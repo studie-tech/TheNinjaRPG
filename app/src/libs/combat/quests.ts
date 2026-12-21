@@ -13,6 +13,7 @@ export const COMBAT_QUEST_TASKS = [
   "spars_won",
   "defeat_opponents",
   "start_battle",
+  "protect_ally",
   "win_encounter_at_location",
   "use_specific_jutsu_combat",
   "use_specific_item_combat",

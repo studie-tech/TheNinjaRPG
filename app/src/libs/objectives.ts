@@ -1,11 +1,18 @@
 import type { ElementDefinition } from "cytoscape";
-import { TERMINAL_DIALOG_PREFIX } from "@/drizzle/constants";
+import {
+  isSharedRunQuestType,
+  TERMINAL_DIALOG_PREFIX,
+  VILLAGE_MISSION_ONLY_TASKS,
+  VILLAGE_MISSION_TASKS,
+} from "@/drizzle/constants";
 import type { Quest } from "@/drizzle/schema";
 import { masteryRewardLabels } from "@/libs/masteryRewards";
 import { collapseRewards } from "@/libs/rewards";
 import { capitalizeFirstLetter } from "@/utils/string";
 import {
   type AllObjectivesType,
+  type AllObjectiveTask,
+  allObjectiveTasks,
   type ObjectiveTrackerType,
   objectiveImageMap,
   type QuestTrackerType,
@@ -36,6 +43,27 @@ export const requiredJutsuClassification = (objective: AllObjectivesType) =>
   objective.task === "jutsus_mastered" && objective.offenseClassification !== "None"
     ? objective.offenseClassification
     : undefined;
+
+/** Keep an existing protection objective visible when the quest settings change. */
+export const getObjectiveTaskOptions = (
+  { questType, teamEnabled }: Pick<Quest, "questType" | "teamEnabled">,
+  selectedTask: AllObjectiveTask,
+) => {
+  const tasks: AllObjectiveTask[] =
+    questType === "village_mission"
+      ? [...VILLAGE_MISSION_TASKS]
+      : allObjectiveTasks
+          .filter((task) => {
+            if (task === "protect_ally")
+              return !teamEnabled && !isSharedRunQuestType(questType);
+            return !VILLAGE_MISSION_ONLY_TASKS.some((only) => only === task);
+          })
+          .sort();
+  if (selectedTask === "protect_ally" && !tasks.includes(selectedTask)) {
+    tasks.push(selectedTask);
+  }
+  return tasks;
+};
 
 export const getObjectiveImage = (objective: AllObjectivesType) => {
   const badge = objectiveImageMap[objective.task] ?? { image: "", title: "???" };

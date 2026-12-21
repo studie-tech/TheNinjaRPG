@@ -539,6 +539,10 @@ export const DUNGEON_RUN_SECONDS = 60 * 60;
 export const DUNGEON_MAX_TIERS = 4;
 export const DUNGEON_FLOORS_PER_TIER = 5;
 export const DUNGEON_MAX_WAVES = 5;
+export const QUEST_MAX_PROTECTED_ALLIES = 3;
+export const QUEST_MAX_PROTECTION_ROUNDS = 100;
+export const QUEST_MAX_ATTACKER_WAVES = 5;
+export const QUEST_MAX_ATTACKERS = 10;
 export const ENCOUNTER_MAX_WAVE_DELAY_ROUNDS = 20;
 export const DUNGEON_MAX_MOBS = 10;
 /** Maximum authored completion-drop entries per definition. */

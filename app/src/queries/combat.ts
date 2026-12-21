@@ -115,7 +115,12 @@ import type { CaravanBattleState } from "@/libs/caravan";
 import type { QueuedBattleTraining } from "@/libs/combat/initiation";
 import { petsAllowedInBattle } from "@/libs/combat/pets";
 import { canReceiveArenaRecovery, sendsToHospital } from "@/libs/combat/settlement";
-import type { ActionEffect, CombatResult, CompleteBattle } from "@/libs/combat/types";
+import type {
+  ActionEffect,
+  CombatResult,
+  CompleteBattle,
+  ExtraState,
+} from "@/libs/combat/types";
 import { getPoolKeys, getVillage } from "@/libs/combat/util";
 import type { DungeonBattleState } from "@/libs/dungeon";
 import { dmgConfigFromSettings, fetchDmgConfig } from "@/libs/gamesettings";
@@ -2019,20 +2024,9 @@ export const deleteBattleIfVersionMatches = (
 /** Build the `battle` update for `updateBattleState`, using predicates on `id` and `version`. */
 export const updateBattleForUpdateBattleState = (
   client: Pick<DrizzleClient, "update">,
-  newBattle: {
-    version: number;
-    createdAt: Date;
-    updatedAt: Date;
-    usersState: import("@/libs/combat/types").BattleUserState[];
-    usersEffects: import("@/libs/combat/types").UserEffect[];
-    groundEffects: import("@/libs/combat/types").BattleEffect[];
-    extraState: import("@/libs/combat/types").ExtraState;
-    activeUserId: null | string;
-    roundStartAt: Date;
-    round: number;
-    id: string;
-  },
+  newBattle: CompleteBattle,
   fetchedVersion: number,
+  fetchedWave?: number,
 ) =>
   client
     .update(battle)
@@ -2043,7 +2037,7 @@ export const updateBattleForUpdateBattleState = (
       usersState: newBattle.usersState,
       usersEffects: newBattle.usersEffects,
       groundEffects: newBattle.groundEffects,
-      ...turnExtraStateUpdate(newBattle.extraState),
+      ...turnExtraStateUpdate(newBattle.extraState, fetchedWave),
       activeUserId: newBattle.activeUserId,
       roundStartAt: newBattle.roundStartAt,
       round: newBattle.round,
@@ -2055,7 +2049,7 @@ export const updateBattleForUpdateBattleState = (
  * the rest of this column far larger. Revealed definitions outlive a despawned summon, and
  * dungeon floors carry their run and pending waves between turns.
  */
-const turnExtraStateUpdate = (extraState: import("@/libs/combat/types").ExtraState) => {
+const turnExtraStateUpdate = (extraState: ExtraState, fetchedWave?: number) => {
   const changes = (
     [
       "revealedActions",
@@ -2066,11 +2060,18 @@ const turnExtraStateUpdate = (extraState: import("@/libs/combat/types").ExtraSta
       "replayVersion",
       "replayCapturedAt",
     ] as const
-  ).flatMap((key) =>
-    extraState[key]
+  ).flatMap((key) => {
+    // Only advancing the wave changes its preloaded combatants and effects.
+    if (
+      key === "encounter" &&
+      fetchedWave !== undefined &&
+      extraState.encounter?.wave === fetchedWave
+    )
+      return [];
+    return extraState[key]
       ? [sql`${`$.${key}`}, CAST(${JSON.stringify(extraState[key])} AS JSON)`]
-      : [],
-  );
+      : [];
+  });
   return changes.length
     ? { extraState: sql`JSON_SET(${battle.extraState}, ${sql.join(changes, sql`, `)})` }
     : {};

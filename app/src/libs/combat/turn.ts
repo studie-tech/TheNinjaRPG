@@ -9,9 +9,10 @@ import {
 } from "@/libs/combat/puppet";
 import { spliceOrphanedSummons } from "@/libs/combat/summon";
 import { availableUserActions, calcActiveUser } from "./actions";
-import { stillInBattle } from "./inBattle";
+import { protectionOutcome, stillInBattle } from "./inBattle";
 import { refreshMasteries } from "./mastery";
 import {
+  applyEffects,
   applySageModeAfterRoundTransition,
   checkFriendlyFire,
   expireGroundEffects,
@@ -33,6 +34,7 @@ export const alignBattle = (
   battle: CompleteBattle,
   actionRounds: number[], // Rounds present in this endpoint call
   userId?: string, // Session user ID
+  idleActorId?: string | null,
 ) => {
   const now = new Date();
   // Orphan cleanup runs BEFORE actor selection: a summon whose controller has
@@ -90,8 +92,23 @@ export const alignBattle = (
     changedActor = afterPuppet.changedActor;
     progressRound = afterPuppet.progressRound;
   }
-  // A variable for the current round to be used in the battle
-  const actionRound = progressRound ? battle.round + 1 : battle.round;
+  // A skipped defense turn owns its effects in the outgoing round. Tick before
+  // expiring durations or activating delayed hits, even between survival rounds.
+  const protection = battle.extraState.protection;
+  const idleTick =
+    protection && idleActorId && (progressRound || changedActor)
+      ? applyEffects(battle, idleActorId)
+      : undefined;
+  if (idleTick) {
+    Object.assign(battle, idleTick.newBattle);
+    actor = battle.usersState.find((u) => u.userId === actor.userId) ?? actor;
+    if (protectionOutcome(battle)) progressRound = false;
+  }
+  if (progressRound && protection?.survivalRounds === battle.round) {
+    protection.deadlineReached = true;
+    progressRound = false;
+  }
+  const actionRound = progressRound && !idleTick ? battle.round + 1 : battle.round;
   // Update round timer if new actor or controller handoff
   if (changedActor || progressRound || changedController) {
     battle.roundStartAt = now;
@@ -110,7 +127,7 @@ export const alignBattle = (
     battle.usersState.forEach((u) => {
       u.actionPoints = 100;
     });
-    battle.round = actionRound;
+    battle.round += 1;
     // Effects can be persisted without passing through the pruning gate in
     // applyEffects, so the counter must floor at 0; a negative value survives
     // in the battle row and fails the tag schemas, which all require rounds >= 0.
@@ -176,6 +193,7 @@ export const alignBattle = (
     changedActor,
     changedController,
     actionRound,
+    idleEffects: idleTick?.actionEffects,
     orphanedSummons,
     freedPuppets,
     expiredEffects,

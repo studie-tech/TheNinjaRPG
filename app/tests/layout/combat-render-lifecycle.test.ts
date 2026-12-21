@@ -3,12 +3,16 @@ import { act, cleanup, renderHook, waitFor } from "@testing-library/react";
 import { createStore } from "jotai";
 import { useEffect } from "react";
 import { useGameScene } from "@/hooks/game-scene";
+import { calcActiveUser } from "@/libs/combat/actions";
+import { COMBAT_LOBBY_SECONDS, COMBAT_SECONDS } from "@/libs/combat/constants";
 import { maskBattle } from "@/libs/combat/masking";
+import { getTurnControl } from "@/libs/combat/turn";
+import type { ReturnedBattle } from "@/libs/combat/types";
 import { isBattleInLobby } from "@/libs/combat/util";
 import { MUTATION_RATE_LIMIT_MESSAGE } from "@/libs/rateLimitMessages";
 import { createFrameLoop } from "@/libs/rendering/frameLoop";
 import { userBattleAtom } from "@/utils/UserContext";
-import { makeCompleteBattle } from "../setup/combat";
+import { makeBattleUser, makeCompleteBattle, makeEffect } from "../setup/combat";
 import { deferred } from "../setup/deferred";
 import {
   readSource,
@@ -201,42 +205,34 @@ it("still drives live auto combat while its scene is paused in the background", 
   expect(actions).toBe(2);
 });
 
-it("lets only the battle's fighters drive its AI turns, never a spectator", () => {
+const driveBattle = (battle: ReturnedBattle, suid: string) => {
   const driver = sliceCall(
     source,
     /useEffect\(\(\)\s*=>\s*\{\s*if \(!isPageActive && !hasAutoCombat\)/,
   );
   let drive = () => {};
-  let actions = 0;
+  const requests: string[] = [];
   const scope = {
     isPageActive: true,
     hasAutoCombat: false,
     isPending: false,
     settledResult: null,
-    suid: "spectator",
+    suid,
     timeDiff: 0,
-    controlledActorId: "spectator",
-    battleRef: {
-      current: {
-        id: "live-battle",
-        version: 1,
-        createdAt: new Date(0),
-        roundStartAt: new Date(),
-        usersState: [{ controllerId: "fighter" }, { controllerId: "ai" }],
-      },
-    },
-    userIdRef: { current: "spectator" },
+    controlledActorId: suid,
+    battleRef: { current: battle },
+    userIdRef: { current: suid },
     precomputedActionsRef: { current: [] },
     lastAutonomousActionRef: { current: 0 },
     lastBattleCheckRef: { current: 0 },
     fieldFailedRef: { current: false },
     combat: { scene: { current: { isPresenting: () => false } } },
-    utils: { combat: { getBattle: { invalidate: () => Promise.resolve() } } },
+    utils: { combat: { getBattle: { invalidate: () => requests.push("getBattle") } } },
     AUTONOMOUS_ACTION_MS: 1100,
     BATTLE_CHECK_MS: 1000,
     DRIVER_TICK_MS: 200,
-    COMBAT_SECONDS: 30,
-    COMBAT_LOBBY_SECONDS: 15,
+    COMBAT_SECONDS,
+    COMBAT_LOBBY_SECONDS,
     useEffect(callback: () => void) {
       callback();
     },
@@ -244,21 +240,60 @@ it("lets only the battle's fighters drive its AI turns, never a spectator", () =
       drive = callback;
       return 1;
     },
-    calcActiveUser: () => ({ actor: { userId: "ai" }, changedActor: false }),
-    getTurnControl: () => ({ isAITurn: true }),
+    calcActiveUser,
+    getTurnControl,
     isBattleInLobby,
     canPerformAction: () => true,
     canDrive: () => true,
     performAction: () => {
-      actions++;
+      requests.push("performAction");
     },
   };
   runInScope(driver, scope);
   drive();
-  expect(actions).toBe(0);
-  scope.battleRef.current.usersState.push({ controllerId: "spectator" });
-  drive();
-  expect(actions).toBe(1);
+  return requests;
+};
+
+it("lets only the battle's fighters drive its AI turns, never a spectator", () => {
+  const battle = makeCompleteBattle({
+    activeUserId: "ai",
+    createdAt: new Date(0),
+    roundStartAt: new Date(),
+    usersState: [makeBattleUser("fighter"), makeBattleUser("ai", { isAi: true })],
+  });
+  expect(driveBattle(maskBattle(battle, "spectator"), "spectator")).toEqual([]);
+  expect(driveBattle(maskBattle(battle, "fighter"), "fighter")).toEqual([
+    "performAction",
+  ]);
+});
+
+it.each([
+  ["timeout", "getBattle"],
+  ["stun", "getBattle"],
+  ["acted before timeout", "performAction"],
+  ["ordinary quest timeout", "performAction"],
+  ["current AI", "performAction"],
+])("requests the correct AI handoff for %s", (reason, request) => {
+  const start = reason === "stun" || reason === "current AI" ? new Date() : new Date(0);
+  const battle = makeCompleteBattle({
+    battleType: "QUEST",
+    activeUserId: reason === "current AI" ? "ally" : "fighter",
+    createdAt: new Date(0),
+    roundStartAt: start,
+    updatedAt: reason === "acted before timeout" ? new Date() : start,
+    usersState: [
+      makeBattleUser("fighter"),
+      makeBattleUser("ally", { isAi: true }),
+      makeBattleUser("enemy", { isAi: true, direction: "left" }),
+    ],
+  });
+  if (reason !== "ordinary quest timeout")
+    battle.extraState.protection = { allyIds: ["ally"], waves: 1 };
+  if (reason === "stun")
+    battle.usersEffects.push(
+      makeEffect("stun", { rounds: 2, apReduction: 100 }, { targetId: "fighter" }),
+    );
+  expect(driveBattle(maskBattle(battle, "fighter"), "fighter")).toEqual([request]);
 });
 
 it("resolves nothing autonomously until a visible field can show it", () => {

@@ -51,6 +51,7 @@ import {
   secondsPassed,
 } from "@/utils/time";
 import type { ZodAllTags } from "@/validators/combat";
+import type { EncounterWave } from "@/validators/coop";
 import type { CombatLesson } from "@/validators/objectives";
 import {
   type AllObjectivesType,
@@ -597,6 +598,7 @@ export const getNewTrackers = (
   const notifications: string[] = [];
   const questIdsUpdated: string[] = [];
   const consequences: QuestConsequence[] = [];
+  const retry = tasks.find((entry) => entry.task === "retry_battle");
   const trackers = activeQuests.map((quest) => {
     const existingTracker = questData.find((tracker) => tracker.id === quest.id);
     const placeholder =
@@ -752,9 +754,23 @@ export const getNewTrackers = (
         consequences,
       );
 
-      // If opponentAIs is in objective, get the ids
+      const protection =
+        task === "protect_ally"
+          ? {
+              waves: objective.opponentAIs.map((entry) => ({
+                aiIds: expandAiCopies([entry]),
+                delayRounds: 0,
+              })),
+              survivalRounds:
+                objective.victoryCondition === "Survive rounds"
+                  ? objective.survivalRounds
+                  : undefined,
+            }
+          : undefined;
       let opponentIds: string[] = [];
-      if ("opponentAIs" in objective) {
+      if (protection) {
+        opponentIds = protection.waves.flatMap((wave) => wave.aiIds);
+      } else if ("opponentAIs" in objective) {
         opponentIds = expandAiCopies(objective.opponentAIs).filter(
           (id): id is string => id !== undefined,
         );
@@ -779,6 +795,7 @@ export const getNewTrackers = (
             ids: opponentIds,
             // Each selected template contributes the authored number of allied copies.
             allyAiIds: "allyAIs" in objective ? expandAiCopies(objective.allyAIs) : [],
+            protection,
             combatLesson:
               objective.task === "start_battle" ? objective.combatLesson : undefined,
             scaleStats: objective.opponent_scaled_to_user,
@@ -794,6 +811,11 @@ export const getNewTrackers = (
           });
         }
       };
+
+      const matchesBattleSource =
+        combatContext?.questBattleSource?.questId === quest.id &&
+        combatContext.questBattleSource.objectiveId === objective.id;
+      const settlingProtection = task === "protect_ally" && matchesBattleSource;
 
       // Instant objectives
       if (task === "win_quest") {
@@ -820,8 +842,18 @@ export const getNewTrackers = (
             status.partyEffectsApplied = true;
           consequences.push({ type: "start_quest", ids: objective.newQuestIds });
         }
-      } else if (task === "start_battle") {
-        if (!status.recentlyDied) {
+      } else if (task === "start_battle" || task === "protect_ally") {
+        // Only one fight can start. Keep unrelated automatic battles out of a retry.
+        if (retry) {
+          if (
+            retry.questId === quest.id &&
+            retry.objectiveId === objective.id &&
+            status.recentlyDied
+          ) {
+            status.recentlyDied = false;
+            putInCombat();
+          }
+        } else if (!status.recentlyDied && !settlingProtection) {
           putInCombat();
         }
       }
@@ -1113,83 +1145,71 @@ export const getNewTrackers = (
             }
           }
 
-          // Defeating specific opponents
-          if (
-            ["start_battle", "defeat_opponents"].includes(task) &&
-            "opponentAIs" in objective &&
-            opponentIds.length > 0
-          ) {
+          const outcome = taskUpdate.text;
+          if (!outcome) return;
+          if (task === "protect_ally") {
+            // A protection result belongs to one objective, even when another fight uses the same AI.
+            if (
+              !matchesBattleSource ||
+              taskUpdate.task !== "protect_ally" ||
+              status.done
+            )
+              return;
+          } else if (task === "start_battle" || task === "defeat_opponents") {
             if (
               questTracker.party &&
               combatContext?.questTeamStillFighting &&
-              taskUpdate.text !== "Won"
+              outcome !== "Won"
             )
               return;
+            const requiresBattleSource =
+              quest.content.entryItems?.length ||
+              quest.content.isolated ||
+              (quest.questType === "battlepyramid" && quest.questVersion);
             if (
-              killCounts &&
-              !(objective.task === "start_battle" && objective.combatLesson) &&
-              (!(
-                quest.content.entryItems?.length ||
-                quest.content.isolated ||
-                (quest.questType === "battlepyramid" && quest.questVersion)
-              ) ||
-                (combatContext?.questBattleSource?.questId === quest.id &&
-                  combatContext.questBattleSource.objectiveId === objective.id)) &&
-              taskUpdate.text &&
-              opponentIds.includes(taskUpdate.contentId || "1337")
-            ) {
-              const completionOutcome = objective.completionOutcome || "Win";
-              if (completionOutcome === "Any") {
-                status.done = true;
-              }
-              if (taskUpdate.text === "Won") {
-                if (objective.successDescription) {
-                  notifications.push(objective.successDescription);
-                }
-                if (completionOutcome === "Win") {
-                  status.done = true;
-                }
-              } else if (taskUpdate.text === "Lost") {
-                if (objective.failDescription) {
-                  notifications.push(objective.failDescription);
-                }
-                if (completionOutcome === "Lose") {
-                  status.done = true;
-                }
-                if (task === "start_battle") {
-                  status.recentlyDied = true;
-                }
-              } else if (taskUpdate.text === "Draw") {
-                if (objective.drawDescription) {
-                  notifications.push(objective.drawDescription);
-                }
-                if (completionOutcome === "Draw") {
-                  status.done = true;
-                }
-              } else if (taskUpdate.text === "Fled") {
-                if (objective.fleeDescription) {
-                  notifications.push(objective.fleeDescription);
-                }
-                if (completionOutcome === "Flee") {
-                  status.done = true;
-                }
-              }
-              if (
-                !status.done &&
-                "failObjectiveId" in objective &&
-                objective.failObjectiveId
-              ) {
-                status.selectedNextObjectiveId = objective.failObjectiveId;
-                status.done = true;
-              }
-            }
-          }
+              !killCounts ||
+              (task === "start_battle" && objective.combatLesson) ||
+              (requiresBattleSource && !matchesBattleSource) ||
+              !opponentIds.includes(taskUpdate.contentId || "1337")
+            )
+              return;
+          } else return;
 
-          // Handle manual retriggering of start_battle objectives
-          if (task === "start_battle" && taskUpdate.text === "retry") {
-            status.recentlyDied = false;
-            putInCombat();
-            return;
+          const completionOutcome = objective.completionOutcome || "Win";
+          if (completionOutcome === "Any") status.done = true;
+          if (outcome === "Won") {
+            if (objective.successDescription)
+              notifications.push(objective.successDescription);
+            if (completionOutcome === "Win") status.done = true;
+          } else if (task === "protect_ally") {
+            // Every unsuccessful defense can be retried, including draws and retreats.
+            const message =
+              outcome === "Fled"
+                ? objective.fleeDescription
+                : objective.failDescription;
+            if (message) notifications.push(message);
+            status.recentlyDied = true;
+            // Parallel defenses stay open even if the editor retained a failure link.
+            if (!quest.consecutiveObjectives) return;
+          } else if (outcome === "Lost") {
+            if (objective.failDescription)
+              notifications.push(objective.failDescription);
+            if (completionOutcome === "Lose") status.done = true;
+            if (task === "start_battle") status.recentlyDied = true;
+          } else if (outcome === "Draw") {
+            if (objective.drawDescription)
+              notifications.push(objective.drawDescription);
+            if (completionOutcome === "Draw") status.done = true;
+          } else if (outcome === "Fled") {
+            if (objective.fleeDescription)
+              notifications.push(objective.fleeDescription);
+            if (completionOutcome === "Flee") status.done = true;
+          }
+          if (!status.done && objective.failObjectiveId) {
+            status.selectedNextObjectiveId = objective.failObjectiveId;
+            status.done = true;
+            // The failure branch needs a done goal, but only a successful defense earns its reward.
+            if (task === "protect_ally") status.collected = true;
           }
         });
       if ("value" in objective && status.value >= objective.value) {
@@ -1854,6 +1874,7 @@ export type QuestConsequence = {
   startingEffects?: ZodAllTags[];
   /** Expanded NPC template IDs for combat consequences; duplicates request separate allies. */
   allyAiIds?: string[];
+  protection?: { waves: EncounterWave[]; survivalRounds?: number };
 };
 
 /**
@@ -1881,8 +1902,11 @@ type TrackerUser = NonNullable<UserWithRelations> & {
   ownedObjectiveJutsus?: { jutsuId: string; masteryTypes: MasteryType[] }[];
 };
 
-export type ObjectiveTrackerTaskInput = {
-  task: AllObjectiveTask | "any";
+/** Describe a tracker event. A retry must identify the quest and objective of one lost battle. */
+export type ObjectiveTrackerTaskInput = (
+  | { task: AllObjectiveTask | "any" }
+  | { task: "retry_battle"; questId: string; objectiveId: string }
+) & {
   increment?: number;
   value?: number;
   text?: string;

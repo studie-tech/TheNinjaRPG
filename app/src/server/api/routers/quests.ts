@@ -111,6 +111,7 @@ import {
 } from "@/libs/rewardChoice";
 import { collapseRewards } from "@/libs/rewards";
 import { callDiscordContent } from "@/libs/socials";
+import { listAiUserIds } from "@/queries/ai";
 import {
   fetchContentViewerRole,
   fetchUser,
@@ -882,18 +883,27 @@ export const questsRouter = createTRPCRouter({
     .mutation(async ({ ctx, input }) => {
       setEmptyStringsToNulls(input.data, quest);
       // Query
-      const [user, entry, tierQuests, packages, titleError, structureError] =
-        await Promise.all([
-          fetchUser(ctx.drizzle, ctx.userId),
-          fetchQuest(ctx.drizzle, input.id),
-          selectQuestForUpdate(ctx.drizzle),
-          listRewardPackageForUpdate(ctx.drizzle),
-          validateTitleRewardIds(ctx.drizzle, input.data.content),
-          validateQuestStructures(ctx.drizzle, input.data),
-        ]);
+      const [
+        user,
+        entry,
+        tierQuests,
+        packages,
+        titleError,
+        structureError,
+        protectionError,
+      ] = await Promise.all([
+        fetchUser(ctx.drizzle, ctx.userId),
+        fetchQuest(ctx.drizzle, input.id),
+        selectQuestForUpdate(ctx.drizzle),
+        listRewardPackageForUpdate(ctx.drizzle),
+        validateTitleRewardIds(ctx.drizzle, input.data.content),
+        validateQuestStructures(ctx.drizzle, input.data),
+        validateProtectionRosters(ctx.drizzle, input.data.content.objectives),
+      ]);
       // Guards
       if (titleError) return errorResponse(titleError);
       if (structureError) return errorResponse(structureError);
+      if (protectionError) return errorResponse(protectionError);
       if (user.isBanned) {
         return errorResponse("You are banned and cannot perform this action");
       }
@@ -1144,14 +1154,18 @@ export const questsRouter = createTRPCRouter({
       if (!check) {
         return errorResponse(`Objective flow invalid: ${message}`);
       }
-      const edgeError = await restrictedNewQuestEdgeError(ctx.drizzle, {
-        questId: questData.id,
-        questName: questData.name,
-        currentType: questData.questType,
-        nextType: questData.questType,
-        objectives: questData.content.objectives,
-      });
+      const [edgeError, protectionError] = await Promise.all([
+        restrictedNewQuestEdgeError(ctx.drizzle, {
+          questId: questData.id,
+          questName: questData.name,
+          currentType: questData.questType,
+          nextType: questData.questType,
+          objectives: questData.content.objectives,
+        }),
+        validateProtectionRosters(ctx.drizzle, questData.content.objectives),
+      ]);
       if (edgeError) return errorResponse(edgeError);
+      if (protectionError) return errorResponse(protectionError);
       const preparedBindings = await prepareOverworldBindings(
         ctx.drizzle,
         questData.content.objectives,
@@ -2068,7 +2082,7 @@ export const questsRouter = createTRPCRouter({
     }),
   retryBattle: protectedProcedure
     .meta({ mcp: { description: "Retry a quest battle after failure" } })
-    .input(z.object({ questId: z.string() }))
+    .input(z.object({ questId: z.string(), objectiveId: z.string().optional() }))
     .output(userDeltaResponseSchema)
     .mutation(async ({ ctx, input }) => {
       // Fetch
@@ -2087,7 +2101,17 @@ export const questsRouter = createTRPCRouter({
       if (readiness?.error) return errorResponse(readiness.error);
       const user = readiness?.user ?? initialUser;
       const tracker = user.questData?.find((t) => t.id === input.questId);
-      if (!tracker?.goals.some((goal) => canRetryQuestBattle(goal))) {
+      // Lesson controls can omit the objective when there is exactly one lost fight.
+      const losses =
+        tracker?.goals.filter(
+          (goal) =>
+            canRetryQuestBattle(goal) &&
+            (input.objectiveId === undefined || goal.id === input.objectiveId),
+        ) ?? [];
+      if (losses.length > 1)
+        return errorResponse("Choose which battle to retry in this quest");
+      const [goal] = losses;
+      if (!goal) {
         return errorResponse("There is no lost battle to retry in this quest");
       }
       if (
@@ -2102,9 +2126,8 @@ export const questsRouter = createTRPCRouter({
       const attemptBlock =
         activeAttempt && questAttemptBlockMessage(activeAttempt, getContentRole(user));
       if (attemptBlock) return errorResponse(attemptBlock);
-      // Get updated quest information with start_battle task and retry flag
       const { trackers, notifications, consequences } = getNewTrackers(user, [
-        { task: "start_battle", text: "retry" },
+        { task: "retry_battle", questId: input.questId, objectiveId: goal.id },
       ]);
       user.questData = trackers;
       // Handle consequences
@@ -2173,6 +2196,24 @@ const hideRestrictedQuestsFrom = <T extends { questType: QuestType }>(
   canChangeContent(viewerRole)
     ? quests
     : quests.filter((q) => !isRestrictedQuestType(q.questType));
+
+/** A template can appear on both sides and in multiple waves. Check it once per save. */
+const validateProtectionRosters = async (
+  client: DrizzleClient,
+  objectives: AllObjectivesType[],
+) => {
+  const ids = new Set(
+    objectives
+      .filter((objective) => objective.task === "protect_ally")
+      .flatMap((objective) => [...objective.allyAIs, ...objective.opponentAIs])
+      .flatMap((entry) => entry.ids),
+  );
+  if (!ids.size) return null;
+  const ais = await listAiUserIds(client, [...ids]);
+  return ais.length === ids.size && ais.every((ai) => ids.has(ai.userId))
+    ? null
+    : "Choose existing NPCs for all protected allies and attacker waves.";
+};
 
 /**
  * Reason a quest save must be rejected because of a new_quest edge involving a restricted quest,

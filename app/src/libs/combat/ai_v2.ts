@@ -200,7 +200,22 @@ export const performAIaction = (
       .filter((u) => stillInBattle(u))
       .map((u) => ({ ...u, hex: findHex(grid, u) }));
     const allegianceOwner = activePuppet?.creator ?? user;
-    const enemies = combatants.filter((u) => !areBattleAllies(u, allegianceOwner));
+    const configuredProfile = activePuppet
+      ? (getAiProfile(battle, "Default") ?? getAiProfile(battle, user.aiProfileId))
+      : getAiProfile(battle, user.aiProfileId);
+    const allEnemies = combatants.filter((u) => !areBattleAllies(u, allegianceOwner));
+    const protectedIds = nextBattle.extraState.protection?.allyIds;
+    const protectedEnemies =
+      protectedIds && allEnemies.filter((u) => protectedIds.includes(u.userId));
+    // Keep default movement and attack rules focused when a profile opts into protection.
+    const huntsProtected =
+      protectedEnemies &&
+      !activePuppet &&
+      user.direction === "right" &&
+      configuredProfile?.rules.some(
+        ({ action }) => "target" in action && action.target === "PROTECTED_ALLY",
+      );
+    const enemies = huntsProtected ? protectedEnemies : allEnemies;
     const allies = combatants.filter((u) => areBattleAllies(u, allegianceOwner));
     // Derived for convenience
     const userWithDistance = { ...user, path: undefined, distance: 0 };
@@ -297,10 +312,9 @@ export const performAIaction = (
     // A summon whose profile is missing from extraState (e.g. a template loaded by
     // a path that dropped its profile) falls back to the Default profile rather
     // than running no rules at all and giving up on its first turn.
-    const aiProfileRef = activePuppet
-      ? (getAiProfile(battle, "Default") ?? getAiProfile(battle, user.aiProfileId))
-      : (getAiProfile(battle, user.aiProfileId) ??
-        (user.isSummon ? getAiProfile(battle, "Default") : undefined));
+    const aiProfileRef =
+      configuredProfile ??
+      (user.isSummon && !activePuppet ? getAiProfile(battle, "Default") : undefined);
     const aiProfile = aiProfileRef
       ? { ...aiProfileRef, rules: structuredClone(aiProfileRef.rules) }
       : activePuppet
@@ -411,6 +425,8 @@ export const performAIaction = (
         }
         case "RANDOM_OPPONENT":
           return randomEnemy;
+        case "PROTECTED_ALLY":
+          return protectedEnemies && closestTarget(protectedEnemies);
         case "CLOSEST_OPPONENT":
           return getClosestEnemy();
         case "RANDOM_ALLY":
@@ -468,7 +484,11 @@ export const performAIaction = (
       const effects = nextBattle.usersEffects;
       const checked = rule.conditions.every((condition) => {
         const target = getTarget(condition);
-        if ("target" in condition && isEnmityTarget(condition.target) && !target)
+        if (
+          "target" in condition &&
+          (isEnmityTarget(condition.target) || condition.target === "PROTECTED_ALLY") &&
+          !target
+        )
           return false;
         switch (condition.type) {
           case "health_below": {
@@ -484,7 +504,7 @@ export const performAIaction = (
           case "summon_within_range":
             return (
               !!origin &&
-              enemies.some((enemy) => {
+              allEnemies.some((enemy) => {
                 const matches =
                   condition.type === "summon_within_range"
                     ? enemy.isSummon
@@ -512,17 +532,13 @@ export const performAIaction = (
             return reachesEffectPower(nextBattle.usersEffects, user.userId, condition);
           case "target_has_effect": {
             if (condition.threshold === 0) return true;
-            const targetUser = target
-              ? nextBattle.usersState.find(
-                  (u) =>
-                    u.longitude === target.longitude && u.latitude === target.latitude,
-                )
-              : null;
-            if (!targetUser) return false;
-            return reachesEffectPower(
-              nextBattle.usersEffects,
-              targetUser.userId,
-              condition,
+            if (!target) return false;
+            const targetUser =
+              "userId" in target
+                ? target
+                : findUser(nextBattle.usersState, target.longitude, target.latitude);
+            return (
+              !!targetUser && reachesEffectPower(effects, targetUser.userId, condition)
             );
           }
           default:

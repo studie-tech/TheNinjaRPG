@@ -114,7 +114,7 @@ import {
 import { createAction, settlementWrites, updateBattle } from "@/libs/combat/database";
 import { getPreferredDamageElement } from "@/libs/combat/elementalDamage";
 import { advanceEncounterWave, prepareEncounterWaves } from "@/libs/combat/encounters";
-import { stillInBattle } from "@/libs/combat/inBattle";
+import { protectionOutcome, stillInBattle } from "@/libs/combat/inBattle";
 import {
   applyForcedLoadouts,
   buildQueuedTrainingLogs,
@@ -224,6 +224,7 @@ import {
 } from "@/libs/profile";
 import { getServerPusher, updateUserOnMap } from "@/libs/pusher";
 import { getPvpBoost } from "@/libs/pvpExperience";
+import type { QuestConsequence } from "@/libs/quest";
 import {
   controlShownQuestLocationInformation,
   mockAchievementHistoryEntries,
@@ -450,8 +451,12 @@ export const combatRouter = createTRPCRouter({
             userBattle.extraState.privateWarCampUserId,
           );
         }
+        if (isProtectionSpectator(userBattle, ctx.userId)) {
+          return { battle: maskBattle(userBattle, ctx.userId), result: null };
+        }
         const replay = createBattleReplayRecorder(userBattle);
         const stateBaseline = captureCombatStateUpdate(userBattle);
+        const fetchedWave = userBattle.extraState.encounter?.wave;
 
         const spawnedWave = advanceEncounterWave(
           userBattle,
@@ -472,7 +477,13 @@ export const combatRouter = createTRPCRouter({
           actionRound,
           expiredEffects,
           freedPuppets,
-        } = alignBattle(userBattle, actionRounds, ctx.userId);
+          idleEffects,
+        } = alignBattle(
+          userBattle,
+          actionRounds,
+          ctx.userId,
+          !hadActivity ? activeUser?.userId : null,
+        );
         const freedPuppetEffects: ActionEffect[] = freedPuppets.map(
           ({ targetUsername, creatorUsername }) => ({
             txt: `${targetUsername} breaks free from ${creatorUsername}'s puppet control!`,
@@ -505,22 +516,24 @@ export const combatRouter = createTRPCRouter({
         const shouldTickEffects = battleOver || progressRound || changedActor;
         const history: Parameters<typeof createAction>[2] = [];
         if (shouldTickEffects && !hadActivity && actId && activeUser) {
-          const { newBattle, actionEffects } = applyEffects(userBattle, actId);
-          advanceEncounterWave(newBattle, !!dungeonBattleOutcome(newBattle));
-          settledBattle = newBattle;
-          // Effects ticking on this poll can end the fight -- a lingering
-          // damage tag finishing the last opponent -- so the result computed
-          // above is stale here, and persisting it would store a decided
-          // battle as an unfinished one nobody can ever act in again.
-          // calcBattleResult only mutates when it returns a result, so
-          // re-running it after a null costs nothing.
-          result =
-            result ??
-            calcBattleResult(newBattle, ctx.userId, newBattle.extraState.settings);
+          // Defense turns tick inside alignBattle, before wave and result checks.
+          let actionEffects = idleEffects;
+          if (actionEffects === undefined) {
+            const tick = applyEffects(userBattle, actId);
+            settledBattle = tick.newBattle;
+            actionEffects = tick.actionEffects;
+            // Lingering damage can finish the last opponent or open the next wave.
+            advanceEncounterWave(settledBattle, !!dungeonBattleOutcome(settledBattle));
+            result ??= calcBattleResult(
+              settledBattle,
+              ctx.userId,
+              settledBattle.extraState.settings,
+            );
+          }
 
           // Remove expired ground effects after applyEffects has processed them
           // This ensures summon despawning logic runs before effects are removed
-          newBattle.groundEffects = newBattle.groundEffects.filter((e) => {
+          settledBattle.groundEffects = settledBattle.groundEffects.filter((e) => {
             if (e.rounds !== undefined && e.rounds <= 0) {
               if (e.type === "visual" && actionRounds.includes(e.createdRound)) {
                 return true;
@@ -539,7 +552,7 @@ export const combatRouter = createTRPCRouter({
               ...freedPuppetEffects,
               ...actionEffects,
             ],
-            replay: replay.record(newBattle, fetchedVersion),
+            replay: replay.record(settledBattle, fetchedVersion),
             description: `${activeUser.username} stands and does nothing. `,
             battleVersion: fetchedVersion,
             actionId: "wait",
@@ -563,19 +576,23 @@ export const combatRouter = createTRPCRouter({
           });
         }
 
-        if (
+        const shouldSave =
           result ||
           progressRound ||
           changedActor ||
           changedController ||
           freedPuppets.length > 0 ||
-          spawnedWave
-        ) {
-          // alignBattle stamps updatedAt on every call. A settlement-only save must
-          // keep the fetched value: the next timeout poll reads updatedAt > roundStartAt
-          // as "the actor already acted" and would skip the idle actor's effects tick.
-          if (!shouldTickEffects && !changedController)
-            settledBattle.updatedAt = fetchedUpdatedAt;
+          spawnedWave;
+        // alignBattle stamps every poll. Preserve the actor's real activity on
+        // settlement-only saves and on protection reads so both server and driver
+        // recognize an idle turn by updatedAt <= roundStartAt.
+        if (
+          (shouldSave || settledBattle.extraState.protection) &&
+          !shouldTickEffects &&
+          !changedController
+        )
+          settledBattle.updatedAt = fetchedUpdatedAt;
+        if (shouldSave) {
           if (!history.length && settledBattle.extraState.replayVersion !== undefined)
             history.push({
               battleRound: actionRound,
@@ -592,6 +609,7 @@ export const combatRouter = createTRPCRouter({
             settledBattle,
             fetchedVersion,
             pusher,
+            fetchedWave,
           );
           if (!claim && attempts < 3) continue;
           if (!claim) throw new Error("Battle version changed");
@@ -837,10 +855,11 @@ export const combatRouter = createTRPCRouter({
             }
           : { updateClient: true };
       }
-      // Actionless polls can also return playback. Only the fighter may drive a private camp.
+      // Actionless polls can drive AI turns and return playback.
       if (
-        battle.extraState.privateWarCampUserId &&
-        battle.extraState.privateWarCampUserId !== suid
+        (battle.extraState.privateWarCampUserId &&
+          battle.extraState.privateWarCampUserId !== suid) ||
+        isProtectionSpectator(battle, suid)
       ) {
         return { updateClient: false, notification: "You are not in this battle" };
       }
@@ -856,6 +875,7 @@ export const combatRouter = createTRPCRouter({
       }
       const replay = createBattleReplayRecorder(battle);
       const stateBaseline = captureCombatStateUpdate(battle);
+      const fetchedWave = battle.extraState.encounter?.wave;
       advanceEncounterWave(battle, !!dungeonBattleOutcome(battle));
       // Create the grid for the battle
       const grid = getBattleGrid(1, battle);
@@ -877,16 +897,33 @@ export const combatRouter = createTRPCRouter({
       // INNER LOOP: Keep updating battle state until all actions have been performed
       while (true) {
         // Update the battle to the correct activeUserId & round. Default to current user
+        const idleActorId =
+          newBattle.updatedAt > newBattle.roundStartAt ? null : newBattle.activeUserId;
+        const beforeAction = alignBattle(
+          newBattle,
+          actionRounds,
+          suid,
+          actionPerformed ? idleActorId : null,
+        );
         const {
           actor,
           actionRound,
           changedController: alignChangedBefore,
-          expiredEffects: expiredBeforeAction,
-        } = alignBattle(newBattle, actionRounds, suid);
+        } = beforeAction;
         // Record all rounds for this endpoint call
         if (!actionRounds.includes(actionRound)) {
           actionRounds.push(actionRound);
         }
+
+        // A skipped turn can kill a protected ally before the next actor moves.
+        // Leave it to getBattle only if the stored snapshot still matches.
+        const protectionEnded = !!protectionOutcome(newBattle);
+        const settleProtectionTurn =
+          protectionEnded ||
+          (!!newBattle.extraState.protection &&
+            !!idleActorId &&
+            (beforeAction.changedActor || beforeAction.progressRound));
+        if (settleProtectionTurn && !actionPerformed) return { updateClient: true };
 
         // Only allow action if it is the users turn (piloted summons & puppets are human-driven)
         const control = getTurnControl(actor, suid, newBattle);
@@ -899,7 +936,7 @@ export const combatRouter = createTRPCRouter({
           !!battle.extraState.tournamentAiOnly ||
           !!battle.extraState.kageMatch?.ai ||
           control.isAITurn;
-        if (!isUserTurn && !isAITurn) {
+        if (!settleProtectionTurn && !isUserTurn && !isAITurn) {
           if (alignChangedBefore) {
             return {
               updateClient: true,
@@ -914,11 +951,19 @@ export const combatRouter = createTRPCRouter({
 
         // If userId, actionID, and position specified, perform user action
         const battleDescriptions: string[] = [];
-        const actionEffects: ActionEffect[] = [...expiredBeforeAction];
+        const actionEffects: ActionEffect[] = [...beforeAction.expiredEffects];
         let performedActionId: string | undefined;
         let performedByUserId: string | undefined;
         let replayAction: BattleReplayAction | undefined;
-        if (
+        if (settleProtectionTurn) {
+          const skipped = newBattle.usersState.find((u) => u.userId === idleActorId);
+          if (skipped && beforeAction.idleEffects) {
+            actionEffects.push(...beforeAction.idleEffects);
+            battleDescriptions.push(`${skipped.username} stands and does nothing.`);
+            performedActionId = "wait";
+            performedByUserId = skipped.userId;
+          }
+        } else if (
           !isAITurn &&
           isUserTurn &&
           // Bind can skip Lemu during alignment and hand control straight back.
@@ -1034,8 +1079,10 @@ export const combatRouter = createTRPCRouter({
           orphanedSummons,
           freedPuppets,
           expiredEffects,
-        } = alignBattle(newBattle, actionRounds, suid);
-        actionEffects.push(...expiredEffects);
+        } = settleProtectionTurn
+          ? beforeAction
+          : alignBattle(newBattle, actionRounds, suid);
+        if (!settleProtectionTurn) actionEffects.push(...expiredEffects);
         // Tell players why a summon left the field, rather than having it
         // silently disappear once its summoner is dead/fled/gone.
         orphanedSummons.forEach((username) => {
@@ -1062,7 +1109,7 @@ export const combatRouter = createTRPCRouter({
           const dot = description.endsWith(".");
           description += `${dot ? "" : ". "} Control returns to ${newActor.username}.`;
         }
-        if (actionPerformed && progressRound) {
+        if (actionPerformed && progressRound && !settleProtectionTurn) {
           const dot = description.endsWith(".");
           description += `${dot ? "" : ". "} It is now ${newActor.username}'s turn.`;
         }
@@ -1148,6 +1195,7 @@ export const combatRouter = createTRPCRouter({
           AutoBattleTypes.includes(newBattle.battleType) || needsActionPlayback ? 1 : 5;
         if (
           newIsAITurn && // Continue new loop if the next actor acts autonomously
+          !protectionEnded &&
           !transformedForm && // and no new form is arriving on the field
           nActions < maxActions && // and we haven't reached the playback cap
           !result && // and the battle is not over for the user
@@ -1215,6 +1263,7 @@ export const combatRouter = createTRPCRouter({
             newBattle,
             fetchedVersion,
             pusher,
+            fetchedWave,
           );
           // A version conflict is not retried: the client refetches and acts again.
           if (!claim)
@@ -1994,7 +2043,9 @@ export const combatRouter = createTRPCRouter({
             u.isAutoCombat = input.enabled;
           }
         });
-        userBattle.updatedAt = new Date();
+        // Protection uses updatedAt to decide whether the active actor already
+        // ticked their effects. A handover changes control without taking a turn.
+        if (!userBattle.extraState.protection) userBattle.updatedAt = new Date();
         userBattle.version = userBattle.version + 1;
 
         // Mutate
@@ -2210,6 +2261,11 @@ export const combatRouter = createTRPCRouter({
 /***********************************************
  * CONVENIENCE FUNCTIONS USED ON COMBAT ENDPOINTS
  ***********************************************/
+/** Only the quest's defender can settle the survival deadline when a turn advances. */
+const isProtectionSpectator = (battle: CompleteBattle, userId: string) =>
+  !!battle.extraState.protection &&
+  !battle.usersState.some((u) => !u.isAi && u.userId === userId);
+
 /**
  * Battle-start guards read the stored profile. A pending negative-prestige expulsion
  * changes village membership, so that actor is settled through the full profile pipeline
@@ -2348,6 +2404,7 @@ export const initiateBattle = async (
     targetIds: string[];
     /** NPC template IDs on the initiating team; repeated IDs request separate copies. */
     allyAiIds?: string[];
+    protection?: QuestConsequence["protection"];
     client: DrizzleClient;
     /** Session actor whose bounded admission update may be returned to the caller. */
     cacheUserId?: string;
@@ -2461,7 +2518,21 @@ export const initiateBattle = async (
   const allyAiIds = info.allyAiIds ?? [];
   // Bosses fight alone, and only in battle types that carry their forms. See `withBossForms`.
   const canBeBoss = BossFightBattleTypes.includes(battleType) && !allyAiIds.length;
-  const authoredFight = { targetIds: info.targetIds, waves: dungeonEncounter?.waves };
+  const protection = info.protection;
+  if (
+    protection &&
+    (battleType !== "QUEST" ||
+      !info.questBattleSource ||
+      !allyAiIds.length ||
+      !protection.waves.length ||
+      info.coop ||
+      userIds.length !== 1)
+  )
+    return errorResponse("Invalid protection encounter");
+  const authoredFight = {
+    targetIds: protection?.waves.flatMap((wave) => wave.aiIds) ?? info.targetIds,
+    waves: protection?.waves ?? dungeonEncounter?.waves,
+  };
   const bossFight =
     canBeBoss && info.aiTransformations
       ? withBossForms(authoredFight, info.aiTransformations)
@@ -2726,6 +2797,15 @@ export const initiateBattle = async (
     return errorResponse(
       "This protector has stood down or changed villages. Try again.",
     );
+
+  // Protection waves supply their own targets, so a trial redirect would select the creator again.
+  if (protection) {
+    const missingNpc = (id: string) =>
+      !preloadedUsers.some((user) => user.userId === id && user.isAi);
+    if (allyAiIds.some(missingNpc))
+      return errorResponse("One of the ally AIs is unavailable");
+    if (targetIds.some(missingNpc)) return errorResponse("An attacker is unavailable");
+  }
 
   // A fight with the creator never reaches their account: an open-world attack, or quest
   // content naming them, opens the trial against their stand-in forms. An attack stays bound
@@ -3139,11 +3219,15 @@ export const initiateBattle = async (
 
   if (
     encounterWaves &&
-    (users.length !== userIds.length + targetIds.length ||
+    (users.length !== userIds.length + allyAiIds.length + targetIds.length ||
       users.slice(userIds.length).some((u) => !u.isAi))
   )
     return errorResponse(
-      dungeonEncounter ? "A dungeon enemy is unavailable" : "The trial is unavailable",
+      protection
+        ? "An attacker is unavailable"
+        : dungeonEncounter
+          ? "A dungeon enemy is unavailable"
+          : "The trial is unavailable",
     );
 
   if (
@@ -3293,7 +3377,7 @@ export const initiateBattle = async (
     users[0]?.level ?? 0,
     leftSideUserCount,
     rightSideUserCount,
-    !!info.coop || !!info.raidQuestId,
+    !!info.coop || !!info.raidQuestId || !!protection,
   );
   if (!gridSize) return errorResponse("Too many NPCs for this battlefield");
   if (info.combatLesson)
@@ -3458,7 +3542,11 @@ export const initiateBattle = async (
 
   // Repeat PvP fights within 60 minutes divide reward scaling (and human shrine-war XP)
   // Friendly NPCs do not increase the reward for defeating the authored enemies.
-  let rewardScaling = (scaleGains * (users.length - allyAiIds.length)) / 2;
+  // Timed defenses can end before any attacker falls. Pay the single-fight rate
+  // regardless of how many enemies the author schedules for later waves.
+  let rewardScaling = protection?.survivalRounds
+    ? scaleGains
+    : (scaleGains * (users.length - allyAiIds.length)) / 2;
   const repeatOpponentScaling =
     rewardScaling / ((previousBattleResults?.[0]?.count ?? 0) + 1);
   if (PvpBattleTypes.includes(battleType)) {
@@ -3473,14 +3561,11 @@ export const initiateBattle = async (
       ? repeatOpponentScaling
       : undefined;
 
-  // Share raw summon reads across the opening wave and ordered future waves.
-  const summonTemplateCache = new Map<string, Promise<CombatQueryUser[]>>();
-
-  // Create the users array to be inserted into the battle
-  const processed = await processUsersForBattle(client, {
-    users: encounterWaves
-      ? users.slice(0, userIds.length + (encounterWaves[0]?.aiIds.length ?? 0))
-      : users,
+  const openingUsers = encounterWaves
+    ? users.slice(0, leftSideUserCount + (encounterWaves[0]?.aiIds.length ?? 0))
+    : users;
+  const summonSourceIds = protection ? new Set<string>() : undefined;
+  const waveOptions = {
     settings,
     relations,
     wars: activeWars,
@@ -3491,15 +3576,21 @@ export const initiateBattle = async (
     width: gridSize.width,
     height: gridSize.height,
     hide: false,
+    isSummon: false,
+    // Share raw summon reads across the opening wave and concurrent future waves.
+    summonTemplateCache: new Map<string, Promise<CombatQueryUser[]>>(),
+    summonSourceIds,
+  };
+  const processed = await processUsersForBattle(client, {
+    ...waveOptions,
+    users: openingUsers,
     leftSideUserIds: userIds,
     leftSideUserCount,
-    isSummon: false,
     questIds: [
       info.questBattleSource?.questId,
       info.questAttempt?.questId,
       questEncounter?.quest.id,
     ].filter((id): id is string => !!id),
-    summonTemplateCache,
     petPreload: {
       pets,
       selectedPetIdsByOwner: dungeonEncounter?.runState.pets
@@ -3535,31 +3626,40 @@ export const initiateBattle = async (
     return errorResponse(
       "Both selected dungeon companions must be able to join the battlefield.",
     );
+  if (protection) {
+    const allyIds = usersState
+      .filter((u) => u.direction === "left" && u.isAi && !u.isSummon)
+      .map((u) => u.userId);
+    if (allyIds.length !== allyAiIds.length)
+      return errorResponse("A protected ally is unavailable");
+    extraState.protection = {
+      allyIds,
+      waves: protection.waves.length,
+      survivalRounds: protection.survivalRounds,
+    };
+  }
   if (encounterWaves) {
-    let offset = userIds.length + (encounterWaves[0]?.aiIds.length ?? 0);
+    // Jutsus granted mid-battle can summon fighters from any wave.
+    if (summonSourceIds) {
+      for (const jutsu of injectableJutsus)
+        for (const effect of jutsu.effects)
+          if (effect.type === "summon") summonSourceIds.add(effect.aiId);
+    }
+    let offset = openingUsers.length;
     const encounter = await prepareEncounterWaves(
       encounterWaves,
-      { usersState, userEffects, extraState },
-      async (wave) => {
-        const prepared = await processUsersForBattle(client, {
-          users: users.slice(offset, offset + wave.aiIds.length),
-          settings,
-          relations,
-          wars: activeWars,
-          villages,
-          defaultProfile,
-          battleType,
-          aiEncounter: !!info.warCamp,
-          width: gridSize.width,
-          height: gridSize.height,
-          hide: false,
-          leftSideUserCount: 0,
-          isSummon: false,
-          summonTemplateCache,
-        });
+      processed,
+      (wave) => {
+        // Reserve each slice before concurrent preparation can yield.
+        const waveUsers = users.slice(offset, offset + wave.aiIds.length);
         offset += wave.aiIds.length;
-        return prepared;
+        return processUsersForBattle(client, {
+          ...waveOptions,
+          users: waveUsers,
+          leftSideUserCount: 0,
+        });
       },
+      summonSourceIds,
     ).catch(handleSummonPreloadError);
     if (encounter instanceof Error) return errorResponse(encounter.message);
     extraState.encounter = encounter;
@@ -4482,6 +4582,8 @@ export const processUsersForBattle = async (
     questIds?: string[];
     /** Raw rows shared only within one preparation; every transformation receives a clone. */
     summonTemplateCache?: Map<string, Promise<CombatQueryUser[]>>;
+    /** Collect references across all protection waves and their nested summons. */
+    summonSourceIds?: Set<string>;
     width: number;
     height: number;
     petPreload?: Pick<
@@ -4524,12 +4626,6 @@ export const processUsersForBattle = async (
   }
   const isRankedBattle = RankedBattleTypes.includes(battleType);
   // Collect user effects here
-  // Companion skills share the summon preload pipeline with character abilities.
-  const allSummons: string[] = (info.petPreload?.pets ?? []).flatMap((pet) =>
-    (pet.species?.effects ?? []).flatMap((effect) =>
-      effect.type === "summon" ? [effect.aiId] : [],
-    ),
-  );
   const userEffects: UserEffect[] = [];
   const groundEffects: GroundEffect[] = [];
   const enemySkills: NonNullable<ExtraState["enemySkills"]> = {};
@@ -4555,19 +4651,33 @@ export const processUsersForBattle = async (
           height,
         )
       : new Map<number, { x: number; y: number }>();
+
   const batchUserIds = new Set(users.map((user) => user.userId));
+  const requestedSummonIds = new Set<string>();
+  const collectSummons = (
+    effects: readonly ZodAllTags[],
+    dependencies?: Set<string>,
+  ) => {
+    for (const effect of effects) {
+      if (effect.type !== "summon") continue;
+      const { aiId } = effect;
+      // Same-batch actors are summon sources but need no recursive preload.
+      info.summonSourceIds?.add(aiId);
+      if (batchUserIds.has(aiId)) continue;
+      requestedSummonIds.add(aiId);
+      dependencies?.add(aiId);
+    }
+  };
+  // Companion skills share the summon preload pipeline with character abilities.
+  for (const pet of info.petPreload?.pets ?? []) {
+    collectSummons(pet.species?.effects ?? []);
+  }
 
   // Loop through users and transform to ProcessingBattleUser
   const usersState: ProcessingBattleUser[] = users.map((inputUser, index) => {
     const { isVillageDutyCopy } = inputUser;
     const usesPlayerLoadout = !inputUser.isAi || !!isVillageDutyCopy;
     const dependencies = summonDependencies.get(inputUser.userId) ?? new Set<string>();
-    const addSummon = (id: string) => {
-      allSummons.push(id);
-      // Self-summoning NPCs and references to this batch use its existing actors.
-      // Only edges that actually recurse can prevent preloading from completing.
-      if (!batchUserIds.has(id)) dependencies.add(id);
-    };
     // Build the processing user object with all required fields
     const user: ProcessingBattleUser = {
       ...inputUser,
@@ -4878,12 +4988,8 @@ export const processUsersForBattle = async (
           } else if (skill.target === "ENEMIES") {
             user.enemySkillIds ??= [];
             user.enemySkillIds.push(userSkill.skillId);
-            enemySkills[userSkill.skillId] = structuredClone(
-              skill.effects,
-            ) as NonNullable<ExtraState["enemySkills"]>[string];
-            for (const effect of enemySkills[userSkill.skillId] ?? []) {
-              if (effect.type === "summon") addSummon(effect.aiId);
-            }
+            enemySkills[userSkill.skillId] = structuredClone(skill.effects);
+            collectSummons(skill.effects, dependencies);
           } else if (skill.target === "ALLIES") {
             pendingSkillEffects.push({
               creatorId: user.userId,
@@ -4968,13 +5074,7 @@ export const processUsersForBattle = async (
       ) {
         return false;
       }
-      // Add summons to list only for jutsus that survived every gate above
-      const effects = userjutsu.jutsu.effects as UserEffect[];
-      effects
-        .filter((e) => e.type === "summon")
-        .forEach((e) => {
-          if ("aiId" in e) addSummon(e.aiId);
-        });
+      collectSummons(userjutsu.jutsu.effects, dependencies);
       return true;
     });
     user.jutsus = processedJutsus;
@@ -5042,12 +5142,7 @@ export const processUsersForBattle = async (
           ...imbuementEffects,
         ].filter((effect) => !isActivityBonus(effect));
         const itemType = ui.item.itemType;
-        // Parse the effects
-        effects
-          .filter((e) => e.type === "summon")
-          .forEach((e) => {
-            if ("aiId" in e) addSummon(e.aiId);
-          });
+        collectSummons(effects, dependencies);
         // Add item effects to user
         if (
           itemType === "ARMOR" ||
@@ -5159,13 +5254,8 @@ export const processUsersForBattle = async (
   let summonExtraState: ExtraState | null = null;
 
   // If there are any summonAIs defined, then add them to usersState, but disable them.
-  // Match on controllerId: processed users carry their DB userId in controllerId
-  // (userId becomes a nanoid for AI), and allSummons holds DB aiIds — so this
-  // skips templates already present instead of always re-fetching them.
-  const summonsToProcess = [
-    ...new Set(allSummons.filter((s) => !usersState.find((u) => u.controllerId === s))),
-  ];
-  if (summonsToProcess.length > 0) {
+  if (requestedSummonIds.size > 0) {
+    const summonsToProcess = [...requestedSummonIds];
     const missingSummonIds = summonsToProcess.filter(
       (id) => !summonTemplateCache.has(id),
     );
@@ -5183,7 +5273,6 @@ export const processUsersForBattle = async (
       }
     }
     // Preserve database row order within each cached batch, including its first use.
-    const requestedSummonIds = new Set(summonsToProcess);
     const summons = structuredClone(
       (
         await Promise.all(
@@ -5203,6 +5292,7 @@ export const processUsersForBattle = async (
         {
           users: summons,
           summonTemplateCache,
+          summonSourceIds: info.summonSourceIds,
           settings: info.settings,
           relations: info.relations,
           wars: info.wars,

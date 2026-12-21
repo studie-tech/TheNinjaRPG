@@ -48,6 +48,7 @@ import {
   isPvpEnergyRewardBattle,
   villageDutyVictory,
   WIN_TRACKER_TASKS,
+  wasDefeated,
 } from "@/libs/combat/settlement";
 import type {
   ActionEffect,
@@ -190,6 +191,7 @@ export const updateBattle = async (
   newBattle: CompleteBattle,
   fetchedVersion: number,
   pusher?: PusherClient,
+  fetchedWave?: number,
 ) => {
   if (newBattle.extraState.hunting && result) {
     if (!pusher) throw new Error("Hunting settlement requires combat transport");
@@ -326,7 +328,12 @@ export const updateBattle = async (
   } else {
     newBattle.version = Math.max(newBattle.version, fetchedVersion + 1);
     const updateBattleState = (database: DrizzleClient) =>
-      updateBattleForUpdateBattleState(database, newBattle, fetchedVersion);
+      updateBattleForUpdateBattleState(
+        database,
+        newBattle,
+        fetchedVersion,
+        fetchedWave,
+      );
     const updated = await retryOnDeadlock(() =>
       result && territoryWarAwards(newBattle).length > 0
         ? client.transaction(async (database) => {
@@ -878,7 +885,10 @@ export const updateWars = async (
       } else {
         logShrineHpChange = result.shrineChangeHp;
       }
-      if (result.didWin) {
+      if (
+        result.didWin &&
+        (!curBattle.extraState.protection || wasDefeated(warResult.target))
+      ) {
         otherPromises.push(
           insertWarKillForUpdateWars(
             client,
@@ -1583,49 +1593,43 @@ export const updateUser = async (
     if (result.didWin > 0 && winTask)
       trackerTasks.push({ task: winTask, increment: 1 });
 
-    // Shared opponent credit follows the battle team, excluding summons and allies.
-    const trackerEvents = [
-      ...curBattle.usersState
-        .filter((u) => !u.isSummon && !areBattleAllies(u, user))
-        .flatMap((u) => [
-          // Defeat opponent with outcome; gated per quest type in getNewTrackers (pvp → war-torn/Territory War
-          // sector, war → this opponent being an active-war foe).
-          {
-            task: "defeat_opponents" as const,
-            contentId: u.controllerId,
-            text: result.outcome,
-            warFoe: isOpposingWarFoe(u),
-          },
-          // Start battle with outcome
-          {
-            task: "start_battle" as const,
-            contentId: u.controllerId,
-            text: result.outcome,
-          },
-        ]),
-      // Finishing the creator's last form counts as defeating the creator's own account.
-      ...(curBattle.extraState.creatorTrial
-        ? [
-            {
-              task: "defeat_opponents" as const,
-              contentId: curBattle.extraState.creatorTrial.creatorId,
-              text: result.outcome,
-              warFoe: false,
-            },
-          ]
-        : []),
-      // Winning random encounter
-      ...(curBattle.battleType === "RANDOM_ENCOUNTER"
-        ? [
-            {
-              task: "win_encounter_at_location" as const,
-              contentId: user.userId,
-              text: result.outcome,
-            },
-          ]
-        : []),
-    ];
-    trackerTasks.push(...trackerEvents);
+    const { protection, creatorTrial } = curBattle.extraState;
+    if (protection) trackerTasks.push({ task: "protect_ally", text: result.outcome });
+
+    // A timed defense can finish with attackers still alive. Only defeated opponents
+    // grant credit on a protection win, subject to each quest's war restrictions.
+    for (const opponent of curBattle.usersState) {
+      if (opponent.isSummon || areBattleAllies(opponent, user)) continue;
+      if (protection && result.didWin && !wasDefeated(opponent)) continue;
+      trackerTasks.push({
+        task: "defeat_opponents",
+        contentId: opponent.controllerId,
+        text: result.outcome,
+        warFoe: isOpposingWarFoe(opponent),
+      });
+      // Protection settles its own objective. A rematch can reuse this attacker.
+      if (!protection)
+        trackerTasks.push({
+          task: "start_battle",
+          contentId: opponent.controllerId,
+          text: result.outcome,
+        });
+    }
+
+    // Finishing the creator's last form counts as defeating the creator's own account.
+    if (creatorTrial)
+      trackerTasks.push({
+        task: "defeat_opponents",
+        contentId: creatorTrial.creatorId,
+        text: result.outcome,
+        warFoe: false,
+      });
+    if (curBattle.battleType === "RANDOM_ENCOUNTER")
+      trackerTasks.push({
+        task: "win_encounter_at_location",
+        contentId: user.userId,
+        text: result.outcome,
+      });
 
     // Combat objective trackers: creatures hunted, combat item/jutsu/tag usage, and
     // damage dealt — all derived from pre-loaded battle state (no extra fetch), folded into
@@ -1695,11 +1699,16 @@ export const updateUser = async (
     // Add notifications to combatResult
     result.notifications.push(...notifications);
 
-    // Apply durability penalty for dying in war-torn sector (reduce 50 durability from all equipped gear)
-    // This must be done BEFORE durability warnings so warnings see the true final durability
     const deleteItems = user.items.filter((ui) => ui.quantity <= 0).map((i) => i.id);
     const updateItems = user.items.filter((ui) => ui.quantity > 0);
-    if (isInWarTornSector && result.didWin === 0 && result.outcome === "Lost") {
+    // Losing an ally can leave the defender alive. Check battle health before
+    // issuing durability warnings, since isolated runs restore the result to 1 HP.
+    if (
+      isInWarTornSector &&
+      result.didWin === 0 &&
+      result.outcome === "Lost" &&
+      (!protection || wasDefeated(user))
+    ) {
       applyWarTornDurabilityPenalty(curBattle, updateItems);
     }
     result.notifications.push(...durabilityNotifications(curBattle, user));

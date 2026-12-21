@@ -8,7 +8,8 @@ import {
   updateBattleForUpdateBattleState,
 } from "@/queries/combat";
 import type { DrizzleClient } from "@/server/db";
-import { makeCompleteBattle } from "../setup/combat";
+import { makeBattleUser, makeCompleteBattle } from "../setup/combat";
+import { dungeonBattleState } from "../setup/dungeon";
 
 it("bounds replay tail reads by battle and exclusive version in chronological index order", () => {
   const client = drizzle(async () => ({ rows: [] }), {
@@ -44,6 +45,26 @@ it("persists the replay capture clock with the version-guarded turn update", () 
   expect(query.params).toContain("$.replayVersion");
   expect(query.params).toContain("$.replayCapturedAt");
   expect(query.params).toContain(JSON.stringify(capturedAt));
+});
+
+it("writes pending combatants only when the fetched wave changed or is unknown", () => {
+  const client = drizzle(async () => ({ rows: [] })) as unknown as DrizzleClient;
+  const encounter = {
+    wave: 2,
+    waveStartedRound: 3,
+    pendingWaves: [{ users: [makeBattleUser("reserve")], effects: [], delayRounds: 0 }],
+  };
+  const battle = makeCompleteBattle({
+    extraState: { encounter, dungeon: dungeonBattleState(), replayVersion: 2 },
+  });
+  const params = (wave?: number) =>
+    updateBattleForUpdateBattleState(client, battle, 2, wave).toSQL().params;
+  const unchanged = params(2);
+  expect(unchanged).not.toContain("$.encounter");
+  expect(unchanged).toContain("$.replayVersion");
+  expect(unchanged).toContain("$.dungeon");
+  expect(params(1)).toContain(JSON.stringify(encounter));
+  expect(params()).toContain(JSON.stringify(encounter));
 });
 
 it("serializes guarded clan action recordings in BattleAction column order", () => {

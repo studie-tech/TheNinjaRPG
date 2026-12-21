@@ -100,7 +100,9 @@ describe("quest battle reset after a loss", () => {
     const fight = user.questData?.[0]?.goals.find((g) => g.id === "fight");
     expect(canRetryQuestBattle(fight)).toBe(true);
     // The player starts the fight again when ready
-    const retried = pass(user, [{ task: "start_battle", text: "retry" }]);
+    const retried = pass(user, [
+      { task: "retry_battle", questId: "mission", objectiveId: "fight" },
+    ]);
     expect(retried.some((c) => c.type === "combat")).toBe(true);
   });
 

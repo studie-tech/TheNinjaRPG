@@ -65,6 +65,80 @@ describe("objective action guide", () => {
       />,
     );
 
+  it("keeps the defense conditions with one result above the reward", () => {
+    const objective = AllObjectives.parse({
+      id: "protect",
+      task: "protect_ally",
+      allyAIs: [{ ids: ["guide"] }],
+      opponentAIs: [{ ids: ["raider"] }, { ids: ["archer"] }],
+      victoryCondition: "Survive rounds",
+      survivalRounds: 1,
+      reward_money: 25,
+    });
+    const card = (done: boolean, target?: number) => (
+      <Objective
+        objective={objective}
+        tracker={QuestTracker.parse({
+          id: "quest",
+          goals: [{ id: "protect", done, target }],
+        })}
+        checkRewards={vi.fn()}
+      />
+    );
+    const view = render(card(false));
+    const goal = "Keep every protected ally alive. Defeat 2 waves or survive 1 round.";
+    expect(view.getByText(goal)).toBeTruthy();
+    expect(view.queryByText("Defense successful")).toBeNull();
+    for (const target of [undefined, 1]) {
+      view.rerender(card(true, target));
+      expect(view.getByLabelText("Done")).toBeTruthy();
+      expect(view.getByText(goal)).toBeTruthy();
+      expect(view.container.textContent).toContain(
+        `Defense successful${goal}Claim 25 ryo`,
+      );
+    }
+  });
+
+  it.each([false, true])(
+    "shows a failed defense without a success check or gift after recovery (compact=%s)",
+    (compact) => {
+      const view = render(
+        <Objective
+          compact={compact}
+          objective={AllObjectives.parse({
+            id: "protect",
+            task: "protect_ally",
+            allyAIs: [{ ids: ["guide"] }],
+            opponentAIs: [{ ids: ["raider"] }],
+            failObjectiveId: "recover",
+            reward_money: 500,
+          })}
+          tracker={QuestTracker.parse({
+            id: "quest",
+            goals: [
+              {
+                id: "protect",
+                done: true,
+                recentlyDied: true,
+                collected: true,
+                selectedNextObjectiveId: "recover",
+              },
+              { id: "recover", done: true },
+            ],
+          })}
+          checkRewards={vi.fn()}
+        />,
+      );
+      expect(view.getByText("Defense failed")).toBeTruthy();
+      expect(
+        !!view.queryByText("Keep every protected ally alive. Defeat all attackers."),
+      ).toBe(!compact);
+      expect(view.queryByLabelText("Done")).toBeNull();
+      expect(view.container.querySelector(".lucide-gift")).toBeNull();
+      expect(view.queryByRole("button")).toBeNull();
+    },
+  );
+
   it("keeps the first spar informative while the quest update waits for the win", () => {
     const objective = AllObjectives.parse({
       id: "practice",

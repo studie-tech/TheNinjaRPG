@@ -64,7 +64,7 @@ import ContentImageSelector from "@/layout/ContentImageSelector";
 import { CoordinateTargetingEditor } from "@/layout/CoordinateTargetingEditor";
 import { EpidemicSfxSearch } from "@/layout/EpidemicSfxSearch";
 import { FeedbackAlert, type MutationFeedback } from "@/layout/FeedbackAlert";
-import { FormErrorSummary } from "@/layout/FormErrorSummary";
+import { FormErrorSummary, getFormErrorMessages } from "@/layout/FormErrorSummary";
 import { MethodSizeEditor } from "@/layout/MethodSizeEditor";
 import Modal from "@/layout/Modal";
 import RichInput from "@/layout/RichInput";
@@ -1440,38 +1440,44 @@ export const EditContent = <
                     <FormField
                       control={form.control}
                       name={id}
-                      render={({ field }) => {
+                      render={({ field, fieldState }) => {
                         // Each entry: { ids: string[], number: number, quantity?: number }
                         const valueArr: {
                           ids: string[];
                           number: number;
                           quantity?: number;
                         }[] = Array.isArray(field.value) ? field.value : [];
-                        const options = (formEntry.values || []).map((v) => ({
-                          label: v.name,
-                          value: v.id,
-                        }));
+                        const options = formEntry.values ?? [];
                         // Check if this is a reward_items field (supports quantity)
                         const isRewardItems = id === "reward_items";
                         return (
                           <FormItem className="flex flex-col py-4">
                             <FormLabel>{fieldLabel(formEntry, id)}</FormLabel>
                             <div className="flex flex-col gap-2">
-                              {valueArr.map((entry, entryIdx) => (
-                                <div
-                                  key={`db-value-${entry.ids.join("-") || entryIdx}-${entry.number}`}
-                                  className="flex items-center gap-2"
-                                >
+                              {valueArr.map((entry, entryIdx) => {
+                                const rowLabel = formEntry.entryLabel &&
+                                  `${formEntry.entryLabel} ${entryIdx + 1}`;
+                                const selection = options
+                                  .filter((option) => entry.ids.includes(option.id))
+                                  .map((option) => option.name)
+                                  .join(", ") || "Select Entry";
+                                const copiesLabel = rowLabel && `${rowLabel} copies per AI`;
+                                const errors = rowLabel && Array.isArray(fieldState.error)
+                                  ? getFormErrorMessages(fieldState.error[entryIdx] ?? {})
+                                  : [];
+                                return <Fragment key={`db-value-${entryIdx}-${entry.ids.join("-")}`}>
+                                <div className="flex items-center gap-2">
+                                  {rowLabel && <span className="shrink-0 text-sm">{rowLabel}</span>}
                                   {/* Dropdown for db_value */}
                                   <Popover>
                                     <PopoverTrigger asChild>
                                       <Button
                                         variant="outline"
-                                        className="min-w-[120px] flex-1 justify-between"
+                                        type="button"
+                                        aria-label={rowLabel && `${rowLabel} ${selection}`}
+                                        className="min-w-0 flex-1 justify-between"
                                       >
-                                        {options.find((o) =>
-                                          entry.ids.includes(o.value),
-                                        )?.label || "Select Entry"}
+                                        <span className="truncate">{selection}</span>
                                         <ChevronsUpDown className="ml-2 h-4 w-4 opacity-50" />
                                       </Button>
                                     </PopoverTrigger>
@@ -1486,18 +1492,18 @@ export const EditContent = <
                                           <CommandGroup>
                                             {options.map((option) => (
                                               <CommandItem
-                                                key={option.value}
-                                                value={option.value}
-                                                keywords={[option.label]}
+                                                key={option.id}
+                                                value={option.id}
+                                                keywords={[option.name]}
                                                 onSelect={() => {
                                                   const updated = [...valueArr];
                                                   const ids = entry.ids.includes(
-                                                    option.value,
+                                                    option.id,
                                                   )
                                                     ? entry.ids.filter(
-                                                        (id) => id !== option.value,
+                                                        (id) => id !== option.id,
                                                       )
-                                                    : [...entry.ids, option.value];
+                                                    : [...entry.ids, option.id];
                                                   updated[entryIdx] = {
                                                     ...entry,
                                                     ids: ids,
@@ -1505,11 +1511,11 @@ export const EditContent = <
                                                   field.onChange(updated);
                                                 }}
                                               >
-                                                {option.label}
+                                                {option.name}
                                                 <Check
                                                   className={cn(
                                                     "ml-auto",
-                                                    entry.ids.includes(option.value)
+                                                    entry.ids.includes(option.id)
                                                       ? "opacity-100"
                                                       : "opacity-0",
                                                   )}
@@ -1524,11 +1530,12 @@ export const EditContent = <
                                   {/* Drop chance % input (for reward_items) or Number input (for others) */}
                                   <div className="flex items-center gap-1">
                                     <NumberInput
-                                      step="any"
-                                      min={0}
+                                      step={rowLabel ? 1 : "any"}
+                                      min={rowLabel ? 1 : 0}
                                       max={isRewardItems ? 100 : undefined}
                                       className="w-20"
-                                      title={isRewardItems ? "Drop chance %" : "Number"}
+                                      aria-label={copiesLabel}
+                                      title={copiesLabel ?? (isRewardItems ? "Drop chance %" : "Number")}
                                       placeholder={isRewardItems ? "%" : "#"}
                                       value={entry.number}
                                       onValueChange={(value) => {
@@ -1568,6 +1575,7 @@ export const EditContent = <
                                   <Button
                                     type="button"
                                     variant="ghost"
+                                    aria-label={rowLabel && `Remove ${rowLabel}`}
                                     className="p-1"
                                     onClick={() => {
                                       const updated = valueArr.filter(
@@ -1579,7 +1587,13 @@ export const EditContent = <
                                     <X className="h-4 w-4" />
                                   </Button>
                                 </div>
-                              ))}
+                                {errors.map(({ path, message }) => (
+                                  <p key={path} role="alert" className="text-destructive text-sm">
+                                    {rowLabel}: {message}
+                                  </p>
+                                ))}
+                                </Fragment>;
+                              })}
                               <Button
                                 type="button"
                                 variant="secondary"
@@ -1594,7 +1608,7 @@ export const EditContent = <
                                 }}
                                 disabled={options.length === 0}
                               >
-                                <Plus className="mr-1 h-4 w-4" /> Add Entry
+                                <Plus className="mr-1 h-4 w-4" /> Add {formEntry.entryLabel ?? "Entry"}
                               </Button>
                             </div>
                             <FormMessage />
@@ -2428,6 +2442,8 @@ export const FORM_LABEL_MAP: Record<string, string> = {
   reward_gathering_items_ids: "Gathering Item IDs",
   opponentAIs: "Opponent AIs [and number]",
   allyAIs: "Ally AI [and number]",
+  victoryCondition: "Victory condition",
+  survivalRounds: "Rounds to survive",
   startWave: "Tower defense start wave",
   waves: "Waves to clear (counting the start wave)",
   stage: "Chakra Storm region (sets the difficulty)",
@@ -2630,6 +2646,7 @@ export type FormEntry<K> = {
     }
   | {
       type: "db_values_with_number";
+      entryLabel?: string;
       values: FormDbValue[] | undefined;
     }
   | {

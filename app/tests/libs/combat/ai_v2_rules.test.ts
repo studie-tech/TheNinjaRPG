@@ -1,6 +1,7 @@
 import { describe, expect, it } from "bun:test";
 import { Grid, rectangle } from "honeycomb-grid";
 import { performAIaction } from "@/libs/combat/ai_v2";
+import { captureEncounterSummonTemplates } from "@/libs/combat/encounters";
 import type {
   BattleUserState,
   CompleteBattle,
@@ -29,7 +30,7 @@ import {
   type ZodAllAiAction,
   type ZodAllAiCondition,
 } from "@/validators/ai";
-import { makeEffect, makeJutsu, makeTag } from "../../setup/combat";
+import { makeDamageEffect, makeEffect, makeJutsu, makeTag } from "../../setup/combat";
 import { makeAiBattle, makeAiUser as mkUser } from "./helpers/aiScenario";
 
 const DAMAGE_JUTSU = "j-damage";
@@ -156,6 +157,61 @@ const setup = (
 };
 
 describe("AI targeting and clauses", () => {
+  it("targets a protected opponent past a nearer player and skips missing targets", () => {
+    const { battle, run } = setup("PROTECTED_ALLY");
+    expect(run().nextActionId).not.toBe(DAMAGE_JUTSU);
+    battle.extraState.protection = { allyIds: ["boss"], waves: 1 };
+    const result = run();
+    expect(result.nextActionId).toBe(DAMAGE_JUTSU);
+    expect(
+      result.nextBattle.usersState.find((u) => u.userId === "boss")!.curHealth,
+    ).toBeLessThan(3000);
+    expect(
+      result.nextBattle.usersState.find((u) => u.userId === "minion")!.curHealth,
+    ).toBe(800);
+    battle.usersState.find((u) => u.userId === "boss")!.fledBattle = true;
+    expect(run().nextActionId).not.toBe(DAMAGE_JUTSU);
+  });
+  it("keeps ordinary targets when only a condition checks a protected ally", () => {
+    const { battle, run } = setup("HIGHEST_ENMITY_OPPONENT", [
+      ConditionTargetHasEffect.parse({
+        target: "PROTECTED_ALLY",
+        effectType: "damage",
+        threshold: 1,
+      }),
+    ]);
+    battle.extraState.protection = { allyIds: ["minion"], waves: 1 };
+    battle.usersEffects.push(
+      makeDamageEffect({ targetId: "minion", creatorId: "actor", power: 10 }),
+    );
+    const result = run();
+    expect(result.nextActionId).toBe(DAMAGE_JUTSU);
+    expect(
+      result.nextBattle.usersState.find((u) => u.userId === "boss")!.curHealth,
+    ).toBeLessThan(3000);
+  });
+  it("checks effects on the protected ally sharing a tile with a summon template", () => {
+    const { battle, run } = setup("PROTECTED_ALLY", [
+      ConditionTargetHasEffect.parse({
+        target: "PROTECTED_ALLY",
+        effectType: "damage",
+        threshold: 1,
+      }),
+    ]);
+    battle.extraState.protection = { allyIds: ["boss", "minion"], waves: 1 };
+    const boss = battle.usersState.find((u) => u.userId === "boss")!;
+    const minion = battle.usersState.find((u) => u.userId === "minion")!;
+    boss.initiative = 50;
+    minion.initiative = 10;
+    captureEncounterSummonTemplates(battle.usersState, battle.usersEffects);
+    battle.usersState.sort((a, b) => b.initiative - a.initiative);
+    minion.longitude = boss.longitude;
+    boss.longitude = 5;
+    battle.usersEffects.push(
+      makeDamageEffect({ targetId: minion.userId, creatorId: "actor", power: 10 }),
+    );
+    expect(run().nextActionId).toBe(DAMAGE_JUTSU);
+  });
   it.each([
     ["HIGHEST_ENMITY_OPPONENT", 2, "minion"],
     ["LOWEST_ENMITY_OPPONENT", 2, "boss"],
@@ -424,6 +480,22 @@ describe("AI targeting and clauses", () => {
         schema.parse({ minRange: distance + offset, maxRange: distance + offset }),
       ];
       expect(run().nextActionId).toBe(expected ? DAMAGE_JUTSU : "wait");
+    });
+    it(`${type} proximity can trigger an attack on a protected ally`, () => {
+      const { battle, run } = setup("PROTECTED_ALLY", [
+        schema.parse({ minRange: 2, maxRange: 2 }),
+      ]);
+      battle.extraState.protection = { allyIds: ["boss"], waves: 1 };
+      const nearby = battle.usersState.find((user) => user.userId === "minion")!;
+      nearby.isAi = type !== "player";
+      nearby.isSummon = type === "summon";
+      const result = run();
+      expect(result.nextActionId).toBe(DAMAGE_JUTSU);
+      expect(
+        result.nextBattle.usersState.find((user) => user.userId === "boss")!.curHealth,
+      ).toBeLessThan(3000);
+      nearby.fledBattle = true;
+      expect(run().nextActionId).toBe("wait");
     });
     it(`${type} range excludes allies, dead enemies and other combatant kinds`, () => {
       const { battle, run } = setup("CLOSEST_OPPONENT", [

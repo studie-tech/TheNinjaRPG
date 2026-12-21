@@ -4,6 +4,7 @@ import { useSetAtom } from "jotai";
 import {
   Check,
   CircleHelp,
+  CircleX,
   Gift,
   Hourglass,
   Loader2,
@@ -111,7 +112,7 @@ export const Objective: React.FC<ObjectiveProps> = (props) => {
   const parsed: AllObjectivesType = parseResult.success ? parseResult.data : objective;
 
   // Derived status of the objective
-  const { done, value, canCollect } = isObjectiveComplete(tracker, parsed);
+  const { done, value, canCollect, status } = isObjectiveComplete(tracker, parsed);
 
   const lesson = parsed.task === "start_battle" ? parsed.combatLesson : undefined;
   const title = lesson ? (done ? "Lesson complete" : "Combat practice") : defaultTitle;
@@ -123,8 +124,6 @@ export const Objective: React.FC<ObjectiveProps> = (props) => {
     plan &&
     (done ? lessonRecaps[lesson] : plan.choices ? plan.goal : plan.tip);
 
-  // Offer a retry only for a lost start_battle objective the loss did not already resolve
-  const status = tracker?.goals.find((g) => g.id === objective.id);
   // Where this player finds the objective: the position rolled onto their tracker, else
   // the authored one, as the server resolves it.
   const located =
@@ -137,8 +136,9 @@ export const Objective: React.FC<ObjectiveProps> = (props) => {
       : null;
   const travelHref = located ? getTravelHref(located) : "/travel";
   const goalTarget = status?.target ?? ("value" in parsed ? parsed.value : undefined);
+  // Offer a retry only when the loss leaves the battle objective open.
   const canRetryBattle =
-    objective.task === "start_battle" &&
+    (objective.task === "start_battle" || objective.task === "protect_ally") &&
     canRetryQuestBattle(status) &&
     !props.grayedOut;
 
@@ -167,19 +167,38 @@ export const Objective: React.FC<ObjectiveProps> = (props) => {
       />
     ) : null;
 
-  // A finished objective's reward, claimable now
+  // A failed defense counts as done to advance its branch, but earns no reward.
+  const defense = parsed.task === "protect_ally" ? parsed : undefined;
+  const defenseDone = defense && done;
+  const failedDefense = defenseDone && status?.recentlyDied;
+  const hasObjectiveReward = done && !failedDefense && hasReward(parsed);
+  const hasRewardWaiting = hasObjectiveReward && canCollect;
   const canClaim =
-    done &&
-    hasReward(parsed) &&
-    canCollect &&
+    hasRewardWaiting &&
     !props.grayedOut &&
     (canAttemptAwakeAction(userData) ||
       (isBetweenPyramidBattles(userData) &&
         getIsolatedPyramid(userData)?.questId === tracker.id));
 
-  // Indicator icon
+  const isCompact = props.compact && done && !hasRewardWaiting && !canRetryBattle;
+  const completionIndicator = failedDefense ? (
+    <span className="inline-flex items-center gap-1 text-sm font-semibold text-red-700 dark:text-red-300">
+      <CircleX className="size-4 shrink-0" aria-hidden="true" />
+      Defense failed
+    </span>
+  ) : defense && !isCompact ? (
+    <span className="inline-flex items-center gap-1 text-sm font-semibold text-green-800 dark:text-green-400">
+      <Check className="size-5 shrink-0" aria-label="Done" />
+      Defense successful
+    </span>
+  ) : (
+    <Check
+      className={cn("stroke-green-500", isCompact ? "h-5 w-5 shrink-0" : "h-10 w-10")}
+      aria-label="Done"
+    />
+  );
   const indicatorIcons = (
-    <div className="flex flex-col items-center gap-1">
+    <div className={cn("flex items-center gap-1", !defense && "flex-col")}>
       {!parseResult.success && userData?.role !== "USER" && (
         <div className="rounded-md border-2 border-red-500 p-1 text-center font-bold text-red-500 text-xs">
           Invalid
@@ -189,8 +208,8 @@ export const Objective: React.FC<ObjectiveProps> = (props) => {
       )}
       {done ? (
         <>
-          <Check className="h-10 w-10 stroke-green-500" />
-          {hasReward(parsed) && !canClaim && (
+          {completionIndicator}
+          {hasObjectiveReward && !canClaim && (
             <Gift className="h-7 w-7 fill-slate-500" aria-hidden="true" />
           )}
         </>
@@ -213,8 +232,7 @@ export const Objective: React.FC<ObjectiveProps> = (props) => {
   // If future objectives are hidden, hide future objectives
   if (props.hideIfNoRewards && !canCollect) return null;
 
-  const hasRewardWaiting = hasReward(parsed) && canCollect;
-  if (props.compact && done && !hasRewardWaiting && !canRetryBattle) {
+  if (isCompact) {
     return (
       <p
         className={cn(
@@ -222,7 +240,7 @@ export const Objective: React.FC<ObjectiveProps> = (props) => {
           props.grayedOut && "opacity-30 grayscale",
         )}
       >
-        <Check className="h-5 w-5 shrink-0 stroke-green-500" aria-label="Done" />
+        {completionIndicator}
         <span className="min-w-0">
           {titlePrefix}
           {title}
@@ -285,7 +303,22 @@ export const Objective: React.FC<ObjectiveProps> = (props) => {
               {lessonText}
             </p>
           )}
-          {goalTarget !== undefined && (
+          {/* A defense has no numeric goal bar. Keep its conditions beside the result, above any claim. */}
+          {defense && (
+            <div className="pt-1 pr-3 text-sm">
+              {done && indicatorIcons}
+              <p>
+                Keep every protected ally alive.{" "}
+                {defense.opponentAIs?.length > 1
+                  ? `Defeat ${defense.opponentAIs.length} waves`
+                  : "Defeat all attackers"}
+                {defense.victoryCondition === "Survive rounds" &&
+                  ` or survive ${defense.survivalRounds} ${defense.survivalRounds === 1 ? "round" : "rounds"}`}
+                .
+              </p>
+            </div>
+          )}
+          {goalTarget !== undefined && !defenseDone && (
             <div className="flex flex-row items-center gap-2 pr-3">
               <div className="grow">
                 {goalTarget > 0 && (
@@ -352,14 +385,14 @@ export const Objective: React.FC<ObjectiveProps> = (props) => {
                     <b>Location:</b> hidden
                   </div>
                 )}
-                <Reward info={parsed} />
+                {!failedDefense && <Reward info={parsed} />}
                 {isTimeEventCountdown && (
                   <div>
                     <b>Time left:</b> {isTimeEventCountdown}
                   </div>
                 )}
               </div>
-              <div>{indicatorIcons}</div>
+              {!defenseDone && <div>{indicatorIcons}</div>}
             </div>
           )}
           {canClaim && (
@@ -451,13 +484,14 @@ export const Objective: React.FC<ObjectiveProps> = (props) => {
               {parsed.tier.charAt(0) + parsed.tier.slice(1).toLowerCase()} difficulty.
             </QuestChallengeAction>
           )}
-          {/* Retry button for lost start_battle objectives that are still open */}
           {canRetryBattle && (
             <div className="mt-2 flex flex-row items-center justify-end">
               <Button
                 size="sm"
                 variant="outline"
-                onClick={() => retryBattle({ questId: tracker.id })}
+                onClick={() =>
+                  retryBattle({ questId: tracker.id, objectiveId: objective.id })
+                }
                 disabled={isRetrying}
                 className="flex items-center gap-2"
               >

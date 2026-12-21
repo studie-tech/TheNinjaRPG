@@ -1877,15 +1877,17 @@ export const getActionPointCost = (
  *   (removed orphan) or `inBattleUserIds[0]`.
  */
 const findNextInBattleUserId = (
-  usersState: ReturnedUserState[],
+  battle: ReturnedBattle,
   inBattleUserIds: string[],
   activeUserId: string | null | undefined,
-  battleRound: number,
   progressRound: boolean,
   fallbackNextUserId?: string,
 ): string | undefined => {
+  const { usersState, round: battleRound } = battle;
   const curIdx = inBattleUserIds.indexOf(activeUserId ?? "");
-  if (curIdx >= 0) {
+  // A protection wave can join behind the active fighter in initiative order.
+  // Walk past completed turns when wrapping around to those reinforcements.
+  if (curIdx >= 0 && (progressRound || !battle.extraState?.protection)) {
     return inBattleUserIds[(curIdx + 1) % inBattleUserIds.length];
   }
   if (activeUserId) {
@@ -1975,10 +1977,9 @@ export const calcActiveUser = (
     if (usersInBattle.every((u) => u.round >= battle.round)) progressRound = true;
     activeUserId =
       findNextInBattleUserId(
-        battle.usersState,
+        battle,
         inBattleuserIds,
         activeUserId,
-        battle.round,
         progressRound,
         options?.fallbackNextUserId,
       ) || userId;

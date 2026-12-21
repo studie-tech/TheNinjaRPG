@@ -7,6 +7,11 @@ import { useForm, useWatch } from "react-hook-form";
 import { z } from "zod";
 import { api } from "@/app/_trpc/client";
 import { Button } from "@/components/ui/button";
+import {
+  QUEST_MAX_ATTACKER_WAVES,
+  QUEST_MAX_ATTACKERS,
+  QUEST_MAX_PROTECTED_ALLIES,
+} from "@/drizzle/constants";
 import type { Quest } from "@/drizzle/schema";
 import {
   EditContent,
@@ -33,6 +38,7 @@ import type { AllObjectivesType } from "@/validators/objectives";
 import {
   getObjectiveSchema,
   InstantTasks,
+  ProtectAllyObjective,
   type RaidTask,
   RaidTasks,
   type SimpleTask,
@@ -60,7 +66,7 @@ export const ObjectiveFormWrapper: React.FC<ObjectiveFormWrapperProps> = (props)
   const shownTag = parsedTag.success ? parsedTag.data : objective;
 
   // Queries
-  const fields = Object.keys(shownTag);
+  const fields = Object.keys(objectiveSchema.shape);
   const hasAIs =
     fields.includes("attackers") ||
     fields.includes("opponentAIs") ||
@@ -147,8 +153,15 @@ export const ObjectiveFormWrapper: React.FC<ObjectiveFormWrapperProps> = (props)
       const newObjectives = [...objectives];
       const curObjective = newObjectives?.[idx];
       if (curObjective && watchTask) {
-        const tagSchema = getObjectiveSchema(watchTask);
-        const parsedTag = tagSchema.safeParse({ id: objective.id, task: watchTask });
+        // A new draft starts empty. Form and save validation require both rosters.
+        const draftSchema =
+          watchTask === "protect_ally"
+            ? ProtectAllyObjective.extend({
+                allyAIs: ProtectAllyObjective.shape.allyAIs.default([]),
+                opponentAIs: ProtectAllyObjective.shape.opponentAIs.default([]),
+              })
+            : getObjectiveSchema(watchTask);
+        const parsedTag = draftSchema.safeParse({ id: objective.id, task: watchTask });
         const shownTag = parsedTag.success ? parsedTag.data : objective;
         newObjectives[idx] = { ...shownTag, task: watchTask };
       }
@@ -156,13 +169,29 @@ export const ObjectiveFormWrapper: React.FC<ObjectiveFormWrapperProps> = (props)
     }
   }, [objective, watchTask, idx, objectives]);
 
-  // Trigger re-validation after type changes
+  // Echoing an invalid protection draft through `values` resets nested roster errors.
+  // Revalidate after the reset without moving focus while the editor is typing.
+  const protectionDraft =
+    objective.task === "protect_ally" && !parsedTag.success ? objective : undefined;
   useEffect(() => {
-    void form.trigger(undefined, { shouldFocus: true });
-  }, [objective.task]);
+    void form.trigger(undefined, { shouldFocus: !protectionDraft });
+  }, [objective.task, protectionDraft]);
 
   // Automatically update the effects whenever dirty
   useEffect(() => {
+    // A hidden round limit must not block saving a defeat-all objective.
+    if (
+      watchTask === "protect_ally" &&
+      watchAll.victoryCondition === "Defeat all attackers"
+    ) {
+      const rounds = ProtectAllyObjective.shape.survivalRounds;
+      if (!rounds.safeParse(watchAll.survivalRounds).success) {
+        form.setValue("survivalRounds", rounds.parse(undefined), {
+          shouldValidate: true,
+        });
+        return;
+      }
+    }
     const newObjectives = [...objectives];
     const parsedTag = objectiveSchema.safeParse(watchAll);
     // Keep cleared artwork's invalid drafts repairable through correction and blur.
@@ -198,7 +227,7 @@ export const ObjectiveFormWrapper: React.FC<ObjectiveFormWrapperProps> = (props)
 
   // Attributes on this tag, each of which we should show a form field for
   type Attribute = keyof AllObjectivesType;
-  const attributes = Object.keys(objectiveSchema.shape) as Attribute[];
+  const attributes = fields as Attribute[];
 
   const sectorType = "sectorType" in watchAll ? watchAll.sectorType : undefined;
   const locationType = "locationType" in watchAll ? watchAll.locationType : undefined;
@@ -213,7 +242,21 @@ export const ObjectiveFormWrapper: React.FC<ObjectiveFormWrapperProps> = (props)
     badges: badgeData?.data,
   };
   const objectiveIds = props.objectives.map((objective) => objective.id);
+  const protecting = watchTask === "protect_ally";
+  const aiOptions = hasAIs
+    ? aiData?.map((ai) => ({
+        id: ai.userId,
+        name: `lvl ${ai.level}: ${ai.username}`,
+      }))
+    : undefined;
   const formData: FormEntry<Attribute>[] = attributes
+    .filter(
+      (value) =>
+        !protecting ||
+        (!["completionOutcome", "drawDescription"].includes(value) &&
+          (String(value) !== "survivalRounds" ||
+            watchAll.victoryCondition === "Survive rounds")),
+    )
     .filter((value) => value !== "reward_packages")
     .filter(
       (value) =>
@@ -348,18 +391,22 @@ export const ObjectiveFormWrapper: React.FC<ObjectiveFormWrapperProps> = (props)
 
       if (
         (["attackers", "opponentAIs", "allyAIs"] as string[]).includes(value) &&
-        aiData
+        aiOptions
       ) {
         return {
           id: value,
-          values: [...aiData]
-            .sort((a, b) => a.level - b.level)
-            .map((ai) => ({
-              id: ai.userId,
-              name: `lvl ${ai.level}: ${ai.username}`,
-            })),
+          values: aiOptions,
           doubleWidth: true,
-          label: FORM_LABEL_MAP[value] ?? value,
+          label: protecting
+            ? String(value) === "allyAIs"
+              ? `Protected allies (1–${QUEST_MAX_PROTECTED_ALLIES} including copies)`
+              : `Attacker waves (up to ${QUEST_MAX_ATTACKER_WAVES} waves, ${QUEST_MAX_ATTACKERS} attackers total)`
+            : (FORM_LABEL_MAP[value] ?? value),
+          entryLabel: protecting
+            ? String(value) === "allyAIs"
+              ? "Ally"
+              : "Wave"
+            : undefined,
           type: "db_values_with_number",
         };
       } else if (
@@ -540,6 +587,15 @@ export const ObjectiveFormWrapper: React.FC<ObjectiveFormWrapperProps> = (props)
   // Re-used EditContent component for actually showing the form
   return (
     <>
+      {protecting && (
+        <p className="bg-muted rounded-md border p-3 text-sm">
+          Keep all allies alive. Each wave starts when the previous wave falls. Select
+          one or more AIs per row and set the number of copies of each. Use
+          PROTECTED_ALLY in an attacker’s AI rules to focus on the protected allies.
+          {watchAll.victoryCondition === "Survive rounds" &&
+            " Defeating all attackers also ends the battle early."}
+        </p>
+      )}
       {"applyBuffs" in shownTag && (
         <>
           <QuestBattleEffects

@@ -640,6 +640,7 @@ const renderBattlePyramidTips = (quest: DeepPartial<ZodQuestFormType>) => {
   const allowedTypes = [
     "dialog",
     "start_battle",
+    "protect_ally",
     "defeat_opponents",
     "reset_quest",
     "win_quest",
