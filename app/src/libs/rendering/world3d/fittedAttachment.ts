@@ -12,6 +12,10 @@ import {
 } from "three";
 import items from "@/libs/rendering/world3d/fittedAttachments.json";
 import type { FittedPart } from "@/libs/rendering/world3d/fittedClothing";
+import {
+  type BattlePole,
+  isBattlePole,
+} from "@/libs/rendering/world3d/fittedCombatLoader";
 import { fittedSwatch, steelSwatch } from "@/libs/rendering/world3d/fittedDyes";
 import { applyFittedFace, type FittedFace } from "@/libs/rendering/world3d/fittedFace";
 import type { FittedOutfitVariant } from "@/libs/rendering/world3d/fittedGuard";
@@ -314,7 +318,7 @@ type SlashWeapon = (typeof slashWeapons)[number];
 type DrawnWeapon =
   | Exclude<SlashWeapon, "sword" | "katana">
   | "streamered-leaf-spear"
-  | "caged-crystal-staff"
+  | BattlePole
   | "ice-cleaver"
   | "ice-katana"
   | "paired-katana";
@@ -326,7 +330,7 @@ export const isFittedSlashWeapon = (
   | (StowedWeapon & { profile: DrawnWeapon }) =>
   weapon.socket !== "ReplicaStow" &&
   (weapon.profile === "streamered-leaf-spear" ||
-    weapon.profile === "caged-crystal-staff" ||
+    isBattlePole(weapon.profile) ||
     weapon.profile === "ice-cleaver" ||
     weapon.profile === "ice-katana" ||
     weapon.profile === "paired-katana" ||
@@ -1180,7 +1184,10 @@ export const fittedAttachmentMesh = (
     for (let i = 0; i < pos.count; i++) {
       const y = pos.getY(i),
         z = pos.getZ(i);
-      if (!blade && choice.profile === "field-cowl")
+      if (
+        (!blade || parts?.includes("ranger-fringe")) &&
+        choice.profile === "field-cowl"
+      )
         pos.setY(i, y + Math.max(0, -y - 0.008) * 0.69);
       else pos.setY(i, y + Math.max(0, -y - 0.022) * 0.59);
       pos.setZ(i, z + Math.max(0, -z - 0.074) * 0.82);

@@ -30,6 +30,7 @@ import blocks from "@/libs/rendering/world3d/fittedBlocks.json";
 import actions from "@/libs/rendering/world3d/fittedCasters.json";
 import {
   fitsBladePair,
+  isBattlePole,
   isBladeUniform,
   isGuardRobe,
   isPlateGuard,
@@ -85,7 +86,7 @@ export const createFittedCombatMotion = async ({
     blade?.profile === "fan" ||
     blade?.profile === "sickle" ||
     blade?.profile === "whip" ||
-    blade?.profile === "caged-crystal-staff" ||
+    isBattlePole(blade?.profile) ||
     blade?.profile === "streamered-leaf-spear" ||
     blade?.profile === "ice-cleaver" ||
     blade?.profile === "ice-katana" ||
@@ -579,23 +580,27 @@ const prepareBlade = (
     !patrol &&
     !look.crowdWeapon &&
     (look.parts.some(isBladeUniform) || isPlateGuard(look.parts));
-  const staff =
-    male &&
-    !patrol &&
-    !look.crowdWeapon &&
-    items.some((p) => p.socket === "RightStow" && p.profile === "caged-crystal-staff");
+  const pole =
+    !patrol && !look.crowdWeapon
+      ? items.find((p) => p.socket === "RightStow" && isBattlePole(p.profile))?.profile
+      : undefined;
+  const staff = pole === "caged-crystal-staff";
   const primary = items.filter(
     (item) =>
       item !== mirror &&
       item !== shield &&
       item !== spare &&
       !(
+        pole === "patrol-leaf-spear" &&
+        item.socket === "LeftForeArm" &&
+        item.profile === "riveted-roundshield"
+      ) &&
+      !(
         staff &&
         item.socket === "Spine2" &&
         (item.profile === "blossom-wheel" ||
           item.profile === "industrial-tank-pack" ||
-          item.profile === "furnace-gauge" ||
-          item.profile === "long-field-scarf")
+          item.profile === "furnace-gauge")
       ) &&
       !(
         field &&
@@ -612,6 +617,7 @@ const prepareBlade = (
         item.profile === "long-field-scarf" &&
         items.some(
           (p) =>
+            isBattlePole(p.profile) ||
             p.profile === "streamered-leaf-spear" ||
             p.profile === "ice-katana" ||
             p.profile === "paired-katana" ||
@@ -646,10 +652,10 @@ const prepareBlade = (
         (axe ||
           sickle ||
           grip.profile === "katana" ||
+          pole === grip.profile ||
           (male &&
             !patrol &&
             (grip.profile === "great-katana" ||
-              grip.profile === "caged-crystal-staff" ||
               grip.profile === "streamered-leaf-spear" ||
               grip.profile === "ice-cleaver" ||
               grip.profile === "ice-katana" ||
@@ -777,6 +783,11 @@ const prepareBlade = (
         return sampleGuardSpacing(spacing[look.body][guard][profile], cycle);
       // Reach the face under the fringe of the lower guard.
       if (profile === "paired-katana") return 1;
+      if (profile === "leaf-spear" && !male) return guard === "female" ? 1.2 : 1.14;
+      if (profile === "jewel-staff") return guard === "female" ? 1.16 : 1.09;
+      if (profile === "elemental-staff") return guard === "female" ? 1.18 : 1.11;
+      if (profile === "patrol-leaf-spear" || profile === "leaf-spear")
+        return guard === "female" ? 1.23 : 1.26;
       if (profile === "caged-crystal-staff") return guard === "female" ? 1.21 : 1.24;
       if (profile === "ice-katana") return guard === "female" ? 1.24 : 1.35;
       if (profile === "ice-cleaver") return guard === "female" ? 0.885 : 0.955;

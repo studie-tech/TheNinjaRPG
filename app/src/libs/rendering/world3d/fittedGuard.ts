@@ -7,6 +7,7 @@ import {
   duelistCoats,
   fitsBladePair,
   fitsSheathPair,
+  isBattlePole,
   isBladeUniform,
   isFieldGuardCoat,
   isFlatCarry,
@@ -96,6 +97,9 @@ type CarrierFit = {
   body: FittedWardrobe["body"];
   hair: NonNullable<FittedWardrobe["hair"]>["profile"] | null;
   parts: FittedWardrobe["parts"];
+  // A back mount needs only its supporting layers. Drawing also requires
+  // the exact remaining garments tested through the swing and fall.
+  drawLayers?: FittedWardrobe["parts"];
   head: FittedAttachment["profile"][];
   mount?: FittedOutfitVariant["mount"];
   drape?: FittedOutfitVariant["hair"];
@@ -298,6 +302,7 @@ const carrierFits: [string, CarrierFit][] = [
       body: "female",
       hair: null,
       parts: ["long-sleeved-field-coat", "ranger-fringe"],
+      drawLayers: ["loose-field-trousers", "boots"],
       head: ["field-cowl"],
       mount: "fieldCarry",
     },
@@ -381,6 +386,13 @@ const carrierFits: [string, CarrierFit][] = [
         "neck-wrap",
         "ragged-guard-sash",
       ],
+      drawLayers: [
+        "loose-training-trousers",
+        "boots",
+        "bound-shin-guards",
+        "wrapped-forearm-plates",
+        "fingerless-gloves",
+      ],
       head: ["conical-travel-hat", "mask"],
       mount: "patrol",
     },
@@ -411,6 +423,12 @@ const carrierFits: [string, CarrierFit][] = [
         "neck-wrap",
         "ragged-guard-sash",
         "wrapped-forearm-plates",
+      ],
+      drawLayers: [
+        "loose-training-trousers",
+        "boots",
+        "bound-shin-guards",
+        "fingerless-gloves",
       ],
       head: ["field-cowl", "mask"],
       mount: "patrol",
@@ -496,6 +514,16 @@ const carrierFits: [string, CarrierFit][] = [
       body: "male",
       hair: null,
       parts: ["ragged-serpent-cloak", "scaled-serpent-cuirass"],
+      drawLayers: [
+        "pants",
+        "shoes-f30e45cd9d",
+        "padded-forearm-plates",
+        "scaled-serpent-tassets",
+        "field-shoulder-guards",
+        "low-neck-wrap",
+        "rounded-knee-greaves",
+        "fingerless-gloves",
+      ],
       head: ["scaled-guard-hood"],
     },
   ],
@@ -572,6 +600,7 @@ const carrierFits: [string, CarrierFit][] = [
       body: "female",
       hair: null,
       parts: ["celestial-wrap", "plain-travel-cloak"],
+      drawLayers: ["loose-training-trousers", "boots"],
       head: ["field-cowl"],
     },
   ],
@@ -581,6 +610,7 @@ const carrierFits: [string, CarrierFit][] = [
       body: "female",
       hair: "hair-windswept",
       parts: ["celestial-wrap", "open-toe-training-sandals"],
+      drawLayers: ["pants"],
       head: [],
     },
   ],
@@ -604,6 +634,7 @@ const carrierFits: [string, CarrierFit][] = [
       body: "male",
       hair: null,
       parts: ["segmented-field-vest", "fingerless-gloves", "field-armguards"],
+      drawLayers: ["training-wrap-trousers", "legarmour", "footarmour"],
       head: ["dusk-visor"],
       mount: "patrol",
     },
@@ -1651,6 +1682,11 @@ const fieldGuards: [string, CarrierFit][] = [
 ];
 
 const bladeGuards: [string, CarrierFit][] = [
+  ...carrierFits.flatMap(([gear, fit]): [string, CarrierFit][] =>
+    fit.drawLayers
+      ? [[gear, { ...fit, parts: [...fit.parts, ...fit.drawLayers] }]]
+      : [],
+  ),
   fieldGuard(
     [
       "pants",
@@ -2209,9 +2245,7 @@ export const fitsCombatOutfit = (
       isPlateGuard(parts) ||
       (body === "female" &&
         (parts.includes("student-wrap-top") || parts.some(isSwordWrap))) ||
-      attachments?.some(
-        (p) => p.profile === "ice-katana" || p.profile === "caged-crystal-staff",
-      ));
+      attachments?.some((p) => p.profile === "ice-katana" || isBattlePole(p.profile)));
   if (
     drawnField ||
     parts.some(isFieldGuardCoat) ||

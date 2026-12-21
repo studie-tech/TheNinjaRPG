@@ -610,10 +610,13 @@ const fitClothing = (
     const pos = geometry.getAttribute("position");
     // Gather the cloak between the pauldrons so the rising arm passes beside it.
     const reef = layerRanges["reef-mantle"];
-    const cape = layerRanges["ragged-serpent-cloak"] ?? reef;
+    const wrapCloak =
+      layerRanges["celestial-wrap"] && layerRanges["plain-travel-cloak"];
+    const cape = layerRanges["ragged-serpent-cloak"] ?? wrapCloak ?? reef;
     if (
       cape &&
       (reef ||
+        wrapCloak ||
         layerRanges["field-shoulder-guards"] ||
         layerRanges["lacquer-pauldrons"] ||
         layers.some((x) => x.userData.profile === "ragged-wrap-tunic"))
@@ -623,6 +626,29 @@ const fitClothing = (
           x = pos.getX(i);
         const gather = Math.max(0, 1 - Math.abs(y - 0.745) / 0.105);
         pos.setX(i, x * (1 - 0.5 * gather));
+      }
+    // Tuck the right hip plate beneath the arm guard as the wearer rolls.
+    const plates = layerRanges["scaled-serpent-tassets"];
+    if (plates)
+      for (let i = plates.start; i < plates.start + plates.count; i++) {
+        const x = pos.getX(i);
+        if (x < -0.06) pos.setX(i, x + (-0.06 - x) * 0.47);
+      }
+    const pads = layerRanges["padded-forearm-plates"];
+    if (pads && plates && detail === "distant")
+      for (let i = pads.start; i < pads.start + pads.count; i++) {
+        const z = pos.getZ(i);
+        if (z < -0.035 && pos.getX(i) < 0) pos.setZ(i, z + (-0.035 - z) * 0.26);
+      }
+    // Keep the fringe below the hood as the leading arm crosses the face.
+    const fringe = layerRanges["ranger-fringe"];
+    if (fringe)
+      for (let i = fringe.start; i < fringe.start + fringe.count; i++) {
+        const x = pos.getX(i);
+        pos.setY(
+          i,
+          pos.getY(i) - 0.025 * MathUtils.smoothstep(Math.abs(x), 0.09, 0.13),
+        );
       }
     // Seat the buckle inside the armoured glove as the forearm drops.
     const guardBelt = layerRanges.belt;

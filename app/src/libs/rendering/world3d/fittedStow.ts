@@ -156,6 +156,7 @@ const socketLanding = {
   malePack: { release: 0.481, land: 0.608, x: 0.835, z: -0.78, yaw: -0.705 },
   maleOffhand: { release: 0.591, land: 0.67, x: 0.765, z: -1.705, yaw: -0.5 },
   // Land outside the fingertips as the wrist turns palm up.
+  maleBuckler: { release: 0.635, land: 0.704, x: 0.675, z: -2.07, yaw: 0.65 },
   maleShield: { release: 0.646, land: 0.69, x: -0.56, z: -2.07, yaw: 0.65 },
   femaleShield: { release: 0.48, land: 0.545, x: -0.37, z: -1.87, yaw: 0.12 },
   femaleStaff: { release: 0.238, land: 0.417, x: 1.08, z: -1.51, yaw: 1.52 },

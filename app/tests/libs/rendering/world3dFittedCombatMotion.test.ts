@@ -881,6 +881,11 @@ it("folds the scarf from its neckline without accumulating drift on seek", () =>
 for (const [body, profile, cue, contactFrame, separation] of [
   ["male", "streamered-leaf-spear", "slash", 70, 1.26],
   ["male", "caged-crystal-staff", "slash", 70, 1.24],
+  ["male", "patrol-leaf-spear", "slash", 70, 1.26],
+  ["male", "leaf-spear", "slash", 70, 1.26],
+  ["female", "leaf-spear", "slash", 68, 1.14],
+  ["female", "jewel-staff", "slash", 68, 1.09],
+  ["female", "elemental-staff", "slash", 68, 1.11],
   ["male", "spear", "slash", 69, 1.28],
   ["male", "paired-daggers", "slash", 82, 1.106],
   ["female", "paired-daggers", "slash", 82, 1.023],
@@ -904,6 +909,12 @@ for (const [body, profile, cue, contactFrame, separation] of [
     const sword = profile !== "dagger" && !paired;
     const watchSpear = profile === "streamered-leaf-spear";
     const staff = profile === "caged-crystal-staff";
+    const pole =
+      staff ||
+      profile === "patrol-leaf-spear" ||
+      profile === "leaf-spear" ||
+      profile === "jewel-staff" ||
+      profile === "elemental-staff";
     const spear = watchSpear || profile === "spear";
     const katana = profile === "katana";
     const sickle = profile === "sickle";
@@ -948,13 +959,10 @@ for (const [body, profile, cue, contactFrame, separation] of [
     hips.add(hand);
     model.skeleton.bones.push(hand);
     const weapon = new Mesh();
-    weapon.name = paired
-      ? "PairedDaggers"
-      : watchSpear
-        ? "StreameredLeafSpear"
-        : staff
-          ? "CagedCrystalStaff"
-          : profile[0]!.toUpperCase() + profile.slice(1);
+    weapon.name = profile
+      .split("-")
+      .map((p) => p[0]!.toUpperCase() + p.slice(1))
+      .join("");
     weapon.geometry.setAttribute(
       "position",
       new Float32BufferAttribute([0, 0, 0.01, 0, 0, -0.01], 3),
@@ -971,13 +979,13 @@ for (const [body, profile, cue, contactFrame, separation] of [
       model.skeleton.bones.push(other);
     }
     const grip = weapon.position.clone();
-    const fallsOver = body === "male" || paired;
+    const fallsOver = body === "male" || paired || pole;
     const cues = new Set<"slash" | "thrust" | "hurt" | "die" | "spellcast">([cue]);
     const casts = !spear && !sickle && !fan && !paired;
     if (casts) cues.add("spellcast");
     if (fallsOver) cues.add("die");
     const recoil =
-      spear || staff || axe || sickle || fan || katana || (!sword && cue === "slash");
+      spear || pole || axe || sickle || fan || katana || (!sword && cue === "slash");
     const spare: FittedAttachment[] = watchSpear
       ? [
           {
@@ -1002,6 +1010,8 @@ for (const [body, profile, cue, contactFrame, separation] of [
           : [];
     if (staff)
       spare.push({ ...primary, profile: "foundry-crucible", socket: "LeftStow" });
+    if (profile === "patrol-leaf-spear")
+      spare.push({ ...primary, profile: "riveted-roundshield", socket: "LeftForeArm" });
     if (axe && body === "female")
       spare.push({
         ...primary,
@@ -1104,19 +1114,25 @@ for (const [body, profile, cue, contactFrame, separation] of [
             : 1.02
           : staff
             ? 1.21
-            : watchSpear
-              ? 1.23
-              : axe
-                ? 0.971
-                : sickle
-                  ? body === "male"
-                    ? 0.918
-                    : 0.894
-                  : fan
-                    ? body === "male"
-                      ? 0.943
-                      : 0.935
-                    : separation,
+            : profile === "leaf-spear" && body === "female"
+              ? 1.2
+              : profile === "jewel-staff"
+                ? 1.16
+                : profile === "elemental-staff"
+                  ? 1.18
+                  : watchSpear || pole
+                    ? 1.23
+                    : axe
+                      ? 0.971
+                      : sickle
+                        ? body === "male"
+                          ? 0.918
+                          : 0.894
+                        : fan
+                          ? body === "male"
+                            ? 0.943
+                            : 0.935
+                          : separation,
       );
       if (sickle || fan) {
         expect(actor.bladeDistance?.("male", 0.5)).toBeLessThan(separation);
