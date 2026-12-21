@@ -3949,7 +3949,7 @@ it("plans the same measured creature cut on draw, follow-up and replay", () => {
   const { wield } = bladeDuel();
   const target = rockGolem();
   expect(supportsLiveGuards([target], "left")).toBe(true);
-  for (const weapon of ["sword", "katana", "dagger"]) {
+  for (const weapon of ["sword", "katana", "dagger", "fan", "spear", "whip"]) {
     for (const body of ["male", "female"] as const) {
       const first = wield(weapon);
       const start = {
@@ -3989,6 +3989,43 @@ it("plans the same measured creature cut on draw, follow-up and replay", () => {
       expect(replay.has(target.userId)).toBe(false);
     }
   }
+});
+
+it("keeps a sickle through a counter only when the striking body can reach", () => {
+  const { wield } = bladeDuel();
+  const owlcat = {
+    ...rockGolem(),
+    avatar:
+      "https://ui0arpl8sm.ufs.sh/f/ai-sprite-20261019-v3-Y3P_iJ-9AyD-p77V0WxBv-main-c547fa9405e2.webp",
+  };
+  const strike = wield("sickle");
+  const reply = { ...owlcat, spriteAction: { ...cue("punch"), longitude: 0 } };
+  const next = { ...strike, spriteAction: { ...cue("slash"), id: "again" } };
+  const opening = frame(strike, owlcat);
+  const plan = liveCreatureBladePlan(strike, opening.usersState);
+  const cut = plan?.bladeTargets?.get(owlcat.userId);
+  if (!plan || typeof cut !== "object") throw new Error("Missing hook contact");
+  expect(cut.mm).toHaveLength(1);
+  const counter = frame(strike, reply);
+  expect(
+    supportsLiveFighter(
+      next,
+      plan,
+      [next, reply],
+      strike.spriteAction?.id,
+      counter.usersState,
+    ),
+  ).toBe(true);
+  expect(
+    replayFighterActions([opening, counter, frame(next, reply)]).get(strike.userId)
+      ?.bladeTargets,
+  ).toEqual(plan.bladeTargets);
+  const attack = {
+    ...strike,
+    spriteAppearance: { ...strike.spriteAppearance!, body: "male" as const },
+  };
+  expect(liveCreatureBladePlan(attack, [attack, owlcat])).toBeUndefined();
+  expect(replayFighterActions([frame(attack, owlcat)]).has(attack.userId)).toBe(false);
 });
 
 it("requires a matching stationary creature on a single tile and a blade that can reach it", () => {
