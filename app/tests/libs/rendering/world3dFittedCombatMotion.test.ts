@@ -697,6 +697,8 @@ it("keeps the throwing grip on the moving fingers, then restores the belt on see
 });
 
 for (const [body, profile, cue, contactFrame, separation] of [
+  ["male", "axe", "slash", 68, 1.094],
+  ["female", "axe", "slash", 65, 1.094],
   ["male", "katana", "slash", 70, 1.26],
   ["female", "katana", "slash", 68, 1.115],
   ["male", "sword", "slash", 70, 1.26],
@@ -709,6 +711,7 @@ for (const [body, profile, cue, contactFrame, separation] of [
     const { model, load, options, hips } = fixture();
     const sword = profile !== "dagger";
     const katana = profile === "katana";
+    const axe = profile === "axe";
     const strike = new AnimationClip(sword ? "Slash" : "Thrust", 2, [
       new NumberKeyframeTrack("Hips.position[x]", [0, 2], [11, 12]),
     ]);
@@ -735,6 +738,8 @@ for (const [body, profile, cue, contactFrame, separation] of [
       socket: "RightStow",
       profile,
       color: "red",
+      secondary: "gold",
+      grip: "brown",
     } as const;
     const belt = { socket: "Hips", profile: "shuriken", color: "black" } as const;
     const hand = new Bone();
@@ -743,7 +748,7 @@ for (const [body, profile, cue, contactFrame, separation] of [
     hips.add(hand);
     model.skeleton.bones.push(hand);
     const weapon = new Mesh();
-    weapon.name = katana ? "Katana" : sword ? "Sword" : "Dagger";
+    weapon.name = axe ? "Axe" : katana ? "Katana" : sword ? "Sword" : "Dagger";
     weapon.geometry.setAttribute(
       "position",
       new Float32BufferAttribute([0, 0, 0.01, 0, 0, -0.01], 3),
@@ -754,10 +759,11 @@ for (const [body, profile, cue, contactFrame, separation] of [
     const fallsOver = body === "male";
     const cues = new Set<"slash" | "thrust" | "hurt" | "die">([cue]);
     if (fallsOver) cues.add("die");
-    const recoil = katana || (!sword && cue === "slash");
-    const spare = katana
-      ? [{ ...primary, socket: "LeftStow", profile: "sword" } as const]
-      : [];
+    const recoil = axe || katana || (!sword && cue === "slash");
+    const spare =
+      axe || katana
+        ? [{ ...primary, socket: "LeftStow", profile: "sword" } as const]
+        : [];
     if (recoil) cues.add("hurt");
     if (body === "female" && !sword && cue === "slash") cues.add("thrust");
     const actor = await createFittedCombatMotion({
@@ -794,7 +800,8 @@ for (const [body, profile, cue, contactFrame, separation] of [
           for (const finger of fingers) expect(finger.quaternion.x).toBeCloseTo(0.6);
         }
       }
-      expect(actor.bladeDistance?.()).toBe(separation);
+      expect(actor.bladeDistance?.("male")).toBe(separation);
+      expect(actor.bladeDistance?.("female")).toBe(axe ? 0.971 : separation);
       expect(actor.readyFor("thrust")).toBe(cues.has("thrust"));
       expect(actor.readyFor("slash")).toBe(cues.has("slash"));
       if (cues.has("slash") && cues.has("thrust"))
@@ -841,6 +848,8 @@ it("rejects a mismatched blade or an incompatible action before loading a model"
   const sword = { ...dagger, profile: "sword" } as const;
   for (const [primary, cue] of [
     [sword, "thrust"],
+    [{ ...sword, profile: "axe", secondary: "gold", grip: "brown" }, "block"],
+    [{ ...sword, profile: "axe", secondary: "gold", grip: "brown" }, "thrust"],
     [dagger, "block"],
     [dagger, "throw"],
     [sword, "spellcast"],

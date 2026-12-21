@@ -383,6 +383,7 @@ export const fitsBladePair = (
     (spare === "dagger" ||
       spare === "sword" ||
       (body === "male" && spare === "katana"))) ||
+  (primary === "axe" && spare === "sword") ||
   (primary === "sword" && spare === "dagger") ||
   (body === "male" &&
     spare === "sword" &&
@@ -396,7 +397,9 @@ export const hasCombatBase = (appearance: SpriteAppearance, stowed = false) =>
       profile === "shirt" ||
       profile === "kitsune-armor" ||
       profile === "plate" ||
-      (stowed && appearance.body === "male" && profile === "leather"),
+      (stowed &&
+        appearance.body === "male" &&
+        (profile === "leather" || profile === "tunic-aad010a02b")),
   ) &&
   appearance.layers.some(
     ({ profile }) =>
@@ -482,9 +485,14 @@ export const primaryBlade = (
     grip.mirror ||
     (grip.profile !== "sword" &&
       grip.profile !== "dagger" &&
-      (grip.profile !== "katana" || scene !== "battle")) ||
+      ((grip.profile !== "katana" && grip.profile !== "axe") || scene !== "battle")) ||
     layers.some(
       (part) =>
+        // Keep the loose hem and arm guards clear of the axe and the returning fist.
+        (grip.profile === "axe" &&
+          (part.profile === "skirt" ||
+            part.profile === "shield" ||
+            (appearance.body === "female" && part.profile === "weapon-f08fab6aa1"))) ||
         (part.slot === "HAND_1" && part !== grip) ||
         (part.slot === "HAND_2" &&
           (part !== spare ||

@@ -176,6 +176,14 @@ export const equippedJabGuard = (
   if (outfit) return registeredTargets.get(outfit);
 };
 
+// Exact uniform geometry is required for every pose, including the fall.
+// Registered guards with a different grip keep their own combat motions.
+const eligibleFighter = (user: ReturnedUserState) =>
+  eligiblePlayer(user) ||
+  (user.isAi &&
+    encounterGuard(user) ===
+      "male|body:body|head:head-hard|hair:hairstyle-8ce97878bc|legs:pants|feet:sandals|CHEST:tunic-aad010a02b|NECKLACE:scarf|HAND:gloves|HEAD:headband|BELT:belt");
+
 const supportsGuard = (
   user: ReturnedUserState,
   role: "defender" | "bladeTarget" = "defender",
@@ -236,7 +244,7 @@ export const supportsLiveFighter = (
   lastCue?: string,
   before?: readonly ReturnedUserState[],
 ) => {
-  if (!eligiblePlayer(user)) return false;
+  if (!eligibleFighter(user)) return false;
   if (!plan.bladeTargets) return supportsCue(user.spriteAction?.animation, plan.star);
   // Once a fall starts, incoming opponents cannot change its release path.
   if (!stillInBattle(user)) return true;
@@ -248,9 +256,14 @@ export const liveFighterActions = (
   user: ReturnedUserState,
   users?: readonly ReturnedUserState[],
 ): FighterPlan | undefined => {
-  const appearance = user.spriteAppearance;
-  if (!appearance || !eligiblePlayer(user)) return;
-  if (!unarmedGuard(appearance, "attacker")) {
+  if (!eligibleFighter(user)) return;
+  const appearance = resolveWorldActorAppearance(user);
+  if (!appearance) return;
+  // A short axe can stay strapped for a punch, but a slash needs its own grip.
+  if (
+    user.spriteAction?.animation === "slash" ||
+    !unarmedGuard(appearance, "attacker")
+  ) {
     if (!users) return;
     const drawn = liveBladePlan(user, appearance, users);
     if (drawn) return drawn;
@@ -337,7 +350,7 @@ const bladeSpacing = (
   blade: PrimaryBlade,
   body: SpriteAppearance["body"],
 ) => {
-  if (blade === "katana") return;
+  if (blade === "katana" || blade === "axe") return;
   for (const group of bladeGuards[blade]) {
     if (group.outfits.includes(signature)) return group[body];
   }
@@ -346,7 +359,7 @@ const bladeSpacing = (
 const bladeActions = (blade: PrimaryBlade) => {
   const cues = new Set<CharacterAnimationName>(["slash", "hurt", "die"]);
   if (blade === "dagger") cues.add("thrust");
-  else cues.add("block");
+  else if (blade !== "axe") cues.add("block");
   return cues;
 };
 
@@ -469,6 +482,7 @@ export const replayFighterActions = (
       blade?: PrimaryBlade;
       guards?: Map<string, "fitted" | number>;
       sheathedGuards?: Set<string>;
+      encounter: boolean;
       damaged: boolean;
       health: number;
       seen: number;
@@ -476,9 +490,12 @@ export const replayFighterActions = (
       cues: Set<CharacterAnimationName>;
     }
   >();
-  for (const { userId, spriteAppearance, curHealth } of opening.usersState) {
+  for (const user of opening.usersState) {
+    const { userId, curHealth } = user;
+    const spriteAppearance = resolveWorldActorAppearance(user);
     if (curHealth > 0 && spriteAppearance && hasFittedBody(spriteAppearance))
       candidates.set(userId, {
+        encounter: user.isAi,
         appearance: spriteAppearance,
         star: starLoadout(spriteAppearance),
         blade: primaryBlade(spriteAppearance, "battle"),
@@ -505,17 +522,17 @@ export const replayFighterActions = (
       if (!candidate) continue;
       const cue = user.spriteAction?.animation;
       const strike = cue === "slash" || cue === "thrust";
+      const appearance = resolveWorldActorAppearance(user);
       const current =
-        user.spriteAppearance === candidate.appearance
-          ? undefined
-          : canonicalJson(user.spriteAppearance);
+        appearance === candidate.appearance ? undefined : canonicalJson(appearance);
       const changed =
-        user.spriteAppearance !== candidate.appearance &&
+        appearance !== candidate.appearance &&
         current !== canonicalJson(candidate.appearance);
       const spent = changed && !!candidate.star && current === candidate.star.spent;
       if (
         candidate.seen !== index ||
-        !eligiblePlayer(user) ||
+        candidate.encounter !== user.isAi ||
+        !eligibleFighter(user) ||
         (candidate.cues.has("die") && user.curHealth > 0) ||
         (!strike && !supportsCue(cue, candidate.star)) ||
         (changed && !spent) ||
@@ -584,7 +601,8 @@ export const replayFighterActions = (
   const fighters = new Map<string, FighterPlan>();
   for (const [id, candidate] of candidates) {
     const { cues, seen, star, blade, guards, damaged } = candidate;
-    if (!cues.size || seen !== frames.length) continue;
+    // A defender can spend the entire recording guarding before the next turn.
+    if ((!cues.size && !candidate.encounter) || seen !== frames.length) continue;
     if (cues.has("slash") || cues.has("thrust")) {
       if (!guards) continue;
       // Maintain the grasp until the terminal fall, including on seeks.
@@ -594,11 +612,11 @@ export const replayFighterActions = (
             cue !== "slash" &&
             cue !== "thrust" &&
             cue !== "die" &&
-            !(blade && blade !== "dagger" && cue === "block"),
+            !((blade === "sword" || blade === "katana") && cue === "block"),
         )
       )
         continue;
-      if ((blade === "dagger" || blade === "katana") && damaged) cues.add("hurt");
+      if (blade && blade !== "sword" && damaged) cues.add("hurt");
     }
     let required = candidate.sheathedGuards;
     if (guards) {

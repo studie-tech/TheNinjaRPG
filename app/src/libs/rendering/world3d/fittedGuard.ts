@@ -1258,11 +1258,29 @@ export const canGuardKunai = ({
   return true;
 };
 
+const examGuard: CarrierFit = {
+  body: "male",
+  hair: "hairstyle-8ce97878bc",
+  parts: ["tunic-aad010a02b", "pants", "sandals", "belt", "scarf", "gloves"],
+  head: ["headband", "mask"],
+};
+
 /** Only use layers with measured clearance and floor contacts at each detail. */
 export const fitsCombatOutfit = (
   { body, parts, hair, beard, attachments }: Omit<FittedLook, "dyes">,
   motion: "combat" | "throw" | "drawn" | "volley" = "combat",
 ) => {
+  // The headband and wrapped face fit this collar with both hands free.
+  if (parts.includes("tunic-aad010a02b"))
+    return (
+      motion === "combat" &&
+      body === examGuard.body &&
+      hair?.profile === examGuard.hair &&
+      !beard &&
+      parts.length === examGuard.parts.length &&
+      attachments?.length === examGuard.head.length &&
+      matchesLayers(examGuard, parts, attachments)
+    );
   const volley =
     motion === "volley" ||
     (motion === "throw" && canGuardKunai({ body, parts, hair, attachments }));
@@ -1593,7 +1611,9 @@ export const fitsCombatOutfit = (
       (socket === "LeftStow" || socket === "RightStow") &&
       !(socket === "RightStow" ? right : left) &&
       (profile === "sword" ||
-        (drawnKatana && profile === "katana" && socket === "RightStow") ||
+        (motion === "drawn" &&
+          (profile === "katana" || profile === "axe") &&
+          socket === "RightStow") ||
         profile === "dagger" ||
         (motion !== "drawn" &&
           profile === "katana" &&
