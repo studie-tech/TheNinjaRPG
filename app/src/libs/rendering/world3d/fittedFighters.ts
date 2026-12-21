@@ -1044,6 +1044,7 @@ export const replayFighterActions = (
                       candidate.appearance,
                       defender.blade,
                       defender.encounter,
+                      defender.appearance,
                     ) !== "counter") ||
                   cues.has("throw"))))
         ) {
