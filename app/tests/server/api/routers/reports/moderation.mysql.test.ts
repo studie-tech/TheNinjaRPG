@@ -1173,7 +1173,7 @@ describeWithDatabase("moderation report evidence and dashboard", () => {
     expect(JSON.stringify(request?.messages)).not.toContain('"type":"file"');
   });
 
-  it("routes incomplete image screening to human review even when the text retry is clear", async () => {
+  it("records a gate error instead of reporting clear text when image screening fails", async () => {
     const db = await getTestDatabase();
     const gate = vi
       .spyOn(Moderations.prototype, "create")
@@ -1189,25 +1189,66 @@ describeWithDatabase("moderation report evidence and dashboard", () => {
       contextId: "thread",
     });
     expect(gate).toHaveBeenCalledTimes(2);
+    expect(typeof gate.mock.calls[1]?.[0].input).toBe("string");
     expect(generate).not.toHaveBeenCalled();
     const scan = await db.query.moderationScan.findFirst();
-    expect(scan).toMatchObject({ flagged: false, outcome: "REPORTED" });
-    expect(scan?.completedAt).toBeTruthy();
-    const report = await db.query.userReport.findFirst();
-    expect(report).toMatchObject({ status: "UNVIEWED", predictedStatus: null });
-    expect(report?.infraction).toHaveProperty(
-      "moderationOutcome",
-      "INSUFFICIENT_EVIDENCE",
-    );
-    expect(report?.infraction).toHaveProperty(
-      "moderationEvidence.evidenceLimitations",
-      expect.arrayContaining([expect.stringContaining("Image screening failed")]),
-    );
+    expect(scan).toMatchObject({
+      flagged: false,
+      outcome: "ERROR",
+      errorStage: "gate",
+      reportId: null,
+    });
+    expect(scan?.completedAt).toBeInstanceOf(Date);
+    expect(await db.query.userReport.findMany()).toHaveLength(0);
     expect(await db.query.automatedModeration.findMany()).toHaveLength(0);
-    expect(
-      (await db.query.userData.findFirst({ where: eq(userData.userId, "target") }))
-        ?.isWarned,
-    ).toBe(false);
+    const post = await db.query.forumPost.findFirst({
+      where: eq(forumPost.id, "target-post"),
+    });
+    expect(post?.isReported).toBe(false);
+  });
+
+  it("screens each attached image separately so one rejected image keeps the others", async () => {
+    const db = await getTestDatabase();
+    const images = [1, 2, 3].map(
+      (n) => `https://uploadthing.b-cdn.net/f/posted-${n}.png`,
+    );
+    const flaggedResult = unflaggedModeration();
+    flaggedResult.results[0]!.flagged = true;
+    flaggedResult.results[0]!.categories.sexual = true;
+    flaggedResult.results[0]!.category_scores.sexual = 0.9;
+    // The posted text carries every image URL, so route on the attached image part.
+    const gate = vi.spyOn(Moderations.prototype, "create").mockImplementation(((body: {
+      input: { type: string; image_url?: { url: string } }[];
+    }) => {
+      const url = body.input.find((part) => part.type === "image_url")?.image_url?.url;
+      if (url === images[1]) return Promise.reject(new Error("Unsupported image"));
+      return Promise.resolve(url === images[2] ? flaggedResult : unflaggedModeration());
+    }) as never);
+    const decide = vi.spyOn(moderator, "generateModerationDecision").mockResolvedValue({
+      decision: { outcome: "REPORT_CLEARED", missingEvidence: [], reasoning: "Fine" },
+      aiInterpretation: "Summary",
+    });
+    await moderator.moderateContent(db, {
+      content: `<p>Look</p>${images.map((src) => `<img src="${src}" />`).join("")}`,
+      userId: "target",
+      relationType: "forumPost",
+      relationId: "target-post",
+      contextId: "thread",
+    });
+    expect(gate).toHaveBeenCalledTimes(3);
+    for (const call of gate.mock.calls) {
+      const input = call[0].input as { type: string; text?: string }[];
+      expect(input.filter((part) => part.type === "image_url")).toHaveLength(1);
+      expect(input[0]).toEqual({ type: "text", text: expect.stringContaining("Look") });
+    }
+    const scan = await db.query.moderationScan.findFirst();
+    expect(scan?.flagged).toBe(true);
+    expect(scan?.categoryScores?.sexual).toBe(0.9);
+    // The decision sees the screened images but never the one the provider rejected.
+    expect(decide.mock.calls[0]?.[1].images.map((image) => image.url)).toEqual([
+      images[0]!,
+      images[2]!,
+    ]);
   });
 
   it("backfills a summary without rewriting the historical prediction", async () => {

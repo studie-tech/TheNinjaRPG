@@ -1,3 +1,4 @@
+import * as Sentry from "@sentry/nextjs";
 import { nanoid } from "nanoid";
 import type OpenAI from "openai";
 import type { AutomoderationCategory } from "@/drizzle/constants";
@@ -95,39 +96,46 @@ export const moderateContent = async (
       system: relationType,
       infraction: relationType === "userAvatar" ? { avatar: content } : { content },
     });
-    let imagesUnavailable = false;
-    const moderation = await openai.moderations
-      .create({
-        model: gateModel,
-        input:
-          gateEvidence.images.length > 0
-            ? [
-                { type: "text", text: htmlToModerationInput(content) },
-                ...gateEvidence.images.map((image) => ({
-                  type: "image_url" as const,
-                  image_url: { url: image.url },
-                })),
-              ]
-            : htmlToModerationInput(content),
-      })
-      .catch((error: unknown) => {
-        if (!gateEvidence.images.length) throw error;
-        // An unavailable attachment must not prevent screening the posted text.
-        imagesUnavailable = true;
-        return openai.moderations.create({
-          model: gateModel,
-          input: htmlToModerationInput(content),
-        });
-      });
-    const result = moderation.results?.[0];
-    if (!result) throw new Error("Moderation returned no result");
+    const text = htmlToModerationInput(content);
+    const screen = async (
+      input: Parameters<typeof openai.moderations.create>[0]["input"],
+    ) => {
+      const moderation = await openai.moderations.create({ model: gateModel, input });
+      const result = moderation.results?.[0];
+      if (!result) throw new Error("Moderation returned no result");
+      return result;
+    };
+    // Screen each attachment in its own request: one rejected image (an animated or
+    // unfetchable file, or a post with several images) must not discard the others.
+    const unavailableImages = new Set<string>();
+    const imageResults = await Promise.all(
+      gateEvidence.images.map((image) =>
+        screen([
+          { type: "text", text },
+          { type: "image_url", image_url: { url: image.url } },
+        ]).catch((error: unknown) => {
+          unavailableImages.add(image.url);
+          reportImageScreeningFailure(error, relationType);
+          return undefined;
+        }),
+      ),
+    );
+    const screened = imageResults.filter((result) => result !== undefined);
+    // Without any screened attachment the posted text is still screened on its own.
+    const result = mergeModerationResults(
+      screened.length ? screened : [await screen(text)],
+    );
+    const imagesUnavailable = unavailableImages.size > 0;
     await updateModerationScanForModerateContent(
       client,
       result,
       scanId,
       imagesUnavailable,
     );
-    if (!result.flagged && !imagesUnavailable) return;
+    // Attachments come only from the game's own media hosts, whose uploads are screened
+    // when stored, so a provider failure on clear text is recorded as a gate error for the
+    // dashboard instead of reporting the author and marking an ordinary post as reported.
+    if (!result.flagged) return;
     stage = "decision";
     const observedAt = info.observedAt ?? new Date();
     const [sourceTime, topic] = await Promise.all([
@@ -179,46 +187,38 @@ export const moderateContent = async (
     );
     if (imagesUnavailable) {
       // Avoid resending rejected image inputs to the decision provider; staff must verify their contents.
-      evidence.images = [];
+      evidence.images = evidence.images.filter(
+        (image) => !unavailableImages.has(image.url),
+      );
       evidence.evidenceLimitations.push(
         "Image screening failed; attached images are not inspected and require human verification.",
       );
     }
-    const { decision, aiInterpretation } =
-      imagesUnavailable && !result.flagged
-        ? {
-            decision: {
-              outcome: "INSUFFICIENT_EVIDENCE" as const,
-              reasoning:
-                "Text screening found no flag, but image screening failed; staff must verify the attached images.",
-              missingEvidence: ["Inspect the unavailable image attachments"],
-            },
-            aiInterpretation:
-              "Image screening incomplete; human verification required.",
-          }
-        : await generateModerationDecision(client, evidence);
+    const { decision, aiInterpretation } = await generateModerationDecision(
+      client,
+      evidence,
+    );
     // The category audit is recorded only for flagged content.
-    if (result.flagged)
-      await insertAutomatedModeration(client, {
-        userId,
-        content,
-        relationType,
-        categories: {
-          sexual: result.categories.sexual,
-          sexual_minors: result.categories["sexual/minors"],
-          harassment: result.categories.harassment,
-          harassment_threatening: result.categories["harassment/threatening"],
-          hate: result.categories.hate,
-          hate_threatening: result.categories["hate/threatening"],
-          illicit: result.categories.illicit ?? false,
-          illicit_violent: result.categories["illicit/violent"] ?? false,
-          self_harm: result.categories["self-harm"],
-          self_harm_intent: result.categories["self-harm/intent"],
-          self_harm_instructions: result.categories["self-harm/instructions"],
-          violence: result.categories.violence,
-          violence_graphic: result.categories["violence/graphic"],
-        },
-      });
+    await insertAutomatedModeration(client, {
+      userId,
+      content,
+      relationType,
+      categories: {
+        sexual: result.categories.sexual,
+        sexual_minors: result.categories["sexual/minors"],
+        harassment: result.categories.harassment,
+        harassment_threatening: result.categories["harassment/threatening"],
+        hate: result.categories.hate,
+        hate_threatening: result.categories["hate/threatening"],
+        illicit: result.categories.illicit ?? false,
+        illicit_violent: result.categories["illicit/violent"] ?? false,
+        self_harm: result.categories["self-harm"],
+        self_harm_intent: result.categories["self-harm/intent"],
+        self_harm_instructions: result.categories["self-harm/instructions"],
+        violence: result.categories.violence,
+        violence_graphic: result.categories["violence/graphic"],
+      },
+    });
     stage = "report";
     if (decision.outcome !== "REPORT_CLEARED") {
       reportId = await insertUserReport(client, {
@@ -245,6 +245,51 @@ export const moderateContent = async (
     await updateModerationScanForModerateContent3(client, stage, reportId, scanId);
     throw error;
   }
+};
+
+type ModerationResult = OpenAI.Moderations.Moderation;
+
+/**
+ * Combine separately screened inputs into one gate result: a category counts when any
+ * input trips it, and each score keeps its highest value.
+ * @param results - At least one moderation result
+ * @returns The combined result
+ */
+export const mergeModerationResults = (
+  results: ModerationResult[],
+): ModerationResult => {
+  const [first, ...rest] = results;
+  if (!first) throw new Error("Moderation returned no result");
+  const categories = { ...first.categories };
+  const scores = { ...first.category_scores };
+  for (const result of rest) {
+    for (const key of Object.keys(result.categories) as (keyof typeof categories)[])
+      categories[key] = !!categories[key] || !!result.categories[key];
+    for (const key of Object.keys(result.category_scores) as (keyof typeof scores)[])
+      scores[key] = Math.max(scores[key] ?? 0, result.category_scores[key] ?? 0);
+  }
+  return {
+    ...first,
+    flagged: results.some((result) => result.flagged),
+    categories,
+    category_scores: scores,
+  };
+};
+
+/** Keep provider image rejections observable without sending post content or URLs. */
+const reportImageScreeningFailure = (error: unknown, relationType: string) => {
+  const details =
+    error && typeof error === "object"
+      ? (error as { status?: unknown; code?: unknown })
+      : {};
+  Sentry.captureException(new Error("Moderation image screening failed"), {
+    tags: {
+      source: "moderationImageGate",
+      relationType,
+      status: String(details.status ?? "none"),
+      code: String(details.code ?? "none"),
+    },
+  });
 };
 
 /**
