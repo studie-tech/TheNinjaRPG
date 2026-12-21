@@ -21,6 +21,7 @@ import { isPetTaskContract } from "@/libs/pets/tasks";
 import {
   blockingQuestsMessage,
   questTypeConcurrentBlockMessage,
+  starterQuestSlot,
 } from "@/libs/quest/missionHall";
 import { nameQuestEntryStock } from "@/libs/questRun";
 import { showMutationToast } from "@/libs/toast";
@@ -186,6 +187,8 @@ const QuestPicker: React.FC<QuestPickerProps> = (props) => {
         (q) =>
           q.id !== attemptedQuest?.id &&
           q.questType === attemptedQuest?.questType &&
+          (q.questType !== "starter" ||
+            starterQuestSlot(q.id) === starterQuestSlot(attemptedQuest?.id)) &&
           userData?.userQuests?.some((uq) => uq.questId === q.id && !uq.endAt),
       )
     : [];

@@ -240,7 +240,7 @@ const GUIDES: Partial<Record<string, StoryObjectiveGuide>> = {
   },
   cook_meal: {
     page: "/home",
-    how: "Meals need crops: grow them on your Farm or buy them at the Auction House. Your companion eats the meals you cook here.",
+    how: "Meals need crops: grow them on your Farm or buy them at the Auction House. No seeds yet? The Introduction to Farming lesson at the Academy gives you free starter seeds. Your companion eats the meals you cook here.",
     action: "Cook a meal at home.",
     targets: [],
   },
