@@ -2248,6 +2248,19 @@ it("checks the fitted scarf against the known player cut", () => {
   );
 });
 
+it("keeps a short thrust inside the fringe without crowding a drawn counter", () => {
+  const { wield, guard } = bladeDuel();
+  const attacker = { ...wield("dagger").spriteAppearance!, body: "female" as const };
+  const lower = { ...guard.spriteAppearance!, body: "female" as const };
+  expect(outsideCut(attacker, lower)).toEqual({
+    seconds: 82 / 120,
+    distance: 1.034,
+    lateral: 0.025,
+  });
+  expect(outsideCut(attacker, attacker)?.lateral).toBe(0.12);
+  expect(outsideCut(attacker, { ...lower, body: "male" })).toBeUndefined();
+});
+
 it("meets the lower guard below the fringe with or without a weapon", () => {
   const { wield, guard } = bladeDuel();
   const bare = guard.spriteAppearance!;

@@ -1242,6 +1242,9 @@ export const outsideCut = (
         ? { seconds: 82 / 120, distance: 1.17, lateral: 0.05 }
         : { seconds: 82 / 120, distance: 1.114, lateral: 0.035 };
   }
+  // The straight thrust skims the fringe as an unarmed guard dips.
+  if (grip === "dagger" && attacker.body === "female" && guard.body === "female")
+    return { seconds: 82 / 120, distance: 1.034, lateral: 0.025 };
 };
 
 // A drawn field guard presents the shoulder and face earlier than a
