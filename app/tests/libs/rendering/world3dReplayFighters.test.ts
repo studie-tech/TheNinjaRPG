@@ -17,8 +17,10 @@ import {
   keepsStarLoadout,
   liveCreatureBladePlan,
   liveFighterActions,
+  liveGripChange,
   liveKickPlan,
   replayFighterActions,
+  replayGrip,
   supportsLiveFighter,
   supportsLiveGuards,
 } from "@/libs/rendering/world3d/fittedFighters";
@@ -1980,9 +1982,12 @@ for (const profile of ["sickle", "fan", "spear", "paired-daggers"] as const)
         expect(supportsLiveFighter(follow, plan, [follow, guard])).toBe(
           animation === "spellcast",
         );
-        expect(
-          replayFighterActions([opening, frame(follow, guard)]).has(actor.userId),
-        ).toBe(animation === "spellcast");
+        const replay = replayFighterActions([opening, frame(follow, guard)]).get(
+          actor.userId,
+        );
+        expect(!!replay).toBe(animation !== "thrust");
+        if (animation === "block")
+          expect(replay?.stowed?.plan.cues.has("block")).toBe(true);
       }
     }
     if (profile === "paired-daggers") {
@@ -2582,9 +2587,15 @@ it("draws the axe only for a measured slash against a fitted player", () => {
       expect(supportsLiveFighter(follow, plan, [follow, guard])).toBe(
         animation === "spellcast",
       );
-      expect(
-        replayFighterActions([opening, frame(follow, guard)]).has(actor.userId),
-      ).toBe(animation === "spellcast");
+      const replay = replayFighterActions([opening, frame(follow, guard)]).get(
+        actor.userId,
+      );
+      expect(!!replay).toBe(
+        animation === "spellcast" ||
+          (!drawn && (animation === "block" || animation === "punch")),
+      );
+      if (replay && animation !== "spellcast")
+        expect(replay.stowed?.plan.cues.has(animation)).toBe(true);
     }
   }
   for (const actor of [
@@ -3257,9 +3268,57 @@ it("supports the forearm mirror through sword blocks and both blade falls", () =
         ]).has(equipped.userId);
       expect(plan({ curHealth: equipped.curHealth - 1 })).toBe(true);
       expect(plan({ curHealth: 0 })).toBe(true);
-      expect(plan({ spriteAction: cue("block") })).toBe(profile === "sword");
+      expect(plan({ spriteAction: cue("block") })).toBe(true);
     }
   }
+});
+
+it("tracks the held and stowed grip across a block, a spent throw and a replay seek", () => {
+  const { guard, wield } = bladeDuel();
+  const base = wield("axe");
+  const kit = base.spriteAppearance!;
+  const opening = {
+    ...base,
+    spriteAction: undefined,
+    spriteAppearance: {
+      ...kit,
+      layers: [
+        ...kit.layers,
+        { slot: "THROWN", profile: "shuriken", color: "gray" } as const,
+      ],
+    },
+  };
+  const attack = { ...opening, spriteAction: cue("slash") };
+  const block = { ...opening, spriteAction: cue("block") };
+  const empty = { ...base, spriteAction: cue("throw") };
+  const idle = { ...base, spriteAction: undefined };
+  const returnCut = { ...base, spriteAction: { ...cue("slash"), id: "again" } };
+  const second = { ...base, spriteAction: { ...cue("throw"), id: "empty" } };
+  const actors = [opening, attack, block, empty, idle, returnCut];
+  const frames = actors.map((actor, version) => ({ ...frame(actor, guard), version }));
+  const replay = replayFighterActions(frames).get(base.userId)!;
+  expect(replay.bladeTargets?.get(guard.userId)).toBe("fitted");
+  expect(replay.cues.has("throw")).toBe(false);
+  expect(replayGrip(replay, returnCut, 5)).toBe(replay);
+  expect(replayGrip(replay, idle, 4).bladeTargets).toBeUndefined();
+  expect(replayGrip(replay, empty, 3).cues.has("throw")).toBe(true);
+  expect(replayGrip(replay, block, 2).cues.has("block")).toBe(true);
+  // The windup uses the previous version and the incoming cue.
+  expect(replayGrip(replay, attack, 0)).toBe(replay);
+  expect(replayGrip(replay, opening, 0).bladeTargets).toBeUndefined();
+  expect(replayFighterActions([...frames, frame(second, guard)]).has(base.userId)).toBe(
+    false,
+  );
+  const ready = liveFighterActions(opening, [opening, guard])!;
+  const drawn = liveGripChange(attack, ready, [attack, guard])!;
+  expect(drawn.bladeTargets?.get(guard.userId)).toBe("fitted");
+  expect(drawn.star).toBe(ready.star);
+  const stowed = liveGripChange(empty, drawn, [empty, guard])!;
+  expect(stowed.cues.has("throw")).toBe(true);
+  expect(stowed.bladeTargets).toBeUndefined();
+  const next = liveGripChange(returnCut, stowed, [returnCut, guard])!;
+  expect(next.bladeTargets?.get(guard.userId)).toBe("fitted");
+  expect(next.star?.spent).toBe(ready.star?.spent);
 });
 
 it("plans a drawn main-hand blade with its fitted guard through repeated cues and seeks", () => {
@@ -3301,7 +3360,9 @@ it("plans a drawn main-hand blade with its fitted guard through repeated cues an
         frame({ ...actor, spriteAction: cue(animation) }, guard),
       ]);
     expect(withAction("spellcast").get(actor.userId)?.cues.has("spellcast")).toBe(true);
-    expect(withAction("punch").size).toBe(0);
+    const mixed = withAction("punch").get(actor.userId)!;
+    expect(mixed.stowed?.plan.cues.has("punch")).toBe(true);
+    expect(mixed.cues.has("punch")).toBe(false);
     for (const target of [
       { ...guard, longitude: 3 },
       { ...guard, isMasked: true },
@@ -3326,7 +3387,7 @@ it("plans a drawn main-hand blade with its fitted guard through repeated cues an
     ]).has(actor.userId);
   expect(followUp(sword, { spriteAction: cue("block") })).toBe(true);
   expect(followUp(sword, { curHealth: sword.curHealth - 1 })).toBe(true);
-  expect(followUp(dagger, { spriteAction: cue("block") })).toBe(false);
+  expect(followUp(dagger, { spriteAction: cue("block") })).toBe(true);
   expect(
     replayFighterActions([
       frame(dagger, guard),

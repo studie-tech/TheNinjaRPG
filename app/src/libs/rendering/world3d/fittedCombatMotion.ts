@@ -62,6 +62,7 @@ import type {
 /** Keep one fitted skeleton for the whole fight. Only fetch the action sets this fighter uses. */
 export const createFittedCombatMotion = async ({
   look,
+  reuse,
   cues,
   patrol = false,
   lowStrike = false,
@@ -72,6 +73,7 @@ export const createFittedCombatMotion = async ({
   onError,
 }: {
   look: FittedLook;
+  reuse?: CombatRig;
   cues: ReadonlySet<CharacterAnimationName>;
   patrol?: boolean;
   lowStrike?: boolean;
@@ -122,36 +124,43 @@ export const createFittedCombatMotion = async ({
   if (cues.has("block")) actionClips.push(blocks[look.body]);
   if (recoil || cues.has("die")) actionClips.push(falls[look.body]);
   if (cues.has("throw")) actionClips.push(stars[look.body]);
-  const fitted = await createFittedLook(
-    {
-      ...(blade?.look ?? look),
-      baseMotion: "travel",
-      combatHeight: fittedHeight(look.body),
-      actionClips,
-    },
-    detail,
-    signal,
-    invalidate,
-    onError,
-    height,
-  );
-  const root = new Group();
+  const outfit: FittedLook = {
+    ...(blade?.look ?? look),
+    baseMotion: "travel",
+    combatHeight: fittedHeight(look.body),
+    actionClips,
+  };
+  const fitted =
+    reuse?.fitted ??
+    (await createFittedLook(outfit, detail, signal, invalidate, onError, height));
+  if (reuse) {
+    await fitted.remount(outfit, detail, signal, height ?? Infinity);
+    reuse.unbind();
+  }
+  const root = reuse?.root ?? new Group();
   const { scene } = fitted;
   const mixer = new AnimationMixer(scene);
   let disposed = false;
-  const dispose = () => {
-    if (disposed) return;
+  const unbind = () => {
     disposed = true;
     signal.removeEventListener("abort", dispose);
-    root.removeFromParent();
     mixer.stopAllAction();
     mixer.uncacheRoot(scene);
+  };
+  const dispose = () => {
+    if (disposed) return;
+    unbind();
+    root.removeFromParent();
     fitted.dispose();
   };
   try {
     signal.throwIfAborted();
     scene.name = characterGroundNode;
-    root.add(scene);
+    if (!reuse) root.add(scene);
+    else {
+      scene.position.set(0, 0, 0);
+      scene.rotation.set(0, 0, 0);
+    }
     scene.scale.setScalar(fittedHeight(look.body));
     let canShareWalk = !look.attachments?.some(
       ({ socket }) =>
@@ -244,9 +253,19 @@ export const createFittedCombatMotion = async ({
       castIdle.setEffectiveWeight(0);
     }
     if (cues.has("throw")) poses.throw = bind("StarThrow");
-    const placeStar = poses.throw
-      ? bindCombatStar(fitted.skeleton, look.body)
-      : undefined;
+    // A seek can land on a drawn grip after the last projectile left the
+    // belt. The empty mount must follow the same visibility as the throw.
+    const belted =
+      blade &&
+      look.attachments?.some(
+        ({ socket, profile }) =>
+          socket === "Hips" &&
+          (profile === "shuriken" ||
+            profile === "weapon-c8b41947d7" ||
+            profile === "dagger"),
+      );
+    const placeStar =
+      poses.throw || belted ? bindCombatStar(fitted.skeleton, look.body) : undefined;
     // Crossfade the two ends of the idle without shifting its phase or duplicating tracks.
     const guard = castIdle.getClip();
     let garmentPhase: number | undefined;
@@ -304,6 +323,9 @@ export const createFittedCombatMotion = async ({
     signal.addEventListener("abort", dispose, { once: true });
     return {
       root,
+      get rig() {
+        return disposed ? undefined : { root, fitted, unbind };
+      },
       humanBody: look.body,
       drape: fitted.drape,
       bladeDistance: blade && !patrol ? blade.distance : undefined,
@@ -1062,7 +1084,13 @@ type ModelMotion = Awaited<ReturnType<typeof createCharacterModelMotion>>;
 export type CombatRender = (
   ...args: [...Parameters<ModelMotion["render"]>, KickPath?]
 ) => boolean;
+type CombatRig = {
+  root: Group;
+  fitted: Awaited<ReturnType<typeof createFittedLook>>;
+  unbind: () => void;
+};
 type CombatMotion = ModelMotion & {
+  rig?: CombatRig;
   render: CombatRender;
   finishPoseBlend: () => void;
   drape?: Awaited<ReturnType<typeof createFittedLook>>["drape"];

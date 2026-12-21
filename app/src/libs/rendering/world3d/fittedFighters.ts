@@ -39,6 +39,12 @@ type BladeTarget = "fitted" | number | CreatureCut;
 
 export type FighterPlan = {
   kick?: KickTarget;
+  /** A replay can seek into a free-hand action or the idle after it. */
+  stowed?: {
+    plan: FighterPlan;
+    actions: ReadonlySet<string>;
+    idle: ReadonlySet<number>;
+  };
   /** Humanoid encounters have fixed spacing in metres or use the fitted guard. */
   bladeTargets?: ReadonlyMap<string, BladeTarget>;
   /** These opponents need a fitted guard throughout the exchange. */
@@ -551,7 +557,7 @@ export const supportsLiveFighter = (
   if (!plan.bladeTargets) return supportsCue(user.spriteAction?.animation, plan.star);
   // Once a fall starts, incoming opponents cannot change its release path.
   if (!stillInBattle(user)) return true;
-  const appearance = resolveWorldActorAppearance(user);
+  const appearance = resolveWorldActorAppearance(withKit(user, plan));
   if (!users || !appearance) return false;
   return !!liveBladePlan(user, appearance, users, before, isDrawn, plan, lastCue);
 };
@@ -600,6 +606,100 @@ export const liveFighterActions = (
   if (!star && appearance.layers.some(({ slot }) => slot === "THROWN")) return;
   if (supportsCue(user.spriteAction?.animation, star))
     return { cues: star ? starActions : fighterActions, star };
+};
+
+const needsFreeHand = (cue: CharacterAnimationName, drawn: FighterPlan) =>
+  cue === "punch" || cue === "throw" || (cue === "block" && !drawn.cues.has("block"));
+
+// An empty belt after the last throw still uses the fitted suit and holster
+// selected at the opening. The actor controls visibility of the spent item.
+const withKit = (user: ReturnedUserState, plan: FighterPlan) =>
+  plan.star && user.spriteAppearance !== plan.star.appearance
+    ? { ...user, spriteAppearance: plan.star.appearance }
+    : user;
+
+// Only change between two independently supported grips. Recheck the
+// opponent on every draw and keep a sword block in the sword hand.
+export const liveGripChange = (
+  user: ReturnedUserState,
+  current: FighterPlan,
+  users: readonly ReturnedUserState[],
+  before?: readonly ReturnedUserState[],
+  isDrawn?: (id: string) => boolean,
+): FighterPlan | undefined => {
+  const cue = user.spriteAction?.animation;
+  if (!cue) return;
+  if (!current.bladeTargets) {
+    if (cue !== "slash" && cue !== "thrust") return;
+    const drawn = liveFighterActions(withKit(user, current), users, before, isDrawn);
+    if (drawn && (drawn.sheathedGuards || usesCreatureCuts(drawn))) {
+      drawn.star = current.star;
+      return drawn;
+    }
+  } else if (needsFreeHand(cue, current) && eligiblePlayer(user)) {
+    const opening = liveFighterActions(
+      { ...withKit(user, current), spriteAction: undefined },
+      users,
+      before,
+      isDrawn,
+    );
+    if (!opening || opening.bladeTargets || !opening.cues.has(cue)) return;
+    // The opposing blade may still be drawn. Its measured line must
+    // also clear the spare gear when both of our hands are free.
+    for (const opponent of users) {
+      if (opponent.direction === user.direction || !isDrawn?.(opponent.userId))
+        continue;
+      const guard = resolveWorldActorAppearance(withKit(user, current));
+      const attacker = resolveWorldActorAppearance(opponent);
+      const blade = attacker && primaryBlade(attacker, "battle", opponent.isAi);
+      if (
+        !guard ||
+        !blade ||
+        cue === "throw" ||
+        bladeGuardMode(guard, blade, opponent.isAi, attacker) !== "counter"
+      )
+        return;
+    }
+    return opening;
+  }
+};
+
+// During windup the action already belongs to the new turn while the
+// health and version still belong to the previous snapshot.
+export const replayGrip = (
+  plan: FighterPlan,
+  user: ReturnedUserState,
+  version: number,
+) => {
+  const choice = plan.stowed;
+  return choice &&
+    (user.spriteAction
+      ? choice.actions.has(user.spriteAction.id)
+      : choice.idle.has(version))
+    ? choice.plan
+    : plan;
+};
+
+const planGripChanges = (
+  id: string,
+  frames: readonly ReturnedBattle[],
+  drawn: FighterPlan,
+  free: FighterPlan,
+) => {
+  const actions = new Set<string>();
+  const idle = new Set<number>();
+  let stowed = true;
+  for (const frame of frames) {
+    const actor = frame.usersState.find((user) => user.userId === id);
+    const cue = actor?.spriteAction;
+    if (cue?.animation === "slash" || cue?.animation === "thrust") stowed = false;
+    else if (cue && needsFreeHand(cue.animation, drawn)) stowed = true;
+    if (stowed) {
+      if (cue) actions.add(cue.id);
+      else idle.add(frame.version);
+    }
+  }
+  return { plan: free, actions, idle };
 };
 
 const meleeTarget = (user: ReturnedUserState, users: readonly ReturnedUserState[]) => {
@@ -1166,11 +1266,27 @@ export const replayFighterActions = (
     const guards = candidate.guards;
     // A defender can spend the entire recording guarding before the next turn.
     if ((!cues.size && !candidate.encounter) || seen !== frames.length) continue;
+    const throws = cues.has("throw");
+    let free: FighterPlan | undefined;
     if (cues.has("slash") || cues.has("thrust")) {
       if (!guards || !blade) continue;
-      // Use the same grasp for every cue, including a seek directly into a cast.
       const supported = bladeActions(blade);
-      if ([...cues].some((cue) => !supported.has(cue))) continue;
+      const handChanges = [...cues].filter((cue) => !supported.has(cue));
+      if (handChanges.length) {
+        const actor = opening.usersState.find((user) => user.userId === id);
+        if (!actor || !eligiblePlayer(actor)) continue;
+        free = liveFighterActions(
+          { ...actor, spriteAction: undefined },
+          opening.usersState,
+        );
+        if (
+          !free ||
+          free.bladeTargets ||
+          handChanges.some((cue) => !free?.cues.has(cue))
+        )
+          continue;
+        for (const cue of handChanges) cues.delete(cue);
+      }
       if (blade !== "sword" && damaged) cues.add("hurt");
     }
     let required = candidate.sheathedGuards;
@@ -1206,6 +1322,15 @@ export const replayFighterActions = (
           (defender.guards &&
             (defender.guards.get(id) !== "fitted" ||
               !frames.every((frame) => frame.usersState.length === 2) ||
+              (free &&
+                (!defender.blade ||
+                  throws ||
+                  bladeGuardMode(
+                    candidate.appearance,
+                    defender.blade,
+                    defender.encounter,
+                    defender.appearance,
+                  ) !== "counter")) ||
               (guards
                 ? simultaneousStrikes ||
                   (!duel &&
@@ -1243,7 +1368,11 @@ export const replayFighterActions = (
     }
     if (guards) plan.bladeTargets = guards;
     if (required) plan.sheathedGuards = required;
-    if (cues.has("throw") && star) plan.star = star;
+    if (free) {
+      free.sheathedGuards = required;
+      plan.stowed = planGripChanges(id, frames, plan, free);
+    }
+    if ((free || cues.has("throw")) && star) plan.star = star;
     fighters.set(id, plan);
   }
   // A guard may also attack. Propagate rejection up the chain while
