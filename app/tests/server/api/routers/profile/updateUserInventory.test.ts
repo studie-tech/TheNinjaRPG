@@ -15,8 +15,10 @@ import { profileRouter } from "@/server/api/routers/profile";
 import { type UpdateUserInput, updateUserSchema } from "@/validators/user";
 import { insertItems, insertJutsus, insertUsers } from "../../../../setup/factories";
 import { stubRateLimitTransport } from "../../../../setup/rateLimit";
+import { aroundStatements, failStatements } from "../../../../setup/statements";
 import {
   callerFor,
+  callerForDatabase,
   describeWithDatabase,
   getTestDatabase,
   resetTables,
@@ -191,6 +193,46 @@ describeWithDatabase("profile updates preserve ownership lists", () => {
       { ...owners, itemId: "inventory-item", kind: "DELETE", quantity: 7 },
       { ...owners, itemId: "replacement", kind: "STAFF_GRANT", quantity: 1 },
     ]);
+  });
+
+  it("bounds tracked deletes and audits later batches after one stack fails", async () => {
+    const db = await getTestDatabase();
+    await db
+      .update(item)
+      .set({ trackHistory: true })
+      .where(eq(item.id, "inventory-item"));
+    const copies = Array.from({ length: 24 }, (_, i) => ({
+      id: `copy-${i}`,
+      userId: OWNER,
+      itemId: "inventory-item",
+      quantity: 1,
+    }));
+    await db.insert(userItem).values(copies);
+    let active = 0;
+    let peak = 0;
+    const client = aroundStatements(
+      failStatements(db, userItem),
+      userItem,
+      async (run) => {
+        active++;
+        peak = Math.max(peak, active);
+        try {
+          return await run();
+        } finally {
+          active--;
+        }
+      },
+    );
+    const caller = callerForDatabase(profileRouter, STAFF, client);
+    await expect(
+      caller.updateUser({ id: OWNER, data: editData({ items: [] }) }),
+    ).rejects.toThrow("Statement failed on purpose");
+    expect(peak).toBe(10);
+    const { items } = await inventory();
+    expect(items).toHaveLength(1);
+    const history = await db.select().from(itemHistory);
+    expect(history).toHaveLength(copies.length);
+    expect(history.map((entry) => entry.referenceId)).not.toContain(items[0]?.id);
   });
 
   it.each([true, false])(
