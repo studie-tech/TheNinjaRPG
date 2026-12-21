@@ -489,6 +489,28 @@ it("keeps leather sleeves and horned helmets clear of free-hand actions", () => 
   ).toBe(false);
 });
 
+it("keeps the sheathed second katana clear of the draw and checks the loose panel", () => {
+  const grip = { socket: "RightStow", profile: "katana", color: "black" } as const;
+  const spare = { ...grip, socket: "LeftStow" } as const;
+  const pair = {
+    body: "male",
+    hair: null,
+    parts: ["leather", "pants", "boots", "skirt"],
+    attachments: [grip, spare],
+  } as const;
+  expect(fitsCombatOutfit(pair, "drawn")).toBe(true);
+  expect(fitsCombatOutfit({ ...pair, body: "female" }, "drawn")).toBe(false);
+  expect(
+    fitsCombatOutfit(
+      { ...pair, attachments: [{ ...grip, profile: "sword" }] },
+      "drawn",
+    ),
+  ).toBe(false);
+  expect(
+    fitsCombatOutfit({ ...pair, parts: ["shirt", "pants", "boots", "skirt"] }, "drawn"),
+  ).toBe(false);
+});
+
 it("checks each crown seat and the throwing forearm before a volley", () => {
   const star = { socket: "Hips", profile: "shuriken", color: "black" } as const;
   const crown = {

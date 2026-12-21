@@ -330,17 +330,20 @@ const encounterGuard = (guard: ReturnedUserState | undefined) => {
   return appearance && registeredGuard(guard, appearance);
 };
 
+type PrimaryBlade = NonNullable<ReturnType<typeof primaryBlade>>;
+
 const bladeSpacing = (
   signature: string,
-  blade: "sword" | "dagger",
+  blade: PrimaryBlade,
   body: SpriteAppearance["body"],
 ) => {
+  if (blade === "katana") return;
   for (const group of bladeGuards[blade]) {
     if (group.outfits.includes(signature)) return group[body];
   }
 };
 
-const bladeActions = (blade: "sword" | "dagger") => {
+const bladeActions = (blade: PrimaryBlade) => {
   const cues = new Set<CharacterAnimationName>(["slash", "hurt", "die"]);
   if (blade === "dagger") cues.add("thrust");
   else cues.add("block");
@@ -358,11 +361,6 @@ const fittedBladeGuard = (target: ReturnedUserState) => {
     return appearance;
 };
 
-// These grips leave the left guard in the measured line of a fitted jab.
-// Keep the returning fist clear of the weapon in the right hand.
-const canCounterBlade = (blade: ReturnType<typeof primaryBlade>) =>
-  blade === "sword" || blade === "dagger";
-
 // A live player can take a hit or fall before their first turn. Prepare the
 // complete grip up front and require measured contact with every opposing rig.
 const liveBladePlan = (
@@ -373,7 +371,7 @@ const liveBladePlan = (
   lastCue?: string,
   before?: readonly ReturnedUserState[],
 ) => {
-  const blade = primaryBlade(appearance);
+  const blade = primaryBlade(appearance, "battle");
   if (!blade || combatFootprintRadius(user)) return;
   const cues = previous?.cues ?? bladeActions(blade);
   const cue = user.spriteAction?.animation;
@@ -400,11 +398,7 @@ const liveBladePlan = (
         (prior) =>
           prior.userId === opponent.userId && prior.spriteAction?.id === counter.id,
       );
-      if (
-        !canCounterBlade(blade) ||
-        (!repeated && meleeTarget(opponent, users)?.userId !== user.userId)
-      )
-        return;
+      if (!repeated && meleeTarget(opponent, users)?.userId !== user.userId) return;
     }
     if (
       (targets ? targets.get(opponent.userId) !== "fitted" : struck !== opponent) ||
@@ -445,7 +439,7 @@ const liveBladePlan = (
 const encounterBladeDistance = (
   frames: readonly ReturnedBattle[],
   id: string,
-  blade: "sword" | "dagger",
+  blade: PrimaryBlade,
   body: SpriteAppearance["body"],
 ) => {
   let signature: string | undefined;
@@ -472,7 +466,7 @@ export const replayFighterActions = (
       appearance: SpriteAppearance;
       star?: FighterPlan["star"];
       spent?: boolean;
-      blade?: ReturnType<typeof primaryBlade>;
+      blade?: PrimaryBlade;
       guards?: Map<string, "fitted" | number>;
       sheathedGuards?: Set<string>;
       damaged: boolean;
@@ -487,7 +481,7 @@ export const replayFighterActions = (
       candidates.set(userId, {
         appearance: spriteAppearance,
         star: starLoadout(spriteAppearance),
-        blade: primaryBlade(spriteAppearance),
+        blade: primaryBlade(spriteAppearance, "battle"),
         health: curHealth,
         damaged: false,
         seen: 0,
@@ -600,11 +594,11 @@ export const replayFighterActions = (
             cue !== "slash" &&
             cue !== "thrust" &&
             cue !== "die" &&
-            !(blade === "sword" && cue === "block"),
+            !(blade && blade !== "dagger" && cue === "block"),
         )
       )
         continue;
-      if (blade === "dagger" && damaged) cues.add("hurt");
+      if ((blade === "dagger" || blade === "katana") && damaged) cues.add("hurt");
     }
     let required = candidate.sheathedGuards;
     if (guards) {
@@ -625,7 +619,6 @@ export const replayFighterActions = (
           defender?.seen !== frames.length ||
           (defender.guards &&
             (guards ||
-              !canCounterBlade(defender.blade) ||
               defender.guards.get(id) !== "fitted" ||
               !unarmedGuard(candidate.appearance) ||
               cues.has("throw") ||

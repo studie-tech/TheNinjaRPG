@@ -417,6 +417,15 @@ const loadFittedLook = async (
           (socketItem.profile === "long-field-scarf" && (carrier || mantle)),
         carrier,
       });
+      // Set the guard just beyond the cheek locks through the overhead cut.
+      if (
+        combatHeight &&
+        !patrol &&
+        body === "male" &&
+        socketItem === drawn &&
+        drawn.profile === "katana"
+      )
+        item.mesh.translateX(0.004);
       if (
         patrol &&
         body === "male" &&
@@ -578,14 +587,18 @@ const loadFittedLook = async (
         item.mesh.position.y += 0.006;
         item.mesh.position.z += 0.002;
       }
-      if (stowedGear && body === "male" && socketItem.profile === "hood-horned") {
+      if (
+        (stowedGear || drawn?.profile === "katana") &&
+        body === "male" &&
+        socketItem.profile === "hood-horned"
+      ) {
         // Lift the opening over the brow and pitch the tip forward for the roll.
         item.mesh.rotateX((7 * Math.PI) / 180);
         item.mesh.position.y += 0.01;
         item.mesh.position.z += 0.01;
       }
       if (
-        (stowedGear || drawn?.profile === "axe") &&
+        (stowedGear || drawn?.profile === "axe" || drawn?.profile === "katana") &&
         socketItem.profile === "helmet-horned"
       ) {
         // Lift the cheek plates over the raised shoulder and angle the rear rim
@@ -1059,9 +1072,11 @@ export const createFittedLook = async (
           for (const { mesh, socket, profile } of visible.carried) {
             const headgear =
               (profile === "hood-horned"
-                ? visible.beltDagger
+                ? visible.beltDagger || visible.grip === "katana"
                 : look.patrol && socket === "Head") ||
-              ((visible.stowedGear || visible.grip === "axe") &&
+              ((visible.stowedGear ||
+                visible.grip === "axe" ||
+                visible.grip === "katana") &&
                 profile === "helmet-horned") ||
               ((visible.grip === "axe" || visible.guardBrim) &&
                 profile === "wide-hat") ||

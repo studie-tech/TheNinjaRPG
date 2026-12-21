@@ -1324,7 +1324,14 @@ export const fitsCombatOutfit = (
   const skirt = parts.includes("skirt");
   const leather = parts.includes("leather");
   const plate = parts.includes("plate");
-  if (skirt && (motion === "drawn" || !(leather || plate))) return false;
+  // The curved blade uses the upright recoil to clear the right panel.
+  const drawnKatana =
+    motion === "drawn" &&
+    !!attachments?.some(
+      (part) => part.socket === "RightStow" && part.profile === "katana",
+    );
+  if (skirt && ((motion === "drawn" && !drawnKatana) || !(leather || plate)))
+    return false;
   // The straight punch meets the male collar before the torso. Loose beads
   // sit above that contact, and the female fold follows a different arc.
   const scarf = parts.includes("scarf");
@@ -1392,7 +1399,7 @@ export const fitsCombatOutfit = (
         part !== "skirt" &&
         part !== "sash" &&
         part !== "hooded-cloak" &&
-        !(part === "leather" && motion !== "drawn"),
+        !(part === "leather" && (motion !== "drawn" || drawnKatana)),
     ) ||
     !parts.includes("pants") ||
     parts.filter(
@@ -1532,7 +1539,10 @@ export const fitsCombatOutfit = (
       continue;
     }
     if (
-      motion !== "drawn" &&
+      (motion !== "drawn" ||
+        (drawnKatana &&
+          (profile === "helmet-horned" ||
+            (profile === "hood-horned" && body === "male")))) &&
       socket === "Head" &&
       (profile === "helmet-horned" ||
         profile === "hood-horned" ||
@@ -1583,6 +1593,7 @@ export const fitsCombatOutfit = (
       (socket === "LeftStow" || socket === "RightStow") &&
       !(socket === "RightStow" ? right : left) &&
       (profile === "sword" ||
+        (drawnKatana && profile === "katana" && socket === "RightStow") ||
         profile === "dagger" ||
         (motion !== "drawn" &&
           profile === "katana" &&
