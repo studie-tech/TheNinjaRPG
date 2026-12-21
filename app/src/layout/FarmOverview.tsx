@@ -105,8 +105,15 @@ export function FarmOverview({
   const showPlant = summary.empty > 0 && eligibleSeeds.length > 0;
   const showFertilize =
     summary.fertilizable > 0 && state.availableFertilizers.length > 0;
+  // Stored fertilizer gives growing crops something to do once the player fetches it.
+  const showStoredFertilizer =
+    summary.fertilizable > 0 && state.storedFertilizers.length > 0;
   const hasAction =
-    summary.ready > 0 || summary.waterable > 0 || showPlant || showFertilize;
+    summary.ready > 0 ||
+    summary.waterable > 0 ||
+    showPlant ||
+    showFertilize ||
+    showStoredFertilizer;
   const label = (action: string, text: string) =>
     pendingAction === action ? "Working…" : text;
 
@@ -270,7 +277,7 @@ export function FarmOverview({
               </Button>
             </div>
           )}
-          {summary.fertilizable > 0 && (
+          {showStoredFertilizer && (
             <FarmStoredFertilizerHint
               stored={state.storedFertilizers}
               className={
