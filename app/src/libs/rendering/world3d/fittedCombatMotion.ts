@@ -350,10 +350,18 @@ export const createFittedCombatMotion = async ({
         const time =
           loop && name !== "die" ? elapsed % duration : Math.min(elapsed, duration);
         if (sample) {
+          const { step } = sample;
+          if (step) {
+            const walk = strides.walk;
+            const cycle = walk.getClip().duration;
+            walk.time = (cycle * step.phase + step.offset) % cycle;
+            walk.setEffectiveWeight(step.weight);
+          }
+          const weight = 1 - (step?.weight ?? 0);
           castIdle.time = 0;
-          castIdle.setEffectiveWeight(sample.guardWeight);
+          castIdle.setEffectiveWeight(sample.guardWeight * weight);
           pose.time = time;
-          pose.setEffectiveWeight(1 - sample.guardWeight);
+          pose.setEffectiveWeight((1 - sample.guardWeight) * weight);
         } else if (name === "walk") {
           const blend = stride?.blend;
           stridePose(stride?.gait ?? "walk", time / duration, 1 - (blend?.weight ?? 0));

@@ -12,6 +12,8 @@ type Steps = Record<CharacterModelDetail, readonly number[]> & {
   sandalMm?: number;
   // Move the planted foot with the approach so the toe meets the guard from the side.
   lateralMm?: number;
+  // Long reaches transfer weight onto the other foot before the strike.
+  stepIn?: boolean;
 };
 const reaches = {
   male: new Map<string, Steps>(Object.entries(steps.male.steps)),
@@ -114,13 +116,14 @@ export const planKick = (
   const advance = stride + (target.sandals ? (reach.sandalMm ?? 11) / 1000 : 0);
   const lateral = (reach.lateralMm ?? 0) / 1000;
   const path = steps[body];
+  const track = reach.stepIn ? path.stepMm : path.mm;
   return (seconds: number) => {
     const t = MathUtils.clamp(seconds, 0, kickLength);
     const frame = t * 30;
-    const i = Math.min(path.mm.length - 2, Math.floor(frame)),
+    const i = Math.min(track.length - 2, Math.floor(frame)),
       r = frame - i;
-    const [x0 = 0, z0 = 0] = path.mm[i] ?? [];
-    const [x1 = 0, z1 = 0] = path.mm[i + 1] ?? [];
+    const [x0 = 0, z0 = 0] = track[i] ?? [];
+    const [x1 = 0, z1 = 0] = track[i + 1] ?? [];
     const weight = MathUtils.lerp(path.weight[i] ?? 0, path.weight[i + 1] ?? 0, r);
     const turn =
       MathUtils.smoothstep(t, 0, 0.35) *
@@ -133,7 +136,9 @@ export const planKick = (
           MathUtils.smoothstep(t, 0.34, 0.59) *
           (1 - MathUtils.smoothstep(t, 0.69, 0.97))
         : 0;
+    const step = reach.stepIn ? walkingStep(t) : undefined;
     return {
+      step,
       x: MathUtils.lerp(x0, x1, r) / 1000 + lateral * weight,
       z: MathUtils.lerp(z0, z1, r) / 1000 + advance * weight,
       yaw: path.yaw * turn,
@@ -141,4 +146,17 @@ export const planKick = (
     };
   };
 };
+// A step into range and a backing step on recovery. Leave the extended
+// leg entirely to the kick and keep the original impact and action clocks.
+const walkingStep = (seconds: number) => {
+  const approach = seconds < kickContact;
+  const time = approach ? seconds : kickLength - seconds;
+  const peak = approach ? 0.185 : 0.235;
+  const weight =
+    (approach ? 0.66 : 0.79) *
+    MathUtils.smoothstep(time, approach ? 0.028 : 0.012, peak) *
+    (1 - MathUtils.smoothstep(time, peak, approach ? 0.32 : 0.44));
+  if (weight > 0) return { phase: approach ? 0.76 : 0.84, offset: time - peak, weight };
+};
+
 export type KickPath = NonNullable<ReturnType<typeof planKick>>;
