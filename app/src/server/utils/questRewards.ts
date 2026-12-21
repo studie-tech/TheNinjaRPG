@@ -256,8 +256,25 @@ export const updateRewards = async (info: {
       await grantUserItems(
         client,
         user.userId,
-        itemsToInsert.map(({ id, quantity }) => ({ itemId: id, quantity })),
-        { inTransaction },
+        itemsToInsert.map(({ id, quantity }) => ({
+          itemId: id,
+          quantity,
+          questId: info.questId,
+        })),
+        {
+          inTransaction,
+          referenceId: info.referenceId,
+          // A partial stack from a combined payout has a source only if all its drops agree.
+          getHistoryQuestId: (itemId) => {
+            const sources = new Set<string | undefined>();
+            for (const { entry, kind, questId } of itemRolls) {
+              if (kind !== "REWARD" && kind !== "GRANT") continue;
+              if (!entry.ids?.includes(itemId)) continue;
+              sources.add(questId ?? info.getMaterialQuestId?.(itemId));
+            }
+            return sources.size === 1 ? sources.values().next().value : undefined;
+          },
+        },
       );
     }
     const tracked = new Set<string>();
