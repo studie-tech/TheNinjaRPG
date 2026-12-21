@@ -128,14 +128,16 @@ export const useUserEditForm = (
     },
   });
 
-  // Form submission
+  // A successful save updates the form defaults even when the profile refresh fails.
+  // Explicit inventory edits still require the last reviewed stack snapshot.
+  const baseline = form.formState.defaultValues ?? user;
   const handleUserSubmit = form.handleSubmit((data) => {
     // The audit reason can outlive a pending removal after a stack refresh.
-    const diff = calculateContentDiff(user, { ...data, reason: user.reason });
+    const diff = calculateContentDiff(baseline, { ...data, reason: baseline.reason });
     if (diff.length > 0) {
       // Omission preserves concurrent grants even if the profile refresh failed.
       // An explicit change to [] still requests removal of the reviewed items.
-      if (!calculateContentDiff(user.items ?? [], data.items ?? []).length)
+      if (!calculateContentDiff(baseline.items ?? [], data.items ?? []).length)
         delete data.items;
       updateUser({
         id: userId,

@@ -1846,12 +1846,13 @@ export const profileRouter = createTRPCRouter({
       // Calculate diff
       delete input.data.jutsus;
       delete input.data.items;
-      const profileDiff = calculateContentDiff(
+      const fieldChanges = calculateContentDiff(
         Object.fromEntries(
           Object.entries(target).filter(([k]) => Object.keys(input.data).includes(k)),
         ),
         input.data,
-      ).concat(contentChanges.jutsuChanges);
+      );
+      const profileDiff = fieldChanges.concat(contentChanges.jutsuChanges);
       const diff = profileDiff.concat(contentChanges.itemChanges);
       // AI moderation of reason
       const aiCheck = await validateUserUpdateReason(
@@ -1891,7 +1892,7 @@ export const profileRouter = createTRPCRouter({
       const removalCount = contentChanges.deletedItemIds.length;
       const logChanges = (changes: string[]) =>
         insertActionLogForUpdateUser2(ctx.drizzle, ctx, changes, target, input);
-      const [skippedItemRemovals] = await Promise.all([
+      const [content, profile, audit] = await Promise.allSettled([
         applyUserContentChanges({
           ...contentChanges,
           client: ctx.drizzle,
@@ -1905,6 +1906,31 @@ export const profileRouter = createTRPCRouter({
         guardEligibility ? undefined : profileUpdate,
         removalCount ? undefined : logChanges(diff),
       ]);
+      if (content.status === "rejected") throw content.reason;
+      if (audit.status === "rejected") throw audit.reason;
+      const { removedCount, grantedItemIds } = content.value;
+      const failure =
+        content.value.failure ?? (profile.status === "rejected" ? profile : undefined);
+      if (failure) {
+        // Independent writes may have committed. Only log confirmed outcomes.
+        if (removalCount) {
+          const confirmed = [
+            `Update failed. Confirmed removal of ${removedCount} of ${removalCount} reviewed stacks.`,
+          ];
+          if (
+            guardEligibility ||
+            (profile.status === "fulfilled" && profile.value?.rowsAffected)
+          )
+            confirmed.push(...fieldChanges);
+          if (grantedItemIds.length)
+            confirmed.push(`Granted items: ${grantedItemIds.join(", ")}`);
+          await logChanges(confirmed).catch((error) => {
+            Sentry.captureException(error, { tags: { source: "updateUser" } });
+          });
+        }
+        throw failure.reason;
+      }
+      const skippedItemRemovals = removalCount - removedCount;
       const notice =
         removalCount === 1
           ? "Skipped the item removal because the inventory changed"
@@ -1913,10 +1939,8 @@ export const profileRouter = createTRPCRouter({
         // A bulk delete reports only a count, so a partial result cannot identify removed stacks.
         if (skippedItemRemovals) {
           profileDiff.push(notice);
-          if (contentChanges.insertedItemIds.length)
-            profileDiff.push(
-              `Granted items: ${contentChanges.insertedItemIds.join(", ")}`,
-            );
+          if (grantedItemIds.length)
+            profileDiff.push(`Granted items: ${grantedItemIds.join(", ")}`);
         }
         await logChanges(skippedItemRemovals ? profileDiff : diff);
       }
@@ -2999,7 +3023,7 @@ export const computeUserContentChanges = async (props: {
 /**
  * Apply the additions and removals from `computeUserContentChanges`. For staff edits,
  * log confirmed changes to tracked items even if another write fails.
- * @returns The number of reviewed stacks that could not be removed.
+ * Return the first write failure alongside confirmed changes for the staff audit.
  */
 export const applyUserContentChanges = async (props: {
   client: DrizzleClient;
@@ -3032,10 +3056,10 @@ export const applyUserContentChanges = async (props: {
   const untracked = removed.filter((row) => !trackedIds.includes(row.itemId));
   const staff = { userId, otherUserId: editor?.userId, detail: editor?.reason };
   const history: ItemHistoryEntry[] = [];
-  let skippedRemovals = 0;
+  let removedCount = 0;
   const removeReviewed = async (rows: typeof removed) => {
     const result = await deleteReviewedUserItems(client, userId, rows);
-    skippedRemovals += rows.length - result.rowsAffected;
+    removedCount += result.rowsAffected;
     return result;
   };
   // Each tracked stack needs its own affected-row count when edits overlap.
@@ -3073,11 +3097,12 @@ export const applyUserContentChanges = async (props: {
     writes.push(...(await Promise.allSettled(batch.map(removeTracked))));
   }
   const [inserted] = writes;
-  if (
-    editor &&
+  const grantedItemIds =
     inserted.status === "fulfilled" &&
     inserted.value?.rowsAffected === insertedItemIds.length
-  ) {
+      ? insertedItemIds
+      : [];
+  if (editor && grantedItemIds.length) {
     for (const itemId of trackedIds) {
       const quantity = insertedItemIds.filter((id) => id === itemId).length;
       if (quantity) history.push({ ...staff, itemId, kind: "STAFF_GRANT", quantity });
@@ -3085,8 +3110,7 @@ export const applyUserContentChanges = async (props: {
   }
   if (history.length) await recordItemHistory(client, history);
   const failure = writes.find((result) => result.status === "rejected");
-  if (failure) throw failure.reason;
-  return skippedRemovals;
+  return { removedCount, grantedItemIds, failure };
 };
 
 export const updateUserContent = async (props: {
@@ -3099,7 +3123,8 @@ export const updateUserContent = async (props: {
 }) => {
   const { client, userId, ...idSets } = props;
   const changes = await computeUserContentChanges({ client, ...idSets });
-  await applyUserContentChanges({ ...changes, client, userId });
+  const { failure } = await applyUserContentChanges({ ...changes, client, userId });
+  if (failure) throw failure.reason;
   return { jutsuChanges: changes.jutsuChanges, itemChanges: changes.itemChanges };
 };
 
