@@ -919,24 +919,33 @@ it("keeps the single right katana strapped through a first incoming blade hit", 
     const replay = replayFighterActions([frame(ready, target), frame(first, target)]);
     expect(replay.get(first.userId)?.bladeTargets).toEqual(plan?.bladeTargets);
     expect(replay.get(target.userId)?.cues.size).toBe(0);
-    for (const changed of [
-      defender([...starter.layers, { ...katana, mirror: true }]),
-      defender([
-        ...starter.layers,
-        katana,
-        { slot: "HAND_2", profile: "dagger", mirror: true, color: "gray" },
-      ]),
-      defender([
-        ...starter.layers.map((layer) =>
-          layer.slot === "hair" ? { ...layer, profile: "hair-long" } : layer,
-        ),
-        katana,
-      ]),
-    ]) {
+    const reversed = defender([...starter.layers, { ...katana, mirror: true }]);
+    expect(draw(reversed)).toBeUndefined();
+    expect(replayFighterActions([frame(first, reversed)]).size).toBe(0);
+    const paired = defender([
+      ...starter.layers,
+      katana,
+      { slot: "HAND_2", profile: "dagger", mirror: true, color: "gray" },
+    ]);
+    const longHair = defender([
+      ...starter.layers.map((layer) =>
+        layer.slot === "hair" ? { ...layer, profile: "hair-long" } : layer,
+      ),
+      katana,
+    ]);
+    for (const changed of [paired, longHair]) {
       expect(draw(changed)?.bladeTargets).toBeUndefined();
-      expect(replayFighterActions([frame(first, changed)]).has(first.userId)).toBe(
-        false,
-      );
+      const duel = replayFighterActions([frame(ready, changed), frame(first, changed)]);
+      if (profile === "axe" && changed === paired) {
+        expect(duel.size).toBe(0);
+      } else {
+        expect(duel.get(changed.userId)?.bladeTargets?.get(first.userId)).toBe(
+          "fitted",
+        );
+        expect(duel.get(first.userId)?.bladeTargets?.get(changed.userId)).toBe(
+          "fitted",
+        );
+      }
     }
   }
 });
@@ -1483,6 +1492,13 @@ it("keeps the mirror and spare axe clear through a cut and its reply", () => {
     expect(outsideCut(grip, target)?.lateral).toBeGreaterThan(0);
     expect(supportsBladeDuel(target, grip)).toBe(true);
     expect(supportsBladeDuel({ ...grip, body: "female" }, target)).toBe(false);
+    const opening = [actor, defender];
+    const live = liveFighterActions(actor, opening);
+    expect(live?.bladeTargets?.get(defender.userId)).toBe("fitted");
+    expect(liveFighterActions(first, [first, defender])?.bladeTargets).toBeUndefined();
+    const passive = replayFighterActions([frame(actor, defender)]);
+    expect(passive.get(actor.userId)?.bladeTargets).toEqual(live?.bladeTargets);
+    expect(passive.get(defender.userId)?.cues.size).toBe(0);
     const replay = replayFighterActions([
       frame(actor, defender),
       frame({ ...actor, curHealth: actor.curHealth - 1 }, reply),
@@ -1714,6 +1730,10 @@ it("requires a single sheathed weapon and a fitted defender for blade contact", 
       spriteAction: { ...cue("slash"), longitude: 0 },
     };
     expect(duel(counter).has(attacker.userId)).toBe(false);
+    const curved = equipped({ ...main, profile: "katana" });
+    expect(duel(curved).get(curved.userId)?.bladeTargets?.get(attacker.userId)).toBe(
+      "fitted",
+    );
     for (const invalid of [
       equipped({ ...spare, mirror: false }),
       equipped({ ...main, mirror: true }),
@@ -1721,7 +1741,6 @@ it("requires a single sheathed weapon and a fitted defender for blade contact", 
       equipped(main, main),
       equipped(spare, spare),
       equipped({ ...spare, profile: "club" }),
-      equipped({ ...main, profile: "katana" }),
     ])
       expect(duel(invalid).has(attacker.userId)).toBe(false);
   }
@@ -2431,6 +2450,17 @@ it("starts the katana guard with a clear shoulder unless the belt needs a free h
   expect(
     liveFighterActions(defender, [ready, defender])?.bladeTargets?.has(ready.userId),
   ).toBe(true);
+  const opening = frame(ready, defender);
+  const last = frame(cut, { ...defender, curHealth: 0 });
+  for (const order of [
+    [opening, last],
+    [frame(defender, ready), frame({ ...defender, curHealth: 0 }, cut)],
+  ]) {
+    const replay = replayFighterActions(order);
+    expect(replay.get(defender.userId)?.bladeTargets?.get(cut.userId)).toBe("fitted");
+    expect(replay.get(defender.userId)?.cues.has("die")).toBe(true);
+    expect(replay.get(cut.userId)?.bladeTargets?.get(defender.userId)).toBe("fitted");
+  }
   const thrower = makeGuard({ slot: "THROWN", profile: "shuriken", color: "gray" });
   const plan = liveFighterActions(thrower, [ready, thrower]);
   expect(plan?.star?.appearance).toEqual(thrower.spriteAppearance);
