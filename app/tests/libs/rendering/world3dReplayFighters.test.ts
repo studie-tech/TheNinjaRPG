@@ -467,6 +467,12 @@ it.each([
   "https://ui0arpl8sm.ufs.sh/f/ai-sprite-20261018-1zEgkU9zAeIyOpxu1GPto-main-27c9c15a089a.webp",
   "https://ui0arpl8sm.ufs.sh/f/wHdMkNhHnxwykGYKLtXXj.webp",
   "https://uploadthing.b-cdn.net/f/content-NBVEXpYD8aRhwFof6jq45.webp",
+  "https://ui0arpl8sm.ufs.sh/f/ai-sprite-20261019-v3-kkRImVBXHpsbT5umRzTEo-main-e1ecfa3b3e99.webp",
+  "https://ui0arpl8sm.ufs.sh/f/4Kd-UlQJzx1V62ibh0pc_.webp",
+  "https://ui0arpl8sm.ufs.sh/f/0Skp5PQiFhTfLt6UNO9a0.webp",
+  "https://ui0arpl8sm.ufs.sh/f/ai-sprite-20261018-OJ4mfMTWWr0sITFH8C2Au-main-14aa580ddd66.webp",
+  "https://ui0arpl8sm.ufs.sh/f/WcRihRlPNO7qFWEsAbpUr.webp",
+  "https://ui0arpl8sm.ufs.sh/f/_4klyO6uSAhyewLQ-6qYu.webp",
 ])(
   "keeps the registered unarmed uniform while guarding, countering and falling with %s",
   (avatar) => {

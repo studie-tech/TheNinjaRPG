@@ -566,6 +566,27 @@ it("meets the mask or high collar as the armoured guard turns", async () => {
     motion.dispose();
   }
 });
+it("meets the wide cuffs as they move in front of the guard", async () => {
+  for (const robe of ["celestial-wrap", "open-travel-kimono"] as const) {
+    const { options } = fixture();
+    const m = await createFittedCombatMotion({
+      ...options,
+      look: { ...options.look, body: "female", parts: ["pants", "boots", robe] },
+    });
+    try {
+      const cycle = m.duration("combat");
+      for (const far of [false, true]) {
+        expect(m.guardDistance("male", 0, "jab", far)).toBeCloseTo(1.564, 4);
+        expect(m.guardDistance("female", cycle / 2, "jab", far)).toBeCloseTo(1.396, 4);
+        expect(m.guardDistance("male", cycle, "jab", far)).toBeCloseTo(1.564, 4);
+        expect(m.guardDistance("male", 0, "punch", far)).toBeCloseTo(0.961, 4);
+      }
+    } finally {
+      m.dispose();
+    }
+  }
+});
+
 it("extends the jab spacing only at the distant bracer", async () => {
   const { options } = fixture();
   const m = await createFittedCombatMotion({

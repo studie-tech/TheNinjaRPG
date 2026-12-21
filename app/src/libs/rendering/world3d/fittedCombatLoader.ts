@@ -514,6 +514,14 @@ export const isFieldGuardCoat = (profile: string) =>
   profile === "pleiades-robe" ||
   profile === "court-tailcoat";
 
+/** These robe cuffs extend in front of the guarding wrist. */
+export const wearsGuardSleeves = (
+  body: SpriteAppearance["body"],
+  parts: readonly string[],
+) =>
+  body === "female" &&
+  (parts.includes("celestial-wrap") || parts.includes("open-travel-kimono"));
+
 /** Armoured unarmed guards use the field mounts and fall contacts even without a coat. */
 export const wearsGuardArmour = (
   body: SpriteAppearance["body"],
@@ -1097,7 +1105,9 @@ export const loadFittedCombatMotion = async ({
             slot === "CHEST" &&
             (appearance.body === "male"
               ? isFieldGuardCoat(profile)
-              : profile === "long-sleeved-field-wrap" ||
+              : profile === "ceremonial-wrap" ||
+                profile === "open-travel-kimono" ||
+                profile === "long-sleeved-field-wrap" ||
                 profile === "sleeved-segmented-cuirass" ||
                 profile === "long-sleeved-field-coat" ||
                 (profile === "robe" &&

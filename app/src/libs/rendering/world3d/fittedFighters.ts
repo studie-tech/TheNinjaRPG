@@ -206,9 +206,15 @@ const longReachUniforms = new Set([
   "male|body:body|head:head-hard|feet:boots|CHEST:wind-robe|HEAD:headwear-1937fffde3|MASK:mask|BELT:sash|HAND:gloves|BACK:wind-mantle",
 ]);
 
-// The broad frames have clearance for free hands. Blade encounters
+// The broad frames and cuffs have clearance for free hands. Blade encounters
 // use their own guard silhouette and reach from the opening snapshot.
-const frameUniforms = new Set([
+const freeHandUniforms = new Set([
+  "female|body:body|head:head-soft|legs:pants|feet:tabi|CHEST:open-travel-kimono|WAIST:sash|HEAD:peach-spirit",
+  "female|body:body|head:head-soft|hair:hair-flowing|legs:pants|feet:boots|CHEST:ceremonial-wrap|HEAD:echo-fan",
+  "female|body:body|head:head-soft|hair:hair-flowing|legs:pants|feet:boots|CHEST:ceremonial-wrap|HEAD:echo-fan|WAIST:sash",
+  "female|body:body|head:head-soft|hair:hairstyle-0f0698794a|legs:loose-field-trousers|feet:boots|CHEST:ceremonial-wrap|HAND:gloves",
+  "female|body:body|head:head-soft|hair:hair-wavy|legs:loose-training-trousers|feet:boots|CHEST:ceremonial-wrap|HEAD:radiant-wheel|HAND_2:ceremonial-lantern*",
+
   "male|body:body|head:head-soft|hair:hair-messy|legs:loose-training-trousers|feet:open-toe-training-sandals|CHEST:field-wrap-top|HEAD:conical-travel-hat|WAIST:field-sash-pouch|BACK:industrial-tank-pack",
   "male|body:body|head:skeletal-visage|hair:hair-windswept|legs:pants|feet:boots|HAND:gloves|CHEST:court-coat|NECKLACE:neck-wrap",
   "female|body:body|head:head-soft|hair:hair-low-knot|legs:loose-field-trousers|feet:boots|CHEST:long-sleeved-field-wrap|HEAD:kerchief|BELT:field-sash-pouch",
@@ -216,7 +222,7 @@ const frameUniforms = new Set([
 
 // The strapped gear and trailing panels have only been fitted for free-hand attacks.
 const jabUniforms = new Set([
-  ...frameUniforms,
+  ...freeHandUniforms,
   "male|body:body|head:head-hard|legs:panelled-field-trousers|feet:footarmour|HAND:gloves|FACE:smooth-face-mask|HEAD:headband-tied|CHEST:plate|ITEM_1:long-field-scarf",
   "female|body:body|head:head-soft|hair:hair-long|legs:panelled-field-trousers|feet:boots|CHEST:sleeved-segmented-cuirass|FACE:mask|HAND:gloves|FOREARMS:armarmour|ITEM_1:field-shoulder-guards",
 
@@ -282,7 +288,7 @@ const eligibleFighter = (
   if (!user.isAi) return eligiblePlayer(user);
   const signature = encounterGuard(user);
   if (!signature || !encounterUniforms.has(signature)) return false;
-  if (!users || !frameUniforms.has(signature)) return true;
+  if (!users || !freeHandUniforms.has(signature)) return true;
   return !users.some((other) => {
     if (other.direction === user.direction || other.leftBattle || other.isAi)
       return false;

@@ -32,6 +32,7 @@ import {
   fitsBladePair,
   isBladeUniform,
   isPlateGuard,
+  wearsGuardSleeves,
 } from "@/libs/rendering/world3d/fittedCombatLoader";
 import falls from "@/libs/rendering/world3d/fittedFalls.json";
 import spacing from "@/libs/rendering/world3d/fittedGuardSpacing.json";
@@ -247,6 +248,8 @@ export const createFittedCombatMotion = async ({
     };
     const fallEntry = 0.22;
     const steps = stance[look.body];
+    const sleeves =
+      !blade && !look.throwingGuard && wearsGuardSleeves(look.body, look.parts);
     const hasArmGuards = look.parts.includes("armarmour");
     const scarf = look.body === "male" && look.parts.includes("scarf");
     const maskedArmour =
@@ -284,6 +287,9 @@ export const createFittedCombatMotion = async ({
               : spacing.male.female.maskPunch,
             cycle,
           );
+        // The cuff swings ahead of the fist during the guard cycle.
+        if (sleeves && strike === "jab")
+          return sampleGuardSpacing(spacing[body].female.sleeveJab, cycle);
         const distances =
           strike === "punch"
             ? pair.punch

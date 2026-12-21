@@ -1252,6 +1252,19 @@
       "lynx-cowl": [
         149,
         172
+      ],
+      "open-travel-kimono": [
+        183,
+        184,
+        297
+      ],
+      "celestial-wrap": [
+        183,
+        184,
+        297
+      ],
+      "ceremonial-lantern": [
+        128
       ]
     },
     "medium": {
@@ -1431,6 +1444,22 @@
       ],
       "lynx-cowl": [
         93
+      ],
+      "open-travel-kimono": [
+        149,
+        150,
+        162,
+        227
+      ],
+      "celestial-wrap": [
+        149,
+        150,
+        162,
+        227,
+        239
+      ],
+      "ceremonial-lantern": [
+        96
       ]
     },
     "distant": {
@@ -1564,6 +1593,22 @@
       ],
       "lynx-cowl": [
         49
+      ],
+      "open-travel-kimono": [
+        66,
+        67,
+        102
+      ],
+      "celestial-wrap": [
+        66,
+        67,
+        102
+      ],
+      "ceremonial-lantern": [
+        32
+      ],
+      "tabi": [
+        30
       ]
     }
   }

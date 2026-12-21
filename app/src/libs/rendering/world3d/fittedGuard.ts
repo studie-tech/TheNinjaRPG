@@ -17,6 +17,7 @@ import {
   shirtBeards,
   volleyStraps,
   wearsGuardArmour,
+  wearsGuardSleeves,
 } from "@/libs/rendering/world3d/fittedCombatLoader";
 import type { FittedLook } from "@/libs/rendering/world3d/fittedLook";
 import {
@@ -1415,6 +1416,51 @@ const fieldGuards: [string, CarrierFit][] = [
       head: ["mask"],
     },
   ],
+  [
+    kit(),
+    {
+      body: "female",
+      parts: ["pants", "tabi", "sash", "open-travel-kimono"],
+      hair: "peach-spirit",
+      head: [],
+    },
+  ],
+  [
+    kit(),
+    {
+      body: "female",
+      parts: ["pants", "boots", "celestial-wrap"],
+      hair: "hair-flowing",
+      head: ["echo-fan"],
+    },
+  ],
+  [
+    kit(),
+    {
+      body: "female",
+      parts: ["pants", "sash", "boots", "celestial-wrap"],
+      hair: "hair-flowing",
+      head: ["echo-fan"],
+    },
+  ],
+  [
+    kit(),
+    {
+      body: "female",
+      parts: ["loose-field-trousers", "boots", "celestial-wrap", "gloves"],
+      hair: "hairstyle-0f0698794a",
+      head: [],
+    },
+  ],
+  [
+    kit("Spine2:radiant-wheel", "LeftStow:ceremonial-lantern"),
+    {
+      body: "female",
+      parts: ["loose-training-trousers", "boots", "celestial-wrap"],
+      hair: "hair-wavy",
+      head: [],
+    },
+  ],
   [kit("RightStow:wayfinder-compass-spike-kit"), shoalGuard],
   [kit("RightStow:oathkeeper-lantern-kit"), shoalGuard],
   [
@@ -1976,7 +2022,8 @@ export const fitsCombatOutfit = (
   if (
     drawnField ||
     parts.some(isFieldGuardCoat) ||
-    (motion === "combat" && wearsGuardArmour(body, parts, attachments))
+    (motion === "combat" &&
+      (wearsGuardSleeves(body, parts) || wearsGuardArmour(body, parts, attachments)))
   ) {
     if ((!drawnField && motion !== "combat") || beard || !attachments) return false;
     const items = attachments;

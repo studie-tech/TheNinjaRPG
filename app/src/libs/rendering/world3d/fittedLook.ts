@@ -49,6 +49,7 @@ import {
   isPlateGuard,
   isVolleyPole,
   wearsGuardArmour,
+  wearsGuardSleeves,
 } from "@/libs/rendering/world3d/fittedCombatLoader";
 import type { FittedDyes } from "@/libs/rendering/world3d/fittedDyes";
 import type { FittedFace } from "@/libs/rendering/world3d/fittedFace";
@@ -357,10 +358,19 @@ const loadFittedLook = async (
         choice?.profile === "hair-wavy") ||
       mirrorGuard ||
       (guardLocks && !patrol && !drawn && (baseMotion === "travel" || sheathed));
+    const sleeves =
+      !!combatHeight &&
+      !drawn &&
+      !throwMounts &&
+      !patrol &&
+      !crowdWeapon &&
+      wearsGuardSleeves(body, slots);
+    // Gather the long ends before the bracing wrist comes past the cheek.
     const gatherLocks =
-      drawn?.profile === "katana" &&
-      slots.includes("lacquer-pauldrons") &&
-      choice?.profile === "hair-long";
+      sleeves ||
+      (drawn?.profile === "katana" &&
+        slots.includes("lacquer-pauldrons") &&
+        choice?.profile === "hair-long");
     const releases: ReturnType<typeof bindCombatSheath>[] = [];
     for (const { style, asset } of locks) {
       const part = asset.scene.getObjectByName("Hair");
@@ -421,6 +431,7 @@ const loadFittedLook = async (
     const cinchSash =
       stowedGear && throwMounts && body === "male" && slots.includes("sash");
     const watch =
+      sleeves ||
       drawn?.profile === "streamered-leaf-spear" ||
       drawn?.profile === "ice-katana" ||
       (stowedGear &&
@@ -625,6 +636,22 @@ const loadFittedLook = async (
             combatHeight,
           ),
         );
+      }
+      if (sleeves && combatHeight) {
+        // Seat the fan above the casting shoulder, below the raised hand.
+        // Both ornaments tip off their mount as the wearer rolls backward.
+        if (socketItem.profile === "echo-fan") {
+          item.mesh.scale.multiplyScalar(0.86);
+          item.mesh.position.y += 0.034;
+          item.mesh.position.z -= 0.014;
+          item.mesh.rotateX(0.36);
+        } else if (socketItem.profile === "radiant-wheel") {
+          item.mesh.position.y += 0.07;
+          item.mesh.position.z -= 0.042;
+        } else if (socketItem.profile === "ceremonial-lantern")
+          item.mesh.position.z += 0.012;
+        if (socketItem.profile === "echo-fan" || socketItem.profile === "radiant-wheel")
+          releases.push(bindSocketFall(item.mesh, "femaleFrame", combatHeight));
       }
       if (watch && socketItem.profile === "headwear-1937fffde3") {
         // Raise the rim above the blocking wrist and keep the rear clear of the sleeve.
@@ -1184,6 +1211,8 @@ export const createFittedLook = async (
         ? ranges.robe
         : visible.watch
           ? (ranges["tidebound-travel-coat"] ??
+            ranges["celestial-wrap"] ??
+            ranges["open-travel-kimono"] ??
             ranges["long-sleeved-field-coat"] ??
             ranges["pleiades-robe"] ??
             ranges["wind-robe"] ??
@@ -1303,7 +1332,8 @@ export const createFittedLook = async (
           for (const { mesh, socket, profile } of visible.carried) {
             const headgear =
               profile === "watch-hood" ||
-              (visible.watch && socket === "Head") ||
+              (visible.watch &&
+                (socket === "Head" || profile === "ceremonial-lantern")) ||
               (profile === "hood-horned"
                 ? visible.beltDagger || visible.grip === "katana"
                 : look.patrol && socket === "Head") ||
