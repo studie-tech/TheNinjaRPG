@@ -23,7 +23,11 @@ import {
   supportsLiveGuards,
 } from "@/libs/rendering/world3d/fittedFighters";
 import { prepareCombatOutfit } from "@/libs/rendering/world3d/fittedGuard";
-import { foxTailShorts, foxTailSkirt } from "@/libs/rendering/world3d/foxEquipment";
+import {
+  foxTailPants,
+  foxTailShorts,
+  foxTailSkirt,
+} from "@/libs/rendering/world3d/foxEquipment";
 import type { SpriteAction, SpriteAppearance } from "@/validators/characterSprites";
 import { makeBattleUser, makeCompleteBattle } from "../../setup/combat";
 
@@ -1796,6 +1800,84 @@ it("keeps a throwing knife holstered when the paired katana open drawn", () => {
     ),
   ).toBeUndefined();
   expect(primaryBlade(fork, "ambush")).toBeUndefined();
+});
+
+it("opens both grips when the whip strap and tail leave no stowed guard", () => {
+  const { guard, wield } = bladeDuel();
+  const knife = {
+    slot: "THROWN",
+    profile: "weapon-c8b41947d7",
+    color: "gray",
+  } as const;
+  const spare = {
+    slot: "HAND_2",
+    profile: "katana",
+    mirror: true,
+    color: "gray",
+  } as const;
+  for (const [body, blade, tail, second] of [
+    ["female", "fan", foxTailSkirt, "sickle"],
+    ["male", "katana", foxTailPants, "katana"],
+  ] as const) {
+    const striker = wield(blade);
+    const kit = striker.spriteAppearance!;
+    const ready = {
+      ...striker,
+      spriteAction: undefined,
+      spriteAppearance: {
+        ...kit,
+        body,
+        layers: [
+          ...kit.layers,
+          spare,
+          knife,
+          { slot: "LEGS", profile: tail, color: "black" } as const,
+        ],
+      },
+    };
+    const lash = wield("whip").spriteAppearance!;
+    const defender = {
+      ...guard,
+      spriteAppearance: {
+        ...lash,
+        body: "male" as const,
+        layers: [
+          ...lash.layers,
+          { ...spare, profile: second },
+          second === "sickle"
+            ? ({ slot: "CHEST", profile: "hooded-cloak", color: "black" } as const)
+            : knife,
+        ],
+      },
+    };
+    for (const [actor, target] of [
+      [ready, defender],
+      [defender, ready],
+    ] as const) {
+      const plan = liveFighterActions(actor, [actor, target]);
+      expect(plan?.bladeTargets?.get(target.userId)).toBe("fitted");
+      expect(plan?.cues.has("spellcast")).toBe(true);
+      expect(plan?.cues.has("die")).toBe(true);
+    }
+    const strike = { ...ready, spriteAction: cue("slash") };
+    expect(liveFighterActions(strike, [strike, defender])).toBeUndefined();
+    expect(
+      liveFighterActions(
+        strike,
+        [strike, defender],
+        [ready, defender],
+        (id) => id === defender.userId,
+      )?.bladeTargets?.get(defender.userId),
+    ).toBe("fitted");
+    const plain = {
+      ...ready,
+      spriteAppearance: {
+        ...ready.spriteAppearance,
+        layers: ready.spriteAppearance.layers.filter((layer) => layer.profile !== tail),
+      },
+    };
+    expect(liveFighterActions(plain, [plain, defender])?.bladeTargets).toBeUndefined();
+  }
 });
 
 it("draws before the first turn in a split skirt and keeps the second knife stowed with shorts", () => {
