@@ -588,6 +588,7 @@ const canWaitForDraw = (
   return !layers.some(
     ({ slot, profile }) =>
       (body === "female" && profile === "scarf") ||
+      (blade === "sword" && profile === "sash") ||
       (blade === "spear" && slot === "HAND_2" && profile === "fan") ||
       (profile === "hood-horned" && layers.some((item) => item.profile === "crown")),
   );

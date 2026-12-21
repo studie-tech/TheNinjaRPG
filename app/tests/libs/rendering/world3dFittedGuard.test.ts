@@ -1170,6 +1170,12 @@ it("keeps the sheathed second katana clear of the draw and checks the loose pane
       { ...pair, attachments: [{ ...grip, profile: "sword" }] },
       "drawn",
     ),
+  ).toBe(true);
+  expect(
+    fitsCombatOutfit(
+      { ...pair, attachments: [{ ...grip, profile: "dagger" }] },
+      "drawn",
+    ),
   ).toBe(false);
   expect(
     fitsCombatOutfit({ ...pair, parts: ["shirt", "pants", "boots", "skirt"] }, "drawn"),

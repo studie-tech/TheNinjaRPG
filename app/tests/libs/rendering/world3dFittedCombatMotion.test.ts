@@ -18,6 +18,7 @@ import {
   VectorKeyframeTrack,
 } from "three";
 import { fittedPortraitClip } from "@/libs/rendering/world3d/fittedAppearance";
+import type { FittedAttachment } from "@/libs/rendering/world3d/fittedAttachment";
 import blades from "@/libs/rendering/world3d/fittedBlades.json";
 import actions from "@/libs/rendering/world3d/fittedCasters.json";
 import { createFittedCombatMotion } from "@/libs/rendering/world3d/fittedCombatMotion";
@@ -919,7 +920,7 @@ for (const [body, profile, cue, contactFrame, separation] of [
     if (fallsOver) cues.add("die");
     const recoil =
       spear || axe || sickle || fan || katana || (!sword && cue === "slash");
-    const spare = watchSpear
+    const spare: FittedAttachment[] = watchSpear
       ? [
           {
             socket: "Spine2",
@@ -941,6 +942,13 @@ for (const [body, profile, cue, contactFrame, separation] of [
         : axe || sickle || fan || spear || katana || paired
           ? [{ ...primary, socket: "LeftStow", profile: "sword" } as const]
           : [];
+    if (axe && body === "female")
+      spare.push({
+        ...primary,
+        socket: "LeftForeArm",
+        profile: "weapon-f08fab6aa1",
+        trim: "gold",
+      });
     if (recoil) cues.add("hurt");
     if (!paired && body === "female" && !sword && cue === "slash") cues.add("thrust");
     const actor = await createFittedCombatMotion({
@@ -970,6 +978,23 @@ for (const [body, profile, cue, contactFrame, separation] of [
         belt,
       ]);
       expect(primary.socket).toBe("RightStow");
+      if (axe && body === "female") {
+        const phase = actor.duration("combat") / 3;
+        for (const [level, distance] of [
+          ["full", 1.471],
+          ["medium", 1.46],
+          ["distant", 1.454],
+        ] as const) {
+          expect(actor.guardDistance("male", phase, "jab", false, level)).toBeCloseTo(
+            distance,
+            4,
+          );
+          expect(actor.guardDistance("male", phase, "punch", false, level)).toBeCloseTo(
+            1.03,
+            4,
+          );
+        }
+      }
       if (paired) {
         const cycle = actor.duration("combat");
         for (const far of [false, true]) {

@@ -933,7 +933,7 @@ const loadFittedLook = async (
         // Clear the drawn blade as it swings back past the left grip on a walk.
         if (
           body === "female" &&
-          drawn?.profile === "katana" &&
+          (drawn?.profile === "katana" || drawn?.profile === "sword") &&
           socketItem.socket === "LeftStow" &&
           socketItem.profile === "katana"
         )

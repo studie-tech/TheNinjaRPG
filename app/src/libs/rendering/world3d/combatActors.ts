@@ -345,6 +345,7 @@ const punchDepth = (
         impact,
         jab ? "jab" : "punch",
         target.detail === "distant",
+        source.currentDetail?.(),
       );
       return {
         distance,
