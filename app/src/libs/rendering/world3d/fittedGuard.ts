@@ -29,6 +29,10 @@ import {
 type GuardPart = `${FittedAttachment["socket"]}:${FittedAttachment["profile"]}`;
 const kit = (...parts: GuardPart[]) => parts.sort().join("|");
 const watchSpear = kit("RightStow:streamered-leaf-spear", "Spine2:long-field-scarf");
+const drawnWatchSpear = kit(
+  "RightHand:streamered-leaf-spear",
+  "Spine2:long-field-scarf",
+);
 const scarfOnly = kit("Spine2:long-field-scarf");
 const pairedCleavers = kit(
   "LeftStow:ice-cleaver",
@@ -1032,7 +1036,7 @@ export const fittedOutfitVariant = (
         return { mount: "cowlBlade", recoil: true };
     }
     if (
-      key === watchSpear &&
+      (key === watchSpear || key === drawnWatchSpear) &&
       parts.includes("watch-pauldrons") &&
       parts.includes("draped-field-tabard") &&
       items.some((part) => part.socket === "Head" && part.profile === "watch-hood")
@@ -1258,6 +1262,22 @@ export const canGuardKunai = ({
   return true;
 };
 
+const spearGuard: CarrierFit = {
+  body: "male",
+  hair: null,
+  parts: [
+    "watch-greaves",
+    "shoes-9c8907d1e0",
+    "sleeved-segmented-cuirass",
+    "draped-field-tabard",
+    "watch-bracers",
+    "watch-pauldrons",
+    "low-neck-wrap",
+    "gloves",
+  ],
+  head: ["watch-hood"],
+};
+
 const examGuard: CarrierFit = {
   body: "male",
   hair: "hairstyle-8ce97878bc",
@@ -1270,6 +1290,16 @@ export const fitsCombatOutfit = (
   { body, parts, hair, beard, attachments }: Omit<FittedLook, "dyes">,
   motion: "combat" | "throw" | "drawn" | "volley" = "combat",
 ) => {
+  if (attachments?.some(({ profile }) => profile === "streamered-leaf-spear"))
+    return (
+      motion === "drawn" &&
+      body === spearGuard.body &&
+      !hair &&
+      !beard &&
+      parts.length === spearGuard.parts.length &&
+      kitKey(attachments) === watchSpear &&
+      matchesLayers(spearGuard, parts, attachments)
+    );
   // The headband and wrapped face fit this collar with both hands free.
   if (parts.includes("tunic-aad010a02b"))
     return (

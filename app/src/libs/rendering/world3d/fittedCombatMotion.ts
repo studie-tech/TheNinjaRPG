@@ -73,6 +73,7 @@ export const createFittedCombatMotion = async ({
   // Keep the tip outside the thigh and the loose side panel on impact.
   const upright =
     (blade?.profile === "axe" && !look.crowdWeapon) ||
+    blade?.profile === "streamered-leaf-spear" ||
     blade?.clip === "Thrust" ||
     patrol ||
     (blade?.profile === "katana" && look.parts.includes("skirt"));
@@ -476,17 +477,25 @@ const prepareBlade = (
       item !== mirror &&
       item !== shield &&
       item !== spare &&
+      !(
+        item.profile === "long-field-scarf" &&
+        items.some((p) => p.profile === "streamered-leaf-spear")
+      ) &&
       item.socket !== "Head" &&
       item.socket !== "Hips",
   );
   const grip = primary[0];
   const profile = grip?.profile;
   // Take the main-hand grip even when the off hand carries a straight sword.
+  const male = look.body === "male";
   const axe = profile === "axe" && !look.crowdWeapon && !patrol;
   const carried =
     grip &&
     ((patrol && isPatrolGrip(grip)) ||
-      (isFittedSlashWeapon(grip) && (axe || grip.profile === "katana")))
+      (isFittedSlashWeapon(grip) &&
+        (axe ||
+          grip.profile === "katana" ||
+          (male && !patrol && grip.profile === "streamered-leaf-spear"))))
       ? grip
       : undefined;
   const sword =
@@ -512,7 +521,6 @@ const prepareBlade = (
   )
     throw new Error("Incompatible blade motion");
   const clip = sword ? "Slash" : "Thrust";
-  const male = look.body === "male";
   // First sweep across a standing guard, sampled at 120 Hz. Distance is
   // centre separation in model metres before the actor scale is applied.
   return {
@@ -531,6 +539,8 @@ const prepareBlade = (
     seconds: (axe ? (male ? 68 : 65) : sword ? (male ? 70 : 68) : 82) / 120,
     // The short head crosses the leading arm at a different depth on each guard.
     distance: (guard?: CharacterBody) => {
+      // Reach the face under the fringe of the lower guard.
+      if (profile === "streamered-leaf-spear" && guard === "female") return 1.23;
       if (axe) return guard === "male" ? 1.094 : 0.971;
       return sword ? (male ? 1.26 : 1.115) : male ? 1.18 : 1.034;
     },

@@ -203,6 +203,54 @@ export const bindSocketFall = (
   };
 };
 
+/** Bend the tails out from under the falling hip. The collar stays sewn
+ * to the neck wrap. Always start from the neutral cut, including on seeks. */
+export const bindFieldScarf = (mesh: Mesh) => {
+  const pos = mesh.geometry.getAttribute("position");
+  const rest = pos.clone();
+  const point = new Vector3(),
+    toBody = new Matrix4(),
+    toScarf = new Matrix4();
+  let folded = false;
+  return (phase: number, body: Matrix4, floor: number) => {
+    const angle = -1.28 * MathUtils.smoothstep(phase, 0.5, 0.62);
+    if (!angle && !folded) return;
+    folded = !!angle;
+    if (folded) {
+      toBody.copy(body).invert().multiply(mesh.matrixWorld);
+      toScarf.copy(toBody).invert();
+    }
+    const seam = 0.094,
+      bend = 0.115;
+    for (let i = 0; i < pos.count; i++) {
+      point.fromBufferAttribute(rest, i);
+      const length = seam - point.y;
+      if (angle && length > 0) {
+        // Follow a circular arc at the shoulder and its tangent below the fold.
+        const arc = Math.min(length, bend),
+          radius = bend / angle,
+          turn = (angle * arc) / bend;
+        const c = Math.cos(turn),
+          s = Math.sin(turn),
+          x = point.x,
+          y = arc - length;
+        point
+          .set(
+            x * c - y * s + radius * (1 - c),
+            seam + x * s + y * c - radius * s,
+            point.z + angle * 0.008 * MathUtils.smoothstep(length, 0, 0.033),
+          )
+          .applyMatrix4(toBody);
+        // Keep some thickness between the two surfaces pressed onto the floor.
+        point.y += 0.997 * Math.max(0, floor + 0.0008 - point.y);
+        point.applyMatrix4(toScarf);
+      }
+      pos.setXYZ(i, point.x, point.y, point.z);
+    }
+    pos.needsUpdate = true;
+  };
+};
+
 /** Sweep under the releasing grip, then roll the tail clear of the floor.
  * Each phase is relative to the hip socket so seeking keeps the root fixed. */
 export const bindFoxTail = (mesh: Mesh, body: CharacterBody) => {

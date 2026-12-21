@@ -24,6 +24,7 @@ import falls from "@/libs/rendering/world3d/fittedFalls.json";
 import { fitsCombatOutfit } from "@/libs/rendering/world3d/fittedGuard";
 import * as fitted from "@/libs/rendering/world3d/fittedLook";
 import punches from "@/libs/rendering/world3d/fittedPunches.json";
+import { bindFieldScarf } from "@/libs/rendering/world3d/fittedStow";
 import { createWorldShadowBounds } from "@/libs/rendering/world3d/shadowBounds";
 import {
   fittedStrideLengths,
@@ -696,7 +697,28 @@ it("keeps the throwing grip on the moving fingers, then restores the belt on see
   }
 });
 
+it("folds the scarf from its neckline without accumulating drift on seek", () => {
+  const mesh = new Mesh();
+  const pos = new Float32BufferAttribute([0, 0.1, 0, 0.1, -0.2, -0.12], 3);
+  mesh.geometry.setAttribute("position", pos);
+  const rest = pos.array.slice();
+  const body = new Matrix4().makeTranslation(3, 2, -1);
+  mesh.matrixWorld.copy(body);
+  const fold = bindFieldScarf(mesh);
+  fold(0.82, body, 0);
+  expect(pos.getY(1)).toBeGreaterThanOrEqual(0);
+  expect(pos.getY(0)).toBeCloseTo(0.1);
+  const landed = pos.array.slice();
+  fold(0.58, body, 0);
+  expect(pos.array).not.toEqual(landed);
+  fold(0, body, 0);
+  expect(pos.array).toEqual(rest);
+  fold(0.82, body, 0);
+  expect(pos.array).toEqual(landed);
+});
+
 for (const [body, profile, cue, contactFrame, separation] of [
+  ["male", "streamered-leaf-spear", "slash", 70, 1.26],
   ["male", "axe", "slash", 68, 1.094],
   ["female", "axe", "slash", 65, 1.094],
   ["male", "katana", "slash", 70, 1.26],
@@ -710,6 +732,7 @@ for (const [body, profile, cue, contactFrame, separation] of [
   it(`keeps the ${body} ${profile} grip through guard, ${cue} and replay seeks`, async () => {
     const { model, load, options, hips } = fixture();
     const sword = profile !== "dagger";
+    const spear = profile === "streamered-leaf-spear";
     const katana = profile === "katana";
     const axe = profile === "axe";
     const strike = new AnimationClip(sword ? "Slash" : "Thrust", 2, [
@@ -748,7 +771,15 @@ for (const [body, profile, cue, contactFrame, separation] of [
     hips.add(hand);
     model.skeleton.bones.push(hand);
     const weapon = new Mesh();
-    weapon.name = axe ? "Axe" : katana ? "Katana" : sword ? "Sword" : "Dagger";
+    weapon.name = spear
+      ? "StreameredLeafSpear"
+      : axe
+        ? "Axe"
+        : katana
+          ? "Katana"
+          : sword
+            ? "Sword"
+            : "Dagger";
     weapon.geometry.setAttribute(
       "position",
       new Float32BufferAttribute([0, 0, 0.01, 0, 0, -0.01], 3),
@@ -759,9 +790,17 @@ for (const [body, profile, cue, contactFrame, separation] of [
     const fallsOver = body === "male";
     const cues = new Set<"slash" | "thrust" | "hurt" | "die">([cue]);
     if (fallsOver) cues.add("die");
-    const recoil = axe || katana || (!sword && cue === "slash");
-    const spare =
-      axe || katana
+    const recoil = spear || axe || katana || (!sword && cue === "slash");
+    const spare = spear
+      ? [
+          {
+            socket: "Spine2",
+            profile: "long-field-scarf",
+            color: "blue",
+            secondary: "gold",
+          } as const,
+        ]
+      : axe || katana
         ? [{ ...primary, socket: "LeftStow", profile: "sword" } as const]
         : [];
     if (recoil) cues.add("hurt");
@@ -801,7 +840,9 @@ for (const [body, profile, cue, contactFrame, separation] of [
         }
       }
       expect(actor.bladeDistance?.("male")).toBe(separation);
-      expect(actor.bladeDistance?.("female")).toBe(axe ? 0.971 : separation);
+      expect(actor.bladeDistance?.("female")).toBe(
+        spear ? 1.23 : axe ? 0.971 : separation,
+      );
       expect(actor.readyFor("thrust")).toBe(cues.has("thrust"));
       expect(actor.readyFor("slash")).toBe(cues.has("slash"));
       if (cues.has("slash") && cues.has("thrust"))
