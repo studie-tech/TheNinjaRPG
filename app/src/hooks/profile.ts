@@ -1,4 +1,5 @@
 import { zodResolver } from "@hookform/resolvers/zod";
+import { useEffect, useRef } from "react";
 import { useForm, useWatch } from "react-hook-form";
 import { api, type RouterInputs } from "@/app/_trpc/client";
 import type { UserRole } from "@/drizzle/constants";
@@ -32,15 +33,23 @@ export const useUserEditForm = (
   profile: EditUserProfile,
   permissions: EditUserPermissions,
 ) => {
-  // Include stack changes in form resets even when the catalog IDs stay the same.
   const { expectedItems, ...user } = profile;
   const form = useForm<UpdateUserInput, unknown, UpdateUserSchema>({
     mode: "all",
     criteriaMode: "all",
-    values: profile,
-    defaultValues: profile,
+    values: user,
+    defaultValues: user,
     resolver: zodResolver(updateUserSchema),
   });
+
+  // A top-up or replacement can leave every editable value unchanged. Clear
+  // just the stale item selection so staff can review it alongside their draft.
+  const reviewedItems = useRef(expectedItems);
+  useEffect(() => {
+    if (!calculateContentDiff(reviewedItems.current, expectedItems).length) return;
+    reviewedItems.current = expectedItems;
+    form.setValue("items", user.items, { shouldDirty: true });
+  }, [expectedItems, form, user.items]);
 
   // Permissions with defaults set to false
   const {
@@ -105,7 +114,7 @@ export const useUserEditForm = (
         form.reset(
           data.skippedItemRemovals
             ? { ...submitted.data, items: user.items, reason: "" }
-            : form.getValues(),
+            : { ...form.getValues(), reason: "" },
         );
       }
       // Keep Save pending until staff can review the confirmed inventory.
