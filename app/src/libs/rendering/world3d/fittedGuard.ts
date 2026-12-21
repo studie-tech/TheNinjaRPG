@@ -1643,13 +1643,15 @@ export const fitsCombatOutfit = (
   const skirt = parts.includes("skirt");
   const leather = parts.includes("leather");
   const plate = parts.includes("plate");
-  // The curved blade uses the upright recoil to clear the right panel.
-  const drawnKatana =
+  // These grips use an upright recoil that clears the right panel.
+  const raisedCut =
     motion === "drawn" &&
     !!attachments?.some(
-      (part) => part.socket === "RightStow" && part.profile === "katana",
+      (part) =>
+        part.socket === "RightStow" &&
+        (part.profile === "katana" || (body === "male" && part.profile === "fan")),
     );
-  if (skirt && ((motion === "drawn" && !drawnKatana) || !(leather || plate)))
+  if (skirt && ((motion === "drawn" && !raisedCut) || !(leather || plate)))
     return false;
   // The straight punch meets the male collar before the torso. Loose beads
   // sit above that contact, and the female fold follows a different arc.
@@ -1718,7 +1720,7 @@ export const fitsCombatOutfit = (
         part !== "skirt" &&
         part !== "sash" &&
         part !== "hooded-cloak" &&
-        !(part === "leather" && (motion !== "drawn" || drawnKatana)),
+        !(part === "leather" && (motion !== "drawn" || raisedCut)),
     ) ||
     !parts.includes("pants") ||
     parts.filter(
@@ -1870,7 +1872,7 @@ export const fitsCombatOutfit = (
     }
     if (
       (motion !== "drawn" ||
-        (drawnKatana &&
+        (raisedCut &&
           (profile === "helmet-horned" ||
             (profile === "hood-horned" && body === "male")))) &&
       socket === "Head" &&
@@ -1924,7 +1926,10 @@ export const fitsCombatOutfit = (
       !(socket === "RightStow" ? right : left) &&
       (profile === "sword" ||
         (motion === "drawn" &&
-          (profile === "katana" || profile === "axe" || profile === "sickle") &&
+          (profile === "katana" ||
+            profile === "axe" ||
+            profile === "fan" ||
+            profile === "sickle") &&
           socket === "RightStow") ||
         profile === "dagger" ||
         (motion !== "drawn" &&

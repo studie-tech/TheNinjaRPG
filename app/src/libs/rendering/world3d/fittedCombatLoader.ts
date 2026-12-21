@@ -410,6 +410,17 @@ export const fitsBladePair = (
   spare: string,
   scene: BladeScene = "battle",
 ) => {
+  if (primary === "fan")
+    return (
+      scene === "battle" &&
+      (spare === "sword" ||
+        spare === "whip" ||
+        (body === "male" &&
+          (spare === "katana" ||
+            spare === "dagger" ||
+            spare === "fan" ||
+            spare === "bow")))
+    );
   if (primary === "sickle")
     return (
       scene === "battle" &&
@@ -595,10 +606,15 @@ export const primaryBlade = (
       grip.profile !== "dagger" &&
       ((grip.profile !== "katana" &&
         grip.profile !== "axe" &&
+        grip.profile !== "fan" &&
         grip.profile !== "sickle") ||
         scene !== "battle")) ||
     layers.some(
       (part) =>
+        // The open fan meets the lower skirt panel on the running stride.
+        (grip.profile === "fan" &&
+          appearance.body === "female" &&
+          part.profile === "skirt") ||
         // Keep the loose hem and arm guards clear of the axe and the returning fist.
         (grip.profile === "axe" &&
           (part.profile === "skirt" ||
@@ -626,7 +642,7 @@ const clearsSpare = (guard: SpriteAppearance, incoming: BattleBlade, drawn: bool
   guard.layers.every(({ slot, profile }) => {
     if (slot !== "HAND_2" || profile === "gloves" || profile === "armarmour")
       return true;
-    if (incoming === "sickle") return false;
+    if (incoming === "fan" || incoming === "sickle") return false;
     if (incoming === "axe") {
       if (!drawn) return guard.body === "male";
       // The axe head passes through a high spare on the lower shoulder.
@@ -648,14 +664,17 @@ export const bladeGuardMode = (guard: SpriteAppearance, incoming: BattleBlade) =
   // The ordinary cuts pass above both forearms. Keep the low hook,
   // long spear and first draw clear of the rim and the shoulder strap.
   if (
-    (sheathed || incoming === "sickle" || incoming === "streamered-leaf-spear") &&
+    (sheathed ||
+      incoming === "fan" ||
+      incoming === "sickle" ||
+      incoming === "streamered-leaf-spear") &&
     guard.layers.some(
       ({ profile }) => profile === "weapon-f08fab6aa1" || profile === "shield",
     )
   )
     return;
   if (!sheathed) return "counter";
-  if (incoming !== "sickle") return "stowed";
+  if (incoming !== "fan" && incoming !== "sickle") return "stowed";
 };
 
 const clearsDrawnGuard = (guard: SpriteAppearance, incoming: BattleBlade) =>
@@ -674,6 +693,8 @@ export const supportsBladeDuel = (
   return (
     !!opening &&
     !!reply &&
+    opening !== "fan" &&
+    reply !== "fan" &&
     opening !== "sickle" &&
     reply !== "sickle" &&
     opening !== "streamered-leaf-spear" &&
