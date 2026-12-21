@@ -130,7 +130,8 @@ export const useUserEditForm = (
 
   // Form submission
   const handleUserSubmit = form.handleSubmit((data) => {
-    const diff = calculateContentDiff(user, data);
+    // The audit reason can outlive a pending removal after a stack refresh.
+    const diff = calculateContentDiff(user, { ...data, reason: user.reason });
     if (diff.length > 0) {
       // Omission preserves concurrent grants even if the profile refresh failed.
       // An explicit change to [] still requests removal of the reviewed items.
