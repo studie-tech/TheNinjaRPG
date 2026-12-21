@@ -869,6 +869,13 @@ const PublicUserComponent: React.FC<PublicUserComponentProps> = (props) => {
                         ...profile,
                         reason: "",
                         items: profile.items.map((ui) => ui.itemId),
+                        expectedItems: profile.items.map(
+                          ({ id, itemId, quantity }) => ({
+                            id,
+                            itemId,
+                            quantity,
+                          }),
+                        ),
                         jutsus: profile.jutsus.map((ui) => ui.jutsuId),
                       }}
                     />

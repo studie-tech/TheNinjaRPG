@@ -25,7 +25,7 @@ import {
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { ITEM_LEVEL_CAP } from "@/drizzle/constants";
 import type { Jutsu } from "@/drizzle/schema";
-import { useUserEditForm } from "@/hooks/profile";
+import { type EditUserProfile, useUserEditForm } from "@/hooks/profile";
 import { useSingleFlight } from "@/hooks/useSingleFlight";
 import { ActionSelector } from "@/layout/CombatActions";
 import { EditContent } from "@/layout/EditContent";
@@ -1110,7 +1110,7 @@ const questRecordStatus = (quest: Pick<EditableUserQuest, "completed" | "endAt">
 interface EditUserComponentProps {
   userId: string;
   targetIsAi: boolean;
-  profile: UpdateUserSchema;
+  profile: EditUserProfile;
   onUserQuestDeletionPendingChange?: (isPending: boolean) => void;
 }
 

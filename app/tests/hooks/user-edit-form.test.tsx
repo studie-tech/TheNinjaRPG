@@ -2,10 +2,9 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "bun:test";
 import { act, cleanup, renderHook } from "@testing-library/react";
 import * as client from "@/app/_trpc/client";
 import { UserRanks } from "@/drizzle/constants";
-import { useUserEditForm } from "@/hooks/profile";
-import type { UpdateUserSchema } from "@/validators/user";
+import { type EditUserProfile, useUserEditForm } from "@/hooks/profile";
 
-const user: UpdateUserSchema = {
+const user: EditUserProfile = {
   username: "Kakashi",
   bloodlineId: "sharingan",
   bloodlineReskinId: null,
@@ -15,6 +14,7 @@ const user: UpdateUserSchema = {
   rank: "JONIN",
   jutsus: [],
   items: [],
+  expectedItems: [],
   reason: "",
 };
 const names = (prefix: string) => [
@@ -69,13 +69,14 @@ afterEach(() => {
 describe("useUserEditForm form entries", () => {
   it("preserves saved profile edits and omits stale items after a skipped removal and a grant", async () => {
     const message = "Skipped the item removal because the inventory changed";
-    const saved = { success: true, skippedItemRemovals: 1, message };
-    const invalidateItems = vi.fn();
-    type Submission = {
-      id: string;
-      data: UpdateUserSchema;
-      expectedItemIds?: string[];
+    const saved = { success: true, message: "Saved" };
+    let response: client.RouterOutputs["profile"]["updateUser"] = {
+      success: true,
+      skippedItemRemovals: 1,
+      message,
     };
+    const invalidateItems = vi.fn();
+    type Submission = client.RouterInputs["profile"]["updateUser"];
     const submissions: Submission[] = [];
     Object.assign(client.api, {
       useUtils: () => ({
@@ -88,18 +89,27 @@ describe("useUserEditForm form entries", () => {
           useMutation: ({
             onSuccess,
           }: {
-            onSuccess: (data: typeof saved, submitted: Submission) => void;
+            onSuccess: (data: typeof response, submitted: Submission) => void;
           }) => ({
             mutate: (submitted: Submission) => {
               submissions.push(submitted);
-              onSuccess(saved, submitted);
+              onSuccess(response, submitted);
             },
             isPending: false,
           }),
         },
       },
     });
-    const target = { ...user, items: ["item-1", "removed"], rankedLp: 23 };
+    const expectedItems = [
+      { id: "stack-1", itemId: "item-1", quantity: 7 },
+      { id: "stack-2", itemId: "removed", quantity: 1 },
+    ];
+    const target = {
+      ...user,
+      items: ["item-1", "removed"],
+      expectedItems,
+      rankedLp: 23,
+    };
     const { result } = renderHook(() =>
       useUserEditForm("user-1", target, {
         canEditItems: true,
@@ -117,31 +127,56 @@ describe("useUserEditForm form entries", () => {
     expect(result.current.saveFeedback?.message).toBe(message);
     expect(result.current.form.getValues("items")).toEqual(target.items);
     expect(result.current.form.getValues("reason")).toBe("");
+    response = saved;
     // A failed refresh leaves the reviewed list in place after a partial removal.
     await act(async () => {
       result.current.form.setValue("rank", "CHUNIN");
       result.current.form.setValue("reason", "Correct the player's rank");
       await result.current.handleUserSubmit();
     });
+    expect(invalidateItems).toHaveBeenCalledTimes(1);
+    response = { success: false, message: "The inventory changed" };
     await act(async () => {
       result.current.form.setValue("items", [...target.items, "new-grant"]);
       result.current.form.setValue("reason", "Grant a separate reward");
       await result.current.handleUserSubmit();
     });
+    expect(invalidateItems).toHaveBeenCalledTimes(2);
+    response = saved;
     await act(async () => {
       result.current.form.setValue("items", []);
       result.current.form.setValue("reason", "Clear the reviewed inventory");
       await result.current.handleUserSubmit();
     });
     expect(
-      submissions.map(({ data, expectedItemIds }) => [data.items, expectedItemIds]),
+      submissions.map(({ data, expectedItems }) => [data.items, expectedItems]),
     ).toEqual([
-      [["item-2"], target.items],
+      [["item-2"], expectedItems],
       [undefined, undefined],
-      [[...target.items, "new-grant"], target.items],
-      [[], target.items],
+      [[...target.items, "new-grant"], expectedItems],
+      [[], expectedItems],
     ]);
+    expect(invalidateItems).toHaveBeenCalledTimes(3);
     expect(submissions[1]?.data).toMatchObject({ rank: "CHUNIN", rankedLp: 144 });
+  });
+
+  it("resets a pending removal when a refresh changes only the stack size", () => {
+    const { result, rerender } = renderHook(
+      (quantity: number) =>
+        useUserEditForm(
+          "user-1",
+          {
+            ...user,
+            items: ["item-1"],
+            expectedItems: [{ id: "stack-1", itemId: "item-1", quantity }],
+          },
+          { canEditItems: true },
+        ),
+      { initialProps: 7 },
+    );
+    act(() => result.current.form.setValue("items", []));
+    rerender(8);
+    expect(result.current.form.getValues("items")).toEqual(["item-1"]);
   });
 
   it("lists every permitted field in order with its options", () => {

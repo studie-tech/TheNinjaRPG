@@ -1677,7 +1677,9 @@ export const profileRouter = createTRPCRouter({
       z.object({
         id: z.string(),
         data: updateUserSchema,
-        expectedItemIds: updateUserSchema.shape.items,
+        expectedItems: z
+          .array(z.object({ id: z.string(), itemId: z.string(), quantity: z.int() }))
+          .optional(),
       }),
     )
     .output(baseServerResponse.extend({ skippedItemRemovals: z.number().optional() }))
@@ -1776,24 +1778,34 @@ export const profileRouter = createTRPCRouter({
         return errorResponse("Not allowed to modify jutsus");
       }
 
-      const matchesInventory = (ids: string[]) =>
-        ids.length === oldItemIds.length &&
-        ids
+      const itemChanged =
+        newItemIds.length !== oldItemIds.length ||
+        newItemIds
           .slice()
           .sort()
-          .every((id, index) => id === oldItemIds[index]);
-      if (!matchesInventory(newItemIds) && !canEditItems(user.role)) {
+          .some((id, index) => id !== oldItemIds[index]);
+      if (itemChanged && !canEditItems(user.role)) {
         return errorResponse("Not allowed to modify items");
       }
-      // A stale full-list edit could undo grants or removals after a failed refresh.
-      if (
-        input.data.items &&
-        input.expectedItemIds &&
-        !matchesInventory(input.expectedItemIds)
-      ) {
+      if (itemChanged && !input.expectedItems) {
         return errorResponse(
-          "The inventory changed. Review the current items and try again.",
+          "Reload the page and review the items before editing inventory.",
         );
+      }
+      // A replacement or top-up can leave the catalog IDs unchanged.
+      if (input.data.items && input.expectedItems) {
+        const reviewed = new Map(input.expectedItems.map((row) => [row.id, row]));
+        if (
+          input.expectedItems.length !== target.items.length ||
+          target.items.some(({ id, itemId, quantity }) => {
+            const row = reviewed.get(id);
+            return row?.itemId !== itemId || row.quantity !== quantity;
+          })
+        ) {
+          return errorResponse(
+            "The inventory changed. Review the current items and try again.",
+          );
+        }
       }
 
       // Role-change permissions (availableRoles) still apply below

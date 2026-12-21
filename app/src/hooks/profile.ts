@@ -1,6 +1,6 @@
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useForm, useWatch } from "react-hook-form";
-import { api } from "@/app/_trpc/client";
+import { api, type RouterInputs } from "@/app/_trpc/client";
 import type { UserRole } from "@/drizzle/constants";
 import { UserRanks } from "@/drizzle/constants";
 import { useMutationFeedback } from "@/hooks/useMutationFeedback";
@@ -21,17 +21,22 @@ export interface EditUserPermissions {
   canEditRankedLp?: boolean;
 }
 
+export type EditUserProfile = UpdateUserSchema & {
+  expectedItems: NonNullable<RouterInputs["profile"]["updateUser"]["expectedItems"]>;
+};
+
 export const useUserEditForm = (
   userId: string,
-  user: UpdateUserSchema,
+  profile: EditUserProfile,
   permissions: EditUserPermissions,
 ) => {
-  // Form handling
+  // Include stack changes in form resets even when the catalog IDs stay the same.
+  const { expectedItems, ...user } = profile;
   const form = useForm<UpdateUserInput, unknown, UpdateUserSchema>({
     mode: "all",
     criteriaMode: "all",
-    values: user as UpdateUserInput,
-    defaultValues: user as UpdateUserInput,
+    values: profile,
+    defaultValues: profile,
     resolver: zodResolver(updateUserSchema),
   });
 
@@ -105,7 +110,7 @@ export const useUserEditForm = (
       await Promise.all([
         utils.profile.getPublicUser.invalidate(),
         utils.jutsu.getPublicUserJutsus.invalidate(),
-        data.skippedItemRemovals
+        submitted.data.items
           ? utils.item.getPublicUserItems.invalidate({ userId: submitted.id })
           : undefined,
       ]);
@@ -123,7 +128,7 @@ export const useUserEditForm = (
       updateUser({
         id: userId,
         data,
-        expectedItemIds: data.items ? (user.items ?? []) : undefined,
+        expectedItems: data.items ? expectedItems : undefined,
       });
     } else {
       saveFeedback.report({ success: true, message: "No unsaved changes" });
