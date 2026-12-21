@@ -1001,7 +1001,7 @@ it("uses the measured shoe reach for each low guard and attacker body", () => {
       expect(sandal(kickLength)).toEqual(boot(kickLength));
     }
   }
-  for (const profile of ["baby-emerald", "thalmyr", "rust-ferret", "seal-charge"]) {
+  for (const profile of ["baby-emerald", "thalmyr", "mutated-spider"]) {
     const target = { profile, id: "foe", sandals: true };
     expect(planKick("female", target, "full", 0, distance)).toBeUndefined();
   }
@@ -1037,6 +1037,34 @@ it.each([
     }
   },
 );
+
+it("takes a walking step only for the measured long reaches", () => {
+  const distance = 4 / Math.sqrt(3);
+  for (const body of ["male", "female"] as const) {
+    for (const profile of ["rust-ferret", "seal-charge", "sandstalker"]) {
+      const target = { profile, id: "foe", sandals: true };
+      for (const detail of ["full", "medium", "distant"] as const) {
+        const path = planKick(body, target, detail, 0.25, distance);
+        if (body === "male" && profile === "sandstalker") {
+          expect(path).toBeUndefined();
+          continue;
+        }
+        if (!path) throw new Error("Missing step into range");
+        expect(path(0.185).step?.weight).toBeGreaterThan(0);
+        expect(path(kickLength - 0.235).step?.weight).toBeGreaterThan(0);
+        for (const time of [0, 0.32, kickContact, 1, kickLength])
+          expect(path(time).step).toBeUndefined();
+        for (const time of [0, kickLength]) {
+          expect(path(time).x).toBe(0);
+          expect(path(time).z).toBe(0);
+        }
+        expect(path(kickContact).z).toBeGreaterThan(0.48);
+        expect(path(kickContact).z).toBeLessThan(0.73);
+        expect(planKick(body, target, detail, 0.25, distance * 2)).toBeUndefined();
+      }
+    }
+  }
+});
 
 it("loads a low strike only for a measured guard and rewinds without moving the idle pose", async () => {
   const { model, load, options, hips } = fixture();
@@ -1083,6 +1111,24 @@ it("loads a low strike only for a measured guard and rewinds without moving the 
     expect(model.scene.position.z).toBeCloseTo(0);
     actor.render("punch", kickContact, false, undefined, path);
     expect(hips.position.x).toBeCloseTo(contact);
+    const step = planKick(
+      "female",
+      { ...target, profile: "sandstalker" },
+      "medium",
+      0.75,
+      distance,
+    )!;
+    actor.render("punch", 0.185, false, undefined, step);
+    const approach = hips.position.x;
+    expect(approach).toBeLessThan(8);
+    actor.render("punch", kickContact, false, undefined, step);
+    expect(hips.position.x).toBeCloseTo(contact);
+    actor.render("punch", kickLength - 0.235, false, undefined, step);
+    expect(hips.position.x).toBeLessThan(5);
+    actor.render("punch", 0.185, false, undefined, step);
+    expect(hips.position.x).toBeCloseTo(approach);
+    actor.render("punch", 0.185, false, undefined, path);
+    expect(hips.position.x).toBeGreaterThan(12);
     actor.render("punch", 0, false);
     expect(hips.position.x).toBeCloseTo(8);
   } finally {
