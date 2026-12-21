@@ -217,13 +217,13 @@ describeWithDatabase("profile updates preserve ownership lists", () => {
       ]);
       expect(await db.select().from(itemHistory)).toEqual([]);
       expect(result.skippedItemRemovals).toBe(1);
-      expect(result.message).toContain("Skipped 1 of 1 item removals");
+      expect(result.message).toContain("Skipped the item removal");
       const [log] = await db
         .select()
         .from(actionLog)
         .where(eq(actionLog.relatedId, OWNER));
       expect(log?.changes).toContainEqual(
-        expect.stringContaining("Skipped 1 of 1 item removals"),
+        expect.stringContaining("Skipped the item removal"),
       );
       expect(JSON.stringify(log?.changes)).toContain("staffAccount");
       expect(JSON.stringify(log?.changes)).not.toContain("Deleted:");

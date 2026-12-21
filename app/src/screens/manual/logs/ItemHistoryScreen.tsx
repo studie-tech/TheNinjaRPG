@@ -182,14 +182,16 @@ function HistorySummary({ rows }: { rows: Entry[] }) {
   return (
     <div className="mt-3 text-sm">
       <p>
-        <strong>{rows.length} events loaded</strong> ·{" "}
-        {units("GRANT", "REWARD", "STAFF_GRANT")} granted · {units("CONSUME")} consumed
-        · {units("TRADE", "AUCTION")} traded
+        <strong>
+          {rows.length} event{rows.length === 1 ? "" : "s"} loaded
+        </strong>{" "}
+        · {units("GRANT", "REWARD", "STAFF_GRANT")} granted · {units("CONSUME")}{" "}
+        consumed · {units("TRADE", "AUCTION")} traded
       </p>
       {rolls.length > 0 && (
         <p>
-          {hits} of {rolls.length} loaded rolls succeeded (
-          {formatRate((100 * hits) / rolls.length)}% vs.{" "}
+          {hits} of {rolls.length} loaded roll{rolls.length === 1 ? "" : "s"} succeeded
+          ({formatRate((100 * hits) / rolls.length)}% vs.{" "}
           {formatRate(chance / rolls.length)}% expected). Offers require a separate
           claim.
         </p>
