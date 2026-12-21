@@ -1,4 +1,5 @@
 import { expect, it } from "bun:test";
+import { resolveSpriteAppearance } from "@/libs/characterSprites/appearance";
 import type { ReturnedBattle, ReturnedUserState } from "@/libs/combat/types";
 import { resolveNpcOutfit } from "@/libs/rendering/world3d/actorAppearance";
 import {
@@ -7,6 +8,7 @@ import {
 } from "@/libs/rendering/world3d/fittedCombatLoader";
 import {
   liveFighterActions,
+  liveKickPlan,
   replayFighterActions,
   supportsLiveFighter,
   supportsLiveGuards,
@@ -1695,4 +1697,70 @@ it("keeps a back-mounted pair for fitted punches without admitting a hand-held a
     target({ ...main, profile: "dagger" }, { ...spare, profile: "dagger" }),
   ])
     expect(liveFighterActions(invalid, [attacker, invalid])).toBeUndefined();
+});
+
+it("keeps a measured low guard on one fighter through live cues and replay seeks", () => {
+  const target = makeBattleUser("hound", {
+    isAi: true,
+    isOriginal: true,
+    direction: "right",
+    longitude: 1,
+    latitude: 0,
+    avatar: "https://ui0arpl8sm.ufs.sh/f/9O50ShzZITygntGh-0_RT.png",
+  });
+  const kick = { profile: "cindermaw-hound", id: target.userId, sandals: true };
+  for (const gender of ["Male", "Female"] as const) {
+    const spriteAppearance = resolveSpriteAppearance({ gender });
+    const user = makeBattleUser("hero", {
+      direction: "left",
+      longitude: 0,
+      latitude: 0,
+      spriteAppearance,
+    });
+    const attack = { ...user, spriteAction: cue("punch") };
+    const live = liveKickPlan(user, [user, target]);
+    expect(live?.kick).toEqual(kick);
+    expect(supportsLiveGuards([user, target], "left")).toBe(false);
+    expect(supportsLiveFighter(attack, live!, [attack, target])).toBe(true);
+    const start = frame(user, target),
+      hit = frame(attack, target);
+    expect(
+      replayFighterActions([start, hit, start, hit]).get(user.userId)?.kick,
+    ).toEqual(kick);
+    const invalid = [
+      { ...target, isSummon: true },
+      { ...target, risesAgain: true },
+      { ...target, isAi: false },
+      { ...target, longitude: 2 },
+      { ...target, avatar: "unknown" },
+    ];
+    for (const foe of invalid) {
+      expect(supportsLiveFighter(attack, live!, [attack, foe])).toBe(false);
+      expect(replayFighterActions([start, frame(attack, foe)]).has(user.userId)).toBe(
+        false,
+      );
+    }
+    const change = {
+      ...attack,
+      spriteAppearance: {
+        ...spriteAppearance,
+        layers: [
+          ...spriteAppearance.layers,
+          { slot: "HAND_1", profile: "sword", color: "black" } as const,
+        ],
+      },
+    };
+    expect(supportsLiveFighter(change, live!, [change, target])).toBe(false);
+    expect(
+      liveKickPlan(user, [user, target, { ...target, userId: "second" }]),
+    ).toBeUndefined();
+    expect(
+      liveKickPlan({ ...user, spriteAction: cue("slash") }, [user, target]),
+    ).toBeUndefined();
+    expect(
+      replayFighterActions([frame(user, { ...target, longitude: 2 }), hit]).has(
+        user.userId,
+      ),
+    ).toBe(false);
+  }
 });

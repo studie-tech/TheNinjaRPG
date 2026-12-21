@@ -20,6 +20,7 @@ import {
   unarmedGuard,
 } from "@/libs/rendering/world3d/fittedCombatLoader";
 import targetOutfits from "@/libs/rendering/world3d/fittedJabTargets.json";
+import { type KickTarget, kickTarget } from "@/libs/rendering/world3d/fittedLowKick";
 import { canonicalJson } from "@/utils/canonicalJson";
 import type {
   CharacterAnimationName,
@@ -27,6 +28,7 @@ import type {
 } from "@/validators/characterSprites";
 
 export type FighterPlan = {
+  kick?: KickTarget;
   /** Player spacing comes from the motion. Encounter spacing is in model metres. */
   bladeTargets?: ReadonlyMap<string, "fitted" | number>;
   /** These opponents need a fitted guard throughout the exchange. */
@@ -238,6 +240,38 @@ export const supportsLiveGuards = (
   return hasOpponent;
 };
 
+// Only a single identified, unchanging creature can use this contact path.
+// The ordinary guard list must remain safe for every jab from either side.
+const lowOpponent = (user: ReturnedUserState, users: readonly ReturnedUserState[]) => {
+  if (
+    users.length !== 2 ||
+    !eligiblePlayer(user) ||
+    !user.spriteAppearance ||
+    combatFootprintRadius(user)
+  )
+    return;
+  const target = users.find((other) => other.direction !== user.direction);
+  const signature = encounterGuard(target);
+  const prefix = "male|body:";
+  if (!target || !signature?.startsWith(prefix)) return;
+  if (user.spriteAction?.animation === "punch" && meleeTarget(user, users) !== target)
+    return;
+  return kickTarget(
+    user.spriteAppearance,
+    target.userId,
+    signature.slice(prefix.length),
+  );
+};
+
+export const liveKickPlan = (
+  user: ReturnedUserState,
+  users: readonly ReturnedUserState[],
+): FighterPlan | undefined => {
+  if (!supportsCue(user.spriteAction?.animation, undefined)) return;
+  const kick = lowOpponent(user, users);
+  if (kick) return { cues: fighterActions, kick };
+};
+
 export const supportsLiveFighter = (
   user: ReturnedUserState,
   plan: FighterPlan,
@@ -247,6 +281,14 @@ export const supportsLiveFighter = (
   isDrawn?: (id: string) => boolean,
 ) => {
   if (!eligibleFighter(user)) return false;
+  if (plan.kick) {
+    const kick = users && liveKickPlan(user, users)?.kick;
+    return (
+      kick?.id === plan.kick.id &&
+      kick.profile === plan.kick.profile &&
+      kick.sandals === plan.kick.sandals
+    );
+  }
   if (!plan.bladeTargets) return supportsCue(user.spriteAction?.animation, plan.star);
   // Once a fall starts, incoming opponents cannot change its release path.
   if (!stillInBattle(user)) return true;
@@ -314,7 +356,7 @@ const meleeTarget = (user: ReturnedUserState, users: readonly ReturnedUserState[
 
 // Playback starts from the previous occupants. A finishing hit may defeat a
 // guard, but a swap or a departure to another tile has no stationary contact pose.
-const bladeTarget = (
+const stationaryTarget = (
   user: ReturnedUserState,
   frame: ReturnedBattle,
   previous?: ReturnedBattle,
@@ -529,6 +571,7 @@ export const replayFighterActions = (
       appearance: SpriteAppearance;
       star?: FighterPlan["star"];
       spent?: boolean;
+      kick?: KickTarget;
       blade?: PrimaryBlade;
       guards?: Map<string, "fitted" | number>;
       sheathedGuards?: Set<string>;
@@ -596,19 +639,26 @@ export const replayFighterActions = (
       }
       if ((strike || cue === "punch") && candidate.lastCue !== user.spriteAction?.id) {
         const target = strike
-          ? bladeTarget(user, frame, frames[index - 1])
+          ? stationaryTarget(user, frame, frames[index - 1])
           : meleeTarget(user, frame.usersState);
         if (!target) {
           candidates.delete(user.userId);
           continue;
         }
         if (!strike && !supportsGuard(target)) {
-          if (!canSheatheGuard(target)) {
+          const kick = lowOpponent(user, frame.usersState);
+          if (
+            kick &&
+            stationaryTarget(user, frame, frames[index - 1])?.userId === kick.id
+          ) {
+            candidate.kick = kick;
+          } else if (canSheatheGuard(target)) {
+            candidate.sheathedGuards ??= new Set();
+            candidate.sheathedGuards.add(target.userId);
+          } else {
             candidates.delete(user.userId);
             continue;
           }
-          candidate.sheathedGuards ??= new Set();
-          candidate.sheathedGuards.add(target.userId);
         }
         if (strike) {
           simultaneousStrikes ||= striking;
@@ -725,6 +775,18 @@ export const replayFighterActions = (
       for (const target of passive) fighters.set(target, { cues: new Set() });
     }
     const plan: FighterPlan = { cues };
+    if (candidate.kick) {
+      const { kick } = candidate;
+      if (
+        !frames.every((frame) => {
+          const actor = frame.usersState.find((u) => u.userId === id);
+          const guard = actor && lowOpponent(actor, frame.usersState);
+          return guard?.id === kick.id && guard.profile === kick.profile;
+        })
+      )
+        continue;
+      plan.kick = kick;
+    }
     if (guards) plan.bladeTargets = guards;
     if (required) plan.sheathedGuards = required;
     if (cues.has("throw") && star) plan.star = star;
