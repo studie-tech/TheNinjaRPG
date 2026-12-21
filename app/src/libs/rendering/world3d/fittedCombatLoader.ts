@@ -1005,29 +1005,19 @@ export const loadFittedCombatMotion = async ({
     const [
       { readFittedAppearance },
       { createFittedCombatMotion },
-      { fitsCombatOutfit, canGuardKunai },
+      { prepareCombatOutfit },
     ] = await Promise.all([
       import("@/libs/rendering/world3d/fittedAppearance"),
       import("@/libs/rendering/world3d/fittedCombatMotion"),
       import("@/libs/rendering/world3d/fittedGuard"),
     ]);
-    // A replay can finish before the first throw. Keep its dagger on the
-    // belt so the spare scabbard still belongs to the off-hand weapon.
+    // Keep an unused throwing dagger on the belt, separate from the spare blade.
     const beltDagger =
       cues.has("throw") || (carry === "combat" && appearance.body === "male");
     const look = await readFittedAppearance(appearance, signal, sources, beltDagger);
     if (!look) return;
-    const mounted =
-      (carry === "volley" ||
-        (carry === "throw" && canGuardKunai(look)) ||
-        (carry !== "drawn" && crossesGuardStraps(look.body, look.attachments))) &&
-      look.attachments
-        ? {
-            ...look,
-            attachments: volleyStraps(look.attachments, look.hair?.profile, look.body),
-          }
-        : look;
-    if (guard && !fitsCombatOutfit(mounted, carry)) return;
+    const mounted = prepareCombatOutfit(look, carry, guard);
+    if (!mounted) return;
     const motion = await createFittedCombatMotion({
       ...setup,
       look:

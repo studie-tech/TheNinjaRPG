@@ -33,7 +33,6 @@ import {
   isBladeUniform,
 } from "@/libs/rendering/world3d/fittedCombatLoader";
 import falls from "@/libs/rendering/world3d/fittedFalls.json";
-import { canTuckVolleyHair } from "@/libs/rendering/world3d/fittedGuard";
 import spacing from "@/libs/rendering/world3d/fittedGuardSpacing.json";
 import kicks from "@/libs/rendering/world3d/fittedKicks.json";
 import { createFittedLook, type FittedLook } from "@/libs/rendering/world3d/fittedLook";
@@ -112,13 +111,6 @@ export const createFittedCombatMotion = async ({
       baseMotion: "travel",
       combatHeight: fittedHeight(look.body),
       actionClips,
-      // Keep the rear locks clear of the raised arm for the entire exchange.
-      hairFit:
-        cues.has("throw") && look.hair?.profile === "hairstyle-1cfcf00a94"
-          ? "sweptBack"
-          : cues.has("throw") && canTuckVolleyHair(look)
-            ? "tucked"
-            : undefined,
     },
     detail,
     signal,

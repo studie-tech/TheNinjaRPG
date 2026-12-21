@@ -4,7 +4,10 @@ import {
   unarmedGuard,
   volleyStraps,
 } from "@/libs/rendering/world3d/fittedCombatLoader";
-import { fitsCombatOutfit } from "@/libs/rendering/world3d/fittedGuard";
+import {
+  fitsCombatOutfit,
+  prepareCombatOutfit,
+} from "@/libs/rendering/world3d/fittedGuard";
 import {
   foxTailPants,
   foxTailShorts,
@@ -13,6 +16,25 @@ import {
   shortFoxEars,
 } from "@/libs/rendering/world3d/foxEquipment";
 import type { SpriteAppearance } from "@/validators/characterSprites";
+
+it("keeps a guard's throwing kit and hair in place before the first release", () => {
+  const star = { socket: "Hips", profile: "shuriken", color: "black" } as const;
+  const look = {
+    body: "male",
+    parts: ["shirt", "pants", "sandals"],
+    hair: { profile: "hairstyle-9ccd189326", color: "black" },
+    attachments: [star],
+    dyes: {},
+  } as const;
+  const stowed = prepareCombatOutfit(look, "combat");
+  expect(stowed).toEqual({ ...look, hairFit: "tucked" });
+  expect(stowed).toEqual(prepareCombatOutfit(look, "throw"));
+  expect(prepareCombatOutfit({ ...look, attachments: [] }, "combat")).toBeUndefined();
+  expect(
+    prepareCombatOutfit({ ...look, attachments: [star, star] }, "combat"),
+  ).toBeUndefined();
+  expect(prepareCombatOutfit(look, "drawn")).toBeUndefined();
+});
 
 it("keeps a single right katana on the short-haired shirt guard before the draw", () => {
   const katana = { socket: "RightStow", profile: "katana", color: "black" } as const;
