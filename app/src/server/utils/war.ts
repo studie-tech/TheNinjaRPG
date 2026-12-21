@@ -305,7 +305,7 @@ const finishWarSettlement = async (client: DrizzleClient, endedWar: War) => {
     const writes = await Promise.allSettled([
       updateWarMercenaryForFinishWarSettlement(client, endedAt, endedWar),
       endedWar.rules
-        ? updateUserDataForFinishWarSettlement(client, endedWar)
+        ? retryOnDeadlock(() => updateUserDataForFinishWarSettlement(client, endedWar))
         : Promise.resolve(),
       !receipt.boostsDelivered
         ? retryOnDeadlock(() =>

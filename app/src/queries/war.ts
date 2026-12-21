@@ -622,17 +622,35 @@ export const updateWarMercenaryForFinishWarSettlement = (
     .set({ endedAt })
     .where(and(eq(warMercenary.warId, endedWar.id), isNull(warMercenary.endedAt)));
 
-/** Build the `userData` update for `finishWarSettlement` and `adminEndWar`, clearing `warMission` for the war. */
-export const updateUserDataForFinishWarSettlement = (
-  client: Pick<DrizzleClient, "update">,
+/**
+ * Clear `warMission` for the war in `finishWarSettlement` and `adminEndWar`. The JSON
+ * predicate has no index: a locking UPDATE over it scans and locks every UserData row and
+ * deadlocks with ordinary player writes. Find the holders with a plain read, then clear
+ * them by primary key, re-checking the predicate.
+ */
+export const updateUserDataForFinishWarSettlement = async (
+  client: Pick<DrizzleClient, "update" | "select">,
   endedWar: { id: string },
-) =>
-  client
+) => {
+  const onWar = sql`JSON_UNQUOTE(JSON_EXTRACT(${userData.warMission}, '$.warId')) = ${endedWar.id}`;
+  const holders = await client
+    .select({ userId: userData.userId })
+    .from(userData)
+    .where(onWar);
+  if (holders.length === 0) return;
+  await client
     .update(userData)
     .set({ warMission: null })
     .where(
-      sql`JSON_UNQUOTE(JSON_EXTRACT(${userData.warMission}, '$.warId')) = ${endedWar.id}`,
+      and(
+        inArray(
+          userData.userId,
+          holders.map((h) => h.userId),
+        ),
+        onWar,
+      ),
     );
+};
 
 /** Execute the database statement for `finishWarSettlement`. */
 export const executeRowsForFinishWarSettlement = (
