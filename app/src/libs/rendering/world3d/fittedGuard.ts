@@ -84,6 +84,10 @@ const mantleSword = kit(
 const pairedScarf = kit("RightStow:paired-katana", "Spine2:long-field-scarf");
 const scribe = kit("Spine2:scribe-tablet");
 const mantleScarf = kit("Spine2:frayed-shoulder-mantle", "Spine2:long-field-scarf");
+const bowAndQuiver = ["RightStow:field-archer-bow", "Spine2:archer-quiver"] as const;
+const fieldArcher = kit(...bowAndQuiver);
+const scarfArcher = kit(...bowAndQuiver, "Spine2:long-field-scarf");
+const mantleArcher = kit(...bowAndQuiver, "Spine2:frayed-shoulder-mantle");
 const cowlKatana = kit("Spine2:frayed-shoulder-mantle", "RightStow:katana");
 const knifeKatana = kit(
   "Spine2:long-field-scarf",
@@ -265,11 +269,7 @@ const volleyFits = new Map<string, CarrierFit>([
 const scarfKatana = kit("RightStow:katana", "Spine2:long-field-scarf");
 const carrierFits: [string, CarrierFit][] = [
   [
-    kit(
-      "RightStow:field-archer-bow",
-      "Spine2:archer-quiver",
-      "Spine2:long-field-scarf",
-    ),
+    scarfArcher,
     {
       body: "male",
       hair: "hair-messy",
@@ -279,7 +279,7 @@ const carrierFits: [string, CarrierFit][] = [
     },
   ],
   [
-    kit("RightStow:field-archer-bow", "Spine2:archer-quiver"),
+    fieldArcher,
     {
       body: "male",
       hair: "hair-messy",
@@ -748,11 +748,7 @@ const carrierFits: [string, CarrierFit][] = [
     },
   ],
   [
-    kit(
-      "RightStow:field-archer-bow",
-      "Spine2:archer-quiver",
-      "Spine2:frayed-shoulder-mantle",
-    ),
+    mantleArcher,
     {
       body: "male",
       hair: "hair-messy",
@@ -1354,6 +1350,54 @@ const fieldGuard = (
 ): [string, CarrierFit] => [gear, { body: "male", parts, hair, head }];
 
 const fieldGuards: [string, CarrierFit][] = [
+  fieldGuard(
+    [
+      "loose-training-trousers",
+      "boots",
+      "spiral-scout-wrap",
+      "bound-shin-guards",
+      "wrapped-forearm-plates",
+      "fingerless-gloves",
+    ],
+    null,
+    ["field-cowl", "mask"],
+    mantleScarf,
+  ),
+  fieldGuard(
+    [
+      "loose-training-trousers",
+      "boots",
+      "long-sleeved-field-coat",
+      "armarmour",
+      "field-shoulder-guards",
+      "ragged-guard-sash",
+      "fingerless-gloves",
+    ],
+    "hair-messy",
+    [],
+    scarfArcher,
+  ),
+  fieldGuard(
+    [
+      "loose-field-trousers",
+      "boots",
+      "ragged-wrap-tunic",
+      "neck-wrap",
+      "ragged-guard-sash",
+      "ranger-fringe",
+      "fingerless-gloves",
+    ],
+    "hair-messy",
+    ["mask"],
+    fieldArcher,
+  ),
+  fieldGuard(
+    ["pants", "boots", "sleeved-segmented-cuirass-neutral", "quill-mantle", "gloves"],
+    "hair-messy",
+    ["mask", "icebranch-crown"],
+    mantleArcher,
+  ),
+
   fieldGuard(
     [
       "loose-training-trousers",

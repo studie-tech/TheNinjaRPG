@@ -151,6 +151,8 @@ const landing = {
 };
 
 const socketLanding = {
+  maleBow: { release: 0.46, land: 0.61, x: 0.72, z: -0.6, yaw: 0 },
+  maleQuiver: { release: 0.36, land: 0.525, x: 0.96, z: -1.04, yaw: 0 },
   maleSling: { release: 0.465, land: 0.61, x: 0.88, z: -0.86, yaw: 0 },
   maleFrame: { release: 0.481, land: 0.608, x: 1.035, z: -1.08, yaw: -0.705 },
   femaleFrame: { release: 0.266, land: 0.403, x: 1.03, z: -1.56, yaw: -0.705 },
@@ -217,13 +219,15 @@ export const bindSocketFall = (
     const lift =
       (gear === "maleScythe"
         ? 0.55
-        : gear === "maleSling"
+        : gear === "maleSling" || gear === "maleQuiver"
           ? 0.28
-          : frame
-            ? 0.285
-            : gear === "malePack"
-              ? 0.032
-              : 0) *
+          : gear === "maleBow"
+            ? 0.14
+            : frame
+              ? 0.285
+              : gear === "malePack"
+                ? 0.032
+                : 0) *
       (1 - progress);
     target.set(x / height, floor + clearance + lift, z / height).applyMatrix4(toSocket);
     mesh.position.lerp(target, progress);
@@ -235,7 +239,10 @@ export const bindSocketFall = (
       mesh.position.y -= 0.46 * clear;
       mesh.position.z -= 0.32 * clear;
     }
-    // The shoulder moves under the shaft before it slips off the back.
+    // The shoulder moves under each shaft before it slips off the back.
+    if (gear === "maleBow" || gear === "maleQuiver")
+      mesh.position.z -=
+        (gear === "maleQuiver" ? 0.132 : 0.22) * progress * (1 - progress);
     if (landingKey === "maleSling")
       mesh.position.z -=
         (gear === "maleScythe" ? 0.7 : 0.38) * progress * (1 - progress);
@@ -249,6 +256,40 @@ export const bindSocketFall = (
       MathUtils.smoothstep(phase, release, land - 0.01),
     );
   };
+};
+
+// The bow lies diagonally below the casting elbow. The quiver rolls off first
+// so the two can come to rest on their own edges outside the falling shoulder.
+const archerMounts = {
+  scarf: { offset: [0.003, 0, 0], turn: [0.15, -0.18, -0.24] },
+  fringe: { offset: [0.006, 0, -0.023], turn: [0.01, -0.18, -0.32] },
+  mantle: { offset: [0.009, -0.016, -0.003], turn: [0.143237, 0.109499, -0.255343] },
+} as const;
+
+export const bindArcherFall = (
+  mesh: Mesh,
+  profile: "archer-quiver" | "field-archer-bow",
+  mount: keyof typeof archerMounts,
+  height: number,
+  distant: boolean,
+) => {
+  if (profile === "archer-quiver") {
+    if (mount === "mantle") mesh.position.add(new Vector3(0, 0.008, -0.007));
+    if (mount === "scarf" && distant) mesh.position.y -= 0.021;
+    return bindSocketFall(mesh, "maleQuiver", height, [
+      0.3714,
+      (7 * Math.PI) / 6,
+      -3.1154,
+    ]);
+  }
+  const { offset, turn } = archerMounts[mount];
+  mesh.position.add(new Vector3(...offset));
+  mesh.quaternion.premultiply(new Quaternion().setFromEuler(new Euler(...turn)));
+  return bindSocketFall(mesh, "maleBow", height, [
+    -0.5978,
+    (11 * Math.PI) / 12,
+    -Math.PI,
+  ]);
 };
 
 // Mount each shaft against the upper back, with the longer end clear of the casting wrist.

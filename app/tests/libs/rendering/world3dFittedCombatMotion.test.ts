@@ -33,6 +33,7 @@ import {
 } from "@/libs/rendering/world3d/fittedLowKick";
 import punches from "@/libs/rendering/world3d/fittedPunches.json";
 import {
+  bindArcherFall,
   bindBackFall,
   bindFieldScarf,
   bindPackFall,
@@ -799,6 +800,49 @@ it("keeps the throwing grip on the moving fingers, then restores the belt on see
   }
 });
 
+it.each(["scarf", "fringe", "mantle"] as const)(
+  "releases the quiver ahead of the bow over the %s and restores each on a seek",
+  (mount) => {
+    for (const profile of ["field-archer-bow", "archer-quiver"] as const) {
+      const back = new Bone();
+      back.position.y = 0.83;
+      back.rotation.x = 0.2;
+      const mesh = new Mesh();
+      mesh.geometry.setAttribute(
+        "position",
+        new Float32BufferAttribute(
+          [-0.17, 0.13, -0.04, 0.15, 0.03, -0.08, -0.13, -0.21, -0.03],
+          3,
+        ),
+      );
+      back.add(mesh);
+      back.updateMatrixWorld(true);
+      const pose = bindArcherFall(mesh, profile, mount, 1.8, true);
+      const sample = (phase: number) => {
+        pose(phase, new Matrix4(), -0.12);
+        back.updateMatrixWorld(true);
+        return mesh.matrixWorld.clone();
+      };
+      const rest = sample(0),
+        releasing = sample(0.42),
+        moving = sample(0.56),
+        down = sample(1);
+      const lowest = Math.min(
+        ...[0, 1, 2].map(
+          (i) => mesh.getVertexPosition(i, new Vector3()).applyMatrix4(down).y,
+        ),
+      );
+      expect(lowest).toBeCloseTo(-0.12, 6);
+      expect(releasing.equals(rest)).toBe(profile === "field-archer-bow");
+      expect(moving.equals(down)).toBe(profile === "archer-quiver");
+      expect(moving).not.toEqual(rest);
+      expect(sample(0.42)).toEqual(releasing);
+      expect(sample(0)).toEqual(rest);
+      expect(sample(1)).toEqual(down);
+    }
+  },
+);
+
 it("rests each slung weapon on the ground and restores its mount on a seek", () => {
   for (const profile of [
     "back-mounted-staff",
@@ -847,7 +891,7 @@ it("rests each slung weapon on the ground and restores its mount on a seek", () 
   }
 });
 
-it.each(["cellar-apron", "ragged-serpent-cloak"] as const)(
+it.each(["cellar-apron", "ragged-serpent-cloak", "spiral-scout-wrap"] as const)(
   "meets the plated cuff over the %s on a reduced silhouette",
   async (coat) => {
     const { options } = fixture();
