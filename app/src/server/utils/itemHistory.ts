@@ -7,6 +7,7 @@ import { retryOnDeadlock } from "@/server/utils/mysqlErrors";
 import { clampActionLogText } from "@/utils/actionLog";
 import { chunkArray } from "@/utils/array";
 
+/** The caller supplies the confirmed movement or roll. The batch writer assigns IDs and MySQL timestamps the rows. */
 export type ItemHistoryEntry = Omit<ItemHistory, "id" | "createdAt">;
 
 /**

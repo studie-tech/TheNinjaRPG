@@ -21,10 +21,12 @@ export interface EditUserPermissions {
   canEditRankedLp?: boolean;
 }
 
+/** Keep the reviewed stacks alongside the editable catalog IDs so a top-up or replacement invalidates the selection. */
 export type EditUserProfile = UpdateUserSchema & {
   expectedItems: NonNullable<RouterInputs["profile"]["updateUser"]["expectedItems"]>;
 };
 
+/** Submit inventory only for explicit item edits and reconcile partial saves with the reviewed profile. */
 export const useUserEditForm = (
   userId: string,
   profile: EditUserProfile,
