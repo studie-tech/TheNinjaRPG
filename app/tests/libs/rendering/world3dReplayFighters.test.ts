@@ -2134,6 +2134,54 @@ it("keeps low cuts clear of a strapped spare and the forward forearm", () => {
   }
 });
 
+it("starts a duel with the spear in hand if the bow occupies its strap", () => {
+  const { guard, wield } = bladeDuel();
+  const armed = wield("spear");
+  const fighter = {
+    ...armed,
+    spriteAppearance: {
+      ...armed.spriteAppearance!,
+      body: "male" as const,
+      layers: [
+        ...armed.spriteAppearance!.layers,
+        { slot: "HAND_2", profile: "bow", mirror: true, color: "gray" } as const,
+      ],
+    },
+  };
+  const ready = { ...fighter, spriteAction: undefined };
+  const counter = { ...guard, spriteAction: { ...cue("punch"), longitude: 0 } };
+  const opening = frame(ready, guard);
+  const strike = frame(fighter, guard);
+  const reply = frame(fighter, counter);
+  const live = liveFighterActions(ready, opening.usersState);
+  expect(live?.bladeTargets?.get(guard.userId)).toBe("fitted");
+  expect(supportsLiveGuards(opening.usersState, guard.direction, new Set())).toBe(true);
+  expect(
+    supportsLiveGuards(
+      [...opening.usersState, { ...guard, userId: "ally" }],
+      guard.direction,
+      new Set(),
+    ),
+  ).toBe(false);
+  if (!live) throw new Error("Missing drawn spear");
+  expect(supportsLiveFighter(fighter, live, strike.usersState)).toBe(true);
+  expect(
+    supportsLiveFighter(
+      fighter,
+      live,
+      reply.usersState,
+      fighter.spriteAction!.id,
+      strike.usersState,
+    ),
+  ).toBe(true);
+  const replay = replayFighterActions([opening, strike, reply]);
+  expect(replay.size).toBe(2);
+  expect(replay.get(fighter.userId)?.bladeTargets).toEqual(live.bladeTargets);
+  expect(replayFighterActions([opening, frame(ready, counter)]).has(guard.userId)).toBe(
+    false,
+  );
+});
+
 it("keeps a bow sheathed for a jab only while its wearer uses fitted motions", () => {
   const { guard, wield } = bladeDuel();
   const base = guard.spriteAppearance!;
