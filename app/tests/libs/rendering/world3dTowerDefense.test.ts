@@ -15,6 +15,11 @@ import * as motionCrowds from "@/libs/rendering/world3d/characterMotionCrowds";
 import { createWorldEffectParticles } from "@/libs/rendering/world3d/effectParticles";
 import * as media from "@/libs/rendering/world3d/modelMedia";
 import { createTowerDefenseActors } from "@/libs/rendering/world3d/towerDefenseActors";
+import {
+  ARCHER_ENTRY,
+  ARCHER_PERIOD,
+  ARCHER_RELEASE,
+} from "@/libs/rendering/world3d/towerDefenseArcher";
 import { createWorldTowerDefenseEffects } from "@/libs/rendering/world3d/towerDefenseEffects";
 import { createTowerDefenseModels } from "@/libs/rendering/world3d/towerDefenseModels";
 import references from "@/libs/rendering/world3d/towerDefenseModels.json";
@@ -81,7 +86,7 @@ it("primes only the next absent enemy family during an ordinary opening", async 
   expect(submitted[2]?.[0]).toBeCloseTo(32.4);
 });
 
-const encounter = async (kind: TdEnemyKind) => {
+const encounter = async (kind: TdEnemyKind, hasBow = false) => {
   const add = vi.fn();
   vi.spyOn(motionCrowds, "createCharacterMotionCrowds").mockResolvedValue({
     container: new Group(),
@@ -90,7 +95,8 @@ const encounter = async (kind: TdEnemyKind) => {
     setBackgroundDetail: async () => {},
     begin: vi.fn(),
     add,
-    contact: (_family, attack) => (attack === "shoot" ? undefined : 0.35),
+    contact: (_family, attack) =>
+      attack === "shoot" ? (hasBow ? ARCHER_RELEASE / ARCHER_PERIOD : undefined) : 0.35,
     duration: () => 1.2,
     commit: vi.fn(),
   });
@@ -242,6 +248,43 @@ it.each(["grunt", "swift", "brute", "archer", "medic", "boss"] as const)(
     expect(frame(800).animation).toBe("die");
   },
 );
+
+it("uses the walking draw only for the first shot and holds the exact release under a freeze", async () => {
+  const { state, crowd, enemy, add } = await encounter("archer", true);
+  const frame = (now: number, reduced = false) => {
+    crowd.sync(state, 0.1, now);
+    crowd.render(state, now, reduced, point);
+    return add.mock.calls.at(-1)!;
+  };
+  enemy.x = enemy.stop;
+  enemy.attackReadyAt = state.tick + 2;
+  const opening = frame(0);
+  expect(opening[2]).toBe("draw");
+  expect(opening[3]).toBeCloseTo(ARCHER_RELEASE + ARCHER_ENTRY - 0.2);
+  expect(opening[5].bowGrip).toBeUndefined();
+  stepRun(state);
+  const ready = frame(100);
+  expect(ready[2]).toBe("draw");
+  expect(ready[3]).toBeGreaterThan(opening[3]);
+  stepRun(state);
+  const hit = frame(200);
+  expect(hit.slice(2, 5)).toEqual(["shoot", ARCHER_RELEASE, false]);
+  expect(hit[5].bowGrip).toBeInstanceOf(Vector3);
+  enemy.frozenUntil = state.tick + 2;
+  stepRun(state);
+  const held = frame(300);
+  expect(held.slice(2, 5)).toEqual(hit.slice(2, 5));
+  expect(held[5].bowGrip).toBeUndefined();
+  stepRun(state);
+  frame(400);
+  stepRun(state);
+  expect(frame(500)[3]).toBeGreaterThan(ARCHER_RELEASE);
+  expect(frame(510, true).slice(2, 5)).toEqual(["combat", 0, true]);
+  crowd.attack(enemy.id, 520);
+  expect(frame(520, true).slice(2, 5)).toEqual(hit.slice(2, 5));
+  state.enemies = [];
+  expect(frame(530)[2]).toBe("die");
+});
 
 it("draws in range, releases on the shot, and discards a grip hidden on the next shot", async () => {
   const { state, crowd, enemy, add } = await encounter("archer");
@@ -433,6 +476,20 @@ describe("native defence ground and equipment", () => {
     enemies.clear();
     expect(sample(0.5).distanceTo(release)).toBeLessThan(1e-5);
     expect(new Vector3(0, 0, 1).transformDirection(matrix).y).toBeGreaterThan(0);
+    const width = (pixels: number) => {
+      model.render(0.5, 0, false, point, enemies, hero, pixels);
+      arrows.getMatrixAt(0, matrix);
+      expect(
+        new Vector3().setFromMatrixPosition(matrix).distanceTo(release),
+      ).toBeLessThan(1e-5);
+      const scale = new Vector3().setFromMatrixScale(matrix);
+      expect(scale.z).toBeCloseTo(1);
+      expect(scale.x).toBeCloseTo(scale.y);
+      return scale.x;
+    };
+    expect(width(8)).toBeCloseTo(1);
+    expect(width(16)).toBeCloseTo(0.5);
+    expect(width(128)).toBeCloseTo(0.22);
     const peak = sample(5.25);
     expect(peak.y).toBeGreaterThan(2.9);
     expect(peak.z).toBeCloseTo(-4.5, 5);

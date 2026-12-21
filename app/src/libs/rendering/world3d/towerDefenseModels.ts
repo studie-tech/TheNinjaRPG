@@ -356,6 +356,13 @@ export const createTowerDefenseModels = async (
               direction.subVectors(flight.to, flight.from).normalize(),
             );
           else rotation.setFromAxisAngle(up, reduced ? 0 : now / 45);
+          // Aim for a one-pixel shaft at map scale. Keep the point, length
+          // and flight path fixed as the camera moves closer.
+          const width =
+            flight.art === "arrow"
+              ? MathUtils.clamp(8 / Math.max(1, pixelsPerMetre), 0.22, 1)
+              : 1;
+          scale.set(width, width, 1);
           pools
             .get(flight.art)
             ?.add(matrix.compose(position, rotation, scale), flight.color);

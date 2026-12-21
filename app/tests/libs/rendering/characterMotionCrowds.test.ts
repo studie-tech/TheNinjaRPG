@@ -17,6 +17,7 @@ import {
   SphereGeometry,
   TorusGeometry,
   Uint16BufferAttribute,
+  Vector3,
 } from "three";
 import { CS_STAGES } from "@/libs/chakraStorm/content";
 import { resolveSpriteAppearance } from "@/libs/characterSprites/appearance";
@@ -26,6 +27,7 @@ import * as appearances from "@/libs/rendering/world3d/characterAppearance";
 import * as crowds from "@/libs/rendering/world3d/characterCrowd";
 import { composeCharacterGroundMotion } from "@/libs/rendering/world3d/characterGroundContact";
 import { createCharacterMotionCrowds } from "@/libs/rendering/world3d/characterMotionCrowds";
+import * as archery from "@/libs/rendering/world3d/fittedArchery";
 import * as fitted from "@/libs/rendering/world3d/fittedCombatLoader";
 import { towerDefenseEnemyLooks } from "@/libs/rendering/world3d/towerDefenseActors";
 import { deferred } from "../../setup/deferred";
@@ -91,6 +93,93 @@ it("prepares a projected dormant crowd without submitting phantom instances", as
   }
 });
 
+it("limits the fitted draw to the archer's complete bow and braid outfit", () => {
+  const { appearance } = towerDefenseEnemyLooks()[3]!;
+  const shots = new Set(["walk", "combat", "shoot", "die"] as const);
+  expect(fitted.raiderWeapon(appearance, shots)).toBe("Bow");
+  expect(fitted.raiderWeapon({ ...appearance, body: "male" }, shots)).toBeUndefined();
+  expect(
+    fitted.raiderWeapon(
+      { ...appearance, layers: appearance.layers.slice(0, -1) },
+      shots,
+    ),
+  ).toBeUndefined();
+  expect(
+    fitted.raiderWeapon(
+      {
+        ...appearance,
+        layers: appearance.layers.map((p) =>
+          p.slot === "HAND" ? { ...p, mirror: true } : p,
+        ),
+      },
+      shots,
+    ),
+  ).toBeUndefined();
+  expect(
+    fitted.raiderWeapon(appearance, new Set(["walk", "combat", "shoot"])),
+  ).toBeUndefined();
+});
+
+it("samples the draw and release from the same bow when changing detail fails", async () => {
+  const { appearance } = towerDefenseEnemyLooks()[3]!;
+  const hand = new Bone(),
+    skeleton = new Skeleton([hand]),
+    root = new Group().add(hand);
+  const geometry = new SphereGeometry(0.1, 8, 6),
+    material = new MeshStandardMaterial();
+  hand.add(new Mesh(geometry, material));
+  const motion = ["walk", "combat", "draw", "shoot", "die"].map(
+    (name) => new AnimationClip(name, 1, []),
+  );
+  const dispose = vi.fn();
+  const load = vi
+    .spyOn(archery, "loadFittedArcher")
+    .mockResolvedValueOnce({
+      root,
+      skeleton,
+      clips: motion,
+      dispose,
+      contact: 0.65,
+      bowGrip: { hand, pivot: new Vector3(0, 0, 0.2) },
+      pose: (clip, time) => hand.position.set(clip.name === "draw" ? 1 : 2, time, 0),
+    })
+    .mockResolvedValue(undefined);
+  const error = vi.fn();
+  const pool = await createCharacterMotionCrowds(
+    [{ appearance, animations: ["combat", "walk", "shoot", "die"] }],
+    1,
+    new AbortController().signal,
+    undefined,
+    { onError: error },
+  );
+  try {
+    const tip = new Vector3();
+    const sample = (cue: "draw" | "shoot", seconds: number) => {
+      pool.begin();
+      pool.add(0, new Matrix4(), cue, seconds, false, { bowGrip: tip });
+      pool.commit();
+    };
+    expect(pool.contact(0, "shoot")).toBe(0.65);
+    sample("draw", 0.2);
+    expect(tip.x).toBeCloseTo(1);
+    expect(tip.y).toBeCloseTo(0.2);
+    await pool.setDetail(0, "distant");
+    expect(load).toHaveBeenCalledTimes(2);
+    expect(error).toHaveBeenCalledTimes(1);
+    expect(dispose).not.toHaveBeenCalled();
+    sample("shoot", 0.65);
+    expect(tip.x).toBeCloseTo(2);
+    expect(tip.y).toBeCloseTo(0.65);
+    expect(tip.z).toBeCloseTo(0.2);
+  } finally {
+    pool.dispose();
+    geometry.dispose();
+    material.dispose();
+    skeleton.dispose();
+  }
+  expect(dispose).toHaveBeenCalledTimes(1);
+});
+
 it("installs the native archer's small cuts before the first shot and restores the complete bow at close range", async () => {
   const anchor = new Bone(),
     root = new Group().add(anchor),
@@ -113,6 +202,7 @@ it("installs the native archer's small cuts before the first shot and restores t
     animationSources: nativeCharacterAnimations(),
   } as never);
   const look = towerDefenseEnemyLooks().find((item) => item.attack === "shoot")!;
+  vi.spyOn(fitted, "raiderWeapon").mockReturnValue(undefined);
   const pool = await createCharacterMotionCrowds(
     [
       {
