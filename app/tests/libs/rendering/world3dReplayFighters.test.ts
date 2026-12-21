@@ -1497,22 +1497,27 @@ it("keeps a spare on its strap when the main sword draws in battle", () => {
   }
 });
 
-it("keeps the mirror out of the opposing blade path", () => {
+it("keeps both forearm guards below a high cut through a jab reply", () => {
   const { guard, wield } = bladeDuel();
-  const appearance = guard.spriteAppearance!;
-  const defender = {
-    ...guard,
-    spriteAppearance: {
-      ...appearance,
-      layers: [
-        ...appearance.layers,
-        { slot: "ITEM_1", profile: "weapon-f08fab6aa1", color: "silver" } as const,
-      ],
-    },
-  };
-  for (const actor of [wield("sword"), wield("dagger")]) {
-    const plan = replayFighterActions([frame(actor, defender)]);
-    expect(plan.has(actor.userId)).toBe(false);
+  const base = guard.spriteAppearance!;
+  for (const profile of ["weapon-f08fab6aa1", "shield"]) {
+    const guardPlate = { slot: "ITEM_1", profile, color: "silver" } as const;
+    const target = {
+      ...guard,
+      spriteAppearance: { ...base, layers: [...base.layers, guardPlate] },
+    };
+    const reply = { ...target, spriteAction: { ...cue("punch"), longitude: 0 } };
+    for (const weapon of ["sword", "dagger", "katana", "axe"]) {
+      const first = wield(weapon);
+      const live = liveFighterActions(first, [first, target]);
+      expect(live?.bladeTargets?.get(target.userId)).toBe("fitted");
+      const replay = replayFighterActions([frame(first, target), frame(first, reply)]);
+      expect(replay.get(first.userId)?.bladeTargets).toEqual(live?.bladeTargets);
+      expect(replay.get(target.userId)?.cues.has("punch")).toBe(true);
+    }
+    const hook = wield("sickle");
+    expect(liveFighterActions(hook, [hook, target])?.bladeTargets).toBeUndefined();
+    expect(replayFighterActions([frame(hook, target)]).size).toBe(0);
   }
 });
 
@@ -1688,18 +1693,24 @@ it("pairs drawn blades for a two-player replay through the final blow", () => {
   expect(replayFighterActions(exchange(offhand)).size).toBe(2);
   // A passive guard still has both sheaths on its back.
   expect(replayFighterActions([frame(a, offhand)]).size).toBe(0);
+  const protectedGuard = (layer: SpriteAppearance["layers"][number]) => ({
+    ...b,
+    spriteAppearance: {
+      ...b.spriteAppearance,
+      layers: [...b.spriteAppearance.layers, layer],
+    },
+  });
+  for (const profile of ["weapon-f08fab6aa1", "shield"]) {
+    const equipped = protectedGuard({ slot: "ITEM_1", profile, color: "silver" });
+    expect(replayFighterActions(exchange(equipped)).size).toBe(2);
+    expect(replayFighterActions([frame(a, equipped)]).size).toBe(0);
+  }
   for (const extra of [
     { slot: "HAND_2", profile: "sword", mirror: true, color: "gray" },
-    { slot: "ITEM_1", profile: "weapon-f08fab6aa1", color: "silver" },
+    { slot: "HEAD", profile: "helmet-horned", color: "silver" },
+    { slot: "HEAD", profile: "crown", color: "gold" },
   ] as const) {
-    const loaded = {
-      ...b,
-      spriteAppearance: {
-        ...b.spriteAppearance,
-        layers: [...b.spriteAppearance.layers, extra],
-      },
-    };
-    expect(replayFighterActions(exchange(loaded)).size).toBe(0);
+    expect(replayFighterActions(exchange(protectedGuard(extra))).size).toBe(0);
   }
   expect(replayFighterActions([frame(opening, b, caster), ...frames]).size).toBe(0);
   expect(
