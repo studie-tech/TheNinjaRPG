@@ -251,7 +251,7 @@ export const bindPackFall = (pack: Mesh, tools: Mesh[], height: number) => {
  * to the neck wrap. Always start from the neutral cut, including on seeks. */
 export const bindFieldScarf = (
   mesh: Mesh,
-  style: "scarf" | "mantle" | "cloak" = "scarf",
+  style: "scarf" | "mantle" | "cloak" | "split" | "layered" = "scarf",
 ) => {
   const pos = mesh.geometry.getAttribute("position");
   const rest = pos.clone();
@@ -261,7 +261,11 @@ export const bindFieldScarf = (
   let folded = false;
   return (phase: number, body: Matrix4, floor: number) => {
     const angle =
-      (style === "cloak" ? 0.86 : -1.28) * MathUtils.smoothstep(phase, 0.5, 0.62);
+      // The split train swings to the right as the wearer lands on the hip.
+      style === "split"
+        ? -1.46 * MathUtils.smoothstep(phase, 0.28, 0.46)
+        : (style === "cloak" || style === "layered" ? 0.86 : -1.28) *
+          MathUtils.smoothstep(phase, 0.5, 0.62);
     if (!angle && !folded) return;
     folded = !!angle;
     if (folded) {
@@ -291,7 +295,13 @@ export const bindFieldScarf = (
           )
           .applyMatrix4(toBody);
         // Keep some thickness between the two surfaces pressed onto the floor.
-        point.y += 0.997 * Math.max(0, floor + 0.0008 - point.y);
+        if (style === "layered") point.y = Math.max(point.y, floor + 0.00015);
+        else point.y += 0.997 * Math.max(0, floor + 0.0008 - point.y);
+        point.applyMatrix4(toScarf);
+      } else if (angle && style === "layered") {
+        // The raised collar also compresses against the cloak under the neck.
+        point.applyMatrix4(toBody);
+        point.y = Math.max(point.y, floor + 0.0008);
         point.applyMatrix4(toScarf);
       }
       pos.setXYZ(i, point.x, point.y, point.z);

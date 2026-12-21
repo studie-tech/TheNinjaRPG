@@ -284,6 +284,13 @@ it.each([
   "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJ53hXBY797jl4ubX8xrRqTZasyMp2WA5eLGUP",
   "https://ui0arpl8sm.ufs.sh/f/ai-sprite-20261018-6soBZac1Wtx0Rj5A6RChu-main-89462e9d0206.webp",
   "https://ui0arpl8sm.ufs.sh/f/content-Mze5A3srtyycdxFC-sMwp.webp",
+  "https://ui0arpl8sm.ufs.sh/f/ai-sprite-20261018-2ZF5jMvECgiNBgrr4icqk-main-bed7ec52b7fd.webp",
+  "https://ui0arpl8sm.ufs.sh/f/ai-sprite-20261018-RPyVKLWMVYK6nkznxkJas-main-772821913a45.webp",
+  "https://ui0arpl8sm.ufs.sh/f/OkZNMz2Mhc63nkBVZ3Lk9.webp",
+  "https://ui0arpl8sm.ufs.sh/f/zp6KUV6D1n_kEJ4C9UHup.png",
+  "https://ui0arpl8sm.ufs.sh/f/ai-sprite-20261019-v3-PyOD1yzV9rtQiiMXwW38H-main-2e944dc607fc.webp",
+  "https://ui0arpl8sm.ufs.sh/f/ai-sprite-20261018-V2qtmcqQ7encMGIbay1TS-main-bd36ddc3bbe7.webp",
+  "https://ui0arpl8sm.ufs.sh/f/ai-sprite-20261018-RWDWENhorIa5zRfeHtOU7-main-772821913a45.webp",
 ])("keeps the registered blade through casting and defeat with %s", (avatar) => {
   const outfit = resolveNpcOutfit({ avatar })!.appearance;
   const knife = outfit.layers.some(
@@ -344,7 +351,15 @@ it.each([
     },
   };
   expect(supportsLiveFighter(mirrored, plan, [player, mirrored])).toBe(false);
-  if (outfit.layers.some((p) => p.slot === "HAND_2" && p.profile === "shield")) {
+  if (
+    outfit.layers.some(
+      (p) =>
+        p.slot === "HAND_2" &&
+        (p.profile === "shield" ||
+          p.profile === "dagger" ||
+          p.profile === "seal-card-fan"),
+    )
+  ) {
     const flipped = {
       ...outfit,
       layers: outfit.layers.map((p) =>

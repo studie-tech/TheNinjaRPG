@@ -485,6 +485,10 @@ export const isPlateGuard = (parts: readonly string[]) =>
   parts.includes("plate") &&
   parts.includes("ragged-guard-sash") &&
   parts.includes("footarmour");
+export const isSwordWrap = (profile: string) =>
+  profile === "single-shoulder-wrap" ||
+  profile === "open-travel-kimono" ||
+  profile === "sleeved-segmented-cuirass";
 export const isBladeUniform = (profile: string) =>
   duelistCoats.some((coat) => coat === profile) ||
   profile === "tunic-aad010a02b" ||
@@ -641,7 +645,9 @@ export const primaryBlade = (
             (profile === "plate" &&
               (grip.profile === "sword" || grip.profile === "great-katana") &&
               layers.some((p) => p.profile === "ragged-guard-sash"))
-          : profile === "student-wrap-top" && grip.profile === "dagger"),
+          : (profile === "student-wrap-top" && grip.profile === "dagger") ||
+            (isSwordWrap(profile) &&
+              (grip.profile === "sword" || grip.profile === "katana"))),
     ) &&
     !layers.some((part) => part !== grip && part.slot === "HAND_1")
   ) {
@@ -655,9 +661,18 @@ export const primaryBlade = (
     )
       return grip.profile;
     if (
-      grip.profile === "sword" &&
       spare?.mirror &&
-      spare.profile === "shield" &&
+      ((grip.profile === "sword" && spare.profile === "shield") ||
+        (appearance.body === "male" &&
+          grip.profile === "dagger" &&
+          ((spare.profile === "dagger" &&
+            layers.some(
+              (p) => p.slot === "CHEST" && p.profile === "segmented-field-vest",
+            )) ||
+            (spare.profile === "seal-card-fan" &&
+              layers.some(
+                (p) => p.slot === "CHEST" && p.profile === "ragged-wrap-tunic",
+              ))))) &&
       !layers.some((part) => part !== spare && part.slot === "HAND_2")
     )
       return grip.profile;

@@ -47,6 +47,7 @@ import {
   isFlatCarry,
   isLongCarry,
   isPlateGuard,
+  isSwordWrap,
   isVolleyPole,
   wearsGuardArmour,
   wearsGuardSleeves,
@@ -185,15 +186,25 @@ const loadFittedLook = async (
   const variant = attachments?.length
     ? fittedOutfitVariant({ body, hair: choice, parts: slots }, attachments)
     : undefined;
-  const drape =
-    hairFit ??
-    ((combatHeight || beardHeight) &&
-    choice?.profile === "hair-long" &&
+  const swordLocks =
+    body === "female" &&
+    choice?.profile === "hairstyle-0f0698794a" &&
+    !!combatHeight &&
+    slots.some(isSwordWrap) &&
     attachments?.some(
-      ({ profile }) => profile === "beard-long" || profile === "beard-full",
-    )
-      ? "beardClearance"
-      : variant?.hair);
+      (p) =>
+        p.socket === "RightHand" && (p.profile === "katana" || p.profile === "sword"),
+    );
+  const drape = swordLocks
+    ? "tucked"
+    : (hairFit ??
+      ((combatHeight || beardHeight) &&
+      choice?.profile === "hair-long" &&
+      attachments?.some(
+        ({ profile }) => profile === "beard-long" || profile === "beard-full",
+      )
+        ? "beardClearance"
+        : variant?.hair));
   const collar =
     !drape &&
     body === "male" &&
@@ -403,11 +414,13 @@ const loadFittedLook = async (
           part.material,
           style.color,
           style === choice
-            ? gatherLocks
-              ? "gathered"
-              : sweepCheeks
-                ? "cheekGuard"
-                : tuck
+            ? swordLocks
+              ? "highTie"
+              : gatherLocks
+                ? "gathered"
+                : sweepCheeks
+                  ? "cheekGuard"
+                  : tuck
             : undefined,
         ),
       );
@@ -443,7 +456,7 @@ const loadFittedLook = async (
         !crowdWeapon &&
         (body === "male"
           ? slots.some(isBladeUniform) || isPlateGuard(slots)
-          : slots.includes("student-wrap-top")));
+          : slots.includes("student-wrap-top") || slots.some(isSwordWrap)));
     const fieldScarf =
       drawn?.profile === "ice-cleaver" ||
       (watch && attachments?.some(({ profile }) => profile === "long-field-scarf"));
@@ -494,8 +507,15 @@ const loadFittedLook = async (
         carrier,
       });
       // Centre the gauge between the raised wrists and seat the scarf inside the cuff.
+      if (watch && drawn?.profile === "dagger" && socketItem.profile === "crown-tags")
+        item.mesh.position.x -= 0.034;
       if (watch && socketItem.profile === "prism-gauge") item.mesh.position.x -= 0.004;
       if (fieldScarf && socketItem.profile === "long-field-scarf") {
+        const coveredCloak =
+          watch &&
+          slots.includes("ragged-serpent-cloak") &&
+          drawn?.profile === "dagger";
+        if (coveredCloak) item.mesh.position.z -= 0.022;
         if (watch && slots.includes("plate")) item.mesh.rotation.x -= 0.075;
         if (watch && carrier && detail === "distant") item.mesh.position.y -= 0.007;
         // Swing away from the back panels and leave the collar pinned to the neck.
@@ -516,9 +536,13 @@ const loadFittedLook = async (
         releases.push(
           bindFieldScarf(
             item.mesh,
-            drawn?.profile === "ice-katana" || slots.includes("duelist-tails")
-              ? "cloak"
-              : "scarf",
+            body === "female" && slots.includes("duelist-tails")
+              ? "split"
+              : coveredCloak
+                ? "layered"
+                : drawn?.profile === "ice-katana" || slots.includes("duelist-tails")
+                  ? "cloak"
+                  : "scarf",
           ),
         );
       }
@@ -1198,6 +1222,7 @@ export const createFittedLook = async (
         : visible.watch
           ? (ranges["ragged-serpent-cloak"] ??
             ranges["backwear-a82035900a"] ??
+            ranges["reef-mantle"] ??
             ranges.cloak)
           : crowdCloak();
     const sash =
@@ -1219,7 +1244,9 @@ export const createFittedLook = async (
             ranges["court-tailcoat"] ??
             ranges["edged-field-coat"] ??
             ranges["long-sleeved-field-wrap"] ??
-            ranges["brawler-wrap-tunic"])
+            ranges["brawler-wrap-tunic"] ??
+            ranges["single-shoulder-wrap"] ??
+            ranges["open-travel-kimono"])
           : undefined;
     const panels = visible.watch ? ranges["duelist-tails"] : undefined;
     cape =
@@ -1237,6 +1264,7 @@ export const createFittedLook = async (
             sash,
             highStole: !!ranges["crosswind-stole"],
             tails: panels,
+            rightFold: look.body === "female",
           })
         : undefined;
     samples.length = 0;
