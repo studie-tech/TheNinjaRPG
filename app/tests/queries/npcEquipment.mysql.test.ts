@@ -660,14 +660,18 @@ describeWithDatabase("NPC visual equipment", () => {
       },
     ] as const;
     await insertUsers(actors.map(({ actor }) => actor));
-    for (const [id, sha256] of [
+    for (const [id, sha256, url, bytes] of [
       [
         "tunic-aad010a02b",
         "d7972b3820fd5cf39cfa9277dea9bcb863aacabb780f184c156cf03159660814",
+        "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJHo4UCwQvYURJhgs76VZtf9wxpMa13Cq0iOnr",
+        6166,
       ],
       [
         "tunic-26461ceca3",
         "620885147c1e48e7354d509ae0fbfef926a10ed303704bb031087fce031c3f97",
+        "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJRcSFHXx0udmODoNtpa0FMcwI4k2Eq7nJhyvj",
+        3856,
       ],
     ] as const) {
       await db.insert(gameAsset).values({
@@ -682,9 +686,9 @@ describeWithDatabase("NPC visual equipment", () => {
         onInitialBattleField: false,
         hidden: false,
         characterManifest: {
-          url: "https://uploadthing.b-cdn.net/f/tunic",
+          url,
           sha256,
-          bytes: 1024,
+          bytes,
           category: "equipment",
         },
       });
@@ -912,9 +916,9 @@ describeWithDatabase("NPC visual equipment", () => {
       onInitialBattleField: false,
       hidden: false,
       characterManifest: {
-        url: "https://uploadthing.b-cdn.net/f/boots",
+        url: "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJv0RZPpEmSnXwslYEpV1yOeNL8gMtqhjPdf36",
         sha256: "32b97a88b4134c0ede097bc2f5880ecdababedf3233584daf89cf5171de96e81",
-        bytes: 1024,
+        bytes: 2923,
         category: "equipment",
       },
     });
@@ -980,6 +984,10 @@ describeWithDatabase("NPC visual equipment", () => {
       "trousers-bb15e97355",
       "Woodland trousers",
       "7eea94f765a768f738c00c7d9c8b473fea6db32e0bdfc3926c1bcf50628739d2",
+      {
+        url: "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJoVKafcZ9MPZpHJ7VliuEWDfATdxhv62SXnm4",
+        bytes: 4104,
+      },
     );
     await insertUsers([actor, ...others]);
     await runRawSql(migration);
@@ -1143,9 +1151,9 @@ describeWithDatabase("NPC visual equipment", () => {
       onInitialBattleField: false,
       hidden: false,
       characterManifest: {
-        url: "https://uploadthing.b-cdn.net/f/skirt",
+        url: "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJRc1Sl9p0udmODoNtpa0FMcwI4k2Eq7nJhyvj",
         sha256: "2cc2acbe21d922b1e7d50c3ff1e9973cb19016acaab68667e9011a6ca3a5b5e0",
-        bytes: 1024,
+        bytes: 4607,
         category: "equipment",
       },
     });
@@ -2273,9 +2281,9 @@ const insertSashDesign = async () => {
     onInitialBattleField: false,
     hidden: false,
     characterManifest: {
-      url: "https://uploadthing.b-cdn.net/f/sash",
+      url: "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJ1k0jin6bo95WClq4K0wxZUmJcvThgdVenO3P",
       sha256: "474b319a586ed127b91cff38b925ec13d8425440a054efe1bd19404a4d8c8824",
-      bytes: 1024,
+      bytes: 2623,
       category: "equipment",
     },
   });
@@ -2286,8 +2294,17 @@ const insertWardenShoes = () =>
     "shoes-9c8907d1e0",
     "Warden shoes",
     "efd363d5703667abe2e8549d510e401211a08c33213ec977891d8dc8963a0af4",
+    {
+      url: "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJ34iljH8pYHJX5rdkUTfOKtvu2eGIELmSWqBx",
+      bytes: 3508,
+    },
   );
-const insertGarmentDesign = async (id: string, name: string, sha256: string) => {
+const insertGarmentDesign = async (
+  id: string,
+  name: string,
+  sha256: string,
+  source = { url: "https://uploadthing.b-cdn.net/f/garment-model", bytes: 1024 },
+) => {
   const db = await getTestDatabase();
   await db.insert(gameAsset).values({
     id,
@@ -2301,9 +2318,8 @@ const insertGarmentDesign = async (id: string, name: string, sha256: string) => 
     onInitialBattleField: false,
     hidden: false,
     characterManifest: {
-      url: "https://uploadthing.b-cdn.net/f/garment-model",
+      ...source,
       sha256,
-      bytes: 1024,
       category: "equipment",
     },
   });

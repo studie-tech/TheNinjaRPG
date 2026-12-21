@@ -14,7 +14,10 @@ import {
 import { selectCharacterLibrary } from "@/queries/asset";
 import { gameAssetRouter } from "@/server/api/routers/asset";
 import { invalidateCharacterSceneCatalog } from "@/server/utils/caches/characterSceneCatalog";
-import { characterManifestReferenceValidator } from "@/validators/characterManifest";
+import {
+  type CharacterManifestReference,
+  characterManifestReferenceValidator,
+} from "@/validators/characterManifest";
 import { customCharacterConfig } from "../setup/customCharacters";
 import { insertUsers } from "../setup/factories";
 import { nativeCharacterModel } from "../setup/nativeCharacterModel";
@@ -168,45 +171,54 @@ describeWithDatabase("native character catalog migration", () => {
     await resetTables(gameAsset, item, itemVariant, userCosmeticSlot, userData);
     await invalidateCharacterSceneCatalog();
   });
-  it("converts every matching design and preserves revised, differently cased or non-character rows", async () => {
+  it("preserves edited sheets and inline designs even when their digest matches", async () => {
     const db = await getTestDatabase();
-    const migration = await readFile(
-      new URL(
-        "../../drizzle/migrations/0235_heavy_supreme_intelligence.sql",
-        import.meta.url,
-      ),
-      "utf8",
-    );
-    const native = migration.slice(
-      migration.indexOf("-- Native character definitions"),
-    );
-    const payload = /JSON_TABLE\(\s*'(\[[\s\S]*?\])', '\$\[\*\]'/.exec(native)?.[1];
-    if (!payload)
-      throw new Error("Native catalog migration requires its bounded source table");
-    const rows = JSON.parse(payload) as [
-      string,
-      string,
-      string,
-      string,
-      number,
-      "equipment",
-      string,
-    ][];
-    expect(rows.length).toBe(220);
-    expect(new Set(rows.map((row) => row[0])).size).toBe(rows.length);
-    const skipped = new Set(rows.slice(0, 3).map((row) => row[0]));
-    const sourceRows = rows.map(([id, oldSha], i) => ({
+    const { migration, designs } = await readNativeMigration();
+    const changed = designs.slice(0, 6).map(({ id, previous }, i) => ({
       ...asset,
       id: i === 2 ? id.toUpperCase() : id,
-      name: `Saved ${id}`,
-      hidden: true,
       type: i === 1 ? ("STATIC" as const) : ("CHARACTER" as const),
+      characterConfig: i === 3 ? customCharacterConfig("shirt") : null,
       characterManifest: {
-        ...asset.characterManifest,
-        format: undefined,
-        sha256: i === 0 ? "f".repeat(64) : oldSha,
+        ...previous,
+        sha256: i === 0 ? "f".repeat(64) : previous.sha256,
+        url: i === 4 ? previous.url.replace("/Hz", "/hz") : previous.url,
+        bytes: i === 5 ? previous.bytes + 1 : previous.bytes,
       },
     }));
+    await db.insert(gameAsset).values(changed);
+    const select = () =>
+      db.query.gameAsset.findMany({
+        where: inArray(
+          gameAsset.id,
+          changed.map((entry) => entry.id),
+        ),
+        orderBy: gameAsset.id,
+      });
+    const before = await select();
+    expect(before).toHaveLength(changed.length);
+    await runRawSql(migration);
+    expect(await select()).toEqual(before);
+  });
+
+  it("converts matching designs and preserves independent posters, links and credits", async () => {
+    const db = await getTestDatabase();
+    const { migration, designs } = await readNativeMigration();
+    expect(designs).toHaveLength(220);
+    expect(new Set(designs.map((row) => row.id)).size).toBe(designs.length);
+    const sourceRows = designs.map(({ id, previous, sourceImage }, index) => ({
+      ...asset,
+      id,
+      name: `Saved ${id}`,
+      hidden: true,
+      url: "https://example.com/staff",
+      licenseDetails: "Staff credit",
+      image: index === 0 ? "" : (sourceImage ?? asset.image),
+      characterManifest: previous,
+    }));
+    const customPoster = sourceRows.find((row) => row.image.includes("/Hz"));
+    if (!customPoster) throw new Error("Missing published poster");
+    customPoster.image = customPoster.image.replace("/Hz", "/hz");
     for (let start = 0; start < sourceRows.length; start += 100)
       await db.insert(gameAsset).values(sourceRows.slice(start, start + 100));
     // A sheet outside the native catalog must stay available in its original format.
@@ -243,27 +255,22 @@ describeWithDatabase("native character catalog migration", () => {
     const actual = await db.query.gameAsset.findMany(),
       byId = new Map(actual.map((row) => [row.id, row]));
     expect(byId.get(sheetId)).toEqual(sheet);
-    for (const [id, oldSha, url, sha256, bytes, category, poster] of rows) {
-      const row = byId.get(id) ?? byId.get(id.toUpperCase());
+    for (const [index, { id, next, sourceImage, poster }] of designs.entries()) {
+      const row = byId.get(id);
+      const savedDesign = sourceRows[index]!;
       expect(row?.name).toBe(`Saved ${id}`);
       expect(row?.hidden).toBe(true);
-      if (skipped.has(id)) {
-        expect(row?.characterManifest?.sha256).toBe(
-          id === rows[0]![0] ? "f".repeat(64) : oldSha,
-        );
-        continue;
-      }
+      expect(row?.url).toBe(savedDesign.url);
+      expect(row?.licenseDetails).toBe(savedDesign.licenseDetails);
       expect(row?.characterManifest).toEqual(
-        modelPublications.find((publication) => publication.id === id)?.next ?? {
-          format: "model",
-          url,
-          sha256,
-          bytes,
-          category,
-        },
+        modelPublications.find((publication) => publication.id === id)?.next ?? next,
       );
       expect(row?.characterConfig).toBeNull();
-      expect(row?.image).toBe(poster);
+      expect(row?.image).toBe(
+        !savedDesign.image || savedDesign.image === sourceImage
+          ? poster
+          : savedDesign.image,
+      );
     }
     expect(byId.get(animationId)?.image).toBe(targetImage);
     const dummy = byId.get("training-dummy");
@@ -959,40 +966,88 @@ describeWithDatabase("native character catalog migration", () => {
       [
         "hair-messy",
         "5762ff2a53a79211c85c3f2fb99596d099927fd102cd52e77993431741f302cc",
+        "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJmIucjnHE4IMO5Goa7cgLxPJ0VC6lU8vbt1Ap",
+        1109,
+        "hair",
         "7afec6970a51173da2805b18d8cba38b5c59acfaf9bfea32f60ed0352756fc9b",
       ],
       [
         "ceremonial-wrap",
         "ac8efeff0b7ef59023f404f7de4bad25c93bf95dd3bb1bd1f419dfbbdc91df84",
+        "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJEKDYooLfKL5D7TAFe29bymSaPCIQ846MdzGg",
+        1796,
+        "equipment",
         "1a3e019008f5447512f34e253289962cf49ac6e00227408abbc1fa15b05f593c",
       ],
       [
         "pact-horns",
         "846c432c4340e836bff42472ae93ef412b234541b696547d20601793089d460d",
+        "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJ8QJ5GVkkp45TvAnoIBa0rtCf1lbyXYjVKQ2q",
+        1175,
+        "headgear",
         "62d481fe166f81a976c719dc933d3ad904effaa5af5600360bf8bce380842da9",
       ],
       [
         "hair-long",
         "0e71d6f077c247cb4dc1c77037faac9bfd9a6eff6aee372546b4d76ace2637d8",
+        "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJbsZtfgAtYUndMi56GkX19q0A4PzyeIloBrEa",
+        1299,
+        "hair",
         "43eb35ae2cec9ad4f7b1ee5622e05447e1e665ebebb86f034b58b841691d8de3",
       ],
       [
         "mask",
         "732f08206274200415290aec68505bffe7828ec229247d50ce43a115c0e04f01",
+        "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJG37LjuRfoVrha0LP4mAS5KM7wtiZbUNXJxdC",
+        1469,
+        "equipment",
         "79a8d7f3eaf365614339a40a11a8ec426ed5b46177ef34d8aeee4fe4029b48ab",
       ],
     ] as const;
+    const originals = revisions.map(([id, sha256, url, bytes, category]) => ({
+      ...asset,
+      id,
+      name: `Custom ${id}`,
+      characterManifest: { format: "model" as const, sha256, url, bytes, category },
+    }));
     await db.insert(gameAsset).values(
-      revisions.map(([id, sha256]) => ({
-        ...asset,
-        id,
-        name: `Custom ${id}`,
-        characterManifest: { ...asset.characterManifest, sha256 },
+      originals.map((entry) => ({
+        ...entry,
+        characterConfig:
+          entry.id === "ceremonial-wrap" || entry.id === "pact-horns"
+            ? customCharacterConfig("shirt")
+            : null,
+        characterManifest:
+          entry.id.startsWith("hair-") || entry.id === "mask"
+            ? {
+                ...entry.characterManifest,
+                url: entry.characterManifest.url.replace("/Hz", "/hz"),
+              }
+            : entry.characterManifest,
       })),
     );
+    const edited = await db.query.gameAsset.findMany({ orderBy: gameAsset.id });
+    await runRawSql(migration);
+    expect(
+      await db.query.gameAsset.findMany({
+        where: inArray(
+          gameAsset.id,
+          originals.map((entry) => entry.id),
+        ),
+        orderBy: gameAsset.id,
+      }),
+    ).toEqual(edited);
+    for (const entry of originals)
+      await db
+        .update(gameAsset)
+        .set({
+          characterConfig: null,
+          characterManifest: entry.characterManifest,
+        })
+        .where(eq(gameAsset.id, entry.id));
     await runRawSql(migration);
     const rows = await db.query.gameAsset.findMany();
-    for (const [id, , sha256] of revisions)
+    for (const [id, , , , , sha256] of revisions)
       expect(rows.find((row) => row.id === id)).toMatchObject({
         name: `Custom ${id}`,
         image: asset.image,
@@ -1006,3 +1061,56 @@ describeWithDatabase("native character catalog migration", () => {
     expect(await db.query.gameAsset.findMany()).toEqual(rows);
   });
 });
+
+const readNativeMigration = async () => {
+  const migration = await readFile(
+    new URL(
+      "../../drizzle/migrations/0235_heavy_supreme_intelligence.sql",
+      import.meta.url,
+    ),
+    "utf8",
+  );
+  const native = migration.slice(migration.indexOf("-- Native character definitions"));
+  const payload = /JSON_TABLE\(\s*'(\[[\s\S]*?\])', '\$\[\*\]'/.exec(native)?.[1];
+  if (!payload)
+    throw new Error("Native catalog migration requires its bounded source table");
+  const rows = JSON.parse(payload) as [
+    id: string,
+    previousSha: string,
+    url: string,
+    sha256: string,
+    bytes: number,
+    category: CharacterManifestReference["category"],
+    poster: string,
+    sourceKey: string,
+    sourceBytes: number,
+    sourcePosterKey: string | null,
+  ][];
+  const cdn = "https://uploadthing.b-cdn.net/f/";
+  const designs = rows.map(
+    ([
+      id,
+      previousSha,
+      url,
+      sha256,
+      bytes,
+      category,
+      poster,
+      sourceKey,
+      sourceBytes,
+      sourcePosterKey,
+    ]) => ({
+      id,
+      poster,
+      sourceImage: sourcePosterKey ? cdn + sourcePosterKey : null,
+      previous: {
+        url: cdn + sourceKey,
+        sha256: previousSha,
+        bytes: sourceBytes,
+        category,
+      },
+      next: { format: "model" as const, url, sha256, bytes, category },
+    }),
+  );
+  return { migration, designs };
+};
