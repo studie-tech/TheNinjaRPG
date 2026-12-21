@@ -129,6 +129,33 @@ it("retains the stowed shoal kit through a jab and a fall", () => {
   ).toBe(false);
 });
 
+it("matches the head, hair and every layer when field guards share empty sockets", () => {
+  const suit = {
+    body: "male",
+    hair: { profile: "hair-parted", color: "black" },
+    parts: ["pants", "boots", "court-tailcoat", "neck-wrap", "gloves"],
+    attachments: [
+      {
+        socket: "Head",
+        profile: "smooth-face-mask",
+        color: "black",
+        secondary: "gold",
+      },
+    ],
+  } as const;
+  expect(fitsCombatOutfit(suit)).toBe(true);
+  const uncovered = { ...suit, attachments: [] };
+  expect(fitsCombatOutfit(uncovered)).toBe(false);
+  expect(
+    fitsCombatOutfit({ ...uncovered, hair: { profile: "hair-wavy", color: "black" } }),
+  ).toBe(true);
+  expect(fitsCombatOutfit({ ...suit, parts: suit.parts.slice(0, -1) })).toBe(false);
+  expect(fitsCombatOutfit({ ...suit, parts: [...suit.parts, "scarf"] })).toBe(false);
+  expect(fitsCombatOutfit({ ...suit, body: "female" })).toBe(false);
+  expect(fitsCombatOutfit(suit, "throw")).toBe(false);
+  expect(fitsCombatOutfit(suit, "drawn")).toBe(false);
+});
+
 it("requires the complete exam tunic, face wrap and belt through an unarmed fall", () => {
   const look = {
     body: "male",

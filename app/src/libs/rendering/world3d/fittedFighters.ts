@@ -183,6 +183,15 @@ export const equippedJabGuard = (
 // Exact uniform geometry is required for every pose, including the fall.
 // Registered guards with a different grip keep their own combat motions.
 const fieldUniforms = new Set([
+  "male|body:body|head:head-hard|legs:panelled-field-trousers|feet:open-toe-training-sandals|HAND:gloves|FACE:smooth-face-mask|HEAD:headband-tied|CHEST:field-wrap-top",
+  "male|body:body|head:head-hard|hair:hairstyle-8ce97878bc|legs:trousers-21e129b314|feet:sandals|CHEST:tunic-08a834ade5|bandana:bandana|BELT:sash",
+  "male|body:body|head:head-soft|hair:hair-short|legs:field-wrap-trousers|feet:boots|CHEST:long-sleeved-field-wrap|HEAD:hood|SHOULDERS:field-shoulder-guards|FOREARMS:armarmour|BELT:field-sash-pouch|SHINS:bound-shin-guards|ITEM_1:scribe-kit",
+  "male|body:body|head:head-hard|legs:loose-field-trousers|feet:boots|CHEST:long-sleeved-field-wrap|HEAD:rounded-hood|FACE:mask|NECK:neck-wrap|HANDS:gloves",
+  "male|body:body|head:head-hard|legs:loose-training-trousers|feet:boots|hair:hair-windswept|CHEST:tunic-43ca6c36b9|HEAD:headband-tied|NECKLACE:low-neck-wrap|ARMS:cloth-wrist-wraps",
+  "male|body:body|head:head-soft|hair:hair-wavy|legs:pants|feet:boots|CHEST:court-coat|HAND:gloves|NECK:neck-wrap",
+  "male|body:body|head:head-soft|hair:hair-parted|legs:pants|feet:boots|CHEST:court-coat|HAND:gloves|NECK:neck-wrap|FACE:smooth-face-mask",
+  "male|body:body|head:skeletal-visage|legs:pants|feet:boots|HAND:gloves|CHEST:court-coat|NECKLACE:neck-wrap|SHOULDERS:field-shoulder-guards",
+  "male|body:body|head:head-soft|hair:hair-short|legs:pants|feet:boots|CHEST:court-coat|HEAD:headwear-6f101bada9|FACE:smooth-face-mask|HAND:gloves",
   "male|body:shadow-body|head:shadow-head|legs:pants|feet:shoes-253094259c|BACK:long-field-scarf|NECK:low-neck-wrap|HEAD:rounded-hood|CHEST:lapped-guard-cuirass|SHOULDERS:field-shoulder-guards|ARMS:wrapped-forearm-plates|HANDS:gloves-564c192a68|FACE:ridged-guard-visor|SHINS:rounded-knee-greaves|WAIST:ragged-guard-sash",
   "male|body:body|head:head-hard|legs:loose-training-trousers|feet:boots|HAND:gloves|hair:hair-low-knot|CHEST:tidebound-travel-coat|HEAD:hood|FACE:mask|NECK:neck-wrap|SHOULDERS:field-shoulder-guards|FOREARMS:wrapped-forearm-plates|SASH:hanging-side-sash|SHINS:bound-shin-guards",
   "male|body:body|head:head-hard|legs:pants|feet:boots|CHEST:tidebound-travel-coat|HEAD:rounded-hood|NECK:low-neck-wrap|FACE:mask|EYES:glowing-eyes|HAND:gloves|FOREARMS:padded-forearm-plates|SHINS:bound-shin-guards|HAND_1:wayfinder-compass-spike-kit",
