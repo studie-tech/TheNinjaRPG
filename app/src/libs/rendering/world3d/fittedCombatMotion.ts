@@ -562,9 +562,18 @@ const prepareBlade = (
       ...look,
       patrol,
       attachments: carried
-        ? items.map((item): typeof item =>
-            item === carried ? { ...carried, socket: "RightHand" } : item,
-          )
+        ? items.map((item): typeof item => {
+            if (item === carried) return { ...carried, socket: "RightHand" };
+            // Keep the bow on its outer strap as the curved blade comes free.
+            if (
+              !male &&
+              profile === "katana" &&
+              item === spare &&
+              item.profile === "bow"
+            )
+              return { ...item, socket: "RightStow" };
+            return item;
+          })
         : drawFittedBlade(items, clip),
     },
     seconds: contactFrame / 120,

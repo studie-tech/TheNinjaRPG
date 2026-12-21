@@ -1861,7 +1861,15 @@ export const fitsCombatOutfit = (
     }
     if (motion === "drawn" && socket === "LeftStow") {
       const primary = attachments?.find((item) => item.socket === "RightStow");
-      if (spare || !primary || !fitsBladePair(body, primary.profile, profile))
+      if (
+        spare ||
+        !primary ||
+        (body === "female" &&
+          skirt &&
+          primary.profile === "katana" &&
+          profile === "katana") ||
+        !fitsBladePair(body, primary.profile, profile)
+      )
         return false;
       spare = true;
       continue;

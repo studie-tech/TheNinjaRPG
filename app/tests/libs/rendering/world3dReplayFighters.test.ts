@@ -1157,6 +1157,7 @@ it("draws the axe only for a measured slash against a fitted player", () => {
   for (const actor of [
     equipped("male"),
     equipped("male", spare),
+    equipped("male", { ...spare, profile: "dagger" }),
     equipped("female", spare),
   ]) {
     const resting = { ...actor, spriteAction: undefined };
@@ -1193,7 +1194,7 @@ it("draws the axe only for a measured slash against a fitted player", () => {
     }),
     equipped("male", { slot: "ITEM_2", profile: "shield", color: "blue" }),
     equipped("male", spare, { slot: "WAIST", profile: "skirt", color: "black" }),
-    equipped("male", { ...spare, profile: "dagger" }),
+    equipped("female", { ...spare, profile: "dagger" }),
     equipped("male", { ...spare, mirror: false }),
   ]) {
     expect(liveFighterActions(actor, [actor, guard])).toBeUndefined();
@@ -1578,6 +1579,7 @@ it("keeps a spare on its strap when the main sword draws in battle", () => {
         body === "male" ||
         profile === "axe" ||
         profile === "katana" ||
+        profile === "whip" ||
         profile === "paired-daggers";
       const plan = liveFighterActions(actor, [actor, guard]);
       expect(plan?.bladeTargets?.has(guard.userId) ?? false).toBe(eligible);
@@ -1591,6 +1593,58 @@ it("keeps a spare on its strap when the main sword draws in battle", () => {
       }
     }
   }
+});
+
+it("keeps compact spares and the high crown clear when both players draw", () => {
+  const { wield } = bladeDuel();
+  const opening = wield("katana").spriteAppearance!;
+  const reply = wield("sword").spriteAppearance!;
+  for (const profile of ["whip", "sickle", "paired-daggers", "katana", "bow"]) {
+    const outfit: SpriteAppearance = {
+      ...reply,
+      body: "male",
+      layers: [
+        ...reply.layers,
+        { slot: "HEAD", profile: "crown", color: "gold" },
+        { slot: "HAND_2", profile, mirror: true, color: "gray" },
+      ],
+    };
+    expect(primaryBlade(outfit, "battle")).toBe("sword");
+    expect(primaryBlade(outfit, "ambush")).toBeUndefined();
+    const compact = profile !== "katana" && profile !== "bow";
+    expect(supportsBladeDuel(opening, outfit)).toBe(compact);
+    expect(supportsBladeDuel(outfit, opening)).toBe(compact);
+    expect(supportsBladeDuel(opening, { ...outfit, body: "female" })).toBe(false);
+  }
+});
+
+it.each([
+  ["female", "katana", "bow"],
+  ["female", "katana", "katana"],
+  ["male", "katana", "club"],
+  ["male", "axe", "whip"],
+  ["male", "dagger", "bow"],
+  ["female", "dagger", "hachiwara"],
+] as const)("checks the %s %s draw with a spare %s", (body, primary, profile) => {
+  const { guard, wield } = bladeDuel();
+  const fighter = wield(primary);
+  const base = fighter.spriteAppearance!;
+  const outfit: SpriteAppearance = {
+    ...base,
+    body,
+    layers: [...base.layers, { slot: "HAND_2", profile, mirror: true, color: "gray" }],
+  };
+  const attacker = { ...fighter, spriteAppearance: outfit };
+  expect(
+    liveFighterActions(attacker, [attacker, guard])?.bladeTargets?.has(guard.userId),
+  ).toBe(true);
+  expect(primaryBlade(outfit, "ambush")).toBeUndefined();
+  expect(
+    primaryBlade(
+      { ...outfit, layers: [...outfit.layers, { ...outfit.layers.at(-1)! }] },
+      "battle",
+    ),
+  ).toBeUndefined();
 });
 
 it("keeps both forearm guards below a high cut through a jab reply", () => {
@@ -1801,10 +1855,12 @@ it("pairs drawn blades for a two-player replay through the final blow", () => {
     expect(replayFighterActions(exchange(equipped)).size).toBe(2);
     expect(replayFighterActions([frame(a, equipped)]).size).toBe(0);
   }
+  const crowned = protectedGuard({ slot: "HEAD", profile: "crown", color: "gold" });
+  expect(replayFighterActions(exchange(crowned)).size).toBe(2);
+  expect(replayFighterActions([frame(a, crowned)]).size).toBe(0);
   for (const extra of [
     { slot: "HAND_2", profile: "sword", mirror: true, color: "gray" },
     { slot: "HEAD", profile: "helmet-horned", color: "silver" },
-    { slot: "HEAD", profile: "crown", color: "gold" },
   ] as const) {
     expect(replayFighterActions(exchange(protectedGuard(extra))).size).toBe(0);
   }

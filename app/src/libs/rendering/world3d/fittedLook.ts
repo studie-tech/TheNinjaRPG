@@ -657,6 +657,7 @@ const loadFittedLook = async (
         combatHeight &&
         (socketItem.socket === "LeftStow" || socketItem.socket === "RightStow") &&
         (isFlatCarry(socketItem.profile) ||
+          (drawn?.profile === "katana" && socketItem.profile === "club") ||
           (throws && socketItem.profile === "flail") ||
           (stowedGear &&
             (isLongCarry(socketItem.profile) ||
@@ -746,6 +747,14 @@ const loadFittedLook = async (
           socketItem.profile === "sickle"
         )
           item.mesh.position.z += 0.002;
+        // Clear the drawn blade as it swings back past the left grip on a walk.
+        if (
+          body === "female" &&
+          drawn?.profile === "katana" &&
+          socketItem.socket === "LeftStow" &&
+          socketItem.profile === "katana"
+        )
+          item.mesh.position.y += 0.016;
         releases.push(
           bindCombatSheath(
             item.mesh,
