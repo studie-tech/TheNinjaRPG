@@ -461,6 +461,79 @@ it.each([
   },
 );
 
+it.each([
+  ["crate", 1.65, 1.7],
+  ["pond", -1.05, -1],
+  ["camp edge", 7.65, 7.7],
+] as const)(
+  "stops a close dagger backstep at the %s and releases on the original spot",
+  async (_obstacle, x, limit) => {
+    const { scene, player, state, view, frame } = await mountCamp(true, "dagger");
+    try {
+      if (_obstacle === "camp edge") state.level.blocks = [];
+      const target = state.guards[0]!;
+      state.hero.x = x;
+      state.hero.y = 0;
+      target.x = x - 0.45;
+      target.y = 0;
+      target.fx = -1;
+      target.fy = 0;
+      target.stunUntil = 100;
+      view.pending = 0;
+      const root = player.root.parent!;
+      frame(100);
+      const ticks = Math.round(SB_HERO.takedownSeconds / SB_TICK_SECONDS);
+      for (let i = 0; i <= ticks; i++) {
+        stepSb(state);
+        frame(200 + i * SB_TICK_SECONDS * 1000);
+        expect(root.position.x).toBeLessThanOrEqual(limit);
+        expect(root.position.z).toBeCloseTo(0);
+        if (i === ticks / 2) {
+          expect(root.position.x).toBeCloseTo(limit);
+          expect(player.render).toHaveBeenLastCalledWith(
+            "slash",
+            expect.closeTo(0.4 * 1.47),
+            false,
+            undefined,
+          );
+        }
+        expect(state.hero.x).toBe(x);
+        expect(target.x).toBe(x - 0.45);
+      }
+      expect(root.position.x).toBeCloseTo(x);
+    } finally {
+      scene.dispose();
+    }
+  },
+);
+
+it("sweeps the body along the strike through round obstacles and past corners", () => {
+  const block = {
+    kind: "crate",
+    x: 0,
+    y: 0,
+    hw: 0.42,
+    hh: 0.42,
+    round: false,
+  } as const;
+  const sweep = (round: boolean, y: number) =>
+    presentation.silentBladeRayReach(
+      [{ ...block, round }],
+      [],
+      -1,
+      y,
+      1,
+      0,
+      2,
+      SB_HERO.radius,
+    );
+  expect(sweep(true, 0)).toBeCloseTo(1 - block.hw - SB_HERO.radius);
+  expect(sweep(false, 0.6)).toBeCloseTo(
+    1 - block.hw - Math.sqrt(SB_HERO.radius ** 2 - (0.6 - block.hh) ** 2),
+  );
+  expect(sweep(false, 0.73)).toBe(2);
+});
+
 it.each([4, 0, -1])(
   "synchronizes a takedown and releases into direction %i without a new input",
   async (move) => {
