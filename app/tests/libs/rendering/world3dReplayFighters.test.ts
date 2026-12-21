@@ -1456,6 +1456,48 @@ it("keeps the forward knife and shoulder strap out of the opposing cut", () => {
     expect(supportsBladeDuel(grip(profile), high)).toBe(false);
 });
 
+it("keeps the mirror and spare axe clear through a cut and its reply", () => {
+  const { guard, wield } = bladeDuel();
+  const sword = wield("sword").spriteAppearance!;
+  const mirror = {
+    slot: "ITEM_1",
+    profile: "weapon-f08fab6aa1",
+    color: "silver",
+  } as const;
+  const axe = { slot: "HAND_2", profile: "axe", mirror: true, color: "gray" } as const;
+  for (const profile of ["fan", "sickle", "sword", "katana"] as const) {
+    const first = wield(profile);
+    const grip = { ...first.spriteAppearance!, body: "male" as const };
+    const low = profile === "fan" || profile === "sickle";
+    const target = {
+      ...sword,
+      body: "male" as const,
+      layers: [...sword.layers, low ? mirror : axe],
+    };
+    const actor = { ...first, spriteAppearance: grip };
+    const defender = { ...guard, spriteAppearance: target };
+    const reply = {
+      ...defender,
+      spriteAction: { ...cue("slash"), id: "return", longitude: 0 },
+    };
+    expect(outsideCut(grip, target)?.lateral).toBeGreaterThan(0);
+    expect(supportsBladeDuel(target, grip)).toBe(true);
+    expect(supportsBladeDuel({ ...grip, body: "female" }, target)).toBe(false);
+    const replay = replayFighterActions([
+      frame(actor, defender),
+      frame({ ...actor, curHealth: actor.curHealth - 1 }, reply),
+    ]);
+    expect(replay.get(actor.userId)?.bladeTargets?.get(defender.userId)).toBe("fitted");
+    expect(replay.get(defender.userId)?.bladeTargets?.get(actor.userId)).toBe("fitted");
+    if (low) {
+      expect(bladeGuardMode(target, profile)).toBeUndefined();
+      const long = { ...grip, layers: [...grip.layers, { ...axe, profile: "katana" }] };
+      expect(supportsBladeDuel(long, target)).toBe(false);
+      expect(supportsBladeDuel(grip, { ...target, body: "female" })).toBe(false);
+    }
+  }
+});
+
 it("keeps broad spares on the open shoulder through both draws", () => {
   const { guard, wield } = bladeDuel();
   const base = wield("katana").spriteAppearance!;

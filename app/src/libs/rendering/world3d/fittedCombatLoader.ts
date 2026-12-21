@@ -760,8 +760,36 @@ const outsideCuts = {
 // These grips open across the same shoulder as a long sheath.
 const broadSpare = (profile: string) => profile === "fan" || profile === "club";
 
+// The fan turns inside the mirror's rim. Catch the sickle at the upper
+// arm before the defender's wrist crosses the hook.
+const mirrorCuts = {
+  fan: { seconds: 63 / 120, distance: 0.99, lateral: 0.02 },
+  sickle: { seconds: 53 / 120, distance: 0.815, lateral: 0.49 },
+} as const;
+
+// Meet the shoulder before the strapped axe sweeps across the edge.
+const axeSpareCuts = {
+  sword: { seconds: 62 / 120, distance: 1.305, lateral: 0.515 },
+  katana: { seconds: 62 / 120, distance: 1.31, lateral: 0.545 },
+} as const;
+
 export const outsideCut = (attacker: SpriteAppearance, guard: SpriteAppearance) => {
   const grip = primaryBlade(attacker, "battle");
+  if (
+    (grip === "sickle" || grip === "fan") &&
+    attacker.body === "male" &&
+    guard.body === "male" &&
+    guard.layers.some(({ profile }) => profile === "weapon-f08fab6aa1")
+  )
+    return mirrorCuts[grip];
+  if (
+    (grip === "sword" || grip === "katana") &&
+    attacker.body === "male" &&
+    guard.body === "male" &&
+    guard.layers.some(({ slot, profile }) => slot === "HAND_2" && profile === "axe") &&
+    primaryBlade(guard, "battle")
+  )
+    return axeSpareCuts[grip];
   if (
     (grip === "sword" || grip === "katana") &&
     guard.layers.some(
@@ -795,7 +823,12 @@ const compatibleGrips = (first: BattleBlade, second: BattleBlade) =>
   ) &&
   !(second === "paired-daggers" && first === "sickle");
 
-const clearsSpare = (guard: SpriteAppearance, incoming: BattleBlade, drawn: boolean) =>
+const clearsSpare = (
+  guard: SpriteAppearance,
+  incoming: BattleBlade,
+  drawn: boolean,
+  attacker?: SpriteAppearance,
+) =>
   guard.layers.every(({ slot, profile }) => {
     if (slot !== "HAND_2" || profile === "gloves" || profile === "armarmour")
       return true;
@@ -816,7 +849,12 @@ const clearsSpare = (guard: SpriteAppearance, incoming: BattleBlade, drawn: bool
       );
     }
     if ((incoming === "sword" || incoming === "katana") && shoulderSpare(profile))
-      return profile !== "axe" || !drawn || guard.body === "female";
+      return (
+        profile !== "axe" ||
+        !drawn ||
+        guard.body === "female" ||
+        attacker?.body === "male"
+      );
     // Short spares sit below the long cut once the right shoulder opens.
     return (
       incoming === "dagger" ||
@@ -949,7 +987,7 @@ const clearsDrawnGuard = (
   incoming: BattleBlade,
   attacker?: SpriteAppearance,
 ) =>
-  clearsSpare(guard, incoming, true) &&
+  clearsSpare(guard, incoming, true, attacker) &&
   // The raised hood can cross either edge in an exchange over the shoulder.
   !(
     needsShoulderCheck(guard, incoming) &&
@@ -958,9 +996,16 @@ const clearsDrawnGuard = (
   !guard.layers.some(
     ({ slot, profile }) =>
       profile === "long-sleeved-field-wrap" ||
-      // The hook and open fan pass behind the mirror on the leading arm.
-      ((incoming === "sickle" || incoming === "fan") &&
-        profile === "weapon-f08fab6aa1") ||
+      // The inside line needs a drawn guard and a clear return over the
+      // shoulder. A long katana strap can still catch the answering cut.
+      (profile === "weapon-f08fab6aa1" &&
+        (incoming === "sickle" || incoming === "fan") &&
+        (guard.body !== "male" ||
+          attacker?.body !== "male" ||
+          hasRaisedHood(attacker) ||
+          attacker.layers.some(
+            (item) => item.slot === "HAND_2" && item.profile === "katana",
+          ))) ||
       (!(
         (guard.body === "male" && profile === "crown") ||
         // An equipped scarf follows the chest as part of the fitted collar.
