@@ -1643,36 +1643,8 @@
     {
       "idx": 235,
       "version": "5",
-      "when": 1797945069438,
-      "tag": "0235_aberrant_boomer",
-      "breakpoints": false
-    },
-    {
-      "idx": 236,
-      "version": "5",
-      "when": 1798459888604,
-      "tag": "0236_pale_ironclad",
-      "breakpoints": false
-    },
-    {
-      "idx": 237,
-      "version": "5",
-      "when": 1798566588218,
-      "tag": "0237_clammy_black_queen",
-      "breakpoints": false
-    },
-    {
-      "idx": 238,
-      "version": "5",
-      "when": 1798615404474,
-      "tag": "0238_loud_photon",
-      "breakpoints": false
-    },
-    {
-      "idx": 239,
-      "version": "5",
-      "when": 1798630270359,
-      "tag": "0239_late_sue_storm",
+      "when": 1797972509121,
+      "tag": "0235_heavy_supreme_intelligence",
       "breakpoints": false
     }
   ]
