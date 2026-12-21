@@ -31,6 +31,7 @@ import actions from "@/libs/rendering/world3d/fittedCasters.json";
 import {
   fitsBladePair,
   isBladeUniform,
+  isPlateGuard,
 } from "@/libs/rendering/world3d/fittedCombatLoader";
 import falls from "@/libs/rendering/world3d/fittedFalls.json";
 import spacing from "@/libs/rendering/world3d/fittedGuardSpacing.json";
@@ -85,12 +86,15 @@ export const createFittedCombatMotion = async ({
     blade?.profile === "streamered-leaf-spear" ||
     blade?.profile === "ice-cleaver" ||
     blade?.profile === "ice-katana" ||
+    blade?.profile === "great-katana" ||
     blade?.profile === "paired-katana" ||
     blade?.clip === "Thrust" ||
     patrol ||
-    (blade?.profile === "sword" && look.parts.some(isBladeUniform)) ||
+    (blade?.profile === "sword" &&
+      (look.parts.some(isBladeUniform) || isPlateGuard(look.parts))) ||
     (blade?.profile === "katana" &&
-      (look.parts.includes("duelist-tails") ||
+      (look.attachments?.some(({ profile }) => profile === "cross-visor") ||
+        look.parts.includes("duelist-tails") ||
         look.parts.includes("backwear-a82035900a") ||
         look.parts.includes("skirt") ||
         look.parts.includes("ragged-guard-sash") ||
@@ -525,7 +529,11 @@ const prepareBlade = (
   );
   const spare = items.find((item) => item.socket === "LeftStow");
   const male = look.body === "male";
-  const field = male && !patrol && !look.crowdWeapon && look.parts.some(isBladeUniform);
+  const field =
+    male &&
+    !patrol &&
+    !look.crowdWeapon &&
+    (look.parts.some(isBladeUniform) || isPlateGuard(look.parts));
   const primary = items.filter(
     (item) =>
       item !== mirror &&
@@ -569,7 +577,8 @@ const prepareBlade = (
           grip.profile === "katana" ||
           (male &&
             !patrol &&
-            (grip.profile === "streamered-leaf-spear" ||
+            (grip.profile === "great-katana" ||
+              grip.profile === "streamered-leaf-spear" ||
               grip.profile === "ice-cleaver" ||
               grip.profile === "ice-katana" ||
               grip.profile === "paired-katana")))))
@@ -650,19 +659,22 @@ const prepareBlade = (
     seconds: contactFrame / 120,
     // Side-step around the leading wrist. A canted knife clears the hood
     // and thigh but reaches the guard slightly outside the centre line.
-    step: pair
-      ? male
-        ? { male: 0.06, female: 0.1 }
-        : { male: 0.105, female: 0.09 }
-      : profile === "ice-cleaver"
-        ? { male: 0.065, female: 0.125 }
-        : fan && male
-          ? { male: 0.06, female: 0.09 }
-          : sickle || fan
-            ? { female: 0.09 }
-            : field && !sword
-              ? { male: 0.055, female: 0.07 }
-              : undefined,
+    step:
+      profile === "dagger" && look.parts.includes("student-wrap-top")
+        ? { female: 0.025 }
+        : pair
+          ? male
+            ? { male: 0.06, female: 0.1 }
+            : { male: 0.105, female: 0.09 }
+          : profile === "ice-cleaver"
+            ? { male: 0.065, female: 0.125 }
+            : fan && male
+              ? { male: 0.06, female: 0.09 }
+              : sickle || fan
+                ? { female: 0.09 }
+                : field && !sword
+                  ? { male: 0.055, female: 0.07 }
+                  : undefined,
     // The short head crosses the leading arm at a different depth on each guard.
     distance: (guard?: CharacterBody, cycle = 0) => {
       // The short cut follows the moving arm, including the turn back into guard.

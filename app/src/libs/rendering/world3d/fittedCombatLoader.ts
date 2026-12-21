@@ -481,6 +481,10 @@ export const fitsBladePair = (
 // These uniforms use fitted boots or sandals specific to their coat.
 // Check the complete assembly after the layers and sockets resolve.
 export const duelistCoats = ["long-sleeved-field-coat", "brawler-wrap-tunic"] as const;
+export const isPlateGuard = (parts: readonly string[]) =>
+  parts.includes("plate") &&
+  parts.includes("ragged-guard-sash") &&
+  parts.includes("footarmour");
 export const isBladeUniform = (profile: string) =>
   duelistCoats.some((coat) => coat === profile) ||
   profile === "tunic-aad010a02b" ||
@@ -618,19 +622,35 @@ export const primaryBlade = (
   if (
     encounter &&
     scene === "battle" &&
-    appearance.body === "male" &&
     grip &&
     !grip.mirror &&
     hasFittedBody(appearance) &&
-    layers.some(({ slot, profile }) => slot === "CHEST" && isBladeUniform(profile)) &&
+    layers.some(
+      ({ slot, profile }) =>
+        slot === "CHEST" &&
+        (appearance.body === "male"
+          ? isBladeUniform(profile) ||
+            (profile === "plate" &&
+              (grip.profile === "sword" || grip.profile === "great-katana") &&
+              layers.some((p) => p.profile === "ragged-guard-sash"))
+          : profile === "student-wrap-top" && grip.profile === "dagger"),
+    ) &&
     !layers.some((part) => part !== grip && part.slot === "HAND_1")
   ) {
     if (
       !spare &&
-      (grip.profile === "paired-katana" ||
+      (grip.profile === "great-katana" ||
+        grip.profile === "paired-katana" ||
         grip.profile === "sword" ||
         grip.profile === "katana" ||
         grip.profile === "dagger")
+    )
+      return grip.profile;
+    if (
+      grip.profile === "sword" &&
+      spare?.mirror &&
+      spare.profile === "shield" &&
+      !layers.some((part) => part !== spare && part.slot === "HAND_2")
     )
       return grip.profile;
     if (

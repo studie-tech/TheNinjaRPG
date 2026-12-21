@@ -607,6 +607,25 @@ const fitClothing = (
   // The right wrist braces against the upper tabard before sliding past the open hem.
   if (cinch === "watch") {
     const pos = geometry.getAttribute("position");
+    // Gather the cloak between the pauldrons so the rising arm passes beside it.
+    const cape = layerRanges["ragged-serpent-cloak"];
+    if (
+      cape &&
+      (layerRanges["field-shoulder-guards"] || layerRanges["lacquer-pauldrons"])
+    )
+      for (let i = cape.start; i < cape.start + cape.count; i++) {
+        const y = pos.getY(i),
+          x = pos.getX(i);
+        const gather = Math.max(0, 1 - Math.abs(y - 0.745) / 0.105);
+        pos.setX(i, x * (1 - 0.5 * gather));
+      }
+    // Seat the buckle inside the armoured glove as the forearm drops.
+    const guardBelt = layerRanges.belt;
+    if (guardBelt && layerRanges["gloves-9c4435c2dd"])
+      for (let i = guardBelt.start; i < guardBelt.start + guardBelt.count; i++) {
+        const x = pos.getX(i);
+        if (x < -0.06) pos.setX(i, x + (-0.06 - x) * 0.33);
+      }
     const train = layerRanges["duelist-tails"];
     if (train) {
       const joints = geometry.getAttribute("skinIndex"),

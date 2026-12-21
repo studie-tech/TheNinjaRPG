@@ -232,6 +232,12 @@ const fitsFieldUniform = (signature: string, blade?: PrimaryBlade) =>
     (!blade || blade === "sword" || blade === "katana" || blade === "axe"));
 
 const encounterUniforms = new Set([
+  "female|body:body|head:head-soft|hair:hairstyle-0f0698794a|legs:loose-training-trousers|feet:open-toe-training-sandals|CHEST:student-wrap-top|HEAD:hood|BACK:cloak|HAND_1:dagger|BELT:sash",
+  "male|body:body|head:head-hard|legs:loose-field-trousers|feet:boots|CHEST:long-sleeved-field-wrap|HEAD:rounded-hood|FACE:mask|NECK:neck-wrap|HANDS:gloves|HAND_1:katana",
+  "male|body:body|head:head-hard|legs:pants|feet:boots|CHEST:tunic-499b33e637|LEGS:trousers-dc67cb83f6|FEET:shoes-731f9d5ace|HAND:gloves-9c4435c2dd|SHOULDERS:shoulders-90ddb9d770|HEAD:headwear-1477253d20|FACE:hood-sack|HAND_1:great-katana|BELT:belt",
+  "male|body:body|head:head-hard|legs:loose-training-trousers|feet:footarmour|HAND:gloves|CHEST:plate|SHOULDERS:field-shoulder-guards|FOREARMS:armarmour|SHINS:legarmour|HEAD:headwear-6c7ff7217b|BACK:ragged-serpent-cloak|SASH:ragged-guard-sash|HAND_1:sword|HAND_2:shield*|FACE:smooth-face-mask",
+  "male|body:body|head:head-hard|legs:panelled-field-trousers|feet:footarmour|HAND:gloves|FACE:smooth-face-mask|HEAD:headband-tied|CHEST:plate|WAIST:ragged-guard-sash|HAND_1:great-katana",
+  "male|body:body|head:head-soft|hair:hair-low-knot|legs:field-wrap-trousers|feet:boots|CHEST:sleeved-segmented-cuirass|HEAD:headwear-67c0b038be|SHOULDERS:field-shoulder-guards|FOREARMS:armarmour|BACK:ragged-serpent-cloak|SASH:hanging-side-sash|HAND_1:katana",
   "male|body:body|head:head-hard|hair:hair-short|legs:pants|feet:boots|CHEST:tunic-aad010a02b|HEAD:hood|FACE:mask|BELT:sash|BACK:backwear-a82035900a|HAND_1:katana",
   "male|body:body|head:head-hard|hair:hairstyle-8ce97878bc|legs:pants|feet:boots|CHEST:tunic-499b33e637|LEGS:trousers-dc67cb83f6|HAND:gloves-25562ed69d|SHOULDERS:shoulders-41990342d7|FACE:facewear-17ed62eb8d|NECKLACE:neck-wrap|BELT:sash|HAND_1:dagger",
   "male|body:body|head:head-soft|hair:hair-low-knot|legs:field-wrap-trousers|feet:boots|CHEST:long-sleeved-field-wrap|HEAD:hood|FACE:mask|MANTLE:frayed-shoulder-mantle|SASH:ragged-guard-sash|HAND_1:katana",

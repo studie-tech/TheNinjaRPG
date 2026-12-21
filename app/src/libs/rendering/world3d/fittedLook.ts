@@ -46,6 +46,7 @@ import {
   isFieldGuardCoat,
   isFlatCarry,
   isLongCarry,
+  isPlateGuard,
   isVolleyPole,
   wearsGuardArmour,
 } from "@/libs/rendering/world3d/fittedCombatLoader";
@@ -425,12 +426,13 @@ const loadFittedLook = async (
       (stowedGear &&
         (slots.some(isFieldGuardCoat) ||
           (!throwMounts && wearsGuardArmour(body, slots, attachments)))) ||
-      (body === "male" &&
-        !!combatHeight &&
+      (!!combatHeight &&
         !!drawn &&
         !patrol &&
         !crowdWeapon &&
-        slots.some(isBladeUniform));
+        (body === "male"
+          ? slots.some(isBladeUniform) || isPlateGuard(slots)
+          : slots.includes("student-wrap-top")));
     const fieldScarf =
       drawn?.profile === "ice-cleaver" ||
       (watch && attachments?.some(({ profile }) => profile === "long-field-scarf"));
@@ -1039,7 +1041,12 @@ const loadFittedLook = async (
         if (part === "skirt" && !beltDagger) continue;
         // The flexible sash settles over the cape. Only rigid layers can
         // support the wearer, independently of the preceding frame.
-        if (part === "ragged-guard-sash" && drawn?.profile === "ice-katana") continue;
+        if (
+          part === "ragged-guard-sash" &&
+          (drawn?.profile === "ice-katana" ||
+            (watch && slots.includes("ragged-serpent-cloak")))
+        )
+          continue;
         const layer = outfit.layerRanges[part];
         if (!layer) continue;
         // A shorter cut can omit the cuff or belt. Its indices must never
@@ -1162,10 +1169,15 @@ export const createFittedLook = async (
           ranges["crosswind-stole"] ??
           ranges["plain-travel-cloak"])
         : visible.watch
-          ? (ranges["ragged-serpent-cloak"] ?? ranges["backwear-a82035900a"])
+          ? (ranges["ragged-serpent-cloak"] ??
+            ranges["backwear-a82035900a"] ??
+            ranges.cloak)
           : crowdCloak();
     const sash =
-      visible.grip === "ice-katana" ? ranges["ragged-guard-sash"] : undefined;
+      visible.grip === "ice-katana" ||
+      (visible.watch && !!ranges["ragged-serpent-cloak"])
+        ? ranges["ragged-guard-sash"]
+        : undefined;
     const skirt = look.patrol
       ? (ranges.robe ?? ranges["wind-robe"])
       : visible.robeVolley

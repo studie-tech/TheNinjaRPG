@@ -11,6 +11,7 @@ import {
   isFieldGuardCoat,
   isFlatCarry,
   isLongCarry,
+  isPlateGuard,
   isVolleyPole,
   kunaiProfile,
   shirtBeards,
@@ -1543,6 +1544,76 @@ const fieldGuards: [string, CarrierFit][] = [
 ];
 
 const bladeGuards: [string, CarrierFit][] = [
+  [
+    kit("RightStow:dagger"),
+    {
+      body: "female",
+      hair: null,
+      parts: [
+        "loose-training-trousers",
+        "open-toe-training-sandals",
+        "sash",
+        "student-wrap-top",
+        "cloak",
+      ],
+      head: ["lynx-cowl"],
+    },
+  ],
+  fieldGuard(
+    ["loose-field-trousers", "boots", "long-sleeved-field-wrap", "neck-wrap", "gloves"],
+    null,
+    ["cross-visor"],
+    kit("RightStow:katana"),
+  ),
+  fieldGuard(
+    [
+      "shoes-731f9d5ace",
+      "panelled-field-trousers",
+      "belt",
+      "tunic-499b33e637",
+      "lacquer-pauldrons",
+      "gloves-9c4435c2dd",
+    ],
+    null,
+    ["headwear-1477253d20", "hood-sack"],
+    kit("RightStow:great-katana"),
+  ),
+  fieldGuard(
+    [
+      "loose-training-trousers",
+      "legarmour",
+      "footarmour",
+      "plate",
+      "armarmour",
+      "field-shoulder-guards",
+      "ragged-guard-sash",
+      "ragged-serpent-cloak",
+      "gloves",
+    ],
+    null,
+    ["headwear-6c7ff7217b", "smooth-face-mask"],
+    kit("RightStow:sword", "RightForeArm:shield"),
+  ),
+  fieldGuard(
+    ["panelled-field-trousers", "footarmour", "plate", "ragged-guard-sash", "gloves"],
+    null,
+    ["blade-helm"],
+    kit("RightStow:great-katana"),
+  ),
+  fieldGuard(
+    [
+      "field-wrap-trousers",
+      "boots",
+      "sleeved-segmented-cuirass",
+      "armarmour",
+      "lacquer-pauldrons",
+      "hanging-side-sash",
+      "ragged-serpent-cloak",
+    ],
+    null,
+    ["headwear-67c0b038be"],
+    kit("RightStow:katana"),
+  ),
   fieldGuard(
     ["pants", "sash", "boots", "tunic-aad010a02b", "backwear-a82035900a"],
     null,
@@ -1899,6 +1970,8 @@ export const fitsCombatOutfit = (
   const drawnField =
     motion === "drawn" &&
     (parts.some(isBladeUniform) ||
+      isPlateGuard(parts) ||
+      (body === "female" && parts.includes("student-wrap-top")) ||
       attachments?.some((p) => p.profile === "ice-katana"));
   if (
     drawnField ||
