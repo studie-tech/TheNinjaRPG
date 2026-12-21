@@ -77,6 +77,7 @@ export const updateRewards = async (info: {
   rewards: GetRewardResult;
   /** Optional audit context for immediate quest payouts and frozen reward offers. */
   questId?: string;
+  getMaterialQuestId?: (itemId: string) => string | undefined;
   referenceId?: string;
   itemRolls?: RewardItemRoll[];
   /** A tracked debit sharing this reward's receipt transaction, even if no items drop. */
@@ -280,7 +281,7 @@ export const updateRewards = async (info: {
           ...context,
           itemId,
           kind,
-          questId: questId ?? context.questId,
+          questId: questId ?? context.questId ?? info.getMaterialQuestId?.(itemId),
           quantity: Math.max(1, Math.floor(entry.quantity ?? 1)),
           roll,
           chance: roll === null ? null : (entry.number ?? 100),

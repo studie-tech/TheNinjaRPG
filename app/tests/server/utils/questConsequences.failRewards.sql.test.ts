@@ -272,6 +272,47 @@ describeWithDatabase("fail_quest objective reward payouts on real SQL", () => {
     },
   );
 
+  it("attributes each material to the failed quests eligible for that roll", async () => {
+    const db = await getTestDatabase();
+    await insertItems(
+      ["a", "b", "shared"].map((id) => ({
+        id,
+        name: id,
+        rarity: "COMMON" as const,
+        canBeGathered: true,
+        trackHistory: true,
+      })),
+    );
+    const ids = ["a", "b"];
+    for (const id of ids) {
+      await insertFailStoryQuest(
+        id,
+        `Gather ${id}`,
+        InstantWinLoseObjective.parse({
+          id: "fail-obj",
+          task: "fail_quest",
+          reward_gathering_items: true,
+          reward_gathering_items_ids: [id, "shared"],
+        }),
+      );
+      await openStoryAttempt(`attempt-${id}`, id);
+    }
+    const { user } = await fetchUpdatedUser({ client: db, userId: playerId });
+    await handleQuestConsequences(
+      db,
+      { ...user!, occupation: "GATHERING" },
+      ids.map((id) => ({ type: "fail_quest", ids: [id], objectiveId: "fail-obj" })),
+      [],
+    );
+    expect(
+      await db.select().from(itemHistory).orderBy(itemHistory.itemId),
+    ).toMatchObject([
+      { itemId: "a", questId: "a" },
+      { itemId: "b", questId: "b" },
+      { itemId: "shared", questId: null },
+    ]);
+  });
+
   it("appends Received notification when handleQuestConsequences closes a rewarded fail_quest", async () => {
     const db = await getTestDatabase();
     await openStoryAttempt("attempt-direct", "story-fail");

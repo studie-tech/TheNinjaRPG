@@ -1027,17 +1027,22 @@ const executeClaimedQuestConsequences = async ({
               }
             }
           }
-          // Rank drops roll once per material after merging the eligible quests.
-          const materialSources = closedRewards.filter(
-            ({ reward }) =>
-              (user.occupation === "HUNTER" && reward.reward_hunter_items) ||
-              (user.occupation === "GATHERING" && reward.reward_gathering_items),
-          );
           const granted = await updateRewards({
             client,
             user,
-            questId:
-              materialSources.length === 1 ? materialSources[0]?.questId : undefined,
+            // Rank drops roll once per material across all eligible quests.
+            getMaterialQuestId: (itemId) => {
+              const sources = closedRewards.filter(({ reward }) => {
+                const ids =
+                  user.occupation === "HUNTER" && reward.reward_hunter_items
+                    ? reward.reward_hunter_items_ids
+                    : user.occupation === "GATHERING" && reward.reward_gathering_items
+                      ? reward.reward_gathering_items_ids
+                      : undefined;
+                return ids && (!ids.length || ids.includes(itemId));
+              });
+              return sources.length === 1 ? sources[0]?.questId : undefined;
+            },
             rewards: failedObjectiveRewards,
             itemRolls,
             reason: "QUEST",
