@@ -77,6 +77,7 @@ export const createFittedCombatMotion = async ({
   // Keep the tip outside the thigh and the loose side panel on impact.
   const upright =
     (blade?.profile === "axe" && !look.crowdWeapon) ||
+    blade?.profile === "sickle" ||
     blade?.profile === "streamered-leaf-spear" ||
     blade?.clip === "Thrust" ||
     patrol ||
@@ -241,6 +242,8 @@ export const createFittedCombatMotion = async ({
       humanBody: look.body,
       drape: fitted.drape,
       bladeDistance: blade && !patrol ? blade.distance : undefined,
+      // Step past the lower guard's lead hand during the close cut.
+      bladeStep: blade?.profile === "sickle" ? { female: 0.09 } : undefined,
       punchContact:
         look.body === "male"
           ? { x: -0.142, y: 0.97, z: 1.069 }
@@ -502,11 +505,13 @@ const prepareBlade = (
   // Take the main-hand grip even when the off hand carries a straight sword.
   const male = look.body === "male";
   const axe = profile === "axe" && !look.crowdWeapon && !patrol;
+  const sickle = profile === "sickle" && !look.crowdWeapon && !patrol;
   const carried =
     grip &&
     ((patrol && isPatrolGrip(grip)) ||
       (isFittedSlashWeapon(grip) &&
         (axe ||
+          sickle ||
           grip.profile === "katana" ||
           (male && !patrol && grip.profile === "streamered-leaf-spear"))))
       ? grip
@@ -527,14 +532,18 @@ const prepareBlade = (
         name !== "idle" &&
         name !== "combat" &&
         name !== "walk" &&
-        name !== "spellcast" &&
+        (sickle || name !== "spellcast") &&
         name !== "hurt" &&
         name !== "die" &&
-        !(!patrol && sword && !axe && name === "block"),
+        !(!patrol && sword && !axe && !sickle && name === "block"),
     )
   )
     throw new Error("Incompatible blade motion");
   const clip = sword ? "Slash" : "Thrust";
+  let contactFrame = male ? 70 : 68;
+  if (!sword) contactFrame = 82;
+  else if (axe) contactFrame = male ? 68 : 65;
+  else if (sickle) contactFrame = male ? 62 : 61;
   // First sweep across a standing guard, sampled at 120 Hz. Distance is
   // centre separation in model metres before the actor scale is applied.
   return {
@@ -550,9 +559,12 @@ const prepareBlade = (
           )
         : drawFittedBlade(items, clip),
     },
-    seconds: (axe ? (male ? 68 : 65) : sword ? (male ? 70 : 68) : 82) / 120,
+    seconds: contactFrame / 120,
     // The short head crosses the leading arm at a different depth on each guard.
-    distance: (guard?: CharacterBody) => {
+    distance: (guard?: CharacterBody, cycle = 0) => {
+      // The short hook follows the moving arm, including the turn back into guard.
+      if (sickle && guard)
+        return sampleGuardSpacing(spacing[look.body][guard].sickle, cycle);
       // Reach the face under the fringe of the lower guard.
       if (profile === "streamered-leaf-spear" && guard === "female") return 1.23;
       if (axe) return guard === "male" ? 1.094 : 0.971;
@@ -596,7 +608,8 @@ const stance = {
   },
 };
 
-export type BladeDistance = (guard?: CharacterBody) => number;
+export type BladeStep = Partial<Record<CharacterBody, number>>;
+export type BladeDistance = (guard?: CharacterBody, cycle?: number) => number;
 export type GuardDistance = (
   body: CharacterBody,
   seconds: number,
@@ -616,5 +629,6 @@ type CombatMotion = ModelMotion & {
   setStarEquipped?: (equipped: boolean) => void;
   guardDistance: GuardDistance;
   bladeDistance?: BladeDistance;
+  bladeStep?: BladeStep;
   contact: (name: CharacterAnimationName) => number | undefined;
 };

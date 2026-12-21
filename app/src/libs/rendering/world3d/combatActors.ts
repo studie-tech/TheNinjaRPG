@@ -68,6 +68,7 @@ import {
 } from "@/libs/rendering/world3d/fittedCombatLoader";
 import type {
   BladeDistance,
+  BladeStep,
   CombatRender,
   GuardDistance,
 } from "@/libs/rendering/world3d/fittedCombatMotion";
@@ -2042,10 +2043,16 @@ export const createWorldCombatActors = (options: {
                     id: other.user.userId,
                     seconds: contactAt / 1000 + other.phase,
                   };
-                  separation =
-                    (bladeGuard === "fitted"
-                      ? motion.bladeDistance(other.visual.motion.humanBody)
-                      : bladeGuard) * scale;
+                  if (bladeGuard === "fitted") {
+                    const guard = other.visual.motion;
+                    const body = other.visual.motion.humanBody;
+                    const duration = guard.duration("combat");
+                    const cycle = duration
+                      ? (record.timing.defender.seconds % duration) / duration
+                      : 0;
+                    separation = motion.bladeDistance(body, cycle) * scale;
+                    lateral = (motion.bladeStep?.[body] ?? 0) * scale;
+                  } else separation = bladeGuard * scale;
                   advanceLimit = Infinity;
                   break;
                 }
@@ -2722,6 +2729,7 @@ type Fighter = {
       setStarEquipped?: (equipped: boolean) => void;
       guardDistance?: GuardDistance;
       bladeDistance?: BladeDistance;
+      bladeStep?: BladeStep;
       /** Fraction including the rig's entry and recovery, when the clip specifies one. */
       contact?: (animation: SpriteAction["animation"]) => number | undefined;
     };

@@ -996,6 +996,51 @@ it("keeps a drawn blade through a fitted counter-jab and the next strike in a du
   }
 });
 
+it("keeps a sickle in the main hand through a cut and a free-handed reply", () => {
+  const { guard, wield } = bladeDuel();
+  const cut = wield("sickle");
+  const spare = {
+    slot: "HAND_2",
+    profile: "sword",
+    color: "gray",
+    mirror: true,
+  } as const;
+  const base = cut.spriteAppearance!;
+  for (const body of ["male", "female"] as const) {
+    const appearance = { ...base, body, layers: [...base.layers, spare] };
+    const actor = { ...cut, spriteAppearance: appearance };
+    const plan = liveFighterActions(actor, [actor, guard])!;
+    expect(primaryBlade(appearance, "ambush")).toBeUndefined();
+    expect(plan.bladeTargets?.get(guard.userId)).toBe("fitted");
+    expect(plan.cues).toEqual(new Set(["slash", "hurt", "die"]));
+    expect(supportsBladeDuel(appearance, wield("sword").spriteAppearance!)).toBe(false);
+    const opening = frame(actor, guard);
+    const reply = { ...guard, spriteAction: { ...cue("punch"), longitude: 0 } };
+    expect(
+      replayFighterActions([opening, frame(actor, reply)]).get(actor.userId)
+        ?.bladeTargets,
+    ).toEqual(plan.bladeTargets);
+    for (const animation of ["thrust", "block", "spellcast"] as const) {
+      const follow = { ...actor, spriteAction: cue(animation) };
+      expect(supportsLiveFighter(follow, plan, [follow, guard])).toBe(false);
+      expect(
+        replayFighterActions([opening, frame(follow, guard)]).has(actor.userId),
+      ).toBe(false);
+    }
+  }
+  // The curved spare crosses the low swing during a walking stride.
+  expect(
+    primaryBlade(
+      {
+        ...base,
+        body: "female",
+        layers: [...base.layers, { ...spare, profile: "katana" }],
+      },
+      "battle",
+    ),
+  ).toBeUndefined();
+});
+
 it("draws the axe only for a measured slash against a fitted player", () => {
   const { guard, wield } = bladeDuel();
   const axe = wield("axe");

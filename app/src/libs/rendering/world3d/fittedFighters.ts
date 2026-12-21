@@ -415,7 +415,12 @@ const bladeSpacing = (
   blade: PrimaryBlade,
   body: SpriteAppearance["body"],
 ) => {
-  if (blade === "katana" || blade === "axe" || blade === "streamered-leaf-spear")
+  if (
+    blade === "katana" ||
+    blade === "axe" ||
+    blade === "sickle" ||
+    blade === "streamered-leaf-spear"
+  )
     return;
   for (const group of bladeGuards[blade]) {
     if (group.outfits.includes(signature)) return group[body];
@@ -426,6 +431,7 @@ const bladeSpacing = (
 // The high guard and the inward dagger need a clear path past the hair.
 const canCastDrawn = (blade: PrimaryBlade, { body, layers }: SpriteAppearance) =>
   blade !== "streamered-leaf-spear" &&
+  blade !== "sickle" &&
   !layers.some(
     ({ slot, profile }) =>
       profile === "helmet-horned" ||
@@ -441,7 +447,7 @@ const canCastDrawn = (blade: PrimaryBlade, { body, layers }: SpriteAppearance) =
 const bladeActions = (blade: PrimaryBlade, appearance: SpriteAppearance) => {
   const cues = new Set<CharacterAnimationName>(["slash", "hurt", "die"]);
   if (blade === "dagger") cues.add("thrust");
-  else if (blade !== "axe") cues.add("block");
+  else if (blade !== "axe" && blade !== "sickle") cues.add("block");
   if (canCastDrawn(blade, appearance)) cues.add("spellcast");
   return cues;
 };
