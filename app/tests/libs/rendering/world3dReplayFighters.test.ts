@@ -1494,6 +1494,52 @@ it("waits for a matching live blade strike and rechecks the opposing player's gu
   }
 });
 
+it("keeps a measured blade and counter when an idle ally joins outside the exchange", () => {
+  const { guard, wield } = bladeDuel();
+  const cut = wield("sword");
+  const ready = { ...cut, spriteAction: undefined };
+  const counter = { ...guard, spriteAction: { ...cue("punch"), longitude: 0 } };
+  const opening = frame(ready, guard);
+  const strike = frame(cut, guard);
+  const plan = liveFighterActions(cut, strike.usersState)!;
+  const ally = { ...guard, direction: cut.direction, userId: "ally", longitude: 4 };
+  const summon = {
+    ...ally,
+    isAi: true,
+    isSummon: true,
+    spriteAppearance: undefined,
+    avatar:
+      "https://ui0arpl8sm.ufs.sh/f/ai-sprite-20261018-FrcrpaFGmQ1HTrZnAgpxI-main-61c4db5fba5b.webp",
+  };
+  const finish = frame(
+    { ...cut, spriteAction: { ...cue("slash"), id: "finish" } },
+    { ...guard, curHealth: 0 },
+  );
+  for (const extra of [ally, summon]) {
+    const reply = frame(ready, counter, extra);
+    expect(
+      supportsLiveFighter(ready, plan, reply.usersState, "slash", strike.usersState),
+    ).toBe(true);
+    const replay = replayFighterActions([opening, strike, reply, finish]);
+    expect(replay.get(cut.userId)?.bladeTargets).toEqual(plan.bladeTargets);
+    expect(replay.get(guard.userId)?.cues.has("punch")).toBe(true);
+  }
+  for (const extra of [
+    { ...ally, longitude: 2 },
+    { ...ally, direction: guard.direction },
+    { ...ally, spriteAction: cue("spellcast") },
+    { ...summon, avatar: "unknown" },
+  ]) {
+    const reply = frame(ready, counter, extra);
+    expect(
+      supportsLiveFighter(ready, plan, reply.usersState, "slash", strike.usersState),
+    ).toBe(false);
+    expect(replayFighterActions([opening, strike, reply, finish]).has(cut.userId)).toBe(
+      false,
+    );
+  }
+});
+
 it("draws on each player's first live cut and retains the grip across repeated cues", () => {
   const { guard, wield } = bladeDuel();
   const a = wield("sword");

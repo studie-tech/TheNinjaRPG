@@ -451,6 +451,32 @@ const playerGuard = (user: ReturnedUserState, stowed = false) => {
     return appearance;
 };
 
+// A teammate waiting outside the two fighters' reach does not change
+// their approach. A second opponent or another action needs its own plan.
+const bladeOpponent = (
+  user: ReturnedUserState,
+  users: readonly ReturnedUserState[],
+) => {
+  const opponent = users.find((other) => other.direction !== user.direction);
+  if (!opponent || !users.some((other) => other.userId === user.userId)) return;
+  if (users.length === 2) return opponent;
+  if (!eligiblePlayer(user) || !eligiblePlayer(opponent) || !supportsGuard(opponent))
+    return;
+  for (const other of users) {
+    if (other.userId === user.userId || other === opponent) continue;
+    if (
+      other.direction !== user.direction ||
+      other.leftBattle ||
+      other.spriteAction ||
+      !supportsGuard(other) ||
+      combatFootprintDistance(other, user) <= 1 ||
+      combatFootprintDistance(other, opponent) <= 1
+    )
+      return;
+  }
+  return opponent;
+};
+
 /** Any opponent can become the target of the next jab. A friendly summon
  * cannot be targeted, so its arrival should not replace the player's rig. */
 export const supportsLiveGuards = (
@@ -467,7 +493,7 @@ export const supportsLiveGuards = (
       if (!sheathedGuards || !look) return false;
       if (
         !unarmedGuard(look, "stowed") &&
-        (users.length !== 2 ||
+        (!bladeOpponent(user, users) ||
           (!isDrawn?.(user.userId) && !liveBladePlan(user, look, users)))
       )
         return false;
@@ -931,10 +957,7 @@ const liveBladePlan = (
   if (fresh && !struck) return;
   // A two-weapon outfit can fit with one weapon in hand but clash when
   // both hang from the back. Start those duels in the measured grip.
-  const opponent =
-    users.length === 2 && users.some((other) => other.userId === user.userId)
-      ? users.find((other) => other.direction !== user.direction)
-      : undefined;
+  const opponent = bladeOpponent(user, users);
   // Both guard distances must refer to the same stance on a counter.
   // An armed field opponent takes the drawn line from the opening tick.
   const duel = !!opponent && isArmedEncounter(users);
@@ -1353,7 +1376,11 @@ export const replayFighterActions = (
                 )))) ||
           (defender.guards &&
             (defender.guards.get(id) !== "fitted" ||
-              !frames.every((frame) => frame.usersState.length === 2) ||
+              !frames.every(({ usersState }) => {
+                if (usersState.length === 2) return true;
+                const striker = usersState.find((user) => user.userId === target);
+                return striker && bladeOpponent(striker, usersState)?.userId === id;
+              }) ||
               (free &&
                 (!defender.blade ||
                   throws ||
