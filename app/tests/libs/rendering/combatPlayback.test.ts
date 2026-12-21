@@ -430,6 +430,43 @@ describe("combat replay director", () => {
     expect(announced).toEqual(["a", "c"]);
   });
 
+  it("keeps an overtaken throw through release, arrival and the impact hold", () => {
+    const playback = createCombatPlayback(battle(1));
+    const action = { ...cue("star"), animation: "throw" };
+    const next = battle(2, { usersState: [fighter(60, action)] });
+    const hits = [{ userId: "foe", amount: -40 }];
+    const events: string[] = [];
+    const tick = (now: number) =>
+      playback.tick({
+        ...idle,
+        now,
+        cue: () => now / 5500,
+        timing: () => ({ startedAt: 0, durationMs: 5500, impact: 0.6 }),
+        contact: (_actor, id, at, allowEquipmentFlight) => {
+          expect(allowEquipmentFlight).toBe(true);
+          events.push(`release ${id} at ${at}`);
+          return { arrivalAt: 4200 };
+        },
+        finishCue: (_actor, id) => events.push(`finish ${id}`),
+      });
+
+    playback.receive(next, hits);
+    const windup = tick(0);
+    playback.receive(attack(3));
+    for (const now of [50, 1500, 3299]) expect(tick(now)).toBe(windup);
+    expect(events).toEqual([]);
+    expect(tick(3300)).toBe(windup);
+    expect(events).toEqual(["release star at 3300"]);
+    expect(tick(4199)).toBe(windup);
+    expect(playback.takeHits()).toBeUndefined();
+    expect(tick(4200)).toBe(next);
+    expect(playback.takeHits()).toEqual(hits);
+    expect(tick(4319)).toBe(next);
+    expect(tick(4320).usersState[0]?.spriteAction?.id).toBe("3");
+    expect(events).toEqual(["release star at 3300", "finish star"]);
+    expect(playback.takeHits()).toBeUndefined();
+  });
+
   it("skips queued updates two or more behind the newest one", () => {
     const playback = createCombatPlayback(battle(1));
     const [second, third, fourth, fifth] = [2, 3, 4, 5].map((version) => {
@@ -446,8 +483,12 @@ describe("combat replay director", () => {
     playback.receive(second);
     playback.tick({ ...idle, now: 0, cue: () => 0 });
     playback.receive(third);
+    playback.catchUpMs(350, 100);
+    expect(playback.catchUpMs(50, 100)).toBe(10);
     playback.receive(fourth);
     playback.receive(fifth);
+    // Pruning the delayed batch also discards its deferred scene time.
+    expect(playback.catchUpMs(50, 100)).toBe(0);
     const struck = new Set<string>();
     for (let now = 1; now < 2000; now += 10) {
       const shown = playback.tick({ ...idle, now, cue: () => 1 });
