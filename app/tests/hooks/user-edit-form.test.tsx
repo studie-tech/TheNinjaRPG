@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "bun:test";
-import { cleanup, renderHook } from "@testing-library/react";
+import { act, cleanup, renderHook } from "@testing-library/react";
 import * as client from "@/app/_trpc/client";
 import { UserRanks } from "@/drizzle/constants";
 import { useUserEditForm } from "@/hooks/profile";
@@ -67,6 +67,40 @@ afterEach(() => {
 });
 
 describe("useUserEditForm form entries", () => {
+  it("shows skipped removals and drops the stale removal from the next save", async () => {
+    const message = "Skipped 1 of 1 item removals because the inventory changed";
+    const saved = { success: true, skippedItemRemovals: 1, message };
+    Object.assign(client.api, {
+      useUtils: () => ({
+        profile: { getPublicUser: { invalidate: vi.fn() } },
+        jutsu: { getPublicUserJutsus: { invalidate: vi.fn() } },
+      }),
+      profile: {
+        updateUser: {
+          useMutation: ({
+            onSuccess,
+          }: {
+            onSuccess: (data: typeof saved) => void;
+          }) => ({
+            mutate: () => onSuccess(saved),
+            isPending: false,
+          }),
+        },
+      },
+    });
+    const target = { ...user, items: ["item-1"] };
+    const { result } = renderHook(() =>
+      useUserEditForm("user-1", target, { canEditItems: true }),
+    );
+    await act(async () => {
+      result.current.form.setValue("items", []);
+      result.current.form.setValue("reason", "Remove an incorrect reward");
+      await result.current.handleUserSubmit();
+    });
+    expect(result.current.saveFeedback?.message).toBe(message);
+    expect(result.current.form.getValues("items")).toEqual(target.items);
+  });
+
   it("lists every permitted field in order with its options", () => {
     const { result } = renderHook(() =>
       useUserEditForm("user-1", user, {

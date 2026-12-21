@@ -1674,7 +1674,7 @@ export const profileRouter = createTRPCRouter({
       mcp: { description: "Update user profile data (content editors)" },
     })
     .input(z.object({ id: z.string(), data: updateUserSchema }))
-    .output(baseServerResponse)
+    .output(baseServerResponse.extend({ skippedItemRemovals: z.number().optional() }))
     .mutation(async ({ ctx, input }) => {
       // Queries
       const [user, target, village, sageExists] = await Promise.all([
@@ -1814,14 +1814,13 @@ export const profileRouter = createTRPCRouter({
       // Calculate diff
       delete input.data.jutsus;
       delete input.data.items;
-      const diff = calculateContentDiff(
+      const profileDiff = calculateContentDiff(
         Object.fromEntries(
           Object.entries(target).filter(([k]) => Object.keys(input.data).includes(k)),
         ),
         input.data,
-      )
-        .concat(contentChanges.jutsuChanges)
-        .concat(contentChanges.itemChanges);
+      ).concat(contentChanges.jutsuChanges);
+      const diff = profileDiff.concat(contentChanges.itemChanges);
       // AI moderation of reason
       const aiCheck = await validateUserUpdateReason(
         diff.join(". "),
@@ -1857,8 +1856,10 @@ export const profileRouter = createTRPCRouter({
             "The character's village or office eligibility changed. Reload and try again",
           );
       }
-      await Promise.all([
-        ...(!guardEligibility ? [profileUpdate] : []),
+      const removalCount = contentChanges.deletedItemIds.length;
+      const logChanges = (changes: string[]) =>
+        insertActionLogForUpdateUser2(ctx.drizzle, ctx, changes, target, input);
+      const [skippedItemRemovals] = await Promise.all([
         applyUserContentChanges({
           client: ctx.drizzle,
           userId: target.userId,
@@ -1873,8 +1874,21 @@ export const profileRouter = createTRPCRouter({
           insertedJutsuIds: contentChanges.insertedJutsuIds,
           insertedItemIds: contentChanges.insertedItemIds,
         }),
-        insertActionLogForUpdateUser2(ctx.drizzle, ctx, diff, target, input),
+        guardEligibility ? undefined : profileUpdate,
+        removalCount ? undefined : logChanges(diff),
       ]);
+      const notice = `Skipped ${skippedItemRemovals} of ${removalCount} item removals because the inventory changed`;
+      if (removalCount) {
+        // A bulk delete reports only a count, so a partial result cannot identify removed stacks.
+        if (skippedItemRemovals) {
+          profileDiff.push(notice);
+          if (contentChanges.insertedItemIds.length)
+            profileDiff.push(
+              `Granted items: ${contentChanges.insertedItemIds.join(", ")}`,
+            );
+        }
+        await logChanges(skippedItemRemovals ? profileDiff : diff);
+      }
       if (target.isAi) await invalidateOverworldSectorPlacements();
       if (rankChanged && target.recruiterId) {
         await awardRecruitRankMilestonesSafely({
@@ -1886,6 +1900,13 @@ export const profileRouter = createTRPCRouter({
       }
       if (usernameChanged || villageChanged || elderChanged)
         scheduleDiscordSync(ctx.drizzle, target.userId);
+      if (skippedItemRemovals) {
+        return {
+          success: true,
+          skippedItemRemovals,
+          message: `${notice}. Other changes were saved. Review the current inventory.`,
+        };
+      }
       return { success: true, message: `Data updated: ${diff.join(". ")}` };
     }),
   // Update a AI
@@ -2975,6 +2996,12 @@ export const applyUserContentChanges = async (props: {
   const untracked = removed.filter((row) => !editor?.trackedIds.includes(row.itemId));
   const staff = { userId, otherUserId: editor?.userId, detail: editor?.reason };
   const history: ItemHistoryEntry[] = [];
+  let skippedRemovals = 0;
+  const removeReviewed = async (rows: typeof removed) => {
+    const result = await deleteReviewedUserItems(client, userId, rows);
+    skippedRemovals += rows.length - result.rowsAffected;
+    return result;
+  };
   // One affected-row count per tracked copy distinguishes partial removals when edits overlap.
   // Keep the remaining stacks in a single delete and preserve the AI loadout path.
   const writes = await Promise.allSettled([
@@ -2990,9 +3017,9 @@ export const applyUserContentChanges = async (props: {
     !editor && deletedItemIds.length
       ? deleteUserItemForApplyUserContentChanges(client, userId, deletedItemIds)
       : undefined,
-    untracked.length ? deleteReviewedUserItems(client, userId, untracked) : undefined,
+    untracked.length ? removeReviewed(untracked) : undefined,
     ...tracked.map(async (row) => {
-      const result = await deleteReviewedUserItems(client, userId, [row]);
+      const result = await removeReviewed([row]);
       if (result.rowsAffected === 1 && row.quantity) {
         history.push({
           ...staff,
@@ -3017,6 +3044,7 @@ export const applyUserContentChanges = async (props: {
   if (history.length) await recordItemHistory(client, history);
   const failure = writes.find((result) => result.status === "rejected");
   if (failure) throw failure.reason;
+  return skippedRemovals;
 };
 
 export const updateUserContent = async (props: {

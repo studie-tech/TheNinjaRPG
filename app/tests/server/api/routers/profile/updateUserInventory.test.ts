@@ -193,6 +193,43 @@ describeWithDatabase("profile updates preserve ownership lists", () => {
     ]);
   });
 
+  it.each([true, false])(
+    "reports a skipped removal when the reviewed stack grows (tracked: %s)",
+    async (trackHistory) => {
+      const db = await getTestDatabase();
+      await db.update(item).set({ trackHistory }).where(eq(item.id, "inventory-item"));
+      vi.spyOn(actualModerator, "validateUserUpdateReason").mockImplementationOnce(
+        async () => {
+          await db
+            .update(userItem)
+            .set({ quantity: 8 })
+            .where(eq(userItem.id, "owned-item"));
+          return { allowUpdate: true, comment: "" };
+        },
+      );
+      const result = await (await callerFor(profileRouter, STAFF)).updateUser({
+        id: OWNER,
+        data: editData({ items: [] }),
+      });
+      expect(result.success).toBe(true);
+      expect((await inventory()).items).toMatchObject([
+        { id: "owned-item", quantity: 8 },
+      ]);
+      expect(await db.select().from(itemHistory)).toEqual([]);
+      expect(result.skippedItemRemovals).toBe(1);
+      expect(result.message).toContain("Skipped 1 of 1 item removals");
+      const [log] = await db
+        .select()
+        .from(actionLog)
+        .where(eq(actionLog.relatedId, OWNER));
+      expect(log?.changes).toContainEqual(
+        expect.stringContaining("Skipped 1 of 1 item removals"),
+      );
+      expect(JSON.stringify(log?.changes)).toContain("staffAccount");
+      expect(JSON.stringify(log?.changes)).not.toContain("Deleted:");
+    },
+  );
+
   it("records only the reviewed copies removed after an overlapping edit", async () => {
     const db = await getTestDatabase();
     await db
@@ -222,6 +259,7 @@ describeWithDatabase("profile updates preserve ownership lists", () => {
       data: editData({ items: [] }),
     });
     expect(result.success).toBe(true);
+    expect(result.message).toContain("Skipped 1 of 2 item removals");
     expect((await inventory()).items).toMatchObject([{ id: "new-grant", quantity: 9 }]);
     expect(await db.select().from(itemHistory)).toMatchObject([
       { userId: OWNER, kind: "DELETE", itemId: "inventory-item", quantity: 7 },
