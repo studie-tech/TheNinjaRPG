@@ -10,6 +10,7 @@ import {
   isBladeUniform,
   isFieldGuardCoat,
   isFlatCarry,
+  isGuardRobe,
   isLongCarry,
   isPlateGuard,
   isSwordWrap,
@@ -18,7 +19,6 @@ import {
   shirtBeards,
   volleyStraps,
   wearsGuardArmour,
-  wearsGuardSleeves,
 } from "@/libs/rendering/world3d/fittedCombatLoader";
 import type { FittedLook } from "@/libs/rendering/world3d/fittedLook";
 import {
@@ -1311,6 +1311,66 @@ const fieldGuard = (
 
 const fieldGuards: [string, CarrierFit][] = [
   fieldGuard(
+    [
+      "field-wrap-trousers",
+      "open-toe-training-sandals",
+      "open-travel-kimono",
+      "low-neck-wrap",
+      "field-sash-pouch",
+      "plain-travel-cloak",
+    ],
+    null,
+    ["thatch-hat"],
+  ),
+  fieldGuard(["pants", "boots", "open-travel-kimono", "neck-wrap"], "hair-parted", [
+    "smooth-face-mask",
+  ]),
+  [
+    kit(),
+    {
+      body: "female",
+      parts: [
+        "pants",
+        "belt",
+        "boots",
+        "long-sleeved-field-coat",
+        "neck-wrap",
+        "ranger-fringe",
+        "fingerless-gloves",
+      ],
+      hair: null,
+      head: ["field-cowl"],
+    },
+  ],
+  [
+    kit(),
+    {
+      body: "female",
+      parts: [
+        "loose-training-trousers",
+        "boots",
+        "ceremonial-wrap",
+        "cloak",
+        "gloves-5a49182cce",
+      ],
+      hair: "hair-low-knot",
+      head: ["smooth-face-mask", "headwear-1a68ad54cb"],
+    },
+  ],
+  fieldGuard(
+    [
+      "loose-training-trousers",
+      "boots",
+      "celestial-wrap",
+      "crystal-guardian-armor",
+      "ragged-guard-sash",
+      "fingerless-gloves",
+    ],
+    null,
+    ["crystal-visage", "hood"],
+  ),
+
+  fieldGuard(
     ["pants", "sash", "boots", "tunic-26461ceca3", "lacquer-pauldrons"],
     "hair-ponytail",
     ["mask", "headband"],
@@ -2156,7 +2216,7 @@ export const fitsCombatOutfit = (
     drawnField ||
     parts.some(isFieldGuardCoat) ||
     (motion === "combat" &&
-      (wearsGuardSleeves(body, parts) || wearsGuardArmour(body, parts, attachments)))
+      (parts.some(isGuardRobe) || wearsGuardArmour(body, parts, attachments)))
   ) {
     if ((!drawnField && motion !== "combat") || beard || !attachments) return false;
     const items = attachments;

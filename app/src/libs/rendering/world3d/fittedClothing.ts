@@ -676,6 +676,22 @@ const fitClothing = (
         const z = pos.getZ(i);
         if (z < -0.072) pos.setZ(i, z + (-0.072 - z) * 0.6);
       }
+    // Tilt the long shoulder crystals away from the rising hood.
+    const crystal = layerRanges["crystal-guardian-armor"];
+    if (crystal)
+      for (let i = crystal.start; i < crystal.start + crystal.count; i++) {
+        const x = pos.getX(i),
+          y = pos.getY(i),
+          z = pos.getZ(i);
+        const spike =
+          Math.max(0, y - 0.795) * MathUtils.smoothstep(Math.abs(x), 0.12, 0.15);
+        pos.setXYZ(
+          i,
+          x + Math.sign(x) * spike * 0.33,
+          y - spike * 0.41,
+          z - spike * 0.12,
+        );
+      }
     // Sweep the shoulder tips back from the face. The bases stay on the plates.
     const masked =
       layerRanges["tunic-26461ceca3"] ?? layerRanges["close-segmented-armour"];
@@ -745,6 +761,7 @@ const fitClothing = (
       "leather-work-apron",
       "edged-field-coat",
       "long-sleeved-field-coat",
+      "ceremonial-wrap",
       "celestial-wrap",
       "open-travel-kimono",
       "pleiades-robe",
@@ -752,7 +769,10 @@ const fitClothing = (
       "wind-robe",
     ] as const) {
       const panel = layerRanges[id];
-      const sleeves = id === "celestial-wrap" || id === "open-travel-kimono";
+      const sleeves =
+        id === "ceremonial-wrap" ||
+        id === "celestial-wrap" ||
+        id === "open-travel-kimono";
       if (panel)
         for (let i = panel.start; i < panel.start + panel.count; i++) {
           const x = pos.getX(i),
@@ -773,6 +793,8 @@ const fitClothing = (
             pos.setZ(i, z + Math.max(0, -z - 0.032) * 0.43);
             continue;
           }
+          if (id === "ceremonial-wrap" && y > 0.54)
+            pos.setX(i, x - 0.012 * MathUtils.smoothstep(-x, 0.07, 0.11));
           const waist = y > 0.48;
           if (
             y > 0.54 &&
@@ -789,8 +811,14 @@ const fitClothing = (
             continue;
 
           if (cinch === "staff" && y < 0.48) continue;
+          if (crystal && id === "ragged-guard-sash" && x < -0.05) {
+            const z = pos.getZ(i);
+            pos.setZ(i, z - Math.max(0, z - 0.063) * 0.42);
+          }
           const width = wide ? (waist ? 0.88 : 0.82) : waist ? 0.93 : 0.91;
-          pos.setX(i, x * width);
+          // The crystal sash presses the lower fold inside the bracing hand.
+          const fold = id === "celestial-wrap" && crystal && y < 0.4;
+          pos.setX(i, x * (fold ? 0.72 : width));
         }
     }
   }
@@ -1102,8 +1130,8 @@ export const bindFittedDrape = (
   const panels = tails && bindSkirt(skin, source, tails, true, rightFold);
   return {
     dispose: () => geometry.dispose(),
-    sample: (hurt: boolean, floor?: number, gather = 0, phase = 0) => {
-      cape?.(hurt, floor);
+    sample: (hurt: boolean, floor?: number, gather = 0, phase = 0, jab?: number) => {
+      cape?.(hurt, floor, jab);
       stole?.(floor, 0);
       // The inner sash settles on top of the cloak folds.
       // Tuck the open hem only while the rear wrist slides past the knee.
@@ -1243,9 +1271,18 @@ const bindCape = (
     toSpine = new Matrix4(),
     model = new Matrix4();
   const depth = (bone: Object3D) => bone.getWorldPosition(p).applyMatrix4(toSpine).z;
+  const down = new Vector3();
   let changed = false;
-  return (hurt: boolean, floor?: number) => {
-    const active = hurt || floor !== undefined;
+  return (hurt: boolean, floor?: number, jab?: number) => {
+    // As the chest pitches forward, let the loose panel trail toward gravity.
+    // The pinned shoulders and the end poses stay in their original positions.
+    const weightDown =
+      jab === undefined
+        ? 0
+        : 0.66 *
+          MathUtils.smoothstep(jab, 0.09, 0.43) *
+          (1 - MathUtils.smoothstep(jab, 0.48, 0.85));
+    const active = hurt || floor !== undefined || weightDown > 0;
     if (!changed && !active) return;
     spine.updateWorldMatrix(true, false);
     skin.updateWorldMatrix(true, false);
@@ -1253,8 +1290,18 @@ const bindCape = (
     toSpine.copy(world).invert();
     model.copy(skin.bindMatrixInverse).multiply(world);
     local.copy(model).invert();
-    const leftBend = Math.min(0.6, Math.max(0, (-0.062 - depth(left)) * 5));
-    const rightBend = Math.min(0.6, Math.max(0, (-0.062 - depth(right)) * 5));
+    if (weightDown) {
+      down.set(0, -1, 0).transformDirection(local).multiplyScalar(weightDown);
+      down.y -= 1 - weightDown;
+      down.normalize();
+      down.y += 1;
+    }
+    const leftBend = weightDown
+      ? 0
+      : Math.min(0.6, Math.max(0, (-0.062 - depth(left)) * 5));
+    const rightBend = weightDown
+      ? 0
+      : Math.min(0.6, Math.max(0, (-0.062 - depth(right)) * 5));
     const tuck = hurt ? Math.min(1, Math.max(0, (-0.042 - depth(forearm)) * 22)) : 0;
     forward.set(0, -1, -0.17).transformDirection(model);
     const slope = Math.max(0, -forward.y);
@@ -1270,9 +1317,10 @@ const bindCape = (
       }
       if (stride) delta.fromBufferAttribute(stride, i).multiplyScalar(weight);
       p.add(delta);
+      if (weightDown) p.addScaledVector(down, Math.max(0, 0.766 - p.y));
       // The loose panel is carried by the upper spine. Fold it below
       // the belt, keeping the opposite side and the strap fixed.
-      if (p.y < 0.55) {
+      if (jab === undefined && p.y < 0.55) {
         const angle =
           leftBend * Math.min(1, Math.max(0, (p.x + 0.03) / 0.11)) +
           rightBend * Math.min(1, Math.max(0, (0.03 - p.x) / 0.11));

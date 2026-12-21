@@ -209,6 +209,12 @@ const longReachUniforms = new Set([
 // The broad frames and cuffs have clearance for free hands. Blade encounters
 // use their own guard silhouette and reach from the opening snapshot.
 const freeHandUniforms = new Set([
+  "male|body:body|head:head-soft|legs:field-wrap-trousers|feet:open-toe-training-sandals|CHEST:open-travel-kimono|BELT:field-sash-pouch|HEAD:thatch-hat|NECK:low-neck-wrap|BACK:plain-travel-cloak",
+  "male|body:body|head:head-soft|hair:hair-parted|legs:pants|feet:boots|CHEST:open-travel-kimono|FACE:smooth-face-mask|NECK:neck-wrap",
+  "female|body:body|head:head-soft|legs:pants|feet:boots|HEAD:hood|NECK:neck-wrap|CHEST:long-sleeved-field-coat|BELT:belt|HANDS:fingerless-gloves",
+  "female|body:body|head:head-soft|HAIR:hair-low-knot|legs:loose-training-trousers|feet:boots|CHEST:ceremonial-wrap|FACE:smooth-face-mask|HEAD:headwear-1a68ad54cb|BACK:cloak|HAND:gloves-5a49182cce",
+  "male|body:body|head:crystal-visage|legs:loose-training-trousers|feet:boots|HAND:fingerless-gloves|CHEST:ceremonial-wrap|SASH:ragged-guard-sash|HEAD:hood|ARMOR:crystal-guardian-armor",
+
   "female|body:body|head:head-soft|legs:pants|feet:tabi|CHEST:open-travel-kimono|WAIST:sash|HEAD:peach-spirit",
   "female|body:body|head:head-soft|hair:hair-flowing|legs:pants|feet:boots|CHEST:ceremonial-wrap|HEAD:echo-fan",
   "female|body:body|head:head-soft|hair:hair-flowing|legs:pants|feet:boots|CHEST:ceremonial-wrap|HEAD:echo-fan|WAIST:sash",

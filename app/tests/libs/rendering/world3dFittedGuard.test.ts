@@ -580,6 +580,115 @@ it("pairs the flared sleeves with the correct head and back ornaments", () => {
   }
 });
 
+it("matches both the face and the ordered garment set of the masked guards", () => {
+  for (const look of [
+    {
+      body: "male",
+      parts: [
+        "field-wrap-trousers",
+        "open-toe-training-sandals",
+        "open-travel-kimono",
+        "low-neck-wrap",
+        "field-sash-pouch",
+        "plain-travel-cloak",
+      ],
+      attachments: [
+        { socket: "Head", profile: "thatch-hat", color: "gray", secondary: "black" },
+      ],
+    },
+    {
+      body: "male",
+      parts: ["pants", "boots", "open-travel-kimono", "neck-wrap"],
+      attachments: [
+        {
+          socket: "Head",
+          profile: "smooth-face-mask",
+          color: "gray",
+          secondary: "black",
+        },
+      ],
+      hair: { profile: "hair-parted", color: "black" },
+    },
+    {
+      body: "female",
+      parts: [
+        "pants",
+        "belt",
+        "boots",
+        "long-sleeved-field-coat",
+        "neck-wrap",
+        "ranger-fringe",
+        "fingerless-gloves",
+      ],
+      attachments: [
+        { socket: "Head", profile: "field-cowl", color: "gray", secondary: "black" },
+      ],
+    },
+    {
+      body: "female",
+      parts: [
+        "loose-training-trousers",
+        "boots",
+        "ceremonial-wrap",
+        "cloak",
+        "gloves-5a49182cce",
+      ],
+      attachments: [
+        {
+          socket: "Head",
+          profile: "smooth-face-mask",
+          color: "gray",
+          secondary: "black",
+        },
+        {
+          socket: "Head",
+          profile: "headwear-1a68ad54cb",
+          color: "gray",
+          secondary: "black",
+        },
+      ],
+      hair: { profile: "hair-low-knot", color: "black" },
+    },
+    {
+      body: "male",
+      parts: [
+        "loose-training-trousers",
+        "boots",
+        "celestial-wrap",
+        "crystal-guardian-armor",
+        "ragged-guard-sash",
+        "fingerless-gloves",
+      ],
+      attachments: [
+        {
+          socket: "Head",
+          profile: "crystal-visage",
+          color: "gray",
+          secondary: "black",
+        },
+        { socket: "Head", profile: "hood", color: "gray", secondary: "black" },
+      ],
+    },
+  ] as const) {
+    expect(fitsCombatOutfit({ hair: null, ...look })).toBe(true);
+    expect(fitsCombatOutfit({ hair: null, ...look }, "drawn")).toBe(false);
+    expect(
+      fitsCombatOutfit({ hair: null, ...look, parts: look.parts.slice(0, -1) }),
+    ).toBe(false);
+    expect(
+      fitsCombatOutfit({ ...look, hair: { profile: "hair-short", color: "black" } }),
+    ).toBe(false);
+    for (const item of look.attachments)
+      expect(
+        fitsCombatOutfit({
+          hair: null,
+          ...look,
+          attachments: look.attachments.filter((other) => other !== item),
+        }),
+      ).toBe(false);
+  }
+});
+
 it("checks the complete cloak or stole before gathering a long hem", () => {
   for (const outfit of [
     {
