@@ -129,6 +129,28 @@ const blocksBlade = (
   (body === "female" && profile === "hood-horned") ||
   profile === "helmet-horned";
 
+const matchesKit = (layers: SpriteAppearance["layers"], kit: Record<string, string>) =>
+  layers.length === Object.keys(kit).length &&
+  Object.entries(kit).every(([slot, profile]) =>
+    layers.some(
+      (layer) =>
+        layer.slot === slot &&
+        layer.profile === profile &&
+        !!layer.mirror === (slot === "OFFHAND"),
+    ),
+  );
+
+// The single right sheath stays below the short locks on a shirt.
+const shirtKatana = {
+  body: "body",
+  head: "head-soft",
+  hair: "hair-short",
+  shirt: "shirt",
+  legs: "pants",
+  feet: "sandals",
+  HAND_1: "katana",
+};
+
 // Sleeves and hand-held gear can reach past the torso before its own surface does.
 export const unarmedGuard = (
   { body, layers }: SpriteAppearance,
@@ -186,7 +208,9 @@ export const unarmedGuard = (
         (stowing && profile === "katana") ||
         (role === "bladeTarget" &&
           slot === "HAND_1" &&
-          (profile === "axe" || (body === "male" && profile === "katana"))) ||
+          (profile === "axe" ||
+            (profile === "katana" &&
+              (body === "male" || matchesKit(layers, shirtKatana))))) ||
         carried
       )
     )
@@ -685,18 +709,7 @@ export const raiderWeapon = (
           : layers.some(({ slot }) => slot === "BACK")
             ? warlordKit
             : raiderKit;
-  if (
-    layers.length !== Object.keys(kit).length ||
-    !Object.entries(kit).every(([slot, profile]) =>
-      layers.some(
-        (layer) =>
-          layer.slot === slot &&
-          layer.profile === profile &&
-          !!layer.mirror === (slot === "OFFHAND"),
-      ),
-    )
-  )
-    return;
+  if (!matchesKit(layers, kit)) return;
   return kit === archerKit
     ? "Bow"
     : kit === casterKit

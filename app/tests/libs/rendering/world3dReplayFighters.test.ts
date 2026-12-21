@@ -642,6 +642,48 @@ const bladeDuel = () => {
   return { guard, wield };
 };
 
+it("keeps the single right katana strapped through a first incoming blade hit", () => {
+  const { guard, wield } = bladeDuel();
+  const starter = resolveSpriteAppearance({ gender: "Female" });
+  const katana = { slot: "HAND_1", profile: "katana", color: "gray" } as const;
+  const defender = (layers: SpriteAppearance["layers"]) => ({
+    ...guard,
+    spriteAppearance: { ...starter, layers },
+  });
+  const target = defender([...starter.layers, katana]);
+  for (const profile of ["sword", "katana", "dagger", "axe"]) {
+    const first = wield(profile);
+    const ready = { ...first, spriteAction: undefined };
+    const draw = (passive: ReturnedUserState) =>
+      liveFighterActions(first, [first, passive], [ready, passive]);
+    const plan = draw(target);
+    expect(plan?.bladeTargets?.get(target.userId)).toBe("fitted");
+    expect(plan?.sheathedGuards?.has(target.userId)).toBe(true);
+    const replay = replayFighterActions([frame(ready, target), frame(first, target)]);
+    expect(replay.get(first.userId)?.bladeTargets).toEqual(plan?.bladeTargets);
+    expect(replay.get(target.userId)?.cues.size).toBe(0);
+    for (const changed of [
+      defender([...starter.layers, { ...katana, mirror: true }]),
+      defender([
+        ...starter.layers,
+        katana,
+        { slot: "HAND_2", profile: "dagger", mirror: true, color: "gray" },
+      ]),
+      defender([
+        ...starter.layers.map((layer) =>
+          layer.slot === "hair" ? { ...layer, profile: "hair-long" } : layer,
+        ),
+        katana,
+      ]),
+    ]) {
+      expect(draw(changed)?.bladeTargets).toBeUndefined();
+      expect(replayFighterActions([frame(first, changed)]).has(first.userId)).toBe(
+        false,
+      );
+    }
+  }
+});
+
 it("keeps a field opponent in its fitted guard through a player draw and a counter", () => {
   const { wield } = bladeDuel();
   const guard = makeBattleUser("guard", {
