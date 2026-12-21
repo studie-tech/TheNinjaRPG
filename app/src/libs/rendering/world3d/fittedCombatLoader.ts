@@ -24,6 +24,11 @@ export const isLongCarry = (profile: string) =>
   profile === "club" || profile === "saber" || profile === "spear";
 
 const encounterWeapons = [
+  "solstice-wheel",
+  "moon-crescent",
+  "silk-reaper",
+  "frost-crescent-cleaver",
+
   "dune-trident",
   "tide-trident",
   "conductor-fork",
@@ -800,11 +805,41 @@ export const primaryBlade = (
   if (
     encounter &&
     scene === "battle" &&
-    (isEncounterWeapon(grip.profile) || grip.profile === "resonance-fork") &&
+    (isEncounterWeapon(grip.profile) ||
+      grip.profile === "resonance-fork" ||
+      (grip.profile === "sickle" && appearance.body === "female" && !spare) ||
+      grip.profile === "paired-katana" ||
+      (grip.profile === "axe" && spare?.profile === "axe")) &&
     hasFittedBody(appearance)
   ) {
     const male = appearance.body === "male";
     const chest = layers.find((layer) => layer.slot === "CHEST")?.profile;
+    if (!male && !spare) {
+      if (grip.profile === "jewel-staff" && chest === "robe")
+        return "solstice-wheel" as const;
+      if (grip.profile === "elemental-staff" && chest === "tide-robe")
+        return "moon-crescent" as const;
+      if (grip.profile === "sickle" && chest === "sleeved-segmented-cuirass")
+        return "silk-reaper" as const;
+      if (grip.profile === "paired-katana" && chest === "tunic-aad010a02b")
+        return grip.profile;
+    }
+    if (
+      male &&
+      !spare &&
+      chest === "wind-robe" &&
+      grip.profile === "frost-crescent-cleaver"
+    )
+      return grip.profile;
+    if (
+      male &&
+      spare?.mirror &&
+      spare.profile === "axe" &&
+      chest === "plate" &&
+      grip.profile === "axe" &&
+      layers.some((p) => p.slot === "BACK" && p.profile === "back-polearm")
+    )
+      return grip.profile;
     if (grip.profile === "caged-crystal-staff") {
       if (male && !spare) {
         if (chest === "lapped-guard-cuirass") return "dune-trident" as const;

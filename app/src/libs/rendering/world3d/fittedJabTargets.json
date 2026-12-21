@@ -1,5 +1,7 @@
 {
   "projected": [
+    "female|body:body|head:head-soft|hair:hair-short|legs:pants|feet:boots|CHEST:tunic-aad010a02b|HEAD:headwear-54ce832f68|NECKLACE:scarf|BELT:sash|HAND_1:paired-katana|HEADBAND:headband",
+    "male|body:body|head:head-hard|legs:loose-training-trousers|feet:footarmour|HAND:fingerless-gloves|HEAD:headwear-85d99e4047|CHEST:plate|SHOULDERS:field-shoulder-guards|SHINS:legarmour|SASH:ragged-guard-sash|HAND_1:axe|HAND_2:axe*|BACK:back-polearm",
     "female|body:body|head:head-soft|hair:hair-wavy|legs:loose-training-trousers|feet:boots|CHEST:ceremonial-wrap|ARMS:armarmour|BACK:plain-travel-cloak|HEAD:radiant-wheel|PLATE:close-segmented-armour|HAND_1:dagger|HAND_2:dagger*",
     "female|body:body|head:head-soft|hair:hair-wavy|legs:loose-training-trousers|feet:boots|CHEST:ceremonial-wrap|HEAD:radiant-wheel|HAND_2:ceremonial-lantern*",
     "female|body:body|head:head-soft|hair:hair-windswept|legs:pants|feet:open-toe-training-sandals|CHEST:ceremonial-wrap|HAND_1:jewel-staff",

@@ -280,6 +280,12 @@ const fitsFieldUniform = (signature: string, blade?: PrimaryBlade) =>
     (!blade || blade === "sword" || blade === "katana" || blade === "axe"));
 
 const encounterUniforms = new Set([
+  "female|body:body|head:head-soft|hair:hairstyle-17b4801af2|legs:loose-field-trousers|feet:boots|CHEST:robe|NECK:neck-wrap|HAND:gloves|HAND_1:jewel-staff|FACE:mask",
+  "male|body:body|head:head-hard|legs:loose-training-trousers|feet:boots|CHEST:wind-robe|HEAD:hood|FACE:mask|NECKLACE:low-neck-wrap|BACK:long-field-scarf|SHOULDERS:field-shoulder-guards|HAND_1:frost-crescent-cleaver",
+  "female|body:body|head:head-soft|hair:hair-short|legs:pants|feet:boots|CHEST:tunic-aad010a02b|HEAD:headwear-54ce832f68|NECKLACE:scarf|BELT:sash|HAND_1:paired-katana|HEADBAND:headband",
+  "male|body:body|head:head-hard|legs:loose-training-trousers|feet:footarmour|HAND:fingerless-gloves|HEAD:headwear-85d99e4047|CHEST:plate|SHOULDERS:field-shoulder-guards|SHINS:legarmour|SASH:ragged-guard-sash|HAND_1:axe|HAND_2:axe*|BACK:back-polearm",
+  "female|body:body|head:head-soft|hair:hairstyle-0f0698794a|legs:loose-training-trousers|feet:boots|CHEST:tide-robe|HEAD:crown|HAND_1:elemental-staff",
+  "female|body:body|head:head-soft|hair:hairstyle-0f0698794a|legs:panelled-field-trousers|feet:boots|CHEST:sleeved-segmented-cuirass|FACE:mask|NECK:long-field-scarf|HAND:gloves|FOREARMS:armarmour|HAND_1:sickle|BACK:cloak",
   "male|body:shadow-body|head:shadow-head|legs:pants|feet:boots|CHEST:robe|WAIST:ragged-guard-sash|SHOULDERS:paired-serpent-pauldrons|HAND_1:katana|HEAD:hollow-sun-hood",
   "male|body:body|head:head-hard|legs:loose-training-trousers|feet:boots|HAND:fingerless-gloves|HEAD:watch-coif|FACE:mask|CHEST:segmented-field-vest|SASH:ragged-guard-sash|FOREARMS:wrapped-forearm-plates|SHINS:bound-shin-guards|HAND_1:sickle",
   "male|body:body|head:head-hard|legs:loose-training-trousers|feet:boots|CHEST:close-segmented-armour|HEAD:headwear-85d99e4047|ARMS:armarmour|LEGS:legarmour|HAND:gloves|SHOULDERS:frayed-shoulder-mantle|BACK:plain-travel-cloak|HAND_1:sword",
@@ -507,7 +513,11 @@ export const liveFighterActions = (
   if (
     user.spriteAction?.animation === "slash" ||
     // A scout can carry the hook flat but starts a blade exchange with it drawn.
-    (user.isAi && primaryBlade(appearance, "battle", true) === "sickle") ||
+    (user.isAi &&
+      appearance.layers.some(
+        ({ slot, profile }) => slot === "HAND_1" && profile === "sickle",
+      ) &&
+      !!primaryBlade(appearance, "battle", true)) ||
     // A lantern or compass occupies an equipment slot but stays fastened
     // through the punch. Only a registered encounter can use this carry.
     (!unarmedGuard(appearance, "attacker") && !fieldOpponent(user))
