@@ -896,6 +896,28 @@ it("blends travel starts and interrupted stops without accumulating changes on c
   expect(joint.position.x).toBe(1);
 });
 
+it("keeps the outgoing hand pose through a grip load and skips blending on a seek", () => {
+  const root = new Group();
+  const scene = new Group();
+  const hand = new Bone();
+  root.add(scene);
+  scene.add(hand);
+  hand.position.x = 1;
+  const draw = createTravelPose(root);
+  hand.position.x = 0;
+  const sample = () => true;
+  expect(draw(root, "slash", 800, false, sample, 200)).toBe(true);
+  expect(hand.position.x).toBe(1);
+  expect(draw(root, "slash", 900, false, sample, 200)).toBe(true);
+  expect(hand.position.x).toBeCloseTo(0.5);
+  expect(draw(root, "slash", 1000, false, sample, 200)).toBe(false);
+  expect(hand.position.x).toBe(0);
+  const seek = createTravelPose(root);
+  hand.position.x = 2;
+  expect(seek(root, "punch", 1100, true, sample)).toBe(false);
+  expect(hand.position.x).toBe(2);
+});
+
 it("continues a travel blend across detail changes and restores each rig's own sample", () => {
   const pose = createTravelPose(),
     root = new Group(),

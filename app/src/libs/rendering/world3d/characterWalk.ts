@@ -162,7 +162,10 @@ export const createTravelSteering = () => {
 };
 
 /** Blend the displayed skeleton, including secondary cloth joints, when the movement or action changes. */
-export const createTravelPose = () => {
+export const createTravelPose = (outgoing?: Object3D) => {
+  // A new grip rebinds the mixer on the same bones. Save the visible pose
+  // before the old mixer restores bind transforms and start easing at paint.
+  let initial = outgoing ? capturePose(outgoing) : undefined;
   let previous: string | boolean | undefined;
   let transition: ReturnType<typeof capturePose> | undefined;
   return (
@@ -174,9 +177,10 @@ export const createTravelPose = () => {
     blendMs = 90,
   ) => {
     const next =
-      !reduced && previous !== undefined && previous !== state
-        ? capturePose(root, now, blendMs)
+      !reduced && (initial || (previous !== undefined && previous !== state))
+        ? (initial ?? capturePose(root))
         : undefined;
+    initial = undefined;
     // The mixer skips unchanged tracks. Restore the exact sample before it advances.
     transition?.restore();
     if (reduced) transition = undefined;
@@ -184,12 +188,14 @@ export const createTravelPose = () => {
       previous = state;
       if (next) transition = next;
     }
-    if (transition && !transition.apply(now)) transition = undefined;
+    if (transition && !transition.apply(now, blendMs)) transition = undefined;
     return !!transition;
   };
 };
 
-const capturePose = (root: Object3D, start: number, duration: number) => {
+const capturePose = (root: Object3D) => {
+  let start: number | undefined;
+  let duration: number | undefined;
   let layout = root.children[0];
   let joints: {
     bone: Object3D;
@@ -219,7 +225,9 @@ const capturePose = (root: Object3D, start: number, duration: number) => {
         j.bone.quaternion.copy(j.orientation);
       }
     },
-    apply: (now: number) => {
+    apply: (now: number, blendMs: number) => {
+      start ??= now;
+      duration ??= blendMs;
       if (!joints.length || now >= start + duration) return false;
       // A zoom can replace the rig between samples. Carry the starting pose
       // across shared joints and leave detail-specific decorations untouched.

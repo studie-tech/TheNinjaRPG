@@ -1480,7 +1480,7 @@ export const createFittedLook = async (
   const samples: (() => void)[] = [];
   const foot = look.actionClips ? new Vector3() : undefined;
   const toBody = new Matrix4();
-  const shoulder =
+  const throwShoulder = () =>
     look.body === "male" &&
     (look.throwingGuard ||
       visible.animations.some((clip) => clip.name === "StarThrow")) &&
@@ -1489,6 +1489,7 @@ export const createFittedLook = async (
     )
       ? skin.skeleton.getBoneByName("RightArm")
       : undefined;
+  let shoulder = throwShoulder();
   let cape: ReturnType<typeof bindFittedDrape> | undefined;
   const crowdCloak = () =>
     look.crowdWeapon === "Staff"
@@ -1601,6 +1602,34 @@ export const createFittedLook = async (
   };
   apply();
   const releaseShadows = bindFittedShadows([skin, ...hair]);
+  // Detail and grip changes transfer the mounted surfaces together. The
+  // skeleton, body mesh and face material belong to the fighter throughout.
+  const replace = (
+    next: typeof visible,
+    target: CharacterModelDetail,
+    outfit = look,
+    pixels = height,
+  ) => {
+    if (
+      outfit.body !== look.body ||
+      !sharesFittedSkeleton(skin, next.skin) ||
+      next.hair.length !== hair.length
+    ) {
+      next.release();
+      throw new Error("Incompatible character skeleton");
+    }
+    silhouette.restore();
+    const previous = visible;
+    look = outfit;
+    height = pixels;
+    visible = next;
+    detail = target;
+    shoulder = throwShoulder();
+    apply();
+    previous.release();
+    // Only queue reductions for gear still attached after the swap.
+    silhouette.update(scene, fittedSilhouetteHeight(detail, height));
+  };
   const change = async (target: CharacterModelDetail, controller: AbortController) => {
     try {
       const next = await loadFittedLook(look, target, controller.signal, height, false);
@@ -1608,18 +1637,7 @@ export const createFittedLook = async (
         next.release();
         return;
       }
-      if (!sharesFittedSkeleton(skin, next.skin)) {
-        next.release();
-        throw new Error("Incompatible character skeleton");
-      }
-      silhouette.restore();
-      const previous = visible;
-      visible = next;
-      detail = target;
-      apply();
-      previous.release();
-      // Only queue reductions for gear still attached after the swap.
-      silhouette.update(scene, fittedSilhouetteHeight(detail, height));
+      replace(next, target);
       invalidate?.();
     } catch (error) {
       if (!controller.signal.aborted && !disposed) {
@@ -1758,7 +1776,28 @@ export const createFittedLook = async (
             clearThrowBeard(item.mesh, shoulder.getWorldPosition(foot));
         }
     },
-    animations: visible.animations,
+    get animations() {
+      return visible.animations;
+    },
+    // The current stance stays usable until its replacement has all its
+    // clips and sockets. A seek or zoom may supersede this request.
+    remount: async (
+      outfit: FittedLook,
+      target: CharacterModelDetail,
+      request: AbortSignal,
+      pixels: number,
+    ) => {
+      const next = await loadFittedLook(outfit, target, request, pixels);
+      if (disposed || request.aborted) {
+        next.release();
+        throw new DOMException("Outfit change cancelled", "AbortError");
+      }
+      pending?.abort();
+      pending = undefined;
+      desired = target;
+      retryAfter = 0;
+      replace(next, target, outfit, pixels);
+    },
     currentDetail: () => detail,
     setDetail: (next: CharacterModelDetail, pixels = height) => {
       if (disposed) return;

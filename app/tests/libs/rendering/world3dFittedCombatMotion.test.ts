@@ -74,6 +74,7 @@ const fixture = () => {
     ],
     drape: undefined,
     flexibleWeapon: undefined,
+    remount: vi.fn(),
     sampleGarment: vi.fn(),
     setDetail: vi.fn(),
     currentDetail: () => "medium" as const,
@@ -91,6 +92,42 @@ const fixture = () => {
   };
   return { model, hips, load, controller, options };
 };
+
+it("transfers one rig to the next grip and retires only its previous controller", async () => {
+  const { model, options, controller, load } = fixture();
+  const first = await createFittedCombatMotion(options);
+  const successor = new AbortController();
+  const next = await createFittedCombatMotion({
+    ...options,
+    signal: successor.signal,
+    reuse: first.rig,
+    cues: new Set(["punch"]),
+  });
+  expect(next.root).toBe(first.root);
+  expect(first.rig).toBeUndefined();
+  expect(next.rig).toBeDefined();
+  expect(load).toHaveBeenCalledTimes(1);
+  expect(model.remount).toHaveBeenCalledTimes(1);
+  controller.abort();
+  first.dispose();
+  expect(model.dispose).not.toHaveBeenCalled();
+  expect(next.render("punch", 0.2, false)).toBe(true);
+  successor.abort();
+  expect(model.dispose).toHaveBeenCalledTimes(1);
+});
+
+it("leaves the active stance playable when a grip request fails", async () => {
+  const { model, options, controller } = fixture();
+  const first = await createFittedCombatMotion(options);
+  model.remount.mockRejectedValueOnce(new Error("Missing clip"));
+  await expect(
+    createFittedCombatMotion({ ...options, reuse: first.rig }),
+  ).rejects.toThrow("Missing clip");
+  expect(first.render("spellcast", 0.2, false)).toBe(true);
+  expect(model.dispose).not.toHaveBeenCalled();
+  controller.abort();
+  expect(model.dispose).toHaveBeenCalledTimes(1);
+});
 
 it.each([true, false])(
   "matches the guard keys and restores the interrupted mixer pose with shared timing %s",
@@ -770,14 +807,13 @@ it("requires the measured equipment and body layout before sampling a fall", () 
   ).toBeUndefined();
 });
 
-it("keeps the throwing grip on the moving fingers, then restores the belt on seek", async () => {
-  const { model, hips, options } = fixture();
+const throwingHand = (hips: Bone, skeleton: Skeleton) => {
   const bone = (parent: Bone, name: string, x: number, y: number) => {
     const part = new Bone();
     parent.add(part);
     part.name = name;
     part.position.set(x, y, 0);
-    model.skeleton.bones.push(part);
+    skeleton.bones.push(part);
     return part;
   };
   const hand = bone(hips, "RightHand", 0, 0);
@@ -785,6 +821,12 @@ it("keeps the throwing grip on the moving fingers, then restores the belt on see
   const middle = bone(hand, "RightHandMiddle1", -0.01, 0);
   bone(index, "RightHandIndex2", 0, -0.025);
   bone(middle, "RightHandMiddle2", 0, -0.025);
+  return { hand, index };
+};
+
+it("keeps the throwing grip on the moving fingers, then restores the belt on seek", async () => {
+  const { model, hips, options } = fixture();
+  const { hand, index } = throwingHand(hips, model.skeleton);
   const star = new Group();
   star.name = "Shuriken";
   hips.add(star);
@@ -1157,13 +1199,16 @@ for (const [body, profile, cue, contactFrame, separation, femaleSeparation] of [
       new NumberKeyframeTrack("Hips.position[x]", [0, 2], [11, 12]),
     ]);
     model.animations.push(strike);
+    const { hand } = throwingHand(hips, model.skeleton);
+    hand.position.y = 0.6;
     const fingers: Bone[] = [];
     for (const side of paired ? ["Right", "Left"] : ["Right"])
       for (const digit of ["Index", "Middle", "Ring", "Pinky", "Thumb"]) {
         for (let joint = 1; joint <= 3; joint++) {
-          const finger = new Bone();
-          finger.name = `${side}Hand${digit}${joint}`;
-          model.scene.add(finger);
+          const name = `${side}Hand${digit}${joint}`;
+          const finger = model.skeleton.getBoneByName(name) ?? new Bone();
+          finger.name = name;
+          if (!finger.parent) model.scene.add(finger);
           fingers.push(finger);
           for (const clip of model.animations) {
             clip.tracks.push(
@@ -1194,11 +1239,9 @@ for (const [body, profile, cue, contactFrame, separation, femaleSeparation] of [
       profile: hook ? "weapon-c8b41947d7" : "shuriken",
       color: "black",
     } as const;
-    const hand = new Bone();
-    hand.name = "RightHand";
-    hand.position.y = 0.6;
-    hips.add(hand);
-    model.skeleton.bones.push(hand);
+    const ammo = new Mesh();
+    ammo.name = hook ? "Kunai" : "Shuriken";
+    hips.add(ammo);
     const weapon = new Mesh();
     weapon.name =
       profile === "weapon-c3921731e5"
@@ -1323,6 +1366,12 @@ for (const [body, profile, cue, contactFrame, separation, femaleSeparation] of [
         belt,
       ]);
       expect(primary.socket).toBe(stowed);
+      actor.setStarEquipped?.(false);
+      actor.render("combat", 0);
+      expect(ammo.visible).toBe(false);
+      actor.setStarEquipped?.(true);
+      actor.render("combat", 0);
+      expect(ammo.visible).toBe(true);
       if (axe && body === "female") {
         const phase = actor.duration("combat") / 3;
         for (const [level, distance] of [

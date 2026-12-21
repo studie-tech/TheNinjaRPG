@@ -63,6 +63,7 @@ import {
 import { createCombatSummons } from "@/libs/rendering/world3d/combatSummons";
 import {
   encounterCut,
+  type FittedCombatOptions,
   loadFittedCombatMotion,
   outsideCut,
   primaryBlade,
@@ -80,11 +81,12 @@ import {
   keepsStarLoadout,
   liveCreatureBladePlan,
   liveFighterActions,
+  liveGripChange,
   liveKickPlan,
   type ReplayFighters,
+  replayGrip,
   supportsLiveFighter,
   supportsLiveGuards,
-  usesCreatureCuts,
 } from "@/libs/rendering/world3d/fittedFighters";
 import {
   type KickPath,
@@ -1129,11 +1131,19 @@ export const createWorldCombatActors = (options: {
             let paddedFist = false;
             const cues = record.fitted?.cues;
             if (cues && !user.isMasked) {
+              const previous = record.visual?.motion?.rig;
               const fitted = loadFittedCombatMotion({
                 ...setup,
                 appearance: record.fitted?.star?.appearance ?? appearance,
                 sources: options.sources,
                 lowStrike: !!record.fitted?.kick,
+                reuse: previous && {
+                  ...previous,
+                  unbind: () => {
+                    record.pose = createTravelPose(previous.root);
+                    previous.unbind();
+                  },
+                },
                 cues,
               });
               if (record.fitted?.bladeTargets) request.grip = fitted;
@@ -1264,7 +1274,7 @@ export const createWorldCombatActors = (options: {
             record.modelRadius = bounds.isEmpty()
               ? 0
               : Math.max(bounds.max.x - bounds.min.x, bounds.max.z - bounds.min.z) / 2;
-            record.art.add(art);
+            if (art.parent !== record.art) record.art.add(art);
           }
         }
         options.invalidate();
@@ -1425,35 +1435,38 @@ export const createWorldCombatActors = (options: {
       const scale = CHARACTER_SCALE * combatFootprintScale(user);
       record.art.scale.setScalar(scale);
       record.ring.scale.setScalar(scale);
-      if (seek) record.arrival = undefined;
+      if (seek) {
+        record.arrival = undefined;
+        record.snapPose = true;
+      }
       const appearance = resolveWorldActorAppearance(user),
         current = canonicalJson(appearance ?? user.avatar ?? IMG_AVATAR_DEFAULT);
       const star = record.fitted?.star;
       const spent = !!star && current === star.spent;
       const signature = spent ? canonicalJson(star.appearance) : current;
-      // Draw once, only from an unchanged fitted outfit. Keep the sheath
-      // visible until the grip and its opponent are both ready for contact.
-      const draw =
-        options.fittedFighters === "live" &&
-        record.fitted &&
-        !record.fitted.bladeTargets &&
-        !record.starSpent &&
-        signature === record.signature &&
-        user.spriteAction?.id !== record.lastCue &&
-        (user.spriteAction?.animation === "slash" ||
-          user.spriteAction?.animation === "thrust")
-          ? liveFighterActions(
-              user,
-              sources,
-              continuing ? previous.usersState : undefined,
-              isDrawn,
-            )
-          : undefined;
-      const drawBlade = draw?.sheathedGuards || usesCreatureCuts(draw);
-      if (drawBlade) record.fitted = draw;
-      // Live encounters can summon a different opponent or equip a new weapon.
-      // Keep the current art visible while its replacement loads, and never
-      // switch back between successive cues of the same encounter.
+      const active = record.fitted;
+      let changedGrip = false;
+      if (active && (record.signature === "" || signature === record.signature)) {
+        const replay =
+          options.fittedFighters !== "live" && options.fittedFighters?.get(user.userId);
+        const change = replay
+          ? replayGrip(replay, user, next.battle.version)
+          : options.fittedFighters === "live" &&
+              user.spriteAction?.id !== record.lastCue
+            ? liveGripChange(
+                user,
+                active,
+                sources,
+                continuing ? previous.usersState : undefined,
+                isDrawn,
+              )
+            : undefined;
+        if (change && change !== active) {
+          record.fitted = change;
+          changedGrip = true;
+        }
+      }
+      // A new outfit or an unsupported opponent invalidates both grips.
       const leaveFittedRig =
         !!record.fitted &&
         options.fittedFighters === "live" &&
@@ -1470,7 +1483,7 @@ export const createWorldCombatActors = (options: {
           (record.signature !== "" && signature !== record.signature));
       if (leaveFittedRig) record.fitted = undefined;
       record.starSpent = spent && !leaveFittedRig;
-      if (signature !== record.signature || leaveFittedRig || drawBlade) {
+      if (signature !== record.signature || leaveFittedRig || changedGrip) {
         record.signature = leaveFittedRig ? current : signature;
         record.upright = !!appearance && hasFittedBody(appearance);
         load(record);
@@ -2678,7 +2691,9 @@ const faceIncomingMelee = (records: Map<string, Fighter>) => {
       // A follow-up can start while the previous hit is still playing.
       // Return to guard during windup so the predicted contact pose is reachable.
       if (
-        (cue.animation === "punch" || attacker.visual?.motion?.bladeDistance) &&
+        (cue.animation === "punch" ||
+          attacker.fitted?.bladeTargets ||
+          attacker.visual?.motion?.bladeDistance) &&
         !attacker.timing &&
         (attacker.visual?.motion?.guardDistance ||
           defender.visual?.motion?.guardDistance)
@@ -2823,6 +2838,7 @@ type Fighter = {
   visual?: {
     controller: AbortController;
     motion?: Awaited<ReturnType<typeof createCharacterModelMotion>> & {
+      rig?: FittedCombatOptions["reuse"];
       /** Refit the soles and skinned garment after easing between different action guards. */
       finishPoseBlend?: () => void;
       render: CombatRender;
