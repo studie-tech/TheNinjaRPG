@@ -209,6 +209,12 @@ const longReachUniforms = new Set([
 // The broad frames and cuffs have clearance for free hands. Blade encounters
 // use their own guard silhouette and reach from the opening snapshot.
 const freeHandUniforms = new Set([
+  "male|body:body|head:head-hard|legs:loose-training-trousers|feet:footarmour|HAND:gloves|CHEST:plate|SHOULDERS:field-shoulder-guards|FOREARMS:armarmour|SHINS:legarmour|hair:hair-high-spikes|FACE:smooth-face-mask|NECK:long-field-scarf|BACK:ragged-serpent-cloak|SASH:ragged-guard-sash",
+  "male|body:body|head:head-soft|hair:hair-messy|legs:loose-field-trousers|feet:boots|HAND:fingerless-gloves|CHEST:court-coat|NECK:neck-wrap|HEAD:jester-cap|HAND_EFFECT:single-hand-flames",
+  "male|body:body|head:head-hard|legs:loose-training-trousers|feet:footarmour|HAND:gloves|hair:hair-low-knot|HEAD:hood|FACE:mask|CHEST:long-sleeved-field-wrap|NECK:long-field-scarf|BACK:ragged-serpent-cloak|SASH:ragged-guard-sash|FOREARMS:armarmour|HAND_EFFECT:flame-fists",
+  "male|body:shadow-body|head:shadow-head|legs:loose-training-trousers|feet:boots|HAND:gloves|HEAD:hood|FACE:mask|CHEST:sleeved-segmented-cuirass|SASH:ragged-guard-sash|NECKLACE:scarf|FOREARMS:wrapped-forearm-plates|SHINS:bound-shin-guards|EYES:glowing-eyes|BACK:ragged-serpent-cloak",
+  "male|body:shadow-body|head:skeletal-visage|legs:pants|feet:boots|HAND:gloves|CHEST:cinder-mail|HEAD:hood|BACK:ragged-serpent-cloak|SASH:ragged-guard-sash|FOREARMS:wrapped-forearm-plates|SHINS:bound-shin-guards|HAND_EFFECT:flame-fists|NECKLACE:neck-wrap",
+
   "male|body:body|head:head-hard|legs:loose-field-trousers|feet:boots|CHEST:single-shoulder-wrap|WRISTS:cloth-wrist-wraps|BACK:back-mounted-staff",
   "male|body:body|head:head-hard|hair:hairstyle-484f0b39fa|legs:pants|feet:boots|CHEST:tunic-499b33e637|LEGS:trousers-8e1879c02a|HAND:gloves-9c4435c2dd|SHOULDERS:shoulders-4844969b1d|bandana:headband|BELT:belt|beard:beard-stubble|BACK:back-polearm",
   "male|body:shadow-body|head:skeletal-visage|legs:pants|feet:boots|HAND:gloves|CHEST:leather-work-apron|NECKLACE:low-neck-wrap|FOREARMS:wrapped-forearm-plates",

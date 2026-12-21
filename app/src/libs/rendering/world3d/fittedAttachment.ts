@@ -1142,6 +1142,24 @@ export const fittedAttachmentMesh = (
     if (geometry === source.geometry) geometry = geometry.clone();
     foldVolleyBrim(geometry, source.geometry, body === "female");
   }
+  // Fold the high crest on the casting side above the brow.
+  if (
+    combatHeight &&
+    !blade &&
+    body === "male" &&
+    (choice.profile === "jester-cap" || choice.profile === "pyre-cowl")
+  ) {
+    if (geometry === source.geometry) geometry = geometry.clone();
+    const pos = geometry.getAttribute("position");
+    for (let i = 0; i < pos.count; i++) {
+      const x = pos.getX(i),
+        y = pos.getY(i);
+      if (x < -0.032 && y > 0.07)
+        pos.setX(i, x + (-x - 0.032) * 0.74 * MathUtils.smoothstep(y, 0.07, 0.111));
+    }
+    geometry.computeBoundingBox();
+    geometry.computeBoundingSphere();
+  }
   // Gather the hanging straw over the shoulders, leaving the brim intact.
   if (
     combatHeight &&
@@ -1307,6 +1325,17 @@ export const fittedAttachmentMesh = (
     choice.profile === "flame-aura" ||
     choice.profile === "flame-fists" ||
     choice.profile === "single-hand-flames";
+  // Keep the fire along the wrist, clear of the leading knuckles and the casting elbow.
+  const handFire =
+    combatHeight &&
+    !blade &&
+    body === "male" &&
+    fire &&
+    choice.profile !== "flame-aura";
+  if (handFire) {
+    mesh.position.y += 0.051;
+    mesh.position.x -= choice.socket === "LeftHand" ? 0.015 : 0.021;
+  }
   mesh.castShadow = !fire;
   if (fire) mesh.material.color.setScalar(1.48);
   // The pointed mantle covers the scabbard tip as the caster turns.
@@ -1329,12 +1358,21 @@ export const fittedAttachmentMesh = (
     : swingingBeard
       ? bindBeardSwing(mesh, blade)
       : fire
-        ? (phase: number) => {
+        ? (phase: number, motion?: CharacterAnimationName) => {
             const angle = phase * 2 * Math.PI;
             mesh.rotation.y = angle;
             mesh.scale.y =
               (typeof pose.scale === "number" ? pose.scale : (pose.scale[1] ?? 1)) *
               (1 + 0.12 * Math.sin(angle * 3));
+            if (handFire) {
+              // Fade the tips as the hands roll under the falling shoulder.
+              const heat =
+                motion === "die" ? 1 - MathUtils.smoothstep(phase, 0.1, 0.32) : 1;
+              mesh.visible = heat > 0;
+              mesh.scale
+                .set(0.56, mesh.scale.y * 0.64, 0.56)
+                .multiplyScalar(Math.max(0.001, heat));
+            }
           }
         : stowMotion &&
             (choice.socket === "RightStow" ||

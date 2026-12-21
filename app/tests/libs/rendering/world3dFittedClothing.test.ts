@@ -1216,6 +1216,44 @@ it("stows only supported thrown equipment and respects metal overrides", () => {
   ]);
 });
 
+it("winds the guard hand flames down on a fall and restores the pulse on a seek", () => {
+  const geometry = new BufferGeometry();
+  geometry.setAttribute("uv", new BufferAttribute(new Float32Array([0, 1]), 2));
+  geometry.setAttribute(
+    "color",
+    new BufferAttribute(new Float32Array([1, 1, 1, 1]), 4),
+  );
+  const source = new Mesh(geometry, new MeshBasicMaterial());
+  for (const [profile, socket] of [
+    ["flame-fists", "LeftHand"],
+    ["flame-fists", "RightHand"],
+    ["single-hand-flames", "RightHand"],
+  ] as const) {
+    const choice = { profile, socket, color: "orange", secondary: "red" } as const;
+    const combat = fittedAttachmentMesh(source, "male", choice, { combatHeight: 1.81 });
+    const travel = fittedAttachmentMesh(source, "male", choice);
+    try {
+      combat.animate?.(0.18, "combat");
+      const guard = combat.mesh.scale.clone();
+      expect(guard.x).toBeLessThan(travel.mesh.scale.x);
+      expect(combat.mesh.castShadow).toBe(false);
+      combat.animate?.(0.18, "die");
+      expect(combat.mesh.scale.x).toBeGreaterThan(0);
+      expect(combat.mesh.scale.x).toBeLessThan(guard.x);
+      combat.animate?.(0.9, "die");
+      expect(combat.mesh.visible).toBe(false);
+      travel.animate?.(0.9, "die");
+      expect(travel.mesh.visible).toBe(true);
+      combat.animate?.(0.18, "combat");
+      expect(combat.mesh.visible).toBe(true);
+      expect(combat.mesh.scale).toEqual(guard);
+    } finally {
+      combat.dispose();
+      travel.dispose();
+    }
+  }
+});
+
 it("keeps the same shuriken dye on the belt and in hand without tinting engraved shadows or glints", () => {
   const geometry = new BufferGeometry();
   const paint = new BufferAttribute(
@@ -2690,6 +2728,36 @@ it("keeps the crystal staff on the raised mount over a cloak", () => {
   expect(fittedPortraitClip("hurt", items, { ...cloak, hair: null })).toBeUndefined();
   expect(fittedOutfitVariant(wrap, items)?.hair).toBeUndefined();
   expect(fittedPortraitClip("combat", items, cloak)).toBe("Unarmed");
+});
+
+it("pins the back strap while the loose hem trails the jab", () => {
+  const source = new BufferGeometry();
+  const position = new BufferAttribute(
+    new Float32Array([0, 0.2, 0, 0, 0.3, -0.17, 0, 0.69, -0.08]),
+    3,
+  );
+  source.setAttribute("position", position);
+  const skin = new SkinnedMesh(source);
+  const bones = ["Spine2", "LeftLeg", "RightLeg", "LeftForeArm"].map((name) => {
+    const bone = new Bone();
+    bone.name = name;
+    return bone;
+  });
+  skin.bind(new Skeleton(bones));
+  const cloak = bindFittedDrape(skin, 1, {
+    cloak: { start: 1, count: 2 },
+    strapped: true,
+  });
+  const live = skin.geometry.getAttribute("position");
+  const spine = bones[0];
+  if (!spine) throw new Error("Missing spine");
+  spine.rotation.x = 0.85;
+  cloak.sample(false, undefined, 0, 0, 0.45);
+  expect(live.getZ(1)).toBeGreaterThan(position.getZ(1));
+  expect(live.getZ(2)).toBe(position.getZ(2));
+  cloak.sample(false, undefined, 0, 0, 1);
+  expect(live.array).toEqual(position.array);
+  cloak.dispose();
 });
 
 it("gathers only the wearer's loose cloak above the floor and restores the standing cut", () => {

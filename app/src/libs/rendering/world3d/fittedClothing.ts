@@ -461,7 +461,14 @@ const collarTriangles = { full: 220, medium: 176, distant: 72 };
 const shoulderTriangles = { full: 528, medium: 224, distant: 120 };
 const cuffTriangles = { full: 384, medium: 240, distant: 96 };
 
-type Cinch = "sash" | "hooded-cloak" | "plate" | "belt" | "watch" | "staff";
+type Cinch =
+  | "sash"
+  | "hooded-cloak"
+  | "plate"
+  | "belt"
+  | "watch"
+  | "cloaked-guard"
+  | "staff";
 const fitClothing = (
   body: SkinnedMesh,
   layers: readonly SkinnedMesh[],
@@ -606,7 +613,7 @@ const fitClothing = (
     }
   }
   // The right wrist braces against the upper tabard before sliding past the open hem.
-  if (cinch === "watch" || cinch === "staff") {
+  if (cinch === "watch" || cinch === "staff" || cinch === "cloaked-guard") {
     const pos = geometry.getAttribute("position");
     // Gather the cloak between the pauldrons so the rising arm passes beside it.
     const reef = layerRanges["reef-mantle"];
@@ -619,6 +626,7 @@ const fitClothing = (
       (reef ||
         wrapCloak ||
         layerRanges["field-shoulder-guards"] ||
+        cinch === "cloaked-guard" ||
         layerRanges["lacquer-pauldrons"] ||
         layers.some((x) => x.userData.profile === "ragged-wrap-tunic"))
     )
@@ -627,6 +635,21 @@ const fitClothing = (
           x = pos.getX(i);
         const gather = Math.max(0, 1 - Math.abs(y - 0.745) / 0.105);
         pos.setX(i, x * (1 - 0.5 * gather));
+      }
+    // Fit the raised pauldron below the hood and the cape behind the high spikes.
+    const talons = layerRanges["talon-pauldrons"];
+    if (cinch === "cloaked-guard" && talons)
+      for (let i = talons.start; i < talons.start + talons.count; i++) {
+        const x = pos.getX(i);
+        if (x < -0.16) {
+          const y = pos.getY(i);
+          pos.setY(i, y - Math.max(0, y - 0.779) * 0.47);
+        }
+      }
+    if (cape && layerRanges.plate && cinch === "cloaked-guard")
+      for (let i = cape.start; i < cape.start + cape.count; i++) {
+        const y = pos.getY(i);
+        if (y > 0.855 && pos.getZ(i) < -0.06) pos.setY(i, y - (y - 0.855) * 0.34);
       }
     // Tuck the right hip plate beneath the arm guard as the wearer rolls.
     const plates = layerRanges["scaled-serpent-tassets"];
@@ -1163,6 +1186,7 @@ export const bindFittedDrape = (
     tails,
     rightFold,
     braceHem,
+    strapped,
   }: {
     cloak?: LayerRange;
     skirt?: LayerRange;
@@ -1171,6 +1195,7 @@ export const bindFittedDrape = (
     tails?: LayerRange;
     rightFold?: boolean;
     braceHem?: boolean;
+    strapped?: boolean;
   },
 ) => {
   const { geometry: source } = skin;
@@ -1179,7 +1204,8 @@ export const bindFittedDrape = (
   const geometry = cloneSilhouetteGarments(source, baseCount, cloak);
   neutralCloaks.set(geometry, source);
   skin.geometry = geometry;
-  const cape = cloak && !highStole ? bindCape(skin, source, cloak) : undefined;
+  const cape =
+    cloak && !highStole ? bindCape(skin, source, cloak, strapped) : undefined;
   // The high stole follows several neck joints, so project its edge like a skirt.
   const stole = cloak && highStole ? bindSkirt(skin, source, cloak, true) : undefined;
   const lower = sash ?? skirt;
@@ -1307,8 +1333,11 @@ const bindCape = (
   skin: SkinnedMesh,
   source: BufferGeometry,
   { start, count }: LayerRange,
+  strapped = false,
 ) => {
   const { skeleton, geometry } = skin;
+  // Free fabric starts below the lower strap of a back-mounted weapon.
+  const hangingEdge = strapped ? 0.6 : 0.766;
   const spine = skeleton.getBoneByName("Spine2");
   const left = skeleton.getBoneByName("LeftLeg"),
     right = skeleton.getBoneByName("RightLeg"),
@@ -1374,7 +1403,7 @@ const bindCape = (
       }
       if (stride) delta.fromBufferAttribute(stride, i).multiplyScalar(weight);
       p.add(delta);
-      if (weightDown) p.addScaledVector(down, Math.max(0, 0.766 - p.y));
+      if (weightDown) p.addScaledVector(down, Math.max(0, hangingEdge - p.y));
       // The loose panel is carried by the upper spine. Fold it below
       // the belt, keeping the opposite side and the strap fixed.
       if (jab === undefined && p.y < 0.55) {

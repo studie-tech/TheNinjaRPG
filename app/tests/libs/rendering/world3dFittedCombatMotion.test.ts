@@ -805,6 +805,7 @@ it("rests each slung weapon on the ground and restores its mount on a seek", () 
     "back-polearm",
     "swept-katana",
     "cask-hammer",
+    "pyre-scythe",
   ] as const) {
     const back = new Bone();
     back.rotation.x = 0.2;
@@ -846,27 +847,30 @@ it("rests each slung weapon on the ground and restores its mount on a seek", () 
   }
 });
 
-it("meets the apron guard's plated cuff on its reduced silhouette", async () => {
-  const { options } = fixture();
-  const m = await createFittedCombatMotion({
-    ...options,
-    look: {
-      ...options.look,
-      body: "male",
-      parts: ["pants", "boots", "cellar-apron", "wrapped-forearm-plates", "gloves"],
-    },
-  });
-  try {
-    const t = m.duration("combat") / 4;
-    expect(m.guardDistance("male", t, "jab", false)).toBeCloseTo(1.48, 4);
-    expect(m.guardDistance("male", t, "jab", true)).toBeCloseTo(1.507, 4);
-    expect(m.guardDistance("male", t, "punch", true)).toBe(
-      m.guardDistance("male", t, "punch", false),
-    );
-  } finally {
-    m.dispose();
-  }
-});
+it.each(["cellar-apron", "ragged-serpent-cloak"] as const)(
+  "meets the plated cuff over the %s on a reduced silhouette",
+  async (coat) => {
+    const { options } = fixture();
+    const m = await createFittedCombatMotion({
+      ...options,
+      look: {
+        ...options.look,
+        body: "male",
+        parts: ["pants", "boots", coat, "wrapped-forearm-plates", "gloves"],
+      },
+    });
+    try {
+      const t = m.duration("combat") / 4;
+      expect(m.guardDistance("male", t, "jab", false)).toBeCloseTo(1.48, 4);
+      expect(m.guardDistance("male", t, "jab", true)).toBeCloseTo(1.507, 4);
+      expect(m.guardDistance("male", t, "punch", true)).toBe(
+        m.guardDistance("male", t, "punch", false),
+      );
+    } finally {
+      m.dispose();
+    }
+  },
+);
 
 it("lands back frames on their broad face and restores the socket when seeking", () => {
   for (const gear of ["maleFrame", "femaleFrame", "femaleFan"] as const) {

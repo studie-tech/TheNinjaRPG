@@ -167,11 +167,12 @@ const socketLanding = {
 /** Sample from the mount so replay seeks and detail changes use the same release. */
 export const bindSocketFall = (
   mesh: Mesh,
-  gear: keyof typeof socketLanding | "femaleFan",
+  gear: keyof typeof socketLanding | "femaleFan" | "maleScythe",
   height: number,
   landing?: readonly [number, number, number],
 ) => {
-  const landingKey = gear === "femaleFan" ? "femaleFrame" : gear;
+  const landingKey =
+    gear === "femaleFan" ? "femaleFrame" : gear === "maleScythe" ? "maleSling" : gear;
   const { release, land, x, z, yaw } = socketLanding[landingKey];
   const rest = mesh.position.clone();
   const mount = mesh.quaternion.clone();
@@ -212,8 +213,17 @@ export const bindSocketFall = (
     toSocket.copy(mesh.parent.matrixWorld).invert().multiply(bodyMatrix);
     const progress = MathUtils.smoothstep(phase, release, land);
     // The far edge sweeps below the pivot as the frame turns over.
+    // The scythe hook needs additional lift to clear the shoulder and cape.
     const lift =
-      (gear === "maleSling" ? 0.28 : frame ? 0.285 : gear === "malePack" ? 0.032 : 0) *
+      (gear === "maleScythe"
+        ? 0.55
+        : gear === "maleSling"
+          ? 0.28
+          : frame
+            ? 0.285
+            : gear === "malePack"
+              ? 0.032
+              : 0) *
       (1 - progress);
     target.set(x / height, floor + clearance + lift, z / height).applyMatrix4(toSocket);
     mesh.position.lerp(target, progress);
@@ -226,7 +236,9 @@ export const bindSocketFall = (
       mesh.position.z -= 0.32 * clear;
     }
     // The shoulder moves under the shaft before it slips off the back.
-    if (gear === "maleSling") mesh.position.z -= 0.38 * progress * (1 - progress);
+    if (landingKey === "maleSling")
+      mesh.position.z -=
+        (gear === "maleScythe" ? 0.7 : 0.38) * progress * (1 - progress);
     // Clear the trailing cape before the staff settles flat across the ground.
     if (gear === "femaleStaff") {
       mesh.position.z -= 0.54 * progress * (1 - progress);
@@ -242,6 +254,11 @@ export const bindSocketFall = (
 // Mount each shaft against the upper back, with the longer end clear of the casting wrist.
 // The landing angles put the hilt and the head on the same support plane.
 const slungWeapons = {
+  "pyre-scythe": {
+    offset: [0, 0, -0.016],
+    turn: [-0.08, -0.1, 0],
+    landing: [Math.PI / 2, (7 * Math.PI) / 6, 0],
+  },
   "back-mounted-staff": {
     offset: [0, 0.015, -0.026],
     turn: [-0.1, 0, -0.15],
@@ -272,7 +289,12 @@ export const bindBackFall = (
   const { offset, turn, landing } = slungWeapons[profile];
   mesh.position.add(new Vector3(...offset));
   mesh.quaternion.premultiply(new Quaternion().setFromEuler(new Euler(...turn)));
-  return bindSocketFall(mesh, "maleSling", height, landing);
+  return bindSocketFall(
+    mesh,
+    profile === "pyre-scythe" ? "maleScythe" : "maleSling",
+    height,
+    landing,
+  );
 };
 
 /** Keep the instruments strapped to the pack as it rolls off the shoulder. */
