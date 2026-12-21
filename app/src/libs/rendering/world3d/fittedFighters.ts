@@ -567,31 +567,7 @@ const bladeSpacing = (
   }
 };
 
-// The casting arm passes over the head before both hands extend.
-// The high guard and the inward dagger need a clear path past the hair.
-const canCastDrawn = (blade: PrimaryBlade, { body, layers }: SpriteAppearance) =>
-  blade !== "streamered-leaf-spear" &&
-  blade !== "spear" &&
-  blade !== "paired-daggers" &&
-  blade !== "fan" &&
-  blade !== "whip" &&
-  blade !== "sickle" &&
-  !layers.some(
-    ({ slot, profile }) =>
-      profile === "helmet-horned" ||
-      profile === "hood-horned" ||
-      (blade === "dagger" &&
-        body === "male" &&
-        slot === "hair" &&
-        ((profile === "hairstyle-8ce97878bc" &&
-          !layers.some(
-            (part) => part.slot === "CHEST" && part.profile === "tunic-499b33e637",
-          )) ||
-          profile === "hairstyle-0f8b267b6b" ||
-          profile === "hair-cowlick")),
-  );
-
-const bladeActions = (blade: PrimaryBlade, appearance: SpriteAppearance) => {
+const bladeActions = (blade: PrimaryBlade) => {
   const cues = new Set<CharacterAnimationName>(["slash", "hurt", "die"]);
   if (blade === "dagger") cues.add("thrust");
   else if (
@@ -603,7 +579,7 @@ const bladeActions = (blade: PrimaryBlade, appearance: SpriteAppearance) => {
     blade !== "sickle"
   )
     cues.add("block");
-  if (canCastDrawn(blade, appearance)) cues.add("spellcast");
+  if (blade !== "streamered-leaf-spear") cues.add("spellcast");
   return cues;
 };
 
@@ -663,7 +639,7 @@ const liveBladePlan = (
     (!user.isAi && blade === "streamered-leaf-spear")
   )
     return;
-  const cues = previous?.cues ?? bladeActions(blade, appearance);
+  const cues = previous?.cues ?? bladeActions(blade);
   const cue = user.spriteAction?.animation;
   if (cue && cue !== "walk" && cue !== "idle" && cue !== "combat" && !cues.has(cue))
     return;
@@ -977,7 +953,7 @@ export const replayFighterActions = (
     if (cues.has("slash") || cues.has("thrust")) {
       if (!guards || !blade) continue;
       // Use the same grasp for every cue, including a seek directly into a cast.
-      const supported = bladeActions(blade, candidate.appearance);
+      const supported = bladeActions(blade);
       if ([...cues].some((cue) => !supported.has(cue))) continue;
       if (blade !== "sword" && damaged) cues.add("hurt");
     }

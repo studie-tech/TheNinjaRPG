@@ -467,9 +467,11 @@ export const createFittedCombatMotion = async ({
         placeStar?.(starTime, equipped);
         garmentPhase = time / duration;
         garmentMotion = name;
+        // A replay can seek straight from the dropped blade to a rotated casting grip.
+        if (bladeTime && name !== "die") placeBlade?.();
         fitted.sampleGarment(garmentPhase, contact, garmentMotion);
         bladeTime = name === "die" ? time : undefined;
-        placeBlade?.(bladeTime);
+        if (bladeTime !== undefined) placeBlade?.(bladeTime);
         stroke = name === "slash" ? time : 0;
         fitted.whip?.sample(root, stroke);
         return true;
@@ -695,7 +697,7 @@ const prepareBlade = (
         name !== "idle" &&
         name !== "combat" &&
         name !== "walk" &&
-        (pair || whip || sickle || fan || spear || name !== "spellcast") &&
+        name !== "spellcast" &&
         name !== "hurt" &&
         name !== "die" &&
         !(
