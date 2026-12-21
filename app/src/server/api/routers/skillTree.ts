@@ -420,7 +420,9 @@ export const skillTreeRouter = createTRPCRouter({
         (targets.length !== restrictions.length ||
           targets.some(
             (target) =>
-              target.id === skill.id || !isSkillVisible(target, canViewHidden),
+              target.id === skill.id ||
+              (!skill.restrictedSkillIds.includes(target.id) &&
+                !isSkillVisible(target, canViewHidden)),
           ))
       ) {
         return errorResponse(

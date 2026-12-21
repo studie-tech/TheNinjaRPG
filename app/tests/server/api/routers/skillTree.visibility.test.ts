@@ -80,6 +80,7 @@ const setup = (role: UserRole | null, playsAsPlayer = false) => {
     { id: "owned", skillId: "secret", activated: false, skill: skills[1]! },
   ];
   const write = vi.fn().mockResolvedValue({ rowsAffected: 1 });
+  const set = vi.fn(() => ({ where: write }));
   const queryBuilder = new QueryBuilder();
   const drizzle = {
     select: queryBuilder.select.bind(queryBuilder),
@@ -107,15 +108,52 @@ const setup = (role: UserRole | null, playsAsPlayer = false) => {
       },
       userSkill: { findMany: vi.fn().mockResolvedValue(owned) },
     },
-    update: vi.fn(() => ({ set: vi.fn(() => ({ where: write })) })),
+    update: vi.fn(() => ({ set })),
     insert: vi.fn(() => ({ values: vi.fn(() => ({ onDuplicateKeyUpdate: write })) })),
     // A purchased skill is inserted through one guarded INSERT ... SELECT.
     execute: write,
   };
-  return { drizzle, skills, owned, write, user };
+  return { drizzle, skills, owned, write, set, user };
 };
 
 describe("skill editor restrictions", () => {
+  it.each(["secret", "folder-secret"])(
+    "preserves an existing restriction to %s during a description edit",
+    async (id) => {
+      const { drizzle, skills, set } = setup("MODERATOR-ADMIN");
+      const current = skills[0]!;
+      current.restrictedSkillIds = [id];
+      drizzle.query.skillTree.findFirst.mockResolvedValue(current);
+      const data = { ...current, description: "Updated description" };
+      expect(await invoke("update", drizzle, { id: current.id, data })).toMatchObject({
+        success: true,
+      });
+      expect(set).toHaveBeenCalledWith(
+        expect.objectContaining({
+          description: data.description,
+          restrictedSkillIds: [id],
+        }),
+      );
+    },
+  );
+
+  it("still rejects a prerequisite conflict with a retained hidden restriction", async () => {
+    const { drizzle, skills, write } = setup("MODERATOR-ADMIN");
+    const current = skills[0]!;
+    current.restrictedSkillIds = ["secret"];
+    drizzle.query.skillTree.findFirst.mockResolvedValue(current);
+    expect(
+      await invoke("update", drizzle, {
+        id: current.id,
+        data: { ...current, tier: 2, requiredSkillIds: ["secret"] },
+      }),
+    ).toMatchObject({
+      success: false,
+      message: "A skill cannot be mutually exclusive with a prerequisite.",
+    });
+    expect(write).not.toHaveBeenCalled();
+  });
+
   it("allows independent skills to restrict each other", async () => {
     const { drizzle, skills } = setup("OWNER");
     const current = skills[0]!;
