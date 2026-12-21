@@ -268,6 +268,7 @@ export const createFittedCombatMotion = async ({
     };
     const fallEntry = 0.22;
     const steps = stance[look.body];
+    const cooper = look.parts.includes("cooper-regalia");
     const barefoot = barefootGuard(look.parts, look.attachments);
     const sleeves =
       !blade &&
@@ -324,6 +325,9 @@ export const createFittedCombatMotion = async ({
         // Projecting the fist alone misses the forearm when the guard swings inward.
         const pair = spacing[body][look.body];
         const cycle = (seconds % guard.duration) / guard.duration;
+        // The barrel guard turns a wooden cuff into the line of the jab.
+        if (cooper && strike === "jab")
+          return sampleGuardSpacing(spacing[body].male.cooperJab, cycle);
         // The chin guard moves ahead of the high collar as the defender turns.
         // Its contact point follows the fitted contour of the face.
         if (maskedArmour && body === "male" && strike === "punch")
