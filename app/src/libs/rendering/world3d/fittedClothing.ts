@@ -461,12 +461,13 @@ const collarTriangles = { full: 220, medium: 176, distant: 72 };
 const shoulderTriangles = { full: 528, medium: 224, distant: 120 };
 const cuffTriangles = { full: 384, medium: 240, distant: 96 };
 
+type Cinch = "sash" | "hooded-cloak" | "plate" | "belt" | "watch" | "staff";
 const fitClothing = (
   body: SkinnedMesh,
   layers: readonly SkinnedMesh[],
   face: FittedFace | undefined,
   detail: CharacterModelDetail,
-  cinch?: "sash" | "hooded-cloak" | "plate" | "belt" | "watch",
+  cinch?: Cinch,
 ) => {
   const soleSamples = [...fittedSoles(body)];
   const layerRanges: Partial<Record<FittedPart, { start: number; count: number }>> = {};
@@ -605,7 +606,7 @@ const fitClothing = (
     }
   }
   // The right wrist braces against the upper tabard before sliding past the open hem.
-  if (cinch === "watch") {
+  if (cinch === "watch" || cinch === "staff") {
     const pos = geometry.getAttribute("position");
     // Gather the cloak between the pauldrons so the rising arm passes beside it.
     const reef = layerRanges["reef-mantle"];
@@ -741,6 +742,7 @@ const fitClothing = (
       "field-sash-pouch",
       "long-sleeved-field-wrap",
       "brawler-wrap-tunic",
+      "leather-work-apron",
       "edged-field-coat",
       "long-sleeved-field-coat",
       "celestial-wrap",
@@ -786,6 +788,7 @@ const fitClothing = (
           )
             continue;
 
+          if (cinch === "staff" && y < 0.48) continue;
           const width = wide ? (waist ? 0.88 : 0.82) : waist ? 0.93 : 0.91;
           pos.setX(i, x * width);
         }
@@ -965,7 +968,7 @@ export const acquireFittedClothing = (
   detail: CharacterModelDetail = "full",
   initial = true,
   projection?: Omit<FittedProjection, "body">,
-  cinch?: "sash" | "hooded-cloak" | "plate" | "belt" | "watch",
+  cinch?: Cinch,
 ) => {
   const pieces = layers.map((item) => item.uuid);
   const shapeKey = JSON.stringify([detail, pieces, face, cinch]);
@@ -1074,6 +1077,7 @@ export const bindFittedDrape = (
     highStole,
     tails,
     rightFold,
+    braceHem,
   }: {
     cloak?: LayerRange;
     skirt?: LayerRange;
@@ -1081,6 +1085,7 @@ export const bindFittedDrape = (
     highStole?: boolean;
     tails?: LayerRange;
     rightFold?: boolean;
+    braceHem?: boolean;
   },
 ) => {
   const { geometry: source } = skin;
@@ -1101,7 +1106,12 @@ export const bindFittedDrape = (
       cape?.(hurt, floor);
       stole?.(floor, 0);
       // The inner sash settles on top of the cloak folds.
-      hem?.(floor !== undefined && sash ? floor + 0.018 : floor, gather);
+      // Tuck the open hem only while the rear wrist slides past the knee.
+      const tuck = braceHem
+        ? MathUtils.smoothstep(phase, 0.47, 0.57) *
+          (1 - MathUtils.smoothstep(phase, 0.68, 0.78))
+        : 0;
+      hem?.(floor !== undefined && sash ? floor + 0.018 : floor, gather, 0, tuck);
       panels?.(floor, 0, MathUtils.smoothstep(phase, 0.095, 0.34));
     },
   };
@@ -1123,12 +1133,16 @@ const bindSkirt = (
     up = new Vector3(),
     model = new Matrix4();
   let changed = false;
-  return (floor: number | undefined, gather: number, flare = 0) => {
+  return (floor: number | undefined, gather: number, flare = 0, tuck = 0) => {
     if (!changed && floor === undefined) return;
     let touched = false;
     for (let i = start; i < start + count; i++) {
       if (!layeredSash && rest.getY(i) > 0.54) continue;
       point.fromBufferAttribute(rest, i);
+      if (tuck && point.x < 0 && point.y < 0.48) {
+        point.x *= 1 - 0.32 * tuck * MathUtils.smoothstep(0.48 - point.y, 0, 0.115);
+        touched = true;
+      }
       // Fan the back panels away from the rising heel during a backward fall.
       if (flare && point.y < 0.56) {
         const scale = flare * MathUtils.smoothstep(0.56 - point.y, 0, 0.105),

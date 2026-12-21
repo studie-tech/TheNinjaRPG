@@ -202,7 +202,7 @@ export const bindSocketFall = (
     toSocket.copy(mesh.parent.matrixWorld).invert().multiply(bodyMatrix);
     const progress = MathUtils.smoothstep(phase, release, land);
     // The far edge sweeps below the pivot as the frame turns over.
-    const lift = frame ? 0.285 * (1 - progress) : 0;
+    const lift = (frame ? 0.285 : gear === "malePack" ? 0.032 : 0) * (1 - progress);
     target.set(x / height, floor + clearance + lift, z / height).applyMatrix4(toSocket);
     mesh.position.lerp(target, progress);
     // Slip the pin up out of the hanging locks before the fan turns over.

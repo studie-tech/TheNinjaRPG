@@ -84,6 +84,7 @@ export const createFittedCombatMotion = async ({
     blade?.profile === "spear" ||
     blade?.profile === "fan" ||
     blade?.profile === "sickle" ||
+    blade?.profile === "caged-crystal-staff" ||
     blade?.profile === "streamered-leaf-spear" ||
     blade?.profile === "ice-cleaver" ||
     blade?.profile === "ice-katana" ||
@@ -551,11 +552,24 @@ const prepareBlade = (
     !patrol &&
     !look.crowdWeapon &&
     (look.parts.some(isBladeUniform) || isPlateGuard(look.parts));
+  const staff =
+    male &&
+    !patrol &&
+    !look.crowdWeapon &&
+    items.some((p) => p.socket === "RightStow" && p.profile === "caged-crystal-staff");
   const primary = items.filter(
     (item) =>
       item !== mirror &&
       item !== shield &&
       item !== spare &&
+      !(
+        staff &&
+        item.socket === "Spine2" &&
+        (item.profile === "blossom-wheel" ||
+          item.profile === "industrial-tank-pack" ||
+          item.profile === "furnace-gauge" ||
+          item.profile === "long-field-scarf")
+      ) &&
       !(
         field &&
         item.profile === "crown-tags" &&
@@ -607,6 +621,7 @@ const prepareBlade = (
           (male &&
             !patrol &&
             (grip.profile === "great-katana" ||
+              grip.profile === "caged-crystal-staff" ||
               grip.profile === "streamered-leaf-spear" ||
               grip.profile === "ice-cleaver" ||
               grip.profile === "ice-katana" ||
@@ -622,6 +637,7 @@ const prepareBlade = (
     primary.length !== 1 ||
     primary[0]?.socket !== "RightStow" ||
     (spare &&
+      !(staff && spare.profile === "foundry-crucible") &&
       !vestKnife &&
       !fitsBladePair(look.body, primary[0].profile, spare.profile)) ||
     (sword || pair ? cues.has("thrust") : primary[0].profile !== "dagger") ||
@@ -722,6 +738,7 @@ const prepareBlade = (
         return sampleGuardSpacing(spacing[look.body][guard][profile], cycle);
       // Reach the face under the fringe of the lower guard.
       if (profile === "paired-katana") return 1;
+      if (profile === "caged-crystal-staff") return guard === "female" ? 1.21 : 1.24;
       if (profile === "ice-katana") return guard === "female" ? 1.24 : 1.35;
       if (profile === "ice-cleaver") return guard === "female" ? 0.885 : 0.955;
       if (field && !sword) return 1.15;

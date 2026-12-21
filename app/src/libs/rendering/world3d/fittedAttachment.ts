@@ -314,6 +314,7 @@ type SlashWeapon = (typeof slashWeapons)[number];
 type DrawnWeapon =
   | Exclude<SlashWeapon, "sword" | "katana">
   | "streamered-leaf-spear"
+  | "caged-crystal-staff"
   | "ice-cleaver"
   | "ice-katana"
   | "paired-katana";
@@ -325,6 +326,7 @@ export const isFittedSlashWeapon = (
   | (StowedWeapon & { profile: DrawnWeapon }) =>
   weapon.socket !== "ReplicaStow" &&
   (weapon.profile === "streamered-leaf-spear" ||
+    weapon.profile === "caged-crystal-staff" ||
     weapon.profile === "ice-cleaver" ||
     weapon.profile === "ice-katana" ||
     weapon.profile === "paired-katana" ||

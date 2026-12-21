@@ -690,6 +690,21 @@ export const primaryBlade = (
     )
       return "ice-cleaver" as const;
   }
+  if (
+    encounter &&
+    scene === "battle" &&
+    appearance.body === "male" &&
+    grip.profile === "caged-crystal-staff" &&
+    hasFittedBody(appearance) &&
+    layers.some(
+      ({ slot, profile }) =>
+        slot === "CHEST" &&
+        (profile === "leather-work-apron"
+          ? spare?.mirror && spare.profile === "foundry-crucible"
+          : profile === "ceremonial-wrap" && !spare),
+    )
+  )
+    return grip.profile;
   // The watch uses painted chest armour and custom soles. Its long grip
   // is a battle pose only. Validate the entire wardrobe again after fitting.
   if (grip.profile === "streamered-leaf-spear")
@@ -816,6 +831,8 @@ const requiresOpenGuard = (blade: BattleBlade) =>
 
 // A returning hook or a second left knife catches the forward grip.
 const compatibleGrips = (first: BattleBlade, second: BattleBlade) =>
+  first !== "caged-crystal-staff" &&
+  second !== "caged-crystal-staff" &&
   first !== "streamered-leaf-spear" &&
   second !== "streamered-leaf-spear" &&
   !(
@@ -875,7 +892,8 @@ const clearsCounterCarry = (guard: SpriteAppearance, incoming: BattleBlade) => {
   if (
     incoming === "axe" ||
     incoming === "spear" ||
-    incoming === "streamered-leaf-spear"
+    incoming === "streamered-leaf-spear" ||
+    incoming === "caged-crystal-staff"
   )
     return false;
   const clear = guard.layers.every(({ slot, profile }) => {
@@ -974,7 +992,10 @@ export const bladeGuardMode = (
   // The ordinary cuts pass above both forearms. Keep the low hook,
   // long spear and first draw clear of the rim and the shoulder strap.
   if (
-    (sheathed || requiresOpenGuard(incoming) || incoming === "streamered-leaf-spear") &&
+    (sheathed ||
+      requiresOpenGuard(incoming) ||
+      incoming === "streamered-leaf-spear" ||
+      incoming === "caged-crystal-staff") &&
     guard.layers.some(
       ({ profile }) => profile === "weapon-f08fab6aa1" || profile === "shield",
     )

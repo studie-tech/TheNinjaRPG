@@ -139,6 +139,39 @@ it("removes the back fastener from the held axe only, at each detail level", () 
   }
 });
 
+it("seats the crystal staff on the pole grip and leaves the back mount on the strap", () => {
+  const staff = {
+    ...sword,
+    profile: "caged-crystal-staff",
+    secondary: "gold",
+    trim: "gold",
+  } as const;
+  expect(drawFittedBlade([staff], "Slash")).toEqual([staff]);
+  for (const [total, held] of [
+    [398, 364],
+    [262, 228],
+    [156, 144],
+  ] as const) {
+    const source = stowedBlade();
+    source.geometry.setIndex(Array.from({ length: total * 3 }, () => 0));
+    const gripped = fittedAttachmentMesh(source, "male", {
+      ...staff,
+      socket: "RightHand",
+    });
+    const stowed = fittedAttachmentMesh(source, "male", staff);
+    try {
+      expect(gripped.mesh.geometry.index?.count).toBe(held * 3);
+      expect(stowed.mesh.geometry.index?.count).toBe(total * 3);
+      expect(gripped.socket).toBe("RightHand");
+      expect(stowed.socket).toBe("Spine2");
+    } finally {
+      gripped.dispose();
+      stowed.dispose();
+      source.material.dispose();
+      source.geometry.dispose();
+    }
+  }
+});
 it("draws one short katana and releases just the spare from the rear strap", () => {
   const grip = {
     ...sword,
