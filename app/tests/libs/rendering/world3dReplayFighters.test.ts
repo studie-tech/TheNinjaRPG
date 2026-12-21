@@ -319,11 +319,17 @@ it.each([
   "https://ui0arpl8sm.ufs.sh/f/ai-sprite-20261019-v3-WxsmoaAoV0y8vqcWYw96y-main-a44d592648f5.webp",
   "https://ui0arpl8sm.ufs.sh/f/55Uzobts_jcI-H_opXvbX.webp",
   "https://ui0arpl8sm.ufs.sh/f/4c0hmOGMzteoNyfD8d6hw.webp",
+  "https://ui0arpl8sm.ufs.sh/f/ai-sprite-20261018-4Eo44biJr4J4FaJZk2iCC-main-b8baf9507f4a.webp",
+  "https://ui0arpl8sm.ufs.sh/f/ai-sprite-20261018-Pgf283U2EcKNnhacBQJmV-main-52d39fdd5312.webp",
+  "https://ui0arpl8sm.ufs.sh/f/ai-sprite-20261018-7T_S65RAV7gVg9AsfKlMK-main-56947ece2205.webp",
+  "https://ui0arpl8sm.ufs.sh/f/5hcApRbCUCx63H_o_sec8.webp",
+  "https://ui0arpl8sm.ufs.sh/f/ai-sprite-20261018-A65jEDcPuAXRGryWd6_05-main-7d6a53e18c41.webp",
+  "https://ui0arpl8sm.ufs.sh/f/ai-sprite-20261018-Vg5Tqp6mBvOJsm5zPMpdv-main-6727156fd8c8.webp",
 ])("keeps the registered blade through casting and defeat with %s", (avatar) => {
   const outfit = resolveNpcOutfit({ avatar })!.appearance;
-  const main = outfit.layers.find(({ slot }) => slot === "HAND_1")?.profile;
+  const main = primaryBlade(outfit, "battle", true);
   const extraCues: SpriteAction["animation"][] =
-    main === "sickle" ? [] : [main === "dagger" ? "thrust" : "block"];
+    main === "axe" || main === "sickle" ? [] : [main === "dagger" ? "thrust" : "block"];
   const player = makeBattleUser("player", {
     latitude: 0,
     longitude: 1,
@@ -341,6 +347,7 @@ it.each([
   });
   const opener = frame(player, guard);
   const plan = liveFighterActions(guard, opener.usersState)!;
+  expect(supportsLiveGuards(opener.usersState, player.direction)).toBe(true);
   expect(plan?.bladeTargets?.get(player.userId)).toBe("fitted");
   expect(plan?.cues).toEqual(
     new Set(["slash", "die", "hurt", "spellcast", ...extraCues]),
@@ -386,6 +393,7 @@ it.each([
       (p) =>
         p.slot === "HAND_2" &&
         (p.profile === "shield" ||
+          p.profile === "axe" ||
           p.profile === "dagger" ||
           p.profile === "seal-card-fan" ||
           p.profile === "foundry-crucible" ||

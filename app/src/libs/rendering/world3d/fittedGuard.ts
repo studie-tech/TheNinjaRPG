@@ -1938,6 +1938,75 @@ const fieldGuards: [string, CarrierFit][] = [
 ];
 
 const bladeGuards: [string, CarrierFit][] = [
+  [
+    kit("Spine2:solstice-wheel"),
+    {
+      body: "female",
+      hair: "hairstyle-17b4801af2",
+      parts: ["loose-field-trousers", "clockwork-robe", "boots", "neck-wrap", "gloves"],
+      head: ["mask"],
+    },
+  ],
+  fieldGuard(
+    [
+      "loose-training-trousers",
+      "boots",
+      "wind-robe",
+      "reef-pauldrons",
+      "low-neck-wrap",
+    ],
+    null,
+    ["field-cowl", "mask"],
+    kit("Spine2:long-field-scarf", "RightStow:frost-crescent-cleaver"),
+  ),
+  [
+    kit("RightStow:paired-katana"),
+    {
+      body: "female",
+      hair: null,
+      parts: ["pants", "sash", "boots", "tunic-aad010a02b", "crosswind-stole", "scarf"],
+      head: ["headwear-54ce832f68", "headband", "mask"],
+    },
+  ],
+  fieldGuard(
+    [
+      "loose-training-trousers",
+      "legarmour",
+      "footarmour",
+      "plate",
+      "lacquer-pauldrons",
+      "ragged-guard-sash",
+      "fingerless-gloves",
+    ],
+    null,
+    ["headwear-85d99e4047"],
+    kit("RightStow:axe", "LeftStow:axe", "Spine2:back-polearm"),
+  ),
+  [
+    kit("Spine2:moon-crescent"),
+    {
+      body: "female",
+      hair: "hairstyle-0f0698794a",
+      parts: ["boots", "tide-regalia"],
+      head: ["crown"],
+    },
+  ],
+  [
+    kit("Spine2:long-field-scarf", "Spine2:silk-reaper"),
+    {
+      body: "female",
+      hair: "hairstyle-0f0698794a",
+      parts: [
+        "panelled-field-trousers",
+        "boots",
+        "sleeved-segmented-cuirass",
+        "armarmour",
+        "cloak",
+        "gloves",
+      ],
+      head: ["mask"],
+    },
+  ],
   fieldGuard(
     ["pants", "robe", "boots", "ragged-guard-sash", "paired-serpent-pauldrons"],
     null,
@@ -2614,7 +2683,9 @@ export const fitsCombatOutfit = (
       ([gear, fit]) =>
         equipped === gear &&
         beard?.profile ===
-          (drawnField && parts.includes("tide-regalia") ? "tide-beard" : undefined) &&
+          (drawnField && body === "male" && parts.includes("tide-regalia")
+            ? "tide-beard"
+            : undefined) &&
         body === fit.body &&
         (hair?.profile ?? null) === fit.hair &&
         parts.length === fit.parts.length &&

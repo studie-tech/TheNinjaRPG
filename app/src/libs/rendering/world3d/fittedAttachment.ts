@@ -1355,6 +1355,11 @@ export const fittedAttachmentMesh = (
           choice.profile === "daybreak-crown" ||
           choice.profile === "night-hooks")) ||
       ((blade || freeHands) && choice.profile === "frayed-shoulder-mantle") ||
+      (blade &&
+        choice.profile === "back-polearm" &&
+        attachments?.some(
+          (part) => part.socket === "RightHand" && part.profile === "axe",
+        )) ||
       ((blade || combatHeight) && choice.profile === "long-field-scarf")) &&
     geometry === source.geometry
   ) {
@@ -1413,6 +1418,21 @@ export const fittedAttachmentMesh = (
       const lerp = 1 - MathUtils.smoothstep(y, 0.028, 0.09);
       p.setX(i, x - lerp * (0.73 * x + 0.005));
       p.setZ(i, z + lerp * 0.6 * Math.max(0, -z - 0.06));
+    }
+    geometry.computeBoundingBox();
+    geometry.computeBoundingSphere();
+  }
+  if (
+    blade &&
+    choice.profile === "long-field-scarf" &&
+    attachments?.some(({ profile }) => profile === "frost-crescent-cleaver")
+  ) {
+    // Pin the knot at the collar and gather the tails between the raised pauldrons.
+    const p = geometry.getAttribute("position");
+    for (let i = 0; i < p.count; i++) {
+      const tuck = 1 - MathUtils.smoothstep(p.getY(i), 0.077, 0.099);
+      p.setX(i, p.getX(i) * (0.79 - tuck * 0.23) + 0.009 * tuck);
+      p.setZ(i, p.getZ(i) + 0.012 - tuck * 0.04);
     }
     geometry.computeBoundingBox();
     geometry.computeBoundingSphere();

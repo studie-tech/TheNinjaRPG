@@ -154,6 +154,7 @@ const socketLanding = {
   maleHooks: { release: 0.39, land: 0.565, x: -1.02, z: -0.88, yaw: 0 },
   maleBow: { release: 0.46, land: 0.61, x: 0.72, z: -0.6, yaw: 0 },
   maleQuiver: { release: 0.36, land: 0.525, x: 0.96, z: -1.04, yaw: 0 },
+  outerSling: { release: 0.378, land: 0.55, x: 1.28, z: -0.68, yaw: 0 },
   maleSling: { release: 0.465, land: 0.61, x: 0.88, z: -0.86, yaw: 0 },
   maleFrame: { release: 0.481, land: 0.608, x: 1.035, z: -1.08, yaw: -0.705 },
   femaleWheel: { release: 0.201, land: 0.392, x: -0.83, z: -1.61, yaw: -0.705 },
@@ -187,6 +188,11 @@ export const bindSocketFall = (
   const rest = mesh.position.clone();
   const mount = mesh.quaternion.clone();
   const toSocket = new Matrix4();
+  const index = mesh.geometry.index;
+  const outerPost: Partial<Record<number, number>> =
+    items["back-polearm"].heldTriangles;
+  const shaft = gear === "outerSling" && index && outerPost[index.count / 3];
+  if (shaft) setSilhouetteIndexCount(mesh.geometry, shaft * 3);
   const target = new Vector3();
   const turn = new Quaternion();
   // Back frames rest on their broad outer face, leaving the mount on top.
@@ -222,6 +228,7 @@ export const bindSocketFall = (
   return (phase: number, bodyMatrix: Matrix4, floor: number) => {
     mesh.position.copy(rest);
     mesh.quaternion.copy(mount);
+    if (shaft) mesh.geometry.setDrawRange(0, phase > release ? shaft * 3 : Infinity);
     if (!mesh.parent || phase <= release) return;
     toSocket.copy(mesh.parent.matrixWorld).invert().multiply(bodyMatrix);
     const progress = MathUtils.smoothstep(phase, release, land);
@@ -230,7 +237,7 @@ export const bindSocketFall = (
     const lift =
       (gear === "maleHooks"
         ? 0.06
-        : gear === "maleScythe"
+        : gear === "maleScythe" || gear === "outerSling"
           ? 0.55
           : gear === "maleSling" || gear === "maleQuiver"
             ? 0.28
@@ -266,9 +273,12 @@ export const bindSocketFall = (
     if (landingKey === "maleBow" || gear === "maleQuiver")
       mesh.position.z -=
         (gear === "maleQuiver" ? 0.132 : 0.22) * progress * (1 - progress);
-    if (landingKey === "maleSling")
+    if (landingKey === "maleSling" || gear === "outerSling")
       mesh.position.z -=
-        (gear === "maleScythe" ? 0.7 : 0.38) * progress * (1 - progress);
+        (gear === "maleScythe" || gear === "outerSling" ? 0.7 : 0.38) *
+        progress *
+        (1 - progress);
+
     // Clear the trailing cape before the staff or halo settles flat.
     if (gear === "femaleWheel") mesh.position.z -= 0.45 * progress * (1 - progress);
     if (gear === "femaleStaff") {
@@ -350,13 +360,14 @@ export const bindBackFall = (
   mesh: Mesh,
   profile: keyof typeof slungWeapons,
   height: number,
+  outer = false,
 ) => {
   const { offset, turn, landing } = slungWeapons[profile];
   mesh.position.add(new Vector3(...offset));
   mesh.quaternion.premultiply(new Quaternion().setFromEuler(new Euler(...turn)));
   return bindSocketFall(
     mesh,
-    profile === "pyre-scythe" ? "maleScythe" : "maleSling",
+    outer ? "outerSling" : profile === "pyre-scythe" ? "maleScythe" : "maleSling",
     height,
     landing,
   );
@@ -445,6 +456,7 @@ export const bindTrain = (mesh: Mesh, wings: boolean) => {
 export const bindFieldScarf = (
   mesh: Mesh,
   style: "scarf" | "mantle" | "cloak" | "split" | "layered" = "scarf",
+  splitLayer = false,
 ) => {
   const pos = mesh.geometry.getAttribute("position");
   const rest = pos.clone();
@@ -455,7 +467,7 @@ export const bindFieldScarf = (
   return (phase: number, body: Matrix4, floor: number) => {
     const angle =
       // The split train swings to the right as the wearer lands on the hip.
-      style === "split"
+      style === "split" || splitLayer
         ? -1.46 * MathUtils.smoothstep(phase, 0.28, 0.46)
         : (style === "cloak" || style === "layered" ? 0.86 : -1.28) *
           MathUtils.smoothstep(phase, 0.5, 0.62);
@@ -582,6 +594,7 @@ export const bindCombatSheath = (
     cloakBlades?: boolean;
     narrowCloak?: boolean;
     wheelDagger?: boolean;
+    outerAxe?: boolean;
   },
 ) => {
   const right = socket === "RightStow";
@@ -877,10 +890,13 @@ export const bindCombatSheath = (
   if (weapon === "paired-katana") {
     advance = 0.05;
     mesh.position.x -= 0.015;
-    mesh.position.z -= 0.03;
+    if (male) mesh.position.z -= 0.03;
   }
   const release = single.release - advance;
-  const unpin = outfit?.wheelDagger ? release : release + 0.01;
+  const unpin =
+    outfit?.wheelDagger || (!male && weapon === "paired-katana") || outfit?.outerAxe
+      ? release
+      : release + 0.01;
   const settle = single.settle - advance;
   const z =
     single.z -

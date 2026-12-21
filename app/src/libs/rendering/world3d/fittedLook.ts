@@ -198,10 +198,16 @@ const loadFittedLook = async (
     body === "female" &&
     choice?.profile === "hairstyle-0f0698794a" &&
     !!combatHeight &&
-    slots.some(isSwordWrap) &&
+    (slots.some(isSwordWrap) ||
+      slots.includes("tide-regalia") ||
+      slots.includes("sleeved-segmented-cuirass")) &&
     attachments?.some(
       (p) =>
-        p.socket === "RightHand" && (p.profile === "katana" || p.profile === "sword"),
+        p.socket === "RightHand" &&
+        (p.profile === "katana" ||
+          p.profile === "sword" ||
+          p.profile === "silk-reaper" ||
+          p.profile === "moon-crescent"),
     );
   const drape = swordLocks
     ? "tucked"
@@ -392,8 +398,12 @@ const loadFittedLook = async (
         (drawn?.profile === "dagger" &&
           attachments?.some((p) => p.profile === "radiant-wheel"))) &&
       slots.some(isGuardRobe);
+    const twinAxes =
+      drawn?.profile === "axe" &&
+      attachments?.some((p) => p.profile === "axe" && p.socket === "LeftStow") &&
+      attachments.some((p) => p.profile === "back-polearm");
     const sling =
-      (freeHands || drawn?.profile === "cinder-sabre") && body === "male"
+      (freeHands || drawn?.profile === "cinder-sabre" || twinAxes) && body === "male"
         ? guardSling(attachments)
         : undefined;
     // The fan pins the upper locks clear of the cheek. Leave the length
@@ -499,7 +509,9 @@ const loadFittedLook = async (
           ? slots.some(isBladeUniform) ||
             attachments?.some(({ profile }) => profile === "hollow-sun-hood") ||
             isPlateGuard(slots)
-          : slots.includes("student-wrap-top") || slots.some(isSwordWrap)));
+          : slots.includes("student-wrap-top") ||
+            slots.includes("tunic-aad010a02b") ||
+            slots.some(isSwordWrap)));
     const looseCape = freeHands && watch && slots.includes("ragged-serpent-cloak");
     const fieldScarf =
       drawn?.profile === "ice-cleaver" ||
@@ -598,9 +610,11 @@ const loadFittedLook = async (
         );
       if (combatHeight && sling && socketItem.profile === sling) {
         // Keep the shaft outside the mantle, with only the post through the cloth.
+        if (twinAxes && sling === "back-polearm")
+          item.mesh.position.add(new Vector3(0, 0, -0.016));
         if (drawn?.profile === "cinder-sabre" && sling === "back-polearm" && mantle)
           item.mesh.position.add(new Vector3(0.026, 0, -0.072));
-        releases.push(bindBackFall(item.mesh, sling, combatHeight));
+        releases.push(bindBackFall(item.mesh, sling, combatHeight, twinAxes));
       }
       // Centre the gauge between the raised wrists and seat the scarf inside the cuff.
       if (watch && drawn?.profile === "dagger" && socketItem.profile === "crown-tags")
@@ -620,10 +634,15 @@ const loadFittedLook = async (
       }
       if (watch && socketItem.profile === "prism-gauge") item.mesh.position.x -= 0.004;
       if (fieldScarf && socketItem.profile === "long-field-scarf") {
+        if (drawn?.profile === "frost-crescent-cleaver")
+          item.mesh.position.add(new Vector3(0.003, -0.01, -0.013));
         const coveredCloak =
-          watch &&
-          slots.includes("ragged-serpent-cloak") &&
-          (!drawn || drawn.profile === "dagger");
+          drawn?.profile === "silk-reaper" ||
+          (watch &&
+            slots.includes("ragged-serpent-cloak") &&
+            (!drawn || drawn.profile === "dagger"));
+        if (drawn?.profile === "silk-reaper")
+          item.mesh.position.add(new Vector3(0, -0.02, 0.008));
         if (coveredCloak)
           item.mesh.position.z -= looseCape && detail === "distant" ? 0.024 : 0.022;
         if (
@@ -666,11 +685,14 @@ const loadFittedLook = async (
             item.mesh,
             body === "female" && slots.includes("duelist-tails")
               ? "split"
-              : coveredCloak || (freeHands && mantle)
+              : coveredCloak ||
+                  drawn?.profile === "frost-crescent-cleaver" ||
+                  (freeHands && mantle)
                 ? "layered"
                 : drawn?.profile === "ice-katana" || slots.includes("duelist-tails")
                   ? "cloak"
                   : "scarf",
+            drawn?.profile === "silk-reaper",
           ),
         );
       }
@@ -840,10 +862,14 @@ const loadFittedLook = async (
       if (
         watch &&
         socketItem.profile === "headwear-85d99e4047" &&
-        slots.includes("quill-mantle") &&
-        drawn?.profile === "sword"
+        (twinAxes || (slots.includes("quill-mantle") && drawn?.profile === "sword"))
       )
         item.mesh.position.y += 0.016;
+      if (
+        drawn?.profile === "frost-crescent-cleaver" &&
+        socketItem.profile === "field-cowl"
+      )
+        item.mesh.position.y += 0.008;
       if (watch && socketItem.profile === "headwear-1937fffde3") {
         // Raise the rim above the blocking wrist and keep the rear clear of the sleeve.
         item.mesh.position.y += 0.02;
@@ -1018,6 +1044,21 @@ const loadFittedLook = async (
       ) {
         const opposite = socketItem.socket === "LeftStow" ? "RightStow" : "LeftStow";
         const other = attachments?.find((p) => p.socket === opposite)?.profile;
+        if (
+          twinAxes &&
+          socketItem.socket === "LeftStow" &&
+          socketItem.profile === "axe"
+        ) {
+          item.mesh.position.add(new Vector3(-0.008, 0, -0.014));
+          item.mesh.rotateY(-0.17);
+        }
+        if (
+          body === "female" &&
+          drawn?.profile === "paired-katana" &&
+          socketItem.socket === "LeftStow"
+        ) {
+          item.mesh.position.add(new Vector3(0.013, -0.01, -0.018));
+        }
         // A thin shirt leaves the coil low on the back during recoil.
         if (
           stowedGear &&
@@ -1115,6 +1156,7 @@ const loadFittedLook = async (
               cloakBlades,
               narrowCloak,
               wheelDagger: sleeves && drawn?.profile === "dagger",
+              outerAxe: twinAxes,
               foldTail: !!tailProfile,
               leather: slots.includes("leather"),
               plate: slots.includes("plate"),
@@ -1427,7 +1469,8 @@ export const createFittedLook = async (
           ranges["plain-travel-cloak"] ??
           (visible.watch && ranges["ceremonial-wrap"] ? ranges.cloak : undefined))
         : visible.watch
-          ? (ranges["ragged-serpent-cloak"] ??
+          ? (ranges["crosswind-stole"] ??
+            ranges["ragged-serpent-cloak"] ??
             ((ranges["celestial-wrap"] ??
               ranges["shoulders-4844969b1d"] ??
               ranges["votive-cuirass"] ??
@@ -1448,6 +1491,7 @@ export const createFittedLook = async (
         ? ranges.robe
         : visible.watch
           ? ((visible.grip === "katana" ? ranges.robe : undefined) ??
+            ranges["clockwork-robe"] ??
             ranges["tide-regalia"] ??
             ranges["tidebound-travel-coat"] ??
             ranges["celestial-wrap"] ??
@@ -1636,7 +1680,7 @@ export const createFittedLook = async (
           motion === "hurt",
           contact === "fall"
             ? low +
-                (visible.grip === "ice-katana"
+                (visible.grip === "ice-katana" || visible.grip === "silk-reaper"
                   ? 0.003
                   : visible.grip === "dagger" && visible.sleeves
                     ? 0.0007

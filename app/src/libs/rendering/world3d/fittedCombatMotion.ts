@@ -651,6 +651,30 @@ const outsideStrikes: Record<
   },
 };
 const encounterStrikes: Record<EncounterWeapon, EncounterStrike> = {
+  "silk-reaper": {
+    frame: 68,
+    male: 1.35,
+    female: 1.4,
+    step: { male: 0, female: 0.03 },
+  },
+  "solstice-wheel": {
+    frame: 68,
+    male: 1.6,
+    female: 1.54,
+    step: { male: -0.03, female: 0.03 },
+  },
+  "moon-crescent": {
+    frame: 68,
+    male: 1.59,
+    female: 1.54,
+    step: { male: 0, female: 0.03 },
+  },
+  "frost-crescent-cleaver": {
+    frame: 62,
+    male: 0.89,
+    female: 0.79,
+    step: { male: 0.18, female: 0.21 },
+  },
   "dune-trident": { frame: 74, male: 1.64, female: 1.53 },
   "tide-trident": { male: 1.28, female: 1.22 },
   "conductor-fork": { frame: 71, male: 1.67, female: 1.5 },
@@ -709,6 +733,11 @@ const prepareBlade = (
         )?.profile
       : undefined;
   const staff = encounter === "caged-crystal-staff";
+  const twinAxes =
+    field &&
+    spare?.profile === "axe" &&
+    items.some((p) => p.profile === "axe" && p.socket === "RightStow") &&
+    items.some((p) => p.profile === "back-polearm");
   const wheel =
     !patrol &&
     !look.crowdWeapon &&
@@ -728,7 +757,7 @@ const prepareBlade = (
         item.socket === "Spine2"
       ) &&
       !(
-        encounter === "cinder-sabre" &&
+        (encounter === "cinder-sabre" || twinAxes) &&
         item.profile === "back-polearm" &&
         item.socket === "Spine2"
       ) &&
@@ -801,6 +830,8 @@ const prepareBlade = (
           sickle ||
           grip.profile === "katana" ||
           encounter === grip.profile ||
+          (grip.profile === "paired-katana" &&
+            look.parts.includes("tunic-aad010a02b")) ||
           (male &&
             !patrol &&
             (grip.profile === "great-katana" ||
@@ -822,6 +853,7 @@ const prepareBlade = (
     (spare &&
       !(staff && spare.profile === "foundry-crucible") &&
       !(wheel && grip?.profile === "dagger") &&
+      !twinAxes &&
       !vestKnife &&
       !fitsBladePair(look.body, primary[0].profile, spare.profile)) ||
     (sword || pair ? cues.has("thrust") : primary[0].profile !== "dagger") ||
@@ -860,16 +892,20 @@ const prepareBlade = (
       : items;
   const strike: EncounterStrike | undefined = outside
     ? outsideStrikes[profile][look.body]
-    : profile === "leaf-spear" && !male
-      ? { male: 1.14, female: 1.2 }
-      : isEncounterWeapon(profile)
-        ? encounterStrikes[profile]
-        : undefined;
+    : twinAxes
+      ? { frame: 67, male: 1.15, female: 1.05, step: { male: 0.03, female: 0.12 } }
+      : profile === "paired-katana" && !male
+        ? { frame: 66, male: 1.03, female: 0.95, step: { male: 0, female: 0.12 } }
+        : profile === "leaf-spear" && !male
+          ? { male: 1.14, female: 1.2 }
+          : isEncounterWeapon(profile)
+            ? encounterStrikes[profile]
+            : undefined;
   let contactFrame = strike?.frame ?? (male ? 70 : 68);
   if (!sword) contactFrame = 82;
   else if (profile === "ice-katana") contactFrame = 71;
   else if (profile === "ice-cleaver") contactFrame = 65;
-  else if (axe) contactFrame = male ? 68 : 65;
+  else if (axe && !twinAxes) contactFrame = male ? 68 : 65;
   else if (spear) contactFrame = 69;
   else if (fan) contactFrame = male ? 63 : 61;
   else if (whip) contactFrame = male ? 72 : 70;
@@ -948,7 +984,7 @@ const prepareBlade = (
       if (guard && (sickle || fan))
         return sampleGuardSpacing(spacing[look.body][guard][profile], cycle);
       // Reach the face under the fringe of the lower guard.
-      if (profile === "paired-katana") return 1;
+      if (male && profile === "paired-katana") return 1;
       if (strike) return strike[guard ?? "male"];
       if (profile === "ice-katana") return guard === "female" ? 1.24 : 1.35;
       if (profile === "ice-cleaver") return guard === "female" ? 0.885 : 0.955;
