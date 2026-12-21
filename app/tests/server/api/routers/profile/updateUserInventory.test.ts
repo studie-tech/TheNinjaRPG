@@ -26,6 +26,7 @@ import {
 
 const STAFF = "inventory-editor";
 const OWNER = "inventory-owner";
+const ownedItem = { id: "owned-item", itemId: "inventory-item", quantity: 7 };
 const editData = (patch: Partial<UpdateUserInput> = {}): UpdateUserInput => ({
   username: "InvOwner",
   bloodlineId: null,
@@ -81,10 +82,8 @@ describeWithDatabase("profile updates preserve ownership lists", () => {
       { id: "inventory-jutsu", name: "Inventory Jutsu", requiredRank: "GENIN" },
     ]);
     await database.insert(userItem).values({
-      id: "owned-item",
+      ...ownedItem,
       userId: OWNER,
-      itemId: "inventory-item",
-      quantity: 7,
       level: 12,
       equipped: "ITEM_1",
     });
@@ -160,10 +159,44 @@ describeWithDatabase("profile updates preserve ownership lists", () => {
     expect(JSON.stringify(logs[0]?.changes)).not.toMatch(/items|jutsus/);
   });
 
+  it.each([{ quantity: 8 }, { id: "replacement-stack" }])(
+    "rejects a stale removal after a stack change %j",
+    async (change) => {
+      const db = await getTestDatabase();
+      const caller = await callerFor(profileRouter, STAFF);
+      const profile = await caller.getPublicUser({ userId: OWNER });
+      await db.update(userItem).set(change).where(eq(userItem.id, ownedItem.id));
+      const before = await inventory();
+      const result = await caller.updateUser({
+        id: OWNER,
+        expectedItems: profile!.items,
+        data: editData({ items: [] }),
+      });
+      expect(result.success).toBe(false);
+      expect(result.message).toContain("inventory changed");
+      expect(await inventory()).toEqual(before);
+      expect(await db.query.actionLog.findMany()).toHaveLength(0);
+      expect(
+        await db.query.userData.findFirst({ where: eq(userData.userId, OWNER) }),
+      ).toMatchObject({ staffAccount: true });
+    },
+  );
+
+  it("declines an inventory change without the reviewed stacks", async () => {
+    const before = await inventory();
+    const result = await (await callerFor(profileRouter, STAFF)).updateUser({
+      id: OWNER,
+      data: editData({ items: [] }),
+    });
+    expect(result.success).toBe(false);
+    expect(await inventory()).toEqual(before);
+  });
+
   it("clears explicitly supplied items while preserving omitted jutsus", async () => {
     const before = await inventory();
     const result = await (await callerFor(profileRouter, STAFF)).updateUser({
       id: OWNER,
+      expectedItems: [ownedItem],
       data: editData({ items: [] }),
     });
     expect(result.success).toBe(true);
@@ -185,11 +218,10 @@ describeWithDatabase("profile updates preserve ownership lists", () => {
     });
     const before = await inventory();
     const caller = await callerFor(profileRouter, STAFF);
-    const expectedItemIds = ["inventory-item", "removed"];
     const result = await caller.updateUser({
       id: OWNER,
-      expectedItemIds,
-      data: editData({ items: [...expectedItemIds, "new-grant"] }),
+      expectedItems: [ownedItem, { id: "removed-row", itemId: "removed", quantity: 1 }],
+      data: editData({ items: ["inventory-item", "removed", "new-grant"] }),
     });
     expect(result.success).toBe(false);
     expect(result.message).toContain("inventory changed");
@@ -202,7 +234,7 @@ describeWithDatabase("profile updates preserve ownership lists", () => {
     const refreshedIds = ["granted", "inventory-item"];
     const retry = await caller.updateUser({
       id: OWNER,
-      expectedItemIds: refreshedIds,
+      expectedItems: before.items,
       data: editData({ items: [...refreshedIds, "new-grant"] }),
     });
     expect(retry.success).toBe(true);
@@ -225,6 +257,7 @@ describeWithDatabase("profile updates preserve ownership lists", () => {
     });
     const result = await (await callerFor(profileRouter, STAFF)).updateUser({
       id: OWNER,
+      expectedItems: [ownedItem],
       data,
     });
     expect(result.success).toBe(true);
@@ -267,7 +300,11 @@ describeWithDatabase("profile updates preserve ownership lists", () => {
     );
     const caller = callerForDatabase(profileRouter, STAFF, client);
     await expect(
-      caller.updateUser({ id: OWNER, data: editData({ items: [] }) }),
+      caller.updateUser({
+        id: OWNER,
+        expectedItems: [ownedItem, ...copies],
+        data: editData({ items: [] }),
+      }),
     ).rejects.toThrow("Statement failed on purpose");
     expect(peak).toBe(10);
     const { items } = await inventory();
@@ -293,6 +330,7 @@ describeWithDatabase("profile updates preserve ownership lists", () => {
       );
       const result = await (await callerFor(profileRouter, STAFF)).updateUser({
         id: OWNER,
+        expectedItems: [ownedItem],
         data: editData({ items: [] }),
       });
       expect(result.success).toBe(true);
@@ -340,6 +378,7 @@ describeWithDatabase("profile updates preserve ownership lists", () => {
     );
     const result = await (await callerFor(profileRouter, STAFF)).updateUser({
       id: OWNER,
+      expectedItems: (await inventory()).items,
       data: editData({ items: [] }),
     });
     expect(result.success).toBe(true);
@@ -363,6 +402,7 @@ describeWithDatabase("profile updates preserve ownership lists", () => {
   it("still clears both lists when both are explicitly empty", async () => {
     const result = await (await callerFor(profileRouter, STAFF)).updateUser({
       id: OWNER,
+      expectedItems: [ownedItem],
       data: editData({ items: [], jutsus: [] }),
     });
     expect(result.success).toBe(true);
@@ -405,6 +445,7 @@ describeWithDatabase("profile updates preserve ownership lists", () => {
     );
     const result = await (await callerFor(profileRouter, STAFF)).updateUser({
       id: OWNER,
+      expectedItems: [ownedItem],
       data: editData({ isElder: true, username: "Renamed", items: [], jutsus: [] }),
     });
     expect(result.success).toBe(false);
@@ -437,6 +478,7 @@ describeWithDatabase("profile updates preserve ownership lists", () => {
     );
     const result = await (await callerFor(profileRouter, STAFF)).updateUser({
       id: OWNER,
+      expectedItems: [ownedItem],
       data: editData({ villageId: "destination", items: [] }),
     });
     expect(result.success).toBe(false);
