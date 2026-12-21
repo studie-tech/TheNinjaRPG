@@ -23,6 +23,8 @@ import { groupBy } from "@/utils/grouping";
  *   that may not read here; their guarded updates still refuse stacks that changed since
  * @param options.excludeUserItemIds - Stacks the caller removes in the same step
  * @param options.historyReason - Include tracked deliveries that have no dedicated event
+ * @param options.referenceId - Shared audit reference, including for partial deliveries
+ * @param options.getHistoryQuestId - Resolve a combined payout only when writing history
  * @param options.topUpOnly - Leave what does not join a stack out instead of opening stacks
  * @param options.inTransaction - `client` is a transaction, so fill items one at a time
  * @returns The quantities that joined no stack, opened as new stacks unless `topUpOnly`, and
@@ -114,7 +116,8 @@ export const grantUserItems = async (
           itemId,
           quantity,
           kind: "REWARD",
-          questId,
+          questId: questId ?? options.getHistoryQuestId?.(itemId),
+          referenceId: options.referenceId,
           detail: reason,
         });
       }
@@ -226,6 +229,8 @@ export type GrantStackListing = Awaited<ReturnType<typeof listItemForGrantUserIt
 type GrantOptions = {
   preloaded?: GrantStackListing;
   historyReason?: string;
+  referenceId?: string;
+  getHistoryQuestId?: (itemId: string) => string | undefined;
   excludeUserItemIds?: string[];
   topUpOnly?: boolean;
   inTransaction?: boolean;

@@ -6,6 +6,7 @@ import { updateRewards } from "@/server/utils/questRewards";
 import { PostProcessedRewardSchema } from "@/validators/rewards";
 import { insertItems, insertUserItems, insertUsers } from "../../setup/factories";
 import { rewardUser } from "../../setup/quest";
+import { failStatements } from "../../setup/statements";
 import {
   describeWithDatabase,
   getTestDatabase,
@@ -141,6 +142,61 @@ describeWithDatabase("updateRewards item stacks", () => {
       expect(inventory.map((row) => row.quantity)).toEqual(
         kind === "REWARD" ? [quantity] : [],
       );
+    },
+  );
+
+  it.each([
+    { questId: "q1", referenceId: "offer", sources: [], expectedQuest: "q1" },
+    { sources: ["q1", "q1"], expectedQuest: "q1" },
+    { sources: ["q1", "q2"], expectedQuest: null },
+  ])(
+    "records only committed units with their known source ($expectedQuest, $sources)",
+    async ({ questId, referenceId, sources, expectedQuest }) => {
+      const db = await getTestDatabase();
+      await db.update(item).set({ trackHistory: true }).where(eq(item.id, "ore"));
+      await db
+        .update(userItem)
+        .set({ quantity: 99 })
+        .where(eq(userItem.id, "ore-stack"));
+      const user = await db.query.userData.findFirst({
+        where: eq(userData.userId, "player"),
+      });
+      await expect(
+        updateRewards({
+          client: failStatements(db, userItem, 1, { operations: ["insert"] }),
+          user: user!,
+          rewards: PostProcessedRewardSchema.parse({ reward_items: ["ore", "ore"] }),
+          itemRolls: sources.length
+            ? sources.map((source) => ({
+                kind: "REWARD" as const,
+                questId: source,
+                roll: 5,
+                entry: { ids: ["ore"], quantity: 1, number: 100 },
+              }))
+            : [
+                {
+                  kind: "GRANT",
+                  roll: null,
+                  entry: { ids: ["ore"], quantity: 2, number: 100 },
+                },
+              ],
+          questId,
+          referenceId,
+          reason: "QUEST",
+        }),
+      ).rejects.toThrow("Statement failed on purpose");
+      expect(await db.select().from(userItem)).toMatchObject([
+        { id: "ore-stack", quantity: 100 },
+      ]);
+      expect(await db.select().from(itemHistory)).toMatchObject([
+        {
+          itemId: "ore",
+          quantity: 1,
+          kind: "REWARD",
+          questId: expectedQuest,
+          referenceId: referenceId ?? null,
+        },
+      ]);
     },
   );
 
