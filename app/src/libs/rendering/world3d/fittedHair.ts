@@ -331,6 +331,41 @@ export const createFittedHairMaterial = (source: MeshBasicMaterial) => {
   return material;
 };
 
+/** Only the tied end swings up as the guard rolls back onto the mantle.
+ * Start from the shared cut on every seek. The dyed surface belongs to this actor. */
+export const bindMantleHair = (
+  source: BufferGeometry,
+  material: MeshBasicMaterial,
+  color: string,
+) => {
+  const dyed = fittedHairGeometry(source, material, color);
+  const geometry = dyed.geometry === source ? source.clone() : dyed.geometry;
+  const rest = source.getAttribute("position");
+  const position = geometry.getAttribute("position");
+  let previous = 0;
+  const sample = (phase: number) => {
+    const angle = 0.75 * MathUtils.smoothstep(phase, 0.1, 0.215);
+    if (angle === previous) return;
+    previous = angle;
+    for (let i = 0; i < rest.count; i++) {
+      const z = rest.getZ(i);
+      if (z >= -0.07) continue;
+      const turn = angle * MathUtils.smoothstep(-z, 0.07, 0.115);
+      const c = Math.cos(turn),
+        s = Math.sin(turn),
+        y = rest.getY(i) - 0.98;
+      position.setXYZ(
+        i,
+        rest.getX(i),
+        y * c - (z + 0.075) * s + 0.98,
+        (z + 0.075) * c + y * s - 0.075,
+      );
+    }
+    position.needsUpdate = true;
+  };
+  return { geometry, material, sample, dispose: () => geometry.dispose() };
+};
+
 /** Let soft locks settle against the moving support plane without lifting the whole rig.
  * The last 20 mm compress smoothly. Preserve the same surface in shadows and CPU queries. */
 export const bindHairContact = (

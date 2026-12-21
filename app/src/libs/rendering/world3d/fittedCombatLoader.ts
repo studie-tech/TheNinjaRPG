@@ -407,6 +407,7 @@ type BladeScene = "battle" | "ambush";
 // shoulder strap clears different sleeves and hair on each fitted body.
 const battleSpares = {
   male: new Map<string, readonly string[]>([
+    ["ice-cleaver", ["ice-cleaver"]],
     ["axe", ["sword", "dagger", "bow", "sickle", "whip"]],
     ["dagger", ["sword", "hachiwara", "bow", "axe", "paired-daggers", "fan", "whip"]],
     ["fan", ["sword", "whip", "katana", "dagger", "fan", "bow"]],
@@ -579,15 +580,22 @@ export const primaryBlade = (
     encounter &&
     scene === "battle" &&
     appearance.body === "male" &&
-    !spare &&
     grip &&
     !grip.mirror &&
-    (grip.profile === "katana" || grip.profile === "dagger") &&
     hasFittedBody(appearance) &&
     layers.some(({ slot, profile }) => slot === "CHEST" && isBladeUniform(profile)) &&
     !layers.some((part) => part !== grip && part.slot === "HAND_1")
-  )
-    return grip.profile;
+  ) {
+    if (!spare && (grip.profile === "katana" || grip.profile === "dagger"))
+      return grip.profile;
+    if (
+      grip.profile === "frost-crescent-cleaver" &&
+      spare?.mirror &&
+      spare.profile === grip.profile &&
+      !layers.some((part) => part !== spare && part.slot === "HAND_2")
+    )
+      return "ice-cleaver" as const;
+  }
   // The watch uses painted chest armour and custom soles. Its long grip
   // is a battle pose only. Validate the entire wardrobe again after fitting.
   if (grip?.profile === "streamered-leaf-spear")

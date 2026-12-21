@@ -311,7 +311,10 @@ export const slashWeapons = [
 type SlashWeapon = (typeof slashWeapons)[number];
 
 // Only the combat rig has the pole grip and scarf clearance for the guard.
-type DrawnWeapon = Exclude<SlashWeapon, "sword" | "katana"> | "streamered-leaf-spear";
+type DrawnWeapon =
+  | Exclude<SlashWeapon, "sword" | "katana">
+  | "streamered-leaf-spear"
+  | "ice-cleaver";
 
 export const isFittedSlashWeapon = (
   weapon: FittedAttachment,
@@ -320,6 +323,7 @@ export const isFittedSlashWeapon = (
   | (StowedWeapon & { profile: DrawnWeapon }) =>
   weapon.socket !== "ReplicaStow" &&
   (weapon.profile === "streamered-leaf-spear" ||
+    weapon.profile === "ice-cleaver" ||
     slashWeapons.some((profile) => weapon.profile === profile));
 
 // Patrols carry these in the closed hand but never use a player's slash cue.
@@ -1164,6 +1168,7 @@ export const fittedAttachmentMesh = (
     (swingingBeard ||
       combatBeard ||
       followsFace ||
+      (blade && choice.profile === "frayed-shoulder-mantle") ||
       ((blade || (combatHeight && parts?.includes("lapped-guard-cuirass"))) &&
         choice.profile === "long-field-scarf")) &&
     geometry === source.geometry

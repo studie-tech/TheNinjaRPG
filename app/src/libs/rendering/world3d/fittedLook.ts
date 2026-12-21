@@ -59,6 +59,7 @@ import {
 import {
   acquireFittedHair,
   bindHairContact,
+  bindMantleHair,
   createFittedHairMaterial,
   type FittedBeard,
   type FittedHair,
@@ -348,6 +349,7 @@ const loadFittedLook = async (
         choice?.profile === "hair-wavy") ||
       mirrorGuard ||
       (guardLocks && !patrol && !drawn && (baseMotion === "travel" || sheathed));
+    const releases: ReturnType<typeof bindCombatSheath>[] = [];
     for (const { style, asset } of locks) {
       const part = asset.scene.getObjectByName("Hair");
       if (
@@ -356,6 +358,20 @@ const loadFittedLook = async (
         !sharesFittedSkeleton(skin, part)
       )
         throw new Error("Incompatible hair skeleton");
+      if (
+        drawn?.profile === "ice-cleaver" &&
+        style === choice &&
+        style.profile === "hair-high-tail"
+      ) {
+        const { sample, ...tail } = bindMantleHair(
+          part.geometry,
+          part.material,
+          style.color,
+        );
+        hair.push(tail);
+        releases.push(sample);
+        continue;
+      }
       hair.push(
         acquireFittedHair(
           part.geometry,
@@ -392,7 +408,8 @@ const loadFittedLook = async (
             !crowdWeapon &&
             slots.some(isBladeUniform))));
     const fieldScarf =
-      watch && attachments?.some(({ profile }) => profile === "long-field-scarf");
+      drawn?.profile === "ice-cleaver" ||
+      (watch && attachments?.some(({ profile }) => profile === "long-field-scarf"));
     const guardHood =
       stowedGear && body === "male" && guarding && slots.includes("hooded-cloak");
     const guardBrim = stowedGear && body === "male" && !throws;
@@ -412,7 +429,7 @@ const loadFittedLook = async (
       stowedGear &&
       throws &&
       attachments?.find(({ profile }) => foxTails.includes(profile))?.profile;
-    const releases: ReturnType<typeof bindCombatSheath>[] = [];
+
     for (const { choice: socketItem, source } of equipment) {
       const item = fittedAttachmentMesh(source, body, socketItem, {
         face,
@@ -438,6 +455,15 @@ const loadFittedLook = async (
       });
       if (fieldScarf && socketItem.profile === "long-field-scarf")
         releases.push(bindFieldScarf(item.mesh));
+      if (
+        drawn?.profile === "ice-cleaver" &&
+        socketItem.profile === "frayed-shoulder-mantle"
+      ) {
+        // Keep the raised pauldron clear of the collar on the return swing.
+        item.mesh.scale.x *= 0.82;
+        item.mesh.position.z -= 0.012;
+        releases.push(bindFieldScarf(item.mesh, true));
+      }
       // Grip the haft below the head and turn its cutting edge into the sweep.
       if (combatHeight && !crowdWeapon && !patrol && socketItem === drawn) {
         if (drawn.profile === "axe") {
@@ -665,6 +691,7 @@ const loadFittedLook = async (
                 isVolleyPole(socketItem.profile)))) ||
           socketItem.profile === "dagger" ||
           socketItem.profile === "sword" ||
+          (drawn?.profile === "ice-cleaver" && socketItem.profile === "ice-cleaver") ||
           socketItem.profile === "katana")
       ) {
         const opposite = socketItem.socket === "LeftStow" ? "RightStow" : "LeftStow";

@@ -1433,6 +1433,7 @@ const fieldGuards: [string, CarrierFit][] = [
 ];
 
 const bladeGuards: [string, CarrierFit][] = [
+  fieldGuard(spearGuard.parts, "hair-high-tail", ["mask"], pairedCleavers),
   fieldGuard(
     [
       "field-wrap-trousers",

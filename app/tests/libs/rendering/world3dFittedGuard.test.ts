@@ -74,6 +74,53 @@ it("requires the cowl, arm plates and ground effect with the drawn katana", () =
     ).toBe(false);
 });
 
+it("keeps a cleaver on its rear strap and the other in the main hand", () => {
+  const grip = {
+    socket: "RightStow",
+    profile: "ice-cleaver",
+    color: "ice",
+    secondary: "frost",
+    grip: "black",
+  } as const;
+  const suit = {
+    body: "male",
+    hair: { profile: "hair-high-tail", color: "black" },
+    parts: [
+      "watch-greaves",
+      "shoes-9c8907d1e0",
+      "sleeved-segmented-cuirass",
+      "draped-field-tabard",
+      "watch-bracers",
+      "watch-pauldrons",
+      "low-neck-wrap",
+      "gloves",
+    ],
+    attachments: [
+      grip,
+      { ...grip, socket: "LeftStow" },
+      { socket: "Head", profile: "mask", color: "black" },
+      {
+        socket: "Spine2",
+        profile: "frayed-shoulder-mantle",
+        color: "black",
+        secondary: "gray",
+      },
+    ],
+  } as const;
+  expect(fitsCombatOutfit(suit, "drawn")).toBe(true);
+  for (const drop of suit.attachments)
+    expect(
+      fitsCombatOutfit(
+        { ...suit, attachments: suit.attachments.filter((piece) => piece !== drop) },
+        "drawn",
+      ),
+    ).toBe(false);
+  expect(
+    fitsCombatOutfit({ ...suit, attachments: [...suit.attachments, grip] }, "drawn"),
+  ).toBe(false);
+  expect(fitsCombatOutfit({ ...suit, hair: null }, "drawn")).toBe(false);
+});
+
 it("requires a complete watch kit and one right-hand spear through the fall", () => {
   const look = {
     body: "male",

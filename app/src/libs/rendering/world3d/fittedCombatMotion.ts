@@ -84,6 +84,7 @@ export const createFittedCombatMotion = async ({
     blade?.profile === "fan" ||
     blade?.profile === "sickle" ||
     blade?.profile === "streamered-leaf-spear" ||
+    blade?.profile === "ice-cleaver" ||
     blade?.clip === "Thrust" ||
     patrol ||
     (blade?.profile === "katana" &&
@@ -498,6 +499,9 @@ const prepareBlade = (
       item !== mirror &&
       item !== shield &&
       item !== spare &&
+      !(
+        spare?.profile === "ice-cleaver" && item.profile === "frayed-shoulder-mantle"
+      ) &&
       !(item.profile === "flame-aura" && look.parts.includes("flare-pauldrons")) &&
       !(
         item.profile === "long-field-scarf" &&
@@ -521,7 +525,10 @@ const prepareBlade = (
         (axe ||
           sickle ||
           grip.profile === "katana" ||
-          (male && !patrol && grip.profile === "streamered-leaf-spear"))))
+          (male &&
+            !patrol &&
+            (grip.profile === "streamered-leaf-spear" ||
+              grip.profile === "ice-cleaver")))))
       ? grip
       : undefined;
   const sword =
@@ -551,6 +558,7 @@ const prepareBlade = (
   const clip = sword ? "Slash" : "Thrust";
   let contactFrame = male ? 70 : 68;
   if (!sword) contactFrame = 82;
+  else if (profile === "ice-cleaver") contactFrame = 65;
   else if (axe) contactFrame = male ? 68 : 65;
   else if (spear) contactFrame = 69;
   else if (fan) contactFrame = male ? 63 : 61;
@@ -583,13 +591,15 @@ const prepareBlade = (
     // Side-step around the leading wrist. A canted knife clears the hood
     // and thigh but reaches the guard slightly outside the centre line.
     step:
-      fan && male
-        ? { male: 0.06, female: 0.09 }
-        : sickle || fan
-          ? { female: 0.09 }
-          : field && !sword
-            ? { male: 0.055, female: 0.07 }
-            : undefined,
+      profile === "ice-cleaver"
+        ? { male: 0.065, female: 0.125 }
+        : fan && male
+          ? { male: 0.06, female: 0.09 }
+          : sickle || fan
+            ? { female: 0.09 }
+            : field && !sword
+              ? { male: 0.055, female: 0.07 }
+              : undefined,
     // The short head crosses the leading arm at a different depth on each guard.
     distance: (guard?: CharacterBody, cycle = 0) => {
       // The short cut follows the moving arm, including the turn back into guard.
@@ -597,6 +607,7 @@ const prepareBlade = (
       if (guard && (sickle || fan))
         return sampleGuardSpacing(spacing[look.body][guard][profile], cycle);
       // Reach the face under the fringe of the lower guard.
+      if (profile === "ice-cleaver") return guard === "female" ? 0.885 : 0.955;
       if (field && !sword) return 1.15;
       if (guard === "female" && (field || profile === "streamered-leaf-spear"))
         return 1.23;
