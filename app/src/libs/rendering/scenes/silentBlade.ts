@@ -29,7 +29,6 @@ import {
   loadFittedCombatMotion,
   primaryBlade,
 } from "@/libs/rendering/world3d/fittedCombatLoader";
-import { sampleGuardSpacing } from "@/libs/rendering/world3d/guardSpacing";
 import type { CharacterModelSources } from "@/libs/rendering/world3d/modelProfile";
 import { createWorldScene } from "@/libs/rendering/world3d/scene";
 import {
@@ -483,6 +482,7 @@ export const createSilentBladeScene = async (options: {
         // The last takedown can start a guard's fall on the winning tick.
         // Settle only after every visible fall reaches its final pose.
         let settleAt = overAt === undefined ? Infinity : overAt + SETTLE_MS;
+        let guardTurn = 0;
         const model = player.motion;
         if (state.over && !state.won) {
           if (!reduced && overAt !== undefined)
@@ -498,7 +498,10 @@ export const createSilentBladeScene = async (options: {
             // Centre the first cut on the grab. The full combo includes a second
             // attack and a long recovery after control returns to the player.
             const step = bladeStep(player, state, grab, strike, actors);
-            if (step) player.root.position.copy(world.point(step.x, step.y));
+            if (step) {
+              player.root.position.copy(world.point(step.x, step.y));
+              guardTurn = step.turn;
+            }
             model.render("slash", strike.seconds + (grab - 0.5) * 0.8, false);
           } else
             model.render("slash", reduced ? 0 : grab * model.duration("slash"), false);
@@ -528,7 +531,9 @@ export const createSilentBladeScene = async (options: {
           a.y += dy * smoothing;
           a.root.position.copy(world.point(a.x, a.y));
           if (guard.state !== "down")
-            a.root.rotation.y = Math.atan2(guard.fx, -guard.fy);
+            a.root.rotation.y =
+              Math.atan2(guard.fx, -guard.fy) +
+              (guard.id === state.hero.takedown?.id ? guardTurn : 0);
           const down = guard.state === "down",
             stunned = state.tick < guard.stunUntil;
           const biteLength = SB_BITE.everySeconds * 0.8,
@@ -691,28 +696,72 @@ export const createSilentBladeScene = async (options: {
   }
 };
 
-// Root separations in millimetres at 15° intervals around a recoiling guard,
-// starting from behind. The longer reaches meet the outstretched forearm
-// before the fist crosses the guard. The shorter rig reaches 75 mm less.
-const daggerSpacing = {
+// A guard rolls a shoulder into the cut. Use the nearest measured stance,
+// since interpolating across a raised forearm can put the grip inside it.
+// Each row holds the guard's facing relative to the attack (degrees from
+// behind), male and female root gaps (mm), then blade aim and optional
+// follow-through (radians). Captains have a larger reach than patrols.
+const daggerStances = {
   male: {
     patrol: [
-      1275, 1235, 1195, 1120, 1100, 1095, 1105, 1115, 1115, 1245, 1485, 1690, 1560,
-      1185, 1205, 1205, 1205, 1205, 1210, 1225, 1250, 1285, 1300, 1305,
+      [0, 1285, 1230, 0.12],
+      [30, 1235, 1170, 0.18],
+      [60, 1095, 1035, 0.06],
+      [90, 1085, 1020, 0.03],
+      [120, 1110, 1020, 0.03],
+      [141, 1065, 955, 0.12],
+      [180, 1120, 1095, -0.03],
+      [210, 1185, 1115, 0.03],
+      [240, 1185, 1110, 0.03],
+      [270, 1205, 1115, 0.03],
+      [300, 1250, 1160, 0.03],
+      [330, 1285, 1225, 0.03],
     ],
     captain: [
-      1345, 1300, 1295, 1315, 1335, 1325, 1365, 1410, 1490, 1615, 1845, 1935, 1670,
-      1210, 1215, 1220, 1245, 1265, 1310, 1735, 1865, 1790, 1425, 1400,
+      [0, 1285, 1210, 0.09, -0.15],
+      [30, 1240, 1170, 0.03, -0.06],
+      [60, 1240, 1150, 0.12, 0.09],
+      [90, 1330, 1200, 0.03, 0.12],
+      [120, 1545, 1430, -0.06],
+      [150, 1810, 1605, 0.03],
+      [180, 1170, 1120, 0],
+      [210, 1200, 1125, 0.03],
+      [240, 1245, 1140, 0.03],
+      [270, 1315, 1205, 0.03],
+      [279, 1355, 1230, 0.03],
+      [321, 1390, 1340, 0.09, -0.15],
+      [333, 1370, 1305, 0.21],
     ],
   },
   female: {
     patrol: [
-      1115, 1105, 1110, 1115, 1125, 1130, 1135, 1140, 1150, 1160, 1175, 1185, 1190,
-      1190, 1185, 1180, 1155, 1145, 1135, 1130, 1135, 1130, 1125, 1120,
+      [0, 1080, 1045, 0.03],
+      [30, 1100, 1040, 0.03],
+      [60, 1110, 1040, 0.03],
+      [90, 1120, 1050, 0.03],
+      [120, 1125, 1060, 0.03],
+      [150, 1145, 1070, 0.03],
+      [180, 1170, 1100, 0.03],
+      [210, 1160, 1115, 0.03],
+      [240, 1135, 1090, 0.03],
+      [270, 1120, 1075, 0.03],
+      [300, 1105, 1070, 0.03],
+      [330, 1090, 1065, 0.03],
     ],
     captain: [
-      1430, 1450, 1415, 1360, 1350, 1300, 1290, 1275, 1260, 1275, 1440, 1630, 1575,
-      1480, 1305, 1245, 1160, 1165, 1190, 1265, 1305, 1310, 1325, 1380,
+      [0, 1230, 1145, 0.15, 0.24],
+      [30, 1330, 1225, 0.18, 0.27],
+      [66, 1280, 1210, 0, -0.18],
+      [90, 1260, 1185, 0.18],
+      [120, 1255, 1180, 0.15],
+      [141, 1205, 1130, 0.18, 0.21],
+      [159, 1470, 1425, -0.15, 0.03],
+      [180, 1495, 1445, 0.06, 0.21],
+      [225, 1060, 1050, -0.15],
+      [240, 1115, 1085, -0.12],
+      [270, 1170, 1090, 0.03],
+      [303, 1235, 1190, 0.03],
+      [330, 1265, 1200, 0.03],
     ],
   },
 } as const;
@@ -733,32 +782,39 @@ const bladeStep = (
   const distance = Math.hypot(dx, dy);
   if (!distance) return;
   const human = dagger && victim.kind !== "hound";
-  const bias = human ? 0.03 : dagger ? 0.09 : 0;
-  player.root.rotation.y = Math.atan2(dx, -dy) - bias;
+  let bias = dagger ? 0.09 : 0;
+  let turn = 0;
   let gap = reach - (dagger ? 0.22 : 0.14) * player.root.scale.x;
   let amount = Math.sin(Math.PI * grab) ** 2;
   if (human) {
-    // The guard turns one shoulder away in recoil. Let the thrust
-    // settle at arm's length before the hand reaches the face.
     const facing = victim.fx * dx + victim.fy * dy;
     const side = victim.fy * dx - victim.fx * dy;
+    const angle = Math.atan2(side, facing) * (180 / Math.PI);
     const target = actors.get(victim.id)?.motion.humanBody;
-    const cycle = (Math.atan2(side, facing) / (Math.PI * 2) + 1) % 1;
-    const pair = target === "female" ? daggerSpacing.female : daggerSpacing.male;
-    const separation = sampleGuardSpacing(
-      victim.kind === "captain" ? pair.captain : pair.patrol,
-      cycle,
-    );
-    gap = separation - (player.motion.humanBody === "female" ? 0.075 : 0);
+    const pair = target === "female" ? daggerStances.female : daggerStances.male;
+    const stances = victim.kind === "captain" ? pair.captain : pair.patrol;
+    const follow = Math.max(0, Math.min(1, (grab - 0.25) * 2));
+    let nearest = 180;
+    for (const [heading, male, female, aim, finish = aim] of stances) {
+      const delta = ((heading - angle + 540) % 360) - 180;
+      if (Math.abs(delta) >= Math.abs(nearest)) continue;
+      nearest = delta;
+      gap = (player.motion.humanBody === "female" ? female : male) / 1000;
+      bias = aim + (finish - aim) * follow;
+    }
+    turn = nearest * (Math.PI / 180) * Math.min(1, grab * 6);
     // At close quarters the same step makes room for the grip.
     const u = Math.min(1, Math.min(grab, 1 - grab) / 0.25);
     amount = u * u * (3 - 2 * u);
-  } else if (distance <= gap / SILENT_BLADE_UNIT) return;
+  }
+  player.root.rotation.y = Math.atan2(dx, -dy) - bias;
+  if (!human && distance <= gap / SILENT_BLADE_UNIT) return;
   const advance = distance - gap / SILENT_BLADE_UNIT;
   const ux = (Math.sign(advance) * dx) / distance;
   const uy = (Math.sign(advance) * dy) / distance;
   const travel = stepReach(state, player, ux, uy, Math.abs(advance));
   return {
+    turn,
     x: player.x + ux * travel * amount,
     y: player.y + uy * travel * amount,
   };
