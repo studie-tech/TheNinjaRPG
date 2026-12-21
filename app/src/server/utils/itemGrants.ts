@@ -96,11 +96,11 @@ export const grantUserItems = async (
     );
     return { itemUnstacked, itemStacks };
   };
+  /** Attribute confirmed units to quests in grant order, including partial stack top-ups. */
   const writeHistory = async (reason: string) => {
     const history: ItemHistoryEntry[] = [];
     for (const [itemId, group] of byItem) {
       if (!stacksByItem.get(itemId)?.[0]?.trackHistory) continue;
-      // Attribute only delivered units, even when several quests fill the same stack.
       let delivered = deliveredByItem.get(itemId) ?? 0;
       if (!delivered) continue;
       const byQuest = new Map<string | undefined, number>();

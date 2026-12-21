@@ -1909,10 +1909,7 @@ export const selectQuestHistoryForWhere2 = (
       ),
     );
 
-/**
- * Build the `userItem` listing for `handleQuestConsequences`, selecting only `id`, `itemId`,
- * `quantity` and `equipped`, for the carried stacks of the given items.
- */
+/** List carried stacks for quest deliveries with their equipped state and history tracking flag. */
 export const listUserItemForHandleQuestConsequences = (
   client: Pick<DrizzleClient, "query">,
   user: { userId: string },

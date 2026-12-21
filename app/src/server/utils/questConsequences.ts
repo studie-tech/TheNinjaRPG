@@ -1020,12 +1020,9 @@ const executeClaimedQuestConsequences = async ({
           const failedObjectiveRewards = postProcessRewards(combined, user, itemRolls);
           // Aggregation preserves each entry object, including when several quests fail at once.
           for (const roll of itemRolls) {
-            for (const { questId, reward } of closedRewards) {
-              if (reward.reward_items.includes(roll.entry)) {
-                roll.questId = questId;
-                break;
-              }
-            }
+            roll.questId = closedRewards.find(({ reward }) =>
+              reward.reward_items.includes(roll.entry),
+            )?.questId;
           }
           const granted = await updateRewards({
             client,
