@@ -155,12 +155,7 @@ const volleyFits = new Map<string, CarrierFit>([
     },
   ],
   [
-    kit(
-      "LeftStow:dagger",
-      "LeftForeArm:weapon-f08fab6aa1",
-      "ReplicaStow:bow",
-      "Hips:shuriken",
-    ),
+    kit("LeftStow:dagger", "LeftForeArm:weapon-f08fab6aa1", "ReplicaStow:bow"),
     {
       body: "male",
       hair: null,
@@ -169,12 +164,7 @@ const volleyFits = new Map<string, CarrierFit>([
     },
   ],
   [
-    kit(
-      "LeftStow:sword",
-      "RightForeArm:shield",
-      "LeftForeArm:weapon-f08fab6aa1",
-      "Hips:shuriken",
-    ),
+    kit("LeftStow:sword", "RightForeArm:shield", "LeftForeArm:weapon-f08fab6aa1"),
     {
       body: "male",
       hair: null,
@@ -1282,7 +1272,14 @@ export const fitsCombatOutfit = (
   )
     attachments = volleyStraps(attachments, hair?.profile, body);
   const cloak = parts.includes("hooded-cloak");
-  if (volley && attachments) {
+  // Loose beads sit in front of the jab. The guard keeps the fitted collar clear.
+  const cloakGuard =
+    cloak &&
+    body === "male" &&
+    motion !== "drawn" &&
+    !volley &&
+    !parts.includes("beads");
+  if ((volley || cloakGuard) && attachments) {
     const fox = attachments.some(
       ({ profile }) => foxEars.includes(profile) || foxTails.includes(profile),
     );
@@ -1295,7 +1292,17 @@ export const fitsCombatOutfit = (
           (hair?.profile === "hair-long" &&
             attachments.some(({ profile }) => profile === "crown"))))
     ) {
-      const fit = volleyFits.get(kitKey(attachments));
+      // The short sheath and sword clear a light cape with both hands free.
+      // Only a volley seats the star on that belt.
+      let gear = attachments;
+      if (cloak && body === "male" && parts.includes("sandals")) {
+        const star = attachments.find(
+          (item) => item.socket === "Hips" && item.profile === "shuriken",
+        );
+        if (motion === "throw" || !!star !== (motion === "volley")) return false;
+        if (star) gear = attachments.filter((item) => item !== star);
+      }
+      const fit = volleyFits.get(kitKey(gear));
       if (fit || fox)
         return (
           !!fit &&
@@ -1408,7 +1415,7 @@ export const fitsCombatOutfit = (
   const shirtGuard = motion !== "drawn" && parts.includes("shirt") && body === "male";
   if (
     cloak &&
-    (!shirtVolley ||
+    (!(shirtVolley || (cloakGuard && motion === "combat" && shirtGuard)) ||
       body !== "male" ||
       hair ||
       scarf ||
@@ -1481,7 +1488,10 @@ export const fitsCombatOutfit = (
   let helmet: "helmet-horned" | "hood-horned" | "wide-hat" | undefined;
   const foldedBrim =
     lightPair ||
-    (volley && body === "male" && !scarf && (plate || leather || shirtVolley));
+    (body === "male" &&
+      !scarf &&
+      ((volley && (plate || leather || shirtVolley)) ||
+        (motion === "combat" && (plate || shirtGuard))));
   let crown = false;
   let mirror = false;
   for (const item of attachments ?? []) {
@@ -1800,6 +1810,15 @@ export const fitsCombatOutfit = (
     );
   }
   if (cloak) {
+    if (!volley)
+      return (
+        hood &&
+        !helmet &&
+        !belted &&
+        !faceCover &&
+        ((left === "sickle" && !right && !replica && !shield && !mirror && !crown) ||
+          (right === "whip" && !left && replica === "bow" && shield && mirror && crown))
+      );
     // Curved hand tools clear the fold on the ordinary shoulder straps.
     return (
       hood &&
@@ -1863,6 +1882,28 @@ export const fitsCombatOutfit = (
     return !replica && !shield && (right === "bow" || (right === "fan" && !mirror));
   }
   if (helmet === "wide-hat") {
+    if (!volley) {
+      // Keep the high bow limb away from the back rim as the wearer rolls.
+      if (
+        belted ||
+        replica ||
+        !shield ||
+        parts.includes("sash") ||
+        parts.includes("armarmour") ||
+        parts.includes("beads") ||
+        attachments?.some(({ profile }) => profile === "beard-long")
+      )
+        return false;
+      if (plate) return !skirt && !right && left === "axe" && crown && !mirror;
+      return (
+        shirtGuard &&
+        !parts.includes("belt") &&
+        right === "sword" &&
+        left === "whip" &&
+        !crown &&
+        mirror
+      );
+    }
     if (shirtVolley)
       return (
         body === "male" &&
