@@ -70,9 +70,12 @@ export const createFittedCombatMotion = async ({
 }): Promise<CombatMotion> => {
   signal.throwIfAborted();
   const blade = prepareBlade(look, cues, patrol);
-  // Use the standing recoil for patrol captures and reverse grips. It keeps
-  // the weapon outside the body as the guard yields to the fall.
-  const recoil = (blade?.clip === "Thrust" || patrol) && cues.has("hurt");
+  // Keep the tip outside the thigh and the loose side panel on impact.
+  const upright =
+    blade?.clip === "Thrust" ||
+    patrol ||
+    (blade?.profile === "katana" && look.parts.includes("skirt"));
+  const recoil = upright && cues.has("hurt");
   const recoilEnd = 0.32;
   const actionClips = [actions[look.body]];
   if (blade) actionClips.push(blades[look.body]);
@@ -170,7 +173,7 @@ export const createFittedCombatMotion = async ({
       if (cues.has("slash")) poses.slash = strike;
       if (cues.has("thrust")) poses.thrust = strike;
     } else poses.spellcast = bind("Spellcast");
-    if (blade?.clip !== "Thrust" && !patrol) poses.hurt = bind("Hurt");
+    if (!upright) poses.hurt = bind("Hurt");
     if (cues.has("punch")) poses.punch = bind("Punch");
     if (cues.has("block")) poses.block = bind("Block");
     if (recoil) poses.hurt = bind("Die");
@@ -477,7 +480,11 @@ const prepareBlade = (
   );
   const grip = primary[0];
   const profile = grip?.profile;
-  const carried = patrol && grip && isPatrolGrip(grip) ? grip : undefined;
+  // Take the main-hand grip even when the off hand carries a straight sword.
+  const carried =
+    grip && ((patrol && isPatrolGrip(grip)) || grip.profile === "katana")
+      ? grip
+      : undefined;
   const sword =
     profile === "sword" ||
     (look.crowdWeapon === "Axe" && profile === "axe") ||
@@ -506,6 +513,7 @@ const prepareBlade = (
   // centre separation in model metres before the actor scale is applied.
   return {
     clip,
+    profile: primary[0].profile,
     name: gear[primary[0].profile].name,
     look: {
       ...look,

@@ -379,6 +379,10 @@ export const fitsBladePair = (
   primary: string,
   spare: string,
 ) =>
+  (primary === "katana" &&
+    (spare === "dagger" ||
+      spare === "sword" ||
+      (body === "male" && spare === "katana"))) ||
   (primary === "sword" && spare === "dagger") ||
   (body === "male" &&
     spare === "sword" &&
@@ -465,7 +469,10 @@ export const patrolWeapon = (appearance: SpriteAppearance) => {
     return profile;
 };
 
-export const primaryBlade = (appearance: SpriteAppearance) => {
+export const primaryBlade = (
+  appearance: SpriteAppearance,
+  scene: "battle" | "ambush" = "ambush",
+) => {
   const { layers } = appearance;
   const grip = layers.find(({ slot }) => slot === "HAND_1");
   const spare = layers.find(({ slot }) => slot === "HAND_2");
@@ -473,7 +480,9 @@ export const primaryBlade = (appearance: SpriteAppearance) => {
     !grip ||
     !hasCombatBase(appearance) ||
     grip.mirror ||
-    (grip.profile !== "sword" && grip.profile !== "dagger") ||
+    (grip.profile !== "sword" &&
+      grip.profile !== "dagger" &&
+      (grip.profile !== "katana" || scene !== "battle")) ||
     layers.some(
       (part) =>
         (part.slot === "HAND_1" && part !== grip) ||

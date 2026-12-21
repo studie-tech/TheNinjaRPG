@@ -697,6 +697,8 @@ it("keeps the throwing grip on the moving fingers, then restores the belt on see
 });
 
 for (const [body, profile, cue, contactFrame, separation] of [
+  ["male", "katana", "slash", 70, 1.26],
+  ["female", "katana", "slash", 68, 1.115],
   ["male", "sword", "slash", 70, 1.26],
   ["female", "sword", "slash", 68, 1.115],
   ["male", "dagger", "slash", 82, 1.18],
@@ -705,7 +707,8 @@ for (const [body, profile, cue, contactFrame, separation] of [
 ] as const) {
   it(`keeps the ${body} ${profile} grip through guard, ${cue} and replay seeks`, async () => {
     const { model, load, options, hips } = fixture();
-    const sword = profile === "sword";
+    const sword = profile !== "dagger";
+    const katana = profile === "katana";
     const strike = new AnimationClip(sword ? "Slash" : "Thrust", 2, [
       new NumberKeyframeTrack("Hips.position[x]", [0, 2], [11, 12]),
     ]);
@@ -740,7 +743,7 @@ for (const [body, profile, cue, contactFrame, separation] of [
     hips.add(hand);
     model.skeleton.bones.push(hand);
     const weapon = new Mesh();
-    weapon.name = sword ? "Sword" : "Dagger";
+    weapon.name = katana ? "Katana" : sword ? "Sword" : "Dagger";
     weapon.geometry.setAttribute(
       "position",
       new Float32BufferAttribute([0, 0, 0.01, 0, 0, -0.01], 3),
@@ -751,12 +754,20 @@ for (const [body, profile, cue, contactFrame, separation] of [
     const fallsOver = body === "male";
     const cues = new Set<"slash" | "thrust" | "hurt" | "die">([cue]);
     if (fallsOver) cues.add("die");
-    const recoil = !sword && cue === "slash";
+    const recoil = katana || (!sword && cue === "slash");
+    const spare = katana
+      ? [{ ...primary, socket: "LeftStow", profile: "sword" } as const]
+      : [];
     if (recoil) cues.add("hurt");
     if (body === "female" && !sword && cue === "slash") cues.add("thrust");
     const actor = await createFittedCombatMotion({
       ...options,
-      look: { ...options.look, body, attachments: [primary, belt] },
+      look: {
+        ...options.look,
+        body,
+        parts: katana ? ["leather", "skirt", "pants", "boots"] : options.look.parts,
+        attachments: [primary, ...spare, belt],
+      },
       cues,
     });
     try {
@@ -768,6 +779,7 @@ for (const [body, profile, cue, contactFrame, separation] of [
       ]);
       expect(prepared?.attachments).toEqual([
         { ...primary, socket: "RightHand" },
+        ...spare,
         belt,
       ]);
       expect(primary.socket).toBe("RightStow");

@@ -582,7 +582,12 @@ it("drops a chain of jabs if the final guard changes its equipment", () => {
 
 it("waits for a matching live blade strike and rechecks the opposing player's guard", () => {
   const { guard, wield } = bladeDuel();
-  for (const actor of [wield("sword"), wield("dagger"), wield("dagger", "thrust")]) {
+  for (const actor of [
+    wield("sword"),
+    wield("katana"),
+    wield("dagger"),
+    wield("dagger", "thrust"),
+  ]) {
     const opening = { ...actor, spriteAction: undefined };
     const plan = liveFighterActions(actor, [actor, guard])!;
     expect(liveFighterActions(opening, [opening, guard])?.bladeTargets).toBeUndefined();
@@ -602,7 +607,7 @@ it("waits for a matching live blade strike and rechecks the opposing player's gu
     ] as const) {
       const next = { ...actor, spriteAction: cue(animation) };
       const sword = actor.spriteAppearance!.layers.some(
-        (layer) => layer.profile === "sword",
+        (layer) => layer.profile === "sword" || layer.profile === "katana",
       );
       expect(supportsLiveFighter(next, plan, [next, guard])).toBe(
         animation === "slash" || animation === (sword ? "block" : "thrust"),
@@ -635,12 +640,12 @@ it("waits for a matching live blade strike and rechecks the opposing player's gu
 it("keeps a drawn blade through a fitted counter-jab and the next strike in a duel", () => {
   const { guard, wield } = bladeDuel();
   const jab = { ...guard, spriteAction: { ...cue("punch"), longitude: 0 } };
-  for (const profile of ["sword", "dagger"]) {
+  for (const profile of ["sword", "dagger", "katana"]) {
     const striker = wield(profile);
     const hurt = { ...striker, curHealth: striker.curHealth - 1 };
     const again = {
       ...hurt,
-      spriteAction: { ...cue(profile === "sword" ? "slash" : "thrust"), id: "again" },
+      spriteAction: { ...cue(profile === "dagger" ? "thrust" : "slash"), id: "again" },
     };
     const opening = frame(striker, guard);
     const counter = frame(hurt, jab);
@@ -660,7 +665,7 @@ it("keeps a drawn blade through a fitted counter-jab and the next strike in a du
     expect(replay.get(striker.userId)?.bladeTargets).toEqual(live.bladeTargets);
     expect(replay.get(jab.userId)?.sheathedGuards).toEqual(new Set([striker.userId]));
     expect(replay.get(jab.userId)?.cues).toEqual(new Set(["punch"]));
-    expect(replay.get(striker.userId)?.cues.has("hurt")).toBe(profile === "dagger");
+    expect(replay.get(striker.userId)?.cues.has("hurt")).toBe(profile !== "sword");
     for (const changed of [
       { ...jab, isMasked: true },
       { ...jab, longitude: 3 },
@@ -1074,7 +1079,7 @@ it("plans a drawn main-hand blade with its fitted guard through repeated cues an
   const { guard, wield } = bladeDuel();
   const sword = wield("sword");
   const dagger = wield("dagger");
-  for (const actor of [sword, dagger, wield("dagger", "thrust")]) {
+  for (const actor of [sword, wield("katana"), dagger, wield("dagger", "thrust")]) {
     const start = frame({ ...actor, spriteAction: undefined }, guard);
     const strike = frame(actor, guard);
     const plan = replayFighterActions([start, strike, strike]);
@@ -1115,7 +1120,7 @@ it("plans a drawn main-hand blade with its fitted guard through repeated cues an
       );
     expect(replayFighterActions([strike, frame(actor)]).size).toBe(0);
   }
-  for (const unsupported of [wield("sword", "thrust"), wield("katana")])
+  for (const unsupported of [wield("sword", "thrust"), wield("katana", "thrust")])
     expect(replayFighterActions([frame(unsupported, guard)]).size).toBe(0);
   const followUp = (actor: ReturnedUserState, change: Partial<ReturnedUserState>) =>
     replayFighterActions([
