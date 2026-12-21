@@ -346,6 +346,7 @@ const punchDepth = (
         jab ? "jab" : "punch",
         target.detail === "distant",
         source.currentDetail?.(),
+        source.barefoot,
       );
       return {
         distance,
@@ -2767,6 +2768,7 @@ type Fighter = {
       finishPoseBlend?: () => void;
       render: CombatRender;
       setStarEquipped?: (equipped: boolean) => void;
+      barefoot?: boolean;
       guardDistance?: GuardDistance;
       bladeDistance?: BladeDistance;
       bladeStep?: BladeStep;

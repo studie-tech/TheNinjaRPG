@@ -585,6 +585,15 @@ export const isGuardRobe = (profile: string) =>
   profile === "celestial-wrap" ||
   profile === "open-travel-kimono";
 
+/** Without rigid soles the jab meets the guard lower on its raised forearm. */
+export const barefootGuard = (
+  parts: readonly string[],
+  attachments?: readonly FittedAttachment[],
+) =>
+  parts.includes("linen-wrappings") ||
+  (parts.includes("open-travel-kimono") &&
+    !!attachments?.some((x) => x.profile === "thread-streamers"));
+
 /** Armoured unarmed guards use the field mounts and fall contacts even without a coat. */
 export const wearsGuardArmour = (
   body: SpriteAppearance["body"],
@@ -593,11 +602,14 @@ export const wearsGuardArmour = (
 ) =>
   body === "male"
     ? parts.includes("ragged-serpent-cloak") ||
+      parts.includes("linen-wrappings") ||
+      (parts.includes("left-lapped-pauldron") && parts.includes("scarf")) ||
       !!attachments?.some(({ profile }) => profile === "archer-quiver") ||
       (parts.includes("plate") &&
         !!attachments?.some(({ profile }) => profile === "relay-helm"))
-    : parts.includes("sleeved-segmented-cuirass") &&
-      parts.includes("field-shoulder-guards");
+    : parts.includes("open-travel-kimono-short") ||
+      (parts.includes("sleeved-segmented-cuirass") &&
+        parts.includes("field-shoulder-guards"));
 
 // Costumes may supply trousers. Floor contacts require a fitted shoe.
 export const hasCombatBase = (appearance: SpriteAppearance, stowed = false) =>
@@ -1501,6 +1513,7 @@ export const loadFittedCombatMotion = async ({
                 ? isFieldGuardCoat(profile) ||
                   profile === "sleeved-segmented-cuirass" ||
                   profile === "ragged-wrap-tunic" ||
+                  profile === "linen-wrappings" ||
                   profile === "cinder-mail" ||
                   profile === "single-shoulder-wrap" ||
                   profile === "tunic-499b33e637" ||

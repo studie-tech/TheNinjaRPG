@@ -38,6 +38,7 @@ import {
   bindFieldScarf,
   bindPackFall,
   bindSocketFall,
+  bindTrain,
 } from "@/libs/rendering/world3d/fittedStow";
 import { createWorldShadowBounds } from "@/libs/rendering/world3d/shadowBounds";
 import {
@@ -843,6 +844,49 @@ it.each(["scarf", "fringe", "mantle"] as const)(
   },
 );
 
+it.each([false, true])(
+  "folds the train onto the floor and restores its cut when seeking (wings %s)",
+  (wings) => {
+    const mesh = new Mesh();
+    const pos = new Float32BufferAttribute(
+      [-0.17, 0.13, -0.04, 0.15, 0.03, -0.08, -0.13, -0.21, -0.03],
+      3,
+    );
+    mesh.geometry.setAttribute("position", pos);
+    const pose = bindTrain(mesh, wings);
+    const sample = (phase: number) => {
+      pose(phase, new Matrix4(), -0.12);
+      return Array.from(pos.array);
+    };
+    const rest = sample(0),
+      part = sample(0.38),
+      down = sample(1);
+    for (let i = 0; i < pos.count; i++) expect(pos.getY(i)).toBeCloseTo(-0.118, 5);
+    expect(part).not.toEqual(rest);
+    expect(part).not.toEqual(down);
+    expect(sample(0.38)).toEqual(part);
+    expect(sample(0)).toEqual(rest);
+    expect(sample(1)).toEqual(down);
+  },
+);
+it("meets the lower barefoot jab without changing the punch", async () => {
+  const { options } = fixture();
+  const guard = await createFittedCombatMotion(options);
+  try {
+    for (const far of [false, true]) {
+      const jab = guard.guardDistance("male", 0, "jab", far);
+      expect(guard.guardDistance("male", 0, "jab", far, "full", true)).toBeCloseTo(
+        jab + (far ? 0.017 : 0.029),
+        5,
+      );
+      expect(guard.guardDistance("male", 0, "punch", far, "full", true)).toBe(
+        guard.guardDistance("male", 0, "punch", far),
+      );
+    }
+  } finally {
+    guard.dispose();
+  }
+});
 it("rests each slung weapon on the ground and restores its mount on a seek", () => {
   for (const profile of [
     "back-mounted-staff",

@@ -3318,6 +3318,7 @@ it("plans a follow-up jab against the recovering guard and keeps the loaded deta
       humanBody: "male" as const,
       punchContact: { x: -0.142, y: 0.97, z: 1.069 },
       currentDetail: () => "medium" as const,
+      barefoot: true,
       guardDistance: distance,
     }),
   );
@@ -3349,6 +3350,7 @@ it("plans a follow-up jab against the recovering guard and keeps the loaded deta
       "jab",
       false,
       "medium",
+      true,
     );
     expect(actor.timing?.defender?.id).toBe("b");
     expect(actor.visual?.motion?.setDetail).toHaveBeenLastCalledWith("medium");

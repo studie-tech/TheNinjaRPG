@@ -43,6 +43,7 @@ import {
 } from "@/libs/rendering/world3d/fittedClothing";
 import references from "@/libs/rendering/world3d/fittedClothing.json";
 import {
+  barefootGuard,
   guardSling,
   isBladeUniform,
   isEncounterWeapon,
@@ -85,6 +86,7 @@ import {
   bindFoxTail,
   bindPackFall,
   bindSocketFall,
+  bindTrain,
   type StowMotion,
 } from "@/libs/rendering/world3d/fittedStow";
 import { turnThrowSheath } from "@/libs/rendering/world3d/fittedThrow";
@@ -567,6 +569,33 @@ const loadFittedLook = async (
           ),
         );
       }
+      if (freeHands && socketItem.profile === "night-hooks") {
+        item.mesh.position.z -= 0.048;
+        item.mesh.position.y -= 0.039;
+        item.mesh.rotation.x -= 0.32;
+        if (combatHeight)
+          releases.push(
+            bindSocketFall(item.mesh, "maleHooks", combatHeight, [
+              -1.2575,
+              (4 * Math.PI) / 3,
+              2.3805,
+            ]),
+          );
+      }
+      if (
+        freeHands &&
+        (socketItem.profile === "daybreak-train" ||
+          socketItem.profile === "thread-streamers")
+      )
+        releases.push(bindTrain(item.mesh, socketItem.profile === "daybreak-train"));
+      if (freeHands && combatHeight && socketItem.profile === "seal-card-fan")
+        releases.push(
+          bindSocketFall(item.mesh, "maleFan", combatHeight, [
+            -0.8205,
+            (7 * Math.PI) / 6,
+            -1.3123,
+          ]),
+        );
       if (combatHeight && sling && socketItem.profile === sling) {
         // Keep the shaft outside the mantle, with only the post through the cloth.
         if (drawn?.profile === "cinder-sabre" && sling === "back-polearm" && mantle)
@@ -605,6 +634,10 @@ const loadFittedLook = async (
         )
           item.mesh.position.z -= 0.003;
         if (watch && slots.includes("plate")) item.mesh.rotation.x -= 0.075;
+        if (freeHands && slots.includes("left-lapped-pauldron")) {
+          item.mesh.position.z -= 0.014;
+          item.mesh.position.y -= 0.008;
+        }
         if (freeHands && mantle) {
           item.mesh.rotation.x += 0.23;
           item.mesh.position.z -= 0.038;
@@ -1233,15 +1266,27 @@ const loadFittedLook = async (
     );
     await outfit.ready;
     signal.throwIfAborted();
+    // With no rigid shoes the outside toe plants first during the jab.
+    if (freeHands && barefootGuard(slots, attachments)) {
+      const support: Record<string, number[]> = contacts[body][detail];
+      outfit.soleSamples.push(...(support.bareToes ?? []));
+    }
     // A belt or leg guard can omit entire layers. Resolve the authored contact
     // indices against the layers actually present in this detail level.
     const fallSamples: number[] = [];
     if (animations.some(({ name }) => name === "Die")) {
       const support: Record<string, number[]> = contacts[body][detail];
       fallSamples.push(...(support.body ?? []));
+      if (barefootGuard(slots, attachments))
+        fallSamples.push(...(support.bareSoles ?? []));
       if (watch && body === "female") fallSamples.push(...(support.coatBack ?? []));
       for (const part of slots) {
-        if (part === "skirt" && !beltDagger) continue;
+        if (
+          part === "skirt" &&
+          !beltDagger &&
+          !slots.includes("open-travel-kimono-short")
+        )
+          continue;
         // The flexible sash settles over the cape. Only rigid layers can
         // support the wearer, independently of the preceding frame.
         if (

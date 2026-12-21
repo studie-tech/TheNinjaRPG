@@ -1337,6 +1337,11 @@ export const fittedAttachmentMesh = (
     (swingingBeard ||
       combatBeard ||
       followsFace ||
+      (freeHands &&
+        (choice.profile === "daybreak-train" ||
+          choice.profile === "thread-streamers" ||
+          choice.profile === "daybreak-crown" ||
+          choice.profile === "night-hooks")) ||
       ((blade || freeHands) && choice.profile === "frayed-shoulder-mantle") ||
       ((blade || combatHeight) && choice.profile === "long-field-scarf")) &&
     geometry === source.geometry
@@ -1350,6 +1355,52 @@ export const fittedAttachmentMesh = (
     for (let i = 0; i < pos.count; i++) {
       const y = pos.getY(i);
       if (y > 0.092) pos.setY(i, y - (y - 0.092) * 0.76);
+    }
+    geometry.computeBoundingBox();
+    geometry.computeBoundingSphere();
+  }
+  // Sweep the outer rays behind the guarding wrist while preserving the crown.
+  if (freeHands && choice.profile === "daybreak-crown") {
+    const p = geometry.getAttribute("position");
+    for (let i = 0; i < p.count; i++) {
+      const x = p.getX(i),
+        wing = Math.max(0, Math.abs(x) - 0.046);
+      p.setX(i, x - Math.sign(x) * wing * 0.72);
+      p.setY(i, p.getY(i) + wing * 0.12);
+      p.setZ(i, p.getZ(i) - wing * 0.13);
+    }
+    geometry.computeBoundingBox();
+    geometry.computeBoundingSphere();
+  }
+  // Seat the crossed hooks behind the collar. The scarf tails pass between them.
+  if (freeHands && choice.profile === "night-hooks") {
+    const p = geometry.getAttribute("position");
+    for (let i = 0; i < p.count; i++) {
+      const x = p.getX(i),
+        y = p.getY(i),
+        z = p.getZ(i),
+        peg =
+          MathUtils.smoothstep(z, -0.08, -0.016) *
+          MathUtils.smoothstep(0.112 - Math.abs(x), 0.008, 0.02);
+      p.setX(i, x * (0.91 - 0.53 * peg));
+      p.setZ(i, z + 0.063 * peg - Math.max(0, y - 0.06) * 0.52);
+    }
+    geometry.computeBoundingBox();
+    geometry.computeBoundingSphere();
+  }
+  if (
+    freeHands &&
+    choice.profile === "long-field-scarf" &&
+    attachments?.some((x) => x.profile === "night-hooks")
+  ) {
+    const p = geometry.getAttribute("position");
+    for (let i = 0; i < p.count; i++) {
+      const x = p.getX(i),
+        y = p.getY(i),
+        z = p.getZ(i);
+      const lerp = 1 - MathUtils.smoothstep(y, 0.028, 0.09);
+      p.setX(i, x - lerp * (0.73 * x + 0.005));
+      p.setZ(i, z + lerp * 0.6 * Math.max(0, -z - 0.06));
     }
     geometry.computeBoundingBox();
     geometry.computeBoundingSphere();

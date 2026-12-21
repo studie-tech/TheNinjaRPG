@@ -1152,6 +1152,137 @@ it("keeps the stowed bow or shoulder mantle with the matching unarmed uniform", 
   }
 });
 
+it("requires the headwear and equipment matched to each unarmed guard", () => {
+  for (const look of [
+    {
+      body: "male",
+      parts: [
+        "loose-training-trousers",
+        "boots",
+        "sleeved-segmented-cuirass",
+        "bound-shin-guards",
+        "ragged-guard-sash",
+        "left-lapped-pauldron",
+        "scarf",
+        "wrapped-forearm-plates",
+        "gloves",
+      ],
+      attachments: [
+        {
+          socket: "Head",
+          profile: "conical-travel-hat",
+          color: "gray",
+          secondary: "black",
+        },
+        { socket: "Head", profile: "mask", color: "gray", secondary: "black" },
+        {
+          socket: "Spine2",
+          profile: "long-field-scarf",
+          color: "gray",
+          secondary: "black",
+        },
+        {
+          socket: "LeftStow",
+          profile: "seal-card-fan",
+          color: "gray",
+          secondary: "black",
+          grip: "brown",
+        },
+      ],
+      hair: null,
+    },
+    {
+      body: "male",
+      parts: [
+        "loose-training-trousers",
+        "boots",
+        "sleeved-segmented-cuirass",
+        "bound-shin-guards",
+        "ragged-guard-sash",
+        "left-lapped-pauldron",
+        "scarf",
+        "wrapped-forearm-plates",
+        "gloves",
+      ],
+      attachments: [
+        { socket: "Head", profile: "field-cowl", color: "gray", secondary: "black" },
+        { socket: "Head", profile: "mask", color: "gray", secondary: "black" },
+        {
+          socket: "Spine2",
+          profile: "long-field-scarf",
+          color: "gray",
+          secondary: "black",
+        },
+        { socket: "Spine2", profile: "night-hooks", color: "gray", secondary: "black" },
+      ],
+      hair: null,
+    },
+    {
+      body: "female",
+      parts: ["pants", "open-travel-kimono"],
+      attachments: [
+        {
+          socket: "Hips",
+          profile: "thread-streamers",
+          color: "gray",
+          secondary: "black",
+        },
+      ],
+      hair: { profile: "thread-doll-mask", color: "black" },
+    },
+    {
+      body: "male",
+      parts: ["linen-wrappings"],
+      attachments: [
+        { socket: "Head", profile: "linen-visage", color: "gray", secondary: "black" },
+      ],
+      hair: null,
+    },
+    {
+      body: "female",
+      parts: ["pants", "tabi", "skirt", "open-travel-kimono-short"],
+      attachments: [
+        {
+          socket: "Head",
+          profile: "daybreak-crown",
+          color: "gray",
+          secondary: "black",
+        },
+        {
+          socket: "Spine2",
+          profile: "daybreak-train",
+          color: "gray",
+          secondary: "black",
+        },
+      ],
+      hair: null,
+    },
+  ] as const) {
+    expect(fitsCombatOutfit(look)).toBe(true);
+    expect(
+      fitsCombatOutfit({
+        ...look,
+        attachments: [...look.attachments, ...look.attachments],
+      }),
+    ).toBe(false);
+    expect(fitsCombatOutfit(look, "drawn")).toBe(false);
+    expect(fitsCombatOutfit({ ...look, parts: look.parts.slice(0, -1) })).toBe(false);
+    expect(
+      fitsCombatOutfit({
+        ...look,
+        hair: look.hair ? null : { profile: "hair-short", color: "black" },
+      }),
+    ).toBe(false);
+    for (const item of look.attachments)
+      expect(
+        fitsCombatOutfit({
+          ...look,
+          attachments: look.attachments.filter((other) => other !== item),
+        }),
+      ).toBe(false);
+  }
+});
+
 it("checks the complete cloak or stole before gathering a long hem", () => {
   for (const outfit of [
     {

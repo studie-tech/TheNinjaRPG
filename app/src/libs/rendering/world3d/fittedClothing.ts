@@ -864,6 +864,7 @@ const fitClothing = (
       "ceremonial-wrap",
       "celestial-wrap",
       "open-travel-kimono",
+      "open-travel-kimono-short",
       "pleiades-robe",
       "water-wrap-tunic",
       "wind-robe",
@@ -874,7 +875,8 @@ const fitClothing = (
       const sleeves =
         id === "ceremonial-wrap" ||
         id === "celestial-wrap" ||
-        id === "open-travel-kimono";
+        id === "open-travel-kimono" ||
+        id === "open-travel-kimono-short";
       if (panel)
         for (let i = panel.start; i < panel.start + panel.count; i++) {
           const x = pos.getX(i),
