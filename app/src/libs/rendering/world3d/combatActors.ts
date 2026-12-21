@@ -400,13 +400,17 @@ const punchDepth = (
     const shortStep = checkStep ? 0.1 : 0.05;
     const wideStep = 0.2;
     const flankStep = 2 * wideStep;
+    const outerStep = 0.85;
+    const wristClearance = 0.07;
     const guards = thinTarget
-      ? [-flankStep, flankStep, -0.55, 0.55, -0.7, 0.7].map((step) => ({
-          step,
-          surface: 0,
-          arm: 0,
-          torso: 0,
-        }))
+      ? [-flankStep, flankStep, -0.55, 0.55, -0.7, 0.7, -outerStep, outerStep].map(
+          (step) => ({
+            step,
+            surface: -Infinity,
+            arm: -wristClearance,
+            torso: 0,
+          }),
+        )
       : [];
     let reachesHand = false;
     let elbow = 0,
@@ -454,14 +458,16 @@ const punchDepth = (
         }
         // A wide opponent may project much farther in the centre than
         // beside its wing. Measure clearance on each approach line.
-        if (thinTarget && point.z > 0) {
+        if (thinTarget && point.z > -wristClearance) {
           const atHand = Math.abs(point.y - fist.y) < 0.12;
           // Opposite offsets are paired. Each guard is narrower than
           // its step, so only one side can contain this point.
-          for (let j = point.x > 0 ? 0 : 1; j < guards.length; j += 2) {
+          const positive = point.x > 0;
+          for (let j = positive ? 0 : 1; j < guards.length; j += 2) {
             const guard = guards[j];
             if (!guard) continue;
             const x = point.x + guard.step;
+            if (positive ? x <= -0.34 : x >= 0.36) break;
             if (x > -0.34 && x < 0.36) guard.torso = Math.max(guard.torso, point.z);
             if (Math.abs(x) < 0.16 && atHand) guard.arm = Math.max(guard.arm, point.z);
           }
@@ -527,6 +533,16 @@ const punchDepth = (
           outside = knuckleDepth(vertices, a, b, c, outside, insideKnuckle);
         nearSide = knuckleDepth(vertices, a, b, c, nearSide, probes, -wideStep);
         across = knuckleDepth(vertices, a, b, c, across, probes, wideStep);
+        // The wing lanes start beyond the narrow probes. Most triangles
+        // at hand height cannot reach either side.
+        const ax = vertices[a] ?? 0,
+          bx = vertices[b] ?? 0,
+          cx = vertices[c] ?? 0;
+        if (
+          Math.min(ax, bx, cx) + flankStep > fistBounds.right &&
+          Math.max(ax, bx, cx) - flankStep < fistBounds.left
+        )
+          continue;
         for (const guard of guards)
           guard.surface = knuckleDepth(
             vertices,
@@ -656,15 +672,31 @@ const punchDepth = (
         // Only step farther out for an empty or obstructed line. Keep the
         // leading knee behind the centre and the forearm clear of the rim.
         const first = Math.max(0, front + 0.16 - fist.z);
-        let best: (typeof guards)[number] | undefined;
+        let near: (typeof guards)[number] | undefined,
+          outer: (typeof guards)[number] | undefined;
         for (const guard of guards) {
           if (
-            guard.surface > (best?.surface ?? first) &&
-            guard.arm < guard.surface + 0.07 &&
-            fist.z + guard.surface > guard.torso + torsoClearance + punchInset
+            guard.arm >= guard.surface + wristClearance ||
+            fist.z + guard.surface <= guard.torso + torsoClearance + punchInset
           )
-            best = guard;
+            continue;
+          if (
+            Math.abs(guard.step) < outerStep &&
+            guard.surface > (near?.surface ?? first)
+          )
+            near = guard;
+          // An open centre can expose a wing just behind the origin.
+          // If the forearm reaches behind it too, keep the shoulder
+          // clear of the central mass throughout the step.
+          else if (
+            contact <= 0 &&
+            !depth &&
+            guard.surface > (outer?.surface ?? -Infinity) &&
+            fist.z + guard.surface > front + (guard.arm < 0 ? torsoClearance : 0)
+          )
+            outer = guard;
         }
+        const best = near ?? outer;
         if (best) {
           lateral = best.step;
           front = best.torso;
@@ -673,12 +705,14 @@ const punchDepth = (
         }
       }
     }
+    // A lateral step always has a measured surface, even at signed depth zero.
+    const reached = contact > 0 || lateral !== undefined;
     // A low crest can graze the rounded fist probe without meeting a knuckle.
     // Recoil immediately and blend the poses only for a clear knuckle strike.
     let recoil: PunchRecoil | undefined;
-    if (thinTarget && (contact > 0 || depth > 0))
+    if (thinTarget && (reached || depth > 0))
       recoil =
-        contact > 0 && fist.z + contact - punchInset >= front + torsoClearance
+        reached && fist.z + contact - punchInset >= front + torsoClearance
           ? "blended"
           : "direct";
     const reach = motion.humanBody ? contact : depth;
@@ -688,11 +722,11 @@ const punchDepth = (
         ? punchInset + Math.min(0.012, Math.max(0.008, contact * 0.02))
         : punchInset;
     return {
-      distance: reach > 0 ? fist.z + reach - inset : 0,
+      distance: reach > 0 || lateral !== undefined ? fist.z + reach - inset : 0,
       lateral,
       front,
       // Preserve the measured hand placement when a knuckle found the guard.
-      stance: contact <= 0 ? stance : 0,
+      stance: reached ? 0 : stance,
       contact,
       recoil,
       seconds: impact,
