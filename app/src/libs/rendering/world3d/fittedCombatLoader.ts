@@ -874,11 +874,31 @@ export const bladeGuardMode = (
   // Recheck the drawn line before allowing the counter to switch grips.
   if (!encounter && sheathed) {
     const reply = primaryBlade(guard, "battle");
+    const spare = guard.layers.find(
+      ({ slot, profile }) =>
+        slot === "HAND_2" && profile !== "armarmour" && profile !== "gloves",
+    );
+    // A curved sheath can stand above the shoulder. The axe grazes
+    // the opposite strap lower down. Check this before the first draw.
+    if (
+      (incoming === "katana" && spare?.profile === "katana") ||
+      (guard.body === "female" &&
+        spare?.profile === "sword" &&
+        (incoming === "axe" || (incoming === "katana" && reply === "katana")))
+    )
+      return;
     if (
       reply &&
       (requiresOpenGuard(incoming) ||
         requiresOpenGuard(reply) ||
-        needsShoulderCheck(guard, incoming))
+        needsShoulderCheck(guard, incoming) ||
+        spare ||
+        guard.layers.some(
+          ({ profile }) =>
+            profile === "shield" ||
+            profile === "weapon-f08fab6aa1" ||
+            profile === "crown",
+        ))
     )
       return compatibleGrips(incoming, reply) &&
         unarmedGuard(guard, "stowed") &&

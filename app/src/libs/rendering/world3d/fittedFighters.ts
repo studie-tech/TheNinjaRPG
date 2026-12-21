@@ -560,6 +560,27 @@ const bladeActions = (blade: PrimaryBlade, appearance: SpriteAppearance) => {
   return cues;
 };
 
+// A loose collar, hood band or crossed pole can fail the free-handed
+// guard even when the grip clears the same outfit. Keep the throwing
+// hand available when the player starts with a projectile.
+const canWaitForDraw = (
+  appearance: SpriteAppearance,
+  blade: PrimaryBlade,
+  opponent?: SpriteAppearance,
+) => {
+  if (!unarmedGuard(appearance, "stowed")) return false;
+  const { body, layers } = appearance;
+  if (layers.some(({ slot }) => slot === "THROWN")) return true;
+  const incoming = opponent && primaryBlade(opponent, "battle");
+  if (incoming && !bladeGuardMode(appearance, incoming)) return false;
+  return !layers.some(
+    ({ slot, profile }) =>
+      (body === "female" && profile === "scarf") ||
+      (blade === "spear" && slot === "HAND_2" && profile === "fan") ||
+      (profile === "hood-horned" && layers.some((item) => item.profile === "crown")),
+  );
+};
+
 // A live player can take a hit or fall before their first turn. Prepare the
 // complete grip up front and require measured contact with every opposing rig.
 const liveBladePlan = (
@@ -602,7 +623,7 @@ const liveBladePlan = (
       ? resolveWorldActorAppearance(opponent)
       : playerGuard(opponent);
     const needsStrike =
-      fresh || (!targets && !user.isAi && unarmedGuard(appearance, "stowed"));
+      fresh || (!targets && !user.isAi && canWaitForDraw(appearance, blade, look));
     if (
       !look ||
       (targets
