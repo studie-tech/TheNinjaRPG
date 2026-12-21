@@ -17,11 +17,13 @@ import {
   createCharacterCrowd,
 } from "@/libs/rendering/world3d/characterCrowd";
 import { createCharacterPoseTextures } from "@/libs/rendering/world3d/characterPoseAtlas";
+import { characterRig } from "@/libs/rendering/world3d/characterRig";
 import {
   fittedSilhouetteHeight,
   prepareNativeCrowdSilhouettes,
 } from "@/libs/rendering/world3d/characterSilhouette";
 import { characterWalkCycles } from "@/libs/rendering/world3d/characterWalk";
+import type { loadFittedArcher } from "@/libs/rendering/world3d/fittedArchery";
 import {
   loadFittedCombatMotion,
   raiderWeapon,
@@ -80,7 +82,54 @@ export const createCharacterMotionCrowds = async (
     try {
       const names = family.animations;
       const weapon = family.weapon;
-      if (weapon) {
+      if (weapon === "Bow") {
+        let model: Awaited<ReturnType<typeof loadFittedArcher>>;
+        try {
+          const archery = await import("@/libs/rendering/world3d/fittedArchery");
+          request.throwIfAborted();
+          model = await archery.loadFittedArcher(
+            family.appearance,
+            detail,
+            request,
+            sources,
+            options.invalidate ?? (() => {}),
+            options.onError ?? (() => {}),
+          );
+          request.throwIfAborted();
+          if (disposed) throw new Error("Character crowd was disposed");
+          if (model) {
+            const clips = names.map((name) => {
+              const clip = model?.clips.find((c) => c.name === name);
+              if (!clip) throw new Error("Missing archery cue");
+              return [name, clip] as const;
+            });
+            const crowd = createCharacterCrowd(model, model.clips, capacity, {
+              effects: true,
+              invalidate: options.invalidate,
+              textures,
+              fitted: { sockets: [], pose: model.pose },
+            });
+            geometry.crowds.push(crowd);
+            geometry.models.push({
+              matchesDetail: (candidate) => candidate === detail,
+              dispose: model.dispose,
+            });
+            for (const [name, clip] of clips) {
+              geometry.selected.set(name, crowd);
+              family.clips.set(name, clip);
+            }
+            family.contacts.set("shoot", model.contact);
+            return geometry;
+          }
+        } catch (error) {
+          model?.dispose();
+          if (disposed || request.aborted || family.clips.size) throw error;
+          options.onError?.(error);
+        }
+        // Keep a resident fitted rig if its replacement tier is unavailable.
+        if (family.clips.size) throw new Error("Unavailable fitted crowd tier");
+        family.weapon = undefined;
+      } else if (weapon) {
         const motion = await loadFittedCombatMotion({
           appearance: family.appearance,
           crowd: true,
@@ -332,7 +381,10 @@ export const createCharacterMotionCrowds = async (
         const family: Family = {
           appearance: look.appearance,
           animations: names,
-          weapon: raiderWeapon(look.appearance, motions),
+          weapon:
+            characterRig() === "field"
+              ? raiderWeapon(look.appearance, motions)
+              : undefined,
           clips: new Map(),
           contacts: new Map(),
           layouts: new Map(),
@@ -371,7 +423,7 @@ export const createCharacterMotionCrowds = async (
       add: (
         index: number,
         matrix: Matrix4,
-        animation: CharacterAnimationName,
+        animation: CharacterAnimationName | "draw",
         seconds: number,
         loop = true,
         effect?: CrowdAppearance & { background?: boolean },
@@ -381,8 +433,9 @@ export const createCharacterMotionCrowds = async (
             effect?.background && family.background !== undefined
               ? familyAt(family.background).geometry
               : undefined,
-          crowd = (background ?? family.geometry)?.selected.get(animation),
-          clip = family.clips.get(animation);
+          cue = animation === "draw" ? "shoot" : animation,
+          crowd = (background ?? family.geometry)?.selected.get(cue),
+          clip = family.clips.get(cue);
         if (!crowd || !clip) throw new Error("Character crowd motion is unavailable");
         const scale =
           animation === "walk"
@@ -390,7 +443,13 @@ export const createCharacterMotionCrowds = async (
             : animation === "die" && family.weapon
               ? clip.duration / raiderFallSeconds
               : 1;
-        crowd.add(matrix, clip.name, seconds * scale, loop, effect);
+        crowd.add(
+          matrix,
+          animation === "draw" && family.weapon === "Bow" ? "draw" : clip.name,
+          seconds * scale,
+          loop,
+          effect,
+        );
       },
       commit: (heights?: Float32Array, prepare?: "silhouette") => {
         for (let i = 0; i < families.length; i++) {

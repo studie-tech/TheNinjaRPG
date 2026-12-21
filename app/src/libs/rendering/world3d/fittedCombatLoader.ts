@@ -532,6 +532,15 @@ const warlordKit = {
   HEAD: "helmet-horned",
   HAND: "axe",
 };
+const archerKit = {
+  body: "body",
+  head: "head-soft",
+  CHEST: "leather",
+  legs: "pants",
+  feet: "boots",
+  hair: "hair-braid",
+  HAND: "bow",
+};
 const casterKit = {
   body: "body",
   head: "head-soft",
@@ -545,24 +554,27 @@ const casterKit = {
 export const raiderWeapon = (
   { body, layers }: SpriteAppearance,
   names: ReadonlySet<CharacterAnimationName>,
-): "Sword" | "Dagger" | "Axe" | "Staff" | undefined => {
+): "Sword" | "Dagger" | "Axe" | "Staff" | "Bow" | undefined => {
   if (
     names.size !== 4 ||
     !names.has("walk") ||
     !names.has("combat") ||
-    (!names.has("slash") && !(body === "female" && names.has("spellcast"))) ||
+    (!names.has("slash") &&
+      !(body === "female" && (names.has("spellcast") || names.has("shoot")))) ||
     !names.has("die")
   )
     return;
-  const kit = names.has("spellcast")
-    ? casterKit
-    : body === "female"
-      ? scoutKit
-      : layers.some(({ slot }) => slot === "OFFHAND")
-        ? knightKit
-        : layers.some(({ slot }) => slot === "BACK")
-          ? warlordKit
-          : raiderKit;
+  const kit = names.has("shoot")
+    ? archerKit
+    : names.has("spellcast")
+      ? casterKit
+      : body === "female"
+        ? scoutKit
+        : layers.some(({ slot }) => slot === "OFFHAND")
+          ? knightKit
+          : layers.some(({ slot }) => slot === "BACK")
+            ? warlordKit
+            : raiderKit;
   if (
     layers.length !== Object.keys(kit).length ||
     !Object.entries(kit).every(([slot, profile]) =>
@@ -575,13 +587,15 @@ export const raiderWeapon = (
     )
   )
     return;
-  return kit === casterKit
-    ? "Staff"
-    : kit === warlordKit
-      ? "Axe"
-      : kit === knightKit
-        ? "Sword"
-        : "Dagger";
+  return kit === archerKit
+    ? "Bow"
+    : kit === casterKit
+      ? "Staff"
+      : kit === warlordKit
+        ? "Axe"
+        : kit === knightKit
+          ? "Sword"
+          : "Dagger";
 };
 
 /** Keep a complete outfit on a single skeleton for the entire action set. */
@@ -606,7 +620,7 @@ export const loadFittedCombatMotion = async ({
       : "combat";
   // Crowd attacks do not parry. Duel loadouts must pass the guard checks.
   const raider = crowd ? raiderWeapon(appearance, cues) : undefined;
-  if (setup.patrol && !patrolWeapon(appearance)) return;
+  if (raider === "Bow" || (setup.patrol && !patrolWeapon(appearance))) return;
   const guard =
     !setup.patrol && (!raider || (raider === "Dagger" && appearance.body === "male"));
   if (

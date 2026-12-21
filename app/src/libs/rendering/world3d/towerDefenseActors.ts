@@ -3,6 +3,7 @@ import { characterModelDetail } from "@/libs/rendering/world3d/characterDetail";
 import { createCharacterMotionCrowds } from "@/libs/rendering/world3d/characterMotionCrowds";
 import { characterWalkCycles } from "@/libs/rendering/world3d/characterWalk";
 import type { CharacterModelSources } from "@/libs/rendering/world3d/modelProfile";
+import { createArcherClock } from "@/libs/rendering/world3d/towerDefenseArcher";
 import { TOWER_DEFENSE_UNIT } from "@/libs/rendering/world3d/towerDefenseTerrain";
 import { TD_MAX_ALIVE, TD_TICK_SECONDS } from "@/libs/towerDefense/balance";
 import { TD_ENEMIES, type TdEnemyKind } from "@/libs/towerDefense/content";
@@ -182,6 +183,11 @@ export const createTowerDefenseActors = async (
               x: enemy.x,
               y: enemy.y,
               gait: enemy.id * 0.13,
+              archerClock:
+                enemy.kind === "archer" &&
+                native.contact(enemyFamily(enemy.kind), "shoot") !== undefined
+                  ? createArcherClock()
+                  : undefined,
               yaw: Math.atan2(state.hero.x - enemy.x, -(state.hero.y - enemy.y)),
               enemy,
               attackAt: -Infinity,
@@ -287,6 +293,27 @@ export const createTowerDefenseActors = async (
             record.seconds = reduced
               ? native.duration(family, "die") || 1
               : (now - record.downAt) / 1000;
+          } else if (record.archerClock) {
+            // The first draw begins on a specific footfall. Match the walk to
+            // distance remaining so a delayed frame still arrives on that foot.
+            const gap =
+              Math.hypot(state.hero.x - record.x, state.hero.y - record.y) - enemy.stop;
+            const stride =
+              0.205 -
+              (Math.max(0, gap) * TOWER_DEFENSE_UNIT) / (enemyScale(enemy) * 1.44);
+            const walk = record.moving
+              ? (stride - Math.floor(stride)) * native.duration(family, "walk")
+              : undefined;
+            const pose = record.archerClock(
+              state,
+              enemy,
+              frameTick,
+              impact,
+              reduced,
+              walk,
+            );
+            record.animation = pose.animation;
+            record.seconds = pose.seconds;
           } else if (!impact && immobilized(state, enemy)) {
             if (reduced) {
               record.animation = "combat";
@@ -415,7 +442,8 @@ type Actor = {
   yaw: number;
   enemy: TdEnemy;
   attackAt: number;
-  animation: CharacterAnimationName;
+  animation: CharacterAnimationName | "draw";
+  archerClock?: ReturnType<typeof createArcherClock>;
   seconds: number;
   attackTick: number;
   windup: number;
