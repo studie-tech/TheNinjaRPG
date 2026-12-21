@@ -92,9 +92,15 @@ export const useUserEditForm = (
   const { mutate: updateUser, isPending: l4 } = api.profile.updateUser.useMutation({
     onSuccess: async (data, submitted) => {
       saveFeedback.report(data, data.skippedItemRemovals ? undefined : "Saved");
-      // A quantity change can leave the refetched item IDs identical. Clear the
-      // stale selection so an unrelated save cannot repeat the skipped deletion.
-      if (data.success) form.reset(data.skippedItemRemovals ? user : form.getValues());
+      // A skipped removal still commits profile edits. Restore only the reviewed
+      // item IDs so a failed refresh cannot undo edits or retry the deletion.
+      if (data.success) {
+        form.reset(
+          data.skippedItemRemovals
+            ? { ...submitted.data, items: user.items, reason: "" }
+            : form.getValues(),
+        );
+      }
       // Keep Save pending until staff can review the confirmed inventory.
       await Promise.all([
         utils.profile.getPublicUser.invalidate(),
