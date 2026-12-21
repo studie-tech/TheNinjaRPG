@@ -587,6 +587,7 @@ export const wearsGuardArmour = (
 ) =>
   body === "male"
     ? parts.includes("ragged-serpent-cloak") ||
+      !!attachments?.some(({ profile }) => profile === "archer-quiver") ||
       (parts.includes("plate") &&
         !!attachments?.some(({ profile }) => profile === "relay-helm"))
     : parts.includes("sleeved-segmented-cuirass") &&
@@ -1449,6 +1450,7 @@ export const loadFittedCombatMotion = async ({
               (appearance.body === "male"
                 ? isFieldGuardCoat(profile) ||
                   profile === "sleeved-segmented-cuirass" ||
+                  profile === "ragged-wrap-tunic" ||
                   profile === "cinder-mail" ||
                   profile === "single-shoulder-wrap" ||
                   profile === "tunic-499b33e637" ||

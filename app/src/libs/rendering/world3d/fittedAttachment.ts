@@ -1058,6 +1058,7 @@ export const fittedAttachmentMesh = (
     blade,
     combatHeight,
     stowMotion,
+    freeHands = false,
     foldBrim = false,
     parts,
     headInverse,
@@ -1070,6 +1071,7 @@ export const fittedAttachmentMesh = (
     blade?: BladeMotion;
     combatHeight?: number;
     stowMotion?: StowMotion;
+    freeHands?: boolean;
     foldBrim?: boolean;
     parts?: readonly FittedPart[];
     headInverse?: Matrix4;
@@ -1148,15 +1150,22 @@ export const fittedAttachmentMesh = (
     combatHeight &&
     !blade &&
     body === "male" &&
-    (choice.profile === "jester-cap" || choice.profile === "pyre-cowl")
+    (choice.profile === "jester-cap" ||
+      choice.profile === "pyre-cowl" ||
+      (freeHands && choice.profile === "icebranch-crown"))
   ) {
     if (geometry === source.geometry) geometry = geometry.clone();
     const pos = geometry.getAttribute("position");
+    // The antler tips cross both wrists during the cast.
+    const antlers = choice.profile === "icebranch-crown";
+    const left = antlers ? -0.027 : -0.032;
     for (let i = 0; i < pos.count; i++) {
       const x = pos.getX(i),
         y = pos.getY(i);
-      if (x < -0.032 && y > 0.07)
-        pos.setX(i, x + (-x - 0.032) * 0.74 * MathUtils.smoothstep(y, 0.07, 0.111));
+      if (antlers && x > 0.065 && y > 0.078)
+        pos.setX(i, x - (x - 0.065) * 0.63 * MathUtils.smoothstep(y, 0.078, 0.115));
+      if (x < left && y > 0.07)
+        pos.setX(i, x + (left - x) * 0.74 * MathUtils.smoothstep(y, 0.07, 0.111));
     }
     geometry.computeBoundingBox();
     geometry.computeBoundingSphere();
@@ -1305,12 +1314,22 @@ export const fittedAttachmentMesh = (
     (swingingBeard ||
       combatBeard ||
       followsFace ||
-      (blade && choice.profile === "frayed-shoulder-mantle") ||
+      ((blade || freeHands) && choice.profile === "frayed-shoulder-mantle") ||
       ((blade || combatHeight) && choice.profile === "long-field-scarf")) &&
     geometry === source.geometry
   ) {
     geometry = source.geometry.clone();
     mesh.geometry = geometry;
+  }
+  // Fold only the raised lip below the unarmed guard's crossing wrist.
+  if (freeHands && body === "male" && choice.profile === "frayed-shoulder-mantle") {
+    const pos = geometry.getAttribute("position");
+    for (let i = 0; i < pos.count; i++) {
+      const y = pos.getY(i);
+      if (y > 0.092) pos.setY(i, y - (y - 0.092) * 0.76);
+    }
+    geometry.computeBoundingBox();
+    geometry.computeBoundingSphere();
   }
   if (followsFace) {
     mesh.updateMatrix();

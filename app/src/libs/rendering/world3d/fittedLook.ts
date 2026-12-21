@@ -78,6 +78,7 @@ import {
 import movement from "@/libs/rendering/world3d/fittedMovement.json";
 import { bindRightStow } from "@/libs/rendering/world3d/fittedRightStow";
 import {
+  bindArcherFall,
   bindBackFall,
   bindCombatSheath,
   bindFieldScarf,
@@ -456,6 +457,10 @@ const loadFittedLook = async (
     const carrier = !!attachments?.some(
       (x) => x.profile === "industrial-tank-pack" || x.profile === "archer-quiver",
     );
+    const archer =
+      freeHands &&
+      body === "male" &&
+      attachments?.some(({ profile }) => profile === "archer-quiver");
     const mantle = !!attachments?.some((x) => x.profile === "frayed-shoulder-mantle");
     const blade =
       drawn && (isFittedSlashWeapon(drawn) || isPatrolGrip(drawn))
@@ -519,6 +524,7 @@ const loadFittedLook = async (
           combatHeight ??
           (socketItem.profile === "beard-long" ? beardHeight : undefined),
         stowMotion,
+        freeHands,
         foldBrim:
           (stowedGear && (throwMounts || body === "male")) ||
           drawn?.profile === "axe" ||
@@ -536,6 +542,22 @@ const loadFittedLook = async (
           (socketItem.profile === "long-field-scarf" && (carrier || mantle)),
         carrier,
       });
+      if (
+        combatHeight &&
+        archer &&
+        (socketItem.profile === "field-archer-bow" ||
+          socketItem.profile === "archer-quiver")
+      ) {
+        releases.push(
+          bindArcherFall(
+            item.mesh,
+            socketItem.profile,
+            mantle ? "mantle" : slots.includes("ranger-fringe") ? "fringe" : "scarf",
+            combatHeight,
+            detail === "distant",
+          ),
+        );
+      }
       if (combatHeight && sling && socketItem.profile === sling) {
         // Keep the shaft outside the mantle, with only the post through the cloth.
         if (drawn?.profile === "cinder-sabre" && sling === "back-polearm" && mantle)
@@ -568,7 +590,14 @@ const loadFittedLook = async (
         )
           item.mesh.position.z -= 0.003;
         if (watch && slots.includes("plate")) item.mesh.rotation.x -= 0.075;
-        if (watch && carrier && detail === "distant") item.mesh.position.y -= 0.007;
+        if (freeHands && mantle) {
+          item.mesh.rotation.x += 0.23;
+          item.mesh.position.z -= 0.038;
+          item.mesh.position.y -= 0.006;
+        }
+        if (watch && carrier && detail === "distant" && !archer)
+          item.mesh.position.y -= 0.007;
+
         // Swing away from the back panels and leave the collar pinned to the neck.
         if (
           drawn?.profile === "katana" ||
@@ -589,7 +618,7 @@ const loadFittedLook = async (
             item.mesh,
             body === "female" && slots.includes("duelist-tails")
               ? "split"
-              : coveredCloak
+              : coveredCloak || (freeHands && mantle)
                 ? "layered"
                 : drawn?.profile === "ice-katana" || slots.includes("duelist-tails")
                   ? "cloak"
@@ -598,12 +627,12 @@ const loadFittedLook = async (
         );
       }
       if (
-        (drawn?.profile === "ice-cleaver" || (watch && !!drawn)) &&
+        (drawn?.profile === "ice-cleaver" || (watch && (!!drawn || freeHands))) &&
         socketItem.profile === "frayed-shoulder-mantle"
       ) {
         // Keep the raised pauldron clear of the collar on the return swing.
-        item.mesh.scale.x *= 0.82;
-        item.mesh.position.z -= 0.012;
+        item.mesh.scale.x *= freeHands ? 0.69 : 0.82;
+        item.mesh.position.z -= freeHands ? 0.016 : 0.012;
         releases.push(bindFieldScarf(item.mesh, "mantle"));
       }
       // Grip the haft below the head and turn its cutting edge into the sweep.
@@ -1151,9 +1180,11 @@ const loadFittedLook = async (
       staff
         ? "staff"
         : watch
-          ? looseCape
-            ? "cloaked-guard"
-            : "watch"
+          ? archer && (mantle || slots.includes("ranger-fringe"))
+            ? "archer"
+            : looseCape
+              ? "cloaked-guard"
+              : "watch"
           : cinchSash
             ? "sash"
             : narrowCloak

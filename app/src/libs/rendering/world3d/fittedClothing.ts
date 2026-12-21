@@ -467,6 +467,7 @@ type Cinch =
   | "plate"
   | "belt"
   | "watch"
+  | "archer"
   | "cloaked-guard"
   | "staff";
 const fitClothing = (
@@ -613,7 +614,12 @@ const fitClothing = (
     }
   }
   // The right wrist braces against the upper tabard before sliding past the open hem.
-  if (cinch === "watch" || cinch === "staff" || cinch === "cloaked-guard") {
+  if (
+    cinch === "archer" ||
+    cinch === "watch" ||
+    cinch === "staff" ||
+    cinch === "cloaked-guard"
+  ) {
     const pos = geometry.getAttribute("position");
     // Gather the cloak between the pauldrons so the rising arm passes beside it.
     const reef = layerRanges["reef-mantle"];
@@ -668,7 +674,7 @@ const fitClothing = (
     const fringe = layerRanges["ranger-fringe"];
     const maskedFringe =
       fringe && layers.some((x) => x.userData.profile === "ragged-wrap-tunic");
-    if (fringe)
+    if (fringe && cinch !== "archer")
       for (let i = fringe.start; i < fringe.start + fringe.count; i++) {
         const x = pos.getX(i);
         if (maskedFringe)
@@ -682,6 +688,17 @@ const fitClothing = (
             0.025 * MathUtils.smoothstep(Math.abs(x), 0.09, 0.13) -
             (maskedFringe ? 0.015 * MathUtils.smoothstep(Math.abs(x), 0.135, 0.16) : 0),
         );
+      }
+    // Tuck the high waistband under the archer's returning wrist.
+    const pants = layerRanges.pants;
+    if (cinch === "archer" && pants)
+      for (let i = pants.start; i < pants.start + pants.count; i++) {
+        const x = pos.getX(i);
+        if (x < -0.07)
+          pos.setX(
+            i,
+            x + (-0.07 - x) * 0.47 * MathUtils.smoothstep(pos.getY(i), 0.51, 0.555),
+          );
       }
     // Seat the buckle inside the armoured glove as the forearm drops.
     const guardBelt = layerRanges.belt;
