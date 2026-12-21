@@ -6,9 +6,14 @@ import { OPENAI_MODERATION_MODEL } from "@/drizzle/constants";
 import { buildModerationEvidence } from "@/libs/moderation/evidence";
 import { moderationDecisionMessages } from "@/libs/moderation/prompt";
 import * as search from "@/libs/moderation/reportSearch";
-import { classifyNsfwImage, generateModerationDecision } from "@/libs/moderator";
+import {
+  classifyNsfwImage,
+  generateModerationDecision,
+  mergeModerationResults,
+} from "@/libs/moderator";
 import type { DrizzleClient } from "@/server/db";
 import { moderationDecisionSchema } from "@/validators/moderation";
+import { unflaggedModeration } from "../../setup/moderation";
 
 afterEach(() => vi.restoreAllMocks());
 
@@ -140,5 +145,29 @@ it("serializes evidence attachments into the OpenAI image-input format without l
         content: expect.arrayContaining([{ type: "input_image", image_url: image }]),
       },
     ]),
+  });
+});
+
+describe("mergeModerationResults", () => {
+  it("flags when any separately screened input is flagged and keeps the highest scores", () => {
+    const clear = unflaggedModeration().results[0]!;
+    clear.category_scores.violence = 0.4;
+    const flagged = unflaggedModeration().results[0]!;
+    flagged.flagged = true;
+    flagged.categories.sexual = true;
+    flagged.category_scores.sexual = 0.95;
+    flagged.category_scores.violence = 0.1;
+    const merged = mergeModerationResults([clear, flagged]);
+    expect(merged.flagged).toBe(true);
+    expect(merged.categories.sexual).toBe(true);
+    expect(merged.categories.violence).toBe(false);
+    expect(merged.category_scores).toMatchObject({ sexual: 0.95, violence: 0.4 });
+    expect(clear.categories.sexual).toBe(false);
+  });
+
+  it("keeps a single clear result clear", () => {
+    expect(mergeModerationResults([unflaggedModeration().results[0]!]).flagged).toBe(
+      false,
+    );
   });
 });

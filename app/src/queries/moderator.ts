@@ -53,8 +53,10 @@ export const updateModerationScanForModerateContent = (
     .set({
       flagged: result.flagged,
       categoryScores: { ...result.category_scores },
-      outcome: result.flagged || imagesUnavailable ? "CHECKING" : "GATE_CLEAR",
-      completedAt: result.flagged || imagesUnavailable ? null : new Date(),
+      // Flagged content continues to the decision; clear text with an unscreened image ends as a gate error.
+      outcome: result.flagged ? "CHECKING" : imagesUnavailable ? "ERROR" : "GATE_CLEAR",
+      errorStage: !result.flagged && imagesUnavailable ? "gate" : null,
+      completedAt: result.flagged ? null : new Date(),
     })
     .where(eq(moderationScan.id, scanId));
 
