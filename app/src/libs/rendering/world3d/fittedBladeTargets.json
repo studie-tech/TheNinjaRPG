@@ -4,7 +4,6 @@
       "male": 0.99,
       "female": 1.05,
       "outfits": [
-        "male|body:body|head:head-hard|hair:hair-ponytail|legs:pants|feet:boots|CHEST:tunic-26461ceca3|FACE:mask|BELT:sash|HEAD:headband",
         "male|body:body|head:head-hard|hair:hair-tied|legs:field-wrap-trousers|feet:open-toe-training-sandals|CHEST:ragged-wrap-tunic|HAND_1:katana|HAND:fingerless-gloves",
         "male|body:body|head:head-hard|hair:hairstyle-484f0b39fa|legs:pants|feet:boots|CHEST:tunic-499b33e637|LEGS:trousers-8e1879c02a|HAND:gloves-9c4435c2dd|SHOULDERS:shoulders-4844969b1d|bandana:headband|BELT:belt|beard:beard-stubble|BACK:back-polearm",
         "male|body:body|head:head-soft|hair:hair-messy|legs:loose-training-trousers|feet:open-toe-training-sandals|CHEST:field-wrap-top|HEAD:conical-travel-hat|WAIST:field-sash-pouch|BACK:industrial-tank-pack",

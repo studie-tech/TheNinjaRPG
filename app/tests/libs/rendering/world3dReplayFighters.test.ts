@@ -410,6 +410,11 @@ it.each([
   "https://ui0arpl8sm.ufs.sh/f/ai-sprite-20261018-FhRaJlJJoBZgYeeqseBmz-main-5ff98cfc1881.webp",
   "https://ui0arpl8sm.ufs.sh/f/ai-sprite-20261018-rd192n7iA32QKYWJD6o93-main-d45b635239f2.webp",
   "https://ui0arpl8sm.ufs.sh/f/ai-sprite-20261019-v3-wIvRTu5-w3t-ztCKLg2_F-main-4b4a6638fc6d.webp",
+  "https://ui0arpl8sm.ufs.sh/f/ai-sprite-20261019-v3-8Zb-tCyDv56qXWMtYR52O-main-863a4993bae9.webp",
+  "https://ui0arpl8sm.ufs.sh/f/ai-sprite-20261018-76agufMNnRmDMqFvfCNhC-main-f66abae157c0.webp",
+  "https://ui0arpl8sm.ufs.sh/f/ai-sprite-20261018-qbpVUXSCQ43qrxTBVCGhk-main-f66abae157c0.webp",
+  "https://ui0arpl8sm.ufs.sh/f/ai-sprite-20261018-VidPR8ZOB0NFHfVkAqNKn-main-f66abae157c0.webp",
+  "https://ui0arpl8sm.ufs.sh/f/ai-sprite-20261018-y5NvXwqU9D7_28loEi9Cf-main-f66abae157c0.webp",
 ])(
   "keeps the registered unarmed uniform while guarding, countering and falling with %s",
   (avatar) => {
@@ -1467,6 +1472,25 @@ it("requires a single sheathed weapon and a fitted defender for blade contact", 
       equipped({ ...main, profile: "katana" }),
     ])
       expect(duel(invalid).has(attacker.userId)).toBe(false);
+  }
+});
+
+it.each([
+  "https://ui0arpl8sm.ufs.sh/f/ai-sprite-20261019-v3-8Zb-tCyDv56qXWMtYR52O-main-863a4993bae9.webp",
+  "https://ui0arpl8sm.ufs.sh/f/ai-sprite-20261018-76agufMNnRmDMqFvfCNhC-main-f66abae157c0.webp",
+])("uses the fitted stance for measured cuts against %s", (avatar) => {
+  const { guard, wield } = bladeDuel();
+  const foe = { ...guard, isAi: true, avatar, spriteAppearance: undefined };
+  for (const weapon of ["sword", "katana", "axe", "dagger", "fan"]) {
+    const strike = wield(weapon);
+    const opening = frame({ ...strike, spriteAction: undefined }, foe);
+    const battle = frame(strike, foe);
+    const live = liveFighterActions(strike, battle.usersState);
+    const replay = replayFighterActions([opening, battle]);
+    const expected = weapon === "dagger" || weapon === "fan" ? undefined : "fitted";
+    expect(live?.bladeTargets?.get(foe.userId)).toBe(expected);
+    expect(replay.get(strike.userId)?.bladeTargets?.get(foe.userId)).toBe(expected);
+    expect(replay.has(foe.userId)).toBe(true);
   }
 });
 

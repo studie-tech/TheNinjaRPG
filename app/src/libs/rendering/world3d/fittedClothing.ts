@@ -644,6 +644,13 @@ const fitClothing = (
           z = pos.getZ(i);
         if (x < 0) pos.setZ(i, z + Math.max(0, -z - 0.023) * 0.325);
       }
+    // Gather the mantle below the shoulder as the forearm swings back.
+    const mantle = layerRanges["wind-mantle"];
+    if (mantle)
+      for (let i = mantle.start; i < mantle.start + mantle.count; i++) {
+        const seam = Math.max(0, 1 - Math.abs(pos.getY(i) - 0.675) / 0.125);
+        pos.setX(i, pos.getX(i) * (1 - 0.25 * seam));
+      }
     for (const id of [
       "draped-field-tabard",
       "ragged-guard-sash",
@@ -656,6 +663,7 @@ const fitClothing = (
       "long-sleeved-field-wrap",
       "edged-field-coat",
       "water-wrap-tunic",
+      "wind-robe",
     ] as const) {
       const panel = layerRanges[id];
       if (panel)
@@ -672,7 +680,8 @@ const fitClothing = (
             (id === "edged-field-coat" ||
               id === "long-sleeved-field-wrap" ||
               id === "court-tailcoat" ||
-              id === "water-wrap-tunic")
+              id === "water-wrap-tunic" ||
+              id === "wind-robe")
           )
             continue;
           const width = wide ? (waist ? 0.88 : 0.82) : waist ? 0.93 : 0.91;
