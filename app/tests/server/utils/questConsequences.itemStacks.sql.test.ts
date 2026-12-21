@@ -273,6 +273,48 @@ describeWithDatabase("collected quest items", () => {
     },
   );
 
+  it.each([
+    [1, 1],
+    [2, 2],
+    [1, 2],
+    [2, 1],
+  ] as const)(
+    "skips a delivery when the stack changes item between read (%i) and debit (%i)",
+    async (read, current) => {
+      const db = await getTestDatabase();
+      await db.delete(quest);
+      const { user } = await fetchUpdatedUser({ client: db, userId: playerId });
+      await insertItems([{ id: "leaf", name: "Leaf" }]);
+      await db
+        .update(userItem)
+        .set({ quantity: read })
+        .where(eq(userItem.id, "herb-stack"));
+      const changed = beforeStatements(
+        db,
+        userItem,
+        [
+          () =>
+            db
+              .update(userItem)
+              .set({ itemId: "leaf", quantity: current })
+              .where(eq(userItem.id, "herb-stack")),
+        ],
+        { operations: ["delete", "update"] },
+      );
+      const result = await handleQuestConsequences(
+        changed,
+        user!,
+        [{ type: "remove_item", ids: ["herb"] }],
+        [],
+      );
+      expect(await db.select().from(userItem)).toMatchObject([
+        { id: "herb-stack", itemId: "leaf", quantity: current },
+      ]);
+      expect(await db.select().from(itemHistory)).toEqual([]);
+      expect(result.inventoryChanges).toBeUndefined();
+    },
+  );
+
   it("logs a successful delivery even if another stack debit fails", async () => {
     const db = await getTestDatabase();
     const { user } = await fetchUpdatedUser({ client: db, userId: playerId });

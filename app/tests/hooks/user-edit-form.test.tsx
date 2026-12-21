@@ -70,8 +70,10 @@ describe("useUserEditForm form entries", () => {
   it("shows skipped removals and drops the stale removal from the next save", async () => {
     const message = "Skipped 1 of 1 item removals because the inventory changed";
     const saved = { success: true, skippedItemRemovals: 1, message };
+    const invalidateItems = vi.fn();
     Object.assign(client.api, {
       useUtils: () => ({
+        item: { getPublicUserItems: { invalidate: invalidateItems } },
         profile: { getPublicUser: { invalidate: vi.fn() } },
         jutsu: { getPublicUserJutsus: { invalidate: vi.fn() } },
       }),
@@ -80,9 +82,9 @@ describe("useUserEditForm form entries", () => {
           useMutation: ({
             onSuccess,
           }: {
-            onSuccess: (data: typeof saved) => void;
+            onSuccess: (data: typeof saved, submitted: { id: string }) => void;
           }) => ({
-            mutate: () => onSuccess(saved),
+            mutate: (submitted: { id: string }) => onSuccess(saved, submitted),
             isPending: false,
           }),
         },
@@ -97,6 +99,7 @@ describe("useUserEditForm form entries", () => {
       result.current.form.setValue("reason", "Remove an incorrect reward");
       await result.current.handleUserSubmit();
     });
+    expect(invalidateItems).toHaveBeenCalledWith({ userId: "user-1" });
     expect(result.current.saveFeedback?.message).toBe(message);
     expect(result.current.form.getValues("items")).toEqual(target.items);
   });
