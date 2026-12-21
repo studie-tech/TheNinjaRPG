@@ -174,7 +174,8 @@ export const createFittedCombatMotion = async ({
       const strike = bind(blade.clip);
       if (cues.has("slash")) poses.slash = strike;
       if (cues.has("thrust")) poses.thrust = strike;
-    } else poses.spellcast = bind("Spellcast");
+    }
+    if (!blade || cues.has("spellcast")) poses.spellcast = bind("Spellcast");
     if (!upright) poses.hurt = bind("Hurt");
     if (cues.has("punch")) poses.punch = bind("Punch");
     if (cues.has("block")) poses.block = bind("Block");
@@ -514,6 +515,7 @@ const prepareBlade = (
         name !== "idle" &&
         name !== "combat" &&
         name !== "walk" &&
+        name !== "spellcast" &&
         name !== "hurt" &&
         name !== "die" &&
         !(!patrol && sword && !axe && name === "block"),

@@ -735,7 +735,9 @@ it("waits for a matching live blade strike and rechecks the opposing player's gu
         (layer) => layer.profile === "sword" || layer.profile === "katana",
       );
       expect(supportsLiveFighter(next, plan, [next, guard])).toBe(
-        animation === "slash" || animation === (sword ? "block" : "thrust"),
+        animation === "slash" ||
+          animation === "spellcast" ||
+          animation === (sword ? "block" : "thrust"),
       );
     }
     const moved = { ...guard, longitude: 2 };
@@ -933,7 +935,7 @@ it("draws the axe only for a measured slash against a fitted player", () => {
     expect(liveFighterActions(resting, [resting, guard])?.bladeTargets).toBeUndefined();
     const plan = liveFighterActions(actor, [actor, guard])!;
     expect(plan.bladeTargets?.get(guard.userId)).toBe("fitted");
-    expect(plan.cues).toEqual(new Set(["slash", "hurt", "die"]));
+    expect(plan.cues).toEqual(new Set(["slash", "hurt", "die", "spellcast"]));
     expect(
       liveFighterActions(actor, [actor, { ...guard, isAi: true }]),
     ).toBeUndefined();
@@ -946,10 +948,12 @@ it("draws the axe only for a measured slash against a fitted player", () => {
       "punch",
     ] as const) {
       const follow = { ...actor, spriteAction: cue(animation) };
-      expect(supportsLiveFighter(follow, plan, [follow, guard])).toBe(false);
+      expect(supportsLiveFighter(follow, plan, [follow, guard])).toBe(
+        animation === "spellcast",
+      );
       expect(
         replayFighterActions([opening, frame(follow, guard)]).has(actor.userId),
-      ).toBe(false);
+      ).toBe(animation === "spellcast");
     }
   }
   for (const actor of [
@@ -1135,7 +1139,9 @@ it("uses the encounter stance only for exact measured blade and outfit pairs", (
     ]);
     expect(reconnect?.bladeTargets?.size).toBe(1);
     for (const action of ["block", "thrust", "punch", "spellcast", "throw"] as const) {
-      const expected = actor === sword ? action === "block" : action === "thrust";
+      const expected =
+        action === "spellcast" ||
+        (actor === sword ? action === "block" : action === "thrust");
       expect(
         supportsLiveFighter({ ...actor, spriteAction: cue(action) }, plan, [enemy]),
       ).toBe(expected);
@@ -1438,14 +1444,14 @@ it("plans a drawn main-hand blade with its fitted guard through repeated cues an
     expect(replayFighterActions([start, strike, fallen, start]).has(actor.userId)).toBe(
       false,
     );
-    for (const change of [
-      { spriteAction: cue("punch") },
-      { spriteAction: cue("spellcast") },
-    ])
-      expect(
-        replayFighterActions([start, strike, frame({ ...actor, ...change }, guard)])
-          .size,
-      ).toBe(0);
+    const withAction = (animation: "spellcast" | "punch") =>
+      replayFighterActions([
+        start,
+        strike,
+        frame({ ...actor, spriteAction: cue(animation) }, guard),
+      ]);
+    expect(withAction("spellcast").get(actor.userId)?.cues.has("spellcast")).toBe(true);
+    expect(withAction("punch").size).toBe(0);
     for (const target of [
       { ...guard, longitude: 3 },
       { ...guard, isMasked: true },
@@ -1477,6 +1483,32 @@ it("plans a drawn main-hand blade with its fitted guard through repeated cues an
       frame({ ...dagger, curHealth: dagger.curHealth - 1 }, guard),
     ]).get(dagger.userId)?.cues,
   ).toEqual(new Set(["slash", "hurt"]));
+});
+
+it("keeps the high casting arm clear of headgear and hair", () => {
+  const { wield, guard } = bladeDuel();
+  for (const [profile, layer] of [
+    ["katana", { slot: "HEAD", profile: "helmet-horned", color: "black" }],
+    ["dagger", { slot: "hair", profile: "hair-cowlick", color: "black" }],
+  ] as const) {
+    const equipped = wield(profile);
+    const look = equipped.spriteAppearance!;
+    const actor = {
+      ...equipped,
+      spriteAppearance: {
+        ...look,
+        body: "male" as const,
+        layers: [...look.layers, layer],
+      },
+    };
+    const plan = liveFighterActions(actor, [actor, guard]);
+    expect(plan?.cues.has("slash")).toBe(true);
+    expect(plan?.cues.has("spellcast")).toBe(false);
+    const cast = { ...actor, spriteAction: cue("spellcast") };
+    expect(replayFighterActions([frame(actor, guard), frame(cast, guard)]).size).toBe(
+      0,
+    );
+  }
 });
 
 it("pairs drawn blades for a two-player replay through the final blow", () => {
@@ -1585,7 +1617,7 @@ it("keeps a bow sheathed for a jab only while its wearer uses fitted motions", (
   }
 });
 
-it("keeps a back mount through a cast, hit and fall but never uses it for a slash", () => {
+it("keeps back mounts through a cast and draws only an eligible axe for the next slash", () => {
   const { guard, wield } = bladeDuel();
   for (const profile of ["axe", "whip", "fan", "paired-daggers", "sickle"]) {
     const wearer = wield(profile);
@@ -1611,7 +1643,7 @@ it("keeps a back mount through a cast, hit and fall but never uses it for a slas
         casting,
         frame({ ...actor, spriteAction: cue("slash") }, guard),
       ]).has(actor.userId),
-    ).toBe(false);
+    ).toBe(profile === "axe");
   }
 });
 

@@ -362,10 +362,27 @@ const bladeSpacing = (
   }
 };
 
-const bladeActions = (blade: PrimaryBlade) => {
+// The casting arm passes over the head before both hands extend.
+// The high guard and the inward dagger need a clear path past the hair.
+const canCastDrawn = (blade: PrimaryBlade, { body, layers }: SpriteAppearance) =>
+  blade !== "streamered-leaf-spear" &&
+  !layers.some(
+    ({ slot, profile }) =>
+      profile === "helmet-horned" ||
+      profile === "hood-horned" ||
+      (blade === "dagger" &&
+        body === "male" &&
+        slot === "hair" &&
+        (profile === "hairstyle-8ce97878bc" ||
+          profile === "hairstyle-0f8b267b6b" ||
+          profile === "hair-cowlick")),
+  );
+
+const bladeActions = (blade: PrimaryBlade, appearance: SpriteAppearance) => {
   const cues = new Set<CharacterAnimationName>(["slash", "hurt", "die"]);
   if (blade === "dagger") cues.add("thrust");
   else if (blade !== "axe") cues.add("block");
+  if (canCastDrawn(blade, appearance)) cues.add("spellcast");
   return cues;
 };
 
@@ -398,7 +415,7 @@ const liveBladePlan = (
     (!user.isAi && blade === "streamered-leaf-spear")
   )
     return;
-  const cues = previous?.cues ?? bladeActions(blade);
+  const cues = previous?.cues ?? bladeActions(blade, appearance);
   const cue = user.spriteAction?.animation;
   if (cue && cue !== "walk" && cue !== "idle" && cue !== "combat" && !cues.has(cue))
     return;
@@ -438,7 +455,8 @@ const liveBladePlan = (
         return;
     } else if (
       !supportsCue(counter?.animation, undefined) ||
-      (armed && (counter?.animation === "punch" || counter?.animation === "spellcast"))
+      (armed && counter?.animation === "punch") ||
+      (armed && counter?.animation === "spellcast" && !drawn)
     )
       return;
     // A previous cut can stay on the snapshot after its target walks.
@@ -662,24 +680,11 @@ export const replayFighterActions = (
     // A defender can spend the entire recording guarding before the next turn.
     if ((!cues.size && !candidate.encounter) || seen !== frames.length) continue;
     if (cues.has("slash") || cues.has("thrust")) {
-      if (!guards) continue;
-      // Maintain the grasp until the terminal fall, including on seeks.
-      if (
-        [...cues].some(
-          (cue) =>
-            cue !== "slash" &&
-            cue !== "thrust" &&
-            cue !== "die" &&
-            !(
-              (blade === "sword" ||
-                blade === "katana" ||
-                blade === "streamered-leaf-spear") &&
-              cue === "block"
-            ),
-        )
-      )
-        continue;
-      if (blade && blade !== "sword" && damaged) cues.add("hurt");
+      if (!guards || !blade) continue;
+      // Use the same grasp for every cue, including a seek directly into a cast.
+      const supported = bladeActions(blade, candidate.appearance);
+      if ([...cues].some((cue) => !supported.has(cue))) continue;
+      if (blade !== "sword" && damaged) cues.add("hurt");
     }
     let required = candidate.sheathedGuards;
     if (guards) {

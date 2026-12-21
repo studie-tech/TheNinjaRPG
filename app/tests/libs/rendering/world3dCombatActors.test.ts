@@ -3601,11 +3601,19 @@ it.each(["punch", "spellcast", "change", "reject"] as const)(
           }),
           guard,
         );
-      } else
+      } else {
         sync({
           ...attacker,
           spriteAction: { ...slash, id: "cast", animation: "spellcast" },
         });
+        await f.actors.ready();
+        f.update(5000);
+        expect(actor.visual).toBe(grip);
+        expect(actor.fitted?.cues.has("spellcast")).toBe(true);
+        expect(actor.timing?.defender).toBeUndefined();
+        expect(actor.pending).toBeUndefined();
+        return;
+      }
       await f.actors.ready();
     }
     expect(actor.fitted).toBeUndefined();
