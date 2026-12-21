@@ -52,6 +52,7 @@ const state = {
       harvestExperience: 3,
     },
   ],
+  storedFertilizers: [],
   availableFertilizers: [],
   shopEntries: [],
   activeSeedExtractions: [],

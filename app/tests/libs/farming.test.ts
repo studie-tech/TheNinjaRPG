@@ -22,6 +22,7 @@ import {
   getPlotGrowthStage,
   getPvpFarmActivityReductionSeconds,
   getSeedExtractionDurationSeconds,
+  getStoredFarmFertilizers,
   getTotalFarmPlots,
   isFarmMarketSeed,
   isPlotReady,
@@ -411,5 +412,39 @@ describe("next farm events", () => {
       nextHarvestAt: null,
       nextWateringAt: null,
     });
+  });
+});
+
+describe("stored farm fertilizers", () => {
+  const stack = (patch: {
+    itemId?: string;
+    name?: string;
+    quantity?: number;
+    storedAtHome?: boolean;
+    isFarmFertilizer?: boolean;
+  }) => ({
+    itemId: patch.itemId ?? "large",
+    quantity: patch.quantity ?? 1,
+    storedAtHome: patch.storedAtHome ?? true,
+    item: {
+      name: patch.name ?? "Large Fertilizer Bag",
+      isFarmFertilizer: patch.isFarmFertilizer ?? true,
+    },
+  });
+
+  it("sums home-stored fertilizer per item and skips carried, empty and other items", () => {
+    expect(
+      getStoredFarmFertilizers([
+        stack({ quantity: 6 }),
+        stack({ quantity: 4 }),
+        stack({ itemId: "medium", name: "Medium Fertilizer Bag", quantity: 4 }),
+        stack({ itemId: "small", name: "Small Fertilizer Bag", storedAtHome: false }),
+        stack({ itemId: "empty", quantity: 0 }),
+        stack({ itemId: "seed", name: "Tomato Seed", isFarmFertilizer: false }),
+      ]),
+    ).toEqual([
+      { itemId: "large", name: "Large Fertilizer Bag", quantity: 10 },
+      { itemId: "medium", name: "Medium Fertilizer Bag", quantity: 4 },
+    ]);
   });
 });

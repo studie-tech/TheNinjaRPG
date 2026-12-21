@@ -1260,6 +1260,32 @@ it("preserves a draft across a tier refresh and requires recovery before saving"
   }
 });
 
+it("opens home storage from the farm's owner deep link and consumes it", async () => {
+  searchParams = new URLSearchParams("panel=storage");
+  vi.spyOn(UserContext, "useRequireInVillage").mockImplementation(
+    () =>
+      ({
+        userData: {
+          homeType: "NONE",
+          status: "AWAKE",
+          money: 1000,
+          sector: 1,
+          village: { sector: 1 },
+        },
+        access: true,
+        ownVillage: true,
+      }) as never,
+  );
+  const { view, queryClient } = mountHome();
+  try {
+    const dialog = await view.findByRole("dialog");
+    expect(within(dialog).getByText("Armory · Home Storage")).toBeTruthy();
+    expect(replaceRoute).toHaveBeenCalledWith("/home", { scroll: false });
+  } finally {
+    queryClient.clear();
+  }
+});
+
 it("opens the kitchen from an accessible owner deep link or scene action and preserves navigation and focus", async () => {
   searchParams = new URLSearchParams("panel=kitchen&from=companion");
   let access = false;

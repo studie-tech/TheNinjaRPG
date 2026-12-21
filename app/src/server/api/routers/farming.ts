@@ -34,6 +34,7 @@ import {
   getMaxExtractors,
   getMaxPurchasablePlots,
   getSeedExtractionDurationSeconds,
+  getStoredFarmFertilizers,
   getTotalFarmPlots,
   isFarmMarketSeed,
   isPlotReady,
@@ -1950,6 +1951,11 @@ const buildFarmState = async (
       timeReductionSeconds: ui.item.farmTimeReductionSeconds,
     }));
 
+  // Owned but unusable here; the farm screen names them so they don't just vanish.
+  const storedFertilizers = getStoredFarmFertilizers(
+    userItems.filter((ui) => !hasFortification(ui)),
+  );
+
   const extractableCrops = eligibleItems
     .filter(
       (ui) =>
@@ -2001,6 +2007,7 @@ const buildFarmState = async (
     shopEntries,
     availableSeeds,
     availableFertilizers,
+    storedFertilizers,
     activeSeedExtractions,
     extractableCrops,
     sellableCrops,

@@ -47,6 +47,7 @@ const farmState = {
       harvestExperience: 4,
     },
   ],
+  storedFertilizers: [],
   availableFertilizers: [
     {
       userItemId: "user-fertilizer-1",
@@ -239,6 +240,51 @@ describe("FarmPlotInspector", () => {
     expect(getByRole("button", { name: "Working…" }).hasAttribute("disabled")).toBe(
       true,
     );
+  });
+
+  it("names fertilizer kept in home storage for a growing plot without fertilizer", () => {
+    const growing = plot({
+      seedItemId: "seed-1",
+      cropName: "Tomato",
+      cropImage: "crop.webp",
+      plantedAt: new Date(Date.now() - 30_000),
+      finishAt: new Date(Date.now() + 30_000),
+      growthProgress: 50,
+    });
+    const state = {
+      ...farmState,
+      availableFertilizers: [],
+      storedFertilizers: [
+        { itemId: "large", name: "Large Fertilizer Bag", quantity: 10 },
+      ],
+    } as unknown as FarmStateResponse;
+    const view = render(
+      <FarmPlotInspector
+        plot={growing}
+        farmState={state}
+        now={new Date()}
+        pending={false}
+        {...handlers}
+      />,
+    );
+    expect(
+      view.getByText(/Large Fertilizer Bag ×10 is in home storage\./),
+    ).toBeTruthy();
+    expect(
+      view
+        .getByRole("link", { name: "Move it to your inventory" })
+        .getAttribute("href"),
+    ).toBe("/home?panel=storage");
+    view.rerender(
+      <FarmPlotInspector
+        plot={{ ...growing, fertilizerApplied: true }}
+        farmState={state}
+        now={new Date()}
+        pending={false}
+        {...handlers}
+      />,
+    );
+    expect(view.queryByText(/in home storage/)).toBeNull();
   });
 
   it("requires an explicit harvest action for ready plots", () => {

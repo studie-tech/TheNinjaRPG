@@ -11,6 +11,7 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import Countdown from "@/layout/Countdown";
+import { FarmStoredFertilizerHint } from "@/layout/FarmStoredFertilizerHint";
 import { getFarmBulkToolAvailability, getNextFarmEvents } from "@/libs/farming";
 import { cn } from "@/libs/shadui";
 import type { FarmStateResponse } from "@/validators/farming";
@@ -104,8 +105,15 @@ export function FarmOverview({
   const showPlant = summary.empty > 0 && eligibleSeeds.length > 0;
   const showFertilize =
     summary.fertilizable > 0 && state.availableFertilizers.length > 0;
+  // Stored fertilizer gives growing crops something to do once the player fetches it.
+  const showStoredFertilizer =
+    summary.fertilizable > 0 && state.storedFertilizers.length > 0;
   const hasAction =
-    summary.ready > 0 || summary.waterable > 0 || showPlant || showFertilize;
+    summary.ready > 0 ||
+    summary.waterable > 0 ||
+    showPlant ||
+    showFertilize ||
+    showStoredFertilizer;
   const label = (action: string, text: string) =>
     pendingAction === action ? "Working…" : text;
 
@@ -268,6 +276,16 @@ export function FarmOverview({
                 )}
               </Button>
             </div>
+          )}
+          {showStoredFertilizer && (
+            <FarmStoredFertilizerHint
+              stored={state.storedFertilizers}
+              className={
+                showFertilize
+                  ? undefined
+                  : "rounded-md border border-dashed px-3 py-2 text-sm"
+              }
+            />
           )}
           {!hasAction && summary.empty === 0 && (
             <p className="text-muted-foreground text-sm">
