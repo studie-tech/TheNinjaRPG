@@ -1175,6 +1175,20 @@ export const fittedAttachmentMesh = (
     geometry.computeBoundingBox();
     geometry.computeBoundingSphere();
   }
+  if (combatHeight && blade && choice.profile === "hollow-sun-hood") {
+    // Curl the outer horns clear of the casting arm without changing the mask.
+    if (geometry === source.geometry) geometry = geometry.clone();
+    const pos = geometry.getAttribute("position");
+    for (let i = 0; i < pos.count; i++) {
+      const x = pos.getX(i),
+        tip = Math.max(0, Math.abs(x) - 0.073);
+      pos.setX(i, x - Math.sign(x) * tip * 0.25);
+      pos.setY(i, pos.getY(i) + 0.08 * tip);
+      pos.setZ(i, pos.getZ(i) + 0.265 * tip);
+    }
+    geometry.computeBoundingBox();
+    geometry.computeBoundingSphere();
+  }
   // Gather the hanging straw over the shoulders, leaving the brim intact.
   if (
     combatHeight &&

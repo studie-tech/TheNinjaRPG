@@ -17,6 +17,44 @@ import {
 } from "@/libs/rendering/world3d/foxEquipment";
 import type { SpriteAppearance } from "@/validators/characterSprites";
 
+it("requires the mounted halo and mirrored spare for the cloaked knife guard", () => {
+  const knife = { socket: "RightStow", profile: "dagger", color: "red" } as const;
+  const spare = { ...knife, socket: "LeftStow" } as const;
+  const wheel = {
+    socket: "Spine2",
+    profile: "radiant-wheel",
+    color: "gold",
+    secondary: "red",
+  } as const;
+  const look = {
+    body: "female",
+    hair: { profile: "hair-wavy", color: "black" },
+    parts: [
+      "loose-training-trousers",
+      "boots",
+      "celestial-wrap",
+      "close-segmented-armour",
+      "armarmour",
+      "plain-travel-cloak",
+    ],
+    attachments: [knife, spare, wheel],
+    dyes: {},
+  } as const;
+  expect(fitsCombatOutfit(look, "drawn")).toBe(true);
+  for (const attachments of [
+    [knife, wheel],
+    [knife, spare],
+    [knife, knife, wheel],
+  ])
+    expect(fitsCombatOutfit({ ...look, attachments }, "drawn")).toBe(false);
+  expect(
+    fitsCombatOutfit(
+      { ...look, hair: { profile: "hair-long", color: "black" } },
+      "drawn",
+    ),
+  ).toBe(false);
+});
+
 it("keeps a guard's throwing kit and hair in place before the first release", () => {
   const star = { socket: "Hips", profile: "shuriken", color: "black" } as const;
   const look = {

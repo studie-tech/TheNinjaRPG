@@ -155,6 +155,7 @@ const socketLanding = {
   maleQuiver: { release: 0.36, land: 0.525, x: 0.96, z: -1.04, yaw: 0 },
   maleSling: { release: 0.465, land: 0.61, x: 0.88, z: -0.86, yaw: 0 },
   maleFrame: { release: 0.481, land: 0.608, x: 1.035, z: -1.08, yaw: -0.705 },
+  femaleWheel: { release: 0.201, land: 0.392, x: -0.83, z: -1.61, yaw: -0.705 },
   femaleFrame: { release: 0.266, land: 0.403, x: 1.03, z: -1.56, yaw: -0.705 },
   malePack: { release: 0.481, land: 0.608, x: 0.835, z: -0.78, yaw: -0.705 },
   maleOffhand: { release: 0.591, land: 0.67, x: 0.765, z: -1.705, yaw: -0.5 },
@@ -182,7 +183,10 @@ export const bindSocketFall = (
   const target = new Vector3();
   const turn = new Quaternion();
   // Back frames rest on their broad outer face, leaving the mount on top.
-  const frame = landingKey === "maleFrame" || landingKey === "femaleFrame";
+  const frame =
+    landingKey === "maleFrame" ||
+    landingKey === "femaleFrame" ||
+    landingKey === "femaleWheel";
   const ground = new Quaternion().setFromEuler(
     landing
       ? new Euler(...landing, "YXZ")
@@ -246,7 +250,8 @@ export const bindSocketFall = (
     if (landingKey === "maleSling")
       mesh.position.z -=
         (gear === "maleScythe" ? 0.7 : 0.38) * progress * (1 - progress);
-    // Clear the trailing cape before the staff settles flat across the ground.
+    // Clear the trailing cape before the staff or halo settles flat.
+    if (gear === "femaleWheel") mesh.position.z -= 0.45 * progress * (1 - progress);
     if (gear === "femaleStaff") {
       mesh.position.z -= 0.54 * progress * (1 - progress);
       mesh.position.x += 0.32 * progress * (1 - progress);
@@ -504,6 +509,7 @@ export const bindCombatSheath = (
     foldTail?: boolean;
     cloakBlades?: boolean;
     narrowCloak?: boolean;
+    wheelDagger?: boolean;
   },
 ) => {
   const right = socket === "RightStow";
@@ -725,16 +731,25 @@ export const bindCombatSheath = (
   if (outfit?.narrowCloak && right) mesh.position.z -= 0.019;
   // Seat the rear tab on the mantle and keep the axe head clear.
   if (weapon === "ice-cleaver") mesh.position.z -= 0.011;
-  const single = bowClear
-    ? { ...landing.RightStow.female.broad, x: -0.67, z: -1.66, lift: 0.065, yaw: -0.54 }
-    : wideFork
+  // The spare slides outside the falling cape, opposite the detached halo.
+  const single = outfit?.wheelDagger
+    ? { ...landing.LeftStow.female.dagger, x: 1.34, z: -1.69, lift: 0.12 }
+    : bowClear
       ? {
-          ...landing.LeftStow.female.broad,
-          x: 1.15,
-          lift: crossedFork ? 0.14 : 0.08,
-          yaw: 0.92,
+          ...landing.RightStow.female.broad,
+          x: -0.67,
+          z: -1.66,
+          lift: 0.065,
+          yaw: -0.54,
         }
-      : landing[socket][body][flat ? "broad" : longBlade ? "sword" : "dagger"];
+      : wideFork
+        ? {
+            ...landing.LeftStow.female.broad,
+            x: 1.15,
+            lift: crossedFork ? 0.14 : 0.08,
+            yaw: 0.92,
+          }
+        : landing[socket][body][flat ? "broad" : longBlade ? "sword" : "dagger"];
   const { lead } = single;
   // The outer sheath must clear the shaft before landing.
   const lift =
@@ -793,6 +808,7 @@ export const bindCombatSheath = (
     mesh.position.z -= 0.03;
   }
   const release = single.release - advance;
+  const unpin = outfit?.wheelDagger ? release : release + 0.01;
   const settle = single.settle - advance;
   const z =
     single.z -
@@ -880,7 +896,7 @@ export const bindCombatSheath = (
         MathUtils.smoothstep(phase, 0.392 - advance, 0.444 - advance);
     }
     mesh.quaternion.copy(mount);
-    geometry.setDrawRange(0, phase > release + 0.01 ? count * 3 : Infinity);
+    geometry.setDrawRange(0, phase > unpin ? count * 3 : Infinity);
     if (throwPhase !== undefined && clearHair && weapon === "dagger") {
       mesh.position.z -= daggerThrowShift(throwPhase);
     }

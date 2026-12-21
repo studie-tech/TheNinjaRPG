@@ -917,7 +917,12 @@ it.each(["cellar-apron", "ragged-serpent-cloak", "spiral-scout-wrap"] as const)(
 );
 
 it("lands back frames on their broad face and restores the socket when seeking", () => {
-  for (const gear of ["maleFrame", "femaleFrame", "femaleFan"] as const) {
+  for (const gear of [
+    "maleFrame",
+    "femaleFrame",
+    "femaleFan",
+    "femaleWheel",
+  ] as const) {
     const back = new Bone();
     back.rotation.x = 0.2;
     back.position.y = 0.85;
@@ -944,6 +949,8 @@ it("lands back frames on their broad face and restores the socket when seeking",
     expect(
       frame.getVertexPosition(1, new Vector3()).applyMatrix4(frame.matrixWorld).y,
     ).toBeGreaterThan(0);
+    if (gear === "femaleWheel")
+      expect(frame.getWorldPosition(new Vector3()).x).toBeLessThan(0);
     const moving = sample(gear === "maleFrame" ? 0.54 : 0.33);
     if (gear === "femaleFan") {
       pose(0, new Matrix4(), -0.1);

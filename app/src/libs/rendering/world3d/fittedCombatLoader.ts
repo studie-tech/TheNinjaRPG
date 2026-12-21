@@ -701,6 +701,18 @@ export const primaryBlade = (
   }
   if (!primary) return;
   const grip = primary;
+  if (
+    encounter &&
+    scene === "battle" &&
+    appearance.body === "female" &&
+    grip.profile === "dagger" &&
+    spare?.mirror &&
+    spare.profile === "dagger" &&
+    hasFittedBody(appearance) &&
+    layers.some((p) => p.slot === "CHEST" && p.profile === "ceremonial-wrap") &&
+    layers.some((p) => p.slot === "HEAD" && p.profile === "radiant-wheel")
+  )
+    return grip.profile;
   // Field uniforms have their own fitted shoes and chest. Only a registered
   // encounter may plan the grip, and the loader checks the complete kit.
   if (
@@ -712,6 +724,7 @@ export const primaryBlade = (
         slot === "CHEST" &&
         (appearance.body === "male"
           ? isBladeUniform(profile) ||
+            (profile === "robe" && grip.profile === "katana") ||
             (profile === "plate" &&
               (grip.profile === "sword" || grip.profile === "great-katana") &&
               layers.some((p) => p.profile === "ragged-guard-sash"))
@@ -720,6 +733,13 @@ export const primaryBlade = (
               (grip.profile === "sword" || grip.profile === "katana"))),
     )
   ) {
+    if (
+      grip.profile === "sickle" &&
+      appearance.body === "male" &&
+      !spare &&
+      layers.some((p) => p.slot === "CHEST" && p.profile === "segmented-field-vest")
+    )
+      return grip.profile;
     if (
       !spare &&
       (grip.profile === "great-katana" ||

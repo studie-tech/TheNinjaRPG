@@ -385,7 +385,11 @@ const loadFittedLook = async (
       (guardLocks && !patrol && !drawn && (baseMotion === "travel" || sheathed));
     const freeHands =
       !!combatHeight && !drawn && !throwMounts && !patrol && !crowdWeapon;
-    const sleeves = freeHands && slots.some(isGuardRobe);
+    const sleeves =
+      (freeHands ||
+        (drawn?.profile === "dagger" &&
+          attachments?.some((p) => p.profile === "radiant-wheel"))) &&
+      slots.some(isGuardRobe);
     const sling =
       (freeHands || drawn?.profile === "cinder-sabre") && body === "male"
         ? guardSling(attachments)
@@ -490,7 +494,9 @@ const loadFittedLook = async (
         !patrol &&
         !crowdWeapon &&
         (body === "male"
-          ? slots.some(isBladeUniform) || isPlateGuard(slots)
+          ? slots.some(isBladeUniform) ||
+            attachments?.some(({ profile }) => profile === "hollow-sun-hood") ||
+            isPlateGuard(slots)
           : slots.includes("student-wrap-top") || slots.some(isSwordWrap)));
     const looseCape = freeHands && watch && slots.includes("ragged-serpent-cloak");
     const fieldScarf =
@@ -782,11 +788,28 @@ const loadFittedLook = async (
           releases.push(
             bindSocketFall(
               item.mesh,
-              socketItem.profile === "echo-fan" ? "femaleFan" : "femaleFrame",
+              socketItem.profile === "echo-fan"
+                ? "femaleFan"
+                : drawn?.profile === "dagger"
+                  ? "femaleWheel"
+                  : "femaleFrame",
               combatHeight,
             ),
           );
       }
+      if (watch && socketItem.profile === "hollow-sun-hood") {
+        item.mesh.position.z -= 0.006;
+        item.mesh.position.y += 0.002;
+      }
+      if (watch && drawn?.profile === "sickle" && socketItem.profile === "watch-coif")
+        item.mesh.position.y += 0.005;
+      if (
+        watch &&
+        socketItem.profile === "headwear-85d99e4047" &&
+        slots.includes("quill-mantle") &&
+        drawn?.profile === "sword"
+      )
+        item.mesh.position.y += 0.016;
       if (watch && socketItem.profile === "headwear-1937fffde3") {
         // Raise the rim above the blocking wrist and keep the rear clear of the sleeve.
         item.mesh.position.y += 0.02;
@@ -1056,6 +1079,7 @@ const loadFittedLook = async (
             {
               cloakBlades,
               narrowCloak,
+              wheelDagger: sleeves && drawn?.profile === "dagger",
               foldTail: !!tailProfile,
               leather: slots.includes("leather"),
               plate: slots.includes("plate"),
@@ -1359,7 +1383,8 @@ export const createFittedLook = async (
           ? (ranges["ragged-serpent-cloak"] ??
             ((ranges["celestial-wrap"] ??
               ranges["shoulders-4844969b1d"] ??
-              ranges["votive-cuirass"]) &&
+              ranges["votive-cuirass"] ??
+              (visible.grip === "sword" ? ranges["quill-mantle"] : undefined)) &&
               ranges["plain-travel-cloak"]) ??
             ranges["backwear-a82035900a"] ??
             ranges["reef-mantle"] ??
@@ -1375,7 +1400,8 @@ export const createFittedLook = async (
       : visible.robeVolley
         ? ranges.robe
         : visible.watch
-          ? (ranges["tide-regalia"] ??
+          ? ((visible.grip === "katana" ? ranges.robe : undefined) ??
+            ranges["tide-regalia"] ??
             ranges["tidebound-travel-coat"] ??
             ranges["celestial-wrap"] ??
             ranges["open-travel-kimono"] ??
@@ -1406,7 +1432,9 @@ export const createFittedLook = async (
             skirt,
             // The embroidered hem rests on the outer cloak, like a layered sash.
             sash:
-              isEncounterWeapon(visible.grip) && ranges["celestial-wrap"] && layer
+              (isEncounterWeapon(visible.grip) || visible.grip === "dagger") &&
+              ranges["celestial-wrap"] &&
+              layer
                 ? skirt
                 : sash,
             highStole: !!ranges["crosswind-stole"],
@@ -1414,7 +1442,9 @@ export const createFittedLook = async (
             rightFold: look.body === "female",
             strapped: visible.strapped,
             braceHem:
-              visible.grip === "caged-crystal-staff" || visible.grip === "tide-trident",
+              visible.grip === "caged-crystal-staff" ||
+              visible.grip === "tide-trident" ||
+              (visible.grip === "katana" && !!ranges.robe),
           })
         : undefined;
     samples.length = 0;
@@ -1558,7 +1588,12 @@ export const createFittedLook = async (
         cape?.sample(
           motion === "hurt",
           contact === "fall"
-            ? low + (visible.grip === "ice-katana" ? 0.003 : 0)
+            ? low +
+                (visible.grip === "ice-katana"
+                  ? 0.003
+                  : visible.grip === "dagger" && visible.sleeves
+                    ? 0.0007
+                    : 0)
             : undefined,
           gather,
           contact === "fall" ? phase : 0,
