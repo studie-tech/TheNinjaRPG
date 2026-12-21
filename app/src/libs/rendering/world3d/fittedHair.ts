@@ -112,6 +112,7 @@ export const hairShades = (color: string) => {
 type LockFit =
   | "tucked"
   | "gathered"
+  | "highTie"
   | "swordGuard"
   | "collar"
   | "cheekGuard"
@@ -207,15 +208,16 @@ const tuckLocks = (geometry: BufferGeometry, tuck: LockFit) => {
       continue;
     }
     const loose = MathUtils.smoothstep(-y, -0.95, -0.83);
-    if (tuck === "gathered") {
+    if (tuck === "gathered" || tuck === "highTie") {
+      const high = tuck === "highTie";
       // Gather the long ends above the shoulder blades before the roll.
       // Keep the crown fixed and let the cheek locks follow the ears.
       const rear = MathUtils.smoothstep(-z, -0.01, 0.066);
-      const lift = 0.45 * Math.max(0.94 - y, 0);
+      const lift = (high ? 0.65 : 0.45) * Math.max(0.94 - y, 0);
       position.setXYZ(
         i,
-        x * (1 - 0.055 * loose * rear),
-        y + MathUtils.lerp(0.033 * loose, lift, rear),
+        x * (1 - (high ? 0.16 : 0.055) * loose * rear),
+        y + MathUtils.lerp((high ? 0.041 : 0.033) * loose, lift, rear),
         z - MathUtils.lerp(0.006, 0.019, rear) * loose,
       );
       continue;

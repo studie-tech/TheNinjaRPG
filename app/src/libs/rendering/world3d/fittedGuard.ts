@@ -12,6 +12,7 @@ import {
   isFlatCarry,
   isLongCarry,
   isPlateGuard,
+  isSwordWrap,
   isVolleyPole,
   kunaiProfile,
   shirtBeards,
@@ -1590,6 +1591,97 @@ const fieldGuards: [string, CarrierFit][] = [
 ];
 
 const bladeGuards: [string, CarrierFit][] = [
+  fieldGuard(
+    [
+      "training-wrap-trousers",
+      "legarmour",
+      "footarmour",
+      "segmented-field-vest",
+      "field-shoulder-guards",
+      "field-sash-pouch",
+      "fingerless-gloves",
+      "field-armguards",
+    ],
+    null,
+    ["dusk-visor"],
+    kit("RightStow:dagger", "LeftStow:dagger"),
+  ),
+  [
+    kit("RightStow:sword"),
+    {
+      body: "female",
+      hair: "hairstyle-0f0698794a",
+      parts: [
+        "loose-training-trousers",
+        "boots",
+        "single-shoulder-wrap",
+        "reef-pauldrons",
+        "hanging-side-sash",
+        "reef-mantle",
+        "wrapped-forearm-plates",
+      ],
+      head: [],
+    },
+  ],
+  fieldGuard(
+    [
+      "loose-training-trousers",
+      "boots",
+      "ragged-wrap-tunic",
+      "low-neck-wrap",
+      "ragged-serpent-cloak",
+    ],
+    null,
+    ["field-cowl", "mask"],
+    kit("RightStow:dagger", "Spine2:crown-tags"),
+  ),
+  fieldGuard(
+    [
+      "loose-training-trousers",
+      "footarmour",
+      "ragged-wrap-tunic",
+      "armarmour",
+      "ragged-serpent-cloak",
+      "gloves",
+    ],
+    null,
+    ["void-cowl"],
+    kit("Spine2:long-field-scarf", "RightStow:dagger"),
+  ),
+  [
+    kit("RightStow:katana"),
+    {
+      body: "female",
+      hair: "hairstyle-0f0698794a",
+      parts: [
+        "loose-training-trousers",
+        "sash",
+        "boots",
+        "open-travel-kimono",
+        "low-neck-wrap",
+        "duelist-tails",
+        "gloves",
+      ],
+      head: [],
+    },
+  ],
+  [
+    kit("Spine2:long-field-scarf", "RightStow:katana"),
+    {
+      body: "female",
+      hair: "hairstyle-0f0698794a",
+      parts: [
+        "panelled-field-trousers",
+        "sash",
+        "boots",
+        "sleeved-segmented-cuirass",
+        "armarmour",
+        "duelist-tails",
+        "gloves",
+      ],
+      head: [],
+    },
+  ],
   [
     kit("RightStow:dagger"),
     {
@@ -2017,7 +2109,8 @@ export const fitsCombatOutfit = (
     motion === "drawn" &&
     (parts.some(isBladeUniform) ||
       isPlateGuard(parts) ||
-      (body === "female" && parts.includes("student-wrap-top")) ||
+      (body === "female" &&
+        (parts.includes("student-wrap-top") || parts.some(isSwordWrap))) ||
       attachments?.some((p) => p.profile === "ice-katana"));
   if (
     drawnField ||

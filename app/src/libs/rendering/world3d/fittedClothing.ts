@@ -608,10 +608,14 @@ const fitClothing = (
   if (cinch === "watch") {
     const pos = geometry.getAttribute("position");
     // Gather the cloak between the pauldrons so the rising arm passes beside it.
-    const cape = layerRanges["ragged-serpent-cloak"];
+    const reef = layerRanges["reef-mantle"];
+    const cape = layerRanges["ragged-serpent-cloak"] ?? reef;
     if (
       cape &&
-      (layerRanges["field-shoulder-guards"] || layerRanges["lacquer-pauldrons"])
+      (reef ||
+        layerRanges["field-shoulder-guards"] ||
+        layerRanges["lacquer-pauldrons"] ||
+        layers.some((x) => x.userData.profile === "ragged-wrap-tunic"))
     )
       for (let i = cape.start; i < cape.start + cape.count; i++) {
         const y = pos.getY(i),
@@ -632,6 +636,11 @@ const fitClothing = (
         weights = geometry.getAttribute("skinWeight"),
         hips = body.skeleton.bones.findIndex((b) => b.name === "Hips");
       if (hips < 0) throw new Error("Missing hip for duelist tails");
+      const split = layers.some(
+        (x) =>
+          x.userData.profile === "open-travel-kimono" ||
+          x.userData.profile === "sleeved-segmented-cuirass",
+      );
       // Both tails hang from the same waist clasp. The knees swing independently.
       for (let i = train.start; i < train.start + train.count; i++) {
         joints.setXYZW(i, hips, 0, 0, 0);
@@ -647,6 +656,15 @@ const fitClothing = (
             MathUtils.smoothstep(y, 0.495, 0.545);
           z = Math.min(z, -0.071);
         }
+        if (split) {
+          // Seat the tie behind the belt and outside the sweeping wrist.
+          const tuck = 0.02 * MathUtils.smoothstep(y, 0.41, 0.54);
+          x -= tuck;
+          z -= tuck;
+          const tie = MathUtils.smoothstep(y, 0.548, 0.574);
+          x += 0.02 * tie;
+          z += 0.032 * tie;
+        }
         pos.setXYZ(i, x, y, z - 0.023 * MathUtils.smoothstep(0.55 - y, 0, 0.19));
       }
     }
@@ -660,7 +678,7 @@ const fitClothing = (
     // Sweep the shoulder tips back from the face. The bases stay on the plates.
     const masked =
       layerRanges["tunic-26461ceca3"] ?? layerRanges["close-segmented-armour"];
-    const raised = layerRanges["lacquer-pauldrons"];
+    const raised = layerRanges["lacquer-pauldrons"] ?? layerRanges["reef-pauldrons"];
     const flare = raised ?? layerRanges["flare-pauldrons"];
     if (flare)
       for (let i = flare.start; i < flare.start + flare.count; i++) {
@@ -669,10 +687,10 @@ const fitClothing = (
           z = pos.getZ(i);
         const tip = Math.max(
           0,
-          Math.abs(x) - (raised ? (masked ? 0.128 : 0.138) : 0.152),
+          Math.abs(x) - (reef ? 0.114 : raised ? (masked ? 0.128 : 0.138) : 0.152),
         );
         pos.setY(i, y - tip * 1.04);
-        pos.setZ(i, z - tip * 0.9);
+        pos.setZ(i, reef ? z + tip * 0.1 : z - tip * 0.9);
       }
     const guard =
       layerRanges["glacier-bracers"] ??
@@ -740,6 +758,11 @@ const fitClothing = (
           const wide = id !== "draped-field-tabard" && id !== "spiral-scout-wrap";
           // Keep the belt seam straight. Both tails of the torn sash swing near
           // the walking hands, while the other hems only meet the bracing wrist.
+          if (reef && id === "hanging-side-sash" && x >= 0) {
+            const z = pos.getZ(i);
+            pos.setZ(i, z - Math.max(0, z - 0.038) * 0.86);
+            continue;
+          }
           if (x >= 0 && id !== "ragged-guard-sash") continue;
           // The flared sleeve hangs as low as the belt. Tuck it toward
           // the wrist before narrowing the hem below the bent knee.
@@ -1050,12 +1073,14 @@ export const bindFittedDrape = (
     sash,
     highStole,
     tails,
+    rightFold,
   }: {
     cloak?: LayerRange;
     skirt?: LayerRange;
     sash?: LayerRange;
     highStole?: boolean;
     tails?: LayerRange;
+    rightFold?: boolean;
   },
 ) => {
   const { geometry: source } = skin;
@@ -1069,7 +1094,7 @@ export const bindFittedDrape = (
   const stole = cloak && highStole ? bindSkirt(skin, source, cloak, true) : undefined;
   const lower = sash ?? skirt;
   const hem = lower && bindSkirt(skin, source, lower, !!sash);
-  const panels = tails && bindSkirt(skin, source, tails, true);
+  const panels = tails && bindSkirt(skin, source, tails, true, rightFold);
   return {
     dispose: () => geometry.dispose(),
     sample: (hurt: boolean, floor?: number, gather = 0, phase = 0) => {
@@ -1087,6 +1112,7 @@ const bindSkirt = (
   source: BufferGeometry,
   { start, count }: LayerRange,
   layeredSash: boolean,
+  rightFold = false,
 ) => {
   const rest = source.getAttribute("position"),
     position = skin.geometry.getAttribute("position");
@@ -1106,7 +1132,7 @@ const bindSkirt = (
       // Fan the back panels away from the rising heel during a backward fall.
       if (flare && point.y < 0.56) {
         const scale = flare * MathUtils.smoothstep(0.56 - point.y, 0, 0.105),
-          angle = -1.35 * scale;
+          angle = (rightFold ? 1.65 : -1.35) * scale;
         const x = point.x + 0.05,
           y = point.y - 0.56;
         const c = Math.cos(angle),

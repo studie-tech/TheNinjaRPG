@@ -92,7 +92,9 @@ export const createFittedCombatMotion = async ({
     blade?.clip === "Thrust" ||
     patrol ||
     (blade?.profile === "sword" &&
-      (look.parts.some(isBladeUniform) || isPlateGuard(look.parts))) ||
+      (look.parts.some(isBladeUniform) ||
+        isPlateGuard(look.parts) ||
+        look.parts.includes("single-shoulder-wrap"))) ||
     (blade?.profile === "katana" &&
       (look.attachments?.some(({ profile }) => profile === "cross-visor") ||
         look.parts.includes("duelist-tails") ||
@@ -546,6 +548,12 @@ const prepareBlade = (
       item !== shield &&
       item !== spare &&
       !(
+        field &&
+        item.profile === "crown-tags" &&
+        item.socket === "Spine2" &&
+        look.parts.includes("ragged-wrap-tunic")
+      ) &&
+      !(
         (spare?.profile === "ice-cleaver" || field) &&
         item.profile === "frayed-shoulder-mantle"
       ) &&
@@ -567,6 +575,12 @@ const prepareBlade = (
       item.socket !== "Hips",
   );
   const grip = primary[0];
+  // The spare stays on the vest. Only the main-hand knife leaves its strap.
+  const vestKnife =
+    field &&
+    grip?.profile === "dagger" &&
+    spare?.profile === "dagger" &&
+    look.parts.includes("segmented-field-vest");
   const profile = grip?.profile;
   // Take the main-hand grip even when the off hand carries a straight sword.
   const axe = profile === "axe" && !look.crowdWeapon && !patrol;
@@ -598,7 +612,9 @@ const prepareBlade = (
   if (
     primary.length !== 1 ||
     primary[0]?.socket !== "RightStow" ||
-    (spare && !fitsBladePair(look.body, primary[0].profile, spare.profile)) ||
+    (spare &&
+      !vestKnife &&
+      !fitsBladePair(look.body, primary[0].profile, spare.profile)) ||
     (sword || pair ? cues.has("thrust") : primary[0].profile !== "dagger") ||
     [...cues].some(
       (name) =>

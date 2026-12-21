@@ -238,6 +238,12 @@ const fitsFieldUniform = (signature: string, blade?: PrimaryBlade) =>
     (!blade || blade === "sword" || blade === "katana" || blade === "axe"));
 
 const encounterUniforms = new Set([
+  "male|body:body|head:head-hard|hair:hair-low-spikes|legs:training-wrap-trousers|CHEST:segmented-field-vest|HEAD:rounded-hood|FACE:smooth-face-mask|feet:footarmour|LEGS:legarmour|HANDS:fingerless-gloves|ARMS:field-armguards|BELT:field-sash-pouch|HAND_1:dagger|HAND_2:dagger*|SHOULDER:field-shoulder-guards",
+  "female|body:body|head:head-soft|hair:hairstyle-0f0698794a|legs:loose-training-trousers|feet:boots|CHEST:single-shoulder-wrap|BELT:hanging-side-sash|SHOULDERS:field-shoulder-guards|ARMS:wrapped-forearm-plates|BACK:plain-travel-cloak|HAND_1:sword",
+  "male|body:body|head:head-hard|legs:loose-training-trousers|feet:boots|CHEST:ragged-wrap-tunic|BACK:ragged-serpent-cloak|NECKLACE:low-neck-wrap|HAND_1:dagger|HAND_2:seal-card-fan*|HEAD:hood|FACE:mask",
+  "male|body:body|head:head-hard|legs:loose-training-trousers|feet:footarmour|HAND:gloves|hair:hair-long|HEAD:hood|FACE:mask|CHEST:ragged-wrap-tunic|BACK:ragged-serpent-cloak|NECK:long-field-scarf|FOREARMS:armarmour|HAND_1:dagger",
+  "female|body:body|head:head-soft|hair:hairstyle-0f0698794a|legs:loose-training-trousers|feet:boots|CHEST:open-travel-kimono|NECK:low-neck-wrap|HAND:gloves|BELT:sash|HAND_1:katana",
+  "female|body:body|head:head-soft|hair:hairstyle-0f0698794a|legs:panelled-field-trousers|feet:boots|CHEST:sleeved-segmented-cuirass|NECK:long-field-scarf|HAND:gloves|FOREARMS:armarmour|BELT:sash|HAND_1:katana",
   "female|body:body|head:head-soft|hair:hairstyle-0f0698794a|legs:loose-training-trousers|feet:open-toe-training-sandals|CHEST:student-wrap-top|HEAD:hood|BACK:cloak|HAND_1:dagger|BELT:sash",
   "male|body:body|head:head-hard|legs:loose-field-trousers|feet:boots|CHEST:long-sleeved-field-wrap|HEAD:rounded-hood|FACE:mask|NECK:neck-wrap|HANDS:gloves|HAND_1:katana",
   "male|body:body|head:head-hard|legs:pants|feet:boots|CHEST:tunic-499b33e637|LEGS:trousers-dc67cb83f6|FEET:shoes-731f9d5ace|HAND:gloves-9c4435c2dd|SHOULDERS:shoulders-90ddb9d770|HEAD:headwear-1477253d20|FACE:hood-sack|HAND_1:great-katana|BELT:belt",
