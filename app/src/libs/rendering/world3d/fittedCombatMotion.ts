@@ -92,7 +92,9 @@ export const createFittedCombatMotion = async ({
     blade?.clip === "Thrust" ||
     patrol ||
     (blade?.profile === "sword" &&
-      (look.parts.some(isBladeUniform) ||
+      (look.parts.includes("leather") ||
+        look.parts.includes("skirt") ||
+        look.parts.some(isBladeUniform) ||
         isPlateGuard(look.parts) ||
         look.parts.includes("single-shoulder-wrap"))) ||
     (blade?.profile === "katana" &&
@@ -275,7 +277,7 @@ export const createFittedCombatMotion = async ({
         look.body === "male"
           ? { x: -0.142, y: 0.97, z: 1.069 }
           : { x: -0.152, y: 0.914, z: 0.994 },
-      guardDistance: (body, seconds, strike, farDefender) => {
+      guardDistance: (body, seconds, strike, farDefender, attackerDetail) => {
         // First contact with the moving guard in millimetres, around one idle cycle.
         // Projecting the fist alone misses the forearm when the guard swings inward.
         const pair = spacing[body][look.body];
@@ -314,9 +316,16 @@ export const createFittedCombatMotion = async ({
         if (paired && look.body === "male" && body === "female")
           return Math.min(distance, farDefender ? 1.587 : 1.596);
         // The jab meets the mirror or the extended hand, whichever is
-        // nearer. A curled hand exposes more of the rim on the downswing.
+        // nearer. A closed grip exposes the rim. Follow the striking hand's
+        // silhouette as its finger geometry changes with detail.
         if (!hasMirror || strike !== "jab") return distance;
-        const inset = paired ? (farDefender ? 0.024 : 0.014) : 0;
+        const inset = paired
+          ? farDefender
+            ? 0.024
+            : 0.014
+          : blade
+            ? mirrorReach[attackerDetail ?? "full"]
+            : 0;
         return Math.max(
           distance,
           sampleGuardSpacing(spacing[body].female.mirrorJab, cycle) - inset,
@@ -767,6 +776,8 @@ const stance = {
   },
 };
 
+const mirrorReach = { full: 0.009, medium: 0.02, distant: 0.026 } as const;
+
 export type BladeStep = Partial<Record<CharacterBody, number>>;
 export type BladeDistance = (guard?: CharacterBody, cycle?: number) => number;
 export type GuardDistance = (
@@ -774,6 +785,7 @@ export type GuardDistance = (
   seconds: number,
   strike: "punch" | "jab",
   farDefender: boolean,
+  attackerDetail?: CharacterModelDetail,
 ) => number;
 type ModelMotion = Awaited<ReturnType<typeof createCharacterModelMotion>>;
 export type CombatRender = (

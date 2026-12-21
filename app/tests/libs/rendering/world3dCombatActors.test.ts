@@ -3343,7 +3343,13 @@ it("plans a follow-up jab against the recovering guard and keeps the loaded deta
     f.actors.sync(f.snapshot);
     f.update(now);
     expect(defender.reaction).toBeUndefined();
-    expect(distance).toHaveBeenLastCalledWith("male", expect.any(Number), "jab", false);
+    expect(distance).toHaveBeenLastCalledWith(
+      "male",
+      expect.any(Number),
+      "jab",
+      false,
+      "medium",
+    );
     expect(actor.timing?.defender?.id).toBe("b");
     expect(actor.visual?.motion?.setDetail).toHaveBeenLastCalledWith("medium");
     f.actors.contact("a", id, now + 450);

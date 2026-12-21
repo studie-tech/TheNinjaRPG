@@ -2203,15 +2203,18 @@ export const fitsCombatOutfit = (
   const leather = parts.includes("leather");
   const plate = parts.includes("plate");
   // These grips use an upright recoil that clears the right panel.
+  const grip =
+    motion === "drawn"
+      ? attachments?.find((part) => part.socket === "RightStow")?.profile
+      : undefined;
   const raisedCut =
-    motion === "drawn" &&
-    !!attachments?.some(
-      (part) =>
-        part.socket === "RightStow" &&
-        (part.profile === "katana" ||
-          (body === "male" &&
-            (part.profile === "fan" || part.profile === "paired-daggers"))),
-    );
+    grip === "katana" ||
+    grip === "sword" ||
+    (body === "male" &&
+      (grip === "fan" ||
+        grip === "paired-daggers" ||
+        grip === "axe" ||
+        grip === "sickle"));
   if (skirt && ((motion === "drawn" && !raisedCut) || !(leather || plate)))
     return false;
   // The straight punch meets the male collar before the torso. Loose beads
@@ -2448,7 +2451,7 @@ export const fitsCombatOutfit = (
       (motion !== "drawn" ||
         (raisedCut &&
           (profile === "helmet-horned" ||
-            (profile === "hood-horned" && body === "male")))) &&
+            (profile === "hood-horned" && (body === "male" || grip === "sword"))))) &&
       socket === "Head" &&
       (profile === "helmet-horned" ||
         profile === "hood-horned" ||
@@ -2875,7 +2878,7 @@ export const fitsCombatOutfit = (
   if (
     parts.includes("sash") &&
     !(
-      volley &&
+      (volley || motion === "drawn") &&
       body === "male" &&
       !scarf &&
       !skirt &&

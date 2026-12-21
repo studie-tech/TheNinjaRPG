@@ -448,7 +448,7 @@ const battleSpares = {
     ],
   ]),
   female: new Map<string, readonly string[]>([
-    ["axe", ["sword"]],
+    ["axe", ["sword", "whip", "paired-daggers"]],
     ["dagger", ["hachiwara"]],
     ["paired-daggers", ["fan"]],
     ["fan", ["sword", "whip"]],
@@ -723,11 +723,12 @@ export const primaryBlade = (
         (grip.profile === "fan" &&
           appearance.body === "female" &&
           part.profile === "skirt") ||
-        // Keep the loose hem and arm guards clear of the axe and the returning fist.
+        // The upright recoil clears the split hem on the taller rig.
         (grip.profile === "axe" &&
-          (part.profile === "skirt" ||
-            part.profile === "shield" ||
-            (appearance.body === "female" && part.profile === "weapon-f08fab6aa1"))) ||
+          (part.profile === "shield" ||
+            (part.profile === "skirt" &&
+              (appearance.body === "female" ||
+                !layers.some((layer) => layer.profile === "plate"))))) ||
         (part.slot === "HAND_2" &&
           part.profile !== "armarmour" &&
           part.profile !== "gloves" &&

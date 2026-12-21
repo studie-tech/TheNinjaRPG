@@ -1410,7 +1410,7 @@ it("keeps both draws through a cut and its reply with a different grip", () => {
       } as const;
       const raised = { ...replyLook, layers: [...replyLook.layers, mirror] };
       expect(supportsBladeDuel(grip, raised)).toBe(
-        blade !== "axe" && profile !== "fan" && profile !== "sickle",
+        profile !== "fan" && profile !== "sickle",
       );
       if (blade !== "sword" && blade !== "katana") continue;
       for (const spare of ["sword", "bow", "axe", "katana"]) {
@@ -1628,10 +1628,28 @@ it("draws the axe only for a measured slash against a fitted player", () => {
     equipped("male", spare),
     equipped("male", { ...spare, profile: "dagger" }),
     equipped("female", spare),
+    equipped("female", {
+      slot: "ITEM_6",
+      profile: "weapon-f08fab6aa1",
+      color: "silver",
+    }),
+    equipped("female", { ...spare, profile: "whip" }),
+    equipped("female", { ...spare, profile: "paired-daggers" }),
+    equipped(
+      "male",
+      spare,
+      { slot: "CHEST", profile: "plate", color: "black" },
+      { slot: "WAIST", profile: "skirt", color: "black" },
+    ),
   ]) {
     const resting = { ...actor, spriteAction: undefined };
     expect(primaryBlade(actor.spriteAppearance, "ambush")).toBeUndefined();
-    expect(liveFighterActions(resting, [resting, guard])?.bladeTargets).toBeUndefined();
+    const drawn = actor.spriteAppearance.layers.some(
+      (part) =>
+        part.slot === "HAND_2" &&
+        (part.profile === "whip" || part.profile === "paired-daggers"),
+    );
+    expect(!!liveFighterActions(resting, [resting, guard])?.bladeTargets).toBe(drawn);
     const plan = liveFighterActions(actor, [actor, guard])!;
     expect(plan.bladeTargets?.get(guard.userId)).toBe("fitted");
     expect(plan.cues).toEqual(new Set(["slash", "hurt", "die", "spellcast"]));
@@ -1656,14 +1674,10 @@ it("draws the axe only for a measured slash against a fitted player", () => {
     }
   }
   for (const actor of [
-    equipped("female", {
-      slot: "ITEM_6",
-      profile: "weapon-f08fab6aa1",
-      color: "silver",
-    }),
     equipped("male", { slot: "ITEM_2", profile: "shield", color: "blue" }),
     equipped("male", spare, { slot: "WAIST", profile: "skirt", color: "black" }),
     equipped("female", { ...spare, profile: "dagger" }),
+    equipped("female", spare, { slot: "WAIST", profile: "skirt", color: "black" }),
     equipped("male", { ...spare, mirror: false }),
   ]) {
     expect(liveFighterActions(actor, [actor, guard])).toBeUndefined();
