@@ -83,6 +83,7 @@ import {
   type StowMotion,
 } from "@/libs/rendering/world3d/fittedStow";
 import { turnThrowSheath } from "@/libs/rendering/world3d/fittedThrow";
+import { bindWhip } from "@/libs/rendering/world3d/fittedWhip";
 import { foxTails, longFoxEars } from "@/libs/rendering/world3d/foxEquipment";
 import {
   acquireModelMedia,
@@ -449,6 +450,7 @@ const loadFittedLook = async (
         : drawn?.profile === "paired-daggers" || drawn?.profile === "dagger"
           ? "Thrust"
           : undefined;
+    let whip: ReturnType<typeof bindWhip> | undefined;
     const stowedGear = !!combatHeight && !drawn;
     const beltDagger = !!dagger && stowedGear && throwMounts;
     const cinchSash =
@@ -575,7 +577,11 @@ const loadFittedLook = async (
       }
       // Grip the haft below the head and turn its cutting edge into the sweep.
       if (combatHeight && !crowdWeapon && !patrol && socketItem === drawn) {
-        if (drawn.profile === "axe") {
+        if (drawn.profile === "whip") {
+          item.mesh.translateY(0.0092);
+          item.mesh.translateX(-0.006);
+          whip = bindWhip(item.mesh);
+        } else if (drawn.profile === "axe") {
           item.mesh.rotateX(body === "male" ? Math.PI / 3 : Math.PI / 4);
           item.mesh.translateX(-0.028);
         } else if (drawn.profile === "sickle") {
@@ -1155,6 +1161,7 @@ const loadFittedLook = async (
       robeVolley,
       cloakBlades,
       beltDagger,
+      whip,
       grip: drawn?.profile,
       fallSamples,
       releases,
@@ -1355,6 +1362,9 @@ export const createFittedLook = async (
   return {
     scene,
     skeleton: skin.skeleton,
+    get whip() {
+      return visible.whip;
+    },
     get drape() {
       const range = crowdCloak();
       return (

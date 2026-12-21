@@ -5,6 +5,7 @@ import type {
 import {
   BufferAttribute,
   BufferGeometry,
+  DynamicDrawUsage,
   InstancedMesh,
   type InterleavedBufferAttribute,
   Mesh,
@@ -762,6 +763,10 @@ const simplifyDecoy = (
 const canReduce = (source: BufferGeometry) => {
   const { index, groups, drawRange } = source;
   if (!index || index.count <= 96 || groups.length > 1 || drawRange.start) return false;
+  // A single sampled pose cannot represent a changing, flexible surface.
+  const position = source.getAttribute("position");
+  if (position instanceof BufferAttribute && position.usage === DynamicDrawUsage)
+    return false;
   const group = groups[0];
   if (group && (group.start !== 0 || group.count !== index.count)) return false;
   return drawRange.count >= (permanentIndices.get(source) ?? index.count);

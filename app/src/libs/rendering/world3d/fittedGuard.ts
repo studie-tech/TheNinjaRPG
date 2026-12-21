@@ -2314,7 +2314,8 @@ export const fitsCombatOutfit = (
       (grip === "fan" ||
         grip === "paired-daggers" ||
         grip === "axe" ||
-        grip === "sickle"));
+        grip === "sickle" ||
+        grip === "whip"));
   if (skirt && ((motion === "drawn" && !raisedCut) || !(leather || plate)))
     return false;
   // The straight punch meets the male collar before the torso. Loose beads
@@ -2608,7 +2609,8 @@ export const fitsCombatOutfit = (
             (profile === "spear" && body === "male") ||
             profile === "paired-daggers" ||
             profile === "fan" ||
-            profile === "sickle") &&
+            profile === "sickle" ||
+            profile === "whip") &&
           socket === "RightStow") ||
         profile === "dagger" ||
         (motion !== "drawn" &&
