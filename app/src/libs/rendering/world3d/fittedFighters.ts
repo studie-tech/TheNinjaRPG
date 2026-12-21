@@ -716,6 +716,25 @@ const needsKnifeMount = (appearance: SpriteAppearance) =>
   ) &&
   !canBeltDagger(appearance);
 
+const drawsOverTail = (look: SpriteAppearance, blade: PrimaryBlade) =>
+  look.layers.some(
+    ({ profile }) =>
+      profile === foxTailSkirt || (blade === "katana" && profile === foxTailPants),
+  );
+
+// The tail leaves no room for a second sheath. If the whip and its spare
+// also block that opening cut, both fighters need their drawn guard.
+const opensWithWhip = (guard: SpriteAppearance, attacker: SpriteAppearance) => {
+  if (guard.body !== "male" || primaryBlade(guard, "battle") !== "whip") return false;
+  const cut = primaryBlade(attacker, "battle");
+  // The lower katana sweep can catch a spare before reaching the guard.
+  return (
+    (cut === "fan" || (cut === "katana" && attacker.body === "male")) &&
+    drawsOverTail(attacker, cut) &&
+    !bladeGuardMode(guard, cut, false, attacker)
+  );
+};
+
 // A loose collar, hood band or crossed pole can fail the free-handed
 // guard even when the grip clears the same outfit. Keep the throwing
 // hand available when the player starts with a projectile.
@@ -727,14 +746,10 @@ const canWaitForDraw = (
   if (blade === "club" || !unarmedGuard(appearance, "stowed")) return false;
   const { body, layers } = appearance;
   if (
-    layers.some(
-      ({ profile }) =>
-        profile === foxTailSkirt ||
-        (blade === "katana" && profile === foxTailPants) ||
-        (blade === "fan" &&
-          profile === "bow" &&
-          layers.some((p) => p.slot === "HAND_2" && p.profile === "whip")),
-    )
+    drawsOverTail(appearance, blade) ||
+    (blade === "fan" &&
+      layers.some((p) => p.profile === "bow") &&
+      layers.some((p) => p.slot === "HAND_2" && p.profile === "whip"))
   )
     return false;
   if (needsKnifeMount(appearance)) return false;
@@ -808,11 +823,21 @@ const liveBladePlan = (
     const look = uniform
       ? resolveWorldActorAppearance(opponent)
       : playerGuard(opponent);
+    if (!look) return;
+    const paired =
+      !user.spriteAction &&
+      !opponent.spriteAction &&
+      !user.isAi &&
+      !opponent.isAi &&
+      (opensWithWhip(appearance, look) || opensWithWhip(look, appearance));
     const needsStrike =
       fresh ||
-      (!targets && !duel && !user.isAi && canWaitForDraw(appearance, blade, look));
+      (!targets &&
+        !duel &&
+        !paired &&
+        !user.isAi &&
+        canWaitForDraw(appearance, blade, look));
     if (
-      !look ||
       (targets
         ? targets.get(opponent.userId) !== "fitted"
         : needsStrike && struck !== opponent) ||
@@ -824,7 +849,7 @@ const liveBladePlan = (
     const cut = counter?.animation === "slash" || counter?.animation === "thrust";
     // A blade stays in hand through walks and blocks. Before the first
     // counter, the opposing weapon must also clear the swing on its strap.
-    const drawn = duel || cut || isDrawn?.(opponent.userId);
+    const drawn = duel || paired || cut || isDrawn?.(opponent.userId);
     const mode = drawn
       ? "drawn"
       : uniform
