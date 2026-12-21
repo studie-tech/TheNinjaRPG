@@ -3801,7 +3801,7 @@ export const itemRouter = createTRPCRouter({
       // Consume repair kits only after every target write succeeded. calculateKitsToUse clamps
       // quantityUsed to the stack quantity, so the helper's delete-at-zero branch covers the
       // full-stack case.
-      const kitConsumeResults = await Promise.all(
+      const kitDebits = await Promise.allSettled(
         kitsToUse.map(async ({ repairItemId, quantityUsed }) => {
           const repairKitRow = useritems.find((ui) => ui.id === repairItemId);
           if (!repairKitRow?.item.destroyOnUse) {
@@ -3832,7 +3832,12 @@ export const itemRouter = createTRPCRouter({
           return consumed ? { repairKitRow, quantityConsumed: quantityUsed } : false;
         }),
       );
-      if (kitConsumeResults.some((result) => result === false)) {
+      // Each debit commits independently. Only a known CAS miss permits compensation.
+      const rejected = kitDebits.find((result) => result.status === "rejected");
+      const kitConsumeResults = kitDebits.flatMap((result) =>
+        result.status === "fulfilled" ? [result.value] : [],
+      );
+      if (!rejected && kitConsumeResults.some((result) => result === false)) {
         await Promise.all([
           ...itemsNeedingRepair.map((useritem) =>
             restoreUserItemDurability(
@@ -3885,6 +3890,7 @@ export const itemRouter = createTRPCRouter({
             : [],
         ),
       );
+      if (rejected) throw rejected.reason;
       return actionReadinessResponse(
         {
           success: true,
