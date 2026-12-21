@@ -7,6 +7,7 @@ import {
   Scene,
   Vector3,
 } from "three";
+import { ItemSlots } from "@/drizzle/constants";
 import { renderingFrames } from "@/libs/rendering/frameLoop";
 import { createSilentBladeScene } from "@/libs/rendering/scenes/silentBlade";
 import * as presentation from "@/libs/rendering/silentBladePresentation";
@@ -27,6 +28,7 @@ import {
 import * as levels from "@/libs/silentBlade/level";
 import { applySbAction, createSbRun, stepSb } from "@/libs/silentBlade/sim";
 import { DEFAULT_VISUAL_EFFECTS, worldDetails } from "@/libs/visualEffects";
+import type { SpriteAppearance } from "@/validators/characterSprites";
 
 const original = Object.getOwnPropertyDescriptor(globalThis, "matchMedia");
 afterEach(() => {
@@ -39,6 +41,7 @@ const mountCamp = async (
   withGuard: boolean | "hound" | "dagger" | "unsupported" = false,
   blade?: "sword" | "dagger",
   body: "male" | "female" = "male",
+  worn?: SpriteAppearance,
 ) => {
   const media = { matches: false, addEventListener() {}, removeEventListener() {} };
   Object.defineProperty(globalThis, "matchMedia", {
@@ -169,7 +172,7 @@ const mountCamp = async (
               : []),
           ],
         }
-      : undefined,
+      : worn,
     signal: new AbortController().signal,
     mount: document.createElement("div"),
     onError: (error) => {
@@ -212,6 +215,132 @@ it("keeps the camp dagger local to a free grip and preserves cosmetics", () => {
   for (const slot of ["HAND", "OFFHAND", "HAND_1", "HAND_2"]) {
     const worn = { ...base, layers: [{ slot, profile: "bow", color: "red" }] };
     expect(presentation.silentBladeInfiltrator(worn)).toBe(worn);
+  }
+});
+
+const infiltrator = (body: "male" | "female" = "male") => ({
+  version: 1 as const,
+  body,
+  layers: [
+    { slot: "body", profile: "body", color: "light" },
+    { slot: "shirt", profile: "shirt", color: "white" },
+    { slot: "feet", profile: "boots", color: "black" },
+  ],
+});
+it.each(["armarmour", "gloves"])(
+  "keeps %s and the occupied accessory slots while drawing a camp dagger",
+  (profile) => {
+    const guard = {
+      slot: "HAND_1",
+      profile,
+      color: "brown",
+      materialColors: { metal: "silver" },
+    };
+    const glove = {
+      slot: "HAND_2",
+      profile: profile === "gloves" ? "armarmour" : "gloves",
+      color: "black",
+      mirror: true,
+    };
+    const ring = { slot: "ITEM_1", profile: "ring", color: "gold" };
+    const base = infiltrator("female");
+    const look = { ...base, layers: [...base.layers, guard, glove, ring] };
+    const before = structuredClone(look);
+    const armed = presentation.silentBladeInfiltrator(look);
+    expect(armed.layers).toEqual([
+      ...base.layers,
+      { ...guard, slot: "ITEM_2" },
+      glove,
+      ring,
+      { slot: "HAND_1", profile: "dagger", color: "silver" },
+    ]);
+    expect(fitted.primaryBlade(armed, "ambush")).toBe("dagger");
+    expect(look).toEqual(before);
+  },
+);
+it.each(["male", "female"] as const)(
+  "uses the %s infiltrator's dyed dagger instead of adding a second blade",
+  (body) => {
+    const base = infiltrator(body);
+    const knife = {
+      slot: "HAND_2",
+      profile: "dagger",
+      mirror: true,
+      color: "gray",
+      materialColors: { metal: "gold", leather: "brown" },
+    };
+    const look = { ...base, layers: [...base.layers, knife] };
+    const armed = presentation.silentBladeInfiltrator(look);
+    expect(armed.layers).toEqual([
+      ...base.layers,
+      { ...knife, slot: "HAND_1", mirror: false },
+    ]);
+    expect(fitted.primaryBlade(armed, "ambush")).toBe("dagger");
+    expect(knife.mirror).toBe(true);
+  },
+);
+it("keeps the secondary sword stowed only on the matching dagger grip", () => {
+  const base = infiltrator();
+  const sword = { slot: "HAND_2", profile: "sword", mirror: true, color: "gray" };
+  const look = { ...base, layers: [...base.layers, sword] };
+  const armed = presentation.silentBladeInfiltrator(look);
+  expect(armed.layers).toEqual([
+    ...look.layers,
+    { slot: "HAND_1", profile: "dagger", color: "silver" },
+  ]);
+  expect(fitted.primaryBlade(armed, "ambush")).toBe("dagger");
+  const shorter = { ...look, body: "female" as const };
+  expect(presentation.silentBladeInfiltrator(shorter)).toBe(shorter);
+});
+it("leaves occupied, conflicting and unsupported equipment alone", () => {
+  const base = infiltrator();
+  const guard = { slot: "HAND_1", profile: "armarmour", color: "black" };
+  const knife = { slot: "HAND_2", profile: "dagger", mirror: true, color: "gray" };
+  for (const items of [
+    [guard, guard],
+    [knife, knife],
+    [{ ...knife, mirror: false }],
+    [{ ...guard, mirror: true }],
+    [guard, { ...knife, profile: "bow" }],
+    [{ ...guard, profile: "sword" }, knife],
+    [
+      guard,
+      ...ItemSlots.filter((slot) => slot.startsWith("ITEM_")).map((slot) => ({
+        slot,
+        profile: "gem",
+        color: "blue",
+      })),
+    ],
+  ]) {
+    const look = { ...base, layers: [...base.layers, ...items] };
+    expect(presentation.silentBladeInfiltrator(look)).toBe(look);
+  }
+});
+
+it("keeps the original hand slots if the fitted strike cannot load", async () => {
+  const base = infiltrator();
+  const worn = {
+    ...base,
+    layers: [
+      ...base.layers,
+      { slot: "HAND_1", profile: "armarmour", color: "black" },
+      { slot: "HAND_2", profile: "dagger", mirror: true, color: "gray" },
+    ],
+  };
+  const before = structuredClone(worn);
+  const { scene } = await mountCamp(false, undefined, "male", worn);
+  try {
+    const armed = presentation.silentBladeInfiltrator(worn);
+    expect(fitted.primaryBlade(armed, "ambush")).toBe("dagger");
+    expect(fitted.loadFittedCombatMotion).toHaveBeenCalledWith(
+      expect.objectContaining({ appearance: armed, patrol: false }),
+    );
+    expect(motion.createCharacterModelMotion).toHaveBeenCalledWith(
+      expect.objectContaining({ appearance: before }),
+    );
+    expect(worn).toEqual(before);
+  } finally {
+    scene.dispose();
   }
 });
 

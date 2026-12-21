@@ -1,4 +1,4 @@
-import type { SbSfx } from "@/drizzle/constants";
+import { ItemSlots, type SbSfx } from "@/drizzle/constants";
 import type { SbRegion } from "@/libs/silentBlade/content";
 import type { SbLevel } from "@/libs/silentBlade/level";
 import { SB_ROUND_SIGHT, type SbBlock, type SbCircle } from "@/libs/silentBlade/nav";
@@ -77,29 +77,51 @@ export const silentBladeRayReach = (
   return Math.max(0, reach);
 };
 
-/** The infiltrator can always perform a takedown. Use the camp dagger
- * only when both grips are free, preserving the player's worn layers. */
+/** Gloves and arm guards cover both arms even when they occupy a hand
+ * in the inventory. Keep the garment and its dyes on the same actor. */
 export const silentBladeInfiltrator = (
   appearance: SpriteAppearance,
 ): SpriteAppearance => {
+  const { layers } = appearance;
+  let right: SpriteLayer | undefined, left: SpriteLayer | undefined;
+  for (const layer of layers) {
+    if (layer.slot === "HAND" || layer.slot === "OFFHAND") return appearance;
+    if (layer.slot === "HAND_1") {
+      if (right || layer.mirror || !isArmGarment(layer)) return appearance;
+      right = layer;
+    }
+    if (layer.slot === "HAND_2") {
+      if (left || !layer.mirror) return appearance;
+      left = layer;
+    }
+  }
+  // Draw a lone dagger in the striking hand. The male dagger grip also
+  // clears the straight sword on its left shoulder strap.
+  const knife = left?.profile === "dagger" ? left : undefined;
   if (
-    appearance.layers.some(
-      ({ slot, profile }) =>
-        slot === "HAND" ||
-        slot === "OFFHAND" ||
-        slot === "HAND_1" ||
-        (slot === "HAND_2" && profile !== "gloves" && profile !== "armarmour"),
-    )
+    left &&
+    !knife &&
+    !isArmGarment(left) &&
+    !(left.profile === "sword" && appearance.body === "male")
   )
     return appearance;
-  return {
-    ...appearance,
-    layers: [
-      ...appearance.layers,
-      { slot: "HAND_1", profile: "dagger", color: "silver" },
-    ],
-  };
+  const armed = [...layers];
+  if (right) {
+    // Only the scene copy needs a free weapon slot. Both garments also
+    // fit an accessory slot, and all occupied slots keep their dyes.
+    const slot = ItemSlots.find(
+      (slot) =>
+        slot.startsWith("ITEM_") && !layers.some((piece) => piece.slot === slot),
+    );
+    if (!slot) return appearance;
+    armed[layers.indexOf(right)] = { ...right, slot };
+  }
+  if (knife) armed[layers.indexOf(knife)] = { ...knife, slot: "HAND_1", mirror: false };
+  else armed.push({ slot: "HAND_1", profile: "dagger", color: "silver" });
+  return { ...appearance, layers: armed };
 };
+const isArmGarment = ({ profile }: SpriteLayer) =>
+  profile === "armarmour" || profile === "gloves";
 
 /** How each region's outlaws dress: a crew of a few looks, and their captain. */
 export const silentBladeOutlawLooks = (region: SbRegion) => {
