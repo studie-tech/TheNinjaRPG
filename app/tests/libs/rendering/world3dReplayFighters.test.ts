@@ -580,6 +580,58 @@ it("drops a chain of jabs if the final guard changes its equipment", () => {
   expect(replayFighterActions([start, end]).size).toBe(0);
 });
 
+it("waits for a matching live blade strike and rechecks the opposing player's guard", () => {
+  const { guard, wield } = bladeDuel();
+  for (const actor of [wield("sword"), wield("dagger"), wield("dagger", "thrust")]) {
+    const opening = { ...actor, spriteAction: undefined };
+    const plan = liveFighterActions(actor, [actor, guard])!;
+    expect(liveFighterActions(opening, [opening, guard])?.bladeTargets).toBeUndefined();
+    expect(plan.bladeTargets).toEqual(
+      replayFighterActions([frame(actor, guard)]).get(actor.userId)?.bladeTargets,
+    );
+    expect(plan.sheathedGuards).toEqual(new Set([guard.userId]));
+    for (const animation of [
+      "block",
+      "thrust",
+      "slash",
+      "spellcast",
+      "throw",
+      "shoot",
+      "crossbow",
+      "punch",
+    ] as const) {
+      const next = { ...actor, spriteAction: cue(animation) };
+      const sword = actor.spriteAppearance!.layers.some(
+        (layer) => layer.profile === "sword",
+      );
+      expect(supportsLiveFighter(next, plan, [next, guard])).toBe(
+        animation === "slash" || animation === (sword ? "block" : "thrust"),
+      );
+    }
+    const moved = { ...guard, longitude: 2 };
+    expect(
+      supportsLiveFighter(actor, plan, [actor, moved], actor.spriteAction!.id),
+    ).toBe(true);
+    expect(supportsLiveFighter(actor, plan, [actor, moved], "previous")).toBe(false);
+    for (const change of [
+      { isMasked: true },
+      { direction: actor.direction },
+      { spriteAction: cue("punch") },
+      { spriteAction: cue("shoot") },
+      { spriteAppearance: actor.spriteAppearance },
+      { isSummon: true },
+      { spriteAppearance: appearance },
+    ]) {
+      const users = [actor, { ...guard, ...change }];
+      expect(liveFighterActions(actor, users)).toBeUndefined();
+      expect(supportsLiveFighter(actor, plan, users)).toBe(false);
+    }
+    const arrival = { ...guard, userId: "third", longitude: 2 };
+    expect(supportsLiveFighter(actor, plan, [actor, guard, arrival])).toBe(false);
+    expect(supportsLiveFighter(actor, plan, [actor, arrival])).toBe(false);
+  }
+});
+
 it("requires a single sheathed weapon and a fitted defender for blade contact", () => {
   const { guard, wield } = bladeDuel();
   const base = guard.spriteAppearance!;

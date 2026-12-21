@@ -27,7 +27,7 @@ import type {
 export type FighterPlan = {
   /** Player spacing comes from the motion. Encounter spacing is in model metres. */
   bladeTargets?: ReadonlyMap<string, "fitted" | number>;
-  /** These opponents must keep the weapon on their back through the jab. */
+  /** These opponents must keep their fitted, free-handed guard through contact. */
   sheathedGuards?: ReadonlySet<string>;
   cues: ReadonlySet<CharacterAnimationName>;
   star?: { appearance: SpriteAppearance; spent: string };
@@ -346,6 +346,17 @@ const bladeActions = (blade: "sword" | "dagger") => {
   return cues;
 };
 
+const fittedBladeGuard = (target: ReturnedUserState) => {
+  const appearance = target.spriteAppearance;
+  if (
+    appearance &&
+    eligiblePlayer(target) &&
+    supportsGuard(target, "bladeTarget") &&
+    hasCombatBase(appearance)
+  )
+    return appearance;
+};
+
 // A live player can take a hit or fall before their first turn. Prepare the
 // complete grip up front and require measured contact with every opposing rig.
 const liveBladePlan = (
@@ -366,6 +377,33 @@ const liveBladePlan = (
     user.spriteAction?.id !== lastCue && (cue === "slash" || cue === "thrust");
   const struck = fresh ? meleeTarget(user, users) : undefined;
   if (fresh && !struck) return;
+  // Wait for a strike before drawing in a duel. The other player must
+  // keep a free-handed guard. A counter-jab needs the blade sheathed.
+  const opponent =
+    users.length === 2 && users.some((other) => other.userId === user.userId)
+      ? users.find((other) => other.direction !== user.direction)
+      : undefined;
+  if (previous?.sheathedGuards && (!opponent || opponent.isAi)) return;
+  if (opponent && !opponent.isAi) {
+    const look = fittedBladeGuard(opponent);
+    const counter = opponent.spriteAction?.animation;
+    if (
+      (targets ? targets.get(opponent.userId) !== "fitted" : struck !== opponent) ||
+      opponent.leftBattle ||
+      (!targets && !stillInBattle(opponent)) ||
+      counter === "punch" ||
+      !supportsCue(counter, undefined) ||
+      !look ||
+      !unarmedGuard(look)
+    )
+      return;
+    if (previous) return previous;
+    return {
+      cues,
+      bladeTargets: new Map([[opponent.userId, "fitted" as const]]),
+      sheathedGuards: new Set([opponent.userId]),
+    };
+  }
   const incoming = targets ? undefined : new Map<string, number>();
   for (const target of users) {
     if (target.direction === user.direction) continue;
@@ -504,9 +542,7 @@ export const replayFighterActions = (
                   candidate.blade,
                   candidate.appearance.body,
                 )
-              : supportsGuard(target, "bladeTarget") &&
-                  target.spriteAppearance &&
-                  hasCombatBase(target.spriteAppearance)
+              : fittedBladeGuard(target)
                 ? "fitted"
                 : undefined;
             if (!distance) {
