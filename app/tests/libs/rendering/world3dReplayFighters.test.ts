@@ -7,6 +7,7 @@ import { wornFittedAttachments } from "@/libs/rendering/world3d/fittedAttachment
 import {
   bladeGuardMode,
   canBeltDagger,
+  encounterCut,
   outsideCut,
   primaryBlade,
   supportsBladeDuel,
@@ -438,6 +439,31 @@ it.each([
       : undefined,
   );
   const strike = { ...guard, spriteAction: cue("slash") };
+  if (main === "katana" && outfit.body === "male") {
+    for (const spare of ["sword", "katana"]) {
+      const target = {
+        ...player,
+        spriteAppearance: {
+          ...player.spriteAppearance!,
+          body: "male" as const,
+          layers: [
+            ...player.spriteAppearance!.layers,
+            { slot: "HAND_2" as const, profile: spare, mirror: true, color: "gray" },
+          ],
+        },
+      };
+      const punch = { ...target, spriteAction: { ...cue("punch"), longitude: 0 } };
+      const live = liveFighterActions(guard, [target, guard]);
+      const replay = replayFighterActions([
+        frame(target, guard),
+        frame(target, strike),
+        frame(punch, guard),
+        frame(target, { ...guard, curHealth: 0 }),
+      ]);
+      expect(live?.bladeTargets?.has(target.userId) ?? false).toBe(spare === "sword");
+      expect(replay.has(guard.userId)).toBe(spare === "sword");
+    }
+  }
   const block = { ...guard, spriteAction: cue("block") };
   const cast = { ...guard, spriteAction: cue("spellcast") };
   const down = { ...guard, curHealth: 0 };
@@ -1343,6 +1369,39 @@ it("keeps an encounter on its measured line past the guard's back strap", () => 
   expect(bladeGuardMode(sword, "katana", true)).toBeUndefined();
   expect(bladeGuardMode(sword, "dagger", true)).toBe("counter");
   expect(bladeGuardMode(withSpare("bow"), "dagger", true)).toBeUndefined();
+  const male = { ...guard, body: "male" as const };
+  const high = { ...sword, body: male.body };
+  expect(encounterCut(male, guard, true, false)).toBeUndefined();
+  expect(encounterCut(male, high, true, false)?.approachPower).toBe(4);
+  expect(encounterCut(male, high, false, false)).toBeUndefined();
+  expect(encounterCut(male, high, true, true)?.approachPower).toBeUndefined();
+  expect(bladeGuardMode(high, "katana", true, male)).toBe("counter");
+  expect(bladeGuardMode(high, "katana", true, guard)).toBeUndefined();
+  expect(bladeGuardMode(sword, "katana", true, guard)).toBe("counter");
+  expect(bladeGuardMode(withSpare("katana"), "axe", true, male)).toBeUndefined();
+  expect(bladeGuardMode(withSpare("bow"), "dagger", true, male)).toBe("counter");
+  expect(
+    bladeGuardMode(
+      { ...high, layers: high.layers.map((p) => ({ ...p, mirror: false })) },
+      "katana",
+      true,
+      male,
+    ),
+  ).toBeUndefined();
+  expect(
+    bladeGuardMode(
+      {
+        ...high,
+        layers: [
+          ...high.layers,
+          { slot: "HEAD", profile: "helmet-horned", color: "gray" },
+        ],
+      },
+      "katana",
+      true,
+      male,
+    ),
+  ).toBeUndefined();
 });
 
 it("keeps a jab available only when the spare clears the blade in live play and replay", () => {
