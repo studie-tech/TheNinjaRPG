@@ -63,6 +63,7 @@ import {
 import { createCombatSummons } from "@/libs/rendering/world3d/combatSummons";
 import {
   loadFittedCombatMotion,
+  primaryBlade,
   unarmedGuard,
 } from "@/libs/rendering/world3d/fittedCombatLoader";
 import type { GuardDistance } from "@/libs/rendering/world3d/fittedCombatMotion";
@@ -990,7 +991,7 @@ export const createWorldCombatActors = (options: {
       for (const record of records.values()) {
         if (!record.fitted || record.user.leftBattle) continue;
         const guards =
-          liveSheaths?.[record.user.direction] ?? record.fitted.sheathedGuards;
+          record.fitted.sheathedGuards ?? liveSheaths?.[record.user.direction];
         if (!guards?.size) continue;
         for (const id of guards) {
           const guard = records.get(id);
@@ -1352,6 +1353,20 @@ export const createWorldCombatActors = (options: {
       const star = record.fitted?.star;
       const spent = !!star && current === star.spent;
       const signature = spent ? canonicalJson(star.appearance) : current;
+      // Draw once, only from an unchanged fitted outfit. Keep the sheath
+      // visible until the grip and its opponent are both ready for contact.
+      const draw =
+        options.fittedFighters === "live" &&
+        record.fitted &&
+        !record.fitted.bladeTargets &&
+        !record.starSpent &&
+        signature === record.signature &&
+        user.spriteAction?.id !== record.lastCue &&
+        (user.spriteAction?.animation === "slash" ||
+          user.spriteAction?.animation === "thrust")
+          ? liveFighterActions(user, sources)
+          : undefined;
+      if (draw?.sheathedGuards) record.fitted = draw;
       // Live encounters can summon a different opponent or equip a new weapon.
       // Keep the current art visible while its replacement loads, and never
       // switch back between successive cues of the same encounter.
@@ -1364,7 +1379,7 @@ export const createWorldCombatActors = (options: {
           (record.signature !== "" && signature !== record.signature));
       if (leaveFittedRig) record.fitted = undefined;
       record.starSpent = spent && !leaveFittedRig;
-      if (signature !== record.signature || leaveFittedRig) {
+      if (signature !== record.signature || leaveFittedRig || draw?.sheathedGuards) {
         record.signature = leaveFittedRig ? current : signature;
         record.upright = !!appearance && hasFittedBody(appearance);
         load(record);
@@ -1846,7 +1861,8 @@ export const createWorldCombatActors = (options: {
           visual &&
           // A retained grip stays visible until the replacement loads. Only
           // the rig that will finish this strike can set its contact clock.
-          (!motion?.bladeDistance || record.fitted?.bladeTargets) &&
+          (!record.pending || !motion?.guardDistance || !!record.fitted) &&
+          !!motion?.bladeDistance === !!record.fitted?.bladeTargets &&
           (!motion || motion.readyFor(cue.animation))
         ) {
           // A preceding hit must not consume the windup of a counterattack.
@@ -2055,9 +2071,26 @@ export const createWorldCombatActors = (options: {
           art.position.copy(record.approach).multiplyScalar(remaining * remaining);
           if (!remaining) record.approach = undefined;
         } else if (acting && cue && record.approach && !frame.reducedMotion) {
+          // A short underhand thrust must withdraw before the taller
+          // guard's left hand sweeps back across the right knuckles.
+          const defender = timing.defender;
+          if (
+            timing.contactAt === frame.now &&
+            defender &&
+            record.fitted?.bladeTargets?.get(defender.id) === "fitted" &&
+            motion?.humanBody === "female" &&
+            user.spriteAppearance &&
+            primaryBlade(user.spriteAppearance) === "dagger"
+          ) {
+            const guard = records.get(defender.id);
+            defender.quickReturn =
+              guard?.visual?.motion?.humanBody === "male" &&
+              guard.reaction?.at === frame.now &&
+              guard.reaction.severity !== "crushing";
+          }
           const progress = elapsedMs / duration,
             impact = timing.impact ?? 0.5,
-            // Pull back faster when the guard's blades swing across the fist.
+            // Clear the guard's returning hand or weapon after contact.
             recoveryPower = timing.defender?.quickReturn ? 2 : 1.25,
             phase =
               progress < impact

@@ -3407,6 +3407,116 @@ it("keeps fitted fighters when other measured guards enter and leave", async () 
   expect(f.load).toHaveBeenCalledTimes(2);
 });
 
+it.each(["punch", "spellcast", "change", "reject"] as const)(
+  "times a live draw on its loaded grip and ends the pairing after %s",
+  async (change) => {
+    const read = vi
+      .spyOn(fitted, "readFittedAppearance")
+      .mockImplementation(async (appearance, _signal, _sources, belt) => ({
+        ...fitted.fittedAppearance(appearance, { designs: {} }),
+        attachments: wornFittedAttachments(appearance, belt),
+      }));
+    vi.spyOn(caster, "createFittedCombatMotion").mockImplementation(
+      async ({ signal, cues, look }) => ({
+        ...makeMotion(signal),
+        humanBody: look.body,
+        guardDistance: () => 1.25,
+        bladeDistance: cues.has("slash") ? () => 1.034 : undefined,
+        contact: () => 0.6,
+        finishPoseBlend: vi.fn(),
+      }),
+    );
+    const f = fixture(undefined, 8, 8, "live");
+    await f.actors.ready();
+    const base = resolveSpriteAppearance({ gender: "Female" });
+    const attacker = f.user("dagger", {
+      spriteAppearance: {
+        ...base,
+        layers: [...base.layers, { slot: "HAND_1", profile: "dagger", color: "gray" }],
+      },
+    });
+    const guard = f.user("guard", { direction: "right", longitude: 2 });
+    const sync = (a = attacker, b = guard, seek = false) => {
+      f.snapshot.battle.usersState = [a, b];
+      f.actors.sync(f.snapshot, seek);
+      if (seek) f.actors.snap(true);
+    };
+    sync(attacker, guard, true);
+    await f.actors.ready();
+    f.update(0);
+    const actor = f.actors.records.get("dagger")!;
+    const target = f.actors.records.get("guard")!;
+    const first = actor.visual;
+    const slash = { id: "cut", animation: "slash" as const, longitude: 2, latitude: 2 };
+    const draw = { ...attacker, spriteAction: slash };
+    expect(first?.motion?.bladeDistance).toBeUndefined();
+    if (change === "reject") read.mockResolvedValueOnce(undefined);
+    sync(draw);
+    f.update(16);
+    expect(actor.visual).toBe(first);
+    expect(actor.timing).toBeUndefined();
+    await f.actors.ready();
+    if (change !== "reject") {
+      const grip = actor.visual;
+      expect(grip?.motion?.bladeDistance).toBeDefined();
+      f.update(100);
+      expect(actor.timing?.defender?.id).toBe("guard");
+      for (const [index, severity] of (
+        ["light", "heavy", "crushing"] as const
+      ).entries()) {
+        const now = 100 + index * 1500;
+        const cue = { ...slash, id: "cut" + index };
+        sync({ ...attacker, spriteAction: cue });
+        f.update(now);
+        f.actors.contact("dagger", cue.id, now + 600);
+        f.actors.react(
+          "guard",
+          f.actors.hitDirection("guard", "dagger"),
+          severity,
+          now + 600,
+        );
+        f.update(now + 600);
+        expect(actor.timing?.defender?.quickReturn).toBe(severity !== "crushing");
+        expect(actor.visual).toBe(grip);
+        f.update(now + 1100);
+      }
+      if (change === "punch") {
+        sync(attacker, {
+          ...guard,
+          spriteAction: { ...slash, id: "counter", animation: "punch", longitude: 1 },
+        });
+        f.update(4400);
+        expect(target.timing).toBeUndefined();
+      } else if (change === "change") {
+        sync(
+          f.user("dagger", {
+            spriteAppearance: {
+              ...base,
+              layers: [
+                ...base.layers,
+                { slot: "HAND_2", profile: "dagger", color: "gray", mirror: true },
+              ],
+            },
+          }),
+          guard,
+        );
+      } else
+        sync({
+          ...attacker,
+          spriteAction: { ...slash, id: "cast", animation: "spellcast" },
+        });
+      await f.actors.ready();
+    }
+    expect(actor.fitted).toBeUndefined();
+    expect(target.fitted).toBeUndefined();
+    expect(actor.visual?.motion?.guardDistance).toBeUndefined();
+    sync(draw, guard, true);
+    await f.actors.ready();
+    expect(actor.fitted).toBeUndefined();
+    expect(actor.pending).toBeUndefined();
+  },
+);
+
 it("waits for the replacement rig to time a slash when its measured guard changes", async () => {
   const appearance = resolveSpriteAppearance({});
   const look = fitted.fittedAppearance(appearance, { designs: {} });
