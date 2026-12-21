@@ -448,7 +448,13 @@ export const fitsBladePair = (
 export const isFieldGuardCoat = (profile: string) =>
   profile === "lapped-guard-cuirass" ||
   profile === "tidebound-travel-coat" ||
-  profile === "spiral-scout-wrap";
+  profile === "spiral-scout-wrap" ||
+  profile === "field-wrap-top" ||
+  profile === "tunic-08a834ade5" ||
+  profile === "long-sleeved-field-wrap" ||
+  profile === "tunic-43ca6c36b9" ||
+  profile === "court-coat" ||
+  profile === "court-tailcoat";
 
 // Costumes may supply trousers. Floor contacts require a fitted shoe.
 export const hasCombatBase = (appearance: SpriteAppearance, stowed = false) =>

@@ -341,6 +341,10 @@ const loadFittedLook = async (
       attachments?.some(({ profile }) => profile === "mask");
     const sweepCheeks =
       maskedWaves ||
+      (combatHeight &&
+        !drawn &&
+        slots.includes("court-tailcoat") &&
+        choice?.profile === "hair-wavy") ||
       mirrorGuard ||
       (guardLocks && !patrol && !drawn && (baseMotion === "travel" || sheathed));
     for (const { style, asset } of locks) {
@@ -1002,7 +1006,9 @@ export const createFittedLook = async (
       : visible.robeVolley
         ? ranges.robe
         : visible.watch
-          ? ranges["tidebound-travel-coat"]
+          ? (ranges["tidebound-travel-coat"] ??
+            ranges["court-tailcoat"] ??
+            ranges["long-sleeved-field-wrap"])
           : undefined;
     cape =
       skirt ||
@@ -1111,10 +1117,7 @@ export const createFittedLook = async (
           for (const { mesh, socket, profile } of visible.carried) {
             const headgear =
               profile === "watch-hood" ||
-              (visible.watch &&
-                (profile === "rounded-hood" ||
-                  profile === "field-cowl" ||
-                  profile === "shoal-cowl")) ||
+              (visible.watch && socket === "Head") ||
               (profile === "hood-horned"
                 ? visible.beltDagger || visible.grip === "katana"
                 : look.patrol && socket === "Head") ||

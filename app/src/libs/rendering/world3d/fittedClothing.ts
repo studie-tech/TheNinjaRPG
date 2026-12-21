@@ -608,7 +608,9 @@ const fitClothing = (
     const pos = geometry.getAttribute("position");
     const guard =
       layerRanges["watch-bracers"] ??
-      (detail === "distant" ? layerRanges["wrapped-forearm-plates"] : undefined);
+      (detail === "distant"
+        ? (layerRanges["wrapped-forearm-plates"] ?? layerRanges.armarmour)
+        : undefined);
     if (guard)
       for (let i = guard.start; i < guard.start + guard.count; i++) {
         const x = pos.getX(i),
@@ -621,6 +623,10 @@ const fitClothing = (
       "tidebound-travel-coat",
       "hanging-side-sash",
       "spiral-scout-wrap",
+      "court-tailcoat",
+      "sash",
+      "field-sash-pouch",
+      "long-sleeved-field-wrap",
     ] as const) {
       const panel = layerRanges[id];
       if (panel)
@@ -632,6 +638,8 @@ const fitClothing = (
           // the walking hands, while the other hems only meet the bracing wrist.
           if (x >= 0 && id !== "ragged-guard-sash") continue;
           const waist = y > 0.48;
+          if (y > 0.54 && (id === "long-sleeved-field-wrap" || id === "court-tailcoat"))
+            continue;
           const width = wide ? (waist ? 0.88 : 0.82) : waist ? 0.93 : 0.91;
           pos.setX(i, x * width);
         }

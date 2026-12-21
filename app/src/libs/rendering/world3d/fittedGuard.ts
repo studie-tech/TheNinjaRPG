@@ -1295,7 +1295,14 @@ const shoalGuard: CarrierFit = {
     "gloves",
   ],
 };
-const fieldGuards = new Map<string, CarrierFit>([
+const fieldGuard = (
+  parts: CarrierFit["parts"],
+  hair: CarrierFit["hair"],
+  head: CarrierFit["head"],
+  gear = kit(),
+): [string, CarrierFit] => [gear, { body: "male", parts, hair, head }];
+
+const fieldGuards: [string, CarrierFit][] = [
   [kit("RightStow:wayfinder-compass-spike-kit"), shoalGuard],
   [kit("RightStow:oathkeeper-lantern-kit"), shoalGuard],
   [
@@ -1351,7 +1358,78 @@ const fieldGuards = new Map<string, CarrierFit>([
       ],
     },
   ],
-]);
+  fieldGuard(
+    [
+      "panelled-field-trousers",
+      "open-toe-training-sandals",
+      "field-wrap-top",
+      "gloves",
+    ],
+    null,
+    ["relay-helm"],
+  ),
+  fieldGuard(
+    ["sandals", "trousers-21e129b314", "sash", "tunic-08a834ade5"],
+    "hairstyle-8ce97878bc",
+    ["bandana"],
+  ),
+  fieldGuard(
+    [
+      "field-wrap-trousers",
+      "boots",
+      "long-sleeved-field-wrap",
+      "armarmour",
+      "field-shoulder-guards",
+      "bound-shin-guards",
+      "field-sash-pouch",
+    ],
+    null,
+    ["field-cowl"],
+    scribe,
+  ),
+  fieldGuard(
+    ["loose-field-trousers", "boots", "long-sleeved-field-wrap", "neck-wrap", "gloves"],
+    null,
+    ["field-cowl", "mask"],
+  ),
+  fieldGuard(
+    [
+      "loose-training-trousers",
+      "boots",
+      "tunic-43ca6c36b9",
+      "low-neck-wrap",
+      "cloth-wrist-wraps",
+    ],
+    "hair-windswept",
+    ["headband-tied"],
+  ),
+  fieldGuard(
+    ["pants", "boots", "court-tailcoat", "neck-wrap", "gloves"],
+    "hair-wavy",
+    [],
+  ),
+  fieldGuard(
+    ["pants", "boots", "court-tailcoat", "neck-wrap", "gloves"],
+    "hair-parted",
+    ["smooth-face-mask"],
+  ),
+  fieldGuard(
+    [
+      "pants",
+      "boots",
+      "court-tailcoat",
+      "field-shoulder-guards",
+      "neck-wrap",
+      "gloves",
+    ],
+    null,
+    ["skeletal-visage"],
+  ),
+  fieldGuard(["pants", "boots", "court-tailcoat", "gloves"], null, [
+    "headwear-6f101bada9",
+    "smooth-face-mask",
+  ]),
+];
 
 const examGuard: CarrierFit = {
   body: "male",
@@ -1376,16 +1454,16 @@ export const fitsCombatOutfit = (
       matchesLayers(spearGuard, parts, attachments)
     );
   if (parts.some(isFieldGuardCoat)) {
-    if (!attachments) return false;
-    const fit = fieldGuards.get(kitKey(attachments));
-    return (
-      !!fit &&
-      motion === "combat" &&
-      body === fit.body &&
-      !hair &&
-      !beard &&
-      parts.length === fit.parts.length &&
-      matchesLayers(fit, parts, attachments)
+    if (motion !== "combat" || beard || !attachments) return false;
+    const items = attachments;
+    const equipped = kitKey(items);
+    return fieldGuards.some(
+      ([gear, fit]) =>
+        equipped === gear &&
+        body === fit.body &&
+        (hair?.profile ?? null) === fit.hair &&
+        parts.length === fit.parts.length &&
+        matchesLayers(fit, parts, items),
     );
   }
   // The headband and wrapped face fit this collar with both hands free.

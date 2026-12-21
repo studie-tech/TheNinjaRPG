@@ -7,7 +7,6 @@
         "male|body:body|head:head-hard|hair:hair-ponytail|legs:pants|feet:boots|CHEST:tunic-26461ceca3|FACE:mask|BELT:sash|HEAD:headband",
         "male|body:body|head:head-hard|hair:hair-tied|legs:field-wrap-trousers|feet:open-toe-training-sandals|CHEST:ragged-wrap-tunic|HAND_1:katana|HAND:fingerless-gloves",
         "male|body:body|head:head-hard|hair:hairstyle-484f0b39fa|legs:pants|feet:boots|CHEST:tunic-499b33e637|LEGS:trousers-8e1879c02a|HAND:gloves-9c4435c2dd|SHOULDERS:shoulders-4844969b1d|bandana:headband|BELT:belt|beard:beard-stubble|BACK:back-polearm",
-        "male|body:body|head:head-hard|hair:hairstyle-8ce97878bc|legs:trousers-21e129b314|feet:sandals|CHEST:tunic-08a834ade5|bandana:bandana|BELT:sash",
         "male|body:body|head:head-soft|hair:hair-messy|legs:loose-training-trousers|feet:open-toe-training-sandals|CHEST:field-wrap-top|HEAD:conical-travel-hat|WAIST:field-sash-pouch|BACK:industrial-tank-pack",
         "male|body:body|head:linen-visage|CHEST:linen-wrappings"
       ]
@@ -23,11 +22,8 @@
         "male|body:body|head:head-hard|legs:loose-field-trousers|feet:boots|CHEST:long-sleeved-field-coat|NECK:neck-wrap|hair:hair-low-knot|beard:beard-stubble|BELT:belt-double",
         "male|body:body|head:head-hard|legs:trousers-bb15e97355|feet:open-toe-training-sandals|hair:hair-messy|CHEST:ragged-wrap-tunic|NECK:neck-wrap|BELT:field-sash-pouch|ARMS:cloth-wrist-wraps|HAND_1:notched-field-blade|FACE:mask",
         "male|body:body|head:head-soft|hair:hair-messy|legs:loose-field-trousers|feet:boots|HAND:fingerless-gloves|CHEST:court-coat|NECK:neck-wrap|HEAD:jester-cap|HAND_EFFECT:single-hand-flames",
-        "male|body:body|head:head-soft|hair:hair-parted|legs:pants|feet:boots|CHEST:court-coat|HAND:gloves|NECK:neck-wrap|FACE:smooth-face-mask",
         "male|body:body|head:head-soft|hair:hair-parted|legs:pants|feet:boots|CHEST:open-travel-kimono|FACE:smooth-face-mask|NECK:neck-wrap",
-        "male|body:body|head:head-soft|hair:hair-wavy|legs:pants|feet:boots|CHEST:court-coat|HAND:gloves|NECK:neck-wrap",
-        "male|body:body|head:skeletal-visage|hair:hair-windswept|legs:pants|feet:boots|HAND:gloves|CHEST:court-coat|NECKLACE:neck-wrap",
-        "male|body:body|head:skeletal-visage|legs:pants|feet:boots|HAND:gloves|CHEST:court-coat|NECKLACE:neck-wrap|SHOULDERS:field-shoulder-guards"
+        "male|body:body|head:skeletal-visage|hair:hair-windswept|legs:pants|feet:boots|HAND:gloves|CHEST:court-coat|NECKLACE:neck-wrap"
       ]
     },
     {
