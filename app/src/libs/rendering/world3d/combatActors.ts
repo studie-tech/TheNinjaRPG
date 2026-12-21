@@ -68,6 +68,7 @@ import {
 } from "@/libs/rendering/world3d/fittedCombatLoader";
 import type {
   BladeDistance,
+  CombatRender,
   GuardDistance,
 } from "@/libs/rendering/world3d/fittedCombatMotion";
 import {
@@ -75,10 +76,17 @@ import {
   type FighterPlan,
   keepsStarLoadout,
   liveFighterActions,
+  liveKickPlan,
   type ReplayFighters,
   supportsLiveFighter,
   supportsLiveGuards,
 } from "@/libs/rendering/world3d/fittedFighters";
+import {
+  type KickPath,
+  kickContact,
+  kickLength,
+  planKick,
+} from "@/libs/rendering/world3d/fittedLowKick";
 import { sampleGuardSpacing } from "@/libs/rendering/world3d/guardSpacing";
 import { instanceWorldModel } from "@/libs/rendering/world3d/modelInstances";
 import { acquireModelMedia } from "@/libs/rendering/world3d/modelMedia";
@@ -1111,6 +1119,7 @@ export const createWorldCombatActors = (options: {
                 ...setup,
                 appearance: record.fitted?.star?.appearance ?? appearance,
                 sources: options.sources,
+                lowStrike: !!record.fitted?.kick,
                 cues,
               });
               if (record.fitted?.bladeTargets) request.grip = fitted;
@@ -1367,7 +1376,7 @@ export const createWorldCombatActors = (options: {
             options.fittedFighters === "live"
               ? hasLiveGuards
                 ? liveFighterActions(user, sources)
-                : undefined
+                : liveKickPlan(user, sources)
               : options.fittedFighters?.get(user.userId),
           missing: false,
           lastCue: user.spriteAction?.id,
@@ -1433,7 +1442,7 @@ export const createWorldCombatActors = (options: {
       const leaveFittedRig =
         !!record.fitted &&
         options.fittedFighters === "live" &&
-        ((!hasLiveGuards && !record.fitted.bladeTargets) ||
+        ((!hasLiveGuards && !record.fitted.bladeTargets && !record.fitted.kick) ||
           !supportsLiveFighter(
             user,
             record.fitted,
@@ -1977,6 +1986,43 @@ export const createWorldCombatActors = (options: {
                   break;
                 }
                 if (other.target !== target) continue;
+                const guard = other.visual?.motion;
+                const kick = record.fitted?.kick;
+                if (
+                  attack === "punch" &&
+                  motion?.humanBody &&
+                  kick?.id === other.user.userId &&
+                  guard?.readyFor("combat") &&
+                  !other.reaction &&
+                  !other.cue &&
+                  !other.arrival &&
+                  Math.abs(direction.y) < 1e-5 &&
+                  combatFootprintDistance(user, other.user) === 1
+                ) {
+                  const seconds = frame.now / 1000 + kickContact + other.phase;
+                  const path = planKick(
+                    motion.humanBody,
+                    kick,
+                    guard.currentDetail(),
+                    seconds / guard.duration("combat"),
+                    direction.length() / scale,
+                  );
+                  if (path) {
+                    holdDetail(record, frame.now + kickLength * 1000);
+                    holdDetail(other, frame.now + kickLength * 1000);
+                    record.timing.durationMs = kickLength * 1000;
+                    record.timing.impact = kickContact / kickLength;
+                    record.timing.defender = {
+                      id: other.user.userId,
+                      seconds,
+                      recoil: "blended",
+                    };
+                    record.timing.kick = path;
+                    // The planted-foot path already contains the entire step.
+                    separation = Infinity;
+                    break;
+                  }
+                }
                 const bladeGuard = record.fitted?.bladeTargets?.get(other.user.userId);
                 if (
                   attack !== "punch" &&
@@ -2334,15 +2380,18 @@ export const createWorldCombatActors = (options: {
                   frame.reducedMotion ? 0 : frame.now / 1000 + record.phase,
                   true,
                 );
-              const rendered = motion.render(
-                animation,
-                frame.reducedMotion && loop
-                  ? 0
-                  : guarded
-                    ? Math.max(0.22, seconds)
-                    : seconds,
-                loop,
-              );
+              const rendered =
+                timing?.kick && animation === "punch"
+                  ? motion.render(animation, seconds, false, undefined, timing.kick)
+                  : motion.render(
+                      animation,
+                      frame.reducedMotion && loop
+                        ? 0
+                        : guarded
+                          ? Math.max(0.22, seconds)
+                          : seconds,
+                      loop,
+                    );
               if (
                 rendered &&
                 timing?.contactAt === frame.now &&
@@ -2669,6 +2718,7 @@ type Fighter = {
     motion?: Awaited<ReturnType<typeof createCharacterModelMotion>> & {
       /** Refit the soles and skinned garment after easing between different action guards. */
       finishPoseBlend?: () => void;
+      render: CombatRender;
       setStarEquipped?: (equipped: boolean) => void;
       guardDistance?: GuardDistance;
       bladeDistance?: BladeDistance;
@@ -2689,6 +2739,7 @@ type Fighter = {
     durationMs: number;
     impact?: number;
     contactAt?: number;
+    kick?: KickPath;
     flight?: { target: Vector3; duration: number };
     defender?: {
       id: string;

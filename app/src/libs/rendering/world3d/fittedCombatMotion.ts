@@ -32,7 +32,9 @@ import { fitsBladePair } from "@/libs/rendering/world3d/fittedCombatLoader";
 import falls from "@/libs/rendering/world3d/fittedFalls.json";
 import { canTuckVolleyHair } from "@/libs/rendering/world3d/fittedGuard";
 import spacing from "@/libs/rendering/world3d/fittedGuardSpacing.json";
+import kicks from "@/libs/rendering/world3d/fittedKicks.json";
 import { createFittedLook, type FittedLook } from "@/libs/rendering/world3d/fittedLook";
+import type { KickPath } from "@/libs/rendering/world3d/fittedLowKick";
 import punches from "@/libs/rendering/world3d/fittedPunches.json";
 import stars from "@/libs/rendering/world3d/fittedStarThrows.json";
 import { bindCombatStar, starRelease } from "@/libs/rendering/world3d/fittedThrow";
@@ -53,6 +55,7 @@ export const createFittedCombatMotion = async ({
   look,
   cues,
   patrol = false,
+  lowStrike = false,
   detail,
   height,
   signal,
@@ -62,6 +65,7 @@ export const createFittedCombatMotion = async ({
   look: FittedLook;
   cues: ReadonlySet<CharacterAnimationName>;
   patrol?: boolean;
+  lowStrike?: boolean;
   detail: CharacterModelDetail;
   height?: number;
   signal: AbortSignal;
@@ -82,6 +86,7 @@ export const createFittedCombatMotion = async ({
   const actionClips = [actions[look.body]];
   if (blade) actionClips.push(blades[look.body]);
   if (cues.has("punch")) actionClips.push(punches[look.body]);
+  if (lowStrike && cues.has("punch")) actionClips.push(kicks[look.body]);
   if (cues.has("block")) actionClips.push(blocks[look.body]);
   if (recoil || cues.has("die")) actionClips.push(falls[look.body]);
   if (cues.has("throw")) actionClips.push(stars[look.body]);
@@ -178,6 +183,7 @@ export const createFittedCombatMotion = async ({
     if (!blade || cues.has("spellcast")) poses.spellcast = bind("Spellcast");
     if (!upright) poses.hurt = bind("Hurt");
     if (cues.has("punch")) poses.punch = bind("Punch");
+    const kick = lowStrike && poses.punch ? bind("kick") : undefined;
     if (cues.has("block")) poses.block = bind("Block");
     if (recoil) poses.hurt = bind("Die");
     if (cues.has("die")) poses.die = bind("Die", false);
@@ -308,8 +314,9 @@ export const createFittedCombatMotion = async ({
         placeBlade?.(bladeTime);
       },
       dispose,
-      render: (name, seconds, loop = true, stride) => {
-        const pose = poses[name];
+      render: (name, seconds, loop = true, stride, path?: KickPath) => {
+        const sample = kick && name === "punch" ? path?.(seconds) : undefined;
+        const pose = sample ? kick : poses[name];
         if (!pose || disposed) return false;
         // Set absolute local times so even the last key of a one-shot can be scrubbed backwards.
         for (const action of tracks) action.setEffectiveWeight(0);
@@ -317,7 +324,12 @@ export const createFittedCombatMotion = async ({
         const elapsed = Math.max(0, seconds - (name === "die" ? fallEntry : 0));
         const time =
           loop && name !== "die" ? elapsed % duration : Math.min(elapsed, duration);
-        if (name === "walk") {
+        if (sample) {
+          castIdle.time = 0;
+          castIdle.setEffectiveWeight(sample.guardWeight);
+          pose.time = time;
+          pose.setEffectiveWeight(1 - sample.guardWeight);
+        } else if (name === "walk") {
           const blend = stride?.blend;
           stridePose(stride?.gait ?? "walk", time / duration, 1 - (blend?.weight ?? 0));
           if (blend) stridePose(blend.gait, time / duration, blend.weight);
@@ -355,9 +367,9 @@ export const createFittedCombatMotion = async ({
               MathUtils.smoothstep(time, 0.13, 0.39) +
               MathUtils.smoothstep(time, 0.665, 0.905)
             : 1;
-        scene.position.x = step ? step.x * weight : 0;
-        scene.position.z = step ? step.z * weight : 0;
-        scene.rotation.y = step ? step.yaw * weight : 0;
+        scene.position.x = sample?.x ?? (step ? step.x * weight : 0);
+        scene.position.z = sample?.z ?? (step ? step.z * weight : 0);
+        scene.rotation.y = sample?.yaw ?? (step ? step.yaw * weight : 0);
         contact = name === "die" ? "fall" : name === "walk" ? "stride" : "feet";
         starTime = name === "throw" ? time : undefined;
         placeStar?.(starTime, equipped);
@@ -591,7 +603,12 @@ export type GuardDistance = (
   strike: "punch" | "jab",
   farDefender: boolean,
 ) => number;
-type CombatMotion = Awaited<ReturnType<typeof createCharacterModelMotion>> & {
+type ModelMotion = Awaited<ReturnType<typeof createCharacterModelMotion>>;
+export type CombatRender = (
+  ...args: [...Parameters<ModelMotion["render"]>, KickPath?]
+) => boolean;
+type CombatMotion = ModelMotion & {
+  render: CombatRender;
   finishPoseBlend: () => void;
   drape?: Awaited<ReturnType<typeof createFittedLook>>["drape"];
   crowdWalk?: AnimationClip;

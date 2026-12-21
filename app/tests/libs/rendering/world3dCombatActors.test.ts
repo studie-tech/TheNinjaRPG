@@ -4165,3 +4165,74 @@ it.each([0, 1])(
     expect(b.root.position).toEqual(from);
   },
 );
+
+it("samples both models on a late low contact and releases the path on seek", async () => {
+  const look = fitted.fittedAppearance(resolveSpriteAppearance({}), { designs: {} });
+  vi.spyOn(fitted, "readFittedAppearance").mockResolvedValue(look);
+  const create = vi
+    .spyOn(caster, "createFittedCombatMotion")
+    .mockImplementation(async ({ signal }) => ({
+      ...makeMotion(signal),
+      humanBody: "male" as const,
+      contact: () => 0.42,
+      guardDistance: () => 1.3,
+      finishPoseBlend: vi.fn(),
+    }));
+  const f = fixture({ pixels: 185, ceiling: "full" }, 8, 8, "live");
+  await f.actors.ready();
+  const hero = f.user("hero");
+  const guard = f.user("hound", {
+    longitude: 2,
+    direction: "right",
+    isAi: true,
+    isOriginal: true,
+    spriteAppearance: undefined,
+    avatar: "https://ui0arpl8sm.ufs.sh/f/9O50ShzZITygntGh-0_RT.png",
+  });
+  const opening = { ...f.snapshot.battle, usersState: [hero, guard] };
+  f.actors.sync({ battle: opening }, true);
+  await f.actors.ready();
+  f.update(0);
+  const a = f.actors.records.get("hero")!,
+    b = f.actors.records.get("hound")!;
+  expect(create.mock.calls.some(([options]) => options.lowStrike)).toBe(true);
+  const attack = {
+    ...hero,
+    spriteAction: { id: "hit", animation: "punch" as const, longitude: 2, latitude: 2 },
+  };
+  f.actors.sync({ battle: { ...opening, usersState: [attack, guard] } });
+  f.update(100);
+  expect(f.actors.cueTiming("hero", "hit")).toEqual({
+    startedAt: 100,
+    durationMs: 1500,
+    impact: 146 / 240 / 1.5,
+  });
+  expect(a.approach).toBeUndefined();
+  expect(a.holdDetailUntil).toBe(1600);
+  expect(b.holdDetailUntil).toBe(1600);
+  const path = a.timing?.kick;
+  expect(path).toBeDefined();
+  f.actors.contact("hero", "hit", 740);
+  f.update(740);
+  expect(a.visual?.motion?.render).toHaveBeenLastCalledWith(
+    "punch",
+    expect.closeTo(146 / 240, 6),
+    false,
+    undefined,
+    path,
+  );
+  expect(b.visual?.motion?.render).toHaveBeenLastCalledWith(
+    "combat",
+    expect.closeTo(0.1 + 146 / 240 + b.phase, 6),
+    true,
+  );
+  f.actors.sync({ battle: opening }, true);
+  f.actors.snap(true);
+  f.update(0);
+  expect(a.timing).toBeUndefined();
+  expect(a.visual?.motion?.render).toHaveBeenLastCalledWith(
+    "combat",
+    expect.any(Number),
+    true,
+  );
+});

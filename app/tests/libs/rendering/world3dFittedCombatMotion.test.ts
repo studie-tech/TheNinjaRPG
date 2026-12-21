@@ -22,7 +22,13 @@ import actions from "@/libs/rendering/world3d/fittedCasters.json";
 import { createFittedCombatMotion } from "@/libs/rendering/world3d/fittedCombatMotion";
 import falls from "@/libs/rendering/world3d/fittedFalls.json";
 import { fitsCombatOutfit } from "@/libs/rendering/world3d/fittedGuard";
+import kicks from "@/libs/rendering/world3d/fittedKicks.json";
 import * as fitted from "@/libs/rendering/world3d/fittedLook";
+import {
+  kickContact,
+  kickLength,
+  planKick,
+} from "@/libs/rendering/world3d/fittedLowKick";
 import punches from "@/libs/rendering/world3d/fittedPunches.json";
 import { bindFieldScarf } from "@/libs/rendering/world3d/fittedStow";
 import { createWorldShadowBounds } from "@/libs/rendering/world3d/shadowBounds";
@@ -915,4 +921,59 @@ it("rejects a mismatched blade or an incompatible action before loading a model"
     ).rejects.toThrow("Incompatible blade motion");
   }
   expect(load).not.toHaveBeenCalled();
+});
+
+it("loads a low strike only for a measured guard and rewinds without moving the idle pose", async () => {
+  const { model, load, options, hips } = fixture();
+  const target = { profile: "mommy-shark", id: "foe", sandals: true };
+  const distance = 4 / Math.sqrt(3);
+  const path = planKick("female", target, "medium", 0.75, distance)!;
+  const mark = path(kickContact);
+  expect(mark.z).toBeGreaterThan(0.1);
+  expect(planKick("female", target, "medium", 1.75, distance)?.(kickContact)).toEqual(
+    mark,
+  );
+  expect(planKick("female", target, "medium", 0, distance * 2)).toBeUndefined();
+  expect(
+    planKick("female", { ...target, profile: "larry" }, "full", 0, distance),
+  ).toBeUndefined();
+  expect(
+    planKick("male", { ...target, profile: "isonade" }, "distant", 0, distance),
+  ).toBeUndefined();
+  for (const time of [0, kickLength]) {
+    const point = path(time);
+    expect(Math.abs(point.x) + Math.abs(point.z) + Math.abs(point.yaw)).toBeLessThan(
+      1e-6,
+    );
+  }
+  model.animations.push(
+    new AnimationClip("kick", kickLength, [
+      new NumberKeyframeTrack("Hips.position[x]", [0, kickLength], [12, 13]),
+    ]),
+  );
+  const actor = await createFittedCombatMotion({
+    ...options,
+    cues: new Set(["punch"]),
+    lowStrike: true,
+  });
+  try {
+    expect(load.mock.calls[0]?.[0].actionClips).toEqual([
+      actions.female,
+      punches.female,
+      kicks.female,
+    ]);
+    actor.render("punch", kickContact, false, undefined, path);
+    const contact = hips.position.x;
+    expect(contact).toBeGreaterThan(12);
+    expect(model.scene.position.z).toBeCloseTo(mark.z);
+    actor.render("punch", kickLength, false, undefined, path);
+    expect(hips.position.x).toBeCloseTo(5);
+    expect(model.scene.position.z).toBeCloseTo(0);
+    actor.render("punch", kickContact, false, undefined, path);
+    expect(hips.position.x).toBeCloseTo(contact);
+    actor.render("punch", 0, false);
+    expect(hips.position.x).toBeCloseTo(8);
+  } finally {
+    actor.dispose();
+  }
 });
