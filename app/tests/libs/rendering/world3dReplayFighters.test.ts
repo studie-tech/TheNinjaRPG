@@ -1471,8 +1471,10 @@ it("keeps the forward knife and shoulder strap out of the opposing cut", () => {
   expect(supportsBladeDuel(grip("axe"), high)).toBe(true);
   expect(supportsBladeDuel(high, grip("axe"))).toBe(true);
   expect(supportsBladeDuel(grip("axe"), { ...high, body: "female" })).toBe(false);
-  for (const profile of ["sword", "katana", "dagger", "spear"])
+  for (const profile of ["katana", "spear"])
     expect(supportsBladeDuel(grip(profile), high)).toBe(false);
+  for (const profile of ["sword", "dagger"])
+    expect(supportsBladeDuel(grip(profile), high)).toBe(true);
 });
 
 it("keeps the mirror and spare axe clear through a cut and its reply", () => {
@@ -1588,6 +1590,55 @@ it("checks a fitted scarf on the drawable guard only", () => {
   expect(supportsBladeDuel(cut, { ...guard, layers: [...guard.layers, hood] })).toBe(
     false,
   );
+});
+
+it("tracks the horned guard through both cuts and checks the opposing stance", () => {
+  const { wield, guard } = bladeDuel();
+  const helmet = { slot: "HEAD", profile: "helmet-horned", color: "gray" } as const;
+  const strap = {
+    slot: "HAND_2",
+    profile: "katana",
+    color: "gray",
+    mirror: true,
+  } as const;
+  const base = wield("katana").spriteAppearance!;
+  const high = {
+    ...base,
+    body: "male" as const,
+    layers: [...base.layers, helmet, strap],
+  };
+  const defender = { ...guard, spriteAppearance: high };
+  const reply = {
+    ...defender,
+    spriteAction: { ...cue("slash"), id: "return", longitude: 0 },
+  };
+  for (const profile of ["sword", "dagger"] as const) {
+    const first = wield(profile);
+    const grip = { ...first.spriteAppearance!, body: "male" as const };
+    const actor = { ...first, spriteAppearance: grip };
+    expect(supportsBladeDuel(grip, high)).toBe(true);
+    expect(supportsBladeDuel(high, grip)).toBe(true);
+    expect(bladeGuardMode(high, profile)).toBeUndefined();
+    expect(supportsBladeDuel({ ...grip, body: "female" }, high)).toBe(false);
+    expect(supportsBladeDuel(grip, { ...high, body: "female" })).toBe(false);
+    const cut = outsideCut(grip, high);
+    expect(cut?.lateral).toBeGreaterThan(0);
+    expect(Array.isArray(cut?.distance)).toBe(profile === "sword");
+    if (profile === "sword") expect(cut?.approachPower).toBeGreaterThan(1.25);
+    const replay = replayFighterActions([
+      frame(actor, defender),
+      frame({ ...actor, curHealth: actor.curHealth - 1 }, reply),
+    ]);
+    expect(replay.get(actor.userId)?.bladeTargets?.get(defender.userId)).toBe("fitted");
+    expect(replay.get(defender.userId)?.bladeTargets?.get(actor.userId)).toBe("fitted");
+  }
+  const sword = wield("sword").spriteAppearance!;
+  expect(
+    supportsBladeDuel(
+      { ...sword, body: "male", layers: [...sword.layers, strap] },
+      high,
+    ),
+  ).toBe(false);
 });
 
 it("keeps a drawable weapon sheathed under a low cut past the horns", () => {

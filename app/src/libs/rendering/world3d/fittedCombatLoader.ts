@@ -1,6 +1,7 @@
 import { characterRig, hasFittedBody } from "@/libs/rendering/world3d/characterRig";
 import type { FittedAttachment } from "@/libs/rendering/world3d/fittedAttachment";
 import type { createFittedCombatMotion } from "@/libs/rendering/world3d/fittedCombatMotion";
+import spacing from "@/libs/rendering/world3d/fittedGuardSpacing.json";
 import { foxTailPants, foxTailShorts } from "@/libs/rendering/world3d/foxEquipment";
 import type { CharacterModelSources } from "@/libs/rendering/world3d/modelProfile";
 import type {
@@ -787,8 +788,37 @@ const axeSpareCuts = {
   katana: { seconds: 62 / 120, distance: 1.31, lateral: 0.545 },
 } as const;
 
-export const outsideCut = (attacker: SpriteAppearance, guard: SpriteAppearance) => {
+type OutsideCut = {
+  seconds: number;
+  distance: number | readonly number[];
+  lateral: number;
+  approachPower?: number;
+  recoveryPower?: number;
+};
+
+export const outsideCut = (
+  attacker: SpriteAppearance,
+  guard: SpriteAppearance,
+): OutsideCut | undefined => {
   const grip = primaryBlade(attacker, "battle");
+  // Meet the guard below the horns. The thrust reaches the cheek before
+  // the head lifts. The longer edge tracks that lift through the guard cycle.
+  if (
+    attacker.body === "male" &&
+    guard.body === "male" &&
+    guard.layers.some(({ profile }) => profile === "helmet-horned")
+  ) {
+    if (grip === "dagger") return { seconds: 70 / 120, distance: 1.2, lateral: 0.02 };
+    if (grip === "sword")
+      return {
+        seconds: 63 / 120,
+        distance: spacing.male.male.swordUnderHorns,
+        lateral: 0.455,
+        // Let the blade pass the front horn before the step reaches full extension.
+        approachPower: 3.5,
+        recoveryPower: 4,
+      };
+  }
   if (
     (grip === "sickle" || grip === "fan") &&
     attacker.body === "male" &&
@@ -1003,6 +1033,26 @@ export const bladeGuardMode = (
   if (!requiresOpenGuard(incoming)) return "stowed";
 };
 
+const clearsHornedGuard = (
+  guard: SpriteAppearance,
+  incoming: BattleBlade,
+  attacker?: SpriteAppearance,
+) => {
+  if (incoming === "fan" || incoming === "sickle") return true;
+  if (guard.body !== "male") return false;
+  if (incoming === "axe") return true;
+  // The high cuts need both stances. Keep the answering edge away
+  // from a curved spare over the opposite shoulder.
+  return (
+    attacker?.body === "male" &&
+    (incoming === "sword" || incoming === "dagger") &&
+    !attacker.layers.some(
+      ({ slot, profile }) =>
+        slot === "HAND_2" && (profile === "bow" || profile === "katana"),
+    )
+  );
+};
+
 const clearsDrawnGuard = (
   guard: SpriteAppearance,
   incoming: BattleBlade,
@@ -1031,10 +1081,7 @@ const clearsDrawnGuard = (
         (guard.body === "male" && profile === "crown") ||
         // An equipped scarf follows the chest as part of the fitted collar.
         (profile === "scarf" && slot?.startsWith("ITEM_")) ||
-        (profile === "helmet-horned" &&
-          (incoming === "sickle" ||
-            incoming === "fan" ||
-            (guard.body === "male" && incoming === "axe")))
+        (profile === "helmet-horned" && clearsHornedGuard(guard, incoming, attacker))
       ) &&
         blocksBlade(guard.body, slot, profile)),
   );
