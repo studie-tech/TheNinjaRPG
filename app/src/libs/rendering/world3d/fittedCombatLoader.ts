@@ -1251,13 +1251,25 @@ export const encounterCut = (
   // the contact frame. A drawn blade needs its own approach and recovery.
   if (!isDuel) {
     if (!isNpcAttacker || guard.npcOutfit) return;
-    let stowed = false;
+    let power: number | undefined;
     for (const { slot, profile } of guard.layers) {
       if (profile === "gloves" || profile === "armarmour") continue;
       if (slot === "HAND_1" && profile !== "bow") return;
-      if (slot === "HAND_1" || slot === "HAND_2") stowed = true;
+      if (slot === "HAND_1" || slot === "HAND_2") {
+        // A high hilt needs the extra clearance only on the inbound arc.
+        if (shoulderSpare(profile) || profile === "spear") power = 6;
+        else power ??= 4;
+      } else if (profile === "weapon-f08fab6aa1" && grip === "sickle") {
+        // The hook can sweep behind the forearm mirror before contact.
+        power = 6;
+      } else if (
+        profile === "crown" ||
+        profile === "helmet-horned" ||
+        (profile === "hood-horned" && guard.body === "male")
+      )
+        power ??= 4;
     }
-    return stowed ? { approachPower: 4 } : undefined;
+    return power ? { approachPower: power } : undefined;
   }
   if (isNpcAttacker) {
     if (
@@ -1489,59 +1501,25 @@ const needsShoulderCheck = (guard: SpriteAppearance, incoming: BattleBlade) =>
 const hasRaisedHood = (look: SpriteAppearance) =>
   look.layers.some(({ profile }) => profile === "hood-horned");
 
-// The high shoulder strap lifts the curved hilt above a straight sword.
-// Wide arcs can also catch a bow or the outer edge of the axe.
-const encounterObstructions = (
-  grip: BattleBlade,
-  attacker: SpriteAppearance["body"],
-  guard: SpriteAppearance["body"],
-): readonly string[] | undefined => {
-  const high = guard === "male";
-  switch (grip) {
-    case "dagger":
-    case "bell-hammer":
-    case "cinder-sabre":
-    case "frost-crescent-cleaver":
-    case "jewel-staff":
-    case "notched-field-blade":
-    case "studded-war-club":
-    case "sword-arming":
-      return [];
-    case "sickle":
-      return ["weapon-f08fab6aa1"];
-    case "paired-katana":
-    case "axe":
-    case "ice-cleaver":
-      return high ? [] : ["katana"];
-    case "katana":
-    case "sword":
-      if (attacker === "female")
-        return high ? ["axe", "katana", "sword"] : ["axe", "katana"];
-      if (grip === "katana") return high ? ["axe", "bow", "katana"] : ["axe"];
-      return high ? ["axe"] : [];
-    case "leaf-spear":
-      if (attacker === "female" && high) return ["axe", "katana", "sword"];
-      return high ? ["axe"] : [];
-    case "caged-crystal-staff":
-    case "patrol-leaf-spear":
-    case "streamered-leaf-spear":
-    case "weapon-c3921731e5":
-      return high ? ["axe"] : [];
-    case "tide-trident":
-      return ["axe"];
-    case "conductor-fork":
-    case "warden-key":
-      return high ? ["axe", "bow"] : ["axe"];
-    case "dune-trident":
-      return high ? ["axe", "bow", "katana"] : ["axe"];
-    case "moon-crescent":
-    case "silk-reaper":
-    case "solstice-wheel":
-    case "great-katana":
-      return high ? ["axe", "bow", "katana", "sword"] : ["axe"];
-    case "elemental-staff":
-      return high ? ["axe", "katana"] : [];
-  }
+// A crown on the lower guard reaches the same part of the arc as
+// the higher guard's horns. Keep the wide and descending cuts outside.
+const clearsHeaddress = (grip: BattleBlade, attacker: SpriteAppearance["body"]) => {
+  if (grip === "paired-katana") return true;
+  return attacker === "female"
+    ? grip === "elemental-staff" ||
+        grip === "jewel-staff" ||
+        grip === "katana" ||
+        grip === "leaf-spear" ||
+        grip === "sword"
+    : grip === "axe" ||
+        grip === "bell-hammer" ||
+        grip === "cinder-sabre" ||
+        grip === "frost-crescent-cleaver" ||
+        grip === "ice-cleaver" ||
+        grip === "notched-field-blade" ||
+        grip === "sickle" ||
+        grip === "studded-war-club" ||
+        grip === "sword-arming";
 };
 
 const clearsEncounterCarry = (
@@ -1549,28 +1527,59 @@ const clearsEncounterCarry = (
   incoming: BattleBlade,
   attacker: SpriteAppearance,
 ) => {
-  const blocked = encounterObstructions(incoming, attacker.body, guard.body);
-  if (!blocked || !unarmedGuard(guard, "stowed")) return false;
+  if (!unarmedGuard(guard, "stowed")) return false;
+  if (
+    !isEncounterWeapon(incoming) &&
+    incoming !== "streamered-leaf-spear" &&
+    incoming !== "paired-katana" &&
+    incoming !== "ice-cleaver" &&
+    incoming !== "great-katana" &&
+    incoming !== "dagger" &&
+    incoming !== "sickle" &&
+    incoming !== "axe" &&
+    incoming !== "katana" &&
+    incoming !== "sword"
+  )
+    return false;
+  const high = guard.body === "male";
+  const highKatana = incoming === "katana" && attacker.body === "male";
+  const fork = incoming === "conductor-fork" || incoming === "dune-trident";
+  const catchesBow = fork || incoming === "solstice-wheel" || incoming === "warden-key";
+  const crescent = incoming === "moon-crescent" || incoming === "silk-reaper";
+  const catchesShaft = catchesBow || crescent || incoming === "great-katana";
   return guard.layers.every(({ slot, profile }) => {
+    if (profile === "crown" && high)
+      return !catchesBow && incoming !== "moon-crescent" && !highKatana;
     if (
-      blocksBlade(guard.body, slot, profile) ||
-      profile === "wide-hat" ||
-      blocked.includes(profile)
+      profile === "crown" ||
+      (high && (profile === "helmet-horned" || profile === "hood-horned"))
     )
-      return false;
+      return clearsHeaddress(incoming, attacker.body);
+    if (blocksBlade(guard.body, slot, profile) || profile === "wide-hat") return false;
     if (slot !== "HAND_1" && slot !== "HAND_2") return true;
     if (profile === "armarmour" || profile === "gloves") return true;
-    if (slot === "HAND_1") return profile === "bow";
-    return (
-      shoulderSpare(profile) ||
-      profile === "dagger" ||
-      profile === "fan" ||
-      profile === "sickle" ||
-      profile === "whip" ||
-      profile === "paired-daggers" ||
-      profile === "saber" ||
-      profile === "club"
-    );
+    if (profile === "bow") return !high || !catchesBow;
+    if (slot === "HAND_1") return false;
+    switch (profile) {
+      case "axe":
+        return high ? !catchesShaft && incoming !== "tide-trident" : !fork;
+      case "katana":
+        return incoming !== (high ? "silk-reaper" : "ice-cleaver");
+      case "sword":
+        return !high || incoming !== "silk-reaper";
+      case "spear":
+        return high && !catchesShaft && !highKatana;
+      default:
+        return (
+          profile === "dagger" ||
+          profile === "fan" ||
+          profile === "sickle" ||
+          profile === "whip" ||
+          profile === "paired-daggers" ||
+          profile === "saber" ||
+          profile === "club"
+        );
+    }
   });
 };
 
