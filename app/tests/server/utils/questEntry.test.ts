@@ -8,7 +8,7 @@ import {
   userData,
   userItem,
 } from "@/drizzle/schema";
-import { fetchQuestEntryInventory } from "@/queries/quests";
+import { listCarriedQuestItems } from "@/queries/quests";
 import {
   commitQuestEntryBattle,
   getQuestEntryCharges,
@@ -68,7 +68,7 @@ describeWithDatabase("quest entry receipts", () => {
         where: eq(questHistory.id, "run"),
         with: { quest: true },
       }),
-      fetchQuestEntryInventory(client, "hero", [{ itemId: "ticket" }]),
+      listCarriedQuestItems(client, "hero", ["ticket"]),
     ]);
     if (!attempt) throw new Error("Missing run fixture");
     return { client, attempt, items, role: "USER" as const };

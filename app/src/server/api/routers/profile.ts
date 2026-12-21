@@ -1893,6 +1893,7 @@ export const profileRouter = createTRPCRouter({
         insertActionLogForUpdateUser2(ctx.drizzle, ctx, changes, target, input);
       const [skippedItemRemovals] = await Promise.all([
         applyUserContentChanges({
+          ...contentChanges,
           client: ctx.drizzle,
           userId: target.userId,
           editor: {
@@ -1901,10 +1902,6 @@ export const profileRouter = createTRPCRouter({
             trackedIds: contentChanges.trackedIds,
             reason: input.data.reason,
           },
-          deletedJutsuIds: contentChanges.deletedJutsuIds,
-          deletedItemIds: contentChanges.deletedItemIds,
-          insertedJutsuIds: contentChanges.insertedJutsuIds,
-          insertedItemIds: contentChanges.insertedItemIds,
         }),
         guardEligibility ? undefined : profileUpdate,
         removalCount ? undefined : logChanges(diff),
@@ -3101,14 +3098,7 @@ export const updateUserContent = async (props: {
 }) => {
   const { client, userId, ...idSets } = props;
   const changes = await computeUserContentChanges({ client, ...idSets });
-  await applyUserContentChanges({
-    client,
-    userId,
-    deletedJutsuIds: changes.deletedJutsuIds,
-    deletedItemIds: changes.deletedItemIds,
-    insertedJutsuIds: changes.insertedJutsuIds,
-    insertedItemIds: changes.insertedItemIds,
-  });
+  await applyUserContentChanges({ ...changes, client, userId });
   return { jutsuChanges: changes.jutsuChanges, itemChanges: changes.itemChanges };
 };
 

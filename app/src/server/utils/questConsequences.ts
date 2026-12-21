@@ -61,8 +61,8 @@ import {
   findUserUpdatedAt,
   insertBankTransfersForCommitQuestObjectiveRewards,
   insertQuestHistoryForCommitQuestObjectiveRewards,
+  listCarriedQuestItems,
   listQuestsByIds,
-  listUserItemForHandleQuestConsequences,
   revertQuestCompletionAfterFailedClaim,
   selectQuestHistoryForWhere2,
   updateQuestHistoryForCommitQuestObjectiveRewards,
@@ -775,9 +775,7 @@ export const handleQuestConsequences = async (
   // stacks first; an equipped copy goes only when the backpack lacks enough.
   const ownedItems = (
     deliveryQuests.size > 0
-      ? await listUserItemForHandleQuestConsequences(client, user, [
-          ...deliveryQuests.keys(),
-        ])
+      ? await listCarriedQuestItems(client, user.userId, [...deliveryQuests.keys()])
       : []
   ).sort((a, b) => Number(a.equipped !== "NONE") - Number(b.equipped !== "NONE"));
   const deliveries = [...deliveryQuests].flatMap(([itemId, quests]) => {

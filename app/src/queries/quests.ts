@@ -1909,18 +1909,6 @@ export const selectQuestHistoryForWhere2 = (
       ),
     );
 
-/** List carried stacks for quest deliveries with their equipped state and history tracking flag. */
-export const listUserItemForHandleQuestConsequences = (
-  client: Pick<DrizzleClient, "query">,
-  user: { userId: string },
-  itemIds: string[],
-) =>
-  client.query.userItem.findMany({
-    where: and(carriedUserItemWhere(user.userId), inArray(userItem.itemId, itemIds)),
-    columns: { id: true, itemId: true, quantity: true, equipped: true },
-    with: { item: { columns: { trackHistory: true } } },
-  });
-
 /**
  * Build the `userItem` decrement for `deliverQuestItems`: from the quantity it was read at when
  * given, otherwise from whatever the stack holds, leaving at least one unit.
@@ -2459,24 +2447,19 @@ export const selectQuestHistoryForQuestAttemptIsActive = (
   where: SQL<unknown> | undefined,
 ) => client.select({ one: sql`1` }).from(questHistory).where(where);
 
-/** Only resolve tracking flags for carried stacks that can pay this quest's entry cost. */
-export const fetchQuestEntryInventory = (
-  client: DrizzleClient,
+/** Load only the carried stacks needed for a quest entry cost or delivery. */
+export const listCarriedQuestItems = (
+  client: Pick<DrizzleClient, "query">,
   userId: string,
-  requirements: readonly { itemId: string }[],
+  itemIds: string[],
 ) =>
   client.query.userItem.findMany({
-    where: and(
-      carriedUserItemWhere(userId),
-      inArray(
-        userItem.itemId,
-        requirements.map(({ itemId }) => itemId),
-      ),
-    ),
+    where: and(carriedUserItemWhere(userId), inArray(userItem.itemId, itemIds)),
     columns: {
       id: true,
       itemId: true,
       quantity: true,
+      equipped: true,
       storedAtHome: true,
       isInAuction: true,
     },

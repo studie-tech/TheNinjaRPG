@@ -33,12 +33,12 @@ import {
 import { availableQuestLetterRanks } from "@/libs/rank";
 import { getUserRegenerationGain } from "@/libs/regeneration";
 import {
-  fetchQuestEntryInventory,
   type fetchUserQuestByQuestId,
   findOverworldAiPlacementQuestForAssignQuestToUser,
   findQuestHistoryForUpsertQuestEntry,
   insertQuestHistoryForUpsertQuestEntries,
   insertQuestHistoryForUpsertQuestEntry,
+  listCarriedQuestItems,
   listItemForAssignQuestToUser,
   selectQuestForFetchUncompletedQuests,
   selectQuestHistoryForWhere,
@@ -275,7 +275,11 @@ export const assignQuestToUser = async (args: {
   if (entryRequirements.length > 0) {
     const charges = getQuestEntryCharges(
       { entryPaid: false, quest: questData },
-      await fetchQuestEntryInventory(client, user.userId, entryRequirements),
+      await listCarriedQuestItems(
+        client,
+        user.userId,
+        entryRequirements.map(({ itemId }) => itemId),
+      ),
     );
     if (!charges) {
       const names = await listItemForAssignQuestToUser(client, entryRequirements);
