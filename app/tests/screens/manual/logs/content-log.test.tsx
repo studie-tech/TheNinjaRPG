@@ -345,7 +345,10 @@ it("lets moderators filter by an unlisted quest from a rare roll and clear it", 
   };
   itemHistory.mockReturnValue({ data: { pages: [{ data: [row] }] } });
   const view = render(<ActionLogScreen />);
-  await view.findByText(/0\.0% vs\. 0\.01% expected/);
+  await view.findByText("1 event loaded");
+  expect(
+    view.getByText(/0 of 1 loaded roll succeeded .*0\.0% vs\. 0\.01% expected/),
+  ).toBeTruthy();
   fireEvent.click(view.getByText("Roll missed"));
   fireEvent.click(view.getByRole("button", { name: "Filter by this quest" }));
   expect(itemHistory.mock.calls.at(-1)?.[0]).toMatchObject({
@@ -388,6 +391,7 @@ it("counts offered rewards once across pages and hides the rate on filtered outc
   });
   const view = render(<ActionLogScreen />);
   await view.findByText(/1 of 2 loaded rolls/);
+  expect(view.getByText("3 events loaded")).toBeTruthy();
   expect(itemHistory.mock.calls.at(-1)?.[0]).toMatchObject({ itemId: "egg" });
   expect(view.getByText("Claimed")).toBeTruthy();
   expect(view.getByText("Offered")).toBeTruthy();

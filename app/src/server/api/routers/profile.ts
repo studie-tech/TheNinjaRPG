@@ -1877,7 +1877,10 @@ export const profileRouter = createTRPCRouter({
         guardEligibility ? undefined : profileUpdate,
         removalCount ? undefined : logChanges(diff),
       ]);
-      const notice = `Skipped ${skippedItemRemovals} of ${removalCount} item removals because the inventory changed`;
+      const notice =
+        removalCount === 1
+          ? "Skipped the item removal because the inventory changed"
+          : `Skipped ${skippedItemRemovals} of ${removalCount} item removals because the inventory changed`;
       if (removalCount) {
         // A bulk delete reports only a count, so a partial result cannot identify removed stacks.
         if (skippedItemRemovals) {

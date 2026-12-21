@@ -68,7 +68,7 @@ afterEach(() => {
 
 describe("useUserEditForm form entries", () => {
   it("shows skipped removals and drops the stale removal from the next save", async () => {
-    const message = "Skipped 1 of 1 item removals because the inventory changed";
+    const message = "Skipped the item removal because the inventory changed";
     const saved = { success: true, skippedItemRemovals: 1, message };
     const invalidateItems = vi.fn();
     Object.assign(client.api, {
