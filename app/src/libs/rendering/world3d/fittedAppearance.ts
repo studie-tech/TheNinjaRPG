@@ -13,7 +13,7 @@ import blades from "@/libs/rendering/world3d/fittedBlades.json";
 import blocks from "@/libs/rendering/world3d/fittedBlocks.json";
 import { wornFittedParts } from "@/libs/rendering/world3d/fittedClothing";
 import {
-  crossesSpear,
+  crossesGuardStraps,
   volleyStraps,
 } from "@/libs/rendering/world3d/fittedCombatLoader";
 import {
@@ -652,7 +652,7 @@ export const loadFittedPortrait = async (
   const guardStraps =
     (name === "Punch" && !clearsJab(attachments, look)) ||
     (name === "Block" && !clearsInwardBlock(attachments, look));
-  if ((name === "Die" || guardStraps) && crossesSpear(look.body, attachments))
+  if ((name === "Die" || guardStraps) && crossesGuardStraps(look.body, attachments))
     attachments = volleyStraps(attachments, look.hair?.profile, look.body);
   const fitted = await createFittedLook(
     {

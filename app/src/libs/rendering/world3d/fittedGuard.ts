@@ -3,7 +3,7 @@ import type { FittedPart } from "@/libs/rendering/world3d/fittedClothing";
 import { wearsFittedCloak } from "@/libs/rendering/world3d/fittedClothing";
 import {
   clearsGuardStraps,
-  crossesSpear,
+  crossesGuardStraps,
   fitsBladePair,
   fitsSheathPair,
   isFlatCarry,
@@ -1267,7 +1267,7 @@ export const fitsCombatOutfit = (
     motion === "volley" ||
     (motion === "throw" && canGuardKunai({ body, parts, hair, attachments }));
   if (
-    (volley || (motion !== "drawn" && crossesSpear(body, attachments))) &&
+    (volley || (motion !== "drawn" && crossesGuardStraps(body, attachments))) &&
     attachments
   )
     attachments = volleyStraps(attachments, hair?.profile, body);
@@ -1436,8 +1436,17 @@ export const fitsCombatOutfit = (
 
   // The high left strap clears loose hair and the plate sleeve, but leaves
   // room for a second grip only with the straight sword on the right.
+  const longGuard =
+    body === "female" &&
+    hair?.profile === "hair-long" &&
+    !scarf &&
+    motion !== "drawn" &&
+    motion !== "volley" &&
+    ((parts.includes("legarmour") && parts.includes("belt")) || (leather && skirt));
   const raisedKatana =
-    (volley || plateGuard) &&
+    (volley ||
+      plateGuard ||
+      (longGuard && !attachments?.some(({ profile }) => profile === "shuriken"))) &&
     body === "female" &&
     ((plate && skirt && !hair) ||
       (plate &&
@@ -1945,6 +1954,17 @@ export const fitsCombatOutfit = (
     !left &&
     !right &&
     (plate || (leather && skirt && helmet === "hood-horned"));
+  // Keep the coil on the outer left strap behind the forearm guard.
+  const outerCoil =
+    longGuard &&
+    parts.includes("kitsune-armor") &&
+    left === "whip" &&
+    mirror &&
+    !shield &&
+    !crown &&
+    !replica &&
+    !parts.includes("armarmour") &&
+    (right === "sword" || right === "axe" || right === "bow");
   if (!volley && body === "female") {
     // The front locks tuck behind the mirror. With both cuffs raised,
     // the left shoulder needs to stay free of straps.
@@ -1972,7 +1992,7 @@ export const fitsCombatOutfit = (
     if (right === "bow") {
       if (left === "sword" && (!tucked || belted || shield || !shirt || armoured))
         return false;
-      if (left === "whip" && !plateGuard) return false;
+      if (left === "whip" && !plateGuard && !outerCoil) return false;
     }
   }
   // The miniature stays on the belt when its full-size counterpart is dropped.
@@ -2120,7 +2140,8 @@ export const fitsCombatOutfit = (
       right === "sword" &&
       !crown &&
       !parts.includes("armarmour") &&
-      attachments?.some(({ profile }) => profile === "shuriken");
+      ((longGuard && !belted) ||
+        attachments?.some(({ profile }) => profile === "shuriken"));
     if (shield || mirror || (plate ? right !== "sword" : right && !crossover))
       return false;
   } else {
@@ -2153,6 +2174,7 @@ export const fitsCombatOutfit = (
         return false;
     } else if (helmet === "hood-horned" && (!plate || left || right)) return false;
   }
-  if (right && left && !fitsSheathPair(body, right, left, volley)) return false;
+  if (right && left && !outerCoil && !fitsSheathPair(body, right, left, volley))
+    return false;
   return motion === "combat" || belted;
 };

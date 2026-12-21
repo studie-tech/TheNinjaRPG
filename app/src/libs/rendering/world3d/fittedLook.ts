@@ -320,9 +320,27 @@ const loadFittedLook = async (
     const mirrorGuard =
       guardLocks &&
       attachments?.some(({ profile }) => profile === "weapon-f08fab6aa1") &&
-      attachments.some(({ profile }) => profile === "shield" || profile === "bow");
+      attachments.some(
+        ({ profile }) =>
+          profile === "shield" ||
+          profile === "bow" ||
+          (profile === "whip" && slots.includes("kitsune-armor")),
+      );
+    // A wavy fringe hangs over the mask on the high collar.
+    const maskedWaves =
+      combatHeight &&
+      guarding &&
+      baseMotion === "travel" &&
+      !patrol &&
+      !drawn &&
+      body === "female" &&
+      choice?.profile === "hair-wavy" &&
+      slots.includes("kitsune-armor") &&
+      attachments?.some(({ profile }) => profile === "mask");
     const sweepCheeks =
-      mirrorGuard || (guardLocks && baseMotion === "travel" && !patrol && !drawn);
+      maskedWaves ||
+      mirrorGuard ||
+      (guardLocks && !patrol && !drawn && (baseMotion === "travel" || sheathed));
     for (const { style, asset } of locks) {
       const part = asset.scene.getObjectByName("Hair");
       if (
@@ -621,6 +639,18 @@ const loadFittedLook = async (
           socketItem.profile === "dagger"
         )
           item.mesh.position.z -= 0.002;
+
+        // Lift the left guard past the loose ends of long hair as the arms
+        // close. The string and the second curved blade use wider straps.
+        if (
+          guardLocks &&
+          socketItem.socket === "LeftStow" &&
+          socketItem.profile === "katana" &&
+          (!other || other === "sword")
+        ) {
+          item.mesh.position.y += 0.007;
+          item.mesh.position.x += 0.001;
+        }
 
         // Lift the hilt past the casting sleeve and clear the walking shield.
         if (
