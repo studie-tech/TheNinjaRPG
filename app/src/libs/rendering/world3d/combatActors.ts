@@ -361,6 +361,7 @@ const punchDepth = (
           duration > 0 ? (impact % duration) / duration : 0,
         ),
         lateral: guard.offset / 1000,
+        quickReturn: guard.quickReturn,
         front: 0,
         contact: 0,
         seconds: impact,
@@ -1938,6 +1939,7 @@ export const createWorldCombatActors = (options: {
                       id: other.user.userId,
                       seconds: pose.seconds,
                       recoil: pose.recoil,
+                      quickReturn: pose.quickReturn,
                     };
                   if (pose?.stance)
                     advanceLimit = Math.min(
@@ -2055,11 +2057,12 @@ export const createWorldCombatActors = (options: {
         } else if (acting && cue && record.approach && !frame.reducedMotion) {
           const progress = elapsedMs / duration,
             impact = timing.impact ?? 0.5,
-            // Reserve the initial windup for the weapon and pull clear of the target after contact.
+            // Pull back faster when the guard's blades swing across the fist.
+            recoveryPower = timing.defender?.quickReturn ? 2 : 1.25,
             phase =
               progress < impact
                 ? (progress / impact) ** 1.25
-                : ((1 - progress) / (1 - impact)) ** 1.25,
+                : ((1 - progress) / (1 - impact)) ** recoveryPower,
             share = phase * phase * (3 - 2 * phase);
           art.position.copy(record.approach).multiplyScalar(share);
         }
@@ -2575,7 +2578,12 @@ type Fighter = {
     impact?: number;
     contactAt?: number;
     flight?: { target: Vector3; duration: number };
-    defender?: { id: string; seconds: number; recoil?: PunchRecoil };
+    defender?: {
+      id: string;
+      seconds: number;
+      recoil?: PunchRecoil;
+      quickReturn?: boolean;
+    };
   };
   contactPose?: { at: number; seconds: number; recoil?: PunchRecoil };
   release?: { effectId: string; position: Vector3 };

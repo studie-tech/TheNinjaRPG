@@ -1698,6 +1698,8 @@ it("uses the custom rig's reach for each melee cue and leaves stationary actors 
   expect(record.art.position.x).toBeGreaterThan(0);
 });
 
+const courierAvatar =
+  "https://ui0arpl8sm.ufs.sh/f/ai-sprite-20261018-gocAYWKP6NwO3YXFHfPV_-main-60ab311f15ee.webp";
 const wardenAvatar =
   "https://ui0arpl8sm.ufs.sh/f/ai-sprite-20261019-v3-texZaFi42S3EvJZBwQ8cd-main-eded2d557ed1.webp";
 const golemAvatar =
@@ -1706,6 +1708,8 @@ const totemAvatar =
   "https://ui0arpl8sm.ufs.sh/f/ai-sprite-20261018-FrcrpaFGmQ1HTrZnAgpxI-main-61c4db5fba5b.webp";
 
 it.each([
+  ["male", 1.075, 1, 2, courierAvatar, 0.358, 0],
+  ["female", 1.008, 2, 1, courierAvatar, 0.358, 0.5],
   ["male", 1.24, 1, 2, wardenAvatar, 0.018, 0],
   ["female", 1.219, 2, 1, wardenAvatar, 0.018, 0],
   // Impact halfway between the first two samples and across the loop boundary.
@@ -1739,7 +1743,7 @@ it.each([
       guardDistance: () => 1.25,
       contact: () => 0.525,
     });
-    if (avatar === wardenAvatar)
+    if (avatar === wardenAvatar || avatar === courierAvatar)
       Object.assign(b.visual!.motion!, { humanBody: "male" });
     b.phase = 1 - 0.625 + cycle;
     const origin = a.root.position.clone();
@@ -1759,6 +1763,12 @@ it.each([
     const gap = b.root.position.clone().sub(origin).sub(a.art.position);
     expect(gap.dot(forward)).toBeCloseTo(separation * a.art.scale.x, 5);
     expect(a.art.position.dot(right)).toBeCloseTo(offset * a.art.scale.x, 5);
+    const reach = a.art.position.length();
+    f.update(744);
+    // One quarter into recovery, the jab must clear the blades as they swing back.
+    const ratio = a.art.position.length() / reach;
+    if (avatar === courierAvatar) expect(ratio).toBeLessThan(0.6);
+    else expect(ratio).toBeGreaterThan(0.75);
     f.update(1500);
     expect(a.root.position.equals(origin)).toBe(true);
     expect(a.art.position.length()).toBe(0);

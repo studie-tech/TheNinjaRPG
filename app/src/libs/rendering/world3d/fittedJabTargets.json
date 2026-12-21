@@ -1181,6 +1181,19 @@
       "female": [
         1219
       ]
+    },
+    {
+      "outfits": [
+        "male|body:body|head:head-hard|legs:pants|feet:sandals|CHEST:tunic-26461ceca3|LEGS:trousers-dc67cb83f6|FEET:shoes-eee79e3fc1|HEAD:headwear-85d99e4047|NECKLACE:scarf|HAND:gloves|HAND_1:paired-katana|BELT:belt|MASK:mask"
+      ],
+      "offset": 358,
+      "male": [
+        1075
+      ],
+      "female": [
+        1008
+      ],
+      "quickReturn": true
     }
   ]
 }
