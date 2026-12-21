@@ -314,6 +314,22 @@ it("uses the player jab against a single-hex guard without changing the defender
     avatar:
       "https://ui0arpl8sm.ufs.sh/f/ai-sprite-20261019-v3-texZaFi42S3EvJZBwQ8cd-main-eded2d557ed1.webp",
   };
+  const courier = {
+    ...guard,
+    avatar:
+      "https://ui0arpl8sm.ufs.sh/f/ai-sprite-20261018-gocAYWKP6NwO3YXFHfPV_-main-60ab311f15ee.webp",
+  };
+  const kit = resolveNpcOutfit(courier)!.appearance;
+  expect(eligible(courier)).toEqual([true, true]);
+  expect(
+    eligible({
+      ...courier,
+      spriteAppearance: {
+        ...kit,
+        layers: kit.layers.filter((layer) => layer.slot !== "NECKLACE"),
+      },
+    }),
+  ).toEqual([false, false]);
   const spear = resolveNpcOutfit(warden)!.appearance;
   const shifted = (mirror: boolean) => ({
     ...warden,
