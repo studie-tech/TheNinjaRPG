@@ -1435,6 +1435,55 @@ const fieldGuards: [string, CarrierFit][] = [
 const bladeGuards: [string, CarrierFit][] = [
   fieldGuard(
     [
+      "loose-training-trousers",
+      "boots",
+      "tunic-43ca6c36b9",
+      "neck-wrap",
+      "bound-shin-guards",
+      "ragged-guard-sash",
+      "wrapped-forearm-plates",
+      "fingerless-gloves",
+    ],
+    null,
+    ["conical-travel-hat", "mask"],
+    scarfKatana,
+  ),
+  fieldGuard(
+    [
+      "loose-training-trousers",
+      "boots",
+      "edged-field-coat",
+      "neck-wrap",
+      "bound-shin-guards",
+      "wrapped-forearm-plates",
+      "fingerless-gloves",
+    ],
+    null,
+    ["hood", "smooth-face-mask"],
+    kit("RightStow:dagger", "Spine2:long-field-scarf"),
+  ),
+  fieldGuard(
+    ["loose-field-trousers", "boots", "long-sleeved-field-wrap", "neck-wrap", "gloves"],
+    null,
+    ["field-cowl", "mask"],
+    scarfSword,
+  ),
+  fieldGuard(
+    [
+      "loose-training-trousers",
+      "legarmour",
+      "footarmour",
+      "close-segmented-armour",
+      "lacquer-pauldrons",
+      "ragged-guard-sash",
+      "fingerless-gloves",
+    ],
+    null,
+    ["headwear-85d99e4047"],
+    kit("RightStow:sword"),
+  ),
+  fieldGuard(
+    [
       "shoes-eee79e3fc1",
       "panelled-field-trousers",
       "belt",

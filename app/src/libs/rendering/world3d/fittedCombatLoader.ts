@@ -469,6 +469,9 @@ export const fitsBladePair = (
 // These uniforms use fitted boots or sandals specific to their coat.
 // Check the complete assembly after the layers and sockets resolve.
 export const isBladeUniform = (profile: string) =>
+  profile === "long-sleeved-field-wrap" ||
+  profile === "edged-field-coat" ||
+  profile === "close-segmented-armour" ||
   profile === "tunic-26461ceca3" ||
   profile === "water-wrap-tunic" ||
   profile === "tunic-43ca6c36b9" ||
@@ -592,6 +595,7 @@ export const primaryBlade = (
     if (
       !spare &&
       (grip.profile === "paired-katana" ||
+        grip.profile === "sword" ||
         grip.profile === "katana" ||
         grip.profile === "dagger")
     )

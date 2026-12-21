@@ -199,6 +199,10 @@ const fieldUniforms = new Set([
   "male|body:body|head:head-hard|legs:loose-training-trousers|feet:open-toe-training-sandals|HAND:fingerless-gloves|HEAD:rounded-hood|FACE:mask|CHEST:spiral-scout-wrap|FOREARMS:wrapped-forearm-plates|SHINS:bound-shin-guards|NECKLACE:scarf",
 ]);
 const encounterUniforms = new Set([
+  "male|body:body|head:head-hard|legs:loose-training-trousers|feet:boots|HAND:fingerless-gloves|HEAD:conical-travel-hat|FACE:mask|CHEST:tunic-43ca6c36b9|SASH:ragged-guard-sash|NECK:neck-wrap|SCARF:long-field-scarf|FOREARMS:wrapped-forearm-plates|SHINS:bound-shin-guards|HAND_1:katana",
+  "male|body:body|head:head-hard|legs:loose-training-trousers|feet:boots|HAND:fingerless-gloves|HEAD:hood|FACE:smooth-face-mask|CHEST:edged-field-coat|NECK:neck-wrap|SCARF:long-field-scarf|FOREARMS:wrapped-forearm-plates|SHINS:bound-shin-guards|HAND_1:dagger",
+  "male|body:body|head:head-hard|legs:loose-field-trousers|feet:boots|CHEST:long-sleeved-field-wrap|HEAD:rounded-hood|FACE:mask|NECK:neck-wrap|HANDS:gloves|BACK:long-field-scarf|HAND_1:sword",
+  "male|body:body|head:head-hard|legs:loose-training-trousers|feet:footarmour|HAND:fingerless-gloves|HEAD:headwear-85d99e4047|CHEST:close-segmented-armour|SHOULDERS:field-shoulder-guards|SHINS:legarmour|SASH:ragged-guard-sash|HAND_1:sword",
   "male|body:body|head:head-hard|legs:pants|feet:sandals|CHEST:tunic-26461ceca3|LEGS:trousers-dc67cb83f6|FEET:shoes-eee79e3fc1|HEAD:headwear-85d99e4047|NECKLACE:scarf|HAND:gloves|HAND_1:paired-katana|BELT:belt|MASK:mask",
   "male|body:body|head:head-soft|hair:hair-ponytail|legs:field-wrap-trousers|feet:boots|CHEST:sleeved-segmented-cuirass|SHOULDERS:left-lapped-pauldron|FOREARMS:armarmour|NECK:long-field-scarf|BACK:ragged-serpent-cloak|HAND_1:katana|FACE:mask",
   "male|body:body|head:head-hard|legs:loose-training-trousers|feet:footarmour|HAND:gloves|CHEST:plate|SHOULDERS:field-shoulder-guards|FOREARMS:armarmour|SHINS:legarmour|hair:hair-windswept|FACE:smooth-face-mask|NECK:long-field-scarf|BACK:ragged-serpent-cloak|SASH:ragged-guard-sash|HAND_1:katana|HEAD:crown",
