@@ -134,9 +134,11 @@ const publicLogChanges = (
   const actor = alias(userData, "logSearchActor");
   const changes = sql`${log.changes}`;
   // Self-entry exemptions use exact stored IDs, matching response redaction.
+  const text = sql`CAST(${changes} AS CHAR CHARACTER SET utf8mb4)`;
   const redacted = redactJsonIdentity(
-    redactJsonIdentity(sql`CAST(${changes} AS CHAR CHARACTER SET utf8mb4)`, log.userId),
+    redactJsonIdentity(text, log.userId, text),
     actor.username,
+    text,
   );
   return sql`COALESCE((
     ${client
@@ -160,19 +162,25 @@ const publicLogChanges = (
  * match immediately after an identity ending in an encoded non-word character.
  * ICU quoting keeps stored identities literal, including embedded \Q/\E sequences.
  */
-const redactJsonIdentity = (changes: SQL, identity: SQLWrapper) => {
+const redactJsonIdentity = (changes: SQL, identity: SQLWrapper, source: SQL) => {
   const before = String.raw`(?:(?<![\\${ACTION_LOG_ACTOR_CHARACTERS}])|((?:(?<!\\)|\G)(?:\\\\)*?(?:\\\\|\\(?:[bfnrt]|u00[01][0-9a-fA-F]))))`;
   const start = sql`CASE WHEN REGEXP_LIKE(RIGHT(${identity}, 1),
     ${`[${ACTION_LOG_ACTOR_CHARACTERS}]`}, 'c') THEN ${before}
     ELSE ${String.raw`(?:\G|${before})`} END`;
   const after = `(?![${ACTION_LOG_ACTOR_CHARACTERS}])`;
+  const escaped = sql`SUBSTRING(JSON_QUOTE(${identity}), 2, CHAR_LENGTH(JSON_QUOTE(${identity})) - 2)`;
   const quoted = sql`CONCAT(${String.raw`\Q`}, REPLACE(
-    SUBSTRING(JSON_QUOTE(${identity}), 2, CHAR_LENGTH(JSON_QUOTE(${identity})) - 2),
+    ${escaped},
     ${String.raw`\E`}, ${String.raw`\E\\E\Q`}
   ), ${String.raw`\E`})`;
-  return sql`REGEXP_REPLACE(${changes}, CASE WHEN CHAR_LENGTH(${identity}) = 0
-    THEN '(?!)' ELSE CONCAT(${start}, ${quoted}, ${after}) END,
-    ${`$1${REDACTED_ACTOR}`}, 1, 0, 'c')`;
+  // The pattern always contains the escaped identity literally (case-sensitive). Skip the
+  // regex when the original text lacks it: ICU's step limit (errno 3699) is exceeded on
+  // multi-megabyte asset logs. Replacing one identity with the placeholder cannot create
+  // the other, so checking the original text is exact for both passes.
+  return sql`CASE WHEN CHAR_LENGTH(${identity}) = 0
+    OR LOCATE(CAST(${escaped} AS BINARY), CAST(${source} AS BINARY)) = 0
+    THEN ${changes} ELSE REGEXP_REPLACE(${changes}, CONCAT(${start}, ${quoted}, ${after}),
+    ${`$1${REDACTED_ACTOR}`}, 1, 0, 'c') END`;
 };
 
 /** Build the `bloodline` listing for `getContentChanges`, selecting only `id` and `name`, using predicates on `id`. */
