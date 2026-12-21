@@ -1,8 +1,10 @@
 import { MathUtils } from "three";
+import { clearsRaisedArm } from "@/libs/rendering/world3d/fittedCombatLoader";
 import steps from "@/libs/rendering/world3d/fittedKickSteps.json";
 import { sampleGuardSpacing } from "@/libs/rendering/world3d/guardSpacing";
 import type { CharacterModelDetail } from "@/validators/characterModel";
 import type { CharacterBody, SpriteAppearance } from "@/validators/characterSprites";
+import { hairStyleProfiles } from "@/validators/register";
 
 export const kickContact = 146 / 240;
 export const kickLength = 1.5;
@@ -40,7 +42,10 @@ const fieldLayers = new Map<string, readonly string[]>([
       "head-round",
     ],
   ],
-  ["hair", ["hair-short", "hair-long", "hair-ponytail"]],
+  [
+    "hair",
+    Object.values(hairStyleProfiles).filter((profile) => clearsRaisedArm({ profile })),
+  ],
   ["beard", ["beard-stubble", "beard-full", "beard-long"]],
   ["glasses", ["glasses"]],
   ["piercing", ["piercing"]],

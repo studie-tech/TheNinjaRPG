@@ -13,6 +13,7 @@ import blades from "@/libs/rendering/world3d/fittedBlades.json";
 import blocks from "@/libs/rendering/world3d/fittedBlocks.json";
 import { wornFittedParts } from "@/libs/rendering/world3d/fittedClothing";
 import {
+  clearsRaisedArm,
   crossesGuardStraps,
   volleyStraps,
 } from "@/libs/rendering/world3d/fittedCombatLoader";
@@ -25,7 +26,6 @@ import { fitEquipment } from "@/libs/rendering/world3d/fittedEquipment";
 import { wornFittedFace } from "@/libs/rendering/world3d/fittedFace";
 import falls from "@/libs/rendering/world3d/fittedFalls.json";
 import {
-  clearsRaisedArm,
   type FittedWardrobe,
   fitsCombatOutfit,
   fitsEncounterStance,

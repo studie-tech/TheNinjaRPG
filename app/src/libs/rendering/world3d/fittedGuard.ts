@@ -3,6 +3,7 @@ import type { FittedPart } from "@/libs/rendering/world3d/fittedClothing";
 import { wearsFittedCloak } from "@/libs/rendering/world3d/fittedClothing";
 import {
   clearsGuardStraps,
+  clearsRaisedArm,
   crossesGuardStraps,
   duelistCoats,
   fitsBladePair,
@@ -942,16 +943,6 @@ const recoilKits = new Set([
 ]);
 
 export type FittedWardrobe = Pick<FittedLook, "body" | "parts" | "hair">;
-
-// These locks fall across the upper arm as it comes back towards the chest.
-export const clearsRaisedArm = (hair: FittedWardrobe["hair"]) =>
-  !hair ||
-  ![
-    "hairstyle-0f0698794a",
-    "hairstyle-9ccd189326",
-    "hairstyle-484f0b39fa",
-    "peach-spirit",
-  ].includes(hair.profile);
 
 export const gatherVolleyHair = (
   body: FittedWardrobe["body"],

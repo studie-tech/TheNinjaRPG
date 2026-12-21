@@ -3729,6 +3729,24 @@ it.each(lowGuards)("retains the %s kick in live and replay", (profile, avatar) =
     expect(
       replayFighterActions([start, hit, start, hit]).get(user.userId)?.kick,
     ).toEqual(kick);
+    for (const style of [
+      "Messy Hair",
+      "Loose Locs",
+      "Swept Back Waves",
+      "Waist Length Hair",
+    ]) {
+      const styled = {
+        ...user,
+        spriteAppearance: resolveSpriteAppearance({ gender, attributes: [style] }),
+      };
+      const expected = style === "Messy Hair" ? kick : undefined;
+      const ready = frame(styled, target);
+      const strike = frame({ ...styled, spriteAction: cue("punch") }, target);
+      expect(liveKickPlan(styled, [styled, target])?.kick).toEqual(expected);
+      expect(replayFighterActions([ready, strike]).get(styled.userId)?.kick).toEqual(
+        expected,
+      );
+    }
     const invalid = [
       { ...target, isSummon: true },
       { ...target, risesAgain: true },

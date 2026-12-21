@@ -9,6 +9,16 @@ import type {
   SpriteAppearance,
 } from "@/validators/characterSprites";
 
+// These locks fall across the upper arm as it comes back towards the chest.
+export const clearsRaisedArm = (hair: { profile: string } | undefined | null) =>
+  !hair ||
+  ![
+    "hairstyle-0f0698794a",
+    "hairstyle-9ccd189326",
+    "hairstyle-484f0b39fa",
+    "peach-spirit",
+  ].includes(hair.profile);
+
 /** Carried items that rest flat after the back strap releases. */
 export const isFlatCarry = (profile: string) =>
   profile === "bow" ||
