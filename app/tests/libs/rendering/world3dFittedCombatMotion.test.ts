@@ -730,7 +730,7 @@ it("keeps the throwing grip on the moving fingers, then restores the belt on see
 });
 
 it("lands back frames on their broad face and restores the socket when seeking", () => {
-  for (const gear of ["maleFrame", "femaleFrame"] as const) {
+  for (const gear of ["maleFrame", "femaleFrame", "femaleFan"] as const) {
     const back = new Bone();
     back.rotation.x = 0.2;
     back.position.y = 0.85;
@@ -758,6 +758,12 @@ it("lands back frames on their broad face and restores the socket when seeking",
       frame.getVertexPosition(1, new Vector3()).applyMatrix4(frame.matrixWorld).y,
     ).toBeGreaterThan(0);
     const moving = sample(gear === "maleFrame" ? 0.54 : 0.33);
+    if (gear === "femaleFan") {
+      pose(0, new Matrix4(), -0.1);
+      const baseline = bindSocketFall(frame, "femaleFrame", 1.8);
+      baseline(0.33, new Matrix4(), -0.1);
+      expect(moving.elements[13]).toBeGreaterThan(frame.position.y + 0.07);
+    }
     expect(moving).not.toEqual(rest);
     expect(moving).not.toEqual(down);
     expect(sample(0)).toEqual(rest);

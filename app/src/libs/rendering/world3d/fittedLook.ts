@@ -376,7 +376,9 @@ const loadFittedLook = async (
       !patrol &&
       !crowdWeapon &&
       wearsGuardSleeves(body, slots);
-    // Gather the long ends before the bracing wrist comes past the cheek.
+    // The fan pins the upper locks clear of the cheek. Leave the length
+    // below it to trail the head turn as the opposite wrist comes up.
+    const pinnedLocks = sleeves && choice?.profile === "hair-flowing";
     const gatherLocks =
       sleeves ||
       (drawn?.profile === "katana" &&
@@ -416,11 +418,13 @@ const loadFittedLook = async (
           style === choice
             ? swordLocks
               ? "highTie"
-              : gatherLocks
-                ? "gathered"
-                : sweepCheeks
-                  ? "cheekGuard"
-                  : tuck
+              : pinnedLocks
+                ? "tucked"
+                : gatherLocks
+                  ? "gathered"
+                  : sweepCheeks
+                    ? "cheekGuard"
+                    : tuck
             : undefined,
         ),
       );
@@ -662,20 +666,29 @@ const loadFittedLook = async (
         );
       }
       if (sleeves && combatHeight) {
-        // Seat the fan above the casting shoulder, below the raised hand.
+        // Turn the pin toward the temple between the two casting hands.
         // Both ornaments tip off their mount as the wearer rolls backward.
         if (socketItem.profile === "echo-fan") {
-          item.mesh.scale.multiplyScalar(0.86);
-          item.mesh.position.y += 0.034;
-          item.mesh.position.z -= 0.014;
-          item.mesh.rotateX(0.36);
+          item.mesh.position.y += 0.05;
+          item.mesh.position.z -= 0.018;
+          item.mesh.position.x += 0.072;
+          item.mesh.rotateY(-0.702);
+          item.mesh.rotateX(0.471);
+          item.mesh.rotateZ(0.168);
+          item.mesh.scale.multiplyScalar(0.959);
         } else if (socketItem.profile === "radiant-wheel") {
           item.mesh.position.y += 0.07;
           item.mesh.position.z -= 0.042;
         } else if (socketItem.profile === "ceremonial-lantern")
           item.mesh.position.z += 0.012;
         if (socketItem.profile === "echo-fan" || socketItem.profile === "radiant-wheel")
-          releases.push(bindSocketFall(item.mesh, "femaleFrame", combatHeight));
+          releases.push(
+            bindSocketFall(
+              item.mesh,
+              socketItem.profile === "echo-fan" ? "femaleFan" : "femaleFrame",
+              combatHeight,
+            ),
+          );
       }
       if (watch && socketItem.profile === "headwear-1937fffde3") {
         // Raise the rim above the blocking wrist and keep the rear clear of the sleeve.
