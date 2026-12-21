@@ -389,7 +389,7 @@ import {
   settleDueTimedQueues,
   settleJutsuTrainingQueue,
 } from "@/server/utils/userQueue";
-import { getRandomElement } from "@/utils/array";
+import { chunkArray, getRandomElement } from "@/utils/array";
 import { calculateContentDiff } from "@/utils/diff";
 import {
   canAwardExperience,
@@ -3005,8 +3005,21 @@ export const applyUserContentChanges = async (props: {
     skippedRemovals += rows.length - result.rowsAffected;
     return result;
   };
-  // One affected-row count per tracked copy distinguishes partial removals when edits overlap.
-  // Keep the remaining stacks in a single delete and preserve the AI loadout path.
+  // Each tracked stack needs its own affected-row count when edits overlap.
+  const removeTracked = async (row: (typeof tracked)[number]) => {
+    const result = await removeReviewed([row]);
+    if (result.rowsAffected === 1 && row.quantity) {
+      history.push({
+        ...staff,
+        itemId: row.itemId,
+        referenceId: row.id,
+        kind: "DELETE",
+        quantity: Math.abs(row.quantity),
+      });
+    }
+  };
+  // An editor can clear the entire inventory. Start the first batch with the other writes.
+  const [firstBatch = [], ...remainingBatches] = chunkArray(tracked, 10);
   const writes = await Promise.allSettled([
     insertedItemIds.length
       ? insertUserItemForApplyUserContentChanges(client, insertedItemIds, userId)
@@ -3021,19 +3034,11 @@ export const applyUserContentChanges = async (props: {
       ? deleteUserItemForApplyUserContentChanges(client, userId, deletedItemIds)
       : undefined,
     untracked.length ? removeReviewed(untracked) : undefined,
-    ...tracked.map(async (row) => {
-      const result = await removeReviewed([row]);
-      if (result.rowsAffected === 1 && row.quantity) {
-        history.push({
-          ...staff,
-          itemId: row.itemId,
-          referenceId: row.id,
-          kind: "DELETE",
-          quantity: Math.abs(row.quantity),
-        });
-      }
-    }),
+    ...firstBatch.map(removeTracked),
   ]);
+  for (const batch of remainingBatches) {
+    writes.push(...(await Promise.allSettled(batch.map(removeTracked))));
+  }
   const [inserted] = writes;
   if (
     inserted.status === "fulfilled" &&
