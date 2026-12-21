@@ -3306,6 +3306,55 @@ it.each([
   },
 );
 
+it("waits for the raised guard to clear the forearm before closing for the jab", async () => {
+  const look = fitted.fittedAppearance(resolveSpriteAppearance({}), { designs: {} });
+  vi.spyOn(fitted, "readFittedAppearance").mockResolvedValue(look);
+  vi.spyOn(caster, "createFittedCombatMotion").mockImplementation(
+    async ({ signal }) => ({
+      ...makeMotion(signal),
+      contact: () => 0.45,
+      humanBody: "male" as const,
+      punchContact: { x: -0.142, y: 0.97, z: 1.069 },
+      guardDistance: () => 1.25,
+      finishPoseBlend: vi.fn(),
+    }),
+  );
+  const f = fixture({ pixels: 185, ceiling: "full" }, 8, 8, "live");
+  const guard = f.user("horror", {
+    longitude: 2,
+    direction: "right",
+    isAi: true,
+    isOriginal: true,
+    spriteAppearance: undefined,
+    avatar:
+      "https://ui0arpl8sm.ufs.sh/f/ai-sprite-20261019-v3-AQi-bHJ-5tHXtxrnc0P9E-main-c26f9dc4befc.webp",
+  });
+  const player = f.user("player");
+  f.snapshot.battle.usersState = [player, guard];
+  f.actors.sync(f.snapshot, true);
+  await f.actors.ready();
+  f.actors.snap(true);
+  f.update(0);
+  const actor = f.actors.records.get("player")!;
+  f.snapshot.battle.usersState = [
+    {
+      ...player,
+      spriteAction: { id: "jab", longitude: 2, latitude: 2, animation: "punch" },
+    },
+    guard,
+  ];
+  f.actors.sync(f.snapshot);
+  f.update(100);
+  expect(actor.timing?.impact).toBeCloseTo(0.45);
+  const travel = actor.approach!.length();
+  expect(travel).toBeGreaterThan(0);
+  f.update(325);
+  expect(actor.art.position.length()).toBeLessThan(0.1 * travel);
+  f.actors.contact("player", "jab", 550);
+  f.update(550);
+  expect(actor.art.position.length()).toBeCloseTo(travel);
+});
+
 it("plans a follow-up jab against the recovering guard and keeps the loaded detail until impact", async () => {
   const look = fitted.fittedAppearance(resolveSpriteAppearance({}), { designs: {} });
   vi.spyOn(fitted, "readFittedAppearance").mockResolvedValue(look);

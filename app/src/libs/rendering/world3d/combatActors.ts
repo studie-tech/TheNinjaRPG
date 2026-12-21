@@ -380,6 +380,7 @@ const punchDepth = (
           duration > 0 ? (impact % duration) / duration : 0,
         ),
         lateral: guard.offset / 1000,
+        approachPower: guard.approachPower,
         quickReturn: guard.quickReturn,
         front: 0,
         contact: 0,
@@ -2154,6 +2155,7 @@ export const createWorldCombatActors = (options: {
                         motion.guardDistance && !other.visual?.motion?.humanBody
                           ? "guard"
                           : pose.recoil,
+                      approachPower: pose.approachPower,
                       recoveryPower: pose.quickReturn ? 2 : undefined,
                     };
                   if (pose?.stance)
