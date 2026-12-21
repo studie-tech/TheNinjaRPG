@@ -108,11 +108,7 @@ import {
 } from "@/server/utils/userQueue";
 import { getQueueTotalCapacity } from "@/utils/paypal";
 import { canChangeContent } from "@/utils/permissions";
-import {
-  formatSecondsToTimeDisplay,
-  getNextUserSnapshotAt,
-  getSecondPrecisionDate,
-} from "@/utils/time";
+import { formatSecondsToTimeDisplay, getNextUserSnapshotAt } from "@/utils/time";
 import { countBoostingShrines, getShrineBoost } from "@/utils/village";
 import {
   type CraftingQueueMaterial,
@@ -163,8 +159,7 @@ export const occupationRouter = createTRPCRouter({
       // Query
       const user = await fetchUser(ctx.drizzle, ctx.userId);
 
-      // Preserve the second precision of NOW() while returning the exact timestamp written.
-      const occupationSignupAt = getSecondPrecisionDate();
+      const occupationSignupAt = new Date();
       if (
         user.occupation &&
         user.occupation !== input.occupation &&
