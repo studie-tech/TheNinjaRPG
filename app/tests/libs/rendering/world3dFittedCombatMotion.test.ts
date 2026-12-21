@@ -726,6 +726,8 @@ it("folds the scarf from its neckline without accumulating drift on seek", () =>
 for (const [body, profile, cue, contactFrame, separation] of [
   ["male", "streamered-leaf-spear", "slash", 70, 1.26],
   ["male", "spear", "slash", 69, 1.28],
+  ["male", "paired-daggers", "slash", 82, 1.106],
+  ["female", "paired-daggers", "slash", 82, 1.023],
   ["male", "fan", "slash", 63, 1.024],
   ["female", "fan", "slash", 61, 1.108],
   ["male", "sickle", "slash", 62, 1.044],
@@ -742,7 +744,8 @@ for (const [body, profile, cue, contactFrame, separation] of [
 ] as const) {
   it(`keeps the ${body} ${profile} grip through guard, ${cue} and replay seeks`, async () => {
     const { model, load, options, hips } = fixture();
-    const sword = profile !== "dagger";
+    const paired = profile === "paired-daggers";
+    const sword = profile !== "dagger" && !paired;
     const watchSpear = profile === "streamered-leaf-spear";
     const spear = watchSpear || profile === "spear";
     const katana = profile === "katana";
@@ -754,23 +757,26 @@ for (const [body, profile, cue, contactFrame, separation] of [
     ]);
     model.animations.push(strike);
     const fingers: Bone[] = [];
-    for (const digit of ["Index", "Middle", "Ring", "Pinky", "Thumb"]) {
-      for (let joint = 1; joint <= 3; joint++) {
-        const finger = new Bone();
-        finger.name = `RightHand${digit}${joint}`;
-        model.scene.add(finger);
-        fingers.push(finger);
-        for (const clip of model.animations) {
-          clip.tracks.push(
-            new QuaternionKeyframeTrack(
-              `${finger.name}.quaternion`,
-              [0],
-              clip === strike ? [0.6, 0, 0, 0.8] : [0, 0, 0, 1],
-            ),
-          );
+    for (const side of paired ? ["Right", "Left"] : ["Right"])
+      for (const digit of ["Index", "Middle", "Ring", "Pinky", "Thumb"]) {
+        for (let joint = 1; joint <= 3; joint++) {
+          const finger = new Bone();
+          finger.name = `${side}Hand${digit}${joint}`;
+          model.scene.add(finger);
+          fingers.push(finger);
+          for (const clip of model.animations) {
+            clip.tracks.push(
+              new QuaternionKeyframeTrack(
+                `${finger.name}.quaternion`,
+                [0],
+                (side === "Right" ? clip === strike : clip.name === "Punch")
+                  ? [0.6, 0, 0, 0.8]
+                  : [0, 0, 0, 1],
+              ),
+            );
+          }
         }
       }
-    }
     const primary = {
       socket: "RightStow",
       profile,
@@ -785,19 +791,30 @@ for (const [body, profile, cue, contactFrame, separation] of [
     hips.add(hand);
     model.skeleton.bones.push(hand);
     const weapon = new Mesh();
-    weapon.name = watchSpear
-      ? "StreameredLeafSpear"
-      : profile[0]!.toUpperCase() + profile.slice(1);
+    weapon.name = paired
+      ? "PairedDaggers"
+      : watchSpear
+        ? "StreameredLeafSpear"
+        : profile[0]!.toUpperCase() + profile.slice(1);
     weapon.geometry.setAttribute(
       "position",
       new Float32BufferAttribute([0, 0, 0.01, 0, 0, -0.01], 3),
     );
     weapon.position.set(0.01, 0.02, 0.03);
     hand.add(weapon);
+    const guardBlade = paired ? weapon.clone() : undefined;
+    if (guardBlade) {
+      const other = new Bone();
+      other.name = "LeftHand";
+      other.position.set(-0.4, 0.6, 0);
+      other.add(guardBlade);
+      hips.add(other);
+      model.skeleton.bones.push(other);
+    }
     const grip = weapon.position.clone();
-    const fallsOver = body === "male";
+    const fallsOver = body === "male" || paired;
     const cues = new Set<"slash" | "thrust" | "hurt" | "die" | "spellcast">([cue]);
-    const casts = !spear && !sickle && !fan;
+    const casts = !spear && !sickle && !fan && !paired;
     if (casts) cues.add("spellcast");
     if (fallsOver) cues.add("die");
     const recoil =
@@ -811,11 +828,13 @@ for (const [body, profile, cue, contactFrame, separation] of [
             secondary: "gold",
           } as const,
         ]
-      : axe || sickle || fan || spear || katana
-        ? [{ ...primary, socket: "LeftStow", profile: "sword" } as const]
-        : [];
+      : paired && body === "female"
+        ? [{ ...primary, socket: "LeftStow", profile: "fan" } as const]
+        : axe || sickle || fan || spear || katana || paired
+          ? [{ ...primary, socket: "LeftStow", profile: "sword" } as const]
+          : [];
     if (recoil) cues.add("hurt");
-    if (body === "female" && !sword && cue === "slash") cues.add("thrust");
+    if (!paired && body === "female" && !sword && cue === "slash") cues.add("thrust");
     const actor = await createFittedCombatMotion({
       ...options,
       look: {
@@ -831,10 +850,14 @@ for (const [body, profile, cue, contactFrame, separation] of [
       expect(prepared?.actionClips).toEqual([
         actions[body],
         blades[body],
+        ...(paired ? [punches[body]] : []),
         ...(recoil || fallsOver ? [falls[body]] : []),
       ]);
       expect(prepared?.attachments).toEqual([
         { ...primary, socket: "RightHand" },
+        ...(paired
+          ? [{ ...primary, profile: "paired-daggers", socket: "LeftHand" } as const]
+          : []),
         ...spare,
         belt,
       ]);
@@ -862,19 +885,23 @@ for (const [body, profile, cue, contactFrame, separation] of [
       }
       expect(actor.bladeDistance?.("male")).toBe(separation);
       expect(actor.bladeDistance?.("female")).toBe(
-        watchSpear
-          ? 1.23
-          : axe
-            ? 0.971
-            : sickle
-              ? body === "male"
-                ? 0.918
-                : 0.894
-              : fan
+        paired
+          ? body === "male"
+            ? 1.1
+            : 1.02
+          : watchSpear
+            ? 1.23
+            : axe
+              ? 0.971
+              : sickle
                 ? body === "male"
-                  ? 0.943
-                  : 0.935
-                : separation,
+                  ? 0.918
+                  : 0.894
+                : fan
+                  ? body === "male"
+                    ? 0.943
+                    : 0.935
+                  : separation,
       );
       if (sickle || fan) {
         expect(actor.bladeDistance?.("male", 0.5)).toBeLessThan(separation);
@@ -902,6 +929,11 @@ for (const [body, profile, cue, contactFrame, separation] of [
           return weapon.matrixWorld.clone();
         };
         const end = land(actor.duration("die"));
+        if (guardBlade) {
+          const left = guardBlade.matrixWorld.elements;
+          expect(left[13]).toBeCloseTo(end.elements[13]!);
+          expect(Math.abs(left[12]! - end.elements[12]!)).toBeGreaterThan(0.1);
+        }
         expect(end.elements[13]).toBeCloseTo(4 + 0.01 * model.scene.scale.y);
         for (const finger of fingers) expect(finger.quaternion.x).toBeCloseTo(0);
         const midair = land(0.36);
@@ -909,6 +941,7 @@ for (const [body, profile, cue, contactFrame, separation] of [
         expect(land(1.5).elements[12]).toBeCloseTo(end.elements[12]);
         actor.render("combat", 0);
         expect(weapon.position.distanceTo(grip)).toBeLessThan(1e-6);
+        if (guardBlade) expect(guardBlade.position.distanceTo(grip)).toBeLessThan(1e-6);
         for (const finger of fingers) expect(finger.quaternion.x).toBeCloseTo(0.6);
         expect(land(0.36).elements).toEqual(midair.elements);
       }

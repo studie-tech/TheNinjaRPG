@@ -412,6 +412,7 @@ const battleSpares = {
     ["axe", ["sword", "dagger", "bow", "sickle", "whip"]],
     ["dagger", ["sword", "hachiwara", "bow", "axe", "paired-daggers", "fan", "whip"]],
     ["fan", ["sword", "whip", "katana", "dagger", "fan", "bow"]],
+    ["paired-daggers", ["axe", "sword", "sickle", "fan", "katana"]],
     ["spear", ["dagger", "sickle", "sword", "bow", "fan"]],
     ["katana", ["dagger", "sword", "katana", "bow", "whip", "club", "fan", "sickle"]],
     [
@@ -437,6 +438,7 @@ const battleSpares = {
   female: new Map<string, readonly string[]>([
     ["axe", ["sword"]],
     ["dagger", ["hachiwara"]],
+    ["paired-daggers", ["fan"]],
     ["fan", ["sword", "whip"]],
     ["katana", ["dagger", "sword", "katana", "bow"]],
     ["sickle", ["sword", "axe", "dagger"]],
@@ -624,6 +626,7 @@ export const primaryBlade = (
       ((grip.profile !== "katana" &&
         grip.profile !== "axe" &&
         (grip.profile !== "spear" || appearance.body !== "male") &&
+        grip.profile !== "paired-daggers" &&
         grip.profile !== "fan" &&
         grip.profile !== "sickle") ||
         scene !== "battle")) ||
@@ -681,12 +684,18 @@ export const outsideCut = (attacker: SpriteAppearance, guard: SpriteAppearance) 
 };
 
 type BattleBlade = NonNullable<ReturnType<typeof primaryBlade>>;
+// These grips have a measured approach only against a free-handed guard.
+const needsOpenGuard = (blade: BattleBlade) =>
+  blade === "spear" ||
+  blade === "paired-daggers" ||
+  blade === "fan" ||
+  blade === "sickle";
+
 const clearsSpare = (guard: SpriteAppearance, incoming: BattleBlade, drawn: boolean) =>
   guard.layers.every(({ slot, profile }) => {
     if (slot !== "HAND_2" || profile === "gloves" || profile === "armarmour")
       return true;
-    if (incoming === "spear" || incoming === "fan" || incoming === "sickle")
-      return false;
+    if (needsOpenGuard(incoming)) return false;
     if (incoming === "axe") {
       if (!drawn) return guard.body === "male";
       // The axe head passes through a high spare on the lower shoulder.
@@ -733,19 +742,14 @@ export const bladeGuardMode = (
   // The ordinary cuts pass above both forearms. Keep the low hook,
   // long spear and first draw clear of the rim and the shoulder strap.
   if (
-    (sheathed ||
-      incoming === "spear" ||
-      incoming === "fan" ||
-      incoming === "sickle" ||
-      incoming === "streamered-leaf-spear") &&
+    (sheathed || needsOpenGuard(incoming) || incoming === "streamered-leaf-spear") &&
     guard.layers.some(
       ({ profile }) => profile === "weapon-f08fab6aa1" || profile === "shield",
     )
   )
     return;
   if (!sheathed) return "counter";
-  if (incoming !== "spear" && incoming !== "fan" && incoming !== "sickle")
-    return "stowed";
+  if (!needsOpenGuard(incoming)) return "stowed";
 };
 
 const clearsDrawnGuard = (guard: SpriteAppearance, incoming: BattleBlade) =>
@@ -766,12 +770,8 @@ export const supportsBladeDuel = (
   return (
     !!opening &&
     !!reply &&
-    opening !== "spear" &&
-    reply !== "spear" &&
-    opening !== "fan" &&
-    reply !== "fan" &&
-    opening !== "sickle" &&
-    reply !== "sickle" &&
+    !needsOpenGuard(opening) &&
+    !needsOpenGuard(reply) &&
     opening !== "streamered-leaf-spear" &&
     reply !== "streamered-leaf-spear" &&
     clearsDrawnGuard(second, opening) &&

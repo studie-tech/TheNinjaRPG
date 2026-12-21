@@ -2217,25 +2217,32 @@ export const createWorldCombatActors = (options: {
             timing.contactAt === frame.now &&
             defender &&
             record.fitted?.bladeTargets?.get(defender.id) === "fitted" &&
-            user.spriteAppearance &&
-            primaryBlade(user.spriteAppearance, "battle") === "dagger"
+            user.spriteAppearance
           ) {
+            const blade = primaryBlade(user.spriteAppearance, "battle");
             const guard = records.get(defender.id);
-            // A queued counter can draw the other grip during recovery.
-            if (
-              guard?.visual?.motion?.bladeDistance ||
-              (options.fittedFighters === "live" &&
-                guard?.user.spriteAppearance &&
-                primaryBlade(guard.user.spriteAppearance, "battle"))
-            )
-              defender.recoveryPower = 2.4;
-            else if (
+            const highGuard =
               motion?.humanBody === "female" &&
-              guard?.visual?.motion?.humanBody === "male" &&
-              guard.reaction?.at === frame.now &&
-              guard.reaction.severity !== "crushing"
-            )
-              defender.recoveryPower = 2;
+              guard?.visual?.motion?.humanBody === "male";
+            // The paired grip angles the thrust across the leading fist.
+            // Withdraw before that fist returns to guard.
+            if (blade === "paired-daggers" && highGuard) defender.recoveryPower = 2.8;
+            else if (blade === "dagger") {
+              // A queued counter can draw the other grip during recovery.
+              if (
+                guard?.visual?.motion?.bladeDistance ||
+                (options.fittedFighters === "live" &&
+                  guard?.user.spriteAppearance &&
+                  primaryBlade(guard.user.spriteAppearance, "battle"))
+              )
+                defender.recoveryPower = 2.4;
+              else if (
+                highGuard &&
+                guard?.reaction?.at === frame.now &&
+                guard.reaction.severity !== "crushing"
+              )
+                defender.recoveryPower = 2;
+            }
           }
           const progress = elapsedMs / duration,
             impact = timing.impact ?? 0.5,

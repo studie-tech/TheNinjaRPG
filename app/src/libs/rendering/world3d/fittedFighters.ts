@@ -437,16 +437,7 @@ const bladeSpacing = (
   blade: PrimaryBlade,
   body: SpriteAppearance["body"],
 ) => {
-  if (
-    blade === "katana" ||
-    blade === "axe" ||
-    blade === "spear" ||
-    blade === "fan" ||
-    blade === "sickle" ||
-    blade === "ice-cleaver" ||
-    blade === "streamered-leaf-spear"
-  )
-    return;
+  if (blade !== "sword" && blade !== "dagger") return;
   for (const group of bladeGuards[blade]) {
     if (group.outfits.includes(signature)) return group[body];
   }
@@ -457,6 +448,7 @@ const bladeSpacing = (
 const canCastDrawn = (blade: PrimaryBlade, { body, layers }: SpriteAppearance) =>
   blade !== "streamered-leaf-spear" &&
   blade !== "spear" &&
+  blade !== "paired-daggers" &&
   blade !== "fan" &&
   blade !== "sickle" &&
   !layers.some(
@@ -477,6 +469,7 @@ const bladeActions = (blade: PrimaryBlade, appearance: SpriteAppearance) => {
   else if (
     blade !== "axe" &&
     blade !== "spear" &&
+    blade !== "paired-daggers" &&
     blade !== "fan" &&
     blade !== "sickle"
   )

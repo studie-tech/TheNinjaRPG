@@ -347,6 +347,7 @@ export const isPatrolGrip = (
   patrolGrips.some((profile) => item.profile === profile);
 
 type StowedWeapon = (
+  | { profile: "paired-daggers"; socket: "RightHand" | "LeftHand" }
   | { profile: DrawnWeapon | PatrolGrip; socket: "RightHand" }
   | {
       profile: "riveted-roundshield" | "gem-rim-roundshield";
@@ -1121,7 +1122,23 @@ export const fittedAttachmentMesh = (
   const ref = items[choice.profile];
   // The final faces of a carried weapon fasten it to the back. Keep the
   // shared source intact for actors carrying a second copy of this weapon.
-  if (choice.socket === "RightHand" && "heldTriangles" in ref) {
+  // Each knife is a consecutive face range, followed by the clasp and strap.
+  if (
+    choice.profile === "paired-daggers" &&
+    (choice.socket === "RightHand" || choice.socket === "LeftHand")
+  ) {
+    const index = geometry.getIndex();
+    const counts: Partial<Record<number, number>> =
+      items["paired-daggers"].bladeTriangles;
+    const count = index && counts[index.count / 3];
+    if (!index || !count || count * 6 > index.count)
+      throw new Error("Missing paired grip range");
+    const first = choice.socket === "RightHand" ? 0 : count * 3;
+    if (geometry === source.geometry) geometry = geometry.clone();
+    geometry.setIndex(
+      new BufferAttribute(index.array.subarray(first, first + count * 3), 1),
+    );
+  } else if (choice.socket === "RightHand" && "heldTriangles" in ref) {
     const index = geometry.getIndex();
     const counts: Partial<Record<number, number>> = ref.heldTriangles;
     const count = index && counts[index.count / 3];

@@ -1695,7 +1695,9 @@ export const fitsCombatOutfit = (
     !!attachments?.some(
       (part) =>
         part.socket === "RightStow" &&
-        (part.profile === "katana" || (body === "male" && part.profile === "fan")),
+        (part.profile === "katana" ||
+          (body === "male" &&
+            (part.profile === "fan" || part.profile === "paired-daggers"))),
     );
   if (skirt && ((motion === "drawn" && !raisedCut) || !(leather || plate)))
     return false;
@@ -1983,6 +1985,7 @@ export const fitsCombatOutfit = (
           (profile === "katana" ||
             profile === "axe" ||
             (profile === "spear" && body === "male") ||
+            profile === "paired-daggers" ||
             profile === "fan" ||
             profile === "sickle") &&
           socket === "RightStow") ||
