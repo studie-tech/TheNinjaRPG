@@ -1304,6 +1304,15 @@ const fieldGuard = (
 ): [string, CarrierFit] => [gear, { body: "male", parts, hair, head }];
 
 const fieldGuards: [string, CarrierFit][] = [
+  fieldGuard(
+    ["pants", "sash", "boots", "tunic-26461ceca3", "lacquer-pauldrons"],
+    "hair-ponytail",
+    ["mask", "headband"],
+  ),
+  fieldGuard(["sash", "boots", "wind-robe", "wind-mantle", "gloves"], null, [
+    "headwear-1937fffde3",
+    "mask",
+  ]),
   [kit("RightStow:wayfinder-compass-spike-kit"), shoalGuard],
   [kit("RightStow:oathkeeper-lantern-kit"), shoalGuard],
   [

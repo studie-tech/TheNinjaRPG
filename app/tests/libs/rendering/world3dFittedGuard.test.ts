@@ -268,6 +268,42 @@ it("retains the stowed shoal kit through a jab and a fall", () => {
   ).toBe(false);
 });
 
+it("keeps the mounted head and robe together through unarmed falls", () => {
+  for (const look of [
+    {
+      body: "male",
+      hair: null,
+      parts: ["sash", "boots", "wind-robe", "wind-mantle", "gloves"],
+      attachments: [
+        {
+          socket: "Head",
+          profile: "headwear-1937fffde3",
+          color: "green",
+          secondary: "black",
+        },
+        { socket: "Head", profile: "mask", color: "black" },
+      ],
+    },
+    {
+      body: "male",
+      hair: { profile: "hair-ponytail", color: "black" },
+      parts: ["pants", "sash", "boots", "tunic-26461ceca3", "lacquer-pauldrons"],
+      attachments: [
+        { socket: "Head", profile: "mask", color: "black" },
+        { socket: "Head", profile: "headband", color: "black", secondary: "silver" },
+      ],
+    },
+  ] as const) {
+    expect(fitsCombatOutfit(look)).toBe(true);
+    expect(fitsCombatOutfit({ ...look, attachments: look.attachments.slice(1) })).toBe(
+      false,
+    );
+    expect(fitsCombatOutfit({ ...look, parts: [...look.parts, "scarf"] })).toBe(false);
+    expect(fitsCombatOutfit(look, "drawn")).toBe(false);
+    expect(fitsCombatOutfit(look, "throw")).toBe(false);
+  }
+});
+
 it("matches the head, hair and every layer when field guards share empty sockets", () => {
   const suit = {
     body: "male",

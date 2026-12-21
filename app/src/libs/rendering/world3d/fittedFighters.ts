@@ -198,6 +198,18 @@ const fieldUniforms = new Set([
   "male|body:body|head:head-hard|legs:pants|feet:boots|CHEST:tidebound-travel-coat|HEAD:rounded-hood|NECK:low-neck-wrap|FACE:mask|EYES:glowing-eyes|HAND:gloves|FOREARMS:padded-forearm-plates|SHINS:bound-shin-guards|HAND_1:oathkeeper-lantern-kit",
   "male|body:body|head:head-hard|legs:loose-training-trousers|feet:open-toe-training-sandals|HAND:fingerless-gloves|HEAD:rounded-hood|FACE:mask|CHEST:spiral-scout-wrap|FOREARMS:wrapped-forearm-plates|SHINS:bound-shin-guards|NECKLACE:scarf",
 ]);
+// The raised pauldron can meet a knife hand at close range.
+// Check the approach before planning a cut against either guard.
+const longReachUniforms = new Set([
+  "male|body:body|head:head-hard|hair:hair-ponytail|legs:pants|feet:boots|CHEST:tunic-26461ceca3|FACE:mask|BELT:sash|HEAD:headband",
+  "male|body:body|head:head-hard|feet:boots|CHEST:wind-robe|HEAD:headwear-1937fffde3|MASK:mask|BELT:sash|HAND:gloves|BACK:wind-mantle",
+]);
+
+const fitsFieldUniform = (signature: string, blade?: PrimaryBlade) =>
+  fieldUniforms.has(signature) ||
+  (longReachUniforms.has(signature) &&
+    (!blade || blade === "sword" || blade === "katana" || blade === "axe"));
+
 const encounterUniforms = new Set([
   "male|body:body|head:head-hard|legs:loose-training-trousers|feet:boots|HAND:fingerless-gloves|HEAD:conical-travel-hat|FACE:mask|CHEST:tunic-43ca6c36b9|SASH:ragged-guard-sash|NECK:neck-wrap|SCARF:long-field-scarf|FOREARMS:wrapped-forearm-plates|SHINS:bound-shin-guards|HAND_1:katana",
   "male|body:body|head:head-hard|legs:loose-training-trousers|feet:boots|HAND:fingerless-gloves|HEAD:hood|FACE:smooth-face-mask|CHEST:edged-field-coat|NECK:neck-wrap|SCARF:long-field-scarf|FOREARMS:wrapped-forearm-plates|SHINS:bound-shin-guards|HAND_1:dagger",
@@ -218,11 +230,12 @@ const encounterUniforms = new Set([
   "male|body:body|head:head-soft|hair:hair-high-spikes|legs:field-wrap-trousers|feet:boots|CHEST:sleeved-segmented-cuirass|FACE:smooth-face-mask|SHOULDERS:left-lapped-pauldron|FOREARMS:armarmour|HAND:gloves|HAND_1:katana",
   "male|body:body|head:head-soft|hair:hair-topknot|legs:loose-training-trousers|feet:boots|CHEST:sleeved-segmented-cuirass|FACE:smooth-face-mask|FOREARMS:armarmour|HAND:gloves|SASH:hanging-side-sash|HAND_1:katana",
   ...fieldUniforms,
+  ...longReachUniforms,
   "male|body:body|head:head-hard|hair:hairstyle-8ce97878bc|legs:pants|feet:sandals|CHEST:tunic-aad010a02b|NECKLACE:scarf|HAND:gloves|HEAD:headband|BELT:belt",
   "male|body:shadow-body|head:shadow-head|legs:panelled-field-trousers|feet:shoes-9c8907d1e0|CHEST:sleeved-segmented-cuirass|ARMS:padded-forearm-plates|SHOULDERS:field-shoulder-guards|HEAD:rounded-hood|WAIST:draped-field-tabard|BACK:long-field-scarf|NECK:low-neck-wrap|HAND_1:streamered-leaf-spear|FACE:mask|HANDS:gloves|EYES:glowing-eyes",
 ]);
-const fieldOpponent = (user: ReturnedUserState) =>
-  user.isAi && fieldUniforms.has(encounterGuard(user) ?? "");
+const fieldOpponent = (user: ReturnedUserState, blade?: PrimaryBlade) =>
+  user.isAi && fitsFieldUniform(encounterGuard(user) ?? "", blade);
 
 const eligibleFighter = (user: ReturnedUserState) =>
   eligiblePlayer(user) ||
@@ -528,7 +541,7 @@ const liveBladePlan = (
       : undefined;
   // An unarmed field guard meets the blade in the same stance as a player.
   // Both actors must keep that stance, including when the guard counters.
-  const uniform = opponent && !user.isAi && fieldOpponent(opponent);
+  const uniform = opponent && !user.isAi && fieldOpponent(opponent, blade);
   if (previous?.sheathedGuards && (!opponent || (opponent.isAi && !uniform))) return;
   if (opponent && (!opponent.isAi || uniform)) {
     const look = uniform
@@ -619,7 +632,7 @@ const encounterBladeDistance = (
     signature = outfit;
   }
   if (!signature) return;
-  if (fieldUniforms.has(signature))
+  if (fitsFieldUniform(signature, blade))
     return frames.every((frame) => frame.usersState.length === 2)
       ? ("fitted" as const)
       : undefined;

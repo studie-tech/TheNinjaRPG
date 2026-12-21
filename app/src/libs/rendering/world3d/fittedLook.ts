@@ -570,6 +570,11 @@ const loadFittedLook = async (
         socketItem.profile === "whip"
       )
         item.mesh.position.z += 0.004;
+      if (watch && socketItem.profile === "headwear-1937fffde3") {
+        // Raise the rim above the blocking wrist and keep the rear clear of the sleeve.
+        item.mesh.position.y += 0.02;
+        item.mesh.position.z -= 0.004;
+      }
       if (cloakBlades && socketItem.profile === "wide-hat") {
         // Lift the back rim off the gathered collar.
         item.mesh.position.y += 0.008;
@@ -1078,7 +1083,7 @@ export const createFittedLook = async (
     const layer = look.patrol
       ? (ranges["hooded-cloak"] ?? ranges.cloak)
       : visible.stowedGear
-        ? ranges["hooded-cloak"]
+        ? (ranges["hooded-cloak"] ?? ranges["wind-mantle"])
         : visible.watch
           ? ranges["ragged-serpent-cloak"]
           : crowdCloak();
@@ -1090,6 +1095,7 @@ export const createFittedLook = async (
         ? ranges.robe
         : visible.watch
           ? (ranges["tidebound-travel-coat"] ??
+            ranges["wind-robe"] ??
             ranges["court-tailcoat"] ??
             ranges["edged-field-coat"] ??
             ranges["long-sleeved-field-wrap"])

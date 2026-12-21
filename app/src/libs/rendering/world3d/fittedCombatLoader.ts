@@ -487,6 +487,8 @@ export const isFieldGuardCoat = (profile: string) =>
   profile === "long-sleeved-field-wrap" ||
   profile === "tunic-43ca6c36b9" ||
   profile === "court-coat" ||
+  profile === "tunic-26461ceca3" ||
+  profile === "wind-robe" ||
   profile === "court-tailcoat";
 
 // Costumes may supply trousers. Floor contacts require a fitted shoe.
