@@ -17,7 +17,11 @@ import {
   WIN_TRACKER_TASKS,
 } from "@/libs/combat/settlement";
 import type { BattleState, CombatResult, ReturnedBattle } from "@/libs/combat/types";
-import { getPreparedHealingStacks, isPreparedHealingWin } from "@/libs/itemHealing";
+import {
+  getPreparedHealingStacks,
+  isPreparedHealingWin,
+  showsPreparedHealingHint,
+} from "@/libs/itemHealing";
 import { getIsolatedPyramid } from "@/libs/questRun";
 import { cn } from "@/libs/shadui";
 import { showMutationToast } from "@/libs/toast";
@@ -349,6 +353,15 @@ export const CombatResultScreen: React.FC<CombatResultScreenProps> = (props) => 
                 prepared={preparedHealingStacks}
               />
             )}
+          {showsPreparedHealingHint(result, preparedHealingStacks) && (
+            <p className="col-span-full text-sm text-balance text-white/70">
+              Quick heal: equip a healing potion in an{" "}
+              <Link href="/items" className="underline hover:text-white">
+                item slot
+              </Link>{" "}
+              before your fight to heal here.
+            </p>
+          )}
         </div>
       </div>
     </div>

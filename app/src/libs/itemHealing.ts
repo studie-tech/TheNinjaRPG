@@ -121,6 +121,12 @@ export const isPreparedHealingWin = (
   );
 };
 
+/** A settled prepared-healing win with no prepared stack explains how to have one next time. */
+export const showsPreparedHealingHint = (
+  result: Pick<CombatResult, "preparedHealingSettlement">,
+  stacks: PreparedHealingStack[],
+) => !!result.preparedHealingSettlement && stacks.length === 0;
+
 /** Capture equipped healing stacks before combat usage filters remove unavailable actions. */
 export const capturePreparedHealingStacks = (
   items: (PreparedHealingStack & { quantity: number; item?: HealingItem })[],

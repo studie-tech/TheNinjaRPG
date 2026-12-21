@@ -10,6 +10,7 @@ import {
   isPreparedHealingWin,
   previewPreparedHealing,
   selectPreparedHealingStack,
+  showsPreparedHealingHint,
 } from "@/libs/itemHealing";
 import { getTagSchema, HealTag } from "@/validators/combat";
 import {
@@ -107,6 +108,36 @@ describe("prepared PvP healing", () => {
       { id: second.id, itemId: second.itemId, equipped: second.equipped },
     ]);
     expect(getPreparedHealingStacks(battleWithItems([spent]), "player")).toEqual([]);
+  });
+
+  it("hints at preparing a heal only after a settled healing win with no prepared stack", () => {
+    const settled = { preparedHealingSettlement: new Date() };
+    const stack = makeBattleUserItem({
+      id: "stack",
+      itemId: healthPotion.id,
+      equipped: "ITEM_1",
+    });
+    const prepared = getPreparedHealingStacks(battleWithItems([stack]), "player");
+    expect(prepared).toHaveLength(1);
+    expect(showsPreparedHealingHint(settled, prepared)).toBe(false);
+    expect(showsPreparedHealingHint(settled, [])).toBe(true);
+    // A stack used up during the fight no longer prepares a heal.
+    const spent = getPreparedHealingStacks(
+      battleWithItems([{ ...stack, quantity: 0 }]),
+      "player",
+    );
+    expect(showsPreparedHealingHint(settled, spent)).toBe(true);
+    // Losses, spars, arena and PvE fights never settle a prepared heal.
+    expect(showsPreparedHealingHint({}, [])).toBe(false);
+  });
+
+  it("recognises a Full Potion that heals every pool and not an Energy Potion", () => {
+    const potion = (poolsAffected: ("Health" | "Chakra" | "Stamina")[]) => ({
+      itemType: "CONSUMABLE" as const,
+      effects: [HealTag.parse({ power: 25, calculation: "percentage", poolsAffected })],
+    });
+    expect(isPreparedHealingItem(potion(["Health", "Chakra", "Stamina"]))).toBe(true);
+    expect(isPreparedHealingItem(potion(["Chakra", "Stamina"]))).toBe(false);
   });
 
   it("keeps a PvE-only prepared item visible to its owner without making it a combat action", () => {
