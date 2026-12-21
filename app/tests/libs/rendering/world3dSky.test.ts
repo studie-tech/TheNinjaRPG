@@ -10,9 +10,11 @@ import {
   ShaderMaterial,
   Texture,
 } from "three";
+import { createHexGrid } from "@/libs/hexgrid";
 import { createSectorSky } from "@/libs/rendering/world3d/sky";
 import { worldSunlight } from "@/libs/rendering/worldSunlight";
 import type { WorldWeather } from "@/libs/rendering/worldWeatherState";
+import { BUILTIN_TERRAINS_BY_KEY } from "@/libs/sector-map/terrains";
 import type { RenderQuality } from "@/libs/visualEffects";
 
 it("keeps scene fog on the same daylight, twilight and weather palette as the sky", () => {
@@ -83,5 +85,42 @@ it("keeps scene fog on the same daylight, twilight and weather palette as the sk
   for (const intensity of [0, -1, Number.NaN]) {
     expect(render(1, { kind: "sandstorm", intensity }).equals(clear)).toBe(true);
   }
+  owner.abort();
+});
+
+it("carries warm valley light into the High horizon while leaving weather and night in control", () => {
+  const scene = new Scene();
+  const fog = new FogExp2(0);
+  scene.fog = fog;
+  const owner = new AbortController();
+  const sky = createSectorSky(scene, owner.signal);
+  const camera = new PerspectiveCamera();
+  const sun = worldSunlight();
+  const render = (
+    terrain: "ground" | "dessert" | "ice",
+    quality: RenderQuality,
+    day = 1,
+    weather?: WorldWeather,
+  ) => {
+    const grid = createHexGrid(40, 1, 1, { x: 0, y: 0 }).map((tile) => {
+      tile.spec = BUILTIN_TERRAINS_BY_KEY.get(terrain);
+      return tile;
+    });
+    sky(camera, { ...sun, day }, weather, 1, quality, grid);
+    return fog.color.clone();
+  };
+  const clear = render("ground", "high");
+  for (const terrain of ["ice", "dessert"] as const) {
+    const warm = render(terrain, "high");
+    const standard = render(terrain, "balanced");
+    expect(warm.r).toBeGreaterThan(clear.r);
+    expect(warm.r / warm.b).toBeGreaterThan(standard.r / standard.b);
+    expect(render(terrain, "high", 0).equals(render(terrain, "low", 0))).toBe(true);
+    const storm = { kind: "snow", intensity: 1 } as const;
+    expect(
+      render(terrain, "high", 1, storm).equals(render(terrain, "low", 1, storm)),
+    ).toBe(true);
+  }
+  expect(render("ground", "high").equals(clear)).toBe(true);
   owner.abort();
 });

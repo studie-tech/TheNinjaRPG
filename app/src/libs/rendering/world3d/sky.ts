@@ -289,7 +289,8 @@ export const createSectorSky = (scene: Scene, signal: AbortSignal) => {
             range+=vec3(.51,.21,.115)*rim;
             // The saddle range lies beyond the first bank of mist.
             float airDepth=.47+.30*dust-(.34*arid+.17*winter)*(1.-dust);
-            range=mix(range,valley,airDepth+.23*upland*(1.-airDepth));
+            airDepth*=1.-.36*clearAir*(1.-dust);
+            range=mix(range,valley,airDepth+.19*upland*(1.-airDepth));
             // More skylight reaches the eye from the distant slopes.
             vec3 airTint=mix(horizon,vec3(.62,.27,.25),arid);
             airTint+=vec3(.19,.064,.035)*winterGlow;
@@ -327,13 +328,16 @@ export const createSectorSky = (scene: Scene, signal: AbortSignal) => {
         }
         float ice=flank*.40+seam*.60;
         float snow;
+        float line=smoothstep(.107,.157,y);
         if(quality>0.){
+          // Long snow tongues cling to shaded gullies above the tree line.
+          if(upland>0.)line=mix(line,smoothstep(.083,.142,y+.035*(ice-.49)),upland);
           snow=1.-smoothstep(.0,.003,fall-.041*ice+.009*(1.-face));
           snow=max(snow,smoothstep(.54,.70,ice)*smoothstep(.062,.134,y));
         }else{
           snow=smoothstep(.086,.098,y+ice*.040-fall*.55);
         }
-        snow*=mix(1.,smoothstep(.107,.157,y),snowline);
+        snow*=mix(1.,line,snowline);
         vec3 rock=mix(vec3(.015,.033,.092),vec3(.064,.112,.216),daylight);
         vec3 cap=mix(vec3(.23,.36,.66),vec3(1.06,1.19,1.43),daylight);
         float relief=.56+face*.86+.41*smoothstep(.36,.64,ice);
@@ -344,7 +348,8 @@ export const createSectorSky = (scene: Scene, signal: AbortSignal) => {
           peak*=mix(vec3(.52,.66,.92),vec3(1.),face);
           peak*=mix(vec3(1.),vec3(.23,.33,.55),winter);
           peak+=vec3(.42,.113,.047)*twilight*(snow*face+.69*crest);
-          peak*=1.+clearAir*(smoothstep(.26,.65,ice)-.5)*.31;
+          peak*=1.+clearAir*(smoothstep(.31,.61,ice)-.5)*.51;
+          peak+=vec3(.87,.26,.12)*winterGlow*face*snow;
           peak+=vec3(.41,.19,.13)*clearAir*face*crest;
         }
         if(arid>0.){
@@ -365,14 +370,17 @@ export const createSectorSky = (scene: Scene, signal: AbortSignal) => {
           if(quality>1.){
             // Narrow the sunlit shelves where channels cut through the rock.
             float channels=smoothstep(.26,.68,.74*cut.g+.26*seam);
-            sandstone*=1.+clearAir*(.38*channels-.23-.41*stratum);
+            sandstone*=1.+clearAir*(.57*channels-.40-.29*stratum);
             float fissure=(1.-smoothstep(.19,.42,cut.g+.16*(seam-.5)))*(1.-ledge);
             float caprock=1.-smoothstep(.007,.012+.004*flank,fall);
             float joint=smoothstep(.21,.32,layer)*(1.-smoothstep(.32,.46,layer));
             sandstone=mix(sandstone,shade,.46*fissure+.22*joint+.12*(1.-caprock));
             sandstone+=vec3(.54,.27,.12)*daylight*(ledge+face*(.30*stratum+.42*caprock));
             sandstone+=vec3(.36,.14,.065)*clearAir*channels*stratum*stratum;
-            sandstone+=vec3(.47,.24,.093)*upland*face*stratum*(.42+.68*channels);
+            // Broken benches on the sunny side lie above bands of softer rock.
+            float bench=1.-smoothstep(.026,.155,abs(layer-.136));
+            bench*=smoothstep(.33,.68,.67*cut.g+.33*flank);
+            sandstone+=vec3(.52,.23,.093)*upland*face*(stratum*(.39+.72*channels)+.63*bench);
           }
           peak=mix(peak,sandstone,arid);
         }
@@ -386,6 +394,8 @@ export const createSectorSky = (scene: Scene, signal: AbortSignal) => {
           float air=(.053+.19*(1.-summit)+.32*groundMist)*(.39+.61*snowline-.51*arid);
           vec3 moonMist=vec3(.039,.066,.148);
           vec3 vapour=mix(moonMist,valley,daylight);
+          // Hold the cool shadows of the upper slopes above the mist.
+          air*=1.-clearAir*(.27+.26*upland);
           peak=mix(peak,vapour,(1.-haze)*mix(.27+.25*groundMist,air,daylight));
           // Cross-light exposes the high walls. Keep their shade blue,
           // then soften both sides as they disappear into the valley.
@@ -397,14 +407,14 @@ export const createSectorSky = (scene: Scene, signal: AbortSignal) => {
           vec3 warm=mix(vec3(1.05,1.,1.),vec3(1.35,.96,.63),arid);
           peak*=mix(vec3(1.),mix(vec3(.42,.55,.82),warm,flankLight),clearAir*(1.-groundMist));
           peak+=vec3(.42,.265,.11)*(upland+winter*.47)*flankLight*(edge+.25*snow*(1.-arid));
-          veil*=1.-clearAir*(.53+.21*arid)*(1.-groundMist);
+          veil*=1.-clearAir*(.61+.17*arid)*(1.-groundMist);
           // Reflection from the desert floor warms the bases of cliffs
           // while snow reflects pink skylight above the valley.
           vec3 bounce=mix(vec3(.083,.012,.007)*winterGlow,vec3(.076,.03,.008),arid);
           peak+=bounce*clearAir*(1.-groundMist)*(.43+2.48*groundMist);
           // Keep the high, lit ribs crisp above the softer floor of each valley.
           vec3 dust=mix(vec3(.255,.349,.643),vec3(.58,.224,.233),arid);
-          float drift=(.096+.28*groundMist+.154*(1.-flankLight))*(1.-.49*edge);
+          float drift=(.043+.17*groundMist+.083*(1.-flankLight))*(1.-.49*edge);
           peak=mix(peak,dust,drift*(.58*upland+.42*scatter));
         }
         peak=mix(peak,valley,veil);
@@ -509,8 +519,13 @@ export const createSectorSky = (scene: Scene, signal: AbortSignal) => {
       .lerp(sand, 0.19 * uniforms.arid.value * sun.day)
       .lerp(dusk, 3.55 * sun.day * (1 - sun.day));
     // The distant meshes and the foot of the mountains share the fog colour.
-    if (quality === "high")
-      skyColour.lerp(mist, (0.25 + 0.19 * uniforms.arid.value) * sun.day * (1 - haze));
+    if (quality === "high") {
+      const clear = sun.day * (1 - haze);
+      skyColour.lerp(mist, (0.25 + 0.19 * uniforms.arid.value) * clear);
+      // Sand lifts warm dust into the lower air. Winter ice reflects pink light.
+      skyColour.lerp(sand, 0.21 * clear * uniforms.arid.value);
+      skyColour.lerp(dusk, 0.11 * clear * (1 - uniforms.snowline.value));
+    }
     overcast
       .set(weather?.kind === "sandstorm" ? "#d1ac78" : "#a2b3c7")
       .multiplyScalar(0.22 + 0.78 * sun.day);
