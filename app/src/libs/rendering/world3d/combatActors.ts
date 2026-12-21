@@ -1325,9 +1325,28 @@ export const createWorldCombatActors = (options: {
     );
     liveSheaths?.left.clear();
     liveSheaths?.right.clear();
+    // Spending the last projectile hides it on the existing carrier. Measure
+    // the opposing guard against those straps until the outfit changes.
+    const guards =
+      liveSheaths && continuing
+        ? sources.map((user) => {
+            const fighter = records.get(user.userId);
+            const star = fighter?.fitted?.star;
+            if (
+              !fighter ||
+              !star ||
+              !user.spriteAppearance ||
+              user.spriteAppearance.layers.some((item) => item.slot === "THROWN") ||
+              !keepsStarLoadout(user, true, fighter.starSpent, fighter.lastCue) ||
+              canonicalJson(user.spriteAppearance) !== star.spent
+            )
+              return user;
+            return { ...user, spriteAppearance: star.appearance };
+          })
+        : sources;
     const liveGuards = liveSheaths && {
-      left: supportsLiveGuards(sources, "left", liveSheaths.left, isDrawn),
-      right: supportsLiveGuards(sources, "right", liveSheaths.right, isDrawn),
+      left: supportsLiveGuards(guards, "left", liveSheaths.left, isDrawn),
+      right: supportsLiveGuards(guards, "right", liveSheaths.right, isDrawn),
     };
     const wanted = new Set(sources.map((user) => user.userId));
     for (const [id, record] of records)
