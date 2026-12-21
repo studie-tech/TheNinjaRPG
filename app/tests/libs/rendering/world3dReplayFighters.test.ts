@@ -7,6 +7,7 @@ import {
   supportsBladeDuel,
 } from "@/libs/rendering/world3d/fittedCombatLoader";
 import {
+  equippedJabGuard,
   keepsStarLoadout,
   liveFighterActions,
   liveKickPlan,
@@ -449,6 +450,73 @@ it.each([
         ).toBe(false);
       }
     }
+  },
+);
+
+it.each([
+  [
+    "hellfire-hound",
+    "https://ui0arpl8sm.ufs.sh/f/ai-sprite-20261018--xF_-Uz5lF83yLGpQW2Z1-main-f45f00b90e65.webp",
+    135,
+  ],
+  ["cinderclaw-prowler", "https://ui0arpl8sm.ufs.sh/f/d6iSIL7riB5EKgzAt3QUX.png", 210],
+  [
+    "monster-of-the-moon",
+    "https://bbenpyo9uu.ufs.sh/f/0tzd8oDeiVIzkrBVT7gTEWCgRcq1QomvB3suLUXxZJ6AS4YV",
+    360,
+  ],
+  [
+    "kaeruun",
+    "https://ui0arpl8sm.ufs.sh/f/ai-sprite-20261018--DHFxpBupYMiCUxTOekGf-main-90889d0e393a.webp",
+    400,
+  ],
+  [
+    "spintret",
+    "https://ui0arpl8sm.ufs.sh/f/ai-sprite-20261018-T4iLiYblNMxBHmyCfVp3K-main-9a0021fec3b2.webp",
+    180,
+  ],
+] as const)(
+  "plans consecutive fitted jabs against the registered %s guard",
+  (profile, avatar, offset) => {
+    const target = makeBattleUser("guard", {
+      latitude: 0,
+      longitude: 1,
+      direction: "right",
+      isAi: true,
+      isOriginal: true,
+      spriteAppearance: undefined,
+      avatar,
+    });
+    const look = resolveNpcOutfit(target)!.appearance;
+    expect(look.layers[0]?.profile).toBe(profile);
+    const reach = equippedJabGuard(target, look);
+    if (!reach || reach === "project") throw new Error("Missing measured guard");
+    expect(reach.offset).toBe(offset);
+    for (const body of ["male", "female"] as const) {
+      const player = {
+        ...caster,
+        spriteAppearance: { ...appearance, body },
+        spriteAction: undefined,
+        latitude: 0,
+        longitude: 0,
+        direction: "left" as const,
+      };
+      const punch = { ...player, spriteAction: cue("punch") };
+      const start = frame(player, target);
+      const contact = frame(punch, target);
+      expect(supportsLiveGuards([player, target], player.direction)).toBe(true);
+      const plan = replayFighterActions([start, contact, start, contact]).get(
+        player.userId,
+      );
+      expect(plan?.cues.has("punch")).toBe(true);
+      expect(plan?.kick).toBeUndefined();
+    }
+    expect(supportsLiveGuards([{ ...target, battleFootprintRadius: 1 }], "left")).toBe(
+      false,
+    );
+    expect(
+      supportsLiveGuards([{ ...target, spriteAppearance: look, avatar: null }], "left"),
+    ).toBe(false);
   },
 );
 
