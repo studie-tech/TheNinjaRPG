@@ -1247,6 +1247,14 @@ it("requires the headwear and equipment matched to each unarmed guard", () => {
     },
     {
       body: "male",
+      parts: ["cooper-regalia"],
+      attachments: [
+        { socket: "Head", profile: "cask-visage", color: "oak", secondary: "hoops" },
+      ],
+      hair: null,
+    },
+    {
+      body: "male",
       parts: ["linen-wrappings"],
       attachments: [
         { socket: "Head", profile: "linen-visage", color: "gray", secondary: "black" },

@@ -1416,6 +1416,7 @@ const fieldGuards: [string, CarrierFit][] = [
       head: [],
     },
   ],
+  fieldGuard(["cooper-regalia"], null, ["cask-visage"]),
   fieldGuard(["linen-wrappings"], null, ["linen-visage"]),
   [
     kit("Spine2:daybreak-train"),

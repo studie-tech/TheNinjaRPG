@@ -585,6 +585,26 @@ it("meets the mask or high collar as the armoured guard turns", async () => {
     motion.dispose();
   }
 });
+it("meets the wooden cuff throughout the barrel guard cycle", async () => {
+  const { options } = fixture();
+  const m = await createFittedCombatMotion({
+    ...options,
+    look: { ...options.look, body: "male", parts: ["cooper-regalia"] },
+  });
+  try {
+    const cycle = m.duration("combat");
+    for (const far of [false, true]) {
+      expect(m.guardDistance("male", 0, "jab", far)).toBeCloseTo(1.689, 4);
+      expect(m.guardDistance("male", cycle / 2, "jab", far)).toBeCloseTo(1.502, 4);
+      expect(m.guardDistance("female", cycle / 2, "jab", far)).toBeCloseTo(1.465, 4);
+      expect(m.guardDistance("female", cycle, "jab", far)).toBeCloseTo(1.636, 4);
+      expect(m.guardDistance("male", 0, "punch", far)).toBeCloseTo(0.994, 4);
+    }
+  } finally {
+    m.dispose();
+  }
+});
+
 it("tracks the open kimono and the layered robe in the male guard", async () => {
   for (const robe of ["celestial-wrap", "open-travel-kimono"] as const) {
     const { options } = fixture();

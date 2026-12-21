@@ -593,6 +593,56 @@ const fitClothing = (
   if (!geometry) throw new Error("Incompatible garment geometry");
   if (detail === "medium" && geometryList.length > 1)
     registerSilhouetteGarments(geometry, neutral.getAttribute("position").count);
+  // The barrel guard has rigid wooden shells over an articulated undersuit.
+  // Shape only the merged armour once, leaving the shared travel garment intact.
+  const barrel = layerRanges["cooper-regalia"];
+  if (barrel && cinch === "watch") {
+    const pos = geometry.getAttribute("position");
+    const weights = geometry.getAttribute("skinWeight");
+    const joints = geometry.getAttribute("skinIndex");
+    for (let i = barrel.start; i < barrel.start + barrel.count; i++) {
+      const bone = body.skeleton.bones[joints.getX(i)];
+      if (!bone) throw new Error("Missing barrel guard joint");
+      const joint = bone.name;
+      const x = pos.getX(i),
+        y = pos.getY(i),
+        z = pos.getZ(i);
+      const side = Math.sign(x);
+      if (joint === "Hips" || joint.startsWith("Spine")) {
+        // Taper the staves between the hips and collar. Lift the flexible
+        // diagonal strap above the hoops as the shoulders roll forward.
+        const collar = MathUtils.clamp((y - 0.715) / 0.084, 0, 1);
+        const belt = MathUtils.clamp((0.652 - y) / 0.085, 0, 1);
+        const width = 0.64 + 0.29 * collar + 0.21 * belt;
+        const depth = z < -0.01 ? 0.93 : 0.71 + 0.28 * belt;
+        const strap = weights.getY(i) > 0.001 && y < 0.766 && z > -0.01;
+        pos.setXYZ(i, x * width, y, (z + 0.01) * depth - 0.01 + (strap ? 0.008 : 0));
+      } else if (joint.endsWith("ForeArm")) {
+        // Follow the slant of the forearm in the bind pose.
+        const cx = side * (0.131 + (0.676 - y) * 0.243);
+        const cz = -0.029 + (0.676 - y) * 0.256;
+        pos.setXYZ(i, cx + (x - cx) * 0.68, y, cz + (z - cz) * 0.675);
+      } else if (joint.endsWith("Hand")) {
+        // A closed fist needs a shorter gauntlet. Centre the striking
+        // knuckles over the lead hand, keeping the rear cuff clear of the chin.
+        const cx = side * (0.165 + (0.538 - y) * 0.12);
+        const cz = 0.007 + (0.538 - y) * 0.245;
+        pos.setXYZ(
+          i,
+          cx + (x - cx) * 0.92 - (side > 0 ? 0.011 : 0.006),
+          0.534 + (y - 0.538) * 0.675,
+          cz + (z - cz) * 0.92,
+        );
+      } else if (joint.endsWith("Arm")) {
+        pos.setZ(i, z - Math.max(0, z + 0.025) * 0.34);
+      } else if (joint.endsWith("UpLeg")) {
+        // The wrist passes the knee and outer thigh on the way down.
+
+        const edge = Math.max(0, Math.abs(x) - 0.08);
+        pos.setX(i, x - side * edge * 0.43);
+      }
+    }
+  }
   if (strides.length) {
     // Relative offsets outside the moving panel stay zero, including any pieces added after it.
     const delta = new BufferAttribute(new Float32Array(offset * 3), 3);

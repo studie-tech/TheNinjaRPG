@@ -226,6 +226,7 @@ const freeHandUniforms = new Set([
   capturedApron,
   "male|body:shadow-body|head:shadow-head|legs:loose-training-trousers|feet:boots|HAND:gloves|HEAD:hood|FACE:mask|CHEST:sleeved-segmented-cuirass|SASH:ragged-guard-sash|NECKLACE:scarf|FOREARMS:wrapped-forearm-plates|SHINS:bound-shin-guards|EYES:glowing-eyes|SCARF:long-field-scarf|SHOULDERS:left-lapped-pauldron",
   "female|body:body|head:head-soft|legs:pants|CHEST:open-travel-kimono|HEAD:thread-doll-mask|WAIST:thread-streamers",
+  "male|body:body|head:cask-visage|CHEST:cooper-regalia",
   "male|body:body|head:linen-visage|CHEST:linen-wrappings",
   "female|body:body|head:head-soft|legs:pants|feet:tabi|LEGS:skirt|CHEST:open-travel-kimono|HEAD:daybreak-crown|WAIST:daybreak-train",
 

@@ -620,6 +620,7 @@ export const wearsGuardArmour = (
 ) =>
   body === "male"
     ? parts.includes("ragged-serpent-cloak") ||
+      parts.includes("cooper-regalia") ||
       parts.includes("linen-wrappings") ||
       (parts.includes("left-lapped-pauldron") && parts.includes("scarf")) ||
       (parts.includes("leather-work-apron") && parts.includes("shoes-9c8907d1e0")) ||
@@ -1617,6 +1618,7 @@ export const loadFittedCombatMotion = async ({
                 ? isFieldGuardCoat(profile) ||
                   profile === "sleeved-segmented-cuirass" ||
                   profile === "ragged-wrap-tunic" ||
+                  profile === "cooper-regalia" ||
                   profile === "linen-wrappings" ||
                   profile === "cinder-mail" ||
                   profile === "single-shoulder-wrap" ||
