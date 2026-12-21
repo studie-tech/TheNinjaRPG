@@ -244,7 +244,7 @@ it("keeps patrol grips separate from attacking players and unsupported outfits",
     "rapier",
   ]);
   for (const look of roles) {
-    expect(fitted.primaryBlade(look)).toBeUndefined();
+    expect(fitted.primaryBlade(look, "ambush")).toBeUndefined();
     expect(
       fitted.patrolWeapon({
         ...look,

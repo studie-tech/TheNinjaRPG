@@ -474,7 +474,7 @@ export const patrolWeapon = (appearance: SpriteAppearance) => {
 
 export const primaryBlade = (
   appearance: SpriteAppearance,
-  scene: "battle" | "ambush" = "ambush",
+  scene: "battle" | "ambush",
 ) => {
   const { layers } = appearance;
   const grip = layers.find(({ slot }) => slot === "HAND_1");

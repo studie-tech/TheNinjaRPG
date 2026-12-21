@@ -514,7 +514,10 @@ export const replayFighterActions = (
       if (candidate && Math.round(hit.amount) < 0) candidate.damaged = true;
     }
   }
+  // Two fresh attacks on the same snapshot do not have separate contact frames.
+  let simultaneousStrikes = false;
   for (const [index, frame] of frames.entries()) {
+    let striking = false;
     if (frame.id !== opening.id) return new Map();
     for (const user of frame.usersState) {
       if (user.transformation) candidates.delete(user.transformation.fromUserId);
@@ -558,6 +561,8 @@ export const replayFighterActions = (
           candidate.sheathedGuards.add(target.userId);
         }
         if (strike) {
+          simultaneousStrikes ||= striking;
+          striking = true;
           if (!candidate.blade || (cue === "thrust" && candidate.blade !== "dagger")) {
             candidates.delete(user.userId);
             continue;
@@ -627,8 +632,8 @@ export const replayFighterActions = (
       }
     }
     if (required) {
-      // A seek can start with the blade already drawn. Only the matching
-      // free-handed duelist can face that grip throughout the recording.
+      // A seek can start with both fighters drawn. Two ordinary swords
+      // use the same guard and contact spacing throughout the recording.
       const passive: string[] = [];
       let supported = true;
       for (const target of required) {
@@ -636,11 +641,11 @@ export const replayFighterActions = (
         if (
           defender?.seen !== frames.length ||
           (defender.guards &&
-            (guards ||
-              defender.guards.get(id) !== "fitted" ||
-              !unarmedGuard(candidate.appearance) ||
-              cues.has("throw") ||
-              !frames.every((frame) => frame.usersState.length === 2)))
+            (defender.guards.get(id) !== "fitted" ||
+              !frames.every((frame) => frame.usersState.length === 2) ||
+              (guards
+                ? simultaneousStrikes || blade !== "sword" || defender.blade !== "sword"
+                : !unarmedGuard(candidate.appearance) || cues.has("throw"))))
         ) {
           supported = false;
           break;

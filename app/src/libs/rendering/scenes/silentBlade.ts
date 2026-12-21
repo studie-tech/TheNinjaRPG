@@ -231,7 +231,7 @@ export const createSilentBladeScene = async (options: {
     };
     // A patrol needs the grip but never uses the player's strike.
     const armed = action === "slash" ? silentBladeInfiltrator(appearance) : appearance;
-    const drawn = action === "slash" ? primaryBlade(armed) : undefined;
+    const drawn = action === "slash" ? primaryBlade(armed, "ambush") : undefined;
     const fitted =
       drawn || action === "combat"
         ? await loadFittedCombatMotion({
