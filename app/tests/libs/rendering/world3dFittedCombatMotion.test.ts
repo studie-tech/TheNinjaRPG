@@ -968,11 +968,42 @@ it("uses the measured shoe reach for each low guard and attacker body", () => {
       expect(sandal(kickLength)).toEqual(boot(kickLength));
     }
   }
-  for (const profile of ["baby-emerald", "rust-ferret", "seal-charge"]) {
+  for (const profile of ["baby-emerald", "thalmyr", "rust-ferret", "seal-charge"]) {
     const target = { profile, id: "foe", sandals: true };
     expect(planKick("female", target, "full", 0, distance)).toBeUndefined();
   }
 });
+
+it.each([
+  ["male", "thalmyr", 0.05, 0.004],
+  ["female", "larry", 0.05, 0.011],
+] as const)(
+  "returns the %s fighter to guard after stepping beside %s",
+  (body, profile, lateral, reach) => {
+    const target = { profile, id: "foe", sandals: true };
+    const distance = 4 / Math.sqrt(3);
+    for (const detail of ["full", "medium", "distant"] as const) {
+      const path = planKick(body, target, detail, 0.25, distance)!;
+      const boot = planKick(
+        body,
+        { ...target, sandals: false },
+        detail,
+        0.25,
+        distance,
+      )!;
+      expect(path(0.6).x).toBeCloseTo(lateral, 6);
+      expect(path(0.6).z - boot(0.6).z).toBeCloseTo(reach, 6);
+      expect(path(kickContact).z).toBeGreaterThan(0);
+      expect(path(kickContact).z).toBeLessThan(0.2);
+      expect(path(0).x).toBeCloseTo(0, 6);
+      expect(path(kickLength).x).toBeCloseTo(0, 6);
+      expect(planKick(body, target, detail, 1.25, distance)?.(kickContact)).toEqual(
+        path(kickContact),
+      );
+      expect(planKick(body, target, detail, 0.25, distance * 2)).toBeUndefined();
+    }
+  },
+);
 
 it("loads a low strike only for a measured guard and rewinds without moving the idle pose", async () => {
   const { model, load, options, hips } = fixture();
@@ -985,9 +1016,6 @@ it("loads a low strike only for a measured guard and rewinds without moving the 
     mark,
   );
   expect(planKick("female", target, "medium", 0, distance * 2)).toBeUndefined();
-  expect(
-    planKick("female", { ...target, profile: "larry" }, "full", 0, distance),
-  ).toBeUndefined();
   expect(
     planKick("male", { ...target, profile: "isonade" }, "distant", 0, distance),
   ).toBeUndefined();

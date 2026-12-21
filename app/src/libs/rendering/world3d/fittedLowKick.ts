@@ -10,6 +10,8 @@ export const kickLength = 1.5;
 type Steps = Record<CharacterModelDetail, readonly number[]> & {
   // A low guard can touch the top of the foot before the toe reaches it.
   sandalMm?: number;
+  // Move the planted foot with the approach so the toe meets the guard from the side.
+  lateralMm?: number;
 };
 const reaches = {
   male: new Map<string, Steps>(Object.entries(steps.male.steps)),
@@ -110,6 +112,7 @@ export const planKick = (
     return;
   const stride = sampleGuardSpacing(reach[detail], cycle - Math.floor(cycle));
   const advance = stride + (target.sandals ? (reach.sandalMm ?? 11) / 1000 : 0);
+  const lateral = (reach.lateralMm ?? 0) / 1000;
   const path = steps[body];
   return (seconds: number) => {
     const t = MathUtils.clamp(seconds, 0, kickLength);
@@ -131,7 +134,7 @@ export const planKick = (
           (1 - MathUtils.smoothstep(t, 0.69, 0.97))
         : 0;
     return {
-      x: MathUtils.lerp(x0, x1, r) / 1000,
+      x: MathUtils.lerp(x0, x1, r) / 1000 + lateral * weight,
       z: MathUtils.lerp(z0, z1, r) / 1000 + advance * weight,
       yaw: path.yaw * turn,
       guardWeight: MathUtils.smoothstep(t, 1, kickLength) + tuck,

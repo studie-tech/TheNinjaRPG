@@ -476,6 +476,27 @@ it.each([
     "https://ui0arpl8sm.ufs.sh/f/ai-sprite-20261018-T4iLiYblNMxBHmyCfVp3K-main-9a0021fec3b2.webp",
     180,
   ],
+  [
+    "brassel",
+    "https://ui0arpl8sm.ufs.sh/f/ai-sprite-20261018-Fuu-PW-W30kuQOOlN_YEP-main-85dd08f728aa.webp",
+    180,
+  ],
+  [
+    "glimmermoth",
+    "https://ui0arpl8sm.ufs.sh/f/ai-sprite-20261018-fPHbAdToPNequ4j99Cpxp-main-2b8dbba072bf.webp",
+    135,
+  ],
+  [
+    "tetsuboku-no-mamori",
+    "https://ui0arpl8sm.ufs.sh/f/ai-sprite-20261018-e02hsRkt4zE-RsxhPrSJ8-main-a58d5e761d4f.webp",
+    270,
+  ],
+  ["varkesh", "https://ui0arpl8sm.ufs.sh/f/3k_CqsA7p_0YgRNcE3UYr.png", 180],
+  [
+    "cryverin",
+    "https://ui0arpl8sm.ufs.sh/f/ai-sprite-20261018-d_rZiKu5QtovK1qQJKZEK-main-d6f0304bb8a7.webp",
+    210,
+  ],
 ] as const)(
   "plans consecutive fitted jabs against the registered %s guard",
   (profile, avatar, offset) => {
