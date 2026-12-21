@@ -801,6 +801,18 @@ export const outsideCut = (
   guard: SpriteAppearance,
 ): OutsideCut | undefined => {
   const grip = primaryBlade(attacker, "battle");
+  // At the low point of a bare guard the high sweep passes above the
+  // head. Follow the leading shoulder through the same arc as a back strap.
+  if (
+    (grip === "sword" || grip === "katana") &&
+    attacker.body === "male" &&
+    guard.body === "female" &&
+    !guard.layers.some(
+      ({ slot }) =>
+        slot === "hair" || slot === "HEAD" || slot === "HAND_1" || slot === "HAND_2",
+    )
+  )
+    return outsideCuts.male.female;
   // Meet the guard below the horns. The thrust reaches the cheek before
   // the head lifts. The longer edge tracks that lift through the guard cycle.
   if (
@@ -947,7 +959,8 @@ const needsShoulderCheck = (guard: SpriteAppearance, incoming: BattleBlade) =>
   guard.layers.some(
     ({ slot, profile }) =>
       (profile === "scarf" && slot?.startsWith("ITEM_")) ||
-      (incoming === "axe" && profile === "helmet-horned") ||
+      (profile === "helmet-horned" &&
+        (incoming === "axe" || incoming === "sword" || incoming === "dagger")) ||
       ((incoming === "sword" || incoming === "katana") &&
         slot === "HAND_2" &&
         broadSpare(profile)),
