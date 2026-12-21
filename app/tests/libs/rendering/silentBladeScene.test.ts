@@ -524,9 +524,9 @@ it("interpolates toward the legal step, idles against cover and holds the final 
 
 it.each([
   ["sword", "male", 1.1, 1, 1.12 * 1.12],
-  ["dagger", "male", 1.1, 1, 1.105],
-  ["dagger", "female", 1.1, -1, 1.21 - 0.075],
-  ["dagger", "male", 0.65, -1, 1.21],
+  ["dagger", "male", 1.1, 1, 1.085],
+  ["dagger", "female", 1.1, -1, 1.115],
+  ["dagger", "male", 0.65, -1, 1.205],
 ] as const)(
   "centres the %s cut for the %s body without moving the simulation or camera",
   async (blade, body, distance, facing, reach) => {
@@ -584,6 +584,68 @@ it.each([
       frame(800);
       expect(root.position.distanceTo(origin)).toBeCloseTo(0);
       expect(player.render).toHaveBeenLastCalledWith("slash", 0, false, undefined);
+    } finally {
+      scene.dispose();
+    }
+  },
+);
+
+it.each([
+  ["male", "female", 174, 180, 1.12, 0, 0],
+  ["female", "male", -139, -135, 1.06, -0.15, -0.15],
+  ["male", "male", -52, -39, 1.39, 0.09, -0.15],
+  ["female", "female", -9, 0, 1.145, 0.15, 0.24],
+] as const)(
+  "aligns a %s captain and %s infiltrator from %i° through the dagger follow-through",
+  async (captain, body, heading, recoil, gap, aim, finish) => {
+    const { scene, player, guard, state, view, frame, game } = await mountCamp(
+      true,
+      "dagger",
+      body,
+    );
+    try {
+      Object.assign(guard, { humanBody: captain });
+      const target = state.guards[0]!;
+      const { x, y } = state.hero;
+      target.kind = "captain";
+      target.x = x;
+      target.y = y - 1.15;
+      target.stunUntil = 100;
+      view.pending = 0;
+      frame(300);
+      const camera = game.controls.target.clone();
+      const origin = player.root.parent!.position.clone();
+      stepSb(state);
+      const radians = Math.PI / 180;
+      target.fx = Math.sin(heading * radians);
+      target.fy = -Math.cos(heading * radians);
+      const facing = { fx: target.fx, fy: target.fy };
+      const ticks = Math.round(SB_HERO.takedownSeconds / SB_TICK_SECONDS);
+      for (let i = 0; i <= ticks * 0.75; i++) {
+        if (i) stepSb(state);
+        frame(500 + i * SB_TICK_SECONDS * 1000);
+        const attacker = player.root.parent!;
+        const defender = guard.root.parent!;
+        expect(target).toMatchObject({ state: "grabbed", x, y: y - 1.15, ...facing });
+        expect(state.hero).toMatchObject({ x, y });
+        expect(game.controls.target.distanceTo(camera)).toBeCloseTo(0);
+        const turn = Math.min(1, (6 * i) / ticks);
+        expect(defender.rotation.y).toBeCloseTo(
+          (heading + (recoil - heading) * turn) * radians,
+        );
+        if (i < ticks / 4) continue;
+        expect(attacker.position.z - origin.z).toBeCloseTo(
+          1.15 - gap / camp.SILENT_BLADE_UNIT,
+          4,
+        );
+        const cut = (i / ticks - 0.25) * 2;
+        expect(attacker.rotation.y).toBeCloseTo(-(aim + (finish - aim) * cut), 4);
+        expect(guard.render).toHaveBeenLastCalledWith(
+          "hurt",
+          expect.closeTo((1.47 * i) / ticks),
+          false,
+        );
+      }
     } finally {
       scene.dispose();
     }
