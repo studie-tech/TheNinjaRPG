@@ -25,6 +25,7 @@ import {
 import creatureBlades from "@/libs/rendering/world3d/fittedCreatureBlades.json";
 import targetOutfits from "@/libs/rendering/world3d/fittedJabTargets.json";
 import { type KickTarget, kickTarget } from "@/libs/rendering/world3d/fittedLowKick";
+import { foxTailSkirt } from "@/libs/rendering/world3d/foxEquipment";
 import { canonicalJson } from "@/utils/canonicalJson";
 import type {
   CharacterAnimationName,
@@ -688,6 +689,7 @@ const canWaitForDraw = (
 ) => {
   if (blade === "club" || !unarmedGuard(appearance, "stowed")) return false;
   const { body, layers } = appearance;
+  if (layers.some(({ profile }) => profile === foxTailSkirt)) return false;
   // The sheathed dagger catches the loose locks. The tall sword grip
   // needs room beside a brim or a crossed bow even with a throwing belt.
   if (

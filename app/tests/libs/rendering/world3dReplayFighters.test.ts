@@ -23,6 +23,7 @@ import {
   supportsLiveGuards,
 } from "@/libs/rendering/world3d/fittedFighters";
 import { prepareCombatOutfit } from "@/libs/rendering/world3d/fittedGuard";
+import { foxTailShorts, foxTailSkirt } from "@/libs/rendering/world3d/foxEquipment";
 import type { SpriteAction, SpriteAppearance } from "@/validators/characterSprites";
 import { makeBattleUser, makeCompleteBattle } from "../../setup/combat";
 
@@ -1565,6 +1566,51 @@ it("keeps a drawn blade through a fitted counter-jab and the next strike in a du
   }
 });
 
+it("draws before the first turn in a split skirt and keeps the second knife stowed with shorts", () => {
+  const { guard, wield } = bladeDuel();
+  const cut = wield("katana");
+  const spare = {
+    slot: "HAND_2",
+    profile: "katana",
+    mirror: true,
+    color: "black",
+  } as const;
+  const base = cut.spriteAppearance!;
+  const outfit: SpriteAppearance = {
+    ...base,
+    body: "female",
+    layers: [
+      ...base.layers,
+      spare,
+      { slot: "LEGS", profile: foxTailSkirt, color: "black" },
+      { slot: "THROWN", profile: "weapon-c8b41947d7", color: "gray" },
+    ],
+  };
+  const open = { ...cut, spriteAppearance: outfit, spriteAction: undefined };
+  expect(liveFighterActions(open, [open, guard])?.bladeTargets?.get(guard.userId)).toBe(
+    "fitted",
+  );
+  const one = wield("dagger").spriteAppearance!;
+  const pair: SpriteAppearance = {
+    ...one,
+    body: "female",
+    layers: [...one.layers, { ...spare, profile: "dagger" }],
+  };
+  expect(primaryBlade(pair, "battle")).toBeUndefined();
+  const knives: SpriteAppearance = {
+    ...pair,
+    layers: [...pair.layers, { slot: "CHEST", profile: foxTailShorts, color: "green" }],
+  };
+  expect(primaryBlade(knives, "battle")).toBe("dagger");
+  expect(primaryBlade(knives, "ambush")).toBeUndefined();
+  expect(outsideCut(knives, { ...guard.spriteAppearance!, body: "female" })).toEqual({
+    seconds: 82 / 120,
+    distance: 1.064,
+    lateral: 0.12,
+    recoveryPower: 2.4,
+  });
+});
+
 for (const profile of ["sickle", "fan", "spear", "paired-daggers"] as const)
   it(`keeps a ${profile} in the main hand through a cut and a free-handed reply`, () => {
     const { guard, wield } = bladeDuel();
@@ -1584,7 +1630,21 @@ for (const profile of ["sickle", "fan", "spear", "paired-daggers"] as const)
       const appearance = { ...base, body, layers: [...base.layers, second] };
       if (profile === "spear" && body === "female") {
         expect(primaryBlade(appearance, "battle")).toBeUndefined();
-        expect(primaryBlade({ ...base, body }, "battle")).toBeUndefined();
+        expect(primaryBlade({ ...base, body }, "battle")).toBe("spear");
+        const mounted = {
+          ...base,
+          body,
+          layers: [...base.layers, { ...spare, profile: "paired-daggers" }],
+        };
+        const actor = { ...cut, spriteAppearance: mounted };
+        expect(
+          liveFighterActions(actor, [actor, guard])?.bladeTargets?.get(guard.userId),
+        ).toBe("fitted");
+        expect(
+          replayFighterActions([frame(actor, guard)])
+            .get(actor.userId)
+            ?.bladeTargets?.get(guard.userId),
+        ).toBe("fitted");
         continue;
       }
       const actor = { ...cut, spriteAppearance: appearance };
@@ -1635,7 +1695,7 @@ for (const profile of ["sickle", "fan", "spear", "paired-daggers"] as const)
     if (profile === "fan") {
       const skirt = { slot: "LEGS", profile: "skirt", color: "red" } as const;
       const layered = { ...base, layers: [...base.layers, skirt] };
-      expect(primaryBlade({ ...layered, body: "female" }, "battle")).toBeUndefined();
+      expect(primaryBlade({ ...layered, body: "female" }, "battle")).toBe("fan");
       expect(primaryBlade({ ...layered, body: "male" }, "battle")).toBe("fan");
       expect(
         primaryBlade(
@@ -1648,7 +1708,7 @@ for (const profile of ["sickle", "fan", "spear", "paired-daggers"] as const)
         ),
       ).toBe("fan");
     }
-    // The open fan clears the high scabbard when the hem stays short.
+    // A turned fan and a raised spear clear the high scabbard.
     expect(
       primaryBlade(
         {
@@ -1658,7 +1718,7 @@ for (const profile of ["sickle", "fan", "spear", "paired-daggers"] as const)
         },
         "battle",
       ),
-    ).toBe(profile === "fan" ? "fan" : undefined);
+    ).toBe(profile === "fan" || profile === "spear" ? profile : undefined);
   });
 
 it("keeps both draws through a cut and its reply with a different grip", () => {

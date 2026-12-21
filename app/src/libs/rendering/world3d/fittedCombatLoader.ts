@@ -533,6 +533,7 @@ const battleSpares = {
     ["whip", ["fan", "bow", "trident"]],
     ["axe", ["sword", "whip", "paired-daggers"]],
     ["dagger", ["hachiwara"]],
+    ["spear", ["katana", "paired-daggers"]],
     ["paired-daggers", ["fan", "bow"]],
     ["fan", ["sword", "whip", "katana"]],
     ["katana", ["dagger", "sword", "katana", "bow"]],
@@ -546,7 +547,16 @@ export const fitsBladePair = (
   primary: string,
   spare: string,
   scene: BladeScene = "battle",
+  outfit?: readonly { profile: string }[],
 ) => {
+  // Only the belted shorts fit a second knife on the lower shoulder strap.
+  if (
+    scene === "battle" &&
+    body === "female" &&
+    primary === "dagger" &&
+    spare === "dagger"
+  )
+    return !!outfit?.some(({ profile }) => profile === foxTailShorts);
   if (scene === "battle")
     return battleSpares[body].get(primary)?.includes(spare) ?? false;
   if (primary === "sword")
@@ -943,7 +953,7 @@ export const primaryBlade = (
       grip.profile !== "dagger" &&
       ((grip.profile !== "katana" &&
         grip.profile !== "axe" &&
-        (grip.profile !== "spear" || appearance.body !== "male") &&
+        grip.profile !== "spear" &&
         grip.profile !== "paired-daggers" &&
         grip.profile !== "fan" &&
         grip.profile !== "sickle" &&
@@ -957,10 +967,6 @@ export const primaryBlade = (
     layers.some(
       (part) =>
         (grip.profile === "hachiwara" && part.profile === "scarf") ||
-        // The open fan meets the lower skirt panel on the running stride.
-        (grip.profile === "fan" &&
-          appearance.body === "female" &&
-          part.profile === "skirt") ||
         // The shield clears the axe head on the outer scabbard mount.
         (grip.profile === "axe" &&
           part.profile === "shield" &&
@@ -975,7 +981,7 @@ export const primaryBlade = (
           part.profile !== "gloves" &&
           !(
             part.mirror &&
-            fitsBladePair(appearance.body, grip.profile, part.profile, scene)
+            fitsBladePair(appearance.body, grip.profile, part.profile, scene, layers)
           )),
     )
   )
@@ -1174,12 +1180,22 @@ export const outsideCut = (
     if (grip === "sword") return { seconds: 70 / 120, distance: 1.23, lateral: 0.05 };
     if (grip === "katana") return { seconds: 70 / 120, distance: 1.22, lateral: 0.1 };
   }
-  if (grip === "dagger" && (reply || highHelmet)) {
+  const secondKnife =
+    grip === "dagger" &&
+    attacker.layers.some(
+      ({ slot, profile }) => slot === "HAND_2" && profile === "dagger",
+    );
+  if (grip === "dagger" && (reply || highHelmet || secondKnife)) {
     // Follow the cheek inside the hair or the raised hood.
     if (guard.body === "female")
       return attacker.body === "male"
         ? { seconds: 82 / 120, distance: 1.12, lateral: 0.1 }
-        : { seconds: 82 / 120, distance: 1.064, lateral: 0.12 };
+        : {
+            seconds: 82 / 120,
+            distance: 1.064,
+            lateral: 0.12,
+            recoveryPower: secondKnife ? 2.4 : undefined,
+          };
     if (hasRaisedHood(guard) || (attacker.body === "female" && highHelmet))
       return attacker.body === "male"
         ? { seconds: 82 / 120, distance: 1.17, lateral: 0.05 }

@@ -711,6 +711,22 @@ const loadFittedLook = async (
           item.mesh.translateY(0.0092);
           item.mesh.translateX(-0.006);
           flexibleWeapon = bindWhip(item.mesh);
+        } else if (
+          drawn.profile === "fan" &&
+          body === "female" &&
+          slots.includes("skirt")
+        ) {
+          // Roll the folding fan by its handle while the right knee lifts the hem.
+          const rest = item.mesh.quaternion.clone();
+          item.animate = (phase, motion) => {
+            item.mesh.quaternion.copy(rest);
+            if (motion === "walk")
+              item.mesh.rotateX(
+                -0.7 *
+                  MathUtils.smoothstep(phase, 0.34, 0.54) *
+                  (1 - MathUtils.smoothstep(phase, 0.66, 0.86)),
+              );
+          };
         } else if (drawn.profile === "axe") {
           item.mesh.rotateX(body === "male" ? Math.PI / 3 : Math.PI / 4);
           item.mesh.translateX(-0.028);

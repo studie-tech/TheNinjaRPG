@@ -820,7 +820,7 @@ const prepareBlade = (
   // Take the main-hand grip even when the off hand carries a straight sword.
   const axe = profile === "axe" && !look.crowdWeapon && !patrol;
   const sickle = profile === "sickle" && !look.crowdWeapon && !patrol;
-  const spear = male && profile === "spear" && !look.crowdWeapon && !patrol;
+  const spear = profile === "spear" && !look.crowdWeapon && !patrol;
   const pair = profile === "paired-daggers" && !look.crowdWeapon && !patrol;
   const whip = profile === "whip" && !look.crowdWeapon && !patrol;
   const fan = profile === "fan" && !look.crowdWeapon && !patrol;
@@ -859,7 +859,7 @@ const prepareBlade = (
       !(wheel && grip?.profile === "dagger") &&
       !twinAxes &&
       !vestKnife &&
-      !fitsBladePair(look.body, primary[0].profile, spare.profile)) ||
+      !fitsBladePair(look.body, primary[0].profile, spare.profile, "battle", items)) ||
     (sword || pair ? cues.has("thrust") : primary[0].profile !== "dagger") ||
     [...cues].some(
       (name) =>
@@ -910,7 +910,7 @@ const prepareBlade = (
   else if (profile === "ice-katana") contactFrame = 71;
   else if (profile === "ice-cleaver") contactFrame = 65;
   else if (axe && !twinAxes) contactFrame = male ? 68 : 65;
-  else if (spear) contactFrame = 69;
+  else if (spear) contactFrame = male ? 69 : 66;
   else if (fan) contactFrame = male ? 63 : 61;
   else if (whip) contactFrame = male ? 72 : 70;
   else if (sickle) contactFrame = male ? 62 : 61;
@@ -977,7 +977,7 @@ const prepareBlade = (
             ? 1.02
             : 1.023;
       if (whip) return guard === "female" ? 1.29 : male ? 1.31 : 1.3;
-      if (spear) return 1.28;
+      if (spear) return male ? 1.28 : guard === "female" ? 1.235 : 1.175;
 
       if (
         guard === "female" &&

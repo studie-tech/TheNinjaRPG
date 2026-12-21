@@ -1100,6 +1100,7 @@ for (const [body, profile, cue, contactFrame, separation, femaleSeparation] of [
   ["female", "jewel-staff", "slash", 68, 1.09, 1.16],
   ["female", "elemental-staff", "slash", 68, 1.11, 1.18],
   ["male", "spear", "slash", 69, 1.28, 1.28],
+  ["female", "spear", "slash", 66, 1.175, 1.235],
   ["male", "paired-daggers", "slash", 82, 1.106, 1.1],
   ["female", "paired-daggers", "slash", 82, 1.023, 1.02],
   ["male", "fan", "slash", 63, 1.024, 0.943],
@@ -1220,7 +1221,7 @@ for (const [body, profile, cue, contactFrame, separation, femaleSeparation] of [
     const outside = ["club", "saber", "flail", "trident", "hachiwara"].includes(
       profile,
     );
-    const fallsOver = body === "male" || paired || pole || outside;
+    const fallsOver = body === "male" || paired || spear || pole || outside;
     const cues = new Set<"slash" | "thrust" | "hurt" | "die" | "spellcast">([cue]);
     const casts = !watchSpear;
     if (casts) cues.add("spellcast");
@@ -1254,9 +1255,11 @@ for (const [body, profile, cue, contactFrame, separation, femaleSeparation] of [
               trim: "gold",
             } as const,
           ]
-        : axe || sickle || fan || spear || katana
-          ? [{ ...primary, socket: "LeftStow", profile: "sword" } as const]
-          : [];
+        : spear && body === "female"
+          ? [{ ...primary, socket: "LeftStow", profile: "katana" } as const]
+          : axe || sickle || fan || spear || katana
+            ? [{ ...primary, socket: "LeftStow", profile: "sword" } as const]
+            : [];
     if (body === "female" && profile === "sword")
       spare.push({ ...primary, profile: "bow", socket: "LeftStow", color: "blue" });
     if (body === "male" && paired)

@@ -2298,9 +2298,9 @@ export const createWorldCombatActors = (options: {
                 guard?.visual?.motion?.bladeDistance ||
                 (options.fittedFighters === "live" && reply);
               // A knife on the forward wrist crosses the short return.
-              // Longer sword cuts leave room for the full recovery.
+              // A straight sword leaves room for the full recovery.
               if (armed && (paired || reply === "paired-daggers")) {
-                if (reply !== "sword" && reply !== "katana") defender.recoveryPower = 3;
+                if (reply !== "sword") defender.recoveryPower = 3;
               } else if (armed) defender.recoveryPower = 2.4;
               else if (
                 highGuard &&
