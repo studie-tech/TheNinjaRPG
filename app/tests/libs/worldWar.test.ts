@@ -12,6 +12,7 @@ import {
   areWarObjectivesRevealed,
   getLivingWorldWarParticipants,
   getWarEspionage,
+  getWarObjectives,
   getWarRelationship,
   getWarSide,
   isObjectiveWarActive,
@@ -368,6 +369,22 @@ describe("World War participation, diplomacy overrides, and structure level caps
       makeVillage({ id: "v-1" }),
     );
     expect(joinCheck.check).toBe(false);
+  });
+
+  it("hides shrines at zero health and after elimination from leaders and revealed views", () => {
+    const ww = makeWorldWar();
+    ww.warObjectives.push({
+      ...ww.warObjectives[0]!,
+      villageId: VILLAGE_SYNDICATE_ID,
+      sector: 350,
+    });
+    ww.participants[1]!.warHealth = 0;
+    ww.participants[2]!.warHealth = 1;
+    const visible = [ww.warObjectives[0]!];
+    expect(getWarObjectives(ww)).toEqual(visible);
+    expect(maskWarObjectives(ww, "v-1", false).warObjectives).toEqual(visible);
+    expect(maskWarObjectives(ww, "v-1", true).warObjectives).toEqual(visible);
+    expect(ww.warObjectives).toHaveLength(3);
   });
 
   it("handles espionage visibility, leader decryption roles, and Cypher Hunt masking", () => {

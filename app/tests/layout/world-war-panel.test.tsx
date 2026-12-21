@@ -82,6 +82,16 @@ const makeWorldWarInfo = (overrides: Record<string, unknown> = {}) => ({
     ],
     warObjectives: [
       {
+        id: "wo-3",
+        warId: "ww-1",
+        villageId: VILLAGE_SYNDICATE_ID,
+        sector: 303,
+        hp: 5000,
+        maxHp: 5000,
+        isTemporary: true,
+        destroyed: false,
+      },
+      {
         id: "wo-1",
         warId: "ww-1",
         villageId: "v-1",
@@ -248,6 +258,8 @@ describe("WorldWarPanel", () => {
     const shrinesTab = view.getByRole("tab", { name: /Shrines/ });
     fireEvent.mouseDown(shrinesTab, { button: 0, ctrlKey: false });
     fireEvent.click(shrinesTab);
+    expect(shrinesTab.textContent).toContain("Shrines (2)");
+    expect(view.queryByText("Sector 303")).toBeNull();
     expect(view.getByText("Sector 202")).toBeDefined();
     expect(view.getByText("Temporary")).toBeDefined();
 

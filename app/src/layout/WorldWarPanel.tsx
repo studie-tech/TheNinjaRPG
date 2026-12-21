@@ -507,15 +507,14 @@ export const WorldWarPanel = ({
                 <div className="grid max-h-96 grid-cols-1 gap-2 overflow-y-auto sm:grid-cols-2">
                   {filteredObjectives.map((obj) => {
                     const ownerName = villageNames.get(obj.villageId) ?? "Unknown";
-                    const ownerAlive = livingIds.has(obj.villageId);
-                    const isEnemy = !!side && obj.villageId !== side && ownerAlive;
+                    const isEnemy = !!side && obj.villageId !== side;
                     const atSector = user.sector === obj.sector;
                     const hpPct = Math.round((obj.hp / Math.max(1, obj.maxHp)) * 100);
                     return (
                       <div
                         key={`${obj.villageId}-${obj.sector}`}
                         className={`rounded-lg border bg-popover p-3 text-xs ${
-                          obj.destroyed || !ownerAlive ? "opacity-60" : ""
+                          obj.destroyed ? "opacity-60" : ""
                         }`}
                       >
                         <div className="flex flex-wrap items-center justify-between gap-1">
@@ -529,10 +528,6 @@ export const WorldWarPanel = ({
                             {obj.destroyed ? (
                               <Badge variant="destructive" className="text-[10px]">
                                 Destroyed
-                              </Badge>
-                            ) : !ownerAlive ? (
-                              <Badge variant="secondary" className="text-[10px]">
-                                Owner Eliminated
                               </Badge>
                             ) : null}
                           </div>
@@ -548,7 +543,7 @@ export const WorldWarPanel = ({
                           </div>
                           <Progress value={hpPct} className="h-1.5" />
                         </div>
-                        {!obj.destroyed && ownerAlive && (
+                        {!obj.destroyed && (
                           <div className="mt-2 flex flex-wrap gap-1.5">
                             {isEnemy && revealed && isActive && atSector ? (
                               <Button

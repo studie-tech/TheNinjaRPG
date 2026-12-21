@@ -125,14 +125,20 @@ export const getLivingWorldWarParticipants = <
 export const getWarObjectives = (
   activeWar: Pick<War, "objectiveState"> & {
     type?: War["type"];
+    participants?: Pick<WarParticipant, "villageId" | "warHealth" | "eliminatedAt">[];
     warObjectives?: WarObjectiveLike[];
   },
-): WarObjectiveLike[] =>
-  activeWar.type === "WORLD_WAR"
-    ? (activeWar.warObjectives ?? [])
-    : activeWar.warObjectives?.length
-      ? activeWar.warObjectives
-      : (activeWar.objectiveState?.objectives ?? []);
+): WarObjectiveLike[] => {
+  if (activeWar.type === "WORLD_WAR") {
+    const livingIds = new Set(
+      getLivingWorldWarParticipants(activeWar).map((p) => p.villageId),
+    );
+    return (activeWar.warObjectives ?? []).filter((o) => livingIds.has(o.villageId));
+  }
+  return activeWar.warObjectives?.length
+    ? activeWar.warObjectives
+    : (activeWar.objectiveState?.objectives ?? []);
+};
 
 /** Whether the user holds a mercenary appointment in any of the wars. */
 export const isWarMercenary = (
@@ -329,20 +335,12 @@ export const findShrineAttackWar = <T extends ShrineWar>(
     const side = getWarSide(w, villageId, userId);
 
     if (w.rules) {
-      const livingOwnerIds =
-        w.type === "WORLD_WAR"
-          ? new Set(getLivingWorldWarParticipants(w).map((p) => p.villageId))
-          : null;
       return (
         !!side &&
         isObjectiveWarActive(w) &&
         areWarObjectivesRevealed(w, side) &&
         getWarObjectives(w).some(
-          (o) =>
-            o.sector === sector &&
-            o.villageId !== side &&
-            !o.destroyed &&
-            (!livingOwnerIds || livingOwnerIds.has(o.villageId)),
+          (o) => o.sector === sector && o.villageId !== side && !o.destroyed,
         )
       );
     }
@@ -532,10 +530,9 @@ export const maskWarObjectives = <
   const canSeeObjectives =
     !!side && (isLeader || areWarObjectivesRevealed(activeWar, side));
   if (activeWar.type === "WORLD_WAR") {
-    if (canSeeObjectives) return activeWar;
     return {
       ...activeWar,
-      warObjectives: [],
+      warObjectives: canSeeObjectives ? getWarObjectives(activeWar) : [],
       objectiveState: activeWar.objectiveState
         ? { ...activeWar.objectiveState, objectives: [] }
         : activeWar.objectiveState,
