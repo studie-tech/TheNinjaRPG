@@ -468,7 +468,12 @@ export const fitsBladePair = (
 
 // These uniforms use fitted boots or sandals specific to their coat.
 // Check the complete assembly after the layers and sockets resolve.
+export const duelistCoats = ["long-sleeved-field-coat", "brawler-wrap-tunic"] as const;
 export const isBladeUniform = (profile: string) =>
+  duelistCoats.some((coat) => coat === profile) ||
+  profile === "tunic-aad010a02b" ||
+  profile === "tunic-08a834ade5" ||
+  profile === "tunic-499b33e637" ||
   profile === "long-sleeved-field-wrap" ||
   profile === "edged-field-coat" ||
   profile === "close-segmented-armour" ||

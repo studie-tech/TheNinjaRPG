@@ -1,6 +1,7 @@
 import {
   BufferAttribute,
   BufferGeometry,
+  MathUtils,
   Matrix4,
   MeshStandardMaterial,
   type Object3D,
@@ -606,6 +607,30 @@ const fitClothing = (
   // The right wrist braces against the upper tabard before sliding past the open hem.
   if (cinch === "watch") {
     const pos = geometry.getAttribute("position");
+    const train = layerRanges["duelist-tails"];
+    if (train) {
+      const joints = geometry.getAttribute("skinIndex"),
+        weights = geometry.getAttribute("skinWeight"),
+        hips = body.skeleton.bones.findIndex((b) => b.name === "Hips");
+      if (hips < 0) throw new Error("Missing hip for duelist tails");
+      // Both tails hang from the same waist clasp. The knees swing independently.
+      for (let i = train.start; i < train.start + train.count; i++) {
+        joints.setXYZW(i, hips, 0, 0, 0);
+        weights.setXYZW(i, 1, 0, 0, 0);
+        const y = pos.getY(i);
+        let x = pos.getX(i) * (1 - 0.32 * Math.max(0, 1 - Math.abs(y - 0.483) / 0.094)),
+          z = pos.getZ(i);
+        // The distant fold shares a long edge with the clasp. Keep its inner corner behind the gauntlet.
+        if (detail === "distant") {
+          x -=
+            0.02 *
+            MathUtils.smoothstep(x, -0.045, 0) *
+            MathUtils.smoothstep(y, 0.495, 0.545);
+          z = Math.min(z, -0.071);
+        }
+        pos.setXYZ(i, x, y, z - 0.023 * MathUtils.smoothstep(0.55 - y, 0, 0.19));
+      }
+    }
     // Seat the rear pouch underneath the arm guard during the sweeping cut.
     const pouch = layerRanges["field-sash-pouch"];
     if (pouch && layerRanges["field-armguards"])
@@ -668,6 +693,7 @@ const fitClothing = (
       "sash",
       "field-sash-pouch",
       "long-sleeved-field-wrap",
+      "brawler-wrap-tunic",
       "edged-field-coat",
       "long-sleeved-field-coat",
       "pleiades-robe",
@@ -686,7 +712,8 @@ const fitClothing = (
           const waist = y > 0.48;
           if (
             y > 0.54 &&
-            (id === "edged-field-coat" ||
+            (id === "brawler-wrap-tunic" ||
+              id === "edged-field-coat" ||
               id === "long-sleeved-field-wrap" ||
               id === "court-tailcoat" ||
               id === "long-sleeved-field-coat" ||
@@ -975,11 +1002,20 @@ type LayerRange = { start: number; count: number };
 /** Let the flexible edge settle without using the skirt to prop up the wearer. */
 export const bindFittedDrape = (
   skin: SkinnedMesh,
-  cloak: LayerRange | undefined,
   baseCount: number,
-  skirt?: LayerRange,
-  layeredSash = false,
-  highStole = false,
+  {
+    cloak,
+    skirt,
+    sash,
+    highStole,
+    tails,
+  }: {
+    cloak?: LayerRange;
+    skirt?: LayerRange;
+    sash?: LayerRange;
+    highStole?: boolean;
+    tails?: LayerRange;
+  },
 ) => {
   const { geometry: source } = skin;
   // The merged surface belongs to all wearers. Keep the same vertex order
@@ -990,14 +1026,17 @@ export const bindFittedDrape = (
   const cape = cloak && !highStole ? bindCape(skin, source, cloak) : undefined;
   // The high stole follows several neck joints, so project its edge like a skirt.
   const stole = cloak && highStole ? bindSkirt(skin, source, cloak, true) : undefined;
-  const hem = skirt && bindSkirt(skin, source, skirt, layeredSash);
+  const lower = sash ?? skirt;
+  const hem = lower && bindSkirt(skin, source, lower, !!sash);
+  const panels = tails && bindSkirt(skin, source, tails, true);
   return {
     dispose: () => geometry.dispose(),
-    sample: (hurt: boolean, floor?: number, gather = 0) => {
+    sample: (hurt: boolean, floor?: number, gather = 0, phase = 0) => {
       cape?.(hurt, floor);
       stole?.(floor, 0);
       // The inner sash settles on top of the cloak folds.
-      hem?.(floor !== undefined && layeredSash ? floor + 0.018 : floor, gather);
+      hem?.(floor !== undefined && sash ? floor + 0.018 : floor, gather);
+      panels?.(floor, 0, MathUtils.smoothstep(phase, 0.095, 0.34));
     },
   };
 };
@@ -1017,12 +1056,25 @@ const bindSkirt = (
     up = new Vector3(),
     model = new Matrix4();
   let changed = false;
-  return (floor: number | undefined, gather: number) => {
+  return (floor: number | undefined, gather: number, flare = 0) => {
     if (!changed && floor === undefined) return;
     let touched = false;
     for (let i = start; i < start + count; i++) {
       if (!layeredSash && rest.getY(i) > 0.54) continue;
       point.fromBufferAttribute(rest, i);
+      // Fan the back panels away from the rising heel during a backward fall.
+      if (flare && point.y < 0.56) {
+        const scale = flare * MathUtils.smoothstep(0.56 - point.y, 0, 0.105),
+          angle = -1.35 * scale;
+        const x = point.x + 0.05,
+          y = point.y - 0.56;
+        const c = Math.cos(angle),
+          s = Math.sin(angle);
+        point.x = x * c - y * s - 0.05 - 0.03 * scale;
+        point.y = x * s + y * c + 0.56;
+        point.z -= scale * 0.069;
+        touched = true;
+      }
       // Draw the centre pleat up to the belt and spread the two panels
       // along the thighs. Leave the sewn edge and lower hem free.
       if (gather && point.z > 0 && point.y > 0.27 && point.y < 0.5) {
@@ -1066,7 +1118,7 @@ const bindSkirt = (
       }
       point.fromBufferAttribute(position, i);
       const folds = Math.sin(point.y * 68 + point.x * 13);
-      const lift = gap + Math.min(0.005, gap * 0.06) * (1 + folds);
+      const lift = gap + Math.min(flare ? 0.0008 : 0.005, gap * 0.06) * (1 + folds);
       point.addScaledVector(up, lift / Math.max(0.01, up.lengthSq()));
       position.setXYZ(i, point.x, point.y, point.z);
       touched = true;

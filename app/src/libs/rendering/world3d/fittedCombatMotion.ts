@@ -91,7 +91,9 @@ export const createFittedCombatMotion = async ({
     patrol ||
     (blade?.profile === "sword" && look.parts.some(isBladeUniform)) ||
     (blade?.profile === "katana" &&
-      (look.parts.includes("skirt") ||
+      (look.parts.includes("duelist-tails") ||
+        look.parts.includes("backwear-a82035900a") ||
+        look.parts.includes("skirt") ||
         look.parts.includes("ragged-guard-sash") ||
         (look.parts.includes("lacquer-pauldrons") && look.parts.some(isBladeUniform))));
   const recoil = upright && cues.has("hurt");
@@ -530,13 +532,16 @@ const prepareBlade = (
     (item) => item.socket === "RightForeArm" && item.profile === "shield",
   );
   const spare = items.find((item) => item.socket === "LeftStow");
+  const male = look.body === "male";
+  const field = male && !patrol && !look.crowdWeapon && look.parts.some(isBladeUniform);
   const primary = items.filter(
     (item) =>
       item !== mirror &&
       item !== shield &&
       item !== spare &&
       !(
-        spare?.profile === "ice-cleaver" && item.profile === "frayed-shoulder-mantle"
+        (spare?.profile === "ice-cleaver" || field) &&
+        item.profile === "frayed-shoulder-mantle"
       ) &&
       !(item.profile === "flame-aura" && look.parts.includes("flare-pauldrons")) &&
       !(
@@ -558,7 +563,6 @@ const prepareBlade = (
   const grip = primary[0];
   const profile = grip?.profile;
   // Take the main-hand grip even when the off hand carries a straight sword.
-  const male = look.body === "male";
   const axe = profile === "axe" && !look.crowdWeapon && !patrol;
   const sickle = profile === "sickle" && !look.crowdWeapon && !patrol;
   const spear = male && profile === "spear" && !look.crowdWeapon && !patrol;
@@ -602,7 +606,6 @@ const prepareBlade = (
     )
   )
     throw new Error("Incompatible blade motion");
-  const field = male && !patrol && !look.crowdWeapon && look.parts.some(isBladeUniform);
   const clip = sword ? "Slash" : "Thrust";
   let contactFrame = male ? 70 : 68;
   if (!sword) contactFrame = 82;

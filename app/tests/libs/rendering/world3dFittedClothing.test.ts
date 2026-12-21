@@ -2706,7 +2706,7 @@ it("gathers only the wearer's loose cloak above the floor and restores the stand
     return bone;
   });
   skin.bind(new Skeleton(bones));
-  const cloak = bindFittedDrape(skin, { start: 1, count: 2 }, 1);
+  const cloak = bindFittedDrape(skin, 1, { cloak: { start: 1, count: 2 } });
   const live = skin.geometry.getAttribute("position");
   cloak.sample(false, 0.5);
   expect(live.getY(1)).toBeGreaterThan(0.5);
@@ -2717,6 +2717,43 @@ it("gathers only the wearer's loose cloak above the floor and restores the stand
   cloak.sample(false);
   expect(live.array).toEqual(position.array);
   cloak.dispose();
+});
+
+it("fans the duelist tails around their clasp, leaving the coat free to land and rewind", () => {
+  const geometry = new BufferGeometry();
+  const rest = new BufferAttribute(
+    new Float32Array([0, 0.6, 0, 0, 0.26, 0, -0.05, 0.56, -0.1, -0.05, 0.25, -0.2]),
+    3,
+  );
+  geometry.setAttribute("position", rest);
+  geometry.setAttribute("skinIndex", new BufferAttribute(new Uint16Array(16), 4));
+  geometry.setAttribute(
+    "skinWeight",
+    new BufferAttribute(
+      new Float32Array([1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0]),
+      4,
+    ),
+  );
+  const skin = new SkinnedMesh(geometry),
+    hips = new Bone();
+  skin.add(hips);
+  skin.bind(new Skeleton([hips]));
+  const panels = bindFittedDrape(skin, 1, {
+    skirt: { start: 1, count: 1 },
+    tails: { start: 2, count: 2 },
+  });
+  const pos = skin.geometry.getAttribute("position");
+  panels.sample(false, 0.28, 0, 0.6);
+  expect(pos.getX(3)).toBeLessThan(-0.25);
+  expect(pos.getY(3)).toBeGreaterThan(0.28);
+  expect(pos.getX(2)).toBe(rest.getX(2));
+  expect(pos.getY(1)).toBeGreaterThan(0.28);
+  const landed = pos.array.slice();
+  panels.sample(false);
+  expect(pos.array).toEqual(rest.array);
+  panels.sample(false, 0.28, 0, 0.6);
+  expect(pos.array).toEqual(landed);
+  panels.dispose();
 });
 
 it("lands a robe across two moving joints and releases it on recovery", () => {
@@ -2740,7 +2777,7 @@ it("lands a robe across two moving joints and releases it on recovery", () => {
     point = new Vector3();
   skin.add(left, right);
   skin.bind(new Skeleton([left, right]));
-  const skirt = bindFittedDrape(skin, undefined, 1, { start: 1, count: 2 });
+  const skirt = bindFittedDrape(skin, 1, { skirt: { start: 1, count: 2 } });
   const live = skin.geometry.getAttribute("position");
   for (const angle of [0.8, -0.6, 0.4]) {
     right.rotation.z = angle;
@@ -2775,7 +2812,7 @@ it("gathers the front pleat only while the hands cross the lap", () => {
     leg = new Bone();
   skin.add(leg);
   skin.bind(new Skeleton([leg]));
-  const skirt = bindFittedDrape(skin, undefined, 1, { start: 1, count: 2 });
+  const skirt = bindFittedDrape(skin, 1, { skirt: { start: 1, count: 2 } });
   const live = skin.geometry.getAttribute("position");
   skirt.sample(false, 0, 1);
   expect(live.getX(1)).toBeGreaterThan(rest.getX(1));

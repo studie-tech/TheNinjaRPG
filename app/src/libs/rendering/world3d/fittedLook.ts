@@ -364,9 +364,12 @@ const loadFittedLook = async (
       )
         throw new Error("Incompatible hair skeleton");
       if (
-        (drawn?.profile === "ice-cleaver" || drawn?.profile === "ice-katana") &&
         style === choice &&
-        style.profile === "hair-high-tail"
+        (((drawn?.profile === "ice-cleaver" || drawn?.profile === "ice-katana") &&
+          style.profile === "hair-high-tail") ||
+          (drawn?.profile === "katana" &&
+            style.profile === "hair-windswept" &&
+            slots.includes("duelist-tails")))
       ) {
         const { sample, ...tail } = bindMantleHair(
           part.geometry,
@@ -479,16 +482,25 @@ const loadFittedLook = async (
           drawn?.profile === "sword"
         )
           item.mesh.position.z -= drawn.profile === "dagger" ? 0.002 : 0.005;
+        if (watch && slots.includes("duelist-tails")) {
+          if (mantle) {
+            item.mesh.position.y -= 0.003;
+            item.mesh.position.z -= 0.016;
+            item.mesh.rotation.x += 0.28;
+          } else item.mesh.rotateZ(0.066);
+        }
 
         releases.push(
           bindFieldScarf(
             item.mesh,
-            drawn?.profile === "ice-katana" ? "cloak" : "scarf",
+            drawn?.profile === "ice-katana" || slots.includes("duelist-tails")
+              ? "cloak"
+              : "scarf",
           ),
         );
       }
       if (
-        drawn?.profile === "ice-cleaver" &&
+        (drawn?.profile === "ice-cleaver" || (watch && !!drawn)) &&
         socketItem.profile === "frayed-shoulder-mantle"
       ) {
         // Keep the raised pauldron clear of the collar on the return swing.
@@ -528,6 +540,9 @@ const loadFittedLook = async (
       ) {
         // Angle the tip outward so it clears the swinging robe.
         item.mesh.rotateZ((-8 * Math.PI) / 180);
+        // Roll the point clear of the crown as the casting hand passes overhead.
+        if (watch && choice?.profile === "hairstyle-8ce97878bc")
+          item.mesh.rotateY(0.19);
         item.mesh.rotateY((8 * Math.PI) / 180);
       }
       if (
@@ -1109,7 +1124,7 @@ export const createFittedLook = async (
           ranges["crosswind-stole"] ??
           ranges["plain-travel-cloak"])
         : visible.watch
-          ? ranges["ragged-serpent-cloak"]
+          ? (ranges["ragged-serpent-cloak"] ?? ranges["backwear-a82035900a"])
           : crowdCloak();
     const sash =
       visible.grip === "ice-katana" ? ranges["ragged-guard-sash"] : undefined;
@@ -1124,9 +1139,12 @@ export const createFittedLook = async (
             ranges["wind-robe"] ??
             ranges["court-tailcoat"] ??
             ranges["edged-field-coat"] ??
-            ranges["long-sleeved-field-wrap"])
+            ranges["long-sleeved-field-wrap"] ??
+            ranges["brawler-wrap-tunic"])
           : undefined;
+    const panels = visible.watch ? ranges["duelist-tails"] : undefined;
     cape =
+      panels ||
       skirt ||
       (layer &&
         (look.patrol ||
@@ -1134,14 +1152,13 @@ export const createFittedLook = async (
           visible.narrowCloak ||
           visible.watch ||
           look.crowdWeapon === "Staff"))
-        ? bindFittedDrape(
-            skin,
-            layer,
-            visible.skin.geometry.getAttribute("position").count,
-            sash ?? skirt,
-            !!sash,
-            !!ranges["crosswind-stole"],
-          )
+        ? bindFittedDrape(skin, visible.skin.geometry.getAttribute("position").count, {
+            cloak: layer,
+            skirt,
+            sash,
+            highStole: !!ranges["crosswind-stole"],
+            tails: panels,
+          })
         : undefined;
     samples.length = 0;
     for (const [index, part] of visible.hair.entries()) {
@@ -1283,6 +1300,7 @@ export const createFittedLook = async (
             ? low + (visible.grip === "ice-katana" ? 0.003 : 0)
             : undefined,
           gather,
+          contact === "fall" ? phase : 0,
         );
         for (const drop of visible.releases)
           drop(
