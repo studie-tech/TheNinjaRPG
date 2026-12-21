@@ -1,7 +1,10 @@
 import { expect, it } from "bun:test";
 import type { ReturnedBattle, ReturnedUserState } from "@/libs/combat/types";
 import { resolveNpcOutfit } from "@/libs/rendering/world3d/actorAppearance";
-import { primaryBlade } from "@/libs/rendering/world3d/fittedCombatLoader";
+import {
+  primaryBlade,
+  supportsBladeDuel,
+} from "@/libs/rendering/world3d/fittedCombatLoader";
 import {
   liveFighterActions,
   replayFighterActions,
@@ -1309,8 +1312,50 @@ it("keeps the primary grip and a mirrored spare throughout a replay", () => {
   expect(plan("dagger", "sword")?.cues.has("hurt")).toBe(true);
   expect(plan("sword", "sword")?.bladeTargets?.get(guard.userId)).toBe("fitted");
   expect(plan("sword", "sword", false)).toBeUndefined();
-  expect(plan("sword", "katana")).toBeUndefined();
+  expect(plan("sword", "katana")?.cues.has("die")).toBe(true);
   expect(plan("dagger", "dagger")).toBeUndefined();
+});
+
+it("keeps a spare on its strap when the main sword draws in battle", () => {
+  const { guard, wield } = bladeDuel();
+  const sword = wield("sword"),
+    axe = wield("axe").spriteAppearance!;
+  for (const body of ["male", "female"] as const) {
+    for (const profile of [
+      "axe",
+      "katana",
+      "paired-daggers",
+      "bow",
+      "sickle",
+      "whip",
+    ]) {
+      const base = sword.spriteAppearance!;
+      const outfit = {
+        ...base,
+        body,
+        layers: [
+          ...base.layers,
+          { slot: "HAND_2", profile, mirror: true, color: "gray" },
+        ],
+      };
+      const actor = { ...sword, spriteAppearance: outfit };
+      const eligible =
+        body === "male" ||
+        profile === "axe" ||
+        profile === "katana" ||
+        profile === "paired-daggers";
+      const plan = liveFighterActions(actor, [actor, guard]);
+      expect(plan?.bladeTargets?.has(guard.userId) ?? false).toBe(eligible);
+      expect(primaryBlade(outfit, "ambush")).toBeUndefined();
+      expect(supportsBladeDuel(outfit, axe)).toBe(
+        body === "male" || profile === "paired-daggers",
+      );
+      if (plan) {
+        expect(supportsLiveFighter(actor, plan, [actor, guard])).toBe(true);
+        expect(plan.cues.has("block")).toBe(true);
+      }
+    }
+  }
 });
 
 it("keeps the mirror out of the opposing blade path", () => {
