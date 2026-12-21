@@ -1,5 +1,9 @@
 import { describe, expect, it } from "bun:test";
-import { BLACKSTEEL_CHAPTERS, QUESTS_CONCURRENT_LIMIT } from "@/drizzle/constants";
+import {
+  BLACKSTEEL_CHAPTERS,
+  BLACKSTEEL_DEBRIEF_QUEST_ID,
+  QUESTS_CONCURRENT_LIMIT,
+} from "@/drizzle/constants";
 import {
   blockingQuestsMessage,
   questTypeConcurrentBlockMessage,
@@ -91,6 +95,7 @@ describe("questTypeConcurrentBlockMessage", () => {
     it("classifies Blacksteel chapters as story and other starters as lessons", () => {
       expect(starterQuestSlot(SICK_PUP)).toBe("story");
       expect(starterQuestSlot(BLACKSTEEL_CHAPTERS[0]!.questId)).toBe("story");
+      expect(starterQuestSlot(BLACKSTEEL_DEBRIEF_QUEST_ID)).toBe("story");
       expect(starterQuestSlot(INTRO_TO_FARMING)).toBe("lesson");
       expect(starterQuestSlot(undefined)).toBe("lesson");
     });

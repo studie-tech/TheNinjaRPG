@@ -1,5 +1,4 @@
 import {
-  BLACKSTEEL_CHAPTERS,
   ERRANDS_PER_DAY,
   IMG_MISSION_A,
   IMG_MISSION_B,
@@ -27,7 +26,7 @@ import { actionStatusMessage } from "@/libs/actionReadiness";
 import { calcMedninRank } from "@/libs/hospital";
 import { isAvailableUserQuests } from "@/libs/quest/availability";
 import { availableQuestLetterRanks } from "@/libs/rank";
-import { isLeadQuest } from "@/libs/storyGuidance";
+import { getChapterForQuest, isLeadQuest } from "@/libs/storyGuidance";
 import { isVillageInvolvedInAnyWar } from "@/libs/war";
 import type { UserWithRelations } from "@/routers/profile";
 import { getRandomElement } from "@/utils/array";
@@ -289,18 +288,15 @@ export const blockingQuestsMessage = (
 };
 
 /**
- * Which of the two starter slots a starter quest uses: the story (Blacksteel chapters and
- * their Leads) or the Academy lessons. A story chapter can need what a lesson teaches, such
- * as Chapter 13 "The Sick Pup" cooking a meal from crops grown in "Introduction to
- * Farming". Chapters can't be abandoned, so if both shared one slot, a player who skipped
- * the lesson could never start it, and the chapter could never be finished.
+ * Which of the two starter slots a starter quest uses: the story (Blacksteel chapters,
+ * their follow-ups such as the Chapter 16 Debrief, and their Leads) or the Academy
+ * lessons. A story chapter can need what a lesson teaches, such as Chapter 13 "The Sick
+ * Pup" cooking a meal from crops grown in "Introduction to Farming". Chapters can't be
+ * abandoned, so if both shared one slot, a player who skipped the lesson could never
+ * start it, and the chapter could never be finished.
  */
 export const starterQuestSlot = (questId: string | undefined) =>
-  questId &&
-  (BLACKSTEEL_CHAPTERS.some((chapter) => chapter.questId === questId) ||
-    isLeadQuest(questId))
-    ? "story"
-    : "lesson";
+  questId && (getChapterForQuest(questId) || isLeadQuest(questId)) ? "story" : "lesson";
 
 /** Returns a rejection message when the quest's concurrency slot is occupied. */
 export const questTypeConcurrentBlockMessage = (
