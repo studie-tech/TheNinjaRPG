@@ -65,7 +65,11 @@ const skills = [
   skill("X", 1, 1, [], "f2"),
 ];
 
-const mount = (onPurchaseSkill = vi.fn(), catalog = skills) =>
+const mount = (
+  onPurchaseSkill = vi.fn(),
+  catalog = skills,
+  blockedSkillIds: string[] = [],
+) =>
   render(
     <SkillTreeFolderModal
       isOpen
@@ -75,6 +79,7 @@ const mount = (onPurchaseSkill = vi.fn(), catalog = skills) =>
       allSkills={catalog}
       userSkills={[{ skillId: "A", skill: catalog[0]! } as never]}
       activatedSkillIds={["A"]}
+      blockedSkillIds={blockedSkillIds}
       userSkillPoints={5}
       onPurchaseSkill={onPurchaseSkill}
       onNavigateToFolder={vi.fn()}
@@ -83,6 +88,12 @@ const mount = (onPurchaseSkill = vi.fn(), catalog = skills) =>
   );
 
 describe("skill tree folder modal", () => {
+  it("locks a visible choice without naming a hidden blocker", () => {
+    const view = mount(vi.fn(), skills, ["B"]);
+    fireEvent.click(view.getByRole("button", { name: "Skill B, Tier 1, Restricted" }));
+    expect(view.getByText(/An active skill blocks/)).toBeTruthy();
+    expect(view.getByTestId("accept").textContent).toBe("none");
+  });
   it("names the active blocker and removes the purchase action", () => {
     const catalog = structuredClone(skills);
     catalog[0]!.restrictedSkillIds = ["B", "X"];

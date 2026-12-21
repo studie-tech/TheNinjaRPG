@@ -102,11 +102,19 @@ export const fetchMasterySources = async (
   };
 };
 
+/** Resolve only the targets named by active restrictions, including folder visibility. */
+export const listBlockedSkillTargets = (client: DrizzleClient, ids: string[]) =>
+  client.query.skillTree.findMany({
+    columns: { id: true, hidden: true, skillType: true },
+    with: { folder: { columns: { hidden: true } } },
+    where: inArray(skillTree.id, ids),
+  });
+
 /** Build the `skillTree` listing for `getAllNames`. */
 export const listSkillTreeForGetAllNames = (client: Pick<DrizzleClient, "query">) =>
   client.query.skillTree.findMany({
-    columns: { id: true, name: true, skillType: true, hidden: true },
-    with: { folder: true },
+    columns: { id: true, name: true, tier: true, skillType: true, hidden: true },
+    with: { folder: { columns: { hidden: true } } },
     orderBy: (table, { asc }) => [asc(table.name)],
   });
 

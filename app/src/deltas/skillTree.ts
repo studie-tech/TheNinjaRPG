@@ -104,6 +104,8 @@ export const getPurchasedUserSkills = (
         )
       : [...current.skills, purchase],
     activatedSkillIds: [...current.activatedSkillIds, purchase.skillId],
+    // The modal also checks visible purchases directly, without waiting for a catalog read.
+    blockedSkillIds: current.blockedSkillIds,
     activatedSkillCount: current.activatedSkillCount + 1,
     usedSkillPoints: current.usedSkillPoints + purchase.skill.costSkillPoints,
   };

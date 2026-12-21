@@ -8,6 +8,7 @@ export type DiffusePacket = {
   targetId: string;
   attackerId: string;
   damage: number;
+  bypassDiffuse?: boolean;
   reduction?: Consequence["damageReduction"];
   creditDamage: boolean;
   creditEnmity: boolean;
@@ -32,6 +33,11 @@ export const deferDiffuseDamage = (
     const total = incoming.get(target.userId) ?? 0;
     if (total <= 0) continue;
     // Overlapping Diffuse effects use the strongest percentage, never an additive 100% deferral.
+    const eligible = packets.filter(
+      (packet) =>
+        packet.targetId === target.userId && packet.damage > 0 && !packet.bypassDiffuse,
+    );
+    if (!eligible.length) continue;
     const effect = effects
       .filter((e) => e.type === "diffuse" && e.targetId === target.userId)
       .sort(
@@ -53,8 +59,7 @@ export const deferDiffuseDamage = (
     target.diffuseDamage ??= [];
     const debts = target.diffuseDamage;
     let deferred = 0;
-    for (const packet of packets) {
-      if (packet.targetId !== target.userId || packet.damage <= 0) continue;
+    for (const packet of eligible) {
       const attacker = users.find((u) => u.userId === packet.attackerId);
       const attackerId = attacker
         ? resolveDamageCreditUser(users, attacker).userId

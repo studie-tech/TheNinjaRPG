@@ -689,6 +689,24 @@ describe("Diffuse damage resolution", () => {
       90,
     );
   });
+  // The ordinary hit deals 80 after mitigation, and Pierce deals 100 immediately.
+  it.each([180, 181])("counts Pierce toward mixed-hit lethality at %i HP", (hp) => {
+    const pierce = makeEffect(
+      "pierce",
+      { power: 100, rounds: 0, calculation: "static" },
+      {
+        ...runtime(),
+        id: "pierce",
+        creatorId: "attacker",
+        createdRound: ROUND,
+        isNew: true,
+      },
+    );
+    const target = defender(run([attack(), pierce, diffuse()], hp).newBattle);
+    expect(debt(target)).toBe(hp === 180 ? 0 : 40);
+    expect(target.curHealth).toBe(hp === 180 ? 0 : 41);
+  });
+
   it("lets Pierce bypass Diffuse and damage reduction and destroy a larger shield", () => {
     const pierce = makeEffect(
       "pierce",

@@ -4,11 +4,13 @@ import {
   cleanup,
   fireEvent,
   render,
+  renderHook,
   waitFor,
   within,
 } from "@testing-library/react";
 import * as client from "@/app/_trpc/client";
 import type { SkillTree } from "@/drizzle/schema";
+import { useSkillTreeEditForm } from "@/hooks/skillTree";
 import * as requireRole from "@/hooks/useRequireRole";
 import * as ContentBox from "@/layout/ContentBox";
 import * as ContentImageSelector from "@/layout/ContentImageSelector";
@@ -42,6 +44,11 @@ const skill: SkillTree = {
 };
 const refetch = vi.fn();
 const update = vi.fn();
+const catalog = Array.from({ length: 501 }, (_, index) => ({
+  id: String(index),
+  name: `Skill ${index}`,
+  tier: index === 0 ? 2 : 1,
+}));
 
 beforeEach(() => {
   installBrowserGlobals({
@@ -66,9 +73,7 @@ beforeEach(() => {
     },
     skillTree: {
       get: { useQuery: () => ({ data: skill, isPending: false, refetch }) },
-      getAll: {
-        useInfiniteQuery: () => ({ data: { pages: [{ data: [] }] }, isPending: false }),
-      },
+      getAllNames: { useQuery: () => ({ data: catalog, isPending: false }) },
       getAllFolders: { useQuery: () => ({ data: [], isPending: false }) },
       update: { useMutation: () => ({ mutateAsync: update, isPending: false }) },
     },
@@ -91,6 +96,18 @@ afterEach(async () => {
   await flushRadixFocus();
   restoreBrowserGlobals();
   vi.restoreAllMocks();
+});
+
+it("offers skills beyond the first 500 in both selectors and respects tier", () => {
+  const { result } = renderHook(() =>
+    useSkillTreeEditForm({ ...skill, tier: 2 }, refetch),
+  );
+  for (const id of ["requiredSkillIds", "restrictedSkillIds"]) {
+    const field = result.current.formData.find((entry) => entry.id === id);
+    if (field?.type !== "db_values") throw new Error("Missing skill selector");
+    expect(field.values).toHaveLength(id === "requiredSkillIds" ? 500 : 501);
+    expect(field.values?.some((option) => option.id === "500")).toBe(true);
+  }
 });
 
 it("updates passive advice and friendly-only warnings immediately when the draft target changes", async () => {

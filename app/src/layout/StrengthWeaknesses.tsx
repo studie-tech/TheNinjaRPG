@@ -650,6 +650,7 @@ export const SkillsTab: React.FC<SkillsTabProps> = ({ userData }) => {
         allSkills={allSkillsData}
         userSkills={ownedSkills}
         activatedSkillIds={userSkills?.activatedSkillIds ?? []}
+        blockedSkillIds={userSkills?.blockedSkillIds ?? []}
         userSkillPoints={totalSkillPoints - usedSkillPoints}
         onPurchaseSkill={(skillId) => purchaseSkill({ skillId })}
         onNavigateToFolder={handleNavigateToFolder}

@@ -43,6 +43,7 @@ import {
   insertSkillTreeFolderForCreateFolder,
   insertSkillTreeForCreate,
   insertUserSkillForPurchaseSkill,
+  listBlockedSkillTargets,
   listItemForDelete,
   listJutsuForDelete,
   listSkillTreeFolderForGetAllFolders,
@@ -105,7 +106,7 @@ export const skillTreeRouter = createTRPCRouter({
       ]);
       return skills
         .filter((skill) => isSkillVisible(skill, canAccessHiddenSkillTree(viewerRole)))
-        .map(({ id, name, skillType }) => ({ id, name, skillType }));
+        .map(({ id, name, tier, skillType }) => ({ id, name, tier, skillType }));
     }),
   // Get single skill by ID
   get: publicProcedure
@@ -175,10 +176,23 @@ export const skillTreeRouter = createTRPCRouter({
         fetchUserSkills(ctx.drizzle, ctx.userId),
       ]);
       const activatedSkills = skills.filter((entry) => entry.activated);
+      const includeHidden = canAccessHiddenSkillTree(viewerRole);
+      const restricted = [
+        ...new Set(activatedSkills.flatMap(({ skill }) => skill.restrictedSkillIds)),
+      ];
+      const targets = restricted.length
+        ? await listBlockedSkillTargets(ctx.drizzle, restricted)
+        : [];
       return {
-        skills: skills.filter((entry) =>
-          isSkillVisible(entry.skill, canAccessHiddenSkillTree(viewerRole)),
-        ),
+        skills: skills.filter((entry) => isSkillVisible(entry.skill, includeHidden)),
+        blockedSkillIds: targets
+          .filter(
+            (target) =>
+              isSkillVisible(target, includeHidden) &&
+              (target.skillType !== "SPECIAL" ||
+                skills.some((entry) => entry.skillId === target.id)),
+          )
+          .map((target) => target.id),
         // Prerequisites remain satisfied even when an activated skill becomes hidden.
         activatedSkillIds: activatedSkills.map((entry) => entry.skillId),
         activatedSkillCount: activatedSkills.length,

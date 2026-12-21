@@ -315,6 +315,7 @@ describe("skill purchase reconciliation", () => {
   const owned = {
     skills: [],
     activatedSkillIds: [],
+    blockedSkillIds: ["blocked"],
     activatedSkillCount: 0,
     usedSkillPoints: 2,
   } as RouterOutputs["skillTree"]["getUserSkills"];
@@ -338,6 +339,7 @@ describe("skill purchase reconciliation", () => {
     expect(getPurchasedUserSkills(owned, purchase)).toEqual({
       skills: [purchase],
       activatedSkillIds: ["s1"],
+      blockedSkillIds: ["blocked"],
       activatedSkillCount: 1,
       usedSkillPoints: 5,
     });

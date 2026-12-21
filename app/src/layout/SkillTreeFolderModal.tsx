@@ -19,6 +19,7 @@ interface SkillTreeFolderModalProps {
   allSkills: SkillTree[];
   userSkills: (UserSkill & { skill: SkillTree })[];
   activatedSkillIds: string[];
+  blockedSkillIds: string[];
   userSkillPoints: number;
   onPurchaseSkill: (skillId: string) => void;
   onNavigateToFolder: (folderId: string) => void;
@@ -35,6 +36,7 @@ export const SkillTreeFolderModal: React.FC<SkillTreeFolderModalProps> = ({
   allSkills,
   userSkills,
   activatedSkillIds,
+  blockedSkillIds,
   userSkillPoints,
   onPurchaseSkill,
   onNavigateToFolder,
@@ -80,6 +82,7 @@ export const SkillTreeFolderModal: React.FC<SkillTreeFolderModalProps> = ({
     );
     const hasPoints = userSkillPoints >= skill.costSkillPoints;
     const isRestricted =
+      blockedSkillIds.includes(skill.id) ||
       skill.restrictedSkillIds?.some((id) => activatedSkillIds.includes(id)) ||
       userSkills.some(
         (row) =>

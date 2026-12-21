@@ -116,6 +116,18 @@ const setup = (role: UserRole | null, playsAsPlayer = false) => {
 };
 
 describe("skill editor restrictions", () => {
+  it("allows independent skills to restrict each other", async () => {
+    const { drizzle, skills } = setup("OWNER");
+    const current = skills[0]!;
+    drizzle.query.skillTree.findFirst.mockResolvedValue(current);
+    expect(
+      await invoke("update", drizzle, {
+        id: current.id,
+        data: { ...current, restrictedSkillIds: ["secret"] },
+      }),
+    ).toMatchObject({ success: true });
+    expect(drizzle.update).toHaveBeenCalledTimes(1);
+  });
   it.each(["self", "hidden", "hidden folder", "duplicate", "missing"] as const)(
     "rejects a %s target",
     async (kind) => {
@@ -279,10 +291,25 @@ describe("hidden skill-tree permissions", () => {
       owned[0]!.activated = true;
       const visibleSkill = skills[0]!;
       visibleSkill.requiredSkillIds = [prerequisite.id];
+      const blocked = skill("blocked");
+      const unowned = { ...skill("unowned"), skillType: "SPECIAL" };
+      prerequisite.restrictedSkillIds = [
+        blocked.id,
+        "secret",
+        "folder-secret",
+        unowned.id,
+      ];
+      drizzle.query.skillTree.findMany.mockResolvedValueOnce([
+        blocked,
+        skills[1],
+        skills[2],
+        unowned,
+      ]);
 
       expect(await invoke("getUserSkills", drizzle)).toEqual({
         skills: [],
         activatedSkillIds: [prerequisite.id],
+        blockedSkillIds: [blocked.id],
         activatedSkillCount: 1,
         usedSkillPoints: prerequisite.costSkillPoints,
       });
@@ -304,6 +331,7 @@ describe("hidden skill-tree permissions", () => {
       expect(await invoke("getUserSkills", drizzle)).toEqual({
         skills: [],
         activatedSkillIds: [],
+        blockedSkillIds: [],
         activatedSkillCount: 0,
         usedSkillPoints: 0,
       });

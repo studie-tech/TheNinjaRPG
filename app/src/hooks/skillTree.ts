@@ -21,6 +21,7 @@ export const useSkillTreeCatalogInvalidation = () => {
   return () =>
     Promise.all([
       utils.skillTree.getAll.invalidate(),
+      utils.skillTree.getAllNames.invalidate(),
       utils.skillTree.getAllFolders.invalidate(),
     ]);
 };
@@ -50,14 +51,7 @@ export const useSkillTreeEditForm = (data: SkillTree, refetch: () => void) => {
     form.reset(form.getValues());
   });
 
-  // Query for all skills for prerequisite selection
-  const { data: allSkills, isPending: l1 } = api.skillTree.getAll.useInfiniteQuery(
-    { limit: 500, hidden: undefined },
-    {
-      refetchOnWindowFocus: false,
-      getNextPageParam: (lastPage) => lastPage.nextCursor,
-    },
-  );
+  const { data: allSkills, isPending: l1 } = api.skillTree.getAllNames.useQuery();
 
   // Query for all folders for folder selection
   const { data: allFolders, isPending: l3 } = api.skillTree.getAllFolders.useQuery(
@@ -111,10 +105,9 @@ export const useSkillTreeEditForm = (data: SkillTree, refetch: () => void) => {
   });
 
   // Get available prerequisite skills (lower tier than current)
-  const allSkillsFlat = allSkills?.pages.flatMap((p) => p.data) ?? [];
-  const availablePrereqSkills = allSkillsFlat.filter(
-    (s) => s.id !== skillTree.id && s.tier < (watchedTier as number),
-  );
+  const choices = (allSkills ?? [])
+    .filter((s) => s.id !== skillTree.id)
+    .map(({ id, tier, name }) => ({ id, tier, name: `Tier ${tier}: ${name}` }));
 
   // Object for form values
   const formData: FormEntry<keyof ZodSkillTreeType>[] = [
@@ -138,11 +131,7 @@ export const useSkillTreeEditForm = (data: SkillTree, refetch: () => void) => {
     {
       id: "requiredSkillIds",
       type: "db_values",
-      values:
-        availablePrereqSkills?.map((skill) => ({
-          id: skill.id,
-          name: `Tier ${skill.tier}: ${skill.name}`,
-        })) || [],
+      values: choices.filter((s) => s.tier < (watchedTier as number)),
       label: "Prerequisites",
       multiple: true,
       doubleWidth: true,
@@ -150,12 +139,7 @@ export const useSkillTreeEditForm = (data: SkillTree, refetch: () => void) => {
     {
       id: "restrictedSkillIds",
       type: "db_values",
-      values: allSkillsFlat
-        .filter((s) => s.id !== skillTree.id)
-        .map((s) => ({
-          id: s.id,
-          name: `Tier ${s.tier}: ${s.name}`,
-        })),
+      values: choices,
       label: "Restricted skills (mutually exclusive with this skill)",
       multiple: true,
       doubleWidth: true,
