@@ -277,6 +277,13 @@ it.each([
   "https://ui0arpl8sm.ufs.sh/f/ai-sprite-20261018-jXgvKSBhhLCqhE9t4VzCX-main-f0f6a44e7702.webp",
   "https://ui0arpl8sm.ufs.sh/f/ai-sprite-20261018-TOatobUxk7Flq7HWe4EfO-main-5bd9ce3a2053.webp",
   "https://ui0arpl8sm.ufs.sh/f/ai-sprite-20261018-uO4sBfcUGUZ7SYUTEaq4Q-main-6a3b200cfb61.webp",
+  "https://ui0arpl8sm.ufs.sh/f/ai-sprite-20261018-ZokDoe5lurxifxdivMmPE-main-40774f74fd50.webp",
+  "https://ui0arpl8sm.ufs.sh/f/ai-sprite-20261019-v3-yTHaQ_sdw-JW0C35W-Uo9-main-6ddffd33c551.webp",
+  "https://ui0arpl8sm.ufs.sh/f/ai-sprite-20261018-7WY2QmiPnbWnir7RPS1X9-main-eee0b1ddac58.webp",
+  "https://ui0arpl8sm.ufs.sh/f/Y9Fl-qUUSb6HJWuOlHDUx.png",
+  "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJ53hXBY797jl4ubX8xrRqTZasyMp2WA5eLGUP",
+  "https://ui0arpl8sm.ufs.sh/f/ai-sprite-20261018-6soBZac1Wtx0Rj5A6RChu-main-89462e9d0206.webp",
+  "https://ui0arpl8sm.ufs.sh/f/content-Mze5A3srtyycdxFC-sMwp.webp",
 ])("keeps the registered blade through casting and defeat with %s", (avatar) => {
   const outfit = resolveNpcOutfit({ avatar })!.appearance;
   const knife = outfit.layers.some(
@@ -304,7 +311,10 @@ it.each([
     new Set(["slash", "die", "hurt", "spellcast", knife ? "thrust" : "block"]),
   );
   expect(primaryBlade(outfit, "battle")).toBe(
-    outfit.layers.some((p) => p.profile === "plate") ? "katana" : undefined,
+    outfit.layers.some((p) => p.profile === "plate") &&
+      outfit.layers.some((p) => p.slot === "HAND_1" && p.profile === "katana")
+      ? "katana"
+      : undefined,
   );
   const strike = { ...guard, spriteAction: cue("slash") };
   const block = { ...guard, spriteAction: cue("block") };
@@ -334,6 +344,20 @@ it.each([
     },
   };
   expect(supportsLiveFighter(mirrored, plan, [player, mirrored])).toBe(false);
+  if (outfit.layers.some((p) => p.slot === "HAND_2" && p.profile === "shield")) {
+    const flipped = {
+      ...outfit,
+      layers: outfit.layers.map((p) =>
+        p.slot === "HAND_2" ? { ...p, mirror: false } : p,
+      ),
+    };
+    expect(primaryBlade(flipped, "battle", true)).toBeUndefined();
+    const wrongArm = {
+      ...guard,
+      spriteAppearance: { ...flipped, npcOutfit: true as const },
+    };
+    expect(supportsLiveFighter(wrongArm, plan, [player, wrongArm])).toBe(false);
+  }
   const changed = {
     ...guard,
     spriteAppearance: {

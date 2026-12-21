@@ -1094,6 +1094,43 @@ export const fittedAttachmentMesh = (
   let geometry = isBeard(choice.profile)
     ? fittedHairGeometry(source.geometry, source.material, choice.color).geometry
     : dyeSurface(source.geometry, choice);
+  // Pin hanging visor edges above the crossing arm. The two high crests
+  // also need to clear the hilt as the raised wrist passes the forehead.
+  if (
+    blade &&
+    combatHeight &&
+    body === "male" &&
+    (choice.profile === "headwear-67c0b038be" ||
+      choice.profile === "headwear-1477253d20" ||
+      choice.profile === "cross-visor" ||
+      (choice.profile === "hood-sack" && parts?.includes("tunic-499b33e637")))
+  ) {
+    if (geometry === source.geometry) geometry = geometry.clone();
+    const pos = geometry.getAttribute("position");
+    for (let i = 0; i < pos.count; i++) {
+      const y = pos.getY(i),
+        x = pos.getX(i);
+      if (y < -0.01 && choice.profile !== "headwear-1477253d20") {
+        const edge = MathUtils.smoothstep(-y, 0.01, 0.063);
+        pos.setY(i, y + 0.022 * edge);
+        pos.setX(i, x * (1 - 0.18 * edge));
+      }
+      if (
+        y > 0.07 &&
+        (choice.profile === "headwear-67c0b038be" ||
+          choice.profile === "headwear-1477253d20")
+      ) {
+        const u = MathUtils.smoothstep(y, 0.07, 0.127);
+        pos.setX(
+          i,
+          x * (1 - (choice.profile === "headwear-67c0b038be" ? 0.62 : 0.28) * u),
+        );
+        pos.setZ(i, pos.getZ(i) - 0.066 * u);
+      }
+    }
+    geometry.computeBoundingBox();
+    geometry.computeBoundingSphere();
+  }
   if (folded) {
     if (geometry === source.geometry) geometry = geometry.clone();
     foldVolleyBrim(geometry, source.geometry, body === "female");
