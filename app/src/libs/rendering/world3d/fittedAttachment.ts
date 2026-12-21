@@ -1137,6 +1137,23 @@ export const fittedAttachmentMesh = (
     if (geometry === source.geometry) geometry = geometry.clone();
     foldVolleyBrim(geometry, source.geometry, body === "female");
   }
+  // Gather the hanging straw over the shoulders, leaving the brim intact.
+  if (
+    combatHeight &&
+    !blade &&
+    body === "male" &&
+    choice.profile === "thatch-hat" &&
+    parts?.includes("open-travel-kimono")
+  ) {
+    if (geometry === source.geometry) geometry = geometry.clone();
+    const pos = geometry.getAttribute("position");
+    for (let i = 0; i < pos.count; i++) {
+      const y = pos.getY(i);
+      if (y < 0.015) pos.setY(i, y + (0.015 - y) * 0.56);
+    }
+    geometry.computeBoundingBox();
+    geometry.computeBoundingSphere();
+  }
   // Tuck the ties over the collar and lift the hem clear of the blocking arm.
   if (
     (blade &&
@@ -1146,6 +1163,15 @@ export const fittedAttachmentMesh = (
             choice.profile === "tide-cowl" ||
             choice.profile === "ember-cowl")))) ||
     (combatHeight &&
+      !blade &&
+      body === "female" &&
+      parts?.includes("ranger-fringe") &&
+      choice.profile === "field-cowl") ||
+    (combatHeight &&
+      !blade &&
+      parts?.includes("crystal-guardian-armor") &&
+      choice.profile === "hood") ||
+    (combatHeight &&
       parts?.includes("lapped-guard-cuirass") &&
       choice.profile === "rounded-hood")
   ) {
@@ -1154,7 +1180,9 @@ export const fittedAttachmentMesh = (
     for (let i = 0; i < pos.count; i++) {
       const y = pos.getY(i),
         z = pos.getZ(i);
-      pos.setY(i, y + Math.max(0, -y - 0.022) * 0.59);
+      if (!blade && choice.profile === "field-cowl")
+        pos.setY(i, y + Math.max(0, -y - 0.008) * 0.69);
+      else pos.setY(i, y + Math.max(0, -y - 0.022) * 0.59);
       pos.setZ(i, z + Math.max(0, -z - 0.074) * 0.82);
     }
     geometry.computeBoundingBox();

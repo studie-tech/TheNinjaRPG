@@ -31,8 +31,8 @@ import actions from "@/libs/rendering/world3d/fittedCasters.json";
 import {
   fitsBladePair,
   isBladeUniform,
+  isGuardRobe,
   isPlateGuard,
-  wearsGuardSleeves,
 } from "@/libs/rendering/world3d/fittedCombatLoader";
 import falls from "@/libs/rendering/world3d/fittedFalls.json";
 import spacing from "@/libs/rendering/world3d/fittedGuardSpacing.json";
@@ -253,8 +253,13 @@ export const createFittedCombatMotion = async ({
     };
     const fallEntry = 0.22;
     const steps = stance[look.body];
-    const sleeves =
-      !blade && !look.throwingGuard && wearsGuardSleeves(look.body, look.parts);
+    const sleeves = !blade && !look.throwingGuard && look.parts.some(isGuardRobe);
+    const coatGloves =
+      !blade &&
+      !look.throwingGuard &&
+      look.body === "female" &&
+      look.parts.includes("long-sleeved-field-coat") &&
+      look.parts.includes("fingerless-gloves");
     const hasArmGuards = look.parts.includes("armarmour");
     const scarf = look.body === "male" && look.parts.includes("scarf");
     const maskedArmour =
@@ -294,7 +299,7 @@ export const createFittedCombatMotion = async ({
           );
         // The cuff swings ahead of the fist during the guard cycle.
         if (sleeves && strike === "jab")
-          return sampleGuardSpacing(spacing[body].female.sleeveJab, cycle);
+          return sampleGuardSpacing(pair.sleeveJab, cycle);
         const distances =
           strike === "punch"
             ? pair.punch
@@ -309,6 +314,16 @@ export const createFittedCombatMotion = async ({
           paired && farDefender && hasArmGuards
             ? Math.max(braced, sampleGuardSpacing(pair.jab, cycle))
             : braced;
+        // The fingerless glove crosses the cuff for a short arc. The
+        // reduced glove stays inside the cuff throughout the turn.
+        if (coatGloves && !farDefender && strike === "jab") {
+          const arc = Math.abs(cycle - (body === "male" ? 0.937 : 0.037));
+          return (
+            distance +
+            (body === "male" ? 0.02 : 0.01) *
+              (1 - MathUtils.smoothstep(arc, 0.008, 0.025))
+          );
+        }
         // A straight punch reaches the wrapped collar as the guard turns.
         // Meet the fold even at the low point of the idle cycle.
         if (scarf && body === "male" && strike === "punch")

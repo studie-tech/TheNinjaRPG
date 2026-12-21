@@ -2708,6 +2708,18 @@ it("gathers only the wearer's loose cloak above the floor and restores the stand
   skin.bind(new Skeleton(bones));
   const cloak = bindFittedDrape(skin, 1, { cloak: { start: 1, count: 2 } });
   const live = skin.geometry.getAttribute("position");
+  const spine = bones[0];
+  if (!spine) throw new Error("Missing spine");
+  spine.rotation.x = 0.85;
+  cloak.sample(false, undefined, 0, 0, 0.45);
+  const midJab = live.getZ(1);
+  expect(midJab).toBeGreaterThan(position.getZ(1));
+  expect(live.getZ(2)).toBe(position.getZ(2));
+  cloak.sample(false, undefined, 0, 0, 1);
+  expect(live.array).toEqual(position.array);
+  cloak.sample(false, undefined, 0, 0, 0.45);
+  expect(live.getZ(1)).toBe(midJab);
+  spine.rotation.x = 0;
   cloak.sample(false, 0.5);
   expect(live.getY(1)).toBeGreaterThan(0.5);
   expect(live.getY(2)).toBe(position.getY(2));

@@ -567,6 +567,59 @@ it("meets the mask or high collar as the armoured guard turns", async () => {
     motion.dispose();
   }
 });
+it("tracks the open kimono and the layered robe in the male guard", async () => {
+  for (const robe of ["celestial-wrap", "open-travel-kimono"] as const) {
+    const { options } = fixture();
+    const m = await createFittedCombatMotion({
+      ...options,
+      look: { ...options.look, body: "male", parts: ["pants", "boots", robe] },
+    });
+    try {
+      const cycle = m.duration("combat");
+      for (const far of [false, true]) {
+        expect(m.guardDistance("male", 0, "jab", far)).toBeCloseTo(1.668, 4);
+        expect(m.guardDistance("female", cycle / 2, "jab", far)).toBeCloseTo(1.484, 4);
+        expect(m.guardDistance("male", cycle, "jab", far)).toBeCloseTo(1.668, 4);
+        expect(m.guardDistance("male", 0, "punch", far)).toBeCloseTo(0.994, 4);
+      }
+    } finally {
+      m.dispose();
+    }
+  }
+});
+
+it("meets the coat glove only as it crosses the cuff at close range", async () => {
+  const { options } = fixture();
+  const m = await createFittedCombatMotion({
+    ...options,
+    look: {
+      ...options.look,
+      body: "female",
+      parts: ["pants", "boots", "long-sleeved-field-coat", "fingerless-gloves"],
+    },
+  });
+  try {
+    const cycle = m.duration("combat");
+    for (const [body, phase, reach] of [
+      ["male", 0.937, 0.02],
+      ["female", 0.037, 0.01],
+    ] as const) {
+      const t = phase * cycle;
+      expect(
+        m.guardDistance(body, t, "jab", false) - m.guardDistance(body, t, "jab", true),
+      ).toBeCloseTo(reach, 5);
+      expect(m.guardDistance(body, cycle / 2, "jab", false)).toEqual(
+        m.guardDistance(body, cycle / 2, "jab", true),
+      );
+      expect(m.guardDistance(body, t, "punch", false)).toEqual(
+        m.guardDistance(body, t, "punch", true),
+      );
+    }
+  } finally {
+    m.dispose();
+  }
+});
+
 it("meets the wide cuffs as they move in front of the guard", async () => {
   for (const robe of ["celestial-wrap", "open-travel-kimono"] as const) {
     const { options } = fixture();

@@ -45,12 +45,12 @@ import {
   isBladeUniform,
   isFieldGuardCoat,
   isFlatCarry,
+  isGuardRobe,
   isLongCarry,
   isPlateGuard,
   isSwordWrap,
   isVolleyPole,
   wearsGuardArmour,
-  wearsGuardSleeves,
 } from "@/libs/rendering/world3d/fittedCombatLoader";
 import type { FittedDyes } from "@/libs/rendering/world3d/fittedDyes";
 import type { FittedFace } from "@/libs/rendering/world3d/fittedFace";
@@ -376,13 +376,13 @@ const loadFittedLook = async (
       !throwMounts &&
       !patrol &&
       !crowdWeapon &&
-      wearsGuardSleeves(body, slots);
+      slots.some(isGuardRobe);
     // The fan pins the upper locks clear of the cheek. Leave the length
     // below it to trail the head turn as the opposite wrist comes up.
     const pinnedLocks = sleeves && choice?.profile === "hair-flowing";
     const gatherLocks =
       staff ||
-      sleeves ||
+      (sleeves && body === "female" && !slots.includes("ceremonial-wrap")) ||
       (drawn?.profile === "katana" &&
         slots.includes("lacquer-pauldrons") &&
         choice?.profile === "hair-long");
@@ -1149,6 +1149,7 @@ const loadFittedLook = async (
       narrowCloak,
       guardHood,
       watch,
+      sleeves,
       fieldScarf,
       guardBrim,
       robeVolley,
@@ -1249,7 +1250,8 @@ export const createFittedLook = async (
         ? (ranges["hooded-cloak"] ??
           ranges["wind-mantle"] ??
           ranges["crosswind-stole"] ??
-          ranges["plain-travel-cloak"])
+          ranges["plain-travel-cloak"] ??
+          (visible.watch && ranges["ceremonial-wrap"] ? ranges.cloak : undefined))
         : visible.watch
           ? (ranges["ragged-serpent-cloak"] ??
             ranges["backwear-a82035900a"] ??
@@ -1277,7 +1279,8 @@ export const createFittedLook = async (
             ranges["long-sleeved-field-wrap"] ??
             ranges["brawler-wrap-tunic"] ??
             ranges["single-shoulder-wrap"] ??
-            ranges["leather-work-apron"])
+            ranges["leather-work-apron"] ??
+            ranges["ceremonial-wrap"])
           : undefined;
     const panels = visible.watch ? ranges["duelist-tails"] : undefined;
     cape =
@@ -1442,6 +1445,7 @@ export const createFittedLook = async (
             : undefined,
           gather,
           contact === "fall" ? phase : 0,
+          motion === "punch" && visible.sleeves ? phase : undefined,
         );
         for (const drop of visible.releases)
           drop(

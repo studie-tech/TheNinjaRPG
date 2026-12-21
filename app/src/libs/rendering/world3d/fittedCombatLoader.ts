@@ -519,12 +519,10 @@ export const isFieldGuardCoat = (profile: string) =>
   profile === "court-tailcoat";
 
 /** These robe cuffs extend in front of the guarding wrist. */
-export const wearsGuardSleeves = (
-  body: SpriteAppearance["body"],
-  parts: readonly string[],
-) =>
-  body === "female" &&
-  (parts.includes("celestial-wrap") || parts.includes("open-travel-kimono"));
+export const isGuardRobe = (profile: string) =>
+  profile === "ceremonial-wrap" ||
+  profile === "celestial-wrap" ||
+  profile === "open-travel-kimono";
 
 /** Armoured unarmed guards use the field mounts and fall contacts even without a coat. */
 export const wearsGuardArmour = (
@@ -1186,17 +1184,16 @@ export const loadFittedCombatMotion = async ({
         appearance.layers.some(
           ({ slot, profile }) =>
             slot === "CHEST" &&
-            (appearance.body === "male"
-              ? isFieldGuardCoat(profile)
-              : profile === "ceremonial-wrap" ||
-                profile === "open-travel-kimono" ||
-                profile === "long-sleeved-field-wrap" ||
-                profile === "sleeved-segmented-cuirass" ||
-                profile === "long-sleeved-field-coat" ||
-                (profile === "robe" &&
-                  appearance.layers.some(
-                    ({ profile }) => profile === "plain-travel-cloak",
-                  ))),
+            (isGuardRobe(profile) ||
+              (appearance.body === "male"
+                ? isFieldGuardCoat(profile)
+                : profile === "long-sleeved-field-wrap" ||
+                  profile === "sleeved-segmented-cuirass" ||
+                  profile === "long-sleeved-field-coat" ||
+                  (profile === "robe" &&
+                    appearance.layers.some(
+                      ({ profile }) => profile === "plain-travel-cloak",
+                    )))),
         )
       ) &&
       !(carry === "drawn" && primaryBlade(appearance, "battle", true)))
