@@ -1081,7 +1081,7 @@ for (const [body, profile, cue, contactFrame, separation, femaleSeparation] of [
     const grip = weapon.position.clone();
     const fallsOver = body === "male" || paired || pole;
     const cues = new Set<"slash" | "thrust" | "hurt" | "die" | "spellcast">([cue]);
-    const casts = !spear && !sickle && !fan && !paired;
+    const casts = !watchSpear;
     if (casts) cues.add("spellcast");
     if (fallsOver) cues.add("die");
     const recoil =
@@ -1260,6 +1260,19 @@ for (const [body, profile, cue, contactFrame, separation, femaleSeparation] of [
         const midair = land(0.36);
         expect(midair.elements[13]).toBeGreaterThan(end.elements[13] + 0.5);
         expect(land(1.5).elements[12]).toBeCloseTo(end.elements[12]);
+        if (katana) {
+          // A seek must restore the mount before sampling the turn at the brow.
+          const high = weapon.quaternion
+            .clone()
+            .setFromAxisAngle(new Vector3(0, 0, 1), -0.22);
+          model.sampleGarment.mockImplementationOnce(() => {
+            expect(weapon.position.distanceTo(grip)).toBeLessThan(1e-6);
+            weapon.quaternion.copy(high);
+          });
+          actor.render("spellcast", 0.9, false);
+          expect(weapon.quaternion.angleTo(high)).toBeLessThan(1e-6);
+          land(1.5);
+        }
         actor.render("combat", 0);
         expect(weapon.position.distanceTo(grip)).toBeLessThan(1e-6);
         if (guardBlade) expect(guardBlade.position.distanceTo(grip)).toBeLessThan(1e-6);

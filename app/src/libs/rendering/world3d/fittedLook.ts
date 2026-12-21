@@ -23,6 +23,7 @@ import {
 } from "@/libs/rendering/world3d/characterSkinning";
 import {
   acquireFittedAttachment,
+  bindCastGrip,
   clearThrowBeard,
   type FittedAttachment,
   fittedAttachmentMesh,
@@ -620,6 +621,14 @@ const loadFittedLook = async (
           item.mesh.rotateZ(-0.25);
           item.mesh.rotateY(0.27);
           item.mesh.translateX(0.022);
+        } else {
+          item.animate = bindCastGrip(
+            item.mesh,
+            body,
+            drawn.profile,
+            choice?.profile,
+            !!attachments?.some((part) => part.profile === "helmet-horned"),
+          );
         }
       }
       // Keep the pommel clear of headgear and cheek locks in the high guard.

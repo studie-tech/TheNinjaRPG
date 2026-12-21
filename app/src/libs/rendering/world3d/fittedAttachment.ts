@@ -7,6 +7,7 @@ import {
   type Matrix4,
   Mesh,
   MeshBasicMaterial,
+  Quaternion,
   SRGBColorSpace,
   Vector3,
 } from "three";
@@ -1393,6 +1394,49 @@ export const fittedAttachmentMesh = (
       mesh.material.dispose();
       if (geometry !== source.geometry) geometry.dispose();
     },
+  };
+};
+
+// Pivot about the palm only while the casting arm crosses the forehead.
+// Sample from the fixed mount so rewind and detail changes cannot accumulate turn.
+export const bindCastGrip = (
+  mesh: Mesh,
+  body: CharacterBody,
+  weapon: FittedAttachment["profile"],
+  hair: FittedHair["profile"] | undefined,
+  horned: boolean,
+) => {
+  let yaw = 0;
+  let roll: number;
+  if (
+    weapon === "dagger" &&
+    body === "male" &&
+    (hair === "hairstyle-8ce97878bc" ||
+      hair === "hairstyle-0f8b267b6b" ||
+      hair === "hair-cowlick")
+  ) {
+    yaw = 18;
+    roll = -12;
+  } else if (horned && weapon === "paired-daggers") {
+    yaw = -21;
+    roll = 12;
+  } else if (horned && (weapon === "katana" || weapon === "sword")) {
+    roll = -13;
+  } else return;
+  const rest = mesh.quaternion.clone();
+  const turn = new Quaternion().setFromEuler(
+    new Euler(0, MathUtils.degToRad(yaw), MathUtils.degToRad(roll)),
+  );
+  turn.premultiply(rest);
+  let turned = false;
+  return (phase: number, motion?: CharacterAnimationName) => {
+    const weight =
+      motion === "spellcast"
+        ? MathUtils.smoothstep(phase, 0.16, 0.26) *
+          (1 - MathUtils.smoothstep(phase, 0.33, 0.45))
+        : 0;
+    if (weight || turned) mesh.quaternion.slerpQuaternions(rest, turn, weight);
+    turned = weight > 0;
   };
 };
 

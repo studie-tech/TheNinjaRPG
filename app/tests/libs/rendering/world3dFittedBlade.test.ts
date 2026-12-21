@@ -15,6 +15,7 @@ import {
   fittedPortraitClip,
 } from "@/libs/rendering/world3d/fittedAppearance";
 import {
+  bindCastGrip,
   clearThrowBeard,
   fittedAttachmentMesh,
 } from "@/libs/rendering/world3d/fittedAttachment";
@@ -28,6 +29,39 @@ import {
 } from "@/libs/rendering/world3d/fittedStow";
 
 import { bindWhip } from "@/libs/rendering/world3d/fittedWhip";
+
+it("turns the blade past the brow and restores the same grip on a seek", () => {
+  const mesh = new Mesh(new BufferGeometry(), new MeshBasicMaterial());
+  mesh.position.set(0.01, 0.04, -0.02);
+  mesh.rotation.set(-0.2, 0.1, 0.9);
+  const position = mesh.position.clone();
+  const rest = mesh.quaternion.clone();
+  expect(bindCastGrip(mesh, "male", "sword", undefined, false)).toBeUndefined();
+  expect(bindCastGrip(mesh, "female", "dagger", "hair-cowlick", false)).toBeUndefined();
+  for (const profile of ["sword", "katana", "paired-daggers", "dagger"] as const) {
+    const sample = bindCastGrip(
+      mesh,
+      "male",
+      profile,
+      "hair-cowlick",
+      profile !== "dagger",
+    )!;
+    sample(0.28, "spellcast");
+    const high = mesh.quaternion.clone();
+    expect(high.angleTo(rest)).toBeGreaterThan(0.2);
+    sample(0.21, "spellcast");
+    expect(mesh.quaternion.angleTo(rest)).toBeCloseTo(high.angleTo(rest) / 2, 6);
+    sample(0.5, "spellcast");
+    expect(mesh.quaternion.equals(rest)).toBe(true);
+    sample(0.28, "spellcast");
+    expect(mesh.quaternion.equals(high)).toBe(true);
+    sample(0.28, "slash");
+    expect(mesh.quaternion.equals(rest)).toBe(true);
+    expect(mesh.position.equals(position)).toBe(true);
+  }
+  mesh.geometry.dispose();
+  mesh.material.dispose();
+});
 
 const sword = {
   socket: "RightStow",
