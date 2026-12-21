@@ -115,6 +115,7 @@ it("carries warm valley light into the High horizon while leaving weather and ni
     const standard = render(terrain, "balanced");
     expect(warm.r).toBeGreaterThan(clear.r);
     expect(warm.r / warm.b).toBeGreaterThan(standard.r / standard.b);
+    if (terrain === "dessert") expect(warm.g).toBeLessThan(clear.g);
     expect(render(terrain, "high", 0).equals(render(terrain, "low", 0))).toBe(true);
     const storm = { kind: "snow", intensity: 1 } as const;
     expect(
