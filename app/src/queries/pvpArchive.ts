@@ -13,6 +13,7 @@ import {
   sql,
 } from "drizzle-orm";
 import {
+  battle,
   battleAction,
   battleHistory,
   pvpArchive as files,
@@ -65,6 +66,10 @@ export const archiveHistory = (db: DrizzleClient, ids: string[]) =>
     })
     .from(battleHistory)
     .where(inArray(battleHistory.battleId, ids));
+
+/** Battles still in play. Abandoned fights are only removed by the daily cleanup. */
+export const liveBattleIds = (db: DrizzleClient, ids: string[]) =>
+  db.select({ id: battle.id }).from(battle).where(inArray(battle.id, ids));
 
 /** Keep the large opening replay out of the result. Limit reads even for unusually long matches. */
 export const archiveSteps = (db: DrizzleClient, id: string, after: number) =>

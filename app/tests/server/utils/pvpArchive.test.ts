@@ -6,6 +6,7 @@ import { GET } from "@/app/api/pvp-archive/route";
 import {
   battleAction,
   battleHistory,
+  battle as battleTable,
   pvpArchive,
   pvpArchiveOpening,
 } from "@/drizzle/schema";
@@ -17,7 +18,7 @@ import {
 } from "@/server/utils/pvpArchive/snapshot";
 import { type ArchiveStorage, decodeFile } from "@/server/utils/pvpArchive/storage";
 import { archivePvp } from "@/server/utils/pvpArchive/worker";
-import { HOUR_S, secondsFromDate } from "@/utils/time";
+import { DAY_S, HOUR_S, secondsFromDate } from "@/utils/time";
 import { exportPvp } from "../../../scripts/export-pvp";
 import {
   makeBattleUser,
@@ -96,7 +97,13 @@ describeWithDatabase("PvP archive handoff", () => {
     process.env.PVP_ARCHIVE_ENABLED = "true";
     process.env.UPLOADTHING_TOKEN = "test";
     const db = await getTestDatabase();
-    await resetTables(pvpArchive, pvpArchiveOpening, battleAction, battleHistory);
+    await resetTables(
+      pvpArchive,
+      pvpArchiveOpening,
+      battleTable,
+      battleAction,
+      battleHistory,
+    );
     const battle = fixture();
     await recordOpening(db, battle, -1);
     await db.insert(battleHistory).values({
@@ -224,13 +231,43 @@ describeWithDatabase("PvP archive handoff", () => {
       .update(battleAction)
       .set({ replay: { format: 2, kind: "step", previousVersion: 1, complete: true } });
     expect((await archivePvp(db, memory(), now)).deferred).toBe(1);
-    await db
-      .update(battleAction)
-      .set({ replay: { format: 2, kind: "step", previousVersion: -1 } });
+    // An unsettled final step may still be followed by settlement within the hour.
+    await db.update(battleAction).set({
+      replay: { format: 2, kind: "step", previousVersion: -1 },
+      createdAt: secondsFromDate(90 * 60, now),
+    });
     expect(
       (await archivePvp(db, memory(), secondsFromDate(2 * HOUR_S, now))).deferred,
     ).toBe(1);
     expect(await db.select().from(pvpArchive)).toHaveLength(0);
+  });
+  it("archives a fight abandoned by the loser once cleanup removed the battle", async () => {
+    const db = await getTestDatabase();
+    await db.update(battleAction).set({
+      replay: {
+        format: 2,
+        kind: "step",
+        previousVersion: -1,
+        users: { "raw-enemy": { set: { curHealth: 0 } } },
+      },
+      createdAt: secondsFromDate(-HOUR_S, now),
+    });
+    await db.update(battleHistory).set({ defenderOutcome: null });
+    const storage = memory();
+    await db.insert(battleTable).values(fixture());
+    expect(await archivePvp(db, storage, secondsFromDate(DAY_S, now))).toMatchObject({
+      verified: 0,
+      deferred: 1,
+    });
+    await resetTables(battleTable);
+    const result = await archivePvp(db, storage, secondsFromDate(2 * DAY_S, now));
+    expect(result).toMatchObject({ verified: 1, deferred: 0, failures: 0 });
+    const [receipt] = await db.select().from(pvpArchive);
+    const [record] = decodeFile(await storage.read(receipt!.fileKey!), receipt!);
+    expect(record).toMatchObject({
+      abandoned: true,
+      players: [{ outcome: "Won" }, { outcome: null }],
+    });
   });
   it("defers inconsistent lobby versions and preserves the newest snapshot", async () => {
     const db = await getTestDatabase();
