@@ -952,6 +952,34 @@ it("checks the available grip before admitting jewellery and scarves", () => {
   }
 });
 
+it("requires the full outfit to draw a pole from a fitted back mount", () => {
+  const staff = {
+    profile: "jewel-staff",
+    socket: "RightStow",
+    color: "blue",
+    secondary: "gold",
+    grip: "black",
+  } as const;
+  const carrier = {
+    body: "female",
+    hair: { profile: "hair-windswept", color: "black" },
+    parts: ["celestial-wrap", "open-toe-training-sandals"],
+    attachments: [staff],
+  } as const;
+  const guard = { ...carrier, parts: [...carrier.parts, "pants"] } as const;
+  expect(fitsCombatOutfit(guard, "drawn")).toBe(true);
+  expect(fitsCombatOutfit(carrier, "drawn")).toBe(false);
+  expect(
+    fitsCombatOutfit(
+      { ...guard, attachments: [{ ...staff, profile: "elemental-staff" }] },
+      "drawn",
+    ),
+  ).toBe(false);
+  expect(
+    fitsCombatOutfit({ ...guard, parts: [...guard.parts, "skirt"] }, "drawn"),
+  ).toBe(false);
+  expect(fitsCombatOutfit({ ...guard, hair: null }, "drawn")).toBe(false);
+});
 it("keeps the mounted spear and sickle clear of a volley on the fitted shoulder", () => {
   const star = { socket: "Hips", profile: "shuriken", color: "black" } as const;
   const spear = {

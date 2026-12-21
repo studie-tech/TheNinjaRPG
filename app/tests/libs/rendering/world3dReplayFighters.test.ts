@@ -294,6 +294,13 @@ it.each([
   "https://ui0arpl8sm.ufs.sh/f/lzAi8J-6y6bxAPPyL3POX.webp",
   "https://ui0arpl8sm.ufs.sh/f/bn0WSLZhQDTiNPWveEtmy.webp",
   "https://ui0arpl8sm.ufs.sh/f/m-Dl27oHF1rtNlyAm-dv6.webp",
+  "https://ui0arpl8sm.ufs.sh/f/ai-sprite-20261018-rKWmoT0Ez1q4r8jEqprWP-main-648922cea9c5.webp",
+  "https://bbenpyo9uu.ufs.sh/f/0tzd8oDeiVIzphGdIHUCToatIj3q1EcUVmCM7KRrQ2d4ObS0",
+  "https://ui0arpl8sm.ufs.sh/f/J4iBF7CPC5n3VsHfJZdjf.webp",
+  "https://ui0arpl8sm.ufs.sh/f/Cw4oE45NzqUlaD620cJNL.webp",
+  "https://ui0arpl8sm.ufs.sh/f/ai-sprite-20261018-71AN-IjKcA8FrjirWLyDY-main-e04323156f1a.webp",
+  "https://ui0arpl8sm.ufs.sh/f/content-K3PiEiOZOkYKFCwVtHhT3-0.webp",
+  "https://ui0arpl8sm.ufs.sh/f/ai-sprite-20261018-SAZrjNFK30GatL9QsPZlN-main-4266bd4afe06.webp",
 ])("keeps the registered blade through casting and defeat with %s", (avatar) => {
   const outfit = resolveNpcOutfit({ avatar })!.appearance;
   const knife = outfit.layers.some(
@@ -361,7 +368,8 @@ it.each([
         (p.profile === "shield" ||
           p.profile === "dagger" ||
           p.profile === "seal-card-fan" ||
-          p.profile === "foundry-crucible"),
+          p.profile === "foundry-crucible" ||
+          p.profile === "riveted-roundshield"),
     )
   ) {
     const flipped = {

@@ -42,6 +42,7 @@ import {
 } from "@/libs/rendering/world3d/fittedClothing";
 import references from "@/libs/rendering/world3d/fittedClothing.json";
 import {
+  isBattlePole,
   isBladeUniform,
   isFieldGuardCoat,
   isFlatCarry,
@@ -457,7 +458,7 @@ const loadFittedLook = async (
       stowedGear && throwMounts && body === "male" && slots.includes("sash");
     const watch =
       sleeves ||
-      staff ||
+      isBattlePole(drawn?.profile) ||
       drawn?.profile === "streamered-leaf-spear" ||
       drawn?.profile === "ice-katana" ||
       (stowedGear &&
@@ -536,6 +537,8 @@ const loadFittedLook = async (
           slots.includes("ragged-serpent-cloak") &&
           drawn?.profile === "dagger";
         if (coveredCloak) item.mesh.position.z -= 0.022;
+        if (detail === "distant" && drawn?.profile === "leaf-spear")
+          item.mesh.position.z -= 0.003;
         if (watch && slots.includes("plate")) item.mesh.rotation.x -= 0.075;
         if (watch && carrier && detail === "distant") item.mesh.position.y -= 0.007;
         // Swing away from the back panels and leave the collar pinned to the neck.
@@ -798,11 +801,19 @@ const loadFittedLook = async (
       } else if (
         combatHeight &&
         (socketItem.profile === "shield" ||
+          (socketItem.profile === "riveted-roundshield" &&
+            drawn?.profile === "patrol-leaf-spear") ||
           (body === "female" && socketItem.profile === "weapon-f08fab6aa1"))
       ) {
         // The female rig rolls across the left rim as well as the right.
         const guard =
-          socketItem.profile === "shield" ? (`${body}Shield` as const) : "femaleMirror";
+          socketItem.profile === "riveted-roundshield"
+            ? "maleBuckler"
+            : socketItem.profile === "shield"
+              ? (`${body}Shield` as const)
+              : "femaleMirror";
+        if (guard === "maleBuckler" && detail === "distant")
+          item.mesh.translateZ(0.006);
         if (guard === "maleShield") item.mesh.translateX(0.003);
         // Keep the rim clear as the simplified gauntlet bends at the wrist.
         if (
@@ -1261,6 +1272,7 @@ export const createFittedLook = async (
           (visible.watch && ranges["ceremonial-wrap"] ? ranges.cloak : undefined))
         : visible.watch
           ? (ranges["ragged-serpent-cloak"] ??
+            (ranges["celestial-wrap"] && ranges["plain-travel-cloak"]) ??
             ranges["backwear-a82035900a"] ??
             ranges["reef-mantle"] ??
             ranges.cloak)
@@ -1303,7 +1315,10 @@ export const createFittedLook = async (
             cloak: layer,
             skirt,
             // The embroidered hem rests on the outer cloak, like a layered sash.
-            sash: visible.grip === "caged-crystal-staff" && layer ? skirt : sash,
+            sash:
+              isBattlePole(visible.grip) && ranges["celestial-wrap"] && layer
+                ? skirt
+                : sash,
             highStole: !!ranges["crosswind-stole"],
             tails: panels,
             rightFold: look.body === "female",

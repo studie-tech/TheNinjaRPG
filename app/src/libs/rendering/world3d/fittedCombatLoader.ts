@@ -23,6 +23,17 @@ export const isFlatCarry = (profile: string) =>
 export const isLongCarry = (profile: string) =>
   profile === "club" || profile === "saber" || profile === "spear";
 
+const battlePoles = [
+  "leaf-spear",
+  "patrol-leaf-spear",
+  "jewel-staff",
+  "elemental-staff",
+  "caged-crystal-staff",
+] as const;
+export type BattlePole = (typeof battlePoles)[number];
+export const isBattlePole = (profile?: string): profile is BattlePole =>
+  battlePoles.some((p) => p === profile);
+
 export const isVolleyPole = (profile: string) =>
   profile === "trident" || profile === "weapon-a40f5c2bc7";
 
@@ -694,18 +705,44 @@ export const primaryBlade = (
   if (
     encounter &&
     scene === "battle" &&
-    appearance.body === "male" &&
-    grip.profile === "caged-crystal-staff" &&
-    hasFittedBody(appearance) &&
-    layers.some(
-      ({ slot, profile }) =>
-        slot === "CHEST" &&
-        (profile === "leather-work-apron"
+    isBattlePole(grip.profile) &&
+    hasFittedBody(appearance)
+  ) {
+    const male = appearance.body === "male";
+    const chest = layers.find((layer) => layer.slot === "CHEST")?.profile;
+    if (grip.profile === "caged-crystal-staff") {
+      if (
+        male &&
+        (chest === "leather-work-apron"
           ? spare?.mirror && spare.profile === "foundry-crucible"
-          : profile === "ceremonial-wrap" && !spare),
-    )
-  )
-    return grip.profile;
+          : chest === "ceremonial-wrap" && !spare)
+      )
+        return grip.profile;
+      return;
+    }
+    if (spare) {
+      if (
+        male &&
+        grip.profile === "patrol-leaf-spear" &&
+        spare.mirror &&
+        spare.profile === "riveted-roundshield" &&
+        layers.some((p) => p.slot === "shirt" && p.profile === "scaled-serpent-cuirass")
+      )
+        return grip.profile;
+      return;
+    }
+    if (grip.profile === "leaf-spear")
+      return (
+        male
+          ? chest === "segmented-field-vest" || chest === "tunic-43ca6c36b9"
+          : chest === "long-sleeved-field-coat"
+      )
+        ? grip.profile
+        : undefined;
+    if (grip.profile === "patrol-leaf-spear")
+      return male && chest === "tunic-43ca6c36b9" ? grip.profile : undefined;
+    return !male && chest === "ceremonial-wrap" ? grip.profile : undefined;
+  }
   // The watch uses painted chest armour and custom soles. Its long grip
   // is a battle pose only. Validate the entire wardrobe again after fitting.
   if (grip.profile === "streamered-leaf-spear")
@@ -875,8 +912,8 @@ const requiresOpenGuard = (blade: BattleBlade) =>
 
 // A returning hook or a second left knife catches the forward grip.
 const compatibleGrips = (first: BattleBlade, second: BattleBlade) =>
-  first !== "caged-crystal-staff" &&
-  second !== "caged-crystal-staff" &&
+  !isBattlePole(first) &&
+  !isBattlePole(second) &&
   first !== "streamered-leaf-spear" &&
   second !== "streamered-leaf-spear" &&
   !(
@@ -937,7 +974,7 @@ const clearsCounterCarry = (guard: SpriteAppearance, incoming: BattleBlade) => {
     incoming === "axe" ||
     incoming === "spear" ||
     incoming === "streamered-leaf-spear" ||
-    incoming === "caged-crystal-staff"
+    isBattlePole(incoming)
   )
     return false;
   const clear = guard.layers.every(({ slot, profile }) => {
@@ -1040,7 +1077,7 @@ export const bladeGuardMode = (
     (sheathed ||
       requiresOpenGuard(incoming) ||
       incoming === "streamered-leaf-spear" ||
-      incoming === "caged-crystal-staff") &&
+      isBattlePole(incoming)) &&
     guard.layers.some(
       ({ profile }) => profile === "weapon-f08fab6aa1" || profile === "shield",
     )

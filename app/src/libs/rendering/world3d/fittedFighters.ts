@@ -244,6 +244,13 @@ const fitsFieldUniform = (signature: string, blade?: PrimaryBlade) =>
     (!blade || blade === "sword" || blade === "katana" || blade === "axe"));
 
 const encounterUniforms = new Set([
+  "male|body:body|head:head-hard|hair:hair-low-spikes|legs:training-wrap-trousers|CHEST:segmented-field-vest|HEAD:rounded-hood|FACE:smooth-face-mask|feet:footarmour|LEGS:legarmour|HAND_1:leaf-spear|HANDS:fingerless-gloves|ARMS:field-armguards",
+  "male|body:body|head:head-hard|hair:hairstyle-8ce97878bc|legs:pants|feet:shoes-f30e45cd9d|HEAD:scaled-guard-hood|shirt:scaled-serpent-cuirass|SHOULDERS:field-shoulder-guards|WAIST:scaled-serpent-tassets|BACK:ragged-serpent-cloak|FOREARMS:padded-forearm-plates|SHINS:rounded-knee-greaves|HAND_1:patrol-leaf-spear|HAND_2:riveted-roundshield*|NECK:low-neck-wrap|HANDS:fingerless-gloves",
+  "male|body:body|head:head-hard|legs:loose-training-trousers|feet:boots|HAND:fingerless-gloves|HEAD:conical-travel-hat|FACE:mask|CHEST:tunic-43ca6c36b9|SHOULDERS:field-shoulder-guards|SASH:ragged-guard-sash|NECK:neck-wrap|SCARF:long-field-scarf|FOREARMS:wrapped-forearm-plates|SHINS:bound-shin-guards|HAND_1:patrol-leaf-spear",
+  "male|body:body|head:head-hard|legs:loose-training-trousers|feet:boots|HAND:fingerless-gloves|HEAD:hood|FACE:mask|CHEST:tunic-43ca6c36b9|SASH:ragged-guard-sash|NECK:neck-wrap|SCARF:long-field-scarf|FOREARMS:wrapped-forearm-plates|SHINS:bound-shin-guards|EYES:glowing-eyes|HAND_1:leaf-spear",
+  "female|body:body|head:head-soft|hair:hair-windswept|legs:pants|feet:open-toe-training-sandals|CHEST:ceremonial-wrap|HAND_1:jewel-staff",
+  "female|body:body|head:head-soft|legs:loose-field-trousers|feet:boots|CHEST:long-sleeved-field-coat|HEAD:rounded-hood|HAND_1:leaf-spear",
+  "female|body:body|head:head-soft|hair:hairstyle-0f0698794a|legs:loose-training-trousers|feet:boots|CHEST:ceremonial-wrap|HEAD:rounded-hood|BACK:plain-travel-cloak|HAND_1:elemental-staff",
   "male|body:body|head:head-hard|hair:hair-short|legs:pants|feet:boots|CHEST:leather-work-apron|HEAD:headband-tied|FACE:mask|SCARF:long-field-scarf|SHOULDERS:field-shoulder-guards|ARMS:armarmour|HAND:gloves|BELT:sash|BACK:industrial-tank-pack|HAND_1:caged-crystal-staff|HAND_2:foundry-crucible*",
   "male|body:shadow-body|head:skeletal-visage|hair:hair-flowing|legs:pants|feet:boots|CHEST:ceremonial-wrap|HEAD:blossom-wheel|HAND_1:caged-crystal-staff|SHOULDERS:field-shoulder-guards|BACK:ragged-serpent-cloak",
   "male|body:shadow-body|head:skeletal-visage|hair:hair-flowing|legs:pants|feet:boots|CHEST:ceremonial-wrap|HEAD:blossom-wheel|HAND_1:caged-crystal-staff",
