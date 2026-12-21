@@ -1193,13 +1193,13 @@ export const outsideCut = (
 export const encounterCut = (
   attacker: SpriteAppearance,
   guard: SpriteAppearance,
-  isAttackingNpc: boolean,
+  isNpcAttacker: boolean,
   isDuel: boolean,
 ): Partial<OutsideCut> | undefined => {
   // Closing later clears the stowed gear during the sweep without moving
   // the contact frame. A drawn blade needs its own approach and recovery.
   if (!isDuel) {
-    if (!isAttackingNpc || guard.npcOutfit) return;
+    if (!isNpcAttacker || guard.npcOutfit) return;
     let stowed = false;
     for (const { slot, profile } of guard.layers) {
       if (profile === "gloves" || profile === "armarmour") continue;
@@ -1208,8 +1208,8 @@ export const encounterCut = (
     }
     return stowed ? { approachPower: 4 } : undefined;
   }
-  const grip = primaryBlade(attacker, "battle", isAttackingNpc);
-  if (isAttackingNpc) {
+  const grip = primaryBlade(attacker, "battle", isNpcAttacker);
+  if (isNpcAttacker) {
     if (
       grip === "frost-crescent-cleaver" ||
       grip === "notched-field-blade" ||
@@ -1225,7 +1225,7 @@ export const encounterCut = (
       attacker.body === "male"
         ? low
           ? { seconds: 53 / 120, distance: 0.725, lateral: 0.56 }
-          : { seconds: 51 / 120, distance: 0.76, lateral: 0.56 }
+          : { seconds: 51 / 120, distance: 0.755, lateral: 0.56 }
         : low
           ? { seconds: 58 / 120, distance: 0.755, lateral: 0.38 }
           : { seconds: 52 / 120, distance: 0.77, lateral: 0.45 };
@@ -1242,7 +1242,13 @@ export const encounterCut = (
           : { seconds: 61 / 120, distance: 1.1, lateral: 0.29 };
     return { ...arc, approachPower: 4, recoveryPower: 2.4 };
   }
-  if (grip === "club" || grip === "flail" || grip === "fan" || grip === "trident")
+  if (grip === "flail") {
+    // Lead with the flail head so the handle passes outside the shoulder.
+    const distance = low ? (attacker.body === "male" ? 0.927 : 0.885) : 0.95;
+    const lateral = attacker.body === "male" ? (low ? 0.2 : 0.235) : 0.15;
+    return { distance, lateral, approachPower: 4, recoveryPower: 2.4 };
+  }
+  if (grip === "club" || grip === "fan" || grip === "trident")
     return { approachPower: 4, recoveryPower: 2.4 };
   if (grip === "paired-daggers") return { recoveryPower: 4 };
   if (grip === "dagger") {

@@ -2350,9 +2350,9 @@ it("keeps both weapons drawn for a captured field duel in either attack order", 
       const plan = liveFighterActions(actor, entrants)!;
       expect(plan?.bladeTargets?.get(target.userId)).toBe("fitted");
       expect(plan?.cues.has("slash")).toBe(true);
-      expect(supportsLiveGuards(entrants, actor.direction, plan.sheathedGuards)).toBe(
-        true,
-      );
+      expect(
+        supportsLiveGuards(entrants, actor.direction, new Set(plan.sheathedGuards)),
+      ).toBe(true);
       for (const first of [frame(strike, enemy), frame(player, counter)]) {
         const prior = first.usersState.find((u) => u.userId === actor.userId)!;
         const next = actor.isAi ? counter : strike;
