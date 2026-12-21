@@ -1278,7 +1278,7 @@ it("keeps a jab available only when the spare clears the blade in live play and 
       const jab = { ...target, spriteAction: { ...cue("punch"), longitude: 0 } };
       for (const weapon of ["sword", "katana", "dagger", "axe"]) {
         const actor = wield(weapon);
-        const permitted = weapon !== "axe" || body === "male";
+        const permitted = weapon !== "axe" || body === "male" || spare === "bow";
         const plan = liveFighterActions(actor, [actor, target]);
         expect(!!plan?.bladeTargets).toBe(permitted);
         for (const frames of [
@@ -1292,6 +1292,85 @@ it("keeps a jab available only when the spare clears the blade in live play and 
       }
     }
   }
+});
+
+it("checks the shoulder and the stowed grip before a counter-jab in either order", () => {
+  const { guard, wield } = bladeDuel();
+  const base = guard.spriteAppearance!;
+  const spare = (profile: string) =>
+    ({ slot: "HAND_2", profile, mirror: true, color: "gray" }) as const;
+  const helmet = { slot: "HEAD", profile: "helmet-horned", color: "black" } as const;
+  const mirror = {
+    slot: "ITEM_1",
+    profile: "weapon-f08fab6aa1",
+    color: "silver",
+  } as const;
+  for (const [weapon, body, part] of [
+    ["axe", "female", spare("dagger")],
+    ["spear", "male", spare("sword")],
+    ["sword", "male", helmet],
+    ["fan", "male", mirror],
+    ["sickle", "male", mirror],
+    ["whip", "male", spare("axe")],
+  ] as const) {
+    const cut = wield(weapon);
+    const grip = { ...cut.spriteAppearance!, body: "male" as const };
+    const actor = { ...cut, spriteAppearance: grip };
+    const look = { ...base, body, layers: [...base.layers, part] };
+    const target = { ...guard, spriteAppearance: look };
+    const jab = { ...target, spriteAction: { ...cue("punch"), longitude: 0 } };
+    const ready = { ...actor, spriteAction: undefined };
+    expect(bladeGuardMode(look, weapon, false, grip)).toBe("counter");
+    if (weapon !== "whip") expect(outsideCut(grip, look)?.lateral).toBeGreaterThan(0);
+    const live = liveFighterActions(actor, [actor, target]);
+    expect(live?.bladeTargets?.get(target.userId)).toBe("fitted");
+    if (!live) throw new Error("Missing live cut");
+    expect(
+      supportsLiveFighter(actor, live, [actor, jab], "slash", [actor, target]),
+    ).toBe(true);
+    for (const opening of [frame(actor, target), frame(ready, jab)]) {
+      const replay = replayFighterActions([
+        frame(ready, target),
+        opening,
+        frame(actor, jab),
+      ]);
+      expect(replay.get(actor.userId)?.bladeTargets?.get(guard.userId)).toBe("fitted");
+      expect(replay.get(guard.userId)?.cues.has("punch")).toBe(true);
+      expect(replay.get(guard.userId)?.bladeTargets).toBeUndefined();
+    }
+  }
+  const equipped = (part: SpriteAppearance["layers"][number]) => ({
+    ...base,
+    layers: [...base.layers, part],
+  });
+  const crowned: SpriteAppearance = {
+    ...base,
+    body: "male",
+    layers: [
+      ...base.layers,
+      spare("sword"),
+      { slot: "KEYSTONE", profile: "crown", color: "gold" },
+    ],
+  };
+  const katana = wield("katana").spriteAppearance!;
+  for (const body of ["female", "male"] as const) {
+    expect(bladeGuardMode(crowned, "katana", false, { ...katana, body })).toBe(
+      body === "male" ? "counter" : undefined,
+    );
+  }
+  const short = wield("axe").spriteAppearance!;
+  expect(
+    bladeGuardMode(equipped(spare("dagger")), "axe", false, short),
+  ).toBeUndefined();
+  expect(
+    bladeGuardMode(equipped(spare("hachiwara")), "axe", false, short),
+  ).toBeUndefined();
+  expect(
+    bladeGuardMode(equipped(mirror), "fan", false, wield("fan").spriteAppearance),
+  ).toBeUndefined();
+  expect(
+    bladeGuardMode(equipped(helmet), "sword", false, wield("sword").spriteAppearance),
+  ).toBeUndefined();
 });
 
 it("keeps a drawn blade through a fitted counter-jab and the next strike in a duel", () => {
@@ -1619,7 +1698,7 @@ it("keeps broad spares on the open shoulder through both draws", () => {
   }
 });
 
-it("checks a fitted scarf on the drawable guard only", () => {
+it("checks the fitted scarf against the known player cut", () => {
   const { wield } = bladeDuel();
   const base = wield("dagger").spriteAppearance!;
   const scarf = { slot: "ITEM_6", profile: "scarf", color: "red" } as const;
@@ -1632,6 +1711,7 @@ it("checks a fitted scarf on the drawable guard only", () => {
   expect(bladeGuardMode(unarmed, "sword")).toBeUndefined();
   expect(bladeGuardMode(guard, "sword", true)).toBeUndefined();
   const cut = wield("sword").spriteAppearance!;
+  expect(bladeGuardMode(unarmed, "sword", false, cut)).toBe("counter");
   expect(supportsBladeDuel(cut, guard)).toBe(true);
   const hood = { slot: "HEAD", profile: "hood-horned", color: "red" } as const;
   expect(
@@ -1907,6 +1987,9 @@ it("keeps a drawable weapon sheathed under a low cut past the horns", () => {
     expect(replay.get(actor.userId)?.bladeTargets?.get(defender.userId)).toBe("fitted");
     expect(replay.get(defender.userId)?.cues.size).toBe(0);
     expect(bladeGuardMode(unarmed, profile)).toBeUndefined();
+    expect(bladeGuardMode(unarmed, profile, false, actor.spriteAppearance)).toBe(
+      "counter",
+    );
     expect(bladeGuardMode(high, profile, true)).toBeUndefined();
   }
 });

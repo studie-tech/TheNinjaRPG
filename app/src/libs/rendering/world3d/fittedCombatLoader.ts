@@ -979,6 +979,12 @@ const wideSpareCuts = {
   katana: { seconds: 62 / 120, distance: 1.31, lateral: 0.545 },
 } as const;
 
+// The unarmed stance draws the shoulder back beneath the raised horns.
+// Keep the guard-cycle variation while following that retreat in millimetres.
+const unarmedSwordUnderHorns = spacing.male.male.swordUnderHorns.map(
+  (distance) => distance - 3,
+);
+
 type OutsideCut = {
   seconds: number;
   distance: number | readonly number[];
@@ -1005,8 +1011,11 @@ export const outsideCut = (
   )
     return outsideCuts.male.female;
   const reply = primaryBlade(guard, "battle");
+  const highHelmet =
+    guard.body === "male" &&
+    guard.layers.some(({ profile }) => profile === "helmet-horned");
   // Meet the near shoulder before the spear sweeps the raised helm
-  // or the spare behind it. Follow the height of the drawn guard.
+  // or the spare behind it. Follow the height of the guard.
   if (
     grip === "spear" &&
     attacker.body === "male" &&
@@ -1015,8 +1024,7 @@ export const outsideCut = (
       ({ slot, profile }) =>
         profile === "helmet-horned" ||
         (slot === "HAND_2" && (shoulderSpare(profile) || profile === "spear")),
-    ) &&
-    reply
+    )
   )
     return {
       seconds: 61 / 120,
@@ -1029,30 +1037,24 @@ export const outsideCut = (
     grip === "axe" &&
     attacker.body === "male" &&
     guard.body === "female" &&
-    guard.layers.some(
-      ({ slot, profile }) => slot === "HAND_2" && lowAxeSpare(profile),
-    ) &&
-    reply
+    guard.layers.some(({ slot, profile }) => slot === "HAND_2" && lowAxeSpare(profile))
   )
     return { seconds: 64 / 120, distance: 1.04, lateral: 0.3 };
   // Meet the guard below the horns. The thrust reaches the cheek before
   // the head lifts. The longer edge tracks that lift through the guard cycle.
-  if (
-    attacker.body === "male" &&
-    guard.body === "male" &&
-    guard.layers.some(({ profile }) => profile === "helmet-horned")
-  ) {
+  if (attacker.body === "male" && highHelmet) {
     if (grip === "paired-daggers" && reply)
       return { seconds: 76 / 120, distance: 1.1, lateral: 0.08 };
     if (grip === "dagger") return { seconds: 70 / 120, distance: 1.2, lateral: 0.02 };
     if (grip === "sword")
       return {
         seconds: 63 / 120,
-        distance: spacing.male.male.swordUnderHorns,
-        lateral: 0.455,
+        distance: reply ? spacing.male.male.swordUnderHorns : unarmedSwordUnderHorns,
+        // The free hand can start its jab during the blade's recovery.
+        lateral: reply ? 0.455 : 0.468,
         // Let the blade pass the front horn before the step reaches full extension.
         approachPower: 3.5,
-        recoveryPower: 4,
+        recoveryPower: reply ? 4 : 5,
       };
   }
   if (
@@ -1061,17 +1063,26 @@ export const outsideCut = (
     guard.body === "male" &&
     guard.layers.some(({ profile }) => profile === "weapon-f08fab6aa1")
   )
-    return mirrorCuts[grip];
-  // The curved sheath projects past the shoulder on the approach.
-  // Leave room for its tip before sweeping across the guard.
+    // A counter can start before the sickle clears the leading fist.
+    return grip === "sickle" && !reply
+      ? { ...mirrorCuts.sickle, recoveryPower: 4 }
+      : mirrorCuts[grip];
+  // Meet the shoulder before the rising tip passes the curved sheath.
   if (
-    reply &&
-    grip === "sword" &&
-    attacker.body === "female" &&
     guard.body === "male" &&
+    (grip === "sword" || grip === "katana") &&
     guard.layers.some(({ slot, profile }) => slot === "HAND_2" && profile === "katana")
-  )
-    return { seconds: 0.5, distance: 1.162, lateral: 0.5 };
+  ) {
+    if (grip === "sword" && attacker.body === "female" && (reply || highHelmet))
+      return { seconds: 0.5, distance: 1.162, lateral: 0.5 };
+    if (
+      grip === "katana" &&
+      attacker.body === "male" &&
+      !reply &&
+      guard.layers.some(({ profile }) => profile === "crown")
+    )
+      return wideSpareCuts.katana;
+  }
   // A spear fastened beside a long spare protrudes into the first
   // cut before the defender brings it into the hand.
   if (
@@ -1108,17 +1119,13 @@ export const outsideCut = (
     if (grip === "sword") return { seconds: 70 / 120, distance: 1.23, lateral: 0.05 };
     if (grip === "katana") return { seconds: 70 / 120, distance: 1.22, lateral: 0.1 };
   }
-  if (reply && grip === "dagger") {
+  if (grip === "dagger" && (reply || highHelmet)) {
     // Follow the cheek inside the hair or the raised hood.
     if (guard.body === "female")
       return attacker.body === "male"
         ? { seconds: 82 / 120, distance: 1.12, lateral: 0.1 }
         : { seconds: 82 / 120, distance: 1.064, lateral: 0.12 };
-    if (
-      hasRaisedHood(guard) ||
-      (attacker.body === "female" &&
-        guard.layers.some(({ profile }) => profile === "helmet-horned"))
-    )
+    if (hasRaisedHood(guard) || (attacker.body === "female" && highHelmet))
       return attacker.body === "male"
         ? { seconds: 82 / 120, distance: 1.17, lateral: 0.05 }
         : { seconds: 82 / 120, distance: 1.114, lateral: 0.035 };
@@ -1216,29 +1223,67 @@ const clearsSpare = (
 
 // A bow leaves both hands free for a jab. Check its strap and any
 // spare against the incoming cut before allowing the counter.
-const clearsCounterCarry = (guard: SpriteAppearance, incoming: BattleBlade) => {
+const clearsCounterCarry = (
+  guard: SpriteAppearance,
+  incoming: BattleBlade,
+  attacker?: SpriteAppearance,
+) => {
   if (
     isOutsideSwing(incoming) ||
-    incoming === "axe" ||
-    incoming === "spear" ||
     incoming === "streamered-leaf-spear" ||
     isEncounterWeapon(incoming)
   )
     return false;
+  if (!attacker && (incoming === "spear" || incoming === "axe")) return false;
   const clear = guard.layers.every(({ slot, profile }) => {
+    if (attacker && guard.body === "male" && profile === "crown")
+      return (
+        incoming !== "paired-daggers" &&
+        (incoming !== "katana" || attacker.body === "male") &&
+        !guard.layers.some((item) => item.profile === "wide-hat")
+      );
+    if (attacker && profile === "scarf" && slot?.startsWith("ITEM_")) return true;
+    if (attacker && guard.body === "male" && profile === "helmet-horned")
+      return (
+        incoming !== "paired-daggers" && clearsHornedGuard(guard, incoming, attacker)
+      );
     if (blocksBlade(guard.body, slot, profile)) return false;
-    // The low hook and fan pass behind the rim on the leading arm.
+    // The higher sweep crosses above the mirror on the leading arm.
     if (profile === "shield" || profile === "weapon-f08fab6aa1")
-      return incoming !== "fan" && incoming !== "sickle";
+      return (
+        (incoming !== "fan" && incoming !== "sickle") ||
+        (profile === "weapon-f08fab6aa1" && attacker?.body === "male")
+      );
     if (slot !== "HAND_1" && slot !== "HAND_2") return true;
     if (profile === "armarmour" || profile === "gloves") return true;
+    // Only the high spear line clears a spare above the shoulder.
+    // The bow on the opposite strap still projects into the sweep.
+    if (incoming === "spear" && shoulderSpare(profile))
+      return slot === "HAND_2" && attacker?.body === "male" && guard.body === "male";
     if (slot === "HAND_1") return profile === "bow";
-    // A long shaft or the axe head can project above the shoulder.
+    // The axe catches a sheath lower on the back of the shorter stance.
+    if (
+      incoming === "axe" &&
+      guard.body === "female" &&
+      (profile === "sword" ||
+        profile === "katana" ||
+        profile === "hachiwara" ||
+        (lowAxeSpare(profile) && attacker?.body !== "male"))
+    )
+      return false;
+    // A second knife leaves no room for the returning fist on the lower cut.
+    if (profile === "axe")
+      return (
+        !!attacker &&
+        incoming !== "sword" &&
+        incoming !== "katana" &&
+        incoming !== "paired-daggers"
+      );
     return (
       profile === "dagger" ||
       profile === "katana" ||
       profile === "sword" ||
-      (profile !== "axe" && isFlatCarry(profile))
+      isFlatCarry(profile)
     );
   });
   return clear && unarmedGuard(guard, "stowed");
@@ -1276,7 +1321,7 @@ export const bladeGuardMode = (
     )
   )
     return;
-  if (!encounter && clearsCounterCarry(guard, incoming)) return "counter";
+  if (!encounter && clearsCounterCarry(guard, incoming, attacker)) return "counter";
   const sheathed = guard.layers.some(
     ({ slot, profile }) =>
       slot === "HAND_1" && profile !== "gloves" && profile !== "armarmour",
