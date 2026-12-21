@@ -643,10 +643,10 @@ const outsideStrikes: Record<
       step: { male: 0.05, female: 0.125 },
     },
     female: {
-      frame: 64,
-      male: 0.973,
-      female: 0.866,
-      step: { male: 0.025, female: 0.075 },
+      frame: 61,
+      male: 0.986,
+      female: 0.858,
+      step: { male: 0.18, female: 0.216 },
     },
   },
 };
