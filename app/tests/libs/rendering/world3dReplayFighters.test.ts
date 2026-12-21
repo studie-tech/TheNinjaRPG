@@ -1592,6 +1592,30 @@ it("checks a fitted scarf on the drawable guard only", () => {
   );
 });
 
+it("meets the lower shoulder through the bare guard without redirecting a weapon reply", () => {
+  const { wield, guard } = bladeDuel();
+  const bare = guard.spriteAppearance!;
+  for (const profile of ["sword", "katana"]) {
+    const attacker = { ...wield(profile).spriteAppearance!, body: "male" as const };
+    expect(outsideCut(attacker, bare)).toEqual({
+      seconds: 66 / 120,
+      distance: 1.26,
+      lateral: 0.3,
+    });
+    expect(outsideCut(attacker, wield("dagger").spriteAppearance!)).toBeUndefined();
+    expect(
+      outsideCut(attacker, {
+        ...bare,
+        layers: [
+          ...bare.layers,
+          { slot: "hair", profile: "hair-short", color: "black" },
+        ],
+      }),
+    ).toBeUndefined();
+  }
+  expect(outsideCut(wield("sword").spriteAppearance!, bare)).toBeUndefined();
+});
+
 it("tracks the horned guard through both cuts and checks the opposing stance", () => {
   const { wield, guard } = bladeDuel();
   const helmet = { slot: "HEAD", profile: "helmet-horned", color: "gray" } as const;
@@ -1619,6 +1643,22 @@ it("tracks the horned guard through both cuts and checks the opposing stance", (
     expect(supportsBladeDuel(grip, high)).toBe(true);
     expect(supportsBladeDuel(high, grip)).toBe(true);
     expect(bladeGuardMode(high, profile)).toBeUndefined();
+    const stowed = {
+      ...high,
+      layers: [
+        ...base.layers,
+        helmet,
+        { slot: "THROWN", profile: "shuriken", color: "black" } as const,
+      ],
+    };
+    expect(bladeGuardMode(stowed, profile, false, grip)).toBe("stowed");
+    const resting = { ...guard, spriteAppearance: stowed };
+    expect(
+      liveFighterActions(actor, [actor, resting])?.sheathedGuards?.has(guard.userId),
+    ).toBe(true);
+    expect(
+      bladeGuardMode(stowed, profile, false, { ...grip, body: "female" }),
+    ).toBeUndefined();
     expect(supportsBladeDuel({ ...grip, body: "female" }, high)).toBe(false);
     expect(supportsBladeDuel(grip, { ...high, body: "female" })).toBe(false);
     const cut = outsideCut(grip, high);
