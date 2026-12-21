@@ -1606,7 +1606,7 @@ it("checks a fitted scarf on the drawable guard only", () => {
   );
 });
 
-it("meets the lower shoulder through the bare guard without redirecting a weapon reply", () => {
+it("distinguishes the bare shoulder from the lower drawn guard", () => {
   const { wield, guard } = bladeDuel();
   const bare = guard.spriteAppearance!;
   for (const profile of ["sword", "katana"]) {
@@ -1616,7 +1616,22 @@ it("meets the lower shoulder through the bare guard without redirecting a weapon
       distance: 1.26,
       lateral: 0.3,
     });
-    expect(outsideCut(attacker, wield("dagger").spriteAppearance!)).toBeUndefined();
+    const drawn = wield("dagger").spriteAppearance!;
+    const expected = {
+      seconds: 70 / 120,
+      distance: profile === "sword" ? 1.23 : 1.22,
+      lateral: profile === "sword" ? 0.05 : 0.1,
+    };
+    expect(outsideCut(attacker, drawn)).toEqual(expected);
+    expect(
+      outsideCut(attacker, {
+        ...drawn,
+        layers: [
+          ...drawn.layers,
+          { slot: "hair", profile: "hair-long", color: "black" },
+        ],
+      }),
+    ).toEqual(expected);
     expect(
       outsideCut(attacker, {
         ...bare,
@@ -1628,6 +1643,42 @@ it("meets the lower shoulder through the bare guard without redirecting a weapon
     ).toBeUndefined();
   }
   expect(outsideCut(wield("sword").spriteAppearance!, bare)).toBeUndefined();
+});
+
+it("keeps the thrust inside the fringe and clear of the raised hood", () => {
+  const { wield } = bladeDuel();
+  const knife = wield("dagger").spriteAppearance!;
+  const sword = wield("sword").spriteAppearance!;
+  const tall = { ...sword, body: "male" as const };
+  const hood = { slot: "HEAD", profile: "hood-horned", color: "red" } as const;
+  const raised = { ...tall, layers: [...sword.layers, hood] };
+  for (const body of ["male", "female"] as const) {
+    const striker = { ...knife, body };
+    expect(outsideCut(striker, tall)).toBeUndefined();
+    expect(supportsBladeDuel(striker, raised)).toBe(true);
+    expect(outsideCut(striker, raised)).toEqual({
+      seconds: 82 / 120,
+      distance: body === "male" ? 1.17 : 1.114,
+      lateral: body === "male" ? 0.05 : 0.035,
+    });
+    expect(outsideCut(striker, sword)).toEqual({
+      seconds: 82 / 120,
+      distance: body === "male" ? 1.12 : 1.064,
+      lateral: body === "male" ? 0.1 : 0.12,
+    });
+  }
+  const curved = {
+    slot: "HAND_2",
+    profile: "katana",
+    mirror: true,
+    color: "gray",
+  } as const;
+  const strapped = { ...tall, layers: [...sword.layers, curved] };
+  expect(outsideCut(sword, strapped)).toEqual({
+    seconds: 61 / 120,
+    distance: 1.186,
+    lateral: 434 / 1000,
+  });
 });
 
 it("tracks the horned guard through both cuts and checks the opposing stance", () => {
