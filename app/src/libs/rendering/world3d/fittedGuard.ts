@@ -1569,6 +1569,17 @@ export const fitsCombatOutfit = (
       parts.includes("armarmour"))
   )
     return false;
+  // The shirt keeps the single right sheath low enough to clear the
+  // short locks through the guard, cast and fall before a draw.
+  const shirtSheath =
+    motion === "combat" &&
+    body === "female" &&
+    hair?.profile === "hair-short" &&
+    parts.length === 3 &&
+    parts.includes("shirt") &&
+    parts.includes("pants") &&
+    parts.includes("sandals") &&
+    attachments?.length === 1;
   const shortKatana =
     hair?.profile === "hair-short" &&
     (parts.includes("shirt") ||
@@ -1742,6 +1753,7 @@ export const fitsCombatOutfit = (
               (volley && scarf && hair?.profile === "hairstyle-8ce97878bc")
             : lightPair ||
               archer ||
+              (shirtSheath && socket === "RightStow") ||
               (socket === "LeftStow" && (shortKatana || raisedKatana)) ||
               (leather && !hair))) ||
         ((isFlatCarry(profile) ||
@@ -2296,7 +2308,7 @@ export const fitsCombatOutfit = (
   } else {
     if (
       !coveredKatana &&
-      (right === "katana" ||
+      ((right === "katana" && !shirtSheath) ||
         (left === "katana" && (leather || right === "fan" || right === "sword")))
     )
       return false;
