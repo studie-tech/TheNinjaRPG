@@ -589,7 +589,12 @@ export const primaryBlade = (
     layers.some(({ slot, profile }) => slot === "CHEST" && isBladeUniform(profile)) &&
     !layers.some((part) => part !== grip && part.slot === "HAND_1")
   ) {
-    if (!spare && (grip.profile === "katana" || grip.profile === "dagger"))
+    if (
+      !spare &&
+      (grip.profile === "paired-katana" ||
+        grip.profile === "katana" ||
+        grip.profile === "dagger")
+    )
       return grip.profile;
     if (
       grip.profile === "frost-crescent-cleaver" &&

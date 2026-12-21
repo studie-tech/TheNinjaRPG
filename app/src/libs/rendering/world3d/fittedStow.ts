@@ -321,6 +321,7 @@ export const bindCombatSheath = (
     | "club"
     | "saber"
     | "ice-cleaver"
+    | "paired-katana"
     | "hachiwara",
   height: number,
   socket: keyof typeof landing,
@@ -615,6 +616,12 @@ export const bindCombatSheath = (
   }
   // The axe slips clear of the spear before the longer shaft turns over.
   if (right && weapon === "axe" && opposite === "spear") advance = 0.065;
+  // Release the top strap before the scarf folds across the spare blade.
+  if (weapon === "paired-katana") {
+    advance = 0.05;
+    mesh.position.x -= 0.015;
+    mesh.position.z -= 0.03;
+  }
   const release = single.release - advance;
   const settle = single.settle - advance;
   const z =
