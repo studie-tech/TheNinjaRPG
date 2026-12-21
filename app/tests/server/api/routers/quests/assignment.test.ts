@@ -536,6 +536,44 @@ describe("quest assignment", () => {
     ]);
   });
 
+  it("leaves existing runs alone when only missing players are assigned", async () => {
+    const event = { ...quest, questType: "event" };
+    const { client, values, sets, wheres } = makeBulkClient([
+      { userId: "user-1", historyId: "history-1" },
+      { userId: "user-2", historyId: null },
+    ]);
+
+    await upsertQuestEntries(client, event as never, undefined as never, undefined, {
+      onlyMissing: true,
+    });
+
+    expect(values.mock.calls[0]?.[0]).toMatchObject([{ userId: "user-2" }]);
+    // Every reset statement is scoped to the new player only.
+    expect(sets.some((set) => "completed" in set)).toBe(true);
+    for (const where of wheres) {
+      const params = render(where).params;
+      expect(params).toContain("user-2");
+      expect(params).not.toContain("user-1");
+    }
+  });
+
+  it("touches nobody when every selected player already has a run", async () => {
+    const { client, insert, update } = makeBulkClient([
+      { userId: "user-1", historyId: "history-1" },
+    ]);
+
+    await upsertQuestEntries(
+      client,
+      { ...quest, questType: "event" } as never,
+      undefined as never,
+      undefined,
+      { onlyMissing: true },
+    );
+
+    expect(insert).not.toHaveBeenCalled();
+    expect(update).not.toHaveBeenCalled();
+  });
+
   it("keeps tracker progress when re-entering a quest attempt that is still open", async () => {
     // A `start_quest` objective consequence can name a quest the player is already working
     // through. Restart semantics would silently throw that progress away.

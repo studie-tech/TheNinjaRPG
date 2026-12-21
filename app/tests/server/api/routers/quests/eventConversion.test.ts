@@ -45,14 +45,24 @@ describeWithDatabase("converting a quest into an event", () => {
   });
   afterEach(() => vi.restoreAllMocks());
 
-  const save = async (client: Awaited<ReturnType<typeof getTestDatabase>>) => {
+  const save = async (
+    client: Awaited<ReturnType<typeof getTestDatabase>>,
+    changes: { questType?: "event"; hidden?: boolean } = { questType: "event" },
+  ) => {
     const db = await getTestDatabase();
     const authored = (await db.query.quest.findFirst({
       where: eq(quest.id, "convert"),
     }))!;
     return callerForDatabase(questsRouter, "editor", client).update({
       id: "convert",
-      data: QuestValidator.parse({ ...authored, questType: "event" }),
+      data: QuestValidator.parse({ ...authored, ...changes }),
+    });
+  };
+
+  const historyFor = async () => {
+    const db = await getTestDatabase();
+    return db.query.questHistory.findMany({
+      where: eq(questHistory.questId, "convert"),
     });
   };
 
@@ -84,5 +94,47 @@ describeWithDatabase("converting a quest into an event", () => {
     ]);
     expect(history).toEqual([]);
     expect(stored?.questType).toBe("mission");
+  });
+
+  it("keeps a hidden quest out of logbooks until it is published as an event", async () => {
+    const db = await getTestDatabase();
+    await db.update(quest).set({ hidden: true }).where(eq(quest.id, "convert"));
+
+    expect(await save(db, { questType: "event", hidden: true })).toMatchObject({
+      success: true,
+    });
+    expect(await historyFor()).toEqual([]);
+
+    expect(await save(db, { hidden: false })).toMatchObject({ success: true });
+    expect((await historyFor()).map((row) => row.userId)).toEqual(["player"]);
+  });
+
+  it("adds only players without a run when a hidden event is published again", async () => {
+    const db = await getTestDatabase();
+    await insertUsers([
+      { userId: "late", username: "Late", rank: "STUDENT", updatedAt: new Date() },
+    ]);
+    await db
+      .update(quest)
+      .set({ questType: "event", hidden: true })
+      .where(eq(quest.id, "convert"));
+    const finishedAt = new Date("2026-12-01T00:00:00Z");
+    await db.insert(questHistory).values({
+      id: "player-run",
+      userId: "player",
+      questId: "convert",
+      questType: "event",
+      completed: 1,
+      startedAt: finishedAt,
+      endAt: finishedAt,
+    });
+
+    expect(await save(db, { hidden: false })).toMatchObject({ success: true });
+    const history = await historyFor();
+    expect(history.map((row) => row.userId).sort()).toEqual(["late", "player"]);
+    expect(history.find((row) => row.userId === "player")).toMatchObject({
+      completed: 1,
+      endAt: finishedAt,
+    });
   });
 });
