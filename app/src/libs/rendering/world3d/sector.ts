@@ -25,6 +25,7 @@ import { buildWorldTerrain } from "@/libs/rendering/world3d/terrain";
 import { createWorldTerrainMesh } from "@/libs/rendering/world3d/terrainMesh";
 import { createWorldVillageWalls } from "@/libs/rendering/world3d/walls";
 import { prepareSectorGrid } from "@/libs/sector-map/sector-grid";
+import { getSectorTileKey } from "@/libs/sector-map/validation";
 import {
   getVillageWallDecorationClearanceKeys,
   type VillageWallPlan,
@@ -99,10 +100,20 @@ export const createWorldSector = async (options: {
     const sites = worldStructureLayout(data.structures ?? [], grid, {
       roads,
       walls: wallsToClear,
+      spawns: new Set(
+        data.map.anchors
+          .filter((anchor) => anchor.key.startsWith("spawn."))
+          .map((anchor) => getSectorTileKey(anchor.x, anchor.y)),
+      ),
+      gates: new Set(
+        villageWallPlan?.edges
+          .filter((edge) => edge.kind === "gate")
+          .map(({ tile }) => getSectorTileKey(tile.x, tile.y)),
+      ),
     });
     const roadLayout = getVillageRoadLayout(grid, roads);
     const terrain = buildWorldTerrain(grid);
-    world = createWorldTerrainMesh(terrain, sites);
+    world = createWorldTerrainMesh(terrain, sites, container.position);
     container.add(world.container);
     // Settle independent owners before propagating a failure, so successful loads are released.
     const descriptions = sectorSpriteDescriptions({
@@ -119,7 +130,7 @@ export const createWorldSector = async (options: {
     });
     const [structureResult, wallResult, sceneryResult, roadResult] =
       await Promise.allSettled([
-        createWorldStructures(sites, options.signal),
+        createWorldStructures(sites, options.signal, grid, world.shade, data.sector),
         createWorldVillageWalls(grid, villageWallPlan, options.signal),
         createWorldScenery(
           descriptions,
@@ -131,6 +142,7 @@ export const createWorldSector = async (options: {
             ? undefined
             : {
                 sector: data.sector,
+                shade: world.shade,
                 sites,
                 roads: roadLayout,
                 walls: wallsToClear,
@@ -140,6 +152,7 @@ export const createWorldSector = async (options: {
         ),
         createWorldRoads(grid, roads, data.sector, {
           entrances: sites.map((site) => site.point),
+          shade: world.shade,
           signal: options.signal,
           layout: roadLayout,
         }),

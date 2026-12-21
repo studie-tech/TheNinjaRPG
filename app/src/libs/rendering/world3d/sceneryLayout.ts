@@ -9,6 +9,7 @@ import {
   type SectorDressing,
 } from "@/libs/rendering/world3d/sectorDressing";
 import {
+  sectorGroundPoint,
   WORLD_HEX_RADIUS,
   worldGroundHeight,
   worldGroundPoint,
@@ -77,14 +78,46 @@ export const worldSceneryLayout = (
         ? Math.min(1.55, Math.max(0.91, scale * 1.25))
         : scale;
     const point = worldGroundPoint(contact, tile.width);
+    // A group of separate stones needs support beyond its central anchor.
+    // Pull it back onto its terrace when the outer stones would hang over a step.
+    if (!locationId && profile.startsWith("rock.")) {
+      const centre = worldGroundPoint(tile, tile.width);
+      const dx = point.x - centre.x,
+        dz = point.z - centre.z;
+      const distance = Math.hypot(dx, dz),
+        radius = Math.min(0.76, size * 1.25);
+      const limit = (WORLD_HEX_RADIUS * Math.sqrt(3)) / 2 - radius;
+      if (distance > limit) {
+        const edge = grid.pointToHex(
+          sectorGroundPoint(
+            {
+              x: point.x + (dx * radius) / distance,
+              z: point.z + (dz * radius) / distance,
+            },
+            tile.width,
+          ),
+          { allowOutside: false },
+        );
+        if (edge && worldGroundHeight(edge) < worldGroundHeight(tile)) {
+          point.x = centre.x + (dx * limit) / distance;
+          point.z = centre.z + (dz * limit) / distance;
+        }
+      }
+    }
     const yaw =
       litter || (!locationId && definition.randomRotation && !description.rotation)
         ? alea(description.id)() * Math.PI * 2
         : (description.rotation ?? 0);
+    // Vary the wild canopy even where several trees share the minimum
+    // footprint. Trunk clearance, contact shade and picking use the same roots.
+    const growth =
+      tree && tile.zone === "wilderness" && profile.startsWith("woodland.")
+        ? 0.72 + 0.28 * alea(description.id, "growth")()
+        : 1;
     const matrix = new Matrix4().compose(
       new Vector3(point.x, worldGroundHeight(tile) - (litter ? 0.012 : 0), point.z),
       new Quaternion().setFromAxisAngle(new Vector3(0, 1, 0), yaw),
-      new Vector3(size, size, size),
+      new Vector3(size, size * growth, size),
     );
     // Sparse destinations retain their own click owner, as village campuses do; spatial cells cannot mix their identities.
     const key = locationId ? JSON.stringify([profile, locationId]) : profile;
@@ -95,8 +128,8 @@ export const worldSceneryLayout = (
     }
     group.matrices.push(matrix);
   }
-  if (dressing) dressSector(grid, dressing, groups, catalog);
-  return { groups, missingAssets };
+  const cargo = dressing ? dressSector(grid, dressing, groups, catalog) : [];
+  return { groups, missingAssets, cargo };
 };
 
 export const isWorldTree = (profile: string) =>

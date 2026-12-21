@@ -206,7 +206,7 @@ export const createCombatPlaybackRecorder = (battle: CompleteBattle) => {
 };
 
 /** Cue a fighter strikes with, which paces the replay; a walk is paced by its movement. */
-const strikeCue = (user?: Pick<ReturnedUserState, "spriteAction">) =>
+export const strikeCue = (user?: Pick<ReturnedUserState, "spriteAction">) =>
   user?.spriteAction &&
   user.spriteAction.animation !== "walk" &&
   user.spriteAction.animation !== "idle"
@@ -232,7 +232,10 @@ const viewOf = (
 });
 
 /** The previous battle with only the actor stepping forward into its cue. */
-const windupOf = (battle: ReturnedBattle, actor: ReturnedUserState): ReturnedBattle => {
+export const windupOf = (
+  battle: ReturnedBattle,
+  actor: ReturnedUserState,
+): ReturnedBattle => {
   // Keep the actor on their starting tile during windup when their destination is
   // currently occupied by another fighter (e.g. a swap), so both exchange on impact.
   const destinationOccupied = battle.usersState.some(

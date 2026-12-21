@@ -769,6 +769,16 @@ it("keeps reviewed sprite identities on their shared native outfits without matc
 });
 
 it("binds encounter models to their own artwork and leaves shared placeholders unclaimed", () => {
+  const gear = new Map<string, { slot: string; profile: string; color: string }>([
+    [
+      "terriator-god-mode",
+      { slot: "HAND_1", profile: "sunfire-greatblade", color: "brown" },
+    ],
+    ["demon-of-tsuki", { slot: "HAND_1", profile: "eclipse-mace", color: "brown" }],
+    ["subaku-demon", { slot: "HAND_1", profile: "duneguard-spears", color: "brown" }],
+    ["jurogumo", { slot: "HAND_1", profile: "scarlet-web-parasol", color: "brown" }],
+    ["shaman-knight", { slot: "HAND_1", profile: "sunbird-flames", color: "original" }],
+  ]);
   for (const [profile, file] of [
     [
       "blacksteel-medic",
@@ -1120,6 +1130,8 @@ it("binds encounter models to their own artwork and leaves shared placeholders u
       "shrine-guardian",
       "ai-sprite-20261019-v3-MJMzOE67Cx2YP3NX8SAbh-thumbnail-59d692005017.png",
     ],
+    ["iron-resonator", "content-uA3WLXrH9hNbHAnNkLD6Q.webp"],
+    ["iron-resonator", "thumbnail-vq39U-L5zfzrJdSBt14js.png"],
     ["sandling", "ai-sprite-20261018-G8RPruFGyWX818aSlmIwJ-main-516044048eb0.webp"],
     ["sandling", "ai-sprite-20261018-G8RPruFGyWX818aSlmIwJ-thumbnail-1b903592f875.png"],
     [
@@ -1335,8 +1347,10 @@ it("binds encounter models to their own artwork and leaves shared placeholders u
     ["seal-charge", "ai-sprite-20261018-wTgO-Q32caSSd0is1QIS7-main-067335f147b0.webp"],
   ] as const) {
     const avatar = new URL(file, "https://ui0arpl8sm.ufs.sh/f/").href;
+    const equipment = gear.get(profile);
     expect(resolveWorldActorAppearance({ isAi: true, avatar })?.layers).toEqual([
       { slot: "body", profile, color: "brown" },
+      ...(equipment ? [equipment] : []),
     ]);
     expect(resolveWorldActorAppearance({ avatar })).toBeUndefined();
   }

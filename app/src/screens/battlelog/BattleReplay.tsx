@@ -14,11 +14,6 @@ import dynamic from "next/dynamic";
 import { type CSSProperties, useCallback, useEffect, useMemo, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
-import {
-  ID_SFX_MOVE,
-  ID_SFX_TRANSFORMATION_BURST,
-  ID_SFX_TRANSFORMATION_SURGE,
-} from "@/drizzle/constants";
 import type { useBattleReplay } from "@/hooks/useBattleReplay";
 import { useMediaQuery } from "@/hooks/useMediaQuery";
 import type { GameSettingsUser } from "@/layout/GameSettings";
@@ -26,7 +21,7 @@ import Loader from "@/layout/Loader";
 import { rebuildBattleReplay } from "@/libs/combat/replay";
 import { replayTimelineEntries } from "@/libs/combat/replayView";
 import { hexGridHeightRatio } from "@/libs/hexgrid";
-import { combatEffectAssetIds } from "@/libs/rendering/combatEffectAssets";
+import { combatReplayAssetIds } from "@/libs/rendering/combatEffectAssets";
 import { cn } from "@/libs/shadui";
 import { ReplayDetails, ReplaySideDetails } from "@/screens/battlelog/ReplayDetails";
 import type { ReplayFighterOutcomes } from "@/screens/battlelog/ReplayFighters";
@@ -89,31 +84,7 @@ export const BattleReplayPlayer = ({
   const visiblePosition = playing ? Math.min(presentedIndex, last) : position;
   const battle = frames?.[visiblePosition];
   const entry = entries[visiblePosition];
-  const assetIds = useMemo(
-    () => [
-      ...new Set([
-        ID_SFX_MOVE,
-        ID_SFX_TRANSFORMATION_BURST,
-        ID_SFX_TRANSFORMATION_SURGE,
-        ...combatEffectAssetIds(
-          (frames ?? []).flatMap((frame) => [
-            ...frame.usersEffects,
-            ...frame.groundEffects,
-          ]),
-        ),
-        ...(frames ?? [])
-          .flatMap((frame) => [
-            ...(frame.extraState.sfxAssets ?? []),
-            ...[...frame.usersEffects, ...frame.groundEffects].flatMap((effect) => [
-              effect.appearSfx,
-              effect.disappearSfx,
-            ]),
-          ])
-          .filter((id): id is string => !!id),
-      ]),
-    ],
-    [frames],
-  );
+  const assetIds = useMemo(() => combatReplayAssetIds(frames ?? []), [frames]);
   const present = useCallback(
     (logVersion?: number) => {
       const shown =
@@ -361,6 +332,8 @@ export const BattleReplayPlayer = ({
               >
                 <ReplayField
                   key={battleId}
+                  completedFrames={complete ? frames : undefined}
+                  entries={entries}
                   seek={seek}
                   battle={desiredBattle}
                   resourceBattle={battle}

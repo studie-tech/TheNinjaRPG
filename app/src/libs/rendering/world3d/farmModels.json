@@ -137,12 +137,6 @@
     }
   },
   "yard": {
-    "soil": {
-      "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJer0vuJyV3OvUJQExAi0bGoIZDF74LqSnHRdp",
-      "bytes": 1973,
-      "decodedBytes": 4688,
-      "sha256": "d5c374e64a9ed0d38e6c54dca085243ff4d49ab093c178c038f8130c7832ccac"
-    },
     "fence": {
       "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJFXdyBvG2iOewJtjGzvNcmEX3TBnoSfMDZPH4",
       "bytes": 1422,

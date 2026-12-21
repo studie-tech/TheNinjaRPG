@@ -1,126 +1,88 @@
 import type { Material } from "three";
 import {
   AlwaysStencilFunc,
-  GreaterDepth,
+  BackSide,
+  BoxGeometry,
   Group,
+  IncrementStencilOp,
   Mesh,
   MeshBasicMaterial,
   NotEqualStencilFunc,
   ReplaceStencilOp,
-  SkinnedMesh,
 } from "three";
-import { extendCharacterSkinShader } from "@/libs/rendering/world3d/characterSkinning";
 
-/** Reveal only occluded parts of the player in a stencil-enabled scene, sharing its real posed geometry and skeleton. */
+// Background (127) and visible foreground (255) agree in their low seven
+// bits. A player fragment behind scenery increments 127 into the range
+// 128–254. Saturation keeps a visible sample at 255 even behind another limb.
+export const characterStencilClear = 0x7f;
+
+/** Foreground pixels keep their own colour when the player mask draws behind them. */
+export const markCharacterForeground = (paint: Material) => {
+  paint.stencilWrite = true;
+  paint.stencilRef = 0xff;
+  paint.stencilFunc = AlwaysStencilFunc;
+  paint.stencilZPass = ReplaceStencilOp;
+};
+
+/** Resolve the player's depth failures once inside a volume enclosing the
+ * traveller and held equipment. Back faces cover each sample once, even
+ * with the camera inside the volume. The stencil holds the posed outline. */
 export const createCharacterOcclusion = (actor: Group) => {
   const container = new Group(),
     material = new MeshBasicMaterial({
       color: 0x8be4ff,
       opacity: 0.48,
       transparent: true,
-      depthFunc: GreaterDepth,
+      side: BackSide,
+      depthTest: false,
       depthWrite: false,
       toneMapped: false,
       stencilWrite: true,
-      stencilRef: 1,
+      stencilRef: 0xff,
+      stencilFuncMask: characterStencilClear,
       stencilFunc: NotEqualStencilFunc,
-      // Mark the first hidden surface so overlapping hair, clothing and
-      // skin blend only once per sample, regardless of mesh order.
-      stencilZPass: ReplaceStencilOp,
     }),
-    paints = new Map<string, MeshBasicMaterial>([["false/false/false", material]]),
-    parts = new Map<Mesh, Mesh>(),
-    originals = new Map<
-      Material,
-      {
-        write: boolean;
-        ref: number;
-        func: Material["stencilFunc"];
-        zPass: Material["stencilZPass"];
-      }
-    >(),
+    volume = new Mesh(new BoxGeometry(6, 6, 6), material),
+    originals = new Map<Material, Stencil>(),
     orders = new Map<Mesh, number>();
-  const restore = (
-    paint: Material,
-    value: {
-      write: boolean;
-      ref: number;
-      func: Material["stencilFunc"];
-      zPass: Material["stencilZPass"];
-    },
-  ) => {
-    paint.stencilWrite = value.write;
-    paint.stencilRef = value.ref;
-    paint.stencilFunc = value.func;
-    paint.stencilZPass = value.zPass;
-  };
+  volume.position.y = 0.9;
+  volume.renderOrder = 45;
+  container.matrixAutoUpdate = false;
+  container.add(volume);
   let disposed = false;
   return {
     container,
     render: () => {
       if (disposed) return;
       actor.updateWorldMatrix(true, true);
+      container.matrix.copy(actor.matrixWorld);
+      container.matrixWorldNeedsUpdate = true;
       const visible = new Set<Mesh>(),
         activeMaterials = new Set<Material>();
       actor.traverseVisible((source) => {
-        if (!(source instanceof Mesh)) return;
+        if (!(source instanceof Mesh) || !source.layers.mask) return;
         visible.add(source);
         if (!orders.has(source)) orders.set(source, source.renderOrder);
-        // Opaque world geometry writes depth first; only visible player fragments mark the stencil.
+        // World depth and grass coverage must be ready before the player.
         source.renderOrder = 5;
         for (const paint of Array.isArray(source.material)
           ? source.material
           : [source.material]) {
           activeMaterials.add(paint);
-          if (!originals.has(paint))
+          if (!originals.has(paint)) {
             originals.set(paint, {
-              write: paint.stencilWrite,
-              ref: paint.stencilRef,
-              func: paint.stencilFunc,
-              zPass: paint.stencilZPass,
+              stencilWrite: paint.stencilWrite,
+              stencilRef: paint.stencilRef,
+              stencilFunc: paint.stencilFunc,
+              stencilZPass: paint.stencilZPass,
+              stencilZFail: paint.stencilZFail,
             });
-          paint.stencilWrite = true;
-          paint.stencilRef = 1;
-          paint.stencilFunc = AlwaysStencilFunc;
-          paint.stencilZPass = ReplaceStencilOp;
-        }
-        let mesh = parts.get(source);
-        if (!mesh) {
-          const extra = source.geometry.hasAttribute("skinWeight1"),
-            floor = source.geometry.hasAttribute("_cloth_floor"),
-            compact =
-              source instanceof SkinnedMesh &&
-              source.geometry.getAttribute("skinWeight")?.itemSize <= 3,
-            key = `${extra}/${floor}/${compact}`;
-          let paint = paints.get(key);
-          if (!paint) {
-            paint = material.clone();
-            paint.onBeforeCompile = (shader) =>
-              extendCharacterSkinShader(shader, { extra, floor, compact });
-            paint.customProgramCacheKey = () => `character-occlusion/${key}`;
-            paints.set(key, paint);
+            markCharacterForeground(paint);
+            paint.stencilZFail = IncrementStencilOp;
           }
-          if (source instanceof SkinnedMesh) {
-            const skin = new SkinnedMesh(source.geometry, paint);
-            skin.skeleton = source.skeleton;
-            skin.applyBoneTransform = source.applyBoneTransform;
-            skin.bindMode = source.bindMode;
-            skin.bindMatrix.copy(source.bindMatrix);
-            mesh = skin;
-          } else mesh = new Mesh(source.geometry, paint);
-          mesh.matrixAutoUpdate = false;
-          mesh.frustumCulled = false;
-          mesh.renderOrder = 45;
-          parts.set(source, mesh);
-          container.add(mesh);
         }
-        mesh.matrix.copy(source.matrixWorld);
       });
-      for (const [source, mesh] of parts)
-        if (!visible.has(source)) {
-          mesh.removeFromParent();
-          parts.delete(source);
-        }
+      volume.visible = visible.size > 0;
       for (const [source, order] of orders)
         if (!visible.has(source)) {
           source.renderOrder = order;
@@ -128,7 +90,7 @@ export const createCharacterOcclusion = (actor: Group) => {
         }
       for (const [paint, value] of originals)
         if (!activeMaterials.has(paint)) {
-          restore(paint, value);
+          Object.assign(paint, value);
           originals.delete(paint);
         }
     },
@@ -137,12 +99,17 @@ export const createCharacterOcclusion = (actor: Group) => {
       disposed = true;
       container.removeFromParent();
       container.clear();
-      parts.clear();
       for (const [source, order] of orders) source.renderOrder = order;
-      for (const [paint, value] of originals) restore(paint, value);
+      for (const [paint, value] of originals) Object.assign(paint, value);
       orders.clear();
       originals.clear();
-      for (const paint of paints.values()) paint.dispose();
+      volume.geometry.dispose();
+      material.dispose();
     },
   };
 };
+
+type Stencil = Pick<
+  Material,
+  "stencilWrite" | "stencilRef" | "stencilFunc" | "stencilZPass" | "stencilZFail"
+>;

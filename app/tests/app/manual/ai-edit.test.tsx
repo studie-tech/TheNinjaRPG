@@ -29,6 +29,7 @@ import {
 import { mockUserContextValue } from "../../setup/userContext";
 
 const save = vi.fn();
+const getWardrobe = vi.fn(() => ({ data: null, isPending: false }));
 const names = { useQuery: () => ({ data: [], isPending: false }) };
 const useAiEditForm = ais.useAiEditForm;
 const ActualEditContent = EditContent.EditContent;
@@ -72,6 +73,10 @@ beforeEach(() => {
   } as unknown as AiWithRelations;
   Object.assign(vi.spyOn(client, "api" as never), {
     useUtils: () => ({}),
+    ai: {
+      getWardrobe: { useQuery: getWardrobe },
+      saveWardrobe: { useMutation: () => ({ isPending: false }) },
+    },
     profile: {
       getAi: { useQuery: () => ({ data: ai, isPending: false }) },
       updateAi: { useMutation: () => ({ mutate: save, isPending: false }) },
@@ -145,6 +150,16 @@ const mount = async () => {
 };
 
 describe("manual AI editing", () => {
+  it("requests only the selected AI outfit when the editor opens the wardrobe", async () => {
+    const view = await mount();
+    const input = { id: ai.userId };
+    expect(getWardrobe).toHaveBeenLastCalledWith(input, { enabled: false });
+    fireEvent.click(view.getByRole("button", { name: "View outfit" }));
+    expect(getWardrobe).toHaveBeenLastCalledWith(input, { enabled: true });
+    expect(view.getByText(/This portrait has no editable outfit/)).toBeDefined();
+    expect(save).not.toHaveBeenCalled();
+  });
+
   it.each([null, "Fire"] as const)(
     "saves with activeTrainedElement=%s without mutating the fetched record",
     async (element) => {

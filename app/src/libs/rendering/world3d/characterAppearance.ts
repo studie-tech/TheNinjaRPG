@@ -36,6 +36,10 @@ import {
   createCharacterModel,
 } from "@/libs/rendering/world3d/characterModel";
 import {
+  prepareCreatureSilhouette,
+  prepareHumanoidSilhouette,
+} from "@/libs/rendering/world3d/characterSilhouette";
+import {
   beardFitFor,
   beltCutFor,
   coveredBeadEnds,
@@ -100,6 +104,7 @@ export const loadCharacterModelAppearance = async (
     sources?: CharacterModelSources;
     profiles?: ReadonlyMap<string, CharacterModelProfile>;
     detail?: CharacterModelDetail;
+    height?: number;
     /** Crowd poses load beside geometry once the body's immutable motion sources are known. */
     animations?: readonly CharacterAnimationName[];
   } = {},
@@ -411,7 +416,13 @@ export const loadCharacterModelAppearance = async (
     }
     if (contacts.length) configureCharacterGroundContact(actor.root);
     signal.throwIfAborted();
-    await prepareCharacterCloth(actor.root, composed);
+    await Promise.all([
+      prepareCharacterCloth(actor.root, composed),
+      detail === "distant" &&
+        (fitted
+          ? prepareHumanoidSilhouette(actor.root, options.height ?? Infinity, signal)
+          : prepareCreatureSilhouette(actor.root)),
+    ]);
     signal.throwIfAborted();
     const layouts = new Map<CharacterAnimationName, boolean>([
       [requestedAnimation, true],
@@ -1210,6 +1221,17 @@ export const characterModelAppearancePlan = (
             : undefined,
         canisterGrip:
           fitted && held.includes(layer) && layer.profile === "inspection-canister",
+        bowGrip:
+          leather &&
+          layer.slot === "HAND" &&
+          layer.profile === "bow" &&
+          held.includes(layer),
+        crossbowGrip:
+          fitted &&
+          layer.slot === "HAND" &&
+          layer.profile === "crossbow" &&
+          held.includes(layer) &&
+          !twoHanded(layer),
         broadswordGrip:
           fitted && held.includes(layer) && layer.profile === "serpent-broadsword",
         backPolearm: fitted && layer.profile === "back-polearm",
@@ -1280,6 +1302,7 @@ const leftCarryFor = (layer: SpriteLayer, drapedBack: boolean, fitted: boolean) 
   if (isHeldShield(layer))
     return fitted && drapedBack ? ("cloakedShield" as const) : ("shield" as const);
   if (!fitted) return undefined;
+  if (layer.profile === "sword-arming") return "katana" as const;
   if (layer.profile === "seal-card-fan")
     return drapedBack ? ("cloakedPaperFan" as const) : ("paperFan" as const);
   if (layer.profile === "ceremonial-lantern") return "lantern" as const;
@@ -1300,6 +1323,12 @@ const leftCarryFor = (layer: SpriteLayer, drapedBack: boolean, fitted: boolean) 
 };
 
 const rightCarryFor = (layer: SpriteLayer, drapedBack: boolean) => {
+  if (layer.slot === "HAND") {
+    if (layer.profile === "saber") return "cloakedBlade" as const;
+    if (layer.profile === "rapier" || layer.profile === "scimitar")
+      return "blade" as const;
+    if (layer.profile === "crossbow") return "heavy" as const;
+  }
   switch (layer.profile) {
     case "shuriken":
       return "shuriken" as const;
@@ -1447,6 +1476,8 @@ export const characterModelLayoutsMatch = (
       part.canisterGrip === other?.canisterGrip &&
       part.backPolearm === other.backPolearm &&
       part.axeGrip === other.axeGrip &&
+      part.bowGrip === other.bowGrip &&
+      part.crossbowGrip === other.crossbowGrip &&
       part.broadswordGrip === other.broadswordGrip &&
       part.canonicalHands === other.canonicalHands &&
       part.useRigFingers === other?.useRigFingers &&
@@ -1554,6 +1585,8 @@ const characterModelPiece = (
     cardFanGrip: plan.leftCarry === "paperFan" || plan.leftCarry === "cloakedPaperFan",
     backPolearm: plan.backPolearm,
     axeGrip: plan.axeGrip,
+    bowGrip: plan.bowGrip,
+    crossbowGrip: plan.crossbowGrip,
     broadswordGrip: plan.broadswordGrip,
     shieldArm: plan.shieldArm,
     attachments: plan.variant.attachments.map((entry) => ({

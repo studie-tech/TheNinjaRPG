@@ -1,0 +1,118 @@
+import { expect, it, vi } from "bun:test";
+import {
+  Mesh,
+  PerspectiveCamera,
+  Scene,
+  ShaderMaterial,
+  type Vector2,
+  type WebGLRenderer,
+  WebGLRenderTarget,
+} from "three";
+import { createWorldPresentation } from "@/libs/rendering/world3d/presentation";
+
+const fixture = () => {
+  const view = new PerspectiveCamera();
+  const scene = new Scene();
+  const previous = new WebGLRenderTarget(1, 1);
+  let current = previous;
+  const targets: WebGLRenderTarget[] = [];
+  const render = vi.fn((_object: Scene | Mesh) => targets.push(current));
+  const extensions = { has: vi.fn(() => true) };
+  const presentation = createWorldPresentation({
+    getContext: () => ({ getInternalformatParameter: () => new Int32Array([4, 2]) }),
+    getDrawingBufferSize: (target: Vector2) => target.set(1501, 801),
+    getRenderTarget: () => current,
+    setRenderTarget: (target: WebGLRenderTarget) => {
+      current = target;
+    },
+    render,
+    extensions,
+  } as unknown as WebGLRenderer);
+  return {
+    scene,
+    view,
+    targets,
+    extensions,
+    previous,
+    current: () => current,
+    ...presentation,
+    draw: (enabled: boolean, sunIntensity?: number) =>
+      presentation.render(
+        scene,
+        view,
+        enabled ? { bloom: "on", grading: "neutral", antialias: "off" } : undefined,
+        sunIntensity,
+      ),
+    rendererDraw: render,
+  };
+};
+
+it("draws directly when disabled or floating point color is unavailable", () => {
+  const f = fixture();
+  f.draw(false);
+  expect(f.extensions.has).not.toHaveBeenCalled();
+  f.extensions.has.mockReturnValue(false);
+  f.draw(true);
+  expect(f.targets).toEqual([f.previous, f.previous]);
+  f.dispose();
+});
+
+it("reuses bounded highlight buffers, then frees them on a preset change", () => {
+  const f = fixture();
+  f.draw(true);
+  expect(f.targets.map((t) => [t.width, t.height])).toEqual([
+    [1501, 801],
+    [376, 201],
+    [188, 101],
+    [1, 1],
+  ]);
+  expect(f.targets[0]?.stencilBuffer).toBe(true);
+  const spies = f.targets.slice(0, 3).map((target) => vi.spyOn(target, "dispose"));
+  f.draw(true);
+  expect(f.targets[0]).toBe(f.targets[4]);
+  for (const spy of spies) expect(spy).not.toHaveBeenCalled();
+  f.draw(false);
+  f.dispose();
+  for (const spy of spies) expect(spy).toHaveBeenCalledTimes(1);
+});
+
+it("fades reflected sunlight without rebuilding bloom buffers at dusk", () => {
+  const f = fixture();
+  const daylight = (intensity?: number) => {
+    f.draw(true, intensity);
+    const triangle = f.rendererDraw.mock.calls.at(-1)?.[0];
+    if (!(triangle instanceof Mesh && triangle.material instanceof ShaderMaterial))
+      throw new Error("Missing bloom composite");
+    return triangle.material.uniforms.daylight?.value;
+  };
+  expect(daylight(5)).toBe(1);
+  expect(daylight(2.75)).toBeCloseTo(0.5);
+  expect(daylight(1.05)).toBe(0);
+  expect(daylight()).toBe(0);
+  expect(f.targets).toHaveLength(16);
+  expect(f.targets[2]).toBe(f.targets[14]);
+  f.dispose();
+});
+
+it("restores the original target when scene drawing fails", () => {
+  const f = fixture();
+  f.rendererDraw.mockImplementationOnce(() => {
+    throw new Error("draw failed");
+  });
+  expect(() => f.draw(true)).toThrow("draw failed");
+  expect(f.current()).toBe(f.previous);
+  f.dispose();
+});
+
+it("grades or smooths the scene without allocating highlight passes", () => {
+  const f = fixture();
+  f.render(f.scene, f.view, { bloom: "off", grading: "cinematic", antialias: "off" });
+  expect(f.targets).toHaveLength(2);
+  expect(f.targets[0]?.samples).toBe(0);
+  const dispose = vi.spyOn(f.targets[0] as WebGLRenderTarget, "dispose");
+  f.render(f.scene, f.view, { bloom: "off", grading: "neutral", antialias: "msaa" });
+  expect(dispose).toHaveBeenCalledTimes(1);
+  expect(f.targets).toHaveLength(4);
+  expect(f.targets[2]?.samples).toBe(4);
+  f.dispose();
+});

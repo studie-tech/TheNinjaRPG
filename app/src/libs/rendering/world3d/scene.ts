@@ -4,10 +4,11 @@ import {
   Color,
   DirectionalLight,
   FogExp2,
+  Frustum,
   HemisphereLight,
   OrthographicCamera,
   PCFShadowMap,
-  type PerspectiveCamera,
+  PerspectiveCamera,
   Raycaster,
   Scene,
   Vector2,
@@ -27,14 +28,22 @@ import {
   type RendererSurface,
   reportRendererFailure,
 } from "@/libs/rendering/telemetry";
+import { characterStencilClear } from "@/libs/rendering/world3d/characterOcclusion";
 import { acquireWorldEnvironment } from "@/libs/rendering/world3d/environment";
+import { createIceReflection } from "@/libs/rendering/world3d/iceReflection";
 import {
   WORLD_MODEL_RENDER_LAYER,
   WORLD_MODEL_SHADOW_LAYER,
 } from "@/libs/rendering/world3d/modelInstances";
+import { createWorldPresentation } from "@/libs/rendering/world3d/presentation";
 import { createWorldShadowBounds } from "@/libs/rendering/world3d/shadowBounds";
 import { createWorldShadowCamera } from "@/libs/rendering/world3d/shadowCamera";
 import { createWorldTerrainSurface } from "@/libs/rendering/world3d/terrainSurface";
+import {
+  readRenderQuality,
+  readWorldDetailChoices,
+  worldDetails,
+} from "@/libs/visualEffects";
 
 /** A scene-owned 3D canvas renders on demand and releases its context on cancellation. */
 export const createWorldScene = (options: {
@@ -51,22 +60,34 @@ export const createWorldScene = (options: {
 }) => {
   options.signal.throwIfAborted();
   const portrait = options.presentation === "portrait";
+  const surface = options.surface ?? (portrait ? "character-preview" : "travel");
+  const isScene = !surface.endsWith("-preview");
+  // Direct game canvases take the player's sample count when the WebGL context
+  // opens. Previews keep smooth edges. Travel uses a switchable render target.
+  const antialias =
+    surface !== "travel" &&
+    (!isScene ||
+      worldDetails(readRenderQuality(), readWorldDetailChoices()).antialias === "msaa");
   const renderer = new WebGLRenderer({
-    antialias: true,
+    antialias,
     stencil: options.stencil ?? false,
     alpha: portrait,
     powerPreference: "low-power",
   });
   const canvas = renderer.domElement;
-  const surface = options.surface ?? (portrait ? "character-preview" : "travel");
-  const isScene = !surface.endsWith("-preview");
-  const telemetry = observeRenderer(surface, {
-    gl: renderer.getContext(),
-    canvas,
-    get resolution() {
-      return renderer.getPixelRatio();
+  // The host disposes the whole scene on failure. Give the browser its
+  // restoration window before escalating an unrecovered context.
+  const telemetry = observeRenderer(
+    surface,
+    {
+      gl: renderer.getContext(),
+      canvas,
+      get resolution() {
+        return renderer.getPixelRatio();
+      },
     },
-  });
+    options.onError,
+  );
   canvas.tabIndex = 0;
   canvas.setAttribute(
     "aria-label",
@@ -78,7 +99,7 @@ export const createWorldScene = (options: {
   const scene = new Scene();
   if (!portrait) {
     scene.background = new Color("#d0d5c4");
-    scene.fog = new FogExp2("#d0d5c4", 0.004);
+    scene.fog = new FogExp2("#d0d5c4", surface === "travel" ? 0.00835 : 0.004);
   }
   renderer.toneMapping = ACESFilmicToneMapping;
   renderer.toneMappingExposure = 1.15;
@@ -106,6 +127,10 @@ export const createWorldScene = (options: {
     : new Vector3(-25, 45, 20);
   sun.position.copy(lightOffset);
   sun.castShadow = true;
+  const releaseShadowTarget = () => {
+    sun.shadow.map?.dispose();
+    sun.shadow.map = null;
+  };
   sun.shadow.camera.layers.enable(WORLD_MODEL_SHADOW_LAYER);
   sun.shadow.mapSize.set(portrait ? 512 : 2048, portrait ? 512 : 2048);
   // The portrait light follows the cel shading direction. Keep its offset small
@@ -118,7 +143,8 @@ export const createWorldScene = (options: {
   const lightRegion = new Box3(),
     lightSize = new Vector3();
   const shadowBounds = createWorldShadowBounds(),
-    fitShadows = createWorldShadowCamera();
+    fitShadows = createWorldShadowCamera(),
+    casters = surface === "travel" ? new Frustum() : undefined;
   const ray = new Raycaster(),
     pointer = new Vector2();
   let disposed = false,
@@ -129,12 +155,35 @@ export const createWorldScene = (options: {
     height = 400,
     width = Math.max(1, options.width ?? options.mount.clientWidth);
   let onChange = () => {};
+  let restoreVisibility: (() => void) | undefined;
   let beforeRender = (
     _camera: typeof viewCamera,
     _shadowCamera: OrthographicCamera,
+    _casters?: Frustum,
   ) => {};
   // Scene callbacks run after shadow fitting and before Three uploads either pass's instance buffers.
-  scene.onBeforeRender = () => beforeRender(viewCamera, sun.shadow.camera);
+  scene.onBeforeRender = (activeRenderer, _scene, active) => {
+    if (options.stencil)
+      activeRenderer.state.buffers.stencil.setClear(characterStencilClear);
+    beforeRender(
+      active instanceof PerspectiveCamera ? active : viewCamera,
+      sun.shadow.camera,
+      // The mirror samples the same map for receivers outside the main view.
+      active === viewCamera &&
+        sun.castShadow &&
+        sun.shadow.autoUpdate &&
+        !reflections.current()
+        ? casters
+        : undefined,
+    );
+  };
+  // Capture the main pass before postprocessing replaces Three's counters
+  // with the single fullscreen triangle. Ignore the reflection camera.
+  let submittedTriangles = 0;
+  scene.onAfterRender = (activeRenderer, _scene, active) => {
+    if (active === viewCamera)
+      submittedTriangles = activeRenderer.info.render.triangles;
+  };
   const isActive = () =>
     !disposed &&
     visible &&
@@ -143,14 +192,14 @@ export const createWorldScene = (options: {
     !renderer.getContext().isContextLost();
   const contextLost = (event: Event) => {
     event.preventDefault();
-    previous = undefined;
+    if (disposed) return;
     telemetry.contextLost();
-    if (!disposed) options.onError(new Error("The 3D graphics context was lost"));
+    changed();
   };
   const contextRestored = () => {
     if (disposed) return;
     telemetry.contextRestored();
-    changed();
+    quality.update();
   };
   canvas.addEventListener("webglcontextlost", contextLost);
   canvas.addEventListener("webglcontextrestored", contextRestored);
@@ -174,7 +223,8 @@ export const createWorldScene = (options: {
         scene.environmentIntensity = Math.max(0, ambient.intensity) * 0.25;
       const updatesWorld = scene.matrixWorldAutoUpdate;
       if (updatesWorld) scene.updateMatrixWorld();
-      const bounds = shadowBounds(scene);
+      // Posed bounds also drive colour culling and picking when shadows are off.
+      const bounds = shadowBounds(scene, !sun.castShadow);
       if (sun.castShadow) {
         const target = viewCamera.userData.travelTarget;
         let receivers = bounds;
@@ -182,27 +232,46 @@ export const createWorldScene = (options: {
           // A street view needs crisp nearby contacts. Expand coverage with zoom
           // so the tactical view retains the whole visible landscape.
           const span = Math.max(
-            quality.mode === "high" ? 100 : quality.mode === "low" ? 40 : 62,
+            quality.mode === "high" ? 62 : quality.mode === "low" ? 40 : 46,
             viewCamera.position.distanceTo(target) * 3,
           );
           receivers = lightRegion
             .setFromCenterAndSize(target, lightSize.set(span, span, span))
             .intersect(bounds);
-          const size = quality.mode === "low" ? 1024 : 2048;
+        }
+        // Keep the depth target within the same budget on orthographic maps and street views.
+        if (!portrait) {
+          const full =
+            quality.mode === "high" ||
+            (quality.mode === "auto" && !quality.isConstrained);
+          const size = full ? 2048 : 1024;
           if (sun.shadow.mapSize.x !== size) {
-            sun.shadow.map?.dispose();
-            sun.shadow.map = null;
+            releaseShadowTarget();
             sun.shadow.mapSize.set(size, size);
           }
         }
-        sun.shadow.autoUpdate = fitShadows(viewCamera, sun, receivers);
+        sun.shadow.autoUpdate = fitShadows(viewCamera, sun, receivers, casters);
       }
       // Bounds and shadow fitting already updated world matrices; avoid a second graph traversal.
       scene.matrixWorldAutoUpdate = false;
       try {
-        renderer.render(scene, viewCamera);
+        reflections.render(
+          quality.detail.reflections === "planar" &&
+            viewCamera instanceof PerspectiveCamera
+            ? viewCamera
+            : undefined,
+        );
+        presentation.render(
+          scene,
+          viewCamera,
+          viewCamera instanceof PerspectiveCamera && surface === "travel"
+            ? quality.detail
+            : undefined,
+          quality.mode === "high" ? sun.intensity : 0,
+        );
       } finally {
         scene.matrixWorldAutoUpdate = updatesWorld;
+        restoreVisibility?.();
       }
       if (
         frame &&
@@ -211,7 +280,12 @@ export const createWorldScene = (options: {
         frame.rate === previous.rate
       ) {
         const interval = frame.now - previous.now;
-        quality.sample(interval, 1000 / frame.rate, frame.rate >= MAX_FRAME_RATE);
+        quality.sample(
+          interval,
+          1000 / frame.rate,
+          frame.rate >= MAX_FRAME_RATE,
+          submittedTriangles,
+        );
         if (frame.rate >= MAX_FRAME_RATE)
           telemetry.frame(interval, performance.now() - frame.startedAt);
       }
@@ -237,6 +311,7 @@ export const createWorldScene = (options: {
     surface,
     telemetry,
     isScene,
+    adaptWorldDetail: surface === "travel" || surface === "combat",
     renderer: {
       get width() {
         return renderer.getSize(renderSize).x;
@@ -255,7 +330,9 @@ export const createWorldScene = (options: {
     invalidate: changed,
   });
   const resize = () => {
-    width = Math.max(1, options.width ?? options.mount.clientWidth);
+    // A collapsed preview can lose its final paused frame if resizing clears the canvas.
+    const measured = options.width ?? options.mount.clientWidth;
+    if (measured || !portrait) width = Math.max(1, measured);
     height =
       options.height?.(width) ??
       (portrait ? width * 1.25 : Math.max(300, Math.min(640, width * 0.8)));
@@ -290,8 +367,13 @@ export const createWorldScene = (options: {
   document.addEventListener("visibilitychange", changed);
   options.mount.appendChild(canvas);
   const environment = acquireWorldEnvironment();
+  const presentation = createWorldPresentation(renderer);
+  const reflections = createIceReflection(renderer, scene);
   const terrainSurface = createWorldTerrainSurface({
-    detailed: () => quality.mode !== "low",
+    reflection: reflections.current,
+    high: () => quality.mode === "high",
+    detailed: () => quality.detail.materials === "detailed",
+    contacts: () => quality.detail.contacts === "on",
     scene,
     signal: options.signal,
     invalidate,
@@ -316,8 +398,11 @@ export const createWorldScene = (options: {
     canvas.removeEventListener("webglcontextlost", contextLost);
     canvas.removeEventListener("webglcontextrestored", contextRestored);
     scene.environment = null;
+    reflections.dispose();
+    presentation.dispose();
     terrainSurface.dispose();
     environment.release();
+    releaseShadowTarget();
     renderer.dispose();
     renderer.forceContextLoss();
     canvas.remove();
@@ -349,6 +434,14 @@ export const createWorldScene = (options: {
     },
     lighting: { sun, ambient },
     visualEffects: quality.visualEffects,
+    // Geometry follows the coarser of display and render pixels. A lower
+    // drawing resolution must not shrink labels, hit areas or the camera.
+    get modelPixelRatio() {
+      return Math.min(1, renderer.getPixelRatio());
+    },
+    get detail() {
+      return quality.detail;
+    },
     get quality() {
       return quality.mode;
     },
@@ -358,8 +451,9 @@ export const createWorldScene = (options: {
       onChange = callback;
     },
     /** Prepare camera-specific instance buffers after both render frusta have been fitted. */
-    setBeforeRender: (callback: typeof beforeRender) => {
+    setBeforeRender: (callback: typeof beforeRender, restore?: () => void) => {
       beforeRender = callback;
+      restoreVisibility = restore;
     },
     /** A retained canvas stays intact while an overlaid host owns interaction. */
     setPaused: (value: boolean) => {
@@ -372,6 +466,7 @@ export const createWorldScene = (options: {
     setShadows: (enabled: boolean) => {
       if (sun.castShadow === enabled) return;
       sun.castShadow = enabled;
+      if (!enabled) releaseShadowTarget();
       invalidate();
     },
     resize,

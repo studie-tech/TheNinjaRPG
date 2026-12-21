@@ -23,6 +23,14 @@ export function prepareCombatLesson(
   extraState.combatLesson = lesson;
   extraState.preBattleGearModifiers = {};
   effects.length = 0;
+  // The practice loadout has no equipment, even before the first move.
+  if (
+    player.spriteBaseAppearance &&
+    !player.isMasked &&
+    player.username !== "ANBU Member"
+  )
+    player.spriteAppearance = player.spriteBaseAppearance;
+
   for (const actor of [player, opponent]) {
     actor.rank = "GENIN";
     actor.level = 10;
@@ -39,6 +47,7 @@ export function prepareCombatLesson(
     actor.actionPoints = 100;
     actor.jutsus = [];
     actor.items = [];
+    actor.spriteEquipment = undefined;
     actor.activeSkillIds = [];
     actor.enemySkillIds = [];
     actor.bloodlineId = null;

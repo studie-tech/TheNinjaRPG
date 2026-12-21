@@ -5,10 +5,10 @@ import { actionPointsAfterAction, calcActiveUser } from "@/libs/combat/actions";
 import { COMBAT_SECONDS } from "@/libs/combat/constants";
 import { combatHits, type HitSeverity } from "@/libs/combat/playback";
 import { getTurnControl } from "@/libs/combat/turn";
+import { getWorldCycleBrightness } from "@/libs/dayNight";
 import { hexGridHeightRatio, stackedHexWidths, type TerrainHex } from "@/libs/hexgrid";
 import { getBackgroundColor } from "@/libs/rendering/biomes";
 import { createCombatEffectSync } from "@/libs/rendering/combatEffectPlan";
-
 import { combatHighlightPlan } from "@/libs/rendering/combatHighlights";
 import { hoveredCombatant, nextCombatHoverCursor } from "@/libs/rendering/combatHover";
 import {
@@ -40,12 +40,17 @@ import {
   prepareWorldCombatTerrain,
 } from "@/libs/rendering/world3d/combatTerrain";
 import { createWorldCombatTransformation } from "@/libs/rendering/world3d/combatTransformation";
+import {
+  lightOutdoorScene,
+  outdoorSunlight,
+} from "@/libs/rendering/world3d/outdoorLight";
 import { createWorldScene } from "@/libs/rendering/world3d/scene";
-import { createWorldScenery } from "@/libs/rendering/world3d/scenery";
+import { createWorldScenery, sceneryRange } from "@/libs/rendering/world3d/scenery";
 import { worldGroundHeight, worldGroundPoint } from "@/libs/rendering/world3d/terrain";
 import { createWorldWeather3d } from "@/libs/rendering/world3d/weather";
-import { worldSunlight } from "@/libs/rendering/worldSunlight";
 import { getWorldWeather } from "@/libs/rendering/worldWeatherState";
+
+const MAX_STEP_MS = 100;
 
 /** Present battle snapshots on physical terrain; the shared playback queue remains authoritative for visual action timing. */
 export const createWorldCombatScene = async (options: CombatSceneOptions) => {
@@ -122,7 +127,11 @@ export const createWorldCombatScene = async (options: CombatSceneOptions) => {
         options.play(sound.url, snapshot.volume * gain);
     };
     const actors = createWorldCombatActors({
+      camera: game.camera,
+      modelCeiling: () => game.detail.models,
+      modelPixelRatio: () => game.modelPixelRatio,
       sources: options.sources,
+      fittedFighters: options.fittedFighters,
       pixelsPerMetre: () =>
         (game.canvas.getBoundingClientRect().height * game.camera.zoom) /
         (game.camera.top - game.camera.bottom),
@@ -139,8 +148,10 @@ export const createWorldCombatScene = async (options: CombatSceneOptions) => {
       onError: optionalFailure,
       play: options.play,
       position: actors.position,
+      projectileOrigin: actors.projectileOrigin,
     });
     const feedback = createWorldCombatFeedback({
+      meterHeightPixels: actors.meterHeightPixels,
       signal: owner.signal,
       invalidate: wake,
       onError: optionalFailure,
@@ -157,7 +168,10 @@ export const createWorldCombatScene = async (options: CombatSceneOptions) => {
     game.camera.updateProjectionMatrix();
     const fieldCentre = game.controls.target.clone();
     const background = getBackgroundColor(initial.battle.background).color;
-    game.scene.background = new Color(background);
+    const clearSky = new Color(background),
+      moonSky = new Color("#253859"),
+      sky = clearSky.clone();
+    game.scene.background = sky;
     // Zero-density fog keeps clear and stormy battles on the same material shader variant.
     game.scene.fog = new FogExp2(background, 0);
     const weather = createWorldWeather3d({
@@ -228,6 +242,14 @@ export const createWorldCombatScene = async (options: CombatSceneOptions) => {
     const labels = new Map<TerrainHex, HTMLSpanElement>();
     let scenery: Awaited<ReturnType<typeof createWorldScenery>> | undefined;
     let sceneryReady: Promise<void> = Promise.resolve();
+    game.setBeforeRender((camera, shadow) => {
+      scenery?.updateCulling(
+        camera,
+        shadow,
+        sceneryRange(game.detail.scenery),
+        game.canvas.height,
+      );
+    });
     let pointer: { clientX: number; clientY: number } | undefined;
     const pointers = new Map<number, { x: number; y: number }>();
     let multi = false,
@@ -254,6 +276,17 @@ export const createWorldCombatScene = async (options: CombatSceneOptions) => {
         y: ((1 - p.y) * height) / 2,
         depth: p.z,
       };
+    };
+    let occupied = 0;
+    const reserve = (top: number, bottom: number) => {
+      const band = announcementOccupants[occupied] ?? { top: 0, bottom: 0 };
+      band.top = top - 6;
+      band.bottom = bottom + 6;
+      announcementOccupants[occupied++] = band;
+    };
+    const reserveNumber = (centre: Vector3, halfHeight: number) => {
+      const y = project(centre).y;
+      reserve(y - halfHeight, y + halfHeight);
     };
     const reportAnchors = () => {
       if (!options.anchors) return;
@@ -290,10 +323,16 @@ export const createWorldCombatScene = async (options: CombatSceneOptions) => {
       }
     };
     const pick = (at: { clientX: number; clientY: number }) => {
-      game.scene.updateMatrixWorld(true);
+      // Hover runs before pose sampling. Update the pick volumes without
+      // traversing every skeleton, socket and garment a second time.
+      const proxies = actors.proxies();
+      for (const proxy of proxies) proxy.updateWorldMatrix(true, false);
+      terrain.container.updateMatrixWorld();
+      scenery?.container.updateMatrixWorld();
+      effects.container.updateMatrixWorld();
       const ray = game.rayAt(at);
       const tile = terrain.pick(ray);
-      const body = ray.intersectObjects(actors.proxies(), false)[0];
+      const body = ray.intersectObjects(proxies, false)[0];
       const obstacle =
         body &&
         ray
@@ -438,23 +477,28 @@ export const createWorldCombatScene = async (options: CombatSceneOptions) => {
       }
     };
     const sample = (
-      delta: number,
+      elapsedMs: number,
       capture = false,
       frame?: { now: number; startedAt: number },
     ) => {
+      let stepMs = Math.min(MAX_STEP_MS, elapsedMs);
+      if (options.advance && !capture) clock = options.advance(stepMs);
       const snapshot = options.getSnapshot();
       viewport = game.canvas.getBoundingClientRect();
       const reduced = motion.matches || !preferences.spriteAnimations;
       const seek = seeking;
       seeking = false;
-      const instant =
+      const skipTransition =
         seek ||
-        reduced ||
         !snapshot.active ||
         capture ||
         !!options.staticActors ||
         !!options.advance;
+      const instant = skipTransition || reduced;
       playback.receive(snapshot.battle, snapshot.recordedHits);
+      if (!instant) stepMs += playback.catchUpMs(elapsedMs, MAX_STEP_MS);
+      if (!options.advance && !capture) clock += stepMs;
+      const delta = stepMs / 1000;
       const held = transformation.isPlaying() && !instant;
       const shown = held
         ? presented.battle
@@ -463,6 +507,9 @@ export const createWorldCombatScene = async (options: CombatSceneOptions) => {
             instant,
             moving,
             cue: actors.cue,
+            timing: actors.cueTiming,
+            contact: actors.contact,
+            finishCue: actors.finishCue,
             projectilesArrived: effects.projectilesArrived,
           });
       if (instant) presentation.clear();
@@ -481,7 +528,10 @@ export const createWorldCombatScene = async (options: CombatSceneOptions) => {
               ? (snapshot.recordedVersion ?? presented.battle.version)
               : (presented.logVersion ?? presented.battle.version)
             : undefined));
-      const arrival = instant ? undefined : findTransformation(presented.battle, shown);
+      const arrival =
+        skipTransition || shown === presented.battle
+          ? undefined
+          : findTransformation(presented.battle, shown);
       const hits =
         shown !== presented.battle || logVersion !== presented.logVersion
           ? (() => {
@@ -511,7 +561,11 @@ export const createWorldCombatScene = async (options: CombatSceneOptions) => {
         sync(view, seek);
       if (seek) feedback.reset();
       if (instant) transformation.reset();
-      if (arrival) transformation.start(arrival, clock);
+      if (arrival?.transformation) {
+        if (reduced)
+          actors.transform(arrival.userId, arrival.transformation.fromUserId);
+        else transformation.start(arrival, clock);
+      }
       const struck = new Map<string, { x: number; z: number; severity: HitSeverity }>();
       for (const hit of hits) {
         const head = actors.headPosition(hit.userId);
@@ -530,7 +584,7 @@ export const createWorldCombatScene = async (options: CombatSceneOptions) => {
           struck.set(hit.userId, { ...direction, severity: hit.severity });
       }
       for (const [id, { severity, ...direction }] of struck)
-        actors.react(id, direction, severity);
+        actors.react(id, direction, severity, clock);
       // Remove the previous frame's kick before controls and picking read the physical camera.
       game.camera.position.sub(shake);
       game.controls.target.sub(shake);
@@ -545,7 +599,7 @@ export const createWorldCombatScene = async (options: CombatSceneOptions) => {
       );
       if (seek || options.staticActors) actors.snap(seek);
       moving = actors.update(
-        { now: clock, delta, reducedMotion: reduced },
+        { now: clock, delta, reducedMotion: reduced, instant: skipTransition },
         snapshot.userId,
         hoveredId,
         game.camera,
@@ -559,18 +613,26 @@ export const createWorldCombatScene = async (options: CombatSceneOptions) => {
         camera: game.camera,
         pixelsPerMetre: scale,
       });
-      feedback.animate(clock, reduced, scale, game.camera);
-      let occupied = 0;
-      if (presentation.isPlaying())
+      const announcing = presentation.isPlaying() || transformation.isPlaying();
+      occupied = 0;
+      feedback.animate(
+        clock,
+        reduced,
+        scale,
+        game.camera,
+        viewport,
+        announcing ? reserveNumber : undefined,
+      );
+      if (announcing)
         for (const user of shown.usersState) {
           if (user.hidden) continue;
           const head = actors.headPosition(user.userId),
             foot = actors.position(user.userId);
           if (!head || !foot) continue;
-          const band = announcementOccupants[occupied] ?? { top: 0, bottom: 0 };
-          band.top = project(head).y - actors.meterHeightPixels(user.userId) - 6;
-          band.bottom = project(foot).y + 6;
-          announcementOccupants[occupied++] = band;
+          reserve(
+            project(head).y - actors.meterHeightPixels(user.userId),
+            project(foot).y,
+          );
         }
       announcementOccupants.length = occupied;
       presentation.animate(
@@ -580,8 +642,15 @@ export const createWorldCombatScene = async (options: CombatSceneOptions) => {
         viewport.height,
         snapshot.presentationTopInset ?? 0,
         announcementOccupants,
+        snapshot.presentationBottomInset,
       );
-      transformation.animate(clock);
+      transformation.animate(
+        clock,
+        viewport,
+        snapshot.presentationTopInset,
+        announcementOccupants,
+        snapshot.presentationBottomInset,
+      );
       const subjectId = snapshot.replayActorId ?? snapshot.userId;
       const subject = snapshot.replayActorId
         ? shown.usersState.find((user) => user.userId === subjectId && !user.hidden)
@@ -633,7 +702,9 @@ export const createWorldCombatScene = async (options: CombatSceneOptions) => {
         (snapshot.cycleEnabled
           ? new Date(Date.now() - snapshot.timeDiff - (snapshot.sky?.shiftMs ?? 0))
           : null);
-      const sun = worldSunlight(lightDate);
+      const sun = outdoorSunlight(preferences.dayNight ? lightDate : null);
+      const brightness =
+        preferences.dayNight && lightDate ? getWorldCycleBrightness(lightDate) : 1;
       weather.update({
         frame: { now: clock, delta, reducedMotion: motion.matches },
         weather:
@@ -646,23 +717,17 @@ export const createWorldCombatScene = async (options: CombatSceneOptions) => {
         camera: game.camera,
         target: game.controls.target,
         enabled: preferences.weather,
-        brightness: sun.day,
+        brightness,
+        quality: game.quality,
+        breezy: preferences.wind,
         sun,
         shadows: preferences.shadows && preferences.sunlight,
         pixelsPerMetre: scale,
       });
-      game.lighting.sun.intensity = preferences.sunlight
-        ? (0.1 + sun.day * 2.9) * weather.light.sun
-        : 0;
-      game.lighting.ambient.intensity =
-        // Sky fill keeps dark clothing readable when the directional light is below the horizon.
-        (preferences.dayNight && lightDate ? 0.65 + sun.day * 1.35 : 2) *
-        weather.light.ambient;
-      game.lighting.sun.target.position.copy(game.controls.target);
-      game.lighting.sun.position
-        .copy(game.controls.target)
-        .add(new Vector3(sun.x * 45, sun.z * 45, -sun.y * 45));
-      game.setShadows(preferences.shadows && preferences.sunlight && sun.day > 0.02);
+      lightOutdoorScene(game, game.controls.target, sun, weather.light, brightness);
+      sky.copy(moonSky).lerp(clearSky, sun.day);
+      // Keep tactical silhouettes distinct on dark tiles at night.
+      game.lighting.ambient.intensity += (1 - sun.day) * 0.18;
       terrain.showGrid(snapshot.showHexOutlines);
       highlights(snapshot, tile);
       reportAnchors();
@@ -723,12 +788,11 @@ export const createWorldCombatScene = async (options: CombatSceneOptions) => {
         return;
       }
       if (now < nextAt) return;
-      const delta = Math.min(0.1, Math.max(0, (now - (lastAt || now)) / 1000));
+      const elapsedMs = Math.max(0, now - (lastAt || now));
       lastAt = now;
       lastFrameAt = performance.now();
-      clock = options.advance ? options.advance(delta * 1000) : clock + delta * 1000;
       try {
-        rate = sample(delta, false, { now, startedAt: lastFrameAt });
+        rate = sample(elapsedMs, false, { now, startedAt: lastFrameAt });
       } catch (error) {
         dispose();
         options.onError(error);
@@ -961,6 +1025,7 @@ export const createWorldCombatScene = async (options: CombatSceneOptions) => {
             data.grid,
             owner.signal,
             Infinity,
+            true,
           );
           if (owner.signal.aborted) {
             scenery.dispose();

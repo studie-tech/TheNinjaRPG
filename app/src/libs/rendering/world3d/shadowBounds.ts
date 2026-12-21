@@ -1,6 +1,7 @@
-import type { BufferGeometry, Object3D } from "three";
+import type { BufferGeometry, InterleavedBufferAttribute, Object3D } from "three";
 import {
   Box3,
+  BufferAttribute,
   InstancedMesh,
   Matrix4,
   Mesh,
@@ -8,12 +9,23 @@ import {
   Sphere,
   Vector3,
 } from "three";
+import { characterContactGeometry } from "@/libs/rendering/world3d/characterSilhouette";
 
 // A masked outfit keeps the full silhouette for stable shadow-camera fitting
 // and crowd culling even after its unused vertices leave the draw buffers.
 const retainedBounds = new WeakMap<SkinnedMesh, ReturnType<typeof skinBounds>>();
 export const retainSkinBounds = (mesh: SkinnedMesh) => {
   retainedBounds.set(mesh, skinBounds(mesh));
+};
+
+const strideTarget = (geometry: BufferGeometry) => {
+  const targets = geometry.morphAttributes.position;
+  if (
+    geometry.morphTargetsRelative &&
+    targets?.length === 1 &&
+    targets[0]?.name === "Stride"
+  )
+    return targets[0];
 };
 
 /** Bound shadow participants without reskinning every vertex on each frame. */
@@ -29,12 +41,14 @@ export const createWorldShadowBounds = (includeNonShadowing = false) => {
     basisZ = new Vector3();
   const skins = new WeakMap<SkinnedMesh, ReturnType<typeof skinBounds>>();
   const flames = new WeakMap<BufferGeometry, ReturnType<typeof flameBounds>>();
-  return (root: Object3D) => {
+  return (root: Object3D, skinsOnly = false) => {
     bounds.makeEmpty();
     root.traverseVisible((object) => {
       if (
         !(object instanceof Mesh) ||
-        (!includeNonShadowing && !object.castShadow && !object.receiveShadow)
+        (skinsOnly
+          ? !(object instanceof SkinnedMesh)
+          : !includeNonShadowing && !object.castShadow && !object.receiveShadow)
       )
         return;
       part.makeEmpty();
@@ -67,17 +81,25 @@ export const createWorldShadowBounds = (includeNonShadowing = false) => {
         bounds.union(part);
         return;
       }
+      const weight = object.morphTargetInfluences?.[0] ?? 0;
       if (
         object.geometry.morphAttributes.position?.length &&
-        !(object instanceof InstancedMesh)
+        !(object instanceof InstancedMesh) &&
+        !(
+          object instanceof SkinnedMesh &&
+          strideTarget(object.geometry) &&
+          weight >= 0 &&
+          weight <= 1
+        )
       ) {
-        // Morph-driven actors use their exact posed vertices; ordinary rigs retain the cheaper bone boxes.
+        // Multi-target or extrapolated morphs need the exact pose.
         const positions = object.geometry.getAttribute("position");
         for (let index = 0; index < positions.count; index++)
           part.expandByPoint(object.getVertexPosition(index, transformed.min));
       } else if (object instanceof SkinnedMesh) {
         let held = skins.get(object);
-        if (!held) {
+        // Index-only silhouettes share the same positions, skin weights and stride.
+        if (!held || held.geometryId !== characterContactGeometry(object.geometry).id) {
           held = retainedBounds.get(object) ?? skinBounds(object);
           skins.set(object, held);
         }
@@ -200,9 +222,19 @@ const flameBounds = (geometry: BufferGeometry) => {
   return { origins, offsets };
 };
 
+// Read tightly packed influences directly while building a new level. Encoded
+// weights, custom accessors and interleaved streams still need Three's decoder.
+const packed = (attribute: BufferAttribute | InterleavedBufferAttribute) =>
+  attribute instanceof BufferAttribute &&
+  !attribute.normalized &&
+  attribute.getComponent === BufferAttribute.prototype.getComponent
+    ? attribute.array
+    : undefined;
+
 /** Immutable bind-space boxes per influenced bone support both four- and eight-weight garments. */
 const skinBounds = (mesh: SkinnedMesh) => {
   const positions = mesh.geometry.getAttribute("position"),
+    stride = strideTarget(mesh.geometry),
     bones = mesh.skeleton.bones.map(() => new Box3()),
     transforms = mesh.skeleton.boneInverses.map((inverse) =>
       new Matrix4().multiplyMatrices(inverse, mesh.bindMatrix),
@@ -214,29 +246,48 @@ const skinBounds = (mesh: SkinnedMesh) => {
       joints: mesh.geometry.getAttribute(`skinIndex${suffix}`),
       weights: mesh.geometry.getAttribute(`skinWeight${suffix}`),
     }))
-    .filter((attributes) => attributes.joints && attributes.weights);
+    .filter((attributes) => attributes.joints && attributes.weights)
+    .map(({ joints, weights }) => ({
+      joints,
+      weights,
+      jointArray: packed(joints),
+      weightArray: packed(weights),
+    }));
+  const strideOffset = new Vector3();
   let weightScale = 1,
     weightError = 0;
   for (let index = 0; index < positions.count; index++) {
     vertex.fromBufferAttribute(positions, index);
+    if (stride) strideOffset.fromBufferAttribute(stride, index).add(vertex);
     let sum = 0;
-    for (const { joints, weights } of influences) {
+    for (const { joints, weights, jointArray, weightArray } of influences) {
       for (let component = 0; component < weights.itemSize; component++) {
-        const weight = weights.getComponent(index, component);
+        const weight =
+          weightArray?.[index * weights.itemSize + component] ??
+          weights.getComponent(index, component);
         if (!Number.isFinite(weight) || weight < 0)
           throw new Error("Shadow geometry requires finite nonnegative skin weights");
         if (!(weight > 0)) continue;
-        const joint = joints.getComponent(index, component),
+        const joint =
+            jointArray?.[index * joints.itemSize + component] ??
+            joints.getComponent(index, component),
           transform = transforms[joint],
           box = bones[joint];
         if (!transform || !box)
           throw new Error("Shadow geometry references an unavailable bone");
         box.expandByPoint(bound.copy(vertex).applyMatrix4(transform));
+        // A stride blends linearly between these endpoints before skinning.
+        if (stride) box.expandByPoint(bound.copy(strideOffset).applyMatrix4(transform));
         sum += weight;
       }
     }
     weightScale = Math.max(weightScale, sum);
     weightError = Math.max(weightError, Math.abs(1 - sum));
   }
-  return { bones, weightScale, weightError };
+  return {
+    geometryId: characterContactGeometry(mesh.geometry).id,
+    bones,
+    weightScale,
+    weightError,
+  };
 };

@@ -6,10 +6,16 @@ import type { TerrainHex } from "@/libs/hexgrid";
 import type { ModelMediaReference } from "@/libs/rendering/world3d/modelMedia";
 import type { ModelTextureReference } from "@/libs/rendering/world3d/modelTextures";
 import published from "@/libs/rendering/world3d/structures.json";
-import { worldGroundHeight, worldGroundPoint } from "@/libs/rendering/world3d/terrain";
+import {
+  WORLD_HEX_RADIUS,
+  worldGroundHeight,
+  worldGroundPoint,
+} from "@/libs/rendering/world3d/terrain";
 import { resolveWorldStructure } from "@/libs/rendering/worldStructures";
 import { getSectorTileKey } from "@/libs/sector-map/validation";
 import { transformImageUrl } from "@/utils/image";
+
+export const STRUCTURE_CLEARANCE = 0.35;
 
 const byArtwork = new Map<string, WorldStructureDefinition>(
   Object.values(published.structures).map((entry) => [
@@ -28,7 +34,7 @@ const dungeonEntrances = new Set(
 export const worldStructureLayout = (
   structures: readonly Structure[],
   grid: Grid<TerrainHex>,
-  streets?: { roads: ReadonlySet<string>; walls: ReadonlySet<string> },
+  streets?: VillageStreets,
 ) => {
   const sites: StructureSite[] = [];
   const campuses = new Map<string, StructureSite>();
@@ -124,7 +130,7 @@ const buildingGap = (a: Footprint, b: Footprint) => {
 const orientVillage = (
   sites: StructureSite[],
   grid: Grid<TerrainHex>,
-  streets: { roads: ReadonlySet<string>; walls: ReadonlySet<string> },
+  streets: VillageStreets,
 ) => {
   const cells = grid.toArray().map((tile) => {
     const key = getSectorTileKey(tile.col, tile.row);
@@ -133,61 +139,110 @@ const orientVillage = (
       y: worldGroundHeight(tile),
       road: streets.roads.has(key),
       avoid: streets.walls.has(key) || tile.spec?.isWater,
+      gate: streets.gates?.has(key),
+      spawn: streets.spawns?.has(key),
     };
   });
   const buildings = sites
     .filter((site) => site.definition)
     .sort((a, b) => a.point.x - b.point.x || a.point.z - b.point.z);
   if (buildings.length < 2) return;
-  const placed: Footprint[] = [];
+  const placed = new Map<StructureSite, { bounds: Footprint; approach: Footprint }>();
+  // Reserve one walkable hex in front of the centre of each set of stairs.
+  const inradius = (Math.sqrt(3) * WORLD_HEX_RADIUS) / 2;
+  const halfDepth = inradius + STRUCTURE_CLEARANCE / 2;
   const cx = buildings.reduce((sum, b) => sum + b.point.x, 0) / buildings.length;
   const cz = buildings.reduce((sum, b) => sum + b.point.z, 0) / buildings.length;
-  for (const site of buildings) {
-    const { point: p, definition } = site;
-    if (!definition) continue;
-    const near = cells.filter(
-      (c) => Math.abs(c.x - p.x) < 11 && Math.abs(c.z - p.z) < 11,
-    );
-    let best = Infinity;
-    let chosen: Footprint | undefined;
-    for (let i = 0; i < 24; i++) {
-      const yaw = (i * Math.PI) / 12;
-      const candidate = structureFootprint(p, definition, yaw);
-      const { x, z, dx, dz } = candidate;
-      let cost = -((cx - p.x) * dx + (cz - p.z) * dz) * 0.07 - dz;
-      let frontage = 0;
-      for (const c of near) {
-        if (insideStructure(candidate, c.x, c.z, 0.12)) {
-          if (c.avoid || Math.abs(c.y - p.y) > 0.25) cost += 25;
-          if (c.road) cost += 5;
+  // A later building can be boxed in by earlier ones. Revisit the block
+  // once with both sides of each approach available to the scorer.
+  for (let pass = 0; pass < 2; pass++) {
+    let blocked = false;
+    for (const site of buildings) {
+      const { point: p, definition } = site;
+      if (!definition) continue;
+      const near = cells.filter(
+        (c) => Math.abs(c.x - p.x) < 11 && Math.abs(c.z - p.z) < 11,
+      );
+      let best = Infinity;
+      let chosen:
+        | { bounds: Footprint; approach: Footprint; obstructed: boolean }
+        | undefined;
+      for (let i = 0; i < 24; i++) {
+        const yaw = (i * Math.PI) / 12;
+        const candidate = structureFootprint(p, definition, yaw);
+        const { x, z, dx, dz } = candidate;
+        const approach = {
+          x: p.x + halfDepth * dx,
+          z: p.z + halfDepth * dz,
+          dx,
+          dz,
+          halfDepth,
+          halfWidth: 0.22,
+        };
+        let cost = -((cx - p.x) * dx + (cz - p.z) * dz) * 0.07 - dz;
+        let frontage = 0;
+        for (const c of near) {
+          // A standing offset can reach any side up to the inscribed hex radius.
+          if (
+            c.spawn &&
+            insideStructure(candidate, c.x, c.z, STRUCTURE_CLEARANCE - inradius)
+          )
+            cost += 120;
+          if (c.gate && insideStructure(candidate, c.x, c.z, WORLD_HEX_RADIUS))
+            cost += 14;
+          if (insideStructure(candidate, c.x, c.z, 0.12)) {
+            if (c.avoid || Math.abs(c.y - p.y) > 0.25) cost += 25;
+            if (c.road) cost += 5;
+          }
+          if (c.road) {
+            const distance = Math.hypot(c.x - p.x, c.z - p.z);
+            if (distance > 1)
+              frontage = Math.max(
+                frontage,
+                (((c.x - p.x) * dx + (c.z - p.z) * dz) / distance) *
+                  Math.min(1, 4 / distance),
+              );
+          }
         }
-        if (c.road) {
-          const distance = Math.hypot(c.x - p.x, c.z - p.z);
-          if (distance > 1)
-            frontage = Math.max(
-              frontage,
-              (((c.x - p.x) * dx + (c.z - p.z) * dz) / distance) *
-                Math.min(1, 4 / distance),
-            );
+        cost -= frontage * 5;
+        for (const other of buildings) {
+          if (other === site) continue;
+          cost +=
+            Math.max(0, 7 - Math.hypot(other.point.x - x, other.point.z - z)) * 18;
+        }
+        let obstructed = false;
+        for (const [neighbour, other] of placed) {
+          if (neighbour === site) continue;
+          cost += Math.max(0, 1.15 - buildingGap(candidate, other.bounds)) * 80;
+          if (
+            buildingGap(candidate, other.approach) < STRUCTURE_CLEARANCE ||
+            buildingGap(approach, other.bounds) < STRUCTURE_CLEARANCE
+          ) {
+            cost += 35;
+            obstructed = true;
+          }
+        }
+        if (cost < best) {
+          site.yaw = yaw;
+          best = cost;
+          chosen = { bounds: candidate, approach, obstructed };
         }
       }
-      cost -= frontage * 5;
-      for (const other of buildings) {
-        if (other === site) continue;
-        cost += Math.max(0, 7 - Math.hypot(other.point.x - x, other.point.z - z)) * 18;
-      }
-      for (const other of placed)
-        cost += Math.max(0, 1.15 - buildingGap(candidate, other)) * 80;
-      if (cost < best) {
-        site.yaw = yaw;
-        best = cost;
-        chosen = candidate;
+      if (chosen) {
+        placed.set(site, chosen);
+        if (chosen.obstructed) blocked = true;
       }
     }
-    if (chosen) placed.push(chosen);
+    if (!blocked) break;
   }
 };
 
+type VillageStreets = {
+  roads: ReadonlySet<string>;
+  walls: ReadonlySet<string>;
+  gates?: ReadonlySet<string>;
+  spawns?: ReadonlySet<string>;
+};
 type Point = { x: number; y: number; z: number };
 type Structure = Pick<
   VillageStructure,

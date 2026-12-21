@@ -1082,6 +1082,14 @@ describeWithDatabase("NPC visual equipment", () => {
       "panelled-field-trousers",
     );
     expect(resolved?.layers.find((l) => l.slot === "feet")?.profile).toBe("boots");
+    await db.insert(overworldAiPlacement).values({
+      id: "shipyard",
+      aiTemplateUserId: actor.userId,
+      interactionType: "FRIENDLY",
+      sectorList: [],
+    });
+    const [placement] = await selectActiveSectorPlacements(db);
+    expect(resolveNpcEquipment(placement!.aiTemplate!)).toEqual(resolved);
     await insertWardenShoes();
     await runRawSql(migration);
     const fitted = resolveNpcEquipment({

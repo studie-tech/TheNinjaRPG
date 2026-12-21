@@ -33,6 +33,8 @@ import {
   transformationEnvelope,
 } from "@/libs/rendering/combatTransformation";
 
+import { placeCombatAnnouncement } from "@/libs/rendering/world3d/combatPresentation";
+
 /** A bounded, texture-free arrival uses instanced light, physical arcs and a screen-space announcement. */
 export const createWorldCombatTransformation = (options: {
   overlay: HTMLElement;
@@ -55,8 +57,9 @@ export const createWorldCombatTransformation = (options: {
     }),
     ringGeometry = new RingGeometry(0.94, 1, 64),
     ringOpacity = new InstancedBufferAttribute(new Float32Array(5), 1),
+    ringUniforms = { colour: { value: new Color() } },
     ringMaterial = new ShaderMaterial({
-      uniforms: { colour: { value: new Color() } },
+      uniforms: ringUniforms,
       vertexShader: `attribute float opacity; varying float vOpacity; varying vec2 vUv;
         void main(){vUv=uv; vOpacity=opacity;
           gl_Position=projectionMatrix*modelViewMatrix*instanceMatrix*vec4(position,1.);}`,
@@ -74,8 +77,9 @@ export const createWorldCombatTransformation = (options: {
     sparkGeometry = new IcosahedronGeometry(1, 0),
     sparks = new InstancedMesh(sparkGeometry, lightMaterial, 120),
     beamGeometry = new CylinderGeometry(1, 1, 1, 24, 1, true),
+    beamUniforms = { colour: { value: new Color() }, strength: { value: 0 } },
     beamMaterial = new ShaderMaterial({
-      uniforms: { colour: { value: new Color() }, strength: { value: 0 } },
+      uniforms: beamUniforms,
       vertexShader: `varying vec2 vUv;
         void main(){vUv=uv; gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}`,
       fragmentShader: `uniform vec3 colour; uniform float strength; varying vec2 vUv;
@@ -112,7 +116,7 @@ export const createWorldCombatTransformation = (options: {
   dim.style.cssText = "position:absolute;inset:0;background:#04060c";
   flash.style.cssText = "position:absolute;inset:0;background:white;opacity:0";
   banner.style.cssText =
-    "position:absolute;left:5%;right:5%;top:18%;text-align:center;color:white;font:italic 900 clamp(20px,4vw,48px) Impact,Arial,sans-serif;overflow-wrap:anywhere;line-height:1.1;text-shadow:0 2px 6px #000";
+    "position:absolute;left:9%;right:9%;text-align:center;color:white;font:italic 900 20px Impact,Arial,sans-serif;overflow-wrap:anywhere;line-height:1.1;text-shadow:0 2px 6px #000";
   screen.append(dim, flash, banner);
   options.overlay.appendChild(screen);
   const matrix = new Matrix4(),
@@ -135,6 +139,9 @@ export const createWorldCombatTransformation = (options: {
           arcAt: number;
         }
       | undefined;
+  let measuredWidth = 0,
+    measuredHeight = 0,
+    lowerPlacement = false;
   const reset = () => {
     active = undefined;
     container.visible = false;
@@ -199,17 +206,26 @@ export const createWorldCombatTransformation = (options: {
       container.position.copy(origin);
       container.visible = true;
       screen.style.display = "";
+      measuredWidth = 0;
+      lowerPlacement = false;
+      banner.style.opacity = "0";
       banner.textContent = transformation.announce;
       banner.style.webkitTextStroke = `1px #${transformation.color.toString(16).padStart(6, "0")}`;
-      beamMaterial.uniforms.colour!.value.setHex(transformation.color);
+      beamUniforms.colour.value.setHex(transformation.color);
       lightMaterial.color.setHex(transformation.glow);
-      ringMaterial.uniforms.colour!.value.setHex(transformation.glow);
+      ringUniforms.colour.value.setHex(transformation.glow);
       arcMaterial.color.setHex(transformation.glow);
       options.transform(form.userId, transformation.fromUserId);
       options.sounds(ID_SFX_TRANSFORMATION_SURGE, 1);
     },
     /** Update a fixed maximum of five rings, 120 sparks and 312 arc segments; no media requests or per-particle objects. */
-    animate: (clock: number) => {
+    animate: (
+      clock: number,
+      viewport: { width: number; height: number },
+      topInset = 0,
+      occupied: readonly { top: number; bottom: number }[] = [],
+      bottomInset = 8,
+    ) => {
       if (!active || disposed) return;
       const { at, origin, stage, clipMs, form } = active,
         elapsed = Math.max(0, clock - at),
@@ -225,7 +241,8 @@ export const createWorldCombatTransformation = (options: {
       if (state.burst && !active.burst) {
         active.burst = true;
         options.sounds(ID_SFX_TRANSFORMATION_BURST, 1);
-        options.sounds(ID_SFX_HIT, 1);
+        // The impact transient shares its peak with the transformation burst.
+        options.sounds(ID_SFX_HIT, 0.45);
       }
       dim.style.opacity = String(state.dim * 0.7);
       const strobe =
@@ -234,16 +251,36 @@ export const createWorldCombatTransformation = (options: {
           : 0;
       flash.style.opacity = String(Math.max(strobe, state.flash));
       banner.style.opacity = String(state.banner);
-      banner.style.transform = `scale(${1 + 1.4 * Math.max(0, 1 - (elapsed - clipMs) / 220) ** 2})`;
+      if (state.banner > 0) {
+        const { width, height } = viewport;
+        if (width !== measuredWidth) {
+          measuredWidth = width;
+          banner.style.fontSize = `${Math.min(42, Math.max(16, width * 0.05))}px`;
+          measuredHeight = banner.offsetHeight;
+        }
+        // Reserve the largest entrance scale so the title stays in one gap while settling.
+        const margin = 0.08 * measuredHeight;
+        const size = measuredHeight + 2 * margin;
+        const top = Math.max(8, topInset);
+        const slot = placeCombatAnnouncement(
+          occupied,
+          top,
+          Math.max(top, height - size - bottomInset),
+          size,
+          lowerPlacement,
+        );
+        lowerPlacement = slot.lower;
+        banner.style.top = `${slot.y + margin}px`;
+        const pop = 1 - Math.min(1, (elapsed - clipMs) / 220);
+        banner.style.transform = `scale(${1 + 0.16 * pop * pop})`;
+      }
       shake.x = Math.sin(clock * 0.09) * state.shake * 3;
       shake.y = Math.cos(clock * 0.113) * state.shake * 3;
       const swell = state.burst ? 1 - state.burstProgress : state.charge,
         height = 8 + swell * 6;
       beam.position.y = height / 2;
       beam.scale.set(0.6 + swell * 1.4, height, 0.6 + swell * 1.4);
-      beamMaterial.uniforms.strength!.value = state.burst
-        ? swell * 0.65
-        : 0.15 + swell * 0.5;
+      beamUniforms.strength.value = state.burst ? swell * 0.65 : 0.15 + swell * 0.5;
       let ringCount = 0;
       if (state.burst)
         for (let i = 0; i < stage.rings; i++) {

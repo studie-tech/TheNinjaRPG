@@ -1,0 +1,95 @@
+import {
+  Euler,
+  Matrix4,
+  Mesh,
+  type Object3D,
+  Quaternion,
+  type Skeleton,
+  Vector3,
+} from "three";
+
+/** Release in fighter coordinates. Keep the existing equipment mount so
+ * rewind and detail changes use the same mesh ownership as the guard. */
+export const bindBladeFall = (
+  root: Object3D,
+  skeleton: Skeleton,
+  clip: "Slash" | "Thrust",
+  name: string,
+) => {
+  const sword = clip === "Slash";
+  const hand = skeleton.getBoneByName("RightHand");
+  const carried = () =>
+    hand?.children.find(
+      (node): node is Mesh => node instanceof Mesh && node.name === name,
+    );
+  const blade = carried();
+  if (!hand || !blade) throw new Error("Missing drawn blade");
+  blade.updateWorldMatrix(true, false);
+  const mount = blade.matrix.clone();
+  const position = new Vector3(),
+    rotation = new Quaternion(),
+    scale = new Vector3();
+  const local = new Matrix4()
+    .copy(root.matrixWorld)
+    .invert()
+    .multiply(blade.matrixWorld);
+  local.decompose(position, rotation, scale);
+
+  // The blade runs along local X. Rotate about its balance point and land
+  // on the nearer flat face, with the thickness of the guard above ground.
+  const centre =
+    name === "Club" || name === "Axe" ? -0.07 : name === "Sword" ? 0.115 : 0.04;
+  const balance = new Vector3(centre * scale.x, 0, 0);
+  const offset = balance.clone();
+  position.add(offset.applyQuaternion(rotation));
+  const normal = new Vector3(0, 0, 1).applyQuaternion(rotation);
+  const flat = new Quaternion().setFromEuler(
+    new Euler(
+      normal.y >= 0 ? -Math.PI / 2 : Math.PI / 2,
+      sword ? 2.36 : -0.93,
+      0,
+      "YXZ",
+    ),
+  );
+  const vertices = blade.geometry.getAttribute("position");
+  let floor = 0;
+  // A drawn weapon can share its vertex stream with a back strap.
+  // Only the faces left on the held mesh can touch the ground.
+  const indices = blade.geometry.index;
+  const down = normal.y >= 0 ? -scale.z : scale.z;
+  for (let i = 0; i < (indices?.count ?? vertices.count); i++) {
+    floor = Math.max(floor, vertices.getZ(indices ? indices.getX(i) : i) * down);
+  }
+  const velocity = sword ? new Vector3(-0.82, 0, 0.47) : new Vector3(-0.86, 0.59, 0.55);
+  const gravity = 9.81;
+  const flight =
+    (velocity.y + Math.sqrt(velocity.y ** 2 + 2 * gravity * (position.y - floor))) /
+    gravity;
+  const point = new Vector3(),
+    turn = new Quaternion(),
+    transform = new Matrix4();
+  let released = false;
+  return (elapsed?: number) => {
+    if (!elapsed && !released) return;
+    const mesh = carried();
+    if (!mesh) return;
+    released = !!elapsed;
+    if (!elapsed) {
+      mount.decompose(mesh.position, mesh.quaternion, mesh.scale);
+      return;
+    }
+    const t = Math.min(flight, elapsed);
+    turn.slerpQuaternions(rotation, flat, t / flight);
+    point
+      .copy(position)
+      .addScaledVector(velocity, t)
+      .sub(offset.copy(balance).applyQuaternion(turn));
+    point.y -= (gravity * t * t) / 2;
+    hand.updateWorldMatrix(true, false);
+    local.copy(hand.matrixWorld).invert().multiply(root.matrixWorld);
+    transform
+      .compose(point, turn, scale)
+      .premultiply(local)
+      .decompose(mesh.position, mesh.quaternion, mesh.scale);
+  };
+};

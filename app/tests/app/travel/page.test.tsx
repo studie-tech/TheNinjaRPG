@@ -2,11 +2,12 @@ import { afterEach, beforeEach, expect, it, vi } from "bun:test";
 import { QueryClient, QueryObserver } from "@tanstack/react-query";
 import { act, cleanup, fireEvent, render, renderHook } from "@testing-library/react";
 import { getDefaultStore } from "jotai";
-import * as dynamic from "next/dynamic";
 import * as navigation from "next/navigation";
 import { type ReactNode, useMemo, useState } from "react";
 import * as client from "@/app/_trpc/client";
+import TravelPage from "@/app/[shell]/travel/page";
 import type { UserUpdate, UserUpdateOptions } from "@/deltas/profile";
+import * as gameScene from "@/hooks/game-scene";
 import * as map from "@/hooks/map";
 import * as tutorial from "@/hooks/tutorial";
 import { useGameMenu } from "@/hooks/useGameMenu";
@@ -21,6 +22,8 @@ import * as JutsuLoadoutSelector from "@/layout/JutsuLoadoutSelector";
 import * as TravelPosition from "@/layout/TravelPositionLabel";
 import { confirmedTravelHrefAtom } from "@/libs/confirmedTravel";
 import { TravelNavigationContext } from "@/screens/travel/TravelNavigationContext";
+import { TravelScreen } from "@/screens/travel/TravelScreen";
+import { TravelView } from "@/screens/travel/TravelView";
 import type { UserWithRelations } from "@/server/api/routers/profile";
 import * as UserContext from "@/utils/UserContext";
 import { prepareUserUpdate, updateUserCache } from "@/utils/userCache";
@@ -31,11 +34,6 @@ import {
   restoreBrowserGlobals,
 } from "../../setup/browserGlobals";
 
-const dynamicSpy = vi.spyOn(dynamic, "default").mockReturnValue((() => null) as never);
-const { default: TravelPage } = await import("@/app/[shell]/travel/page");
-const { TravelScreen } = await import("@/screens/travel/TravelScreen");
-const { TravelView } = await import("@/screens/travel/TravelView");
-dynamicSpy.mockRestore();
 let actor: NonNullable<UserWithRelations>;
 const query = { data: undefined, isLoading: false, isFetching: false };
 const mutation = { mutate: vi.fn(), mutateAsync: vi.fn(), isPending: false };
@@ -66,6 +64,11 @@ beforeEach(() => {
   mutation.mutate.mockClear();
   mutation.isPending = false;
   installBrowserGlobals();
+  vi.spyOn(gameScene, "useGameScene").mockReturnValue({
+    scene: { current: null },
+    error: false,
+    isReady: false,
+  });
   actor = {
     userId: "actor",
     status: "AWAKE",

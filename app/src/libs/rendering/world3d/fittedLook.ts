@@ -1,0 +1,1103 @@
+import {
+  MathUtils,
+  Matrix4,
+  MeshBasicMaterial,
+  MeshStandardMaterial,
+  SkinnedMesh,
+  SRGBColorSpace,
+  Vector3,
+} from "three";
+import { clone } from "three/addons/utils/SkeletonUtils.js";
+import {
+  configurePaintedClothing,
+  shadeGlowingEyes,
+  shadeShadowFace,
+} from "@/libs/rendering/world3d/characterShading";
+import {
+  createCharacterSilhouette,
+  fittedSilhouetteHeight,
+} from "@/libs/rendering/world3d/characterSilhouette";
+import {
+  bindFittedShadows,
+  configureFittedSkinning,
+} from "@/libs/rendering/world3d/characterSkinning";
+import {
+  acquireFittedAttachment,
+  clearThrowBeard,
+  type FittedAttachment,
+  fittedAttachmentMesh,
+  isFittedSlashWeapon,
+  isPatrolGrip,
+} from "@/libs/rendering/world3d/fittedAttachment";
+import {
+  acquireFittedClothing,
+  bindFittedDrape,
+  bindFittedStride,
+  coversForearms,
+  coversThighs,
+  type FittedPart,
+  fittedSoleHeight,
+  sharesFittedSkeleton,
+  wearsFittedCloak,
+} from "@/libs/rendering/world3d/fittedClothing";
+import references from "@/libs/rendering/world3d/fittedClothing.json";
+import {
+  isFlatCarry,
+  isLongCarry,
+  isVolleyPole,
+} from "@/libs/rendering/world3d/fittedCombatLoader";
+import type { FittedDyes } from "@/libs/rendering/world3d/fittedDyes";
+import type { FittedFace } from "@/libs/rendering/world3d/fittedFace";
+import contacts from "@/libs/rendering/world3d/fittedFallContacts.json";
+import {
+  type FittedOutfitVariant,
+  fittedOutfitVariant,
+  gatherVolleyHair,
+} from "@/libs/rendering/world3d/fittedGuard";
+import {
+  acquireFittedHair,
+  bindHairContact,
+  createFittedHairMaterial,
+  type FittedBeard,
+  type FittedHair,
+} from "@/libs/rendering/world3d/fittedHair";
+import {
+  acquireFittedMark,
+  type FittedMark,
+} from "@/libs/rendering/world3d/fittedMarks";
+import movement from "@/libs/rendering/world3d/fittedMovement.json";
+import { bindRightStow } from "@/libs/rendering/world3d/fittedRightStow";
+import {
+  bindCombatSheath,
+  bindFoxTail,
+  bindSocketFall,
+  type StowMotion,
+} from "@/libs/rendering/world3d/fittedStow";
+import { turnThrowSheath } from "@/libs/rendering/world3d/fittedThrow";
+import { foxTails, longFoxEars } from "@/libs/rendering/world3d/foxEquipment";
+import {
+  acquireModelMedia,
+  type ModelMediaReference,
+} from "@/libs/rendering/world3d/modelMedia";
+import type { CharacterModelDetail } from "@/validators/characterModel";
+import type {
+  CharacterAnimationName,
+  CharacterBody,
+} from "@/validators/characterSprites";
+
+export type WalkMount = {
+  rest: number[];
+  sword?: CharacterBody;
+  daggerHair?: string;
+};
+
+export type FittedLook = {
+  body: CharacterBody;
+  face?: FittedFace;
+  parts: readonly FittedPart[];
+  hair: FittedHair | null;
+  hairFit?: FittedOutfitVariant["hair"] | "beardClearance" | "tucked";
+  beard?: FittedBeard;
+  dyes: FittedDyes;
+  attachments?: readonly FittedAttachment[];
+  marks?: readonly FittedMark[];
+  combatHeight?: number;
+  /** A jab portrait needs the same chin clearance without changing weapon mounts. */
+  beardHeight?: number;
+  plateJab?: boolean;
+  baseMotion?: "travel" | "guard";
+  travelSilhouette?: boolean;
+  actionClips?: ModelMediaReference | ModelMediaReference[];
+  stowMotion?: StowMotion;
+  patrol?: boolean;
+  crowdWeapon?: "Sword" | "Axe" | "Staff";
+};
+
+/** Load the requested geometry and collect the independently owned leases as one outfit. */
+const loadFittedLook = async (
+  {
+    body,
+    face,
+    parts: slots,
+    hair: choice,
+    hairFit,
+    beard,
+    dyes,
+    attachments,
+    marks,
+    combatHeight,
+    beardHeight,
+    plateJab,
+    baseMotion,
+    travelSilhouette,
+    actionClips,
+    stowMotion,
+    crowdWeapon,
+    patrol,
+  }: FittedLook,
+  detail: CharacterModelDetail,
+  signal: AbortSignal,
+  height: number,
+  initial = true,
+) => {
+  signal.throwIfAborted();
+  const refs = references[detail][body];
+  const base = acquireModelMedia(refs.base);
+  const clips = !actionClips
+    ? []
+    : Array.isArray(actionClips)
+      ? actionClips
+      : [actionClips];
+  // All detail levels use the same skeleton. Keep the movement bank shared
+  // across swaps and separate from actions that need weapon or foot contact.
+  const motions = (baseMotion ? [movement[body][baseMotion], ...clips] : clips).map(
+    (ref) => acquireModelMedia(ref),
+  );
+  const armoured = slots.some(coversForearms);
+  const parts = slots.map((slot) => {
+    // The fitted cut omits hardware or sleeves covered by the equipped item.
+    if (slot === "pants" && (slots.includes("belt") || slots.includes("sash")))
+      return acquireModelMedia(refs.variants.belt);
+    if (slot === "pants" && slots.some(coversThighs))
+      return acquireModelMedia(refs.variants.legarmour);
+    if (slots.includes("scarf")) {
+      const collar = refs.variants.collar;
+      if (slot === "shirt" && "shirt" in collar)
+        return acquireModelMedia(armoured ? collar.shortSleeves : collar.shirt);
+      if (slot === "kitsune-armor" || slot === "plate" || slot === "leather")
+        return acquireModelMedia(collar[slot]);
+    }
+    if (slot === "shirt" && armoured && "armarmour" in refs.variants)
+      return acquireModelMedia(refs.variants.armarmour);
+    return acquireModelMedia(refs[slot]);
+  });
+  const variant = attachments?.length
+    ? fittedOutfitVariant({ body, hair: choice, parts: slots }, attachments)
+    : undefined;
+  const drape =
+    hairFit ??
+    ((combatHeight || beardHeight) &&
+    choice?.profile === "hair-long" &&
+    attachments?.some(
+      ({ profile }) => profile === "beard-long" || profile === "beard-full",
+    )
+      ? "beardClearance"
+      : variant?.hair);
+  const collar =
+    !drape &&
+    body === "male" &&
+    choice?.profile === "hair-short" &&
+    slots.length === 3 &&
+    slots.includes("shirt") &&
+    slots.includes("pants") &&
+    slots.includes("boots") &&
+    attachments?.length === 1 &&
+    attachments[0]?.socket === "RightHand" &&
+    attachments[0].profile === "dagger";
+  const sheathed =
+    combatHeight &&
+    body === "female" &&
+    attachments?.some(({ profile }) => profile === "katana");
+  const fork =
+    sheathed &&
+    drape === "sweptBack" &&
+    attachments?.some(({ profile }) => profile === "trident");
+  const crownedBow =
+    sheathed &&
+    choice?.profile === "hair-long" &&
+    attachments?.some(({ profile }) => profile === "crown") &&
+    attachments.some(
+      ({ socket, profile }) => socket === "RightStow" && profile === "bow",
+    );
+  const tuck = fork
+    ? "forkStrap"
+    : crownedBow
+      ? "bowStrap"
+      : drape === "tucked"
+        ? gatherVolleyHair(body, choice)
+          ? "gathered"
+          : "tucked"
+        : drape === "beardClearance" &&
+            body === "male" &&
+            attachments?.some(
+              ({ socket, profile }) => socket === "RightHand" && profile === "sword",
+            )
+          ? "swordGuard"
+          : collar
+            ? "collar"
+            : undefined;
+  const styles = [choice, beard].flatMap((style) => {
+    if (!style) return [];
+    let file = refs.hair[style.profile];
+    if (style === choice && drape && drape !== "tucked") {
+      if (drape === "sweptBack" || drape === "beardClearance")
+        file = refs.variants.hair[drape];
+      else if (drape === "trident")
+        file = references[detail].male.variants.hair.trident;
+      else if (drape === "staffCloak") {
+        if (detail !== "distant")
+          file = references[detail].male.variants.hair.staffCloak;
+      } else file = references[detail].female.variants.hair[drape];
+    }
+    return [{ style, lease: acquireModelMedia(file) }];
+  });
+  const props =
+    attachments?.map((choice) =>
+      acquireFittedAttachment(choice, body, detail, variant?.mount),
+    ) ?? [];
+  // The thrown blade and its waist holster share one model file and dye channels.
+  const dagger = attachments?.find(
+    (part) => part.profile === "dagger" && part.socket === "Hips",
+  );
+  if (dagger?.profile === "dagger" && dagger.socket === "Hips")
+    props.push(
+      acquireFittedAttachment({ ...dagger, socket: "WaistStow" }, body, detail),
+    );
+  const strips = marks?.map((mark) => acquireFittedMark(body, mark)) ?? [];
+  const carried: ReturnType<typeof fittedAttachmentMesh>[] = [];
+  const hair: ReturnType<typeof acquireFittedHair>[] = [];
+  let outfit: ReturnType<typeof acquireFittedClothing> | undefined;
+  let disposed = false;
+  const release = () => {
+    if (disposed) return;
+    disposed = true;
+    const mode = signal.aborted ? "cancelQueued" : undefined;
+    for (const item of carried) item.dispose();
+    for (const strip of strips) strip.release(mode);
+    for (const prop of props) prop.release(mode);
+    outfit?.dispose();
+    for (const part of hair) part.dispose();
+    for (const { lease } of styles) lease.release(mode);
+    base.release(mode);
+    for (const motion of motions) motion.release(mode);
+    for (const piece of parts) piece.release(mode);
+  };
+  // A superseded level must give up its leases while shared decodes
+  // are still pending. The resident look owns them once loading completes.
+  signal.addEventListener("abort", release, { once: true });
+  try {
+    const [asset, moves, locks, equipment, patches, layers] = await Promise.all([
+      base.resource,
+      Promise.all(motions.map((motion) => motion.resource)),
+      Promise.all(
+        styles.map(async ({ style, lease }) => ({
+          style,
+          asset: await lease.resource,
+        })),
+      ),
+      Promise.all(props.map((prop) => prop.resource)),
+      Promise.all(strips.map((strip) => strip.resource)),
+      Promise.all(
+        parts.map(async (piece, index) => {
+          const item = (await piece.resource).scene.getObjectByName("Garment");
+          if (!(item instanceof SkinnedMesh) || item.userData.profile !== slots[index])
+            throw new Error("Missing garment");
+          return item;
+        }),
+      ),
+    ]);
+    signal.throwIfAborted();
+    const skin = asset.scene.getObjectByName("Body");
+    if (
+      !(skin instanceof SkinnedMesh) ||
+      !(skin.material instanceof MeshStandardMaterial)
+    )
+      throw new Error("Missing character surfaces");
+    const animations = moves.flatMap((move) => move.animations);
+    const throws = animations.some((clip) => clip.name === "StarThrow");
+    const drawn =
+      actionClips && attachments?.find((part) => part.socket === "RightHand");
+    // A straight punch catches loose cheek locks before it meets the
+    // guard. Keep them folded back for the entire unarmed exchange.
+    const guardLocks =
+      combatHeight &&
+      body === "female" &&
+      choice?.profile === "hair-long" &&
+      !drape &&
+      (!throws || animations.some(({ name }) => name === "Punch" || name === "Block"));
+    const mirrorGuard =
+      guardLocks &&
+      attachments?.some(({ profile }) => profile === "weapon-f08fab6aa1") &&
+      attachments.some(({ profile }) => profile === "shield" || profile === "bow");
+    const sweepCheeks =
+      mirrorGuard || (guardLocks && baseMotion === "travel" && !patrol && !drawn);
+    for (const { style, asset } of locks) {
+      const part = asset.scene.getObjectByName("Hair");
+      if (
+        !(part instanceof SkinnedMesh) ||
+        !(part.material instanceof MeshBasicMaterial) ||
+        !sharesFittedSkeleton(skin, part)
+      )
+        throw new Error("Incompatible hair skeleton");
+      hair.push(
+        acquireFittedHair(
+          part.geometry,
+          part.material,
+          style.color,
+          style === choice ? (sweepCheeks ? "cheekGuard" : tuck) : undefined,
+        ),
+      );
+    }
+    const head =
+      skin.skeleton.boneInverses[
+        skin.skeleton.bones.findIndex((b) => b.name === "Head")
+      ];
+    const carrier = !!attachments?.some(
+      (x) => x.profile === "industrial-tank-pack" || x.profile === "archer-quiver",
+    );
+    const mantle = !!attachments?.some((x) => x.profile === "frayed-shoulder-mantle");
+    const blade =
+      drawn && (isFittedSlashWeapon(drawn) || isPatrolGrip(drawn))
+        ? "Slash"
+        : drawn?.profile === "dagger"
+          ? "Thrust"
+          : undefined;
+    const stowedGear = !!combatHeight && !drawn;
+    const beltDagger = !!dagger && stowedGear && throws;
+    const cinchSash = stowedGear && throws && body === "male" && slots.includes("sash");
+    const cloakBlades =
+      stowedGear &&
+      throws &&
+      body === "male" &&
+      slots.includes("hooded-cloak") &&
+      attachments?.some(
+        ({ profile, socket }) =>
+          (socket === "LeftStow" || socket === "RightStow") &&
+          (profile === "sword" || profile === "dagger" || profile === "katana"),
+      );
+    const femaleVolley = stowedGear && throws && body === "female";
+    const narrowCloak = femaleVolley && slots.includes("hooded-cloak");
+    const robeVolley = femaleVolley && slots.includes("robe");
+    const tailProfile =
+      stowedGear &&
+      throws &&
+      attachments?.find(({ profile }) => foxTails.includes(profile))?.profile;
+    const releases: ReturnType<typeof bindCombatSheath>[] = [];
+    for (const { choice: socketItem, source } of equipment) {
+      const item = fittedAttachmentMesh(source, body, socketItem, {
+        face,
+        headInverse: head,
+        attachments,
+        blade,
+        combatHeight:
+          combatHeight ??
+          (socketItem.profile === "beard-long" ? beardHeight : undefined),
+        stowMotion,
+        foldBrim:
+          (stowedGear && throws) ||
+          drawn?.profile === "axe" ||
+          drawn?.profile === "crossbow" ||
+          drawn?.profile === "whip",
+        parts: slots,
+        mountKey: variant?.mount ?? choice?.profile,
+        overCloak:
+          wearsFittedCloak(slots) ||
+          (socketItem.profile === "long-field-scarf" && (carrier || mantle)),
+        carrier,
+      });
+      if (
+        patrol &&
+        body === "male" &&
+        socketItem.socket === "RightHand" &&
+        socketItem.profile === "dagger"
+      ) {
+        // Angle the tip outward so it clears the swinging robe.
+        item.mesh.rotateZ((-8 * Math.PI) / 180);
+        item.mesh.rotateY((8 * Math.PI) / 180);
+      }
+      if (
+        dagger &&
+        socketItem.socket === "WaistStow" &&
+        socketItem.profile === "dagger"
+      ) {
+        item.mesh.name = "ThrownDaggerStowed";
+        // Cant the holster across the belt to clear both hands during a stride.
+        item.mesh.position.z += 0.009;
+        item.mesh.rotateZ(0.5);
+        item.mesh.position.x += 0.005;
+        if (beltDagger && body === "female" && (slots.includes("skirt") || fork)) {
+          // Keep the tip raised over the trouser leg until the knee passes.
+          // The skirt folds early, so its holster can turn straight away.
+          const { position, rotation } = item.mesh;
+          const seat = position.clone();
+          releases.push((phase) => {
+            const roll = MathUtils.smoothstep(phase, 0.07, 0.205);
+            position.set(
+              seat.x + 0.013 * roll,
+              seat.y + 0.01 * roll,
+              seat.z + 0.017 * roll,
+            );
+            const turn = fork
+              ? MathUtils.lerp(0.235, 0.395, MathUtils.smoothstep(phase, 0.315, 0.385))
+              : 0.395;
+            rotation.z = 0.5 - turn * roll;
+          });
+        }
+      }
+      if (
+        cinchSash &&
+        socketItem.socket === "Hips" &&
+        socketItem.profile === "shuriken"
+      )
+        item.mesh.position.z -= 0.004;
+      if (socketItem.socket === "Hips" && socketItem.profile === "dagger")
+        item.mesh.visible = false;
+      if (
+        beltDagger &&
+        body === "female" &&
+        socketItem.socket === "RightStow" &&
+        socketItem.profile === "whip"
+      )
+        item.mesh.position.z += 0.004;
+      if (cloakBlades && socketItem.profile === "wide-hat") {
+        // Lift the back rim off the gathered collar.
+        item.mesh.position.y += 0.008;
+        item.mesh.position.z -= 0.006;
+        item.mesh.rotateX(0.15);
+      }
+      // Seat the tips below the casting hand.
+      if ((femaleVolley || tailProfile) && socketItem.profile === longFoxEars) {
+        item.mesh.position.y -= 0.01;
+        if (body === "male") item.mesh.position.z += 0.005;
+      }
+      if (tailProfile && socketItem.profile === tailProfile) {
+        const { walking, sample } = bindFoxTail(item.mesh, body);
+        item.mesh.userData.walkMount = { rest: walking } satisfies WalkMount;
+        releases.push(sample);
+      }
+      if (stowedGear && socketItem.socket === "ReplicaStow") {
+        item.mesh.userData.replicaStow = true;
+        // Keep the rim clear in recoil and the narrow tabs seated through a stride.
+        const bow = socketItem.profile === "bow";
+        if (bow) item.mesh.position.z += 0.003;
+        // The skirt lifts with the leading leg under the belt clasp.
+        if (body === "female") item.mesh.position.y += 0.005;
+        item.mesh.scale.z *= bow ? 1.85 : 1.15;
+      }
+      if (stowedGear && socketItem.profile === "crown") {
+        // Seat the circlet on the raised helmet shell or clear the bare brow.
+        if (throws && socketItem.fit === "wide-hat" && body === "male") {
+          item.mesh.scale.z *= 0.72;
+          item.mesh.scale.x *= 0.93;
+          item.mesh.position.z += 0.027;
+          item.mesh.position.y += 0.004;
+        } else if (socketItem.fit === "helmet-horned" && body === "male") {
+          item.mesh.position.y += 0.013;
+          item.mesh.position.z += 0.015;
+          item.mesh.rotateX(Math.PI / 12);
+        } else if (socketItem.fit === "hood-horned" && body === "male") {
+          item.mesh.position.y += 0.0104;
+          item.mesh.position.z += 0.0136;
+          item.mesh.rotateX((7 * Math.PI) / 180);
+        } else if (socketItem.fit === "base" && body === "male") {
+          item.mesh.scale.x = 0.82;
+          item.mesh.position.y += 0.0125;
+          item.mesh.position.z += 0.001;
+          item.mesh.rotateX(Math.PI / 15);
+        } else if (socketItem.fit === "ordinary" && body === "female") {
+          item.mesh.position.z -= 0.002;
+        }
+      }
+      // The caster uses both hands. The staff rests across the shoulder blades.
+      if (combatHeight && crowdWeapon === "Staff" && socketItem.profile === "staff") {
+        item.mesh.position.set(0.078, 0.018, -0.137);
+        item.mesh.rotation.set(Math.PI, 0.085, -1.47, "YZX");
+        releases.push(bindSocketFall(item.mesh, "femaleStaff", combatHeight));
+      }
+      // Lengthen the warlord's haft around the grip, leaving its thickness
+      // and the fingers untouched. The helmet rim clears the cloak collar.
+      if (crowdWeapon === "Axe" && socketItem.profile === "axe") {
+        item.mesh.translateX(-0.027);
+        item.mesh.scale.x *= 1.24;
+        item.mesh.scale.y *= 1.2;
+      }
+      if (crowdWeapon === "Axe" && socketItem.profile === "helmet-horned") {
+        item.mesh.position.y += 0.006;
+        item.mesh.position.z += 0.006;
+      }
+      if (crowdWeapon === "Sword" && socketItem.profile === "helmet") {
+        item.mesh.position.y += 0.006;
+      }
+      // Mirror the right-arm mount across the rig and cant the broad guard past the knuckles.
+      if (combatHeight && crowdWeapon === "Sword" && socketItem.profile === "shield") {
+        item.socket = "LeftForeArm";
+        const mesh = item.mesh;
+        mesh.position.x *= -1;
+        mesh.quaternion.y *= -1;
+        mesh.quaternion.z *= -1;
+        mesh.scale.set(2, 2, 1.35);
+        mesh.rotateX(-0.23);
+        mesh.translateZ(0.0375);
+        releases.push(bindSocketFall(mesh, "maleOffhand", combatHeight));
+      } else if (
+        combatHeight &&
+        (socketItem.profile === "shield" ||
+          (body === "female" && socketItem.profile === "weapon-f08fab6aa1"))
+      ) {
+        // The female rig rolls across the left rim as well as the right.
+        const guard =
+          socketItem.profile === "shield" ? (`${body}Shield` as const) : "femaleMirror";
+        if (guard === "maleShield") item.mesh.translateX(0.003);
+        // Keep the rim clear as the simplified gauntlet bends at the wrist.
+        if (
+          guard === "femaleShield" &&
+          detail === "distant" &&
+          slots.includes("armarmour")
+        )
+          item.mesh.translateZ(0.003);
+        releases.push(bindSocketFall(item.mesh, guard, combatHeight));
+        item.mesh.updateMatrix();
+        item.mesh.userData.walkMount = {
+          rest: item.mesh.matrix.toArray(),
+        } satisfies WalkMount;
+      }
+      if (stowedGear && body === "male" && socketItem.profile === "hood-horned") {
+        // Lift the opening over the brow and pitch the tip forward for the roll.
+        item.mesh.rotateX((7 * Math.PI) / 180);
+        item.mesh.position.y += 0.01;
+        item.mesh.position.z += 0.01;
+      }
+      if (
+        (stowedGear || drawn?.profile === "axe") &&
+        socketItem.profile === "helmet-horned"
+      ) {
+        // Lift the cheek plates over the raised shoulder and angle the rear rim
+        // away from the floor as the wearer rolls onto their back.
+        item.mesh.rotateX(Math.PI / 30);
+        item.mesh.position.y += 0.006;
+        if (body === "male") item.mesh.position.z += 0.003;
+      }
+      if (
+        body === "male" &&
+        socketItem.socket === "RightStow" &&
+        socketItem.profile === "sword" &&
+        attachments?.some(
+          (part) =>
+            part.socket === "RightHand" &&
+            (part.profile === "shuriken" || part.profile === "weapon-c8b41947d7"),
+        )
+      )
+        turnThrowSheath(item.mesh);
+      if (
+        combatHeight &&
+        (socketItem.socket === "LeftStow" || socketItem.socket === "RightStow") &&
+        (isFlatCarry(socketItem.profile) ||
+          (throws && socketItem.profile === "flail") ||
+          (stowedGear &&
+            (isLongCarry(socketItem.profile) ||
+              (throws &&
+                socketItem.socket === "LeftStow" &&
+                isVolleyPole(socketItem.profile)))) ||
+          socketItem.profile === "dagger" ||
+          socketItem.profile === "sword" ||
+          socketItem.profile === "katana")
+      ) {
+        const opposite = socketItem.socket === "LeftStow" ? "RightStow" : "LeftStow";
+        const other = attachments?.find((p) => p.socket === opposite)?.profile;
+        // A thin shirt leaves the coil low on the back during recoil.
+        if (
+          throws &&
+          body === "male" &&
+          slots.includes("shirt") &&
+          socketItem.socket === "LeftStow" &&
+          socketItem.profile === "whip" &&
+          other === "sword"
+        )
+          item.mesh.position.y += 0.006;
+        // A short sheath below the gathered tail clears the elbow on recoil.
+        if (
+          throws &&
+          tuck === "gathered" &&
+          socketItem.socket === "RightStow" &&
+          socketItem.profile === "dagger"
+        )
+          item.mesh.position.z -= 0.002;
+
+        // Lift the hilt past the casting sleeve and clear the walking shield.
+        if (
+          robeVolley &&
+          socketItem.socket === "LeftStow" &&
+          socketItem.profile === "katana"
+        ) {
+          item.mesh.position.y += 0.005;
+          item.mesh.position.z -= 0.01;
+        }
+        // The crossed grips need separate planes above the raised elbow
+        // and through release. Leather already sets the outer grip back.
+        if (
+          throws &&
+          body === "female" &&
+          socketItem.profile === "katana" &&
+          other === "katana" &&
+          !slots.includes("leather")
+        )
+          item.mesh.position.z -= socketItem.socket === "RightStow" ? 0.003 : 0.005;
+        if (
+          socketItem.socket === "RightStow" &&
+          socketItem.profile !== "flail" &&
+          !isFlatCarry(socketItem.profile) &&
+          !isLongCarry(socketItem.profile)
+        ) {
+          // Pivot the grip against the shoulder as the raised shield or
+          // a second sheath pulls the strap away at the start of a fall.
+          const pivot =
+            throws ||
+            (body === "female" &&
+              (socketItem.profile === "katana" ||
+                (socketItem.profile === "sword" &&
+                  (mirrorGuard ||
+                    other === "paired-daggers" ||
+                    other === "axe" ||
+                    other === "katana"))));
+          item.animate = bindRightStow(item.mesh, body, socketItem, slots, pivot);
+        }
+        // The narrow tab lifts off the plate when the bare shoulder extends.
+        if (
+          (throws || (!other && slots.includes("plate"))) &&
+          body === "male" &&
+          socketItem.socket === "LeftStow" &&
+          socketItem.profile === "sickle"
+        )
+          item.mesh.position.z += 0.002;
+        releases.push(
+          bindCombatSheath(
+            item.mesh,
+            body,
+            socketItem.profile,
+            combatHeight,
+            socketItem.socket,
+            other,
+            {
+              cloakBlades,
+              narrowCloak,
+              foldTail: !!tailProfile,
+              leather: slots.includes("leather"),
+              plate: slots.includes("plate"),
+              longHair: choice?.profile === "hair-long",
+              rakeBow:
+                throws && body === "male" && choice?.profile === "hairstyle-d9e536d1a4",
+            },
+          ),
+        );
+        // Pull the coil in as the punching shoulder extends so its strap
+        // follows the back through the weight transfer.
+        if (
+          throws &&
+          body === "male" &&
+          socketItem.socket === "LeftStow" &&
+          socketItem.profile === "whip" &&
+          other === "katana" &&
+          animations.some((clip) => clip.name === "Punch")
+        ) {
+          const rest = item.mesh.position.z;
+          item.animate = (phase, motion) => {
+            if (motion !== "die")
+              item.mesh.position.z =
+                rest +
+                (motion === "punch"
+                  ? 0.003 *
+                    MathUtils.smoothstep(phase, 0.12, 0.35) *
+                    (1 - MathUtils.smoothstep(phase, 0.58, 0.82))
+                  : 0);
+          };
+        }
+        if (throws) {
+          // A decoy can be cloned mid-throw, including on a detail swap.
+          // Keep the rest transform on each item so paired gear stays independent.
+          item.mesh.updateMatrix();
+          const rest = item.mesh.matrix.toArray();
+          // The walking pelvis turns away from the straps. Seat the outer
+          // grip close to the back and pitch the sword tip clear of the kunai.
+          if (socketItem.socket === "LeftStow") {
+            if (body === "male" && socketItem.profile === "sickle") {
+              if (other === "bow" || other === "katana") rest[14] += 0.012;
+              if (other === "sword") rest[14] += 0.006;
+            }
+            if (
+              body === "male" &&
+              socketItem.profile === "bow" &&
+              other === "spear" &&
+              choice?.profile !== "hair-long"
+            )
+              rest[14] += 0.005;
+            if (
+              body === "female" &&
+              socketItem.profile === "sword" &&
+              other === "bow"
+            ) {
+              new Matrix4()
+                .makeRotationX(0.1)
+                .multiply(item.mesh.matrix)
+                .setPosition(item.mesh.position)
+                .toArray(rest);
+              rest[14] += 0.015;
+            }
+          }
+          // Turn the walking scabbard clear of the tail during a throw.
+          if (
+            tailProfile &&
+            socketItem.socket === "RightStow" &&
+            socketItem.profile === "katana"
+          ) {
+            new Matrix4()
+              .makeRotationZ(0.07)
+              .multiply(item.mesh.matrix)
+              .setPosition(item.mesh.position)
+              .toArray(rest);
+          }
+          item.mesh.userData.walkMount = {
+            rest,
+            sword:
+              socketItem.socket === "RightStow" &&
+              (socketItem.profile === "sword" || socketItem.profile === "katana")
+                ? body
+                : undefined,
+            daggerHair:
+              socketItem.socket === "LeftStow" &&
+              socketItem.profile === "dagger" &&
+              body === "female"
+                ? choice?.profile
+                : undefined,
+          } satisfies WalkMount;
+        }
+      }
+      carried.push(item);
+      if (item.socket !== "Ground" && !skin.skeleton.getBoneByName(item.socket))
+        throw new Error("Missing equipment socket");
+    }
+    outfit = acquireFittedClothing(
+      skin,
+      layers,
+      dyes,
+      patches,
+      face,
+      detail,
+      initial,
+      {
+        height: fittedSilhouetteHeight(detail, height),
+        travelSilhouette,
+        hair: choice ? hair[0]?.geometry : undefined,
+        equipment:
+          detail === "distant" ? carried.map(({ mesh }) => mesh.geometry) : undefined,
+      },
+      cinchSash
+        ? "sash"
+        : narrowCloak
+          ? "hooded-cloak"
+          : plateJab && detail !== "full"
+            ? "plate"
+            : undefined,
+    );
+    await outfit.ready;
+    signal.throwIfAborted();
+    // A belt or leg guard can omit entire layers. Resolve the authored contact
+    // indices against the layers actually present in this detail level.
+    const fallSamples: number[] = [];
+    if (animations.some(({ name }) => name === "Die")) {
+      const support: Record<string, number[]> = contacts[body][detail];
+      fallSamples.push(...(support.body ?? []));
+      for (const part of slots) {
+        if (part === "skirt" && !beltDagger) continue;
+        const layer = outfit.layerRanges[part];
+        if (!layer) continue;
+        // A shorter cut can omit the cuff or belt. Its indices must never
+        // spill into the next garment in the combined mesh.
+        for (const i of support[part] ?? []) {
+          if (i < layer.count) fallSamples.push(layer.start + i);
+        }
+      }
+    }
+    return {
+      asset,
+      skin,
+      hair,
+      carried,
+      outfit,
+      animations,
+      stowedGear,
+      narrowCloak,
+      robeVolley,
+      cloakBlades,
+      beltDagger,
+      grip: drawn?.profile,
+      fallSamples,
+      releases,
+      release,
+    };
+  } catch (error) {
+    release();
+    throw error;
+  } finally {
+    signal.removeEventListener("abort", release);
+  }
+};
+
+/** Swap resident geometry under a single animated skeleton so camera changes preserve the stride. */
+export const createFittedLook = async (
+  look: FittedLook,
+  detail: CharacterModelDetail,
+  signal: AbortSignal,
+  invalidate?: () => void,
+  onError?: (error: unknown) => void,
+  height = Infinity,
+) => {
+  let visible = await loadFittedLook(look, detail, signal, height);
+  let desired = detail;
+  const silhouette = createCharacterSilhouette(invalidate, true, look.travelSilhouette);
+  let pending: AbortController | undefined;
+  let retryAfter = 0;
+  let disposed = false;
+  const scene = clone(visible.asset.scene);
+  const skin = scene.getObjectByName("Body") as SkinnedMesh;
+  const cloth = (skin.material as MeshStandardMaterial).clone();
+  cloth.emissiveMap = null;
+  const { glow, shadow } = look.dyes;
+  if (glow) {
+    cloth.emissive.setRGB(glow[0] / 255, glow[1] / 255, glow[2] / 255, SRGBColorSpace);
+    cloth.emissiveIntensity = 3.2;
+  }
+  if (shadow) {
+    cloth.defines = {
+      ...cloth.defines,
+      SHADOW_EYES:
+        look.body === "male" ? "vec3(181.,168.48,2.88)" : "vec3(171.,156.59,3.22)",
+    };
+    cloth.onBeforeCompile = shadeShadowFace;
+  } else if (glow) cloth.onBeforeCompile = shadeGlowingEyes;
+  else configurePaintedClothing(cloth);
+  skin.material = cloth;
+  const hair = visible.hair.map((part, index) => {
+    const mesh = new SkinnedMesh(
+      part.geometry,
+      createFittedHairMaterial(part.material),
+    );
+    mesh.name = look.hair && index === 0 ? "Hair" : "Beard";
+    skin.parent?.add(mesh);
+    mesh.bind(skin.skeleton, skin.bindMatrix);
+    mesh.castShadow = true;
+    mesh.frustumCulled = false;
+    return mesh;
+  });
+  const locks = hair.find((mesh) => mesh.name === "Hair");
+  const hairContact =
+    locks && visible.fallSamples.length ? bindHairContact(locks) : undefined;
+  configureFittedSkinning(cloth);
+  for (const part of hair) configureFittedSkinning(part.material);
+  const samples: (() => void)[] = [];
+  const foot = look.actionClips ? new Vector3() : undefined;
+  const toBody = new Matrix4();
+  const shoulder =
+    look.body === "male" &&
+    visible.animations.some((clip) => clip.name === "StarThrow") &&
+    visible.carried.some(
+      ({ mesh }) => mesh.name === "Beard" && mesh.morphTargetInfluences?.length === 2,
+    )
+      ? skin.skeleton.getBoneByName("RightArm")
+      : undefined;
+  let cape: ReturnType<typeof bindFittedDrape> | undefined;
+  const crowdCloak = () =>
+    look.crowdWeapon === "Staff"
+      ? visible.outfit.layerRanges["hooded-cloak"]
+      : look.crowdWeapon === "Axe"
+        ? visible.outfit.layerRanges.cloak
+        : undefined;
+  const apply = () => {
+    for (const { mesh, socket } of visible.carried)
+      (socket === "Ground" ? scene : skin.skeleton.getBoneByName(socket))?.add(mesh);
+    cape?.dispose();
+    skin.geometry = visible.outfit.geometry;
+    const ranges = visible.outfit.layerRanges;
+    const layer = look.patrol
+      ? (ranges["hooded-cloak"] ?? ranges.cloak)
+      : visible.stowedGear
+        ? ranges["hooded-cloak"]
+        : crowdCloak();
+    const skirt = look.patrol
+      ? (ranges.robe ?? ranges["wind-robe"])
+      : visible.robeVolley
+        ? ranges.robe
+        : undefined;
+    cape =
+      skirt ||
+      (layer &&
+        (look.patrol ||
+          look.body === "male" ||
+          visible.narrowCloak ||
+          look.crowdWeapon === "Staff"))
+        ? bindFittedDrape(
+            skin,
+            layer,
+            visible.skin.geometry.getAttribute("position").count,
+            skirt,
+          )
+        : undefined;
+    samples.length = 0;
+    for (const [index, part] of visible.hair.entries()) {
+      const mesh = hair[index];
+      if (mesh) mesh.geometry = part.geometry;
+    }
+    for (const part of [skin, ...hair]) {
+      const sample = bindFittedStride(part);
+      if (sample) {
+        samples.push(sample);
+        sample();
+      }
+    }
+    skin.userData.soleSamples = visible.outfit.soleSamples;
+    cloth.map = visible.outfit.map;
+    if (glow && !shadow)
+      cloth.emissiveMap = (visible.skin.material as MeshStandardMaterial).emissiveMap;
+    cloth.vertexColors = skin.geometry.hasAttribute("color");
+  };
+  apply();
+  const releaseShadows = bindFittedShadows([skin, ...hair]);
+  const change = async (target: CharacterModelDetail, controller: AbortController) => {
+    try {
+      const next = await loadFittedLook(look, target, controller.signal, height, false);
+      if (disposed || controller.signal.aborted) {
+        next.release();
+        return;
+      }
+      if (!sharesFittedSkeleton(skin, next.skin)) {
+        next.release();
+        throw new Error("Incompatible character skeleton");
+      }
+      silhouette.restore();
+      const previous = visible;
+      visible = next;
+      detail = target;
+      apply();
+      previous.release();
+      // Only queue reductions for gear still attached after the swap.
+      silhouette.update(scene, fittedSilhouetteHeight(detail, height));
+      invalidate?.();
+    } catch (error) {
+      if (!controller.signal.aborted && !disposed) {
+        retryAfter = performance.now() + 30000;
+        onError?.(error);
+      }
+    } finally {
+      if (pending === controller) pending = undefined;
+    }
+  };
+  return {
+    scene,
+    skeleton: skin.skeleton,
+    get drape() {
+      const range = crowdCloak();
+      return (
+        range && {
+          mesh: skin,
+          neutral: visible.outfit.geometry,
+          hem:
+            look.crowdWeapon === "Staff" ? visible.outfit.layerRanges.robe : undefined,
+          ...range,
+        }
+      );
+    },
+    sampleGarment: (
+      phase?: number,
+      contact: "feet" | "stride" | "fall" = "feet",
+      motion?: CharacterAnimationName,
+    ) => {
+      for (const sample of samples) sample();
+      if (foot) {
+        // Plant stationary actions and preserve the flight phase of a running stride.
+        if (contact === "fall") scene.updateMatrixWorld(true);
+        let low = fittedSoleHeight(
+          skin,
+          visible.outfit.soleSamples,
+          foot,
+          contact === "fall" ? undefined : scene,
+        );
+        if (contact === "fall") {
+          // The support surface moves from the soles to hands, clothing and head.
+          // Sample the currently visible mesh, even while a detail swap is pending.
+          const support: Record<string, number[]> = contacts[look.body][detail];
+          low = Math.min(low, fittedSoleHeight(skin, visible.fallSamples, foot));
+          for (const { mesh, socket, profile } of visible.carried) {
+            const headgear =
+              (profile === "hood-horned"
+                ? visible.beltDagger
+                : look.patrol && socket === "Head") ||
+              ((visible.stowedGear || visible.grip === "axe") &&
+                profile === "helmet-horned") ||
+              (visible.grip === "axe" && profile === "wide-hat") ||
+              (visible.grip === "club" && profile === "kerchief") ||
+              (look.crowdWeapon === "Sword" && profile === "helmet") ||
+              (visible.cloakBlades && profile === "hood") ||
+              profile === "crown";
+            if (!mesh.visible || (socket !== "Hips" && !headgear)) continue;
+            toBody.copy(skin.matrixWorld).invert().multiply(mesh.matrixWorld);
+            // Allow room for the folded cloak below the throwing belt.
+            const fold =
+              cape && profile === "shuriken"
+                ? 0.004
+                : visible.cloakBlades && profile === "weapon-c8b41947d7"
+                  ? 0.007
+                  : 0;
+            for (const i of support[profile] ?? [])
+              low = Math.min(
+                low,
+                mesh.getVertexPosition(i, foot).applyMatrix4(toBody).y - fold,
+              );
+          }
+        }
+        // Keep the pleat gathered after the wrists pass while the knees remain apart.
+        const gather =
+          visible.robeVolley && contact === "fall"
+            ? MathUtils.smoothstep(phase ?? 0, 0.3, 0.385)
+            : 0;
+        cape?.sample(motion === "hurt", contact === "fall" ? low : undefined, gather);
+        for (const drop of visible.releases)
+          drop(
+            contact === "fall" ? (phase ?? 0) : 0,
+            skin.matrixWorld,
+            low,
+            motion === "throw" && look.hair?.profile === "hair-long"
+              ? phase
+              : undefined,
+          );
+        hairContact?.setFloor(contact === "fall" ? low : undefined);
+        scene.position.y =
+          -(contact === "stride" ? Math.min(0, low) : low) * scene.scale.y;
+      }
+      if (phase !== undefined)
+        for (const item of visible.carried) {
+          item.animate?.(phase, motion);
+          if (shoulder && foot && item.mesh.name === "Beard")
+            clearThrowBeard(item.mesh, shoulder.getWorldPosition(foot));
+        }
+    },
+    animations: visible.animations,
+    currentDetail: () => detail,
+    setDetail: (next: CharacterModelDetail, pixels = height) => {
+      if (disposed) return;
+      height = pixels;
+      silhouette.update(scene, fittedSilhouetteHeight(detail, height));
+      if (desired !== next) {
+        desired = next;
+        pending?.abort();
+        pending = undefined;
+        retryAfter = 0;
+      }
+      if (next === detail || pending || (retryAfter && performance.now() < retryAfter))
+        return;
+      pending = new AbortController();
+      void change(next, pending);
+    },
+    dispose: () => {
+      if (disposed) return;
+      disposed = true;
+      pending?.abort();
+      silhouette.restore();
+      skin.skeleton.dispose();
+      cloth.dispose();
+      releaseShadows();
+      hairContact?.dispose();
+      cape?.dispose();
+      for (const part of hair) part.material.dispose();
+      visible.release();
+    },
+  };
+};

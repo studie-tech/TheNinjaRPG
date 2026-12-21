@@ -2010,6 +2010,7 @@ describe("3D appearance selection", () => {
     ["shuriken", "shuriken", undefined],
     ["whip", "whip", "whip"],
     ["club", undefined, "club"],
+    ["sword-arming", "polearm", "katana"],
     ["katana", "blade", "katana"],
     ["elemental-staff", "longStaff", undefined],
     ["jewel-staff", "longStaff", undefined],
@@ -2257,6 +2258,74 @@ describe("3D appearance selection", () => {
         id.startsWith("paired-") || (mirror && id !== "bow" && !shield),
       );
       expect(fit(false)[0]?.releaseLeft).toBe(false);
+    }
+  });
+
+  it("aligns the fitted uniform bow for carry and draw", () => {
+    const bow = profile("bow", { twoHandedAnimations: ["shoot"] });
+    const definitions = new Map([bow, profile("leather")].map((p) => [p.profile, p]));
+    const plan = (slot: string, motion: "walk" | "shoot", fitted = true) =>
+      characterModelAppearancePlan(
+        {
+          version: 1,
+          body: "female",
+          layers: [
+            { profile: "leather", slot: "CHEST", color: "brown" },
+            { profile: "bow", slot, color: "brown" },
+          ],
+        },
+        definitions,
+        motion,
+        fitted,
+      ).find((piece) => piece.variant.attachments.length);
+    expect(plan("HAND", "walk")?.bowGrip).toBe(true);
+    expect(plan("HAND", "shoot")?.bowGrip).toBe(true);
+    expect(plan("HAND", "walk", false)?.bowGrip).toBe(false);
+    expect(plan("HAND_1", "walk")?.bowGrip).toBe(false);
+  });
+
+  it.each([
+    ["saber", "cloakedBlade"],
+    ["crossbow", "heavy"],
+  ] as const)("reserves the %s patrol carry for fitted uniforms", (id, carry) => {
+    const weapon = { ...profile("sword"), profile: id };
+    const plan = (slot: string, fitted = true) =>
+      characterModelAppearancePlan(
+        {
+          version: 1,
+          body: id === "saber" ? "male" : "female",
+          layers: [{ profile: id, slot, color: "gray" }],
+        },
+        new Map([[id, weapon]]),
+        "walk",
+        fitted,
+      )[0];
+    expect(plan("HAND")?.rightCarry).toBe(carry);
+    expect(plan("HAND")?.crossbowGrip).toBe(id === "crossbow");
+    expect(plan("HAND_1")?.rightCarry).toBeUndefined();
+    expect(plan("HAND_1")?.crossbowGrip).toBe(false);
+    expect(plan("HAND", false)?.rightCarry).toBeUndefined();
+    expect(plan("HAND", false)?.crossbowGrip).toBe(false);
+  });
+
+  it("holds the Mei blades with the fitted sword grip", () => {
+    for (const id of ["rapier", "scimitar"]) {
+      const definitions = new Map([[id, { ...profile("sword"), profile: id }]]);
+      const plan = (slot: string, fitted = true) =>
+        characterModelAppearancePlan(
+          {
+            version: 1,
+            body: id === "rapier" ? "female" : "male",
+            layers: [{ profile: id, slot, color: "silver" }],
+          },
+          definitions,
+          "walk",
+          fitted,
+        )[0];
+      expect(plan("HAND")?.canonicalHands).toBe(true);
+      expect(plan("HAND")?.rightCarry).toBe("blade");
+      expect(plan("HAND", false)?.rightCarry).toBeUndefined();
+      expect(plan("HAND_1")?.rightCarry).toBeUndefined();
     }
   });
 

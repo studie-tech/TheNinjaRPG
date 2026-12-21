@@ -4,9 +4,13 @@ import {
   readRenderQuality,
   readVisualEffects,
   readVisualSettingsKey,
+  readWorldDetailChoices,
   setRenderQuality,
   setVisualEffect,
+  setWorldDetail,
   subscribeRenderQuality,
+  subscribeWorldDetails,
+  worldDetails,
 } from "@/libs/visualEffects";
 
 beforeEach(() => localStorage.clear());
@@ -85,5 +89,42 @@ describe("visual settings key", () => {
     expect(readVisualSettingsKey()).toBe(before);
     change();
     expect(readVisualSettingsKey()).not.toBe(before);
+  });
+});
+
+describe("world detail", () => {
+  it("limits the asset tier independently of the preset and propagates reset", () => {
+    const onChange = vi.fn();
+    const unsubscribe = subscribeWorldDetails(onChange);
+    const before = readVisualSettingsKey();
+    setWorldDetail("models", "distant");
+    expect(readVisualSettingsKey()).not.toBe(before);
+    setWorldDetail("scenery", "dense");
+    expect(worldDetails("low", readWorldDetailChoices())).toMatchObject({
+      models: "distant",
+      scenery: "dense",
+      materials: "simple",
+      reflections: "off",
+    });
+    setWorldDetail("models", "preset");
+    unsubscribe();
+    expect(onChange.mock.calls).toEqual([
+      [{ models: "distant" }],
+      [{ scenery: "dense" }],
+      [{ models: undefined }],
+    ]);
+    expect(readWorldDetailChoices()).toEqual({ scenery: "dense" });
+  });
+  it("keeps expensive passes opt-in and ignores invalid settings", () => {
+    localStorage.setItem("worldDetail:models", "dense");
+    expect(readWorldDetailChoices()).toEqual({});
+    expect(worldDetails("auto", {}, true).models).toBe("medium");
+    expect(worldDetails("auto", { models: "full" }, true).models).toBe("full");
+    expect(worldDetails("balanced", {})).toMatchObject({
+      resolution: "sharp",
+      reflections: "off",
+    });
+    expect(worldDetails("high", {}).reflections).toBe("planar");
+    expect(worldDetails("high", { reflections: "off" }).reflections).toBe("off");
   });
 });

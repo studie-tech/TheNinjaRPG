@@ -5,10 +5,15 @@ import {
   type Mesh,
   type MeshStandardMaterial,
   type Object3D,
+  ShaderChunk,
   Vector4,
 } from "three";
 import type { GameFrame } from "@/libs/rendering/runtime";
-import { bindWorldGrain } from "@/libs/rendering/world3d/terrainSurface";
+import {
+  bindWorldGrain,
+  configureWorldIceMaterial,
+  worldGrainUniforms,
+} from "@/libs/rendering/world3d/terrainSurface";
 
 const waters = new WeakMap<Scene, WaterState>();
 const still = new Vector4(0, 0, 0, 0);
@@ -87,6 +92,7 @@ export const createWorldWater3d = (options: {
  */
 export const configureWorldWaterMaterial = (
   mesh: Mesh<BufferGeometry, MeshStandardMaterial>,
+  ice = false,
 ) => {
   const material = mesh.material,
     before = material.onBeforeCompile,
@@ -130,15 +136,30 @@ export const configureWorldWaterMaterial = (
       .replace(
         "#include <color_fragment>",
         `#include <color_fragment>
-       if (vWaterLive < 0.5) {
-         float frost = worldTerrainDetail > 0.0 ? texture2D(worldTerrainSurface, vWaterPosition.xz / 3.75).r : 0.5;
-         float edge = vWaterShore + (frost - 0.5) * 0.41;
-         float melt = 1.0 - smoothstep(0.0, 0.46, edge);
-         float rim = 1.0 - smoothstep(0.01, 0.07, abs(edge - 0.12));
-         diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.106, 0.317, 0.38), melt * 0.85);
-         diffuseColor.rgb *= 0.77 + frost * 0.46;
-         diffuseColor.rgb += vec3(0.22, 0.23, 0.20) * rim;
-       } else if (vWaterShore < 0.9) {
+       vec2 current = vec2(0.0);
+       if (vWaterLive > 0.5 && worldTerrainDetail>0.0) {
+         vec2 p = vWaterPosition.xz;
+         // Break up long wave fronts with the basin and the finer wind pattern.
+         vec2 bed = mat2(0.051,0.023,-0.023,0.051) * p;
+         float shoal = texture2D(worldTerrainSurface, bed).r;
+         current = vec2(shoal - 0.5, 0.0);
+         vec3 depthTint = mix(vec3(0.45,0.61,0.77),vec3(1.09,1.31,1.19),smoothstep(0.24,0.72,shoal));
+         diffuseColor.rgb *= depthTint;
+         if(worldSurfaceClose) {
+           // Long, intermittent glints follow one world-space current across the basin.
+           float phase = worldWaterMotion.x * 0.0981747704 * worldWaterMotion.w;
+           vec2 drift = vec2(cos(phase*3.0),sin(phase*3.0));
+           vec2 wind = mat2(0.91,0.41,-0.41,0.91)*p;
+           vec2 flow = wind / vec2(5.43,1.17) + shoal * vec2(0.26,0.69);
+           float wave = texture2D(worldTerrainSurface, flow+drift*0.095).r;
+           float chop = texture2D(worldTerrainSurface, wind/vec2(2.07,0.58)-drift.yx*0.073).r;
+           current.y = wave - 0.5;
+           float glint = smoothstep(0.54,0.69,wave*0.68+chop*0.32);
+           diffuseColor.rgb *= 0.79+0.43*chop;
+           diffuseColor.rgb += vec3(0.08,0.19,0.24)*glint*(0.24+shoal);
+         }
+       }
+       if (vWaterLive > 0.5 && vWaterShore < 0.9) {
          float phase = worldWaterMotion.x * 0.0981747704 * worldWaterMotion.w;
          vec2 p = vWaterPosition.xz;
          float wave = sin(dot(p, vec2(3.1, 2.4)) + sin(dot(p, vec2(-2.3, 4.9))) - phase * 4.0);
@@ -165,10 +186,13 @@ export const configureWorldWaterMaterial = (
         "#include <normal_fragment_maps>",
         `#include <normal_fragment_maps>
        if (worldWaterMotion.w > 0.0 && vWaterLive > 0.0) {
-         vec2 slope = worldWaterSlope(vWaterPosition.xz);
+         vec2 slope = worldWaterSlope(vWaterPosition.xz, current);
+         float facing = abs(dot(normal, normalize(vViewPosition)));
+         slope *= mix(0.14, 1.0, smoothstep(0.03,0.43,facing));
          normal = normalize(normal + mat3(viewMatrix) * vec3(-slope.x, 0.0, -slope.y) * vWaterLive);
        }`,
       )
+      .replace("#include <lights_fragment_begin>", waterLighting)
       .replace(
         "#include <lights_fragment_end>",
         `#include <lights_fragment_end>
@@ -183,7 +207,8 @@ export const configureWorldWaterMaterial = (
        }`,
       );
   };
-  material.customProgramCacheKey = () => `${key}/world-water-v3`;
+  material.customProgramCacheKey = () => `${key}/world-water-v5`;
+  if (ice) configureWorldIceMaterial(material, "mixed");
   return () => {
     disposed = true;
     bound?.users.delete(mesh);
@@ -191,18 +216,32 @@ export const configureWorldWaterMaterial = (
   };
 };
 
+// Skylight fills open water in the lee of buildings. Distort the shadow
+// lookup with the same wave field as the surface, keeping ice and contacts fixed.
+const waterLighting = ShaderChunk.lights_fragment_begin
+  .replace(
+    "directionalLightShadow.shadowIntensity",
+    "directionalLightShadow.shadowIntensity * (1.0 - 0.63 * vWaterLive * vWaterShore)",
+  )
+  .replace(
+    "vDirectionalShadowCoord[ i ]",
+    "vDirectionalShadowCoord[ i ] + vec4(current.yx * (0.009 * vWaterLive * vWaterShore), 0.0, 0.0)",
+  );
+
 const fragment = `
-  uniform sampler2D worldTerrainSurface;
-  uniform float worldTerrainDetail;
+  ${worldGrainUniforms}
   uniform vec4 worldWaterMotion;
   varying vec3 vWaterPosition;
   varying float vWaterLive;
   varying float vWaterShore;
-  vec2 worldWaterSlope(vec2 p) {
+  vec2 worldWaterSlope(vec2 p, vec2 current) {
     float t = worldWaterMotion.x * 0.0981747704;
-    vec2 slope = vec2(0.82, 0.57) * cos(dot(p, vec2(1.13, 0.78)) - t * 5.0) * 0.18
-      + vec2(-0.49, 0.87) * cos(dot(p, vec2(-1.51, 2.67)) + t * 9.0) * 0.09
-      + vec2(0.91, -0.41) * cos(dot(p, vec2(4.49, -2.02)) - t * 13.0) * 0.045;
+    vec2 drift = p + mat2(1.43, -1.17, 0.35, 0.68) * current;
+    float swell = dot(drift,vec2(0.89,0.61)) - t * 5.0;
+    float chop = dot(drift,vec2(-1.41,2.77)) + t * 9.0;
+    vec2 slope = vec2(0.82,0.57) * cos(swell + 0.32 * sin(chop)) * 0.112
+      + vec2(-0.49,0.87) * cos(chop + sin(swell)) * 0.078
+      + vec2(0.91,-0.41) * cos(dot(drift,vec2(4.49,-2.02)) - t * 13.0) * 0.041;
     slope *= worldWaterMotion.y;
     if (worldWaterMotion.z > 0.0) {
       // Each ring stays inside its world-anchored cell; no neighbouring-cell texture samples.

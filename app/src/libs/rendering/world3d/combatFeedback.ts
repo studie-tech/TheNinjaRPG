@@ -32,6 +32,7 @@ export const createWorldCombatFeedback = (options: {
   onError: (error: unknown) => void;
   /** World-space size of the number's reference unit, independent of terrain cell size. */
   unit?: number;
+  meterHeightPixels?: (userId: string) => number;
 }) => {
   options.signal.throwIfAborted();
   const container = new Group(),
@@ -88,6 +89,8 @@ export const createWorldCombatFeedback = (options: {
     right = new Vector3(),
     up = new Vector3(),
     cameraUp = new Vector3(),
+    cameraRight = new Vector3(),
+    projected = new Vector3(),
     base = new Vector3(),
     axis = new Vector3(0, 0, 1),
     position = new Vector3(),
@@ -203,11 +206,18 @@ export const createWorldCombatFeedback = (options: {
       reducedMotion: boolean,
       pixelsPerMetre: number,
       camera: Camera,
+      viewport?: { width: number; height: number },
+      reserve?: (centre: Vector3, halfHeightPixels: number) => void,
     ) => {
       if (disposed) return;
       now = clock;
+      const density = Math.max(0.001, pixelsPerMetre);
       camera.getWorldQuaternion(cameraRotation);
       cameraUp.set(0, 1, 0).applyQuaternion(cameraRotation);
+      cameraRight.set(1, 0, 0).applyQuaternion(cameraRotation);
+      const burstLimit = viewport
+        ? Math.max(1, Math.min(1.65, viewport.height / 220))
+        : 1.65;
       tops.clear();
       let count = 0,
         kept = 0;
@@ -216,12 +226,14 @@ export const createWorldCombatFeedback = (options: {
         if (progress >= 1) continue;
         records[kept++] = entry;
         if (!texture) continue;
-        const size = Math.max(
-            unit * entry.grade.size,
-            entry.grade.minPx / Math.max(0.001, pixelsPerMetre),
-          ),
-          pop = reducedMotion ? 1 : 2.3 - 1.3 * overshoot(Math.min(1, progress / 0.14)),
-          factor = (size / glyphs.fontSize) * pop * (1 - progress * 0.12),
+        // Scale the digit burst in screen space so zooming to a fighter keeps the contact visible.
+        const size = Math.max(unit * entry.grade.size, entry.grade.minPx / density),
+          pop = reducedMotion
+            ? 1
+            : 1.55 - 0.55 * overshoot(Math.min(1, progress / 0.14)),
+          peak = (burstLimit * entry.grade.minPx) / density,
+          factor =
+            (Math.min(size * pop, peak) / glyphs.fontSize) * (1 - progress * 0.12),
           arc = reducedMotion ? 0 : progress * (2 - progress),
           direction = entry.dirX < 0 ? 1 : -1;
         tilt.setFromAxisAngle(
@@ -231,11 +243,12 @@ export const createWorldCombatFeedback = (options: {
         rotation.copy(cameraRotation).multiply(tilt);
         right.set(1, 0, 0).applyQuaternion(rotation);
         up.set(0, 1, 0).applyQuaternion(rotation);
-        base.set(
-          entry.x + (entry.healing ? 0 : entry.dirX * unit * 0.75 * arc),
-          entry.y,
-          entry.z + (entry.healing ? 0 : entry.dirZ * unit * 0.75 * arc),
-        );
+        base.set(entry.x, entry.y, entry.z);
+        const head = base.dot(cameraUp);
+        if (!entry.healing) {
+          base.x += entry.dirX * unit * 0.75 * arc;
+          base.z += entry.dirZ * unit * 0.75 * arc;
+        }
         base.addScaledVector(up, unit * 0.85 * arc);
         // Different hit ages/pop sizes must not make a heal overlap an earlier damage number.
         const angle = reducedMotion || entry.healing ? 0 : 0.12,
@@ -245,14 +258,9 @@ export const createWorldCombatFeedback = (options: {
                 Math.sin(angle) * (entry.width + glyphs.cellWidth))) /
             2,
           centre = base.dot(cameraUp),
-          previousTop = tops.get(entry.userId),
-          adjusted =
-            previousTop === undefined
-              ? centre
-              : Math.max(
-                  centre,
-                  previousTop + halfHeight + 4 / Math.max(0.001, pixelsPerMetre),
-                );
+          meters = (options.meterHeightPixels?.(entry.userId) ?? 0) / density,
+          previousTop = tops.get(entry.userId) ?? head,
+          adjusted = Math.max(head + meters, previousTop) + halfHeight + 4 / density;
         // Ease out acquired spacing when an older number retires instead of dropping the newer one.
         entry.lift = Math.max(
           entry.lift * Math.exp(-Math.max(0, clock - entry.sampleAt) / 180),
@@ -260,7 +268,28 @@ export const createWorldCombatFeedback = (options: {
         );
         entry.sampleAt = clock;
         base.addScaledVector(cameraUp, entry.lift);
-        tops.set(entry.userId, centre + entry.lift + halfHeight);
+        // Near the top edge, carry the burst beside the meter instead of clipping the digits.
+        if (viewport?.height && viewport.width && !tops.has(entry.userId)) {
+          projected.copy(base).project(camera);
+          const margin = 4;
+          const space = ((1 - projected.y) * viewport.height) / 2;
+          const over = halfHeight * density + margin - space;
+          if (over > 0) {
+            const halfWidth = (factor * density * (entry.width + glyphs.cellWidth)) / 2;
+            const x = ((1 + projected.x) * viewport.width) / 2;
+            const gap = halfWidth + Math.max(16, density * 0.6);
+            const side =
+              x + gap + halfWidth > viewport.width ||
+              (x < viewport.width / 2 && x > gap + halfWidth)
+                ? -1
+                : 1;
+            const shift = side * gap * Math.min(1, over / 8);
+            base.addScaledVector(cameraRight, shift / density);
+            base.addScaledVector(cameraUp, -over / density);
+          }
+        }
+        tops.set(entry.userId, base.dot(cameraUp) + halfHeight);
+        reserve?.(base, halfHeight * density);
         for (const letter of entry.letters) {
           position.copy(base).addScaledVector(right, letter.x * factor);
           scale.set(glyphs.cellWidth * factor, glyphs.cellHeight * factor, 1);

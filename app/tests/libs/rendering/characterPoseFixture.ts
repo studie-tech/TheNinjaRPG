@@ -3,7 +3,7 @@ import type { createCharacterPoseAtlas } from "@/libs/rendering/world3d/characte
 
 /** Decode three consecutive RGBA texels as the crowd vertex shader does. */
 export const poseMatrix = (
-  atlas: ReturnType<typeof createCharacterPoseAtlas>,
+  atlas: Pick<ReturnType<typeof createCharacterPoseAtlas>, "texture">,
   frame: number,
   joint: number,
 ) => {

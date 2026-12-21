@@ -1,15 +1,20 @@
 /**
  * Database access for ai; authorization and transaction scopes stay in callers.
  */
-import { and, eq, inArray, isNull, or, sql } from "drizzle-orm";
+import { and, asc, eq, inArray, isNull, ne, or, sql } from "drizzle-orm";
 import type { z } from "zod";
 import {
   aiProfile,
   aiTransformation,
+  item,
+  jutsu,
   jutsuLoadout,
   quest,
+  userCosmeticSlot,
   userData,
 } from "@/drizzle/schema";
+import { spriteUserRelations } from "@/queries/characterSprites";
+import { cosmeticSlotRelation } from "@/queries/cosmetic";
 import type { DrizzleClient } from "@/server/db";
 import type { AiTransformationInput, updateAiProfileSchema } from "@/validators/ai";
 
@@ -165,6 +170,34 @@ export const executeRowsForToggleAiProfile = (
   `,
   );
 
+/** Build the `jutsu` listing for `updateAiProfile`, using predicates on `id`. */
+export const listJutsuForUpdateAiProfile = (
+  client: Pick<DrizzleClient, "query">,
+  input: { rules: import("@/validators/ai").AiRuleType[] },
+) =>
+  client.query.jutsu.findMany({
+    where: inArray(
+      jutsu.id,
+      input.rules
+        .filter((r) => "jutsuId" in r.action)
+        .map((r) => (r.action as { jutsuId: string }).jutsuId),
+    ),
+  });
+
+/** Build the `item` listing for `updateAiProfile`, using predicates on `id`. */
+export const listItemForUpdateAiProfile = (
+  client: Pick<DrizzleClient, "query">,
+  input: { rules: import("@/validators/ai").AiRuleType[] },
+) =>
+  client.query.item.findMany({
+    where: inArray(
+      item.id,
+      input.rules
+        .filter((r) => "itemId" in r.action)
+        .map((r) => (r.action as { itemId: string }).itemId),
+    ),
+  });
+
 /**
  * Build the `aiProfile` update for `updateAiProfile`, setting `rules` and
  * `includeDefaultRules`, using predicates on `id`.
@@ -226,3 +259,61 @@ export const listAiUserIds = (client: Pick<DrizzleClient, "query">, aiIds: strin
     where: and(inArray(userData.userId, aiIds), eq(userData.isAi, true)),
     columns: { userId: true },
   });
+
+/** Match the wardrobe preview to the actor's current combat and sector equipment. */
+export const findAiWardrobe = (client: DrizzleClient, aiId: string) =>
+  client.query.userData.findFirst({
+    where: and(eq(userData.userId, aiId), eq(userData.isAi, true)),
+    columns: {
+      userId: true,
+      isAi: true,
+      avatar: true,
+      avatarLight: true,
+      spriteWardrobe: true,
+      username: true,
+    },
+    with: { items: spriteUserRelations.items, cosmeticSlots: cosmeticSlotRelation },
+  });
+
+const visualColumns = {
+  id: true,
+  name: true,
+  characterProfile: true,
+  characterColor: true,
+  characterMaterialColors: true,
+} as const;
+
+/** Hidden costume definitions are available to staff alongside ordinary equipment. */
+export const listAiWardrobeItems = (client: DrizzleClient, itemId?: string) =>
+  client.query.item.findMany({
+    where: and(ne(item.slot, "NONE"), itemId ? eq(item.id, itemId) : undefined),
+    columns: { ...visualColumns, slot: true, itemType: true },
+    with: { variants: { columns: visualColumns } },
+    orderBy: asc(item.name),
+  });
+
+/** Staff wardrobe changes write only the visual override, never inventory or drops. */
+export const saveAiWardrobeSlot = (
+  client: DrizzleClient,
+  selection: typeof userCosmeticSlot.$inferInsert,
+) =>
+  client
+    .insert(userCosmeticSlot)
+    .values(selection)
+    .onDuplicateKeyUpdate({
+      set: { itemId: selection.itemId, variantId: selection.variantId },
+    });
+
+/** Give a cloned humanoid its own editable copy of the visual slots. */
+export const copyAiWardrobe = (client: DrizzleClient, source: string, target: string) =>
+  client.insert(userCosmeticSlot).select(
+    client
+      .select({
+        userId: sql<string>`${target}`.as("userId"),
+        slot: userCosmeticSlot.slot,
+        itemId: userCosmeticSlot.itemId,
+        variantId: userCosmeticSlot.variantId,
+      })
+      .from(userCosmeticSlot)
+      .where(eq(userCosmeticSlot.userId, source)),
+  );

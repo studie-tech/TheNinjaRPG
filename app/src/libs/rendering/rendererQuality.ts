@@ -1,8 +1,10 @@
 import {
+  type AdaptiveDetail,
   baseRenderResolution,
   createRenderQualityGovernor,
   INITIAL_HEALTHY_WINDOWS,
   initialRenderQualityLevel,
+  MAX_RENDER_RESOLUTION,
   matchingQualityLevel,
   publishRenderQualityStatus,
   type QualityLevel,
@@ -15,12 +17,24 @@ import {
   readRenderQuality,
   readVisualEffects,
   readVisualSettingsKey,
+  readWorldDetailChoices,
   subscribeChosenVisualEffects,
   subscribeRenderQuality,
   subscribeVisualEffects,
+  subscribeWorldDetails,
   type VisualEffect,
   visualSettingsKey,
+  type WorldDetails,
+  worldDetails,
 } from "@/libs/visualEffects";
+
+const resolutionLimits: Record<WorldDetails["resolution"], number> = {
+  half: 0.5,
+  threeQuarter: 0.75,
+  standard: 1,
+  sharp: 1.5,
+  native: MAX_RENDER_RESOLUTION,
+};
 
 /** Share measured quality, player choices and session history across rendering engines. */
 export const createRendererQuality = (options: {
@@ -28,6 +42,7 @@ export const createRendererQuality = (options: {
   renderer: { width: number; height: number; resolution: number };
   telemetry: Pick<ReturnType<typeof observeRenderer>, "quality" | "isSoftware">;
   isScene: boolean;
+  adaptWorldDetail?: boolean;
   resolution?: number;
   isPaused: () => boolean;
   isVisible: () => boolean;
@@ -39,15 +54,29 @@ export const createRendererQuality = (options: {
     disposed = false;
   const cleanups = new Set<() => void>();
   const isTouch = matchMedia("(pointer: coarse)").matches;
-  const baseResolution = (width: number, height: number) =>
-    options.resolution ??
-    baseRenderResolution({
-      quality: isScene ? quality : "high",
-      width,
-      height,
-      devicePixelRatio: window.devicePixelRatio || 1,
-      isTouch,
-    });
+  const choices = readWorldDetailChoices();
+  const constrained =
+    telemetry.isSoftware ||
+    ((navigator as { deviceMemory?: number }).deviceMemory ?? Infinity) <= 2 ||
+    navigator.hardwareConcurrency <= 2;
+  let detail = worldDetails(quality, choices, constrained);
+  const usesWorldResolution = isScene || options.surface === "sector-preview";
+  const baseResolution = (width: number, height: number) => {
+    if (options.resolution !== undefined) return options.resolution;
+    const devicePixelRatio = window.devicePixelRatio || 1;
+    const density =
+      usesWorldResolution && choices.resolution
+        ? Math.min(devicePixelRatio, resolutionLimits[choices.resolution])
+        : baseRenderResolution({
+            quality: usesWorldResolution ? quality : "high",
+            width,
+            height,
+            devicePixelRatio,
+            isTouch,
+          });
+    // Collapsed mounts can be a single CSS pixel. WebGL floors each axis.
+    return Math.max(density, 1 / Math.max(1, Math.min(width, height)));
+  };
   const storedEffects = readVisualEffects();
   /** Stored preferences less the effects automatic quality has switched off. */
   const visualEffects = { ...storedEffects };
@@ -65,25 +94,40 @@ export const createRendererQuality = (options: {
     remembered?.settings === readVisualSettingsKey() ? remembered : null;
   let resolutionFloor = rejections?.resolutionFloor ?? 1;
   const ineffectiveEffects = new Set<VisualEffect>(rejections?.ineffectiveEffects);
-  const buildLadder = (base: number) =>
-    renderQualityLevels(
+  const ineffectiveDetails = new Set<AdaptiveDetail>(rejections?.ineffectiveDetails);
+  const buildLadder = (base: number) => {
+    const targets = new Set<AdaptiveDetail>();
+    if (options.adaptWorldDetail && !constrained) {
+      if (
+        !choices.scenery ||
+        !choices.materials ||
+        !choices.contacts ||
+        (options.surface === "travel" && !choices.sky)
+      )
+        targets.add("environment");
+      if (!choices.models) targets.add("models");
+      for (const target of ineffectiveDetails) targets.delete(target);
+    }
+    return renderQualityLevels(
       base,
       storedEffects,
       new Set([...chosenEffects, ...ineffectiveEffects]),
-      resolutionFloor,
+      choices.resolution ? base : resolutionFloor,
+      targets,
     );
+  };
   let ladder = adapts()
     ? buildLadder(baseResolution(renderer.width, renderer.height))
     : [];
   const governor = createRenderQualityGovernor({
-    level: remembered
-      ? matchingQualityLevel(ladder, remembered.level)
+    level: rejections
+      ? matchingQualityLevel(ladder, rejections.level)
       : initialRenderQualityLevel(ladder, {
           software: telemetry.isSoftware,
           memory: (navigator as { deviceMemory?: number }).deviceMemory,
           cores: navigator.hardwareConcurrency,
         }),
-    patience: remembered?.patience ?? INITIAL_HEALTHY_WINDOWS,
+    patience: rejections?.patience ?? INITIAL_HEALTHY_WINDOWS,
   });
   const qualityOwner = {};
   /** Removes the step the governor just undid from this surface's ladder. */
@@ -92,6 +136,8 @@ export const createRendererQuality = (options: {
       undone = ladder[governor.level + 1];
     if (!kept || !undone) return;
     if (undone.resolution < kept.resolution) resolutionFloor = kept.resolution;
+    for (const target of undone.reduced ?? [])
+      if (!kept.reduced?.includes(target)) ineffectiveDetails.add(target);
     for (const effect of undone.disabled)
       if (!kept.disabled.includes(effect)) ineffectiveEffects.add(effect);
   };
@@ -99,6 +145,7 @@ export const createRendererQuality = (options: {
   const forgetRejectedSteps = () => {
     resolutionFloor = 1;
     ineffectiveEffects.clear();
+    ineffectiveDetails.clear();
   };
   /**
    * Applies the quality level for this size and preference. A changed ladder (a resize, a
@@ -128,10 +175,15 @@ export const createRendererQuality = (options: {
         patience: governor.patience,
         resolutionFloor,
         ineffectiveEffects: [...ineffectiveEffects],
+        ineffectiveDetails: [...ineffectiveDetails],
         // The settings this renderer measured under, even if storage has changed since.
-        settings: visualSettingsKey(quality, storedEffects, chosenEffects),
+        settings: visualSettingsKey(quality, storedEffects, chosenEffects, choices),
       });
     }
+    const limited = quality === "auto" && constrained;
+    const isDetailReduced = limited || !!level.reduced?.includes("environment");
+    const isModelReduced = limited || !!level.reduced?.includes("models");
+    detail = worldDetails(quality, choices, isDetailReduced, isModelReduced);
     for (const effect of Object.keys(storedEffects) as VisualEffect[])
       visualEffects[effect] = storedEffects[effect] && !level.disabled.includes(effect);
     if (
@@ -144,13 +196,19 @@ export const createRendererQuality = (options: {
     telemetry.quality({
       quality,
       quality_level: adapts() ? governor.level : 0,
-      quality_effects: level.disabled.join(",") || "none",
+      quality_effects:
+        [...level.disabled, ...(level.reduced ?? [])].join(",") || "none",
     });
     if (isScene)
       publishRenderQualityStatus(
         qualityOwner,
         options.isVisible() && !disposed
-          ? { isResolutionReduced: level.resolution < base, disabled: level.disabled }
+          ? {
+              isDetailReduced,
+              isModelReduced,
+              isResolutionReduced: level.resolution < base,
+              disabled: level.disabled,
+            }
           : null,
       );
     options.invalidate();
@@ -172,6 +230,13 @@ export const createRendererQuality = (options: {
     }),
   );
   cleanups.add(
+    subscribeWorldDetails((patch) => {
+      Object.assign(choices, patch);
+      forgetRejectedSteps();
+      updateQuality();
+    }),
+  );
+  cleanups.add(
     subscribeRenderQuality((next) => {
       if (next === quality) return;
       quality = next;
@@ -180,15 +245,24 @@ export const createRendererQuality = (options: {
     }),
   );
   return {
+    isConstrained: constrained,
     visualEffects,
+    get detail() {
+      return detail;
+    },
     get mode() {
       return quality;
     },
     update: updateQuality,
     /** Only continuous presentation intervals measure whether a quality step bought speed. */
-    sample: (interval: number, expected: number, fullRate: boolean) => {
+    sample: (
+      interval: number,
+      expected: number,
+      fullRate: boolean,
+      submittedTriangles?: number,
+    ) => {
       if (disposed || !adapts()) return;
-      const step = governor.sample(interval, expected, fullRate);
+      const step = governor.sample(interval, expected, fullRate, submittedTriangles);
       if (step === "rejected") keepRejectedStep();
       if (step) updateQuality(false);
     },

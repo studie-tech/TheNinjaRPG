@@ -45,11 +45,11 @@ it("keeps a phone ribbon clear of fighters and measures text only when its layou
     [{ kind: "strike", name: "Ninja", detail: "Slash", side: "left" }],
     0,
   );
-  presentation.animate(200, true, 320, 400, 48, [{ top: 50, bottom: 150 }]);
+  presentation.animate(200, true, 320, 400, 48, [{ top: 50, bottom: 150 }], 64);
   expect(ribbon.style.top).toBe("256px");
-  presentation.animate(225, true, 320, 400, 48);
+  presentation.animate(225, true, 320, 400, 48, [], 64);
   expect(ribbon.style.top).toBe("256px");
-  presentation.animate(250, true, 320, 400, 48, [{ top: 250, bottom: 350 }]);
+  presentation.animate(250, true, 320, 400, 48, [{ top: 250, bottom: 350 }], 64);
   expect(ribbon.style.top).toBe("48px");
   expect(measure).toHaveBeenCalledTimes(1);
   presentation.animate(300, true, 390, 400, 48);
@@ -99,21 +99,72 @@ it("uses the clear space between fighters when both edge positions cover them", 
     [{ kind: "strike", name: "Ninja", detail: "Fireball", side: "left" }],
     0,
   );
-  presentation.animate(200, true, 651, 434, 44, [
-    { top: 80, bottom: 130 },
-    { top: 258, bottom: 305 },
-  ]);
+  presentation.animate(
+    200,
+    true,
+    651,
+    434,
+    44,
+    [
+      { top: 80, bottom: 130 },
+      { top: 258, bottom: 305 },
+    ],
+    64,
+  );
   expect(parseFloat(ribbon.style.top)).toBeGreaterThanOrEqual(130);
   expect(parseFloat(ribbon.style.top) + 86).toBeLessThanOrEqual(258);
   presentation.show(
     [{ kind: "knockout", name: "Ninja", detail: "K.O.", side: "left" }],
     300,
   );
-  presentation.animate(450, true, 651, 434, 44, [
-    { top: 160, bottom: 225 },
-    { top: 258, bottom: 305 },
-  ]);
+  presentation.animate(
+    450,
+    true,
+    651,
+    434,
+    44,
+    [
+      { top: 160, bottom: 225 },
+      { top: 258, bottom: 305 },
+    ],
+    64,
+  );
   expect(ribbon.textContent).toContain("K.O. · Ninja");
   expect(parseFloat(ribbon.style.top) + 86).toBeLessThanOrEqual(160);
+  presentation.dispose();
+});
+
+it("fits a live knockout below the feet while damage is floating above the fighters", () => {
+  const overlay = document.createElement("div");
+  const presentation = createWorldCombatPresentation(overlay);
+  const ribbon = overlay.querySelector<HTMLElement>("[data-combat-announcement]")!;
+  Object.defineProperty(ribbon, "offsetHeight", { value: 84 });
+  presentation.show(
+    [{ kind: "knockout", name: "Fighter", detail: "K.O.", side: "left" }],
+    0,
+  );
+  presentation.animate(40, false, 960, 415, 0, [
+    { top: 26, bottom: 112 },
+    { top: 91, bottom: 295 },
+  ]);
+  expect(parseFloat(ribbon.style.top)).toBeGreaterThanOrEqual(295);
+  expect(parseFloat(ribbon.style.top) + 84).toBeLessThan(415);
+  presentation.dispose();
+});
+
+it("keeps a short field readable and restores the full announcement on resize", () => {
+  const overlay = document.createElement("div");
+  const presentation = createWorldCombatPresentation(overlay);
+  const ribbon = overlay.querySelector<HTMLElement>("[data-combat-announcement]")!;
+  presentation.show(
+    [{ kind: "strike", name: "Fighter", detail: "Punch", side: "left" }],
+    0,
+  );
+  presentation.animate(10, false, 354, 150);
+  expect(ribbon.firstElementChild?.textContent).toBe("Punch · Fighter");
+  expect(ribbon.children[1]).toHaveProperty("style.display", "none");
+  presentation.animate(20, false, 354, 390);
+  expect(ribbon.firstElementChild?.textContent).toBe("Fighter");
+  expect(ribbon.children[1]).toHaveProperty("style.display", "-webkit-box");
   presentation.dispose();
 });

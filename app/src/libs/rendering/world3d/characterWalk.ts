@@ -4,10 +4,12 @@ import type { TravelGait } from "@/libs/rendering/world3d/humanMotion";
 import type { CharacterBody } from "@/validators/characterSprites";
 
 // Ground travel per cycle, measured between consecutive plants of the same foot.
-const strides = {
+export const humanStrideLengths = {
   male: { walk: 1.37244, jog: 2.69911, sprint: 3.40044 },
   female: { walk: 1.31205, jog: 2.58034, sprint: 3.25081 },
 };
+export type StrideLengths = Record<TravelGait, number>;
+export const MAX_STRIDE_CYCLES_PER_SECOND = 2.4;
 export type TravelStride = {
   gait: TravelGait;
   blend?: { gait: TravelGait; weight: number };
@@ -47,12 +49,16 @@ export const characterWalkCycles = (
   seconds = Infinity,
   body?: CharacterBody,
   { gait, blend }: TravelStride = walk,
+  lengths: StrideLengths | undefined = body && humanStrideLengths[body],
 ) => {
   if (scale <= 0) return 0;
-  let length = body ? strides[body][gait] : 1.54;
-  if (body && blend)
-    length = MathUtils.lerp(length, strides[body][blend.gait], blend.weight);
-  return Math.min(distance / (length * scale), 2.4 * Math.max(0, seconds));
+  let length = lengths?.[gait] ?? 1.54;
+  if (lengths && blend)
+    length = MathUtils.lerp(length, lengths[blend.gait], blend.weight);
+  return Math.min(
+    distance / (length * scale),
+    MAX_STRIDE_CYCLES_PER_SECOND * Math.max(0, seconds),
+  );
 };
 
 /** Follow the shortest arc, including turns across the ±π seam and interrupted turns. */
@@ -155,27 +161,27 @@ export const createTravelSteering = () => {
   };
 };
 
-/** Blend the displayed skeleton, including secondary cloth joints, across short travel starts and stops. */
+/** Blend the displayed skeleton, including secondary cloth joints, when the movement or action changes. */
 export const createTravelPose = () => {
-  let walking: boolean | undefined;
+  let previous: string | boolean | undefined;
   let transition: ReturnType<typeof capturePose> | undefined;
   return (
     root: Object3D,
-    walk: boolean,
+    state: string | boolean,
     now: number,
     reduced: boolean,
     sample: () => boolean,
     blendMs = 90,
   ) => {
     const next =
-      !reduced && walking !== undefined && walking !== walk
+      !reduced && previous !== undefined && previous !== state
         ? capturePose(root, now, blendMs)
         : undefined;
     // The mixer skips unchanged tracks. Restore the exact sample before it advances.
     transition?.restore();
     if (reduced) transition = undefined;
     if (sample()) {
-      walking = walk;
+      previous = state;
       if (next) transition = next;
     }
     if (transition && !transition.apply(now)) transition = undefined;

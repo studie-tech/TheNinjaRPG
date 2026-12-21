@@ -13,21 +13,32 @@ import {
   MAX_FRAME_RATE,
   renderingFrames,
 } from "@/libs/rendering/frameLoop";
+import { reportRendererFailure } from "@/libs/rendering/telemetry";
 import { characterModelYaw } from "@/libs/rendering/world3d/characterAnimation";
 import { loadCharacterModelAppearance } from "@/libs/rendering/world3d/characterAppearance";
+import { characterModelDetail } from "@/libs/rendering/world3d/characterDetail";
 import { sampleCharacterEquipment } from "@/libs/rendering/world3d/characterEquipment";
 import { sampleCharacterFlames } from "@/libs/rendering/world3d/characterFlames";
+import { characterRig, hasFittedBody } from "@/libs/rendering/world3d/characterRig";
 import { sampleCharacterEyes } from "@/libs/rendering/world3d/characterShading";
 import type { CharacterModelSources } from "@/libs/rendering/world3d/modelProfile";
 import { createWorldScene } from "@/libs/rendering/world3d/scene";
 import { createWorldShadowBounds } from "@/libs/rendering/world3d/shadowBounds";
-import type { CharacterModelProfile } from "@/validators/characterModel";
+import type {
+  CharacterModelDetail,
+  CharacterModelProfile,
+} from "@/validators/characterModel";
 import type { CharacterPreviewInspection } from "@/validators/characterPlayground";
 import type {
   CharacterAnimationName,
   CharacterDirection,
   SpriteAppearance,
 } from "@/validators/characterSprites";
+
+type PreviewActor = Pick<
+  Awaited<ReturnType<typeof loadCharacterModelAppearance>>,
+  "root" | "clip" | "skeleton" | "dispose"
+> & { sampleGarment?: (time?: number, framing?: boolean) => void };
 
 /** An on-demand portrait keeps the visible actor until its replacement has finished loading. */
 export const createCharacterModelPreviewScene = async (options: {
@@ -46,7 +57,8 @@ export const createCharacterModelPreviewScene = async (options: {
   let direction: CharacterDirection = 2;
   let shown:
     | {
-        actor: Awaited<ReturnType<typeof loadCharacterModelAppearance>>;
+        actor: PreviewActor;
+        detail: CharacterModelDetail;
         mixer: AnimationMixer;
         action: AnimationAction;
         animation: CharacterAnimationName;
@@ -55,10 +67,16 @@ export const createCharacterModelPreviewScene = async (options: {
         head?: { joint: Bone; offset: number };
       }
     | undefined;
+  type Selection = {
+    appearance: SpriteAppearance;
+    animation: CharacterAnimationName;
+    focus: "body" | "head";
+    detail: CharacterModelDetail;
+  };
+  let selection: Selection | undefined;
   let pending: AbortController | undefined;
   let last = 0,
-    elapsed = 0,
-    request = 0;
+    elapsed = 0;
   let disposed = false;
   let settleTimer: ReturnType<typeof setTimeout> | undefined;
   let unsubscribeFrame: (() => void) | undefined,
@@ -114,6 +132,7 @@ export const createCharacterModelPreviewScene = async (options: {
       // Inspection can sample backwards after a clamped fall reached its final pose.
       shown.action.paused = false;
       shown.mixer.setTime(time);
+      shown.actor.sampleGarment?.(shown.action.time);
       sampleCharacterEquipment(shown.actor.root, shown.mixer, shown.actor.clip, time);
       sampleCharacterEyes(shown.actor.root, shown.animation, time);
       sampleCharacterFlames(
@@ -177,7 +196,7 @@ export const createCharacterModelPreviewScene = async (options: {
     if (disposed) return;
     disposed = true;
     clearTimeout(settleTimer);
-    request++;
+    selection = undefined;
     pending?.abort();
     releaseShown();
     unsubscribeFrame?.();
@@ -187,40 +206,80 @@ export const createCharacterModelPreviewScene = async (options: {
     options.signal.removeEventListener("abort", dispose);
     game.dispose();
   };
-  game.setOnChange(() => {
-    game.setShadows(effects.shadows);
-    invalidate();
-  });
   motion.addEventListener("change", invalidate);
   document.addEventListener("visibilitychange", invalidate);
   options.signal.addEventListener("abort", dispose, { once: true });
-  return {
-    dispose,
-    /** Preview the same verified native appearance as gameplay and report its motion duration. */
-    show: async (
-      appearance: SpriteAppearance,
-      animation: CharacterAnimationName,
-      focus: "body" | "head" = "body",
-    ) => {
-      const id = ++request;
-      holdMotion();
-      pending?.abort();
+  // Portraits use a 4:5 canvas. A head crop occupies 31.5% of standing
+  // height, so size its mesh by the equivalent full-body projection.
+  const projectedDetail = (
+    focus: Selection["focus"],
+    previous?: CharacterModelDetail,
+  ) =>
+    characterModelDetail(
+      (options.mount.clientWidth * 1.25 * game.modelPixelRatio) /
+        (focus === "head" ? 0.315 : 1),
+      previous,
+      game.detail.models,
+    );
+  const load = async (target: Selection, changingDetail = false) => {
+    const { appearance, animation, focus } = target;
+    // Keep an initial show() promise alive if a new size or device limit
+    // supersedes its network request while the media is being decoded.
+    while (!disposed && selection === target) {
+      const detail = target.detail;
+      if (changingDetail && shown?.detail === detail) return;
       const controller = new AbortController();
       pending = controller;
-      let candidate:
-        | Awaited<ReturnType<typeof loadCharacterModelAppearance>>
-        | undefined;
+      let candidate: PreviewActor | undefined;
       try {
-        const actor = await loadCharacterModelAppearance(
+        const profiles = options.getDrafts?.();
+        let actor: PreviewActor | undefined;
+        if (
+          !profiles?.size &&
+          (animation === "stand" ||
+            animation === "idle" ||
+            animation === "walk" ||
+            animation === "combat" ||
+            animation === "die" ||
+            animation === "punch" ||
+            animation === "block" ||
+            animation === "spellcast" ||
+            animation === "slash" ||
+            animation === "thrust" ||
+            animation === "throw" ||
+            animation === "hurt") &&
+          hasFittedBody(appearance) &&
+          characterRig() === "field"
+        ) {
+          try {
+            const { loadFittedPortrait } = await import(
+              "@/libs/rendering/world3d/fittedAppearance"
+            );
+            actor = await loadFittedPortrait(
+              appearance,
+              animation,
+              detail,
+              controller.signal,
+              options.sources,
+            );
+          } catch (error) {
+            if (controller.signal.aborted) continue;
+            reportRendererFailure(error, {
+              surface: "character-preview",
+              phase: "init",
+            });
+          }
+        }
+        actor ??= await loadCharacterModelAppearance(
           appearance,
           animation,
           controller.signal,
-          { sources: options.sources, profiles: options.getDrafts?.() },
+          { sources: options.sources, profiles, detail },
         );
         candidate = actor;
-        if (disposed || id !== request) {
+        if (controller.signal.aborted) {
           actor.dispose();
-          return;
+          continue;
         }
         const mixer = new AnimationMixer(actor.root);
         const action = mixer.clipAction(actor.clip);
@@ -230,7 +289,8 @@ export const createCharacterModelPreviewScene = async (options: {
         }
         action.play();
         mixer.setTime(0);
-        if (focus === "head") direction = 2;
+        actor.sampleGarment?.();
+        if (focus === "head" && !changingDetail) direction = 2;
         actor.root.rotation.y = characterModelYaw(inspection?.direction ?? direction);
         actor.root.updateMatrixWorld(true);
         const bounds =
@@ -239,7 +299,9 @@ export const createCharacterModelPreviewScene = async (options: {
             : characterPreviewBounds(actor, mixer, action, measure);
         let head: { joint: Bone; offset: number } | undefined;
         if (focus === "head") {
-          const joint = actor.skeleton.bones.find((bone) => bone.name === "head");
+          const joint = actor.skeleton.bones.find(
+            (bone) => bone.name === "head" || bone.name === "Head",
+          );
           if (!joint) throw new Error("Character head joint is unavailable");
           joint.getWorldPosition(headCenter);
           const height = Math.max(
@@ -255,11 +317,17 @@ export const createCharacterModelPreviewScene = async (options: {
             new Vector3().setScalar(height * 0.315),
           );
         }
+        if (changingDetail && shown) {
+          action.paused = false;
+          mixer.setTime(shown.mixer.time);
+          actor.sampleGarment?.(action.time);
+        }
         game.fit(bounds, new Vector3(0, 0.3, 5));
         game.scene.add(actor.root);
         releaseShown();
         shown = {
           actor,
+          detail,
           mixer,
           action,
           animation,
@@ -268,18 +336,59 @@ export const createCharacterModelPreviewScene = async (options: {
           framing: new Map([[inspection?.direction ?? direction, bounds]]),
         };
         candidate = undefined;
-        elapsed = 0;
+        if (!changingDetail) elapsed = 0;
         invalidate();
         return { duration: actor.clip.duration };
       } catch (error) {
         candidate?.dispose();
-        if (disposed || id !== request) return;
-        releaseShown();
-        game.invalidate();
+        if (controller.signal.aborted) continue;
+        if (!changingDetail) {
+          selection = undefined;
+          releaseShown();
+          game.invalidate();
+        }
         throw error;
       } finally {
         if (pending === controller) pending = undefined;
       }
+    }
+  };
+  game.setOnChange(() => {
+    game.setShadows(effects.shadows);
+    if (selection) {
+      const detail = projectedDetail(selection.focus, selection.detail);
+      if (selection.detail !== detail) {
+        selection.detail = detail;
+        if (pending) pending.abort();
+        else {
+          // A failed optional replacement keeps the last working portrait.
+          void load(selection, true).catch((error: unknown) =>
+            reportRendererFailure(error, {
+              surface: "character-preview",
+              phase: "init",
+            }),
+          );
+        }
+      }
+    }
+    invalidate();
+  });
+  return {
+    dispose,
+    /** Preview the same verified native appearance as gameplay and report its motion duration. */
+    show: async (
+      appearance: SpriteAppearance,
+      animation: CharacterAnimationName,
+      focus: "body" | "head" = "body",
+    ) => {
+      const detail = projectedDetail(
+        focus,
+        selection?.focus === focus ? selection.detail : undefined,
+      );
+      selection = { appearance, animation, focus, detail };
+      pending?.abort();
+      holdMotion();
+      return load(selection);
     },
     setInspection: (next?: CharacterPreviewInspection) => {
       inspection = next;
@@ -320,10 +429,7 @@ const portraitCrownLift = (
 
 /** Fit the complete motion once per inspected facing; cheap bone bounds retain eight-weight garments and long rigid gear. */
 const characterPreviewBounds = (
-  actor: Pick<
-    Awaited<ReturnType<typeof loadCharacterModelAppearance>>,
-    "root" | "clip"
-  >,
+  actor: Pick<PreviewActor, "root" | "clip" | "sampleGarment">,
   mixer: AnimationMixer,
   action: AnimationAction,
   measure: ReturnType<typeof createWorldShadowBounds>,
@@ -331,30 +437,38 @@ const characterPreviewBounds = (
   const bounds = new Box3(),
     at = mixer.time,
     { loop, repetitions, clampWhenFinished } = action,
-    intervals = Math.ceil(actor.clip.duration * 30),
-    times = new Set([
-      ...Array.from(
-        { length: intervals + 1 },
-        (_, i) => (i / intervals) * actor.clip.duration,
-      ),
-      ...actor.clip.tracks.flatMap((track) => Array.from(track.times)),
-    ]);
+    times = new Set([0, actor.clip.duration]);
+  for (const track of actor.clip.tracks) {
+    for (const time of track.times) times.add(time);
+  }
   try {
     action.setLoop(LoopOnce, 1);
     action.clampWhenFinished = true;
-    for (const time of [...times].sort((a, b) => a - b)) {
+    const sample = (time: number) => {
       action.enabled = true;
       action.paused = false;
       mixer.setTime(time);
+      actor.sampleGarment?.(time, true);
       sampleCharacterEquipment(actor.root, mixer, actor.clip, time);
       actor.root.updateMatrixWorld(true);
       bounds.union(measure(actor.root));
+    };
+    // Preserve every authored key. Fill only sparse gaps, allowing for Float32
+    // rounding of the 30 Hz timestamps shared by the skeleton tracks.
+    let previous = 0;
+    for (const time of [...times].sort((a, b) => a - b)) {
+      const gap = time - previous;
+      const intervals = Math.ceil(gap * 30 - 0.0001);
+      for (let i = 1; i < intervals; i++) sample(previous + (i * gap) / intervals);
+      sample(time);
+      previous = time;
     }
   } finally {
     action.reset().setLoop(loop, repetitions);
     action.clampWhenFinished = clampWhenFinished;
     action.play();
     mixer.setTime(at);
+    actor.sampleGarment?.(action.time);
     sampleCharacterEquipment(actor.root, mixer, actor.clip, action.time);
     actor.root.updateMatrixWorld(true);
   }

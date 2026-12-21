@@ -1,6 +1,7 @@
 import animationReferences from "@/drizzle/data/characterModels/animations.json";
 import indexReference from "@/drizzle/data/characterModels/index.json";
 import locomotion from "@/drizzle/data/characterModels/locomotion.json";
+import environment from "@/drizzle/data/worldEnvironment.json";
 import { resolveSpriteAppearance } from "@/libs/characterSprites/appearance";
 import { readCharacterMediaJson } from "@/libs/characterSprites/media";
 import {
@@ -10,6 +11,7 @@ import {
 import glyphs from "@/libs/rendering/world3d/combatGlyphs.json";
 import { fittedModelReferences } from "@/libs/rendering/world3d/fittedModelReferences";
 import scenery from "@/libs/rendering/world3d/scenery.json";
+import terrainSurface from "@/libs/rendering/world3d/terrainSurface.json";
 import { towerDefenseEnemyLooks } from "@/libs/rendering/world3d/towerDefenseActors";
 import models from "@/libs/rendering/world3d/towerDefenseModels.json";
 import type { CharacterManifestReference } from "@/validators/characterManifest";
@@ -22,7 +24,12 @@ import {
 /** Snapshot native models and every declared dependency used by standalone characters, effects and seeded ground. */
 export const collectShurikenSiegeMedia = async (read = readCharacterMediaJson) => {
   const signal = new AbortController().signal,
-    media = new Set<string>([indexReference.url, glyphs.media.url]),
+    media = new Set<string>([
+      indexReference.url,
+      glyphs.media.url,
+      environment.url,
+      terrainSurface.url,
+    ]),
     index = characterModelIndexValidator.parse(
       await read(indexReference.url, signal, indexReference),
     ),

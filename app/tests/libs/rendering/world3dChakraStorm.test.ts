@@ -11,8 +11,9 @@ import {
 } from "three";
 import type { GLTF } from "three/addons/loaders/GLTFLoader.js";
 import { CS_STAGES } from "@/libs/chakraStorm/content";
-import { createCsRun } from "@/libs/chakraStorm/sim";
+import { createCsRun, stepCs } from "@/libs/chakraStorm/sim";
 import { chakraStormSun } from "@/libs/rendering/chakraStormPresentation";
+import { createChakraStormActors } from "@/libs/rendering/world3d/chakraStormActors";
 import { createChakraStormEffects } from "@/libs/rendering/world3d/chakraStormEffects";
 import {
   chakraStormPickupLook,
@@ -21,10 +22,14 @@ import {
 import references from "@/libs/rendering/world3d/chakraStormModels.json";
 import {
   CHAKRA_STORM_UNIT,
+  createChakraStormTerrain,
   prepareChakraStormTerrain,
 } from "@/libs/rendering/world3d/chakraStormTerrain";
+import * as motionCrowds from "@/libs/rendering/world3d/characterMotionCrowds";
 import { createWorldModelInstances } from "@/libs/rendering/world3d/modelInstances";
 import * as media from "@/libs/rendering/world3d/modelMedia";
+import * as scenery from "@/libs/rendering/world3d/scenery";
+import { createTreeTrunks } from "@/libs/rendering/world3d/treeTrunks";
 
 const cleanups: (() => void)[] = [];
 afterEach(() => {
@@ -35,6 +40,47 @@ const point = (x: number, y: number, above = 0, target = new Vector3()) =>
   target.set(x * 1.5, above, -y * 1.5);
 
 describe("native scouting ground and equipment", () => {
+  it("applies the ground-cover cutoff to decoration while retaining every solid in both passes", async () => {
+    const layer = () => ({
+      container: new Group(),
+      lanterns: [],
+      trunks: createTreeTrunks(new Vector3()),
+      dispose: vi.fn(),
+      updateCulling: vi.fn(),
+      missingAssets: 0,
+    });
+    const plants = layer(),
+      cover = layer();
+    const load = vi
+      .spyOn(scenery, "createWorldScenery")
+      .mockResolvedValueOnce(plants)
+      .mockResolvedValueOnce(cover);
+    const owner = new AbortController();
+    const field = await createChakraStormTerrain("native", "akikaze", owner.signal);
+    cleanups.push(field.dispose);
+    const ambient = load.mock.calls[0]?.[0] ?? [],
+      solids = load.mock.calls[1]?.[0] ?? [];
+    expect(ambient.length).toBeGreaterThan(0);
+    expect(ambient.every((item) => !item.id.startsWith("block:"))).toBeTrue();
+    expect(solids.length).toBeGreaterThan(0);
+    expect(solids.every((item) => item.id.startsWith("block:"))).toBeTrue();
+    const camera = new OrthographicCamera(),
+      shadow = new OrthographicCamera();
+    field.updateCulling(camera, shadow, 20, 164);
+    expect(plants.updateCulling).toHaveBeenCalledWith(camera, shadow, 20, 164);
+    expect(cover.updateCulling).toHaveBeenCalledWith(camera, shadow);
+    owner.abort();
+    expect(cover.dispose).toHaveBeenCalledTimes(1);
+    expect(plants.dispose).toHaveBeenCalledTimes(1);
+    const failedCover = { ...layer(), missingAssets: 1 },
+      ready = layer();
+    load.mockResolvedValueOnce(ready).mockResolvedValueOnce(failedCover);
+    await expect(
+      createChakraStormTerrain("native", "akikaze", new AbortController().signal),
+    ).rejects.toThrow("scenery is unavailable");
+    expect(failedCover.dispose).toHaveBeenCalledTimes(1);
+    expect(ready.dispose).toHaveBeenCalledTimes(1);
+  });
   it("retains each region's actual solid obstacles and isotropic simulation coordinates", () => {
     for (const stage of CS_STAGES) {
       const state = createCsRun("native", { ...createCsRun("native").config, stage }),
@@ -106,6 +152,11 @@ describe("native scouting ground and equipment", () => {
         geometry = new BoxGeometry(0.5, 1, 0.3),
         release = vi.fn();
       geometry.name = id;
+      if (id === "shuriken")
+        geometry.userData.flight = [
+          [0, 1, 2],
+          [0, 1, 2, 1, 3, 2],
+        ];
       geometries.push(geometry);
       releases.push(release);
       scene.add(new Mesh(geometry, new MeshStandardMaterial()));
@@ -149,6 +200,44 @@ describe("native scouting ground and equipment", () => {
     const buffer = energy?.instanceMatrix.array;
     model.render(state, 0.75, 100, false, point, state.hero);
     expect(energy?.instanceMatrix.array).toBe(buffer);
+    expect(energy?.geometry.getAttribute("position").count).toBe(42);
+    expect(energy?.geometry.getIndex()?.count).toBe(240);
+    const camera = new OrthographicCamera(-3, 3, 3, -3, 0.1, 100);
+    camera.position.set(0, 0, 10);
+    camera.lookAt(0, 0, 0);
+    camera.updateMatrixWorld(true);
+    model.render(state, 0, 0, false, point, state.hero, 9, camera);
+    expect(blue?.count).toBe(state.orbs.filter((o) => o.x <= 2).length);
+    expect(energy?.count).toBe(state.projectiles.filter((o) => o.x <= 2).length);
+    // Keep an object whose centre is outside but whose left edge is visible.
+    const first = { ...state.projectiles[0]!, kind: "shuriken" as const };
+    state.projectiles = Array.from({ length: 64 }, (_, i) => ({
+      ...first,
+      id: i,
+      x: i === 1 ? 10 : 2.1,
+    }));
+    const findStars = () =>
+      model.container.children
+        .flatMap((group) => group.children)
+        .find(
+          (mesh): mesh is InstancedMesh =>
+            mesh instanceof InstancedMesh && mesh.geometry.name === "shuriken",
+        );
+    model.render(state, 0, 0, false, point, state.hero, 9, camera);
+    const stars = findStars();
+    expect(stars?.count).toBe(63);
+    expect(stars?.geometry.drawRange).toEqual({ start: 0, count: 3 });
+    state.projectiles[0]!.awakened = true;
+    model.render(state, 0, 0, false, point, state.hero, 9, camera);
+    expect(stars?.geometry.drawRange).toEqual({ start: 3, count: 6 });
+    model.render(state, 0, 0, false, point, state.hero, 30, camera);
+    expect(stars?.geometry.drawRange).toEqual({ start: 9, count: 36 });
+    expect(geometries.find((g) => g.name === "shuriken")?.index?.count).toBe(36);
+    camera.position.x = 15;
+    camera.updateMatrixWorld(true);
+    model.render(state, 0, 0, false, point, state.hero, 9, camera);
+    expect(stars?.count).toBe(1);
+    expect(stars?.geometry.drawRange).toEqual({ start: 0, count: 3 });
     owner.abort();
     model.dispose();
     for (const release of releases) expect(release).toHaveBeenCalledTimes(1);
@@ -224,4 +313,54 @@ describe("native scouting ground and equipment", () => {
       chakraStormSun([0.2, 0.8], 2400, true),
     );
   });
+});
+
+it("keeps nearby raiders, elites and bosses at scene detail and finishes the fall before cleanup", async () => {
+  const add = vi.fn(),
+    setBackgroundDetail = vi.fn(async () => {});
+  vi.spyOn(motionCrowds, "createCharacterMotionCrowds").mockResolvedValue({
+    container: new Group(),
+    add,
+    begin: vi.fn(),
+    commit: vi.fn(),
+    contact: () => undefined,
+    duration: () => 1.467,
+    dispose: vi.fn(),
+    setDetail: vi.fn(),
+    setBackgroundDetail,
+  });
+  const state = createCsRun("wave");
+  stepCs(state);
+  const sample = state.enemies[0]!;
+  state.enemies = Array.from({ length: 20 }, (_, i) => ({
+    ...sample,
+    id: i + 1,
+    kind: i === 2 ? ("boss" as const) : ("grunt" as const),
+    elite: i === 1,
+    x: i === 0 ? 1 : 6,
+    y: 0,
+  }));
+  const owner = new AbortController(),
+    actors = await createChakraStormActors("horizon", owner.signal),
+    camera = new OrthographicCamera(-12, 12, 12, -12, 0.1, 100);
+  cleanups.push(actors.dispose);
+  const frame = (now: number) => {
+    add.mockClear();
+    actors.sync(state, 0.05, now);
+    actors.render(state, now, false, point, camera, 100);
+  };
+  frame(100);
+  expect(setBackgroundDetail).toHaveBeenCalledWith(0, "medium");
+  for (const i of [0, 1, 2]) expect(add.mock.calls[i]?.[5].background).toBeFalse();
+  expect(add.mock.calls[3]?.[5].background).toBeTrue();
+  state.enemies.length = 0;
+  frame(200);
+  frame(1670);
+  expect(add).toHaveBeenCalledTimes(20);
+  expect(add.mock.calls[0]?.[2]).toBe("die");
+  expect(add.mock.calls[0]?.[3]).toBeGreaterThanOrEqual(1.467);
+  expect(add.mock.calls[0]?.[4]).toBeFalse();
+  frame(1800);
+  expect(actors.records.size).toBe(0);
+  expect(add).not.toHaveBeenCalled();
 });

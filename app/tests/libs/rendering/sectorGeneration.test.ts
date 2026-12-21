@@ -21,7 +21,10 @@ import { sectorMap } from "../../setup/sectorMap";
 
 const library: WindowRequest["library"] = {
   version: "library-1",
-  terrains: new Map([["ocean", BUILTIN_TERRAINS_BY_KEY.get("ocean")!]]),
+  terrains: new Map([
+    ["ocean", BUILTIN_TERRAINS_BY_KEY.get("ocean")!],
+    ["ice", BUILTIN_TERRAINS_BY_KEY.get("ice")!],
+  ]),
   decorations: new Map(),
   mapAssets: [],
 };
@@ -161,6 +164,49 @@ describe("sector generation", () => {
 });
 
 describe("sector generation worker", () => {
+  it("sends only terrain tile values for the 3D scene, including on return crossings", async () => {
+    const { worker, posted } = workerFixture();
+    const generator = createSectorGenerator(
+      createSectorWorkerTransport(() => worker, vi.fn()),
+    );
+    const first = windowRequest([10, 11, 12]);
+    first.entries[2]!.source.map = sectorMap(
+      12,
+      12,
+      () => ({ terrain: "ice", battleBiome: "ice" }),
+      { sector: 12 },
+    );
+    const crossed = windowRequest([8, 10, 11]);
+    const read = (window: WindowRequest) =>
+      generator.tiles({ window: window.key, sector: 11 });
+    await generator.window(first);
+    const expected = (await generator.sector(sectorRequest(first, 11))).tiles;
+    const original = await read(first);
+    expect(posted.at(-1)).toEqual({
+      id: expect.any(Number),
+      type: "tiles",
+      request: { window: first.key, sector: 11 },
+    });
+    expect(original).toEqual(expected);
+    // Dropping the eastern ice shelf deepens and thaws the retained sector's water.
+    await generator.window(crossed);
+    const changed = await read(crossed);
+    expect(original.frozen).toContain(true);
+    expect(changed.frozen).not.toContain(true);
+    expect(changed.terrace).not.toEqual(expected.terrace);
+    expect(changed).toEqual((await generator.sector(sectorRequest(crossed, 11))).tiles);
+    expect(await read(first)).toEqual(expected);
+    expect(original).toEqual(expected);
+  });
+
+  it("matches the light layout without a shared terrain field", async () => {
+    const generator = createSectorGenerator(null);
+    const window = { ...windowRequest([10, 11, 12]), lightLayout: true };
+    await generator.window(window);
+    const tiles = await generator.tiles({ window: window.key, sector: 11 });
+    expect(tiles).toEqual((await generator.sector(sectorRequest(window, 11))).tiles);
+  });
+
   it("matches in-process results while sending each source only once", async () => {
     const { worker, posted } = workerFixture();
     const start = vi.fn(() => worker);
@@ -247,6 +293,9 @@ describe("sector generation worker", () => {
     worker.onerror?.({ message: "lost", preventDefault: () => {} } as ErrorEvent);
     const local = createSectorGeneration();
     local.window(window);
+    expect(await generator.tiles({ window: window.key, sector: 11 })).toEqual(
+      local.sector(sectorRequest(window, 11)).tiles,
+    );
     expect(await generator.sector(sectorRequest(window, 11))).toEqual(
       local.sector(sectorRequest(window, 11)),
     );

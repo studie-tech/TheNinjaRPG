@@ -1,4 +1,4 @@
-import type { Object3D } from "three";
+import type { MeshStandardMaterial, Object3D } from "three";
 
 // The face atlas shares the same eye coordinates at every detail level.
 const eyelids = new WeakMap<Object3D, { value: number }>();
@@ -238,3 +238,180 @@ const armInk = `
     * (1. - smoothstep(.7,2.4,inkWidth)) * step(.9,-characterSurface.x);
   pigment = mix(pigment, pigment * .22 + vec3(.014,.012,.034), tattooInk);
 `;
+
+/** Resolve travel lighting per draw so a shared look keeps its preview colours. */
+export const configurePaintedClothing = (material: MeshStandardMaterial) => {
+  const sunlight = { value: false };
+  const daylight = { value: false };
+  material.onBeforeRender = (_, scene) => {
+    sunlight.value = scene.userData.characterSunlight === true;
+    daylight.value = scene.userData.characterDaylight === true;
+  };
+  material.onBeforeCompile = (shader) => {
+    shader.uniforms.characterSunlight = sunlight;
+    shader.uniforms.characterDaylight = daylight;
+    shadePaintedClothing(shader);
+  };
+};
+
+/** Preserve the painted eyes and lips when a pixel covers several atlas texels.
+ * The two rigs share facial landmarks in normalized rest space, across multiple UV islands.
+ * A broader footprint estimates the local skin tone without sharpening the mip edges. */
+export const shadePaintedClothing = (shader: {
+  vertexShader: string;
+  fragmentShader: string;
+}) => {
+  shadeOutfitLight(shader, true);
+  const point = "varying vec3 paintedPoint;\n";
+  shader.vertexShader =
+    point +
+    shader.vertexShader.replace(
+      "#include <begin_vertex>",
+      "#include <begin_vertex>\npaintedPoint = position;",
+    );
+  shader.fragmentShader =
+    "uniform bool characterSunlight; uniform bool characterDaylight;\n" +
+    point +
+    shader.fragmentShader.replace(
+      "#include <map_fragment>",
+      `#include <map_fragment>
+      #ifdef USE_MAP
+        vec2 atlasDx = dFdx(vMapUv), atlasDy = dFdy(vMapUv);
+        float footprint = length(vec2(dFdx(paintedPoint.y), dFdy(paintedPoint.y)));
+        if (footprint > .00046 && paintedPoint.z > .034 && abs(paintedPoint.x) < .032 &&
+            abs(paintedPoint.y - .913) < .045) {
+          float lid = (1. - smoothstep(.013, .023, abs(paintedPoint.y - .924)))
+              * (1. - smoothstep(.023, .032, abs(paintedPoint.x)));
+          float mouth = (1. - smoothstep(.011, .018, abs(paintedPoint.y - .891)))
+              * (1. - smoothstep(.007, .014, abs(paintedPoint.x)));
+          float weight = smoothstep(.00046, .00195, footprint)
+              * smoothstep(.034, .044, paintedPoint.z) * max(lid, mouth);
+          vec3 localTone = textureGrad(map, vMapUv, atlasDx * 2.55, atlasDy * 2.55).rgb;
+          float ink = 1. - luminance(sampledDiffuseColor.rgb) / max(.01, luminance(localTone));
+          // A warm penumbra keeps fine lip and nose shadows from turning black.
+          vec3 stroke = mix(vec3(.58,.75,.77), vec3(.83), lid);
+          diffuseColor.rgb *= 1. - stroke * weight * smoothstep(.016, mix(.34,.44,lid), ink);
+        }
+      #endif`,
+    );
+};
+
+/** Add a soft key and silhouette falloff in view space without replacing the
+ * surface's direct light, sky bounce, nearby lanterns or cast shadows. */
+const shadeOutfitLight = (shader: { fragmentShader: string }, painted = false) => {
+  shader.fragmentShader = shader.fragmentShader.replace(
+    "#include <opaque_fragment>",
+    `float facing=abs(dot(normal,normalize(vViewPosition)));
+    float edge=(1.-smoothstep(.06,.46,facing))*(1.-smoothstep(.15,.55,fwidth(facing)));
+    float key=dot(normal,vec3(-.55,.61,.57));
+    float form=smoothstep(-.28,.45,key);
+    vec3 fill=mix(vec3(.72,.67,.75),vec3(1.055,1.015,.985),form);
+    // Compress only the strong daytime key. Painted facial values need
+    // headroom in direct sun, while sky fill and emissive details stay intact.
+    #if NUM_DIR_LIGHTS > 0
+      float sun=directionalLights[0].color.r;
+      // Pick up light on grazing folds while retaining the dark outer contour.
+      // Use the shadowed direct term so the rim disappears under cover.
+      float slope=fwidth(facing);
+      float rim=smoothstep(.04,.25,facing)*(1.-smoothstep(.25,.60,facing));
+      rim*=1.-smoothstep(.12,.48,slope);
+      float day=smoothstep(1.3,3.8,sun);
+      vec3 bounce=vec3(.014,.019,.036)*smoothstep(-.26,.65,normal.y);
+      outgoingLight+=day*(rim*(.48*reflectedLight.directDiffuse+bounce)+
+          .18*reflectedLight.indirectDiffuse);
+      ${painted ? clothBounce : ""}
+      float excess=max(0.,sun-2.1);
+      outgoingLight-=(reflectedLight.directDiffuse+reflectedLight.directSpecular)
+          *(excess/(2.1+excess));
+      ${painted ? travelDaylight : ""}
+    #endif
+    outgoingLight*=mix(fill,vec3(.39,.34,.45),edge*.86);
+    #include <opaque_fragment>`,
+  );
+};
+
+const clothBounce = `
+  #if NUM_HEMI_LIGHTS > 0
+    // Sky light separates dark folds in open shade. Taper it on seams,
+    // bright surfaces and cloth already receiving direct sunlight.
+    float dye = max(diffuseColor.r, max(diffuseColor.g, diffuseColor.b));
+    float cloth = smoothstep(.001,.005,dye)*(1.-smoothstep(.024,.12,dye));
+    cloth *= 1. - smoothstep(.80,.86,paintedPoint.y);
+    float sunlit = smoothstep(.016*dye+.0001,.26*dye+.0003,luminance(reflectedLight.directDiffuse));
+    float facingSky = smoothstep(-.8,.65,normal.y);
+    vec3 sky = hemisphereLights[0].skyColor;
+    outgoingLight += vec3(.029,.024,.016)*sky*day*cloth*(1.-sunlit)*(.41+.57*facingSky+.30*form);
+    if (characterSunlight) {
+      // The sun direction and the animated normal are both in view space.
+      // Let the shadowed direct term gate the glint inside the dark contour.
+      float toward = smoothstep(.08,.57,dot(normal,directionalLights[0].direction));
+      vec3 tint = directionalLights[0].color / max(1.,sun);
+      // Moonlight grazes the raised edges of dark fabric. The sky fill
+      // follows the normal even when the direct light falls behind a roof.
+      float dusk = (1.-day)*cloth;
+      outgoingLight += dusk * (sky * (.014 + .026*form + .021*facingSky)
+          + tint * rim * (.018 + .052*toward*sunlit));
+      outgoingLight += tint * (.032 * day * cloth * rim * toward * sunlit);
+    }
+  #endif
+`;
+
+const travelDaylight = `
+  #if NUM_HEMI_LIGHTS > 0
+    if (characterDaylight && characterSunlight) {
+      // Compress only the remaining sun key. Ground fill stays steady as
+      // the surface leaves a cast shadow, preserving the sky and local lamps.
+      float strength = smoothstep(.08,.51,dye) * (1. - .68*rim);
+      vec3 direct = reflectedLight.directDiffuse * (2.1 / (2.1 + excess));
+      float wrap = .35 + .44*form + .32*facingSky;
+      // Snow reflects more of the warm key alongside its blue ambient light.
+      vec3 ground = hemisphereLights[0].groundColor;
+      float snow = smoothstep(.16,.48,ground.b - ground.r);
+      vec3 warmFill = diffuseColor.rgb * wrap *
+          (vec3(.32,.095,.023) + snow * vec3(.33,.145,0.));
+      vec3 foldLight = vec3(.042,.021,.013) * cloth * rim * (.36 + .64*facingSky);
+      outgoingLight += day * (warmFill + foldLight - strength * direct * vec3(.76,.71,.64));
+    }
+  #endif
+`;
+
+/** The green channel of the body mask follows the painted irises through each LOD. */
+export const shadeGlowingEyes = (shader: { fragmentShader: string }) => {
+  shadeOutfitLight(shader);
+  shader.fragmentShader = shader.fragmentShader.replace(
+    "#include <emissivemap_fragment>",
+    "totalEmissiveRadiance *= texture2D(emissiveMap, vEmissiveMapUv).g;",
+  );
+};
+
+/** Shadow guards have a blank face and narrow eye slits. Sample bind space so
+ * the light follows the head without extra geometry or a separate face pass. */
+export const shadeShadowFace = (shader: {
+  vertexShader: string;
+  fragmentShader: string;
+}) => {
+  shadeOutfitLight(shader);
+  const point = "varying vec3 guardPoint;\n";
+  shader.vertexShader =
+    point +
+    shader.vertexShader.replace(
+      "#include <begin_vertex>",
+      `#include <begin_vertex>
+    guardPoint = position * SHADOW_EYES.x;`,
+    );
+  shader.fragmentShader =
+    point +
+    shader.fragmentShader.replace(
+      "#include <emissivemap_fragment>",
+      `float height = guardPoint.y - SHADOW_EYES.y;
+    float front = smoothstep(5.5, 7.5, guardPoint.z);
+    float face = smoothstep(-8.2, -6.0, height) * front;
+    float lateral = abs(guardPoint.x) - SHADOW_EYES.z;
+    vec2 iris = vec2(lateral * .57, (height - .26 * lateral) * 2.12);
+    float d = length(iris);
+    float width = clamp(.48 * fwidth(d), .06, 1.65);
+    float glint = 1. - smoothstep(.96 - width, .96 + width, d);
+    diffuseColor.rgb = mix(diffuseColor.rgb,vec3(.006,.009,.021),face);
+    totalEmissiveRadiance *= face * (glint + .18 * max(0., 1. - .41 * d));`,
+    );
+};

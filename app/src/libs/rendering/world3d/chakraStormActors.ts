@@ -53,7 +53,9 @@ export const createChakraStormActors = async (
   stage: CsStage,
   signal: AbortSignal,
   sources?: CharacterModelSources,
-  options: Parameters<typeof createCharacterMotionCrowds>[4] = {},
+  options: Parameters<typeof createCharacterMotionCrowds>[4] & {
+    modelCeiling?: () => CharacterModelDetail;
+  } = {},
 ) => {
   const looks = chakraStormEnemyLooks(stage),
     native = await createCharacterMotionCrowds(
@@ -68,6 +70,9 @@ export const createChakraStormActors = async (
     ),
     records = new Map<number, Actor>(),
     heights = new Float32Array(looks.length),
+    visible = new Uint16Array(looks.length),
+    lastDense = new Float64Array(looks.length).fill(-Infinity),
+    background: (CharacterModelDetail | undefined)[] = [],
     details: (CharacterModelDetail | undefined)[] = Array.from(
       { length: looks.length },
       () => options.detail ?? "full",
@@ -139,7 +144,8 @@ export const createChakraStormActors = async (
       for (const [id, record] of records)
         if (!live.has(id)) {
           record.downAt ??= now;
-          if (now - record.downAt > 1100) records.delete(id);
+          const duration = native.duration(FAMILY[record.enemy.kind], "die");
+          if (now - record.downAt > duration * 1000 + 100) records.delete(id);
         }
       let fallen = records.size - live.size;
       for (const [id, record] of records) {
@@ -159,22 +165,65 @@ export const createChakraStormActors = async (
       camera: Camera,
       pixelsPerMetre = Infinity,
     ) => {
-      // One tier per family follows its largest active silhouette, including enlarged bosses.
+      const ceiling = options.modelCeiling?.();
       heights.fill(0);
+      visible.fill(0);
       for (const record of records.values()) {
-        const family = FAMILY[record.enemy.kind];
+        const { enemy, x, y } = record,
+          family = FAMILY[enemy.kind],
+          halfHeight = 0.9 * enemyScale(enemy);
         heights[family] = Math.max(
           heights[family] ?? 0,
-          1.8 * enemyScale(record.enemy) * pixelsPerMetre,
+          2 * halfHeight * pixelsPerMetre,
         );
+        // Keep threats near the hero at full scene detail without flickering at the boundary.
+        const dx = x - state.hero.x,
+          dy = y - state.hero.y,
+          radius = (record.background ? 2.5 : 3.25) + enemy.radius;
+        record.background =
+          ceiling !== "distant" &&
+          !enemy.elite &&
+          enemy.kind !== "boss" &&
+          dx * dx + dy * dy > radius * radius;
+        if (!record.background || records.size < 8) continue;
+        point(x, y, halfHeight, position).project(camera);
+        if (Math.abs(position.x) <= 1 && Math.abs(position.y) <= 1)
+          visible[family] = (visible[family] ?? 0) + 1;
       }
+      // Stage new batches across frames. Keep one spare per family between waves
+      // so briefly moving the camera away doesn't rebuild a complete pose atlas.
+      let requested = false;
       for (let family = 0; family < looks.length; family++) {
-        const height = heights[family] ?? 0;
-        if (!height) continue;
-        const detail = characterModelDetail(height, details[family]);
-        if (detail !== details[family]) {
+        const height = heights[family] ?? 0,
+          detail = characterModelDetail(height, details[family], ceiling);
+        if (height && detail !== details[family]) {
           details[family] = detail;
           void native.setDetail(family, detail);
+        }
+        const count = visible[family] ?? 0,
+          current = background[family],
+          // The large armour panels keep their material definition at medium.
+          lower =
+            detail === "full"
+              ? "medium"
+              : detail === "medium" &&
+                  family !== FAMILY.brute &&
+                  family !== FAMILY.juggernaut
+                ? "distant"
+                : undefined;
+        if (count >= (current ? 8 : 14)) lastDense[family] = now;
+        const idle = now - (lastDense[family] ?? -Infinity);
+        if (
+          current &&
+          (idle > 30000 || (height && lower !== current) || ceiling === "distant")
+        ) {
+          background[family] = undefined;
+          void native.setBackgroundDetail(family);
+        }
+        if (!requested && lower && !background[family] && count >= 14) {
+          requested = true;
+          background[family] = lower;
+          void native.setBackgroundDetail(family, lower);
         }
       }
       native.begin(camera);
@@ -233,10 +282,15 @@ export const createChakraStormActors = async (
           animation,
           seconds,
           record.downAt === undefined && !attacking,
-          { tint, opacity: reduced ? 1 : Math.min(1, (now - record.bornAt) / 350) },
+          {
+            tint,
+            opacity: reduced ? 1 : Math.min(1, (now - record.bornAt) / 350),
+            background:
+              record.background && now - (lastDense[family] ?? -Infinity) < 1500,
+          },
         );
       }
-      native.commit();
+      native.commit(heights);
     },
   };
 };
@@ -264,5 +318,6 @@ type Actor = {
   moving: boolean;
   sink: number;
   downAt?: number;
+  background?: boolean;
 };
 type Point = (x: number, y: number, above?: number, target?: Vector3) => Vector3;

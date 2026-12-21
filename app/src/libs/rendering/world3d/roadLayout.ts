@@ -2,9 +2,13 @@ import type { Path64, Paths64, PolyPath64 } from "clipper2-ts";
 import {
   booleanOpWithPolyTree,
   ClipType,
+  EndType,
   FillRule,
+  inflatePaths,
   isPositive,
+  JoinType,
   PolyTree64,
+  simplifyPaths,
 } from "clipper2-ts";
 import { type Grid, ring } from "honeycomb-grid";
 import type { MultiPolygon, Pair, Polygon } from "polygon-clipping";
@@ -19,7 +23,9 @@ import {
   worldGroundPoint,
   worldTerrainHeight,
 } from "@/libs/rendering/world3d/terrain";
-import { VILLAGE_ART } from "@/libs/rendering/worldArt";
+import { isWinterLandscape } from "@/libs/rendering/world3d/winterLandscape";
+import { resolveWorldTerrain, VILLAGE_ART } from "@/libs/rendering/worldArt";
+import { BUILTIN_TERRAINS_BY_KEY } from "@/libs/sector-map/terrains";
 
 /** Clip narrow village lanes to their physical cells; boardwalks retain real plank edges and a walkable deck. */
 export const buildWorldRoadLayout = async (
@@ -49,14 +55,17 @@ export const buildWorldRoadLayout = async (
       { paths: Polygon[]; bridges: Polygon[]; angle: number }
     >(),
     positions: number[] = [],
-    pavedRanges: [number, number][] = [],
+    pathsByHeight = new Map<number, MultiPolygon>(),
     colours: number[] = [],
     decks = new Map<TerrainHex, { triangles: Triangle[]; height: number }>(),
     foot = new Vector3(),
     nearFoot = new Vector3(),
     width = grid.toArray()[0]?.width ?? 1,
     palette = VILLAGE_ART[sector]?.roads ?? ["#a39273", "#b3a282", "#8a795f"],
-    pathColour = linearRenderColor(palette[1]),
+    winter = isWinterLandscape(grid),
+    pathColour = linearRenderColor(winter ? "#b3adb0" : palette[1]),
+    snow = winter && BUILTIN_TERRAINS_BY_KEY.get("snow"),
+    verge = snow ? linearRenderColor(resolveWorldTerrain(snow).colors[1]) : pathColour,
     wood = ["#9c8256", "#a68b60", "#947b53"].map(linearRenderColor);
   const add = (points: Pair[], tiles: TerrainHex[], bridge: boolean, angle = 0) => {
     const candidates = new Set(
@@ -204,19 +213,14 @@ export const buildWorldRoadLayout = async (
     await yieldWork();
     const height = worldGroundHeight(tile);
     const bridges = join(cell.bridges);
-    if (cell.paths.length && !tile.spec?.isWater) {
+    // Foot traffic crosses bare ice directly. Raised bridge decks and their
+    // support volumes remain part of the continuous walking surface.
+    if (cell.paths.length && !tile.spec?.isWater && tile.spec?.key !== "ice") {
       const joined = join(cell.paths),
         paths = bridges.length ? clip(ClipType.Difference, joined, bridges) : joined;
-      const start = positions.length / 3;
-      for (const polygon of paths)
-        appendSurface(
-          physical(polygon),
-          height + 0.008,
-          pathColour,
-          positions,
-          colours,
-        );
-      pavedRanges.push([start, positions.length / 3]);
+      const surface = pathsByHeight.get(height) ?? [];
+      surface.push(...paths);
+      pathsByHeight.set(height, surface);
     }
     if (!bridges.length) continue;
     const polygons = bridges.map(physical),
@@ -335,11 +339,53 @@ export const buildWorldRoadLayout = async (
         );
     }
   }
+  // Join paths at the same elevation before tracing the worn strip.
+  // An internal hex cut or a branch in the road must not acquire a verge.
+  // Preserve hard deck edges and share all coplanar lane vertices.
+  const indices = Array.from({ length: positions.length / 3 }, (_, i) => i);
+  const paving = Array<number>(indices.length).fill(0);
+  for (const [height, paths] of pathsByHeight) {
+    await yieldWork();
+    // Discard sub-millimetre intermediate corners left by clipping long
+    // collinear runs against the grid before constructing the inset.
+    const outline = simplifyPaths(paths64(join(paths)), 4);
+    const inset = inflatePaths(
+      outline,
+      -(winter ? 0.34 : 0.18) * precision,
+      JoinType.Miter,
+      EndType.Polygon,
+    );
+    const vertices = new Map<string, number>();
+    const paint = (polygons: MultiPolygon, weight: number) => {
+      // Carry the snowfield tint at the rim even when fine surface shading is off.
+      const colour = weight === 2 ? verge : pathColour;
+      for (const polygon of polygons) {
+        for (const triangle of triangulate(physical(polygon))) {
+          for (const point of [triangle.a, triangle.b, triangle.c]) {
+            const key = `${point.x},${point.z}`;
+            let index = vertices.get(key);
+            if (index === undefined) {
+              index = paving.length;
+              vertices.set(key, index);
+              positions.push(point.x, height + 0.008, point.z);
+              colours.push(colour.r, colour.g, colour.b);
+              paving.push(weight);
+            }
+            indices.push(index);
+          }
+        }
+      }
+    };
+    // Inset vertices keep weight one when the outer strip reuses them.
+    paint(combinePaths(ClipType.Union, inset, []), 1);
+    paint(combinePaths(ClipType.Difference, outline, inset), 2);
+  }
   signal?.throwIfAborted();
-  const paving = new Uint8Array(positions.length / 3);
-  for (const [start, end] of pavedRanges) paving.fill(1, start, end);
   return {
-    paving,
+    winter,
+    paving: new Uint8Array(paving),
+    indices:
+      paving.length > 65535 ? new Uint32Array(indices) : new Uint16Array(indices),
     positions: new Float32Array(positions),
     colours: new Float32Array(colours),
     /** Resolve only the deck below the exact foot point; adjacent water keeps its own surface. */
@@ -432,22 +478,18 @@ const clip = (
   operation: ClipType,
   subject: MultiPolygon,
   clipping: MultiPolygon = [],
-): MultiPolygon => {
-  const paths = (polygons: MultiPolygon): Paths64 =>
-    polygons.flatMap((polygon) =>
-      polygon.map((contour, index) => {
-        const path = contour.map(([x, y]) => ({ x, y }));
-        return isPositive(path) === (index === 0) ? path : path.reverse();
-      }),
-    );
-  const tree = new PolyTree64();
-  booleanOpWithPolyTree(
-    operation,
-    paths(subject),
-    paths(clipping),
-    tree,
-    FillRule.NonZero,
+): MultiPolygon => combinePaths(operation, paths64(subject), paths64(clipping));
+
+const paths64 = (polygons: MultiPolygon): Paths64 =>
+  polygons.flatMap((polygon) =>
+    polygon.map((contour, index) => {
+      const path = contour.map(([x, y]) => ({ x, y }));
+      return isPositive(path) === (index === 0) ? path : path.reverse();
+    }),
   );
+const combinePaths = (operation: ClipType, subject: Paths64, clipping: Paths64) => {
+  const tree = new PolyTree64();
+  booleanOpWithPolyTree(operation, subject, clipping, tree, FillRule.NonZero);
   const result: MultiPolygon = [];
   const ring = (path: Path64): Pair[] => {
     const points = path.map(({ x, y }): Pair => [x, y]);

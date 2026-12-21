@@ -79,6 +79,7 @@
         "jszip": "^3.10.2",
         "lucide-react": "^1.73.0",
         "mcp-handler": "^2.4.0",
+        "meshoptimizer": "1.1.1",
         "nanoid": "^6.0.2",
         "next": "16.4.6",
         "node-html-markdown": "^2.0.0",

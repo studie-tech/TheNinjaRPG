@@ -1,6 +1,8 @@
 import { expect, it } from "bun:test";
 import locomotion from "@/drizzle/data/characterModels/locomotion.json";
+import environment from "@/drizzle/data/worldEnvironment.json";
 import { resolveSpriteAppearance } from "@/libs/characterSprites/appearance";
+import terrainSurface from "@/libs/rendering/world3d/terrainSurface.json";
 import { towerDefenseEnemyLooks } from "@/libs/rendering/world3d/towerDefenseActors";
 import { collectShurikenSiegeMedia } from "@/standalone/shurikenSiege/media";
 import type { CharacterModelProfile } from "@/validators/characterModel";
@@ -98,6 +100,8 @@ const fixture = () => {
 it("archives complete native appearance and texture dependencies, including the shield's physical off-hand and ranged layout", async () => {
   const f = fixture(),
     media = await collectShurikenSiegeMedia(f.read);
+  expect(media.has(environment.url)).toBe(true);
+  expect(media.has(terrainSurface.url)).toBe(true);
   expect(media.has(locomotion.male.url)).toBe(true);
   expect(media.has(locomotion.female.url)).toBe(true);
   expect(media.has(f.url("shield-male-left"))).toBe(true);

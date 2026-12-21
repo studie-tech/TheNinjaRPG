@@ -1,7 +1,8 @@
-import { describe, expect, it } from "bun:test";
+import { describe, expect, it, vi } from "bun:test";
 import { createHash } from "node:crypto";
 import { gzipSync } from "node:zlib";
 import { BoxGeometry, Group, Mesh, MeshStandardMaterial, Texture } from "three";
+import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
 import {
   acquireModelMedia,
   modelMediaRetainedBytes,
@@ -98,7 +99,10 @@ describe("3D model delivery", () => {
       }
     };
     try {
-      await load(pieces);
+      // The byte lease ends when decoding finishes. Settle the first
+      // piece before the parallel batch so both caches evict it first.
+      await load(pieces.slice(0, 1));
+      await load(pieces.slice(1));
       await load(pieces);
       expect(calls).toBe(pieces.length);
       await load([{ ...source.reference, url: `${source.reference.url}-extra` }]);
@@ -108,6 +112,50 @@ describe("3D model delivery", () => {
       expect(calls).toBe(pieces.length + 2);
     } finally {
       globalThis.fetch = fetch;
+    }
+  });
+
+  it("rebuilds evicted textures from verified bytes and checks each revision", async () => {
+    const source = fixture();
+    source.reference.url += "-atlas";
+    const original = globalThis.fetch;
+    const fetch = vi
+      .spyOn(globalThis, "fetch")
+      .mockImplementation(
+        Object.assign(async () => new Response(source.packed), original),
+      );
+    const loader = new GLTFLoader();
+    const load = loader.parseAsync.bind(loader);
+    const parse = vi
+      .spyOn(GLTFLoader.prototype, "parseAsync")
+      .mockImplementation(async (bytes, path) => {
+        const model = await load(bytes, path);
+        const map = new Texture();
+        map.image = { width: 4096, height: 4096 };
+        model.scene.add(new Mesh(new BoxGeometry(), new MeshStandardMaterial({ map })));
+        return model;
+      });
+    try {
+      const first = acquireModelMedia(source.reference);
+      const model = await first.resource;
+      first.release();
+      const next = acquireModelMedia(source.reference);
+      expect(await next.resource).not.toBe(model);
+      next.release();
+      expect(fetch).toHaveBeenCalledTimes(1);
+      const changed = acquireModelMedia({
+        ...source.reference,
+        sha256: "0".repeat(64),
+      });
+      try {
+        await expect(changed.resource).rejects.toThrow("published revision");
+        expect(fetch).toHaveBeenCalledTimes(2);
+      } finally {
+        changed.release();
+      }
+    } finally {
+      parse.mockRestore();
+      fetch.mockRestore();
     }
   });
 

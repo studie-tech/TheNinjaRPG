@@ -1,6 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "bun:test";
 import { Color, Group, OrthographicCamera, Scene, Vector3 } from "three";
-import { createCsRun } from "@/libs/chakraStorm/sim";
+import { CS_HERO, CS_TICK_SECONDS, CS_WADE_SPEED } from "@/libs/chakraStorm/content";
+import { createCsRun, stepCs } from "@/libs/chakraStorm/sim";
+import { resolveSpriteAppearance } from "@/libs/characterSprites/appearance";
 import {
   AMBIENT_FRAME_RATE,
   MAX_FRAME_RATE,
@@ -13,10 +15,16 @@ import * as models from "@/libs/rendering/world3d/chakraStormModels";
 import * as overlay from "@/libs/rendering/world3d/chakraStormOverlay";
 import * as terrain from "@/libs/rendering/world3d/chakraStormTerrain";
 import * as motion from "@/libs/rendering/world3d/characterMotion";
+import {
+  MAX_STRIDE_CYCLES_PER_SECOND,
+  travelStride,
+} from "@/libs/rendering/world3d/characterWalk";
 import * as feedback from "@/libs/rendering/world3d/combatFeedback";
+import * as fitted from "@/libs/rendering/world3d/fittedAppearance";
+import * as caster from "@/libs/rendering/world3d/fittedCombatMotion";
 import * as world from "@/libs/rendering/world3d/scene";
 import * as weather from "@/libs/rendering/world3d/weather";
-import { DEFAULT_VISUAL_EFFECTS } from "@/libs/visualEffects";
+import { DEFAULT_VISUAL_EFFECTS, worldDetails } from "@/libs/visualEffects";
 
 const original = Object.getOwnPropertyDescriptor(globalThis, "matchMedia"),
   cleanups: (() => void)[] = [];
@@ -74,6 +82,8 @@ const fixture = () => {
       },
       ambient: { intensity: 1 },
     },
+    modelPixelRatio: 1,
+    detail: worldDetails("auto", {}),
     visualEffects: { ...DEFAULT_VISUAL_EFFECTS },
     isActive: () => active && !paused,
     setPaused: vi.fn((value: boolean) => {
@@ -82,6 +92,11 @@ const fixture = () => {
     }),
     renderNow: vi.fn(),
     setShadows: vi.fn(),
+    setBeforeRender: vi.fn(
+      (
+        _callback: (camera: OrthographicCamera, shadow: OrthographicCamera) => void,
+      ) => {},
+    ),
     setOnChange: (value: () => void) => {
       wake = value;
     },
@@ -97,6 +112,7 @@ const fixture = () => {
   const root = () => ({ container: new Group(), dispose: vi.fn() }),
     ground = {
       ...root(),
+      updateCulling: vi.fn(),
       point: (x: number, y: number, above = 0, target = new Vector3()) =>
         target.set(x * 1.5, above, -y * 1.5),
     },
@@ -122,12 +138,14 @@ const fixture = () => {
   vi.spyOn(terrain, "createChakraStormTerrain").mockResolvedValue(ground);
   vi.spyOn(actors, "createChakraStormActors").mockResolvedValue(enemies as never);
   vi.spyOn(models, "createChakraStormModels").mockResolvedValue(props);
+  const read = vi.spyOn(fitted, "readFittedAppearance").mockResolvedValue(undefined);
   vi.spyOn(motion, "createCharacterModelMotion").mockResolvedValue(hero as never);
   vi.spyOn(feedback, "createWorldCombatFeedback").mockReturnValue(numbers as never);
   vi.spyOn(overlay, "createChakraStormOverlay").mockReturnValue(hud);
   vi.spyOn(weather, "createWorldWeather3d").mockReturnValue(sky as never);
   return {
     owner,
+    read,
     state,
     view,
     game,
@@ -160,6 +178,172 @@ const fixture = () => {
 };
 
 describe("native Chakra Storm controller", () => {
+  it("uses one fitted hero through travel, casts, hits, detail changes and defeat", async () => {
+    const f = fixture();
+    const appearance = resolveSpriteAppearance({ gender: "Female" });
+    const sources = async () => ({});
+    const look = fitted.fittedAppearance(appearance, { designs: {} });
+    f.read.mockResolvedValue(look);
+    const create = vi.spyOn(caster, "createFittedCombatMotion").mockResolvedValue({
+      ...f.hero,
+      readyFor: () => true,
+    } as never);
+    const scene = await createChakraStormScene({ ...f.options, appearance, sources });
+    cleanups.push(scene.dispose);
+    expect(f.read).toHaveBeenCalledWith(
+      appearance,
+      expect.any(AbortSignal),
+      sources,
+      false,
+    );
+    expect(create.mock.calls[0]?.[0].look).toBe(look);
+    expect(create.mock.calls[0]?.[0].cues.has("die")).toBe(true);
+    const rect = f.game.canvas.getBoundingClientRect();
+    rect.width = 1200;
+    rect.height = 1200;
+    f.frame(100);
+    const projection = (1 + (2 * 18) / Math.hypot(30, 18)) / 3;
+    expect(f.hero.setDetail.mock.calls.at(-1)?.[1]).toBeCloseTo(144 * projection);
+    expect(f.hero.setDetail.mock.calls.at(-1)?.[0]).toBe("medium");
+    rect.width = 320;
+    rect.height = 240;
+    f.state.hero.move = 0;
+    f.frame(200);
+    f.state.hero.move = -1;
+    f.state.events.push({ type: "cast", jutsu: "ember", x: 0, y: 0 });
+    f.frame(300);
+    f.state.events.push({ type: "hurt", amount: 2 });
+    f.frame(400);
+    f.state.over = true;
+    f.state.won = false;
+    f.frame(500);
+    expect(f.hero.render.mock.calls.map(([cue]) => cue)).toEqual([
+      "combat",
+      "walk",
+      "spellcast",
+      "hurt",
+      "die",
+    ]);
+    expect(f.hero.setDetail.mock.calls.at(-1)?.[0]).toBe("distant");
+    expect(f.hero.setDetail.mock.calls.at(-1)?.[1]).toBeCloseTo(28.8 * projection);
+    expect(create).toHaveBeenCalledTimes(1);
+    expect(motion.createCharacterModelMotion).not.toHaveBeenCalled();
+  });
+
+  it("keeps long beards on the fitted rig through casting and defeat", async () => {
+    const f = fixture();
+    const appearance = resolveSpriteAppearance({});
+    appearance.layers.push({ slot: "beard", profile: "beard-long", color: "black" });
+    const look = fitted.fittedAppearance(appearance, { designs: {} });
+    f.read.mockResolvedValue(look);
+    const create = vi.spyOn(caster, "createFittedCombatMotion").mockResolvedValue({
+      ...f.hero,
+      readyFor: () => true,
+    } as never);
+    const scene = await createChakraStormScene({ ...f.options, appearance });
+    cleanups.push(scene.dispose);
+    expect(create.mock.calls[0]?.[0].look).toBe(look);
+    expect(create.mock.calls[0]?.[0].cues.has("die")).toBe(true);
+    expect(motion.createCharacterModelMotion).not.toHaveBeenCalled();
+  });
+
+  it.each(["Male", "Female"])(
+    "keeps both %s hero weapons stowed when casting",
+    async (gender) => {
+      const f = fixture();
+      const appearance = resolveSpriteAppearance({ gender });
+      appearance.layers.push(
+        { slot: "HAND_1", profile: "sword", color: "black" },
+        { slot: "HAND_2", profile: "dagger", color: "black", mirror: true },
+      );
+      const look = fitted.fittedAppearance(appearance, { designs: {} });
+      f.read.mockResolvedValue(look);
+      const create = vi.spyOn(caster, "createFittedCombatMotion").mockResolvedValue({
+        ...f.hero,
+        readyFor: () => true,
+      } as never);
+      const scene = await createChakraStormScene({ ...f.options, appearance });
+      cleanups.push(scene.dispose);
+      expect(create.mock.calls[0]?.[0].look.attachments).toEqual(
+        expect.arrayContaining([
+          expect.objectContaining({ socket: "RightStow", profile: "sword" }),
+          expect.objectContaining({ socket: "LeftStow", profile: "dagger" }),
+        ]),
+      );
+      expect(motion.createCharacterModelMotion).not.toHaveBeenCalled();
+    },
+  );
+
+  it("keeps a held blade on the original outfit when its mount cannot clear the fall", async () => {
+    const f = fixture();
+    const appearance = resolveSpriteAppearance({});
+    appearance.layers.push({ slot: "HAND_1", profile: "saber", color: "black" });
+    f.read.mockResolvedValue(fitted.fittedAppearance(appearance, { designs: {} }));
+    const create = vi.spyOn(caster, "createFittedCombatMotion");
+    const scene = await createChakraStormScene({ ...f.options, appearance });
+    cleanups.push(scene.dispose);
+    expect(create).not.toHaveBeenCalled();
+    expect(motion.createCharacterModelMotion).toHaveBeenCalledWith(
+      expect.objectContaining({ appearance }),
+    );
+  });
+
+  it("releases an incomplete fitted rig before the run starts", async () => {
+    const f = fixture();
+    f.read.mockResolvedValue(
+      fitted.fittedAppearance(resolveSpriteAppearance({}), { designs: {} }),
+    );
+    const dispose = vi.fn();
+    vi.spyOn(caster, "createFittedCombatMotion").mockResolvedValue({
+      readyFor: (cue: string) => cue !== "die",
+      dispose,
+    } as never);
+    const scene = await createChakraStormScene(f.options);
+    cleanups.push(scene.dispose);
+    expect(dispose).toHaveBeenCalledTimes(1);
+    expect(motion.createCharacterModelMotion).toHaveBeenCalledTimes(1);
+  });
+
+  it("follows live map detail, shadow and wind choices through both arena passes", async () => {
+    const f = fixture(),
+      scene = await createChakraStormScene(f.options);
+    cleanups.push(scene.dispose);
+    const shadow = new OrthographicCamera();
+    const before = f.game.setBeforeRender.mock.calls[0]?.[0];
+    f.game.detail.scenery = "sparse";
+    f.game.visualEffects.wind = false;
+    f.game.visualEffects.dayNight = false;
+    f.game.visualEffects.shadows = false;
+    f.frame(100);
+    before?.(f.game.camera, shadow);
+    expect(f.ground.updateCulling).toHaveBeenLastCalledWith(
+      f.game.camera,
+      shadow,
+      20,
+      f.game.canvas.height,
+    );
+    expect(f.sky.update).toHaveBeenLastCalledWith(
+      expect.objectContaining({
+        breezy: false,
+        shadows: false,
+        sun: expect.objectContaining({ day: 1, warmth: 0 }),
+      }),
+    );
+    f.game.detail.scenery = "dense";
+    f.game.visualEffects.wind = true;
+    f.game.visualEffects.shadows = true;
+    f.frame(150);
+    before?.(f.game.camera, shadow);
+    expect(f.ground.updateCulling).toHaveBeenLastCalledWith(
+      f.game.camera,
+      shadow,
+      58,
+      f.game.canvas.height,
+    );
+    expect(f.sky.update).toHaveBeenLastCalledWith(
+      expect.objectContaining({ breezy: true, shadows: true }),
+    );
+  });
   it("drains events once, limits crowd damage numbers and retains projectile interpolation and cast sounds", async () => {
     const f = fixture(),
       scene = await createChakraStormScene(f.options);
@@ -201,6 +385,69 @@ describe("native Chakra Storm controller", () => {
     ])
       expect(value.dispose).toHaveBeenCalledTimes(1);
     expect(f.callbacks.size).toBe(0);
+  });
+
+  it("follows the wading tick and stops at cover without stepping in place", async () => {
+    const f = fixture(),
+      scene = await createChakraStormScene(f.options);
+    cleanups.push(scene.dispose);
+    const { hero, ground } = f.state,
+      pond = ground.ponds[0]!,
+      obstacle = ground.obstacles[0]!;
+    hero.move = 0;
+    hero.x = pond.x;
+    hero.y = pond.y;
+    f.view.pending = CS_TICK_SECONDS / 2;
+    f.frame(100);
+    stepCs(f.state);
+    expect(f.hero.root.parent?.position.x).toBeCloseTo(((pond.x + hero.x) / 2) * 1.5);
+    hero.x = obstacle.x - (obstacle.radius + CS_HERO.radius * 0.8);
+    hero.y = obstacle.y;
+    f.frame(150);
+    expect(f.hero.root.parent?.position.x).toBeCloseTo(hero.x * 1.5);
+    expect(f.hero.render.mock.calls.at(-1)?.[0]).toBe("combat");
+  });
+
+  it("matches the hero stride to dry running and wading even across tick boundaries", async () => {
+    const f = fixture();
+    Object.assign(f.hero, { strideLengths: { walk: 1, jog: 2, sprint: 3 } });
+    const scene = await createChakraStormScene(f.options);
+    cleanups.push(scene.dispose);
+    expect(motion.createCharacterModelMotion).toHaveBeenCalledWith(
+      expect.objectContaining({ travel: true }),
+    );
+    f.state.hero.move = 0;
+    f.frame(100);
+    stepCs(f.state);
+    f.frame(150);
+    const dry = travelStride(CS_HERO.speed);
+    expect(f.hero.render.mock.calls.at(-1)?.[3]).toEqual(dry);
+    expect(f.hero.render.mock.calls.at(-1)?.[1]).toBeCloseTo(
+      (CS_HERO.speed * CS_TICK_SECONDS * f.hero.duration()) /
+        (2 + (dry.blend?.weight ?? 0)),
+    );
+    const pond = f.state.ground.ponds[0]!;
+    f.state.hero.x = pond.x;
+    f.state.hero.y = pond.y;
+    f.frame(200);
+    const wet = travelStride(CS_HERO.speed * CS_WADE_SPEED);
+    expect(f.hero.render.mock.calls.at(-1)?.[3]).toEqual({
+      gait: wet.gait,
+      blend: { gait: "jog", weight: expect.closeTo(wet.blend?.weight ?? 0, 6) },
+    });
+  });
+
+  it("keeps the scaled hero within the walk cycle limit", async () => {
+    const f = fixture(),
+      scene = await createChakraStormScene(f.options);
+    cleanups.push(scene.dispose);
+    f.state.hero.move = 0;
+    f.frame(100);
+    stepCs(f.state);
+    f.frame(150);
+    expect(f.hero.render.mock.calls.at(-1)?.[1]).toBeCloseTo(
+      CS_TICK_SECONDS * MAX_STRIDE_CYCLES_PER_SECOND * f.hero.duration(),
+    );
   });
 
   it("follows movement, gives walking priority over casts, freezes interpolation for a draft and suspends the offscreen clock", async () => {
@@ -253,6 +500,48 @@ describe("native Chakra Storm controller", () => {
       f.frame(4500);
       expect(f.options.onFrame).toHaveBeenLastCalledWith(0);
       expect(f.game.renderNow.mock.calls.at(-1)?.[0].rate).toBe(MAX_FRAME_RATE);
+    },
+  );
+
+  it("lets a hit interrupt a cast without restarting reactions on every hit or spell", async () => {
+    const f = fixture();
+    const scene = await createChakraStormScene(f.options);
+    cleanups.push(scene.dispose);
+    const cast = { type: "cast", jutsu: "ember", x: 0, y: 0 } as const;
+    const hurt = { type: "hurt", amount: 2 } as const;
+    f.state.events.push(cast);
+    f.frame(100);
+    f.state.events.push(cast);
+    f.frame(300);
+    expect(f.hero.render).toHaveBeenLastCalledWith("spellcast", 0.2, false, undefined);
+    f.state.events.push(hurt, cast);
+    f.frame(400);
+    expect(f.hero.render).toHaveBeenLastCalledWith("hurt", 0, false, undefined);
+    f.state.events.push(hurt);
+    f.frame(650);
+    expect(f.hero.render).toHaveBeenLastCalledWith("hurt", 0.25, false, undefined);
+    f.state.events.push(cast);
+    f.frame(1000);
+    expect(f.hero.render).toHaveBeenLastCalledWith("spellcast", 0, false, undefined);
+    expect(f.state.events).toHaveLength(0);
+  });
+
+  it.each([false, true])(
+    "settles long falls only after the final pose with reduced motion %s",
+    async (reduced) => {
+      const f = fixture();
+      f.hero.duration = () => 4.4;
+      f.game.visualEffects.spriteAnimations = !reduced;
+      const scene = await createChakraStormScene(f.options);
+      cleanups.push(scene.dispose);
+      f.state.over = true;
+      f.state.won = false;
+      f.frame(100);
+      f.frame(2700);
+      expect(f.callbacks.size).toBe(reduced ? 0 : 1);
+      f.frame(4500);
+      expect(f.hero.render).toHaveBeenLastCalledWith("die", 4.4, false, undefined);
+      expect(f.callbacks.size).toBe(0);
     },
   );
 

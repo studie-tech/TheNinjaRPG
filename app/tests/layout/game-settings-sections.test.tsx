@@ -14,7 +14,7 @@ import { hasTutorialReminder, TutorialSettings } from "@/layout/TutorialSettings
 import * as audioPreferences from "@/libs/audioPreferences";
 import { publishRenderQualityStatus } from "@/libs/rendering/renderQuality";
 import * as toast from "@/libs/toast";
-import { readChosenVisualEffects } from "@/libs/visualEffects";
+import { readChosenVisualEffects, setWorldDetail } from "@/libs/visualEffects";
 import type { UserWithRelations } from "@/routers/profile";
 import * as audioUtils from "@/utils/audio";
 import * as userContext from "@/utils/UserContext";
@@ -153,7 +153,7 @@ describe("game settings sections", () => {
     expect(screen.getByRole("combobox", { name: "Graphics quality" })).toBeTruthy();
     expect(screen.queryByText("Adjust graphics for your device.")).toBeNull();
     expect(
-      screen.getByText("Shared across the game; saved on this device."),
+      screen.getByText("Graphics settings are saved on this device."),
     ).toBeTruthy();
     for (const label of [
       "Sunlight",
@@ -162,7 +162,7 @@ describe("game settings sections", () => {
       "Shadows",
       "Weather",
       "Wind",
-      "Sprite animations",
+      "Animations",
     ]) {
       expect(screen.getByLabelText(label)).toBeTruthy();
     }
@@ -174,9 +174,50 @@ describe("game settings sections", () => {
     expect(screen.queryByLabelText(SIDEBARS)).toBeNull();
   });
 
+  it("reports automatic detail reductions while respecting a pinned model", () => {
+    const scene = {};
+    setWorldDetail("models", "full");
+    publishRenderQualityStatus(scene, {
+      isDetailReduced: true,
+      isModelReduced: true,
+      isResolutionReduced: false,
+      disabled: [],
+    });
+    try {
+      renderInAudio(<GameSettingsPanel section="effects" />);
+      expect(
+        screen.getByText("Lowered now: scenery, materials, contact shading, sky."),
+      ).toBeTruthy();
+      fireEvent.click(screen.getByText("Advanced graphics"));
+      expect(
+        screen.getByRole("combobox", { name: "Character detail" }).textContent,
+      ).toContain("Full");
+      expect(
+        screen.getByRole("combobox", { name: "Scenery density" }).textContent,
+      ).toContain("Sparse");
+      const resolution = screen.getByRole("combobox", { name: "Resolution limit" });
+      act(() => setWorldDetail("resolution", "threeQuarter"));
+      expect(resolution.textContent).toBe("0.75×");
+      act(() => setWorldDetail("resolution", "half"));
+      expect(resolution.textContent).toBe("0.5×");
+      fireEvent.click(screen.getByRole("button", { name: "Reset detail to Auto" }));
+      expect(resolution.textContent).toContain("Preset");
+      expect(
+        screen.getByText(/Lowered now: character detail, scenery, materials/),
+      ).toBeTruthy();
+    } finally {
+      act(() => {
+        publishRenderQualityStatus(scene, null);
+        setWorldDetail("models", "preset");
+      });
+    }
+  });
+
   it("shows an effect Auto quality lowered as off and turns it back on in one click", () => {
     const scene = {};
     publishRenderQualityStatus(scene, {
+      isDetailReduced: false,
+      isModelReduced: false,
       isResolutionReduced: true,
       disabled: ["shadows"],
     });
@@ -215,7 +256,7 @@ describe("game settings sections", () => {
       "Shadows",
       "Weather",
       "Wind",
-      "Sprite animations",
+      "Animations",
     ]) {
       expect(screen.getByLabelText(label)).toBeTruthy();
     }

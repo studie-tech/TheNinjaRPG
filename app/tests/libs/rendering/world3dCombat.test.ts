@@ -2,6 +2,7 @@ import { afterEach, expect, it, vi } from "bun:test";
 import {
   type Box3,
   BoxGeometry,
+  Color,
   DirectionalLight,
   Group,
   HemisphereLight,
@@ -24,7 +25,7 @@ import * as scenes from "@/libs/rendering/world3d/scene";
 import * as scenery from "@/libs/rendering/world3d/scenery";
 import { worldGroundHeight, worldGroundPoint } from "@/libs/rendering/world3d/terrain";
 import { createTreeTrunks } from "@/libs/rendering/world3d/treeTrunks";
-import { readVisualEffects } from "@/libs/visualEffects";
+import { readVisualEffects, worldDetails } from "@/libs/visualEffects";
 import { makeBattleUser, makeCompleteBattle, makeEffect } from "../../setup/combat";
 import { deferred } from "../../setup/deferred";
 
@@ -95,8 +96,11 @@ const fixture = () => {
     lighting: { sun: new DirectionalLight(), ambient: new HemisphereLight() },
     setShadows: vi.fn(),
     setOnChange: vi.fn(),
+    setBeforeRender: vi.fn(),
     isActive: () => true,
     setPaused: vi.fn(),
+    modelPixelRatio: 1,
+    detail: worldDetails("auto", {}),
     visualEffects: readVisualEffects(),
     renderNow: vi.fn(),
     invalidate: vi.fn(),
@@ -131,7 +135,7 @@ const fixture = () => {
     cue: () => cue,
     snap: vi.fn(),
     isAnimating: () => false,
-    update: vi.fn(() => false),
+    update: vi.fn((_frame: { now: number; delta: number }) => false),
   };
   vi.spyOn(fighters, "createWorldCombatActors").mockReturnValue(
     actor as unknown as ReturnType<typeof fighters.createWorldCombatActors>,
@@ -215,6 +219,38 @@ const fixture = () => {
     },
   };
 };
+
+it("uses the outdoor night key and honors disabled day/night and sunlight independently", async () => {
+  const f = fixture();
+  f.state.lightDate = new Date(1350000);
+  f.game.visualEffects.dayNight = true;
+  f.game.visualEffects.sunlight = true;
+  const field = await createWorldCombatScene(f.options);
+  try {
+    f.advance(100);
+    const { sun, ambient } = f.game.lighting;
+    expect(sun.color.b).toBeGreaterThan(sun.color.r);
+    const night = sun.intensity;
+    const sky = f.game.scene.background;
+    if (!(sky instanceof Color)) throw new Error("Missing battlefield sky");
+    const moon = sky.clone();
+    f.game.visualEffects.dayNight = false;
+    field.seek();
+    f.advance(200);
+    expect(sun.color.r).toBeGreaterThan(sun.color.b);
+    expect(sun.intensity).toBeGreaterThan(night);
+    expect(sky.g).toBeGreaterThan(moon.g);
+    const fill = ambient.intensity;
+    f.game.visualEffects.sunlight = false;
+    field.seek();
+    f.advance(300);
+    expect(sun.intensity).toBe(0);
+    expect(ambient.intensity).toBeGreaterThan(fill);
+    expect(f.game.setShadows).toHaveBeenLastCalledWith(false);
+  } finally {
+    field.dispose();
+  }
+});
 
 it("frames the public replay actor and target on zoomed seeks without granting control", async () => {
   const f = fixture();
@@ -488,6 +524,50 @@ it("clears previous effects on seek and suppresses late arrivals through a metad
   field.dispose();
 });
 
+it("keeps the movement step and scene clock together when recovering a stalled queue", async () => {
+  const f = fixture();
+  const field = await createWorldCombatScene(f.options);
+  f.advance(100);
+  f.cue(0);
+  for (const version of [2, 3]) {
+    const next = structuredClone(f.state.battle);
+    next.version = version;
+    next.usersState[0]!.spriteAction = {
+      id: String(version),
+      animation: "slash",
+      longitude: 4,
+      latitude: 2,
+    };
+    f.state.battle = next;
+    field.refresh();
+    f.advance(version * 100);
+  }
+  const last = () => f.actor.update.mock.calls.at(-1)![0];
+  const before = last().now;
+  f.advance(600);
+  expect(last().delta).toBeCloseTo(0.1);
+  f.advance(650);
+  expect(last().delta).toBeCloseTo(0.06);
+  expect(last().now - before).toBeCloseTo(160);
+  field.seek();
+  f.advance(700);
+  expect(last().delta).toBeCloseTo(0.05);
+  field.dispose();
+});
+
+it("keeps the preview clock in charge after a slow frame", async () => {
+  const f = fixture();
+  const advance = vi.fn((ms: number) => 5000 + ms);
+  const field = await createWorldCombatScene({ ...f.options, advance });
+  f.advance(100);
+  f.advance(600);
+  expect(advance).toHaveBeenLastCalledWith(100);
+  f.advance(650);
+  expect(advance.mock.calls.at(-1)![0]).toBeCloseTo(50);
+  expect(f.actor.update.mock.calls.at(-1)![0].now).toBeCloseTo(5050);
+  field.dispose();
+});
+
 it("holds health and feedback until the shared replay's strike cue lands, and skips them on seek", async () => {
   const f = fixture();
   const field = await createWorldCombatScene(f.options);
@@ -563,6 +643,7 @@ it("keeps recorded log cutoffs during a knockout and releases them when the cue 
     cutoff: number | undefined;
   vi.spyOn(playback, "createCombatPlayback").mockImplementation(() => ({
     receive: () => {},
+    catchUpMs: () => 0,
     tick: () => frame,
     presented: () => frame,
     logVersion: () => cutoff,
@@ -731,8 +812,12 @@ it("does not pick fighters through a nearer physical obstacle", async () => {
   const proxy = new Mesh(geometry, material),
     blocker = new Mesh(geometry, material);
   blocker.position.set(-20, 0, 5);
-  proxy.position.x = -20;
-  f.actor.container.add(proxy);
+  const fighter = new Group(),
+    art = new Group();
+  const pose = vi.spyOn(art, "updateMatrixWorld");
+  fighter.position.x = -20;
+  fighter.add(proxy, art);
+  f.actor.container.add(fighter);
   f.game.scene.children[0]!.add(blocker);
   vi.spyOn(f.actor, "proxies").mockReturnValue([proxy] as never);
   const tile = field.grid.getHex({ col: 2, row: 2 })!;
@@ -757,6 +842,11 @@ it("does not pick fighters through a nearer physical obstacle", async () => {
     expect.objectContaining({ userId: "attacker" }),
   );
   f.options.onTap.mockClear();
+  fighter.position.x += 2;
+  tap();
+  expect(f.options.onTap).not.toHaveBeenCalled();
+  expect(pose).not.toHaveBeenCalled();
+  fighter.position.x -= 2;
   f.game.canvas.dispatchEvent(
     new MouseEvent("pointerdown", { button: 0, clientX: 5, clientY: 5 }),
   );

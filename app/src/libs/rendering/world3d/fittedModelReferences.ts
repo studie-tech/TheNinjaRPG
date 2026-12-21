@@ -1,29 +1,31 @@
 import { ItemSlots } from "@/drizzle/constants";
 import fitted from "@/drizzle/data/characterModels/fitted.json";
 import { anonymousSpriteAppearance } from "@/libs/characterSprites/anonymous";
+import {
+  foxEars,
+  foxTailPants,
+  foxTailShorts,
+  foxTailSkirt,
+  foxTails,
+  longFoxEars,
+  shortFoxEars,
+} from "@/libs/rendering/world3d/foxEquipment";
 import { acquireCharacterModelProfile } from "@/libs/rendering/world3d/modelProfile";
 import { canonicalJson } from "@/utils/canonicalJson";
 import type { CharacterManifestReference } from "@/validators/characterManifest";
 import { characterManifestReferenceValidator } from "@/validators/characterManifest";
 import type { CharacterModelProfile } from "@/validators/characterModel";
 import type { SpriteAppearance } from "@/validators/characterSprites";
-
 import {
   facialHairStyleProfiles as facialHair,
   hairStyleProfiles,
 } from "@/validators/register";
 
-const shortFoxEars = "H910LySdhM5FzVjAiMOo-";
-export const foxTailSkirt = "VdFaEliF0d6rz-1orjL6S";
-const longFoxEars = "ce0mFLGVHWramfRoOzc-g";
-const foxEars = [longFoxEars, shortFoxEars];
+export { foxTailSkirt };
 export const foxEarNape = (profile: string) => {
   if (profile === longFoxEars) return "high" as const;
   if (profile === shortFoxEars) return "standard" as const;
 };
-const foxTailPants = "yT1hFiwBqw7ZTu3eQOW9P";
-const foxTailShorts = "AOIDPvY_Ko3lPbdUxofKL";
-const foxTails = [foxTailPants, foxTailShorts, foxTailSkirt];
 export const isFittedFoxTail = (profile: string) => foxTails.includes(profile);
 
 // Keep the fitted hairline above collars. Complete outfits and replacement
@@ -3798,6 +3800,15 @@ const layeredPlateOutfit = (head: "head-hard" | "head-soft") =>
     ["WAIST", "sash"],
   ]);
 
+const towerArcher = new Map([
+  ["body", "body"],
+  ["head", "head-soft"],
+  ["CHEST", "leather"],
+  ["legs", "pants"],
+  ["feet", "boots"],
+  ["hair", "hair-braid"],
+  ["HAND", "bow"],
+]);
 const towerMystic = new Map([
   ["body", "body"],
   ["head", "head-soft"],
@@ -3858,6 +3869,37 @@ const towerScout = new Map([
   ["HEAD", "kerchief"],
   ["HAND", "dagger"],
 ]);
+const horizonCaptain = new Map([
+  ["body", "body"],
+  ["head", "head-hard"],
+  ["CHEST", "leather"],
+  ["legs", "pants"],
+  ["feet", "boots"],
+  ["BACK", "cloak"],
+  ["beard", "beard-full"],
+  ["hair", "hair-short"],
+  ["HAND", "saber"],
+]);
+const akikazeCrossbow = new Map([
+  ["body", "body"],
+  ["head", "head-soft"],
+  ["CHEST", "leather"],
+  ["legs", "pants"],
+  ["feet", "boots"],
+  ["HEAD", "kerchief"],
+  ["hair", "hair-braid"],
+  ["HAND", "crossbow"],
+]);
+const hyorinCrossbow = new Map([
+  ["body", "body"],
+  ["head", "head-soft"],
+  ["shirt", "shirt"],
+  ["legs", "pants"],
+  ["feet", "boots"],
+  ["HEAD", "wide-hat"],
+  ["hair", "hair-long"],
+  ["HAND", "crossbow"],
+]);
 const horizonRunner = new Map([
   ["body", "body"],
   ["head", "head-hard"],
@@ -3876,6 +3918,25 @@ const horizonLookout = new Map([
   ["feet", "sandals"],
   ["HEAD", "wide-hat"],
   ["HAND", "axe"],
+]);
+const meiGuard = new Map([
+  ["body", "body"],
+  ["head", "head-hard"],
+  ["CHEST", "wind-robe"],
+  ["feet", "sandals"],
+  ["HEAD", "kerchief"],
+  ["hair", "hair-short"],
+  ["HAND", "scimitar"],
+]);
+const meiCaptain = new Map([
+  ["body", "body"],
+  ["head", "head-soft"],
+  ["CHEST", "wind-robe"],
+  ["WAIST", "sash"],
+  ["feet", "sandals"],
+  ["hair", "hair-long"],
+  ["NECK", "necklace"],
+  ["HAND", "rapier"],
 ]);
 const akasumiRunner = new Map([
   ["body", "body"],
@@ -4098,6 +4159,7 @@ const patrolEquipment = new Map([["HAND_1", "patrol-leaf-spear"]]);
 // The wardrobe and the fully equipped actor share garment cuts. Require
 // the complete set of additional slots before using the equipped fit.
 const uniformEquipment = new Map([
+  [amethystOutfit, new Map([["HAND_1", "great-katana"]])],
   [specialistOutfit, pairedEquipment],
   [maskedCourierOutfit, pairedEquipment],
   [marauderOutfit, new Map([["HAND_1", "sword-arming"]])],
@@ -4162,9 +4224,13 @@ const completeOutfits = {
     specialistOutfit,
     horizonScout,
     hyorinCaptain,
+    akikazeCrossbow,
+    hyorinCrossbow,
     towerScout,
+    towerArcher,
     towerMystic,
     akasumiCaptain,
+    meiCaptain,
     new Map([
       ["body", "body"],
       ["head", "head-soft"],
@@ -4275,8 +4341,10 @@ const completeOutfits = {
     akikazeGuard,
     akikazeCaptain,
     horizonRunner,
+    horizonCaptain,
     horizonLookout,
     akasumiRunner,
+    meiGuard,
     akasumiGrunt,
     hyorinScout,
     akikazeScout,
@@ -4582,7 +4650,55 @@ const openEyeHood = new Map([
     characterManifestReferenceValidator.parse(fitted["hood-sack"].withEyeOpenings),
   ],
 ]);
+const facelessFits = new Map([
+  [
+    "rounded-hood",
+    characterManifestReferenceValidator.parse(fitted["rounded-hood"].withSlitVisor),
+  ],
+  [
+    "smooth-face-mask",
+    characterManifestReferenceValidator.parse(fitted["smooth-face-mask"].withSlitVisor),
+  ],
+]);
 const outfitFits = new Map([
+  [facelessBladeOutfit, facelessFits],
+  [facelessShadowOutfit, facelessFits],
+  [facelessStrayOutfit, facelessFits],
+  // The bracers replace both cuffs. The coat hem covers the trouser pouch.
+  [
+    flintOutfit,
+    new Map([
+      [
+        "long-sleeved-field-coat",
+        characterManifestReferenceValidator.parse(
+          fitted["long-sleeved-field-coat"].withArcherGuards,
+        ),
+      ],
+      [
+        "loose-training-trousers",
+        characterManifestReferenceValidator.parse(
+          fitted["loose-training-trousers"].withArcherGuards,
+        ),
+      ],
+      [
+        "fingerless-gloves",
+        characterManifestReferenceValidator.parse(
+          fitted["fingerless-gloves"].withArcherGuards,
+        ),
+      ],
+    ]),
+  ],
+  [
+    unmarkedStrayOutfit,
+    new Map([
+      [
+        "ragged-wrap-tunic",
+        characterManifestReferenceValidator.parse(
+          fitted["ragged-wrap-tunic"].withWristWraps,
+        ),
+      ],
+    ]),
+  ],
   // The flared mantle needs a steeper bow angle against the quiver.
   [
     borealOutfit,
@@ -4738,9 +4854,12 @@ const outfitFits = new Map([
   ],
   [towerWarlord, narrowCloak],
   [hyorinGuard, narrowCloak],
+  [horizonCaptain, narrowCloak],
+  [akikazeCrossbow, tuckedKerchief],
   [towerScout, tuckedKerchief],
   [horizonRunner, tuckedKerchief],
   [akasumiRunner, tuckedKerchief],
+  [meiGuard, tuckedKerchief],
   [akasumiGrunt, openEyeHood],
   [dojigiriOutfit, openEyeHood],
   [towerMystic, mysticFits],

@@ -15,6 +15,7 @@ import WordCloud from "@/layout/Wordcloud";
 import {
   countBy,
   countEffectCalculations,
+  effectSfxIds,
   hasEffectGraphics,
   hasEffectSfx,
   hasInvalidEffectAssets,
@@ -40,6 +41,7 @@ export function ManualJutsuCompletenessScreen() {
 
   // Table processing
   const assetIdSet = new Set((gameAssets ?? []).map((a) => a.id));
+  const sfxIds = effectSfxIds(gameAssets);
   const processed = allJutsus
     ?.map((jutsu) => {
       // Checks
@@ -48,7 +50,7 @@ export function ManualJutsuCompletenessScreen() {
       const battleDescription =
         jutsu.battleDescription.length < MIN_CONTENT_DESCRIPTION_LENGTH;
       const missingGraphic = !hasEffectGraphics(jutsu.effects);
-      const missingSfx = !hasEffectSfx(jutsu.effects);
+      const missingSfx = !hasEffectSfx(jutsu.effects, sfxIds);
       // Check: referenced asset IDs exist in gameAsset table
       const invalidAssets =
         !!gameAssets && hasInvalidEffectAssets(jutsu.effects, assetIdSet);

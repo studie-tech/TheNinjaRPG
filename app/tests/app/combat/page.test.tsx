@@ -87,7 +87,7 @@ const clients: QueryClient[] = [];
 
 beforeEach(() => {
   vi.spyOn(globalAudio, "useGlobalAudio").mockReturnValue({} as never);
-  installBrowserGlobals();
+  installBrowserGlobals({ resizeObserver: true });
   // Another suite may have loaded the shared screen's dynamic scene already.
   vi.spyOn(combatScene, "default").mockImplementation(CombatScene);
 });

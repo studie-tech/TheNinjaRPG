@@ -36,7 +36,7 @@ export const createWorldShadowCamera = () => {
     visible.expandByPoint(
       local.copy(point).applyMatrix4(light.shadow.camera.matrixWorldInverse),
     );
-  return (camera: Camera, light: DirectionalLight, bounds: Box3) => {
+  return (camera: Camera, light: DirectionalLight, bounds: Box3, casters?: Frustum) => {
     if (bounds.isEmpty()) return false;
     camera.updateMatrixWorld(true);
     frustum.setFromProjectionMatrix(
@@ -133,6 +133,23 @@ export const createWorldShadowCamera = () => {
     shadow.far = Math.max(shadow.near + 1, -depth.min.z + 1);
     shadow.updateProjectionMatrix();
     light.shadow.updateMatrices(light);
+    if (casters) {
+      // The rectangular shadow map includes corners that cannot shade the view.
+      // A ray either moves away from each view plane or approaches it until
+      // reaching the lowest receiver. Include normal bias and the PCF footprint.
+      const margin = 0.25 + 3 * Math.hypot(texelX, texelY);
+      casters.copy(frustum);
+      for (const plane of casters.planes) {
+        const approach = -plane.normal.dot(direction);
+        if (approach > 0 && direction.y <= 0.01) {
+          plane.setComponents(0, 0, 0, 1);
+          continue;
+        }
+        const slope = approach > 0 ? approach / direction.y : 0;
+        plane.normal.y += slope;
+        plane.constant += margin + slope * (margin - bounds.min.y);
+      }
+    }
     return true;
   };
 };

@@ -17,8 +17,11 @@ import { createFarmCrops } from "@/libs/rendering/world3d/farmCrops";
 import models from "@/libs/rendering/world3d/farmModels.json";
 import { createFarmOverlay } from "@/libs/rendering/world3d/farmOverlay";
 import { createFarmYard } from "@/libs/rendering/world3d/farmYard";
+import {
+  lightOutdoorScene,
+  outdoorSunlight,
+} from "@/libs/rendering/world3d/outdoorLight";
 import { createWorldScene } from "@/libs/rendering/world3d/scene";
-import { worldSunlight } from "@/libs/rendering/worldSunlight";
 import type { FarmEffect, FarmVisualState } from "@/validators/farming";
 
 /** Present authored growth stages on physical beds, waking only for input, visual deadlines or bounded effects. */
@@ -64,7 +67,6 @@ export const createFarmScene = async (options: {
     expansion = new Map<number, number>(),
     effects: { slot: number; kind: FarmEffect; at: number }[] = [];
   const point = new Vector3(),
-    target = new Vector3(),
     plane = new Plane(new Vector3(0, 1, 0), -FARM_SOIL_HEIGHT),
     bounds = new Box3(),
     cameraOffset = new Vector3(0, 20, 20),
@@ -179,7 +181,17 @@ export const createFarmScene = async (options: {
         if (size >= 1 || slot >= state.totalPlots) expandedAt.delete(slot);
         else expansion.set(slot, Math.max(0.01, size));
       }
-      yard.render(state.totalPlots, expansion, hovered);
+      const enabled = options.showDayNight() && game.visualEffects.dayNight;
+      const lighting = farmLightingClock(date, enabled),
+        sun = outdoorSunlight(enabled ? date : null);
+      yard.render(
+        state.totalPlots,
+        expansion,
+        hovered,
+        game.detail.scenery,
+        live,
+        game.visualEffects.localLights ? 1 - sun.day : 0,
+      );
       crops.render(live, state.totalPlots);
       particles.begin(game.camera);
       for (let slot = 0; slot < state.totalPlots; slot++) {
@@ -222,21 +234,9 @@ export const createFarmScene = async (options: {
         );
       }
       particles.commit();
-      const lighting = farmLightingClock(date, options.showDayNight()),
-        sun = worldSunlight(options.showDayNight() ? date : null);
-      game.setShadows(
-        game.visualEffects.shadows && game.visualEffects.sunlight && sun.day > 0.02,
-      );
-      game.lighting.sun.intensity = game.visualEffects.sunlight
-        ? 0.1 + sun.day * 2.9
-        : 0;
-      // Beds remain distinguishable for planting at night without a per-plot light or extra pass.
-      game.lighting.ambient.intensity = 1.1 + sun.day * 0.9;
-      target.copy(game.controls.target);
-      game.lighting.sun.target.position.copy(target);
-      game.lighting.sun.position
-        .copy(target)
-        .add(point.set(sun.x * 35, sun.z * 35, -sun.y * 35));
+      lightOutdoorScene(game, game.controls.target, sun);
+      // Keep soil beds legible at night without a per-plot light or extra pass.
+      game.lighting.ambient.intensity += 0.18 * (1 - sun.day);
       background.copy(night).lerp(day, sun.day);
       game.scene.background = background;
       const size = game.canvas.getBoundingClientRect();
@@ -282,13 +282,12 @@ export const createFarmScene = async (options: {
       crops.sync(state.plots);
       draw(performance.now());
       const date = clock(),
-        next = nextFarmVisualAt(state.plots, date, options.showDayNight());
+        enabled = options.showDayNight() && game.visualEffects.dayNight,
+        next = nextFarmVisualAt(state.plots, date, enabled);
       // Moving physical sunlight needs only a minute deadline between crop/lighting transitions.
       const at = Math.min(
         next ?? Infinity,
-        options.showDayNight()
-          ? (Math.floor(date.getTime() / 60_000) + 1) * 60_000
-          : Infinity,
+        enabled ? (Math.floor(date.getTime() / 60_000) + 1) * 60_000 : Infinity,
       );
       if (Number.isFinite(at))
         wake = setTimeout(refresh, Math.max(1, at - date.getTime()));

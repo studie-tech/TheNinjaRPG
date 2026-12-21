@@ -17,7 +17,7 @@ afterEach(() => {
   for (const cleanup of cleanups.splice(0)) cleanup();
   vi.restoreAllMocks();
 });
-const fixture = () => {
+const fixture = (meterHeight = 0) => {
   const source = new Texture<HTMLImageElement>(),
     release = vi.fn(),
     waiting = deferred<Texture<HTMLImageElement>>(),
@@ -27,6 +27,7 @@ const fixture = () => {
       .mockReturnValue({ resource: waiting.promise, release }),
     onError = vi.fn(),
     feedback = createWorldCombatFeedback({
+      meterHeightPixels: () => meterHeight,
       signal: controller.signal,
       invalidate: vi.fn(),
       onError,
@@ -105,6 +106,66 @@ it("stacks hits, faces the physical camera and preserves a minimum screen size",
   // The actual 48px glyph ink sits within an 80px atlas cell, then settles by at most 12%.
   expect(((scale.y * 48) / 80) * 0.25).toBeGreaterThanOrEqual(14);
   expect(f.feedback.shake).toEqual({ x: 0, y: 0 });
+});
+
+it("keeps a crushing hit above the resource bars at close zoom", async () => {
+  const meterHeight = 20;
+  const f = fixture(meterHeight);
+  f.waiting.resolve(f.source);
+  await f.feedback.ready();
+  f.hit(-26, "a", "crushing");
+  const matrix = new Matrix4();
+  const point = new Vector3();
+  const density = 75;
+  f.camera.top = 5;
+  f.camera.bottom = -1;
+  f.camera.updateProjectionMatrix();
+  for (const time of [0, 40, 100, 220]) {
+    const reserve = vi.fn();
+    f.feedback.animate(
+      time,
+      false,
+      density,
+      f.camera,
+      { width: 960, height: 415 },
+      reserve,
+    );
+    expect(reserve).toHaveBeenCalledTimes(1);
+    expect(f.mesh.count).toBe(3);
+    for (let i = 0; i < f.mesh.count; i++) {
+      f.mesh.getMatrixAt(i, matrix);
+      expect(point.setFromMatrixScale(matrix).y * density).toBeLessThan(72);
+      for (const x of [-0.5, 0.5]) {
+        point.set(x, -0.5, 0).applyMatrix4(matrix);
+        expect((point.y - 2) * density).toBeGreaterThan(meterHeight + 3);
+      }
+    }
+  }
+});
+
+it("moves a large number beside the bars when a short field clips the digits", async () => {
+  const f = fixture(12);
+  f.waiting.resolve(f.source);
+  await f.feedback.ready();
+  f.camera.top = 3;
+  f.camera.bottom = -3;
+  f.camera.left = -7;
+  f.camera.right = 7;
+  f.camera.updateProjectionMatrix();
+  f.hit(-26, "a", "crushing");
+  f.feedback.animate(0, false, 25, f.camera, { width: 350, height: 150 });
+  const matrix = new Matrix4(),
+    point = new Vector3();
+  expect(f.mesh.count).toBe(3);
+  for (let i = 0; i < f.mesh.count; i++) {
+    f.mesh.getMatrixAt(i, matrix);
+    for (const x of [-0.5, 0.5]) {
+      point.set(x, 0.5, 0).applyMatrix4(matrix).project(f.camera);
+      expect(point.y).toBeLessThan(1);
+      expect(point.x).toBeGreaterThan(0);
+      expect(point.x).toBeLessThan(1);
+    }
+  }
 });
 
 it("caps bursts and huge values without overflowing instance buffers, then clears a seek's numbers and camera kick", async () => {

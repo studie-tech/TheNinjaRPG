@@ -19,8 +19,8 @@ import {
 } from "@/libs/rendering/world3d/terrain";
 import { BUILTIN_TERRAINS_BY_KEY } from "@/libs/sector-map/terrains";
 
-const fixture = (water = false) => {
-  const grid = createHexGrid(40, 3, 1, { x: 0, y: 0 }).map((tile) => {
+const fixture = (water = false, columns = 3) => {
+  const grid = createHexGrid(40, columns, 1, { x: 0, y: 0 }).map((tile) => {
     tile.spec = BUILTIN_TERRAINS_BY_KEY.get(
       water && tile.col === 1 ? "ocean" : "ground",
     );
@@ -31,10 +31,9 @@ const fixture = (water = false) => {
   return { grid, roads: new Set([...grid].map((tile) => `${tile.col},${tile.row}`)) };
 };
 const probe = (data: Awaited<ReturnType<typeof buildWorldRoadLayout>>) => {
-  const geometry = new BufferGeometry().setAttribute(
-      "position",
-      new BufferAttribute(data.positions, 3),
-    ),
+  const geometry = new BufferGeometry()
+      .setAttribute("position", new BufferAttribute(data.positions, 3))
+      .setIndex(new BufferAttribute(data.indices, 1)),
     material = new MeshBasicMaterial(),
     mesh = new Mesh(geometry, material);
   mesh.updateMatrixWorld();
@@ -82,8 +81,36 @@ describe("physical village lanes", async () => {
     expect(data.positions.every(Number.isFinite)).toBe(true);
     expect(data.colours.length).toBe(data.positions.length);
     expect(data.paving.length * 3).toBe(data.positions.length);
-    expect(data.paving.every((value) => value === 1)).toBe(true);
+    expect(data.paving.length).toBeLessThan(data.indices.length);
+    expect(data.paving.every((value) => value === 1 || value === 2)).toBe(true);
+    expect(data.paving).toContain(1);
+    expect(data.paving).toContain(2);
     view.dispose();
+  });
+
+  it("blends snowy verges into the field without changing the walking deck", async () => {
+    const { grid, roads } = fixture(true, 4);
+    const dry = await buildWorldRoadLayout(grid, roads, 296);
+    for (const tile of grid) {
+      if (!tile.spec?.isWater) tile.spec = BUILTIN_TERRAINS_BY_KEY.get("snow");
+    }
+    const winter = await buildWorldRoadLayout(grid, roads, 296);
+    expect(dry.winter).toBe(false);
+    expect(winter.winter).toBe(true);
+    const swatches = (weight: number) => {
+      const first = winter.paving.indexOf(weight);
+      expect(first).toBeGreaterThanOrEqual(0);
+      return new Vector3().fromArray(winter.colours, first * 3);
+    };
+    const stone = swatches(1);
+    const snow = swatches(2);
+    expect(snow.z).toBeGreaterThan(stone.z);
+    expect(snow.y).toBeGreaterThan(stone.y);
+    expect(snow.z).toBeGreaterThan(snow.x);
+    const deck = winter.paving.findIndex((weight) => weight !== 0) * 3;
+    expect(deck).toBeGreaterThan(0);
+    expect(winter.positions.slice(0, deck)).toEqual(dry.positions.slice(0, deck));
+    expect(winter.colours.slice(0, deck)).toEqual(dry.colours.slice(0, deck));
   });
 
   it("places real thick planks above water and supports feet only on the crossing", async () => {
@@ -108,10 +135,10 @@ describe("physical village lanes", async () => {
       corners.filter((point) => data.heightAt(point.x, point.z) === undefined).length,
     ).toBeGreaterThan(2);
     let verticalFaces = 0;
-    for (let at = 0; at < data.positions.length; at += 9) {
-      const a = new Vector3().fromArray(data.positions, at),
-        b = new Vector3().fromArray(data.positions, at + 3),
-        c = new Vector3().fromArray(data.positions, at + 6),
+    for (let at = 0; at < data.indices.length; at += 3) {
+      const a = new Vector3().fromArray(data.positions, 3 * data.indices[at]!),
+        b = new Vector3().fromArray(data.positions, 3 * data.indices[at + 1]!),
+        c = new Vector3().fromArray(data.positions, 3 * data.indices[at + 2]!),
         normal = b.sub(a).cross(c.sub(a));
       expect(normal.lengthSq()).toBeGreaterThan(1e-18);
       expect(normal.y).toBeGreaterThanOrEqual(-1e-8);
@@ -126,14 +153,15 @@ describe("physical village lanes", async () => {
     for (const tile of grid) tile.terrace = tile.col;
     const data = await buildWorldRoadLayout(grid, roads, 0),
       width = grid.toArray()[0]?.width ?? 1;
-    for (let at = 0; at < data.positions.length; at += 9) {
-      const x =
-          (data.positions[at]! + data.positions[at + 3]! + data.positions[at + 6]!) / 3,
-        z =
-          (data.positions[at + 2]! +
-            data.positions[at + 5]! +
-            data.positions[at + 8]!) /
-          3,
+    for (let at = 0; at < data.indices.length; at += 3) {
+      const points = [0, 1, 2].map((n) =>
+        new Vector3().fromArray(data.positions, 3 * data.indices[at + n]!),
+      );
+      const { x, z } = new Vector3()
+          .add(points[0]!)
+          .add(points[1]!)
+          .add(points[2]!)
+          .divideScalar(3),
         tile = grid.pointToHex(
           {
             x: (x * width) / (2 * WORLD_HEX_RADIUS),
@@ -143,11 +171,8 @@ describe("physical village lanes", async () => {
         );
       expect(tile).toBeDefined();
       if (tile)
-        for (const offset of [1, 4, 7])
-          expect(data.positions[at + offset]).toBeCloseTo(
-            worldGroundHeight(tile) + 0.008,
-            5,
-          );
+        for (const point of points)
+          expect(point.y).toBeCloseTo(worldGroundHeight(tile) + 0.008, 5);
     }
   });
 

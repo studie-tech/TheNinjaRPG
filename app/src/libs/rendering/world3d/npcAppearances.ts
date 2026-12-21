@@ -657,6 +657,17 @@ const maskedGuardOutfit = (
 export const worldNpcAppearances: { appearance: SpriteAppearance; files: string[] }[] =
   [
     {
+      appearance: {
+        version: 1,
+        body: "male",
+        layers: [{ slot: "body", profile: "iron-resonator", color: "brown" }],
+      },
+      files: [
+        "content-uA3WLXrH9hNbHAnNkLD6Q.webp",
+        "thumbnail-vq39U-L5zfzrJdSBt14js.png",
+      ],
+    },
+    {
       files: ["https://uploadthing.b-cdn.net/f/content-NBVEXpYD8aRhwFof6jq45.webp"],
       appearance: {
         version: 1,
@@ -1557,6 +1568,12 @@ export const worldNpcAppearances: { appearance: SpriteAppearance; files: string[
               leather: "black",
               trim: "purple",
             },
+          },
+          {
+            slot: "HAND_1",
+            profile: "great-katana",
+            color: "purple",
+            materialColors: { metal: "purple", trim: "purple", leather: "black" },
           },
         ],
       },
@@ -6596,7 +6613,10 @@ export const worldNpcAppearances: { appearance: SpriteAppearance; files: string[
       appearance: {
         version: 1,
         body: "male",
-        layers: [{ slot: "body", profile: "demon-of-tsuki", color: "brown" }],
+        layers: [
+          { slot: "body", profile: "demon-of-tsuki", color: "brown" },
+          { slot: "HAND_1", profile: "eclipse-mace", color: "brown" },
+        ],
       },
       files: [
         "ai-sprite-20261019-v3-kGvLf2fOt7AVSPumJGscA-main-f0547a4a7b14.webp",
@@ -6670,7 +6690,10 @@ export const worldNpcAppearances: { appearance: SpriteAppearance; files: string[
       appearance: {
         version: 1,
         body: "male",
-        layers: [{ slot: "body", profile: "terriator-god-mode", color: "brown" }],
+        layers: [
+          { slot: "body", profile: "terriator-god-mode", color: "brown" },
+          { slot: "HAND_1", profile: "sunfire-greatblade", color: "brown" },
+        ],
       },
       files: [
         "Hzww9EQvYURJ7ywI7cXKPBOUWGyFuM4DlL1v5HNTZhkte0z6",
@@ -7091,7 +7114,10 @@ export const worldNpcAppearances: { appearance: SpriteAppearance; files: string[
       appearance: {
         version: 1,
         body: "male",
-        layers: [{ slot: "body", profile: "jurogumo", color: "brown" }],
+        layers: [
+          { slot: "body", profile: "jurogumo", color: "brown" },
+          { slot: "HAND_1", profile: "scarlet-web-parasol", color: "brown" },
+        ],
       },
       files: [
         "ai-sprite-20261018-CJIymnUOxaIntPLmwABoz-main-da84a2869647.webp",
@@ -7615,7 +7641,10 @@ export const worldNpcAppearances: { appearance: SpriteAppearance; files: string[
       appearance: {
         version: 1,
         body: "male",
-        layers: [{ slot: "body", profile: "shaman-knight", color: "brown" }],
+        layers: [
+          { slot: "body", profile: "shaman-knight", color: "brown" },
+          { slot: "HAND_1", profile: "sunbird-flames", color: "original" },
+        ],
       },
       files: [
         "ai-sprite-20261018-jQQD9CqybpYq_XKRGblGe-main-c35385c3e527.webp",
@@ -7766,7 +7795,10 @@ export const worldNpcAppearances: { appearance: SpriteAppearance; files: string[
       appearance: {
         version: 1,
         body: "male",
-        layers: [{ slot: "body", profile: "subaku-demon", color: "brown" }],
+        layers: [
+          { slot: "body", profile: "subaku-demon", color: "brown" },
+          { slot: "HAND_1", profile: "duneguard-spears", color: "brown" },
+        ],
       },
       files: [
         "ai-sprite-20261018-zNKfCfR5EoZfF5Ulf0fLC-main-c8c30a858625.webp",
@@ -29612,7 +29644,7 @@ export const worldNpcAppearances: { appearance: SpriteAppearance; files: string[
             slot: "head",
             profile: "head-hard",
             color: "light",
-            eyes: "blue",
+            eyes: "yellow",
           },
           {
             slot: "legs",

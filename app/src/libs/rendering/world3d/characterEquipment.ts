@@ -27,13 +27,20 @@ import { applyCharacterBoneTransform } from "@/libs/rendering/world3d/characterS
 
 const equipment = new WeakMap<Object3D, EquipmentState>();
 const up = new Vector3(0, 1, 0);
+const fittedRightHand = "hand-1";
 export const fittedHandBones: ReadonlyMap<string, string> = new Map([
-  ["hand_r", "hand-1"],
+  ["hand_r", fittedRightHand],
   ["hand_l", "hand1"],
 ]);
 
 const handJoints = new Set([...fittedHandBones.keys(), ...fittedHandBones.values()]);
 export const isCharacterHandJoint = (bone: string) => handJoints.has(bone);
+
+/** Locate the throwing wrist on the currently displayed character layout. */
+export const characterRightHand = (root: Object3D) =>
+  root.getObjectByName("hand_r") ??
+  root.getObjectByName(fittedRightHand) ??
+  root.getObjectByName("RightHand");
 
 /** Retain fitted sockets and solid geometry for deterministic, actor-owned equipment drops. */
 export const configureCharacterEquipment = (

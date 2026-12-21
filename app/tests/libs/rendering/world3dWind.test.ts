@@ -9,6 +9,7 @@ import {
   Mesh,
   MeshStandardMaterial,
   OrthographicCamera,
+  Raycaster,
   Scene,
   Texture,
   Vector3,
@@ -319,5 +320,39 @@ it("clears the camera sightline in the foliage colour pass without cutting holes
     expect(target.w).toBe(0);
   } finally {
     f.dispose();
+  }
+});
+
+it("picks through the cutaway tree alone and keeps physical probes on both stems", () => {
+  const geometry = new BoxGeometry(1.6, 4, 1.6).translate(0, 2, 0);
+  const material = new MeshStandardMaterial();
+  const owner = instanceWorldModel(
+    new Group().add(new Mesh(geometry, material)),
+    [-3, -9].map((z) => new Matrix4().makeTranslation(0, 0, z)),
+    8,
+    0.018,
+    true,
+  );
+  try {
+    owner.container.position.x = 7;
+    owner.container.updateMatrixWorld(true);
+    const camera = new OrthographicCamera();
+    camera.position.set(7, 1.3, 0);
+    camera.updateMatrixWorld(true);
+    camera.userData.travelTarget = new Vector3(7, 1.3, -6);
+    const ray = new Raycaster(camera.position, new Vector3(0, 0, -1));
+    const hits = () =>
+      ray.intersectObject(owner.container, true).map((hit) => hit.distance);
+    const full = hits();
+    expect(full[0]).toBeCloseTo(2.2);
+    expect(full.at(-1)).toBeCloseTo(8.2);
+    ray.camera = camera;
+    expect(hits()).toEqual(full.filter((d) => d > 7));
+    camera.userData.travelTarget.x += 8;
+    expect(hits()).toEqual(full);
+  } finally {
+    owner.dispose();
+    geometry.dispose();
+    material.dispose();
   }
 });

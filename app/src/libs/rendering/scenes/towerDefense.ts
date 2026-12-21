@@ -1,9 +1,11 @@
 import {
   Color,
   Group,
+  type Material,
   Matrix4,
   Mesh,
   MeshBasicMaterial,
+  MeshLambertMaterial,
   MeshStandardMaterial,
   Plane,
   Quaternion,
@@ -18,20 +20,39 @@ import {
 } from "@/libs/rendering/frameLoop";
 import { reportRendererFailure } from "@/libs/rendering/telemetry";
 import { towerDefenseEventSound } from "@/libs/rendering/towerDefensePresentation";
-import { loadCharacterModelAppearance } from "@/libs/rendering/world3d/characterAppearance";
-import { createCharacterCrowd } from "@/libs/rendering/world3d/characterCrowd";
-import { characterModelDetail } from "@/libs/rendering/world3d/characterDetail";
+import { bindArenaScenery } from "@/libs/rendering/world3d/arenaScenery";
+import {
+  characterModelDetail,
+  projectedHumanScale,
+} from "@/libs/rendering/world3d/characterDetail";
+import { characterRightHand } from "@/libs/rendering/world3d/characterEquipment";
 import { createCharacterModelMotion } from "@/libs/rendering/world3d/characterMotion";
+import { createCharacterMotionCrowds } from "@/libs/rendering/world3d/characterMotionCrowds";
+import { registerDecoySilhouette } from "@/libs/rendering/world3d/characterSilhouette";
+import {
+  characterWalkCycles,
+  createTravelPose,
+} from "@/libs/rendering/world3d/characterWalk";
 import { createWorldCombatFeedback } from "@/libs/rendering/world3d/combatFeedback";
 import {
   type CombatMeterFighter,
   createWorldCombatMeters,
 } from "@/libs/rendering/world3d/combatMeters";
+import { equippedProjectile } from "@/libs/rendering/world3d/combatStar";
+import {
+  type FittedCombatOptions,
+  loadFittedCombatMotion,
+  unarmedGuard,
+} from "@/libs/rendering/world3d/fittedCombatLoader";
+import type { FittedWalkSource } from "@/libs/rendering/world3d/fittedWalkCrowd";
 import type { CharacterModelSources } from "@/libs/rendering/world3d/modelProfile";
 import { createWorldScene } from "@/libs/rendering/world3d/scene";
 import { createTowerDefenseActors } from "@/libs/rendering/world3d/towerDefenseActors";
 import { createWorldTowerDefenseEffects } from "@/libs/rendering/world3d/towerDefenseEffects";
-import { createTowerDefenseModels } from "@/libs/rendering/world3d/towerDefenseModels";
+import {
+  createTowerDefenseModels,
+  TOWER_DEFENSE_HERO_HEIGHT,
+} from "@/libs/rendering/world3d/towerDefenseModels";
 import models from "@/libs/rendering/world3d/towerDefenseModels.json";
 import { createTowerDefenseOverlay } from "@/libs/rendering/world3d/towerDefenseOverlay";
 import {
@@ -40,13 +61,28 @@ import {
 } from "@/libs/rendering/world3d/towerDefenseTerrain";
 import { TD_TICK_SECONDS } from "@/libs/towerDefense/balance";
 import { tdStageForWave } from "@/libs/towerDefense/content";
-import type { TdEvent, TdState } from "@/libs/towerDefense/sim";
+import {
+  type TdEvent,
+  type TdState,
+  tdUltimateUnlocked,
+} from "@/libs/towerDefense/sim";
+import type { CharacterModelDetail } from "@/validators/characterModel";
 import type {
   CharacterAnimationName,
   SpriteAppearance,
 } from "@/validators/characterSprites";
 
 export { towerDefenseEventSound as eventSound } from "@/libs/rendering/towerDefensePresentation";
+
+// Siege archers can stop 8.5 units north of the centre. Leave room
+// above their feet for the projected head, bow and health meter.
+const arenaSpan = (state: TdState | null) =>
+  state?.eras.includes("siege") ? 26.5 : 22.5;
+const arenaHeight = 30;
+const arenaDepth = 18;
+const actorProjection = projectedHumanScale(
+  arenaDepth / Math.hypot(arenaHeight, arenaDepth),
+);
 
 /** Live state reaches the arena without scheduling a React render. */
 export interface TowerDefenseSceneView {
@@ -118,7 +154,7 @@ export const createTowerDefenseScene = async (options: {
   let terrain: Awaited<ReturnType<typeof createWorldTowerDefenseTerrain>> | undefined,
     actors: Awaited<ReturnType<typeof createTowerDefenseActors>> | undefined,
     props: Awaited<ReturnType<typeof createTowerDefenseModels>> | undefined,
-    hero: Awaited<ReturnType<typeof createCharacterModelMotion>> | undefined,
+    hero: Awaited<ReturnType<typeof createSiegeHero>> | undefined,
     clones: Awaited<ReturnType<typeof createClones>> | undefined,
     overlay: ReturnType<typeof createTowerDefenseOverlay> | undefined,
     feedback: ReturnType<typeof createWorldCombatFeedback> | undefined;
@@ -135,7 +171,7 @@ export const createTowerDefenseScene = async (options: {
     terrain?.dispose();
     actors?.dispose();
     props?.dispose();
-    hero?.dispose();
+    hero?.player.dispose();
     clones?.dispose();
     effects.dispose();
     meters.dispose();
@@ -193,19 +229,50 @@ export const createTowerDefenseScene = async (options: {
       unit: 1.2,
     });
     game.scene.add(feedback.container);
+    let verticalSpan = arenaSpan(options.getView().state);
     const initialWidth = Math.max(1, game.canvas.clientWidth),
       initialHeight = Math.max(1, game.canvas.clientHeight),
-      initialSpan = Math.max(28.5, (22.5 * initialWidth) / initialHeight),
-      initialDetail = characterModelDetail((2.7 * initialWidth) / initialSpan),
+      initialSpan = Math.max(28.5, (verticalSpan * initialWidth) / initialHeight),
+      initialPixels =
+        (2.7 * initialWidth * game.modelPixelRatio * actorProjection) / initialSpan,
+      initialDetail = characterModelDetail(
+        initialPixels,
+        undefined,
+        game.detail.models,
+      ),
       crowdOptions = {
+        modelCeiling: () => game.detail.models,
         detail: initialDetail,
         invalidate: () => wake(),
         onError: report,
       };
+    // Guard Hall unlocks are fixed for the run. A restored session may still be loading.
+    const run = options.getView().state;
+    const canClone = !run || tdUltimateUnlocked(run.config, "clones");
+    // Start independent loadouts in parallel. The fitted rig makes the final
+    // decision after resolving hidden layers and the projectile socket.
+    const borrowed = canClone && unarmedGuard(appearance, "volley");
+    const decoys = async (source?: FittedWalkSource) => {
+      const next = await createClones(
+        appearance,
+        signal,
+        options.sources,
+        crowdOptions,
+        initialPixels,
+        source,
+      );
+      if (signal.aborted) {
+        next.dispose();
+        signal.throwIfAborted();
+      }
+      clones = next;
+      game.scene.add(clones.container);
+    };
     let heroDetail = initialDetail;
     const results = await Promise.allSettled([
       createWorldTowerDefenseTerrain(options.seed, signal).then((value) => {
         terrain = value;
+        bindArenaScenery(game, value);
         game.scene.add(value.container);
       }),
       createTowerDefenseActors(signal, options.sources, crowdOptions).then((value) => {
@@ -216,46 +283,49 @@ export const createTowerDefenseScene = async (options: {
         props = value;
         game.scene.add(value.container);
       }),
-      createCharacterModelMotion({
+      createSiegeHero({
         sources: options.sources,
         appearance,
-        animation: "combat",
         detail: initialDetail,
+        height: initialPixels,
         signal,
         invalidate: () => wake(),
         onError: report,
-      }).then(async (value) => {
+      }).then((value) => {
         hero = value;
-        heroRoot.add(value.root);
-        await Promise.all(
-          (["walk", "slash", "spellcast", "hurt", "die"] as const).map((name) =>
-            value.prepare(name),
-          ),
-        );
+        heroRoot.add(value.player.root);
+        if (borrowed) return decoys(value.volley?.walk);
       }),
-      createClones(appearance, signal, options.sources).then((value) => {
-        clones = value;
-        game.scene.add(value.container);
-      }),
+      canClone && !borrowed ? decoys() : undefined,
       feedback.ready(),
     ]);
     signal.throwIfAborted();
     for (const result of results) if (result.status === "rejected") throw result.reason;
-    if (!terrain || !actors || !props || !hero || !clones)
+    if (!terrain || !actors || !props || !hero)
       throw new Error("The battlefield is unavailable");
     const world = terrain,
       crowd = actors,
       equipment = props,
-      player = hero,
+      { player, volley } = hero,
+      pose = createTravelPose(),
       ghosts = clones,
       hud = overlay,
       numbers = feedback;
+    if (volley) {
+      const item = equippedProjectile(player.root);
+      if (item && (item.name === "Kunai" || item.name === "ThrownDagger"))
+        equipment.equipKnife(item, new Vector3(0, arenaHeight, arenaDepth));
+    }
     groundPlane.constant = -world.point(0, 0).y;
     const cueHero = (name: CharacterAnimationName, now: number) => {
+      // Consecutive hits must not pin the rig to the first recoil frame.
+      if (now < heroCueUntil && (heroCue === "hurt" || heroCue === name)) return;
       heroCue = name;
       heroCueAt = now;
-      heroCueUntil = now + Math.max(300, player.duration(name) * 1000);
+      heroCueUntil =
+        now + (name === "throw" ? 300 : Math.max(300, player.duration(name) * 1000));
     };
+    const wrist = new Vector3();
     const event = (value: TdEvent, state: TdState, now: number) => {
       const sound = towerDefenseEventSound(value);
       if (sound && options.playSound) {
@@ -276,18 +346,21 @@ export const createTowerDefenseScene = async (options: {
           : undefined,
       );
       hud.event(value, now);
-      if (value.type === "throw" || value.type === "enemyShot") {
-        equipment.launch(value, state, world.point, crowd.records, {
-          x: heroX,
-          y: heroY,
-        });
-        if (value.type === "enemyShot") crowd.attack(value.sourceId, now);
-        else if (value.from === "hero") {
-          lastHeroThrow = now;
-          const to = crowd.records.get(value.targetId);
-          if (to) heroRoot.rotation.y = Math.atan2(to.x - heroX, -(to.y - heroY));
-          if (now > heroCueUntil - 120) cueHero("slash", now);
-        }
+      if (value.type === "enemyShot") crowd.attack(value.sourceId, now);
+      else if (value.type === "throw" && value.from === "hero") {
+        // The simulation emits the focused target first. Secondary stars
+        // share that facing and the full, uninterrupted attack gesture.
+        if (lastHeroThrow === now) return;
+        lastHeroThrow = now;
+        const to = crowd.records.get(value.targetId);
+        if (to) heroRoot.rotation.y = Math.atan2(to.x - heroX, -(to.y - heroY));
+        // Quick Draw can fire every tick. Let one sweep carry several stars
+        // and give the arm time to return before starting another.
+        if (
+          now >= heroCueUntil &&
+          (heroCue !== "throw" || now - heroCueAt >= volleyInterval)
+        )
+          cueHero(volley ? "throw" : "slash", now);
       } else if (value.type === "hit" && value.amount > 0) {
         const at = crowd.records.get(value.targetId) ?? value,
           p = world.point(at.x, at.y, 2);
@@ -333,73 +406,155 @@ export const createTowerDefenseScene = async (options: {
           rect = game.canvas.getBoundingClientRect();
         width = Math.max(1, rect.width);
         height = Math.max(1, rect.height);
-        const spanX = Math.max(28.5, (22.5 * width) / height),
+        const reduced = motion.matches || !game.visualEffects.spriteAnimations;
+        const span = arenaSpan(state);
+        verticalSpan =
+          !delta || reduced
+            ? span
+            : span + (verticalSpan - span) * Math.exp(-delta * 6);
+        const spanX = Math.max(28.5, (verticalSpan * width) / height),
           spanY = (spanX * height) / width;
         game.camera.left = -spanX / 2;
         game.camera.right = spanX / 2;
         game.camera.top = spanY / 2;
         game.camera.bottom = -spanY / 2;
-        game.camera.position.set(0, 30, 18);
+        game.camera.position.set(0, arenaHeight, arenaDepth);
         game.camera.lookAt(0, 0, 0);
         game.controls.target.set(0, 0, 0);
         game.camera.zoom = 1;
         game.camera.updateProjectionMatrix();
         game.camera.updateMatrixWorld(true);
         pixelsPerMetre = width / spanX;
-        heroDetail = characterModelDetail(2.7 * pixelsPerMetre, heroDetail);
-        hero?.setDetail(heroDetail);
+        const modelPixels = pixelsPerMetre * game.modelPixelRatio * actorProjection,
+          heroPixels = 2.7 * modelPixels;
+        const detail = characterModelDetail(heroPixels, heroDetail, game.detail.models);
+        player.setDetail(detail, heroPixels);
+        if (detail !== heroDetail) {
+          heroDetail = detail;
+          void ghosts?.setDetail(detail);
+        }
         if (!state) {
           game.renderNow({ now, startedAt, rate });
           return;
         }
-        const reduced = motion.matches || !game.visualEffects.spriteAnimations,
-          smoothing = 1 - Math.exp(-delta * 18),
+        const smoothing = 1 - Math.exp(-delta * 18),
           snap = Math.hypot(state.hero.x - heroX, state.hero.y - heroY) > 3;
         heroX += (state.hero.x - heroX) * (snap ? 1 : smoothing);
         heroY += (state.hero.y - heroY) * (snap ? 1 : smoothing);
         heroRoot.position.copy(world.point(heroX, heroY));
-        crowd.sync(state, delta, now);
+        crowd.sync(state, delta, now, reduced);
+        const frameTick = state.tick + Math.min(1, view.pending / TD_TICK_SECONDS);
+        ghosts?.render(
+          state,
+          frameTick,
+          reduced,
+          world.point,
+          heroX,
+          heroY,
+          heroPixels,
+        );
         equipment.sync(state, world.point, crowd.records);
         numbers.animate(now, reduced, pixelsPerMetre, game.camera);
         for (const value of state.events) event(value, state, now);
-        state.events.length = 0;
         if (state.over) overAt ??= now;
         else overAt = undefined;
-        if (now - lastHeroThrow > 1200) {
-          let closest = Infinity;
+        const aim = now - lastHeroThrow > 1200;
+        const drawing =
+          volley && !reduced && !state.over && !state.offer && now >= heroCueUntil;
+        const recovering = now - lastHeroThrow < volleyInterval;
+        const charging =
+          drawing && !recovering && 1 - state.hero.shotAcc <= 0.45 * state.stats.rate;
+        let closest = Infinity;
+        if (aim || charging) {
           for (const enemy of state.enemies) {
             const at = crowd.records.get(enemy.id) ?? enemy,
               distance = (at.x - heroX) ** 2 + (at.y - heroY) ** 2;
             if (distance < closest) {
               closest = distance;
-              heroRoot.rotation.y = Math.atan2(at.x - heroX, -(at.y - heroY));
+              if (aim) heroRoot.rotation.y = Math.atan2(at.x - heroX, -(at.y - heroY));
             }
           }
         }
-        const cued = now < heroCueUntil,
-          animation = state.over && !state.won ? "die" : cued ? heroCue : "combat";
-        player.render(
-          animation,
-          animation === "die"
-            ? reduced
-              ? player.duration("die")
-              : (now - (overAt ?? now)) / 1000
-            : reduced
-              ? 0
-              : cued
-                ? (now - heroCueAt) / 1000
-                : now / 1000,
-          !cued && animation !== "die",
+        let animation: CharacterAnimationName = "combat",
+          seconds = now / 1000,
+          ready = false;
+        if (state.over && !state.won) {
+          animation = "die";
+          seconds = reduced ? player.duration("die") : (now - (overAt ?? now)) / 1000;
+        } else if (now < heroCueUntil) {
+          animation = heroCue;
+          seconds = (now - heroCueAt) / 1000;
+          if (animation === "throw" && volley) seconds += volley.release;
+        } else if (
+          drawing &&
+          (recovering || (charging && closest < (state.stats.range + 1) ** 2))
+        ) {
+          // A charged star waits for a target. Hold the frame just before
+          // release so even a one-tick flight can start at the visible hand.
+          ready = true;
+          animation = "throw";
+          seconds = volley.release - 1 / 60;
+        }
+        if (reduced && animation !== "die")
+          seconds = animation === "throw" && volley ? volley.release : 0;
+        const blending = pose(
+          player.root,
+          ready ? "ready" : animation,
+          now,
+          reduced || !volley,
+          () => player.render(animation, seconds, animation === "combat"),
+          ready ? 220 : animation === "throw" ? 80 : 140,
         );
-        crowd.render(state, now, reduced, world.point, pixelsPerMetre);
-        ghosts.render(state, now, reduced, world.point, heroX, heroY);
+        if (blending) volley?.finishPoseBlend();
+        // An offscreen raider may still cast a shadow into the arena.
+        const shadows = game.visualEffects.shadows && game.visualEffects.sunlight;
+        crowd.render(
+          state,
+          now,
+          reduced,
+          world.point,
+          modelPixels,
+          game.camera,
+          shadows,
+          frameTick,
+        );
+        // A volley shares the displayed pose, including any turn or reaction
+        // selected by another event on the same frame.
+        let heroHand: Vector3 | undefined;
+        for (const shot of state.events) {
+          if (shot.type !== "throw" && shot.type !== "enemyShot") continue;
+          const clone =
+            shot.type === "throw" && shot.from === "clone"
+              ? ghosts?.nearest(crowd.records.get(shot.targetId))
+              : undefined;
+          const fromHero = shot.type === "throw" && shot.from === "hero";
+          if (fromHero)
+            heroHand ??= characterRightHand(player.root)?.getWorldPosition(wrist);
+          equipment.launch(
+            clone ? { ...shot, x: clone.x, y: clone.y } : shot,
+            state,
+            world.point,
+            crowd.records,
+            { x: heroX, y: heroY },
+            shot.type === "enemyShot"
+              ? crowd.records.get(shot.sourceId)?.bowGrip
+              : fromHero
+                ? heroHand
+                : clone?.rightHand,
+          );
+        }
+        state.events.length = 0;
         equipment.render(
-          state.tick + Math.min(1, view.pending / TD_TICK_SECONDS),
+          frameTick,
           now,
           reduced,
           world.point,
           crowd.records,
-          { x: heroX, y: heroY },
+          {
+            x: heroX,
+            y: heroY,
+          },
+          pixelsPerMetre * game.modelPixelRatio,
         );
         const fighters: CombatMeterFighter[] = [],
           liveIds = new Set(state.enemies.map((enemy) => String(enemy.id)));
@@ -434,7 +589,7 @@ export const createTowerDefenseScene = async (options: {
         game.lighting.sun.position.set(20, 34, 20);
         game.lighting.sun.intensity = game.visualEffects.sunlight ? 2.8 : 0;
         game.lighting.ambient.intensity = 1.7;
-        game.setShadows(game.visualEffects.shadows && game.visualEffects.sunlight);
+        game.setShadows(shadows);
         const flash = effects.render(
           state,
           view,
@@ -454,7 +609,11 @@ export const createTowerDefenseScene = async (options: {
           flash,
         });
         game.renderNow({ now, startedAt, rate });
-        if (overAt !== undefined && now - overAt > 2000) {
+        if (
+          overAt !== undefined &&
+          now - overAt > 2000 &&
+          (animation !== "die" || seconds >= player.duration("die"))
+        ) {
           unsubscribe?.();
           unsubscribe = undefined;
           last = 0;
@@ -488,81 +647,246 @@ export const createTowerDefenseScene = async (options: {
   }
 };
 
-/** Clone decoys share the hero's complete outfit and one pose table; translucent instance materials are scene-owned. */
+const volleyInterval = 540;
+const reactions = ["spellcast", "hurt", "die"] as const;
+
+const createSiegeHero = async (setup: Omit<FittedCombatOptions, "cues">) => {
+  const { appearance, signal } = setup;
+  if (unarmedGuard(appearance, "volley")) {
+    // Siege supplies its own ammunition even for an empty inventory.
+    const star = { slot: "THROWN", profile: "shuriken", color: "gray" } as const;
+    const equipped = appearance.layers.some(({ slot }) => slot === "THROWN");
+    const player = await loadFittedCombatMotion({
+      ...setup,
+      appearance: equipped
+        ? appearance
+        : { ...appearance, layers: [...appearance.layers, star] },
+      cues: new Set(["throw", ...reactions]),
+    });
+    if (player) {
+      const contact = player.contact("throw");
+      if (contact !== undefined) {
+        const item =
+          equipped && player.crowdWalk ? equippedProjectile(player.root) : undefined;
+        return {
+          player,
+          volley: {
+            release: contact * player.duration("throw"),
+            walk: player.crowdWalk && {
+              root: player.root,
+              clip: player.crowdWalk,
+              throwClip: player.crowdThrow,
+              belt:
+                item &&
+                new Matrix4().compose(item.position, item.quaternion, item.scale),
+              currentDetail: player.currentDetail,
+              strideLengths: player.strideLengths,
+            },
+            finishPoseBlend: player.finishPoseBlend,
+          },
+        };
+      }
+      player.dispose();
+    }
+  }
+  signal.throwIfAborted();
+  const player = await createCharacterModelMotion({ ...setup, animation: "combat" });
+  await Promise.all(
+    (["slash", ...reactions] as const).map((name) => player.prepare(name)),
+  );
+  return { player, volley: undefined };
+};
+
+/** The six decoys share one rig and follow the hero’s geometry tier. */
 const createClones = async (
   appearance: SpriteAppearance,
   signal: AbortSignal,
-  sources?: CharacterModelSources,
+  sources: CharacterModelSources | undefined,
+  options: Parameters<typeof createCharacterMotionCrowds>[4] = {},
+  initialPixels = Infinity,
+  source?: FittedWalkSource,
 ) => {
-  const model = await loadCharacterModelAppearance(appearance, "walk", signal, {
-    sources,
-  });
-  let crowd: ReturnType<typeof createCharacterCrowd>;
-  try {
-    crowd = createCharacterCrowd(model, [model.clip], 6);
-  } catch (error) {
-    model.dispose();
-    throw error;
-  }
-  crowd.container.traverse((node) => {
-    if (!(node instanceof Mesh)) return;
-    node.castShadow = false;
-    for (const material of Array.isArray(node.material)
-      ? node.material
-      : [node.material])
-      if (
-        material instanceof MeshStandardMaterial ||
-        material instanceof MeshBasicMaterial
-      ) {
-        material.transparent = true;
-        material.opacity = 0.5;
-        material.depthWrite = false;
-        material.color.multiply(new Color(0x9fbfff));
-      }
-  });
+  const positions = Array.from({ length: 6 }, () => ({
+    x: 0,
+    y: 0,
+    rightHand: new Vector3(),
+    launches: 0,
+    forwardX: 0,
+    forwardY: 0,
+    lastThrow: -Infinity,
+    elapsed: Infinity,
+  }));
+  const radius = 1.6;
+  let clock = -Infinity;
+  let canThrow = false;
+  const tinted = new WeakSet<Material>();
+  const heights = new Float32Array(1);
+  const factory = source
+    ? await import("@/libs/rendering/world3d/fittedWalkCrowd")
+    : undefined;
+  signal.throwIfAborted();
+  const shared =
+    source &&
+    factory?.createFittedWalkCrowd(source, positions.length, options.invalidate);
+  const crowd =
+    shared ??
+    (await createCharacterMotionCrowds(
+      [{ appearance, animations: ["walk"] }],
+      positions.length,
+      signal,
+      sources,
+      {
+        ...options,
+        invalidate: () => {
+          tintClones(crowd.container, tinted);
+          if (!crowd.container.visible) crowd.commit(heights, "silhouette");
+          else options.invalidate?.();
+        },
+      },
+    ));
+  tintClones(crowd.container, tinted);
+  crowd.container.visible = false;
+  heights[0] = initialPixels;
+  crowd.commit(heights, "silhouette");
   const matrix = new Matrix4(),
     position = new Vector3(),
     q = new Quaternion(),
     up = new Vector3(0, 1, 0),
     scale = new Vector3(1.5, 1.5, 1.5);
-  let disposed = false;
-  const dispose = () => {
-    if (disposed) return;
-    disposed = true;
-    crowd.dispose();
-    model.dispose();
-    signal.removeEventListener("abort", dispose);
-  };
-  signal.addEventListener("abort", dispose, { once: true });
   return {
     container: crowd.container,
-    dispose,
+    dispose: crowd.dispose,
+    setDetail: (detail: CharacterModelDetail) =>
+      "setDetail" in crowd ? crowd.setDetail(0, detail) : undefined,
+    nearest: (target?: { x: number; y: number }) => {
+      if (!target || !crowd.container.visible) return;
+      // Each visible decoy contributes one hand before the next round.
+      // Otherwise several stars can follow the exact same path to one target.
+      let closest = Infinity,
+        origin: (typeof positions)[number] | undefined;
+      for (const at of positions) {
+        // Prefer a free hand already facing the target. Avoid starting a new
+        // sweep while the previous arm is still following through.
+        const dx = at.x - target.x,
+          dy = at.y - target.y;
+        const d = canThrow
+          ? Math.hypot(dx + 3 * at.forwardX, dy + 3 * at.forwardY) +
+            (at.elapsed < volleyInterval / 1000 ? 8 : 0)
+          : Math.hypot(dx, dy);
+        if (
+          !origin ||
+          at.launches < origin.launches ||
+          (at.launches === origin.launches && d < closest)
+        ) {
+          closest = d;
+          origin = at;
+        }
+      }
+      if (origin) {
+        origin.launches++;
+        if (canThrow && origin.elapsed >= volleyInterval / 1000)
+          origin.lastThrow = clock;
+      }
+      return origin;
+    },
     render: (
       state: TdState,
-      now: number,
+      tick: number,
       reduced: boolean,
       point: (x: number, y: number, above?: number, target?: Vector3) => Vector3,
       heroX: number,
       heroY: number,
+      heroPixels: number,
     ) => {
-      crowd.begin();
-      if (state.tick < state.clonesUntil)
-        for (let i = 0; i < 6; i++) {
-          const angle = (i * Math.PI) / 3 + (reduced ? 0 : now / 1500);
-          point(
-            heroX + Math.cos(angle) * 1.6,
-            heroY + Math.sin(angle) * 1.6,
-            0,
-            position,
-          );
-          q.setFromAxisAngle(up, -angle);
-          crowd.add(
-            matrix.compose(position, q, scale),
-            "walk",
-            reduced ? 0 : now / 1000 + i * 0.13,
-          );
+      if (shared?.sync()) {
+        tintClones(crowd.container, tinted);
+        heights[0] = heroPixels;
+        crowd.commit(heights, "silhouette");
+      }
+      crowd.container.visible = state.tick < state.clonesUntil;
+      if (!crowd.container.visible) {
+        clock = -Infinity;
+        if (heights[0] !== Math.fround(heroPixels)) {
+          heights[0] = heroPixels;
+          crowd.commit(heights, "silhouette");
         }
-      crowd.commit();
+        return;
+      }
+      const orbit = reduced ? 0 : (tick * TD_TICK_SECONDS) / 1.5;
+      const cycles = characterWalkCycles(
+        orbit * radius * TOWER_DEFENSE_UNIT,
+        scale.x,
+        Infinity,
+        appearance.body,
+        undefined,
+        source?.strideLengths,
+      );
+      const walk = cycles * crowd.duration(0, "walk");
+      const throwing = state.events.some(
+        (value) => value.type === "throw" && value.from === "clone",
+      );
+      const now = tick * TD_TICK_SECONDS;
+      const entering = !Number.isFinite(clock) || clock > now;
+      clock = now;
+      canThrow = !!source?.throwClip && throwing && !reduced;
+      crowd.begin();
+      for (const [i, at] of positions.entries()) {
+        const angle = (i * 2 * Math.PI) / positions.length + orbit;
+        at.forwardX = -Math.sin(angle);
+        at.forwardY = Math.cos(angle);
+        at.x = heroX + at.forwardY * radius;
+        at.y = heroY - at.forwardX * radius;
+        if (entering || reduced) at.lastThrow = -Infinity;
+        at.elapsed = clock - at.lastThrow;
+        point(at.x, at.y, 0, position);
+        if (throwing) {
+          at.launches = 0;
+          // A layout without a hand still launches from the chosen decoy.
+          at.rightHand.copy(position);
+          at.rightHand.y += TOWER_DEFENSE_HERO_HEIGHT;
+        }
+        // Positive arena Y runs along negative world Z. Face the orbit tangent.
+        q.setFromAxisAngle(up, angle + Math.PI);
+        crowd.add(
+          0,
+          matrix.compose(position, q, scale),
+          "walk",
+          reduced ? 0 : walk + i * 0.13,
+          true,
+          throwing || shared ? at : undefined,
+        );
+      }
+      heights[0] = heroPixels;
+      crowd.commit(heights);
     },
   };
+};
+
+/** A silhouette refresh reuses materials, while a new model brings fresh ones. */
+const tintClones = (container: Group, tinted: WeakSet<Material>) => {
+  const tint = new Color(0x9fbfff);
+  container.traverse((node) => {
+    if (!(node instanceof Mesh)) return;
+    node.castShadow = false;
+    registerDecoySilhouette(node);
+    for (const material of Array.isArray(node.material)
+      ? node.material
+      : [node.material])
+      if (
+        material instanceof MeshStandardMaterial ||
+        material instanceof MeshLambertMaterial ||
+        material instanceof MeshBasicMaterial
+      ) {
+        if (tinted.has(material)) continue;
+        tinted.add(material);
+        material.alphaHash = false;
+        // Render both sides together so each translucent item costs one draw
+        // across the entire group, including double-sided weapon mounts.
+        material.forceSinglePass = true;
+        material.transparent = true;
+        material.opacity = 0.5;
+        material.depthWrite = false;
+        material.color.multiply(tint);
+      }
+  });
 };

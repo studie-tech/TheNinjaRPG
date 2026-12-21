@@ -97,19 +97,22 @@ export const createWorldCombatMeters = () => {
     },
     heightPixels: (id: string) => records.get(id)?.heightPixels ?? 0,
     remove: (id: string) => records.delete(id),
-    /** Face the display camera; changing zoom never makes mobile resource rows thinner than three pixels. */
+    /** Face the display camera and keep the fill visible inside its border at any zoom. */
     render: (
       fighters: Iterable<CombatMeterFighter>,
       camera: Camera,
       pixelsPerMetre: number,
       deltaMs: number,
       reducedMotion: boolean,
+      pixelRatio = 1,
     ) => {
       if (disposed) return false;
       camera.getWorldQuaternion(quaternion);
       right.set(1, 0, 0).applyQuaternion(quaternion);
       up.set(0, 1, 0).applyQuaternion(quaternion);
-      const height = Math.max(0.075, 3 / Math.max(0.001, pixelsPerMetre)),
+      // Two backing pixels leave over one solid pixel inside the 18% borders.
+      const rowPixels = Math.max(3, 2 / pixelRatio);
+      const height = Math.max(0.075, rowPixels / Math.max(0.001, pixelsPerMetre)),
         width = Math.max(0.95, 28 / Math.max(0.001, pixelsPerMetre)),
         border = height * 0.18;
       let count = 0,

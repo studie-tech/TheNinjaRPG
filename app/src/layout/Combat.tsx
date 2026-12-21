@@ -22,6 +22,7 @@ import {
 import { useGameScene } from "@/hooks/game-scene";
 import { useLocalStorage } from "@/hooks/localstorage";
 import { useTutorialStep } from "@/hooks/tutorial";
+import { useBattlefieldInset } from "@/hooks/useBattlefieldInset";
 import { useCombatInspection } from "@/hooks/useCombatInspection";
 import { useCombatLesson } from "@/hooks/useCombatLesson";
 import { useCombatResultHold } from "@/hooks/useCombatResultHold";
@@ -99,6 +100,7 @@ export type CombatHandle = { endTurn: () => void };
 
 interface CombatProps {
   ref?: React.Ref<CombatHandle>;
+  presentationTopInset?: number;
   action?: CombatAction | undefined;
   battleState: BattleState;
   userId: string;
@@ -132,6 +134,7 @@ const Combat: React.FC<CombatProps> = (props) => {
   // Hover tooltip state for effects (can include both user and ground effects)
   const [hoveredEffect, setHoveredEffect] = useState<CombatHover | null>(null);
   const [aggroTarget, setAggroTarget] = useState<CombatHover | null>(null);
+  const { controlRef: resourceRef, inset: bottomInset } = useBattlefieldInset("bottom");
   const hoverTooltipRef = useRef<HTMLDivElement | null>(null);
 
   // Light layout preference state
@@ -398,6 +401,7 @@ const Combat: React.FC<CombatProps> = (props) => {
     mountRef,
     async (mount, signal, onError) =>
       createWorldCombatScene({
+        fittedFighters: "live",
         sources,
         mount,
         signal,
@@ -1004,6 +1008,8 @@ const Combat: React.FC<CombatProps> = (props) => {
     sceneSnapshot.current = fieldBattle
       ? {
           battle: fieldBattle,
+          presentationTopInset: props.presentationTopInset,
+          presentationBottomInset: bottomInset || undefined,
           action: settledResult ? undefined : props.action,
           settled: !!settledResult,
           actions: precomputedActions,
@@ -1100,6 +1106,8 @@ const Combat: React.FC<CombatProps> = (props) => {
     settledResult,
     props.action,
     props.userId,
+    props.presentationTopInset,
+    bottomInset,
     gameAssets,
     userData,
     isPageActive,
@@ -1191,6 +1199,7 @@ const Combat: React.FC<CombatProps> = (props) => {
 
       {!result && !isInLobby && !webglError && battleState.battle && (
         <CombatResourceBars
+          ref={resourceRef}
           battle={presentedBattle ?? battleState.battle}
           userId={controlledActorId}
           sessionUserId={suid}

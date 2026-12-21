@@ -1,0 +1,649 @@
+import { characterRig, hasFittedBody } from "@/libs/rendering/world3d/characterRig";
+import type { FittedAttachment } from "@/libs/rendering/world3d/fittedAttachment";
+import type { createFittedCombatMotion } from "@/libs/rendering/world3d/fittedCombatMotion";
+import { foxTailPants, foxTailShorts } from "@/libs/rendering/world3d/foxEquipment";
+import type { CharacterModelSources } from "@/libs/rendering/world3d/modelProfile";
+import type {
+  CharacterAnimationName,
+  SpriteAppearance,
+} from "@/validators/characterSprites";
+
+/** Carried items that rest flat after the back strap releases. */
+export const isFlatCarry = (profile: string) =>
+  profile === "bow" ||
+  profile === "axe" ||
+  profile === "sickle" ||
+  profile === "whip" ||
+  profile === "paired-daggers" ||
+  profile === "fan" ||
+  profile === "hachiwara";
+
+/** Long grips need a dedicated drop path on a stowed rig. */
+export const isLongCarry = (profile: string) =>
+  profile === "club" || profile === "saber" || profile === "spear";
+
+export const isVolleyPole = (profile: string) =>
+  profile === "trident" || profile === "weapon-a40f5c2bc7";
+
+// Keep the fork and long paired shafts above the casting elbow on the
+// outer strap. The spear and dagger already clear on their original sides.
+const outerPole = (main?: string, spare?: string) =>
+  main === "trident" ||
+  (main === "spear" && (spare === "fan" || spare === "sickle" || spare === "sword"));
+
+// A spear sharing the back with a shorter tool sits on the outer
+// shoulder even if the loadout has no projectile on its belt.
+export const crossesSpear = (
+  body: SpriteAppearance["body"],
+  items?: readonly FittedAttachment[],
+) =>
+  body === "male" &&
+  items?.some(({ profile, socket }) => profile === "spear" && socket === "RightStow") &&
+  items.some(
+    ({ profile, socket }) => socket === "LeftStow" && outerPole("spear", profile),
+  );
+
+// The female bow needs the right shoulder. The short hook clears its string
+// from the left strap with either inventory hand order.
+const hookAndBow = (main?: string, spare?: string) =>
+  main === "hachiwara" && spare === "bow";
+
+export const volleyStraps = (
+  items: readonly FittedAttachment[],
+  hair?: string,
+  body: SpriteAppearance["body"] = "male",
+): readonly FittedAttachment[] => {
+  const main = items.find((item) => item.socket === "RightStow")?.profile;
+  const spare = items.find((item) => item.socket === "LeftStow")?.profile;
+  // A low braid rests on the left strap. Carry a lone dagger on
+  // the other side, keeping its dye and leaving the throwing hand free.
+  const braid =
+    body === "male" ? hair === "hairstyle-fc1d81d2e1" : hair === "hair-braid";
+  const clearBraid = braid && !main && spare === "dagger";
+  const clearString =
+    (main === "spear" && spare === "bow" && hair === "hair-messy") ||
+    (main === "bow" &&
+      !spare &&
+      (hair === "hairstyle-ebae4419ab" || hair === "hairstyle-d9e536d1a4"));
+  // Keep the low bow limb opposite the tail as the dagger slips free.
+  const tailBow =
+    body === "female" &&
+    main === "dagger" &&
+    spare === "bow" &&
+    items.some(({ profile }) => profile === foxTailPants);
+  // The curved sheath rides outside the straight blade on the left,
+  // leaving the shorter grip clear of the casting elbow.
+  const swap =
+    body === "female"
+      ? hookAndBow(main, spare) ||
+        (main === "katana" &&
+          (spare === "dagger" ||
+            (hair === "hair-long" &&
+              (spare === "sword" ||
+                (spare === "bow" &&
+                  items.some(({ profile }) => profile === "crown"))))))
+      : clearString || outerPole(main, spare);
+  if (!clearBraid && !swap && !tailBow) return items;
+  return items.map((item) => {
+    if (item.socket === "RightStow") return { ...item, socket: "LeftStow" };
+    if (item.socket === "LeftStow") return { ...item, socket: "RightStow" };
+    return item;
+  });
+};
+
+export const kunaiProfile = "weapon-c8b41947d7";
+
+// Keep the coil off the blocking hip and the hook on the shoulder.
+export const clearsGuardStraps = (
+  body: SpriteAppearance["body"],
+  right?: string,
+  left?: string,
+) =>
+  body === "male"
+    ? !(right === "katana" && left === "sickle")
+    : !left || right !== "whip";
+
+// These trims clear the raised arms on a low collar. A blade swings
+// across the face above the point where a jab lands.
+export const shirtBeards = new Map<string, readonly string[]>([
+  [
+    "facial-hair-9529f249a0",
+    ["hair-short", "hairstyle-8364558bdd", "hairstyle-d76aa40f87"],
+  ],
+  ["facial-hair-de1a02c754", ["hair-short"]],
+  ["facial-hair-3e688d45cf", ["hair-messy"]],
+]);
+
+// Sleeves and hand-held gear can reach past the torso before its own surface does.
+export const unarmedGuard = (
+  { body, layers }: SpriteAppearance,
+  role: "defender" | "attacker" | "bladeTarget" | "stowed" | "volley" = "defender",
+) => {
+  const stowing = role === "stowed" || role === "volley";
+  const kunai =
+    stowing &&
+    layers.some(({ slot, profile }) => slot === "THROWN" && profile === kunaiProfile);
+  const throwing =
+    role === "volley" ||
+    (kunai &&
+      !layers.some(
+        ({ profile }) =>
+          (body === "female" && profile === "shield") ||
+          profile === "hooded-cloak" ||
+          (body === "female" && profile === "scarf"),
+      ));
+  let main: string | undefined;
+  let spare: string | undefined;
+  for (const { slot, profile, mirror } of layers) {
+    if (profile === "long-sleeved-field-wrap") return false;
+    // Blade swings cross the collar and face above the jab contact.
+    if (
+      role === "bladeTarget" &&
+      (profile === "scarf" ||
+        shirtBeards.has(profile) ||
+        (slot?.startsWith("ITEM_") && (profile === "bow" || profile === "sickle")) ||
+        profile === "weapon-f08fab6aa1" ||
+        profile === "shield" ||
+        profile === "crown" ||
+        (body === "female" && profile === "hood-horned") ||
+        profile === "helmet-horned")
+    )
+      return false;
+    if (slot !== "HAND_1" && slot !== "HAND_2") continue;
+    if (profile === "gloves" || profile === "armarmour") continue;
+    // A standard defender holds the weapon across the line of the jab.
+    const carried =
+      (role === "attacker" || stowing) &&
+      (isFlatCarry(profile) ||
+        (throwing && profile === "flail") ||
+        (stowing && isLongCarry(profile)) ||
+        (throwing &&
+          (body === "male"
+            ? (slot === "HAND_2" || profile === "trident") && isVolleyPole(profile)
+            : slot === "HAND_2" &&
+              profile === "trident" &&
+              layers.some(
+                (item) =>
+                  item.slot === "HAND_1" &&
+                  (item.profile === "whip" ||
+                    item.profile === "sword" ||
+                    item.profile === "katana"),
+              )))) &&
+      (body === "male" || profile !== "axe" || stowing);
+    const sheathed =
+      slot === "HAND_1"
+        ? (role === "bladeTarget" || stowing || carried) && !mirror
+        : role !== "defender" && mirror;
+    if (
+      !sheathed ||
+      (slot === "HAND_1" ? main : spare) ||
+      !(
+        profile === "sword" ||
+        profile === "dagger" ||
+        (stowing && profile === "katana") ||
+        carried
+      )
+    )
+      return false;
+    if (slot === "HAND_1") main = profile;
+    else spare = profile;
+  }
+  // A low tip swaps shoulders to make room for a kunai on the throwing belt.
+  if (
+    stowing &&
+    (main === "bow" || main === "saber") &&
+    body === "male" &&
+    spare &&
+    spare !== "bow" &&
+    spare !== "saber" &&
+    kunai
+  ) {
+    [main, spare] = [spare, main];
+  }
+  if (
+    role === "stowed" &&
+    body === "male" &&
+    main === "spear" &&
+    spare === "bow" &&
+    !layers.some(({ profile }) => profile === "hair-long")
+  )
+    return false;
+  if (role === "stowed" && throwing && !clearsGuardStraps(body, main, spare))
+    return false;
+  // Check the mounted order used by the bow string and the throwing shoulder.
+  if (
+    throwing &&
+    body === "female" &&
+    (hookAndBow(main, spare) ||
+      (main === "dagger" &&
+        spare === "bow" &&
+        layers.some(({ profile }) => profile === foxTailPants)) ||
+      (main === "katana" &&
+        (spare === "dagger" ||
+          (spare === "sword" &&
+            layers.some(({ profile }) => profile === "hair-long")) ||
+          (spare === "bow" &&
+            !layers.some(({ profile }) => profile === "helmet-horned") &&
+            (!layers.some(({ profile }) => profile === "crown") ||
+              layers.some(({ profile }) => profile === "hair-long"))))))
+  ) {
+    [main, spare] = [spare, main];
+  }
+  if (
+    body === "male" &&
+    (throwing || (stowing && main === "spear")) &&
+    outerPole(main, spare)
+  )
+    [main, spare] = [spare, main];
+  if (
+    main &&
+    spare &&
+    (!stowing || !fitsSheathPair(body, main, spare, throwing)) &&
+    !(
+      role === "volley" &&
+      ((main === "whip" &&
+        spare === "sickle" &&
+        layers.some(({ profile }) => profile === "hooded-cloak")) ||
+        (body === "female" &&
+          main === "dagger" &&
+          spare === "dagger" &&
+          layers.some(({ profile }) => profile === foxTailShorts)))
+    )
+  )
+    return false;
+  return layers.some(({ slot, profile }) => slot === "body" && profile === "body");
+};
+
+// Order is significant. The rig rolls toward the right shoulder and the
+// outer carrier must clear both the second grip and the supporting elbow.
+const pairedSheaths = {
+  male: new Map<string, readonly string[]>([
+    ["axe", ["bow", "dagger", "katana", "spear", "sword", "whip"]],
+    [
+      "bow",
+      [
+        "axe",
+        "bow",
+        "dagger",
+        "hachiwara",
+        "katana",
+        "sickle",
+        "spear",
+        "sword",
+        "whip",
+      ],
+    ],
+    ["club", ["katana"]],
+    [
+      "dagger",
+      ["axe", "bow", "fan", "hachiwara", "katana", "paired-daggers", "sword", "whip"],
+    ],
+    ["fan", ["bow", "fan", "katana", "spear", "sword", "whip"]],
+    ["hachiwara", ["bow", "dagger", "fan", "sword"]],
+    ["katana", ["bow", "club", "dagger", "fan", "katana", "saber", "sword"]],
+    ["paired-daggers", ["axe", "fan", "katana", "sickle", "spear", "sword"]],
+    [
+      "sickle",
+      [
+        "axe",
+        "bow",
+        "dagger",
+        "fan",
+        "hachiwara",
+        "katana",
+        "paired-daggers",
+        "spear",
+        "sword",
+        "whip",
+      ],
+    ],
+    ["spear", ["bow", "dagger"]],
+    [
+      "sword",
+      [
+        "axe",
+        "bow",
+        "dagger",
+        "fan",
+        "hachiwara",
+        "katana",
+        "paired-daggers",
+        "saber",
+        "sickle",
+        "spear",
+        "sword",
+        "whip",
+      ],
+    ],
+    ["whip", ["axe", "bow", "dagger", "hachiwara", "katana", "sword", "whip"]],
+  ]),
+  female: new Map<string, readonly string[]>([
+    ["axe", ["sword"]],
+    ["bow", ["dagger", "hachiwara", "katana", "paired-daggers", "sword", "whip"]],
+    ["fan", ["katana", "sword", "whip"]],
+    ["hachiwara", ["dagger", "sword"]],
+    ["katana", ["katana"]],
+    ["paired-daggers", ["bow", "fan"]],
+    ["sickle", ["axe", "dagger", "katana", "sword"]],
+    ["sword", ["axe", "dagger", "katana", "paired-daggers"]],
+  ]),
+};
+// These grips require the throwing mounts and their release paths.
+const volleySheaths = {
+  male: new Map<string, readonly string[]>([
+    ["axe", ["sickle"]],
+    ["club", ["sword"]],
+    ["fan", ["dagger"]],
+    ["flail", ["sickle", "whip"]],
+    ["katana", ["sickle", "whip", "spear", "trident"]],
+    ["sword", ["weapon-a40f5c2bc7"]],
+  ]),
+  female: new Map<string, readonly string[]>([
+    ["axe", ["paired-daggers", "whip"]],
+    ["dagger", ["hachiwara", "katana"]],
+    ["katana", ["trident"]],
+    ["flail", ["flail"]],
+    ["spear", ["paired-daggers", "katana"]],
+    ["sword", ["bow", "whip", "trident"]],
+    ["whip", ["bow", "fan", "sword", "trident"]],
+  ]),
+};
+export const fitsSheathPair = (
+  body: SpriteAppearance["body"],
+  right: string,
+  left: string,
+  volley = false,
+) => {
+  if (pairedSheaths[body].get(right)?.includes(left)) return true;
+  return volley && !!volleySheaths[body].get(right)?.includes(left);
+};
+
+// One drawn grip and a single left sheath release on separate paths.
+export const fitsBladePair = (
+  body: SpriteAppearance["body"],
+  primary: string,
+  spare: string,
+) =>
+  (primary === "sword" && spare === "dagger") ||
+  (body === "male" &&
+    spare === "sword" &&
+    (primary === "sword" || primary === "dagger"));
+
+// Costumes may supply trousers. Floor contacts require a fitted shoe.
+export const hasCombatBase = (appearance: SpriteAppearance, stowed = false) =>
+  hasFittedBody(appearance) &&
+  appearance.layers.some(
+    ({ profile }) =>
+      profile === "shirt" ||
+      profile === "kitsune-armor" ||
+      profile === "plate" ||
+      (stowed && appearance.body === "male" && profile === "leather"),
+  ) &&
+  appearance.layers.some(
+    ({ profile }) =>
+      profile === "sandals" || profile === "boots" || profile === "footarmour",
+  );
+
+// Patrols carry one drawn weapon without attacking. Their grip and fall
+// depend on the head and torso layers around it.
+export const patrolWeapon = (appearance: SpriteAppearance) => {
+  const { body, layers } = appearance;
+  if (!hasFittedBody(appearance)) return;
+  const weapon = layers.find(({ slot }) => slot === "HAND");
+  const backs = layers.filter((layer) => layer.slot === "BACK");
+  if (
+    !weapon ||
+    weapon.mirror ||
+    backs.length > 1 ||
+    layers.some(
+      (l) =>
+        l.slot === "HAND_1" ||
+        l.slot === "HAND_2" ||
+        (l.slot === "HAND" && l !== weapon),
+    )
+  )
+    return;
+  const has = (profile: string) => layers.some((l) => l.profile === profile);
+  const { profile } = weapon;
+  const back = backs[0];
+  if (back) {
+    if (
+      body === "female" &&
+      back.profile === "hooded-cloak" &&
+      ((profile === "fan" && has("robe")) || (profile === "katana" && has("plate")))
+    )
+      return profile;
+    if (
+      body === "male" &&
+      back.profile === "cloak" &&
+      ((profile === "saber" && has("leather")) ||
+        (profile === "spear" && has("hood") && has("shirt")))
+    )
+      return profile;
+    return;
+  }
+  if (body === "female") {
+    if (
+      (profile === "crossbow" &&
+        ((has("kerchief") && has("leather")) || (has("wide-hat") && has("shirt")))) ||
+      (profile === "rapier" && has("wind-robe") && has("sash")) ||
+      (has("shirt") &&
+        has("sandals") &&
+        ((profile === "dagger" && (has("mask") || has("bandana"))) ||
+          (profile === "sickle" && has("hood"))))
+    )
+      return profile;
+    return;
+  }
+  if (
+    ((profile === "club" || profile === "staff") && has("shirt") && has("kerchief")) ||
+    (profile === "hammer" && has("shirt") && has("headband-tied")) ||
+    (profile === "whip" && has("leather") && has("wide-hat")) ||
+    (profile === "spear" && has("leather") && has("helmet")) ||
+    (profile === "dagger" && has("robe") && has("hood-sack")) ||
+    (profile === "scimitar" && has("wind-robe") && has("kerchief")) ||
+    (profile === "axe" &&
+      ((has("wide-hat") && has("shirt-sleeveless")) ||
+        (has("helmet-horned") && has("chainmail")))) ||
+    (profile === "sword" && has("leather") && has("scarf"))
+  )
+    return profile;
+};
+
+export const primaryBlade = (appearance: SpriteAppearance) => {
+  const { layers } = appearance;
+  const grip = layers.find(({ slot }) => slot === "HAND_1");
+  const spare = layers.find(({ slot }) => slot === "HAND_2");
+  if (
+    !grip ||
+    !hasCombatBase(appearance) ||
+    grip.mirror ||
+    (grip.profile !== "sword" && grip.profile !== "dagger") ||
+    layers.some(
+      (part) =>
+        (part.slot === "HAND_1" && part !== grip) ||
+        (part.slot === "HAND_2" &&
+          (part !== spare ||
+            (part.profile !== "armarmour" &&
+              part.profile !== "gloves" &&
+              !(
+                part.mirror &&
+                fitsBladePair(appearance.body, grip.profile, part.profile)
+              )))),
+    )
+  )
+    return;
+  return grip.profile;
+};
+
+// Regional dyes may change, but each socket and release requires
+// the complete raider outfit. Other layouts keep their own animation tables.
+const raiderKit = {
+  body: "body",
+  head: "head-hard",
+  shirt: "shirt",
+  legs: "pants",
+  feet: "boots",
+  hair: "hair-short",
+  HAND: "dagger",
+};
+const scoutKit = {
+  ...raiderKit,
+  head: "head-soft",
+  shirt: "shirt-sleeveless",
+  hair: "hair-ponytail",
+  HEAD: "kerchief",
+};
+const knightKit = {
+  body: "body",
+  head: "head-hard",
+  legs: "pants",
+  feet: "boots",
+  CHEST: "chainmail",
+  ARMS: "armarmour",
+  SHINS: "legarmour",
+  HEAD: "helmet",
+  HAND: "sword",
+  OFFHAND: "shield",
+};
+const warlordKit = {
+  body: "body",
+  head: "head-hard",
+  CHEST: "chainmail",
+  legs: "pants",
+  SHINS: "legarmour",
+  feet: "boots",
+  BACK: "cloak",
+  HEAD: "helmet-horned",
+  HAND: "axe",
+};
+const casterKit = {
+  body: "body",
+  head: "head-soft",
+  CHEST: "robe",
+  legs: "pants",
+  feet: "sandals",
+  BACK: "hooded-cloak",
+  hair: "hair-long",
+  HAND: "staff",
+};
+export const raiderWeapon = (
+  { body, layers }: SpriteAppearance,
+  names: ReadonlySet<CharacterAnimationName>,
+): "Sword" | "Dagger" | "Axe" | "Staff" | undefined => {
+  if (
+    names.size !== 4 ||
+    !names.has("walk") ||
+    !names.has("combat") ||
+    (!names.has("slash") && !(body === "female" && names.has("spellcast"))) ||
+    !names.has("die")
+  )
+    return;
+  const kit = names.has("spellcast")
+    ? casterKit
+    : body === "female"
+      ? scoutKit
+      : layers.some(({ slot }) => slot === "OFFHAND")
+        ? knightKit
+        : layers.some(({ slot }) => slot === "BACK")
+          ? warlordKit
+          : raiderKit;
+  if (
+    layers.length !== Object.keys(kit).length ||
+    !Object.entries(kit).every(([slot, profile]) =>
+      layers.some(
+        (layer) =>
+          layer.slot === slot &&
+          layer.profile === profile &&
+          !!layer.mirror === (slot === "OFFHAND"),
+      ),
+    )
+  )
+    return;
+  return kit === casterKit
+    ? "Staff"
+    : kit === warlordKit
+      ? "Axe"
+      : kit === knightKit
+        ? "Sword"
+        : "Dagger";
+};
+
+/** Keep a complete outfit on a single skeleton for the entire action set. */
+export const loadFittedCombatMotion = async ({
+  appearance,
+  sources,
+  crowd,
+  ...setup
+}: FittedCombatOptions) => {
+  const { signal, cues } = setup;
+  // A volley keeps both grips stowed. Melee exchanges need additional
+  // clearance for the guard and an approaching opponent.
+  const carry = cues.has("throw")
+    ? [...cues].every(
+        (cue) =>
+          cue === "throw" || cue === "spellcast" || cue === "hurt" || cue === "die",
+      )
+      ? "volley"
+      : "throw"
+    : setup.patrol || cues.has("slash") || cues.has("thrust")
+      ? "drawn"
+      : "combat";
+  // Crowd attacks do not parry. Duel loadouts must pass the guard checks.
+  const raider = crowd ? raiderWeapon(appearance, cues) : undefined;
+  if (setup.patrol && !patrolWeapon(appearance)) return;
+  const guard =
+    !setup.patrol && (!raider || (raider === "Dagger" && appearance.body === "male"));
+  if (
+    characterRig() !== "field" ||
+    (guard && !hasCombatBase(appearance, carry !== "drawn"))
+  )
+    return;
+  try {
+    const [
+      { readFittedAppearance },
+      { createFittedCombatMotion },
+      { fitsCombatOutfit, canGuardKunai },
+    ] = await Promise.all([
+      import("@/libs/rendering/world3d/fittedAppearance"),
+      import("@/libs/rendering/world3d/fittedCombatMotion"),
+      import("@/libs/rendering/world3d/fittedGuard"),
+    ]);
+    // A replay can finish before the first throw. Keep its dagger on the
+    // belt so the spare scabbard still belongs to the off-hand weapon.
+    const beltDagger =
+      cues.has("throw") || (carry === "combat" && appearance.body === "male");
+    const look = await readFittedAppearance(appearance, signal, sources, beltDagger);
+    if (!look) return;
+    const mounted =
+      (carry === "volley" ||
+        (carry === "throw" && canGuardKunai(look)) ||
+        (carry !== "drawn" && crossesSpear(look.body, look.attachments))) &&
+      look.attachments
+        ? {
+            ...look,
+            attachments: volleyStraps(look.attachments, look.hair?.profile, look.body),
+          }
+        : look;
+    if (guard && !fitsCombatOutfit(mounted, carry)) return;
+    const motion = await createFittedCombatMotion({
+      ...setup,
+      look:
+        raider && raider !== "Dagger" ? { ...mounted, crowdWeapon: raider } : mounted,
+    });
+    if (motion.readyFor("combat") && [...cues].every((cue) => motion.readyFor(cue)))
+      return motion;
+    motion.dispose();
+  } catch (error) {
+    if (!signal.aborted) setup.onError(error);
+  }
+};
+
+export type FittedCombatOptions = Omit<
+  Parameters<typeof createFittedCombatMotion>[0],
+  "look"
+> & {
+  appearance: SpriteAppearance;
+  crowd?: boolean;
+  sources?: CharacterModelSources;
+};

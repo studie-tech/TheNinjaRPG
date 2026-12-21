@@ -9,6 +9,7 @@ import {
   acquireCharacterModelProfile,
   type CharacterModelSources,
 } from "@/libs/rendering/world3d/modelProfile";
+import { readWorldDetailChoices } from "@/libs/visualEffects";
 import { prefetchMedia } from "@/utils/image";
 import type {
   CharacterModelDetail,
@@ -75,7 +76,7 @@ export const preloadCombatCharacter = async (
       textures: openingModelMediaUrls(
         outfit?.appearance ?? appearance,
         definitions,
-        "medium",
+        readWorldDetailChoices().models === "distant" ? "distant" : "medium",
         Boolean(fitted),
       ),
     });

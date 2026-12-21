@@ -30,7 +30,8 @@ it.each([new Vector3(1, 0.28, 0), new Vector3(0, 1, 0.65), new Vector3(-1, 0.28,
     const projection = view.projectionMatrix.clone(),
       position = view.position.clone();
     const fit = createWorldShadowCamera();
-    expect(fit(view, light, bounds)).toBe(true);
+    const casters = new Frustum();
+    expect(fit(view, light, bounds, casters)).toBe(true);
     expect(view.projectionMatrix.equals(projection)).toBe(true);
     expect(view.position.equals(position)).toBe(true);
     expect(
@@ -58,6 +59,7 @@ it.each([new Vector3(1, 0.28, 0), new Vector3(0, 1, 0.65), new Vector3(-1, 0.28,
             const caster = receiver.clone().addScaledVector(direction, distance);
             if (!bounds.containsPoint(caster)) continue;
             if (distance && !frustum.containsPoint(caster)) offscreen++;
+            expect(casters.containsPoint(caster)).toBe(true);
             const p = caster.project(light.shadow.camera);
             expect(Math.max(Math.abs(p.x), Math.abs(p.y), Math.abs(p.z))).toBeLessThan(
               1 + 1e-7,

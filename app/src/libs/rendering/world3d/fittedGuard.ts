@@ -1,0 +1,2117 @@
+import type { FittedAttachment } from "@/libs/rendering/world3d/fittedAttachment";
+import type { FittedPart } from "@/libs/rendering/world3d/fittedClothing";
+import { wearsFittedCloak } from "@/libs/rendering/world3d/fittedClothing";
+import {
+  clearsGuardStraps,
+  crossesSpear,
+  fitsBladePair,
+  fitsSheathPair,
+  isFlatCarry,
+  isLongCarry,
+  isVolleyPole,
+  kunaiProfile,
+  shirtBeards,
+  volleyStraps,
+} from "@/libs/rendering/world3d/fittedCombatLoader";
+import type { FittedLook } from "@/libs/rendering/world3d/fittedLook";
+import {
+  foxEars,
+  foxTailPants,
+  foxTailShorts,
+  foxTailSkirt,
+  foxTails,
+  longFoxEars,
+  shortFoxEars,
+} from "@/libs/rendering/world3d/foxEquipment";
+
+// Different carriers can seat on the same spine bone. Match the complete
+// multiset, including duplicates, before enforcing the ordinary one-per-socket rule.
+type GuardPart = `${FittedAttachment["socket"]}:${FittedAttachment["profile"]}`;
+const kit = (...parts: GuardPart[]) => parts.sort().join("|");
+const watchSpear = kit("RightStow:streamered-leaf-spear", "Spine2:long-field-scarf");
+const scarfOnly = kit("Spine2:long-field-scarf");
+const pairedCleavers = kit(
+  "LeftStow:ice-cleaver",
+  "RightStow:ice-cleaver",
+  "Spine2:frayed-shoulder-mantle",
+);
+const shoalKits = new Set([
+  kit("Spine2:seal-tags"),
+  kit("RightStow:wayfinder-compass-spike-kit"),
+  kit("RightStow:oathkeeper-lantern-kit"),
+]);
+const tankKits = new Set([
+  kit(
+    "Spine2:long-field-scarf",
+    "Spine2:industrial-tank-pack",
+    "RightStow:inspection-canister",
+    "LeftStow:ampoule-toolcase",
+    "Spine2:prism-gauge",
+  ),
+  kit(
+    "Spine2:long-field-scarf",
+    "Spine2:industrial-tank-pack",
+    "RightStow:caged-crystal-staff",
+    "LeftStow:foundry-crucible",
+    "Spine2:furnace-gauge",
+  ),
+]);
+const mantleKatana = kit(
+  "Spine2:frayed-shoulder-mantle",
+  "Spine2:long-field-scarf",
+  "RightStow:katana",
+);
+const mantleSword = kit(
+  "Spine2:frayed-shoulder-mantle",
+  "Spine2:long-field-scarf",
+  "RightStow:sword",
+);
+const pairedScarf = kit("RightStow:paired-katana", "Spine2:long-field-scarf");
+const scribe = kit("Spine2:scribe-tablet");
+const mantleScarf = kit("Spine2:frayed-shoulder-mantle", "Spine2:long-field-scarf");
+const cowlKatana = kit("Spine2:frayed-shoulder-mantle", "RightStow:katana");
+const knifeKatana = kit(
+  "Spine2:long-field-scarf",
+  "Hips:hip-sheathed-knife",
+  "RightStow:katana",
+);
+const scarfSword = kit("RightStow:sword", "Spine2:long-field-scarf");
+const fireKatana = kit("Ground:flame-aura", "RightStow:katana");
+const iceScarf = kit("RightStow:ice-katana", "Spine2:long-field-scarf");
+// The back carrier can share a guard pose with several outfits. Recoil
+// also needs clearance from the exact hood, sleeve and hair combination.
+type CarrierFit = {
+  body: FittedWardrobe["body"];
+  hair: NonNullable<FittedWardrobe["hair"]>["profile"] | null;
+  parts: FittedWardrobe["parts"];
+  head: FittedAttachment["profile"][];
+  mount?: FittedOutfitVariant["mount"];
+  drape?: FittedOutfitVariant["hair"];
+};
+// Loose hems and tails need room for the sheaths to fall in the mounted order.
+const throwingBelt = `Hips:${kunaiProfile}`;
+const volleyFits = new Map<string, CarrierFit>([
+  [
+    kit(throwingBelt, `Hips:${foxTailPants}`, "RightStow:katana", "LeftStow:katana"),
+    {
+      body: "male",
+      hair: "hair-ponytail",
+      parts: ["pants", "belt", "footarmour", "plate", "necklace"],
+      head: [longFoxEars, "mask"],
+    },
+  ],
+  [
+    kit(throwingBelt, `Hips:${foxTailPants}`, "RightStow:bow", "LeftStow:dagger"),
+    {
+      body: "female",
+      hair: "hair-ponytail",
+      parts: ["shirt", "pants", "sandals", "belt", "scarf"],
+      head: [longFoxEars, "mask", "piercing"],
+    },
+  ],
+  [
+    kit("Hips:shuriken", "RightStow:whip", "LeftStow:sickle", "RightForeArm:shield"),
+    {
+      body: "female",
+      hair: null,
+      parts: ["shirt", "pants", "belt", "legarmour", "boots", "hooded-cloak"],
+      head: ["glasses", "hood", "crown"],
+    },
+  ],
+  [
+    kit("LeftStow:katana", "RightStow:bow", "Hips:shuriken"),
+    {
+      body: "female",
+      hair: "hair-long",
+      parts: ["shirt", "pants", "belt", "boots"],
+      head: ["glasses", "crown"],
+    },
+  ],
+  [
+    kit("RightStow:katana", "LeftStow:trident", "Hips:dagger"),
+    {
+      body: "female",
+      hair: "hairstyle-1cfcf00a94",
+      parts: ["shirt", "pants", "sandals"],
+      head: ["mask"],
+    },
+  ],
+  [
+    kit("RightStow:sword", "LeftStow:trident", "RightForeArm:shield", throwingBelt),
+    {
+      body: "female",
+      hair: "hair-short",
+      parts: ["pants", "belt", "legarmour", "footarmour", "leather", "gem"],
+      head: ["glasses", "headband", "mask"],
+    },
+  ],
+  [
+    kit("LeftStow:katana", "RightForeArm:shield", throwingBelt),
+    {
+      body: "female",
+      hair: null,
+      parts: ["pants", "robe", "tabi", "belt", "armarmour", "necklace"],
+      head: ["piercing", "hood", "mask"],
+    },
+  ],
+  [
+    kit(
+      "LeftStow:dagger",
+      "LeftForeArm:weapon-f08fab6aa1",
+      "ReplicaStow:bow",
+      "Hips:shuriken",
+    ),
+    {
+      body: "male",
+      hair: null,
+      parts: ["shirt", "pants", "sandals", "legarmour", "hooded-cloak", "gem"],
+      head: ["hood"],
+    },
+  ],
+  [
+    kit(
+      "LeftStow:sword",
+      "RightForeArm:shield",
+      "LeftForeArm:weapon-f08fab6aa1",
+      "Hips:shuriken",
+    ),
+    {
+      body: "male",
+      hair: null,
+      parts: ["shirt", "pants", "sandals", "hooded-cloak", "gem"],
+      head: ["wide-hat"],
+    },
+  ],
+  [
+    kit("LeftStow:sword", "RightForeArm:shield", "Hips:shuriken"),
+    {
+      body: "male",
+      hair: null,
+      parts: ["shirt", "pants", "footarmour", "hooded-cloak", "necklace", "beads"],
+      head: ["hood", "headband"],
+    },
+  ],
+  [
+    kit("RightStow:katana", throwingBelt),
+    {
+      body: "male",
+      hair: null,
+      parts: ["shirt", "pants", "boots", "hooded-cloak", "bracelet", "gem"],
+      head: ["beard-full", "hood", "crown"],
+    },
+  ],
+  [
+    kit("RightStow:katana", "LeftStow:sword", throwingBelt),
+    {
+      body: "male",
+      hair: null,
+      parts: ["shirt", "pants", "belt", "footarmour", "hooded-cloak", "necklace"],
+      head: ["hood", "mask"],
+    },
+  ],
+  [
+    kit(throwingBelt),
+    {
+      body: "female",
+      hair: "hair-ponytail",
+      parts: [
+        "pants",
+        "belt",
+        "legarmour",
+        "footarmour",
+        "kitsune-armor",
+        "armarmour",
+        "beads",
+      ],
+      head: ["bandana", longFoxEars],
+    },
+  ],
+  [
+    kit(throwingBelt, `Hips:${foxTailShorts}`, "RightStow:dagger", "LeftStow:dagger"),
+    {
+      body: "female",
+      hair: "hair-long",
+      parts: ["shirt", "shorts", "belt", "boots"],
+      head: ["headband", "mask"],
+    },
+  ],
+  [
+    kit(throwingBelt, `Hips:${foxTailSkirt}`, "RightStow:fan", "LeftStow:katana"),
+    {
+      body: "female",
+      hair: "hair-ponytail",
+      parts: ["belt", "skirt", "boots", "leather", "ring"],
+      head: [longFoxEars, "mask"],
+    },
+  ],
+  [
+    kit(throwingBelt, `Hips:${foxTailSkirt}`, "RightStow:katana", "LeftStow:katana"),
+    {
+      body: "female",
+      hair: "hair-short",
+      parts: ["belt", "skirt", "boots", "leather", "necklace"],
+      head: ["piercing", shortFoxEars],
+    },
+  ],
+]);
+const scarfKatana = kit("RightStow:katana", "Spine2:long-field-scarf");
+const carrierFits: [string, CarrierFit][] = [
+  [
+    kit(
+      "RightStow:field-archer-bow",
+      "Spine2:archer-quiver",
+      "Spine2:long-field-scarf",
+    ),
+    {
+      body: "male",
+      hair: "hair-messy",
+      parts: ["long-sleeved-field-coat", "field-shoulder-guards", "ragged-guard-sash"],
+      head: [],
+      mount: "fieldCarry",
+    },
+  ],
+  [
+    kit("RightStow:field-archer-bow", "Spine2:archer-quiver"),
+    {
+      body: "male",
+      hair: "hair-messy",
+      parts: ["ragged-wrap-tunic", "neck-wrap", "ranger-fringe"],
+      head: ["mask"],
+      mount: "fieldCarry",
+    },
+  ],
+  [
+    kit("Spine2:back-polearm"),
+    {
+      body: "male",
+      hair: "hairstyle-524853730a",
+      parts: ["tunic-499b33e637", "lacquer-pauldrons"],
+      head: ["headband"],
+      mount: "fieldCarry",
+    },
+  ],
+  [
+    kit("RightStow:leaf-spear"),
+    {
+      body: "female",
+      hair: null,
+      parts: ["long-sleeved-field-coat", "ranger-fringe"],
+      head: ["field-cowl"],
+      mount: "fieldCarry",
+    },
+  ],
+  [
+    kit("Spine2:swept-katana"),
+    {
+      body: "male",
+      hair: "hair-low-knot",
+      parts: [
+        "long-sleeved-field-coat",
+        "belt-double",
+        "lacquer-pauldrons",
+        "neck-wrap",
+      ],
+      head: [],
+      mount: "fieldCarry",
+    },
+  ],
+  [
+    kit("RightStow:caged-crystal-staff", "Spine2:blossom-wheel"),
+    {
+      body: "male",
+      hair: "hair-flowing-skull",
+      parts: ["celestial-wrap"],
+      head: ["skeletal-visage"],
+      mount: "fieldCarry",
+    },
+  ],
+  [
+    kit("Spine2:reed-basket"),
+    {
+      body: "male",
+      hair: null,
+      parts: ["field-wrap-top", "field-sash-pouch"],
+      head: ["conical-travel-hat"],
+    },
+  ],
+  [
+    scarfKatana,
+    {
+      body: "male",
+      hair: null,
+      parts: [
+        "tunic-43ca6c36b9",
+        "neck-wrap",
+        "ragged-guard-sash",
+        "wrapped-forearm-plates",
+      ],
+      head: ["conical-travel-hat", "mask"],
+    },
+  ],
+  [
+    kit("LeftStow:axe", "RightStow:axe", "Spine2:back-polearm"),
+    {
+      body: "male",
+      hair: null,
+      parts: ["plate", "lacquer-pauldrons", "ragged-guard-sash"],
+      head: ["headwear-85d99e4047"],
+      mount: "pairedAxes",
+    },
+  ],
+  [
+    kit("LeftStow:seal-card-fan", "Spine2:long-field-scarf"),
+    {
+      body: "male",
+      hair: null,
+      parts: ["sleeved-segmented-cuirass", "left-lapped-pauldron", "scarf"],
+      head: ["conical-travel-hat", "mask"],
+      mount: "sealFan",
+    },
+  ],
+  [
+    kit("RightStow:patrol-leaf-spear", "Spine2:long-field-scarf"),
+    {
+      body: "male",
+      hair: null,
+      parts: [
+        "tunic-43ca6c36b9",
+        "field-shoulder-guards",
+        "neck-wrap",
+        "ragged-guard-sash",
+      ],
+      head: ["conical-travel-hat", "mask"],
+      mount: "patrol",
+    },
+  ],
+  [
+    iceScarf,
+    {
+      body: "male",
+      hair: "hair-high-tail",
+      parts: [
+        "plate",
+        "glacier-bracers",
+        "watch-pauldrons",
+        "ragged-guard-sash",
+        "ragged-serpent-cloak",
+      ],
+      head: ["ice-crown"],
+      mount: "iceCrown",
+    },
+  ],
+  [
+    kit("RightStow:leaf-spear", "Spine2:long-field-scarf"),
+    {
+      body: "male",
+      hair: null,
+      parts: [
+        "tunic-43ca6c36b9",
+        "neck-wrap",
+        "ragged-guard-sash",
+        "wrapped-forearm-plates",
+      ],
+      head: ["field-cowl", "mask"],
+      mount: "patrol",
+    },
+  ],
+  [
+    kit("RightStow:cinder-sabre", "Spine2:long-field-scarf"),
+    {
+      body: "male",
+      hair: null,
+      parts: [
+        "tunic-43ca6c36b9",
+        "lacquer-pauldrons",
+        "neck-wrap",
+        "ragged-guard-sash",
+      ],
+      head: ["headwear-71a0d74ebd"],
+      mount: "sabre",
+    },
+  ],
+  [
+    kit("RightStow:great-katana"),
+    {
+      body: "male",
+      hair: null,
+      parts: ["plate", "ragged-guard-sash"],
+      head: ["blade-helm"],
+    },
+  ],
+  [
+    scarfOnly,
+    {
+      body: "male",
+      hair: null,
+      parts: ["plate"],
+      head: ["relay-helm"],
+      mount: "watchScarf",
+    },
+  ],
+  [
+    kit("RightStow:frost-crescent-cleaver", "Spine2:long-field-scarf"),
+    {
+      body: "male",
+      hair: null,
+      parts: ["wind-robe", "reef-pauldrons", "low-neck-wrap"],
+      head: ["field-cowl", "mask"],
+      mount: "watchScarf",
+    },
+  ],
+  [
+    kit("Spine2:long-field-scarf", "Spine2:night-hooks"),
+    {
+      body: "male",
+      hair: null,
+      parts: ["sleeved-segmented-cuirass", "left-lapped-pauldron", "scarf"],
+      head: ["field-cowl", "mask"],
+      mount: "watchScarf",
+    },
+  ],
+  [
+    scarfKatana,
+    {
+      body: "male",
+      hair: "hair-windswept",
+      parts: ["left-lapped-pauldron", "duelist-tails", "hanging-side-sash"],
+      head: [],
+      mount: "watchScarf",
+    },
+  ],
+  [
+    kit("RightStow:dagger", "Spine2:long-field-scarf"),
+    {
+      body: "male",
+      hair: null,
+      parts: ["edged-field-coat", "neck-wrap", "wrapped-forearm-plates"],
+      head: ["hood", "smooth-face-mask"],
+      mount: "hoodScarf",
+    },
+  ],
+  [
+    kit("RightStow:patrol-leaf-spear", "LeftForeArm:riveted-roundshield"),
+    {
+      body: "male",
+      hair: null,
+      parts: ["ragged-serpent-cloak", "scaled-serpent-cuirass"],
+      head: ["scaled-guard-hood"],
+    },
+  ],
+  [
+    kit("RightStow:dagger", "Spine2:crown-tags"),
+    {
+      body: "male",
+      hair: null,
+      parts: ["ragged-serpent-cloak", "ragged-wrap-tunic"],
+      head: ["field-cowl", "mask"],
+    },
+  ],
+  [
+    kit("RightStow:bell-hammer"),
+    {
+      body: "male",
+      hair: null,
+      parts: ["plate", "lacquer-pauldrons"],
+      head: ["headwear-6c7ff7217b", "smooth-face-mask"],
+    },
+  ],
+  [
+    kit("Spine2:radiant-wheel", "LeftStow:ceremonial-lantern"),
+    { body: "female", hair: "hair-wavy", parts: ["celestial-wrap"], head: [] },
+  ],
+  [
+    kit("Spine2:solstice-wheel"),
+    {
+      body: "female",
+      hair: "hairstyle-17b4801af2",
+      parts: ["clockwork-robe", "neck-wrap"],
+      head: ["mask"],
+    },
+  ],
+  [
+    kit("Spine2:back-mounted-staff"),
+    {
+      body: "male",
+      hair: null,
+      parts: ["single-shoulder-wrap", "cloth-wrist-wraps"],
+      head: [],
+    },
+  ],
+  [
+    kit("Spine2:gallery-frame"),
+    {
+      body: "male",
+      hair: "hair-windswept-skull",
+      parts: ["court-tailcoat", "neck-wrap"],
+      head: ["skeletal-visage"],
+    },
+  ],
+  [
+    kit("Spine2:cask-hammer"),
+    {
+      body: "male",
+      hair: null,
+      parts: ["cellar-apron", "lacquer-pauldrons", "wrapped-forearm-plates"],
+      head: ["skeletal-visage"],
+    },
+  ],
+  [
+    kit("Spine2:salvage-reel"),
+    {
+      body: "female",
+      hair: "hair-low-knot",
+      parts: ["long-sleeved-field-wrap", "field-sash-pouch"],
+      head: ["kerchief"],
+    },
+  ],
+  [
+    kit("RightStow:elemental-staff"),
+    {
+      body: "female",
+      hair: null,
+      parts: ["celestial-wrap", "plain-travel-cloak"],
+      head: ["field-cowl"],
+    },
+  ],
+  [
+    kit("RightStow:jewel-staff"),
+    {
+      body: "female",
+      hair: "hair-windswept",
+      parts: ["celestial-wrap", "open-toe-training-sandals"],
+      head: [],
+    },
+  ],
+  [
+    kit("RightStow:sword-arming"),
+    {
+      body: "male",
+      hair: "hair-low-spikes",
+      parts: [
+        "tunic-97a397650b",
+        "shoulders-4844969b1d",
+        "low-neck-wrap",
+        "plain-travel-cloak",
+      ],
+      head: [],
+    },
+  ],
+  [
+    kit("RightStow:leaf-spear"),
+    {
+      body: "male",
+      hair: null,
+      parts: ["segmented-field-vest", "fingerless-gloves", "field-armguards"],
+      head: ["dusk-visor"],
+      mount: "patrol",
+    },
+  ],
+  [
+    kit("Spine2:long-field-scarf"),
+    {
+      body: "male",
+      hair: "hair-high-spikes",
+      parts: [
+        "plate",
+        "armarmour",
+        "field-shoulder-guards",
+        "ragged-guard-sash",
+        "ragged-serpent-cloak",
+        "gloves",
+      ],
+      head: ["smooth-face-mask"],
+    },
+  ],
+  [
+    kit("RightStow:sword", "Spine2:frayed-shoulder-mantle"),
+    {
+      body: "male",
+      hair: null,
+      parts: [
+        "close-segmented-armour",
+        "armarmour",
+        "quill-mantle",
+        "plain-travel-cloak",
+        "gloves",
+      ],
+      head: ["headwear-85d99e4047"],
+    },
+  ],
+  [
+    kit("RightStow:notched-field-blade", "Spine2:frayed-shoulder-mantle"),
+    {
+      body: "male",
+      hair: null,
+      parts: [
+        "edged-field-coat",
+        "quill-mantle",
+        "neck-wrap",
+        "ragged-guard-sash",
+        "wrapped-forearm-plates",
+        "fingerless-gloves",
+      ],
+      head: ["field-cowl"],
+    },
+  ],
+  [
+    kit("RightStow:great-katana"),
+    {
+      body: "male",
+      hair: null,
+      parts: ["belt", "tunic-499b33e637", "lacquer-pauldrons", "gloves-9c4435c2dd"],
+      head: ["headwear-1477253d20", "hood-sack"],
+    },
+  ],
+  [
+    kit("RightStow:dagger", "Spine2:long-field-scarf"),
+    {
+      body: "male",
+      hair: null,
+      parts: ["ragged-wrap-tunic", "armarmour", "ragged-serpent-cloak", "gloves"],
+      head: ["void-cowl"],
+    },
+  ],
+  [
+    kit("Spine2:warden-key"),
+    {
+      body: "male",
+      hair: null,
+      parts: [
+        "votive-cuirass",
+        "lacquer-pauldrons",
+        "ragged-guard-sash",
+        "plain-travel-cloak",
+        "wrapped-forearm-plates",
+        "gloves",
+      ],
+      head: ["chapel-helm"],
+      mount: "warden",
+    },
+  ],
+  [
+    kit("LeftHand:flame-fists", "RightHand:flame-fists", "Spine2:long-field-scarf"),
+    {
+      body: "male",
+      hair: null,
+      parts: [
+        "long-sleeved-field-wrap",
+        "armarmour",
+        "ragged-guard-sash",
+        "ragged-serpent-cloak",
+        "gloves",
+      ],
+      head: ["void-cowl"],
+    },
+  ],
+  [
+    kit(
+      "RightStow:field-archer-bow",
+      "Spine2:archer-quiver",
+      "Spine2:frayed-shoulder-mantle",
+    ),
+    {
+      body: "male",
+      hair: "hair-messy",
+      parts: ["sleeved-segmented-cuirass-neutral", "quill-mantle", "gloves"],
+      head: ["mask", "icebranch-crown"],
+      mount: "mantleQuiver",
+    },
+  ],
+  [
+    kit(
+      "RightStow:cinder-sabre",
+      "Spine2:back-polearm",
+      "Spine2:frayed-shoulder-mantle",
+    ),
+    {
+      body: "male",
+      hair: null,
+      parts: [
+        "cinder-mail",
+        "armarmour",
+        "talon-pauldrons",
+        "ragged-guard-sash",
+        "fingerless-gloves",
+      ],
+      head: ["talon-cowl"],
+      mount: "mantlePolearm",
+    },
+  ],
+  [
+    kit("RightStow:caged-crystal-staff", "Spine2:blossom-wheel"),
+    {
+      body: "male",
+      hair: "hair-flowing-skull",
+      parts: ["celestial-wrap", "field-shoulder-guards", "ragged-serpent-cloak"],
+      head: ["skeletal-visage"],
+      drape: "staffCloak",
+    },
+  ],
+  [
+    kit("Spine2:daybreak-train"),
+    {
+      body: "female",
+      hair: null,
+      parts: ["open-travel-kimono-short"],
+      head: ["daybreak-crown"],
+    },
+  ],
+  [
+    kit("LeftHand:flame-fists", "RightHand:flame-fists", "Spine2:pyre-scythe"),
+    {
+      body: "male",
+      hair: null,
+      parts: [
+        "cinder-mail",
+        "talon-pauldrons",
+        "neck-wrap",
+        "ragged-guard-sash",
+        "ragged-serpent-cloak",
+        "wrapped-forearm-plates",
+        "gloves",
+      ],
+      head: ["pyre-cowl"],
+      mount: "pyreCloak",
+    },
+  ],
+  [
+    kit("Spine2:dune-trident"),
+    {
+      body: "male",
+      hair: "hair-flowing",
+      parts: [
+        "lapped-guard-cuirass",
+        "lacquer-pauldrons",
+        "ragged-guard-sash",
+        "wrapped-forearm-plates",
+        "gloves",
+      ],
+      head: ["crown", "ridged-guard-visor"],
+      mount: "trident",
+      drape: "trident",
+    },
+  ],
+  [
+    kit("Spine2:conductor-fork"),
+    {
+      body: "male",
+      hair: null,
+      parts: ["court-tailcoat", "neck-wrap", "gloves"],
+      head: ["watch-coif", "smooth-face-mask"],
+      mount: "conductor",
+    },
+  ],
+  [
+    kit("RightStow:weapon-c3921731e5", "Spine2:long-field-scarf"),
+    {
+      body: "male",
+      hair: "hair-topknot",
+      parts: ["sleeved-segmented-cuirass", "armarmour", "left-lapped-pauldron"],
+      head: [],
+      mount: "thornScarf",
+    },
+  ],
+  [
+    scarfKatana,
+    {
+      body: "male",
+      hair: "hair-long",
+      parts: ["segmented-field-vest", "armarmour", "lacquer-pauldrons", "gloves"],
+      head: ["mask"],
+      mount: "armouredScarf",
+    },
+  ],
+  [
+    kit("Spine2:tide-aureole", "RightStow:tide-trident"),
+    {
+      body: "male",
+      hair: "hair-short",
+      parts: ["tide-regalia"],
+      head: [],
+      mount: "tideRegalia",
+    },
+  ],
+  [
+    kit("Hips:thread-streamers"),
+    {
+      body: "female",
+      hair: "thread-doll-mask",
+      parts: ["open-travel-kimono"],
+      head: [],
+    },
+  ],
+  [
+    kit("Spine2:moon-crescent"),
+    {
+      body: "female",
+      hair: "hairstyle-0f0698794a",
+      parts: ["tide-regalia"],
+      head: ["crown"],
+      mount: "moonCrescent",
+      drape: "moonCrescent",
+    },
+  ],
+];
+const guardKits = new Set([
+  ...carrierFits.map(([key]) => key),
+  ...shoalKits,
+  fireKatana,
+  pairedCleavers,
+  pairedScarf,
+  watchSpear,
+  scarfSword,
+  scribe,
+  cowlKatana,
+  mantleScarf,
+  mantleKatana,
+  mantleSword,
+  knifeKatana,
+  ...tankKits,
+]);
+
+const recoilKits = new Set([
+  kit("RightHand:single-hand-flames"),
+  kit("RightStow:notched-field-blade"),
+  kit("RightStow:paired-katana"),
+  kit("RightStow:studded-war-club"),
+]);
+
+export type FittedWardrobe = Pick<FittedLook, "body" | "parts" | "hair">;
+
+// These locks fall across the upper arm as it comes back towards the chest.
+export const clearsRaisedArm = (hair: FittedWardrobe["hair"]) =>
+  !hair ||
+  ![
+    "hairstyle-0f0698794a",
+    "hairstyle-9ccd189326",
+    "hairstyle-484f0b39fa",
+    "peach-spirit",
+  ].includes(hair.profile);
+
+export const gatherVolleyHair = (
+  body: FittedWardrobe["body"],
+  hair: FittedWardrobe["hair"],
+) =>
+  body === "male" &&
+  (hair?.profile === "hairstyle-0f0698794a" ||
+    hair?.profile === "hairstyle-fc1d81d2e1");
+
+// Only these cuts can sweep behind the collar without trapping their ends
+// under the shoulder blades on landing.
+export const canTuckVolleyHair = ({
+  body,
+  hair,
+}: Pick<FittedWardrobe, "body" | "hair">) =>
+  body === "male"
+    ? gatherVolleyHair(body, hair) ||
+      hair?.profile === "hairstyle-9ccd189326" ||
+      hair?.profile === "hairstyle-484f0b39fa"
+    : hair?.profile === "hairstyle-0f0698794a";
+
+const kitKey = (items: readonly FittedAttachment[]) => {
+  const parts: GuardPart[] = [];
+  for (const { socket, profile } of items) {
+    if (socket !== "Head") parts.push(`${socket}:${profile}`);
+  }
+  return kit(...parts);
+};
+
+/** The scarf and weapon move on separate bones when the grip is drawn. */
+export const fitsScarfSlash = (
+  { hair, parts }: FittedWardrobe,
+  items: readonly FittedAttachment[],
+) => {
+  const key = kitKey(items);
+  if (key === scarfKatana && hair?.profile === "hair-windswept")
+    return parts.includes("left-lapped-pauldron") && parts.includes("duelist-tails");
+  if (hair || !items.some((item) => item.profile === "mask")) return false;
+  return (
+    (key === scarfKatana && parts.includes("tunic-43ca6c36b9")) ||
+    (key === scarfSword && parts.includes("long-sleeved-field-wrap")) ||
+    (key === knifeKatana && parts.includes("tunic-08a834ade5"))
+  );
+};
+
+const wheelDaggers = kit("Spine2:radiant-wheel", "LeftStow:dagger", "RightStow:dagger");
+const scarfReaper = kit("Spine2:long-field-scarf", "Spine2:silk-reaper");
+
+export type FittedOutfitVariant = {
+  hair?:
+    | "wavyCloak"
+    | "longCloak"
+    | "longScarf"
+    | "staffCloak"
+    | "trident"
+    | "moonCrescent"
+    | "longSword"
+    | "longBow"
+    | "sweptBack";
+  mount?:
+    | "fieldCarry"
+    | "iceCrown"
+    | "pairedAxes"
+    | "patrol"
+    | "tideRegalia"
+    | "moonCrescent"
+    | "trident"
+    | "armouredScarf"
+    | "thornScarf"
+    | "conductor"
+    | "warden"
+    | "mantleQuiver"
+    | "mantlePolearm"
+    | "pyreCloak"
+    | "sabre"
+    | "sealFan"
+    | "hoodScarf"
+    | "watchScarf"
+    | "longScarf"
+    | "iceScarf"
+    | "tankScarf"
+    | "mantleBlade"
+    | "platedScarf"
+    | "cowlBlade";
+  recoil?: boolean;
+};
+
+const matchesLayers = (
+  fit: CarrierFit,
+  parts: FittedWardrobe["parts"],
+  items: readonly FittedAttachment[],
+) => {
+  const head = items.filter((item) => item.socket === "Head");
+  return (
+    head.length === fit.head.length &&
+    fit.head.every((profile) => head.some((item) => item.profile === profile)) &&
+    fit.parts.every((part) => parts.includes(part))
+  );
+};
+
+/** Collars, long locks and the scarf tails share space with back-mounted tools. */
+export const fittedOutfitVariant = (
+  wardrobe: FittedWardrobe,
+  items: readonly FittedAttachment[],
+  key = kitKey(items),
+): FittedOutfitVariant | undefined => {
+  const { body, parts, hair } = wardrobe;
+  for (const [gear, fit] of carrierFits) {
+    if (key !== gear || body !== fit.body || (hair?.profile ?? null) !== fit.hair)
+      continue;
+    if (fit.mount === "fieldCarry" && wearsFittedCloak(parts)) continue;
+    if (fit.mount === "thornScarf" && parts.includes("duelist-tails")) continue;
+    if (matchesLayers(fit, parts, items)) {
+      return { mount: fit.mount, hair: fit.drape, recoil: true };
+    }
+  }
+  if (body === "male") {
+    if (tankKits.has(key) && hair?.profile === "hair-short")
+      return { mount: "tankScarf", recoil: true };
+    if (
+      ((key === mantleKatana && hair?.profile === "hair-messy") ||
+        (key === mantleSword && hair?.profile === "hair-topknot")) &&
+      parts.includes("duelist-tails") &&
+      parts.includes("left-lapped-pauldron") &&
+      !wearsFittedCloak(parts)
+    )
+      return { mount: "mantleBlade", recoil: true };
+    if (
+      key === iceScarf &&
+      hair?.profile === "hair-high-tail" &&
+      parts.includes("left-lapped-pauldron") &&
+      parts.includes("ragged-serpent-cloak") &&
+      items.some((item) => item.socket === "Head" && item.profile === "ice-mask")
+    )
+      return { mount: "iceScarf", recoil: true };
+    if (hair) return;
+    if (
+      key === fireKatana &&
+      parts.includes("flare-pauldrons") &&
+      items.some((item) => item.socket === "Head" && item.profile === "ember-cowl")
+    )
+      return { mount: "mantleBlade", recoil: true };
+    if (
+      key === pairedScarf &&
+      parts.includes("lacquer-pauldrons") &&
+      parts.includes("scarf")
+    )
+      return { mount: "platedScarf", recoil: true };
+    if (items.some((item) => item.socket === "Head" && item.profile === "field-cowl")) {
+      if (key === scribe || key === mantleScarf) return { recoil: true };
+      if (key === cowlKatana) return { mount: "mantleBlade", recoil: true };
+      if (key === knifeKatana || key === scarfSword)
+        return { mount: "cowlBlade", recoil: true };
+    }
+    if (
+      key === watchSpear &&
+      parts.includes("watch-pauldrons") &&
+      parts.includes("draped-field-tabard") &&
+      items.some((part) => part.socket === "Head" && part.profile === "watch-hood")
+    )
+      return { mount: "watchScarf", recoil: true };
+    if (
+      key === scarfOnly &&
+      (parts.includes("watch-pauldrons") || parts.includes("field-shoulder-guards")) &&
+      parts.includes("lapped-guard-cuirass") &&
+      parts.includes("low-neck-wrap") &&
+      items.some((part) => part.socket === "Head" && part.profile === "rounded-hood") &&
+      items.some(
+        (part) => part.socket === "Head" && part.profile === "ridged-guard-visor",
+      )
+    )
+      return { mount: "watchScarf", recoil: true };
+    return;
+  }
+  if (
+    items.some(
+      ({ profile, socket }) =>
+        profile === "katana" && (socket === "RightStow" || socket === "RightHand"),
+    )
+  ) {
+    const offhand = items.find(
+      ({ socket, profile }) =>
+        socket === "LeftStow" || (socket === "RightHand" && profile !== "katana"),
+    )?.profile;
+    if (hair?.profile === "hair-long") {
+      if (offhand === "sword") return { hair: "longSword" };
+      if (offhand === "bow") return { hair: "longBow" };
+    }
+    if (hair?.profile === "hairstyle-1cfcf00a94" && offhand === "trident")
+      return { hair: "sweptBack" };
+  }
+  if (
+    key === wheelDaggers &&
+    hair?.profile === "hair-wavy" &&
+    parts.includes("plain-travel-cloak")
+  )
+    return { hair: "wavyCloak", recoil: parts.includes("celestial-wrap") };
+  if (hair?.profile !== "hairstyle-0f0698794a") return;
+  if (
+    parts.includes("duelist-tails") &&
+    parts.includes("low-neck-wrap") &&
+    items.some(({ profile }) => profile === "katana") &&
+    !items.some(({ profile }) => profile === "long-field-scarf")
+  )
+    return { hair: "longScarf" };
+  if (key === scarfReaper && parts.includes("cloak"))
+    return {
+      hair: "longCloak",
+      recoil:
+        parts.includes("sleeved-segmented-cuirass") &&
+        parts.includes("armarmour") &&
+        items.some((item) => item.profile === "mask"),
+    };
+  if (
+    key === scarfKatana &&
+    parts.includes("sash") &&
+    parts.includes("duelist-tails") &&
+    !wearsFittedCloak(parts)
+  )
+    return {
+      hair: "longScarf",
+      mount: "longScarf",
+      recoil:
+        parts.includes("sleeved-segmented-cuirass") &&
+        parts.includes("armarmour") &&
+        !items.some((item) => item.socket === "Head"),
+    };
+};
+
+const punchCarry = new Set<FittedOutfitVariant["mount"]>([
+  "platedScarf",
+  "conductor",
+  "patrol",
+  "cowlBlade",
+  "pairedAxes",
+  "sealFan",
+  "hoodScarf",
+  "thornScarf",
+]);
+const punchKits = new Set([
+  scarfOnly,
+  scarfKatana,
+  kit("RightStow:sword-arming"),
+  kit("RightStow:great-katana"),
+  kit("RightStow:dagger", "Spine2:long-field-scarf"),
+  kit("LeftStow:ceremonial-lantern", "Spine2:radiant-wheel"),
+  kit("Spine2:reed-basket"),
+  kit("Spine2:back-mounted-staff"),
+  kit("Spine2:gallery-frame"),
+  kit("Spine2:salvage-reel"),
+  kit("Spine2:daybreak-train"),
+  kit("Hips:thread-streamers"),
+]);
+
+/** Mounted tools, straps and scabbards share space with the arms. An extra
+ * item or a longer reach during recoil changes which complete sets fit. */
+export const fitsEncounterStance = (
+  animation: "combat" | "hurt" | "punch",
+  items: readonly FittedAttachment[],
+  wardrobe?: FittedWardrobe,
+) => {
+  const key = kitKey(items);
+  if (recoilKits.has(key))
+    return animation !== "punch" || !items.some((item) => item.socket === "RightHand");
+  const variant = wardrobe && fittedOutfitVariant(wardrobe, items, key);
+  if (animation === "punch") {
+    if (!variant?.recoil) return false;
+    if (!variant.mount) return punchKits.has(key);
+    if (variant.mount === "watchScarf")
+      return !items.some((item) => item.profile === "frost-crescent-cleaver");
+    if (variant.mount === "fieldCarry")
+      return items.some(
+        (item) => item.profile === "archer-quiver" || item.profile === "back-polearm",
+      );
+    return punchCarry.has(variant.mount);
+  }
+  if (animation === "hurt") {
+    if (variant?.recoil) return true;
+    if (wardrobe?.body !== "male") return false;
+    if (key === pairedCleavers)
+      return (
+        wardrobe.hair?.profile === "hair-high-tail" &&
+        wardrobe.parts.includes("watch-pauldrons") &&
+        wardrobe.parts.includes("draped-field-tabard")
+      );
+    return (
+      shoalKits.has(key) &&
+      !wardrobe.hair &&
+      items.some((part) => part.socket === "Head" && part.profile === "shoal-cowl")
+    );
+  }
+  if (variant) return true;
+  if (key === scarfKatana) {
+    const hair = wardrobe?.hair;
+    return (
+      hair === null ||
+      hair?.profile === "hair-long" ||
+      hair?.profile === "hair-windswept"
+    );
+  }
+  return guardKits.has(key);
+};
+
+const jewellery = new Set<FittedPart>(["ring", "bracelet", "necklace", "gem"]);
+const combatParts = new Set<FittedPart>([
+  ...jewellery,
+  "scarf",
+  "shirt",
+  "pants",
+  "sandals",
+  "boots",
+  "footarmour",
+  "kitsune-armor",
+  "plate",
+  "beads",
+  "belt",
+  "gloves",
+  "legarmour",
+  "armarmour",
+]);
+
+// A tied or swept cut can sit over the short hook on one shoulder while
+// reaching into its grip on the other.
+const hookCuts = {
+  male: {
+    RightStow: new Set(["hair-ponytail", "hair-messy", "hairstyle-303aba658f"]),
+    LeftStow: new Set([
+      "hair-wavy",
+      "hairstyle-d76aa40f87",
+      "hairstyle-8ce97878bc",
+      "hairstyle-f445bebee2",
+    ]),
+  },
+  female: {
+    RightStow: new Set(["hair-ponytail", "hair-wavy", "hair-braid"]),
+    LeftStow: new Set(["hair-tied"]),
+  },
+};
+
+// A guarded throw uses the same mounts and release as a volley. Check
+// the additional space needed for the block, jab and shoulder recoil.
+export const canGuardKunai = ({
+  body,
+  parts,
+  hair,
+  attachments,
+}: Omit<FittedLook, "dyes">) => {
+  if (
+    !attachments?.some(
+      ({ socket, profile }) => socket === "Hips" && profile === kunaiProfile,
+    ) ||
+    parts.some(
+      (p) =>
+        (body === "female" && p === "scarf") || p === "hooded-cloak" || p === "robe",
+    ) ||
+    attachments.some(
+      ({ socket, profile }) =>
+        socket === "ReplicaStow" ||
+        (body === "female" && profile === "shield") ||
+        foxEars.includes(profile) ||
+        foxTails.includes(profile),
+    )
+  )
+    return false;
+  const right = attachments.find(({ socket }) => socket === "RightStow")?.profile;
+  const left = attachments.find(({ socket }) => socket === "LeftStow")?.profile;
+  // The head of the club sweeps the kunai as the wearer recoils.
+  if (right === "club" || !clearsGuardStraps(body, right, left)) return false;
+  // A straight right grip grazes the leather sleeve in the raised throw.
+  if (body === "male" && right === "sword" && parts.includes("leather")) return false;
+  if (body === "female") {
+    // Loose strands sweep the high left grip on a block. The paired
+    // bow holds that grip outside the hair, as does a second blade.
+    if (left === "katana" && hair && right !== "bow" && right !== "katana")
+      return false;
+    if (right === "bow" && left === "sword" && parts.includes("kitsune-armor"))
+      return false;
+  }
+  return true;
+};
+
+/** Only use layers with measured clearance and floor contacts at each detail. */
+export const fitsCombatOutfit = (
+  { body, parts, hair, beard, attachments }: Omit<FittedLook, "dyes">,
+  motion: "combat" | "throw" | "drawn" | "volley" = "combat",
+) => {
+  const volley =
+    motion === "volley" ||
+    (motion === "throw" && canGuardKunai({ body, parts, hair, attachments }));
+  if (
+    (volley || (motion !== "drawn" && crossesSpear(body, attachments))) &&
+    attachments
+  )
+    attachments = volleyStraps(attachments, hair?.profile, body);
+  const cloak = parts.includes("hooded-cloak");
+  if (volley && attachments) {
+    const fox = attachments.some(
+      ({ profile }) => foxEars.includes(profile) || foxTails.includes(profile),
+    );
+    if (
+      cloak ||
+      fox ||
+      parts.includes("robe") ||
+      (body === "female" &&
+        (attachments.some(({ profile }) => profile === "trident") ||
+          (hair?.profile === "hair-long" &&
+            attachments.some(({ profile }) => profile === "crown"))))
+    ) {
+      const fit = volleyFits.get(kitKey(attachments));
+      if (fit || fox)
+        return (
+          !!fit &&
+          !beard &&
+          body === fit.body &&
+          (hair?.profile ?? null) === fit.hair &&
+          parts.length === fit.parts.length &&
+          matchesLayers(fit, parts, attachments) &&
+          attachments.every((part) =>
+            part.profile === "crown"
+              ? part.fit === (cloak ? "hood" : "ordinary")
+              : !("fit" in part && part.fit),
+          )
+        );
+    }
+  }
+  // Only the armoured waistlines leave room between the split hem and
+  // the moving hand. Drawing a blade also crosses the outer panel.
+  const skirt = parts.includes("skirt");
+  const leather = parts.includes("leather");
+  const plate = parts.includes("plate");
+  if (skirt && (motion === "drawn" || !(leather || plate))) return false;
+  // The straight punch meets the male collar before the torso. Loose beads
+  // sit above that contact, and the female fold follows a different arc.
+  const scarf = parts.includes("scarf");
+  if (
+    scarf &&
+    motion !== "drawn" &&
+    motion !== "volley" &&
+    (body !== "male" || parts.includes("beads"))
+  )
+    return false;
+  const katana = attachments?.some(({ profile }) => profile === "katana");
+  const katanaVolley = volley && katana;
+  // A short cut or covered head leaves the upper strap clear of the
+  // plate as the arm rises. The star release needs its own clearance.
+  const closeGuard =
+    body === "female" &&
+    !volley &&
+    motion !== "drawn" &&
+    (!hair || hair.profile === "hair-short") &&
+    !scarf &&
+    !attachments?.some(({ profile }) => profile === "mask" || profile === "shuriken");
+  const plateGuard = closeGuard && plate;
+  const archer =
+    (volley || plateGuard) &&
+    katana &&
+    body === "female" &&
+    skirt &&
+    !hair &&
+    !scarf &&
+    !parts.includes("armarmour") &&
+    attachments?.some(
+      ({ profile, socket }) => socket === "RightStow" && profile === "bow",
+    );
+  const tiedBack =
+    katanaVolley &&
+    body === "male" &&
+    hair?.profile === "hair-tied" &&
+    leather &&
+    skirt &&
+    !scarf &&
+    attachments?.some(
+      ({ profile, socket }) => socket === "RightStow" && profile === "club",
+    );
+  if (
+    beard ||
+    (!clearsRaisedArm(hair) &&
+      !(
+        (volley ||
+          (motion === "throw" &&
+            attachments?.some(({ profile }) => profile === "shuriken"))) &&
+        canTuckVolleyHair({ body, hair }) &&
+        parts.includes("shirt") &&
+        !scarf &&
+        attachments?.every(
+          ({ profile }) =>
+            profile === "shuriken" ||
+            (body === "male" &&
+              !gatherVolleyHair(body, hair) &&
+              (profile === "beard-full" || profile === "beard-long")),
+        )
+      )) ||
+    parts.some(
+      (part) =>
+        !combatParts.has(part) &&
+        part !== "skirt" &&
+        part !== "sash" &&
+        part !== "hooded-cloak" &&
+        !(part === "leather" && motion !== "drawn"),
+    ) ||
+    !parts.includes("pants") ||
+    parts.filter(
+      (part) =>
+        part === "shirt" ||
+        part === "kitsune-armor" ||
+        part === "plate" ||
+        part === "leather",
+    ).length !== 1 ||
+    parts.filter(
+      (part) => part === "sandals" || part === "boots" || part === "footarmour",
+    ).length !== 1
+  )
+    return false;
+  const shortOrLong =
+    !hair || hair.profile === "hair-short" || hair.profile === "hair-long";
+  const shirtVolley = volley && parts.includes("shirt");
+  // A low shirt collar leaves the same space around the neck and left
+  // strap while both hands are free, even without a throwing weapon.
+  const shirtGuard = motion !== "drawn" && parts.includes("shirt") && body === "male";
+  if (
+    cloak &&
+    (!shirtVolley ||
+      body !== "male" ||
+      hair ||
+      scarf ||
+      skirt ||
+      parts.includes("sash") ||
+      !parts.includes("boots") ||
+      parts.includes("legarmour") ||
+      parts.includes("armarmour"))
+  )
+    return false;
+  const shortKatana =
+    hair?.profile === "hair-short" &&
+    (parts.includes("shirt") ||
+      (parts.includes("kitsune-armor") &&
+        attachments?.some(
+          (part) => part.socket === "RightStow" && part.profile === "sickle",
+        )));
+
+  // The high left strap clears loose hair and the plate sleeve, but leaves
+  // room for a second grip only with the straight sword on the right.
+  const raisedKatana =
+    (volley || plateGuard) &&
+    body === "female" &&
+    ((plate && skirt && !hair) ||
+      (plate &&
+        !skirt &&
+        (hair?.profile === "hair-long" || hair?.profile === "hair-short")) ||
+      (hair?.profile === "hair-long" &&
+        (parts.includes("kitsune-armor") || (leather && skirt))));
+  // On the unarmoured waist the outer blade clears either a second
+  // curved sheath or the shorter dagger under a tied ponytail.
+  const lightPair =
+    katanaVolley &&
+    body === "female" &&
+    !scarf &&
+    !skirt &&
+    !cloak &&
+    parts.includes("sandals") &&
+    !parts.includes("belt") &&
+    !parts.includes("sash") &&
+    !parts.includes("armarmour") &&
+    !parts.includes("legarmour") &&
+    ((shirtVolley &&
+      (hair?.profile === "hair-ponytail" ||
+        hair?.profile === "hairstyle-f445bebee2")) ||
+      (!hair &&
+        parts.includes("kitsune-armor") &&
+        attachments?.some(({ profile }) => profile === "wide-hat")));
+  // These two cuts clear the raised grip only on its outer strap.
+  let highStrap = false;
+  if (volley && body === "male" && !scarf && hair && !shortOrLong) {
+    const inner = attachments?.find((item) => item.socket === "RightStow")?.profile;
+    const outer = attachments?.find((item) => item.socket === "LeftStow")?.profile;
+    highStrap =
+      (hair.profile === "hairstyle-ebae4419ab" &&
+        parts.includes("kitsune-armor") &&
+        ((!inner && outer === "bow") || (inner === "fan" && outer === "spear"))) ||
+      (hair.profile === "hair-messy" && plate && inner === "bow" && outer === "spear");
+  }
+  const leftPole = motion !== "drawn" && body === "male" && !scarf && shortOrLong;
+  let belted = false;
+  let armouredDagger = false;
+  let faceCover = false;
+  let right: string | undefined;
+  let left: string | undefined;
+  let hood = false;
+  let replica: "bow" | "sickle" | undefined;
+  let spare = false;
+  let shield = false;
+  let helmet: "helmet-horned" | "hood-horned" | "wide-hat" | undefined;
+  const foldedBrim =
+    lightPair ||
+    (volley && body === "male" && !scarf && (plate || leather || shirtVolley));
+  let crown = false;
+  let mirror = false;
+  for (const item of attachments ?? []) {
+    const { socket, profile } = item;
+    if (cloak && socket === "Head" && profile === "hood" && !hood) {
+      hood = true;
+      continue;
+    }
+    if (socket === "ReplicaStow") {
+      if (
+        motion === "drawn" ||
+        replica ||
+        scarf ||
+        (body === "female" && (!volley || !leather || !skirt))
+      )
+        return false;
+      replica = profile;
+      continue;
+    }
+    if (motion === "drawn" && socket === "LeftStow") {
+      const primary = attachments?.find((item) => item.socket === "RightStow");
+      if (spare || !primary || !fitsBladePair(body, primary.profile, profile))
+        return false;
+      spare = true;
+      continue;
+    }
+    if (socket === "RightForeArm" && profile === "shield" && !shield) {
+      shield = true;
+      continue;
+    }
+    if (
+      motion !== "drawn" &&
+      socket === "Head" &&
+      (profile === "helmet-horned" ||
+        profile === "hood-horned" ||
+        (foldedBrim && profile === "wide-hat")) &&
+      !helmet &&
+      !hair
+    ) {
+      helmet = profile;
+      continue;
+    }
+    if (socket === "Head" && profile === "crown" && !crown) {
+      if (motion !== "drawn") {
+        const seated =
+          item.fit === "ordinary"
+            ? (lightPair && hair?.profile === "hair-ponytail") ||
+              hair?.profile === "hair-long" ||
+              ((body === "male" || (volley && plate) || plateGuard) &&
+                hair?.profile === "hair-short")
+            : body === "male" &&
+              !hair &&
+              (item.fit === "helmet-horned" ||
+                item.fit === "base" ||
+                (foldedBrim &&
+                  item.fit === "wide-hat" &&
+                  attachments?.some((part) => part.profile === "wide-hat")));
+        const hoodBand =
+          katanaVolley &&
+          item.fit === "hood-horned" &&
+          !hair &&
+          (archer || (body === "male" && (leather || (plate && skirt && scarf)))) &&
+          attachments?.some((part) => part.profile === "hood-horned");
+        if (!seated && !hoodBand && !(cloak && item.fit === "hood")) return false;
+      }
+      crown = true;
+      continue;
+    }
+    const clearsShirtMount =
+      shirtGuard &&
+      ((profile === "fan" &&
+        socket === "RightStow" &&
+        (hair?.profile === "hair-cowlick" || hair?.profile === "hair-messy")) ||
+        (profile === "bow" &&
+          socket === "LeftStow" &&
+          (hair?.profile === "hairstyle-1dc4737040" ||
+            hair?.profile === "hairstyle-d76aa40f87" ||
+            hair?.profile === "hairstyle-d9e536d1a4")));
+    if (
+      (socket === "LeftStow" || socket === "RightStow") &&
+      !(socket === "RightStow" ? right : left) &&
+      (profile === "sword" ||
+        profile === "dagger" ||
+        (motion !== "drawn" &&
+          profile === "katana" &&
+          (!scarf || body === "male") &&
+          (body === "male"
+            ? shortOrLong ||
+              tiedBack ||
+              (volley && scarf && hair?.profile === "hairstyle-8ce97878bc")
+            : lightPair ||
+              archer ||
+              (socket === "LeftStow" && (shortKatana || raisedKatana)) ||
+              (leather && !hair))) ||
+        ((isFlatCarry(profile) ||
+          (volley && profile === "flail") ||
+          isLongCarry(profile) ||
+          (socket === "LeftStow" &&
+            ((volley && leftPole && isVolleyPole(profile)) ||
+              (volley && body === "female" && profile === "trident")))) &&
+          motion !== "drawn" &&
+          !(profile === "bow" && body === "female" && socket === "LeftStow") &&
+          (shortOrLong ||
+            highStrap ||
+            clearsShirtMount ||
+            (profile === "hachiwara" && parts.includes("shirt")) ||
+            (tiedBack && profile === "club"))))
+    ) {
+      // A drawn primary stays in the hand through guard, recoil and release.
+      if (
+        socket === "LeftStow"
+          ? hair?.profile === "hair-braid" || hair?.profile === "hairstyle-fc1d81d2e1"
+          : motion !== "drawn" &&
+            !shirtVolley &&
+            body === "female" &&
+            profile === "dagger" &&
+            hair?.profile === "hairstyle-1cfcf00a94"
+      )
+        return false;
+      if (socket === "RightStow") right = profile;
+      else left = profile;
+      continue;
+    }
+    if (socket === "LeftForeArm" && profile === "weapon-f08fab6aa1" && !mirror) {
+      mirror = true;
+      continue;
+    }
+    if (
+      volley &&
+      socket === "Hips" &&
+      profile === "dagger" &&
+      !belted &&
+      !hair &&
+      !scarf &&
+      (plate || attachments?.some((part) => part.profile === "hood-horned"))
+    ) {
+      armouredDagger = true;
+      belted = true;
+      continue;
+    }
+    if (
+      socket === "Hips" &&
+      (profile === "shuriken" ||
+        profile === "weapon-c8b41947d7" ||
+        ((volley ||
+          (motion !== "drawn" &&
+            (parts.includes("shirt") ||
+              attachments?.some((part) => part.profile === "helmet-horned")))) &&
+          profile === "dagger" &&
+          body === "male" &&
+          (leather || parts.includes("shirt")) &&
+          !scarf &&
+          (!hair || hair.profile === "hair-short") &&
+          !attachments?.some((part) => part.profile === "hood-horned"))) &&
+      !belted
+    ) {
+      belted = true;
+      continue;
+    }
+    if (
+      socket === "Head" &&
+      (profile === "beard-long" ||
+        profile === "beard-full" ||
+        profile === "mask" ||
+        (shirtGuard &&
+          !scarf &&
+          hair &&
+          (shirtBeards.get(profile)?.includes(hair.profile) ||
+            (motion === "volley" &&
+              ((profile === "facial-hair-e5f850fd49" &&
+                (hair.profile === "hairstyle-1dc4737040" ||
+                  hair.profile === "hairstyle-ebae4419ab")) ||
+                (profile === "facial-hair-f471dfa0a1" &&
+                  hair.profile === "hairstyle-d76aa40f87"))))))
+    ) {
+      if (faceCover) return false;
+      faceCover = true;
+      continue;
+    }
+    if (
+      socket !== "Head" ||
+      !["glasses", "piercing", "bandana", "headband"].includes(profile)
+    )
+      return false;
+  }
+  if (left === "hachiwara" || right === "hachiwara") {
+    const socket = right === "hachiwara" ? "RightStow" : "LeftStow";
+    const other = right === "hachiwara" ? left : right;
+    if (
+      other &&
+      (plate ||
+        leather ||
+        helmet ||
+        crown ||
+        replica ||
+        cloak ||
+        parts.includes("gloves") ||
+        parts.includes("armarmour") ||
+        (body === "female" && !parts.includes("shirt")) ||
+        (scarf && other !== "bow") ||
+        (shield && other !== "sickle") ||
+        (mirror && other !== "sword" && other !== "bow"))
+    )
+      return false;
+    if (hair && !shortOrLong) {
+      if (!other) {
+        if (!hookCuts[body][socket].has(hair.profile)) return false;
+      } else if (
+        body !== "male" ||
+        socket !== "RightStow" ||
+        !(
+          (other === "bow" && hair.profile === "hairstyle-d76aa40f87") ||
+          (other === "dagger" &&
+            (hair.profile === "hairstyle-94444cd664" ||
+              hair.profile === "hairstyle-8364558bdd"))
+        )
+      )
+        return false;
+    }
+  }
+  // The outer grip can pass a mirror only on the short-haired spear set.
+  if (
+    volley &&
+    body === "male" &&
+    ((right === "axe" && (left === "sickle" || left === "spear")) ||
+      (right === "club" && left === "sword"))
+  ) {
+    if (
+      !plate ||
+      skirt ||
+      helmet ||
+      shield ||
+      replica ||
+      crown ||
+      cloak ||
+      parts.includes("sash") ||
+      !parts.includes("belt") ||
+      !parts.includes("legarmour") ||
+      !parts.includes("footarmour") ||
+      parts.includes("armarmour") ||
+      parts.includes("gloves")
+    )
+      return false;
+    const projectile = attachments?.find((part) => part.socket === "Hips")?.profile;
+    if (left === "spear")
+      return (
+        !scarf &&
+        mirror &&
+        !faceCover &&
+        hair?.profile === "hair-short" &&
+        projectile === "shuriken"
+      );
+    if (mirror || hair?.profile !== "hair-long") return false;
+    return left === "sickle"
+      ? scarf && !faceCover && projectile === "shuriken"
+      : !scarf &&
+          projectile === "weapon-c8b41947d7" &&
+          attachments?.some((item) => item.profile === "mask") === true;
+  }
+  // The high fork needs an unguarded elbow. The saber clears the plated cuff.
+  if (
+    volley &&
+    body === "female" &&
+    (left === "trident" || (right === "saber" && !left))
+  ) {
+    if (
+      !skirt ||
+      helmet !== "hood-horned" ||
+      crown ||
+      replica ||
+      shield ||
+      mirror ||
+      scarf ||
+      parts.includes("sash") ||
+      parts.includes("gloves") ||
+      parts.includes("legarmour") ||
+      !attachments?.some((part) => part.profile === "weapon-c8b41947d7")
+    )
+      return false;
+    return left === "trident"
+      ? right === "whip" &&
+          leather &&
+          parts.includes("belt") &&
+          parts.includes("boots") &&
+          !faceCover &&
+          !parts.includes("armarmour")
+      : plate &&
+          !parts.includes("belt") &&
+          parts.includes("footarmour") &&
+          parts.includes("armarmour") &&
+          attachments.some((item) => item.profile === "mask");
+  }
+  if (armouredDagger) {
+    if (replica || mirror || crown || cloak || parts.includes("sash")) return false;
+    if (body === "male")
+      return (
+        !shield &&
+        ((plate &&
+          skirt &&
+          helmet === "helmet-horned" &&
+          right === "katana" &&
+          left === "trident") ||
+          (helmet === "hood-horned" &&
+            leather &&
+            !skirt &&
+            left === "katana" &&
+            !right))
+      );
+    return (
+      leather &&
+      skirt &&
+      helmet === "hood-horned" &&
+      (shield
+        ? !left && (!right || right === "whip") && parts.includes("armarmour")
+        : right === "katana" && left === "katana" && !parts.includes("armarmour"))
+    );
+  }
+  if (cloak) {
+    // Curved hand tools clear the fold on the ordinary shoulder straps.
+    return (
+      hood &&
+      !helmet &&
+      attachments?.some(({ profile }) => profile === "shuriken") === true &&
+      ((left === "sickle" && (!right || right === "whip") && !replica) ||
+        (right === "whip" && !left && replica === "bow"))
+    );
+  }
+  if (lightPair) {
+    if (shield || mirror || replica || left !== "katana") return false;
+    return hair?.profile === "hair-ponytail"
+      ? right === "dagger" &&
+          attachments?.some(({ profile }) => profile === "shuriken") === true
+      : right === "katana" &&
+          !crown &&
+          attachments?.some(({ profile }) => profile === "weapon-c8b41947d7") === true;
+  }
+  if (right === "flail" || left === "flail") {
+    // The pinned chain clears a plate collar or the horns of the skirted sets.
+    if (!volley || !belted || replica || scarf || parts.includes("sash")) return false;
+    const projectile = attachments?.find(({ socket }) => socket === "Hips")?.profile;
+    if (leather && skirt && !crown && !shield && !parts.includes("armarmour"))
+      return (
+        right === "flail" &&
+        (body === "female"
+          ? left === "flail" &&
+            helmet === "hood-horned" &&
+            !mirror &&
+            projectile === "weapon-c8b41947d7"
+          : left === "sickle" &&
+            helmet === "helmet-horned" &&
+            !parts.includes("belt") &&
+            projectile === "shuriken")
+      );
+    if (body !== "male" || !plate || skirt || helmet || hair?.profile !== "hair-short")
+      return false;
+    return right === "flail"
+      ? left === "whip" &&
+          !mirror &&
+          !crown &&
+          projectile === "shuriken" &&
+          !parts.includes("armarmour")
+      : !right && !shield && projectile === "weapon-c8b41947d7";
+  }
+  if (volley && body === "female" && left === "sword" && (skirt || right === "whip")) {
+    // The hem clears the higher scabbard. Only the coil leaves a free
+    // path for a miniature bow across the front of the belt.
+    if (
+      !leather ||
+      !skirt ||
+      helmet !== "hood-horned" ||
+      scarf ||
+      parts.includes("sash") ||
+      parts.includes("armarmour") ||
+      !parts.includes("belt") ||
+      !attachments?.some(({ profile }) => profile === "weapon-c8b41947d7")
+    )
+      return false;
+    if (right === "whip") return !mirror && replica === "bow";
+    return !replica && !shield && (right === "bow" || (right === "fan" && !mirror));
+  }
+  if (helmet === "wide-hat") {
+    if (shirtVolley)
+      return (
+        body === "male" &&
+        right === "sword" &&
+        left === "whip" &&
+        !replica &&
+        !crown &&
+        !parts.includes("belt") &&
+        !parts.includes("sash") &&
+        !parts.includes("armarmour") &&
+        attachments?.some(({ profile }) => profile === "shuriken") === true
+      );
+    // Tall grips sweep the rim as the wearer rolls. A crown seats above a
+    // single low grip, leaving the raised shoulder free on the shield side.
+    const low = !right && left === "axe";
+    const crossed =
+      right === "sword"
+        ? left === "katana" || left === "bow"
+        : (right === "bow" || right === "katana") && left === "katana";
+    if (mirror || (!low && (!crossed || crown || shield))) return false;
+  }
+  if (
+    parts.includes("sash") &&
+    !(
+      volley &&
+      body === "male" &&
+      !scarf &&
+      !skirt &&
+      !parts.includes("belt") &&
+      ((!left && right === "sword") || (!right && left === "katana"))
+    )
+  )
+    return false;
+  if (motion === "drawn") return !!right;
+  // With both forearms covered the mirror meets an incoming jab before
+  // the torso. Keep the raised wrist clear of loose hair and back grips.
+  const openShoulders =
+    closeGuard &&
+    !left &&
+    !right &&
+    (plate || (leather && skirt && helmet === "hood-horned"));
+  if (!volley && body === "female") {
+    // The front locks tuck behind the mirror. With both cuffs raised,
+    // the left shoulder needs to stay free of straps.
+    const tucked =
+      mirror &&
+      hair?.profile === "hair-long" &&
+      !faceCover &&
+      !scarf &&
+      !skirt &&
+      !crown;
+    const armoured = parts.includes("armarmour");
+    const shirt = parts.includes("shirt");
+    if (shield && mirror && !openShoulders) {
+      if (!tucked || left || !armoured) return false;
+      if (
+        belted &&
+        (!plate ||
+          right ||
+          !attachments?.some(({ profile }) => profile === kunaiProfile))
+      )
+        return false;
+      if (plate ? right && right !== "bow" : !shirt || (right && right !== "sword"))
+        return false;
+    }
+    if (right === "bow") {
+      if (left === "sword" && (!tucked || belted || shield || !shirt || armoured))
+        return false;
+      if (left === "whip" && !plateGuard) return false;
+    }
+  }
+  // The miniature stays on the belt when its full-size counterpart is dropped.
+  if (replica) {
+    if (body !== "male") return false;
+    const fits =
+      replica === "sickle"
+        ? hair?.profile === "hair-short" &&
+          !right &&
+          (left === "dagger" || left === "sickle")
+        : (hair?.profile === "hair-long" && !right && !left) ||
+          (hair?.profile === "hair-short" &&
+            ((!right && left === "bow") ||
+              (right === "sickle" && !left) ||
+              (motion === "volley" && right === "fan" && left === "whip")));
+    if (!fits) return false;
+  }
+  // The shield and plated cuff share the casting wrist on the left-spear
+  // set. The opposite bow needs the extra rake of the long-hair mount
+  // to keep its tab against the shoulder through recoil.
+  if (
+    body === "male" &&
+    motion !== "volley" &&
+    ((left === "spear" && shield) ||
+      (right === "spear" && left === "bow" && hair?.profile !== "hair-long"))
+  )
+    return false;
+  if (
+    body === "male" &&
+    (left === "spear" || right === "spear") &&
+    hair?.profile !== "hair-short" &&
+    !(right === "spear" && hair?.profile === "hair-long") &&
+    !highStrap &&
+    !(
+      leftPole &&
+      left === "spear" &&
+      (helmet === "helmet-horned" ||
+        ((right === "fan" || right === "sickle") && hair?.profile === "hair-long"))
+    )
+  )
+    return false;
+  if (
+    body === "male" &&
+    right === "axe" &&
+    left === "katana" &&
+    (hair || !parts.includes("leather"))
+  )
+    return false;
+  if (
+    !right &&
+    left &&
+    (isLongCarry(left) || isVolleyPole(left)) &&
+    !(
+      leftPole &&
+      (left === "spear" ||
+        left === "weapon-a40f5c2bc7" ||
+        (left === "trident" && parts.includes("kitsune-armor")))
+    ) &&
+    left !== "saber" &&
+    !(body === "male" && left === "club")
+  )
+    return false;
+  if (
+    !left &&
+    right &&
+    isLongCarry(right) &&
+    right !== "spear" &&
+    !(body === "male" && right === "club")
+  )
+    return false;
+  const scarfMount =
+    katanaVolley &&
+    body === "male" &&
+    scarf &&
+    ((right === "katana" &&
+      hair?.profile === "hair-short" &&
+      ((left === "sword" && parts.includes("shirt")) || (left === "whip" && plate))) ||
+      (left === "katana" &&
+        !right &&
+        hair?.profile === "hairstyle-8ce97878bc" &&
+        parts.includes("kitsune-armor")) ||
+      (left === "katana" &&
+        right === "fan" &&
+        helmet === "hood-horned" &&
+        skirt &&
+        plate));
+  if (scarf && !scarfMount) {
+    if (parts.some((part) => jewellery.has(part))) return false;
+    if (
+      (right === "katana" || left === "katana") &&
+      !(
+        (right === "katana" && left === "dagger") ||
+        (left === "katana" && right === "sword")
+      )
+    )
+      return false;
+  }
+  // Check both grips against the helmet and sleeves once every slot is known.
+  const coveredKatana =
+    leather && helmet && !scarf && (left === "katana" || right === "katana");
+  if (!volley && helmet === "hood-horned" && !coveredKatana && !openShoulders)
+    return false;
+  if (
+    left === "katana" &&
+    (right === "club" || right === "dagger") &&
+    !(coveredKatana && skirt) &&
+    !(right === "club" && tiedBack)
+  )
+    return false;
+  if (body === "male") {
+    if (
+      helmet === "hood-horned" &&
+      !scarfMount &&
+      (!leather || (skirt && !coveredKatana))
+    )
+      return false;
+  } else if (right === "dagger" && left === "katana") return false;
+  else if (right === "bow" && left === "katana") {
+    if (
+      !archer ||
+      !helmet ||
+      shield ||
+      (mirror && (helmet !== "helmet-horned" || !plate))
+    )
+      return false;
+  } else if (
+    left === "katana" &&
+    ((raisedKatana && plate && skirt) || right === "spear")
+  ) {
+    if (
+      !volley ||
+      !skirt ||
+      helmet !== "hood-horned" ||
+      !parts.includes("belt") ||
+      mirror ||
+      crown ||
+      !attachments?.some(({ profile }) => profile === "weapon-c8b41947d7")
+    )
+      return false;
+    if (plate ? right || shield : !leather || !shield || parts.includes("armarmour"))
+      return false;
+  } else if (raisedKatana && left === "katana") {
+    const crossover =
+      parts.includes("kitsune-armor") &&
+      right === "sword" &&
+      !crown &&
+      !parts.includes("armarmour") &&
+      attachments?.some(({ profile }) => profile === "shuriken");
+    if (shield || mirror || (plate ? right !== "sword" : right && !crossover))
+      return false;
+  } else {
+    if (
+      !coveredKatana &&
+      (right === "katana" ||
+        (left === "katana" && (leather || right === "fan" || right === "sword")))
+    )
+      return false;
+    if (coveredKatana) {
+      if (shield || mirror) return false;
+    } else if (skirt) {
+      if (!helmet) return false;
+      if (helmet === "helmet-horned") {
+        if (plate || left || right || shield || mirror) return false;
+      } else if (plate) {
+        if (shield || mirror || right || (left && left !== "dagger")) return false;
+      } else if (left || (right && (right !== "sword" || shield || mirror)))
+        return false;
+    } else if (leather) {
+      if (
+        !volley ||
+        hair?.profile !== "hair-short" ||
+        left !== "sword" ||
+        right ||
+        shield ||
+        !mirror ||
+        !parts.includes("armarmour")
+      )
+        return false;
+    } else if (helmet === "hood-horned" && (!plate || left || right)) return false;
+  }
+  if (right && left && !fitsSheathPair(body, right, left, volley)) return false;
+  return motion === "combat" || belted;
+};

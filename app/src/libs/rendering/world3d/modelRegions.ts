@@ -87,6 +87,7 @@ export const maskCharacterRegions = (
     gatherWaist === "shortRobe"
       ? connectedPartsInside(geometry, (_, y) => y >= 0.8)
       : undefined;
+  const triangle: [number, number, number] = [0, 0, 0];
   const indices: number[] = [];
   geometry.clearGroups();
   for (const group of groups) {
@@ -94,9 +95,9 @@ export const maskCharacterRegions = (
     for (let at = group.start; at < group.start + group.count; at += 3) {
       if (at < end || at >= count - end) continue;
       if (scarf && at >= 9 * beadSize && at < 22 * beadSize) continue;
-      const triangle = [0, 1, 2].map(
-        (offset) => source?.getX(at + offset) ?? at + offset,
-      );
+      triangle[0] = source?.getX(at) ?? at;
+      triangle[1] = source?.getX(at + 1) ?? at + 1;
+      triangle[2] = source?.getX(at + 2) ?? at + 2;
       if (hidden && triangle.every((vertex) => hidden.has(regions.getX(vertex))))
         continue;
       // Mount the decorated front panel on the jacket. Discard the back
@@ -129,7 +130,7 @@ export const maskCharacterRegions = (
         )
       )
         continue;
-      indices.push(...triangle);
+      indices.push(triangle[0], triangle[1], triangle[2]);
     }
     geometry.addGroup(start, indices.length - start, group.materialIndex);
   }
@@ -248,24 +249,31 @@ export const compactMaskedVertices = (mesh: SkinnedMesh) => {
   )
     return;
   const remap = new Int32Array(count).fill(-1);
-  for (const vertex of index.array) {
+  for (let i = 0; i < index.count; i++) {
+    const vertex = index.array[i] ?? count;
     if (vertex >= count) throw new Error("Missing character vertex");
     remap[vertex] = 0;
   }
+  // Garment masks usually leave long contiguous runs, shared by every vertex stream.
+  const ranges: { start: number; end: number; target: number }[] = [];
   let kept = 0;
-  for (let vertex = 0; vertex < count; vertex++)
-    if (remap[vertex] === 0) remap[vertex] = kept++;
+  for (let vertex = 0; vertex < count; ) {
+    if (remap[vertex] !== 0) {
+      vertex++;
+      continue;
+    }
+    const start = vertex,
+      target = kept;
+    while (vertex < count && remap[vertex] === 0) remap[vertex++] = kept++;
+    if (target !== start) ranges.push({ start, end: vertex, target });
+  }
   if (kept === count) return;
   retainSkinBounds(mesh);
   for (const [name, attribute] of attributes) {
     const { array, itemSize, normalized } = attribute;
     const values = array.slice(0, kept * itemSize);
-    for (let vertex = 0; vertex < count; vertex++) {
-      const target = remap[vertex] ?? -1;
-      if (target < 0 || target === vertex) continue;
-      for (let c = 0; c < itemSize; c++)
-        values[target * itemSize + c] = array[vertex * itemSize + c] ?? 0;
-    }
+    for (const { start, end, target } of ranges)
+      values.set(array.subarray(start * itemSize, end * itemSize), target * itemSize);
     const compact = new BufferAttribute(values, itemSize, normalized);
     compact.name = attribute.name;
     if (attribute instanceof BufferAttribute) compact.gpuType = attribute.gpuType;

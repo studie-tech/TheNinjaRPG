@@ -1,0 +1,1186 @@
+{
+  "projected": [
+    "female|body:body|head:head-soft|hair:hair-wavy|legs:loose-training-trousers|feet:boots|CHEST:ceremonial-wrap|ARMS:armarmour|BACK:plain-travel-cloak|HEAD:radiant-wheel|PLATE:close-segmented-armour|HAND_1:dagger|HAND_2:dagger*",
+    "female|body:body|head:head-soft|hair:hair-wavy|legs:loose-training-trousers|feet:boots|CHEST:ceremonial-wrap|HEAD:radiant-wheel|HAND_2:ceremonial-lantern*",
+    "female|body:body|head:head-soft|hair:hair-windswept|legs:pants|feet:open-toe-training-sandals|CHEST:ceremonial-wrap|HAND_1:jewel-staff",
+    "female|body:body|head:head-soft|hair:hairstyle-0f0698794a|legs:loose-training-trousers|feet:boots|CHEST:ceremonial-wrap|HEAD:rounded-hood|BACK:plain-travel-cloak|HAND_1:elemental-staff",
+    "female|body:body|head:head-soft|hair:hairstyle-0f0698794a|legs:loose-training-trousers|feet:boots|CHEST:open-travel-kimono|NECK:low-neck-wrap|HAND:gloves|BELT:sash|HAND_1:katana",
+    "female|body:body|head:head-soft|hair:hairstyle-0f0698794a|legs:loose-training-trousers|feet:boots|CHEST:single-shoulder-wrap|BELT:hanging-side-sash|SHOULDERS:field-shoulder-guards|ARMS:wrapped-forearm-plates|BACK:plain-travel-cloak|HAND_1:sword",
+    "female|body:body|head:head-soft|hair:hairstyle-0f0698794a|legs:loose-training-trousers|feet:boots|CHEST:tide-robe|HEAD:crown|HAND_1:elemental-staff",
+    "female|body:body|head:head-soft|hair:hairstyle-0f0698794a|legs:loose-training-trousers|feet:open-toe-training-sandals|CHEST:student-wrap-top|HEAD:hood|BACK:cloak|HAND_1:dagger|BELT:sash",
+    "female|body:body|head:head-soft|hair:hairstyle-0f0698794a|legs:panelled-field-trousers|feet:boots|CHEST:sleeved-segmented-cuirass|FACE:mask|NECK:long-field-scarf|HAND:gloves|FOREARMS:armarmour|HAND_1:sickle|BACK:cloak",
+    "female|body:body|head:head-soft|hair:hairstyle-0f0698794a|legs:panelled-field-trousers|feet:boots|CHEST:sleeved-segmented-cuirass|NECK:long-field-scarf|HAND:gloves|FOREARMS:armarmour|BELT:sash|HAND_1:katana",
+    "female|body:body|head:head-soft|hair:hairstyle-17b4801af2|legs:loose-field-trousers|feet:boots|CHEST:robe|NECK:neck-wrap|HAND:gloves|HAND_1:jewel-staff|FACE:mask",
+    "female|body:body|head:head-soft|legs:loose-field-trousers|feet:boots|CHEST:long-sleeved-field-coat|HEAD:rounded-hood|HAND_1:leaf-spear",
+    "male|body:body|head:head-hard|HEAD:conical-travel-hat|CHEST:tunic-43ca6c36b9|legs:loose-training-trousers|feet:boots|NECK:neck-wrap|HAND_1:katana|BELT:ragged-guard-sash",
+    "male|body:body|head:head-hard|HEAD:hood|FACE:mask|CHEST:tunic-08a834ade5|legs:loose-training-trousers|SASH:hanging-side-sash|feet:boots|HAND:fingerless-gloves|NECK:long-field-scarf|SHEATH:hip-sheathed-knife|HAND_1:katana",
+    "male|body:body|head:head-hard|feet:boots|LEGS:pants|CHEST:tunic-26461ceca3|HEAD:headwear-43568c5d3f|BELT:sash|HAND:gloves|HAND_1:katana|FACE:hood-sack|AURA:flame-aura|EYES:glowing-eyes",
+    "male|body:body|head:head-hard|hair:hair-low-spikes|legs:field-wrap-trousers|feet:open-toe-training-sandals|CHEST:ragged-wrap-tunic|HEAD:hood|FACE:mask|HAND_1:dagger|HAND:fingerless-gloves|NECKLACE:neck-wrap",
+    "male|body:body|head:head-hard|hair:hair-messy|legs:pants|feet:boots|CHEST:sleeved-segmented-cuirass|FACE:mask|MANTLE:frayed-shoulder-mantle|HAND:gloves|HEAD:icebranch-crown|BACK:archer-quiver|HAND_1:field-archer-bow",
+    "male|body:body|head:head-hard|hair:hair-short|CHEST:tunic-08a834ade5|legs:loose-training-trousers|feet:boots|SASH:hanging-side-sash|NECK:neck-wrap|HAND:fingerless-gloves|HAND_1:studded-war-club|SHOULDERS:left-lapped-pauldron|FACIAL_HAIR:beard-stubble",
+    "male|body:body|head:head-hard|hair:hair-short|feet:boots|beard:tide-beard|HEAD:tide-aureole|HAND_1:tide-trident|CHEST:tide-robe",
+    "male|body:body|head:head-hard|hair:hair-short|legs:pants|feet:boots|CHEST:leather-work-apron|HEAD:headband-tied|FACE:mask|SCARF:long-field-scarf|SHOULDERS:field-shoulder-guards|ARMS:armarmour|HAND:gloves|BELT:sash|BACK:industrial-tank-pack|HAND_1:caged-crystal-staff|HAND_2:foundry-crucible*",
+    "male|body:body|head:head-hard|hair:hair-short|legs:pants|feet:boots|CHEST:tunic-aad010a02b|HEAD:hood|FACE:mask|BELT:sash|BACK:backwear-a82035900a|HAND_1:katana",
+    "male|body:body|head:head-hard|hair:hair-tied|legs:field-wrap-trousers|feet:open-toe-training-sandals|CHEST:ragged-wrap-tunic|HAND_1:katana|HAND:fingerless-gloves",
+    "male|body:body|head:head-hard|hair:hairstyle-8ce97878bc|legs:pants|feet:boots|CHEST:tunic-499b33e637|LEGS:trousers-dc67cb83f6|HAND:gloves-25562ed69d|SHOULDERS:shoulders-41990342d7|FACE:facewear-17ed62eb8d|NECKLACE:neck-wrap|BELT:sash|HAND_1:dagger",
+    "male|body:body|head:head-hard|legs:loose-training-trousers|feet:boots|CHEST:close-segmented-armour|HEAD:headwear-85d99e4047|ARMS:armarmour|LEGS:legarmour|HAND:gloves|SHOULDERS:frayed-shoulder-mantle|BACK:plain-travel-cloak|HAND_1:sword",
+    "male|body:body|head:head-hard|legs:loose-training-trousers|feet:boots|CHEST:wind-robe|HEAD:hood|FACE:mask|NECKLACE:low-neck-wrap|BACK:long-field-scarf|SHOULDERS:field-shoulder-guards|HAND_1:frost-crescent-cleaver",
+    "male|body:body|head:head-hard|legs:loose-training-trousers|feet:boots|HAND:fingerless-gloves|HEAD:conical-travel-hat|FACE:mask|CHEST:tunic-43ca6c36b9|SASH:ragged-guard-sash|NECK:neck-wrap|SCARF:long-field-scarf|FOREARMS:wrapped-forearm-plates|SHINS:bound-shin-guards|HAND_1:katana",
+    "male|body:body|head:head-hard|legs:loose-training-trousers|feet:boots|HAND:fingerless-gloves|HEAD:conical-travel-hat|FACE:mask|CHEST:tunic-43ca6c36b9|SHOULDERS:field-shoulder-guards|SASH:ragged-guard-sash|NECK:neck-wrap|SCARF:long-field-scarf|FOREARMS:wrapped-forearm-plates|SHINS:bound-shin-guards|HAND_1:patrol-leaf-spear",
+    "male|body:body|head:head-hard|legs:loose-training-trousers|feet:boots|HAND:fingerless-gloves|HEAD:hood|FACE:mask|CHEST:tunic-43ca6c36b9|SASH:ragged-guard-sash|NECK:neck-wrap|SCARF:long-field-scarf|FOREARMS:wrapped-forearm-plates|SHINS:bound-shin-guards|EYES:glowing-eyes|HAND_1:leaf-spear",
+    "male|body:body|head:head-hard|legs:loose-training-trousers|feet:boots|HAND:fingerless-gloves|HEAD:hood|FACE:smooth-face-mask|CHEST:edged-field-coat|NECK:neck-wrap|SCARF:long-field-scarf|FOREARMS:wrapped-forearm-plates|SHINS:bound-shin-guards|HAND_1:dagger",
+    "male|body:body|head:head-hard|legs:loose-training-trousers|feet:boots|HAND:fingerless-gloves|HEAD:hood|facialHair:beard-stubble|CHEST:edged-field-coat|MANTLE:frayed-shoulder-mantle|NECK:neck-wrap|SASH:ragged-guard-sash|FOREARMS:wrapped-forearm-plates|SHINS:bound-shin-guards|HAND_1:notched-field-blade",
+    "male|body:body|head:head-hard|legs:loose-training-trousers|feet:boots|HAND:fingerless-gloves|HEAD:watch-coif|FACE:mask|CHEST:segmented-field-vest|SASH:ragged-guard-sash|FOREARMS:wrapped-forearm-plates|SHINS:bound-shin-guards|HAND_1:sickle",
+    "male|body:body|head:head-hard|legs:loose-training-trousers|feet:footarmour|HAND:fingerless-gloves|HEAD:headwear-71a0d74ebd|CHEST:tunic-43ca6c36b9|SHOULDERS:field-shoulder-guards|SASH:ragged-guard-sash|NECK:neck-wrap|SCARF:long-field-scarf|FOREARMS:wrapped-forearm-plates|SHINS:bound-shin-guards|HAND_1:cinder-sabre",
+    "male|body:body|head:head-hard|legs:loose-training-trousers|feet:footarmour|HAND:fingerless-gloves|HEAD:headwear-85d99e4047|CHEST:close-segmented-armour|SHOULDERS:field-shoulder-guards|SHINS:legarmour|SASH:ragged-guard-sash|HAND_1:sword",
+    "male|body:body|head:head-hard|legs:loose-training-trousers|feet:footarmour|HAND:fingerless-gloves|HEAD:hood|FACE:mask|CHEST:cinder-mail|SHOULDERS:field-shoulder-guards|SASH:ragged-guard-sash|MANTLE:frayed-shoulder-mantle|HAND_1:cinder-sabre|BACK:back-polearm|FOREARMS:armarmour|SHINS:legarmour",
+    "male|body:body|head:head-hard|legs:loose-training-trousers|feet:footarmour|HAND:gloves|CHEST:plate|SHOULDERS:field-shoulder-guards|FOREARMS:armarmour|SHINS:legarmour|HEAD:headwear-6c7ff7217b|SASH:ragged-guard-sash|FACE:smooth-face-mask|HAND_1:bell-hammer",
+    "male|body:body|head:head-hard|legs:loose-training-trousers|feet:footarmour|HAND:gloves|CHEST:plate|SHOULDERS:field-shoulder-guards|FOREARMS:armarmour|SHINS:legarmour|hair:hair-windswept|FACE:smooth-face-mask|NECK:long-field-scarf|BACK:ragged-serpent-cloak|SASH:ragged-guard-sash|HAND_1:katana|HEAD:crown",
+    "male|body:body|head:head-hard|legs:loose-training-trousers|feet:footarmour|HAND:gloves|hair:hair-long|HEAD:hood|FACE:mask|CHEST:ragged-wrap-tunic|BACK:ragged-serpent-cloak|NECK:long-field-scarf|FOREARMS:armarmour|HAND_1:dagger",
+    "male|body:body|head:head-hard|legs:panelled-field-trousers|feet:footarmour|HAND:gloves|FACE:smooth-face-mask|HEAD:headband-tied|CHEST:plate|WAIST:ragged-guard-sash|HAND_1:great-katana",
+    "male|body:body|head:head-hard|legs:pants|feet:boots|CHEST:tunic-499b33e637|LEGS:trousers-dc67cb83f6|FEET:shoes-731f9d5ace|HAND:gloves-9c4435c2dd|SHOULDERS:shoulders-90ddb9d770|HEAD:headwear-1477253d20|FACE:hood-sack|HAND_1:great-katana|BELT:belt",
+    "male|body:body|head:head-hard|legs:pants|feet:boots|CHEST:water-wrap-tunic|HEAD:hood|FACE:mask|HAND:gloves|HAND_1:dagger",
+    "male|body:body|head:head-soft|HEAD:watch-coif|legs:pants|feet:boots|CHEST:court-coat|HAND:gloves|NECK:neck-wrap|FACE:smooth-face-mask|HAND_1:resonance-fork",
+    "male|body:body|head:head-soft|hair:hair-high-spikes|legs:field-wrap-trousers|feet:boots|CHEST:sleeved-segmented-cuirass|FACE:smooth-face-mask|SHOULDERS:left-lapped-pauldron|FOREARMS:armarmour|HAND:gloves|HAND_1:katana",
+    "male|body:body|head:head-soft|hair:hair-high-spikes|legs:loose-training-trousers|feet:boots|CHEST:sleeved-segmented-cuirass|FACE:smooth-face-mask|FOREARMS:armarmour|SASH:hanging-side-sash|HAND_1:katana",
+    "male|body:body|head:head-soft|hair:hair-long|legs:field-wrap-trousers|feet:boots|CHEST:segmented-field-vest|FACE:mask|HAND:gloves|FOREARMS:armarmour|NECK:long-field-scarf|HAND_1:katana",
+    "male|body:body|head:head-soft|hair:hair-low-knot|legs:field-wrap-trousers|feet:boots|CHEST:sleeved-segmented-cuirass|HEAD:headwear-67c0b038be|SHOULDERS:field-shoulder-guards|FOREARMS:armarmour|BACK:ragged-serpent-cloak|SASH:hanging-side-sash|HAND_1:katana",
+    "male|body:body|head:head-soft|hair:hair-messy|legs:loose-field-trousers|feet:boots|CHEST:ragged-wrap-tunic|NECK:neck-wrap|FACE:mask|HAND:fingerless-gloves|SASH:ragged-guard-sash|BACK:archer-quiver|HAND_1:field-archer-bow",
+    "male|body:body|head:head-soft|hair:hair-messy|legs:loose-training-trousers|feet:boots|CHEST:long-sleeved-field-coat|SCARF:long-field-scarf|SHOULDERS:field-shoulder-guards|ARMS:armarmour|HAND:fingerless-gloves|SASH:ragged-guard-sash|BACK:archer-quiver|HAND_1:field-archer-bow",
+    "male|body:body|head:head-soft|hair:hair-ponytail|legs:field-wrap-trousers|feet:boots|CHEST:sleeved-segmented-cuirass|SHOULDERS:left-lapped-pauldron|FOREARMS:armarmour|NECK:long-field-scarf|BACK:ragged-serpent-cloak|HAND_1:katana|FACE:mask",
+    "male|body:body|head:head-soft|hair:hair-short|legs:field-wrap-trousers|feet:boots|CHEST:long-sleeved-field-wrap|HEAD:hood|SHOULDERS:field-shoulder-guards|FOREARMS:armarmour|BELT:field-sash-pouch|SHINS:bound-shin-guards|ITEM_1:scribe-kit",
+    "male|body:body|head:head-soft|hair:hair-topknot|legs:field-wrap-trousers|feet:boots|CHEST:sleeved-segmented-cuirass|SHOULDERS:left-lapped-pauldron|FOREARMS:armarmour|NECK:long-field-scarf|HAND_1:weapon-c3921731e5",
+    "male|body:body|head:head-soft|hair:hair-topknot|legs:loose-training-trousers|feet:boots|CHEST:close-segmented-armour|SHOULDERS:left-lapped-pauldron|FOREARMS:armarmour|MANTLE:frayed-shoulder-mantle|NECK:long-field-scarf|SASH:hanging-side-sash|HAND_1:sword",
+    "male|body:body|head:head-soft|hair:hair-topknot|legs:loose-training-trousers|feet:boots|CHEST:sleeved-segmented-cuirass|FACE:smooth-face-mask|FOREARMS:armarmour|HAND:gloves|SASH:hanging-side-sash|HAND_1:katana",
+    "male|body:body|head:head-soft|hair:hair-windswept|legs:field-wrap-trousers|feet:boots|CHEST:brawler-wrap-tunic|SHOULDERS:left-lapped-pauldron|FOREARMS:armarmour|NECK:long-field-scarf|SASH:hanging-side-sash|HAND_1:katana",
+    "male|body:body|head:head-soft|hair:hair-windswept|legs:field-wrap-trousers|feet:boots|CHEST:long-sleeved-field-coat|SHOULDERS:left-lapped-pauldron|FOREARMS:armarmour|NECK:long-field-scarf|SASH:hanging-side-sash|HAND_1:katana",
+    "male|body:shadow-body|head:shadow-head|hair:hair-flowing|legs:pants|feet:footarmour|HAND:gloves|SHINS:bound-shin-guards|FOREARMS:wrapped-forearm-plates|CHEST:lapped-guard-cuirass|SHOULDERS:paired-serpent-pauldrons|HEAD:crown|FACE:ridged-guard-visor|WAIST:ragged-guard-sash|HAND_1:caged-crystal-staff|EYES:glowing-eyes",
+    "male|body:shadow-body|head:shadow-head|legs:loose-training-trousers|feet:boots|HAND:gloves|HEAD:hood|FACE:mask|CHEST:sleeved-segmented-cuirass|SASH:ragged-guard-sash|NECKLACE:scarf|FOREARMS:wrapped-forearm-plates|SHINS:bound-shin-guards|EYES:glowing-eyes|BACK:ragged-serpent-cloak",
+    "male|body:shadow-body|head:shadow-head|legs:loose-training-trousers|feet:boots|HAND:gloves|HEAD:hood|FACE:mask|CHEST:sleeved-segmented-cuirass|SASH:ragged-guard-sash|NECKLACE:scarf|FOREARMS:wrapped-forearm-plates|SHINS:bound-shin-guards|EYES:glowing-eyes|SCARF:long-field-scarf|SHOULDERS:left-lapped-pauldron",
+    "male|body:shadow-body|head:shadow-head|legs:pants|feet:boots|CHEST:robe|WAIST:ragged-guard-sash|SHOULDERS:paired-serpent-pauldrons|HAND_1:katana|HEAD:hollow-sun-hood",
+    "male|body:shadow-body|head:shadow-head|legs:pants|feet:shoes-253094259c|BACK:long-field-scarf|NECK:low-neck-wrap|HEAD:rounded-hood|CHEST:lapped-guard-cuirass|SHOULDERS:field-shoulder-guards|ARMS:wrapped-forearm-plates|HANDS:gloves-564c192a68|FACE:ridged-guard-visor|SHINS:rounded-knee-greaves|WAIST:ragged-guard-sash",
+    "male|body:shadow-body|head:skeletal-visage|hair:hair-flowing|legs:pants|feet:boots|CHEST:ceremonial-wrap|HEAD:blossom-wheel|HAND_1:caged-crystal-staff",
+    "male|body:shadow-body|head:skeletal-visage|hair:hair-flowing|legs:pants|feet:boots|CHEST:ceremonial-wrap|HEAD:blossom-wheel|HAND_1:caged-crystal-staff|SHOULDERS:field-shoulder-guards|BACK:ragged-serpent-cloak",
+    "male|body:shadow-body|head:skeletal-visage|legs:pants|feet:boots|HAND:gloves|CHEST:cinder-mail|HEAD:hood|BACK:ragged-serpent-cloak|SASH:ragged-guard-sash|FOREARMS:wrapped-forearm-plates|SHINS:bound-shin-guards|HAND_EFFECT:flame-fists|NECKLACE:neck-wrap",
+    "male|body:shadow-body|head:skeletal-visage|legs:pants|feet:boots|HAND:gloves|CHEST:leather-work-apron|NECKLACE:low-neck-wrap|FOREARMS:wrapped-forearm-plates"
+  ],
+  "measured": [
+    {
+      "male": [
+        1239
+      ],
+      "female": [
+        1177
+      ],
+      "offset": 0,
+      "outfits": [
+        "male|body:body|head:head-hard|legs:loose-field-trousers|feet:boots|CHEST:long-sleeved-field-wrap|HEAD:rounded-hood|FACE:mask|NECK:neck-wrap|HANDS:gloves",
+        "male|body:body|head:head-hard|legs:loose-field-trousers|feet:boots|CHEST:long-sleeved-field-wrap|HEAD:rounded-hood|FACE:mask|NECK:neck-wrap|HANDS:gloves|BACK:long-field-scarf|HAND_1:sword",
+        "male|body:body|head:head-hard|legs:loose-field-trousers|feet:boots|CHEST:long-sleeved-field-wrap|HEAD:rounded-hood|FACE:mask|NECK:neck-wrap|HANDS:gloves|HAND_1:katana",
+        "male|body:body|head:head-hard|legs:loose-training-trousers|feet:footarmour|HAND:gloves|hair:hair-low-knot|HEAD:hood|FACE:mask|CHEST:long-sleeved-field-wrap|NECK:long-field-scarf|BACK:ragged-serpent-cloak|SASH:ragged-guard-sash|FOREARMS:armarmour|HAND_EFFECT:flame-fists",
+        "male|body:body|head:head-soft|hair:hair-low-knot|legs:field-wrap-trousers|feet:boots|CHEST:long-sleeved-field-wrap|HEAD:hood|FACE:mask|MANTLE:frayed-shoulder-mantle|SASH:ragged-guard-sash|HAND_1:katana",
+        "male|body:body|head:head-soft|hair:hair-messy|legs:field-wrap-trousers|feet:boots|CHEST:long-sleeved-field-wrap|SHOULDERS:left-lapped-pauldron|MANTLE:frayed-shoulder-mantle|NECK:long-field-scarf|HAND_1:katana"
+      ]
+    },
+    {
+      "male": [
+        1217
+      ],
+      "female": [
+        1149
+      ],
+      "offset": 0,
+      "outfits": [
+        "male|body:body|head:head-hard|hair:hair-low-spikes|legs:training-wrap-trousers|CHEST:segmented-field-vest|HEAD:rounded-hood|FACE:smooth-face-mask|feet:footarmour|LEGS:legarmour|HANDS:fingerless-gloves|ARMS:field-armguards|BELT:field-sash-pouch|HAND_1:katana|SHOULDER:field-shoulder-guards",
+        "male|body:body|head:head-hard|legs:trousers-bb15e97355|feet:open-toe-training-sandals|hair:hair-messy|CHEST:ragged-wrap-tunic|NECK:neck-wrap|BELT:field-sash-pouch|ARMS:cloth-wrist-wraps|HAND_1:notched-field-blade|FACE:mask"
+      ]
+    },
+    {
+      "male": [
+        1180
+      ],
+      "female": [
+        1122
+      ],
+      "offset": 0,
+      "outfits": [
+        "male|body:body|head:head-hard|hair:hair-low-spikes|legs:training-wrap-trousers|CHEST:segmented-field-vest|HEAD:rounded-hood|FACE:smooth-face-mask|feet:footarmour|LEGS:legarmour|HAND_1:leaf-spear|HANDS:fingerless-gloves|ARMS:field-armguards"
+      ]
+    },
+    {
+      "male": [
+        1240
+      ],
+      "female": [
+        1219
+      ],
+      "offset": 18,
+      "outfits": [
+        "male|body:shadow-body|head:shadow-head|legs:panelled-field-trousers|feet:shoes-9c8907d1e0|CHEST:sleeved-segmented-cuirass|ARMS:padded-forearm-plates|SHOULDERS:field-shoulder-guards|HEAD:rounded-hood|WAIST:draped-field-tabard|BACK:long-field-scarf|NECK:low-neck-wrap|HAND_1:streamered-leaf-spear|FACE:mask|HANDS:gloves|EYES:glowing-eyes"
+      ]
+    },
+    {
+      "male": [
+        1222
+      ],
+      "female": [
+        1175
+      ],
+      "offset": 38,
+      "outfits": [
+        "male|body:body|head:head-hard|legs:pants|feet:boots|CHEST:tidebound-travel-coat|HEAD:rounded-hood|NECK:low-neck-wrap|FACE:mask|EYES:glowing-eyes|HAND:gloves|FOREARMS:padded-forearm-plates|SHINS:bound-shin-guards|HAND_1:oathkeeper-lantern-kit",
+        "male|body:body|head:head-hard|legs:pants|feet:boots|CHEST:tidebound-travel-coat|HEAD:rounded-hood|NECK:low-neck-wrap|FACE:mask|EYES:glowing-eyes|HAND:gloves|FOREARMS:padded-forearm-plates|SHINS:bound-shin-guards|HAND_1:wayfinder-compass-spike-kit"
+      ]
+    },
+    {
+      "male": [
+        1213
+      ],
+      "female": [
+        1201
+      ],
+      "offset": 38,
+      "outfits": [
+        "male|body:body|head:head-hard|hair:hair-short|legs:loose-field-trousers|feet:boots|CHEST:long-sleeved-field-coat|HEAD:headband-tied|FACE:mask|SCARF:long-field-scarf|ARMS:armarmour|HAND:fingerless-gloves|SASH:ragged-guard-sash|BACK:industrial-tank-pack|HAND_1:inspection-canister|HAND_2:ampoule-toolcase*"
+      ]
+    },
+    {
+      "male": [
+        1215
+      ],
+      "female": [
+        1203
+      ],
+      "offset": 65,
+      "outfits": [
+        "female|body:body|head:head-soft|hair:hair-low-knot|legs:loose-field-trousers|feet:boots|CHEST:long-sleeved-field-wrap|HEAD:kerchief|BELT:field-sash-pouch"
+      ]
+    },
+    {
+      "male": [
+        1248
+      ],
+      "female": [
+        1166
+      ],
+      "offset": 65,
+      "outfits": [
+        "male|body:body|head:head-hard|legs:loose-training-trousers|feet:footarmour|HAND:gloves|CHEST:plate|SHOULDERS:field-shoulder-guards|FOREARMS:armarmour|SHINS:legarmour|HEAD:headwear-6c7ff7217b|BACK:ragged-serpent-cloak|SASH:ragged-guard-sash|HAND_1:sword|HAND_2:shield*|FACE:smooth-face-mask",
+        "male|body:shadow-body|head:shadow-head|legs:panelled-field-trousers|feet:boots|HAND:gloves|SHINS:legarmour|FOREARMS:wrapped-forearm-plates|CHEST:votive-cuirass|HEAD:chapel-helm|WAIST:ragged-guard-sash|BACK:plain-travel-cloak|HAND_1:caged-crystal-staff"
+      ]
+    },
+    {
+      "male": [
+        1258
+      ],
+      "female": [
+        1144
+      ],
+      "offset": 65,
+      "outfits": [
+        "male|body:body|head:head-hard|hair:hair-low-spikes|legs:panelled-field-trousers|feet:shoes-9c8907d1e0|CHEST:tunic-97a397650b|SHOULDERS:shoulders-4844969b1d|NECK:low-neck-wrap|BACK:plain-travel-cloak|HAND_1:sword-arming|beard:beard-stubble"
+      ]
+    },
+    {
+      "male": [
+        1240
+      ],
+      "female": [
+        1240
+      ],
+      "offset": 65,
+      "outfits": [
+        "male|body:body|head:head-hard|legs:loose-training-trousers|feet:boots|CHEST:ragged-wrap-tunic|BACK:ragged-serpent-cloak|NECKLACE:low-neck-wrap|HAND_1:dagger|HAND_2:seal-card-fan*|HEAD:hood|FACE:mask"
+      ]
+    },
+    {
+      "male": [
+        1280
+      ],
+      "female": [
+        1221
+      ],
+      "offset": 83,
+      "outfits": [
+        "male|body:shadow-body|head:shadow-head|legs:loose-training-trousers|feet:boots|HAND:gloves|HEAD:conical-travel-hat|FACE:mask|CHEST:sleeved-segmented-cuirass|SASH:ragged-guard-sash|NECKLACE:scarf|FOREARMS:wrapped-forearm-plates|SHINS:bound-shin-guards|EYES:glowing-eyes|SCARF:long-field-scarf|SHOULDERS:left-lapped-pauldron|HAND_2:seal-card-fan*"
+      ]
+    },
+    {
+      "outfits": [
+        "male|body:amaterasu-totem"
+      ],
+      "offset": 0,
+      "male": [
+        1179,
+        1197,
+        1179,
+        1161
+      ],
+      "female": [
+        1096,
+        1114,
+        1096,
+        1078
+      ]
+    },
+    {
+      "outfits": [
+        "male|body:ancient-wood-golem"
+      ],
+      "offset": 0,
+      "male": [
+        1463,
+        1490,
+        1459,
+        1436
+      ],
+      "female": [
+        1372,
+        1402,
+        1406,
+        1381,
+        1358,
+        1354
+      ]
+    },
+    {
+      "outfits": [
+        "male|body:ava-jolly-terror"
+      ],
+      "offset": 0,
+      "male": [
+        1377,
+        1395,
+        1377,
+        1357
+      ],
+      "female": [
+        1306,
+        1318,
+        1306,
+        1287
+      ]
+    },
+    {
+      "outfits": [
+        "male|body:baby-wocky"
+      ],
+      "offset": 0,
+      "male": [
+        1518,
+        1540,
+        1505,
+        1515,
+        1526,
+        1494
+      ],
+      "female": [
+        1459,
+        1483,
+        1450,
+        1459,
+        1469,
+        1435
+      ]
+    },
+    {
+      "outfits": [
+        "male|body:corn-collector|HAND_1:harvest-cob"
+      ],
+      "offset": 0,
+      "male": [
+        1274,
+        1288,
+        1269,
+        1255
+      ],
+      "female": [
+        1205,
+        1222,
+        1202,
+        1187
+      ]
+    },
+    {
+      "outfits": [
+        "male|body:daikokuten-totem"
+      ],
+      "offset": 0,
+      "male": [
+        1299,
+        1317,
+        1299,
+        1281
+      ],
+      "female": [
+        1247,
+        1265,
+        1247,
+        1229
+      ]
+    },
+    {
+      "outfits": [
+        "male|body:demon-of-tsuki|HAND_1:eclipse-mace"
+      ],
+      "offset": 0,
+      "male": [
+        1147,
+        1165,
+        1148,
+        1130
+      ],
+      "female": [
+        1059,
+        1074,
+        1075,
+        1061,
+        1044,
+        1043
+      ]
+    },
+    {
+      "outfits": [
+        "male|body:goodius-boyicus"
+      ],
+      "offset": 0,
+      "male": [
+        1882,
+        1908,
+        1894,
+        1882,
+        1855,
+        1852
+      ],
+      "female": [
+        1799,
+        1809,
+        1816,
+        1822,
+        1825,
+        1825,
+        1823,
+        1820,
+        1819,
+        1815,
+        1809,
+        1804,
+        1801,
+        1797,
+        1795,
+        1792,
+        1785,
+        1781,
+        1776,
+        1774,
+        1776,
+        1781,
+        1787,
+        1793
+      ]
+    },
+    {
+      "outfits": [
+        "male|body:jurogumo|HAND_1:scarlet-web-parasol"
+      ],
+      "offset": 0,
+      "male": [
+        1398,
+        1428,
+        1398,
+        1376
+      ],
+      "female": [
+        1346,
+        1368,
+        1375,
+        1368,
+        1346,
+        1333,
+        1329,
+        1333
+      ]
+    },
+    {
+      "outfits": [
+        "male|body:komodo-dragon"
+      ],
+      "offset": 0,
+      "male": [
+        1709,
+        1739,
+        1716,
+        1686
+      ],
+      "female": [
+        1652,
+        1677,
+        1653,
+        1627
+      ]
+    },
+    {
+      "outfits": [
+        "male|body:lord-pengu"
+      ],
+      "offset": 0,
+      "male": [
+        1304
+      ],
+      "female": [
+        1237
+      ]
+    },
+    {
+      "outfits": [
+        "male|body:mega-triceranuggy"
+      ],
+      "offset": 0,
+      "male": [
+        1936,
+        1963,
+        1929,
+        1939,
+        1927,
+        1904
+      ],
+      "female": [
+        1838,
+        1868,
+        1835,
+        1842,
+        1846,
+        1810
+      ]
+    },
+    {
+      "outfits": [
+        "male|body:nyxara"
+      ],
+      "offset": 0,
+      "male": [
+        1912,
+        1922,
+        1903,
+        1908
+      ],
+      "female": [
+        1834,
+        1851,
+        1841,
+        1846,
+        1843,
+        1813
+      ]
+    },
+    {
+      "outfits": [
+        "male|body:reptile-king"
+      ],
+      "offset": 0,
+      "male": [
+        1426,
+        1438,
+        1412,
+        1402
+      ],
+      "female": [
+        1356,
+        1375,
+        1356,
+        1339
+      ]
+    },
+    {
+      "outfits": [
+        "male|body:seichin-no-mamori"
+      ],
+      "offset": 0,
+      "male": [
+        1121
+      ],
+      "female": [
+        1047
+      ]
+    },
+    {
+      "outfits": [
+        "male|body:subaku-demon|HAND_1:duneguard-spears"
+      ],
+      "offset": 0,
+      "male": [
+        1233,
+        1256,
+        1242,
+        1221
+      ],
+      "female": [
+        1153,
+        1167,
+        1152,
+        1130
+      ]
+    },
+    {
+      "outfits": [
+        "male|body:terriator-god-mode|HAND_1:sunfire-greatblade"
+      ],
+      "offset": 0,
+      "male": [
+        1141,
+        1164,
+        1149,
+        1126
+      ],
+      "female": [
+        1082,
+        1095,
+        1066,
+        1053
+      ]
+    },
+    {
+      "outfits": [
+        "male|body:terriator-siege-mode"
+      ],
+      "offset": 0,
+      "male": [
+        1205,
+        1216,
+        1188,
+        1180
+      ],
+      "female": [
+        1151,
+        1172,
+        1156,
+        1136
+      ]
+    },
+    {
+      "outfits": [
+        "male|body:training-dummy"
+      ],
+      "offset": 0,
+      "male": [
+        1273
+      ],
+      "female": [
+        1204
+      ]
+    },
+    {
+      "outfits": [
+        "male|body:underworld-gate"
+      ],
+      "offset": 0,
+      "male": [
+        1118,
+        1149,
+        1118,
+        1087
+      ],
+      "female": [
+        1052,
+        1084,
+        1052,
+        1020
+      ]
+    },
+    {
+      "outfits": [
+        "male|body:watatsumi-totem"
+      ],
+      "offset": 0,
+      "male": [
+        1285,
+        1305,
+        1285,
+        1266
+      ],
+      "female": [
+        1215,
+        1233,
+        1215,
+        1197
+      ]
+    },
+    {
+      "outfits": [
+        "male|body:white-christmas-tree"
+      ],
+      "offset": 0,
+      "male": [
+        1497,
+        1519,
+        1497,
+        1476
+      ],
+      "female": [
+        1446,
+        1463,
+        1446,
+        1428
+      ]
+    },
+    {
+      "outfits": [
+        "male|body:red-deer"
+      ],
+      "offset": 45,
+      "male": [
+        1776,
+        1790,
+        1775,
+        1759
+      ],
+      "female": [
+        1691,
+        1713,
+        1693,
+        1667
+      ]
+    },
+    {
+      "outfits": [
+        "male|body:core-canister"
+      ],
+      "offset": 45,
+      "male": [
+        1426,
+        1444,
+        1426,
+        1408
+      ],
+      "female": [
+        1346,
+        1364,
+        1346,
+        1328
+      ]
+    },
+    {
+      "outfits": [
+        "male|body:fujin-totem"
+      ],
+      "offset": 45,
+      "male": [
+        1200,
+        1218,
+        1200,
+        1182
+      ],
+      "female": [
+        1128,
+        1146,
+        1128,
+        1110
+      ]
+    },
+    {
+      "outfits": [
+        "male|body:kappa-creature"
+      ],
+      "offset": 45,
+      "male": [
+        1524,
+        1551,
+        1519,
+        1518,
+        1523,
+        1495
+      ],
+      "female": [
+        1479,
+        1510,
+        1482,
+        1476,
+        1472,
+        1445
+      ]
+    },
+    {
+      "outfits": [
+        "male|body:sin-of-envy-prime"
+      ],
+      "offset": 45,
+      "male": [
+        1790,
+        1817,
+        1781,
+        1757
+      ],
+      "female": [
+        1745,
+        1763,
+        1759,
+        1738,
+        1712,
+        1723
+      ]
+    },
+    {
+      "outfits": [
+        "male|body:shuten-doji|HAND_1:crimson-sake-cup"
+      ],
+      "offset": 45,
+      "male": [
+        1258,
+        1267,
+        1241,
+        1234
+      ],
+      "female": [
+        1197,
+        1215,
+        1195,
+        1179
+      ]
+    },
+    {
+      "outfits": [
+        "male|body:kinmokuzai"
+      ],
+      "offset": 45,
+      "male": [
+        1299,
+        1317,
+        1303,
+        1271
+      ],
+      "female": [
+        1267,
+        1287,
+        1271,
+        1242
+      ]
+    },
+    {
+      "outfits": [
+        "male|body:ava-unmelting-terror"
+      ],
+      "offset": 45,
+      "male": [
+        1421,
+        1455,
+        1424,
+        1391
+      ],
+      "female": [
+        1331,
+        1361,
+        1331,
+        1299
+      ]
+    },
+    {
+      "outfits": [
+        "male|body:badgertle"
+      ],
+      "offset": -45,
+      "male": [
+        1434
+      ],
+      "female": [
+        1337,
+        1361,
+        1342,
+        1314
+      ]
+    },
+    {
+      "outfits": [
+        "male|body:baby-diamond"
+      ],
+      "offset": -45,
+      "male": [
+        1470,
+        1493,
+        1455,
+        1463,
+        1472,
+        1443
+      ],
+      "female": [
+        1419,
+        1440,
+        1416,
+        1414,
+        1422,
+        1391
+      ]
+    },
+    {
+      "outfits": [
+        "male|body:sand-golem"
+      ],
+      "offset": -45,
+      "male": [
+        1221,
+        1235,
+        1220,
+        1200
+      ],
+      "female": [
+        1152,
+        1169,
+        1152,
+        1133
+      ]
+    },
+    {
+      "outfits": [
+        "male|body:iron-aberration"
+      ],
+      "offset": 90,
+      "male": [
+        1972,
+        1982,
+        1966,
+        1951
+      ],
+      "female": [
+        1890,
+        1914,
+        1899,
+        1895,
+        1887,
+        1863
+      ]
+    },
+    {
+      "outfits": [
+        "male|body:thornelure"
+      ],
+      "offset": 90,
+      "male": [
+        1892,
+        1896,
+        1909,
+        1892,
+        1859,
+        1878
+      ],
+      "female": [
+        1845,
+        1855,
+        1845,
+        1812
+      ]
+    },
+    {
+      "outfits": [
+        "male|body:enrai-no-oni"
+      ],
+      "offset": 90,
+      "male": [
+        1253,
+        1278,
+        1266,
+        1240
+      ],
+      "female": [
+        1147,
+        1173,
+        1162,
+        1136
+      ]
+    },
+    {
+      "outfits": [
+        "male|body:okami-totem"
+      ],
+      "offset": 90,
+      "male": [
+        1195
+      ],
+      "female": [
+        1107,
+        1124,
+        1107,
+        1090
+      ]
+    },
+    {
+      "outfits": [
+        "male|body:sabaku-no-yurei"
+      ],
+      "offset": 90,
+      "male": [
+        1259,
+        1274,
+        1280,
+        1258,
+        1276,
+        1297
+      ],
+      "female": [
+        1207,
+        1207,
+        1243,
+        1233,
+        1208,
+        1224,
+        1242,
+        1241
+      ]
+    },
+    {
+      "outfits": [
+        "male|body:kori-no-seirei|HAND_1:frost-chime"
+      ],
+      "offset": 90,
+      "male": [
+        1210,
+        1225,
+        1208,
+        1188
+      ],
+      "female": [
+        1128,
+        1141,
+        1122,
+        1106
+      ]
+    },
+    {
+      "outfits": [
+        "male|body:azir"
+      ],
+      "offset": 90,
+      "male": [
+        1516,
+        1536,
+        1511,
+        1493
+      ],
+      "female": [
+        1424,
+        1446,
+        1428,
+        1404
+      ]
+    },
+    {
+      "outfits": [
+        "male|body:diamond-dragon"
+      ],
+      "offset": 90,
+      "male": [
+        1732,
+        1746,
+        1720,
+        1705
+      ],
+      "female": [
+        1700,
+        1716,
+        1687,
+        1668
+      ]
+    },
+    {
+      "outfits": [
+        "male|body:tsukuyomi-totem"
+      ],
+      "offset": -90,
+      "male": [
+        1153,
+        1171,
+        1153,
+        1135
+      ],
+      "female": [
+        1080,
+        1098,
+        1080,
+        1062
+      ]
+    },
+    {
+      "outfits": [
+        "male|body:ethereal-spirit|HAND_1:spirit-wisps"
+      ],
+      "offset": 140,
+      "male": [
+        1343,
+        1305,
+        1341,
+        1332
+      ],
+      "female": [
+        1247,
+        1212,
+        1230,
+        1242,
+        1247,
+        1267
+      ]
+    },
+    {
+      "outfits": [
+        "male|body:moonprowler"
+      ],
+      "offset": 140,
+      "male": [
+        1971,
+        1982,
+        1957,
+        1944
+      ],
+      "female": [
+        1948,
+        1953,
+        1934,
+        1914
+      ]
+    },
+    {
+      "outfits": [
+        "male|body:kajioka"
+      ],
+      "offset": 140,
+      "male": [
+        1209,
+        1227,
+        1208,
+        1189
+      ],
+      "female": [
+        1170
+      ]
+    },
+    {
+      "outfits": [
+        "male|body:undyne"
+      ],
+      "offset": 140,
+      "male": [
+        1258,
+        1284,
+        1317,
+        1275,
+        1252,
+        1250
+      ],
+      "female": [
+        1172,
+        1205,
+        1248,
+        1209,
+        1185,
+        1162
+      ]
+    },
+    {
+      "outfits": [
+        "male|body:mr-waddles"
+      ],
+      "offset": 140,
+      "male": [
+        1495
+      ],
+      "female": [
+        1406,
+        1423,
+        1404,
+        1387
+      ]
+    },
+    {
+      "outfits": [
+        "male|body:candelabra-wraith"
+      ],
+      "offset": 140,
+      "male": [
+        1237,
+        1255,
+        1237,
+        1219
+      ],
+      "female": [
+        1131,
+        1149,
+        1131,
+        1113
+      ]
+    },
+    {
+      "outfits": [
+        "male|body:nuee"
+      ],
+      "offset": 140,
+      "male": [
+        2028
+      ],
+      "female": [
+        1944,
+        1954,
+        1943,
+        1932,
+        1949,
+        1954,
+        1939,
+        1916
+      ]
+    },
+    {
+      "outfits": [
+        "male|body:veylan"
+      ],
+      "offset": 140,
+      "male": [
+        1814,
+        1823,
+        1837,
+        1808,
+        1791,
+        1805
+      ],
+      "female": [
+        1774,
+        1775,
+        1807,
+        1763,
+        1738,
+        1746
+      ]
+    },
+    {
+      "outfits": [
+        "male|body:body|head:head-hard|hair:hairstyle-8ce97878bc|legs:pants|feet:shoes-f30e45cd9d|HEAD:scaled-guard-hood|shirt:scaled-serpent-cuirass|SHOULDERS:field-shoulder-guards|WAIST:scaled-serpent-tassets|BACK:ragged-serpent-cloak|FOREARMS:padded-forearm-plates|SHINS:rounded-knee-greaves|HAND_1:patrol-leaf-spear|HAND_2:riveted-roundshield*|NECK:low-neck-wrap|HANDS:fingerless-gloves"
+      ],
+      "offset": 90,
+      "male": [
+        1231
+      ],
+      "female": [
+        1197
+      ]
+    },
+    {
+      "outfits": [
+        "male|body:body|head:head-hard|hair:hair-low-spikes|legs:training-wrap-trousers|CHEST:segmented-field-vest|HEAD:rounded-hood|FACE:smooth-face-mask|feet:footarmour|LEGS:legarmour|HANDS:fingerless-gloves|ARMS:field-armguards|BELT:field-sash-pouch|HAND_1:dagger|HAND_2:dagger*|SHOULDER:field-shoulder-guards"
+      ],
+      "offset": 90,
+      "male": [
+        1189
+      ],
+      "female": [
+        1119
+      ]
+    },
+    {
+      "outfits": [
+        "male|body:shadow-body|head:shadow-head|legs:panelled-field-trousers|feet:shoes-9c8907d1e0|CHEST:sleeved-segmented-cuirass|ARMS:padded-forearm-plates|SHOULDERS:field-shoulder-guards|NECK:low-neck-wrap|HAND_1:frost-crescent-cleaver|FACE:mask|HANDS:gloves|EYES:glowing-eyes|hair:hairstyle-fc1d81d2e1|HAND_2:frost-crescent-cleaver*|WAIST:draped-field-tabard|BACK:frayed-shoulder-mantle"
+      ],
+      "offset": 140,
+      "male": [
+        1260
+      ],
+      "female": [
+        1219
+      ]
+    }
+  ]
+}

@@ -1,14 +1,19 @@
 import type { Grid } from "honeycomb-grid";
-import { type Camera, Group } from "three";
+import { type Camera, type Frustum, Group } from "three";
 import type { TerrainHex } from "@/libs/hexgrid";
 import { instanceWorldModel } from "@/libs/rendering/world3d/modelInstances";
 import { acquireModelMedia } from "@/libs/rendering/world3d/modelMedia";
+import {
+  createWallDetail,
+  wallDetailRadius,
+} from "@/libs/rendering/world3d/wallDetail";
 import {
   type WallModelKind,
   worldWallLayout,
   worldWallMatrix,
 } from "@/libs/rendering/world3d/wallLayout";
 import published from "@/libs/rendering/world3d/walls.json";
+import { isWinterLandscape } from "@/libs/rendering/world3d/winterLandscape";
 import type { VillageWallPlan } from "@/libs/sector-map/village-walls";
 
 /** Load only occupied kit roles and instance their physical panels, supports and open gates. */
@@ -21,16 +26,19 @@ export const createWorldVillageWalls = async (
   const container = new Group();
   const leases: ReturnType<typeof acquireModelMedia>[] = [];
   const instances: ReturnType<typeof instanceWorldModel>[] = [];
+  const details: NonNullable<ReturnType<typeof createWallDetail>>[] = [];
   let disposed = false;
   const dispose = () => {
     if (disposed) return;
     disposed = true;
     container.removeFromParent();
     for (const batch of instances) batch.dispose();
+    for (const detail of details) detail.dispose();
     for (const lease of leases) lease.release();
     signal.removeEventListener("abort", dispose);
   };
   const layout = plan ? worldWallLayout(grid, plan, published.maxTowers) : null;
+  const winter = !!layout && isWinterLandscape(grid);
   signal.addEventListener("abort", dispose, { once: true });
   try {
     const missing = await Promise.all(
@@ -52,6 +60,8 @@ export const createWorldVillageWalls = async (
           );
           instances.push(batch);
           container.add(batch.container);
+          const detail = createWallDetail(kind, model.scene, batch.container, winter);
+          if (detail) details.push(detail);
           return 0;
         } catch (error) {
           if (signal.aborted) throw error;
@@ -61,8 +71,11 @@ export const createWorldVillageWalls = async (
     );
     return {
       container,
-      updateCulling: (camera: Camera, shadow: Camera) => {
-        for (const batch of instances) batch.updateCulling(camera, shadow);
+      updateCulling: (camera: Camera, shadow: Camera, casters?: Frustum) => {
+        const near = wallDetailRadius(camera, true);
+        for (const batch of instances)
+          batch.updateCulling(camera, shadow, undefined, undefined, casters, near);
+        for (const detail of details) detail.update(camera);
       },
       dispose,
       missingAssets: missing.reduce<number>((total, count) => total + count, 0),

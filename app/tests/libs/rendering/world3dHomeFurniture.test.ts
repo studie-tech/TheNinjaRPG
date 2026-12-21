@@ -108,6 +108,7 @@ it("shares a loaded furniture design across owned copies and retains shadows aft
   await Promise.resolve();
   expect(acquire).toHaveBeenCalledTimes(1);
   expect(furniture.bounds.size).toBe(2);
+  expect(furniture.contacts.map(({ outdoor }) => outdoor)).toEqual([false, true]);
   expect(invalidate).toHaveBeenCalledTimes(1);
   furniture.container.traverse((node) => {
     if (node instanceof InstancedMesh) {
@@ -119,6 +120,7 @@ it("shares a loaded furniture design across owned copies and retains shadows aft
   });
   furniture.sync({ furniture: copies, placements: [] });
   expect(furniture.bounds.size).toBe(0);
+  expect(furniture.contacts).toHaveLength(0);
   expect(release).toHaveBeenCalledTimes(1);
   owner.abort();
   furniture.dispose();
@@ -153,6 +155,7 @@ it("releases a pending model on cancellation and ignores its late resolution", a
   expect(invalidate).not.toHaveBeenCalled();
   expect(furniture.container.children).toHaveLength(0);
   expect(furniture.bounds.size).toBe(0);
+  expect(furniture.contacts).toHaveLength(0);
 });
 
 it("distinguishes pending native media from explicit failure and unmapped artwork", async () => {
@@ -186,6 +189,7 @@ it("distinguishes pending native media from explicit failure and unmapped artwor
   await Promise.resolve();
   await Promise.resolve();
   expect(furniture.bounds.size).toBe(0);
+  expect(furniture.contacts).toHaveLength(0);
   expect([...furniture.fallbackIds].sort()).toEqual(["custom", "owned-bed"]);
   expect(onError).toHaveBeenCalledTimes(1);
   expect(release).toHaveBeenCalledTimes(1);

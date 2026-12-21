@@ -304,6 +304,7 @@ it("keeps animation time and a visible fallback while a new geometry tier loads"
   f.load.mockImplementationOnce(() => waiting.promise);
   actor.setDetail("distant");
   const pending = actor.prepare("combat");
+  expect(actor.currentDetail()).toBe("full");
   for (let frame = 0; frame < 5; frame++) actor.render("combat", 0.2);
   expect(f.load).toHaveBeenCalledTimes(2);
   expect(actor.root.children).toEqual([original.root]);
@@ -311,7 +312,9 @@ it("keeps animation time and a visible fallback while a new geometry tier loads"
   const lower = model("combat", "distant");
   waiting.resolve(lower);
   await pending;
+  expect(actor.currentDetail()).toBe("full");
   actor.render("combat", 0.3);
+  expect(actor.currentDetail()).toBe("distant");
   expect(actor.root.children).toEqual([lower.root]);
   expect(lower.root.position.x).toBeCloseTo(0.6);
   actor.setDetail("full");
@@ -440,6 +443,30 @@ it("disposes superseded detail and bounds retained geometry across tier changes"
   expect(medium.dispose).toHaveBeenCalledTimes(1);
   expect(distant.dispose).toHaveBeenCalledTimes(1);
 });
+
+it.each(["male", "female"] as const)(
+  "keeps %s punch contact available with combat footwork",
+  async (body) => {
+    const f = fixture();
+    f.load.mockResolvedValueOnce({
+      ...model("combat"),
+      animationSources: {
+        motions: nativeCharacterAnimations(),
+        cloth: [],
+        contacts: [],
+        movement: { body, left: false, right: false, clips: [] },
+      },
+    });
+    const actor = await createCharacterModelMotion({
+      ...f.options,
+      travel: true,
+      animation: "combat",
+    });
+    expect(actor.punchContact?.y).toBeCloseTo(body === "male" ? 1.295 : 1.227);
+    expect(actor.punchContact?.z).toBeCloseTo(body === "male" ? 0.869 : 0.795);
+    actor.dispose();
+  },
+);
 
 it("blends aligned footfalls through a change in speed, including a held phase and a return to a single gait", async () => {
   const f = fixture();

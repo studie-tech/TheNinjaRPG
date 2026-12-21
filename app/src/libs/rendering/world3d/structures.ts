@@ -1,56 +1,137 @@
+import alea from "alea";
+import type { Grid } from "honeycomb-grid";
 import {
   Box3,
   type BufferGeometry,
+  type Camera,
+  Frustum,
   Group,
   LinearSRGBColorSpace,
   type Material,
+  MathUtils,
   Matrix4,
   Mesh,
   MeshStandardMaterial,
   type Texture,
   Vector3,
 } from "three";
+import type { TerrainHex } from "@/libs/hexgrid";
 import { createCameraSightLine } from "@/libs/rendering/world3d/cameraSightLine";
 import { configureWorldCloudMaterials } from "@/libs/rendering/world3d/cloudShadows";
+import type { FoundationShade } from "@/libs/rendering/world3d/foundationShade";
 import { WORLD_MODEL_SHADOW_LAYER } from "@/libs/rendering/world3d/modelInstances";
 import { acquireModelMedia } from "@/libs/rendering/world3d/modelMedia";
 import { acquireModelTexture } from "@/libs/rendering/world3d/modelTextures";
 import {
+  createStreetFittings,
+  readStoneStairs,
+} from "@/libs/rendering/world3d/streetFittings";
+import { createStructureBatches } from "@/libs/rendering/world3d/structureBatch";
+import { createStructureShell } from "@/libs/rendering/world3d/structureDetail";
+import {
+  STRUCTURE_CLEARANCE,
   type StructureSite,
   worldStructureMatrix,
 } from "@/libs/rendering/world3d/structureLayout";
-import { configureStructureSurface } from "@/libs/rendering/world3d/structureSurface";
+import {
+  configureStructureSurface,
+  type StructurePigments,
+} from "@/libs/rendering/world3d/structureSurface";
 import {
   configureWindowGrid,
   createWindowGeometry,
+  type WindowLight,
   windowMaterial,
 } from "@/libs/rendering/world3d/structureWindows";
+import { landscapeClimate } from "@/libs/rendering/world3d/winterLandscape";
 import { clipFooting, type Footing } from "@/libs/sector-map/footing";
+import type { WorldDetails } from "@/libs/visualEffects";
+
+/** Match sparse scenery to the available pixels while keeping window frames legible on short displays. */
+export const structureProjectionHeight = (
+  scenery: WorldDetails["scenery"],
+  viewportHeight: number,
+  pixelHeight: number,
+) => {
+  if (scenery === "sparse")
+    return Math.max(600, Math.min(viewportHeight, pixelHeight)) * 0.67;
+  return Math.max(600, viewportHeight) * (scenery === "dense" ? 1.24 : 1);
+};
+
+// Only the active view controls the shared meshes and batch buffers. Each
+// camera keeps its own cutaway margin and detail thresholds across frames.
+const structureView = (detailed: boolean) => ({
+  detailed,
+  street: false,
+  pixels: Infinity,
+  cutaway: false,
+  offscreen: false,
+  batchedPanes: false,
+  fittings: true,
+});
 
 /** Load shared buildings, regional palettes and fitted details in parallel without duplicating base geometry. */
 export const createWorldStructures = async (
   sites: readonly StructureSite[],
   signal: AbortSignal,
+  grid?: Grid<TerrainHex>,
+  shade?: FoundationShade,
+  sector = 0,
 ) => {
   signal.throwIfAborted();
   const container = new Group();
-  const details: ((density: (point: Vector3) => number) => void)[] = [];
-  const foundations: { instance: Group; bounds: Box3; cutaway: boolean }[] = [];
+  const climate = grid ? landscapeClimate(grid) : "temperate";
+  const winter = climate === "winter";
+  const pigments = districtPigments(grid, climate, sector);
+  const details: ((
+    density: (point: Vector3) => number,
+    eye: Vector3 | undefined,
+    reflection: boolean,
+  ) => void)[] = [];
+  const shells = new Map<BufferGeometry, BufferGeometry>();
+  const requested = new Set<BufferGeometry>();
+  const foundations: {
+    instance: Group;
+    bounds: Box3;
+    visibleBounds: Box3;
+    direct: ReturnType<typeof structureView>;
+    reflected: ReturnType<typeof structureView>;
+    view: ReturnType<typeof structureView>;
+  }[] = [];
   const leases: ReturnType<typeof acquireModelMedia>[] = [];
   const palettes: ReturnType<typeof acquireModelTexture>[] = [];
-  const windows = new Map<BufferGeometry, BufferGeometry>();
+  const windows = new Map<
+    BufferGeometry,
+    { geometry: BufferGeometry; lights: WindowLight[] }
+  >();
   const materials = new Set<Material>();
   const textures = new Set<Texture>();
-  const windowLight = { value: 0 };
+  const windowLight = shade?.light ?? { value: 0 };
+  const batches = createStructureBatches(container, windowLight, {
+    winter,
+    pigments,
+    shade,
+  });
   const lighting: (() => void)[] = [];
+  const fittings =
+    grid && sites.length > 1
+      ? createStreetFittings(container, windowLight, winter, pigments.cloth)
+      : undefined;
   let disposed = false;
   const dispose = () => {
     if (disposed) return;
     disposed = true;
+    batches.dispose();
     for (const release of lighting) release();
+    fittings?.dispose();
     container.removeFromParent();
     container.clear();
-    for (const geometry of windows.values()) geometry.dispose();
+    for (const { geometry } of windows.values()) geometry.dispose();
+    for (const geometry of shells.values()) {
+      // The model lease owns the shared vertex buffers. Release only our indices.
+      geometry.attributes = {};
+      geometry.dispose();
+    }
     for (const material of materials) material.dispose();
     for (const texture of textures) texture.dispose();
     for (const lease of leases) lease.release();
@@ -125,6 +206,7 @@ export const createWorldStructures = async (
           // Preserve the published road footprint and scale about the doorstep.
           const bounds = new Box3().setFromObject(instance);
           const distantWindows = { value: false };
+          const panes: WindowLight[] = [];
           // Work in building coordinates before the site rotates or scales the walls.
           for (const mesh of surfaces) {
             if (Array.isArray(mesh.material) || mesh.material.name !== windowMaterial)
@@ -132,20 +214,39 @@ export const createWorldStructures = async (
             const glass = mesh.geometry;
             let grid = windows.get(glass);
             if (!grid) {
-              grid = createWindowGeometry(glass, mesh.matrixWorld);
+              const lights: WindowLight[] = [];
+              const geometry = createWindowGeometry(glass, mesh.matrixWorld, lights);
+              grid = { geometry, lights };
               windows.set(glass, grid);
             }
-            mesh.geometry = grid;
+            panes.push(...grid.lights);
+            mesh.geometry = grid.geometry;
           }
           const rise = bounds.max.y - definition.entrance.y;
           const storeyScale = rise > 0 ? Math.min(1.37, Math.max(1.12, 6.6 / rise)) : 1;
           const height = (bounds.max.y - bounds.min.y) * storeyScale;
-          bounds.expandByScalar(0.35);
+          const visibleBounds = bounds.clone();
+          bounds.expandByScalar(STRUCTURE_CLEARANCE);
           instance.applyMatrix4(
             worldStructureMatrix(site.point, definition.entrance, site.yaw)
               .multiply(new Matrix4().makeTranslation(0, definition.entrance.y, 0))
               .multiply(new Matrix4().makeScale(1, storeyScale, 1))
               .multiply(new Matrix4().makeTranslation(0, -definition.entrance.y, 0)),
+          );
+          const direct = structureView(true);
+          const foundation = {
+            instance,
+            bounds,
+            visibleBounds,
+            stairs: fittings
+              ? readStoneStairs(surfaces, definition.entrance)
+              : undefined,
+            direct,
+            reflected: structureView(false),
+            view: direct,
+          };
+          const paint = Math.abs(
+            (site.point.x * 0.187 + site.point.z * 0.237 + sector * 0.618) % 1,
           );
           // Both scenes share vertex attributes, transforms and palette slots.
           // Only the triangle indices change. Doors and collision keep full bounds.
@@ -159,30 +260,127 @@ export const createWorldStructures = async (
                 far.attributes.position !== near.attributes.position
               )
                 return [];
-              return [{ mesh, near, far }];
+              let shell = shells.get(far);
+              if (
+                !shell &&
+                !Array.isArray(mesh.material) &&
+                mesh.material.name === "masonry-timber-and-roof"
+              ) {
+                shell = createStructureShell(far, mesh.matrixWorld);
+                if (shell) shells.set(far, shell);
+              }
+              // Build the intermediate index only for sites that enter this
+              // band on screen. Capture the model transform before placement.
+              const local =
+                shell && near.hasAttribute("uv") ? mesh.matrixWorld.clone() : undefined;
+              const street = () => {
+                if (local && !requested.has(near)) {
+                  requested.add(near);
+                  const prepare = () => {
+                    if (disposed) return;
+                    const geometry = createStructureShell(near, local, "street");
+                    if (geometry) shells.set(near, geometry);
+                  };
+                  if (typeof requestIdleCallback === "function")
+                    requestIdleCallback(prepare, { timeout: 500 });
+                  else setTimeout(prepare, 0);
+                }
+                return shells.get(near) ?? near;
+              };
+              if (shell) {
+                const raycast = mesh.raycast;
+                mesh.raycast = (ray, hits) => {
+                  const visible = mesh.geometry;
+                  if (visible === near || visible === far)
+                    return raycast.call(mesh, ray, hits);
+                  mesh.geometry = visible === shell ? far : near;
+                  try {
+                    raycast.call(mesh, ray, hits);
+                  } finally {
+                    mesh.geometry = visible;
+                  }
+                };
+              }
+              return [{ mesh, near, far, shell, street }];
             });
+            if (pairs.length) {
+              instance.updateMatrixWorld(true);
+              for (const mesh of surfaces) {
+                const shell = pairs.find((pair) => pair.mesh === mesh)?.shell;
+                batches.add({
+                  mesh,
+                  shell,
+                  site: foundation,
+                  height,
+                  paint,
+                  ground: site.point.y,
+                });
+              }
+            }
             const centre = bounds.getCenter(new Vector3());
             const world = new Vector3();
-            let detailed = true;
-            details.push((density) => {
+            let detailed = true,
+              reduced = false;
+            details.push((density, eye, reflection) => {
               const pixels =
                 height * density(world.copy(centre).applyMatrix4(instance.matrixWorld));
-              const next = !Number.isFinite(pixels) || pixels >= (detailed ? 208 : 248);
-              if (detailed === next) return;
+              const { view } = foundation;
+              view.pixels = pixels;
+              const next =
+                !Number.isFinite(pixels) || pixels >= (view.detailed ? 208 : 248);
+              view.detailed = next;
+              const above = !!eye && eye.y >= site.point.y;
+              view.street =
+                next && !reflection && above && pixels < (view.street ? 288 : 256);
+              const compact = next
+                ? view.street && !view.offscreen && !view.cutaway
+                : reflection || above;
+              // A street shell can finish between two frames at the same zoom.
+              if (detailed === next && reduced === compact && !(next && compact))
+                return;
               detailed = next;
+              reduced = compact;
               distantWindows.value = !detailed && pairs.length > 0;
-              for (const { mesh, near, far } of pairs)
-                mesh.geometry = detailed ? near : far;
+              for (const { mesh, near, far, shell, street } of pairs) {
+                if (detailed) mesh.geometry = reduced ? street() : near;
+                else mesh.geometry = reduced && shell ? shell : far;
+              }
             });
           }
           lighting.push(
             configureWorldCloudMaterials(instance, (material) => {
-              configureStructureSurface(material, site.point.y, windowLight);
+              configureStructureSurface(material, site.point.y, windowLight, {
+                winter,
+                pigments:
+                  material.name === "masonry-timber-and-roof" ? pigments : undefined,
+                height,
+                paint,
+                shade,
+              });
               if (distant && material.name === windowMaterial)
-                configureWindowGrid(material, distantWindows);
+                configureWindowGrid(material, distantWindows, pigments.lattice);
             }),
           );
-          foundations.push({ instance, bounds, cutaway: false });
+          if (shade) {
+            // Use the same building offset as the glass shader, even on rotated sites.
+            const point = new Vector3(),
+              outward = new Vector3();
+            for (const pane of panes) {
+              const room = (pane.tone + paint) % 1;
+              const energy =
+                MathUtils.smoothstep(room, 0.015, 0.32) * (0.65 + 0.35 * room);
+              if (energy > 0)
+                shade.addWindow(
+                  point.copy(pane.point).applyMatrix4(instance.matrix),
+                  energy,
+                  outward.copy(pane.outward).transformDirection(instance.matrix),
+                  pane.width,
+                  winter,
+                );
+            }
+          }
+          fittings?.add(foundation, definition.route, instance.matrix, panes);
+          foundations.push(foundation);
           container.add(instance);
           return (
             overlaysLoaded.length - available.length + (palette && !colours ? 1 : 0)
@@ -193,8 +391,13 @@ export const createWorldStructures = async (
         }
       }),
     );
+    batches.prepare();
+    fittings?.prepare();
     const local = new Vector3();
     const sight = createCameraSightLine();
+    const projection = new Matrix4(),
+      localProjection = new Matrix4(),
+      frustum = new Frustum();
     const clearance = (point: Footing) => {
       for (const { instance, bounds } of foundations) {
         instance.worldToLocal(local.set(point.x, 0, point.z));
@@ -219,21 +422,54 @@ export const createWorldStructures = async (
 
     return {
       container,
+      climate,
+      /** Reuse the room's local box through detail swaps and sector re-anchoring. */
+      boundsFor: (id: string, out: Box3) => {
+        const site = foundations.find(({ instance }) =>
+          instance.userData.structureIds.includes(id),
+        );
+        if (!site || site.direct.cutaway) return null;
+        site.instance.updateWorldMatrix(true, false);
+        return out.copy(site.visibleBounds).applyMatrix4(site.instance.matrixWorld);
+      },
       updateDetail: (
         pixelsPerMetre: (point: Vector3) => number,
         interiorLight = 0,
         eye?: Vector3,
         target?: Vector3,
+        reflection = false,
+        camera?: Camera,
       ) => {
+        if (camera && foundations.length)
+          projection.multiplyMatrices(
+            camera.projectionMatrix,
+            camera.matrixWorldInverse,
+          );
         for (const site of foundations) {
-          const hidden =
+          const applied = site.view.cutaway || site.view.offscreen;
+          const view = reflection ? site.reflected : site.direct;
+          site.view = view;
+          // Project into the building's own axes. The local bounds contain
+          // the complete roof and fitted overlays, even when showing a shell.
+          view.offscreen =
+            !!camera &&
+            !frustum
+              .setFromProjectionMatrix(
+                localProjection.multiplyMatrices(projection, site.instance.matrixWorld),
+                camera.coordinateSystem,
+                camera.reversedDepth,
+              )
+              .intersectsBox(site.visibleBounds);
+          // Camera padding plus the 20 cm exit margin must stay inside the
+          // 35 cm walking clearance or a doorway stays hidden on the return orbit.
+          view.cutaway =
             !!eye &&
             !!target &&
             sight
               .set(eye, target, site.instance.matrixWorld)
-              .crosses(site.bounds, site.cutaway, 0.18);
-          if (hidden === site.cutaway) continue;
-          site.cutaway = hidden;
+              .crosses(site.visibleBounds, view.cutaway, 0.14);
+          const hidden = view.cutaway || view.offscreen;
+          if (hidden === applied) continue;
           // All fitted parts leave colour and picking together. Physical
           // foundations and sun shadows are independent of the viewing angle.
           site.instance.traverse((part) => {
@@ -242,7 +478,9 @@ export const createWorldStructures = async (
           });
         }
         windowLight.value = interiorLight;
-        for (const update of details) update(pixelsPerMetre);
+        for (const update of details) update(pixelsPerMetre, eye, reflection);
+        batches.update();
+        fittings?.update();
       },
       /** On tile-only arrivals, stand clear of the closest side of a rotated foundation. */
       standingOffset: (point: Footing) =>
@@ -256,9 +494,59 @@ export const createWorldStructures = async (
       },
       dispose,
       missingAssets: missing.reduce<number>((total, count) => total + count, 0),
-    };
+    } as const;
   } catch (error) {
     dispose();
     throw error;
   }
+};
+
+// Keep the authored palette and service mark. Trim and counter shades
+// make shared house kits belong to the surrounding shore, desert or forest.
+const districtPigments = (
+  grid: Grid<TerrainHex> | undefined,
+  climate: ReturnType<typeof landscapeClimate>,
+  sector: number,
+): StructurePigments & { cloth: [number, number, number] } => {
+  // Seed the trim separately from the plot layout. Two settlements using
+  // the same building kit keep their local joinery at every distance.
+  const dark = alea(`eaves-${sector}`)() > 0.5;
+  if (climate === "winter")
+    return {
+      cloth: dark ? [88, 9, 24] : [7, 19, 58],
+      eaves: dark ? new Vector3(0.85, 0.66, 0.93) : new Vector3(0.77, 0.84, 1.21),
+      timber: dark ? new Vector3(1.05, 0.49, 0.5) : new Vector3(0.65, 0.74, 0.91),
+      stone: new Vector3(0.191, 0.206, 0.23),
+      lattice: dark ? "cross" : "diamond",
+    };
+  let water = 0,
+    sand = 0;
+  if (grid)
+    for (const tile of grid) {
+      if (tile.spec?.isWater) water++;
+      else if (tile.spec?.key === "dessert") sand++;
+    }
+  if (climate === "arid" || (grid && sand > grid.size * 0.43))
+    return {
+      cloth: dark ? [117, 30, 7] : [10, 63, 74],
+      eaves: dark ? new Vector3(1.57, 0.8, 0.55) : new Vector3(1.43, 0.91, 0.61),
+      timber: dark ? new Vector3(1.06, 0.6, 0.43) : new Vector3(1.46, 1.18, 0.78),
+      stone: dark ? new Vector3(0.31, 0.168, 0.099) : new Vector3(0.41, 0.301, 0.174),
+      lattice: dark ? "diamond" : "square",
+    };
+  if (grid && water > grid.size * 0.32)
+    return {
+      cloth: dark ? [13, 49, 101] : [4, 66, 61],
+      eaves: dark ? new Vector3(0.55, 1.02, 1.36) : new Vector3(0.65, 1.25, 1.14),
+      timber: dark ? new Vector3(0.43, 0.74, 1.62) : new Vector3(1.24, 1.29, 1.36),
+      stone: new Vector3(0.213, 0.256, 0.244),
+      lattice: dark ? "square" : "ring",
+    };
+  return {
+    cloth: dark ? [8, 51, 32] : [87, 12, 23],
+    eaves: dark ? new Vector3(0.72, 1.19, 0.94) : new Vector3(1.15, 0.9, 0.89),
+    timber: dark ? new Vector3(0.51, 0.76, 0.73) : new Vector3(1.18, 0.86, 0.69),
+    stone: dark ? new Vector3(0.15, 0.169, 0.113) : new Vector3(0.244, 0.202, 0.153),
+    lattice: dark ? "cross" : "ring",
+  };
 };

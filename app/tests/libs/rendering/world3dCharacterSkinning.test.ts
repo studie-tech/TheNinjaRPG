@@ -1,11 +1,13 @@
-import { describe, expect, it } from "bun:test";
+import { describe, expect, it, vi } from "bun:test";
 import {
   Bone,
   BufferAttribute,
   BufferGeometry,
   Group,
+  IncrementStencilOp,
   Matrix4,
   MeshStandardMaterial,
+  ShaderLib,
   Skeleton,
   SkinnedMesh,
   Vector3,
@@ -15,10 +17,50 @@ import { createCharacterModel } from "@/libs/rendering/world3d/characterModel";
 import { createCharacterOcclusion } from "@/libs/rendering/world3d/characterOcclusion";
 import {
   applyCharacterBoneTransform,
+  bindFittedShadows,
   compactSkinInfluences,
   configureCharacterSkinning,
+  configureFittedSkinning,
 } from "@/libs/rendering/world3d/characterSkinning";
 import { characterPartGeometry } from "@/libs/rendering/world3d/modelGeometry";
+import {
+  compactMaskedVertices,
+  maskCharacterRegions,
+} from "@/libs/rendering/world3d/modelRegions";
+
+it("keeps disjoint garment runs, triangle order and material groups aligned", () => {
+  const mesh = new SkinnedMesh();
+  const geometry = mesh.geometry;
+  const points = new Float32Array(30).map((_, i) => i);
+  const colors = new Uint8Array(20).map((_, i) => i);
+  geometry.setAttribute("position", new BufferAttribute(points, 3));
+  geometry.setAttribute("color", new BufferAttribute(colors, 2, true));
+  geometry.setAttribute(
+    "_body_region",
+    new BufferAttribute(new Uint8Array([0, 0, 1, 1, 0, 0, 1, 0, 1, 0]), 1),
+  );
+  geometry.setIndex([1, 4, 0, 2, 3, 6, 9, 7, 5]);
+  geometry.addGroup(0, 6, 3);
+  geometry.addGroup(6, 3, 7);
+  mesh.bind(new Skeleton(), new Matrix4());
+
+  maskCharacterRegions(geometry, { hiddenRegions: new Set([1]) });
+  compactMaskedVertices(mesh);
+
+  expect(geometry.groups).toEqual([
+    { start: 0, count: 3, materialIndex: 3 },
+    { start: 3, count: 3, materialIndex: 7 },
+  ]);
+  expect(Array.from(geometry.index!.array)).toEqual([1, 2, 0, 5, 4, 3]);
+  const kept = [0, 1, 4, 5, 7, 9];
+  expect(geometry.getAttribute("position").array).toEqual(
+    points.filter((_, i) => kept.includes(Math.floor(i / 3))),
+  );
+  expect(geometry.getAttribute("color").array).toEqual(
+    colors.filter((_, i) => kept.includes(Math.floor(i / 2))),
+  );
+  expect(geometry.getAttribute("color").normalized).toBe(true);
+});
 
 const garment = () => {
   const root = new Group();
@@ -56,6 +98,54 @@ const garment = () => {
   mesh.bind(new Skeleton(bones), new Matrix4());
   return { root, mesh, material, bones };
 };
+
+it("shares sparse shadow shaders and uses the same weighted joints for the player mask", () => {
+  const a = garment(),
+    b = garment();
+  const first = bindFittedShadows([a.mesh]);
+  const last = bindFittedShadows([b.mesh]);
+  configureFittedSkinning(a.material);
+  const mask = createCharacterOcclusion(a.root);
+  mask.render();
+  expect(a.material.stencilZFail).toBe(IncrementStencilOp);
+  const depth = a.mesh.customDepthMaterial,
+    distance = a.mesh.customDistanceMaterial;
+  if (!depth || !distance) throw new Error("Missing fitted shadow passes");
+  expect(b.mesh.customDepthMaterial).toBe(depth);
+  expect(b.mesh.customDistanceMaterial).toBe(distance);
+  const disposed = vi.fn();
+  depth.addEventListener("dispose", disposed);
+  distance.addEventListener("dispose", disposed);
+  for (const [material, source] of [
+    [depth, ShaderLib.depth],
+    [distance, ShaderLib.distance],
+    [a.material, ShaderLib.standard],
+  ] as const) {
+    const shader = { ...source };
+    material.onBeforeCompile(
+      shader as Parameters<typeof material.onBeforeCompile>[0],
+      {} as never,
+    );
+    expect(shader.vertexShader).not.toContain("#include <skinbase_vertex>");
+    for (const lane of "xyzw")
+      expect(shader.vertexShader).toContain(
+        `skinWeight.${lane} > 0.0 ? getBoneMatrix(skinIndex.${lane})`,
+      );
+    expect(shader.vertexShader).toContain("#include <skinning_vertex>");
+    expect(shader.fragmentShader).toBe(source.fragmentShader);
+  }
+  first();
+  first();
+  expect(disposed).not.toHaveBeenCalled();
+  last();
+  expect(disposed).toHaveBeenCalledTimes(2);
+  mask.dispose();
+  for (const actor of [a, b]) {
+    actor.mesh.skeleton.dispose();
+    actor.mesh.geometry.dispose();
+    actor.material.dispose();
+  }
+});
 
 it("packs the final cloth joint across a gap without changing normalized values", () => {
   const geometry = new BufferGeometry();
@@ -100,8 +190,8 @@ it.each([1, 2, 3])(
     const release = configureCharacterSkinning(root, true);
     const highlight = createCharacterOcclusion(root);
     highlight.render();
-    const overlay = highlight.container.children[0];
-    if (!(overlay instanceof SkinnedMesh)) throw new Error("Missing fitted overlay");
+    expect(mesh.material.stencilZFail).toBe(IncrementStencilOp);
+    expect(highlight.container.children[0]).not.toBeInstanceOf(SkinnedMesh);
     for (const name of ["skinIndex", "skinWeight"]) {
       const attr = geometry.getAttribute(name);
       expect(attr.itemSize).toBe(lanes);
@@ -109,13 +199,11 @@ it.each([1, 2, 3])(
     }
     for (const [i, position] of expected.entries()) {
       expect(mesh.getVertexPosition(i, new Vector3())).toEqual(position);
-      expect(overlay.getVertexPosition(i, new Vector3())).toEqual(position);
     }
     for (const material of [
       mesh.material,
       mesh.customDepthMaterial,
       mesh.customDistanceMaterial,
-      overlay.material,
     ]) {
       if (!material || Array.isArray(material)) throw new Error("Missing fitted pass");
       const shader = {

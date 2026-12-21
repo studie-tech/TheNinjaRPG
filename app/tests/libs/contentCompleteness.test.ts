@@ -2,6 +2,7 @@ import { describe, expect, it } from "bun:test";
 import {
   countBy,
   countEffectCalculations,
+  effectSfxIds,
   hasEffectGraphics,
   hasEffectSfx,
   hasInvalidEffectAssets,
@@ -25,12 +26,34 @@ describe("isNonBattleItem", () => {
 });
 
 describe("effect asset checks", () => {
+  const sounds = effectSfxIds([
+    { id: "b", type: "SFX", url: "hit.mp3" },
+    { id: "empty", type: "SFX", url: " " },
+    { id: "music", type: "MUSIC", url: "theme.mp3" },
+  ]);
+
   it("accepts any visual or sound on any effect", () => {
     const effects = [effect({}), effect({ staticAssetPath: "a", disappearSfx: "b" })];
     expect(hasEffectGraphics(effects)).toBe(true);
-    expect(hasEffectSfx(effects)).toBe(true);
+    expect(hasEffectSfx(effects, sounds)).toBe(true);
     expect(hasEffectGraphics([effect({ appearSfx: "b" })])).toBe(false);
-    expect(hasEffectSfx([effect({ appearAnimation: "a" })])).toBe(false);
+    expect(hasEffectSfx([effect({ appearAnimation: "a" })], sounds)).toBe(false);
+  });
+
+  it("allows silent phases but flags any configured sound that cannot play", () => {
+    const start = effect({ appearSfx: "b", disappearSfx: "" });
+    expect(hasEffectSfx([start, effect({})], sounds)).toBe(true);
+    for (const id of ["gone", "music", "empty"]) {
+      expect(hasEffectSfx([effect({ appearSfx: id })], sounds)).toBe(false);
+      expect(hasEffectSfx([start, effect({ disappearSfx: id })], sounds)).toBe(false);
+    }
+  });
+
+  it("defers sound resolution until the asset list is available", () => {
+    const effects = [effect({ appearSfx: "b" })];
+    expect(hasEffectSfx(effects, effectSfxIds(undefined))).toBe(true);
+    expect(hasEffectSfx(effects, effectSfxIds([]))).toBe(false);
+    expect(hasEffectSfx([effect({ appearSfx: "" })], undefined)).toBe(false);
   });
 
   it("flags only referenced visuals that are missing", () => {

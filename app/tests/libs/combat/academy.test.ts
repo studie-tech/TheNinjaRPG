@@ -1,5 +1,9 @@
 import { describe, expect, it } from "bun:test";
 import { ID_ACADEMY_CINDER_FIELD } from "@/drizzle/constants";
+import {
+  resolveSpriteAppearance,
+  withSpriteEquipment,
+} from "@/libs/characterSprites/appearance";
 import { LEMU_APPEARANCE } from "@/libs/characterSprites/lemu";
 import { prepareCombatLesson, settleCombatLesson } from "@/libs/combat/academy";
 import { availableUserActions, performBattleAction } from "@/libs/combat/actions";
@@ -11,17 +15,22 @@ import { maskBattle } from "@/libs/combat/masking";
 import { expireGroundEffects } from "@/libs/combat/process";
 import { calcBattleResult } from "@/libs/combat/settlement";
 import { hasNoAvailableActions } from "@/libs/combat/turn";
-import type { CompleteBattle } from "@/libs/combat/types";
+import type { BattleUserState, CompleteBattle } from "@/libs/combat/types";
 import { getBattleGrid } from "@/libs/combat/util";
 import { type CombatLesson, QuestTracker } from "@/validators/objectives";
 import { makeBattleUser, makeCompleteBattle, makeEffect } from "../../setup/combat";
 
-function practice(lesson: CombatLesson, replay = false) {
+function practice(
+  lesson: CombatLesson,
+  replay = false,
+  appearance: Partial<BattleUserState> = {},
+) {
   const player = makeBattleUser("player", {
     direction: "left",
     level: 90,
     isAutoCombat: true,
     bloodlineId: "real",
+    ...appearance,
   });
   const foe = makeBattleUser("foe", { direction: "right", isAi: true });
   const battle = makeCompleteBattle({
@@ -74,6 +83,43 @@ function play(battle: CompleteBattle, id: string, longitude: number) {
 }
 
 describe("Academy practice", () => {
+  it("uses the practice outfit from the opening frame through the first move", () => {
+    const base = resolveSpriteAppearance({
+      gender: "Female",
+      attributes: ["Short Hair"],
+    });
+    const star = { slot: "THROWN", profile: "shuriken", color: "black" } as const;
+    const equipped = withSpriteEquipment(base, [star]);
+    const look = {
+      spriteBaseAppearance: base,
+      spriteEquipment: { star },
+      spriteAppearance: equipped,
+    };
+    for (const replay of [false, true]) {
+      const battle = practice("First Spar", replay, look);
+      expect(battle.usersState[0]?.spriteAppearance).toEqual(base);
+      const next = play(battle, "move", 3);
+      expect(next.usersState[0]?.spriteAppearance).toEqual(base);
+      expect(next.usersState[1]?.spriteAppearance).toEqual(LEMU_APPEARANCE);
+    }
+    expect(equipped.layers).toContainEqual(star);
+  });
+
+  it("keeps a concealed student's public appearance throughout practice", () => {
+    const base = resolveSpriteAppearance({ gender: "Male", attributes: [] });
+    const visible = resolveSpriteAppearance({ gender: "Female", attributes: [] });
+    for (const identity of [{ isMasked: true }, { username: "ANBU Member" }]) {
+      const battle = practice("First Spar", false, {
+        ...identity,
+        spriteBaseAppearance: base,
+        spriteEquipment: {},
+        spriteAppearance: visible,
+      });
+      expect(battle.usersState[0]?.spriteAppearance).toEqual(visible);
+      expect(play(battle, "move", 3).usersState[0]?.spriteAppearance).toEqual(visible);
+    }
+  });
+
   for (const key of CombatLessons) {
     it(`resolves the full ${key} exercise`, () => {
       let battle = practice(key);

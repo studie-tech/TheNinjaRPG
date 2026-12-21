@@ -10,6 +10,8 @@ import {
   TUTORIAL_ITEM_ID,
   TUTORIAL_JUTSU_ID,
 } from "@/drizzle/constants";
+import { sharedNpcPortraits } from "@/libs/characterSprites/sharedNpcPortraits";
+import { npcPortraitOutfits } from "@/libs/rendering/world3d/actorAppearance";
 import {
   RESERVED_CONTENT_IDS,
   reservedContentDeletionError,
@@ -40,6 +42,20 @@ describe("reserved content", () => {
     for (const id of [...Object.values(TD_SFX), ...Object.values(CS_SFX)]) {
       expect(reservedContentDeletionError("asset", id)).toContain("reserved content");
     }
+  });
+
+  it("keeps the models and identifying clothing used by NPC portraits", () => {
+    const designs = new Set(RESERVED_CONTENT_IDS.asset);
+    for (const { appearance } of [...npcPortraitOutfits, ...sharedNpcPortraits])
+      for (const { profile } of appearance.layers)
+        expect(designs.has(profile), profile).toBe(true);
+    for (const { itemId, profile } of sharedNpcPortraits) {
+      expect(reservedContentDeletionError("item", itemId)).toBeString();
+      expect(reservedContentDeletionError("asset", profile)).toBeString();
+    }
+    expect(reservedContentDeletionError("asset", "IRON-RESONATOR ")).toBeString();
+    expect(reservedContentDeletionError("item", "iron-resonator")).toBeNull();
+    expect(reservedContentDeletionError("item", "foundry-work-apron-copy")).toBeNull();
   });
 
   it("keeps tutorial and Sage Mode jutsu reserved", () => {

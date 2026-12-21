@@ -1,21 +1,41 @@
 import {
+  Matrix4,
   type MeshStandardMaterial,
   NoColorSpace,
   RepeatWrapping,
   type Scene,
+  ShaderChunk,
   type Texture,
 } from "three";
-import type { createFoundationShade } from "@/libs/rendering/world3d/foundationShade";
+import type { FoundationShade } from "@/libs/rendering/world3d/foundationShade";
+import {
+  iceFunctions,
+  iceLight,
+  iceProjection,
+  iceSurface,
+  iceVertex,
+} from "@/libs/rendering/world3d/ice";
 import { acquireModelTexture } from "@/libs/rendering/world3d/modelTextures";
 import reference from "@/libs/rendering/world3d/terrainSurface.json";
 import { WORLD_HEX_RADIUS } from "@/libs/sector-map/footing";
+
+/** Linear colour target and world-to-biased-projective-UV transform for the active lake. */
+export type WorldIceReflection = {
+  texture: Texture;
+  matrix: Matrix4;
+  height: number;
+  opacity: number;
+};
 
 const surfaces = new WeakMap<Scene, SurfaceState>();
 
 /** Load one shared numerical grain on demand; plain colours remain a usable fallback. */
 export const createWorldTerrainSurface = (options: {
   scene: Scene;
+  high?: () => boolean;
   detailed?: () => boolean;
+  contacts?: () => boolean;
+  reflection?: () => WorldIceReflection | undefined;
   signal: AbortSignal;
   invalidate: () => void;
   onError: (error: unknown) => void;
@@ -27,7 +47,10 @@ export const createWorldTerrainSurface = (options: {
     retryAt = 0;
   const state: SurfaceState = {
     texture: null,
+    high: options.high,
     detailed: options.detailed,
+    contacts: options.contacts,
+    reflection: options.reflection,
     load: () => {
       if (disposed || lease || pending || performance.now() < retryAt) return;
       const held = acquireModelTexture(reference);
@@ -75,90 +98,315 @@ export const configureWorldTerrainSurface = (
   material: MeshStandardMaterial,
   {
     roads = false,
+    ice = false,
     shade,
-  }: { roads?: boolean; shade?: ReturnType<typeof createFoundationShade> } = {},
+  }: {
+    roads?: boolean | "winter";
+    ice?: boolean;
+    shade?: FoundationShade;
+  } = {},
 ) => {
   const before = material.onBeforeCompile,
     key = material.customProgramCacheKey();
+  const foundationShade = { value: shade && !shade.sceneryOnly ? shade.texture : null };
   const uniforms = {
     ...bindWorldGrain(material),
     ...(shade && {
-      foundationShade: { value: shade.texture },
+      foundationShade,
       foundationBounds: { value: shade.bounds },
+      foundationLight: shade.light,
+      foundationWinter: shade.winterLight,
     }),
   };
+  if (shade?.sceneryOnly) {
+    const render = material.onBeforeRender;
+    material.onBeforeRender = (renderer, scene, camera, geometry, object, group) => {
+      render.call(material, renderer, scene, camera, geometry, object, group);
+      foundationShade.value = uniforms.worldGroundContacts.value
+        ? shade.contactTexture()
+        : null;
+      uniforms.worldGroundContacts.value = !!foundationShade.value;
+    };
+  }
   material.onBeforeCompile = (shader, renderer) => {
     before.call(material, shader, renderer);
     Object.assign(shader.uniforms, uniforms);
     shader.vertexShader = `varying vec3 vTerrainSurface;
-        ${roads ? "attribute float paving; varying float vPaving;" : "attribute float bank; attribute vec4 transition; varying vec2 vBank; varying vec4 vTransition;"}
+        ${roads ? "attribute float paving; varying float vPaving;" : "attribute float bank; attribute vec4 transition; varying vec3 vBank; varying vec4 vTransition;"}
         ${shade ? "uniform vec4 foundationBounds; varying vec2 vFoundationUv;" : ""}
         ${shader.vertexShader}`.replace(
       "#include <worldpos_vertex>",
       `#include <worldpos_vertex>
-       ${roads ? "vPaving = paving;" : "vTransition = transition; vBank = vec2(bank, transformed.y);"}
+       ${roads ? "vPaving = paving;" : "vTransition = transition; vBank = vec3(bank, transformed.y, dot(transformed.xz, vec2(-normal.z, normal.x)) / max(0.001, length(normal.xz)));"}
        ${shade ? "vFoundationUv = (transformed.xz - foundationBounds.xy) * foundationBounds.zw;" : ""}
        vTerrainSurface = vec3((modelMatrix * vec4(transformed, 1.0)).xz, abs(normal.y));`,
     );
     shader.fragmentShader = `
       varying vec3 vTerrainSurface;
-      uniform sampler2D worldTerrainSurface;
-      uniform float worldTerrainDetail;
-      uniform bool worldSurfaceClose;
-      ${roads ? "varying float vPaving;" : "varying vec2 vBank; varying vec4 vTransition;"}
-      ${shade ? "uniform sampler2D foundationShade; varying vec2 vFoundationUv;" : ""}
+      ${worldGrainUniforms}
+      uniform bool worldHigh;
+      ${roads ? "varying float vPaving;" : "varying vec3 vBank; varying vec4 vTransition;"}
+      ${shade ? "uniform sampler2D foundationShade; uniform float foundationLight; uniform float foundationWinter; varying vec2 vFoundationUv;" : ""}
       ${roads ? "" : bankFunctions}
-      ${shader.fragmentShader}`
-      .replace(
-        "#include <map_fragment>",
-        `#include <map_fragment>
+      ${shader.fragmentShader}`.replace(
+      "#include <color_fragment>",
+      `#include <color_fragment>
+       ${roads ? "vec2 pavingSlope = vec2(0.0);" : "vec3 terrainSlope = vec3(0.0); vec2 groundResponse = vec2(0.0); float groundAccent = 0.0;"}
+       ${ice ? "if (vIceCell.z < 0.5) {" : ""}
        if (worldTerrainDetail > 0.0 && vTerrainSurface.z > 0.8) {
          float grain = texture2D(worldTerrainSurface, vTerrainSurface.xy / 8.0).r;
          diffuseColor.rgb *= 0.76 + grain * 0.48;
          if (worldSurfaceClose) {
            vec2 ground = vTerrainSurface.xy;
-           ${roads ? pavingDetail : meadowDetail}
+           ${roads ? pavingDetail(roads === "winter") : meadowDetail}
          }
-       }`,
-      )
-      .replace(
-        "#include <color_fragment>",
-        `#include <color_fragment>
+       }
        ${roads ? "" : bankDetail}
-       ${shade ? "diffuseColor.rgb *= 1.0 - texture2D(foundationShade, vFoundationUv).r;" : ""}`,
+       ${ice ? "}" : ""}
+       ${
+         shade
+           ? `
+        if (${foundationCondition(roads)}) {
+          vec2 foundation = texture2D(foundationShade, vFoundationUv).rg;
+          ${groundContact(roads, ice)}
+          if (worldSurfaceClose ${ice ? "&& vIceCell.z < 0.5" : ""} && foundationLight > 0.0) {
+            // A snow cap still catches warm light at the waterline. Leave the
+            // vertical stone face cool, and let dark joints absorb the spill.
+            float snow = foundationWinter * step(0.8,vTerrainSurface.z) * smoothstep(0.18,0.54,diffuseColor.b);
+            ${roads ? "" : "foundation.g *= mix(0.14 + 0.46 * snow, 1.0, smoothstep(0.0, 0.36, vBank.x));"}
+            vec3 bounce = min(vec3(1.0), 0.285 + 1.24 * diffuseColor.rgb);
+            vec3 paper = mix(vec3(0.51,0.167,0.028), vec3(0.88,0.34,0.04), snow);
+            totalEmissiveRadiance += paper * bounce * foundation.g * foundationLight;
+          }
+        }`
+           : ""
+       }`,
+    );
+    shader.fragmentShader = shader.fragmentShader
+      .replace(
+        "#include <clipping_planes_fragment>",
+        `${terrainShadowFootprint}\n#include <clipping_planes_fragment>`,
+      )
+      .replace("#include <lights_fragment_begin>", terrainLighting);
+    if (roads) {
+      shader.fragmentShader = shader.fragmentShader.replace(
+        "#include <normal_fragment_maps>",
+        `#include <normal_fragment_maps>
+         if (worldSurfaceClose && worldTerrainDetail > 0.0 && vPaving > 0.5) {
+           normal = normalize(normal + mat3(viewMatrix) * vec3(pavingSlope.x, 0.0, pavingSlope.y));
+         }`,
       );
+    } else {
+      shader.fragmentShader = shader.fragmentShader.replace(
+        "#include <normal_fragment_maps>",
+        `#include <normal_fragment_maps>
+         if (worldSurfaceClose) {
+           normal = normalize(normal + mat3(viewMatrix) * terrainSlope);
+         }`,
+      );
+      shader.fragmentShader = shader.fragmentShader.replace(
+        "#include <lights_fragment_end>",
+        `#include <lights_fragment_end>
+         #if NUM_DIR_LIGHTS > 0
+           if (worldSurfaceClose && groundResponse.x + groundResponse.y > 0.0) {
+             // Grass catches gold along the sunlit swath. Sand reflects the
+             // cooler sky in shadow. Preserve the actual sun and cloud masks.
+             float day = smoothstep(1.1,4.0,directionalLights[0].color.r);
+             vec2 cover = groundResponse * day * smoothstep(0.02,0.38,vBank.x);
+             reflectedLight.directDiffuse *= 1.0 + vec3(0.64,0.28,-0.04) * cover.x
+                                                + vec3(0.16,-0.015,-0.13) * cover.y;
+             vec3 sky = reflectedLight.indirectDiffuse;
+             reflectedLight.indirectDiffuse += sky.g * vec3(0.25,0.18,0.035) * cover.x
+                                               + sky * vec3(-0.11,-0.23,0.29) * cover.y;
+             if (worldHigh) {
+               // Only sunlit ground catches gold on leaf tips and windblown ridges.
+               // Cool light from the sky still reaches the hollows under the canopy.
+               reflectedLight.directDiffuse *= 1.0 + groundAccent *
+                 (vec3(0.98,0.90,0.30) * cover.x + vec3(0.59,1.1,0.55) * cover.y);
+               reflectedLight.indirectDiffuse += sky.g * vec3(-0.08,0.06,0.16) * cover.x
+                                                + sky * vec3(-0.17,0.02,0.14) * cover.y;
+             }
+           }
+         #endif`,
+      );
+    }
   };
   material.customProgramCacheKey = () =>
-    `${key}/world-terrain-surface-v2/${roads}/${!!shade}`;
+    `${key}/world-terrain-surface-v5/${roads}/${!!shade}`;
+  if (ice) configureWorldIceMaterial(material, "sheet");
 };
 
+/** Share one static lake treatment between frozen water and walkable ice sheets. */
+export const configureWorldIceMaterial = (
+  material: MeshStandardMaterial,
+  kind: "sheet" | "mixed" | "frozen" = "frozen",
+) => {
+  const before = material.onBeforeCompile,
+    key = material.customProgramCacheKey();
+  const uniforms = {
+    ...(kind === "frozen" && bindWorldGrain(material)),
+    worldIceOpacity: { value: 0 },
+    worldIceReflection: { value: null as Texture | null },
+    worldIceMatrix: { value: new Matrix4() },
+    worldIceHeight: { value: 0 },
+  };
+  const render = material.onBeforeRender;
+  material.onBeforeRender = (renderer, scene, camera, geometry, object, group) => {
+    render.call(material, renderer, scene, camera, geometry, object, group);
+    const reflection = surfaces.get(scene)?.reflection?.();
+    uniforms.worldIceOpacity.value = reflection?.opacity ?? 0;
+    uniforms.worldIceReflection.value = reflection?.texture ?? null;
+    if (reflection) {
+      uniforms.worldIceMatrix.value.copy(reflection.matrix);
+      uniforms.worldIceHeight.value = reflection.height;
+    }
+  };
+  material.onBeforeCompile = (shader, renderer) => {
+    before.call(material, shader, renderer);
+    Object.assign(shader.uniforms, uniforms);
+    shader.vertexShader = `${iceVertex}\n${shader.vertexShader}`.replace(
+      "#include <worldpos_vertex>",
+      `#include <worldpos_vertex>\n${iceProjection}`,
+    );
+    const grain = kind === "frozen" ? worldGrainUniforms : "";
+    const stones = kind === "sheet" ? "" : `uniform bool worldHigh;\n${bankFunctions}`;
+    shader.fragmentShader = `${grain}\n${stones}\n${shader.fragmentShader}`
+      .replace("void main() {", `${iceFunctions}\nvoid main() {`)
+      .replace(
+        "#include <roughnessmap_fragment>",
+        `#include <roughnessmap_fragment>\n${iceSurface(kind)}`,
+      )
+      .replace("#include <opaque_fragment>", `${iceLight}\n#include <opaque_fragment>`);
+  };
+  material.customProgramCacheKey = () => `${key}/world-ice/${kind}`;
+};
+
+export const worldGrainUniforms = `
+      uniform sampler2D worldTerrainSurface;
+      uniform float worldTerrainDetail;
+      uniform bool worldSurfaceClose;
+      uniform bool worldGroundContacts;
+`;
+
 type SurfaceState = {
+  high?: () => boolean;
   detailed?: () => boolean;
+  contacts?: () => boolean;
+  reflection?: () => WorldIceReflection | undefined;
   texture: Texture | null;
   load: () => void;
 };
 
+// A grazing pixel spans many shadow texels. Measure the directional light's
+// footprint before clipping or worn paving can discard neighbouring fragments.
+const terrainShadowFootprint = `
+  #if defined(USE_SHADOWMAP) && NUM_DIR_LIGHT_SHADOWS > 0
+    float terrainShadowRadius = 0.;
+    if (worldHigh && !isOrthographic) {
+      vec2 texels = fwidth(vDirectionalShadowCoord[0].xy) * directionalLightShadows[0].shadowMapSize;
+      // Keep the existing PCF taps inside the shadow camera's three-texel guard band.
+      terrainShadowRadius = min(2.5, 0.45 * length(texels));
+    }
+  #endif`;
+
+const terrainLighting = ShaderChunk.lights_fragment_begin.replace(
+  "directionalLightShadow.shadowRadius",
+  "max(directionalLightShadow.shadowRadius, terrainShadowRadius)",
+);
+
+// A winter verge shares ground contact with the snow beside it, even in daylight.
+const foundationCondition = (roads: boolean | "winter") => {
+  if (!roads)
+    return "worldGroundContacts || (worldSurfaceClose && foundationLight > 0.0)";
+  if (roads === "winter")
+    return "worldSurfaceClose && ((foundationLight > 0.0 && vPaving > 0.5) || (worldGroundContacts && vPaving > 1.0))";
+  return "worldSurfaceClose && foundationLight > 0.0 && vPaving > 0.5";
+};
+
+const groundContact = (roads: boolean | "winter", ice: boolean) => {
+  if (roads === true) return "";
+  const contact = "vec3(1.0,0.93,0.76) * foundation.r";
+  if (roads === "winter")
+    return `if (worldGroundContacts) diffuseColor.rgb *= 1.0 - ${contact} * smoothstep(1.0,1.7,vPaving);`;
+  return `if (worldGroundContacts && vTerrainSurface.z > 0.8 ${ice ? "&& vIceCell.z < 0.5" : ""})
+            diffuseColor.rgb *= 1.0 - ${contact};`;
+};
+
+// Snow drifts cross the boundary between the paving and the ground.
+// Both materials sample the same fields at the same world coordinates.
+const groundSamples = `
+ // The packed grain averages 0.435. Broad colour changes and smaller broken
+ // marks use different scales and directions so a stamp never follows a hex.
+ float field = texture2D(worldTerrainSurface, ground / 26.0 + (grain - 0.435) * 0.029).r;
+ float flecks = texture2D(worldTerrainSurface, mat2(0.8, -0.6, 0.6, 0.8) * ground / 1.65).r;
+ float footprint = max(length(dFdx(ground)),length(dFdy(ground)));
+ float closeGround = 1.0 - smoothstep(0.016, 0.088, footprint);
+ float detail = (flecks - 0.435) * closeGround;`;
+const snowTint = `
+   // Soft ivory drifts collect above rough pockets of compact blue snow.
+   float drift = smoothstep(0.32,0.61,field + (grain - 0.435) * 0.76 + detail * 0.29);
+   float frost = smoothstep(0.50, 0.71, flecks + grain * 0.13) * closeGround;
+   vec3 snowTone = mix(vec3(0.71,0.82,1.02),vec3(1.23,1.10,1.04),drift);
+   snowTone *= 1.0 + 0.36 * detail + frost * 0.12;`;
+
 // Stagger the courses in world space so the seams continue across cell boundaries.
 // Filter the bevel and fade the joints out as individual stones approach pixel size.
-const pavingDetail = `
+const pavingDetail = (winter: boolean) => `
  if (vPaving > 0.5) {
-   vec2 along = mat2(0.866, -0.5, 0.5, 0.866) * ground;
-   vec2 grid = along / vec2(0.66, 0.39) + (grain - 0.5) * vec2(0.13,0.08);
-   vec2 footprint = fwidth(grid);
-   grid.x += mod(floor(grid.y), 2.0) * 0.5;
+   mat2 direction = mat2(0.866, -0.5, 0.5, 0.866);
+   ${
+     winter
+       ? `${groundSamples}
+   float grit = flecks;`
+       : "float grit = texture2D(worldTerrainSurface, ground / 1.48).r;"
+   }
+   vec2 grid = (direction * ground) / vec2(0.66, 0.39)
+             + (grain - 0.5) * vec2(0.16,0.10) + (grit - 0.5) * vec2(0.056,0.044);
+   // Derive the footprint before each course offsets its joints.
+   vec2 pavingFootprint = fwidth(grid);
+   float course = floor(grid.y);
+   grid.x = grid.x * (0.87 + 0.26 * fract(course * 0.584)) + fract(course * 0.445);
    vec3 seed = fract(floor(grid).xyx * vec3(0.1031, 0.1030, 0.0973));
    seed += dot(seed, seed.yzx + 33.33);
    float stone = fract((seed.x + seed.y) * seed.z);
-   vec2 edge = abs(fract(grid) - 0.5);
-   vec2 rim = (0.50 - edge) * vec2(0.66, 0.39);
-   float joint = min(rim.x, rim.y) - max(edge.x + edge.y - 0.91, 0.0) * 0.16;
-   float aa = max(0.002, 0.35 * max(footprint.x, footprint.y));
-   float grout = smoothstep(0.007 - aa, 0.007 + aa, joint);
-   float lip = 1.0 - smoothstep(0.012, 0.026 + aa, joint);
-   float closeUp = 1.0 - smoothstep(0.10,0.36,max(footprint.x, footprint.y));
-   vec3 colour = mix(vec3(0.54,0.49,0.38),vec3(0.85 + 0.23 * stone + lip * 0.09),grout);
+   vec2 centre = fract(grid) - 0.5;
+   vec2 rim = (0.50 - abs(centre)) * vec2(0.66, 0.39);
+   float radius = 0.022 + 0.031 * stone;
+   float joint = max(min(rim.x,rim.y),radius) - length(max(vec2(0.0), radius-rim));
+   float aa = max(0.002, 0.35 * max(pavingFootprint.x, pavingFootprint.y));
+   float grout = smoothstep(0.010 - aa, 0.010 + aa, joint);
+   float lip = 1.0 - smoothstep(0.014, 0.036 + aa, joint);
+   float closeUp = 1.0 - smoothstep(0.10,0.36,max(pavingFootprint.x, pavingFootprint.y));
+   // Return the bevel's slope to world axes, so the sunny edge follows
+   // the moving key and a lantern can light a different face at night.
+   float axis = smoothstep(-0.02,0.02,rim.x-rim.y);
+   pavingSlope = (sign(centre) * vec2(1.0-axis,axis)) * direction * (grout*lip*closeUp*0.52);
+   float mineral = (0.62 + 0.37 * stone + lip * 0.12) * (0.79 + 0.42 * grit);
+   vec3 colour = mix(vec3(0.28,0.25,0.21),vec3(mineral),grout);
+   ${winter ? snowyVerge : wornVerge}
    diffuseColor.rgb *= mix(vec3(0.96), colour, closeUp);
  }`;
+
+// Compacted snow collects in the joints and drifts across the outer stones.
+// Flatten the bevel where the snow covers it, keeping the lane opaque.
+const snowyVerge = `
+   float edge = vPaving - 1.0;
+   ${snowTint}
+   float deposit = (grain - 0.435) * 1.46 + detail * 1.21 + (stone - 0.5) * 0.25 + (field - .435) * .52;
+   float powder = smoothstep(0.20, 0.75, edge + deposit + (1.0 - grout) * 0.37);
+   powder = max(powder, smoothstep(0.60, 0.96, edge));
+   colour = mix(colour, snowTone, powder);
+   pavingSlope *= 1.0 - powder;`;
+
+const wornVerge = `
+   // The outer 18 cm carry a continuous weight across paving joints.
+   // Worn edges vary with the actual stone, even through a junction.
+   float wear = vPaving - 1.0 + (grain - 0.5) * 0.97 + (stone - 0.5) * 0.29;
+   float soil = smoothstep(0.25, 0.91, wear);
+   // Reveal the ground in chipped joints, fading before subpixel detail.
+   if ((wear + 0.19 * (1.0 - grout)) * closeUp > 0.92) discard;
+   colour *= mix(vec3(1.0), vec3(0.68,0.57,0.45), soil);
+   colour *= 1.0 - (1.0 - grout) * soil * 0.51;`;
 
 // Scatter two sizes of faceted pebbles in world space and fade them below pixel size.
 const bankFunctions = `
@@ -168,13 +416,11 @@ vec3 bankSeed(vec2 cell) {
   return fract((p.xxy + p.yzz) * p.zyx);
 }
 
-vec3 beachPebbles(vec3 base, vec2 st, float abundance) {
-  vec2 grid = mat2(0.8, -0.6, 0.6, 0.8) * st;
+vec3 groundPebbles(vec3 base, vec2 grid, float abundance, float aa) {
   vec3 pick = bankSeed(floor(grid));
   vec2 p = fract(grid) - 0.5 + (pick.xy - 0.5) * 0.46;
   p.y = p.y * 1.35 + (pick.z - 0.5) * p.x;
   vec2 f = abs(p);
-  float aa = max(0.012, 0.5 * max(fwidth(grid.x), fwidth(grid.y)));
   float mask = smoothstep(pick.x, pick.x + 0.12, abundance) * (1.0 - smoothstep(0.12, 0.52, aa));
   float radius = 0.09 + 0.14 * pick.y;
   float d = max(max(f.x, f.y), 0.72 * f.x + 0.76 * f.y) - radius;
@@ -184,6 +430,12 @@ vec3 beachPebbles(vec3 base, vec2 st, float abundance) {
   vec3 tint = mix(vec3(0.21, 0.165, 0.103), vec3(0.57, 0.47, 0.31), pick.z);
   tint *= 0.68 + light * 0.59;
   return mix(base * (1.0 - contact * 0.45 * mask), tint, stone * mask);
+}
+
+vec3 beachPebbles(vec3 base, vec2 st, float abundance) {
+  vec2 grid = mat2(0.8, -0.6, 0.6, 0.8) * st;
+  float aa = max(0.012, 0.5 * max(fwidth(grid.x), fwidth(grid.y)));
+  return groundPebbles(base, grid, abundance, aa);
 }`;
 
 // The transition tint is premultiplied. Keep the blend narrow and break it up with the scene grain.
@@ -193,6 +445,7 @@ const bankDetail = `
    float fade = 1.0 - smoothstep(0.8, 1.0, vTransition.a);
    float t = smoothstep(0.54, 1.0, vTransition.a + (mottling - 0.5) * 0.42 * fade);
    diffuseColor.rgb = mix(diffuseColor.rgb, vTransition.rgb / vTransition.a * (0.84 + 0.32 * mottling), t);
+   groundResponse *= 1.0 - t;
  }
  if (vBank.x < 0.43 || vTerrainSurface.z < 0.1) {
    vec2 point = vTerrainSurface.xy;
@@ -204,29 +457,145 @@ const bankDetail = `
    }
    if (vTerrainSurface.z < 0.1) {
      // Stagger the strata along the exposed wall and darken the waterline.
-     vec2 rock = vec2(dot(point, vec2(1.0, 0.07)), height * 1.65);
+     vec2 rock = vec2(vBank.z, height * 1.65);
      float vein = worldTerrainDetail > 0.0 ? texture2D(worldTerrainSurface, rock / 2.1).r : 0.5;
      float stratum = height * 5.4 + (noise - 0.5) * 0.72 + vein * 0.53;
-     vec2 seam = vec2(rock.x * 2.7 + floor(stratum) * 1.71 + vein * 0.46, stratum);
+     bool exposed = worldSurfaceClose && vTransition.b > 0.99 && vTransition.a < 0.01;
+     bool detailedLedge = worldHigh && exposed && worldTerrainDetail > 0.0;
+     bool meadow = detailedLedge && diffuseColor.g > diffuseColor.r * 1.05 &&
+                   diffuseColor.g > diffuseColor.b * 1.3;
+     bool sandstone = detailedLedge && diffuseColor.r > diffuseColor.g * 1.04 && diffuseColor.b < 0.44;
+     bool ledgeRock = meadow || sandstone;
+     // Strata descend from the exposed shelf. The joints lean with the grain,
+     // leaving larger blocks of rock beneath the broken turf.
+     vec2 seam;
+     if (ledgeRock) {
+       stratum = 0.88 - vTransition.r * 11.6 + (noise - 0.435) * 0.72 + (vein - 0.435) * 0.32;
+       // Vary the widths within each course without moving a joint along
+       // the height of the block as the rock grain changes.
+       float run = abs(fract(rock.x * 0.61 + floor(stratum) * 0.32) - 0.5);
+       float tilt = (noise - 0.435) * 0.57 + vTransition.r * 0.84;
+       float stretch = 0.49 * (smoothstep(0.0,0.5,run) - 0.5);
+       seam = vec2(rock.x * 2.29 + floor(stratum) * 0.67 + stretch + tilt, stratum);
+     } else {
+       seam = vec2(rock.x * 2.7 + floor(stratum) * 1.71 + vein * 0.46, stratum);
+     }
      vec3 stone = bankSeed(floor(seam));
      vec2 border = 0.5 - abs(fract(seam) - 0.5);
-     float joint = smoothstep(0.0, 0.078, min(border.x, border.y));
+     float aa = max(0.012, fwidth(rock.x) * 1.35);
+     float joint = smoothstep(0.025 - aa, 0.074 + aa, min(border.x, border.y));
+     joint = mix(joint, 0.86, smoothstep(0.08, 0.40, aa));
      vec3 shale = mix(vec3(0.107, 0.078, 0.047), vec3(0.31, 0.235, 0.14), stone.x * 0.37 + vein * 0.63);
      float wet = 1.0 - smoothstep(-0.19, -0.095, height + 0.075 * (noise - 0.5));
-     diffuseColor.rgb = mix(shale, vec3(0.066, 0.094, 0.072), wet * 0.58) * (0.76 + 0.24 * joint) * (0.84 + 0.32 * fleck);
+     vec3 stoneFace = shale * (0.71 + 0.29 * joint) * (0.84 + 0.32 * fleck);
+     if (exposed) {
+       // Ground tints are stored only on horizontal faces. An exposed step
+       // instead carries its owner's colour and depth to either end of the wall.
+       vec2 ledge = vTransition.rg * 2.55;
+       float closeWall = 1.0 - smoothstep(0.08,0.43,aa);
+       float detail = worldTerrainDetail * (1.0 - smoothstep(0.026,0.091,aa));
+       float ragged = 0.19 * (noise - 0.435) + 0.10 * (fleck - 0.435);
+       float below = ledge.x - (ragged + detail * (0.045 * fleck - 0.01)) * closeWall;
+       if (ledgeRock) {
+         float notch = 1.0 - smoothstep(0.0,0.12 + aa,border.x);
+         below = mix(below, ledge.x - 0.48 * ragged + 0.026 + 0.023 * notch + 0.049 * (stone.z - 0.50),detail);
+       }
+       // Coarse mats of grass and moss descend the exposed face of the
+       // step. Keep their shape fixed to the rock as the camera moves.
+       float moss = 0.0;
+       float tips = 0.0;
+       if (meadow && detail > 0.0) {
+         moss = detail * smoothstep(0.30,0.57,noise + (vein - 0.435) * 0.74);
+         float row = rock.x * 17.6 + ledge.x * (noise - 0.38) * 28.0 + 1.75 * fleck;
+         float taper = 1.0 - smoothstep(0.0,0.49,abs(fract(row) - 0.5));
+         float tuft = smoothstep(0.26,0.55,fleck + 0.52 * (noise - 0.435));
+         tips = taper * moss * tuft * (1.0 - smoothstep(0.009,0.04,aa));
+         below -= moss * (0.004 + 0.017 * tuft) + 0.012 * tips;
+       }
+       // Pockets of dry sand spill farther down the face between exposed stones.
+       if (sandstone && detail > 0.0) {
+         float spill = smoothstep(0.29,0.61,noise + (vein - 0.435) * 0.41);
+         below += detail * (0.081 * (fleck - 0.435) - spill * (0.041 + 0.038 * stone.z) + 0.012);
+       }
+       float cap = 1.0 - smoothstep(0.024,0.064,below);
+       float lip = 1.0 - smoothstep(0.0,0.042,abs(below - 0.054));
+       float contact = 1.0 - smoothstep(0.0,0.15,ledge.y);
+       vec3 soil = diffuseColor.rgb;
+       float sand = smoothstep(0.0,0.09,soil.r-soil.g);
+       float frost = smoothstep(0.34,0.59,soil.b);
+       vec3 rockTint = mix(vec3(0.93,0.97,1.06),vec3(1.38,1.10,1.02),sand);
+       rockTint = mix(rockTint,vec3(0.70,0.96,1.72),frost);
+       stoneFace *= rockTint * (1.0 - 0.40 * contact - 0.28 * lip * closeWall);
+       float crown = 0.89 + 0.40 * fleck;
+       float groove = (0.5 - fract(stratum)) * (1.0 - joint) * (0.76 - 0.95 * detail);
+       terrainSlope.y = (cap * 0.74 + groove) * closeWall;
+       if (detail > 0.0) {
+         // Chip the corners of the same stones that define the joints. Fade
+         // the smaller facets before the bevels fall below a pixel.
+         float corner = border.y + 1.7 * border.x + 0.26 * (stone.y - 0.5);
+         float chip = 1.0 - smoothstep(0.09,0.27,corner);
+         vec2 bevel = 1.0 - smoothstep(vec2(0.026),vec2(0.096,0.146) + 0.075 * stone.zy,border);
+         vec2 facet = (fract(seam) - 0.5) * (vec2(0.55,0.93) * bevel + 0.44 * chip);
+         facet += 0.23 * (stone.xy - 0.5);
+         facet *= detail * (1.0 - cap) * (0.25 + 0.75 * joint);
+         stoneFace *= 1.0 + detail * (0.35 * (stone.z - 0.5) - 0.085 * chip);
+         crown += detail * (0.38 * lip + 0.75 * (fleck - 0.435));
+         terrainSlope.y += facet.y * 1.57 + cap * detail * (0.18 - lip + noise);
+         // Follow the same wall tangent used to project vBank.z.
+         vec3 face = vNormal * mat3(viewMatrix);
+         if (ledgeRock) {
+           // Edge facets on either side of the joint catch opposite light.
+           float split = 1.0 - smoothstep(0.005,0.05 + aa,border.x);
+           float edge = 1.0 - smoothstep(0.0,0.054 + 0.036 * stone.z,ledge.x);
+           float block = (0.93 + 0.07 * joint) * (1.0 - 0.13 * split);
+           stoneFace *= mix(vec3(1.0), vec3(0.83,0.92,1.14) * block,detail);
+           stoneFace *= 1.0 + edge * 0.65 * detail;
+           facet.x = (facet.x + (fract(seam.x) - 0.5) * 0.34 * detail) * (1.0 - 0.15 * bevel.x);
+           terrainSlope.y += edge * (1.14 + 0.39 * stone.y) * detail;
+         }
+         terrainSlope.xz = vec2(-face.z,face.x) * facet.x;
+       }
+       if (meadow && detail > 0.0) {
+         stoneFace *= 1.0 + detail * (stone.y * 0.52 - 0.27);
+         float root = 1.0 - smoothstep(0.018,0.21,below + (0.5 - vein) * 0.51);
+         float cover = moss * root;
+         stoneFace *= vec3(1.0) - vec3(0.55,0.43,0.56) * cover;
+         stoneFace += vec3(0.022,0.036,0.005) * cover;
+         soil *= mix(vec3(1.0),vec3(0.46,0.49,0.38),moss * smoothstep(0.016,0.09,ledge.x));
+         crown += tips * 0.49;
+       }
+       stoneFace = mix(stoneFace,soil * crown,cap * closeWall);
+     }
+     diffuseColor.rgb = mix(stoneFace, vec3(0.066, 0.094, 0.072), wet * 0.58);
    } else {
      float d = vBank.x * ${(WORLD_HEX_RADIUS * Math.sqrt(3)) / 2};
      float curve = d + 0.34 * (noise - 0.5) + 0.13 * (fleck - 0.5);
      float wet = 1.0 - smoothstep(0.08, 0.52, curve);
      float wash = 1.0 - smoothstep(0.02, 0.23, curve);
      vec3 base = diffuseColor.rgb;
-     float snow = smoothstep(0.36, 0.54, base.b);
-     vec3 sand = mix(vec3(0.486, 0.344, 0.185), vec3(0.41, 0.55, 0.56), snow);
+     float snow = smoothstep(0.32, 0.52, base.b);
+     vec3 sand = mix(vec3(0.486, 0.344, 0.185), vec3(0.36, 0.47, 0.63), snow);
      base = mix(base, sand, wet * 0.86);
      base *= 1.0 - wash * 0.32 + 0.32 * wet * (fleck - 0.5);
      float edge = 1.0 - smoothstep(0.014, 0.065, abs(d - 0.126 + (noise - 0.5) * 0.075));
      base += vec3(0.13, 0.102, 0.06) * edge;
-     if (worldSurfaceClose) {
+     if (snow > 0.0) {
+       float powder = smoothstep(0.025, 0.19, curve + 0.08 * (fleck - 0.5));
+       vec3 drift = vec3(0.68, 0.79, 0.90) * (0.85 + 0.3 * fleck);
+       base = mix(base, drift, powder * wet * snow);
+       if (worldSurfaceClose && vTerrainSurface.z < 0.99) {
+         // The same exposed stones run around all six orientations of the quay.
+         float block = vBank.z * 1.86 + (noise - 0.5) * 0.17;
+         float aa = max(0.006, fwidth(block) * 0.52);
+         float seam = abs(fract(block) - 0.5);
+         float gap = smoothstep(0.026 - aa, 0.056 + aa, seam);
+         float tone = bankSeed(vec2(floor(block + 0.5), 1.0)).x;
+         vec3 cap = mix(vec3(0.19,0.17,0.16), vec3(0.39,0.36,0.33), tone);
+         cap *= (0.58 + 0.42 * gap) * (0.86 + fleck * 0.28);
+         base = mix(base, cap, (1.0 - powder) * snow * (1.0 - smoothstep(0.08,0.37,aa)));
+       }
+     }
+     if (worldSurfaceClose && snow < 1.0) {
        float patchiness = (1.0 - smoothstep(0.05, 0.69, d)) * smoothstep(0.19, 0.66, noise) * (1.0 - snow);
        base = beachPebbles(base, point * 3.25, patchiness * 0.82);
        base = beachPebbles(base, point * 10.9, patchiness * 0.68);
@@ -236,11 +605,158 @@ const bankDetail = `
  }`;
 
 const meadowDetail = `
- float grass = smoothstep(0.025,0.13,diffuseColor.g - diffuseColor.r * 0.9);
- float speckle = texture2D(worldTerrainSurface, ground / 1.58).r - 0.5;
- float meadow = texture2D(worldTerrainSurface, ground / 23.0).r;
- vec3 tint = mix(vec3(0.70,0.83,0.93),vec3(1.13,1.04,0.84),smoothstep(0.22,0.76,meadow));
- diffuseColor.rgb *= mix(vec3(1.0), tint, grass) * (1.0 + speckle * 0.68);`;
+ ${groundSamples}
+ // Individual marks vanish once a pixel spans a few centimetres.
+ float fineGround = 1.0 - smoothstep(0.012,0.053,footprint);
+ float sun = smoothstep(0.28, 0.60, field + (grain - 0.435) * 0.48);
+ vec3 base = diffuseColor.rgb;
+ if (base.b > 0.40 && base.g > 0.42) {
+   ${snowTint}
+   diffuseColor.rgb *= snowTone;
+ } else if (base.r > base.g * 1.04 && base.b < 0.44) {
+   // Long ridges follow one world-space wind. A change in elevation
+   // breaks their phase without seams across a level plain.
+   vec2 wind = worldHigh ? vec2(0.036,0.99935) : vec2(0.39,0.921);
+   vec3 drift = worldHigh ? vec3(10.5,10.2,4.24) : vec3(17.5,13.0,7.5);
+   float phase = dot(vec3(dot(ground, wind), field, grain), drift);
+   phase += worldHigh ? detail * 0.52 + 4.4 * vBank.y : detail * 1.3;
+   float crest = sin(phase);
+   float strength = closeGround * smoothstep(0.27,0.62,grain + detail * 0.28);
+   if (worldHigh) {
+     sun = mix(sun, 0.61, 0.48);
+     // Keep the sheltered troughs broad and sharpen the sunlit crests.
+     strength = closeGround * (0.075 + strength * (0.94 - 0.54 * sun));
+     crest += 0.35 * (crest * crest - 0.5);
+     detail *= 0.48;
+   }
+   groundResponse.y = 0.70 + 0.30 * sun;
+   terrainSlope.xz = wind * (strength * cos(phase) * (0.16 + 0.08 * crest));
+   diffuseColor.rgb *= mix(vec3(0.79,0.54,0.48),vec3(1.36,1.18,0.98),sun);
+   diffuseColor.rgb *= 1.0 + detail * 0.64 + strength * (0.17 * crest + 0.1 * crest * crest - 0.05);
+   // A narrow line of wind-scoured sand catches light on broken crests.
+   float glint = smoothstep(0.59,0.73,flecks + crest * 0.067) * closeGround;
+   if (worldHigh) {
+     float ridge = 0.24 + 0.49 * smoothstep(0.19,0.7,grain + detail * 0.23 + crest * strength * 0.12);
+     diffuseColor.rgb *= vec3(1.05,0.93,0.84);
+     groundAccent = (ridge - 0.775 + 0.245 * strength * crest) * closeGround;
+   }
+   diffuseColor.rgb += vec3(0.183,0.132,0.084) * glint;
+   if (fineGround > 0.0) {
+     // Scattered stone chips show the dark edge and pale crown of each fleck.
+     vec2 grid = mat2(0.91, -0.41, 0.41, 0.91) * ground * 10.1;
+     vec3 seed = bankSeed(floor(grid));
+     vec2 chip = fract(grid) - 0.5 + (seed.xy - 0.5) * 0.49;
+     float aa = max(0.016, footprint * 4.7);
+     float shape = length(chip) + abs(dot(seed.xz - 0.5, chip));
+     float radius = 0.043 + 0.146 * seed.y;
+     float layer = 1.0 - smoothstep(radius - aa, radius + aa, shape);
+     float gravel = smoothstep(0.51, 0.77, grain + detail * 0.58 + (seed.z - 0.5) * 0.46);
+     float light = smoothstep(-aa,0.04+aa,chip.y + 0.4*chip.x);
+     vec3 grit = mix(vec3(0.41,0.30,0.26),vec3(1.37,1.42,1.56),light);
+     diffuseColor.rgb *= mix(vec3(1.0), grit, layer * gravel * fineGround);
+   }
+ } else if (base.g > base.r && base.g > base.b * 1.3) {
+   // Cool mossy hollows broken by warmer mats of straw and small leaf tips.
+   groundResponse.x = 0.45 + 0.55 * sun;
+   vec3 tint = mix(vec3(0.54,0.74,0.87),vec3(1.41,1.24,0.69),sun);
+   vec2 tuftUv = vec2(ground.x + 0.45 * ground.y, ground.y) * vec2(2.4,0.89);
+   float tufts = texture2D(worldTerrainSurface, tuftUv).r;
+   float moss = smoothstep(0.41,0.56,grain + detail * 0.6);
+   float blades = smoothstep(0.50,0.69,tufts + detail * 0.4) * closeGround;
+   if (worldHigh) {
+     float tips = smoothstep(0.31,0.59,grain + detail * 0.48 + (tufts - 0.435) * 0.34);
+     // Only some clusters of blades catch the full sun. Break the broad
+     // patches with the same grain that shapes the moss and leaf tips.
+     float glade = smoothstep(0.50,0.636,field + (grain - 0.435) * 0.48 + detail * 0.26);
+     groundAccent = (0.20 * tips + 1.18 * glade - 0.98) * closeGround;
+     tint *= 1.0 + closeGround * mix(vec3(-0.29,-0.11,0.02),vec3(0.02,0.02,-0.07),tips);
+   }
+   tint *= mix(vec3(0.92,0.93,0.97),vec3(1.18,1.11,0.96),moss);
+   diffuseColor.rgb *= tint * (1.0 + detail * 0.72 + blades * 0.55);
+   // Two-tone leaf strokes taper to a sunlit tip in the short grass.
+   if (fineGround > 0.0) {
+     vec2 spacing = worldHigh ? vec2(7.04,4.51) : vec2(10.2,6.4);
+     vec2 grid = mat2(0.96, -0.28, 0.28, 0.96) * ground * spacing;
+     vec3 seed = bankSeed(floor(grid));
+     vec2 leaf = fract(grid) - 0.5 + (seed.xy - 0.5) * 0.40;
+     leaf.x += leaf.y * (seed.z - 0.5) * 1.82;
+     float aa = max(0.015, footprint * 3.46);
+     float shape = abs(leaf.x) + 1.05 * leaf.y * leaf.y;
+     float mask;
+     float tips = smoothstep(-0.18,0.08,leaf.y);
+     float cover = smoothstep(0.37,0.64,grain + detail * 0.63 +
+       (tufts - 0.43) * 0.32 + (seed.y - 0.5) * 0.18);
+     vec3 straw;
+     if (worldHigh) {
+       // Pair each shoot with a shorter blade from the same root.
+       float offset = leaf.y + (seed.x - 0.5) * 0.18;
+       float side = abs(leaf.x + 0.147 + leaf.y * 0.29) + offset * offset * 1.14;
+       float fan = min(shape * 0.76,side + 0.009);
+       mask = 1.0 - smoothstep(0.026 - aa,0.064 + aa,fan);
+       straw = mix(vec3(0.18,0.43,0.36),vec3(2.73,2.12,1.34),tips);
+     } else {
+       mask = 1.0 - smoothstep(0.036 - aa, 0.069 + aa, shape);
+       straw = mix(vec3(0.39,0.47,0.34),vec3(3.83,2.57,1.73),tips);
+     }
+     diffuseColor.rgb *= mix(vec3(1.0), straw, cover * mask * fineGround);
+   }
+ } else {
+   diffuseColor.rgb *= 1.0 + detail * 0.43;
+ }
+ // Opposite hex sides share a projected axis. Test only the outward
+ // direction at this pixel so an interior triangle never acquires a rim.
+ if (worldHigh && closeGround > 0.0 && vTransition.b > vTransition.a + 0.002 && vTransition.b < 0.5) {
+   vec2 local = (vTransition.rg * 255.0 - 128.0) / 126.0;
+   vec3 axis = vec3(local.y,local.x + 0.5*local.y,local.x - 0.5*local.y);
+   int mask = int(vTransition.b * 255.0 + 0.5);
+   ivec3 bits = ivec3(axis.x > 0.0 ? 1 : 2,axis.y > 0.0 ? 4 : 32,axis.z > 0.0 ? 8 : 16);
+   float rubble = 0.0;
+   if (worldGroundContacts && vTransition.a > 0.002) {
+     // A low shelf catches less sky beside a taller neighbour. Keep the
+     // darkening on the lower hex and fade it into the ends of the step.
+     int feet = int(vTransition.a * 255.0 + 0.5);
+     vec3 walls = mix(vec3(0.0),abs(axis),notEqual(bits & ivec3(feet),ivec3(0)));
+     vec3 clear = abs(axis) - walls;
+     float end = 1.0 - smoothstep(0.88,1.0,max(clear.x,max(clear.y,clear.z)));
+     float reach = 0.16 + 0.11 * smoothstep(0.33,0.61,grain + detail * 0.58);
+     float occlusion = smoothstep(1.0 - reach,1.0,max(walls.x,max(walls.y,walls.z)));
+     rubble = end * closeGround * smoothstep(0.72,0.96,max(walls.x,max(walls.y,walls.z)));
+     diffuseColor.rgb *= 1.0 - vec3(0.61,0.53,0.41) * (occlusion * closeGround * end);
+   }
+   vec3 sides = mix(vec3(0.0),abs(axis),notEqual(bits & ivec3(mask),ivec3(0)));
+   float edge = max(sides.x,max(sides.y,sides.z));
+   if (edge > 0.73) {
+     float d = (1.0 - edge) * ${(WORLD_HEX_RADIUS * Math.sqrt(3)) / 2};
+     float broken = smoothstep(0.28,0.61,flecks + (grain - 0.435) * 0.67);
+     float width = 0.026 + 0.138 * broken;
+     // Taper at a shared level edge, even if its neighbour carries shore data.
+     vec3 level = abs(axis) - sides;
+     float end = 1.0 - smoothstep(0.96,1.0,max(level.x,max(level.y,level.z)));
+     float rim = end * closeGround * (1.0 - smoothstep(0.006,width + footprint,d));
+     // Erode the brighter rim in patches. Loose chips and exposed earth
+     // share the ground footprint so they fade before the bank is subpixel.
+     float shelf = end * closeGround * (1.0 - smoothstep(0.08,0.46,d));
+     float worn = shelf * (1.0 - broken);
+     rim *= 0.28 + 0.72 * broken;
+     vec3 earth = mix(vec3(0.18,0.108,0.048),vec3(0.36,0.185,0.065),groundResponse.y);
+     diffuseColor.rgb = mix(diffuseColor.rgb,earth,worn * mix(0.18,0.76,groundResponse.y));
+     rubble = max(rubble,shelf);
+     vec3 face = sign(axis) * smoothstep(edge-0.032,edge,sides);
+     vec2 outward = vec2(0.866*(face.y+face.z),face.x+0.5*(face.y-face.z));
+     // Sand rounds off the lip. Only direct sun catches its broken edge.
+     terrainSlope.xz += outward * (rim * mix(0.39,0.17,groundResponse.y));
+     diffuseColor.rgb *= 1.0 + rim * (0.39 + 0.74 * broken);
+     if (groundResponse.y > 0.0) {
+       float lip = 1.0 - smoothstep(0.0,0.024 + footprint,d);
+       groundAccent += rim * lip * (0.32 + broken * 1.27);
+     }
+   }
+   if (rubble > 0.0) {
+     vec2 grid = mat2(0.8,-0.6,0.6,0.8) * ground * 3.0;
+     vec3 gravel = groundPebbles(diffuseColor.rgb,grid,0.56 + 0.54 * (grain - 0.435),max(0.012,1.9 * footprint));
+     diffuseColor.rgb = mix(diffuseColor.rgb,gravel,rubble);
+   }
+ }`;
 
 /** Resolve the scene grain lazily so structures and ground share one texture. */
 export const bindWorldGrain = (material: MeshStandardMaterial) => {
@@ -249,11 +765,15 @@ export const bindWorldGrain = (material: MeshStandardMaterial) => {
     worldTerrainSurface: { value: null as Texture | null },
     worldTerrainDetail: { value: 0 },
     worldSurfaceClose: { value: false },
+    worldHigh: { value: false },
+    worldGroundContacts: { value: true },
   };
   material.onBeforeRender = (renderer, scene, camera, geometry, object, group) => {
     render.call(material, renderer, scene, camera, geometry, object, group);
     const state = surfaces.get(scene);
     state?.load();
+    uniforms.worldGroundContacts.value = state?.contacts?.() ?? true;
+    uniforms.worldHigh.value = state?.high?.() ?? false;
     uniforms.worldSurfaceClose.value = state?.detailed?.() ?? true;
     uniforms.worldTerrainSurface.value = state?.texture ?? null;
     uniforms.worldTerrainDetail.value = state?.texture ? 1 : 0;

@@ -160,6 +160,21 @@ it.each([
   },
 );
 
+it("uses the active skeleton's measured step distances for both sides of a gait blend", () => {
+  const lengths = { walk: 1.2, jog: 2.8, sprint: 3.2 };
+  for (const [speed, distance] of [
+    [1, 1.2],
+    [2.25, 2],
+    [4.425, 3],
+    [5, 3.2],
+  ] as const) {
+    expect(
+      characterWalkCycles(distance * 1.5, 1.5, 1, "male", travelStride(speed), lengths),
+    ).toBeCloseTo(1, 5);
+  }
+  expect(characterWalkCycles(1.54, 1)).toBe(1);
+});
+
 it("clears the sole only during a stride blend", () => {
   for (const gait of ["walk", "jog"] as const) {
     expect(strideBlendLift(gait, 0)).toBe(0);

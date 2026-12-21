@@ -91,7 +91,8 @@ export const renderCharacterThumbnail = async (
     let pixels: Uint8Array, depth: Uint8Array | undefined;
     if (sheet.fourTone) {
       const lease = acquireCharacterMedia(sheet.image, !!sheet.fourTone.original);
-      signal.addEventListener("abort", lease.release, { once: true });
+      const onAbort = () => lease.release("cancelQueued");
+      signal.addEventListener("abort", onAbort, { once: true });
       try {
         const source = await lease.resource;
         signal.throwIfAborted();
@@ -110,7 +111,7 @@ export const renderCharacterThumbnail = async (
         pixels = crop(color);
         depth = sheet.fourTone.original ? undefined : crop(source.depth);
       } finally {
-        signal.removeEventListener("abort", lease.release);
+        signal.removeEventListener("abort", onAbort);
         lease.release();
       }
     } else {

@@ -1,4 +1,5 @@
 import {
+  type Camera,
   Group,
   MathUtils,
   Mesh,
@@ -16,6 +17,7 @@ import type {
   TravelSceneOptions,
   TravelSnapshot,
 } from "@/libs/rendering/scenes/travel";
+import { projectedHumanScale } from "@/libs/rendering/world3d/characterDetail";
 import {
   adjacentFooting,
   clipFooting,
@@ -245,13 +247,46 @@ export const createSectorWalker = (
   };
 };
 
+/** Projection at the subject's depth, including off-axis actors and the reflected view. */
+export const travelPixelsPerMetre = (
+  camera: Camera,
+  height: number,
+  point: { x: number; y: number; z: number },
+  upright = false,
+) => {
+  const scale = height * Math.abs(camera.projectionMatrix.elements[5]) * 0.5;
+  const m = camera.matrixWorldInverse.elements;
+  if (!(camera instanceof PerspectiveCamera))
+    return upright ? scale * projectedHumanScale(Math.hypot(m[4], m[5])) : scale;
+  const depth = -(m[2] * point.x + m[6] * point.y + m[10] * point.z + m[14]);
+  // Retained objects behind the eye have no projected size. Keep their turn-around
+  // detail proportional to range so a distant street cannot request full meshes.
+  if (depth <= 0) {
+    const eye = camera.position;
+    return (
+      scale / Math.max(1, Math.hypot(eye.x - point.x, eye.y - point.y, eye.z - point.z))
+    );
+  }
+  const density = scale / Math.max(1, depth);
+  if (!upright) return density;
+  // A vertical step also changes depth. Include that perspective term for
+  // travellers at the edge of the screen without projecting their skinned mesh.
+  const x = m[0] * point.x + m[4] * point.y + m[8] * point.z + m[12];
+  const y = m[1] * point.x + m[5] * point.y + m[9] * point.z + m[13];
+  const slope = m[6] / depth;
+  return density * projectedHumanScale(Math.hypot(m[4] + x * slope, m[5] + y * slope));
+};
+
 /** Orbit a chase target without feeding obstruction corrections back into the user's preferred distance. */
 export const createChaseCamera = (
   canvas: HTMLCanvasElement,
   yaw: number,
   wake: () => void,
 ) => {
-  const camera = new PerspectiveCamera(49, 1, 0.06, 380);
+  const streetFov = 49;
+  const streetRadius = 6;
+  const streetHeight = 2 * Math.tan((streetFov * Math.PI) / 360);
+  const camera = new PerspectiveCamera(streetFov, 1, 0.06, 380);
   const boom = new PerspectiveCamera();
   const home = (heading: number) =>
     boom.position.set(5 * Math.sin(heading), 1.05, 5 * Math.cos(heading));
@@ -284,6 +319,23 @@ export const createChaseCamera = (
     camera,
     target: orbit.target,
     yaw: () => orbit.getAzimuthalAngle(),
+    // A substantial change in radius can carry the camera through a whole detail tier.
+    zoomingOut: () => orbit.getDistance() > reach * 1.25,
+    // Bound the final distance by going via the orbit target. Only actors close
+    // enough for a full silhouette at any heading can skip a temporary upgrade.
+    approachPixelsPerMetre: (
+      point: { x: number; y: number; z: number },
+      height: number,
+    ) => {
+      const requested = orbit.getDistance();
+      if (requested >= reach || requested > streetRadius) return 0;
+      const offset = Math.hypot(
+        point.x - orbit.target.x,
+        point.y - orbit.target.y,
+        point.z - orbit.target.z,
+      );
+      return height / (streetHeight * (requested + offset));
+    },
     rotate: (direction: number, seconds: number) =>
       orbit.rotateLeft(direction * seconds * 2.2),
     reset: (heading: number) => {
@@ -322,8 +374,8 @@ export const createChaseCamera = (
           : MathUtils.damp(reach, requested, 15, elapsed);
       // The same orbit opens into a high, flatter view. Keep the player at the
       // centre and use the same heading for picking and walking at every scale.
-      const overhead = MathUtils.smoothstep(reach, 6, 32);
-      const fov = 49 - 17 * overhead;
+      const overhead = MathUtils.smoothstep(reach, streetRadius, 32);
+      const fov = streetFov - 17 * overhead;
       const length = reach * (1 + 0.35 * overhead);
       const near = 0.06 + overhead;
       if (camera.aspect !== aspect || camera.fov !== fov) {

@@ -9,6 +9,7 @@ import {
   Mesh,
   MeshStandardMaterial,
   OrthographicCamera,
+  PointLight,
   Vector3,
 } from "three";
 import type { GLTF } from "three/addons/loaders/GLTFLoader.js";
@@ -100,6 +101,49 @@ describe("Silent Blade physical camp", () => {
       }
     },
   );
+  it("switches the campfire lighting independently of the loot and obstacle models", async () => {
+    const source = new Group(),
+      geometry = new BoxGeometry(),
+      material = new MeshStandardMaterial();
+    source.add(new Mesh(geometry, material));
+    const release = vi.fn();
+    const load = vi.spyOn(media, "acquireModelMedia").mockImplementation(() => ({
+      resource: Promise.resolve({ scene: source } as GLTF),
+      release,
+    }));
+    const batches = vi
+      .spyOn(scenery, "createWorldScenery")
+      .mockImplementation(async () => ({
+        container: new Group(),
+        lanterns: [],
+        trunks: createTreeTrunks(new Vector3()),
+        updateCulling: vi.fn(),
+        dispose: vi.fn(),
+        missingAssets: 0,
+      }));
+    const level = sbLevel(levelRef);
+    const camp = await createWorldSilentBladeCamp(level, new AbortController().signal);
+    try {
+      const fire = camp.container.children.find((part) => part instanceof PointLight);
+      expect(fire).toBeDefined();
+      camp.syncPouches([{ id: 0, x: 0, y: 0 }]);
+      const items = [...camp.container.children];
+      camp.setLocalLights(false);
+      expect(fire?.visible).toBeFalse();
+      camp.updateCulling(new OrthographicCamera(), new OrthographicCamera(), 20, 175);
+      camp.setLocalLights(true);
+      expect(fire?.visible).toBeTrue();
+      expect(
+        items.every((child, i) => camp.container.children[i] === child),
+      ).toBeTrue();
+      expect(batches).toHaveBeenCalledTimes(2);
+    } finally {
+      camp.dispose();
+      geometry.dispose();
+      material.dispose();
+    }
+    expect(release).toHaveBeenCalledTimes(load.mock.calls.length);
+  });
   it("rejects incomplete cover and releases the camp instead of presenting invisible blockers", async () => {
     const source = new Group(),
       geometry = new BoxGeometry(),
@@ -111,7 +155,7 @@ describe("Silent Blade physical camp", () => {
       resource: Promise.resolve({ scene: source } as GLTF),
       release,
     }));
-    vi.spyOn(scenery, "createWorldScenery").mockResolvedValue({
+    const sceneryLoads = vi.spyOn(scenery, "createWorldScenery").mockResolvedValue({
       container: new Group(),
       lanterns: [],
       trunks: createTreeTrunks(new Vector3()),
@@ -125,7 +169,7 @@ describe("Silent Blade physical camp", () => {
       ).rejects.toThrow("Camp scenery is unavailable");
       expect(load.mock.calls.length).toBeGreaterThan(0);
       expect(release).toHaveBeenCalledTimes(load.mock.calls.length);
-      expect(clearScenery).toHaveBeenCalledTimes(1);
+      expect(clearScenery).toHaveBeenCalledTimes(sceneryLoads.mock.calls.length);
     } finally {
       geometry.dispose();
       material.dispose();

@@ -1,5 +1,7 @@
 import { afterEach, expect, it, vi } from "bun:test";
 import {
+  BatchedMesh,
+  Box3,
   BoxGeometry,
   Group,
   LinearSRGBColorSpace,
@@ -13,6 +15,7 @@ import {
   Texture,
   Vector3,
 } from "three";
+import { createFoundationShade } from "@/libs/rendering/world3d/foundationShade";
 import { WORLD_MODEL_SHADOW_LAYER } from "@/libs/rendering/world3d/modelInstances";
 import * as media from "@/libs/rendering/world3d/modelMedia";
 import * as images from "@/libs/rendering/world3d/modelTextures";
@@ -311,6 +314,16 @@ it("fits one grid across a split pane and leaves the thin edges of the glass cle
   const glass = createWindowGeometry(panel, transform);
   const uv = glass.getAttribute("windowGrid");
   expect(panel.hasAttribute("windowGrid")).toBeFalse();
+  expect(panel.hasAttribute("roomTone")).toBeFalse();
+  const tone = glass.getAttribute("roomTone");
+  expect(tone.array.byteLength).toBe(uv.count);
+  expect(new Set(tone.array).size).toBe(1);
+  const adjacent = createWindowGeometry(
+    panel,
+    transform.clone().setPosition(0, 0, 1.5),
+  );
+  expect(adjacent.getAttribute("roomTone").getX(0)).not.toBe(tone.getX(0));
+  adjacent.dispose();
   expect(uv.getX(1)).toBeCloseTo(0.5, 2);
   expect(Math.abs(uv.getX(2) - uv.getX(0))).toBeCloseTo(1);
   expect(Math.abs(uv.getY(3) - uv.getY(0))).toBeCloseTo(1);
@@ -331,6 +344,7 @@ it("switches each window grid with its timber detail and shares the fitted glass
   material.name = "warm-window-glass";
   const glass = new BoxGeometry(0.82, 0.76, 0.04);
   const pane = new Mesh(glass, material);
+  pane.position.set(0, 1.5, 0.5);
   source.scene.add(pane);
   const far = source.scene.clone();
   far.name = "Distant";
@@ -347,17 +361,26 @@ it("switches each window grid with its timber detail and shares the fitted glass
     }) as ReturnType<typeof media.acquireModelMedia>["resource"],
     release: vi.fn(),
   });
+  const sites = [
+    site(false),
+    { ...site(false), point: { x: 22, y: 3, z: 4 }, yaw: Math.PI / 2 },
+  ];
+  const origin = new Vector3(80, 0, -80);
+  const shade = createFoundationShade(sites, origin);
+  if (!shade) throw new Error("Missing foundation light map");
   const result = await createWorldStructures(
-    [site(false), { ...site(false), point: { x: 22, y: 3, z: 4 }, yaw: Math.PI / 2 }],
+    sites,
     new AbortController().signal,
+    undefined,
+    shade,
   );
   try {
     result.container.updateMatrixWorld(true);
     const panes: Mesh[] = [];
     const toggle: { value: boolean }[] = [];
+    const patterns: unknown[] = [];
     result.container.traverse((part) => {
       if (!(part instanceof Mesh) || part.material.name !== material.name) return;
-      panes.push(part);
       const paint = part.material as MeshStandardMaterial;
       const shader = {
         uniforms: {} as Record<string, { value: boolean }>,
@@ -368,24 +391,69 @@ it("switches each window grid with its timber detail and shares the fitted glass
         shader as Parameters<typeof paint.onBeforeCompile>[0],
         {} as Parameters<typeof paint.onBeforeCompile>[1],
       );
+      patterns.push(shader.uniforms.latticePattern?.value);
+      if (part instanceof BatchedMesh) return;
+      panes.push(part);
       const flag = shader.uniforms.distantWindows;
       if (!flag) throw new Error("Missing window detail uniform");
       toggle.push(flag);
     });
+    const district = result.container.getObjectByName("distant-panes");
+    if (!(district instanceof BatchedMesh)) throw new Error("Missing district panes");
+    expect(district.visible).toBeFalse();
+    expect(patterns).toHaveLength(3);
+    expect(typeof patterns[0]).toBe("number");
+    expect(new Set(patterns).size).toBe(1);
     expect(panes).toHaveLength(2);
+    for (const [index, pane] of panes.entries()) {
+      const transform = new Matrix4();
+      district.getMatrixAt(index, transform);
+      transform.elements.forEach((value, i) =>
+        expect(value).toBeCloseTo(pane.matrixWorld.elements[i] ?? Infinity, 4),
+      );
+    }
     const fitted = panes[0]?.geometry;
     expect(fitted).toBe(panes[1]?.geometry);
     expect(fitted?.index?.count).toBe(glass.index?.count);
     expect(glass.hasAttribute("windowGrid")).toBeFalse();
     expect(toggle.map((t) => t.value)).toEqual([false, false]);
+    const { data, width, height } = shade.texture.image;
+    if (!data) throw new Error("Missing foundation pixels");
+    const energy = (x: number, z: number) => {
+      const i = Math.floor((x - shade.bounds.x) * shade.bounds.z * width);
+      const j = Math.floor((z - shade.bounds.y) * shade.bounds.w * height);
+      return data[(j * width + i) * 2 + 1];
+    };
+    expect(shade.origin).toBe(origin);
+    expect(energy(2, 3.7)).toBeGreaterThan(180);
+    expect(energy(21.7, 4)).toBeGreaterThan(170);
+    expect(energy(12, 4)).toBe(0);
+    expect(shade.light.value).toBe(0);
     result.updateDetail((p) => (p.x < 12 ? 10 : 200), 1);
+    expect(shade.light.value).toBe(1);
+    expect(district.visible).toBeTrue();
+    expect(district.getVisibleAt(0)).toBeTrue();
+    expect(district.getVisibleAt(1)).toBeFalse();
+    expect(panes.map((p) => p.visible)).toEqual([false, true]);
     expect(toggle.map((t) => t.value)).toEqual([true, false]);
-    result.updateDetail(() => 165);
+    const rise = new Box3().setFromObject(result.container).getSize(new Vector3()).y;
+    result.updateDetail(() => 225 / rise);
+    expect(shade.light.value).toBe(0);
     expect(toggle.map((t) => t.value)).toEqual([true, false]);
-    result.updateDetail(() => 200);
+    result.updateDetail((p) => (p.x < 12 ? 10 : 200));
+    result.updateDetail(() => 100 / rise, 1, undefined, undefined, true);
+    expect(panes.map((p) => p.visible)).toEqual([false, false]);
+    result.updateDetail(() => 165 / rise);
+    expect(panes.map((p) => p.visible)).toEqual([false, true]);
+    result.updateDetail(() => 165 / rise, 1, undefined, undefined, true);
+    expect(panes.map((p) => p.visible)).toEqual([false, false]);
+    result.updateDetail(() => 275 / rise);
+    expect(district.visible).toBeFalse();
+    expect(panes.every((p) => p.visible)).toBeTrue();
     expect(toggle.map((t) => t.value)).toEqual([false, false]);
   } finally {
     result.dispose();
+    shade.texture.dispose();
     glass.dispose();
     material.dispose();
     simplified.dispose();
@@ -421,6 +489,13 @@ it("cuts away a rotated roof and all fitted parts at any zoom, preserving shadow
     expect(result.blocksStep({ x: 14, z: 4 }, { x: 13.75, z: 4 })).toBeTrue();
   }
   result.updateDetail(() => 100, 0, new Vector3(20, 3, 4), target);
+  expect(picks().length).toBeGreaterThan(0);
+  // The actual arrival point is on the outside edge of the player clearance.
+  const ledge = new Vector3(13.8, 3, 4);
+  ledge.x += result.standingOffset(ledge).x;
+  result.updateDetail(() => 100, 0, ray.ray.origin, ledge);
+  expect(picks()).toHaveLength(0);
+  result.updateDetail(() => 100, 0, new Vector3(20, 3, 4), ledge);
   expect(picks().length).toBeGreaterThan(0);
   result.updateDetail(() => 100, 0, ray.ray.origin, target);
   result.updateDetail(() => 100);

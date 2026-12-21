@@ -26,6 +26,43 @@ const runWithEnemy = (recordEvents = false): TdState => {
 };
 
 describe("tower defense simulation", () => {
+  it("distinguishes a bouncing star from an attack by an active clone", () => {
+    const state = runWithEnemy(true);
+    const victim = state.enemies[0]!;
+    const next = { ...victim, id: victim.id + 100, x: victim.x + 0.5 };
+    state.enemies.push(next);
+    state.clonesUntil = state.tick + 5;
+    state.hits.push({
+      due: state.tick + 1,
+      targetId: victim.id,
+      x: victim.x,
+      y: victim.y,
+      radius: 0,
+      damage: 5,
+      element: "physical",
+      crit: false,
+      bounces: 1,
+      hitIds: [],
+      burn: 0,
+      stun: 0,
+      chill: 0,
+      knockback: 0,
+    });
+    stepRun(state);
+    const bounce = state.events.find(
+      (event) => event.type === "throw" && event.from === "ricochet",
+    );
+    const hit = state.hits.find((item) => item.hitIds.includes(victim.id));
+    expect(hit).toMatchObject({ targetId: next.id, damage: 4, bounces: 0 });
+    expect(bounce).toMatchObject({
+      sourceId: victim.id,
+      x: victim.x,
+      y: victim.y,
+      targetId: next.id,
+      due: hit?.due,
+    });
+  });
+
   it("cancels a slam when the enemy that raised it dies", () => {
     const state = runWithEnemy();
     const caster = state.enemies[0];

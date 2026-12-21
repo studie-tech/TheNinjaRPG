@@ -3,9 +3,10 @@ import {
   AnimationClip,
   Bone,
   BoxGeometry,
-  GreaterDepth,
   Group,
+  IncrementStencilOp,
   InstancedMesh,
+  KeepStencilOp,
   Mesh,
   MeshBasicMaterial,
   NotEqualStencilFunc,
@@ -15,21 +16,31 @@ import {
   Vector3,
 } from "three";
 import { SECTOR_WALK_STEP_MS } from "@/drizzle/constants";
-import { resolveSpriteAppearance } from "@/libs/characterSprites/appearance";
+import {
+  anonymousSpriteAppearance,
+  resolveSpriteAppearance,
+} from "@/libs/characterSprites/appearance";
 import { createHexGrid } from "@/libs/hexgrid";
+import * as wander from "@/libs/overworldWander";
 import * as telemetry from "@/libs/rendering/telemetry";
 import type { TravelActorsSnapshot } from "@/libs/rendering/travelPlacements";
 import * as billboards from "@/libs/rendering/world3d/billboard";
 import * as animations from "@/libs/rendering/world3d/characterAnimation";
 import * as appearances from "@/libs/rendering/world3d/characterAppearance";
+import * as rigs from "@/libs/rendering/world3d/characterRig";
 import {
   createTravelPose,
   createTravelTurn,
 } from "@/libs/rendering/world3d/characterWalk";
+import * as fitted from "@/libs/rendering/world3d/fittedAppearance";
+import { createWorldShadowBounds } from "@/libs/rendering/world3d/shadowBounds";
 import { createWorldTravelActors } from "@/libs/rendering/world3d/travelActors";
+import * as field from "@/libs/rendering/world3d/travelRig";
+import type { NormalizedSectorMap } from "@/libs/sector-map/types";
 import type { SectorUser } from "@/libs/sector-map/world-types";
 import type { CharacterModelDetail } from "@/validators/characterModel";
 import { deferred } from "../../setup/deferred";
+import { sectorMap } from "../../setup/sectorMap";
 
 const cleanups: (() => void)[] = [];
 afterEach(() => {
@@ -55,7 +66,9 @@ const fixture = (
   own = false,
   surface?: Parameters<typeof createWorldTravelActors>[0]["surface"],
   footing?: Parameters<typeof createWorldTravelActors>[0]["footing"],
+  useField = false,
 ) => {
+  if (!useField) vi.spyOn(rigs, "characterRig").mockReturnValue(null);
   const controller = new AbortController();
   cleanups.push(() => controller.abort());
   let visibility = "outside",
@@ -77,14 +90,22 @@ const fixture = (
       return { resource: Promise.resolve(new AnimationClip("walk", 1, [])), release };
     });
   vi.spyOn(telemetry, "reportRendererFailure").mockImplementation(() => {});
+  const map = vi.fn((_duty: boolean): NormalizedSectorMap | undefined => undefined);
+  const approachPixelsPerMetre = vi.fn(() => 0);
+  const zoomingOut = vi.fn(() => false);
+  const modelCeiling = vi.fn((): CharacterModelDetail => "full");
   const actors = createWorldTravelActors({
+    zoomingOut,
+    approachPixelsPerMetre,
+    modelCeiling,
+    footContacts: () => true,
     signal: controller.signal,
     invalidate: vi.fn(),
     pixelsPerMetre: () => pixelsPerMetre,
     surface,
     footing,
     point: (_sector, x, y) => ({ x: x * 3, y: 0, z: -y * 3 }),
-    map: () => undefined,
+    map,
     near: (_point, radius) =>
       visibility === "near" || (visibility === "retained" && radius >= 10),
   });
@@ -119,6 +140,10 @@ const fixture = (
   actors.sync(snapshot);
   return {
     actors,
+    zoomingOut,
+    approachPixelsPerMetre,
+    modelCeiling,
+    map,
     load,
     loaded,
     releases,
@@ -135,6 +160,128 @@ const fixture = (
   };
 };
 const settle = () => new Promise((resolve) => setTimeout(resolve, 0));
+
+it("shares reachable tiles across a roaming group and retains each walk through fresh presence packets", () => {
+  const f = fixture();
+  const spots = vi.spyOn(wander, "wanderSpots");
+  const map = sectorMap(12, 12);
+  f.map.mockReturnValue(map);
+  const route = { anchor: { x: 2, y: 2 }, radius: 2, seed: "herd", wildOnly: false };
+  const update = () => {
+    f.actors.sync({
+      ...f.snapshot,
+      users: [0, 1].map((npcMember) => ({
+        ...f.snapshot.users[0]!,
+        isNpc: true,
+        npcPlacementId: "herd",
+        npcMember,
+        npcWander: structuredClone(route),
+      })),
+    });
+    f.actors.update(100, 1 / 60, false, undefined, 1250);
+    return [...f.actors.records.values()].map(({ roam }) => roam?.leg);
+  };
+  const [first, second] = update();
+  expect(spots).toHaveBeenCalledTimes(1);
+  expect(f.map).toHaveBeenCalledTimes(1);
+  expect(first).toBeDefined();
+  expect(second).toBeDefined();
+  expect(first?.fromOffset).not.toEqual(second?.fromOffset);
+  expect(update()[0]).toBe(first);
+  expect(spots).toHaveBeenCalledTimes(1);
+
+  route.radius++;
+  update();
+  expect(spots).toHaveBeenCalledTimes(2);
+  route.anchor.x++;
+  update();
+  expect(spots).toHaveBeenCalledTimes(3);
+  route.wildOnly = true;
+  update();
+  expect(spots).toHaveBeenCalledTimes(4);
+  f.map.mockReturnValue({ ...map });
+  update();
+  expect(spots).toHaveBeenCalledTimes(5);
+});
+
+it("retargets a village patrol immediately while retaining its normal roaming route", () => {
+  const f = fixture();
+  const spots = vi.spyOn(wander, "wanderSpots");
+  f.map.mockReturnValue(sectorMap(12, 12, () => ({ zone: "village" })));
+  const anchor = { x: 2, y: 2 };
+  const pursue = (to: typeof anchor) => {
+    f.actors.sync({
+      ...f.snapshot,
+      users: [
+        {
+          ...f.snapshot.users[0]!,
+          isVillageDuty: true,
+          npcWander: {
+            anchor,
+            seed: "guard",
+            radius: 2,
+            villageOnly: true,
+            wildOnly: false,
+            pursuit: { startedAt: 1000, targetUserId: "target", path: [anchor, to] },
+          },
+        },
+      ],
+    });
+    f.actors.update(100, 1 / 60, false, undefined, 1000 + wander.WANDER_STEP_MS / 2);
+    return [...f.actors.records.values()][0]!.root.position.toArray();
+  };
+  expect(pursue({ x: 3, y: 2 })).toEqual([7.5, 0, -6]);
+  expect(pursue({ x: 2, y: 3 })).toEqual([6, 0, -7.5]);
+  expect(f.map).toHaveBeenCalledWith(true);
+  expect(spots).toHaveBeenCalledTimes(1);
+});
+
+it.each([true, false])(
+  "uses the fitted body for an unmasked traveller and discards it on masking (viewer %s)",
+  async (own) => {
+    const resolved = vi.spyOn(fitted, "readFittedAppearance").mockResolvedValue({
+      body: "female",
+      hair: null,
+      dyes: {},
+      face: undefined,
+      beard: undefined,
+      attachments: [],
+      marks: [],
+      parts: [],
+    });
+    const rig = {
+      root: new Group(),
+      humanBody: "female" as const,
+      duration: () => 1,
+      readyFor: () => true,
+      prepare: async () => {},
+      setDetail: vi.fn(),
+      render: () => true,
+      dispose: vi.fn(),
+    };
+    const create = vi.spyOn(field, "createTravelRig").mockResolvedValue(rig);
+    const f = fixture(own, undefined, undefined, true);
+    f.pixels(12);
+    f.visible("near");
+    f.update(1000);
+    await settle();
+    expect(create.mock.lastCall?.[0]).toBe("field");
+    expect(create.mock.lastCall?.[2]).toMatchObject({
+      body: "female",
+      detail: "distant",
+      height: expect.closeTo(21.6),
+    });
+    expect(f.load).not.toHaveBeenCalled();
+    expect([...f.actors.records.values()][0]?.model).toBe(rig);
+    f.snapshot.users[0] = { ...f.snapshot.users[0]!, isMasked: true };
+    f.actors.sync(f.snapshot);
+    f.update(1100);
+    await settle();
+    expect(rig.dispose).toHaveBeenCalledTimes(1);
+    expect(resolved).toHaveBeenCalledTimes(1);
+    expect(create).toHaveBeenCalledTimes(1);
+  },
+);
 
 it("staggered idle phases follow placement identity across scene loads", async () => {
   const phases = async () => {
@@ -321,6 +468,41 @@ it("drops the previous look immediately when the traveller becomes masked", asyn
   expect(f.actors.records.get("user:other")?.model).toBeUndefined();
 });
 
+it("removes a personal outfit before the ANBU uniform loads and retries with the squad portrait", async () => {
+  const f = fixture();
+  f.visible("near");
+  f.update(1000);
+  await settle();
+  const original = f.actors.records.get("user:other")!;
+  const held = deferred<ReturnType<typeof model>>();
+  f.load.mockImplementationOnce(() => held.promise);
+  const sprite = new Sprite();
+  const portrait = vi
+    .spyOn(billboards, "loadWorldBillboard")
+    .mockResolvedValue({ sprite, dispose: () => sprite.removeFromParent() });
+  f.snapshot.users[0] = {
+    ...f.snapshot.users[0]!,
+    isMasked: false,
+    username: "ANBU Member",
+    avatar: "squad",
+    avatarLight: "squad",
+    spriteAppearance: anonymousSpriteAppearance(true),
+  };
+  f.actors.sync(f.snapshot);
+  expect(original.root.parent).toBeNull();
+  expect(f.loaded[0]?.dispose).toHaveBeenCalledTimes(1);
+  f.update(1100);
+  const masked = f.actors.records.get("user:other")!;
+  expect(masked.model).toBeUndefined();
+  expect(f.load.mock.lastCall?.[0]).toEqual(anonymousSpriteAppearance(true));
+  held.reject(new Error("Uniform unavailable"));
+  await settle();
+  expect(masked.model).toBeUndefined();
+  expect(portrait.mock.lastCall?.[0]).toBe("squad");
+  expect(sprite.parent).toBe(masked.root);
+  expect(masked.retry).toBeDefined();
+});
+
 it("defers off-screen downloads, pauses retained poses and releases distant rigs after a grace period", async () => {
   const f = fixture();
   f.update(1000);
@@ -353,6 +535,92 @@ it("defers off-screen downloads, pauses retained poses and releases distant rigs
   await settle();
   expect(f.load).toHaveBeenCalledTimes(2);
   expect(record.model).not.toBe(old);
+});
+
+it("skips hidden rig transforms while keeping picks and returning shadows current", async () => {
+  let ground = 0;
+  const f = fixture(false, () => ground);
+  f.visible("near");
+  f.update(1000);
+  await settle();
+  const { root, proxy, model } = f.actors.records.get("user:other")!;
+  const bone = new Bone();
+  const caster = new Mesh(proxy.geometry, new MeshBasicMaterial());
+  cleanups.push(() => caster.material.dispose());
+  caster.castShadow = true;
+  bone.add(caster);
+  model!.root.add(bone);
+  const transforms = vi.spyOn(bone, "updateMatrixWorld");
+  const shadows = createWorldShadowBounds();
+  const frame = (now: number) => {
+    f.update(now);
+    f.actors.container.updateMatrixWorld(true);
+    return shadows(root);
+  };
+  const initial = frame(1100).getCenter(new Vector3());
+  transforms.mockClear();
+  f.visible("retained");
+  ground = 2;
+  expect(frame(1200).isEmpty()).toBeTrue();
+  expect(transforms).not.toHaveBeenCalled();
+  expect(new Vector3().setFromMatrixPosition(proxy.matrixWorld).y).toBeCloseTo(
+    ground + proxy.position.y,
+  );
+  f.visible("near");
+  ground = 3;
+  expect(frame(1300).getCenter(new Vector3()).y).toBeCloseTo(initial.y + ground);
+  expect(transforms).toHaveBeenCalled();
+  expect(f.actors.hit(proxy)?.userId).toBe("other");
+});
+
+it("reuses distant idle transforms until the next sample, turn or change of footing", async () => {
+  let ground = 0;
+  const f = fixture(false, () => ground);
+  f.visible("near");
+  f.pixels(9);
+  f.update(900);
+  await settle();
+  const record = f.actors.records.get("user:other")!;
+  const { root, proxy, model } = record;
+  const bone = new Bone();
+  const caster = new Mesh(proxy.geometry, new MeshBasicMaterial());
+  cleanups.push(() => caster.material.dispose());
+  caster.castShadow = true;
+  caster.position.x = 1;
+  bone.add(caster);
+  model!.root.add(bone);
+  const marker = new Group();
+  root.add(marker);
+  const transforms = vi.spyOn(bone, "updateMatrixWorld");
+  const shadows = createWorldShadowBounds();
+  const frame = (now: number) => {
+    f.update(now);
+    f.actors.container.updateMatrixWorld();
+    return shadows(root).getCenter(new Vector3());
+  };
+  const initial = frame(1000);
+  transforms.mockClear();
+  marker.position.y = 2;
+  expect(frame(1000)).toEqual(initial);
+  expect(transforms).not.toHaveBeenCalled();
+  expect(new Vector3().setFromMatrixPosition(marker.matrixWorld).y).toBe(2);
+  ground = 1;
+  expect(frame(1000).y).toBeCloseTo(initial.y + 1);
+  expect(new Vector3().setFromMatrixPosition(proxy.matrixWorld).y).toBeCloseTo(
+    ground + proxy.position.y,
+  );
+  record.yaw += 0.1;
+  expect(frame(1000).z).not.toBeCloseTo(initial.z);
+  transforms.mockClear();
+  frame(1100);
+  expect(transforms).toHaveBeenCalledTimes(1);
+  f.visible("retained");
+  frame(1100);
+  f.visible("near");
+  frame(1100);
+  expect(transforms).toHaveBeenCalledTimes(2);
+  f.actors.container.updateMatrixWorld(true);
+  expect(transforms).toHaveBeenCalledTimes(3);
 });
 
 it("keeps the viewer loaded while the camera is panned away", async () => {
@@ -390,13 +658,14 @@ it("keeps only the viewer's occluded silhouette and releases it with the actor",
   if (!(overlay instanceof Mesh) || !(overlay.material instanceof MeshBasicMaterial))
     throw new Error("Missing player silhouette");
   const paint = overlay.material;
-  expect(paint.depthFunc).toBe(GreaterDepth);
+  expect(paint.depthTest).toBe(false);
+  expect(material.stencilZFail).toBe(IncrementStencilOp);
   expect(paint.depthWrite).toBe(false);
   expect(paint.stencilWrite).toBe(true);
   expect(paint.stencilFunc).toBe(NotEqualStencilFunc);
   expect(paint.stencilRef).toBe(material.stencilRef);
   expect(paint.stencilWriteMask & paint.stencilRef).toBe(paint.stencilRef);
-  expect(paint.stencilZPass).toBe(ReplaceStencilOp);
+  expect(paint.stencilZPass).toBe(KeepStencilOp);
   expect(f.actors.records.get("user:other")?.occlusion).toBeUndefined();
   f.visible("outside");
   f.update(1200);
@@ -410,6 +679,46 @@ it("keeps only the viewer's occluded silhouette and releases it with the actor",
   expect(silhouette.container.parent).toBeNull();
   expect(material.stencilWrite).toBe(false);
   expect(own.occlusion).toBeUndefined();
+});
+
+it("drops obsolete off-screen loads while allowing a quick return to the same outfit", async () => {
+  const f = fixture();
+  const held = deferred<ReturnType<typeof model>>();
+  f.load.mockImplementationOnce(() => held.promise);
+  f.visible("near");
+  f.pixels(9);
+  f.update(1000);
+  const signal = f.load.mock.calls[0]![2];
+  f.visible("retained");
+  f.pixels(60);
+  f.update(1400);
+  f.visible("outside");
+  f.update(1500);
+  f.pixels(9);
+  f.visible("near");
+  f.update(1550);
+  expect(signal.aborted).toBeFalse();
+  expect(f.load).toHaveBeenCalledTimes(1);
+  f.visible("outside");
+  f.update(1900);
+  expect(signal.aborted).toBeFalse();
+  f.pixels(60);
+  f.update(2000);
+  expect(signal.aborted).toBeTrue();
+  expect(f.load).toHaveBeenCalledTimes(1);
+  f.visible("near");
+  f.update(2100);
+  const stale = model("distant");
+  held.resolve(stale);
+  await settle();
+  expect(stale.dispose).toHaveBeenCalledTimes(1);
+  expect(f.load.mock.calls.map((call) => call[3]?.detail)).toEqual([
+    "distant",
+    "medium",
+  ]);
+  expect(f.actors.records.get("user:other")?.model?.root.children).toEqual([
+    f.loaded[0]!.root,
+  ]);
 });
 
 it("does not attach a late rig after leaving the retention region", async () => {
@@ -514,6 +823,13 @@ it.each([true, false])(
     const id = own ? "viewer" : "other";
     const record = f.actors.records.get(`user:${id}`)!;
     const render = vi.spyOn(record.model!, "render");
+    const contact = vi.fn((_blending: boolean) => {});
+    record.model!.groundPose = contact;
+    const knee = new Bone();
+    knee.name = "LeftLeg";
+    const layout = record.model!.root.children[0] ?? new Group();
+    if (!layout.parent) record.model!.root.add(layout);
+    layout.add(knee);
     const steps = new Map([
       [
         id,
@@ -543,7 +859,9 @@ it.each([true, false])(
     frame(SECTOR_WALK_STEP_MS, 0.02);
     expect(record.root.position.x).toBeCloseTo(6);
     expect(render.mock.calls.at(-1)?.[0]).toBe("idle");
+    expect(contact).toHaveBeenLastCalledWith(true);
     frame(SECTOR_WALK_STEP_MS + 10, 0.01, true);
+    expect(contact).toHaveBeenLastCalledWith(false);
     expect(render).toHaveBeenLastCalledWith("idle", 0);
   },
 );
@@ -673,6 +991,268 @@ it("paces story footsteps by distance and actor size, including a paused clock",
   expect(render).toHaveBeenLastCalledWith("idle", 0);
 });
 
+it("paces distant idle poses while the viewer and returning actors sample immediately", async () => {
+  const f = fixture(true);
+  f.snapshot.users.push({ ...f.snapshot.users[0]!, userId: "other" });
+  f.actors.sync(f.snapshot);
+  f.pixels(20);
+  f.visible("near");
+  f.update(900);
+  await settle();
+  const viewer = vi.spyOn(f.actors.records.get("user:viewer")!.model!, "render");
+  const other = vi.spyOn(f.actors.records.get("user:other")!.model!, "render");
+  for (let i = 0; i < 60; i++) f.update(1000 + (i * 1000) / 60);
+  expect(viewer).toHaveBeenCalledTimes(60);
+  expect(other.mock.calls.length).toBeGreaterThanOrEqual(15);
+  expect(other.mock.calls.length).toBeLessThanOrEqual(16);
+  other.mockClear();
+  f.visible("retained");
+  f.update(2000);
+  f.visible("near");
+  f.update(2000);
+  expect(other).toHaveBeenCalledTimes(1);
+  f.actors.update(2000, 0, true);
+  expect(other).toHaveBeenLastCalledWith("idle", 0);
+  f.pixels(112);
+  for (let i = 0; i < 5; i++) f.update(2000 + i);
+  expect(other).toHaveBeenCalledTimes(7);
+});
+
+it("paces tiny patrols with the scenery while pursuits and large patrols keep full rate", async () => {
+  const f = fixture();
+  f.map.mockReturnValue(sectorMap(12, 12, () => ({ zone: "village" })));
+  const user = f.snapshot.users[0]!;
+  const anchor = { x: 2, y: 2 };
+  user.isVillageDuty = true;
+  user.npcWander = {
+    anchor,
+    radius: 2,
+    seed: "guard",
+    villageOnly: true,
+    wildOnly: false,
+  };
+  f.actors.sync(f.snapshot);
+  f.visible("near");
+  f.pixels(28 / 1.8);
+  f.actors.update(0, 0, false, undefined, 0);
+  await settle();
+  const guard = [...f.actors.records.values()][0]!;
+  let elapsed = 0;
+  let steps = 0;
+  while (elapsed < 10000) {
+    elapsed += 1000 / 30;
+    const before = guard.root.position.clone();
+    expect(f.actors.update(elapsed, 1 / 30, false, undefined, elapsed)).toBe(false);
+    if (!before.equals(guard.root.position) && guard.moving) steps++;
+    if (steps >= 3) break;
+  }
+  expect(steps).toBe(3);
+  f.modelCeiling.mockReturnValue("distant");
+  f.pixels(60);
+  expect(f.actors.update(elapsed, 0, false, undefined, elapsed)).toBe(true);
+  f.pixels(28 / 1.8);
+  user.npcWander.pursuit = {
+    startedAt: elapsed,
+    targetUserId: "target",
+    path: [anchor, { x: 3, y: 2 }],
+  };
+  f.actors.sync(f.snapshot);
+  const mid = elapsed + wander.WANDER_STEP_MS / 2;
+  expect(f.actors.update(mid, 1 / 60, false, undefined, mid)).toBe(true);
+  expect(guard.root.position.x).toBeCloseTo(7.5);
+
+  // The clock still advances when all animation and weather are off.
+  expect(f.actors.update(mid - 1, 0, true, undefined, mid - 1)).toBe(false);
+  expect(guard.root.position.x).toBe(6);
+  expect(f.actors.patrolChanged(mid - 1)).toBe(false);
+  expect(f.actors.patrolChanged(mid)).toBe(true);
+  expect(f.actors.update(mid, 0, true, undefined, mid)).toBe(false);
+  expect(guard.root.position.x).toBe(9);
+  expect(f.actors.patrolChanged(mid + 10)).toBe(false);
+  expect(f.actors.patrolChanged(mid + 60000)).toBe(true);
+});
+
+it("keeps a distant scripted walk on its exact route between rig samples", async () => {
+  const f = fixture();
+  f.snapshot.users[0]!.isNpc = true;
+  f.snapshot.users[0]!.npcWalk = {
+    tiles: [
+      { x: 2, y: 2 },
+      { x: 3, y: 2 },
+    ],
+    startAt: 1000,
+    stepMs: 3000,
+  };
+  f.actors.sync(f.snapshot);
+  f.visible("near");
+  f.pixels(20);
+  f.actors.update(1001, 1 / 60, false, undefined, 1001);
+  await settle();
+  const record = [...f.actors.records.values()][0]!;
+  const render = vi.spyOn(record.model!, "render");
+  for (let i = 1; i <= 60; i++) {
+    const now = 1000 + (i * 1000) / 60;
+    const gait = record.gait;
+    expect(f.actors.update(now, 1 / 60, false, undefined, now)).toBe(true);
+    expect(record.root.position.x).toBeCloseTo(6 + i / 60, 5);
+    expect(record.gait).toBeGreaterThan(gait);
+  }
+  expect(render.mock.calls.length).toBeGreaterThanOrEqual(30);
+  expect(render.mock.calls.length).toBeLessThanOrEqual(31);
+});
+
+it("binds a newly decoded distant layout even within the same idle sample", async () => {
+  const f = fixture();
+  f.visible("near");
+  f.update(900);
+  await settle();
+  f.update(1000);
+  const record = f.actors.records.get("user:other")!,
+    original = f.loaded[0]!;
+  const held = deferred<ReturnType<typeof model>>();
+  f.load.mockImplementationOnce(() => held.promise);
+  f.pixels(20);
+  f.update(1010);
+  expect(record.model?.root.children).toEqual([original.root]);
+  const replacement = model("distant");
+  held.resolve(replacement);
+  await settle();
+  f.update(1010);
+  expect(record.model?.root.children).toEqual([replacement.root]);
+});
+
+it("replaces a pending travel request at the latest size before its first draw", async () => {
+  const f = fixture();
+  const waiting = deferred<ReturnType<typeof model>>();
+  f.load.mockImplementationOnce(() => waiting.promise);
+  f.visible("near");
+  f.pixels(120);
+  f.update(1000);
+  const signal = f.load.mock.calls[0]![2];
+  f.pixels(20);
+  f.update(1001);
+  expect(signal.aborted).toBeTrue();
+  await settle();
+  const current = f.actors.records.get("user:other")!.model!;
+  expect(current.root.children).toEqual([f.loaded[0]!.root]);
+  expect(f.load.mock.calls.map((call) => call[3]?.detail)).toEqual(["full", "distant"]);
+  expect(f.load.mock.calls[1]?.[3]?.height).toBeCloseTo(36);
+  const stale = model("full");
+  waiting.resolve(stale);
+  await settle();
+  expect(stale.dispose).toHaveBeenCalledTimes(1);
+  expect(f.actors.records.get("user:other")!.model).toBe(current);
+});
+
+it("keeps the ready outfit while crossing the middle tier on the way to overview", async () => {
+  const f = fixture();
+  f.visible("near");
+  f.pixels(120);
+  f.update(1000);
+  await settle();
+  const record = f.actors.records.get("user:other")!;
+  f.zoomingOut.mockReturnValue(true);
+  f.pixels(60);
+  f.update(1017);
+  await settle();
+  expect(record.model?.root.children).toEqual([f.loaded[0]!.root]);
+  expect(f.load).toHaveBeenCalledTimes(1);
+  f.pixels(25);
+  f.update(1034);
+  await settle();
+  f.update(1051);
+  expect(f.load.mock.calls.map((call) => call[3]?.detail)).toEqual(["full", "distant"]);
+  expect(record.model?.root.children).toEqual([f.loaded[1]!.root]);
+  expect(f.load.mock.calls[1]?.[3]?.height).toBeCloseTo(45);
+  f.zoomingOut.mockReturnValue(false);
+  f.pixels(60);
+  f.update(1068);
+  await settle();
+  expect(f.load.mock.calls[2]?.[3]?.detail).toBe("medium");
+});
+
+it("discards a predicted street outfit when zoom reverses before it loads", async () => {
+  const f = fixture();
+  f.visible("near");
+  f.pixels(25);
+  f.update(1000);
+  await settle();
+  const record = f.actors.records.get("user:other")!;
+  const held = deferred<ReturnType<typeof model>>();
+  f.load.mockImplementationOnce(() => held.promise);
+  f.pixels(60);
+  f.approachPixelsPerMetre.mockReturnValue(120);
+  f.update(1034);
+  expect(f.load.mock.calls.map((call) => call[3]?.detail)).toEqual(["distant", "full"]);
+  const signal = f.load.mock.calls[1]![2];
+  f.approachPixelsPerMetre.mockReturnValue(0);
+  f.zoomingOut.mockReturnValue(true);
+  f.update(1051);
+  f.pixels(25);
+  f.update(1068);
+  expect(signal.aborted).toBeTrue();
+  const stale = model("full");
+  held.resolve(stale);
+  await settle();
+  f.update(1085);
+  expect(stale.dispose).toHaveBeenCalledTimes(1);
+  expect(record.model?.root.children).toEqual([f.loaded[0]!.root]);
+  expect(f.load).toHaveBeenCalledTimes(2);
+});
+
+it("loads the near outfit directly when returning to street view", async () => {
+  const f = fixture();
+  f.visible("near");
+  f.pixels(25);
+  f.update(1000);
+  await settle();
+  f.approachPixelsPerMetre.mockReturnValue(120);
+  f.pixels(60);
+  f.update(1017);
+  await settle();
+  f.pixels(120);
+  f.approachPixelsPerMetre.mockReturnValue(0);
+  f.update(1034);
+  await settle();
+  expect(f.load.mock.calls.map((call) => call[3]?.detail)).toEqual(["distant", "full"]);
+});
+
+it.each([
+  ["medium", 120],
+  ["full", 70],
+] as const)(
+  "respects the %s limit and a smaller projected silhouette at %i px/m",
+  async (limit, density) => {
+    const f = fixture();
+    f.visible("near");
+    f.pixels(25);
+    f.update(1000);
+    await settle();
+    f.modelCeiling.mockReturnValue(limit);
+    f.approachPixelsPerMetre.mockReturnValue(density);
+    f.pixels(60);
+    f.update(1017);
+    await settle();
+    expect(f.load.mock.calls.map((call) => call[3]?.detail)).toEqual([
+      "distant",
+      "medium",
+    ]);
+  },
+);
+
+it("honours a lower device cap during an outward zoom", async () => {
+  const f = fixture();
+  f.visible("near");
+  f.pixels(120);
+  f.update(1000);
+  await settle();
+  f.zoomingOut.mockReturnValue(true);
+  f.modelCeiling.mockReturnValue("medium");
+  f.update(1017);
+  await settle();
+  expect(f.load.mock.calls.map((call) => call[3]?.detail)).toEqual(["full", "medium"]);
+});
+
 it("requests the visible map tier first and upgrades without removing a ready actor", async () => {
   const f = fixture();
   f.visible("near");
@@ -770,6 +1350,46 @@ it("does not retry a successful portrait-only travel actor", async () => {
   f.update(62000);
   expect(image).toHaveBeenCalledTimes(1);
   expect(f.load).not.toHaveBeenCalled();
+});
+
+it("anchors only close viewer contacts to the planted feet in the existing shadow batch", async () => {
+  const f = fixture(true);
+  f.visible("near");
+  f.pixels(220);
+  f.update(1000);
+  await settle();
+  const viewer = f.actors.records.get("user:viewer")!.model!;
+  viewer.groundPose = () => {};
+  const toes = ["Left", "Right"].map((side, i) => {
+    const foot = new Bone(),
+      toe = new Bone();
+    toe.name = `${side}ToeBase`;
+    foot.position.set(i ? -0.1 : 0.1, 0.12, -0.08);
+    toe.position.set(0, -0.07, 0.14);
+    foot.add(toe);
+    viewer.root.add(foot);
+    return toe;
+  });
+  const contacts = f.actors.container.children.find(
+    (part): part is InstancedMesh => part instanceof InstancedMesh,
+  )!;
+  f.update(1100);
+  expect(contacts.count).toBe(3);
+  const position = new Vector3()
+    .setFromMatrixPosition(toes[0]!.parent!.matrixWorld)
+    .lerp(new Vector3().setFromMatrixPosition(toes[0]!.matrixWorld), 0.58);
+  expect(contacts.instanceMatrix.array[28]).toBeCloseTo(position.x);
+  expect(contacts.instanceMatrix.array[30]).toBeCloseTo(position.z);
+  toes[0]!.parent!.position.y += 0.2;
+  f.update(1200);
+  expect(contacts.count).toBe(2);
+  f.pixels(16);
+  f.update(1300);
+  expect(contacts.count).toBe(1);
+  f.pixels(220);
+  f.modelCeiling.mockReturnValue("medium");
+  f.update(1400);
+  expect(contacts.count).toBe(1);
 });
 
 it("batches foot shadows for nearby models and clears them when they leave the view", async () => {

@@ -12,7 +12,21 @@ import {
   silentBladeSun,
 } from "@/libs/rendering/silentBladePresentation";
 import { reportRendererFailure } from "@/libs/rendering/telemetry";
+import { bindArenaScenery } from "@/libs/rendering/world3d/arenaScenery";
+import {
+  characterModelDetail,
+  projectedHumanScale,
+} from "@/libs/rendering/world3d/characterDetail";
 import { createCharacterModelMotion } from "@/libs/rendering/world3d/characterMotion";
+import {
+  characterWalkCycles,
+  createTravelPose,
+  travelStride,
+} from "@/libs/rendering/world3d/characterWalk";
+import {
+  loadFittedCombatMotion,
+  primaryBlade,
+} from "@/libs/rendering/world3d/fittedCombatLoader";
 import type { CharacterModelSources } from "@/libs/rendering/world3d/modelProfile";
 import { createWorldScene } from "@/libs/rendering/world3d/scene";
 import {
@@ -25,19 +39,23 @@ import { createSilentBladeHound } from "@/libs/rendering/world3d/silentBladeHoun
 import { createSilentBladeOverlay } from "@/libs/rendering/world3d/silentBladeOverlay";
 import { createSilentBladeProjectiles } from "@/libs/rendering/world3d/silentBladeProjectiles";
 import { createWorldWeather3d } from "@/libs/rendering/world3d/weather";
-import { SB_BITE, SB_REGION_INFO, SB_TICK_SECONDS } from "@/libs/silentBlade/content";
+import {
+  SB_BITE,
+  SB_HERO,
+  SB_REGION_INFO,
+  SB_TICK_SECONDS,
+} from "@/libs/silentBlade/content";
 import { type SbLevelRef, sbLevel } from "@/libs/silentBlade/level";
-import { SB_DIRECTIONS } from "@/libs/silentBlade/nav";
+import { resolveBlocks, SB_DIRECTIONS } from "@/libs/silentBlade/nav";
 import {
   type SbEvent,
   type SbState,
+  sbHeroDestination,
   sbHeroHidden,
-  sbHeroStep,
+  sbTakedownProgress,
 } from "@/libs/silentBlade/sim";
-import type {
-  CharacterAnimationName,
-  SpriteAppearance,
-} from "@/validators/characterSprites";
+import type { CharacterModelDetail } from "@/validators/characterModel";
+import type { SpriteAppearance } from "@/validators/characterSprites";
 
 /** Live simulation state reaches the scene without scheduling a React render. */
 export interface SilentBladeSceneView {
@@ -49,6 +67,8 @@ export interface SilentBladeSceneView {
 
 const VIEW_UNITS = 12.5;
 const SETTLE_MS = 2500;
+// Median backward paw travel per run cycle during ground contact.
+const HOUND_STRIDE_METRES = 1.95;
 
 /** Render the deterministic stealth run with physical hex ground, cover and independently posed modular figures. */
 export const createSilentBladeScene = async (options: {
@@ -111,16 +131,15 @@ export const createSilentBladeScene = async (options: {
     last = 0,
     presented = -Infinity,
     overAt: number | undefined;
-  let heroCue: CharacterAnimationName = "idle",
-    heroCueAt = 0,
-    heroCueUntil = 0,
+  let hurtAt = -Infinity,
     flashAt = -Infinity,
     flashDuration = 0,
     flashStrength = 0;
   const sounds = new Map<string, number>(),
     viewTarget = new Vector3(),
     target = new Vector3(),
-    cameraOffset = new Vector3(0, 30, 18);
+    cameraOffset = new Vector3(0, 30, 18),
+    actorProjection = projectedHumanScale(cameraOffset.z / cameraOffset.length());
   let units = 0,
     overviewWidth = 0,
     overviewHeight = 0,
@@ -136,9 +155,9 @@ export const createSilentBladeScene = async (options: {
     unsubscribe?.();
     unsubscribe = undefined;
     owner.abort();
-    hero?.motion?.dispose();
+    hero?.motion.dispose();
     for (const actor of actors.values()) {
-      actor.motion?.dispose();
+      actor.motion.dispose();
     }
     projectile?.dispose();
     camp?.dispose();
@@ -151,39 +170,109 @@ export const createSilentBladeScene = async (options: {
     options.signal.removeEventListener("abort", dispose);
   };
   options.signal.addEventListener("abort", dispose, { once: true });
+  const updateDetail = (current: Actor, pixelsPerMetre: number) => {
+    if (!current.setDetail) return;
+    const pixels = current.root.scale.y * 1.8 * pixelsPerMetre;
+    current.detail = characterModelDetail(pixels, current.detail, game.detail.models);
+    current.setDetail(current.detail, pixels);
+  };
+  const initialPixels =
+    (Math.min(options.mount.clientWidth, options.mount.clientHeight) *
+      game.modelPixelRatio *
+      actorProjection) /
+    ((options.getView().started ? VIEW_UNITS : Math.max(VIEW_UNITS, level.half * 2)) *
+      SILENT_BLADE_UNIT);
+  const blendFighter = (
+    fighter: NonNullable<Awaited<ReturnType<typeof loadFittedCombatMotion>>>,
+  ): Actor["motion"] => {
+    const pose = createTravelPose();
+    return {
+      ...fighter,
+      render(name, seconds, loop, stride) {
+        let ready = false;
+        const blending = pose(
+          fighter.root,
+          name,
+          presented,
+          motion.matches || !game.visualEffects.spriteAnimations,
+          () => {
+            ready = fighter.render(name, seconds, loop, stride);
+            return ready;
+          },
+          name === "walk" || name === "slash" ? 90 : 220,
+        );
+        if (blending) fighter.finishPoseBlend();
+        return ready;
+      },
+    };
+  };
   const actor = async (
     appearance: SpriteAppearance,
     x: number,
     y: number,
     scale: number,
+    action: "slash" | "combat",
   ): Promise<Actor> => {
     const root = new Group();
     root.scale.setScalar(scale);
-    const model = await createCharacterModelMotion({
+    const height = scale * 1.8 * initialPixels;
+    const detail = characterModelDetail(height, undefined, game.detail.models);
+    const setup = {
       sources: options.sources,
+      detail,
       appearance,
-      animation: "idle",
       signal,
       invalidate: () => wake(),
-      onError: (error) =>
+      onError: (error: unknown) =>
         reportRendererFailure(error, { surface: "silent-blade", phase: "init" }),
-    });
+    };
+    // A patrol needs the grip but never uses the player's strike.
+    const drawn = action === "slash" ? primaryBlade(appearance) : undefined;
+    const fitted =
+      drawn || action === "combat"
+        ? await loadFittedCombatMotion({
+            ...setup,
+            height,
+            patrol: action === "combat",
+            cues: new Set(["idle", "walk", "combat", action, "hurt", "die"]),
+          })
+        : undefined;
+    signal.throwIfAborted();
+    const model =
+      fitted ??
+      (await createCharacterModelMotion({ ...setup, animation: "idle", travel: true }));
     signal.throwIfAborted();
     root.add(model.root);
     game.scene.add(root);
-    for (const name of ["walk", "slash", "hurt", "die", "combat"] as const)
+    for (const name of ["walk", action, "hurt", "die"] as const)
       void model.prepare(name).catch((error: unknown) => {
         if (!signal.aborted)
           reportRendererFailure(error, { surface: "silent-blade", phase: "init" });
       });
+    const contact = action === "slash" ? fitted?.contact("slash") : undefined;
+    // The watchman recoils with arms lowered. Measured from the first cut,
+    // the blade must reach inside the raised guard. The reverse grip also
+    // passes 9 cm to one side over a metre of forward travel.
+    const inset = drawn === "dagger" ? 0.22 : 0.14;
     return {
       root,
-      motion: model,
+      motion: fitted ? blendFighter(fitted) : model,
+      strike:
+        contact !== undefined && fitted?.bladeDistance
+          ? {
+              bias: drawn === "dagger" ? 0.09 : 0,
+              seconds: contact * fitted.duration("slash"),
+              reach: ((fitted.bladeDistance() - inset) * scale) / SILENT_BLADE_UNIT,
+            }
+          : undefined,
+      detail,
+      setDetail: model.setDetail,
       x,
       y,
       downAt: 0,
       biteAt: -Infinity,
       gait: 0,
+      patrolSpeed: 0,
       materials: new WeakMap(),
       ghost: false,
     };
@@ -192,6 +281,7 @@ export const createSilentBladeScene = async (options: {
     const pending = [
       createWorldSilentBladeCamp(level, signal).then((model) => {
         camp = model;
+        bindArenaScenery(game, model);
         game.scene.add(model.container);
       }),
       actor(
@@ -199,6 +289,7 @@ export const createSilentBladeScene = async (options: {
         level.start.x,
         level.start.y,
         1.12,
+        "slash",
       ).then((a) => {
         hero = a;
       }),
@@ -222,6 +313,7 @@ export const createSilentBladeScene = async (options: {
             downAt: 0,
             biteAt: -Infinity,
             gait: index * 0.17,
+            patrolSpeed: 0,
             materials: new WeakMap(),
             ghost: false,
           };
@@ -233,6 +325,7 @@ export const createSilentBladeScene = async (options: {
             guard.x,
             guard.y,
             guard.kind === "captain" ? 1.2 : 1,
+            "combat",
           );
         actors.set(index + 1, a);
       }),
@@ -255,12 +348,8 @@ export const createSilentBladeScene = async (options: {
       }
       effects.event(event, now);
       overlay.event(event, now);
-      if (event.type === "strike" || event.type === "hurt") {
-        heroCue = event.type === "strike" ? "slash" : "hurt";
-        heroCueAt = now;
-        heroCueUntil =
-          now + Math.max(400, (player.motion?.duration(heroCue) ?? 0.6) * 1000);
-      }
+      if (event.type === "hurt") hurtAt = now;
+      if (event.type === "strike") hurtAt = -Infinity;
       if (event.type === "takedown") {
         const a = actors.get(event.id);
         if (a) a.downAt = now;
@@ -354,51 +443,87 @@ export const createSilentBladeScene = async (options: {
         state.events.length = 0;
         const live = view.started && !state.over,
           ahead = live ? Math.min(1, view.pending / SB_TICK_SECONDS) : 0;
-        const walking = state.hero.takedown
-            ? undefined
-            : SB_DIRECTIONS[state.hero.move],
-          step = walking ? sbHeroStep(state) * ahead : 0;
-        player.x = state.hero.x + (walking?.x ?? 0) * step;
-        player.y = state.hero.y + (walking?.y ?? 0) * step;
+        if (width !== overviewWidth || height !== overviewHeight || !overview) {
+          overviewWidth = width;
+          overviewHeight = height;
+          overview = makeOverview();
+        }
+        const targetUnits = view.started ? VIEW_UNITS : overview.units;
+        const ease = units === 0 ? 1 : 1 - Math.exp(-delta * (view.started ? 8 : 3));
+        units += (targetUnits - units) * ease;
+        const span = units * SILENT_BLADE_UNIT;
+        const pixels =
+          (Math.min(width, height) * game.modelPixelRatio * actorProjection) / span;
+        updateDetail(player, pixels);
+        const next = live ? sbHeroDestination(state) : undefined,
+          dx = next ? next.x - state.hero.x : 0,
+          dy = next ? next.y - state.hero.y : 0,
+          walking = dx * dx + dy * dy > 1e-10;
+        const x = state.hero.x + dx * ahead,
+          y = state.hero.y + dy * ahead;
+        const stride =
+          walking && !reduced
+            ? advanceGait(
+                player,
+                Math.hypot(x - player.x, y - player.y),
+                Math.hypot(dx, dy) / SB_TICK_SECONDS,
+                delta,
+              )
+            : undefined;
+        player.x = x;
+        player.y = y;
         player.root.position.copy(world.point(player.x, player.y));
         const direction = SB_DIRECTIONS[state.hero.facing];
         if (direction) player.root.rotation.y = Math.atan2(direction.x, -direction.y);
-        const cued = now < heroCueUntil,
-          animation: CharacterAnimationName =
-            state.over && !state.won
-              ? "die"
-              : cued
-                ? heroCue
-                : walking && live
-                  ? "walk"
-                  : "idle";
+        const grab = sbTakedownProgress(state, ahead);
         if (state.over) overAt ??= now;
         else overAt = undefined;
-        const seconds = reduced
-          ? 0
-          : animation === "die"
-            ? (now - (overAt ?? now)) / 1000
-            : cued
-              ? (now - heroCueAt) / 1000
-              : now / 1000;
-        player.motion?.render(
-          animation,
-          seconds,
-          animation !== "die" && animation !== "slash" && animation !== "hurt",
-        );
+        // The last takedown can start a guard's fall on the winning tick.
+        // Settle only after every visible fall reaches its final pose.
+        let settleAt = overAt === undefined ? Infinity : overAt + SETTLE_MS;
+        const model = player.motion;
+        if (state.over && !state.won) {
+          if (!reduced && overAt !== undefined)
+            settleAt = Math.max(settleAt, overAt + model.duration("die") * 1000);
+          model.render(
+            "die",
+            reduced ? model.duration("die") : (now - (overAt ?? now)) / 1000,
+            false,
+          );
+        } else if (grab !== undefined) {
+          const strike = player.strike;
+          if (strike && !reduced) {
+            // Centre the first cut on the grab. The full combo includes a second
+            // attack and a long recovery after control returns to the player.
+            const step = bladeStep(player, state, grab, strike);
+            if (step) player.root.position.copy(world.point(step.x, step.y));
+            model.render("slash", strike.seconds + (grab - 0.5) * 0.8, false);
+          } else
+            model.render("slash", reduced ? 0 : grab * model.duration("slash"), false);
+        } else if (now - hurtAt < model.duration("hurt") * 1000) {
+          model.render("hurt", reduced ? 0 : (now - hurtAt) / 1000, false);
+        } else if (walking) {
+          model.render(
+            "walk",
+            reduced ? 0 : player.gait * model.duration("walk"),
+            true,
+            stride,
+          );
+        } else {
+          model.render("idle", reduced ? 0 : now / 1000, true);
+        }
         const hidden = sbHeroHidden(state);
         ghostActor(player, hidden);
         const smoothing = 1 - Math.exp(-Math.min(0.1, delta) * 18);
         for (const guard of state.guards) {
           const a = actors.get(guard.id);
           if (!a) continue;
+          updateDetail(a, pixels);
           const dx = guard.x - a.x,
             dy = guard.y - a.y,
             moving = Math.abs(dx) + Math.abs(dy) > 0.006;
           a.x += dx * smoothing;
           a.y += dy * smoothing;
-          // Distance-driven phase keeps patrol and chase gait independent of the render cadence.
-          a.gait += (Math.hypot(dx, dy) * smoothing * SILENT_BLADE_UNIT) / 1.15;
           a.root.position.copy(world.point(a.x, a.y));
           if (guard.state !== "down")
             a.root.rotation.y = Math.atan2(guard.fx, -guard.fy);
@@ -407,43 +532,65 @@ export const createSilentBladeScene = async (options: {
           const biteLength = SB_BITE.everySeconds * 0.8,
             biting =
               guard.kind === "hound" && !stunned && now - a.biteAt < biteLength * 1000;
-          const name: CharacterAnimationName = down
-            ? "die"
-            : guard.state === "grabbed"
-              ? "hurt"
-              : biting
-                ? "slash"
-                : moving && !stunned
-                  ? "walk"
-                  : guard.state === "alert"
-                    ? "combat"
-                    : "idle";
-          a.motion?.render(
-            name,
-            down
-              ? reduced
-                ? (a.motion?.duration("die") ?? 0)
-                : Math.max(0, now - a.downAt) / 1000
-              : reduced
+          const guardModel = a.motion;
+          if (down) {
+            if (!reduced && overAt !== undefined)
+              settleAt = Math.max(
+                settleAt,
+                a.downAt + guardModel.duration("die") * 1000,
+              );
+            guardModel.render(
+              "die",
+              reduced ? guardModel.duration("die") : Math.max(0, now - a.downAt) / 1000,
+              false,
+            );
+          } else if (guard.state === "grabbed") {
+            guardModel.render(
+              "hurt",
+              reduced ? 0 : (grab ?? 0) * guardModel.duration("hurt"),
+              false,
+            );
+          } else if (biting) {
+            guardModel.render(
+              "slash",
+              reduced
                 ? 0
-                : biting
-                  ? ((now - a.biteAt) / 1000 / biteLength) *
-                    (a.motion?.duration("slash") ?? 0)
-                  : guard.kind === "hound" && name === "walk"
-                    ? a.gait * (a.motion?.duration("walk") ?? 0)
-                    : now / 1000,
-            !down && !biting,
-          );
+                : ((now - a.biteAt) / 1000 / biteLength) * guardModel.duration("slash"),
+              false,
+            );
+          } else if (moving && !stunned) {
+            const distance = Math.hypot(dx, dy) * smoothing;
+            if (guard.kind === "hound") {
+              a.gait += (distance * SILENT_BLADE_UNIT) / HOUND_STRIDE_METRES;
+              guardModel.render(
+                "walk",
+                reduced ? 0 : a.gait * guardModel.duration("walk"),
+                true,
+              );
+            } else {
+              // Filter the speed ripple between patrol ticks, but advance the feet by the exact displacement.
+              const speed = delta > 0 ? distance / delta : 0;
+              a.patrolSpeed += (speed - a.patrolSpeed) * (1 - Math.exp(-delta * 9));
+              const step = advanceGait(a, distance, a.patrolSpeed, delta);
+              guardModel.render(
+                "walk",
+                reduced ? 0 : a.gait * guardModel.duration("walk"),
+                true,
+                step,
+              );
+            }
+          } else {
+            a.patrolSpeed = 0;
+            guardModel.render(
+              guard.state === "alert" ? "combat" : "idle",
+              reduced ? 0 : now / 1000,
+              true,
+            );
+          }
         }
         blade.update(state.kunai, ahead, now, reduced, world.point);
         world.syncPouches(state.pouches);
         cones.update(state, actors, world.point);
-        if (width !== overviewWidth || height !== overviewHeight || !overview) {
-          overviewWidth = width;
-          overviewHeight = height;
-          overview = makeOverview();
-        }
-        const targetUnits = view.started ? VIEW_UNITS : overview.units;
         target.copy(
           view.started ? world.point(player.x, player.y, 0.8) : overview.target,
         );
@@ -459,15 +606,7 @@ export const createSilentBladeScene = async (options: {
           target.x = clampRoom(target.x, room - halfWidth);
           target.z = clampRoom(target.z, room - halfDepth);
         }
-        if (units === 0) {
-          units = targetUnits;
-          viewTarget.copy(target);
-        } else {
-          const ease = 1 - Math.exp(-delta * (view.started ? 8 : 3));
-          units += (targetUnits - units) * ease;
-          viewTarget.lerp(target, ease);
-        }
-        const span = units * SILENT_BLADE_UNIT;
+        viewTarget.lerp(target, ease);
         game.camera.left = (-span * Math.max(1, width / height)) / 2;
         game.camera.right = -game.camera.left;
         game.camera.top = (span * Math.max(1, height / width)) / 2;
@@ -478,10 +617,14 @@ export const createSilentBladeScene = async (options: {
         game.camera.lookAt(viewTarget);
         game.camera.updateProjectionMatrix();
         game.camera.updateMatrixWorld(true);
+        world.setLocalLights(game.visualEffects.localLights);
         weather.update({
           frame: { now, delta, reducedMotion: motion.matches },
           weather: { kind: "clear", intensity: 0 },
           enabled: game.visualEffects.weather,
+          quality: game.quality,
+          breezy: game.visualEffects.wind,
+          shadows: game.visualEffects.shadows && game.visualEffects.sunlight,
           camera: game.camera,
           target: viewTarget,
           sun,
@@ -513,7 +656,7 @@ export const createSilentBladeScene = async (options: {
           won: state.over && state.won,
         });
         game.renderNow({ now, startedAt, rate });
-        if (overAt !== undefined && now - overAt > SETTLE_MS) {
+        if (now >= settleAt) {
           unsubscribe?.();
           unsubscribe = undefined;
           last = 0;
@@ -546,9 +689,34 @@ export const createSilentBladeScene = async (options: {
   }
 };
 
+// Only the rendered footwork closes the gap. Keep the camera, detection
+// and the next legal step at the simulation position.
+const bladeStep = (
+  player: Actor,
+  state: SbState,
+  grab: number,
+  { reach, bias }: NonNullable<Actor["strike"]>,
+) => {
+  const victim = state.guards.find((g) => g.id === state.hero.takedown?.id);
+  if (!victim) return;
+  const dx = victim.x - player.x;
+  const dy = victim.y - player.y;
+  const distance = Math.hypot(dx, dy);
+  if (distance > 0) player.root.rotation.y = Math.atan2(dx, -dy) - bias;
+  if (distance <= reach) return;
+  const advance = (1 - reach / distance) * Math.sin(Math.PI * grab) ** 2;
+  return resolveBlocks(
+    state.level.blocks,
+    state.level.half,
+    player.x + dx * advance,
+    player.y + dy * advance,
+    SB_HERO.radius,
+  );
+};
+
 /** Hidden figures remain identifiable through their cover; source materials and other actors stay untouched. */
 const ghostActor = (actor: Actor, hidden: boolean) => {
-  const current = actor.motion?.root.children[0];
+  const current = actor.motion.root.children[0];
   if (actor.ghost === hidden && actor.appearanceRoot === current) return;
   actor.appearanceRoot = current;
   actor.root.traverse((object) => {
@@ -584,17 +752,39 @@ const ghostActor = (actor: Actor, hidden: boolean) => {
 const clampRoom = (value: number, limit: number) =>
   limit <= 0 ? 0 : Math.max(-limit, Math.min(limit, value));
 
+// A legal step gives the infiltrator a stable speed even between ticks.
+// Patrols use the distance their smoothed positions actually covered.
+const advanceGait = (actor: Actor, distance: number, speed: number, delta: number) => {
+  const scale = actor.root.scale.x;
+  const stride = actor.motion.strideLengths
+    ? travelStride((speed * SILENT_BLADE_UNIT) / scale)
+    : undefined;
+  actor.gait += characterWalkCycles(
+    distance * SILENT_BLADE_UNIT,
+    scale,
+    delta,
+    actor.motion.humanBody,
+    stride,
+    actor.motion.strideLengths,
+  );
+  return stride;
+};
+
 type Actor = {
   root: Group;
-  motion?: Pick<
+  detail?: CharacterModelDetail;
+  setDetail?: (detail: CharacterModelDetail, pixels: number) => void;
+  motion: Pick<
     Awaited<ReturnType<typeof createCharacterModelMotion>>,
-    "root" | "render" | "duration" | "dispose"
+    "root" | "render" | "duration" | "dispose" | "humanBody" | "strideLengths"
   >;
   x: number;
   y: number;
+  strike?: { seconds: number; reach: number; bias: number };
   downAt: number;
   biteAt: number;
   gait: number;
+  patrolSpeed: number;
   materials: WeakMap<
     Material,
     { transparent: boolean; depthWrite: boolean; depthTest: boolean; opacity: number }

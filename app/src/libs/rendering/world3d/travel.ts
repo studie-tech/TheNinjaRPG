@@ -1,7 +1,6 @@
 import {
   Box3,
   BufferGeometry,
-  Color,
   CylinderGeometry,
   Frustum,
   Group,
@@ -11,9 +10,7 @@ import {
   Mesh,
   MeshStandardMaterial,
   MOUSE,
-  PointLight,
   Raycaster,
-  type Scene,
   Sphere,
   TOUCH,
   Vector2,
@@ -42,18 +39,33 @@ import {
   createChaseCamera,
   createSectorWalker,
   createTravelCompass,
+  travelPixelsPerMetre,
 } from "@/libs/rendering/world3d/exploration";
+import {
+  lightOutdoorScene,
+  outdoorSunlight,
+  villageLightLevel,
+} from "@/libs/rendering/world3d/outdoorLight";
 import { createWorldScene } from "@/libs/rendering/world3d/scene";
+import { sceneryRange } from "@/libs/rendering/world3d/scenery";
 import { createWorldSector } from "@/libs/rendering/world3d/sector";
+import {
+  createSectorVisibility,
+  placeTravelSector,
+} from "@/libs/rendering/world3d/sectorVisibility";
 import { createSectorSky } from "@/libs/rendering/world3d/sky";
+import { structureProjectionHeight } from "@/libs/rendering/world3d/structures";
 import {
   WORLD_HEX_RADIUS,
   worldGroundHeight,
   worldGroundPoint,
 } from "@/libs/rendering/world3d/terrain";
 import { createWorldTravelActors } from "@/libs/rendering/world3d/travelActors";
+import {
+  createVillagePointLights,
+  setVillageLampLight,
+} from "@/libs/rendering/world3d/villageLamps";
 import { createWorldWeather3d } from "@/libs/rendering/world3d/weather";
-import { worldSunlight } from "@/libs/rendering/worldSunlight";
 import { getWorldWeather } from "@/libs/rendering/worldWeatherState";
 import {
   clipFooting,
@@ -78,24 +90,17 @@ export const createWorldTravelScene = async (options: TravelSceneOptions) => {
         ? window.innerHeight
         : travelViewportHeight(options.mount, 300, 640, { hasRowBelow: true })),
   });
+  // Keep the scene root still so updating actors does not dirty every static sector transform.
+  game.scene.matrixAutoUpdate = false;
+  const visibility = createSectorVisibility();
   let viewportHeight = 1;
   const remote = new Map<string, FootingEvent>();
   let chase: ReturnType<typeof createChaseCamera> | undefined;
   const screenCamera = () => chase?.camera ?? game.camera;
-  const pixelsPerMetre = (point: { x: number; y: number; z: number }) => {
-    const height = viewportHeight;
-    if (!chase)
-      return (height * game.camera.zoom) / (game.camera.top - game.camera.bottom);
-    const camera = chase.camera;
-    const distance = Math.hypot(
-      camera.position.x - point.x,
-      camera.position.y - point.y,
-      camera.position.z - point.z,
-    );
-    return (
-      height / (2 * Math.max(distance, 1) * Math.tan((camera.fov * Math.PI) / 360))
-    );
-  };
+  const pixelsPerMetre = (
+    point: { x: number; y: number; z: number },
+    upright = false,
+  ) => travelPixelsPerMetre(screenCamera(), viewportHeight, point, upright);
   const generator = createSectorGenerator();
   const sky = createSectorSky(game.scene, options.signal);
   const weather = createWorldWeather3d({
@@ -107,10 +112,8 @@ export const createWorldTravelScene = async (options: TravelSceneOptions) => {
       reportRendererFailure(error, { surface: "travel", phase: "init" }),
   });
   const sectors = new Map<number, Sector>();
-  const daylight = new Color("#c5deeb"),
-    moonlight = new Color("#8fa6e4");
   let windowLight = 0;
-  const streetLights = lightVillage(game.scene, options.signal);
+  const streetLights = createVillagePointLights(game.scene, options.signal);
   const pending = new Set<AbortController>();
   const effects = game.visualEffects;
   const motion = matchMedia("(prefers-reduced-motion: reduce)");
@@ -197,15 +200,16 @@ export const createWorldTravelScene = async (options: TravelSceneOptions) => {
         model.structures.standingOffset(ground),
       );
   });
-  const detailDensity = (point: { x: number; y: number; z: number }) =>
-    pixelsPerMetre(point) * (game.quality === "high" ? 1.24 : 1);
-  // Retain window frames and railings across the street even on short displays.
-  const structureDensity = (point: Vector3) =>
-    detailDensity(point) * Math.max(1, 600 / viewportHeight);
   const actors = createWorldTravelActors({
     sources: options.sources,
-    pixelsPerMetre: (point) =>
-      detailDensity(point) * (game.quality === "low" ? 0.56 : 1),
+    pixelsPerMetre: (point, upright) =>
+      pixelsPerMetre(point, upright) * game.modelPixelRatio,
+    modelCeiling: () => game.detail.models,
+    footContacts: () => game.detail.contacts === "on",
+    zoomingOut: () => chase?.zoomingOut() ?? false,
+    approachPixelsPerMetre: (point) =>
+      (chase?.approachPixelsPerMetre(point, viewportHeight) ?? 0) *
+      game.modelPixelRatio,
     blocked,
     footing: (id) => (id === viewerId ? walker.point() : remote.get(id)),
     turnTarget: walker.turnTarget,
@@ -231,9 +235,8 @@ export const createWorldTravelScene = async (options: TravelSceneOptions) => {
     },
   });
   game.scene.add(actors.container);
-  const projectBounds = (bounds: Box3) => {
+  const projectBounds = (bounds: Box3, rect = game.canvas.getBoundingClientRect()) => {
     if (bounds.isEmpty()) return null;
-    const rect = game.canvas.getBoundingClientRect();
     const min = { x: Infinity, y: Infinity },
       max = { x: -Infinity, y: -Infinity };
     for (const x of [bounds.min.x, bounds.max.x])
@@ -254,6 +257,7 @@ export const createWorldTravelScene = async (options: TravelSceneOptions) => {
   };
   /** Physical standing positions also drive speech, lessons and the conversation camera. */
   const anchorPose = (anchor: MapAnchor) => {
+    if (anchor.kind === "structure") return null;
     if (anchor.kind !== "tile") {
       const record =
         anchor.kind === "actor"
@@ -277,15 +281,46 @@ export const createWorldTravelScene = async (options: TravelSceneOptions) => {
         }
       : null;
   };
+  const buildingBounds = new Box3();
   const reportAnchors = () => {
     const anchors = options.anchors;
-    if (!anchors) return;
-    const { width, height } = game.canvas.getBoundingClientRect();
+    if (!anchors?.wanted().size) return;
+    const rect = game.canvas.getBoundingClientRect();
+    const { width, height } = rect;
     const project = (at: { x: number; y: number; z: number }) => {
       const p = new Vector3(at.x, at.y, at.z).project(screenCamera());
       return { x: ((p.x + 1) * width) / 2, y: ((1 - p.y) * height) / 2 };
     };
     for (const [id, { anchor }] of anchors.wanted()) {
+      if (anchor.kind === "structure") {
+        const entry = sectors.get(anchor.sector);
+        let bounds = entry?.model.structures.boundsFor(anchor.id, buildingBounds);
+        if (!bounds && entry) {
+          const marker = entry.markers.children.find((child) =>
+            child.userData.structureIds?.includes(anchor.id),
+          );
+          if (marker) {
+            marker.updateWorldMatrix(true, false);
+            bounds = buildingBounds.setFromObject(marker);
+          }
+        }
+        const box = bounds && projectBounds(bounds, rect);
+        anchors.report(
+          id,
+          box
+            ? {
+                x: box.left + box.width / 2 - rect.left,
+                foot: box.bottom - rect.top,
+                top: box.top - rect.top,
+                span: box.width,
+                tile: 0,
+                width,
+                height,
+              }
+            : null,
+        );
+        continue;
+      }
       const pose = anchorPose(anchor);
       if (!pose) {
         anchors.report(id, null);
@@ -322,18 +357,31 @@ export const createWorldTravelScene = async (options: TravelSceneOptions) => {
       });
     }
   };
+  const rayBounds = new Box3();
   const pick = (event: { clientX: number; clientY: number }): TravelPick => {
     const ray = game.rayAt(event);
-    game.scene.updateMatrixWorld(true);
     const proxies = [...actors.records.values()]
       .filter((record) => record.root.visible && (record.model || record.fallback))
       .map((record) => record.proxy);
-    const roots = [...sectors.values()].flatMap((entry) => [
-      entry.model.terrain.container,
-      entry.model.structures.container,
-      entry.model.scenery.container,
-      entry.markers,
-    ]);
+    for (const proxy of proxies) proxy.updateWorldMatrix(true, false);
+    const roots = [...sectors.values()].flatMap(({ model, markers, bounds }) => {
+      // Markers are independent of the static landscape bounds.
+      markers.updateMatrixWorld();
+      if (
+        !bounds.isEmpty() &&
+        !ray.ray.intersectsBox(
+          rayBounds.copy(bounds).translate(model.container.position),
+        )
+      )
+        return [markers];
+      model.container.updateMatrixWorld();
+      return [
+        model.terrain.container,
+        model.structures.container,
+        model.scenery.container,
+        markers,
+      ];
+    });
     const hits = ray.intersectObjects([...proxies, ...roots], true);
     let tile: TravelPick["tile"] = null;
     const terrainHit = hits.find(
@@ -342,7 +390,7 @@ export const createWorldTravelScene = async (options: TravelSceneOptions) => {
     for (let node = terrainHit?.object; node; node = node.parent ?? undefined) {
       const sector = node.userData.sector as number | undefined;
       if (sector === undefined) continue;
-      const hex = sectors.get(sector)?.model.terrain.pick(ray);
+      const hex = sectors.get(sector)?.model.terrain.tileAtHit(terrainHit);
       const centre = hex && groundPoint(sector, hex.col, hex.row);
       if (hex && centre && terrainHit)
         tile = {
@@ -362,6 +410,15 @@ export const createWorldTravelScene = async (options: TravelSceneOptions) => {
     for (let node = first; node; node = node.parent ?? undefined) {
       structureId ??= node.userData.structureId ?? null;
       locationId ??= node.userData.locationId ?? null;
+      // The same shrine ID can occur in two sectors. A roof can also project across their border.
+      if (
+        (structureId || locationId) &&
+        node.userData.sector !== undefined &&
+        node.userData.sector !== options.getSnapshot().sector
+      ) {
+        structureId = locationId = null;
+        break;
+      }
     }
     return { tile, actor, structureId, locationId };
   };
@@ -418,6 +475,8 @@ export const createWorldTravelScene = async (options: TravelSceneOptions) => {
     route.geometry = new BufferGeometry().setFromPoints(points);
     route.visible = points.length > 1;
   };
+  const cameraObstacles = () =>
+    [...sectors.values()].map(({ model }) => model.terrain.container);
   const tick = (now: number) => {
     if (disposed || paused || !game.isActive()) {
       unsubscribeFrame?.();
@@ -455,6 +514,22 @@ export const createWorldTravelScene = async (options: TravelSceneOptions) => {
       const turn = snapshot.enabled && chase ? walker.turn() : 0;
       if (turn) chase?.rotate(turn, delta);
       const driving = entry && walker.update(snapshot, now, delta, chase?.yaw() ?? 0);
+      // The first actor pass already selects detail and culls against this camera.
+      // Start on the viewer's footing before requesting any models.
+      const initialFoot = switchedView && chase ? walker.point() : undefined;
+      const initialBase =
+        initialFoot &&
+        groundPoint(initialFoot.sector, initialFoot.col, initialFoot.row);
+      if (initialFoot && initialBase && chase) {
+        const x = initialBase.x + initialFoot.x,
+          z = initialBase.z + initialFoot.z;
+        chase.follow(
+          { x, y: surface(x, z, initialBase.y), z },
+          now,
+          cameraObstacles,
+          reduced,
+        );
+      }
       const camera = screenCamera();
       camera.updateMatrixWorld(true);
       view.setFromProjectionMatrix(
@@ -498,7 +573,7 @@ export const createWorldTravelScene = async (options: TravelSceneOptions) => {
         else updateHover();
         setRoute(snapshot);
       }
-      const moving = actors.update(
+      const activeActors = actors.update(
         now,
         delta,
         reduced,
@@ -511,13 +586,9 @@ export const createWorldTravelScene = async (options: TravelSceneOptions) => {
       const focus = snapshot.cameraFocus && anchorPose(snapshot.cameraFocus);
       let cameraMoving = switchedView;
       if (own && chase) {
-        cameraMoving =
-          chase.follow(
-            own,
-            now,
-            () => [...sectors.values()].map(({ model }) => model.terrain.container),
-            reduced,
-          ) || switchedView;
+        if (!initialBase)
+          cameraMoving =
+            chase.follow(own, now, cameraObstacles, reduced) || switchedView;
         if (switchedView && viewer) viewer.yaw = chase.yaw() + Math.PI;
       } else if (own && !manualCamera) {
         const target = focus
@@ -580,59 +651,70 @@ export const createWorldTravelScene = async (options: TravelSceneOptions) => {
         game.camera.zoom = displayedZoom;
         game.camera.updateProjectionMatrix();
       }
-      reportAnchors();
       const target = chase?.target ?? game.controls.target;
-      const sun = worldSunlight(effects.dayNight ? snapshot.lightDate : null);
-      const climate =
-        snapshot.weather ??
-        getWorldWeather(
-          getBiomeFromTileType(
-            snapshot.window.find((region) => region.sector === snapshot.sector)
-              ?.globalTileType ?? 1,
-          ),
-          snapshot.weatherTime ?? Number.NaN,
+      const street = !!chase && game.quality === "high" && effects.sunlight;
+      const direction = outdoorSunlight(
+        effects.dayNight ? snapshot.lightDate : null,
+        street,
+      );
+      // Soften the close cast within the existing three-texel guard band.
+      game.lighting.sun.shadow.radius = street ? 1 + 0.75 * direction.day : 1;
+      const biome =
+        entry?.biome ??
+        getBiomeFromTileType(
+          snapshot.window.find((region) => region.sector === snapshot.sector)
+            ?.globalTileType ?? 1,
         );
+      const climate =
+        snapshot.weather ?? getWorldWeather(biome, snapshot.weatherTime ?? Number.NaN);
+      const landscape = entry?.model.structures.climate;
       weather.update({
         frame: { now, delta, reducedMotion: motion.matches },
         weather: climate,
+        mistClimate:
+          game.detail.sky === "detailed" &&
+          (landscape === "arid" || (landscape === "temperate" && biome === "ground"))
+            ? landscape
+            : undefined,
         quality: game.quality,
         breezy: effects.wind,
         camera,
         target,
         enabled: effects.weather,
         brightness: snapshot.brightness,
-        sun,
+        sun: direction,
         shadows: effects.shadows && effects.sunlight,
         pixelsPerMetre: pixelsPerMetre(target),
       });
       sky(
         chase?.camera,
-        sun,
+        direction,
         effects.weather ? climate : undefined,
         motion.matches || !effects.wind ? 0 : now / 1000,
-        game.quality,
+        game.detail.sky === "simple"
+          ? "low"
+          : game.quality === "high"
+            ? "high"
+            : "balanced",
+        entry?.model.grid,
       );
-      const ambient = effects.dayNight ? snapshot.brightness : 1;
-      // Sky fill keeps dark clothing readable when the directional light is below the horizon.
-      const dark = effects.dayNight ? 1 - sun.day : 0;
-      game.lighting.ambient.color.copy(daylight).lerp(moonlight, dark);
-      game.lighting.ambient.intensity =
-        (0.65 + ambient * 1.35) * weather.light.ambient * (1 - 0.36 * dark);
-      windowLight = effects.localLights ? dark : 0;
-      streetLights(
-        sectors,
+      game.scene.userData.characterSunlight =
+        effects.sunlight && game.detail.materials === "detailed";
+      game.scene.userData.characterDaylight = street && direction.day > 0;
+      lightOutdoorScene(
+        game,
         target,
-        effects.localLights && chase && game.quality !== "low" ? dark : 0,
+        direction,
+        weather.light,
+        effects.dayNight ? snapshot.brightness : 1,
+        landscape,
       );
-      game.lighting.sun.intensity = effects.sunlight
-        ? (0.1 + sun.day * 2.9) * weather.light.sun
-        : 0;
-      game.lighting.sun.target.position.copy(target);
-      game.lighting.sun.position
-        .copy(target)
-        // Logical north is -Z on the physical ground plane; elevation is Three's Y axis.
-        .add(new Vector3(sun.x * 45, sun.z * 45, -sun.y * 45));
-      game.setShadows(effects.shadows && effects.sunlight && sun.day > 0.02);
+      windowLight = effects.localLights ? villageLightLevel(direction, landscape) : 0;
+      streetLights(
+        sectors.values(),
+        target,
+        chase && game.quality !== "low" ? windowLight : 0,
+      );
       const ambientMotion =
         weather.isMoving() ||
         (!reduced &&
@@ -645,12 +727,14 @@ export const createWorldTravelScene = async (options: TravelSceneOptions) => {
           ));
       // Interaction stays full-rate; slow ambient poses and weather share the decorative cadence.
       rate =
-        driving || turn || moving || cameraMoving
+        driving || turn || activeActors || cameraMoving
           ? MAX_FRAME_RATE
           : ambientMotion
             ? AMBIENT_FRAME_RATE
             : 0;
       game.renderNow({ now, startedAt, rate });
+      // Entrances follow the same cutaways as the visible camera pass.
+      reportAnchors();
       presentedAt = now;
       if (!rate) {
         unsubscribeFrame?.();
@@ -675,19 +759,38 @@ export const createWorldTravelScene = async (options: TravelSceneOptions) => {
     }
   }
   game.setOnChange(wake);
-  game.setBeforeRender((camera, shadow) => {
-    const coverRange = game.quality === "low" ? 20 : game.quality === "high" ? 58 : 34;
-    for (const { model } of sectors.values()) {
+  game.setBeforeRender((camera, shadow, casters) => {
+    const coverRange = sceneryRange(game.detail.scenery);
+    const reflection = camera.userData.worldReflection === true;
+    // The stencil cue belongs to the player camera. A hidden limb should
+    // never paint a cyan outline in the lake.
+    const viewer = actors.records.get(`user:${viewerId}`);
+    if (viewer?.occlusion)
+      viewer.occlusion.container.visible = !reflection && viewer.root.visible;
+    const pixelHeight = reflection
+      ? (game.renderer.getRenderTarget()?.height ?? game.canvas.height)
+      : game.canvas.height;
+    const projectionHeight = reflection
+      ? pixelHeight
+      : structureProjectionHeight(game.detail.scenery, viewportHeight, pixelHeight);
+    const density = (point: Vector3) =>
+      travelPixelsPerMetre(camera, projectionHeight, point);
+    visibility.begin(camera, game.lighting.sun.castShadow ? shadow : undefined);
+    for (const { model, bounds } of sectors.values()) {
+      if (!visibility.include(model.container, bounds)) continue;
       model.structures.updateDetail(
-        structureDensity,
+        density,
         windowLight,
         camera.position,
         chase?.target,
+        reflection,
+        camera,
       );
-      model.scenery.updateCulling(camera, shadow, coverRange);
-      model.walls.updateCulling(camera, shadow);
+      setVillageLampLight(model.scenery.container, windowLight);
+      model.scenery.updateCulling(camera, shadow, coverRange, pixelHeight, casters);
+      model.walls.updateCulling(camera, shadow, casters);
     }
-  });
+  }, visibility.restore);
   const updateWindow = async (initial = false) => {
     const token = ++generation,
       snapshot = options.getSnapshot();
@@ -773,16 +876,11 @@ export const createWorldTravelScene = async (options: TravelSceneOptions) => {
         );
         const previous = sectors.get(data.sector);
         if (previous?.key === revision) {
-          previous.model.container.position.copy(position);
+          placeTravelSector(previous.model.container, position, previous.bounds);
           previous.markers.position.copy(position);
           continue;
         }
-        const generated = await generator.sector({
-          window: key,
-          sector: data.sector,
-          artKey: revision,
-          edgeOnly: false,
-        });
+        const tiles = await generator.tiles({ window: key, sector: data.sector });
         if (disposed || token !== generation) return;
         const controller = new AbortController();
         pending.add(controller);
@@ -790,7 +888,7 @@ export const createWorldTravelScene = async (options: TravelSceneOptions) => {
           signal: controller.signal,
           compactScenery: true,
           lightLayout: options.lightLayout,
-          tiles: generated.tiles,
+          tiles,
           globalTileType: data.globalTileType,
           wallPlan: wallPlans.get(data.sector),
           data: {
@@ -808,9 +906,10 @@ export const createWorldTravelScene = async (options: TravelSceneOptions) => {
         previous?.controller.abort();
         previous?.model.dispose();
         previous?.markers.removeFromParent();
-        model.container.position.copy(position);
+        const bounds = placeTravelSector(model.container, position);
         model.container.userData.sector = data.sector;
         const markers = new Group();
+        markers.userData.sector = data.sector;
         markers.position.copy(position);
         for (const site of model.sites)
           if (!site.definition) {
@@ -835,7 +934,9 @@ export const createWorldTravelScene = async (options: TravelSceneOptions) => {
         game.scene.add(model.container, markers);
         sectors.set(data.sector, {
           key: revision,
+          biome: getBiomeFromTileType(data.globalTileType ?? 1),
           model,
+          bounds,
           grid: model.grid,
           markers,
           controller,
@@ -1017,7 +1118,12 @@ export const createWorldTravelScene = async (options: TravelSceneOptions) => {
         ? Math.floor((snapshot.weatherTime ?? Date.now()) / 1000)
         : 0,
     ];
-    if (next.some((value, index) => value !== lastInputs[index])) {
+    if (
+      next.some((value, index) => value !== lastInputs[index]) ||
+      (!rate &&
+        (motion.matches || !effects.spriteAnimations) &&
+        actors.patrolChanged(snapshot.weatherTime ?? Date.now()))
+    ) {
       lastInputs = next;
       wake();
     }
@@ -1153,70 +1259,15 @@ export const createWorldTravelScene = async (options: TravelSceneOptions) => {
         return ray.intersectObjects(obstacles, true).length > 0;
       });
     },
-    structureBounds: (id: string) => {
-      for (const entry of sectors.values()) {
-        let found: Group | Mesh | undefined;
-        entry.model.structures.container.traverse((o) => {
-          if (o.userData.structureIds?.includes(id)) found = o as Group;
-        });
-        entry.markers.traverse((o) => {
-          if (o.userData.structureIds?.includes(id)) found = o as Mesh;
-        });
-        if (found) return projectBounds(new Box3().setFromObject(found));
-      }
-      return null;
-    },
   };
 };
 
 type Sector = {
+  biome: ReturnType<typeof getBiomeFromTileType>;
+  bounds: Box3;
   key: string;
   model: Awaited<ReturnType<typeof createWorldSector>>;
   grid: Awaited<ReturnType<typeof createWorldSector>>["grid"];
   markers: Group;
   controller: AbortController;
-};
-
-// Limit local light evaluation to nearby lamps, independent of village size.
-const lightVillage = (scene: Scene, signal: AbortSignal) => {
-  const lights = [new PointLight(0xffad52, 0, 6, 2), new PointLight(0xffb965, 0, 6, 2)];
-  const point = new Vector3();
-  for (const light of lights) light.visible = false;
-  scene.add(...lights);
-  signal.addEventListener(
-    "abort",
-    () => {
-      for (const light of lights) {
-        light.removeFromParent();
-        light.dispose();
-      }
-    },
-    { once: true },
-  );
-  return (sectors: ReadonlyMap<number, Sector>, target: Vector3, night: number) => {
-    for (const light of lights) light.visible = night > 0;
-    if (!night) return;
-    const [first, second] = lights;
-    if (!first || !second) return;
-    let near = 100,
-      far = 100;
-    for (const { model } of sectors.values()) {
-      for (const local of model.scenery.lanterns) {
-        point.copy(local).add(model.container.position);
-        const d = point.distanceToSquared(target);
-        if (d >= far) continue;
-        if (d < near) {
-          second.position.copy(first.position);
-          far = near;
-          first.position.copy(point);
-          near = d;
-        } else {
-          second.position.copy(point);
-          far = d;
-        }
-      }
-    }
-    first.intensity = night * 6.4 * Math.min(1, (100 - near) / 50);
-    second.intensity = night * 6.4 * Math.min(1, (100 - far) / 50);
-  };
 };

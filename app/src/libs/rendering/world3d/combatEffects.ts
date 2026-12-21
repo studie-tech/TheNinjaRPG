@@ -24,6 +24,7 @@ import {
 import type { BarrierTagType } from "@/validators/combat";
 
 const HEX_DEPTH = Math.sqrt(3) * WORLD_HEX_RADIUS;
+const PROJECTILE_OFFSET = new Vector3(0, 1.6, 0);
 
 /** Present authoritative effect identities on physical terrain, retaining cast audio and projectile arrival clocks. */
 export const createWorldCombatEffects = (options: {
@@ -34,12 +35,15 @@ export const createWorldCombatEffects = (options: {
   play: (url: string, volume: number) => void;
   /** Attached overlays follow the fighter's presented motion rather than jumping to the next logical tile. */
   position: (userId: string) => Vector3 | undefined;
+  /** World position of the weapon at release, sampled after the fighter pose. */
+  projectileOrigin?: (userId: string) => Vector3 | undefined;
 }) => {
   options.signal.throwIfAborted();
   const container = new Group(),
     sprites = createWorldEffectSprites(),
     meters = createWorldCombatMeters(),
     records = new Map<string, EffectRecord>(),
+    volleys = new Map<string, EffectRecord[]>(),
     cameraRight = new Vector3(),
     screenFrom = new Vector3(),
     screenTo = new Vector3(),
@@ -69,6 +73,7 @@ export const createWorldCombatEffects = (options: {
     disposed = true;
     for (const record of records.values()) release(record);
     records.clear();
+    volleys.clear();
     sprites.dispose();
     meters.dispose();
     queued = [];
@@ -100,6 +105,7 @@ export const createWorldCombatEffects = (options: {
         record.displayed = false;
         record.root.visible = record.ground.visible = false;
       }
+    volleys.clear();
     const pending: Promise<void>[] = [];
     for (const { effect, tile } of plan.displayed) {
       if (
@@ -112,8 +118,20 @@ export const createWorldCombatEffects = (options: {
         !effect.disappearSfx
       )
         continue;
+      const caster = effect.projectileOnly
+        ? next.battle.usersState.find((user) => user.userId === effect.creatorId)
+        : undefined;
+      const cast = effect.projectileOnly
+        ? JSON.stringify([
+            next.battle.id,
+            effect.creatorId,
+            caster?.spriteAction?.id,
+            effect.soundOrigin?.actionId ?? effect.actionId,
+            effect.soundOrigin?.createdRound ?? effect.createdRound,
+          ])
+        : undefined;
       let record = records.get(effect.id);
-      if (record && record.projectileOnly !== !!effect.projectileOnly) {
+      if (record && record.volley?.cast !== cast) {
         release(record);
         records.delete(effect.id);
         record = undefined;
@@ -137,7 +155,6 @@ export const createWorldCombatEffects = (options: {
           depleted: false,
           startedAt: null,
           suppressArrival: initial,
-          projectileOnly: !!effect.projectileOnly,
           events:
             !initial && !effect.projectileOnly && next.sound && effect.appearSfx
               ? [
@@ -193,9 +210,6 @@ export const createWorldCombatEffects = (options: {
         const loads: Promise<unknown>[] = [];
         const staticAsset = plan.assets.get(effect.staticAssetPath ?? "");
         if (effect.projectileOnly) {
-          const caster = next.battle.usersState.find(
-            (user) => user.userId === effect.creatorId,
-          );
           const from =
             caster &&
             options.grid.getHex({ col: caster.longitude, row: caster.latitude });
@@ -213,10 +227,8 @@ export const createWorldCombatEffects = (options: {
                 root.add(clip.sprite);
                 current.projectile = {
                   clip,
-                  from: (options.position(caster.userId)?.clone() ?? point(from)).add(
-                    new Vector3(0, 1.6, 0),
-                  ),
-                  to: origin.clone().add(new Vector3(0, 1.6, 0)),
+                  from: point(from).add(PROJECTILE_OFFSET),
+                  to: origin.clone().add(PROJECTILE_OFFSET),
                   duration: projectileTravelMs(caster, {
                     longitude: tile.col,
                     latitude: tile.row,
@@ -283,6 +295,11 @@ export const createWorldCombatEffects = (options: {
           }),
         );
       }
+      if (cast) {
+        const members = volleys.get(cast);
+        if (members) members.push(record);
+        else volleys.set(cast, [record]);
+      }
       if (initial) {
         record.suppressArrival = true;
         record.events.length = 0;
@@ -303,6 +320,16 @@ export const createWorldCombatEffects = (options: {
       if (record.outerEdges) record.decal?.setOuterEdges(record.outerEdges);
       record.ground.position.copy(point(tile));
       record.root.position.copy(record.ground.position);
+    }
+    // Only a retained effect can carry a launch across a refresh. A later
+    // occurrence of the same action gets a fresh clock.
+    for (const [cast, members] of volleys) {
+      const volley = members.find((record) => record.volley)?.volley ?? {
+        cast,
+        startedAt: null,
+        duration: 0,
+      };
+      for (const record of members) record.volley = volley;
     }
     return Promise.all(pending).then(() => {});
   };
@@ -335,9 +362,25 @@ export const createWorldCombatEffects = (options: {
       camera.updateWorldMatrix(true, false);
       cameraRight.setFromMatrixColumn(camera.matrixWorld, 0);
       barriers.length = 0;
+      // Playback applies one health change for the cast. Let every loaded
+      // projectile reach its own endpoint on that frame, even after cold loads.
+      for (const members of volleys.values()) {
+        const first = members[0];
+        const volley = first?.volley;
+        if (!first || !volley || volley.startedAt !== null) continue;
+        if (volley.origin === undefined)
+          volley.origin =
+            options.projectileOrigin?.(first.effect.creatorId)?.clone() ??
+            options.position(first.effect.creatorId)?.clone().add(PROJECTILE_OFFSET) ??
+            null;
+        if (!members.every((record) => record.ready)) continue;
+        for (const record of members)
+          volley.duration = Math.max(volley.duration, record.projectile?.duration ?? 0);
+        if (volley.duration > 0) volley.startedAt = now;
+      }
       for (const [id, record] of records) {
-        if (!record.ready) continue;
-        record.startedAt ??= now;
+        if (!record.ready || record.volley?.startedAt === null) continue;
+        record.startedAt ??= record.volley?.startedAt ?? now;
         const { root, ground } = record;
         const attached =
           "targetId" in record.effect && options.position(record.effect.targetId);
@@ -349,8 +392,10 @@ export const createWorldCombatEffects = (options: {
         }
         record.events.length = 0;
         root.visible = ground.visible = record.displayed && !record.depleted;
-        if (record.projectile) {
-          const { clip, from, to, duration } = record.projectile;
+        if (record.projectile && record.volley) {
+          const { clip, to } = record.projectile;
+          const from = record.volley.origin ?? record.projectile.from;
+          const duration = record.volley.duration;
           const elapsed = now - record.startedAt,
             progress = reducedMotion ? 1 : Math.max(0, Math.min(1, elapsed / duration));
           clip.renderAt(elapsed, reducedMotion);
@@ -427,15 +472,13 @@ export const createWorldCombatEffects = (options: {
     projectilesArrived: (now: number) => {
       let flights = 0;
       for (const record of records.values()) {
-        if (!record.projectileOnly || !record.displayed) continue;
+        if (!record.volley || !record.displayed) continue;
         flights++;
-        if (
-          !record.ready ||
-          (record.projectile &&
-            (record.startedAt === null ||
-              now - record.startedAt < record.projectile.duration))
-        )
-          return false;
+        // A late addition to a running cast may catch up, never delay impact.
+        const { startedAt, duration } = record.volley;
+        if (startedAt === null) {
+          if (!record.ready || record.projectile) return false;
+        } else if (now - startedAt < duration) return false;
       }
       return flights > 0;
     },
@@ -466,7 +509,12 @@ type EffectRecord = {
   depleted: boolean;
   suppressArrival: boolean;
   startedAt: number | null;
-  projectileOnly: boolean;
+  volley?: {
+    cast: string;
+    origin?: Vector3 | null;
+    startedAt: number | null;
+    duration: number;
+  };
   events: ReturnType<ReturnType<typeof planCombatEffects>["soundEvent"]>[];
   meter?: { id: string; head: Vector3; visible: boolean; show: boolean };
   outerEdges?: boolean[];
