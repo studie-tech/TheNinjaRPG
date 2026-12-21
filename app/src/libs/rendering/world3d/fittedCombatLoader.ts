@@ -688,7 +688,9 @@ export const outsideCut = (attacker: SpriteAppearance, guard: SpriteAppearance) 
   if (
     (grip === "sword" || grip === "katana") &&
     guard.layers.some(
-      ({ slot, profile }) => slot === "HAND_2" && shoulderSpare(profile),
+      ({ slot, profile }) =>
+        (slot === "HAND_2" && shoulderSpare(profile)) ||
+        (slot === "HAND_1" && profile === "bow"),
     )
   )
     return outsideCuts[attacker.body][guard.body];
@@ -732,6 +734,34 @@ const clearsSpare = (guard: SpriteAppearance, incoming: BattleBlade, drawn: bool
     );
   });
 
+// A bow leaves both hands free for a jab. Check its strap and any
+// spare against the incoming cut before allowing the counter.
+const clearsCounterCarry = (guard: SpriteAppearance, incoming: BattleBlade) => {
+  if (
+    incoming === "axe" ||
+    incoming === "spear" ||
+    incoming === "streamered-leaf-spear"
+  )
+    return false;
+  const clear = guard.layers.every(({ slot, profile }) => {
+    if (blocksBlade(guard.body, slot, profile)) return false;
+    // The low hook and fan pass behind the rim on the leading arm.
+    if (profile === "shield" || profile === "weapon-f08fab6aa1")
+      return incoming !== "fan" && incoming !== "sickle";
+    if (slot !== "HAND_1" && slot !== "HAND_2") return true;
+    if (profile === "armarmour" || profile === "gloves") return true;
+    if (slot === "HAND_1") return profile === "bow";
+    // A long shaft or the axe head can project above the shoulder.
+    return (
+      profile === "dagger" ||
+      profile === "katana" ||
+      profile === "sword" ||
+      (profile !== "axe" && isFlatCarry(profile))
+    );
+  });
+  return clear && unarmedGuard(guard, "stowed");
+};
+
 export const bladeGuardMode = (
   guard: SpriteAppearance,
   incoming: BattleBlade,
@@ -749,6 +779,7 @@ export const bladeGuardMode = (
     )
   )
     return;
+  if (!encounter && clearsCounterCarry(guard, incoming)) return "counter";
   const sheathed = guard.layers.some(
     ({ slot, profile }) =>
       slot === "HAND_1" && profile !== "gloves" && profile !== "armarmour",
