@@ -5,15 +5,17 @@ import { SB_ROUND_SIGHT, type SbBlock, type SbCircle } from "@/libs/silentBlade/
 import { SB_SMOKE_SIGHT, type SbEvent } from "@/libs/silentBlade/sim";
 import type { SpriteAppearance, SpriteLayer } from "@/validators/characterSprites";
 
-/** How far a ray from (ox, oy) along unit (dx, dy) travels before a block or smoke stops it. */
+/** Distance along unit (dx, dy). Sight uses smoke and the visible silhouette.
+ * A body sweeps against the full block and stops its centre at the waterline. */
 export const silentBladeRayReach = (
   blocks: readonly SbBlock[],
-  smokes: readonly SbCircle[],
+  circles: readonly SbCircle[],
   ox: number,
   oy: number,
   dx: number,
   dy: number,
   range: number,
+  bodyRadius = 0,
 ) => {
   let reach = range;
   const circle = (cx: number, cy: number, radius: number) => {
@@ -31,33 +33,47 @@ export const silentBladeRayReach = (
     if (t >= 0 && t < reach) reach = t;
   };
   // Slab tests on scalars: this runs for every ray of every cone each frame.
-  for (const block of blocks) {
-    if (block.round) {
-      circle(block.x, block.y, block.hw * SB_ROUND_SIGHT);
-      continue;
-    }
+  const box = (block: SbBlock, hw: number, hh: number) => {
     let low = 0,
       high = reach;
     let hit = true;
     if (Math.abs(dx) < 1e-9) {
-      if (ox < block.x - block.hw || ox > block.x + block.hw) hit = false;
+      if (ox < block.x - hw || ox > block.x + hw) hit = false;
     } else {
-      const t1 = (block.x - block.hw - ox) / dx,
-        t2 = (block.x + block.hw - ox) / dx;
+      const t1 = (block.x - hw - ox) / dx,
+        t2 = (block.x + hw - ox) / dx;
       low = Math.max(low, Math.min(t1, t2));
       high = Math.min(high, Math.max(t1, t2));
     }
     if (Math.abs(dy) < 1e-9) {
-      if (oy < block.y - block.hh || oy > block.y + block.hh) hit = false;
+      if (oy < block.y - hh || oy > block.y + hh) hit = false;
     } else {
-      const t1 = (block.y - block.hh - oy) / dy,
-        t2 = (block.y + block.hh - oy) / dy;
+      const t1 = (block.y - hh - oy) / dy,
+        t2 = (block.y + hh - oy) / dy;
       low = Math.max(low, Math.min(t1, t2));
       high = Math.min(high, Math.max(t1, t2));
     }
     if (hit && low <= high && low < reach) reach = low;
+  };
+  for (const block of blocks) {
+    if (block.round) {
+      circle(
+        block.x,
+        block.y,
+        bodyRadius ? block.hw + bodyRadius : block.hw * SB_ROUND_SIGHT,
+      );
+    } else if (bodyRadius) {
+      // A body sweeping a box travels around rounded corners.
+      box(block, block.hw + bodyRadius, block.hh);
+      box(block, block.hw, block.hh + bodyRadius);
+      for (const x of [block.x - block.hw, block.x + block.hw]) {
+        circle(x, block.y - block.hh, bodyRadius);
+        circle(x, block.y + block.hh, bodyRadius);
+      }
+    } else box(block, block.hw, block.hh);
   }
-  for (const cloud of smokes) circle(cloud.x, cloud.y, cloud.radius * SB_SMOKE_SIGHT);
+  for (const area of circles)
+    circle(area.x, area.y, bodyRadius ? area.radius : area.radius * SB_SMOKE_SIGHT);
   return Math.max(0, reach);
 };
 

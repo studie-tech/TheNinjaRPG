@@ -10,6 +10,7 @@ import {
   eventSound,
   silentBladeInfiltrator,
   silentBladeOutlawLooks,
+  silentBladeRayReach,
   silentBladeSun,
 } from "@/libs/rendering/silentBladePresentation";
 import { reportRendererFailure } from "@/libs/rendering/telemetry";
@@ -48,7 +49,7 @@ import {
   SB_TICK_SECONDS,
 } from "@/libs/silentBlade/content";
 import { type SbLevelRef, sbLevel } from "@/libs/silentBlade/level";
-import { resolveBlocks, SB_DIRECTIONS } from "@/libs/silentBlade/nav";
+import { SB_DIRECTIONS } from "@/libs/silentBlade/nav";
 import {
   type SbEvent,
   type SbState,
@@ -753,14 +754,43 @@ const bladeStep = (
     const u = Math.min(1, Math.min(grab, 1 - grab) / 0.25);
     amount = u * u * (3 - 2 * u);
   } else if (distance <= gap / SILENT_BLADE_UNIT) return;
-  const advance = (1 - gap / (SILENT_BLADE_UNIT * distance)) * amount;
-  return resolveBlocks(
-    state.level.blocks,
-    state.level.half,
-    player.x + dx * advance,
-    player.y + dy * advance,
-    SB_HERO.radius,
+  const advance = distance - gap / SILENT_BLADE_UNIT;
+  const ux = (Math.sign(advance) * dx) / distance;
+  const uy = (Math.sign(advance) * dy) / distance;
+  const travel = stepReach(state, player, ux, uy, Math.abs(advance));
+  return {
+    x: player.x + ux * travel * amount,
+    y: player.y + uy * travel * amount,
+  };
+};
+
+// Sweep the full step before easing it. Resolving its endpoint alone can
+// change the line of the blade or put the player on the far side of cover.
+const stepReach = (
+  { level }: SbState,
+  { x, y }: Pick<Actor, "x" | "y">,
+  dx: number,
+  dy: number,
+  distance: number,
+) => {
+  const edge = level.half - SB_HERO.radius;
+  const limit = Math.min(
+    distance,
+    dx ? (edge - Math.sign(dx) * x) / Math.abs(dx) : Infinity,
+    dy ? (edge - Math.sign(dy) * y) / Math.abs(dy) : Infinity,
   );
+  // Allow travel away from an already touching wall, stopping just short on entry.
+  const reach = silentBladeRayReach(
+    level.blocks,
+    level.ponds,
+    x,
+    y,
+    dx,
+    dy,
+    limit,
+    SB_HERO.radius - 1e-8,
+  );
+  return reach < distance ? Math.max(0, reach - 1e-7) : distance;
 };
 
 /** Hidden figures remain identifiable through their cover; source materials and other actors stay untouched. */
