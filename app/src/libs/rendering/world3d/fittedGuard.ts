@@ -1366,6 +1366,58 @@ const fieldGuards: [string, CarrierFit][] = [
     [
       "loose-training-trousers",
       "boots",
+      "sleeved-segmented-cuirass",
+      "bound-shin-guards",
+      "ragged-guard-sash",
+      "left-lapped-pauldron",
+      "scarf",
+      "wrapped-forearm-plates",
+      "gloves",
+    ],
+    null,
+    ["conical-travel-hat", "mask"],
+    kit("Spine2:long-field-scarf", "LeftStow:seal-card-fan"),
+  ),
+  fieldGuard(
+    [
+      "loose-training-trousers",
+      "boots",
+      "sleeved-segmented-cuirass",
+      "bound-shin-guards",
+      "ragged-guard-sash",
+      "left-lapped-pauldron",
+      "scarf",
+      "wrapped-forearm-plates",
+      "gloves",
+    ],
+    null,
+    ["field-cowl", "mask"],
+    kit("Spine2:long-field-scarf", "Spine2:night-hooks"),
+  ),
+  [
+    kit("Hips:thread-streamers"),
+    {
+      body: "female",
+      parts: ["pants", "open-travel-kimono"],
+      hair: "thread-doll-mask",
+      head: [],
+    },
+  ],
+  fieldGuard(["linen-wrappings"], null, ["linen-visage"]),
+  [
+    kit("Spine2:daybreak-train"),
+    {
+      body: "female",
+      parts: ["pants", "tabi", "skirt", "open-travel-kimono-short"],
+      hair: null,
+      head: ["daybreak-crown"],
+    },
+  ],
+
+  fieldGuard(
+    [
+      "loose-training-trousers",
+      "boots",
       "spiral-scout-wrap",
       "bound-shin-guards",
       "wrapped-forearm-plates",

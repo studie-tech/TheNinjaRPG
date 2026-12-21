@@ -209,6 +209,12 @@ const longReachUniforms = new Set([
 // The broad frames and cuffs have clearance for free hands. Blade encounters
 // use their own guard silhouette and reach from the opening snapshot.
 const freeHandUniforms = new Set([
+  "male|body:shadow-body|head:shadow-head|legs:loose-training-trousers|feet:boots|HAND:gloves|HEAD:conical-travel-hat|FACE:mask|CHEST:sleeved-segmented-cuirass|SASH:ragged-guard-sash|NECKLACE:scarf|FOREARMS:wrapped-forearm-plates|SHINS:bound-shin-guards|EYES:glowing-eyes|SCARF:long-field-scarf|SHOULDERS:left-lapped-pauldron|HAND_2:seal-card-fan*",
+  "male|body:shadow-body|head:shadow-head|legs:loose-training-trousers|feet:boots|HAND:gloves|HEAD:hood|FACE:mask|CHEST:sleeved-segmented-cuirass|SASH:ragged-guard-sash|NECKLACE:scarf|FOREARMS:wrapped-forearm-plates|SHINS:bound-shin-guards|EYES:glowing-eyes|SCARF:long-field-scarf|SHOULDERS:left-lapped-pauldron",
+  "female|body:body|head:head-soft|legs:pants|CHEST:open-travel-kimono|HEAD:thread-doll-mask|WAIST:thread-streamers",
+  "male|body:body|head:linen-visage|CHEST:linen-wrappings",
+  "female|body:body|head:head-soft|legs:pants|feet:tabi|LEGS:skirt|CHEST:open-travel-kimono|HEAD:daybreak-crown|WAIST:daybreak-train",
+
   "male|body:body|head:head-hard|legs:loose-training-trousers|feet:boots|HAND:fingerless-gloves|HEAD:hood|FACE:mask|CHEST:spiral-scout-wrap|MANTLE:frayed-shoulder-mantle|SCARF:long-field-scarf|FOREARMS:wrapped-forearm-plates|SHINS:bound-shin-guards",
   "male|body:body|head:head-soft|hair:hair-messy|legs:loose-training-trousers|feet:boots|CHEST:long-sleeved-field-coat|SCARF:long-field-scarf|SHOULDERS:field-shoulder-guards|ARMS:armarmour|HAND:fingerless-gloves|SASH:ragged-guard-sash|BACK:archer-quiver|HAND_1:field-archer-bow",
   "male|body:body|head:head-soft|hair:hair-messy|legs:loose-field-trousers|feet:boots|CHEST:ragged-wrap-tunic|NECK:neck-wrap|FACE:mask|HAND:fingerless-gloves|SASH:ragged-guard-sash|BACK:archer-quiver|HAND_1:field-archer-bow",

@@ -29,6 +29,7 @@ import blades from "@/libs/rendering/world3d/fittedBlades.json";
 import blocks from "@/libs/rendering/world3d/fittedBlocks.json";
 import actions from "@/libs/rendering/world3d/fittedCasters.json";
 import {
+  barefootGuard,
   type EncounterWeapon,
   fitsBladePair,
   isBladeUniform,
@@ -264,7 +265,11 @@ export const createFittedCombatMotion = async ({
     };
     const fallEntry = 0.22;
     const steps = stance[look.body];
-    const sleeves = !blade && !look.throwingGuard && look.parts.some(isGuardRobe);
+    const barefoot = barefootGuard(look.parts, look.attachments);
+    const sleeves =
+      !blade &&
+      !look.throwingGuard &&
+      (look.parts.some(isGuardRobe) || look.parts.includes("open-travel-kimono-short"));
     const coatGloves =
       !blade &&
       !look.throwingGuard &&
@@ -275,7 +280,9 @@ export const createFittedCombatMotion = async ({
       look.parts.includes("armarmour") ||
       (!blade &&
         !look.throwingGuard &&
-        (look.parts.includes("spiral-scout-wrap") ||
+        ((look.parts.includes("left-lapped-pauldron") &&
+          look.parts.includes("scarf")) ||
+          look.parts.includes("spiral-scout-wrap") ||
           look.parts.includes("cellar-apron") ||
           look.parts.includes("ragged-serpent-cloak")) &&
         look.parts.includes("wrapped-forearm-plates"));
@@ -301,7 +308,15 @@ export const createFittedCombatMotion = async ({
         look.body === "male"
           ? { x: -0.142, y: 0.97, z: 1.069 }
           : { x: -0.152, y: 0.914, z: 0.994 },
-      guardDistance: (body, seconds, strike, farDefender, attackerDetail) => {
+      barefoot,
+      guardDistance: (
+        body,
+        seconds,
+        strike,
+        farDefender,
+        attackerDetail,
+        attackerBarefoot = false,
+      ) => {
         // First contact with the moving guard in millimetres, around one idle cycle.
         // Projecting the fist alone misses the forearm when the guard swings inward.
         const pair = spacing[body][look.body];
@@ -316,8 +331,18 @@ export const createFittedCombatMotion = async ({
             cycle,
           );
         // The cuff swings ahead of the fist during the guard cycle.
-        if (sleeves && strike === "jab")
-          return sampleGuardSpacing(pair.sleeveJab, cycle);
+        if (sleeves && strike === "jab") {
+          const cuff = sampleGuardSpacing(pair.sleeveJab, cycle);
+          if (!barefoot) return cuff;
+          if (body === "male") return cuff - 0.016;
+          if (farDefender) return cuff - 0.014;
+          // The cuff dips below the knuckles on the inward part of the guard.
+          return (
+            cuff -
+            0.006 -
+            0.01 * (1 - MathUtils.smoothstep(Math.abs(cycle - 0.18), 0.038, 0.106))
+          );
+        }
         const distances =
           strike === "punch"
             ? pair.punch
@@ -332,6 +357,17 @@ export const createFittedCombatMotion = async ({
           paired && farDefender && hasArmGuards
             ? Math.max(braced, sampleGuardSpacing(pair.jab, cycle))
             : braced;
+        if (strike === "jab" && attackerBarefoot !== barefoot) {
+          if (barefoot) return distance - 0.013;
+          return (
+            distance +
+            (body === "male" && look.body === "female"
+              ? farDefender
+                ? 0.017
+                : 0.029
+              : 0.011)
+          );
+        }
         // The fingerless glove crosses the cuff for a short arc. The
         // reduced glove stays inside the cuff throughout the turn.
         if (coatGloves && !farDefender && strike === "jab") {
@@ -932,6 +968,7 @@ export type GuardDistance = (
   strike: "punch" | "jab",
   farDefender: boolean,
   attackerDetail?: CharacterModelDetail,
+  attackerBarefoot?: boolean,
 ) => number;
 type ModelMotion = Awaited<ReturnType<typeof createCharacterModelMotion>>;
 export type CombatRender = (
@@ -944,6 +981,7 @@ type CombatMotion = ModelMotion & {
   crowdWalk?: AnimationClip;
   crowdThrow?: AnimationClip;
   setStarEquipped?: (equipped: boolean) => void;
+  barefoot?: boolean;
   guardDistance: GuardDistance;
   bladeDistance?: BladeDistance;
   bladeStep?: BladeStep;

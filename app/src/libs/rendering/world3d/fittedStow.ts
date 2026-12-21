@@ -151,6 +151,7 @@ const landing = {
 };
 
 const socketLanding = {
+  maleHooks: { release: 0.39, land: 0.565, x: -1.02, z: -0.88, yaw: 0 },
   maleBow: { release: 0.46, land: 0.61, x: 0.72, z: -0.6, yaw: 0 },
   maleQuiver: { release: 0.36, land: 0.525, x: 0.96, z: -1.04, yaw: 0 },
   maleSling: { release: 0.465, land: 0.61, x: 0.88, z: -0.86, yaw: 0 },
@@ -170,12 +171,18 @@ const socketLanding = {
 /** Sample from the mount so replay seeks and detail changes use the same release. */
 export const bindSocketFall = (
   mesh: Mesh,
-  gear: keyof typeof socketLanding | "femaleFan" | "maleScythe",
+  gear: keyof typeof socketLanding | "femaleFan" | "maleScythe" | "maleFan",
   height: number,
   landing?: readonly [number, number, number],
 ) => {
   const landingKey =
-    gear === "femaleFan" ? "femaleFrame" : gear === "maleScythe" ? "maleSling" : gear;
+    gear === "maleFan"
+      ? "maleBow"
+      : gear === "femaleFan"
+        ? "femaleFrame"
+        : gear === "maleScythe"
+          ? "maleSling"
+          : gear;
   const { release, land, x, z, yaw } = socketLanding[landingKey];
   const rest = mesh.position.clone();
   const mount = mesh.quaternion.clone();
@@ -221,17 +228,19 @@ export const bindSocketFall = (
     // The far edge sweeps below the pivot as the frame turns over.
     // The scythe hook needs additional lift to clear the shoulder and cape.
     const lift =
-      (gear === "maleScythe"
-        ? 0.55
-        : gear === "maleSling" || gear === "maleQuiver"
-          ? 0.28
-          : gear === "maleBow"
-            ? 0.14
-            : frame
-              ? 0.285
-              : gear === "malePack"
-                ? 0.032
-                : 0) *
+      (gear === "maleHooks"
+        ? 0.06
+        : gear === "maleScythe"
+          ? 0.55
+          : gear === "maleSling" || gear === "maleQuiver"
+            ? 0.28
+            : landingKey === "maleBow"
+              ? 0.14
+              : frame
+                ? 0.285
+                : gear === "malePack"
+                  ? 0.032
+                  : 0) *
       (1 - progress);
     target.set(x / height, floor + clearance + lift, z / height).applyMatrix4(toSocket);
     mesh.position.lerp(target, progress);
@@ -243,8 +252,18 @@ export const bindSocketFall = (
       mesh.position.y -= 0.46 * clear;
       mesh.position.z -= 0.32 * clear;
     }
-    // The shoulder moves under each shaft before it slips off the back.
-    if (gear === "maleBow" || gear === "maleQuiver")
+    // Pull both hooks clear of the collar before they slide sideways.
+    if (gear === "maleHooks") {
+      mesh.position.x = MathUtils.lerp(
+        rest.x,
+        mesh.position.x,
+        MathUtils.smoothstep(progress, 0.018, 0.235),
+      );
+      mesh.position.y -= 0.05 * progress * (1 - progress);
+      mesh.position.z -= 0.4 * progress * (1 - progress);
+    }
+    // The shoulder moves under the sling before it slips off the back.
+    if (landingKey === "maleBow" || gear === "maleQuiver")
       mesh.position.z -=
         (gear === "maleQuiver" ? 0.132 : 0.22) * progress * (1 - progress);
     if (landingKey === "maleSling")
@@ -368,6 +387,59 @@ export const bindPackFall = (pack: Mesh, tools: Mesh[], height: number) => {
   };
 };
 
+/** Spread the loose ends behind the hips before the fastener comes free.
+ * The fall plane is in body coordinates and the rest cut is in socket space. */
+export const bindTrain = (mesh: Mesh, wings: boolean) => {
+  const pos = mesh.geometry.getAttribute("position"),
+    rest = pos.clone();
+  const toBody = new Matrix4(),
+    toTrain = new Matrix4(),
+    p = new Vector3(),
+    target = new Vector3();
+  let folded = false;
+  return (phase: number, body: Matrix4, floor: number) => {
+    const broad = MathUtils.smoothstep(
+      phase,
+      wings ? 0.315 : 0.25,
+      wings ? 0.435 : 0.42,
+    );
+    if (!broad && !folded) return;
+    const release = MathUtils.smoothstep(phase, 0.395, 0.465);
+    folded = broad > 0;
+    if (folded) {
+      toBody.copy(body).invert().multiply(mesh.matrixWorld);
+      toTrain.copy(toBody).invert();
+    }
+    for (let i = 0; i < pos.count; i++) {
+      p.fromBufferAttribute(rest, i);
+      if (folded) {
+        const u = MathUtils.lerp(
+          release,
+          broad,
+          MathUtils.smoothstep(p.length(), 0.094, 0.25),
+        );
+        const x = p.x,
+          y = p.y,
+          z = p.z;
+        const spread = Math.sign(x) * MathUtils.smoothstep(Math.abs(x), 0.008, 0.06);
+        target.set(
+          (wings ? 0.213 : 0.225) + x * 1.14 + (wings ? y : -z) * spread * 0.48,
+          floor +
+            0.001 +
+            0.036 *
+              MathUtils.smoothstep(Math.abs(x), 0.22, 0.42) *
+              (1 + 0.55 * Math.sin(24 * y)),
+          wings ? -0.736 - 0.24 * y : -0.678 - 0.45 * y + 0.06 * x,
+        );
+        p.applyMatrix4(toBody).lerp(target, u);
+        p.y = Math.max(p.y, floor + 0.002);
+        p.applyMatrix4(toTrain);
+      }
+      pos.setXYZ(i, p.x, p.y, p.z);
+    }
+    pos.needsUpdate = true;
+  };
+};
 /** Bend the tails out from under the falling hip. The collar stays sewn
  * to the neck wrap. Always start from the neutral cut, including on seeks. */
 export const bindFieldScarf = (
