@@ -1687,7 +1687,7 @@ export const profileRouter = createTRPCRouter({
       // Queries
       const [user, target, village, sageExists] = await Promise.all([
         fetchUser(ctx.drizzle, ctx.userId),
-        findUserDataForUpdateUser(ctx.drizzle, input),
+        findUserDataForUpdateUser(ctx.drizzle, input, input.data.items !== undefined),
         fetchVillage(ctx.drizzle, input.data?.villageId || VILLAGE_SYNDICATE_ID),
         input.data.sageModeId
           ? findSageModeForUpdateUser(ctx.drizzle, {
