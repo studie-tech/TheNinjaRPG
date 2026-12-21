@@ -121,6 +121,63 @@ it("keeps a cleaver on its rear strap and the other in the main hand", () => {
   expect(fitsCombatOutfit({ ...suit, hair: null }, "drawn")).toBe(false);
 });
 
+it("checks the ice blade against its full cloak, scarf and headgear", () => {
+  const grip = {
+    socket: "RightStow",
+    profile: "ice-katana",
+    color: "ice",
+    secondary: "frost",
+    grip: "black",
+  } as const;
+  const suit = {
+    body: "male",
+    hair: { profile: "hair-high-tail", color: "black" },
+    parts: [
+      "field-wrap-trousers",
+      "glacier-boots",
+      "sleeved-segmented-cuirass",
+      "glacier-bracers",
+      "left-lapped-pauldron",
+      "ragged-serpent-cloak",
+    ],
+    attachments: [
+      grip,
+      { socket: "Head", profile: "ice-mask", color: "ice", secondary: "frost" },
+      {
+        socket: "Spine2",
+        profile: "long-field-scarf",
+        color: "black",
+        secondary: "gray",
+      },
+    ],
+  } as const;
+  expect(fitsCombatOutfit(suit, "drawn")).toBe(true);
+  for (const drop of suit.attachments)
+    expect(
+      fitsCombatOutfit(
+        { ...suit, attachments: suit.attachments.filter((piece) => piece !== drop) },
+        "drawn",
+      ),
+    ).toBe(false);
+  expect(
+    fitsCombatOutfit(
+      {
+        ...suit,
+        attachments: suit.attachments.map((item) =>
+          item === grip ? { ...grip, profile: "katana" } : item,
+        ),
+      },
+      "drawn",
+    ),
+  ).toBe(false);
+  expect(
+    fitsCombatOutfit(
+      { ...suit, parts: suit.parts.filter((p) => p !== "ragged-serpent-cloak") },
+      "drawn",
+    ),
+  ).toBe(false);
+});
+
 it("requires a complete watch kit and one right-hand spear through the fall", () => {
   const look = {
     body: "male",

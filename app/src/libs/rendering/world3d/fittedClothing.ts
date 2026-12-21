@@ -614,17 +614,19 @@ const fitClothing = (
         if (z < -0.072) pos.setZ(i, z + (-0.072 - z) * 0.6);
       }
     // Sweep the shoulder tips back from the face. The bases stay on the plates.
-    const flare = layerRanges["flare-pauldrons"];
+    const raised = layerRanges["lacquer-pauldrons"];
+    const flare = raised ?? layerRanges["flare-pauldrons"];
     if (flare)
       for (let i = flare.start; i < flare.start + flare.count; i++) {
         const x = pos.getX(i),
           y = pos.getY(i),
           z = pos.getZ(i);
-        const tip = Math.max(0, Math.abs(x) - 0.152);
+        const tip = Math.max(0, Math.abs(x) - (raised ? 0.138 : 0.152));
         pos.setY(i, y - tip * 1.04);
         pos.setZ(i, z - tip * 0.9);
       }
     const guard =
+      layerRanges["glacier-bracers"] ??
       layerRanges["watch-bracers"] ??
       (detail === "distant"
         ? (layerRanges["wrapped-forearm-plates"] ??
@@ -941,6 +943,7 @@ export const bindFittedDrape = (
   cloak: LayerRange | undefined,
   baseCount: number,
   skirt?: LayerRange,
+  layeredSash = false,
 ) => {
   const { geometry: source } = skin;
   // The merged surface belongs to all wearers. Keep the same vertex order
@@ -949,12 +952,13 @@ export const bindFittedDrape = (
   neutralCloaks.set(geometry, source);
   skin.geometry = geometry;
   const cape = cloak && bindCape(skin, source, cloak);
-  const hem = skirt && bindSkirt(skin, source, skirt);
+  const hem = skirt && bindSkirt(skin, source, skirt, layeredSash);
   return {
     dispose: () => geometry.dispose(),
     sample: (hurt: boolean, floor?: number, gather = 0) => {
       cape?.(hurt, floor);
-      hem?.(floor, gather);
+      // The inner sash settles on top of the cloak folds.
+      hem?.(floor !== undefined && layeredSash ? floor + 0.018 : floor, gather);
     },
   };
 };
@@ -963,6 +967,7 @@ const bindSkirt = (
   skin: SkinnedMesh,
   source: BufferGeometry,
   { start, count }: LayerRange,
+  layeredSash: boolean,
 ) => {
   const rest = source.getAttribute("position"),
     position = skin.geometry.getAttribute("position");
@@ -977,7 +982,7 @@ const bindSkirt = (
     if (!changed && floor === undefined) return;
     let touched = false;
     for (let i = start; i < start + count; i++) {
-      if (rest.getY(i) > 0.54) continue;
+      if (!layeredSash && rest.getY(i) > 0.54) continue;
       point.fromBufferAttribute(rest, i);
       // Draw the centre pleat up to the belt and spread the two panels
       // along the thighs. Leave the sewn edge and lower hem free.

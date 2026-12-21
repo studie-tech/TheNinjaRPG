@@ -314,7 +314,8 @@ type SlashWeapon = (typeof slashWeapons)[number];
 type DrawnWeapon =
   | Exclude<SlashWeapon, "sword" | "katana">
   | "streamered-leaf-spear"
-  | "ice-cleaver";
+  | "ice-cleaver"
+  | "ice-katana";
 
 export const isFittedSlashWeapon = (
   weapon: FittedAttachment,
@@ -324,6 +325,7 @@ export const isFittedSlashWeapon = (
   weapon.socket !== "ReplicaStow" &&
   (weapon.profile === "streamered-leaf-spear" ||
     weapon.profile === "ice-cleaver" ||
+    weapon.profile === "ice-katana" ||
     slashWeapons.some((profile) => weapon.profile === profile));
 
 // Patrols carry these in the closed hand but never use a player's slash cue.

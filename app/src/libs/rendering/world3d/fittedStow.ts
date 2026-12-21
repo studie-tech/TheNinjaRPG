@@ -205,7 +205,10 @@ export const bindSocketFall = (
 
 /** Bend the tails out from under the falling hip. The collar stays sewn
  * to the neck wrap. Always start from the neutral cut, including on seeks. */
-export const bindFieldScarf = (mesh: Mesh, mantle = false) => {
+export const bindFieldScarf = (
+  mesh: Mesh,
+  style: "scarf" | "mantle" | "cloak" = "scarf",
+) => {
   const pos = mesh.geometry.getAttribute("position");
   const rest = pos.clone();
   const point = new Vector3(),
@@ -213,7 +216,8 @@ export const bindFieldScarf = (mesh: Mesh, mantle = false) => {
     toScarf = new Matrix4();
   let folded = false;
   return (phase: number, body: Matrix4, floor: number) => {
-    const angle = -1.28 * MathUtils.smoothstep(phase, 0.5, 0.62);
+    const angle =
+      (style === "cloak" ? 0.86 : -1.28) * MathUtils.smoothstep(phase, 0.5, 0.62);
     if (!angle && !folded) return;
     folded = !!angle;
     if (folded) {
@@ -226,7 +230,7 @@ export const bindFieldScarf = (mesh: Mesh, mantle = false) => {
       point.fromBufferAttribute(rest, i);
       const length = seam - point.y;
       // The mantle has a low collar in front. Fold only the rear tails.
-      if (angle && length > 0 && (!mantle || point.z < -0.04)) {
+      if (angle && length > 0 && (style !== "mantle" || point.z < -0.04)) {
         // Follow a circular arc at the shoulder and its tangent below the fold.
         const arc = Math.min(length, bend),
           radius = bend / angle,
@@ -239,7 +243,7 @@ export const bindFieldScarf = (mesh: Mesh, mantle = false) => {
           .set(
             x * c - y * s + radius * (1 - c),
             seam + x * s + y * c - radius * s,
-            point.z + angle * 0.008 * MathUtils.smoothstep(length, 0, 0.033),
+            point.z - Math.abs(angle) * 0.008 * MathUtils.smoothstep(length, 0, 0.033),
           )
           .applyMatrix4(toBody);
         // Keep some thickness between the two surfaces pressed onto the floor.

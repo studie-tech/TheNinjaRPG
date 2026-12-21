@@ -1433,6 +1433,48 @@ const fieldGuards: [string, CarrierFit][] = [
 ];
 
 const bladeGuards: [string, CarrierFit][] = [
+  fieldGuard(
+    [
+      "field-wrap-trousers",
+      "glacier-boots",
+      "sleeved-segmented-cuirass",
+      "glacier-bracers",
+      "left-lapped-pauldron",
+      "ragged-serpent-cloak",
+    ],
+    "hair-high-tail",
+    ["ice-mask"],
+    iceScarf,
+  ),
+  fieldGuard(
+    [
+      "loose-training-trousers",
+      "legarmour",
+      "glacier-boots",
+      "plate",
+      "glacier-bracers",
+      "watch-pauldrons",
+      "ragged-guard-sash",
+      "ragged-serpent-cloak",
+      "gloves",
+    ],
+    "hair-high-tail",
+    ["ice-crown"],
+    iceScarf,
+  ),
+  fieldGuard(
+    [
+      "field-wrap-trousers",
+      "boots",
+      "segmented-field-vest",
+      "armarmour",
+      "lacquer-pauldrons",
+      "gloves",
+    ],
+    "hair-long",
+    ["mask"],
+    scarfKatana,
+  ),
   fieldGuard(spearGuard.parts, "hair-high-tail", ["mask"], pairedCleavers),
   fieldGuard(
     [
@@ -1558,7 +1600,10 @@ export const fitsCombatOutfit = (
       kitKey(attachments) === watchSpear &&
       matchesLayers(spearGuard, parts, attachments)
     );
-  const drawnField = motion === "drawn" && parts.some(isBladeUniform);
+  const drawnField =
+    motion === "drawn" &&
+    (parts.some(isBladeUniform) ||
+      attachments?.some((p) => p.profile === "ice-katana"));
   if (drawnField || parts.some(isFieldGuardCoat)) {
     if ((!drawnField && motion !== "combat") || beard || !attachments) return false;
     const items = attachments;

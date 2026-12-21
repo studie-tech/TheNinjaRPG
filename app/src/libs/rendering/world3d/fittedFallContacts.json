@@ -238,7 +238,9 @@
       ],
       "watch-pauldrons": [
         173,
-        174
+        174,
+        175,
+        176
       ],
       "relay-helm": [
         964,
@@ -299,6 +301,27 @@
       "field-wrap-trousers": [
         75,
         88
+      ],
+      "glacier-boots": [
+        332,
+        344,
+        490
+      ],
+      "ragged-serpent-cloak": [
+        30
+      ],
+      "lacquer-pauldrons": [
+        94,
+        96,
+        174,
+        175,
+        176,
+        212,
+        213,
+        251
+      ],
+      "glacier-bracers": [
+        202
       ]
     },
     "medium": {
@@ -530,7 +553,8 @@
         96
       ],
       "watch-pauldrons": [
-        84
+        84,
+        85
       ],
       "relay-helm": [
         551,
@@ -587,6 +611,24 @@
         94,
         127,
         128
+      ],
+      "glacier-boots": [
+        213,
+        223,
+        305
+      ],
+      "glacier-bracers": [
+        129,
+        130
+      ],
+      "ragged-serpent-cloak": [
+        21,
+        22
+      ],
+      "lacquer-pauldrons": [
+        47,
+        102,
+        120
       ]
     },
     "distant": {
@@ -782,7 +824,8 @@
         38
       ],
       "watch-pauldrons": [
-        51
+        51,
+        52
       ],
       "relay-helm": [
         322,
@@ -842,6 +885,21 @@
       ],
       "dusk-visor": [
         60
+      ],
+      "glacier-boots": [
+        75,
+        83,
+        124,
+        132
+      ],
+      "glacier-bracers": [
+        17,
+        54
+      ],
+      "lacquer-pauldrons": [
+        23,
+        58,
+        65
       ]
     }
   },
