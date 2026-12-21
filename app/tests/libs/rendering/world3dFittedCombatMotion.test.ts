@@ -829,7 +829,15 @@ for (const [body, profile, cue, contactFrame, separation] of [
           } as const,
         ]
       : paired && body === "female"
-        ? [{ ...primary, socket: "LeftStow", profile: "fan" } as const]
+        ? [
+            { ...primary, socket: "LeftStow", profile: "fan" } as const,
+            {
+              ...primary,
+              socket: "LeftForeArm",
+              profile: "weapon-f08fab6aa1",
+              trim: "gold",
+            } as const,
+          ]
         : axe || sickle || fan || spear || katana || paired
           ? [{ ...primary, socket: "LeftStow", profile: "sword" } as const]
           : [];
@@ -862,6 +870,26 @@ for (const [body, profile, cue, contactFrame, separation] of [
         belt,
       ]);
       expect(primary.socket).toBe("RightStow");
+      if (paired) {
+        const cycle = actor.duration("combat");
+        for (const far of [false, true]) {
+          if (body === "male") {
+            expect(actor.guardDistance("female", 0, "jab", far)).toBeCloseTo(
+              far ? 1.587 : 1.596,
+              4,
+            );
+            expect(actor.guardDistance("female", cycle / 2, "jab", far)).toBeCloseTo(
+              1.435,
+              4,
+            );
+          } else {
+            expect(actor.guardDistance("male", cycle / 3, "jab", far)).toBeCloseTo(
+              far ? 1.456 : 1.466,
+              4,
+            );
+          }
+        }
+      }
       expect(actor.readyFor("spellcast")).toBe(casts);
       if (casts) {
         const release = 0.22 + 41 / 30;
