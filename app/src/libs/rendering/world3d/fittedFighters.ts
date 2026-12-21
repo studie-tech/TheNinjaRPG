@@ -264,13 +264,16 @@ const supportsGuard = (user: ReturnedUserState) => {
   );
 };
 
-// The guard keeps the fitted loadout on its straps through the entire exchange.
-const canSheatheGuard = (user: ReturnedUserState) =>
-  eligiblePlayer(user) &&
-  !combatFootprintRadius(user) &&
-  !!user.spriteAppearance &&
-  hasCombatBase(user.spriteAppearance, true) &&
-  unarmedGuard(user.spriteAppearance, "stowed");
+const playerGuard = (user: ReturnedUserState, stowed = false) => {
+  const appearance = user.spriteAppearance;
+  if (
+    appearance &&
+    eligiblePlayer(user) &&
+    !combatFootprintRadius(user) &&
+    hasCombatBase(appearance, stowed)
+  )
+    return appearance;
+};
 
 /** Any opponent can become the target of the next jab. A friendly summon
  * cannot be targeted, so its arrival should not replace the player's rig. */
@@ -278,12 +281,20 @@ export const supportsLiveGuards = (
   users: readonly ReturnedUserState[],
   side: ReturnedUserState["direction"],
   sheathedGuards?: Set<string>,
+  isDrawn?: (id: string) => boolean,
 ) => {
   let hasOpponent = false;
   for (const user of users) {
     if (user.direction === side || user.leftBattle) continue;
     if (!supportsGuard(user)) {
-      if (!sheathedGuards || !canSheatheGuard(user)) return false;
+      const look = playerGuard(user, true);
+      if (!sheathedGuards || !look) return false;
+      if (
+        !unarmedGuard(look, "stowed") &&
+        (users.length !== 2 ||
+          (!isDrawn?.(user.userId) && !liveBladePlan(user, look, users)))
+      )
+        return false;
       sheathedGuards.add(user.userId);
     }
     hasOpponent = true;
@@ -496,17 +507,6 @@ const bladeActions = (blade: PrimaryBlade, appearance: SpriteAppearance) => {
   return cues;
 };
 
-const fittedBladeGuard = (target: ReturnedUserState) => {
-  const appearance = target.spriteAppearance;
-  if (
-    appearance &&
-    eligiblePlayer(target) &&
-    !combatFootprintRadius(target) &&
-    hasCombatBase(appearance)
-  )
-    return appearance;
-};
-
 // A live player can take a hit or fall before their first turn. Prepare the
 // complete grip up front and require measured contact with every opposing rig.
 const liveBladePlan = (
@@ -534,7 +534,8 @@ const liveBladePlan = (
     user.spriteAction?.id !== lastCue && (cue === "slash" || cue === "thrust");
   const struck = fresh ? meleeTarget(user, users) : undefined;
   if (fresh && !struck) return;
-  // An armed encounter opens in its grip. Players draw on the strike.
+  // A two-weapon outfit can fit with one weapon in hand but clash when
+  // both hang from the back. Start those duels in the measured grip.
   const opponent =
     users.length === 2 && users.some((other) => other.userId === user.userId)
       ? users.find((other) => other.direction !== user.direction)
@@ -546,12 +547,14 @@ const liveBladePlan = (
   if (opponent && (!opponent.isAi || uniform)) {
     const look = uniform
       ? resolveWorldActorAppearance(opponent)
-      : fittedBladeGuard(opponent);
+      : playerGuard(opponent);
+    const needsStrike =
+      fresh || (!targets && !user.isAi && unarmedGuard(appearance, "stowed"));
     if (
       !look ||
       (targets
         ? targets.get(opponent.userId) !== "fitted"
-        : (!user.isAi || fresh) && struck !== opponent) ||
+        : needsStrike && struck !== opponent) ||
       opponent.leftBattle ||
       (!targets && !stillInBattle(opponent))
     )
@@ -735,7 +738,7 @@ export const replayFighterActions = (
             stationaryTarget(user, frame, frames[index - 1])?.userId === kick.id
           ) {
             candidate.kick = kick;
-          } else if (canSheatheGuard(target)) {
+          } else if (playerGuard(target, true)) {
             candidate.sheathedGuards ??= new Set();
             candidate.sheathedGuards.add(target.userId);
           } else {
@@ -759,7 +762,7 @@ export const replayFighterActions = (
                   candidate.blade,
                   candidate.appearance.body,
                 )
-              : fittedBladeGuard(target)
+              : playerGuard(target)
                 ? "fitted"
                 : undefined;
             if (!distance) {
@@ -794,7 +797,7 @@ export const replayFighterActions = (
     if (!candidate.encounter && blade === "streamered-leaf-spear") continue;
     if (candidate.encounter && blade) {
       const other = opening.usersState.find((user) => user.userId !== id);
-      const look = other && fittedBladeGuard(other);
+      const look = other && playerGuard(other);
       if (
         !other ||
         !look ||
@@ -828,14 +831,17 @@ export const replayFighterActions = (
       }
     }
     if (required) {
-      // A seek can start with both fighters drawn. Check the passive guard
-      // only once the recording tells us whether the defender draws.
+      // A seek starts with the recorded grip. Require a clear stow only
+      // for guards whose weapon stays strapped through the exchange.
       const passive: string[] = [];
       let supported = true;
       for (const target of required) {
         const defender = candidates.get(target);
         if (
           defender?.seen !== frames.length ||
+          (!guards &&
+            !defender.guards &&
+            !unarmedGuard(defender.appearance, "stowed")) ||
           (guards &&
             !defender.guards &&
             (!blade ||

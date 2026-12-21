@@ -1304,8 +1304,8 @@ export const createWorldCombatActors = (options: {
     liveSheaths?.left.clear();
     liveSheaths?.right.clear();
     const liveGuards = liveSheaths && {
-      left: supportsLiveGuards(sources, "left", liveSheaths.left),
-      right: supportsLiveGuards(sources, "right", liveSheaths.right),
+      left: supportsLiveGuards(sources, "left", liveSheaths.left, isDrawn),
+      right: supportsLiveGuards(sources, "right", liveSheaths.right, isDrawn),
     };
     const wanted = new Set(sources.map((user) => user.userId));
     for (const [id, record] of records)
