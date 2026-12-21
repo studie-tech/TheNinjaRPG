@@ -3408,7 +3408,7 @@ it("keeps fitted fighters when other measured guards enter and leave", async () 
 });
 
 it.each(["punch", "spellcast", "change", "reject"] as const)(
-  "times a live draw on its loaded grip and ends the pairing after %s",
+  "times a live draw on its loaded grip and checks the next exchange after %s",
   async (change) => {
     const read = vi
       .spyOn(fitted, "readFittedAppearance")
@@ -3420,6 +3420,7 @@ it.each(["punch", "spellcast", "change", "reject"] as const)(
       async ({ signal, cues, look }) => ({
         ...makeMotion(signal),
         humanBody: look.body,
+        punchContact: { x: -0.142, y: 0.97, z: 1.069 },
         guardDistance: () => 1.25,
         bladeDistance: cues.has("slash") ? () => 1.034 : undefined,
         contact: () => 0.6,
@@ -3481,12 +3482,36 @@ it.each(["punch", "spellcast", "change", "reject"] as const)(
         f.update(now + 1100);
       }
       if (change === "punch") {
-        sync(attacker, {
+        const counter = {
           ...guard,
-          spriteAction: { ...slash, id: "counter", animation: "punch", longitude: 1 },
-        });
+          spriteAction: {
+            ...slash,
+            id: "counter",
+            animation: "punch" as const,
+            longitude: 1,
+          },
+        };
+        const before = target.visual;
+        sync(attacker, counter);
         f.update(4400);
-        expect(target.timing).toBeUndefined();
+        expect(target.timing?.defender?.id).toBe(actor.user.userId);
+        f.actors.contact("guard", "counter", 5000);
+        f.actors.react(
+          "dagger",
+          f.actors.hitDirection("dagger", "guard"),
+          "light",
+          5000,
+        );
+        f.update(5000);
+        f.update(5500);
+        sync(draw, counter);
+        f.update(5600);
+        expect(actor.timing?.defender?.id).toBe("guard");
+        expect(actor.visual).toBe(grip);
+        expect(target.visual).toBe(before);
+        expect(actor.pending).toBeUndefined();
+        expect(target.pending).toBeUndefined();
+        return;
       } else if (change === "change") {
         sync(
           f.user("dagger", {

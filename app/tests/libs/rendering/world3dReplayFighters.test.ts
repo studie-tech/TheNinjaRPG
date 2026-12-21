@@ -632,6 +632,51 @@ it("waits for a matching live blade strike and rechecks the opposing player's gu
   }
 });
 
+it("keeps a drawn blade through a fitted counter-jab and the next strike in a duel", () => {
+  const { guard, wield } = bladeDuel();
+  const jab = { ...guard, spriteAction: { ...cue("punch"), longitude: 0 } };
+  for (const profile of ["sword", "dagger"]) {
+    const striker = wield(profile);
+    const hurt = { ...striker, curHealth: striker.curHealth - 1 };
+    const again = {
+      ...hurt,
+      spriteAction: { ...cue(profile === "sword" ? "slash" : "thrust"), id: "again" },
+    };
+    const opening = frame(striker, guard);
+    const counter = frame(hurt, jab);
+    const follow = frame(again, jab);
+    const live = liveFighterActions(striker, opening.usersState)!;
+    expect(supportsLiveFighter(hurt, live, counter.usersState, "slash")).toBe(true);
+    expect(supportsLiveFighter(again, live, follow.usersState, "slash")).toBe(true);
+    const step = { ...hurt, longitude: 2, spriteAction: cue("walk") };
+    const away = frame(step, jab);
+    expect(
+      supportsLiveFighter(step, live, away.usersState, "slash", counter.usersState),
+    ).toBe(true);
+    expect(
+      supportsLiveFighter(step, live, away.usersState, "slash", opening.usersState),
+    ).toBe(false);
+    const replay = replayFighterActions([opening, counter, follow]);
+    expect(replay.get(striker.userId)?.bladeTargets).toEqual(live.bladeTargets);
+    expect(replay.get(jab.userId)?.sheathedGuards).toEqual(new Set([striker.userId]));
+    expect(replay.get(jab.userId)?.cues).toEqual(new Set(["punch"]));
+    expect(replay.get(striker.userId)?.cues.has("hurt")).toBe(profile === "dagger");
+    for (const changed of [
+      { ...jab, isMasked: true },
+      { ...jab, longitude: 3 },
+      { ...jab, spriteAppearance: striker.spriteAppearance },
+      { ...jab, spriteAction: cue("shoot") },
+    ]) {
+      const bad = frame(hurt, changed);
+      expect(supportsLiveFighter(hurt, live, bad.usersState, "slash")).toBe(false);
+      expect(replayFighterActions([opening, bad]).size).toBe(0);
+    }
+    const crowd = frame(hurt, jab, { ...guard, userId: "third", longitude: 2 });
+    expect(supportsLiveFighter(hurt, live, crowd.usersState, "slash")).toBe(false);
+    expect(replayFighterActions([opening, crowd]).size).toBe(0);
+  }
+});
+
 it("requires a single sheathed weapon and a fitted defender for blade contact", () => {
   const { guard, wield } = bladeDuel();
   const base = guard.spriteAppearance!;

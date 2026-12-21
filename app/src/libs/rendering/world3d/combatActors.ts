@@ -1374,7 +1374,13 @@ export const createWorldCombatActors = (options: {
         !!record.fitted &&
         options.fittedFighters === "live" &&
         ((!hasLiveGuards && !record.fitted.bladeTargets) ||
-          !supportsLiveFighter(user, record.fitted, sources, record.lastCue) ||
+          !supportsLiveFighter(
+            user,
+            record.fitted,
+            sources,
+            record.lastCue,
+            continuing ? previous.usersState : undefined,
+          ) ||
           !keepsStarLoadout(user, spent, record.starSpent, record.lastCue) ||
           (record.signature !== "" && signature !== record.signature));
       if (leaveFittedRig) record.fitted = undefined;
