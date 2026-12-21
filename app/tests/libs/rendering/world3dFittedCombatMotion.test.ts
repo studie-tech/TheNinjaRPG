@@ -1089,9 +1089,13 @@ for (const [body, profile, cue, contactFrame, separation] of [
               trim: "gold",
             } as const,
           ]
-        : axe || sickle || fan || spear || katana || paired
+        : axe || sickle || fan || spear || katana
           ? [{ ...primary, socket: "LeftStow", profile: "sword" } as const]
           : [];
+    if (body === "female" && profile === "sword")
+      spare.push({ ...primary, profile: "bow", socket: "LeftStow", color: "blue" });
+    if (body === "male" && paired)
+      spare.push({ ...primary, profile: "spear", socket: "LeftStow", color: "brown" });
     if (staff)
       spare.push({ ...primary, profile: "foundry-crucible", socket: "LeftStow" });
     if (profile === "patrol-leaf-spear")
@@ -1128,7 +1132,10 @@ for (const [body, profile, cue, contactFrame, separation] of [
         ...(paired
           ? [{ ...primary, profile: "paired-daggers", socket: "LeftHand" } as const]
           : []),
-        ...spare,
+        ...spare.map(
+          (item): FittedAttachment =>
+            item.profile === "bow" ? { ...item, socket: "RightStow" } : item,
+        ),
         belt,
       ]);
       expect(primary.socket).toBe("RightStow");

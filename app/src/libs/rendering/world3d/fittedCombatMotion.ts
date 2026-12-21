@@ -702,6 +702,15 @@ const prepareBlade = (
   )
     throw new Error("Incompatible blade motion");
   const clip = sword ? "Slash" : "Thrust";
+  // A bow stays on the outer strap once its partner leaves the harness.
+  const drawn =
+    !male && spare?.profile === "bow"
+      ? items.map((item): typeof item =>
+          item === spare && item.profile === "bow"
+            ? { ...item, socket: "RightStow" }
+            : item,
+        )
+      : items;
   let contactFrame = male ? 70 : 68;
   if (!sword) contactFrame = 82;
   else if (profile === "ice-katana") contactFrame = 71;
@@ -722,7 +731,7 @@ const prepareBlade = (
       patrol,
       attachments:
         pair || profile === "paired-katana"
-          ? items.flatMap((item): (typeof item)[] => {
+          ? drawn.flatMap((item): (typeof item)[] => {
               if (item !== grip) return [item];
               if (item.profile === "paired-katana")
                 return [
@@ -737,19 +746,11 @@ const prepareBlade = (
               return [item];
             })
           : carried
-            ? items.map((item): typeof item => {
+            ? drawn.map((item): typeof item => {
                 if (item === carried) return { ...carried, socket: "RightHand" };
-                // Keep the bow on its outer strap as the curved blade comes free.
-                if (
-                  !male &&
-                  profile === "katana" &&
-                  item === spare &&
-                  item.profile === "bow"
-                )
-                  return { ...item, socket: "RightStow" };
                 return item;
               })
-            : drawFittedBlade(items, clip),
+            : drawFittedBlade(drawn, clip),
     },
     seconds: contactFrame / 120,
     // Side-step around the leading wrist. A canted knife clears the hood

@@ -605,6 +605,22 @@ const canWaitForDraw = (
 ) => {
   if (!unarmedGuard(appearance, "stowed")) return false;
   const { body, layers } = appearance;
+  // The sheathed dagger catches the loose locks. The tall sword grip
+  // needs room beside a brim or a crossed bow even with a throwing belt.
+  if (
+    (blade === "dagger" &&
+      body === "female" &&
+      layers.some((p) => p.profile === "hairstyle-1cfcf00a94")) ||
+    (blade === "sword" &&
+      body === "male" &&
+      layers.some((p) => p.profile === "wide-hat") &&
+      layers.some((p) => p.profile === "leather")) ||
+    (blade === "sword" &&
+      body === "female" &&
+      layers.some((p) => p.profile === "bow") &&
+      layers.some((p) => p.profile === "kitsune-armor"))
+  )
+    return false;
   if (layers.some(({ slot }) => slot === "THROWN")) return true;
   const incoming = opponent && primaryBlade(opponent, "battle");
   if (incoming && !bladeGuardMode(appearance, incoming, false, opponent)) return false;

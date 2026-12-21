@@ -1412,7 +1412,7 @@ it("keeps the sheathed second katana clear of the draw and checks the loose pane
     attachments: [grip, spare],
   } as const;
   expect(fitsCombatOutfit(pair, "drawn")).toBe(true);
-  expect(fitsCombatOutfit({ ...pair, body: "female" }, "drawn")).toBe(false);
+  expect(fitsCombatOutfit({ ...pair, body: "female" }, "drawn")).toBe(true);
   expect(
     fitsCombatOutfit(
       { ...pair, attachments: [{ ...grip, profile: "sword" }] },
@@ -3555,5 +3555,40 @@ it("keeps the curved sheath on the outside of loose hair in a crossed guard", ()
       true,
     );
     expect(fitsCombatOutfit({ ...look, attachments: [main, coil, mask] })).toBe(false);
+  }
+});
+
+it("selects the main grip behind the bow without changing the travel mounts", () => {
+  const bow = {
+    socket: "RightStow",
+    profile: "bow",
+    color: "brown",
+    secondary: "gray",
+    grip: "black",
+  } as const;
+  for (const profile of ["sword", "whip", "katana", "paired-daggers"] as const) {
+    const weapon = {
+      ...bow,
+      socket: "LeftStow",
+      profile,
+      color: "blue",
+      secondary: "gold",
+    } as const;
+    const look = {
+      body: "female",
+      parts: ["shirt", "pants", "sandals"],
+      hair: null,
+      dyes: {},
+      attachments: [bow, weapon],
+    } as const;
+    const ready = prepareCombatOutfit(look, "drawn");
+    expect(ready?.attachments).toEqual([
+      { ...bow, socket: "LeftStow" },
+      { ...weapon, socket: "RightStow" },
+    ]);
+    expect(look.attachments.map((item) => item.socket)).toEqual([
+      "RightStow",
+      "LeftStow",
+    ]);
   }
 });
