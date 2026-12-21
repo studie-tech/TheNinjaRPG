@@ -278,9 +278,11 @@ export const liveKickPlan = (
   user: ReturnedUserState,
   users: readonly ReturnedUserState[],
 ): FighterPlan | undefined => {
-  if (!supportsCue(user.spriteAction?.animation, undefined)) return;
   const kick = lowOpponent(user, users);
-  if (kick) return { cues: fighterActions, kick };
+  if (!kick || !user.spriteAppearance) return;
+  const star = starLoadout(user.spriteAppearance);
+  if (supportsCue(user.spriteAction?.animation, star))
+    return { cues: star ? starActions : fighterActions, kick, star };
 };
 
 export const supportsLiveFighter = (
@@ -293,7 +295,10 @@ export const supportsLiveFighter = (
 ) => {
   if (!eligibleFighter(user)) return false;
   if (plan.kick) {
-    const kick = users && liveKickPlan(user, users)?.kick;
+    // The belt can be empty in the snapshot carrying the final throw.
+    // Validate the cue against the opening loadout, as for other guards.
+    if (!supportsCue(user.spriteAction?.animation, plan.star)) return false;
+    const kick = users && lowOpponent(user, users);
     return (
       kick?.id === plan.kick.id &&
       kick.profile === plan.kick.profile &&

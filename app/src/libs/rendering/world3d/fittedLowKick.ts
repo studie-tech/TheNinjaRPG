@@ -15,7 +15,34 @@ const reaches = {
 
 export type KickTarget = { id: string; profile: string; sandals: boolean };
 
-/** Only close-fitting field clothes leave the hands clear of the raised knee. */
+// Paint has no contact surface. Keep the optional head pieces and belt
+// projectile separate from armour, weapons and custom body replacements.
+const fieldLayers = new Map<string, readonly string[]>([
+  ["body", ["body"]],
+  ["shirt", ["shirt"]],
+  ["legs", ["pants"]],
+  ["feet", ["sandals"]],
+  [
+    "head",
+    [
+      "head-hard",
+      "head-soft",
+      "head-sharp",
+      "head-elderly",
+      "head-small",
+      "head-round",
+    ],
+  ],
+  ["hair", ["hair-short", "hair-long", "hair-ponytail"]],
+  ["beard", ["beard-stubble", "beard-full", "beard-long"]],
+  ["glasses", ["glasses"]],
+  ["piercing", ["piercing"]],
+  ["bandana", ["bandana"]],
+  ["scar", ["scar"]],
+  ["tattoo", ["tattoo"]],
+  ["THROWN", ["shuriken", "weapon-c8b41947d7"]],
+]);
+
 export const kickTarget = (
   { body, layers }: SpriteAppearance,
   id: string,
@@ -29,24 +56,37 @@ export const kickTarget = (
     outfit.get("body") !== "body" ||
     outfit.get("shirt") !== "shirt" ||
     outfit.get("legs") !== "pants" ||
-    (outfit.get("head") !== "head-hard" && outfit.get("head") !== "head-soft") ||
-    (outfit.get("hair") !== "hair-short" &&
-      !(body === "female" && outfit.get("hair") === "hair-ponytail"))
+    !outfit.has("head") ||
+    !outfit.has("feet")
   )
     return;
-  const feet = outfit.get("feet");
-  if (feet !== "boots" && feet !== "sandals") return;
+  const sandals = outfit.get("feet") === "sandals";
   if (
-    layers.length !== 6 &&
-    !(
-      layers.length === 9 &&
-      outfit.get("HAND") === "gloves" &&
-      outfit.get("HAND_2") === "armarmour" &&
-      outfit.get("WAIST") === "belt"
+    !layers.every(
+      ({ slot, profile }) => slot && fieldLayers.get(slot)?.includes(profile),
     )
-  )
-    return;
-  return { id, profile, sandals: feet === "sandals" };
+  ) {
+    // The heavier glove and forearm combination has its own waist clearance.
+    const head = outfit.get("head"),
+      hair = outfit.get("hair");
+    if (
+      (!sandals && outfit.get("feet") !== "boots") ||
+      (head !== "head-hard" && head !== "head-soft") ||
+      (hair !== "hair-short" && !(body === "female" && hair === "hair-ponytail"))
+    )
+      return;
+    if (
+      outfit.size !== 6 &&
+      !(
+        outfit.size === 9 &&
+        outfit.get("HAND") === "gloves" &&
+        outfit.get("HAND_2") === "armarmour" &&
+        outfit.get("WAIST") === "belt"
+      )
+    )
+      return;
+  }
+  return { id, profile, sandals };
 };
 
 /** Position the whole fighter over the planted sole. The amount of travel
