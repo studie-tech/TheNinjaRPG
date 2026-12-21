@@ -737,6 +737,8 @@ export const upsertQuestEntry = async (
  *
  * @param deadline - Optional epoch-ms cutoff checked before each batch. Once it has passed the
  *   remaining batches are left untouched so the caller can stop inside its time budget.
+ * @param options.onlyMissing - Assign only users without a history row for the quest; runs
+ *   other users already have, active or finished, are left as they are.
  * @returns `false` when the deadline stopped the reset before every batch ran, else `true`.
  */
 export const upsertQuestEntries = async (
@@ -744,6 +746,7 @@ export const upsertQuestEntries = async (
   quest: Quest,
   updateSelector: QueryCondition,
   deadline?: number,
+  options?: { onlyMissing?: boolean },
 ) => {
   if (isRestrictedQuestType(quest.questType)) {
     throw serverError(
@@ -769,7 +772,8 @@ export const upsertQuestEntries = async (
     );
   }
   // Users to update for (including those we just inserted for)
-  if (candidates.length > 0) {
+  const resetRows = options?.onlyMissing ? missingHistory : candidates;
+  if (resetRows.length > 0) {
     // Bounded batches cap the QuestHistory row locks one statement holds while ordinary
     // quest traffic writes the same table through its unique key, shrinking the lock
     // cycles the reset can form with it. Batches run sequentially so the reset never
@@ -791,7 +795,7 @@ export const upsertQuestEntries = async (
     // A user with several QuestHistory rows for this quest fans the LEFT JOIN out; dedupe so a
     // batch still covers QUEST_RESET_BATCH_SIZE distinct users.
     const batches = chunkArray(
-      [...new Set(candidates.map((row) => row.userId))],
+      [...new Set(resetRows.map((row) => row.userId))],
       QUEST_RESET_BATCH_SIZE,
     );
     for (const batchUserIds of batches) {

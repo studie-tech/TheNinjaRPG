@@ -59,6 +59,7 @@ import {
   getQuestTargetSectorsToCheck,
 } from "@/libs/quest";
 import { isAvailableUserQuests, listUpcomingQuests } from "@/libs/quest/availability";
+import { eventAssignmentOnSave } from "@/libs/quest/eventAssignment";
 import { toQuestListing } from "@/libs/quest/listing";
 import {
   filterMissionHallQuests,
@@ -1053,9 +1054,10 @@ export const questsRouter = createTRPCRouter({
           : updateQuestHistoryForUpdate2(ctx.drizzle, input, entry, updatedAt),
         insertActionLogForUpdate(ctx.drizzle, ctx, diff, entry),
       ]);
-      // Assign a quest that just became an event only once the edit has been saved;
-      // re-saving does not repeat it, so a failed assignment needs a manual re-run.
-      if (entry.questType !== "event" && input.data.questType === "event") {
+      // Hand an event to active players once it is saved and visible to them, never while
+      // it is hidden; re-saving does not repeat it, so a failed assignment needs a manual re-run.
+      const eventAssignment = eventAssignmentOnSave(entry, input.data);
+      if (eventAssignment) {
         const roles = availableRanks(input.data.questRank);
         await upsertQuestEntries(
           ctx.drizzle,
@@ -1064,6 +1066,8 @@ export const questsRouter = createTRPCRouter({
             inArray(userData.rank, roles),
             gte(userData.updatedAt, secondsFromNow(-60 * 60 * 24 * 7)),
           ),
+          undefined,
+          eventAssignment,
         );
       }
       await notifyMapLocationsChanged({ kind: "quest", questId: entry.id });
