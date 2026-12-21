@@ -6,6 +6,7 @@ import {
   crossesGuardStraps,
   fitsBladePair,
   fitsSheathPair,
+  isFieldGuardCoat,
   isFlatCarry,
   isLongCarry,
   isVolleyPole,
@@ -1278,6 +1279,80 @@ const spearGuard: CarrierFit = {
   head: ["watch-hood"],
 };
 
+// The back and hip sockets differ even where the coat is shared.
+const shoalGuard: CarrierFit = {
+  body: "male",
+  hair: null,
+  head: ["shoal-cowl"],
+  parts: [
+    "pants",
+    "boots",
+    "tidebound-travel-coat",
+    "watch-bracers",
+    "watch-pauldrons",
+    "low-neck-wrap",
+    "bound-shin-guards",
+    "gloves",
+  ],
+};
+const fieldGuards = new Map<string, CarrierFit>([
+  [kit("RightStow:wayfinder-compass-spike-kit"), shoalGuard],
+  [kit("RightStow:oathkeeper-lantern-kit"), shoalGuard],
+  [
+    kit("Spine2:seal-tags"),
+    {
+      ...shoalGuard,
+      parts: [
+        "loose-training-trousers",
+        "boots",
+        "tidebound-travel-coat",
+        "watch-bracers",
+        "watch-pauldrons",
+        "neck-wrap",
+        "bound-shin-guards",
+        "hanging-side-sash",
+        "gloves",
+      ],
+    },
+  ],
+  [
+    scarfOnly,
+    {
+      body: "male",
+      hair: null,
+      head: ["rounded-hood", "ridged-guard-visor"],
+      parts: [
+        "pants",
+        "shoes-253094259c",
+        "lapped-guard-cuirass",
+        "watch-bracers",
+        "watch-pauldrons",
+        "low-neck-wrap",
+        "skyglass-greaves",
+        "ragged-guard-sash",
+        "gloves-564c192a68",
+      ],
+    },
+  ],
+  [
+    kit(),
+    {
+      body: "male",
+      hair: null,
+      head: ["field-cowl", "mask"],
+      parts: [
+        "loose-training-trousers",
+        "open-toe-training-sandals",
+        "spiral-scout-wrap",
+        "bound-shin-guards",
+        "scarf",
+        "wrapped-forearm-plates",
+        "fingerless-gloves",
+      ],
+    },
+  ],
+]);
+
 const examGuard: CarrierFit = {
   body: "male",
   hair: "hairstyle-8ce97878bc",
@@ -1300,6 +1375,19 @@ export const fitsCombatOutfit = (
       kitKey(attachments) === watchSpear &&
       matchesLayers(spearGuard, parts, attachments)
     );
+  if (parts.some(isFieldGuardCoat)) {
+    if (!attachments) return false;
+    const fit = fieldGuards.get(kitKey(attachments));
+    return (
+      !!fit &&
+      motion === "combat" &&
+      body === fit.body &&
+      !hair &&
+      !beard &&
+      parts.length === fit.parts.length &&
+      matchesLayers(fit, parts, attachments)
+    );
+  }
   // The headband and wrapped face fit this collar with both hands free.
   if (parts.includes("tunic-aad010a02b"))
     return (

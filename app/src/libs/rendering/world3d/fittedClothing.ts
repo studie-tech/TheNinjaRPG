@@ -606,20 +606,36 @@ const fitClothing = (
   // The right wrist braces against the upper tabard before sliding past the open hem.
   if (cinch === "watch") {
     const pos = geometry.getAttribute("position");
-    const guard = layerRanges["watch-bracers"];
+    const guard =
+      layerRanges["watch-bracers"] ??
+      (detail === "distant" ? layerRanges["wrapped-forearm-plates"] : undefined);
     if (guard)
       for (let i = guard.start; i < guard.start + guard.count; i++) {
         const x = pos.getX(i),
           z = pos.getZ(i);
         if (x < 0) pos.setZ(i, z + Math.max(0, -z - 0.023) * 0.325);
       }
-    const panel = layerRanges["draped-field-tabard"];
-    if (panel)
-      for (let i = panel.start; i < panel.start + panel.count; i++) {
-        const x = pos.getX(i),
-          y = pos.getY(i);
-        if (x < 0) pos.setX(i, x * (y > 0.48 ? 0.93 : 0.91));
-      }
+    for (const id of [
+      "draped-field-tabard",
+      "ragged-guard-sash",
+      "tidebound-travel-coat",
+      "hanging-side-sash",
+      "spiral-scout-wrap",
+    ] as const) {
+      const panel = layerRanges[id];
+      if (panel)
+        for (let i = panel.start; i < panel.start + panel.count; i++) {
+          const x = pos.getX(i),
+            y = pos.getY(i);
+          const wide = id !== "draped-field-tabard" && id !== "spiral-scout-wrap";
+          // Keep the belt seam straight. Both tails of the torn sash swing near
+          // the walking hands, while the other hems only meet the bracing wrist.
+          if (x >= 0 && id !== "ragged-guard-sash") continue;
+          const waist = y > 0.48;
+          const width = wide ? (waist ? 0.88 : 0.82) : waist ? 0.93 : 0.91;
+          pos.setX(i, x * width);
+        }
+    }
   }
   // Seat the right edge under the wrist that braces the fall.
   if (cinch === "belt" && layerRanges.belt) {

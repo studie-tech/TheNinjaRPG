@@ -61,6 +61,49 @@ it("requires a complete watch kit and one right-hand spear through the fall", ()
   ).toBe(false);
 });
 
+it("retains the stowed shoal kit through a jab and a fall", () => {
+  const look = {
+    body: "male",
+    hair: null,
+    parts: [
+      "pants",
+      "boots",
+      "tidebound-travel-coat",
+      "watch-bracers",
+      "watch-pauldrons",
+      "low-neck-wrap",
+      "bound-shin-guards",
+      "gloves",
+    ],
+    attachments: [
+      { socket: "Head", profile: "shoal-cowl", color: "blue", secondary: "gold" },
+      {
+        socket: "RightStow",
+        profile: "oathkeeper-lantern-kit",
+        color: "blue",
+        secondary: "gold",
+        grip: "brown",
+      },
+    ],
+  } as const;
+  expect(fitsCombatOutfit(look)).toBe(true);
+  expect(fitsCombatOutfit(look, "drawn")).toBe(false);
+  expect(fitsCombatOutfit(look, "throw")).toBe(false);
+  expect(fitsCombatOutfit({ ...look, parts: look.parts.slice(0, -1) })).toBe(false);
+  expect(fitsCombatOutfit({ ...look, attachments: look.attachments.slice(0, 1) })).toBe(
+    false,
+  );
+  expect(fitsCombatOutfit({ ...look, attachments: look.attachments.slice(1) })).toBe(
+    false,
+  );
+  expect(
+    fitsCombatOutfit({
+      ...look,
+      attachments: [...look.attachments, look.attachments[1]],
+    }),
+  ).toBe(false);
+});
+
 it("requires the complete exam tunic, face wrap and belt through an unarmed fall", () => {
   const look = {
     body: "male",

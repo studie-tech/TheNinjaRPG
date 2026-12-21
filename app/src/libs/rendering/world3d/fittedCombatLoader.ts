@@ -408,6 +408,13 @@ export const fitsBladePair = (
   );
 };
 
+// These uniforms use fitted boots or sandals specific to their coat.
+// Check the complete assembly after the layers and sockets resolve.
+export const isFieldGuardCoat = (profile: string) =>
+  profile === "lapped-guard-cuirass" ||
+  profile === "tidebound-travel-coat" ||
+  profile === "spiral-scout-wrap";
+
 // Costumes may supply trousers. Floor contacts require a fitted shoe.
 export const hasCombatBase = (appearance: SpriteAppearance, stowed = false) =>
   hasFittedBody(appearance) &&
@@ -730,6 +737,13 @@ export const loadFittedCombatMotion = async ({
     characterRig() !== "field" ||
     (guard &&
       !hasCombatBase(appearance, carry !== "drawn") &&
+      !(
+        carry === "combat" &&
+        appearance.body === "male" &&
+        appearance.layers.some(
+          ({ slot, profile }) => slot === "CHEST" && isFieldGuardCoat(profile),
+        )
+      ) &&
       !(
         carry === "drawn" &&
         primaryBlade(appearance, "battle") === "streamered-leaf-spear"

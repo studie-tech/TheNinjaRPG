@@ -311,60 +311,68 @@ it("starts a watch guard with its spear, including a defeat before its first tur
   }
 });
 
-it("keeps the registered exam uniform while guarding, countering and falling", () => {
-  const avatar =
-    "https://ui0arpl8sm.ufs.sh/f/ai-sprite-20261019-v3-Tpmvt0DPZnIoGM7LFNruG-main-fcbea1b32546.webp";
-  const uniform = resolveNpcOutfit({ avatar })!.appearance;
-  const player = makeBattleUser("player", {
-    latitude: 0,
-    longitude: 1,
-    direction: "left",
-    spriteAppearance: appearance,
-  });
-  for (const spriteAppearance of [
-    undefined,
-    { ...uniform, npcOutfit: true as const },
-  ]) {
-    const guard = makeBattleUser("guard", {
-      avatar,
-      isAi: true,
-      isOriginal: true,
+it.each([
+  "https://ui0arpl8sm.ufs.sh/f/ai-sprite-20261019-v3-Tpmvt0DPZnIoGM7LFNruG-main-fcbea1b32546.webp",
+  "https://ui0arpl8sm.ufs.sh/f/ai-sprite-20261018-3V_gdHYaclMB1gTyOPAbV-main-782112d1afca.webp",
+  "https://ui0arpl8sm.ufs.sh/f/ai-sprite-20261018-RBW5KsIXmTGR710D2y2Y7-main-5cda5e3df1ac.webp",
+  "https://ui0arpl8sm.ufs.sh/f/ai-sprite-20261018-v7T9_XdGMfP46em0dPuBc-main-84598d9f5e8a.webp",
+  "https://ui0arpl8sm.ufs.sh/f/ai-sprite-20261019-v3-0PZU_FvlbM3ErYGlD5r56-main-e3de85db0334.webp",
+  "https://ui0arpl8sm.ufs.sh/f/ai-sprite-20261019-v3-_YNqmh1xbL43c_aXS2ehP-main-a4e9eeeef4bb.webp",
+])(
+  "keeps the registered unarmed uniform while guarding, countering and falling with %s",
+  (avatar) => {
+    const uniform = resolveNpcOutfit({ avatar })!.appearance;
+    const player = makeBattleUser("player", {
       latitude: 0,
-      longitude: 0,
-      direction: "right",
-      spriteAppearance,
+      longitude: 1,
+      direction: "left",
+      spriteAppearance: appearance,
     });
-    const opener = frame(player, guard);
-    const plan = liveFighterActions(guard, opener.usersState)!;
-    expect(plan?.cues).toEqual(new Set(["punch", "die", "block", "spellcast"]));
-    expect(replayFighterActions([opener]).has(guard.userId)).toBe(true);
-    const counter = { ...guard, spriteAction: cue("punch") };
-    const down = { ...guard, curHealth: 0 };
-    expect(supportsLiveFighter(counter, plan)).toBe(true);
-    expect(
-      replayFighterActions([opener, frame(player, counter), frame(player, down)]).get(
-        guard.userId,
-      )?.cues,
-    ).toEqual(new Set(["punch", "die"]));
-    const changes: Partial<ReturnedUserState>[] = [
-      { avatar: null, avatarLight: null },
-      { isSummon: true },
-      { isOriginal: false },
-      { isMasked: true },
-      { risesAgain: true },
-      { battleFootprintRadius: 1 },
-      { spriteAction: cue("slash") },
-      { spriteAppearance: { ...uniform, layers: uniform.layers.slice(0, -1) } },
-    ];
-    for (const change of changes) {
-      const altered = { ...guard, ...change };
-      expect(supportsLiveFighter(altered, plan)).toBe(false);
+    for (const spriteAppearance of [
+      undefined,
+      { ...uniform, npcOutfit: true as const },
+    ]) {
+      const guard = makeBattleUser("guard", {
+        avatar,
+        isAi: true,
+        isOriginal: true,
+        latitude: 0,
+        longitude: 0,
+        direction: "right",
+        spriteAppearance,
+      });
+      const opener = frame(player, guard);
+      const plan = liveFighterActions(guard, opener.usersState)!;
+      expect(plan?.cues).toEqual(new Set(["punch", "die", "block", "spellcast"]));
+      expect(replayFighterActions([opener]).has(guard.userId)).toBe(true);
+      const counter = { ...guard, spriteAction: cue("punch") };
+      const down = { ...guard, curHealth: 0 };
+      expect(supportsLiveFighter(counter, plan)).toBe(true);
       expect(
-        replayFighterActions([opener, frame(player, altered)]).has(guard.userId),
-      ).toBe(false);
+        replayFighterActions([opener, frame(player, counter), frame(player, down)]).get(
+          guard.userId,
+        )?.cues,
+      ).toEqual(new Set(["punch", "die"]));
+      const changes: Partial<ReturnedUserState>[] = [
+        { avatar: null, avatarLight: null },
+        { isSummon: true },
+        { isOriginal: false },
+        { isMasked: true },
+        { risesAgain: true },
+        { battleFootprintRadius: 1 },
+        { spriteAction: cue("slash") },
+        { spriteAppearance: { ...uniform, layers: uniform.layers.slice(0, -1) } },
+      ];
+      for (const change of changes) {
+        const altered = { ...guard, ...change };
+        expect(supportsLiveFighter(altered, plan)).toBe(false);
+        expect(
+          replayFighterActions([opener, frame(player, altered)]).has(guard.userId),
+        ).toBe(false);
+      }
     }
-  }
-});
+  },
+);
 
 it("uses the player jab against a single-hex guard without changing the defender rig", () => {
   const punch = {
@@ -632,6 +640,41 @@ const bladeDuel = () => {
     });
   return { guard, wield };
 };
+
+it("keeps a field opponent in its fitted guard through a player draw and a counter", () => {
+  const { wield } = bladeDuel();
+  const guard = makeBattleUser("guard", {
+    longitude: 1,
+    latitude: 0,
+    direction: "right",
+    isAi: true,
+    isOriginal: true,
+    avatar:
+      "https://ui0arpl8sm.ufs.sh/f/ai-sprite-20261018-RBW5KsIXmTGR710D2y2Y7-main-5cda5e3df1ac.webp",
+  });
+  const reply = { ...guard, spriteAction: { ...cue("punch"), longitude: 0 } };
+  for (const profile of ["sword", "katana", "dagger", "axe"]) {
+    const player = wield(profile);
+    const start = { ...player, spriteAction: undefined };
+    const draw = liveFighterActions(player, [player, guard], [start, guard]);
+    expect(draw?.bladeTargets?.get(guard.userId)).toBe("fitted");
+    expect(draw?.sheathedGuards?.has(guard.userId)).toBe(true);
+    const replay = replayFighterActions([
+      frame(start, guard),
+      frame(player, guard),
+      frame(player, reply),
+    ]);
+    expect(replay.get(player.userId)?.bladeTargets).toEqual(draw?.bladeTargets);
+    expect(replay.get(guard.userId)?.cues.has("punch")).toBe(true);
+    const summoned = { ...guard, isSummon: true };
+    expect(
+      liveFighterActions(player, [player, summoned])?.bladeTargets,
+    ).toBeUndefined();
+    expect(replayFighterActions([frame(player, summoned)]).has(player.userId)).toBe(
+      false,
+    );
+  }
+});
 
 it("requires a fitted male guard for a jab past an off-hand axe", () => {
   const { guard, wield } = bladeDuel();

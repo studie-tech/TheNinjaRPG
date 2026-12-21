@@ -182,10 +182,21 @@ export const equippedJabGuard = (
 
 // Exact uniform geometry is required for every pose, including the fall.
 // Registered guards with a different grip keep their own combat motions.
+const fieldUniforms = new Set([
+  "male|body:shadow-body|head:shadow-head|legs:pants|feet:shoes-253094259c|BACK:long-field-scarf|NECK:low-neck-wrap|HEAD:rounded-hood|CHEST:lapped-guard-cuirass|SHOULDERS:field-shoulder-guards|ARMS:wrapped-forearm-plates|HANDS:gloves-564c192a68|FACE:ridged-guard-visor|SHINS:rounded-knee-greaves|WAIST:ragged-guard-sash",
+  "male|body:body|head:head-hard|legs:loose-training-trousers|feet:boots|HAND:gloves|hair:hair-low-knot|CHEST:tidebound-travel-coat|HEAD:hood|FACE:mask|NECK:neck-wrap|SHOULDERS:field-shoulder-guards|FOREARMS:wrapped-forearm-plates|SASH:hanging-side-sash|SHINS:bound-shin-guards",
+  "male|body:body|head:head-hard|legs:pants|feet:boots|CHEST:tidebound-travel-coat|HEAD:rounded-hood|NECK:low-neck-wrap|FACE:mask|EYES:glowing-eyes|HAND:gloves|FOREARMS:padded-forearm-plates|SHINS:bound-shin-guards|HAND_1:wayfinder-compass-spike-kit",
+  "male|body:body|head:head-hard|legs:pants|feet:boots|CHEST:tidebound-travel-coat|HEAD:rounded-hood|NECK:low-neck-wrap|FACE:mask|EYES:glowing-eyes|HAND:gloves|FOREARMS:padded-forearm-plates|SHINS:bound-shin-guards|HAND_1:oathkeeper-lantern-kit",
+  "male|body:body|head:head-hard|legs:loose-training-trousers|feet:open-toe-training-sandals|HAND:fingerless-gloves|HEAD:rounded-hood|FACE:mask|CHEST:spiral-scout-wrap|FOREARMS:wrapped-forearm-plates|SHINS:bound-shin-guards|NECKLACE:scarf",
+]);
 const encounterUniforms = new Set([
+  ...fieldUniforms,
   "male|body:body|head:head-hard|hair:hairstyle-8ce97878bc|legs:pants|feet:sandals|CHEST:tunic-aad010a02b|NECKLACE:scarf|HAND:gloves|HEAD:headband|BELT:belt",
   "male|body:shadow-body|head:shadow-head|legs:panelled-field-trousers|feet:shoes-9c8907d1e0|CHEST:sleeved-segmented-cuirass|ARMS:padded-forearm-plates|SHOULDERS:field-shoulder-guards|HEAD:rounded-hood|WAIST:draped-field-tabard|BACK:long-field-scarf|NECK:low-neck-wrap|HAND_1:streamered-leaf-spear|FACE:mask|HANDS:gloves|EYES:glowing-eyes",
 ]);
+const fieldOpponent = (user: ReturnedUserState) =>
+  user.isAi && fieldUniforms.has(encounterGuard(user) ?? "");
+
 const eligibleFighter = (user: ReturnedUserState) =>
   eligiblePlayer(user) ||
   (user.isAi && encounterUniforms.has(encounterGuard(user) ?? ""));
@@ -309,7 +320,9 @@ export const liveFighterActions = (
   // A short axe can stay strapped for a punch, but a slash needs its own grip.
   if (
     user.spriteAction?.animation === "slash" ||
-    !unarmedGuard(appearance, "attacker")
+    // A lantern or compass occupies an equipment slot but stays fastened
+    // through the punch. Only a registered encounter can use this carry.
+    (!unarmedGuard(appearance, "attacker") && !fieldOpponent(user))
   ) {
     if (!users) return;
     const drawn = liveBladePlan(user, appearance, users, before, isDrawn);
@@ -471,9 +484,14 @@ const liveBladePlan = (
     users.length === 2 && users.some((other) => other.userId === user.userId)
       ? users.find((other) => other.direction !== user.direction)
       : undefined;
-  if (previous?.sheathedGuards && (!opponent || opponent.isAi)) return;
-  if (opponent && !opponent.isAi) {
-    const look = fittedBladeGuard(opponent);
+  // An unarmed field guard meets the blade in the same stance as a player.
+  // Both actors must keep that stance, including when the guard counters.
+  const uniform = opponent && !user.isAi && fieldOpponent(opponent);
+  if (previous?.sheathedGuards && (!opponent || (opponent.isAi && !uniform))) return;
+  if (opponent && (!opponent.isAi || uniform)) {
+    const look = uniform
+      ? resolveWorldActorAppearance(opponent)
+      : fittedBladeGuard(opponent);
     if (
       !look ||
       (targets
@@ -488,7 +506,7 @@ const liveBladePlan = (
     // A blade stays in hand through walks and blocks. Before the first
     // counter, the opposing weapon must also clear the swing on its strap.
     const drawn = cut || isDrawn?.(opponent.userId);
-    const mode = drawn ? "drawn" : bladeGuardMode(look, blade);
+    const mode = drawn ? "drawn" : uniform ? "counter" : bladeGuardMode(look, blade);
     if (!mode) return;
     const armed = mode !== "counter";
     if (armed && !supportsBladeDuel(appearance, look)) return;
@@ -555,6 +573,10 @@ const encounterBladeDistance = (
     signature = outfit;
   }
   if (!signature) return;
+  if (fieldUniforms.has(signature))
+    return frames.every((frame) => frame.usersState.length === 2)
+      ? ("fitted" as const)
+      : undefined;
   return bladeSpacing(signature, blade, body);
 };
 
@@ -576,6 +598,7 @@ export const replayFighterActions = (
       guards?: Map<string, "fitted" | number>;
       sheathedGuards?: Set<string>;
       encounter: boolean;
+      uniform: boolean;
       damaged: boolean;
       health: number;
       seen: number;
@@ -589,6 +612,7 @@ export const replayFighterActions = (
     if (curHealth > 0 && spriteAppearance && hasFittedBody(spriteAppearance))
       candidates.set(userId, {
         encounter: user.isAi,
+        uniform: fieldOpponent(user),
         appearance: spriteAppearance,
         star: starLoadout(spriteAppearance),
         blade: primaryBlade(spriteAppearance, "battle"),
@@ -755,7 +779,8 @@ export const replayFighterActions = (
           defender?.seen !== frames.length ||
           (guards &&
             !defender.guards &&
-            (!blade || !bladeGuardMode(defender.appearance, blade))) ||
+            (!blade ||
+              (!defender.uniform && !bladeGuardMode(defender.appearance, blade)))) ||
           (defender.guards &&
             (defender.guards.get(id) !== "fitted" ||
               !frames.every((frame) => frame.usersState.length === 2) ||
@@ -763,7 +788,9 @@ export const replayFighterActions = (
                 ? simultaneousStrikes ||
                   !supportsBladeDuel(candidate.appearance, defender.appearance)
                 : !defender.blade ||
-                  bladeGuardMode(candidate.appearance, defender.blade) !== "counter" ||
+                  (!candidate.uniform &&
+                    bladeGuardMode(candidate.appearance, defender.blade) !==
+                      "counter") ||
                   cues.has("throw"))))
         ) {
           supported = false;
