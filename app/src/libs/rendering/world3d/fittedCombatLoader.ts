@@ -943,6 +943,16 @@ export const outsideCut = (
     guard.layers.some(({ profile }) => profile === "weapon-f08fab6aa1")
   )
     return mirrorCuts[grip];
+  // The curved sheath projects past the shoulder on the approach.
+  // Leave room for its tip before sweeping across the guard.
+  if (
+    reply &&
+    grip === "sword" &&
+    attacker.body === "female" &&
+    guard.body === "male" &&
+    guard.layers.some(({ slot, profile }) => slot === "HAND_2" && profile === "katana")
+  )
+    return { seconds: 61 / 120, distance: 1.186, lateral: 434 / 1000 };
   // A spear fastened beside a long spare protrudes into the first
   // cut before the defender brings it into the hand.
   if (
@@ -973,6 +983,24 @@ export const outsideCut = (
     )
   )
     return outsideCuts[attacker.body][guard.body];
+  if (!reply) return;
+  // Aim beside the fringe through the low point of a drawn guard.
+  // The curved tip needs a wider line than the straight edge.
+  if (attacker.body === "male" && guard.body === "female") {
+    if (grip === "sword") return { seconds: 70 / 120, distance: 1.23, lateral: 0.05 };
+    if (grip === "katana") return { seconds: 70 / 120, distance: 1.22, lateral: 0.1 };
+  }
+  if (grip === "dagger") {
+    // Follow the cheek inside the hair or the raised hood.
+    if (guard.body === "female")
+      return attacker.body === "male"
+        ? { seconds: 82 / 120, distance: 1.12, lateral: 0.1 }
+        : { seconds: 82 / 120, distance: 1.064, lateral: 0.12 };
+    if (hasRaisedHood(guard))
+      return attacker.body === "male"
+        ? { seconds: 82 / 120, distance: 1.17, lateral: 0.05 }
+        : { seconds: 82 / 120, distance: 1.114, lateral: 0.035 };
+  }
 };
 
 type BattleBlade = NonNullable<ReturnType<typeof primaryBlade>>;
