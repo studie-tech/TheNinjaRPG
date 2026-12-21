@@ -270,7 +270,12 @@ export const createFittedCombatMotion = async ({
       look.body === "female" &&
       look.parts.includes("long-sleeved-field-coat") &&
       look.parts.includes("fingerless-gloves");
-    const hasArmGuards = look.parts.includes("armarmour");
+    const hasArmGuards =
+      look.parts.includes("armarmour") ||
+      (!blade &&
+        !look.throwingGuard &&
+        look.parts.includes("cellar-apron") &&
+        look.parts.includes("wrapped-forearm-plates"));
     const scarf = look.body === "male" && look.parts.includes("scarf");
     const maskedArmour =
       look.body === "female" &&

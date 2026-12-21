@@ -42,6 +42,7 @@ import {
 } from "@/libs/rendering/world3d/fittedClothing";
 import references from "@/libs/rendering/world3d/fittedClothing.json";
 import {
+  guardSling,
   isBattlePole,
   isBladeUniform,
   isFieldGuardCoat,
@@ -76,6 +77,7 @@ import {
 import movement from "@/libs/rendering/world3d/fittedMovement.json";
 import { bindRightStow } from "@/libs/rendering/world3d/fittedRightStow";
 import {
+  bindBackFall,
   bindCombatSheath,
   bindFieldScarf,
   bindFoxTail,
@@ -372,17 +374,15 @@ const loadFittedLook = async (
         choice?.profile === "hair-wavy") ||
       mirrorGuard ||
       (guardLocks && !patrol && !drawn && (baseMotion === "travel" || sheathed));
-    const sleeves =
-      !!combatHeight &&
-      !drawn &&
-      !throwMounts &&
-      !patrol &&
-      !crowdWeapon &&
-      slots.some(isGuardRobe);
+    const freeHands =
+      !!combatHeight && !drawn && !throwMounts && !patrol && !crowdWeapon;
+    const sleeves = freeHands && slots.some(isGuardRobe);
+    const sling = freeHands && body === "male" ? guardSling(attachments) : undefined;
     // The fan pins the upper locks clear of the cheek. Leave the length
     // below it to trail the head turn as the opposite wrist comes up.
     const pinnedLocks = sleeves && choice?.profile === "hair-flowing";
     const gatherLocks =
+      (sling === "swept-katana" && choice?.profile === "hair-low-knot") ||
       staff ||
       (sleeves && body === "female" && !slots.includes("ceremonial-wrap")) ||
       (drawn?.profile === "katana" &&
@@ -457,6 +457,7 @@ const loadFittedLook = async (
     const cinchSash =
       stowedGear && throwMounts && body === "male" && slots.includes("sash");
     const watch =
+      !!sling ||
       sleeves ||
       isBattlePole(drawn?.profile) ||
       drawn?.profile === "streamered-leaf-spear" ||
@@ -520,6 +521,8 @@ const loadFittedLook = async (
           (socketItem.profile === "long-field-scarf" && (carrier || mantle)),
         carrier,
       });
+      if (combatHeight && sling && socketItem.profile === sling)
+        releases.push(bindBackFall(item.mesh, sling, combatHeight));
       // Centre the gauge between the raised wrists and seat the scarf inside the cuff.
       if (watch && drawn?.profile === "dagger" && socketItem.profile === "crown-tags")
         item.mesh.position.x -= 0.034;
@@ -1299,6 +1302,7 @@ export const createFittedLook = async (
             ranges["brawler-wrap-tunic"] ??
             ranges["single-shoulder-wrap"] ??
             ranges["leather-work-apron"] ??
+            ranges["cellar-apron"] ??
             ranges["ceremonial-wrap"])
           : undefined;
     const panels = visible.watch ? ranges["duelist-tails"] : undefined;

@@ -33,6 +33,7 @@ import {
 } from "@/libs/rendering/world3d/fittedLowKick";
 import punches from "@/libs/rendering/world3d/fittedPunches.json";
 import {
+  bindBackFall,
   bindFieldScarf,
   bindPackFall,
   bindSocketFall,
@@ -781,6 +782,75 @@ it("keeps the throwing grip on the moving fingers, then restores the belt on see
     expect(replacement.visible).toBe(true);
   } finally {
     actor.dispose();
+  }
+});
+
+it("rests each slung weapon on the ground and restores its mount on a seek", () => {
+  for (const profile of [
+    "back-mounted-staff",
+    "back-polearm",
+    "swept-katana",
+    "cask-hammer",
+  ] as const) {
+    const back = new Bone();
+    back.rotation.x = 0.2;
+    back.position.y = 0.83;
+    const mesh = new Mesh();
+    mesh.scale.set(0.9, 1, 1.1);
+    mesh.geometry.setAttribute(
+      "position",
+      new Float32BufferAttribute(
+        [-0.17, 0.13, -0.04, 0.15, 0.03, -0.08, -0.13, -0.21, -0.03],
+        3,
+      ),
+    );
+    mesh.position.set(0, 0.04, -0.06);
+    mesh.rotation.z = 0.31;
+    back.add(mesh);
+    back.updateMatrixWorld(true);
+    const pose = bindBackFall(mesh, profile, 1.8);
+    const sample = (phase: number) => {
+      pose(phase, new Matrix4(), -0.12);
+      back.updateMatrixWorld(true);
+      return mesh.matrixWorld.clone();
+    };
+    const rest = sample(0);
+    const moving = sample(0.54);
+    const down = sample(1);
+    const low = Math.min(
+      ...[0, 1, 2].map(
+        (i) => mesh.getVertexPosition(i, new Vector3()).applyMatrix4(down).y,
+      ),
+    );
+    expect(low).toBeCloseTo(-0.12, 6);
+    expect(down).not.toEqual(rest);
+    expect(moving).not.toEqual(rest);
+    expect(moving).not.toEqual(down);
+    expect(sample(0.54)).toEqual(moving);
+    expect(sample(0)).toEqual(rest);
+    expect(sample(1)).toEqual(down);
+  }
+});
+
+it("meets the apron guard's plated cuff on its reduced silhouette", async () => {
+  const { options } = fixture();
+  const m = await createFittedCombatMotion({
+    ...options,
+    look: {
+      ...options.look,
+      body: "male",
+      parts: ["pants", "boots", "cellar-apron", "wrapped-forearm-plates", "gloves"],
+    },
+  });
+  try {
+    const t = m.duration("combat") / 4;
+    expect(m.guardDistance("male", t, "jab", false)).toBeCloseTo(1.48, 4);
+    expect(m.guardDistance("male", t, "jab", true)).toBeCloseTo(1.507, 4);
+    expect(m.guardDistance("male", t, "punch", true)).toBe(
+      m.guardDistance("male", t, "punch", false),
+    );
+  } finally {
+    m.dispose();
   }
 });
 
