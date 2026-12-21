@@ -5,7 +5,11 @@ import { sessionRenderQuality } from "@/libs/rendering/renderQuality";
 import * as diagnostics from "@/libs/rendering/telemetry";
 import * as environments from "@/libs/rendering/world3d/environment";
 import { createWorldScene } from "@/libs/rendering/world3d/scene";
-import { setRenderQuality, setVisualEffect } from "@/libs/visualEffects";
+import {
+  setRenderQuality,
+  setVisualEffect,
+  setWorldDetail,
+} from "@/libs/visualEffects";
 import { deferred } from "../../setup/deferred";
 
 const globals = {
@@ -14,18 +18,26 @@ const globals = {
   matchMedia: globalThis.matchMedia,
 };
 const density = Object.getOwnPropertyDescriptor(window, "devicePixelRatio");
+const concurrency = Object.getOwnPropertyDescriptor(navigator, "hardwareConcurrency");
 const cleanups: (() => void)[] = [];
 afterEach(() => {
   for (const cleanup of cleanups.splice(0)) cleanup();
   vi.restoreAllMocks();
   Object.assign(globalThis, globals);
   if (density) Object.defineProperty(window, "devicePixelRatio", density);
+  if (concurrency) Object.defineProperty(navigator, "hardwareConcurrency", concurrency);
+  else Reflect.deleteProperty(navigator, "hardwareConcurrency");
   sessionRenderQuality.clear();
   localStorage.clear();
 });
 
 /** Substitute only the GPU bridge; retain real cameras, controls, quality and scene ownership. */
-const fixture = (presentation?: "portrait") => {
+const fixture = (
+  presentation?: "portrait",
+  surface?: diagnostics.RendererSurface,
+  preferences?: () => void,
+  cores = 8,
+) => {
   const environment =
     deferred<
       Awaited<ReturnType<typeof environments.acquireWorldEnvironment>["resource"]>
@@ -37,6 +49,11 @@ const fixture = (presentation?: "portrait") => {
   });
   localStorage.clear();
   sessionRenderQuality.clear();
+  Object.defineProperty(navigator, "hardwareConcurrency", {
+    configurable: true,
+    value: cores,
+  });
+  preferences?.();
   Object.defineProperty(window, "devicePixelRatio", { configurable: true, value: 2 });
   const densityListeners = new Set<() => void>();
   let resize = () => {},
@@ -95,7 +112,9 @@ const fixture = (presentation?: "portrait") => {
     dispose: vi.fn(),
     forceContextLoss: vi.fn(),
   };
-  vi.spyOn(three, "WebGLRenderer").mockImplementation((() => gpu) as never);
+  const renderer = vi
+    .spyOn(three, "WebGLRenderer")
+    .mockImplementation((() => gpu) as never);
   const telemetry = {
     quality: vi.fn(),
     frame: vi.fn(),
@@ -104,7 +123,7 @@ const fixture = (presentation?: "portrait") => {
     contextLost: vi.fn(),
     contextRestored: vi.fn(),
   };
-  vi.spyOn(diagnostics, "observeRenderer").mockReturnValue(telemetry);
+  const observe = vi.spyOn(diagnostics, "observeRenderer").mockReturnValue(telemetry);
   let measuredWidth = 200;
   const mount = document.createElement("div"),
     owner = new AbortController();
@@ -116,6 +135,7 @@ const fixture = (presentation?: "portrait") => {
     signal: owner.signal,
     height: () => 100,
     presentation,
+    surface,
     onError,
   });
   cleanups.push(() => {
@@ -124,10 +144,12 @@ const fixture = (presentation?: "portrait") => {
   });
   return {
     game,
+    renderer,
     environment,
     releaseEnvironment,
     gpu,
     telemetry,
+    failContext: observe.mock.calls.at(-1)?.[2],
     callbacks,
     onError,
     intersect,
@@ -207,6 +229,9 @@ it("keeps logical camera dimensions independent of density and applies live qual
   f.resize(400);
   expect(f.gpu.setDrawingBufferSize).toHaveBeenLastCalledWith(400, 100, 2);
   expect(f.game.canvas.width).toBe(800);
+  expect(f.game.modelPixelRatio).toBe(1);
+  f.gpu.setDrawingBufferSize(400, 100, 0.7);
+  expect(f.game.modelPixelRatio).toBeCloseTo(0.7);
   expect(f.game.camera.right / f.game.camera.top).toBe(4);
   setRenderQuality("low");
   expect(f.gpu.setDrawingBufferSize).toHaveBeenLastCalledWith(400, 100, 1);
@@ -218,6 +243,131 @@ it("keeps logical camera dimensions independent of density and applies live qual
     quality_level: 0,
     quality_effects: "none",
   });
+});
+
+it("scales the scene and model budget together without shrinking the camera or portrait", () => {
+  const f = fixture();
+  setWorldDetail("resolution", "threeQuarter");
+  expect(f.game.canvas.width).toBe(150);
+  expect(f.game.modelPixelRatio).toBe(0.75);
+  f.changeDensity(0.6);
+  expect(f.game.canvas.width).toBe(120);
+  f.changeDensity(2);
+  setWorldDetail("resolution", "half");
+  setRenderQuality("high");
+  expect(f.game.modelPixelRatio).toBe(0.5);
+  expect(f.game.canvas.width).toBe(100);
+  expect(f.game.camera.right / f.game.camera.top).toBe(2);
+  f.resize(1);
+  expect(f.game.canvas.width).toBe(1);
+  f.resize(200);
+  expect(f.game.canvas.width).toBe(100);
+  setWorldDetail("resolution", "preset");
+  expect(f.game.canvas.width).toBe(400);
+  f.game.dispose();
+  const pin = () => setWorldDetail("resolution", "half");
+  const preview = fixture(undefined, "sector-preview", pin);
+  expect(preview.game.canvas.width).toBe(100);
+  preview.game.dispose();
+  const portrait = fixture("portrait", undefined, pin);
+  expect(portrait.game.canvas.width).toBe(400);
+});
+
+it("changes the world shadow budget on orthographic maps and preserves the portrait target", () => {
+  const { game } = fixture();
+  const { shadow } = game.lighting.sun;
+  const full = new three.WebGLRenderTarget(2048, 2048);
+  const release = vi.spyOn(full, "dispose");
+  shadow.map = full;
+  setRenderQuality("low");
+  game.renderNow();
+  expect(release).toHaveBeenCalledTimes(1);
+  expect(shadow.map).toBeNull();
+  expect(shadow.mapSize.toArray()).toEqual([1024, 1024]);
+  setRenderQuality("high");
+  game.renderNow();
+  expect(shadow.mapSize.toArray()).toEqual([2048, 2048]);
+  game.dispose();
+  const portrait = fixture("portrait").game;
+  setRenderQuality("low");
+  portrait.renderNow();
+  expect(portrait.lighting.sun.shadow.mapSize.toArray()).toEqual([512, 512]);
+});
+
+it("releases the current shadow target while disabled and refits when re-enabled", () => {
+  const { game } = fixture(undefined, "combat", () => setRenderQuality("high"));
+  const { shadow } = game.lighting.sun;
+  const full = new three.WebGLRenderTarget(2048, 2048);
+  const release = vi.spyOn(full, "dispose");
+  shadow.map = full;
+  game.setShadows(false);
+  game.setShadows(false);
+  setRenderQuality("low");
+  game.renderNow();
+  expect(release).toHaveBeenCalledTimes(1);
+  expect(shadow.map).toBeNull();
+  game.setShadows(true);
+  game.renderNow();
+  expect(game.lighting.sun.castShadow).toBeTrue();
+  expect(shadow.mapSize.toArray()).toEqual([1024, 1024]);
+  const small = new three.WebGLRenderTarget(1024, 1024);
+  const dispose = vi.spyOn(small, "dispose");
+  shadow.map = small;
+  game.dispose();
+  expect(dispose).toHaveBeenCalledTimes(1);
+  expect(release).toHaveBeenCalledTimes(1);
+});
+
+it.each([2, 8])(
+  "budgets Auto shadows independently of pinned scenery (%i cores)",
+  (cores) => {
+    const { game } = fixture(
+      undefined,
+      "travel",
+      () => {
+        setRenderQuality("auto");
+        setVisualEffect("shadows", true);
+        setWorldDetail("scenery", cores === 2 ? "dense" : "sparse");
+      },
+      cores,
+    );
+    const { shadow } = game.lighting.sun;
+    game.renderNow();
+    expect(shadow.mapSize.x).toBe(cores === 2 ? 1024 : 2048);
+    setRenderQuality("high");
+    game.renderNow();
+    expect(shadow.mapSize.x).toBe(2048);
+    setRenderQuality("auto");
+    game.renderNow();
+    expect(shadow.mapSize.x).toBe(cores === 2 ? 1024 : 2048);
+  },
+);
+
+it("rejects slow world settings independently of the player and respects pinned choices", () => {
+  const f = fixture();
+  setWorldDetail("resolution", "native");
+  setWorldDetail("materials", "detailed");
+  setWorldDetail("models", "full");
+  setVisualEffect("shadows", true);
+  let frame = 0;
+  const sample = () =>
+    f.game.renderNow({ now: ++frame * 50, startedAt: performance.now(), rate: 60 });
+  for (let i = 0; i < 160 && f.game.detail.scenery === "normal"; i++) sample();
+  expect(f.game.detail).toMatchObject({
+    scenery: "sparse",
+    models: "full",
+    materials: "detailed",
+    sky: "simple",
+  });
+  expect(f.game.visualEffects.shadows).toBeTrue();
+  expect(f.gpu.getPixelRatio()).toBe(2);
+  for (let i = 0; i < 400; i++) sample();
+  expect(sessionRenderQuality.get("travel")?.ineffectiveDetails).toEqual([
+    "environment",
+  ]);
+  expect(f.game.detail.scenery).toBe("normal");
+  expect(f.game.detail.models).toBe("full");
+  expect(f.game.visualEffects.shadows).toBeTrue();
 });
 
 it("measures continuous presentation rather than manual captures and reuses the quality governor", () => {
@@ -257,9 +407,12 @@ it("suspends hidden and paused playback while retaining explicit editor captures
   f.game.setPaused(false);
   f.lose();
   expect(f.telemetry.contextLost).toHaveBeenCalledTimes(1);
-  expect(f.onError).toHaveBeenCalledTimes(1);
+  expect(f.onError).not.toHaveBeenCalled();
   expect(f.game.isActive()).toBe(false);
+  expect(f.callbacks.size).toBe(0);
   f.restore();
+  expect(f.callbacks.size).toBe(1);
+  expect(f.onError).not.toHaveBeenCalled();
   expect(f.telemetry.contextRestored).toHaveBeenCalledTimes(1);
   expect(f.game.isActive()).toBe(true);
   f.game.dispose();
@@ -267,6 +420,94 @@ it("suspends hidden and paused playback while retaining explicit editor captures
   expect(f.callbacks.size).toBe(0);
   expect(f.gpu.dispose).toHaveBeenCalledTimes(1);
   expect(f.telemetry.dispose).toHaveBeenCalledTimes(1);
+});
+
+it("routes only unrecovered context loss to the host's retry control", () => {
+  const f = fixture();
+  f.lose();
+  const timeout = new Error("WebGL context was not restored");
+  f.failContext?.(timeout);
+  expect(f.onError).toHaveBeenCalledTimes(1);
+  expect(f.onError).toHaveBeenCalledWith(timeout);
+});
+
+it.each([
+  ["combat", "low", "preset", false],
+  ["combat", "auto", "preset", false],
+  ["combat", "balanced", "preset", true],
+  ["combat", "high", "preset", true],
+  ["combat", "high", "off", false],
+  ["combat", "low", "msaa", true],
+  ["tower-defense", "low", "preset", false],
+  ["chakra-storm", "high", "off", false],
+  ["silent-blade", "auto", "preset", false],
+  ["farm", "low", "msaa", true],
+  ["farm", "low", "preset", false],
+  ["home", "balanced", "preset", true],
+  ["home", "balanced", "off", false],
+] as const)(
+  "requests %s canvas samples for %s with anti-aliasing set to %s",
+  (surface, preset, choice, expected) => {
+    const f = fixture(undefined, surface, () => {
+      setRenderQuality(preset);
+      setWorldDetail("antialias", choice);
+    });
+    expect(f.renderer).toHaveBeenCalledWith(
+      expect.objectContaining({ antialias: expected }),
+    );
+    expect(f.game.detail.antialias).toBe(expected ? "msaa" : "off");
+    setRenderQuality(expected ? "low" : "high");
+    f.game.renderNow();
+    expect(f.renderer).toHaveBeenCalledTimes(1);
+    expect(f.onError).not.toHaveBeenCalled();
+  },
+);
+
+it.each(["character-preview", "sector-preview", "battlefield-preview"] as const)(
+  "keeps %s canvas sampling independent of gameplay preferences",
+  (surface) => {
+    const f = fixture(
+      surface === "character-preview" ? "portrait" : undefined,
+      surface,
+      () => {
+        setRenderQuality("low");
+        setWorldDetail("antialias", "off");
+      },
+    );
+    expect(f.renderer).toHaveBeenCalledWith(
+      expect.objectContaining({ antialias: true }),
+    );
+  },
+);
+
+it("leaves third-person multisampling on its switchable scene target", () => {
+  const f = fixture(undefined, "travel", () => setRenderQuality("high"));
+  expect(f.game.detail.antialias).toBe("msaa");
+  expect(f.renderer).toHaveBeenCalledWith(
+    expect.objectContaining({ antialias: false }),
+  );
+});
+
+it("limits the sector map buffer on Low and respects a pinned resolution", () => {
+  const f = fixture(undefined, "sector-preview");
+  setRenderQuality("low");
+  expect(f.gpu.getPixelRatio()).toBe(1);
+  expect(f.game.canvas.width).toBe(200);
+  setWorldDetail("resolution", "native");
+  expect(f.gpu.getPixelRatio()).toBe(2);
+  expect(f.game.canvas.width).toBe(400);
+});
+
+it("keeps a paused portrait intact when the host briefly collapses", () => {
+  const f = fixture("portrait");
+  const width = f.game.canvas.width;
+  const calls = f.gpu.setDrawingBufferSize.mock.calls.length;
+  f.resize(0);
+  expect(f.game.canvas.width).toBe(width);
+  f.resize(200);
+  expect(f.gpu.setDrawingBufferSize).toHaveBeenCalledTimes(calls);
+  f.resize(300);
+  expect(f.game.canvas.width).toBeGreaterThan(width);
 });
 
 it("retains detailed portrait density when gameplay quality is lowered", () => {
@@ -293,4 +534,18 @@ it("updates display density without a layout resize, rearms the watcher and rele
   const calls = f.gpu.setDrawingBufferSize.mock.calls.length;
   f.changeDensity(1);
   expect(f.gpu.setDrawingBufferSize.mock.calls.length).toBe(calls);
+});
+
+it("restores temporary sector visibility even if drawing a frame fails", () => {
+  const f = fixture();
+  const restore = vi.fn();
+  f.game.setBeforeRender(vi.fn(), restore);
+  const failure = new Error("Draw interrupted");
+  f.gpu.render.mockImplementation(() => {
+    throw failure;
+  });
+  f.game.renderNow();
+  expect(f.onError).toHaveBeenCalledWith(failure);
+  expect(f.game.scene.matrixWorldAutoUpdate).toBeTrue();
+  expect(restore).toHaveBeenCalledTimes(1);
 });

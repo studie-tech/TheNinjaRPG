@@ -41,6 +41,7 @@ const fixture = () => {
     play = vi.fn(),
     onError = vi.fn(),
     position = vi.fn<(_: string) => Vector3 | undefined>(() => undefined),
+    projectileOrigin = vi.fn<(_: string) => Vector3 | undefined>(() => undefined),
     effects = createWorldCombatEffects({
       grid,
       signal: controller.signal,
@@ -48,6 +49,7 @@ const fixture = () => {
       onError,
       play,
       position,
+      projectileOrigin,
     }),
     camera = new OrthographicCamera(-100, 100, 100, -100, 0.1, 200);
   camera.position.set(0, 40, 50);
@@ -123,10 +125,19 @@ const fixture = () => {
     effects,
     camera,
     effect,
+    shot: (id: string, longitude: number, latitude = 0): GroundEffect => ({
+      ...effect,
+      id,
+      longitude,
+      latitude,
+      projectileOnly: true,
+      projectileAnimation: "animation",
+    }),
     snapshot,
     animate,
     nodes,
     position,
+    projectileOrigin,
   };
 };
 
@@ -222,6 +233,140 @@ it("waits for projectile artwork, then samples physical endpoints and releases t
   f.animate(100 + duration + 1);
   expect(f.play).toHaveBeenCalledTimes(1);
   expect(f.play).toHaveBeenCalledWith("appear.wav", 0.4);
+});
+
+it("shares the longest flight only among projectiles from the same cast", async () => {
+  const f = fixture();
+  const near = f.shot("near", 1);
+  const far = f.shot("far", 5);
+  f.snapshot.battle.groundEffects = [
+    near,
+    far,
+    {
+      ...near,
+      id: "other",
+      soundOrigin: { actionId: "another", createdRound: 1, phase: "appear" },
+    },
+    { ...near, id: "second-caster", creatorId: "second" },
+  ];
+  f.snapshot.battle.usersState.push(
+    makeBattleUser("second", { longitude: 0, latitude: 0 }),
+  );
+  await f.effects.sync(f.snapshot);
+  f.animate(995);
+  const [first, second, other, anotherCaster] = f.nodes();
+  f.animate(1205);
+  expect(other!.visible).toBe(false);
+  expect(anotherCaster!.visible).toBe(false);
+  expect(first!.visible).toBe(true);
+  expect(second!.visible).toBe(true);
+  expect(f.effects.projectilesArrived(1644)).toBe(false);
+  expect(f.effects.projectilesArrived(1645)).toBe(true);
+});
+
+it("lands a cast on both targets together after unequal artwork delays", async () => {
+  const f = fixture();
+  const waiting = deferred<atlases.WorldEffectAtlas>();
+  const caster = f.snapshot.battle.usersState[0]!;
+  caster.longitude = 8;
+  caster.latitude = 3;
+  const near = f.shot("near", 7, 3);
+  const far = f.shot("far", 3, 3);
+  f.snapshot.battle.groundEffects = [near, far];
+  f.load.mockReturnValueOnce({ resource: waiting.promise, release: f.release });
+  const loading = f.effects.sync(f.snapshot);
+  const hand = new Vector3(1, 3, 5);
+  f.projectileOrigin.mockReturnValue(hand);
+  f.animate(995);
+  hand.set(2, 4, 6);
+  await f.effects.sync(f.snapshot);
+  f.animate(1045);
+  expect(f.effects.projectilesArrived(1045)).toBe(false);
+  expect(f.effects.isPlaying()).toBe(false);
+  waiting.resolve(f.atlas);
+  await loading;
+  f.animate(1100);
+  const shots = f.nodes();
+  expect(shots).toHaveLength(2);
+  for (const shot of shots)
+    expect(
+      shot.getWorldPosition(new Vector3()).distanceTo(new Vector3(1, 3, 5)),
+    ).toBeCloseTo(0);
+  expect(f.projectileOrigin).toHaveBeenCalledTimes(1);
+  const duration = projectileTravelMs(caster, far);
+  f.animate(1100 + projectileTravelMs(caster, near));
+  expect(shots.every((node) => node.visible)).toBe(true);
+  f.snapshot.battle.groundEffects = [far, near];
+  await f.effects.sync(f.snapshot);
+  f.animate(1100 + duration / 2);
+  const middle = shots.map((node) => node.getWorldPosition(new Vector3()));
+  f.animate(1100 + duration - 1);
+  expect(shots.every((node) => node.visible)).toBe(true);
+  expect(f.effects.projectilesArrived(1100 + duration - 1)).toBe(false);
+  f.animate(1100 + duration);
+  expect(f.effects.projectilesArrived(1100 + duration)).toBe(true);
+  expect(shots.every((node) => !node.visible)).toBe(true);
+  for (const [i, shot] of shots.entries()) {
+    const end = shot.getWorldPosition(new Vector3());
+    expect(middle[i]!.distanceTo(end)).toBeCloseTo(
+      middle[i]!.distanceTo(new Vector3(1, 3, 5)),
+    );
+  }
+  expect(f.projectileOrigin).toHaveBeenCalledTimes(1);
+});
+
+it("keeps the original impact deadline when another tile joins a running cast", async () => {
+  const f = fixture();
+  f.snapshot.battle.groundEffects = [f.shot("far", 5)];
+  await f.effects.sync(f.snapshot);
+  f.animate(0);
+  const waiting = deferred<atlases.WorldEffectAtlas>();
+  f.load.mockReturnValueOnce({ resource: waiting.promise, release: f.release });
+  f.snapshot.battle.groundEffects.unshift(f.shot("near", 1));
+  const pending = f.effects.sync(f.snapshot);
+  f.animate(250);
+  expect(f.effects.projectilesArrived(649)).toBe(false);
+  expect(f.effects.projectilesArrived(650)).toBe(true);
+  waiting.resolve(f.atlas);
+  await pending;
+  f.animate(650);
+  expect(f.nodes().every((shot) => !shot.visible)).toBe(true);
+  expect(f.projectileOrigin).toHaveBeenCalledTimes(1);
+});
+
+it("drops a pending volley on seek and gives the next cast its own launch", async () => {
+  const f = fixture();
+  const waiting = deferred<atlases.WorldEffectAtlas>();
+  const near = f.shot("near", 1);
+  const far = f.shot("far", 5);
+  f.snapshot.battle.groundEffects = [near, far];
+  f.load.mockReturnValueOnce({ resource: waiting.promise, release: f.release });
+  const pending = f.effects.sync(f.snapshot);
+  f.animate(10);
+  f.snapshot.battle.groundEffects = [];
+  await f.effects.sync(f.snapshot, true);
+  f.snapshot.battle.groundEffects = [
+    near,
+    { ...far, projectileAnimation: "unavailable" },
+  ];
+  await f.effects.sync(f.snapshot);
+  f.animate(1000);
+  waiting.resolve(f.atlas);
+  await pending;
+  expect(f.release).toHaveBeenCalledTimes(2);
+  expect(f.nodes()).toHaveLength(1);
+  expect(f.effects.projectilesArrived(1209)).toBe(false);
+  expect(f.effects.projectilesArrived(1210)).toBe(true);
+  f.snapshot.battle.groundEffects = [
+    { ...near, id: "repeat" },
+    { ...far, id: "repeat-far" },
+  ];
+  await f.effects.sync(f.snapshot);
+  f.animate(1300);
+  expect(f.projectileOrigin).toHaveBeenCalledTimes(3);
+  expect(f.effects.projectilesArrived(1949)).toBe(false);
+  expect(f.effects.projectilesArrived(1950)).toBe(true);
+  expect(f.onError).not.toHaveBeenCalled();
 });
 
 it("settles a failed projectile and reports it without stalling playback or adding late objects after cancellation", async () => {

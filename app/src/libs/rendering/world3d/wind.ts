@@ -199,6 +199,34 @@ export const createWorldWindMaterials = (bounds: Box3, ratio: number) => {
         top.copy(part.uniforms.worldWindTop.value).applyMatrix4(placement);
         reach = Math.max(reach, Math.abs(top.y - base.y) * ratio);
       }
+      // Only the original cells participate in pointer picking. Compact draw and
+      // shadow copies use separate layers, and small plants never cut away.
+      if (mesh.layers.isEnabled(0) && reach > ratio * 1.25) {
+        const raycast = mesh.raycast,
+          arm = new Vector3();
+        mesh.raycast = (ray, hits) => {
+          const start = hits.length;
+          raycast.call(mesh, ray, hits);
+          const target = ray.camera?.userData.travelTarget;
+          if (start === hits.length || !(target instanceof Vector3)) return;
+          arm.setFromMatrixPosition(ray.camera.matrixWorld).sub(target);
+          let previous = -1,
+            hidden = false;
+          for (let j = hits.length - 1; j >= start; j--) {
+            const index = hits[j]?.instanceId;
+            if (index === undefined) continue;
+            if (index !== previous) {
+              previous = index;
+              mesh.getMatrixAt(index, placement);
+              placement.premultiply(mesh.matrixWorld);
+              base.copy(part.uniforms.worldWindBase.value).applyMatrix4(placement);
+              top.copy(part.uniforms.worldWindTop.value).applyMatrix4(placement);
+              hidden = cutsAway(base, top.y, target, arm);
+            }
+            if (hidden) hits.splice(j, 1);
+          }
+        };
+      }
       // Shader displacement is horizontal and bounded by model height, including peak storms.
       mesh.boundingBox?.expandByVector(new Vector3(reach, 0, reach));
       if (mesh.boundingSphere) mesh.boundingSphere.radius += reach;
@@ -214,6 +242,27 @@ export const createWorldWindMaterials = (bounds: Box3, ratio: number) => {
       parts.clear();
     },
   };
+};
+
+// Match clearSightLine for pointer hits, keeping physical rays independent of the camera.
+const cutsAway = (stem: Vector3, top: number, target: Vector3, arm: Vector3) => {
+  const height = top - stem.y;
+  if (height <= 1.25) return false;
+  const dx = stem.x - target.x,
+    dz = stem.z - target.z;
+  const end = Math.min(1, (top - target.y) / Math.max(arm.y, 0.001));
+  const t = Math.max(
+    0,
+    Math.min(end, (dx * arm.x + dz * arm.z) / Math.max(arm.x ** 2 + arm.z ** 2, 0.001)),
+  );
+  const y = target.y + t * arm.y;
+  const radius = Math.hypot(dx - t * arm.x, dz - t * arm.z);
+  return (
+    radius < height * 0.32 + 0.32 &&
+    y < top + 0.2 &&
+    y > stem.y - 0.15 &&
+    (t > 0 || radius < 0.48)
+  );
 };
 
 // Hide only the intervening plant in the colour pass. Its shadow and the

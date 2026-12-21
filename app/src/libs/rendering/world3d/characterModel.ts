@@ -48,6 +48,10 @@ import {
   tuckCharacterHair,
 } from "@/libs/rendering/world3d/characterJawContour";
 import { shieldTilt } from "@/libs/rendering/world3d/characterShield";
+import {
+  hideTemplateMesh,
+  registerSilhouetteCopy,
+} from "@/libs/rendering/world3d/characterSilhouette";
 import { configureCharacterSkinning } from "@/libs/rendering/world3d/characterSkinning";
 import { configureWorldCloudMaterials } from "@/libs/rendering/world3d/cloudShadows";
 import { fitHumanRig } from "@/libs/rendering/world3d/humanRig";
@@ -70,6 +74,27 @@ import type { CharacterBody } from "@/validators/characterSprites";
 // form a rotation, so the authored geometry keeps its handedness.
 const rightPalm = new Quaternion(Math.SQRT1_2, Math.SQRT1_2, 0, 0);
 const leftPalm = new Quaternion(Math.SQRT1_2, -Math.SQRT1_2, 0, 0);
+
+// Rotate both limbs and the string around the grip along the bow's long
+// axis in the left palm. The string must face the drawing hand.
+const bowDrawPivot = new Vector3(-0.012, -0.08, 0);
+const bowDrawTurn = new Quaternion().setFromAxisAngle(
+  new Vector3(0.37742, -0.12908, 0.917).normalize(),
+  Math.PI,
+);
+// Turn the carried bow around its handle so the lower limb clears the thigh.
+const bowCarryPivot = new Vector3(0.011, 0, 0);
+const bowCarryTilt = new Quaternion().setFromAxisAngle(
+  new Vector3(0, 1, 0),
+  (21 * Math.PI) / 180,
+);
+
+// Keep the crossbow stock in the palm and its inner limb outside the knee.
+const crossbowPivot = new Vector3(0.011, -0.095, 0);
+const crossbowTilt = new Quaternion().setFromAxisAngle(
+  new Vector3(0, 0, 1),
+  (-40 * Math.PI) / 180,
+);
 
 // The case and lantern share a horizontal handle. Tilt the load away
 // from the body while keeping the handle inside the closed fingers.
@@ -112,7 +137,7 @@ export const createCharacterModel = (
   const templateSkins = new Set<Skeleton>();
   const templateMeshes: SkinnedMesh[] = [];
   root.traverse((object) => {
-    if (object instanceof Mesh) object.visible = false;
+    if (object instanceof Mesh) hideTemplateMesh(object);
     if (object instanceof SkinnedMesh) {
       base ??= object;
       templateSkins.add(object.skeleton);
@@ -147,6 +172,7 @@ export const createCharacterModel = (
   let releaseLighting: (() => void) | undefined;
   let releaseFlames: (() => void) | undefined;
   let releaseEquipment: (() => void) | undefined;
+  let bowGrip: { hand: Bone; pivot: Vector3 } | undefined;
   const dropSockets: Object3D[] = [];
   const skinJoints = new Set<number>();
   const attachmentBones = new Set<Bone>();
@@ -233,6 +259,7 @@ export const createCharacterModel = (
           skinJoints,
         );
         owned.add(geometry);
+        if (!human) registerSilhouetteCopy(geometry, source.geometry);
         if (
           piece.templeFit ||
           piece.crownFit ||
@@ -381,6 +408,20 @@ export const createCharacterModel = (
           socket.position.y += piece.broadswordGrip ? 0.014 : 0.016;
           // Keep the hooked guard just beyond the armored cuff as the wrist turns.
           if (piece.broadswordGrip) socket.position.z += 0.004;
+          if (piece.crossbowGrip && bone.name === "hand-1") {
+            socket.position
+              .sub(crossbowPivot)
+              .applyQuaternion(crossbowTilt)
+              .add(crossbowPivot);
+            socket.quaternion.premultiply(crossbowTilt);
+          } else if (piece.bowGrip) {
+            const drawing = bone.name === "hand1";
+            const pivot = drawing ? bowDrawPivot : bowCarryPivot;
+            if (drawing) bowGrip = { hand: bone, pivot };
+            const turn = drawing ? bowDrawTurn : bowCarryTilt;
+            socket.position.sub(pivot).applyQuaternion(turn).add(pivot);
+            socket.quaternion.premultiply(turn);
+          }
           socket.updateMatrix();
         }
         if (piece.handleGrip && bone.name === "hand1") {
@@ -497,7 +538,7 @@ export const createCharacterModel = (
     contactGeometry.length = 0;
     body.length = 0;
     releaseLighting = configureWorldCloudMaterials(root);
-    return { root, skeleton, dispose };
+    return { root, skeleton, dispose, ...(bowGrip ? { bowGrip } : {}) };
   } catch (error) {
     dispose();
     throw error;
@@ -548,6 +589,8 @@ export type CharacterModelPiece = {
   /** Body coverage and equipment selection are resolved before assembly. */
   meshes: readonly SkinnedMesh[];
   canonicalHands?: boolean;
+  bowGrip?: boolean;
+  crossbowGrip?: boolean;
   broadswordGrip?: boolean;
   canisterGrip?: boolean;
   handleGrip?: boolean;

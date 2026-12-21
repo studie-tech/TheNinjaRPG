@@ -8,7 +8,12 @@ import {
   Vector3,
 } from "three";
 import type { CombatBiome, HomeType } from "@/drizzle/constants";
-import { HOME_FLOOR_TILES, HOME_WALL_PAINTS } from "@/drizzle/constants";
+import {
+  HOME_FLOOR_TILES,
+  HOME_WALL_PAINTS,
+  WORLD_CYCLE_TRANSITION_SECONDS,
+} from "@/drizzle/constants";
+import { getWorldCyclePosition } from "@/libs/dayNight";
 import type { HomeFurniture } from "@/libs/home";
 import type { HomeCamera } from "@/libs/homeProperty";
 import { HOME_ART_PLANS } from "@/libs/homeRoomGeometry";
@@ -16,15 +21,21 @@ import { reportRendererFailure } from "@/libs/rendering/telemetry";
 import { acquireWorldTexture } from "@/libs/rendering/world3d/billboard";
 import type { NativeHomeFurniture } from "@/libs/rendering/world3d/homeFurniture";
 import { createHomeFurnitureModels } from "@/libs/rendering/world3d/homeFurniture";
+import { createHomeGarden } from "@/libs/rendering/world3d/homeGarden";
+import { prepareHomeGround } from "@/libs/rendering/world3d/homeGround";
 import {
   HOME_WORLD_PITCH,
   HOME_WORLD_WIDTH,
   homeWorldCamera,
 } from "@/libs/rendering/world3d/homeLayout";
+import { prepareHomeLighting } from "@/libs/rendering/world3d/homeLighting";
 import type { ModelMediaReference } from "@/libs/rendering/world3d/modelMedia";
 import { acquireModelMedia } from "@/libs/rendering/world3d/modelMedia";
+import {
+  lightOutdoorScene,
+  outdoorSunlight,
+} from "@/libs/rendering/world3d/outdoorLight";
 import { createWorldScene } from "@/libs/rendering/world3d/scene";
-import { worldSunlight } from "@/libs/rendering/worldSunlight";
 import { STRUCTURE_GROUND_TERRAIN } from "@/libs/sector-map/terrains";
 import type { HomePlacement, HomeRoomStyle } from "@/validators/home";
 
@@ -56,8 +67,11 @@ export const createHomeScene = async (options: {
   game.canvas.style.pointerEvents = "none";
   game.canvas.setAttribute("aria-label", "Three-dimensional furnished home");
   game.scene.fog = null;
+  const interiorFill = new Color("#ffe4c5"),
+    woodBounce = new Color("#996143");
   const lease = acquireModelMedia(property.media),
     materials = new Set<Material>(),
+    timber: MeshStandardMaterial[] = [],
     geometries = new Set<BufferGeometry>(),
     textures = new Map<
       string,
@@ -69,9 +83,15 @@ export const createHomeScene = async (options: {
       room?: string;
       materials: MeshStandardMaterial[];
     }[] = [];
+  const yardLights: ReturnType<typeof prepareHomeGround>[] = [];
+  let terrain = STRUCTURE_GROUND_TERRAIN[options.state.biome];
+  let garden = createHomeGarden(options.homeType, terrain);
+  const gardenMap = { value: garden.map };
+  game.scene.add(garden.mesh);
   let state = options.state,
     disposed = false,
     furniture: ReturnType<typeof createHomeFurnitureModels> | undefined,
+    roomLight: ReturnType<typeof prepareHomeLighting> | undefined,
     propertyRoot:
       | Awaited<ReturnType<typeof acquireModelMedia>["resource"]>["scene"]
       | undefined,
@@ -81,6 +101,7 @@ export const createHomeScene = async (options: {
     disposed = true;
     clearTimeout(wake);
     furniture?.dispose();
+    garden.dispose();
     propertyRoot?.removeFromParent();
     for (const material of materials) material.dispose();
     for (const geometry of geometries) geometry.dispose();
@@ -139,10 +160,8 @@ export const createHomeScene = async (options: {
     game.camera.lookAt(view.target);
     game.camera.updateProjectionMatrix();
     game.camera.updateMatrixWorld(true);
-    const terrain = STRUCTURE_GROUND_TERRAIN[state.biome],
-      snow = terrain === "snow",
-      sand = terrain === "dessert",
-      ground = snow ? "#dddfe0" : sand ? "#baa477" : "#849368";
+    const ground =
+      terrain === "snow" ? "#b3c9df" : terrain === "dessert" ? "#c9ab7f" : "#819356";
     game.scene.background = new Color(ground);
     for (const surface of surfaces) {
       const style = state.styles.find(({ room }) => room === surface.room);
@@ -166,21 +185,35 @@ export const createHomeScene = async (options: {
         }
       }
     }
-    const sunlight = worldSunlight(
-      game.visualEffects.dayNight ? new Date(Date.now() - options.getTimeDiff()) : null,
-    );
-    game.setShadows(
-      game.visualEffects.shadows && game.visualEffects.sunlight && sunlight.day > 0.02,
-    );
-    game.lighting.sun.intensity = game.visualEffects.sunlight
-      ? 0.1 + sunlight.day * 2.9
-      : 0;
-    // Broad interior fill preserves furniture and controls at night without a light per furnishing.
-    game.lighting.ambient.intensity = 1.3 + sunlight.day * 0.7;
-    game.lighting.sun.target.position.set(0, 0, 0);
-    game.lighting.sun.position.set(sunlight.x * 35, sunlight.z * 35, -sunlight.y * 35);
+    const date = game.visualEffects.dayNight
+      ? new Date(Date.now() - options.getTimeDiff())
+      : null;
+    const sun = outdoorSunlight(date);
+    lightOutdoorScene(game, game.controls.target, sun);
+    // The open dollhouse keeps the same sun azimuth as the sector. A higher
+    // fill angle keeps the cutaway walls from darkening an entire room.
+    const { sun: key } = game.lighting;
+    key.position.y = Math.max(key.position.y, game.controls.target.y + 34);
+    key.shadow.radius = 2.2;
+    // Warm indoor bounce keeps shelves and furniture legible without a light per room.
+    const night = 1 - sun.day;
+    const warmth = game.visualEffects.localLights ? night : 0;
+    const { ambient } = game.lighting;
+    ambient.color.lerp(interiorFill, 0.32 * warmth);
+    ambient.groundColor.lerp(woodBounce, 0.65 * warmth);
+    ambient.intensity += 0.22 * night + 0.19 * warmth;
+    const main = state.styles.find(({ room }) => room === "main");
+    garden.update(warmth, game.detail, HOME_WALL_PAINTS[main?.paint ?? "ivory"]);
+    for (const light of yardLights) light(terrain, warmth);
+    roomLight?.(game.visualEffects.sunlight ? sun.day : 0, warmth, game.detail);
     game.renderNow();
-    if (game.visualEffects.dayNight) wake = setTimeout(refresh, 60_000);
+    if (date) {
+      const { phaseDuration, phaseOffset } = getWorldCyclePosition(date);
+      const transition =
+        phaseDuration - phaseOffset - WORLD_CYCLE_TRANSITION_SECONDS * 1000;
+      // Static rooms can sleep between transitions. Wake precisely at the fade.
+      wake = setTimeout(refresh, transition > 0 ? Math.min(60_000, transition) : 250);
+    }
   };
   try {
     const source = await lease.resource;
@@ -189,6 +222,13 @@ export const createHomeScene = async (options: {
     propertyRoot.updateMatrixWorld(true);
     propertyRoot.traverse((node) => {
       if (!(node instanceof Mesh)) return;
+      if (
+        options.homeType === "NONE" &&
+        (node.name === "tent-canvas" || node.name === "property-verandas")
+      ) {
+        node.visible = false;
+        return;
+      }
       const owned = (
         Array.isArray(node.material) ? node.material : [node.material]
       ).map((material) => {
@@ -203,8 +243,23 @@ export const createHomeScene = async (options: {
       const surface = node.userData.homeSurface as
         | { kind?: string; room?: string }
         | undefined;
+      if (node.name.startsWith("property-garden")) {
+        for (const material of owned)
+          if (material instanceof MeshStandardMaterial)
+            yardLights.push(prepareHomeGround(material, gardenMap, true));
+      }
+      if (node.name.startsWith("property-timber")) {
+        for (const material of owned)
+          if (material instanceof MeshStandardMaterial && material.vertexColors)
+            timber.push(material);
+      }
       if (!surface || !["ground", "floor", "wall"].includes(surface.kind ?? "")) return;
       const kind = surface.kind as "ground" | "floor" | "wall";
+      if (kind === "ground") {
+        // Cover the complete overview behind the measured yard and camera limits.
+        node.scale.x *= 1.05;
+        node.scale.z *= 1.18;
+      }
       if (kind === "floor") {
         const geometry = node.geometry.clone(),
           positions = geometry.getAttribute("position"),
@@ -214,6 +269,20 @@ export const createHomeScene = async (options: {
           point.fromBufferAttribute(positions, i).applyMatrix4(node.matrixWorld);
           uv.setXY(i, point.x / 2, point.z / 1.5);
         }
+        // The extra contour in the starter floor is an outdoor landing. Its
+        // full width is supported by the veranda, separate from the indoor tile.
+        if (options.homeType === "NONE" && geometry.index) {
+          const indoor: number[] = [];
+          const index = geometry.index;
+          for (let j = 0; j < index.count; j += 3) {
+            const a = index.getX(j),
+              b = index.getX(j + 1),
+              c = index.getX(j + 2);
+            if (Math.min(uv.getY(a), uv.getY(b), uv.getY(c)) * 1.5 < -1.2)
+              indoor.push(a, b, c);
+          }
+          geometry.setIndex(indoor);
+        }
         geometry.setAttribute("uv", uv);
         node.geometry = geometry;
         geometries.add(geometry);
@@ -222,9 +291,13 @@ export const createHomeScene = async (options: {
         (material): material is MeshStandardMaterial =>
           material instanceof MeshStandardMaterial,
       );
-      for (const material of selected) material.needsUpdate = true;
+      for (const material of selected) {
+        if (kind === "ground") yardLights.push(prepareHomeGround(material, gardenMap));
+        material.needsUpdate = true;
+      }
       surfaces.push({ mesh: node, kind, room: surface.room, materials: selected });
     });
+    roomLight = prepareHomeLighting(surfaces, timber, gardenMap);
     game.scene.add(propertyRoot);
     furniture = createHomeFurnitureModels(options.models.furniture, {
       homeType: options.homeType,
@@ -233,6 +306,7 @@ export const createHomeScene = async (options: {
       signal: options.signal,
       invalidate: () => {
         if (!furniture || disposed) return;
+        garden.contacts(furniture.contacts);
         options.onLayout(new Map(furniture.bounds), new Set(furniture.fallbackIds));
         refresh();
       },
@@ -242,6 +316,7 @@ export const createHomeScene = async (options: {
     });
     game.scene.add(furniture.container);
     furniture.sync(state);
+    garden.contacts(furniture.contacts);
     options.onLayout(new Map(furniture.bounds), new Set(furniture.fallbackIds));
     game.setOnChange(refresh);
     refresh();
@@ -251,7 +326,16 @@ export const createHomeScene = async (options: {
       update: (next: NativeHomeState) => {
         if (disposed || !furniture) return;
         state = next;
+        const surface = STRUCTURE_GROUND_TERRAIN[state.biome];
+        if (terrain !== surface) {
+          terrain = surface;
+          garden.dispose();
+          garden = createHomeGarden(options.homeType, terrain);
+          gardenMap.value = garden.map;
+          game.scene.add(garden.mesh);
+        }
         furniture.sync(next);
+        garden.contacts(furniture.contacts);
         options.onLayout(new Map(furniture.bounds), new Set(furniture.fallbackIds));
         refresh();
       },

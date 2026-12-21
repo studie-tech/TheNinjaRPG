@@ -37,7 +37,11 @@ const fixture = (frozen = false) => {
   const material = mesh.material as Material;
   const shader = {
     vertexShader: "void main() { #include <worldpos_vertex> }",
-    fragmentShader: "void main() { #include <normal_fragment_maps> }",
+    fragmentShader: `void main() {
+      #include <color_fragment>
+      #include <normal_fragment_maps>
+      #include <lights_fragment_begin>
+    }`,
     uniforms: {} as Record<string, { value: unknown }>,
   };
   material.onBeforeCompile(
@@ -97,6 +101,11 @@ it("keeps water and ice in one pass with a one-byte motion mask and unchanged pi
       else if (shore.getX(vertex) === 0) iceRim++;
     }
   expect(iceRim).toBeGreaterThan(0);
+  // The directional shadow sampler follows ripples only on open, liquid water.
+  expect(f.shader.fragmentShader).toContain(
+    "vDirectionalShadowCoord[ i ] + vec4(current.yx",
+  );
+  expect(f.shader.fragmentShader).toContain("vWaterLive * vWaterShore");
   for (const now of [0, 1000, 64000, 64001]) {
     f.update(now, true, false, 1, 1);
     f.draw();

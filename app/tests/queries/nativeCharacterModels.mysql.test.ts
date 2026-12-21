@@ -26,9 +26,9 @@ import {
   resetTables,
   runRawSql,
 } from "../setup/testDatabase";
-import equipmentPublicationFixtures from "./fixtures/nativeCharacterEquipmentPublication.json";
+import modelPublicationFixtures from "./fixtures/nativeCharacterEquipmentPublication.json";
 
-const equipmentPublications = equipmentPublicationFixtures.map((row) => ({
+const modelPublications = modelPublicationFixtures.map((row) => ({
   ...row,
   previous: characterManifestReferenceValidator.parse(row.previous),
   next: characterManifestReferenceValidator.parse(row.next),
@@ -254,7 +254,7 @@ describeWithDatabase("native character catalog migration", () => {
         continue;
       }
       expect(row?.characterManifest).toEqual(
-        equipmentPublications.find((publication) => publication.id === id)?.next ?? {
+        modelPublications.find((publication) => publication.id === id)?.next ?? {
           format: "model",
           url,
           sha256,
@@ -414,6 +414,12 @@ describeWithDatabase("native character catalog migration", () => {
       ["blacksteel-medic", "body", true],
       ["unkei-no-kami", "body", true],
       ["thornelure", "body", true],
+      ["duneguard-spears", "equipment", true],
+      ["eclipse-mace", "equipment", true],
+      ["iron-resonator", "body", true],
+      ["scarlet-web-parasol", "equipment", true],
+      ["sunbird-flames", "equipment", true],
+      ["sunfire-greatblade", "equipment", true],
       ["drowned-gatekeeper", "body", true],
       ["tide-anchor", "equipment", true],
       ["shuten-doji", "body", true],
@@ -577,6 +583,12 @@ describeWithDatabase("native character catalog migration", () => {
       { ...asset, id: "blacksteel-medic", name: "Custom blacksteel-medic" },
       { ...asset, id: "unkei-no-kami", name: "Custom unkei-no-kami" },
       { ...asset, id: "thornelure", name: "Custom thornelure" },
+      { ...asset, id: "duneguard-spears", name: "Custom duneguard-spears" },
+      { ...asset, id: "eclipse-mace", name: "Custom eclipse-mace" },
+      { ...asset, id: "iron-resonator", name: "Custom iron-resonator" },
+      { ...asset, id: "scarlet-web-parasol", name: "Custom scarlet-web-parasol" },
+      { ...asset, id: "sunbird-flames", name: "Custom sunbird-flames" },
+      { ...asset, id: "sunfire-greatblade", name: "Custom sunfire-greatblade" },
       { ...asset, id: "drowned-gatekeeper", name: "Custom drowned-gatekeeper" },
       { ...asset, id: "tide-anchor", name: "Custom tide-anchor" },
       { ...asset, id: "shuten-doji", name: "Custom shuten-doji" },
@@ -857,7 +869,7 @@ describeWithDatabase("native character catalog migration", () => {
     ).toEqual(before);
   });
 
-  it("advances exact equipment publications without changing staff metadata and is repeatable", async () => {
+  it("advances exact model publications without changing staff metadata and is repeatable", async () => {
     const db = await getTestDatabase(),
       migration = await readFile(
         new URL(
@@ -866,7 +878,7 @@ describeWithDatabase("native character catalog migration", () => {
         ),
         "utf8",
       );
-    const savedDesigns = equipmentPublications.map((row) => ({
+    const savedDesigns = modelPublications.map((row) => ({
       ...asset,
       id: row.id,
       name: `Staff ${row.id}`,
@@ -874,7 +886,7 @@ describeWithDatabase("native character catalog migration", () => {
       characterManifest: row.previous,
     }));
     await db.insert(gameAsset).values(savedDesigns);
-    const ids = equipmentPublications.map((row) => row.id),
+    const ids = modelPublications.map((row) => row.id),
       before = await db.query.gameAsset.findMany({
         where: inArray(gameAsset.id, ids),
         orderBy: gameAsset.id,
@@ -887,11 +899,10 @@ describeWithDatabase("native character catalog migration", () => {
     for (const [index, saved] of after.entries())
       expect(saved).toEqual({
         ...before[index]!,
-        characterManifest: equipmentPublications.find((row) => row.id === saved.id)!
-          .next,
+        characterManifest: modelPublications.find((row) => row.id === saved.id)!.next,
         updatedAt: saved.updatedAt,
       });
-    expect(after).toHaveLength(equipmentPublications.length);
+    expect(after).toHaveLength(modelPublications.length);
     await runRawSql(migration);
     expect(
       await db.query.gameAsset.findMany({
@@ -901,7 +912,7 @@ describeWithDatabase("native character catalog migration", () => {
     ).toEqual(after);
   });
 
-  it("preserves edited equipment URLs, inline designs, other asset types and differently cased IDs", async () => {
+  it("preserves edited model URLs, inline designs, other asset types and differently cased IDs", async () => {
     const db = await getTestDatabase(),
       migration = await readFile(
         new URL(
@@ -910,7 +921,7 @@ describeWithDatabase("native character catalog migration", () => {
         ),
         "utf8",
       );
-    const savedDesigns = equipmentPublications.map((row, index) => ({
+    const savedDesigns = modelPublications.map((row, index) => ({
       ...asset,
       id: index % 4 === 3 ? row.id.toUpperCase() : row.id,
       characterManifest:
@@ -987,7 +998,7 @@ describeWithDatabase("native character catalog migration", () => {
         image: asset.image,
         characterManifest: {
           sha256:
-            equipmentPublications.find((publication) => publication.id === id)?.next
+            modelPublications.find((publication) => publication.id === id)?.next
               .sha256 ?? sha256,
         },
       });

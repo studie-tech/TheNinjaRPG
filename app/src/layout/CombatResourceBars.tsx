@@ -1,3 +1,4 @@
+import type { Ref } from "react";
 import { Progress } from "@/components/ui/progress";
 import type { CombatResourceBarsVisibility } from "@/hooks/combat";
 import { useEffectivePools } from "@/hooks/useEffectivePools";
@@ -10,6 +11,7 @@ export const CombatResourceBars = ({
   userId,
   sessionUserId,
   visibility,
+  ref,
 }: CombatResourceBarsProps) => {
   const actor = battle.usersState.find((user) => user.userId === userId);
   const pools = useEffectivePools({
@@ -46,6 +48,8 @@ export const CombatResourceBars = ({
   return (
     // Keep the gauges inside the canvas footprint and let map gestures pass through.
     <div
+      ref={ref}
+      data-map-hud
       className={cn(
         "pointer-events-none absolute inset-x-2 bottom-2 z-10 max-w-md select-none",
         visibility === "mobile-only" && "md:hidden",
@@ -103,6 +107,7 @@ const poolNumberFormat = new Intl.NumberFormat("en", {
 });
 
 interface CombatResourceBarsProps {
+  ref?: Ref<HTMLDivElement>;
   battle: ReturnedBattle;
   userId: string;
   sessionUserId?: string;

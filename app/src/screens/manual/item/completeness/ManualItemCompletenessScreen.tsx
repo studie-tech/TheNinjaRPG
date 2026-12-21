@@ -15,6 +15,7 @@ import WordCloud from "@/layout/Wordcloud";
 import {
   countBy,
   countEffectCalculations,
+  effectSfxIds,
   hasEffectGraphics,
   hasEffectSfx,
   hasInvalidEffectAssets,
@@ -41,6 +42,7 @@ export function ManualItemCompletenessScreen() {
 
   // Table processing
   const assetIdSet = new Set((gameAssets ?? []).map((a) => a.id));
+  const sfxIds = effectSfxIds(gameAssets);
   const processed = allItems
     ?.map((item) => {
       // Checks
@@ -48,7 +50,7 @@ export function ManualItemCompletenessScreen() {
       const effects = item.effects.length === 0 && !noBattleUsage;
       const description = item.description === DEFAULT_ITEM_DESCRIPTION;
       const missingGraphic = !hasEffectGraphics(item.effects) && !noBattleUsage;
-      const missingSfx = !hasEffectSfx(item.effects) && !noBattleUsage;
+      const missingSfx = !noBattleUsage && !hasEffectSfx(item.effects, sfxIds);
       // Check: referenced asset IDs exist in gameAsset table
       const invalidAssets =
         !!gameAssets &&

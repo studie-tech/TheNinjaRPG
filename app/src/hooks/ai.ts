@@ -64,6 +64,7 @@ export const useAiEditForm = (
       if (data.success) {
         await Promise.all([
           utils.profile.getAi.invalidate(),
+          utils.ai.getWardrobe.invalidate({ id: user.userId }),
           utils.profile.getAllAiNames.invalidate(),
           utils.spriteAnimation.getAiConfig.invalidate({ userId: user.userId }),
         ]);
@@ -250,4 +251,18 @@ export const useAiEditForm = (
     setEffects,
     handleUserSubmit,
   };
+};
+
+/** Keep the staff preview tied to the AI whose visual slot was edited. */
+export const useAiWardrobe = (id: string, enabled: boolean) => {
+  const utils = api.useUtils();
+  const feedback = useMutationFeedback();
+  const wardrobe = api.ai.getWardrobe.useQuery({ id }, { enabled });
+  const save = api.ai.saveWardrobe.useMutation({
+    onSuccess: async (result, input) => {
+      feedback.report(result);
+      await utils.ai.getWardrobe.invalidate({ id: input.id });
+    },
+  });
+  return { wardrobe, save, feedback };
 };

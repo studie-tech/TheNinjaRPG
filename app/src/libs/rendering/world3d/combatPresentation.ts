@@ -29,6 +29,7 @@ export const createWorldCombatPresentation = (overlay: HTMLElement) => {
   let active: { event: CombatAnnouncement; at: number; life: number } | undefined;
   let measuredWidth = 0,
     measuredHeight = 0,
+    singleLine = false,
     lowerPlacement = false;
   const clear = () => {
     active = undefined;
@@ -76,6 +77,7 @@ export const createWorldCombatPresentation = (overlay: HTMLElement) => {
       height: number,
       topInset = 0,
       occupied: readonly { top: number; bottom: number }[] = [],
+      bottomInset = 12,
     ) => {
       if (!active || now >= active.at + active.life) {
         clear();
@@ -89,58 +91,54 @@ export const createWorldCombatPresentation = (overlay: HTMLElement) => {
         ribbonWidth = isKnockout
           ? width * 0.74
           : Math.min(width - 24 * unit, 440 * unit);
+      // A wide grid can leave less than 200 pixels for the entire fight on a phone.
+      const short = height - topInset - bottomInset < 225;
+      if (singleLine !== short || !measuredWidth) {
+        singleLine = short;
+        measuredWidth = 0;
+        ribbon.style.padding = short ? "3px 10px 4px" : "8px 15px 10px";
+        detail.style.display = short ? "none" : "-webkit-box";
+        if (!isKnockout)
+          title.textContent = short
+            ? `${active.event.detail} · ${active.event.name}`
+            : active.event.name;
+      }
       ribbon.style.display = "block";
       ribbon.style.width = `${ribbonWidth}px`;
       ribbon.style.left = `${isKnockout ? (width - ribbonWidth) / 2 : 12 * unit}px`;
       ribbon.style.borderColor = active.event.side === "left" ? "#59bdff" : "#ff6375";
       ribbon.style.opacity = String(fade);
       ribbon.style.transform = `translateX(${reducedMotion || isKnockout ? 0 : (1 - entrance) ** 3 * -width * 0.12}px)`;
-      title.style.fontSize = `${(isKnockout ? 22 : 13) * unit}px`;
+      title.style.fontSize = short ? "13px" : `${(isKnockout ? 22 : 13) * unit}px`;
       detail.style.fontSize = `${(isKnockout ? 13 : 20) * unit}px`;
       detail.style.lineHeight = `${(isKnockout ? 16 : 23) * unit}px`;
       context.style.fontSize = `${11 * Math.max(1, unit)}px`;
-      context.style.display = isKnockout ? "none" : "block";
+      context.style.display = isKnockout || short ? "none" : "block";
       if (measuredWidth !== ribbonWidth) {
         measuredWidth = ribbonWidth;
         // Text layout is measured once per announcement or resize, never on every animation frame.
         measuredHeight = ribbon.offsetHeight;
       }
-      const top = Math.max(12 * unit, topInset),
-        lower = Math.max(top, height - 64 - measuredHeight),
-        overlap = (y: number, size = measuredHeight) =>
-          occupied.reduce(
-            (total, actor) =>
-              total +
-              Math.max(0, Math.min(y + size, actor.bottom) - Math.max(y, actor.top)),
-            0,
-          );
-      // Keep an equally clear position instead of flickering between slots as a fighter moves.
-      if (overlap(lowerPlacement ? lower : top) > overlap(lowerPlacement ? top : lower))
-        lowerPlacement = !lowerPlacement;
-      let placement = lowerPlacement ? lower : top;
-      // If both edges cover fighters, try the gap between their projected bounds.
-      if (overlap(placement) > 0) {
-        for (const actor of occupied) {
-          if (
-            actor.bottom >= top &&
-            actor.bottom <= lower &&
-            overlap(actor.bottom) === 0
-          ) {
-            placement = actor.bottom;
-            break;
-          }
-        }
-      }
+      const top = Math.max(12 * unit, topInset);
+      const slot = placeCombatAnnouncement(
+        occupied,
+        top,
+        Math.max(top, height - bottomInset - measuredHeight),
+        measuredHeight,
+        lowerPlacement,
+      );
+      lowerPlacement = slot.lower;
       // Collapse the knockout into the ribbon when the full treatment covers the fight.
       const compact =
         isKnockout &&
-        (overlap(height * 0.59) > 0 ||
-          overlap(height * 0.43 - 36 * unit, 72 * unit) > 0);
+        (short ||
+          announcementOverlap(occupied, height * 0.59, measuredHeight) > 0 ||
+          announcementOverlap(occupied, height * 0.43 - 36 * unit, 72 * unit) > 0);
       if (isKnockout) {
         const label = compact ? `K.O. · ${active.event.name}` : active.event.name;
         if (title.textContent !== label) title.textContent = label;
       }
-      ribbon.style.top = `${isKnockout && !compact ? height * 0.59 : placement}px`;
+      ribbon.style.top = `${isKnockout && !compact ? height * 0.59 : slot.y}px`;
       knockout.style.display = isKnockout && !compact ? "block" : "none";
       knockout.style.fontSize = `${64 * unit}px`;
       knockout.style.opacity = String(fade);
@@ -155,4 +153,37 @@ export const createWorldCombatPresentation = (overlay: HTMLElement) => {
       knockout.remove();
     },
   };
+};
+
+type OccupiedBands = readonly { top: number; bottom: number }[];
+
+const announcementOverlap = (occupied: OccupiedBands, y: number, height: number) =>
+  occupied.reduce(
+    (total, actor) =>
+      total + Math.max(0, Math.min(y + height, actor.bottom) - Math.max(y, actor.top)),
+    0,
+  );
+
+/** Prefer the last clear edge as the camera moves, then try gaps between projected fighters. */
+export const placeCombatAnnouncement = (
+  occupied: OccupiedBands,
+  top: number,
+  bottom: number,
+  height: number,
+  preferLower: boolean,
+) => {
+  const high = announcementOverlap(occupied, top, height);
+  const low = announcementOverlap(occupied, bottom, height);
+  const lower = high === low ? preferLower : low < high;
+  if (high && low) {
+    for (const actor of occupied) {
+      if (
+        actor.bottom >= top &&
+        actor.bottom <= bottom &&
+        !announcementOverlap(occupied, actor.bottom, height)
+      )
+        return { y: actor.bottom, lower };
+    }
+  }
+  return { y: lower ? bottom : top, lower };
 };

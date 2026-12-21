@@ -1,13 +1,17 @@
 import {
   Box3,
+  type Camera,
+  Frustum,
   Group,
   IcosahedronGeometry,
   Matrix4,
   Mesh,
   MeshStandardMaterial,
   Quaternion,
+  Sphere,
   Vector3,
 } from "three";
+import { mergeVertices } from "three/addons/utils/BufferGeometryUtils.js";
 import { type CsState, csSicklePositions } from "@/libs/chakraStorm/sim";
 import { CHAKRA_STORM_UNIT } from "@/libs/rendering/world3d/chakraStormTerrain";
 import { createWorldModelInstances } from "@/libs/rendering/world3d/modelInstances";
@@ -15,6 +19,7 @@ import {
   acquireModelMedia,
   type ModelMediaReference,
 } from "@/libs/rendering/world3d/modelMedia";
+import { projectileDetail } from "@/libs/rendering/world3d/projectileDetail";
 
 export type ChakraStormModelReferences = Record<
   Pickup | "gale-sickle" | "stone-fang" | "shuriken",
@@ -30,7 +35,10 @@ export const createChakraStormModels = async (
   const container = new Group(),
     pools = new Map<string, ReturnType<typeof createWorldModelInstances>>(),
     leases: ReturnType<typeof acquireModelMedia>[] = [],
-    energyGeometry = new IcosahedronGeometry(1, 1),
+    energyGeometry = energyBall(),
+    frustum = new Frustum(),
+    bound = new Sphere(),
+    view = new Matrix4(),
     energyMaterial = new MeshStandardMaterial({
       color: 0xffffff,
       emissive: 0x141414,
@@ -41,6 +49,7 @@ export const createChakraStormModels = async (
     up = new Vector3(0, 1, 0),
     scale = new Vector3(),
     position = new Vector3();
+  let starDetail: ReturnType<typeof projectileDetail>;
   let disposed = false;
   const dispose = () => {
     if (disposed) return;
@@ -48,6 +57,7 @@ export const createChakraStormModels = async (
     container.removeFromParent();
     for (const pool of pools.values()) pool.dispose();
     for (const lease of leases) lease.release();
+    starDetail?.dispose();
     energyGeometry.dispose();
     energyMaterial.dispose();
     signal.removeEventListener("abort", dispose);
@@ -80,7 +90,13 @@ export const createChakraStormModels = async (
           else if (size.x <= size.y)
             normalization.premultiply(new Matrix4().makeRotationZ(Math.PI / 2));
         }
-        const pool = createWorldModelInstances(model.scene, 16, normalization);
+        const detail = id === "shuriken" ? projectileDetail(model.scene) : undefined;
+        if (detail) starDetail = detail;
+        const pool = createWorldModelInstances(
+          detail?.model ?? model.scene,
+          16,
+          normalization,
+        );
         pools.set(id, pool);
         container.add(pool.container);
       }),
@@ -93,6 +109,7 @@ export const createChakraStormModels = async (
     );
     pools.set("energy", energy);
     container.add(energy.container);
+    let cull = false;
     const add = (
       id: string,
       x: number,
@@ -105,9 +122,18 @@ export const createChakraStormModels = async (
     ) => {
       const pool = pools.get(id);
       if (!pool) throw new Error("Chakra Storm model is unavailable");
+      const at = point(x, y, above, position);
+      if (cull) {
+        // Grounded pickups use their bottom pivot. The farthest possible corner
+        // is one full height and half a width and depth from this pivot.
+        bound.center.copy(at);
+        bound.radius = diameter * Math.sqrt(1.5);
+        if (!frustum.intersectsSphere(bound)) return false;
+      }
       q.setFromAxisAngle(up, yaw);
       scale.setScalar(diameter);
-      pool.add(matrix.compose(point(x, y, above, position), q, scale), tint);
+      pool.add(matrix.compose(at, q, scale), tint);
+      return true;
     };
     return {
       container,
@@ -119,7 +145,15 @@ export const createChakraStormModels = async (
         reduced: boolean,
         point: Point,
         hero: { x: number; y: number },
+        pixelsPerMetre = Infinity,
+        camera?: Camera,
       ) => {
+        // These rigid batches receive light but never cast offscreen shadows.
+        cull = !!camera;
+        if (camera)
+          frustum.setFromProjectionMatrix(
+            view.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse),
+          );
         const counts = new Map<string, number>(),
           reserve = (id: string, count = 1) =>
             counts.set(id, (counts.get(id) ?? 0) + count),
@@ -150,6 +184,7 @@ export const createChakraStormModels = async (
             point,
           );
         }
+        let largestStar = 0;
         for (const projectile of state.projectiles) {
           const star = projectile.kind === "shuriken",
             size = star
@@ -172,7 +207,7 @@ export const createChakraStormModels = async (
                 : projectile.kind === "wisp"
                   ? 0x8be4ff
                   : 0xd04cff;
-          add(
+          const drawn = add(
             star ? "shuriken" : "energy",
             projectile.x + projectile.vx * ahead,
             projectile.y + projectile.vy * ahead,
@@ -182,7 +217,11 @@ export const createChakraStormModels = async (
             tint,
             point,
           );
+          if (drawn && star) largestStar = Math.max(largestStar, size);
         }
+        // An offscreen awakened star must not raise the detail of the whole batch.
+        if (largestStar)
+          starDetail?.update(largestStar * CHAKRA_STORM_UNIT * pixelsPerMetre);
         sickles.forEach((sickle, index) => {
           const after = next[index] ?? sickle;
           add(
@@ -222,6 +261,15 @@ export const createChakraStormModels = async (
     dispose();
     throw error;
   }
+};
+
+// The untextured sphere has matching normals on either side of the UV seam.
+const energyBall = () => {
+  const shape = new IcosahedronGeometry(1, 1);
+  shape.deleteAttribute("uv");
+  const shared = mergeVertices(shape);
+  shape.dispose();
+  return shared;
 };
 
 /** Value tiers retain their distinctive geometry, scale and semantic glow rather than only changing hue. */

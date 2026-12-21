@@ -22,8 +22,8 @@ const WALK_TILE_MS = 200;
 const WALK_RAMP_MS = 130;
 
 /** Milliseconds a fighter takes to cover a path of the given number of hexes. */
-export const walkDuration = (tiles: number) =>
-  Math.max(1, tiles) * WALK_TILE_MS + WALK_RAMP_MS;
+export const walkDuration = (tiles: number, cruiseMs = 0) =>
+  Math.max(Math.max(1, tiles) * WALK_TILE_MS, cruiseMs) + WALK_RAMP_MS;
 
 /**
  * Share of a path covered at a share of its duration: accelerates, cruises, then brakes,

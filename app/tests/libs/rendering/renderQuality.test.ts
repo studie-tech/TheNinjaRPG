@@ -75,6 +75,35 @@ describe("render quality levels", () => {
       { resolution: 1, disabled: ["shadows", "localLights", "weather"] },
     ]);
   });
+  it("measures world and character reductions separately with models last", () => {
+    const ladder = renderQualityLevels(
+      1,
+      DEFAULT_VISUAL_EFFECTS,
+      new Set(),
+      1,
+      new Set(["environment", "models"]),
+    );
+    expect(
+      ladder.map(({ disabled, reduced }) => [...disabled, ...(reduced ?? [])]),
+    ).toEqual([
+      [],
+      ["shadows"],
+      ["shadows", "environment"],
+      ["shadows", "localLights", "environment"],
+      ["shadows", "localLights", "weather", "environment"],
+      ["shadows", "localLights", "weather", "environment", "models"],
+    ]);
+    const locked = renderQualityLevels(
+      1,
+      DEFAULT_VISUAL_EFFECTS,
+      new Set(["shadows"]),
+      1,
+      new Set(["models"]),
+    );
+    // Removing the environment step must not drop local lights or model detail instead.
+    expect(matchingQualityLevel(locked, ladder[2]!)).toBe(0);
+    expect(locked.at(-1)?.reduced).toEqual(["models"]);
+  });
   it("never switches off an effect the player chose or that is already off", () => {
     const levels = renderQualityLevels(
       1,
@@ -207,6 +236,43 @@ describe("render quality governor", () => {
     run(governor, 3_000, FRAME);
     expect(governor.level).toBe(0);
   });
+  it.each(["lighter", "resize", "pressure"] as const)(
+    "holds a repeated failed promotion until the view changes (%s)",
+    (reason) => {
+      const governor = start();
+      const profile = (duration: number, triangles: number, heavy: boolean) => {
+        const steps: string[] = [];
+        for (let elapsed = 0; elapsed < duration; ) {
+          const interval = heavy && governor.level === 0 ? 32 : FRAME;
+          const step = governor.sample(interval, FRAME, true, triangles);
+          if (step) steps.push(step);
+          elapsed += interval;
+        }
+        return steps;
+      };
+      expect(profile(500_000, 360000, true)).toEqual([
+        "lowered",
+        "raised",
+        "lowered",
+        "raised",
+        "lowered",
+      ]);
+      expect(profile(3000, 120000, false)).toEqual([]);
+      expect(profile(65000, 345000, true)).toEqual([]);
+      if (reason === "pressure") {
+        for (let i = 0; i < 240 && governor.level === 1; i++)
+          governor.sample(25, FRAME, true, 360000);
+        expect(governor.level).toBe(2);
+        expect(profile(100_000, 360000, false)).toEqual(["raised", "raised"]);
+        return;
+      }
+      if (reason === "resize") governor.setLevel(governor.level, 5, true);
+      expect(profile(60000, reason === "lighter" ? 132000 : 360000, false)).toEqual([
+        "raised",
+      ]);
+      expect(governor.level).toBe(0);
+    },
+  );
   it("undoes and reports a step that does not speed frames up", () => {
     const governor = start();
     const steps: (string | null)[] = [];
@@ -253,18 +319,29 @@ describe("render quality status", () => {
   it("reports the union of reductions on visible scenes", () => {
     const travel = {},
       combat = {};
-    publishRenderQualityStatus(travel, { isResolutionReduced: true, disabled: [] });
+    publishRenderQualityStatus(travel, {
+      isDetailReduced: true,
+      isModelReduced: false,
+      isResolutionReduced: true,
+      disabled: [],
+    });
     publishRenderQualityStatus(combat, {
+      isDetailReduced: false,
+      isModelReduced: false,
       isResolutionReduced: false,
       disabled: ["localLights", "shadows"],
     });
     expect(readRenderQualityStatus()).toEqual({
+      isDetailReduced: true,
+      isModelReduced: false,
       isResolutionReduced: true,
       disabled: ["shadows", "localLights"],
     });
     publishRenderQualityStatus(travel, null);
     publishRenderQualityStatus(combat, null);
     expect(readRenderQualityStatus()).toEqual({
+      isDetailReduced: false,
+      isModelReduced: false,
       isResolutionReduced: false,
       disabled: [],
     });

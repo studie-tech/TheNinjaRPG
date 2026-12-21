@@ -1,9 +1,17 @@
 import { expect, it, vi } from "bun:test";
-import { BoxGeometry, Mesh, MeshBasicMaterial } from "three";
+import {
+  BoxGeometry,
+  Mesh,
+  MeshBasicMaterial,
+  OrthographicCamera,
+  PerspectiveCamera,
+  Vector3,
+} from "three";
 import {
   createChaseCamera,
   createSectorWalker,
   createTravelCompass,
+  travelPixelsPerMetre,
 } from "@/libs/rendering/world3d/exploration";
 import { worldGroundPoint } from "@/libs/rendering/world3d/terrain";
 import {
@@ -46,6 +54,47 @@ it.each([3, 4])(
     expect(cells.size).toBe(6);
   },
 );
+
+it("keeps the same silhouette detail across a wide frame at the same eye depth", () => {
+  const view = new PerspectiveCamera(49, 2, 0.06, 380);
+  view.position.set(6, 8, 24);
+  view.lookAt(1, 0, 0);
+  view.updateMatrixWorld(true);
+  for (const x of [0, -17, 17]) {
+    const centre = new Vector3(x, 0, -20).applyMatrix4(view.matrixWorld);
+    const top = new Vector3(x, 1.8, -20).applyMatrix4(view.matrixWorld);
+    const height = 1.8 * travelPixelsPerMetre(view, 710, centre);
+    expect(height).toBeCloseTo((top.project(view).y - centre.project(view).y) * 355);
+    expect(height).toBeGreaterThan(69);
+  }
+  const map = new OrthographicCamera(-20, 20, 10, -10);
+  map.zoom = 2;
+  map.updateProjectionMatrix();
+  expect(travelPixelsPerMetre(map, 710, view.position)).toBeCloseTo(71);
+});
+
+it("foreshortens standing travellers while keeping overhead shoulders and off-axis depth", () => {
+  const point = new Vector3();
+  for (const camera of [
+    new PerspectiveCamera(50, 1, 0.1, 100),
+    new OrthographicCamera(-10, 10, 10, -10),
+  ]) {
+    camera.position.set(0, 0, 20);
+    camera.lookAt(point);
+    camera.updateMatrixWorld(true);
+    const scale = travelPixelsPerMetre(camera, 600, point);
+    expect(travelPixelsPerMetre(camera, 600, point, true)).toBeCloseTo(scale);
+    camera.position.set(0, 20, 0);
+    camera.up.set(0, 0, -1);
+    camera.lookAt(point);
+    camera.updateMatrixWorld(true);
+    expect(travelPixelsPerMetre(camera, 600, point, true)).toBeCloseTo(scale / 3);
+    const edge = new Vector3(6, 0, 0);
+    const factor = camera instanceof PerspectiveCamera ? (1 + (2 * 6) / 20) / 3 : 1 / 3;
+    expect(travelPixelsPerMetre(camera, 600, edge, true)).toBeCloseTo(scale * factor);
+    expect(travelPixelsPerMetre(camera, 600, edge)).toBeCloseTo(scale);
+  }
+});
 
 it("respects the window boundary and hands off a crossing only once", () => {
   expect(
@@ -122,6 +171,33 @@ it("lifts the view over a low terrain step and restores the preferred angle on c
   wall.material.dispose();
 });
 
+it("predicts a conservative actor size only while approaching street view", () => {
+  const canvas = document.createElement("canvas");
+  const chase = createChaseCamera(canvas, 0, vi.fn());
+  const foot = { x: 1, y: 0, z: 2 };
+  chase.follow(foot, 100, () => []);
+  const density = () => chase.approachPixelsPerMetre(chase.target, 720);
+  expect(density()).toBe(0);
+  const wheel = (deltaY: number) =>
+    canvas.dispatchEvent(new WheelEvent("wheel", { deltaY, cancelable: true }));
+  wheel(2000);
+  chase.follow(foot, 200, () => [], true);
+  expect(density()).toBe(0);
+  wheel(-2000);
+  const near = density();
+  expect(near).toBeGreaterThan(100);
+  expect(chase.approachPixelsPerMetre({ ...foot, x: 18 }, 720)).toBeLessThan(50);
+  chase.follow(foot, 300, () => [], true);
+  expect(density()).toBe(0);
+  expect(near).toBeCloseTo(
+    720 /
+      (2 *
+        chase.camera.position.distanceTo(chase.target) *
+        Math.tan((chase.camera.fov * Math.PI) / 360)),
+  );
+  chase.dispose();
+});
+
 it("zooms from behind the player into the sector overview and resets at the new footing", () => {
   const canvas = document.createElement("canvas");
   const chase = createChaseCamera(canvas, 0, vi.fn());
@@ -129,15 +205,18 @@ it("zooms from behind the player into the sector overview and resets at the new 
   const range = () => chase.camera.position.distanceTo(chase.target);
   chase.follow(foot, 0, () => []);
   const initial = range();
+  expect(chase.zoomingOut()).toBeFalse();
   expect(chase.camera.position.z).toBeCloseTo(foot.z + 5);
   for (let i = 0; i < 5; i++)
     canvas.dispatchEvent(new WheelEvent("wheel", { deltaY: 850, cancelable: true }));
   expect(chase.follow(foot, 50, () => [])).toBeTrue();
   expect(range()).toBeGreaterThan(initial);
+  expect(chase.zoomingOut()).toBeTrue();
   const halfway = range();
   foot.x += 8;
   chase.follow(foot, 500, () => [], true);
   expect(range()).toBeGreaterThan(halfway);
+  expect(chase.zoomingOut()).toBeFalse();
   expect(range()).toBeGreaterThan(100);
   expect(chase.camera.fov).toBe(32);
   expect(chase.camera.position.y).toBeGreaterThan(chase.camera.position.z - foot.z);

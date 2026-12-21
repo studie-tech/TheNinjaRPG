@@ -6,7 +6,7 @@ import {
   applyTerrainField,
   createTerrainField,
 } from "@/libs/rendering/terrainElevation";
-import { createWorldScenery } from "@/libs/rendering/world3d/scenery";
+import { createArenaScenery } from "@/libs/rendering/world3d/arenaScenery";
 import {
   buildWorldTerrain,
   WORLD_HEX_RADIUS,
@@ -88,7 +88,7 @@ export const createWorldTowerDefenseTerrain = async (
   ground.position.copy(plan.offset);
   ground.add(terrain.container);
   container.add(ground);
-  let scenery: Awaited<ReturnType<typeof createWorldScenery>> | undefined,
+  let scenery: Awaited<ReturnType<typeof createArenaScenery>> | undefined,
     disposed = false;
   const dispose = () => {
     if (disposed) return;
@@ -100,11 +100,16 @@ export const createWorldTowerDefenseTerrain = async (
   };
   signal.addEventListener("abort", dispose, { once: true });
   try {
-    scenery = await createWorldScenery(plan.scenery, plan.grid, signal, Infinity);
+    scenery = await createArenaScenery(plan, signal);
     signal.throwIfAborted();
     if (scenery.missingAssets) throw new Error("Tower defense scenery is unavailable");
     ground.add(scenery.container);
-    return { container, point: plan.point, dispose };
+    return {
+      container,
+      point: plan.point,
+      dispose,
+      updateCulling: scenery.updateCulling,
+    };
   } catch (error) {
     dispose();
     throw error;

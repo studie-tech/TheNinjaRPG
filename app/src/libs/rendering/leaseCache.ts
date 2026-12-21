@@ -22,6 +22,12 @@ export const createLeaseCache = <T>(options: {
       await new Promise<void>((resolve) => waiting.push(resolve));
     else activeLoads++;
     try {
+      // Reacquisition while waiting keeps the original queue position.
+      const entry = entries.get(key);
+      if (entry?.refs === 0 && !entry.keepWarm) {
+        entries.delete(key);
+        throw new DOMException("Resource no longer requested", "AbortError");
+      }
       return await options.load(key);
     } finally {
       const next = waiting.shift();
@@ -76,9 +82,12 @@ export const createLeaseCache = <T>(options: {
       let released = false;
       return {
         resource: entry.loading,
-        release: () => {
+        /** Skip pending work only when every owner cancelled before dispatch. */
+        release: (mode?: "cancelQueued") => {
           if (released) return;
           released = true;
+          // A normal release may intentionally warm the cache for a later scene.
+          if (mode !== "cancelQueued") current.keepWarm = true;
           current.refs--;
           current.idleAt = ++sequence;
           trim();
@@ -93,5 +102,6 @@ type Entry<T> = {
   bytes: number;
   idleAt: number;
   loaded: boolean;
+  keepWarm?: boolean;
   loading: Promise<T>;
 };

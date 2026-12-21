@@ -1,4 +1,5 @@
 import { describe, expect, it } from "bun:test";
+import { createHash } from "node:crypto";
 import type { Object3D } from "three";
 import {
   AnimationClip,
@@ -20,6 +21,7 @@ import {
   RepeatWrapping,
   Skeleton,
   SkinnedMesh,
+  SphereGeometry,
   Texture,
   Vector3,
 } from "three";
@@ -33,7 +35,12 @@ import {
 } from "@/libs/rendering/world3d/characterGroundContact";
 import { createCharacterModel } from "@/libs/rendering/world3d/characterModel";
 import { createCharacterPoseAtlas } from "@/libs/rendering/world3d/characterPoseAtlas";
+import {
+  createCharacterSilhouette,
+  prepareCreatureSilhouette,
+} from "@/libs/rendering/world3d/characterSilhouette";
 import { createWorldShadowBounds } from "@/libs/rendering/world3d/shadowBounds";
+import { deferred } from "../../setup/deferred";
 import { poseMatrix } from "./characterPoseFixture";
 
 const template = () => {
@@ -66,6 +73,119 @@ const template = () => {
 };
 
 describe("3D character assembly", () => {
+  it("loads the packed rigid hand cut before drawing, with and without a private dye buffer", async () => {
+    const geometry = new SphereGeometry(1, 18, 12);
+    const position = geometry.getAttribute("position").array;
+    const uv = geometry.getAttribute("uv").array;
+    const indices = Uint32Array.from(geometry.index!.array);
+    const cut = Uint16Array.from(indices.subarray(0, 60));
+    geometry.setAttribute(
+      "color",
+      new BufferAttribute(new Float32Array(position.length).fill(1), 3),
+    );
+    for (const name of ["_surface", "_body_region", "_dye_channel", "_dye_shade"])
+      geometry.setAttribute(
+        name,
+        new BufferAttribute(
+          new Uint8Array(position.length / 3).fill(name === "_surface" ? 4 : 1),
+          1,
+        ),
+      );
+    const signature = createHash("sha256")
+      .update(
+        JSON.stringify([
+          "mesh-28-v1",
+          position.length,
+          uv.length,
+          indices.length,
+          cut.byteLength,
+        ]),
+      )
+      .update(position)
+      .update(uv)
+      .update(indices)
+      .update(cut)
+      .digest("hex");
+    geometry.userData.small28 = {
+      v: 1,
+      h: signature,
+      i: Buffer.from(cut.buffer).toString("base64"),
+    };
+    const material = new MeshStandardMaterial();
+    for (const dyed of [true, false]) {
+      const rig = template();
+      const source = new Mesh(geometry, material);
+      const actor = createCharacterModel(rig.root, [
+        {
+          root: rig.root,
+          meshes: [rig.mesh],
+          attachments: [{ node: source, bone: "hand" }],
+          colors: dyed ? { base: [1, 0, 0] } : undefined,
+        },
+      ]);
+      const view = createCharacterSilhouette();
+      try {
+        const held = actor.root.getObjectByName("hand")?.children[0];
+        if (!(held instanceof Mesh)) throw new Error("Missing hand equipment");
+        const resident = held.geometry;
+        expect(resident === geometry).toBe(!dyed);
+        await prepareCreatureSilhouette(actor.root);
+        view.update(actor.root, 28);
+        expect(held.geometry.index.array).toEqual(cut);
+        expect(held.geometry.attributes === resident.attributes).toBeTrue();
+        expect(geometry.index!.count).toBe(indices.length);
+        view.update(actor.root, 80);
+        expect(held.geometry).toBe(resident);
+      } finally {
+        view.restore();
+        actor.dispose();
+        rig.mesh.geometry.dispose();
+        rig.mesh.material.dispose();
+        rig.mesh.skeleton.dispose();
+      }
+    }
+    geometry.dispose();
+    material.dispose();
+  });
+
+  it("reduces a hidden attachment without simplifying the template sharing its geometry", async () => {
+    const rig = template();
+    const geometry = new SphereGeometry(1, 18, 12);
+    const source = new Mesh(geometry, rig.mesh.material);
+    const actor = createCharacterModel(new Group().add(source, rig.root), [
+      {
+        root: rig.root,
+        meshes: [rig.mesh],
+        attachments: [{ node: source, bone: "hand" }],
+      },
+    ]);
+    const ready = deferred();
+    const view = createCharacterSilhouette(ready.resolve);
+    try {
+      const base = actor.root.children[0];
+      const held = actor.root.getObjectByName("hand")?.children[0];
+      if (!(base instanceof Mesh) || !(held instanceof Mesh))
+        throw new Error("Missing template or attachment");
+      expect(base.visible).toBe(false);
+      expect(source.visible).toBe(true);
+      held.visible = false;
+      view.update(actor.root, 28);
+      await ready.promise;
+      held.visible = true;
+      expect(base.geometry).toBe(geometry);
+      expect(held.geometry.index.count).toBeLessThan(geometry.index!.count);
+      view.restore();
+      expect(held.geometry).toBe(geometry);
+    } finally {
+      view.restore();
+      actor.dispose();
+      rig.mesh.skeleton.dispose();
+      rig.mesh.geometry.dispose();
+      (rig.mesh.material as MeshStandardMaterial).dispose();
+      geometry.dispose();
+    }
+  });
+
   it.each([false, true])(
     "packs only drawn vertices after fitting and dyeing while preserving active floor offsets %s",
     (active) => {
@@ -765,10 +885,12 @@ describe("3D character assembly", () => {
       socket.name = "grip";
       socket.position.set(-side * 0.1, 0.022, -0.01);
       socket.add(new Mesh(new BoxGeometry(), rig.mesh.material));
-      for (const [canonicalHands, broadswordGrip] of [
-        [true, false],
-        [true, true],
-        [false, false],
+      for (const [canonicalHands, broadswordGrip, bowGrip, crossbowGrip] of [
+        [true, false, false, false],
+        [true, true, false, false],
+        [true, false, true, false],
+        [true, false, false, true],
+        [false, false, false, false],
       ] as const) {
         const actor = createCharacterModel(
           rig.root,
@@ -778,6 +900,8 @@ describe("3D character assembly", () => {
               meshes: [rig.mesh],
               canonicalHands,
               broadswordGrip,
+              bowGrip,
+              crossbowGrip,
               attachments: [{ node: socket, bone }],
             },
           ],
@@ -794,9 +918,38 @@ describe("3D character assembly", () => {
               broadswordGrip ? 0.014 : 0.01,
             )
           : socket.position;
-        expect(grip.position.distanceTo(target)).toBeLessThan(1e-6);
         const forward = new Vector3(0, 0, 1).applyQuaternion(grip.quaternion);
-        expect(forward.z).toBeCloseTo(canonicalHands ? -1 : 1);
+        if (crossbowGrip && bone === "hand_r") {
+          const handle = new Vector3(-0.011, -0.011, 0.01)
+            .applyQuaternion(grip.quaternion)
+            .add(grip.position);
+          expect(handle.distanceTo(new Vector3(0.011, -0.095, 0))).toBeLessThan(1e-6);
+          const stock = new Vector3(-1, 0, 0).applyQuaternion(grip.quaternion);
+          expect(stock.x).toBeCloseTo(-0.643, 3);
+        } else if (bowGrip && bone === "hand_r") {
+          expect(actor.bowGrip).toBeUndefined();
+          // The handle remains centred at the knuckles as the bow turns out.
+          const handle = new Vector3(0, -0.011, 0.01)
+            .applyQuaternion(grip.quaternion)
+            .add(grip.position);
+          expect(handle.distanceTo(new Vector3(0.011, -0.084, 0))).toBeLessThan(1e-6);
+          expect(forward.x).toBeLessThan(-0.35);
+        } else if (bowGrip) {
+          const handle = new Vector3(-0.004, -0.01, 0.01)
+            .applyQuaternion(grip.quaternion)
+            .add(grip.position);
+          expect(handle.distanceTo(new Vector3(-0.012, -0.08, 0))).toBeLessThan(1e-6);
+          expect(actor.bowGrip?.hand).toBe(actor.skeleton.getBoneByName(alias));
+          expect(actor.bowGrip?.pivot.distanceTo(handle)).toBeLessThan(1e-6);
+          const string = new Vector3(0.535, 0.095, 0.047)
+            .normalize()
+            .applyQuaternion(grip.quaternion);
+          const towardWrist = new Vector3(0.095, 0.535, 0.047).normalize();
+          expect(string.dot(towardWrist)).toBeGreaterThan(0.999);
+        } else {
+          expect(grip.position.distanceTo(target)).toBeLessThan(1e-6);
+          expect(forward.z).toBeCloseTo(canonicalHands ? -1 : 1);
+        }
         actor.dispose();
       }
       expect(socket.position.toArray()).toEqual([-side * 0.1, 0.022, -0.01]);

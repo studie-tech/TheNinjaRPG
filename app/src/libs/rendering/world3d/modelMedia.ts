@@ -22,14 +22,31 @@ manager.setURLModifier((url) => {
     throw new Error("World models must embed their resources");
   return url;
 });
+// Full outfits can exhaust the idle texture budget after a single change of
+// zoom. Keep the much smaller verified GLBs independently of their bitmaps.
+const sourceBudget = 5 * 1024 * 1024;
+const sources = createLeaseCache({
+  load: (key: string) =>
+    withAbortTimeout(
+      (signal) => readModelMedia(JSON.parse(key) as ModelMediaReference, signal),
+      30_000,
+    ),
+  unload: async () => {},
+  bytes: (bytes) => bytes.byteLength,
+  idleBudget: sourceBudget,
+  idleLimit: 96,
+});
+
 const models = createLeaseCache({
   load: (key: string) =>
     withAbortTimeout(async (signal) => {
       const reference = JSON.parse(key) as ModelMediaReference;
-      const bytes = await readModelMedia(reference, signal);
       const textures = createModelTexturePlugin(reference.textures ?? [], signal);
+      const source = sources.acquire(key);
       let model: GLTF | undefined;
       try {
+        const bytes = await source.resource;
+        signal.throwIfAborted();
         model = await new GLTFLoader(manager)
           .setMeshoptDecoder(MeshoptDecoder)
           .register(preserveModelSkinWeights)
@@ -48,6 +65,8 @@ const models = createLeaseCache({
       } catch (error) {
         textures.dispose(model && disposeModel(model));
         throw error;
+      } finally {
+        source.release();
       }
     }, 30_000),
   unload: async (key: string) => {
@@ -56,7 +75,7 @@ const models = createLeaseCache({
     held.delete(key);
   },
   bytes: (entry) => entry.bytes,
-  idleBudget: 32 * 1024 * 1024,
+  idleBudget: 32 * 1024 * 1024 - sourceBudget,
   // A varied crowd shares many small modular pieces. Keep a full outfit set
   // available for re-entry while decoded geometry and textures still fit.
   idleLimit: 96,

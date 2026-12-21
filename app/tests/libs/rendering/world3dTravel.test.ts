@@ -18,10 +18,12 @@ import {
   type WebGLRenderer,
 } from "three";
 import { WORLD_DAY_SECONDS } from "@/drizzle/constants";
+import { resolveSpriteAppearance } from "@/libs/characterSprites/appearance";
 import { createHexGrid } from "@/libs/hexgrid";
 import { anchoredRect, createMapAnchors, TILE_HEX_BOX } from "@/libs/mapAnchors";
 import type { TravelSnapshot, TravelWindowEntry } from "@/libs/rendering/scenes/travel";
 import * as billboards from "@/libs/rendering/world3d/billboard";
+import * as fitted from "@/libs/rendering/world3d/fittedAppearance";
 import { instanceWorldModel } from "@/libs/rendering/world3d/modelInstances";
 import * as scenes from "@/libs/rendering/world3d/scene";
 import * as scenery from "@/libs/rendering/world3d/scenery";
@@ -33,9 +35,10 @@ import {
 } from "@/libs/rendering/world3d/terrain";
 import { createWorldTerrainMesh } from "@/libs/rendering/world3d/terrainMesh";
 import { createWorldTravelScene } from "@/libs/rendering/world3d/travel";
+import * as field from "@/libs/rendering/world3d/travelRig";
 import { createTreeTrunks } from "@/libs/rendering/world3d/treeTrunks";
 import { BUILTIN_TERRAINS_BY_KEY } from "@/libs/sector-map/terrains";
-import { readVisualEffects } from "@/libs/visualEffects";
+import { readVisualEffects, worldDetails } from "@/libs/visualEffects";
 import { deferred } from "../../setup/deferred";
 
 const cleanups: (() => void)[] = [];
@@ -106,6 +109,7 @@ const fixture = () => {
     mouseButtons: {},
     touches: {},
     screenSpacePanning: true,
+    getAzimuthalAngle: () => 0,
     minZoom: 0,
     maxZoom: 0,
     update: vi.fn(),
@@ -124,7 +128,10 @@ const fixture = () => {
     setOnChange: vi.fn(),
     setBeforeRender: vi.fn(),
     isActive: () => true,
+    setPerspective: vi.fn(),
     setPaused: vi.fn(),
+    modelPixelRatio: 1,
+    detail: worldDetails("auto", {}),
     visualEffects: readVisualEffects(),
     lighting: { sun: new DirectionalLight(), ambient: new HemisphereLight() },
     fit: vi.fn((bounds: Box3, offset: Vector3) => {
@@ -316,6 +323,38 @@ it("keeps newly loaded water moving after its first draw on an otherwise still m
   f.game.renderNow.mockClear();
   f.advance(5200);
   expect(f.game.renderNow).toHaveBeenCalled();
+  expect(f.options.onError).not.toHaveBeenCalled();
+  scene.dispose();
+});
+
+it("keeps the light travelling east to west and fills shade when direct sun fades", async () => {
+  const f = fixture();
+  f.state.weather = { kind: "clear", intensity: 0 };
+  const scene = await createWorldTravelScene(f.options);
+  const { sun, ambient } = f.game.lighting;
+  const advance = (frame: number, phase: number) => {
+    f.state.lightDate = new Date(WORLD_DAY_SECONDS * 1000 * phase);
+    scene.recenter();
+    f.advance(frame * 1000);
+    return sun.position.clone().sub(sun.target.position).normalize();
+  };
+  expect(advance(1, 0.1).x).toBeGreaterThan(0);
+  expect(advance(2, 0.9).x).toBeLessThan(0);
+  const noon = advance(3, 0.5);
+  expect(noon.z).toBeGreaterThan(0);
+  expect(noon.y).toBeGreaterThan(0.5);
+  const key = sun.intensity;
+  const fill = ambient.intensity;
+  f.state.weather = { kind: "rain", intensity: 1 };
+  advance(4, 0.5);
+  expect(sun.intensity).toBeLessThan(key);
+  expect(ambient.intensity / sun.intensity).toBeGreaterThan(fill / key);
+  f.game.visualEffects.sunlight = false;
+  f.state.weather = { kind: "clear", intensity: 0 };
+  advance(5, 0.5);
+  expect(sun.intensity).toBe(0);
+  expect(ambient.intensity).toBeGreaterThan(fill);
+  expect(f.game.setShadows).toHaveBeenLastCalledWith(false);
   expect(f.options.onError).not.toHaveBeenCalled();
   scene.dispose();
 });
@@ -627,6 +666,57 @@ it("checks physical scenery in front of a standing character rather than an aggr
   scene.dispose();
 });
 
+it("projects and picks the local entrance even when a neighboring shrine shares its ID", async () => {
+  const f = fixture();
+  f.state.window = [entry(), entry(725, 1)];
+  f.game.canvas.getBoundingClientRect = () =>
+    ({ left: 80, top: 100, width: 800, height: 600 }) as DOMRect;
+  const anchors = createMapAnchors();
+  const scene = await createWorldTravelScene({ ...f.options, anchors });
+  await scene.updateWindow();
+  const id = "sector-shrine";
+  const geometry = new BoxGeometry(2, 2, 2);
+  const material = new MeshBasicMaterial();
+  const add = (sector: number) => {
+    const marker = new Mesh(geometry, material);
+    marker.userData.structureId = id;
+    marker.userData.structureIds = [id];
+    const markers = scene.sectors.get(sector)!.markers;
+    markers.add(marker);
+    marker.position.copy(f.game.controls.target).sub(markers.position);
+    return marker;
+  };
+  const remote = add(725);
+  anchors.follow("door", { kind: "structure", sector: 724, id }, vi.fn());
+  f.advance(1000);
+  expect(anchors.pointOf("door")).toBeNull();
+  const local = add(724);
+  f.advance(1150);
+  const box = anchors.pointOf("door")!;
+  expect(box.x).toBeCloseTo(400);
+  expect(box.span).toBeGreaterThan(0);
+  const tap = (mesh: Mesh) => {
+    const ray = new Raycaster();
+    vi.spyOn(ray, "intersectObjects").mockReturnValue([
+      { object: mesh, point: new Vector3(), distance: 1 },
+    ]);
+    f.game.rayAt.mockReturnValue(ray);
+    for (const type of ["pointerdown", "pointerup"])
+      f.game.canvas.dispatchEvent(
+        Object.assign(new MouseEvent(type, { clientX: 400, clientY: 300, button: 0 }), {
+          pointerId: 1,
+          pointerType: "touch",
+        }),
+      );
+    return f.options.onTap.mock.lastCall?.[0].structureId;
+  };
+  expect(tap(local)).toBe(id);
+  expect(tap(remote)).toBeNull();
+  scene.dispose();
+  geometry.dispose();
+  material.dispose();
+});
+
 it("keeps a pan distinct from a tap even when it ends where it began", async () => {
   const f = fixture();
   f.game.canvas.getBoundingClientRect = () =>
@@ -694,3 +784,58 @@ it("retains camera follow after small finger movement and resumes it after a pan
   expect(f.game.controls.target.distanceTo(start)).toBeLessThan(0.001);
   scene.dispose();
 });
+
+it.each(["distant", "medium", "full"] as const)(
+  "requests the visible third-person viewer once with the %s limit",
+  async (tier) => {
+    const f = fixture();
+    f.game.detail.models = tier;
+    f.state.thirdPerson = true;
+    f.state.col = 10;
+    f.state.row = 2;
+    f.state.users = [
+      {
+        userId: "self",
+        longitude: 10,
+        latitude: 2,
+        status: "AWAKE",
+        rank: "JONIN",
+        experience: 0,
+        allianceStatus: "NEUTRAL",
+        curHealth: 100,
+        maxHealth: 100,
+        spriteAppearance: resolveSpriteAppearance({}),
+      },
+    ] as TravelSnapshot["users"];
+    Object.defineProperties(f.game.canvas, {
+      clientWidth: { value: 1280 },
+      clientHeight: { value: 720 },
+    });
+    vi.spyOn(fitted, "readFittedAppearance").mockResolvedValue({
+      body: "female",
+      hair: null,
+      dyes: {},
+      face: undefined,
+      beard: undefined,
+      attachments: [],
+      marks: [],
+      parts: [],
+    });
+    const load = vi.spyOn(field, "createTravelRig").mockImplementation(
+      (_rig, signal) =>
+        new Promise<never>((_, reject) =>
+          signal.addEventListener("abort", () => reject(signal.reason), {
+            once: true,
+          }),
+        ),
+    );
+    const scene = await createWorldTravelScene(f.options);
+    f.advance(1000);
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    f.advance(1090);
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(f.options.onError).not.toHaveBeenCalled();
+    expect(load.mock.calls.map(([, , opt]) => opt?.detail)).toEqual([tier]);
+    scene.dispose();
+  },
+);

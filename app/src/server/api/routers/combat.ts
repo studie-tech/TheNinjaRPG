@@ -91,7 +91,7 @@ import {
   resolveSpriteEquipment,
   withCapturedSpriteEquipment,
 } from "@/libs/characterSprites/appearance";
-import { resolveNpcEquipment } from "@/libs/characterSprites/npcEquipment";
+import { captureNpcOutfit } from "@/libs/characterSprites/npcEquipment";
 import { prepareCombatLesson } from "@/libs/combat/academy";
 import {
   availableUserActions,
@@ -5254,8 +5254,8 @@ export const processUsersForBattle = async (
       !user.isMasked &&
       user.username !== "ANBU Member"
     ) {
-      const costume = resolveNpcEquipment(inputUser);
-      if (costume) user.spriteAppearance = { ...costume, npcOutfit: true };
+      const costume = captureNpcOutfit(inputUser);
+      if (costume) user.spriteAppearance = costume;
     }
     return user;
   });

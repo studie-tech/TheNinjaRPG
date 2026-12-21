@@ -1,21 +1,67 @@
 "use client";
 
 import { DoorOpen, Footprints } from "lucide-react";
-import { useMemo, useRef, useState } from "react";
+import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { Button } from "@/components/ui/button";
-import {
-  Popover,
-  PopoverAnchor,
-  PopoverContent,
-  PopoverTrigger,
-} from "@/components/ui/popover";
+import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import type { VillageStructure } from "@/drizzle/schema";
+import { MapAnchored } from "@/layout/map/MapAnchored";
+import type { MapAnchors } from "@/libs/mapAnchors";
+
+/** Only this control subscribes to buildings passing into reach while walking. */
+export const TravelBuildingControl = ({
+  selection,
+  structures,
+  onGoTo,
+  onClose,
+  ...props
+}: {
+  selection: ReturnType<typeof createBuildingSelection>;
+  structures: VillageStructure[];
+  sector: number;
+  anchors: MapAnchors;
+  boundary: HTMLElement | null;
+  onGoTo: (building: VillageStructure) => void;
+  onEnter: (service: VillageStructure) => void;
+  openingServiceId: string | null;
+  onClose: () => void;
+}) => {
+  const { nearby, hovered, dismissed } = useSyncExternalStore(
+    selection.subscribe,
+    selection.get,
+    selection.get,
+  );
+  if (dismissed) return null;
+  const structure = structures.find((entry) => entry.id === (hovered ?? nearby));
+  if (!structure) return null;
+  const services = structures.filter(
+    (service) =>
+      (service.hasPage || service.id === nearby) &&
+      service.route &&
+      service.longitude === structure.longitude &&
+      service.latitude === structure.latitude,
+  );
+  return (
+    <TravelBuildingActions
+      key={structure.id}
+      structure={structure}
+      services={services}
+      onGoTo={() => onGoTo(structure)}
+      onClose={() => {
+        selection.dismiss();
+        onClose();
+      }}
+      {...props}
+    />
+  );
+};
 
 /** A compact entrance control follows the building's upper-right corner through pan and zoom. */
 export const TravelBuildingActions = ({
   structure,
   services,
-  getBounds,
+  anchors,
+  sector,
   boundary,
   onGoTo,
   onEnter,
@@ -25,7 +71,8 @@ export const TravelBuildingActions = ({
   structure: VillageStructure;
   /** Colocated destinations share one entrance control. */
   services: VillageStructure[];
-  getBounds: () => DOMRect | null;
+  anchors: MapAnchors;
+  sector: number;
   boundary: HTMLElement | null;
   onGoTo: () => void;
   onEnter: (service: VillageStructure) => void;
@@ -33,42 +80,35 @@ export const TravelBuildingActions = ({
   onClose: () => void;
 }) => {
   const [servicesOpen, setServicesOpen] = useState(false);
-  const contentRef = useRef<HTMLDivElement>(null);
-  // Rebind the virtual anchor when the building changes map hosts.
-  const anchorRef = useMemo(
-    () => ({
-      current: {
-        getBoundingClientRect: () => {
-          const bounds = getBounds();
-          const clip = boundary?.getBoundingClientRect();
-          if (!bounds) return DOMRect.fromRect({ x: -10000, y: -10000 });
-          // A close facade can project well beyond the viewport in perspective.
-          const size = Math.min(44, bounds.width * 0.18);
-          contentRef.current?.style.setProperty("--building-action-size", `${size}px`);
-          // On touch screens use up to half the roof, keeping nearby actors tappable.
-          contentRef.current?.style.setProperty(
-            "--building-touch-size",
-            `${Math.max(size, Math.min(44, bounds.width / 2, bounds.height / 2))}px`,
-          );
-          const right = Math.min(bounds.right, clip ? clip.right - 8 : bounds.right);
-          const left = Math.max(bounds.left, clip ? clip.left + 8 : bounds.left);
-          const top = Math.max(
-            bounds.top + bounds.height * 0.2,
-            clip ? clip.top + 80 : bounds.top,
-          );
-          const bottom = Math.min(
-            bounds.bottom,
-            clip ? clip.bottom - 8 : bounds.bottom,
-          );
-          // Partly visible buildings keep an entrance on their visible corner; offscreen ones hide it.
-          return right > left && bottom > top
-            ? DOMRect.fromRect({ x: right - 1, y: top + 1, width: 1, height: 1 })
-            : DOMRect.fromRect({ x: -10000, y: -10000 });
-        },
-      },
-    }),
-    [getBounds, boundary],
-  );
+  const contentRef = useRef<HTMLFieldSetElement>(null);
+  useEffect(() => {
+    if (servicesOpen) return;
+    const dismiss = (event: Event) => {
+      const target = event.target;
+      // The map owns its taps and pans. The service menu owns its dismissal.
+      if (
+        target instanceof Node &&
+        !boundary?.contains(target) &&
+        !contentRef.current?.contains(target)
+      )
+        onClose();
+    };
+    const onEscape = (event: KeyboardEvent) => {
+      if (event.key !== "Escape" || event.defaultPrevented) return;
+      if (contentRef.current?.parentElement?.style.display === "none") return;
+      if (document.querySelector('[role="dialog"][data-state="open"]')) return;
+      event.preventDefault();
+      onClose();
+    };
+    document.addEventListener("keydown", onEscape, true);
+    document.addEventListener("pointerdown", dismiss);
+    document.addEventListener("focusin", dismiss);
+    return () => {
+      document.removeEventListener("keydown", onEscape, true);
+      document.removeEventListener("pointerdown", dismiss);
+      document.removeEventListener("focusin", dismiss);
+    };
+  }, [boundary, onClose, servicesOpen]);
   const service = services[0];
   const label =
     services.length > 1
@@ -96,27 +136,16 @@ export const TravelBuildingActions = ({
     </Button>
   );
   return (
-    <Popover open onOpenChange={(open) => !open && onClose()}>
-      <PopoverAnchor virtualRef={anchorRef} />
-      <PopoverContent
+    <MapAnchored
+      anchors={anchors}
+      anchor={{ kind: "structure", sector, id: structure.id }}
+      box="entrance"
+      className="top-0 left-0 z-20"
+    >
+      <fieldset
         ref={contentRef}
-        role="group"
         aria-label={`${structure.name} actions`}
-        side="bottom"
-        align="end"
-        sideOffset={0}
-        collisionBoundary={boundary}
-        collisionPadding={{ top: 80, right: 8, bottom: 8, left: 8 }}
-        hideWhenDetached
-        updatePositionStrategy="always"
-        onOpenAutoFocus={(event) => event.preventDefault()}
-        onCloseAutoFocus={(event) => event.preventDefault()}
-        onPointerDownOutside={(event) => {
-          // Map taps own selection; a pointer-down may instead begin a pan.
-          if (event.target instanceof Node && boundary?.contains(event.target))
-            event.preventDefault();
-        }}
-        className="size-[var(--building-action-size)] rounded-none border-0 bg-transparent p-0 shadow-none pointer-coarse:size-[var(--building-touch-size)]"
+        className="pointer-events-auto size-[var(--building-action-size)] min-w-0 pointer-coarse:size-[var(--building-touch-size)]"
       >
         {services.length > 1 ? (
           <Popover open={servicesOpen} onOpenChange={setServicesOpen}>
@@ -124,6 +153,8 @@ export const TravelBuildingActions = ({
             <PopoverContent
               align="end"
               collisionBoundary={boundary}
+              hideWhenDetached
+              updatePositionStrategy="always"
               aria-label={`Services at ${structure.name}`}
               className="w-56 space-y-1 p-2"
             >
@@ -147,7 +178,49 @@ export const TravelBuildingActions = ({
         ) : (
           action
         )}
-      </PopoverContent>
-    </Popover>
+      </fieldset>
+    </MapAnchored>
   );
+};
+
+/** A tap selects a building until dismissal. Walking into a new service area resets dismissal. */
+export const createBuildingSelection = () => {
+  const initial = { nearby: null, hovered: null, dismissed: false };
+  let state: { nearby: string | null; hovered: string | null; dismissed: boolean } =
+    initial;
+  let pointer: string | null = null;
+  const listeners = new Set<() => void>();
+  const set = (next: typeof state) => {
+    if (
+      next.nearby === state.nearby &&
+      next.hovered === state.hovered &&
+      next.dismissed === state.dismissed
+    )
+      return;
+    state = next;
+    for (const listener of listeners) listener();
+  };
+  return {
+    get: () => state,
+    reset: () => {
+      pointer = null;
+      set(initial);
+    },
+    approach: (nearby: string | null) => {
+      if (nearby !== state.nearby) set({ ...state, nearby, dismissed: false });
+    },
+    pointAt: (hovered: string | null, tap = false) => {
+      // The camera re-picks a stationary pointer. Only a new hover or tap reopens a dismissed door.
+      if (!tap && pointer === hovered) return;
+      pointer = hovered;
+      set({ ...state, hovered, dismissed: false });
+    },
+    dismiss: () => set({ ...state, hovered: null, dismissed: !!state.nearby }),
+    subscribe: (listener: () => void) => {
+      listeners.add(listener);
+      return () => {
+        listeners.delete(listener);
+      };
+    },
+  };
 };

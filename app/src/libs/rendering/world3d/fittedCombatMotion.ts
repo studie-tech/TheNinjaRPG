@@ -1,0 +1,561 @@
+import {
+  type AnimationAction,
+  AnimationClip,
+  AnimationMixer,
+  type Bone,
+  Group,
+  InterpolateLinear,
+  MathUtils,
+  Mesh,
+  Quaternion,
+  QuaternionKeyframeTrack,
+  type Skeleton,
+  SkinnedMesh,
+  VectorKeyframeTrack,
+} from "three";
+import { characterGroundNode } from "@/libs/rendering/world3d/characterGroundContact";
+import type { createCharacterModelMotion } from "@/libs/rendering/world3d/characterMotion";
+import {
+  drawFittedBlade,
+  fittedHeight,
+} from "@/libs/rendering/world3d/fittedAppearance";
+import {
+  isFittedSlashWeapon,
+  isPatrolGrip,
+} from "@/libs/rendering/world3d/fittedAttachment";
+import gear from "@/libs/rendering/world3d/fittedAttachments.json";
+import { bindBladeFall } from "@/libs/rendering/world3d/fittedBladeFall";
+import blades from "@/libs/rendering/world3d/fittedBlades.json";
+import blocks from "@/libs/rendering/world3d/fittedBlocks.json";
+import actions from "@/libs/rendering/world3d/fittedCasters.json";
+import { fitsBladePair } from "@/libs/rendering/world3d/fittedCombatLoader";
+import falls from "@/libs/rendering/world3d/fittedFalls.json";
+import { canTuckVolleyHair } from "@/libs/rendering/world3d/fittedGuard";
+import spacing from "@/libs/rendering/world3d/fittedGuardSpacing.json";
+import { createFittedLook, type FittedLook } from "@/libs/rendering/world3d/fittedLook";
+import punches from "@/libs/rendering/world3d/fittedPunches.json";
+import stars from "@/libs/rendering/world3d/fittedStarThrows.json";
+import { bindCombatStar, starRelease } from "@/libs/rendering/world3d/fittedThrow";
+import { sampleGuardSpacing } from "@/libs/rendering/world3d/guardSpacing";
+import type { TravelGait } from "@/libs/rendering/world3d/humanMotion";
+import {
+  fittedStrideLengths,
+  fittedStridePhase,
+} from "@/libs/rendering/world3d/travelRig";
+import type { CharacterModelDetail } from "@/validators/characterModel";
+import type {
+  CharacterAnimationName,
+  CharacterBody,
+} from "@/validators/characterSprites";
+
+/** Keep one fitted skeleton for the whole fight. Only fetch the action sets this fighter uses. */
+export const createFittedCombatMotion = async ({
+  look,
+  cues,
+  patrol = false,
+  detail,
+  height,
+  signal,
+  invalidate,
+  onError,
+}: {
+  look: FittedLook;
+  cues: ReadonlySet<CharacterAnimationName>;
+  patrol?: boolean;
+  detail: CharacterModelDetail;
+  height?: number;
+  signal: AbortSignal;
+  invalidate: () => void;
+  onError: (error: unknown) => void;
+}): Promise<CombatMotion> => {
+  signal.throwIfAborted();
+  const blade = prepareBlade(look, cues, patrol);
+  // Use the standing recoil for patrol captures and reverse grips. It keeps
+  // the weapon outside the body as the guard yields to the fall.
+  const recoil = (blade?.clip === "Thrust" || patrol) && cues.has("hurt");
+  const recoilEnd = 0.32;
+  const actionClips = [actions[look.body]];
+  if (blade) actionClips.push(blades[look.body]);
+  if (cues.has("punch")) actionClips.push(punches[look.body]);
+  if (cues.has("block")) actionClips.push(blocks[look.body]);
+  if (recoil || cues.has("die")) actionClips.push(falls[look.body]);
+  if (cues.has("throw")) actionClips.push(stars[look.body]);
+  const fitted = await createFittedLook(
+    {
+      ...(blade?.look ?? look),
+      baseMotion: "travel",
+      combatHeight: fittedHeight(look.body),
+      actionClips,
+      // Keep the rear locks clear of the raised arm for the entire exchange.
+      hairFit:
+        cues.has("throw") && look.hair?.profile === "hairstyle-1cfcf00a94"
+          ? "sweptBack"
+          : cues.has("throw") && canTuckVolleyHair(look)
+            ? "tucked"
+            : undefined,
+    },
+    detail,
+    signal,
+    invalidate,
+    onError,
+    height,
+  );
+  const root = new Group();
+  const { scene } = fitted;
+  const mixer = new AnimationMixer(scene);
+  let disposed = false;
+  const dispose = () => {
+    if (disposed) return;
+    disposed = true;
+    signal.removeEventListener("abort", dispose);
+    root.removeFromParent();
+    mixer.stopAllAction();
+    mixer.uncacheRoot(scene);
+    fitted.dispose();
+  };
+  try {
+    signal.throwIfAborted();
+    scene.name = characterGroundNode;
+    root.add(scene);
+    scene.scale.setScalar(fittedHeight(look.body));
+    let canShareWalk = !look.attachments?.some(
+      ({ socket }) =>
+        socket !== "Hips" &&
+        socket !== "ReplicaStow" &&
+        socket !== "Head" &&
+        socket !== "LeftForeArm" &&
+        socket !== "RightForeArm" &&
+        socket !== "LeftStow" &&
+        socket !== "RightStow",
+    );
+    scene.traverse((part) => {
+      if (!(part instanceof Mesh)) return;
+      if (
+        part.morphTargetInfluences?.length &&
+        part.name !== "Beard" &&
+        !(part.name === "Body" && part.morphTargetDictionary?.Stride === 0)
+      )
+        canShareWalk = false;
+      if (part instanceof SkinnedMesh) {
+        // The scene refreshes posed bounds before both passes, even with shadows off.
+        part.frustumCulled = true;
+        part.castShadow = true;
+      }
+      part.receiveShadow = true;
+    });
+    const hold = blade && gripTracks(fitted.animations, blade.clip);
+    const tracks: AnimationAction[] = [];
+    const bind = (name: string, grip = true) => {
+      const clip = fitted.animations.find((item) => item.name === name);
+      if (!clip?.duration) throw new Error(`Missing fitted motion ${name}`);
+      const action = mixer
+        .clipAction(hold && grip ? hold(clip) : clip)
+        .setEffectiveWeight(0)
+        .play();
+      action.paused = true;
+      tracks.push(action);
+      return action;
+    };
+    const strides = { walk: bind("Walk"), jog: bind("Run"), sprint: bind("Sprint") };
+    const castIdle = bind("CastIdle");
+    const poses: Partial<Record<CharacterAnimationName, AnimationAction>> = {
+      idle: bind("Idle"),
+      walk: strides.walk,
+      combat: castIdle,
+    };
+    if (blade && !patrol) {
+      // Basic attacks use the slash cue for either blade. The equipped
+      // weapon selects the clip, even when both cues occur in one replay.
+      const strike = bind(blade.clip);
+      if (cues.has("slash")) poses.slash = strike;
+      if (cues.has("thrust")) poses.thrust = strike;
+    } else poses.spellcast = bind("Spellcast");
+    if (blade?.clip !== "Thrust" && !patrol) poses.hurt = bind("Hurt");
+    if (cues.has("punch")) poses.punch = bind("Punch");
+    if (cues.has("block")) poses.block = bind("Block");
+    if (recoil) poses.hurt = bind("Die");
+    if (cues.has("die")) poses.die = bind("Die", false);
+    let placeBlade: ReturnType<typeof bindBladeFall> | undefined;
+    let bladeTime: number | undefined;
+    if (blade && poses.die) {
+      // The entry blend meets this guard before release. Sampling it once
+      // also gives a direct seek into the fall the same launch point.
+      castIdle.setEffectiveWeight(1);
+      mixer.update(0);
+      fitted.sampleGarment(0, "feet", "combat");
+      placeBlade = bindBladeFall(root, fitted.skeleton, blade.clip, blade.name);
+      castIdle.setEffectiveWeight(0);
+    }
+    if (cues.has("throw")) poses.throw = bind("StarThrow");
+    const placeStar = poses.throw
+      ? bindCombatStar(fitted.skeleton, look.body)
+      : undefined;
+    // Crossfade the two ends of the idle without shifting its phase or duplicating tracks.
+    const guard = castIdle.getClip();
+    let garmentPhase: number | undefined;
+    let garmentMotion: CharacterAnimationName | undefined;
+    let starTime: number | undefined;
+    let equipped = true;
+    const seam = mixer
+      .clipAction(new AnimationClip("", guard.duration, guard.tracks))
+      .setEffectiveWeight(0)
+      .play();
+    seam.paused = true;
+    tracks.push(seam);
+    const fastGuard = bindGuardPose(guard, fitted.skeleton, tracks);
+    const stridePose = (gait: TravelGait, cycles: number, weight: number) => {
+      const action = strides[gait];
+      action.time =
+        ((cycles + fittedStridePhase[gait] + 1) % 1) * action.getClip().duration;
+      action.setEffectiveWeight(weight);
+    };
+    const fallEntry = 0.22;
+    const steps = stance[look.body];
+    const hasArmGuards = look.parts.includes("armarmour");
+    const scarf = look.body === "male" && look.parts.includes("scarf");
+    const hasMirror =
+      look.body === "female" &&
+      look.attachments?.some(
+        (item) => item.socket === "LeftForeArm" && item.profile === "weapon-f08fab6aa1",
+      );
+    let contact: "feet" | "stride" | "fall" = "feet";
+    signal.addEventListener("abort", dispose, { once: true });
+    return {
+      root,
+      humanBody: look.body,
+      drape: fitted.drape,
+      bladeDistance: blade && !patrol ? () => blade.distance : undefined,
+      punchContact:
+        look.body === "male"
+          ? { x: -0.142, y: 0.97, z: 1.069 }
+          : { x: -0.152, y: 0.914, z: 0.994 },
+      guardDistance: (body, seconds, strike, farDefender) => {
+        // First contact with the moving guard in millimetres, around one idle cycle.
+        // Projecting the fist alone misses the forearm when the guard swings inward.
+        const pair = spacing[body][look.body];
+        const cycle = (seconds % guard.duration) / guard.duration;
+        const distances =
+          strike === "punch"
+            ? pair.punch
+            : farDefender && hasArmGuards
+              ? pair.bracedJab
+              : pair.jab;
+        // The forearm mirror swings across the fitted jab. The standard
+        // punch passes clear of it and still meets the ordinary guard.
+        const distance = sampleGuardSpacing(distances, cycle);
+        // A straight punch reaches the wrapped collar as the guard turns.
+        // Meet the fold even at the low point of the idle cycle.
+        if (scarf && body === "male" && strike === "punch")
+          return Math.max(distance + 0.016, farDefender ? 1.014 : 1.018);
+        return hasMirror && strike === "jab"
+          ? Math.max(
+              distance,
+              sampleGuardSpacing(spacing[body].female.mirrorJab, cycle),
+            )
+          : distance;
+      },
+      strideLengths: fittedStrideLengths[look.body],
+      crowdWalk: poses.throw && canShareWalk ? strides.walk.getClip() : undefined,
+      crowdThrow: poses.throw?.getClip(),
+      prepare: () => Promise.resolve(),
+      readyFor: (name) => !disposed && !!poses[name],
+      duration: (name) => {
+        if (recoil && name === "hurt") return recoilEnd + 0.3;
+        const clip = poses[name]?.getClip();
+        return clip ? clip.duration + (name === "die" ? fallEntry : 0) : 0;
+      },
+      contact: (name) => {
+        if (blade && (name === "slash" || name === "thrust")) {
+          const attack = poses[name];
+          if (attack) return blade.seconds / attack.getClip().duration;
+        }
+        // The release is frame 41 at 30 Hz, following the guard entry.
+        if (name === "spellcast" && poses.spellcast)
+          return (0.22 + 41 / 30) / poses.spellcast.getClip().duration;
+        if (name === "throw" && poses.throw)
+          return starRelease / poses.throw.getClip().duration;
+        if (name === "punch" && poses.punch)
+          return 14 / 30 / poses.punch.getClip().duration;
+      },
+      hasMissingAnimations: () => false,
+      setDetail: fitted.setDetail,
+      currentDetail: fitted.currentDetail,
+      setStarEquipped: (value) => {
+        equipped = value;
+      },
+      finishPoseBlend: () => {
+        placeStar?.(starTime, equipped);
+        fitted.sampleGarment(garmentPhase, contact, garmentMotion);
+        placeBlade?.(bladeTime);
+      },
+      dispose,
+      render: (name, seconds, loop = true, stride) => {
+        const pose = poses[name];
+        if (!pose || disposed) return false;
+        // Set absolute local times so even the last key of a one-shot can be scrubbed backwards.
+        for (const action of tracks) action.setEffectiveWeight(0);
+        const duration = pose.getClip().duration;
+        const elapsed = Math.max(0, seconds - (name === "die" ? fallEntry : 0));
+        const time =
+          loop && name !== "die" ? elapsed % duration : Math.min(elapsed, duration);
+        if (name === "walk") {
+          const blend = stride?.blend;
+          stridePose(stride?.gait ?? "walk", time / duration, 1 - (blend?.weight ?? 0));
+          if (blend) stridePose(blend.gait, time / duration, blend.weight);
+        } else if (name === "die" && placeBlade && time < fallEntry) {
+          const release = MathUtils.smoothstep(time, 0, fallEntry);
+          castIdle.time = 0;
+          castIdle.setEffectiveWeight(1 - release);
+          pose.time = time;
+          pose.setEffectiveWeight(release);
+        } else if (loop && name === "combat") {
+          const edge = Math.min(time, duration - time);
+          const weight = 1 - MathUtils.smoothstep(edge, -0.12, 0.12);
+          seam.time = time < duration / 2 ? duration : 0;
+          seam.setEffectiveWeight(weight);
+          pose.time = time;
+          pose.setEffectiveWeight(1 - weight);
+        } else {
+          pose.time = recoil && name === "hurt" ? Math.min(time, recoilEnd) : time;
+          pose.setEffectiveWeight(1);
+        }
+        if (fastGuard && name === "combat" && castIdle.weight === 1) fastGuard(time);
+        else {
+          fastGuard?.();
+          mixer.update(0);
+        }
+        // Line up the support foot in the guard, freeing the root for the jab itself.
+        // The entire model moves together and all animated joints keep their authored keys.
+        const step =
+          name === "punch" || name === "block" || (name === "hurt" && !recoil)
+            ? steps[name]
+            : undefined;
+        const weight =
+          name === "punch"
+            ? 1 -
+              MathUtils.smoothstep(time, 0.13, 0.39) +
+              MathUtils.smoothstep(time, 0.665, 0.905)
+            : 1;
+        scene.position.x = step ? step.x * weight : 0;
+        scene.position.z = step ? step.z * weight : 0;
+        scene.rotation.y = step ? step.yaw * weight : 0;
+        contact = name === "die" ? "fall" : name === "walk" ? "stride" : "feet";
+        starTime = name === "throw" ? time : undefined;
+        placeStar?.(starTime, equipped);
+        garmentPhase = time / duration;
+        garmentMotion = name;
+        fitted.sampleGarment(garmentPhase, contact, garmentMotion);
+        bladeTime = name === "die" ? time : undefined;
+        placeBlade?.(bladeTime);
+        return true;
+      },
+    };
+  } catch (error) {
+    dispose();
+    throw error;
+  }
+};
+
+/** In a crowd most fighters are guarding. These rotations share one key
+ * interval, so resolve it once per fighter instead of once per joint. */
+const bindGuardPose = (
+  guard: AnimationClip,
+  skeleton: Skeleton,
+  actions: readonly AnimationAction[],
+) => {
+  const [position, ...rotations] = guard.tracks;
+  const hips = skeleton.getBoneByName("Hips");
+  if (
+    !hips ||
+    !(position instanceof VectorKeyframeTrack) ||
+    position.name !== "Hips.position" ||
+    position.getValueSize() !== 3 ||
+    position.getInterpolation() !== InterpolateLinear ||
+    !position.times.length ||
+    !rotations.length ||
+    actions.some((action) => {
+      const tracks = action.getClip().tracks;
+      return (
+        tracks.length !== guard.tracks.length ||
+        tracks.some((track, i) => track.name !== guard.tracks[i]?.name)
+      );
+    })
+  )
+    return;
+  const { times } = position;
+  const joints: { bone: Bone; values: number[]; previous: Quaternion }[] = [];
+  for (const track of rotations) {
+    if (
+      !(track instanceof QuaternionKeyframeTrack) ||
+      !track.name.endsWith(".quaternion") ||
+      track.getValueSize() !== 4 ||
+      track.getInterpolation() !== InterpolateLinear ||
+      track.times.length !== times.length ||
+      !times.every((t, i) => t === track.times[i])
+    )
+      return;
+    const bone = skeleton.getBoneByName(track.name.slice(0, -".quaternion".length));
+    if (!bone) return;
+    // Three's flat SLERP accepts typed tracks internally but declares number[].
+    const values = track.values as unknown as number[];
+    joints.push({ bone, values, previous: bone.quaternion.clone() });
+  }
+  const translation = position.InterpolantFactoryMethodLinear(new Float64Array(3));
+  const saved = hips.position.clone();
+  const result = [0, 0, 0, 1];
+  let direct = false;
+  return (time?: number) => {
+    // The mixer skips unchanged properties. Restore its last output before
+    // sampling any blend, interruption or seek back to that same pose.
+    if (time === undefined) {
+      if (direct) {
+        hips.position.copy(saved);
+        for (const { bone, previous } of joints) bone.quaternion.copy(previous);
+        direct = false;
+      }
+      return;
+    }
+    if (!direct) {
+      saved.copy(hips.position);
+      for (const { bone, previous } of joints) previous.copy(bone.quaternion);
+      direct = true;
+    }
+    hips.position.fromArray(translation.evaluate(time));
+    let i = 0;
+    while (i < times.length && time >= (times[i] ?? Infinity)) i++;
+    const start = times[i - 1],
+      end = times[i];
+    if (start === undefined || end === undefined) {
+      const key = Math.max(0, i - 1) * 4;
+      for (const { bone, values } of joints) bone.quaternion.fromArray(values, key);
+      return;
+    }
+    const alpha = (time - start) / (end - start);
+    for (const { bone, values } of joints) {
+      Quaternion.slerpFlat(result, 0, values, 4 * (i - 1), values, 4 * i, alpha);
+      bone.quaternion.fromArray(result);
+    }
+  };
+};
+
+// The inward block points a dagger at the face.
+const prepareBlade = (
+  look: FittedLook,
+  cues: ReadonlySet<CharacterAnimationName>,
+  patrol: boolean,
+) => {
+  if (!patrol && !cues.has("slash") && !cues.has("thrust")) return;
+  const items = look.attachments ?? [];
+  // Forearm equipment leaves both hands free.
+  const mirror = items.find(
+    (item) => item.socket === "LeftForeArm" && item.profile === "weapon-f08fab6aa1",
+  );
+  const shield = items.find(
+    (item) => item.socket === "RightForeArm" && item.profile === "shield",
+  );
+  const spare = items.find((item) => item.socket === "LeftStow");
+  const primary = items.filter(
+    (item) =>
+      item !== mirror &&
+      item !== shield &&
+      item !== spare &&
+      item.socket !== "Head" &&
+      item.socket !== "Hips",
+  );
+  const grip = primary[0];
+  const profile = grip?.profile;
+  const carried = patrol && grip && isPatrolGrip(grip) ? grip : undefined;
+  const sword =
+    profile === "sword" ||
+    (look.crowdWeapon === "Axe" && profile === "axe") ||
+    !!carried ||
+    (patrol && !!grip && isFittedSlashWeapon(grip));
+  if (
+    primary.length !== 1 ||
+    primary[0]?.socket !== "RightStow" ||
+    (spare && !fitsBladePair(look.body, primary[0].profile, spare.profile)) ||
+    (sword ? cues.has("thrust") : primary[0].profile !== "dagger") ||
+    [...cues].some(
+      (name) =>
+        (patrol || (name !== "slash" && name !== "thrust")) &&
+        name !== "idle" &&
+        name !== "combat" &&
+        name !== "walk" &&
+        name !== "hurt" &&
+        name !== "die" &&
+        !(!patrol && sword && name === "block"),
+    )
+  )
+    throw new Error("Incompatible blade motion");
+  const clip = sword ? "Slash" : "Thrust";
+  const male = look.body === "male";
+  // First sweep across a standing guard, sampled at 120 Hz. Distance is
+  // centre separation in model metres before the actor scale is applied.
+  return {
+    clip,
+    name: gear[primary[0].profile].name,
+    look: {
+      ...look,
+      patrol,
+      attachments: carried
+        ? items.map((item): typeof item =>
+            item === carried ? { ...carried, socket: "RightHand" } : item,
+          )
+        : drawFittedBlade(items, clip),
+    },
+    seconds: (sword ? (male ? 70 : 68) : 82) / 120,
+    distance: sword ? (male ? 1.26 : 1.115) : male ? 1.18 : 1.034,
+  } as const;
+};
+
+// Each weapon clip carries a constant grasp. Reuse those tracks on the guard
+// and travel clips, preserving wrist motion and the shared source animations.
+const gripTracks = (clips: readonly AnimationClip[], name: string) => {
+  const source = clips.find((clip) => clip.name === name);
+  const fingers = new Map(
+    source?.tracks
+      .filter((track) =>
+        /^RightHand(?:Index|Middle|Ring|Pinky|Thumb)[123]\.quaternion$/.test(
+          track.name,
+        ),
+      )
+      .map((track) => [track.name, track] as const),
+  );
+  if (fingers.size !== 15) throw new Error("Incomplete blade grip");
+  return (clip: AnimationClip) => {
+    if (clip === source) return clip;
+    const tracks = clip.tracks.map((track) => fingers.get(track.name) ?? track);
+    return new AnimationClip(clip.name, clip.duration, tracks);
+  };
+};
+
+// Ground-plane offsets in metres and radians, measured at the two guard stances.
+const stance = {
+  male: {
+    punch: { x: -0.085, z: 0.07, yaw: -0.115 },
+    block: { x: -0.062, z: -0.034, yaw: 0.122 },
+    hurt: { x: -0.064, z: -0.039, yaw: -0.157 },
+  },
+  female: {
+    punch: { x: -0.078, z: 0.064, yaw: -0.112 },
+    block: { x: -0.057, z: -0.027, yaw: 0.125 },
+    hurt: { x: -0.066, z: -0.034, yaw: -0.15 },
+  },
+};
+
+export type GuardDistance = (
+  body: CharacterBody,
+  seconds: number,
+  strike: "punch" | "jab",
+  farDefender: boolean,
+) => number;
+type CombatMotion = Awaited<ReturnType<typeof createCharacterModelMotion>> & {
+  finishPoseBlend: () => void;
+  drape?: Awaited<ReturnType<typeof createFittedLook>>["drape"];
+  crowdWalk?: AnimationClip;
+  crowdThrow?: AnimationClip;
+  setStarEquipped?: (equipped: boolean) => void;
+  guardDistance: GuardDistance;
+  bladeDistance?: () => number;
+  contact: (name: CharacterAnimationName) => number | undefined;
+};

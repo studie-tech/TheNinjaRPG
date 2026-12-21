@@ -49,6 +49,7 @@ export const createHomeFurnitureModels = (
   const container = new Group(),
     entries = new Map<string, Entry>(),
     bounds = new Map<string, ReturnType<typeof homeProjectedBounds>>(),
+    contacts: { bounds: Box3; outdoor: boolean }[] = [],
     fallbackIds = new Set<string>();
   let disposed = false,
     current: {
@@ -71,6 +72,7 @@ export const createHomeFurnitureModels = (
     clearTimeout(retry);
     for (const entry of entries.values()) release(entry);
     entries.clear();
+    contacts.length = 0;
     bounds.clear();
     fallbackIds.clear();
     container.removeFromParent();
@@ -78,6 +80,7 @@ export const createHomeFurnitureModels = (
   };
   options.signal.addEventListener("abort", dispose, { once: true });
   const render = () => {
+    contacts.length = 0;
     bounds.clear();
     fallbackIds.clear();
     const furniture = new Map(current.furniture.map((piece) => [piece.id, piece]));
@@ -113,6 +116,16 @@ export const createHomeFurnitureModels = (
           definition.support,
         );
         pool.add(matrix);
+        if (!piece.isFloor) {
+          const { min, max } = definition.support;
+          contacts.push({
+            bounds: new Box3(
+              new Vector3(min[0], 0, min[1]),
+              new Vector3(max[0], 0, max[1]),
+            ).applyMatrix4(matrix),
+            outdoor: getHomePlacementRoom(placement) === "yard",
+          });
+        }
         bounds.set(
           piece.id,
           homeProjectedBounds(
@@ -181,7 +194,7 @@ export const createHomeFurnitureModels = (
     }
     render();
   };
-  return { container, dispose, sync, bounds, fallbackIds };
+  return { container, dispose, sync, bounds, contacts, fallbackIds };
 };
 
 export type NativeHomeFurniture = {

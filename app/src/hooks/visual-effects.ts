@@ -10,11 +10,14 @@ import {
   type RenderQuality,
   readRenderQuality,
   readVisualEffects,
+  readWorldDetailChoices,
   setRenderQuality,
   setVisualEffect,
   subscribeRenderQuality,
   subscribeVisualEffects,
+  subscribeWorldDetails,
   type VisualEffects,
+  type WorldDetailChoices,
 } from "@/libs/visualEffects";
 
 /** Hydrates device graphics preferences and keeps open settings and scene controls in sync. */
@@ -47,4 +50,16 @@ export const useRenderQuality = () => {
     };
   }, []);
   return { quality, status, setRenderQuality };
+};
+
+/** Per-device overrides shared with already mounted scenes. */
+export const useWorldDetails = () => {
+  const [values, setValues] = useState<WorldDetailChoices>({});
+  useEffect(() => {
+    setValues(readWorldDetailChoices());
+    return subscribeWorldDetails((patch) =>
+      setValues((prev) => ({ ...prev, ...patch })),
+    );
+  }, []);
+  return values;
 };

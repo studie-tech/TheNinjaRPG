@@ -39,6 +39,7 @@ it("keeps shared battle state when the battlefield scene unmounts", () => {
       combat: { scene: { current: null }, isReady: true },
       battleState: { battle },
       settledResult: null,
+      bottomInset: 0,
       props: {},
       gameAssets: [],
       userData: undefined,

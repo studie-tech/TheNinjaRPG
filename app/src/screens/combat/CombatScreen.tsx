@@ -23,6 +23,7 @@ import { useLocalStorage } from "@/hooks/localstorage";
 import { useNavigationRouter as useRouter } from "@/hooks/navigation";
 import { useTutorialStep } from "@/hooks/tutorial";
 import { useBattleCacheUpdate } from "@/hooks/useBattleCacheUpdate";
+import { useBattlefieldInset } from "@/hooks/useBattlefieldInset";
 import { useBattleHotkeys } from "@/hooks/useBattleHotkeys";
 import ActionTimer from "@/layout/ActionTimer";
 import { AutoCombatBadge, AutoCombatControl } from "@/layout/AutoCombatControl";
@@ -216,6 +217,7 @@ export function CombatScreen() {
     jutsuLoadoutId: sessionBattleUser?.jutsuLoadout,
     itemLoadoutId: sessionBattleUser?.itemLoadout,
   });
+  const { controlRef, inset: topInset } = useBattlefieldInset("top");
   const isAutoCombatActive = !!sessionBattleUser?.isAutoCombat;
   // Waves sort by initiative. Only the opening form is listed for arena rematches.
   const arenaOpponentId = battle?.usersState.find(
@@ -514,6 +516,7 @@ export function CombatScreen() {
   const combat = battleState && controlledActorId && (
     <Combat
       ref={combatRef}
+      presentationTopInset={topInset}
       battleState={battleState}
       action={actions.find((a) => getActionSelectionId(a) === actionId)}
       userId={controlledActorId}
@@ -734,7 +737,12 @@ export function CombatScreen() {
       >
         {!isBattleLoading && combat}
         {!isBattleLoading && !resultShown && battle && isAutoCombatActive && (
-          <div id="battle-ai-control" className="absolute top-2 left-2 z-20">
+          <div
+            ref={controlRef}
+            id="battle-ai-control"
+            data-map-hud
+            className="absolute top-2 left-2 z-20"
+          >
             <AutoCombatBadge
               isPending={isTogglingAutoCombat}
               onDisable={
@@ -751,6 +759,7 @@ export function CombatScreen() {
   }, [
     isBattleLoading,
     combat,
+    controlRef,
     resultShown,
     battle,
     isAutoCombatActive,

@@ -69,8 +69,9 @@ const fixture = () => {
         target: { position: new Vector3() },
         intensity: 1,
       },
-      ambient: { intensity: 1 },
+      ambient: { intensity: 1, color: new Color(), groundColor: new Color() },
     },
+    detail: { scenery: "normal" },
     visualEffects: { ...DEFAULT_VISUAL_EFFECTS },
     isActive: () => active,
     renderNow: vi.fn(),
@@ -135,6 +136,29 @@ const fixture = () => {
 };
 
 describe("native demand-rendered farm", () => {
+  it("keeps the beds selectable with repeated day/night toggles and no sunlight", async () => {
+    const f = fixture();
+    f.options.showDayNight = () => true;
+    f.options.getTimeDiff = () => Date.now() - 1_350_000;
+    f.game.visualEffects.dayNight = true;
+    const scene = await createFarmScene(f.options);
+    cleanups.push(scene.dispose);
+    const { ambient, sun } = f.game.lighting;
+    expect(ambient.color.b).toBeGreaterThan(ambient.color.r);
+    const night = ambient.intensity;
+    f.game.visualEffects.dayNight = false;
+    f.game.visualEffects.sunlight = false;
+    f.activate(true);
+    expect(ambient.intensity).toBeGreaterThan(night);
+    expect(sun.intensity).toBe(0);
+    expect(f.game.setShadows).toHaveBeenLastCalledWith(false);
+    const at = farmPlotPosition(2, 6);
+    f.game.rayAt.mockReturnValue(
+      new Raycaster(new Vector3(at.x, 10, at.y), new Vector3(0, -1, 0)),
+    );
+    f.game.canvas.dispatchEvent(new window.MouseEvent("pointerdown", { button: 0 }));
+    expect(f.options.onPlotClick).toHaveBeenCalledWith(2);
+  });
   it("keeps growing fields asleep and every soil bed selectable without crop artwork", async () => {
     const f = fixture(),
       scene = await createFarmScene(f.options);

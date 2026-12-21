@@ -3,8 +3,10 @@ import { HEX_ASPECT_RATIO } from "@/drizzle/constants";
 import type { TerrainHex } from "@/libs/hexgrid";
 import { type LinearColor, linearRenderColor } from "@/libs/rendering/color";
 import { LAND_STEP, SEABED_STEP } from "@/libs/rendering/terrainElevation";
+import { isWinterLandscape } from "@/libs/rendering/world3d/winterLandscape";
 import { resolveWorldTerrain } from "@/libs/rendering/worldArt";
 import { WORLD_HEX_RADIUS } from "@/libs/sector-map/footing";
+import { BUILTIN_TERRAINS_BY_KEY, type TerrainSpec } from "@/libs/sector-map/terrains";
 
 /** Metres from a hex centre to its corner; a cell leaves room for human-scale structures. */
 export { WORLD_HEX_RADIUS };
@@ -56,33 +58,49 @@ export const worldTerrainHeight = (tile: TerrainHex) =>
  */
 export const buildWorldTerrain = (grid: Grid<TerrainHex>) => {
   const tiles = grid.toArray();
+  const winter = isWinterLandscape(tiles),
+    snow = BUILTIN_TERRAINS_BY_KEY.get("snow");
   const transition: number[] = [];
   const solid = buffer(transition),
     water = buffer();
   const shoreline: [Point, Point][] = [],
     iceEdge: [Point, Point][] = [];
-  const edges = new Map<
-    string,
-    { surface: Surface; adjacent: (Surface | undefined)[]; index: number }
-  >();
-  const edgeKey = (a: Point, b: Point) => {
-    const key = (p: Point) => `${Math.round(p.x * 1e5)},${Math.round(p.z * 1e5)}`;
-    return [key(a), key(b)].sort().join("/");
-  };
+  type Edge = { surface: Surface; adjacent: (Surface | undefined)[]; index: number };
+  const edges = new Map<number, Map<number, Edge>>();
+  const ice: IceCell[] = [];
+  const quay: { a: Point; b: Point; centre: Point; y: number; water: boolean }[] = [];
+  const seabed = linearRenderColor("#687d78");
+  const wetSide = linearRenderColor("#566d67");
+  const drySide = linearRenderColor("#77745e");
+  const iceColour = linearRenderColor("#b3dae2");
+  const seaColour = linearRenderColor(winter ? "#336487" : "#5c9b9d");
+  // Tiles share immutable swatches within this build, including custom palettes.
+  const palettes = new Map<TerrainSpec, [LinearColor, LinearColor, LinearColor]>();
   const cells = tiles.map((tile) => {
     const { spec } = tile;
     if (!spec) throw new Error("3D terrain requires resolved tile materials");
-    const material = resolveWorldTerrain(spec);
+    const palette =
+      winter && snow && tile.battleBiome === "ocean" && !spec.isWater ? snow : spec;
+    let colour = seabed;
+    if (!spec.isWater) {
+      let colours = palettes.get(palette);
+      if (!colours) {
+        const [low, mid, high] = resolveWorldTerrain(palette).colors;
+        colours = [
+          linearRenderColor(low),
+          linearRenderColor(mid),
+          linearRenderColor(high),
+        ];
+        palettes.set(palette, colours);
+      }
+      colour = colours[tile.level < 0.45 ? 0 : tile.level < 0.8 ? 1 : 2];
+    }
     const surface: Surface = {
-      key: spec.key,
+      key: palette.key,
       water: spec.isWater,
       frozen: !!tile.frozen,
       top: worldTerrainHeight(tile),
-      colour: linearRenderColor(
-        spec.isWater
-          ? "#687d78"
-          : material.colors[tile.level < 0.45 ? 0 : tile.level < 0.8 ? 1 : 2],
-      ),
+      colour,
     };
     const points = worldGroundCorners(tile);
     // Pair each loaded edge once. Unloaded neighbours never create a shore.
@@ -91,26 +109,35 @@ export const buildWorldTerrain = (grid: Grid<TerrainHex>) => {
       const a = points[i],
         b = points[(i + 1) % points.length];
       if (!a || !b) continue;
-      const key = edgeKey(a, b);
-      const match = edges.get(key);
+      // Each edge of a regular hex grid has a unique midpoint. Sum the
+      // quantized endpoints so either winding finds the same pair of keys.
+      const x = Math.round(a.x * 1e5) + Math.round(b.x * 1e5);
+      const z = Math.round(a.z * 1e5) + Math.round(b.z * 1e5);
+      let column = edges.get(x);
+      if (!column) {
+        column = new Map();
+        edges.set(x, column);
+      }
+      const match = column.get(z);
       if (match) {
         adjacent[i] = match.surface;
         match.adjacent[match.index] = surface;
         if (surface.water !== match.surface.water) shoreline.push([a, b]);
         else if (surface.water && surface.frozen !== match.surface.frozen)
           iceEdge.push([a, b]);
-        edges.delete(key);
-      } else edges.set(key, { surface, adjacent, index: i });
+        column.delete(z);
+      } else column.set(z, { surface, adjacent, index: i });
     }
     return { tile, surface, points, adjacent };
   });
   const bankDistance = shoreline.length ? shoreDistance(shoreline) : undefined,
     frostDistance = iceEdge.length ? shoreDistance(iceEdge) : undefined;
   for (const [index, cell] of cells.entries()) {
-    const { tile, points, adjacent, surface } = cell;
+    const { tile, adjacent, surface } = cell;
+    const points = groundPalette(cell.points, surface, adjacent);
     const { top, colour } = surface;
     const center = worldGroundPoint(tile, tile.width);
-    const side = linearRenderColor(surface.water ? "#566d67" : "#77745e");
+    const side = surface.water ? wetSide : drySide;
     const rim = surface.water
       ? undefined
       : terrainRim(points, center, surface, adjacent);
@@ -120,8 +147,43 @@ export const buildWorldTerrain = (grid: Grid<TerrainHex>) => {
       surface.water && distanceToShore ? points.map(distanceToShore) : undefined;
     const hub = { ...center, y: top };
     const waterHeight = surface.water ? worldGroundHeight(tile) : top;
+    const frozen = surface.key === "ice" || (surface.water && surface.frozen);
+    // Shore and palette transitions own their vertex bytes. Only plain
+    // grass or sand tops can carry an exposed-edge mask there.
+    const dry =
+      !rim && !surface.water && (surface.key === "ground" || surface.key === "dessert");
+    let banks = 0,
+      feet = 0;
+    if (frozen || dry) {
+      // Encode the six directions independently of the grid's corner order.
+      for (const [i, neighbour] of adjacent.entries()) {
+        if (
+          !neighbour ||
+          neighbour.key === "ice" ||
+          (neighbour.water && neighbour.frozen) ||
+          (dry && (neighbour.water || Math.abs(top - neighbour.top) <= 1e-5))
+        )
+          continue;
+        const a = points[i],
+          b = points[(i + 1) % points.length];
+        if (!a || !b) continue;
+        const x = (a.x + b.x) / 2 - center.x,
+          z = (a.z + b.z) / 2 - center.z;
+        let bit: number;
+        if (Math.abs(x) < 0.001) bit = z > 0 ? 1 : 2;
+        else if (x > 0) bit = z > 0 ? 4 : 8;
+        else bit = z > 0 ? 16 : 32;
+        if (dry && top < neighbour.top) feet |= bit;
+        else banks |= bit;
+      }
+    }
+    if (frozen)
+      ice.push({ ...center, y: waterHeight, banks, tile: index, water: surface.water });
+    const lip = dry && (banks || feet) ? { ...center, banks, feet } : undefined;
     const waterColour = surface.water
-      ? linearRenderColor(tile.frozen ? "#b3dae2" : "#5c9b9d")
+      ? tile.frozen
+        ? iceColour
+        : seaColour
       : undefined;
     const waterCenter =
       distanceToShore && shoreSamples?.some((sample) => sample < 1)
@@ -159,8 +221,17 @@ export const buildWorldTerrain = (grid: Grid<TerrainHex>) => {
           { ...b, y: top },
           colour,
           index,
+          lip,
         );
       const neighbour = adjacent[i];
+      if (
+        winter &&
+        tile.hasStructure &&
+        !surface.water &&
+        surface.key !== "ice" &&
+        (neighbour?.water || neighbour?.key === "ice")
+      )
+        quay.push({ a, b, centre: center, y: top, water: neighbour.water });
       const bottom = neighbour?.top ?? -2.2;
       if (top > bottom + 1e-5) {
         const edgeA = start?.edge ?? { ...a, y: top };
@@ -173,8 +244,10 @@ export const buildWorldTerrain = (grid: Grid<TerrainHex>) => {
         const stepped = neighbour && !neighbour.water;
         const footA = { ...a, y: bottom - (stepped && start?.inset ? bankDrop : 0) };
         const footB = { ...b, y: bottom - (stepped && end?.inset ? bankDrop : 0) };
-        triangle(solid, edgeA, footA, edgeB, side, index);
-        triangle(solid, edgeB, footA, footB, side, index);
+        const ledge = stepped && !surface.water ? { top, bottom } : undefined;
+        const rock = ledge ? colour : side;
+        triangle(solid, edgeA, footA, edgeB, rock, index, ledge);
+        triangle(solid, edgeB, footA, footB, rock, index, ledge);
       }
       if (waterColour) {
         const tint = waterColour;
@@ -208,12 +281,46 @@ export const buildWorldTerrain = (grid: Grid<TerrainHex>) => {
   return {
     solid: { ...finish(solid), transition: new Uint8Array(transition) },
     water: finish(water),
+    ice,
+    quay,
     tiles,
   };
 };
 
 const bankWidth = 0.15;
 const bankDrop = 0.075;
+
+// Shade adjoining level ground continuously. Each corner has the same two or
+// three owners in every tile, so an elevation tint never draws a polygon edge.
+const groundPalette = (
+  points: Point[],
+  surface: Surface,
+  adjacent: (Surface | undefined)[],
+) => {
+  if (surface.water || surface.key === "ice") return points;
+  const match = (other?: Surface) =>
+    other?.top === surface.top && other.key === surface.key ? other.colour : undefined;
+  if (
+    !adjacent.some((other) => {
+      const tint = match(other);
+      return (
+        tint &&
+        (tint.r !== surface.colour.r ||
+          tint.g !== surface.colour.g ||
+          tint.b !== surface.colour.b)
+      );
+    })
+  )
+    return points;
+  return points.map((point, i) => ({
+    ...point,
+    ground: averageColour(
+      surface.colour,
+      match(adjacent[i]),
+      match(adjacent[(i + points.length - 1) % points.length]),
+    ),
+  }));
+};
 
 /** Keep the waterline on the hex. At a shared corner the lip follows
  * the common land edge so both banks end at the same point. */
@@ -258,6 +365,7 @@ const terrainRim = (
         y: top,
         z: a.z + (toward.z - a.z) * t,
         shore: inset ? t : 1,
+        ground: a.ground,
         tint,
       },
       edge: { ...a, y: top - (inset ? bankDrop : 0), shore: inset ? 0 : 1, tint },
@@ -334,12 +442,32 @@ const triangle = (
   c: Vertex,
   colour: LinearColor,
   tile: number,
+  ledge?:
+    | { top: number; bottom: number }
+    | { x: number; z: number; banks: number; feet: number },
 ) => {
   for (const p of [a, b, c]) {
     target.positions.push(p.x, p.y, p.z);
     if (target.transition) {
       const tint = p.tint;
-      if (tint)
+      // Keep local corner coordinates exact across every triangle of a hex.
+      // Dry edges use six bits each. Mark lower banks with bit 6 so blue
+      // exceeds alpha, which is impossible on a premultiplied tint.
+      if (ledge && "banks" in ledge)
+        target.transition.push(
+          128 + Math.round(((p.x - ledge.x) * 126) / WORLD_HEX_RADIUS),
+          128 + Math.round(((p.z - ledge.z) * 252) / (Math.sqrt(3) * WORLD_HEX_RADIUS)),
+          ledge.banks | (ledge.feet ? 64 : 0),
+          ledge.feet,
+        );
+      else if (ledge)
+        target.transition.push(
+          Math.min(255, Math.round((ledge.top - p.y) * 100)),
+          Math.min(255, Math.round(Math.max(0, p.y - ledge.bottom) * 100)),
+          255,
+          0,
+        );
+      else if (tint)
         target.transition.push(
           Math.round(tint.r * 255),
           Math.round(tint.g * 255),
@@ -349,7 +477,8 @@ const triangle = (
       else target.transition.push(0, 0, 0, 0);
     }
     target.shore.push(Math.round((p.shore ?? 1) * 255));
-    target.colours.push(colour.r, colour.g, colour.b);
+    const pigment = p.ground && a.y === b.y && b.y === c.y ? p.ground : colour;
+    target.colours.push(pigment.r, pigment.g, pigment.b);
   }
   target.tileIndices.push(tile);
 };
@@ -360,6 +489,8 @@ const finish = (source: ReturnType<typeof buffer>) => ({
   tileIndices: new Uint32Array(source.tileIndices),
 });
 
+type IceCell = Point & { y: number; banks: number; tile: number; water: boolean };
+
 type Surface = {
   top: number;
   key: string;
@@ -367,6 +498,6 @@ type Surface = {
   frozen: boolean;
   colour: LinearColor;
 };
-type Point = { x: number; z: number };
+type Point = { x: number; z: number; ground?: LinearColor };
 type Vertex = Point & { y: number; shore?: number; tint?: LinearColor };
 export type WorldTerrainData = ReturnType<typeof buildWorldTerrain>;

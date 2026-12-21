@@ -6,11 +6,14 @@ import {
   Mesh,
   MeshStandardMaterial,
   Raycaster,
+  ReplaceStencilOp,
   Vector3,
 } from "three";
 import { SB_PROP_ART } from "@/drizzle/constants";
 import { createHexGrid } from "@/libs/hexgrid";
 import type { WorldSpriteDescription } from "@/libs/rendering/sectorSprites";
+import { getVillageRoadLayout } from "@/libs/rendering/villageLandscape";
+import { createFoundationShade } from "@/libs/rendering/world3d/foundationShade";
 import * as media from "@/libs/rendering/world3d/modelMedia";
 import { createWorldScenery } from "@/libs/rendering/world3d/scenery";
 import published from "@/libs/rendering/world3d/scenery.json";
@@ -84,6 +87,90 @@ describe("physical scenery layout", () => {
       expect(group?.matrices).toHaveLength(1);
     }
   });
+
+  it.each(["dry-grass", "dry-twigs"])(
+    "keeps %s in front of boots without a player outline on the blades",
+    async (profile) => {
+      const grid = ground();
+      const tile = grid.toArray()[0]!;
+      tile.spec = BUILTIN_TERRAINS_BY_KEY.get("ground");
+      const source = published.sources.find((entry) =>
+        entry.profile.startsWith(`ground-detail.${profile}-`),
+      )!;
+      const sprite = description({
+        image: source.image,
+        frame: source.frame,
+        x: tile.x,
+        groundY: tile.y,
+      });
+      const scenery = await createWorldScenery(
+        [sprite],
+        grid,
+        new AbortController().signal,
+        16,
+        true,
+      );
+      try {
+        const draws: Mesh[] = [];
+        scenery.container.traverse((node) => {
+          if (node instanceof Mesh && node.receiveShadow) draws.push(node);
+        });
+        expect(draws.length).toBeGreaterThan(0);
+        for (const mesh of draws) {
+          const material = mesh.material as MeshStandardMaterial;
+          expect(material.stencilWrite).toBeTrue();
+          expect(material.stencilZPass).toBe(ReplaceStencilOp);
+          expect(material.stencilRef).toBe(255);
+          expect(mesh.renderOrder).toBe(4);
+        }
+      } finally {
+        scenery.dispose();
+      }
+    },
+  );
+
+  it.each(["woodland.golden-tree", "ground-detail.fern"])(
+    "grounds %s on the shared field when contacts are enabled",
+    async (profile) => {
+      const grid = ground();
+      const entry = published.sources.find((source) =>
+        source.profile.startsWith(`${profile}-`),
+      )!;
+      const result = worldSceneryLayout([], grid, published);
+      const catalog: WorldSceneryCatalog = published;
+      result.groups.set(entry.profile, {
+        matrices: [new Matrix4()],
+        definition: catalog.models[entry.profile]!,
+      });
+      vi.spyOn(layout, "worldSceneryLayout").mockReturnValue(result);
+      const shade = createFoundationShade([], new Vector3())!;
+      const scenery = await createWorldScenery(
+        [],
+        grid,
+        new AbortController().signal,
+        16,
+        true,
+        {
+          sector: 226,
+          shade,
+          roads: getVillageRoadLayout(grid, new Set()),
+          sites: [],
+          walls: new Set(),
+          anchors: [],
+        },
+      );
+      try {
+        expect(scenery.missingAssets).toBe(0);
+        expect(shade.texture.image.data).toBeNull();
+        expect(
+          shade.contactTexture()?.image.data?.some((value) => value > 0),
+        ).toBeTrue();
+      } finally {
+        scenery.dispose();
+        shade.texture.dispose();
+      }
+    },
+  );
 
   it("keeps ice floes off solid ground", () => {
     const grid = ground(),
@@ -174,6 +261,37 @@ describe("physical scenery layout", () => {
     expect(result.groups.get("tree")?.matrices).toHaveLength(2);
     expect(result.missingAssets).toBe(2);
   });
+  it.each(["woodland.oak-a", "woodland.cedar-b"])(
+    "varies %s crown heights without moving roots, widening trunks or resizing village trees",
+    (profile) => {
+      const grid = ground(),
+        tile = grid.toArray()[0]!,
+        definitions = catalog();
+      definitions.sources[0]!.profile = profile;
+      definitions.models[profile] = definitions.models.tree!;
+      const trees = ["a", "b", "c"].map((id) =>
+        description({ id, x: tile.x, groundY: tile.y }),
+      );
+      const poses = () =>
+        worldSceneryLayout(trees, grid, definitions).groups.get(profile)!.matrices;
+      tile.zone = "village";
+      const original = poses();
+      tile.zone = "wilderness";
+      const grove = poses();
+      expect(poses()).toEqual(grove);
+      expect(new Set(grove.map((pose) => pose.elements[5])).size).toBe(grove.length);
+      for (const [i, pose] of grove.entries()) {
+        const base = original[i]!;
+        const height = pose.elements[5]!;
+        expect(height).toBeGreaterThanOrEqual(0.7 * base.elements[5]!);
+        expect(height).toBeLessThanOrEqual(base.elements[5]!);
+        const expected = base.clone();
+        expected.elements[5] = height;
+        expect(pose.elements).toEqual(expected.elements);
+      }
+    },
+  );
+
   it("uses stable natural rotations and calibrated projected extents for flat scenery", () => {
     const grid = ground(),
       tile = grid.toArray()[0]!,
@@ -259,6 +377,62 @@ const sourceModel = () => {
   scene.add(new Mesh(geometry, material));
   return { scene, geometry, material };
 };
+it("rotates the ground footprint of a scaled stone cluster around its offset base", async () => {
+  const grid = ground();
+  const result = worldSceneryLayout([], grid, catalog());
+  const placement = new Matrix4()
+    .makeRotationY(Math.PI / 2)
+    .scale(new Vector3(1.5, 1, 0.8))
+    .setPosition(7, 0, -6);
+  result.groups.set("rock.large", {
+    matrices: [placement],
+    definition: { media: reference, displayHeight: 2, randomRotation: true },
+  });
+  vi.spyOn(layout, "worldSceneryLayout").mockReturnValue(result);
+  const source = sourceModel();
+  source.scene.position.x = 16;
+  const stone = source.scene.children[0]!;
+  stone.position.set(1, 1, 0.5);
+  stone.scale.x = 2;
+  const raised = stone.clone();
+  raised.position.set(5, 3, 7);
+  source.scene.add(raised);
+  vi.spyOn(media, "acquireModelMedia").mockImplementation(() => ({
+    resource: Promise.resolve({ scene: source.scene }) as ReturnType<
+      typeof media.acquireModelMedia
+    >["resource"],
+    release: vi.fn(),
+  }));
+  const shade = createFoundationShade([], new Vector3())!;
+  const contact = vi.spyOn(shade, "addContact");
+  const scenery = await createWorldScenery(
+    [],
+    grid,
+    new AbortController().signal,
+    16,
+    true,
+    {
+      sector: 226,
+      shade,
+      roads: getVillageRoadLayout(grid, new Set()),
+      sites: [],
+      walls: new Set(),
+      anchors: [],
+    },
+  );
+  expect(scenery.missingAssets).toBe(0);
+  expect(contact).toHaveBeenCalledTimes(1);
+  const [x, z, yaw, rx, rz] = contact.mock.calls[0]!;
+  expect(x).toBeCloseTo(7.4);
+  expect(z).toBeCloseTo(-7.5);
+  expect(yaw).toBeCloseTo(Math.PI / 2);
+  expect(rx).toBeGreaterThan(2 * rz);
+  expect(shade.texture.image.data).toBeNull();
+  scenery.dispose();
+  shade.texture.dispose();
+  source.geometry.dispose();
+  source.material.dispose();
+});
 it("keeps each destination clickable when shared artwork is split into spatial instance cells", async () => {
   const grid = ground(),
     tiles = [grid.toArray()[0]!, grid.toArray()[15]!, grid.toArray()[7]!],
@@ -416,4 +590,30 @@ it("keeps the walker clear of a trunk across sector shifts", () => {
   expect(trees.standingOffset(center, { x: 0, z: 0 }).x).toBeGreaterThan(0.5);
   sector.x = 2;
   expect(trees.blocksStep(left, center)).toBeFalse();
+});
+
+it("grounds the outer stones of a rock cluster where an authored anchor meets a step", () => {
+  const grid = ground(),
+    high = grid.getHex({ col: 1, row: 1 })!,
+    low = grid.getHex({ col: 1, row: 2 })!;
+  const source = published.sources.find((entry) =>
+    entry.profile.startsWith("rock.sand-"),
+  )!;
+  const sprite = description({
+    image: source.image,
+    frame: source.frame,
+    x: high.x * 0.51 + low.x * 0.49,
+    groundY: high.y * 0.51 + low.y * 0.49,
+  });
+  const position = () =>
+    worldSceneryLayout([sprite], grid, published).groups.get(source.profile)!
+      .matrices[0]!.elements;
+  const [beforeX, beforeZ] = [position()[12], position()[14]];
+  low.terrace = 0;
+  const after = position(),
+    centre = worldGroundPoint(high, high.width);
+  expect(after[13]).toBeCloseTo(worldGroundHeight(high));
+  expect(Math.hypot(after[12] - centre.x, after[14] - centre.z)).toBeLessThan(
+    Math.hypot(beforeX - centre.x, beforeZ - centre.z) - 0.2,
+  );
 });

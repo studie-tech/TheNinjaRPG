@@ -57,26 +57,28 @@ const trainingDummy: SpriteAppearance = {
   layers: [{ slot: "body", profile: "training-dummy", color: "brown" }],
 };
 
+export const npcPortraitOutfits: WorldNpcOutfit[] = [
+  {
+    appearance: proctor,
+    files: [
+      "ai-sprite-20261019-v3-Tpmvt0DPZnIoGM7LFNruG-main-fcbea1b32546.webp",
+      "ai-sprite-20261019-v3-Tpmvt0DPZnIoGM7LFNruG-thumbnail-b6b3f4d1f36b.png",
+    ],
+  },
+  {
+    appearance: trainingDummy,
+    files: [
+      "ai-sprite-20261018-ICXb49Z0Jle3GyJ-rosTi-main-5ef5c0a7c909.webp",
+      "ai-sprite-20261018-ICXb49Z0Jle3GyJ-rosTi-thumbnail-be6944d77933.png",
+      "ai-sprite-20261018-tra93opw09262024jut5ufa8f-main-5ef5c0a7c909.webp",
+      "ai-sprite-20261018-tra93opw09262024jut5ufa8f-thumbnail-be6944d77933.png",
+    ],
+  },
+  ...worldNpcAppearances,
+];
+
 const byImage = new Map<string, WorldNpcOutfit>(
-  [
-    {
-      appearance: proctor,
-      files: [
-        "ai-sprite-20261019-v3-Tpmvt0DPZnIoGM7LFNruG-main-fcbea1b32546.webp",
-        "ai-sprite-20261019-v3-Tpmvt0DPZnIoGM7LFNruG-thumbnail-b6b3f4d1f36b.png",
-      ],
-    },
-    {
-      appearance: trainingDummy,
-      files: [
-        "ai-sprite-20261018-ICXb49Z0Jle3GyJ-rosTi-main-5ef5c0a7c909.webp",
-        "ai-sprite-20261018-ICXb49Z0Jle3GyJ-rosTi-thumbnail-be6944d77933.png",
-        "ai-sprite-20261018-tra93opw09262024jut5ufa8f-main-5ef5c0a7c909.webp",
-        "ai-sprite-20261018-tra93opw09262024jut5ufa8f-thumbnail-be6944d77933.png",
-      ],
-    },
-    ...worldNpcAppearances,
-  ].flatMap((outfit) =>
+  npcPortraitOutfits.flatMap((outfit) =>
     outfit.files.map(
       // Full origins identify artwork outside the game CDN without rewriting its delivery host.
       (file) =>

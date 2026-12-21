@@ -4,11 +4,13 @@ import type { CombatAction, LoggedHealth, ReturnedBattle } from "@/libs/combat/t
 import type { TerrainHex } from "@/libs/hexgrid";
 import type { MapAnchors } from "@/libs/mapAnchors";
 import type { CombatPresentationAction } from "@/libs/rendering/combatPresentation";
+import type { ReplayFighters } from "@/libs/rendering/world3d/fittedFighters";
 import type { CharacterModelSources } from "@/libs/rendering/world3d/modelProfile";
 import type { WorldSky, WorldWeather } from "@/libs/rendering/worldWeatherState";
 
 export type CombatSceneOptions = {
   sources?: CharacterModelSources;
+  fittedFighters?: ReplayFighters | "live";
   mount: HTMLElement;
   signal: AbortSignal;
   onError: (error: unknown) => void;
@@ -69,6 +71,7 @@ export type CombatSceneSnapshot = {
   replayActorId?: string;
   /** Keep action announcements below screen-space battlefield controls. */
   presentationTopInset?: number;
+  presentationBottomInset?: number;
   actions: CombatAction[];
   timeDiff: number;
   /** Public/static previews stay at noon unless the world cycle is explicitly enabled. */

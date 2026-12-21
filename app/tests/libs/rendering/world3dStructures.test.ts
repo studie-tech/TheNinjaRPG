@@ -4,11 +4,18 @@ import { WAR_SHRINE_IMAGE_BY_BIOME } from "@/drizzle/constants";
 import { createHexGrid } from "@/libs/hexgrid";
 import { createFoundationShade } from "@/libs/rendering/world3d/foundationShade";
 import {
+  insideStructure,
+  STRUCTURE_CLEARANCE,
+  structureFootprint,
   worldStructureLayout,
   worldStructureMatrix,
 } from "@/libs/rendering/world3d/structureLayout";
 import published from "@/libs/rendering/world3d/structures.json";
-import { worldGroundHeight, worldGroundPoint } from "@/libs/rendering/world3d/terrain";
+import {
+  worldGroundCorners,
+  worldGroundHeight,
+  worldGroundPoint,
+} from "@/libs/rendering/world3d/terrain";
 import { WORLD_STRUCTURE_ART } from "@/libs/rendering/worldStructures";
 import { transformImageUrl } from "@/utils/image";
 
@@ -163,6 +170,63 @@ it("varies village facades while keeping off-axis doors on their service tiles",
   }
 });
 
+it("keeps a full hex of approach clear between closely spaced doors", () => {
+  const ground = createHexGrid(40, 20, 20, { x: 0, y: 0 });
+  const services = [8, 10].map((latitude) => ({
+    ...structure(String(latitude)),
+    longitude: 7,
+    latitude,
+  }));
+  const sites = worldStructureLayout(services, ground, {
+    roads: new Set(),
+    walls: new Set(),
+  });
+  expect(sites).toHaveLength(2);
+  for (const site of sites) {
+    const other = sites.find((entry) => entry !== site);
+    if (!other?.definition) throw new Error("Missing neighbouring structure");
+    const box = structureFootprint(other.point, other.definition, other.yaw);
+    for (let i = 0; i < 20; i++)
+      expect(
+        insideStructure(
+          box,
+          site.point.x + Math.sin(site.yaw) * i * 0.2,
+          site.point.z + Math.cos(site.yaw) * i * 0.2,
+          STRUCTURE_CLEARANCE,
+        ),
+      ).toBeFalse();
+  }
+});
+
+it("keeps a standing position in a spawn hex behind a service", () => {
+  const ground = createHexGrid(40, 20, 20, { x: 0, y: 0 });
+  const services = [8, 12].map((latitude) => ({
+    ...structure(String(latitude)),
+    longitude: 7,
+    latitude,
+  }));
+  const sites = worldStructureLayout(services, ground, {
+    roads: new Set(),
+    walls: new Set(),
+    spawns: new Set(["7,9"]),
+  });
+  const corners = worldGroundCorners(ground.getHex({ col: 7, row: 9 })!);
+  expect(
+    corners.some((p) =>
+      sites.every(
+        ({ point, definition, yaw }) =>
+          definition &&
+          !insideStructure(
+            structureFootprint(point, definition, yaw),
+            p.x,
+            p.z,
+            STRUCTURE_CLEARANCE,
+          ),
+      ),
+    ),
+  ).toBeTrue();
+});
+
 it("projects contact shade from the turned foundation and leaves the outer border clear", () => {
   const template = Object.values(published.structures)[0];
   if (!template) throw new Error("Missing structure");
@@ -177,14 +241,43 @@ it("projects contact shade from the turned foundation and leaves the outer borde
   if (!shade) throw new Error("Missing shade");
   const { data, width, height } = shade.texture.image;
   if (!data) throw new Error("Missing contact shade pixels");
-  const at = (x: number, z: number) => {
+  const at = (x: number, z: number, channel = 0) => {
     const i = Math.floor((origin.x + x - shade.bounds.x) * shade.bounds.z * width);
     const j = Math.floor((origin.z + z - shade.bounds.y) * shade.bounds.w * height);
-    return data[j * width + i];
+    return data[(j * width + i) * 2 + channel];
   };
   expect(at(0, 4)).toBeGreaterThan(90);
   expect(at(4, 0)).toBe(0);
   expect(at(1, 0)).toBeGreaterThan(0);
   expect(data[0]).toBe(0);
+  expect(data.byteLength).toBe(width * height * 2);
+  const red = data.filter((_, index) => index % 2 === 0);
+  const light = new Vector3(origin.x, 1.45, origin.z);
+  const outward = new Vector3(1, 0, 0);
+  shade.addWindow(light, 0.7, outward, 1.4);
+  // A beam cast in +X lights the pane area on either side of the frame.
+  expect(at(1.05, 0.36, 1)).toBeGreaterThan(at(1.05, 0, 1)!);
+  expect(at(1.05, 0.36, 1)).toBeGreaterThan(at(-1.05, 0.36, 1)!);
+  const cast = data.slice();
+  shade.addWindow(light, 0.4, outward, 1.4);
+  expect(data).toEqual(cast);
+  expect(data.filter((_, index) => index % 2 === 0)).toEqual(red);
+  expect(data.some((value, i) => i % 2 === 1 && value > 150)).toBeTrue();
+  expect(data[1]).toBe(0);
+  const reach = at(1.82, 0.35, 1)!;
+  const indoors = at(-1.35, 0.35, 1);
+  expect(shade.winterLight.value).toBe(0);
+  shade.addWindow(light, 0.7, outward, 1.4, true);
+  expect(shade.winterLight.value).toBe(1);
+  expect(at(1.82, 0.35, 1)).toBeGreaterThan(reach + 10);
+  expect(at(-1.35, 0.35, 1)).toBe(indoors);
+  expect(at(2.45, 0.35, 1)).toBe(0);
+  expect(data.filter((_, index) => index % 2 === 0)).toEqual(red);
+  const green = data.filter((_, index) => index % 2 === 1);
+  shade.addContact(origin.x + 4, origin.z, Math.PI / 2, 1.52, 0.47);
+  expect(at(4, 0)).toBeGreaterThan(120);
+  expect(at(4, 0.75)).toBeGreaterThan(40);
+  expect(at(4.75, 0)).toBe(0);
+  expect(data.filter((_, index) => index % 2 === 1)).toEqual(green);
   shade.texture.dispose();
 });

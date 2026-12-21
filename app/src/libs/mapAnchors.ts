@@ -4,6 +4,8 @@ export type MapAnchor =
   | { kind: "actor"; key: string }
   /** A tile of the sector map. */
   | { kind: "tile"; sector: number; x: number; y: number }
+  /** A service building in a particular sector. */
+  | { kind: "structure"; sector: number; id: string }
   /** The viewer's first objective marker. */
   | { kind: "objective" };
 
@@ -18,6 +20,8 @@ export type MapAnchorPoint = {
   /** The canvas it was measured on. A point outside it is off screen. */
   width: number;
   height: number;
+  /** Projected facade width for a building, including parts outside the canvas. */
+  span?: number;
   /** Projected tile corners in canvas CSS pixels, when a physical map can rotate. */
   polygon?: readonly { x: number; y: number }[];
 };
@@ -67,6 +71,7 @@ export const createMapAnchors = () => {
             point.tile,
             point.width,
             point.height,
+            point.span ?? 0,
             ...(point.polygon?.flatMap(({ x, y }) => [x, y]) ?? []),
           ]
             .map(Math.round)
@@ -126,5 +131,27 @@ export const anchoredRect = (point: MapAnchorPoint, box: AnchoredBox) => {
       : point.foot + point.tile * 0.25 - height,
     width,
     height,
+  };
+};
+
+/** Keep the entrance on the visible corner of the roof and below the map controls. */
+export const buildingEntrance = (point: MapAnchorPoint) => {
+  const { span, x, top, foot, width, height } = point;
+  if (!span) return null;
+  const rise = foot - top;
+  const right = Math.min(x + span / 2, width - 8);
+  const left = Math.max(x - span / 2, 8);
+  const y = Math.max(top + rise * 0.2, 80);
+  const bottom = Math.min(foot, height - 8);
+  if (right <= left || bottom <= y) return null;
+  const size = Math.min(44, span * 0.18);
+  const touch = Math.max(size, Math.min(44, span / 2, rise / 2));
+  // Reserve the bottom corners for steering and location actions.
+  const inset = right - touch < 120 || width - right < 120 ? 120 : 8;
+  return {
+    right: Math.max(right, 8 + touch),
+    top: Math.min(y, Math.max(80, height - inset - touch)),
+    size,
+    touch,
   };
 };

@@ -17,13 +17,15 @@ import {
   Uint16BufferAttribute,
   Vector3,
 } from "three";
+import { resolveSpriteAppearance } from "@/libs/characterSprites/appearance";
 import { renderingFrames } from "@/libs/rendering/frameLoop";
 import * as appearances from "@/libs/rendering/world3d/characterAppearance";
 import { configureCharacterEquipment } from "@/libs/rendering/world3d/characterEquipment";
 import { configureCharacterFlames } from "@/libs/rendering/world3d/characterFlames";
 import { createCharacterModelPreviewScene } from "@/libs/rendering/world3d/characterPreview";
+import * as fitted from "@/libs/rendering/world3d/fittedAppearance";
 import * as scenes from "@/libs/rendering/world3d/scene";
-import { DEFAULT_VISUAL_EFFECTS } from "@/libs/visualEffects";
+import { DEFAULT_VISUAL_EFFECTS, worldDetails } from "@/libs/visualEffects";
 import { deferred } from "../../setup/deferred";
 
 const originalMatchMedia = globalThis.matchMedia;
@@ -59,6 +61,8 @@ const fixture = async () => {
     scene: new Group(),
     camera: new OrthographicCamera(),
     controls: { target: new Vector3() },
+    modelPixelRatio: 1,
+    detail: worldDetails("auto", {}),
     visualEffects: { ...DEFAULT_VISUAL_EFFECTS },
     setShadows: vi.fn(),
     setOnChange: vi.fn(),
@@ -97,9 +101,10 @@ const fixture = async () => {
       >,
     );
   const owner = new AbortController(),
+    mount = document.createElement("div"),
     errors = vi.fn(),
     scene = await createCharacterModelPreviewScene({
-      mount: document.createElement("div"),
+      mount,
       signal: owner.signal,
       onError: errors,
     });
@@ -114,6 +119,8 @@ const fixture = async () => {
     load,
     frames,
     owner,
+    width: (value: number) =>
+      Object.defineProperty(mount, "clientWidth", { value, configurable: true }),
     errors,
     reduce: () => {
       reduced = true;
@@ -143,6 +150,31 @@ it("reports native duration and seeks arbitrary times and facings without downlo
   expect(f.load).toHaveBeenCalledTimes(1);
   expect(f.game.fit).toHaveBeenCalledTimes(3);
   expect(f.errors).not.toHaveBeenCalled();
+});
+
+it("frames shared 30 Hz keys once and preserves an off-grid release", async () => {
+  const f = await fixture();
+  const times = Array.from({ length: 67 }, (_, i) => i / 30);
+  const clip = new AnimationClip("Throw", -1, [
+    new NumberKeyframeTrack(".position[x]", times, times),
+    new NumberKeyframeTrack(".position[z]", times, times),
+    new NumberKeyframeTrack(".position[y]", [0, 0.775, 2.2], [0, 3, 0]),
+  ]);
+  const sampled: number[] = [];
+  vi.spyOn(fitted, "loadFittedPortrait").mockResolvedValueOnce({
+    ...f.actor,
+    clip,
+    skeleton: new Skeleton(f.actor.skeleton.bones),
+    sampleGarment: (time, framing) => {
+      if (framing) sampled.push(time ?? -1);
+    },
+  });
+  const appearance = resolveSpriteAppearance({ gender: "Male" });
+  await f.scene.show(appearance, "throw");
+  expect(sampled).toEqual(
+    [...times.map(Math.fround), Math.fround(0.775)].sort((a, b) => a - b),
+  );
+  expect(f.game.fit.mock.lastCall?.[0].max.y).toBeGreaterThan(3);
 });
 
 it("frames the full swing of a long weapon once instead of cropping its animation or refitting every frame", async () => {
@@ -397,4 +429,127 @@ it("fits tall hair once and keeps face magnification stable through turns", asyn
   expect(f.game.controls.target.y).toBeCloseTo(y);
   expect(sample).toHaveBeenCalledTimes(3);
   expect(f.game.fit).toHaveBeenCalledTimes(1);
+});
+
+it("loads an equipped walk portrait on the same fitted rig with the device cap", async () => {
+  const f = await fixture();
+  f.game.detail = worldDetails("low", {});
+  f.width(240);
+  const portrait = vi.spyOn(fitted, "loadFittedPortrait").mockResolvedValue({
+    ...f.actor,
+    skeleton: new Skeleton(f.actor.skeleton.bones),
+    sampleGarment: vi.fn(),
+  });
+  const appearance = resolveSpriteAppearance({ gender: "Female" });
+  await f.scene.show(appearance, "walk");
+  expect(portrait.mock.lastCall?.slice(0, 3)).toEqual([appearance, "walk", "medium"]);
+  expect(f.load).not.toHaveBeenCalled();
+});
+
+it.each([
+  ["combat", "Unarmed"],
+  ["punch", "Punch"],
+  ["block", "Block"],
+  ["spellcast", "Spellcast"],
+  ["hurt", "Hurt"],
+  ["throw", "Throw"],
+] as const)(
+  "previews fitted %s and releases it when the grip changes",
+  async (animation, name) => {
+    const f = await fixture();
+    const dispose = vi.fn();
+    const load = vi
+      .spyOn(fitted, "loadFittedPortrait")
+      .mockResolvedValueOnce({
+        ...f.actor,
+        clip: new AnimationClip(name, 1.9, []),
+        skeleton: new Skeleton(f.actor.skeleton.bones),
+        sampleGarment: vi.fn(),
+        dispose,
+      })
+      .mockResolvedValueOnce(undefined);
+    const look = resolveSpriteAppearance({ gender: "Male" });
+    expect(await f.scene.show(look, animation)).toEqual({ duration: 1.9 });
+    expect(load.mock.lastCall?.[1]).toBe(animation);
+    expect(f.load).not.toHaveBeenCalled();
+    const armed = {
+      ...look,
+      layers: [...look.layers, { profile: "katana", color: "black" }],
+    };
+    expect(await f.scene.show(armed, animation)).toEqual({ duration: 1.2 });
+    expect(f.load.mock.lastCall?.slice(0, 2)).toEqual([armed, animation]);
+    expect(dispose).toHaveBeenCalledTimes(1);
+  },
+);
+
+it("applies the projected size and latest device cap before a portrait becomes visible", async () => {
+  const f = await fixture(),
+    old = { ...f.actor, dispose: vi.fn() },
+    pending = deferred<typeof old>();
+  f.width(240);
+  f.game.detail = worldDetails("low", {});
+  f.load.mockImplementationOnce(
+    () =>
+      pending.promise as unknown as ReturnType<
+        typeof appearances.loadCharacterModelAppearance
+      >,
+  );
+  const shown = f.scene.show({ version: 1, body: "male", layers: [] }, "walk");
+  expect(f.load.mock.lastCall?.[3]?.detail).toBe("medium");
+  const signal = f.load.mock.lastCall?.[2];
+  f.width(48);
+  f.game.setOnChange.mock.lastCall?.[0]();
+  expect(signal?.aborted).toBeTrue();
+  pending.resolve(old);
+  expect(await shown).toEqual({ duration: 1.2 });
+  expect(old.dispose).toHaveBeenCalledTimes(1);
+  expect(f.load.mock.lastCall?.[3]?.detail).toBe("distant");
+  expect(f.load).toHaveBeenCalledTimes(2);
+  f.width(68);
+  f.game.setOnChange.mock.lastCall?.[0]();
+  expect(f.load).toHaveBeenCalledTimes(2);
+  await f.scene.show({ version: 1, body: "male", layers: [] }, "walk", "head");
+  expect(f.load.mock.lastCall?.[3]?.detail).toBe("medium");
+});
+it("keeps the posed portrait through a detail switch and cancels an unnecessary replacement", async () => {
+  const f = await fixture();
+  f.width(240);
+  await f.scene.show({ version: 1, body: "male", layers: [] }, "walk");
+  f.scene.setInspection({ direction: 3, playing: false, time: 0.69 });
+  f.tick(1000);
+  expect(f.actor.root.position.x).toBeCloseTo(0.69);
+  const stale = { ...f.actor, dispose: vi.fn() },
+    pending = deferred<typeof stale>();
+  f.load.mockImplementationOnce(
+    () =>
+      pending.promise as unknown as ReturnType<
+        typeof appearances.loadCharacterModelAppearance
+      >,
+  );
+  f.game.detail = worldDetails("low", {});
+  f.game.setOnChange.mock.lastCall?.[0]();
+  expect(f.actor.dispose).not.toHaveBeenCalled();
+  f.game.detail = worldDetails("high", {});
+  f.game.setOnChange.mock.lastCall?.[0]();
+  pending.resolve(stale);
+  await Promise.resolve();
+  await Promise.resolve();
+  expect(stale.dispose).toHaveBeenCalledTimes(1);
+  expect(f.actor.dispose).not.toHaveBeenCalled();
+  expect(f.load).toHaveBeenCalledTimes(2);
+  const replacement = { ...f.actor, root: f.actor.root.clone(true), dispose: vi.fn() };
+  f.load.mockResolvedValueOnce(
+    replacement as unknown as Awaited<
+      ReturnType<typeof appearances.loadCharacterModelAppearance>
+    >,
+  );
+  f.game.detail = worldDetails("high", { models: "distant" });
+  f.game.setOnChange.mock.lastCall?.[0]();
+  await Promise.resolve();
+  await Promise.resolve();
+  expect(f.load.mock.lastCall?.[3]?.detail).toBe("distant");
+  expect(f.actor.dispose).toHaveBeenCalledTimes(1);
+  expect(replacement.root.position.x).toBeCloseTo(0.69);
+  expect(replacement.root.rotation.y).toBeCloseTo(Math.PI / 3);
+  expect(f.errors).not.toHaveBeenCalled();
 });

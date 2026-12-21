@@ -1,0 +1,100 @@
+import { type BufferGeometry, MathUtils, type Matrix4, Vector3 } from "three";
+import type { CharacterBody, SpriteAppearance } from "@/validators/characterSprites";
+
+// Per-side jaw and cheek offsets, chin drop and chin projection in centimetres.
+// The default face on each body uses the original surface and normals.
+const contours = {
+  male: {
+    "head-sharp": [-0.45, -0.12, 0.22, 0.07],
+    "head-soft": [-0.08, 0.24, -0.26, -0.04],
+    "head-round": [0.32, 0.37, -0.43, -0.11],
+    "head-small": [-0.38, -0.29, -0.45, -0.15],
+    "head-elderly": [0.28, -0.16, 0.21, 0.23],
+  },
+  female: {
+    "head-sharp": [-0.32, -0.24, 0.25, 0.07],
+    "head-hard": [0.36, -0.08, 0.19, 0.17],
+    "head-round": [0.28, 0.32, -0.26, -0.04],
+    "head-small": [-0.3, -0.24, -0.43, -0.08],
+    "head-elderly": [0.24, -0.18, 0.27, 0.25],
+  },
+} as const;
+type Contour = readonly [number, number, number, number];
+export type FittedFace = { body: CharacterBody; contour: Contour };
+
+export const wornFittedFace = ({
+  body,
+  layers,
+}: SpriteAppearance): FittedFace | undefined => {
+  const id = layers.find((layer) => layer.slot === "head")?.profile;
+  const shapes: Readonly<Record<string, Contour>> = contours[body];
+  const contour = id && Object.hasOwn(shapes, id) && shapes[id];
+  return contour ? { body, contour } : undefined;
+};
+
+const step = MathUtils.smoothstep;
+
+/** Shape a private surface in rest space. A rigid face accessory first enters
+ * the same coordinates as the skin, so its fit follows the selected contour. */
+export const applyFittedFace = (
+  geometry: BufferGeometry,
+  { body, contour }: FittedFace,
+  count: number,
+  toBody?: Matrix4,
+) => {
+  const [jaw, cheek, drop, shelf] = contour;
+  const height = body === "male" ? 181 : 171,
+    eye = body === "male" ? 168.65 : 156.9;
+  const fromBody = toBody?.clone().invert();
+  const position = geometry.getAttribute("position");
+  const normal = geometry.getAttribute("normal");
+  const shape = (v: Vector3) => {
+    if (toBody) v.applyMatrix4(toBody);
+    const x = v.x * height,
+      y = eye - v.y * height,
+      z = v.z * height;
+    const side = Math.abs(x);
+    const weight =
+      (step(z, 1.3, 4.6) *
+        (1 - step(side, 6.1, 7.6)) *
+        step(y, 1.45, 3.8) *
+        (1 - step(y, 10.7, 12.5))) /
+      height;
+    if (!weight) {
+      if (fromBody) v.applyMatrix4(fromBody);
+      return false;
+    }
+    const lower = step(y, 3.25, 7.3);
+    const tip = step(y, 5.6, 10.15) * step(z, 3.1, 6.8);
+    v.x +=
+      weight * Math.sign(x) * step(side, 0, 3.75) * MathUtils.lerp(cheek, jaw, lower);
+    v.y -= weight * tip * drop;
+    v.z += weight * tip * shelf;
+    if (fromBody) v.applyMatrix4(fromBody);
+    return true;
+  };
+  const original = new Vector3(),
+    point = new Vector3(),
+    n = new Vector3(),
+    u = new Vector3(),
+    v = new Vector3();
+  for (let i = 0; i < count; i++) {
+    original.fromBufferAttribute(position, i);
+    if (!shape(point.copy(original))) continue;
+    position.setXYZ(i, point.x, point.y, point.z);
+    if (!normal) continue;
+    // Transport the authored normal with two local tangents. Recomputing normals
+    // from the triangle index would expose UV splits on the chin and cheeks.
+    n.fromBufferAttribute(normal, i);
+    if (Math.abs(n.y) < 0.9) u.set(0, 1, 0);
+    else u.set(1, 0, 0);
+    u.cross(n).setLength(0.00005);
+    v.crossVectors(n, u).setLength(0.00005);
+    u.add(original);
+    v.add(original);
+    shape(u);
+    shape(v);
+    n.crossVectors(u.sub(point), v.sub(point)).normalize();
+    normal.setXYZ(i, n.x, n.y, n.z);
+  }
+};

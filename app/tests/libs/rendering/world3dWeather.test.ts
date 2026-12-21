@@ -10,6 +10,7 @@ import {
   type Mesh,
   MeshStandardMaterial,
   OrthographicCamera,
+  PerspectiveCamera,
   Scene,
   type ShaderMaterial,
   Texture,
@@ -82,6 +83,47 @@ it("keeps clear skies allocation-free and restores the original atmosphere when 
   expect(f.weather.container.children).toHaveLength(0);
   f.update("rain", Number.NaN);
   expect(f.weather.isFalling()).toBe(false);
+});
+
+it("separates tree rows without accumulating haze or fogging the overview", () => {
+  const f = fixture();
+  const camera = new PerspectiveCamera();
+  camera.position.set(0, 2, 5);
+  const measure = (
+    quality: "low" | "balanced" | "high",
+    mistClimate?: "temperate" | "arid",
+    day = 1,
+  ) => {
+    f.weather.update({
+      frame: { now: 1000, delta: 0.016, reducedMotion: false },
+      weather: { kind: "clear", intensity: 0 },
+      camera,
+      target: new Vector3(),
+      enabled: true,
+      pixelsPerMetre: 20,
+      quality,
+      mistClimate,
+      sun: { x: 0, y: 0, z: 1, day },
+    });
+    const fog = f.scene.fog;
+    if (!(fog instanceof FogExp2)) throw new Error("Missing atmosphere");
+    return fog.density;
+  };
+  const clear = measure("low");
+  const dust = measure("high", "arid");
+  expect(dust).toBeGreaterThan(clear);
+  expect(measure("high", "temperate")).toBeGreaterThan(dust);
+  expect(measure("high", "arid")).toBe(dust);
+  expect(measure("high")).toBe(clear);
+  for (const climate of ["temperate", "arid"] as const) {
+    expect(measure("high", climate, 0)).toBe(clear);
+    expect(measure("low", climate)).toBe(clear);
+    expect(measure("balanced", climate)).toBe(clear);
+  }
+  camera.position.set(0, 60, 25);
+  expect(measure("high", "temperate")).toBe(measure("low"));
+  expect(measure("high", "arid")).toBe(measure("low"));
+  expect(f.weather.container.children).toHaveLength(0);
 });
 
 it("keeps a clear-sky foliage breeze on the scene clock and stops it with weather or reduced motion", () => {

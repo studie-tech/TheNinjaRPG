@@ -1,4 +1,4 @@
-import { expect, it } from "bun:test";
+import { expect, it, vi } from "bun:test";
 import {
   Bone,
   BoxGeometry,
@@ -7,18 +7,24 @@ import {
   Euler,
   Group,
   InstancedMesh,
+  InterleavedBuffer,
+  InterleavedBufferAttribute,
   Matrix4,
   Mesh,
   MeshBasicMaterial,
   MeshStandardMaterial,
   Skeleton,
   SkinnedMesh,
+  SphereGeometry,
   Vector3,
   Vector4,
 } from "three";
 import { configureCharacterFlames } from "@/libs/rendering/world3d/characterFlames";
+import { createCharacterSilhouette } from "@/libs/rendering/world3d/characterSilhouette";
 import { configureCharacterSkinning } from "@/libs/rendering/world3d/characterSkinning";
 import { createWorldShadowBounds } from "@/libs/rendering/world3d/shadowBounds";
+
+import { deferred } from "../../setup/deferred";
 
 it("frames upright effects without their culling sphere while retaining shader motion under socket transforms", () => {
   const geometry = new BoxGeometry(0.6, 1.2, 0.06).translate(0, 0.6, 0),
@@ -201,6 +207,19 @@ it("keeps exact per-mesh culling bounds through reflected, sheared and collapsed
         );
       }
     }
+    // With shadows off, a new pose still needs updated culling bounds.
+    const scenery = new Mesh(geometry, material);
+    scenery.position.x = 100;
+    scenery.castShadow = true;
+    root.add(scenery);
+    mesh.castShadow = false;
+    bone.matrix.makeTranslation(8, 0, 0);
+    root.updateMatrixWorld(true);
+    const skins = bound(root, true);
+    expect(skins.max.x).toBeCloseTo(source.max.x + 8);
+    expect(
+      mesh.boundingSphere?.containsPoint(mesh.getVertexPosition(0, new Vector3())),
+    ).toBe(true);
     expect(geometry.boundingBox?.equals(source)).toBe(true);
   } finally {
     skeleton.dispose();
@@ -321,4 +340,130 @@ it("refreshes morph-driven geometry without changing shared source positions", (
   mesh.morphTargetInfluences![0] = 1;
   expect(bound(mesh).max.y).toBe(5);
   expect(geometry.getAttribute("position").getY(1)).toBe(1);
+});
+
+it("bounds both stride endpoints through bends and detail swaps without posing every vertex", () => {
+  const panel = (length: number) => {
+    const geometry = new BufferGeometry();
+    geometry.setAttribute(
+      "position",
+      new BufferAttribute(new Float32Array([0.3, 0.1, 0]), 3),
+    );
+    geometry.setAttribute(
+      "skinIndex",
+      new BufferAttribute(new Uint8Array([0, 1, 0, 0]), 4),
+    );
+    geometry.setAttribute(
+      "skinWeight",
+      new BufferAttribute(new Float32Array([0.6, 0.4, 0, 0]), 4),
+    );
+    const stride = new BufferAttribute(new Float32Array([length, -0.5, 0.3]), 3);
+    stride.name = "Stride";
+    geometry.morphAttributes.position = [stride];
+    geometry.morphTargetsRelative = true;
+    return geometry;
+  };
+  const root = new Group(),
+    pelvis = new Bone(),
+    leg = new Bone(),
+    mesh = new SkinnedMesh(panel(1), new MeshStandardMaterial()),
+    measure = createWorldShadowBounds(true);
+  root.add(pelvis, leg, mesh);
+  root.updateMatrixWorld(true);
+  mesh.bind(new Skeleton([pelvis, leg]));
+  const sample = vi.spyOn(mesh, "getVertexPosition");
+  for (const geometry of [mesh.geometry, panel(4)]) {
+    mesh.geometry = geometry;
+    mesh.updateMorphTargets();
+    for (const weight of [0, 0.3, 1, 0.7]) {
+      mesh.morphTargetInfluences![0] = weight;
+      leg.rotation.x = weight;
+      root.rotation.y = weight * 2;
+      root.updateMatrixWorld(true);
+      sample.mockClear();
+      const bounds = measure(root);
+      expect(sample).not.toHaveBeenCalled();
+      const posed = mesh
+        .getVertexPosition(0, new Vector3())
+        .applyMatrix4(mesh.matrixWorld);
+      expect(bounds.clone().expandByScalar(1e-8).containsPoint(posed)).toBe(true);
+    }
+    mesh.morphTargetInfluences![0] = 2;
+    sample.mockClear();
+    measure(root);
+    expect(sample).toHaveBeenCalledTimes(1);
+    geometry.dispose();
+  }
+  sample.mockRestore();
+  mesh.skeleton.dispose();
+  mesh.material.dispose();
+});
+
+it("reuses skin data through silhouette cuts but follows the pose with shadows disabled", async () => {
+  const source = new SphereGeometry(1, 24, 16);
+  const position = source.getAttribute("position");
+  const count = position.count;
+  source.setAttribute("skinIndex", new BufferAttribute(new Uint8Array(count * 4), 4));
+  const weights = new Float32Array(count * 4);
+  for (let i = 0; i < weights.length; i += 4) weights[i] = 1;
+  source.setAttribute("skinWeight", new BufferAttribute(weights, 4));
+  const mesh = new SkinnedMesh(source, new MeshBasicMaterial());
+  const bone = new Bone();
+  mesh.add(bone);
+  mesh.bind(new Skeleton([bone]));
+  const ready = deferred<void>(),
+    view = createCharacterSilhouette(ready.resolve);
+  const measure = createWorldShadowBounds();
+  const read = vi.spyOn(position, "getX");
+  try {
+    mesh.updateMatrixWorld(true);
+    const rest = measure(mesh, true).clone();
+    expect(rest.max.y).toBe(1);
+    read.mockClear();
+    view.update(mesh, 28);
+    await ready.promise;
+    expect(mesh.geometry.index!.count).toBeLessThan(source.index!.count);
+    bone.position.y = 3;
+    mesh.updateMatrixWorld(true);
+    expect(measure(mesh, true).max.y).toBe(4);
+    expect(mesh.boundingSphere?.center.y).toBe(2);
+    view.restore();
+    bone.position.y = 0;
+    mesh.updateMatrixWorld(true);
+    expect(measure(mesh, true).max.y).toBe(1);
+    expect(read).not.toHaveBeenCalled();
+  } finally {
+    read.mockRestore();
+    view.restore();
+    source.dispose();
+    mesh.material.dispose();
+    mesh.skeleton.dispose();
+  }
+});
+
+it("decodes interleaved joints and normalized weights when fitting skin bounds", () => {
+  const geometry = new BufferGeometry();
+  geometry.setAttribute(
+    "position",
+    new BufferAttribute(new Float32Array([1, 1, 1]), 3),
+  );
+  const skin = new InterleavedBuffer(new Uint8Array([0, 1, 0, 0, 102, 153, 0, 0]), 8);
+  geometry.setAttribute("skinIndex", new InterleavedBufferAttribute(skin, 4, 0));
+  geometry.setAttribute("skinWeight", new InterleavedBufferAttribute(skin, 4, 4, true));
+  const mesh = new SkinnedMesh(geometry, new MeshBasicMaterial());
+  const left = new Bone(),
+    right = new Bone();
+  mesh.add(left, right);
+  mesh.bind(new Skeleton([left, right]));
+  right.position.x = 4;
+  mesh.updateMatrixWorld(true);
+  try {
+    const bounds = createWorldShadowBounds()(mesh, true);
+    expect(bounds.max.toArray()).toEqual([5, 1, 1]);
+    expect(bounds.containsPoint(mesh.getVertexPosition(0, new Vector3()))).toBe(true);
+  } finally {
+    geometry.dispose();
+    mesh.material.dispose();
+    mesh.skeleton.dispose();
+  }
 });

@@ -12,6 +12,7 @@ import { useRequireRole } from "@/hooks/useRequireRole";
 import AiProfileEdit from "@/layout/AiProfileEdit";
 import { AiSpriteAnimations } from "@/layout/AiSpriteAnimations";
 import { AiTransformationEdit } from "@/layout/AiTransformationEdit";
+import { AiWardrobe } from "@/layout/AiWardrobe";
 import ContentBox from "@/layout/ContentBox";
 import { AiHelper } from "@/layout/ContentHelp";
 import { EditContent } from "@/layout/EditContent";
@@ -187,6 +188,7 @@ const SingleEditUser: React.FC<SingleEditUserProps> = (props) => {
             userData={props.user}
             maxTotalRules={NPC_AI_PROFILE_MAX_RULES}
           />
+          <AiWardrobe key={processedUser.userId} userId={processedUser.userId} />
           <AiSpriteAnimations userId={processedUser.userId} />
           <AiTransformationEdit
             userId={processedUser.userId}

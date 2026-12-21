@@ -155,6 +155,64 @@ export const compactSkinShader = `
   #endif
 `;
 
+// Rigid equipment and sparse skinning avoid fetching four pose matrices for one active influence.
+export const activeBonesShader = `
+  #ifdef CROWD_COMPACT_SKIN
+    ${compactSkinShader}
+  #elif defined(USE_SKINNING)
+    mat4 boneMatX = skinWeight.x > 0.0 ? getBoneMatrix(skinIndex.x) : mat4(0.0);
+    mat4 boneMatY = skinWeight.y > 0.0 ? getBoneMatrix(skinIndex.y) : mat4(0.0);
+    mat4 boneMatZ = skinWeight.z > 0.0 ? getBoneMatrix(skinIndex.z) : mat4(0.0);
+    mat4 boneMatW = skinWeight.w > 0.0 ? getBoneMatrix(skinIndex.w) : mat4(0.0);
+  #endif
+`;
+
+/** Keep the same skin program as the rig changes outfits and vertex layouts. */
+export const configureFittedSkinning = (material: Material) => {
+  const before = material.onBeforeCompile;
+  const key = material.customProgramCacheKey();
+  material.onBeforeCompile = function (shader, renderer) {
+    before.call(this, shader, renderer);
+    shader.vertexShader = shader.vertexShader.replace(
+      "#include <skinbase_vertex>",
+      activeBonesShader,
+    );
+  };
+  material.customProgramCacheKey = () => `${key}/active-weights`;
+};
+
+// The renderer supplies the current caster's side and maps for each draw.
+// Only the hair that reacts to the ground needs its own shadow uniforms.
+const createFittedShadows = () => {
+  const depth = new MeshDepthMaterial();
+  const distance = new MeshDistanceMaterial();
+  configureFittedSkinning(depth);
+  configureFittedSkinning(distance);
+  return { depth, distance, users: 0 };
+};
+
+let fittedShadows: ReturnType<typeof createFittedShadows> | undefined;
+
+/** Keep one shadow pair across fitted wearers and their detail changes. */
+export const bindFittedShadows = (parts: readonly SkinnedMesh[]) => {
+  fittedShadows ??= createFittedShadows();
+  const passes = fittedShadows;
+  passes.users++;
+  for (const mesh of parts) {
+    mesh.customDepthMaterial ??= passes.depth;
+    mesh.customDistanceMaterial ??= passes.distance;
+  }
+  let released = false;
+  return () => {
+    if (released) return;
+    released = true;
+    if (--passes.users) return;
+    fittedShadows = undefined;
+    passes.depth.dispose();
+    passes.distance.dispose();
+  };
+};
+
 /** Share extra skin influences and local cloth-floor projection across individual, crowd and visibility passes. */
 export const extendCharacterSkinShader = (
   shader: { vertexShader: string },

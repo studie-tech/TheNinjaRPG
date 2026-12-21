@@ -1,0 +1,816 @@
+import { afterEach, expect, it, vi } from "bun:test";
+import {
+  AnimationClip,
+  AnimationMixer,
+  Bone,
+  BufferGeometry,
+  Float32BufferAttribute,
+  Frustum,
+  Group,
+  Matrix4,
+  Mesh,
+  MeshBasicMaterial,
+  NumberKeyframeTrack,
+  QuaternionKeyframeTrack,
+  Skeleton,
+  SkinnedMesh,
+  VectorKeyframeTrack,
+} from "three";
+import { fittedPortraitClip } from "@/libs/rendering/world3d/fittedAppearance";
+import blades from "@/libs/rendering/world3d/fittedBlades.json";
+import actions from "@/libs/rendering/world3d/fittedCasters.json";
+import { createFittedCombatMotion } from "@/libs/rendering/world3d/fittedCombatMotion";
+import falls from "@/libs/rendering/world3d/fittedFalls.json";
+import { fitsCombatOutfit } from "@/libs/rendering/world3d/fittedGuard";
+import * as fitted from "@/libs/rendering/world3d/fittedLook";
+import punches from "@/libs/rendering/world3d/fittedPunches.json";
+import { createWorldShadowBounds } from "@/libs/rendering/world3d/shadowBounds";
+import {
+  fittedStrideLengths,
+  fittedStridePhase,
+} from "@/libs/rendering/world3d/travelRig";
+
+afterEach(() => vi.restoreAllMocks());
+
+const fixture = () => {
+  const scene = new Group();
+  const hips = new Bone();
+  hips.name = "Hips";
+  scene.add(hips);
+  const clip = (name: string, duration: number, offset: number) =>
+    new AnimationClip(name, duration, [
+      new NumberKeyframeTrack("Hips.position[x]", [0, duration], [offset, offset + 1]),
+    ]);
+  const model = {
+    scene,
+    skeleton: new Skeleton([hips]),
+    animations: [
+      clip("Idle", 2, 1),
+      clip("Walk", 1, 2),
+      clip("Run", 0.75, 3),
+      clip("Sprint", 0.5, 4),
+      clip("CastIdle", 1.5, 5),
+      clip("Spellcast", 0.22 + 80 / 30 + 0.3, 6),
+      clip("Hurt", 0.8, 7),
+      clip("Punch", 32 / 30, 8),
+      clip("Block", 1.9, 9),
+      clip("Die", 3, 10),
+    ],
+    drape: undefined,
+    sampleGarment: vi.fn(),
+    setDetail: vi.fn(),
+    currentDetail: () => "medium" as const,
+    dispose: vi.fn(),
+  };
+  const load = vi.spyOn(fitted, "createFittedLook").mockResolvedValue(model);
+  const controller = new AbortController();
+  const options = {
+    cues: new Set(["spellcast"] as const),
+    look: { body: "female" as const, parts: ["shirt"] as const, hair: null, dyes: {} },
+    detail: "medium" as const,
+    signal: controller.signal,
+    invalidate: vi.fn(),
+    onError: vi.fn(),
+  };
+  return { model, hips, load, controller, options };
+};
+
+it.each([true, false])(
+  "matches the guard keys and restores the interrupted mixer pose with shared timing %s",
+  async (shared) => {
+    const { model, hips, options } = fixture();
+    for (const clip of model.animations) {
+      const times = [0, 0.25, clip.duration];
+      const offset = clip.name === "CastIdle" ? 1 : 7;
+      clip.tracks = [
+        new VectorKeyframeTrack("Hips.position", times, [
+          0,
+          0,
+          0,
+          offset,
+          0,
+          0,
+          2,
+          0,
+          0,
+        ]),
+        new QuaternionKeyframeTrack(
+          "Hips.quaternion",
+          shared ? times : [0, 0.45, clip.duration],
+          [0, 0, 0, 1, 0, 0.6, 0, 0.8, 0.6, 0, 0, 0.8],
+        ),
+      ];
+    }
+    const guard = model.animations.find((clip) => clip.name === "CastIdle")!;
+    const expected = guard.tracks.map((track) =>
+      track.InterpolantFactoryMethodLinear(new Float64Array(track.getValueSize())),
+    );
+    const actor = await createFittedCombatMotion(options);
+    const update = vi.spyOn(AnimationMixer.prototype, "update");
+    try {
+      actor.render("hurt", 0.41, false);
+      const position = hips.position.clone(),
+        rotation = hips.quaternion.clone();
+      update.mockClear();
+      const samples = [0.83, 0.25, 0.16, guard.duration];
+      for (const time of samples) {
+        actor.render("combat", time, false);
+        expect([...hips.position.toArray()]).toEqual(
+          Array.from(expected[0]!.evaluate(time)),
+        );
+        expect([...hips.quaternion.toArray()]).toEqual(
+          Array.from(expected[1]!.evaluate(time)),
+        );
+      }
+      expect(update).toHaveBeenCalledTimes(shared ? 0 : samples.length);
+      // The repeat sample makes the mixer elide writes to every unchanged property.
+      actor.render("hurt", 0.41, false);
+      expect(hips.position.equals(position)).toBe(true);
+      expect(hips.quaternion.equals(rotation)).toBe(true);
+      actor.render("combat", 0);
+      const loop = hips.position.clone();
+      actor.render("combat", 0.58);
+      actor.render("combat", 0);
+      expect(hips.position.equals(loop)).toBe(true);
+    } finally {
+      actor.dispose();
+      model.skeleton.dispose();
+    }
+  },
+);
+
+it("culls posed skin independently for the camera and shadows across a replay seek", async () => {
+  const { model, options, hips } = fixture();
+  const geometry = new BufferGeometry();
+  geometry.setAttribute(
+    "position",
+    new Float32BufferAttribute([0, 0, 0, 0.2, 0, 0, 0, 0.2, 0], 3),
+  );
+  geometry.setAttribute(
+    "skinIndex",
+    new Float32BufferAttribute(new Float32Array(12), 4),
+  );
+  geometry.setAttribute(
+    "skinWeight",
+    new Float32BufferAttribute([1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0], 4),
+  );
+  const skin = new SkinnedMesh(geometry, new MeshBasicMaterial()),
+    gear = new Mesh(geometry, skin.material);
+  skin.frustumCulled = gear.frustumCulled = false;
+  model.scene.add(skin);
+  skin.bind(model.skeleton);
+  hips.add(gear);
+  const actor = await createFittedCombatMotion(options);
+  const bounds = createWorldShadowBounds();
+  const camera = new Frustum().setFromProjectionMatrix(
+    new Matrix4().makeOrthographic(8, 12, 1, -1, -1, 1),
+  );
+  const light = new Frustum().setFromProjectionMatrix(
+    new Matrix4().makeOrthographic(0, 12, 1, -1, -1, 1),
+  );
+  try {
+    expect(skin.frustumCulled).toBe(true);
+    expect(gear.frustumCulled).toBe(false);
+    for (const shadowsOff of [false, true]) {
+      for (const pose of ["idle", "spellcast", "idle"] as const) {
+        actor.render(pose, 0, false);
+        actor.root.updateMatrixWorld(true);
+        bounds(actor.root, shadowsOff);
+        expect(camera.intersectsObject(skin)).toBe(pose === "spellcast");
+        expect(skin.castShadow && light.intersectsObject(skin)).toBe(true);
+      }
+    }
+  } finally {
+    actor.dispose();
+    model.skeleton.dispose();
+    skin.material.dispose();
+    geometry.dispose();
+  }
+});
+
+it("keeps a forearm mirror clear of sheaths and the landing shoulder", () => {
+  const mirror = {
+    socket: "LeftForeArm",
+    profile: "weapon-f08fab6aa1",
+    color: "silver",
+    secondary: "gray",
+    grip: "brown",
+    trim: "gold",
+  } as const;
+  const sword = { socket: "RightStow", profile: "sword", color: "black" } as const;
+  const look = {
+    body: "male",
+    parts: ["shirt", "pants", "boots"],
+    hair: null,
+    attachments: [sword, mirror],
+  } as const;
+  expect(fitsCombatOutfit(look, "drawn")).toBe(true);
+  expect(fitsCombatOutfit(look)).toBe(true);
+  expect(fitsCombatOutfit({ ...look, attachments: [mirror, sword] })).toBe(true);
+  const spare = { ...sword, socket: "LeftStow" } as const;
+  const star = { socket: "Hips", profile: "shuriken", color: "gray" } as const;
+  expect(fittedPortraitClip("die", [mirror], look)).toBe("Die");
+  expect(fitsCombatOutfit({ ...look, attachments: [spare, mirror] })).toBe(true);
+  expect(
+    fitsCombatOutfit({ ...look, attachments: [mirror, spare, star] }, "throw"),
+  ).toBe(true);
+  expect(fitsCombatOutfit({ ...look, attachments: [mirror, mirror] })).toBe(false);
+  expect(fitsCombatOutfit({ ...look, body: "female", attachments: [mirror] })).toBe(
+    true,
+  );
+  expect(fitsCombatOutfit({ ...look, body: "female" }, "drawn")).toBe(true);
+  expect(
+    fitsCombatOutfit({ ...look, attachments: [sword, mirror, mirror] }, "drawn"),
+  ).toBe(false);
+});
+
+it("draws one primary with a single spare regardless of layer order", () => {
+  const sword = { socket: "RightStow", profile: "sword", color: "gray" } as const;
+  const spare = { socket: "LeftStow", profile: "dagger", color: "black" } as const;
+  const look = {
+    body: "female",
+    parts: ["shirt", "pants", "sandals"],
+    hair: null,
+    attachments: [spare, sword],
+  } as const;
+  expect(fitsCombatOutfit(look, "drawn")).toBe(true);
+  expect(fitsCombatOutfit(look)).toBe(true);
+  expect(fitsCombatOutfit({ ...look, attachments: [spare] }, "drawn")).toBe(false);
+  expect(
+    fitsCombatOutfit({ ...look, attachments: [spare, sword, spare] }, "drawn"),
+  ).toBe(false);
+});
+
+it("checks hair clearance at the dagger mount used throughout a replay", () => {
+  const blade = { socket: "RightStow", profile: "dagger", color: "gray" } as const;
+  const star = { socket: "Hips", profile: "shuriken", color: "black" } as const;
+  const look = {
+    body: "female",
+    parts: ["shirt", "pants", "belt", "boots", "armarmour"],
+    hair: { profile: "hairstyle-1cfcf00a94", color: "black" },
+    attachments: [blade, star],
+  } as const;
+  expect(fitsCombatOutfit(look)).toBe(false);
+  expect(fitsCombatOutfit(look, "throw")).toBe(false);
+  expect(fitsCombatOutfit(look, "drawn")).toBe(true);
+  expect(fitsCombatOutfit({ ...look, attachments: [star] }, "drawn")).toBe(false);
+  const offhand = { ...blade, socket: "LeftStow" } as const;
+  for (const attachments of [[offhand], [blade, offhand], [blade, blade]])
+    expect(fitsCombatOutfit({ ...look, attachments }, "drawn")).toBe(false);
+});
+
+it("keeps the replay casting arm clear of competing mounts and bulky headgear", () => {
+  const look = {
+    body: "male",
+    parts: ["shirt", "pants", "sandals"],
+    hair: null,
+    dyes: {},
+  } as const;
+  const star = { socket: "Hips", profile: "shuriken", color: "black" } as const;
+  const glasses = { socket: "Head", profile: "glasses", color: "black" } as const;
+  expect(fitsCombatOutfit(look)).toBe(true);
+  expect(fitsCombatOutfit(look, "throw")).toBe(false);
+  for (const profile of ["dagger", "sword"] as const) {
+    const blade = { socket: "LeftStow", profile, color: "black" } as const;
+    const equipped = { ...look, attachments: [blade, star] };
+    expect(fitsCombatOutfit(equipped)).toBe(true);
+    expect(fitsCombatOutfit(equipped, "throw")).toBe(true);
+    expect(fitsCombatOutfit({ ...look, attachments: [blade, blade] })).toBe(false);
+    const primary = { ...blade, socket: "RightStow" } as const;
+    expect(fitsCombatOutfit({ ...look, attachments: [primary] })).toBe(true);
+    expect(fitsCombatOutfit({ ...look, attachments: [primary, star] }, "throw")).toBe(
+      true,
+    );
+    expect(fitsCombatOutfit({ ...look, attachments: [primary, blade] })).toBe(
+      profile === "sword",
+    );
+    expect(
+      fitsCombatOutfit({
+        ...equipped,
+        hair: { profile: "hair-braid", color: "black" },
+      }),
+    ).toBe(false);
+  }
+  const swept = {
+    ...look,
+    hair: { profile: "hairstyle-1cfcf00a94", color: "black" },
+    attachments: [star],
+  } as const;
+  expect(fitsCombatOutfit(swept, "throw")).toBe(true);
+  expect(fitsCombatOutfit({ ...swept, body: "female" }, "throw")).toBe(true);
+  expect(fitsCombatOutfit({ ...look, attachments: [star, glasses] })).toBe(true);
+  expect(fitsCombatOutfit({ ...look, attachments: [star, star] })).toBe(false);
+  for (const profile of ["beard-full", "beard-long"] as const) {
+    const beard = { ...glasses, profile };
+    const bearded = { ...look, attachments: [beard, star] };
+    expect(fitsCombatOutfit(bearded, "throw")).toBe(true);
+    expect(fittedPortraitClip("die", bearded.attachments, bearded)).toBe("Die");
+    expect(fitsCombatOutfit({ ...bearded, attachments: [beard, beard] })).toBe(false);
+    expect(
+      fitsCombatOutfit({ ...bearded, hair: { profile: "hair-long", color: "black" } }),
+    ).toBe(true);
+  }
+  expect(
+    fitsCombatOutfit({
+      ...look,
+      hair: { profile: "hairstyle-9ccd189326", color: "black" },
+    }),
+  ).toBe(false);
+  const guarded = {
+    ...look,
+    parts: [...look.parts, "gloves", "legarmour"],
+  } as const;
+  expect(fitsCombatOutfit(guarded)).toBe(true);
+  expect(fitsCombatOutfit({ ...guarded, attachments: [star] }, "throw")).toBe(true);
+  expect(fitsCombatOutfit({ ...look, parts: [...look.parts, "armarmour"] })).toBe(true);
+  expect(fitsCombatOutfit({ ...look, parts: [...look.parts, "plate"] })).toBe(false);
+});
+
+it("keeps the guard continuous across the wrap and clears its blend for a cast", async () => {
+  const { hips, options } = fixture();
+  const actor = await createFittedCombatMotion(options);
+  try {
+    const duration = actor.duration("combat");
+    actor.render("combat", duration - 0.0001);
+    const end = hips.position.x;
+    actor.render("combat", duration);
+    expect(hips.position.x).toBeCloseTo(end, 2);
+    actor.render("combat", duration + 0.0001);
+    expect(hips.position.x).toBeCloseTo(end, 2);
+    actor.render("spellcast", 0, false);
+    expect(hips.position.x).toBeCloseTo(6);
+    actor.render("combat", duration - 0.0001);
+    expect(hips.position.x).toBeCloseTo(end, 6);
+  } finally {
+    actor.dispose();
+  }
+});
+
+it("samples the exact release after recovery, a detail switch and a backwards seek", async () => {
+  const { model, hips, load, options } = fixture();
+  const actor = await createFittedCombatMotion({ ...options, height: 110 });
+  try {
+    expect(load).toHaveBeenCalledWith(
+      {
+        ...options.look,
+        baseMotion: "travel",
+        combatHeight: 1.71,
+        actionClips: [actions.female],
+      },
+      options.detail,
+      options.signal,
+      options.invalidate,
+      options.onError,
+      110,
+    );
+    const release = 0.22 + 41 / 30;
+    const mark = actor.contact("spellcast")!;
+    expect(mark * actor.duration("spellcast")).toBeCloseTo(release, 6);
+    expect(actor.contact("hurt")).toBeUndefined();
+    await actor.prepare("spellcast");
+    expect(actor.readyFor("spellcast")).toBe(true);
+    actor.render("spellcast", release, false);
+    expect(hips.position.x).toBeCloseTo(6 + mark);
+    actor.render("spellcast", 100, false);
+    expect(hips.position.x).toBeCloseTo(7);
+    actor.render("hurt", 0.4, false);
+    expect(hips.position.x).toBeCloseTo(7.5);
+    actor.setDetail("distant");
+    expect(model.setDetail).toHaveBeenCalledWith("distant");
+    actor.render("spellcast", release, false);
+    expect(hips.position.x).toBeCloseTo(6 + mark);
+    expect(model.sampleGarment).toHaveBeenLastCalledWith(mark, "feet", "spellcast");
+    expect(actor.readyFor("die")).toBe(false);
+    expect(actor.duration("die")).toBe(0);
+    expect(actor.render("die", 0, false)).toBe(false);
+    expect(hips.position.x).toBeCloseTo(6 + mark);
+    expect(load).toHaveBeenCalledTimes(1);
+  } finally {
+    actor.dispose();
+  }
+});
+
+it("blends gaits at matching footfalls and permits flight only while moving", async () => {
+  const { hips, model, options } = fixture();
+  const actor = await createFittedCombatMotion(options);
+  try {
+    expect(actor.strideLengths).toEqual(fittedStrideLengths.female);
+    actor.render("combat", 3.75);
+    expect(hips.position.x).toBeCloseTo(5.5);
+    actor.render("walk", 2.5, true, {
+      gait: "jog",
+      blend: { gait: "sprint", weight: 0.25 },
+    });
+    const run = 3.5 + fittedStridePhase.jog;
+    const sprint = 4.5 + fittedStridePhase.sprint;
+    expect(hips.position.x).toBeCloseTo(run * 0.75 + sprint * 0.25);
+    expect(model.sampleGarment).toHaveBeenLastCalledWith(0.5, "stride", "walk");
+    actor.render("walk", 0);
+    expect(hips.position.x).toBeCloseTo(2 + fittedStridePhase.walk);
+    actor.render("idle", 1);
+    expect(hips.position.x).toBeCloseTo(1.5);
+    expect(model.sampleGarment).toHaveBeenLastCalledWith(0.5, "feet", "idle");
+  } finally {
+    actor.dispose();
+  }
+});
+
+it("releases a single fitted actor on cancellation or incomplete motion data", async () => {
+  const { model, controller, options } = fixture();
+  const actor = await createFittedCombatMotion(options);
+  new Group().add(actor.root);
+  controller.abort();
+  expect(actor.root.parent).toBeNull();
+  expect(actor.readyFor("combat")).toBe(false);
+  expect(actor.render("spellcast", 0)).toBe(false);
+  actor.dispose();
+  expect(model.dispose).toHaveBeenCalledTimes(1);
+  model.animations = model.animations.filter(({ name }) => name !== "Hurt");
+  await expect(
+    createFittedCombatMotion({ ...options, signal: new AbortController().signal }),
+  ).rejects.toThrow("Missing fitted motion Hurt");
+  expect(model.dispose).toHaveBeenCalledTimes(2);
+});
+
+it("fetches only planned one-shots, pins jab contact and holds the last fall key on a seek", async () => {
+  const { options, hips, model, load } = fixture();
+  const actor = await createFittedCombatMotion({
+    ...options,
+    cues: new Set(["punch", "die"]),
+  });
+  try {
+    expect(load.mock.calls[0]?.[0].actionClips).toEqual([
+      actions.female,
+      punches.female,
+      falls.female,
+    ]);
+    expect(actor.readyFor("block")).toBe(false);
+    expect(actor.contact("punch")).toBeCloseTo(14 / 32);
+    actor.render("punch", 14 / 30, false);
+    expect(hips.position.x).toBeCloseTo(8 + 14 / 32);
+    expect(model.scene.position.x).toBeCloseTo(0);
+    expect(model.scene.rotation.y).toBeCloseTo(0);
+    expect(actor.duration("die")).toBeCloseTo(3.22);
+    actor.render("die", 0.22, false);
+    expect(hips.position.x).toBeCloseTo(10);
+    actor.render("die", 3.22, false);
+    expect(hips.position.x).toBeCloseTo(11);
+    actor.render("die", 90);
+    expect(hips.position.x).toBeCloseTo(11);
+    actor.finishPoseBlend();
+    expect(model.sampleGarment).toHaveBeenLastCalledWith(1, "fall", "die");
+    actor.render("die", 1.72, false);
+    expect(hips.position.x).toBeCloseTo(10.5);
+    actor.render("combat", 0);
+    expect(model.sampleGarment).toHaveBeenLastCalledWith(0, "feet", "combat");
+  } finally {
+    actor.dispose();
+  }
+});
+it("keeps the jab continuous across the guard loop at every detail", async () => {
+  const { options } = fixture();
+  const m = await createFittedCombatMotion({ ...options, cues: new Set(["block"]) });
+  try {
+    expect(m.readyFor("block")).toBe(true);
+    expect(m.readyFor("punch")).toBe(false);
+    const cycle = m.duration("combat");
+    for (const far of [false, true]) {
+      const start = m.guardDistance("male", 0, "jab", far);
+      expect(start).toBeCloseTo(1.495, 4);
+      expect(m.guardDistance("male", cycle - 0.0001, "jab", far)).toBeCloseTo(start, 3);
+      expect(m.guardDistance("male", (cycle * 47) / 48, "jab", far)).toBeCloseTo(
+        1.5045,
+        4,
+      );
+    }
+    for (const far of [false, true]) {
+      const start = m.guardDistance("male", 0, "punch", far);
+      expect(start).toBeCloseTo(0.961, 4);
+      expect(m.guardDistance("male", cycle - 0.0001, "punch", far)).toBeCloseTo(
+        start,
+        3,
+      );
+      expect(m.guardDistance("male", cycle / 3, "punch", far)).toBeCloseTo(1.03, 4);
+    }
+  } finally {
+    m.dispose();
+  }
+});
+it("meets the raised mirror without moving the lower punch or crossing the bracer", async () => {
+  const { options } = fixture();
+  const mirror = {
+    socket: "LeftForeArm",
+    profile: "weapon-f08fab6aa1",
+    color: "silver",
+    secondary: "gray",
+    grip: "brown",
+    trim: "gold",
+  } as const;
+  const m = await createFittedCombatMotion({
+    ...options,
+    look: { ...options.look, parts: ["shirt", "armarmour"], attachments: [mirror] },
+  });
+  try {
+    const cycle = m.duration("combat");
+    for (const far of [false, true]) {
+      expect(m.guardDistance("male", cycle / 3, "jab", far)).toBeCloseTo(1.48, 4);
+      expect(m.guardDistance("female", cycle / 3, "jab", far)).toBeCloseTo(1.416, 4);
+      expect(m.guardDistance("male", cycle / 3, "punch", far)).toBeCloseTo(1.03, 4);
+      expect(m.guardDistance("female", cycle / 3, "punch", far)).toBeCloseTo(0.93, 4);
+      expect(m.guardDistance("male", 2 * cycle, "jab", far)).toBeCloseTo(1.539, 4);
+    }
+    expect(m.guardDistance("female", 0, "jab", false)).toBeCloseTo(1.505, 4);
+    expect(m.guardDistance("female", 0, "jab", true)).toBeCloseTo(1.508, 4);
+  } finally {
+    m.dispose();
+  }
+});
+it("extends the jab spacing only at the distant bracer", async () => {
+  const { options } = fixture();
+  const m = await createFittedCombatMotion({
+    ...options,
+    look: { ...options.look, parts: ["shirt", "pants", "boots", "armarmour"] },
+  });
+  try {
+    expect(m.guardDistance("male", 0, "jab", false)).toBeCloseTo(1.495, 4);
+    expect(m.guardDistance("male", 0, "jab", true)).toBeCloseTo(1.525, 4);
+    expect(m.guardDistance("female", 0, "jab", false)).toBeCloseTo(1.505, 4);
+    expect(m.guardDistance("female", 0, "jab", true)).toBeCloseTo(1.508, 4);
+    expect(m.guardDistance("male", 0, "punch", false)).toBeCloseTo(0.961, 4);
+    expect(m.guardDistance("male", 0, "punch", true)).toBeCloseTo(0.961, 4);
+  } finally {
+    m.dispose();
+  }
+});
+it("requires the measured equipment and body layout before sampling a fall", () => {
+  const starter = {
+    body: "male" as const,
+    parts: ["shirt", "pants", "sandals"] as const,
+    hair: null,
+  };
+  expect(fittedPortraitClip("die", [], starter)).toBe("Die");
+  const kunai = {
+    color: "gray",
+    socket: "Hips",
+    profile: "weapon-c8b41947d7",
+  } as const;
+  const equipped = {
+    ...starter,
+    parts: [...starter.parts, "legarmour", "gloves"],
+    attachments: [kunai],
+  } as const;
+  expect(fitsCombatOutfit(equipped, "throw")).toBe(true);
+  const boots = { ...equipped, parts: ["shirt", "pants", "boots", "belt"] } as const;
+  expect(fitsCombatOutfit(boots, "throw")).toBe(true);
+  for (const chest of ["kitsune-armor", "plate"] as const) {
+    const armor = {
+      ...equipped,
+      parts: [chest, "pants", "legarmour", "armarmour", "beads", "footarmour", "belt"],
+      attachments: [
+        kunai,
+        { socket: "Head", profile: "mask", color: "black", secondary: "white" },
+      ],
+    } as const;
+    expect(fitsCombatOutfit(armor, "throw")).toBe(true);
+    expect(
+      fitsCombatOutfit({
+        ...armor,
+        attachments: [
+          ...armor.attachments,
+          { socket: "Head", profile: "beard-full", color: "black" },
+        ],
+      }),
+    ).toBe(false);
+    expect(fittedPortraitClip("die", armor.attachments, armor)).toBe("Die");
+    expect(fitsCombatOutfit({ ...armor, parts: [...armor.parts, "boots"] })).toBe(
+      false,
+    );
+    expect(fitsCombatOutfit({ ...armor, parts: [...armor.parts, "shirt"] })).toBe(
+      false,
+    );
+  }
+  expect(
+    fittedPortraitClip("die", [kunai], {
+      ...boots,
+      parts: [...boots.parts, "armarmour"],
+    }),
+  ).toBe("Die");
+  expect(fitsCombatOutfit({ ...boots, parts: [...boots.parts, "sandals"] })).toBe(
+    false,
+  );
+  expect(fittedPortraitClip("die", equipped.attachments, equipped)).toBe("Die");
+  expect(fittedPortraitClip("die", [kunai, kunai], equipped)).toBeUndefined();
+  expect(
+    fittedPortraitClip("die", [{ ...kunai, socket: "RightHand" }], equipped),
+  ).toBeUndefined();
+  expect(fittedPortraitClip("die", [])).toBeUndefined();
+  expect(
+    fittedPortraitClip("die", [], { ...starter, parts: ["shirt"] }),
+  ).toBeUndefined();
+  expect(
+    fittedPortraitClip(
+      "die",
+      [{ socket: "RightHand", profile: "sword", color: "black" }],
+      starter,
+    ),
+  ).toBeUndefined();
+});
+
+it("keeps the throwing grip on the moving fingers, then restores the belt on seek", async () => {
+  const { model, hips, options } = fixture();
+  const bone = (parent: Bone, name: string, x: number, y: number) => {
+    const part = new Bone();
+    parent.add(part);
+    part.name = name;
+    part.position.set(x, y, 0);
+    model.skeleton.bones.push(part);
+    return part;
+  };
+  const hand = bone(hips, "RightHand", 0, 0);
+  const index = bone(hand, "RightHandIndex1", 0.01, 0);
+  const middle = bone(hand, "RightHandMiddle1", -0.01, 0);
+  bone(index, "RightHandIndex2", 0, -0.025);
+  bone(middle, "RightHandMiddle2", 0, -0.025);
+  const star = new Group();
+  star.name = "Shuriken";
+  hips.add(star);
+  model.animations.push(new AnimationClip("StarThrow", 2.3, []));
+  const actor = await createFittedCombatMotion({
+    ...options,
+    cues: new Set(["throw"]),
+  });
+  try {
+    expect(actor.contact("throw")! * actor.duration("throw")).toBeCloseTo(0.775);
+    actor.render("throw", 0.6, false);
+    expect(star.parent).toBe(hand);
+    const grip = star.position.clone();
+    index.rotation.x = 0.4;
+    actor.finishPoseBlend();
+    expect(star.position.distanceTo(grip)).toBeGreaterThan(0.001);
+    actor.render("throw", 0.775, false);
+    expect(star.visible).toBe(false);
+    actor.setStarEquipped?.(false);
+    actor.render("combat", 0);
+    expect(star.parent).toBe(hips);
+    expect(star.visible).toBe(false);
+    actor.setStarEquipped?.(true);
+    actor.render("combat", 0);
+    expect(star.visible).toBe(true);
+    star.removeFromParent();
+    const replacement = star.clone();
+    hips.add(replacement);
+    actor.render("throw", 0.4, false);
+    expect(replacement.parent).toBe(hand);
+    expect(replacement.visible).toBe(true);
+  } finally {
+    actor.dispose();
+  }
+});
+
+for (const [body, profile, cue, contactFrame, separation] of [
+  ["male", "sword", "slash", 70, 1.26],
+  ["female", "sword", "slash", 68, 1.115],
+  ["male", "dagger", "slash", 82, 1.18],
+  ["female", "dagger", "thrust", 82, 1.034],
+  ["female", "dagger", "slash", 82, 1.034],
+] as const) {
+  it(`keeps the ${body} ${profile} grip through guard, ${cue} and replay seeks`, async () => {
+    const { model, load, options, hips } = fixture();
+    const sword = profile === "sword";
+    const strike = new AnimationClip(sword ? "Slash" : "Thrust", 2, [
+      new NumberKeyframeTrack("Hips.position[x]", [0, 2], [11, 12]),
+    ]);
+    model.animations.push(strike);
+    const fingers: Bone[] = [];
+    for (const digit of ["Index", "Middle", "Ring", "Pinky", "Thumb"]) {
+      for (let joint = 1; joint <= 3; joint++) {
+        const finger = new Bone();
+        finger.name = `RightHand${digit}${joint}`;
+        model.scene.add(finger);
+        fingers.push(finger);
+        for (const clip of model.animations) {
+          clip.tracks.push(
+            new QuaternionKeyframeTrack(
+              `${finger.name}.quaternion`,
+              [0],
+              clip === strike ? [0.6, 0, 0, 0.8] : [0, 0, 0, 1],
+            ),
+          );
+        }
+      }
+    }
+    const primary = {
+      socket: "RightStow",
+      profile,
+      color: "red",
+    } as const;
+    const belt = { socket: "Hips", profile: "shuriken", color: "black" } as const;
+    const hand = new Bone();
+    hand.name = "RightHand";
+    hand.position.y = 0.6;
+    hips.add(hand);
+    model.skeleton.bones.push(hand);
+    const weapon = new Mesh();
+    weapon.name = sword ? "Sword" : "Dagger";
+    weapon.geometry.setAttribute(
+      "position",
+      new Float32BufferAttribute([0, 0, 0.01, 0, 0, -0.01], 3),
+    );
+    weapon.position.set(0.01, 0.02, 0.03);
+    hand.add(weapon);
+    const grip = weapon.position.clone();
+    const fallsOver = body === "male";
+    const cues = new Set<"slash" | "thrust" | "hurt" | "die">([cue]);
+    if (fallsOver) cues.add("die");
+    const recoil = !sword && cue === "slash";
+    if (recoil) cues.add("hurt");
+    if (body === "female" && !sword && cue === "slash") cues.add("thrust");
+    const actor = await createFittedCombatMotion({
+      ...options,
+      look: { ...options.look, body, attachments: [primary, belt] },
+      cues,
+    });
+    try {
+      const prepared = load.mock.calls[0]?.[0];
+      expect(prepared?.actionClips).toEqual([
+        actions[body],
+        blades[body],
+        ...(recoil || fallsOver ? [falls[body]] : []),
+      ]);
+      expect(prepared?.attachments).toEqual([
+        { ...primary, socket: "RightHand" },
+        belt,
+      ]);
+      expect(primary.socket).toBe("RightStow");
+      expect(actor.readyFor("spellcast")).toBe(false);
+      expect(actor.readyFor("hurt")).toBe(sword || recoil);
+      if (recoil) {
+        expect(actor.duration("hurt")).toBeCloseTo(0.62);
+        expect(actor.readyFor("die")).toBe(fallsOver);
+        for (const t of [0.27, 0.62, 0.22]) {
+          actor.render("hurt", t, false);
+          expect(hips.position.x).toBeCloseTo(10 + Math.min(t, 0.32) / 3);
+          for (const finger of fingers) expect(finger.quaternion.x).toBeCloseTo(0.6);
+        }
+      }
+      expect(actor.bladeDistance?.()).toBe(separation);
+      expect(actor.readyFor("thrust")).toBe(cues.has("thrust"));
+      expect(actor.readyFor("slash")).toBe(cues.has("slash"));
+      if (cues.has("slash") && cues.has("thrust"))
+        expect(actor.contact("thrust")).toBe(actor.contact("slash"));
+      const impact = actor.duration(cue) * actor.contact(cue)!;
+      expect(impact).toBeCloseTo(contactFrame / 120, 6);
+      for (const pose of ["combat", cue, "walk", "combat", cue] as const) {
+        expect(actor.render(pose, pose === cue ? impact : 0, pose !== cue)).toBe(true);
+        if (pose === cue) expect(hips.position.x).toBeCloseTo(11 + impact / 2);
+        for (const finger of fingers) expect(finger.quaternion.x).toBeCloseTo(0.6);
+      }
+      if (fallsOver) {
+        actor.root.position.set(-2, 4, 5);
+        actor.root.rotation.y = Math.PI / 3;
+        const land = (t: number) => {
+          actor.render("die", t, false);
+          actor.finishPoseBlend?.();
+          actor.root.updateMatrixWorld(true);
+          return weapon.matrixWorld.clone();
+        };
+        const end = land(actor.duration("die"));
+        expect(end.elements[13]).toBeCloseTo(4 + 0.01 * model.scene.scale.y);
+        for (const finger of fingers) expect(finger.quaternion.x).toBeCloseTo(0);
+        const midair = land(0.36);
+        expect(midair.elements[13]).toBeGreaterThan(end.elements[13] + 0.5);
+        expect(land(1.5).elements[12]).toBeCloseTo(end.elements[12]);
+        actor.render("combat", 0);
+        expect(weapon.position.distanceTo(grip)).toBeLessThan(1e-6);
+        for (const finger of fingers) expect(finger.quaternion.x).toBeCloseTo(0.6);
+        expect(land(0.36).elements).toEqual(midair.elements);
+      }
+      const guard = model.animations.find((clip) => clip.name === "CastIdle");
+      expect(guard?.tracks[1]?.values[0]).toBe(0);
+      expect(load).toHaveBeenCalledTimes(1);
+    } finally {
+      actor.dispose();
+    }
+  });
+}
+
+it("rejects a mismatched blade or an incompatible action before loading a model", async () => {
+  const { options, load } = fixture();
+  const dagger = { socket: "RightStow", profile: "dagger", color: "silver" } as const;
+  const sword = { ...dagger, profile: "sword" } as const;
+  for (const [primary, cue] of [
+    [sword, "thrust"],
+    [dagger, "block"],
+    [dagger, "throw"],
+    [sword, "spellcast"],
+  ] as const) {
+    await expect(
+      createFittedCombatMotion({
+        ...options,
+        look: { ...options.look, attachments: [primary] },
+        cues: new Set(["slash", cue]),
+      }),
+    ).rejects.toThrow("Incompatible blade motion");
+  }
+  expect(load).not.toHaveBeenCalled();
+});

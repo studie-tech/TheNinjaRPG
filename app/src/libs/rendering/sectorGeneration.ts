@@ -10,6 +10,7 @@ import {
 } from "@/libs/rendering/sectorSprites";
 import { type HexTerrainData, sectorFieldCell } from "@/libs/rendering/terrainData";
 import {
+  applyTerrainField,
   createTerrainField,
   liftSpritesToTerrain,
   objectFootprints,
@@ -19,6 +20,7 @@ import {
   waterSampleKey,
 } from "@/libs/rendering/terrainElevation";
 import { planVillageLandscape } from "@/libs/rendering/villageLandscape";
+import { hasWorldWaterDepth } from "@/libs/rendering/worldArt";
 import type { DecorationAsset } from "@/libs/sector-map/decorations";
 import { buildWindowNav, type WindowNav } from "@/libs/sector-map/navigation";
 import { prepareSectorGrid } from "@/libs/sector-map/sector-grid";
@@ -40,6 +42,14 @@ export const createSectorGeneration = () => {
   /** Field grids of the latest window; a crossing keeps those of the sectors it retains. */
   let fieldGrids = new Map<number, { sourceKey: string; grid: Grid<TerrainHex> }>();
 
+  const sectorSource = (request: SectorTileRequest) => {
+    const state = windows.get(request.window);
+    const entry = state?.entries.get(request.sector);
+    if (!state || !entry)
+      throw new Error(`Sector ${request.sector} is not part of the requested window`);
+    return { state, entry };
+  };
+
   const sectorBuild = (
     state: GenerationWindow,
     entry: WindowSourceEntry,
@@ -48,16 +58,7 @@ export const createSectorGeneration = () => {
     const { source } = entry;
     const { library, lightLayout } = state.request;
     const prng = alea(source.sector + 1);
-    const { grid, villageWallPlan: wall } = prepareSectorGrid(
-      state.request.logicalWidth,
-      prng,
-      source.globalTileType,
-      source.structures,
-      source.map,
-      library.terrains,
-      source.villageType,
-      state.wallPlans.get(source.sector) ?? null,
-    );
+    const { grid, villageWallPlan: wall } = prepareSourceGrid(state, source, prng);
     const roads = planVillageLandscape(grid, source.structures, wall);
     const descriptions = sectorSpriteDescriptions({
       map: source.map,
@@ -117,16 +118,33 @@ export const createSectorGeneration = () => {
       }
       return state.results;
     },
+    /** 3D scenes build their own meshes and scenery and need only the window's tile values. */
+    tiles: (request: SectorTileRequest): SectorTileResults => {
+      const { state, entry } = sectorSource(request);
+      const grid =
+        state.fieldGrids.get(request.sector)?.grid ??
+        prepareSourceGrid(state, entry.source).grid;
+      const field = sectorField(state, entry, grid);
+      // An unaligned sector needs the full builder's local water field.
+      if (!field && !state.request.lightLayout)
+        return sectorBuild(state, entry, entry.sourceKey).tiles;
+      // Grids can be shared across windows. Recompute all window-dependent values
+      // before snapshotting them into independent arrays, even on a return crossing.
+      if (field)
+        applyTerrainField(grid, field, (tile) => hasWorldWaterDepth(tile.spec));
+      for (const tile of grid) {
+        tile.asset = tile.spec?.key;
+        if (!field) tile.frozen = false;
+      }
+      return recordSectorTiles(grid);
+    },
     /**
      * A sector's terrain data and the tile values it derives. Scenery descriptions are
      * generated too unless `edgeOnly` asks for new terrain under scenery that is still
      * current, which only the sector's own terraces and sources decide.
      */
     sector: (request: SectorRequest): SectorGenerationResult => {
-      const state = windows.get(request.window);
-      const entry = state?.entries.get(request.sector);
-      if (!state || !entry)
-        throw new Error(`Sector ${request.sector} is not part of the requested window`);
+      const { state, entry } = sectorSource(request);
       const build = builds.get(request.sector);
       const field = state.field && sectorField(state, entry, build?.grid);
       if (
@@ -183,6 +201,11 @@ export const createSectorWorkerHandler = () => {
         const result = generation.window({ ...request, library, entries });
         return { reply: { id: message.id, result }, transfer: [] };
       }
+      if (message.type === "tiles")
+        return {
+          reply: { id: message.id, result: generation.tiles(message.request) },
+          transfer: [],
+        };
       const result = generation.sector(message.request);
       return {
         reply: { id: message.id, result },
@@ -243,6 +266,22 @@ export const sectorResultTransfers = (result: SectorGenerationResult) => {
   return [...buffers];
 };
 
+const prepareSourceGrid = (
+  state: GenerationWindow,
+  source: SectorSource,
+  prng = alea(source.sector + 1),
+) =>
+  prepareSectorGrid(
+    state.request.logicalWidth,
+    prng,
+    source.globalTileType,
+    source.structures,
+    source.map,
+    state.request.library.terrains,
+    source.villageType,
+    state.wallPlans.get(source.sector) ?? null,
+  );
+
 const createGenerationWindow = (
   request: WindowRequest,
   previous: GenerationWindow["fieldGrids"],
@@ -273,16 +312,7 @@ const createGenerationWindow = (
     const grid =
       retained?.sourceKey === entry.sourceKey
         ? retained.grid
-        : prepareSectorGrid(
-            request.logicalWidth,
-            alea(source.sector + 1),
-            source.globalTileType,
-            source.structures,
-            source.map,
-            request.library.terrains,
-            source.villageType,
-            wallPlans.get(source.sector) ?? null,
-          ).grid;
+        : prepareSourceGrid(state, source).grid;
     state.fieldGrids.set(source.sector, { sourceKey: entry.sourceKey, grid });
     const footprints = objectFootprints(grid, source.map.objects);
     for (const tile of grid) {
@@ -416,10 +446,13 @@ export type WindowRequest = {
 /** The globe climate field (`globeClimate.ts`) for the map's protected land sectors. */
 export type GlobeClimateRequest = { protectedSectors: number[] };
 
-export type SectorRequest = {
+export type SectorTileRequest = {
   /** Key of the window request whose field the sector's terrain stands on. */
   window: string;
   sector: number;
+};
+
+export type SectorRequest = SectorTileRequest & {
   /** The sector's sources and own terraces: what its scenery depends on. */
   artKey: string;
   edgeOnly: boolean;
@@ -453,13 +486,18 @@ export type WorkerWindowRequest = Omit<WindowRequest, "library" | "entries" | "n
 
 export type SectorWorkerRequest =
   | { id: number; type: "window"; request: WorkerWindowRequest }
+  | { id: number; type: "tiles"; request: SectorTileRequest }
   | { id: number; type: "sector"; request: SectorRequest }
   | { id: number; type: "globe"; request: GlobeClimateRequest };
 
 export type SectorWorkerReply =
   | {
       id: number;
-      result: Map<number, TerrainResultKey> | SectorGenerationResult | Uint8Array;
+      result:
+        | Map<number, TerrainResultKey>
+        | SectorGenerationResult
+        | SectorTileResults
+        | Uint8Array;
     }
   | { id: number; error: { message: string; stack?: string } };
 

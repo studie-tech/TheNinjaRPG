@@ -10,12 +10,14 @@ import {
   Mesh,
   MeshBasicMaterial,
   type Object3D,
+  Vector3,
 } from "three";
 import {
   IMG_AVATAR_DEFAULT,
   IMG_SECTOR_VS_ICON,
   SECTOR_WALK_STEP_MS,
 } from "@/drizzle/constants";
+import { anonymousSpriteAppearance } from "@/libs/characterSprites/anonymous";
 import {
   type WanderConfig,
   type WanderLeg,
@@ -24,6 +26,7 @@ import {
   wanderProgress,
   wanderSpots,
 } from "@/libs/overworldWander";
+import { AMBIENT_FRAME_RATE } from "@/libs/rendering/frameLoop";
 import { reportRendererFailure } from "@/libs/rendering/telemetry";
 import {
   type TravelActorHit,
@@ -39,11 +42,13 @@ import { characterModelYaw } from "@/libs/rendering/world3d/characterAnimation";
 import { characterModelDetail } from "@/libs/rendering/world3d/characterDetail";
 import { createCharacterModelMotion } from "@/libs/rendering/world3d/characterMotion";
 import { createCharacterOcclusion } from "@/libs/rendering/world3d/characterOcclusion";
+import { characterRig, hasFittedBody } from "@/libs/rendering/world3d/characterRig";
 import {
   characterWalkCycles,
   createTravelPose,
   createTravelSteering,
   createTravelTurn,
+  type StrideLengths,
   type TravelStride,
   travelStride,
 } from "@/libs/rendering/world3d/characterWalk";
@@ -59,16 +64,27 @@ import {
   type SectorFooting,
 } from "@/libs/sector-map/footing";
 import type { NormalizedSectorMap } from "@/libs/sector-map/types";
+import type { SectorUser } from "@/libs/sector-map/world-types";
 import { npcWalkPose } from "@/libs/storyScene";
 import { villageDutyPursuitPosition } from "@/libs/villageDuty";
 import { canonicalJson } from "@/utils/canonicalJson";
 import type { CharacterModelDetail } from "@/validators/characterModel";
 
+// ANBU keep their interaction permissions even when the viewer sees only their uniform.
+const anbuUniform = canonicalJson(anonymousSpriteAppearance(true));
+
 /** Retain independently posed 3D actors through presence and movement updates; only appearance edits rebuild geometry. */
 export const createWorldTravelActors = (options: {
   sources?: CharacterModelSources;
   signal: AbortSignal;
-  pixelsPerMetre?: (point: { x: number; y: number; z: number }) => number;
+  footContacts?: () => boolean;
+  modelCeiling?: () => CharacterModelDetail;
+  zoomingOut?: () => boolean;
+  approachPixelsPerMetre?: (point: { x: number; y: number; z: number }) => number;
+  pixelsPerMetre?: (
+    point: { x: number; y: number; z: number },
+    upright: boolean,
+  ) => number;
   turnTarget?: () => number | undefined;
   footing?: (id: string) => SectorFooting | undefined;
   blocked?: (from: SectorFooting, to: Footing) => boolean;
@@ -86,7 +102,11 @@ export const createWorldTravelActors = (options: {
 }) => {
   options.signal.throwIfAborted();
   const container = new Group();
+  // Placements use world coordinates. A fixed parent avoids forcing every
+  // held pose to recompute its joint transforms on camera-only frames.
+  container.matrixAutoUpdate = false;
   const records = new Map<string, Actor>();
+  const rig = characterRig();
   const contacts = createGroundContacts(container);
   const geometry = new BoxGeometry(0.65, 1.9, 0.65);
   const material = new MeshBasicMaterial({ visible: false });
@@ -95,7 +115,7 @@ export const createWorldTravelActors = (options: {
   const cancelLoad = (record: Actor) => {
     record.retry?.cancel();
     record.retry = undefined;
-    record.pending?.abort();
+    record.pending?.controller.abort();
     record.pending = undefined;
   };
   const clearVisual = (record: Actor) => {
@@ -104,11 +124,13 @@ export const createWorldTravelActors = (options: {
     if (record.model) {
       record.model.dispose();
       record.pose = createTravelPose();
+      record.poseFrame = undefined;
       record.turn = createTravelTurn();
       record.steering = undefined;
     }
     record.fallback?.dispose();
     record.model = undefined;
+    record.toes = undefined;
     record.fallback = undefined;
     record.modelSignature = undefined;
   };
@@ -132,9 +154,10 @@ export const createWorldTravelActors = (options: {
     options.signal.removeEventListener("abort", dispose);
   };
   options.signal.addEventListener("abort", dispose, { once: true });
-  const load = async (record: Actor) => {
+  const load = async (record: Actor, height: number) => {
     const controller = new AbortController();
-    record.pending = controller;
+    const pending: NonNullable<Actor["pending"]> = { controller };
+    record.pending = pending;
     const { signal } = controller;
     const user = record.placement.user;
     const portrait = user ? travelAvatar(user) : IMG_AVATAR_DEFAULT;
@@ -149,18 +172,57 @@ export const createWorldTravelActors = (options: {
       record.root.add(fallback.sprite);
       options.invalidate();
     };
+    const invalidate = () => {
+      // A decoded mesh or clip must bind on the very next presentation.
+      record.poseFrame = undefined;
+      options.invalidate();
+    };
     let triedPortrait = false;
     try {
       const appearance = user && resolveWorldActorAppearance(user);
       if (appearance) {
-        const model = await createCharacterModelMotion({
+        pending.detail = record.detail;
+        let model: TravelActorModel | undefined;
+        if (
+          rig &&
+          (rig === "field"
+            ? hasFittedBody(appearance)
+            : user?.userId === snapshot?.viewer?.userId) &&
+          !user?.isMasked
+        ) {
+          try {
+            const { createTravelRig } = await import(
+              "@/libs/rendering/world3d/travelRig"
+            );
+            const look =
+              rig === "field"
+                ? await (
+                    await import("@/libs/rendering/world3d/fittedAppearance")
+                  ).readFittedAppearance(appearance, signal, options.sources)
+                : {};
+            if (look)
+              model = await createTravelRig(rig, signal, {
+                ...look,
+                detail: pending.detail,
+                height,
+                invalidate,
+                onError: (error) =>
+                  reportRendererFailure(error, { surface: "travel", phase: "init" }),
+              });
+          } catch (error) {
+            if (signal.aborted) return;
+            reportRendererFailure(error, { surface: "travel", phase: "init" });
+          }
+        }
+        model ??= await createCharacterModelMotion({
           appearance,
+          height,
           travel: true,
           animation: "idle",
-          detail: record.detail,
+          detail: pending.detail,
           signal,
           sources: options.sources,
-          invalidate: options.invalidate,
+          invalidate,
           onError: (error) =>
             reportRendererFailure(error, { surface: "travel", phase: "init" }),
         });
@@ -188,6 +250,7 @@ export const createWorldTravelActors = (options: {
       await showImage(image);
     } catch (error) {
       if (signal.aborted) return;
+      pending.detail = undefined;
       reportRendererFailure(error, { surface: "travel", phase: "init" });
       // Keep the substitute while a model or objective marker is retried.
       if (!triedPortrait && !record.fallback && !record.model) {
@@ -200,13 +263,28 @@ export const createWorldTravelActors = (options: {
       }
       if (!signal.aborted) record.retry = scheduleActorRetry(options.invalidate);
     } finally {
-      if (record.pending === controller) record.pending = undefined;
+      if (record.pending === pending) record.pending = undefined;
     }
   };
   return {
     container,
     dispose,
     records,
+    /** A resting reduced-motion scene only needs a new frame at a patrol step. */
+    patrolChanged: (clock: number) => {
+      for (const { placement, roam } of records.values()) {
+        const wander = placement.user?.npcWander;
+        if (!wander || !roam?.leg) continue;
+        const pursuit =
+          wander.pursuit && villageDutyPursuitPosition(wander.pursuit, clock);
+        const { cycle, into } = wanderClock(roam.config, clock);
+        if (!pursuit && cycle !== roam.cycle) return true;
+        const progress = pursuit?.progress ?? wanderProgress(roam.leg, into);
+        const path = pursuit ?? roam.leg;
+        if (roam.snapped !== (progress < 0.5 ? path.from : path.to)) return true;
+      }
+      return false;
+    },
     /** Reconcile filtered identities and retain stable scatter offsets while geometry is loading. */
     sync: (next: TravelActorsSnapshot & { thirdPerson?: boolean }) => {
       if (disposed) return;
@@ -225,6 +303,7 @@ export const createWorldTravelActors = (options: {
         const scale = Math.max(0.25, Math.min(4, placement.user?.npcScale ?? 1));
         const appearance =
           placement.user && resolveWorldActorAppearance(placement.user);
+        const upright = !!appearance && hasFittedBody(appearance);
         const signature = canonicalJson([
           appearance,
           placement.user?.userId,
@@ -245,13 +324,15 @@ export const createWorldTravelActors = (options: {
               appearance &&
               placement.user &&
               !placement.user.isMasked &&
-              record.placement.user?.userId === placement.user.userId))
+              record.placement.user?.userId === placement.user.userId &&
+              canonicalJson(appearance) !== anbuUniform))
         ) {
           if (record.signature !== signature) {
             cancelLoad(record);
             record.signature = signature;
           }
           record.placement = placement;
+          record.upright = upright;
           record.root.scale.setScalar(scale);
           continue;
         }
@@ -266,6 +347,7 @@ export const createWorldTravelActors = (options: {
           proxy,
           placement,
           signature,
+          upright,
           moving: false,
           gait: 0,
           speed: 0,
@@ -277,6 +359,7 @@ export const createWorldTravelActors = (options: {
           yaw: 0,
           turnAt: performance.now() + 3000 + Math.random() * 4000,
         };
+        configureActorTransforms(record);
         root.scale.setScalar(scale);
         records.set(placement.key, record);
         container.add(root);
@@ -291,8 +374,13 @@ export const createWorldTravelActors = (options: {
       clock = Date.now(),
     ) => {
       if (!snapshot) return false;
-      let moving = false;
-      contacts.begin(records.size);
+      let fullRate = false;
+      let dutyMap: NormalizedSectorMap | undefined,
+        fieldMap: NormalizedSectorMap | undefined,
+        group: Actor["roam"];
+      const ceiling = options.modelCeiling?.();
+      const showFeet = ceiling === "full" && options.footContacts?.();
+      contacts.begin(records.size + (showFeet ? 2 : 0));
       const viewer =
         snapshot.thirdPerson && snapshot.viewer
           ? options.footing?.(snapshot.viewer.userId)
@@ -401,26 +489,31 @@ export const createWorldTravelActors = (options: {
         record.precise = !!precise;
         const wander = user?.npcWander;
         if (wander) {
-          const map = options.map(!!user.isVillageDuty);
+          if (user.isVillageDuty) dutyMap ??= options.map(true);
+          else fieldMap ??= options.map(false);
+          const map = user.isVillageDuty ? dutyMap : fieldMap;
           if (map) {
-            if (record.roam?.map !== map || record.roam.wander !== wander) {
-              record.roam = {
-                map,
-                wander,
-                config: {
-                  ...wander,
-                  spots: wanderSpots(
-                    map,
-                    wander.anchor,
-                    wander.radius,
-                    wander.wildOnly,
-                    wander.villageOnly,
-                  ),
-                },
-                cycle: NaN,
+            // Group members share reachable tiles, but each walks its own leg.
+            // A live pursuit can change independently of the underlying route.
+            const config = matchingRoute(record.roam, map, wander) ??
+              matchingRoute(group, map, wander) ?? {
+                seed: wander.seed,
+                radius: wander.radius,
+                anchor: { ...wander.anchor },
+                wildOnly: wander.wildOnly,
+                villageOnly: wander.villageOnly,
+                spots: wanderSpots(
+                  map,
+                  wander.anchor,
+                  wander.radius,
+                  wander.wildOnly,
+                  wander.villageOnly,
+                ),
               };
-            }
+            if (!record.roam || record.roam.config !== config)
+              record.roam = { map, config, cycle: NaN };
             const roam = record.roam;
+            group = roam;
             const { cycle, into } = wanderClock(roam.config, clock);
             if (roam.cycle !== cycle) {
               roam.cycle = cycle;
@@ -429,12 +522,10 @@ export const createWorldTravelActors = (options: {
             const leg = roam.leg;
             const pursuit =
               wander.pursuit && villageDutyPursuitPosition(wander.pursuit, clock);
-            const from = pursuit
-              ? options.point(snapshot.sector, pursuit.from.x, pursuit.from.y)
-              : leg && options.point(snapshot.sector, leg.from.x, leg.from.y);
-            const to = pursuit
-              ? options.point(snapshot.sector, pursuit.to.x, pursuit.to.y)
-              : leg && options.point(snapshot.sector, leg.to.x, leg.to.y);
+            const path = pursuit ?? leg;
+            const from =
+              path && options.point(snapshot.sector, path.from.x, path.from.y);
+            const to = path && options.point(snapshot.sector, path.to.x, path.to.y);
             const via =
               !pursuit && leg?.via
                 ? options.point(snapshot.sector, leg.via.x, leg.via.y)
@@ -445,6 +536,8 @@ export const createWorldTravelActors = (options: {
                 ? wanderProgress(leg, into)
                 : 0;
             const progress = reducedMotion ? Math.round(walked) : walked;
+            if (reducedMotion && path)
+              roam.snapped = progress === 0 ? path.from : path.to;
             if (from && to) {
               const a = via ? Math.hypot(via.x - from.x, via.z - from.z) : 1;
               const b = via ? Math.hypot(to.x - via.x, to.z - via.z) : 0;
@@ -459,8 +552,9 @@ export const createWorldTravelActors = (options: {
               x = start.x + (end.x - start.x) * t;
               y = start.y + (end.y - start.y) * t;
               z = start.z + (end.z - start.z) * t;
-              walking = walked > 0 && walked < 1;
-              if (walking) record.yaw = Math.atan2(end.x - start.x, end.z - start.z);
+              const inTransit = walked > 0 && walked < 1;
+              walking = inTransit && !reducedMotion;
+              if (inTransit) record.yaw = Math.atan2(end.x - start.x, end.z - start.z);
               if (!pursuit && leg) {
                 const member = {
                   x: leg.fromOffset.x + (leg.toOffset.x - leg.fromOffset.x) * progress,
@@ -527,7 +621,7 @@ export const createWorldTravelActors = (options: {
             Math.hypot(x - previous.x, z - previous.z) < 0.6
           ) {
             y = MathUtils.damp(previous.y, y, 24, delta);
-            moving = true;
+            fullRate = true;
           }
         }
         const body = record.model?.humanBody;
@@ -562,6 +656,7 @@ export const createWorldTravelActors = (options: {
             delta,
             body,
             record.stride,
+            record.model?.strideLengths,
           );
         }
         record.root.position.set(x, y, z);
@@ -572,21 +667,39 @@ export const createWorldTravelActors = (options: {
         record.root.visible = near;
         if (retained) record.lastNear = now;
         if (!retained && now - record.lastNear > 5000) unload(record);
-        record.detail = characterModelDetail(
-          1.8 * record.root.scale.y * (options.pixelsPerMetre?.(centre) ?? Infinity),
-          record.detail,
-        );
-        if (
-          (own || near) &&
-          now >= (record.retry?.at ?? 0) &&
-          !record.pending &&
-          record.modelSignature !== record.signature &&
-          (!record.fallback || record.retry)
-        ) {
-          record.retry?.cancel();
-          record.retry = undefined;
-          void load(record);
+        if (!near) record.poseFrame = undefined;
+        const height =
+          1.8 *
+          record.root.scale.y *
+          (options.pixelsPerMetre?.(centre, record.upright) ?? Infinity);
+        record.detail = characterModelDetail(height, record.detail, ceiling);
+        const stale = record.pending?.detail && record.pending.detail !== record.detail;
+        if (own || near) {
+          const missing =
+            !record.pending &&
+            record.modelSignature !== record.signature &&
+            (!record.fallback || record.retry) &&
+            now >= (record.retry?.at ?? 0);
+          if (stale || missing) {
+            cancelLoad(record);
+            void load(record, height);
+          }
+        } else if (stale && !retained && now - record.lastNear > 250) {
+          // Allow a quick camera reversal. Beyond the retention margin a
+          // superseded size need not compete with visible actors for decodes.
+          cancelLoad(record);
         }
+        // Small patrols can share the scenery cadence. Only use their projected
+        // size here, since a nearby guard may also have a low-detail mesh.
+        const ambient =
+          !reducedMotion &&
+          !own &&
+          (user?.isNpc || user?.isVillageDuty) &&
+          !script &&
+          !step &&
+          !wander?.pursuit &&
+          height > 0 &&
+          height <= 32;
         record.steering?.restore();
         if (controlled && near) {
           record.steering ??= createTravelSteering();
@@ -598,58 +711,107 @@ export const createWorldTravelActors = (options: {
             reducedMotion || !near || !!record.steering,
           );
           record.steering = undefined;
-          moving ||= turning;
+          fullRate ||= turning && !ambient;
         }
         if (record.occlusion) record.occlusion.container.visible = own && near;
         if (near && record.model) {
           const model = record.model;
           contacts.add(x, y, z, record.root.scale.y);
-          model.setDetail(record.detail);
-          const blending = record.pose(
-            model.root,
-            walking,
-            now,
-            reducedMotion,
-            () =>
-              walking
-                ? model.render(
-                    "walk",
-                    reducedMotion ? 0 : record.gait * model.duration("walk"),
-                    true,
-                    record.stride,
-                  )
-                : model.render(
-                    "idle",
-                    reducedMotion
-                      ? 0
-                      : now / 1000 + record.idlePhase * model.duration("idle"),
-                  ),
-            // Show a full stride pose before a short player edge ends.
-            step && walking && !script && !wander
-              ? SECTOR_WALK_STEP_MS / 2
-              : controlled
-                ? walking
-                  ? 115
-                  : 170
-                : undefined,
-          );
+          // Hold a sharper outfit while zooming out. On approach, start the
+          // final upgrade early if the actor will fill enough of the screen.
+          if (record.detail !== "medium" || ceiling !== "full") {
+            model.setDetail(record.detail, height);
+          } else if (!options.zoomingOut?.()) {
+            const density = options.approachPixelsPerMetre?.(centre) ?? 0;
+            const requestedHeight = Math.max(
+              height,
+              1.8 * record.root.scale.y * density,
+            );
+            model.setDetail(characterModelDetail(requestedHeight, "medium"), height);
+          }
+          // Spread distant samples across frames. Keep root motion, gait, turns,
+          // contacts and hit volumes on the scene clock regardless of pose rate.
+          const frame =
+            !own &&
+            !reducedMotion &&
+            record.detail === "distant" &&
+            characterModelDetail(height, record.detail) === "distant"
+              ? Math.floor(
+                  (now * AMBIENT_FRAME_RATE) / (walking ? 1000 : 2000) +
+                    record.idlePhase,
+                )
+              : undefined;
+          if (
+            frame === undefined ||
+            frame !== record.poseFrame ||
+            walking !== record.moving
+          ) {
+            record.poseFrame = frame;
+            record.idleWorld = undefined;
+            const blending = record.pose(
+              model.root,
+              walking,
+              now,
+              reducedMotion,
+              () =>
+                walking
+                  ? model.render(
+                      "walk",
+                      reducedMotion ? 0 : record.gait * model.duration("walk"),
+                      true,
+                      record.stride,
+                    )
+                  : model.render(
+                      "idle",
+                      reducedMotion
+                        ? 0
+                        : now / 1000 + record.idlePhase * model.duration("idle"),
+                    ),
+              // Show a full stride pose before a short player edge ends.
+              step && walking && !script && !wander
+                ? SECTOR_WALK_STEP_MS / 2
+                : controlled
+                  ? walking
+                    ? 115
+                    : 170
+                  : undefined,
+            );
+            model.groundPose?.(blending);
+            if (blending) {
+              record.poseFrame = undefined;
+              fullRate ||= !ambient;
+            }
+          }
           if (record.steering?.apply(model.root, record.yaw, record.speed, delta))
-            moving = true;
-          moving ||= blending;
-          // Only the viewer gets a depth-tested silhouette, reusing its posed meshes and rig.
+            fullRate = true;
+          // Only the viewer records hidden fragments in the stencil.
           if (own) {
             if (!record.occlusion) {
               record.occlusion = createCharacterOcclusion(record.model.root);
               container.add(record.occlusion.container);
             }
             record.occlusion.render();
+            // The stencil pass has already updated the viewer's final joint matrices.
+            if (
+              showFeet &&
+              model.groundPose &&
+              record.detail === "full" &&
+              height > 176
+            ) {
+              record.toes ??= ["LeftToeBase", "RightToeBase"].map((name) =>
+                model.root.getObjectByName(name),
+              );
+              for (const toe of record.toes)
+                if (toe?.parent)
+                  contacts.foot(toe, toe.parent, y, record.root.scale.y, height);
+            }
           }
         }
         record.moving = walking;
-        moving ||= walking && near;
+        fullRate ||= walking && near && !ambient;
       }
       contacts.finish();
-      return moving;
+      return fullRate;
     },
     /** Cheap fixed-volume picks avoid testing every skinned triangle on pointer movement. */
     hit: (object: Object3D): TravelActorHit | null => {
@@ -670,6 +832,52 @@ export const createWorldTravelActors = (options: {
       };
     },
   };
+};
+
+/** Keep picks and markers current between samples of a distant idle pose. */
+const configureActorTransforms = (record: Actor) => {
+  const { root, proxy } = record;
+  const update = root.updateMatrixWorld;
+  const world = new Matrix4();
+  root.updateMatrixWorld = (force) => {
+    if (!root.visible) {
+      root.updateWorldMatrix(false, false);
+      proxy.updateMatrixWorld(true);
+      return;
+    }
+    const idle =
+      !record.moving && record.poseFrame !== undefined ? record.model?.root : undefined;
+    if (!force && idle && record.idleWorld) {
+      // Include turns, scale, ground height and placement in the comparison.
+      root.updateWorldMatrix(false, false);
+      idle.updateWorldMatrix(false, false);
+      if (record.idleWorld.equals(idle.matrixWorld)) {
+        for (const child of root.children)
+          if (child !== idle) child.updateMatrixWorld(true);
+        return;
+      }
+    }
+    update.call(root, force);
+    if (idle) record.idleWorld = world.copy(idle.matrixWorld);
+  };
+};
+
+/** Refreshes can replace a presence packet without changing the roaming area. */
+const matchingRoute = (
+  roam: Actor["roam"],
+  map: NormalizedSectorMap,
+  wander: NonNullable<SectorUser["npcWander"]>,
+) => {
+  if (roam?.map !== map) return;
+  const { config } = roam;
+  return config.seed === wander.seed &&
+    config.radius === wander.radius &&
+    config.wildOnly === wander.wildOnly &&
+    config.villageOnly === wander.villageOnly &&
+    config.anchor.x === wander.anchor.x &&
+    config.anchor.y === wander.anchor.y
+    ? config
+    : undefined;
 };
 
 /** Only occupants without a reported position can give the viewer walking room. */
@@ -724,6 +932,9 @@ const createGroundContacts = (container: Group) => {
     toneMapped: false,
   });
   const transform = new Matrix4();
+  const tip = new Vector3(),
+    ankle = new Vector3(),
+    size = new Vector3();
   const batch = (size: number) => {
     const mesh = new InstancedMesh(shape, material, size);
     mesh.frustumCulled = false;
@@ -745,6 +956,23 @@ const createGroundContacts = (container: Group) => {
       transform.makeScale(0.55 * scale, 1, 0.5 * scale).setPosition(x, y + 0.016, z);
       mesh.setMatrixAt(mesh.count++, transform);
     },
+    foot: (toe: Object3D, foot: Object3D, y: number, scale: number, pixels: number) => {
+      tip.setFromMatrixPosition(toe.matrixWorld);
+      ankle.setFromMatrixPosition(foot.matrixWorld);
+      const yaw = Math.atan2(tip.x - ankle.x, tip.z - ankle.z);
+      ankle.lerp(tip, 0.58);
+      // The midpoint of a planted ankle and toe joint sits about 8 cm above the sole.
+      const lift = (ankle.y - y) / scale;
+      const weight =
+        MathUtils.smoothstep(pixels, 176, 230) *
+        (1 - MathUtils.smoothstep(lift, 0.09, 0.16));
+      if (weight <= 0) return;
+      transform
+        .makeRotationY(yaw)
+        .scale(size.set(0.134 * scale * weight, 1, 0.244 * scale * weight))
+        .setPosition(ankle.x, y + 0.016, ankle.z);
+      mesh.setMatrixAt(mesh.count++, transform);
+    },
     finish: () => {
       mesh.visible = mesh.count > 0;
       if (mesh.visible) mesh.instanceMatrix.needsUpdate = true;
@@ -762,14 +990,16 @@ type Actor = {
   root: Group;
   proxy: Mesh;
   placement: TravelActorPlacement;
+  upright: boolean;
   signature: string;
   placed?: boolean;
   precise?: boolean;
   steppingAside?: boolean;
   edge?: { startedAt: number; x: number; z: number };
-  pending?: AbortController;
+  pending?: { controller: AbortController; detail?: CharacterModelDetail };
   modelSignature?: string;
-  model?: Awaited<ReturnType<typeof createCharacterModelMotion>>;
+  model?: TravelActorModel;
+  toes?: (Object3D | undefined)[];
   occlusion?: ReturnType<typeof createCharacterOcclusion>;
   detail?: CharacterModelDetail;
   fallback?: Awaited<ReturnType<typeof loadWorldBillboard>>;
@@ -780,6 +1010,8 @@ type Actor = {
   steering?: ReturnType<typeof createTravelSteering>;
   idlePhase: number;
   pose: ReturnType<typeof createTravelPose>;
+  poseFrame?: number;
+  idleWorld?: Matrix4;
   turn: ReturnType<typeof createTravelTurn>;
   lastNear: number;
   retry?: ReturnType<typeof scheduleActorRetry>;
@@ -787,9 +1019,24 @@ type Actor = {
   turnAt: number;
   roam?: {
     map: NormalizedSectorMap;
-    wander: NonNullable<TravelActorPlacement["user"]>["npcWander"];
-    config: WanderConfig;
+    config: WanderConfig & { wildOnly: boolean };
     cycle: number;
     leg?: WanderLeg;
+    snapped?: WanderLeg["from"];
   };
+};
+
+export type TravelActorModel = Pick<
+  Awaited<ReturnType<typeof createCharacterModelMotion>>,
+  | "root"
+  | "humanBody"
+  | "render"
+  | "duration"
+  | "readyFor"
+  | "prepare"
+  | "setDetail"
+  | "dispose"
+> & {
+  strideLengths?: StrideLengths;
+  groundPose?: (blending: boolean) => void;
 };

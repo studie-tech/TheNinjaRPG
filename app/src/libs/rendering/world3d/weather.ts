@@ -142,6 +142,7 @@ export const createWorldWeather3d = (options: {
       target,
       enabled,
       quality = "auto",
+      mistClimate,
       breezy = enabled,
       brightness = 1,
       pixelsPerMetre,
@@ -154,6 +155,7 @@ export const createWorldWeather3d = (options: {
       target: Vector3;
       enabled: boolean;
       quality?: RenderQuality;
+      mistClimate?: "temperate" | "arid";
       breezy?: boolean;
       brightness?: number;
       pixelsPerMetre: number;
@@ -184,8 +186,26 @@ export const createWorldWeather3d = (options: {
       moving = strength > 0 && (!cloudy || (shadows && sun.day > 0));
       // An elevated overview sees the same haze as the street below.
       const heightFade =
-        "fov" in camera ? Math.max(1, (camera.position.y - target.y) / 38) : 1;
-      if (strength > 0 || (heightFade > 1 && originalFog instanceof FogExp2)) {
+        "fov" in camera
+          ? Math.max(
+              1,
+              (camera.position.y - target.y) / 19,
+              camera.position.distanceTo(target) / 34,
+            )
+          : 1;
+      // Separate overlapping tree lines in daylight. Let rain and dust take
+      // over the haze and ease it out as the camera rises to the map view.
+      const mist =
+        enabled && mistClimate && quality === "high" && "fov" in camera
+          ? (mistClimate === "arid" ? 0.0024 : 0.00485) *
+            sun.day *
+            (cloudy ? 1 : 1 - strength) *
+            Math.max(0, 2 - heightFade)
+          : 0;
+      if (
+        strength > 0 ||
+        ((heightFade > 1 || mist > 0) && originalFog instanceof FogExp2)
+      ) {
         stormColour
           .set(weather.kind === "sandstorm" ? "#b59d79" : "#a4b7c8")
           .multiplyScalar(
@@ -194,6 +214,7 @@ export const createWorldWeather3d = (options: {
         fog.color.copy(clearColour).lerp(stormColour, strength * 0.7);
         fog.density =
           (originalFog instanceof FogExp2 ? originalFog.density : 0) +
+          mist +
           strength *
             (weather.kind === "sandstorm"
               ? 0.014

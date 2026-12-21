@@ -15,6 +15,8 @@ export const spriteAccessoriesValidator = z.strictObject({
 export const spriteWardrobeValidator = z.strictObject({
   clothing: starterClothingValidator,
   accessories: spriteAccessoriesValidator,
+  /** Authored base for an AI copy whose portrait alone is ambiguous. */
+  npcBase: z.enum(["shipwright", "zombie-villager"]).optional(),
 });
 export type StarterClothing = z.infer<typeof starterClothingValidator>;
 export type SpriteAccessories = z.infer<typeof spriteAccessoriesValidator>;

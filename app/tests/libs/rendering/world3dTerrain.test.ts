@@ -65,6 +65,42 @@ describe("physical hex terrain", () => {
     expect(data.water.positions.length).toBe(0);
   });
 
+  it("pairs all six sides across staggered columns and translated origins", () => {
+    const width = 6,
+      height = 5;
+    const grid = createHexGrid(40, width, height, { x: 65, y: 55 }).map((tile) => {
+      tile.spec = BUILTIN_TERRAINS_BY_KEY.get("ground")!;
+      tile.terrace = tile.row === 2 && tile.col === 3 ? 1 : 0;
+      tile.level = 0.5;
+      return tile;
+    });
+    const data = buildWorldTerrain(grid);
+    const peak = data.tiles.findIndex((tile) => tile.terrace === 1);
+    // Four top triangles per tile and two per exposed edge, including the perimeter.
+    const perimeter = 4 * (width + height) - 2;
+    expect(data.solid.tileIndices.length).toBe(
+      4 * width * height + 2 * (perimeter + 6),
+    );
+    expect(data.solid.tileIndices.filter((owner) => owner === peak).length).toBe(
+      4 + 2 * 6,
+    );
+  });
+
+  it("selects custom altitude swatches afresh for each terrain build", () => {
+    const grid = terrain(1);
+    const tile = grid.toArray()[0]!;
+    tile.spec = { ...tile.spec!, colors: ["#ff0000", "#00ff00", "#0000ff"] };
+    const firstColour = (level: number) => {
+      tile.level = level;
+      return Array.from(buildWorldTerrain(grid).solid.colours.subarray(0, 3));
+    };
+    expect(firstColour(0)).toEqual([1, 0, 0]);
+    expect(firstColour(0.45)).toEqual([0, 1, 0]);
+    expect(firstColour(0.8)).toEqual([0, 0, 1]);
+    tile.spec.colors[2] = "#ffffff";
+    expect(firstColour(0.8)).toEqual([1, 1, 1]);
+  });
+
   it("builds upward top normals and exposes a cliff only on the higher tile", () => {
     const grid = terrain();
     const first = grid.toArray()[0]!;
@@ -76,6 +112,89 @@ describe("physical hex terrain", () => {
     expect(normalY).toBeGreaterThan(0);
     expect(p[1]).toBeCloseTo(worldGroundHeight(first), 6);
     expect(data.solid.tileIndices.length).toBe(2 * 4 + 10 * 2 + 2);
+  });
+
+  it("marks the exposed dry top across its four triangles without edging the perimeter", () => {
+    const grid = terrain(3, 3);
+    const summit = grid.getHex({ col: 1, row: 1 })!;
+    const center = worldGroundPoint(summit, summit.width);
+    const index = grid.toArray().indexOf(summit);
+    summit.terrace = 1;
+    const { solid } = buildWorldTerrain(grid);
+    const span = (WORLD_HEX_RADIUS * Math.sqrt(3)) / 2;
+    let marked = 0;
+    for (let i = 0; i < solid.shore.length; i++) {
+      const [x, z, mask, blend] = solid.transition.subarray(i * 4, i * 4 + 4);
+      if (!mask || mask === 255 || blend) continue;
+      expect(mask).toBe(63);
+      expect(((x! - 128) / 126) * WORLD_HEX_RADIUS).toBeCloseTo(
+        solid.positions[i * 3]! - center.x,
+        5,
+      );
+      expect(((z! - 128) / 126) * span).toBeCloseTo(
+        solid.positions[i * 3 + 2]! - center.z,
+        5,
+      );
+      marked++;
+    }
+    expect(marked).toBe(12);
+    const north = grid.getHex({ col: 1, row: 2 })!;
+    north.terrace = 1;
+    const plain = buildWorldTerrain(grid).solid;
+    expect(plain.transition[plain.tileIndices.indexOf(index) * 12 + 2]).toBe(61);
+    for (const spec of ["dessert", "ocean"]) {
+      north.spec = BUILTIN_TERRAINS_BY_KEY.get(spec)!;
+      const mixed = buildWorldTerrain(grid).solid;
+      for (let j = 0; j < mixed.tileIndices.length; j++) {
+        if (mixed.tileIndices[j] !== index) continue;
+        for (let k = j * 12; k < j * 12 + 12; k += 4)
+          if (!mixed.transition[k + 3])
+            expect([0, 255]).toContain(mixed.transition[k + 2]!);
+      }
+    }
+  });
+
+  it.each(["ground", "dessert"])(
+    "separates lower banks and the upper lip on %s steps",
+    (key) => {
+      const grid = terrain(3, 3);
+      for (const tile of grid) tile.spec = BUILTIN_TERRAINS_BY_KEY.get(key)!;
+      const mid = grid.getHex({ col: 1, row: 1 })!;
+      const peak = grid.getHex({ col: 1, row: 2 })!;
+      mid.terrace = 1;
+      peak.terrace = 2;
+      const { solid, tiles } = buildWorldTerrain(grid);
+      const top = (tile: typeof mid) => {
+        const first = solid.tileIndices.indexOf(tiles.indexOf(tile)) * 12;
+        return [...solid.transition.subarray(first + 2, first + 4)];
+      };
+      expect(top(mid)).toEqual([64 | 61, 2]);
+      expect(top(grid.getHex({ col: 1, row: 0 })!)).toEqual([64, 2]);
+      expect(top(peak)[1]).toBe(0);
+      expect(solid.transition.length).toBe(solid.shore.length * 4);
+    },
+  );
+
+  it("keeps the ledge lip and foot aligned at both ends of a multi-step wall", () => {
+    const grid = terrain();
+    const high = grid.toArray()[0]!;
+    high.spec = BUILTIN_TERRAINS_BY_KEY.get("dessert")!;
+    high.terrace = 3;
+    const { solid } = buildWorldTerrain(grid);
+    const height = Math.round(worldGroundHeight(high) * 100);
+    const cap = Array.from(solid.colours.subarray(0, 3));
+    const depths: number[] = [];
+    for (let i = 0; i < solid.shore.length; i++) {
+      const [below, above, ledge, blend] = solid.transition.subarray(i * 4, i * 4 + 4);
+      if (ledge !== 255 || blend) continue;
+      expect(solid.tileIndices[Math.floor(i / 3)]).toBe(0);
+      expect(Array.from(solid.colours.subarray(i * 3, i * 3 + 3))).toEqual(cap);
+      const y = Math.round(solid.positions[i * 3 + 1]! * 100);
+      expect(above).toBe(y);
+      expect(below).toBe(height - y);
+      depths.push(y);
+    }
+    expect(depths.sort((a, b) => a - b)).toEqual([0, 0, 0, height, height, height]);
   });
 
   it("keeps water above a separately coloured seabed and anchors actors at its surface", () => {
@@ -219,3 +338,43 @@ describe("physical hex terrain", () => {
     expect(ice.water.tileIndices.length).toBe(8);
   });
 });
+
+it.each(["ground", "dessert"])(
+  "shares level %s tints across hex corners with four top triangles per tile",
+  (key) => {
+    const grid = terrain();
+    const [first, second] = grid.toArray();
+    if (!first || !second) throw new Error("Missing terrain");
+    first.spec = second.spec = BUILTIN_TERRAINS_BY_KEY.get(key);
+    first.level = 0.2;
+    second.level = 0.9;
+    const data = buildWorldTerrain(grid).solid;
+    const shared = first.corners.filter((a) =>
+      second.corners.some((b) => Math.hypot(a.x - b.x, a.y - b.y) < 1e-5),
+    );
+    expect(shared.length).toBe(2);
+    const level = new Set<number>();
+    for (const corner of shared) {
+      const point = worldGroundPoint(corner, first.width);
+      const tones = new Set<string>(),
+        owners = new Set<number>();
+      for (const [triangle, id] of data.tileIndices.entries()) {
+        const start = triangle * 9;
+        if ([1, 4, 7].some((i) => data.positions[start + i] !== 0)) continue;
+        level.add(triangle);
+        for (const v of [start, start + 3, start + 6]) {
+          if (
+            Math.hypot(data.positions[v]! - point.x, data.positions[v + 2]! - point.z) >
+            1e-5
+          )
+            continue;
+          tones.add(data.colours.slice(v, v + 3).join(","));
+          owners.add(id);
+        }
+      }
+      expect(owners.size).toBe(2);
+      expect(tones.size).toBe(1);
+    }
+    expect(level.size).toBe(8);
+  },
+);

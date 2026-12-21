@@ -9,6 +9,7 @@ import { useCharacterModelSources } from "@/hooks/characterModels";
 import { useCombatPreferences } from "@/hooks/combat";
 import { useGameScene } from "@/hooks/game-scene";
 import { useLightLayout } from "@/hooks/light-layout";
+import { useBattlefieldInset } from "@/hooks/useBattlefieldInset";
 import { CombatResourceBars } from "@/layout/CombatResourceBars";
 import { type GameSettingsUser, useGameSettings } from "@/layout/GameSettings";
 import Loader from "@/layout/Loader";
@@ -20,12 +21,15 @@ import type {
   CombatSceneSnapshot,
 } from "@/libs/rendering/scenes/combat";
 import { createWorldCombatScene } from "@/libs/rendering/world3d/combat";
+import { replayFighterActions } from "@/libs/rendering/world3d/fittedFighters";
 import { cn } from "@/libs/shadui";
 import { playPreloadedAudio, preloadAudioBuffers, savedSfxVolume } from "@/utils/audio";
 
 /** Read-only combat playback with camera gestures, without combat drivers or tutorial effects. */
 export default function BattleReplayField({
   battle,
+  completedFrames,
+  entries,
   animate,
   seek,
   actorId,
@@ -36,6 +40,8 @@ export default function BattleReplayField({
   userData,
 }: {
   battle: ReturnedBattle;
+  completedFrames?: readonly ReturnedBattle[];
+  entries?: readonly Pick<BattleAction, "replay">[];
   animate: boolean;
   seek: number;
   actorId?: string;
@@ -53,11 +59,14 @@ export default function BattleReplayField({
     useGameSettings(userData);
   const sound = useRef(sfxOn);
   const fieldBattle = useMemo(() => replayFieldBattle(battle), [battle]);
+  // Keep the opening rigs when a live or paginated recording reaches its last page.
+  const [fittedFighters] = useState(() =>
+    completedFrames ? replayFighterActions(completedFrames, entries) : undefined,
+  );
   const [camera, setCamera] = useState<CombatCameraView>();
   const lightLayout = useLightLayout();
   const mount = useRef<HTMLDivElement>(null);
-  const audioControls = useRef<HTMLFieldSetElement>(null);
-  const audioInset = useRef(0);
+  const { controlRef, inset: topInset } = useBattlefieldInset("top");
   const presented = useRef(onPresent);
   const snapshot = useRef<CombatSceneSnapshot | null>(null);
   const invalidatePending = useRef<(() => void) | null>(null);
@@ -98,6 +107,7 @@ export default function BattleReplayField({
       };
     snapshot.current = {
       battle: fieldBattle,
+      presentationTopInset: topInset,
       recordedVersion: actionEntry?.battleVersion,
       replayActorId: visibleActor?.userId,
       recordedHits:
@@ -136,6 +146,7 @@ export default function BattleReplayField({
     async (element, signal, onError) =>
       createWorldCombatScene({
         sources,
+        fittedFighters,
         mount: element,
         signal,
         onError,
@@ -145,7 +156,7 @@ export default function BattleReplayField({
             ...snapshot.current,
             sound: sound.current,
             volume: savedSfxVolume(),
-            presentationTopInset: audioInset.current,
+            presentationBottomInset: 64,
           };
         },
         onInvalidateReady: (invalidate) => {
@@ -169,18 +180,6 @@ export default function BattleReplayField({
     `${battle.id}:${lightLayout}`,
   );
   useLayoutEffect(() => {
-    const element = audioControls.current;
-    if (!scene.isReady || !element) return;
-    const update = () => {
-      audioInset.current = element.offsetTop * 2 + element.offsetHeight;
-      scene.scene.current?.refresh();
-    };
-    update();
-    const observer = new ResizeObserver(update);
-    observer.observe(element);
-    return () => observer.disconnect();
-  }, [scene.isReady]);
-  useLayoutEffect(() => {
     if (scene.isReady) presented.current();
   }, [scene.isReady]);
   useLayoutEffect(() => {
@@ -195,6 +194,7 @@ export default function BattleReplayField({
   }, [
     battle,
     animate,
+    topInset,
     loadedAssets,
     assets.isError,
     scene.isReady,
@@ -206,7 +206,7 @@ export default function BattleReplayField({
       <div ref={mount} />
       {scene.isReady && (
         <fieldset
-          ref={audioControls}
+          ref={controlRef}
           aria-label="Battlefield audio"
           data-map-hud
           className="absolute top-2 right-2 z-10 flex gap-1"

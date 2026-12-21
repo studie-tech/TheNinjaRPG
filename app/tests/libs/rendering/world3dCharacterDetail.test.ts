@@ -13,3 +13,15 @@ it("keeps close silhouettes detailed and resists zoom jitter at each boundary", 
   expect(characterModelDetail(256, "distant")).toBe("full");
   expect(characterModelDetail(NaN)).toBe("full");
 });
+
+it("applies the user ceiling on initial loads, zooms and preset changes", () => {
+  for (const previous of [undefined, "full", "medium", "distant"] as const) {
+    for (const h of [NaN, Infinity, 480, 180, 144, 90]) {
+      expect(characterModelDetail(h, previous, "medium")).toBe("medium");
+      expect(characterModelDetail(h, previous, "distant")).toBe("distant");
+    }
+  }
+  expect(characterModelDetail(84, "distant", "medium")).toBe("distant");
+  expect(characterModelDetail(75, "medium", "medium")).toBe("medium");
+  expect(characterModelDetail(69, "medium", "medium")).toBe("distant");
+});

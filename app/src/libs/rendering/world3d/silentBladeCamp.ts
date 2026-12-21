@@ -1,10 +1,10 @@
 import alea from "alea";
 import { Box3, Group, Matrix4, PointLight, Vector3 } from "three";
 import { silentBladeOpenSpot } from "@/libs/rendering/silentBladePresentation";
+import { createArenaScenery } from "@/libs/rendering/world3d/arenaScenery";
 import { prepareWorldArenaTerrain } from "@/libs/rendering/world3d/arenaTerrain";
 import { instanceWorldModel } from "@/libs/rendering/world3d/modelInstances";
 import { acquireModelMedia } from "@/libs/rendering/world3d/modelMedia";
-import { createWorldScenery } from "@/libs/rendering/world3d/scenery";
 import published from "@/libs/rendering/world3d/scenery.json";
 import type { WorldSceneryCatalog } from "@/libs/rendering/world3d/sceneryLayout";
 import { createWorldTerrainMesh } from "@/libs/rendering/world3d/terrainMesh";
@@ -91,7 +91,7 @@ export const createWorldSilentBladeCamp = async (
   const fire = silentBladeOpenSpot(level, random);
   if (fire) add("campfire", { ...fire, height: 0.65 });
   requests.set("pouch", []);
-  let scenery: Awaited<ReturnType<typeof createWorldScenery>> | undefined;
+  let scenery: Awaited<ReturnType<typeof createArenaScenery>> | undefined;
   let pouchSource:
     | Awaited<ReturnType<typeof acquireModelMedia>["resource"]>
     | undefined;
@@ -112,7 +112,7 @@ export const createWorldSilentBladeCamp = async (
   signal.addEventListener("abort", dispose, { once: true });
   try {
     const results = await Promise.allSettled([
-      createWorldScenery(plan.scenery, plan.grid, signal, Infinity).then((model) => {
+      createArenaScenery(plan, signal).then((model) => {
         scenery = model;
         // Missing cover would leave an invisible obstacle that still blocks bodies and sight.
         if (model.missingAssets) throw new Error("Camp scenery is unavailable");
@@ -142,8 +142,9 @@ export const createWorldSilentBladeCamp = async (
     ]);
     signal.throwIfAborted();
     for (const result of results) if (result.status === "rejected") throw result.reason;
-    if (fire) {
-      const light = new PointLight(0xffb04c, 1.5, 5, 2);
+    if (!scenery) throw new Error("Camp scenery is unavailable");
+    const light = fire ? new PointLight(0xffb04c, 1.5, 5, 2) : undefined;
+    if (fire && light) {
       light.position.copy(plan.point(fire.x, fire.y, 0.6));
       container.add(light);
     }
@@ -151,7 +152,11 @@ export const createWorldSilentBladeCamp = async (
       ...plan,
       container,
       dispose,
-      missingAssets: scenery?.missingAssets ?? 0,
+      missingAssets: scenery.missingAssets,
+      updateCulling: scenery.updateCulling,
+      setLocalLights(enabled: boolean) {
+        if (light) light.visible = enabled;
+      },
       /** Rebuild the small pickup batch only when a pouch appears or is collected, reusing its media lease. */
       syncPouches: (values: readonly { id: number; x: number; y: number }[]) => {
         const key = values.map((p) => p.id).join(",");

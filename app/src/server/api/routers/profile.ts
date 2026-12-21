@@ -80,6 +80,7 @@ import {
 import { getReskinnedBloodline } from "@/libs/bloodline";
 import type { SpriteUser } from "@/libs/characterSprites/appearance";
 import { characterFeatureProfile } from "@/libs/characterSprites/features";
+import { sharedNpcPortrait } from "@/libs/characterSprites/npcEquipment";
 import {
   deletedReason,
   editedReason,
@@ -179,6 +180,7 @@ import {
   getNoJutsuEquippedNotifications,
   getUserFactionNotifications,
 } from "@/libs/userNotifications";
+import { copyAiWardrobe } from "@/queries/ai";
 import { fetchSquad } from "@/queries/anbu";
 import { selectCharacterLibrary } from "@/queries/asset";
 import { incrementUserBank } from "@/queries/bank";
@@ -1585,7 +1587,13 @@ export const profileRouter = createTRPCRouter({
         );
       }
 
-      // Create new AI with copied data
+      const identity = sharedNpcPortrait(aiData);
+      if (identity) {
+        aiData.spriteWardrobe = {
+          ...(aiData.spriteWardrobe ?? defaultSpriteWardrobe),
+          npcBase: identity.key,
+        };
+      }
       aiData.userId = nanoid();
       aiData.username = username;
       aiData.createdAt = new Date();
@@ -1603,6 +1611,7 @@ export const profileRouter = createTRPCRouter({
       }
       await Promise.all([
         // Clone the bindings, retaining the same immutable sheets in the shared library.
+        copyAiWardrobe(ctx.drizzle, input.id, aiData.userId),
         ...(animationBindings.length
           ? [
               copyAiSpriteAnimationBindings(

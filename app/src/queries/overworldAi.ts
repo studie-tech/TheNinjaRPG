@@ -48,6 +48,7 @@ export const selectActiveSectorPlacements = (client: Pick<DrizzleClient, "query"
           username: true,
           avatar: true,
           avatarLight: true,
+          spriteWardrobe: true,
           curHealth: true,
           maxHealth: true,
           level: true,
@@ -55,7 +56,19 @@ export const selectActiveSectorPlacements = (client: Pick<DrizzleClient, "query"
           isAi: true,
         },
         with: {
-          cosmeticSlots: spriteUserRelations.cosmeticSlots,
+          // Shared portraits also require the distinguishing garment's item ID.
+          cosmeticSlots: {
+            ...spriteUserRelations.cosmeticSlots,
+            with: {
+              ...spriteUserRelations.cosmeticSlots.with,
+              item: {
+                columns: {
+                  ...spriteUserRelations.cosmeticSlots.with.item.columns,
+                  id: true,
+                },
+              },
+            },
+          },
           items: spriteUserRelations.items,
           spriteAnimationBindings: {
             where: (binding) => inArray(binding.actionKey, ["idle", "move"]),

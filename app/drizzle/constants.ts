@@ -3340,8 +3340,8 @@ export const ID_SFX_MOVE = "Tze4i8gvgSHNZ-D4ffcAu";
 export const ID_SFX_CLEANSE = "mOSkDnYv4hchkPbhdpTDd";
 export const ID_SFX_CLEAR = "mOSkDnYv4hchkPbhdpTDd";
 /** Library sounds behind a boss form's arrival: its power surging, then bursting out. */
-export const ID_SFX_TRANSFORMATION_SURGE = "kEtVeccUUea888kBAMLiR";
-export const ID_SFX_TRANSFORMATION_BURST = "vJNaizZBpHEKyccPE1wem";
+export const ID_SFX_TRANSFORMATION_SURGE = "boss-transform-surge";
+export const ID_SFX_TRANSFORMATION_BURST = "boss-transform-burst";
 
 // Discord invite link
 export const DISCORD_INVITE_URL = "https://discord.gg/eNtgPdAh7j";

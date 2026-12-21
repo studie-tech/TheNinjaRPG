@@ -60,7 +60,10 @@ import { NpcDialogModal } from "@/layout/NpcDialogModal";
 import RaidBrowser from "@/layout/RaidBrowser";
 import { useOpenRewardChoice } from "@/layout/RewardChoice";
 import { SurroundingUsers } from "@/layout/SurroundingUsers";
-import { TravelBuildingActions } from "@/layout/TravelBuildingActions";
+import {
+  createBuildingSelection,
+  TravelBuildingControl,
+} from "@/layout/TravelBuildingActions";
 import { TravelCharacterActions } from "@/layout/TravelCharacterActions";
 import { TravelUserCard } from "@/layout/TravelUserCard";
 import WebGlError from "@/layout/WebGLError";
@@ -276,24 +279,14 @@ const SectorScene = (props: SectorProps & { centerEntry: SectorWindowEntry }) =>
   const { currentStep, completeTutorialAction } = useTutorialStep();
   const openSectorZoomedIn =
     isTutorialCaptureStep(currentStep) || isTutorialArrivalStep(currentStep);
-  const [currentStructure, setCurrentStructure] = useState<VillageStructure | null>(
-    null,
-  );
-  const currentStructureRef = useRef<VillageStructure | null>(null);
-  // Structure under the pointer (sticky while interacting with the panel so
-  // the pointer can leave the canvas to use its action without clearing).
-  const [hoveredStructure, setHoveredStructure] = useState<VillageStructure | null>(
-    null,
-  );
+  const [buildingSelection] = useState(createBuildingSelection);
   const [hoveredActorKey, setHoveredActorKey] = useState<string | null>(null);
-  const [dismissedStructureId, setDismissedStructureId] = useState<string | null>(null);
   const [openingServiceId, setOpeningServiceId] = useState<string | null>(null);
   const [isWalkingToBuilding, setWalkingToBuilding] = useState(false);
   const buildingEntryRef = useRef<{
     service: VillageStructure;
     sector: number;
   } | null>(null);
-  useEffect(() => setDismissedStructureId(null), [currentStructure?.id]);
   const [logbookModalQuestId, setLogbookModalQuestId] = useState<string | null>(null);
   const [showRaidModal, setShowRaidModal] = useState<boolean>(false);
   const [npcDialog, setNpcDialog] = useState<NpcDialog | null>(null);
@@ -317,13 +310,11 @@ const SectorScene = (props: SectorProps & { centerEntry: SectorWindowEntry }) =>
   const showUsersRef = useRef<boolean>(showActive);
   const showSorroundingRef = useRef<boolean>(props.showSorrounding);
   const ignoreMapClicksUntilRef = useRef<number>(0);
-  const hoveredStructureIdRef = useRef<string | null>(null);
   useEffect(() => {
-    hoveredStructureIdRef.current = null;
-    setHoveredStructure(null);
+    buildingSelection.reset();
     buildingEntryRef.current = null;
     setOpeningServiceId(null);
-  }, [sector]);
+  }, [sector, buildingSelection]);
   const structuresRef = useRef<VillageStructure[]>([]);
   const userRef = useUserDataRef(() => positionChangedRef.current());
   const positionChangedRef = useRef(() => {});
@@ -2503,7 +2494,10 @@ const SectorScene = (props: SectorProps & { centerEntry: SectorWindowEntry }) =>
 
   const updateCurrentStructure = () => {
     const userData = userRef.current;
-    if (!userData) return;
+    if (!userData || userData.sector !== sector) {
+      buildingSelection.approach(null);
+      return;
+    }
     const structure = structures.find((s) =>
       STRUCTURE_ADJACENTS.some(
         ({ dCol, dRow }) =>
@@ -2511,10 +2505,7 @@ const SectorScene = (props: SectorProps & { centerEntry: SectorWindowEntry }) =>
           s.latitude === userData.latitude + dRow,
       ),
     );
-    if (currentStructureRef.current !== (structure ?? null)) {
-      currentStructureRef.current = structure ?? null;
-      setCurrentStructure(structure ?? null);
-    }
+    buildingSelection.approach(structure?.id ?? null);
   };
 
   const onTravelTap = (hit: TravelPick, client: { x: number; y: number }) => {
@@ -2534,17 +2525,11 @@ const SectorScene = (props: SectorProps & { centerEntry: SectorWindowEntry }) =>
     if (structureId) {
       const structure =
         structuresRef.current.find((entry) => entry.id === structureId) ?? null;
-      hoveredStructureIdRef.current = structureId;
-      setDismissedStructureId(null);
-      setHoveredStructure(structure);
+      buildingSelection.pointAt(structure?.id ?? null, true);
       // A building tap selects its entrance; clicking a roof must not walk onto the ground behind it.
       if (structure && !hit.actor && !locationId) return;
     }
-    if (!structureId) {
-      hoveredStructureIdRef.current = null;
-      setHoveredStructure(null);
-      setDismissedStructureId(currentStructureRef.current?.id ?? null);
-    }
+    if (!structureId) buildingSelection.dismiss();
     const candidates: {
       type: string;
       tile?: TerrainHex;
@@ -2830,16 +2815,9 @@ const SectorScene = (props: SectorProps & { centerEntry: SectorWindowEntry }) =>
           if (
             pointerType !== "touch" &&
             !buildingEntryRef.current &&
-            (structureId || pointerType !== null) &&
-            structureId !== hoveredStructureIdRef.current
-          ) {
-            hoveredStructureIdRef.current = structureId;
-            setDismissedStructureId(null);
-            setHoveredStructure(
-              structuresRef.current.find((structure) => structure.id === structureId) ??
-                null,
-            );
-          }
+            (structureId || pointerType !== null)
+          )
+            buildingSelection.pointAt(structureId);
           if (locationId !== hoveredLocationIdRef.current) {
             hoveredLocationIdRef.current = locationId;
             setHoveredLocationId(locationId);
@@ -2997,17 +2975,8 @@ const SectorScene = (props: SectorProps & { centerEntry: SectorWindowEntry }) =>
   const actionActor = usersRef.current.find(
     (user) => travelActorKey(user) === hoveredActorKey,
   );
-  const actionStructure = hoveredStructure ?? currentStructure;
   // A building's card would cover what a story scene or a lesson's target shows on the map.
-  const isMapHeldByScene =
-    !!storyScene.target || storyScene.lines.length > 0 || openSectorZoomedIn;
-  const actionServices = structures.filter(
-    (service) =>
-      (service.hasPage || service.id === currentStructure?.id) &&
-      service.route &&
-      service.longitude === actionStructure?.longitude &&
-      service.latitude === actionStructure?.latitude,
-  );
+  const isMapHeldByScene = !!cameraFocus || openSectorZoomedIn;
   const content = (
     <div
       data-world-expanded={isWorldExpanded ? "true" : undefined}
@@ -3164,34 +3133,24 @@ const SectorScene = (props: SectorProps & { centerEntry: SectorWindowEntry }) =>
           }}
         />
       )}
-      {props.isActive &&
-        !isMapHeldByScene &&
-        actionStructure &&
-        actionStructure.id !== dismissedStructureId && (
-          <TravelBuildingActions
-            key={actionStructure.id}
-            structure={actionStructure}
-            services={actionServices}
-            onEnter={enterBuilding}
-            openingServiceId={openingServiceId}
-            getBounds={() =>
-              travel.scene.current?.structureBounds(actionStructure.id) ?? null
-            }
-            boundary={mountRef.current}
-            onGoTo={() =>
-              setTarget({
-                x: actionStructure.longitude,
-                y: actionStructure.latitude,
-              })
-            }
-            onClose={() => {
-              buildingEntryRef.current = null;
-              setOpeningServiceId(null);
-              hoveredStructureIdRef.current = null;
-              setDismissedStructureId(actionStructure.id);
-            }}
-          />
-        )}
+      {props.isActive && !isMapHeldByScene && (
+        <TravelBuildingControl
+          selection={buildingSelection}
+          structures={structures}
+          onEnter={enterBuilding}
+          openingServiceId={openingServiceId}
+          anchors={mapAnchors}
+          sector={sector}
+          boundary={mountRef.current}
+          onGoTo={(structure) =>
+            setTarget({ x: structure.longitude, y: structure.latitude })
+          }
+          onClose={() => {
+            buildingEntryRef.current = null;
+            setOpeningServiceId(null);
+          }}
+        />
+      )}
       {/* Stack location, dungeon and raid cards without overlap. */}
       <div
         data-sector-corner-actions

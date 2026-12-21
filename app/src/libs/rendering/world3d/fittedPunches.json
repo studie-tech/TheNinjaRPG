@@ -1,0 +1,14 @@
+{
+  "male": {
+    "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJIn1ccnxfOewksxBoS1HQCihpL7c42Ky9uUFv",
+    "sha256": "02f38b23b3bfdca273346e5cfdc45aecd2c0e7b49ce34a0859410e9c217cac12",
+    "bytes": 13680,
+    "decodedBytes": 24536
+  },
+  "female": {
+    "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJhDTY5CMfUBdnwAX5LTajlNc4mrgzi0RJtqpM",
+    "sha256": "6169419307dc0020dcf889b247d80894d248c5ff409c7ef404ee9d0bfb761983",
+    "bytes": 13680,
+    "decodedBytes": 24536
+  }
+}

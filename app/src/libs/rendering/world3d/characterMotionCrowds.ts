@@ -1,13 +1,31 @@
-import type { AnimationClip, Camera, Matrix4 } from "three";
-import { Group } from "three";
+import {
+  AnimationClip,
+  type Camera,
+  Group,
+  type Matrix4,
+  Mesh,
+  SkinnedMesh,
+} from "three";
 import {
   acquireCharacterModelAnimation,
   fitCharacterGroundMotion,
 } from "@/libs/rendering/world3d/characterAnimation";
 import { loadCharacterModelAppearance } from "@/libs/rendering/world3d/characterAppearance";
 import { prepareCharacterCloth } from "@/libs/rendering/world3d/characterCloth";
-import { createCharacterCrowd } from "@/libs/rendering/world3d/characterCrowd";
+import {
+  type CrowdAppearance,
+  createCharacterCrowd,
+} from "@/libs/rendering/world3d/characterCrowd";
 import { createCharacterPoseTextures } from "@/libs/rendering/world3d/characterPoseAtlas";
+import {
+  fittedSilhouetteHeight,
+  prepareNativeCrowdSilhouettes,
+} from "@/libs/rendering/world3d/characterSilhouette";
+import { characterWalkCycles } from "@/libs/rendering/world3d/characterWalk";
+import {
+  loadFittedCombatMotion,
+  raiderWeapon,
+} from "@/libs/rendering/world3d/fittedCombatLoader";
 import type { CharacterModelSources } from "@/libs/rendering/world3d/modelProfile";
 import type { CharacterModelDetail } from "@/validators/characterModel";
 import type {
@@ -56,21 +74,102 @@ export const createCharacterMotionCrowds = async (
     family: Family,
     detail: CharacterModelDetail,
     request: AbortSignal,
-    initial?: Geometry["models"][number],
   ) => {
-    const geometry: Geometry = { selected: new Map(), crowds: [], models: [] };
+    const geometry: Geometry = { detail, selected: new Map(), crowds: [], models: [] };
     owned.add(geometry);
     try {
       const names = family.animations;
+      const weapon = family.weapon;
+      if (weapon) {
+        const motion = await loadFittedCombatMotion({
+          appearance: family.appearance,
+          crowd: true,
+          sources,
+          signal: request,
+          detail,
+          // Prepare the smallest band and its two neighbouring cuts while painting.
+          height: detail === "distant" ? 1 : Infinity,
+          cues: new Set(names),
+          invalidate: options.invalidate ?? (() => {}),
+          onError: options.onError ?? (() => {}),
+        });
+        if (motion) {
+          if (disposed || request.aborted) {
+            motion.dispose();
+            request.throwIfAborted();
+            throw new Error("Character crowd was disposed");
+          }
+          try {
+            const { root } = motion,
+              skin = root.getObjectByName("Body"),
+              item = root.getObjectByName(weapon),
+              shield =
+                weapon === "Sword" ? root.getObjectByName("RashoumonGate") : undefined;
+            if (
+              !(skin instanceof SkinnedMesh) ||
+              !(item instanceof Mesh) ||
+              (weapon === "Sword" && !(shield instanceof Mesh))
+            )
+              throw new Error("Missing raider rig");
+            const clips = names.map(
+              (name) => new AnimationClip(name, motion.duration(name), []),
+            );
+            const crowd = createCharacterCrowd(
+              { root, skeleton: skin.skeleton },
+              clips,
+              capacity,
+              {
+                effects: true,
+                invalidate: options.invalidate,
+                textures,
+                fitted: {
+                  drape: motion.drape,
+                  // Gear detaches during defeat. Each release needs its own trajectory.
+                  sockets: shield ? [item, shield] : [item],
+                  pose: (clip, time) => {
+                    const cue = clip.name as CharacterAnimationName;
+                    if (!motion.render(cue, time, cue === "combat" || cue === "walk"))
+                      throw new Error("Missing raider motion");
+                  },
+                },
+              },
+            );
+            geometry.crowds.push(crowd);
+            geometry.models.push({
+              matchesDetail: (candidate) => candidate === detail,
+              dispose: motion.dispose,
+            });
+            for (const clip of clips) {
+              const cue = clip.name as CharacterAnimationName;
+              geometry.selected.set(cue, crowd);
+              family.clips.set(cue, clip);
+              const contact = motion.contact?.(cue);
+              if (contact !== undefined) family.contacts.set(cue, contact);
+            }
+            // Both arena controllers report distance in standard walk cycles.
+            family.walkRate = motion.strideLengths
+              ? 1 / (characterWalkCycles(1, 1) * motion.strideLengths.walk)
+              : 1;
+            return geometry;
+          } catch (error) {
+            motion.dispose();
+            if (family.clips.size) throw error;
+            options.onError?.(error);
+          }
+        }
+        request.throwIfAborted();
+        if (disposed || family.clips.size)
+          throw new Error("Unavailable fitted crowd tier");
+        family.weapon = undefined;
+      }
       for (const name of names) {
         if (geometry.selected.has(name)) continue;
-        const model =
-          initial && name === names[0]
-            ? initial
-            : await loadCharacterModelAppearance(family.appearance, name, request, {
-                sources,
-                detail,
-              });
+        const model = await loadCharacterModelAppearance(
+          family.appearance,
+          name,
+          request,
+          { sources, detail },
+        );
         if (disposed || request.aborted) {
           model.dispose();
           request.throwIfAborted();
@@ -122,9 +221,20 @@ export const createCharacterMotionCrowds = async (
         if (disposed) throw new Error("Character crowd was disposed");
         const crowd = createCharacterCrowd(model, clips, capacity, {
           effects: true,
+          invalidate: options.invalidate,
           textures,
         });
         geometry.crowds.push(crowd);
+        if (detail === "distant" && names.includes("die")) {
+          const archer =
+            names.includes("shoot") &&
+            family.appearance.layers.some(
+              ({ slot, profile }) => slot === "HAND" && profile === "bow",
+            );
+          await prepareNativeCrowdSilhouettes(crowd.container, request, archer);
+          request.throwIfAborted();
+          if (disposed) throw new Error("Character crowd was disposed");
+        }
         for (const other of matching) geometry.selected.set(other, crowd);
       }
       return geometry;
@@ -186,36 +296,51 @@ export const createCharacterMotionCrowds = async (
       });
     return pending.promise;
   };
+  /** A lower tier can share the same family motion leases while the foreground remains visible. */
+  const setBackgroundDetail = (index: number, detail?: CharacterModelDetail) => {
+    const family = familyAt(index);
+    if (disposed) return Promise.resolve();
+    if (family.background === undefined) {
+      if (!detail) return Promise.resolve();
+      family.background = families.length;
+      families.push({
+        appearance: family.appearance,
+        animations: family.animations,
+        weapon: family.weapon,
+        clips: family.clips,
+        contacts: family.contacts,
+        layouts: family.layouts,
+        failures: new Map(),
+      });
+    }
+    if (detail) return setDetail(family.background, detail);
+    const background = familyAt(family.background);
+    background.pending?.controller.abort();
+    background.pending = undefined;
+    background.desired = undefined;
+    if (background.geometry) release(background.geometry);
+    background.geometry = undefined;
+    return Promise.resolve();
+  };
   try {
     const results = await Promise.allSettled(
       looks.map(async (look, index) => {
-        const names = [...new Set(look.animations)];
+        const motions = new Set(look.animations),
+          names = [...motions];
         const first = names[0];
         if (!first) throw new Error("A character crowd needs a motion");
         const family: Family = {
           appearance: look.appearance,
           animations: names,
+          weapon: raiderWeapon(look.appearance, motions),
           clips: new Map(),
+          contacts: new Map(),
           layouts: new Map(),
           failures: new Map(),
         };
         families[index] = family;
         const detail = options.detail ?? "full";
-        const initial = await loadCharacterModelAppearance(
-          look.appearance,
-          first,
-          signal,
-          { sources, detail },
-        );
-        let transferred = false;
-        try {
-          signal.throwIfAborted();
-          const pending = build(family, detail, signal, initial);
-          transferred = true;
-          family.geometry = await pending;
-        } finally {
-          if (!transferred) initial.dispose();
-        }
+        family.geometry = await build(family, detail, signal);
         attach(family.geometry);
       }),
     );
@@ -225,7 +350,8 @@ export const createCharacterMotionCrowds = async (
       container,
       dispose,
       setDetail,
-      begin: (camera?: Camera) => {
+      setBackgroundDetail,
+      begin: (camera?: Camera, keepShadowCasters = false) => {
         for (const [index, family] of families.entries()) {
           const detail = family.desired,
             retryAt = detail && family.failures.get(detail);
@@ -233,27 +359,52 @@ export const createCharacterMotionCrowds = async (
             void setDetail(index, detail);
         }
         for (const family of families)
-          for (const crowd of family.geometry?.crowds ?? []) crowd.begin(camera);
+          for (const crowd of family.geometry?.crowds ?? [])
+            crowd.begin(camera, keepShadowCasters);
       },
+      contact: (index: number, animation: CharacterAnimationName) =>
+        familyAt(index).contacts.get(animation),
       duration: (index: number, animation: CharacterAnimationName) =>
-        familyAt(index).clips.get(animation)?.duration ?? 0,
+        animation === "die" && familyAt(index).weapon
+          ? raiderFallSeconds
+          : (familyAt(index).clips.get(animation)?.duration ?? 0),
       add: (
         index: number,
         matrix: Matrix4,
         animation: CharacterAnimationName,
         seconds: number,
         loop = true,
-        effect?: { opacity?: number; tint?: number },
+        effect?: CrowdAppearance & { background?: boolean },
       ) => {
         const family = familyAt(index),
-          crowd = family.geometry?.selected.get(animation),
+          background =
+            effect?.background && family.background !== undefined
+              ? familyAt(family.background).geometry
+              : undefined,
+          crowd = (background ?? family.geometry)?.selected.get(animation),
           clip = family.clips.get(animation);
         if (!crowd || !clip) throw new Error("Character crowd motion is unavailable");
-        crowd.add(matrix, clip.name, seconds, loop, effect);
+        const scale =
+          animation === "walk"
+            ? (family.walkRate ?? 1)
+            : animation === "die" && family.weapon
+              ? clip.duration / raiderFallSeconds
+              : 1;
+        crowd.add(matrix, clip.name, seconds * scale, loop, effect);
       },
-      commit: () => {
-        for (const family of families)
-          for (const crowd of family.geometry?.crowds ?? []) crowd.commit();
+      commit: (heights?: Float32Array, prepare?: "silhouette") => {
+        for (let i = 0; i < families.length; i++) {
+          const family = families[i];
+          const geometry = family?.geometry;
+          if (!geometry) continue;
+          // Use the resident tier while a family replacement is in flight.
+          const height = family?.weapon
+            ? fittedSilhouetteHeight(geometry.detail, heights?.[i] ?? Infinity)
+            : geometry.detail === "distant"
+              ? heights?.[i]
+              : undefined;
+          for (const crowd of geometry.crowds) crowd.commit(height, prepare);
+        }
       },
     };
   } catch (error) {
@@ -263,18 +414,28 @@ export const createCharacterMotionCrowds = async (
 };
 
 type Geometry = {
-  models: Awaited<ReturnType<typeof loadCharacterModelAppearance>>[];
+  detail: CharacterModelDetail;
+  models: Pick<
+    Awaited<ReturnType<typeof loadCharacterModelAppearance>>,
+    "dispose" | "matchesDetail"
+  >[];
   crowds: ReturnType<typeof createCharacterCrowd>[];
   selected: Map<CharacterAnimationName, ReturnType<typeof createCharacterCrowd>>;
 };
+// A fallen raider occupies a presentation slot for the same interval on either rig.
+const raiderFallSeconds = 1.467;
 type Family = {
+  weapon: ReturnType<typeof raiderWeapon>;
+  walkRate?: number;
   appearance: SpriteAppearance;
   animations: readonly CharacterAnimationName[];
   clips: Map<CharacterAnimationName, AnimationClip>;
+  contacts: Map<CharacterAnimationName, number>;
   layouts: Map<string, Map<CharacterAnimationName, AnimationClip>>;
   geometry?: Geometry;
   failures: Map<CharacterModelDetail, number>;
   desired?: CharacterModelDetail;
+  background?: number;
   pending?: {
     detail: CharacterModelDetail;
     controller: AbortController;

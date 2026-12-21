@@ -9,7 +9,9 @@ import {
   Mesh,
   MeshBasicMaterial,
   RingGeometry,
+  SkinnedMesh,
   Vector3,
+  Vector4,
 } from "three";
 import { IMG_AVATAR_DEFAULT } from "@/drizzle/constants";
 import {
@@ -19,7 +21,9 @@ import {
   occupiesCombatTile,
 } from "@/libs/combat/footprint";
 import { stillInBattle } from "@/libs/combat/inBattle";
-import { CUE_IMPACT, type HitSeverity } from "@/libs/combat/playback";
+import { areBattleAllies } from "@/libs/combat/participants";
+import { CUE_IMPACT, type HitSeverity, strikeCue } from "@/libs/combat/playback";
+import { projectileTravelMs } from "@/libs/combat/projectiles";
 import { isClone } from "@/libs/combat/summon";
 import type { ReturnedUserState } from "@/libs/combat/types";
 import { getEffectiveCurPool, getFacingOpponent } from "@/libs/combat/util";
@@ -32,17 +36,46 @@ import { resolveWorldActorAppearance } from "@/libs/rendering/world3d/actorAppea
 import { scheduleActorRetry } from "@/libs/rendering/world3d/actorRetry";
 import markers from "@/libs/rendering/world3d/battlefieldMarkers.json";
 import { loadWorldBillboard } from "@/libs/rendering/world3d/billboard";
-import { characterModelDetail } from "@/libs/rendering/world3d/characterDetail";
+import {
+  characterModelDetail,
+  projectedHumanScale,
+} from "@/libs/rendering/world3d/characterDetail";
+import { fittedHandBones } from "@/libs/rendering/world3d/characterEquipment";
 import { createCharacterModelMotion } from "@/libs/rendering/world3d/characterMotion";
+import { hasFittedBody } from "@/libs/rendering/world3d/characterRig";
+import { characterContactGeometry } from "@/libs/rendering/world3d/characterSilhouette";
 import {
   characterWalkCycles,
   createTravelPose,
   createTravelTurn,
+  MAX_STRIDE_CYCLES_PER_SECOND,
+  type StrideLengths,
+  travelStride,
 } from "@/libs/rendering/world3d/characterWalk";
 import {
   type CombatMeterFighter,
   createWorldCombatMeters,
 } from "@/libs/rendering/world3d/combatMeters";
+import {
+  createCombatStar,
+  equippedProjectile,
+} from "@/libs/rendering/world3d/combatStar";
+import { createCombatSummons } from "@/libs/rendering/world3d/combatSummons";
+import {
+  loadFittedCombatMotion,
+  unarmedGuard,
+} from "@/libs/rendering/world3d/fittedCombatLoader";
+import type { GuardDistance } from "@/libs/rendering/world3d/fittedCombatMotion";
+import {
+  equippedJabGuard,
+  type FighterPlan,
+  keepsStarLoadout,
+  liveFighterActions,
+  type ReplayFighters,
+  supportsLiveFighter,
+  supportsLiveGuards,
+} from "@/libs/rendering/world3d/fittedFighters";
+import { sampleGuardSpacing } from "@/libs/rendering/world3d/guardSpacing";
 import { instanceWorldModel } from "@/libs/rendering/world3d/modelInstances";
 import { acquireModelMedia } from "@/libs/rendering/world3d/modelMedia";
 import type { CharacterModelSources } from "@/libs/rendering/world3d/modelProfile";
@@ -62,6 +95,11 @@ const REACTIONS = {
 };
 /** Enlarge combat silhouettes and held equipment within their logical hexes for readable targeting. */
 const CHARACTER_SCALE = 1.5;
+// Reserve time for a cold clip and the next windup before combat playback expires.
+const MAX_ROUTE_MS = 3100;
+const WALK_READY_GRACE_MS = 180;
+// Opposing parabolas separate adjacent fighters by 5/8 of a tile at midpoint.
+const EXCHANGE_BEND = 1.25;
 
 // Attackers can approach along any of the six hex edges. Measure only the
 // central strip of each approach so a spread wing cannot stop a frontal hit.
@@ -95,13 +133,583 @@ const measureMeleeTarget = (root: Object3D, bounds: Box3) => {
   return depths;
 };
 
+// Refresh the parents first, then let skinned meshes refresh their inverse binds.
+const updateCombatMatrices = (model: Object3D) => {
+  model.updateWorldMatrix(true, false);
+  model.updateMatrixWorld(true);
+};
+
+// Only the current mesh needs scratch space. Reuse it across strikes.
+let punchVertices = new Float32Array(0);
+
+// Inside the curled fingers of both combat rigs at every detail level.
+// X is mirrored into the defender's frame. Setback includes a small contact inset.
+const jabKnuckles = [
+  { x: -0.032, y: -0.023, setback: 0.022 },
+  { x: 0, y: -0.023, setback: 0.016 },
+  { x: -0.032, y: 0, setback: 0.011 },
+  { x: 0, y: 0.023, setback: 0.006 },
+];
+const knuckles = [
+  { x: -0.04, y: -0.01, setback: 0.017 },
+  { x: 0.01, y: 0.01, setback: 0.014 },
+  { x: -0.05, y: -0.04, setback: 0.029 },
+  { x: 0.015, y: -0.05, setback: 0.025 },
+  // The outside of the curled hand can meet a sloping shell first.
+  { x: -0.082, y: -0.02, setback: 0.043 },
+  // Leave 8 mm of follow-through at the rounded tip and lower edge.
+  { x: -0.088, y: -0.0185, setback: 0.041 + 0.008 },
+  { x: -0.051, y: -0.043, setback: 0.026 + 0.008 },
+];
+// The lower knuckle and outside of the larger hand extend past the shared
+// contact patch. The coarse hand rounds off the tip of the little finger.
+const broadKnuckles = [
+  ...knuckles,
+  // The outer rim of the little finger barely grazes steep surfaces.
+  // Leave 1 mm at both ends of this edge so a thin ridge stays in contact.
+  { x: -0.0939, y: -0.0165, setback: 0.044 + 0.001 },
+  { x: -0.0515, y: -0.0445, setback: 0.026 },
+  { x: -0.0895, y: -0.0255, setback: 0.038 },
+];
+// A ridge can pass between the low knuckle and the outside of the curled
+// fingers. Sample inside the leading edge of each closed-hand silhouette.
+const fullKnuckles = [...broadKnuckles, { x: -0.0915, y: -0.024, setback: 0.039 }];
+const maleKnuckles = {
+  full: [
+    ...fullKnuckles,
+    { x: -0.0939, y: -0.0236, setback: 0.044 + 0.001 },
+    { x: -0.0526, y: -0.045, setback: 0.0225 },
+    { x: -0.0914, y: -0.0216, setback: 0.039 },
+  ],
+  medium: [
+    ...fullKnuckles,
+    { x: -0.0932, y: -0.0255, setback: 0.044 + 0.001 },
+    { x: -0.053, y: -0.0435, setback: 0.025 },
+  ],
+  distant: [...broadKnuckles, { x: -0.0911, y: -0.0284, setback: 0.043 + 0.001 }],
+};
+const paddedKnuckles = {
+  full: [...knuckles, { x: -0.0844, y: -0.0048, setback: 0.046 }],
+  medium: [...knuckles, { x: -0.0894, y: -0.0128, setback: 0.0395 }],
+  distant: [...knuckles, { x: -0.0795, y: -0.008, setback: 0.047 }],
+};
+const punchInset = 0.03;
+// A step out with the leading leg moves the inside knuckle into this part
+// of the original contact patch on the smaller hand.
+const stepOut = 0.075;
+const insideKnuckle = [{ x: -0.045, y: -0.01, setback: 0.01 }];
+const torsoClearance = 0.38;
+
+const knuckleX = [...fullKnuckles, ...jabKnuckles].map(({ x }) => x);
+const knuckleY = [...fullKnuckles, ...jabKnuckles].map(({ y }) => y);
+const fistBounds = {
+  left: Math.min(...knuckleX),
+  right: Math.max(...knuckleX),
+  bottom: Math.min(...knuckleY),
+  top: Math.max(...knuckleY),
+};
+
+// A sloping surface can meet a fingertip before the centre of the fist.
+// Project the knuckles onto the already posed triangle in the defender's frame.
+const knuckleDepth = (
+  vertices: Float32Array,
+  a: number,
+  b: number,
+  c: number,
+  contact: number,
+  probes: typeof knuckles,
+  offset = 0,
+) => {
+  const ax = (vertices[a] ?? 0) + offset,
+    bx = (vertices[b] ?? 0) + offset,
+    cx = (vertices[c] ?? 0) + offset;
+  if (Math.min(ax, bx, cx) > fistBounds.right || Math.max(ax, bx, cx) < fistBounds.left)
+    return contact;
+  const ay = vertices[a + 1] ?? 0,
+    by = vertices[b + 1] ?? 0,
+    cy = vertices[c + 1] ?? 0;
+  const ux = bx - ax,
+    uy = by - ay,
+    vx = cx - ax,
+    vy = cy - ay;
+  const det = ux * vy - uy * vx;
+  if (Math.abs(det) < 1e-12) return contact;
+  const az = vertices[a + 2] ?? 0,
+    uz = (vertices[b + 2] ?? 0) - az,
+    vz = (vertices[c + 2] ?? 0) - az;
+  for (const p of probes) {
+    const x = p.x - ax,
+      y = p.y - ay;
+    const u = (x * vy - y * vx) / det;
+    if (u < 0 || u > 1) continue;
+    const v = (ux * y - uy * x) / det;
+    if (v >= 0 && u + v <= 1)
+      contact = Math.max(contact, az + u * uz + v * vz - p.setback);
+  }
+  return contact;
+};
+
+// Skin each corner with the current joint transforms. Reuse a joint matrix
+// across vertices, keeping Three's bind, weight order and inverse bind.
+const strikeJoints: Matrix4[] = [];
+const sampleStrikePose = (mesh: Mesh) => {
+  if (
+    !(mesh instanceof SkinnedMesh) ||
+    mesh.getVertexPosition !== SkinnedMesh.prototype.getVertexPosition ||
+    mesh.applyBoneTransform !== SkinnedMesh.prototype.applyBoneTransform ||
+    mesh.geometry.morphAttributes.position?.length
+  )
+    return;
+  const { position, skinIndex, skinWeight } = mesh.geometry.attributes;
+  if (!position || !skinIndex || !skinWeight) return;
+  const { bones, boneInverses } = mesh.skeleton;
+  for (const [index, bone] of bones.entries()) {
+    const inverse = boneInverses[index];
+    if (!bone || !inverse) return;
+    strikeJoints[index] ??= new Matrix4();
+    strikeJoints[index].multiplyMatrices(bone.matrixWorld, inverse);
+  }
+  const base = new Vector4(),
+    joint = new Vector4();
+  return (i: number, target: Vector3) => {
+    base
+      .set(position.getX(i), position.getY(i), position.getZ(i), 1)
+      .applyMatrix4(mesh.bindMatrix);
+    target.set(0, 0, 0);
+    for (let k = 0; k < 4; k++) {
+      const weight = skinWeight.getComponent(i, k);
+      if (weight === 0) continue;
+      const index = skinIndex.getComponent(i, k);
+      const matrix = strikeJoints[index];
+      if (!matrix || index >= bones.length) return mesh.getVertexPosition(i, target);
+      joint.copy(base).applyMatrix4(matrix);
+      target.x += joint.x * weight;
+      target.y += joint.y * weight;
+      target.z += joint.z * weight;
+    }
+    return target.applyMatrix4(mesh.bindMatrixInverse);
+  };
+};
+
+// Sample the idle defender once at the expected impact. A wing, foot or muzzle
+// outside the knuckle path should not stop the punch short of the torso.
+const punchDepth = (
+  target: Fighter,
+  attacker: Fighter,
+  fist: { x: number; y: number; z: number },
+  now: number,
+  untilImpact: number,
+  projectFist: boolean,
+) => {
+  const motion = target.visual?.motion;
+  if (
+    !motion ||
+    target.cue ||
+    target.reaction ||
+    target.arrival ||
+    !motion.readyFor("combat")
+  )
+    return;
+  const seconds = now / 1000 + target.phase;
+  const impact = seconds + untilImpact / 1000;
+  const source = attacker.visual?.motion;
+  const jab = !!source?.guardDistance;
+  if (motion.humanBody || jab) {
+    if (
+      !source?.humanBody ||
+      !(jab || projectFist) ||
+      combatFootprintScale(attacker.user) !== 1 ||
+      combatFootprintScale(target.user) !== 1 ||
+      Math.abs(target.root.position.y - attacker.root.position.y) >= 0.1
+    )
+      return;
+    if (motion.guardDistance) {
+      holdDetail(attacker, now + untilImpact);
+      holdDetail(target, now + untilImpact);
+      const distance = motion.guardDistance(
+        source.humanBody,
+        impact,
+        jab ? "jab" : "punch",
+        target.detail === "distant",
+      );
+      return {
+        distance,
+        // Step across the line so the fist meets the raised guard before the forearm.
+        lateral: jab || source.humanBody === "male" ? 0.15 : undefined,
+        front: 0,
+        contact: 0,
+        seconds: impact,
+      };
+    }
+    if (!jab) return;
+    const appearance = resolveWorldActorAppearance(target.user);
+    if (!appearance) return;
+    const guard = equippedJabGuard(target.user, appearance);
+    if (
+      motion.humanBody &&
+      !guard &&
+      !(motion.hasStandardPunch?.() && unarmedGuard(appearance))
+    )
+      return;
+    if (guard && guard !== "project") {
+      holdDetail(attacker, now + untilImpact);
+      holdDetail(target, now + untilImpact);
+      const duration = motion.duration("combat");
+      return {
+        distance: sampleGuardSpacing(
+          guard[source.humanBody],
+          duration > 0 ? (impact % duration) / duration : 0,
+        ),
+        lateral: guard.offset / 1000,
+        front: 0,
+        contact: 0,
+        seconds: impact,
+      };
+    }
+  }
+  // Measure the visible silhouette and cancel a pending zoom swap before posing it.
+  if (jab || projectFist) {
+    holdDetail(attacker, now + untilImpact);
+    holdDetail(target, now + untilImpact);
+  }
+  const model = motion.root;
+  try {
+    if (!motion.render("combat", seconds + untilImpact / 1000, true)) return;
+    updateCombatMatrices(model);
+    const inverse = new Matrix4().copy(model.matrixWorld).invert(),
+      transform = new Matrix4(),
+      point = new Vector3();
+    const reduced =
+      !motion.humanBody && (target.detail === "medium" || target.detail === "distant");
+    const faces = reduced || projectFist || jab;
+    const level = projectFist ? source?.currentDetail?.() : undefined;
+    let probes = knuckles;
+    if (jab) probes = jabKnuckles;
+    else if (source?.humanBody === "male") probes = maleKnuckles[level ?? "full"];
+    else if (level && attacker.visual?.paddedFist) probes = paddedKnuckles[level];
+    // A thin shell can meet the fist just behind the model origin.
+    // Keep that signed contact distinct from a ray missing the target.
+    const thinTarget =
+      projectFist &&
+      !jab &&
+      !motion.humanBody &&
+      combatFootprintScale(target.user) === 1 &&
+      Math.abs(target.root.position.y - attacker.root.position.y) < 0.1;
+    const checkStep = thinTarget && source?.humanBody === "female";
+    // Project the outer knuckles on each side of a protruding muzzle or wing.
+    const shortStep = checkStep ? 0.1 : 0.05;
+    const wideStep = 0.2;
+    const flankStep = 2 * wideStep;
+    const guards = thinTarget
+      ? [-flankStep, flankStep, -0.55, 0.55, -0.7, 0.7].map((step) => ({
+          step,
+          surface: 0,
+          arm: 0,
+          torso: 0,
+        }))
+      : [];
+    let reachesHand = false;
+    let elbow = 0,
+      hip = 0,
+      flank = 0,
+      across = 0,
+      beside = 0,
+      nearSide = 0;
+    let depth = 0,
+      stance = 0,
+      outside = 0,
+      front = 0,
+      frontX = 0,
+      frontY = 0,
+      contact = thinTarget ? -punchInset : 0;
+    const sample = (x: number, y: number, z: number) => {
+      if (z <= depth) return;
+      const radiusSq = x * x + y * y;
+      if (radiusSq < 0.115 ** 2) depth = Math.max(depth, z - 10 * radiusSq);
+    };
+    model.traverseVisible((mesh) => {
+      if (!(mesh instanceof Mesh)) return;
+      transform.multiplyMatrices(inverse, mesh.matrixWorld);
+      const n = mesh.geometry.getAttribute("position").count;
+      const pose = sampleStrikePose(mesh);
+      if (faces && punchVertices.length < n * 3)
+        punchVertices = new Float32Array(n * 3);
+      for (let i = 0; i < n; i++) {
+        (pose ? pose(i, point) : mesh.getVertexPosition(i, point)).applyMatrix4(
+          transform,
+        );
+        if (checkStep) {
+          reachesHand ||= point.y >= fist.y + fistBounds.bottom;
+          if (
+            point.x > 0.065 &&
+            point.x < 0.205 &&
+            point.y > fist.y + 0.02 &&
+            point.y < fist.y + 0.105
+          )
+            elbow = Math.max(elbow, point.z);
+          if (Math.abs(point.x) < 0.18 && point.y >= 0.725 && point.y < 0.92)
+            hip = Math.max(hip, point.z + 0.28);
+          if (Math.abs(point.x) < 0.265 && Math.abs(point.y - fist.y) < 0.03)
+            flank = Math.max(flank, point.z);
+        }
+        // A wide opponent may project much farther in the centre than
+        // beside its wing. Measure clearance on each approach line.
+        if (thinTarget && point.z > 0) {
+          const atHand = Math.abs(point.y - fist.y) < 0.12;
+          // Opposite offsets are paired. Each guard is narrower than
+          // its step, so only one side can contain this point.
+          for (let j = point.x > 0 ? 0 : 1; j < guards.length; j += 2) {
+            const guard = guards[j];
+            if (!guard) continue;
+            const x = point.x + guard.step;
+            if (x > -0.34 && x < 0.36) guard.torso = Math.max(guard.torso, point.z);
+            if (Math.abs(x) < 0.16 && atHand) guard.arm = Math.max(guard.arm, point.z);
+          }
+        }
+        if (point.z > front) {
+          front = point.z;
+          frontX = point.x;
+          frontY = point.y;
+        }
+        // When the punch passes above a low target the leading leg can still
+        // meet it. Both stances plant the shoe 20 cm to the side. Round the
+        // knee across its 10 cm radius so an off-axis muzzle can pass beside it.
+        if (thinTarget && point.z + 0.33 > stance) {
+          const across = point.x + 0.2;
+          if (point.y <= 0.15 && Math.abs(across) < 0.1) stance = point.z + 0.33;
+          else if (point.y >= 0.35 && point.y <= 0.85 && Math.abs(across) < 0.2)
+            stance = Math.max(stance, point.z + 0.3 - 5 * across * across);
+        }
+        // Opponents face each other, so their local X axes are reversed.
+        point.x += fist.x;
+        point.y -= fist.y;
+        sample(point.x, point.y, point.z);
+        if (faces) point.toArray(punchVertices, i * 3);
+      }
+
+      if (!faces) return;
+      // Coarse faces can span the whole fist without a vertex in its path.
+      // Reuse the posed endpoints to test edges without skinning them again.
+      const index = characterContactGeometry(mesh.geometry).index;
+      const vertices = punchVertices;
+      const midpoint = (a: number, b: number) => {
+        const z = ((vertices[a + 2] ?? 0) + (vertices[b + 2] ?? 0)) / 2;
+        if (z > depth)
+          sample(
+            ((vertices[a] ?? 0) + (vertices[b] ?? 0)) / 2,
+            ((vertices[a + 1] ?? 0) + (vertices[b + 1] ?? 0)) / 2,
+            z,
+          );
+      };
+      for (let i = 0, count = index?.count ?? n; i < count; i += 3) {
+        const a = 3 * (index ? index.getX(i) : i);
+        const b = 3 * (index ? index.getX(i + 1) : i + 1);
+        const c = 3 * (index ? index.getX(i + 2) : i + 2);
+        if (reduced) {
+          midpoint(a, b);
+          midpoint(b, c);
+          midpoint(c, a);
+        }
+        if (!projectFist && !jab) continue;
+        // Every probe lies in the same vertical band, including the centre line.
+        const ay = vertices[a + 1] ?? 0,
+          by = vertices[b + 1] ?? 0,
+          cy = vertices[c + 1] ?? 0;
+        if (
+          Math.min(ay, by, cy) > fistBounds.top ||
+          Math.max(ay, by, cy) < fistBounds.bottom
+        )
+          continue;
+        contact = knuckleDepth(vertices, a, b, c, contact, probes);
+        if (!thinTarget) continue;
+        beside = knuckleDepth(vertices, a, b, c, beside, probes, shortStep);
+        if (checkStep)
+          outside = knuckleDepth(vertices, a, b, c, outside, insideKnuckle);
+        nearSide = knuckleDepth(vertices, a, b, c, nearSide, probes, -wideStep);
+        across = knuckleDepth(vertices, a, b, c, across, probes, wideStep);
+        for (const guard of guards)
+          guard.surface = knuckleDepth(
+            vertices,
+            a,
+            b,
+            c,
+            guard.surface,
+            probes,
+            guard.step,
+          );
+      }
+    });
+    // Knuckles need a small follow-through to meet a curved guard between probes.
+    if (depth > 0 && contact > 0) depth = Math.max(depth, contact + punchInset);
+    else if (thinTarget && contact > -punchInset) {
+      // Only extend if the nearest part of the target leaves the torso clear.
+      const surface = Math.max(depth, contact + punchInset);
+      if (fist.z + surface - punchInset >= front + torsoClearance) {
+        // Reserve 3 mm for wrist clearance just before impact.
+        contact = surface;
+        depth = surface + 0.003;
+      }
+    }
+    // A projecting muzzle beside the knuckles can pass through the striking
+    // arm before the hand reaches the chest. Step across to meet its tip
+    // when it is inside the vertical reach of the closed fist.
+    let lateral: number | undefined;
+    if (
+      thinTarget &&
+      frontX > 0.06 &&
+      frontX < 0.24 &&
+      frontY > fist.y - 0.035 &&
+      frontY < fist.y + 0.01 &&
+      front > depth + 0.06
+    ) {
+      lateral = -frontX;
+      contact = depth = front;
+    } else if (
+      outside > 0 &&
+      contact > 0 &&
+      stance > fist.z + depth - punchInset &&
+      Math.abs(outside - (depth - punchInset)) < 0.008
+    ) {
+      // Only clear the knee sideways when the torso is still within reach
+      // at the original depth. The punch keeps its measured follow-through.
+      lateral = stepOut;
+    }
+    // When the straight line crosses a high projection, meet its near
+    // side or step around it to reach the chest without burying the elbow.
+    if (checkStep && lateral === undefined) {
+      const gap = fist.z + depth - punchInset;
+      if (
+        flank > 0.55 &&
+        flank > depth + 0.3 &&
+        across > depth + 0.3 &&
+        fist.z + across > front + torsoClearance
+      ) {
+        lateral = wideStep;
+        contact = across;
+        depth = contact + punchInset;
+      } else if (elbow + 0.56 > gap && contact > 0 && elbow > depth + 0.15) {
+        if (nearSide > depth + 0.2 && fist.z + nearSide > front + torsoClearance) {
+          lateral = -wideStep;
+          contact = nearSide;
+          depth = contact + punchInset;
+        } else if (
+          beside > 0 &&
+          Math.abs(beside - contact) < 0.075 &&
+          fist.z + beside > stance + 0.04
+        ) {
+          lateral = shortStep;
+          contact = beside;
+          depth = contact + punchInset;
+        }
+      }
+      // A knuckle can find the far shell behind an extended lower body.
+      // In that case the lead knee still limits the lunge.
+      if (lateral === undefined && gap < front) contact = 0;
+      if (contact <= 0 && reachesHand) stance = Math.max(stance, hip);
+    } else if (
+      thinTarget &&
+      !checkStep &&
+      lateral === undefined &&
+      contact > 0 &&
+      frontX < 0 &&
+      frontY < 0.85 &&
+      frontY > 0.5 &&
+      stance > fist.z + depth - punchInset &&
+      beside > depth
+    ) {
+      lateral = shortStep;
+      contact = beside;
+      depth = contact + punchInset;
+    }
+    // A forked silhouette can leave the centre line empty. Prefer the
+    // nearer step and only reach for a wider flank when it projects
+    // at least half the step toward the attacker, clear of the torso.
+    if (thinTarget && lateral === undefined) {
+      const narrow = Math.max(nearSide, across);
+      const left = guards[0]?.surface ?? 0,
+        right = guards[1]?.surface ?? 0;
+      const wide = Math.max(left, right);
+      // A sloping guard can stop the arm well before the knuckles.
+      // Step around it only with torso clearance or when the short
+      // probe and the outside knuckle both find a raised surface.
+      const blocked =
+        depth > contact + 2 * punchInset &&
+        (fist.z + contact > front + torsoClearance ||
+          (beside > depth && across > depth));
+      if (
+        (contact <= 0 || blocked) &&
+        narrow > depth &&
+        fist.z + narrow > front + torsoClearance
+      ) {
+        lateral = narrow === nearSide ? -wideStep : wideStep;
+        contact = narrow;
+        depth = contact + punchInset;
+      } else if (
+        contact <= 0 &&
+        wide > Math.max(depth, wideStep) &&
+        fist.z + wide > front + torsoClearance
+      ) {
+        lateral = wide === left ? -flankStep : flankStep;
+        contact = wide;
+        depth = contact + punchInset;
+      } else if (contact <= 0 || depth > contact + 3 * punchInset) {
+        // Only step farther out for an empty or obstructed line. Keep the
+        // leading knee behind the centre and the forearm clear of the rim.
+        const first = Math.max(0, front + 0.16 - fist.z);
+        let best: (typeof guards)[number] | undefined;
+        for (const guard of guards) {
+          if (
+            guard.surface > (best?.surface ?? first) &&
+            guard.arm < guard.surface + 0.07 &&
+            fist.z + guard.surface > guard.torso + torsoClearance + punchInset
+          )
+            best = guard;
+        }
+        if (best) {
+          lateral = best.step;
+          front = best.torso;
+          contact = best.surface;
+          depth = contact + punchInset;
+        }
+      }
+    }
+    // A low crest can graze the rounded fist probe without meeting a knuckle.
+    // Recoil immediately and blend the poses only for a clear knuckle strike.
+    let recoil: PunchRecoil | undefined;
+    if (thinTarget && (contact > 0 || depth > 0))
+      recoil =
+        contact > 0 && fist.z + contact - punchInset >= front + torsoClearance
+          ? "blended"
+          : "direct";
+    const reach = motion.humanBody ? contact : depth;
+    const inset = motion.humanBody
+      ? 0
+      : jab && contact > 0
+        ? punchInset + Math.min(0.012, Math.max(0.008, contact * 0.02))
+        : punchInset;
+    return {
+      distance: reach > 0 ? fist.z + reach - inset : 0,
+      lateral,
+      front,
+      // Preserve the measured hand placement when a knuckle found the guard.
+      stance: contact <= 0 ? stance : 0,
+      contact,
+      recoil,
+      seconds: impact,
+    };
+  } finally {
+    motion.render("combat", seconds, true);
+    updateCombatMatrices(model);
+  }
+};
+
 // Every occupied hex of a large opponent refers to the same body. Aim at
 // the nearest surface at striking height, even when the selected hex is empty.
 // The target pose is sampled once per melee cue, never during the lunge.
 const largeTargetDirection = (attacker: Fighter, target: Fighter, scale: number) => {
   const model = target.visual?.motion?.root;
   if (!model) return;
-  model.updateWorldMatrix(true, true);
+  updateCombatMatrices(model);
   // Sample in battlefield coordinates even if the facing for this frame
   // has not yet been applied to the target's scene node.
   const toField = new Matrix4()
@@ -140,8 +748,12 @@ const initialYaw = (user: ReturnedUserState) =>
 /** Own independently posed fighters, movement/cue clocks and one shared resource/defeated-marker batch. */
 export const createWorldCombatActors = (options: {
   sources?: CharacterModelSources;
+  fittedFighters?: ReplayFighters | "live";
   grid: Grid<TerrainHex>;
+  camera?: Camera;
+  modelCeiling?: () => CharacterModelDetail;
   pixelsPerMetre?: () => number;
+  modelPixelRatio?: () => number;
   signal: AbortSignal;
   invalidate: () => void;
   onStep: () => void;
@@ -151,20 +763,30 @@ export const createWorldCombatActors = (options: {
   options.signal.throwIfAborted();
   const container = new Group(),
     records = new Map<string, Fighter>(),
+    liveSheaths =
+      options.fittedFighters === "live"
+        ? { left: new Set<string>(), right: new Set<string>() }
+        : undefined,
+    meleeMeasurements = new Map<string, { bounds: Box3; depths: Float32Array }>(),
     heldForms = new Set<string>(),
     pending = new Set<Promise<void>>(),
     paths = new PathCalculator(options.grid),
     maxima = createCombatMaxPoolCache(),
     meters = createWorldCombatMeters(),
+    summons = createCombatSummons(container, (id) => !!records.get(id)?.visual),
     screenUp = new Vector3(),
     proxyGeometry = new BoxGeometry(0.75, 2, 0.75),
     proxyMaterial = new MeshBasicMaterial({ visible: false }),
     ringGeometry = new RingGeometry(0.38, 0.42, 32),
-    distantRingGeometry = new RingGeometry(0.34, 0.42, 32);
+    distantRingGeometry = new RingGeometry(0.34, 0.42, 32),
+    allyRing = new RingGeometry(0.34, 0.49, 24),
+    enemyDiamond = new RingGeometry(0.37, 0.62, 4);
   container.add(meters.container);
   let snapshot: CombatActorSnapshot | undefined,
     disposed = false,
     animatedAt = 0,
+    lastPixelsPerMetre = Infinity,
+    uprightScale = 1,
     animating = false,
     expiry = Infinity,
     calculatedAt = 0;
@@ -174,7 +796,15 @@ export const createWorldCombatActors = (options: {
     graveKey = "",
     graveRetry = 0,
     graveFailed = false;
-  const track = (promise: Promise<void>) => {
+  const track = (promise: Promise<void>, signal?: AbortSignal) => {
+    // Shared media can finish decoding after an actor is reselected.
+    // Readiness only waits for current combatants.
+    if (signal) {
+      const cancelled = new Promise<void>((resolve) =>
+        signal.addEventListener("abort", () => resolve(), { once: true }),
+      );
+      promise = Promise.race([promise, cancelled]);
+    }
     pending.add(promise);
     void promise.then(
       () => pending.delete(promise),
@@ -190,7 +820,8 @@ export const createWorldCombatActors = (options: {
     if (record.arrival) heldForms.delete(record.arrival.fromId);
     record.retry?.cancel();
     record.root.visible = false;
-    record.pending?.abort();
+    clearStar(record);
+    record.pending?.controller.abort();
     record.visual?.controller.abort();
     record.ring.material.dispose();
     record.root.removeFromParent();
@@ -201,13 +832,17 @@ export const createWorldCombatActors = (options: {
     disposed = true;
     for (const record of records.values()) release(record);
     records.clear();
+    meleeMeasurements.clear();
     graves?.dispose();
     graveLease?.release();
     meters.dispose();
+    summons.dispose();
     proxyGeometry.dispose();
     proxyMaterial.dispose();
     ringGeometry.dispose();
     distantRingGeometry.dispose();
+    allyRing.dispose();
+    enemyDiamond.dispose();
     container.removeFromParent();
     options.signal.removeEventListener("abort", dispose);
   };
@@ -235,42 +870,193 @@ export const createWorldCombatActors = (options: {
         }),
     );
   };
-  const load = (record: Fighter) => {
+  const projectedBodyHeight = (record: Fighter, pixelsPerMetre: number) =>
+    1.8 *
+    CHARACTER_SCALE *
+    combatFootprintScale(record.user) *
+    (record.upright ? uprightScale : 1) *
+    pixelsPerMetre *
+    (options.modelPixelRatio?.() ?? 1);
+  const projectedDetail = (record: Fighter, height: number) =>
+    characterModelDetail(
+      height,
+      record.pending?.detail ?? record.detail,
+      options.modelCeiling?.(),
+    );
+  // A replay can start loading the attacker before its targets. Wait for
+  // each current guard, including a replacement requested during zoom.
+  const guardsReady = async (
+    targets: NonNullable<FighterPlan["bladeTargets"]>,
+    signal: AbortSignal,
+  ) => {
+    for (const [id, distance] of targets) {
+      const guard = records.get(id);
+      if (
+        options.fittedFighters === "live" &&
+        (!guard || guard.user.leftBattle || !stillInBattle(guard.user))
+      )
+        continue;
+      // A guard cannot depend on another drawn weapon.
+      if (!guard || guard.fitted?.bladeTargets) return false;
+      while (guard.pending?.ready && !signal.aborted) {
+        await guard.pending.ready;
+        if (records.get(id) !== guard) return false;
+      }
+      const motion = guard.visual?.motion;
+      if (
+        signal.aborted ||
+        !motion?.humanBody ||
+        (distance === "fitted") !== !!motion.guardDistance
+      )
+        return false;
+    }
+    return true;
+  };
+  // Two players can depend on one another's sheaths. Start both fits in
+  // parallel and propagate a rejected fit instead of waiting on each other.
+  function reconcileSheaths() {
+    if (liveSheaths && !liveSheaths.left.size && !liveSheaths.right.size) return;
+    let changed: boolean;
+    do {
+      changed = false;
+      for (const record of records.values()) {
+        if (!record.fitted || record.user.leftBattle) continue;
+        const guards =
+          liveSheaths?.[record.user.direction] ?? record.fitted.sheathedGuards;
+        if (!guards?.size) continue;
+        for (const id of guards) {
+          const guard = records.get(id);
+          // Seeking past a departure removes the actor. Recheck its fit
+          // when rewinding brings that opponent back into the scene.
+          if (
+            !guard &&
+            !liveSheaths &&
+            snapshot?.battle.usersState.some(
+              (user) => user.userId === id && user.leftBattle,
+            )
+          )
+            continue;
+          if (guard?.fitted && (guard.pending || guard.visual?.motion?.guardDistance))
+            continue;
+          record.fitted = undefined;
+          record.starSpent = false;
+          record.signature = canonicalJson(
+            resolveWorldActorAppearance(record.user) ??
+              record.user.avatar ??
+              IMG_AVATAR_DEFAULT,
+          );
+          load(record);
+          changed = true;
+          break;
+        }
+      }
+    } while (changed);
+  }
+  const load = (
+    record: Fighter,
+    height = projectedBodyHeight(
+      record,
+      options.pixelsPerMetre?.() ?? lastPixelsPerMetre,
+    ),
+    detail = projectedDetail(record, height),
+  ) => {
     record.retry?.cancel();
     record.retry = undefined;
-    record.pending?.abort();
+    record.pending?.controller.abort();
     const controller = new AbortController();
-    record.pending = controller;
     const user = record.user,
       appearance = resolveWorldActorAppearance(user);
-    track(
+    const request: NonNullable<Fighter["pending"]> = {
+      controller,
+      detail: appearance ? detail : undefined,
+    };
+    record.pending = request;
+    request.ready = track(
       (async () => {
         let visual: Fighter["visual"];
+        let targetKey: string | undefined;
         const portrait = user.avatar || IMG_AVATAR_DEFAULT;
         if (appearance) {
           try {
-            const motion = await createCharacterModelMotion({
-              sources: options.sources,
-              appearance,
-              animation: "combat",
-              detail: characterModelDetail(
-                1.8 *
-                  CHARACTER_SCALE *
-                  combatFootprintScale(record.user) *
-                  (options.pixelsPerMetre?.() ?? Infinity),
-              ),
+            const setup = {
+              detail,
+              height,
               signal: controller.signal,
               invalidate: options.invalidate,
               onError: options.onError,
-            });
-            visual = { controller, motion };
-            motion.render("combat", 0);
+            };
+            let motion: NonNullable<Fighter["visual"]>["motion"];
+            let revisions: string | undefined;
+            let paddedFist = false;
+            const cues = record.fitted?.cues;
+            if (cues && !user.isMasked)
+              motion = await loadFittedCombatMotion({
+                ...setup,
+                appearance: record.fitted?.star?.appearance ?? appearance,
+                sources: options.sources,
+                cues,
+              });
+            const targets = record.fitted?.bladeTargets;
+            if (motion && targets && !(await guardsReady(targets, controller.signal))) {
+              motion.dispose();
+              motion = undefined;
+            }
+            if (!motion) {
+              if (controller.signal.aborted) return;
+              // Only the fitted rig can hide a spent star without rebuilding.
+              // A seek may have changed the belt while the fit was being checked.
+              const current = resolveWorldActorAppearance(record.user) ?? appearance;
+              if (record.fitted) {
+                record.fitted = undefined;
+                reconcileSheaths();
+              }
+              record.starSpent = false;
+              record.signature = canonicalJson(current);
+              paddedFist =
+                current.body === "female" &&
+                current.layers.some(
+                  ({ profile }) =>
+                    profile === "fingerless-gloves" ||
+                    profile === "gloves" ||
+                    profile === "armarmour",
+                );
+              const read = options.sources;
+              motion = await createCharacterModelMotion({
+                ...setup,
+                sources:
+                  read &&
+                  (async () => {
+                    const directory = await read();
+                    // A later summon can use a revised body or held piece under the same name.
+                    revisions ??= [
+                      "body",
+                      ...current.layers.map((layer) => layer.profile),
+                    ]
+                      .map((id) => directory[id]?.sha256 ?? "")
+                      .join("/");
+                    return directory;
+                  }),
+                appearance: current,
+                animation: "combat",
+                travel: true,
+              });
+            }
+            if (controller.signal.aborted) {
+              motion.dispose();
+              return;
+            }
+            visual = { controller, motion, paddedFist };
+            const posed = motion.render("combat", 0);
+            // Only the opening pose is shared. In-flight contacts sample each target independently.
+            if (posed && motion.meleeReach && (!options.sources || revisions))
+              targetKey = `${detail}/${revisions ?? ""}/${record.signature}`;
             // Small shared clips warm behind the complete fighter rather than delaying readiness.
             for (const animation of ["walk", "hurt", "die"] as const)
               void motion.prepare(animation);
             if (record.cue) void motion.prepare(record.cue.animation);
           } catch (error) {
             if (controller.signal.aborted) return;
+            request.detail = undefined;
             visual?.motion?.dispose();
             visual = undefined;
             options.onError(error);
@@ -297,19 +1083,36 @@ export const createWorldCombatActors = (options: {
           return;
         }
         record.pending = undefined;
+        if (record.fitted && !visual?.motion?.guardDistance) {
+          record.fitted = undefined;
+          reconcileSheaths();
+        }
         record.missing = appearance ? !visual?.motion : !visual;
         if (!visual) controller.abort();
         if (record.missing) record.retry = scheduleActorRetry(options.invalidate);
         if (visual) {
+          clearStar(record);
           record.visual?.controller.abort();
           record.visual = visual;
+          record.detail = request.detail;
           const art = visual.motion?.root ?? visual.fallback?.sprite;
           if (art) {
-            const bounds = new Box3();
-            record.meleeDepths = visual.motion?.meleeReach
-              ? measureMeleeTarget(art, bounds)
-              : undefined;
-            if (!record.meleeDepths) bounds.setFromObject(art);
+            const measured = targetKey ? meleeMeasurements.get(targetKey) : undefined;
+            const bounds = measured?.bounds ?? new Box3();
+            if (measured) {
+              art.updateMatrixWorld(true);
+              record.meleeDepths = measured.depths.slice();
+            } else if (visual.motion?.meleeReach) {
+              record.meleeDepths = measureMeleeTarget(art, bounds);
+              if (targetKey)
+                meleeMeasurements.set(targetKey, {
+                  bounds,
+                  depths: record.meleeDepths.slice(),
+                });
+            } else {
+              record.meleeDepths = undefined;
+              bounds.setFromObject(art);
+            }
             record.modelHeight = bounds.isEmpty() ? 2 : Math.max(1.7, bounds.max.y);
             record.modelRadius = bounds.isEmpty()
               ? 0
@@ -319,6 +1122,7 @@ export const createWorldCombatActors = (options: {
         }
         options.invalidate();
       })(),
+      controller.signal,
     );
   };
   const updateMeters = (record: Fighter) => {
@@ -342,7 +1146,19 @@ export const createWorldCombatActors = (options: {
   };
   const sync = (next: CombatActorSnapshot, seek = false) => {
     if (disposed) return;
+    // Match the first model request to the fitted board before any pose is drawn.
+    if (options.camera)
+      uprightScale = projectedHumanScale(
+        Math.abs(options.camera.matrixWorld.elements[5]),
+      );
     if (seek) heldForms.clear();
+    const previous = snapshot?.battle;
+    const continuing =
+      !seek &&
+      previous &&
+      previous.id === next.battle.id &&
+      previous.version <= next.battle.version;
+    if (!continuing) summons.clear();
     snapshot = next;
     // A replay seek never needs the departing form. During playback the scene
     // registers the handoff after sync, so keep its existing rig until update.
@@ -350,12 +1166,27 @@ export const createWorldCombatActors = (options: {
       (user) =>
         !user.hidden && (!user.leftBattle || (!seek && records.has(user.userId))),
     );
+    liveSheaths?.left.clear();
+    liveSheaths?.right.clear();
+    const liveGuards = liveSheaths && {
+      left: supportsLiveGuards(sources, "left", liveSheaths.left),
+      right: supportsLiveGuards(sources, "right", liveSheaths.right),
+    };
     const wanted = new Set(sources.map((user) => user.userId));
     for (const [id, record] of records)
       if (!wanted.has(id)) {
+        summons.cancel(id);
+        if (
+          continuing &&
+          record.user.isSummon &&
+          record.visual &&
+          !next.battle.usersState.some((user) => user.userId === id)
+        )
+          summons.cue(record.user, record.root.position, previous, next.battle, true);
         release(record);
         records.delete(id);
       }
+    let departures: Map<TerrainHex, Fighter> | undefined;
     for (const source of sources) {
       const user =
           source.userId === next.viewer?.userId
@@ -363,6 +1194,7 @@ export const createWorldCombatActors = (options: {
             : source,
         tile = options.grid.getHex({ col: user.longitude, row: user.latitude });
       if (!tile) continue;
+      const hasLiveGuards = liveGuards?.[user.direction];
       let record = records.get(user.userId);
       if (!record) {
         if (!seek && !stillInBattle(user)) continue;
@@ -385,7 +1217,9 @@ export const createWorldCombatActors = (options: {
         art.scale.setScalar(CHARACTER_SCALE);
         ring.scale.setScalar(CHARACTER_SCALE);
         ring.rotation.x = -Math.PI / 2;
-        ring.position.y = 0.012;
+        // Draw above translucent targeting fills, with depth testing against feet and scenery.
+        ring.renderOrder = 12;
+        ring.position.y = 0.055;
         root.add(proxy, ring, art);
         container.add(root);
         record = {
@@ -405,31 +1239,79 @@ export const createWorldCombatActors = (options: {
           turn: createTravelTurn(),
           yaw: initialYaw(user),
           signature: "",
+          fitted:
+            options.fittedFighters === "live"
+              ? hasLiveGuards
+                ? liveFighterActions(user, sources)
+                : undefined
+              : options.fittedFighters?.get(user.userId),
           missing: false,
           lastCue: user.spriteAction?.id,
           deathAt: seek && !stillInBattle(user) ? -Infinity : undefined,
         };
         records.set(user.userId, record);
+        if (
+          continuing &&
+          user.isSummon &&
+          !previous.usersState.some((before) => before.userId === user.userId)
+        )
+          summons.cue(user, root.position, previous, next.battle, false);
       }
       record.user = user;
+      // Metadata can arrive after the throwing arm has recovered. Keep the
+      // sampled hand position only while this actor's flight is presented.
+      if (
+        record.release &&
+        (seek ||
+          user.leftBattle ||
+          !next.battle.groundEffects.some(
+            (effect) =>
+              effect.projectileOnly &&
+              effect.creatorId === user.userId &&
+              effect.id === record.release?.effectId,
+          ))
+      )
+        record.release = undefined;
+      if (user.isSummon && (user.leftBattle || !stillInBattle(user)))
+        summons.cancel(user.userId);
       if (user.leftBattle) continue;
       const scale = CHARACTER_SCALE * combatFootprintScale(user);
       record.art.scale.setScalar(scale);
       record.ring.scale.setScalar(scale);
       if (seek) record.arrival = undefined;
       const appearance = resolveWorldActorAppearance(user),
-        signature = canonicalJson(appearance ?? user.avatar ?? IMG_AVATAR_DEFAULT);
-      if (signature !== record.signature) {
-        record.signature = signature;
+        current = canonicalJson(appearance ?? user.avatar ?? IMG_AVATAR_DEFAULT);
+      const star = record.fitted?.star;
+      const spent = !!star && current === star.spent;
+      const signature = spent ? canonicalJson(star.appearance) : current;
+      // Live encounters can summon a different opponent or equip a new weapon.
+      // Keep the current art visible while its replacement loads, and never
+      // switch back between successive cues of the same encounter.
+      const leaveFittedRig =
+        !!record.fitted &&
+        options.fittedFighters === "live" &&
+        ((!hasLiveGuards && !record.fitted.bladeTargets) ||
+          !supportsLiveFighter(user, record.fitted, sources, record.lastCue) ||
+          !keepsStarLoadout(user, spent, record.starSpent, record.lastCue) ||
+          (record.signature !== "" && signature !== record.signature));
+      if (leaveFittedRig) record.fitted = undefined;
+      record.starSpent = spent && !leaveFittedRig;
+      if (signature !== record.signature || leaveFittedRig) {
+        record.signature = leaveFittedRig ? current : signature;
+        record.upright = !!appearance && hasFittedBody(appearance);
         load(record);
       }
       if (user.spriteAction && user.spriteAction.id !== record.lastCue) {
         record.lastCue = user.spriteAction.id;
-        record.cue = user.spriteAction;
-        record.cueAt = undefined;
+        // A move belongs to the path clock. Replaying it as a timed action
+        // would start a second stride after the actor reaches the destination.
+        clearStar(record);
+        record.cue = strikeCue(user);
+        record.timing = undefined;
+        record.release = undefined;
         record.approach = undefined;
-        if (record.visual?.motion)
-          void record.visual.motion.prepare(user.spriteAction.animation);
+        if (record.cue && record.visual?.motion)
+          void record.visual.motion.prepare(record.cue.animation);
       }
       if (record.target !== tile) {
         record.target = tile;
@@ -439,10 +1321,35 @@ export const createWorldCombatActors = (options: {
           record.root.position,
           tiles.length ? tiles : [tile],
           point,
+          scale,
+          record.visual?.motion?.strideLengths,
           record.walk?.cycles,
         );
+        // Swaps exchange occupied tiles on impact. Let the strike recover,
+        // then pass on opposite sides of the shared edge.
+        if (
+          record.walk.tiles.length === 1 &&
+          options.grid.distance(record.tile, tile) === 1
+        ) {
+          departures ??= new Map();
+          const other = departures.get(tile);
+          if (other?.walk && other.target === record.tile) {
+            const timing =
+              record.timing?.contactAt !== undefined ? record.timing : other.timing;
+            const until =
+              timing?.contactAt === undefined
+                ? 0
+                : timing.startedAt + timing.durationMs;
+            record.walk.exchangeAfter = other.walk.exchangeAfter = until;
+            record.walk.partnerId = other.user.userId;
+            other.walk.partnerId = user.userId;
+          } else departures.set(record.tile, record);
+        }
       }
-      const opponent = getFacingOpponent(user, next.battle.usersState),
+      // A defeated fighter and any released gear keep their impact heading
+      // when another opponent moves closer during the fall.
+      const standing = stillInBattle(user);
+      const opponent = standing && getFacingOpponent(user, next.battle.usersState),
         opponentTile =
           opponent &&
           options.grid.getHex({ col: opponent.longitude, row: opponent.latitude });
@@ -450,9 +1357,13 @@ export const createWorldCombatActors = (options: {
         const to = point(opponentTile).sub(record.root.position);
         if (to.lengthSq() > 1e-8) record.yaw = Math.atan2(to.x, to.z);
       }
-      if (!stillInBattle(user) && user.isOriginal && !user.risesAgain) loadGrave();
+      if (!standing && user.isOriginal && !user.risesAgain) loadGrave();
       updateMeters(record);
     }
+    reconcileSheaths();
+    // Resolve the attack after all destinations are known. A closer bystander
+    // must not turn a defender away from the fist during the landing update.
+    if (!seek) faceIncomingMelee(records);
     expiry = Infinity;
     calculatedAt = Date.now();
     for (const effect of next.battle.usersEffects ?? [])
@@ -464,7 +1375,9 @@ export const createWorldCombatActors = (options: {
     records,
     sync,
     dispose,
-    ready: () => Promise.all([...pending]),
+    ready: async () => {
+      while (pending.size) await Promise.all([...pending]);
+    },
     get missingAssets() {
       return (
         [...records.values()].filter(
@@ -485,6 +1398,7 @@ export const createWorldCombatActors = (options: {
       return null;
     },
     position: (id: string) => records.get(id)?.root.position,
+    projectileOrigin: (id: string) => records.get(id)?.release?.position,
     /** Keep the preceding form standing until the replacement's rig and arrival motion are ready. */
     transform: (id: string, fromId: string) => {
       const record = records.get(id);
@@ -499,6 +1413,9 @@ export const createWorldCombatActors = (options: {
       heldForms.add(visibleId);
       record.arrival = { fromId: visibleId, waitingAt: animatedAt };
       record.cue = undefined;
+      record.timing = undefined;
+      record.release = undefined;
+      record.approach = undefined;
       record.reaction = undefined;
       if (record.visual?.motion) void record.visual.motion.prepare("spellcast");
     },
@@ -516,34 +1433,87 @@ export const createWorldCombatActors = (options: {
       direction.normalize();
       return { x: direction.x, z: direction.z };
     },
-    react: (id: string, direction: { x: number; z: number }, severity: HitSeverity) => {
+    react: (
+      id: string,
+      direction: { x: number; z: number },
+      severity: HitSeverity,
+      now: number,
+    ) => {
       const record = records.get(id);
       if (!record?.root.visible) return;
-      record.reaction = { at: animatedAt, ...direction, severity };
+      record.reaction = { at: now, ...direction, severity };
       if (record.visual?.motion) void record.visual.motion.prepare("hurt");
     },
-    cue: (id: string, cueId: string) => {
+    /** Only the matching visible action can extend playback past the loading timeout. */
+    cueTiming: (id: string, cueId: string) => {
+      const record = records.get(id);
+      if (!record?.root.visible || record.cue?.id !== cueId) return;
+      const timing = record.timing;
+      if (!timing?.impact) return;
+      const { startedAt, durationMs, impact } = timing;
+      return { startedAt, durationMs, impact };
+    },
+    contact: (id: string, cueId: string, now: number, allowEquipmentFlight = false) => {
+      const record = records.get(id);
+      if (!record?.root.visible || record.cue?.id !== cueId || !record.timing?.impact)
+        return;
+      record.timing.contactAt = now;
+      const cue = record.cue;
+      const motion = record.visual?.motion;
+      if (
+        allowEquipmentFlight &&
+        cue.animation === "throw" &&
+        motion?.setStarEquipped &&
+        motion.humanBody &&
+        !record.starSpent &&
+        equippedProjectile(motion.root)
+      ) {
+        const tile = options.grid.getHex({ col: cue.longitude, row: cue.latitude });
+        if (tile && tile !== record.tile) {
+          const duration = projectileTravelMs(record.user, cue);
+          const target = point(tile);
+          target.y += CHARACTER_SCALE;
+          record.timing.flight = { target, duration };
+          holdDetail(record, now + duration);
+          return { arrivalAt: now + duration };
+        }
+      }
+      const pose = record.timing.defender;
+      if (pose) {
+        const target = records.get(pose.id);
+        if (target)
+          target.contactPose = { at: now, seconds: pose.seconds, recoil: pose.recoil };
+      }
+    },
+    finishCue: (id: string, cueId: string) => {
+      const record = records.get(id);
+      if (!record || (record.cue && record.cue.id !== cueId)) return;
+      // A stalled walk can skip the windup entirely. Do not start it when
+      // the landed snapshot or a late clip reaches the scene.
+      record.lastCue = cueId;
+      finishStrike(record);
+    },
+    cue: (id: string, cueId: string, now: number) => {
       const record = records.get(id);
       if (!record?.root.visible || record.cue?.id !== cueId) return 1;
-      const duration = record.visual?.motion?.duration(record.cue.animation) ?? 0;
-      // A pending model still has a windup to play. A settled portrait or failed
-      // load has no animation clock, so playback can land the impact immediately.
-      if (record.cueAt === undefined)
+      // A settled portrait or failed load has no animation clock.
+      if (!record.timing)
         return record.visual?.motion || (!record.visual && record.pending) ? 0 : 1;
-      return duration
-        ? Math.min(1, (animatedAt - record.cueAt) / (duration * 1000))
-        : 1;
+      const { startedAt, durationMs } = record.timing;
+      return durationMs ? Math.min(1, (now - startedAt) / durationMs) : 1;
     },
     /** Settle movement and transient clocks after recorded seeks without changing authoritative battle state. */
     snap: (settle = false) => {
       if (settle) {
         heldForms.clear();
+        summons.clear();
         meters.settle();
       }
       for (const record of records.values()) {
         record.tile = record.target;
         record.walk = undefined;
         record.snapPose = true;
+        record.holdDetailUntil = undefined;
         record.root.position.copy(point(record.target));
         if (settle) {
           record.arrival = undefined;
@@ -567,7 +1537,7 @@ export const createWorldCombatActors = (options: {
     isAnimating: () => animating,
     /** Sample movement, attacks, falls and resources on the combat presentation clock. */
     update: (
-      frame: GameFrame,
+      frame: GameFrame & { instant?: boolean },
       selectedId: string,
       hoveredId: string | undefined,
       camera: Camera,
@@ -575,7 +1545,13 @@ export const createWorldCombatActors = (options: {
     ) => {
       if (disposed || !snapshot) return false;
       animatedAt = frame.now;
-      animating = false;
+      lastPixelsPerMetre = pixelsPerMetre;
+      if (frame.reducedMotion || frame.instant) summons.clear();
+      animating = summons.render(
+        camera,
+        frame.now,
+        options.modelCeiling?.() === "distant",
+      );
       let moving = false;
       const clock = Date.now();
       if (clock >= expiry || clock < calculatedAt) {
@@ -588,14 +1564,30 @@ export const createWorldCombatActors = (options: {
       }
       camera.updateWorldMatrix(true, false);
       screenUp.setFromMatrixColumn(camera.matrixWorld, 1).normalize();
+      uprightScale = projectedHumanScale(Math.abs(screenUp.y));
       // Use the inner half of the span for the head and shoulders so extended
       // arms and weapons do not push the bars far above the fighter.
       const viewDepth = Math.hypot(screenUp.x, screenUp.z) / 2,
         clearance = Math.max(0.25, 4 / Math.max(0.001, pixelsPerMetre));
+      // Resolve teams from a visible participant only. Replays without a
+      // viewpoint and duels need no extra markers.
+      const viewpoint = records.size > 2 ? records.get(selectedId)?.user : undefined;
       const hud: CombatMeterFighter[] = [],
         fallen: Fighter[] = [];
       // Resolve replacements before visibility so source/arrival iteration order cannot produce an empty frame.
       for (const record of records.values()) {
+        // A follow-up strike can read the defender before its own update.
+        // Expire hurt poses for everyone before measuring any new attack.
+        const hit = record.reaction;
+        if (
+          hit &&
+          frame.now - hit.at >=
+            Math.max(
+              REACTIONS[hit.severity].ms,
+              (record.visual?.motion?.duration("hurt") ?? 0) * 1000,
+            )
+        )
+          record.reaction = undefined;
         const arrival = record.arrival;
         if (!arrival) continue;
         // Keep the source visible while loading, even if the arrival pose is skipped.
@@ -628,6 +1620,7 @@ export const createWorldCombatActors = (options: {
         } else if (record.visual?.motion)
           void record.visual.motion.prepare("spellcast");
       }
+      let changedDetail = false;
       for (const record of records.values()) {
         const { user, root, art, visual } = record,
           scale = CHARACTER_SCALE * combatFootprintScale(user),
@@ -640,19 +1633,87 @@ export const createWorldCombatActors = (options: {
           continue;
         }
         root.visible = !user.hidden;
-        if (record.retry && !record.pending && performance.now() >= record.retry.at)
-          load(record);
-        const walk = record.walk;
+        if (record.starFlight) {
+          if (
+            frame.instant ||
+            frame.reducedMotion ||
+            user.hidden ||
+            !record.starFlight.update(frame.now)
+          )
+            clearStar(record);
+          else animating = true;
+        }
+        const height = projectedBodyHeight(record, pixelsPerMetre);
+        const detail = projectedDetail(record, height);
+        if (
+          (record.pending?.detail && record.pending.detail !== detail) ||
+          (record.retry && !record.pending && performance.now() >= record.retry.at)
+        )
+          load(record, height, detail);
+        const motion = visual?.motion;
+        // A displacement can arrive in the impact snapshot. Draw the measured
+        // contact first, then carry the recoil along the path facing the blow.
+        const landing = record.contactPose?.at === frame.now;
+        const paused =
+          !frame.reducedMotion &&
+          !frame.instant &&
+          (landing ||
+            record.timing?.contactAt === frame.now ||
+            (record.walk?.exchangeAfter ?? 0) > frame.now);
+        const walk = paused ? undefined : record.walk;
+        if (
+          landing &&
+          record.walk &&
+          record.reaction?.at === frame.now &&
+          record.walk.exchangeAfter === undefined
+        )
+          record.walk.recoil = true;
+        const knockback = walk?.recoil && !!record.reaction;
         if (walk) {
-          walk.elapsed += frame.delta * 1000;
+          // A route may arrive before the fighter or while its rig is changing.
+          if (motion?.strideLengths && walk.strideLengths !== motion.strideLengths) {
+            const plan = planStride(
+              walk.total,
+              walk.tiles.length,
+              scale,
+              motion.strideLengths,
+            );
+            walk.strideLengths = motion.strideLengths;
+            walk.stride = plan.stride;
+            // Keep the interpolation clock continuous after the first step.
+            if (!walk.elapsed) walk.duration = plan.duration;
+          }
+          let deltaMs = frame.delta * 1000;
+          if (
+            !frame.reducedMotion &&
+            !knockback &&
+            !walk.elapsed &&
+            walk.waited < WALK_READY_GRACE_MS &&
+            (waitingForGait(record) ||
+              (walk.partnerId && waitingForGait(records.get(walk.partnerId))))
+          ) {
+            const wait = Math.min(deltaMs, WALK_READY_GRACE_MS - walk.waited);
+            walk.waited += wait;
+            deltaMs -= wait;
+          }
+          walk.elapsed += deltaMs;
           const travelled = frame.reducedMotion
             ? walk.total
             : walkProgress(walk.elapsed / walk.duration, walk.duration) * walk.total;
-          // Follow eased path distance, including waypoints crossed between frames.
+          // Track distance along the curve as the fighters pass each other.
+          const step = travelled - walk.travelled;
+          const tangent =
+            walk.exchangeAfter === undefined || !walk.total
+              ? 0
+              : EXCHANGE_BEND * (1 - (travelled + walk.travelled) / walk.total);
           walk.cycles += characterWalkCycles(
-            travelled - walk.travelled,
+            tangent ? step * Math.hypot(1, tangent) : step,
             scale,
-            frame.delta,
+            // A long route compresses the whole stride along with the movement.
+            walk.stride ? Infinity : deltaMs / 1000,
+            undefined,
+            walk.stride,
+            walk.strideLengths,
           );
           walk.travelled = travelled;
           let stepped = false;
@@ -673,7 +1734,13 @@ export const createWorldCombatActors = (options: {
               end = walk.lengths[walk.reached] ?? walk.total,
               share = end > start ? (travelled - start) / (end - start) : 1;
             root.position.lerpVectors(from, to, share);
-            record.yaw = Math.atan2(to.x - from.x, to.z - from.z);
+            if (!knockback) record.yaw = Math.atan2(to.x - from.x, to.z - from.z);
+            if (walk.exchangeAfter !== undefined) {
+              const arc = share * (1 - share) * EXCHANGE_BEND;
+              root.position.x += (to.z - from.z) * arc;
+              root.position.z -= (to.x - from.x) * arc;
+              record.yaw += Math.atan(EXCHANGE_BEND * (1 - 2 * share));
+            }
           } else {
             root.position.copy(point(record.target));
             record.tile = record.target;
@@ -688,20 +1755,31 @@ export const createWorldCombatActors = (options: {
         if (!standing && record.cue) {
           if (record.approach) record.approach.copy(art.position);
           record.cue = undefined;
-          record.cueAt = undefined;
+          record.timing = undefined;
         }
-        const motion = visual?.motion,
-          cue = record.cue;
+        const cue = record.cue;
         if (
           cue &&
           !record.walk &&
-          record.cueAt === undefined &&
+          !record.timing &&
           visual &&
+          // A retained grip stays visible until the replacement loads. Only
+          // the rig that will finish this strike can set its contact clock.
+          (!motion?.bladeDistance || record.fitted?.bladeTargets) &&
           (!motion || motion.readyFor(cue.animation))
         ) {
           // A preceding hit must not consume the windup of a counterattack.
           record.reaction = undefined;
-          record.cueAt = frame.now;
+          // Capture timing once. A detail change must not move an in-flight hit.
+          const contact = motion?.contact?.(cue.animation);
+          record.timing = {
+            startedAt: frame.now,
+            durationMs: (motion?.duration(cue.animation) ?? 0) * 1000,
+            impact:
+              contact && contact > 0 && contact < 1
+                ? contact
+                : CUE_IMPACT[cue.animation],
+          };
           const target = options.grid.getHex({ col: cue.longitude, row: cue.latitude });
           if (target) {
             const direction = point(target).sub(root.position);
@@ -714,6 +1792,8 @@ export const createWorldCombatActors = (options: {
             ) {
               let separation = reach ? reach[attack] * scale : CHARACTER_SCALE;
               let surface: Vector3 | undefined;
+              let advanceLimit = WORLD_HEX_RADIUS;
+              let lateral = 0;
               for (const other of records.values()) {
                 if (
                   other === record ||
@@ -732,7 +1812,80 @@ export const createWorldCombatActors = (options: {
                     surface = largeTargetDirection(record, other, scale);
                   break;
                 }
-                if (other.target !== target || !other.meleeDepths) continue;
+                if (other.target !== target) continue;
+                const bladeGuard = record.fitted?.bladeTargets?.get(other.user.userId);
+                if (
+                  attack !== "punch" &&
+                  motion?.bladeDistance &&
+                  bladeGuard !== undefined &&
+                  other.visual?.motion?.humanBody &&
+                  (bladeGuard === "fitted") === !!other.visual.motion.guardDistance &&
+                  record.timing.impact &&
+                  user.direction !== other.user.direction &&
+                  combatFootprintDistance(user, other.user) === 1
+                ) {
+                  const contactAt =
+                    frame.now + record.timing.impact * record.timing.durationMs;
+                  holdDetail(record, contactAt);
+                  holdDetail(other, contactAt);
+                  record.timing.defender = {
+                    id: other.user.userId,
+                    seconds: contactAt / 1000 + other.phase,
+                  };
+                  separation =
+                    (bladeGuard === "fitted" ? motion.bladeDistance() : bladeGuard) *
+                    scale;
+                  advanceLimit = Infinity;
+                  break;
+                }
+                if (
+                  attack === "punch" &&
+                  motion?.punchContact &&
+                  record.timing.impact &&
+                  user.direction !== other.user.direction &&
+                  combatFootprintDistance(user, other.user) === 1
+                ) {
+                  const pose = punchDepth(
+                    other,
+                    record,
+                    motion.punchContact,
+                    frame.now,
+                    record.timing.durationMs * record.timing.impact,
+                    scale === CHARACTER_SCALE && motion.hasStandardPunch?.() === true,
+                  );
+                  if (pose)
+                    record.timing.defender = {
+                      id: other.user.userId,
+                      seconds: pose.seconds,
+                      recoil: pose.recoil,
+                    };
+                  if (pose?.stance)
+                    advanceLimit = Math.min(
+                      advanceLimit,
+                      Math.max(
+                        0,
+                        Math.hypot(direction.x, direction.z) - pose.stance * scale,
+                      ),
+                    );
+                  if (pose?.distance) {
+                    separation = pose.distance * scale;
+                    if (
+                      pose.lateral !== undefined ||
+                      other.visual?.motion?.guardDistance
+                    ) {
+                      lateral = (pose.lateral ?? 0) * scale;
+                      advanceLimit = Infinity;
+                    } else if (pose.contact > 0)
+                      // Stop before the nearest part of the creature would touch the torso.
+                      advanceLimit = Math.max(
+                        advanceLimit,
+                        Math.hypot(direction.x, direction.z) -
+                          (pose.front + torsoClearance) * scale,
+                      );
+                    break;
+                  }
+                }
+                if (!other.meleeDepths) continue;
                 const angle =
                   Math.atan2(direction.x, direction.z) + Math.PI - other.yaw;
                 const side = (Math.round((angle * 3) / Math.PI) + 6) % 6;
@@ -756,17 +1909,28 @@ export const createWorldCombatActors = (options: {
               ) {
                 const advance = surface
                   ? distance - separation
-                  : Math.min(WORLD_HEX_RADIUS, distance - separation);
+                  : Math.min(advanceLimit, distance - separation);
                 record.approach = direction.clone().multiplyScalar(advance / distance);
+                // Step across the line of attack while keeping the original facing.
+                if (lateral) {
+                  record.approach.x += (direction.z / distance) * lateral;
+                  record.approach.z -= (direction.x / distance) * lateral;
+                }
               }
             }
             if (direction.lengthSq() > 1e-8)
               record.yaw = Math.atan2(direction.x, direction.z);
           }
         }
-        const duration = cue && motion ? motion.duration(cue.animation) * 1000 : 0,
-          acting =
-            !!cue && record.cueAt !== undefined && frame.now - record.cueAt < duration;
+        const timing = record.timing;
+        const duration = timing?.durationMs ?? 0;
+        // A slow frame can step past the entire contact window. Sample the source
+        // pose and lunge at contact together, then resume on the scene clock.
+        const elapsedMs =
+          timing?.contactAt === frame.now && timing.impact
+            ? timing.impact * duration
+            : Math.max(0, frame.now - (timing?.startedAt ?? frame.now));
+        const acting = !!cue && !!timing && elapsedMs < duration;
         if (alive) record.deathAt = undefined;
         else if (
           !standing &&
@@ -809,11 +1973,8 @@ export const createWorldCombatActors = (options: {
           art.position.copy(record.approach).multiplyScalar(remaining * remaining);
           if (!remaining) record.approach = undefined;
         } else if (acting && cue && record.approach && !frame.reducedMotion) {
-          const progress = Math.max(
-              0,
-              (frame.now - (record.cueAt ?? frame.now)) / duration,
-            ),
-            impact = CUE_IMPACT[cue.animation] ?? 0.5,
+          const progress = elapsedMs / duration,
+            impact = timing.impact ?? 0.5,
             // Reserve the initial windup for the weapon and pull clear of the target after contact.
             phase =
               progress < impact
@@ -822,44 +1983,70 @@ export const createWorldCombatActors = (options: {
             share = phase * phase * (3 - 2 * phase);
           art.position.copy(record.approach).multiplyScalar(share);
         }
-        const hit = record.reaction,
+        // A fatal strike lands on the measured guard too. Hurt or defeat
+        // resumes on its original clock after the contact frame.
+        const contactPose = landing && !walk && !cue ? record.contactPose : undefined;
+        // A creature can begin its hurt clip in a different stance. Carry the
+        // sampled pose into recoil so the surface cannot jump through the fist.
+        if (contactPose?.recoil && record.reaction?.at === frame.now)
+          record.reaction.recoil = contactPose.recoil;
+        record.contactPose = undefined;
+        const hit = contactPose ? undefined : record.reaction,
           reaction = hit && REACTIONS[hit.severity],
           reactionElapsed = hit ? frame.now - hit.at : 0,
-          reacting =
-            !!hit &&
-            reactionElapsed <
-              Math.max(reaction?.ms ?? 0, (motion?.duration("hurt") ?? 0) * 1000);
+          reacting = !!hit && (!motion?.bladeDistance || motion.readyFor("hurt"));
         if (
           hit &&
           reaction &&
-          reacting &&
           motion?.meleeReach !== "stationary" &&
           !frame.reducedMotion
         ) {
-          const progress = reactionElapsed / reaction.ms,
-            share =
-              progress < 0.2 ? progress / 0.2 : Math.max(0, (1 - progress) / 0.8) ** 2;
+          const progress = reactionElapsed / reaction.ms;
+          // The hurt pose can lift a low surface into the extended fist.
+          // Recoil fastest at impact, then ease to the same peak displacement.
+          const share =
+            progress >= 0.2
+              ? Math.max(0, (1 - progress) / 0.8) ** 2
+              : hit.recoil
+                ? 1 - (1 - progress / 0.2) ** 4
+                : progress / 0.2;
           art.position.x += hit.x * share * reaction.reach;
           art.position.z += hit.z * share * reaction.reach;
         }
         record.proxy.position.x = art.position.x;
         record.proxy.position.z = art.position.z;
         if (motion && art.visible) {
-          record.detail = characterModelDetail(
-            1.8 * scale * pixelsPerMetre,
-            record.detail,
-          );
-          motion.setDetail(record.detail);
+          // A warm model can still build its entire skin before the next paint.
+          // Keep the current pose while zoom settles and re-evaluate the target
+          // each frame so a reversed zoom never queues stale geometry.
+          if (
+            !frame.instant &&
+            ((record.holdDetailUntil !== undefined &&
+              (record.holdDetailUntil >= frame.now ||
+                record.timing?.contactAt === frame.now ||
+                contactPose)) ||
+              (record.detail !== detail && changedDetail))
+          ) {
+            animating = true;
+          } else {
+            changedDetail ||= record.detail !== detail;
+            record.detail = detail;
+            motion.setDetail(detail, height);
+          }
           // A zoom or hit can supersede the grip requested at sync. Keep the
           // windup queued until its layout is ready at the current detail.
-          if (standing && cue && !record.walk && record.cueAt === undefined)
+          if (standing && cue && !record.walk && !record.timing)
             void motion.prepare(cue.animation);
+          motion.setStarEquipped?.(!record.starSpent);
           const arriving = record.arrival?.startedAt !== undefined,
             animation = arriving
               ? "spellcast"
-              : !standing
+              : !standing && !contactPose
                 ? "die"
-                : record.walk
+                : !knockback &&
+                    walk &&
+                    (walk.elapsed > 0 || !walk.waited) &&
+                    record.walk
                   ? "walk"
                   : reacting
                     ? "hurt"
@@ -873,8 +2060,10 @@ export const createWorldCombatActors = (options: {
                 : reacting
                   ? reactionElapsed
                   : acting
-                    ? frame.now - (record.cueAt ?? frame.now)
-                    : frame.now + record.phase * 1000;
+                    ? elapsedMs
+                    : contactPose
+                      ? contactPose.seconds * 1000
+                      : frame.now + record.phase * 1000;
           const walking = animation === "walk" && !!record.walk;
           const loop = animation === "combat" || animation === "walk";
           const seconds =
@@ -884,41 +2073,125 @@ export const createWorldCombatActors = (options: {
                 ? elapsed / 1000
                 : motion.duration(animation);
           const snap = frame.reducedMotion || !!record.snapPose;
-          // Only ease locomotion. Timed cues and replay seeks require the exact sampled pose.
+          // Recoil and block have their own guard at both ends. Crossfade the
+          // authored centre into the fighter's current stance, including interruptions.
+          const blendActions = !!motion.finishPoseBlend;
+          const guarded =
+            blendActions && (animation === "block" || animation === "hurt");
+          const recovery = guarded && seconds >= motion.duration(animation) - 0.3;
+          const blendMs = recovery
+            ? 300
+            : animation === "punch"
+              ? 165
+              : guarded || animation === "die"
+                ? 220
+                : 240;
           const turning = record.turn(
             motion.root,
             record.yaw,
             frame.now,
             snap || !walking,
           );
+          const blendRecoil = animation === "hurt" && hit?.recoil === "blended";
+          // A second impact can interrupt the first before the guard returns.
+          const poseKey = animation === "hurt" ? `hurt-${hit?.at}` : animation;
           const blending = record.pose(
             motion.root,
-            walking,
+            recovery ? "recovery" : blendActions || blendRecoil ? poseKey : walking,
             frame.now,
-            snap || !loop,
-            () =>
-              motion.render(animation, frame.reducedMotion && loop ? 0 : seconds, loop),
+            snap ||
+              (blendActions ? timing?.contactAt === frame.now : !loop && !blendRecoil),
+            () => {
+              if (walking && record.walk?.stride)
+                return motion.render("walk", seconds, true, record.walk.stride);
+              if (recovery)
+                return motion.render(
+                  "combat",
+                  frame.reducedMotion ? 0 : frame.now / 1000 + record.phase,
+                  true,
+                );
+              const rendered = motion.render(
+                animation,
+                frame.reducedMotion && loop
+                  ? 0
+                  : guarded
+                    ? Math.max(0.22, seconds)
+                    : seconds,
+                loop,
+              );
+              if (
+                rendered &&
+                timing?.contactAt === frame.now &&
+                cue?.animation === animation &&
+                motion.humanBody
+              ) {
+                if (timing.flight) {
+                  clearStar(record);
+                  record.starFlight = createCombatStar(
+                    motion.root,
+                    timing.flight.target,
+                    container,
+                    frame.now,
+                    timing.flight.duration,
+                    motion.humanBody,
+                  );
+                }
+                // Capture before the mixer advances. All projectiles in this
+                // release share one hand position, even if art arrives late.
+                const flight = snapshot?.battle.groundEffects.find(
+                  (effect) => effect.projectileOnly && effect.creatorId === user.userId,
+                );
+                const hand = flight && projectileHand(motion.root, animation);
+                if (flight && hand)
+                  record.release = {
+                    effectId: flight.id,
+                    position: container.worldToLocal(
+                      hand.getWorldPosition(new Vector3()),
+                    ),
+                  };
+              }
+              return rendered;
+            },
+            blendActions ? blendMs : undefined,
           );
+          if (blending) motion.finishPoseBlend?.();
           record.snapPose = false;
           animating ||= turning || blending;
         }
         const clone = isClone(user),
           selected = selectedId === user.userId,
-          hovered = hoveredId === user.userId;
-        record.ring.geometry =
-          record.detail === "distant" ? distantRingGeometry : ringGeometry;
-        record.ring.visible =
+          hovered = hoveredId === user.userId,
+          teamMarker = viewpoint && !selected && !clone && !record.missing;
+        const { ring } = record;
+        ring.visible =
           root.visible &&
           art.visible &&
           alive &&
-          (selected || hovered || clone || record.missing);
-        record.ring.material.color.setHex(
-          record.missing ? 0xd97706 : clone ? 0xd1d5db : selected ? 0xf5ab37 : 0x73dee9,
-        );
-        record.ring.material.opacity =
+          (selected || hovered || clone || record.missing || !!teamMarker);
+        if (teamMarker) {
+          const ally = areBattleAllies(user, viewpoint);
+          ring.geometry = ally ? allyRing : enemyDiamond;
+          if (ally) ring.material.color.setHex(hovered ? 0xb9f9ff : 0x41ceff);
+          else ring.material.color.setHex(hovered ? 0xffc7ba : 0xff5040);
+        } else {
+          ring.geometry =
+            record.detail === "distant" ? distantRingGeometry : ringGeometry;
+          ring.material.color.setHex(
+            record.missing
+              ? 0xd97706
+              : clone
+                ? 0xd1d5db
+                : selected
+                  ? 0xf5ab37
+                  : 0x73dee9,
+          );
+        }
+        ring.material.opacity =
           selected && !frame.reducedMotion
             ? 0.75 + Math.sin((frame.now * Math.PI) / 900) * 0.2
-            : 0.8;
+            : teamMarker
+              ? 0.95
+              : 0.8;
         record.head.copy(root.position);
         record.head.x += art.position.x;
         record.head.z += art.position.z;
@@ -938,11 +2211,7 @@ export const createWorldCombatActors = (options: {
             (motion?.duration("spellcast") ?? 0) * 1000
         )
           record.arrival = undefined;
-        if (cue && record.cueAt !== undefined && !acting) {
-          record.cue = undefined;
-          record.cueAt = undefined;
-          record.approach = undefined;
-        }
+        if (cue && record.timing && !acting) finishStrike(record);
       }
       const key = JSON.stringify(
         fallen.map((record) => [record.user.userId, ...record.root.position.toArray()]),
@@ -969,20 +2238,135 @@ export const createWorldCombatActors = (options: {
           pixelsPerMetre,
           frame.delta * 1000,
           frame.reducedMotion,
+          options.modelPixelRatio?.(),
         ) || animating;
       return moving;
     },
   };
 };
 
+// The bow grip, crossbow support and casting palm are on the left.
+const projectileHand = (root: Object3D, animation: SpriteAction["animation"]) => {
+  const right = animation === "throw";
+  if (
+    !right &&
+    animation !== "shoot" &&
+    animation !== "crossbow" &&
+    animation !== "spellcast"
+  )
+    return;
+  const name = right ? "hand_r" : "hand_l";
+  const alias = fittedHandBones.get(name);
+  const hand =
+    root.getObjectByName(name) ??
+    (alias ? root.getObjectByName(alias) : undefined) ??
+    root.getObjectByName(right ? "RightHand" : "LeftHand");
+  return right ? (equippedProjectile(hand) ?? hand) : hand;
+};
+
+const faceIncomingMelee = (records: Map<string, Fighter>) => {
+  for (const attacker of records.values()) {
+    const { user, cue } = attacker;
+    if (
+      !cue ||
+      user.leftBattle ||
+      !stillInBattle(user) ||
+      (cue.animation !== "punch" &&
+        cue.animation !== "slash" &&
+        cue.animation !== "thrust")
+    )
+      continue;
+    for (const defender of records.values()) {
+      const foe = defender.user;
+      if (
+        foe.longitude !== cue.longitude ||
+        foe.latitude !== cue.latitude ||
+        foe.direction === user.direction ||
+        foe.leftBattle ||
+        !stillInBattle(foe) ||
+        defender.walk ||
+        defender.cue ||
+        defender.arrival ||
+        combatFootprintRadius(foe) > 0 ||
+        combatFootprintDistance(user, foe) !== 1
+      )
+        continue;
+      const from = attacker.walk
+          ? worldGroundPoint(attacker.target, attacker.target.width)
+          : attacker.root.position,
+        to = defender.root.position;
+      // A follow-up can start while the previous hit is still playing.
+      // Return to guard during windup so the predicted contact pose is reachable.
+      if (
+        (cue.animation === "punch" || attacker.visual?.motion?.bladeDistance) &&
+        !attacker.timing &&
+        (attacker.visual?.motion?.guardDistance ||
+          defender.visual?.motion?.guardDistance)
+      )
+        defender.reaction = undefined;
+      defender.yaw = Math.atan2(from.x - to.x, from.z - to.z);
+    }
+  }
+};
+
+// Cancel any pending geometry swap. The measured silhouette and the geometry
+// shared by an in-flight weapon must stay resident until impact.
+const holdDetail = (fighter: Fighter, until: number) => {
+  const actor = fighter.visual?.motion;
+  if (!actor?.currentDetail) return;
+  fighter.detail = actor.currentDetail();
+  actor.setDetail(fighter.detail);
+  fighter.holdDetailUntil = until;
+};
+
+const clearStar = (record: Fighter) => {
+  record.starFlight?.dispose();
+  record.starFlight = undefined;
+};
+
+const finishStrike = (record: Fighter) => {
+  clearStar(record);
+  record.cue = undefined;
+  record.timing = undefined;
+  record.approach = undefined;
+};
+
 /** Skipped actions stay finished when motion resumes. A fallen fighter
  * holds its last pose until the marker loads or the battle restores health. */
 const settleAction = (record: Fighter) => {
-  record.cue = undefined;
-  record.cueAt = undefined;
-  record.approach = undefined;
+  finishStrike(record);
+  record.contactPose = undefined;
+  record.release = undefined;
   record.reaction = undefined;
   record.deathAt = stillInBattle(record.user) ? undefined : -Infinity;
+};
+
+const planStride = (
+  total: number,
+  steps: number,
+  scale: number,
+  strideLengths?: StrideLengths,
+) => {
+  // Keep the same supporting foot through the turns. Distance drives phase
+  // during both ramps, so short paths need no mid-step gait changes.
+  const stride = strideLengths
+    ? travelStride((1000 * total) / (scale * walkDuration(steps)))
+    : undefined;
+  const pathCycles = stride
+    ? characterWalkCycles(total, scale, Infinity, undefined, stride, strideLengths)
+    : 0;
+  const cruiseMs = (1000 * pathCycles) / MAX_STRIDE_CYCLES_PER_SECOND;
+  return { stride, duration: Math.min(MAX_ROUTE_MS, walkDuration(steps, cruiseMs)) };
+};
+
+// Fighters exchanging places must enter their opposite arcs together
+// even when only one walk clip is ready.
+const waitingForGait = (fighter?: Fighter) => {
+  if (!fighter?.walk || !fighter.root.visible) return false;
+  const motion = fighter.visual?.motion;
+  return motion
+    ? !motion.readyFor("walk", fighter.walk.stride)
+    : !fighter.visual && !!fighter.pending;
 };
 
 /** One acceleration curve covers the whole physical path, including every raised waypoint. */
@@ -990,6 +2374,8 @@ const makeWalk = (
   from: Vector3,
   tiles: TerrainHex[],
   point: (tile: TerrainHex) => Vector3,
+  scale: number,
+  strideLengths?: StrideLengths,
   cycles = 0,
 ) => {
   const points = [from.clone(), ...tiles.map(point)];
@@ -1000,18 +2386,27 @@ const makeWalk = (
     total += a && b ? a.distanceTo(b) : 0;
     return total;
   });
+  const { stride, duration } = planStride(total, tiles.length, scale, strideLengths);
   return {
     tiles,
     points,
     lengths,
+    stride,
+    strideLengths,
     total,
     cycles,
     travelled: 0,
     reached: 0,
     elapsed: 0,
-    duration: walkDuration(tiles.length),
+    waited: 0,
+    exchangeAfter: undefined as number | undefined,
+    partnerId: undefined as string | undefined,
+    recoil: false,
+    duration,
   };
 };
+
+type PunchRecoil = "direct" | "blended";
 
 type Fighter = {
   root: Group;
@@ -1031,12 +2426,30 @@ type Fighter = {
   pose: ReturnType<typeof createTravelPose>;
   turn: ReturnType<typeof createTravelTurn>;
   snapPose?: boolean;
+  holdDetailUntil?: number;
   yaw: number;
   signature: string;
-  pending?: AbortController;
+  upright?: boolean;
+  fitted?: FighterPlan;
+  starSpent?: boolean;
+  starFlight?: ReturnType<typeof createCombatStar>;
+  pending?: {
+    controller: AbortController;
+    detail?: CharacterModelDetail;
+    ready?: Promise<void>;
+  };
   visual?: {
     controller: AbortController;
-    motion?: Awaited<ReturnType<typeof createCharacterModelMotion>>;
+    motion?: Awaited<ReturnType<typeof createCharacterModelMotion>> & {
+      /** Refit the soles and skinned garment after easing between different action guards. */
+      finishPoseBlend?: () => void;
+      setStarEquipped?: (equipped: boolean) => void;
+      guardDistance?: GuardDistance;
+      bladeDistance?: () => number;
+      /** Fraction including the rig's entry and recovery, when the clip specifies one. */
+      contact?: (animation: SpriteAction["animation"]) => number | undefined;
+    };
+    paddedFist?: boolean;
     portrait?: string;
     fallback?: Awaited<ReturnType<typeof loadWorldBillboard>>;
   };
@@ -1045,7 +2458,16 @@ type Fighter = {
   walk?: ReturnType<typeof makeWalk>;
   lastCue?: string;
   cue?: SpriteAction;
-  cueAt?: number;
+  timing?: {
+    startedAt: number;
+    durationMs: number;
+    impact?: number;
+    contactAt?: number;
+    flight?: { target: Vector3; duration: number };
+    defender?: { id: string; seconds: number; recoil?: PunchRecoil };
+  };
+  contactPose?: { at: number; seconds: number; recoil?: PunchRecoil };
+  release?: { effectId: string; position: Vector3 };
   approach?: Vector3;
   deathAt?: number;
   arrival?: {
@@ -1054,5 +2476,11 @@ type Fighter = {
     startedAt?: number;
     skipped?: boolean;
   };
-  reaction?: { at: number; x: number; z: number; severity: HitSeverity };
+  reaction?: {
+    at: number;
+    x: number;
+    z: number;
+    severity: HitSeverity;
+    recoil?: PunchRecoil;
+  };
 };

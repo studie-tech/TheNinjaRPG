@@ -2,11 +2,14 @@ import { afterEach, expect, it, vi } from "bun:test";
 import {
   Bone,
   BoxGeometry,
+  BufferAttribute,
   Group,
   InstancedMesh,
   Mesh,
   MeshStandardMaterial,
   OrthographicCamera,
+  Skeleton,
+  SkinnedMesh,
   Sprite,
   SpriteMaterial,
   Vector3,
@@ -17,10 +20,20 @@ import { createHexGrid } from "@/libs/hexgrid";
 import * as billboards from "@/libs/rendering/world3d/billboard";
 import * as motions from "@/libs/rendering/world3d/characterMotion";
 import { createWorldCombatActors } from "@/libs/rendering/world3d/combatActors";
+import * as fitted from "@/libs/rendering/world3d/fittedAppearance";
+import { wornFittedAttachments } from "@/libs/rendering/world3d/fittedAttachment";
+import { loadFittedCombatMotion } from "@/libs/rendering/world3d/fittedCombatLoader";
+import * as caster from "@/libs/rendering/world3d/fittedCombatMotion";
+import {
+  type FighterPlan,
+  type ReplayFighters,
+  replayFighterActions,
+} from "@/libs/rendering/world3d/fittedFighters";
 import * as media from "@/libs/rendering/world3d/modelMedia";
 import { worldGroundHeight, worldGroundPoint } from "@/libs/rendering/world3d/terrain";
 import { BUILTIN_TERRAINS_BY_KEY } from "@/libs/sector-map/terrains";
-import { makeBattleUser, makeCompleteBattle } from "../../setup/combat";
+import type { CharacterModelDetail } from "@/validators/characterModel";
+import { makeBattleUser, makeCompleteBattle, makeEffect } from "../../setup/combat";
 import { deferred } from "../../setup/deferred";
 
 const cleanups: (() => void)[] = [];
@@ -45,6 +58,7 @@ const makeMotion = (signal: AbortSignal) => {
     root,
     prepare: vi.fn(async (_name: string) => {}),
     dispose,
+    currentDetail: () => "full" as const,
     setDetail: vi.fn(),
     readyFor: vi.fn((_name: string) => true),
     duration: vi.fn(() => 1),
@@ -52,7 +66,12 @@ const makeMotion = (signal: AbortSignal) => {
     render: vi.fn(() => true),
   };
 };
-const fixture = () => {
+const fixture = (
+  view?: { pixels: number; ceiling: CharacterModelDetail; resolution?: number },
+  width = 8,
+  height = 8,
+  fittedFighters?: ReplayFighters | "live",
+) => {
   const controller = new AbortController();
   cleanups.push(() => controller.abort());
   const loaded: ReturnType<typeof makeMotion>[] = [];
@@ -92,7 +111,7 @@ const fixture = () => {
     >["resource"],
     release: sourceRelease,
   });
-  const grid = createHexGrid(4, 8, 8, { x: 0, y: 0 }).map((tile) => {
+  const grid = createHexGrid(4, width, height, { x: 0, y: 0 }).map((tile) => {
     tile.spec = BUILTIN_TERRAINS_BY_KEY.get("ground");
     tile.terrace = tile.col > 2 ? 1 : 0;
     tile.level = 0.5;
@@ -111,21 +130,33 @@ const fixture = () => {
     });
   const snapshot = {
     battle: makeCompleteBattle({
+      version: 1,
       usersState: [user("a"), user("b", { longitude: 5, direction: "right" })],
     }) as unknown as ReturnedBattle,
   };
+  const camera = new OrthographicCamera();
   const options = {
+      camera,
+      fittedFighters,
       grid,
+      pixelsPerMetre: view ? () => view.pixels : undefined,
+      modelCeiling: view ? () => view.ceiling : undefined,
+      modelPixelRatio: () => view?.resolution ?? 1,
       signal: controller.signal,
       onStep: vi.fn(),
       onError: vi.fn(),
       invalidate: vi.fn(),
     },
-    actors = createWorldCombatActors(options),
-    camera = new OrthographicCamera();
+    actors = createWorldCombatActors(options);
   actors.sync(snapshot);
   const update = (now: number, delta = 0.016, reducedMotion = false) =>
-    actors.update({ now, delta, reducedMotion }, "a", undefined, camera, 30);
+    actors.update(
+      { now, delta, reducedMotion },
+      "a",
+      undefined,
+      camera,
+      view?.pixels ?? 30,
+    );
   return {
     actors,
     camera,
@@ -145,6 +176,347 @@ const fixture = () => {
   };
 };
 
+it("keeps a replay caster on one fitted rig alongside a regular fighter", async () => {
+  const look = fitted.fittedAppearance(resolveSpriteAppearance({}), { designs: {} });
+  const read = vi.spyOn(fitted, "readFittedAppearance").mockResolvedValue(look);
+  const create = vi
+    .spyOn(caster, "createFittedCombatMotion")
+    .mockImplementation(async ({ signal }) => ({
+      ...makeMotion(signal),
+      contact: () => 0.48,
+      guardDistance: () => 1.3,
+      currentDetail: () => "medium" as const,
+      finishPoseBlend: vi.fn(),
+    }));
+  const f = fixture(
+    undefined,
+    8,
+    8,
+    new Map([["a", { cues: new Set(["spellcast"]) }]]),
+  );
+  await f.actors.ready();
+  expect(read).toHaveBeenCalledTimes(1);
+  expect(create).toHaveBeenCalledTimes(1);
+  expect(f.load).toHaveBeenCalledTimes(1);
+  expect(f.image).not.toHaveBeenCalled();
+  const actor = f.actors.records.get("a")!;
+  const motion = actor.visual!.motion!;
+  const wrist = new Bone();
+  motion.root.children[0]!.add(wrist);
+  motion.render = (name) => {
+    wrist.position.y = name === "spellcast" ? 1 : 0;
+    return true;
+  };
+  f.update(0);
+  f.snapshot.battle.usersState[0] = f.user("a", {
+    spriteAction: { id: "cast", animation: "spellcast", longitude: 5, latitude: 2 },
+  });
+  f.actors.sync(f.snapshot);
+  f.update(20);
+  expect(actor.timing?.impact).toBe(0.48);
+  expect(wrist.position.y).toBeCloseTo(0);
+  f.update(140);
+  expect(wrist.position.y).toBeCloseTo(0.5);
+  expect(motion.finishPoseBlend).toHaveBeenCalled();
+  f.update(260);
+  expect(wrist.position.y).toBeCloseTo(1);
+  expect(actor.visual?.motion).toBe(motion);
+  expect(create).toHaveBeenCalledTimes(1);
+  expect(f.options.onError).not.toHaveBeenCalled();
+});
+
+it("blends a repeated hit from the visible recoil without restarting at full weight", async () => {
+  const look = fitted.fittedAppearance(resolveSpriteAppearance({}), { designs: {} });
+  vi.spyOn(fitted, "readFittedAppearance").mockResolvedValue(look);
+  vi.spyOn(caster, "createFittedCombatMotion").mockImplementation(
+    async ({ signal }) => ({
+      ...makeMotion(signal),
+      contact: () => undefined,
+      guardDistance: () => 1.3,
+      finishPoseBlend: vi.fn(),
+    }),
+  );
+  const f = fixture(undefined, 8, 8, new Map([["a", { cues: new Set(["hurt"]) }]]));
+  await f.actors.ready();
+  const motion = f.actors.records.get("a")!.visual!.motion!;
+  const wrist = new Bone();
+  motion.root.children[0]!.add(wrist);
+  motion.render = (name, seconds) => {
+    wrist.position.y = name === "hurt" ? seconds : 0;
+    return true;
+  };
+  f.update(0);
+  f.actors.react("a", { x: 1, z: 0 }, "heavy", 30);
+  f.update(30);
+  f.update(300);
+  expect(wrist.position.y).toBeCloseTo(0.27);
+  f.actors.react("a", { x: 1, z: 0 }, "heavy", 301);
+  f.update(301);
+  expect(wrist.position.y).toBeCloseTo(0.27);
+  f.update(411);
+  expect(wrist.position.y).toBeCloseTo(0.245);
+});
+
+it("keeps a throwing dagger on the belt when a replay ends before its throw", async () => {
+  const appearance = {
+    version: 1 as const,
+    body: "male" as const,
+    layers: [
+      { slot: "body", profile: "body", color: "tan" } as const,
+      { slot: "shirt", profile: "shirt", color: "white" } as const,
+      { slot: "legs", profile: "pants", color: "black" } as const,
+      { slot: "feet", profile: "sandals", color: "black" } as const,
+      { slot: "HAND_2", profile: "dagger", color: "gray", mirror: true } as const,
+      { slot: "THROWN", profile: "dagger", color: "gold" } as const,
+    ],
+  };
+  vi.spyOn(fitted, "readFittedAppearance").mockImplementation(
+    async (saved, _signal, _sources, belt) => ({
+      ...fitted.fittedAppearance(saved, { designs: {} }),
+      attachments: wornFittedAttachments(saved, belt),
+    }),
+  );
+  const create = vi
+    .spyOn(caster, "createFittedCombatMotion")
+    .mockImplementation(async ({ signal }) => ({
+      ...makeMotion(signal),
+      contact: () => undefined,
+      guardDistance: () => 1.3,
+      finishPoseBlend: vi.fn(),
+    }));
+  const motion = await loadFittedCombatMotion({
+    appearance,
+    detail: "medium",
+    signal: new AbortController().signal,
+    cues: new Set(["punch", "die"]),
+    invalidate: vi.fn(),
+    onError: vi.fn(),
+  });
+  expect(create.mock.calls[0]?.[0].look.attachments).toEqual(
+    expect.arrayContaining([
+      expect.objectContaining({ socket: "Hips", color: "gold" }),
+      expect.objectContaining({ socket: "LeftStow", color: "gray" }),
+    ]),
+  );
+  motion?.dispose();
+});
+
+it("uses the current belt on a replay seek when a throw needs the standard rig", async () => {
+  const base = resolveSpriteAppearance({});
+  const armed = {
+    ...base,
+    layers: [
+      ...base.layers,
+      { slot: "THROWN", profile: "shuriken", color: "black" } as const,
+    ],
+  };
+  const user = makeBattleUser("a", {
+    isAi: false,
+    isOriginal: true,
+    spriteAppearance: armed,
+  });
+  const spent = {
+    ...user,
+    spriteAppearance: base,
+    spriteAction: {
+      id: "star",
+      animation: "throw" as const,
+      longitude: 5,
+      latitude: 2,
+    },
+  };
+  const frames = [user, spent].map(
+    (player) =>
+      makeCompleteBattle({ usersState: [player] }) as unknown as ReturnedBattle,
+  );
+  const plan = replayFighterActions(frames);
+  expect(plan.get("a")?.star).toBeDefined();
+  const gate = deferred<void>();
+  const look = fitted.fittedAppearance(base, { designs: {} });
+  vi.spyOn(fitted, "readFittedAppearance").mockImplementation(async () => {
+    await gate.promise;
+    return { ...look, parts: [...look.parts, "gloves"] };
+  });
+  const f = fixture(undefined, 8, 8, plan);
+  const sync = (spriteAppearance: typeof base) => {
+    f.snapshot.battle.usersState[0] = f.user("a", { spriteAppearance });
+    f.actors.sync(f.snapshot, true);
+  };
+  sync(armed);
+  gate.resolve();
+  await f.actors.ready();
+  const actor = f.actors.records.get("a")!;
+  expect(actor.fitted).toBeUndefined();
+  expect(f.load.mock.calls.at(-1)?.[0].appearance).toEqual(armed);
+  const visible = actor.visual;
+  sync(base);
+  await f.actors.ready();
+  expect(actor.visual).not.toBe(visible);
+  expect(f.load.mock.calls.at(-1)?.[0].appearance).toEqual(base);
+  sync(armed);
+  await f.actors.ready();
+  expect(f.load.mock.calls.at(-1)?.[0].appearance).toEqual(armed);
+});
+
+it("falls back per fighter on unsupported weapons or a failed fitted load", async () => {
+  const look = fitted.fittedAppearance(resolveSpriteAppearance({}), { designs: {} });
+  vi.spyOn(fitted, "readFittedAppearance")
+    .mockResolvedValueOnce({
+      ...look,
+      attachments: [
+        {
+          socket: "LeftStow",
+          profile: "trident",
+          color: "black",
+          secondary: "brown",
+          grip: "gray",
+        },
+      ],
+    })
+    .mockResolvedValueOnce(look);
+  const error = new Error("Missing casting clip");
+  const create = vi.spyOn(caster, "createFittedCombatMotion").mockRejectedValue(error);
+  const f = fixture(
+    undefined,
+    8,
+    8,
+    new Map([
+      ["a", { cues: new Set(["spellcast"]) }],
+      ["b", { cues: new Set(["spellcast"]) }],
+    ]),
+  );
+  await f.actors.ready();
+  expect(create).toHaveBeenCalledTimes(1);
+  expect(f.options.onError).toHaveBeenCalledWith(error);
+  expect(f.load).toHaveBeenCalledTimes(2);
+  expect(f.image).not.toHaveBeenCalled();
+});
+
+it("settles a recorded walk when the route ends without replaying it in place", async () => {
+  const f = fixture();
+  await f.actors.ready();
+  const actor = f.actors.records.get("a")!;
+  const motion = f.loaded[0]!;
+  f.update(0);
+  f.snapshot.battle.usersState[0] = f.user("a", {
+    longitude: 2,
+    spriteAction: { id: "step", animation: "walk", longitude: 2, latitude: 2 },
+  });
+  f.actors.sync(f.snapshot);
+  expect(actor.walk).toBeDefined();
+  f.update(20);
+  expect(motion.render).toHaveBeenLastCalledWith("walk", expect.any(Number), true);
+  for (let t = 40; actor.walk && t < 3000; t += 20) f.update(t, 0.02);
+  expect(actor.walk).toBeUndefined();
+  expect(actor.cue).toBeUndefined();
+  f.actors.sync(f.snapshot);
+  f.update(3000);
+  expect(motion.render).toHaveBeenLastCalledWith("combat", expect.any(Number), true);
+  expect(actor.timing).toBeUndefined();
+});
+
+it("plays a distance-matched sprint through a fast combat path and its redirects", async () => {
+  const f = fixture();
+  await f.actors.ready();
+  const motion = f.loaded[0]!;
+  expect(f.load.mock.calls[0]?.[0].travel).toBe(true);
+  const sprint = 3.1;
+  Object.assign(motion, { strideLengths: { walk: 1.3, jog: 2.4, sprint } });
+  motion.duration.mockImplementation(() => 0.8);
+  const actor = f.actors.records.get("a")!;
+  const move = (longitude: number) => {
+    f.snapshot.battle.usersState[0] = f.user("a", { longitude });
+    f.actors.sync(f.snapshot);
+    return actor.walk!;
+  };
+  f.update(0, 0);
+  const first = move(4);
+  expect(first.stride).toEqual({ gait: "sprint" });
+  const reach = sprint * actor.art.scale.x;
+  let now = 0;
+  for (const ms of [33, 17, 50, 90, 8, 41]) {
+    now += ms;
+    f.update(now, ms / 1000);
+    expect(first.cycles * reach).toBeCloseTo(first.travelled, 6);
+    expect(motion.render).toHaveBeenLastCalledWith("walk", first.cycles * 0.8, true, {
+      gait: "sprint",
+    });
+  }
+  const redirected = move(6);
+  expect(redirected.cycles).toBe(first.cycles);
+  for (let i = 0; i < 60; i++) {
+    const before = redirected.cycles;
+    const dt = redirected.duration / 60;
+    now += dt;
+    f.update(now, dt / 1000);
+    expect(redirected.cycles - before).toBeLessThanOrEqual((2.4 * dt) / 1000 + 1e-8);
+    expect((redirected.cycles - first.cycles) * reach).toBeCloseTo(
+      redirected.travelled,
+      6,
+    );
+  }
+  f.update(now + 1, 0.001);
+  expect(actor.walk).toBeUndefined();
+  expect(actor.tile.col).toBe(6);
+  move(3);
+  f.update(now + 17, 0.016, true);
+  expect(actor.walk).toBeUndefined();
+  expect(actor.tile.col).toBe(3);
+  expect(motion.render).toHaveBeenLastCalledWith("combat", 0, true);
+});
+
+it("waits briefly for the requested gait and uses stride data that arrived after sync", async () => {
+  const f = fixture();
+  await f.actors.ready();
+  const motion = f.loaded[0]!;
+  const actor = f.actors.records.get("a")!;
+  const start = actor.root.position.clone();
+  f.snapshot.battle.usersState[0] = f.user("a", { longitude: 2 });
+  f.actors.sync(f.snapshot);
+  const walk = actor.walk!;
+  expect(walk.stride).toBeUndefined();
+  Object.assign(motion, { strideLengths: { walk: 1.3, jog: 2.4, sprint: 3.1 } });
+  motion.readyFor.mockImplementation((name) => name !== "walk");
+  f.update(90, 0.09);
+  expect(motion.readyFor).toHaveBeenCalledWith("walk", { gait: "sprint" });
+  expect(walk.elapsed).toBe(0);
+  expect(actor.root.position.equals(start)).toBe(true);
+  expect(f.options.onStep).not.toHaveBeenCalled();
+  motion.readyFor.mockReturnValue(true);
+  f.update(106, 0.016);
+  expect(walk.elapsed).toBe(16);
+  expect(walk.travelled).toBeGreaterThan(0);
+  expect(walk.cycles * 3.1 * actor.art.scale.x).toBeCloseTo(walk.travelled, 6);
+  expect(motion.render).toHaveBeenLastCalledWith("walk", walk.cycles, true, {
+    gait: "sprint",
+  });
+});
+
+it("finishes a board crossing before the combat deadline even if the walk never becomes ready", async () => {
+  const f = fixture(undefined, 12, 15);
+  await f.actors.ready();
+  const motion = f.loaded[0]!;
+  Object.assign(motion, { strideLengths: { walk: 1.3, jog: 2.4, sprint: 3.1 } });
+  motion.readyFor.mockImplementation((name) => name !== "walk");
+  const actor = f.actors.records.get("a")!;
+  f.snapshot.battle.usersState[0] = f.user("a", { longitude: 0, latitude: 0 });
+  f.actors.sync(f.snapshot);
+  f.actors.snap(true);
+  f.snapshot.battle.usersState[0] = f.user("a", { longitude: 11, latitude: 14 });
+  f.actors.sync(f.snapshot);
+  const walk = actor.walk!;
+  expect(walk.tiles.length).toBeGreaterThanOrEqual(19);
+  for (let now = 50; now <= 3500 && actor.walk; now += 50) {
+    f.update(now, 0.05);
+    expect(walk.cycles * 3.1 * actor.art.scale.x).toBeCloseTo(walk.travelled, 6);
+  }
+  expect(walk.waited).toBeGreaterThan(0);
+  expect(actor.walk).toBeUndefined();
+  expect(actor.tile.col).toBe(11);
+  expect(actor.tile.row).toBe(14);
+  expect(walk.travelled).toBeCloseTo(walk.total, 6);
+});
+
 it("ties combat strides to eased travel, even across a reaction and a changed destination", async () => {
   const f = fixture();
   await f.actors.ready();
@@ -160,7 +532,7 @@ it("ties combat strides to eased travel, even across a reaction and a changed de
   const first = f.actors.records.get("a")!.walk!;
   expect(first.cycles).toBeGreaterThan(0);
   expect(first.cycles).toBeLessThan(2.4 * 0.016);
-  f.actors.react("a", { x: 1, z: 0 }, "light");
+  f.actors.react("a", { x: 1, z: 0 }, "light", 5016);
   f.update(5100, 0.084);
   const phase = first.cycles * 0.8;
   expect(motion.render).toHaveBeenLastCalledWith("walk", phase, true);
@@ -277,7 +649,10 @@ it("updates AI footprint size, targeting and head clearance without reloading it
       ((ordinaryHeight - 0.25) * scale) / 1.5 + 0.25,
     );
     expect(f.actors.records.get("b")!.art.scale.x).toBe(1.5);
-    expect(f.loaded[0]!.setDetail).toHaveBeenLastCalledWith(radius ? "full" : "medium");
+    expect(f.loaded[0]!.setDetail).toHaveBeenLastCalledWith(
+      radius ? "full" : "medium",
+      expect.any(Number),
+    );
   }
   expect(f.load).toHaveBeenCalledTimes(2);
 });
@@ -438,9 +813,10 @@ it("resumes a pending shot when zoom cancels its grip request", async () => {
     f.camera,
     100,
   );
-  expect(motion.setDetail).toHaveBeenLastCalledWith("full");
+  expect(motion.setDetail).toHaveBeenLastCalledWith("full", expect.any(Number));
   expect(motion.prepare).toHaveBeenCalledWith("shoot");
-  expect(f.actors.cue("a", "shot")).toBe(0);
+  expect(f.actors.cue("a", "shot", 100)).toBe(0);
+  expect(f.actors.cueTiming("a", "shot")).toBeUndefined();
   for (const now of [200, 450, 1250]) {
     f.actors.update(
       { now, delta: 0.016, reducedMotion: false },
@@ -449,9 +825,51 @@ it("resumes a pending shot when zoom cancels its grip request", async () => {
       f.camera,
       100,
     );
-    if (now === 450) expect(f.actors.cue("a", "shot")).toBeCloseTo(0.25);
+    if (now === 450) {
+      expect(f.actors.cue("a", "shot", 450)).toBeCloseTo(0.25);
+      expect(f.actors.cueTiming("a", "stale")).toBeUndefined();
+      expect(f.actors.cueTiming("a", "shot")).toEqual({
+        startedAt: 200,
+        durationMs: 1000,
+        impact: 0.7,
+      });
+    }
   }
-  expect(f.actors.cue("a", "shot")).toBe(1);
+  expect(f.actors.cue("a", "shot", 1250)).toBe(1);
+});
+
+it("retires a skipped or loading strike without replaying it on the next snapshot", async () => {
+  const f = fixture();
+  await f.actors.ready();
+  f.update(0);
+  const motion = f.loaded[0]!;
+  const sync = (id: string) => {
+    f.snapshot.battle.usersState[0] = f.user("a", {
+      spriteAction: { id, animation: "punch", longitude: 2, latitude: 2 },
+    });
+    f.actors.sync(f.snapshot);
+  };
+  f.actors.finishCue("a", "skipped");
+  sync("skipped");
+  f.update(4000);
+  expect(f.actors.cue("a", "skipped", 4000)).toBe(1);
+
+  motion.readyFor.mockReturnValue(false);
+  sync("cold");
+  f.update(4100);
+  expect(f.actors.cue("a", "cold", 4100)).toBe(0);
+  f.actors.finishCue("a", "cold");
+  motion.readyFor.mockReturnValue(true);
+  sync("cold");
+  f.update(8100);
+  expect(f.actors.cue("a", "cold", 8100)).toBe(1);
+  expect(motion.render).not.toHaveBeenCalledWith("punch", 0, false);
+
+  sync("next");
+  f.actors.finishCue("a", "cold");
+  f.update(8300);
+  expect(f.actors.cue("a", "next", 8300)).toBe(0);
+  expect(motion.render).toHaveBeenLastCalledWith("punch", 0, false);
 });
 
 it("waits for a strike's art, reports its real cue progress and retriggers a new cue ID", async () => {
@@ -470,14 +888,14 @@ it("waits for a strike's art, reports its real cue progress and retriggers a new
   };
   f.actors.sync(f.snapshot);
   f.update(1000);
-  expect(f.actors.cue("a", "one")).toBe(0);
+  expect(f.actors.cue("a", "one", 1000)).toBe(0);
   motion.readyFor.mockReturnValue(true);
   f.update(1100);
   f.update(1300);
-  expect(f.actors.cue("a", "one")).toBeCloseTo(0.2, 6);
+  expect(f.actors.cue("a", "one", 1300)).toBeCloseTo(0.2, 6);
   expect(motion.render).toHaveBeenLastCalledWith("slash", 0.2, false);
   f.update(2300);
-  expect(f.actors.cue("a", "one")).toBe(1);
+  expect(f.actors.cue("a", "one", 2300)).toBe(1);
   f.snapshot.battle = {
     ...f.snapshot.battle,
     usersState: [
@@ -487,9 +905,256 @@ it("waits for a strike's art, reports its real cue progress and retriggers a new
   };
   f.actors.sync(f.snapshot);
   f.update(2400);
-  expect(f.actors.cue("a", "two")).toBe(0);
+  expect(f.actors.cue("a", "two", 2400)).toBe(0);
   expect(motion.render).toHaveBeenLastCalledWith("slash", 0, false);
   expect(f.load).toHaveBeenCalledTimes(2);
+});
+
+it("lands on the displayed strike frame and starts recoil at time zero", async () => {
+  const f = fixture();
+  await f.actors.ready();
+  f.update(0);
+  const attack = {
+    id: "strike",
+    animation: "punch" as const,
+    longitude: 5,
+    latitude: 2,
+  };
+  f.snapshot.battle.usersState[0] = f.user("a", { spriteAction: attack });
+  f.actors.sync(f.snapshot);
+  f.update(100);
+  f.update(540);
+  expect(f.actors.cue("a", "strike", 600)).toBeCloseTo(0.5);
+  f.actors.react("b", { x: 1, z: 0 }, "heavy", 600);
+  f.update(600, 0.06);
+  expect(f.loaded[0]?.render).toHaveBeenLastCalledWith("punch", 0.5, false);
+  expect(f.loaded[1]?.render).toHaveBeenLastCalledWith("hurt", 0, false);
+  expect(f.actors.records.get("b")?.art.position.x).toBe(0);
+  f.update(640, 0.04);
+  expect(f.loaded[1]?.render).toHaveBeenLastCalledWith("hurt", 0.04, false);
+});
+
+it("shows the rig's contact pose at full reach on a slow frame without delaying recovery", async () => {
+  const f = fixture();
+  await f.actors.ready();
+  const motion = f.loaded[0]!;
+  const contact = vi.fn(() => 0.31);
+  Object.assign(motion, { contact });
+  const attacker = f.actors.records.get("a")!;
+  const target = f.user("b", { longitude: 2, direction: "right" });
+  f.snapshot.battle.usersState = [f.user("a"), target];
+  f.actors.sync(f.snapshot);
+  f.actors.snap(true);
+  f.update(0);
+  const attack = { id: "jab", animation: "punch" as const, longitude: 2, latitude: 2 };
+  f.snapshot.battle.usersState = [f.user("a", { spriteAction: attack }), target];
+  f.actors.sync(f.snapshot);
+  f.update(100);
+  contact.mockReturnValue(0.75);
+  f.update(390);
+  expect(f.actors.cueTiming("a", "jab")).toEqual({
+    startedAt: 100,
+    durationMs: 1000,
+    impact: 0.31,
+  });
+  expect(f.actors.cue("a", "jab", 460)).toBeCloseTo(0.36);
+  f.actors.contact("a", "jab", 460);
+  f.actors.sync(f.snapshot);
+  f.update(460, 0.07);
+  expect(motion.render).toHaveBeenLastCalledWith("punch", 0.31, false);
+  expect(attacker.art.position.equals(attacker.approach!)).toBe(true);
+  expect(attacker.proxy.position.x).toBe(attacker.art.position.x);
+  f.actors.contact("a", "stale", 500);
+  f.update(500, 0.04);
+  expect(motion.render).toHaveBeenLastCalledWith("punch", 0.4, false);
+  expect(attacker.art.position.length()).toBeLessThan(attacker.approach!.length());
+  f.update(1100, 0.6);
+  expect(f.actors.cueTiming("a", "jab")).toBeUndefined();
+  expect(attacker.art.position.length()).toBe(0);
+});
+
+it.each([
+  ["throw", "hand-1"],
+  ["shoot", "hand1"],
+  ["crossbow", "hand_l"],
+  ["spellcast", "LeftHand"],
+] as const)(
+  "captures the %s release through recovery and clears it on seek or landing",
+  async (animation, joint) => {
+    const f = fixture();
+    await f.actors.ready();
+    const motion = f.loaded[0]!;
+    Object.assign(motion, { humanBody: "male" });
+    const hand = new Bone();
+    hand.name = joint;
+    hand.position.set(0.5, 1.4, 0.8);
+    motion.root.add(hand);
+    f.actors.container.position.set(3, -5, 4);
+    f.update(0);
+    const shot = { id: "release", animation, longitude: 5, latitude: 2 };
+    f.snapshot.battle.usersState[0] = f.user("a", { spriteAction: shot });
+    f.actors.sync(f.snapshot);
+    f.update(100);
+    expect(f.actors.projectileOrigin("a")).toBeUndefined();
+    const now = 100 + 1000 * f.actors.cueTiming("a", "release")!.impact + 30;
+    f.actors.contact("a", "release", now);
+    const flight = makeEffect(
+      "visual",
+      { projectileAnimation: "bolt" },
+      {
+        longitude: 5,
+        latitude: 2,
+        creatorId: "a",
+        projectileOnly: true,
+      },
+    );
+    f.snapshot.battle.groundEffects = [flight];
+    f.actors.sync(f.snapshot);
+    f.update(now);
+    const location = f.actors.container.worldToLocal(
+      hand.getWorldPosition(new Vector3()),
+    );
+    expect(f.actors.projectileOrigin("a")?.equals(location)).toBe(true);
+    hand.position.y += 0.7;
+    f.update(now + 1500);
+    expect(f.actors.cueTiming("a", "release")).toBeUndefined();
+    f.actors.sync(f.snapshot);
+    expect(f.actors.projectileOrigin("a")?.equals(location)).toBe(true);
+    if (animation === "throw") f.actors.snap(true);
+    else {
+      f.snapshot.battle.groundEffects = [{ ...flight, id: "another" }];
+      f.actors.sync(f.snapshot);
+    }
+    expect(f.actors.projectileOrigin("a")).toBeUndefined();
+  },
+);
+
+it("does not reuse a spell with no projectile as the launch of an unrelated shot", async () => {
+  const f = fixture();
+  await f.actors.ready();
+  const motion = f.loaded[0]!;
+  Object.assign(motion, { humanBody: "male" });
+  const hand = new Bone();
+  hand.name = "LeftHand";
+  motion.root.add(hand);
+  f.update(0);
+  f.snapshot.battle.usersState[0] = f.user("a", {
+    spriteAction: { id: "buff", animation: "spellcast", longitude: 1, latitude: 2 },
+  });
+  f.actors.sync(f.snapshot);
+  f.update(100);
+  f.actors.contact("a", "buff", 700);
+  f.update(700);
+  f.snapshot.battle.groundEffects = [
+    makeEffect(
+      "visual",
+      { projectileAnimation: "bolt" },
+      {
+        longitude: 5,
+        latitude: 2,
+        creatorId: "a",
+        projectileOnly: true,
+      },
+    ),
+  ];
+  f.actors.sync(f.snapshot);
+  expect(f.actors.projectileOrigin("a")).toBeUndefined();
+});
+
+it("faces an adjacent melee attacker through landing and restores ordinary facing on seek", async () => {
+  const f = fixture();
+  const other = f.user("0", { longitude: 2, latitude: 1 });
+  const defender = f.user("b", { longitude: 2, latitude: 2, direction: "right" });
+  const players = [defender, other, f.user("a")];
+  f.snapshot.battle.usersState = players;
+  f.actors.sync(f.snapshot);
+  await f.actors.ready();
+  f.actors.snap(true);
+  f.update(0);
+  const b = f.actors.records.get("b")!;
+  const facing = (id: string) => {
+    const dir = f.actors.position(id)!.clone().sub(b.root.position);
+    return Math.atan2(dir.x, dir.z);
+  };
+  expect(b.yaw).toBeCloseTo(facing("0"));
+  const target = { latitude: 2, longitude: 2 };
+  const punch = f.user("a", {
+    spriteAction: { ...target, id: "jab", animation: "punch" },
+  });
+  f.snapshot.battle.usersState = [defender, other, punch];
+  f.actors.sync(f.snapshot);
+  f.update(100);
+  expect(b.yaw).toBeCloseTo(facing("a"));
+  f.snapshot.battle.usersState = [punch, other, { ...defender, curHealth: 85 }];
+  f.actors.sync(f.snapshot);
+  f.update(600);
+  expect(b.yaw).toBeCloseTo(facing("a"));
+  f.actors.snap(true);
+  expect(b.yaw).toBeCloseTo(facing("0"));
+  f.snapshot.battle.usersState = [
+    defender,
+    other,
+    f.user("a", { spriteAction: { ...target, id: "spell", animation: "spellcast" } }),
+  ];
+  f.actors.sync(f.snapshot);
+  f.update(700);
+  expect(b.yaw).toBeCloseTo(facing("0"));
+});
+
+it("keeps the impact heading through defeat while other opponents move", async () => {
+  const f = fixture();
+  const defender = f.user("b", { longitude: 2, latitude: 2, direction: "right" });
+  const other = f.user("0", { longitude: 2, latitude: 1 });
+  f.snapshot.battle.usersState = [defender, other, f.user("a")];
+  f.actors.sync(f.snapshot);
+  await f.actors.ready();
+  f.actors.snap(true);
+  f.update(0);
+  const target = f.actors.records.get("b")!;
+  const bystander = target.yaw;
+  const punch = f.user("a", {
+    spriteAction: { id: "jab", animation: "punch", latitude: 2, longitude: 2 },
+  });
+  f.snapshot.battle.usersState = [defender, other, punch];
+  f.actors.sync(f.snapshot);
+  f.update(100);
+  const heading = target.yaw;
+  expect(heading).not.toBeCloseTo(bystander);
+  const fallen = { ...defender, curHealth: 0 };
+  f.snapshot.battle.usersState = [fallen, other, punch];
+  f.actors.sync(f.snapshot);
+  f.update(600);
+  expect(target.yaw).toBeCloseTo(heading);
+  f.snapshot.battle.usersState = [fallen, { ...other, latitude: 3 }, f.user("a")];
+  f.actors.sync(f.snapshot);
+  f.update(1510);
+  expect(target.yaw).toBeCloseTo(heading);
+  f.actors.snap(true);
+  expect(target.yaw).not.toBeCloseTo(heading);
+});
+
+it("faces the melee destination when a strike follows movement in the same update", async () => {
+  const f = fixture();
+  const defender = f.user("b", { longitude: 2, latitude: 2, direction: "right" });
+  f.snapshot.battle.usersState = [defender, f.user("a", { longitude: 4 })];
+  f.actors.sync(f.snapshot);
+  await f.actors.ready();
+  f.actors.snap(true);
+  f.update(0);
+  f.snapshot.battle.usersState = [
+    defender,
+    f.user("a", {
+      spriteAction: { id: "rush", animation: "slash", longitude: 2, latitude: 2 },
+    }),
+  ];
+  f.actors.sync(f.snapshot);
+  const a = f.actors.records.get("a")!;
+  const b = f.actors.records.get("b")!;
+  expect(a.walk).toBeDefined();
+  const from = worldGroundPoint(a.target, a.target.width);
+  expect(b.yaw).toBeCloseTo(
+    Math.atan2(from.x - b.root.position.x, from.z - b.root.position.z),
+  );
 });
 
 it("finishes a skipped attack and recoil before motion resumes", async () => {
@@ -501,11 +1166,11 @@ it("finishes a skipped attack and recoil before motion resumes", async () => {
   f.snapshot.battle.usersState = [{ ...a!, spriteAction: attack }, b!];
   f.actors.sync(f.snapshot);
   f.update(100);
-  f.actors.react("b", { x: 1, z: 0 }, "heavy");
+  f.actors.react("b", { x: 1, z: 0 }, "heavy", 100);
   f.update(200);
-  expect(f.actors.cue("a", "one")).toBeCloseTo(0.1);
+  expect(f.actors.cue("a", "one", 200)).toBeCloseTo(0.1);
   f.update(220, 0.02, true);
-  expect(f.actors.cue("a", "one")).toBe(1);
+  expect(f.actors.cue("a", "one", 220)).toBe(1);
   expect(f.actors.isAnimating()).toBe(false);
   f.actors.sync(f.snapshot);
   f.update(300);
@@ -522,7 +1187,7 @@ it("finishes a skipped attack and recoil before motion resumes", async () => {
   f.snapshot.battle.usersState[0] = { ...a!, spriteAction: { ...attack, id: "two" } };
   f.actors.sync(f.snapshot);
   f.update(400);
-  expect(f.actors.cue("a", "two")).toBe(0);
+  expect(f.actors.cue("a", "two", 400)).toBe(0);
 });
 
 it("keeps a settled marker until the fighter actually returns", async () => {
@@ -615,6 +1280,127 @@ it("replaces original defeated fighters with one instanced marker batch while cl
   f.actors.dispose();
   expect(f.sourceRelease).toHaveBeenCalledTimes(1);
   expect(sharedDispose).not.toHaveBeenCalled();
+});
+
+it.each([true, false])(
+  "paces zoom changes and drops superseded requests with reduced motion %s",
+  async (reduced) => {
+    const view = { pixels: 120, ceiling: "full" as CharacterModelDetail };
+    const f = fixture(view);
+    await f.actors.ready();
+    f.update(0, 0.016, reduced);
+    const a = f.loaded[0]!,
+      b = f.loaded[1]!;
+    view.pixels = 20;
+    f.update(16, 0.016, reduced);
+    expect(a.setDetail).toHaveBeenLastCalledWith("distant", 54);
+    expect(b.setDetail).toHaveBeenLastCalledWith("full", expect.any(Number));
+    expect(f.actors.isAnimating()).toBeTrue();
+    expect(f.actors.records.get("b")!.art.visible).toBeTrue();
+    view.pixels = 50;
+    f.update(32, 0.016, reduced);
+    f.update(48, 0.016, reduced);
+    for (const actor of [a, b])
+      expect(actor.setDetail).toHaveBeenLastCalledWith("medium", expect.any(Number));
+    expect(b.setDetail).not.toHaveBeenCalledWith("distant", expect.any(Number));
+    expect(f.load).toHaveBeenCalledTimes(2);
+    f.actors.dispose();
+  },
+);
+
+it("sizes both loaded and active models by the render resolution", async () => {
+  const view = { pixels: 50, resolution: 0.5, ceiling: "full" as const };
+  const f = fixture(view);
+  await f.actors.ready();
+  expect(f.load.mock.calls[0]?.[0].detail).toBe("distant");
+  f.update(0);
+  expect(f.loaded[0]?.setDetail).toHaveBeenLastCalledWith("distant", 67.5);
+  view.resolution = 1;
+  f.update(100);
+  expect(f.loaded[0]?.setDetail).toHaveBeenLastCalledWith("medium", 135);
+});
+
+it("foreshortens standing fighters while keeping other bodies at their own footprint", async () => {
+  const view = { pixels: 50, resolution: 1, ceiling: "full" as const };
+  const f = fixture(view);
+  await f.actors.ready();
+  f.camera.rotation.x = -Math.PI / 2;
+  f.camera.updateMatrixWorld(true);
+  f.snapshot.battle.usersState = [
+    f.user("human"),
+    f.user("dummy", {
+      spriteAppearance: {
+        version: 1,
+        body: "male",
+        layers: [{ slot: "body", profile: "training-dummy", color: "brown" }],
+      },
+    }),
+  ];
+  f.actors.sync(f.snapshot);
+  await f.actors.ready();
+  expect(f.load.mock.calls.at(-2)?.[0].detail).toBe("distant");
+  expect(f.load.mock.calls.at(-2)?.[0].height).toBeCloseTo(45);
+  expect(f.load.mock.calls.at(-1)?.[0].detail).toBe("medium");
+  f.update(0);
+  expect(f.loaded.at(-2)?.setDetail.mock.calls.at(-1)?.[0]).toBe("distant");
+  expect(f.loaded.at(-2)?.setDetail.mock.calls.at(-1)?.[1]).toBeCloseTo(45);
+  expect(f.loaded.at(-1)?.setDetail).toHaveBeenLastCalledWith("medium", 135);
+  f.camera.rotation.x = 0;
+  f.update(100);
+  expect(f.loaded.at(-2)?.setDetail).toHaveBeenLastCalledWith("medium", 135);
+});
+
+it("applies the entire detail change together for an instant replay seek", async () => {
+  const f = fixture({ pixels: 120, ceiling: "full" });
+  await f.actors.ready();
+  f.update(0);
+  f.actors.update(
+    { now: 30, delta: 0, instant: true, reducedMotion: false },
+    "a",
+    undefined,
+    f.camera,
+    20,
+  );
+  for (const actor of f.loaded)
+    expect(actor.setDetail).toHaveBeenLastCalledWith("distant", expect.any(Number));
+  f.actors.dispose();
+});
+
+it("caps cold combat reads and waits for the current layout when zoom supersedes a pending outfit", async () => {
+  const view = { pixels: 180, ceiling: "medium" as CharacterModelDetail };
+  const f = fixture(view);
+  expect(f.load.mock.calls.map(([request]) => request.detail)).toEqual([
+    "medium",
+    "medium",
+  ]);
+  await f.actors.ready();
+  f.update(0);
+  const old = f.loaded[0]!,
+    waiting = deferred<ReturnType<typeof makeMotion>>();
+  f.load.mockImplementationOnce(() => waiting.promise);
+  const replacement = f.snapshot.battle.usersState[0]!;
+  const appearance = structuredClone(replacement.spriteAppearance!);
+  appearance.body = "female";
+  f.snapshot.battle.usersState[0] = { ...replacement, spriteAppearance: appearance };
+  f.actors.sync(f.snapshot);
+  const stale = f.load.mock.calls.at(-1)![0].signal;
+  const ready = f.actors.ready();
+  view.pixels = 5;
+  f.update(100);
+  expect(stale.aborted).toBeTrue();
+  expect(f.load.mock.calls.at(-1)![0].detail).toBe("distant");
+  expect(old.root.parent).not.toBeNull();
+  await ready;
+  const latest = f.loaded.at(-1)!;
+  expect(old.dispose).toHaveBeenCalledTimes(1);
+  expect(latest.root.parent).not.toBeNull();
+  const late = makeMotion(stale);
+  waiting.resolve(late);
+  await Promise.resolve();
+  expect(late.dispose).toHaveBeenCalledTimes(1);
+  expect(late.render).not.toHaveBeenCalled();
+  expect(latest.root.parent).not.toBeNull();
+  expect(f.options.onError).not.toHaveBeenCalled();
 });
 
 it("keeps the previous complete outfit during an appearance load and releases a cancelled replacement", async () => {
@@ -829,13 +1615,548 @@ it("uses the custom rig's reach for each melee cue and leaves stationary actors 
       ).toBeCloseTo(1.5 * reach[animation]);
   }
   f.update(7500);
-  f.actors.react("a", { x: 1, z: 0 }, "crushing");
+  f.actors.react("a", { x: 1, z: 0 }, "crushing", 7500);
   f.update(7550);
   expect(record.art.position.length()).toBe(0);
   expect(motion.render).toHaveBeenLastCalledWith("hurt", 0.05, false);
   motion.meleeReach = reach;
   f.update(7560);
   expect(record.art.position.x).toBeGreaterThan(0);
+});
+
+const wardenAvatar =
+  "https://ui0arpl8sm.ufs.sh/f/ai-sprite-20261019-v3-texZaFi42S3EvJZBwQ8cd-main-eded2d557ed1.webp";
+const golemAvatar =
+  "https://ui0arpl8sm.ufs.sh/f/ai-sprite-20261019-v3-yMWZ4urBoDnGmztJ6lCnH-main-89712109729d.webp";
+const totemAvatar =
+  "https://ui0arpl8sm.ufs.sh/f/ai-sprite-20261018-FrcrpaFGmQ1HTrZnAgpxI-main-61c4db5fba5b.webp";
+
+it.each([
+  ["male", 1.24, 1, 2, wardenAvatar, 0.018, 0],
+  ["female", 1.219, 2, 1, wardenAvatar, 0.018, 0],
+  // Impact halfway between the first two samples and across the loop boundary.
+  ["male", 1.295, 1, 2, totemAvatar, 0, 0.125],
+  ["female", 1.206, 2, 1, totemAvatar, 0, 0.875],
+  ["male", 1.228, 1, 2, golemAvatar, -0.045, 0.125],
+  ["female", 1.1425, 2, 1, golemAvatar, -0.045, 0.875],
+] as const)(
+  "places the %s jab at %s metres without scanning the guard mesh",
+  async (humanBody, separation, start, end, avatar, offset, cycle) => {
+    const f = fixture();
+    const target = f.user("b", {
+      longitude: end,
+      direction: "right",
+      isAi: true,
+      isOriginal: true,
+      spriteAppearance: undefined,
+      avatar,
+    });
+    const actor = f.user("a", { longitude: start });
+    f.snapshot.battle.usersState = [actor, target];
+    f.actors.sync(f.snapshot);
+    await f.actors.ready();
+    f.actors.snap(true);
+    f.update(0);
+    const a = f.actors.records.get("a")!,
+      b = f.actors.records.get("b")!;
+    Object.assign(a.visual!.motion!, {
+      humanBody,
+      punchContact: { x: -0.142, y: 0.97, z: 1.069 },
+      guardDistance: () => 1.25,
+      contact: () => 0.525,
+    });
+    if (avatar === wardenAvatar)
+      Object.assign(b.visual!.motion!, { humanBody: "male" });
+    b.phase = 1 - 0.625 + cycle;
+    const origin = a.root.position.clone();
+    const forward = b.root.position.clone().sub(origin).normalize();
+    const right = new Vector3(forward.z, 0, -forward.x);
+    const sample = vi.spyOn(f.loaded[1]!.root.children[0] as Mesh, "getVertexPosition");
+    f.snapshot.battle.usersState[0] = {
+      ...actor,
+      spriteAction: { id: "jab", animation: "punch", longitude: end, latitude: 2 },
+    };
+    f.actors.sync(f.snapshot);
+    f.update(100);
+    expect(a.timing?.defender?.id).toBe("b");
+    expect(sample).not.toHaveBeenCalled();
+    f.actors.contact("a", "jab", 625);
+    f.update(625);
+    const gap = b.root.position.clone().sub(origin).sub(a.art.position);
+    expect(gap.dot(forward)).toBeCloseTo(separation * a.art.scale.x, 5);
+    expect(a.art.position.dot(right)).toBeCloseTo(offset * a.art.scale.x, 5);
+    f.update(1500);
+    expect(a.root.position.equals(origin)).toBe(true);
+    expect(a.art.position.length()).toBe(0);
+  },
+);
+
+it("keeps the measured creature detail until the frame showing the fitted jab", async () => {
+  const f = fixture({ pixels: 18, ceiling: "distant" });
+  f.snapshot.battle.usersState = [
+    f.user("a"),
+    f.user("b", { longitude: 2, direction: "right" }),
+  ];
+  f.actors.sync(f.snapshot);
+  await f.actors.ready();
+  f.actors.snap(true);
+  f.update(0);
+  const a = f.actors.records.get("a")!,
+    b = f.actors.records.get("b")!;
+  Object.assign(a.visual!.motion!, {
+    humanBody: "male",
+    punchContact: { x: -0.142, y: 0.97, z: 1.069 },
+    guardDistance: () => 1.25,
+    currentDetail: () => "medium",
+  });
+  const creature = b.visual!.motion!;
+  expect(creature.setDetail).toHaveBeenLastCalledWith("distant", expect.any(Number));
+  f.snapshot.battle.usersState[0] = f.user("a", {
+    spriteAction: { id: "jab", animation: "punch", longitude: 2, latitude: 2 },
+  });
+  f.actors.sync(f.snapshot);
+  f.update(100);
+  expect(a.timing?.defender?.id).toBe("b");
+  expect(creature.setDetail).toHaveBeenLastCalledWith("full");
+  f.actors.contact("a", "jab", 625);
+  f.update(625);
+  expect(creature.setDetail).toHaveBeenLastCalledWith("full");
+  f.update(650);
+  f.update(675);
+  expect(creature.setDetail).toHaveBeenLastCalledWith("distant", expect.any(Number));
+});
+
+it.each([
+  ["full", false],
+  ["medium", false],
+  ["distant", false],
+  ["full", true],
+  ["medium", true],
+  ["distant", true],
+] as const)(
+  "keeps both impact poses aligned when a %s creature recoils (standard fist %s)",
+  async (ceiling, standardPunch) => {
+    const f = fixture({ pixels: 185, ceiling });
+    const target = f.user("b", { longitude: 2, direction: "right" });
+    f.snapshot.battle.usersState = [f.user("a"), target];
+    f.actors.sync(f.snapshot);
+    await f.actors.ready();
+    f.actors.snap(true);
+    f.update(0);
+    const a = f.actors.records.get("a")!;
+    const b = f.actors.records.get("b")!;
+    b.phase = 0;
+    Object.assign(a.visual!.motion!, {
+      humanBody: "male",
+      punchContact: { x: -0.1, y: 1, z: 1.25 },
+      hasStandardPunch: () => standardPunch,
+    });
+    const creature = f.loaded[1]!;
+    // Only the diagonal crosses the fist on the coarse meshes. Exercise
+    // both indexed and non-indexed triangles.
+    const coarse = ceiling !== "full";
+    const box = new BoxGeometry(coarse ? 0.4 : 0.1, 0.1, 0.2);
+    const chest = new Mesh(
+      ceiling === "distant" ? box.toNonIndexed() : box,
+      new MeshStandardMaterial(),
+    );
+    if (chest.geometry !== box) box.dispose();
+    chest.position.set(coarse ? 0.1 : 0.15, coarse ? 1 : 1.05, 0);
+    creature.root.add(chest);
+    cleanups.push(() => {
+      chest.geometry.dispose();
+      chest.material.dispose();
+    });
+    const poses: number[] = [];
+    const render = vi.fn((_name: string, elapsed: number) => {
+      poses.push(elapsed);
+      chest.position.z = elapsed;
+      return true;
+    });
+    Object.assign(b.visual!.motion!, { render, currentDetail: () => ceiling });
+    f.snapshot.battle.usersState[0] = f.user("a", {
+      spriteAction: { id: "punch", animation: "punch", longitude: 2, latitude: 2 },
+    });
+    f.actors.sync(f.snapshot);
+    f.update(100);
+    expect(poses[0]).toBeCloseTo(0.6);
+    expect(poses[1]).toBeCloseTo(0.1);
+    expect(chest.position.z).toBeCloseTo(0.1);
+    f.update(300);
+    expect(chest.position.z).toBeCloseTo(0.3);
+    expect(poses.filter((t) => t > 0.5)).toHaveLength(1);
+    f.actors.contact("a", "punch", 625);
+    f.actors.react("b", { x: 1, z: 0 }, "light", 625);
+    f.update(625);
+    expect(render).toHaveBeenLastCalledWith("combat", 0.6, true);
+    expect(
+      a.root.position.clone().add(a.art.position).distanceTo(b.root.position),
+    ).toBeCloseTo(1.5 * (1.25 - (standardPunch ? 0.014 : 0.03) + 0.7));
+
+    f.update(650);
+    expect(render).toHaveBeenLastCalledWith("hurt", 0.025, false);
+    f.update(1525);
+    expect(render).toHaveBeenLastCalledWith("hurt", 0.9, false);
+    // The next strike starts on the first frame after the hurt clip. The
+    // attacker updates first, before the defender has rendered another idle.
+    poses.length = 0;
+    f.snapshot.battle.usersState[0] = f.user("a", {
+      spriteAction: { id: "repeat", animation: "punch", longitude: 2, latitude: 2 },
+    });
+    f.actors.sync(f.snapshot);
+    f.update(1625);
+    expect(poses[0]).toBeCloseTo(2.125);
+    expect(poses[1]).toBeCloseTo(1.625);
+
+    f.actors.contact("a", "repeat", 2150);
+    f.snapshot.battle.usersState[1] = { ...target, curHealth: 0 };
+    f.actors.sync(f.snapshot);
+    f.actors.react("b", { x: 1, z: 0 }, "crushing", 2150);
+    f.update(2150);
+    expect(render).toHaveBeenLastCalledWith("combat", 2.125, true);
+    expect(b.deathAt).toBe(2150);
+    f.update(2175);
+    expect(render).toHaveBeenLastCalledWith("die", 0.025, false);
+  },
+);
+
+it.each(["clear", "obstructed", "grazing"] as const)(
+  "blends creature recoil only on a clear knuckle strike (%s)",
+  async (contact) => {
+    const f = fixture();
+    f.snapshot.battle.usersState = [
+      f.user("a"),
+      f.user("b", { longitude: 2, direction: "right" }),
+    ];
+    f.actors.sync(f.snapshot);
+    await f.actors.ready();
+    f.actors.snap(true);
+    f.update(0);
+    Object.assign(f.loaded[0]!, {
+      humanBody: "male",
+      punchContact: { x: 0, y: 1.295, z: 0.869 },
+      hasStandardPunch: () => true,
+    });
+    const creature = f.loaded[1]!;
+    const joint = new Bone();
+    creature.root.children[0]!.add(joint);
+    if (contact === "grazing") {
+      // The top edge reaches the rounded fist probe below the lowest knuckle.
+      const crest = creature.root.children[0]!;
+      crest.scale.set(0.1, 0.68, 1);
+      crest.position.y = 0.612;
+    } else if (contact === "obstructed") {
+      // A projecting snout sits outside the fist's path but close to the attacker.
+      const tip = new Mesh(new BoxGeometry(0.1, 0.1, 0.1), new MeshStandardMaterial());
+      tip.position.set(0.22, 1, 0.85);
+      creature.root.add(tip);
+      cleanups.push(() => {
+        tip.geometry.dispose();
+        tip.material.dispose();
+      });
+    }
+    const render = vi.fn((name: string, elapsed: number) => {
+      joint.position.z = name === "hurt" ? 0.1 + elapsed : 0;
+      return true;
+    });
+    Object.assign(creature, { render });
+    f.snapshot.battle.usersState[0] = f.user("a", {
+      spriteAction: { id: "punch", animation: "punch", longitude: 2, latitude: 2 },
+    });
+    f.actors.sync(f.snapshot);
+    f.update(100);
+    f.actors.contact("a", "punch", 625);
+    f.actors.react("b", { x: 1, z: 0 }, "light", 625);
+    const displacement = f.actors.records.get("b")!.art.position;
+    f.update(625);
+    expect(joint.position.z).toBe(0);
+    expect(displacement.x).toBe(0);
+    f.update(630);
+    expect(render).toHaveBeenLastCalledWith("hurt", 0.005, false);
+    expect(displacement.x).toBeGreaterThan(0.18 / 4);
+    if (contact === "clear") {
+      expect(joint.position.z).toBeLessThan(0.01);
+      f.update(665);
+      expect(joint.position.z).toBeGreaterThan(0);
+      expect(joint.position.z).toBeLessThan(0.14);
+    } else {
+      expect(joint.position.z).toBeCloseTo(0.105);
+    }
+    f.update(685);
+    expect(displacement.x).toBeCloseTo(0.18);
+    f.update(750);
+    expect(joint.position.z).toBeCloseTo(0.225);
+    f.update(925);
+    expect(displacement.x).toBe(0);
+  },
+);
+
+it.each([
+  [-0.082, -0.02, 0.043, 0.006, "full", "male"],
+  // The wide ridge also spans the outer knuckle. Stop at the first contact.
+  [-0.082, -0.02, 0.038, 0.016, "full", "male"],
+  [-0.088, -0.0185, 0.049, 0.004, "full", "male"],
+  [-0.051, -0.043, 0.034, 0.002, "full", "male"],
+  [-0.051, -0.043, 0.0225, 0.004, "full", "male"],
+  [-0.0515, -0.0445, 0.026, 0.002, "full", "male"],
+  [-0.0895, -0.0255, 0.038, 0.002, "full", "male"],
+  [-0.0915, -0.024, 0.039, 0.002, "full", "male"],
+  [-0.0526, -0.045, 0.0225, 0.001, "full", "male"],
+  [-0.0914, -0.0216, 0.039, 0.001, "full", "male"],
+  [-0.053, -0.0435, 0.025, 0.001, "medium", "male"],
+  [-0.0939, -0.0165, 0.045, 0.001, "full", "male"],
+  [-0.0939, -0.0236, 0.045, 0.001, "full", "male"],
+  [-0.0932, -0.0255, 0.045, 0.001, "medium", "male"],
+  [-0.0911, -0.0284, 0.044, 0.001, "distant", "male"],
+  [-0.0844, -0.0048, 0.046, 0.001, "full", "gloves"],
+  [-0.0894, -0.0128, 0.0395, 0.001, "medium", "fingerless-gloves"],
+  [-0.0795, -0.008, 0.047, 0.001, "distant", "armarmour"],
+  // The same ridge misses bare fingers and stops at the radial clearance.
+  [-0.0844, -0.0048, 0.10058, 0.001, "full", "bare"],
+] as const)(
+  "stops a closed fist where a ridge meets its edge (%f, %f, setback %f, width %f, %s, %s)",
+  async (x, y, setback, width, ceiling, hand) => {
+    const f = fixture({ pixels: 185, ceiling });
+    const body = hand === "male" ? "male" : "female";
+    const user = f.user("a", {
+      spriteAppearance: {
+        version: 1,
+        body,
+        layers: [
+          { slot: "body", profile: "body", color: "light" },
+          ...(hand === "bare" || hand === "male"
+            ? []
+            : [{ slot: "HAND", profile: hand, color: "black" }]),
+        ],
+      },
+    });
+    f.snapshot.battle.usersState = [
+      user,
+      f.user("b", { longitude: 2, direction: "right" }),
+    ];
+    f.actors.sync(f.snapshot);
+    await f.actors.ready();
+    f.actors.snap(true);
+    f.update(0);
+    const a = f.actors.records.get("a")!,
+      b = f.actors.records.get("b")!;
+    const fist =
+      body === "female"
+        ? { x: -0.002, y: 1.227, z: 0.795 }
+        : { x: 0, y: 1.295, z: 0.869 };
+    Object.assign(a.visual!.motion!, {
+      humanBody: body,
+      punchContact: fist,
+      currentDetail: () => ceiling,
+      hasStandardPunch: () => true,
+    });
+    const ridge = new Mesh(
+      new BoxGeometry(width, width, 0.1),
+      new MeshStandardMaterial(),
+    );
+    ridge.position.set(x - fist.x, fist.y + y, 0.35);
+    f.loaded[1]!.root.add(ridge);
+    cleanups.push(() => {
+      ridge.geometry.dispose();
+      ridge.material.dispose();
+    });
+    f.snapshot.battle.usersState[0] = {
+      ...user,
+      spriteAction: { id: "punch", animation: "punch", longitude: 2, latitude: 2 },
+    };
+    f.actors.sync(f.snapshot);
+    f.update(100);
+    expect(a.holdDetailUntil).toBe(600);
+    expect(b.holdDetailUntil).toBe(600);
+    f.update(600);
+    expect(
+      a.root.position.clone().add(a.art.position).distanceTo(b.root.position),
+    ).toBeCloseTo((fist.z + 0.4 - setback) * a.art.scale.x, 4);
+  },
+);
+
+it.each([
+  ["full", 0, false, true, 0.01, 0.841],
+  ["medium", 0, false, true, 0.01, 0.841],
+  ["distant", 0, false, true, 0.01, 0.841],
+  ["full", 0.52, false, true, 0.01, 0.9],
+  ["full", 0.7, false, true, 0.01, null],
+  ["full", 0, true, true, 0.01, null],
+  ["full", 0, false, false, 0.01, null],
+  // The target face can sit at or just behind the origin. Keep the
+  // fallback stride when no knuckle intersects or the base blocks the step.
+  ["full", 0, false, true, -0.05, 0.784],
+  ["medium", 0, false, true, -0.06, 0.774],
+  ["distant", 0, false, true, -0.04, 0.794],
+  ["full", 0, false, true, -0.07, 1],
+  ["full", 0, true, true, -0.05, 1],
+  ["full", 0.55, false, true, -0.05, 1],
+  ["full", 0, false, false, -0.05, 1],
+] as const)(
+  "follows a confirmed %s punch within torso clearance (base depth %s, off-axis %s, standard %s, centre %f)",
+  async (ceiling, depth, offAxis, standard, centreZ, separation) => {
+    const f = fixture({ pixels: 185, ceiling });
+    f.snapshot.battle.usersState = [
+      f.user("a"),
+      f.user("b", { longitude: 2, direction: "right" }),
+    ];
+    f.actors.sync(f.snapshot);
+    await f.actors.ready();
+    f.actors.snap(true);
+    f.update(0);
+    const attacker = f.actors.records.get("a")!;
+    const origin = attacker.root.position.clone();
+    Object.assign(attacker.visual!.motion!, {
+      humanBody: "female",
+      punchContact: { x: 0, y: 1.227, z: 0.795 },
+      hasStandardPunch: () => standard,
+    });
+
+    const creature = f.loaded[1]!.root;
+    // The thin centre is reachable unless a low, protruding base fills the gap.
+    const base = creature.children[0]!;
+    base.visible = depth > 0;
+    base.position.set(0, 0, depth - 0.2);
+    const centre = new Mesh(new BoxGeometry(0.1, 0.1, 0.1), new MeshStandardMaterial());
+    centre.position.set(offAxis ? 0.085 : 0, 1.227, centreZ);
+    creature.add(centre);
+    cleanups.push(() => {
+      centre.geometry.dispose();
+      centre.material.dispose();
+    });
+    f.snapshot.battle.usersState[0] = f.user("a", {
+      spriteAction: { id: "punch", animation: "punch", longitude: 2, latitude: 2 },
+    });
+    f.actors.sync(f.snapshot);
+    f.update(100);
+    f.update(600);
+    // The full reach meets the centre with the leading knuckle. A shallower
+    // opening reserves the same torso clearance against the protruding base.
+    const distance = origin.distanceTo(f.actors.records.get("b")!.root.position);
+    expect(attacker.art.position.length()).toBeCloseTo(
+      separation === null ? 2 : distance - separation * attacker.art.scale.x,
+      4,
+    );
+    expect(attacker.root.position.equals(origin)).toBeTrue();
+    f.update(1100);
+    expect(attacker.art.position.length()).toBe(0);
+  },
+);
+
+it.each([
+  [-0.2, 0.1, 0.33],
+  [-0.18, 0.6, 0.3],
+  [-0.1, 0.6, 0.268],
+  [0.2, 0.6, 0],
+] as const)(
+  "allows room for the leading leg when a punch passes above a low target (%s, %s)",
+  async (x, y, clearance) => {
+    const f = fixture();
+    f.snapshot.battle.usersState = [
+      f.user("a"),
+      f.user("b", { longitude: 2, direction: "right" }),
+    ];
+    f.actors.sync(f.snapshot);
+    await f.actors.ready();
+    f.actors.snap(true);
+    f.update(0);
+    const attacker = f.actors.records.get("a")!;
+    Object.assign(attacker.visual!.motion!, {
+      humanBody: "male",
+      punchContact: { x: 0, y: 1.295, z: 0.869 },
+      hasStandardPunch: () => true,
+    });
+
+    const creature = f.loaded[1]!.root;
+    creature.children[0]!.visible = false;
+    const paw = new Mesh(new BoxGeometry(0.04, 0.04, 0.04), new MeshStandardMaterial());
+    paw.position.set(x, y, 0.95);
+    creature.add(paw);
+    cleanups.push(() => {
+      paw.geometry.dispose();
+      paw.material.dispose();
+    });
+
+    f.snapshot.battle.usersState[0] = f.user("a", {
+      spriteAction: { id: "punch", animation: "punch", longitude: 2, latitude: 2 },
+    });
+    f.actors.sync(f.snapshot);
+    f.update(100);
+    f.update(600);
+    const distance = attacker.root.position.distanceTo(
+      f.actors.records.get("b")!.root.position,
+    );
+    const separation = clearance ? 0.97 + clearance : 1;
+    expect(attacker.art.position.length()).toBeCloseTo(
+      distance - separation * attacker.art.scale.x,
+      4,
+    );
+  },
+);
+
+it("shares only matching time-zero creature measurements across independent fighters", async () => {
+  const f = fixture();
+  await f.actors.ready();
+  let pixels = 9;
+  let revision = "a";
+  const actors = createWorldCombatActors({
+    ...f.options,
+    pixelsPerMetre: () => pixels,
+    sources: async () => ({
+      body: {
+        category: "body",
+        sha256: revision.repeat(64),
+        url: "https://uploadthing.b-cdn.net/f/test",
+        bytes: 42,
+      },
+    }),
+  });
+  const visits: number[] = [];
+  f.load.mockImplementation(async ({ signal, sources, detail }) => {
+    const directory = await sources?.();
+    const motion = makeMotion(signal);
+    const mesh = motion.root.children[0];
+    if (!(mesh instanceof Mesh)) throw new Error("Missing test mesh");
+    const i = visits.push(0) - 1;
+    mesh.scale.set(
+      0.5,
+      0.4,
+      directory?.body?.sha256.startsWith("b") ? 3 : detail === "medium" ? 2 : 1,
+    );
+    const vertex = mesh.getVertexPosition.bind(mesh);
+    mesh.getVertexPosition = (index, point) => {
+      visits[i] = (visits[i] ?? 0) + 1;
+      return vertex(index, point);
+    };
+    return { ...motion, meleeReach: "stationary" as const };
+  });
+  const users = [f.user("first"), f.user("second")];
+  const sync = async () => {
+    actors.sync({ battle: { ...f.snapshot.battle, usersState: [...users] } });
+    await actors.ready();
+  };
+  await sync();
+  expect(visits).toEqual([24, 0]);
+  const first = actors.records.get("first")!;
+  const second = actors.records.get("second")!;
+  expect(second.visual?.motion?.root).not.toBe(first.visual?.motion?.root);
+  expect(second.meleeDepths).toEqual(first.meleeDepths);
+  expect(second.meleeDepths).not.toBe(first.meleeDepths);
+  expect(second.modelRadius).toBe(first.modelRadius);
+  expect(second.meleeDepths?.[0]).toBeCloseTo(0.2);
+  first.meleeDepths?.fill(0);
+  users.push(f.user("later"));
+  await sync();
+  expect(actors.records.get("later")?.meleeDepths?.[0]).toBeCloseTo(0.2);
+  pixels = 40;
+  users.push(f.user("larger"));
+  await sync();
+  expect(actors.records.get("larger")?.meleeDepths?.[0]).toBeCloseTo(0.4);
+  revision = "b";
+  users.push(f.user("revised"));
+  await sync();
+  expect(actors.records.get("revised")?.meleeDepths?.[0]).toBeCloseTo(0.6);
+  expect(visits).toEqual([24, 0, 0, 24, 24]);
 });
 
 it("stops a melee lunge at a creature's near face without counting its wings", async () => {
@@ -994,7 +2315,7 @@ it("waits for a late boss rig and gives the next attack its own windup", async (
   f.actors.sync(f.snapshot);
   f.update(4000);
   expect(f.actors.records.get("a")?.art.visible).toBe(true);
-  expect(f.actors.cue("second", attack.id)).toBe(0);
+  expect(f.actors.cue("second", attack.id, 4000)).toBe(0);
   waiting.resolve();
   await f.actors.ready();
   f.update(4100);
@@ -1002,7 +2323,7 @@ it("waits for a late boss rig and gives the next attack its own windup", async (
   const motion = f.loaded.at(-1)!;
   expect(motion.render).toHaveBeenLastCalledWith("slash", 0, false);
   f.update(4500);
-  expect(f.actors.cue("second", attack.id)).toBeCloseTo(0.4);
+  expect(f.actors.cue("second", attack.id, 4500)).toBeCloseTo(0.4);
   expect(motion.render).toHaveBeenLastCalledWith("slash", 0.4, false);
 });
 
@@ -1014,7 +2335,7 @@ it("lets a counterattack interrupt the arrival pose and previous hit reaction", 
   f.update(100);
   const motion = f.loaded[0]!;
   expect(motion.render).toHaveBeenLastCalledWith("spellcast", 0, false);
-  f.actors.react("a", { x: 1, z: 0 }, "light");
+  f.actors.react("a", { x: 1, z: 0 }, "light", 100);
   f.snapshot.battle.usersState[0] = f.user("a", {
     spriteAction: { id: "reply", animation: "punch", longitude: 5, latitude: 2 },
   });
@@ -1023,7 +2344,7 @@ it("lets a counterattack interrupt the arrival pose and previous hit reaction", 
   expect(motion.render).toHaveBeenLastCalledWith("punch", 0, false);
   expect(f.actors.records.get("a")?.arrival).toBeUndefined();
   f.update(700);
-  expect(f.actors.cue("a", "reply")).toBeCloseTo(0.5);
+  expect(f.actors.cue("a", "reply", 700)).toBeCloseTo(0.5);
   expect(motion.render).toHaveBeenLastCalledWith("punch", 0.5, false);
 });
 
@@ -1195,6 +2516,52 @@ it("skips departed forms on replay seeks and restores them on rewind", async () 
   expect(f.load).toHaveBeenCalledTimes(3);
   expect(f.actors.proxies()).toHaveLength(2);
   expect(f.actors.records.get("a")?.art.visible).toBe(true);
+});
+
+it("distinguishes identical allies and opponents from the selected viewpoint without revealing hidden fighters", async () => {
+  const f = fixture();
+  const battle = {
+    ...f.snapshot.battle,
+    usersState: [
+      f.user("a"),
+      f.user("ally", { username: "Echo", longitude: 2 }),
+      f.user("enemy", { username: "Echo", longitude: 3, direction: "right" }),
+      f.user("hidden", { username: "Echo", longitude: 4, hidden: true }),
+    ],
+  };
+  f.actors.sync({ battle });
+  await f.actors.ready();
+  f.update(16);
+  const marker = (id: string) => f.actors.records.get(id)!.ring;
+  const ally = marker("ally");
+  const enemy = marker("enemy");
+  expect(f.actors.records.has("hidden")).toBe(false);
+  expect(ally.visible && enemy.visible && marker("a").visible).toBe(true);
+  expect(ally.geometry.parameters.thetaSegments).toBeGreaterThan(4);
+  expect(enemy.geometry.parameters.thetaSegments).toBe(4);
+  expect(enemy.material.color.equals(ally.material.color)).toBe(false);
+  const diamond = enemy.geometry;
+  const update = (selected: string) =>
+    f.actors.update(
+      { now: 32, delta: 0.016, reducedMotion: true },
+      selected,
+      undefined,
+      f.camera,
+      30,
+    );
+  update("enemy");
+  expect(ally.geometry).toBe(diamond);
+  expect(marker("a").geometry).toBe(diamond);
+  update("spectator");
+  expect(ally.visible || enemy.visible || marker("a").visible).toBe(false);
+  battle.usersState[2]!.curHealth = 0;
+  f.actors.sync({ battle });
+  f.update(48);
+  expect(enemy.visible).toBe(false);
+  f.actors.sync(f.snapshot, true);
+  await f.actors.ready();
+  f.update(64);
+  expect(marker("b").visible).toBe(false);
 });
 
 it("releases a departing clone without loading a grave or changing its owner", async () => {
@@ -1380,3 +2747,952 @@ it("discards a rig that cannot draw its first combat pose", async () => {
   expect(fighter.visual?.fallback?.sprite.parent).toBe(fighter.art);
   expect(f.actors.missingAssets).toBe(1);
 });
+
+const summonFixture = (ceiling: CharacterModelDetail = "full") => {
+  const f = fixture({ pixels: 120, ceiling });
+  const pet = f.user("pet", {
+    isAi: true,
+    isSummon: true,
+    isOriginal: true,
+    controllerId: "a",
+    longitude: 2,
+    spriteAppearance: { ...resolveSpriteAppearance({}), npcOutfit: true },
+  });
+  const summon = {
+    ...f.snapshot.battle,
+    version: 2,
+    usersState: [...f.snapshot.battle.usersState, pet],
+  };
+  const recall = { ...f.snapshot.battle, version: 3 };
+  const seal = () => f.actors.container.getObjectByName("summon-seals");
+  return { ...f, pet, summon, recall, seal };
+};
+
+it("opens and closes one seal without holding the summon, its pose, or its target", async () => {
+  const f = summonFixture();
+  await f.actors.ready();
+  f.update(0);
+  expect(f.seal()).toBeUndefined();
+  f.actors.sync({ battle: f.summon });
+  await f.actors.ready();
+  f.update(100);
+  const seal = f.seal()!;
+  const batch = seal.children[0] as InstancedMesh;
+  const pet = f.actors.records.get("pet")!;
+  expect(batch.count).toBe(10);
+  expect(f.actors.hit(pet.proxy)?.userId).toBe("pet");
+  expect(pet.art.visible).toBe(true);
+  expect(pet.art.position.length()).toBe(0);
+  expect(f.actors.isAnimating()).toBe(true);
+  expect(f.loaded[2]?.render).toHaveBeenLastCalledWith(
+    "combat",
+    expect.any(Number),
+    true,
+  );
+  const size = () => batch.instanceMatrix.getX(0);
+  const first = size();
+  f.update(240);
+  expect(size()).toBeGreaterThan(first);
+  f.actors.sync({ battle: structuredClone(f.summon) });
+  f.update(490);
+  expect(seal.visible).toBe(false);
+  expect(f.actors.isAnimating()).toBe(false);
+  f.actors.sync({ battle: f.recall });
+  expect(f.actors.hit(pet.proxy)).toBeNull();
+  expect(f.loaded[2]?.dispose).toHaveBeenCalledTimes(1);
+  f.update(500);
+  expect(seal.visible).toBe(true);
+  expect(f.actors.proxies()).toHaveLength(2);
+  const open = size();
+  f.update(720);
+  expect(size()).toBeLessThan(open);
+  f.update(900);
+  expect(seal.visible).toBe(false);
+  expect(f.actors.isAnimating()).toBe(false);
+  expect(f.grave).not.toHaveBeenCalled();
+  const dispose = vi.spyOn(batch.geometry, "dispose");
+  f.actors.dispose();
+  expect(dispose).toHaveBeenCalledTimes(1);
+});
+
+it("limits distant seals and cancels them on seeks, static captures and reduced motion", async () => {
+  const f = summonFixture("distant");
+  f.actors.sync({ battle: f.summon });
+  await f.actors.ready();
+  f.update(10);
+  const seal = f.seal()!;
+  expect((seal.children[0] as InstancedMesh).count).toBe(5);
+  f.actors.sync({ battle: f.recall }, true);
+  f.update(28);
+  expect(seal.visible).toBe(false);
+  f.actors.sync({ battle: f.summon }, true);
+  await f.actors.ready();
+  f.update(44);
+  expect(seal.visible).toBe(false);
+  f.actors.sync({ battle: f.recall });
+  f.update(60, 0.016, true);
+  f.update(76);
+  expect(seal.visible).toBe(false);
+  f.actors.sync({ battle: { ...f.summon, version: 4 } });
+  await f.actors.ready();
+  f.actors.update(
+    { now: 92, delta: 0.016, reducedMotion: false, instant: true },
+    "a",
+    undefined,
+    f.camera,
+    120,
+  );
+  f.update(108);
+  expect(seal.visible).toBe(false);
+});
+
+it("does not layer seals over authored summon and expiry visuals", async () => {
+  const f = summonFixture();
+  const effect = makeEffect(
+    "visual",
+    { appearAnimation: "smoke" },
+    { longitude: f.pet.longitude, latitude: f.pet.latitude },
+  );
+  f.actors.sync({ battle: { ...f.summon, groundEffects: [effect] } });
+  await f.actors.ready();
+  f.update(100);
+  expect(f.seal()).toBeUndefined();
+  f.actors.sync({
+    battle: { ...f.recall, groundEffects: [{ ...effect, id: "recall" }] },
+  });
+  f.update(200);
+  expect(f.seal()).toBeUndefined();
+});
+
+it("plays seals on a tile whose previous impact is still in the effect list", async () => {
+  const f = summonFixture();
+  const hit = makeEffect(
+    "visual",
+    { appearAnimation: "hit" },
+    { longitude: f.pet.longitude, latitude: f.pet.latitude },
+  );
+  for (const battle of [f.snapshot.battle, f.summon, f.recall])
+    battle.groundEffects = [hit];
+  f.actors.sync(f.snapshot);
+  f.actors.sync({ battle: f.summon });
+  await f.actors.ready();
+  f.update(100);
+  expect(f.seal()?.visible).toBe(true);
+  f.update(500);
+  expect(f.seal()?.visible).toBe(false);
+  f.actors.sync({ battle: f.recall });
+  f.update(520);
+  expect(f.seal()?.visible).toBe(true);
+});
+
+it("keeps existing, hidden, cloned and fallen summons out of recall effects", async () => {
+  const f = summonFixture();
+  const state = { ...f.summon, id: "another-battle" };
+  f.actors.sync({ battle: state });
+  await f.actors.ready();
+  f.update(100);
+  expect(f.seal()).toBeUndefined();
+  const set = (patch: Partial<BattleUserState>) =>
+    f.actors.sync({
+      battle: {
+        ...state,
+        usersState: [...f.snapshot.battle.usersState, { ...f.pet, ...patch }],
+      },
+    });
+  set({ hidden: true });
+  f.update(120);
+  set({});
+  await f.actors.ready();
+  f.update(150);
+  set({ curHealth: 0 });
+  await f.actors.ready();
+  f.update(180);
+  f.actors.sync({ battle: { ...state, usersState: f.snapshot.battle.usersState } });
+  f.update(240);
+  expect(f.seal()).toBeUndefined();
+  set({ userId: "clone", isOriginal: false });
+  await f.actors.ready();
+  f.update(300);
+  expect(f.actors.records.get("clone")?.art.visible).toBe(true);
+  expect(f.seal()).toBeUndefined();
+  f.actors.sync({ battle: { ...f.recall, id: state.id } });
+  f.update(350);
+  expect(f.seal()).toBeUndefined();
+});
+
+it("waits for the summoned body without keeping the empty field animating", async () => {
+  const f = summonFixture();
+  await f.actors.ready();
+  f.update(0);
+  const waiting = deferred<void>();
+  f.load.mockImplementationOnce(async ({ signal }) => {
+    await waiting.promise;
+    return makeMotion(signal);
+  });
+  f.actors.sync({ battle: f.summon });
+  f.update(100);
+  f.update(1000);
+  expect(f.seal()).toBeUndefined();
+  expect(f.actors.isAnimating()).toBe(false);
+  waiting.resolve();
+  await f.actors.ready();
+  f.update(1200);
+  expect(f.seal()?.visible).toBe(true);
+  f.actors.sync({
+    battle: {
+      ...f.summon,
+      usersState: [...f.snapshot.battle.usersState, { ...f.pet, hidden: true }],
+    },
+  });
+  f.update(1250);
+  expect(f.seal()?.visible).toBe(false);
+});
+
+it("waits for the actual guard before exposing a blade and falls back on a rejected target", async () => {
+  const look = fitted.fittedAppearance(resolveSpriteAppearance({}), { designs: {} });
+  if (!look) throw new Error("Missing fitted appearance");
+  vi.spyOn(fitted, "readFittedAppearance").mockResolvedValue({
+    ...look,
+    attachments: [{ socket: "RightStow", profile: "dagger", color: "black" }],
+  });
+  const started = deferred<void>();
+  const gate = deferred<void>();
+  const disposed = vi.fn();
+  vi.spyOn(caster, "createFittedCombatMotion").mockImplementation(
+    async ({ signal, cues }) => {
+      const attacking = cues.has("slash");
+      if (!attacking) {
+        started.resolve();
+        await gate.promise;
+      }
+      return {
+        ...makeMotion(signal),
+        finishPoseBlend: vi.fn(),
+        readyFor: () => attacking,
+        humanBody: "female" as const,
+        contact: () => 0.6,
+        guardDistance: () => 1.4,
+        bladeDistance: attacking ? () => 1.034 : undefined,
+        dispose: attacking ? disposed : vi.fn(),
+      };
+    },
+  );
+  const f = fixture(
+    undefined,
+    8,
+    8,
+    new Map<string, FighterPlan>([
+      [
+        "a",
+        { cues: new Set(["slash"]), bladeTargets: new Map([["b", "fitted" as const]]) },
+      ],
+      ["b", { cues: new Set() }],
+    ]),
+  );
+  await started.promise;
+  await Promise.resolve();
+  const attacker = f.actors.records.get("a")!;
+  expect(attacker.visual).toBeUndefined();
+  expect(f.load).not.toHaveBeenCalled();
+  gate.resolve();
+  await f.actors.ready();
+  expect(disposed).toHaveBeenCalledTimes(1);
+  expect(f.load).toHaveBeenCalledTimes(2);
+  expect(attacker.fitted).toBeUndefined();
+  expect(attacker.visual?.motion?.bladeDistance).toBeUndefined();
+  expect(f.actors.missingAssets).toBe(0);
+});
+
+it.each(["fitted", 1.09] as const)(
+  "ties a drawn blade's lunge to guard %s on the contact frame",
+  async (distance) => {
+    const look = fitted.fittedAppearance(resolveSpriteAppearance({}), { designs: {} });
+    if (!look) throw new Error("Missing fitted appearance");
+    vi.spyOn(fitted, "readFittedAppearance").mockResolvedValue({
+      ...look,
+      attachments: [{ socket: "RightStow", profile: "dagger", color: "black" }],
+    });
+    vi.spyOn(caster, "createFittedCombatMotion").mockImplementation(
+      async ({ signal, cues }) => ({
+        ...makeMotion(signal),
+        finishPoseBlend: vi.fn(),
+        humanBody: "female" as const,
+        contact: () => 0.6,
+        guardDistance: () => 1.4,
+        bladeDistance: cues.has("slash") ? () => 1.034 : undefined,
+      }),
+    );
+    const plan = new Map<string, FighterPlan>([
+      [
+        "a",
+        { cues: new Set(["slash"]), bladeTargets: new Map([["opponent", distance]]) },
+      ],
+    ]);
+    if (distance === "fitted") plan.set("opponent", { cues: new Set() });
+    const f = fixture(undefined, 8, 8, plan);
+    f.load.mockImplementation(async ({ signal }) => ({
+      ...makeMotion(signal),
+      humanBody: "male" as const,
+    }));
+    const target = f.user("opponent", {
+      isAi: distance !== "fitted",
+      longitude: 2,
+      direction: "right",
+    });
+    f.snapshot.battle.usersState = [f.user("a"), target];
+    f.actors.sync(f.snapshot, true);
+    await f.actors.ready();
+    f.actors.snap(true);
+    f.update(0);
+    const action = {
+      id: "cut",
+      longitude: 2,
+      latitude: 2,
+      animation: "slash" as const,
+    };
+    f.snapshot.battle.usersState = [f.user("a", { spriteAction: action }), target];
+    f.actors.sync(f.snapshot);
+    f.update(100);
+    const actor = f.actors.records.get("a")!;
+    const guard = f.actors.records.get("opponent")!;
+    expect(actor.timing?.defender?.id).toBe("opponent");
+    expect(actor.holdDetailUntil).toBe(700);
+    expect(guard.holdDetailUntil).toBe(700);
+    f.actors.contact("a", action.id, 700);
+    f.update(700);
+    const gap = actor.root.position
+      .clone()
+      .add(actor.art.position)
+      .distanceTo(guard.root.position);
+    expect(gap).toBeCloseTo(
+      (distance === "fitted" ? 1.034 : distance) * actor.art.scale.x,
+    );
+  },
+);
+
+it("plans a follow-up jab against the recovering guard and keeps the loaded detail until impact", async () => {
+  const look = fitted.fittedAppearance(resolveSpriteAppearance({}), { designs: {} });
+  vi.spyOn(fitted, "readFittedAppearance").mockResolvedValue(look);
+  const distance = vi.fn(() => 1.25);
+  vi.spyOn(caster, "createFittedCombatMotion").mockImplementation(
+    async ({ signal }) => ({
+      ...makeMotion(signal),
+      contact: () => 0.45,
+      finishPoseBlend: vi.fn(),
+      humanBody: "male" as const,
+      punchContact: { x: -0.142, y: 0.97, z: 1.069 },
+      currentDetail: () => "medium" as const,
+      guardDistance: distance,
+    }),
+  );
+  const f = fixture({ pixels: 18, ceiling: "distant" }, 8, 8, "live");
+  await f.actors.ready();
+  const b = f.user("b", { longitude: 2, direction: "right" });
+  f.snapshot.battle.usersState = [f.user("a"), b];
+  f.actors.sync(f.snapshot, true);
+  f.actors.snap(true);
+  f.update(0);
+  const actor = f.actors.records.get("a")!,
+    defender = f.actors.records.get("b")!;
+  for (const [id, now] of [
+    ["first", 100],
+    ["next", 1120],
+  ] as const) {
+    f.snapshot.battle.usersState = [
+      f.user("a", {
+        spriteAction: { id, longitude: 2, latitude: 2, animation: "punch" },
+      }),
+      b,
+    ];
+    f.actors.sync(f.snapshot);
+    f.update(now);
+    expect(defender.reaction).toBeUndefined();
+    expect(distance).toHaveBeenLastCalledWith("male", expect.any(Number), "jab", false);
+    expect(actor.timing?.defender?.id).toBe("b");
+    expect(actor.visual?.motion?.setDetail).toHaveBeenLastCalledWith("medium");
+    f.actors.contact("a", id, now + 450);
+    f.update(now + 450);
+    const forward = defender.root.position.clone().sub(actor.root.position).normalize();
+    const right = new Vector3(forward.z, 0, -forward.x);
+    expect(actor.art.position.dot(right)).toBeCloseTo(0.15 * actor.art.scale.x, 5);
+    f.actors.react("b", { x: 1, z: 0 }, "light", now + 450);
+    f.update(now + 1005);
+    expect(defender.reaction).toBeDefined();
+    expect(actor.visual?.motion?.setDetail).toHaveBeenLastCalledWith(
+      "distant",
+      expect.any(Number),
+    );
+  }
+  expect(distance).toHaveBeenCalledTimes(2);
+});
+it.each(["live", "replay"] as const)(
+  "keeps reciprocal %s jabs on their fitted rigs and drops both when a sheath is unavailable",
+  async (mode) => {
+    const look = fitted.fittedAppearance(resolveSpriteAppearance({}), { designs: {} });
+    const read = vi.spyOn(fitted, "readFittedAppearance").mockResolvedValue(look);
+    vi.spyOn(caster, "createFittedCombatMotion").mockImplementation(
+      async ({ signal }) => ({
+        ...makeMotion(signal),
+        humanBody: "male" as const,
+        contact: () => 0.45,
+        finishPoseBlend: vi.fn(),
+        guardDistance: () => 1.25,
+        currentDetail: () => "full" as const,
+      }),
+    );
+    const outfit = resolveSpriteAppearance({});
+    const spare = {
+      ...outfit,
+      layers: [
+        ...outfit.layers,
+        { slot: "HAND_2", profile: "dagger", color: "black", mirror: true } as const,
+      ],
+    };
+    const pair = ["left", "right"].map((id, i) =>
+      makeBattleUser(id, {
+        direction: i ? "right" : "left",
+        longitude: 1 + i,
+        latitude: 2,
+        spriteAppearance: spare,
+        spriteAction: { id, animation: "punch", latitude: 2, longitude: 2 - i },
+      }),
+    );
+    const battle = makeCompleteBattle({
+      usersState: pair,
+    }) as unknown as ReturnedBattle;
+    const plans = mode === "live" ? mode : replayFighterActions([battle]);
+    for (const fail of [false, true]) {
+      const f = fixture(undefined, 8, 8, plans);
+      await f.actors.ready();
+      const base = f.load.mock.calls.length;
+      const deferredLook =
+        deferred<Awaited<ReturnType<typeof fitted.readFittedAppearance>>>();
+      read.mockImplementationOnce(() => deferredLook.promise);
+      f.actors.sync({ battle }, true);
+      deferredLook.resolve(fail ? undefined : look);
+      await f.actors.ready();
+      for (const user of pair) {
+        const actor = f.actors.records.get(user.userId)!;
+        expect(!!actor.visual?.motion?.guardDistance).toBe(!fail);
+        expect(!!actor.fitted).toBe(!fail);
+        expect(actor.pending).toBeUndefined();
+      }
+      f.actors.sync({ battle });
+      await f.actors.ready();
+      expect(f.load.mock.calls.length - base).toBe(fail ? 2 : 0);
+      if (mode === "replay" && !fail) {
+        const first = f.actors.records.get("left")!.visual;
+        const usersState = [pair[0]!, { ...pair[1]!, leftBattle: true, curHealth: 0 }];
+        f.actors.sync({ battle: { ...battle, usersState } }, true);
+        await f.actors.ready();
+        expect(f.actors.records.has("right")).toBe(false);
+        f.actors.sync({ battle }, true);
+        await f.actors.ready();
+        expect(f.actors.records.get("left")!.visual).toBe(first);
+        expect(
+          f.actors.records.get("right")!.visual?.motion?.guardDistance,
+        ).toBeDefined();
+        expect(f.load.mock.calls.length).toBe(base);
+      }
+    }
+  },
+);
+
+it("ends a live sheath dependency when the defender draws or changes equipment", async () => {
+  const look = fitted.fittedAppearance(resolveSpriteAppearance({}), { designs: {} });
+  vi.spyOn(fitted, "readFittedAppearance").mockResolvedValue(look);
+  vi.spyOn(caster, "createFittedCombatMotion").mockImplementation(
+    async ({ signal }) => ({
+      ...makeMotion(signal),
+      finishPoseBlend: vi.fn(),
+      contact: () => 0.45,
+      guardDistance: () => 1.25,
+    }),
+  );
+  const f = fixture(undefined, 8, 8, "live");
+  await f.actors.ready();
+  const outfit = resolveSpriteAppearance({});
+  const equipment = {
+    ...outfit,
+    layers: [
+      ...outfit.layers,
+      { slot: "HAND_2", profile: "sword", color: "black", mirror: true } as const,
+    ],
+  };
+  const attacker = f.user("a");
+  const guard = f.user("guard", {
+    longitude: 2,
+    direction: "right",
+    spriteAppearance: equipment,
+  });
+  const first = f.actors.records.get("a")!.visual;
+  const sync = (target: typeof guard) =>
+    f.actors.sync({
+      battle: { ...f.snapshot.battle, usersState: [attacker, target] },
+    });
+  sync(guard);
+  await f.actors.ready();
+  expect(f.actors.records.get("a")!.visual).toBe(first);
+  expect(f.actors.records.get("guard")!.visual?.motion?.guardDistance).toBeDefined();
+  sync({
+    ...guard,
+    spriteAction: { id: "draw", animation: "slash", longitude: 1, latitude: 2 },
+  });
+  expect(f.actors.records.get("a")!.visual).toBe(first);
+  await f.actors.ready();
+  expect(f.actors.records.get("a")!.visual?.motion?.guardDistance).toBeUndefined();
+  expect(f.actors.records.get("guard")!.visual?.motion?.guardDistance).toBeUndefined();
+  sync(guard);
+  await f.actors.ready();
+  expect(f.load).toHaveBeenCalledTimes(2);
+});
+
+it("keeps a loaded standard fighter when a summon joins a duel", async () => {
+  const read = vi.spyOn(fitted, "readFittedAppearance").mockResolvedValue(undefined);
+  const f = fixture(undefined, 8, 8, "live");
+  await f.actors.ready();
+  const first = f.actors.records.get("a")!.visual;
+  expect(first?.motion).toBeDefined();
+  expect(f.load).toHaveBeenCalledTimes(2);
+  expect(read).toHaveBeenCalledTimes(2);
+  const pet = f.user("pet", {
+    isSummon: true,
+    isAi: true,
+    spriteAppearance: { ...resolveSpriteAppearance({}), npcOutfit: true },
+    longitude: 3,
+  });
+  const battle = f.snapshot.battle;
+  f.actors.sync({
+    battle: { ...battle, version: 2, usersState: [...battle.usersState, pet] },
+  });
+  await f.actors.ready();
+  expect(f.actors.records.get("a")!.visual).toBe(first);
+  expect(first?.controller.signal.aborted).toBe(false);
+  expect(f.load).toHaveBeenCalledTimes(3);
+});
+
+it("keeps fitted fighters when other measured guards enter and leave", async () => {
+  const look = fitted.fittedAppearance(resolveSpriteAppearance({}), { designs: {} });
+  vi.spyOn(fitted, "readFittedAppearance").mockResolvedValue(look);
+  const create = vi
+    .spyOn(caster, "createFittedCombatMotion")
+    .mockImplementation(async ({ signal }) => ({
+      ...makeMotion(signal),
+      contact: () => 0.45,
+      finishPoseBlend: vi.fn(),
+      guardDistance: () => 1.25,
+      currentDetail: () => "medium" as const,
+    }));
+  const f = fixture(undefined, 8, 8, "live");
+  await f.actors.ready();
+  const player = f.actors.records.get("a")!;
+  const first = player.visual;
+  expect(first?.motion?.guardDistance).toBeDefined();
+  const battle = f.snapshot.battle;
+  f.actors.sync({
+    battle: {
+      ...battle,
+      version: 2,
+      usersState: [
+        ...battle.usersState,
+        f.user("ally", { longitude: 3 }),
+        f.user("enemy", { direction: "right", longitude: 6 }),
+      ],
+    },
+  });
+  await f.actors.ready();
+  expect(f.actors.records.get("enemy")?.visual?.motion?.guardDistance).toBeDefined();
+  expect(f.actors.records.get("ally")?.visual?.motion?.guardDistance).toBeDefined();
+  const pet = f.user("pet", {
+    isAi: true,
+    isSummon: true,
+    longitude: 4,
+    spriteAppearance: { ...resolveSpriteAppearance({}), npcOutfit: true },
+  });
+  f.actors.sync({
+    battle: { ...battle, version: 3, usersState: [...battle.usersState, pet] },
+  });
+  await f.actors.ready();
+  expect(f.actors.records.get("b")?.visual?.motion?.guardDistance).toBeUndefined();
+  expect(f.actors.records.get("pet")?.visual?.motion).toBeDefined();
+  f.actors.sync({ battle: { ...battle, version: 4 } });
+  await f.actors.ready();
+  expect(player.visual).toBe(first);
+  expect(first?.controller.signal.aborted).toBe(false);
+  expect(create).toHaveBeenCalledTimes(4);
+  expect(f.load).toHaveBeenCalledTimes(2);
+});
+
+it("waits for the replacement rig to time a slash when its measured guard changes", async () => {
+  const appearance = resolveSpriteAppearance({});
+  const look = fitted.fittedAppearance(appearance, { designs: {} });
+  if (!look) throw new Error("Missing fitted appearance");
+  vi.spyOn(fitted, "readFittedAppearance").mockResolvedValue({
+    ...look,
+    attachments: [{ socket: "RightStow", profile: "sword", color: "black" }],
+  });
+  vi.spyOn(caster, "createFittedCombatMotion").mockImplementation(
+    async ({ signal }) => ({
+      ...makeMotion(signal),
+      finishPoseBlend: vi.fn(),
+      humanBody: "male" as const,
+      contact: () => 0.6,
+      guardDistance: () => 1.4,
+      bladeDistance: () => 1,
+    }),
+  );
+  const f = fixture(undefined, 8, 8, "live");
+  await f.actors.ready();
+  f.load.mockImplementation(async ({ signal }) => ({
+    ...makeMotion(signal),
+    humanBody: "male" as const,
+  }));
+  const sword = f.user("sword", {
+    spriteAppearance: {
+      ...appearance,
+      layers: [
+        ...appearance.layers,
+        { slot: "HAND_1", profile: "sword", color: "black" },
+      ],
+    },
+  });
+  const guard = f.user("soldier", {
+    isAi: true,
+    longitude: 2,
+    direction: "right",
+    avatar:
+      "https://ui0arpl8sm.ufs.sh/f/ai-sprite-20261018-68rxfOxV_k6fD8QetaMBe-main-6c7a0c968a66.webp",
+    spriteAppearance: undefined,
+  });
+  f.snapshot.battle.usersState = [sword, guard];
+  f.actors.sync(f.snapshot, true);
+  await f.actors.ready();
+  f.actors.snap(true);
+  f.update(0);
+  const actor = f.actors.records.get("sword")!;
+  expect(actor.visual?.motion?.bladeDistance).toBeDefined();
+  const replacement = deferred<void>();
+  f.load.mockImplementation(async ({ signal }) => {
+    await replacement.promise;
+    return { ...makeMotion(signal), humanBody: "male" as const, contact: () => 0.4 };
+  });
+  const spriteAction = {
+    id: "new",
+    longitude: 2,
+    latitude: 2,
+    animation: "slash" as const,
+  };
+  f.snapshot.battle.usersState = [
+    { ...sword, spriteAction },
+    { ...guard, isSummon: true },
+  ];
+  f.actors.sync(f.snapshot);
+  f.update(100);
+  expect(actor.fitted).toBeUndefined();
+  expect(actor.visual?.motion?.bladeDistance).toBeDefined();
+  expect(actor.timing).toBeUndefined();
+  replacement.resolve();
+  await f.actors.ready();
+  f.update(150);
+  expect(actor.visual?.motion?.bladeDistance).toBeUndefined();
+  expect(actor.timing?.impact).toBe(0.4);
+  expect(actor.timing?.startedAt).toBe(150);
+});
+
+it("switches only the unsupported live actor and does not reload it between cues", async () => {
+  const look = fitted.fittedAppearance(resolveSpriteAppearance({}), { designs: {} });
+  vi.spyOn(fitted, "readFittedAppearance").mockResolvedValue(look);
+  vi.spyOn(caster, "createFittedCombatMotion").mockImplementation(
+    async ({ signal }) => ({
+      ...makeMotion(signal),
+      contact: () => 0.45,
+      finishPoseBlend: vi.fn(),
+      guardDistance: () => 1.25,
+      currentDetail: () => "medium" as const,
+    }),
+  );
+  const f = fixture(undefined, 8, 8, "live");
+  await f.actors.ready();
+  const actor = f.actors.records.get("a")!,
+    defender = f.actors.records.get("b")!;
+  const first = actor.visual,
+    guard = defender.visual;
+  f.snapshot.battle.usersState[0] = f.user("a", {
+    spriteAction: { id: "draw", longitude: 5, latitude: 2, animation: "slash" },
+  });
+  f.actors.sync(f.snapshot);
+  expect(actor.visual).toBe(first);
+  await f.actors.ready();
+  expect(actor.visual).not.toBe(first);
+  expect(defender.visual).toBe(guard);
+  expect(f.load).toHaveBeenCalledTimes(1);
+  f.snapshot.battle.usersState[0] = f.user("a");
+  f.actors.sync(f.snapshot);
+  await f.actors.ready();
+  expect(f.load).toHaveBeenCalledTimes(1);
+  expect(actor.fitted).toBeUndefined();
+});
+it.each([
+  "muzzle",
+  "knee",
+  "narrow",
+  "wing",
+  "shell",
+  "jaw",
+  "split",
+  "low",
+  "flank",
+  "shielded",
+  "outer",
+  "blockedWing",
+  "posed",
+  "custom",
+  "rim",
+  "ridge",
+] as const)(
+  "keeps creature punch spacing on a reachable line and returns to the tile (%s)",
+  async (shape) => {
+    const f = fixture();
+    f.snapshot.battle.usersState = [
+      f.user("a"),
+      f.user("b", { longitude: 2, direction: "right" }),
+    ];
+    f.actors.sync(f.snapshot);
+    await f.actors.ready();
+    f.actors.snap(true);
+    f.update(0);
+    const attacker = f.actors.records.get("a")!;
+    const origin = attacker.root.position.clone();
+    const tip = shape === "muzzle";
+    Object.assign(attacker.visual!.motion!, {
+      humanBody: tip ? "male" : "female",
+      punchContact: tip
+        ? { x: 0, y: 1.295, z: 0.869 }
+        : { x: -0.002, y: 1.227, z: 0.795 },
+      hasStandardPunch: () => true,
+    });
+    const creature = f.loaded[1]!.root;
+    const chest = creature.children[0]!;
+    chest.position.y = 1.227;
+    chest.scale.set(0.2, 0.06, 1);
+    if (shape === "jaw") chest.scale.x = 0.6;
+    if (shape === "shell") chest.scale.z = 0.3;
+    const wide = shape === "flank" || shape === "shielded";
+    const posed = shape === "posed" || shape === "custom";
+    const outer =
+      posed || shape === "outer" || shape === "blockedWing" || shape === "rim";
+    const split = outer || wide || shape === "split" || shape === "low";
+    if (split) chest.position.y = 0.6;
+    if (outer) chest.position.set(shape === "blockedWing" ? 0.6 : 0, 0.6, 0.6);
+    if (shape === "rim") {
+      // High enough to miss the knuckles but in the forearm's path.
+      chest.position.set(0.6, 1.331, 0.25);
+      chest.scale.y = 0.01;
+    }
+    if (shape === "shielded") chest.position.z = 1.225;
+    if (shape === "narrow" || shape === "shell") {
+      chest.scale.x = 0.03;
+      chest.position.x = 0.012;
+    }
+    const geometry = new BoxGeometry(0.02, 0.02, 0.02),
+      material = new MeshStandardMaterial();
+    const snout = posed
+      ? new SkinnedMesh(geometry, material)
+      : new Mesh(geometry, material);
+    if (tip) snout.position.set(0.16, 1.28, 0.71);
+    else if (split) {
+      snout.position.set(
+        outer ? 0.7 : wide ? -0.4 : 0.2,
+        shape === "low" ? 0.8 : 1.227,
+        outer ? 0.25 : 0.79,
+      );
+      snout.scale.set(4, 2.7, 1);
+    } else if (shape === "wing") {
+      snout.position.set(-0.2, 1.227, 0.79);
+      snout.scale.set(4, 2.7, 1);
+    } else if (shape === "ridge") {
+      snout.position.set(-0.16, 1.227, 0.79);
+      snout.scale.set(6, 2.7, 1);
+    } else if (shape === "shell") snout.position.set(-0.19, 0.47, 0.99);
+    else if (shape === "jaw") snout.position.set(0.13, 1.29, 0.72);
+    else snout.position.set(-0.15, 0.58, 0.89);
+    if (snout instanceof SkinnedMesh) {
+      // The guard reaches the same plane from a weighted jaw or a custom deformation.
+      snout.position.z = 0.05;
+      const count = geometry.getAttribute("position").count;
+      const joints = new BufferAttribute(new Uint8Array(count * 4), 4);
+      const weights = new BufferAttribute(new Uint8Array(count * 4), 4, true);
+      for (let i = 0; i < count; i++) {
+        joints.setXYZW(i, 0, 1, 0, 0);
+        weights.setXYZW(i, 1 / 3, 2 / 3, 0, 0);
+      }
+      geometry.setAttribute("skinIndex", joints);
+      geometry.setAttribute("skinWeight", weights);
+      const base = new Bone(),
+        jaw = new Bone();
+      snout.add(base, jaw);
+      jaw.position.z = 0.1;
+      snout.bind(new Skeleton([base, jaw]));
+      if (shape === "custom") {
+        snout.applyBoneTransform = <T extends { z: number }>(
+          _index: number,
+          point: T,
+        ) => {
+          point.z += 0.2;
+          return point;
+        };
+      } else jaw.position.z += 0.3;
+      cleanups.push(() => snout.skeleton.dispose());
+    }
+    creature.add(snout);
+    cleanups.push(() => {
+      snout.geometry.dispose();
+      snout.material.dispose();
+    });
+    f.snapshot.battle.usersState[0] = f.user("a", {
+      spriteAction: { id: "punch", animation: "punch", longitude: 2, latitude: 2 },
+    });
+    f.actors.sync(f.snapshot);
+    f.update(100);
+    f.actors.contact("a", "punch", 600);
+    f.update(600);
+    const line = f.actors.records.get("b")!.root.position.clone().sub(origin);
+    const distance = line.length();
+    line.normalize();
+    const across = new Vector3(line.z, 0, -line.x);
+    const step = attacker.art.position.clone().divideScalar(attacker.art.scale.x);
+    const lateral = {
+      muzzle: -0.17,
+      knee: 0.075,
+      narrow: 0,
+      wing: 0.2,
+      shell: 0,
+      jaw: 0.1,
+      split: -0.2,
+      low: 0,
+      flank: 0.4,
+      shielded: 0,
+      outer: -0.7,
+      blockedWing: 0,
+      posed: -0.7,
+      custom: -0.7,
+      rim: 0,
+      ridge: 0.2,
+    };
+    expect(step.dot(across)).toBeCloseTo(lateral[shape], 4);
+    if (shape === "wing" || shape === "split" || shape === "flank" || shape === "ridge")
+      expect(distance / attacker.art.scale.x - step.dot(line)).toBeCloseTo(
+        0.795 + 0.8 - 0.014,
+        4,
+      );
+    if (shape === "outer" || posed)
+      expect(distance / attacker.art.scale.x - step.dot(line)).toBeCloseTo(
+        0.795 + 0.26 - 0.014,
+        4,
+      );
+    if (shape === "shell")
+      expect(distance / attacker.art.scale.x - step.dot(line)).toBeGreaterThan(1.29);
+    if (tip)
+      expect(distance / attacker.art.scale.x - step.dot(line)).toBeCloseTo(
+        0.869 + 0.72 - 0.03,
+        4,
+      );
+    expect(attacker.root.position.equals(origin)).toBeTrue();
+    f.update(1100);
+    expect(attacker.art.position.length()).toBe(0);
+  },
+);
+it.each(["push", "swap"] as const)(
+  "lands a punch before a %s displaces either fighter",
+  async (kind) => {
+    const f = fixture();
+    const target = f.user("b", { longitude: 2, direction: "right" });
+    f.snapshot.battle.usersState = [f.user("a"), target];
+    f.actors.sync(f.snapshot);
+    await f.actors.ready();
+    f.actors.snap(true);
+    f.update(0);
+    const a = f.actors.records.get("a")!,
+      b = f.actors.records.get("b")!;
+    const origin = a.root.position.clone(),
+      guard = b.root.position.clone();
+    b.phase = 0;
+    Object.assign(a.visual!.motion!, {
+      humanBody: "male",
+      punchContact: { x: -0.1, y: 1, z: 1.25 },
+    });
+    const attacker = f.user("a", {
+      spriteAction: { id: "punch", animation: "punch", longitude: 2, latitude: 2 },
+    });
+    f.snapshot.battle.usersState[0] = attacker;
+    f.actors.sync(f.snapshot);
+    f.update(100);
+    const heading = b.yaw;
+    f.actors.contact("a", "punch", 625);
+    f.snapshot.battle.usersState = [
+      kind === "swap" ? { ...attacker, longitude: 2 } : attacker,
+      { ...target, longitude: kind === "swap" ? 1 : 3 },
+    ];
+    f.actors.sync(f.snapshot);
+    f.actors.react("b", { x: 1, z: 0 }, "light", 625);
+    expect(f.update(625, 0.08)).toBe(true);
+    expect(f.loaded[0]!.render).toHaveBeenLastCalledWith("punch", 0.5, false);
+    expect(f.loaded[1]!.render).toHaveBeenLastCalledWith("combat", 0.6, true);
+    expect(b.root.position).toEqual(guard);
+    expect(a.root.position).toEqual(origin);
+    f.update(675, 0.05);
+    expect(f.loaded[1]!.render).toHaveBeenLastCalledWith("hurt", 0.05, false);
+    expect(b.yaw).toBe(heading);
+    if (kind === "push") {
+      expect(b.root.position.distanceTo(guard)).toBeGreaterThan(0);
+    } else {
+      expect(b.root.position).toEqual(guard);
+      expect(a.root.position).toEqual(origin);
+      const half = a.walk!.duration / 2;
+      f.update(1100 + half, half / 1000);
+      expect(a.root.position.distanceTo(b.root.position)).toBeGreaterThan(
+        origin.distanceTo(guard) / 2,
+      );
+      f.update(1100 + 2 * half, half / 1000);
+      expect(a.root.position).toEqual(guard);
+      expect(b.root.position).toEqual(origin);
+    }
+    f.update(3000, 1.5);
+    expect(a.walk).toBeUndefined();
+    expect(b.walk).toBeUndefined();
+  },
+);
+
+it.each([0, 1])(
+  "waits for fighter %i before starting both halves of a swap",
+  async (slow) => {
+    const f = fixture();
+    f.snapshot.battle.usersState = [
+      f.user("a"),
+      f.user("b", { longitude: 2, direction: "right" }),
+    ];
+    f.actors.sync(f.snapshot);
+    await f.actors.ready();
+    f.actors.snap(true);
+    f.update(0);
+    const a = f.actors.records.get("a")!,
+      b = f.actors.records.get("b")!;
+    const from = a.root.position.clone(),
+      to = b.root.position.clone();
+    f.loaded[slow]!.readyFor.mockImplementation((name) => name !== "walk");
+    f.snapshot.battle.usersState = [
+      f.user("a", { longitude: 2 }),
+      f.user("b", { longitude: 1, direction: "right" }),
+    ];
+    f.actors.sync(f.snapshot);
+    f.update(90, 0.09);
+    expect(a.root.position).toEqual(from);
+    expect(b.root.position).toEqual(to);
+    f.update(200, 0.11);
+    expect(a.walk?.elapsed).toBe(20);
+    expect(b.walk?.elapsed).toBe(20);
+    f.update(800, 0.6);
+    expect(a.root.position).toEqual(to);
+    expect(b.root.position).toEqual(from);
+  },
+);

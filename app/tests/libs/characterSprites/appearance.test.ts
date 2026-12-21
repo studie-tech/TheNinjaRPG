@@ -20,6 +20,7 @@ import {
   characterPlaygroundAppearance,
   parseCharacterPlaygroundRecipe,
 } from "@/libs/characterSprites/playground";
+import { readFittedAppearance } from "@/libs/rendering/world3d/fittedAppearance";
 import { readCharacterModelLibrary } from "@/libs/rendering/world3d/modelLibrary";
 import { worldNpcAppearances } from "@/libs/rendering/world3d/npcAppearances";
 import { characterConfigValidator } from "@/validators/characterAsset";
@@ -172,6 +173,24 @@ describe("character appearances", () => {
             ).length,
           ).toBeGreaterThan(0);
     }
+  });
+  it("keeps explicitly pending profiles but excludes omitted designs from fitted previews", async () => {
+    const signal = AbortSignal.timeout(30000);
+    const look = resolveSpriteAppearance({ gender: "Female" });
+    const sources = Object.fromEntries(look.layers.map((x) => [x.profile, null]));
+    const original = await readFittedAppearance(look, signal);
+    expect(original?.body).toBe("female");
+    expect(await readFittedAppearance(look, signal, async () => sources)).toEqual(
+      original,
+    );
+    const missing = look.layers.find((layer) => layer.slot === "head");
+    if (!missing) throw new Error("Missing head");
+    const omitted = Object.fromEntries(
+      Object.entries(sources).filter(([id]) => id !== missing.profile),
+    );
+    expect(
+      await readFittedAppearance(look, signal, async () => omitted),
+    ).toBeUndefined();
   });
   it("round-trips authored NPC outfits through the staff wardrobe", async () => {
     const native = await readCharacterModelLibrary(AbortSignal.timeout(30_000));

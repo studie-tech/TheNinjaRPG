@@ -1,0 +1,512 @@
+import { afterEach, expect, it, vi } from "bun:test";
+import {
+  Bone,
+  DirectionalLight,
+  Group,
+  OrthographicCamera,
+  Scene,
+  Vector3,
+} from "three";
+import { renderingFrames } from "@/libs/rendering/frameLoop";
+import { createSilentBladeScene } from "@/libs/rendering/scenes/silentBlade";
+import * as presentation from "@/libs/rendering/silentBladePresentation";
+import * as motion from "@/libs/rendering/world3d/characterMotion";
+import * as fitted from "@/libs/rendering/world3d/fittedCombatLoader";
+import * as world from "@/libs/rendering/world3d/scene";
+import * as camp from "@/libs/rendering/world3d/silentBladeCamp";
+import * as hound from "@/libs/rendering/world3d/silentBladeHound";
+import * as overlay from "@/libs/rendering/world3d/silentBladeOverlay";
+import * as projectiles from "@/libs/rendering/world3d/silentBladeProjectiles";
+import * as weather from "@/libs/rendering/world3d/weather";
+import {
+  SB_HERO,
+  SB_TICK_SECONDS,
+  SB_WADE_SPEED,
+  sbNoTraining,
+} from "@/libs/silentBlade/content";
+import * as levels from "@/libs/silentBlade/level";
+import { applySbAction, createSbRun, stepSb } from "@/libs/silentBlade/sim";
+import { DEFAULT_VISUAL_EFFECTS, worldDetails } from "@/libs/visualEffects";
+
+const original = Object.getOwnPropertyDescriptor(globalThis, "matchMedia");
+afterEach(() => {
+  vi.restoreAllMocks();
+  if (original) Object.defineProperty(globalThis, "matchMedia", original);
+  else Reflect.deleteProperty(globalThis, "matchMedia");
+});
+
+const mountCamp = async (
+  withGuard: boolean | "hound" | "dagger" | "unsupported" = false,
+  sword = false,
+) => {
+  const media = { matches: false, addEventListener() {}, removeEventListener() {} };
+  Object.defineProperty(globalThis, "matchMedia", {
+    configurable: true,
+    value: () => media,
+  });
+  const level = { kind: "contract", region: "horizon", index: 0 } as const;
+  const state = createSbRun({ level, training: sbNoTraining() });
+  state.guards = withGuard ? state.guards.slice(0, 1) : [];
+  state.level = {
+    ...state.level,
+    guards: withGuard ? state.level.guards.slice(0, 1) : [],
+    ponds: [{ x: 0, y: 0, radius: 1 }],
+    blocks: [{ kind: "crate", x: 3, y: 0, hw: 1, hh: 1, round: false }],
+  };
+  if (withGuard === "hound") {
+    state.guards[0]!.kind = "hound";
+    state.level.guards[0]!.kind = "hound";
+  }
+  vi.spyOn(levels, "sbLevel").mockReturnValue(state.level);
+  const view = { state, started: true, pending: SB_TICK_SECONDS / 2 };
+  const visualEffects = { ...DEFAULT_VISUAL_EFFECTS, spriteAnimations: true };
+  const game = {
+    scene: new Scene(),
+    camera: new OrthographicCamera(),
+    canvas: {
+      setAttribute: vi.fn(),
+      getBoundingClientRect: () => ({ width: 800, height: 600 }),
+    },
+    controls: { target: new Vector3() },
+    lighting: { sun: new DirectionalLight(), ambient: { intensity: 1 } },
+    modelPixelRatio: 1,
+    detail: worldDetails("auto", {}),
+    visualEffects,
+    isActive: () => true,
+    setShadows: vi.fn(),
+    renderNow: vi.fn(),
+    setBeforeRender: vi.fn(),
+    setOnChange: vi.fn(),
+    dispose: vi.fn(),
+  };
+  vi.spyOn(world, "createWorldScene").mockReturnValue(game as never);
+  let frame = (_now: number) => {};
+  const unsubscribe = vi.fn();
+  vi.spyOn(renderingFrames, "subscribe").mockImplementation((callback) => {
+    frame = callback;
+    return unsubscribe;
+  });
+  vi.spyOn(camp, "createWorldSilentBladeCamp").mockResolvedValue({
+    container: new Group(),
+    point: (x: number, y: number, h = 0) => new Vector3(x, h, -y),
+    setLocalLights: vi.fn(),
+    syncPouches: vi.fn(),
+    dispose: vi.fn(),
+  } as never);
+  vi.spyOn(projectiles, "createSilentBladeProjectiles").mockResolvedValue({
+    container: new Group(),
+    update: vi.fn(),
+    dispose: vi.fn(),
+  });
+  vi.spyOn(overlay, "createSilentBladeOverlay").mockReturnValue({
+    render: vi.fn(),
+    event: vi.fn(),
+    dispose: vi.fn(),
+  });
+  vi.spyOn(weather, "createWorldWeather3d").mockReturnValue({
+    update: vi.fn(),
+    dispose: vi.fn(),
+  } as never);
+  const actor = () => ({
+    root: new Group(),
+    render: vi.fn(),
+    duration: () => 1.47,
+    setDetail: vi.fn(),
+    prepare: vi.fn(async (_name: string) => {}),
+    dispose: vi.fn(),
+  });
+  const player = actor(),
+    guard = actor(),
+    finishPoseBlend = vi.fn();
+  if (withGuard === true && !sword)
+    vi.spyOn(fitted, "loadFittedCombatMotion").mockResolvedValue(undefined);
+  if (withGuard === "dagger" || withGuard === "unsupported") {
+    guard.root.add(new Bone());
+    guard.render.mockReturnValue(true);
+    const looks = presentation.silentBladeOutlawLooks("horizon");
+    const patrol = looks.crew.find((m) => m.layers.some((l) => l.profile === "dagger"));
+    if (!patrol) throw new Error("Missing dagger patrol");
+    vi.spyOn(presentation, "silentBladeOutlawLooks").mockReturnValue({
+      ...looks,
+      crew: [patrol],
+    });
+    vi.spyOn(fitted, "loadFittedCombatMotion").mockResolvedValue(
+      withGuard === "dagger" ? ({ ...guard, finishPoseBlend } as never) : undefined,
+    );
+  }
+  if (sword) {
+    player.root.add(new Bone());
+    player.render.mockReturnValue(true);
+    vi.spyOn(fitted, "loadFittedCombatMotion")
+      .mockResolvedValue(undefined)
+      .mockResolvedValueOnce({
+        ...player,
+        finishPoseBlend,
+        contact: () => 0.4,
+        bladeDistance: () => 1.26,
+      } as never);
+  }
+  vi.spyOn(hound, "createSilentBladeHound").mockResolvedValue(guard as never);
+  vi.spyOn(motion, "createCharacterModelMotion")
+    .mockResolvedValueOnce((sword ? guard : player) as never)
+    .mockResolvedValue(guard as never);
+  const scene = await createSilentBladeScene({
+    level,
+    appearance: sword
+      ? {
+          version: 1,
+          body: "male",
+          layers: [
+            { slot: "body", profile: "body", color: "ivory" },
+            { slot: "shirt", profile: "shirt", color: "white" },
+            { slot: "feet", profile: "boots", color: "black" },
+            { slot: "HAND_1", profile: "sword", color: "black" },
+          ],
+        }
+      : undefined,
+    signal: new AbortController().signal,
+    mount: document.createElement("div"),
+    onError: (error) => {
+      throw error;
+    },
+    getView: () => view,
+    onFrame: vi.fn(),
+  });
+  return {
+    scene,
+    game,
+    finishPoseBlend,
+    player,
+    guard,
+    state,
+    view,
+    media,
+    visualEffects,
+    unsubscribe,
+    frame: (now: number) => frame(now),
+  };
+};
+
+it("keeps patrol grips separate from attacking players and unsupported outfits", () => {
+  const regions = ["horizon", "akasumi", "akikaze", "hyorin", "mei"] as const;
+  const roles = regions.flatMap((region) => {
+    const { crew, captain } = presentation.silentBladeOutlawLooks(region);
+    return [...crew, captain];
+  });
+  expect(roles.map(fitted.patrolWeapon)).toEqual([
+    "club",
+    "dagger",
+    "axe",
+    "saber",
+    "dagger",
+    "sickle",
+    "staff",
+    "fan",
+    "spear",
+    "hammer",
+    "crossbow",
+    "axe",
+    "spear",
+    "crossbow",
+    "sword",
+    "katana",
+    "scimitar",
+    "dagger",
+    "whip",
+    "rapier",
+  ]);
+  for (const look of roles) {
+    expect(fitted.primaryBlade(look)).toBeUndefined();
+    expect(
+      fitted.patrolWeapon({
+        ...look,
+        layers: [...look.layers, { slot: "BACK", profile: "cloak", color: "red" }],
+      }),
+    ).toBeUndefined();
+  }
+});
+
+it.each(["dagger", "unsupported"] as const)(
+  "keeps the %s patrol on one rig through alert, capture and defeat",
+  async (mode) => {
+    const { scene, guard, state, frame, finishPoseBlend } = await mountCamp(mode);
+    try {
+      expect(fitted.loadFittedCombatMotion).toHaveBeenCalledWith(
+        expect.objectContaining({
+          patrol: true,
+          cues: new Set(["idle", "walk", "combat", "hurt", "die"]),
+        }),
+      );
+      expect(motion.createCharacterModelMotion).toHaveBeenCalledTimes(
+        mode === "dagger" ? 1 : 2,
+      );
+      const sentry = state.guards[0];
+      if (!sentry) throw new Error("Missing sentry");
+      frame(100);
+      sentry.state = "alert";
+      frame(200);
+      sentry.state = "grabbed";
+      frame(300);
+      sentry.state = "down";
+      frame(400);
+      expect(finishPoseBlend).toHaveBeenCalledTimes(mode === "dagger" ? 3 : 0);
+      expect(guard.render.mock.calls.map(([cue]) => cue)).toEqual([
+        "idle",
+        "combat",
+        "hurt",
+        "die",
+      ]);
+    } finally {
+      scene.dispose();
+    }
+  },
+);
+
+it("prepares the player strike and the guard alert stance only for the actor using them", async () => {
+  const { scene, player, guard, frame } = await mountCamp(true);
+  try {
+    expect(player.prepare).toHaveBeenCalledWith("slash");
+    expect(player.prepare).not.toHaveBeenCalledWith("combat");
+    expect(guard.prepare).toHaveBeenCalledWith("combat");
+    expect(guard.prepare).not.toHaveBeenCalledWith("slash");
+    frame(100);
+    frame(200);
+    for (const actor of [player, guard]) {
+      const projection = (1 + (2 * 18) / Math.hypot(30, 18)) / 3;
+      const height =
+        ((actor.root.parent?.scale.y ?? 0) * 1.8 * 600 * projection) / (12.5 * 1.5);
+      expect(actor.setDetail.mock.calls.at(-1)?.[1]).toBeCloseTo(height);
+    }
+    for (const name of ["walk", "hurt", "die"]) {
+      expect(player.prepare).toHaveBeenCalledWith(name);
+      expect(guard.prepare).toHaveBeenCalledWith(name);
+    }
+  } finally {
+    scene.dispose();
+  }
+});
+
+it("sizes player and sentries from the current camera on the first frame and throughout the approach", async () => {
+  const { scene, player, guard, view, game, frame } = await mountCamp(true);
+  try {
+    view.started = false;
+    game.modelPixelRatio = 0.5;
+    const projection = (1 + (2 * 18) / Math.hypot(30, 18)) / 3;
+    for (const now of [100, 200, 300, 400]) {
+      frame(now);
+      for (const actor of [player, guard]) {
+        const height = (actor.root.parent?.scale.y ?? 0) * 1.8 * projection;
+        const pixels =
+          (600 * game.modelPixelRatio) / (game.camera.top - game.camera.bottom);
+        expect(actor.setDetail.mock.calls.at(-1)?.[1]).toBeCloseTo(height * pixels);
+      }
+      view.started = true;
+      if (now === 300) game.modelPixelRatio = 1;
+    }
+  } finally {
+    scene.dispose();
+  }
+});
+
+it("interpolates toward the legal step, idles against cover and holds the final defeat pose", async () => {
+  const {
+    scene,
+    player: { root, render },
+    state,
+    view,
+    media,
+    visualEffects,
+    frame,
+  } = await mountCamp();
+  try {
+    state.hero.x = state.hero.y = 0;
+    applySbAction(state, ["move", 0]);
+    frame(100);
+    const halfway = root.parent?.position.x;
+    expect(halfway).toBeCloseTo(SB_HERO.speed * SB_WADE_SPEED * view.pending);
+    expect(state.hero.x).toBe(0);
+    expect(state.events).toHaveLength(0);
+    stepSb(state);
+    expect(halfway).toBeCloseTo(state.hero.x / 2);
+    expect(
+      state.events.filter((e) => e.type === "noise" && e.kind === "splash"),
+    ).toHaveLength(1);
+    const edge = 2 - SB_HERO.radius;
+    state.hero.x = edge - 0.02;
+    frame(200);
+    expect(root.parent?.position.x).toBeCloseTo(edge - 0.01);
+    stepSb(state);
+    frame(300);
+    expect(root.parent?.position.x).toBeCloseTo(edge);
+    expect(render).toHaveBeenLastCalledWith("idle", 0.3, true);
+    state.hero.hearts = 0;
+    stepSb(state);
+    frame(400);
+    expect(render).toHaveBeenLastCalledWith("die", 0, false);
+    media.matches = true;
+    frame(500);
+    expect(render).toHaveBeenLastCalledWith("die", 1.47, false);
+    media.matches = false;
+    visualEffects.spriteAnimations = false;
+    frame(600);
+    expect(render).toHaveBeenLastCalledWith("die", 1.47, false);
+  } finally {
+    scene.dispose();
+  }
+});
+
+it("centres one fitted cut on the grab without moving the simulation or camera", async () => {
+  const { scene, player, state, view, frame, game, media } = await mountCamp(
+    true,
+    true,
+  );
+  try {
+    expect(fitted.loadFittedCombatMotion).toHaveBeenCalledWith(
+      expect.objectContaining({
+        cues: new Set(["idle", "walk", "combat", "slash", "hurt", "die"]),
+      }),
+    );
+    const target = state.guards[0]!;
+    const start = { x: state.hero.x, y: state.hero.y };
+    target.x = start.x + 0.12;
+    target.y = start.y - 1.1;
+    target.stunUntil = 100;
+    view.pending = 0;
+    frame(300);
+    const root = player.root.parent!;
+    const origin = root.position.clone();
+    const camera = game.controls.target.clone();
+    const half = Math.round(SB_HERO.takedownSeconds / 2 / SB_TICK_SECONDS);
+    for (let i = 0; i <= half; i++) {
+      stepSb(state);
+      frame(500 + i * SB_TICK_SECONDS * 1000);
+    }
+    expect(target.state).toBe("grabbed");
+    expect(player.render).toHaveBeenLastCalledWith(
+      "slash",
+      expect.closeTo(0.4 * 1.47),
+      false,
+      undefined,
+    );
+    expect(root.rotation.y).toBeCloseTo(Math.atan2(0.12, 1.1));
+    expect(root.position.z).toBeGreaterThan(origin.z);
+    expect(state.hero).toMatchObject(start);
+    expect(game.controls.target.distanceTo(camera)).toBeCloseTo(0);
+    media.matches = true;
+    frame(800);
+    expect(root.position.distanceTo(origin)).toBeCloseTo(0);
+    expect(player.render).toHaveBeenLastCalledWith("slash", 0, false, undefined);
+  } finally {
+    scene.dispose();
+  }
+});
+
+it.each([4, 0, -1])(
+  "synchronizes a takedown and releases into direction %i without a new input",
+  async (move) => {
+    const { scene, player, guard, state, view, frame } = await mountCamp(true);
+    try {
+      const target = state.guards[0];
+      if (!target) throw new Error("Missing watchman");
+      target.x = state.hero.x;
+      target.y = state.hero.y - 0.65;
+      target.stunUntil = 100;
+      target.target = false;
+      state.guards.push({ ...target, id: 2, target: true, x: target.x + 5 });
+      applySbAction(state, ["move", 4]);
+      view.pending = 0;
+      const steps = Math.round(SB_HERO.takedownSeconds / SB_TICK_SECONDS);
+      const start = 76543;
+      const tickMs = SB_TICK_SECONDS * 1000;
+      for (let i = 0; i < steps; i++) {
+        if (i === 2 && move !== 4) applySbAction(state, ["move", move]);
+        stepSb(state);
+        frame(start + i * tickMs);
+        expect(target.state).toBe("grabbed");
+        expect(player.render).toHaveBeenLastCalledWith(
+          "slash",
+          expect.closeTo((1.47 * i) / steps),
+          false,
+        );
+        expect(guard.render).toHaveBeenLastCalledWith(
+          "hurt",
+          expect.closeTo((1.47 * i) / steps),
+          false,
+        );
+        expect(state.hero.facing).toBe(12);
+      }
+      const now = start + steps * tickMs;
+      stepSb(state);
+      frame(now);
+      expect(target.state).toBe("down");
+      expect(guard.render).toHaveBeenLastCalledWith("die", 0, false);
+      expect(state.hero.facing).toBe(move === -1 ? 12 : move);
+      expect(player.render.mock.lastCall?.[0]).toBe(move === -1 ? "idle" : "walk");
+      const yaw = player.root.parent?.rotation.y ?? Number.NaN;
+      expect(Math.sin(yaw)).toBeCloseTo(move === 0 ? 1 : 0);
+      expect(Math.cos(yaw)).toBeCloseTo(move === 4 ? -1 : move === 0 ? 0 : 1);
+    } finally {
+      scene.dispose();
+    }
+  },
+);
+
+it.each(["hero", "guard", "reduced"] as const)(
+  "settles after the last visible fall on the final tick (%s)",
+  async (ending) => {
+    const { scene, player, guard, state, frame, media, unsubscribe } =
+      await mountCamp(true);
+    try {
+      state.over = true;
+      state.won = ending !== "hero";
+      media.matches = ending === "reduced";
+      if (state.won) {
+        const target = state.guards[0]!;
+        target.state = "down";
+        state.events.push({
+          type: "takedown",
+          id: target.id,
+          x: target.x,
+          y: target.y,
+          target: true,
+        });
+      }
+      const falling = state.won ? guard : player;
+      falling.duration = () => 3.85;
+      frame(100);
+      frame(2700);
+      if (!media.matches) {
+        expect(unsubscribe).not.toHaveBeenCalled();
+        frame(3950);
+      }
+      expect(falling.render).toHaveBeenLastCalledWith("die", 3.85, false);
+      expect(unsubscribe).toHaveBeenCalledTimes(1);
+    } finally {
+      scene.dispose();
+    }
+  },
+);
+
+it("advances a tracking hound by its planted stride until a bite takes over", async () => {
+  const { scene, guard, state, frame } = await mountCamp("hound");
+  try {
+    const dog = state.guards[0]!;
+    frame(100);
+    const origin = guard.root.parent!.position.x;
+    dog.x += 1.3;
+    for (const now of [200, 300]) {
+      frame(now);
+      const metres = (guard.root.parent!.position.x - origin) * camp.SILENT_BLADE_UNIT;
+      expect(guard.render).toHaveBeenLastCalledWith(
+        "walk",
+        expect.closeTo((metres / 1.95) * guard.duration(), 5),
+        true,
+      );
+    }
+    state.events.push({ type: "bite", id: dog.id });
+    frame(400);
+    expect(guard.render).toHaveBeenLastCalledWith("slash", 0, false);
+  } finally {
+    scene.dispose();
+  }
+});

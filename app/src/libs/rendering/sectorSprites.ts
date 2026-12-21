@@ -736,7 +736,14 @@ const groundMarginDescriptions = (
       sector + 79,
     );
     const contact = water ?? wall ?? building;
-    if (seed % 5 === 0 || (!contact && patch % 5 === 0 && seed % 3 !== 0)) continue;
+    // A single clump can dress an open cell. Reserve larger beds for the
+    // feet of terraces and the margins of paths and buildings.
+    const open = !contact && !foundations.size && palette !== WORLD_UNDERSTORY.snow;
+    const rise =
+      open && neighbors.some((near) => (near.terrace ?? 0) > (tile.terrace ?? 0));
+    const sparse = patch % 5 === 0;
+    if (seed % 5 === 0 || (!open && !contact && sparse && seed % 3 !== 0)) continue;
+    const single = open && !rise && (sparse || (seed >>> 7) % 8 < 5);
     const groundPalette =
       palette === WORLD_UNDERSTORY.ground
         ? (water
@@ -760,8 +767,8 @@ const groundMarginDescriptions = (
       y: contact
         ? tile.y + (contact.y - tile.y) * 0.3 - tile.height * 0.1
         : tile.y + tile.height * (((seed >>> 16) % 9) / 16 - 0.25),
-      count: contact ? 3 + (seed % 2) : 2 + (seed % 2),
-      rank: seed / 0xffffffff - (contact ? 0.05 : 0),
+      count: open ? (single ? 1 : 3) : (contact ? 3 : 2) + (seed % 2),
+      rank: seed / 0xffffffff - (rise ? 0.4 : contact ? 0.05 : 0),
     });
   }
   // Rank whole patches across the sector before the budget, so grid iteration cannot strip the far margin bare.
@@ -794,14 +801,9 @@ const groundDetailCluster = (options: {
   const heading = ((seed % 360) * Math.PI) / 180;
   return Array.from({ length: count }, (_, index) => {
     const value = aleaUint32(seed, index, 113);
-    const choices =
-      index % 3 < 2
-        ? foliage.length
-          ? foliage
-          : palette
-        : ground.length
-          ? ground
-          : palette;
+    const plant = count === 1 ? value % 7 !== 0 : index % 3 < 2;
+    const pool = plant ? foliage : ground;
+    const choices = pool.length ? pool : palette;
     const asset = choices[value % choices.length];
     if (!asset) throw new Error("Ground detail clusters require an atlas palette");
     const along = index

@@ -5,8 +5,13 @@ import type { LoggedHealth, ReturnedBattle } from "@/libs/combat/types";
 const FRAME_TIMEOUT_MS = 4000;
 /** A landed strike reads before the next action starts. */
 const IMPACT_HOLD_MS = 120;
-/** Long authored clips still land their hit promptly, whatever their own length. */
-const MAX_WINDUP_MS = 550;
+/** Fallback for a cue with progress but no usable clip clock. */
+const MAX_WINDUP_MS = 750;
+/** A started strike may finish its recovery, but cannot hold a live backlog indefinitely. */
+const MAX_ACTION_MS = 9000;
+const CUE_GRACE_MS = 250;
+/** Allow the projectile artwork to resolve and the flight to complete after launch. */
+const FLIGHT_GRACE_MS = 1700;
 /** Older actions are skipped past this, so a backlog never trails the live battle. */
 const MAX_QUEUED_FRAMES = 8;
 /** An action already overtaken by a newer update gives up on art that never reports back sooner. */
@@ -34,6 +39,7 @@ export const createCombatPlayback = (
    */
   let batch = 0;
   let queue: { frame: CombatPlaybackFrame; batch: number }[] = [];
+  let deferredMs = 0;
   let current:
     | {
         frame: CombatPlaybackFrame;
@@ -42,7 +48,9 @@ export const createCombatPlayback = (
         startedAt: number;
         landedAt: number;
         cueAt?: number;
+        timing?: ReturnType<typeof strikeWindow>;
         travelling: boolean;
+        arrivalAt?: number;
         /** Earliest windup time after the announcement and any pending walk. */
         leadUntil?: number;
       }
@@ -99,6 +107,7 @@ export const createCombatPlayback = (
     if ((current && !current.landed) || queue.length) landed.complete = false;
     current = undefined;
     queue = [];
+    deferredMs = 0;
     presented = latest;
     logVersion = undefined;
   };
@@ -135,12 +144,28 @@ export const createCombatPlayback = (
       batch += 1;
       // Only the update before this one still plays (quickly); anything older is skipped.
       const kept = queue.filter((entry) => entry.batch >= batch - 1);
-      if (kept.length !== queue.length) landed.complete = false;
+      if (kept.length !== queue.length) {
+        deferredMs = 0;
+        landed.complete = false;
+      }
       queue = [...kept, ...frames.map((frame) => ({ frame, batch }))];
       if (queue.length > MAX_QUEUED_FRAMES) {
         queue = queue.slice(queue.length - MAX_QUEUED_FRAMES);
+        deferredMs = 0;
         landed.complete = false;
       }
+    },
+    /** Recover only time lost to the frame cap while a later action is waiting. */
+    catchUpMs: (elapsedMs: number, capMs: number) => {
+      if (!current || !queue.length) return 0;
+      if (elapsedMs > capMs) {
+        deferredMs += elapsedMs - capMs;
+        return 0;
+      }
+      // Keep every step within the cap and the scene clock at or below 1.2×.
+      const extra = Math.min(deferredMs, elapsedMs * 0.2, capMs - elapsedMs);
+      deferredMs -= extra;
+      return extra;
     },
     /**
      * Advance on scene time. `cue` is the strike's progress from 0 to 1; 1 when the
@@ -151,7 +176,18 @@ export const createCombatPlayback = (
       /** Skip the replay: reduced motion, hidden pages and static previews. */
       instant: boolean;
       moving: boolean;
-      cue: (actorId: string, cueId: string) => number;
+      cue: (actorId: string, cueId: string, now: number) => number;
+      /** Optional, in the same scene time as now. Captured once when the pose starts. */
+      timing?: (actorId: string, cueId: string) => StrikeTiming | undefined;
+      /** Show the contact pose on the frame that releases a projectile or lands a blow. */
+      contact?: (
+        actorId: string,
+        cueId: string,
+        now: number,
+        allowEquipmentFlight: boolean,
+      ) => { arrivalAt: number } | undefined;
+      /** Release the strike before another attacker can take over on this same frame. */
+      finishCue?: (actorId: string, cueId: string) => void;
       /** Flights finish on the renderer clock, after their artwork is ready. */
       projectilesArrived: (now: number) => boolean;
     }) => {
@@ -161,8 +197,6 @@ export const createCombatPlayback = (
         if (current || queue.length) finish();
         return presented;
       }
-      const timeout =
-        current && behind(current.batch) ? CATCH_UP_TIMEOUT_MS : FRAME_TIMEOUT_MS;
       // A walk from a separate update can still be in progress when the strike arrives.
       if (current?.leadUntil !== undefined) {
         if (now < current.leadUntil) return presented;
@@ -174,35 +208,76 @@ export const createCombatPlayback = (
           // The renderer can only report cue progress after seeing this windup.
           return presented;
         }
-        if (now - current.startedAt < timeout) return presented;
+        if (now - current.startedAt < FRAME_TIMEOUT_MS) return presented;
       }
-      if (current && now - current.startedAt >= timeout) {
+      if (
+        current?.frame.cueId &&
+        !current.timing &&
+        !current.landed &&
+        !current.travelling
+      ) {
+        const { frame, startedAt } = current;
+        const timing = input.timing?.(frame.actorId, current.frame.cueId);
+        if (timing)
+          current.timing = strikeWindow(timing, startedAt, now, !!frame.travel);
+      }
+      // An overtaken cue can give up on missing art sooner. A measured
+      // strike still needs its contact frame and any projectile flight.
+      const timeout =
+        current && behind(current.batch) && !current.travelling
+          ? CATCH_UP_TIMEOUT_MS
+          : FRAME_TIMEOUT_MS;
+      if (current && now >= (current.timing?.deadline ?? current.startedAt + timeout)) {
+        const { actorId, cueId } = current.frame;
+        if (cueId) input.finishCue?.(actorId, cueId);
         land(now);
         current = undefined;
       }
       if (current) {
         const { frame } = current;
-        const progress = frame.cueId ? input.cue(frame.actorId, frame.cueId) : 1;
+        const progress = frame.cueId ? input.cue(frame.actorId, frame.cueId, now) : 1;
         if (!current.landed && !moving && current.travelling) {
-          if (input.projectilesArrived(now)) land(now);
+          if (
+            current.arrivalAt === undefined
+              ? input.projectilesArrived(now)
+              : now >= current.arrivalAt
+          )
+            land(now);
         } else if (!current.landed && !moving) {
           if (progress > 0) current.cueAt ??= now;
-          const overdue =
-            current.cueAt !== undefined && now - current.cueAt >= MAX_WINDUP_MS;
-          if (progress >= frame.impact || overdue) {
+          const overdue = current.timing
+            ? now >= current.timing.releaseBy
+            : current.cueAt !== undefined && now - current.cueAt >= MAX_WINDUP_MS;
+          // Fixed-step clocks can round the exact impact fraction down by a few ulps.
+          const reached = current.timing
+            ? progress >= current.timing.impact - 1e-9
+            : progress >= frame.impact;
+          if (reached || overdue) {
+            // Artwork supplied by the action takes precedence over a thrown mesh.
+            const flight =
+              current.timing && frame.cueId && reached
+                ? input.contact?.(frame.actorId, frame.cueId, now, !frame.travel)
+                : undefined;
             if (frame.travel) {
               current.travelling = true;
               presented = frame.travel;
+            } else if (flight) {
+              current.travelling = true;
+              current.arrivalAt = flight.arrivalAt;
             } else land(now);
           }
         }
         const held = !frame.cueId || now - current.landedAt >= IMPACT_HOLD_MS;
-        // Once overtaken, the next action starts after the hit reads, not after the clip ends.
+        // Overtaken strikes give up their recovery once the hit has read.
         const finished = progress >= 1 || behind(current.batch);
-        if (current.landed && !moving && finished && held) current = undefined;
+        if (current.landed && !moving && finished && held) {
+          if (frame.cueId) input.finishCue?.(frame.actorId, frame.cueId);
+          current = undefined;
+        }
       }
       if (!current) {
         const next = queue.shift();
+        if (!queue.length) deferredMs = 0;
         if (next) start(next, now, moving);
         else if (presented !== latest || logVersion !== undefined) finish();
       }
@@ -223,5 +298,43 @@ export const createCombatPlayback = (
       landed = { frames: 0, hits: [], complete: true };
       return frames && complete ? hits : undefined;
     },
+  };
+};
+
+type StrikeTiming = {
+  startedAt: number;
+  durationMs: number;
+  /** Fraction of the clip at which the hit lands or the projectile leaves the hand. */
+  impact: number;
+};
+
+const strikeWindow = (
+  timing: StrikeTiming,
+  windup: number,
+  now: number,
+  travel: boolean,
+) => {
+  const { startedAt, durationMs, impact } = timing;
+  if (
+    !(
+      startedAt >= windup &&
+      startedAt <= now &&
+      startedAt < windup + FRAME_TIMEOUT_MS
+    ) ||
+    !(durationMs > 0 && durationMs <= MAX_ACTION_MS && impact > 0 && impact < 1)
+  )
+    return;
+  const contact = startedAt + durationMs * impact;
+  return {
+    impact,
+    releaseBy: Math.max(startedAt + MAX_WINDUP_MS, contact + CUE_GRACE_MS),
+    deadline: Math.min(
+      windup + MAX_ACTION_MS,
+      Math.max(
+        windup + FRAME_TIMEOUT_MS,
+        startedAt + durationMs + CUE_GRACE_MS,
+        contact + (travel ? FLIGHT_GRACE_MS : IMPACT_HOLD_MS),
+      ),
+    ),
   };
 };

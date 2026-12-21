@@ -90,7 +90,10 @@ const initialBattle = () =>
     usersState: [makeBattleUser("hero")],
   });
 
-const setup = (read: (ids: string[]) => unknown) => {
+const setup = (
+  read: (ids: string[]) => unknown,
+  completedFrames?: readonly ReturnedBattle[],
+) => {
   const trpc = fakeTrpcClient((path, input) => {
     if (path !== "misc.getAllGameAssetNames")
       throw new Error(`Unexpected procedure ${path}`);
@@ -104,10 +107,12 @@ const setup = (read: (ids: string[]) => unknown) => {
     animate = true,
     resourceBattle = battle,
     actionEntry?: ComponentProps<typeof BattleReplayField>["actionEntry"],
+    recording = completedFrames,
   ) => (
     <TrpcTestProviders client={trpc} queryClient={queryClient}>
       <BattleReplayField
         battle={battle}
+        completedFrames={recording}
         resourceBattle={resourceBattle}
         assetIds={ids}
         animate={animate}
@@ -118,10 +123,60 @@ const setup = (read: (ids: string[]) => unknown) => {
       />
     </TrpcTestProviders>
   );
-  const battle = initialBattle();
+  const battle = completedFrames?.[0] ?? initialBattle();
   const view = render(screen(battle, [first.id]));
   return { view, screen, battle, onPresent };
 };
+
+const spellRecording = () => {
+  const battle = initialBattle();
+  const hero = makeBattleUser("hero", {
+    spriteAppearance: {
+      version: 1,
+      body: "male",
+      layers: [{ profile: "body", slot: "body", color: "tan" }],
+    },
+  });
+  return [
+    { ...battle, usersState: [hero] },
+    {
+      ...battle,
+      usersState: [
+        {
+          ...hero,
+          spriteAction: {
+            id: "cast",
+            animation: "spellcast",
+            latitude: 0,
+            longitude: 1,
+          },
+        },
+      ],
+    },
+  ] satisfies ReturnedBattle[];
+};
+
+it("plans the caster before the first action and keeps the field through a seek", async () => {
+  const frames = spellRecording();
+  const { view, screen } = setup(() => [first], frames);
+  await waitFor(() => expect(instances).toHaveLength(1));
+  expect(instances[0]!.options.fittedFighters).toEqual(
+    new Map([["hero", { cues: new Set(["spellcast"]) }]]),
+  );
+  view.rerender(screen(frames[1]!, [first.id], 1, false));
+  expect(instances).toHaveLength(1);
+});
+
+it("keeps the existing rig when a live or partial recording completes", async () => {
+  const { view, screen } = setup(() => [first]);
+  await waitFor(() => expect(instances).toHaveLength(1));
+  const frames = spellRecording();
+  view.rerender(
+    screen(frames[1]!, [first.id], 1, false, frames[1]!, undefined, frames),
+  );
+  expect(instances).toHaveLength(1);
+  expect(instances[0]!.options.fittedFighters).toBeUndefined();
+});
 
 it("draws the battlefield while the first artwork request is pending", async () => {
   const waiting = deferred<GameAsset[]>();

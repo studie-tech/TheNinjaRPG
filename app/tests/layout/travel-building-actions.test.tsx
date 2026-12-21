@@ -1,7 +1,11 @@
 import { afterEach, beforeEach, expect, it, vi } from "bun:test";
-import { cleanup, fireEvent, render, waitFor } from "@testing-library/react";
+import { cleanup, fireEvent, render } from "@testing-library/react";
 import type { VillageStructure } from "@/drizzle/schema";
-import { TravelBuildingActions } from "@/layout/TravelBuildingActions";
+import {
+  createBuildingSelection,
+  TravelBuildingActions,
+} from "@/layout/TravelBuildingActions";
+import { createMapAnchors } from "@/libs/mapAnchors";
 import {
   flushRadixFocus,
   installBrowserGlobals,
@@ -20,11 +24,33 @@ const shop = {
   route: "/itemshop",
 } as VillageStructure;
 
+const building = () => {
+  const anchors = createMapAnchors();
+  const project = (x: number, top: number, span: number, rise: number) => {
+    for (const [id, { anchor }] of anchors.wanted()) {
+      if (anchor.kind !== "structure" || anchor.id !== shop.id || anchor.sector !== 296)
+        continue;
+      anchors.report(id, {
+        x,
+        top,
+        foot: top + rise,
+        span,
+        tile: 0,
+        width: 600,
+        height: 400,
+      });
+    }
+  };
+  anchors.onWanted(() => project(150, 100, 100, 80));
+  return { anchors, project };
+};
+
 it("offers walking for locations without pages and entry for colocated services", () => {
   const onGoTo = vi.fn();
   const props = {
     structure: shop,
-    getBounds: () => new DOMRect(100, 100, 100, 100),
+    sector: 296,
+    anchors: building().anchors,
     boundary: document.body,
     onGoTo,
     onEnter: vi.fn(),
@@ -55,7 +81,8 @@ it("offers Enter immediately, names the destination once and blocks duplicate en
     <TravelBuildingActions
       structure={shop}
       services={[shop]}
-      getBounds={() => new DOMRect(100, 100, 100, 100)}
+      anchors={building().anchors}
+      sector={296}
       boundary={document.body}
       onGoTo={vi.fn()}
       onEnter={vi.fn()}
@@ -71,7 +98,8 @@ it("offers Enter immediately, names the destination once and blocks duplicate en
       structure={shop}
       services={[shop]}
       openingServiceId={shop.id}
-      getBounds={() => new DOMRect(100, 100, 100, 100)}
+      anchors={building().anchors}
+      sector={296}
       boundary={document.body}
       onGoTo={vi.fn()}
       onEnter={onEnter}
@@ -91,7 +119,8 @@ it("keeps focus on the map when hovered and allows Escape to dismiss the actions
     <TravelBuildingActions
       structure={shop}
       services={[]}
-      getBounds={() => new DOMRect(100, 100, 100, 100)}
+      anchors={building().anchors}
+      sector={296}
       boundary={document.body}
       onGoTo={vi.fn()}
       onEnter={vi.fn()}
@@ -103,41 +132,97 @@ it("keeps focus on the map when hovered and allows Escape to dismiss the actions
   expect(onClose).toHaveBeenCalledTimes(1);
 });
 
-it("scales the entrance hit target with its building through zoom", async () => {
-  const props = {
-    structure: shop,
-    services: [shop],
-    boundary: document.body,
-    onGoTo: vi.fn(),
-    onEnter: vi.fn(),
-    onClose: vi.fn(),
-  };
+it("positions a single control through zoom, clipping, loss of visibility and unmount", () => {
+  const { anchors, project } = building();
   const view = render(
     <TravelBuildingActions
-      {...props}
-      getBounds={() => new DOMRect(100, 100, 100, 80)}
+      structure={shop}
+      sector={296}
+      services={[shop]}
+      boundary={document.body}
+      anchors={anchors}
+      onGoTo={vi.fn()}
+      onEnter={vi.fn()}
+      onClose={vi.fn()}
     />,
   );
   const action = view.getByRole("group", { name: "Item shop actions" });
-  await waitFor(() =>
-    expect(action.style.getPropertyValue("--building-action-size")).toBe("18px"),
-  );
-  expect(action.style.getPropertyValue("--building-touch-size")).toBe("40px");
-  view.rerender(
-    <TravelBuildingActions {...props} getBounds={() => new DOMRect(20, 40, 50, 40)} />,
-  );
-  await waitFor(() =>
-    expect(action.style.getPropertyValue("--building-action-size")).toBe("9px"),
-  );
-  expect(action.style.getPropertyValue("--building-touch-size")).toBe("20px");
-  view.rerender(
+  const control = action.closest<HTMLElement>("[data-map-hud]")!;
+  expect(control.style.getPropertyValue("--building-action-size")).toBe("18px");
+  expect(control.style.getPropertyValue("--building-touch-size")).toBe("40px");
+  project(45, 40, 50, 40);
+  expect(control.style.display).toBe("none");
+  project(45, 70, 50, 40);
+  expect(control.style.getPropertyValue("--building-action-size")).toBe("9px");
+  expect(control.style.getPropertyValue("--building-touch-size")).toBe("20px");
+  expect(control.style.transform).toContain("70px, 80px");
+  project(635, 200, 200, 160);
+  expect(control.style.getPropertyValue("--building-action-size")).toBe("36px");
+  expect(control.style.getPropertyValue("--building-touch-size")).toBe("44px");
+  expect(control.style.transform).toContain("592px, 232px");
+  project(0, 320, 100, 160);
+  expect(control.style.transform).toContain("52px, 236px");
+  project(710, 200, 200, 160);
+  expect(view.queryByRole("button")).toBeNull();
+  expect(fireEvent.keyDown(document, { key: "Escape" })).toBe(true);
+  project(500, 300, 240, 160);
+  expect(view.getByRole("group")).toBe(action);
+  view.unmount();
+  expect(anchors.wanted().size).toBe(0);
+});
+
+it("leaves camera drags to the map and dismisses on outside presses", () => {
+  const onClose = vi.fn();
+  const boundary = document.createElement("div");
+  document.body.appendChild(boundary);
+  const view = render(
     <TravelBuildingActions
-      {...props}
-      getBounds={() => new DOMRect(300, 200, 200, 160)}
+      structure={shop}
+      sector={296}
+      services={[shop]}
+      boundary={boundary}
+      anchors={building().anchors}
+      onGoTo={vi.fn()}
+      onEnter={vi.fn()}
+      onClose={onClose}
     />,
   );
-  await waitFor(() =>
-    expect(action.style.getPropertyValue("--building-action-size")).toBe("36px"),
-  );
-  expect(action.style.getPropertyValue("--building-touch-size")).toBe("44px");
+  fireEvent.pointerDown(boundary);
+  fireEvent.pointerDown(view.getByRole("button"));
+  expect(onClose).not.toHaveBeenCalled();
+  fireEvent.pointerDown(document.body);
+  expect(onClose).toHaveBeenCalledTimes(1);
+  boundary.remove();
+});
+
+it("dismisses a hovered entrance until a fresh tap, hover or approach", () => {
+  const selection = createBuildingSelection();
+  const render = vi.fn();
+  const stop = selection.subscribe(render);
+  selection.approach("bank");
+  selection.pointAt("shop");
+  selection.dismiss();
+  for (let frame = 0; frame < 5; frame++) {
+    selection.approach("bank");
+    selection.pointAt("shop");
+  }
+  expect(render).toHaveBeenCalledTimes(3);
+  expect(selection.get()).toEqual({ nearby: "bank", hovered: null, dismissed: true });
+  selection.pointAt("shop", true);
+  expect(selection.get().hovered).toBe("shop");
+  selection.dismiss();
+  selection.approach("academy");
+  expect(selection.get()).toEqual({
+    nearby: "academy",
+    hovered: null,
+    dismissed: false,
+  });
+  selection.pointAt(null);
+  selection.pointAt("shop");
+  expect(selection.get().hovered).toBe("shop");
+  stop();
+  render.mockClear();
+  selection.reset();
+  expect(selection.get()).toEqual({ nearby: null, hovered: null, dismissed: false });
+  expect(render).not.toHaveBeenCalled();
 });

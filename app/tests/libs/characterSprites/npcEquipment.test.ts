@@ -1,5 +1,10 @@
 import { expect, it } from "bun:test";
-import { resolveNpcEquipment } from "@/libs/characterSprites/npcEquipment";
+import { spriteActionAnimation } from "@/libs/characterSprites/actions";
+import { capturedActorAppearance } from "@/libs/characterSprites/actor";
+import {
+  captureNpcOutfit,
+  resolveNpcEquipment,
+} from "@/libs/characterSprites/npcEquipment";
 import { resolveWorldActorAppearance } from "@/libs/rendering/world3d/actorAppearance";
 
 const avatar = "https://ui0arpl8sm.ufs.sh/f/lzAi8J-6y6bxAPPyL3POX.webp";
@@ -151,3 +156,31 @@ it("allows only fitted inventory slots and gives staff cosmetics priority", () =
   ).toBeUndefined();
   expect(resolveNpcEquipment({ ...actor, avatar })).toBeUndefined();
 });
+
+it.each([
+  ["content-DmMCPGT03QeUWTUvU3LiX.webp", "sickle"],
+  ["content-vbeLKbGzdqybYdzHXB43D.webp", "bell-hammer"],
+  ["content-FXT177HCfitw5HcwRPNGs.webp", "resonance-fork"],
+])(
+  "captures the portrait weapon on %s for basic strikes and summon replays",
+  (file, profile) => {
+    const template = { isAi: true, avatar: `https://uploadthing.b-cdn.net/f/${file}` };
+    const spriteAppearance = captureNpcOutfit(template);
+    const look = capturedActorAppearance({
+      ...template,
+      isSummon: true,
+      isOriginal: true,
+      spriteAppearance,
+    });
+    const hand = look?.layers.find((layer) => layer.slot === "HAND_1");
+    expect(hand?.profile).toBe(profile);
+    expect(
+      spriteActionAnimation(
+        { id: "basicAttack", type: "basic", effects: [] },
+        hand?.profile,
+      ),
+    ).toBe("slash");
+    expect(captureNpcOutfit({ ...template, isAi: false })).toBeUndefined();
+    expect(captureNpcOutfit({ ...template, avatar: "unknown" })).toBeUndefined();
+  },
+);

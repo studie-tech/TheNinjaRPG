@@ -85,9 +85,9 @@ export const readChosenVisualEffects = (): Set<VisualEffect> => {
 /**
  * Renderer detail on this device. Auto bounds canvas pixels and adapts resolution and
  * expensive effects to the measured frame rate; high keeps display density up to 2× and
- * never adapts; low renders at standard density. Effect toggles apply in every mode.
+ * never adapts. Balanced caps density at 1.5× and low at 1×.
  */
-export const RENDER_QUALITIES = ["auto", "high", "low"] as const;
+export const RENDER_QUALITIES = ["auto", "low", "balanced", "high"] as const;
 export type RenderQuality = (typeof RENDER_QUALITIES)[number];
 
 /** Reads the saved device quality preference, defaulting missing or malformed values to Auto. */
@@ -98,6 +98,84 @@ export const readRenderQuality = (): RenderQuality =>
 export const setRenderQuality = (quality: RenderQuality) =>
   publish(RENDER_QUALITY_KEY, JSON.stringify(quality));
 
+/** Each override stays independent when switching presets or opening a second tab. */
+export const WORLD_DETAIL_OPTIONS = {
+  models: ["distant", "medium", "full"],
+  resolution: ["half", "threeQuarter", "standard", "sharp", "native"],
+  scenery: ["sparse", "normal", "dense"],
+  materials: ["simple", "detailed"],
+  reflections: ["off", "planar"],
+  bloom: ["off", "on"],
+  antialias: ["off", "msaa"],
+  grading: ["neutral", "cinematic"],
+  contacts: ["off", "on"],
+  sky: ["simple", "detailed"],
+} as const;
+
+export type WorldDetailKey = keyof typeof WORLD_DETAIL_OPTIONS;
+export type WorldDetails = {
+  [K in WorldDetailKey]: (typeof WORLD_DETAIL_OPTIONS)[K][number];
+};
+export type WorldDetailChoices = Partial<WorldDetails>;
+
+const detailPrefix = "worldDetail:";
+const detailKeys = Object.keys(WORLD_DETAIL_OPTIONS) as WorldDetailKey[];
+
+const parseDetail = <K extends WorldDetailKey>(key: K, value: string | null) =>
+  WORLD_DETAIL_OPTIONS[key].find((item) => item === value) as
+    | WorldDetails[K]
+    | undefined;
+
+export const readWorldDetailChoices = (): WorldDetailChoices => {
+  const values: WorldDetailChoices = {};
+  for (const key of detailKeys) {
+    const value = parseDetail(key, safeLocalStorageGetItem(detailPrefix + key));
+    if (value) Object.assign(values, { [key]: value });
+  }
+  return values;
+};
+
+export const setWorldDetail = (key: WorldDetailKey, value: string) =>
+  publish(detailPrefix + key, parseDetail(key, value) ?? "preset");
+
+export const subscribeWorldDetails = (onChange: (choice: WorldDetailChoices) => void) =>
+  subscribeStorage((storageKey, value) => {
+    if (storageKey === null) {
+      onChange(Object.fromEntries(detailKeys.map((key) => [key, undefined])));
+      return;
+    }
+    if (!storageKey.startsWith(detailPrefix)) return;
+    const key = detailKeys.find((name) => storageKey === detailPrefix + name);
+    if (key) onChange({ [key]: parseDetail(key, value) });
+  });
+
+/** Presets describe ceilings. A saved override pins only the corresponding setting. */
+export const worldDetails = (
+  quality: RenderQuality,
+  choices: WorldDetailChoices,
+  constrained = false,
+  reduceModels = constrained,
+): WorldDetails => {
+  const low = quality === "low" || (quality === "auto" && constrained);
+  const high = quality === "high";
+  return {
+    models:
+      choices.models ??
+      (quality === "low" || (quality === "auto" && reduceModels) ? "medium" : "full"),
+    resolution:
+      choices.resolution ??
+      (low ? "standard" : quality === "balanced" ? "sharp" : "native"),
+    scenery: choices.scenery ?? (low ? "sparse" : high ? "dense" : "normal"),
+    materials: choices.materials ?? (low ? "simple" : "detailed"),
+    reflections: choices.reflections ?? (high ? "planar" : "off"),
+    bloom: choices.bloom ?? (high ? "on" : "off"),
+    antialias: choices.antialias ?? (high || quality === "balanced" ? "msaa" : "off"),
+    grading: choices.grading ?? (high ? "cinematic" : "neutral"),
+    contacts: choices.contacts ?? (low ? "off" : "on"),
+    sky: choices.sky ?? (low ? "simple" : "detailed"),
+  };
+};
+
 /**
  * Identifies a quality preference, effect switches and choices, for state measured under
  * them; the read form takes this device's current storage, however it was changed.
@@ -106,7 +184,14 @@ export const visualSettingsKey = (
   quality: RenderQuality,
   effects: VisualEffects,
   chosen: ReadonlySet<VisualEffect>,
-) => JSON.stringify([quality, effects, [...chosen].sort()]);
+  detail: WorldDetailChoices = {},
+) =>
+  JSON.stringify([
+    quality,
+    effects,
+    [...chosen].sort(),
+    detailKeys.map((key) => detail[key]),
+  ]);
 
 /** Captures stored device preferences to validate the settings attached to session history. */
 export const readVisualSettingsKey = () =>
@@ -114,6 +199,7 @@ export const readVisualSettingsKey = () =>
     readRenderQuality(),
     readVisualEffects(),
     readChosenVisualEffects(),
+    readWorldDetailChoices(),
   );
 
 /** Follows the player's effect choices from other tabs, which change no effect switch on their own. */

@@ -28,6 +28,7 @@ import {
 import * as profiles from "@/libs/rendering/world3d/modelProfile";
 import { worldNpcAppearances } from "@/libs/rendering/world3d/npcAppearances";
 import { towerDefenseEnemyLooks } from "@/libs/rendering/world3d/towerDefenseActors";
+import { SB_REGIONS } from "@/libs/silentBlade/content";
 import { characterManifestReferenceValidator } from "@/validators/characterManifest";
 import {
   faceShapeProfiles,
@@ -92,7 +93,10 @@ it("fits complete side-game uniforms and falls back when a garment is unavailabl
   const tower = towerDefenseEnemyLooks();
   const mei = silentBladeOutlawLooks("mei");
   const horizon = silentBladeOutlawLooks("horizon");
+  const akikaze = silentBladeOutlawLooks("akikaze");
   const wrapped = [
+    mei.crew[0]!,
+    akikaze.crew[2]!,
     tower[1]!.appearance,
     horizon.crew[0]!,
     silentBladeOutlawLooks("akasumi").crew[2]!,
@@ -105,7 +109,6 @@ it("fits complete side-game uniforms and falls back when a garment is unavailabl
   const missingShirt = (id: string) =>
     id === "shirt-sleeveless" ? undefined : lookup(id);
   expect(fittedModelReferences(horizon.crew[2]!, missingShirt)).toBeUndefined();
-  const akikaze = silentBladeOutlawLooks("akikaze");
   const knight = tower[2]!.appearance;
   expect(
     fittedModelReferences(
@@ -154,31 +157,30 @@ it("fits complete side-game uniforms and falls back when a garment is unavailabl
   expect(fittedModelReferences(horizon.crew[1]!, lookup)?.get("bandana")?.sha256).toBe(
     fitted.bandana.withPonytail.sha256,
   );
+  for (const [outfit, blade] of [
+    [mei.captain, "rapier"],
+    [mei.crew[0]!, "scimitar"],
+  ] as const) {
+    const fit = fittedModelReferences(outfit, lookup);
+    expect(fit?.get(blade)).toEqual(lookup(blade));
+    expect(fit?.get("wind-robe")?.sha256).toBe(fitted["wind-robe"].manifest.sha256);
+  }
   const uniforms = [
-    winter,
-    horizon.crew[1]!,
-    ...mailed,
-    akikaze.crew[0]!,
-    ...wrapped,
-    horizon.crew[2]!,
-    tower[0]!.appearance,
-    tower[4]!.appearance,
-    silentBladeOutlawLooks("akasumi").crew[0]!,
-    silentBladeOutlawLooks("akasumi").captain,
-    silentBladeOutlawLooks("akikaze").crew[1]!,
-    silentBladeOutlawLooks("hyorin").crew[2]!,
-    silentBladeOutlawLooks("akasumi").crew[1]!,
-    hoodedGuard,
-    mei.crew[1]!,
-    mei.crew[2]!,
+    ...tower.map(({ appearance }) => appearance),
+    ...SB_REGIONS.flatMap((region) => {
+      const { crew, captain } = silentBladeOutlawLooks(region);
+      return [...crew, captain];
+    }),
   ];
   for (const uniform of uniforms) {
     const references = fittedModelReferences(uniform, lookup);
     expect(references?.size).toBe(uniform.layers.length);
     expect(await resolveFittedModelReferences(uniform, lookup)).toEqual(references);
-    const missing = (id: string) => (id === "pants" ? undefined : lookup(id));
-    expect(fittedModelReferences(uniform, missing)).toBeUndefined();
-    expect(await resolveFittedModelReferences(uniform, missing)).toBeUndefined();
+    for (const { profile } of uniform.layers) {
+      const missing = (id: string) => (id === profile ? undefined : lookup(id));
+      expect(fittedModelReferences(uniform, missing)).toBeUndefined();
+      expect(await resolveFittedModelReferences(uniform, missing)).toBeUndefined();
+    }
   }
   expect(
     fittedModelReferences(silentBladeOutlawLooks("akasumi").crew[0]!, lookup)?.get(
@@ -209,7 +211,9 @@ it("fits complete side-game uniforms and falls back when a garment is unavailabl
       "headband-tied",
     )?.sha256,
   ).toBe(fitted["headband-tied"].withClockworkMask.sha256);
-  expect(fittedModelReferences(horizon.captain, lookup)).toBeUndefined();
+  expect(fittedModelReferences(horizon.captain, lookup)?.get("cloak")?.sha256).toBe(
+    fitted.cloak.withNarrowShoulders.sha256,
+  );
 });
 
 it("keeps the artwork identity across presentation and default dye edits only", async () => {
@@ -503,6 +507,15 @@ it.each([
     const fit = fittedModelReferences(look, lookup);
     expect(fit?.size).toBe(new Set(look.layers.map((layer) => layer.profile)).size);
     for (const [id, manifest] of uniform ?? []) expect(fit?.get(id)).toEqual(manifest);
+    if (garment === "long-sleeved-field-coat") {
+      for (const id of [
+        "long-sleeved-field-coat",
+        "loose-training-trousers",
+        "fingerless-gloves",
+      ] as const) {
+        expect(fit?.get(id)?.sha256).toBe(fitted[id].withArcherGuards.sha256);
+      }
+    }
     if (profile === "archer-quiver") {
       const bow = fitted["field-archer-bow"];
       expect(fit?.get("field-archer-bow")).toEqual(
@@ -3418,7 +3431,7 @@ it.each([
       "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJ53hXBY797jl4ubX8xrRqTZasyMp2WA5eLGUP",
     avatarLight:
       "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJy2ME4mqukVH2MI5Lo4ehEfAXvZdcmtWqPg7r",
-    size: 9,
+    size: 10,
     profile: "head-hard",
   },
   {
@@ -3545,11 +3558,14 @@ it.each([
         { ...look, layers: look.layers.filter((other) => other !== layer) },
         lookup,
       );
-      // Removing the Glasswright's sash leaves the complete Mother of Echoes outfit.
-      if (name === "Sayo, Glasswright of the Stilling" && layer.profile === "sash") {
-        const withoutSash = new Map(refs);
-        withoutSash.delete("sash");
-        expect(remaining).toEqual(withoutSash);
+      // A garment set can also be complete without its optional weapon or sash.
+      if (
+        (name === "Sayo, Glasswright of the Stilling" && layer.profile === "sash") ||
+        (name === "Terriator, Blade-mode" && layer.profile === "great-katana")
+      ) {
+        const withoutAccessory = new Map(refs);
+        withoutAccessory.delete(layer.profile);
+        expect(remaining).toEqual(withoutAccessory);
       } else {
         expect(remaining).toBeUndefined();
       }
@@ -3996,13 +4012,24 @@ it.each([
     avatarLight: "https://ui0arpl8sm.ufs.sh/f/thumbnail-HC7ILE4Kl0gbYMuvaC5CW.png",
     thumb: true,
   },
-])("fits the complete $name encounter outfit", ({ avatar, avatarLight, thumb }) => {
+])("fits the complete $name encounter outfit", (encounter) => {
+  const { name, avatar, avatarLight, thumb } = encounter;
   const look = resolveWorldActorAppearance({ isAi: true, avatar });
   if (!look) throw Error("Missing encounter outfit");
   const alternate = resolveWorldActorAppearance({ isAi: true, avatarLight });
   if (thumb) expect(alternate).toEqual(look);
   else expect(alternate).toBeFalsy();
   const refs = fittedModelReferences(look, lookup);
+  if (name.startsWith("Faceless ")) {
+    for (const id of ["rounded-hood", "smooth-face-mask"] as const) {
+      expect(refs?.get(id)?.sha256).toBe(fitted[id].withSlitVisor.sha256);
+    }
+  }
+  if (name === "Yara Reed") {
+    expect(refs?.get("rounded-hood")?.sha256).toBe(
+      fitted["rounded-hood"].manifest.sha256,
+    );
+  }
   expect(refs?.size).toBe(new Set(look.layers.map((l) => l.profile)).size);
   for (const layer of look.layers) {
     expect(refs?.has(layer.profile)).toBe(true);
@@ -4343,6 +4370,11 @@ it.each([
     const look = resolveWorldActorAppearance({ isAi: true, avatar, avatarLight });
     if (!look) throw Error("Missing registered outfit");
     const refs = fittedModelReferences(look, lookup);
+    if (name === "Unmarked Stray") {
+      expect(refs?.get("ragged-wrap-tunic")?.sha256).toBe(
+        fitted["ragged-wrap-tunic"].withWristWraps.sha256,
+      );
+    }
     if (name === "Divine Shishi") {
       expect(refs?.get("ragged-serpent-cloak")?.sha256).toBe(
         fitted["ragged-serpent-cloak"].withBlossomWheel.sha256,
@@ -6525,6 +6557,27 @@ it("keeps the boxed goatee inside a horned helmet over plate", () => {
     fittedModelReferences(worn, lookup)?.has(facialHairStyleProfiles["Boxed Goatee"]),
   ).toBe(true);
 });
+
+it.each(["Male", "Female"])(
+  "keeps the %s arming sword variant on its selected hand",
+  async (gender) => {
+    const base = resolveSpriteAppearance({ gender });
+    for (const slot of ["HAND_1", "HAND_2"] as const) {
+      const blade = {
+        slot,
+        profile: "sword-arming",
+        mirror: slot === "HAND_2",
+        color: "original",
+      };
+      const look = withSpriteEquipment(base, [blade]);
+      const worn = await resolveWornOutfit(look, lookup);
+      expect(worn?.references.get(blade.profile)).toEqual(
+        characterManifestReferenceValidator.parse(fitted["sword-arming"].manifest),
+      );
+      expect(worn?.appearance.layers).toEqual(look.layers);
+    }
+  },
+);
 
 it.each(["Male", "Female"])(
   "keeps the %s body and equipped weapon when a new accessory cannot fit",

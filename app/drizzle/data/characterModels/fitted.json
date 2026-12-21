@@ -25,6 +25,13 @@
       "bytes": 2022,
       "category": "equipment",
       "format": "model"
+    },
+    "withArcherGuards": {
+      "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJMAwwuJtsO4cexqW2RDgkE3zZbNXSFGitmnar",
+      "sha256": "24760e9041fa0a4cc752bcb0fd07f43bc1053798865c6f79050b29c21b28609f",
+      "bytes": 2025,
+      "category": "equipment",
+      "format": "model"
     }
   },
   "head-hard": {
@@ -1396,6 +1403,13 @@
       "bytes": 1595,
       "category": "equipment",
       "format": "model"
+    },
+    "withArcherGuards": {
+      "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJCq7XCm26OYrIJuNP1pvSyz29edFtKbngjRcA",
+      "sha256": "e662fd34eb609e5ea9c7635dc6b0ec5e8b1c77fe7a0c223f794b82e92d4790e2",
+      "bytes": 1614,
+      "category": "equipment",
+      "format": "model"
     }
   },
   "open-toe-training-sandals": {
@@ -1429,6 +1443,13 @@
       "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJHsNOraQvYURJhgs76VZtf9wxpMa13Cq0iOnr",
       "sha256": "4d8afb04a72872d3178bfdfc3e46031aa272f4b5ccc49d4d425307cc5055048d",
       "bytes": 1598,
+      "category": "headgear",
+      "format": "model"
+    },
+    "withSlitVisor": {
+      "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJCGBmFW26OYrIJuNP1pvSyz29edFtKbngjRcA",
+      "sha256": "948cff45f4ffcdc5fc948b240c61bf7d3ea556cd258bea0364680de6d8448ef4",
+      "bytes": 1608,
       "category": "headgear",
       "format": "model"
     }
@@ -1474,6 +1495,13 @@
       "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJPDuuZfpKeUGyX2kj6u45AOQiSa1zYH0mqZoc",
       "sha256": "be46f51fe5492030c54e899a629666f21df59baf3741053e730440b12b8c4302",
       "bytes": 1848,
+      "category": "equipment",
+      "format": "model"
+    },
+    "withArcherGuards": {
+      "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJSeUZHw3jWrEB7TyZlmpoAxMK5Qi16kNPVJuH",
+      "sha256": "21f5b07e5c767da92c6ffb00a959f42079a2935a42f74005d15193389f4a79c3",
+      "bytes": 1833,
       "category": "equipment",
       "format": "model"
     }
@@ -1554,6 +1582,13 @@
       "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJYbt4oJOMAlNnPZ41ev6fCGcFK3hmjX9I8W7d",
       "sha256": "6dd0187af86ea59ac2b7f47f4e84f8b1e7027e819daefb91938a588879edf132",
       "bytes": 1519,
+      "category": "equipment",
+      "format": "model"
+    },
+    "withSlitVisor": {
+      "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJyXXm0AukVH2MI5Lo4ehEfAXvZdcmtWqPg7rp",
+      "sha256": "d07ac2505bcc81e9b2e2b25a09a5286427616376ad4913e4217be26840b9f109",
+      "bytes": 1496,
       "category": "equipment",
       "format": "model"
     }
@@ -2615,6 +2650,26 @@
       "format": "model"
     }
   },
+  "rapier": {
+    "source": "24b6aa2ba3afd2e055a0ace5269ddc6739f12edefa17620e93313260a1f6cd3e",
+    "manifest": {
+      "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJFsVbXoG2iOewJtjGzvNcmEX3TBnoSfMDZPH4",
+      "sha256": "24b6aa2ba3afd2e055a0ace5269ddc6739f12edefa17620e93313260a1f6cd3e",
+      "bytes": 2000,
+      "category": "equipment",
+      "format": "model"
+    }
+  },
+  "scimitar": {
+    "source": "bce593d92d78aa291d1f81431d6190a88163d8fce3fc101c805f58b820929137",
+    "manifest": {
+      "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJ7yfrJOXKPBOUWGyFuM4DlL1v5HNTZhkte0z6",
+      "sha256": "bce593d92d78aa291d1f81431d6190a88163d8fce3fc101c805f58b820929137",
+      "bytes": 2008,
+      "category": "equipment",
+      "format": "model"
+    }
+  },
   "saber": {
     "source": "9116f25ec052a7fc557a028d158ddc9b7c58a8dc0b025c2153297827c2a07396",
     "manifest": {
@@ -3138,6 +3193,13 @@
       "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJCgi77M26OYrIJuNP1pvSyz29edFtKbngjRcA",
       "sha256": "0955d5f8813a897f7009a57447f7c903e52fc33bf08135052ade8c2740710038",
       "bytes": 1800,
+      "category": "equipment",
+      "format": "model"
+    },
+    "withWristWraps": {
+      "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJ0vqPt9grYldRWJcD6vE10SjNsXHeA9pVMfQi",
+      "sha256": "1b913a6c449df0282f6b6e6bf1da1ea4c94bb67f50327dc565277c9f56157e24",
+      "bytes": 1816,
       "category": "equipment",
       "format": "model"
     }
@@ -4670,7 +4732,10 @@
       "bytes": 1966,
       "category": "equipment",
       "format": "model"
-    }
+    },
+    "starterSlots": [
+      "HAND_1"
+    ]
   },
   "tide-trident": {
     "source": "1b86f4a9ccf224a60fb151b5b17db40102c0094f31d180ebb3a1987cec670614",

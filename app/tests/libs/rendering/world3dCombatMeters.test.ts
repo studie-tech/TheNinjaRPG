@@ -16,6 +16,17 @@ const meshOf = (meters: ReturnType<typeof createWorldCombatMeters>) => {
   return mesh;
 };
 
+it("keeps a visible health fill inside its borders on half-resolution displays", () => {
+  const meters = createWorldCombatMeters();
+  meters.set("a", { health: 0.5 });
+  meters.render([fighter("a")], new OrthographicCamera(), 5, 16, false, 0.5);
+  const fill = new Matrix4();
+  meshOf(meters).getMatrixAt(1, fill);
+  expect(new Vector3().setFromMatrixScale(fill).y * 5 * 0.5).toBeGreaterThan(1);
+  expect(meters.heightPixels("a")).toBeCloseTo(4);
+  meters.dispose();
+});
+
 it("keeps resource rows camera-facing and readable without per-fighter draw objects", () => {
   const meters = createWorldCombatMeters(),
     camera = new OrthographicCamera(-20, 20, 15, -15, 0.1, 100);
