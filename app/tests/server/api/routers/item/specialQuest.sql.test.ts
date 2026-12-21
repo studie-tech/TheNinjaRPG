@@ -129,7 +129,13 @@ describeWithDatabase("item-only Special quest grants", () => {
     });
     expect(await consume()).toEqual(response);
     expect(await db.query.itemHistory.findMany()).toMatchObject([
-      { itemId: "scroll", kind: "CONSUME", quantity: 1, referenceId: "scroll-stack" },
+      {
+        itemId: "scroll",
+        kind: "CONSUME",
+        quantity: 1,
+        referenceId: "scroll-stack",
+        questId: "special",
+      },
     ]);
     expect(await db.query.userItem.findFirst()).toMatchObject({ quantity: 4 });
     expect(await db.query.questHistory.findFirst()).toMatchObject({

@@ -1644,13 +1644,9 @@ export const itemRouter = createTRPCRouter({
         insertActionLogForAdjustUserItem(ctx.drizzle, ctx, owned, input),
         recordItemHistory(
           ctx.drizzle,
-          stackHistory(
-            owned,
-            "ADJUST",
-            0,
-            `Level ${owned.level} → ${input.level}`,
-            ctx.userId,
-          ),
+          stackHistory(owned, "ADJUST", 0, `Level ${owned.level} → ${input.level}`, {
+            otherUserId: ctx.userId,
+          }),
         ),
       ]);
       return { success: true, message: "Item updated" };
@@ -3176,6 +3172,7 @@ export const itemRouter = createTRPCRouter({
               grantedQuest
                 ? `Quest started: ${grantedQuest.name}`
                 : notifications.join(" "),
+              { questId: grantedQuest?.id },
             )
           : undefined;
         // A receipt transaction can record the debit and delivered items in one insert.
