@@ -584,7 +584,7 @@ const canWaitForDraw = (
   const { body, layers } = appearance;
   if (layers.some(({ slot }) => slot === "THROWN")) return true;
   const incoming = opponent && primaryBlade(opponent, "battle");
-  if (incoming && !bladeGuardMode(appearance, incoming)) return false;
+  if (incoming && !bladeGuardMode(appearance, incoming, false, opponent)) return false;
   return !layers.some(
     ({ slot, profile }) =>
       (body === "female" && profile === "scarf") ||
@@ -654,7 +654,7 @@ const liveBladePlan = (
       ? "drawn"
       : uniform
         ? "counter"
-        : bladeGuardMode(look, blade, user.isAi);
+        : bladeGuardMode(look, blade, user.isAi, appearance);
     if (!mode) return;
     const armed = mode !== "counter";
     if (armed && !supportsBladeDuel(appearance, look)) return;
@@ -875,6 +875,27 @@ export const replayFighterActions = (
       if (user.curHealth <= 0) candidate.cues.add("die");
     }
   }
+  // A replay can end before the defender counters. Match the live
+  // opening grip if the incoming cut would hit a strapped weapon.
+  if (opening.usersState.length === 2) {
+    for (const [id, attacker] of candidates) {
+      if (attacker.encounter || !attacker.guards) continue;
+      for (const [target, distance] of attacker.guards) {
+        const defender = candidates.get(target);
+        if (
+          distance === "fitted" &&
+          defender?.blade &&
+          !defender.encounter &&
+          !defender.guards &&
+          !canWaitForDraw(defender.appearance, defender.blade, attacker.appearance) &&
+          supportsBladeDuel(attacker.appearance, defender.appearance)
+        ) {
+          defender.guards = new Map([[id, "fitted"]]);
+          defender.cues.add("slash");
+        }
+      }
+    }
+  }
   const fighters = new Map<string, FighterPlan>();
   for (const [id, candidate] of candidates) {
     const { cues, seen, star, blade, damaged } = candidate;
@@ -932,7 +953,12 @@ export const replayFighterActions = (
             !defender.guards &&
             (!blade ||
               (!defender.uniform &&
-                !bladeGuardMode(defender.appearance, blade, candidate.encounter)))) ||
+                !bladeGuardMode(
+                  defender.appearance,
+                  blade,
+                  candidate.encounter,
+                  candidate.appearance,
+                )))) ||
           (defender.guards &&
             (defender.guards.get(id) !== "fitted" ||
               !frames.every((frame) => frame.usersState.length === 2) ||

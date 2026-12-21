@@ -627,15 +627,24 @@ export const primaryBlade = (
   encounter = false,
 ) => {
   const { layers } = appearance;
-  const grip = layers.find(({ slot }) => slot === "HAND_1");
-  const spare = layers.find(({ slot }) => slot === "HAND_2");
+  let primary: SpriteAppearance["layers"][number] | undefined;
+  let spare: SpriteAppearance["layers"][number] | undefined;
+  for (const layer of layers) {
+    if (layer.slot === "HAND_1") {
+      if (primary || layer.mirror) return;
+      primary = layer;
+    } else if (layer.slot === "HAND_2") {
+      if (spare) return;
+      spare = layer;
+    }
+  }
+  if (!primary) return;
+  const grip = primary;
   // Field uniforms have their own fitted shoes and chest. Only a registered
   // encounter may plan the grip, and the loader checks the complete kit.
   if (
     encounter &&
     scene === "battle" &&
-    grip &&
-    !grip.mirror &&
     hasFittedBody(appearance) &&
     layers.some(
       ({ slot, profile }) =>
@@ -648,8 +657,7 @@ export const primaryBlade = (
           : (profile === "student-wrap-top" && grip.profile === "dagger") ||
             (isSwordWrap(profile) &&
               (grip.profile === "sword" || grip.profile === "katana"))),
-    ) &&
-    !layers.some((part) => part !== grip && part.slot === "HAND_1")
+    )
   ) {
     if (
       !spare &&
@@ -672,24 +680,21 @@ export const primaryBlade = (
             (spare.profile === "seal-card-fan" &&
               layers.some(
                 (p) => p.slot === "CHEST" && p.profile === "ragged-wrap-tunic",
-              ))))) &&
-      !layers.some((part) => part !== spare && part.slot === "HAND_2")
+              )))))
     )
       return grip.profile;
     if (
       grip.profile === "frost-crescent-cleaver" &&
       spare?.mirror &&
-      spare.profile === grip.profile &&
-      !layers.some((part) => part !== spare && part.slot === "HAND_2")
+      spare.profile === grip.profile
     )
       return "ice-cleaver" as const;
   }
   // The watch uses painted chest armour and custom soles. Its long grip
   // is a battle pose only. Validate the entire wardrobe again after fitting.
-  if (grip?.profile === "streamered-leaf-spear")
+  if (grip.profile === "streamered-leaf-spear")
     return scene === "battle" &&
       appearance.body === "male" &&
-      !grip.mirror &&
       !spare &&
       hasFittedBody(appearance) &&
       layers.some(
@@ -698,14 +703,11 @@ export const primaryBlade = (
       ) &&
       layers.some(
         ({ slot, profile }) => slot === "feet" && profile === "shoes-9c8907d1e0",
-      ) &&
-      !layers.some((part) => part !== grip && part.slot === "HAND_1")
+      )
       ? grip.profile
       : undefined;
   if (
-    !grip ||
     !hasCombatBase(appearance) ||
-    grip.mirror ||
     (grip.profile !== "sword" &&
       grip.profile !== "dagger" &&
       ((grip.profile !== "katana" &&
@@ -726,15 +728,13 @@ export const primaryBlade = (
           (part.profile === "skirt" ||
             part.profile === "shield" ||
             (appearance.body === "female" && part.profile === "weapon-f08fab6aa1"))) ||
-        (part.slot === "HAND_1" && part !== grip) ||
         (part.slot === "HAND_2" &&
-          (part !== spare ||
-            (part.profile !== "armarmour" &&
-              part.profile !== "gloves" &&
-              !(
-                part.mirror &&
-                fitsBladePair(appearance.body, grip.profile, part.profile, scene)
-              )))),
+          part.profile !== "armarmour" &&
+          part.profile !== "gloves" &&
+          !(
+            part.mirror &&
+            fitsBladePair(appearance.body, grip.profile, part.profile, scene)
+          )),
     )
   )
     return;
@@ -913,6 +913,7 @@ export const bladeGuardMode = (
   guard: SpriteAppearance,
   incoming: BattleBlade,
   encounter = false,
+  attacker?: SpriteAppearance,
 ) => {
   // Field uniforms use a fixed approach. Only the dagger clears the long
   // sword strap on that line, even with both hands free to guard.
@@ -963,7 +964,7 @@ export const bladeGuardMode = (
     )
       return compatibleGrips(incoming, reply) &&
         unarmedGuard(guard, "stowed") &&
-        clearsDrawnGuard(guard, incoming)
+        clearsDrawnGuard(guard, incoming, attacker)
         ? "stowed"
         : undefined;
   }
