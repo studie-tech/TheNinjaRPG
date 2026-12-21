@@ -627,7 +627,7 @@ const outsideStrikes: Record<
     female: { frame: 66, male: 1.06, female: 1.1, step: { female: 0.1 } },
   },
   flail: {
-    male: { frame: 65, male: 1.002, female: 0.927, step: { male: 0.095, female: 0.2 } },
+    male: { frame: 65, male: 0.992, female: 0.927, step: { male: 0.095, female: 0.2 } },
     female: {
       frame: 64,
       male: 1.009,
