@@ -245,34 +245,17 @@ export const findSkillTreeFolderForUpdate = (
     columns: { hidden: true },
   });
 
-/** Build the `skillTree` listing for `update`, using predicates on `id`. */
-export const listSkillTreeForUpdate = (
-  client: Pick<DrizzleClient, "query">,
-  input: { data: { requiredSkillIds: string[] } },
-) =>
+/** Load the prerequisite graph once so an edit can validate every affected path. */
+export const listSkillTreeForUpdate = (client: Pick<DrizzleClient, "query">) =>
   client.query.skillTree.findMany({
-    where: inArray(skillTree.id, input.data.requiredSkillIds),
-  });
-
-/** Resolve restriction targets with the visibility information used by the editor. */
-export const listRestrictionTargets = (
-  client: Pick<DrizzleClient, "query">,
-  ids: string[],
-) =>
-  client.query.skillTree.findMany({
-    columns: { id: true, hidden: true, requiredSkillIds: true },
+    columns: {
+      id: true,
+      tier: true,
+      hidden: true,
+      requiredSkillIds: true,
+      restrictedSkillIds: true,
+    },
     with: { folder: { columns: { hidden: true } } },
-    where: inArray(skillTree.id, ids),
-  });
-
-/** Build the `skillTree` listing for `update`, using predicates on `requiredSkillIds`. */
-export const listSkillTreeForUpdate2 = (
-  client: Pick<DrizzleClient, "query">,
-  input: { id: string },
-) =>
-  client.query.skillTree.findMany({
-    where: sql`JSON_CONTAINS(${skillTree.requiredSkillIds}, ${JSON.stringify(input.id)})`,
-    columns: { id: true, tier: true },
   });
 
 /** Build the `skillTree` update for `update`, setting `updatedAt`, using predicates on `id` and `updatedAt`. */

@@ -302,6 +302,19 @@ it("refreshes the inventory when an imbuement finishes with Imbue closed", async
   await waitFor(() => expect(invalidate).toHaveBeenCalledTimes(1), { timeout: 2000 });
 });
 
+it("enables Change Job when the cooldown expires without a refresh", async () => {
+  stubApi({}, [settledRow], {});
+  stubCraftingUser({ occupationSignupAt: new Date(Date.now() - 72 * 3_600_000 + 800) });
+  stubModals();
+  renderCrafting();
+  const button = screen.getByRole("button", { name: "Change Job" });
+  expect(button.hasAttribute("disabled")).toBe(true);
+  await waitFor(() => expect(button.hasAttribute("disabled")).toBe(false), {
+    timeout: 3000,
+  });
+  expect(screen.queryByText(/Change available in/)).toBeNull();
+});
+
 it("keeps confirmed bulk repair accessible below the occupation navigation immediately after a job change", () => {
   const mutate = vi.fn();
   stubApi(
@@ -315,7 +328,10 @@ it("keeps confirmed bulk repair accessible below the occupation navigation immed
   stubCraftingUser({ occupationSignupAt: new Date(), money: 1e9 });
   stubModals();
   renderCrafting();
-  expect(screen.getByRole("button", { name: "Change Job" })).toBeTruthy();
+  expect(
+    screen.getByRole("button", { name: "Change Job" }).hasAttribute("disabled"),
+  ).toBe(true);
+  expect(screen.getByText(/Change available in/)).toBeTruthy();
   const repair = screen.getByRole("button", { name: "Repair All" });
   expect(repair.closest("[data-content-box-inner]")).toBeTruthy();
   expect(

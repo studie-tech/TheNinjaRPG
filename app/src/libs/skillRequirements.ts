@@ -1,3 +1,28 @@
+type SkillLinks = {
+  id: string;
+  requiredSkillIds: string[];
+  restrictedSkillIds: string[];
+};
+
+/** Every skill and all its prerequisites must be able to coexist, including across branches. */
+export const hasSkillPathConflict = (skills: SkillLinks[], draft: SkillLinks) => {
+  const nodes = new Map(skills.map((skill) => [skill.id, skill]));
+  nodes.set(draft.id, draft);
+  for (const root of nodes.values()) {
+    const path = new Set([root.id]);
+    // Set iteration visits newly added prerequisites once, even for shared ancestors.
+    for (const id of path) {
+      for (const required of nodes.get(id)?.requiredSkillIds ?? []) path.add(required);
+    }
+    if (!path.has(draft.id)) continue;
+    for (const id of path) {
+      if (nodes.get(id)?.restrictedSkillIds.some((other) => path.has(other)))
+        return true;
+    }
+  }
+  return false;
+};
+
 /** A restriction on either endpoint excludes the pair in both purchase orders. */
 export const skillsConflict = (
   a: { id: string; restrictedSkillIds: string[] },

@@ -115,6 +115,94 @@ const setup = (role: UserRole | null, playsAsPlayer = false) => {
   return { drizzle, skills, owned, write, user };
 };
 
+describe("skill editor restrictions", () => {
+  it.each(["self", "hidden", "hidden folder", "duplicate", "missing"] as const)(
+    "rejects a %s target",
+    async (kind) => {
+      const { drizzle, skills, write } = setup("MODERATOR-ADMIN");
+      const current = skills[0]!;
+      skills.push(skill("other"));
+      const ids = {
+        self: ["public"],
+        hidden: ["secret"],
+        "hidden folder": ["folder-secret"],
+        duplicate: ["other", "other"],
+        missing: ["absent"],
+      }[kind];
+      drizzle.query.skillTree.findFirst.mockResolvedValue(current);
+      expect(
+        await invoke("update", drizzle, {
+          id: current.id,
+          data: { ...current, restrictedSkillIds: ids },
+        }),
+      ).toMatchObject({
+        success: false,
+        message: expect.stringContaining("Choose distinct"),
+      });
+      expect(write).not.toHaveBeenCalled();
+    },
+  );
+
+  it.each(["direct", "indirect", "reverse", "middle", "siblings"])(
+    "rejects a %s prerequisite conflict",
+    async (kind) => {
+      const { drizzle, skills, write } = setup("OWNER");
+      const a = { ...skill("A"), tier: 3, requiredSkillIds: ["B"] };
+      const b = { ...skill("B"), tier: 2, requiredSkillIds: ["C"] };
+      const c = skill("C");
+      skills.push(a, b, c);
+      const current = kind === "reverse" ? c : kind === "middle" ? b : a;
+      const draft = structuredClone(current);
+      draft.restrictedSkillIds = [
+        kind === "direct" ? "B" : kind === "reverse" ? "A" : "C",
+      ];
+      if (kind === "middle") {
+        a.restrictedSkillIds = ["C"];
+        b.requiredSkillIds = [];
+        draft.restrictedSkillIds = [];
+      }
+      if (kind === "siblings") {
+        b.requiredSkillIds = [];
+        b.restrictedSkillIds = ["C"];
+        draft.requiredSkillIds = ["B", "C"];
+        draft.restrictedSkillIds = [];
+      }
+      drizzle.query.skillTree.findFirst.mockResolvedValue(current);
+      expect(
+        await invoke("update", drizzle, { id: current.id, data: draft }),
+      ).toMatchObject({
+        success: false,
+        message: "A skill cannot be mutually exclusive with a prerequisite.",
+      });
+      expect(write).not.toHaveBeenCalled();
+    },
+  );
+
+  it("blocks deletion when another skill restricts this one", async () => {
+    const { drizzle, skills, write } = setup("OWNER");
+    Object.assign(drizzle.query, {
+      item: { findMany: vi.fn().mockResolvedValue([]) },
+      jutsu: { findMany: vi.fn().mockResolvedValue([]) },
+    });
+    drizzle.query.userSkill.findMany.mockResolvedValue([]);
+    drizzle.query.skillTree.findFirst.mockResolvedValue(skills[0]);
+    drizzle.query.skillTree.findMany.mockImplementation(({ where }) => {
+      const query = new MySqlDialect().sqlToQuery(where);
+      return Promise.resolve(
+        query.sql.includes("restrictedSkillIds") &&
+          query.params.includes(JSON.stringify("public"))
+          ? [{ id: "other" }]
+          : [],
+      );
+    });
+    expect(await invoke("delete", drizzle, { id: "public" })).toMatchObject({
+      success: false,
+      message: expect.stringContaining("restrictions"),
+    });
+    expect(write).not.toHaveBeenCalled();
+  });
+});
+
 describe("hidden skill-tree permissions", () => {
   it.each([
     { role: "MODERATOR-ADMIN", hidden: true, allowed: false },
