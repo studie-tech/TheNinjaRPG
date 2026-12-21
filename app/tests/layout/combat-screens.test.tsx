@@ -721,7 +721,16 @@ describe("combat result screen", () => {
           .getByRole("link", { name: "Return to Profile" })
           .classList.contains("min-h-[44px]"),
       ).toBe(true);
-      expect(buttonTexts(view)).toEqual(["Return to Profile", "Return to Map"]);
+      // A settled win whose last potion was used explains how to have a quick heal next time.
+      expect(buttonTexts(view)).toEqual([
+        "Return to Profile",
+        "Return to Map",
+        ...(spent
+          ? [
+              "Quick heal: equip a healing potion in an item slot before your fight to heal here.",
+            ]
+          : []),
+      ]);
       expect(state.fetchProfile).not.toHaveBeenCalled();
     },
   );

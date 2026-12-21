@@ -319,6 +319,41 @@ describe("the result screen of a tutorial fight", () => {
   });
 });
 
+describe("the quick heal hint after an open-world PvP win", () => {
+  const pvpBattle = {
+    id: "pvp",
+    battleType: "COMBAT",
+    forceKeepPools: false,
+    extraState: { items: {} },
+    usersState: [
+      { userId: "u1", controllerId: "u1", isAi: false, isSummon: false, items: [] },
+      { userId: "u2", controllerId: "u2", isAi: false, isSummon: false, items: [] },
+    ],
+  } as unknown as ReturnedBattle;
+  const hint = /equip a healing potion/;
+
+  it("explains how to prepare a heal when no healing item was equipped", () => {
+    mockTutorialUser({ tutorialOn: false });
+    const view = renderResultScreen({
+      result: { ...wonResult, preparedHealingSettlement: new Date() },
+      battle: pvpBattle,
+      currentStep: undefined,
+    });
+    expect(view.getByText(hint)).toBeTruthy();
+    const slot = view.getByRole("link", { name: "item slot" });
+    expect(slot.getAttribute("href")).toBe("/items");
+  });
+
+  it("stays hidden when the fight did not settle a quick heal", () => {
+    mockTutorialUser({ tutorialOn: false });
+    const view = renderResultScreen({
+      battle: pvpBattle,
+      currentStep: undefined,
+    });
+    expect(view.queryByText(hint)).toBeNull();
+  });
+});
+
 const doubleObjectiveId = STARTER_QUEST_OBJECTIVES.double;
 
 const starterQuest = {
