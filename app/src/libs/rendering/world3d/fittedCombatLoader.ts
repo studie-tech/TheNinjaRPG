@@ -1837,6 +1837,49 @@ export const raiderWeapon = (
           : "Dagger";
 };
 
+// Both hands are needed at full draw. Keep the quiver clear of spare
+// grips and the nock clear of projecting helmets and forearm guards.
+const archeryLayers = new Set([
+  "body",
+  "shirt",
+  "pants",
+  "sandals",
+  "head-sharp",
+  "head-soft",
+  "hair-long",
+  "hair-short",
+  "glasses",
+  "piercing",
+  "scar",
+  "tattoo",
+  "bandana",
+  "kitsune-armor",
+  "plate",
+  "boots",
+  "footarmour",
+  "legarmour",
+  "headband",
+  "mask",
+  "belt",
+  "beads",
+  "necklace",
+  "shuriken",
+  "weapon-c8b41947d7",
+]);
+
+export const canShootBow = (appearance: SpriteAppearance) => {
+  if (appearance.body !== "female" || !hasCombatBase(appearance)) return false;
+  let bow = false;
+  for (const { slot, profile, mirror } of appearance.layers) {
+    if (slot === "HAND_1" || slot === "HAND_2") {
+      if (profile === "armarmour") continue;
+      if (profile !== "bow" || bow || !!mirror !== (slot === "HAND_2")) return false;
+      bow = true;
+    } else if (!archeryLayers.has(profile)) return false;
+  }
+  return bow;
+};
+
 /** Keep a complete outfit on a single skeleton for the entire action set. */
 export const loadFittedCombatMotion = async ({
   appearance,
@@ -1845,6 +1888,23 @@ export const loadFittedCombatMotion = async ({
   ...setup
 }: FittedCombatOptions) => {
   const { signal, cues } = setup;
+  if (
+    cues.has("shoot") &&
+    (crowd ||
+      setup.patrol ||
+      setup.lowStrike ||
+      !canShootBow(appearance) ||
+      [...cues].some(
+        (cue) =>
+          cue !== "shoot" &&
+          cue !== "hurt" &&
+          cue !== "die" &&
+          cue !== "walk" &&
+          cue !== "idle" &&
+          cue !== "combat",
+      ))
+  )
+    return;
   // A volley keeps both grips stowed. Melee exchanges need additional
   // clearance for the guard and an approaching opponent.
   const carry = cues.has("throw")

@@ -15,6 +15,7 @@ import bladeGuards from "@/libs/rendering/world3d/fittedBladeTargets.json";
 import {
   bladeGuardMode,
   canBeltDagger,
+  canShootBow,
   duelistCoats,
   hasCombatBase,
   isOutsideSwing,
@@ -62,6 +63,7 @@ const fighterActions: ReadonlySet<CharacterAnimationName> = new Set([
   "die",
 ]);
 
+const bowActions = new Set<CharacterAnimationName>(["shoot", "hurt", "die"]);
 const starActions = new Set<CharacterAnimationName>([...fighterActions, "throw"]);
 
 // A consumed projectile changes the visible equipment without replacing the body.
@@ -554,6 +556,13 @@ export const supportsLiveFighter = (
       kick.sandals === plan.kick.sandals
     );
   }
+  if (plan.cues.has("shoot")) {
+    const cue = user.spriteAction?.animation;
+    return (
+      cue === "shoot" ||
+      (supportsCue(cue, plan.star) && (!cue || !needsFreeHand(cue, plan)))
+    );
+  }
   if (!plan.bladeTargets) return supportsCue(user.spriteAction?.animation, plan.star);
   // Once a fall starts, incoming opponents cannot change its release path.
   if (!stillInBattle(user)) return true;
@@ -604,12 +613,17 @@ export const liveFighterActions = (
   }
   const star = starLoadout(appearance);
   if (!star && appearance.layers.some(({ slot }) => slot === "THROWN")) return;
+  if (user.spriteAction?.animation === "shoot")
+    return eligiblePlayer(user) && canShootBow(appearance)
+      ? { cues: bowActions, star }
+      : undefined;
   if (supportsCue(user.spriteAction?.animation, star))
     return { cues: star ? starActions : fighterActions, star };
 };
 
 const needsFreeHand = (cue: CharacterAnimationName, drawn: FighterPlan) =>
-  cue === "punch" || cue === "throw" || (cue === "block" && !drawn.cues.has("block"));
+  (cue === "punch" || cue === "throw" || cue === "block" || cue === "spellcast") &&
+  !drawn.cues.has(cue);
 
 // An empty belt after the last throw still uses the fitted suit and holster
 // selected at the opening. The actor controls visibility of the spent item.
@@ -629,7 +643,9 @@ export const liveGripChange = (
 ): FighterPlan | undefined => {
   const cue = user.spriteAction?.animation;
   if (!cue) return;
-  if (!current.bladeTargets) {
+  if (!current.bladeTargets && !current.cues.has("shoot")) {
+    if (cue === "shoot" && !current.kick)
+      return liveFighterActions(withKit(user, current), users, before, isDrawn);
     if (cue !== "slash" && cue !== "thrust") return;
     const drawn = liveFighterActions(withKit(user, current), users, before, isDrawn);
     if (drawn && (drawn.sheathedGuards || usesCreatureCuts(drawn))) {
@@ -692,7 +708,12 @@ const planGripChanges = (
   for (const frame of frames) {
     const actor = frame.usersState.find((user) => user.userId === id);
     const cue = actor?.spriteAction;
-    if (cue?.animation === "slash" || cue?.animation === "thrust") stowed = false;
+    if (
+      cue?.animation === "slash" ||
+      cue?.animation === "thrust" ||
+      cue?.animation === "shoot"
+    )
+      stowed = false;
     else if (cue && needsFreeHand(cue.animation, drawn)) stowed = true;
     if (stowed) {
       if (cue) actions.add(cue.id);
@@ -965,7 +986,9 @@ const liveBladePlan = (
       )
         return;
     } else if (
-      !supportsCue(counter?.animation, undefined) ||
+      (counter?.animation === "shoot"
+        ? opponent.isAi || !canShootBow(look)
+        : !supportsCue(counter?.animation, undefined)) ||
       (armed && counter?.animation === "punch") ||
       (armed && counter?.animation === "spellcast" && !drawn)
     )
@@ -1146,7 +1169,9 @@ export const replayFighterActions = (
         candidate.encounter !== user.isAi ||
         !eligibleFighter(user, frame.usersState) ||
         (candidate.cues.has("die") && user.curHealth > 0) ||
-        (!strike && !supportsCue(cue, candidate.star)) ||
+        (cue === "shoot"
+          ? !eligiblePlayer(user) || !canShootBow(candidate.appearance)
+          : !strike && !supportsCue(cue, candidate.star)) ||
         (changed && !spent) ||
         !keepsStarLoadout(user, spent, candidate.spent, candidate.lastCue)
       ) {
@@ -1210,6 +1235,7 @@ export const replayFighterActions = (
       candidate.lastCue = user.spriteAction?.id;
       if (
         strike ||
+        cue === "shoot" ||
         cue === "punch" ||
         cue === "block" ||
         cue === "spellcast" ||
@@ -1268,9 +1294,15 @@ export const replayFighterActions = (
     if ((!cues.size && !candidate.encounter) || seen !== frames.length) continue;
     const throws = cues.has("throw");
     let free: FighterPlan | undefined;
-    if (cues.has("slash") || cues.has("thrust")) {
-      if (!guards || !blade) continue;
-      const supported = bladeActions(blade);
+    const shoots = cues.has("shoot");
+    if (shoots && (guards || candidate.kick)) continue;
+    if (shoots || cues.has("slash") || cues.has("thrust")) {
+      const supported = shoots
+        ? bowActions
+        : guards && blade
+          ? bladeActions(blade)
+          : undefined;
+      if (!supported) continue;
       const handChanges = [...cues].filter((cue) => !supported.has(cue));
       if (handChanges.length) {
         const actor = opening.usersState.find((user) => user.userId === id);

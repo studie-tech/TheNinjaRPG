@@ -1050,10 +1050,11 @@ it("shows the rig's contact pose at full reach on a slow frame without delaying 
 it.each([
   ["throw", "hand-1"],
   ["shoot", "hand1"],
+  ["shoot", "ArrowTip"],
   ["crossbow", "hand_l"],
   ["spellcast", "LeftHand"],
 ] as const)(
-  "captures the %s release through recovery and clears it on seek or landing",
+  "captures the %s release from %s through recovery and clears it on seek or landing",
   async (animation, joint) => {
     const f = fixture();
     await f.actors.ready();
@@ -1061,6 +1062,11 @@ it.each([
     Object.assign(motion, { humanBody: "male" });
     const hand = new Bone();
     hand.name = joint;
+    if (joint === "ArrowTip") {
+      const grip = new Bone();
+      grip.name = "LeftHand";
+      motion.root.add(grip);
+    }
     hand.position.set(0.5, 1.4, 0.8);
     motion.root.add(hand);
     f.actors.container.position.set(3, -5, 4);

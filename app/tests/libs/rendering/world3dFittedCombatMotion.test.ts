@@ -18,9 +18,11 @@ import {
   VectorKeyframeTrack,
 } from "three";
 import { fittedPortraitClip } from "@/libs/rendering/world3d/fittedAppearance";
+import * as archery from "@/libs/rendering/world3d/fittedArchery";
 import type { FittedAttachment } from "@/libs/rendering/world3d/fittedAttachment";
 import blades from "@/libs/rendering/world3d/fittedBlades.json";
 import actions from "@/libs/rendering/world3d/fittedCasters.json";
+import { canShootBow } from "@/libs/rendering/world3d/fittedCombatLoader";
 import { createFittedCombatMotion } from "@/libs/rendering/world3d/fittedCombatMotion";
 import falls from "@/libs/rendering/world3d/fittedFalls.json";
 import { fitsCombatOutfit } from "@/libs/rendering/world3d/fittedGuard";
@@ -45,6 +47,7 @@ import {
   fittedStrideLengths,
   fittedStridePhase,
 } from "@/libs/rendering/world3d/travelRig";
+import type { SpriteAppearance } from "@/validators/characterSprites";
 
 afterEach(() => vi.restoreAllMocks());
 
@@ -1684,4 +1687,103 @@ it("loads a low strike only for a measured guard and rewinds without moving the 
   } finally {
     actor.dispose();
   }
+});
+
+it("reserves both hands for a matched draw and keeps the quiver clear", () => {
+  const wearer: SpriteAppearance = {
+    version: 1,
+    body: "female",
+    layers: [
+      { slot: "body", profile: "body", color: "tan" },
+      { slot: "shirt", profile: "shirt", color: "red" },
+      { slot: "legs", profile: "pants", color: "black" },
+      { slot: "feet", profile: "sandals", color: "brown" },
+      { slot: "head", profile: "head-soft", color: "tan" },
+      { slot: "hair", profile: "hair-long", color: "brown" },
+    ],
+  };
+  const dress = (...layers: SpriteAppearance["layers"]) => ({
+    ...wearer,
+    layers: wearer.layers.concat(layers),
+  });
+  const primary = { slot: "HAND_1", profile: "bow", color: "brown" };
+  const secondary = { ...primary, slot: "HAND_2", mirror: true };
+  expect(canShootBow(dress(primary))).toBe(true);
+  expect(canShootBow(dress(secondary, { ...primary, profile: "armarmour" }))).toBe(
+    true,
+  );
+  expect(canShootBow({ ...dress(primary), body: "male" })).toBe(false);
+  expect(canShootBow(dress({ ...secondary, mirror: false }))).toBe(false);
+  expect(canShootBow(wearer)).toBe(false);
+  expect(canShootBow(dress(primary, secondary))).toBe(false);
+  expect(canShootBow(dress(primary, { ...secondary, profile: "hachiwara" }))).toBe(
+    false,
+  );
+  expect(
+    canShootBow(dress(primary, { slot: "BACK", profile: "cloak", color: "navy" })),
+  ).toBe(false);
+});
+
+it("samples draw, release and recovery on one clock through hits, falls and rewinds", async () => {
+  const { model, hips, options } = fixture();
+  const entry = 0.28,
+    release = entry + 31 / 30 + 0.125,
+    period = 52 / 30;
+  const clip = (name: string, duration: number, from: number) =>
+    new AnimationClip(name, duration, [
+      new NumberKeyframeTrack(
+        "Hips.position[x]",
+        [0, duration],
+        [from, from + duration],
+      ),
+    ]);
+  model.animations.push(clip("Draw", release, 0), clip("Shoot", period, entry));
+  const mount = { show: vi.fn(), align: vi.fn(), dispose: vi.fn(), entry, release };
+  vi.spyOn(archery, "bindCombatBow").mockResolvedValue(mount);
+  throwingHand(hips, model.skeleton);
+  const ammo = new Mesh();
+  ammo.name = "Shuriken";
+  hips.add(ammo);
+  const m = await createFittedCombatMotion({
+    ...options,
+    look: {
+      ...options.look,
+      attachments: [
+        {
+          profile: "bow",
+          socket: "RightStow",
+          color: "blue",
+          secondary: "gold",
+          grip: "black",
+        },
+        { profile: "shuriken", socket: "Hips", color: "black" },
+      ],
+    },
+    cues: new Set(["shoot", "die", "hurt"]),
+  });
+  m.setStarEquipped?.(false);
+  const length = m.duration("shoot");
+  expect(length).toBeCloseTo(entry + period, 6);
+  expect((m.contact("shoot") ?? 0) * length).toBeCloseTo(release, 6);
+  expect(m.readyFor("spellcast")).toBe(false);
+  for (const t of [0, 0.9, release, release + 0.07, length]) {
+    expect(m.render("shoot", t, false)).toBe(true);
+    expect(hips.position.x).toBeCloseTo(t, 6);
+    expect(mount.show).toHaveBeenLastCalledWith(t, "medium");
+  }
+  for (const cue of ["hurt", "die", "walk", "combat"] as const) {
+    expect(m.render(cue, 0.1, false)).toBe(true);
+    expect(mount.show).toHaveBeenLastCalledWith(undefined, "medium");
+    expect(m.render("shoot", release, false)).toBe(true);
+    expect(hips.position.x).toBeCloseTo(release, 6);
+  }
+  expect(ammo.visible).toBe(false);
+  m.setStarEquipped?.(true);
+  m.render("combat", 0);
+  expect(ammo.visible).toBe(true);
+  m.finishPoseBlend?.();
+  expect(mount.align).toHaveBeenCalledTimes(1);
+  m.dispose();
+  m.dispose();
+  expect(mount.dispose).toHaveBeenCalledTimes(1);
 });
