@@ -2055,6 +2055,8 @@ export const createWorldCombatActors = (options: {
                   record.timing.defender = {
                     id: other.user.userId,
                     seconds: contactAt / 1000 + other.phase,
+                    approachPower: cut?.approachPower,
+                    recoveryPower: cut?.recoveryPower,
                   };
                   if (bladeGuard === "fitted") {
                     const guard = other.visual.motion;
@@ -2063,8 +2065,11 @@ export const createWorldCombatActors = (options: {
                     const cycle = duration
                       ? (record.timing.defender.seconds % duration) / duration
                       : 0;
+                    const reach = cut?.distance ?? motion.bladeDistance(body, cycle);
                     separation =
-                      (cut?.distance ?? motion.bladeDistance(body, cycle)) * scale;
+                      (typeof reach === "number"
+                        ? reach
+                        : sampleGuardSpacing(reach, cycle)) * scale;
                     lateral = (cut?.lateral ?? motion.bladeStep?.[body] ?? 0) * scale;
                   } else separation = bladeGuard * scale;
                   advanceLimit = Infinity;
@@ -2256,7 +2261,7 @@ export const createWorldCombatActors = (options: {
             recoveryPower = defender?.recoveryPower ?? 1.25,
             phase =
               progress < impact
-                ? (progress / impact) ** 1.25
+                ? (progress / impact) ** (defender?.approachPower ?? 1.25)
                 : ((1 - progress) / (1 - impact)) ** recoveryPower,
             share = phase * phase * (3 - 2 * phase);
           art.position.copy(record.approach).multiplyScalar(share);
@@ -2789,6 +2794,7 @@ type Fighter = {
       seconds: number;
       recoil?: PunchRecoil;
       recoveryPower?: number;
+      approachPower?: number;
     };
   };
   contactPose?: { at: number; seconds: number; recoil?: PunchRecoil };
