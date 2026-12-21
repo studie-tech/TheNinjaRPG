@@ -442,7 +442,7 @@ it.each([
   );
   const strike = { ...guard, spriteAction: cue("slash") };
   if (main === "katana" && outfit.body === "male") {
-    for (const spare of ["sword", "katana"]) {
+    for (const spare of ["sword", "katana", "spear"]) {
       const target = {
         ...player,
         spriteAppearance: {
@@ -462,8 +462,8 @@ it.each([
         frame(punch, guard),
         frame(target, { ...guard, curHealth: 0 }),
       ]);
-      expect(live?.bladeTargets?.has(target.userId) ?? false).toBe(spare === "sword");
-      expect(replay.has(guard.userId)).toBe(spare === "sword");
+      expect(live?.bladeTargets?.has(target.userId) ?? false).toBe(spare !== "spear");
+      expect(replay.has(guard.userId)).toBe(spare !== "spear");
     }
   }
   const block = { ...guard, spriteAction: cue("block") };
@@ -1533,13 +1533,23 @@ it("keeps an encounter on its measured line past the guard's back strap", () => 
   const male = { ...guard, body: "male" as const };
   const high = { ...sword, body: male.body };
   expect(encounterCut(male, guard, true, false)).toBeUndefined();
-  expect(encounterCut(male, high, true, false)?.approachPower).toBe(4);
+  expect(encounterCut(male, high, true, false)?.approachPower).toBe(6);
+  expect(encounterCut(male, withSpare("dagger"), true, false)?.approachPower).toBe(4);
   expect(encounterCut(male, high, false, false)).toBeUndefined();
   expect(encounterCut(male, high, true, true)?.approachPower).toBeUndefined();
   expect(bladeGuardMode(high, "katana", true, male)).toBe("counter");
-  expect(bladeGuardMode(high, "katana", true, guard)).toBeUndefined();
+  expect(bladeGuardMode(high, "katana", true, guard)).toBe("counter");
+  expect(bladeGuardMode(high, "silk-reaper", true, guard)).toBeUndefined();
   expect(bladeGuardMode(sword, "katana", true, guard)).toBe("counter");
-  expect(bladeGuardMode(withSpare("katana"), "axe", true, male)).toBeUndefined();
+  expect(bladeGuardMode(withSpare("katana"), "axe", true, male)).toBe("counter");
+  expect(
+    bladeGuardMode(withSpare("katana"), "ice-cleaver", true, male),
+  ).toBeUndefined();
+  expect(bladeGuardMode(withSpare("axe"), "dune-trident", true, male)).toBeUndefined();
+  const pole = { ...withSpare("spear"), body: male.body };
+  expect(bladeGuardMode(pole, "sword", true, male)).toBe("counter");
+  expect(bladeGuardMode(pole, "katana", true, male)).toBeUndefined();
+  expect(bladeGuardMode(pole, "katana", true, guard)).toBe("counter");
   expect(bladeGuardMode(withSpare("bow"), "dagger", true, male)).toBe("counter");
   expect(
     bladeGuardMode(
