@@ -153,6 +153,7 @@ describeWithDatabase("updateRewards item stacks", () => {
     "records only committed units with their known source ($expectedQuest, $sources)",
     async ({ questId, referenceId, sources, expectedQuest }) => {
       const db = await getTestDatabase();
+      await insertItems([{ id: "rare", name: "Rare", trackHistory: true }]);
       await db.update(item).set({ trackHistory: true }).where(eq(item.id, "ore"));
       await db
         .update(userItem)
@@ -175,6 +176,16 @@ describeWithDatabase("updateRewards item stacks", () => {
               }))
             : [
                 {
+                  kind: "OFFER",
+                  roll: 5,
+                  entry: { ids: ["rare"], quantity: 2, number: 10 },
+                },
+                {
+                  kind: "ROLL_MISS",
+                  roll: 95,
+                  entry: { ids: ["rare"], quantity: 3, number: 10 },
+                },
+                {
                   kind: "GRANT",
                   roll: null,
                   entry: { ids: ["ore"], quantity: 2, number: 100 },
@@ -188,7 +199,12 @@ describeWithDatabase("updateRewards item stacks", () => {
       expect(await db.select().from(userItem)).toMatchObject([
         { id: "ore-stack", quantity: 100 },
       ]);
-      expect(await db.select().from(itemHistory)).toMatchObject([
+      const history = await db
+        .select()
+        .from(itemHistory)
+        .orderBy(asc(itemHistory.quantity));
+      const choice = { itemId: "rare", questId, referenceId, chance: 10 };
+      expect(history).toMatchObject([
         {
           itemId: "ore",
           quantity: 1,
@@ -196,6 +212,12 @@ describeWithDatabase("updateRewards item stacks", () => {
           questId: expectedQuest,
           referenceId: referenceId ?? null,
         },
+        ...(referenceId
+          ? [
+              { ...choice, kind: "OFFER", quantity: 2, roll: 5 },
+              { ...choice, kind: "ROLL_MISS", quantity: 3, roll: 95 },
+            ]
+          : []),
       ]);
     },
   );

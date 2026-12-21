@@ -275,13 +275,28 @@ export const updateRewards = async (info: {
             return sources.size === 1 ? sources.values().next().value : undefined;
           },
         },
-      );
+      ).catch(async (error: unknown) => {
+        // Standalone offers and misses survive a failed grant. grantUserItems
+        // records any stack top-ups that already committed.
+        if (!inTransaction) {
+          const rolls = getItemHistory().filter(
+            ({ kind }) => kind === "OFFER" || kind === "ROLL_MISS",
+          );
+          if (rolls.length) await recordItemHistory(client, rolls);
+        }
+        throw error;
+      });
     }
+    const history = getItemHistory();
+    if (history.length) await recordItemHistory(client, history, inTransaction);
+  };
+
+  const getItemHistory = (): ItemHistoryEntry[] => {
     const tracked = new Set<string>();
     for (const catalog of [items, hunterItems, gatheringItems]) {
       for (const row of catalog ?? []) if (row.trackHistory) tracked.add(row.id);
     }
-    if (!tracked.size && !info.consumptionHistory?.length) return;
+    if (!tracked.size && !info.consumptionHistory?.length) return [];
     const context = {
       userId: user.userId,
       questId: info.questId,
@@ -312,7 +327,7 @@ export const updateRewards = async (info: {
           history.push({ ...context, itemId, quantity, kind: "REWARD" });
       }
     }
-    if (history.length) await recordItemHistory(client, history, inTransaction);
+    return history;
   };
 
   // Fold the herbs-gathered tracker into this single questData write (avoids a second UPDATE in
