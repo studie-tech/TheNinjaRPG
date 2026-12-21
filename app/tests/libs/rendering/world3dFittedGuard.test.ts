@@ -14,6 +14,31 @@ import {
 } from "@/libs/rendering/world3d/foxEquipment";
 import type { SpriteAppearance } from "@/validators/characterSprites";
 
+it("keeps a single right katana on the short-haired shirt guard before the draw", () => {
+  const katana = { socket: "RightStow", profile: "katana", color: "black" } as const;
+  const look = {
+    body: "female",
+    hair: { profile: "hair-short", color: "black" },
+    parts: ["shirt", "pants", "sandals"],
+    attachments: [katana],
+  } as const;
+  expect(fitsCombatOutfit(look)).toBe(true);
+  expect(fitsCombatOutfit(look, "drawn")).toBe(true);
+  expect(fitsCombatOutfit(look, "throw")).toBe(false);
+  expect(
+    fitsCombatOutfit({ ...look, hair: { profile: "hair-long", color: "black" } }),
+  ).toBe(false);
+  expect(fitsCombatOutfit({ ...look, parts: [...look.parts, "armarmour"] })).toBe(
+    false,
+  );
+  expect(
+    fitsCombatOutfit({
+      ...look,
+      attachments: [katana, { ...katana, socket: "LeftStow" }],
+    }),
+  ).toBe(false);
+});
+
 it("requires a complete watch kit and one right-hand spear through the fall", () => {
   const look = {
     body: "male",
