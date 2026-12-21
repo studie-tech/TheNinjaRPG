@@ -165,17 +165,18 @@ const socketLanding = {
 /** Sample from the mount so replay seeks and detail changes use the same release. */
 export const bindSocketFall = (
   mesh: Mesh,
-  gear: keyof typeof socketLanding,
+  gear: keyof typeof socketLanding | "femaleFan",
   height: number,
 ) => {
-  const { release, land, x, z, yaw } = socketLanding[gear];
+  const landingKey = gear === "femaleFan" ? "femaleFrame" : gear;
+  const { release, land, x, z, yaw } = socketLanding[landingKey];
   const rest = mesh.position.clone();
   const mount = mesh.quaternion.clone();
   const toSocket = new Matrix4();
   const target = new Vector3();
   const turn = new Quaternion();
   // Back frames rest on their broad outer face, leaving the mount on top.
-  const frame = gear === "maleFrame" || gear === "femaleFrame";
+  const frame = landingKey === "maleFrame" || landingKey === "femaleFrame";
   const ground = new Quaternion().setFromEuler(
     new Euler(
       gear === "femaleStaff" ? 0 : frame ? -Math.PI / 2 : Math.PI / 2,
@@ -204,6 +205,8 @@ export const bindSocketFall = (
     const lift = frame ? 0.285 * (1 - progress) : 0;
     target.set(x / height, floor + clearance + lift, z / height).applyMatrix4(toSocket);
     mesh.position.lerp(target, progress);
+    // Slip the pin up out of the hanging locks before the fan turns over.
+    if (gear === "femaleFan") mesh.position.y += 0.3 * progress * (1 - progress);
     if (gear === "malePack") {
       // Slip below the leading arm before rolling sideways.
       const clear = progress * (1 - progress) * (1 - progress);
