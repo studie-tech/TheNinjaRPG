@@ -1194,6 +1194,21 @@ it("requires the headwear and equipment matched to each unarmed guard", () => {
     {
       body: "male",
       parts: [
+        "panelled-field-trousers",
+        "shoes-9c8907d1e0",
+        "leather-work-apron",
+        "armarmour",
+        "field-shoulder-guards",
+        "gloves",
+      ],
+      attachments: [
+        { socket: "Head", profile: "beard-full", color: "gray", secondary: "black" },
+      ],
+      hair: { profile: "hair-short", color: "black" },
+    },
+    {
+      body: "male",
+      parts: [
         "loose-training-trousers",
         "boots",
         "sleeved-segmented-cuirass",

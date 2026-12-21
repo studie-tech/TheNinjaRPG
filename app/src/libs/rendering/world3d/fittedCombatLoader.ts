@@ -604,6 +604,7 @@ export const wearsGuardArmour = (
     ? parts.includes("ragged-serpent-cloak") ||
       parts.includes("linen-wrappings") ||
       (parts.includes("left-lapped-pauldron") && parts.includes("scarf")) ||
+      (parts.includes("leather-work-apron") && parts.includes("shoes-9c8907d1e0")) ||
       !!attachments?.some(({ profile }) => profile === "archer-quiver") ||
       (parts.includes("plate") &&
         !!attachments?.some(({ profile }) => profile === "relay-helm"))

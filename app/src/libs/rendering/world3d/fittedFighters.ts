@@ -147,6 +147,18 @@ for (const group of targetOutfits.measured)
 const guardOpponent = (user: ReturnedUserState) =>
   user.isAi && user.isOriginal && !user.hidden && !user.isMasked && !user.fledBattle;
 
+// A shared portrait carries no wardrobe information. Only a complete NPC outfit
+// captured at battle start can establish this unarmed guard.
+const capturedApron =
+  "male|body:body|head:head-hard|hair:hair-short|beard:beard-full|legs:panelled-field-trousers|feet:shoes-9c8907d1e0|CHEST:leather-work-apron|SHOULDERS:field-shoulder-guards|ARMS:armarmour|HAND:gloves";
+const wornUniform = (appearance: SpriteAppearance) =>
+  [
+    appearance.body,
+    ...appearance.layers.map(
+      ({ slot, profile, mirror }) => `${slot}:${profile}${mirror ? "*" : ""}`,
+    ),
+  ].join("|");
+
 // The guard can move when a single grip or shoulder changes. Dyes have no
 // geometry, so compare only the ordered meshes against the registered outfit.
 const registeredGuard = (user: ReturnedUserState, appearance: SpriteAppearance) => {
@@ -210,6 +222,7 @@ const longReachUniforms = new Set([
 // use their own guard silhouette and reach from the opening snapshot.
 const freeHandUniforms = new Set([
   "male|body:shadow-body|head:shadow-head|legs:loose-training-trousers|feet:boots|HAND:gloves|HEAD:conical-travel-hat|FACE:mask|CHEST:sleeved-segmented-cuirass|SASH:ragged-guard-sash|NECKLACE:scarf|FOREARMS:wrapped-forearm-plates|SHINS:bound-shin-guards|EYES:glowing-eyes|SCARF:long-field-scarf|SHOULDERS:left-lapped-pauldron|HAND_2:seal-card-fan*",
+  capturedApron,
   "male|body:shadow-body|head:shadow-head|legs:loose-training-trousers|feet:boots|HAND:gloves|HEAD:hood|FACE:mask|CHEST:sleeved-segmented-cuirass|SASH:ragged-guard-sash|NECKLACE:scarf|FOREARMS:wrapped-forearm-plates|SHINS:bound-shin-guards|EYES:glowing-eyes|SCARF:long-field-scarf|SHOULDERS:left-lapped-pauldron",
   "female|body:body|head:head-soft|legs:pants|CHEST:open-travel-kimono|HEAD:thread-doll-mask|WAIST:thread-streamers",
   "male|body:body|head:linen-visage|CHEST:linen-wrappings",
@@ -574,7 +587,14 @@ const encounterGuard = (guard: ReturnedUserState | undefined) => {
   )
     return;
   const appearance = resolveWorldActorAppearance(guard);
-  return appearance && registeredGuard(guard, appearance);
+  if (!appearance) return;
+  if (
+    guard.spriteAppearance?.npcOutfit &&
+    !resolveNpcOutfit(guard) &&
+    wornUniform(appearance) === capturedApron
+  )
+    return capturedApron;
+  return registeredGuard(guard, appearance);
 };
 
 type PrimaryBlade = NonNullable<ReturnType<typeof primaryBlade>>;

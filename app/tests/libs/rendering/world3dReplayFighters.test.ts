@@ -1,4 +1,5 @@
 import { expect, it } from "bun:test";
+import { IMG_AVATAR_DEFAULT } from "@/drizzle/constants";
 import { resolveSpriteAppearance } from "@/libs/characterSprites/appearance";
 import type { ReturnedBattle, ReturnedUserState } from "@/libs/combat/types";
 import { resolveNpcOutfit } from "@/libs/rendering/world3d/actorAppearance";
@@ -3196,5 +3197,75 @@ it("casts the whip with the battle grip and keeps the coil for travel", () => {
       frame(actor, { ...guard, curHealth: guard.curHealth - 1 }),
     ]);
     expect(replay.get(actor.userId)?.cues.has("slash")).toBe(true);
+  }
+});
+
+it("requires the captured apron uniform when the portrait is shared", () => {
+  const uniform: SpriteAppearance = {
+    version: 1,
+    body: "male",
+    layers: [
+      { slot: "body", profile: "body", color: "light" },
+      { slot: "head", profile: "head-hard", color: "light", eyes: "blue" },
+      { slot: "hair", profile: "hair-short", color: "gray" },
+      { slot: "beard", profile: "beard-full", color: "gray" },
+      { slot: "legs", profile: "panelled-field-trousers", color: "black" },
+      { slot: "feet", profile: "shoes-9c8907d1e0", color: "black" },
+      { slot: "CHEST", profile: "leather-work-apron", color: "black" },
+      { slot: "SHOULDERS", profile: "field-shoulder-guards", color: "silver" },
+      { slot: "ARMS", profile: "armarmour", color: "silver" },
+      { slot: "HAND", profile: "gloves", color: "black" },
+    ],
+    npcOutfit: true,
+  };
+  const player = makeBattleUser("player", {
+    latitude: 0,
+    longitude: 1,
+    direction: "left",
+    spriteAppearance: appearance,
+  });
+  const guard = makeBattleUser("guard", {
+    avatar: IMG_AVATAR_DEFAULT,
+    isAi: true,
+    isOriginal: true,
+    latitude: 0,
+    longitude: 0,
+    direction: "right",
+    spriteAppearance: uniform,
+  });
+  const opener = frame(player, guard);
+  const plan = liveFighterActions(guard, opener.usersState)!;
+  expect(plan?.cues).toEqual(new Set(["punch", "die", "block", "spellcast"]));
+  const counter = { ...guard, spriteAction: cue("punch") };
+  expect(supportsLiveFighter(counter, plan)).toBe(true);
+  expect(
+    replayFighterActions([
+      opener,
+      frame(player, counter),
+      frame(player, { ...guard, curHealth: 0 }),
+    ]).get(guard.userId)?.cues,
+  ).toEqual(new Set(["punch", "die"]));
+  const changes: Partial<ReturnedUserState>[] = [
+    { spriteAppearance: undefined },
+    { spriteAppearance: { ...uniform, npcOutfit: undefined } },
+    { spriteAppearance: { ...uniform, layers: uniform.layers.slice(0, -1) } },
+    {
+      spriteAppearance: {
+        ...uniform,
+        layers: uniform.layers.map((x) =>
+          x.slot === "ARMS" ? { ...x, mirror: true } : x,
+        ),
+      },
+    },
+    { isSummon: true },
+    { risesAgain: true },
+    { isOriginal: false },
+    { isMasked: true },
+    { avatar: "https://ui0arpl8sm.ufs.sh/f/NZKVM_yx5ZHfXSRvzYvX4.webp" },
+  ];
+  for (const change of changes) {
+    const other = { ...guard, ...change };
+    expect(supportsLiveFighter(other, plan)).toBe(false);
+    expect(replayFighterActions([frame(player, other)]).has(guard.userId)).toBe(false);
   }
 });
