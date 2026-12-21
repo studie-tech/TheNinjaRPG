@@ -182,12 +182,12 @@ export const Objective: React.FC<ObjectiveProps> = (props) => {
 
   const isCompact = props.compact && done && !hasRewardWaiting && !canRetryBattle;
   const completionIndicator = failedDefense ? (
-    <span className="text-destructive inline-flex items-center gap-1 text-sm font-semibold">
+    <span className="inline-flex items-center gap-1 text-sm font-semibold text-red-700 dark:text-red-300">
       <CircleX className="size-4 shrink-0" aria-hidden="true" />
       Defense failed
     </span>
   ) : defense && !isCompact ? (
-    <span className="inline-flex items-center gap-1 text-sm font-semibold text-green-700 dark:text-green-400">
+    <span className="inline-flex items-center gap-1 text-sm font-semibold text-green-800 dark:text-green-400">
       <Check className="size-5 shrink-0" aria-label="Done" />
       Defense successful
     </span>
@@ -308,7 +308,7 @@ export const Objective: React.FC<ObjectiveProps> = (props) => {
             <div className="pt-1 pr-3 text-sm">
               {done && indicatorIcons}
               <p>
-                Keep every ally alive.{" "}
+                Keep every protected ally alive.{" "}
                 {defense.opponentAIs?.length > 1
                   ? `Defeat ${defense.opponentAIs.length} waves`
                   : "Defeat all attackers"}

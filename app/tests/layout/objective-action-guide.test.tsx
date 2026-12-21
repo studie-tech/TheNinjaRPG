@@ -86,7 +86,7 @@ describe("objective action guide", () => {
       />
     );
     const view = render(card(false));
-    const goal = "Keep every ally alive. Defeat 2 waves or survive 1 round.";
+    const goal = "Keep every protected ally alive. Defeat 2 waves or survive 1 round.";
     expect(view.getByText(goal)).toBeTruthy();
     expect(view.queryByText("Defense successful")).toBeNull();
     for (const target of [undefined, 1]) {
@@ -130,9 +130,9 @@ describe("objective action guide", () => {
         />,
       );
       expect(view.getByText("Defense failed")).toBeTruthy();
-      expect(!!view.queryByText("Keep every ally alive. Defeat all attackers.")).toBe(
-        !compact,
-      );
+      expect(
+        !!view.queryByText("Keep every protected ally alive. Defeat all attackers."),
+      ).toBe(!compact);
       expect(view.queryByLabelText("Done")).toBeNull();
       expect(view.container.querySelector(".lucide-gift")).toBeNull();
       expect(view.queryByRole("button")).toBeNull();
