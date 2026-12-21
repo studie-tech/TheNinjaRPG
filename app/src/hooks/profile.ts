@@ -90,16 +90,19 @@ export const useUserEditForm = (
   const saveFeedback = useMutationFeedback();
   // Mutation for updating the user
   const { mutate: updateUser, isPending: l4 } = api.profile.updateUser.useMutation({
-    onSuccess: (data, submitted) => {
+    onSuccess: async (data, submitted) => {
       saveFeedback.report(data, data.skippedItemRemovals ? undefined : "Saved");
       // A quantity change can leave the refetched item IDs identical. Clear the
       // stale selection so an unrelated save cannot repeat the skipped deletion.
       if (data.success) form.reset(data.skippedItemRemovals ? user : form.getValues());
-      if (data.skippedItemRemovals) {
-        void utils.item.getPublicUserItems.invalidate({ userId: submitted.id });
-      }
-      void utils.profile.getPublicUser.invalidate();
-      void utils.jutsu.getPublicUserJutsus.invalidate();
+      // Keep Save pending until staff can review the confirmed inventory.
+      await Promise.all([
+        utils.profile.getPublicUser.invalidate(),
+        utils.jutsu.getPublicUserJutsus.invalidate(),
+        data.skippedItemRemovals
+          ? utils.item.getPublicUserItems.invalidate({ userId: submitted.id })
+          : undefined,
+      ]);
     },
   });
 
@@ -107,7 +110,11 @@ export const useUserEditForm = (
   const handleUserSubmit = form.handleSubmit((data) => {
     const diff = calculateContentDiff(user, data);
     if (diff.length > 0) {
-      updateUser({ id: userId, data: data });
+      // Omission preserves concurrent grants even if the profile refresh failed.
+      // An explicit change to [] still requests removal of the reviewed items.
+      if (!calculateContentDiff(user.items ?? [], data.items ?? []).length)
+        delete data.items;
+      updateUser({ id: userId, data });
     } else {
       saveFeedback.report({ success: true, message: "No unsaved changes" });
       form.reset(form.getValues());
@@ -193,6 +200,7 @@ export const useUserEditForm = (
 
   return {
     saveFeedback: saveFeedback.feedback,
+    isSaving: l4,
     user,
     loading,
     form,
