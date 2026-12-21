@@ -46,14 +46,15 @@ const shoalKits = new Set([
   kit("RightStow:wayfinder-compass-spike-kit"),
   kit("RightStow:oathkeeper-lantern-kit"),
 ]);
+const inspectionKit = kit(
+  "Spine2:long-field-scarf",
+  "Spine2:industrial-tank-pack",
+  "RightStow:inspection-canister",
+  "LeftStow:ampoule-toolcase",
+  "Spine2:prism-gauge",
+);
 const tankKits = new Set([
-  kit(
-    "Spine2:long-field-scarf",
-    "Spine2:industrial-tank-pack",
-    "RightStow:inspection-canister",
-    "LeftStow:ampoule-toolcase",
-    "Spine2:prism-gauge",
-  ),
+  inspectionKit,
   kit(
     "Spine2:long-field-scarf",
     "Spine2:industrial-tank-pack",
@@ -1313,6 +1314,51 @@ const fieldGuards: [string, CarrierFit][] = [
     "headwear-1937fffde3",
     "mask",
   ]),
+  [
+    kit(),
+    {
+      body: "female",
+      parts: [
+        "loose-field-trousers",
+        "boots",
+        "long-sleeved-field-coat",
+        "belt-double",
+        "neck-wrap",
+        "crosswind-stole",
+        "fingerless-gloves",
+      ],
+      hair: "hair-bob",
+      head: [],
+    },
+  ],
+  fieldGuard(
+    [
+      "loose-field-trousers",
+      "boots",
+      "long-sleeved-field-coat",
+      "armarmour",
+      "ragged-guard-sash",
+      "fingerless-gloves",
+    ],
+    "hair-short",
+    ["headband-tied", "mask"],
+    inspectionKit,
+  ),
+  [
+    kit(),
+    {
+      body: "female",
+      parts: [
+        "loose-training-trousers",
+        "pleiades-robe",
+        "sash",
+        "boots",
+        "plain-travel-cloak",
+      ],
+      hair: "hair-wavy",
+      head: [],
+    },
+  ],
   [kit("RightStow:wayfinder-compass-spike-kit"), shoalGuard],
   [kit("RightStow:oathkeeper-lantern-kit"), shoalGuard],
   [

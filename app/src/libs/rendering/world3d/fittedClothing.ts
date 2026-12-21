@@ -645,6 +645,13 @@ const fitClothing = (
         if (x < 0) pos.setZ(i, z + Math.max(0, -z - 0.023) * 0.325);
       }
     // Gather the mantle below the shoulder as the forearm swings back.
+    // Draw the loose stole inside the wrist as the guard rolls.
+    const stole = layerRanges["crosswind-stole"];
+    if (stole)
+      for (let i = stole.start; i < stole.start + stole.count; i++) {
+        const x = pos.getX(i);
+        if (x > 0.1) pos.setX(i, x - (x - 0.1) * 0.37);
+      }
     const mantle = layerRanges["wind-mantle"];
     if (mantle)
       for (let i = mantle.start; i < mantle.start + mantle.count; i++) {
@@ -662,6 +669,8 @@ const fitClothing = (
       "field-sash-pouch",
       "long-sleeved-field-wrap",
       "edged-field-coat",
+      "long-sleeved-field-coat",
+      "pleiades-robe",
       "water-wrap-tunic",
       "wind-robe",
     ] as const) {
@@ -680,6 +689,8 @@ const fitClothing = (
             (id === "edged-field-coat" ||
               id === "long-sleeved-field-wrap" ||
               id === "court-tailcoat" ||
+              id === "long-sleeved-field-coat" ||
+              id === "pleiades-robe" ||
               id === "water-wrap-tunic" ||
               id === "wind-robe")
           )
@@ -968,6 +979,7 @@ export const bindFittedDrape = (
   baseCount: number,
   skirt?: LayerRange,
   layeredSash = false,
+  highStole = false,
 ) => {
   const { geometry: source } = skin;
   // The merged surface belongs to all wearers. Keep the same vertex order
@@ -975,12 +987,15 @@ export const bindFittedDrape = (
   const geometry = cloneSilhouetteGarments(source, baseCount, cloak);
   neutralCloaks.set(geometry, source);
   skin.geometry = geometry;
-  const cape = cloak && bindCape(skin, source, cloak);
+  const cape = cloak && !highStole ? bindCape(skin, source, cloak) : undefined;
+  // The high stole follows several neck joints, so project its edge like a skirt.
+  const stole = cloak && highStole ? bindSkirt(skin, source, cloak, true) : undefined;
   const hem = skirt && bindSkirt(skin, source, skirt, layeredSash);
   return {
     dispose: () => geometry.dispose(),
     sample: (hurt: boolean, floor?: number, gather = 0) => {
       cape?.(hurt, floor);
+      stole?.(floor, 0);
       // The inner sash settles on top of the cloak folds.
       hem?.(floor !== undefined && layeredSash ? floor + 0.018 : floor, gather);
     },

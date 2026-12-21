@@ -74,6 +74,7 @@ import {
   bindCombatSheath,
   bindFieldScarf,
   bindFoxTail,
+  bindPackFall,
   bindSocketFall,
   type StowMotion,
 } from "@/libs/rendering/world3d/fittedStow";
@@ -411,13 +412,13 @@ const loadFittedLook = async (
     const watch =
       drawn?.profile === "streamered-leaf-spear" ||
       drawn?.profile === "ice-katana" ||
+      (stowedGear && slots.some(isFieldGuardCoat)) ||
       (body === "male" &&
-        ((stowedGear && slots.some(isFieldGuardCoat)) ||
-          (!!combatHeight &&
-            !!drawn &&
-            !patrol &&
-            !crowdWeapon &&
-            slots.some(isBladeUniform))));
+        !!combatHeight &&
+        !!drawn &&
+        !patrol &&
+        !crowdWeapon &&
+        slots.some(isBladeUniform));
     const fieldScarf =
       drawn?.profile === "ice-cleaver" ||
       (watch && attachments?.some(({ profile }) => profile === "long-field-scarf"));
@@ -467,7 +468,10 @@ const loadFittedLook = async (
           (socketItem.profile === "long-field-scarf" && (carrier || mantle)),
         carrier,
       });
+      // Centre the gauge between the raised wrists and seat the scarf inside the cuff.
+      if (watch && socketItem.profile === "prism-gauge") item.mesh.position.x -= 0.004;
       if (fieldScarf && socketItem.profile === "long-field-scarf") {
+        if (watch && carrier && detail === "distant") item.mesh.position.y -= 0.007;
         // Swing away from the back panels and leave the collar pinned to the neck.
         if (
           drawn?.profile === "katana" ||
@@ -924,6 +928,22 @@ const loadFittedLook = async (
       if (item.socket !== "Ground" && !skin.skeleton.getBoneByName(item.socket))
         throw new Error("Missing equipment socket");
     }
+    if (watch && combatHeight && carrier) {
+      const pack = carried.find(({ profile }) => profile === "industrial-tank-pack");
+      if (pack)
+        releases.push(
+          bindPackFall(
+            pack.mesh,
+            carried
+              .filter(
+                ({ profile }) =>
+                  profile === "inspection-canister" || profile === "ampoule-toolcase",
+              )
+              .map(({ mesh }) => mesh),
+            combatHeight,
+          ),
+        );
+    }
     outfit = acquireFittedClothing(
       skin,
       layers,
@@ -962,6 +982,7 @@ const loadFittedLook = async (
     if (animations.some(({ name }) => name === "Die")) {
       const support: Record<string, number[]> = contacts[body][detail];
       fallSamples.push(...(support.body ?? []));
+      if (watch && body === "female") fallSamples.push(...(support.coatBack ?? []));
       for (const part of slots) {
         if (part === "skirt" && !beltDagger) continue;
         // The flexible sash settles over the cape. Only rigid layers can
@@ -1083,7 +1104,10 @@ export const createFittedLook = async (
     const layer = look.patrol
       ? (ranges["hooded-cloak"] ?? ranges.cloak)
       : visible.stowedGear
-        ? (ranges["hooded-cloak"] ?? ranges["wind-mantle"])
+        ? (ranges["hooded-cloak"] ??
+          ranges["wind-mantle"] ??
+          ranges["crosswind-stole"] ??
+          ranges["plain-travel-cloak"])
         : visible.watch
           ? ranges["ragged-serpent-cloak"]
           : crowdCloak();
@@ -1095,6 +1119,8 @@ export const createFittedLook = async (
         ? ranges.robe
         : visible.watch
           ? (ranges["tidebound-travel-coat"] ??
+            ranges["long-sleeved-field-coat"] ??
+            ranges["pleiades-robe"] ??
             ranges["wind-robe"] ??
             ranges["court-tailcoat"] ??
             ranges["edged-field-coat"] ??
@@ -1106,6 +1132,7 @@ export const createFittedLook = async (
         (look.patrol ||
           look.body === "male" ||
           visible.narrowCloak ||
+          visible.watch ||
           look.crowdWeapon === "Staff"))
         ? bindFittedDrape(
             skin,
@@ -1113,6 +1140,7 @@ export const createFittedLook = async (
             visible.skin.geometry.getAttribute("position").count,
             sash ?? skirt,
             !!sash,
+            !!ranges["crosswind-stole"],
           )
         : undefined;
     samples.length = 0;
@@ -1245,8 +1273,9 @@ export const createFittedLook = async (
         }
         // Keep the pleat gathered after the wrists pass while the knees remain apart.
         const gather =
-          visible.robeVolley && contact === "fall"
-            ? MathUtils.smoothstep(phase ?? 0, 0.3, 0.385)
+          (visible.robeVolley || (look.body === "female" && visible.watch)) &&
+          contact === "fall"
+            ? (visible.watch ? 1.65 : 1) * MathUtils.smoothstep(phase ?? 0, 0.3, 0.385)
             : 0;
         cape?.sample(
           motion === "hurt",

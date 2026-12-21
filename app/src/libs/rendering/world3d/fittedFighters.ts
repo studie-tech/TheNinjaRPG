@@ -205,7 +205,15 @@ const longReachUniforms = new Set([
   "male|body:body|head:head-hard|feet:boots|CHEST:wind-robe|HEAD:headwear-1937fffde3|MASK:mask|BELT:sash|HAND:gloves|BACK:wind-mantle",
 ]);
 
+// The strapped gear and trailing panels have only been fitted for free-hand attacks.
+const jabUniforms = new Set([
+  "female|body:body|head:head-soft|legs:loose-field-trousers|feet:boots|hair:hair-bob|CHEST:long-sleeved-field-coat|NECK:neck-wrap|BELT:belt-double|HANDS:fingerless-gloves",
+  "male|body:body|head:head-hard|hair:hair-short|legs:loose-field-trousers|feet:boots|CHEST:long-sleeved-field-coat|HEAD:headband-tied|FACE:mask|SCARF:long-field-scarf|ARMS:armarmour|HAND:fingerless-gloves|SASH:ragged-guard-sash|BACK:industrial-tank-pack|HAND_1:inspection-canister|HAND_2:ampoule-toolcase*",
+  "female|body:body|head:head-soft|legs:loose-training-trousers|feet:boots|hair:hair-wavy|CHEST:robe|BACK:plain-travel-cloak|BELT:sash",
+]);
+
 const fitsFieldUniform = (signature: string, blade?: PrimaryBlade) =>
+  (!blade && jabUniforms.has(signature)) ||
   fieldUniforms.has(signature) ||
   (longReachUniforms.has(signature) &&
     (!blade || blade === "sword" || blade === "katana" || blade === "axe"));
@@ -229,6 +237,7 @@ const encounterUniforms = new Set([
   "male|body:body|head:head-soft|hair:hair-high-spikes|legs:loose-training-trousers|feet:boots|CHEST:sleeved-segmented-cuirass|FACE:smooth-face-mask|FOREARMS:armarmour|SASH:hanging-side-sash|HAND_1:katana",
   "male|body:body|head:head-soft|hair:hair-high-spikes|legs:field-wrap-trousers|feet:boots|CHEST:sleeved-segmented-cuirass|FACE:smooth-face-mask|SHOULDERS:left-lapped-pauldron|FOREARMS:armarmour|HAND:gloves|HAND_1:katana",
   "male|body:body|head:head-soft|hair:hair-topknot|legs:loose-training-trousers|feet:boots|CHEST:sleeved-segmented-cuirass|FACE:smooth-face-mask|FOREARMS:armarmour|HAND:gloves|SASH:hanging-side-sash|HAND_1:katana",
+  ...jabUniforms,
   ...fieldUniforms,
   ...longReachUniforms,
   "male|body:body|head:head-hard|hair:hairstyle-8ce97878bc|legs:pants|feet:sandals|CHEST:tunic-aad010a02b|NECKLACE:scarf|HAND:gloves|HEAD:headband|BELT:belt",

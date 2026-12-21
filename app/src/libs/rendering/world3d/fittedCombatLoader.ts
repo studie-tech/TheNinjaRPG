@@ -489,6 +489,8 @@ export const isFieldGuardCoat = (profile: string) =>
   profile === "court-coat" ||
   profile === "tunic-26461ceca3" ||
   profile === "wind-robe" ||
+  profile === "long-sleeved-field-coat" ||
+  profile === "pleiades-robe" ||
   profile === "court-tailcoat";
 
 // Costumes may supply trousers. Floor contacts require a fitted shoe.
@@ -979,9 +981,16 @@ export const loadFittedCombatMotion = async ({
       !hasCombatBase(appearance, carry !== "drawn") &&
       !(
         carry === "combat" &&
-        appearance.body === "male" &&
         appearance.layers.some(
-          ({ slot, profile }) => slot === "CHEST" && isFieldGuardCoat(profile),
+          ({ slot, profile }) =>
+            slot === "CHEST" &&
+            (appearance.body === "male"
+              ? isFieldGuardCoat(profile)
+              : profile === "long-sleeved-field-coat" ||
+                (profile === "robe" &&
+                  appearance.layers.some(
+                    ({ profile }) => profile === "plain-travel-cloak",
+                  ))),
         )
       ) &&
       !(carry === "drawn" && primaryBlade(appearance, "battle", true)))
