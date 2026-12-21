@@ -31,16 +31,35 @@ const outerPole = (main?: string, spare?: string) =>
   main === "trident" ||
   (main === "spear" && (spare === "fan" || spare === "sickle" || spare === "sword"));
 
-// Keep a long shaft or curved sheath outside its shorter partner even
-// without a projectile. The straight sword would cross the loose hair.
+// A single grip can trade shoulders to clear a braid or a loose lock.
+const shiftLoneGrip = (
+  body: SpriteAppearance["body"],
+  main?: string,
+  spare?: string,
+  hair?: string,
+) =>
+  (!main &&
+    spare === "dagger" &&
+    (body === "male" ? hair === "hairstyle-fc1d81d2e1" : hair === "hair-braid")) ||
+  (body === "male" &&
+    main === "bow" &&
+    !spare &&
+    (hair === "hairstyle-ebae4419ab" || hair === "hairstyle-d9e536d1a4"));
+
+// A long shaft or curved sheath needs the outside strap even without a throw.
 export const crossesGuardStraps = (
   body: SpriteAppearance["body"],
   items?: readonly FittedAttachment[],
+  hair?: string,
 ) => {
   const right = items?.find((item) => item.socket === "RightStow")?.profile;
-  if (right !== (body === "male" ? "spear" : "katana")) return false;
   const left = items?.find((item) => item.socket === "LeftStow")?.profile;
-  return body === "male" ? outerPole(right, left) : left === "sword";
+  return (
+    shiftLoneGrip(body, right, left, hair) ||
+    (body === "male"
+      ? right === "spear" && outerPole(right, left)
+      : right === "katana" && left === "sword")
+  );
 };
 
 // The female bow needs the right shoulder. The short hook clears its string
@@ -55,16 +74,7 @@ export const volleyStraps = (
 ): readonly FittedAttachment[] => {
   const main = items.find((item) => item.socket === "RightStow")?.profile;
   const spare = items.find((item) => item.socket === "LeftStow")?.profile;
-  // A low braid rests on the left strap. Carry a lone dagger on
-  // the other side, keeping its dye and leaving the throwing hand free.
-  const braid =
-    body === "male" ? hair === "hairstyle-fc1d81d2e1" : hair === "hair-braid";
-  const clearBraid = braid && !main && spare === "dagger";
-  const clearString =
-    (main === "spear" && spare === "bow" && hair === "hair-messy") ||
-    (main === "bow" &&
-      !spare &&
-      (hair === "hairstyle-ebae4419ab" || hair === "hairstyle-d9e536d1a4"));
+  const clearString = main === "spear" && spare === "bow" && hair === "hair-messy";
   // Keep the low bow limb opposite the tail as the dagger slips free.
   const tailBow =
     body === "female" &&
@@ -83,7 +93,7 @@ export const volleyStraps = (
                 (spare === "bow" &&
                   items.some(({ profile }) => profile === "crown"))))))
       : clearString || outerPole(main, spare);
-  if (!clearBraid && !swap && !tailBow) return items;
+  if (!swap && !tailBow && !shiftLoneGrip(body, main, spare, hair)) return items;
   return items.map((item) => {
     if (item.socket === "RightStow") return { ...item, socket: "LeftStow" };
     if (item.socket === "LeftStow") return { ...item, socket: "RightStow" };
@@ -112,6 +122,8 @@ export const shirtBeards = new Map<string, readonly string[]>([
   ],
   ["facial-hair-de1a02c754", ["hair-short"]],
   ["facial-hair-3e688d45cf", ["hair-messy"]],
+  ["facial-hair-e5f850fd49", ["hairstyle-1dc4737040", "hairstyle-ebae4419ab"]],
+  ["facial-hair-f471dfa0a1", ["hairstyle-d76aa40f87"]],
 ]);
 
 // A blade sweeps across the collar and face above the jab contact.

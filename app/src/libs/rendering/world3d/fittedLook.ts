@@ -859,7 +859,7 @@ const loadFittedLook = async (
               plate: slots.includes("plate"),
               longHair: choice?.profile === "hair-long",
               rakeBow:
-                throwMounts &&
+                stowedGear &&
                 body === "male" &&
                 choice?.profile === "hairstyle-d9e536d1a4",
             },
