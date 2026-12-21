@@ -317,6 +317,8 @@ type SlashWeapon = (typeof slashWeapons)[number];
 
 // Only the combat rig has the pole grip and scarf clearance for the guard.
 type DrawnWeapon =
+  | "trident"
+  | "flail"
   | Exclude<SlashWeapon, "sword" | "katana">
   | "streamered-leaf-spear"
   | EncounterWeapon
@@ -330,7 +332,9 @@ export const isFittedSlashWeapon = (
   | (Blade & { profile: "sword" | "katana" })
   | (StowedWeapon & { profile: DrawnWeapon }) =>
   weapon.socket !== "ReplicaStow" &&
-  (weapon.profile === "streamered-leaf-spear" ||
+  (((weapon.socket === "RightHand" || weapon.socket === "RightStow") &&
+    (weapon.profile === "trident" || weapon.profile === "flail")) ||
+    weapon.profile === "streamered-leaf-spear" ||
     (isEncounterWeapon(weapon.profile) &&
       (weapon.socket === "Spine2" ||
         weapon.socket === "RightStow" ||
@@ -368,7 +372,11 @@ type StowedWeapon = (
       socket: "LeftForeArm" | "RightForeArm";
     }
   | { profile: "bow" | "sickle"; socket: "ReplicaStow" }
-  | { profile: keyof typeof weaponDyes; socket: "RightStow" | "LeftStow" }
+  | {
+      profile: keyof typeof weaponDyes;
+      socket: "RightStow" | "LeftStow";
+      mainHand?: true;
+    }
 ) & { color: string; secondary: string; grip: string; trim?: string };
 
 const carriers = {
@@ -740,6 +748,10 @@ export const wornFittedAttachments = (
             : ({ profile, socket: stow } as const);
       chosen.set(mount.socket, {
         ...mount,
+        // A belt knife can move the main saber to the opposite shoulder.
+        ...(profile === "saber" && layer.slot === "HAND_1"
+          ? { mainHand: true as const }
+          : {}),
         color: dye(paint?.[primary[0]], dye(layer.color, primary[1])),
         secondary: accent ? dye(paint?.[accent[0]], accent[1]) : "gray",
         grip: handle ? dye(paint?.[handle[0]], handle[1]) : "gray",
@@ -1513,7 +1525,13 @@ export const bindCastGrip = (
   } else if (horned && weapon === "paired-daggers") {
     yaw = -21;
     roll = 12;
-  } else if (horned && (weapon === "katana" || weapon === "sword")) {
+  } else if (
+    horned &&
+    (weapon === "katana" ||
+      weapon === "sword" ||
+      weapon === "trident" ||
+      weapon === "flail")
+  ) {
     roll = -13;
   } else return;
   const rest = mesh.quaternion.clone();
@@ -1521,6 +1539,10 @@ export const bindCastGrip = (
     new Euler(0, MathUtils.degToRad(yaw), MathUtils.degToRad(roll)),
   );
   turn.premultiply(rest);
+  // The trident origin is on the shaft, 218 mm from the palm.
+  const centre =
+    weapon === "trident" ? new Vector3(0.218 * mesh.scale.x, 0, 0) : undefined;
+  const pivot = centre?.clone().applyQuaternion(rest).add(mesh.position);
   let turned = false;
   return (phase: number, motion?: CharacterAnimationName) => {
     const weight =
@@ -1529,6 +1551,8 @@ export const bindCastGrip = (
           (1 - MathUtils.smoothstep(phase, 0.33, 0.45))
         : 0;
     if (weight || turned) mesh.quaternion.slerpQuaternions(rest, turn, weight);
+    if (centre && pivot && (weight || turned))
+      mesh.position.copy(centre).applyQuaternion(mesh.quaternion).negate().add(pivot);
     turned = weight > 0;
   };
 };

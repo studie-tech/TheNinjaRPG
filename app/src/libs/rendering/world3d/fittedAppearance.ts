@@ -342,6 +342,15 @@ const carriedBlade = (
   items: readonly FittedAttachment[],
   clip: keyof typeof bladeProfiles,
 ) => {
+  if (clip === "Slash") {
+    const saber = items.find(
+      (p) =>
+        (p.socket === "LeftStow" || p.socket === "RightStow") &&
+        p.profile === "saber" &&
+        p.mainHand,
+    );
+    if (saber) return saber;
+  }
   for (const profile of bladeProfiles[clip]) {
     const match =
       items.find((item) => item.profile === profile && item.socket === "RightStow") ??

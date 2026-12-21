@@ -90,7 +90,7 @@ import {
   type StowMotion,
 } from "@/libs/rendering/world3d/fittedStow";
 import { turnThrowSheath } from "@/libs/rendering/world3d/fittedThrow";
-import { bindWhip } from "@/libs/rendering/world3d/fittedWhip";
+import { bindFlail, bindWhip } from "@/libs/rendering/world3d/fittedWhip";
 import { foxTails, longFoxEars } from "@/libs/rendering/world3d/foxEquipment";
 import {
   acquireModelMedia,
@@ -477,7 +477,7 @@ const loadFittedLook = async (
         : drawn?.profile === "paired-daggers" || drawn?.profile === "dagger"
           ? "Thrust"
           : undefined;
-    let whip: ReturnType<typeof bindWhip> | undefined;
+    let flexibleWeapon: ReturnType<typeof bindWhip | typeof bindFlail> | undefined;
     const stowedGear = !!combatHeight && !drawn;
     const beltDagger = !!dagger && stowedGear && throwMounts;
     const cinchSash =
@@ -688,7 +688,7 @@ const loadFittedLook = async (
         if (drawn.profile === "whip") {
           item.mesh.translateY(0.0092);
           item.mesh.translateX(-0.006);
-          whip = bindWhip(item.mesh);
+          flexibleWeapon = bindWhip(item.mesh);
         } else if (drawn.profile === "axe") {
           item.mesh.rotateX(body === "male" ? Math.PI / 3 : Math.PI / 4);
           item.mesh.translateX(-0.028);
@@ -699,6 +699,7 @@ const loadFittedLook = async (
           item.mesh.rotateY(0.27);
           item.mesh.translateX(0.022);
         } else {
+          if (drawn.profile === "flail") flexibleWeapon = bindFlail(item.mesh);
           item.animate = bindCastGrip(
             item.mesh,
             body,
@@ -733,7 +734,7 @@ const loadFittedLook = async (
         item.mesh.rotateY((8 * Math.PI) / 180);
       }
       if (
-        dagger &&
+        (dagger || drawn?.profile === "trident") &&
         socketItem.socket === "WaistStow" &&
         socketItem.profile === "dagger"
       ) {
@@ -1001,7 +1002,8 @@ const loadFittedLook = async (
           (drawn &&
             socketItem.socket === "LeftStow" &&
             (isLongCarry(socketItem.profile) || isVolleyPole(socketItem.profile))) ||
-          (throwMounts && socketItem.profile === "flail") ||
+          ((throwMounts || drawn?.profile === "flail") &&
+            socketItem.profile === "flail") ||
           (stowedGear &&
             (isLongCarry(socketItem.profile) ||
               (throwMounts &&
@@ -1325,7 +1327,7 @@ const loadFittedLook = async (
       robeVolley,
       cloakBlades,
       beltDagger,
-      whip,
+      flexibleWeapon,
       grip: drawn?.profile,
       fallSamples,
       releases,
@@ -1544,8 +1546,8 @@ export const createFittedLook = async (
   return {
     scene,
     skeleton: skin.skeleton,
-    get whip() {
-      return visible.whip;
+    get flexibleWeapon() {
+      return visible.flexibleWeapon;
     },
     get drape() {
       const range = crowdCloak();

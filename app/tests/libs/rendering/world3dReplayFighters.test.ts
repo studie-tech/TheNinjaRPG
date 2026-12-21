@@ -3180,25 +3180,32 @@ it.each(["shuriken", "weapon-c8b41947d7"])(
   },
 );
 
-it("casts the whip with the battle grip and keeps the coil for travel", () => {
-  const { guard, wield } = bladeDuel();
-  const whip = wield("whip");
-  for (const body of ["male", "female"] as const) {
-    const outfit = { ...whip.spriteAppearance!, body };
-    const actor = { ...whip, spriteAppearance: outfit };
-    expect(primaryBlade(outfit, "battle")).toBe("whip");
-    expect(primaryBlade(outfit, "ambush")).toBeUndefined();
-    const plan = liveFighterActions(actor, [actor, guard]);
-    expect(plan?.cues).toEqual(new Set(["slash", "hurt", "die", "spellcast"]));
-    expect(plan?.bladeTargets?.has(guard.userId)).toBe(true);
-    const ready = { ...actor, spriteAction: undefined };
-    const replay = replayFighterActions([
-      frame(ready, guard),
-      frame(actor, { ...guard, curHealth: guard.curHealth - 1 }),
-    ]);
-    expect(replay.get(actor.userId)?.cues.has("slash")).toBe(true);
-  }
-});
+it.each(["whip", "saber", "flail", "trident", "club", "hachiwara"])(
+  "uses the %s grip in live and replay combat",
+  (profile) => {
+    const { guard, wield } = bladeDuel();
+    const wielder = wield(profile);
+    for (const body of ["male", "female"] as const) {
+      const outfit = { ...wielder.spriteAppearance!, body };
+      const actor = { ...wielder, spriteAppearance: outfit };
+      if (body === "female" && (profile === "trident" || profile === "club")) {
+        expect(primaryBlade(outfit, "battle")).toBeUndefined();
+        continue;
+      }
+      expect(primaryBlade(outfit, "battle")).toBe(profile);
+      expect(primaryBlade(outfit, "ambush")).toBeUndefined();
+      const plan = liveFighterActions(actor, [actor, guard]);
+      expect(plan?.cues).toEqual(new Set(["slash", "hurt", "die", "spellcast"]));
+      expect(plan?.bladeTargets?.has(guard.userId)).toBe(true);
+      const ready = { ...actor, spriteAction: undefined };
+      const replay = replayFighterActions([
+        frame(ready, guard),
+        frame(actor, { ...guard, curHealth: guard.curHealth - 1 }),
+      ]);
+      expect(replay.get(actor.userId)?.cues.has("slash")).toBe(true);
+    }
+  },
+);
 
 it("requires the captured apron uniform when the portrait is shared", () => {
   const uniform: SpriteAppearance = {

@@ -35,7 +35,9 @@ import {
   isBladeUniform,
   isEncounterWeapon,
   isGuardRobe,
+  isOutsideSwing,
   isPlateGuard,
+  type OutsideSwing,
 } from "@/libs/rendering/world3d/fittedCombatLoader";
 import falls from "@/libs/rendering/world3d/fittedFalls.json";
 import spacing from "@/libs/rendering/world3d/fittedGuardSpacing.json";
@@ -84,6 +86,7 @@ export const createFittedCombatMotion = async ({
   // Keep the tip outside the thigh and the loose side panel on impact.
   const upright =
     (blade?.profile === "axe" && !look.crowdWeapon) ||
+    isOutsideSwing(blade?.profile) ||
     blade?.profile === "spear" ||
     blade?.profile === "fan" ||
     blade?.profile === "sickle" ||
@@ -226,7 +229,7 @@ export const createFittedCombatMotion = async ({
         blade.clip,
         blade.name,
         "RightHand",
-        () => fitted.whip?.gripIndices,
+        () => fitted.flexibleWeapon?.gripIndices,
       );
       const left =
         blade.profile === "paired-daggers"
@@ -433,7 +436,7 @@ export const createFittedCombatMotion = async ({
         placeStar?.(starTime, equipped);
         fitted.sampleGarment(garmentPhase, contact, garmentMotion);
         placeBlade?.(bladeTime);
-        fitted.whip?.sample(root, stroke);
+        fitted.flexibleWeapon?.sample(root, stroke);
       },
       dispose,
       render: (name, seconds, loop = true, stride, path?: KickPath) => {
@@ -511,7 +514,7 @@ export const createFittedCombatMotion = async ({
         bladeTime = name === "die" ? time : undefined;
         if (bladeTime !== undefined) placeBlade?.(bladeTime);
         stroke = name === "slash" ? time : 0;
-        fitted.whip?.sample(root, stroke);
+        fitted.flexibleWeapon?.sample(root, stroke);
         return true;
       },
     };
@@ -608,6 +611,44 @@ const bindGuardPose = (
 type EncounterStrike = Record<CharacterBody, number> & {
   frame?: number;
   step?: BladeStep;
+};
+const outsideStrikes: Record<
+  OutsideSwing,
+  Partial<Record<CharacterBody, EncounterStrike>>
+> = {
+  club: {
+    male: { frame: 65, male: 0.993, female: 0.901, step: { male: 0.1, female: 0.2 } },
+  },
+  trident: {
+    male: { frame: 69, male: 1.19, female: 1.26, step: { male: 0.025, female: 0.05 } },
+  },
+  saber: {
+    male: { frame: 68, male: 1.1, female: 1.17, step: { male: 0.1, female: 0.1 } },
+    female: { frame: 66, male: 1.06, female: 1.1, step: { female: 0.1 } },
+  },
+  flail: {
+    male: { frame: 65, male: 1.002, female: 0.927, step: { male: 0.095, female: 0.2 } },
+    female: {
+      frame: 64,
+      male: 1.009,
+      female: 0.898,
+      step: { male: 0.05, female: 0.075 },
+    },
+  },
+  hachiwara: {
+    male: {
+      frame: 66,
+      male: 0.963,
+      female: 0.868,
+      step: { male: 0.05, female: 0.125 },
+    },
+    female: {
+      frame: 64,
+      male: 0.973,
+      female: 0.866,
+      step: { male: 0.025, female: 0.075 },
+    },
+  },
 };
 const encounterStrikes: Record<EncounterWeapon, EncounterStrike> = {
   "dune-trident": { frame: 74, male: 1.64, female: 1.53 },
@@ -732,7 +773,8 @@ const prepareBlade = (
         )
       ) &&
       item.socket !== "Head" &&
-      item.socket !== "Hips",
+      item.socket !== "Hips" &&
+      item.socket !== "WaistStow",
   );
   const grip = primary[0];
   // The spare stays on the vest. Only the main-hand knife leaves its strap.
@@ -749,11 +791,13 @@ const prepareBlade = (
   const pair = profile === "paired-daggers" && !look.crowdWeapon && !patrol;
   const whip = profile === "whip" && !look.crowdWeapon && !patrol;
   const fan = profile === "fan" && !look.crowdWeapon && !patrol;
+  const outside = isOutsideSwing(profile) && !look.crowdWeapon && !patrol;
   const carried =
     grip &&
     (((patrol || fan || whip || spear) && isPatrolGrip(grip)) ||
       (isFittedSlashWeapon(grip) &&
         (axe ||
+          outside ||
           sickle ||
           grip.profile === "katana" ||
           encounter === grip.profile ||
@@ -796,6 +840,7 @@ const prepareBlade = (
           !axe &&
           !whip &&
           !fan &&
+          !outside &&
           !spear &&
           !sickle &&
           name === "block"
@@ -813,8 +858,9 @@ const prepareBlade = (
             : item,
         )
       : items;
-  const strike: EncounterStrike | undefined =
-    profile === "leaf-spear" && !male
+  const strike: EncounterStrike | undefined = outside
+    ? outsideStrikes[profile][look.body]
+    : profile === "leaf-spear" && !male
       ? { male: 1.14, female: 1.2 }
       : isEncounterWeapon(profile)
         ? encounterStrikes[profile]

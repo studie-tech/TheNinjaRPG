@@ -18,6 +18,7 @@ import {
   bindCastGrip,
   clearThrowBeard,
   fittedAttachmentMesh,
+  wornFittedAttachments,
 } from "@/libs/rendering/world3d/fittedAttachment";
 
 import { bindBladeFall } from "@/libs/rendering/world3d/fittedBladeFall";
@@ -28,7 +29,7 @@ import {
   bindSocketFall,
 } from "@/libs/rendering/world3d/fittedStow";
 
-import { bindWhip } from "@/libs/rendering/world3d/fittedWhip";
+import { bindFlail, bindWhip } from "@/libs/rendering/world3d/fittedWhip";
 
 it("turns the blade past the brow and restores the same grip on a seek", () => {
   const mesh = new Mesh(new BufferGeometry(), new MeshBasicMaterial());
@@ -1372,5 +1373,80 @@ it.each([
       expect(position.getY(i) + weapon.position.y).toBeGreaterThan(-1e-6);
     weapon.geometry.dispose();
     weapon.material.dispose();
+  },
+);
+
+it("draws the equipped saber when a belt knife crosses the shoulder straps", () => {
+  const items = wornFittedAttachments({
+    version: 1,
+    body: "male",
+    layers: [
+      { slot: "HAND_1", profile: "saber", color: "blue" },
+      { slot: "HAND_2", profile: "sword", color: "silver", mirror: true },
+      { slot: "THROWN", profile: "weapon-c8b41947d7", color: "silver" },
+    ],
+  });
+  const blade = items.find((item) => item.profile === "saber");
+  expect(blade?.socket).toBe("LeftStow");
+  const grip = drawFittedBlade(items, "Slash");
+  expect(grip.find((item) => item.socket === "RightHand")).toEqual({
+    ...blade,
+    socket: "RightHand",
+  });
+  expect(grip.find((item) => item.profile === "sword")?.socket).toBe("RightStow");
+});
+
+it("pivots the trident through a high cast without leaving the palm", () => {
+  const mesh = new Mesh();
+  mesh.position.set(0.03, -0.05, -0.08);
+  mesh.rotation.set(0.21, -0.74, 0.94);
+  mesh.scale.setScalar(0.9);
+  const palm = () => mesh.localToWorld(new Vector3(0.218, 0, 0));
+  const rest = palm(),
+    q = mesh.quaternion.clone();
+  const cast = bindCastGrip(mesh, "male", "trident", undefined, true)!;
+  cast(0.3, "spellcast");
+  expect(q.angleTo(mesh.quaternion)).toBeGreaterThan(0.2);
+  expect(palm().distanceTo(rest)).toBeLessThan(1e-6);
+  cast(0.3, "combat");
+  expect(q.equals(mesh.quaternion)).toBe(true);
+  expect(palm().distanceTo(rest)).toBeLessThan(1e-6);
+  mesh.geometry.dispose();
+  mesh.material.dispose();
+});
+
+it.each([
+  [298, 108, 124, 188],
+  [214, 60, 76, 140],
+  [86, 8, 24, 64],
+] as const)(
+  "swings the flail from its eye and restores the guard on rewind at %i faces",
+  (faces, grip, head, end) => {
+    const root = new Group(),
+      mesh = new Mesh();
+    root.add(mesh);
+    mesh.position.y = 1;
+    const points = new Float32BufferAttribute(new Float32Array(end * 3), 3);
+    points.setXYZ(head, 0.08, 0, 0);
+    points.setXYZ(grip, -0.06, 0, 0);
+    mesh.geometry.setAttribute("position", points);
+    mesh.geometry.setIndex(new Array<number>(faces * 3).fill(0));
+    const { sample } = bindFlail(mesh);
+    const at = (t: number) => {
+      sample(root, t);
+      expect(points.getX(grip)).toBeCloseTo(-0.06);
+      expect(points.getY(grip)).toBe(0);
+      return new Vector3().fromBufferAttribute(points, head);
+    };
+    const low = at(0),
+      high = at(0.55);
+    expect(low.y).toBeLessThan(-0.06);
+    expect(high.y).toBeCloseTo(0, 6);
+    expect(high.x).toBeCloseTo(0.08);
+    expect(at(0).distanceTo(low)).toBeLessThan(1e-6);
+    mesh.position.y = 0.02;
+    expect(at(0).distanceTo(high)).toBeLessThan(1e-6);
+    mesh.geometry.dispose();
+    mesh.material.dispose();
   },
 );

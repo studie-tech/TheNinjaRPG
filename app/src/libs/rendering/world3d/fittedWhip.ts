@@ -5,6 +5,7 @@ import {
   Matrix4,
   type Mesh,
   type Object3D,
+  Quaternion,
   Vector3,
 } from "three";
 
@@ -92,4 +93,64 @@ export const bindWhip = (mesh: Mesh) => {
     geometry.computeBoundingSphere();
   };
   return { gripIndices: count * 3, sample };
+};
+
+/** The links and weight swing from the last eye on the grip. Use the same
+ * hinge at each detail level, including the single distant chain strip. */
+export const bindFlail = (mesh: Mesh) => {
+  const { geometry } = mesh;
+  const position = geometry.getAttribute("position");
+  const section = geometry.index && flailSections[geometry.index.count / 3];
+  if (!section || !(position instanceof BufferAttribute))
+    throw new Error("Missing flail links");
+  position.setUsage(DynamicDrawUsage);
+  const rest = position.clone();
+  const local = new Matrix4();
+  const forward = new Vector3();
+  const hinge = new Vector3(-0.027, 0, 0);
+  const axis = new Vector3(),
+    point = new Vector3();
+  const up = new Vector3(0, 1, 0);
+  const rotation = new Quaternion();
+  let angle = 0;
+  const sample = (root: Object3D, time: number) => {
+    mesh.updateWorldMatrix(true, false);
+    local.copy(root.matrixWorld).invert().multiply(mesh.matrixWorld);
+    const height = point.copy(hinge).applyMatrix4(local).y;
+    forward.set(1, 0, 0).transformDirection(local);
+    const swing =
+      MathUtils.smoothstep(time, 0.18, 0.43) *
+      (1 - MathUtils.smoothstep(time, 0.67, 0.94));
+    const reverse =
+      MathUtils.smoothstep(time, 0.94, 1.14) *
+      (1 - MathUtils.smoothstep(time, 1.32, 1.6));
+    const drop = MathUtils.smoothstep(height, 0.09, 0.38) * (1 - swing - reverse);
+    up.set(-MathUtils.clamp(point.x * 2, -0.65, 0.65), 1, 0).normalize();
+    const next =
+      drop * Math.min(0.92, Math.acos(MathUtils.clamp(-forward.dot(up), -1, 1)));
+    if (!next && !angle) return;
+    angle = next;
+    axis.crossVectors(forward, up).transformDirection(local.invert());
+    if (axis.lengthSq() < 1e-8) axis.set(0, 0, 1);
+    rotation.setFromAxisAngle(axis, -angle);
+    for (let i = 0; i < section.end; i++) {
+      if (i >= section.grip && i < section.head) continue;
+      point
+        .fromBufferAttribute(rest, i)
+        .sub(hinge)
+        .applyQuaternion(rotation)
+        .add(hinge);
+      position.setXYZ(i, point.x, point.y, point.z);
+    }
+    position.needsUpdate = true;
+    geometry.computeBoundingSphere();
+  };
+  return { gripIndices: undefined, sample };
+};
+const flailSections: Partial<
+  Record<number, { grip: number; head: number; end: number }>
+> = {
+  298: { grip: 108, head: 124, end: 188 },
+  214: { grip: 60, head: 76, end: 140 },
+  86: { grip: 8, head: 24, end: 64 },
 };

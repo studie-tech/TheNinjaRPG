@@ -44,6 +44,13 @@ export type EncounterWeapon = (typeof encounterWeapons)[number];
 export const isEncounterWeapon = (profile?: string): profile is EncounterWeapon =>
   encounterWeapons.some((p) => p === profile);
 
+// These swings need an open target. The backswing crosses a raised
+// opposing weapon before it can return to guard.
+const outsideSwings = ["club", "saber", "trident", "flail", "hachiwara"] as const;
+export type OutsideSwing = (typeof outsideSwings)[number];
+export const isOutsideSwing = (profile?: string): profile is OutsideSwing =>
+  outsideSwings.some((p) => p === profile);
+
 export const isVolleyPole = (profile: string) =>
   profile === "trident" || profile === "weapon-a40f5c2bc7";
 
@@ -448,6 +455,11 @@ type BladeScene = "battle" | "ambush";
 // shoulder strap clears different sleeves and hair on each fitted body.
 const battleSpares = {
   male: new Map<string, readonly string[]>([
+    ["club", ["katana", "sword"]],
+    ["trident", ["katana"]],
+    ["flail", ["sickle", "whip"]],
+    ["saber", ["katana", "sword"]],
+    ["hachiwara", ["sword", "dagger", "bow", "fan"]],
     ["whip", ["sword", "katana", "dagger", "axe", "bow", "whip"]],
     ["ice-cleaver", ["ice-cleaver"]],
     ["axe", ["sword", "dagger", "bow", "sickle", "whip", "katana", "spear"]],
@@ -493,6 +505,7 @@ const battleSpares = {
     ],
   ]),
   female: new Map<string, readonly string[]>([
+    ["flail", ["flail"]],
     ["whip", ["fan", "bow", "trident"]],
     ["axe", ["sword", "whip", "paired-daggers"]],
     ["dagger", ["hachiwara"]],
@@ -879,10 +892,16 @@ export const primaryBlade = (
         grip.profile !== "paired-daggers" &&
         grip.profile !== "fan" &&
         grip.profile !== "sickle" &&
-        grip.profile !== "whip") ||
+        grip.profile !== "whip" &&
+        !(
+          isOutsideSwing(grip.profile) &&
+          (appearance.body === "male" ||
+            (grip.profile !== "club" && grip.profile !== "trident"))
+        )) ||
         scene !== "battle")) ||
     layers.some(
       (part) =>
+        (grip.profile === "hachiwara" && part.profile === "scarf") ||
         // The open fan meets the lower skirt panel on the running stride.
         (grip.profile === "fan" &&
           appearance.body === "female" &&
@@ -1109,6 +1128,7 @@ export const outsideCut = (
 type BattleBlade = NonNullable<ReturnType<typeof primaryBlade>>;
 // These grips require a clear forearm on a free-handed defender.
 const requiresOpenGuard = (blade: BattleBlade) =>
+  isOutsideSwing(blade) ||
   blade === "spear" ||
   blade === "paired-daggers" ||
   blade === "fan" ||
@@ -1117,6 +1137,8 @@ const requiresOpenGuard = (blade: BattleBlade) =>
 
 // A returning hook or a second left knife catches the forward grip.
 const compatibleGrips = (first: BattleBlade, second: BattleBlade) =>
+  !isOutsideSwing(first) &&
+  !isOutsideSwing(second) &&
   !isEncounterWeapon(first) &&
   !isEncounterWeapon(second) &&
   first !== "streamered-leaf-spear" &&
@@ -1196,6 +1218,7 @@ const clearsSpare = (
 // spare against the incoming cut before allowing the counter.
 const clearsCounterCarry = (guard: SpriteAppearance, incoming: BattleBlade) => {
   if (
+    isOutsideSwing(incoming) ||
     incoming === "axe" ||
     incoming === "spear" ||
     incoming === "streamered-leaf-spear" ||
