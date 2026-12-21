@@ -440,6 +440,30 @@ export const supportsLiveGuards = (
   return hasOpponent;
 };
 
+// A field opponent cannot change grip between the opening guard and a reply.
+// Let both combatants use the same drawn stance, including on a replay seek.
+const isArmedEncounter = (users: readonly ReturnedUserState[]) => {
+  if (users.length !== 2) return false;
+  const [first, second] = users;
+  if (
+    !first ||
+    !second ||
+    first.direction === second.direction ||
+    Boolean(first.isAi) === Boolean(second.isAi)
+  )
+    return false;
+  const player = first.isAi ? second : first;
+  const enemy = first.isAi ? first : second;
+  const look = playerGuard(player);
+  const blade = look && primaryBlade(look, "battle");
+  if (!blade || blade === "streamered-leaf-spear" || !eligibleFighter(enemy, users))
+    return false;
+  // Only a captured weapon changes the basic attack. A portrait alone
+  // can supply a guard silhouette, but cannot promise a blade counter.
+  const guard = enemy.spriteAppearance;
+  return !!guard && !!primaryBlade(guard, "battle", true);
+};
+
 // Only a single identified, unchanging creature can use this contact path.
 // The ordinary guard list must remain safe for every jab from either side.
 const lowOpponent = (user: ReturnedUserState, users: readonly ReturnedUserState[]) => {
@@ -514,6 +538,7 @@ export const liveFighterActions = (
   // A short axe can stay strapped for a punch, but a slash needs its own grip.
   if (
     user.spriteAction?.animation === "slash" ||
+    (users && isArmedEncounter(users)) ||
     // A scout can carry the hook flat but starts a blade exchange with it drawn.
     (user.isAi &&
       appearance.layers.some(
@@ -711,16 +736,18 @@ const liveBladePlan = (
     users.length === 2 && users.some((other) => other.userId === user.userId)
       ? users.find((other) => other.direction !== user.direction)
       : undefined;
-  // An unarmed field guard meets the blade in the same stance as a player.
-  // Both actors must keep that stance, including when the guard counters.
-  const uniform = opponent && !user.isAi && fieldOpponent(opponent, blade);
+  // Both guard distances must refer to the same stance on a counter.
+  // An armed field opponent takes the drawn line from the opening tick.
+  const duel = !!opponent && isArmedEncounter(users);
+  const uniform = opponent && !user.isAi && (duel || fieldOpponent(opponent, blade));
   if (previous?.sheathedGuards && (!opponent || (opponent.isAi && !uniform))) return;
   if (opponent && (!opponent.isAi || uniform)) {
     const look = uniform
       ? resolveWorldActorAppearance(opponent)
       : playerGuard(opponent);
     const needsStrike =
-      fresh || (!targets && !user.isAi && canWaitForDraw(appearance, blade, look));
+      fresh ||
+      (!targets && !duel && !user.isAi && canWaitForDraw(appearance, blade, look));
     if (
       !look ||
       (targets
@@ -734,7 +761,7 @@ const liveBladePlan = (
     const cut = counter?.animation === "slash" || counter?.animation === "thrust";
     // A blade stays in hand through walks and blocks. Before the first
     // counter, the opposing weapon must also clear the swing on its strap.
-    const drawn = cut || isDrawn?.(opponent.userId);
+    const drawn = duel || cut || isDrawn?.(opponent.userId);
     const mode = drawn
       ? "drawn"
       : uniform
@@ -742,7 +769,7 @@ const liveBladePlan = (
         : bladeGuardMode(look, blade, user.isAi, appearance);
     if (!mode) return;
     const armed = mode !== "counter";
-    if (armed && !supportsBladeDuel(appearance, look)) return;
+    if (armed && !duel && !supportsBladeDuel(appearance, look)) return;
     if (cut) {
       if (counter.animation === "thrust" && primaryBlade(look, "battle") !== "dagger")
         return;
@@ -839,8 +866,14 @@ export const replayFighterActions = (
       cues: Set<CharacterAnimationName>;
     }
   >();
+  // The target may fall before its first turn. Equip both grips at
+  // the opening so a seek cannot change the guard or death animation.
+  const duel = isArmedEncounter(opening.usersState);
   for (const user of opening.usersState) {
     const { userId, curHealth } = user;
+    const rival = duel
+      ? opening.usersState.find((other) => other.userId !== userId)
+      : undefined;
     const spriteAppearance = resolveWorldActorAppearance(user);
     if (curHealth > 0 && spriteAppearance && hasFittedBody(spriteAppearance))
       candidates.set(userId, {
@@ -852,7 +885,8 @@ export const replayFighterActions = (
         health: curHealth,
         damaged: false,
         seen: 0,
-        cues: new Set(),
+        guards: rival ? new Map([[rival.userId, "fitted"]]) : undefined,
+        cues: new Set(rival ? ["slash"] : []),
       });
   }
   // A heal can hide a hit in the frame total. Playback still presents each
@@ -987,7 +1021,7 @@ export const replayFighterActions = (
     // The guard can fall before its first turn. Keep the drawn weapon
     // and its release even if there is no recorded slash to plan from.
     if (!candidate.encounter && blade === "streamered-leaf-spear") continue;
-    if (candidate.encounter && blade) {
+    if (candidate.encounter && blade && !duel) {
       const other = opening.usersState.find((user) => user.userId !== id);
       const look = other && playerGuard(other);
       if (
@@ -1049,7 +1083,8 @@ export const replayFighterActions = (
               !frames.every((frame) => frame.usersState.length === 2) ||
               (guards
                 ? simultaneousStrikes ||
-                  !supportsBladeDuel(candidate.appearance, defender.appearance)
+                  (!duel &&
+                    !supportsBladeDuel(candidate.appearance, defender.appearance))
                 : !defender.blade ||
                   (!candidate.uniform &&
                     bladeGuardMode(

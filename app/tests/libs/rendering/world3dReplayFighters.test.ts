@@ -2259,6 +2259,84 @@ it.each([
   }
 });
 
+it("keeps both weapons drawn for a captured field duel in either attack order", () => {
+  const { guard, wield } = bladeDuel();
+  const avatar =
+    "https://ui0arpl8sm.ufs.sh/f/ai-sprite-20261019-v3-texZaFi42S3EvJZBwQ8cd-main-eded2d557ed1.webp";
+  const enemy = {
+    ...guard,
+    avatar,
+    isAi: true,
+    isOriginal: true,
+    spriteAppearance: {
+      ...resolveNpcOutfit({ avatar })!.appearance,
+      npcOutfit: true as const,
+    },
+  };
+  const counter = {
+    ...enemy,
+    spriteAction: { ...cue("slash"), id: "reply", longitude: 0 },
+  };
+  for (const weapon of ["sword", "dagger", "katana"]) {
+    const strike = wield(weapon);
+    const player = { ...strike, spriteAction: undefined };
+    const open = frame(player, enemy);
+    const clash = frame(strike, counter);
+    const entrants = open.usersState;
+    for (const [actor, target] of [
+      [player, enemy],
+      [enemy, player],
+    ] as const) {
+      const plan = liveFighterActions(actor, entrants)!;
+      expect(plan?.bladeTargets?.get(target.userId)).toBe("fitted");
+      expect(plan?.cues.has("slash")).toBe(true);
+      expect(supportsLiveGuards(entrants, actor.direction, plan.sheathedGuards)).toBe(
+        true,
+      );
+      for (const first of [frame(strike, enemy), frame(player, counter)]) {
+        const prior = first.usersState.find((u) => u.userId === actor.userId)!;
+        const next = actor.isAi ? counter : strike;
+        expect(
+          supportsLiveFighter(prior, plan, first.usersState, undefined, entrants),
+        ).toBe(true);
+        expect(
+          supportsLiveFighter(
+            next,
+            plan,
+            clash.usersState,
+            prior.spriteAction?.id,
+            first.usersState,
+            () => true,
+          ),
+        ).toBe(true);
+        const replay = replayFighterActions([open, first, clash]);
+        expect(replay.get(actor.userId)?.bladeTargets?.get(target.userId)).toBe(
+          "fitted",
+        );
+      }
+    }
+    const fall = replayFighterActions([
+      open,
+      frame(strike, { ...enemy, curHealth: 0 }),
+    ]);
+    expect(fall.get(enemy.userId)?.cues).toEqual(new Set(["slash", "hurt", "die"]));
+    expect(fall.get(player.userId)?.bladeTargets?.get(enemy.userId)).toBe("fitted");
+    expect(replayFighterActions([open, clash]).size).toBe(0);
+    for (const changed of [
+      { isMasked: true },
+      { isSummon: true },
+      { risesAgain: true },
+      { longitude: 2 },
+      { spriteAppearance: undefined },
+    ]) {
+      const other = { ...enemy, ...changed };
+      expect(
+        replayFighterActions([open, frame(strike, other)]).has(player.userId),
+      ).toBe(false);
+    }
+  }
+});
+
 it("uses the encounter stance only for exact measured blade and outfit pairs", () => {
   const { guard, wield } = bladeDuel();
   const sword = wield("sword");
