@@ -14,6 +14,7 @@ import { hasFittedBody } from "@/libs/rendering/world3d/characterRig";
 import bladeGuards from "@/libs/rendering/world3d/fittedBladeTargets.json";
 import {
   bladeGuardMode,
+  canBeltDagger,
   duelistCoats,
   hasCombatBase,
   isOutsideSwing,
@@ -58,7 +59,7 @@ const starLoadout = (appearance: SpriteAppearance) => {
     thrown.length !== 1 ||
     (thrown[0]?.profile !== "shuriken" &&
       thrown[0]?.profile !== "weapon-c8b41947d7" &&
-      !(appearance.body === "male" && thrown[0]?.profile === "dagger"))
+      !(thrown[0]?.profile === "dagger" && canBeltDagger(appearance)))
   )
     return;
   return {

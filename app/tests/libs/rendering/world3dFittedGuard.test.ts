@@ -3381,7 +3381,10 @@ it("checks the hem and ear height alongside the throwing belt", () => {
   } as const;
   for (const outfit of [guard, fan, swords, knives]) {
     expect(fitsCombatOutfit(outfit, "volley")).toBe(true);
-    expect(fitsCombatOutfit(outfit, "throw")).toBe(false);
+    expect(fitsCombatOutfit(outfit, "throw")).toBe(outfit === guard);
+    expect(
+      fitsCombatOutfit({ ...outfit, parts: [...outfit.parts, "scarf"] }, "throw"),
+    ).toBe(false);
     expect(
       fitsCombatOutfit({ ...outfit, parts: [...outfit.parts, "scarf"] }, "volley"),
     ).toBe(false);
@@ -3483,7 +3486,9 @@ it("checks a cloaked blade against the belt, collar and opposite strap", () => {
       ...look,
       attachments: look.attachments.filter((item) => item.socket !== "Hips"),
     };
-    expect(fitsCombatOutfit(stowed, "combat")).toBe(look === hat || look === archer);
+    expect(fitsCombatOutfit(stowed, "combat")).toBe(
+      look === hat || look === archer || look === guarded,
+    );
     expect(fitsCombatOutfit(stowed, "volley")).toBe(false);
     expect(fitsCombatOutfit(stowed, "throw")).toBe(false);
     expect(fitsCombatOutfit({ ...look, body: "female" }, "volley")).toBe(false);
@@ -3536,6 +3541,13 @@ it("keeps the robe's left sheath clear of the casting sleeve and walking shield"
     ],
   } as const;
   expect(fitsCombatOutfit(robe, "volley")).toBe(true);
+  expect(fitsCombatOutfit(robe, "throw")).toBe(true);
+  expect(prepareCombatOutfit({ ...robe, dyes: {} }, "combat")?.throwingGuard).toBe(
+    true,
+  );
+  expect(
+    fitsCombatOutfit({ ...robe, attachments: robe.attachments.slice(1) }, "throw"),
+  ).toBe(false);
   expect(fitsCombatOutfit(robe)).toBe(false);
   expect(fitsCombatOutfit({ ...robe, body: "male" }, "volley")).toBe(false);
   expect(fitsCombatOutfit({ ...robe, parts: [...robe.parts, "scarf"] }, "volley")).toBe(
@@ -3880,6 +3892,46 @@ it("keeps the bow attached opposite the raked spear and the miniature on the bel
   expect(fitsCombatOutfit(look)).toBe(true);
   expect(
     fitsCombatOutfit({ ...look, hair: { ...look.hair, profile: "hair-short" } }),
+  ).toBe(false);
+  const short = {
+    ...look,
+    dyes: {},
+    hair: { ...look.hair, profile: "hair-short" },
+    parts: ["plate", "belt", "footarmour", "legarmour", "pants", "beads", "necklace"],
+    attachments: [
+      ...look.attachments,
+      { socket: "Head", profile: "headband", color: "black" },
+    ],
+  } as const;
+  expect(fitsCombatOutfit(short, "throw")).toBe(true);
+  expect(prepareCombatOutfit(short, "combat")).toEqual({
+    ...short,
+    throwingGuard: true,
+  });
+  expect(fitsCombatOutfit({ ...short, parts: look.parts }, "throw")).toBe(false);
+  const loaded: SpriteAppearance = {
+    body: "male",
+    version: 1,
+    layers: [
+      { slot: "body", profile: "body", color: "tan" },
+      { slot: "hair", ...short.hair },
+      { slot: "CHEST", profile: "plate", color: "blue" },
+      { slot: "HAND_1", profile: "bow", color: "brown" },
+      { slot: "THROWN", profile: "weapon-c8b41947d7", color: "gray" },
+      { slot: "HAND_2", profile: "spear", color: "gray", mirror: true },
+    ],
+  };
+  expect(unarmedGuard(loaded, "stowed")).toBe(true);
+  expect(
+    unarmedGuard(
+      {
+        ...loaded,
+        layers: loaded.layers.map((item) =>
+          item.slot === "HAND_2" ? { ...item, mirror: false } : item,
+        ),
+      },
+      "stowed",
+    ),
   ).toBe(false);
   const replica = { ...bow, socket: "ReplicaStow" } as const;
   expect(fitsCombatOutfit({ ...look, attachments: [replica] })).toBe(true);

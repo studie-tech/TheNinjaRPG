@@ -1128,6 +1128,18 @@ const loadFittedLook = async (
                     other === "katana"))));
           item.animate = bindRightStow(item.mesh, body, socketItem, slots, pivot);
         }
+        // A short-haired archer carries the spear upright. Seat the bow tab
+        // against the breastplate as the shoulders roll forward during a cast.
+        if (
+          throwMounts &&
+          body === "male" &&
+          choice?.profile === "hair-short" &&
+          slots.includes("plate") &&
+          socketItem.socket === "LeftStow" &&
+          socketItem.profile === "bow" &&
+          other === "spear"
+        )
+          item.mesh.position.z += 0.005;
         // The narrow tab lifts off the plate when the bare shoulder extends.
         if (
           (throwMounts || (!other && slots.includes("plate"))) &&
