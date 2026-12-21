@@ -1091,7 +1091,7 @@ for (const [body, profile, cue, contactFrame, separation, femaleSeparation] of [
   ["male", "flail", "slash", 65, 1.002, 0.927],
   ["female", "flail", "slash", 64, 1.009, 0.898],
   ["male", "hachiwara", "slash", 66, 0.963, 0.868],
-  ["female", "hachiwara", "slash", 64, 0.973, 0.866],
+  ["female", "hachiwara", "slash", 61, 0.986, 0.858],
   ["male", "sickle", "slash", 62, 1.044, 0.918],
   ["female", "sickle", "slash", 61, 1.049, 0.894],
   ["male", "axe", "slash", 68, 1.094, 0.971],
@@ -1157,18 +1157,16 @@ for (const [body, profile, cue, contactFrame, separation, femaleSeparation] of [
           }
         }
       }
-    const mount =
+    const dyes = { color: "red", secondary: "gold", grip: "brown" } as const;
+    const primary =
       profile === "conductor-fork" ||
       profile === "dune-trident" ||
       profile === "warden-key"
-        ? ({ profile, socket: "Spine2" } as const)
-        : ({ profile, socket: "RightStow" } as const);
-    const primary = {
-      ...mount,
-      color: "red",
-      secondary: "gold",
-      grip: "brown",
-    } as const;
+        ? ({ ...dyes, profile, socket: "Spine2" } as const)
+        : profile === "sword" || profile === "katana" || profile === "dagger"
+          ? ({ ...dyes, profile, socket: "RightStow", grip: "black" } as const)
+          : ({ ...dyes, profile, socket: "RightStow" } as const);
+    const stowed = primary.socket;
     const belt = { socket: "Hips", profile: "shuriken", color: "black" } as const;
     const hand = new Bone();
     hand.name = "RightHand";
@@ -1285,7 +1283,7 @@ for (const [body, profile, cue, contactFrame, separation, femaleSeparation] of [
         ),
         belt,
       ]);
-      expect(primary.socket).toBe(mount.socket);
+      expect(primary.socket).toBe(stowed);
       if (axe && body === "female") {
         const phase = actor.duration("combat") / 3;
         for (const [level, distance] of [

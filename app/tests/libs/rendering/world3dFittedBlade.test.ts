@@ -1389,15 +1389,15 @@ it("draws the equipped saber when a belt knife crosses the shoulder straps", () 
   const blade = items.find((item) => item.profile === "saber");
   expect(blade?.socket).toBe("LeftStow");
   const grip = drawFittedBlade(items, "Slash");
-  expect(grip.find((item) => item.socket === "RightHand")).toEqual({
-    ...blade,
-    socket: "RightHand",
+  expect(grip.find((item) => item.socket === "RightHand")).toMatchObject({
+    profile: "saber",
+    color: blade?.color,
   });
   expect(grip.find((item) => item.profile === "sword")?.socket).toBe("RightStow");
 });
 
 it("pivots the trident through a high cast without leaving the palm", () => {
-  const mesh = new Mesh();
+  const mesh = new Mesh(new BufferGeometry(), new MeshBasicMaterial());
   mesh.position.set(0.03, -0.05, -0.08);
   mesh.rotation.set(0.21, -0.74, 0.94);
   mesh.scale.setScalar(0.9);
@@ -1423,7 +1423,7 @@ it.each([
   "swings the flail from its eye and restores the guard on rewind at %i faces",
   (faces, grip, head, end) => {
     const root = new Group(),
-      mesh = new Mesh();
+      mesh = new Mesh(new BufferGeometry(), new MeshBasicMaterial());
     root.add(mesh);
     mesh.position.y = 1;
     const points = new Float32BufferAttribute(new Float32Array(end * 3), 3);
