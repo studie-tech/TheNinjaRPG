@@ -1435,6 +1435,20 @@ const fieldGuards: [string, CarrierFit][] = [
 const bladeGuards: [string, CarrierFit][] = [
   fieldGuard(
     [
+      "shoes-eee79e3fc1",
+      "panelled-field-trousers",
+      "belt",
+      "tunic-26461ceca3",
+      "lacquer-pauldrons",
+      "scarf",
+      "gloves",
+    ],
+    null,
+    ["headwear-85d99e4047", "mask"],
+    pairedScarf,
+  ),
+  fieldGuard(
+    [
       "field-wrap-trousers",
       "glacier-boots",
       "sleeved-segmented-cuirass",

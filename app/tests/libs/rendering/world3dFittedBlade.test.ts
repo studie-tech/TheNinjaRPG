@@ -139,6 +139,60 @@ it("removes the back fastener from the held axe only, at each detail level", () 
   }
 });
 
+it("draws one short katana and releases just the spare from the rear strap", () => {
+  const grip = {
+    ...sword,
+    profile: "paired-katana",
+    secondary: "gold",
+    socket: "RightHand",
+  } as const;
+  const rear = { ...grip, socket: "LeftStow" } as const;
+  for (const [total, blade] of [
+    [336, 152],
+    [264, 116],
+    [176, 76],
+  ] as const) {
+    const source = stowedBlade();
+    source.geometry.setAttribute(
+      "position",
+      new Float32BufferAttribute([0, 0, 0, 0, 0, -0.01, 0, 0, -0.04], 3),
+    );
+    source.geometry.setIndex(
+      Array.from({ length: total * 3 }, (_, i) => Math.floor(i / (blade * 3))),
+    );
+    const attachments = [grip, rear];
+    const worn = fittedAttachmentMesh(source, "male", rear);
+    const main = fittedAttachmentMesh(source, "male", grip, { attachments });
+    const other = fittedAttachmentMesh(source, "male", rear, { attachments });
+    const index = other.mesh.geometry.index!;
+    expect(main.mesh.geometry.index?.count).toBe(blade * 3);
+    expect(main.mesh.geometry.index?.getX(blade * 3 - 1)).toBe(0);
+    expect(index.count).toBe((total - blade) * 3);
+    expect(index.getX(0)).toBe(1);
+    expect(index.getX(blade * 3)).toBe(2);
+    const frame = new Group();
+    frame.add(other.mesh);
+    frame.updateMatrixWorld(true);
+    const drop = bindCombatSheath(
+      other.mesh,
+      "male",
+      "paired-katana",
+      1.81,
+      "LeftStow",
+    );
+    drop(1, frame.matrixWorld, 0);
+    expect(other.mesh.geometry.drawRange.count).toBe(blade * 3);
+    expect(other.mesh.position.y).toBeCloseTo(0.01, 5);
+    drop(0, frame.matrixWorld, 0);
+    expect(other.mesh.geometry.drawRange.count).toBe(Infinity);
+    expect(worn.mesh.geometry.index?.count).toBe(total * 3);
+    expect(source.geometry.index?.count).toBe(total * 3);
+    for (const item of [other, main, worn]) item.dispose();
+    source.material.dispose();
+    source.geometry.dispose();
+  }
+});
+
 it("requires a matching stowed blade and a free grip", () => {
   expect(fittedPortraitClip("slash", [dagger])).toBeUndefined();
   expect(fittedPortraitClip("thrust", [sword])).toBeUndefined();

@@ -715,6 +715,8 @@ const loadFittedLook = async (
           socketItem.profile === "dagger" ||
           socketItem.profile === "sword" ||
           (drawn?.profile === "ice-cleaver" && socketItem.profile === "ice-cleaver") ||
+          (drawn?.profile === "paired-katana" &&
+            socketItem.profile === "paired-katana") ||
           socketItem.profile === "katana")
       ) {
         const opposite = socketItem.socket === "LeftStow" ? "RightStow" : "LeftStow";

@@ -315,7 +315,8 @@ type DrawnWeapon =
   | Exclude<SlashWeapon, "sword" | "katana">
   | "streamered-leaf-spear"
   | "ice-cleaver"
-  | "ice-katana";
+  | "ice-katana"
+  | "paired-katana";
 
 export const isFittedSlashWeapon = (
   weapon: FittedAttachment,
@@ -326,6 +327,7 @@ export const isFittedSlashWeapon = (
   (weapon.profile === "streamered-leaf-spear" ||
     weapon.profile === "ice-cleaver" ||
     weapon.profile === "ice-katana" ||
+    weapon.profile === "paired-katana" ||
     slashWeapons.some((profile) => weapon.profile === profile));
 
 // Patrols carry these in the closed hand but never use a player's slash cue.
@@ -1120,6 +1122,12 @@ export const fittedAttachmentMesh = (
     geometry.computeBoundingSphere();
   }
   const ref = items[choice.profile];
+  // The two short blades share one mesh. Drawing the first leaves the
+  // second on the strap with its mounting tabs until it falls free.
+  const spareKatana =
+    choice.profile === "paired-katana" &&
+    choice.socket === "LeftStow" &&
+    attachments?.some((p) => p.profile === choice.profile && p.socket === "RightHand");
   // The final faces of a carried weapon fasten it to the back. Keep the
   // shared source intact for actors carrying a second copy of this weapon.
   // Each knife is a consecutive face range, followed by the clasp and strap.
@@ -1138,14 +1146,26 @@ export const fittedAttachmentMesh = (
     geometry.setIndex(
       new BufferAttribute(index.array.subarray(first, first + count * 3), 1),
     );
-  } else if (choice.socket === "RightHand" && "heldTriangles" in ref) {
+  } else if ((choice.socket === "RightHand" || spareKatana) && "heldTriangles" in ref) {
     const index = geometry.getIndex();
     const counts: Partial<Record<number, number>> = ref.heldTriangles;
     const count = index && counts[index.count / 3];
-    if (!index || !count || count * 3 > index.count)
+    if (
+      !index ||
+      !count ||
+      count * 3 > index.count ||
+      (spareKatana && count * 6 >= index.count)
+    )
       throw new Error("Missing fitted grip range");
     if (geometry === source.geometry) geometry = geometry.clone();
-    geometry.setIndex(new BufferAttribute(index.array.subarray(0, count * 3), 1));
+    geometry.setIndex(
+      new BufferAttribute(
+        spareKatana
+          ? index.array.subarray(count * 3)
+          : index.array.subarray(0, count * 3),
+        1,
+      ),
+    );
   }
   const mesh = new Mesh(geometry, source.material.clone());
   mesh.name =

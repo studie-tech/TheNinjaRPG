@@ -614,6 +614,7 @@ const fitClothing = (
         if (z < -0.072) pos.setZ(i, z + (-0.072 - z) * 0.6);
       }
     // Sweep the shoulder tips back from the face. The bases stay on the plates.
+    const masked = layerRanges["tunic-26461ceca3"];
     const raised = layerRanges["lacquer-pauldrons"];
     const flare = raised ?? layerRanges["flare-pauldrons"];
     if (flare)
@@ -621,7 +622,10 @@ const fitClothing = (
         const x = pos.getX(i),
           y = pos.getY(i),
           z = pos.getZ(i);
-        const tip = Math.max(0, Math.abs(x) - (raised ? 0.138 : 0.152));
+        const tip = Math.max(
+          0,
+          Math.abs(x) - (raised ? (masked ? 0.128 : 0.138) : 0.152),
+        );
         pos.setY(i, y - tip * 1.04);
         pos.setZ(i, z - tip * 0.9);
       }
@@ -674,12 +678,20 @@ const fitClothing = (
     }
   }
   // Seat the right edge under the wrist that braces the fall.
-  if (cinch === "belt" && layerRanges.belt) {
+  if (
+    (cinch === "belt" || (cinch === "watch" && layerRanges["tunic-26461ceca3"])) &&
+    layerRanges.belt
+  ) {
     const { start, count } = layerRanges.belt;
     const pos = geometry.getAttribute("position");
     for (let i = start; i < start + count; i++) {
       const x = pos.getX(i);
-      pos.setX(i, x + 0.002 * Math.min(1, Math.max(0, (-x - 0.015) / 0.04)));
+      pos.setX(
+        i,
+        x +
+          (cinch === "watch" ? 0.004 : 0.002) *
+            Math.min(1, Math.max(0, (-x - 0.015) / 0.04)),
+      );
     }
   }
   // Gather the cloak between the throwing shoulders and pull the outer

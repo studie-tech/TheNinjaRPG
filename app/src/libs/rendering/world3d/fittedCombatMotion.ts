@@ -86,6 +86,7 @@ export const createFittedCombatMotion = async ({
     blade?.profile === "streamered-leaf-spear" ||
     blade?.profile === "ice-cleaver" ||
     blade?.profile === "ice-katana" ||
+    blade?.profile === "paired-katana" ||
     blade?.clip === "Thrust" ||
     patrol ||
     (blade?.profile === "katana" &&
@@ -543,6 +544,7 @@ const prepareBlade = (
           (p) =>
             p.profile === "streamered-leaf-spear" ||
             p.profile === "ice-katana" ||
+            p.profile === "paired-katana" ||
             (p.profile === "katana" && look.parts.some(isBladeUniform)),
         )
       ) &&
@@ -569,7 +571,8 @@ const prepareBlade = (
             !patrol &&
             (grip.profile === "streamered-leaf-spear" ||
               grip.profile === "ice-cleaver" ||
-              grip.profile === "ice-katana")))))
+              grip.profile === "ice-katana" ||
+              grip.profile === "paired-katana")))))
       ? grip
       : undefined;
   const sword =
@@ -614,29 +617,36 @@ const prepareBlade = (
     look: {
       ...look,
       patrol,
-      attachments: pair
-        ? items.flatMap((item): (typeof item)[] =>
-            item === grip && item.profile === "paired-daggers"
-              ? [
-                  { ...item, profile: "paired-daggers", socket: "RightHand" },
-                  { ...item, profile: "paired-daggers", socket: "LeftHand" },
-                ]
-              : [item],
-          )
-        : carried
-          ? items.map((item): typeof item => {
-              if (item === carried) return { ...carried, socket: "RightHand" };
-              // Keep the bow on its outer strap as the curved blade comes free.
-              if (
-                !male &&
-                profile === "katana" &&
-                item === spare &&
-                item.profile === "bow"
-              )
-                return { ...item, socket: "RightStow" };
-              return item;
+      attachments:
+        pair || profile === "paired-katana"
+          ? items.flatMap((item): (typeof item)[] => {
+              if (item !== grip) return [item];
+              if (item.profile === "paired-katana")
+                return [
+                  { ...item, profile: item.profile, socket: "RightHand" },
+                  { ...item, profile: item.profile, socket: "LeftStow" },
+                ];
+              if (item.profile === "paired-daggers")
+                return [
+                  { ...item, profile: item.profile, socket: "RightHand" },
+                  { ...item, profile: item.profile, socket: "LeftHand" },
+                ];
+              return [item];
             })
-          : drawFittedBlade(items, clip),
+          : carried
+            ? items.map((item): typeof item => {
+                if (item === carried) return { ...carried, socket: "RightHand" };
+                // Keep the bow on its outer strap as the curved blade comes free.
+                if (
+                  !male &&
+                  profile === "katana" &&
+                  item === spare &&
+                  item.profile === "bow"
+                )
+                  return { ...item, socket: "RightStow" };
+                return item;
+              })
+            : drawFittedBlade(items, clip),
     },
     seconds: contactFrame / 120,
     // Side-step around the leading wrist. A canted knife clears the hood
@@ -669,6 +679,7 @@ const prepareBlade = (
       if (guard && (sickle || fan))
         return sampleGuardSpacing(spacing[look.body][guard][profile], cycle);
       // Reach the face under the fringe of the lower guard.
+      if (profile === "paired-katana") return 1;
       if (profile === "ice-katana") return guard === "female" ? 1.24 : 1.35;
       if (profile === "ice-cleaver") return guard === "female" ? 0.885 : 0.955;
       if (field && !sword) return 1.15;
