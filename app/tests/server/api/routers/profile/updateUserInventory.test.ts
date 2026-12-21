@@ -203,6 +203,40 @@ describeWithDatabase("profile updates preserve ownership lists", () => {
     expect(await inventory()).toEqual({ items: [], jutsus: before.jutsus });
   });
 
+  it("clears the reviewed inventory without touching stacks missing from the catalog", async () => {
+    const db = await getTestDatabase();
+    const orphan = { id: "orphan", userId: OWNER, itemId: "missing", quantity: 3 };
+    await db.insert(userItem).values(orphan);
+    const caller = await callerFor(profileRouter, STAFF);
+    const profile = await caller.getPublicUser({ userId: OWNER });
+    expect(profile?.items).toMatchObject([ownedItem]);
+    const result = await caller.updateUser({
+      id: OWNER,
+      expectedItems: profile!.items,
+      data: editData({ items: [] }),
+    });
+    expect(result.success).toBe(true);
+    expect((await inventory()).items).toMatchObject([orphan]);
+  });
+
+  it("skips a removal if the catalog entry disappears during moderation", async () => {
+    const db = await getTestDatabase();
+    const before = await inventory();
+    vi.spyOn(actualModerator, "validateUserUpdateReason").mockImplementationOnce(
+      async () => {
+        await db.delete(item).where(eq(item.id, ownedItem.itemId));
+        return { allowUpdate: true, comment: "" };
+      },
+    );
+    const result = await (await callerFor(profileRouter, STAFF)).updateUser({
+      id: OWNER,
+      expectedItems: [ownedItem],
+      data: editData({ items: [] }),
+    });
+    expect(result.skippedItemRemovals).toBe(1);
+    expect(await inventory()).toEqual(before);
+  });
+
   it("rejects a stale item edit before it can undo a removal and grant", async () => {
     const db = await getTestDatabase();
     await insertItems([

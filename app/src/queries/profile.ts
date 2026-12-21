@@ -1132,14 +1132,25 @@ export const insertUserNindoForCloneAi = (
     .insert(userNindo)
     .values({ id: nanoid(), userId: aiData.userId, content: nindoData.content });
 
-/** Build the `userData` lookup for `updateUser`, using predicates on `userId`. */
+// getPublicUser omits stacks whose catalog entry is missing. Staff can only review those it shows.
+const hasCatalogItem = (client: Pick<DrizzleClient, "select">) =>
+  inArray(userItem.itemId, client.select({ id: item.id }).from(item));
+
+/** Load ownership for a profile or AI edit, scoping staff inventory edits to the reviewed catalog. */
 export const findUserDataForUpdateUser = (
-  client: Pick<DrizzleClient, "query">,
+  client: Pick<DrizzleClient, "query" | "select">,
   input: { id: string },
+  catalogItemsOnly = false,
 ) =>
   client.query.userData.findFirst({
     where: eq(userData.userId, input.id),
-    with: { jutsus: true, items: true },
+    with: {
+      jutsus: true,
+      items: {
+        columns: { id: true, itemId: true, quantity: true },
+        where: catalogItemsOnly ? hasCatalogItem(client) : undefined,
+      },
+    },
   });
 
 /** Build the `sageMode` lookup for `updateUser`, selecting only `id`, using predicates on `id`. */
@@ -2083,7 +2094,7 @@ export const deleteUserItemForApplyUserContentChanges = (
 
 /** Only remove the copies a staff member reviewed. Concurrent grants must survive the edit. */
 export const deleteReviewedUserItems = (
-  client: Pick<DrizzleClient, "delete">,
+  client: Pick<DrizzleClient, "delete" | "select">,
   userId: string,
   rows: { id: string; itemId: string; quantity: number }[],
 ) =>
@@ -2092,6 +2103,7 @@ export const deleteReviewedUserItems = (
     .where(
       and(
         eq(userItem.userId, userId),
+        hasCatalogItem(client),
         rows.length
           ? or(
               ...rows.map((row) =>
