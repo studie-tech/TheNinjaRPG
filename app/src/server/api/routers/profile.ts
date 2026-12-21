@@ -1899,7 +1899,6 @@ export const profileRouter = createTRPCRouter({
           editor: {
             userId: ctx.userId,
             items: target.items,
-            trackedIds: contentChanges.trackedIds,
             reason: input.data.reason,
           },
         }),
@@ -3009,11 +3008,11 @@ export const applyUserContentChanges = async (props: {
   deletedItemIds: string[];
   insertedJutsuIds: string[];
   insertedItemIds: string[];
-  /** AI loadout edits are content changes, not inventory transactions. */
+  trackedIds: string[];
+  /** Only staff inventory edits supply an editor. AI loadouts are content changes. */
   editor?: {
     userId: string;
     items: Pick<UserItem, "id" | "itemId" | "quantity">[];
-    trackedIds: string[];
     reason: string;
   };
 }) => {
@@ -3024,12 +3023,13 @@ export const applyUserContentChanges = async (props: {
     deletedItemIds,
     insertedJutsuIds,
     insertedItemIds,
+    trackedIds,
+    editor,
   } = props;
-  const { editor } = props;
   const removed =
     editor?.items.filter((row) => deletedItemIds.includes(row.itemId)) ?? [];
-  const tracked = removed.filter((row) => editor?.trackedIds.includes(row.itemId));
-  const untracked = removed.filter((row) => !editor?.trackedIds.includes(row.itemId));
+  const tracked = removed.filter((row) => trackedIds.includes(row.itemId));
+  const untracked = removed.filter((row) => !trackedIds.includes(row.itemId));
   const staff = { userId, otherUserId: editor?.userId, detail: editor?.reason };
   const history: ItemHistoryEntry[] = [];
   let skippedRemovals = 0;
@@ -3074,10 +3074,11 @@ export const applyUserContentChanges = async (props: {
   }
   const [inserted] = writes;
   if (
+    editor &&
     inserted.status === "fulfilled" &&
     inserted.value?.rowsAffected === insertedItemIds.length
   ) {
-    for (const itemId of editor?.trackedIds ?? []) {
+    for (const itemId of trackedIds) {
       const quantity = insertedItemIds.filter((id) => id === itemId).length;
       if (quantity) history.push({ ...staff, itemId, kind: "STAFF_GRANT", quantity });
     }
