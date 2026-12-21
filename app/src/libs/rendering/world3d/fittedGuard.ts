@@ -1784,10 +1784,53 @@ const examGuard: CarrierFit = {
   head: ["headband", "mask"],
 };
 
+type CombatCarry = "combat" | "throw" | "drawn" | "volley";
+
+// A replay may end before the first throw. Keep the same hair and straps
+// as the live guard without loading an unused throw clip.
+export const prepareCombatOutfit = (
+  look: FittedLook,
+  carry: CombatCarry,
+  guard = true,
+) => {
+  if (
+    guard &&
+    carry === "combat" &&
+    look.attachments?.some(({ socket }) => socket === "Hips")
+  ) {
+    const ready = mountCombatOutfit(look, "throw", true);
+    if (ready) return ready;
+  }
+  return mountCombatOutfit(look, carry, guard);
+};
+
+const mountCombatOutfit = (
+  look: FittedLook,
+  carry: CombatCarry,
+  guard: boolean,
+): FittedLook | undefined => {
+  const { body, hair, attachments } = look;
+  const crossed =
+    carry === "volley" ||
+    (carry === "throw" && canGuardKunai(look)) ||
+    (carry !== "drawn" && crossesGuardStraps(body, attachments));
+  const mounted =
+    crossed && attachments
+      ? { ...look, attachments: volleyStraps(attachments, hair?.profile, body) }
+      : look;
+  if (guard && !fitsCombatOutfit(mounted, carry)) return;
+  if (carry === "throw" || carry === "volley") {
+    if (hair?.profile === "hairstyle-1cfcf00a94")
+      return { ...mounted, hairFit: "sweptBack" };
+    if (canTuckVolleyHair(look)) return { ...mounted, hairFit: "tucked" };
+  }
+  return mounted;
+};
+
 /** Only use layers with measured clearance and floor contacts at each detail. */
 export const fitsCombatOutfit = (
   { body, parts, hair, beard, attachments }: Omit<FittedLook, "dyes">,
-  motion: "combat" | "throw" | "drawn" | "volley" = "combat",
+  motion: CombatCarry = "combat",
 ) => {
   if (attachments?.some(({ profile }) => profile === "streamered-leaf-spear"))
     return (
