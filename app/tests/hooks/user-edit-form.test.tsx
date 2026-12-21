@@ -71,8 +71,12 @@ describe("useUserEditForm form entries", () => {
     const message = "Skipped the item removal because the inventory changed";
     const saved = { success: true, skippedItemRemovals: 1, message };
     const invalidateItems = vi.fn();
-    type Submission = { id: string; data: UpdateUserSchema };
-    const submissions: UpdateUserSchema[] = [];
+    type Submission = {
+      id: string;
+      data: UpdateUserSchema;
+      expectedItemIds?: string[];
+    };
+    const submissions: Submission[] = [];
     Object.assign(client.api, {
       useUtils: () => ({
         item: { getPublicUserItems: { invalidate: invalidateItems } },
@@ -87,7 +91,7 @@ describe("useUserEditForm form entries", () => {
             onSuccess: (data: typeof saved, submitted: Submission) => void;
           }) => ({
             mutate: (submitted: Submission) => {
-              submissions.push(submitted.data);
+              submissions.push(submitted);
               onSuccess(saved, submitted);
             },
             isPending: false,
@@ -95,7 +99,7 @@ describe("useUserEditForm form entries", () => {
         },
       },
     });
-    const target = { ...user, items: ["item-1"], rankedLp: 23 };
+    const target = { ...user, items: ["item-1", "removed"], rankedLp: 23 };
     const { result } = renderHook(() =>
       useUserEditForm("user-1", target, {
         canEditItems: true,
@@ -113,10 +117,15 @@ describe("useUserEditForm form entries", () => {
     expect(result.current.saveFeedback?.message).toBe(message);
     expect(result.current.form.getValues("items")).toEqual(target.items);
     expect(result.current.form.getValues("reason")).toBe("");
-    // The target still shows item-1 until the grant of item-2 reaches the profile.
+    // A failed refresh leaves the reviewed list in place after a partial removal.
     await act(async () => {
       result.current.form.setValue("rank", "CHUNIN");
       result.current.form.setValue("reason", "Correct the player's rank");
+      await result.current.handleUserSubmit();
+    });
+    await act(async () => {
+      result.current.form.setValue("items", [...target.items, "new-grant"]);
+      result.current.form.setValue("reason", "Grant a separate reward");
       await result.current.handleUserSubmit();
     });
     await act(async () => {
@@ -124,8 +133,15 @@ describe("useUserEditForm form entries", () => {
       result.current.form.setValue("reason", "Clear the reviewed inventory");
       await result.current.handleUserSubmit();
     });
-    expect(submissions.map((data) => data.items)).toEqual([["item-2"], undefined, []]);
-    expect(submissions[1]).toMatchObject({ rank: "CHUNIN", rankedLp: 144 });
+    expect(
+      submissions.map(({ data, expectedItemIds }) => [data.items, expectedItemIds]),
+    ).toEqual([
+      [["item-2"], target.items],
+      [undefined, undefined],
+      [[...target.items, "new-grant"], target.items],
+      [[], target.items],
+    ]);
+    expect(submissions[1]?.data).toMatchObject({ rank: "CHUNIN", rankedLp: 144 });
   });
 
   it("lists every permitted field in order with its options", () => {

@@ -170,6 +170,48 @@ describeWithDatabase("profile updates preserve ownership lists", () => {
     expect(await inventory()).toEqual({ items: [], jutsus: before.jutsus });
   });
 
+  it("rejects a stale item edit before it can undo a removal and grant", async () => {
+    const db = await getTestDatabase();
+    await insertItems([
+      { id: "removed", name: "Removed" },
+      { id: "granted" },
+      { id: "new-grant" },
+    ]);
+    await db.insert(userItem).values({
+      id: "confirmed-grant",
+      itemId: "granted",
+      userId: OWNER,
+      quantity: 1,
+    });
+    const before = await inventory();
+    const caller = await callerFor(profileRouter, STAFF);
+    const expectedItemIds = ["inventory-item", "removed"];
+    const result = await caller.updateUser({
+      id: OWNER,
+      expectedItemIds,
+      data: editData({ items: [...expectedItemIds, "new-grant"] }),
+    });
+    expect(result.success).toBe(false);
+    expect(result.message).toContain("inventory changed");
+    expect(await inventory()).toEqual(before);
+    expect(
+      await db.query.userData.findFirst({ where: eq(userData.userId, OWNER) }),
+    ).toMatchObject({ staffAccount: true });
+    expect(await db.query.actionLog.findMany()).toHaveLength(0);
+
+    const refreshedIds = ["granted", "inventory-item"];
+    const retry = await caller.updateUser({
+      id: OWNER,
+      expectedItemIds: refreshedIds,
+      data: editData({ items: [...refreshedIds, "new-grant"] }),
+    });
+    expect(retry.success).toBe(true);
+    expect((await inventory()).items.map((entry) => entry.itemId).sort()).toEqual([
+      ...refreshedIds,
+      "new-grant",
+    ]);
+  });
+
   it("records tracked grants and whole-stack removals with their staff editor", async () => {
     const db = await getTestDatabase();
     await db
