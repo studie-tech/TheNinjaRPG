@@ -1507,11 +1507,13 @@ it("uses the measured shoe reach for each low guard and attacker body", () => {
 });
 
 it.each([
-  ["male", "thalmyr", 0.05, 0.004],
-  ["female", "larry", 0.05, 0.011],
+  ["male", "thalmyr", 0.05, 0.004, 0.2],
+  ["female", "larry", 0.05, 0.011, 0.2],
+  ["male", "aery", 0.12, 0.011, 0.35],
+  ["female", "aery", 0.12, 0.011, 0.46],
 ] as const)(
   "returns the %s fighter to guard after stepping beside %s",
-  (body, profile, lateral, reach) => {
+  (body, profile, lateral, reach, limit) => {
     const target = { profile, id: "foe", sandals: true };
     const distance = 4 / Math.sqrt(3);
     for (const detail of ["full", "medium", "distant"] as const) {
@@ -1526,7 +1528,7 @@ it.each([
       expect(path(0.6).x).toBeCloseTo(lateral, 6);
       expect(path(0.6).z - boot(0.6).z).toBeCloseTo(reach, 6);
       expect(path(kickContact).z).toBeGreaterThan(0);
-      expect(path(kickContact).z).toBeLessThan(0.2);
+      expect(path(kickContact).z).toBeLessThan(limit);
       expect(path(0).x).toBeCloseTo(0, 6);
       expect(path(kickLength).x).toBeCloseTo(0, 6);
       expect(planKick(body, target, detail, 1.25, distance)?.(kickContact)).toEqual(
