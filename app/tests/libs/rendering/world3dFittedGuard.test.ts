@@ -1734,13 +1734,7 @@ it("checks hair, hands and belt when carrying a single weapon", () => {
           attachments: [item],
         } as const;
         expect(fitsCombatOutfit(look)).toBe(true);
-        expect(fitsCombatOutfit(look, "drawn")).toBe(
-          (profile === "whip" ||
-            profile === "sickle" ||
-            profile === "fan" ||
-            profile === "paired-daggers") &&
-            socket === "RightStow",
-        );
+        expect(fitsCombatOutfit(look, "drawn")).toBe(socket === "RightStow");
         expect(
           fitsCombatOutfit({
             ...look,
@@ -3038,8 +3032,10 @@ it("keeps the flail on the measured belt and shoulder mounts", () => {
     expect(fitsCombatOutfit(outfit, "volley")).toBe(true);
     for (const action of ["combat", "drawn", "throw"] as const)
       expect(fitsCombatOutfit(outfit, action)).toBe(
-        action === "throw" &&
-          outfit.attachments.some((item) => item.profile === "weapon-c8b41947d7"),
+        action === "drawn"
+          ? outfit.attachments.some((item) => item === right)
+          : action === "throw" &&
+              outfit.attachments.some((item) => item.profile === "weapon-c8b41947d7"),
       );
   }
   expect(

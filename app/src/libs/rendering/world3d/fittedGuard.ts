@@ -14,6 +14,7 @@ import {
   isFlatCarry,
   isGuardRobe,
   isLongCarry,
+  isOutsideSwing,
   isPlateGuard,
   isSwordWrap,
   isVolleyPole,
@@ -2553,8 +2554,13 @@ const mountCombatOutfit = (
     body === "female" &&
     attachments?.some((p) => p.socket === "RightStow" && p.profile === "bow") &&
     attachments.some((p) => p.socket === "LeftStow");
+  const crossedSaber =
+    carry === "drawn" &&
+    attachments?.some(
+      (p) => p.socket === "LeftStow" && p.profile === "saber" && p.mainHand,
+    );
   const mounted =
-    bowOutside && attachments
+    (bowOutside || crossedSaber) && attachments
       ? { ...look, attachments: swapGuardStraps(attachments) }
       : crossed && attachments
         ? { ...look, attachments: volleyStraps(attachments, hair?.profile, body) }
@@ -2693,6 +2699,7 @@ export const fitsCombatOutfit = (
       ? attachments?.find((part) => part.socket === "RightStow")?.profile
       : undefined;
   const raisedCut =
+    isOutsideSwing(grip) ||
     grip === "fan" ||
     grip === "whip" ||
     grip === "katana" ||
@@ -2978,7 +2985,8 @@ export const fitsCombatOutfit = (
       !(socket === "RightStow" ? right : left) &&
       (profile === "sword" ||
         (motion === "drawn" &&
-          (profile === "katana" ||
+          (isOutsideSwing(profile) ||
+            profile === "katana" ||
             profile === "axe" ||
             (profile === "spear" && body === "male") ||
             profile === "paired-daggers" ||
@@ -3033,15 +3041,15 @@ export const fitsCombatOutfit = (
       continue;
     }
     if (
-      volley &&
-      socket === "Hips" &&
+      ((volley && socket === "Hips") ||
+        (grip === "trident" && socket === "WaistStow" && plate)) &&
       profile === "dagger" &&
       !belted &&
       !hair &&
       !scarf &&
       (plate || attachments?.some((part) => part.profile === "hood-horned"))
     ) {
-      armouredDagger = true;
+      armouredDagger = volley;
       belted = true;
       continue;
     }
@@ -3244,7 +3252,7 @@ export const fitsCombatOutfit = (
           !crown &&
           attachments?.some(({ profile }) => profile === "weapon-c8b41947d7") === true;
   }
-  if (right === "flail" || left === "flail") {
+  if (motion !== "drawn" && (right === "flail" || left === "flail")) {
     // The pinned chain clears a plate collar or the horns of the skirted sets.
     if (!volley || !belted || replica || scarf || parts.includes("sash")) return false;
     const projectile = attachments?.find(({ socket }) => socket === "Hips")?.profile;

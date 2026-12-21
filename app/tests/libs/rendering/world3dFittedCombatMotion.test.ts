@@ -73,7 +73,7 @@ const fixture = () => {
       clip("Die", 3, 10),
     ],
     drape: undefined,
-    whip: undefined,
+    flexibleWeapon: undefined,
     sampleGarment: vi.fn(),
     setDetail: vi.fn(),
     currentDetail: () => "medium" as const,
@@ -1084,6 +1084,14 @@ for (const [body, profile, cue, contactFrame, separation, femaleSeparation] of [
   ["female", "paired-daggers", "slash", 82, 1.023, 1.02],
   ["male", "fan", "slash", 63, 1.024, 0.943],
   ["female", "fan", "slash", 61, 1.108, 0.935],
+  ["male", "trident", "slash", 69, 1.19, 1.26],
+  ["male", "club", "slash", 65, 0.993, 0.901],
+  ["male", "saber", "slash", 68, 1.1, 1.17],
+  ["female", "saber", "slash", 66, 1.06, 1.1],
+  ["male", "flail", "slash", 65, 1.002, 0.927],
+  ["female", "flail", "slash", 64, 1.009, 0.898],
+  ["male", "hachiwara", "slash", 66, 0.963, 0.868],
+  ["female", "hachiwara", "slash", 64, 0.973, 0.866],
   ["male", "sickle", "slash", 62, 1.044, 0.918],
   ["female", "sickle", "slash", 61, 1.049, 0.894],
   ["male", "axe", "slash", 68, 1.094, 0.971],
@@ -1191,12 +1199,16 @@ for (const [body, profile, cue, contactFrame, separation, femaleSeparation] of [
       model.skeleton.bones.push(other);
     }
     const grip = weapon.position.clone();
-    const fallsOver = body === "male" || paired || pole;
+    const outside = ["club", "saber", "flail", "trident", "hachiwara"].includes(
+      profile,
+    );
+    const fallsOver = body === "male" || paired || pole || outside;
     const cues = new Set<"slash" | "thrust" | "hurt" | "die" | "spellcast">([cue]);
     const casts = !watchSpear;
     if (casts) cues.add("spellcast");
     if (fallsOver) cues.add("die");
     const recoil =
+      outside ||
       spear ||
       pole ||
       fieldBlade ||

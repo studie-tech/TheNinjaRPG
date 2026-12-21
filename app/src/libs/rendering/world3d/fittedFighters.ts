@@ -16,6 +16,7 @@ import {
   bladeGuardMode,
   duelistCoats,
   hasCombatBase,
+  isOutsideSwing,
   primaryBlade,
   supportsBladeDuel,
   unarmedGuard,
@@ -614,6 +615,7 @@ const bladeActions = (blade: PrimaryBlade) => {
   const cues = new Set<CharacterAnimationName>(["slash", "hurt", "die"]);
   if (blade === "dagger") cues.add("thrust");
   else if (
+    !isOutsideSwing(blade) &&
     blade !== "axe" &&
     blade !== "spear" &&
     blade !== "paired-daggers" &&
@@ -634,7 +636,7 @@ const canWaitForDraw = (
   blade: PrimaryBlade,
   opponent?: SpriteAppearance,
 ) => {
-  if (!unarmedGuard(appearance, "stowed")) return false;
+  if (blade === "club" || !unarmedGuard(appearance, "stowed")) return false;
   const { body, layers } = appearance;
   // The sheathed dagger catches the loose locks. The tall sword grip
   // needs room beside a brim or a crossed bow even with a throwing belt.

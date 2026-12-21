@@ -917,7 +917,9 @@ export const bindCombatSheath = (
   // geometry, so a replay can change the range without affecting another actor.
   const geometry = mesh.geometry;
   const counts: Partial<Record<number, number>> =
-    flat && !fork ? items[weapon].heldTriangles : items[weapon].sheathTriangles;
+    flat && weapon !== "weapon-a40f5c2bc7"
+      ? items[weapon].heldTriangles
+      : items[weapon].sheathTriangles;
   const count = geometry.index && counts[geometry.index.count / 3];
   if (!count || !geometry.index || count * 3 > geometry.index.count)
     throw new Error("Missing fitted sheath range");
