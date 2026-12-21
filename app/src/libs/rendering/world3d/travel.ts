@@ -267,7 +267,7 @@ export const createWorldTravelScene = async (options: TravelSceneOptions) => {
       return {
         foot: record.root.position,
         height: 1.9 * record.root.scale.y,
-        tile: anchor.kind === "objective" ? record.placement.tile : undefined,
+        tile: record.placement.tile,
       };
     }
     const foot = point(anchor.sector, anchor.x, anchor.y);

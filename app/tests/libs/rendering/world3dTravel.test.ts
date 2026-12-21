@@ -607,6 +607,7 @@ it("keeps an objective's highlighted hex on its walk destination when the camera
   const anchors = createMapAnchors();
   const scene = await createWorldTravelScene({ ...f.options, anchors });
   anchors.follow("objective", { kind: "objective" }, vi.fn());
+  anchors.follow("story", { kind: "actor", key: "quest:rescue:ridge" }, vi.fn());
   anchors.follow("tile", { kind: "tile", sector: 724, x: 6, y: 4 }, vi.fn());
   const entry = scene.sectors.get(724)!;
   for (const [index, offset] of [
@@ -619,6 +620,7 @@ it("keeps an objective's highlighted hex on its walk destination when the camera
     const point = anchors.pointOf("objective")!;
     expect(point.polygon).toHaveLength(6);
     expect(point.polygon).toEqual(anchors.pointOf("tile")!.polygon);
+    expect(anchors.pointOf("story")?.polygon).toEqual(point.polygon);
     const rect = anchoredRect(point, TILE_HEX_BOX);
     const ray = new Raycaster();
     ray.setFromCamera(
