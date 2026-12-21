@@ -475,15 +475,18 @@ export const EditUserComponent: React.FC<EditUserComponentProps> = ({
     }
   }, [selectedUserItem, itemLevelForm]);
 
+  // A Main Data save can remove the last stack while Items Specifics is open.
+  if (showActive === "items" && !hasItems) setShowActive("userData");
+
   // Cases where we don't render anything
   if (!currentUser) return null;
   if (!canEditSomething) return null;
 
   return (
     <Tabs
-      defaultValue={showActive}
+      value={showActive}
       className="flex flex-col items-center justify-center"
-      onValueChange={(value) => setShowActive(value)}
+      onValueChange={setShowActive}
     >
       <TabsList className="mt-3 text-center">
         <TabsTrigger value="userData">Main Data</TabsTrigger>
