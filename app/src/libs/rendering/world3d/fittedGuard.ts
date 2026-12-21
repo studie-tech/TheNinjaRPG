@@ -121,6 +121,7 @@ const volleyFits = new Map<string, CarrierFit>([
   [
     kit(throwingBelt, `Hips:${foxTailPants}`, "RightStow:katana", "LeftStow:katana"),
     {
+      guardedVolley: true,
       drawKit: true,
       body: "male",
       hair: "hair-ponytail",
@@ -169,6 +170,7 @@ const volleyFits = new Map<string, CarrierFit>([
   [
     kit("RightStow:sword", "LeftStow:trident", "RightForeArm:shield", throwingBelt),
     {
+      guardedVolley: true,
       body: "female",
       hair: "hair-short",
       parts: ["pants", "belt", "legarmour", "footarmour", "leather", "gem"],
@@ -253,6 +255,7 @@ const volleyFits = new Map<string, CarrierFit>([
   [
     kit(throwingBelt, `Hips:${foxTailShorts}`, "RightStow:dagger", "LeftStow:dagger"),
     {
+      guardedVolley: true,
       body: "female",
       hair: "hair-long",
       parts: ["shirt", "shorts", "belt", "boots"],
@@ -262,6 +265,7 @@ const volleyFits = new Map<string, CarrierFit>([
   [
     kit(throwingBelt, `Hips:${foxTailSkirt}`, "RightStow:fan", "LeftStow:katana"),
     {
+      guardedVolley: true,
       body: "female",
       hair: "hair-ponytail",
       parts: ["belt", "skirt", "boots", "leather", "ring"],
@@ -271,6 +275,7 @@ const volleyFits = new Map<string, CarrierFit>([
   [
     kit(throwingBelt, `Hips:${foxTailSkirt}`, "RightStow:katana", "LeftStow:katana"),
     {
+      guardedVolley: true,
       body: "female",
       hair: "hair-short",
       parts: ["belt", "skirt", "boots", "leather", "necklace"],
@@ -1309,10 +1314,14 @@ export const canGuardKunai = ({
     return false;
   const right = attachments.find(({ socket }) => socket === "RightStow")?.profile;
   const left = attachments.find(({ socket }) => socket === "LeftStow")?.profile;
-  // The head of the club sweeps the kunai as the wearer recoils.
-  if (right === "club" || !clearsGuardStraps(body, right, left)) return false;
-  // A straight right grip grazes the leather sleeve in the raised throw.
-  if (body === "male" && right === "sword" && parts.includes("leather")) return false;
+  if (!clearsGuardStraps(body, right, left)) return false;
+  // The outer katana braces the right grip away from the leather sleeve
+  // and the belt. A lone club still sweeps the knife during recoil.
+  if (
+    right === "club" ||
+    (body === "male" && right === "sword" && parts.includes("leather"))
+  )
+    return body === "male" && parts.includes("leather") && left === "katana";
   if (body === "female") {
     // Loose strands sweep the high left grip on a block. The paired
     // bow holds that grip outside the hair, as does a second blade.

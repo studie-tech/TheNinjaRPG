@@ -30,6 +30,7 @@ import {
   type ReplayFighters,
   replayFighterActions,
 } from "@/libs/rendering/world3d/fittedFighters";
+import { foxTailShorts } from "@/libs/rendering/world3d/foxEquipment";
 import * as media from "@/libs/rendering/world3d/modelMedia";
 import { worldGroundHeight, worldGroundPoint } from "@/libs/rendering/world3d/terrain";
 import { BUILTIN_TERRAINS_BY_KEY } from "@/libs/sector-map/terrains";
@@ -3531,6 +3532,88 @@ it.each(["live", "replay"] as const)(
     }
   },
 );
+
+it("keeps the guard facing a double sheath after the last kunai leaves the belt", async () => {
+  const look = fitted.fittedAppearance(resolveSpriteAppearance({}), { designs: {} });
+  vi.spyOn(fitted, "readFittedAppearance").mockImplementation(
+    async (appearance, _signal, _sources, belt) =>
+      appearance.layers.some((p) => p.slot === "THROWN")
+        ? {
+            ...look!,
+            body: "female",
+            parts: ["shirt", "shorts", "belt", "boots"],
+            hair: { profile: "hair-long", color: "black" },
+            attachments: wornFittedAttachments(appearance, belt),
+          }
+        : look,
+  );
+  vi.spyOn(caster, "createFittedCombatMotion").mockImplementation(
+    async ({ signal }) => ({
+      ...makeMotion(signal),
+      finishPoseBlend: vi.fn(),
+      contact: () => 0.45,
+      guardDistance: () => 1.25,
+    }),
+  );
+  const f = fixture(undefined, 8, 8, "live");
+  await f.actors.ready();
+  const base = resolveSpriteAppearance({ gender: "Female" });
+  const empty = {
+    ...base,
+    layers: [
+      ...base.layers,
+      { slot: "CHEST", profile: foxTailShorts, color: "black" } as const,
+      { slot: "HEAD", profile: "headband", color: "gray" } as const,
+      { slot: "ITEM_4", profile: "mask", color: "gray" } as const,
+      { slot: "FEET", profile: "boots", color: "brown" } as const,
+      { slot: "WAIST", profile: "belt", color: "brown" } as const,
+      { slot: "HAND_1", profile: "dagger", color: "gray" } as const,
+      { slot: "HAND_2", profile: "dagger", color: "gray", mirror: true } as const,
+    ],
+  };
+  const actor = f.user("thrower", {
+    spriteAppearance: {
+      ...empty,
+      layers: [
+        ...empty.layers,
+        { slot: "THROWN", profile: "weapon-c8b41947d7", color: "gray" },
+      ],
+    },
+  });
+  const guard = f.user("guard", { longitude: 2, direction: "right" });
+  const sync = (user: typeof actor, version: number) =>
+    f.actors.sync({
+      battle: { ...f.snapshot.battle, version, usersState: [user, guard] },
+    });
+  sync(actor, 2);
+  await f.actors.ready();
+  const facing = f.actors.records.get("guard")!;
+  const model = facing.visual;
+  expect(model?.motion?.guardDistance).toBeDefined();
+  const spent = { ...actor, spriteAppearance: empty };
+  sync(
+    {
+      ...spent,
+      spriteAction: { animation: "throw", longitude: 2, latitude: 2, id: "last" },
+    },
+    3,
+  );
+  await f.actors.ready();
+  expect(f.actors.records.get("thrower")?.starSpent).toBe(true);
+  expect(facing.visual).toBe(model);
+  sync(spent, 4);
+  await f.actors.ready();
+  expect(facing.visual).toBe(model);
+  sync(
+    {
+      ...spent,
+      spriteAction: { animation: "throw", longitude: 2, latitude: 2, id: "extra" },
+    },
+    5,
+  );
+  await f.actors.ready();
+  expect(facing.visual).not.toBe(model);
+});
 
 it("ends a live sheath dependency when the defender draws or changes equipment", async () => {
   const look = fitted.fittedAppearance(resolveSpriteAppearance({}), { designs: {} });

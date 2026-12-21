@@ -19,6 +19,7 @@ import {
   duelistCoats,
   hasCombatBase,
   isOutsideSwing,
+  kunaiProfile,
   primaryBlade,
   supportsBladeDuel,
   unarmedGuard,
@@ -26,7 +27,11 @@ import {
 import creatureBlades from "@/libs/rendering/world3d/fittedCreatureBlades.json";
 import targetOutfits from "@/libs/rendering/world3d/fittedJabTargets.json";
 import { type KickTarget, kickTarget } from "@/libs/rendering/world3d/fittedLowKick";
-import { foxTailPants, foxTailSkirt } from "@/libs/rendering/world3d/foxEquipment";
+import {
+  foxTailPants,
+  foxTailShorts,
+  foxTailSkirt,
+} from "@/libs/rendering/world3d/foxEquipment";
 import { canonicalJson } from "@/utils/canonicalJson";
 import type {
   CharacterAnimationName,
@@ -493,6 +498,7 @@ export const supportsLiveGuards = (
       if (!sheathedGuards || !look) return false;
       if (
         !unarmedGuard(look, "stowed") &&
+        !canUseThrowingGuard(look, bladeOpponent(user, users)?.spriteAppearance) &&
         (!bladeOpponent(user, users) ||
           (!isDrawn?.(user.userId) && !liveBladePlan(user, look, users)))
       )
@@ -627,7 +633,11 @@ export const liveFighterActions = (
     // Keep both hands free while the weapons are on their straps. A
     // later slash requires a hand-held grip and its own timing.
     if (
-      !unarmedGuard(appearance, "stowed") ||
+      (!unarmedGuard(appearance, "stowed") &&
+        !canUseThrowingGuard(
+          appearance,
+          bladeOpponent(user, users)?.spriteAppearance,
+        )) ||
       !users.some(
         (other) =>
           other.direction !== user.direction &&
@@ -882,6 +892,39 @@ const opensWithWhip = (guard: SpriteAppearance, attacker: SpriteAppearance) => {
   );
 };
 
+// The throwing mounts can keep a pair of grips clear of a returning fist.
+// An opposing blade still needs the separate drawn or sheathed guard check.
+const canUseThrowingGuard = (look: SpriteAppearance, opponent?: SpriteAppearance) => {
+  const { layers, body } = look;
+  if (
+    !opponent ||
+    !unarmedGuard(opponent) ||
+    !layers.some((p) => p.slot === "THROWN" && p.profile === kunaiProfile) ||
+    !unarmedGuard(look, "volley")
+  )
+    return false;
+  const main = layers.find((p) => p.slot === "HAND_1")?.profile;
+  const spare = layers.find((p) => p.slot === "HAND_2")?.profile;
+  const chest = layers.find((p) => p.slot === "CHEST")?.profile;
+  if (body === "female") {
+    if (chest === foxTailShorts) return main === "dagger" && spare === "dagger";
+    if (chest !== "leather") return false;
+    if (main === "sword") return spare === "trident";
+    return (
+      (main === "fan" || main === "katana") &&
+      spare === "katana" &&
+      layers.some((p) => p.profile === foxTailSkirt)
+    );
+  }
+  if (spare !== "katana") return false;
+  if (main === "club" || main === "sword") return chest === "leather";
+  return (
+    main === "katana" &&
+    chest === "plate" &&
+    layers.some((p) => p.profile === foxTailPants)
+  );
+};
+
 // A loose collar, hood band or crossed pole can fail the free-handed
 // guard even when the grip clears the same outfit. Keep the throwing
 // hand available when the player starts with a projectile.
@@ -890,6 +933,7 @@ const canWaitForDraw = (
   blade: PrimaryBlade,
   opponent?: SpriteAppearance,
 ) => {
+  if (canUseThrowingGuard(appearance, opponent)) return true;
   if (blade === "club" || !unarmedGuard(appearance, "stowed")) return false;
   const { body, layers } = appearance;
   if (

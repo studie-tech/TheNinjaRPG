@@ -1952,6 +1952,27 @@ it("draws before the first turn in a split skirt and keeps the second knife stow
   expect(liveFighterActions(open, [open, guard])?.bladeTargets?.get(guard.userId)).toBe(
     "fitted",
   );
+  const carrier = {
+    ...open,
+    spriteAppearance: {
+      ...outfit,
+      layers: [
+        ...outfit.layers,
+        { slot: "CHEST", profile: "leather", color: "black" } as const,
+      ],
+    },
+  };
+  const ready = liveFighterActions(carrier, [carrier, guard])!;
+  expect(ready.bladeTargets).toBeUndefined();
+  expect(ready.cues.has("throw")).toBe(true);
+  const slash = { ...carrier, spriteAction: cue("slash") };
+  const jab = { ...carrier, spriteAction: cue("punch") };
+  const plan = replayFighterActions([
+    frame(carrier, guard),
+    frame(slash, guard),
+    frame(jab, guard),
+  ]).get(carrier.userId);
+  expect(plan?.stowed?.plan.cues.has("punch")).toBe(true);
   const one = wield("dagger").spriteAppearance!;
   const pair: SpriteAppearance = {
     ...one,

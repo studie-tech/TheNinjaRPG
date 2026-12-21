@@ -1109,6 +1109,19 @@ const loadFittedLook = async (
         )
           item.mesh.position.z -= 0.002;
 
+        // A crossed katana holds the straight grip clear of the casting
+        // sleeve and the club head clear of the kunai through recoil.
+        if (
+          stowedGear &&
+          throwMounts &&
+          guarding &&
+          body === "male" &&
+          slots.includes("leather") &&
+          socketItem.socket === "RightStow" &&
+          (socketItem.profile === "club" || socketItem.profile === "sword") &&
+          other === "katana"
+        )
+          item.mesh.position.z -= 0.002;
         // Lift the left guard past the loose ends of long hair as the arms
         // close. The string and the second curved blade use wider straps.
         if (

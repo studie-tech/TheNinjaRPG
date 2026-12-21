@@ -3403,7 +3403,7 @@ it("checks the hem and ear height alongside the throwing belt", () => {
   expect(fitsCombatOutfit({ ...knives, hair: fan.hair }, "drawn")).toBe(false);
   for (const outfit of [guard, fan, swords, knives]) {
     expect(fitsCombatOutfit(outfit, "volley")).toBe(true);
-    expect(fitsCombatOutfit(outfit, "throw")).toBe(outfit === guard);
+    expect(fitsCombatOutfit(outfit, "throw")).toBe(true);
     expect(
       fitsCombatOutfit({ ...outfit, parts: [...outfit.parts, "scarf"] }, "throw"),
     ).toBe(false);
@@ -3611,7 +3611,13 @@ it("carries the fork over the sword during the armoured volley", () => {
     ],
   } as const;
   expect(fitsCombatOutfit(outfit, "volley")).toBe(true);
-  expect(fitsCombatOutfit(outfit, "throw")).toBe(false);
+  expect(fitsCombatOutfit(outfit, "throw")).toBe(true);
+  expect(
+    fitsCombatOutfit(
+      { ...outfit, hair: { profile: "hair-long", color: "black" } },
+      "throw",
+    ),
+  ).toBe(false);
   expect(
     fitsCombatOutfit(
       { ...outfit, hair: { profile: "hair-long", color: "black" } },
@@ -3759,7 +3765,8 @@ it("requires a matching tail on the paired katana carrier for a cut or volley", 
   expect(
     fitsCombatOutfit({ ...look, attachments: look.attachments.slice(0, -1) }, "drawn"),
   ).toBe(false);
-  expect(fitsCombatOutfit(look, "throw")).toBe(false);
+  expect(fitsCombatOutfit(look, "throw")).toBe(true);
+  expect(fitsCombatOutfit({ ...look, body: "female" }, "throw")).toBe(false);
   expect(fitsCombatOutfit({ ...look, body: "female" }, "volley")).toBe(false);
   expect(
     fitsCombatOutfit({ ...look, parts: [...look.parts, "armarmour"] }, "volley"),
