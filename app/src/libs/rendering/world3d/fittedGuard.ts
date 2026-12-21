@@ -2788,7 +2788,14 @@ export const fitsCombatOutfit = (
     motion !== "drawn" &&
     !volley &&
     !parts.includes("beads");
-  if ((volley || cloakGuard) && attachments) {
+  // These tail pieces replace the trousers. Use the same belt, hem and
+  // paired scabbard clearance as the matching throwing loadout.
+  const drawnTail =
+    motion === "drawn" &&
+    attachments?.some(
+      ({ profile }) => profile === foxTailSkirt || profile === foxTailShorts,
+    );
+  if ((volley || cloakGuard || drawnTail) && attachments) {
     const fox = attachments.some(
       ({ profile }) => foxEars.includes(profile) || foxTails.includes(profile),
     );
@@ -2840,6 +2847,7 @@ export const fitsCombatOutfit = (
       : undefined;
   const raisedCut =
     isOutsideSwing(grip) ||
+    (body === "female" && grip === "spear") ||
     grip === "fan" ||
     grip === "whip" ||
     grip === "katana" ||
@@ -3128,7 +3136,7 @@ export const fitsCombatOutfit = (
           (isOutsideSwing(profile) ||
             profile === "katana" ||
             profile === "axe" ||
-            (profile === "spear" && body === "male") ||
+            profile === "spear" ||
             profile === "paired-daggers" ||
             profile === "fan" ||
             profile === "sickle" ||
