@@ -346,7 +346,48 @@ describeWithDatabase("profile updates preserve ownership lists", () => {
     const history = await db.select().from(itemHistory);
     expect(history).toHaveLength(copies.length);
     expect(history.map((entry) => entry.referenceId)).not.toContain(items[0]?.id);
+    const logs = await db.query.actionLog.findMany();
+    expect(logs).toHaveLength(1);
+    expect(logs[0]).toMatchObject({ userId: STAFF, relatedId: OWNER });
+    expect(logs[0]?.changes).toContain(
+      "Update failed. Confirmed removal of 24 of 25 reviewed stacks.",
+    );
+    expect(JSON.stringify(logs[0]?.changes)).toContain("staffAccount");
+    expect(JSON.stringify(logs[0]?.changes)).not.toContain("Deleted:");
   });
+
+  it.each(["profile", "grant"])(
+    "audits confirmed inventory changes when the %s write fails",
+    async (failure) => {
+      const db = await getTestDatabase();
+      await insertItems([{ id: "replacement", name: "Replacement" }]);
+      const client =
+        failure === "grant"
+          ? failStatements(db, userItem, 1, { operations: ["insert"] })
+          : failStatements(db, userData, 1, { operations: ["update"] });
+      const caller = callerForDatabase(profileRouter, STAFF, client);
+      await expect(
+        caller.updateUser({
+          id: OWNER,
+          expectedItems: [ownedItem],
+          data: editData({ items: ["replacement"] }),
+        }),
+      ).rejects.toThrow("Statement failed on purpose");
+      const log = await db.query.actionLog.findFirst();
+      expect(log?.changes).toContain(
+        "Update failed. Confirmed removal of 1 of 1 reviewed stacks.",
+      );
+      const { items } = await inventory();
+      if (failure === "grant") {
+        expect(items).toHaveLength(0);
+        expect(JSON.stringify(log?.changes)).not.toMatch(/replacement|granted/i);
+      } else {
+        expect(items.map((row) => row.itemId)).toEqual(["replacement"]);
+        expect(log?.changes).toContain("Granted items: replacement");
+        expect(JSON.stringify(log?.changes)).not.toContain("staffAccount");
+      }
+    },
+  );
 
   it.each([true, false])(
     "reports a skipped removal when the reviewed stack grows (tracked: %s)",

@@ -166,6 +166,31 @@ describe("useUserEditForm form entries", () => {
     ]);
     expect(invalidateItems).toHaveBeenCalledTimes(3);
     expect(submissions[1]?.data).toMatchObject({ rank: "CHUNIN", rankedLp: 144 });
+
+    // The clear succeeded but the profile still shows the old stacks.
+    await act(async () => {
+      result.current.form.setValue("rankedLp", 201);
+      result.current.form.setValue("reason", "Correct the player's points");
+      await result.current.handleUserSubmit();
+    });
+    expect(submissions[4]?.data.rankedLp).toBe(201);
+    expect(submissions[4]?.data.items).toBeUndefined();
+    expect(submissions[4]?.expectedItems).toBeUndefined();
+    await act(async () => {
+      result.current.form.setValue("reason", "No further changes");
+      await result.current.handleUserSubmit();
+    });
+    expect(submissions).toHaveLength(5);
+
+    // Reverting the selection is an explicit edit and still needs the reviewed stacks.
+    response = { success: false, message: "The inventory changed" };
+    await act(async () => {
+      result.current.form.setValue("items", target.items);
+      result.current.form.setValue("reason", "Restore the previous rewards");
+      await result.current.handleUserSubmit();
+    });
+    expect(submissions[5]?.data.items).toEqual(target.items);
+    expect(submissions[5]?.expectedItems).toEqual(refreshed);
   });
 
   it("resets just a pending removal when a refresh changes only the stack size", () => {
