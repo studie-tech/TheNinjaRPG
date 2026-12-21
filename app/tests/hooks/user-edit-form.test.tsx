@@ -67,10 +67,11 @@ afterEach(() => {
 });
 
 describe("useUserEditForm form entries", () => {
-  it("shows skipped removals and drops the stale removal from the next save", async () => {
+  it("omits stale items on unrelated saves after a skipped removal and a grant", async () => {
     const message = "Skipped the item removal because the inventory changed";
     const saved = { success: true, skippedItemRemovals: 1, message };
     const invalidateItems = vi.fn();
+    const submittedItems: (string[] | undefined)[] = [];
     Object.assign(client.api, {
       useUtils: () => ({
         item: { getPublicUserItems: { invalidate: invalidateItems } },
@@ -84,7 +85,10 @@ describe("useUserEditForm form entries", () => {
           }: {
             onSuccess: (data: typeof saved, submitted: { id: string }) => void;
           }) => ({
-            mutate: (submitted: { id: string }) => onSuccess(saved, submitted),
+            mutate: (submitted: { id: string; data: UpdateUserSchema }) => {
+              submittedItems.push(submitted.data.items);
+              onSuccess(saved, submitted);
+            },
             isPending: false,
           }),
         },
@@ -95,13 +99,25 @@ describe("useUserEditForm form entries", () => {
       useUserEditForm("user-1", target, { canEditItems: true }),
     );
     await act(async () => {
-      result.current.form.setValue("items", []);
-      result.current.form.setValue("reason", "Remove an incorrect reward");
+      result.current.form.setValue("items", ["item-2"]);
+      result.current.form.setValue("reason", "Replace an incorrect reward");
       await result.current.handleUserSubmit();
     });
     expect(invalidateItems).toHaveBeenCalledWith({ userId: "user-1" });
     expect(result.current.saveFeedback?.message).toBe(message);
     expect(result.current.form.getValues("items")).toEqual(target.items);
+    // The target still shows item-1 until the grant of item-2 reaches the profile.
+    await act(async () => {
+      result.current.form.setValue("rank", "CHUNIN");
+      result.current.form.setValue("reason", "Correct the player's rank");
+      await result.current.handleUserSubmit();
+    });
+    await act(async () => {
+      result.current.form.setValue("items", []);
+      result.current.form.setValue("reason", "Clear the reviewed inventory");
+      await result.current.handleUserSubmit();
+    });
+    expect(submittedItems).toEqual([["item-2"], undefined, []]);
   });
 
   it("lists every permitted field in order with its options", () => {

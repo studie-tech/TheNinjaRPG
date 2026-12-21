@@ -143,7 +143,7 @@ export const EditUserComponent: React.FC<EditUserComponentProps> = ({
 
   // Mutations
   // Form handling – pass permissions so queries are conditionally executed inside hook
-  const { saveFeedback, form, formData, userJutsus, handleUserSubmit } =
+  const { saveFeedback, isSaving, form, formData, userJutsus, handleUserSubmit } =
     useUserEditForm(userId, profile, {
       canEditUsername: perms.canEditUsername,
       canEditBloodline: perms.canEditBloodline,
@@ -494,6 +494,7 @@ export const EditUserComponent: React.FC<EditUserComponentProps> = ({
       <TabsContent value="userData">
         <EditContent
           feedback={saveFeedback}
+          submitLoading={isSaving}
           schema={updateUserSchema}
           form={form as unknown as UseFormReturn<UpdateUserSchema>}
           formData={formData}
