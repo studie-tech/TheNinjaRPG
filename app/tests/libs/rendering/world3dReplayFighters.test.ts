@@ -758,6 +758,62 @@ it.each([
     "https://ui0arpl8sm.ufs.sh/f/ai-sprite-20261018-d_rZiKu5QtovK1qQJKZEK-main-d6f0304bb8a7.webp",
     210,
   ],
+  ["ashen-wisp", "https://ui0arpl8sm.ufs.sh/f/fzjKW_Cmyx1Jg4StJYuoe.png", 305],
+  [
+    "byakuho",
+    "https://ui0arpl8sm.ufs.sh/f/ai-sprite-20261018-KB4S6xvKDDhv4wDvMuQuJ-main-8ed0034cf55f.webp",
+    305,
+  ],
+  [
+    "core-horror",
+    "https://ui0arpl8sm.ufs.sh/f/ai-sprite-20261019-v3-AQi-bHJ-5tHXtxrnc0P9E-main-c26f9dc4befc.webp",
+    180,
+  ],
+  [
+    "dune-camel",
+    "https://ui0arpl8sm.ufs.sh/f/Hzww9EQvYURJnQltfp5mojJ0EqeDCvBrNmZaXVdY97gSpOWi",
+    180,
+  ],
+  [
+    "glasshade",
+    "https://ui0arpl8sm.ufs.sh/f/ai-sprite-20261018-8q6pd_yZyYVcVPHUHVkoF-main-014a341b5ebd.webp",
+    180,
+  ],
+  [
+    "ice-bear",
+    "https://ui0arpl8sm.ufs.sh/f/Hzww9EQvYURJdqXmGaP62PI3ciLaYzgVX8FopBADxSrGmvQl",
+    180,
+  ],
+  [
+    "kugatsunagi",
+    "https://ui0arpl8sm.ufs.sh/f/ai-sprite-20261018-87b1bO9k4SI81KBYNoM8M-main-902d7ba56063.webp",
+    55,
+  ],
+  [
+    "pyrrakai",
+    "https://ui0arpl8sm.ufs.sh/f/ai-sprite-20261018-S18oJw3ucXF3UaE4RWpIH-main-acb8b1fd80fc.webp",
+    30,
+  ],
+  [
+    "somen-shoko",
+    "https://ui0arpl8sm.ufs.sh/f/ai-sprite-20261019-v3-VvStGchROaGF7RBpdhIKP-main-65f52c97494c.webp",
+    30,
+  ],
+  [
+    "toto-baby-dragon",
+    "https://ui0arpl8sm.ufs.sh/f/ai-sprite-20261018-BuyM_4fl_NPR0BgF8oKAw-main-322317884a0d.webp",
+    105,
+  ],
+  [
+    "tsukihana",
+    "https://ui0arpl8sm.ufs.sh/f/ai-sprite-20261018-0AWnoVjMebJo1-QzkaaOA-main-f0016bc3fe3d.webp",
+    155,
+  ],
+  [
+    "yasei-no-seirei",
+    "https://ui0arpl8sm.ufs.sh/f/ai-sprite-20261018-PABaty97w16YWPOW65iT0-main-815013fbde9f.webp",
+    55,
+  ],
 ] as const)(
   "plans consecutive fitted jabs against the registered %s guard",
   (profile, avatar, offset) => {
