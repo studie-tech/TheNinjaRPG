@@ -85,10 +85,13 @@ export const createFittedCombatMotion = async ({
     blade?.profile === "sickle" ||
     blade?.profile === "streamered-leaf-spear" ||
     blade?.profile === "ice-cleaver" ||
+    blade?.profile === "ice-katana" ||
     blade?.clip === "Thrust" ||
     patrol ||
     (blade?.profile === "katana" &&
-      (look.parts.includes("skirt") || look.parts.includes("ragged-guard-sash")));
+      (look.parts.includes("skirt") ||
+        look.parts.includes("ragged-guard-sash") ||
+        (look.parts.includes("lacquer-pauldrons") && look.parts.some(isBladeUniform))));
   const recoil = upright && cues.has("hurt");
   const recoilEnd = 0.32;
   const actionClips = [actions[look.body]];
@@ -505,7 +508,12 @@ const prepareBlade = (
       !(item.profile === "flame-aura" && look.parts.includes("flare-pauldrons")) &&
       !(
         item.profile === "long-field-scarf" &&
-        items.some((p) => p.profile === "streamered-leaf-spear")
+        items.some(
+          (p) =>
+            p.profile === "streamered-leaf-spear" ||
+            p.profile === "ice-katana" ||
+            (p.profile === "katana" && look.parts.some(isBladeUniform)),
+        )
       ) &&
       item.socket !== "Head" &&
       item.socket !== "Hips",
@@ -528,7 +536,8 @@ const prepareBlade = (
           (male &&
             !patrol &&
             (grip.profile === "streamered-leaf-spear" ||
-              grip.profile === "ice-cleaver")))))
+              grip.profile === "ice-cleaver" ||
+              grip.profile === "ice-katana")))))
       ? grip
       : undefined;
   const sword =
@@ -558,6 +567,7 @@ const prepareBlade = (
   const clip = sword ? "Slash" : "Thrust";
   let contactFrame = male ? 70 : 68;
   if (!sword) contactFrame = 82;
+  else if (profile === "ice-katana") contactFrame = 71;
   else if (profile === "ice-cleaver") contactFrame = 65;
   else if (axe) contactFrame = male ? 68 : 65;
   else if (spear) contactFrame = 69;
@@ -607,6 +617,7 @@ const prepareBlade = (
       if (guard && (sickle || fan))
         return sampleGuardSpacing(spacing[look.body][guard][profile], cycle);
       // Reach the face under the fringe of the lower guard.
+      if (profile === "ice-katana") return guard === "female" ? 1.24 : 1.35;
       if (profile === "ice-cleaver") return guard === "female" ? 0.885 : 0.955;
       if (field && !sword) return 1.15;
       if (guard === "female" && (field || profile === "streamered-leaf-spear"))

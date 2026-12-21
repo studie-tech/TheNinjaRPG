@@ -259,6 +259,9 @@ it.each([
   "https://ui0arpl8sm.ufs.sh/f/ai-sprite-20261018-XEF1l9ZgsrFqKiPWnanS9-main-9d9406ccd224.webp",
   "https://ui0arpl8sm.ufs.sh/f/ai-sprite-20261018-ZBIkFSPX25psvyIS2Is_y-main-b29d27c797e0.webp",
   "https://ui0arpl8sm.ufs.sh/f/ai-sprite-20261019-v3-d6g0mOM7RBSsYI1hrUVT9-main-ae7a2d4e4029.webp",
+  "https://ui0arpl8sm.ufs.sh/f/ai-sprite-20261018-QY69h271Nx9uHrBeR6jwW-main-b2d624ff6f62.webp",
+  "https://ui0arpl8sm.ufs.sh/f/ai-sprite-20261018-fDU9jCPZtH7YHbdQPO9RF-main-25d24b15223f.webp",
+  "https://ui0arpl8sm.ufs.sh/f/ai-sprite-20261018-WMHV_3jN8BFtJmjdk5zuv-main-0c94404cdae1.webp",
 ])("keeps the registered blade through casting and defeat with %s", (avatar) => {
   const outfit = resolveNpcOutfit({ avatar })!.appearance;
   const knife = outfit.layers.some(
@@ -285,7 +288,9 @@ it.each([
   expect(plan?.cues).toEqual(
     new Set(["slash", "die", "hurt", "spellcast", knife ? "thrust" : "block"]),
   );
-  expect(primaryBlade(outfit, "battle")).toBeUndefined();
+  expect(primaryBlade(outfit, "battle")).toBe(
+    outfit.layers.some((p) => p.profile === "plate") ? "katana" : undefined,
+  );
   const strike = { ...guard, spriteAction: cue("slash") };
   const block = { ...guard, spriteAction: cue("block") };
   const cast = { ...guard, spriteAction: cue("spellcast") };

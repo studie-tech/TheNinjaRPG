@@ -349,6 +349,10 @@ const loadFittedLook = async (
         choice?.profile === "hair-wavy") ||
       mirrorGuard ||
       (guardLocks && !patrol && !drawn && (baseMotion === "travel" || sheathed));
+    const gatherLocks =
+      drawn?.profile === "katana" &&
+      slots.includes("lacquer-pauldrons") &&
+      choice?.profile === "hair-long";
     const releases: ReturnType<typeof bindCombatSheath>[] = [];
     for (const { style, asset } of locks) {
       const part = asset.scene.getObjectByName("Hair");
@@ -359,7 +363,7 @@ const loadFittedLook = async (
       )
         throw new Error("Incompatible hair skeleton");
       if (
-        drawn?.profile === "ice-cleaver" &&
+        (drawn?.profile === "ice-cleaver" || drawn?.profile === "ice-katana") &&
         style === choice &&
         style.profile === "hair-high-tail"
       ) {
@@ -377,7 +381,13 @@ const loadFittedLook = async (
           part.geometry,
           part.material,
           style.color,
-          style === choice ? (sweepCheeks ? "cheekGuard" : tuck) : undefined,
+          style === choice
+            ? gatherLocks
+              ? "gathered"
+              : sweepCheeks
+                ? "cheekGuard"
+                : tuck
+            : undefined,
         ),
       );
     }
@@ -400,6 +410,7 @@ const loadFittedLook = async (
     const cinchSash = stowedGear && throws && body === "male" && slots.includes("sash");
     const watch =
       drawn?.profile === "streamered-leaf-spear" ||
+      drawn?.profile === "ice-katana" ||
       (body === "male" &&
         ((stowedGear && slots.some(isFieldGuardCoat)) ||
           (!!combatHeight &&
@@ -447,14 +458,26 @@ const loadFittedLook = async (
           drawn?.profile === "crossbow" ||
           drawn?.profile === "whip",
         parts: slots,
-        mountKey: variant?.mount ?? choice?.profile,
+        mountKey:
+          drawn?.profile === "ice-katana" && socketItem.profile === "long-field-scarf"
+            ? "iceScarf"
+            : (variant?.mount ?? choice?.profile),
         overCloak:
           wearsFittedCloak(slots) ||
           (socketItem.profile === "long-field-scarf" && (carrier || mantle)),
         carrier,
       });
-      if (fieldScarf && socketItem.profile === "long-field-scarf")
-        releases.push(bindFieldScarf(item.mesh));
+      if (fieldScarf && socketItem.profile === "long-field-scarf") {
+        // Swing away from the back panels and leave the collar pinned to the neck.
+        if (drawn?.profile === "katana") item.mesh.position.z -= 0.005;
+
+        releases.push(
+          bindFieldScarf(
+            item.mesh,
+            drawn?.profile === "ice-katana" ? "cloak" : "scarf",
+          ),
+        );
+      }
       if (
         drawn?.profile === "ice-cleaver" &&
         socketItem.profile === "frayed-shoulder-mantle"
@@ -462,7 +485,7 @@ const loadFittedLook = async (
         // Keep the raised pauldron clear of the collar on the return swing.
         item.mesh.scale.x *= 0.82;
         item.mesh.position.z -= 0.012;
-        releases.push(bindFieldScarf(item.mesh, true));
+        releases.push(bindFieldScarf(item.mesh, "mantle"));
       }
       // Grip the haft below the head and turn its cutting edge into the sweep.
       if (combatHeight && !crowdWeapon && !patrol && socketItem === drawn) {
@@ -927,6 +950,9 @@ const loadFittedLook = async (
       fallSamples.push(...(support.body ?? []));
       for (const part of slots) {
         if (part === "skirt" && !beltDagger) continue;
+        // The flexible sash settles over the cape. Only rigid layers can
+        // support the wearer, independently of the preceding frame.
+        if (part === "ragged-guard-sash" && drawn?.profile === "ice-katana") continue;
         const layer = outfit.layerRanges[part];
         if (!layer) continue;
         // A shorter cut can omit the cuff or belt. Its indices must never
@@ -1044,7 +1070,11 @@ export const createFittedLook = async (
       ? (ranges["hooded-cloak"] ?? ranges.cloak)
       : visible.stowedGear
         ? ranges["hooded-cloak"]
-        : crowdCloak();
+        : visible.watch
+          ? ranges["ragged-serpent-cloak"]
+          : crowdCloak();
+    const sash =
+      visible.grip === "ice-katana" ? ranges["ragged-guard-sash"] : undefined;
     const skirt = look.patrol
       ? (ranges.robe ?? ranges["wind-robe"])
       : visible.robeVolley
@@ -1065,7 +1095,8 @@ export const createFittedLook = async (
             skin,
             layer,
             visible.skin.geometry.getAttribute("position").count,
-            skirt,
+            sash ?? skirt,
+            !!sash,
           )
         : undefined;
     samples.length = 0;
@@ -1201,7 +1232,13 @@ export const createFittedLook = async (
           visible.robeVolley && contact === "fall"
             ? MathUtils.smoothstep(phase ?? 0, 0.3, 0.385)
             : 0;
-        cape?.sample(motion === "hurt", contact === "fall" ? low : undefined, gather);
+        cape?.sample(
+          motion === "hurt",
+          contact === "fall"
+            ? low + (visible.grip === "ice-katana" ? 0.003 : 0)
+            : undefined,
+          gather,
+        );
         for (const drop of visible.releases)
           drop(
             contact === "fall" ? (phase ?? 0) : 0,

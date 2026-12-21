@@ -199,6 +199,9 @@ const fieldUniforms = new Set([
   "male|body:body|head:head-hard|legs:loose-training-trousers|feet:open-toe-training-sandals|HAND:fingerless-gloves|HEAD:rounded-hood|FACE:mask|CHEST:spiral-scout-wrap|FOREARMS:wrapped-forearm-plates|SHINS:bound-shin-guards|NECKLACE:scarf",
 ]);
 const encounterUniforms = new Set([
+  "male|body:body|head:head-soft|hair:hair-ponytail|legs:field-wrap-trousers|feet:boots|CHEST:sleeved-segmented-cuirass|SHOULDERS:left-lapped-pauldron|FOREARMS:armarmour|NECK:long-field-scarf|BACK:ragged-serpent-cloak|HAND_1:katana|FACE:mask",
+  "male|body:body|head:head-hard|legs:loose-training-trousers|feet:footarmour|HAND:gloves|CHEST:plate|SHOULDERS:field-shoulder-guards|FOREARMS:armarmour|SHINS:legarmour|hair:hair-windswept|FACE:smooth-face-mask|NECK:long-field-scarf|BACK:ragged-serpent-cloak|SASH:ragged-guard-sash|HAND_1:katana|HEAD:crown",
+  "male|body:body|head:head-soft|hair:hair-long|legs:field-wrap-trousers|feet:boots|CHEST:segmented-field-vest|FACE:mask|HAND:gloves|FOREARMS:armarmour|NECK:long-field-scarf|HAND_1:katana",
   "male|body:shadow-body|head:shadow-head|legs:panelled-field-trousers|feet:shoes-9c8907d1e0|CHEST:sleeved-segmented-cuirass|ARMS:padded-forearm-plates|SHOULDERS:field-shoulder-guards|NECK:low-neck-wrap|HAND_1:frost-crescent-cleaver|FACE:mask|HANDS:gloves|EYES:glowing-eyes|hair:hairstyle-fc1d81d2e1|HAND_2:frost-crescent-cleaver*|WAIST:draped-field-tabard|BACK:frayed-shoulder-mantle",
   "male|body:body|head:head-hard|hair:hair-tied|legs:field-wrap-trousers|feet:open-toe-training-sandals|CHEST:ragged-wrap-tunic|HAND_1:katana|HAND:fingerless-gloves",
   "male|body:body|head:head-hard|hair:hair-low-spikes|legs:field-wrap-trousers|feet:open-toe-training-sandals|CHEST:ragged-wrap-tunic|HEAD:hood|FACE:mask|HAND_1:dagger|HAND:fingerless-gloves|NECKLACE:neck-wrap",
