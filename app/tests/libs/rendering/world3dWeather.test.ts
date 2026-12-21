@@ -112,6 +112,9 @@ it("separates tree rows without accumulating haze or fogging the overview", () =
   const clear = measure("low");
   const dust = measure("high", "arid");
   expect(dust).toBeGreaterThan(clear);
+  // Over a 60 m clearing, dry haze adds at most three points of opacity.
+  const transmission = (density: number) => Math.exp(-((60 * density) ** 2));
+  expect(transmission(clear) - transmission(dust)).toBeLessThan(0.03);
   expect(measure("high", "temperate")).toBeGreaterThan(dust);
   expect(measure("high", "arid")).toBe(dust);
   expect(measure("high")).toBe(clear);

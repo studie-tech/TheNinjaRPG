@@ -197,7 +197,7 @@ export const createWorldWeather3d = (options: {
       // over the haze and ease it out as the camera rises to the map view.
       const mist =
         enabled && mistClimate && quality === "high" && "fov" in camera
-          ? (mistClimate === "arid" ? 0.0024 : 0.00485) *
+          ? (mistClimate === "arid" ? 0.00025 : 0.00485) *
             sun.day *
             (cloudy ? 1 : 1 - strength) *
             Math.max(0, 2 - heightFade)

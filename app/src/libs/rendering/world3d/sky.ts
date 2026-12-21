@@ -524,6 +524,8 @@ export const createSectorSky = (scene: Scene, signal: AbortSignal) => {
       skyColour.lerp(mist, (0.25 + 0.19 * uniforms.arid.value) * clear);
       // Sand lifts warm dust into the lower air. Winter ice reflects pink light.
       skyColour.lerp(sand, 0.21 * clear * uniforms.arid.value);
+      // Thin desert dust leaves the shaded tree line visible in bright light.
+      skyColour.multiplyScalar(1 - 0.31 * clear * uniforms.arid.value);
       skyColour.lerp(dusk, 0.11 * clear * (1 - uniforms.snowline.value));
     }
     overcast
