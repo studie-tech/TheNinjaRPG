@@ -516,11 +516,19 @@ const loadFittedLook = async (
     const fieldScarf =
       drawn?.profile === "ice-cleaver" ||
       (watch && attachments?.some(({ profile }) => profile === "long-field-scarf"));
+    // Keep the same cape drape and hood support as the free-hand stance.
+    const cloakCut =
+      !!combatHeight &&
+      !patrol &&
+      !crowdWeapon &&
+      (drawn?.profile === "whip" || drawn?.profile === "katana") &&
+      slots.includes("hooded-cloak");
     const guardHood =
-      stowedGear && body === "male" && guarding && slots.includes("hooded-cloak");
+      cloakCut ||
+      (stowedGear && body === "male" && guarding && slots.includes("hooded-cloak"));
     const guardBrim = stowedGear && body === "male" && !throwMounts;
     const cloakBlades =
-      stowedGear &&
+      (stowedGear || cloakCut) &&
       body === "male" &&
       slots.includes("hooded-cloak") &&
       attachments?.some(
@@ -529,11 +537,13 @@ const loadFittedLook = async (
           (profile === "sword" || profile === "dagger" || profile === "katana"),
       );
     const femaleVolley = stowedGear && throwMounts && body === "female";
-    const narrowCloak = femaleVolley && slots.includes("hooded-cloak");
+    const narrowCloak =
+      (femaleVolley && slots.includes("hooded-cloak")) ||
+      (cloakCut && body === "female");
     const robeVolley = femaleVolley && slots.includes("robe");
     const tailProfile =
-      stowedGear &&
-      throwMounts &&
+      ((stowedGear && throwMounts) ||
+        (drawn?.profile === "katana" && body === "male")) &&
       attachments?.find(({ profile }) => foxTails.includes(profile))?.profile;
 
     for (const { choice: socketItem, source } of equipment) {
@@ -711,31 +721,32 @@ const loadFittedLook = async (
           item.mesh.translateY(0.0092);
           item.mesh.translateX(-0.006);
           flexibleWeapon = bindWhip(item.mesh);
-        } else if (
-          drawn.profile === "fan" &&
-          body === "female" &&
-          slots.includes("skirt")
-        ) {
-          // Roll the folding fan by its handle while the right knee lifts the hem.
-          const rest = item.mesh.quaternion.clone();
-          item.animate = (phase, motion) => {
-            item.mesh.quaternion.copy(rest);
-            if (motion === "walk")
-              item.mesh.rotateX(
-                -0.7 *
-                  MathUtils.smoothstep(phase, 0.34, 0.54) *
-                  (1 - MathUtils.smoothstep(phase, 0.66, 0.86)),
-              );
-          };
         } else if (drawn.profile === "axe") {
           item.mesh.rotateX(body === "male" ? Math.PI / 3 : Math.PI / 4);
           item.mesh.translateX(-0.028);
-        } else if (drawn.profile === "sickle") {
-          // Turn the hook forward and leave the heel clear of the wrist on release.
-          item.mesh.rotateX(-1.28);
-          item.mesh.rotateZ(-0.25);
-          item.mesh.rotateY(0.27);
-          item.mesh.translateX(0.022);
+        } else if (drawn.profile === "sickle" || drawn.profile === "fan") {
+          if (drawn.profile === "sickle") {
+            // Turn the hook forward and leave the heel clear of the wrist on release.
+            item.mesh.rotateX(-1.28);
+            item.mesh.rotateZ(-0.25);
+            item.mesh.rotateY(0.27);
+            item.mesh.translateX(0.022);
+          }
+          if (body === "female" && slots.includes("skirt")) {
+            // Roll about the handle as the leading knee raises the hem.
+            // The hook faces the opposite way to the broad edge of the fan.
+            const roll = drawn.profile === "fan" ? -0.7 : 0.45;
+            const rest = item.mesh.quaternion.clone();
+            item.animate = (phase, motion) => {
+              item.mesh.quaternion.copy(rest);
+              if (motion === "walk")
+                item.mesh.rotateX(
+                  roll *
+                    MathUtils.smoothstep(phase, 0.34, 0.54) *
+                    (1 - MathUtils.smoothstep(phase, 0.66, 0.86)),
+                );
+            };
+          }
         } else {
           if (drawn.profile === "flail") flexibleWeapon = bindFlail(item.mesh);
           item.animate = bindCastGrip(
@@ -772,7 +783,7 @@ const loadFittedLook = async (
         item.mesh.rotateY((8 * Math.PI) / 180);
       }
       if (
-        (dagger || drawn?.profile === "trident") &&
+        (dagger || drawn?.profile === "trident" || (combatHeight && drawn)) &&
         socketItem.socket === "WaistStow" &&
         socketItem.profile === "dagger"
       ) {
@@ -781,7 +792,11 @@ const loadFittedLook = async (
         item.mesh.position.z += 0.009;
         item.mesh.rotateZ(0.5);
         item.mesh.position.x += 0.005;
-        if (beltDagger && body === "female" && (slots.includes("skirt") || fork)) {
+        if (
+          body === "female" &&
+          ((beltDagger && (slots.includes("skirt") || fork)) ||
+            drawn?.profile === "katana")
+        ) {
           // Keep the tip raised over the trouser leg until the knee passes.
           // The skirt folds early, so its holster can turn straight away.
           const { position, rotation } = item.mesh;
@@ -907,7 +922,7 @@ const loadFittedLook = async (
         item.mesh.userData.walkMount = { rest: walking } satisfies WalkMount;
         releases.push(sample);
       }
-      if (stowedGear && socketItem.socket === "ReplicaStow") {
+      if (combatHeight && socketItem.socket === "ReplicaStow") {
         item.mesh.userData.replicaStow = true;
         // Keep the rim clear in recoil and the narrow tabs seated through a stride.
         const bow = socketItem.profile === "bow";
@@ -1489,7 +1504,7 @@ export const createFittedLook = async (
     const ranges = visible.outfit.layerRanges;
     const layer = look.patrol
       ? (ranges["hooded-cloak"] ?? ranges.cloak)
-      : visible.stowedGear
+      : visible.stowedGear || visible.guardHood
         ? (ranges["hooded-cloak"] ??
           (visible.watch ? ranges["ragged-serpent-cloak"] : undefined) ??
           ranges["wind-mantle"] ??

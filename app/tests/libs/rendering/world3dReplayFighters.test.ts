@@ -1725,6 +1725,44 @@ it("keeps a drawn blade through a fitted counter-jab and the next strike in a du
   }
 });
 
+it("keeps a throwing knife holstered when the paired katana open drawn", () => {
+  const { guard, wield } = bladeDuel();
+  const cut = wield("katana");
+  const base = cut.spriteAppearance!;
+  const kit: SpriteAppearance = {
+    ...base,
+    body: "female",
+    layers: [
+      ...base.layers,
+      { slot: "HAND_2", profile: "katana", mirror: true, color: "gray" },
+      { slot: "THROWN", profile: "dagger", color: "black" },
+    ],
+  };
+  const strike = { ...cut, spriteAppearance: kit };
+  const open = { ...strike, spriteAction: undefined };
+  const plan = liveFighterActions(open, [open, guard]);
+  expect(plan?.bladeTargets?.get(guard.userId)).toBe("fitted");
+  expect(plan?.cues.has("throw")).toBe(false);
+  expect(
+    replayFighterActions([frame(open, guard), frame(strike, guard)]).get(open.userId)
+      ?.bladeTargets,
+  ).toEqual(plan?.bladeTargets);
+  const fork = {
+    ...kit,
+    layers: kit.layers.map((layer) =>
+      layer.slot === "HAND_2" ? { ...layer, profile: "trident" } : layer,
+    ),
+  };
+  expect(primaryBlade(fork, "battle")).toBe("katana");
+  expect(
+    primaryBlade(
+      { ...fork, layers: fork.layers.filter((layer) => layer.slot !== "THROWN") },
+      "battle",
+    ),
+  ).toBeUndefined();
+  expect(primaryBlade(fork, "ambush")).toBeUndefined();
+});
+
 it("draws before the first turn in a split skirt and keeps the second knife stowed with shorts", () => {
   const { guard, wield } = bladeDuel();
   const cut = wield("katana");

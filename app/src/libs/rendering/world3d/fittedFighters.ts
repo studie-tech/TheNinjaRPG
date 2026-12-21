@@ -25,7 +25,7 @@ import {
 import creatureBlades from "@/libs/rendering/world3d/fittedCreatureBlades.json";
 import targetOutfits from "@/libs/rendering/world3d/fittedJabTargets.json";
 import { type KickTarget, kickTarget } from "@/libs/rendering/world3d/fittedLowKick";
-import { foxTailSkirt } from "@/libs/rendering/world3d/foxEquipment";
+import { foxTailPants, foxTailSkirt } from "@/libs/rendering/world3d/foxEquipment";
 import { canonicalJson } from "@/utils/canonicalJson";
 import type {
   CharacterAnimationName,
@@ -577,7 +577,8 @@ export const liveFighterActions = (
       !!primaryBlade(appearance, "battle", true)) ||
     // A lantern or compass occupies an equipment slot but stays fastened
     // through the punch. Only a registered encounter can use this carry.
-    (!unarmedGuard(appearance, "attacker") && !fieldOpponent(user))
+    (!unarmedGuard(appearance, "attacker") && !fieldOpponent(user)) ||
+    (!user.isAi && needsKnifeMount(appearance))
   ) {
     if (!users) return;
     const drawn = liveBladePlan(user, appearance, users, before, isDrawn);
@@ -702,6 +703,19 @@ const bladeActions = (blade: PrimaryBlade) => {
   return cues;
 };
 
+// A knife on a shoulder or a drawn kit's holster has no free-hand throw.
+const needsKnifeMount = (appearance: SpriteAppearance) =>
+  appearance.body === "female" &&
+  appearance.layers.some(
+    (layer) =>
+      layer.slot === "HAND_1" &&
+      (layer.profile === "katana" || layer.profile === "whip"),
+  ) &&
+  appearance.layers.some(
+    (layer) => layer.slot === "THROWN" && layer.profile === "dagger",
+  ) &&
+  !canBeltDagger(appearance);
+
 // A loose collar, hood band or crossed pole can fail the free-handed
 // guard even when the grip clears the same outfit. Keep the throwing
 // hand available when the player starts with a projectile.
@@ -712,7 +726,18 @@ const canWaitForDraw = (
 ) => {
   if (blade === "club" || !unarmedGuard(appearance, "stowed")) return false;
   const { body, layers } = appearance;
-  if (layers.some(({ profile }) => profile === foxTailSkirt)) return false;
+  if (
+    layers.some(
+      ({ profile }) =>
+        profile === foxTailSkirt ||
+        (blade === "katana" && profile === foxTailPants) ||
+        (blade === "fan" &&
+          profile === "bow" &&
+          layers.some((p) => p.slot === "HAND_2" && p.profile === "whip")),
+    )
+  )
+    return false;
+  if (needsKnifeMount(appearance)) return false;
   // The sheathed dagger catches the loose locks. The tall sword grip
   // needs room beside a brim or a crossed bow even with a throwing belt.
   if (

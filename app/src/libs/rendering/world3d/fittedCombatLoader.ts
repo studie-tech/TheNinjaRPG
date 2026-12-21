@@ -549,6 +549,30 @@ export const fitsBladePair = (
   scene: BladeScene = "battle",
   outfit?: readonly { profile: string }[],
 ) => {
+  // These spares need a fitted cloak, belt or forearm mount. Check
+  // the complete carrier again once the sockets have been assigned.
+  if (scene === "battle" && primary === "whip") {
+    if (spare === "sickle")
+      return !!outfit?.some(
+        ({ profile }) => profile === "hood" || profile === "hooded-cloak",
+      );
+    if (body === "female" && (spare === "sword" || spare === "dagger"))
+      return !!outfit?.some(({ profile }) => profile === "shield");
+  }
+  if (
+    scene === "battle" &&
+    body === "female" &&
+    primary === "katana" &&
+    spare === "trident"
+  )
+    return !!outfit?.some(({ profile }) => profile === "dagger");
+  if (
+    scene === "battle" &&
+    body === "female" &&
+    primary === "sickle" &&
+    spare === "katana"
+  )
+    return !!outfit?.some(({ profile }) => profile === kunaiProfile);
   // Only the belted shorts fit a second knife on the lower shoulder strap.
   if (
     scene === "battle" &&
@@ -975,7 +999,14 @@ export const primaryBlade = (
         (grip.profile === "axe" &&
           part.profile === "skirt" &&
           (appearance.body === "female" ||
-            !layers.some((layer) => layer.profile === "plate"))) ||
+            !(
+              layers.some((layer) => layer.profile === "plate") ||
+              (spare?.profile === "katana" &&
+                layers.some(
+                  (layer) => layer.slot === "THROWN" && layer.profile === "dagger",
+                ) &&
+                layers.some((layer) => layer.profile === "leather"))
+            ))) ||
         (part.slot === "HAND_2" &&
           part.profile !== "armarmour" &&
           part.profile !== "gloves" &&
