@@ -807,6 +807,7 @@ const prepareBlade = (
       ) &&
       item.socket !== "Head" &&
       item.socket !== "Hips" &&
+      item.socket !== "ReplicaStow" &&
       item.socket !== "WaistStow",
   );
   const grip = primary[0];
@@ -885,11 +886,12 @@ const prepareBlade = (
   )
     throw new Error("Incompatible blade motion");
   const clip = sword ? "Slash" : "Thrust";
-  // A bow stays on the outer strap once its partner leaves the harness.
+  // The outer shoulder keeps a bow clear of the casting arm and the
+  // curved sheath clear of the low hook on the return stride.
   const drawn =
-    !male && spare?.profile === "bow"
+    !male && (spare?.profile === "bow" || (sickle && spare?.profile === "katana"))
       ? items.map((item): typeof item =>
-          item === spare && item.profile === "bow"
+          item === spare && (item.profile === "bow" || item.profile === "katana")
             ? { ...item, socket: "RightStow" }
             : item,
         )

@@ -3714,6 +3714,19 @@ it("keeps the bow outside the tail and the coil outside the cloak", () => {
   const swapped = volleyStraps(archer.attachments, archer.hair.profile, archer.body);
   expect(swapped[0]?.socket).toBe("LeftStow");
   expect(volleyStraps(swapped, archer.hair.profile, archer.body)).toBe(swapped);
+  const emptyBelt = {
+    ...cloak,
+    attachments: cloak.attachments.filter((part) => part.socket !== "Hips"),
+  };
+  expect(fitsCombatOutfit(emptyBelt, "drawn")).toBe(true);
+  expect(fitsCombatOutfit(cloak, "drawn")).toBe(false);
+  expect(fitsCombatOutfit(archer, "drawn")).toBe(false);
+  expect(
+    fitsCombatOutfit(
+      { ...emptyBelt, parts: [...emptyBelt.parts, "armarmour"] },
+      "drawn",
+    ),
+  ).toBe(false);
   for (const look of [archer, cloak]) {
     expect(fitsCombatOutfit(look, "volley")).toBe(true);
     expect(fitsCombatOutfit(look, "throw")).toBe(false);
@@ -3726,7 +3739,7 @@ it("keeps the bow outside the tail and the coil outside the cloak", () => {
   }
 });
 
-it("restricts the paired katana and tail to the fitted volley carrier", () => {
+it("requires a matching tail on the paired katana carrier for a cut or volley", () => {
   const grip = { color: "gray", secondary: "gold", grip: "black" } as const;
   const look = {
     body: "male",
@@ -3742,6 +3755,10 @@ it("restricts the paired katana and tail to the fitted volley carrier", () => {
     ],
   } as const;
   expect(fitsCombatOutfit(look, "volley")).toBe(true);
+  expect(fitsCombatOutfit(look, "drawn")).toBe(true);
+  expect(
+    fitsCombatOutfit({ ...look, attachments: look.attachments.slice(0, -1) }, "drawn"),
+  ).toBe(false);
   expect(fitsCombatOutfit(look, "throw")).toBe(false);
   expect(fitsCombatOutfit({ ...look, body: "female" }, "volley")).toBe(false);
   expect(

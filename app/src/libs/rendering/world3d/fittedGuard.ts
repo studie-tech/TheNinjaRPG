@@ -109,6 +109,8 @@ type CarrierFit = {
   drawLayers?: FittedWardrobe["parts"];
   head: FittedAttachment["profile"][];
   guardedVolley?: boolean;
+  // A draw can move a throwing knife to its holster or leave the belt empty.
+  drawKit?: true | string;
   mount?: FittedOutfitVariant["mount"];
   drape?: FittedOutfitVariant["hair"];
 };
@@ -118,6 +120,7 @@ const volleyFits = new Map<string, CarrierFit>([
   [
     kit(throwingBelt, `Hips:${foxTailPants}`, "RightStow:katana", "LeftStow:katana"),
     {
+      drawKit: true,
       body: "male",
       hair: "hair-ponytail",
       parts: ["pants", "belt", "footarmour", "plate", "necklace"],
@@ -136,6 +139,7 @@ const volleyFits = new Map<string, CarrierFit>([
   [
     kit("Hips:shuriken", "RightStow:whip", "LeftStow:sickle", "RightForeArm:shield"),
     {
+      drawKit: kit("RightStow:whip", "LeftStow:sickle", "RightForeArm:shield"),
       body: "female",
       hair: null,
       parts: ["shirt", "pants", "belt", "legarmour", "boots", "hooded-cloak"],
@@ -154,6 +158,7 @@ const volleyFits = new Map<string, CarrierFit>([
   [
     kit("RightStow:katana", "LeftStow:trident", "Hips:dagger"),
     {
+      drawKit: kit("RightStow:katana", "LeftStow:trident", "WaistStow:dagger"),
       body: "female",
       hair: "hairstyle-1cfcf00a94",
       parts: ["shirt", "pants", "sandals"],
@@ -209,6 +214,7 @@ const volleyFits = new Map<string, CarrierFit>([
   [
     kit("RightStow:katana", throwingBelt),
     {
+      drawKit: true,
       body: "male",
       hair: null,
       parts: ["shirt", "pants", "boots", "hooded-cloak", "bracelet", "gem"],
@@ -218,6 +224,7 @@ const volleyFits = new Map<string, CarrierFit>([
   [
     kit("RightStow:katana", "LeftStow:sword", throwingBelt),
     {
+      drawKit: true,
       body: "male",
       hair: null,
       parts: ["shirt", "pants", "belt", "footarmour", "hooded-cloak", "necklace"],
@@ -1363,7 +1370,98 @@ const fieldGuard = (
   hair: CarrierFit["hair"],
   head: CarrierFit["head"],
   gear = kit(),
-): [string, CarrierFit] => [gear, { body: "male", parts, hair, head }];
+  body: CarrierFit["body"] = "male",
+): [string, CarrierFit] => [gear, { body, parts, hair, head }];
+
+// Loose capes, belt knives and miniature bows need room during the
+// backswing and release as well as the standing guard.
+const drawnCarriers: [string, CarrierFit][] = [
+  ...Array.from(volleyFits).flatMap(([gear, fit]): [string, CarrierFit][] =>
+    fit.drawKit ? [[fit.drawKit === true ? gear : fit.drawKit, fit]] : [],
+  ),
+  fieldGuard(
+    ["pants", "belt", "legarmour", "footarmour", "kitsune-armor", "gem"],
+    "hair-short",
+    ["mask"],
+    kit("RightStow:fan", "LeftStow:whip", "ReplicaStow:bow"),
+  ),
+  fieldGuard(
+    ["pants", "belt", "legarmour", "footarmour", "kitsune-armor", "beads", "ring"],
+    "hair-short",
+    ["glasses", "piercing", "mask"],
+    kit("RightStow:sickle", "LeftStow:katana", throwingBelt),
+    "female",
+  ),
+  fieldGuard(
+    ["pants", "skirt", "boots", "leather", "necklace"],
+    null,
+    ["piercing", "hood-horned", "mask"],
+    kit("RightStow:sickle", "LeftStow:katana", throwingBelt),
+    "female",
+  ),
+  fieldGuard(
+    ["pants", "belt", "legarmour", "footarmour", "plate", "armarmour"],
+    "hair-short",
+    ["headband"],
+    kit("RightStow:sickle", "LeftForeArm:weapon-f08fab6aa1", "ReplicaStow:bow"),
+  ),
+  fieldGuard(
+    ["pants", "skirt", "footarmour", "leather", "beads"],
+    null,
+    ["helmet-horned", "mask"],
+    kit("RightStow:axe", "LeftStow:katana", "WaistStow:dagger"),
+  ),
+  fieldGuard(
+    ["shirt", "pants", "sandals", "necklace"],
+    "hair-short",
+    ["glasses"],
+    kit("RightStow:sickle", "LeftStow:sword", "WaistStow:dagger"),
+  ),
+  fieldGuard(
+    ["pants", "belt", "skirt", "boots", "leather", "armarmour", "ring", "gem"],
+    null,
+    ["hood-horned", "mask"],
+    kit("RightStow:whip", "RightForeArm:shield", "LeftStow:dagger"),
+    "female",
+  ),
+  fieldGuard(
+    ["shirt", "pants", "boots", "hooded-cloak", "necklace", "gem"],
+    null,
+    ["glasses", "hood", "crown", "piercing"],
+    kit(
+      "RightStow:whip",
+      "RightForeArm:shield",
+      "ReplicaStow:bow",
+      "LeftForeArm:weapon-f08fab6aa1",
+    ),
+  ),
+  fieldGuard(
+    ["pants", "belt", "skirt", "boots", "leather", "necklace"],
+    null,
+    ["glasses", "hood-horned", "mask"],
+    kit("RightStow:katana", "LeftStow:katana", "WaistStow:dagger"),
+    "female",
+  ),
+  fieldGuard(
+    ["pants", "belt", "skirt", "boots", "leather", "bracelet"],
+    null,
+    ["piercing", "hood-horned", "mask"],
+    kit(
+      "RightStow:whip",
+      "LeftStow:sword",
+      "ReplicaStow:bow",
+      "RightForeArm:shield",
+      throwingBelt,
+    ),
+    "female",
+  ),
+  fieldGuard(
+    ["shirt", "pants", "boots", "hooded-cloak", "necklace"],
+    null,
+    ["beard-long", "glasses", "hood"],
+    kit("RightStow:whip", "LeftStow:sickle"),
+  ),
+];
 
 const fieldGuards: [string, CarrierFit][] = [
   fieldGuard(
@@ -2707,6 +2805,24 @@ export const fitsCombatOutfit = (
       kitKey(attachments) === watchSpear &&
       matchesLayers(spearGuard, parts, attachments)
     );
+  if (motion === "drawn" && attachments && !beard) {
+    const items = attachments;
+    const equipped = kitKey(items);
+    if (
+      drawnCarriers.some(
+        ([key, fit]) =>
+          equipped === key &&
+          body === fit.body &&
+          (hair?.profile ?? null) === fit.hair &&
+          parts.length === fit.parts.length &&
+          matchesLayers(fit, parts, items),
+      ) &&
+      items.every((item) =>
+        item.profile === "crown" ? item.fit === "hood" : !("fit" in item && item.fit),
+      )
+    )
+      return true;
+  }
   const drawnField =
     motion === "drawn" &&
     (parts.some(isBladeUniform) ||

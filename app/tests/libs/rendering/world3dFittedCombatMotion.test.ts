@@ -1188,7 +1188,12 @@ for (const [body, profile, cue, contactFrame, separation, femaleSeparation] of [
           ? ({ ...dyes, profile, socket: "RightStow", grip: "black" } as const)
           : ({ ...dyes, profile, socket: "RightStow" } as const);
     const stowed = primary.socket;
-    const belt = { socket: "Hips", profile: "shuriken", color: "black" } as const;
+    const hook = body === "female" && sickle;
+    const belt = {
+      socket: "Hips",
+      profile: hook ? "weapon-c8b41947d7" : "shuriken",
+      color: "black",
+    } as const;
     const hand = new Bone();
     hand.name = "RightHand";
     hand.position.y = 0.6;
@@ -1255,11 +1260,19 @@ for (const [body, profile, cue, contactFrame, separation, femaleSeparation] of [
               trim: "gold",
             } as const,
           ]
-        : spear && body === "female"
+        : hook || (spear && body === "female")
           ? [{ ...primary, socket: "LeftStow", profile: "katana" } as const]
           : axe || sickle || fan || spear || katana
             ? [{ ...primary, socket: "LeftStow", profile: "sword" } as const]
             : [];
+    if (fan && body === "male") {
+      spare.splice(
+        0,
+        1,
+        { ...primary, profile: "whip", socket: "LeftStow" },
+        { ...primary, profile: "bow", socket: "ReplicaStow" },
+      );
+    }
     if (body === "female" && profile === "sword")
       spare.push({ ...primary, profile: "bow", socket: "LeftStow", color: "blue" });
     if (body === "male" && paired)
@@ -1302,7 +1315,10 @@ for (const [body, profile, cue, contactFrame, separation, femaleSeparation] of [
           : []),
         ...spare.map(
           (item): FittedAttachment =>
-            item.profile === "bow" ? { ...item, socket: "RightStow" } : item,
+            (item.profile === "bow" || (hook && item.profile === "katana")) &&
+            item.socket === "LeftStow"
+              ? { ...item, socket: "RightStow" }
+              : item,
         ),
         belt,
       ]);
