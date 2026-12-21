@@ -207,6 +207,41 @@ describe("useUserEditForm form entries", () => {
     expect(result.current.form.getFieldState("rankedLp").isDirty).toBe(false);
   });
 
+  it("keeps the reason without saving when a stack refresh cancels the only edit", async () => {
+    const mutate = vi.fn();
+    Object.assign(client.api.profile.updateUser, {
+      useMutation: () => ({ mutate, isPending: false }),
+    });
+    const { result, rerender } = renderHook(
+      (quantity: number) =>
+        useUserEditForm(
+          "user-1",
+          {
+            ...user,
+            items: ["item-1"],
+            expectedItems: [{ id: "stack-1", itemId: "item-1", quantity }],
+          },
+          { canEditItems: true },
+        ),
+      { initialProps: 7 },
+    );
+    const reason = "Remove an incorrect reward";
+    act(() => {
+      result.current.form.setValue("items", [], { shouldDirty: true });
+      result.current.form.setValue("reason", reason, { shouldDirty: true });
+    });
+    rerender(8);
+    await act(async () => {
+      await result.current.handleUserSubmit();
+    });
+    expect(mutate).not.toHaveBeenCalled();
+    expect(result.current.saveFeedback?.message).toBe("No unsaved changes");
+    expect(result.current.form.getValues()).toMatchObject({
+      items: ["item-1"],
+      reason,
+    });
+  });
+
   it("lists every permitted field in order with its options", () => {
     const { result } = renderHook(() =>
       useUserEditForm("user-1", user, {
