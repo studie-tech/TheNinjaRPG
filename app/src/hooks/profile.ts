@@ -90,11 +90,14 @@ export const useUserEditForm = (
   const saveFeedback = useMutationFeedback();
   // Mutation for updating the user
   const { mutate: updateUser, isPending: l4 } = api.profile.updateUser.useMutation({
-    onSuccess: (data) => {
+    onSuccess: (data, submitted) => {
       saveFeedback.report(data, data.skippedItemRemovals ? undefined : "Saved");
       // A quantity change can leave the refetched item IDs identical. Clear the
       // stale selection so an unrelated save cannot repeat the skipped deletion.
       if (data.success) form.reset(data.skippedItemRemovals ? user : form.getValues());
+      if (data.skippedItemRemovals) {
+        void utils.item.getPublicUserItems.invalidate({ userId: submitted.id });
+      }
       void utils.profile.getPublicUser.invalidate();
       void utils.jutsu.getPublicUserJutsus.invalidate();
     },

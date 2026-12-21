@@ -1224,12 +1224,10 @@ const executeClaimedQuestConsequences = async ({
 };
 
 /**
- * Take each delivery's units from its stack, from the quantity it was read at: a stack that
- * keeps units is decremented, one that runs out is deleted. A stack that changed since gives
- * the units from what it holds now, by a relative decrement that keeps units a concurrent
- * grant added or a deletion when exactly the delivered units remain. The guards skip rows held
- * by an active merge, listed, stored or owned by a battle. Resolves whether every delivery
- * matched its read, which the inventory projection assumes; otherwise the client refetches.
+ * Debit the requested item only while the same stack is still available. If just the
+ * quantity changed, preserve concurrent grants by decrementing the current quantity
+ * or deleting the stack when exactly the delivered units remain. The client can project
+ * the inventory only when every delivery matched its original read.
  */
 const deliverQuestItems = async (
   client: DrizzleClient,
@@ -1240,18 +1238,19 @@ const deliverQuestItems = async (
   const results = await Promise.allSettled(
     deliveries.map(async ({ id, quantity, take, itemId, questIds }) => {
       const removal = () =>
-        deleteUserItemForDeliverQuestItems(client, userId, id, take);
-      const exact =
-        take < quantity
-          ? await updateUserItemForDeliverQuestItems(client, userId, id, take, quantity)
-          : await removal();
-      if (exact.rowsAffected !== 1) {
-        const decremented = await updateUserItemForDeliverQuestItems(
+        deleteUserItemForDeliverQuestItems(client, userId, id, itemId, take);
+      const decrement = (readQuantity?: number) =>
+        updateUserItemForDeliverQuestItems(
           client,
           userId,
           id,
+          itemId,
           take,
+          readQuantity,
         );
+      const exact = take < quantity ? await decrement(quantity) : await removal();
+      if (exact.rowsAffected !== 1) {
+        const decremented = await decrement();
         if (
           decremented.rowsAffected !== 1 &&
           (take >= quantity || (await removal()).rowsAffected !== 1)

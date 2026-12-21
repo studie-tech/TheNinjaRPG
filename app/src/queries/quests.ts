@@ -1932,6 +1932,7 @@ export const updateUserItemForDeliverQuestItems = (
   client: Pick<DrizzleClient, "update">,
   userId: string,
   userItemId: string,
+  itemId: string,
   take: number,
   readQuantity?: number,
 ) =>
@@ -1941,6 +1942,7 @@ export const updateUserItemForDeliverQuestItems = (
     .where(
       and(
         eq(userItem.id, userItemId),
+        eq(userItem.itemId, itemId),
         eq(userItem.userId, userId),
         readQuantity === undefined
           ? gt(userItem.quantity, take)
@@ -1956,6 +1958,7 @@ export const deleteUserItemForDeliverQuestItems = (
   client: Pick<DrizzleClient, "delete">,
   userId: string,
   userItemId: string,
+  itemId: string,
   take: number,
 ) =>
   client
@@ -1963,6 +1966,7 @@ export const deleteUserItemForDeliverQuestItems = (
     .where(
       and(
         eq(userItem.id, userItemId),
+        eq(userItem.itemId, itemId),
         eq(userItem.userId, userId),
         eq(userItem.quantity, take),
         eq(userItem.storedAtHome, false),
