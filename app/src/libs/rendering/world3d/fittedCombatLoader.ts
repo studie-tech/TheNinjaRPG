@@ -123,8 +123,6 @@ const blocksBlade = (
   profile === "scarf" ||
   shirtBeards.has(profile) ||
   (slot?.startsWith("ITEM_") && (profile === "bow" || profile === "sickle")) ||
-  profile === "weapon-f08fab6aa1" ||
-  profile === "shield" ||
   profile === "crown" ||
   (body === "female" && profile === "hood-horned") ||
   profile === "helmet-horned";
@@ -615,6 +613,15 @@ export const bladeGuardMode = (guard: SpriteAppearance, incoming: BattleBlade) =
     ({ slot, profile }) =>
       slot === "HAND_1" && profile !== "gloves" && profile !== "armarmour",
   );
+  // The ordinary cuts pass above both forearms. Keep the low hook,
+  // long spear and first draw clear of the rim and the shoulder strap.
+  if (
+    (sheathed || incoming === "sickle" || incoming === "streamered-leaf-spear") &&
+    guard.layers.some(
+      ({ profile }) => profile === "weapon-f08fab6aa1" || profile === "shield",
+    )
+  )
+    return;
   if (!sheathed) return "counter";
   if (incoming !== "sickle") return "stowed";
 };

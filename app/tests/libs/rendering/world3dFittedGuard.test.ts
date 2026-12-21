@@ -695,7 +695,7 @@ it("checks each crown seat and the throwing forearm before a volley", () => {
     ],
   };
   expect(unarmedGuard(saved, "stowed")).toBe(true);
-  expect(unarmedGuard(saved, "bladeTarget")).toBe(false);
+  expect(unarmedGuard(saved, "bladeTarget")).toBe(true);
   expect(fitsCombatOutfit({ ...outfit, hair: null }, "volley")).toBe(false);
   for (const extra of [shield, crown])
     expect(
