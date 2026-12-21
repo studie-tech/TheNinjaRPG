@@ -1090,7 +1090,12 @@ export const fittedAttachmentMesh = (
     foldVolleyBrim(geometry, source.geometry, body === "female");
   }
   // Tuck the ties over the collar and lift the hem clear of the blocking arm.
-  if (blade && choice.profile === "watch-hood") {
+  if (
+    (blade && choice.profile === "watch-hood") ||
+    (combatHeight &&
+      parts?.includes("lapped-guard-cuirass") &&
+      choice.profile === "rounded-hood")
+  ) {
     if (geometry === source.geometry) geometry = geometry.clone();
     const pos = geometry.getAttribute("position");
     for (let i = 0; i < pos.count; i++) {
@@ -1154,7 +1159,8 @@ export const fittedAttachmentMesh = (
     (swingingBeard ||
       combatBeard ||
       followsFace ||
-      (blade && choice.profile === "long-field-scarf")) &&
+      ((blade || (combatHeight && parts?.includes("lapped-guard-cuirass"))) &&
+        choice.profile === "long-field-scarf")) &&
     geometry === source.geometry
   ) {
     geometry = source.geometry.clone();

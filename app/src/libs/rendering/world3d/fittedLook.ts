@@ -42,6 +42,7 @@ import {
 } from "@/libs/rendering/world3d/fittedClothing";
 import references from "@/libs/rendering/world3d/fittedClothing.json";
 import {
+  isFieldGuardCoat,
   isFlatCarry,
   isLongCarry,
   isVolleyPole,
@@ -376,6 +377,11 @@ const loadFittedLook = async (
     const stowedGear = !!combatHeight && !drawn;
     const beltDagger = !!dagger && stowedGear && throws;
     const cinchSash = stowedGear && throws && body === "male" && slots.includes("sash");
+    const watch =
+      drawn?.profile === "streamered-leaf-spear" ||
+      (stowedGear && body === "male" && slots.some(isFieldGuardCoat));
+    const fieldScarf =
+      watch && attachments?.some(({ profile }) => profile === "long-field-scarf");
     const guardHood =
       stowedGear && body === "male" && guarding && slots.includes("hooded-cloak");
     const guardBrim = stowedGear && body === "male" && !throws;
@@ -418,10 +424,7 @@ const loadFittedLook = async (
           (socketItem.profile === "long-field-scarf" && (carrier || mantle)),
         carrier,
       });
-      if (
-        drawn?.profile === "streamered-leaf-spear" &&
-        socketItem.profile === "long-field-scarf"
-      )
+      if (fieldScarf && socketItem.profile === "long-field-scarf")
         releases.push(bindFieldScarf(item.mesh));
       // Grip the haft below the head and turn its cutting edge into the sweep.
       if (
@@ -849,7 +852,7 @@ const loadFittedLook = async (
         equipment:
           detail === "distant" ? carried.map(({ mesh }) => mesh.geometry) : undefined,
       },
-      drawn?.profile === "streamered-leaf-spear"
+      watch
         ? "watch"
         : cinchSash
           ? "sash"
@@ -893,6 +896,8 @@ const loadFittedLook = async (
       stowedGear,
       narrowCloak,
       guardHood,
+      watch,
+      fieldScarf,
       guardBrim,
       robeVolley,
       cloakBlades,
@@ -994,7 +999,9 @@ export const createFittedLook = async (
       ? (ranges.robe ?? ranges["wind-robe"])
       : visible.robeVolley
         ? ranges.robe
-        : undefined;
+        : visible.watch
+          ? ranges["tidebound-travel-coat"]
+          : undefined;
     cape =
       skirt ||
       (layer &&
@@ -1094,7 +1101,7 @@ export const createFittedLook = async (
           const support: Record<string, number[]> = contacts[look.body][detail];
           low = Math.min(low, fittedSoleHeight(skin, visible.fallSamples, foot));
           // Leave one fold under the shoulder blade when the guard rolls onto the scarf.
-          if (visible.grip === "streamered-leaf-spear" && support.scarfBack)
+          if (visible.fieldScarf && support.scarfBack)
             low = Math.min(
               low,
               fittedSoleHeight(skin, support.scarfBack, foot) - 0.007,
@@ -1102,6 +1109,10 @@ export const createFittedLook = async (
           for (const { mesh, socket, profile } of visible.carried) {
             const headgear =
               profile === "watch-hood" ||
+              (visible.watch &&
+                (profile === "rounded-hood" ||
+                  profile === "field-cowl" ||
+                  profile === "shoal-cowl")) ||
               (profile === "hood-horned"
                 ? visible.beltDagger || visible.grip === "katana"
                 : look.patrol && socket === "Head") ||

@@ -176,6 +176,57 @@
       ],
       "scarfBack": [
         2203
+      ],
+      "spiral-scout-wrap": [
+        167,
+        272,
+        273,
+        274
+      ],
+      "wrapped-forearm-plates": [
+        202
+      ],
+      "field-cowl": [
+        241,
+        242,
+        265
+      ],
+      "shoal-cowl": [
+        240,
+        241,
+        242,
+        265
+      ],
+      "skyglass-greaves": [
+        238,
+        262,
+        263,
+        274,
+        275
+      ],
+      "ragged-guard-sash": [
+        96,
+        118,
+        313,
+        327,
+        328,
+        329,
+        345,
+        402,
+        407
+      ],
+      "rounded-hood": [
+        162,
+        187,
+        213,
+        238
+      ],
+      "hanging-side-sash": [
+        96,
+        118
+      ],
+      "watch-pauldrons": [
+        173
       ]
     },
     "medium": {
@@ -346,6 +397,57 @@
       ],
       "scarfBack": [
         1483
+      ],
+      "spiral-scout-wrap": [
+        135,
+        148,
+        186
+      ],
+      "wrapped-forearm-plates": [
+        130
+      ],
+      "field-cowl": [
+        144,
+        145,
+        162
+      ],
+      "shoal-cowl": [
+        143,
+        144,
+        145,
+        161,
+        162
+      ],
+      "skyglass-greaves": [
+        141,
+        142,
+        151,
+        152,
+        233
+      ],
+      "ragged-guard-sash": [
+        34,
+        74,
+        96,
+        218,
+        229,
+        231,
+        236,
+        273,
+        277
+      ],
+      "rounded-hood": [
+        104,
+        123,
+        143
+      ],
+      "hanging-side-sash": [
+        30,
+        74,
+        96
+      ],
+      "watch-pauldrons": [
+        84
       ]
     },
     "distant": {
@@ -487,6 +589,50 @@
       ],
       "scarfBack": [
         631
+      ],
+      "spiral-scout-wrap": [
+        67,
+        105,
+        106
+      ],
+      "wrapped-forearm-plates": [
+        54
+      ],
+      "field-cowl": [
+        71,
+        82
+      ],
+      "shoal-cowl": [
+        71,
+        82
+      ],
+      "skyglass-greaves": [
+        77,
+        85,
+        134
+      ],
+      "ragged-guard-sash": [
+        22,
+        25,
+        38,
+        100,
+        108,
+        109,
+        113,
+        141,
+        144,
+        148
+      ],
+      "rounded-hood": [
+        58,
+        71
+      ],
+      "hanging-side-sash": [
+        22,
+        38
+      ],
+      "watch-pauldrons": [
+        51
       ]
     }
   },
