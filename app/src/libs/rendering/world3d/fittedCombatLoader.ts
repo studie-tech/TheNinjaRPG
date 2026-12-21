@@ -114,6 +114,21 @@ export const shirtBeards = new Map<string, readonly string[]>([
   ["facial-hair-3e688d45cf", ["hair-messy"]],
 ]);
 
+// A blade sweeps across the collar and face above the jab contact.
+const blocksBlade = (
+  body: SpriteAppearance["body"],
+  slot: SpriteAppearance["layers"][number]["slot"],
+  profile: string,
+) =>
+  profile === "scarf" ||
+  shirtBeards.has(profile) ||
+  (slot?.startsWith("ITEM_") && (profile === "bow" || profile === "sickle")) ||
+  profile === "weapon-f08fab6aa1" ||
+  profile === "shield" ||
+  profile === "crown" ||
+  (body === "female" && profile === "hood-horned") ||
+  profile === "helmet-horned";
+
 // Sleeves and hand-held gear can reach past the torso before its own surface does.
 export const unarmedGuard = (
   { body, layers }: SpriteAppearance,
@@ -136,19 +151,7 @@ export const unarmedGuard = (
   let spare: string | undefined;
   for (const { slot, profile, mirror } of layers) {
     if (profile === "long-sleeved-field-wrap") return false;
-    // Blade swings cross the collar and face above the jab contact.
-    if (
-      role === "bladeTarget" &&
-      (profile === "scarf" ||
-        shirtBeards.has(profile) ||
-        (slot?.startsWith("ITEM_") && (profile === "bow" || profile === "sickle")) ||
-        profile === "weapon-f08fab6aa1" ||
-        profile === "shield" ||
-        profile === "crown" ||
-        (body === "female" && profile === "hood-horned") ||
-        profile === "helmet-horned")
-    )
-      return false;
+    if (role === "bladeTarget" && blocksBlade(body, slot, profile)) return false;
     if (slot !== "HAND_1" && slot !== "HAND_2") continue;
     if (profile === "gloves" || profile === "armarmour") continue;
     // A standard defender holds the weapon across the line of the jab.
@@ -181,6 +184,9 @@ export const unarmedGuard = (
         profile === "sword" ||
         profile === "dagger" ||
         (stowing && profile === "katana") ||
+        (role === "bladeTarget" &&
+          slot === "HAND_1" &&
+          (profile === "axe" || (body === "male" && profile === "katana"))) ||
         carried
       )
     )
@@ -506,6 +512,49 @@ export const primaryBlade = (
   )
     return;
   return grip.profile;
+};
+
+// A long cut sweeps the upper strap. The axe crosses the shorter sheath
+// after the draw and reaches either strap on the lower free-handed guard.
+type BattleBlade = NonNullable<ReturnType<typeof primaryBlade>>;
+const clearsSpare = (guard: SpriteAppearance, incoming: BattleBlade, drawn: boolean) =>
+  guard.layers.every(({ slot, profile }) => {
+    if (slot !== "HAND_2" || profile === "gloves" || profile === "armarmour")
+      return true;
+    if (incoming === "axe") return drawn ? profile !== "dagger" : guard.body === "male";
+    return incoming === "dagger" || profile === "dagger";
+  });
+
+export const bladeGuardMode = (guard: SpriteAppearance, incoming: BattleBlade) => {
+  if (!unarmedGuard(guard, "bladeTarget") || !clearsSpare(guard, incoming, false))
+    return;
+  return guard.layers.some(
+    ({ slot, profile }) =>
+      slot === "HAND_1" && profile !== "gloves" && profile !== "armarmour",
+  )
+    ? "stowed"
+    : "counter";
+};
+
+const clearsDrawnGuard = (guard: SpriteAppearance, incoming: BattleBlade) =>
+  clearsSpare(guard, incoming, true) &&
+  !guard.layers.some(
+    ({ slot, profile }) =>
+      profile === "long-sleeved-field-wrap" || blocksBlade(guard.body, slot, profile),
+  );
+
+export const supportsBladeDuel = (
+  first: SpriteAppearance,
+  second: SpriteAppearance,
+) => {
+  const opening = primaryBlade(first, "battle");
+  const reply = primaryBlade(second, "battle");
+  return (
+    !!opening &&
+    !!reply &&
+    clearsDrawnGuard(second, opening) &&
+    clearsDrawnGuard(first, reply)
+  );
 };
 
 // Regional dyes may change, but each socket and release requires

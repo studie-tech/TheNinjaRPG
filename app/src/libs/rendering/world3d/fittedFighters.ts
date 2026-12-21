@@ -13,8 +13,10 @@ import {
 import { hasFittedBody } from "@/libs/rendering/world3d/characterRig";
 import bladeGuards from "@/libs/rendering/world3d/fittedBladeTargets.json";
 import {
+  bladeGuardMode,
   hasCombatBase,
   primaryBlade,
+  supportsBladeDuel,
   unarmedGuard,
 } from "@/libs/rendering/world3d/fittedCombatLoader";
 import targetOutfits from "@/libs/rendering/world3d/fittedJabTargets.json";
@@ -184,13 +186,10 @@ const eligibleFighter = (user: ReturnedUserState) =>
     encounterGuard(user) ===
       "male|body:body|head:head-hard|hair:hairstyle-8ce97878bc|legs:pants|feet:sandals|CHEST:tunic-aad010a02b|NECKLACE:scarf|HAND:gloves|HEAD:headband|BELT:belt");
 
-const supportsGuard = (
-  user: ReturnedUserState,
-  role: "defender" | "bladeTarget" = "defender",
-) => {
+const supportsGuard = (user: ReturnedUserState) => {
   const appearance = resolveWorldActorAppearance(user);
   if (!appearance || combatFootprintRadius(user)) return false;
-  if (eligiblePlayer(user)) return unarmedGuard(appearance, role);
+  if (eligiblePlayer(user)) return unarmedGuard(appearance);
   if (!guardOpponent(user)) return false;
   // Summons and changing forms can carry their owner's or predecessor's
   // equipment. Require an exact match to the arriving actor's portrait.
@@ -243,18 +242,29 @@ export const supportsLiveFighter = (
   users?: readonly ReturnedUserState[],
   lastCue?: string,
   before?: readonly ReturnedUserState[],
+  isDrawn?: (id: string) => boolean,
 ) => {
   if (!eligibleFighter(user)) return false;
   if (!plan.bladeTargets) return supportsCue(user.spriteAction?.animation, plan.star);
   // Once a fall starts, incoming opponents cannot change its release path.
   if (!stillInBattle(user)) return true;
   if (!users || !user.spriteAppearance) return false;
-  return !!liveBladePlan(user, user.spriteAppearance, users, plan, lastCue, before);
+  return !!liveBladePlan(
+    user,
+    user.spriteAppearance,
+    users,
+    before,
+    isDrawn,
+    plan,
+    lastCue,
+  );
 };
 
 export const liveFighterActions = (
   user: ReturnedUserState,
   users?: readonly ReturnedUserState[],
+  before?: readonly ReturnedUserState[],
+  isDrawn?: (id: string) => boolean,
 ): FighterPlan | undefined => {
   if (!eligibleFighter(user)) return;
   const appearance = resolveWorldActorAppearance(user);
@@ -265,7 +275,7 @@ export const liveFighterActions = (
     !unarmedGuard(appearance, "attacker")
   ) {
     if (!users) return;
-    const drawn = liveBladePlan(user, appearance, users);
+    const drawn = liveBladePlan(user, appearance, users, before, isDrawn);
     if (drawn) return drawn;
     // Keep both hands free while the weapons are on their straps. A
     // later slash requires a hand-held grip and its own timing.
@@ -368,7 +378,7 @@ const fittedBladeGuard = (target: ReturnedUserState) => {
   if (
     appearance &&
     eligiblePlayer(target) &&
-    supportsGuard(target, "bladeTarget") &&
+    !combatFootprintRadius(target) &&
     hasCombatBase(appearance)
   )
     return appearance;
@@ -380,9 +390,10 @@ const liveBladePlan = (
   user: ReturnedUserState,
   appearance: SpriteAppearance,
   users: readonly ReturnedUserState[],
+  before?: readonly ReturnedUserState[],
+  isDrawn?: (id: string) => boolean,
   previous?: FighterPlan,
   lastCue?: string,
-  before?: readonly ReturnedUserState[],
 ) => {
   const blade = primaryBlade(appearance, "battle");
   if (!blade || combatFootprintRadius(user)) return;
@@ -404,24 +415,43 @@ const liveBladePlan = (
   if (previous?.sheathedGuards && (!opponent || opponent.isAi)) return;
   if (opponent && !opponent.isAi) {
     const look = fittedBladeGuard(opponent);
+    if (
+      !look ||
+      (targets ? targets.get(opponent.userId) !== "fitted" : struck !== opponent) ||
+      opponent.leftBattle ||
+      (!targets && !stillInBattle(opponent))
+    )
+      return;
     const counter = opponent.spriteAction;
-    // The jab stays on the snapshot after impact, even when its target walks.
-    if (counter?.animation === "punch") {
+    const cut = counter?.animation === "slash" || counter?.animation === "thrust";
+    // A blade stays in hand through walks and blocks. Before the first
+    // counter, the opposing weapon must also clear the swing on its strap.
+    const drawn = cut || isDrawn?.(opponent.userId);
+    const mode = drawn ? "drawn" : bladeGuardMode(look, blade);
+    if (!mode) return;
+    const armed = mode !== "counter";
+    if (armed && !supportsBladeDuel(appearance, look)) return;
+    if (cut) {
+      if (counter.animation === "thrust" && primaryBlade(look, "battle") !== "dagger")
+        return;
+    } else if (
+      !supportsCue(counter?.animation, undefined) ||
+      (armed && (counter?.animation === "punch" || counter?.animation === "spellcast"))
+    )
+      return;
+    // A previous cut can stay on the snapshot after its target walks.
+    // Two fresh cuts need separate contact frames.
+    if (cut || counter?.animation === "punch") {
       const repeated = before?.some(
         (prior) =>
           prior.userId === opponent.userId && prior.spriteAction?.id === counter.id,
       );
-      if (!repeated && meleeTarget(opponent, users)?.userId !== user.userId) return;
+      if (
+        !repeated &&
+        ((cut && fresh) || meleeTarget(opponent, users)?.userId !== user.userId)
+      )
+        return;
     }
-    if (
-      (targets ? targets.get(opponent.userId) !== "fitted" : struck !== opponent) ||
-      opponent.leftBattle ||
-      (!targets && !stillInBattle(opponent)) ||
-      !supportsCue(counter?.animation, undefined) ||
-      !look ||
-      !unarmedGuard(look)
-    )
-      return;
     if (previous) return previous;
     return {
       cues,
@@ -632,20 +662,26 @@ export const replayFighterActions = (
       }
     }
     if (required) {
-      // A seek can start with both fighters drawn. Two ordinary swords
-      // use the same guard and contact spacing throughout the recording.
+      // A seek can start with both fighters drawn. Check the passive guard
+      // only once the recording tells us whether the defender draws.
       const passive: string[] = [];
       let supported = true;
       for (const target of required) {
         const defender = candidates.get(target);
         if (
           defender?.seen !== frames.length ||
+          (guards &&
+            !defender.guards &&
+            (!blade || !bladeGuardMode(defender.appearance, blade))) ||
           (defender.guards &&
             (defender.guards.get(id) !== "fitted" ||
               !frames.every((frame) => frame.usersState.length === 2) ||
               (guards
-                ? simultaneousStrikes || blade !== "sword" || defender.blade !== "sword"
-                : !unarmedGuard(candidate.appearance) || cues.has("throw"))))
+                ? simultaneousStrikes ||
+                  !supportsBladeDuel(candidate.appearance, defender.appearance)
+                : !defender.blade ||
+                  bladeGuardMode(candidate.appearance, defender.blade) !== "counter" ||
+                  cues.has("throw"))))
         ) {
           supported = false;
           break;
