@@ -858,6 +858,7 @@ export const createWorldCombatActors = (options: {
   options.signal.throwIfAborted();
   const container = new Group(),
     records = new Map<string, Fighter>(),
+    isDrawn = (id: string) => !!records.get(id)?.fitted?.bladeTargets,
     liveSheaths =
       options.fittedFighters === "live"
         ? { left: new Set<string>(), right: new Set<string>() }
@@ -1418,7 +1419,12 @@ export const createWorldCombatActors = (options: {
         user.spriteAction?.id !== record.lastCue &&
         (user.spriteAction?.animation === "slash" ||
           user.spriteAction?.animation === "thrust")
-          ? liveFighterActions(user, sources)
+          ? liveFighterActions(
+              user,
+              sources,
+              continuing ? previous.usersState : undefined,
+              isDrawn,
+            )
           : undefined;
       if (draw?.sheathedGuards) record.fitted = draw;
       // Live encounters can summon a different opponent or equip a new weapon.
@@ -1434,6 +1440,7 @@ export const createWorldCombatActors = (options: {
             sources,
             record.lastCue,
             continuing ? previous.usersState : undefined,
+            isDrawn,
           ) ||
           !keepsStarLoadout(user, spent, record.starSpent, record.lastCue) ||
           (record.signature !== "" && signature !== record.signature));
@@ -2016,7 +2023,7 @@ export const createWorldCombatActors = (options: {
                       id: other.user.userId,
                       seconds: pose.seconds,
                       recoil: pose.recoil,
-                      quickReturn: pose.quickReturn,
+                      recoveryPower: pose.quickReturn ? 2 : undefined,
                     };
                   if (pose?.stance)
                     advanceLimit = Math.min(
@@ -2132,27 +2139,37 @@ export const createWorldCombatActors = (options: {
           art.position.copy(record.approach).multiplyScalar(remaining * remaining);
           if (!remaining) record.approach = undefined;
         } else if (acting && cue && record.approach && !frame.reducedMotion) {
-          // A short underhand thrust must withdraw before the taller
-          // guard's left hand sweeps back across the right knuckles.
+          // Withdraw a short thrust before the guard's other hand
+          // or the returning weapon sweeps across the knuckles.
           const defender = timing.defender;
           if (
             timing.contactAt === frame.now &&
             defender &&
             record.fitted?.bladeTargets?.get(defender.id) === "fitted" &&
-            motion?.humanBody === "female" &&
             user.spriteAppearance &&
             primaryBlade(user.spriteAppearance, "battle") === "dagger"
           ) {
             const guard = records.get(defender.id);
-            defender.quickReturn =
+            // A queued counter can draw the other grip during recovery.
+            if (
+              guard?.visual?.motion?.bladeDistance ||
+              (options.fittedFighters === "live" &&
+                guard?.user.spriteAppearance &&
+                primaryBlade(guard.user.spriteAppearance, "battle"))
+            )
+              defender.recoveryPower = 2.4;
+            else if (
+              motion?.humanBody === "female" &&
               guard?.visual?.motion?.humanBody === "male" &&
               guard.reaction?.at === frame.now &&
-              guard.reaction.severity !== "crushing";
+              guard.reaction.severity !== "crushing"
+            )
+              defender.recoveryPower = 2;
           }
           const progress = elapsedMs / duration,
             impact = timing.impact ?? 0.5,
             // Clear the guard's returning hand or weapon after contact.
-            recoveryPower = timing.defender?.quickReturn ? 2 : 1.25,
+            recoveryPower = defender?.recoveryPower ?? 1.25,
             phase =
               progress < impact
                 ? (progress / impact) ** 1.25
@@ -2677,7 +2694,7 @@ type Fighter = {
       id: string;
       seconds: number;
       recoil?: PunchRecoil;
-      quickReturn?: boolean;
+      recoveryPower?: number;
     };
   };
   contactPose?: { at: number; seconds: number; recoil?: PunchRecoil };

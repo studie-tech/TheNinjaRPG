@@ -3551,7 +3551,9 @@ it.each(["punch", "spellcast", "change", "reject"] as const)(
           now + 600,
         );
         f.update(now + 600);
-        expect(actor.timing?.defender?.quickReturn).toBe(severity !== "crushing");
+        expect(actor.timing?.defender?.recoveryPower).toBe(
+          severity === "crushing" ? undefined : 2,
+        );
         expect(actor.visual).toBe(grip);
         f.update(now + 1100);
       }
@@ -3613,6 +3615,98 @@ it.each(["punch", "spellcast", "change", "reject"] as const)(
     await f.actors.ready();
     expect(actor.fitted).toBeUndefined();
     expect(actor.pending).toBeUndefined();
+  },
+);
+
+it.each(["ready", "rejected"] as const)(
+  "keeps the first dagger drawn while loading a live counter (%s)",
+  async (result) => {
+    const base = resolveSpriteAppearance({});
+    const look = fitted.fittedAppearance(base, { designs: {} });
+    if (!look) throw new Error("Missing fitted appearance");
+    vi.spyOn(fitted, "readFittedAppearance").mockImplementation(
+      async (appearance, _signal, _sources, belt) => ({
+        ...look,
+        attachments: wornFittedAttachments(appearance, belt),
+      }),
+    );
+    const started = deferred<void>(),
+      gate = deferred<void>();
+    let grips = 0;
+    vi.spyOn(caster, "createFittedCombatMotion").mockImplementation(
+      async ({ signal, cues }) => {
+        const draws = cues.has("slash");
+        const second = draws && ++grips === 2;
+        if (second) {
+          started.resolve();
+          await gate.promise;
+        }
+        return {
+          ...makeMotion(signal),
+          finishPoseBlend: vi.fn(),
+          humanBody: "male" as const,
+          readyFor: () => !second || result === "ready",
+          contact: () => 0.6,
+          guardDistance: () => 1.4,
+          bladeDistance: draws ? () => 1.26 : undefined,
+        };
+      },
+    );
+    const f = fixture(undefined, 8, 8, "live");
+    await f.actors.ready();
+    const spriteAppearance = {
+      ...base,
+      layers: [...base.layers, { slot: "HAND_1", profile: "dagger", color: "black" }],
+    };
+    const a = f.user("one", { spriteAppearance });
+    const b = f.user("two", { spriteAppearance, direction: "right", longitude: 2 });
+    const sync = (first: typeof a, second: typeof b, version: number) => {
+      const seek = version === 2;
+      f.actors.sync(
+        { battle: { ...f.snapshot.battle, version, usersState: [first, second] } },
+        seek,
+      );
+      if (seek) f.actors.snap(true);
+    };
+    sync(a, b, 2);
+    await f.actors.ready();
+    f.update(0);
+    const first = f.actors.records.get("one")!,
+      second = f.actors.records.get("two")!;
+    const sheath = second.visual;
+    const slash = { id: "cut", animation: "slash" as const, longitude: 2, latitude: 2 };
+    const cut = { ...a, spriteAction: slash };
+    sync(cut, b, 3);
+    await f.actors.ready();
+    f.update(100);
+    const grip = first.visual;
+    expect(first.timing?.defender?.id).toBe("two");
+    expect(grip?.motion?.bladeDistance).toBeDefined();
+    f.actors.contact("one", "cut", 700);
+    f.update(700);
+    expect(first.timing?.defender?.recoveryPower).toBe(2.4);
+    f.update(1200);
+    sync(cut, { ...b, spriteAction: { ...slash, id: "reply", longitude: 1 } }, 4);
+    await started.promise;
+    f.update(1300);
+    expect(first.visual).toBe(grip);
+    expect(second.visual).toBe(sheath);
+    expect(second.timing).toBeUndefined();
+    gate.resolve();
+    await f.actors.ready();
+    f.update(1800);
+    expect(grips).toBe(2);
+    if (result === "ready") {
+      expect(first.visual).toBe(grip);
+      expect(second.visual?.motion?.bladeDistance).toBeDefined();
+      expect(second.timing?.defender?.id).toBe("one");
+      f.actors.contact("two", "reply", 2400);
+      f.update(2400);
+      expect(second.timing?.defender?.recoveryPower).toBe(2.4);
+    } else {
+      expect(first.fitted).toBeUndefined();
+      expect(second.fitted).toBeUndefined();
+    }
   },
 );
 

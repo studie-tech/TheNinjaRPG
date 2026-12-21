@@ -679,7 +679,15 @@ it("waits for a matching live blade strike and rechecks the opposing player's gu
       { direction: actor.direction },
       { spriteAction: cue("punch") },
       { spriteAction: cue("shoot") },
-      { spriteAppearance: actor.spriteAppearance },
+      {
+        spriteAppearance: {
+          ...actor.spriteAppearance!,
+          layers: [
+            ...actor.spriteAppearance!.layers,
+            { slot: "HAND_2", profile: "dagger", mirror: true, color: "gray" } as const,
+          ],
+        },
+      },
       { isSummon: true },
       { spriteAppearance: appearance },
     ]) {
@@ -690,6 +698,97 @@ it("waits for a matching live blade strike and rechecks the opposing player's gu
     const arrival = { ...guard, userId: "third", longitude: 2 };
     expect(supportsLiveFighter(actor, plan, [actor, guard, arrival])).toBe(false);
     expect(supportsLiveFighter(actor, plan, [actor, arrival])).toBe(false);
+  }
+});
+
+it("draws on each player's first live cut and retains the grip across repeated cues", () => {
+  const { guard, wield } = bladeDuel();
+  const a = wield("sword");
+  const b = {
+    ...guard,
+    spriteAppearance: { ...a.spriteAppearance!, body: "male" as const },
+  };
+  const opening = { ...a, spriteAction: undefined };
+  const reply = { ...b, spriteAction: { ...cue("slash"), id: "reply", longitude: 0 } };
+  const first = [a, b];
+  const counter = [a, reply];
+  const next = { ...a, spriteAction: { ...cue("slash"), id: "next" } };
+  const follow = [next, reply];
+  expect(liveFighterActions(opening, [opening, b])?.bladeTargets).toBeUndefined();
+  expect(liveFighterActions(b, first)?.bladeTargets).toBeUndefined();
+  const left = liveFighterActions(a, first)!;
+  const right = liveFighterActions(reply, counter, first)!;
+  expect(left.bladeTargets?.get(b.userId)).toBe("fitted");
+  expect(right.bladeTargets?.get(a.userId)).toBe("fitted");
+  expect(supportsLiveFighter(a, left, counter, "slash", first)).toBe(true);
+  expect(supportsLiveFighter(next, left, follow, "slash", counter)).toBe(true);
+  expect(supportsLiveFighter(reply, right, follow, "reply", counter)).toBe(true);
+  const step = { ...a, longitude: 2, spriteAction: cue("walk") };
+  expect(supportsLiveFighter(step, left, [step, reply], "slash", counter)).toBe(true);
+  expect(supportsLiveFighter(step, left, [step, reply], "slash", first)).toBe(false);
+  expect(liveFighterActions(reply, counter, [opening, b])).toBeUndefined();
+  expect(supportsLiveFighter(next, left, follow, "slash", first)).toBe(false);
+  const thrust = { ...reply, spriteAction: { ...cue("thrust"), longitude: 0 } };
+  expect(supportsLiveFighter(a, left, [a, thrust], "slash", first)).toBe(false);
+});
+
+it("permits a single strapped axe or katana through the first live swing", () => {
+  const { guard, wield } = bladeDuel();
+  const attacker = wield("sword");
+  for (const profile of ["axe", "katana"]) {
+    const look = { ...wield(profile).spriteAppearance!, body: "male" as const };
+    const defender = { ...guard, spriteAppearance: look };
+    const plan = liveFighterActions(attacker, [attacker, defender]);
+    expect(plan?.bladeTargets?.get(guard.userId)).toBe("fitted");
+    for (const extra of [
+      { slot: "NECKLACE", profile: "scarf", color: "red" },
+      { slot: "HAND_2", profile: "sword", color: "gray", mirror: true },
+    ]) {
+      const blocked = {
+        ...guard,
+        spriteAppearance: { ...look, layers: [...look.layers, extra] },
+      };
+      expect(liveFighterActions(attacker, [attacker, blocked])).toBeUndefined();
+    }
+  }
+});
+
+it("keeps a jab available only when the spare clears the blade in live play and replay", () => {
+  const { guard, wield } = bladeDuel();
+  for (const body of ["male", "female"] as const) {
+    for (const spare of ["sword", "dagger"]) {
+      const base = guard.spriteAppearance!;
+      const target = {
+        ...guard,
+        spriteAppearance: {
+          ...base,
+          body,
+          layers: [
+            ...base.layers,
+            { slot: "HAND_1", profile: "gloves", color: "black" },
+            { slot: "HAND_2", profile: spare, color: "gray", mirror: true },
+          ],
+        },
+      };
+      const jab = { ...target, spriteAction: { ...cue("punch"), longitude: 0 } };
+      for (const weapon of ["sword", "katana", "dagger", "axe"]) {
+        const actor = wield(weapon);
+        const permitted =
+          weapon === "axe"
+            ? body === "male"
+            : weapon === "dagger" || spare === "dagger";
+        const plan = liveFighterActions(actor, [actor, target]);
+        expect(!!plan?.bladeTargets).toBe(permitted);
+        for (const frames of [
+          [frame(actor, target)],
+          [frame(actor, target), frame(actor, jab)],
+        ]) {
+          expect(replayFighterActions(frames).has(actor.userId)).toBe(permitted);
+        }
+        if (plan)
+          expect(supportsLiveFighter(actor, plan, [actor, jab], "slash")).toBe(true);
+      }
+    }
   }
 });
 
@@ -814,14 +913,17 @@ it("requires a single sheathed weapon and a fitted defender for blade contact", 
     const duel = (defender: ReturnedUserState) =>
       replayFighterActions([frame(attacker, defender)]);
     for (const target of [equipped(main), equipped(spare)]) {
+      const offHand = target.spriteAppearance.layers.includes(spare);
       const plan = duel(target);
-      expect(plan.get(attacker.userId)?.bladeTargets?.get(target.userId)).toBe(
-        "fitted",
-      );
-      expect(plan.get(target.userId)?.cues.size).toBe(0);
+      if (offHand && profile === "sword") expect(plan.size).toBe(0);
+      else {
+        expect(plan.get(attacker.userId)?.bladeTargets?.get(target.userId)).toBe(
+          "fitted",
+        );
+        expect(plan.get(target.userId)?.cues.size).toBe(0);
+      }
       expect(supportsLiveGuards([target], attacker.direction)).toBe(false);
       const sheaths = new Set<string>();
-      const offHand = target.spriteAppearance.layers.includes(spare);
       expect(supportsLiveGuards([target], attacker.direction, sheaths)).toBe(true);
       expect(sheaths.has(target.userId)).toBe(true);
       const jab = replayFighterActions([
@@ -1266,7 +1368,7 @@ it("plans a drawn main-hand blade with its fitted guard through repeated cues an
   ).toEqual(new Set(["slash", "hurt"]));
 });
 
-it("pairs matching drawn swords for a two-player replay through the final blow", () => {
+it("pairs drawn blades for a two-player replay through the final blow", () => {
   const { wield, guard } = bladeDuel();
   const a = wield("sword");
   const b = {
@@ -1291,11 +1393,12 @@ it("pairs matching drawn swords for a two-player replay through the final blow",
     expect(plan.get(actor.userId)?.bladeTargets?.get(target.userId)).toBe("fitted");
     expect(plan.get(actor.userId)?.sheathedGuards).toEqual(new Set([target.userId]));
   }
-  for (const other of [wield("dagger"), wield("katana")])
-    expect(
-      replayFighterActions(exchange({ ...b, spriteAppearance: other.spriteAppearance }))
-        .size,
-    ).toBe(0);
+  for (const profile of ["dagger", "katana", "axe"]) {
+    const opponent = { ...b, spriteAppearance: wield(profile).spriteAppearance };
+    const pair = replayFighterActions(exchange(opponent));
+    expect(pair.get(b.userId)?.bladeTargets?.get(a.userId)).toBe("fitted");
+    expect(pair.get(a.userId)?.bladeTargets?.get(b.userId)).toBe("fitted");
+  }
   const offhand = {
     ...b,
     spriteAppearance: {
@@ -1306,13 +1409,28 @@ it("pairs matching drawn swords for a two-player replay through the final blow",
       ],
     },
   };
-  expect(replayFighterActions(exchange(offhand)).size).toBe(0);
+  expect(replayFighterActions(exchange(offhand)).size).toBe(2);
+  // A passive guard still has both sheaths on its back.
+  expect(replayFighterActions([frame(a, offhand)]).size).toBe(0);
+  for (const extra of [
+    { slot: "HAND_2", profile: "sword", mirror: true, color: "gray" },
+    { slot: "ITEM_1", profile: "weapon-f08fab6aa1", color: "silver" },
+  ] as const) {
+    const loaded = {
+      ...b,
+      spriteAppearance: {
+        ...b.spriteAppearance,
+        layers: [...b.spriteAppearance.layers, extra],
+      },
+    };
+    expect(replayFighterActions(exchange(loaded)).size).toBe(0);
+  }
   expect(replayFighterActions([frame(opening, b, caster), ...frames]).size).toBe(0);
   expect(
     replayFighterActions([frame(opening, b), frame(a, { ...b, spriteAction: reply })])
       .size,
   ).toBe(0);
-  expect(liveFighterActions(a, [a, b])).toBeUndefined();
+  expect(liveFighterActions(a, [a, offhand])).toBeUndefined();
 });
 
 it("keeps a bow sheathed for a jab only while its wearer uses fitted motions", () => {
