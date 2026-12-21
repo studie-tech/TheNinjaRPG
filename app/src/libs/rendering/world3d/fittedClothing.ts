@@ -614,7 +614,8 @@ const fitClothing = (
         if (z < -0.072) pos.setZ(i, z + (-0.072 - z) * 0.6);
       }
     // Sweep the shoulder tips back from the face. The bases stay on the plates.
-    const masked = layerRanges["tunic-26461ceca3"];
+    const masked =
+      layerRanges["tunic-26461ceca3"] ?? layerRanges["close-segmented-armour"];
     const raised = layerRanges["lacquer-pauldrons"];
     const flare = raised ?? layerRanges["flare-pauldrons"];
     if (flare)
@@ -653,6 +654,7 @@ const fitClothing = (
       "sash",
       "field-sash-pouch",
       "long-sleeved-field-wrap",
+      "edged-field-coat",
       "water-wrap-tunic",
     ] as const) {
       const panel = layerRanges[id];
@@ -667,7 +669,8 @@ const fitClothing = (
           const waist = y > 0.48;
           if (
             y > 0.54 &&
-            (id === "long-sleeved-field-wrap" ||
+            (id === "edged-field-coat" ||
+              id === "long-sleeved-field-wrap" ||
               id === "court-tailcoat" ||
               id === "water-wrap-tunic")
           )

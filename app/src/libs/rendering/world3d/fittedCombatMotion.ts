@@ -89,6 +89,7 @@ export const createFittedCombatMotion = async ({
     blade?.profile === "paired-katana" ||
     blade?.clip === "Thrust" ||
     patrol ||
+    (blade?.profile === "sword" && look.parts.some(isBladeUniform)) ||
     (blade?.profile === "katana" &&
       (look.parts.includes("skirt") ||
         look.parts.includes("ragged-guard-sash") ||
@@ -545,7 +546,10 @@ const prepareBlade = (
             p.profile === "streamered-leaf-spear" ||
             p.profile === "ice-katana" ||
             p.profile === "paired-katana" ||
-            (p.profile === "katana" && look.parts.some(isBladeUniform)),
+            ((p.profile === "katana" ||
+              p.profile === "sword" ||
+              p.profile === "dagger") &&
+              look.parts.some(isBladeUniform)),
         )
       ) &&
       item.socket !== "Head" &&

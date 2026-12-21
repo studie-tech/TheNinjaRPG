@@ -469,7 +469,12 @@ const loadFittedLook = async (
       });
       if (fieldScarf && socketItem.profile === "long-field-scarf") {
         // Swing away from the back panels and leave the collar pinned to the neck.
-        if (drawn?.profile === "katana") item.mesh.position.z -= 0.005;
+        if (
+          drawn?.profile === "katana" ||
+          drawn?.profile === "dagger" ||
+          drawn?.profile === "sword"
+        )
+          item.mesh.position.z -= drawn.profile === "dagger" ? 0.002 : 0.005;
 
         releases.push(
           bindFieldScarf(
@@ -500,7 +505,9 @@ const loadFittedLook = async (
           item.mesh.translateX(0.022);
         }
       }
-      // Set the guard just beyond the cheek locks through the overhead cut.
+      // Keep the pommel clear of headgear and cheek locks in the high guard.
+      if (watch && socketItem === drawn && drawn.profile === "sword")
+        item.mesh.translateX(0.012);
       if (
         combatHeight &&
         !patrol &&
@@ -1084,6 +1091,7 @@ export const createFittedLook = async (
         : visible.watch
           ? (ranges["tidebound-travel-coat"] ??
             ranges["court-tailcoat"] ??
+            ranges["edged-field-coat"] ??
             ranges["long-sleeved-field-wrap"])
           : undefined;
     cape =
