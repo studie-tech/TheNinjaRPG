@@ -510,6 +510,18 @@ export const isFieldGuardCoat = (profile: string) =>
   profile === "pleiades-robe" ||
   profile === "court-tailcoat";
 
+/** Armoured unarmed guards use the field mounts and fall contacts even without a coat. */
+export const wearsGuardArmour = (
+  body: SpriteAppearance["body"],
+  parts: readonly string[],
+  attachments?: readonly FittedAttachment[],
+) =>
+  body === "male"
+    ? parts.includes("plate") &&
+      !!attachments?.some(({ profile }) => profile === "relay-helm")
+    : parts.includes("sleeved-segmented-cuirass") &&
+      parts.includes("field-shoulder-guards");
+
 // Costumes may supply trousers. Floor contacts require a fitted shoe.
 export const hasCombatBase = (appearance: SpriteAppearance, stowed = false) =>
   hasFittedBody(appearance) &&
@@ -1003,7 +1015,9 @@ export const loadFittedCombatMotion = async ({
             slot === "CHEST" &&
             (appearance.body === "male"
               ? isFieldGuardCoat(profile)
-              : profile === "long-sleeved-field-coat" ||
+              : profile === "long-sleeved-field-wrap" ||
+                profile === "sleeved-segmented-cuirass" ||
+                profile === "long-sleeved-field-coat" ||
                 (profile === "robe" &&
                   appearance.layers.some(
                     ({ profile }) => profile === "plain-travel-cloak",

@@ -438,6 +438,11 @@ it.each([
   "https://ui0arpl8sm.ufs.sh/f/content-AIIydZ6pbGGpU1JTXPNRP-0.webp",
   "https://ui0arpl8sm.ufs.sh/f/ai-sprite-20261018-2OXJEXoktxJcjqMkE851g-main-e5ee91c495de.webp",
   "https://ui0arpl8sm.ufs.sh/f/ai-sprite-20261018-mGZm1NTqwcRNkDr5bLsaQ-main-5f2587d5e159.webp",
+  "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJh2nXBjMfUBdnwAX5LTajlNc4mrgzi0RJtqpM",
+  "https://ui0arpl8sm.ufs.sh/f/ai-sprite-20261018-YjFWldMKZ3HrNYLJRYOBH-main-aa597564d23e.webp",
+  "https://ui0arpl8sm.ufs.sh/f/ai-sprite-20261018-1zEgkU9zAeIyOpxu1GPto-main-27c9c15a089a.webp",
+  "https://ui0arpl8sm.ufs.sh/f/wHdMkNhHnxwykGYKLtXXj.webp",
+  "https://uploadthing.b-cdn.net/f/content-NBVEXpYD8aRhwFof6jq45.webp",
 ])(
   "keeps the registered unarmed uniform while guarding, countering and falling with %s",
   (avatar) => {
@@ -1603,7 +1608,26 @@ it("uses the encounter stance only for exact measured blade and outfit pairs", (
     expect(plan.has(target.userId)).toBe(false);
     return plan.get(actor.userId)?.bladeTargets?.get(target.userId);
   };
-  expect(reach(sword, soldier)).toBe(1.05);
+  const curator = {
+    ...soldier,
+    avatar:
+      "https://ui0arpl8sm.ufs.sh/f/ai-sprite-20261018-1zEgkU9zAeIyOpxu1GPto-main-27c9c15a089a.webp",
+  };
+  for (const [armed, target, distance] of [
+    [sword, soldier, 1.05],
+    [dagger, curator, 1.1],
+  ] as const) {
+    const opening = { ...armed, spriteAction: undefined };
+    const users = [opening, target];
+    expect(liveFighterActions(target, users)).toBeUndefined();
+    expect(liveFighterActions(opening, users)?.bladeTargets?.get(target.userId)).toBe(
+      distance,
+    );
+    expect(reach(armed, target)).toBe(distance);
+    expect(replayFighterActions([frame(opening, target)]).has(target.userId)).toBe(
+      false,
+    );
+  }
   for (const body of ["male", "female"] as const) {
     const outfit = sword.spriteAppearance!;
     const armed = {

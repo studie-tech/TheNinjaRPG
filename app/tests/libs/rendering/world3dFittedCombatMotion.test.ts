@@ -14,6 +14,7 @@ import {
   QuaternionKeyframeTrack,
   Skeleton,
   SkinnedMesh,
+  Vector3,
   VectorKeyframeTrack,
 } from "three";
 import { fittedPortraitClip } from "@/libs/rendering/world3d/fittedAppearance";
@@ -30,7 +31,11 @@ import {
   planKick,
 } from "@/libs/rendering/world3d/fittedLowKick";
 import punches from "@/libs/rendering/world3d/fittedPunches.json";
-import { bindFieldScarf, bindPackFall } from "@/libs/rendering/world3d/fittedStow";
+import {
+  bindFieldScarf,
+  bindPackFall,
+  bindSocketFall,
+} from "@/libs/rendering/world3d/fittedStow";
 import { createWorldShadowBounds } from "@/libs/rendering/world3d/shadowBounds";
 import {
   fittedStrideLengths,
@@ -700,6 +705,42 @@ it("keeps the throwing grip on the moving fingers, then restores the belt on see
     expect(replacement.visible).toBe(true);
   } finally {
     actor.dispose();
+  }
+});
+
+it("lands back frames on their broad face and restores the socket when seeking", () => {
+  for (const gear of ["maleFrame", "femaleFrame"] as const) {
+    const back = new Bone();
+    back.rotation.x = 0.2;
+    back.position.y = 0.85;
+    const frame = new Mesh();
+    frame.geometry.setAttribute(
+      "position",
+      new Float32BufferAttribute([0, 0, -0.21, 0, 0, -0.01], 3),
+    );
+    frame.position.set(0, 0.04, -0.06);
+    frame.rotation.z = 0.3;
+    back.add(frame);
+    back.updateMatrixWorld(true);
+    const rest = frame.matrix.clone();
+    const pose = bindSocketFall(frame, gear, 1.8);
+    const sample = (phase: number) => {
+      pose(phase, new Matrix4(), -0.1);
+      back.updateMatrixWorld(true);
+      return frame.matrix.clone();
+    };
+    const down = sample(1);
+    expect(
+      frame.getVertexPosition(0, new Vector3()).applyMatrix4(frame.matrixWorld).y,
+    ).toBeCloseTo(-0.1, 6);
+    expect(
+      frame.getVertexPosition(1, new Vector3()).applyMatrix4(frame.matrixWorld).y,
+    ).toBeGreaterThan(0);
+    const moving = sample(gear === "maleFrame" ? 0.54 : 0.33);
+    expect(moving).not.toEqual(rest);
+    expect(moving).not.toEqual(down);
+    expect(sample(0)).toEqual(rest);
+    expect(sample(1)).toEqual(down);
   }
 });
 

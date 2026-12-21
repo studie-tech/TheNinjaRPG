@@ -15,6 +15,7 @@ import {
   kunaiProfile,
   shirtBeards,
   volleyStraps,
+  wearsGuardArmour,
 } from "@/libs/rendering/world3d/fittedCombatLoader";
 import type { FittedLook } from "@/libs/rendering/world3d/fittedLook";
 import {
@@ -1360,6 +1361,59 @@ const fieldGuards: [string, CarrierFit][] = [
       head: [],
     },
   ],
+  fieldGuard(
+    ["panelled-field-trousers", "footarmour", "plate", "gloves"],
+    null,
+    ["relay-helm"],
+    kit("Spine2:long-field-scarf"),
+  ),
+  fieldGuard(
+    [
+      "loose-training-trousers",
+      "open-toe-training-sandals",
+      "field-wrap-top",
+      "field-sash-pouch",
+    ],
+    null,
+    ["conical-travel-hat"],
+    kit("Spine2:reed-basket"),
+  ),
+  fieldGuard(
+    ["pants", "boots", "court-tailcoat", "neck-wrap", "gloves"],
+    "hair-windswept-skull",
+    ["skeletal-visage"],
+    kit("Spine2:gallery-frame"),
+  ),
+  [
+    kit("Spine2:salvage-reel"),
+    {
+      body: "female",
+      parts: [
+        "loose-field-trousers",
+        "boots",
+        "long-sleeved-field-wrap",
+        "field-sash-pouch",
+      ],
+      hair: "hair-low-knot",
+      head: ["kerchief"],
+    },
+  ],
+  [
+    kit(),
+    {
+      body: "female",
+      parts: [
+        "panelled-field-trousers",
+        "boots",
+        "sleeved-segmented-cuirass",
+        "armarmour",
+        "field-shoulder-guards",
+        "gloves",
+      ],
+      hair: "hair-long",
+      head: ["mask"],
+    },
+  ],
   [kit("RightStow:wayfinder-compass-spike-kit"), shoalGuard],
   [kit("RightStow:oathkeeper-lantern-kit"), shoalGuard],
   [
@@ -1846,7 +1900,11 @@ export const fitsCombatOutfit = (
     motion === "drawn" &&
     (parts.some(isBladeUniform) ||
       attachments?.some((p) => p.profile === "ice-katana"));
-  if (drawnField || parts.some(isFieldGuardCoat)) {
+  if (
+    drawnField ||
+    parts.some(isFieldGuardCoat) ||
+    (motion === "combat" && wearsGuardArmour(body, parts, attachments))
+  ) {
     if ((!drawnField && motion !== "combat") || beard || !attachments) return false;
     const items = attachments;
     const equipped = kitKey(items);
