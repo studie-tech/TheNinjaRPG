@@ -27,7 +27,7 @@ import type {
 export type FighterPlan = {
   /** Player spacing comes from the motion. Encounter spacing is in model metres. */
   bladeTargets?: ReadonlyMap<string, "fitted" | number>;
-  /** These opponents must keep their fitted, free-handed guard through contact. */
+  /** These opponents need a fitted guard throughout the exchange. */
   sheathedGuards?: ReadonlySet<string>;
   cues: ReadonlySet<CharacterAnimationName>;
   star?: { appearance: SpriteAppearance; spent: string };
@@ -234,13 +234,14 @@ export const supportsLiveFighter = (
   plan: FighterPlan,
   users?: readonly ReturnedUserState[],
   lastCue?: string,
+  before?: readonly ReturnedUserState[],
 ) => {
   if (!eligiblePlayer(user)) return false;
   if (!plan.bladeTargets) return supportsCue(user.spriteAction?.animation, plan.star);
   // Once a fall starts, incoming opponents cannot change its release path.
   if (!stillInBattle(user)) return true;
   if (!users || !user.spriteAppearance) return false;
-  return !!liveBladePlan(user, user.spriteAppearance, users, plan, lastCue);
+  return !!liveBladePlan(user, user.spriteAppearance, users, plan, lastCue, before);
 };
 
 export const liveFighterActions = (
@@ -357,6 +358,11 @@ const fittedBladeGuard = (target: ReturnedUserState) => {
     return appearance;
 };
 
+// These grips leave the left guard in the measured line of a fitted jab.
+// Keep the returning fist clear of the weapon in the right hand.
+const canCounterBlade = (blade: ReturnType<typeof primaryBlade>) =>
+  blade === "sword" || blade === "dagger";
+
 // A live player can take a hit or fall before their first turn. Prepare the
 // complete grip up front and require measured contact with every opposing rig.
 const liveBladePlan = (
@@ -365,6 +371,7 @@ const liveBladePlan = (
   users: readonly ReturnedUserState[],
   previous?: FighterPlan,
   lastCue?: string,
+  before?: readonly ReturnedUserState[],
 ) => {
   const blade = primaryBlade(appearance);
   if (!blade || combatFootprintRadius(user)) return;
@@ -377,8 +384,8 @@ const liveBladePlan = (
     user.spriteAction?.id !== lastCue && (cue === "slash" || cue === "thrust");
   const struck = fresh ? meleeTarget(user, users) : undefined;
   if (fresh && !struck) return;
-  // Wait for a strike before drawing in a duel. The other player must
-  // keep a free-handed guard. A counter-jab needs the blade sheathed.
+  // Wait for a strike before drawing in a duel. A free-handed opponent
+  // can jab back only at the same adjacent guard.
   const opponent =
     users.length === 2 && users.some((other) => other.userId === user.userId)
       ? users.find((other) => other.direction !== user.direction)
@@ -386,13 +393,24 @@ const liveBladePlan = (
   if (previous?.sheathedGuards && (!opponent || opponent.isAi)) return;
   if (opponent && !opponent.isAi) {
     const look = fittedBladeGuard(opponent);
-    const counter = opponent.spriteAction?.animation;
+    const counter = opponent.spriteAction;
+    // The jab stays on the snapshot after impact, even when its target walks.
+    if (counter?.animation === "punch") {
+      const repeated = before?.some(
+        (prior) =>
+          prior.userId === opponent.userId && prior.spriteAction?.id === counter.id,
+      );
+      if (
+        !canCounterBlade(blade) ||
+        (!repeated && meleeTarget(opponent, users)?.userId !== user.userId)
+      )
+        return;
+    }
     if (
       (targets ? targets.get(opponent.userId) !== "fitted" : struck !== opponent) ||
       opponent.leftBattle ||
       (!targets && !stillInBattle(opponent)) ||
-      counter === "punch" ||
-      !supportsCue(counter, undefined) ||
+      !supportsCue(counter?.animation, undefined) ||
       !look ||
       !unarmedGuard(look)
     )
@@ -588,17 +606,31 @@ export const replayFighterActions = (
         continue;
       if (blade === "dagger" && damaged) cues.add("hurt");
     }
-    const { sheathedGuards } = candidate;
-    const required = guards
-      ? [...guards].filter(([, distance]) => distance === "fitted").map(([id]) => id)
-      : sheathedGuards;
+    let required = candidate.sheathedGuards;
+    if (guards) {
+      for (const [target, distance] of guards) {
+        if (distance !== "fitted") continue;
+        required ??= new Set();
+        required.add(target);
+      }
+    }
     if (required) {
-      // A seek must never turn a passive guard into a drawn counterattack.
+      // A seek can start with the blade already drawn. Only the matching
+      // free-handed duelist can face that grip throughout the recording.
       const passive: string[] = [];
       let supported = true;
       for (const target of required) {
         const defender = candidates.get(target);
-        if (defender?.seen !== frames.length || defender.guards) {
+        if (
+          defender?.seen !== frames.length ||
+          (defender.guards &&
+            (guards ||
+              !canCounterBlade(defender.blade) ||
+              defender.guards.get(id) !== "fitted" ||
+              !unarmedGuard(candidate.appearance) ||
+              cues.has("throw") ||
+              !frames.every((frame) => frame.usersState.length === 2)))
+        ) {
           supported = false;
           break;
         }
@@ -609,12 +641,12 @@ export const replayFighterActions = (
     }
     const plan: FighterPlan = { cues };
     if (guards) plan.bladeTargets = guards;
-    if (sheathedGuards) plan.sheathedGuards = sheathedGuards;
+    if (required) plan.sheathedGuards = required;
     if (cues.has("throw") && star) plan.star = star;
     fighters.set(id, plan);
   }
   // A guard may also attack. Propagate rejection up the chain while
-  // retaining pairs whose two sheaths depend only on each other.
+  // retaining pairs whose fitted stances depend only on each other.
   let removed: boolean;
   do {
     removed = false;
