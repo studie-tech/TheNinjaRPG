@@ -35,7 +35,7 @@ export const grantUserItems = async (
   options: GrantOptions = {},
 ) => {
   const byItem = groupBy(grants, "itemId");
-  const history: ItemHistoryEntry[] = [];
+  const deliveredByItem = new Map<string, number>();
   const unstacked: ItemGrant[] = [];
   const stacks: GrantedStack[] = [];
   if (byItem.size === 0) return { unstacked, stacks };
@@ -81,14 +81,26 @@ export const grantUserItems = async (
       );
       if (result.rowsAffected === 1) {
         remaining -= fill;
+        if (settings.trackHistory) deliveredByItem.set(itemId, total - remaining);
         itemStacks.push({ id: target.id, itemId, quantity: target.quantity + fill });
       }
       if (remaining === 0) break;
     }
-    // Quest rewards and purchases record their own richer events.
-    if (settings.trackHistory && options.historyReason) {
+    itemUnstacked.push(
+      ...splitIntoStacks(remaining, stackSize).map((quantity) => ({
+        itemId,
+        quantity,
+      })),
+    );
+    return { itemUnstacked, itemStacks };
+  };
+  const writeHistory = async (reason: string) => {
+    const history: ItemHistoryEntry[] = [];
+    for (const [itemId, group] of byItem) {
+      if (!stacksByItem.get(itemId)?.[0]?.trackHistory) continue;
       // Attribute only delivered units, even when several quests fill the same stack.
-      let delivered = options.topUpOnly ? total - remaining : total;
+      let delivered = deliveredByItem.get(itemId) ?? 0;
+      if (!delivered) continue;
       const byQuest = new Map<string | undefined, number>();
       for (const grant of group) {
         if (delivered <= 0) break;
@@ -103,34 +115,46 @@ export const grantUserItems = async (
           quantity,
           kind: "REWARD",
           questId,
-          detail: options.historyReason,
+          detail: reason,
         });
       }
     }
-    itemUnstacked.push(
-      ...splitIntoStacks(remaining, stackSize).map((quantity) => ({
-        itemId,
-        quantity,
-      })),
-    );
-    return { itemUnstacked, itemStacks };
+    if (history.length) await recordItemHistory(client, history, options.inTransaction);
   };
-  const filled = await runRewardTasks(options.inTransaction ?? false)(
-    [...byItem].map((entry) => () => fillItem(entry)),
-  );
-  for (const { itemUnstacked, itemStacks } of filled) {
-    unstacked.push(...itemUnstacked);
-    stacks.push(...itemStacks);
+
+  const tasks = [...byItem].map((entry) => () => fillItem(entry));
+  const pending = options.inTransaction ? [] : tasks.map((task) => task());
+  try {
+    const filled = options.inTransaction
+      ? await runRewardTasks(true)(tasks)
+      : await Promise.all(pending);
+    for (const { itemUnstacked, itemStacks } of filled) {
+      unstacked.push(...itemUnstacked);
+      stacks.push(...itemStacks);
+    }
+    if (unstacked.length > 0 && !options.topUpOnly) {
+      const opened = unstacked.map((grant) => ({ id: nanoid(), ...grant }));
+      await insertUserItems(
+        client,
+        opened.map((stack) => ({ ...stack, userId })),
+      );
+      if (options.historyReason) {
+        for (const { itemId, quantity } of opened) {
+          deliveredByItem.set(itemId, (deliveredByItem.get(itemId) ?? 0) + quantity);
+        }
+      }
+      stacks.push(...opened);
+    }
+  } catch (error) {
+    // Standalone updates commit independently. Include every sibling that finishes
+    // after the first rejection, even when the caller owns the normal reward history.
+    if (!options.inTransaction) {
+      await Promise.allSettled(pending);
+      await writeHistory(options.historyReason ?? "Partial item grant");
+    }
+    throw error;
   }
-  if (unstacked.length > 0 && !options.topUpOnly) {
-    const opened = unstacked.map((grant) => ({ id: nanoid(), ...grant }));
-    await insertUserItems(
-      client,
-      opened.map((stack) => ({ ...stack, userId })),
-    );
-    stacks.push(...opened);
-  }
-  if (history.length) await recordItemHistory(client, history, options.inTransaction);
+  if (options.historyReason) await writeHistory(options.historyReason);
   return { unstacked, stacks };
 };
 
