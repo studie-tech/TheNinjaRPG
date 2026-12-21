@@ -146,7 +146,7 @@ export const configureWorldTerrainSurface = (
       ${worldGrainUniforms}
       uniform bool worldHigh;
       ${roads ? "varying float vPaving;" : "varying vec3 vBank; varying vec4 vTransition;"}
-      ${shade ? "uniform sampler2D foundationShade; uniform float foundationLight; uniform float foundationWinter; varying vec2 vFoundationUv;" : ""}
+      ${shade ? "uniform sampler2D foundationShade; uniform vec4 foundationBounds; uniform float foundationLight; uniform float foundationWinter; varying vec2 vFoundationUv;" : ""}
       ${roads ? "" : bankFunctions}
       ${shader.fragmentShader}`.replace(
       "#include <color_fragment>",
@@ -166,6 +166,7 @@ export const configureWorldTerrainSurface = (
        ${
          shade
            ? `
+        ${roads === true ? "" : "float rootShadow = 0.0;"}
         if (${foundationCondition(roads)}) {
           vec2 foundation = texture2D(foundationShade, vFoundationUv).rg;
           ${groundContact(roads, ice)}
@@ -187,7 +188,10 @@ export const configureWorldTerrainSurface = (
         "#include <clipping_planes_fragment>",
         `${terrainShadowFootprint}\n#include <clipping_planes_fragment>`,
       )
-      .replace("#include <lights_fragment_begin>", terrainLighting);
+      .replace(
+        "#include <lights_fragment_begin>",
+        shade && roads !== true ? contactLighting : terrainLighting,
+      );
     if (roads) {
       shader.fragmentShader = shader.fragmentShader.replace(
         "#include <normal_fragment_maps>",
@@ -314,6 +318,14 @@ const terrainLighting = ShaderChunk.lights_fragment_begin.replace(
   "max(directionalLightShadow.shadowRadius, terrainShadowRadius)",
 );
 
+// Shade only the outdoor key, leaving skylight, lamps and already shadowed
+// surfaces alone. The light loop applies the geometric shadow immediately after.
+const contactLighting = terrainLighting.replace(
+  "directionalLightShadow = directionalLightShadows[ i ];",
+  `directionalLightShadow = directionalLightShadows[ i ];
+   if (worldHigh) directLight.color *= 1.0 - rootShadow;`,
+);
+
 // A winter verge shares ground contact with the snow beside it, even in daylight.
 const foundationCondition = (roads: boolean | "winter") => {
   if (!roads)
@@ -325,11 +337,29 @@ const foundationCondition = (roads: boolean | "winter") => {
 
 const groundContact = (roads: boolean | "winter", ice: boolean) => {
   if (roads === true) return "";
-  const contact = "vec3(1.0,0.93,0.76) * foundation.r";
-  if (roads === "winter")
-    return `if (worldGroundContacts) diffuseColor.rgb *= 1.0 - ${contact} * smoothstep(1.0,1.7,vPaving);`;
-  return `if (worldGroundContacts && vTerrainSurface.z > 0.8 ${ice ? "&& vIceCell.z < 0.5" : ""})
-            diffuseColor.rgb *= 1.0 - ${contact};`;
+  const surface =
+    roads === "winter"
+      ? "vPaving > 1.0"
+      : `vTerrainSurface.z > 0.8 ${ice ? "&& vIceCell.z < 0.5" : ""}`;
+  return `
+    if (worldGroundContacts && ${surface}) {
+      #if defined(USE_SHADOWMAP) && NUM_DIR_LIGHT_SHADOWS > 0
+        if (worldHigh && worldSurfaceClose && receiveShadow && !isOrthographic) {
+          float day = smoothstep(1.1,4.0,directionalLights[0].color.r);
+          float reach = day * (1.0 - smoothstep(15.0,38.0,vViewPosition.z));
+          if (reach > 0.0) {
+            // Trace a short distance toward the sun through the filtered root field.
+            // Keep the offset inside a tuft so its penumbra stays attached.
+            vec3 sun = directionalLights[0].direction * mat3(viewMatrix);
+            vec2 offset = sun.xz * (0.358 - 0.14 * sun.y) * foundationBounds.zw;
+            float blocker = textureLod(foundationShade,vFoundationUv + offset,0.0).r;
+            float shade = smoothstep(0.01,0.60,blocker);
+            rootShadow = 0.72 * reach * shade${roads === "winter" ? " * smoothstep(1.0,1.7,vPaving)" : ""};
+          }
+        }
+      #endif
+      diffuseColor.rgb *= 1.0 - vec3(1.0,0.93,0.76) * foundation.r${roads === "winter" ? " * smoothstep(1.0,1.7,vPaving)" : ""};
+    }`;
 };
 
 // Snow drifts cross the boundary between the paving and the ground.
