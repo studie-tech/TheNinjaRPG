@@ -252,6 +252,7 @@ import {
   findUserItemForSplitItemStack2,
   findUserItemVariantForPurchaseVariant,
   insertActionLogForAdjustUserItem,
+  insertActionLogForBuyHiddenItem,
   insertActionLogForDelete,
   insertActionLogForEvolveItem,
   insertActionLogForSellUserItem,
@@ -4065,6 +4066,9 @@ export const itemRouter = createTRPCRouter({
           } else {
             await insertUserItems(tx, [purchasedItem]);
           }
+          // Only content staff reach this with an unreleased item; keep it auditable.
+          if (info.hidden)
+            await insertActionLogForBuyHiddenItem(tx, uid, info, input.stack);
           return true;
         }),
       ).catch((error: unknown) => {

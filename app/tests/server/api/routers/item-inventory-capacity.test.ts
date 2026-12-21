@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it } from "bun:test";
 import { eq } from "drizzle-orm";
 import {
+  actionLog,
   item,
   itemLoadout,
   itemPurchaseCounter,
@@ -48,6 +49,7 @@ const fillBackpack = async (bucket: InventoryBucket, emptySlots = 0) => {
 describeWithDatabase("equipped items and backpack capacity", () => {
   beforeEach(async () => {
     await resetTables(
+      actionLog,
       itemPurchaseCounter,
       itemLoadout,
       userItem,
@@ -272,7 +274,12 @@ describeWithDatabase("equipped items and backpack capacity", () => {
       .update(userData)
       .set({ playsAsPlayer: false })
       .where(eq(userData.userId, userId));
+    expect(await db.select().from(actionLog)).toHaveLength(0);
     expect((await api.buy(input)).success).toBe(true);
+    // Players never see unreleased items in the shop, so a staff purchase is audited.
+    expect(await db.select().from(actionLog)).toMatchObject([
+      { userId, tableName: "user", relatedId: userId },
+    ]);
   });
 
   it("buys directly into an empty equipment slot when the backpack is full", async () => {

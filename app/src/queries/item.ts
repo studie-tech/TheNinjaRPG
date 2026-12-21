@@ -1719,6 +1719,23 @@ export const insertActionLogForSellUserItem = (
     relatedImage: useritem.item.image,
   });
 
+/** Audit a content editor buying an unreleased item, which players cannot see in the shop. */
+export const insertActionLogForBuyHiddenItem = (
+  client: Pick<DrizzleClient, "insert">,
+  userId: string,
+  info: { id: string; name: string; image: string },
+  stack: number,
+) =>
+  client.insert(actionLog).values({
+    id: nanoid(),
+    userId,
+    tableName: "user",
+    changes: [`Bought unreleased item: ${stack}x ${info.name} (${info.id})`],
+    relatedId: userId,
+    relatedMsg: `Bought unreleased item: ${info.name}`,
+    relatedImage: info.image,
+  });
+
 /** Build the `itemLoadout` update for `toggleEquip`, setting `itemData`, using predicates on `id`. */
 export const updateItemLoadoutForToggleEquip = (
   client: Pick<DrizzleClient, "update">,
