@@ -529,6 +529,20 @@ it("meets the raised mirror without moving the lower punch or crossing the brace
     const cycle = m.duration("combat");
     for (const far of [false, true]) {
       expect(m.guardDistance("male", cycle / 3, "jab", far)).toBeCloseTo(1.48, 4);
+      for (const [detail, reach] of [
+        ["full", 1.471],
+        ["medium", 1.46],
+        ["distant", 1.454],
+      ] as const) {
+        expect(m.guardDistance("male", cycle / 3, "jab", far, detail)).toBeCloseTo(
+          reach,
+          4,
+        );
+        expect(m.guardDistance("male", cycle / 3, "punch", far, detail)).toBeCloseTo(
+          1.03,
+          4,
+        );
+      }
       expect(m.guardDistance("female", cycle / 3, "jab", far)).toBeCloseTo(1.416, 4);
       expect(m.guardDistance("male", cycle / 3, "punch", far)).toBeCloseTo(1.03, 4);
       expect(m.guardDistance("female", cycle / 3, "punch", far)).toBeCloseTo(0.93, 4);
