@@ -309,12 +309,14 @@ const loadFittedLook = async (
       actionClips && attachments?.find((part) => part.socket === "RightHand");
     // A straight punch catches loose cheek locks before it meets the
     // guard. Keep them folded back for the entire unarmed exchange.
+    const guarding =
+      !throws || animations.some(({ name }) => name === "Punch" || name === "Block");
     const guardLocks =
       combatHeight &&
       body === "female" &&
       choice?.profile === "hair-long" &&
       !drape &&
-      (!throws || animations.some(({ name }) => name === "Punch" || name === "Block"));
+      guarding;
     const mirrorGuard =
       guardLocks &&
       attachments?.some(({ profile }) => profile === "weapon-f08fab6aa1") &&
@@ -355,9 +357,11 @@ const loadFittedLook = async (
     const stowedGear = !!combatHeight && !drawn;
     const beltDagger = !!dagger && stowedGear && throws;
     const cinchSash = stowedGear && throws && body === "male" && slots.includes("sash");
+    const guardHood =
+      stowedGear && body === "male" && guarding && slots.includes("hooded-cloak");
+    const guardBrim = stowedGear && body === "male" && !throws;
     const cloakBlades =
       stowedGear &&
-      throws &&
       body === "male" &&
       slots.includes("hooded-cloak") &&
       attachments?.some(
@@ -384,7 +388,7 @@ const loadFittedLook = async (
           (socketItem.profile === "beard-long" ? beardHeight : undefined),
         stowMotion,
         foldBrim:
-          (stowedGear && throws) ||
+          (stowedGear && (throws || body === "male")) ||
           drawn?.profile === "axe" ||
           drawn?.profile === "crossbow" ||
           drawn?.profile === "whip",
@@ -476,7 +480,7 @@ const loadFittedLook = async (
       }
       if (stowedGear && socketItem.profile === "crown") {
         // Seat the circlet on the raised helmet shell or clear the bare brow.
-        if (throws && socketItem.fit === "wide-hat" && body === "male") {
+        if (socketItem.fit === "wide-hat" && body === "male") {
           item.mesh.scale.z *= 0.72;
           item.mesh.scale.x *= 0.93;
           item.mesh.position.z += 0.027;
@@ -551,6 +555,11 @@ const loadFittedLook = async (
           rest: item.mesh.matrix.toArray(),
         } satisfies WalkMount;
       }
+      // Keep the trailing edge above the raised sleeve during the roll.
+      if (guardHood && socketItem.profile === "hood") {
+        item.mesh.position.y += 0.006;
+        item.mesh.position.z += 0.002;
+      }
       if (stowedGear && body === "male" && socketItem.profile === "hood-horned") {
         // Lift the opening over the brow and pitch the tip forward for the roll.
         item.mesh.rotateX((7 * Math.PI) / 180);
@@ -596,7 +605,7 @@ const loadFittedLook = async (
         const other = attachments?.find((p) => p.socket === opposite)?.profile;
         // A thin shirt leaves the coil low on the back during recoil.
         if (
-          throws &&
+          stowedGear &&
           body === "male" &&
           slots.includes("shirt") &&
           socketItem.socket === "LeftStow" &&
@@ -816,6 +825,8 @@ const loadFittedLook = async (
       animations,
       stowedGear,
       narrowCloak,
+      guardHood,
+      guardBrim,
       robeVolley,
       cloakBlades,
       beltDagger,
@@ -1022,10 +1033,11 @@ export const createFittedLook = async (
                 : look.patrol && socket === "Head") ||
               ((visible.stowedGear || visible.grip === "axe") &&
                 profile === "helmet-horned") ||
-              (visible.grip === "axe" && profile === "wide-hat") ||
+              ((visible.grip === "axe" || visible.guardBrim) &&
+                profile === "wide-hat") ||
               (visible.grip === "club" && profile === "kerchief") ||
               (look.crowdWeapon === "Sword" && profile === "helmet") ||
-              (visible.cloakBlades && profile === "hood") ||
+              ((visible.cloakBlades || visible.guardHood) && profile === "hood") ||
               profile === "crown";
             if (!mesh.visible || (socket !== "Hips" && !headgear)) continue;
             toBody.copy(skin.matrixWorld).invert().multiply(mesh.matrixWorld);
@@ -1036,7 +1048,12 @@ export const createFittedLook = async (
                 : visible.cloakBlades && profile === "weapon-c8b41947d7"
                   ? 0.007
                   : 0;
-            for (const i of support[profile] ?? [])
+            // The rear rim rides higher and farther back over the gathered cloak.
+            const surface =
+              visible.guardBrim && visible.cloakBlades && profile === "wide-hat"
+                ? "wide-hat-cloak"
+                : profile;
+            for (const i of support[surface] ?? [])
               low = Math.min(
                 low,
                 mesh.getVertexPosition(i, foot).applyMatrix4(toBody).y - fold,

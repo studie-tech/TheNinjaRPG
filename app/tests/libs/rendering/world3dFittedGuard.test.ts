@@ -1219,6 +1219,17 @@ it("keeps the folded brim on its cleared armoured volleys", () => {
     parts: ["plate", "pants", "boots"],
   } as const;
   const pair = { ...plate, attachments: [hat, star, bow, blade] } as const;
+  const shield = {
+    ...grip,
+    trim: "gold",
+    socket: "RightForeArm",
+    profile: "shield",
+  } as const;
+  const guarded = { ...plate, attachments: [hat, crown, shield, axe] } as const;
+  expect(fitsCombatOutfit(guarded, "combat")).toBe(true);
+  expect(fitsCombatOutfit(guarded, "throw")).toBe(false);
+  expect(fitsCombatOutfit({ ...guarded, attachments: [hat, bow, blade] })).toBe(false);
+  expect(fitsCombatOutfit({ ...guarded, attachments: [hat, crown, axe] })).toBe(false);
   expect(fitsCombatOutfit(pair, "volley")).toBe(true);
   expect(
     fitsCombatOutfit({ ...plate, attachments: [crown, star, axe, hat] }, "volley"),
@@ -1294,6 +1305,11 @@ it("allows only measured hooded volley carriers while the mantle can gather", ()
     hair: null,
     attachments: [star, hood, sickle],
   } as const;
+  const band = { ...hood, profile: "headband" } as const;
+  const beard = { ...hood, profile: "beard-long" } as const;
+  expect(fitsCombatOutfit({ ...base, attachments: [hood, band, sickle] })).toBe(true);
+  expect(fitsCombatOutfit({ ...base, attachments: [hood, beard, sickle] })).toBe(false);
+  expect(fitsCombatOutfit({ ...base, attachments: [hood, whip, sickle] })).toBe(false);
   expect(fitsCombatOutfit(base, "volley")).toBe(true);
   expect(
     fitsCombatOutfit({ ...base, attachments: [star, hood, sickle, whip] }, "volley"),
@@ -1463,6 +1479,24 @@ it("keeps the light sword across the coil only under the folded hat", () => {
     parts: ["shirt", "pants", "sandals", "gem"],
     attachments: [sword, coil, star, hat],
   } as const;
+  const shield = {
+    ...grip,
+    trim: "gold",
+    socket: "RightForeArm",
+    profile: "shield",
+  } as const;
+  const mirror = {
+    ...grip,
+    trim: "gold",
+    socket: "LeftForeArm",
+    profile: "weapon-f08fab6aa1",
+  } as const;
+  const guard = { ...look, attachments: [sword, coil, hat, shield, mirror] } as const;
+  expect(fitsCombatOutfit(guard, "combat")).toBe(true);
+  expect(fitsCombatOutfit(guard, "throw")).toBe(false);
+  expect(fitsCombatOutfit({ ...guard, parts: [...guard.parts, "armarmour"] })).toBe(
+    false,
+  );
   expect(fitsCombatOutfit(look, "volley")).toBe(true);
   expect(fitsCombatOutfit(look, "throw")).toBe(false);
   expect(
@@ -1988,8 +2022,17 @@ it("checks a cloaked blade against the belt, collar and opposite strap", () => {
     ],
   } as const;
   for (const look of [crowned, paired, guarded, hat, archer]) {
+    const kunaiBelt = look === crowned || look === paired;
     expect(fitsCombatOutfit(look, "volley")).toBe(true);
-    expect(fitsCombatOutfit(look, "throw")).toBe(false);
+    expect(fitsCombatOutfit(look, "throw")).toBe(kunaiBelt);
+    expect(fitsCombatOutfit(look, "combat")).toBe(kunaiBelt);
+    const stowed = {
+      ...look,
+      attachments: look.attachments.filter((item) => item.socket !== "Hips"),
+    };
+    expect(fitsCombatOutfit(stowed, "combat")).toBe(look === hat || look === archer);
+    expect(fitsCombatOutfit(stowed, "volley")).toBe(false);
+    expect(fitsCombatOutfit(stowed, "throw")).toBe(false);
     expect(fitsCombatOutfit({ ...look, body: "female" }, "volley")).toBe(false);
     expect(
       fitsCombatOutfit({ ...look, parts: [...look.parts, "scarf"] }, "volley"),
