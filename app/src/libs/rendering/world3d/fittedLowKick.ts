@@ -7,7 +7,10 @@ import type { CharacterBody, SpriteAppearance } from "@/validators/characterSpri
 export const kickContact = 146 / 240;
 export const kickLength = 1.5;
 
-type Steps = Record<CharacterModelDetail, readonly number[]>;
+type Steps = Record<CharacterModelDetail, readonly number[]> & {
+  // A low guard can touch the top of the foot before the toe reaches it.
+  sandalMm?: number;
+};
 const reaches = {
   male: new Map<string, Steps>(Object.entries(steps.male.steps)),
   female: new Map<string, Steps>(Object.entries(steps.female.steps)),
@@ -98,15 +101,15 @@ export const planKick = (
   cycle: number,
   distance: number,
 ) => {
-  const keys = reaches[body].get(target.profile)?.[detail];
+  const reach = reaches[body].get(target.profile);
   if (
-    !keys ||
+    !reach ||
     !Number.isFinite(cycle) ||
     !(Math.abs(distance - 4 / Math.sqrt(3)) < 1e-5)
   )
     return;
-  const stride = sampleGuardSpacing(keys, cycle - Math.floor(cycle));
-  const advance = stride + (target.sandals ? 0.011 : 0);
+  const stride = sampleGuardSpacing(reach[detail], cycle - Math.floor(cycle));
+  const advance = stride + (target.sandals ? (reach.sandalMm ?? 11) / 1000 : 0);
   const path = steps[body];
   return (seconds: number) => {
     const t = MathUtils.clamp(seconds, 0, kickLength);
