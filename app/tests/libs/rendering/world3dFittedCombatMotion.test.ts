@@ -788,7 +788,8 @@ for (const [body, profile, cue, contactFrame, separation] of [
     hand.add(weapon);
     const grip = weapon.position.clone();
     const fallsOver = body === "male";
-    const cues = new Set<"slash" | "thrust" | "hurt" | "die">([cue]);
+    const cues = new Set<"slash" | "thrust" | "hurt" | "die" | "spellcast">([cue]);
+    if (!spear) cues.add("spellcast");
     if (fallsOver) cues.add("die");
     const recoil = spear || axe || katana || (!sword && cue === "slash");
     const spare = spear
@@ -828,7 +829,17 @@ for (const [body, profile, cue, contactFrame, separation] of [
         belt,
       ]);
       expect(primary.socket).toBe("RightStow");
-      expect(actor.readyFor("spellcast")).toBe(false);
+      expect(actor.readyFor("spellcast")).toBe(!spear);
+      if (!spear) {
+        const release = 0.22 + 41 / 30;
+        expect(actor.contact("spellcast")! * actor.duration("spellcast")).toBeCloseTo(
+          release,
+          6,
+        );
+        expect(actor.render("spellcast", release, false)).toBe(true);
+        for (const finger of fingers) expect(finger.quaternion.x).toBeCloseTo(0.6);
+        expect(weapon.position.distanceTo(grip)).toBeLessThan(1e-6);
+      }
       expect(actor.readyFor("hurt")).toBe(sword || recoil);
       if (recoil) {
         expect(actor.duration("hurt")).toBeCloseTo(0.62);
@@ -893,7 +904,7 @@ it("rejects a mismatched blade or an incompatible action before loading a model"
     [{ ...sword, profile: "axe", secondary: "gold", grip: "brown" }, "thrust"],
     [dagger, "block"],
     [dagger, "throw"],
-    [sword, "spellcast"],
+    [sword, "punch"],
   ] as const) {
     await expect(
       createFittedCombatMotion({
