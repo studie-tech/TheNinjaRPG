@@ -141,6 +141,20 @@ export const swapGuardStraps = (
     return item;
   });
 
+// The split skirt leaves room at the waist for a throwing knife even
+// when a replay ends before its release. Other knives stay on the back.
+export const canBeltDagger = ({ body, layers }: SpriteAppearance) =>
+  body === "male" ||
+  (layers.some(({ slot, profile }) => slot === "THROWN" && profile === "dagger") &&
+    layers.some(({ slot, profile }) => slot === "LEGS" && profile === "skirt") &&
+    layers.some(({ slot, profile }) => slot === "CHEST" && profile === "leather") &&
+    layers.some(({ slot, profile }) => slot === "HEAD" && profile === "hood-horned") &&
+    layers.some(({ slot, profile }) => slot === "HAND_1" && profile === "armarmour") &&
+    layers.some(
+      ({ slot, profile, mirror }) =>
+        slot === "HAND_2" && profile === "armarmour" && mirror,
+    ));
+
 export const kunaiProfile = "weapon-c8b41947d7";
 
 // Keep the coil off the blocking hip and the hook on the shoulder.
@@ -286,6 +300,11 @@ export const unarmedGuard = (
     body === "male" &&
     main === "spear" &&
     spare === "bow" &&
+    !(
+      kunai &&
+      layers.some(({ profile }) => profile === "hair-short") &&
+      layers.some(({ slot, profile }) => slot === "CHEST" && profile === "plate")
+    ) &&
     !layers.some(({ profile }) => profile === "hair-long")
   )
     return false;
@@ -1648,7 +1667,7 @@ export const loadFittedCombatMotion = async ({
     ]);
     // Keep an unused throwing dagger on the belt, separate from the spare blade.
     const beltDagger =
-      cues.has("throw") || (carry === "combat" && appearance.body === "male");
+      cues.has("throw") || (carry === "combat" && canBeltDagger(appearance));
     const look = await readFittedAppearance(appearance, signal, sources, beltDagger);
     if (!look) return;
     const mounted = prepareCombatOutfit(look, carry, guard);

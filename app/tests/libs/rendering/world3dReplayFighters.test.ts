@@ -3,8 +3,10 @@ import { IMG_AVATAR_DEFAULT } from "@/drizzle/constants";
 import { resolveSpriteAppearance } from "@/libs/characterSprites/appearance";
 import type { ReturnedBattle, ReturnedUserState } from "@/libs/combat/types";
 import { resolveNpcOutfit } from "@/libs/rendering/world3d/actorAppearance";
+import { wornFittedAttachments } from "@/libs/rendering/world3d/fittedAttachment";
 import {
   bladeGuardMode,
+  canBeltDagger,
   outsideCut,
   primaryBlade,
   supportsBladeDuel,
@@ -18,6 +20,7 @@ import {
   supportsLiveFighter,
   supportsLiveGuards,
 } from "@/libs/rendering/world3d/fittedFighters";
+import { prepareCombatOutfit } from "@/libs/rendering/world3d/fittedGuard";
 import type { SpriteAction, SpriteAppearance } from "@/validators/characterSprites";
 import { makeBattleUser, makeCompleteBattle } from "../../setup/combat";
 
@@ -214,6 +217,82 @@ it("tracks the throwing dagger separately from an off-hand blade through a block
   expect(plan?.cues).toEqual(new Set(["throw", "block"]));
   expect(replayFighterActions([ready, spent, after, spent]).size).toBe(0);
   expect(replayFighterActions([ready, after]).size).toBe(0);
+});
+
+it("keeps the split skirt's throwing knife on the belt through the first jab and spends it once", () => {
+  const empty: SpriteAppearance = {
+    ...appearance,
+    layers: [
+      ...appearance.layers,
+      { slot: "LEGS", profile: "skirt", color: "brown" },
+      { slot: "CHEST", profile: "leather", color: "brown" },
+      { slot: "HEAD", profile: "hood-horned", color: "brown" },
+      { slot: "ITEM_1", profile: "shield", color: "brown" },
+      { slot: "piercing", profile: "piercing", color: "silver" },
+      { slot: "HAND_1", profile: "armarmour", color: "brown" },
+      { slot: "HAND_2", profile: "armarmour", mirror: true, color: "brown" },
+    ],
+  };
+  const knife = { slot: "THROWN", profile: "dagger", color: "gray" } as const;
+  const armed: SpriteAppearance = { ...empty, layers: [...empty.layers, knife] };
+  const ready = {
+    ...caster,
+    direction: "left" as const,
+    longitude: 0,
+    latitude: 0,
+    spriteAppearance: armed,
+    spriteAction: undefined,
+  };
+  const target = {
+    ...caster,
+    userId: "guard",
+    direction: "right" as const,
+    longitude: 1,
+    latitude: 0,
+    spriteAction: undefined,
+  };
+  const jab = { ...ready, spriteAction: cue("punch") };
+  const spent = { ...ready, spriteAppearance: empty, spriteAction: cue("throw") };
+  const raised = { ...spent, spriteAction: cue("block") };
+  expect(liveFighterActions(jab)?.star?.appearance).toBe(armed);
+  expect(
+    replayFighterActions([frame(ready, target), frame(jab, target)]).get(jab.userId)
+      ?.cues,
+  ).toEqual(new Set(["punch"]));
+  const look = {
+    body: armed.body,
+    hair: null,
+    dyes: {},
+    parts: ["pants", "skirt", "boots", "leather", "armarmour", "necklace"],
+    attachments: wornFittedAttachments(armed, canBeltDagger(armed)),
+  } as const;
+  expect(prepareCombatOutfit(look, "combat")?.throwingGuard).toBe(true);
+  expect(
+    look.attachments?.some(
+      (item) => item.socket === "Hips" && item.profile === "dagger",
+    ),
+  ).toBe(true);
+  const frames = [
+    frame(ready, target),
+    frame(jab, target),
+    frame(spent, target),
+    frame(raised, target),
+  ];
+  const plan = replayFighterActions(frames).get(jab.userId);
+  expect(plan?.star?.appearance).toBe(armed);
+  expect(plan?.cues).toEqual(new Set(["punch", "throw", "block"]));
+  expect(replayFighterActions([...frames, frame(spent, target)]).has(jab.userId)).toBe(
+    false,
+  );
+  expect(
+    liveFighterActions({
+      ...jab,
+      spriteAppearance: {
+        ...armed,
+        layers: armed.layers.filter((layer) => layer.slot !== "LEGS"),
+      },
+    }),
+  ).toBeUndefined();
 });
 
 it("keeps off-hand blades sheathed for basic attacks and falls back on a slash", () => {

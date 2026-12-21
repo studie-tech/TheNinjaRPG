@@ -108,6 +108,7 @@ type CarrierFit = {
   // the exact remaining garments tested through the swing and fall.
   drawLayers?: FittedWardrobe["parts"];
   head: FittedAttachment["profile"][];
+  guardedVolley?: boolean;
   mount?: FittedOutfitVariant["mount"];
   drape?: FittedOutfitVariant["hair"];
 };
@@ -171,6 +172,7 @@ const volleyFits = new Map<string, CarrierFit>([
   [
     kit("LeftStow:katana", "RightForeArm:shield", throwingBelt),
     {
+      guardedVolley: true,
       body: "female",
       hair: null,
       parts: ["pants", "robe", "tabi", "belt", "armarmour", "necklace"],
@@ -225,6 +227,7 @@ const volleyFits = new Map<string, CarrierFit>([
   [
     kit(throwingBelt),
     {
+      guardedVolley: true,
       body: "female",
       hair: "hair-ponytail",
       parts: [
@@ -2587,6 +2590,51 @@ const examGuard: CarrierFit = {
   head: ["headband", "mask"],
 };
 
+// Only these carriers also clear a raised block and the step into a jab.
+// The hooded sword guard has an empty belt. The others keep their throw mounts.
+const closeGuardFits: [string, CarrierFit][] = [
+  ...Array.from(volleyFits).filter(([, fit]) => fit.guardedVolley),
+  fieldGuard(
+    ["shirt", "pants", "sandals", "armarmour", "beads", "scarf"],
+    "hair-short",
+    [],
+    kit(throwingBelt),
+  ),
+  fieldGuard(
+    ["pants", "belt", "legarmour", "footarmour", "plate", "necklace", "beads"],
+    "hair-short",
+    ["headband"],
+    kit("RightStow:spear", "LeftStow:bow", throwingBelt),
+  ),
+  fieldGuard(
+    ["pants", "belt", "boots", "leather", "armarmour", "bracelet", "gem"],
+    null,
+    ["piercing", "helmet-horned"],
+    kit("LeftStow:spear", "RightForeArm:shield", throwingBelt),
+  ),
+  fieldGuard(
+    ["pants", "belt", "boots", "leather", "armarmour", "necklace"],
+    null,
+    ["hood-horned", "mask"],
+    kit("LeftStow:katana", "Hips:dagger"),
+  ),
+  [
+    kit("RightForeArm:shield", "Hips:dagger"),
+    {
+      body: "female",
+      hair: null,
+      parts: ["pants", "skirt", "boots", "leather", "armarmour", "necklace"],
+      head: ["piercing", "hood-horned"],
+    },
+  ],
+  fieldGuard(
+    ["shirt", "pants", "footarmour", "hooded-cloak", "necklace", "beads"],
+    null,
+    ["hood", "headband"],
+    kit("LeftStow:sword", "RightForeArm:shield"),
+  ),
+];
+
 type CombatCarry = "combat" | "throw" | "drawn" | "volley";
 
 // A replay may end before the first throw. Keep the same hair and straps
@@ -2704,6 +2752,26 @@ export const fitsCombatOutfit = (
       attachments?.length === examGuard.head.length &&
       matchesLayers(examGuard, parts, attachments)
     );
+  if (
+    (motion === "throw" || motion === "combat") &&
+    attachments &&
+    !beard &&
+    !attachments.some((item) => "fit" in item && item.fit)
+  ) {
+    const items = attachments;
+    const equipped = kitKey(items);
+    if (
+      closeGuardFits.some(
+        ([gear, fit]) =>
+          equipped === gear &&
+          body === fit.body &&
+          (hair?.profile ?? null) === fit.hair &&
+          parts.length === fit.parts.length &&
+          matchesLayers(fit, parts, items),
+      )
+    )
+      return motion === (parts.includes("hooded-cloak") ? "combat" : "throw");
+  }
   const volley =
     motion === "volley" ||
     (motion === "throw" && canGuardKunai({ body, parts, hair, attachments }));
