@@ -15,6 +15,7 @@ import { Suspense, useImperativeHandle } from "react";
 import type { RouterOutputs } from "@/app/_trpc/client";
 import * as client from "@/app/_trpc/client";
 import * as preferences from "@/hooks/combat";
+import * as sleep from "@/hooks/sleep";
 import * as tutorial from "@/hooks/tutorial";
 import * as battleHotkeys from "@/hooks/useBattleHotkeys";
 import * as gameMenu from "@/hooks/useGameMenu";
@@ -683,6 +684,11 @@ it.each(["query", "profile"])(
     );
     vi.spyOn(avatar, "default").mockReturnValue(null as never);
     vi.spyOn(gameMenu, "useGameMenu").mockReturnValue({} as never);
+    // The sidebar status offers a sleep toggle, which needs the app's query client.
+    vi.spyOn(sleep, "useSleepToggle").mockReturnValue({
+      toggleSleep: vi.fn(),
+      isTogglingSleep: false,
+    });
     vi.spyOn(statusBar, "default").mockImplementation(({ title, current, regen }) => (
       <p>
         {title}: {current}; regen: {regen}
