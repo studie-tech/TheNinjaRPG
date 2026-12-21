@@ -51,20 +51,27 @@ export const bindBladeFall = (
       "YXZ",
     ),
   );
-  const vertices = blade.geometry.getAttribute("position");
-  let floor = 0;
-  // A drawn weapon can share its vertex stream with a back strap.
-  // Only the faces left on the held mesh can touch the ground.
-  const indices = blade.geometry.index;
-  const down = normal.y >= 0 ? -scale.z : scale.z;
-  for (let i = 0; i < (indices?.count ?? vertices.count); i++) {
-    floor = Math.max(floor, vertices.getZ(indices ? indices.getX(i) : i) * down);
-  }
   const velocity = sword ? new Vector3(-0.82, 0, 0.47) : new Vector3(-0.86, 0.59, 0.55);
   const gravity = 9.81;
-  const flight =
-    (velocity.y + Math.sqrt(velocity.y ** 2 + 2 * gravity * (position.y - floor))) /
-    gravity;
+  // The thinner rim of a reduced blade can land at a slightly different
+  // height. Only rescan the visible faces when the geometry changes.
+  const flightTime = (geometry: Mesh["geometry"]) => {
+    const vertices = geometry.getAttribute("position");
+    let floor = 0;
+    // A drawn weapon can share its vertex stream with a back strap.
+    // Only the faces left on the held mesh can touch the ground.
+    const indices = geometry.index;
+    const down = normal.y >= 0 ? -scale.z : scale.z;
+    for (let i = 0; i < (indices?.count ?? vertices.count); i++) {
+      floor = Math.max(floor, vertices.getZ(indices ? indices.getX(i) : i) * down);
+    }
+    return (
+      (velocity.y + Math.sqrt(velocity.y ** 2 + 2 * gravity * (position.y - floor))) /
+      gravity
+    );
+  };
+  let landingGeometry = blade.geometry.id;
+  let flight = flightTime(blade.geometry);
   const point = new Vector3(),
     turn = new Quaternion(),
     transform = new Matrix4();
@@ -77,6 +84,10 @@ export const bindBladeFall = (
     if (!elapsed) {
       mount.decompose(mesh.position, mesh.quaternion, mesh.scale);
       return;
+    }
+    if (mesh.geometry.id !== landingGeometry) {
+      landingGeometry = mesh.geometry.id;
+      flight = flightTime(mesh.geometry);
     }
     const t = Math.min(flight, elapsed);
     turn.slerpQuaternions(rotation, flat, t / flight);

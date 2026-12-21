@@ -863,6 +863,15 @@ it("rests the drawn axe on its visible face and restores the hand mount on rewin
     hand.position.y = 0.36;
     sample(3);
     expect(low()).toBeCloseTo(0, 6);
+    const reduced = geometry.clone();
+    reduced.getAttribute("position").setZ(0, -0.006);
+    axe.geometry = reduced;
+    sample(3);
+    expect(low()).toBeCloseTo(0, 6);
+    axe.geometry = geometry;
+    reduced.dispose();
+    sample(2);
+    expect(low()).toBeCloseTo(0, 6);
     sample();
     expect(axe.position.length()).toBeCloseTo(0, 6);
     expect(axe.quaternion.w).toBeCloseTo(1, 6);
