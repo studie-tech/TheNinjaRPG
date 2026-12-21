@@ -37,7 +37,8 @@ afterEach(() => {
 
 const mountCamp = async (
   withGuard: boolean | "hound" | "dagger" | "unsupported" = false,
-  sword = false,
+  blade?: "sword" | "dagger",
+  body: "male" | "female" = "male",
 ) => {
   const media = { matches: false, addEventListener() {}, removeEventListener() {} };
   Object.defineProperty(globalThis, "matchMedia", {
@@ -118,8 +119,7 @@ const mountCamp = async (
   const player = actor(),
     guard = actor(),
     finishPoseBlend = vi.fn();
-  if (withGuard === true && !sword)
-    vi.spyOn(fitted, "loadFittedCombatMotion").mockResolvedValue(undefined);
+  if (!blade) vi.spyOn(fitted, "loadFittedCombatMotion").mockResolvedValue(undefined);
   if (withGuard === "dagger" || withGuard === "unsupported") {
     guard.root.add(new Bone());
     guard.render.mockReturnValue(true);
@@ -130,37 +130,43 @@ const mountCamp = async (
       ...looks,
       crew: [patrol],
     });
-    vi.spyOn(fitted, "loadFittedCombatMotion").mockResolvedValue(
-      withGuard === "dagger" ? ({ ...guard, finishPoseBlend } as never) : undefined,
+    vi.spyOn(fitted, "loadFittedCombatMotion").mockImplementation(async ({ patrol }) =>
+      patrol && withGuard === "dagger"
+        ? ({ ...guard, finishPoseBlend } as never)
+        : undefined,
     );
   }
-  if (sword) {
+  if (blade) {
     player.root.add(new Bone());
     player.render.mockReturnValue(true);
     vi.spyOn(fitted, "loadFittedCombatMotion")
       .mockResolvedValue(undefined)
       .mockResolvedValueOnce({
         ...player,
+        humanBody: body,
         finishPoseBlend,
         contact: () => 0.4,
-        bladeDistance: () => 1.26,
+        bladeDistance: () =>
+          blade === "sword" ? 1.26 : body === "male" ? 1.18 : 1.034,
       } as never);
   }
   vi.spyOn(hound, "createSilentBladeHound").mockResolvedValue(guard as never);
   vi.spyOn(motion, "createCharacterModelMotion")
-    .mockResolvedValueOnce((sword ? guard : player) as never)
+    .mockResolvedValueOnce((blade ? guard : player) as never)
     .mockResolvedValue(guard as never);
   const scene = await createSilentBladeScene({
     level,
-    appearance: sword
+    appearance: blade
       ? {
           version: 1,
-          body: "male",
+          body,
           layers: [
             { slot: "body", profile: "body", color: "ivory" },
             { slot: "shirt", profile: "shirt", color: "white" },
             { slot: "feet", profile: "boots", color: "black" },
-            { slot: "HAND_1", profile: "sword", color: "black" },
+            ...(blade === "sword"
+              ? [{ slot: "HAND_1", profile: "sword", color: "black" }]
+              : []),
           ],
         }
       : undefined,
@@ -186,6 +192,28 @@ const mountCamp = async (
     frame: (now: number) => frame(now),
   };
 };
+
+it("keeps the camp dagger local to a free grip and preserves cosmetics", () => {
+  const base = {
+    version: 1 as const,
+    body: "female" as const,
+    layers: [
+      { slot: "shirt", profile: "shirt", color: "green" },
+      { slot: "HAND_2", profile: "gloves", color: "brown", mirror: true },
+      { slot: "THROWN", profile: "shuriken", color: "black" },
+    ],
+  };
+  const armed = presentation.silentBladeInfiltrator(base);
+  expect(armed.layers).toEqual([
+    ...base.layers,
+    { slot: "HAND_1", profile: "dagger", color: "silver" },
+  ]);
+  expect(base.layers).toHaveLength(3);
+  for (const slot of ["HAND", "OFFHAND", "HAND_1", "HAND_2"]) {
+    const worn = { ...base, layers: [{ slot, profile: "bow", color: "red" }] };
+    expect(presentation.silentBladeInfiltrator(worn)).toBe(worn);
+  }
+});
 
 it("keeps patrol grips separate from attacking players and unsupported outfits", () => {
   const regions = ["horizon", "akasumi", "akikaze", "hyorin", "mei"] as const;
@@ -266,6 +294,16 @@ it("prepares the player strike and the guard alert stance only for the actor usi
   const { scene, player, guard, frame } = await mountCamp(true);
   try {
     expect(player.prepare).toHaveBeenCalledWith("slash");
+    expect(motion.createCharacterModelMotion).toHaveBeenNthCalledWith(
+      1,
+      expect.objectContaining({
+        appearance: expect.objectContaining({
+          layers: expect.not.arrayContaining([
+            expect.objectContaining({ profile: "dagger" }),
+          ]),
+        }),
+      }),
+    );
     expect(player.prepare).not.toHaveBeenCalledWith("combat");
     expect(guard.prepare).toHaveBeenCalledWith("combat");
     expect(guard.prepare).not.toHaveBeenCalledWith("slash");
@@ -355,51 +393,73 @@ it("interpolates toward the legal step, idles against cover and holds the final 
   }
 });
 
-it("centres one fitted cut on the grab without moving the simulation or camera", async () => {
-  const { scene, player, state, view, frame, game, media } = await mountCamp(
-    true,
-    true,
-  );
-  try {
-    expect(fitted.loadFittedCombatMotion).toHaveBeenCalledWith(
-      expect.objectContaining({
-        cues: new Set(["idle", "walk", "combat", "slash", "hurt", "die"]),
-      }),
+it.each([
+  ["sword", "male", 1.1, 1, 1.12 * 1.12],
+  ["dagger", "male", 1.1, 1, 1.105],
+  ["dagger", "female", 1.1, -1, 1.21 - 0.075],
+  ["dagger", "male", 0.65, -1, 1.21],
+] as const)(
+  "centres the %s cut for the %s body without moving the simulation or camera",
+  async (blade, body, distance, facing, reach) => {
+    const { scene, player, state, view, frame, game, media } = await mountCamp(
+      true,
+      blade,
+      body,
     );
-    const target = state.guards[0]!;
-    const start = { x: state.hero.x, y: state.hero.y };
-    target.x = start.x + 0.12;
-    target.y = start.y - 1.1;
-    target.stunUntil = 100;
-    view.pending = 0;
-    frame(300);
-    const root = player.root.parent!;
-    const origin = root.position.clone();
-    const camera = game.controls.target.clone();
-    const half = Math.round(SB_HERO.takedownSeconds / 2 / SB_TICK_SECONDS);
-    for (let i = 0; i <= half; i++) {
-      stepSb(state);
-      frame(500 + i * SB_TICK_SECONDS * 1000);
+    try {
+      expect(fitted.loadFittedCombatMotion).toHaveBeenCalledWith(
+        expect.objectContaining({
+          appearance: expect.objectContaining({
+            layers: expect.arrayContaining([
+              {
+                slot: "HAND_1",
+                profile: blade,
+                color: blade === "sword" ? "black" : "silver",
+              },
+            ]),
+          }),
+          cues: new Set(["idle", "walk", "combat", "slash", "hurt", "die"]),
+        }),
+      );
+      const target = state.guards[0]!;
+      const start = { x: state.hero.x, y: state.hero.y };
+      target.x = start.x;
+      target.y = start.y - distance;
+      target.fx = facing;
+      target.fy = 0;
+      target.stunUntil = 100;
+      view.pending = 0;
+      frame(300);
+      const root = player.root.parent!;
+      const origin = root.position.clone();
+      const camera = game.controls.target.clone();
+      const half = Math.round(SB_HERO.takedownSeconds / 2 / SB_TICK_SECONDS);
+      for (let i = 0; i <= half; i++) {
+        stepSb(state);
+        frame(500 + i * SB_TICK_SECONDS * 1000);
+      }
+      expect(target.state).toBe("grabbed");
+      expect(player.render).toHaveBeenLastCalledWith(
+        "slash",
+        expect.closeTo(0.4 * 1.47),
+        false,
+        undefined,
+      );
+      expect(root.rotation.y).toBeCloseTo(blade === "dagger" ? -0.03 : 0);
+      expect(root.position.z - origin.z).toBeCloseTo(
+        distance - reach / camp.SILENT_BLADE_UNIT,
+      );
+      expect(state.hero).toMatchObject(start);
+      expect(game.controls.target.distanceTo(camera)).toBeCloseTo(0);
+      media.matches = true;
+      frame(800);
+      expect(root.position.distanceTo(origin)).toBeCloseTo(0);
+      expect(player.render).toHaveBeenLastCalledWith("slash", 0, false, undefined);
+    } finally {
+      scene.dispose();
     }
-    expect(target.state).toBe("grabbed");
-    expect(player.render).toHaveBeenLastCalledWith(
-      "slash",
-      expect.closeTo(0.4 * 1.47),
-      false,
-      undefined,
-    );
-    expect(root.rotation.y).toBeCloseTo(Math.atan2(0.12, 1.1));
-    expect(root.position.z).toBeGreaterThan(origin.z);
-    expect(state.hero).toMatchObject(start);
-    expect(game.controls.target.distanceTo(camera)).toBeCloseTo(0);
-    media.matches = true;
-    frame(800);
-    expect(root.position.distanceTo(origin)).toBeCloseTo(0);
-    expect(player.render).toHaveBeenLastCalledWith("slash", 0, false, undefined);
-  } finally {
-    scene.dispose();
-  }
-});
+  },
+);
 
 it.each([4, 0, -1])(
   "synchronizes a takedown and releases into direction %i without a new input",
