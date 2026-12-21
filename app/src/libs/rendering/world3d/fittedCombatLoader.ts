@@ -403,47 +403,54 @@ export const fitsSheathPair = (
 
 type BladeScene = "battle" | "ambush";
 
-// The main grip and left strap release separately during a fall.
+// The main grip and the spare release separately during a fall. The
+// shoulder strap clears different sleeves and hair on each fitted body.
+const battleSpares = {
+  male: new Map<string, readonly string[]>([
+    ["axe", ["sword", "dagger", "bow", "sickle", "whip"]],
+    ["dagger", ["sword", "hachiwara", "bow", "axe", "paired-daggers", "fan", "whip"]],
+    ["fan", ["sword", "whip", "katana", "dagger", "fan", "bow"]],
+    ["katana", ["dagger", "sword", "katana", "bow", "whip", "club", "fan", "sickle"]],
+    [
+      "sickle",
+      ["sword", "axe", "dagger", "katana", "paired-daggers", "bow", "whip", "fan"],
+    ],
+    [
+      "sword",
+      [
+        "dagger",
+        "sword",
+        "axe",
+        "katana",
+        "paired-daggers",
+        "whip",
+        "bow",
+        "sickle",
+        "hachiwara",
+        "fan",
+      ],
+    ],
+  ]),
+  female: new Map<string, readonly string[]>([
+    ["axe", ["sword"]],
+    ["dagger", ["hachiwara"]],
+    ["fan", ["sword", "whip"]],
+    ["katana", ["dagger", "sword", "katana", "bow"]],
+    ["sickle", ["sword", "axe", "dagger"]],
+    ["sword", ["dagger", "axe", "katana", "paired-daggers", "whip"]],
+  ]),
+};
+
 export const fitsBladePair = (
   body: SpriteAppearance["body"],
   primary: string,
   spare: string,
   scene: BladeScene = "battle",
 ) => {
-  if (primary === "fan")
-    return (
-      scene === "battle" &&
-      (spare === "sword" ||
-        spare === "whip" ||
-        (body === "male" &&
-          (spare === "katana" ||
-            spare === "dagger" ||
-            spare === "fan" ||
-            spare === "bow")))
-    );
-  if (primary === "sickle")
-    return (
-      scene === "battle" &&
-      (spare === "sword" ||
-        spare === "axe" ||
-        spare === "dagger" ||
-        (body === "male" &&
-          (spare === "katana" ||
-            spare === "paired-daggers" ||
-            spare === "bow" ||
-            spare === "whip" ||
-            spare === "fan")))
-    );
-  if (primary === "sword") {
-    if (spare === "dagger" || (body === "male" && spare === "sword")) return true;
-    if (scene !== "battle") return false;
-    return (
-      spare === "axe" ||
-      spare === "katana" ||
-      spare === "paired-daggers" ||
-      (body === "male" && (spare === "bow" || spare === "sickle" || spare === "whip"))
-    );
-  }
+  if (scene === "battle")
+    return battleSpares[body].get(primary)?.includes(spare) ?? false;
+  if (primary === "sword")
+    return spare === "dagger" || (body === "male" && spare === "sword");
   if (primary === "katana")
     return (
       spare === "dagger" || spare === "sword" || (body === "male" && spare === "katana")
@@ -651,7 +658,14 @@ const clearsSpare = (guard: SpriteAppearance, incoming: BattleBlade, drawn: bool
         (guard.body === "male" || profile === "sword" || profile === "paired-daggers")
       );
     }
-    return incoming === "dagger" || profile === "dagger";
+    // Short spares sit below the long cut once the right shoulder opens.
+    return (
+      incoming === "dagger" ||
+      profile === "dagger" ||
+      (drawn &&
+        guard.body === "male" &&
+        (profile === "whip" || profile === "sickle" || profile === "paired-daggers"))
+    );
   });
 
 export const bladeGuardMode = (guard: SpriteAppearance, incoming: BattleBlade) => {
@@ -681,7 +695,9 @@ const clearsDrawnGuard = (guard: SpriteAppearance, incoming: BattleBlade) =>
   clearsSpare(guard, incoming, true) &&
   !guard.layers.some(
     ({ slot, profile }) =>
-      profile === "long-sleeved-field-wrap" || blocksBlade(guard.body, slot, profile),
+      profile === "long-sleeved-field-wrap" ||
+      (!(guard.body === "male" && profile === "crown") &&
+        blocksBlade(guard.body, slot, profile)),
   );
 
 export const supportsBladeDuel = (
