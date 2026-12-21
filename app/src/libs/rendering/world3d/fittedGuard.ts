@@ -4,6 +4,7 @@ import { wearsFittedCloak } from "@/libs/rendering/world3d/fittedClothing";
 import {
   clearsGuardStraps,
   crossesGuardStraps,
+  duelistCoats,
   fitsBladePair,
   fitsSheathPair,
   isBladeUniform,
@@ -1488,6 +1489,86 @@ const fieldGuards: [string, CarrierFit][] = [
 ];
 
 const bladeGuards: [string, CarrierFit][] = [
+  fieldGuard(
+    ["pants", "sash", "boots", "tunic-aad010a02b", "backwear-a82035900a"],
+    null,
+    ["field-cowl", "mask"],
+    kit("RightStow:katana"),
+  ),
+  fieldGuard(
+    [
+      "panelled-field-trousers",
+      "sash",
+      "boots",
+      "tunic-499b33e637",
+      "shoulders-41990342d7",
+      "neck-wrap",
+      "gloves-25562ed69d",
+    ],
+    "hairstyle-8ce97878bc",
+    ["facewear-17ed62eb8d"],
+    kit("RightStow:dagger"),
+  ),
+  fieldGuard(
+    ["field-wrap-trousers", "boots", "long-sleeved-field-wrap", "ragged-guard-sash"],
+    null,
+    ["field-cowl", "mask"],
+    cowlKatana,
+  ),
+  fieldGuard(
+    [
+      "loose-training-trousers",
+      "boots",
+      "tunic-08a834ade5",
+      "hanging-side-sash",
+      "fingerless-gloves",
+    ],
+    null,
+    ["field-cowl", "mask"],
+    knifeKatana,
+  ),
+  ...duelistCoats.map((coat) =>
+    fieldGuard(
+      [
+        "field-wrap-trousers",
+        "boots",
+        coat,
+        "armarmour",
+        "hanging-side-sash",
+        "left-lapped-pauldron",
+        "duelist-tails",
+      ],
+      "hair-windswept",
+      [],
+      scarfKatana,
+    ),
+  ),
+  fieldGuard(
+    [
+      "field-wrap-trousers",
+      "boots",
+      "long-sleeved-field-wrap",
+      "left-lapped-pauldron",
+      "duelist-tails",
+    ],
+    "hair-messy",
+    [],
+    mantleKatana,
+  ),
+  fieldGuard(
+    [
+      "loose-training-trousers",
+      "boots",
+      "close-segmented-armour",
+      "armarmour",
+      "hanging-side-sash",
+      "left-lapped-pauldron",
+      "duelist-tails",
+    ],
+    "hair-topknot",
+    [],
+    mantleSword,
+  ),
   fieldGuard(
     [
       "loose-training-trousers",

@@ -14,6 +14,7 @@ import { hasFittedBody } from "@/libs/rendering/world3d/characterRig";
 import bladeGuards from "@/libs/rendering/world3d/fittedBladeTargets.json";
 import {
   bladeGuardMode,
+  duelistCoats,
   hasCombatBase,
   primaryBlade,
   supportsBladeDuel,
@@ -219,6 +220,16 @@ const fitsFieldUniform = (signature: string, blade?: PrimaryBlade) =>
     (!blade || blade === "sword" || blade === "katana" || blade === "axe"));
 
 const encounterUniforms = new Set([
+  "male|body:body|head:head-hard|hair:hair-short|legs:pants|feet:boots|CHEST:tunic-aad010a02b|HEAD:hood|FACE:mask|BELT:sash|BACK:backwear-a82035900a|HAND_1:katana",
+  "male|body:body|head:head-hard|hair:hairstyle-8ce97878bc|legs:pants|feet:boots|CHEST:tunic-499b33e637|LEGS:trousers-dc67cb83f6|HAND:gloves-25562ed69d|SHOULDERS:shoulders-41990342d7|FACE:facewear-17ed62eb8d|NECKLACE:neck-wrap|BELT:sash|HAND_1:dagger",
+  "male|body:body|head:head-soft|hair:hair-low-knot|legs:field-wrap-trousers|feet:boots|CHEST:long-sleeved-field-wrap|HEAD:hood|FACE:mask|MANTLE:frayed-shoulder-mantle|SASH:ragged-guard-sash|HAND_1:katana",
+  "male|body:body|head:head-hard|HEAD:hood|FACE:mask|CHEST:tunic-08a834ade5|legs:loose-training-trousers|SASH:hanging-side-sash|feet:boots|HAND:fingerless-gloves|NECK:long-field-scarf|SHEATH:hip-sheathed-knife|HAND_1:katana",
+  ...duelistCoats.map(
+    (coat) =>
+      `male|body:body|head:head-soft|hair:hair-windswept|legs:field-wrap-trousers|feet:boots|CHEST:${coat}|SHOULDERS:left-lapped-pauldron|FOREARMS:armarmour|NECK:long-field-scarf|SASH:hanging-side-sash|HAND_1:katana`,
+  ),
+  "male|body:body|head:head-soft|hair:hair-messy|legs:field-wrap-trousers|feet:boots|CHEST:long-sleeved-field-wrap|SHOULDERS:left-lapped-pauldron|MANTLE:frayed-shoulder-mantle|NECK:long-field-scarf|HAND_1:katana",
+  "male|body:body|head:head-soft|hair:hair-topknot|legs:loose-training-trousers|feet:boots|CHEST:close-segmented-armour|SHOULDERS:left-lapped-pauldron|FOREARMS:armarmour|MANTLE:frayed-shoulder-mantle|NECK:long-field-scarf|SASH:hanging-side-sash|HAND_1:sword",
   "male|body:body|head:head-hard|legs:loose-training-trousers|feet:boots|HAND:fingerless-gloves|HEAD:conical-travel-hat|FACE:mask|CHEST:tunic-43ca6c36b9|SASH:ragged-guard-sash|NECK:neck-wrap|SCARF:long-field-scarf|FOREARMS:wrapped-forearm-plates|SHINS:bound-shin-guards|HAND_1:katana",
   "male|body:body|head:head-hard|legs:loose-training-trousers|feet:boots|HAND:fingerless-gloves|HEAD:hood|FACE:smooth-face-mask|CHEST:edged-field-coat|NECK:neck-wrap|SCARF:long-field-scarf|FOREARMS:wrapped-forearm-plates|SHINS:bound-shin-guards|HAND_1:dagger",
   "male|body:body|head:head-hard|legs:loose-field-trousers|feet:boots|CHEST:long-sleeved-field-wrap|HEAD:rounded-hood|FACE:mask|NECK:neck-wrap|HANDS:gloves|BACK:long-field-scarf|HAND_1:sword",
@@ -496,7 +507,10 @@ const canCastDrawn = (blade: PrimaryBlade, { body, layers }: SpriteAppearance) =
       (blade === "dagger" &&
         body === "male" &&
         slot === "hair" &&
-        (profile === "hairstyle-8ce97878bc" ||
+        ((profile === "hairstyle-8ce97878bc" &&
+          !layers.some(
+            (part) => part.slot === "CHEST" && part.profile === "tunic-499b33e637",
+          )) ||
           profile === "hairstyle-0f8b267b6b" ||
           profile === "hair-cowlick")),
   );
