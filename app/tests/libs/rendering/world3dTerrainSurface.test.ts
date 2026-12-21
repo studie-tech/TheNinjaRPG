@@ -227,6 +227,42 @@ it("widens the existing directional shadow filter on distant High ground and pav
   }
 });
 
+it("casts short High contact shadows from the shared field into sunlight alone", () => {
+  const shade = createFoundationShade([], new Vector3());
+  if (!shade) throw new Error("Missing contact shade");
+  cleanups.push(() => shade.texture.dispose());
+  for (const roads of [false, "winter"] as const) {
+    const { fragmentShader: fragment } = receiver(false, {
+      roads,
+      shade,
+      ice: !roads,
+    }).shader;
+    const field = fragment.indexOf("texture2D(foundationShade");
+    const lookup = fragment.indexOf("textureLod(foundationShade");
+    const suns = fragment.indexOf("directionalLightShadow = directionalLightShadows");
+    const dim = fragment.indexOf("directLight.color *= 1.0 - rootShadow");
+    expect(field).toBeGreaterThan(0);
+    expect(lookup).toBeGreaterThan(field);
+    const gate = fragment.slice(field, lookup);
+    expect(gate).toContain("worldGroundContacts");
+    expect(gate).toContain(roads ? "vPaving > 1.0" : "vIceCell.z < 0.5");
+    expect(gate).toContain("defined(USE_SHADOWMAP) && NUM_DIR_LIGHT_SHADOWS > 0");
+    expect(gate).toContain(
+      "worldHigh && worldSurfaceClose && receiveShadow && !isOrthographic",
+    );
+    expect(gate).toContain("vViewPosition.z");
+    expect(gate).toContain("foundationBounds.zw");
+    expect(fragment.match(/textureLod\(foundationShade/g)).toHaveLength(1);
+    expect(suns).toBeGreaterThan(lookup);
+    expect(dim).toBeGreaterThan(suns);
+    expect(dim).toBeLessThan(fragment.indexOf("getShadow( directionalShadowMap"));
+  }
+  for (const mesh of [receiver(), receiver(false, { roads: true, shade })]) {
+    expect(mesh.shader.fragmentShader).not.toContain("rootShadow");
+    expect(mesh.shader.fragmentShader).not.toContain("textureLod(foundationShade");
+  }
+});
+
 it("switches the sunlit tips and sand ridges with High on a shared terrain material", async () => {
   let high = true;
   const f = fixture(
