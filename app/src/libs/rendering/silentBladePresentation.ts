@@ -61,6 +61,30 @@ export const silentBladeRayReach = (
   return Math.max(0, reach);
 };
 
+/** The infiltrator can always perform a takedown. Use the camp dagger
+ * only when both grips are free, preserving the player's worn layers. */
+export const silentBladeInfiltrator = (
+  appearance: SpriteAppearance,
+): SpriteAppearance => {
+  if (
+    appearance.layers.some(
+      ({ slot, profile }) =>
+        slot === "HAND" ||
+        slot === "OFFHAND" ||
+        slot === "HAND_1" ||
+        (slot === "HAND_2" && profile !== "gloves" && profile !== "armarmour"),
+    )
+  )
+    return appearance;
+  return {
+    ...appearance,
+    layers: [
+      ...appearance.layers,
+      { slot: "HAND_1", profile: "dagger", color: "silver" },
+    ],
+  };
+};
+
 /** How each region's outlaws dress: a crew of a few looks, and their captain. */
 export const silentBladeOutlawLooks = (region: SbRegion) => {
   const look = (

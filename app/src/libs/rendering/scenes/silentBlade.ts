@@ -8,6 +8,7 @@ import {
 } from "@/libs/rendering/frameLoop";
 import {
   eventSound,
+  silentBladeInfiltrator,
   silentBladeOutlawLooks,
   silentBladeSun,
 } from "@/libs/rendering/silentBladePresentation";
@@ -27,6 +28,7 @@ import {
   loadFittedCombatMotion,
   primaryBlade,
 } from "@/libs/rendering/world3d/fittedCombatLoader";
+import { sampleGuardSpacing } from "@/libs/rendering/world3d/guardSpacing";
 import type { CharacterModelSources } from "@/libs/rendering/world3d/modelProfile";
 import { createWorldScene } from "@/libs/rendering/world3d/scene";
 import {
@@ -227,11 +229,13 @@ export const createSilentBladeScene = async (options: {
         reportRendererFailure(error, { surface: "silent-blade", phase: "init" }),
     };
     // A patrol needs the grip but never uses the player's strike.
-    const drawn = action === "slash" ? primaryBlade(appearance) : undefined;
+    const armed = action === "slash" ? silentBladeInfiltrator(appearance) : appearance;
+    const drawn = action === "slash" ? primaryBlade(armed) : undefined;
     const fitted =
       drawn || action === "combat"
         ? await loadFittedCombatMotion({
             ...setup,
+            appearance: armed,
             height,
             patrol: action === "combat",
             cues: new Set(["idle", "walk", "combat", action, "hurt", "die"]),
@@ -250,19 +254,16 @@ export const createSilentBladeScene = async (options: {
           reportRendererFailure(error, { surface: "silent-blade", phase: "init" });
       });
     const contact = action === "slash" ? fitted?.contact("slash") : undefined;
-    // The watchman recoils with arms lowered. Measured from the first cut,
-    // the blade must reach inside the raised guard. The reverse grip also
-    // passes 9 cm to one side over a metre of forward travel.
-    const inset = drawn === "dagger" ? 0.22 : 0.14;
+    const dagger = drawn === "dagger";
     return {
       root,
       motion: fitted ? blendFighter(fitted) : model,
       strike:
         contact !== undefined && fitted?.bladeDistance
           ? {
-              bias: drawn === "dagger" ? 0.09 : 0,
+              dagger,
               seconds: contact * fitted.duration("slash"),
-              reach: ((fitted.bladeDistance() - inset) * scale) / SILENT_BLADE_UNIT,
+              reach: fitted.bladeDistance() * scale,
             }
           : undefined,
       detail,
@@ -495,7 +496,7 @@ export const createSilentBladeScene = async (options: {
           if (strike && !reduced) {
             // Centre the first cut on the grab. The full combo includes a second
             // attack and a long recovery after control returns to the player.
-            const step = bladeStep(player, state, grab, strike);
+            const step = bladeStep(player, state, grab, strike, actors);
             if (step) player.root.position.copy(world.point(step.x, step.y));
             model.render("slash", strike.seconds + (grab - 0.5) * 0.8, false);
           } else
@@ -689,22 +690,70 @@ export const createSilentBladeScene = async (options: {
   }
 };
 
+// Root separations in millimetres at 15° intervals around a recoiling guard,
+// starting from behind. The longer reaches meet the outstretched forearm
+// before the fist crosses the guard. The shorter rig reaches 75 mm less.
+const daggerSpacing = {
+  male: {
+    patrol: [
+      1275, 1235, 1195, 1120, 1100, 1095, 1105, 1115, 1115, 1245, 1485, 1690, 1560,
+      1185, 1205, 1205, 1205, 1205, 1210, 1225, 1250, 1285, 1300, 1305,
+    ],
+    captain: [
+      1345, 1300, 1295, 1315, 1335, 1325, 1365, 1410, 1490, 1615, 1845, 1935, 1670,
+      1210, 1215, 1220, 1245, 1265, 1310, 1735, 1865, 1790, 1425, 1400,
+    ],
+  },
+  female: {
+    patrol: [
+      1115, 1105, 1110, 1115, 1125, 1130, 1135, 1140, 1150, 1160, 1175, 1185, 1190,
+      1190, 1185, 1180, 1155, 1145, 1135, 1130, 1135, 1130, 1125, 1120,
+    ],
+    captain: [
+      1430, 1450, 1415, 1360, 1350, 1300, 1290, 1275, 1260, 1275, 1440, 1630, 1575,
+      1480, 1305, 1245, 1160, 1165, 1190, 1265, 1305, 1310, 1325, 1380,
+    ],
+  },
+} as const;
+
 // Only the rendered footwork closes the gap. Keep the camera, detection
 // and the next legal step at the simulation position.
 const bladeStep = (
   player: Actor,
   state: SbState,
   grab: number,
-  { reach, bias }: NonNullable<Actor["strike"]>,
+  { reach, dagger }: NonNullable<Actor["strike"]>,
+  actors: ReadonlyMap<number, Actor>,
 ) => {
   const victim = state.guards.find((g) => g.id === state.hero.takedown?.id);
   if (!victim) return;
   const dx = victim.x - player.x;
   const dy = victim.y - player.y;
   const distance = Math.hypot(dx, dy);
-  if (distance > 0) player.root.rotation.y = Math.atan2(dx, -dy) - bias;
-  if (distance <= reach) return;
-  const advance = (1 - reach / distance) * Math.sin(Math.PI * grab) ** 2;
+  if (!distance) return;
+  const human = dagger && victim.kind !== "hound";
+  const bias = human ? 0.03 : dagger ? 0.09 : 0;
+  player.root.rotation.y = Math.atan2(dx, -dy) - bias;
+  let gap = reach - (dagger ? 0.22 : 0.14) * player.root.scale.x;
+  let amount = Math.sin(Math.PI * grab) ** 2;
+  if (human) {
+    // The guard turns one shoulder away in recoil. Let the thrust
+    // settle at arm's length before the hand reaches the face.
+    const facing = victim.fx * dx + victim.fy * dy;
+    const side = victim.fy * dx - victim.fx * dy;
+    const target = actors.get(victim.id)?.motion.humanBody;
+    const cycle = (Math.atan2(side, facing) / (Math.PI * 2) + 1) % 1;
+    const pair = target === "female" ? daggerSpacing.female : daggerSpacing.male;
+    const separation = sampleGuardSpacing(
+      victim.kind === "captain" ? pair.captain : pair.patrol,
+      cycle,
+    );
+    gap = separation - (player.motion.humanBody === "female" ? 0.075 : 0);
+    // At close quarters the same step makes room for the grip.
+    const u = Math.min(1, Math.min(grab, 1 - grab) / 0.25);
+    amount = u * u * (3 - 2 * u);
+  } else if (distance <= gap / SILENT_BLADE_UNIT) return;
+  const advance = (1 - gap / (SILENT_BLADE_UNIT * distance)) * amount;
   return resolveBlocks(
     state.level.blocks,
     state.level.half,
@@ -780,7 +829,7 @@ type Actor = {
   >;
   x: number;
   y: number;
-  strike?: { seconds: number; reach: number; bias: number };
+  strike?: { seconds: number; reach: number; dagger: boolean };
   downAt: number;
   biteAt: number;
   gait: number;
