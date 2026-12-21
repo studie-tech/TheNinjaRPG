@@ -87,6 +87,7 @@ import { editTrainingQueue } from "@/server/utils/userQueue";
 import { isInArray } from "@/utils/array";
 import { getQueueTotalCapacity, getQueueWaitingSlots } from "@/utils/paypal";
 import { secondsFromDate, secondsPassed } from "@/utils/time";
+import { dateInputSchema } from "@/validators/misc";
 import {
   energyTrainingQueueEntrySchema,
   masteryTrainingQueueEntrySchema,
@@ -128,7 +129,7 @@ const startMasteryTrainingInputSchema = z.object({
 
 const stopTrainingInputSchema = z.object({
   stat: z.enum(TimedMasteryNames),
-  startedAt: z.date(),
+  startedAt: dateInputSchema,
   guess: z.string().optional(),
 });
 
