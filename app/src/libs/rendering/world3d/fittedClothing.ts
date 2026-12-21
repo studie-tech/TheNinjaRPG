@@ -465,7 +465,7 @@ const fitClothing = (
   layers: readonly SkinnedMesh[],
   face: FittedFace | undefined,
   detail: CharacterModelDetail,
-  cinch?: "sash" | "hooded-cloak" | "plate",
+  cinch?: "sash" | "hooded-cloak" | "plate" | "belt",
 ) => {
   const soleSamples = [...fittedSoles(body)];
   const layerRanges: Partial<Record<FittedPart, { start: number; count: number }>> = {};
@@ -601,6 +601,15 @@ const fitClothing = (
     for (let i = start; i < start + count; i++) {
       const z = pos.getZ(i);
       if (z > 0.068) pos.setZ(i, z - (z - 0.068) * taper);
+    }
+  }
+  // Seat the right edge under the wrist that braces the fall.
+  if (cinch === "belt" && layerRanges.belt) {
+    const { start, count } = layerRanges.belt;
+    const pos = geometry.getAttribute("position");
+    for (let i = start; i < start + count; i++) {
+      const x = pos.getX(i);
+      pos.setX(i, x + 0.002 * Math.min(1, Math.max(0, (-x - 0.015) / 0.04)));
     }
   }
   // Gather the cloak between the throwing shoulders and pull the outer
@@ -760,7 +769,7 @@ export const acquireFittedClothing = (
   detail: CharacterModelDetail = "full",
   initial = true,
   projection?: Omit<FittedProjection, "body">,
-  cinch?: "sash" | "hooded-cloak" | "plate",
+  cinch?: "sash" | "hooded-cloak" | "plate" | "belt",
 ) => {
   const pieces = layers.map((item) => item.uuid);
   const shapeKey = JSON.stringify([detail, pieces, face, cinch]);

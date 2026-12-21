@@ -72,6 +72,7 @@ export const createFittedCombatMotion = async ({
   const blade = prepareBlade(look, cues, patrol);
   // Keep the tip outside the thigh and the loose side panel on impact.
   const upright =
+    (blade?.profile === "axe" && !look.crowdWeapon) ||
     blade?.clip === "Thrust" ||
     patrol ||
     (blade?.profile === "katana" && look.parts.includes("skirt"));
@@ -231,7 +232,7 @@ export const createFittedCombatMotion = async ({
       root,
       humanBody: look.body,
       drape: fitted.drape,
-      bladeDistance: blade && !patrol ? () => blade.distance : undefined,
+      bladeDistance: blade && !patrol ? blade.distance : undefined,
       punchContact:
         look.body === "male"
           ? { x: -0.142, y: 0.97, z: 1.069 }
@@ -481,8 +482,11 @@ const prepareBlade = (
   const grip = primary[0];
   const profile = grip?.profile;
   // Take the main-hand grip even when the off hand carries a straight sword.
+  const axe = profile === "axe" && !look.crowdWeapon && !patrol;
   const carried =
-    grip && ((patrol && isPatrolGrip(grip)) || grip.profile === "katana")
+    grip &&
+    ((patrol && isPatrolGrip(grip)) ||
+      (isFittedSlashWeapon(grip) && (axe || grip.profile === "katana")))
       ? grip
       : undefined;
   const sword =
@@ -503,7 +507,7 @@ const prepareBlade = (
         name !== "walk" &&
         name !== "hurt" &&
         name !== "die" &&
-        !(!patrol && sword && name === "block"),
+        !(!patrol && sword && !axe && name === "block"),
     )
   )
     throw new Error("Incompatible blade motion");
@@ -524,8 +528,12 @@ const prepareBlade = (
           )
         : drawFittedBlade(items, clip),
     },
-    seconds: (sword ? (male ? 70 : 68) : 82) / 120,
-    distance: sword ? (male ? 1.26 : 1.115) : male ? 1.18 : 1.034,
+    seconds: (axe ? (male ? 68 : 65) : sword ? (male ? 70 : 68) : 82) / 120,
+    // The short head crosses the leading arm at a different depth on each guard.
+    distance: (guard?: CharacterBody) => {
+      if (axe) return guard === "male" ? 1.094 : 0.971;
+      return sword ? (male ? 1.26 : 1.115) : male ? 1.18 : 1.034;
+    },
   } as const;
 };
 
@@ -564,6 +572,7 @@ const stance = {
   },
 };
 
+export type BladeDistance = (guard?: CharacterBody) => number;
 export type GuardDistance = (
   body: CharacterBody,
   seconds: number,
@@ -577,6 +586,6 @@ type CombatMotion = Awaited<ReturnType<typeof createCharacterModelMotion>> & {
   crowdThrow?: AnimationClip;
   setStarEquipped?: (equipped: boolean) => void;
   guardDistance: GuardDistance;
-  bladeDistance?: () => number;
+  bladeDistance?: BladeDistance;
   contact: (name: CharacterAnimationName) => number | undefined;
 };

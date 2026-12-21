@@ -14,6 +14,28 @@ import {
 } from "@/libs/rendering/world3d/foxEquipment";
 import type { SpriteAppearance } from "@/validators/characterSprites";
 
+it("requires the complete exam tunic, face wrap and belt through an unarmed fall", () => {
+  const look = {
+    body: "male",
+    hair: { profile: "hairstyle-8ce97878bc", color: "black" },
+    parts: ["pants", "sandals", "belt", "tunic-aad010a02b", "scarf", "gloves"],
+    attachments: [
+      { socket: "Head", profile: "mask", color: "green" },
+      { socket: "Head", profile: "headband", color: "black" },
+    ],
+  } as const;
+  expect(fitsCombatOutfit(look)).toBe(true);
+  expect(fitsCombatOutfit(look, "drawn")).toBe(false);
+  expect(fitsCombatOutfit(look, "throw")).toBe(false);
+  expect(fitsCombatOutfit({ ...look, attachments: look.attachments.slice(1) })).toBe(
+    false,
+  );
+  expect(fitsCombatOutfit({ ...look, parts: [...look.parts, "armarmour"] })).toBe(
+    false,
+  );
+  expect(fitsCombatOutfit({ ...look, hair: null })).toBe(false);
+});
+
 it("keeps a male axe on the back through a jab or throw", () => {
   const axe = {
     socket: "LeftStow",

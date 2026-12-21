@@ -417,6 +417,17 @@ const loadFittedLook = async (
           (socketItem.profile === "long-field-scarf" && (carrier || mantle)),
         carrier,
       });
+      // Grip the haft below the head and turn its cutting edge into the sweep.
+      if (
+        combatHeight &&
+        !crowdWeapon &&
+        !patrol &&
+        socketItem === drawn &&
+        drawn.profile === "axe"
+      ) {
+        item.mesh.rotateX(body === "male" ? Math.PI / 3 : Math.PI / 4);
+        item.mesh.translateX(-0.028);
+      }
       // Set the guard just beyond the cheek locks through the overhead cut.
       if (
         combatHeight &&
@@ -838,7 +849,12 @@ const loadFittedLook = async (
           ? "hooded-cloak"
           : plateJab && detail !== "full"
             ? "plate"
-            : undefined,
+            : stowedGear &&
+                body === "male" &&
+                slots.includes("tunic-aad010a02b") &&
+                slots.includes("belt")
+              ? "belt"
+              : undefined,
     );
     await outfit.ready;
     signal.throwIfAborted();
