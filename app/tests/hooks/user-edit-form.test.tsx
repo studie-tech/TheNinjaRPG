@@ -110,12 +110,14 @@ describe("useUserEditForm form entries", () => {
       expectedItems,
       rankedLp: 23,
     };
-    const { result } = renderHook(() =>
-      useUserEditForm("user-1", target, {
-        canEditItems: true,
-        canEditRank: true,
-        canEditRankedLp: true,
-      }),
+    const { result, rerender } = renderHook(
+      (profile: EditUserProfile) =>
+        useUserEditForm("user-1", profile, {
+          canEditItems: true,
+          canEditRank: true,
+          canEditRankedLp: true,
+        }),
+      { initialProps: target },
     );
     await act(async () => {
       result.current.form.setValue("items", ["item-2"]);
@@ -135,6 +137,7 @@ describe("useUserEditForm form entries", () => {
       await result.current.handleUserSubmit();
     });
     expect(invalidateItems).toHaveBeenCalledTimes(1);
+    expect(result.current.form.getValues("reason")).toBe("");
     response = { success: false, message: "The inventory changed" };
     await act(async () => {
       result.current.form.setValue("items", [...target.items, "new-grant"]);
@@ -142,6 +145,11 @@ describe("useUserEditForm form entries", () => {
       await result.current.handleUserSubmit();
     });
     expect(invalidateItems).toHaveBeenCalledTimes(2);
+    const refreshed = expectedItems.map((stack) => ({ ...stack, quantity: 8 }));
+    rerender({ ...target, expectedItems: refreshed });
+    expect(submissions).toHaveLength(3);
+    expect(result.current.form.getValues("items")).toEqual(target.items);
+    expect(result.current.form.getValues("reason")).toBe("Grant a separate reward");
     response = saved;
     await act(async () => {
       result.current.form.setValue("items", []);
@@ -154,29 +162,49 @@ describe("useUserEditForm form entries", () => {
       [["item-2"], expectedItems],
       [undefined, undefined],
       [[...target.items, "new-grant"], expectedItems],
-      [[], expectedItems],
+      [[], refreshed],
     ]);
     expect(invalidateItems).toHaveBeenCalledTimes(3);
     expect(submissions[1]?.data).toMatchObject({ rank: "CHUNIN", rankedLp: 144 });
   });
 
-  it("resets a pending removal when a refresh changes only the stack size", () => {
+  it("resets just a pending removal when a refresh changes only the stack size", () => {
     const { result, rerender } = renderHook(
-      (quantity: number) =>
+      ({ quantity, rankedLp }) =>
         useUserEditForm(
           "user-1",
           {
             ...user,
             items: ["item-1"],
             expectedItems: [{ id: "stack-1", itemId: "item-1", quantity }],
+            rankedLp,
           },
-          { canEditItems: true },
+          { canEditItems: true, canEditRankedLp: true },
         ),
-      { initialProps: 7 },
+      { initialProps: { quantity: 7, rankedLp: 23 } },
     );
-    act(() => result.current.form.setValue("items", []));
-    rerender(8);
-    expect(result.current.form.getValues("items")).toEqual(["item-1"]);
+    const reason = "Correct the player's points and inventory";
+    act(() => {
+      const { setValue } = result.current.form;
+      setValue("items", [], { shouldDirty: true });
+      setValue("rankedLp", 144, { shouldDirty: true });
+      setValue("reason", reason, { shouldDirty: true });
+    });
+    rerender({ quantity: 7, rankedLp: 23 });
+    expect(result.current.form.getValues("items")).toEqual([]);
+    rerender({ quantity: 8, rankedLp: 23 });
+    expect(result.current.form.getValues()).toMatchObject({
+      items: ["item-1"],
+      rankedLp: 144,
+      reason,
+    });
+    expect(result.current.form.getFieldState("items").isDirty).toBe(false);
+    expect(result.current.form.getFieldState("rankedLp").isDirty).toBe(true);
+
+    // A concurrent profile edit still replaces the outdated draft.
+    rerender({ quantity: 9, rankedLp: 42 });
+    expect(result.current.form.getValues("rankedLp")).toBe(42);
+    expect(result.current.form.getFieldState("rankedLp").isDirty).toBe(false);
   });
 
   it("lists every permitted field in order with its options", () => {

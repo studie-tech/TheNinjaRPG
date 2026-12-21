@@ -862,11 +862,21 @@ const PublicUserComponent: React.FC<PublicUserComponentProps> = (props) => {
                 >
                   {showEditModal && (
                     <EditUserComponent
+                      key={profile.userId}
                       userId={profile.userId}
                       targetIsAi={profile.isAi}
                       onUserQuestDeletionPendingChange={setIsUserQuestDeletionPending}
                       profile={{
-                        ...profile,
+                        username: profile.username,
+                        bloodlineId: profile.bloodlineId,
+                        bloodlineReskinId: profile.bloodlineReskinId,
+                        sageModeId: profile.sageModeId,
+                        villageId: profile.villageId,
+                        role: profile.role,
+                        rank: profile.rank,
+                        isElder: profile.isElder,
+                        staffAccount: profile.staffAccount,
+                        rankedLp: profile.rankedLp,
                         reason: "",
                         items: profile.items.map((ui) => ui.itemId),
                         expectedItems: profile.items.map(
