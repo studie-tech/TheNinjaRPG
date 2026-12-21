@@ -7,6 +7,7 @@ import {
   duelistCoats,
   fitsBladePair,
   fitsSheathPair,
+  guardSling,
   isBattlePole,
   isBladeUniform,
   isFieldGuardCoat,
@@ -1342,6 +1343,53 @@ const fieldGuard = (
 
 const fieldGuards: [string, CarrierFit][] = [
   fieldGuard(
+    ["loose-field-trousers", "boots", "single-shoulder-wrap", "cloth-wrist-wraps"],
+    null,
+    [],
+    kit("Spine2:back-mounted-staff"),
+  ),
+  fieldGuard(
+    [
+      "trousers-8e1879c02a",
+      "belt",
+      "boots",
+      "tunic-499b33e637",
+      "lacquer-pauldrons",
+      "gloves-9c4435c2dd",
+    ],
+    "hairstyle-524853730a",
+    ["headband"],
+    kit("Spine2:back-polearm"),
+  ),
+  fieldGuard(
+    [
+      "pants",
+      "boots",
+      "cellar-apron",
+      "lacquer-pauldrons",
+      "low-neck-wrap",
+      "wrapped-forearm-plates",
+      "gloves",
+    ],
+    null,
+    ["skeletal-visage"],
+    kit("Spine2:cask-hammer"),
+  ),
+  fieldGuard(
+    [
+      "loose-field-trousers",
+      "boots",
+      "long-sleeved-field-coat",
+      "belt-double",
+      "lacquer-pauldrons",
+      "neck-wrap",
+    ],
+    "hair-low-knot",
+    [],
+    kit("Spine2:swept-katana"),
+  ),
+
+  fieldGuard(
     [
       "field-wrap-trousers",
       "open-toe-training-sandals",
@@ -2250,7 +2298,9 @@ export const fitsCombatOutfit = (
     drawnField ||
     parts.some(isFieldGuardCoat) ||
     (motion === "combat" &&
-      (parts.some(isGuardRobe) || wearsGuardArmour(body, parts, attachments)))
+      (parts.some(isGuardRobe) ||
+        wearsGuardArmour(body, parts, attachments) ||
+        guardSling(attachments)))
   ) {
     if ((!drawnField && motion !== "combat") || beard || !attachments) return false;
     const items = attachments;

@@ -209,6 +209,11 @@ const longReachUniforms = new Set([
 // The broad frames and cuffs have clearance for free hands. Blade encounters
 // use their own guard silhouette and reach from the opening snapshot.
 const freeHandUniforms = new Set([
+  "male|body:body|head:head-hard|legs:loose-field-trousers|feet:boots|CHEST:single-shoulder-wrap|WRISTS:cloth-wrist-wraps|BACK:back-mounted-staff",
+  "male|body:body|head:head-hard|hair:hairstyle-484f0b39fa|legs:pants|feet:boots|CHEST:tunic-499b33e637|LEGS:trousers-8e1879c02a|HAND:gloves-9c4435c2dd|SHOULDERS:shoulders-4844969b1d|bandana:headband|BELT:belt|beard:beard-stubble|BACK:back-polearm",
+  "male|body:shadow-body|head:skeletal-visage|legs:pants|feet:boots|HAND:gloves|CHEST:leather-work-apron|NECKLACE:low-neck-wrap|FOREARMS:wrapped-forearm-plates",
+  "male|body:body|head:head-hard|legs:loose-field-trousers|feet:boots|CHEST:long-sleeved-field-coat|NECK:neck-wrap|hair:hair-low-knot|beard:beard-stubble|BELT:belt-double",
+
   "male|body:body|head:head-soft|legs:field-wrap-trousers|feet:open-toe-training-sandals|CHEST:open-travel-kimono|BELT:field-sash-pouch|HEAD:thatch-hat|NECK:low-neck-wrap|BACK:plain-travel-cloak",
   "male|body:body|head:head-soft|hair:hair-parted|legs:pants|feet:boots|CHEST:open-travel-kimono|FACE:smooth-face-mask|NECK:neck-wrap",
   "female|body:body|head:head-soft|legs:pants|feet:boots|HEAD:hood|NECK:neck-wrap|CHEST:long-sleeved-field-coat|BELT:belt|HANDS:fingerless-gloves",

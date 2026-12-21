@@ -532,6 +532,20 @@ export const isFieldGuardCoat = (profile: string) =>
   profile === "pleiades-robe" ||
   profile === "court-tailcoat";
 
+/** Long weapons strapped across the back leave both hands free to guard. */
+export const guardSling = (items?: readonly FittedAttachment[]) => {
+  if (!items) return;
+  for (const { profile, socket } of items)
+    if (
+      socket === "Spine2" &&
+      (profile === "back-mounted-staff" ||
+        profile === "back-polearm" ||
+        profile === "swept-katana" ||
+        profile === "cask-hammer")
+    )
+      return profile;
+};
+
 /** These robe cuffs extend in front of the guarding wrist. */
 export const isGuardRobe = (profile: string) =>
   profile === "ceremonial-wrap" ||
@@ -1287,7 +1301,10 @@ export const loadFittedCombatMotion = async ({
             slot === "CHEST" &&
             (isGuardRobe(profile) ||
               (appearance.body === "male"
-                ? isFieldGuardCoat(profile)
+                ? isFieldGuardCoat(profile) ||
+                  profile === "single-shoulder-wrap" ||
+                  profile === "tunic-499b33e637" ||
+                  profile === "leather-work-apron"
                 : profile === "long-sleeved-field-wrap" ||
                   profile === "sleeved-segmented-cuirass" ||
                   profile === "long-sleeved-field-coat" ||

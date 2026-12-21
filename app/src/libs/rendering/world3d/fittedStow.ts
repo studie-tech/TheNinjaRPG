@@ -151,6 +151,7 @@ const landing = {
 };
 
 const socketLanding = {
+  maleSling: { release: 0.465, land: 0.61, x: 0.88, z: -0.86, yaw: 0 },
   maleFrame: { release: 0.481, land: 0.608, x: 1.035, z: -1.08, yaw: -0.705 },
   femaleFrame: { release: 0.266, land: 0.403, x: 1.03, z: -1.56, yaw: -0.705 },
   malePack: { release: 0.481, land: 0.608, x: 0.835, z: -0.78, yaw: -0.705 },
@@ -168,6 +169,7 @@ export const bindSocketFall = (
   mesh: Mesh,
   gear: keyof typeof socketLanding | "femaleFan",
   height: number,
+  landing?: readonly [number, number, number],
 ) => {
   const landingKey = gear === "femaleFan" ? "femaleFrame" : gear;
   const { release, land, x, z, yaw } = socketLanding[landingKey];
@@ -179,21 +181,28 @@ export const bindSocketFall = (
   // Back frames rest on their broad outer face, leaving the mount on top.
   const frame = landingKey === "maleFrame" || landingKey === "femaleFrame";
   const ground = new Quaternion().setFromEuler(
-    new Euler(
-      gear === "femaleStaff" ? 0 : frame ? -Math.PI / 2 : Math.PI / 2,
-      yaw,
-      0,
-      "YXZ",
-    ),
+    landing
+      ? new Euler(...landing, "YXZ")
+      : new Euler(
+          gear === "femaleStaff" ? 0 : frame ? -Math.PI / 2 : Math.PI / 2,
+          yaw,
+          0,
+          "YXZ",
+        ),
   );
   const points = mesh.geometry.getAttribute("position");
-  let clearance = 0;
+  let clearance = landing ? -Infinity : 0;
   for (let i = 0; i < points.count; i++)
     clearance = Math.max(
       clearance,
-      gear === "femaleStaff"
-        ? -points.getY(i) * mesh.scale.y
-        : points.getZ(i) * mesh.scale.z * (frame ? -1 : 1),
+      landing
+        ? -target
+            .fromBufferAttribute(points, i)
+            .multiply(mesh.scale)
+            .applyQuaternion(ground).y
+        : gear === "femaleStaff"
+          ? -points.getY(i) * mesh.scale.y
+          : points.getZ(i) * mesh.scale.z * (frame ? -1 : 1),
     );
 
   return (phase: number, bodyMatrix: Matrix4, floor: number) => {
@@ -203,7 +212,9 @@ export const bindSocketFall = (
     toSocket.copy(mesh.parent.matrixWorld).invert().multiply(bodyMatrix);
     const progress = MathUtils.smoothstep(phase, release, land);
     // The far edge sweeps below the pivot as the frame turns over.
-    const lift = (frame ? 0.285 : gear === "malePack" ? 0.032 : 0) * (1 - progress);
+    const lift =
+      (gear === "maleSling" ? 0.28 : frame ? 0.285 : gear === "malePack" ? 0.032 : 0) *
+      (1 - progress);
     target.set(x / height, floor + clearance + lift, z / height).applyMatrix4(toSocket);
     mesh.position.lerp(target, progress);
     // Slip the pin up out of the hanging locks before the fan turns over.
@@ -214,6 +225,8 @@ export const bindSocketFall = (
       mesh.position.y -= 0.46 * clear;
       mesh.position.z -= 0.32 * clear;
     }
+    // The shoulder moves under the shaft before it slips off the back.
+    if (gear === "maleSling") mesh.position.z -= 0.38 * progress * (1 - progress);
     // Clear the trailing cape before the staff settles flat across the ground.
     if (gear === "femaleStaff") {
       mesh.position.z -= 0.54 * progress * (1 - progress);
@@ -224,6 +237,42 @@ export const bindSocketFall = (
       MathUtils.smoothstep(phase, release, land - 0.01),
     );
   };
+};
+
+// Mount each shaft against the upper back, with the longer end clear of the casting wrist.
+// The landing angles put the hilt and the head on the same support plane.
+const slungWeapons = {
+  "back-mounted-staff": {
+    offset: [0, 0.015, -0.026],
+    turn: [-0.1, 0, -0.15],
+    landing: [-3.0975, 0.262, 0.0018],
+  },
+  "back-polearm": {
+    offset: [0.02, 0, -0.025],
+    turn: [-0.17, 0, -0.25],
+    landing: [-3.0491, 0, 0.0265],
+  },
+  "cask-hammer": {
+    offset: [0.02, 0.016, -0.021],
+    turn: [-0.2, -0.27, -0.35],
+    landing: [-1.3245, -Math.PI / 4, 0.2702],
+  },
+  "swept-katana": {
+    offset: [0.03, 0, -0.03],
+    turn: [-0.22, -0.15, -1],
+    landing: [-2.9673, -2.88, 1.2122],
+  },
+} as const;
+
+export const bindBackFall = (
+  mesh: Mesh,
+  profile: keyof typeof slungWeapons,
+  height: number,
+) => {
+  const { offset, turn, landing } = slungWeapons[profile];
+  mesh.position.add(new Vector3(...offset));
+  mesh.quaternion.premultiply(new Quaternion().setFromEuler(new Euler(...turn)));
+  return bindSocketFall(mesh, "maleSling", height, landing);
 };
 
 /** Keep the instruments strapped to the pack as it rolls off the shoulder. */
@@ -740,7 +789,7 @@ export const bindCombatSheath = (
   const pin = new Vector3(right ? 0.045 : 0.04, 0, 0).applyQuaternion(mount);
   const clearHair = !right && body === "female";
   const vertices = mesh.geometry.getAttribute("position");
-  let clearance = 0;
+  let clearance = landing ? -Infinity : 0;
   if (flat) {
     // Rest the weapon on its flat side, excluding the tabs that stay on the back.
     ground.multiply(turn.setFromAxisAngle(axis, -Math.PI / 2));

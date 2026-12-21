@@ -785,6 +785,8 @@ const fitClothing = (
       "long-sleeved-field-wrap",
       "brawler-wrap-tunic",
       "leather-work-apron",
+      "cellar-apron",
+      "single-shoulder-wrap",
       "edged-field-coat",
       "long-sleeved-field-coat",
       "ceremonial-wrap",
@@ -794,6 +796,8 @@ const fitClothing = (
       "water-wrap-tunic",
       "wind-robe",
     ] as const) {
+      // Only the wrapped wrist brushes this hem as the palm braces the fall.
+      if (id === "single-shoulder-wrap" && !layerRanges["cloth-wrist-wraps"]) continue;
       const panel = layerRanges[id];
       const sleeves =
         id === "ceremonial-wrap" ||
@@ -829,6 +833,8 @@ const fitClothing = (
               id === "long-sleeved-field-wrap" ||
               id === "court-tailcoat" ||
               id === "long-sleeved-field-coat" ||
+              id === "cellar-apron" ||
+              id === "single-shoulder-wrap" ||
               sleeves ||
               id === "pleiades-robe" ||
               id === "water-wrap-tunic" ||
