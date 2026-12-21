@@ -28,14 +28,27 @@ it("keeps a guard's throwing kit and hair in place before the first release", ()
   } as const;
   const stowed = prepareCombatOutfit(look, "combat");
   expect(stowed).toEqual({ ...look, hairFit: "tucked", throwingGuard: true });
-  expect(stowed).toEqual({
-    ...prepareCombatOutfit(look, "throw"),
-    throwingGuard: true,
-  });
+  expect(prepareCombatOutfit(look, "throw")).toEqual({ ...look, hairFit: "tucked" });
   expect(prepareCombatOutfit({ ...look, attachments: [] }, "combat")).toBeUndefined();
   expect(
     prepareCombatOutfit({ ...look, attachments: [star, star] }, "combat"),
   ).toBeUndefined();
+  expect(prepareCombatOutfit(look, "drawn")).toBeUndefined();
+});
+
+it("moves a lone sheath away from the braid for a guard without projectiles", () => {
+  const knife = { socket: "LeftStow", profile: "dagger", color: "red" } as const;
+  const look = {
+    body: "female",
+    hair: { profile: "hair-braid", color: "black" },
+    parts: ["shirt", "pants", "belt", "boots", "armarmour"],
+    attachments: [knife],
+    dyes: {},
+  } as const;
+  expect(prepareCombatOutfit(look, "combat")?.attachments).toEqual([
+    { ...knife, socket: "RightStow" },
+  ]);
+  expect(look.attachments[0].socket).toBe("LeftStow");
   expect(prepareCombatOutfit(look, "drawn")).toBeUndefined();
 });
 
@@ -1130,10 +1143,8 @@ it.each([
     attachments: [{ socket: "Head", profile, color: "black" }, star],
   } as const;
   expect(fitsCombatOutfit(look, "volley")).toBe(true);
-  const clearsPunch =
-    profile !== "facial-hair-e5f850fd49" && profile !== "facial-hair-f471dfa0a1";
-  expect(fitsCombatOutfit(look, "throw")).toBe(clearsPunch);
-  expect(fitsCombatOutfit(look, "combat")).toBe(clearsPunch);
+  expect(fitsCombatOutfit(look, "throw")).toBe(true);
+  expect(fitsCombatOutfit(look, "combat")).toBe(true);
   expect(fitsCombatOutfit({ ...look, parts: [...look.parts, "scarf"] }, "volley")).toBe(
     false,
   );
@@ -1723,6 +1734,15 @@ it("keeps the folded brim on its cleared armoured volleys", () => {
   const guarded = { ...plate, attachments: [hat, crown, shield, axe] } as const;
   expect(fitsCombatOutfit(guarded, "combat")).toBe(true);
   expect(fitsCombatOutfit(guarded, "throw")).toBe(false);
+  const armoured = {
+    ...plate,
+    parts: ["plate", "pants", "legarmour", "footarmour"],
+    attachments: [hat, bow, blade],
+  } as const;
+  expect(fitsCombatOutfit(armoured)).toBe(true);
+  expect(
+    fitsCombatOutfit({ ...armoured, attachments: [hat, bow, blade, shield] }),
+  ).toBe(false);
   expect(fitsCombatOutfit({ ...guarded, attachments: [hat, bow, blade] })).toBe(false);
   expect(fitsCombatOutfit({ ...guarded, attachments: [hat, crown, axe] })).toBe(false);
   expect(fitsCombatOutfit(pair, "volley")).toBe(true);

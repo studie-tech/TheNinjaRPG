@@ -1813,7 +1813,7 @@ const mountCombatOutfit = (
   const crossed =
     carry === "volley" ||
     (carry === "throw" && canGuardKunai(look)) ||
-    (carry !== "drawn" && crossesGuardStraps(body, attachments));
+    (carry !== "drawn" && crossesGuardStraps(body, attachments, hair?.profile));
   const mounted =
     crossed && attachments
       ? { ...look, attachments: volleyStraps(attachments, hair?.profile, body) }
@@ -2104,14 +2104,19 @@ export const fitsCombatOutfit = (
         attachments?.some(({ profile }) => profile === "wide-hat")));
   // These two cuts clear the raised grip only on its outer strap.
   let highStrap = false;
-  if (volley && body === "male" && !scarf && hair && !shortOrLong) {
+  if (motion !== "drawn" && body === "male" && !scarf && hair && !shortOrLong) {
     const inner = attachments?.find((item) => item.socket === "RightStow")?.profile;
     const outer = attachments?.find((item) => item.socket === "LeftStow")?.profile;
     highStrap =
       (hair.profile === "hairstyle-ebae4419ab" &&
         parts.includes("kitsune-armor") &&
-        ((!inner && outer === "bow") || (inner === "fan" && outer === "spear"))) ||
-      (hair.profile === "hair-messy" && plate && inner === "bow" && outer === "spear");
+        ((!inner && outer === "bow") ||
+          (volley && inner === "fan" && outer === "spear"))) ||
+      (volley &&
+        hair.profile === "hair-messy" &&
+        plate &&
+        inner === "bow" &&
+        outer === "spear");
   }
   const leftPole = motion !== "drawn" && body === "male" && !scarf && shortOrLong;
   let belted = false;
@@ -2317,13 +2322,7 @@ export const fitsCombatOutfit = (
         (shirtGuard &&
           !scarf &&
           hair &&
-          (shirtBeards.get(profile)?.includes(hair.profile) ||
-            (motion === "volley" &&
-              ((profile === "facial-hair-e5f850fd49" &&
-                (hair.profile === "hairstyle-1dc4737040" ||
-                  hair.profile === "hairstyle-ebae4419ab")) ||
-                (profile === "facial-hair-f471dfa0a1" &&
-                  hair.profile === "hairstyle-d76aa40f87"))))))
+          shirtBeards.get(profile)?.includes(hair.profile)))
     ) {
       if (faceCover) return false;
       faceCover = true;
@@ -2541,6 +2540,25 @@ export const fitsCombatOutfit = (
   }
   if (helmet === "wide-hat") {
     if (!volley) {
+      // The plated mount steps the bow below the brim and outside the curved blade.
+      if (
+        motion === "combat" &&
+        body === "male" &&
+        plate &&
+        !hair &&
+        right === "bow" &&
+        left === "katana"
+      )
+        return (
+          parts.length === 4 &&
+          parts.includes("legarmour") &&
+          parts.includes("footarmour") &&
+          !belted &&
+          !shield &&
+          !mirror &&
+          !crown &&
+          !replica
+        );
       // Keep the high bow limb away from the back rim as the wearer rolls.
       if (
         belted ||
