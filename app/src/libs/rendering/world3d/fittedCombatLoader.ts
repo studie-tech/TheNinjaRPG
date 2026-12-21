@@ -997,7 +997,7 @@ export const outsideCut = (
     guard.body === "male" &&
     guard.layers.some(({ slot, profile }) => slot === "HAND_2" && profile === "katana")
   )
-    return { seconds: 61 / 120, distance: 1.186, lateral: 434 / 1000 };
+    return { seconds: 0.5, distance: 1.162, lateral: 0.5 };
   // A spear fastened beside a long spare protrudes into the first
   // cut before the defender brings it into the hand.
   if (
@@ -1040,7 +1040,11 @@ export const outsideCut = (
       return attacker.body === "male"
         ? { seconds: 82 / 120, distance: 1.12, lateral: 0.1 }
         : { seconds: 82 / 120, distance: 1.064, lateral: 0.12 };
-    if (hasRaisedHood(guard))
+    if (
+      hasRaisedHood(guard) ||
+      (attacker.body === "female" &&
+        guard.layers.some(({ profile }) => profile === "helmet-horned"))
+    )
       return attacker.body === "male"
         ? { seconds: 82 / 120, distance: 1.17, lateral: 0.05 }
         : { seconds: 82 / 120, distance: 1.114, lateral: 0.035 };
@@ -1110,6 +1114,11 @@ const clearsSpare = (
     return (
       incoming === "dagger" ||
       profile === "dagger" ||
+      (drawn &&
+        profile === "hachiwara" &&
+        guard.layers.some(
+          ({ slot, profile }) => slot === "HAND_1" && profile === "dagger",
+        )) ||
       (drawn &&
         guard.body === "female" &&
         attacker?.body === "male" &&
@@ -1258,12 +1267,11 @@ const clearsHornedGuard = (
   if (incoming === "fan" || incoming === "sickle") return true;
   if (guard.body !== "male") return false;
   if (incoming === "axe") return true;
+  if (!attacker) return false;
+  // The spear and second dagger need the higher thrust to clear the horns.
+  if (incoming === "sword" || incoming === "dagger" || incoming === "whip") return true;
   return (
-    attacker?.body === "male" &&
-    (incoming === "sword" ||
-      incoming === "dagger" ||
-      incoming === "spear" ||
-      incoming === "paired-daggers")
+    attacker.body === "male" && (incoming === "spear" || incoming === "paired-daggers")
   );
 };
 
