@@ -8,7 +8,7 @@ import {
 } from "@/drizzle/schema";
 import { getQuestEntryRequirements } from "@/libs/questRun";
 import {
-  type fetchQuestEntryInventory,
+  type listCarriedQuestItems,
   selectQuestForQuestAttemptWhere,
   selectQuestHistoryForQuestAttemptIsActive,
   updateQuestHistoryForCommitQuestEntryBattle,
@@ -180,7 +180,7 @@ export const commitQuestEntryBattle = async <T>({
 }: {
   client: DrizzleClient;
   attempt: UserQuest;
-  items: Awaited<ReturnType<typeof fetchQuestEntryInventory>>;
+  items: Awaited<ReturnType<typeof listCarriedQuestItems>>;
   role: UserRole;
   createBattle: (client: DrizzleClient) => Promise<T>;
   didClaim: (result: T) => boolean;
