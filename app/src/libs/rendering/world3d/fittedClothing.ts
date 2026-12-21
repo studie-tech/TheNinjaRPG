@@ -725,11 +725,14 @@ const fitClothing = (
       "brawler-wrap-tunic",
       "edged-field-coat",
       "long-sleeved-field-coat",
+      "celestial-wrap",
+      "open-travel-kimono",
       "pleiades-robe",
       "water-wrap-tunic",
       "wind-robe",
     ] as const) {
       const panel = layerRanges[id];
+      const sleeves = id === "celestial-wrap" || id === "open-travel-kimono";
       if (panel)
         for (let i = panel.start; i < panel.start + panel.count; i++) {
           const x = pos.getX(i),
@@ -738,6 +741,13 @@ const fitClothing = (
           // Keep the belt seam straight. Both tails of the torn sash swing near
           // the walking hands, while the other hems only meet the bracing wrist.
           if (x >= 0 && id !== "ragged-guard-sash") continue;
+          // The flared sleeve hangs as low as the belt. Tuck it toward
+          // the wrist before narrowing the hem below the bent knee.
+          if (sleeves && y > 0.48 && x < -0.11) {
+            const z = pos.getZ(i);
+            pos.setZ(i, z + Math.max(0, -z - 0.032) * 0.43);
+            continue;
+          }
           const waist = y > 0.48;
           if (
             y > 0.54 &&
@@ -746,11 +756,13 @@ const fitClothing = (
               id === "long-sleeved-field-wrap" ||
               id === "court-tailcoat" ||
               id === "long-sleeved-field-coat" ||
+              sleeves ||
               id === "pleiades-robe" ||
               id === "water-wrap-tunic" ||
               id === "wind-robe")
           )
             continue;
+
           const width = wide ? (waist ? 0.88 : 0.82) : waist ? 0.93 : 0.91;
           pos.setX(i, x * width);
         }

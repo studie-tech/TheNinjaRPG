@@ -503,6 +503,83 @@ it("requires the measured armour, headgear and back frame before a punch", () =>
   }
 });
 
+it("pairs the flared sleeves with the correct head and back ornaments", () => {
+  for (const look of [
+    {
+      body: "female",
+      parts: ["pants", "tabi", "sash", "open-travel-kimono"],
+      attachments: [],
+      hair: { profile: "peach-spirit", color: "black" },
+    },
+    {
+      body: "female",
+      parts: ["pants", "boots", "celestial-wrap"],
+      attachments: [
+        {
+          socket: "Head",
+          profile: "echo-fan",
+          color: "gray",
+          secondary: "black",
+          grip: "brown",
+        },
+      ],
+      hair: { profile: "hair-flowing", color: "black" },
+    },
+    {
+      body: "female",
+      parts: ["pants", "sash", "boots", "celestial-wrap"],
+      attachments: [
+        {
+          socket: "Head",
+          profile: "echo-fan",
+          color: "gray",
+          secondary: "black",
+          grip: "brown",
+        },
+      ],
+      hair: { profile: "hair-flowing", color: "black" },
+    },
+    {
+      body: "female",
+      parts: ["loose-field-trousers", "boots", "celestial-wrap", "gloves"],
+      attachments: [],
+      hair: { profile: "hairstyle-0f0698794a", color: "black" },
+    },
+    {
+      body: "female",
+      parts: ["loose-training-trousers", "boots", "celestial-wrap"],
+      attachments: [
+        {
+          socket: "Spine2",
+          profile: "radiant-wheel",
+          color: "gray",
+          secondary: "black",
+        },
+        {
+          socket: "LeftStow",
+          profile: "ceremonial-lantern",
+          color: "gray",
+          secondary: "black",
+          grip: "brown",
+        },
+      ],
+      hair: { profile: "hair-wavy", color: "black" },
+    },
+  ] as const) {
+    expect(fitsCombatOutfit(look)).toBe(true);
+    expect(fitsCombatOutfit(look, "drawn")).toBe(false);
+    expect(fitsCombatOutfit({ ...look, parts: look.parts.slice(0, -1) })).toBe(false);
+    expect(fitsCombatOutfit({ ...look, hair: null })).toBe(false);
+    for (const item of look.attachments)
+      expect(
+        fitsCombatOutfit({
+          ...look,
+          attachments: look.attachments.filter((other) => other !== item),
+        }),
+      ).toBe(false);
+  }
+});
+
 it("checks the complete cloak or stole before gathering a long hem", () => {
   for (const outfit of [
     {
