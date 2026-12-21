@@ -432,3 +432,33 @@ export const EMPTY_PLOT = {
   lastWateredAt: null,
   fertilizerApplied: false,
 } as const;
+
+/** A fertilizer the player owns but keeps in home storage, summed over its stacks. */
+export type StoredFarmFertilizer = { itemId: string; name: string; quantity: number };
+
+/**
+ * Fertilizer kept in home storage, one row per item. The farm only uses carried stacks,
+ * so these explain fertilizer that is owned but missing from the farm's pickers.
+ */
+export const getStoredFarmFertilizers = (
+  userItems: {
+    itemId: string;
+    quantity: number;
+    storedAtHome: boolean;
+    item: { name: string; isFarmFertilizer: boolean };
+  }[],
+): StoredFarmFertilizer[] => {
+  const byItemId = new Map<string, StoredFarmFertilizer>();
+  for (const ui of userItems) {
+    if (!ui.storedAtHome || !ui.item.isFarmFertilizer || ui.quantity <= 0) continue;
+    const row = byItemId.get(ui.itemId);
+    if (row) row.quantity += ui.quantity;
+    else
+      byItemId.set(ui.itemId, {
+        itemId: ui.itemId,
+        name: ui.item.name,
+        quantity: ui.quantity,
+      });
+  }
+  return [...byItemId.values()];
+};

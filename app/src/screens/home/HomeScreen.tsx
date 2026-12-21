@@ -120,10 +120,16 @@ function Residence() {
   const [itemTypeFilter, setItemTypeFilter] = useState("ALL");
   const [rarityFilter, setRarityFilter] = useState("ALL");
 
-  // Deep links use the existing owner-only kitchen and are consumed so closing stays final.
+  // Deep links open the owner-only kitchen or storage and are consumed so closing stays final.
   useEffect(() => {
-    if (!isOwnerView || searchParams.get("panel") !== "kitchen") return;
-    setIsKitchenOpen(true);
+    const panel = searchParams.get("panel");
+    if (!isOwnerView || (panel !== "kitchen" && panel !== "storage")) return;
+    if (panel === "kitchen") setIsKitchenOpen(true);
+    else {
+      // The farm can open over the home; its storage link swaps to storage.
+      setIsFarmOpen(false);
+      setIsStorageOpen(true);
+    }
     const params = new URLSearchParams(searchParams.toString());
     params.delete("panel");
     const query = params.toString();

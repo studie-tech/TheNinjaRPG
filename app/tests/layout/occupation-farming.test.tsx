@@ -77,6 +77,7 @@ const newFarm = {
   farmExtractorsOwned: 0,
   plots: [emptyPlot(0), emptyPlot(1)],
   availableSeeds: [],
+  storedFertilizers: [],
   availableFertilizers: [],
   shopEntries: [],
   sellableCrops: [],

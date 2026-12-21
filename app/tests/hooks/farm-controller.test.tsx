@@ -50,6 +50,7 @@ const farm = {
   plots: [plot],
   shopEntries: [],
   availableSeeds: [],
+  storedFertilizers: [],
   availableFertilizers: [],
   extractableCrops: [],
   sellableCrops: [],

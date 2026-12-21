@@ -141,6 +141,14 @@ export const farmStateResponseSchema = z.object({
       timeReductionSeconds: z.number().int(),
     }),
   ),
+  /** Fertilizer the player keeps in home storage, which the farm cannot use. */
+  storedFertilizers: z.array(
+    z.object({
+      itemId: z.string(),
+      name: z.string(),
+      quantity: z.number().int(),
+    }),
+  ),
   activeSeedExtractions: z.array(
     z.object({
       id: z.string(),

@@ -2283,6 +2283,12 @@ describeWithDatabase("farming router guards against a real MySQL", () => {
       finishAt,
     } as never);
     const api = await caller("farm-user");
+    // The farm names the stored stack instead of offering it.
+    const state = await api.getFarmState();
+    expect(state.availableFertilizers).toEqual([]);
+    expect(state.storedFertilizers).toEqual([
+      { itemId: "fert-1", name: "Compost", quantity: 2 },
+    ]);
     const result = await api.applyFertilizer({
       plotId: "plot-f",
       userItemId: "ui-fert",

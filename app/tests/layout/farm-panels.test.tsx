@@ -61,6 +61,7 @@ const baseState = {
   farmExtractorsOwned: 0,
   plots: [],
   availableSeeds: [seed],
+  storedFertilizers: [],
   availableFertilizers: [],
   shopEntries: [],
   sellableCrops: [],
@@ -161,6 +162,44 @@ describe("FarmOverview", () => {
     chooseOption(view, "Fertilizer for growing crops", "Ash (1)");
     fireEvent.click(view.getByRole("button", { name: "Fertilize 1 crop" }));
     expect(handlers.onFertilizeAll).toHaveBeenCalledWith("fert-small");
+  });
+
+  it("names home-stored fertilizer when growing crops could use it", () => {
+    const stored = [
+      { itemId: "large", name: "Large Fertilizer Bag", quantity: 10 },
+      { itemId: "medium", name: "Medium Fertilizer Bag", quantity: 4 },
+    ];
+    const view = render(
+      <FarmOverview
+        state={{ ...baseState, storedFertilizers: stored }}
+        summary={summary({ growing: 2, fertilizable: 2 })}
+        now={now}
+        timeDiff={0}
+        pendingAction={null}
+        {...handlers}
+      />,
+    );
+    expect(
+      view.getByText(
+        /Large Fertilizer Bag ×10 and Medium Fertilizer Bag ×4 are in home storage\./,
+      ),
+    ).toBeTruthy();
+    expect(
+      view
+        .getByRole("link", { name: "Move them to your inventory" })
+        .getAttribute("href"),
+    ).toBe("/home?panel=storage");
+    view.rerender(
+      <FarmOverview
+        state={{ ...baseState, storedFertilizers: stored }}
+        summary={summary({ growing: 2 })}
+        now={now}
+        timeDiff={0}
+        pendingAction={null}
+        {...handlers}
+      />,
+    );
+    expect(view.queryByText(/in home storage/)).toBeNull();
   });
 
   it("shows the next harvest and says when nothing can be done", () => {

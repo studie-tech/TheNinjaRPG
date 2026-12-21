@@ -7,6 +7,7 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Progress } from "@/components/ui/progress";
 import Countdown from "@/layout/Countdown";
 import { FarmItemCount } from "@/layout/FarmItemCount";
+import { FarmStoredFertilizerHint } from "@/layout/FarmStoredFertilizerHint";
 import Image from "@/layout/Image";
 import {
   getFarmPlotStatus,
@@ -273,6 +274,9 @@ export function FarmPlotInspector({
                   ))}
                 </select>
               </label>
+            )}
+            {!plot.fertilizerApplied && (
+              <FarmStoredFertilizerHint stored={farmState.storedFertilizers} />
             )}
           </div>
         )}
