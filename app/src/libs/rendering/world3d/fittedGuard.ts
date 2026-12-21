@@ -1936,6 +1936,7 @@ export const fitsCombatOutfit = (
         (motion === "drawn" &&
           (profile === "katana" ||
             profile === "axe" ||
+            (profile === "spear" && body === "male") ||
             profile === "fan" ||
             profile === "sickle") &&
           socket === "RightStow") ||

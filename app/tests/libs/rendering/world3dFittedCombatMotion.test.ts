@@ -725,6 +725,7 @@ it("folds the scarf from its neckline without accumulating drift on seek", () =>
 
 for (const [body, profile, cue, contactFrame, separation] of [
   ["male", "streamered-leaf-spear", "slash", 70, 1.26],
+  ["male", "spear", "slash", 69, 1.28],
   ["male", "fan", "slash", 63, 1.024],
   ["female", "fan", "slash", 61, 1.108],
   ["male", "sickle", "slash", 62, 1.044],
@@ -742,7 +743,8 @@ for (const [body, profile, cue, contactFrame, separation] of [
   it(`keeps the ${body} ${profile} grip through guard, ${cue} and replay seeks`, async () => {
     const { model, load, options, hips } = fixture();
     const sword = profile !== "dagger";
-    const spear = profile === "streamered-leaf-spear";
+    const watchSpear = profile === "streamered-leaf-spear";
+    const spear = watchSpear || profile === "spear";
     const katana = profile === "katana";
     const sickle = profile === "sickle";
     const fan = profile === "fan";
@@ -783,7 +785,7 @@ for (const [body, profile, cue, contactFrame, separation] of [
     hips.add(hand);
     model.skeleton.bones.push(hand);
     const weapon = new Mesh();
-    weapon.name = spear
+    weapon.name = watchSpear
       ? "StreameredLeafSpear"
       : profile[0]!.toUpperCase() + profile.slice(1);
     weapon.geometry.setAttribute(
@@ -800,7 +802,7 @@ for (const [body, profile, cue, contactFrame, separation] of [
     if (fallsOver) cues.add("die");
     const recoil =
       spear || axe || sickle || fan || katana || (!sword && cue === "slash");
-    const spare = spear
+    const spare = watchSpear
       ? [
           {
             socket: "Spine2",
@@ -809,7 +811,7 @@ for (const [body, profile, cue, contactFrame, separation] of [
             secondary: "gold",
           } as const,
         ]
-      : axe || sickle || fan || katana
+      : axe || sickle || fan || spear || katana
         ? [{ ...primary, socket: "LeftStow", profile: "sword" } as const]
         : [];
     if (recoil) cues.add("hurt");
@@ -860,7 +862,7 @@ for (const [body, profile, cue, contactFrame, separation] of [
       }
       expect(actor.bladeDistance?.("male")).toBe(separation);
       expect(actor.bladeDistance?.("female")).toBe(
-        spear
+        watchSpear
           ? 1.23
           : axe
             ? 0.971

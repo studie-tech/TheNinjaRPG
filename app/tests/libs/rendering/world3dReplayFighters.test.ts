@@ -1141,7 +1141,7 @@ it("keeps a drawn blade through a fitted counter-jab and the next strike in a du
   }
 });
 
-for (const profile of ["sickle", "fan"] as const)
+for (const profile of ["sickle", "fan", "spear"] as const)
   it(`keeps a ${profile} in the main hand through a cut and a free-handed reply`, () => {
     const { guard, wield } = bladeDuel();
     const cut = wield(profile);
@@ -1154,6 +1154,11 @@ for (const profile of ["sickle", "fan"] as const)
     const base = cut.spriteAppearance!;
     for (const body of ["male", "female"] as const) {
       const appearance = { ...base, body, layers: [...base.layers, spare] };
+      if (profile === "spear" && body === "female") {
+        expect(primaryBlade(appearance, "battle")).toBeUndefined();
+        expect(primaryBlade({ ...base, body }, "battle")).toBeUndefined();
+        continue;
+      }
       const actor = { ...cut, spriteAppearance: appearance };
       const plan = liveFighterActions(actor, [actor, guard])!;
       expect(primaryBlade(appearance, "ambush")).toBeUndefined();
