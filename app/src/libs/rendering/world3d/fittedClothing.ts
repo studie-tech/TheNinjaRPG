@@ -663,11 +663,21 @@ const fitClothing = (
           layerRanges.armarmour ??
           layerRanges["field-armguards"])
         : undefined);
+    // The short bracer shares a broad wrist plane with the glove in
+    // the reduced cuirass. Seat it outward before the guard folds inward.
+    const shortCuff =
+      detail === "distant" &&
+      layerRanges["sleeved-segmented-cuirass"] &&
+      layerRanges["field-shoulder-guards"] &&
+      layerRanges["panelled-field-trousers"];
     if (guard)
       for (let i = guard.start; i < guard.start + guard.count; i++) {
         const x = pos.getX(i),
           z = pos.getZ(i);
-        if (x < 0) pos.setZ(i, z + Math.max(0, -z - 0.023) * 0.325);
+        if (x < 0) {
+          pos.setZ(i, z + Math.max(0, -z - 0.023) * 0.325);
+          if (shortCuff) pos.setX(i, x - 0.007);
+        }
       }
     // Gather the mantle below the shoulder as the forearm swings back.
     // Draw the loose stole inside the wrist as the guard rolls.

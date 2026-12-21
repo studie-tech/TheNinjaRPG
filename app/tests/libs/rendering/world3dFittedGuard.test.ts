@@ -401,6 +401,108 @@ it("requires the complete pack and both instruments on their own straps", () => 
   expect(fitsCombatOutfit(look, "drawn")).toBe(false);
 });
 
+it("requires the measured armour, headgear and back frame before a punch", () => {
+  for (const look of [
+    {
+      body: "male",
+      hair: null,
+      parts: ["panelled-field-trousers", "footarmour", "plate", "gloves"],
+      attachments: [
+        { socket: "Head", profile: "relay-helm", color: "gray", secondary: "black" },
+        {
+          socket: "Spine2",
+          profile: "long-field-scarf",
+          color: "gray",
+          secondary: "black",
+        },
+      ],
+    },
+    {
+      body: "male",
+      hair: null,
+      parts: [
+        "loose-training-trousers",
+        "open-toe-training-sandals",
+        "field-wrap-top",
+        "field-sash-pouch",
+      ],
+      attachments: [
+        {
+          socket: "Head",
+          profile: "conical-travel-hat",
+          color: "gray",
+          secondary: "black",
+        },
+        { socket: "Spine2", profile: "reed-basket", color: "gray", secondary: "black" },
+      ],
+    },
+    {
+      body: "male",
+      parts: ["pants", "boots", "court-tailcoat", "neck-wrap", "gloves"],
+      attachments: [
+        {
+          socket: "Head",
+          profile: "skeletal-visage",
+          color: "gray",
+          secondary: "black",
+        },
+        {
+          socket: "Spine2",
+          profile: "gallery-frame",
+          color: "gray",
+          secondary: "black",
+        },
+      ],
+      hair: { profile: "hair-windswept-skull", color: "black" },
+    },
+    {
+      body: "female",
+      parts: [
+        "loose-field-trousers",
+        "boots",
+        "long-sleeved-field-wrap",
+        "field-sash-pouch",
+      ],
+      attachments: [
+        { socket: "Head", profile: "kerchief", color: "gray", secondary: "black" },
+        {
+          socket: "Spine2",
+          profile: "salvage-reel",
+          color: "gray",
+          secondary: "black",
+        },
+      ],
+      hair: { profile: "hair-low-knot", color: "black" },
+    },
+    {
+      body: "female",
+      parts: [
+        "panelled-field-trousers",
+        "boots",
+        "sleeved-segmented-cuirass",
+        "armarmour",
+        "field-shoulder-guards",
+        "gloves",
+      ],
+      attachments: [
+        { socket: "Head", profile: "mask", color: "gray", secondary: "black" },
+      ],
+      hair: { profile: "hair-long", color: "black" },
+    },
+  ] as const) {
+    expect(fitsCombatOutfit(look)).toBe(true);
+    expect(fitsCombatOutfit(look, "drawn")).toBe(false);
+    expect(fitsCombatOutfit({ ...look, parts: look.parts.slice(0, -1) })).toBe(false);
+    for (const item of look.attachments)
+      expect(
+        fitsCombatOutfit({
+          ...look,
+          attachments: look.attachments.filter((other) => other !== item),
+        }),
+      ).toBe(false);
+  }
+});
+
 it("checks the complete cloak or stole before gathering a long hem", () => {
   for (const outfit of [
     {

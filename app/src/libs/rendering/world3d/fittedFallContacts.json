@@ -1153,6 +1153,20 @@
         61,
         63,
         72
+      ],
+      "field-sash-pouch": [
+        276,
+        292
+      ],
+      "field-shoulder-guards": [
+        17,
+        175,
+        188,
+        224,
+        250,
+        251,
+        263,
+        264
       ]
     },
     "medium": {
@@ -1317,6 +1331,17 @@
       "fingerless-gloves": [
         40,
         41
+      ],
+      "field-sash-pouch": [
+        199,
+        215
+      ],
+      "field-shoulder-guards": [
+        12,
+        85,
+        101,
+        119,
+        120
       ]
     },
     "distant": {
@@ -1380,7 +1405,8 @@
       "armarmour": [
         11,
         18,
-        19
+        19,
+        54
       ],
       "belt": [
         25,
@@ -1430,6 +1456,16 @@
       ],
       "pleiades-robe": [
         57
+      ],
+      "field-sash-pouch": [
+        83,
+        91
+      ],
+      "field-shoulder-guards": [
+        9,
+        52,
+        58,
+        65
       ]
     }
   }

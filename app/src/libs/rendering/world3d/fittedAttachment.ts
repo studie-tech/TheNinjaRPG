@@ -1208,8 +1208,7 @@ export const fittedAttachmentMesh = (
       combatBeard ||
       followsFace ||
       (blade && choice.profile === "frayed-shoulder-mantle") ||
-      ((blade || (combatHeight && parts?.includes("lapped-guard-cuirass"))) &&
-        choice.profile === "long-field-scarf")) &&
+      ((blade || combatHeight) && choice.profile === "long-field-scarf")) &&
     geometry === source.geometry
   ) {
     geometry = source.geometry.clone();

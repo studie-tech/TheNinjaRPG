@@ -151,6 +151,8 @@ const landing = {
 };
 
 const socketLanding = {
+  maleFrame: { release: 0.481, land: 0.608, x: 1.035, z: -1.08, yaw: -0.705 },
+  femaleFrame: { release: 0.266, land: 0.403, x: 1.03, z: -1.56, yaw: -0.705 },
   malePack: { release: 0.481, land: 0.608, x: 0.835, z: -0.78, yaw: -0.705 },
   maleOffhand: { release: 0.591, land: 0.67, x: 0.765, z: -1.705, yaw: -0.5 },
   // Land outside the fingertips as the wrist turns palm up.
@@ -172,8 +174,15 @@ export const bindSocketFall = (
   const toSocket = new Matrix4();
   const target = new Vector3();
   const turn = new Quaternion();
+  // Back frames rest on their broad outer face, leaving the mount on top.
+  const frame = gear === "maleFrame" || gear === "femaleFrame";
   const ground = new Quaternion().setFromEuler(
-    new Euler(gear === "femaleStaff" ? 0 : Math.PI / 2, yaw, 0, "YXZ"),
+    new Euler(
+      gear === "femaleStaff" ? 0 : frame ? -Math.PI / 2 : Math.PI / 2,
+      yaw,
+      0,
+      "YXZ",
+    ),
   );
   const points = mesh.geometry.getAttribute("position");
   let clearance = 0;
@@ -182,7 +191,7 @@ export const bindSocketFall = (
       clearance,
       gear === "femaleStaff"
         ? -points.getY(i) * mesh.scale.y
-        : points.getZ(i) * mesh.scale.z,
+        : points.getZ(i) * mesh.scale.z * (frame ? -1 : 1),
     );
 
   return (phase: number, bodyMatrix: Matrix4, floor: number) => {
@@ -190,8 +199,10 @@ export const bindSocketFall = (
     mesh.quaternion.copy(mount);
     if (!mesh.parent || phase <= release) return;
     toSocket.copy(mesh.parent.matrixWorld).invert().multiply(bodyMatrix);
-    target.set(x / height, floor + clearance, z / height).applyMatrix4(toSocket);
     const progress = MathUtils.smoothstep(phase, release, land);
+    // The far edge sweeps below the pivot as the frame turns over.
+    const lift = frame ? 0.285 * (1 - progress) : 0;
+    target.set(x / height, floor + clearance + lift, z / height).applyMatrix4(toSocket);
     mesh.position.lerp(target, progress);
     if (gear === "malePack") {
       // Slip below the leading arm before rolling sideways.

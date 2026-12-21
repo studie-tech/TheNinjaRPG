@@ -206,8 +206,20 @@ const longReachUniforms = new Set([
   "male|body:body|head:head-hard|feet:boots|CHEST:wind-robe|HEAD:headwear-1937fffde3|MASK:mask|BELT:sash|HAND:gloves|BACK:wind-mantle",
 ]);
 
+// The broad frames have clearance for free hands. Blade encounters
+// use their own guard silhouette and reach from the opening snapshot.
+const frameUniforms = new Set([
+  "male|body:body|head:head-soft|hair:hair-messy|legs:loose-training-trousers|feet:open-toe-training-sandals|CHEST:field-wrap-top|HEAD:conical-travel-hat|WAIST:field-sash-pouch|BACK:industrial-tank-pack",
+  "male|body:body|head:skeletal-visage|hair:hair-windswept|legs:pants|feet:boots|HAND:gloves|CHEST:court-coat|NECKLACE:neck-wrap",
+  "female|body:body|head:head-soft|hair:hair-low-knot|legs:loose-field-trousers|feet:boots|CHEST:long-sleeved-field-wrap|HEAD:kerchief|BELT:field-sash-pouch",
+]);
+
 // The strapped gear and trailing panels have only been fitted for free-hand attacks.
 const jabUniforms = new Set([
+  ...frameUniforms,
+  "male|body:body|head:head-hard|legs:panelled-field-trousers|feet:footarmour|HAND:gloves|FACE:smooth-face-mask|HEAD:headband-tied|CHEST:plate|ITEM_1:long-field-scarf",
+  "female|body:body|head:head-soft|hair:hair-long|legs:panelled-field-trousers|feet:boots|CHEST:sleeved-segmented-cuirass|FACE:mask|HAND:gloves|FOREARMS:armarmour|ITEM_1:field-shoulder-guards",
+
   "female|body:body|head:head-soft|legs:loose-field-trousers|feet:boots|hair:hair-bob|CHEST:long-sleeved-field-coat|NECK:neck-wrap|BELT:belt-double|HANDS:fingerless-gloves",
   "male|body:body|head:head-hard|hair:hair-short|legs:loose-field-trousers|feet:boots|CHEST:long-sleeved-field-coat|HEAD:headband-tied|FACE:mask|SCARF:long-field-scarf|ARMS:armarmour|HAND:fingerless-gloves|SASH:ragged-guard-sash|BACK:industrial-tank-pack|HAND_1:inspection-canister|HAND_2:ampoule-toolcase*",
   "female|body:body|head:head-soft|legs:loose-training-trousers|feet:boots|hair:hair-wavy|CHEST:robe|BACK:plain-travel-cloak|BELT:sash",
@@ -257,9 +269,21 @@ const encounterUniforms = new Set([
 const fieldOpponent = (user: ReturnedUserState, blade?: PrimaryBlade) =>
   user.isAi && fitsFieldUniform(encounterGuard(user) ?? "", blade);
 
-const eligibleFighter = (user: ReturnedUserState) =>
-  eligiblePlayer(user) ||
-  (user.isAi && encounterUniforms.has(encounterGuard(user) ?? ""));
+const eligibleFighter = (
+  user: ReturnedUserState,
+  users?: readonly ReturnedUserState[],
+) => {
+  if (!user.isAi) return eligiblePlayer(user);
+  const signature = encounterGuard(user);
+  if (!signature || !encounterUniforms.has(signature)) return false;
+  if (!users || !frameUniforms.has(signature)) return true;
+  return !users.some((other) => {
+    if (other.direction === user.direction || other.leftBattle || other.isAi)
+      return false;
+    const look = other.spriteAppearance;
+    return look && primaryBlade(look, "battle");
+  });
+};
 
 const supportsGuard = (user: ReturnedUserState) => {
   const appearance = resolveWorldActorAppearance(user);
@@ -364,7 +388,7 @@ export const supportsLiveFighter = (
   before?: readonly ReturnedUserState[],
   isDrawn?: (id: string) => boolean,
 ) => {
-  if (!eligibleFighter(user)) return false;
+  if (!eligibleFighter(user, users)) return false;
   if (plan.kick) {
     // The belt can be empty in the snapshot carrying the final throw.
     // Validate the cue against the opening loadout, as for other guards.
@@ -390,7 +414,7 @@ export const liveFighterActions = (
   before?: readonly ReturnedUserState[],
   isDrawn?: (id: string) => boolean,
 ): FighterPlan | undefined => {
-  if (!eligibleFighter(user)) return;
+  if (!eligibleFighter(user, users)) return;
   const appearance = resolveWorldActorAppearance(user);
   if (!appearance) return;
   // A short axe can stay strapped for a punch, but a slash needs its own grip.
@@ -737,7 +761,7 @@ export const replayFighterActions = (
       if (
         candidate.seen !== index ||
         candidate.encounter !== user.isAi ||
-        !eligibleFighter(user) ||
+        !eligibleFighter(user, frame.usersState) ||
         (candidate.cues.has("die") && user.curHealth > 0) ||
         (!strike && !supportsCue(cue, candidate.star)) ||
         (changed && !spent) ||

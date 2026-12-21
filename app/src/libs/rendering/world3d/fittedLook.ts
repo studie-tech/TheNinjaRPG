@@ -47,6 +47,7 @@ import {
   isFlatCarry,
   isLongCarry,
   isVolleyPole,
+  wearsGuardArmour,
 } from "@/libs/rendering/world3d/fittedCombatLoader";
 import type { FittedDyes } from "@/libs/rendering/world3d/fittedDyes";
 import type { FittedFace } from "@/libs/rendering/world3d/fittedFace";
@@ -421,7 +422,9 @@ const loadFittedLook = async (
     const watch =
       drawn?.profile === "streamered-leaf-spear" ||
       drawn?.profile === "ice-katana" ||
-      (stowedGear && slots.some(isFieldGuardCoat)) ||
+      (stowedGear &&
+        (slots.some(isFieldGuardCoat) ||
+          (!throwMounts && wearsGuardArmour(body, slots, attachments)))) ||
       (body === "male" &&
         !!combatHeight &&
         !!drawn &&
@@ -480,6 +483,7 @@ const loadFittedLook = async (
       // Centre the gauge between the raised wrists and seat the scarf inside the cuff.
       if (watch && socketItem.profile === "prism-gauge") item.mesh.position.x -= 0.004;
       if (fieldScarf && socketItem.profile === "long-field-scarf") {
+        if (watch && slots.includes("plate")) item.mesh.rotation.x -= 0.075;
         if (watch && carrier && detail === "distant") item.mesh.position.y -= 0.007;
         // Swing away from the back panels and leave the collar pinned to the neck.
         if (
@@ -595,6 +599,31 @@ const loadFittedLook = async (
         socketItem.profile === "whip"
       )
         item.mesh.position.z += 0.004;
+      if (
+        watch &&
+        stowedGear &&
+        !throwMounts &&
+        combatHeight &&
+        (socketItem.profile === "reed-basket" ||
+          socketItem.profile === "gallery-frame" ||
+          socketItem.profile === "salvage-reel")
+      ) {
+        // Seat the basket between the hat brim and pouch. The wide frame
+        // hangs farther back to leave room for the casting elbow.
+        if (socketItem.profile === "reed-basket") {
+          item.mesh.position.y -= 0.019;
+          item.mesh.position.z -= 0.023;
+        } else if (socketItem.profile === "gallery-frame") {
+          item.mesh.position.z -= 0.014;
+        }
+        releases.push(
+          bindSocketFall(
+            item.mesh,
+            body === "male" ? "maleFrame" : "femaleFrame",
+            combatHeight,
+          ),
+        );
+      }
       if (watch && socketItem.profile === "headwear-1937fffde3") {
         // Raise the rim above the blocking wrist and keep the rear clear of the sleeve.
         item.mesh.position.y += 0.02;
