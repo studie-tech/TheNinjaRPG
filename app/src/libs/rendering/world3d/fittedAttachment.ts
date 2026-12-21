@@ -310,7 +310,8 @@ export const slashWeapons = [
 ] as const;
 type SlashWeapon = (typeof slashWeapons)[number];
 
-type DrawnWeapon = Exclude<SlashWeapon, "sword" | "katana">;
+// Only the combat rig has the pole grip and scarf clearance for the guard.
+type DrawnWeapon = Exclude<SlashWeapon, "sword" | "katana"> | "streamered-leaf-spear";
 
 export const isFittedSlashWeapon = (
   weapon: FittedAttachment,
@@ -318,7 +319,8 @@ export const isFittedSlashWeapon = (
   | (Blade & { profile: "sword" | "katana" })
   | (StowedWeapon & { profile: DrawnWeapon }) =>
   weapon.socket !== "ReplicaStow" &&
-  slashWeapons.some((profile) => weapon.profile === profile);
+  (weapon.profile === "streamered-leaf-spear" ||
+    slashWeapons.some((profile) => weapon.profile === profile));
 
 // Patrols carry these in the closed hand but never use a player's slash cue.
 const patrolGrips = [
@@ -1087,6 +1089,19 @@ export const fittedAttachmentMesh = (
     if (geometry === source.geometry) geometry = geometry.clone();
     foldVolleyBrim(geometry, source.geometry, body === "female");
   }
+  // Tuck the ties over the collar and lift the hem clear of the blocking arm.
+  if (blade && choice.profile === "watch-hood") {
+    if (geometry === source.geometry) geometry = geometry.clone();
+    const pos = geometry.getAttribute("position");
+    for (let i = 0; i < pos.count; i++) {
+      const y = pos.getY(i),
+        z = pos.getZ(i);
+      pos.setY(i, y + Math.max(0, -y - 0.022) * 0.59);
+      pos.setZ(i, z + Math.max(0, -z - 0.074) * 0.82);
+    }
+    geometry.computeBoundingBox();
+    geometry.computeBoundingSphere();
+  }
   const ref = items[choice.profile];
   // The final faces of a carried weapon fasten it to the back. Keep the
   // shared source intact for actors carrying a second copy of this weapon.
@@ -1135,7 +1150,13 @@ export const fittedAttachmentMesh = (
           (body === "male" && choice.profile === "facial-hair-de1a02c754"))));
   const followsFace =
     face && headInverse && (choice.profile === "mask" || isBeard(choice.profile));
-  if ((swingingBeard || combatBeard || followsFace) && geometry === source.geometry) {
+  if (
+    (swingingBeard ||
+      combatBeard ||
+      followsFace ||
+      (blade && choice.profile === "long-field-scarf")) &&
+    geometry === source.geometry
+  ) {
     geometry = source.geometry.clone();
     mesh.geometry = geometry;
   }

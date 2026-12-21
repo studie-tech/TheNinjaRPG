@@ -14,6 +14,53 @@ import {
 } from "@/libs/rendering/world3d/foxEquipment";
 import type { SpriteAppearance } from "@/validators/characterSprites";
 
+it("requires a complete watch kit and one right-hand spear through the fall", () => {
+  const look = {
+    body: "male",
+    hair: null,
+    parts: [
+      "watch-greaves",
+      "shoes-9c8907d1e0",
+      "sleeved-segmented-cuirass",
+      "draped-field-tabard",
+      "watch-bracers",
+      "watch-pauldrons",
+      "low-neck-wrap",
+      "gloves",
+    ],
+    attachments: [
+      { socket: "Head", profile: "watch-hood", color: "blue", secondary: "gold" },
+      {
+        socket: "Spine2",
+        profile: "long-field-scarf",
+        color: "blue",
+        secondary: "black",
+      },
+      {
+        socket: "RightStow",
+        profile: "streamered-leaf-spear",
+        color: "silver",
+        secondary: "gold",
+        grip: "brown",
+      },
+    ],
+  } as const;
+  expect(fitsCombatOutfit(look, "drawn")).toBe(true);
+  expect(fitsCombatOutfit(look, "combat")).toBe(false);
+  expect(fitsCombatOutfit({ ...look, parts: look.parts.slice(0, -1) }, "drawn")).toBe(
+    false,
+  );
+  expect(
+    fitsCombatOutfit({ ...look, attachments: look.attachments.slice(1) }, "drawn"),
+  ).toBe(false);
+  expect(
+    fitsCombatOutfit(
+      { ...look, attachments: [...look.attachments, look.attachments[2]] },
+      "drawn",
+    ),
+  ).toBe(false);
+});
+
 it("requires the complete exam tunic, face wrap and belt through an unarmed fall", () => {
   const look = {
     body: "male",

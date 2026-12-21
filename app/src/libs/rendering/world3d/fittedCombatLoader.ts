@@ -485,6 +485,24 @@ export const primaryBlade = (
   const { layers } = appearance;
   const grip = layers.find(({ slot }) => slot === "HAND_1");
   const spare = layers.find(({ slot }) => slot === "HAND_2");
+  // The watch uses painted chest armour and custom soles. Its long grip
+  // is a battle pose only. Validate the entire wardrobe again after fitting.
+  if (grip?.profile === "streamered-leaf-spear")
+    return scene === "battle" &&
+      appearance.body === "male" &&
+      !grip.mirror &&
+      !spare &&
+      hasFittedBody(appearance) &&
+      layers.some(
+        ({ slot, profile }) =>
+          slot === "CHEST" && profile === "sleeved-segmented-cuirass",
+      ) &&
+      layers.some(
+        ({ slot, profile }) => slot === "feet" && profile === "shoes-9c8907d1e0",
+      ) &&
+      !layers.some((part) => part !== grip && part.slot === "HAND_1")
+      ? grip.profile
+      : undefined;
   if (
     !grip ||
     !hasCombatBase(appearance) ||
@@ -552,6 +570,8 @@ export const supportsBladeDuel = (
   return (
     !!opening &&
     !!reply &&
+    opening !== "streamered-leaf-spear" &&
+    reply !== "streamered-leaf-spear" &&
     clearsDrawnGuard(second, opening) &&
     clearsDrawnGuard(first, reply)
   );
@@ -691,7 +711,12 @@ export const loadFittedCombatMotion = async ({
     !setup.patrol && (!raider || (raider === "Dagger" && appearance.body === "male"));
   if (
     characterRig() !== "field" ||
-    (guard && !hasCombatBase(appearance, carry !== "drawn"))
+    (guard &&
+      !hasCombatBase(appearance, carry !== "drawn") &&
+      !(
+        carry === "drawn" &&
+        primaryBlade(appearance, "battle") === "streamered-leaf-spear"
+      ))
   )
     return;
   try {

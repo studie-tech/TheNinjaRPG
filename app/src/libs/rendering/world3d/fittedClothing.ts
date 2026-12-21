@@ -465,7 +465,7 @@ const fitClothing = (
   layers: readonly SkinnedMesh[],
   face: FittedFace | undefined,
   detail: CharacterModelDetail,
-  cinch?: "sash" | "hooded-cloak" | "plate" | "belt",
+  cinch?: "sash" | "hooded-cloak" | "plate" | "belt" | "watch",
 ) => {
   const soleSamples = [...fittedSoles(body)];
   const layerRanges: Partial<Record<FittedPart, { start: number; count: number }>> = {};
@@ -602,6 +602,24 @@ const fitClothing = (
       const z = pos.getZ(i);
       if (z > 0.068) pos.setZ(i, z - (z - 0.068) * taper);
     }
+  }
+  // The right wrist braces against the upper tabard before sliding past the open hem.
+  if (cinch === "watch") {
+    const pos = geometry.getAttribute("position");
+    const guard = layerRanges["watch-bracers"];
+    if (guard)
+      for (let i = guard.start; i < guard.start + guard.count; i++) {
+        const x = pos.getX(i),
+          z = pos.getZ(i);
+        if (x < 0) pos.setZ(i, z + Math.max(0, -z - 0.023) * 0.325);
+      }
+    const panel = layerRanges["draped-field-tabard"];
+    if (panel)
+      for (let i = panel.start; i < panel.start + panel.count; i++) {
+        const x = pos.getX(i),
+          y = pos.getY(i);
+        if (x < 0) pos.setX(i, x * (y > 0.48 ? 0.93 : 0.91));
+      }
   }
   // Seat the right edge under the wrist that braces the fall.
   if (cinch === "belt" && layerRanges.belt) {
@@ -769,7 +787,7 @@ export const acquireFittedClothing = (
   detail: CharacterModelDetail = "full",
   initial = true,
   projection?: Omit<FittedProjection, "body">,
-  cinch?: "sash" | "hooded-cloak" | "plate" | "belt",
+  cinch?: "sash" | "hooded-cloak" | "plate" | "belt" | "watch",
 ) => {
   const pieces = layers.map((item) => item.uuid);
   const shapeKey = JSON.stringify([detail, pieces, face, cinch]);

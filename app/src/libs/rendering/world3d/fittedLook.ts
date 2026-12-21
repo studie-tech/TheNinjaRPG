@@ -69,6 +69,7 @@ import movement from "@/libs/rendering/world3d/fittedMovement.json";
 import { bindRightStow } from "@/libs/rendering/world3d/fittedRightStow";
 import {
   bindCombatSheath,
+  bindFieldScarf,
   bindFoxTail,
   bindSocketFall,
   type StowMotion,
@@ -417,6 +418,11 @@ const loadFittedLook = async (
           (socketItem.profile === "long-field-scarf" && (carrier || mantle)),
         carrier,
       });
+      if (
+        drawn?.profile === "streamered-leaf-spear" &&
+        socketItem.profile === "long-field-scarf"
+      )
+        releases.push(bindFieldScarf(item.mesh));
       // Grip the haft below the head and turn its cutting edge into the sweep.
       if (
         combatHeight &&
@@ -843,18 +849,20 @@ const loadFittedLook = async (
         equipment:
           detail === "distant" ? carried.map(({ mesh }) => mesh.geometry) : undefined,
       },
-      cinchSash
-        ? "sash"
-        : narrowCloak
-          ? "hooded-cloak"
-          : plateJab && detail !== "full"
-            ? "plate"
-            : stowedGear &&
-                body === "male" &&
-                slots.includes("tunic-aad010a02b") &&
-                slots.includes("belt")
-              ? "belt"
-              : undefined,
+      drawn?.profile === "streamered-leaf-spear"
+        ? "watch"
+        : cinchSash
+          ? "sash"
+          : narrowCloak
+            ? "hooded-cloak"
+            : plateJab && detail !== "full"
+              ? "plate"
+              : stowedGear &&
+                  body === "male" &&
+                  slots.includes("tunic-aad010a02b") &&
+                  slots.includes("belt")
+                ? "belt"
+                : undefined,
     );
     await outfit.ready;
     signal.throwIfAborted();
@@ -1085,8 +1093,15 @@ export const createFittedLook = async (
           // Sample the currently visible mesh, even while a detail swap is pending.
           const support: Record<string, number[]> = contacts[look.body][detail];
           low = Math.min(low, fittedSoleHeight(skin, visible.fallSamples, foot));
+          // Leave one fold under the shoulder blade when the guard rolls onto the scarf.
+          if (visible.grip === "streamered-leaf-spear" && support.scarfBack)
+            low = Math.min(
+              low,
+              fittedSoleHeight(skin, support.scarfBack, foot) - 0.007,
+            );
           for (const { mesh, socket, profile } of visible.carried) {
             const headgear =
+              profile === "watch-hood" ||
               (profile === "hood-horned"
                 ? visible.beltDagger || visible.grip === "katana"
                 : look.patrol && socket === "Head") ||

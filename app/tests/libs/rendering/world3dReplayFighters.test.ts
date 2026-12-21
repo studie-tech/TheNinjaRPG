@@ -240,6 +240,72 @@ it("keeps off-hand blades sheathed for basic attacks and falls back on a slash",
   }
 });
 
+it("starts a watch guard with its spear, including a defeat before its first turn", () => {
+  const avatar =
+    "https://ui0arpl8sm.ufs.sh/f/ai-sprite-20261019-v3-texZaFi42S3EvJZBwQ8cd-main-eded2d557ed1.webp";
+  const uniform = resolveNpcOutfit({ avatar })!.appearance;
+  const player = makeBattleUser("player", {
+    latitude: 0,
+    longitude: 1,
+    direction: "left",
+    spriteAppearance: {
+      ...appearance,
+      layers: [
+        ...appearance.layers,
+        { slot: "shirt", profile: "shirt", color: "black" },
+        { slot: "feet", profile: "sandals", color: "black" },
+      ],
+    },
+  });
+  for (const spriteAppearance of [
+    undefined,
+    { ...uniform, npcOutfit: true as const },
+  ]) {
+    const guard = makeBattleUser("guard", {
+      avatar,
+      isAi: true,
+      isOriginal: true,
+      latitude: 0,
+      longitude: 0,
+      direction: "right",
+      spriteAppearance,
+    });
+    const opener = frame(player, guard);
+    const plan = liveFighterActions(guard, opener.usersState)!;
+    expect(plan?.cues).toEqual(new Set(["slash", "die", "block", "hurt"]));
+    expect(plan?.bladeTargets?.get(player.userId)).toBe("fitted");
+    const slash = { ...guard, spriteAction: cue("slash") };
+    const block = { ...guard, spriteAction: cue("block") };
+    const down = { ...guard, curHealth: 0 };
+    for (const other of [guard, slash, block, down])
+      expect(supportsLiveFighter(other, plan, [player, other])).toBe(true);
+    for (const turns of [[], [slash, block]]) {
+      const replay = replayFighterActions([
+        opener,
+        ...turns.map((other) => frame(player, other)),
+        frame(player, down),
+      ]).get(guard.userId);
+      expect(replay?.bladeTargets).toEqual(plan.bladeTargets);
+      expect(replay?.cues.has("die")).toBe(true);
+      expect(replay?.cues.has("slash")).toBe(true);
+    }
+    for (const invalid of [
+      {
+        ...guard,
+        spriteAppearance: { ...uniform, layers: uniform.layers.slice(0, -1) },
+      },
+      { ...guard, isSummon: true },
+      { ...guard, spriteAction: cue("spellcast") },
+      { ...guard, spriteAction: cue("punch") },
+    ]) {
+      expect(supportsLiveFighter(invalid, plan, [player, invalid])).toBe(false);
+      expect(
+        replayFighterActions([opener, frame(player, invalid)]).has(guard.userId),
+      ).toBe(false);
+    }
+  }
+});
+
 it("keeps the registered exam uniform while guarding, countering and falling", () => {
   const avatar =
     "https://ui0arpl8sm.ufs.sh/f/ai-sprite-20261019-v3-Tpmvt0DPZnIoGM7LFNruG-main-fcbea1b32546.webp";

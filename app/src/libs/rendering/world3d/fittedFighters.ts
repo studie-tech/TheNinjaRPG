@@ -180,11 +180,13 @@ export const equippedJabGuard = (
 
 // Exact uniform geometry is required for every pose, including the fall.
 // Registered guards with a different grip keep their own combat motions.
+const encounterUniforms = new Set([
+  "male|body:body|head:head-hard|hair:hairstyle-8ce97878bc|legs:pants|feet:sandals|CHEST:tunic-aad010a02b|NECKLACE:scarf|HAND:gloves|HEAD:headband|BELT:belt",
+  "male|body:shadow-body|head:shadow-head|legs:panelled-field-trousers|feet:shoes-9c8907d1e0|CHEST:sleeved-segmented-cuirass|ARMS:padded-forearm-plates|SHOULDERS:field-shoulder-guards|HEAD:rounded-hood|WAIST:draped-field-tabard|BACK:long-field-scarf|NECK:low-neck-wrap|HAND_1:streamered-leaf-spear|FACE:mask|HANDS:gloves|EYES:glowing-eyes",
+]);
 const eligibleFighter = (user: ReturnedUserState) =>
   eligiblePlayer(user) ||
-  (user.isAi &&
-    encounterGuard(user) ===
-      "male|body:body|head:head-hard|hair:hairstyle-8ce97878bc|legs:pants|feet:sandals|CHEST:tunic-aad010a02b|NECKLACE:scarf|HAND:gloves|HEAD:headband|BELT:belt");
+  (user.isAi && encounterUniforms.has(encounterGuard(user) ?? ""));
 
 const supportsGuard = (user: ReturnedUserState) => {
   const appearance = resolveWorldActorAppearance(user);
@@ -248,16 +250,9 @@ export const supportsLiveFighter = (
   if (!plan.bladeTargets) return supportsCue(user.spriteAction?.animation, plan.star);
   // Once a fall starts, incoming opponents cannot change its release path.
   if (!stillInBattle(user)) return true;
-  if (!users || !user.spriteAppearance) return false;
-  return !!liveBladePlan(
-    user,
-    user.spriteAppearance,
-    users,
-    before,
-    isDrawn,
-    plan,
-    lastCue,
-  );
+  const appearance = resolveWorldActorAppearance(user);
+  if (!users || !appearance) return false;
+  return !!liveBladePlan(user, appearance, users, before, isDrawn, plan, lastCue);
 };
 
 export const liveFighterActions = (
@@ -360,7 +355,8 @@ const bladeSpacing = (
   blade: PrimaryBlade,
   body: SpriteAppearance["body"],
 ) => {
-  if (blade === "katana" || blade === "axe") return;
+  if (blade === "katana" || blade === "axe" || blade === "streamered-leaf-spear")
+    return;
   for (const group of bladeGuards[blade]) {
     if (group.outfits.includes(signature)) return group[body];
   }
@@ -396,7 +392,12 @@ const liveBladePlan = (
   lastCue?: string,
 ) => {
   const blade = primaryBlade(appearance, "battle");
-  if (!blade || combatFootprintRadius(user)) return;
+  if (
+    !blade ||
+    combatFootprintRadius(user) ||
+    (!user.isAi && blade === "streamered-leaf-spear")
+  )
+    return;
   const cues = previous?.cues ?? bladeActions(blade);
   const cue = user.spriteAction?.animation;
   if (cue && cue !== "walk" && cue !== "idle" && cue !== "combat" && !cues.has(cue))
@@ -406,8 +407,7 @@ const liveBladePlan = (
     user.spriteAction?.id !== lastCue && (cue === "slash" || cue === "thrust");
   const struck = fresh ? meleeTarget(user, users) : undefined;
   if (fresh && !struck) return;
-  // Wait for a strike before drawing in a duel. A free-handed opponent
-  // can jab back only at the same adjacent guard.
+  // An armed encounter opens in its grip. Players draw on the strike.
   const opponent =
     users.length === 2 && users.some((other) => other.userId === user.userId)
       ? users.find((other) => other.direction !== user.direction)
@@ -417,7 +417,9 @@ const liveBladePlan = (
     const look = fittedBladeGuard(opponent);
     if (
       !look ||
-      (targets ? targets.get(opponent.userId) !== "fitted" : struck !== opponent) ||
+      (targets
+        ? targets.get(opponent.userId) !== "fitted"
+        : (!user.isAi || fresh) && struck !== opponent) ||
       opponent.leftBattle ||
       (!targets && !stillInBattle(opponent))
     )
@@ -635,7 +637,28 @@ export const replayFighterActions = (
   }
   const fighters = new Map<string, FighterPlan>();
   for (const [id, candidate] of candidates) {
-    const { cues, seen, star, blade, guards, damaged } = candidate;
+    const { cues, seen, star, blade, damaged } = candidate;
+    // The guard can fall before its first turn. Keep the drawn weapon
+    // and its release even if there is no recorded slash to plan from.
+    if (!candidate.encounter && blade === "streamered-leaf-spear") continue;
+    if (candidate.encounter && blade) {
+      const other = opening.usersState.find((user) => user.userId !== id);
+      const look = other && fittedBladeGuard(other);
+      if (
+        !other ||
+        !look ||
+        bladeGuardMode(look, blade) !== "counter" ||
+        !frames.every(
+          (frame) =>
+            frame.usersState.length === 2 &&
+            frame.usersState[0]?.direction !== frame.usersState[1]?.direction,
+        )
+      )
+        continue;
+      candidate.guards ??= new Map([[other.userId, "fitted"]]);
+      cues.add("slash");
+    }
+    const guards = candidate.guards;
     // A defender can spend the entire recording guarding before the next turn.
     if ((!cues.size && !candidate.encounter) || seen !== frames.length) continue;
     if (cues.has("slash") || cues.has("thrust")) {
@@ -647,7 +670,12 @@ export const replayFighterActions = (
             cue !== "slash" &&
             cue !== "thrust" &&
             cue !== "die" &&
-            !((blade === "sword" || blade === "katana") && cue === "block"),
+            !(
+              (blade === "sword" ||
+                blade === "katana" ||
+                blade === "streamered-leaf-spear") &&
+              cue === "block"
+            ),
         )
       )
         continue;
