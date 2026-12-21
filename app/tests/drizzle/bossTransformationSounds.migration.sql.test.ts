@@ -8,7 +8,7 @@ import { readMigration, withMigrationSandbox } from "../setup/migrations";
 import { describeWithDatabase } from "../setup/testDatabase";
 
 const ids = [ID_SFX_TRANSFORMATION_BURST, ID_SFX_TRANSFORMATION_SURGE];
-const insert = (await readMigration("0231_moaning_wrecking_crew.sql"))
+const insert = (await readMigration("0235_heavy_supreme_intelligence.sql"))
   .split(/;\n/)
   .find((statement) => ids.every((id) => statement.includes(`'${id}'`)));
 if (!insert) throw new Error("Missing transformation sounds");
@@ -16,7 +16,7 @@ if (!insert) throw new Error("Missing transformation sounds");
 describeWithDatabase("Boss transformation sounds", () => {
   it("provides distinct playable effects and preserves edits when applied again", async () => {
     await withMigrationSandbox(
-      { snapshot: "0230", baseline: ["GameAsset"] },
+      { snapshot: "0232", baseline: ["GameAsset"] },
       async ({ query }) => {
         const select = "SELECT id, name, type, url, hidden FROM GameAsset ORDER BY id";
         await query(insert);
