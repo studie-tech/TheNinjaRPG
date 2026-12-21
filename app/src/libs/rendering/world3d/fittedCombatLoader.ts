@@ -714,13 +714,20 @@ const outsideCuts = {
   },
 } as const;
 
+// These grips open across the same shoulder as a long sheath.
+const broadSpare = (profile: string) => profile === "fan" || profile === "club";
+
 export const outsideCut = (attacker: SpriteAppearance, guard: SpriteAppearance) => {
   const grip = primaryBlade(attacker, "battle");
   if (
     (grip === "sword" || grip === "katana") &&
     guard.layers.some(
       ({ slot, profile }) =>
-        (slot === "HAND_2" && shoulderSpare(profile)) ||
+        (slot === "HAND_2" &&
+          (shoulderSpare(profile) ||
+            (guard.body === "male" &&
+              broadSpare(profile) &&
+              !!primaryBlade(guard, "battle")))) ||
         (slot === "HAND_1" && profile === "bow"),
     )
   )
@@ -773,7 +780,10 @@ const clearsSpare = (guard: SpriteAppearance, incoming: BattleBlade, drawn: bool
       profile === "dagger" ||
       (drawn &&
         guard.body === "male" &&
-        (profile === "whip" || profile === "sickle" || profile === "paired-daggers"))
+        (broadSpare(profile) ||
+          profile === "whip" ||
+          profile === "sickle" ||
+          profile === "paired-daggers"))
     );
   });
 
@@ -805,6 +815,19 @@ const clearsCounterCarry = (guard: SpriteAppearance, incoming: BattleBlade) => {
   return clear && unarmedGuard(guard, "stowed");
 };
 
+const needsShoulderCheck = (guard: SpriteAppearance, incoming: BattleBlade) =>
+  guard.layers.some(
+    ({ slot, profile }) =>
+      (profile === "scarf" && slot?.startsWith("ITEM_")) ||
+      (incoming === "axe" && profile === "helmet-horned") ||
+      ((incoming === "sword" || incoming === "katana") &&
+        slot === "HAND_2" &&
+        broadSpare(profile)),
+  );
+
+const hasRaisedHood = (look: SpriteAppearance) =>
+  look.layers.some(({ profile }) => profile === "hood-horned");
+
 export const bladeGuardMode = (
   guard: SpriteAppearance,
   incoming: BattleBlade,
@@ -831,7 +854,12 @@ export const bladeGuardMode = (
   // Recheck the drawn line before allowing the counter to switch grips.
   if (!encounter && sheathed) {
     const reply = primaryBlade(guard, "battle");
-    if (reply && (requiresOpenGuard(incoming) || requiresOpenGuard(reply)))
+    if (
+      reply &&
+      (requiresOpenGuard(incoming) ||
+        requiresOpenGuard(reply) ||
+        needsShoulderCheck(guard, incoming))
+    )
       return compatibleGrips(incoming, reply) &&
         unarmedGuard(guard, "stowed") &&
         clearsDrawnGuard(guard, incoming)
@@ -853,8 +881,17 @@ export const bladeGuardMode = (
   if (!requiresOpenGuard(incoming)) return "stowed";
 };
 
-const clearsDrawnGuard = (guard: SpriteAppearance, incoming: BattleBlade) =>
+const clearsDrawnGuard = (
+  guard: SpriteAppearance,
+  incoming: BattleBlade,
+  attacker?: SpriteAppearance,
+) =>
   clearsSpare(guard, incoming, true) &&
+  // The raised hood can cross either edge in an exchange over the shoulder.
+  !(
+    needsShoulderCheck(guard, incoming) &&
+    (hasRaisedHood(guard) || (attacker && hasRaisedHood(attacker)))
+  ) &&
   !guard.layers.some(
     ({ slot, profile }) =>
       profile === "long-sleeved-field-wrap" ||
@@ -863,7 +900,12 @@ const clearsDrawnGuard = (guard: SpriteAppearance, incoming: BattleBlade) =>
         profile === "weapon-f08fab6aa1") ||
       (!(
         (guard.body === "male" && profile === "crown") ||
-        (profile === "helmet-horned" && (incoming === "sickle" || incoming === "fan"))
+        // An equipped scarf follows the chest as part of the fitted collar.
+        (profile === "scarf" && slot?.startsWith("ITEM_")) ||
+        (profile === "helmet-horned" &&
+          (incoming === "sickle" ||
+            incoming === "fan" ||
+            (guard.body === "male" && incoming === "axe")))
       ) &&
         blocksBlade(guard.body, slot, profile)),
   );
@@ -878,8 +920,8 @@ export const supportsBladeDuel = (
     !!opening &&
     !!reply &&
     compatibleGrips(opening, reply) &&
-    clearsDrawnGuard(second, opening) &&
-    clearsDrawnGuard(first, reply)
+    clearsDrawnGuard(second, opening, first) &&
+    clearsDrawnGuard(first, reply, second)
   );
 };
 
