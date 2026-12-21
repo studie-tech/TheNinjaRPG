@@ -1,6 +1,6 @@
 import * as Sentry from "@sentry/nextjs";
 import { nanoid } from "nanoid";
-import type { ItemHistory } from "@/drizzle/schema";
+import type { Item, ItemHistory, UserItem } from "@/drizzle/schema";
 import { insertItemHistory } from "@/queries/itemHistory";
 import type { DrizzleClient } from "@/server/db";
 import { retryOnDeadlock } from "@/server/utils/mysqlErrors";
@@ -35,3 +35,25 @@ export const recordItemHistory = async (
     }
   }
 };
+
+/** Keep the source stack traceable after a debit removes it from the inventory. */
+export const stackHistory = (
+  row: UserItem & { item: Item },
+  kind: "SALE" | "DELETE" | "CONSUME" | "ADJUST",
+  quantity: number,
+  detail: string,
+  otherUserId?: string,
+) =>
+  row.item.trackHistory
+    ? [
+        {
+          userId: row.userId,
+          itemId: row.itemId,
+          referenceId: row.id,
+          kind,
+          quantity,
+          detail,
+          otherUserId,
+        },
+      ]
+    : [];

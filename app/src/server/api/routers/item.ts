@@ -410,7 +410,7 @@ import { planConsumeEffects } from "@/server/utils/consumeEffects";
 import { consumeMeal } from "@/server/utils/cooking";
 import { setEmptyStringsToNulls } from "@/server/utils/emptyStrings";
 import { grantUserItems, listGrantableStacks } from "@/server/utils/itemGrants";
-import { recordItemHistory } from "@/server/utils/itemHistory";
+import { recordItemHistory, stackHistory } from "@/server/utils/itemHistory";
 import { joinFinishedCrafts } from "@/server/utils/itemStacks";
 import {
   KessenPackRaceError,
@@ -4456,28 +4456,6 @@ export const itemRouter = createTRPCRouter({
       );
     }),
 });
-
-/** Keep the source stack traceable after a debit removes it from the inventory. */
-const stackHistory = (
-  row: UserItem & { item: Item },
-  kind: "SALE" | "DELETE" | "CONSUME" | "ADJUST",
-  quantity: number,
-  detail: string,
-  otherUserId?: string,
-) =>
-  row.item.trackHistory
-    ? [
-        {
-          userId: row.userId,
-          itemId: row.itemId,
-          referenceId: row.id,
-          kind,
-          quantity,
-          detail,
-          otherUserId,
-        },
-      ]
-    : [];
 
 /** A zero-proceeds sale is a player drop, including in the bulk sale flow. */
 const saleHistory = (row: UserItem & { item: Item }, price: number) =>
