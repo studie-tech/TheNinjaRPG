@@ -1741,7 +1741,7 @@ export const fitsCombatOutfit = (
       !(socket === "RightStow" ? right : left) &&
       (profile === "sword" ||
         (motion === "drawn" &&
-          (profile === "katana" || profile === "axe") &&
+          (profile === "katana" || profile === "axe" || profile === "sickle") &&
           socket === "RightStow") ||
         profile === "dagger" ||
         (motion !== "drawn" &&

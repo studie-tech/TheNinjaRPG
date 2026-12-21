@@ -725,6 +725,8 @@ it("folds the scarf from its neckline without accumulating drift on seek", () =>
 
 for (const [body, profile, cue, contactFrame, separation] of [
   ["male", "streamered-leaf-spear", "slash", 70, 1.26],
+  ["male", "sickle", "slash", 62, 1.044],
+  ["female", "sickle", "slash", 61, 1.049],
   ["male", "axe", "slash", 68, 1.094],
   ["female", "axe", "slash", 65, 1.094],
   ["male", "katana", "slash", 70, 1.26],
@@ -740,6 +742,7 @@ for (const [body, profile, cue, contactFrame, separation] of [
     const sword = profile !== "dagger";
     const spear = profile === "streamered-leaf-spear";
     const katana = profile === "katana";
+    const sickle = profile === "sickle";
     const axe = profile === "axe";
     const strike = new AnimationClip(sword ? "Slash" : "Thrust", 2, [
       new NumberKeyframeTrack("Hips.position[x]", [0, 2], [11, 12]),
@@ -777,15 +780,17 @@ for (const [body, profile, cue, contactFrame, separation] of [
     hips.add(hand);
     model.skeleton.bones.push(hand);
     const weapon = new Mesh();
-    weapon.name = spear
-      ? "StreameredLeafSpear"
-      : axe
-        ? "Axe"
-        : katana
-          ? "Katana"
-          : sword
-            ? "Sword"
-            : "Dagger";
+    weapon.name = sickle
+      ? "Sickle"
+      : spear
+        ? "StreameredLeafSpear"
+        : axe
+          ? "Axe"
+          : katana
+            ? "Katana"
+            : sword
+              ? "Sword"
+              : "Dagger";
     weapon.geometry.setAttribute(
       "position",
       new Float32BufferAttribute([0, 0, 0.01, 0, 0, -0.01], 3),
@@ -795,9 +800,10 @@ for (const [body, profile, cue, contactFrame, separation] of [
     const grip = weapon.position.clone();
     const fallsOver = body === "male";
     const cues = new Set<"slash" | "thrust" | "hurt" | "die" | "spellcast">([cue]);
-    if (!spear) cues.add("spellcast");
+    const casts = !spear && !sickle;
+    if (casts) cues.add("spellcast");
     if (fallsOver) cues.add("die");
-    const recoil = spear || axe || katana || (!sword && cue === "slash");
+    const recoil = spear || axe || sickle || katana || (!sword && cue === "slash");
     const spare = spear
       ? [
           {
@@ -807,7 +813,7 @@ for (const [body, profile, cue, contactFrame, separation] of [
             secondary: "gold",
           } as const,
         ]
-      : axe || katana
+      : axe || sickle || katana
         ? [{ ...primary, socket: "LeftStow", profile: "sword" } as const]
         : [];
     if (recoil) cues.add("hurt");
@@ -835,8 +841,8 @@ for (const [body, profile, cue, contactFrame, separation] of [
         belt,
       ]);
       expect(primary.socket).toBe("RightStow");
-      expect(actor.readyFor("spellcast")).toBe(!spear);
-      if (!spear) {
+      expect(actor.readyFor("spellcast")).toBe(casts);
+      if (casts) {
         const release = 0.22 + 41 / 30;
         expect(actor.contact("spellcast")! * actor.duration("spellcast")).toBeCloseTo(
           release,
@@ -858,8 +864,21 @@ for (const [body, profile, cue, contactFrame, separation] of [
       }
       expect(actor.bladeDistance?.("male")).toBe(separation);
       expect(actor.bladeDistance?.("female")).toBe(
-        spear ? 1.23 : axe ? 0.971 : separation,
+        spear
+          ? 1.23
+          : axe
+            ? 0.971
+            : sickle
+              ? body === "male"
+                ? 0.918
+                : 0.894
+              : separation,
       );
+      if (sickle) {
+        expect(actor.bladeDistance?.("male", 0.5)).toBeLessThan(separation);
+        expect(actor.bladeStep?.female).toBe(0.09);
+        expect(actor.bladeStep?.male).toBeUndefined();
+      }
       expect(actor.readyFor("thrust")).toBe(cues.has("thrust"));
       expect(actor.readyFor("slash")).toBe(cues.has("slash"));
       if (cues.has("slash") && cues.has("thrust"))

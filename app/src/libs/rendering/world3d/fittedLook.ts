@@ -427,15 +427,17 @@ const loadFittedLook = async (
       if (fieldScarf && socketItem.profile === "long-field-scarf")
         releases.push(bindFieldScarf(item.mesh));
       // Grip the haft below the head and turn its cutting edge into the sweep.
-      if (
-        combatHeight &&
-        !crowdWeapon &&
-        !patrol &&
-        socketItem === drawn &&
-        drawn.profile === "axe"
-      ) {
-        item.mesh.rotateX(body === "male" ? Math.PI / 3 : Math.PI / 4);
-        item.mesh.translateX(-0.028);
+      if (combatHeight && !crowdWeapon && !patrol && socketItem === drawn) {
+        if (drawn.profile === "axe") {
+          item.mesh.rotateX(body === "male" ? Math.PI / 3 : Math.PI / 4);
+          item.mesh.translateX(-0.028);
+        } else if (drawn.profile === "sickle") {
+          // Turn the hook forward and leave the heel clear of the wrist on release.
+          item.mesh.rotateX(-1.28);
+          item.mesh.rotateZ(-0.25);
+          item.mesh.rotateY(0.27);
+          item.mesh.translateX(0.022);
+        }
       }
       // Set the guard just beyond the cheek locks through the overhead cut.
       if (
