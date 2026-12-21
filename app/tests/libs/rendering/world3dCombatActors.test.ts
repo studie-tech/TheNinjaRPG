@@ -3704,9 +3704,13 @@ it.each(["punch", "spellcast", "change", "reject"] as const)(
   },
 );
 
-it.each(["ready", "rejected"] as const)(
-  "keeps the first dagger drawn while loading a live counter (%s)",
-  async (result) => {
+it.each([
+  ["ready", "dagger", 2.4],
+  ["rejected", "dagger", 2.4],
+  ["ready", "paired-daggers", 3],
+] as const)(
+  "keeps the first dagger drawn while loading a live counter (%s, %s)",
+  async (result, profile, power) => {
     const base = resolveSpriteAppearance({});
     const look = fitted.fittedAppearance(base, { designs: {} });
     if (!look) throw new Error("Missing fitted appearance");
@@ -3745,7 +3749,14 @@ it.each(["ready", "rejected"] as const)(
       layers: [...base.layers, { slot: "HAND_1", profile: "dagger", color: "black" }],
     };
     const a = f.user("one", { spriteAppearance });
-    const b = f.user("two", { spriteAppearance, direction: "right", longitude: 2 });
+    const b = f.user("two", {
+      spriteAppearance: {
+        ...base,
+        layers: [...base.layers, { slot: "HAND_1", profile, color: "black" }],
+      },
+      direction: "right",
+      longitude: 2,
+    });
     const sync = (first: typeof a, second: typeof b, version: number) => {
       const seek = version === 2;
       f.actors.sync(
@@ -3770,7 +3781,7 @@ it.each(["ready", "rejected"] as const)(
     expect(grip?.motion?.bladeDistance).toBeDefined();
     f.actors.contact("one", "cut", 700);
     f.update(700);
-    expect(first.timing?.defender?.recoveryPower).toBe(2.4);
+    expect(first.timing?.defender?.recoveryPower).toBe(power);
     f.update(1200);
     sync(cut, { ...b, spriteAction: { ...slash, id: "reply", longitude: 1 } }, 4);
     await started.promise;
@@ -3788,7 +3799,7 @@ it.each(["ready", "rejected"] as const)(
       expect(second.timing?.defender?.id).toBe("one");
       f.actors.contact("two", "reply", 2400);
       f.update(2400);
-      expect(second.timing?.defender?.recoveryPower).toBe(2.4);
+      expect(second.timing?.defender?.recoveryPower).toBe(power);
     } else {
       expect(first.fitted).toBeUndefined();
       expect(second.fitted).toBeUndefined();

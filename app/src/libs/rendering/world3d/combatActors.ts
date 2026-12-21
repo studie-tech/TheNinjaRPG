@@ -2226,16 +2226,21 @@ export const createWorldCombatActors = (options: {
               guard?.visual?.motion?.humanBody === "male";
             // The paired grip angles the thrust across the leading fist.
             // Withdraw before that fist returns to guard.
-            if (blade === "paired-daggers" && highGuard) defender.recoveryPower = 2.8;
-            else if (blade === "dagger") {
+            const paired = blade === "paired-daggers";
+            if (paired && highGuard) defender.recoveryPower = 2.8;
+            else if (blade === "dagger" || paired) {
               // A queued counter can draw the other grip during recovery.
-              if (
+              const reply =
+                guard?.user.spriteAppearance &&
+                primaryBlade(guard.user.spriteAppearance, "battle");
+              const armed =
                 guard?.visual?.motion?.bladeDistance ||
-                (options.fittedFighters === "live" &&
-                  guard?.user.spriteAppearance &&
-                  primaryBlade(guard.user.spriteAppearance, "battle"))
-              )
-                defender.recoveryPower = 2.4;
+                (options.fittedFighters === "live" && reply);
+              // A knife on the forward wrist crosses the short return.
+              // Longer sword cuts leave room for the full recovery.
+              if (armed && (paired || reply === "paired-daggers")) {
+                if (reply !== "sword" && reply !== "katana") defender.recoveryPower = 3;
+              } else if (armed) defender.recoveryPower = 2.4;
               else if (
                 highGuard &&
                 guard?.reaction?.at === frame.now &&

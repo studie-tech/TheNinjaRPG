@@ -1287,17 +1287,15 @@ for (const profile of ["sickle", "fan", "spear", "paired-daggers"] as const)
     ).toBeUndefined();
   });
 
-it("keeps the first cut and the return draw on the fitted sword line", () => {
+it("keeps both draws through a cut and its reply with a different grip", () => {
   const { guard, wield } = bladeDuel();
   for (const profile of ["sickle", "fan", "spear", "paired-daggers"]) {
     const grip = { ...wield(profile).spriteAppearance!, body: "male" as const };
-    expect(supportsBladeDuel(grip, wield("axe").spriteAppearance!)).toBe(false);
-    expect(supportsBladeDuel(wield("dagger").spriteAppearance!, grip)).toBe(false);
-    for (const blade of ["sword", "katana"]) {
-      const straight = wield(blade).spriteAppearance!;
+    for (const blade of ["sword", "katana", "axe", "dagger"]) {
+      const replyLook = wield(blade).spriteAppearance!;
       for (const [first, second] of [
-        [grip, straight],
-        [straight, grip],
+        [grip, replyLook],
+        [replyLook, grip],
       ] as const) {
         const actor = { ...wield(profile), spriteAppearance: first };
         const target = { ...guard, spriteAppearance: second };
@@ -1320,16 +1318,17 @@ it("keeps the first cut and the return draw on the fitted sword line", () => {
         profile: "weapon-f08fab6aa1",
         color: "silver",
       } as const;
-      const raised = { ...straight, layers: [...straight.layers, mirror] };
+      const raised = { ...replyLook, layers: [...replyLook.layers, mirror] };
       expect(supportsBladeDuel(grip, raised)).toBe(
-        profile !== "fan" && profile !== "sickle",
+        blade !== "axe" && profile !== "fan" && profile !== "sickle",
       );
+      if (blade !== "sword" && blade !== "katana") continue;
       for (const spare of ["sword", "bow", "axe", "katana"]) {
         const strapped: SpriteAppearance = {
-          ...straight,
+          ...replyLook,
           body: "male",
           layers: [
-            ...straight.layers,
+            ...replyLook.layers,
             { slot: "HAND_2", profile: spare, mirror: true, color: "gray" },
           ],
         };
@@ -1338,6 +1337,62 @@ it("keeps the first cut and the return draw on the fitted sword line", () => {
         );
       }
     }
+  }
+});
+
+it("keeps the forward knife and shoulder strap out of the opposing cut", () => {
+  const { wield } = bladeDuel();
+  const grip = (profile: string) => ({
+    ...wield(profile).spriteAppearance!,
+    body: "male" as const,
+  });
+  const knives = grip("paired-daggers");
+  for (const profile of ["paired-daggers", "sickle"]) {
+    expect(supportsBladeDuel(knives, grip(profile))).toBe(false);
+    expect(supportsBladeDuel(grip(profile), knives)).toBe(false);
+    expect(bladeGuardMode(grip(profile), "paired-daggers")).toBeUndefined();
+  }
+  const fan = grip("fan");
+  const spare = {
+    slot: "HAND_2",
+    profile: "sword",
+    mirror: true,
+    color: "gray",
+  } as const;
+  const strapped = { ...fan, layers: [...fan.layers, spare] };
+  expect(supportsBladeDuel(strapped, grip("axe"))).toBe(true);
+  expect(supportsBladeDuel({ ...strapped, body: "female" }, grip("axe"))).toBe(false);
+  const helmet = { slot: "HEAD", profile: "helmet-horned", color: "gray" } as const;
+  const wearer = grip("dagger");
+  const high = { ...wearer, layers: [...wearer.layers, helmet] };
+  expect(supportsBladeDuel(fan, high)).toBe(true);
+  expect(supportsBladeDuel(grip("sickle"), high)).toBe(true);
+  expect(supportsBladeDuel(knives, high)).toBe(false);
+});
+
+it("keeps a drawable weapon sheathed under a low cut past the horns", () => {
+  const { guard, wield } = bladeDuel();
+  const base = wield("katana").spriteAppearance!;
+  const helmet = { slot: "HEAD", profile: "helmet-horned", color: "gray" } as const;
+  const high = { ...base, body: "male" as const, layers: [...base.layers, helmet] };
+  const defender = { ...guard, spriteAppearance: high };
+  const unarmed = {
+    ...high,
+    layers: high.layers.filter(({ slot }) => slot !== "HAND_1"),
+  };
+  for (const profile of ["fan", "sickle"] as const) {
+    const actor = wield(profile);
+    const ready = { ...actor, spriteAction: undefined };
+    const plan = liveFighterActions(actor, [actor, defender], [ready, defender]);
+    expect(plan?.sheathedGuards?.has(defender.userId)).toBe(true);
+    const replay = replayFighterActions([
+      frame(ready, defender),
+      frame(actor, defender),
+    ]);
+    expect(replay.get(actor.userId)?.bladeTargets?.get(defender.userId)).toBe("fitted");
+    expect(replay.get(defender.userId)?.cues.size).toBe(0);
+    expect(bladeGuardMode(unarmed, profile)).toBeUndefined();
+    expect(bladeGuardMode(high, profile, true)).toBeUndefined();
   }
 });
 
