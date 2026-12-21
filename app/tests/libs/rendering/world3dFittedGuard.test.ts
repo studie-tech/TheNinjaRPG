@@ -2548,3 +2548,64 @@ it("checks the upper strap of the plated guard against the other grip and loose 
     }),
   ).toBe(true);
 });
+
+it("keeps the curved sheath on the outside of loose hair in a crossed guard", () => {
+  const grip = {
+    color: "gray",
+    secondary: "brown",
+    grip: "black",
+    trim: "gold",
+  } as const;
+  const blade = { ...grip, socket: "RightStow", profile: "katana" } as const;
+  const sword = { ...grip, socket: "LeftStow", profile: "sword" } as const;
+  const mask = { socket: "Head", profile: "mask", color: "white" } as const;
+  const look = {
+    body: "female",
+    hair: { profile: "hair-long", color: "black" },
+    parts: ["kitsune-armor", "pants", "belt", "legarmour", "footarmour"],
+    attachments: [blade, sword, mask],
+  } as const;
+  const saved: SpriteAppearance = {
+    version: 1,
+    body: "female",
+    layers: [
+      { slot: "body", profile: "body", color: "tan" },
+      { slot: "hair", ...look.hair },
+      { slot: "CHEST", profile: "kitsune-armor", color: "blue" },
+      { slot: "HAND_1", profile: "katana", color: "black" },
+      { slot: "HAND_2", profile: "sword", color: "green", mirror: true },
+    ],
+  };
+  expect(unarmedGuard(saved, "stowed")).toBe(true);
+  expect(unarmedGuard(saved, "attacker")).toBe(false);
+  expect(fitsCombatOutfit(look)).toBe(true);
+  expect(fitsCombatOutfit({ ...look, hair: null })).toBe(false);
+  expect(
+    fitsCombatOutfit({
+      ...look,
+      attachments: [
+        ...look.attachments,
+        { ...grip, socket: "RightForeArm", profile: "shield" },
+      ],
+    }),
+  ).toBe(false);
+  expect(
+    fitsCombatOutfit({
+      ...look,
+      attachments: [{ ...blade, socket: "LeftStow" }, mask],
+    }),
+  ).toBe(true);
+  const coil = { ...grip, socket: "LeftStow", profile: "whip" } as const;
+  const mirror = {
+    ...grip,
+    socket: "LeftForeArm",
+    profile: "weapon-f08fab6aa1",
+  } as const;
+  for (const profile of ["axe", "sword", "bow"] as const) {
+    const main = { ...grip, socket: "RightStow", profile } as const;
+    expect(fitsCombatOutfit({ ...look, attachments: [main, coil, mirror, mask] })).toBe(
+      true,
+    );
+    expect(fitsCombatOutfit({ ...look, attachments: [main, coil, mask] })).toBe(false);
+  }
+});

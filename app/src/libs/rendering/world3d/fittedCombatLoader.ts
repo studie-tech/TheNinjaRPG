@@ -31,17 +31,17 @@ const outerPole = (main?: string, spare?: string) =>
   main === "trident" ||
   (main === "spear" && (spare === "fan" || spare === "sickle" || spare === "sword"));
 
-// A spear sharing the back with a shorter tool sits on the outer
-// shoulder even if the loadout has no projectile on its belt.
-export const crossesSpear = (
+// Keep a long shaft or curved sheath outside its shorter partner even
+// without a projectile. The straight sword would cross the loose hair.
+export const crossesGuardStraps = (
   body: SpriteAppearance["body"],
   items?: readonly FittedAttachment[],
-) =>
-  body === "male" &&
-  items?.some(({ profile, socket }) => profile === "spear" && socket === "RightStow") &&
-  items.some(
-    ({ profile, socket }) => socket === "LeftStow" && outerPole("spear", profile),
-  );
+) => {
+  const right = items?.find((item) => item.socket === "RightStow")?.profile;
+  if (right !== (body === "male" ? "spear" : "katana")) return false;
+  const left = items?.find((item) => item.socket === "LeftStow")?.profile;
+  return body === "male" ? outerPole(right, left) : left === "sword";
+};
 
 // The female bow needs the right shoulder. The short hook clears its string
 // from the left strap with either inventory hand order.
@@ -210,8 +210,23 @@ export const unarmedGuard = (
     return false;
   if (role === "stowed" && throwing && !clearsGuardStraps(body, main, spare))
     return false;
-  // Check the mounted order used by the bow string and the throwing shoulder.
-  if (
+  // Check the shoulder order after the bow string and curved sheath
+  // have moved clear of the second grip.
+  const coil =
+    body === "female" &&
+    layers.some(({ profile }) => profile === "kitsune-armor") &&
+    layers.some(({ profile }) => profile === "hair-long") &&
+    layers.some(({ profile }) => profile === "weapon-f08fab6aa1");
+  const crossed =
+    stowing &&
+    body === "female" &&
+    ((main === "whip" && spare === "bow" && coil) ||
+      (main === "katana" &&
+        spare === "sword" &&
+        layers.some(({ profile }) => profile === "hair-long") &&
+        (throwing || layers.some(({ profile }) => profile === "kitsune-armor"))));
+  if (crossed) [main, spare] = [spare, main];
+  else if (
     throwing &&
     body === "female" &&
     (hookAndBow(main, spare) ||
@@ -220,8 +235,6 @@ export const unarmedGuard = (
         layers.some(({ profile }) => profile === foxTailPants)) ||
       (main === "katana" &&
         (spare === "dagger" ||
-          (spare === "sword" &&
-            layers.some(({ profile }) => profile === "hair-long")) ||
           (spare === "bow" &&
             !layers.some(({ profile }) => profile === "helmet-horned") &&
             (!layers.some(({ profile }) => profile === "crown") ||
@@ -238,7 +251,9 @@ export const unarmedGuard = (
   if (
     main &&
     spare &&
-    (!stowing || !fitsSheathPair(body, main, spare, throwing)) &&
+    (!stowing ||
+      (!fitsSheathPair(body, main, spare, throwing) &&
+        !(coil && spare === "whip" && (main === "axe" || main === "sword")))) &&
     !(
       role === "volley" &&
       ((main === "whip" &&
@@ -618,7 +633,7 @@ export const loadFittedCombatMotion = async ({
     const mounted =
       (carry === "volley" ||
         (carry === "throw" && canGuardKunai(look)) ||
-        (carry !== "drawn" && crossesSpear(look.body, look.attachments))) &&
+        (carry !== "drawn" && crossesGuardStraps(look.body, look.attachments))) &&
       look.attachments
         ? {
             ...look,

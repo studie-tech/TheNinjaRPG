@@ -213,6 +213,10 @@ export const createFittedCombatMotion = async ({
     const steps = stance[look.body];
     const hasArmGuards = look.parts.includes("armarmour");
     const scarf = look.body === "male" && look.parts.includes("scarf");
+    const maskedArmour =
+      look.body === "female" &&
+      look.parts.includes("kitsune-armor") &&
+      look.attachments?.some(({ profile }) => profile === "mask");
     const hasMirror =
       look.body === "female" &&
       look.attachments?.some(
@@ -234,6 +238,15 @@ export const createFittedCombatMotion = async ({
         // Projecting the fist alone misses the forearm when the guard swings inward.
         const pair = spacing[body][look.body];
         const cycle = (seconds % guard.duration) / guard.duration;
+        // The chin guard moves ahead of the high collar as the defender turns.
+        // Its contact point follows the fitted contour of the face.
+        if (maskedArmour && body === "male" && strike === "punch")
+          return sampleGuardSpacing(
+            look.face
+              ? spacing.male.female.shapedMaskPunch
+              : spacing.male.female.maskPunch,
+            cycle,
+          );
         const distances =
           strike === "punch"
             ? pair.punch

@@ -525,6 +525,35 @@ it("meets the raised mirror without moving the lower punch or crossing the brace
     m.dispose();
   }
 });
+it("meets the mask or high collar as the armoured guard turns", async () => {
+  const { options } = fixture();
+  const motion = await createFittedCombatMotion({
+    ...options,
+    look: {
+      ...options.look,
+      parts: ["kitsune-armor", "pants", "boots"],
+      attachments: [{ socket: "Head", profile: "mask", color: "white" }],
+    },
+  });
+  try {
+    const cycle = motion.duration("combat");
+    for (const far of [false, true]) {
+      expect(motion.guardDistance("male", 0, "punch", far)).toBeCloseTo(0.983, 4);
+      expect(motion.guardDistance("male", cycle / 3, "punch", far)).toBeCloseTo(
+        1.06,
+        4,
+      );
+      expect(motion.guardDistance("male", cycle, "punch", far)).toBeCloseTo(0.983, 4);
+      expect(motion.guardDistance("female", cycle / 3, "punch", far)).toBeCloseTo(
+        0.93,
+        4,
+      );
+      expect(motion.guardDistance("male", 0, "jab", far)).toBeCloseTo(1.495, 4);
+    }
+  } finally {
+    motion.dispose();
+  }
+});
 it("extends the jab spacing only at the distant bracer", async () => {
   const { options } = fixture();
   const m = await createFittedCombatMotion({
