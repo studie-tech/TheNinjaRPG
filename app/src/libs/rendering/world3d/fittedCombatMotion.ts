@@ -290,19 +290,29 @@ export const createFittedCombatMotion = async ({
             : farDefender && hasArmGuards
               ? pair.bracedJab
               : pair.jab;
-        // The forearm mirror swings across the fitted jab. The standard
-        // punch passes clear of it and still meets the ordinary guard.
-        const distance = sampleGuardSpacing(distances, cycle);
+        // With a knife in the closed hand, the pommel and the plated
+        // cuff can each lead the reduced silhouette. Respect both.
+        const paired = blade?.profile === "paired-daggers" && strike === "jab";
+        const braced = sampleGuardSpacing(distances, cycle);
+        const distance =
+          paired && farDefender && hasArmGuards
+            ? Math.max(braced, sampleGuardSpacing(pair.jab, cycle))
+            : braced;
         // A straight punch reaches the wrapped collar as the guard turns.
         // Meet the fold even at the low point of the idle cycle.
         if (scarf && body === "male" && strike === "punch")
           return Math.max(distance + 0.016, farDefender ? 1.014 : 1.018);
-        return hasMirror && strike === "jab"
-          ? Math.max(
-              distance,
-              sampleGuardSpacing(spacing[body].female.mirrorJab, cycle),
-            )
-          : distance;
+        // A closed grip draws the fingertips in at the top of the guard.
+        if (paired && look.body === "male" && body === "female")
+          return Math.min(distance, farDefender ? 1.587 : 1.596);
+        // The jab meets the mirror or the extended hand, whichever is
+        // nearer. A curled hand exposes more of the rim on the downswing.
+        if (!hasMirror || strike !== "jab") return distance;
+        const inset = paired ? (farDefender ? 0.024 : 0.014) : 0;
+        return Math.max(
+          distance,
+          sampleGuardSpacing(spacing[body].female.mirrorJab, cycle) - inset,
+        );
       },
       strideLengths: fittedStrideLengths[look.body],
       crowdWalk: poses.throw && canShareWalk ? strides.walk.getClip() : undefined,
