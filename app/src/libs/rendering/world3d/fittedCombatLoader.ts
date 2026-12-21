@@ -1212,6 +1212,10 @@ export const encounterCut = (
   isNpcAttacker: boolean,
   isDuel: boolean,
 ): Partial<OutsideCut> | undefined => {
+  const grip = primaryBlade(attacker, "battle", isNpcAttacker);
+  // Keep the shaft clear of the leading cuff even on a free-handed guard.
+  if (!isNpcAttacker && grip === "spear" && attacker.body === "female")
+    return { approachPower: 4, recoveryPower: 2.4 };
   // Closing later clears the stowed gear during the sweep without moving
   // the contact frame. A drawn blade needs its own approach and recovery.
   if (!isDuel) {
@@ -1224,7 +1228,6 @@ export const encounterCut = (
     }
     return stowed ? { approachPower: 4 } : undefined;
   }
-  const grip = primaryBlade(attacker, "battle", isNpcAttacker);
   if (isNpcAttacker) {
     if (
       grip === "frost-crescent-cleaver" ||
@@ -1264,12 +1267,7 @@ export const encounterCut = (
     const lateral = attacker.body === "male" ? (low ? 0.2 : 0.235) : 0.15;
     return { distance, lateral, approachPower: 4, recoveryPower: 2.4 };
   }
-  if (
-    grip === "club" ||
-    grip === "fan" ||
-    grip === "trident" ||
-    (grip === "spear" && attacker.body === "female")
-  )
+  if (grip === "club" || grip === "fan" || grip === "trident")
     return { approachPower: 4, recoveryPower: 2.4 };
   if (grip === "paired-daggers") return { recoveryPower: 4 };
   if (grip === "dagger") {

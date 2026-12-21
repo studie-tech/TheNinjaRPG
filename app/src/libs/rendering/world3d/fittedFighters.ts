@@ -227,8 +227,7 @@ const longReachUniforms = new Set([
   "male|body:body|head:head-hard|feet:boots|CHEST:wind-robe|HEAD:headwear-1937fffde3|MASK:mask|BELT:sash|HAND:gloves|BACK:wind-mantle",
 ]);
 
-// The broad frames and cuffs have clearance for free hands. Blade encounters
-// use their own guard silhouette and reach from the opening snapshot.
+// These broad frames and cuffs need a clear return path past a drawn weapon.
 const freeHandUniforms = new Set([
   "male|body:shadow-body|head:shadow-head|legs:loose-training-trousers|feet:boots|HAND:gloves|HEAD:conical-travel-hat|FACE:mask|CHEST:sleeved-segmented-cuirass|SASH:ragged-guard-sash|NECKLACE:scarf|FOREARMS:wrapped-forearm-plates|SHINS:bound-shin-guards|EYES:glowing-eyes|SCARF:long-field-scarf|SHOULDERS:left-lapped-pauldron|HAND_2:seal-card-fan*",
   capturedApron,
@@ -271,8 +270,9 @@ const freeHandUniforms = new Set([
   "female|body:body|head:head-soft|hair:hair-low-knot|legs:loose-field-trousers|feet:boots|CHEST:long-sleeved-field-wrap|HEAD:kerchief|BELT:field-sash-pouch",
 ]);
 
-// The strapped gear and trailing panels have only been fitted for free-hand attacks.
+// These opponents keep their jab stance during a player's cut and their reply.
 const jabUniforms = new Set([
+  "male|body:body|head:head-hard|hair:hairstyle-8ce97878bc|legs:pants|feet:sandals|CHEST:tunic-aad010a02b|NECKLACE:scarf|HAND:gloves|HEAD:headband|BELT:belt",
   ...freeHandUniforms,
   "male|body:body|head:head-hard|legs:panelled-field-trousers|feet:footarmour|HAND:gloves|FACE:smooth-face-mask|HEAD:headband-tied|CHEST:plate|ITEM_1:long-field-scarf",
   "female|body:body|head:head-soft|hair:hair-long|legs:panelled-field-trousers|feet:boots|CHEST:sleeved-segmented-cuirass|FACE:mask|HAND:gloves|FOREARMS:armarmour|ITEM_1:field-shoulder-guards",
@@ -282,11 +282,29 @@ const jabUniforms = new Set([
   "female|body:body|head:head-soft|legs:loose-training-trousers|feet:boots|hair:hair-wavy|CHEST:robe|BACK:plain-travel-cloak|BELT:sash",
 ]);
 
-const fitsFieldUniform = (signature: string, blade?: PrimaryBlade) =>
-  (!blade && jabUniforms.has(signature)) ||
-  fieldUniforms.has(signature) ||
-  (longReachUniforms.has(signature) &&
-    (!blade || blade === "sword" || blade === "katana" || blade === "axe"));
+const fitsFieldUniform = (
+  signature: string,
+  blade?: PrimaryBlade,
+  captured = false,
+) => {
+  if (fieldUniforms.has(signature)) return true;
+  if (longReachUniforms.has(signature))
+    return !blade || blade === "sword" || blade === "katana" || blade === "axe";
+  if (!jabUniforms.has(signature)) return false;
+  if (!blade) return true;
+  // The broader guards also have a measured portrait stance. Only change
+  // their stance for a cut when the battle captured the complete outfit.
+  if (!captured && freeHandUniforms.has(signature)) return false;
+  // Short grips can strike the raised cuff. A whip passes above the lower
+  // barefoot guard.
+  return (
+    blade === "sword" ||
+    blade === "katana" ||
+    blade === "spear" ||
+    blade === "saber" ||
+    (blade === "whip" && signature.includes("|feet:"))
+  );
+};
 
 const encounterUniforms = new Set([
   "female|body:body|head:head-soft|hair:hairstyle-17b4801af2|legs:loose-field-trousers|feet:boots|CHEST:robe|NECK:neck-wrap|HAND:gloves|HAND_1:jewel-staff|FACE:mask",
@@ -364,11 +382,11 @@ const encounterUniforms = new Set([
   ...jabUniforms,
   ...fieldUniforms,
   ...longReachUniforms,
-  "male|body:body|head:head-hard|hair:hairstyle-8ce97878bc|legs:pants|feet:sandals|CHEST:tunic-aad010a02b|NECKLACE:scarf|HAND:gloves|HEAD:headband|BELT:belt",
   "male|body:shadow-body|head:shadow-head|legs:panelled-field-trousers|feet:shoes-9c8907d1e0|CHEST:sleeved-segmented-cuirass|ARMS:padded-forearm-plates|SHOULDERS:field-shoulder-guards|HEAD:rounded-hood|WAIST:draped-field-tabard|BACK:long-field-scarf|NECK:low-neck-wrap|HAND_1:streamered-leaf-spear|FACE:mask|HANDS:gloves|EYES:glowing-eyes",
 ]);
 const fieldOpponent = (user: ReturnedUserState, blade?: PrimaryBlade) =>
-  user.isAi && fitsFieldUniform(encounterGuard(user) ?? "", blade);
+  user.isAi &&
+  fitsFieldUniform(encounterGuard(user) ?? "", blade, user.spriteAppearance?.npcOutfit);
 
 const eligibleFighter = (
   user: ReturnedUserState,
@@ -382,7 +400,12 @@ const eligibleFighter = (
     if (other.direction === user.direction || other.leftBattle || other.isAi)
       return false;
     const look = other.spriteAppearance;
-    return look && primaryBlade(look, "battle");
+    const blade = look && primaryBlade(look, "battle");
+    return (
+      blade &&
+      (users.length !== 2 ||
+        !fitsFieldUniform(signature, blade, user.spriteAppearance?.npcOutfit))
+    );
   });
 };
 
@@ -876,14 +899,16 @@ const encounterBladeDistance = (
   body: SpriteAppearance["body"],
 ) => {
   let signature: string | undefined;
+  let captured = true;
   for (const frame of frames) {
     const guard = frame.usersState.find(({ userId }) => userId === id);
     const outfit = encounterGuard(guard);
     if (!outfit || (signature && signature !== outfit)) return;
     signature = outfit;
+    if (!guard?.spriteAppearance?.npcOutfit) captured = false;
   }
   if (!signature) return;
-  if (fitsFieldUniform(signature, blade))
+  if (fitsFieldUniform(signature, blade, captured))
     return frames.every((frame) => frame.usersState.length === 2)
       ? ("fitted" as const)
       : undefined;

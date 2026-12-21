@@ -1156,6 +1156,109 @@ it("keeps a field opponent in its fitted guard through a player draw and a count
   }
 });
 
+it.each([
+  [
+    "covered",
+    "https://ui0arpl8sm.ufs.sh/f/ai-sprite-20261018-0Jf6KNZgKQWtVGUzFkpnk-main-ad99cd83a31d.webp",
+  ],
+  [
+    "barefoot",
+    "https://ui0arpl8sm.ufs.sh/f/ai-sprite-20261018-x8WbnaeJe4fkH-vCi4itG-main-e58bfa93e1e4.webp",
+  ],
+  [
+    "scarf",
+    "https://ui0arpl8sm.ufs.sh/f/ai-sprite-20261019-v3-Tpmvt0DPZnIoGM7LFNruG-main-fcbea1b32546.webp",
+  ],
+] as const)(
+  "keeps the %s jab guard through a cut, counter and second cut",
+  (stance, avatar) => {
+    const { guard, wield } = bladeDuel();
+    const enemy = {
+      ...guard,
+      isAi: true,
+      isOriginal: true,
+      avatar,
+      spriteAppearance: {
+        ...resolveNpcOutfit({ avatar })!.appearance,
+        npcOutfit: true as const,
+      },
+    };
+    const reply = { ...enemy, spriteAction: { ...cue("punch"), longitude: 0 } };
+    for (const weapon of [
+      "sword",
+      "katana",
+      "spear",
+      "saber",
+      "whip",
+      "axe",
+      "dagger",
+    ]) {
+      const player = wield(weapon);
+      const start = { ...player, spriteAction: undefined };
+      const repeat = { ...player, spriteAction: { ...cue("slash"), id: "second" } };
+      const first = [player, enemy];
+      const next = [player, reply];
+      const draw = liveFighterActions(player, first, [start, enemy]);
+      const replay = replayFighterActions([
+        frame(start, enemy),
+        frame(...first),
+        frame(...next),
+        frame(repeat, reply),
+      ]);
+      if (
+        weapon === "axe" ||
+        weapon === "dagger" ||
+        (weapon === "whip" && stance === "barefoot")
+      ) {
+        expect(draw?.bladeTargets?.get(enemy.userId)).not.toBe("fitted");
+        expect(replay.get(player.userId)?.bladeTargets?.get(enemy.userId)).not.toBe(
+          "fitted",
+        );
+        continue;
+      }
+      if (weapon === "spear") {
+        const spear = player.spriteAppearance!;
+        expect(encounterCut(spear, enemy.spriteAppearance, false, false)).toEqual({
+          approachPower: 4,
+          recoveryPower: 2.4,
+        });
+        expect(
+          encounterCut(
+            { ...spear, body: "male" },
+            enemy.spriteAppearance,
+            false,
+            false,
+          ),
+        ).toBeUndefined();
+      }
+      const guardPlan = liveFighterActions(enemy, first);
+      if (!draw || !guardPlan) throw new Error("Missing fitted counter");
+      expect(draw.bladeTargets?.get(enemy.userId)).toBe("fitted");
+      expect(guardPlan.cues.has("punch")).toBe(true);
+      expect(guardPlan.bladeTargets).toBeUndefined();
+      expect(supportsLiveFighter(reply, guardPlan, next, undefined, first)).toBe(true);
+      expect(supportsLiveFighter(repeat, draw, [repeat, reply], "slash", next)).toBe(
+        true,
+      );
+      expect(replay.get(player.userId)?.bladeTargets).toEqual(draw.bladeTargets);
+      expect(replay.get(enemy.userId)?.cues.has("punch")).toBe(true);
+      const swapped = {
+        ...enemy,
+        spriteAppearance: {
+          ...enemy.spriteAppearance,
+          layers: enemy.spriteAppearance.layers.slice(0, -1),
+        },
+      };
+      expect(supportsLiveFighter(player, draw, [player, swapped])).toBe(false);
+      expect(
+        replayFighterActions([frame(start, enemy), frame(player, swapped)]).has(
+          player.userId,
+        ),
+      ).toBe(false);
+    }
+  },
+);
+
 it("requires a fitted male guard for a jab past an off-hand axe", () => {
   const { guard, wield } = bladeDuel();
   const axe = { slot: "HAND_2", profile: "axe", mirror: true, color: "gray" } as const;
