@@ -3220,7 +3220,7 @@ it.each(["ready", "rejected", "replaced"] as const)(
 );
 
 it.each([
-  ["fitted", false, 700, 1.034],
+  ["fitted", false, 100 + (70 / 120) * 1000, Math.hypot(1.23, 0.05)],
   [1.09, false, 700, 1.09],
   ["fitted", true, 650, Math.hypot(1.26, 0.3)],
 ] as const)(
