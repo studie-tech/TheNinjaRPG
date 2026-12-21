@@ -42,7 +42,7 @@ export const stackHistory = (
   kind: "SALE" | "DELETE" | "CONSUME" | "ADJUST",
   quantity: number,
   detail: string,
-  otherUserId?: string,
+  context: Pick<ItemHistoryEntry, "otherUserId" | "questId"> = {},
 ) =>
   row.item.trackHistory
     ? [
@@ -53,7 +53,7 @@ export const stackHistory = (
           kind,
           quantity,
           detail,
-          otherUserId,
+          ...context,
         },
       ]
     : [];
