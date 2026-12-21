@@ -379,7 +379,10 @@ const punchDepth = (
           guard[source.humanBody],
           duration > 0 ? (impact % duration) / duration : 0,
         ),
-        lateral: guard.offset / 1000,
+        lateral:
+          (source.humanBody === "female"
+            ? (guard.femaleOffset ?? guard.offset)
+            : guard.offset) / 1000,
         approachPower: guard.approachPower,
         quickReturn: guard.quickReturn,
         front: 0,

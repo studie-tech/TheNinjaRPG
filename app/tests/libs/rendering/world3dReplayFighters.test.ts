@@ -814,6 +814,31 @@ it.each([
     "https://ui0arpl8sm.ufs.sh/f/ai-sprite-20261018-PABaty97w16YWPOW65iT0-main-815013fbde9f.webp",
     55,
   ],
+  [
+    "ember-fox",
+    "https://ui0arpl8sm.ufs.sh/f/ai-sprite-20261018-AFCsgwxOdlWwV5cwxEfN8-main-986c91c5976f.webp",
+    305,
+  ],
+  [
+    "jelly-chakra-beast",
+    "https://ui0arpl8sm.ufs.sh/f/ai-sprite-20261018-msKodzIJSH2J_BO-1FCIN-main-e70949e38b48.webp",
+    -70,
+  ],
+  [
+    "poison-salamander",
+    "https://ui0arpl8sm.ufs.sh/f/ai-sprite-20261018-WsxviOuT_lkmv2TErd8L3-main-e96bb579be70.webp",
+    -195,
+  ],
+  [
+    "rock-golem",
+    "https://ui0arpl8sm.ufs.sh/f/ai-sprite-20261018-TVKloRX_SAakD6WBcQd1S-main-087f928c2f99.webp",
+    -320,
+  ],
+  [
+    "sandling",
+    "https://ui0arpl8sm.ufs.sh/f/ai-sprite-20261018-G8RPruFGyWX818aSlmIwJ-main-516044048eb0.webp",
+    255,
+  ],
 ] as const)(
   "plans consecutive fitted jabs against the registered %s guard",
   (profile, avatar, offset) => {
@@ -3669,16 +3694,23 @@ it("keeps a back-mounted pair strapped through incoming punches and cuts", () =>
     expect(liveFighterActions(invalid, [attacker, invalid])).toBeUndefined();
 });
 
-it("keeps a measured low guard on one fighter through live cues and replay seeks", () => {
+const lowGuards = [
+  ["cindermaw-hound", "https://ui0arpl8sm.ufs.sh/f/9O50ShzZITygntGh-0_RT.png"],
+  [
+    "aery",
+    "https://ui0arpl8sm.ufs.sh/f/ai-sprite-20261018-dpp9mShY4DbLT5Ae58SCf-main-a14c4122985c.webp",
+  ],
+] as const;
+it.each(lowGuards)("retains the %s kick in live and replay", (profile, avatar) => {
   const target = makeBattleUser("hound", {
     isAi: true,
     isOriginal: true,
     direction: "right",
     longitude: 1,
     latitude: 0,
-    avatar: "https://ui0arpl8sm.ufs.sh/f/9O50ShzZITygntGh-0_RT.png",
+    avatar,
   });
-  const kick = { profile: "cindermaw-hound", id: target.userId, sandals: true };
+  const kick = { profile, id: target.userId, sandals: true };
   for (const gender of ["Male", "Female"] as const) {
     const spriteAppearance = resolveSpriteAppearance({ gender });
     const user = makeBattleUser("hero", {
@@ -3916,7 +3948,7 @@ const rockGolem = () =>
 it("plans the same measured creature cut on draw, follow-up and replay", () => {
   const { wield } = bladeDuel();
   const target = rockGolem();
-  expect(supportsLiveGuards([target], "left")).toBe(false);
+  expect(supportsLiveGuards([target], "left")).toBe(true);
   for (const weapon of ["sword", "katana", "dagger"]) {
     for (const body of ["male", "female"] as const) {
       const first = wield(weapon);

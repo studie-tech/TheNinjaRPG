@@ -3306,30 +3306,49 @@ it.each([
   },
 );
 
-it("waits for the raised guard to clear the forearm before closing for the jab", async () => {
-  const look = fitted.fittedAppearance(resolveSpriteAppearance({}), { designs: {} });
+const jabSteps = [
+  [
+    "male",
+    "https://ui0arpl8sm.ufs.sh/f/ai-sprite-20261019-v3-AQi-bHJ-5tHXtxrnc0P9E-main-c26f9dc4befc.webp",
+    0.18,
+  ],
+  [
+    "male",
+    "https://ui0arpl8sm.ufs.sh/f/ai-sprite-20261018-G8RPruFGyWX818aSlmIwJ-main-516044048eb0.webp",
+    0.255,
+  ],
+  [
+    "female",
+    "https://ui0arpl8sm.ufs.sh/f/ai-sprite-20261018-G8RPruFGyWX818aSlmIwJ-main-516044048eb0.webp",
+    -0.295,
+  ],
+] as const;
+it.each(jabSteps)("clears the guard on the %s jab", async (body, avatar, lateral) => {
+  const spriteAppearance = resolveSpriteAppearance({
+    gender: body === "male" ? "Male" : "Female",
+  });
+  const look = fitted.fittedAppearance(spriteAppearance, { designs: {} });
   vi.spyOn(fitted, "readFittedAppearance").mockResolvedValue(look);
   vi.spyOn(caster, "createFittedCombatMotion").mockImplementation(
     async ({ signal }) => ({
       ...makeMotion(signal),
       contact: () => 0.45,
-      humanBody: "male" as const,
+      humanBody: body,
       punchContact: { x: -0.142, y: 0.97, z: 1.069 },
       guardDistance: () => 1.25,
       finishPoseBlend: vi.fn(),
     }),
   );
   const f = fixture({ pixels: 185, ceiling: "full" }, 8, 8, "live");
-  const guard = f.user("horror", {
+  const guard = f.user("creature", {
     longitude: 2,
     direction: "right",
     isAi: true,
     isOriginal: true,
     spriteAppearance: undefined,
-    avatar:
-      "https://ui0arpl8sm.ufs.sh/f/ai-sprite-20261019-v3-AQi-bHJ-5tHXtxrnc0P9E-main-c26f9dc4befc.webp",
+    avatar,
   });
-  const player = f.user("player");
+  const player = f.user("player", { spriteAppearance });
   f.snapshot.battle.usersState = [player, guard];
   f.actors.sync(f.snapshot, true);
   await f.actors.ready();
@@ -3353,6 +3372,10 @@ it("waits for the raised guard to clear the forearm before closing for the jab",
   f.actors.contact("player", "jab", 550);
   f.update(550);
   expect(actor.art.position.length()).toBeCloseTo(travel);
+  const target = f.actors.records.get("creature")!;
+  const forward = target.root.position.clone().sub(actor.root.position).normalize();
+  const right = new Vector3(forward.z, 0, -forward.x);
+  expect(actor.art.position.dot(right)).toBeCloseTo(lateral * actor.art.scale.x, 5);
 });
 
 it("plans a follow-up jab against the recovering guard and keeps the loaded detail until impact", async () => {
