@@ -2,6 +2,7 @@
 
 import { BarChartBig, MessageSquarePlus, SquarePen, Trash2 } from "lucide-react";
 import type React from "react";
+import { Fragment } from "react";
 import { api } from "@/app/_trpc/client";
 import { Button } from "@/components/ui/button";
 import {
@@ -481,25 +482,25 @@ const ItemWithEffects: React.FC<ItemWithEffectsProps> = (props) => {
                     <>
                       {showCopy === "quest" && (
                         <QuestCloneControl
-                          key={item.id}
+                          key={`clone-${item.id}`}
                           source={{ id: item.id, name: item.name }}
                         />
                       )}
                       {showCopy === "ai" && (
                         <AiCloneControl
-                          key={item.id}
+                          key={`clone-${item.id}`}
                           source={{ id: item.id, name: item.name }}
                         />
                       )}
                       {showCopy === "item" && (
                         <ItemCloneControl
-                          key={item.id}
+                          key={`clone-${item.id}`}
                           source={{ id: item.id, name: item.name }}
                         />
                       )}
                       {showCopy === "jutsu" && (
                         <JutsuCloneControl
-                          key={item.id}
+                          key={`clone-${item.id}`}
                           source={{ id: item.id, name: item.name }}
                         />
                       )}
@@ -509,7 +510,10 @@ const ItemWithEffects: React.FC<ItemWithEffectsProps> = (props) => {
                       >
                         <SquarePen className="h-6 w-6 hover:text-popover-foreground/50" />
                       </Link>
-                      {deleteControl}
+                      {/* Callers key their delete control by the entry id; its own
+                          slot keeps that key from colliding with the clone control,
+                          which made React keep stale clone buttons on re-render. */}
+                      <Fragment key="delete">{deleteControl}</Fragment>
                       {!deleteControl && onDelete && (
                         <Confirm
                           title={`Delete ${item.name}?`}
