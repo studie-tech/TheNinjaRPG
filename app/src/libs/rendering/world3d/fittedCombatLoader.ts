@@ -1027,14 +1027,13 @@ export const outsideCut = (
     )
   )
     return outsideCuts[attacker.body][guard.body];
-  if (!reply) return;
-  // Aim beside the fringe through the low point of a drawn guard.
+  // Aim beside the fringe through the low point of the guard.
   // The curved tip needs a wider line than the straight edge.
   if (attacker.body === "male" && guard.body === "female") {
     if (grip === "sword") return { seconds: 70 / 120, distance: 1.23, lateral: 0.05 };
     if (grip === "katana") return { seconds: 70 / 120, distance: 1.22, lateral: 0.1 };
   }
-  if (grip === "dagger") {
+  if (reply && grip === "dagger") {
     // Follow the cheek inside the hair or the raised hood.
     if (guard.body === "female")
       return attacker.body === "male"

@@ -1617,7 +1617,7 @@ it("checks a fitted scarf on the drawable guard only", () => {
   );
 });
 
-it("distinguishes the bare shoulder from the lower drawn guard", () => {
+it("meets the lower guard below the fringe with or without a weapon", () => {
   const { wield, guard } = bladeDuel();
   const bare = guard.spriteAppearance!;
   for (const profile of ["sword", "katana"]) {
@@ -1643,14 +1643,13 @@ it("distinguishes the bare shoulder from the lower drawn guard", () => {
         ],
       }),
     ).toEqual(expected);
+    const free: SpriteAppearance = {
+      ...bare,
+      layers: [...bare.layers, { slot: "hair", profile: "hair-short", color: "black" }],
+    };
+    expect(outsideCut(attacker, free)).toEqual(expected);
     expect(
-      outsideCut(attacker, {
-        ...bare,
-        layers: [
-          ...bare.layers,
-          { slot: "hair", profile: "hair-short", color: "black" },
-        ],
-      }),
+      outsideCut({ ...wield("dagger").spriteAppearance!, body: "male" }, free),
     ).toBeUndefined();
   }
   expect(outsideCut(wield("sword").spriteAppearance!, bare)).toBeUndefined();
