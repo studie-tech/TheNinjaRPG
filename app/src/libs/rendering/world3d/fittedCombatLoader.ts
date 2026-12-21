@@ -1264,7 +1264,12 @@ export const encounterCut = (
     const lateral = attacker.body === "male" ? (low ? 0.2 : 0.235) : 0.15;
     return { distance, lateral, approachPower: 4, recoveryPower: 2.4 };
   }
-  if (grip === "club" || grip === "fan" || grip === "trident")
+  if (
+    grip === "club" ||
+    grip === "fan" ||
+    grip === "trident" ||
+    (grip === "spear" && attacker.body === "female")
+  )
     return { approachPower: 4, recoveryPower: 2.4 };
   if (grip === "paired-daggers") return { recoveryPower: 4 };
   if (grip === "dagger") {

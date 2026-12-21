@@ -2379,6 +2379,55 @@ it.each([
   }
 });
 
+it("recognizes a field dagger on a thrust counter after the player attacks", () => {
+  const { guard, wield } = bladeDuel();
+  const strike = wield("sword");
+  const player = { ...strike, spriteAction: undefined };
+  const avatar =
+    "https://ui0arpl8sm.ufs.sh/f/ai-sprite-20261019-v3-7oiYCe2ls73QiFhQVRnEf-main-fe5b2d202b62.webp";
+  const enemy = {
+    ...guard,
+    avatar,
+    isAi: true,
+    isOriginal: true,
+    spriteAppearance: {
+      ...resolveNpcOutfit({ avatar })!.appearance,
+      npcOutfit: true as const,
+    },
+  };
+  const thrust = { ...enemy, spriteAction: { ...cue("thrust"), longitude: 0 } };
+  const before = [strike, enemy];
+  const reply = [strike, thrust];
+  const plan = liveFighterActions(player, [player, enemy])!;
+  expect(
+    supportsLiveFighter(
+      strike,
+      plan,
+      reply,
+      strike.spriteAction?.id,
+      before,
+      () => true,
+    ),
+  ).toBe(true);
+  expect(
+    supportsLiveFighter(
+      thrust,
+      liveFighterActions(enemy, [player, enemy])!,
+      reply,
+      undefined,
+      before,
+      () => true,
+    ),
+  ).toBe(true);
+  const replay = replayFighterActions([
+    frame(player, enemy),
+    frame(...before),
+    frame(...reply),
+  ]);
+  expect(replay.get(enemy.userId)?.cues.has("thrust")).toBe(true);
+  expect(replay.get(player.userId)?.bladeTargets?.get(enemy.userId)).toBe("fitted");
+});
+
 it("keeps both weapons drawn for a captured field duel in either attack order", () => {
   const { guard, wield } = bladeDuel();
   const avatar =
