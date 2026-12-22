@@ -2733,6 +2733,110 @@ const closeGuardFits: [string, CarrierFit][] = [
   ),
 ];
 
+// A stealth takedown can use the camp knife with the player's weapons
+// still strapped on. Check the original sockets: a pole on the short strap
+// sweeps through the hip, and a long off-hand blade can clip a belt or shield.
+export const prepareAmbushKnife = (look: FittedLook): FittedLook | undefined => {
+  const { body, parts, attachments = [] } = look;
+  const male = body === "male";
+  if (
+    !parts.some(
+      (p) => p === "shirt" || p === "kitsune-armor" || p === "plate" || p === "leather",
+    ) ||
+    !parts.some((p) => p === "boots" || p === "sandals" || p === "footarmour") ||
+    parts.some((p) => !(ambushParts.has(p) || (p === "skirt" && !male)))
+  )
+    return;
+  const right = attachments.find((p) => p.socket === "RightStow");
+  const left = attachments.find((p) => p.socket === "LeftStow");
+  const shield = attachments.some((p) => p.profile === "shield");
+  const belt = attachments.some((p) => p.profile === "weapon-c8b41947d7");
+  for (const item of attachments) {
+    const { profile, socket } = item;
+    if (
+      socket === "Head" &&
+      (ambushHead.has(profile) ||
+        profile.startsWith("facial-hair-") ||
+        (!male && (profile === "hood-horned" || profile === "helmet-horned")))
+    )
+      continue;
+    if (
+      socket === "Hips" &&
+      (profile === "weapon-c8b41947d7" || profile === "shuriken")
+    )
+      continue;
+    if (socket === "LeftForeArm" && profile === "weapon-f08fab6aa1") continue;
+    if (socket === "RightForeArm" && profile === "shield") continue;
+    if (!male && item === left && profile === "bow") return;
+    if ((item === right || item === left) && shortStrap.has(profile)) continue;
+    if (
+      item === left &&
+      (profile === "axe" ||
+        (profile === "katana" && !shield) ||
+        (profile === "sword" && !belt && !parts.includes("skirt")) ||
+        (male && profile === "spear") ||
+        (!male && profile === "saber"))
+    )
+      continue;
+    return;
+  }
+  const knife =
+    right?.profile === "dagger" ? right : left?.profile === "dagger" ? left : undefined;
+  return {
+    ...look,
+    attachments: [
+      ...attachments.filter((p) => p !== knife),
+      {
+        profile: "dagger",
+        socket: "RightHand",
+        color: knife?.color ?? "silver",
+        secondary: knife?.secondary ?? "silver",
+        grip: knife?.grip ?? "brown",
+      },
+    ],
+  };
+};
+const shortStrap = new Set([
+  "dagger",
+  "fan",
+  "sickle",
+  "hachiwara",
+  "paired-daggers",
+  "whip",
+  "bow",
+]);
+const ambushHead = new Set([
+  "mask",
+  "headband",
+  "glasses",
+  "piercing",
+  "bandana",
+  "crown",
+  "beard-long",
+  "beard-full",
+]);
+const ambushParts = new Set<FittedPart>([
+  "pants",
+  "belt",
+  "shirt",
+  "armarmour",
+  "boots",
+  "legarmour",
+  "sandals",
+  "footarmour",
+  "kitsune-armor",
+  "plate",
+  "beads",
+  "necklace",
+  "gem",
+  "leather",
+  "gloves",
+  "ring",
+  "bracelet",
+  "sash",
+  "scarf",
+]);
+
 type CombatCarry = "combat" | "throw" | "drawn" | "volley";
 
 // A replay may end before the first throw. Keep the same hair and straps

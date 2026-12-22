@@ -1,4 +1,5 @@
 import { ItemSlots, type SbSfx } from "@/drizzle/constants";
+import { primaryBlade } from "@/libs/rendering/world3d/fittedCombatLoader";
 import type { SbRegion } from "@/libs/silentBlade/content";
 import type { SbLevel } from "@/libs/silentBlade/level";
 import { SB_ROUND_SIGHT, type SbBlock, type SbCircle } from "@/libs/silentBlade/nav";
@@ -87,13 +88,35 @@ export const silentBladeInfiltrator = (
   for (const layer of layers) {
     if (layer.slot === "HAND" || layer.slot === "OFFHAND") return appearance;
     if (layer.slot === "HAND_1") {
-      if (right || layer.mirror || !isArmGarment(layer)) return appearance;
+      if (right || layer.mirror) return appearance;
       right = layer;
     }
     if (layer.slot === "HAND_2") {
       if (left || !layer.mirror) return appearance;
       left = layer;
     }
+  }
+  // Keep the main grip whenever it has a measured cut. Otherwise move
+  // a carried blade into the striking hand and keep the spare on the strap.
+  if (right && !isArmGarment(right)) {
+    if (primaryBlade(appearance, "ambush")) return appearance;
+    const swapped = layers.map((layer) =>
+      layer === right
+        ? { ...right, slot: "HAND_2", mirror: true }
+        : layer === left
+          ? { ...left, slot: "HAND_1", mirror: false }
+          : layer,
+    );
+    const dressed = { ...appearance, layers: swapped };
+    if (left && !isArmGarment(left))
+      return primaryBlade(dressed, "ambush") ? dressed : appearance;
+    if (
+      appearance.body !== "male" ||
+      !["bow", "fan", "whip", "paired-daggers"].includes(right.profile)
+    )
+      return appearance;
+    const armed = silentBladeInfiltrator(dressed);
+    return armed === dressed ? appearance : armed;
   }
   // Use the player's own blade when the striking hand is free. A spare
   // on the longer strap can stay there while the infiltrator draws a knife.

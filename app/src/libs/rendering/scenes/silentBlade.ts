@@ -232,19 +232,23 @@ export const createSilentBladeScene = async (options: {
     };
     // A patrol needs the grip but never uses the player's strike.
     const armed = action === "slash" ? silentBladeInfiltrator(appearance) : appearance;
-    const drawn = action === "slash" ? primaryBlade(armed, "ambush") : undefined;
-    const fitted =
-      drawn || action === "combat"
-        ? await loadFittedCombatMotion({
-            ...setup,
-            appearance: armed,
-            height,
-            patrol: action === "combat",
-            lowStrike:
-              action === "slash" && level.guards.some(({ kind }) => kind === "hound"),
-            cues: new Set(["idle", "walk", "combat", action, "hurt", "die"]),
-          })
+    let drawn = action === "slash" ? primaryBlade(armed, "ambush") : undefined;
+    const combat = {
+      ...setup,
+      height,
+      patrol: action === "combat",
+      lowStrike:
+        action === "slash" && level.guards.some(({ kind }) => kind === "hound"),
+      cues: new Set(["idle", "walk", "combat", action, "hurt", "die"] as const),
+    };
+    let fitted =
+      drawn || combat.patrol
+        ? await loadFittedCombatMotion({ ...combat, appearance: armed })
         : undefined;
+    if (!fitted && action === "slash" && options.appearance && !signal.aborted) {
+      fitted = await loadFittedCombatMotion({ ...combat, ambushKnife: true });
+      if (fitted) drawn = "dagger";
+    }
     signal.throwIfAborted();
     const model =
       fitted ??
