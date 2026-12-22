@@ -6268,6 +6268,8 @@ it("draws for a finishing cut and stows for a free-hand block against a low guar
 });
 
 const lowBladeTargets = {
+  tsukihana:
+    "https://ui0arpl8sm.ufs.sh/f/ai-sprite-20261018-0AWnoVjMebJo1-QzkaaOA-main-f0016bc3fe3d.webp",
   "sad-puppy":
     "https://ui0arpl8sm.ufs.sh/f/ai-sprite-20261018-oY4j0GzdZ_VUQSU45lPKx-main-df6c29e810c1.webp",
   "yasei-no-seirei":
@@ -6561,6 +6563,9 @@ it.each([
   ["female", "paired-daggers", "rust-ferret", 75],
   ["female", "paired-daggers", "dune-camel", 70],
   ["female", "paired-daggers", "jelly-chakra-beast", 70],
+  ["female", "paired-daggers", "spintret", 71],
+  ["female", "paired-daggers", "baby-wocky", 74],
+  ["female", "paired-daggers", "tsukihana", 71],
   ["female", "paired-daggers", "red-deer", 69],
   ["female", "paired-daggers", "mega-triceranuggy", 72],
   ["female", "paired-daggers", "nuee", 71],
@@ -6619,6 +6624,12 @@ it.each([
     const live = liveCreatureBladePlan(ready, opening.usersState);
     const cut = live?.bladeTargets?.get(target.userId);
     expect(cut).toMatchObject({ downward: true, frame: tick });
+    if (
+      weapon === "paired-daggers" &&
+      body === "female" &&
+      (profile === "spintret" || profile === "tsukihana" || profile === "baby-wocky")
+    )
+      expect(cut).toMatchObject({ lowGrip: true, counter: { guardTurn: 42 } });
     if (weapon === "paired-daggers" && profile === "shrine-guardian")
       expect(cut).toMatchObject({
         lowGrip: { reverseOffhand: true },
