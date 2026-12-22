@@ -115,6 +115,7 @@ type LockFit =
   | "highTie"
   | "swordGuard"
   | "collar"
+  | "quiver"
   | "cheekGuard"
   | "bowStrap"
   | "tideGuard"
@@ -177,6 +178,25 @@ const tuckLocks = (geometry: BufferGeometry, tuck: LockFit) => {
       const fold = rear * MathUtils.smoothstep(-y, -0.88, -0.816);
       const lift = rear * MathUtils.lerp(0.35, 1, side) * Math.max(0, top - y);
       position.setXYZ(i, x * (1 - 0.15 * fold), y + 0.56 * lift, z + 0.28 * lift);
+      continue;
+    }
+    if (tuck === "quiver") {
+      // The drawing hand passes over the crown to reach the quiver.
+      // Comb the high tips inward without moving the fringe or roots.
+      const crest =
+        MathUtils.smoothstep(y, 0.975, 1.035) * MathUtils.smoothstep(-x, 0, 0.045);
+      const back =
+        MathUtils.smoothstep(-z, 0.072, 0.1) * MathUtils.smoothstep(y, 0.94, 0.99);
+      const cheek =
+        MathUtils.smoothstep(-x, 0.025, 0.05) *
+        MathUtils.smoothstep(z, 0.004, 0.024) *
+        MathUtils.smoothstep(-y, -0.94, -0.9);
+      position.setXYZ(
+        i,
+        x + 0.008 * crest,
+        y - 0.012 * crest,
+        z + 0.005 * back - 0.006 * cheek,
+      );
       continue;
     }
     if (tuck === "cheekGuard") {
