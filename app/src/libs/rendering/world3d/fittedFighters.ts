@@ -1218,13 +1218,13 @@ export const fittedCreatureCounter = (
 const carriedCounter = (cut: CreatureCut, guard?: SpriteAppearance) => {
   const options = cut.carriedCounter;
   if (!options || !guard) return;
-  if (options.mirror && needsMirrorClearance(cut, guard)) return options.mirror;
-  if (options.hook && isHookCarrier(guard)) return options.hook;
   if (
     options.bow &&
     guard.layers.some(({ slot, profile }) => slot === "HAND_2" && profile === "bow")
   )
     return options.bow;
+  if (options.mirror && needsMirrorClearance(cut, guard)) return options.mirror;
+  if (options.hook && isHookCarrier(guard)) return options.hook;
   const head = guard.layers.find(({ slot }) => slot === "HEAD")?.profile;
   if (
     options.trident &&
