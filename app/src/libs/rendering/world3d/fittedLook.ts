@@ -550,6 +550,7 @@ const loadFittedLook = async (
           ? "Thrust"
           : undefined;
     let flexibleWeapon: ReturnType<typeof bindWhip | typeof bindFlail> | undefined;
+    const kicking = animations.some((clip) => clip.name === "kick");
     const stowedGear = !!combatHeight && !drawn;
     const beltDagger = !!dagger && stowedGear && throwMounts;
     const cinchSash =
@@ -896,6 +897,27 @@ const loadFittedLook = async (
         item.mesh.rotateZ(0.5);
         // The free wrist passes close to the belt during the knife recovery.
         item.mesh.position.x += ambushKnife && body === "female" ? 0.009 : 0.005;
+        if (kicking) {
+          // Slide the holster along the belt as the supporting hip turns.
+          // The fall has its own seat and roll on the split skirt.
+          const { position, quaternion } = item.mesh;
+          const seat = position.clone();
+          const rest = quaternion.clone();
+          const axis = new Vector3(0, 0, 1);
+          const female = body === "female";
+          item.animate = (phase, motion) => {
+            if (motion === "die" && female && slots.includes("skirt")) return;
+            const tuck =
+              motion === "punch" || motion === "slash"
+                ? MathUtils.smoothstep(phase, 0.12, 0.29) *
+                  (1 - MathUtils.smoothstep(phase, 0.73, 0.89))
+                : 0;
+            position.x = seat.x + (female ? 0.035 : 0.007) * tuck;
+            position.y = seat.y - (female ? 0.017 : 0.031) * tuck;
+            quaternion.copy(rest);
+            item.mesh.rotateOnWorldAxis(axis, (female ? -0.25 : -0.34) * tuck);
+          };
+        }
         if (
           body === "female" &&
           (ambushKnife ||
@@ -1015,7 +1037,7 @@ const loadFittedLook = async (
         // Lift the back rim off the gathered collar.
         item.mesh.position.y += 0.008;
         item.mesh.position.z -= 0.006;
-        item.mesh.rotateX(0.15);
+        item.mesh.rotateX(kicking ? 0.07 : 0.15);
       }
       // Seat the tips below the casting hand.
       if ((femaleVolley || tailProfile) && socketItem.profile === longFoxEars) {
@@ -1054,6 +1076,7 @@ const loadFittedLook = async (
         // Keep the rim clear in recoil and the narrow tabs seated through a stride.
         const bow = socketItem.profile === "bow";
         if (bow) item.mesh.position.z += 0.003;
+        if (bow && kicking) item.mesh.position.x += 0.029;
         // The skirt lifts with the leading leg under the belt clasp.
         if (body === "female") item.mesh.position.y += 0.005;
         item.mesh.scale.z *= bow ? 1.85 : 1.15;
@@ -1397,6 +1420,17 @@ const loadFittedLook = async (
           attachments?.some((p) => p.socket === "ReplicaStow")
         )
           item.mesh.position.z -= 0.002;
+        // Turn the scabbard out of the knee arc without crossing the bowstring.
+        if (
+          kicking &&
+          body === "female" &&
+          socketItem.socket === "LeftStow" &&
+          socketItem.profile === "sword" &&
+          other === "bow"
+        ) {
+          item.mesh.rotateOnWorldAxis(new Vector3(1, 0, 0), -0.05);
+          item.mesh.rotateOnWorldAxis(new Vector3(0, 0, 1), 0.13);
+        }
         releases.push(
           bindCombatSheath(
             item.mesh,
@@ -1488,7 +1522,7 @@ const loadFittedLook = async (
           body === "female" &&
           socketItem.socket === "LeftStow" &&
           socketItem.profile === "sword" &&
-          animations.some((clip) => clip.name === "kick")
+          kicking
         ) {
           const axis = new Vector3(1, 0, 0);
           item.animate = (phase, motion) => {
@@ -1629,7 +1663,9 @@ const loadFittedLook = async (
                 ? "cloaked-guard"
                 : "watch"
             : cinchSash
-              ? "sash"
+              ? kicking
+                ? "kick-sash"
+                : "sash"
               : narrowCloak
                 ? "hooded-cloak"
                 : plateJab && detail !== "full"
