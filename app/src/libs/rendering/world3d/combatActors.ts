@@ -2039,6 +2039,7 @@ export const createWorldCombatActors = (options: {
               let separation = reach ? reach[attack] * scale : CHARACTER_SCALE;
               let surface: Vector3 | undefined;
               let advanceLimit = WORLD_HEX_RADIUS;
+              let allowBackstep = false;
               let lateral = 0;
               for (const other of records.values()) {
                 if (
@@ -2156,7 +2157,12 @@ export const createWorldCombatActors = (options: {
                   };
                   separation = sampleGuardSpacing(step.mm, cycle) * scale;
                   lateral = ((step.lateralMm ?? 0) * scale) / 1000;
-                  if (cut) advanceLimit = Infinity;
+                  if (cut) {
+                    advanceLimit = Infinity;
+                    // A long downward cut can overshoot a broad guard even from
+                    // the starting tile. Keep the measured gap on the back foot.
+                    allowBackstep = !!cut.downward;
+                  }
                   break;
                 }
                 if (
@@ -2288,7 +2294,7 @@ export const createWorldCombatActors = (options: {
               const distance = Math.hypot(direction.x, direction.z);
               if (
                 (surface || distance <= WORLD_HEX_RADIUS * 2.01) &&
-                distance > separation
+                (distance > separation || (allowBackstep && distance > 0))
               ) {
                 const advance = surface
                   ? distance - separation

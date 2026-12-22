@@ -3265,6 +3265,12 @@ it.each([
     650,
     Math.hypot(1.19, 0.3),
   ],
+  [
+    { frame: 75, mm: [2520], lateralMm: 180, downward: true },
+    false,
+    725,
+    Math.hypot(2.52, 0.18),
+  ],
   [1.09, false, 700, 1.09],
   ["fitted", true, 650, Math.hypot(1.26, 0.3)],
 ] as const)(
@@ -3350,6 +3356,8 @@ it.each([
     if (typeof distance === "object") {
       expect(actor.timing?.defender?.approachPower).toBe(2);
       const forward = guard.root.position.clone().sub(actor.root.position).normalize();
+      if ("downward" in distance)
+        expect(actor.art.position.dot(forward)).toBeLessThan(0);
       const right = new Vector3(forward.z, 0, -forward.x);
       expect(actor.art.position.dot(right)).toBeCloseTo(
         (distance.lateralMm * actor.art.scale.x) / 1000,
