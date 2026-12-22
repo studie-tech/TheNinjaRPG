@@ -2047,6 +2047,11 @@ it.each([
     "axe",
     "https://ui0arpl8sm.ufs.sh/f/ai-sprite-20261018-7WY2QmiPnbWnir7RPS1X9-main-eee0b1ddac58.webp",
   ],
+  [
+    "tide-trident",
+    "hachiwara",
+    "https://ui0arpl8sm.ufs.sh/f/ai-sprite-20261018-3-2jbHJN_4IjEs4765e91-main-d5ad27158537.webp",
+  ],
 ] as const)("delays the %s step past the stowed %s", (blade, spare, avatar) => {
   const { guard, wield } = bladeDuel();
   const base = guard.spriteAppearance!;
@@ -2073,7 +2078,14 @@ it.each([
   const open = { ...attacker, spriteAction: undefined };
   const jab = { ...defender, spriteAction: { ...cue("punch"), longitude: 0 } };
   expect(primaryBlade(look, "battle", true)).toBe(blade);
-  expect(encounterCut(look, high, true, false)).toEqual({ approachPower: 12 });
+  expect(encounterCut(look, high, true, false)).toEqual({
+    approachPower: spare === "hachiwara" ? 6 : 12,
+  });
+  if (spare === "hachiwara") {
+    const low = { ...high, body: "female" as const };
+    expect(bladeGuardMode(low, blade, true, look)).toBe("counter");
+    expect(encounterCut(look, low, true, false)).toEqual({ approachPower: 6 });
+  }
   const plan = liveFighterActions(attacker, [attacker, defender], [open, defender]);
   expect(plan?.bladeTargets?.get(defender.userId)).toBe("fitted");
   const replay = replayFighterActions([
@@ -2353,6 +2365,31 @@ it.each([
     const plan = liveFighterActions(attacker, [attacker, defender], [open, defender]);
     expect(plan?.bladeTargets?.get(defender.userId)).toBe("fitted");
     const cut = encounterCut(look, helm, true, false);
+    if (profile === "dagger" || profile === "katana") {
+      const hood: SpriteAppearance = {
+        ...helm,
+        layers: [
+          ...base.layers,
+          { slot: "HAND_2", profile: "katana", mirror: true, color: "gray" },
+          { slot: "HEAD", profile: "hood-horned", color: "red" },
+        ],
+      };
+      expect(bladeGuardMode(hood, profile, true, look)).toBe("counter");
+      expect(encounterCut(look, hood, true, false)).toEqual({
+        ...cut,
+        lateral: profile === "katana" ? -0.028 : cut?.lateral,
+        approachPower: 14,
+        recoveryPower: 14,
+      });
+      const bearded: SpriteAppearance = {
+        ...hood,
+        layers: [
+          ...hood.layers,
+          { slot: "beard", profile: "beard-full", color: "gray" },
+        ],
+      };
+      expect(bladeGuardMode(bearded, profile, true, look)).toBeUndefined();
+    }
     if (profile === "dagger") {
       expect(cut?.lateral).toBeGreaterThan(0);
       expect(

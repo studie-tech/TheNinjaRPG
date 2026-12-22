@@ -1349,6 +1349,17 @@ const highCounter = (
   return !hasExposedBeard(guard);
 };
 
+// The hood projects farther over the cheek than the rigid helmet.
+// Only close once the edge has dropped below the fabric.
+const underHornedHood = (
+  grip: BattleBlade | undefined,
+  attacker: SpriteAppearance,
+  guard: SpriteAppearance,
+) =>
+  !hasExposedBeard(guard) &&
+  (fitsLowKatanaCut(grip, attacker, guard) ||
+    (grip === "dagger" && highCounter(grip, attacker, guard)));
+
 // A full beard fills the gap below the rim as the guard leans forward.
 // A fitted mask replaces the beard on the visible rig.
 const hasExposedBeard = (guard: SpriteAppearance) =>
@@ -1415,22 +1426,28 @@ export const encounterCut = (
     if (!isNpcAttacker || guard.npcOutfit) return;
     // The hood over a strapped weapon projects into the helmet's arc.
     const underHood = hoodedStrap(guard);
+    const hornedHood =
+      guard.layers.some(({ profile }) => profile === "hood-horned") &&
+      underHornedHood(grip, attacker, guard);
     if (
-      (underHood ||
+      (hornedHood ||
+        underHood ||
         guard.layers.some(({ slot, profile }) => needsLowKatanaCut(slot, profile))) &&
       fitsLowKatanaCut(grip, attacker, guard)
     )
       return {
         seconds: 71 / 120,
         distance: 1.268,
-        lateral: -0.014,
-        approachPower: 9.5,
-        recoveryPower: 7,
+        lateral: hornedHood ? -0.028 : -0.014,
+        approachPower: hornedHood ? 14 : 9.5,
+        recoveryPower: hornedHood ? 14 : 7,
       };
     // Meet the cheek under the near horn. The long shaft passes the
     // helmet on both sides of the contact frame.
     if (
-      (underHood || guard.layers.some(({ profile }) => profile === "helmet-horned")) &&
+      (hornedHood ||
+        underHood ||
+        guard.layers.some(({ profile }) => profile === "helmet-horned")) &&
       highCounter(grip, attacker, guard)
     ) {
       // Let the straight edge descend inside the horn before closing.
@@ -1448,8 +1465,8 @@ export const encounterCut = (
           seconds: 64 / 120,
           distance: 1.146,
           lateral: 0.146,
-          approachPower: 6,
-          recoveryPower: 7,
+          approachPower: hornedHood ? 14 : 6,
+          recoveryPower: hornedHood ? 14 : 7,
         };
       // The crystal head stops short of the spear point. Approach closer
       // to the cheek and clear the rim before the guard lifts.
@@ -1486,7 +1503,8 @@ export const encounterCut = (
       if (slot === "HAND_1" && profile !== "bow") return;
       if (slot === "HAND_1" || slot === "HAND_2") {
         // A high hilt needs the extra clearance only on the inbound arc.
-        if (shoulderSpare(profile) || profile === "spear") power = 6;
+        if (shoulderSpare(profile) || profile === "spear" || profile === "hachiwara")
+          power = 6;
         else power ??= 4;
       } else if (profile === "weapon-f08fab6aa1" && grip === "sickle") {
         // The hook can sweep behind the forearm mirror before contact.
@@ -1773,6 +1791,8 @@ const clearsEncounterCarry = (
   const high = guard.body === "male";
   const highKatana = incoming === "katana" && attacker.body === "male";
   return guard.layers.every(({ slot, profile }) => {
+    if (profile === "hood-horned" && underHornedHood(incoming, attacker, guard))
+      return true;
     if (profile === "helmet-horned" && highCounter(incoming, attacker, guard))
       return true;
     if (needsLowKatanaCut(slot, profile) && fitsLowKatanaCut(incoming, attacker, guard))
@@ -1794,7 +1814,10 @@ const clearsEncounterCarry = (
     if (blocksBlade(guard.body, slot, profile) || profile === "wide-hat") return false;
     if (slot !== "HAND_1" && slot !== "HAND_2") return true;
     if (profile === "armarmour" || profile === "gloves") return true;
-    if (high && crossesHighStrap(incoming, slot, profile))
+    if (
+      (high && crossesHighStrap(incoming, slot, profile)) ||
+      (slot === "HAND_2" && profile === "hachiwara")
+    )
       return (
         !guard.npcOutfit &&
         !hasExposedBeard(guard) &&
