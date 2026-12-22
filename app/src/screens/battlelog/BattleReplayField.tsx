@@ -59,9 +59,11 @@ export default function BattleReplayField({
     useGameSettings(userData);
   const sound = useRef(sfxOn);
   const fieldBattle = useMemo(() => replayFieldBattle(battle), [battle]);
-  // Keep the opening rigs when a live or paginated recording reaches its last page.
+  // Keep the live planner for partial recordings so the last page cannot swap rigs mid-strike.
   const [fittedFighters] = useState(() =>
-    completedFrames ? replayFighterActions(completedFrames, entries) : undefined,
+    completedFrames
+      ? replayFighterActions(completedFrames, entries)
+      : ("live" as const),
   );
   const [camera, setCamera] = useState<CombatCameraView>();
   const lightLayout = useLightLayout();

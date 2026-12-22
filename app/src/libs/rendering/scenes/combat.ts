@@ -25,7 +25,8 @@ export type CombatSceneOptions = {
   /** The field reached another step of a replay, or caught up with the live battle. */
   onPresent?: (presented: CombatPresented) => void;
   play: (url: string, volume: number) => void;
-  initialZoom: number;
+  /** A null preference frames the live formation until the player takes control. */
+  initialZoom: number | null;
   interactive?: boolean;
   /** Editor previews keep display density; combat playback follows the player quality policy. */
   surface?: "combat" | "battlefield-preview";
@@ -101,5 +102,5 @@ export type CombatSceneSnapshot = {
 
 export type CombatActorSnapshot = Pick<
   CombatSceneSnapshot,
-  "battle" | "viewer" | "aggro"
+  "battle" | "viewer" | "aggro" | "recordedVersion"
 >;

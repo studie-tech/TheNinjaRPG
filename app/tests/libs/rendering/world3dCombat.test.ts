@@ -123,6 +123,16 @@ const fixture = () => {
   let cue = 1,
     arrived = true;
   const actor = {
+    records: new Map<
+      string,
+      {
+        root: Group;
+        art: Group;
+        head: Vector3;
+        modelRadius: number;
+        hud: { visible: boolean };
+      }
+    >(),
     container: new Group(),
     sync: vi.fn(),
     dispose: vi.fn(),
@@ -251,6 +261,80 @@ it("uses the outdoor night key and honors disabled day/night and sunlight indepe
     expect(sun.intensity).toBe(0);
     expect(ambient.intensity).toBeGreaterThan(fill);
     expect(f.game.setShadows).toHaveBeenLastCalledWith(false);
+  } finally {
+    field.dispose();
+  }
+});
+
+it("keeps the active formation inside the HUD without saving automatic zoom", async () => {
+  const f = fixture();
+  f.state.presentationTopInset = 36;
+  f.state.presentationBottomInset = 24;
+  const field = await createWorldCombatScene({ ...f.options, initialZoom: null });
+  try {
+    const { camera, controls } = f.game;
+    const centre = controls.target.clone();
+    const up = new Vector3().setFromMatrixColumn(camera.matrixWorld, 1);
+    const add = (id: string, x: number, y: number) => {
+      const root = new Group();
+      root.position.copy(centre).addScaledVector(up, y);
+      root.position.x += x;
+      const head = root.position.clone().addScaledVector(up, 3);
+      const fighter = {
+        root,
+        head,
+        art: new Group(),
+        modelRadius: 1.5,
+        hud: { visible: true },
+      };
+      f.actor.records.set(id, fighter);
+      return fighter;
+    };
+    const near = add("ally", -15, -9);
+    const far = add("enemy", 15, 9);
+    const hidden = add("hidden", 30, 30);
+    hidden.root.visible = false;
+    add("defeated", -30, -30).hud.visible = false;
+    const seek = (ms: number) => {
+      field.seek();
+      f.advance(ms);
+    };
+    seek(100);
+    const wide = camera.zoom;
+    expect(wide).toBeGreaterThan(1);
+    expect(wide).toBeLessThan(1.5);
+    const head = far.head.clone().project(camera);
+    const foot = near.root.position.clone().project(camera);
+    expect((1 - head.y) * 240).toBeCloseTo(36 + 16);
+    expect((1 + foot.y) * 240).toBeGreaterThanOrEqual(24);
+    expect(Math.abs(head.x)).toBeLessThan(1);
+    expect(Math.abs(foot.x)).toBeLessThan(1);
+    const frame = controls.target.clone();
+    // A lunge moves the artwork and the overhead meter, leaving both feet anchored.
+    far.art.position.z = -3;
+    far.head.z -= 3;
+    seek(200);
+    expect(controls.target.distanceTo(frame)).toBeLessThan(0.001);
+    far.art.position.z = 0;
+    far.head.z += 3;
+    f.actor.records.delete("ally");
+    seek(300);
+    expect(camera.zoom).toBe(wide);
+    expect(f.options.onZoom).not.toHaveBeenCalled();
+    f.game.canvas.getBoundingClientRect = () =>
+      ({ x: 0, y: 0, left: 0, top: 0, width: 332, height: 215 }) as DOMRect;
+    f.actor.records.set("ally", near);
+    seek(350);
+    const compact = camera.zoom;
+    expect(compact).toBeLessThan(1);
+    expect(controls.minZoom).toBe(compact);
+    expect((1 - far.head.clone().project(camera).y) * 107.5).toBeGreaterThan(36 + 10);
+    expect((1 + near.root.position.clone().project(camera).y) * 107.5).toBeGreaterThan(
+      24,
+    );
+    field.zoomBy(1.1);
+    seek(400);
+    expect(camera.zoom).toBeCloseTo(compact * 1.1);
   } finally {
     field.dispose();
   }
