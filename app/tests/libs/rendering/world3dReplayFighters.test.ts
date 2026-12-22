@@ -5760,10 +5760,72 @@ it("keeps a second sheath on the shoulder only for the measured hook outfit", ()
   expect(liveFighterActions(actor, [actor, npc])?.bladeTargets?.get(npc.userId)).toBe(
     "fitted",
   );
-  expect(liveFighterActions(actor, [actor, guard])?.bladeTargets).toBeUndefined();
+  const toss = { ...actor, spriteAction: cue("throw") };
+  const again = { ...actor, spriteAction: { ...cue("slash"), id: "again" } };
+  for (const gender of ["Female", "Male"] as const) {
+    const rival = { ...guard, spriteAppearance: resolveSpriteAppearance({ gender }) };
+    const plan = liveFighterActions(actor, [actor, rival])!;
+    expect(plan.bladeTargets?.get(rival.userId)).toBe("fitted");
+    const free = liveGripChange(toss, plan, [toss, rival])!;
+    expect(free.cues.has("throw")).toBe(true);
+    expect(liveGripChange(again, free, [again, rival])?.bladeTargets).toEqual(
+      plan.bladeTargets,
+    );
+    const replay = replayFighterActions([
+      frame({ ...actor, spriteAction: undefined }, rival),
+      frame(actor, rival),
+      frame(toss, rival),
+      frame(again, rival),
+    ]).get(actor.userId)!;
+    expect(replayGrip(replay, toss, 1).cues.has("throw")).toBe(true);
+    expect(replayGrip(replay, again, 2).bladeTargets).toEqual(plan.bladeTargets);
+  }
+  const armed = { ...guard, spriteAppearance: wield("sword").spriteAppearance };
+  expect(liveFighterActions(actor, [actor, armed])?.bladeTargets).toBeUndefined();
   expect(
     primaryBlade({ ...carrier, layers: carrier.layers.slice(0, -1) }, "battle"),
   ).toBeUndefined();
+});
+
+it("keeps the hook above the scarf while blocking and drawing from the belt", () => {
+  const { guard, wield } = bladeDuel();
+  const base = resolveSpriteAppearance({ gender: "Male" });
+  const carrier: SpriteAppearance = {
+    ...base,
+    layers: [
+      ...base.layers.map((item) =>
+        item.slot === "head" ? { ...item, profile: "head-soft" } : item,
+      ),
+      { slot: "HAND_1", profile: "hachiwara", color: "silver" },
+      { slot: "HAND_2", profile: "armarmour", mirror: true, color: "black" },
+      { slot: "ITEM_1", profile: "scarf", color: "black" },
+      { slot: "ITEM_4", profile: "beads", color: "purple" },
+      { slot: "THROWN", profile: "weapon-c8b41947d7", color: "red" },
+    ],
+  };
+  const look = {
+    body: carrier.body,
+    hair: { profile: "hair-short", color: "brown" },
+    dyes: {},
+    parts: ["shirt", "pants", "sandals", "armarmour", "beads", "scarf"],
+    attachments: wornFittedAttachments(carrier),
+  } as const;
+  expect(prepareCombatOutfit(look, "combat")?.throwingGuard).toBe(true);
+  const slash = { ...wield("hachiwara"), spriteAppearance: carrier };
+  const block = { ...slash, spriteAction: cue("block") };
+  const ready = { ...slash, spriteAction: undefined };
+  const plan = liveFighterActions(ready, [ready, guard])!;
+  expect(plan.bladeTargets).toBeUndefined();
+  expect(plan.cues.has("block")).toBe(true);
+  expect(
+    liveGripChange(slash, plan, [slash, guard])?.bladeTargets?.get(guard.userId),
+  ).toBe("fitted");
+  const replay = replayFighterActions([
+    frame(ready, guard),
+    frame(slash, guard),
+    frame(block, guard),
+  ]).get(slash.userId)!;
+  expect(replayGrip(replay, block, 1).cues.has("block")).toBe(true);
 });
 
 it("keeps the counter outside the strapped bow when the hook opens drawn", () => {

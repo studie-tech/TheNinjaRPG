@@ -2775,11 +2775,13 @@ const bowGuards = [
 // The hooded sword guard has an empty belt. The others keep their throw mounts.
 const closeGuardFits: [string, CarrierFit][] = [
   ...Array.from(volleyFits).filter(([, fit]) => fit.guardedVolley),
-  fieldGuard(
-    ["shirt", "pants", "sandals", "armarmour", "beads", "scarf"],
-    "hair-short",
-    [],
-    kit(throwingBelt),
+  ...[kit(throwingBelt), kit("RightStow:hachiwara", throwingBelt)].map((gear) =>
+    fieldGuard(
+      ["shirt", "pants", "sandals", "armarmour", "beads", "scarf"],
+      "hair-short",
+      [],
+      gear,
+    ),
   ),
   fieldGuard(
     ["pants", "belt", "legarmour", "footarmour", "plate", "necklace", "beads"],

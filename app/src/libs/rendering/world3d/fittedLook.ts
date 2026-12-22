@@ -1290,6 +1290,18 @@ const loadFittedLook = async (
           });
         }
       }
+      // Seat the throwing belt beyond the hip as the shoulder rolls
+      // over the spare dagger or turns into the bow draw.
+      if (
+        combatHeight &&
+        body === "female" &&
+        socketItem.socket === "Hips" &&
+        attachments?.some(({ profile }) => profile === "hachiwara") &&
+        ((draw && socketItem.profile === kunaiProfile) ||
+          (socketItem.profile === "shuriken" &&
+            attachments.some(({ profile }) => profile === "dagger")))
+      )
+        item.mesh.position.z -= 0.002;
       if (
         cinchSash &&
         socketItem.socket === "Hips" &&

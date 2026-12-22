@@ -66,6 +66,7 @@ import { createCombatSummons } from "@/libs/rendering/world3d/combatSummons";
 import {
   encounterCut,
   type FittedCombatOptions,
+  isHookCarrier,
   loadFittedCombatMotion,
   outsideCut,
   primaryBlade,
@@ -2735,6 +2736,16 @@ export const createWorldCombatActors = (options: {
             // Withdraw before that fist returns to guard.
             const paired = blade === "paired-daggers";
             if (paired && highGuard) defender.recoveryPower = 2.8;
+            // Keep the forearm clear of the lower guard as it rises from recoil.
+            else if (
+              blade === "hachiwara" &&
+              !user.isAi &&
+              !guard?.user.isAi &&
+              motion?.humanBody === "female" &&
+              guard?.visual?.motion?.humanBody === "female" &&
+              isHookCarrier(attackLook)
+            )
+              defender.recoveryPower = 2;
             else if (blade === "dagger" || paired) {
               // A queued counter can draw the other grip during recovery.
               const guardLook =

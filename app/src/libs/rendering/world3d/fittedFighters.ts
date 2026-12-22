@@ -611,14 +611,10 @@ const canJoinBladeGroup = (user: ReturnedUserState) => {
   return !!look && !primaryBlade(look, "battle", true);
 };
 
-// The back strap leaves room to sheathe the hook between shots against
-// an unarmed player. A second blade needs its own measured clearance.
-const clearsHookBow = (look: SpriteAppearance, opponent?: SpriteAppearance) =>
-  !!opponent &&
-  !opponent.npcOutfit &&
-  look.layers.some(({ slot, profile }) => slot === "HAND_2" && profile === "bow") &&
-  isHookCarrier(look) &&
-  unarmedGuard(opponent);
+// A returning hook needs a clear path past both hands. An unarmed
+// guard leaves room to stow the blade and draw it again after a jab.
+const clearsHookGuard = (opponent?: SpriteAppearance) =>
+  !!opponent && !opponent.npcOutfit && unarmedGuard(opponent);
 
 // A second scabbard or high scarf leaves room for the returning hook
 // against a single fitted guard. Creature encounters also require a
@@ -635,7 +631,7 @@ const playerBlade = (
       ? eligibleFighter(other) ||
         ((blade === "whip" || blade === "sickle" || blade === "hachiwara") &&
           creatureCuts.has(encounterGuard(other) ?? ""))
-      : blade === "hachiwara" && clearsHookBow(appearance, playerGuard(other)),
+      : clearsHookGuard(playerGuard(other)),
   );
   return supported ? blade : undefined;
 };
@@ -1576,7 +1572,10 @@ const canWaitForDraw = (
     katanaUnderHelmet(opponent, appearance)
   )
     return false;
-  if (drawsOverScarf(appearance, blade) && !clearsHookBow(appearance, opponent))
+  if (
+    drawsOverScarf(appearance, blade) &&
+    !(isHookCarrier(appearance) && clearsHookGuard(opponent))
+  )
     return false;
   if (canUseThrowingGuard(appearance, opponent)) return true;
   if (blade === "club" || !unarmedGuard(appearance, "stowed")) return false;
