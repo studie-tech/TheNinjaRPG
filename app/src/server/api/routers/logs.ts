@@ -15,7 +15,11 @@ import {
 } from "@/server/api/trpc";
 import { offsetPage } from "@/server/utils/pagination";
 import { REDACTED_ACTOR, redactStaffActor } from "@/utils/actionLog";
-import { canChangeContent, canSeeSecretData } from "@/utils/permissions";
+import {
+  canChangeContent,
+  canSeeSecretData,
+  getContentRole,
+} from "@/utils/permissions";
 import { extractValueFromJson } from "@/utils/regex";
 import { actionLogSchema } from "@/validators/logs";
 
@@ -46,7 +50,7 @@ export const logsRouter = createTRPCRouter({
         user,
         target,
         skip,
-        !!user && canChangeContent(user.role),
+        !!user && canChangeContent(getContentRole(user)),
       );
       // Searches already match the public text before pagination; response masking
       // removes author columns and images without changing the page's membership.

@@ -6,7 +6,7 @@ import {
   defineFilteringSchema,
   useContentFiltering,
 } from "@/layout/ContentFiltering";
-import { canSeeIps } from "@/utils/permissions";
+import { canSeeIps, getContentRole } from "@/utils/permissions";
 import { capitalizeFirstLetter } from "@/utils/string";
 import { useUserDataSelector } from "@/utils/UserContext";
 import { tagTypes } from "@/validators/combat";
@@ -172,7 +172,7 @@ const USER_FILTERING_SCHEMA = defineFilteringSchema({
 });
 
 const UserFiltering: React.FC<UserFilteringProps> = (props) => {
-  const { data: userData } = useUserDataSelector((u) => ({ role: u.role }));
+  const { data: userData } = useUserDataSelector((u) => ({ role: getContentRole(u) }));
   const context = {
     canSeeIps: Boolean(userData && canSeeIps(userData.role)),
     aiToggles: props.aiToggles,

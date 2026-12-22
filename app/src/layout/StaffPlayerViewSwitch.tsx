@@ -10,8 +10,8 @@ import { showMutationToast } from "@/libs/toast";
 import { useUserDataSelector } from "@/utils/UserContext";
 
 /**
- * Lets staff play as a regular player: unreleased quests, skills, jutsu and items stay out
- * of their game while staff tools keep working.
+ * Lets staff play as a regular player: staff controls and unreleased content stay out of
+ * their game, while the staff pages and their account perks keep working.
  */
 export const StaffPlayerViewSwitch = () => {
   const { data: userData } = useUserDataSelector((user) => ({
@@ -51,8 +51,9 @@ export const StaffPlayerViewSwitch = () => {
         )}
       </div>
       <p className="text-muted-foreground text-sm">
-        Unreleased quests, skills, jutsu and items stay out of your game while this is
-        on. Staff tools keep working; switch it off to see or edit unreleased content.
+        Staff buttons and unreleased content stay out of your game while this is on,
+        including moderation tools on profiles, in chat and in the forum. The manual,
+        reports and support pages keep working, and you keep your perks.
       </p>
     </div>
   );

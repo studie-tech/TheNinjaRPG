@@ -20,6 +20,7 @@ import type {
   SageMode,
 } from "@/drizzle/schema";
 import { useNavigationRouter } from "@/hooks/navigation";
+import { useStaffRole } from "@/hooks/useStaffRole";
 import Confirm from "@/layout/Confirm";
 import {
   type CloneSource,
@@ -305,7 +306,7 @@ const ItemWithEffects: React.FC<ItemWithEffectsProps> = (props) => {
     shopRyoPrice,
   } = props;
   // Only the role decides staff links, so other profile changes do not re-render each card.
-  const { data: role } = useUserDataSelector((user) => user.role);
+  const role = useStaffRole();
   // Elemental damage resolves to the caster's element in battle; show the viewer's own.
   const { data: viewerDamageElement } = useUserDataSelector(getPreferredDamageElement);
   const isFurniture = "itemType" in item && item.itemType === "FURNITURE";

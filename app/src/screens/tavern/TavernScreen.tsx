@@ -16,6 +16,7 @@ import { ChatMuteButton } from "@/layout/ChatMuteButton";
 import Conversation, { ConversationSkeleton } from "@/layout/Conversation";
 import NavTabs from "@/layout/NavTabs";
 import { UserBlacklistPopover } from "@/layout/UserBlacklistControl";
+import { getContentRole } from "@/utils/permissions";
 import { useRequiredUserData } from "@/utils/UserContext";
 
 /** Full tavern conversation with channel selection and account notification controls. */
@@ -48,7 +49,7 @@ export function TavernScreen() {
   useEffect(() => {
     if (
       userData &&
-      userData.role === "USER" &&
+      getContentRole(userData) === "USER" &&
       !globalTavernEnabled &&
       activeTab === "Global"
     ) {
@@ -59,7 +60,10 @@ export function TavernScreen() {
   // Derived: the selector and the conversation share this fallback.
   const defaultTavern = canAccessGlobal ? "Global" : localTavern;
   const conversation =
-    !activeTab || (activeTab === "Global" && !canAccessGlobal)
+    !activeTab ||
+    (activeTab === "Global" && !canAccessGlobal) ||
+    // A tavern picked with staff access is out of reach while playing as a regular player.
+    (userData?.playsAsPlayer && !availTaverns.includes(activeTab))
       ? defaultTavern
       : activeTab;
   const tavernId = tavernIds?.find((tavern) => tavern.title === conversation)?.id;
@@ -78,7 +82,7 @@ export function TavernScreen() {
 
   // Tavern selector
   const tavernSelector =
-    userData?.role !== "USER" ? (
+    getContentRole(userData) !== "USER" ? (
       <Select onValueChange={(e) => setActiveTab(e)}>
         <SelectTrigger>
           <SelectValue placeholder={conversation} />

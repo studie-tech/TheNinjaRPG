@@ -12,6 +12,7 @@ let unmutedTavernIds: string[];
 let chatMuted: boolean;
 let storedTavern: string | undefined;
 let role: string;
+let playsAsPlayer: boolean;
 let globalTavernEnabled: boolean;
 const toggleTavernMute = vi.fn();
 const setChatMuted = vi.fn();
@@ -21,13 +22,20 @@ beforeEach(() => {
   chatMuted = false;
   storedTavern = "Konoki";
   role = "USER";
+  playsAsPlayer = false;
   globalTavernEnabled = true;
   toggleTavernMute.mockReset();
   setChatMuted.mockReset();
   vi.spyOn(context, "useRequiredUserData").mockImplementation(
     () =>
       ({
-        data: { userId: "reader", role, isBanned: false, isSilenced: false },
+        data: {
+          userId: "reader",
+          role,
+          playsAsPlayer,
+          isBanned: false,
+          isSilenced: false,
+        },
       }) as never,
   );
   vi.spyOn(taverns, "useTaverns").mockImplementation(() => {
@@ -122,4 +130,16 @@ it("shows the open tavern in the staff tavern picker before one is chosen", () =
   const view = render(<Tavern />);
   expect(view.getByRole("heading", { name: "Conversation Global" })).toBeDefined();
   expect(view.getByRole("combobox").textContent).toBe("Global");
+});
+
+it("leaves a tavern picked with staff access once staff play as a regular player", () => {
+  storedTavern = "Shroud";
+  role = "MODERATOR";
+  const staff = render(<Tavern />);
+  expect(staff.getByRole("heading", { name: "Conversation Shroud" })).toBeDefined();
+  staff.unmount();
+  playsAsPlayer = true;
+  const view = render(<Tavern />);
+  expect(view.getByRole("heading", { name: "Conversation Global" })).toBeDefined();
+  expect(view.queryByRole("combobox")).toBeNull();
 });

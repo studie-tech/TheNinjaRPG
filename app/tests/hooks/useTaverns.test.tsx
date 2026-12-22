@@ -9,14 +9,16 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
-const render = (role: string) => {
+const render = (role: string, playsAsPlayer = false, globalEnabled = true) => {
   const villageQuery = vi.fn((_input: unknown, _options: { enabled: boolean }) => ({
     data: [{ name: "Hyorin", type: "VILLAGE" }],
   }));
   Object.assign(vi.spyOn(client, "api" as never), {
     village: { getAll: { useQuery: villageQuery } },
     misc: {
-      getGlobalTavernEnabled: { useQuery: () => ({ data: true, isPending: false }) },
+      getGlobalTavernEnabled: {
+        useQuery: () => ({ data: globalEnabled, isPending: false }),
+      },
     },
   });
   vi.spyOn(sector, "useSectorVillage").mockReturnValue({
@@ -25,6 +27,7 @@ const render = (role: string) => {
   } as never);
   const user = {
     role,
+    playsAsPlayer,
     village: { type: "VILLAGE", name: "Akikaze" },
     villageId: "v1",
   } as never;
@@ -41,4 +44,10 @@ it("loads the village list only for staff, who can open every village tavern", (
     taverns: ["Global", "Akikaze", "Hyorin"],
     enabled: true,
   });
+});
+
+it("gives staff who play as a regular player the taverns a player has", () => {
+  expect(render("MODERATOR", true)).toEqual(render("USER"));
+  expect(render("MODERATOR", true, false)).toEqual(render("USER", false, false));
+  expect(render("MODERATOR", false, false).taverns).toContain("Global");
 });

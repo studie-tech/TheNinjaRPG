@@ -105,6 +105,7 @@ import {
   canSeeSecretData,
   canViewConversation,
   getBanOrSilenceRestriction,
+  getContentRole,
   getConversationComposeRestriction,
   getMessagingRestriction,
   isStaffRole,
@@ -586,7 +587,7 @@ export const commentsRouter = createTRPCRouter({
         return errorResponse("You are not allowed to view this conversation");
       }
       // Check if conversation is disabled (for USER role only)
-      if (!convo.isEnabled && user.role === "USER") {
+      if (!convo.isEnabled && getContentRole(user) === "USER") {
         return errorResponse("This conversation is currently disabled.");
       }
       if (quotes.some((quote) => quote.conversationId !== convo.id)) {

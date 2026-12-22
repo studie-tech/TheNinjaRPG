@@ -20,7 +20,7 @@ import { UserInfoCell } from "@/layout/UserInfoCell";
 import { getFarmingLevel } from "@/libs/farming";
 import { useInfinitePagination } from "@/libs/pagination";
 import { getRankedRank } from "@/libs/ranked_pvp";
-import { canSeeIps } from "@/utils/permissions";
+import { canSeeIps, getContentRole } from "@/utils/permissions";
 import type { ArrayElement } from "@/utils/typeutils";
 import { useRequiredUserDataSelector } from "@/utils/UserContext";
 import type { GetPublicUsersSchema } from "@/validators/user";
@@ -28,7 +28,7 @@ import type { GetPublicUsersSchema } from "@/validators/user";
 /** Render the users screen independently of its route adapter. */
 export function UsersScreen() {
   const { data: userData, isClerkLoaded } = useRequiredUserDataSelector((profile) => ({
-    role: profile.role,
+    role: getContentRole(profile),
   }));
   const tabNames: TabName[] = [
     "Online",

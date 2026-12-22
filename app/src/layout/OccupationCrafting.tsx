@@ -51,7 +51,7 @@ import {
 import { calcRepairAllCost } from "@/libs/repair";
 import { showRetryableErrorToast } from "@/libs/retryableToast";
 import { showMutationToast } from "@/libs/toast";
-import { canChangeContent } from "@/utils/permissions";
+import { canChangeContent, getContentRole } from "@/utils/permissions";
 import { capitalizeFirstLetter } from "@/utils/string";
 import { useRequiredUserData } from "@/utils/UserContext";
 
@@ -205,6 +205,7 @@ export default function OccupationCrafting({
   }, [committedImbue, userItems]);
 
   // Derive crafting status from user data and items
+  const canFinishInstantly = !!userData && canChangeContent(getContentRole(userData));
   const craftingStatus = userData
     ? getCurrentCraftingStatus(userData, userItems || [])
     : null;
@@ -592,24 +593,23 @@ export default function OccupationCrafting({
                           Finished!
                         </div>
                       )}
-                    {currentCraftingUserItemId &&
-                      canChangeContent(userData?.role || "USER") && (
-                        <Button
-                          onClick={() =>
-                            finishCraftingImmediatelyMutation.mutate({
-                              userItemId: currentCraftingUserItemId,
-                            })
-                          }
-                          disabled={finishCraftingImmediatelyMutation.isPending}
-                          loading={finishCraftingImmediatelyMutation.isPending}
-                          variant="outline"
-                          size="sm"
-                          className="w-fit"
-                        >
-                          <Zap className="mr-2 h-4 w-4" />
-                          Instant Finish (Staff)
-                        </Button>
-                      )}
+                    {currentCraftingUserItemId && canFinishInstantly && (
+                      <Button
+                        onClick={() =>
+                          finishCraftingImmediatelyMutation.mutate({
+                            userItemId: currentCraftingUserItemId,
+                          })
+                        }
+                        disabled={finishCraftingImmediatelyMutation.isPending}
+                        loading={finishCraftingImmediatelyMutation.isPending}
+                        variant="outline"
+                        size="sm"
+                        className="w-fit"
+                      >
+                        <Zap className="mr-2 h-4 w-4" />
+                        Instant Finish (Staff)
+                      </Button>
+                    )}
                   </div>
                 </CardContent>
               </Card>
@@ -662,7 +662,7 @@ export default function OccupationCrafting({
                       }}
                       key={activeImbuingItem.id}
                     />
-                    {canChangeContent(userData?.role || "USER") && activeImbuement && (
+                    {canFinishInstantly && activeImbuement && (
                       <Button
                         onClick={() =>
                           finishImbuingImmediatelyMutation.mutate({

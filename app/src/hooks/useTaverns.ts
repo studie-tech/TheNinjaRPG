@@ -4,6 +4,7 @@ import { useMemo } from "react";
 import { api } from "@/app/_trpc/client";
 import { useSectorVillage } from "@/hooks/useSectorVillage";
 import { findVillageUserRelationship } from "@/utils/alliance";
+import { getContentRole } from "@/utils/permissions";
 import type { UserWithoutPosition } from "@/utils/UserContext";
 
 /**
@@ -12,9 +13,10 @@ import type { UserWithoutPosition } from "@/utils/UserContext";
  * for staff every village tavern.
  */
 export const useTaverns = (userData: UserWithoutPosition | null | undefined) => {
-  // Only staff list every village tavern.
+  // Only staff list every village tavern, unless they play as a regular player.
+  const role = userData && getContentRole(userData);
   const { data: villages } = api.village.getAll.useQuery(undefined, {
-    enabled: !!userData && userData.role !== "USER",
+    enabled: !!role && role !== "USER",
   });
   const { sectorVillage, isLoading: isLoadingSector } = useSectorVillage(userData);
   const { data: globalTavernEnabled = true, isPending: isLoadingGlobalTavern } =
@@ -42,10 +44,10 @@ export const useTaverns = (userData: UserWithoutPosition | null | undefined) => 
   }, [userData, sectorVillage]);
 
   // Global is available while enabled, and always for staff
-  const canAccessGlobal = globalTavernEnabled || userData?.role !== "USER";
+  const canAccessGlobal = globalTavernEnabled || role !== "USER";
 
   const availTaverns = canAccessGlobal ? ["Global", localTavern] : [localTavern];
-  if (userData?.role !== "USER") {
+  if (role !== "USER") {
     villages
       ?.filter((v) => ["OUTLAW", "VILLAGE"].includes(v.type))
       .map((v) => v.name)
