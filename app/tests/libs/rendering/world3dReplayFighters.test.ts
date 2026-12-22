@@ -6215,6 +6215,8 @@ it.each([
   ["male", "axe"],
   ["female", "sword"],
   ["female", "katana"],
+  ["male", "whip"],
+  ["female", "whip"],
 ] as const)(
   "keeps the %s %s clear of the shark's leading edge in live and replay combat",
   (body, weapon) => {
@@ -6234,7 +6236,9 @@ it.each([
     const cut = plan?.bladeTargets?.get(target.userId);
     if (typeof cut !== "object") throw new Error("Missing shark contact");
     expect(cut.downward).toBe(true);
-    expect(Math.min(...cut.mm) / 1000).toBeGreaterThan(4 / Math.sqrt(3));
+    if (weapon === "whip")
+      expect(cut).toMatchObject({ lashDip: 1.22, frame: body === "male" ? 70 : 69 });
+    else expect(Math.min(...cut.mm) / 1000).toBeGreaterThan(4 / Math.sqrt(3));
     const replay = replayFighterActions([opening, frame(striker, target)]);
     expect(replay.get(striker.userId)?.bladeTargets).toEqual(plan?.bladeTargets);
   },

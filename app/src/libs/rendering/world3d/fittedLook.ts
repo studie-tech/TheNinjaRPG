@@ -123,6 +123,7 @@ export type FittedLook = {
   marks?: readonly FittedMark[];
   combatHeight?: number;
   downward?: boolean;
+  lashDip?: number;
   /** A guard can carry the throwing kit through a replay with no throw cue. */
   throwingGuard?: boolean;
   ambushKnife?: boolean;
@@ -193,6 +194,7 @@ const loadFittedLook = async (
     marks,
     combatHeight,
     downward,
+    lashDip,
     throwingGuard,
     beardHeight,
     portraitGuard,
@@ -818,7 +820,7 @@ const loadFittedLook = async (
         if (drawn.profile === "whip") {
           item.mesh.translateY(0.0092);
           item.mesh.translateX(-0.006);
-          flexibleWeapon = bindWhip(item.mesh, downward);
+          flexibleWeapon = bindWhip(item.mesh, downward, lashDip);
         } else if (drawn.profile === "axe") {
           item.mesh.rotateX(body === "male" ? Math.PI / 3 : Math.PI / 4);
           item.mesh.translateX(-0.028);
