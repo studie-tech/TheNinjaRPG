@@ -10,6 +10,7 @@ import {
 } from "@/libs/rendering/world3d/combatTerrain";
 import {
   WORLD_HEX_RADIUS,
+  WORLD_WATER_DROP,
   worldGroundHeight,
   worldGroundPoint,
 } from "@/libs/rendering/world3d/terrain";
@@ -44,6 +45,11 @@ describe("physical combat terrain", () => {
       expect(artwork(after)).toEqual(artwork(before));
       expect(after.grid.size).toBe(120);
       for (const tile of after.grid) {
+        for (const neighbor of after.grid) {
+          if (after.grid.distance(tile, neighbor) !== 1) continue;
+          const rise = Math.abs(worldGroundHeight(tile) - worldGroundHeight(neighbor));
+          expect(rise).toBeLessThanOrEqual(WORLD_WATER_DROP + 1e-8);
+        }
         expect(tile.width).toBe(4);
         expect(tile.spec?.key).toBe(tile.asset);
         expect(tile.terrace).toBeInteger();

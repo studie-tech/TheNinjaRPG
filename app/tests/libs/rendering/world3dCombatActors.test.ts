@@ -32,7 +32,11 @@ import {
 } from "@/libs/rendering/world3d/fittedFighters";
 import { foxTailShorts } from "@/libs/rendering/world3d/foxEquipment";
 import * as media from "@/libs/rendering/world3d/modelMedia";
-import { worldGroundHeight, worldGroundPoint } from "@/libs/rendering/world3d/terrain";
+import {
+  WORLD_WATER_DROP,
+  worldGroundHeight,
+  worldGroundPoint,
+} from "@/libs/rendering/world3d/terrain";
 import { BUILTIN_TERRAINS_BY_KEY } from "@/libs/sector-map/terrains";
 import type { CharacterModelDetail } from "@/validators/characterModel";
 import { makeBattleUser, makeCompleteBattle, makeEffect } from "../../setup/combat";
@@ -3646,6 +3650,66 @@ it.each(jabSteps)("aligns the %s jab", async (body, avatar, lateral, turn) => {
   expect(model.rotation.y).toBeCloseTo(actor.yaw, 5);
 });
 
+it.each(["uphill", "downhill"])(
+  "follows the %s guard without moving the combat tile",
+  async (slope) => {
+    const look = fitted.fittedAppearance(resolveSpriteAppearance({}), { designs: {} });
+    vi.spyOn(fitted, "readFittedAppearance").mockResolvedValue(look);
+    const fist = { x: -0.142, y: 0.97, z: 1.069 };
+    vi.spyOn(caster, "createFittedCombatMotion").mockImplementation(
+      async ({ signal }) => ({
+        ...makeMotion(signal),
+        contact: () => 0.45,
+        humanBody: "male" as const,
+        punchContact: fist,
+        guardDistance: () => 1.25,
+        finishPoseBlend: vi.fn(),
+      }),
+    );
+    const f = fixture({ pixels: 185, ceiling: "full" }, 8, 8, "live");
+    await f.actors.ready();
+    const b = f.user("b", { longitude: 2, direction: "right" });
+    f.snapshot.battle.usersState = [f.user("a"), b];
+    f.actors.sync(f.snapshot, true);
+    await f.actors.ready();
+    const actor = f.actors.records.get("a")!,
+      target = f.actors.records.get("b")!;
+    const higher = slope === "uphill" ? target : actor;
+    higher.target.terrace = 1;
+    higher.target.terraceRise = WORLD_WATER_DROP;
+    f.actors.snap(true);
+    f.update(0);
+    const start = actor.root.position.clone();
+    const drop = target.root.position.y - start.y;
+    expect(drop).toBeCloseTo(slope === "uphill" ? WORLD_WATER_DROP : -WORLD_WATER_DROP);
+    const attack = f.user("a", {
+      spriteAction: { id: "jab", longitude: 2, latitude: 2, animation: "punch" },
+    });
+    f.actors.sync({ battle: { ...f.snapshot.battle, usersState: [attack, b] } });
+    f.update(100);
+    f.actors.contact("a", "jab", 550);
+    f.update(550);
+    const forward = target.root.position.clone().sub(start).setY(0).normalize();
+    const scale = actor.art.scale.x;
+    const contact = forward
+      .clone()
+      .multiplyScalar(fist.z * scale)
+      .setY(fist.y * scale);
+    const tip = contact
+      .clone()
+      .applyQuaternion(actor.art.quaternion)
+      .add(actor.art.position);
+    expect(tip.y).toBeCloseTo(contact.y + drop, 5);
+    expect(actor.root.position).toEqual(start);
+    if (slope === "downhill") expect(actor.art.position.y).toBeGreaterThan(drop);
+    expect(actor.proxy.position.y).toBeCloseTo(scale + actor.art.position.y);
+    f.actors.sync(f.snapshot, true);
+    f.actors.snap(true);
+    expect(actor.art.quaternion.w).toBeCloseTo(1);
+    expect(actor.art.position.length()).toBe(0);
+  },
+);
+
 it("plans a follow-up jab against the recovering guard and keeps the loaded detail until impact", async () => {
   const look = fitted.fittedAppearance(resolveSpriteAppearance({}), { designs: {} });
   vi.spyOn(fitted, "readFittedAppearance").mockResolvedValue(look);
@@ -4793,7 +4857,12 @@ it.each([0, 1])(
   },
 );
 
-const checkKickTiming = async (profile: string, avatar: string, contact: number) => {
+const checkKickTiming = async (
+  profile: string,
+  avatar: string,
+  contact: number,
+  rise = false,
+) => {
   const look = fitted.fittedAppearance(resolveSpriteAppearance({}), { designs: {} });
   vi.spyOn(fitted, "readFittedAppearance").mockResolvedValue(look);
   const create = vi
@@ -4822,6 +4891,12 @@ const checkKickTiming = async (profile: string, avatar: string, contact: number)
   f.update(0);
   const a = f.actors.records.get("hero")!,
     b = f.actors.records.get(profile)!;
+  if (rise) {
+    b.target.terrace = 1;
+    b.target.terraceRise = WORLD_WATER_DROP;
+    f.actors.snap(true);
+    f.update(0);
+  }
   expect(create.mock.calls.some(([options]) => options.lowStrike)).toBe(true);
   const attack = {
     ...hero,
@@ -4834,13 +4909,15 @@ const checkKickTiming = async (profile: string, avatar: string, contact: number)
     durationMs: 1500,
     impact: contact / 1.5,
   });
-  expect(a.approach).toBeUndefined();
+  if (rise) expect(a.approach).toEqual(new Vector3(0, WORLD_WATER_DROP, 0));
+  else expect(a.approach).toBeUndefined();
   expect(a.holdDetailUntil).toBe(1600);
   expect(b.holdDetailUntil).toBe(1600);
   const path = a.timing?.kick;
   expect(path).toBeDefined();
   f.actors.contact("hero", "hit", 740);
   f.update(740);
+  expect(a.art.position.y).toBeCloseTo(rise ? WORLD_WATER_DROP : 0);
   expect(a.visual?.motion?.render).toHaveBeenLastCalledWith(
     "punch",
     expect.closeTo(contact, 6),
@@ -4857,6 +4934,7 @@ const checkKickTiming = async (profile: string, avatar: string, contact: number)
   f.actors.snap(true);
   f.update(0);
   expect(a.timing).toBeUndefined();
+  expect(a.art.position.y).toBe(0);
   expect(a.visual?.motion?.render).toHaveBeenLastCalledWith(
     "combat",
     expect.any(Number),
@@ -4865,11 +4943,12 @@ const checkKickTiming = async (profile: string, avatar: string, contact: number)
 };
 
 it.each([
-  ["hound", "https://ui0arpl8sm.ufs.sh/f/9O50ShzZITygntGh-0_RT.png", 146 / 240],
+  ["hound", "https://ui0arpl8sm.ufs.sh/f/9O50ShzZITygntGh-0_RT.png", 146 / 240, false],
   [
     "isonade",
     "https://bbenpyo9uu.ufs.sh/f/0tzd8oDeiVIzpFzeu2CToatIj3q1EcUVmCM7KRrQ2d4ObS0H",
     0.6,
+    true,
   ],
 ] as const)(
   "samples both models on a late %s kick and releases the path on seek",

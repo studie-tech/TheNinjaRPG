@@ -68,6 +68,7 @@ export type TerrainField = {
 export const createTerrainField = (
   grid: Grid<TerrainHex>,
   cells: ReadonlyMap<TerrainHex, TerrainCell>,
+  options?: { singleStep?: boolean },
 ): TerrainField => {
   // Every flood and the smoothing pass walk the same neighbours, so each ring is found once.
   // Neighbours come from an axial index of the field's own tiles, never from grid lookups.
@@ -167,6 +168,20 @@ export const createTerrainField = (
     else if (level < lowest) smoothed.set(tile, Math.min(lowest, caps.get(tile) ?? 0));
   }
   for (const [tile, level] of smoothed) levels.set(tile, level);
+  // A combatant can step directly between any two neighbouring cells.
+  // Limit the rise outwards from each lower band, including newly lowered
+  // neighbours in the next pass. Coast and seabed levels stay unchanged.
+  if (options?.singleStep) {
+    for (let level = 0; level < MAX_LAND_TERRACE - 1; level++) {
+      for (const tile of land) {
+        if (levels.get(tile) !== level) continue;
+        for (const neighbour of around(tile)) {
+          if ((levels.get(neighbour) ?? 0) > level + 1)
+            levels.set(neighbour, level + 1);
+        }
+      }
+    }
+  }
   const vertices = new Map<number, { depth: number; frozen: number; count: number }>();
   for (const tile of cells.keys()) {
     const value = offshore.get(tile);

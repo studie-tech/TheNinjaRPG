@@ -45,7 +45,7 @@ export const WORLD_WATER_DROP = 0.18;
 export const worldGroundHeight = (tile: TerrainHex) =>
   tile.spec?.isWater
     ? -WORLD_WATER_DROP
-    : Math.max(0, tile.terrace ?? 0) * LAND_STEP * Math.sqrt(3);
+    : Math.max(0, tile.terrace ?? 0) * (tile.terraceRise ?? LAND_STEP * Math.sqrt(3));
 
 /** Solid terrain elevation keeps bridge supports on the same seabed as the visible water pass. */
 export const worldTerrainHeight = (tile: TerrainHex) =>

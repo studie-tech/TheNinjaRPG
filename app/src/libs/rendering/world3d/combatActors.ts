@@ -5,7 +5,6 @@ import {
   Box3,
   BoxGeometry,
   Group,
-  MathUtils,
   Matrix4,
   Mesh,
   MeshBasicMaterial,
@@ -102,7 +101,6 @@ import { acquireModelMedia } from "@/libs/rendering/world3d/modelMedia";
 import type { CharacterModelSources } from "@/libs/rendering/world3d/modelProfile";
 import {
   WORLD_HEX_RADIUS,
-  WORLD_WATER_DROP,
   worldGroundHeight,
   worldGroundPoint,
 } from "@/libs/rendering/world3d/terrain";
@@ -341,8 +339,7 @@ const punchDepth = (
       !source?.humanBody ||
       !(jab || projectFist) ||
       combatFootprintScale(attacker.user) !== 1 ||
-      combatFootprintScale(target.user) !== 1 ||
-      Math.abs(target.root.position.y - attacker.root.position.y) >= 0.1
+      combatFootprintScale(target.user) !== 1
     )
       return;
     if (motion.guardDistance) {
@@ -423,8 +420,7 @@ const punchDepth = (
       projectFist &&
       !jab &&
       !motion.humanBody &&
-      combatFootprintScale(target.user) === 1 &&
-      Math.abs(target.root.position.y - attacker.root.position.y) < 0.1;
+      combatFootprintScale(target.user) === 1;
     const checkStep = thinTarget && source?.humanBody === "female";
     // Project the outer knuckles on each side of a protruding muzzle or wing.
     const shortStep = checkStep ? 0.1 : 0.05;
@@ -2050,8 +2046,7 @@ export const createWorldCombatActors = (options: {
             const attack = cue.animation;
             if (
               (attack === "slash" || attack === "thrust" || attack === "punch") &&
-              reach !== "stationary" &&
-              Math.abs(direction.y) <= WORLD_WATER_DROP
+              reach !== "stationary"
             ) {
               let separation = reach ? reach[attack] * scale : CHARACTER_SCALE;
               let surface: Vector3 | undefined;
@@ -2069,11 +2064,7 @@ export const createWorldCombatActors = (options: {
                 if (combatFootprintRadius(other.user) > 0) {
                   if (!occupiesCombatTile(other.user, cue.longitude, cue.latitude))
                     continue;
-                  if (
-                    combatFootprintDistance(user, other.user) === 1 &&
-                    Math.abs(root.position.y - other.root.position.y) <=
-                      WORLD_WATER_DROP
-                  )
+                  if (combatFootprintDistance(user, other.user) === 1)
                     surface = largeTargetDirection(record, other, scale);
                   break;
                 }
@@ -2088,7 +2079,6 @@ export const createWorldCombatActors = (options: {
                   !other.reaction &&
                   !other.cue &&
                   !other.arrival &&
-                  Math.abs(direction.y) < 1e-5 &&
                   combatFootprintDistance(user, other.user) === 1
                 ) {
                   const impact = kick.contact ?? kickContact;
@@ -2098,7 +2088,7 @@ export const createWorldCombatActors = (options: {
                     kick,
                     guard.currentDetail(),
                     seconds / guard.duration("combat"),
-                    direction.length() / scale,
+                    Math.hypot(direction.x, direction.z) / scale,
                   );
                   if (path) {
                     holdDetail(record, frame.now + kickLength * 1000);
@@ -2111,6 +2101,7 @@ export const createWorldCombatActors = (options: {
                       recoil: "blended",
                     };
                     record.timing.kick = path;
+                    if (direction.y) record.approach = new Vector3(0, direction.y, 0);
                     // The planted-foot path already contains the entire step.
                     separation = Infinity;
                     break;
@@ -2314,15 +2305,34 @@ export const createWorldCombatActors = (options: {
                   ? distance - separation
                   : Math.min(advanceLimit, distance - separation);
                 record.approach = direction.clone().multiplyScalar(advance / distance);
-                // At a shoreline the leading foot reaches the next surface
-                // by the shared edge, halfway between the two tile centres.
-                // A backstep stays on the attacker's own level.
-                record.approach.y =
-                  direction.y * MathUtils.smoothstep(advance, 0, distance / 2);
+                // A measured strike and guard share a common contact plane.
+                // The logical tile stays put while the leading foot steps up.
+                record.approach.y = advance > 0 ? direction.y : 0;
                 // Measure the step across the original line of attack.
                 if (lateral) {
                   record.approach.x += (direction.z / distance) * lateral;
                   record.approach.z -= (direction.x / distance) * lateral;
+                }
+                const defender = record.timing.defender;
+                if (
+                  record.approach.y < 0 &&
+                  motion?.humanBody &&
+                  defender &&
+                  records.get(defender.id)?.visual?.motion?.humanBody
+                ) {
+                  const fist = attack === "punch" ? motion.punchContact : undefined;
+                  const reach = fist ? fist.z * scale : separation;
+                  // The jab plants both feet. A blade lunge already lifts the rear heel.
+                  record.timing.slope = {
+                    axis: new Vector3(
+                      direction.z / distance,
+                      0,
+                      -direction.x / distance,
+                    ),
+                    reach,
+                    height: (fist?.y ?? 1.15) * scale,
+                    span: (reach + 0.5 * scale) * (fist ? 1 : 2),
+                  };
                 }
               }
             }
@@ -2370,12 +2380,11 @@ export const createWorldCombatActors = (options: {
           grave ? 0.55 : scale,
           grave ? 1 : scale,
         );
-        record.proxy.position.y = grave ? 0.55 : scale;
         record.proxy.visible =
           ((!!visual && (art.visible || grave)) || record.missing) &&
           (!record.arrival || record.arrival.startedAt !== undefined);
         let strikeTurn = 0;
-        art.rotation.y = 0;
+        art.rotation.set(0, 0, 0);
         art.position.set(0, 0, 0);
         if (!standing && record.approach && !frame.reducedMotion) {
           const elapsed = frame.now - (record.deathAt ?? frame.now);
@@ -2436,6 +2445,7 @@ export const createWorldCombatActors = (options: {
                 : ((1 - progress) / (1 - impact)) ** recoveryPower,
             share = phase * phase * (3 - 2 * phase);
           art.position.copy(record.approach).multiplyScalar(share);
+          if (timing.slope) aimDownhill(art, timing.slope);
           // Turn with the step to reach beside a wing or claw. Keep the
           // actor’s facing independent of this one strike.
           if (defender?.turn) strikeTurn = ((defender.turn * Math.PI) / 180) * share;
@@ -2489,8 +2499,8 @@ export const createWorldCombatActors = (options: {
             animating = true;
           }
         }
-        record.proxy.position.x = art.position.x;
-        record.proxy.position.z = art.position.z;
+        record.proxy.position.copy(art.position);
+        record.proxy.position.y += grave ? 0.55 : scale;
         if (motion && art.visible) {
           // A warm model can still build its entire skin before the next paint.
           // Keep the current pose while zoom settles and re-evaluate the target
@@ -2574,8 +2584,13 @@ export const createWorldCombatActors = (options: {
               : guarded || animation === "die"
                 ? 220
                 : 240;
-          if (animation === "punch" || animation === "slash" || animation === "thrust")
-            art.rotation.y = strikeTurn;
+          if (
+            animation === "punch" ||
+            animation === "slash" ||
+            animation === "thrust"
+          ) {
+            if (strikeTurn) art.rotateY(strikeTurn);
+          } else if (timing?.slope) art.rotation.set(0, 0, 0);
           const turning = record.turn(
             motion.root,
             record.yaw,
@@ -2699,9 +2714,7 @@ export const createWorldCombatActors = (options: {
             : teamMarker
               ? 0.95
               : 0.8;
-        record.head.copy(root.position);
-        record.head.x += art.position.x;
-        record.head.z += art.position.z;
+        record.head.copy(root.position).add(art.position);
         // The far shoulder projects above the crown when looking down on a bulky
         // fighter. A foot-anchored portrait always faces the camera instead.
         const projectedHeight = visual?.fallback
@@ -2837,12 +2850,32 @@ const clearStar = (record: Fighter) => {
   record.starFlight = undefined;
 };
 
+type StrikeSlope = {
+  axis: Vector3;
+  reach: number;
+  height: number;
+  span: number;
+};
+
+// Pitch the rig around the point of contact, keeping the rear foot on the
+// upper step without shifting the fist or blade away from the lower guard.
+const aimDownhill = (art: Group, { axis, reach, height, span }: StrikeSlope) => {
+  const pitch = Math.atan2(-art.position.y, span);
+  const sin = Math.sin(pitch),
+    shift = 1 - Math.cos(pitch);
+  const along = reach * shift - height * sin;
+  art.position.x -= axis.z * along;
+  art.position.z += axis.x * along;
+  art.position.y += height * shift + reach * sin;
+  art.quaternion.setFromAxisAngle(axis, pitch);
+};
+
 const finishStrike = (record: Fighter) => {
   clearStar(record);
   record.cue = undefined;
   record.timing = undefined;
   record.approach = undefined;
-  record.art.rotation.y = 0;
+  record.art.rotation.set(0, 0, 0);
 };
 
 /** Skipped actions stay finished when motion resumes. A fallen fighter
@@ -2985,6 +3018,7 @@ type Fighter = {
     impact?: number;
     contactAt?: number;
     kick?: KickPath;
+    slope?: StrikeSlope;
     flight?: { target: Vector3; duration: number };
     defender?: {
       id: string;
