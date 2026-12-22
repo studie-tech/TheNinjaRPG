@@ -5,6 +5,7 @@ import {
   Box3,
   BoxGeometry,
   Group,
+  MathUtils,
   Matrix4,
   Mesh,
   MeshBasicMaterial,
@@ -407,6 +408,24 @@ const punchDepth = (
         attacker.user.spriteAppearance?.layers.some(
           ({ profile }) => profile === "linen-wrappings",
         );
+      const mirrorGuard =
+        linenJab &&
+        guardLook.body === "female" &&
+        replyGrip === "hachiwara" &&
+        guardLook.layers.some(({ profile }) => profile === "weapon-f08fab6aa1");
+      // The reduced mirror sweeps in front of the fist midway through the outward guard.
+      let reach = distance;
+      if (mirrorGuard) {
+        reach += 0.002;
+        if (target.detail === "distant") {
+          const duration = motion.duration("combat");
+          const cycle = duration > 0 ? (impact % duration) / duration : 0;
+          const arc = Math.abs(cycle - 0.27);
+          reach += 0.013 * (1 - MathUtils.smoothstep(arc, 0.08, 0.19));
+        }
+      } else if (linenJab) {
+        reach -= guardLook.body === "male" ? 0.009 : 0.005;
+      }
       const secondGrip =
         replyGrip === "paired-daggers" &&
         guardLook?.body === "male" &&
@@ -414,9 +433,7 @@ const punchDepth = (
           ({ profile }) => profile === "echo-fan" || profile === "daybreak-crown",
         );
       return {
-        distance: linenJab
-          ? distance - (guardLook?.body === "male" ? 0.009 : 0.005)
-          : distance,
+        distance: reach,
         // Step across the line so the fist meets the raised guard before the forearm.
         lateral: secondGrip
           ? 0.17

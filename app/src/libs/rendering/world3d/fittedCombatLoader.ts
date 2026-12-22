@@ -524,7 +524,7 @@ const battleSpares = {
     ["flail", ["sickle", "whip"]],
     ["saber", ["katana", "sword"]],
     ["hachiwara", ["sword", "dagger", "bow", "fan"]],
-    ["whip", ["sword", "katana", "dagger", "axe", "bow", "whip"]],
+    ["whip", ["hachiwara", "sword", "katana", "dagger", "axe", "bow", "whip"]],
     ["ice-cleaver", ["ice-cleaver"]],
     ["axe", ["sword", "dagger", "bow", "sickle", "whip", "katana", "spear"]],
     ["dagger", ["sword", "hachiwara", "bow", "axe", "paired-daggers", "fan", "whip"]],
@@ -548,7 +548,17 @@ const battleSpares = {
     ],
     [
       "sickle",
-      ["sword", "axe", "dagger", "katana", "paired-daggers", "bow", "whip", "fan"],
+      [
+        "sword",
+        "axe",
+        "dagger",
+        "katana",
+        "paired-daggers",
+        "bow",
+        "whip",
+        "fan",
+        "hachiwara",
+      ],
     ],
     [
       "sword",
@@ -570,6 +580,7 @@ const battleSpares = {
   ]),
   female: new Map<string, readonly string[]>([
     ["flail", ["flail"]],
+    ["hachiwara", ["sword", "dagger", "bow"]],
     ["whip", ["fan", "bow", "trident"]],
     ["axe", ["sword", "whip", "paired-daggers"]],
     ["dagger", ["hachiwara"]],
@@ -826,6 +837,30 @@ export const patrolWeapon = (appearance: SpriteAppearance) => {
     return profile;
 };
 
+export const wornUniform = (appearance: SpriteAppearance) =>
+  [
+    appearance.body,
+    ...appearance.layers.map(
+      ({ slot, profile, mirror }) => `${slot}:${profile}${mirror ? "*" : ""}`,
+    ),
+  ].join("|");
+
+// A scarf or a second scabbard shares the hook's path through the return.
+// Only these combinations have space for both the draw and the fall.
+const hookCarriers = new Set([
+  "female|body:body|shirt:shirt|legs:pants|feet:sandals|head:head-soft|hair:hair-long|piercing:piercing|HAND_1:hachiwara|HAND_2:dagger*|THROWN:shuriken",
+  "female|body:body|shirt:shirt|legs:pants|feet:sandals|head:head-soft|hair:hair-short|tattoo:tattoo|scar:scar|piercing:piercing|CHEST:shirt|FEET:boots|HAND_1:hachiwara|HAND_2:sword*|HEAD:headband|ITEM_4:weapon-f08fab6aa1|LEGS:pants|THROWN:weapon-c8b41947d7|WAIST:belt",
+  "female|body:body|shirt:shirt|legs:pants|feet:sandals|head:head-sharp|hair:hair-short|tattoo:tattoo|CHEST:shirt|FEET:boots|HAND_1:hachiwara|HAND_2:bow*|HEAD:headband|LEGS:pants|THROWN:weapon-c8b41947d7|WAIST:belt",
+  "male|body:body|shirt:shirt|legs:pants|feet:sandals|head:head-soft|hair:hair-short|HAND_1:hachiwara|HAND_2:armarmour*|ITEM_1:scarf|ITEM_4:beads|THROWN:weapon-c8b41947d7",
+  "male|body:body|shirt:shirt|legs:pants|feet:sandals|head:head-elderly|hair:hair-short|CHEST:shirt|FEET:boots|HAND_1:hachiwara|HAND_2:bow*|HEAD:headband|ITEM_1:scarf|LEGS:pants|THROWN:weapon-c8b41947d7|WAIST:belt",
+  "male|body:body|shirt:shirt|legs:pants|feet:sandals|head:head-sharp|hair:hair-long|scar:scar|CHEST:kitsune-armor|FEET:footarmour|HAND_1:whip|HAND_2:hachiwara*|HEAD:mask|ITEM_6:beads|LEGS:legarmour|THROWN:weapon-c8b41947d7|WAIST:belt",
+  "male|body:body|shirt:shirt|legs:pants|feet:sandals|head:head-hard|hair:hair-short|tattoo:tattoo|scar:scar|CHEST:necklace|FEET:sandals|HAND_1:sickle|HAND_2:hachiwara*|HEAD:necklace|ITEM_1:shield|ITEM_5:gem",
+]);
+
+export const isHookCarrier = (appearance: SpriteAppearance) =>
+  appearance.layers.some(({ profile }) => profile === "hachiwara") &&
+  hookCarriers.has(wornUniform(appearance));
+
 export const primaryBlade = (
   appearance: SpriteAppearance,
   scene: BladeScene,
@@ -845,6 +880,19 @@ export const primaryBlade = (
   }
   if (!primary) return;
   const grip = primary;
+  if (
+    scene === "battle" &&
+    ((grip.profile === "hachiwara" &&
+      (layers.some(({ profile }) => profile === "scarf") ||
+        (appearance.body === "female" &&
+          (spare?.profile === "dagger" ||
+            spare?.profile === "bow" ||
+            spare?.profile === "sword")))) ||
+      (spare?.profile === "hachiwara" &&
+        (grip.profile === "whip" || grip.profile === "sickle"))) &&
+    !isHookCarrier(appearance)
+  )
+    return;
   if (
     encounter &&
     scene === "battle" &&
@@ -1054,7 +1102,6 @@ export const primaryBlade = (
           appearance.body === "female" &&
           grip.profile === "katana" &&
           foxTails.includes(part.profile)) ||
-        (grip.profile === "hachiwara" && part.profile === "scarf") ||
         // The shield clears the axe head on the outer scabbard mount.
         (grip.profile === "axe" &&
           part.profile === "shield" &&
@@ -2406,6 +2453,8 @@ export const supportsBladeDuel = (
     !!opening &&
     !!reply &&
     compatibleGrips(opening, reply) &&
+    !isHookCarrier(first) &&
+    !isHookCarrier(second) &&
     clearsDrawnGuard(second, opening, first) &&
     clearsDrawnGuard(first, reply, second)
   );

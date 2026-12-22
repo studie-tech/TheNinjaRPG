@@ -19,12 +19,14 @@ import {
   canShootBow,
   duelistCoats,
   hasCombatBase,
+  isHookCarrier,
   isOutsideSwing,
   katanaUnderHelmet,
   kunaiProfile,
   primaryBlade,
   supportsBladeDuel,
   unarmedGuard,
+  wornUniform,
 } from "@/libs/rendering/world3d/fittedCombatLoader";
 import creatureBlades from "@/libs/rendering/world3d/fittedCreatureBlades.json";
 import targetOutfits from "@/libs/rendering/world3d/fittedJabTargets.json";
@@ -188,14 +190,6 @@ const guardOpponent = (user: ReturnedUserState) =>
 // captured at battle start can establish this unarmed guard.
 const capturedApron =
   "male|body:body|head:head-hard|hair:hair-short|beard:beard-full|legs:panelled-field-trousers|feet:shoes-9c8907d1e0|CHEST:leather-work-apron|SHOULDERS:field-shoulder-guards|ARMS:armarmour|HAND:gloves";
-const wornUniform = (appearance: SpriteAppearance) =>
-  [
-    appearance.body,
-    ...appearance.layers.map(
-      ({ slot, profile, mirror }) => `${slot}:${profile}${mirror ? "*" : ""}`,
-    ),
-  ].join("|");
-
 // The guard can move when a single grip or shoulder changes. Dyes have no
 // geometry, so compare only the ordered meshes against the registered outfit.
 const registeredGuard = (user: ReturnedUserState, appearance: SpriteAppearance) => {
@@ -588,6 +582,25 @@ const canJoinBladeGroup = (user: ReturnedUserState) => {
   return !!look && !primaryBlade(look, "battle", true);
 };
 
+// A second scabbard or high scarf leaves room for the returning hook
+// only against a single fitted guard with free hands.
+const playerBlade = (
+  appearance: SpriteAppearance,
+  users: readonly ReturnedUserState[],
+) => {
+  const blade = primaryBlade(appearance, "battle");
+  if (
+    blade &&
+    isHookCarrier(appearance) &&
+    !(
+      users.length === 2 &&
+      users.some((other) => other.isAi && canJoinBladeGroup(other))
+    )
+  )
+    return;
+  return blade;
+};
+
 const supportingAlly = (user: ReturnedUserState, ally: ReturnedUserState) => {
   const cue = ally.spriteAction?.animation;
   return (
@@ -771,7 +784,7 @@ const encounterGrip = (
   const enemy = first.isAi ? first : second;
   const look = playerGuard(player);
   if (!look) return;
-  const main = primaryBlade(look, "battle");
+  const main = playerBlade(look, users);
   const draw = main ? undefined : crossDraw(look);
   if (main === "streamered-leaf-spear" || (!main && !draw)) return;
   if (!eligibleFighter(enemy, users)) return;
@@ -930,7 +943,7 @@ export const liveFighterActions = (
     // A lantern or compass occupies an equipment slot but stays fastened
     // through the punch. Only a registered encounter can use this carry.
     (!unarmedGuard(appearance, "attacker") && !fieldOpponent(user)) ||
-    (!user.isAi && needsKnifeMount(appearance))
+    (!user.isAi && (needsKnifeMount(appearance) || drawsOverScarf(appearance)))
   ) {
     if (!users) return;
     const drawnAppearance = strike && !user.isAi ? crossDraw(appearance) : undefined;
@@ -1285,6 +1298,11 @@ const bladeActions = (blade: PrimaryBlade, downward = false) => {
   return cues;
 };
 
+// The hook draws across the collar before the first move.
+const drawsOverScarf = (appearance: SpriteAppearance, blade?: PrimaryBlade) =>
+  appearance.layers.some(({ profile }) => profile === "scarf") &&
+  (blade ?? primaryBlade(appearance, "battle")) === "hachiwara";
+
 // A knife on a shoulder or a drawn kit's holster has no free-hand throw.
 const needsKnifeMount = (appearance: SpriteAppearance) =>
   appearance.body === "female" &&
@@ -1368,6 +1386,7 @@ const canWaitForDraw = (
     katanaUnderHelmet(opponent, appearance)
   )
     return false;
+  if (drawsOverScarf(appearance, blade)) return false;
   if (canUseThrowingGuard(appearance, opponent)) return true;
   if (blade === "club" || !unarmedGuard(appearance, "stowed")) return false;
   const { body, layers } = appearance;
@@ -1416,7 +1435,7 @@ const isArmedSquadPlayer = (
 ) => {
   if (users.length <= 2 || !eligiblePlayer(user)) return false;
   const look = playerGuard(user);
-  const blade = look && primaryBlade(look, "battle");
+  const blade = look && playerBlade(look, users);
   if (!blade || blade === "streamered-leaf-spear") return false;
   let opposed = false;
   for (const other of users) {
@@ -1502,7 +1521,9 @@ const liveBladePlan = (
   lastCue?: string,
 ): FighterPlan | undefined => {
   const cue = user.spriteAction?.animation;
-  const blade = primaryBlade(appearance, "battle", user.isAi);
+  const blade = user.isAi
+    ? primaryBlade(appearance, "battle", true)
+    : playerBlade(appearance, users);
   if (
     !blade ||
     combatFootprintRadius(user) ||
@@ -1794,7 +1815,9 @@ export const replayFighterActions = (
           uniform: fieldOpponent(user),
           appearance: spriteAppearance,
           star: starLoadout(spriteAppearance),
-          blade: primaryBlade(spriteAppearance, "battle", user.isAi),
+          blade: user.isAi
+            ? primaryBlade(spriteAppearance, "battle", true)
+            : playerBlade(spriteAppearance, frame.usersState),
           health: curHealth,
           damaged: false,
           nextFrame: index,
@@ -1875,7 +1898,7 @@ export const replayFighterActions = (
             const drawn = crossDraw(candidate.appearance);
             if (drawn) {
               candidate.drawnAppearance = drawn;
-              candidate.blade = primaryBlade(drawn, "battle");
+              candidate.blade = playerBlade(drawn, frame.usersState);
             }
           }
           if (!candidate.blade || (cue === "thrust" && candidate.blade !== "dagger")) {
