@@ -6153,6 +6153,8 @@ it("draws for a finishing cut and stows for a free-hand block against a low guar
 });
 
 const lowBladeTargets = {
+  kaeruun:
+    "https://ui0arpl8sm.ufs.sh/f/ai-sprite-20261018--DHFxpBupYMiCUxTOekGf-main-90889d0e393a.webp",
   "baby-wocky":
     "https://ui0arpl8sm.ufs.sh/f/ai-sprite-20261018-lrkoOwoDW2utSOeO_poNG-main-fc27ef0546ab.webp",
   "red-fox":
@@ -6244,6 +6246,7 @@ it.each([
   ["female", "hachiwara", "shrine-guardian", 76],
   ["female", "hachiwara", "glasshade", 71],
   ["male", "hachiwara", "glasshade", 73],
+  ["male", "hachiwara", "kaeruun", 75],
   ["male", "sickle", "seal-charge", 76],
   ["female", "sickle", "seal-charge", 75],
   ["male", "spear", "seal-charge", 77],
