@@ -450,6 +450,9 @@
   },
   {
     "outfit": "male|body:moonprowler",
+    "mirrorCounter": {
+      "male": {"mm": [1886, 1862, 1780, 1753, 1755, 1823], "lateralMm": 40}
+    },
     "axe": {
       "male": {"frame": 61, "mm": [1488, 1512, 1489, 1451, 1462, 1508, 1520, 1485, 1463]},
       "female": {"frame": 59, "mm": [1535, 1558, 1538, 1502, 1508, 1544, 1554, 1526, 1510]}
@@ -655,6 +658,9 @@
   },
   {
     "outfit": "male|body:komodo-dragon",
+    "mirrorCounter": {
+      "female": {"mm": [1353, 1311, 1289, 1272, 1277, 1280, 1311, 1353], "lateralMm": 280}
+    },
     "sword": {
       "male": {"frame": 69, "mm": [1774, 1846, 1806, 1722]},
       "female": {"frame": 67, "mm": [1762, 1822, 1787, 1708]}
@@ -2035,6 +2041,9 @@
   },
   {
     "outfit": "male|body:goodius-boyicus",
+    "mirrorCounter": {
+      "male": {"mm": [1817, 1776, 1732, 1681, 1654, 1661, 1723, 1797], "lateralMm": 40}
+    },
     "sword": {
       "female": {"frame": 62, "mm": [1500, 1482, 1499, 1475, 1462, 1486]},
       "male": {"frame": 76, "downward": true, "mm": [2485, 2497, 2508, 2486, 2463, 2473], "turn": -14, "lateralMm": -100, "blockedByMirror": true}
@@ -2206,6 +2215,9 @@
   },
   {
     "outfit": "male|body:hoard-mimic",
+    "mirrorCounter": {
+      "male": {"mm": [1576, 1567, 1564, 1575], "turn": 8, "lateralMm": 440}
+    },
     "sword": {
       "female": {"frame": 66, "mm": [1458]},
       "male": {"frame": 75, "downward": true, "mm": [2623, 2659, 2623, 2618], "blockedByMirror": true}
@@ -4058,6 +4070,9 @@
   },
   {
     "outfit": "male|body:ice-bear",
+    "mirrorCounter": {
+      "male": {"mm": [1815, 1797, 1746, 1700, 1681, 1673, 1716, 1798]}
+    },
     "whip": {
       "male": {"frame": 72, "mm": [1760, 1784, 1741, 1724]},
       "female": {"frame": 70, "mm": [1911, 1910, 1918, 1888, 1861, 1901]}
@@ -4245,6 +4260,10 @@
   },
   {
     "outfit": "male|body:varkesh",
+    "mirrorCounter": {
+      "female": {"mm": [1568, 1537, 1485, 1456, 1463, 1523, 1556, 1538], "turn": 8, "lateralMm": 160},
+      "male": {"mm": [1899, 1896, 1859, 1810, 1779, 1763, 1767, 1768, 1737, 1756, 1798, 1846], "lateralMm": 20}
+    },
     "whip": {
       "female": {"frame": 70, "mm": [1781, 1800, 1758, 1747, 1752, 1743]},
       "male": {"frame": 70, "mm": [1575, 1593, 1575, 1557], "lateralMm": 160}
@@ -4548,6 +4567,10 @@
   },
   {
     "outfit": "male|body:kaeruun",
+    "mirrorCounter": {
+      "female": {"mm": [1694, 1646, 1596, 1592, 1595, 1597, 1626, 1676], "lateralMm": 380},
+      "male": {"mm": [1636, 1628, 1633, 1638], "turn": 8, "lateralMm": -40}
+    },
     "counter": {
       "male": {"mm": [1399]},
       "female": {"mm": [1347]}
@@ -4865,6 +4888,9 @@
   },
   {
     "outfit": "male|body:spintret",
+    "mirrorCounter": {
+      "female": {"mm": [1762, 1711, 1649, 1603, 1588, 1588, 1595, 1610, 1649, 1700, 1754, 1774], "lateralMm": -140}
+    },
     "counter": {
       "male": {"mm": [1898, 1858, 1815, 1767, 1751, 1736, 1726, 1706, 1706, 1749, 1807, 1860], "lateralMm": 55},
       "female": {"mm": [1817, 1787, 1751, 1711, 1705, 1681, 1670, 1671, 1671, 1714, 1754, 1805], "lateralMm": 55}

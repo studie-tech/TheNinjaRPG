@@ -2026,6 +2026,83 @@ it("keeps a second sword clear on a high strap but rejects loose neckwear", () =
   }
 });
 
+it.each([
+  [
+    "silk-reaper",
+    "sword",
+    "https://ui0arpl8sm.ufs.sh/f/ai-sprite-20261018-Vg5Tqp6mBvOJsm5zPMpdv-main-6727156fd8c8.webp",
+  ],
+  [
+    "dune-trident",
+    "bow",
+    "https://ui0arpl8sm.ufs.sh/f/ai-sprite-20261018-yWmaHQTYMsvqZpChkoqKz-main-f20427d3ec7c.webp",
+  ],
+  [
+    "conductor-fork",
+    "spear",
+    "https://ui0arpl8sm.ufs.sh/f/content-FXT177HCfitw5HcwRPNGs.webp",
+  ],
+  [
+    "great-katana",
+    "axe",
+    "https://ui0arpl8sm.ufs.sh/f/ai-sprite-20261018-7WY2QmiPnbWnir7RPS1X9-main-eee0b1ddac58.webp",
+  ],
+] as const)("delays the %s step past the stowed %s", (blade, spare, avatar) => {
+  const { guard, wield } = bladeDuel();
+  const base = guard.spriteAppearance!;
+  const high: SpriteAppearance = {
+    ...base,
+    body: "male",
+    layers: [
+      ...base.layers,
+      { slot: "HAND_2", profile: spare, mirror: true, color: "gray" },
+    ],
+  };
+  const attacker = {
+    ...wield(blade),
+    avatar,
+    isAi: true,
+    isOriginal: true,
+    spriteAppearance: {
+      ...resolveNpcOutfit({ avatar })!.appearance,
+      npcOutfit: true as const,
+    },
+  };
+  const look = attacker.spriteAppearance;
+  const defender = { ...guard, spriteAppearance: high };
+  const open = { ...attacker, spriteAction: undefined };
+  const jab = { ...defender, spriteAction: { ...cue("punch"), longitude: 0 } };
+  expect(primaryBlade(look, "battle", true)).toBe(blade);
+  expect(encounterCut(look, high, true, false)).toEqual({ approachPower: 12 });
+  const plan = liveFighterActions(attacker, [attacker, defender], [open, defender]);
+  expect(plan?.bladeTargets?.get(defender.userId)).toBe("fitted");
+  const replay = replayFighterActions([
+    frame(open, defender),
+    frame(attacker, defender),
+    frame(attacker, jab),
+  ]);
+  expect(replay.get(attacker.userId)?.bladeTargets).toEqual(plan?.bladeTargets);
+  expect(replay.get(defender.userId)?.cues.has("punch")).toBe(true);
+  const hood: SpriteAppearance = {
+    ...high,
+    layers: [
+      ...high.layers,
+      { slot: "CHEST", profile: "hooded-cloak", color: "black" },
+    ],
+  };
+  expect(bladeGuardMode(hood, blade, true, look)).toBeUndefined();
+  const beard: SpriteAppearance = {
+    ...high,
+    layers: [...high.layers, { slot: "beard", profile: "beard-full", color: "gray" }],
+  };
+  expect(bladeGuardMode(beard, blade, true, look)).toBeUndefined();
+  const masked: SpriteAppearance = {
+    ...beard,
+    layers: [...beard.layers, { slot: "HEAD", profile: "mask", color: "black" }],
+  };
+  expect(bladeGuardMode(masked, blade, true, look)).toBe("counter");
+});
+
 it("keeps an encounter on its measured line past the guard's back strap", () => {
   const guard = bladeDuel().guard.spriteAppearance!;
   const withSpare = (profile: string): SpriteAppearance => ({
@@ -5713,14 +5790,22 @@ it("keeps the mirror out of the low return strike in live combat and replay", ()
   const mirrored = check(puppy, true);
   expect(mirrored?.cut).toEqual(ordinary?.cut);
   expect(mirrored?.counter?.mm.length).toBeGreaterThan(1);
-  // A return without a clear line around the forearm must still be rejected.
   const bear = {
     ...puppy,
     avatar:
       "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJzVSXEzemvaQu94EYJs8HpxVzofny6iPtbgCZ",
   };
-  expect(check(bear, false)?.cut).toMatchObject({ blockedByMirror: true });
-  expect(check(bear, true)).toBeUndefined();
+  const claw = check(bear, true);
+  expect(claw?.cut).toEqual(check(bear, false)?.cut);
+  expect(claw?.counter?.mm).toHaveLength(8);
+  // A return without a clear line around the forearm must still be rejected.
+  const hatchling = {
+    ...puppy,
+    avatar:
+      "https://ui0arpl8sm.ufs.sh/f/ai-sprite-20261018-XMlYJ6wB8XCd-iW2J9Mui-main-20f79d272835.webp",
+  };
+  expect(check(hatchling, false)?.cut).toMatchObject({ blockedByMirror: true });
+  expect(check(hatchling, true)).toBeUndefined();
 });
 
 it.each(["male", "female"] as const)(
