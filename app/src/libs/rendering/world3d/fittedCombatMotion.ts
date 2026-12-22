@@ -46,7 +46,11 @@ import {
 import falls from "@/libs/rendering/world3d/fittedFalls.json";
 import spacing from "@/libs/rendering/world3d/fittedGuardSpacing.json";
 import kicks from "@/libs/rendering/world3d/fittedKicks.json";
-import { createFittedLook, type FittedLook } from "@/libs/rendering/world3d/fittedLook";
+import {
+  createFittedLook,
+  type FittedLook,
+  type LowGrip,
+} from "@/libs/rendering/world3d/fittedLook";
 import type { KickPath } from "@/libs/rendering/world3d/fittedLowKick";
 import punches from "@/libs/rendering/world3d/fittedPunches.json";
 import stars from "@/libs/rendering/world3d/fittedStarThrows.json";
@@ -86,7 +90,7 @@ export const createFittedCombatMotion = async ({
   lowStrike?: boolean;
   downward?: boolean;
   lashDip?: number;
-  lowGrip?: boolean;
+  lowGrip?: LowGrip;
   detail: CharacterModelDetail;
   height?: number;
   signal: AbortSignal;
