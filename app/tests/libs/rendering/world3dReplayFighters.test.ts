@@ -6154,6 +6154,12 @@ it("draws for a finishing cut and stows for a free-hand block against a low guar
 });
 
 const lowBladeTargets = {
+  "mr-waddles":
+    "https://ui0arpl8sm.ufs.sh/f/ai-sprite-20261019-v3-a0FYTNLNsLO50Ltl9X-A5-main-358b9c0da3cd.webp",
+  "subaku-demon":
+    "https://ui0arpl8sm.ufs.sh/f/ai-sprite-20261018-zNKfCfR5EoZfF5Ulf0fLC-main-c8c30a858625.webp",
+  gobblefather:
+    "https://bbenpyo9uu.ufs.sh/f/0tzd8oDeiVIzUKZm0L4tgG54rhZmyW79QeA2jMJuavVRloUz",
   "kappa-creature":
     "https://ui0arpl8sm.ufs.sh/f/ai-sprite-20261018-9zteAgVlXWDTDzxSS4Jxm-main-f289124ddeeb.webp",
   "lord-pengu":
@@ -6398,6 +6404,9 @@ it.each([
   ["male", "hachiwara", "kaeruun", 75],
   ["female", "hachiwara", "ancient-wood-golem", 74],
   ["male", "hachiwara", "garden-sentinel", 75],
+  ["female", "hachiwara", "mr-waddles", 74],
+  ["female", "hachiwara", "subaku-demon", 76],
+  ["female", "hachiwara", "gobblefather", 74],
   ["male", "sickle", "seal-charge", 76],
   ["female", "sickle", "seal-charge", 75],
   ["male", "spear", "seal-charge", 77],
@@ -6739,14 +6748,23 @@ it.each(["sword", "katana", "paired-daggers"])(
     };
     expect(check("HAND_2")?.downward).toBe(true);
     expect(check("ITEM_4")).toBeUndefined();
-    const blocked = {
-      ...seal,
-      avatar:
-        weapon === "sword"
-          ? "https://ui0arpl8sm.ufs.sh/f/ai-sprite-20261018-0AWnoVjMebJo1-QzkaaOA-main-f0016bc3fe3d.webp"
-          : "https://ui0arpl8sm.ufs.sh/f/ai-sprite-20261018-adfgg3B6xMCtw5mf2FTxA-main-3de71b7d6efb.webp",
-    };
-    expect(check("HAND_2", blocked)).toBeUndefined();
+    if (weapon === "sword") {
+      const target = {
+        ...seal,
+        avatar:
+          "https://ui0arpl8sm.ufs.sh/f/ai-sprite-20261018-0AWnoVjMebJo1-QzkaaOA-main-f0016bc3fe3d.webp",
+      };
+      expect(check("HAND_2", target)).toBeUndefined();
+    } else {
+      const spirit = { ...seal, avatar: lowBladeTargets["sabaku-no-yurei"] };
+      const plan = check("HAND_2", spirit);
+      if (weapon === "katana") expect(plan).toBeUndefined();
+      else
+        expect(plan?.bladeTargets?.get(spirit.userId)).toMatchObject({
+          frame: 76,
+          counter: { turn: -12, lateralMm: -160 },
+        });
+    }
     if (weapon === "paired-daggers") {
       const shaper = {
         ...seal,

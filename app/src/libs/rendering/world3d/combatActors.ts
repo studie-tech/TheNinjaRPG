@@ -2384,18 +2384,18 @@ export const createWorldCombatActors = (options: {
                   // the body beside a raised wrist. Keep the guard separation.
                   if (cut || step.closeStep || other.fitted?.kick?.id === user.userId)
                     advanceLimit = Infinity;
+                  if (step.lean && step.toeReach !== undefined) {
+                    record.timing.slope = {
+                      axis: new Vector3(direction.z, 0, -direction.x).normalize(),
+                      lean: step.lean,
+                      reach: step.toeReach * scale,
+                      plant: true,
+                    };
+                  }
                   if (cut) {
                     // A long downward cut can overshoot a broad guard even from
                     // the starting tile. Keep the measured gap on the back foot.
                     allowBackstep = !!cut.downward;
-                    if (cut.lean && cut.toeReach) {
-                      record.timing.slope = {
-                        axis: new Vector3(direction.z, 0, -direction.x).normalize(),
-                        lean: cut.lean,
-                        reach: cut.toeReach * scale,
-                        plant: true,
-                      };
-                    }
                     // A backstep keeps the lead foot on the starting tile.
                     // Aim the arc across the ledge from that foot.
                     if (
