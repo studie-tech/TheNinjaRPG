@@ -203,7 +203,16 @@ it("shares the grain and reflection inputs across solid ice, frozen seas and par
     const mirrorRead = shader.fragmentShader.indexOf("texture2D(worldIceReflection");
     expect(attenuation).toBeGreaterThan(0);
     expect(attenuation).toBeLessThan(mirrorRead);
-    expect(shader.fragmentShader.slice(mirrorRead)).toContain("mirror.g - mirror.b");
+    const glints = shader.fragmentShader.slice(mirrorRead);
+    expect(glints).toContain("mirror.g - mirror.b");
+    // A red sunset must still reflect as sky. Its alpha masks the amber
+    // boost without suppressing the ordinary Fresnel reflection.
+    expect(glints.indexOf("warm *= reflection.a")).toBeGreaterThan(
+      glints.indexOf("mirror.g - mirror.b"),
+    );
+    expect(glints.indexOf("warm *= reflection.a")).toBeLessThan(
+      glints.indexOf("mix(strength,0.74,warm)"),
+    );
     // Both material presets share the nearby fracture pattern. Only detailed
     // ice samples the fine grain and displaces the submerged pebbles.
     expect(shader.fragmentShader).toContain("iceFissures(p, grain.xy) * seams");
