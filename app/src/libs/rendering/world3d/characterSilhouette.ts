@@ -69,20 +69,30 @@ export const registerSilhouetteGarments = (geometry: BufferGeometry, first: numb
   garmentStarts.set(geometry, first);
 };
 
+const layeredPieces = new WeakSet<BufferGeometry>();
+// These merged outfits lose a whole boot or a sleeve below the second
+// band. Reuse its cut while the face and accessories continue to simplify.
+const garmentLevel = (geometry: BufferGeometry, level: Level): Level =>
+  level === 0 && layeredPieces.has(geometry) ? 1 : level;
+
 // Capture the fitted seam after skinning and batching. Preserve its curve
 // where the jacket covers the waistband or the cuff enters the boot.
 const garmentSeams = new WeakMap<BufferGeometry, number[]>();
 export const registerGarmentSeam = (
   root: Object3D,
-  seam: { jacket: number } | "boot",
+  seam: { jacket: number } | "boot" | "shin",
 ) => {
   root.traverse((part) => {
     if (!(part instanceof Mesh)) return;
     const source: BufferGeometry = part.geometry;
-    if (seam !== "boot" && !source.hasAttribute("_cloth_floor")) return;
+    if (!source.hasAttribute("skinIndex") || source.hasAttribute("uv")) return;
     const surface = source.getAttribute("_surface");
+    if (!surface) return;
+    layeredPieces.add(source);
+    if (seam === "shin" || (seam !== "boot" && !source.hasAttribute("_cloth_floor")))
+      return;
     const position = source.getAttribute("position");
-    if (!surface || !position) return;
+    if (!position) return;
     const pins: number[] = [];
     for (let i = 0; i < position.count; i++) {
       if (surface.getX(i) !== 4) continue;
@@ -438,23 +448,23 @@ export const createCharacterSilhouette = (
   return {
     restore,
     update: (root: Object3D, height: number) => {
-      const next = silhouetteLevel(height, level, fitted);
-      if (next === level && (!active || active === root)) return;
+      const requested = silhouetteLevel(height, level, fitted);
+      if (requested === level && (!active || active === root)) return;
       restore();
-      if (next === undefined) return;
+      if (requested === undefined) return;
       active = root;
-      level = next;
+      level = requested;
       root.traverse((mesh) => {
         if (!(mesh instanceof Mesh) || templates.has(mesh)) return;
         // At intermediate sizes the thin equipment is still distinct.
-        if (next === 3 && mesh.name !== "Body" && mesh.name !== "Hair") return;
+        if (requested === 3 && mesh.name !== "Body" && mesh.name !== "Hair") return;
         // Crowd poses share one height budget. Other instance batches can
         // span arbitrary sizes, independent of the character they belong to.
         if (mesh instanceof InstancedMesh && !mesh.geometry.hasAttribute("crowdPose"))
           return;
         if (
           fitted &&
-          next < 2 &&
+          requested < 2 &&
           (mesh.name === "Glasses" ||
             mesh.name === "Piercing" ||
             crowdParts.get(mesh.geometry) === "spare")
@@ -466,7 +476,7 @@ export const createCharacterSilhouette = (
         }
         if (
           fitted &&
-          next < 2 &&
+          requested < 2 &&
           !(mesh instanceof InstancedMesh) &&
           isBeltProjectile(mesh.name)
         ) {
@@ -476,6 +486,7 @@ export const createCharacterSilhouette = (
           syncProjectile({ target: mesh });
         }
         const source = mesh.geometry;
+        const next = garmentLevel(source, requested);
         if (!canReduce(source)) return;
         // Shared geometry can also belong to a rigid accessory. Only hair
         // may merge disconnected strands when the head spans a few pixels.
@@ -936,7 +947,11 @@ const inputFor = (
   if (hair) limit = level === 0 ? 56 : 112;
   const target =
     3 * Math.min(limit, Math.max(14, Math.round((count / 3) * fraction * weight)));
-  const fitted = !coords && !crowd && level === 1 && source.hasAttribute("skinIndex");
+  const fitted =
+    !coords &&
+    !crowd &&
+    (level === 1 || level === 2) &&
+    source.hasAttribute("skinIndex");
   return {
     indices,
     points,
@@ -945,7 +960,7 @@ const inputFor = (
     flags,
     first,
     tolerance,
-    shortHair: fitted ? shortHairSpan(source, points) : undefined,
+    shortHair: fitted && level === 1 ? shortHairSpan(source, points) : undefined,
     seamPins: fitted
       ? (garmentSeams.get(source) ?? exposedCalves(source, points, target))
       : undefined,
@@ -1118,7 +1133,11 @@ export const prepareHumanoidSilhouette = async (
       permanentIndices.has(mesh.geometry)
     )
       return;
-    add(mesh.geometry, level, mesh.name === "Hair" ? hairVariants : variants);
+    add(
+      mesh.geometry,
+      garmentLevel(mesh.geometry, level),
+      mesh.name === "Hair" ? hairVariants : variants,
+    );
   });
   if (!inputs.length) return;
   const cuts = await prepareCharacterIndices(inputs, signal);
