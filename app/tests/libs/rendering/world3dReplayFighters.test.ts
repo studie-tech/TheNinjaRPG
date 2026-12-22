@@ -13,6 +13,7 @@ import {
   supportsBladeDuel,
 } from "@/libs/rendering/world3d/fittedCombatLoader";
 import {
+  completedReplayFighters,
   equippedJabGuard,
   keepsStarLoadout,
   liveCreatureBladePlan,
@@ -1206,6 +1207,43 @@ const bladeDuel = () => {
     });
   return { guard, wield };
 };
+
+it("replans a blade duel on each frame when a temporary summon prevents a fixed guard", () => {
+  const { guard, wield } = bladeDuel();
+  const pet = makeBattleUser("pet", {
+    isSummon: true,
+    isAi: true,
+    direction: "right",
+    controllerId: guard.userId,
+    longitude: 3,
+    latitude: 0,
+  });
+  for (const weapon of ["dagger", "sword"]) {
+    const slash = wield(weapon);
+    const ready = { ...slash, spriteAction: undefined };
+    const cut = { ...slash, spriteAction: { ...cue("slash"), id: "return" } };
+    const opening = frame(ready, guard);
+    const early = frame(slash, guard);
+    const call = frame(slash, guard, pet);
+    const end = frame(cut, guard);
+    const battle = [opening, early, call, end];
+    expect(replayFighterActions(battle).has(slash.userId)).toBe(false);
+    expect(completedReplayFighters(battle)).toBeUndefined();
+    expect(
+      completedReplayFighters([opening, early, call, frame(guard, cut)]),
+    ).toBeUndefined();
+    for (const frames of [
+      [opening, early, end],
+      [opening, early, call, early],
+      [opening, early, frame(slash, guard, { ...pet, isSummon: false }), end],
+      [opening, early, call, { ...end, id: "different" }],
+      [...battle, frame(cut, { ...guard, hidden: true })],
+      [...battle, frame(cut, { ...guard, spriteAppearance: appearance })],
+      [...battle, frame(cut, guard, guard)],
+    ])
+      expect(completedReplayFighters(frames)).toEqual(replayFighterActions(frames));
+  }
+});
 
 it("keeps the single right katana strapped through a first incoming blade hit", () => {
   const { guard, wield } = bladeDuel();

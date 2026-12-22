@@ -333,7 +333,7 @@ export const BattleReplayPlayer = ({
                 <ReplayField
                   key={battleId}
                   completedFrames={complete ? frames : undefined}
-                  recordedPrevious={complete ? undefined : frames[position - 1]}
+                  recordedPrevious={frames[position - 1]}
                   entries={entries}
                   seek={seek}
                   battle={desiredBattle}
