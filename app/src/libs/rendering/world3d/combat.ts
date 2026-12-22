@@ -860,14 +860,14 @@ export const createWorldCombatScene = async (options: CombatSceneOptions) => {
       return nextRate;
     };
     let rate = Number(game.detail.frameRate),
-      nextAt = -Infinity;
+      presentedAt = -Infinity;
     const tick = (now: number) => {
       if (disposed || !game.isActive() || capturing) {
         unsubscribeFrame?.();
         unsubscribeFrame = undefined;
         return;
       }
-      if (now < nextAt) return;
+      if (now - presentedAt < renderingFrames.minimumInterval(rate)) return;
       const elapsedMs = Math.max(0, now - (lastAt || now));
       lastAt = now;
       lastFrameAt = performance.now();
@@ -878,7 +878,7 @@ export const createWorldCombatScene = async (options: CombatSceneOptions) => {
         options.onError(error);
         return;
       }
-      nextAt = now + renderingFrames.minimumInterval(rate || STILL_FRAME_RATE);
+      presentedAt = now;
       if (!rate) {
         unsubscribeFrame?.();
         unsubscribeFrame = undefined;
@@ -890,15 +890,10 @@ export const createWorldCombatScene = async (options: CombatSceneOptions) => {
         unsubscribeFrame = undefined;
         return;
       }
-      // Input and artwork may arrive on every refresh. Wake a slow scene at
-      // gameplay speed while preserving the frame budget during camera movement.
-      if (unsubscribeFrame) {
-        nextAt = Math.min(
-          nextAt,
-          lastAt + renderingFrames.minimumInterval(Number(game.detail.frameRate)),
-        );
-      } else {
-        nextAt = -Infinity;
+      // Paused replays unsubscribe after each draw. Keep the last presentation
+      // time across wakes so continuous input still respects the frame budget.
+      rate = Number(game.detail.frameRate);
+      if (!unsubscribeFrame) {
         lastAt = performance.now();
         unsubscribeFrame = renderingFrames.subscribe(tick);
       }
