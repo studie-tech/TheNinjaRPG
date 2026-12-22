@@ -18,6 +18,7 @@ import {
   reduceCharacterIndices,
   type SilhouetteInput,
 } from "@/libs/rendering/world3d/characterIndices";
+import { packedFloats } from "@/libs/rendering/world3d/modelGeometry";
 import type { CharacterModelDetail } from "@/validators/characterModel";
 
 type Level = 0 | 1 | 2 | 3;
@@ -1224,25 +1225,4 @@ const simplify = (
     }
   }
   return storeView(source, level, cache, cut);
-};
-
-// Reuse contiguous floats directly. Quantized or interleaved streams need decoding.
-const packedFloats = (
-  source: BufferAttribute | InterleavedBufferAttribute,
-  size: 2 | 3,
-) => {
-  if (
-    source instanceof BufferAttribute &&
-    source.array instanceof Float32Array &&
-    !source.normalized &&
-    source.itemSize === size
-  )
-    return source.array;
-  const values = new Float32Array(source.count * size);
-  for (let i = 0; i < source.count; i++) {
-    values[size * i] = source.getX(i);
-    values[size * i + 1] = source.getY(i);
-    if (size === 3) values[size * i + 2] = source.getZ(i);
-  }
-  return values;
 };
