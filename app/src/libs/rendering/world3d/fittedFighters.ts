@@ -1284,15 +1284,15 @@ const clearsDownwardCut = ({ body, layers }: SpriteAppearance, blade: PrimaryBla
   // leading knee. A rigid leg guard occupies that space.
   const longBlade = body === "male" && (blade === "katana" || blade === "sword");
   const lowSwing = body === "male" && (blade === "trident" || blade === "flail");
+  const turnsAtKnee =
+    body === "male" && (blade === "fan" || blade === "paired-daggers");
   const clearsHelmet =
-    longBlade ||
-    lowSwing ||
-    (body === "male" && (blade === "saber" || blade === "fan"));
+    longBlade || lowSwing || turnsAtKnee || (body === "male" && blade === "saber");
   const legs = layers.find(({ slot }) => slot === "LEGS");
   // The belt knife catches the folded panel as the hip turns.
   const tuck =
     (longBlade ||
-      (body === "male" && blade === "fan") ||
+      turnsAtKnee ||
       (lowSwing &&
         !layers.some(
           ({ slot, profile }) => slot === "THROWN" && profile === "dagger",

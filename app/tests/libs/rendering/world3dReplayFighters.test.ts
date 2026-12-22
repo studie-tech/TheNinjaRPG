@@ -6281,6 +6281,10 @@ it("clears horned headgear on downward cuts unless the counter meets it", () => 
   expect(check("male", fox, "helmet-horned", "flail")?.downward).toBe(true);
   expect(check("male", fox, "helmet-horned", "saber")?.downward).toBe(true);
   expect(check("male", fox, "hood-horned", "saber")).toBeUndefined();
+  const ferret = { ...rockGolem(), avatar: lowBladeTargets["rust-ferret"] };
+  expect(check("male", ferret, "helmet-horned", "paired-daggers")?.downward).toBe(true);
+  expect(check("male", ferret, "hood-horned", "paired-daggers")).toBeUndefined();
+  expect(check("male", fox, "helmet-horned", "paired-daggers")).toBeUndefined();
   expect(check("male", hound)?.downward).toBe(true);
   expect(check("female", hound)).toBeUndefined();
   expect(check("male", hound, "hood-horned")?.downward).toBe(true);
@@ -6325,8 +6329,7 @@ it.each([
   expect(check("helmet-horned")).toBeUndefined();
 });
 
-it("presses split panels flat over trousers during long blade cuts", () => {
-  const guard = titanboa();
+it("presses split panels flat over trousers during downward cuts", () => {
   const check = (
     body: "male" | "female",
     blade: string,
@@ -6334,6 +6337,10 @@ it("presses split panels flat over trousers during long blade cuts", () => {
     knife = false,
   ) => {
     const user = bladeDuel().wield(blade);
+    const guard =
+      blade === "paired-daggers"
+        ? { ...rockGolem(), avatar: lowBladeTargets["rust-ferret"] }
+        : titanboa();
     const striker = {
       ...user,
       spriteAppearance: {
@@ -6360,6 +6367,8 @@ it("presses split panels flat over trousers during long blade cuts", () => {
   expect(check("male", "trident", "pants")?.downward).toBe(true);
   expect(check("male", "trident", "pants", true)).toBeUndefined();
   expect(check("male", "trident", "legarmour")).toBeUndefined();
+  expect(check("male", "paired-daggers", "pants")?.downward).toBe(true);
+  expect(check("male", "paired-daggers", "legarmour")).toBeUndefined();
   expect(check("male", "katana", "pants")?.downward).toBe(true);
   expect(check("male", "katana", "legarmour")).toBeUndefined();
   expect(check("male", "sword", "pants")?.downward).toBe(true);

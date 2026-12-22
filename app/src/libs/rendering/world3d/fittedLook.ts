@@ -420,7 +420,8 @@ const loadFittedLook = async (
     const braceHelmet =
       downward &&
       body === "male" &&
-      (drawn?.profile === "fan" ||
+      (drawn?.profile === "paired-daggers" ||
+        drawn?.profile === "fan" ||
         drawn?.profile === "trident" ||
         drawn?.profile === "flail" ||
         drawn?.profile === "saber");
@@ -890,24 +891,41 @@ const loadFittedLook = async (
         item.mesh.translateX((slide - pivot) / combatHeight);
         // Turn the straight tip away from the horns at the top of a cast
         // and past the folding panel as the cut comes down.
-        if (body === "male" && drawn.profile === "sword") {
+        if (
+          body === "male" &&
+          (drawn.profile === "sword" || drawn.profile === "paired-daggers")
+        ) {
           const horns = attachments?.some((part) => part.profile === "helmet-horned");
           const pleats = slots.includes("skirt");
           if (horns || pleats) {
+            const pair = drawn.profile === "paired-daggers";
+            const hold = pair ? item.mesh.position.clone() : undefined;
             const rest = item.mesh.quaternion.clone();
             item.animate = (phase, motion) => {
               item.mesh.quaternion.copy(rest);
-              const angle =
-                horns && motion === "spellcast"
-                  ? 14 *
-                    MathUtils.smoothstep(phase, 0.19, 0.26) *
-                    (1 - MathUtils.smoothstep(phase, 0.32, 0.4))
-                  : pleats && motion === "slash"
-                    ? 8 *
-                      MathUtils.smoothstep(phase, 0.56, 0.63) *
-                      (1 - MathUtils.smoothstep(phase, 0.7, 0.8))
-                    : 0;
-              if (angle) item.mesh.rotateZ(MathUtils.degToRad(angle));
+              if (hold) item.mesh.position.copy(hold);
+              const casting = horns && motion === "spellcast";
+              const weight = casting
+                ? MathUtils.smoothstep(phase, 0.19, 0.26) *
+                  (1 - MathUtils.smoothstep(phase, 0.32, 0.4))
+                : pleats && motion === "slash"
+                  ? MathUtils.smoothstep(
+                      phase,
+                      pair ? 0.49 : 0.56,
+                      pair ? 0.61 : 0.63,
+                    ) *
+                    (1 - MathUtils.smoothstep(phase, 0.7, 0.8))
+                  : 0;
+              if (!weight) return;
+              if (pair) {
+                // Rock the knife about the handle to keep the edge clear of
+                // the fingers as it turns past the horn and folded panel.
+                const palm = -0.046;
+                item.mesh.translateX(palm);
+                item.mesh.rotateZ(MathUtils.degToRad(-7 * weight));
+                item.mesh.rotateY(MathUtils.degToRad((casting ? 14 : -14) * weight));
+                item.mesh.translateX(-palm);
+              } else item.mesh.rotateZ(MathUtils.degToRad((casting ? 14 : 8) * weight));
             };
           }
         }
@@ -2098,6 +2116,7 @@ export const createFittedLook = async (
         ? visible.grip === "fan" ||
           visible.grip === "katana" ||
           visible.grip === "sword" ||
+          visible.grip === "paired-daggers" ||
           visible.grip === "trident" ||
           visible.grip === "flail"
         : visible.grip === "saber" || visible.grip === "flail")
