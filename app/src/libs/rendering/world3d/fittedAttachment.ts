@@ -52,6 +52,7 @@ type Blade = (
     }
   | { profile: "dagger"; socket: "WaistStow" }
 ) & {
+  thrown?: boolean;
   color: string;
   secondary?: string;
   grip?: string;
@@ -780,7 +781,7 @@ export const wornFittedAttachments = (
       // Reserve the projectile before assigning duplicate blades to free scabbards.
       if (beltDagger && layer.slot === "THROWN" && profile === "dagger")
         chosen.set("THROWN", { ...blade, profile, socket: "Hips" });
-      else if (layer.slot === "THROWN") spare = blade;
+      else if (layer.slot === "THROWN") spare = { ...blade, thrown: true };
       else chosen.set(blade.socket, blade);
     } else if (isBeard(profile))
       chosen.set("beard", { profile, color: layer.color, socket: "Head" });

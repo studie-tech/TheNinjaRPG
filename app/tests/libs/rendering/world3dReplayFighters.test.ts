@@ -212,6 +212,13 @@ it.each(["shuriken", "weapon-c8b41947d7"] as const)(
     const plan = replayFighterActions([ready, spent, spent, end]).get(caster.userId);
     expect(plan?.cues).toEqual(new Set(["throw", "block"]));
     expect(plan?.star?.appearance).toBe(armed);
+    if (profile === "shuriken")
+      expect(
+        replayFighterActions([
+          ready,
+          frame({ ...caster, spriteAction: cue("spellcast") }),
+        ]).size,
+      ).toBe(0);
     for (const frames of [
       [ready, end],
       [ready, spent, ready],
@@ -4633,6 +4640,45 @@ it("supports the forearm mirror through sword blocks and both blade falls", () =
     }
   }
 });
+
+it.each(["dagger", "weapon-c8b41947d7"] as const)(
+  "spends the last %s on a cast between cuts without changing the blade grip",
+  (profile) => {
+    const { guard, wield } = bladeDuel();
+    const cut = wield(profile === "dagger" ? "katana" : "sword");
+    const empty: SpriteAppearance = {
+      ...cut.spriteAppearance!,
+      layers: [
+        ...cut.spriteAppearance!.layers,
+        ...(profile === "dagger"
+          ? [{ slot: "HAND_2", profile: "trident", mirror: true, color: "silver" }]
+          : []),
+      ],
+    };
+    const loaded: SpriteAppearance = {
+      ...empty,
+      layers: [...empty.layers, { slot: "THROWN", profile, color: "gray" }],
+    };
+    const attack = { ...cut, spriteAppearance: loaded };
+    const cast = { ...cut, spriteAppearance: empty, spriteAction: cue("spellcast") };
+    const next = {
+      ...cut,
+      spriteAppearance: empty,
+      spriteAction: { ...cue("slash"), id: "again" },
+    };
+    const first = frame(attack, guard);
+    const plan = liveFighterActions(attack, first.usersState);
+    expect(plan?.star?.appearance).toBe(loaded);
+    expect(keepsStarLoadout(cast, true, false, "slash", plan?.star)).toBe(true);
+    expect(keepsStarLoadout(next, true, false, "slash", plan?.star)).toBe(false);
+    const frames = [first, frame(cast, guard), frame(next, guard)];
+    const replay = replayFighterActions(frames).get(cut.userId);
+    expect(replay?.star).toEqual(plan?.star);
+    expect(replay?.bladeTargets?.get(guard.userId)).toBe("fitted");
+    expect(replay?.cues.has("throw")).toBe(false);
+    expect(replayFighterActions([...frames, first]).has(cut.userId)).toBe(false);
+  },
+);
 
 it("tracks the held and stowed grip across a block, a spent throw and a replay seek", () => {
   const { guard, wield } = bladeDuel();
