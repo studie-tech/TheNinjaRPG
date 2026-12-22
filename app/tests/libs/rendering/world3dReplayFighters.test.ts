@@ -6411,6 +6411,7 @@ it.each([
   ["female", "paired-daggers", "rust-ferret", 75],
   ["female", "paired-daggers", "dune-camel", 70],
   ["female", "paired-daggers", "jelly-chakra-beast", 70],
+  ["female", "paired-daggers", "shrine-guardian", 74],
   ["female", "paired-daggers", "moonprowler", 73],
   ["male", "paired-daggers", "warped-taka", 70],
   ["male", "saber", "rust-ferret", 77],
@@ -6449,6 +6450,11 @@ it.each([
     const live = liveCreatureBladePlan(ready, opening.usersState);
     const cut = live?.bladeTargets?.get(target.userId);
     expect(cut).toMatchObject({ downward: true, frame: tick });
+    if (weapon === "paired-daggers" && profile === "shrine-guardian")
+      expect(cut).toMatchObject({
+        lowGrip: { reverseOffhand: true },
+        counter: { closeStep: true, turn: -33 },
+      });
     if (profile === "moonprowler" || profile === "warped-taka")
       expect(cut).toMatchObject({ lowGrip: { reverseOffhand: true } });
     if (profile === "jellyfish")
@@ -6749,6 +6755,10 @@ it.each([
   ["fan", "sandstalker", 87, "female"],
   ["fan", "sandstalker", 85, "male"],
   ["paired-daggers", "titanboa", 71, "female"],
+  ["paired-daggers", "isonade", 80, "female"],
+  ["paired-daggers", "isonade", 78, "male"],
+  ["paired-daggers", "sandstalker", 76, "female"],
+  ["paired-daggers", "sandstalker", 78, "male"],
   ["paired-daggers", "uramaru", 71, "male"],
   ["sickle", "titanboa", 71, "female"],
   ["sickle", "uramaru", 72, "female"],
@@ -6783,6 +6793,10 @@ it.each([
       lowGrip: true,
       frame: tick,
       ...(blade === "club" ? { approachPower: 4.2 } : {}),
+      ...(blade === "paired-daggers" &&
+      (profile === "isonade" || profile === "sandstalker")
+        ? { lean: 0.39 }
+        : {}),
       ...(blade === "sickle" && profile === "sandstalker"
         ? { lean: 0.3, toeReach: body === "male" ? 0.705 : 0.602 }
         : {}),
