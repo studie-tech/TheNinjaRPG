@@ -193,7 +193,7 @@ export const EditContent = <
     showPickerAssets,
   );
   const pickerAssets = useMemo(
-    () => (assetPageData?.data ?? []).filter((a) => !a.hidden),
+    () => (assetPageData?.data.assets ?? []).filter((a) => !a.hidden),
     [assetPageData],
   );
   const pickerTags =
