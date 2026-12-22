@@ -17,7 +17,7 @@ import {
   protectedProcedure,
 } from "@/server/api/trpc";
 import { offsetPage } from "@/server/utils/pagination";
-import { canReviewLinkPromotions } from "@/utils/permissions";
+import { canReviewLinkPromotions, getContentRole } from "@/utils/permissions";
 import {
   linkPromotionReviewSchema,
   linkPromotionSchema,
@@ -38,7 +38,7 @@ export const linkPromotionRouter = createTRPCRouter({
       const { skip, cursorAfter } = offsetPage(input);
       const results = await listLinkPromotionForGetLinkPromotions(
         ctx.drizzle,
-        user,
+        { role: getContentRole(user) },
         { userId: ctx.userId, limit: input.limit },
         skip,
       );

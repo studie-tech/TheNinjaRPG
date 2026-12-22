@@ -415,7 +415,10 @@ const RyoShop: React.FC<{ userData: NonNullable<UserWithRelations> }> = ({
     .map((offer) => {
       const hasRyo = userData.money >= offer.requestedRyo;
       const owner = offer.creatorUserId === userData.userId;
-      const isOwner = isSiteOwnerAccount(userData);
+      const isOwner = isSiteOwnerAccount({
+        username: userData.username,
+        role: getContentRole(userData),
+      });
       const canDelist = now >= getRyoOfferUnfreezeDate(offer.createdAt);
       const isAboveCap = isRyoOfferAboveCap(offer.requestedRyo);
       const daysLeft = getRyoOfferDaysLeft(offer.createdAt, now);

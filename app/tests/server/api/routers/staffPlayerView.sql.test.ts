@@ -13,6 +13,7 @@ import {
   forumThread,
   item,
   jutsu,
+  linkPromotion,
   quest,
   questHistory,
   userData,
@@ -23,7 +24,9 @@ import { getForumContext } from "@/libs/forum";
 import { anbuRouter } from "@/server/api/routers/anbu";
 import { auctionRouter } from "@/server/api/routers/auction";
 import { bountyRouter } from "@/server/api/routers/bounty";
+import { linkPromotionRouter } from "@/server/api/routers/linkpromotion";
 import { logsRouter } from "@/server/api/routers/logs";
+import { profileRouter } from "@/server/api/routers/profile";
 import { questsRouter } from "@/server/api/routers/quests";
 import { villageMissionRouter } from "@/server/api/routers/villageMission";
 import {
@@ -66,6 +69,7 @@ describeWithDatabase("staff playing as a regular player", () => {
       forumThread,
       item,
       jutsu,
+      linkPromotion,
       quest,
       questHistory,
       userData,
@@ -261,6 +265,40 @@ describeWithDatabase("staff playing as a regular player", () => {
       { canManage: false, read: visible, moderate: ["help"] },
       { canManage: true, read: all, moderate: all },
     ]);
+  });
+
+  it("keeps private PvP records private without touching what staff edit", async () => {
+    await insertUsers([
+      { userId: "private", username: "Private", showPvpRecord: false, pvpWins: 7 },
+    ]);
+    await insertUserItems([{ id: "carried", itemId: "kunai", userId: "private" }]);
+    await insertItems([{ id: "kunai", name: "Kunai" }]);
+    const profiles = await readAll(async (userId) =>
+      (await callerFor(profileRouter, userId)).getPublicUser({ userId: "private" }),
+    );
+    expect(profiles.map((profile) => profile?.pvpWins)).toEqual([null, null, 7]);
+    // The staff edit form submits this list, so an empty one would remove the items.
+    expect(profiles.map((profile) => profile?.items.length)).toEqual([0, 1, 1]);
+  });
+
+  it("lists only their own link promotions", async () => {
+    await (await getTestDatabase()).insert(linkPromotion).values({
+      id: "promotion",
+      userId: "seller",
+      url: "https://example.com/post",
+      points: 0,
+      reviewed: false,
+    } as never);
+    const promotions = await readAll(async (userId) =>
+      (
+        await (
+          await callerFor(linkPromotionRouter, userId)
+        ).getLinkPromotions({
+          limit: 10,
+        })
+      ).data.map((row) => row.id),
+    );
+    expect(promotions).toEqual([[], [], ["promotion"]]);
   });
 
   it("lets only staff using their role abandon a starter chapter", async () => {

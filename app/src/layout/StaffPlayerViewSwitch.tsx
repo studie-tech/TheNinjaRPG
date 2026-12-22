@@ -53,7 +53,8 @@ export const StaffPlayerViewSwitch = () => {
       <p className="text-muted-foreground text-sm">
         Staff buttons and unreleased content stay out of your game while this is on,
         including moderation tools on profiles, in chat and in the forum. The manual,
-        reports and support pages keep working, and you keep your perks.
+        reports and support pages keep working for released content, and you keep your
+        perks.
       </p>
     </div>
   );

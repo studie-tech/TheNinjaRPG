@@ -32,6 +32,7 @@ import {
 } from "@/drizzle/constants";
 import type { UserReport } from "@/drizzle/schema";
 import { useReportCacheUpdate } from "@/hooks/useReportCacheUpdate";
+import { useStaffRole } from "@/hooks/useStaffRole";
 import { CommentOnReport } from "@/layout/Comment";
 import Confirm from "@/layout/Confirm";
 import ContentBox from "@/layout/ContentBox";
@@ -81,6 +82,7 @@ const DisplayUserReport: React.FC<UserReportProps> = (props) => {
   const report = props.report;
 
   const { data: userData, timeDiff } = useRequiredUserData();
+  const staffRole = useStaffRole();
 
   const { data: comments } = api.comments.getReportComments.useInfiniteQuery(
     { id: report.id, limit: 100 },
@@ -211,7 +213,10 @@ const DisplayUserReport: React.FC<UserReportProps> = (props) => {
                 <hr />
               </div>
             )}
-            <ParsedReportJson report={report} viewer={userData} />
+            <ParsedReportJson
+              report={report}
+              viewer={{ ...userData, role: staffRole ?? userData.role }}
+            />
             {props.assessmentRefresh &&
               canSeeIps(userData.role) &&
               userData.userId !== report.reportedUserId && (

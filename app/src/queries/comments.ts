@@ -23,7 +23,6 @@ import {
   type SupportTicketStatus,
   type UserRole,
 } from "@/drizzle/constants";
-import type { UserData } from "@/drizzle/schema";
 import {
   conversation,
   conversationComment,
@@ -39,11 +38,7 @@ import {
 import { userCardColumns } from "@/queries/userColumns";
 import type { DrizzleClient } from "@/server/db";
 import { displayTitleSql } from "@/server/utils/titleDisplay";
-import {
-  canModerateRoles,
-  canSeeSecretData,
-  getContentRole,
-} from "@/utils/permissions";
+import { canModerateRoles, canSeeSecretData } from "@/utils/permissions";
 import sanitize from "@/utils/sanitize";
 import type { ChallengeMatch } from "@/validators/comments";
 
@@ -347,7 +342,9 @@ const conversationCommentColumns = (poster: typeof posterUser | typeof userData)
 /** Build the `conversationComment` selection for `getConversationComments`, using the configured predicates. */
 export const selectConversationCommentForGetConversationComments = (
   client: Pick<DrizzleClient, "select">,
-  user: Pick<UserData, "role" | "playsAsPlayer">,
+  user: {
+    role: UserRole;
+  },
   ctx: { userId: string },
   whereConditions: undefined | SQL<unknown>,
   input: { limit: number },
@@ -362,9 +359,7 @@ export const selectConversationCommentForGetConversationComments = (
       and(
         eq(
           posterBlacklist.creatorUserId,
-          canSeeSecretData(getContentRole(user))
-            ? "neverfound"
-            : conversationComment.userId,
+          canSeeSecretData(user.role) ? "neverfound" : conversationComment.userId,
         ),
         eq(posterBlacklist.targetUserId, ctx.userId),
       ),
@@ -552,6 +547,7 @@ export const findUserDataForCreateConversationComment = (
       userId: true,
       username: true,
       role: true,
+      playsAsPlayer: true,
       isBanned: true,
       isSilenced: true,
       level: true,
