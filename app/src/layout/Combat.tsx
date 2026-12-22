@@ -382,14 +382,14 @@ const Combat: React.FC<CombatProps> = (props) => {
     void preloadAudioBuffers(urls);
   }, [battleState.battle?.id, battleState.battle?.version, gameAssets]);
 
-  // Settlement marks the winner as having left before the final strike lands.
+  // Settlement marks the player as having left before the final strike lands.
   // Only the field replays that strike with the participants still in place.
   const fieldBattle = useMemo(
     () =>
-      battleState.battle && settledResult?.outcome === "Won"
+      battleState.battle && settledResult && settledResult.outcome !== "Fled"
         ? replayFieldBattle(battleState.battle)
         : battleState.battle,
-    [battleState.battle, settledResult?.outcome],
+    [battleState.battle, settledResult],
   );
   // Scene callbacks and its snapshot follow each committed render through these refs.
   const sceneSnapshot = useRef<CombatSceneSnapshot | null>(null);

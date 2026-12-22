@@ -1433,55 +1433,71 @@ describe("battlefield details", () => {
   };
   const opponent = { tileKey: "3,2", userId: "opponent", position: { x: 40, y: 40 } };
 
-  it("keeps the winner standing during the final hit without reopening the battle", async () => {
-    const refresh = vi.fn();
-    const scene = startScene({ refresh });
-    const battle = makeBattle();
-    const selectedAction = makeCombatAction({
-      id: "basicAttack",
-      name: "Basic Attack",
-    });
-    const { rerender } = mount({ battle, result: null, isPending: false });
-    rerender({ battle, result: null, isPending: false }, selectedAction);
-    await act(async () => {
-      await scene.factory()?.(
-        document.createElement("div"),
-        new AbortController().signal,
-        () => {},
+  it.each([
+    { outcome: "Won", player: 50, rival: 0 },
+    { outcome: "Lost", player: 0, rival: 50 },
+    { outcome: "Draw", player: 0, rival: 0 },
+    { outcome: "Fled", player: 50, rival: 50 },
+  ] as const)(
+    "keeps the final hit on the field unless the player fled ($outcome)",
+    async ({ outcome, player, rival }) => {
+      const refresh = vi.fn();
+      const scene = startScene({ refresh });
+      const battle = makeBattle();
+      const selectedAction = makeCombatAction({
+        id: "basicAttack",
+        name: "Basic Attack",
+      });
+      const { rerender } = mount({ battle, result: null, isPending: false });
+      rerender({ battle, result: null, isPending: false }, selectedAction);
+      await act(async () => {
+        await scene.factory()?.(
+          document.createElement("div"),
+          new AbortController().signal,
+          () => {},
+        );
+      });
+      const snapshot = () => scene.options()?.getSnapshot();
+      expect(snapshot()?.battle).toBe(battle);
+      expect(snapshot()?.action).toBe(selectedAction);
+      expect(snapshot()?.settled).toBe(false);
+      refresh.mockClear();
+      const settled = {
+        ...battle,
+        version: battle.version + 1,
+        usersState: battle.usersState.map((user) => ({
+          ...user,
+          leftBattle: user.userId === "player",
+          curHealth: user.userId === "player" ? player : rival,
+          fledBattle: user.userId === "player" && outcome === "Fled",
+        })),
+      };
+      rerender(
+        {
+          battle: settled,
+          result: result({ outcome, curHealth: player }),
+          isPending: false,
+        },
+        selectedAction,
       );
-    });
-    const snapshot = () => scene.options()?.getSnapshot();
-    expect(snapshot()?.battle).toBe(battle);
-    expect(snapshot()?.action).toBe(selectedAction);
-    expect(snapshot()?.settled).toBe(false);
-    refresh.mockClear();
-    const settled = {
-      ...battle,
-      version: battle.version + 1,
-      usersState: battle.usersState.map((user) => ({
-        ...user,
-        leftBattle: user.userId === "player",
-        curHealth: user.userId === "player" ? 50 : 0,
-      })),
-    };
-    rerender({ battle: settled, result: result(), isPending: false }, selectedAction);
-    expect(snapshot()?.settled).toBe(true);
-    expect(snapshot()?.action).toBeUndefined();
-    expect(refresh).toHaveBeenCalled();
-    expect(
-      snapshot()?.battle.usersState.find((user) => user.userId === "player"),
-    ).toMatchObject({
-      leftBattle: false,
-      curHealth: 50,
-    });
-    expect(
-      snapshot()?.battle.usersState.find((user) => user.userId === "opponent")
-        ?.curHealth,
-    ).toBe(0);
-    expect(
-      settled.usersState.find((user) => user.userId === "player")?.leftBattle,
-    ).toBe(true);
-  });
+      expect(snapshot()?.settled).toBe(true);
+      expect(snapshot()?.action).toBeUndefined();
+      expect(refresh).toHaveBeenCalled();
+      expect(
+        snapshot()?.battle.usersState.find((user) => user.userId === "player"),
+      ).toMatchObject({
+        leftBattle: outcome === "Fled",
+        curHealth: player,
+      });
+      expect(
+        snapshot()?.battle.usersState.find((user) => user.userId === "opponent")
+          ?.curHealth,
+      ).toBe(rival);
+      expect(
+        settled.usersState.find((user) => user.userId === "player")?.leftBattle,
+      ).toBe(true);
+    },
+  );
 
   it.each(["player", "minion"])(
     "keeps inspection when a controlled opponent heals the session ally %s",
