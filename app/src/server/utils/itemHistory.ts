@@ -1,7 +1,7 @@
 import * as Sentry from "@sentry/nextjs";
 import { nanoid } from "nanoid";
 import type { Item, ItemHistory, UserItem } from "@/drizzle/schema";
-import { insertItemHistory } from "@/queries/itemHistory";
+import { insertItemHistory, insertStandaloneItemHistory } from "@/queries/itemHistory";
 import type { DrizzleClient } from "@/server/db";
 import { retryOnDeadlock } from "@/server/utils/mysqlErrors";
 import { clampActionLogText } from "@/utils/actionLog";
@@ -29,7 +29,7 @@ export const recordItemHistory = async (
     if (inTransaction) await insertItemHistory(client, rows);
     else {
       try {
-        await retryOnDeadlock(async () => insertItemHistory(client, rows));
+        await retryOnDeadlock(async () => insertStandaloneItemHistory(client, rows));
       } catch (error) {
         Sentry.captureException(error, { tags: { operation: "recordItemHistory" } });
       }
