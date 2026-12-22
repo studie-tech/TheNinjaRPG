@@ -95,13 +95,13 @@ it("keeps a tapped character selected across the gap to its actions", () => {
   const { result, rerender } = renderHook(useTravelCharacterSelection, {
     initialProps: 1,
   });
-  const { onHover, select } = result.current;
+  const { onHover, selectActor } = result.current;
   act(() => onHover("user:other", "mouse"));
   expect(result.current.key).toBe("user:other");
   act(() => onHover(null, "mouse"));
   expect(result.current.key).toBeUndefined();
 
-  act(() => select("user:other"));
+  act(() => selectActor("user:other"));
   act(() => onHover("user:other", "mouse"));
   act(() => onHover(null, "mouse"));
   expect(result.current.key).toBe("user:other");
@@ -110,12 +110,12 @@ it("keeps a tapped character selected across the gap to its actions", () => {
   act(() => onHover(null, "mouse"));
   expect(result.current.key).toBeUndefined();
 
-  act(() => select("user:other"));
+  act(() => selectActor("user:other"));
   act(() => onHover(null, null));
   expect(result.current.key).toBe("user:other");
-  act(() => select(null));
+  act(() => selectActor(null));
   expect(result.current.key).toBeUndefined();
-  act(() => select("user:other"));
+  act(() => selectActor("user:other"));
   rerender(2);
   expect(result.current.key).toBeUndefined();
 });
