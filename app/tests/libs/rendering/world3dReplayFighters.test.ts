@@ -6154,6 +6154,8 @@ it("draws for a finishing cut and stows for a free-hand block against a low guar
 });
 
 const lowBladeTargets = {
+  "sabaku-no-yurei":
+    "https://ui0arpl8sm.ufs.sh/f/ai-sprite-20261018-adfgg3B6xMCtw5mf2FTxA-main-3de71b7d6efb.webp",
   "iron-resonator": "https://ui0arpl8sm.ufs.sh/f/content-uA3WLXrH9hNbHAnNkLD6Q.webp",
   "ashen-wisp": "https://ui0arpl8sm.ufs.sh/f/fzjKW_Cmyx1Jg4StJYuoe.png",
   "the-silence": "https://ui0arpl8sm.ufs.sh/f/che_pl5-gAh1TVUwE3g7w.webp",
@@ -6370,6 +6372,7 @@ it.each([
   ["female", "sickle", "glasshade", 69],
   ["male", "sickle", "spintret", 75],
   ["female", "sickle", "spintret", 74],
+  ["female", "sickle", "sabaku-no-yurei", 72],
   ["male", "whip", "spintret", 68],
   ["female", "whip", "spintret", 68],
 ] as const)(
@@ -6390,7 +6393,10 @@ it.each([
       expect(cut).toMatchObject({ lowGrip: "reverse-offhand" });
     if (profile === "the-silence" || profile === "sayo")
       expect(cut).toMatchObject({ lowGrip: true, lean: 0.1 });
-    if (weapon === "sickle" && profile === "spintret")
+    if (
+      weapon === "sickle" &&
+      (profile === "spintret" || profile === "sabaku-no-yurei")
+    )
       expect(cut).toMatchObject({ lowGrip: true });
     const replay = replayFighterActions([opening, frame(striker, target)]);
     expect(replay.get(striker.userId)?.bladeTargets?.get(target.userId)).toEqual(cut);
@@ -6682,6 +6688,7 @@ it.each([
   ["fan", "sandstalker", 85, "male"],
   ["paired-daggers", "titanboa", 71, "female"],
   ["paired-daggers", "uramaru", 71, "male"],
+  ["sickle", "titanboa", 71, "female"],
   ["sickle", "uramaru", 72, "female"],
   ["sickle", "uramaru", 71, "male"],
   ["sickle", "sandstalker", 93, "female"],
