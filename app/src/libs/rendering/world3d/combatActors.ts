@@ -389,17 +389,39 @@ const punchDepth = (
         guardLook.layers.some(
           ({ slot, profile }) =>
             slot === "HAND_1" &&
-            (profile === "axe" || profile === "club" || profile === "flail"),
+            (profile === "axe" ||
+              profile === "club" ||
+              profile === "flail" ||
+              profile === "sickle" ||
+              profile === "whip"),
         ) &&
         guardLook.layers.some(({ profile }) => profile === "weapon-f08fab6aa1");
+      const replyGrip =
+        jab && guardLook ? primaryBlade(guardLook, "battle") : undefined;
+      const linenJab =
+        guardLook &&
+        replyGrip === (guardLook.body === "female" ? "whip" : "paired-daggers") &&
+        attacker.user.spriteAppearance?.layers.some(
+          ({ profile }) => profile === "linen-wrappings",
+        );
+      const secondGrip =
+        replyGrip === "paired-daggers" &&
+        guardLook?.body === "male" &&
+        attacker.user.spriteAppearance?.layers.some(
+          ({ profile }) => profile === "echo-fan" || profile === "daybreak-crown",
+        );
       return {
-        distance,
+        distance: linenJab
+          ? distance - (guardLook?.body === "male" ? 0.009 : 0.005)
+          : distance,
         // Step across the line so the fist meets the raised guard before the forearm.
-        lateral: outsideMirror
-          ? 0.16
-          : jab || source.humanBody === "male"
-            ? 0.15
-            : undefined,
+        lateral: secondGrip
+          ? 0.17
+          : outsideMirror
+            ? 0.16
+            : jab || source.humanBody === "male"
+              ? 0.15
+              : undefined,
         front: 0,
         contact: 0,
         seconds: impact,
