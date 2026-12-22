@@ -386,6 +386,12 @@ export const useItemEditForm = (
           },
         ]),
   ];
+  if (canBeCrafted && !isMeal)
+    crafting.push({
+      id: "requiresRecipe",
+      label: "Requires learned recipe",
+      type: "boolean",
+    });
   if (canBeCrafted || isMeal) {
     if (!isMeal)
       crafting.push({
@@ -586,6 +592,7 @@ const FURNITURE_FORM_FIELDS = new Set<Path<ZodItemType>>([
   "canBeTraded",
   "auctionMinPrice",
   "auctionMaxPrice",
+  "requiresRecipe",
   "craftingExperience",
   "craftingOutputQuantity",
   "expireFromStoreAt",

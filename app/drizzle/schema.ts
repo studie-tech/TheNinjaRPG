@@ -2039,6 +2039,7 @@ export const item = mysqlTable(
     requiredSpeed: int("requiredSpeed"),
     requiredIntelligence: int("requiredIntelligence"),
     requiredWillpower: int("requiredWillpower"),
+    requiresRecipe: boolean("requiresRecipe").default(false).notNull(),
     canBeCrafted: boolean("canBeCrafted").default(false).notNull(),
     canBeImbued: boolean("canBeImbued").default(false).notNull(),
     canBeEnhanced: boolean("canBeEnhanced").default(false).notNull(),
@@ -2203,6 +2204,21 @@ export const itemVariantRelations = relations(itemVariant, ({ one }) => ({
     references: [item.id],
   }),
 }));
+
+export const userCraftingRecipe = mysqlTable(
+  "UserCraftingRecipe",
+  {
+    userId: varchar("userId", { length: 191 }).notNull(),
+    itemId: varchar("itemId", { length: 191 }).notNull(),
+    createdAt: datetime("createdAt", { mode: "date", fsp: 3 })
+      .default(sql`(CURRENT_TIMESTAMP(3))`)
+      .notNull(),
+  },
+  (t) => ({
+    pk: primaryKey({ columns: [t.userId, t.itemId] }),
+    itemIdx: index("UserCraftingRecipe_itemId_idx").on(t.itemId),
+  }),
+);
 
 export const userItemVariant = mysqlTable(
   "UserItemVariant",

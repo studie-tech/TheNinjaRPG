@@ -78,6 +78,7 @@ const NON_COMBAT_EFFECTS = new Set<string>([
   "noncombatconsumereward",
   "noncombatgainskill",
   "noncombatquest",
+  "unlockrecipe",
   "repair",
 ]);
 

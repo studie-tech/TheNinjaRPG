@@ -36,6 +36,7 @@ import {
   surveyResponse,
   towerDefenseClaimReceipt,
   towerDefenseRun,
+  userCraftingRecipe,
   userQuestAttempt,
   userSkill,
   userTowerDefenseUpgrade,
@@ -45,6 +46,7 @@ import {
 } from "@/drizzle/schema";
 import { getServerPusher, updateUserOnMap } from "@/libs/pusher";
 import { isBattleClaimId } from "@/libs/raids";
+import { deleteRowsForUser } from "@/queries/accountDeletion";
 import { incrementAnbuMemberCount } from "@/queries/anbu";
 import { fetchBadge } from "@/queries/badge";
 import { updateBalanceTurnOrderUserId } from "@/queries/balance";
@@ -70,6 +72,7 @@ import { fetchMasterySources } from "@/queries/skillTree";
 import {
   applyDevelopmentBackup,
   clearDevelopmentBackupTarget,
+  copyUserCraftingRecipes,
   deleteUserBadgeForRemoveUserBadge,
   deleteUserCookingJobs,
   deleteUserItems,
@@ -606,6 +609,7 @@ export const staffRouter = createTRPCRouter({
         deleteUserItems(ctx.drizzle, user.userId),
         deleteUserQueues(ctx.drizzle, user.userId),
         deleteUserCookingJobs(ctx.drizzle, user.userId),
+        deleteRowsForUser(ctx.drizzle, userCraftingRecipe, user.userId),
         deleteUserQuestHistory(ctx.drizzle, user.userId),
         deleteUserAttributes(ctx.drizzle, user.userId),
         deleteUserRankedRewards(ctx.drizzle, user.userId),
@@ -619,6 +623,7 @@ export const staffRouter = createTRPCRouter({
       ]);
       // Insert data
       await Promise.all([
+        copyUserCraftingRecipes(ctx.drizzle, input.userId, user.userId),
         ...(targetJutsus.length > 0
           ? [insertUserJutsuForCloneUserForDebug(ctx.drizzle, targetJutsus, ctx)]
           : []),
@@ -923,6 +928,7 @@ export const staffRouter = createTRPCRouter({
         updateUserCookingJobForUpdateUserId(ctx.drizzle, input),
         updateUserRaidBuffForUpdateUserId(ctx.drizzle, input),
         ...[
+          userCraftingRecipe,
           userSkill,
           farmPlot,
           farmExtraction,

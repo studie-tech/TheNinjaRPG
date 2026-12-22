@@ -7,6 +7,7 @@ import {
   quest,
   userCosmetic,
   userCosmeticSlot,
+  userCraftingRecipe,
   userData,
   userItem,
   userItemImbuement,
@@ -18,6 +19,7 @@ import {
 } from "@/queries/item";
 import { itemRouter, recordOwnedDeleteActionLogs } from "@/server/api/routers/item";
 import { logsRouter } from "@/server/api/routers/logs";
+import { UnlockRecipeTag } from "@/validators/combat";
 import {
   insertItems,
   insertQuests,
@@ -45,6 +47,7 @@ describeWithDatabase("item.delete owner guard", () => {
     await resetTables(
       actionLog,
       userCosmeticSlot,
+      userCraftingRecipe,
       userCosmetic,
       userItemVariant,
       itemVariant,
@@ -145,6 +148,45 @@ describeWithDatabase("item.delete owner guard", () => {
     expect(await api.delete({ id: "cookieX1" })).toMatchObject({ success: true });
     const logs = await (await getTestDatabase()).select().from(actionLog);
     expect(logs.map((log) => log.changes)).toEqual([["Deleted: Other Cookie"]]);
+  });
+
+  it("requires force to remove learned recipes even after the teaching scroll is gone", async () => {
+    const db = await getTestDatabase();
+    const api = await callerFor(itemRouter, "staff");
+    await insertItems([
+      {
+        id: "recipe-scroll",
+        name: "Cookie Scroll",
+        itemType: "CONSUMABLE",
+        effects: [UnlockRecipeTag.parse({ itemIds: ["cookie_1"] })],
+      },
+    ]);
+    expect(await api.getDeleteImpact({ id: "cookie_1" })).toMatchObject({
+      items: [{ id: "recipe-scroll", name: "Cookie Scroll" }],
+      inUse: true,
+    });
+    await db.insert(userCraftingRecipe).values([
+      { userId: "alice", itemId: "cookie_1" },
+      { userId: "bob", itemId: "cookie_1" },
+      { userId: "alice", itemId: "cookieX1" },
+    ]);
+    expect((await api.delete({ id: "recipe-scroll" })).success).toBe(true);
+    expect(await api.getDeleteImpact({ id: "cookie_1" })).toMatchObject({
+      ownerCount: 0,
+      quantity: 0,
+      learnedRecipeCount: 2,
+      items: [],
+      inUse: true,
+    });
+    expect(await api.delete({ id: "cookie_1" })).toMatchObject({
+      success: false,
+      message: expect.stringContaining("2 players have learned its recipe"),
+    });
+    expect(await db.query.userCraftingRecipe.findMany()).toHaveLength(3);
+    expect((await api.delete({ id: "cookie_1", force: true })).success).toBe(true);
+    expect(await db.query.userCraftingRecipe.findMany()).toMatchObject([
+      { userId: "alice", itemId: "cookieX1" },
+    ]);
   });
 
   it("logs every owner and quantity when a forced delete removes their copies", async () => {
@@ -567,6 +609,7 @@ describeWithDatabase("item.delete owner guard", () => {
       { id: "hat", name: "Festival Hat", itemType: "ARMOR", slot: "HEAD" },
       { id: "scroll", name: "Quest Scroll", itemType: "CONSUMABLE" },
       { id: "gem", name: "Reward Gem", itemType: "CONSUMABLE" },
+      { id: "cake", name: "Cake", itemType: "CONSUMABLE" },
     ]);
     await insertUserItems([
       { id: "alice-sword", userId: "alice", itemId: "sword", quantity: 1 },
@@ -599,6 +642,11 @@ describeWithDatabase("item.delete owner guard", () => {
           db
             .insert(userCosmetic)
             .values({ id: "raced-cos", userId: "alice", itemId: "hat" }),
+      ],
+      [
+        "learned recipe",
+        "cake",
+        () => db.insert(userCraftingRecipe).values({ userId: "alice", itemId: "cake" }),
       ],
       [
         "quest reference",
@@ -647,6 +695,7 @@ describeWithDatabase("item.delete owner guard", () => {
       expect(await db.select().from(item).where(eq(item.id, itemId))).toHaveLength(1);
     }
     expect(await db.select().from(userCosmetic)).toHaveLength(1);
+    expect(await db.select().from(userCraftingRecipe)).toHaveLength(1);
   });
 
   it("skips the upfront reference impact scan on forced deletes", async () => {

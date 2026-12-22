@@ -4,12 +4,14 @@ import type { ActionReadinessWrite } from "@/server/utils/actionReadiness";
  * Database access for occupation; authorization and transaction scopes stay in callers.
  */
 
-import { and, asc, eq, exists, gt, isNull, ne, or, sql } from "drizzle-orm";
+import { and, asc, eq, exists, gt, inArray, isNull, ne, or, sql } from "drizzle-orm";
 import { nanoid } from "nanoid";
 import { MAP_WAKE_ISLAND_SECTOR } from "@/drizzle/constants";
 import {
+  craftingRequirement,
   item,
   userCookingJob,
+  userCraftingRecipe,
   userData,
   userItem,
   userItemImbuement,
@@ -17,18 +19,20 @@ import {
 } from "@/drizzle/schema";
 import type { DrizzleClient } from "@/server/db";
 
-/** Build the `item` listing for `getCraftableItems`, using predicates on `canBeCrafted`, `hidden`, `itemType`. */
-export const listItemForGetCraftableItems = (client: Pick<DrizzleClient, "query">) =>
+const visibleCraftableItem = () =>
+  and(eq(item.canBeCrafted, true), eq(item.hidden, false), ne(item.itemType, "MEAL"));
+
+/** The public manual lists all visible crafts. A player's book includes only usable recipes. */
+export const listItemForGetCraftableItems = (client: DrizzleClient, userId?: string) =>
   client.query.item.findMany({
-    where: and(
-      eq(item.canBeCrafted, true),
-      eq(item.hidden, false),
-      ne(item.itemType, "MEAL"),
-    ),
+    where:
+      userId === undefined
+        ? visibleCraftableItem()
+        : availableRecipeFilter(client, userId),
     with: {
       craftingRequirements: {
         with: {
-          requirementItem: true,
+          requirementItem: { columns: { name: true, image: true, rarity: true } },
         },
       },
     },
@@ -290,3 +294,65 @@ export const findCraftingQueueState = (client: DrizzleClient, userId: string) =>
       },
     },
   });
+
+/** Retain learned recipes when an editor makes an item freely craftable. */
+export const learnedRecipes = (
+  client: Pick<DrizzleClient, "select">,
+  userId: string,
+  itemIds?: string[],
+) =>
+  client
+    .select({ itemId: userCraftingRecipe.itemId })
+    .from(userCraftingRecipe)
+    .where(
+      and(
+        eq(userCraftingRecipe.userId, userId),
+        itemIds ? inArray(userCraftingRecipe.itemId, itemIds) : undefined,
+      ),
+    );
+
+const recipeTargetFilter = (client: DrizzleClient, ids?: string[]) =>
+  and(
+    ids ? inArray(item.id, ids) : undefined,
+    visibleCraftableItem(),
+    isNull(item.parentItemId),
+    inArray(
+      item.id,
+      client.select({ id: craftingRequirement.craftItemId }).from(craftingRequirement),
+    ),
+  );
+
+/** Restrict the recipe book and profession tasks to free recipes and those the player learned. */
+export const availableRecipeFilter = (client: DrizzleClient, userId: string) =>
+  and(
+    recipeTargetFilter(client),
+    or(
+      eq(item.requiresRecipe, false),
+      inArray(item.id, learnedRecipes(client, userId)),
+    ),
+  );
+
+/** Validate scroll targets and distinguish freely available recipes from locked ones. */
+export const recipeTargets = (client: DrizzleClient, ids: string[]) =>
+  ids.length
+    ? client
+        .select({ id: item.id, name: item.name, requiresRecipe: item.requiresRecipe })
+        .from(item)
+        .where(recipeTargetFilter(client, ids))
+    : [];
+
+/** A target removed or made free before the grant must roll back the debit. */
+export const learnRecipes = (client: DrizzleClient, userId: string, ids: string[]) =>
+  client
+    .insert(userCraftingRecipe)
+    .ignore()
+    .select(
+      client
+        .select({
+          userId: sql<string>`${userId}`.as("userId"),
+          itemId: item.id,
+          createdAt: sql<Date>`CURRENT_TIMESTAMP(3)`.as("createdAt"),
+        })
+        .from(item)
+        .where(and(recipeTargetFilter(client, ids), eq(item.requiresRecipe, true))),
+    );

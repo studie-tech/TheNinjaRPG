@@ -100,6 +100,7 @@ export const TAG_LABELS: Record<ZodAllTags["type"], string> = {
   timecompression: "time compression",
   timedilation: "time dilation",
   unknown: "unknown",
+  unlockrecipe: "unlock recipe",
   unlockitemvariant: "unlock item variant",
   vamp: "vamp",
   visual: "visual",

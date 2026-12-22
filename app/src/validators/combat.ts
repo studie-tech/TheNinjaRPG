@@ -278,6 +278,25 @@ export const activityBonusPowerLabel = (tag: { type: string }) =>
 export const isActivityBonus = (tag: { type: string }) =>
   (activityBonusTypes as readonly string[]).includes(tag.type);
 
+/** Permanent grants that only the non-combat consumption handler applies. */
+export const isConsumableGrant = (type: string) =>
+  type === "increasejutsuslots" ||
+  type === "increasepetslots" ||
+  type === "unlockrecipe";
+
+/** Slot and recipe grants require a single-use item consumed outside battle. */
+export const isValidGrantItem = (
+  item: Pick<
+    Item,
+    "itemType" | "preventBattleUsage" | "destroyOnUse" | "target" | "method"
+  >,
+) =>
+  item.itemType === "CONSUMABLE" &&
+  item.preventBattleUsage &&
+  item.destroyOnUse &&
+  item.target === "SELF" &&
+  item.method === "SINGLE";
+
 /** Keep the item editor and saved effect restrictions in sync. */
 export const getItemActivityBonusTypes = (itemType: string): readonly string[] => {
   if (itemType === "MEAL") return activityTimeTypes;
@@ -1183,6 +1202,17 @@ export const NonCombatQuestTag = z.object({
   questId: z.string().trim().min(1, "Select a Special quest").default(""),
 });
 
+/** A single consumable can teach recipes for several crafted items. */
+export const UnlockRecipeTag = z.object({
+  ...BaseAttributes,
+  type: tagType("unlockrecipe"),
+  description: msg("Learn crafting recipes permanently"),
+  itemIds: z
+    .array(z.string().trim().min(1))
+    .min(1, "Select at least one recipe")
+    .default([]),
+});
+
 export const UnlockItemVariantTag = z.object({
   ...BaseAttributes,
   type: tagType("unlockitemvariant"),
@@ -1287,6 +1317,7 @@ export const AllTags = z.union([
   SwapTag.prefault({}),
   TimeCompressionTag.prefault({}),
   TimeDilationTag.prefault({}),
+  UnlockRecipeTag.prefault({}),
   UnlockItemVariantTag.prefault({}),
   UnknownTag.prefault({}),
   VampTag.prefault({}),
@@ -1749,15 +1780,10 @@ const SuperRefineItem = (data: ItemValidatorType, ctx: z.RefinementCtx) => {
   if (petRewardCount > 0 && !data.preventBattleUsage)
     addIssue(ctx, "Companion rewards must prevent battle usage.");
   const hasUnlockItemVariant = data.effects.find((e) => e.type === "unlockitemvariant");
+  const isGrantConsumable = isValidGrantItem(data);
   const jutsuSlotGrants = data.effects.filter((e) => e.type === "increasejutsuslots");
   if (jutsuSlotGrants.length > 0) {
-    if (
-      data.itemType !== "CONSUMABLE" ||
-      !data.destroyOnUse ||
-      !data.preventBattleUsage ||
-      data.target !== "SELF" ||
-      data.method !== "SINGLE"
-    )
+    if (!isGrantConsumable)
       addIssue(
         ctx,
         "Jutsu slot grants require a consumable destroyed on use, targeting self with single method and battle usage prevented.",
@@ -1773,13 +1799,7 @@ const SuperRefineItem = (data: ItemValidatorType, ctx: z.RefinementCtx) => {
   }
   const petSlotGrants = data.effects.filter((e) => e.type === "increasepetslots");
   if (petSlotGrants.length > 0) {
-    if (
-      data.itemType !== "CONSUMABLE" ||
-      !data.destroyOnUse ||
-      !data.preventBattleUsage ||
-      data.target !== "SELF" ||
-      data.method !== "SINGLE"
-    )
+    if (!isGrantConsumable)
       addIssue(
         ctx,
         "Pet slot grants require a consumable destroyed on use, targeting self with single method and battle usage prevented.",
@@ -1877,6 +1897,14 @@ const SuperRefineItem = (data: ItemValidatorType, ctx: z.RefinementCtx) => {
       "Cannot have sage mode activation effect on items; it is injected automatically in battle",
     );
   }
+  const recipeGrants = data.effects.filter((e) => e.type === "unlockrecipe");
+  if (recipeGrants.length > 0 && !isGrantConsumable) {
+    requireSelfConsumable("Items with unlockrecipe");
+    if (!data.destroyOnUse || !data.preventBattleUsage)
+      addIssue(ctx, "Recipe items must be destroyed on use and unavailable in battle");
+  }
+  if (recipeGrants.some((effect) => !effect.itemIds.length))
+    addIssue(ctx, "Select at least one recipe");
   if (hasUnlockItemVariant) {
     requireSelfConsumable("Items with unlockitemvariant");
     if (!data.destroyOnUse) {
@@ -1961,12 +1989,8 @@ const SuperRefineJutsu = (
   ctx: z.RefinementCtx,
 ) => {
   rejectActivityBonuses(data.effects, ctx);
-  if (
-    data.effects.some(
-      (e) => e.type === "increasejutsuslots" || e.type === "increasepetslots",
-    )
-  )
-    addIssue(ctx, "Slot grants are only supported on non-combat consumables.");
+  if (data.effects.some((e) => isConsumableGrant(e.type)))
+    addIssue(ctx, "Slot grants and recipe unlocks require non-combat consumables.");
   const hasBloodlineRoll = data.effects.find((e) => e.type === "rollbloodline");
   const hasSageModeRoll = data.effects.find((e) => e.type === "rollsagemode");
   const hasRemoveBloodline = data.effects.find((e) => e.type === "removebloodline");
@@ -2080,11 +2104,11 @@ export const SuperRefinePassiveEffects = (
   ctx: z.RefinementCtx,
 ) => {
   effects.forEach((effect, index) => {
-    if (effect.type === "increasejutsuslots" || effect.type === "increasepetslots") {
+    if (isConsumableGrant(effect.type)) {
       ctx.addIssue({
         code: "custom",
         path: [index, "type"],
-        message: "Slot grants are only supported on non-combat consumables.",
+        message: "Slot grants and recipe unlocks require non-combat consumables.",
       });
     }
     if (effect.target === "COORDINATES") {
@@ -2317,6 +2341,7 @@ export const ItemValidatorRawSchema = z.object({
   effects: z.array(AllTags).superRefine(SuperRefineEffects),
   canBeImbued: z.coerce.boolean().prefault(false),
   canBeEnhanced: z.coerce.boolean().prefault(false),
+  requiresRecipe: z.coerce.boolean().prefault(false),
   canBeCrafted: z.coerce.boolean().prefault(false),
   canBeHunted: z.coerce.boolean().prefault(false),
   canBeGathered: z.coerce.boolean().prefault(false),

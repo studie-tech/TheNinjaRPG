@@ -46,40 +46,42 @@ type CraftableItem = Item & {
   craftingRequirements: {
     quantity: number;
     requirementItemId: string;
-    requirementItem: Item | null;
+    requirementItem: Pick<Item, "name" | "image" | "rarity"> | null;
   }[];
 };
 
-type CatalogCategory = "WEAPON" | "ARMOR" | "CONSUMABLE" | "COOKING" | "OTHER";
+const CATALOG_CATEGORIES = [
+  "WEAPON",
+  "ARMOR",
+  "CONSUMABLE",
+  "COOKING",
+  "OTHER",
+] as const;
+type CatalogCategory = (typeof CATALOG_CATEGORIES)[number];
 
 const CATEGORY_CONFIG: Record<
   CatalogCategory,
-  { label: string; icon: React.ReactNode; itemTypes: ItemType[] }
+  { label: string; icon: React.ReactNode }
 > = {
   WEAPON: {
     label: "Weapons",
     icon: <Sword className="h-8 w-8" />,
-    itemTypes: ["WEAPON"],
   },
   ARMOR: {
     label: "Armor",
     icon: <Shield className="h-8 w-8" />,
-    itemTypes: ["ARMOR"],
   },
   CONSUMABLE: {
     label: "Consumables",
     icon: <FlaskConical className="h-8 w-8" />,
-    itemTypes: ["CONSUMABLE"],
   },
   COOKING: {
     label: "Cooking",
     icon: <ChefHat className="h-8 w-8" />,
-    itemTypes: ["COOKING"],
   },
   OTHER: {
     label: "Items",
     icon: <Package className="h-8 w-8" />,
-    itemTypes: ["ACCESSORY", "MATERIAL", "KEYSTONE", "CRYSTAL", "FURNITURE", "OTHER"],
   },
 };
 
@@ -119,7 +121,10 @@ export const CraftingCatalog: React.FC<CraftingCatalogProps> = ({
   const [selectedCategory, setSelectedCategory] = useState<CatalogCategory | null>(
     null,
   );
-  const [selectedItem, setSelectedItem] = useState<CraftableItem | null>(null);
+  const [selectedItemId, setSelectedItemId] = useState<string | null>(null);
+  const selectedItem = selectedItemId
+    ? (craftableItems?.find((item) => item.id === selectedItemId) ?? null)
+    : null;
   const [searchQuery, setSearchQuery] = useState("");
   const [rarityFilter, setRarityFilter] = useState<string>("ALL");
   const [craftQuantityInput, setCraftQuantity] = useState<number>(1);
@@ -140,7 +145,7 @@ export const CraftingCatalog: React.FC<CraftingCatalogProps> = ({
       if (data.userRecovery && !data.success)
         void updateUser(data, { revision: context.user });
       if (data.success) {
-        setSelectedItem(null);
+        setSelectedItemId(null);
         setCraftQuantity(1);
         void Promise.allSettled([
           updateCraft(data, context.craft),
@@ -161,8 +166,9 @@ export const CraftingCatalog: React.FC<CraftingCatalogProps> = ({
   // Filter items by category
   const categoryItems = useMemo(() => {
     if (!selectedCategory || !craftableItems) return [];
-    const config = CATEGORY_CONFIG[selectedCategory];
-    return craftableItems.filter((item) => config.itemTypes.includes(item.itemType));
+    return craftableItems.filter(
+      (item) => getCatalogCategory(item.itemType) === selectedCategory,
+    );
   }, [selectedCategory, craftableItems]);
 
   // Filter by search and rarity
@@ -300,22 +306,18 @@ export const CraftingCatalog: React.FC<CraftingCatalogProps> = ({
       )}
       {/* Category Selection Grid */}
       <div className="grid grid-cols-2 gap-4 md:grid-cols-3 lg:grid-cols-5">
-        {(
-          Object.entries(CATEGORY_CONFIG) as [
-            CatalogCategory,
-            (typeof CATEGORY_CONFIG)[CatalogCategory],
-          ][]
-        ).map(([category, config]) => (
+        {CATALOG_CATEGORIES.map((category) => (
           <Card
             key={category}
             className="cursor-pointer transition-colors hover:bg-accent"
             onClick={() => setSelectedCategory(category)}
           >
             <CardContent className="flex flex-col items-center justify-center gap-2 p-6">
-              {config.icon}
-              <span className="font-semibold">{config.label}</span>
+              {CATEGORY_CONFIG[category].icon}
+              <span className="font-semibold">{CATEGORY_CONFIG[category].label}</span>
               <span className="text-muted-foreground text-sm">
-                {categoryCounts[category]} recipes
+                {categoryCounts[category]}{" "}
+                {categoryCounts[category] === 1 ? "recipe" : "recipes"}
               </span>
             </CardContent>
           </Card>
@@ -333,6 +335,7 @@ export const CraftingCatalog: React.FC<CraftingCatalogProps> = ({
         setIsOpen={(open) => {
           if (!open) {
             setSelectedCategory(null);
+            setSelectedItemId(null);
             setSearchQuery("");
             setRarityFilter("ALL");
           }
@@ -380,11 +383,8 @@ export const CraftingCatalog: React.FC<CraftingCatalogProps> = ({
             showBgColor={false}
             showLabels={true}
             onClick={(id) => {
-              const item = filteredItems.find((i) => i.id === id);
-              if (item) {
-                setSelectedItem(item);
-                setCraftQuantity(1);
-              }
+              setSelectedItemId(id);
+              setCraftQuantity(1);
             }}
             emptyText="No recipes found"
           />
@@ -397,7 +397,7 @@ export const CraftingCatalog: React.FC<CraftingCatalogProps> = ({
         isOpen={selectedItem !== null}
         setIsOpen={(open) => {
           if (!open && !isCraftPending) {
-            setSelectedItem(null);
+            setSelectedItemId(null);
             setCraftQuantity(1);
           }
         }}
@@ -436,7 +436,7 @@ export const CraftingCatalog: React.FC<CraftingCatalogProps> = ({
               size="sm"
               disabled={isCraftPending}
               onClick={() => {
-                setSelectedItem(null);
+                setSelectedItemId(null);
                 setCraftQuantity(1);
               }}
             >
@@ -558,10 +558,8 @@ export const CraftingCatalog: React.FC<CraftingCatalogProps> = ({
   );
 };
 
-/** The catalog category whose config lists the item type; unlisted types count as other. */
+/** Item types without a dedicated category appear under Items. */
 const getCatalogCategory = (itemType: ItemType): CatalogCategory =>
-  (Object.keys(CATEGORY_CONFIG) as CatalogCategory[]).find((category) =>
-    CATEGORY_CONFIG[category].itemTypes.includes(itemType),
-  ) ?? "OTHER";
+  CATALOG_CATEGORIES.find((category) => category === itemType) ?? "OTHER";
 
 export default CraftingCatalog;

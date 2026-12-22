@@ -72,6 +72,7 @@ import { WeightedCacheEditor } from "@/layout/WeightedCacheEditor";
 import { damageModifierTypes } from "@/libs/combat/constants";
 import { POTENCY_TAG_LABELS } from "@/libs/combat/potency";
 import type { CombatAction } from "@/libs/combat/types";
+import { isKessenPackId } from "@/libs/kessen/packs";
 import { cn } from "@/libs/shadui";
 import { defaultWeightedCache, getWeightedCacheIssues } from "@/libs/weightedCache";
 import { calculateContentDiff } from "@/utils/diff";
@@ -86,6 +87,7 @@ import {
   activityBonusPowerLabel,
   getTagSchema,
   isActivityBonus,
+  isConsumableGrant,
 } from "@/validators/combat";
 import type { CoordinateTargeting } from "@/validators/coordinateTargeting";
 import type { MethodSize } from "@/validators/methodSize";
@@ -931,7 +933,8 @@ export const EditContent = <
                                 {"multiple" in formEntry && formEntry.multiple ? (
                                   <MultiSelect
                                     aria-label={fieldLabel(formEntry, id)}
-                                    disabled={submitLoading}
+                                    disabled={submitLoading || formEntry.readonly}
+                                    getSelectedLabel={formEntry.type === "db_values" ? formEntry.getSelectedLabel : undefined}
                                     selected={(field.value ?? []) as string[]}
                                     isDirty={fieldState.isDirty}
                                     options={dynamicOptions}
@@ -1680,6 +1683,10 @@ export const EffectFormWrapper: React.FC<EffectFormWrapperProps> = (props) => {
     enabled: Object.keys(shownTag).includes("aiId"),
   });
 
+  const recipes = api.occupation.getCraftableItems.useQuery(undefined, {
+    enabled: fields.includes("itemIds"),
+    staleTime: 0,
+  });
   const { data: variantData } = api.item.getVariantNames.useQuery(undefined, {
     enabled: fields.includes("variantId"),
   });
@@ -1788,9 +1795,7 @@ export const EffectFormWrapper: React.FC<EffectFormWrapperProps> = (props) => {
           // Replacing an effect starts a new fortification identity.
           "fortifyId",
           "fortifyEnabled",
-          ...(isActivityBonus(shownTag) ||
-          shownTag.type === "increasejutsuslots" ||
-          shownTag.type === "increasepetslots"
+          ...(isActivityBonus(shownTag) || isConsumableGrant(shownTag.type)
             ? ["rounds", "target", "friendlyFire", "powerPerLevel", "timeTracker"]
             : []),
         ];
@@ -1829,12 +1834,9 @@ export const EffectFormWrapper: React.FC<EffectFormWrapperProps> = (props) => {
     // Waiting on child validity can miss the first selection while validation settles.
     const hasItemDraft =
       isActivityBonus({ type: watchType }) ||
-      [
-        "noncombatconsumereward",
-        "noncombatquest",
-        "increasejutsuslots",
-        "increasepetslots",
-      ].includes(watchType);
+      isConsumableGrant(watchType) ||
+      watchType === "noncombatconsumereward" ||
+      watchType === "noncombatquest";
     // Presentation drafts reach the parent so Save validates the visible sizing and placement.
     const hasPresentationDraft =
       !Object.is(watchAll.animationScale, tag.animationScale ?? 1) ||
@@ -2000,6 +2002,26 @@ export const EffectFormWrapper: React.FC<EffectFormWrapperProps> = (props) => {
           values: jutsuData.filter((j) => j.injectableInBattle),
           multiple: true,
           label: FORM_LABEL_MAP[value],
+          type: "db_values",
+        };
+      } else if ((value as string) === "itemIds") {
+        return {
+          id: value,
+          values: (recipes.data ?? []).filter(
+            (row) =>
+              row.requiresRecipe &&
+              row.id !== props.editedItemId &&
+              !row.parentItemId &&
+              row.craftingRequirements.length,
+          ),
+          // A saved target may have become free. Keep it removable without offering it again.
+          getSelectedLabel: (id: string) => {
+            const recipe = recipes.data?.find((row) => row.id === id);
+            return recipe && !recipe.requiresRecipe ? `${recipe.name} (free)` : id;
+          },
+          readonly: !recipes.data,
+          multiple: true,
+          label: "Crafting recipes",
           type: "db_values",
         };
       } else if ((value as string) === "variantId") {
@@ -2181,6 +2203,7 @@ export const EffectFormWrapper: React.FC<EffectFormWrapperProps> = (props) => {
 
   // Add tag type as first entry
   if (!props.hideTagType) {
+    const isPack = props.editedItemId && isKessenPackId(props.editedItemId);
     formData.unshift({
       id: "type",
       type: "str_array",
@@ -2190,8 +2213,8 @@ export const EffectFormWrapper: React.FC<EffectFormWrapperProps> = (props) => {
           (type) =>
             (!isActivityBonus({ type }) ||
               props.allowedActivityBonuses?.includes(type)) &&
-            (props.allowSlotGrants ||
-              (type !== "increasejutsuslots" && type !== "increasepetslots")),
+            (props.allowConsumableGrants || !isConsumableGrant(type)) &&
+            (!isPack || type !== "unlockrecipe"),
         )
         .sort((a, b) => a.localeCompare(b)),
     });
@@ -2231,6 +2254,21 @@ export const EffectFormWrapper: React.FC<EffectFormWrapperProps> = (props) => {
   // Re-used EditContent component for actually showing the form
   return (
     <>
+      {fields.includes("itemIds") && recipes.isLoading && (
+        <p role="status">Loading crafting recipes…</p>
+      )}
+      {fields.includes("itemIds") && recipes.isError && (
+        <div role="alert" className="text-destructive">
+          Crafting recipes could not be loaded.
+          <Button
+            type="button"
+            variant="outline"
+            onClick={() => void recipes.refetch()}
+          >
+            Retry
+          </Button>
+        </div>
+      )}
       {fields.includes("reward_pets") && isPetSpeciesError && (
         <div role="alert" className="text-destructive">
           Companion species could not be loaded.
@@ -2589,6 +2627,7 @@ const OUT_OF_BATTLE_HIDDEN_FIELDS = new Map<string, readonly string[]>([
   ["noncombatconsumereward", NONCOMBAT_HIDDEN_FIELDS],
   ["noncombatgainskill", NONCOMBAT_HIDDEN_FIELDS],
   ["noncombatquest", NONCOMBAT_HIDDEN_FIELDS],
+  ["unlockrecipe", NONCOMBAT_HIDDEN_FIELDS],
   ["repair", BATTLE_ONLY_FIELDS],
   ["rollbloodline", BATTLE_ONLY_FIELDS],
   ["rollsagemode", BATTLE_ONLY_FIELDS],
@@ -2641,6 +2680,7 @@ export type FormEntry<K> = {
       type: "db_values";
       values: FormDbValue[] | undefined;
       multiple?: boolean;
+      getSelectedLabel?: (value: string) => string;
       current?: string;
       /** Save the empty option as null instead of the generic None sentinel. */
       nullable?: boolean;
@@ -2686,8 +2726,10 @@ interface EditContentProps<T, K, S extends FieldValues> {
 interface EffectFormWrapperProps {
   /** Show per-tag eligibility for items that support Fortify. */
   allowFortify?: boolean;
-  /** Offer permanent slot grants only for noncombat consumables. */
-  allowSlotGrants?: boolean;
+  /** Offer permanent grants only for noncombat consumables. */
+  allowConsumableGrants?: boolean;
+  /** Excludes recipe grants on card packs and self-unlocks on recipe scrolls. */
+  editedItemId?: string;
   /** Opt in only for sources that the runtime includes in passive activity aggregation. */
   allowedActivityBonuses?: readonly string[];
   allowCoordinateTargeting?: boolean;

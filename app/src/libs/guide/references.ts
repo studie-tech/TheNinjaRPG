@@ -16,6 +16,7 @@ import { htmlToPlainText } from "@/utils/sanitize";
 import {
   getTagSchema,
   isActivityBonus,
+  isConsumableGrant,
   NEGATIVE_USER_EFFECT_TYPES,
   POSITIVE_USER_EFFECT_TYPES,
   tagTypes,
@@ -295,6 +296,7 @@ export const getGuideConstantReferences = (slug: string): GuideReferenceTable[] 
             .filter(
               (type) =>
                 !isActivityBonus({ type }) &&
+                !isConsumableGrant(type) &&
                 !type.startsWith("noncombat") &&
                 ![
                   "unknown",
@@ -304,8 +306,6 @@ export const getGuideConstantReferences = (slug: string): GuideReferenceTable[] 
                   "removebloodline",
                   "repair",
                   "marriageslotincrease",
-                  "increasejutsuslots",
-                  "increasepetslots",
                   "unlockitemvariant",
                 ].includes(type),
             )

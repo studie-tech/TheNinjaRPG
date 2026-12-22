@@ -36,6 +36,7 @@ import { PublicChangeNote } from "@/layout/PublicChangeNote";
 import { RewardEditor, RewardFormWrapper } from "@/layout/RewardEditor";
 import { packCharacterDesigns } from "@/libs/characterSprites/transport";
 import { JUTSU_EFFECT_COSMETICS } from "@/libs/jutsu/reskins";
+import { KESSEN_PACK_IDS } from "@/libs/kessen/packs";
 import * as toastHelpers from "@/libs/toast";
 import * as errorUtils from "@/utils/error";
 import {
@@ -52,6 +53,7 @@ import {
   NonCombatQuestTag,
   tagTypes,
   UnlockItemVariantTag,
+  UnlockRecipeTag,
   type ZodAllTags,
 } from "@/validators/combat";
 import {
@@ -127,6 +129,27 @@ const api = {
   profile: {
     getAllAiNames: { ...names },
     getUser: { useQuery: () => ({ data: undefined }) },
+  },
+  occupation: {
+    getCraftableItems: {
+      useQuery: () => ({
+        data: [
+          {
+            id: "scroll",
+            name: "Scroll",
+            craftingRequirements: [{}],
+            requiresRecipe: true,
+          },
+          {
+            id: "sword",
+            name: "Sword",
+            craftingRequirements: [{}],
+            requiresRecipe: true,
+          },
+          { id: "fan", name: "Fan", craftingRequirements: [{}], requiresRecipe: false },
+        ],
+      }),
+    },
   },
   item: { getVariantNames: names, getAllNames: names, update },
   jutsu: { getAllNames: names, update },
@@ -2147,13 +2170,15 @@ const EffectTypeDraftForm = () => {
 
 const EffectCatalogForm = ({
   type,
+  editedItemId = "scroll",
   allowedActivityBonuses,
-  allowSlotGrants = false,
+  allowConsumableGrants = false,
   initialTag = DamageTag.parse({ rounds: 0 }),
 }: {
   type: "item" | "jutsu";
+  editedItemId?: string;
   allowedActivityBonuses?: readonly string[];
-  allowSlotGrants?: boolean;
+  allowConsumableGrants?: boolean;
   initialTag?: ZodAllTags;
 }) => {
   const [effects, setEffects] = useState<ZodAllTags[]>([initialTag]);
@@ -2167,7 +2192,8 @@ const EffectCatalogForm = ({
         setEffects={setEffects}
         availableTags={tagTypes}
         allowedActivityBonuses={allowedActivityBonuses}
-        allowSlotGrants={allowSlotGrants}
+        editedItemId={type === "item" ? editedItemId : undefined}
+        allowConsumableGrants={allowConsumableGrants}
       />
       <output aria-label="Selected effect" data-effect={JSON.stringify(effects[0])}>
         {effects[0]?.type}
@@ -2191,7 +2217,8 @@ describe("effect catalog selection", () => {
             (tag) =>
               !(activityBonusTypes as readonly string[]).includes(tag) &&
               tag !== "increasejutsuslots" &&
-              tag !== "increasepetslots",
+              tag !== "increasepetslots" &&
+              tag !== "unlockrecipe",
           )
           .sort((a, b) => a.localeCompare(b)),
       );
@@ -2250,6 +2277,71 @@ describe("effect catalog selection", () => {
     },
   );
 
+  it("excludes only recipe grants from the raw Kessen pack tags", async () => {
+    const view = render(
+      <EffectCatalogForm
+        type="item"
+        editedItemId={KESSEN_PACK_IDS.paper}
+        allowConsumableGrants
+      />,
+    );
+    fireEvent.click(view.getByRole("combobox", { name: "Type" }));
+    const options = within(await view.findByRole("listbox")).getAllByRole("option");
+    expect(options.map((option) => option.textContent)).toEqual(
+      tagTypes
+        .filter(
+          (tag) =>
+            !(activityBonusTypes as readonly string[]).includes(tag) &&
+            tag !== "unlockrecipe",
+        )
+        .sort((a, b) => a.localeCompare(b)),
+    );
+  });
+
+  it("offers only learnable recipes and excludes the scroll being edited", async () => {
+    const view = render(<EffectCatalogForm type="item" allowConsumableGrants />);
+    fireEvent.click(view.getByRole("combobox", { name: "Type" }));
+    fireEvent.click(await view.findByRole("option", { name: "unlockrecipe" }));
+    fireEvent.click(await view.findByRole("combobox", { name: "Crafting recipes" }));
+    const sword = await view.findByRole("option", { name: "Sword" });
+    expect(view.queryByRole("option", { name: "Scroll" })).toBeNull();
+    expect(view.queryByRole("option", { name: "Fan" })).toBeNull();
+    fireEvent.click(sword);
+    await waitFor(() => {
+      const effect = view.getByLabelText("Selected effect").getAttribute("data-effect");
+      expect(JSON.parse(effect!).itemIds).toEqual(["sword"]);
+    });
+  });
+
+  it("keeps a saved free target removable when the recipe lookup recovers", async () => {
+    const refetch = vi.fn();
+    const lookup = vi
+      .spyOn(api.occupation.getCraftableItems, "useQuery")
+      .mockReturnValue({
+        isError: true,
+        refetch,
+      } as never);
+    const scroll = () => (
+      <EffectCatalogForm
+        type="item"
+        allowConsumableGrants
+        initialTag={UnlockRecipeTag.parse({ itemIds: ["fan", "sword"] })}
+      />
+    );
+    const view = render(scroll());
+    const picker = view.getByRole("combobox", { name: "Crafting recipes" });
+    expect(picker.getAttribute("aria-disabled")).toBe("true");
+    fireEvent.click(view.getByRole("button", { name: "Retry" }));
+    expect(refetch).toHaveBeenCalledTimes(1);
+    lookup.mockRestore();
+    view.rerender(scroll());
+    fireEvent.click(view.getByRole("button", { name: "Remove Fan (free)" }));
+    await waitFor(() => {
+      const effect = view.getByLabelText("Selected effect").getAttribute("data-effect");
+      expect(JSON.parse(effect!).itemIds).toEqual(["sword"]);
+    });
+  });
+
   it("offers only time reductions among activity tags for meals", async () => {
     const view = render(
       <EffectCatalogForm
@@ -2290,8 +2382,8 @@ describe("effect catalog selection", () => {
   });
 
   it.each([
-    ["increasepetslots", { allowSlotGrants: true }],
-    ["increasejutsuslots", { allowSlotGrants: true }],
+    ["increasepetslots", { allowConsumableGrants: true }],
+    ["increasejutsuslots", { allowConsumableGrants: true }],
     ["decreasefarmingtime", { allowedActivityBonuses: activityBonusTypes }],
   ] as const)("finds %s when its item source supports it", async (tag, props) => {
     const view = render(<EffectCatalogForm type="item" {...props} />);
@@ -3298,6 +3390,11 @@ describe("schema-derived field visibility", () => {
         "Skill Unlocked by Consumption",
         "Description",
       ],
+    ],
+    [
+      "unlockrecipe",
+      "item",
+      ["Type", "Appear sfx", "Disappear sfx", "Crafting recipes", "Description"],
     ],
     [
       "noncombatquest",

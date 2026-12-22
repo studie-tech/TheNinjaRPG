@@ -40,7 +40,7 @@ import Link from "@/layout/Link";
 import Loader from "@/layout/Loader";
 import { TOOLBAR_BUTTON_CLASS } from "@/layout/publicUser/toolbarButtonClass";
 import { SearchSelect } from "@/layout/SearchSelect";
-import { getMissingCraftingRank } from "@/libs/crafting";
+import { canUseRecipe, getMissingCraftingRank } from "@/libs/crafting";
 import {
   getServiceRepairDurability,
   isServiceEquipmentAvailable,
@@ -373,7 +373,9 @@ function ServiceRequestForm({ crafterId }: { crafterId: string }) {
     { crafterId },
     { staleTime: 0 },
   );
-  const recipes = api.occupation.getCraftableItems.useQuery();
+  const recipes = api.occupation.getCraftableItems.useQuery(undefined, {
+    staleTime: 0,
+  });
   const inventory = api.item.getUserItems.useQuery();
   const { prepareServiceUpdate, updateService, refreshServiceOffer } =
     useCraftingServiceCache();
@@ -396,6 +398,7 @@ function ServiceRequestForm({ crafterId }: { crafterId: string }) {
   const rank = offers.data?.crafter.rank ?? "NOVICE";
   const eligibleRecipes = (recipes.data ?? []).filter(
     (row) =>
+      canUseRecipe(row, offers.data?.learned ?? []) &&
       !row.parentItemId &&
       row.craftingRequirements.length &&
       !getMissingCraftingRank(row, rank),
@@ -453,7 +456,7 @@ function ServiceRequestForm({ crafterId }: { crafterId: string }) {
   if (
     (offers.isError && !offers.data) ||
     (inventory.isError && !inventory.data) ||
-    recipes.isError
+    (recipes.isError && !recipes.data)
   )
     return (
       <p role="alert">
@@ -649,7 +652,7 @@ function ServiceRequestForm({ crafterId }: { crafterId: string }) {
               onClick={async () => {
                 setRefreshStatus("pending");
                 try {
-                  await refreshServiceOffer(crafterId, service === "FORTIFY");
+                  await refreshServiceOffer(crafterId, service);
                   setRefreshStatus("idle");
                   setMessage("");
                 } catch {

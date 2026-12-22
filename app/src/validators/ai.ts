@@ -2,7 +2,7 @@ import { detailedDiff } from "deep-object-diff";
 import { z } from "zod";
 import { IMG_ORIENTATIONS } from "@/drizzle/constants";
 import { literalType } from "@/validators/base";
-import { isActivityBonus, tagTypes } from "@/validators/combat";
+import { isActivityBonus, isConsumableGrant, tagTypes } from "@/validators/combat";
 import { bossArrivalSchema } from "@/validators/coop";
 
 /** Shared content-image generation input; provider defaults to NANO_BANANA. */
@@ -140,8 +140,7 @@ export const ConditionSummonWithinRange = z.object({
 export const AvailableEffectTypes = tagTypes.filter(
   (type) =>
     type !== "elementaldamage" &&
-    type !== "increasejutsuslots" &&
-    type !== "increasepetslots" &&
+    !isConsumableGrant(type) &&
     !isActivityBonus({ type }),
 ) as [string, ...string[]];
 

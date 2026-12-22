@@ -10,6 +10,7 @@ import {
   questHistory,
   trainingLog,
   userCookingJob,
+  userCraftingRecipe,
   userData,
   userItem,
   userJutsu,
@@ -552,6 +553,7 @@ describeWithDatabase("crafting queue", () => {
   beforeEach(async () => {
     await resetTables(
       userQueue,
+      userCraftingRecipe,
       craftingRequirement,
       userItem,
       item,
@@ -676,6 +678,59 @@ describeWithDatabase("crafting queue", () => {
     ).toEqual([{ itemId: "blade", quantity: 1 }]);
     expect((await readUser()).craftingExperience).toBe(10);
   });
+
+  it.each([false, true])(
+    "checks ownership once for overdue gated crafts and refunds unlearned jobs (gated: %p)",
+    async (gated) => {
+      await insertUser(CRAFTER);
+      await setupRecipe();
+      const database = await getTestDatabase();
+      await insertItems([
+        { id: "axe", name: "Axe", canBeCrafted: true, requiresRecipe: gated },
+      ]);
+      if (gated) {
+        await database
+          .update(item)
+          .set({ requiresRecipe: true })
+          .where(eq(item.id, "blade"));
+        await database
+          .insert(userCraftingRecipe)
+          .values({ userId: USER_ID, itemId: "blade" });
+      }
+      await database.insert(userQueue).values(
+        ["axe", "blade"].map((itemId, index) => ({
+          id: `job-${itemId}`,
+          userId: USER_ID,
+          kind: "CRAFT" as const,
+          position: index + 1,
+          itemId,
+          quantity: 1,
+          materials: [
+            {
+              userItemId: "ore-stack",
+              itemId: "ore",
+              quantity: 3,
+              storedAtHome: false,
+            },
+          ],
+          durationSeconds: 60,
+          startsAt: minutesFromNow(index - 3),
+          finishesAt: minutesFromNow(index - 2),
+        })),
+      );
+      const { result, statements } = await recordQueries(() =>
+        settleCraftingQueue(database, USER_ID),
+      );
+      expect(result).toBe(gated ? 1 : 2);
+      expect(
+        statements.filter((query) => /from `UserCraftingRecipe`/i.test(query)),
+      ).toHaveLength(gated ? 1 : 0);
+      expect(await readCraftQueue()).toEqual([]);
+      expect((await readItems()).map((row) => row.itemId).sort()).toEqual(
+        gated ? ["blade", "ore"] : ["axe", "blade"],
+      );
+    },
+  );
 
   it("refunds a dropped craft by merging eligible stacks and inserting missing or full ones", async () => {
     await insertUser(CRAFTER);

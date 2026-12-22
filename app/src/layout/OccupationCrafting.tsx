@@ -22,6 +22,7 @@ import {
 } from "@/drizzle/constants";
 import type { UserItemWithRelations } from "@/drizzle/schema";
 import { useMutationFeedback } from "@/hooks/useMutationFeedback";
+import type { RecipeBookQuery } from "@/hooks/useRecipeBook";
 import { useSingleFlight } from "@/hooks/useSingleFlight";
 import Accordion from "@/layout/Accordion";
 import { ActionSelector } from "@/layout/CombatActions";
@@ -57,7 +58,9 @@ import { useRequiredUserData } from "@/utils/UserContext";
 /** Manages recipes, the crafting queue, item imbuements and repairs. */
 export default function OccupationCrafting({
   renderHeader,
+  recipes,
 }: {
+  recipes: RecipeBookQuery;
   renderHeader: (repairAllAction: ReactNode) => ReactNode;
 }) {
   const actionFeedback = useMutationFeedback();
@@ -75,7 +78,6 @@ export default function OccupationCrafting({
     api.item.getUserItems.useQuery(undefined, {
       enabled: userData?.occupation === "CRAFTING",
     });
-  const { data: craftableItems } = api.occupation.getCraftableItems.useQuery();
   const { data: craftingQueue } = api.occupation.getCraftingQueue.useQuery();
   const { data: serviceWork } = api.occupation.getServiceRequests.useQuery(undefined, {
     enabled: !!userData?.serviceCraftUntil && userData.serviceCraftUntil > new Date(),
@@ -487,26 +489,37 @@ export default function OccupationCrafting({
               </CardHeader>
               <CardContent>
                 <p className="mb-4 text-muted-foreground text-sm">
-                  Browse all craftable recipes by category. Select a category to view
-                  available items.
+                  Browse your available recipes by category. Use recipe items to learn
+                  more.
                 </p>
-                <CraftingCatalog
-                  craftableItems={craftableItems}
-                  userItems={userItems}
-                  userData={userData}
-                  isBusy={
-                    !!craftingStatus?.isCurrentlyCrafting ||
-                    !!craftingQueue?.waiting.length
-                  }
-                  isQueueFull={
-                    !!activeService ||
-                    ((!!craftingStatus?.isCurrentlyCrafting ||
-                      !!craftingQueue?.waiting.length) &&
-                      (craftingStatus?.isCurrentlyCrafting ? 1 : 0) +
-                        (craftingQueue?.waiting.length ?? 0) >=
-                        (craftingQueue?.capacity ?? 1))
-                  }
-                />
+                {recipes.isError ? (
+                  <div role="alert">
+                    Could not load recipes.{" "}
+                    <Button variant="secondary" onClick={() => void recipes.refetch()}>
+                      Try again
+                    </Button>
+                  </div>
+                ) : recipes.isPending ? (
+                  <p role="status">Loading recipes…</p>
+                ) : (
+                  <CraftingCatalog
+                    craftableItems={recipes.data}
+                    userItems={userItems}
+                    userData={userData}
+                    isBusy={
+                      !!craftingStatus?.isCurrentlyCrafting ||
+                      !!craftingQueue?.waiting.length
+                    }
+                    isQueueFull={
+                      !!activeService ||
+                      ((!!craftingStatus?.isCurrentlyCrafting ||
+                        !!craftingQueue?.waiting.length) &&
+                        (craftingStatus?.isCurrentlyCrafting ? 1 : 0) +
+                          (craftingQueue?.waiting.length ?? 0) >=
+                          (craftingQueue?.capacity ?? 1))
+                    }
+                  />
+                )}
               </CardContent>
             </Card>
 

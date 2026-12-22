@@ -20,7 +20,9 @@ import Occupations from "@/app/[shell]/occupation/page";
 import * as serviceCache from "@/hooks/useCraftingServices";
 import * as contentBox from "@/layout/ContentBox";
 import { REVEAL_CONTENT_BOX_CONTROLS } from "@/layout/ContentBoxHeaderActions";
+import * as filtering from "@/layout/ContentFiltering";
 import { CraftForMe, CraftingServices } from "@/layout/CraftingServices";
+import * as occupationCrafting from "@/layout/OccupationCrafting";
 import * as SystemIntroBanner from "@/layout/SystemIntroBanner";
 import * as userContext from "@/utils/UserContext";
 import { installBrowserGlobals, restoreBrowserGlobals } from "../setup/browserGlobals";
@@ -82,6 +84,7 @@ beforeEach(() => {
       getServicePrices: { useQuery: () => query },
       setServicePrice: { useMutation: () => ({ mutate: save, isPending: false }) },
       getCraftableItems: { useQuery: () => ({ data: [] }) },
+      getRecipeBook: { useQuery: () => ({ data: [] }) },
       submitServiceRequest: { useMutation: () => ({ mutate: save, isPending: false }) },
     },
     item: {
@@ -276,7 +279,7 @@ it.each(["fortification", "evolution"])(
     const pending = deferred();
     refreshOffer.mockImplementationOnce(() => pending.promise);
     fireEvent.click(screen.getByRole("button", { name: "Refresh offer" }));
-    expect(refreshOffer).toHaveBeenCalledWith("crafter", true);
+    expect(refreshOffer).toHaveBeenCalledWith("crafter", "FORTIFY");
     expect(
       (screen.getByRole("button", { name: "Refresh offer" }) as HTMLButtonElement)
         .disabled,
@@ -901,6 +904,7 @@ it("restores focus after a user switches occupation panes and reveals overflow c
     ),
   );
   const view = render(<Occupations />);
+  expect(screen.queryByRole("button", { name: "Recipe Book" })).toBeNull();
   const old = screen.getByRole("button", { name: "Service Requests" });
   old.focus();
   fireEvent.click(old);
@@ -927,6 +931,124 @@ it("restores focus after a user switches occupation panes and reveals overflow c
   expect(document.activeElement).toBe(unrelated);
   expect(reveal).toHaveBeenCalledTimes(1);
   unrelated.remove();
+});
+
+const mockCrafterTab = (tab: string) => {
+  vi.spyOn(filtering, "ContentFiltering").mockImplementation(() => <></>);
+  vi.spyOn(userContext, "useRequiredUserDataSelector").mockReturnValue({
+    data: { occupation: "CRAFTING" },
+  } as never);
+  const params = vi.spyOn(nextNavigation, "useSearchParams");
+  const selectTab = (name: string) =>
+    params.mockReturnValue(new URLSearchParams(name ? { tab: name } : {}) as never);
+  selectTab(tab);
+  return selectTab;
+};
+
+it("opens the recipe book beside services and restores focus for crafters", async () => {
+  const selectTab = mockCrafterTab("services");
+  vi.spyOn(contentBox, "default").mockImplementation(
+    ({ children, topRightContent }: ComponentProps<typeof contentBox.default>) => (
+      <section>
+        {topRightContent}
+        {children}
+      </section>
+    ),
+  );
+  const view = render(<Occupations />);
+  const tab = screen.getByRole("button", { name: "Recipe Book" });
+  tab.focus();
+  fireEvent.click(tab);
+  selectTab("recipes");
+  view.rerender(<Occupations />);
+  await waitFor(() =>
+    expect(document.activeElement).toBe(
+      screen.getByRole("button", { name: "Recipe Book" }),
+    ),
+  );
+  expect(screen.getByText(/learn your first recipe/)).toBeDefined();
+});
+
+it("shares the book across Jobs tabs and refreshes in place on reentry and focus", async () => {
+  const selectTab = mockCrafterTab("services");
+  vi.spyOn(occupationCrafting, "default").mockImplementation(({ recipes }) =>
+    recipes.data ? <p>Catalog loaded</p> : null,
+  );
+  const cache = new QueryClient({
+    defaultOptions: { queries: { staleTime: Infinity, retry: false } },
+  });
+  const remote = vi.fn(async () => []);
+  Object.assign(client.api.occupation, {
+    selectOccupation: { useMutation: () => ({ mutate: vi.fn(), isPending: false }) },
+    getRecipeBook: {
+      useQuery: (_input: unknown, options: object) =>
+        useQuery({ queryKey: ["book"], queryFn: remote, ...options }),
+    },
+  });
+  const jobs = () => (
+    <QueryClientProvider client={cache}>
+      <Occupations />
+    </QueryClientProvider>
+  );
+  const view = render(jobs());
+  expect(remote).not.toHaveBeenCalled();
+  selectTab("");
+  view.rerender(jobs());
+  await screen.findByText("Catalog loaded");
+  for (const tab of ["recipes", "occupation", "services", "recipes"]) {
+    selectTab(tab);
+    view.rerender(jobs());
+    expect(remote).toHaveBeenCalledTimes(1);
+    if (tab === "services") continue;
+    expect(
+      screen.getByText(
+        tab === "recipes" ? /learn your first recipe/ : "Catalog loaded",
+      ),
+    ).toBeTruthy();
+  }
+  view.unmount();
+  const next = render(jobs());
+  expect(remote).toHaveBeenCalledTimes(2);
+  expect(screen.getByText(/learn your first recipe/)).toBeTruthy();
+  await waitFor(() => expect(cache.isFetching()).toBe(0));
+  await act(async () => cache.getQueryCache().onFocus());
+  expect(remote).toHaveBeenCalledTimes(3);
+  next.unmount();
+  cache.clear();
+});
+
+it("keeps learned recipes, output, rank and materials visible during refresh", () => {
+  mockCrafterTab("recipes");
+  const recipe = {
+    id: "sword",
+    name: "Sword",
+    rarity: "COMMON",
+    itemType: "WEAPON",
+    requiresRecipe: true,
+    craftingOutputQuantity: 2,
+    craftingRequirements: [
+      { id: "iron", quantity: 3, requirementItem: { name: "Iron" } },
+    ],
+  };
+  Object.assign(client.api.occupation, {
+    getRecipeBook: { useQuery: () => ({ data: [recipe], isFetching: true }) },
+  });
+  vi.spyOn(contentBox, "default").mockImplementation(
+    ({ children, subtitle, defaultBackHref }) => (
+      <section>
+        {defaultBackHref}
+        {subtitle}
+        {children}
+      </section>
+    ),
+  );
+  render(<Occupations />);
+  expect(screen.getByText(/\/profile/)).toBeDefined();
+  expect(screen.getByText("1 crafting recipe")).toBeDefined();
+  expect(screen.getByRole("heading", { name: "Sword" })).toBeDefined();
+  expect(screen.getByText("Learned")).toBeDefined();
+  expect(screen.getByText(/Output: 2 per batch · Rank: Novice/)).toBeDefined();
+  expect(screen.getByText("3x Iron")).toBeDefined();
 });
 
 it("invalidates a selected recipe when the crafter's rank no longer qualifies", () => {

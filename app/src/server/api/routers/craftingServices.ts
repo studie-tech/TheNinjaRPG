@@ -14,6 +14,7 @@ import type { CraftingServiceRequest } from "@/drizzle/schema";
 import { getActivityBonuses } from "@/libs/activityBonuses";
 import {
   calculateItemConsumption,
+  canUseRecipe,
   craftingStartBlockMessage,
   getCraftingExperienceGain,
   getCraftingRank,
@@ -53,6 +54,7 @@ import {
 } from "@/queries/craftingServices";
 import { findFortifyEvolutions, fortifyDefinitionGuard } from "@/queries/fortify";
 import { fetchItemWithCraftingRequirements } from "@/queries/item";
+import { learnedRecipes } from "@/queries/occupation";
 import { fetchUser } from "@/queries/profile";
 import { fetchUserItems } from "@/server/api/routers/item";
 import { fetchUpdatedUser } from "@/server/api/routers/profile";
@@ -78,9 +80,12 @@ export const craftingServiceProcedures = {
   getServicePrices: protectedProcedure
     .input(z.object({ crafterId: z.string() }))
     .query(async ({ ctx, input }) => {
-      const [crafter, prices] = await Promise.all([
+      const [crafter, prices, learned] = await Promise.all([
         fetchUser(ctx.drizzle, input.crafterId),
         findServicePrices(ctx.drizzle, input.crafterId),
+        input.crafterId === ctx.userId
+          ? []
+          : learnedRecipes(ctx.drizzle, input.crafterId),
       ]);
       return {
         crafter: {
@@ -90,6 +95,7 @@ export const craftingServiceProcedures = {
           rank: getCraftingRank(crafter.craftingExperience),
         },
         prices,
+        learned,
       };
     }),
   setServicePrice: protectedProcedure
@@ -169,6 +175,7 @@ export const craftingServiceProcedures = {
         prices,
         recipe,
         evolutionChildren,
+        learned,
       ] = await Promise.all([
         fetchUpdatedUser({ client: ctx.drizzle, userId: ctx.userId }),
         fetchUpdatedUser({ client: ctx.drizzle, userId: input.crafterId }),
@@ -179,6 +186,9 @@ export const craftingServiceProcedures = {
           ? fetchItemWithCraftingRequirements(ctx.drizzle, input.itemId)
           : undefined,
         input.service === "FORTIFY" ? findFortifyEvolutions(ctx.drizzle) : [],
+        input.service === "CRAFT" && input.itemId
+          ? learnedRecipes(ctx.drizzle, input.crafterId, [input.itemId])
+          : [],
       ]);
       const initialRequester = requesterResult.user;
       if (!initialRequester) return errorResponse("Requester not found");
@@ -208,6 +218,8 @@ export const craftingServiceProcedures = {
           "Select an available, unequipped single item outside storage and auction",
         );
       if (input.service === "CRAFT" && recipe) {
+        if (!canUseRecipe(recipe, learned))
+          return errorResponse("The selected crafter has not learned this recipe");
         const error = serviceRecipeError(recipe, rank, crafter);
         if (error) return errorResponse(error);
       }
@@ -505,22 +517,17 @@ export const craftingServiceProcedures = {
         return errorResponse("Select the Crafting occupation to accept work");
       const block = craftingStartBlockMessage(user);
       if (block) return errorResponse(block);
-      // Inventory must follow the account snapshot: an intervening personal job either
-      // appears in inventory or changes updatedAt and loses the slot CAS.
-      const inventory = await fetchUserItems(ctx.drizzle, ctx.userId);
+      const occupiedMessage =
+        "Your crafting slot is occupied. Wait for your current work and queue to finish";
       if (
         (user.serviceCraftUntil && user.serviceCraftUntil > new Date()) ||
-        user.queue.some((row) => row.kind === "CRAFT") ||
-        inventory.some(
-          (row) =>
-            (row.craftingFinishedAt && row.craftingFinishedAt > new Date()) ||
-            row.imbuements.some((imb) => imb.craftingFinishedAt > new Date()),
-        )
+        user.queue.some((row) => row.kind === "CRAFT")
       )
-        return errorResponse(
-          "Your crafting slot is occupied. Wait for your current work and queue to finish",
-        );
-      const [recipe, equipment] = await Promise.all([
+        return errorResponse(occupiedMessage);
+      // Inventory must follow the account snapshot: an intervening personal job either
+      // appears in inventory or changes updatedAt and loses the slot CAS.
+      const [inventory, recipe, equipment, learned] = await Promise.all([
+        fetchUserItems(ctx.drizzle, ctx.userId),
         fetchItemWithCraftingRequirements(
           ctx.drizzle,
           request.service === "IMBUE" || request.service === "DISIMBUE"
@@ -530,7 +537,20 @@ export const craftingServiceProcedures = {
         request.targetUserItemId
           ? findServiceEquipment(ctx.drizzle, request)
           : undefined,
+        request.service === "CRAFT"
+          ? learnedRecipes(ctx.drizzle, ctx.userId, [request.itemId])
+          : [],
       ]);
+      if (
+        inventory.some(
+          (row) =>
+            (row.craftingFinishedAt && row.craftingFinishedAt > new Date()) ||
+            row.imbuements.some((imb) => imb.craftingFinishedAt > new Date()),
+        )
+      )
+        return errorResponse(occupiedMessage);
+      if (recipe && request.service === "CRAFT" && !canUseRecipe(recipe, learned))
+        return errorResponse("Learn this recipe or decline to refund the request");
       if (!recipe)
         return errorResponse(
           "This item is no longer available. Decline to refund the request",

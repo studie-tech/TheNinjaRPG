@@ -1,5 +1,14 @@
 import { describe, expect, it } from "bun:test";
-import { getTagSchema, ItemValidator } from "@/validators/combat";
+import { nonCombatConsume } from "@/libs/item";
+import { AvailableEffectTypes } from "@/validators/ai";
+import {
+  getTagSchema,
+  ItemValidator,
+  JutsuValidator,
+  SkillTreeValidator,
+  UnlockRecipeTag,
+} from "@/validators/combat";
+import { makeJutsu } from "../setup/combat";
 import { validItemInput } from "../setup/items";
 
 const tag = (type: Parameters<typeof getTagSchema>[0]) =>
@@ -27,6 +36,41 @@ const misconfigured = {
 };
 
 describe("self-consumable item rules", () => {
+  it("excludes recipe unlocks from jutsu, passive skills and AI conditions", () => {
+    const effects = [UnlockRecipeTag.parse({ itemIds: ["sword"] })];
+    expect(JutsuValidator.safeParse(makeJutsu({ effects })).success).toBe(false);
+    expect(SkillTreeValidator.shape.effects.safeParse(effects).success).toBe(false);
+    expect(AvailableEffectTypes).not.toContain("unlockrecipe");
+  });
+  it("requires selected recipes and a single-use non-battle consumable", () => {
+    const effects = [{ ...tag("unlockrecipe"), itemIds: ["sword", "bow"] }];
+    expect(rule({ ...consumable, effects })).toEqual([]);
+    expect(nonCombatConsume({ ...consumable, effects } as never, {} as never)).toBe(
+      true,
+    );
+    expect(
+      rule({ ...consumable, effects: [tag("unlockrecipe")] }).length,
+    ).toBeGreaterThan(0);
+    for (const overrides of [
+      misconfigured,
+      { destroyOnUse: false },
+      { preventBattleUsage: false },
+    ])
+      expect(rule({ ...consumable, ...overrides, effects }).length).toBeGreaterThan(0);
+  });
+  it("reports item rules once and checks selections on every recipe grant", () => {
+    const effects = [
+      UnlockRecipeTag.parse({ itemIds: ["sword"] }),
+      { type: "unlockrecipe" },
+    ];
+    expect(
+      rule({ ...consumable, target: "CHARACTER", preventBattleUsage: false, effects }),
+    ).toEqual([
+      "Items with unlockrecipe must target self",
+      "Recipe items must be destroyed on use and unavailable in battle",
+      "Select at least one recipe",
+    ]);
+  });
   it.each([
     ["noncombatconsumereward", "Non-combat consume reward"],
     ["rollbloodline", "Items with bloodline/sage roll"],

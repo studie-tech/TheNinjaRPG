@@ -17,6 +17,7 @@ import {
   surveyResponse,
   userCosmetic,
   userCosmeticSlot,
+  userCraftingRecipe,
   warehouseDepositLedger,
   warehouseMember,
 } from "@/drizzle/schema";
@@ -274,6 +275,8 @@ const deleteUserInternal = async (client: DrizzleClient, userId: string) => {
 
   // Batch 5: History, logs, AI & security
   await Promise.all([
+    // Inventory deletion waits for any scroll debit and its recipe grants to commit.
+    deleteRowsForUser(client, userCraftingRecipe, userId),
     deleteHistoricalAvatarForDeleteUserInternal(client, userId),
     deleteHistoricalIpForDeleteUserInternal(client, userId),
     // The referral goes with the character; its RecruitRankMilestone ledger stays so a

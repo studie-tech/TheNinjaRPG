@@ -31,6 +31,7 @@ import {
   storePurchaseTransfer,
   storeUserIdAlias,
   title,
+  userCraftingRecipe,
   userData,
   userDevice,
   userHome,
@@ -118,6 +119,7 @@ describeWithDatabase("staff user-id rename", () => {
   beforeEach(async () => {
     await resetTables(
       gameAsset,
+      userCraftingRecipe,
       userSkill,
       farmPlot,
       rankedUserRewards,
@@ -731,6 +733,24 @@ describeWithDatabase("staff user-id rename", () => {
     expect(
       await database.select().from(userData).where(eq(userData.userId, OLD_USER_ID)),
     ).toHaveLength(0);
+  });
+
+  it("moves learned recipes on rename and removes only the deleted player's recipes", async () => {
+    const database = await getTestDatabase();
+    await database.insert(userCraftingRecipe).values([
+      { userId: OLD_USER_ID, itemId: "bow" },
+      { userId: STAFF, itemId: "bow" },
+    ]);
+    const owners = () =>
+      database.select({ userId: userCraftingRecipe.userId }).from(userCraftingRecipe);
+    const caller = await callerFor(staffRouter, STAFF);
+    expect(
+      (await caller.updateUserId({ userId: OLD_USER_ID, newUserId: NEW_USER_ID }))
+        .success,
+    ).toBe(true);
+    expect(await owners()).toContainEqual({ userId: NEW_USER_ID });
+    await deleteUser(database, NEW_USER_ID);
+    expect(await owners()).toEqual([{ userId: STAFF }]);
   });
 
   it("moves collected titles and private labels on rename and removes only the deleted account's titles", async () => {

@@ -20,6 +20,7 @@ import {
   IMG_OCCUPATION_HUNTER,
   OCCUPATION_SWITCH_DELAY_HOURS,
 } from "@/drizzle/constants";
+import { type RecipeBookQuery, useRecipeBook } from "@/hooks/useRecipeBook";
 import Confirm from "@/layout/Confirm";
 import ContentBox from "@/layout/ContentBox";
 import { REVEAL_CONTENT_BOX_CONTROLS } from "@/layout/ContentBoxHeaderActions";
@@ -35,6 +36,7 @@ import { ProfessionTask } from "@/layout/ProfessionTask";
 import { SupplyRequest } from "@/layout/SupplyRequest";
 import { SystemIntroBanner } from "@/layout/SystemIntroBanner";
 import { showMutationToast } from "@/libs/toast";
+import { RecipeList } from "@/screens/manual/crafting_recipes/CraftingRecipesScreen";
 import { getOccupationSwitchAvailableAt } from "@/utils/time";
 import { useRequiredUserDataSelector } from "@/utils/UserContext";
 
@@ -71,7 +73,7 @@ const OCCUPATION_DATA = [
   },
 ];
 
-const jobTabs = [
+const baseTabs = [
   { key: "occupation", label: "Occupation" },
   { key: "tasks", label: "Tasks" },
   { key: "supplies", label: "Supply Request" },
@@ -79,10 +81,20 @@ const jobTabs = [
 ] as const;
 
 function OccupationTabs() {
+  const { data: profile } = useRequiredUserDataSelector((user) => ({
+    occupation: user.occupation,
+  }));
+  const jobTabs =
+    profile?.occupation === "CRAFTING"
+      ? [...baseTabs, { key: "recipes", label: "Recipe Book" }]
+      : baseTabs;
   const searchParams = useSearchParams();
   const active =
-    jobTabs.find(({ key }) => key === searchParams?.get("tab")) ?? jobTabs[0];
+    jobTabs.find(({ key }) => key === searchParams?.get("tab")) ?? baseTabs[0];
   const tab = active.key;
+  const recipes = useRecipeBook(
+    profile?.occupation === "CRAFTING" && (tab === "occupation" || tab === "recipes"),
+  );
   const navigationRef = useRef<HTMLDivElement>(null);
   const focusTabRef = useRef<string | null>(null);
   // Each pane mounts its own header; only a focused navigation action restores focus.
@@ -102,6 +114,7 @@ function OccupationTabs() {
   const navigation = (
     <div ref={navigationRef}>
       <NavTabs
+        listClassName="flex-wrap justify-center"
         current={active.label}
         options={jobTabs.map(({ label }) => label)}
         onChange={(value) => {
@@ -119,16 +132,24 @@ function OccupationTabs() {
       />
     </div>
   );
+  if (tab === "recipes")
+    return <RecipeList navigation={navigation} recipes={recipes} />;
   if (tab === "tasks") return <ProfessionTask navigation={navigation} />;
   if (tab === "supplies") return <SupplyRequest navigation={navigation} />;
   return tab === "services" ? (
     <CraftingServices navigation={navigation} />
   ) : (
-    <OccupationTools navigation={navigation} />
+    <OccupationTools navigation={navigation} recipes={recipes} />
   );
 }
 
-function OccupationTools({ navigation }: { navigation: React.ReactNode }) {
+function OccupationTools({
+  navigation,
+  recipes,
+}: {
+  navigation: React.ReactNode;
+  recipes: RecipeBookQuery;
+}) {
   // Utils
 
   // State
@@ -262,7 +283,7 @@ function OccupationTools({ navigation }: { navigation: React.ReactNode }) {
   );
 
   if (userData.occupation === "CRAFTING") {
-    return <OccupationCrafting renderHeader={renderHeader} />;
+    return <OccupationCrafting renderHeader={renderHeader} recipes={recipes} />;
   }
 
   return (

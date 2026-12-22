@@ -67,6 +67,7 @@ import {
   type UserItem,
   userCookingJob,
   userCosmetic,
+  userCraftingRecipe,
   userData,
   userItem,
   userItemImbuement,
@@ -618,6 +619,12 @@ export const deleteItemVariantForDelete = (
   input: { id: string },
 ) => client.delete(itemVariant).where(eq(itemVariant.itemId, input.id));
 
+/** Remove learned recipes once their target item has been deleted. */
+export const deleteRecipesForItem = (
+  client: Pick<DrizzleClient, "delete">,
+  itemId: string,
+) => client.delete(userCraftingRecipe).where(eq(userCraftingRecipe.itemId, itemId));
+
 /** Build the `userItem` deletion for `delete`, using predicates on `itemId`. */
 export const deleteUserItemForDelete = (
   client: Pick<DrizzleClient, "delete">,
@@ -705,6 +712,12 @@ export const deleteItemForDelete = (
             notExists(
               client
                 .select({ one: sql`1` })
+                .from(userCraftingRecipe)
+                .where(eq(userCraftingRecipe.itemId, input.id)),
+            ),
+            notExists(
+              client
+                .select({ one: sql`1` })
                 .from(quest)
                 .where(
                   sql`JSON_SEARCH(${quest.content}, 'one', ${jsonSearchLiteral(input.id)}) IS NOT NULL`,
@@ -787,14 +800,18 @@ const itemDeleteHoldings = (
     )
     .as("item_delete_holdings");
 
-/** Count distinct owners and total copies across stacks, live imbuements and cosmetics. */
+/** Count learned recipes separately from owners and their item copies. */
 export const summarizeItemOwnersForDelete = (
-  client: Pick<DrizzleClient, "select">,
+  client: Pick<DrizzleClient, "select" | "$count">,
   input: { id: string },
 ) => {
   const holdings = itemDeleteHoldings(client, input);
   return client
     .select({
+      learnedRecipeCount: client.$count(
+        userCraftingRecipe,
+        eq(userCraftingRecipe.itemId, input.id),
+      ),
       ownerCount:
         sql<number>`CAST(COUNT(DISTINCT ${holdings.userId}) AS SIGNED)`.mapWith(Number),
       quantity:
@@ -1881,6 +1898,7 @@ export const executeUserPetForClaim = (
   ctx: { userId: string },
   input: { userItemId: string; preparedHealing?: { slot: ItemSlot; settlement: Date } },
   grantedQuest: undefined | import("@/drizzle/schema").Quest,
+  grantsRecipes: boolean,
   petCapacity: number,
   rewardSpeciesUpdatedAt: undefined | Date,
   readiness?: ActionReadinessWrite,
@@ -1916,8 +1934,7 @@ export const executeUserPetForClaim = (
                 ? sql`AND ${userData.stealthCooldownAt} = ${input.preparedHealing.settlement}
                        AND ${userItem.equipped} = ${input.preparedHealing.slot}
                        AND ${userItem.storedAtHome} = FALSE
-                       AND (${userItem.craftingFinishedAt} IS NULL OR ${userItem.craftingFinishedAt} <= CURRENT_TIMESTAMP(3))
-                       AND EXISTS (SELECT 1 FROM ${item} WHERE ${item.id} = ${useritem.itemId} AND ${item.updatedAt} = ${useritem.item.updatedAt})`
+                       AND (${userItem.craftingFinishedAt} IS NULL OR ${userItem.craftingFinishedAt} <= CURRENT_TIMESTAMP(3))`
                 : sql``
             }
             ${jutsuSlotIncrease > 0 ? sql`AND ${lte(userData.extraJutsuSlots, getJutsuSlotIncreaseLimit(jutsuSlotIncrease))}` : sql``}
@@ -1932,7 +1949,12 @@ export const executeUserPetForClaim = (
             ) AND EXISTS (
               SELECT 1 FROM ${quest} WHERE ${quest.id} = ${grantedQuest.id}
                 AND ${quest.questType} = 'special' AND ${quest.updatedAt} = ${grantedQuest.updatedAt}
-            ) AND EXISTS (
+            )`
+                : sql``
+            }
+            ${
+              input.preparedHealing || grantedQuest || grantsRecipes
+                ? sql`AND EXISTS (
               SELECT 1 FROM ${item} WHERE ${item.id} = ${useritem.itemId}
                 AND ${item.updatedAt} = ${useritem.item.updatedAt}
             )`

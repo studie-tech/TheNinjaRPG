@@ -9,6 +9,7 @@ import {
 } from "@/drizzle/constants";
 import {
   actionLog,
+  craftingRequirement,
   item,
   itemPurchaseCounter,
   kessenProgress,
@@ -31,7 +32,7 @@ import { listItemForGetAll } from "@/queries/item";
 import { itemDatabaseFilter, itemRouter } from "@/server/api/routers/item";
 import { kessenCollectionRouter } from "@/server/api/routers/kessenCollection";
 import { getItemPurchasePeriodStart } from "@/utils/time";
-import { ItemValidator } from "@/validators/combat";
+import { ItemValidator, UnlockRecipeTag } from "@/validators/combat";
 import { CARD_ITEM_DEFAULTS } from "@/validators/itemCard";
 import { KESSEN_SEED_CATALOG } from "../../../libs/kessen/fixtures/catalog";
 import { insertItems, insertUserItems, insertUsers } from "../../../setup/factories";
@@ -343,7 +344,7 @@ describeWithDatabase("item router and Kessen goods", () => {
     const STAFF = "pack-maker";
 
     beforeEach(async () => {
-      await resetTables(kessenProgress, actionLog);
+      await resetTables(kessenProgress, actionLog, craftingRequirement);
       await insertUsers([
         {
           userId: STAFF,
@@ -383,6 +384,44 @@ describeWithDatabase("item router and Kessen goods", () => {
         expect(await db.select().from(actionLog)).toEqual([]);
       },
     );
+
+    it("rejects recipe grants on otherwise valid card packs", async () => {
+      const db = await getTestDatabase();
+      const staff = await callerFor(itemRouter, STAFF);
+      const created = await staff.create({ type: "CONSUMABLE", kessenPack: true });
+      const saved = await db.query.item.findFirst({
+        where: eq(item.id, created.message),
+      });
+      if (!saved) throw new Error("Missing pack fixture");
+      await insertItems([
+        {
+          id: "sword",
+          name: "Sword",
+          hidden: false,
+          canBeCrafted: true,
+          requiresRecipe: true,
+        },
+      ]);
+      await db.insert(craftingRequirement).values({
+        id: "material",
+        craftItemId: "sword",
+        requirementItemId: "plain-item",
+      });
+      const effects = [...saved.effects, UnlockRecipeTag.parse({ itemIds: ["sword"] })];
+      const result = await staff.update({
+        changeNote: "Teach the sword recipe when opening this pack",
+        id: saved.id,
+        data: ItemValidator.parse({ ...saved, effects }),
+      });
+      expect(result).toMatchObject({
+        success: false,
+        message: "Kessen packs cannot unlock recipes",
+      });
+      expect(await db.query.item.findFirst({ where: eq(item.id, saved.id) })).toEqual(
+        saved,
+      );
+      expect(await db.select().from(actionLog)).toEqual([]);
+    });
 
     it("refuses unpayable rare-slot saves without changing the pack or logging a save", async () => {
       const db = await getTestDatabase();

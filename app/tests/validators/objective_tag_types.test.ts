@@ -21,6 +21,7 @@ const EXCLUDED_TAG_TYPES = new Set([
   "noncombatgainskill",
   "noncombatquest",
   "unlockitemvariant",
+  "unlockrecipe",
   // Combat tags that never resolve on a user target
   "barrier",
   "clone",

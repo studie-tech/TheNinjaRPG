@@ -182,7 +182,8 @@ const SingleEditItem: React.FC<SingleEditItemProps> = (props) => {
   const tagEditor = (
     <EffectTagListEditor
       allowFortify={!!canBeEnhanced}
-      allowSlotGrants={itemType === "CONSUMABLE"}
+      editedItemId={item.id}
+      allowConsumableGrants={itemType === "CONSUMABLE"}
       allowedActivityBonuses={getItemActivityBonusTypes(itemType)}
       tagSubtitle={itemType === "MEAL" ? "Meal effect" : undefined}
       type="item"

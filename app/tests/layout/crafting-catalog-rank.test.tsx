@@ -156,6 +156,27 @@ describe("CraftingCatalog crafting rank gate", () => {
     expect((craftButton as HTMLButtonElement).disabled).toBe(false);
   });
 
+  it("updates material costs and closes unavailable recipes when the book refreshes", () => {
+    const view = renderCatalog("COMMON");
+    const props = {
+      userItems,
+      userData: apprentice,
+      isBusy: false,
+      isQueueFull: false,
+    };
+    expect(view.getByRole("button", { name: "Start Crafting" })).toBeTruthy();
+    const item = makeItem("COMMON");
+    item.craftingRequirements[0]!.quantity = 11;
+    view.rerender(<CraftingCatalog {...props} craftableItems={[item]} />);
+    expect(view.getByText("11x Material")).toBeTruthy();
+    const button = view.getByRole("button", { name: "Missing Materials" });
+    expect((button as HTMLButtonElement).disabled).toBe(true);
+
+    view.rerender(<CraftingCatalog {...props} craftableItems={[]} />);
+    expect(view.queryByText("Required Materials")).toBeNull();
+    expect(view.getByPlaceholderText("Search by name or material...")).toBeTruthy();
+  });
+
   it("updates an open recipe across server-time bonus expiry with unchanged profile data", () => {
     const serverNow = Date.UTC(2026, 9, 24, 12);
     const timeDiff = 3_600_000;
@@ -190,6 +211,24 @@ describe("CraftingCatalog crafting rank gate", () => {
       (view.getByRole("button", { name: "Start Crafting" }) as HTMLButtonElement)
         .disabled,
     ).toBe(false);
+  });
+
+  it("lets players select a cosmetic recipe counted under Items", () => {
+    const view = render(
+      <CraftingCatalog
+        craftableItems={[{ ...makeItem("COMMON"), itemType: "COSMETIC" }]}
+        userItems={userItems}
+        userData={apprentice}
+        isBusy={false}
+        isQueueFull={false}
+      />,
+    );
+    expect(view.getByText("1 recipe").parentElement).toBe(
+      view.getByText("Items").parentElement,
+    );
+    fireEvent.click(view.getByText("Items"));
+    fireEvent.click(view.getByRole("button", { name: "COMMON blade" }));
+    expect(view.getByRole("button", { name: "Start Crafting" })).toBeTruthy();
   });
 
   it("keeps a rarity-framed material icon inside its own row", () => {

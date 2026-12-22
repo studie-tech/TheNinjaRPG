@@ -1,6 +1,7 @@
 import { describe, expect, it } from "bun:test";
 import { CRAFTING_REQUIRED_EXP } from "@/drizzle/constants";
 import {
+  canUseRecipe,
   formatCraftingRank,
   getCraftingRank,
   getImbueBlockedMessage,
@@ -8,6 +9,13 @@ import {
   getMissingCraftingRank,
 } from "@/libs/crafting";
 
+it("keeps free recipes and meals available and matches learned recipes by output ID", () => {
+  const recipe = { id: "bow", itemType: "WEAPON" as const, requiresRecipe: true };
+  expect(canUseRecipe(recipe, [{ itemId: "blade" }])).toBe(false);
+  expect(canUseRecipe(recipe, [{ itemId: "bow" }])).toBe(true);
+  expect(canUseRecipe({ ...recipe, requiresRecipe: false }, [])).toBe(true);
+  expect(canUseRecipe({ ...recipe, itemType: "MEAL" }, [])).toBe(true);
+});
 describe("getMissingCraftingRank", () => {
   // Crafting experience at the Apprentice rank
   const apprentice = getCraftingRank(1_175_305);

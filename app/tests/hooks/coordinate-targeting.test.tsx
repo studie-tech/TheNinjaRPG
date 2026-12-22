@@ -97,6 +97,7 @@ beforeEach(() => {
         getVariantNames: { invalidate: async () => undefined },
       },
     }),
+    occupation: { getCraftableItems: names },
     item: {
       getVariantNames: names,
       getAllNames: names,

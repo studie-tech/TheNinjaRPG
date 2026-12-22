@@ -5,6 +5,7 @@ import {
   rankedUserRewards,
   userAttribute,
   userCookingJob,
+  userCraftingRecipe,
   userData,
   userItem,
   userJutsu,
@@ -23,7 +24,7 @@ import {
 const userId = "clone-respawn-staff";
 const targetId = "clone-respawn-target";
 
-describeWithDatabase("debug clone hospital eligibility", () => {
+describeWithDatabase("debug clone", () => {
   beforeEach(async () => {
     await resetTables(
       userData,
@@ -31,12 +32,34 @@ describeWithDatabase("debug clone hospital eligibility", () => {
       userJutsu,
       userQueue,
       userCookingJob,
+      userCraftingRecipe,
       questHistory,
       rankedUserRewards,
       userAttribute,
     );
   });
 
+  it("replaces staff recipes with the target's learned recipes", async () => {
+    const db = await getTestDatabase();
+    await insertUsers([
+      { userId, username: userId, role: "OWNER" },
+      { userId: targetId, username: targetId },
+    ]);
+    await db.insert(userCraftingRecipe).values([
+      { userId, itemId: "old" },
+      { userId: targetId, itemId: "bow" },
+    ]);
+    const caller = await callerFor(staffRouter, userId);
+    expect((await caller.cloneUserForDebug({ userId: targetId })).success).toBe(true);
+    const recipes = await db.query.userCraftingRecipe.findMany({
+      orderBy: userCraftingRecipe.userId,
+      columns: { userId: true, itemId: true },
+    });
+    expect(recipes).toEqual([
+      { userId, itemId: "bow" },
+      { userId: targetId, itemId: "bow" },
+    ]);
+  });
   it.each([false, true])(
     "copies the source hospitalization with War-Torn eligibility %s",
     async (warTornRespawn) => {
