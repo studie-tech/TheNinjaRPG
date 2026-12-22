@@ -135,17 +135,17 @@ for (const garment of ["belt", "leather"]) {
   allowThirdLayer(garment, "gloves", ["ring"]);
   allowThirdLayer(garment, "legarmour", ["tabi", "footarmour", "boots"]);
 }
-// These accessories share the same clearance across all fitted waistbands.
-const beltAccessories = [
+// These accessories clear both the leather jacket and all fitted waistbands.
+const commonAccessories = [
+  ...arms,
   ...footwear,
-  ...hands,
   "headband",
   "crown",
   "mask",
   "piercing",
   "glasses",
-  ...neckwear,
 ];
+const beltAccessories = [...commonAccessories, "hooded-cloak", ...neckwear];
 const beltCuts = new Map<string, "robe" | "skirt" | "jacket" | "plate">([
   ["skirt", "skirt"],
   ["robe", "robe"],
@@ -163,119 +163,44 @@ export const beltCutFor = (layers: SpriteAppearance["layers"]) => {
   }
 };
 for (const top of beltCuts.keys()) allowThirdLayer("belt", top, beltAccessories);
-allowThirdLayer("leather", "skirt", [
-  "belt",
-  "sash",
-  "armarmour",
-  "boots",
-  "bracelet",
-  "footarmour",
-  "gloves",
-  "tabi",
-]);
 allowThirdLayer("belt", "skirt", [
   "plate",
   "robe",
   "rugged-flak-jacket",
-  "armarmour",
-  "bracelet",
   "kitsune-armor",
-  "hooded-cloak",
 ]);
-allowThirdLayer("belt", "robe", ["armarmour", "bracelet", "hooded-cloak"]);
-allowThirdLayer("belt", "plate", [
-  "armarmour",
-  "bracelet",
-  "hooded-cloak",
-  "kitsune-armor",
-  "robe",
-  "rugged-flak-jacket",
-]);
-allowThirdLayer("belt", "armarmour", [
-  "bracelet",
-  "kitsune-armor",
-  "rugged-flak-jacket",
-]);
-allowThirdLayer("belt", "bracelet", ["kitsune-armor", "rugged-flak-jacket"]);
-allowThirdLayer("belt", "hooded-cloak", ["kitsune-armor", "rugged-flak-jacket"]);
+allowThirdLayer("belt", "plate", ["kitsune-armor", "robe", "rugged-flak-jacket"]);
+allowThirdLayer("belt", "armarmour", ["bracelet"]);
 allowThirdLayer("belt", "leather", ["armarmour", "bracelet"]);
 allowThirdLayer("belt", "necklace", ["beads", "scarf"]);
 allowThirdLayer("leather", "headband", ["crown"]);
 allowThirdLayer("belt", "headband", ["crown"]);
 allowThirdLayer("leather", "armarmour", ["headband", "ring", "gloves", "bracelet"]);
-allowThirdLayer("leather", "hooded-cloak", [
-  ...arms,
-  ...footwear,
-  "crown",
-  "mask",
-  "piercing",
-  "glasses",
-  "headband",
-  "skirt",
-  "belt",
-  "sash",
-  "necklace",
-  "scarf",
-]);
-allowThirdLayer("leather", "plate", [
-  "necklace",
-  ...arms,
-  ...footwear,
-  "crown",
-  "mask",
-  "piercing",
-  "glasses",
-  "headband",
-  "skirt",
-  "belt",
-  "sash",
-  "scarf",
-]);
-allowThirdLayer("leather", "sash", [
-  ...arms,
-  ...footwear,
-  "crown",
-  "mask",
-  "piercing",
-  "glasses",
-  "headband",
-  ...neckwear,
-]);
+for (const top of ["hooded-cloak", "plate"]) {
+  allowThirdLayer("leather", top, [
+    ...commonAccessories,
+    "skirt",
+    "belt",
+    "sash",
+    "necklace",
+    "scarf",
+  ]);
+}
+allowThirdLayer("leather", "sash", [...commonAccessories, ...neckwear]);
 allowThirdLayer("leather", "scarf", [
-  ...arms,
-  ...footwear,
-  "crown",
-  "mask",
-  "piercing",
-  "glasses",
-  "headband",
+  ...commonAccessories,
   "belt",
   "skirt",
   "necklace",
 ]);
 allowThirdLayer("leather", "beads", [
+  ...commonAccessories,
+  "belt",
+  "skirt",
   "necklace",
   "scarf",
-  ...arms,
-  ...footwear,
-  "crown",
-  "glasses",
-  "mask",
-  "piercing",
-  "skirt",
-  "headband",
-  "belt",
 ]);
-allowThirdLayer("leather", "skirt", [
-  "ring",
-  "legarmour",
-  "crown",
-  "glasses",
-  "mask",
-  "piercing",
-  "necklace",
-  "headband",
-]);
+allowThirdLayer("leather", "skirt", [...commonAccessories, "belt", "sash", "necklace"]);
 allowThirdLayer("leather", "bracelet", ["headband", "ring", "gloves"]);
 allowThirdLayer("belt", "hooded-cloak", [
   ...arms,
