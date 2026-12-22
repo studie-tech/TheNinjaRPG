@@ -55,6 +55,18 @@ describeWithDatabase("skill tree edits", () => {
   });
   afterEach(() => vi.restoreAllMocks());
 
+  it("keeps a skill purchased after the deletion checks", async () => {
+    const db = await getTestDatabase();
+    const raced = beforeStatements(db, skillTree, [activateElsewhere("first")]);
+    const editor = callerForDatabase(skillTreeRouter, userId, raced);
+    expect(await editor.delete({ id: "first" })).toMatchObject({ success: false });
+    expect(
+      await db.query.skillTree.findFirst({ where: eq(skillTree.id, "first") }),
+    ).toBeDefined();
+    expect(await db.query.actionLog.findMany()).toHaveLength(0);
+    expect(socials.callDiscordContent).not.toHaveBeenCalled();
+  });
+
   it.each(["update", "delete"] as const)(
     "rejects a stale %s after another skill adds a restriction",
     async (operation) => {
@@ -140,6 +152,28 @@ describeWithDatabase("skill purchases within the skill point budget", () => {
       ).purchaseSkill({ skillId: "first" });
       expect(result.success).toBe(false);
       expect((await activated()).map((row) => row.skillId)).toEqual(["second"]);
+    },
+  );
+
+  it.each(["deleted", "edited"])(
+    "refuses a purchase if the skill was %s before the insert",
+    async (change) => {
+      const db = await getTestDatabase();
+      const raced = beforeStatements(db, userSkill, [
+        () =>
+          change === "deleted"
+            ? db.delete(skillTree).where(eq(skillTree.id, "first"))
+            : db
+                .update(skillTree)
+                .set({ costSkillPoints: 2 * COST, updatedAt: new Date(0) })
+                .where(eq(skillTree.id, "first")),
+      ]);
+      const api = callerForDatabase(skillTreeRouter, userId, raced);
+      expect(await api.purchaseSkill({ skillId: "first" })).toMatchObject({
+        success: false,
+        message: "Your skills changed. Please try again.",
+      });
+      expect(await db.query.userSkill.findMany()).toHaveLength(0);
     },
   );
 

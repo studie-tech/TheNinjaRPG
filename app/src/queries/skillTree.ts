@@ -151,25 +151,21 @@ export const findSkillWithFolderById = (
   });
 
 /**
- * Whether the user's unspent skill points still cover `cost`, counted from the skills
- * activated when the write runs rather than from the request's opening read, so
- * concurrent purchases cannot each spend the same points. The spent total is an
- * aggregate in a derived table, which MySQL materializes, so a write to `userSkill`
- * may consult it.
+ * Require the reviewed skill revision outside the aggregate so a deleted skill
+ * cannot pass as an empty set of active skills. The write checks the current
+ * cost against points left after active skills and rejects restrictions in
+ * either direction. MySQL materializes the aggregate so the write can read UserSkill.
  */
-const affordsSkillGuard = (
-  userId: string,
-  cost: number,
-  skillId: string,
-) => sql`EXISTS (
+const affordsSkillGuard = (userId: string, skill: SkillRevision) => sql`EXISTS (
   SELECT 1 FROM ${userData}
+  INNER JOIN ${skillTree} AS candidate ON candidate.id = ${skill.id}
   WHERE ${userData.userId} = ${userId}
-    AND ${userData.skillPoints} >= ${cost} + (
+    AND candidate.updatedAt = ${sql.param(skill.updatedAt, skillTree.updatedAt)}
+    AND ${userData.skillPoints} >= candidate.costSkillPoints + (
       SELECT spent.total FROM (
         SELECT COALESCE(SUM(${skillTree.costSkillPoints}), 0) AS total
         FROM ${userSkill}
         INNER JOIN ${skillTree} ON ${skillTree.id} = ${userSkill.skillId}
-        INNER JOIN ${skillTree} AS candidate ON candidate.id = ${skillId}
         WHERE ${userSkill.userId} = ${userId} AND ${userSkill.activated} = true
         HAVING COUNT(CASE WHEN
           JSON_CONTAINS(candidate.restrictedSkillIds, JSON_QUOTE(${skillTree.id}))
@@ -182,8 +178,8 @@ const affordsSkillGuard = (
 /** Activate an owned skill while it is inactive and the user's unspent points cover it; check `rowsAffected`. */
 export const updateUserSkillForPurchaseSkill = (
   client: Pick<DrizzleClient, "update">,
-  existingUserSkill: { id: string; userId: string; skillId: string },
-  skill: { costSkillPoints: number },
+  existingUserSkill: { id: string; userId: string },
+  skill: SkillRevision,
 ) =>
   client
     .update(userSkill)
@@ -192,11 +188,7 @@ export const updateUserSkillForPurchaseSkill = (
       and(
         eq(userSkill.id, existingUserSkill.id),
         eq(userSkill.activated, false),
-        affordsSkillGuard(
-          existingUserSkill.userId,
-          skill.costSkillPoints,
-          existingUserSkill.skillId,
-        ),
+        affordsSkillGuard(existingUserSkill.userId, skill),
       ),
     );
 
@@ -204,13 +196,13 @@ export const updateUserSkillForPurchaseSkill = (
 export const insertUserSkillForPurchaseSkill = (
   client: Pick<DrizzleClient, "execute">,
   row: { id: string; userId: string; skillId: string; purchasedAt: Date },
-  skill: { costSkillPoints: number },
+  skill: SkillRevision,
 ) =>
   insertValuesWhere(
     client,
     userSkill,
     { ...row, activated: true },
-    affordsSkillGuard(row.userId, skill.costSkillPoints, row.skillId),
+    affordsSkillGuard(row.userId, skill),
     { ignoreDuplicate: true },
   );
 
@@ -374,7 +366,7 @@ export const listJutsuForDelete = (
     limit: 1,
   });
 
-/** A concurrent edit can introduce a link after the initial reference check. */
+/** Delete the checked revision only if no purchase or skill link appeared after the initial checks. */
 export const deleteSkillTreeForDelete = (
   client: Pick<DrizzleClient, "delete">,
   skill: SkillRevision,
@@ -383,6 +375,7 @@ export const deleteSkillTreeForDelete = (
     and(
       eq(skillTree.id, skill.id),
       eq(skillTree.updatedAt, skill.updatedAt),
+      sql`NOT EXISTS (SELECT 1 FROM ${userSkill} WHERE ${userSkill.skillId} = ${skill.id})`,
       sql`NOT EXISTS (
         SELECT 1 FROM (
           SELECT id FROM ${skillTree} WHERE ${referencesSkill(skill.id)} LIMIT 1
