@@ -2026,13 +2026,62 @@ const mainBowLayers = new Set([
   "skirt",
 ]);
 
+const stowedBowLayers = new Set([
+  ...maleArcheryLayers,
+  "scarf",
+  "crown",
+  "leather",
+  "beard-full",
+  "weapon-f08fab6aa1",
+  "helmet-horned",
+  "shield",
+  "bracelet",
+  "gem",
+  "skirt",
+]);
+
+// With the bow in the second slot the first grip stays on its own strap.
+// A belt knife swaps the upper and lower mounts beside the quiver.
+const clearsBowStrap = (appearance: SpriteAppearance, weapon: string) => {
+  const { layers, body } = appearance;
+  const has = (profile: string) => layers.some((layer) => layer.profile === profile);
+  const allowed = body === "male" ? stowedBowLayers : longHairBowLayers;
+  if (
+    layers.some(
+      ({ slot, profile }) =>
+        slot !== "HAND_1" && slot !== "HAND_2" && !allowed.has(profile),
+    )
+  )
+    return false;
+  const knife = has(kunaiProfile);
+  if (body === "female") {
+    if (weapon === "whip") return !knife && has("hair-long") && has("mask");
+    return weapon === "katana" && knife && has("hair-short") && has("hood-horned");
+  }
+  if (has("shield") && (weapon !== "sword" || !has("hair-long") || knife)) return false;
+  if (weapon === "sword") return true;
+  if (weapon === "dagger" || weapon === "axe") return !knife && has("hair-short");
+  if (weapon === "spear") return knife && has("hair-long");
+  if (weapon === "katana") return knife || has("beard-full");
+  if (weapon === "fan") return knife && has("helmet-horned");
+  return weapon === "whip" && knife && has("hair-short");
+};
+
 export const canShootBow = (appearance: SpriteAppearance) => {
   if (!hasCombatBase(appearance)) return false;
   const { body, layers } = appearance;
   const male = body === "male";
-  const primary = layers.some(
-    ({ slot, profile }) => slot === "HAND_1" && profile === "bow",
-  );
+  const first = layers.find(({ slot }) => slot === "HAND_1");
+  const primary = first?.profile === "bow";
+  if (first && !primary && first.profile !== "armarmour") {
+    const second = layers.find(({ slot }) => slot === "HAND_2");
+    if (first.mirror || !second?.mirror || second.profile !== "bow") return false;
+    if (
+      layers.filter(({ slot }) => slot === "HAND_1" || slot === "HAND_2").length !== 2
+    )
+      return false;
+    return clearsBowStrap(appearance, first.profile);
+  }
   const has = (name: string) => layers.some(({ profile }) => profile === name);
   const shortHair = has("hair-short");
   const longHair = !male && primary && has("hair-long");
