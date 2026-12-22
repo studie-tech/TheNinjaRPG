@@ -962,9 +962,9 @@ it("opens the recipe book beside services and restores focus for crafters", asyn
   expect(screen.getByText(/learn your first recipe/)).toBeDefined();
 });
 
-it("shares the book between crafting panes and checks for edits when Jobs reopens", async () => {
+it("shares the book across Jobs tabs and refreshes in place on reentry and focus", async () => {
   vi.spyOn(filtering, "ContentFiltering").mockImplementation(() => <></>);
-  let params = new URLSearchParams();
+  let params = new URLSearchParams("tab=services");
   vi.spyOn(nextNavigation, "useSearchParams").mockImplementation(() => params as never);
   vi.spyOn(userContext, "useRequiredUserDataSelector").mockReturnValue({
     data: { occupation: "CRAFTING" },
@@ -989,25 +989,33 @@ it("shares the book between crafting panes and checks for edits when Jobs reopen
     </QueryClientProvider>
   );
   const view = render(jobs());
+  expect(remote).not.toHaveBeenCalled();
+  params = new URLSearchParams();
+  view.rerender(jobs());
   await screen.findByText("Catalog loaded");
-  for (const tab of ["recipes", "occupation", "recipes"]) {
+  for (const tab of ["recipes", "occupation", "services", "recipes"]) {
     params = new URLSearchParams({ tab });
     view.rerender(jobs());
+    expect(remote).toHaveBeenCalledTimes(1);
+    if (tab === "services") continue;
     expect(
       screen.getByText(
         tab === "recipes" ? /learn your first recipe/ : "Catalog loaded",
       ),
     ).toBeTruthy();
   }
-  expect(remote).toHaveBeenCalledTimes(1);
   view.unmount();
   const next = render(jobs());
-  await waitFor(() => expect(remote).toHaveBeenCalledTimes(2));
+  expect(remote).toHaveBeenCalledTimes(2);
+  expect(screen.getByText(/learn your first recipe/)).toBeTruthy();
+  await waitFor(() => expect(cache.isFetching()).toBe(0));
+  await act(async () => cache.getQueryCache().onFocus());
+  expect(remote).toHaveBeenCalledTimes(3);
   next.unmount();
   cache.clear();
 });
 
-it("shows learned recipes with their output, rank and materials in the book", () => {
+it("keeps learned recipes, output, rank and materials visible during refresh", () => {
   vi.spyOn(filtering, "ContentFiltering").mockImplementation(() => <></>);
   vi.spyOn(nextNavigation, "useSearchParams").mockReturnValue(
     new URLSearchParams("tab=recipes") as never,
@@ -1027,7 +1035,7 @@ it("shows learned recipes with their output, rank and materials in the book", ()
     ],
   };
   Object.assign(client.api.occupation, {
-    getRecipeBook: { useQuery: () => ({ data: [recipe] }) },
+    getRecipeBook: { useQuery: () => ({ data: [recipe], isFetching: true }) },
   });
   vi.spyOn(contentBox, "default").mockImplementation(
     ({ children, subtitle, defaultBackHref }) => (

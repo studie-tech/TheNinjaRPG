@@ -38,7 +38,7 @@ export function RecipeList({
   const { name, itemType, itemRarity } = filters.debounced;
   const nameQuery = name.toLowerCase();
 
-  const { data: craftableItems, isFetching, isError, refetch } = recipes;
+  const { data: craftableItems, isLoading, isError, refetch } = recipes;
 
   // Only items with crafting requirements, narrowed by the recipe filters
   const filteredItems = craftableItems?.filter(
@@ -93,71 +93,68 @@ export function RecipeList({
             </button>
           </p>
         )}
-        {isFetching && <Loader explanation="Loading crafting recipes" />}
-        {!isFetching && filteredItems && filteredItems.length === 0 && (
+        {isLoading && <Loader explanation="Loading crafting recipes" />}
+        {filteredItems?.length === 0 && (
           <p className="py-8 text-center text-muted-foreground">
             {book && !craftableItems?.length
               ? "Use a recipe item to learn your first recipe."
               : "No crafting recipes found matching your filters."}
           </p>
         )}
-        {!isFetching &&
-          filteredItems?.map((item) => (
+        {filteredItems?.map((item) => (
+          <div
+            key={item.id}
+            className={
+              book
+                ? "bg-card mb-3 flex items-start gap-3 rounded-lg border p-3 last:mb-0"
+                : "mb-4"
+            }
+          >
+            {book ? (
+              item.image && (
+                <Image
+                  src={item.image}
+                  alt=""
+                  width={64}
+                  height={64}
+                  className="shrink-0 rounded-md"
+                />
+              )
+            ) : (
+              <ItemWithEffects item={item as Item} />
+            )}
             <div
-              key={item.id}
               className={
                 book
-                  ? "bg-card mb-3 flex items-start gap-3 rounded-lg border p-3 last:mb-0"
-                  : "mb-4"
+                  ? "min-w-0 wrap-anywhere"
+                  : "mt-2 ml-4 rounded-lg border border-slate-200 bg-slate-100 p-3 dark:border-slate-700 dark:bg-slate-800"
               }
             >
-              {book ? (
-                item.image && (
-                  <Image
-                    src={item.image}
-                    alt=""
-                    width={64}
-                    height={64}
-                    className="shrink-0 rounded-md"
-                  />
-                )
-              ) : (
-                <ItemWithEffects item={item as Item} />
+              {book && (
+                <div className="flex flex-wrap items-center gap-2">
+                  <h3 className="text-lg font-semibold">{item.name}</h3>
+                  {item.requiresRecipe && <Badge variant="secondary">Learned</Badge>}
+                </div>
               )}
-              <div
-                className={
-                  book
-                    ? "min-w-0 wrap-anywhere"
-                    : "mt-2 ml-4 rounded-lg border border-slate-200 bg-slate-100 p-3 dark:border-slate-700 dark:bg-slate-800"
-                }
-              >
-                {book && (
-                  <div className="flex flex-wrap items-center gap-2">
-                    <h3 className="text-lg font-semibold">{item.name}</h3>
-                    {item.requiresRecipe && <Badge variant="secondary">Learned</Badge>}
-                  </div>
-                )}
-                <p className="mb-2 text-sm">
-                  Output: {item.craftingOutputQuantity} per batch · Rank:{" "}
-                  {formatCraftingRank(
-                    getMissingCraftingRank(item, "NOVICE") ?? "NOVICE",
-                  )}
-                  {!book && item.requiresRecipe && " · Requires recipe"}
-                </p>
-                <div className="mb-2 flex items-center gap-2">
-                  <Hammer className="h-4 w-4" />
-                  <span className="font-semibold text-sm">Required Materials:</span>
-                </div>
-                <div className="flex flex-wrap gap-2">
-                  {item.craftingRequirements.map((req) => (
-                    <Badge key={req.id} variant="outline" className="text-sm">
-                      {req.quantity}x {req.requirementItem?.name || "Unknown Item"}
-                    </Badge>
-                  ))}
-                </div>
+              <p className="mb-2 text-sm">
+                Output: {item.craftingOutputQuantity} per batch · Rank:{" "}
+                {formatCraftingRank(getMissingCraftingRank(item, "NOVICE") ?? "NOVICE")}
+                {!book && item.requiresRecipe && " · Requires recipe"}
+              </p>
+              <div className="mb-2 flex items-center gap-2">
+                <Hammer className="h-4 w-4" />
+                <span className="font-semibold text-sm">Required Materials:</span>
+              </div>
+              <div className="flex flex-wrap gap-2">
+                {item.craftingRequirements.map((req) => (
+                  <Badge key={req.id} variant="outline" className="text-sm">
+                    {req.quantity}x {req.requirementItem?.name || "Unknown Item"}
+                  </Badge>
+                ))}
               </div>
             </div>
-          ))}
+          </div>
+        ))}
       </ContentBox>
     </>
   );
