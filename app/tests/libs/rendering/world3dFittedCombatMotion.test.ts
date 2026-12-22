@@ -1574,9 +1574,17 @@ it("takes the downward swing from its own clip and keeps the sword grip on seek"
     expect(prepared?.downward).toBe(true);
     expect(prepared?.actionClips).toContainEqual(chops[options.look.body]);
     expect(actor.duration("slash")).toBeCloseTo(1.5);
-    for (const at of [0.65, 1.3, 0.65]) {
+    const strike = (at: number) => 11 + at * 2;
+    const guard = (at: number) => 5 + (at - 0.74) / 1.5;
+    for (const [at, expected] of [
+      [0.65, strike(0.65)],
+      [0.74, strike(0.74)],
+      [0.86, (strike(0.86) + guard(0.86)) / 2],
+      [1.3, guard(1.3)],
+      [0.65, strike(0.65)],
+    ] as const) {
       expect(actor.render("slash", at, false)).toBe(true);
-      expect(hips.position.x).toBeCloseTo(11 + at * 2);
+      expect(hips.position.x).toBeCloseTo(expected);
       for (const finger of fingers) expect(finger.quaternion.x).toBeCloseTo(0.6);
     }
   } finally {

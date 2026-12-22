@@ -552,6 +552,14 @@ export const createFittedCombatMotion = async ({
           castIdle.setEffectiveWeight(1 - release);
           pose.time = time;
           pose.setEffectiveWeight(release);
+        } else if (chop && (name === "slash" || name === "thrust") && time > 0.74) {
+          // All descending strikes have connected by this point. Recover into
+          // guard before the fingers sweep through the leading thigh.
+          const recovery = MathUtils.smoothstep(time, 0.74, 0.98);
+          castIdle.time = time - 0.74;
+          castIdle.setEffectiveWeight(recovery);
+          pose.time = time;
+          pose.setEffectiveWeight(1 - recovery);
         } else if (loop && name === "combat") {
           const edge = Math.min(time, duration - time);
           const weight = 1 - MathUtils.smoothstep(edge, -0.12, 0.12);
