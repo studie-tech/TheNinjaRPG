@@ -183,6 +183,13 @@ const downwardGrip: Record<
   },
 };
 
+const lowGripOffset = {
+  axe: { turn: -3, pitch: -15, slide: 0 },
+  club: { turn: -9, pitch: -35, slide: -0.024 },
+  dagger: { turn: -44, pitch: 15, slide: 0.012 },
+  flail: { turn: 21, pitch: 15, slide: 0 },
+} as const;
+
 /** Load the requested geometry and collect the independently owned leases as one outfit. */
 const loadFittedLook = async (
   {
@@ -936,16 +943,17 @@ const loadFittedLook = async (
             };
           }
         }
-        // Roll the short head around the palm as the stroke meets a low target.
+        // Roll the short weapon around the palm as the stroke meets a low target.
         if (
           lowGrip &&
-          body === "male" &&
-          (drawn.profile === "club" ||
-            drawn.profile === "flail" ||
-            drawn.profile === "axe")
+          (drawn.profile === "dagger" ||
+            (body === "male" &&
+              (drawn.profile === "club" ||
+                drawn.profile === "flail" ||
+                drawn.profile === "axe")))
         ) {
-          const club = drawn.profile === "club";
-          const axe = drawn.profile === "axe";
+          const knife = drawn.profile === "dagger";
+          const offset = lowGripOffset[drawn.profile];
           const palm = (pivot - slide) / combatHeight;
           const rest = item.mesh.quaternion.clone();
           const hold = item.mesh.position.clone();
@@ -953,20 +961,20 @@ const loadFittedLook = async (
           item.animate = (phase, motion) => {
             item.mesh.quaternion.copy(rest);
             item.mesh.position.copy(hold);
-            if (motion !== "slash") {
+            if (motion !== "slash" && !(knife && motion === "thrust")) {
               animate?.(phase, motion);
               return;
             }
-            const weight =
-              MathUtils.smoothstep(phase, 0.34, 0.424) *
-              (1 - MathUtils.smoothstep(phase, 0.523, 0.6));
+            // The knife must clear the loose panel before the wrist drops.
+            const release = knife
+              ? MathUtils.smoothstep(phase, 0.48, 0.53)
+              : MathUtils.smoothstep(phase, 0.523, 0.6);
+            const weight = MathUtils.smoothstep(phase, 0.34, 0.424) * (1 - release);
             if (!weight) return;
             item.mesh.translateX(palm);
-            item.mesh.rotateZ(MathUtils.degToRad((axe ? -3 : club ? -9 : 21) * weight));
-            item.mesh.rotateY(
-              MathUtils.degToRad((axe ? -15 : club ? -35 : 15) * weight),
-            );
-            item.mesh.translateX(-palm - (club ? (0.024 * weight) / combatHeight : 0));
+            item.mesh.rotateZ(MathUtils.degToRad(offset.turn * weight));
+            item.mesh.rotateY(MathUtils.degToRad(offset.pitch * weight));
+            item.mesh.translateX(-palm + (offset.slide * weight) / combatHeight);
           };
         }
         if (drawn.profile === "fan") {

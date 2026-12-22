@@ -7027,6 +7027,10 @@
     "axe": {
       "female": {"frame": 83, "mm": [1587, 1614, 1587, 1606], "downward": true, "turn": -34, "lateralMm": -260, "counter": {"mm": [1554], "turn": 8, "lateralMm": 260}},
       "male": {"frame": 80, "mm": [1804, 1826, 1804, 1839], "downward": true, "turn": -18, "lateralMm": -90, "lowGrip": true, "counter": {"mm": [1170], "lateralMm": -180}}
+    },
+    "dagger": {
+      "female": {"frame": 81, "mm": [1313, 1333, 1313, 1320], "downward": true, "turn": -2, "lateralMm": -530, "lowGrip": true, "counter": {"mm": [1151]}},
+      "male": {"frame": 83, "mm": [1349, 1371, 1349, 1355], "downward": true, "turn": -18, "lateralMm": -330, "lowGrip": true, "counter": {"mm": [1170], "lateralMm": -180}}
     }
   },
   {
@@ -7237,6 +7241,10 @@
     "whip": {
       "female": {"frame": 70, "mm": [1707, 1717, 1720, 1719, 1714, 1705, 1694, 1679, 1665, 1659, 1670, 1689], "downward": true, "lashDip": 1.53, "turn": -14, "counter": {"mm": [1561, 1561, 1555, 1541, 1546, 1559], "lateralMm": -140}},
       "male": {"frame": 65, "mm": [1669, 1677, 1677, 1675, 1672, 1666, 1657, 1642, 1623, 1618, 1628, 1652], "downward": true, "lashDip": 1.68, "turn": 2, "counter": {"mm": [1592, 1590, 1576, 1585], "lateralMm": -120}}
+    },
+    "dagger": {
+      "female": {"frame": 79, "mm": [1863, 1904, 1919, 1911, 1875, 1833, 1805, 1801, 1825], "downward": true, "lateralMm": -570, "lowGrip": true, "counter": {"mm": [1538, 1547, 1553, 1545]}},
+      "male": {"frame": 80, "mm": [2027, 2056, 2061, 2053, 2028, 1990, 1958, 1954, 1981], "downward": true, "turn": -10, "lateralMm": -410, "lowGrip": true, "counter": {"mm": [1592, 1591, 1576, 1585], "lateralMm": -120}}
     }
   }
 ]
