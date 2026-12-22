@@ -1245,6 +1245,20 @@ const bladeSpacing = (
 // A downward cut seats the weapon on the thumb side throughout the
 // exchange. The guard and the inward block require different clearances.
 const clearsDownwardCut = ({ body, layers }: SpriteAppearance, blade: PrimaryBlade) => {
+  if (body === "female" && (blade === "flail" || blade === "saber")) {
+    const spare = layers.find(({ slot }) => slot === "HAND_2")?.profile;
+    return (
+      spare === (blade === "flail" ? "flail" : "armarmour") &&
+      layers.some(
+        ({ slot, profile }) => slot === "HEAD" && profile === "hood-horned",
+      ) &&
+      layers.some(({ slot, profile }) => slot === "LEGS" && profile === "skirt") &&
+      !layers.some(
+        ({ slot, profile }) =>
+          (slot === "THROWN" && profile === "dagger") || profile === "bow",
+      )
+    );
+  }
   // The cord dips without changing the grip or raising the hand.
   if (blade === "whip") return true;
   if (

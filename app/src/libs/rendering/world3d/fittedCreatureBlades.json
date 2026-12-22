@@ -116,6 +116,7 @@
       "female": {"frame": 64, "mm": [1930, 1907, 1914, 1930, 1932, 1885, 1873, 1907, 1892], "lateralMm": 100}
     },
     "flail": {
+      "female": {"frame": 74, "mm": [2172, 2181, 2192, 2197, 2184, 2162, 2150, 2148, 2158], "downward": true, "lateralMm": -50},
       "male": {"frame": 65, "mm": [1780, 1823, 1810, 1779, 1777, 1806, 1794, 1756, 1738], "lateralMm": 100}
     },
     "dagger": {
@@ -180,6 +181,7 @@
       "male": {"frame": 75, "mm": [2469, 2465, 2470, 2480, 2487, 2484, 2470, 2450, 2441, 2449, 2460, 2469], "downward": true, "lateralMm": -50}
     },
     "flail": {
+      "female": {"frame": 75, "mm": [2076, 2069, 2071, 2077, 2084, 2086, 2074, 2056, 2050, 2060, 2073, 2078], "downward": true, "turn": -10, "lateralMm": -150},
       "male": {"frame": 72, "mm": [2259, 2276, 2303, 2306, 2298, 2242, 2245, 2245, 2252, 2265, 2256, 2246, 2245, 2251, 2261, 2257, 2251, 2253], "downward": true, "lateralMm": 450, "blockedByHelmet": true}
     },
     "sword": {
@@ -235,6 +237,7 @@
       "male": {"frame": 74, "mm": [2538, 2534, 2536, 2538, 2531, 2518, 2515, 2526, 2545], "downward": true, "lateralMm": 350}
     },
     "flail": {
+      "female": {"frame": 74, "mm": [2256, 2265, 2271, 2246, 2230, 2239], "downward": true, "lateralMm": 50},
       "male": {"frame": 73, "mm": [2261, 2276, 2273, 2256, 2249, 2247, 2240, 2229, 2248], "downward": true, "turn": 10, "lateralMm": -50, "blockedByMirror": true}
     },
     "club": {
@@ -290,6 +293,7 @@
       "male": {"frame": 75, "mm": [1700, 1715, 1692, 1679], "downward": true, "turn": -12}
     },
     "flail": {
+      "female": {"frame": 74, "mm": [1668, 1684, 1686, 1671, 1654, 1653], "downward": true, "lateralMm": -50},
       "male": {"frame": 74, "mm": [1751, 1763, 1766, 1767, 1761, 1750, 1738, 1730, 1739], "downward": true, "lateralMm": 50}
     },
     "sword": {
@@ -389,6 +393,7 @@
       "female": {"frame": 76, "mm": [2147, 2147, 2155, 2147, 2137, 2149], "downward": true, "turn": -6, "lateralMm": -270, "blockedByMirror": true}
     },
     "flail": {
+      "female": {"frame": 72, "mm": [2219, 2239, 2242, 2227, 2211, 2209, 2224, 2247, 2232, 2218, 2203, 2202], "downward": true, "turn": 10, "lateralMm": 150},
       "male": {"frame": 72, "mm": [2375, 2395, 2395, 2383, 2371, 2369, 2363, 2353, 2357], "downward": true, "turn": 10, "lateralMm": 50, "blockedByHelmet": true}
     },
     "sword": {
@@ -485,6 +490,7 @@
       "male": {"frame": 74, "mm": [2261, 2276, 2277, 2264], "downward": true, "turn": -6, "lateralMm": -90, "counter": {"mm": [1346, 1270, 1211, 1176, 1171, 1201, 1278, 1348], "turn": 8, "lateralMm": 20}, "blockedByHelmet": true}
     },
     "flail": {
+      "female": {"frame": 73, "mm": [1875, 1886, 1892, 1887, 1875, 1870], "downward": true, "lateralMm": -150, "counter": {"mm": [1657, 1577, 1509, 1482, 1489, 1522, 1568, 1639], "lateralMm": -500}},
       "male": {"frame": 75, "mm": [2221, 2200, 2188, 2178, 2174, 2179, 2203, 2231, 2237], "downward": true, "turn": 12, "counter": {"mm": [1767, 1705, 1632, 1576, 1563, 1575, 1641, 1726], "lateralMm": -500}, "blockedByHelmet": true}
     }
   },
@@ -543,6 +549,7 @@
       "male": {"frame": 73, "mm": [2513, 2548, 2561, 2549, 2529, 2519, 2519, 2519, 2509, 2486, 2471, 2481], "downward": true, "turn": 20, "lateralMm": 50}
     },
     "flail": {
+      "female": {"frame": 74, "mm": [2460, 2451, 2442, 2445, 2457, 2437, 2428, 2431, 2437], "downward": true, "lateralMm": -50},
       "male": {"frame": 74, "mm": [2472, 2486, 2490, 2476, 2461, 2461, 2466, 2463, 2461, 2459, 2462, 2459], "downward": true, "lateralMm": 50, "blockedByMirror": true}
     },
     "club": {
@@ -598,6 +605,7 @@
       "female": {"frame": 74, "mm": [1771, 1775, 1779, 1775], "downward": true}
     },
     "flail": {
+      "female": {"frame": 74, "mm": [1812, 1815, 1820, 1817], "downward": true, "lateralMm": -50},
       "male": {"frame": 73, "mm": [1771, 1771, 1771, 1771], "downward": true, "lateralMm": 250}
     },
     "club": {
@@ -657,6 +665,7 @@
       "male": {"frame": 77, "mm": [2207, 2219, 2211, 2192, 2180, 2187], "downward": true, "turn": -10, "lateralMm": -450}
     },
     "flail": {
+      "female": {"frame": 74, "mm": [2381, 2395, 2383, 2381, 2379, 2370], "downward": true, "lateralMm": -50},
       "male": {"frame": 74, "mm": [2483, 2483, 2475, 2474], "downward": true, "lateralMm": 50, "blockedByHelmet": true}
     },
     "club": {
@@ -765,6 +774,7 @@
       "male": {"frame": 75, "mm": [1794, 1770, 1770, 1779, 1784, 1795, 1792, 1789, 1804, 1821, 1826, 1818], "downward": true, "turn": -6, "counter": {"mm": [1578, 1594, 1592, 1568, 1555, 1560], "turn": 6, "lateralMm": 140}, "blockedByMirror": true}
     },
     "flail": {
+      "female": {"frame": 74, "mm": [1735, 1715, 1704, 1713, 1725, 1734, 1733, 1733, 1744, 1758, 1766, 1756], "downward": true, "lateralMm": -50, "counter": {"mm": [1555, 1532, 1508, 1509, 1515, 1535], "turn": 14, "lateralMm": 140}},
       "male": {"frame": 75, "mm": [1837, 1813, 1814, 1823, 1828, 1838, 1832, 1833, 1848, 1864, 1869, 1861], "downward": true, "lateralMm": -150, "counter": {"mm": [1685, 1630, 1579, 1573, 1595, 1653], "lateralMm": 320}, "blockedByHelmet": true}
     },
     "club": {
@@ -820,6 +830,7 @@
       "female": {"frame": 74, "mm": [1960, 1970, 1976, 1974, 1964, 1953, 1947, 1943, 1952], "downward": true, "turn": 2, "lateralMm": -135, "counter": {"mm": [1123], "turn": -26, "lateralMm": -260, "approachPower": 3}}
     },
     "flail": {
+      "female": {"frame": 74, "mm": [2160, 2173, 2171, 2159, 2145, 2146], "downward": true, "lateralMm": -50},
       "male": {"frame": 75, "mm": [2275, 2282, 2278, 2269, 2260, 2259], "downward": true, "turn": -10, "lateralMm": 50, "blockedByHelmet": true}
     },
     "mirrorCounter": {
@@ -875,6 +886,7 @@
       "female": {"frame": 76, "mm": [1937, 1934, 1942, 1945], "downward": true, "lateralMm": -180}
     },
     "flail": {
+      "female": {"frame": 75, "mm": [1999, 1998, 2001, 1996], "downward": true, "lateralMm": -50},
       "male": {"frame": 76, "mm": [2058, 2056, 2062, 2066], "downward": true, "lateralMm": -250, "blockedByHelmet": true}
     },
     "counter": {
@@ -941,6 +953,7 @@
       "male": {"frame": 72, "mm": [2333, 2376, 2389, 2365, 2327, 2317, 2333, 2344, 2333, 2302, 2282, 2293], "downward": true, "turn": 20, "lateralMm": 150}
     },
     "flail": {
+      "female": {"frame": 73, "mm": [2278, 2265, 2274, 2295, 2302, 2291, 2278, 2264, 2268, 2273, 2277, 2277], "downward": true, "lateralMm": 150},
       "male": {"frame": 74, "mm": [2431, 2405, 2386, 2401, 2442, 2442, 2431, 2422, 2412, 2414, 2427, 2442], "downward": true, "lateralMm": 50, "blockedByHelmet": true}
     },
     "sword": {
@@ -1083,6 +1096,7 @@
       "female": {"frame": 66, "mm": [1315, 1345, 1335, 1308, 1307, 1326, 1326, 1298, 1287], "lateralMm": -150}
     },
     "flail": {
+      "female": {"frame": 72, "mm": [1931, 1933, 1932, 1918, 1907, 1925], "downward": true, "turn": 10, "lateralMm": 50},
       "male": {"frame": 65, "mm": [1216, 1239, 1230, 1205, 1204, 1221, 1220, 1194, 1184]}
     },
     "dagger": {
@@ -1151,12 +1165,14 @@
       "female": {"frame": 66, "mm": [1274, 1291, 1269, 1254], "lateralMm": 50}
     },
     "flail": {
+      "female": {"frame": 77, "mm": [1649, 1672, 1680, 1666, 1649, 1641], "downward": true, "turn": -10, "lateralMm": -50},
       "male": {"frame": 76, "mm": [1748, 1766, 1745, 1730], "downward": true, "lateralMm": -180, "counter": {"mm": [1782, 1747, 1726, 1761], "lateralMm": 40}}
     }
   },
   {
     "outfit": "male|body:lord-pengu",
     "flail": {
+      "female": {"frame": 74, "mm": [1758, 1754, 1751, 1757, 1742, 1742], "downward": true, "lateralMm": -250, "counter": {"mm": [1448, 1402, 1341, 1319, 1320, 1330, 1352, 1408], "lateralMm": -140}},
       "male": {"frame": 75, "mm": [1856, 1863, 1859, 1847], "downward": true, "lateralMm": -50, "counter": {"mm": [1471, 1460, 1395, 1365, 1354, 1347, 1352, 1400], "lateralMm": -180}}
     },
     "club": {
@@ -1197,6 +1213,7 @@
       "male": {"frame": 69, "mm": [1485, 1518, 1479, 1429], "lateralMm": -50}
     },
     "saber": {
+      "female": {"frame": 75, "mm": [1900, 1907, 1900, 1892], "downward": true, "lateralMm": -50, "counter": {"mm": [1448, 1402, 1341, 1319, 1320, 1330, 1352, 1408], "lateralMm": -140}},
       "male": {"frame": 68, "mm": [1400, 1434, 1431, 1394, 1346, 1346]}
     },
     "sickle": {
@@ -1257,6 +1274,7 @@
       "female": {"frame": 64, "mm": [1270, 1288, 1270, 1252], "lateralMm": 150}
     },
     "flail": {
+      "female": {"frame": 74, "mm": [1858, 1873, 1873, 1858, 1842, 1842], "downward": true, "lateralMm": -50},
       "male": {"frame": 74, "mm": [1998, 2016, 1998, 1980], "downward": true}
     }
   },
@@ -1306,6 +1324,7 @@
       "male": {"frame": 75, "mm": [1799, 1820, 1803, 1784], "downward": true, "lateralMm": -90}
     },
     "flail": {
+      "female": {"frame": 74, "mm": [1751, 1769, 1774, 1762, 1745, 1740], "downward": true, "lateralMm": 50},
       "male": {"frame": 74, "mm": [1851, 1862, 1852, 1832, 1822, 1832], "downward": true, "lateralMm": -150}
     },
     "counter": {
@@ -1362,12 +1381,14 @@
       "male": {"frame": 73, "mm": [1950, 1968, 1977, 1978, 1967, 1949, 1936, 1920, 1910, 1906, 1930, 1931, 1915, 1893, 1870, 1878, 1904, 1923], "downward": true, "turn": 20, "lateralMm": 250, "blockedByHelmet": true}
     },
     "flail": {
+      "female": {"frame": 72, "mm": [1512, 1540, 1550, 1552, 1544, 1517, 1499, 1488, 1475, 1475, 1483, 1503, 1500, 1479, 1464, 1458, 1467, 1485], "downward": true, "turn": 30, "lateralMm": -50, "counter": {"mm": [1517, 1458, 1398, 1361, 1348, 1354, 1373, 1399, 1434, 1480, 1530, 1544], "lateralMm": -300}},
       "male": {"frame": 73, "mm": [1714, 1730, 1739, 1739, 1719, 1699, 1701, 1693, 1681, 1671, 1677, 1691, 1683, 1663, 1651, 1656, 1673, 1691], "downward": true, "turn": 20, "lateralMm": 50, "blockedByHelmet": true}
     },
     "club": {
       "male": {"frame": 74, "mm": [1716, 1749, 1761, 1743, 1721, 1676, 1691, 1698, 1684, 1648, 1638, 1670], "downward": true, "turn": 10, "lateralMm": 350}
     },
     "saber": {
+      "female": {"frame": 75, "mm": [1833, 1830, 1812, 1802, 1812, 1819, 1827, 1828, 1832, 1823, 1798, 1767, 1745, 1753, 1756, 1780, 1812, 1823], "downward": true, "lateralMm": 250, "counter": {"mm": [1497, 1444, 1386, 1364, 1378, 1406, 1465, 1515], "lateralMm": -320}},
       "male": {"frame": 73, "mm": [1949, 1966, 1971, 1958, 1920, 1945, 1945, 1946, 1935, 1924, 1904, 1923, 1917, 1895, 1881, 1886, 1905, 1928], "downward": true, "turn": 10, "lateralMm": 450, "blockedByHelmet": true}
     },
     "counter": {
@@ -1411,6 +1432,7 @@
       "female": {"frame": 75, "mm": [2197, 2204, 2208, 2188, 2171, 2184], "downward": true, "turn": -12, "blockedByMirror": true}
     },
     "flail": {
+      "female": {"frame": 72, "mm": [2243, 2244, 2238, 2236, 2245, 2244, 2237, 2241, 2226], "downward": true, "lateralMm": 150},
       "male": {"frame": 74, "mm": [2297, 2307, 2314, 2304, 2293, 2292], "downward": true, "lateralMm": -150, "blockedByHelmet": true}
     },
     "sword": {
@@ -1504,6 +1526,7 @@
       "male": {"frame": 67, "mm": [1257, 1275, 1242, 1228]}
     },
     "saber": {
+      "female": {"frame": 75, "mm": [1766, 1783, 1784, 1770, 1754, 1754], "downward": true, "lateralMm": -50},
       "male": {"frame": 68, "mm": [1150, 1163, 1162, 1128, 1114, 1115], "lateralMm": -50}
     },
     "flail": {
@@ -1517,6 +1540,9 @@
   },
   {
     "outfit": "male|body:warped-taka",
+    "flail": {
+      "female": {"frame": 74, "mm": [1369, 1373, 1355, 1336, 1343, 1375, 1393, 1383, 1370, 1369, 1364, 1350, 1348, 1350, 1359, 1366, 1368, 1367], "downward": true, "lateralMm": -350}
+    },
     "mirrorCounter": {
       "male": {"mm": [1927, 1904, 1845, 1787, 1759, 1765, 1809, 1881], "lateralMm": 60},
       "female": {"mm": [1405, 1404, 1395, 1397], "lateralMm": -340}
@@ -1680,6 +1706,7 @@
       "female": {"frame": 75, "mm": [1577, 1599, 1582, 1563], "downward": true, "lateralMm": -180}
     },
     "flail": {
+      "female": {"frame": 76, "mm": [1633, 1650, 1651, 1636, 1620, 1619], "downward": true, "turn": -10, "lateralMm": 50},
       "male": {"frame": 77, "mm": [1711, 1728, 1731, 1716, 1700, 1697], "downward": true, "turn": -10, "lateralMm": -50}
     },
     "club": {
@@ -1777,6 +1804,7 @@
       "female": {"frame": 66, "mm": [1140, 1158, 1140, 1122]}
     },
     "flail": {
+      "female": {"frame": 74, "mm": [1648, 1664, 1664, 1648, 1633, 1633], "downward": true, "lateralMm": -50},
       "male": {"frame": 65, "mm": [1027, 1045, 1027, 1009], "lateralMm": 50}
     },
     "sickle": {
@@ -1792,6 +1820,7 @@
       "male": {"frame": 75, "mm": [2099, 2114, 2112, 2095, 2081, 2083], "downward": true, "lateralMm": -50}
     },
     "flail": {
+      "female": {"frame": 75, "mm": [1746, 1761, 1759, 1742, 1727, 1729], "downward": true, "lateralMm": -150, "counter": {"mm": [1456, 1471, 1474, 1456, 1452, 1442], "turn": 8, "lateralMm": -80}},
       "male": {"frame": 75, "mm": [1869, 1884, 1882, 1865, 1850, 1852], "downward": true, "lateralMm": -150}
     },
     "counter": {
@@ -1904,6 +1933,7 @@
       "female": {"frame": 75, "mm": [1503, 1516, 1506, 1489], "downward": true, "turn": -12}
     },
     "flail": {
+      "female": {"frame": 75, "mm": [1540, 1556, 1556, 1540, 1523, 1524], "downward": true, "turn": -10, "lateralMm": 50},
       "male": {"frame": 75, "mm": [1661, 1674, 1675, 1664, 1651, 1649], "downward": true, "turn": -10, "lateralMm": -50}
     },
     "club": {
@@ -2005,6 +2035,7 @@
       "female": {"frame": 76, "mm": [1682, 1700, 1682, 1664], "downward": true, "turn": -12}
     },
     "flail": {
+      "female": {"frame": 74, "mm": [1733, 1749, 1749, 1733, 1718, 1718], "downward": true, "lateralMm": -50},
       "male": {"frame": 74, "mm": [1852, 1867, 1867, 1852, 1836, 1836], "downward": true, "lateralMm": 50}
     },
     "sword": {
@@ -2177,6 +2208,7 @@
       "male": {"frame": 75, "mm": [1699, 1711, 1717, 1714, 1705, 1693, 1684, 1682, 1688], "downward": true, "lateralMm": -150, "counter": {"mm": [1462, 1378, 1337, 1313, 1313, 1344, 1405, 1471], "lateralMm": -20}}
     },
     "flail": {
+      "female": {"frame": 75, "mm": [1618, 1635, 1638, 1621, 1607, 1606], "downward": true, "lateralMm": -50, "counter": {"mm": [1384, 1407, 1408, 1404, 1392, 1372], "lateralMm": 120}},
       "male": {"frame": 76, "mm": [1751, 1761, 1762, 1756, 1748, 1736, 1725, 1727, 1738], "downward": true, "turn": -10, "lateralMm": -50, "blockedByHelmet": true}
     },
     "sword": {
@@ -2229,6 +2261,7 @@
       "female": {"frame": 75, "mm": [1670, 1688, 1668, 1652], "downward": true, "turn": -6, "counter": {"mm": [1202, 1192, 1174, 1163, 1177, 1199], "lateralMm": -260}}
     },
     "flail": {
+      "female": {"frame": 74, "mm": [1742, 1759, 1754, 1736, 1724, 1729], "downward": true, "lateralMm": -150, "counter": {"mm": [1228, 1205, 1167, 1166, 1186, 1214], "lateralMm": -260}},
       "male": {"frame": 73, "mm": [1847, 1860, 1858, 1844, 1831, 1832], "downward": true, "lateralMm": 150, "counter": {"mm": [1264, 1249, 1229, 1236, 1235, 1253], "lateralMm": -200}}
     },
     "club": {
@@ -2321,6 +2354,7 @@
       "female": {"frame": 66, "mm": [1289, 1333, 1328, 1286, 1249, 1247]}
     },
     "flail": {
+      "female": {"frame": 73, "mm": [1823, 1834, 1821, 1805, 1794, 1796, 1788, 1799, 1813], "downward": true, "lateralMm": 350},
       "male": {"frame": 65, "mm": [1172, 1217, 1213, 1174, 1136, 1132], "lateralMm": 100}
     },
     "dagger": {
@@ -2338,6 +2372,7 @@
       "female": {"frame": 73, "mm": [1560, 1578, 1560, 1542], "downward": true, "lateralMm": 90}
     },
     "flail": {
+      "female": {"frame": 74, "mm": [1630, 1646, 1646, 1630, 1614, 1614], "downward": true, "lateralMm": -50},
       "male": {"frame": 74, "mm": [1732, 1748, 1748, 1732, 1717, 1717], "downward": true, "lateralMm": 50}
     },
     "club": {
@@ -2453,12 +2488,14 @@
       "female": {"frame": 73, "mm": [2261, 2257, 2270, 2248, 2231, 2247], "downward": true, "turn": 6, "lateralMm": 90, "blockedByMirror": true}
     },
     "saber": {
+      "female": {"frame": 74, "mm": [2524, 2506, 2508, 2516, 2523, 2527, 2510, 2491, 2493, 2517, 2546, 2548], "downward": true, "lateralMm": 150},
       "male": {"frame": 73, "mm": [2523, 2549, 2548, 2531, 2523, 2526, 2519, 2504, 2518], "downward": true, "lateralMm": 450, "blockedByMirror": true}
     },
     "trident": {
       "male": {"frame": 77, "mm": [2395, 2394, 2403, 2413, 2406, 2380, 2371, 2384, 2397], "downward": true, "turn": -10, "lateralMm": -250}
     },
     "flail": {
+      "female": {"frame": 73, "mm": [2271, 2272, 2273, 2273, 2272, 2269, 2264, 2258, 2257, 2264, 2269, 2265], "downward": true, "lateralMm": 250},
       "male": {"frame": 74, "mm": [2460, 2483, 2480, 2454, 2460, 2463, 2453, 2447, 2430], "downward": true, "lateralMm": 50, "blockedByMirror": true}
     },
     "club": {
@@ -2508,6 +2545,7 @@
       "male": {"frame": 73, "mm": [1789, 1802, 1783, 1769], "downward": true, "lateralMm": 180}
     },
     "flail": {
+      "female": {"frame": 74, "mm": [1736, 1757, 1754, 1735, 1722, 1725], "downward": true, "lateralMm": -50},
       "male": {"frame": 74, "mm": [1864, 1881, 1889, 1871, 1857, 1850], "downward": true, "lateralMm": -50}
     },
     "counter": {
@@ -2566,6 +2604,7 @@
       "female": {"frame": 72, "mm": [1618, 1619, 1620, 1623, 1617, 1596, 1581, 1588, 1605], "downward": true, "turn": 12, "lateralMm": 90, "counter": {"mm": [1509, 1506, 1496, 1501], "turn": 6, "lateralMm": 320}}
     },
     "flail": {
+      "female": {"frame": 73, "mm": [1658, 1645, 1680, 1662, 1660, 1673], "downward": true, "lateralMm": 250, "counter": {"mm": [1603, 1567, 1529, 1527, 1540, 1570], "turn": 20}},
       "male": {"frame": 74, "mm": [1827, 1838, 1867, 1888, 1860, 1830, 1816, 1812, 1816], "downward": true, "lateralMm": 50, "counter": {"mm": [1636, 1587, 1524, 1480, 1456, 1443, 1441, 1451, 1493, 1553, 1605, 1642], "lateralMm": 40}, "blockedByHelmet": true}
     },
     "sword": {
@@ -2667,6 +2706,7 @@
       "male": {"frame": 76, "mm": [2517, 2549, 2517, 2507], "downward": true, "lateralMm": -250}
     },
     "flail": {
+      "female": {"frame": 74, "mm": [2234, 2243, 2249, 2251, 2249, 2243, 2234, 2214, 2214, 2214, 2214, 2214], "downward": true, "lateralMm": -350},
       "male": {"frame": 74, "mm": [2348, 2361, 2368, 2366, 2355, 2342, 2327, 2324, 2334], "downward": true, "lateralMm": -250, "blockedByMirror": true}
     },
     "club": {
@@ -2722,6 +2762,7 @@
       "female": {"frame": 76, "mm": [1521, 1549, 1549, 1521, 1493, 1493], "downward": true, "turn": -12}
     },
     "flail": {
+      "female": {"frame": 74, "mm": [1568, 1588, 1599, 1596, 1579, 1557, 1540, 1536, 1547], "downward": true, "lateralMm": 50},
       "male": {"frame": 75, "mm": [1710, 1726, 1726, 1710, 1694, 1694], "downward": true, "lateralMm": 250}
     },
     "club": {
@@ -2759,6 +2800,7 @@
       "male": {"frame": 67, "mm": [1149, 1167, 1149, 1131], "lateralMm": 50}
     },
     "saber": {
+      "female": {"frame": 75, "mm": [1730, 1750, 1761, 1757, 1741, 1720, 1704, 1700, 1711], "downward": true, "lateralMm": 50},
       "male": {"frame": 68, "mm": [1034, 1052, 1034, 1016]}
     },
     "fan": {
@@ -2818,6 +2860,7 @@
       "female": {"frame": 66, "mm": [1206, 1224, 1206, 1189]}
     },
     "flail": {
+      "female": {"frame": 74, "mm": [1934, 1949, 1934, 1919], "downward": true, "lateralMm": -50},
       "male": {"frame": 67, "mm": [1122, 1136, 1120, 1106], "lateralMm": -100}
     }
   },
@@ -2828,6 +2871,7 @@
       "female": {"frame": 74, "mm": [1693, 1708, 1703, 1682, 1665, 1672], "downward": true, "lateralMm": -180}
     },
     "flail": {
+      "female": {"frame": 74, "mm": [1742, 1756, 1748, 1725, 1710, 1720], "downward": true, "lateralMm": -150},
       "male": {"frame": 74, "mm": [1862, 1878, 1877, 1859, 1843, 1845], "downward": true, "lateralMm": -150}
     },
     "sword": {
@@ -2880,6 +2924,7 @@
   {
     "outfit": "male|body:glasshade",
     "flail": {
+      "female": {"frame": 71, "mm": [1534, 1539, 1551, 1545, 1550, 1559, 1542, 1542, 1536, 1525, 1530, 1543], "downward": true, "turn": 10, "lateralMm": 350, "counter": {"mm": [1325, 1279, 1224, 1186, 1165, 1154, 1153, 1164, 1206, 1250, 1292, 1334], "lateralMm": -240}},
       "male": {"frame": 73, "mm": [1887, 1888, 1901, 1920, 1915, 1912, 1926, 1937, 1907, 1892, 1899, 1912, 1902, 1901, 1902, 1913, 1930, 1907], "downward": true, "lateralMm": 50, "counter": {"mm": [1329, 1293, 1244, 1201, 1169, 1152, 1153, 1178, 1226, 1283, 1332, 1345], "turn": 8}, "blockedByHelmet": true}
     },
     "axe": {
@@ -2934,6 +2979,7 @@
       "male": {"frame": 75, "mm": [1972, 1989, 1971, 1954], "downward": true, "turn": -6}
     },
     "flail": {
+      "female": {"frame": 73, "mm": [1918, 1932, 1929, 1911, 1897, 1901], "downward": true, "turn": 10, "lateralMm": -50},
       "male": {"frame": 74, "mm": [2063, 2076, 2073, 2055, 2041, 2045], "downward": true, "lateralMm": 50}
     },
     "club": {
@@ -2989,7 +3035,11 @@
   },
   {
     "outfit": "male|body:sabaku-no-yurei",
+    "saber": {
+      "female": {"frame": 75, "mm": [1943, 1905, 1907, 1924, 1952, 1962, 1960, 1953, 1938, 1926, 1925, 1941, 1955, 1958, 1959, 1966, 1979, 1983], "downward": true, "lateralMm": -50, "counter": {"mm": [1317, 1280, 1237, 1228, 1246, 1284], "turn": -20, "lateralMm": -20}}
+    },
     "flail": {
+      "female": {"frame": 75, "mm": [1762, 1740, 1751, 1765, 1781, 1788, 1787, 1781, 1762, 1748, 1750, 1772, 1778, 1773, 1769, 1774, 1790, 1806], "downward": true, "turn": -10, "lateralMm": 50, "counter": {"mm": [1312, 1275, 1229, 1222, 1244, 1281], "turn": -20, "lateralMm": -20}},
       "male": {"frame": 76, "mm": [1867, 1828, 1829, 1846, 1875, 1885, 1883, 1876, 1861, 1848, 1848, 1864, 1875, 1877, 1879, 1886, 1899, 1903], "downward": true, "turn": -10, "lateralMm": -50, "counter": {"mm": [1425, 1397, 1358, 1334, 1319, 1315, 1316, 1317, 1320, 1332, 1364, 1414], "turn": -14, "lateralMm": -180}}
     },
     "axe": {
@@ -3034,6 +3084,7 @@
       "male": {"frame": 75, "mm": [2230, 2237, 2230, 2227], "downward": true, "lateralMm": 50}
     },
     "flail": {
+      "female": {"frame": 74, "mm": [1997, 1996, 1997, 1998], "downward": true, "turn": -10, "lateralMm": -250},
       "male": {"frame": 74, "mm": [1999, 2018, 2018, 1999, 1987, 1987], "downward": true, "lateralMm": -50}
     },
     "sword": {
@@ -3086,6 +3137,7 @@
       "male": {"frame": 77, "mm": [1651, 1662, 1652, 1627, 1621, 1631], "downward": true, "turn": -24, "lateralMm": -90}
     },
     "flail": {
+      "female": {"frame": 72, "mm": [2188, 2197, 2204, 2197, 2193, 2192, 2192, 2201, 2203, 2196, 2187, 2173, 2157, 2141, 2139, 2140, 2145, 2175], "downward": true, "lateralMm": 450, "counter": {"mm": [1590, 1589, 1592, 1601, 1597, 1598], "turn": 8}},
       "male": {"frame": 78, "mm": [1757, 1770, 1765, 1747, 1734, 1739], "downward": true, "turn": -10, "lateralMm": -150}
     },
     "sword": {
@@ -3229,6 +3281,7 @@
       "male": {"frame": 76, "mm": [2009, 2022, 2018, 2000, 1987, 1991], "downward": true, "lateralMm": -150}
     },
     "flail": {
+      "female": {"frame": 74, "mm": [1689, 1701, 1708, 1706, 1697, 1684, 1674, 1672, 1678], "downward": true, "lateralMm": -150},
       "male": {"frame": 74, "mm": [1791, 1809, 1814, 1800, 1782, 1777], "downward": true, "lateralMm": 150}
     },
     "counter": {
@@ -3267,6 +3320,7 @@
       "male": {"frame": 63, "mm": [993, 1004, 986, 972], "lateralMm": 200}
     },
     "saber": {
+      "female": {"frame": 76, "mm": [1790, 1809, 1811, 1793, 1780, 1777], "downward": true, "lateralMm": -150},
       "male": {"frame": 67, "mm": [1032, 1032, 1022, 1007], "turn": -10, "lateralMm": 80}
     },
     "sickle": {
@@ -3431,6 +3485,7 @@
       "female": {"frame": 66, "mm": [1167, 1189, 1169, 1147]}
     },
     "flail": {
+      "female": {"frame": 74, "mm": [1770, 1786, 1791, 1794, 1780, 1765, 1748, 1744, 1756], "downward": true, "lateralMm": -150},
       "male": {"frame": 65, "mm": [1091, 1134, 1123, 1078, 1035, 1042], "lateralMm": 400}
     },
     "fan": {
@@ -3498,6 +3553,7 @@
       "female": {"frame": 74, "mm": [1355, 1371, 1371, 1355, 1339, 1339], "downward": true, "turn": -22, "lateralMm": -45}
     },
     "flail": {
+      "female": {"frame": 75, "mm": [1523, 1541, 1523, 1505], "downward": true, "turn": -10, "lateralMm": 50},
       "male": {"frame": 74, "mm": [1756, 1767, 1774, 1771, 1762, 1750, 1740, 1738, 1744], "downward": true, "lateralMm": -50}
     },
     "club": {
@@ -3555,6 +3611,7 @@
       "male": {"frame": 76, "mm": [2528, 2522, 2520, 2531, 2541, 2540, 2532, 2502, 2490, 2487, 2494, 2520], "downward": true, "lateralMm": -450}
     },
     "flail": {
+      "female": {"frame": 73, "mm": [2444, 2442, 2451, 2446, 2422, 2426], "downward": true, "lateralMm": 50},
       "male": {"frame": 72, "mm": [2338, 2353, 2356, 2349, 2339, 2329, 2342, 2350, 2341, 2348, 2321, 2323], "downward": true, "turn": 20, "lateralMm": 50, "blockedByHelmet": true}
     },
     "club": {
@@ -3599,6 +3656,7 @@
       "male": {"frame": 74, "mm": [1805, 1812, 1814, 1836, 1840, 1819, 1811, 1817, 1801, 1796, 1796, 1802], "downward": true, "lateralMm": 250, "counter": {"mm": [1525, 1470, 1424, 1390, 1351, 1355, 1400, 1483], "lateralMm": -40}}
     },
     "saber": {
+      "female": {"frame": 73, "mm": [1655, 1653, 1645, 1643, 1629, 1624, 1638, 1634, 1643, 1639, 1629, 1616, 1617, 1618, 1619, 1623, 1629, 1644], "downward": true, "lateralMm": -50, "counter": {"mm": [1583, 1556, 1514, 1513, 1539, 1570], "lateralMm": -440}},
       "male": {"frame": 73, "mm": [1737, 1730, 1741, 1747, 1742, 1734, 1734, 1743, 1750, 1748, 1747, 1742], "downward": true, "lateralMm": 350, "counter": {"mm": [1492, 1474, 1489, 1472], "turn": -8, "lateralMm": 20}, "blockedByHelmet": true}
     },
     "flail": {
@@ -3642,6 +3700,7 @@
       "male": {"frame": 76, "mm": [2229, 2245, 2243, 2225, 2210, 2212], "downward": true, "turn": -10, "lateralMm": -50}
     },
     "flail": {
+      "female": {"frame": 75, "mm": [1937, 1949, 1952, 1944, 1933, 1929], "downward": true, "turn": -10, "lateralMm": 50, "counter": {"mm": [1654, 1625, 1577, 1535, 1522, 1511, 1510, 1523, 1532, 1539, 1579, 1639], "turn": -8, "lateralMm": -60}},
       "male": {"frame": 73, "mm": [2240, 2248, 2248, 2245, 2242, 2236, 2223, 2214, 2223], "downward": true, "lateralMm": 250, "blockedByHelmet": true}
     },
     "club": {
@@ -3672,6 +3731,7 @@
       "female": {"frame": 67, "mm": [1582, 1581, 1561, 1544], "lateralMm": -160}
     },
     "saber": {
+      "female": {"frame": 76, "mm": [2016, 2032, 2034, 2024, 2006, 2002], "downward": true, "turn": -10, "lateralMm": 50, "counter": {"mm": [1654, 1625, 1577, 1535, 1519, 1509, 1509, 1523, 1531, 1539, 1579, 1639], "turn": -8, "lateralMm": -60}},
       "male": {"frame": 66, "mm": [1467, 1449, 1432, 1419]}
     },
     "dagger": {
@@ -3692,6 +3752,7 @@
       "male": {"frame": 75, "mm": [2098, 2118, 2126, 2115, 2095, 2087], "downward": true, "lateralMm": -50}
     },
     "flail": {
+      "female": {"frame": 73, "mm": [1750, 1765, 1765, 1749, 1734, 1735], "downward": true, "turn": 10, "lateralMm": 50, "counter": {"mm": [1375, 1337, 1295, 1269, 1263, 1279, 1321, 1364], "lateralMm": -340}},
       "male": {"frame": 74, "mm": [1950, 1966, 1967, 1948, 1935, 1935], "downward": true, "lateralMm": 50}
     },
     "counter": {
@@ -3745,6 +3806,7 @@
   {
     "outfit": "male|body:terriator-siege-mode",
     "flail": {
+      "female": {"frame": 75, "mm": [1644, 1666, 1676, 1665, 1645, 1635], "downward": true, "lateralMm": -50, "counter": {"mm": [1194, 1191, 1195, 1197], "turn": 20, "lateralMm": 140}},
       "male": {"frame": 74, "mm": [1812, 1829, 1831, 1817, 1801, 1798], "downward": true, "lateralMm": -50}
     },
     "counter": {
@@ -3802,6 +3864,7 @@
       "male": {"frame": 75, "mm": [2098, 2118, 2126, 2115, 2095, 2087], "downward": true, "lateralMm": -50}
     },
     "flail": {
+      "female": {"frame": 73, "mm": [1750, 1765, 1765, 1749, 1734, 1735], "downward": true, "turn": 10, "lateralMm": 50, "counter": {"mm": [1374, 1322, 1270, 1260, 1286, 1351], "lateralMm": -340}},
       "male": {"frame": 74, "mm": [1950, 1966, 1967, 1948, 1935, 1935], "downward": true, "lateralMm": 50}
     },
     "counter": {
@@ -3917,6 +3980,7 @@
   {
     "outfit": "male|body:subaku-demon|HAND_1:duneguard-spears",
     "flail": {
+      "female": {"frame": 75, "mm": [1734, 1752, 1754, 1737, 1723, 1721], "downward": true, "turn": -10, "lateralMm": 50},
       "male": {"frame": 76, "mm": [1810, 1832, 1842, 1829, 1811, 1801], "downward": true, "turn": -10, "lateralMm": 50}
     },
     "counter": {
@@ -4006,9 +4070,11 @@
       "male": {"frame": 69, "mm": [1609, 1627, 1599, 1576], "lateralMm": -50}
     },
     "saber": {
+      "female": {"frame": 75, "mm": [1844, 1860, 1862, 1847, 1831, 1829], "downward": true, "lateralMm": 50, "counter": {"mm": [1940, 1901, 1886, 1910], "lateralMm": -180}},
       "male": {"frame": 68, "mm": [1519, 1541, 1511, 1487]}
     },
     "flail": {
+      "female": {"frame": 76, "mm": [1654, 1666, 1673, 1672, 1664, 1652, 1641, 1638, 1643], "downward": true, "turn": -10, "lateralMm": 50, "counter": {"mm": [1936, 1901, 1889, 1907], "lateralMm": -180}},
       "male": {"frame": 65, "mm": [1335, 1359, 1330, 1303], "lateralMm": 150}
     },
     "sickle": {
@@ -4022,6 +4088,7 @@
       "male": {"frame": 75, "mm": [2017, 2033, 2032, 2016, 2001, 2001], "downward": true, "lateralMm": -50}
     },
     "flail": {
+      "female": {"frame": 75, "mm": [1660, 1676, 1677, 1662, 1646, 1645], "downward": true, "turn": -10, "lateralMm": -50, "counter": {"mm": [1284, 1253, 1200, 1176, 1169, 1164, 1198, 1262], "turn": 26, "lateralMm": 260}},
       "male": {"frame": 74, "mm": [1842, 1860, 1862, 1846, 1830, 1828], "downward": true, "lateralMm": 50}
     },
     "counter": {
@@ -4076,6 +4143,7 @@
       "female": {"frame": 73, "mm": [1935, 1949, 1947, 1937, 1939, 1917], "downward": true, "lateralMm": 180, "blockedByMirror": true}
     },
     "flail": {
+      "female": {"frame": 73, "mm": [1996, 2010, 1998, 1977], "downward": true, "lateralMm": 150},
       "male": {"frame": 73, "mm": [2119, 2134, 2129, 2118, 2117, 2121, 2109, 2095, 2096], "downward": true, "lateralMm": 150, "blockedByHelmet": true}
     },
     "club": {
@@ -4132,6 +4200,7 @@
       "female": {"frame": 74, "mm": [1590, 1606, 1611, 1598, 1580, 1574], "downward": true}
     },
     "flail": {
+      "female": {"frame": 74, "mm": [1643, 1657, 1652, 1633, 1620, 1625], "downward": true, "lateralMm": -50},
       "male": {"frame": 75, "mm": [1736, 1748, 1743, 1725, 1712, 1716], "downward": true, "lateralMm": -150}
     },
     "counter": {
@@ -4193,6 +4262,7 @@
       "male": {"frame": 76, "mm": [2232, 2249, 2232, 2220], "downward": true, "turn": -10, "lateralMm": -50}
     },
     "flail": {
+      "female": {"frame": 76, "mm": [1836, 1854, 1836, 1823], "downward": true, "turn": -10, "lateralMm": -250},
       "male": {"frame": 74, "mm": [1983, 1999, 2013, 2008, 1991, 1974, 1949, 1943, 1959], "downward": true, "lateralMm": -50}
     },
     "club": {
@@ -4249,6 +4319,7 @@
       "male": {"frame": 75, "mm": [1733, 1746, 1738, 1719, 1707, 1714], "downward": true, "lateralMm": -180}
     },
     "flail": {
+      "female": {"frame": 75, "mm": [1721, 1735, 1732, 1714, 1701, 1704], "downward": true, "turn": -10, "lateralMm": -50},
       "male": {"frame": 74, "mm": [1779, 1793, 1793, 1779, 1765, 1765], "downward": true, "lateralMm": -50}
     },
     "counter": {
@@ -4358,6 +4429,7 @@
       "female": {"frame": 62, "mm": [1598, 1672, 1693, 1689, 1652, 1583, 1543, 1532, 1553], "lateralMm": 350}
     },
     "flail": {
+      "female": {"frame": 74, "mm": [1928, 1945, 1946, 1934, 1918, 1914], "downward": true, "lateralMm": -50},
       "male": {"frame": 63, "mm": [1441, 1472, 1528, 1528, 1493, 1440, 1407, 1382, 1411], "lateralMm": 300}
     }
   },
@@ -4367,6 +4439,7 @@
       "male": {"frame": 76, "mm": [2132, 2146, 2147, 2125, 2110, 2116], "downward": true, "turn": -12, "lateralMm": -270}
     },
     "flail": {
+      "female": {"frame": 71, "mm": [1889, 1894, 1882, 1882], "downward": true, "lateralMm": 350},
       "male": {"frame": 72, "mm": [2155, 2161, 2156, 2148, 2152, 2145], "downward": true, "lateralMm": 250}
     },
     "club": {
@@ -4417,6 +4490,9 @@
   },
   {
     "outfit": "male|body:nyxara",
+    "saber": {
+      "female": {"frame": 74, "mm": [2521, 2531, 2529, 2515, 2502, 2501], "downward": true, "lateralMm": 50}
+    },
     "mirrorCounter": {
       "female": {"mm": [1737, 1727, 1683, 1635, 1614, 1627, 1664, 1708], "lateralMm": 240},
       "male": {"mm": [1848, 1804, 1748, 1696, 1662, 1648, 1655, 1683, 1732, 1793, 1845, 1866]}
@@ -4426,6 +4502,7 @@
       "female": {"frame": 75, "mm": [2320, 2338, 2338, 2321, 2302, 2303], "downward": true, "turn": -6, "lateralMm": -90, "blockedByMirror": true}
     },
     "flail": {
+      "female": {"frame": 72, "mm": [2287, 2305, 2311, 2302, 2290, 2282, 2287, 2290, 2286, 2276, 2260, 2269], "downward": true, "lateralMm": 350},
       "male": {"frame": 73, "mm": [2537, 2558, 2565, 2556, 2543, 2536, 2542, 2541, 2535, 2522, 2511, 2521], "downward": true, "lateralMm": 150, "blockedByHelmet": true}
     },
     "sword": {
@@ -4477,6 +4554,7 @@
       "male": {"frame": 76, "mm": [2171, 2185, 2181, 2163, 2151, 2153], "downward": true, "lateralMm": -450}
     },
     "flail": {
+      "female": {"frame": 73, "mm": [2220, 2212, 2226, 2232, 2216, 2201, 2190, 2199, 2217], "downward": true, "lateralMm": 150},
       "male": {"frame": 74, "mm": [2373, 2373, 2374, 2383, 2385, 2388, 2362, 2337, 2340, 2347, 2358, 2369], "downward": true, "lateralMm": 50, "blockedByHelmet": true}
     },
     "sword": {
@@ -4529,12 +4607,14 @@
       "male": {"frame": 76, "mm": [1874, 1857, 1829, 1835, 1867, 1873, 1857, 1871, 1885, 1916, 1937, 1909], "downward": true, "turn": -10, "lateralMm": 50, "blockedByHelmet": true}
     },
     "flail": {
+      "female": {"frame": 73, "mm": [1508, 1507, 1514, 1529, 1537, 1527, 1511, 1504, 1514, 1535, 1537, 1522], "downward": true, "lateralMm": 250, "counter": {"mm": [1508, 1468, 1425, 1403, 1398, 1410, 1445, 1495], "turn": -8, "lateralMm": -280}},
       "male": {"frame": 74, "mm": [1649, 1641, 1649, 1665, 1681, 1669, 1653, 1646, 1658, 1676, 1680, 1660], "downward": true, "lateralMm": 150, "blockedByHelmet": true}
     },
     "club": {
       "male": {"frame": 74, "mm": [1618, 1610, 1606, 1620, 1636, 1630, 1620, 1616, 1625, 1638, 1637, 1627], "downward": true, "lateralMm": -50}
     },
     "saber": {
+      "female": {"frame": 76, "mm": [1687, 1670, 1646, 1652, 1684, 1683, 1671, 1684, 1703, 1733, 1748, 1720], "downward": true, "turn": -10, "lateralMm": -50, "counter": {"mm": [1492, 1409, 1354, 1328, 1335, 1361, 1407, 1478], "turn": 8, "lateralMm": 200}},
       "male": {"frame": 74, "mm": [1824, 1826, 1811, 1810, 1816, 1816, 1808, 1824, 1828, 1826, 1827, 1824, 1813, 1823, 1829, 1832, 1832, 1826], "downward": true, "lateralMm": 50, "blockedByHelmet": true}
     },
     "counter": {
@@ -4578,6 +4658,7 @@
       "male": {"frame": 74, "mm": [1955, 1936, 1944, 1944, 1941, 1929, 1934, 1939, 1938, 1932, 1923, 1918, 1926, 1945, 1958, 1955, 1955, 1960], "downward": true, "lateralMm": 50, "counter": {"mm": [1451, 1412, 1345, 1298, 1272, 1262, 1265, 1285, 1317, 1382, 1432, 1455], "lateralMm": -20}}
     },
     "flail": {
+      "female": {"frame": 74, "mm": [1630, 1615, 1608, 1601, 1606, 1627, 1643, 1636, 1587, 1573, 1582, 1604], "downward": true, "lateralMm": 50, "counter": {"mm": [1342, 1280, 1229, 1207, 1173, 1184, 1261, 1325], "turn": -8, "lateralMm": -40}},
       "male": {"frame": 74, "mm": [1747, 1741, 1729, 1735, 1738, 1717, 1716, 1722, 1731, 1734, 1743, 1744], "downward": true, "lateralMm": -150, "counter": {"mm": [1450, 1405, 1345, 1299, 1274, 1257, 1253, 1268, 1319, 1383, 1433, 1457], "lateralMm": -20}, "blockedByHelmet": true}
     },
     "club": {
@@ -4628,6 +4709,7 @@
       "male": {"frame": 75, "mm": [1809, 1823, 1820, 1802, 1789, 1792], "downward": true, "lateralMm": -50, "counter": {"mm": [1578, 1542, 1522, 1549], "lateralMm": -200}}
     },
     "flail": {
+      "female": {"frame": 74, "mm": [1748, 1761, 1757, 1739, 1726, 1730], "downward": true, "lateralMm": 50},
       "male": {"frame": 73, "mm": [1861, 1879, 1883, 1871, 1852, 1848], "downward": true, "lateralMm": 150}
     },
     "counter": {
@@ -4685,6 +4767,7 @@
       "female": {"frame": 75, "mm": [1567, 1582, 1561, 1546], "downward": true, "turn": -6, "counter": {"mm": [1423, 1416, 1401, 1394, 1398, 1411], "lateralMm": -80}}
     },
     "flail": {
+      "female": {"frame": 76, "mm": [1578, 1597, 1601, 1587, 1570, 1566], "downward": true, "turn": -10, "lateralMm": -50},
       "male": {"frame": 76, "mm": [1689, 1708, 1713, 1698, 1681, 1677], "downward": true, "turn": -10, "lateralMm": 50}
     },
     "club": {
@@ -4744,9 +4827,11 @@
       "female": {"frame": 76, "mm": [1896, 1914, 1909, 1905, 1895, 1884], "downward": true, "lateralMm": -450, "blockedByMirror": true}
     },
     "saber": {
+      "female": {"frame": 74, "mm": [2291, 2312, 2289, 2291, 2279, 2280], "downward": true, "lateralMm": 150},
       "male": {"frame": 74, "mm": [2438, 2454, 2454, 2449, 2442, 2439, 2444, 2435, 2430, 2428, 2414, 2419], "downward": true, "lateralMm": 150, "blockedByMirror": true}
     },
     "flail": {
+      "female": {"frame": 74, "mm": [2090, 2098, 2102, 2096, 2089, 2086, 2088, 2091, 2091, 2083, 2069, 2075], "downward": true, "lateralMm": 50},
       "male": {"frame": 74, "mm": [2170, 2187, 2199, 2204, 2200, 2191, 2179, 2175, 2172, 2165, 2148, 2171, 2163, 2146, 2141, 2137, 2141, 2153], "downward": true, "lateralMm": 150, "blockedByMirror": true}
     },
     "club": {
@@ -4794,6 +4879,9 @@
   },
   {
     "outfit": "male|body:wild-boar",
+    "saber": {
+      "female": {"frame": 75, "mm": [2481, 2484, 2496, 2490, 2486, 2459, 2446, 2462, 2465], "downward": true, "lateralMm": -50}
+    },
     "mirrorCounter": {
       "female": {"mm": [1608, 1595, 1546, 1502, 1487, 1503, 1542, 1584], "lateralMm": 20}
     },
@@ -4802,6 +4890,7 @@
       "female": {"frame": 75, "mm": [2256, 2262, 2271, 2280, 2262, 2237, 2224, 2236, 2252], "downward": true, "turn": -6, "blockedByMirror": true}
     },
     "flail": {
+      "female": {"frame": 74, "mm": [2220, 2247, 2246, 2229, 2224, 2219, 2202, 2197, 2197], "downward": true, "lateralMm": 150},
       "male": {"frame": 76, "mm": [2397, 2406, 2412, 2414, 2407, 2403, 2401, 2375, 2368, 2380, 2381, 2384], "downward": true, "turn": -10, "lateralMm": -50}
     },
     "club": {
@@ -4845,6 +4934,9 @@
   },
   {
     "outfit": "male|body:glimmermoth",
+    "saber": {
+      "female": {"frame": 76, "mm": [1700, 1718, 1723, 1708, 1723, 1718, 1701, 1695, 1693, 1698, 1693, 1695], "downward": true, "turn": -10, "lateralMm": -50}
+    },
     "hachiwara": {
       "male": {"frame": 74, "mm": [1704, 1731, 1744, 1731, 1706, 1705, 1731, 1743, 1731, 1704, 1677, 1665, 1678, 1693, 1693, 1678, 1665, 1677], "downward": true, "blockedByMirror": true},
       "female": {"frame": 75, "mm": [1557, 1587, 1589, 1584, 1555, 1554, 1584, 1588, 1584, 1557, 1545, 1533, 1536, 1552, 1551, 1535, 1533, 1545], "downward": true, "turn": -6, "blockedByMirror": true}
@@ -4853,6 +4945,7 @@
       "male": {"frame": 74, "mm": [1956, 1982, 1993, 1979, 1944, 1944, 1979, 1992, 1980, 1957, 1940, 1943, 1956, 1973, 1973, 1956, 1943, 1940], "downward": true, "lateralMm": 150}
     },
     "flail": {
+      "female": {"frame": 73, "mm": [1603, 1627, 1646, 1645, 1635, 1635, 1645, 1645, 1628, 1604, 1590, 1582, 1596, 1614, 1615, 1595, 1582, 1590], "downward": true, "lateralMm": 150},
       "male": {"frame": 74, "mm": [1759, 1778, 1789, 1771, 1738, 1738, 1771, 1790, 1779, 1759, 1742, 1742, 1759, 1777, 1777, 1759, 1741, 1742], "downward": true, "lateralMm": -50, "blockedByMirror": true}
     },
     "club": {
@@ -4902,6 +4995,7 @@
       "male": {"frame": 75, "mm": [2485, 2494, 2495, 2491, 2486, 2484, 2479, 2477, 2475], "downward": true, "lateralMm": 50}
     },
     "flail": {
+      "female": {"frame": 74, "mm": [2167, 2182, 2183, 2171, 2174, 2161, 2149, 2143, 2150], "downward": true, "lateralMm": -50},
       "male": {"frame": 74, "mm": [2254, 2256, 2259, 2261, 2256, 2243, 2230, 2230, 2243], "downward": true, "lateralMm": 50, "blockedByMirror": true}
     },
     "mirrorCounter": {
@@ -4946,11 +5040,15 @@
       "male": {"frame": 74, "mm": [2143, 2163, 2165, 2148, 2142, 2143, 2124, 2121, 2119], "downward": true, "turn": 6, "counter": {"mm": [1599, 1593, 1536, 1498, 1483, 1493, 1524, 1570], "lateralMm": 60}}
     },
     "saber": {
+      "female": {"frame": 74, "mm": [2299, 2326, 2319, 2299, 2293, 2311, 2306, 2298, 2291], "downward": true, "lateralMm": 150},
       "male": {"frame": 75, "mm": [2462, 2473, 2481, 2471, 2466, 2457, 2445, 2438, 2434], "downward": true, "lateralMm": -180, "counter": {"mm": [1599, 1593, 1536, 1498, 1483, 1493, 1524, 1570], "lateralMm": 60}}
     }
   },
   {
     "outfit": "male|body:ice-bear",
+    "saber": {
+      "female": {"frame": 73, "mm": [2330, 2323, 2327, 2332, 2326, 2315, 2316, 2331, 2334], "downward": true, "lateralMm": 450}
+    },
     "hachiwara": {
       "male": {"frame": 73, "mm": [2356, 2347, 2360, 2376, 2358, 2322, 2313, 2341, 2365], "downward": true, "lateralMm": 180, "blockedByMirror": true},
       "female": {"frame": 73, "mm": [2281, 2284, 2298, 2293, 2289, 2261, 2246, 2252, 2269], "downward": true, "lateralMm": 180, "blockedByMirror": true}
@@ -4959,6 +5057,7 @@
       "male": {"frame": 76, "mm": [2180, 2191, 2183, 2163, 2151, 2159], "downward": true, "turn": -10, "lateralMm": -350}
     },
     "flail": {
+      "female": {"frame": 74, "mm": [2463, 2442, 2426, 2438, 2439, 2448, 2454, 2420, 2410, 2425, 2424, 2445], "downward": true, "lateralMm": -50},
       "male": {"frame": 74, "mm": [2449, 2444, 2443, 2443, 2449, 2452, 2452, 2451, 2449, 2444, 2450, 2458, 2463, 2458, 2479, 2494, 2476, 2457], "downward": true, "lateralMm": 50, "blockedByMirror": true}
     },
     "club": {
@@ -5018,6 +5117,7 @@
       "male": {"frame": 74, "mm": [2497, 2498, 2503, 2493, 2487, 2498], "downward": true, "turn": 10, "lateralMm": 50}
     },
     "flail": {
+      "female": {"frame": 73, "mm": [2156, 2142, 2155, 2160, 2152, 2158], "downward": true, "lateralMm": 250},
       "male": {"frame": 73, "mm": [2308, 2304, 2307, 2314, 2307, 2275, 2268, 2284, 2302], "downward": true, "lateralMm": 150, "blockedByMirror": true}
     },
     "club": {
@@ -5065,12 +5165,14 @@
       "female": {"frame": 75, "mm": [1632, 1650, 1632, 1614], "downward": true, "turn": -6, "lateralMm": 90}
     },
     "flail": {
+      "female": {"frame": 75, "mm": [1613, 1628, 1628, 1613, 1597, 1597], "downward": true, "lateralMm": -50},
       "male": {"frame": 75, "mm": [1664, 1676, 1682, 1680, 1671, 1658, 1649, 1647, 1653], "downward": true, "lateralMm": -50}
     },
     "club": {
       "male": {"frame": 76, "mm": [1664, 1680, 1680, 1664, 1648, 1648], "downward": true, "lateralMm": -150}
     },
     "saber": {
+      "female": {"frame": 75, "mm": [1873, 1891, 1873, 1855], "downward": true, "lateralMm": -50},
       "male": {"frame": 75, "mm": [1905, 1920, 1920, 1905, 1889, 1889], "downward": true, "lateralMm": 50}
     },
     "whip": {
@@ -5119,12 +5221,14 @@
       "female": {"frame": 75, "mm": [2252, 2273, 2251, 2256, 2233, 2237], "downward": true, "turn": -6, "blockedByMirror": true}
     },
     "saber": {
+      "female": {"frame": 74, "mm": [2419, 2434, 2440, 2434, 2422, 2410, 2401, 2397, 2405], "downward": true, "lateralMm": 50},
       "male": {"frame": 73, "mm": [2517, 2538, 2534, 2526, 2517, 2505, 2490, 2478, 2486], "downward": true, "turn": 20, "lateralMm": 50, "blockedByMirror": true}
     },
     "trident": {
       "male": {"frame": 74, "mm": [2465, 2499, 2509, 2499, 2482, 2471, 2473, 2467, 2452, 2433, 2420, 2431], "downward": true, "turn": 30, "lateralMm": -450}
     },
     "flail": {
+      "female": {"frame": 74, "mm": [2251, 2251, 2257, 2256, 2253, 2250, 2242, 2237, 2237, 2244, 2253, 2255], "downward": true, "lateralMm": 50},
       "male": {"frame": 75, "mm": [2398, 2399, 2398, 2399, 2390, 2391, 2397, 2379, 2371, 2373, 2377, 2382], "downward": true, "lateralMm": -150, "blockedByMirror": true}
     },
     "club": {
@@ -5180,12 +5284,14 @@
       "female": {"frame": 75, "mm": [1477, 1506, 1506, 1477, 1448, 1448], "downward": true, "lateralMm": -180, "blockedByMirror": true}
     },
     "saber": {
+      "female": {"frame": 75, "mm": [1748, 1768, 1779, 1775, 1759, 1738, 1724, 1721, 1730], "downward": true, "lateralMm": -150},
       "male": {"frame": 76, "mm": [1831, 1848, 1848, 1831, 1809, 1809], "downward": true, "turn": -10, "lateralMm": -50, "counter": {"mm": [1456, 1449, 1450, 1457]}}
     },
     "trident": {
       "male": {"frame": 75, "mm": [1934, 1955, 1965, 1961, 1945, 1923, 1911, 1909, 1916], "downward": true, "lateralMm": -50}
     },
     "flail": {
+      "female": {"frame": 74, "mm": [1528, 1549, 1560, 1556, 1538, 1516, 1499, 1495, 1507], "downward": true, "lateralMm": -50},
       "male": {"frame": 76, "mm": [1693, 1705, 1713, 1710, 1700, 1685, 1667, 1662, 1675], "downward": true, "turn": -10, "lateralMm": -50, "blockedByHelmet": true}
     },
     "club": {
@@ -5235,12 +5341,14 @@
       "female": {"frame": 73, "mm": [2168, 2192, 2162, 2162, 2149, 2141], "downward": true, "turn": 12, "blockedByMirror": true}
     },
     "saber": {
+      "female": {"frame": 74, "mm": [2447, 2463, 2460, 2448, 2447, 2456, 2456, 2439, 2436], "downward": true, "turn": 10, "lateralMm": -50},
       "male": {"frame": 76, "mm": [2516, 2520, 2540, 2538, 2529, 2526, 2515, 2501, 2495, 2497, 2505, 2512], "downward": true, "turn": -10, "lateralMm": -150, "blockedByMirror": true}
     },
     "trident": {
       "male": {"frame": 77, "mm": [2509, 2515, 2524, 2512, 2499, 2503], "downward": true, "turn": -10, "lateralMm": -250}
     },
     "flail": {
+      "female": {"frame": 74, "mm": [2446, 2471, 2475, 2465, 2454, 2448, 2454, 2447, 2441, 2434, 2417, 2422], "downward": true, "lateralMm": -50},
       "male": {"frame": 75, "mm": [2524, 2540, 2547, 2533, 2532, 2525, 2528, 2533, 2528, 2511, 2499, 2505], "downward": true, "lateralMm": -150, "blockedByMirror": true}
     },
     "club": {
@@ -5296,6 +5404,7 @@
       "male": {"frame": 75, "mm": [2158, 2168, 2168, 2158, 2148, 2148], "downward": true, "lateralMm": -150, "blockedByHelmet": true}
     },
     "flail": {
+      "female": {"frame": 75, "mm": [1790, 1801, 1790, 1783], "downward": true, "turn": -10, "lateralMm": -150, "counter": {"mm": [2021, 1939, 1865, 1866, 1925, 1993], "lateralMm": -120}},
       "male": {"frame": 73, "mm": [1917, 1937, 1937, 1917, 1896, 1896], "downward": true, "lateralMm": 50, "blockedByHelmet": true}
     },
     "club": {
@@ -5348,12 +5457,14 @@
       "female": {"frame": 74, "mm": [1951, 1975, 1975, 1958, 1950, 1949, 1942, 1924, 1924], "downward": true, "lateralMm": -90, "blockedByMirror": true}
     },
     "saber": {
+      "female": {"frame": 74, "mm": [2151, 2170, 2175, 2164, 2149, 2145, 2151, 2152, 2143, 2127, 2118, 2127], "downward": true, "lateralMm": 50},
       "male": {"frame": 74, "mm": [2313, 2333, 2339, 2328, 2313, 2308, 2314, 2318, 2313, 2300, 2288, 2293], "downward": true, "lateralMm": 50, "blockedByMirror": true}
     },
     "trident": {
       "male": {"frame": 75, "mm": [2308, 2330, 2337, 2329, 2315, 2308, 2311, 2314, 2307, 2291, 2282, 2288], "downward": true, "lateralMm": -50}
     },
     "flail": {
+      "female": {"frame": 74, "mm": [1968, 1993, 1989, 1972, 1965, 1972, 1968, 1949, 1949], "downward": true, "lateralMm": 50},
       "male": {"frame": 74, "mm": [2092, 2108, 2093, 2086, 2082, 2076], "downward": true, "lateralMm": 50, "blockedByMirror": true}
     },
     "club": {
@@ -5403,12 +5514,14 @@
       "female": {"frame": 74, "mm": [1952, 1984, 1987, 1970, 1958, 1948, 1945, 1926, 1932], "downward": true, "lateralMm": 90, "blockedByMirror": true}
     },
     "saber": {
+      "female": {"frame": 75, "mm": [2240, 2250, 2256, 2240, 2217, 2226], "downward": true, "lateralMm": -150},
       "male": {"frame": 74, "mm": [2316, 2336, 2320, 2317, 2319, 2301], "downward": true, "lateralMm": -50, "blockedByMirror": true}
     },
     "trident": {
       "male": {"frame": 75, "mm": [2431, 2437, 2448, 2431, 2403, 2416], "downward": true, "lateralMm": -50}
     },
     "flail": {
+      "female": {"frame": 74, "mm": [1995, 2015, 2028, 2022, 2013, 2004, 1995, 1988, 1981, 1970, 1969, 1981], "downward": true, "lateralMm": 50},
       "male": {"frame": 74, "mm": [2103, 2143, 2161, 2146, 2122, 2107, 2104, 2108, 2105, 2086, 2071, 2077], "downward": true, "lateralMm": 150, "blockedByMirror": true}
     },
     "club": {
@@ -5456,6 +5569,9 @@
   },
   {
     "outfit": "male|body:jellyfish",
+    "saber": {
+      "female": {"frame": 73, "mm": [1705, 1713, 1701, 1674, 1691, 1745, 1802, 1817, 1761, 1723, 1707, 1686, 1674, 1694, 1744, 1782, 1767, 1713], "downward": true, "lateralMm": 250}
+    },
     "hachiwara": {
       "male": {"frame": 71, "mm": [1357, 1369, 1388, 1418, 1423, 1379, 1356, 1347, 1361, 1384, 1374, 1351], "downward": true, "turn": 24, "lateralMm": 180}
     },
@@ -5503,6 +5619,7 @@
       "male": {"frame": 76, "mm": [2458, 2475, 2477, 2461, 2445, 2443], "downward": true, "lateralMm": -50}
     },
     "flail": {
+      "female": {"frame": 76, "mm": [2099, 2114, 2113, 2096, 2081, 2082], "downward": true, "lateralMm": -50},
       "male": {"frame": 76, "mm": [2222, 2237, 2236, 2219, 2203, 2205], "downward": true, "lateralMm": -50}
     },
     "club": {
@@ -5561,12 +5678,14 @@
       "male": {"frame": 78, "mm": [1839, 1853, 1843, 1831, 1825, 1818], "downward": true, "turn": -18, "lateralMm": -225, "counter": {"mm": [1172, 1165, 1148, 1110, 1129, 1163], "turn": 14, "lateralMm": -420, "blockedBy": ["weapon-f08fab6aa1"]}}
     },
     "saber": {
+      "female": {"frame": 75, "mm": [2186, 2202, 2188, 2182, 2179, 2166], "downward": true, "lateralMm": 50},
       "male": {"frame": 75, "mm": [2361, 2380, 2381, 2369, 2360, 2357, 2349, 2339, 2342], "downward": true, "lateralMm": -50, "blockedByMirror": true}
     },
     "trident": {
       "male": {"frame": 76, "mm": [2392, 2402, 2399, 2388, 2380, 2384], "downward": true, "lateralMm": -150}
     },
     "flail": {
+      "female": {"frame": 74, "mm": [1970, 1994, 1972, 1957, 1949, 1941], "downward": true, "lateralMm": 50},
       "male": {"frame": 75, "mm": [2077, 2088, 2085, 2071, 2063, 2062, 2062, 2051, 2054], "downward": true, "lateralMm": -50, "blockedByMirror": true}
     },
     "club": {
@@ -5610,6 +5729,9 @@
   },
   {
     "outfit": "male|body:thalmyr",
+    "saber": {
+      "female": {"frame": 75, "mm": [2078, 2092, 2086, 2067, 2050, 2038, 2036, 2041, 2056], "downward": true, "lateralMm": 50}
+    },
     "hachiwara": {
       "male": {"frame": 75, "mm": [1956, 1973, 1965, 1948, 1935, 1935], "downward": true, "lateralMm": -90},
       "female": {"frame": 75, "mm": [1881, 1900, 1888, 1872, 1860, 1859], "downward": true, "lateralMm": -90}
@@ -5661,12 +5783,14 @@
       "female": {"frame": 74, "mm": [2220, 2223, 2226, 2210, 2195, 2209], "downward": true, "turn": 6, "lateralMm": 180, "blockedByMirror": true}
     },
     "saber": {
+      "female": {"frame": 76, "mm": [2086, 2103, 2107, 2092, 2075, 2073], "downward": true, "lateralMm": -150},
       "male": {"frame": 74, "mm": [2528, 2529, 2519, 2529], "downward": true, "turn": 10, "lateralMm": 150, "blockedByMirror": true}
     },
     "trident": {
       "male": {"frame": 76, "mm": [2271, 2286, 2288, 2272, 2256, 2256], "downward": true, "lateralMm": -150}
     },
     "flail": {
+      "female": {"frame": 74, "mm": [2297, 2308, 2305, 2292, 2277, 2281], "downward": true, "lateralMm": 250},
       "male": {"frame": 75, "mm": [2391, 2414, 2424, 2422, 2406, 2402, 2396, 2388, 2377, 2353, 2344, 2359], "downward": true, "lateralMm": 50, "blockedByMirror": true}
     },
     "club": {
@@ -5723,12 +5847,14 @@
       "female": {"frame": 75, "mm": [2213, 2235, 2218, 2211, 2201, 2190], "downward": true, "lateralMm": -180, "blockedByMirror": true}
     },
     "saber": {
+      "female": {"frame": 73, "mm": [2231, 2251, 2255, 2243, 2224, 2215, 2218, 2223, 2219, 2207, 2201, 2211], "downward": true, "turn": 10, "lateralMm": 50},
       "male": {"frame": 73, "mm": [2333, 2358, 2363, 2345, 2321, 2311, 2319, 2328, 2323, 2306, 2295, 2311], "downward": true, "turn": 10, "lateralMm": 50, "blockedByMirror": true}
     },
     "trident": {
       "male": {"frame": 74, "mm": [2500, 2524, 2507, 2492, 2480, 2467], "downward": true, "lateralMm": 150}
     },
     "flail": {
+      "female": {"frame": 73, "mm": [2059, 2081, 2085, 2070, 2051, 2044, 2050, 2056, 2051, 2038, 2031, 2037], "downward": true, "turn": 10, "lateralMm": -50},
       "male": {"frame": 74, "mm": [2262, 2268, 2257, 2237, 2238, 2240], "downward": true, "lateralMm": 50, "blockedByMirror": true}
     },
     "club": {
@@ -5782,12 +5908,14 @@
       "female": {"frame": 76, "mm": [1997, 2019, 2003, 1996, 1984, 1972], "downward": true, "lateralMm": -360, "blockedByMirror": true}
     },
     "saber": {
+      "female": {"frame": 75, "mm": [2228, 2243, 2249, 2242, 2232, 2225, 2226, 2227, 2222, 2213, 2208, 2214], "downward": true, "lateralMm": -50},
       "male": {"frame": 75, "mm": [2348, 2372, 2372, 2357, 2348, 2345, 2337, 2324, 2325], "downward": true, "lateralMm": -50, "blockedByMirror": true}
     },
     "trident": {
       "male": {"frame": 75, "mm": [2442, 2465, 2465, 2450, 2441, 2437, 2429, 2416, 2418], "downward": true, "lateralMm": -50}
     },
     "flail": {
+      "female": {"frame": 74, "mm": [2057, 2075, 2072, 2055, 2048, 2048, 2045, 2038, 2039], "downward": true, "lateralMm": -50},
       "male": {"frame": 74, "mm": [2073, 2105, 2115, 2100, 2077, 2067, 2069, 2073, 2063, 2043, 2030, 2041], "downward": true, "lateralMm": 150, "blockedByMirror": true}
     },
     "club": {
@@ -5839,6 +5967,7 @@
       "male": {"frame": 77, "mm": [2409, 2424, 2424, 2409, 2393, 2393], "downward": true, "lateralMm": -50}
     },
     "saber": {
+      "female": {"frame": 77, "mm": [2251, 2267, 2267, 2251, 2235, 2235], "downward": true, "lateralMm": 50},
       "male": {"frame": 76, "mm": [2341, 2356, 2356, 2341, 2325, 2325], "downward": true, "lateralMm": -50}
     },
     "sword": {
@@ -5878,6 +6007,7 @@
       "female": {"frame": 79, "mm": [1784, 1802, 1784, 1766], "downward": true, "turn": -2, "lateralMm": -45}
     },
     "flail": {
+      "female": {"frame": 76, "mm": [1967, 1985, 1967, 1949], "downward": true, "lateralMm": -50},
       "male": {"frame": 77, "mm": [2081, 2099, 2081, 2063], "downward": true, "lateralMm": -90}
     },
     "club": {
@@ -5886,6 +6016,9 @@
   },
   {
     "outfit": "male|body:meadow-rabbit",
+    "saber": {
+      "female": {"frame": 75, "mm": [2049, 2061, 2054, 2037, 2027, 2034], "downward": true, "lateralMm": -50}
+    },
     "hachiwara": {
       "male": {"frame": 76, "mm": [1894, 1907, 1905, 1881, 1864, 1871], "downward": true, "lateralMm": -360, "blockedByMirror": true},
       "female": {"frame": 76, "mm": [1807, 1823, 1814, 1802, 1791, 1790], "downward": true, "lateralMm": -270, "blockedByMirror": true}
@@ -5894,6 +6027,7 @@
       "male": {"frame": 75, "mm": [2208, 2215, 2209, 2194, 2184, 2189], "downward": true, "lateralMm": 50}
     },
     "flail": {
+      "female": {"frame": 74, "mm": [1833, 1855, 1862, 1852, 1837, 1831, 1835, 1839, 1829, 1814, 1806, 1812], "downward": true, "lateralMm": 50},
       "male": {"frame": 75, "mm": [1925, 1946, 1939, 1921, 1918, 1927, 1923, 1907, 1904], "downward": true, "lateralMm": -250, "blockedByMirror": true}
     },
     "club": {
@@ -5948,12 +6082,14 @@
       "male": {"frame": 77, "mm": [2458, 2482, 2476, 2483, 2474, 2451, 2439, 2434, 2443], "downward": true, "lateralMm": 150}
     },
     "flail": {
+      "female": {"frame": 75, "mm": [2090, 2151, 2091, 2077], "downward": true, "lateralMm": 250},
       "male": {"frame": 76, "mm": [2207, 2220, 2226, 2225, 2225, 2220, 2207, 2183, 2180, 2180, 2181, 2183], "downward": true, "lateralMm": 150}
     },
     "club": {
       "male": {"frame": 77, "mm": [2117, 2149, 2171, 2177, 2171, 2152, 2120, 2100, 2091, 2088, 2090, 2098], "downward": true, "lateralMm": 50}
     },
     "saber": {
+      "female": {"frame": 77, "mm": [1895, 1902, 1902, 1895, 1878, 1878], "downward": true, "turn": -10, "lateralMm": -150},
       "male": {"frame": 75, "mm": [2419, 2442, 2450, 2447, 2434, 2407, 2394, 2391, 2397], "downward": true, "turn": 10, "lateralMm": 50}
     },
     "katana": {
@@ -5994,6 +6130,9 @@
   },
   {
     "outfit": "male|body:cindermaw-hound",
+    "flail": {
+      "female": {"frame": 76, "mm": [2228, 2213, 2208, 2216, 2221, 2226, 2248, 2213, 2206, 2213, 2215, 2227, 2221, 2224, 2256, 2253, 2240, 2235], "downward": true, "turn": -10, "lateralMm": -50}
+    },
     "hachiwara": {
       "male": {"frame": 75, "mm": [2019, 2016, 1974, 1977], "downward": true, "turn": -6},
       "female": {"frame": 78, "mm": [2226, 2209, 2206, 2232, 2241, 2242, 2237, 2227, 2224, 2218, 2213, 2210, 2208, 2198, 2188, 2192, 2210, 2222], "downward": true, "turn": -24}
@@ -6120,6 +6259,7 @@
       "male": {"frame": 75, "mm": [2039, 2035, 2035, 2038], "downward": true, "turn": -6, "counter": {"mm": [1624, 1603, 1555, 1506, 1488, 1497, 1535, 1598], "lateralMm": 40}}
     },
     "saber": {
+      "female": {"frame": 75, "mm": [2110, 2119, 2121, 2118, 2114, 2109, 2110, 2114, 2109, 2098, 2086, 2091], "downward": true, "lateralMm": -150},
       "male": {"frame": 77, "mm": [2112, 2115, 2120, 2106, 2092, 2101], "downward": true, "turn": -12, "lateralMm": -90, "counter": {"mm": [1626, 1615, 1551, 1511, 1508, 1520, 1522, 1582], "lateralMm": 20}}
     },
     "club": {
@@ -6136,12 +6276,14 @@
       "female": {"frame": 74, "mm": [1519, 1515, 1525, 1524, 1519, 1500, 1490, 1507, 1513, 1518, 1511, 1511], "downward": true, "turn": -6, "lateralMm": 180, "blockedByMirror": true}
     },
     "saber": {
+      "female": {"frame": 75, "mm": [1541, 1551, 1553, 1563, 1548, 1552, 1550, 1545, 1526, 1523, 1528, 1544], "downward": true, "lateralMm": -250},
       "male": {"frame": 75, "mm": [1747, 1745, 1761, 1770, 1753, 1736, 1711, 1746, 1736, 1722, 1732, 1749], "downward": true, "turn": -10, "lateralMm": 50, "blockedByMirror": true}
     },
     "trident": {
       "male": {"frame": 74, "mm": [1900, 1896, 1907, 1906, 1898, 1881, 1871, 1889, 1894, 1900, 1893, 1893], "downward": true, "turn": 10, "lateralMm": -50}
     },
     "flail": {
+      "female": {"frame": 73, "mm": [1526, 1532, 1538, 1550, 1530, 1521, 1498, 1524, 1529, 1539, 1529, 1524], "downward": true, "lateralMm": 150},
       "male": {"frame": 74, "mm": [1669, 1688, 1641, 1700], "downward": true, "lateralMm": 50, "blockedByMirror": true}
     },
     "club": {
@@ -6189,6 +6331,9 @@
   },
   {
     "outfit": "male|body:titanboa",
+    "saber": {
+      "female": {"frame": 80, "mm": [1447, 1458, 1469, 1467, 1455, 1445], "downward": true, "lateralMm": 150}
+    },
     "trident": {
       "male": {"frame": 81, "mm": [1645, 1657, 1663, 1657, 1645, 1639], "downward": true, "lateralMm": -50}
     },
@@ -6222,12 +6367,14 @@
       "female": {"frame": 75, "mm": [2048, 2065, 2062, 2049, 2043, 2046, 2040, 2025, 2025], "downward": true, "lateralMm": -180, "blockedByMirror": true}
     },
     "saber": {
+      "female": {"frame": 75, "mm": [2243, 2261, 2258, 2243, 2239, 2247, 2243, 2229, 2225], "downward": true, "lateralMm": -50},
       "male": {"frame": 74, "mm": [2236, 2260, 2265, 2249, 2230, 2227, 2234, 2236, 2227, 2209, 2198, 2208], "downward": true, "lateralMm": 250, "blockedByMirror": true}
     },
     "trident": {
       "male": {"frame": 75, "mm": [2428, 2448, 2444, 2428, 2424, 2430, 2425, 2413, 2409], "downward": true, "lateralMm": 50}
     },
     "flail": {
+      "female": {"frame": 74, "mm": [2064, 2078, 2069, 2057, 2054, 2060, 2051, 2038, 2046], "downward": true, "lateralMm": -50},
       "male": {"frame": 74, "mm": [2027, 2054, 2061, 2046, 2024, 2015, 2014, 2018, 2011, 1996, 1985, 1996], "downward": true, "lateralMm": 150, "blockedByMirror": true}
     },
     "club": {
@@ -6278,6 +6425,7 @@
       "female": {"frame": 75, "mm": [1814, 1838, 1834, 1814, 1806, 1811, 1805, 1789, 1789], "downward": true, "lateralMm": -180}
     },
     "flail": {
+      "female": {"frame": 76, "mm": [2065, 2064, 2055, 2051, 2066, 2068, 2049, 2031, 2038], "downward": true, "turn": -10, "lateralMm": -50},
       "male": {"frame": 75, "mm": [1943, 1962, 1967, 1954, 1936, 1928, 1933, 1938, 1934, 1922, 1914, 1922], "downward": true, "lateralMm": -250}
     },
     "club": {
@@ -6324,12 +6472,14 @@
       "female": {"frame": 75, "mm": [2043, 2058, 2042, 2038, 2037, 2033], "downward": true, "turn": -6, "blockedByMirror": true}
     },
     "saber": {
+      "female": {"frame": 75, "mm": [2243, 2270, 2266, 2247, 2244, 2239, 2230, 2223, 2223], "downward": true, "lateralMm": -50},
       "male": {"frame": 75, "mm": [2413, 2425, 2412, 2412, 2414, 2403], "downward": true, "lateralMm": -150, "blockedByMirror": true}
     },
     "trident": {
       "male": {"frame": 75, "mm": [2438, 2461, 2455, 2440, 2440, 2430, 2418, 2407, 2414], "downward": true, "lateralMm": 50}
     },
     "flail": {
+      "female": {"frame": 75, "mm": [2091, 2101, 2088, 2088, 2091, 2080], "downward": true, "turn": -10, "lateralMm": 50},
       "male": {"frame": 76, "mm": [2136, 2147, 2136, 2134, 2135, 2124], "downward": true, "lateralMm": -350, "blockedByMirror": true}
     },
     "club": {
@@ -6383,9 +6533,11 @@
       "male": {"frame": 79, "mm": [2230, 2203, 2180, 2214], "downward": true, "lateralMm": 50}
     },
     "flail": {
+      "female": {"frame": 80, "mm": [1765, 1762, 1745, 1725, 1712, 1714, 1731, 1750, 1763], "downward": true, "turn": -20, "lateralMm": 450},
       "male": {"frame": 80, "mm": [1820, 1815, 1802, 1768, 1747, 1751, 1776, 1807, 1816], "downward": true, "turn": -20, "lateralMm": 450}
     },
     "saber": {
+      "female": {"frame": 78, "mm": [1973, 1963, 1950, 1946, 1952, 1964], "downward": true, "lateralMm": 250},
       "male": {"frame": 78, "mm": [2103, 2102, 2092, 2079, 2068, 2070, 2083, 2096, 2103], "downward": true, "lateralMm": 150}
     },
     "counter": {
@@ -6422,6 +6574,7 @@
       "male": {"frame": 75, "mm": [2397, 2410, 2406, 2388, 2374, 2379], "downward": true, "lateralMm": 50}
     },
     "saber": {
+      "female": {"frame": 75, "mm": [2218, 2231, 2227, 2209, 2195, 2200], "downward": true, "lateralMm": -50},
       "male": {"frame": 75, "mm": [2350, 2364, 2358, 2339, 2327, 2333], "downward": true, "lateralMm": -50}
     },
     "axe": {
@@ -6461,6 +6614,7 @@
       "male": {"frame": 73, "mm": [1776, 1788, 1782, 1761, 1750, 1757], "downward": true, "turn": 3, "lateralMm": 65}
     },
     "flail": {
+      "female": {"frame": 75, "mm": [1979, 1990, 1982, 1963, 1951, 1959], "downward": true, "lateralMm": -50},
       "male": {"frame": 75, "mm": [2010, 2024, 2001, 1988], "downward": true, "counter": {"mm": [1559, 1563, 1567, 1563], "lateralMm": -20}}
     },
     "club": {
@@ -6477,12 +6631,14 @@
       "male": {"frame": 79, "mm": [2546, 2564, 2571, 2578, 2578, 2563, 2536, 2543, 2566, 2558, 2538, 2481, 2482, 2509, 2524, 2525, 2530, 2539], "downward": true, "turn": -10, "lateralMm": -350}
     },
     "flail": {
+      "female": {"frame": 75, "mm": [2117, 2122, 2157, 2194, 2208, 2197, 2173, 2146, 2125], "downward": true, "lateralMm": -150},
       "male": {"frame": 77, "mm": [2274, 2288, 2301, 2306, 2320, 2308, 2289, 2274, 2269], "downward": true, "turn": -10, "lateralMm": -150}
     },
     "club": {
       "male": {"frame": 77, "mm": [2163, 2179, 2203, 2217, 2220, 2208, 2189, 2175, 2167], "downward": true, "lateralMm": -350}
     },
     "saber": {
+      "female": {"frame": 75, "mm": [2295, 2300, 2321, 2355, 2390, 2400, 2391, 2371, 2351, 2333, 2315, 2302], "downward": true, "lateralMm": -50},
       "male": {"frame": 80, "mm": [2445, 2448, 2448, 2439, 2422, 2417, 2423, 2466, 2466, 2460, 2449, 2438, 2403, 2380, 2373, 2390, 2410, 2431], "downward": true, "turn": -20, "lateralMm": -250}
     },
     "axe": {
@@ -6521,6 +6677,9 @@
   },
   {
     "outfit": "male|body:hellfire-hound",
+    "saber": {
+      "female": {"frame": 75, "mm": [2527, 2523, 2525, 2527, 2520, 2509, 2499, 2503, 2516], "downward": true, "lateralMm": -150}
+    },
     "hachiwara": {
       "male": {"frame": 76, "mm": [2372, 2376, 2380, 2362, 2343, 2352], "downward": true, "turn": -6, "lateralMm": -270}
     },
@@ -6528,6 +6687,7 @@
       "male": {"frame": 74, "mm": [2483, 2493, 2492, 2481, 2467, 2462, 2468, 2477, 2473, 2463, 2457, 2464], "downward": true, "lateralMm": 250}
     },
     "flail": {
+      "female": {"frame": 74, "mm": [2226, 2244, 2217, 2206, 2217, 2214, 2203, 2200, 2207], "downward": true, "lateralMm": 50},
       "male": {"frame": 76, "mm": [2340, 2344, 2347, 2343, 2334, 2335, 2330, 2341, 2342, 2327, 2321, 2330], "downward": true, "lateralMm": -250}
     },
     "club": {
@@ -6568,6 +6728,7 @@
   {
     "outfit": "male|body:sandstalker",
     "saber": {
+      "female": {"frame": 79, "mm": [1834, 1846, 1834, 1867], "downward": true, "turn": -10, "lateralMm": -350},
       "male": {"frame": 80, "mm": [2019, 2031, 2019, 2018], "downward": true, "turn": -30, "lateralMm": -50}
     },
     "sword": {
@@ -6589,12 +6750,14 @@
       "female": {"frame": 78, "mm": [2289, 2308, 2310, 2303, 2277, 2248, 2223, 2222, 2248], "downward": true, "turn": -12, "lateralMm": -270}
     },
     "flail": {
+      "female": {"frame": 77, "mm": [2350, 2351, 2342, 2345, 2342, 2311, 2287, 2286, 2313], "downward": true, "turn": -10, "lateralMm": -250},
       "male": {"frame": 78, "mm": [2408, 2421, 2421, 2420, 2395, 2365, 2341, 2340, 2366], "downward": true, "turn": -10, "lateralMm": -350}
     },
     "club": {
       "male": {"frame": 79, "mm": [2370, 2351, 2351, 2359, 2335, 2345], "downward": true, "turn": -30, "lateralMm": 150}
     },
     "saber": {
+      "female": {"frame": 77, "mm": [2541, 2545, 2543, 2538, 2533, 2528, 2519, 2500, 2463, 2454, 2483, 2514], "downward": true, "turn": -10, "lateralMm": -150},
       "male": {"frame": 78, "mm": [2514, 2532, 2546, 2553, 2554, 2548, 2537, 2520, 2499, 2482, 2458, 2434, 2404, 2390, 2393, 2414, 2442, 2469], "downward": true, "turn": -30, "lateralMm": 150}
     },
     "dagger": {
@@ -6631,6 +6794,9 @@
   },
   {
     "outfit": "male|body:mega-triceranuggy",
+    "saber": {
+      "female": {"frame": 74, "mm": [2459, 2498, 2508, 2492, 2473, 2469, 2466, 2462, 2444, 2417, 2405, 2420], "downward": true, "lateralMm": -50}
+    },
     "hachiwara": {
       "female": {"frame": 77, "mm": [2332, 2331, 2326, 2306], "downward": true, "turn": -18, "blockedByMirror": true}
     },
@@ -6678,11 +6844,15 @@
   },
   {
     "outfit": "male|body:cinderclaw-prowler",
+    "saber": {
+      "female": {"frame": 75, "mm": [2513, 2532, 2507, 2489], "downward": true, "lateralMm": 50}
+    },
     "hachiwara": {
       "male": {"frame": 75, "mm": [2398, 2416, 2394, 2379], "downward": true, "turn": -6, "lateralMm": 90, "blockedByMirror": true},
       "female": {"frame": 74, "mm": [2261, 2275, 2271, 2249, 2229, 2244], "downward": true, "turn": 6, "blockedByMirror": true}
     },
     "flail": {
+      "female": {"frame": 74, "mm": [2297, 2311, 2297, 2291, 2276, 2275], "downward": true, "turn": 10, "lateralMm": -150},
       "male": {"frame": 75, "mm": [2434, 2437, 2424, 2437, 2421, 2421], "downward": true, "lateralMm": -50, "blockedByMirror": true}
     },
     "club": {
@@ -6728,6 +6898,12 @@
   },
   {
     "outfit": "male|body:isonade",
+    "saber": {
+      "female": {"frame": 78, "mm": [2475, 2514, 2525, 2516, 2482, 2416, 2372, 2368, 2405], "downward": true, "turn": -20, "lateralMm": -50}
+    },
+    "flail": {
+      "female": {"frame": 81, "mm": [2157, 2173, 2174, 2157, 2130, 2136, 2169, 2167, 2158, 2149, 2126, 2106, 2091, 2078, 2085, 2096, 2115, 2138], "downward": true, "turn": -30, "lateralMm": -150}
+    },
     "trident": {
       "male": {"frame": 80, "mm": [2464, 2522, 2542, 2531, 2477, 2428, 2387, 2373, 2401], "downward": true, "turn": -20, "lateralMm": -250}
     },

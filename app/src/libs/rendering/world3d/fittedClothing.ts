@@ -1330,7 +1330,8 @@ export const bindFittedDrape = (
         const press =
           MathUtils.smoothstep(cut, 0.45, 0.55) *
           (1 - MathUtils.smoothstep(cut, 0.68, 0.78));
-        sweep(undefined, 0, 0, 0, press);
+        // A right-folded vent crosses the leading thigh under the passing grip.
+        sweep(undefined, 0, 0, 0, rightFold ? press * 1.35 : press);
       }
     },
   };
