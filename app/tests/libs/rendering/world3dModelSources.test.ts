@@ -710,6 +710,30 @@ it("acquires no profiles when a scene is cancelled during directory loading", as
   expect(f.acquire).not.toHaveBeenCalled();
 });
 
+it("cancels queued profiles, animations and models when a pending appearance is abandoned", async () => {
+  const f = setup(),
+    controller = new AbortController(),
+    started = deferred(),
+    pending = deferred<AnimationClip>(),
+    releaseAnimation = vi.fn();
+  vi.spyOn(animations, "acquireCharacterModelAnimation").mockImplementation(() => {
+    started.resolve();
+    return { resource: pending.promise, release: releaseAnimation };
+  });
+  const request = loadCharacterModelAppearance(appearance, "walk", controller.signal, {
+    sources: async () => f.directory,
+  });
+  await started.promise;
+  controller.abort();
+  pending.reject(controller.signal.reason);
+  await expect(request).rejects.toThrow();
+  for (const release of [...f.releases, releaseAnimation]) {
+    expect(release).toHaveBeenCalledTimes(1);
+    expect(release).toHaveBeenCalledWith("cancelQueued");
+  }
+  expect(f.assemble).not.toHaveBeenCalled();
+});
+
 it("loads only the selected geometry tier and shares it with the canonical rig", async () => {
   const f = setup();
   const base = f.body.variants.female.main[0]!,
