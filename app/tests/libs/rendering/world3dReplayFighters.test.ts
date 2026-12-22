@@ -6222,32 +6222,36 @@ const lowBladeTargets = {
 };
 
 it.each([
-  ["fan", "katana"],
-  ["katana", "katana"],
-  ["katana", "trident"],
-] as const)("keeps the %s guard with a spare %s through a low cut", (blade, spare) => {
-  const slash = bladeDuel().wield(blade);
-  const target = { ...rockGolem(), avatar: lowBladeTargets["seal-charge"] };
-  const kit: SpriteAppearance = {
-    ...slash.spriteAppearance!,
-    body: "female",
-    layers: [
-      ...slash.spriteAppearance!.layers,
-      { slot: "HAND_2", profile: spare, color: "gray", mirror: true },
-      spare === "trident"
-        ? { slot: "THROWN", profile: "dagger", color: "black" }
-        : { slot: "LEGS", profile: foxTailSkirt, color: "black" },
-    ],
-  };
-  const striker = { ...slash, spriteAppearance: kit };
-  const ready = { ...striker, spriteAction: undefined };
-  const opening = frame(ready, target);
-  const live = liveCreatureBladePlan(ready, opening.usersState);
-  const cut = live?.bladeTargets?.get(target.userId);
-  expect(cut).toMatchObject({ downward: true });
-  const replay = replayFighterActions([opening, frame(striker, target)]);
-  expect(replay.get(striker.userId)?.bladeTargets?.get(target.userId)).toEqual(cut);
-});
+  ["fan", "katana", "seal-charge"],
+  ["katana", "katana", "seal-charge"],
+  ["katana", "trident", "seal-charge"],
+  ["katana", "trident", "ashen-wisp"],
+] as const)(
+  "keeps the %s guard with a spare %s against %s",
+  (blade, spare, profile) => {
+    const slash = bladeDuel().wield(blade);
+    const target = { ...rockGolem(), avatar: lowBladeTargets[profile] };
+    const kit: SpriteAppearance = {
+      ...slash.spriteAppearance!,
+      body: "female",
+      layers: [
+        ...slash.spriteAppearance!.layers,
+        { slot: "HAND_2", profile: spare, color: "gray", mirror: true },
+        spare === "trident"
+          ? { slot: "THROWN", profile: "dagger", color: "black" }
+          : { slot: "LEGS", profile: foxTailSkirt, color: "black" },
+      ],
+    };
+    const striker = { ...slash, spriteAppearance: kit };
+    const ready = { ...striker, spriteAction: undefined };
+    const opening = frame(ready, target);
+    const live = liveCreatureBladePlan(ready, opening.usersState);
+    const cut = live?.bladeTargets?.get(target.userId);
+    expect(cut).toMatchObject({ downward: true });
+    const replay = replayFighterActions([opening, frame(striker, target)]);
+    expect(replay.get(striker.userId)?.bladeTargets?.get(target.userId)).toEqual(cut);
+  },
+);
 
 it.each(["fan", "dagger"] as const)(
   "keeps the %s equipped with a high guard in live combat and replay",
@@ -6768,11 +6772,18 @@ it.each(["sword", "katana", "paired-daggers"])(
         avatar:
           "https://ui0arpl8sm.ufs.sh/f/ai-sprite-20261018-0AWnoVjMebJo1-QzkaaOA-main-f0016bc3fe3d.webp",
       };
-      expect(check("HAND_2", target)).toBeUndefined();
+      expect(check("HAND_2", target)?.bladeTargets?.get(target.userId)).toMatchObject({
+        frame: 75,
+        carriedCounter: { bow: { lean: 0.18, toeReach: 0 } },
+      });
     } else {
       const spirit = { ...seal, avatar: lowBladeTargets["sabaku-no-yurei"] };
       const plan = check("HAND_2", spirit);
-      if (weapon === "katana") expect(plan).toBeUndefined();
+      if (weapon === "katana")
+        expect(plan?.bladeTargets?.get(spirit.userId)).toMatchObject({
+          frame: 75,
+          carriedCounter: { bow: { lean: 0.14, toeReach: 0 } },
+        });
       else
         expect(plan?.bladeTargets?.get(spirit.userId)).toMatchObject({
           frame: 76,
@@ -7325,6 +7336,8 @@ it.each([
   ["female", "dagger", "feathered-enforcer", "ITEM_4", "mask", 76],
   ["male", "dagger", "gobblefather", "HAND_2", "axe", 74],
   ["male", "dagger", "gobblefather", "HAND_2", "bow", 74],
+  ["female", "katana", "ashen-wisp", "HEAD", "hood-horned", 74],
+  ["female", "katana", "sabaku-no-yurei", "HEAD", "helmet-horned", 75],
 ] as const)(
   "keeps the %s %s against %s with %s carrying %s",
   (body, weapon, profile, slot, gear, tick) => {
