@@ -5107,7 +5107,71 @@ it.each(["male", "female"] as const)(
   },
 );
 
-it("reserves downward cuts for a solo stationary guard and a clear weapon path", () => {
+it.each(["punch", "slash"] as const)(
+  "keeps the low %s approach with distant support until an ally enters the exchange",
+  (action) => {
+    const guard = titanboa();
+    const striker = bladeDuel().wield("sword");
+    const attack = {
+      ...striker,
+      spriteAppearance:
+        action === "punch"
+          ? resolveSpriteAppearance({ gender: "Male" })
+          : { ...striker.spriteAppearance!, body: "male" as const },
+      spriteAction: cue(action),
+    };
+    const ready = { ...attack, spriteAction: undefined };
+    const ally = {
+      ...ready,
+      userId: "ally",
+      longitude: 4,
+      spriteAction: cue("spellcast"),
+    };
+    const pet = {
+      ...ally,
+      userId: "pet",
+      isSummon: true,
+      isAi: true,
+      controllerId: ally.userId,
+      latitude: 2,
+      spriteAction: cue("walk"),
+    };
+    const plan = action === "punch" ? liveKickPlan : liveCreatureBladePlan;
+    const open = frame(ally, guard, ready, pet);
+    const live = plan(ready, open.usersState);
+    const hit = frame(attack, ally, pet, guard);
+    expect(live).toBeDefined();
+    expect(
+      nextLiveFighter(attack, live!, hit.usersState, undefined, open.usersState),
+    ).toBe(live!);
+    const fixed = replayFighterActions([open, hit]).get(ready.userId);
+    expect(fixed).toBeDefined();
+    if (action === "punch") expect(fixed?.kick?.id).toBe(guard.userId);
+    else expect(fixed?.downward).toBe(true);
+    const cross = frame(attack, ally, { ...pet, longitude: -2, latitude: 0 }, guard);
+    expect(
+      nextLiveFighter(attack, live!, cross.usersState, undefined, open.usersState),
+    ).toBeUndefined();
+    expect(replayFighterActions([open, cross]).has(ready.userId)).toBe(false);
+    for (const intruder of [
+      { ...pet, longitude: 2, latitude: 0 },
+      { ...pet, longitude: 0, latitude: 1 },
+      { ...pet, controllerId: "missing" },
+      { ...pet, battleFootprintRadius: 1 },
+      { ...pet, direction: "right" as const },
+      { ...pet, spriteAction: cue("punch") },
+    ]) {
+      const changed = frame(attack, ally, intruder, guard);
+      expect(plan(attack, changed.usersState)).toBeUndefined();
+      expect(
+        nextLiveFighter(attack, live!, changed.usersState, undefined, open.usersState),
+      ).toBeUndefined();
+      expect(replayFighterActions([open, hit, changed]).has(ready.userId)).toBe(false);
+    }
+  },
+);
+
+it("reserves downward cuts for a single stationary guard and a clear weapon path", () => {
   const source = bladeDuel().wield("sword");
   const striker = {
     ...source,
