@@ -2190,6 +2190,10 @@ it.each([
     "dagger",
     "https://ui0arpl8sm.ufs.sh/f/ai-sprite-20261019-v3-7oiYCe2ls73QiFhQVRnEf-main-fe5b2d202b62.webp",
   ],
+  [
+    "katana",
+    "https://ui0arpl8sm.ufs.sh/f/ai-sprite-20261018-Zp0PnhIagkMf-2jyi5NbB-main-60e8e9dfeb26.webp",
+  ],
 ] as const)(
   "steps under a horned guard with the %s and leaves the jab clear",
   (profile, avatar) => {
@@ -2225,6 +2229,22 @@ it.each([
       expect(
         bladeGuardMode(helm, profile, true, { ...look, body: "female" }),
       ).toBeUndefined();
+    } else if (profile === "katana") {
+      expect(cut?.seconds).toBe(71 / 120);
+      expect(cut?.lateral).toBeLessThan(0);
+      const crowned: SpriteAppearance = {
+        ...helm,
+        layers: [...base.layers, { slot: "KEYSTONE", profile: "crown", color: "gold" }],
+      };
+      expect(bladeGuardMode(crowned, profile, true, look)).toBe("counter");
+      expect(encounterCut(look, crowned, true, false)).toEqual(cut);
+      const ice = resolveNpcOutfit({
+        avatar:
+          "https://ui0arpl8sm.ufs.sh/f/ai-sprite-20261018-QY69h271Nx9uHrBeR6jwW-main-b2d624ff6f62.webp",
+      })!.appearance;
+      expect(primaryBlade(ice, "battle", true)).toBe(profile);
+      expect(bladeGuardMode(helm, profile, true, ice)).toBeUndefined();
+      expect(bladeGuardMode(crowned, profile, true, ice)).toBeUndefined();
     } else expect(cut?.seconds).toBe(64 / 120);
     const replay = replayFighterActions([
       frame(open, defender),
@@ -2236,7 +2256,8 @@ it.each([
     expect(
       bladeGuardMode({ ...helm, body: "female" }, profile, true, look),
     ).toBeUndefined();
-    expect(bladeGuardMode(helm, "katana", true, look)).toBeUndefined();
+    if (profile !== "katana")
+      expect(bladeGuardMode(helm, "katana", true, look)).toBeUndefined();
   },
 );
 
