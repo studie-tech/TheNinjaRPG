@@ -56,11 +56,10 @@ export const resolveCharacterFeatures = (
     const { profile } = layer;
     if (available(profile)) return [layer];
     // A listed item without a native model must not hide the rest of the outfit.
-    if (
-      awaitingModel?.(profile) &&
-      ItemSlots.some((slot) => slot !== "NONE" && slot === layer.slot)
-    )
-      return [];
+    if (awaitingModel?.(profile)) {
+      if (layer.baseGarment) return [layer.baseGarment];
+      if (ItemSlots.some((slot) => slot !== "NONE" && slot === layer.slot)) return [];
+    }
     if (hairProfiles.has(profile)) return [{ ...layer, profile: "hair-short" }];
     if (headProfiles.has(profile)) return [{ ...layer, profile: "head-hard" }];
     if (beardProfiles.has(profile) || profile === "scar" || profile === "tattoo")

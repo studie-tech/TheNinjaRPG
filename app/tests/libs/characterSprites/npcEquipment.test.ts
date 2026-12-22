@@ -1,6 +1,7 @@
 import { expect, it } from "bun:test";
 import { spriteActionAnimation } from "@/libs/characterSprites/actions";
 import { capturedActorAppearance } from "@/libs/characterSprites/actor";
+import { resolveCharacterFeatures } from "@/libs/characterSprites/features";
 import {
   captureNpcOutfit,
   resolveNpcEquipment,
@@ -107,6 +108,32 @@ it("replaces base garments in place and keeps the face separate from headgear", 
   expect(visual?.layers.find((x) => x.slot === "feet")?.color).toBe("red");
   expect(visual?.layers.find((x) => x.slot === "legs")?.color).toBe("blue");
 });
+
+it.each(["LEGS", "FEET"])(
+  "restores the original %s garment only for a listed override awaiting a model",
+  (slot) => {
+    const saved = resolveNpcEquipment({
+      ...npc,
+      cosmeticSlots: [{ slot, item: { slot, characterProfile: "unconverted" } }],
+    })!;
+    const original = resolveWorldActorAppearance(npc)!;
+    expect(
+      resolveCharacterFeatures(
+        saved,
+        (id) => id !== "unconverted",
+        (id) => id === "unconverted",
+      ),
+    ).toEqual(original);
+    expect(resolveCharacterFeatures(saved, () => true)).toBe(saved);
+    expect(
+      resolveCharacterFeatures(
+        saved,
+        (id) => id !== "unconverted",
+        () => false,
+      ),
+    ).toEqual(saved);
+  },
+);
 
 it("allows only fitted inventory slots and gives staff cosmetics priority", () => {
   const actor = {
