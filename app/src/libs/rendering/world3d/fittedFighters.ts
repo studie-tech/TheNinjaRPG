@@ -1283,9 +1283,10 @@ const clearsDownwardCut = ({ body, layers }: SpriteAppearance, blade: PrimaryBla
   // Only the split waist panel over trousers can press flat against the
   // leading knee. A rigid leg guard occupies that space.
   const longBlade = body === "male" && (blade === "katana" || blade === "sword");
-  const lowSwing = body === "male" && (blade === "trident" || blade === "flail");
+  const lowSwing = body === "male" && (blade === "flail" || blade === "club");
   const turnsAtKnee =
-    body === "male" && (blade === "fan" || blade === "paired-daggers");
+    body === "male" &&
+    (blade === "fan" || blade === "paired-daggers" || blade === "trident");
   const clearsHelmet =
     longBlade || lowSwing || turnsAtKnee || (body === "male" && blade === "saber");
   const legs = layers.find(({ slot }) => slot === "LEGS");

@@ -423,6 +423,7 @@ const loadFittedLook = async (
       (drawn?.profile === "paired-daggers" ||
         drawn?.profile === "fan" ||
         drawn?.profile === "trident" ||
+        drawn?.profile === "club" ||
         drawn?.profile === "flail" ||
         drawn?.profile === "saber");
     // A straight punch catches loose cheek locks before it meets the
@@ -893,10 +894,13 @@ const loadFittedLook = async (
         // and past the folding panel as the cut comes down.
         if (
           body === "male" &&
-          (drawn.profile === "sword" || drawn.profile === "paired-daggers")
+          (drawn.profile === "sword" ||
+            drawn.profile === "paired-daggers" ||
+            drawn.profile === "club")
         ) {
           const horns = attachments?.some((part) => part.profile === "helmet-horned");
-          const pleats = slots.includes("skirt");
+          const club = drawn.profile === "club";
+          const pleats = !club && slots.includes("skirt");
           if (horns || pleats) {
             const pair = drawn.profile === "paired-daggers";
             const hold = pair ? item.mesh.position.clone() : undefined;
@@ -917,7 +921,11 @@ const loadFittedLook = async (
                     (1 - MathUtils.smoothstep(phase, 0.7, 0.8))
                   : 0;
               if (!weight) return;
-              if (pair) {
+              if (club) {
+                const turn = MathUtils.degToRad(6) * weight;
+                item.mesh.rotateY(turn);
+                item.mesh.rotateZ(-turn);
+              } else if (pair) {
                 // Rock the knife about the handle to keep the edge clear of
                 // the fingers as it turns past the horn and folded panel.
                 const palm = -0.046;
@@ -1029,6 +1037,21 @@ const loadFittedLook = async (
                   MathUtils.smoothstep(phase, 0.32, 0.51) *
                   (1 - MathUtils.smoothstep(phase, 0.65, 0.77))
                 : 0);
+          };
+        }
+        if (downward && body === "male" && drawn?.profile === "trident") {
+          // Slide the holster along the belt as the knee opens the split hem.
+          const { position, rotation } = item.mesh;
+          const seat = position.clone();
+          item.animate = (phase, motion) => {
+            const tuck =
+              motion === "slash"
+                ? MathUtils.smoothstep(phase, 0.12, 0.29) *
+                  (1 - MathUtils.smoothstep(phase, 0.73, 0.89))
+                : 0;
+            position.x = seat.x - 0.012 * tuck;
+            position.z = seat.z - 0.008 * tuck;
+            rotation.z = 0.5 - 0.175 * tuck;
           };
         }
         if (kicking) {
@@ -1332,6 +1355,20 @@ const loadFittedLook = async (
       }
       if (crowdWeapon === "Sword" && socketItem.profile === "helmet") {
         item.mesh.position.y += 0.006;
+      }
+      // Raise both rims past the cuffs on an armoured club grip.
+      if (
+        downward &&
+        body === "male" &&
+        drawn?.profile === "club" &&
+        slots.includes("armarmour") &&
+        (socketItem.profile === "shield" || socketItem.profile === "weapon-f08fab6aa1")
+      ) {
+        item.mesh.position.add(
+          socketItem.profile === "shield"
+            ? new Vector3(-0.02, 0.025, 0.005)
+            : new Vector3(0.02, 0.025, -0.015),
+        );
       }
       // Mirror the right-arm mount across the rig and cant the broad guard past the knuckles.
       if (combatHeight && crowdWeapon === "Sword" && socketItem.profile === "shield") {
@@ -2118,6 +2155,7 @@ export const createFittedLook = async (
           visible.grip === "sword" ||
           visible.grip === "paired-daggers" ||
           visible.grip === "trident" ||
+          visible.grip === "club" ||
           visible.grip === "flail"
         : visible.grip === "saber" || visible.grip === "flail")
         ? ranges.skirt
