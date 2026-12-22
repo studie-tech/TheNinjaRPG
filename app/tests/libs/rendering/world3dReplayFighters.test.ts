@@ -2072,7 +2072,7 @@ it.each([
   expect(encounterCut(look, high, true, false)).toEqual({
     approachPower: spare === "hachiwara" ? 6 : 12,
   });
-  if (blade === "great-katana") {
+  if (blade === "great-katana" || blade === "tide-trident") {
     const wide: SpriteAppearance = {
       ...base,
       body: "male",
@@ -2114,13 +2114,92 @@ it.each([
     ...high,
     layers: [...high.layers, { slot: "beard", profile: "beard-full", color: "gray" }],
   };
-  expect(bladeGuardMode(beard, blade, true, look)).toBeUndefined();
+  if (blade === "great-katana" || blade === "tide-trident") {
+    expect(bladeGuardMode(beard, blade, true, look)).toBe("counter");
+    expect(encounterCut(look, beard, true, false)?.lean).toBe(0.31);
+  } else {
+    expect(bladeGuardMode(beard, blade, true, look)).toBeUndefined();
+  }
   const masked: SpriteAppearance = {
     ...beard,
     layers: [...beard.layers, { slot: "HEAD", profile: "mask", color: "black" }],
   };
   expect(bladeGuardMode(masked, blade, true, look)).toBe("counter");
 });
+
+it.each([
+  [
+    "sword-arming",
+    "https://ui0arpl8sm.ufs.sh/f/ai-sprite-20261018-n8EP0t5NN3zhzxXiDdZIY-main-22e643ced031.webp",
+    1.36,
+    1.32,
+  ],
+  ["axe", "https://ui0arpl8sm.ufs.sh/f/5hcApRbCUCx63H_o_sec8.webp", 1.36, 1.32],
+  [
+    "cinder-sabre",
+    "https://ui0arpl8sm.ufs.sh/f/YqVPKihRQhGql_UbH-GD3.webp",
+    1.26,
+    1.23,
+  ],
+  [
+    "studded-war-club",
+    "https://ui0arpl8sm.ufs.sh/f/content-pIFYUPRaHCsD0ZWO4Kybu-0.webp",
+    1.26,
+    1.23,
+  ],
+  [
+    "weapon-c3921731e5",
+    "https://ui0arpl8sm.ufs.sh/f/ai-sprite-20261018-6BeNEyxNcPhqcQL3q1KUM-main-8f535110b122.webp",
+    1.535,
+    1.47,
+  ],
+] as const)(
+  "fits the %s to the outer shoulder past a strap or horn",
+  (grip, avatar, high, low) => {
+    const { guard } = bladeDuel();
+    const base = guard.spriteAppearance!;
+    const look = {
+      ...resolveNpcOutfit({ avatar })!.appearance,
+      npcOutfit: true as const,
+    };
+    expect(primaryBlade(look, "battle", true)).toBe(grip);
+    const strapped: SpriteAppearance = {
+      ...base,
+      body: "male",
+      layers: [...base.layers, { slot: "ITEM_3", profile: "bow", color: "black" }],
+    };
+    const hood: SpriteAppearance = {
+      ...base,
+      body: "female",
+      layers: [...base.layers, { slot: "HEAD", profile: "hood-horned", color: "red" }],
+    };
+    const beard: SpriteAppearance = {
+      ...base,
+      body: "female",
+      layers: [
+        ...base.layers,
+        { slot: "beard", profile: "beard-long", color: "black" },
+        { slot: "HAND_2", profile: "hachiwara", mirror: true, color: "gray" },
+      ],
+    };
+    if (grip === "weapon-c3921731e5") {
+      expect(bladeGuardMode(beard, grip, true, look)).toBeUndefined();
+    } else {
+      expect(bladeGuardMode(beard, grip, true, look)).toBe("counter");
+      expect(encounterCut(look, beard, true, false)?.lateral).toBe(
+        grip === "axe" ? 0.1 : grip === "studded-war-club" ? -0.19 : 0,
+      );
+    }
+    for (const [target, distance] of [
+      [strapped, high],
+      [hood, low],
+    ] as const) {
+      expect(bladeGuardMode(target, grip, true, look)).toBe("counter");
+      expect(encounterCut(look, target, true, false)?.distance).toBe(distance);
+      expect(encounterCut(look, target, true, true)?.lean).toBeUndefined();
+    }
+  },
+);
 
 it("keeps the short cleaver below low horns and outside the curved sheath", () => {
   const { guard, wield } = bladeDuel();
