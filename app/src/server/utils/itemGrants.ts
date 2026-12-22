@@ -25,7 +25,7 @@ import { groupBy } from "@/utils/grouping";
  * @param options.historyReason - Include tracked deliveries that have no dedicated event
  * @param options.historyKind - Identify a picked reward even when only some units commit
  * @param options.referenceId - Shared audit reference, including for partial deliveries
- * @param options.deliveryHistory - Preserve rolls for items delivered in full before a sibling failure
+ * @param options.deliveryHistory - Preserve rolls for full deliveries and partial deliveries from a single roll
  * @param options.topUpOnly - Leave what does not join a stack out instead of opening stacks
  * @param options.inTransaction - `client` is a transaction, so fill items one at a time
  * @returns The quantities that joined no stack, opened as new stacks unless `topUpOnly`, and
@@ -106,13 +106,20 @@ export const grantUserItems = async (
       let delivered = deliveredByItem.get(itemId) ?? 0;
       if (!delivered) continue;
       const rows = deliveries.get(itemId);
-      if (
-        rows &&
-        delivered === group.reduce((sum, grant) => sum + grant.quantity, 0) &&
-        delivered === rows.reduce((sum, row) => sum + row.quantity, 0)
-      ) {
-        history.push(...rows);
-        continue;
+      if (rows) {
+        const total = group.reduce((sum, grant) => sum + grant.quantity, 0);
+        if (
+          delivered === total &&
+          total === rows.reduce((sum, row) => sum + row.quantity, 0)
+        ) {
+          history.push(...rows);
+          continue;
+        }
+        // Only a single roll covering the entire grant can identify every partial unit.
+        if (rows.length === 1 && rows[0]?.quantity === total) {
+          history.push({ ...rows[0], quantity: delivered, detail: reason });
+          continue;
+        }
       }
       // A partial stack from a combined payout has a source only if all its drops agree.
       const source = rows?.[0]?.questId;
