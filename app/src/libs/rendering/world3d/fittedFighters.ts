@@ -516,6 +516,18 @@ const canJoinBladeGroup = (user: ReturnedUserState) => {
   return !!look && !primaryBlade(look, "battle", true);
 };
 
+const supportingAlly = (user: ReturnedUserState, ally: ReturnedUserState) => {
+  const cue = ally.spriteAction?.animation;
+  return (
+    (!cue ||
+      cue === "walk" ||
+      cue === "idle" ||
+      cue === "combat" ||
+      cue === "spellcast") &&
+    combatFootprintDistance(user, ally) > 1
+  );
+};
+
 // Only independent guards can share an approach. Keep the space behind
 // each defender clear of other bodies through the swing and recoil.
 const bladeOpponents = (
@@ -531,16 +543,7 @@ const bladeOpponents = (
     if (other.userId === user.userId) continue;
     if (other.leftBattle || !supportsGuard(other)) return;
     if (other.direction === user.direction) {
-      const cue = other.spriteAction?.animation;
-      if (
-        (cue &&
-          cue !== "walk" &&
-          cue !== "idle" &&
-          cue !== "combat" &&
-          cue !== "spellcast") ||
-        combatFootprintDistance(other, user) <= 1
-      )
-        return;
+      if (!supportingAlly(user, other)) return;
     } else if (!canJoinBladeGroup(other)) return;
     if (
       opponents.some(
@@ -702,17 +705,56 @@ const isArmedEncounter = (users: readonly ReturnedUserState[]) => {
   return !!guard && !!primaryBlade(guard, "battle", true);
 };
 
-// Only a single identified, unchanging creature can use this contact path.
-// The ordinary guard list must remain safe for every jab from either side.
-const lowOpponent = (user: ReturnedUserState, users: readonly ReturnedUserState[]) => {
-  if (
-    users.length !== 2 ||
-    !eligiblePlayer(user) ||
-    !user.spriteAppearance ||
-    combatFootprintRadius(user)
-  )
-    return;
+// A kick and a downward swing each commit to one creature's stance.
+// Support allies can stay on the field outside both fighters' adjacent hexes.
+const isolatedTarget = (
+  user: ReturnedUserState,
+  users: readonly ReturnedUserState[],
+  before?: readonly ReturnedUserState[],
+) => {
   const target = users.find((other) => other.direction !== user.direction);
+  if (!target) return;
+  for (const other of users) {
+    if (other.userId === user.userId || other === target) continue;
+    if (
+      other.direction !== user.direction ||
+      other.leftBattle ||
+      !stillInBattle(other) ||
+      combatFootprintRadius(other) ||
+      !supportingAlly(user, other) ||
+      combatFootprintDistance(target, other) <= 1
+    )
+      return;
+    // A longer walk can pass through the strike even if both endpoints
+    // are clear. A snapshot only records the destination, not the route.
+    const from = before?.find((actor) => actor.userId === other.userId);
+    if (from && combatFootprintDistance(from, other) > 1) return;
+    if (other.isSummon) {
+      if (
+        !other.isAi ||
+        other.transformation ||
+        other.risesAgain ||
+        !users.some(
+          (owner) =>
+            owner.userId === other.controllerId &&
+            owner.direction === user.direction &&
+            eligiblePlayer(owner),
+        )
+      )
+        return;
+    } else if (!eligiblePlayer(other)) return;
+  }
+  return target;
+};
+
+const lowOpponent = (
+  user: ReturnedUserState,
+  users: readonly ReturnedUserState[],
+  before?: readonly ReturnedUserState[],
+) => {
+  if (!eligiblePlayer(user) || !user.spriteAppearance || combatFootprintRadius(user))
+    return;
+  const target = isolatedTarget(user, users, before);
   const signature = encounterGuard(target);
   const prefix = "male|body:";
   if (!target || !signature?.startsWith(prefix)) return;
@@ -768,7 +810,7 @@ export const nextLiveFighter = (
   if (!supportsCue(cue, plan.star)) return;
   if (plan.cues.has("shoot") && cue && needsFreeHand(cue, plan)) return;
   if (plan.kick) {
-    const kick = users && lowOpponent(user, users);
+    const kick = users && lowOpponent(user, users, before);
     if (
       kick?.id !== plan.kick.id ||
       kick.profile !== plan.kick.profile ||
@@ -1480,7 +1522,7 @@ const liveBladePlan = (
       if (user.isAi) return;
       if (reach.downward) {
         if (
-          users.length !== 2 ||
+          isolatedTarget(user, users, before) !== target ||
           cue === "block" ||
           !clearsDownwardCut(appearance, blade)
         )
@@ -1835,7 +1877,13 @@ export const replayFighterActions = (
       downward &&
       (!blade ||
         !clearsDownwardCut(candidate.appearance, blade) ||
-        !frames.every(({ usersState }) => usersState.length === 2))
+        !frames.every(({ usersState }, index) => {
+          const striker = usersState.find((user) => user.userId === id);
+          const target =
+            striker &&
+            isolatedTarget(striker, usersState, frames[index - 1]?.usersState);
+          return target && guards.has(target.userId);
+        }))
     )
       continue;
     // A defender can spend the entire recording guarding before the next turn.
@@ -1966,9 +2014,11 @@ export const replayFighterActions = (
     if (candidate.kick) {
       const { kick } = candidate;
       if (
-        !frames.every((frame) => {
+        !frames.every((frame, index) => {
           const actor = frame.usersState.find((u) => u.userId === id);
-          const guard = actor && lowOpponent(actor, frame.usersState);
+          const guard =
+            actor &&
+            lowOpponent(actor, frame.usersState, frames[index - 1]?.usersState);
           return guard?.id === kick.id && guard.profile === kick.profile;
         })
       )
