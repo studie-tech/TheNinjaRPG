@@ -36,6 +36,7 @@ const zonedModel = (
     omitAdditionalJoints?: boolean;
     rigid?: boolean;
     hands?: boolean;
+    sceneNodes?: number[];
   },
 ) => {
   const arrays = [
@@ -86,7 +87,7 @@ const zonedModel = (
       ...(skin?.hands ? { skins: [{ joints: [1, 2, 3] }] } : {}),
       ...(skin?.rigid ? { skins: [] } : {}),
       scene: 0,
-      scenes: [{ nodes: [0, 1] }],
+      scenes: [{ nodes: skin?.sceneNodes ?? [0, 1] }],
       buffers: [{ byteLength: binary.byteLength }],
       bufferViews,
       accessors: arrays.map(([, type, a], i) => ({
@@ -702,6 +703,24 @@ it("validates every authored emitter before publishing a model", async () => {
       origins: [0, 0, 0, 0, Number.NaN, 0, 0, 0, 0],
     }),
   ).rejects.toThrow();
+});
+it("rejects a selected part outside the active model scene", async () => {
+  const raw = zonedModel([1, 1, 1], "root", 0, undefined, { sceneNodes: [1] });
+  await expect(validateGeometry("detached-outfit", raw)).rejects.toThrow("Outfit");
+});
+it("allows a detached node only while it is unused by the design", async () => {
+  const { resource } = modelResources(),
+    model = nativeCharacterModel(),
+    raw = zonedModel([1, 1, 1], "Belt", 0, undefined, { rigid: true, sceneNodes: [0] }),
+    media = resource("detached-belt", raw);
+  for (const body of Object.values(model.variants)) {
+    const piece = body.main[0]!;
+    piece.parts[0]!.skinned = false;
+    piece.media = media;
+  }
+  await expect(validateCharacterModelResources(model, null)).resolves.toBeDefined();
+  model.variants.male.main[0]!.attachments = [{ node: "Belt", bone: "root" }];
+  await expect(validateCharacterModelResources(model, null)).rejects.toThrow("Belt");
 });
 it("accepts bounded native geometry and the selected named skinned part", () => {
   expect(() => validateCharacterModelDocument(glb(document()), variant)).not.toThrow();

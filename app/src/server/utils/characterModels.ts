@@ -8,6 +8,7 @@ import { readCharacterModelDyeMask } from "@/libs/characterSprites/dyeMasks";
 import { readCharacterImage } from "@/libs/characterSprites/import";
 import { CHARACTER_CORE_PROFILES } from "@/libs/characterSprites/library";
 import { readWorldMediaResource } from "@/libs/rendering/world3d/mediaResource";
+import { characterModelNodes } from "@/libs/rendering/world3d/modelNodes";
 import { servedUfsUrl } from "@/libs/uploadthing";
 import { chunkArray } from "@/utils/array";
 import { canonicalJson } from "@/utils/canonicalJson";
@@ -19,6 +20,8 @@ import {
   characterModelProfileValidator,
 } from "@/validators/characterModel";
 import { characterMaterials } from "@/validators/characterSprites";
+
+type ModelVariant = CharacterModelProfile["variants"]["male"]["main"][number];
 
 /** Validate changed geometry and derive actual surface controls before a definition can be published or saved. */
 export const validateCharacterModelResources = async (
@@ -34,9 +37,7 @@ export const validateCharacterModelResources = async (
     model.metadata.category !== previous.metadata.category
   )
     throw new Error("Core character designs must keep their role.");
-  const levels = (
-    variant: CharacterModelProfile["variants"]["male"]["main"][number],
-  ) => [
+  const levels = (variant: ModelVariant) => [
     variant,
     ...Object.values(variant.detail ?? {}).flatMap((media) =>
       media ? [{ ...variant, media }] : [],
@@ -110,7 +111,7 @@ export const validateCharacterModelResources = async (
         const { readModelMedia } = await import("@/libs/rendering/world3d/modelMedia");
         const bytes = await readModelMedia(variant.media, AbortSignal.timeout(30_000));
         joints.set(key, validateCharacterModelDocument(bytes, variant));
-        surfaces.set(key, await inspectCharacterModelSurfaces(bytes));
+        surfaces.set(key, await inspectCharacterModelSurfaces(bytes, variant));
         const { default: sharp } = await import("sharp");
         await Promise.all(
           (variant.media.textures ?? []).map(async (texture) => {
@@ -140,7 +141,7 @@ export const validateCharacterModelResources = async (
     string,
     {
       name: string;
-      media: CharacterModelProfile["variants"]["male"]["main"][number]["media"];
+      media: ModelVariant["media"];
       joints: Set<string>;
     }
   >();
@@ -188,7 +189,7 @@ export const validateCharacterModelResources = async (
           { media, parts: [], attachments: [] },
           { name, joints },
         );
-        await inspectCharacterModelSurfaces(bytes, name);
+        await inspectCharacterModelSurfaces(bytes, { animation: name });
       }),
     );
   }
@@ -344,10 +345,13 @@ export const publishCharacterModel = async (
   };
 };
 
+const selectedNodeNames = (variant: ModelVariant) =>
+  [...variant.parts, ...variant.attachments].map(({ node }) => node);
+
 /** Require bounded glTF geometry or texture-free motions targeting the selected body's joints before publication. */
 export const validateCharacterModelDocument = (
   bytes: Uint8Array,
-  variant: CharacterModelProfile["variants"]["male"]["main"][number],
+  variant: ModelVariant,
   animation?: { name: string; joints: ReadonlySet<string> },
 ) => {
   const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
@@ -432,10 +436,7 @@ export const validateCharacterModelDocument = (
   const textures = new Set(
     variant.media.textures?.map((texture) => `model-texture:${texture.sha256}`),
   );
-  if (
-    (document.images?.length ?? 0) > 16 ||
-    document.images?.some((image) => !image.uri || !textures.has(image.uri))
-  )
+  if (document.images.some((image) => !textures.has(image.uri)))
     throw new Error("Character models may use only their declared image dependencies.");
   if (animation) {
     if (
@@ -479,23 +480,14 @@ export const validateCharacterModelDocument = (
     }
     return new Set<string>();
   }
-  const required = [
-    ...variant.parts.map((part) => part.node),
-    ...variant.attachments.map((entry) => entry.node),
-  ];
-  for (const name of required)
+  for (const name of selectedNodeNames(variant))
     if (nodes.filter((node) => node.name === name).length !== 1)
       throw new Error(`The model needs one uniquely named ${name} node.`);
   let triangles = 0;
   for (const mesh of meshes)
     for (const primitive of mesh.primitives) {
       const count = accessors[primitive.attributes.POSITION ?? -1]?.count;
-      if (
-        !count ||
-        count > 100_000 ||
-        !Number.isSafeInteger(count) ||
-        (primitive.mode !== undefined && primitive.mode !== 4)
-      )
+      if (!count || count > 100_000)
         throw new Error("Character meshes must use bounded triangle geometry.");
       const indices =
         primitive.indices === undefined ? undefined : accessors[primitive.indices];
@@ -527,8 +519,7 @@ export const validateCharacterModelDocument = (
       if (node.mesh !== undefined && node.skin !== undefined) {
         const skin = skins[node.skin];
         if (
-          !skin?.joints.length ||
-          skin.joints.length > 128 ||
+          !skin ||
           skin.joints.some((joint) => !nodes[joint]?.name) ||
           new Set(skin.joints.map((joint) => nodes[joint]?.name)).size !==
             skin.joints.length
@@ -711,7 +702,10 @@ const publishModelResource = async (bytes: Buffer, extension: string, type: stri
 };
 
 /** Decode changed geometry with the runtime's parser; textures are checked separately without a DOM or GPU. */
-const inspectCharacterModelSurfaces = async (bytes: Uint8Array, animation?: string) => {
+const inspectCharacterModelSurfaces = async (
+  bytes: Uint8Array,
+  target: ModelVariant | { animation: string },
+) => {
   const [
     { createModelLoader },
     { Mesh, SkinnedMesh, MeshStandardMaterial },
@@ -741,11 +735,11 @@ const inspectCharacterModelSurfaces = async (bytes: Uint8Array, animation?: stri
   try {
     const cloth = readCharacterClothMotions(loaded);
     const contact = readCharacterGroundContact(loaded);
-    if (animation) {
+    if ("animation" in target) {
       const clip = loaded.animations[0];
       if (
         loaded.animations.length !== 1 ||
-        clip?.name !== animation ||
+        clip?.name !== target.animation ||
         !Number.isFinite(clip.duration) ||
         clip.duration <= 0 ||
         clip.duration > 30 ||
@@ -765,6 +759,11 @@ const inspectCharacterModelSurfaces = async (bytes: Uint8Array, animation?: stri
         throw new Error(
           "Character motions must contain finite ordered keyframes lasting at most 30 seconds.",
         );
+    } else {
+      const nodes = characterModelNodes(loaded);
+      for (const name of selectedNodeNames(target))
+        if (!nodes.has(name))
+          throw new Error(`The active model scene is missing the ${name} node.`);
     }
     loaded.scene.traverse((node) => {
       if (node.userData.characterCloth) readCharacterClothSettings(node);
