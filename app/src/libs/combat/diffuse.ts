@@ -1,4 +1,5 @@
 import { DIFFUSE_MAX_PERCENTAGE } from "@/drizzle/constants";
+import { groupBy } from "@/utils/grouping";
 import { creditDamageEnmity } from "./aggro";
 import { applyFinalStandDamage, getPower } from "./tags";
 import type { ActionEffect, BattleUserState, Consequence, UserEffect } from "./types";
@@ -26,16 +27,14 @@ export const deferDiffuseDamage = (
   round: number,
   messages: ActionEffect[],
 ) => {
-  const incoming = new Map<string, number>();
-  for (const packet of packets) {
-    incoming.set(packet.targetId, (incoming.get(packet.targetId) ?? 0) + packet.damage);
-  }
+  const packetsByTarget = groupBy(packets, "targetId");
   for (const target of users) {
-    const total = incoming.get(target.userId) ?? 0;
+    const incoming = packetsByTarget.get(target.userId);
+    if (!incoming) continue;
+    const total = incoming.reduce((sum, packet) => sum + packet.damage, 0);
     if (total <= 0) continue;
-    const eligible = packets.filter(
-      (packet) =>
-        packet.targetId === target.userId && packet.damage > 0 && !packet.bypassDiffuse,
+    const eligible = incoming.filter(
+      (packet) => packet.damage > 0 && !packet.bypassDiffuse,
     );
     if (!eligible.length) continue;
     // Overlapping Diffuse effects use the strongest percentage, never an additive 100% deferral.
