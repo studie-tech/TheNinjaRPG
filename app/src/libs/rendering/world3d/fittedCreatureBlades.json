@@ -1987,7 +1987,8 @@
       "male": {"frame": 75, "mm": [1673, 1690, 1671, 1653], "downward": true, "turn": -7, "lateralMm": 45, "counter": {"mm": [1165, 1169, 1185, 1175], "lateralMm": -40, "turn": 14}, "carriedCounter": {"beard-long": {"mm": [1364, 1289, 1224, 1199, 1210, 1244, 1306, 1369], "turn": -4, "lateralMm": -100}}}
     },
     "paired-daggers": {
-      "male": {"frame": 77, "mm": [1568, 1584, 1564, 1548], "downward": true, "turn": -7, "lateralMm": -225, "counter": {"mm": [1416, 1435, 1429, 1412], "lateralMm": 135}, "carriedCounter": {"hair-long": {"mm": [1518, 1478, 1431, 1408, 1413, 1440, 1481, 1512], "lateralMm": -40}, "helmet-horned": {"mm": [1518, 1478, 1431, 1408, 1413, 1440, 1481, 1512], "lateralMm": -40}}}
+      "male": {"frame": 77, "mm": [1568, 1584, 1564, 1548], "downward": true, "turn": -7, "lateralMm": -225, "counter": {"mm": [1416, 1435, 1429, 1412], "lateralMm": 135}, "carriedCounter": {"hair-long": {"mm": [1518, 1478, 1431, 1408, 1413, 1440, 1481, 1512], "lateralMm": -40}, "helmet-horned": {"mm": [1518, 1478, 1431, 1408, 1413, 1440, 1481, 1512], "lateralMm": -40}}},
+      "female": {"frame": 73, "mm": [1576, 1591, 1570, 1555], "downward": true, "lateralMm": 30, "lowGrip": {"reverseOffhand": true}, "counter": {"mm": [880, 873, 825, 814, 818, 816, 785, 792, 822, 839, 842, 857], "approachPower": 5.5, "turn": -48, "lateralMm": -410, "closeStep": true}, "blockedBy": ["weapon-f08fab6aa1"]}
     }
   },
   {
@@ -3963,7 +3964,8 @@
       "female": {"frame": 60, "mm": [1002, 982, 1010, 1031]}
     },
     "paired-daggers": {
-      "male": {"frame": 72, "mm": [1426, 1391, 1414, 1418], "downward": true, "turn": -7, "lateralMm": 45, "counter": {"mm": [1623, 1596, 1592, 1618], "lateralMm": -405}}
+      "male": {"frame": 72, "mm": [1426, 1391, 1414, 1418], "downward": true, "turn": -7, "lateralMm": 45, "counter": {"mm": [1623, 1596, 1592, 1618], "lateralMm": -405}},
+      "female": {"frame": 71, "mm": [1351, 1334, 1309, 1299, 1313, 1348, 1358, 1356, 1357, 1362, 1369, 1363], "downward": true, "turn": 6, "lateralMm": -130, "lowGrip": true, "counter": {"mm": [1533, 1500, 1462, 1442, 1433, 1408, 1401, 1416, 1455, 1462, 1484, 1538], "approachPower": 5.5, "turn": 24, "lateralMm": 60}, "blockedBy": ["weapon-f08fab6aa1"]}
     },
     "fan": {
       "male": {"frame": 74, "mm": [1560, 1503, 1555, 1540], "downward": true, "turn": -7, "lateralMm": -225, "counter": {"mm": [1623, 1596, 1592, 1618], "lateralMm": -405}},
