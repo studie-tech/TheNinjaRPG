@@ -1318,8 +1318,7 @@ it.each([
         frame(repeat, reply),
       ]);
       if (
-        weapon === "axe" ||
-        weapon === "dagger" ||
+        (stance !== "scarf" && (weapon === "axe" || weapon === "dagger")) ||
         (weapon === "whip" && stance === "barefoot")
       ) {
         expect(draw?.bladeTargets?.get(enemy.userId)).not.toBe("fitted");
@@ -1568,6 +1567,55 @@ it("keeps a measured blade and counter when an idle ally joins outside the excha
     );
   }
 });
+
+it.each(["dagger", "paired-daggers", "axe", "fan", "sickle", "flail"] as const)(
+  "keeps the %s drawn between two Proctor Clone counters",
+  (weapon) => {
+    const { guard, wield } = bladeDuel();
+    const first = {
+      ...guard,
+      isAi: true,
+      isOriginal: true,
+      spriteAppearance: undefined,
+      avatar:
+        "https://ui0arpl8sm.ufs.sh/f/ai-sprite-20261019-v3-Tpmvt0DPZnIoGM7LFNruG-main-fcbea1b32546.webp",
+    };
+    const second = { ...first, userId: "second", longitude: -1 };
+    const strike = wield(weapon);
+    const ready = { ...strike, spriteAction: undefined };
+    const reply = (enemy: typeof first) => ({
+      ...enemy,
+      spriteAction: { ...cue("punch"), id: enemy.userId, longitude: 0 },
+    });
+    const opening = frame(ready, first, second);
+    const draw = frame(strike, first, second);
+    const counter = frame(ready, reply(first), second);
+    const repeat = {
+      ...strike,
+      spriteAction: { ...cue("slash"), id: "again", longitude: -1 },
+    };
+    const turn = frame(repeat, first, second);
+    const end = frame(ready, first, reply(second));
+    const grip = liveFighterActions(strike, draw.usersState, opening.usersState);
+    if (!grip) throw new Error("Missing fitted grip");
+    expect(grip.bladeTargets).toEqual(
+      new Map([
+        [first.userId, "fitted"],
+        [second.userId, "fitted"],
+      ]),
+    );
+    expect(
+      nextLiveFighter(ready, grip, counter.usersState, "slash", draw.usersState),
+    ).toBe(grip);
+    expect(
+      nextLiveFighter(repeat, grip, turn.usersState, undefined, counter.usersState),
+    ).toBe(grip);
+    const replay = replayFighterActions([opening, draw, counter, turn, end]);
+    expect(replay.get(strike.userId)?.bladeTargets).toEqual(grip.bladeTargets);
+    for (const target of [first, second])
+      expect(replay.get(target.userId)?.cues.has("punch")).toBe(true);
+  },
+);
 
 it.each(["player", "proctor"] as const)(
   "changes blade targets after a %s joins and checks the first knockout against the previous hex",
