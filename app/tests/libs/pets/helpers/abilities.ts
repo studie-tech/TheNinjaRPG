@@ -65,6 +65,7 @@ export const petSkillFixture = (patch: Partial<SkillTree> = {}): SkillTree => ({
   target: "SELF",
   tier: 1,
   requiredSkillIds: [],
+  restrictedSkillIds: [],
   costSkillPoints: 1,
   hidden: false,
   skillType: "DEFAULT",

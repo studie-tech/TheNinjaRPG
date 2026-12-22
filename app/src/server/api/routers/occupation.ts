@@ -13,6 +13,7 @@ import {
   DURABILITY_MAX_DEFAULT,
   MAP_WAKE_ISLAND_SECTOR,
   MAX_COOKING_BATCHES,
+  OCCUPATION_SWITCH_DELAY_HOURS,
   OCCUPATIONS,
 } from "@/drizzle/constants";
 import { type UserItem, userData, userItem } from "@/drizzle/schema";
@@ -110,7 +111,7 @@ import { canChangeContent } from "@/utils/permissions";
 import {
   formatSecondsToTimeDisplay,
   getNextUserSnapshotAt,
-  getSecondPrecisionDate,
+  getOccupationSwitchAvailableAt,
 } from "@/utils/time";
 import { countBoostingShrines, getShrineBoost } from "@/utils/village";
 import {
@@ -159,23 +160,18 @@ export const occupationRouter = createTRPCRouter({
     .input(z.object({ occupation: z.enum(OCCUPATIONS) }))
     .output(userDeltaResponseSchema)
     .mutation(async ({ ctx, input }) => {
-      // Query
       const user = await fetchUser(ctx.drizzle, ctx.userId);
+      if (user.occupation === input.occupation) {
+        return errorResponse("This is already your occupation.");
+      }
 
-      // Preserve the second precision of NOW() while returning the exact timestamp written.
-      const occupationSignupAt = getSecondPrecisionDate();
-      if (
-        user.occupation === input.occupation &&
-        user.occupationSignupAt?.getTime() === occupationSignupAt.getTime()
-      ) {
-        return {
-          success: true,
-          message: "Occupation selected successfully!",
-          ...getSelectOccupationUserUpdate({
-            inputOccupation: input.occupation,
-            occupationSignupAt,
-          }),
-        };
+      // Use the same millisecond timestamp for the cooldown boundary, write and profile patch.
+      const occupationSignupAt = new Date();
+      const unlockAt = getOccupationSwitchAvailableAt(user.occupationSignupAt);
+      if (user.occupation && unlockAt && occupationSignupAt < unlockAt) {
+        return errorResponse(
+          `You can change jobs ${OCCUPATION_SWITCH_DELAY_HOURS} hours after starting your current job.`,
+        );
       }
       const result = await updateUserDataForSelectOccupation(
         ctx.drizzle,

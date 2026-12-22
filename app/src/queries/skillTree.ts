@@ -20,6 +20,7 @@ import type { MasterySources } from "@/libs/mastery";
 import { insertValuesWhere } from "@/queries/concurrency";
 import type { DrizzleClient } from "@/server/db";
 import { getNextUserSnapshotAt } from "@/utils/time";
+import type { ZodSkillTreeType } from "@/validators/combat";
 
 /**
  * Fetch the user's skills
@@ -102,11 +103,19 @@ export const fetchMasterySources = async (
   };
 };
 
+/** Resolve only the targets named by active restrictions, including folder visibility. */
+export const listBlockedSkillTargets = (client: DrizzleClient, ids: string[]) =>
+  client.query.skillTree.findMany({
+    columns: { id: true, hidden: true, skillType: true },
+    with: { folder: { columns: { hidden: true } } },
+    where: inArray(skillTree.id, ids),
+  });
+
 /** Build the `skillTree` listing for `getAllNames`. */
 export const listSkillTreeForGetAllNames = (client: Pick<DrizzleClient, "query">) =>
   client.query.skillTree.findMany({
-    columns: { id: true, name: true, skillType: true, hidden: true },
-    with: { folder: true },
+    columns: { id: true, name: true, tier: true, skillType: true, hidden: true },
+    with: { folder: { columns: { hidden: true } } },
     orderBy: (table, { asc }) => [asc(table.name)],
   });
 
@@ -143,21 +152,26 @@ export const findSkillWithFolderById = (
   });
 
 /**
- * Whether the user's unspent skill points still cover `cost`, counted from the skills
- * activated when the write runs rather than from the request's opening read, so
- * concurrent purchases cannot each spend the same points. The spent total is an
- * aggregate in a derived table, which MySQL materializes, so a write to `userSkill`
- * may consult it.
+ * Require the reviewed skill revision outside the aggregate so a deleted skill
+ * cannot pass as an empty set of active skills. The write checks the current
+ * cost against points left after active skills and rejects restrictions in
+ * either direction. MySQL materializes the aggregate so the write can read UserSkill.
  */
-const affordsSkillGuard = (userId: string, cost: number) => sql`EXISTS (
+const affordsSkillGuard = (userId: string, skill: SkillRevision) => sql`EXISTS (
   SELECT 1 FROM ${userData}
+  INNER JOIN ${skillTree} AS candidate ON candidate.id = ${skill.id}
   WHERE ${userData.userId} = ${userId}
-    AND ${userData.skillPoints} >= ${cost} + (
+    AND candidate.updatedAt = ${sql.param(skill.updatedAt, skillTree.updatedAt)}
+    AND ${userData.skillPoints} >= candidate.costSkillPoints + (
       SELECT spent.total FROM (
         SELECT COALESCE(SUM(${skillTree.costSkillPoints}), 0) AS total
         FROM ${userSkill}
         INNER JOIN ${skillTree} ON ${skillTree.id} = ${userSkill.skillId}
         WHERE ${userSkill.userId} = ${userId} AND ${userSkill.activated} = true
+        HAVING COUNT(CASE WHEN
+          JSON_CONTAINS(candidate.restrictedSkillIds, JSON_QUOTE(${skillTree.id}))
+          OR JSON_CONTAINS(${skillTree.restrictedSkillIds}, JSON_QUOTE(candidate.id))
+          THEN 1 END) = 0
       ) AS spent
     )
 )`;
@@ -166,7 +180,7 @@ const affordsSkillGuard = (userId: string, cost: number) => sql`EXISTS (
 export const updateUserSkillForPurchaseSkill = (
   client: Pick<DrizzleClient, "update">,
   existingUserSkill: { id: string; userId: string },
-  skill: { costSkillPoints: number },
+  skill: SkillRevision,
 ) =>
   client
     .update(userSkill)
@@ -175,7 +189,7 @@ export const updateUserSkillForPurchaseSkill = (
       and(
         eq(userSkill.id, existingUserSkill.id),
         eq(userSkill.activated, false),
-        affordsSkillGuard(existingUserSkill.userId, skill.costSkillPoints),
+        affordsSkillGuard(existingUserSkill.userId, skill),
       ),
     );
 
@@ -183,13 +197,13 @@ export const updateUserSkillForPurchaseSkill = (
 export const insertUserSkillForPurchaseSkill = (
   client: Pick<DrizzleClient, "execute">,
   row: { id: string; userId: string; skillId: string; purchasedAt: Date },
-  skill: { costSkillPoints: number },
+  skill: SkillRevision,
 ) =>
   insertValuesWhere(
     client,
     userSkill,
     { ...row, activated: true },
-    affordsSkillGuard(row.userId, skill.costSkillPoints),
+    affordsSkillGuard(row.userId, skill),
     { ignoreDuplicate: true },
   );
 
@@ -232,48 +246,56 @@ export const findSkillTreeFolderForUpdate = (
     columns: { hidden: true },
   });
 
-/** Build the `skillTree` listing for `update`, using predicates on `id`. */
-export const listSkillTreeForUpdate = (
-  client: Pick<DrizzleClient, "query">,
-  input: { data: { requiredSkillIds: string[] } },
-) =>
+/** Load the prerequisite graph once so an edit can validate every affected path. */
+export const listSkillTreeForUpdate = (client: Pick<DrizzleClient, "query">) =>
   client.query.skillTree.findMany({
-    where: inArray(skillTree.id, input.data.requiredSkillIds),
+    columns: {
+      id: true,
+      updatedAt: true,
+      tier: true,
+      hidden: true,
+      requiredSkillIds: true,
+      restrictedSkillIds: true,
+    },
+    with: { folder: { columns: { hidden: true } } },
   });
 
-/** Build the `skillTree` listing for `update`, using predicates on `requiredSkillIds`. */
-export const listSkillTreeForUpdate2 = (
-  client: Pick<DrizzleClient, "query">,
-  input: { id: string },
-) =>
-  client.query.skillTree.findMany({
-    where: sql`JSON_CONTAINS(${skillTree.requiredSkillIds}, ${JSON.stringify(input.id)})`,
-    columns: { id: true, tier: true },
-  });
+type SkillRevision = Pick<SkillTree, "id" | "updatedAt">;
 
-/** Build the `skillTree` update for `update`, setting `updatedAt`, using predicates on `id` and `updatedAt`. */
+/** Any other edit can add a path through this skill. Materialize the counts so MySQL can read the update target. */
+const skillGraphGuard = (graph: SkillRevision[]) => {
+  if (!graph.length) return sql`false`;
+  const matches = inArray(
+    sql`(${skillTree.id}, ${skillTree.updatedAt})`,
+    graph.map(
+      ({ id, updatedAt }) => sql`(${id}, ${sql.param(updatedAt, skillTree.updatedAt)})`,
+    ),
+  );
+  return sql`EXISTS (
+    SELECT 1 FROM (
+      SELECT COUNT(*) AS total, SUM(${matches}) AS matched FROM ${skillTree}
+    ) AS revisions
+    WHERE revisions.total = ${graph.length} AND revisions.matched = revisions.total
+  )`;
+};
+
+/** Save only while the edited skill and any graph used for a link or tier change still match. */
 export const updateSkillTreeForUpdate = (
   client: Pick<DrizzleClient, "update">,
-  data: Pick<
-    SkillTree,
-    | "name"
-    | "description"
-    | "image"
-    | "target"
-    | "effects"
-    | "tier"
-    | "requiredSkillIds"
-    | "costSkillPoints"
-    | "skillType"
-    | "folderId"
-  > & { hidden: undefined | false | true },
-  skill: { updatedAt: Date; id: string },
-  input: { id: string },
+  data: ZodSkillTreeType & Pick<SkillTree, "folderId" | "restrictedSkillIds">,
+  skill: SkillRevision,
+  graph: SkillRevision[] | undefined,
 ) =>
   client
     .update(skillTree)
     .set({ ...data, updatedAt: getNextUserSnapshotAt(skill.updatedAt) })
-    .where(and(eq(skillTree.id, input.id), eq(skillTree.updatedAt, skill.updatedAt)));
+    .where(
+      and(
+        eq(skillTree.id, skill.id),
+        eq(skillTree.updatedAt, skill.updatedAt),
+        graph && skillGraphGuard(graph),
+      ),
+    );
 
 /** Build the `skillTree` lookup for `delete`, with its folder's visibility, using predicates on `id`. */
 export const findSkillTreeForDelete = (
@@ -296,14 +318,19 @@ export const listUserSkillForDelete = (
     limit: 1,
   });
 
-/** Build the `skillTree` listing for `delete`, selecting only `id`, using predicates on `requiredSkillIds`. */
+const referencesSkill = (id: string) =>
+  sql`JSON_CONTAINS(${skillTree.requiredSkillIds}, ${JSON.stringify(id)})
+    OR JSON_CONTAINS(${skillTree.restrictedSkillIds}, ${JSON.stringify(id)})`;
+
+/** A single prerequisite or restriction reference is enough to prevent deletion. */
 export const listSkillTreeForDelete = (
   client: Pick<DrizzleClient, "query">,
   input: { id: string },
 ) =>
   client.query.skillTree.findMany({
-    where: sql`JSON_CONTAINS(${skillTree.requiredSkillIds}, ${JSON.stringify(input.id)})`,
+    where: referencesSkill(input.id),
     columns: { id: true },
+    limit: 1,
   });
 
 /** Build the `item` listing for `delete`, selecting only `id`, using predicates on `requiredSkillId`. */
@@ -328,11 +355,23 @@ export const listJutsuForDelete = (
     limit: 1,
   });
 
-/** Build the `skillTree` deletion for `delete`, using predicates on `id`. */
+/** Delete the checked revision only if no purchase or skill link appeared after the initial checks. */
 export const deleteSkillTreeForDelete = (
   client: Pick<DrizzleClient, "delete">,
-  input: { id: string },
-) => client.delete(skillTree).where(eq(skillTree.id, input.id));
+  skill: SkillRevision,
+) =>
+  client.delete(skillTree).where(
+    and(
+      eq(skillTree.id, skill.id),
+      eq(skillTree.updatedAt, skill.updatedAt),
+      sql`NOT EXISTS (SELECT 1 FROM ${userSkill} WHERE ${userSkill.skillId} = ${skill.id})`,
+      sql`NOT EXISTS (
+        SELECT 1 FROM (
+          SELECT id FROM ${skillTree} WHERE ${referencesSkill(skill.id)} LIMIT 1
+        ) AS dependents
+      )`,
+    ),
+  );
 
 /** Build the `actionLog` insert for `update`. */
 export const insertActionLogForUpdate = (

@@ -253,17 +253,17 @@ describe("potency arithmetic", () => {
           rounds: [3],
           source: "Jutsu/items",
         });
-        for (const [elements, bonus] of [
-          [["Fire"], 1],
-          [["Water"], 1],
-          [["Fire", "Water"], 2],
-        ] as const) {
+        for (const elements of [["Fire"], ["Water"], ["Fire", "Water"]] as const) {
           const action = makeAction([
             makeTag("damage", { power: 40, elements: [...elements] }),
           ]);
-          expect(resolvePotencyTags(action, ordered, "attacker")[0]?.power).toBeCloseTo(
-            calculation === "static" ? 40 + bonus : 40 * (1 + bonus / 100),
-          );
+          action.data = makeJutsu({ elementClassification: "Fire" });
+          const skills = ordered.filter((effect) => effect.fromType === "skill");
+          for (const modifiers of [skills, ordered]) {
+            expect(
+              resolvePotencyTags(action, modifiers, "attacker")[0]?.power,
+            ).toBeCloseTo(calculation === "static" ? 41 : 40.4);
+          }
         }
       }
       expect(effects).toEqual(original);
@@ -337,6 +337,7 @@ describe("potency arithmetic", () => {
 
   it("adds timed meal potency to skill and in-combat bonuses, including the display", () => {
     const action = makeAction([makeTag("damage", { power: 40, elements: ["Water"] })]);
+    action.data = makeJutsu({ elementClassification: "Water" });
     const skill = makePotency(
       { power: 3, affectedTag: ["all"], affectedElements: ["Water"] },
       { fromType: "skill" },

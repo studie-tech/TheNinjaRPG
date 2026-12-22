@@ -2250,6 +2250,7 @@ export const SkillTreeValidator = z.object({
   target: z.enum(SkillTreeTargets).prefault("SELF"),
   tier: z.coerce.number().int().min(1).max(SKILL_TREE_MAX_TIER),
   requiredSkillIds: z.array(z.string()),
+  restrictedSkillIds: z.array(z.string().min(1).max(191)).optional(),
   costSkillPoints: z.coerce.number().int().min(1),
   hidden: z.coerce.boolean().optional(),
   skillType: z.enum(SkillTreeEntryTypes).prefault("DEFAULT"),

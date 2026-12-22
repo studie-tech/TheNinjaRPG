@@ -128,6 +128,32 @@ describeWithDatabase("daily supply requests", () => {
   });
   afterEach(() => vi.restoreAllMocks());
 
+  it("allows a first job and enforces the 72-hour delay between changes", async () => {
+    const db = await getTestDatabase();
+    const caller = await callerFor(occupationRouter, owner);
+    await db
+      .update(userData)
+      .set({ occupation: null, occupationSignupAt: null })
+      .where(eq(userData.userId, owner));
+    expect((await caller.selectOccupation({ occupation: "CRAFTING" })).success).toBe(
+      true,
+    );
+    expect((await caller.selectOccupation({ occupation: "HUNTER" })).success).toBe(
+      false,
+    );
+    expect((await requireUser(owner)).occupation).toBe("CRAFTING");
+    await db
+      .update(userData)
+      .set({ occupationSignupAt: new Date(Date.now() - 72 * 60 * 60 * 1000) })
+      .where(eq(userData.userId, owner));
+    expect((await caller.selectOccupation({ occupation: "HUNTER" })).success).toBe(
+      true,
+    );
+    expect((await caller.selectOccupation({ occupation: "GATHERING" })).success).toBe(
+      false,
+    );
+  });
+
   const craftingTask = async () => {
     const db = await getTestDatabase();
     const caller = await callerFor(occupationRouter, owner);
@@ -191,13 +217,17 @@ describeWithDatabase("daily supply requests", () => {
       craftingExperience: task.experience,
     });
     expect((await caller.getSupplyRequest()).remaining).toBe(3);
+    await db
+      .update(userData)
+      .set({ occupationSignupAt: new Date(0) })
+      .where(eq(userData.userId, owner));
     await caller.selectOccupation({ occupation: "GATHERING" });
     expect(
       (await caller.getProfessionTask({ occupation: "GATHERING" })).blocked,
     ).toContain("completed");
     await db
       .update(userData)
-      .set({ professionTaskAt: new Date(0) })
+      .set({ professionTaskAt: new Date(0), occupationSignupAt: new Date(0) })
       .where(eq(userData.userId, owner));
     await caller.selectOccupation({ occupation: "CRAFTING" });
     expect((await caller.getProfessionTask({ occupation: "CRAFTING" })).task).toEqual(
@@ -449,7 +479,7 @@ describeWithDatabase("daily supply requests", () => {
     expect((await requireUser(owner)).money).toBe(2320);
   });
 
-  it("shares three daily submissions across immediate job changes away from Wake Island", async () => {
+  it("shares three daily submissions across job changes away from Wake Island", async () => {
     const { caller, input } = await reviewed();
     expect((await caller.submitSupplyRequest(input)).success).toBe(true);
     const db = await getTestDatabase();
@@ -458,8 +488,13 @@ describeWithDatabase("daily supply requests", () => {
       .update(userItem)
       .set({ quantity: 400 })
       .where(eq(userItem.id, "craft-stock"));
-    for (const occupation of ["HUNTER", "GATHERING", "CRAFTING"] as const)
+    for (const occupation of ["HUNTER", "GATHERING", "CRAFTING"] as const) {
+      await db
+        .update(userData)
+        .set({ occupationSignupAt: new Date(0) })
+        .where(eq(userData.userId, owner));
       expect((await caller.selectOccupation({ occupation })).success).toBe(true);
+    }
     for (const remaining of [2, 1, 0]) {
       const view = await caller.getSupplyRequest();
       expect(view.remaining).toBe(remaining);

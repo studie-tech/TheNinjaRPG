@@ -2331,13 +2331,14 @@ export const EffectFormWrapper: React.FC<EffectFormWrapperProps> = (props) => {
           Percentage mode. All affects every supported tag on subsequent jutsu. Active
           modifiers add together within each mode; overlapping skill-tree bonuses and
           in-combat jutsu/item bonuses use only the larger source total. Meal bonuses
-          stack with either source. Static applies first. Affected Elements limits those
-          tags to any of the selected elements. Select multiple Affected Tags to affect
-          any of them; All overrides individual selections. Leave elements empty to
-          affect all elements, including non-elemental tags. With no specific tags
-          selected, None or an empty selection uses elements only; without selected
-          elements, no tags are affected. None under Affected Elements matches tags
-          without an element.
+          stack with either source. Static applies first. Select multiple Affected Tags
+          to match any of them. All overrides individual selections. Leave Affected
+          Elements empty to match selected tags regardless of element. If Affected Tags
+          is empty or set to None, only selected elements apply. Without any, no tags
+          are affected.{" "}
+          {props.type === "skillTree"
+            ? "Affected Elements checks only the jutsu’s Element Classification. None matches unclassified jutsu even when individual tags have elements."
+            : "Affected Elements matches the jutsu’s Element Classification or the tag’s own elements. None matches tags without an element on unclassified jutsu."}
         </p>
       )}
       <EditContent

@@ -8,6 +8,7 @@ export const TAVERN_IMAGE_UPLOAD_DAILY_LIMIT = 50;
 export const AVATAR_UPLOAD_DAILY_LIMIT = 50;
 
 export const OCCUPATIONS = ["GATHERING", "HUNTER", "CRAFTING"] as const;
+export const OCCUPATION_SWITCH_DELAY_HOURS = 72;
 
 /** Story guidance: full pointers, hints only, or none beyond "New" badges. */
 export const GuidanceLevels = ["FULL", "HINTS", "OFF"] as const;

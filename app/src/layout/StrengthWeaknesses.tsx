@@ -28,7 +28,9 @@ import { Bloodright } from "@/layout/Bloodright";
 import ContentBox from "@/layout/ContentBox";
 import { CovertStatCard } from "@/layout/CovertStatCard";
 import ElementImage from "@/layout/ElementImage";
+import Loader from "@/layout/Loader";
 import NavTabs from "@/layout/NavTabs";
+import { QueryError } from "@/layout/QueryError";
 import SkillTreeFolderGrid from "@/layout/SkillTreeFolderGrid";
 import SkillTreeFolderModal from "@/layout/SkillTreeFolderModal";
 import {
@@ -535,7 +537,21 @@ export const SkillsTab: React.FC<SkillsTabProps> = ({ userData }) => {
   const { prepareSkillUpdate, updateSkills } = useSkillTreeCacheUpdate();
 
   // Skill Tree Queries - only run when this component is mounted
-  const { data: allSkills } = api.skillTree.getAll.useQuery({ limit: 500 });
+  const catalog = api.skillTree.getAll.useInfiniteQuery(
+    { limit: 500 },
+    { getNextPageParam: (page) => page.nextCursor },
+  );
+  // A skill on any page can restrict a choice in the selected folder.
+  useEffect(() => {
+    if (catalog.hasNextPage && !catalog.isFetching && !catalog.isError)
+      void catalog.fetchNextPage();
+  }, [
+    catalog.hasNextPage,
+    catalog.isFetching,
+    catalog.isError,
+    catalog.data,
+    catalog.fetchNextPage,
+  ]);
 
   const { data: userSkills } = api.skillTree.getUserSkills.useQuery();
 
@@ -551,7 +567,6 @@ export const SkillsTab: React.FC<SkillsTabProps> = ({ userData }) => {
       onMutate: () => ({ user: prepareUserUpdate(), skills: prepareSkillUpdate() }),
       onSuccess: async (data, _variables, context) => {
         showMutationToast(data, { hideSuccess: true });
-        // Rejections reconcile changed prerequisites or ownership; the catalogue stays cached.
         await Promise.all([
           updateSkills(data, context.skills),
           updateUser(data, { revision: context.user }),
@@ -560,7 +575,7 @@ export const SkillsTab: React.FC<SkillsTabProps> = ({ userData }) => {
     });
 
   // Skill tree derived data
-  const allSkillsData = allSkills?.data ?? [];
+  const allSkillsData = catalog.data?.pages.flatMap((page) => page.data) ?? [];
   const ownedSkills = userSkills?.skills ?? [];
   const activatedSkillCount = userSkills?.activatedSkillCount ?? 0;
   const totalSkillPoints = userData.skillPoints;
@@ -595,6 +610,20 @@ export const SkillsTab: React.FC<SkillsTabProps> = ({ userData }) => {
       </div>
     );
   }
+
+  if (catalog.isError)
+    return (
+      <QueryError
+        message="Unable to load skills."
+        onRetry={() =>
+          void (catalog.isFetchNextPageError
+            ? catalog.fetchNextPage()
+            : catalog.refetch())
+        }
+      />
+    );
+  if (catalog.isPending || catalog.hasNextPage)
+    return <Loader explanation="Loading skills" />;
 
   return (
     <>
@@ -650,6 +679,7 @@ export const SkillsTab: React.FC<SkillsTabProps> = ({ userData }) => {
         allSkills={allSkillsData}
         userSkills={ownedSkills}
         activatedSkillIds={userSkills?.activatedSkillIds ?? []}
+        blockedSkillIds={userSkills?.blockedSkillIds ?? []}
         userSkillPoints={totalSkillPoints - usedSkillPoints}
         onPurchaseSkill={(skillId) => purchaseSkill({ skillId })}
         onNavigateToFolder={handleNavigateToFolder}

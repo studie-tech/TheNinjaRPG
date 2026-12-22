@@ -7,6 +7,7 @@ type PurchaseResult = RouterOutputs["skillTree"]["purchaseSkill"];
 
 /** Reconcile the owner's skills and folder progress with a confirmed skill purchase. */
 export const useSkillTreeCacheUpdate = () => {
+  const utils = api.useUtils();
   const skills = useQueryCacheUpdate<RouterOutputs["skillTree"]["getUserSkills"]>(
     getQueryKey(api.skillTree.getUserSkills, undefined, "query"),
   );
@@ -25,6 +26,8 @@ export const useSkillTreeCacheUpdate = () => {
   ) => {
     const purchase = result.success ? result.purchasedSkill : undefined;
     await Promise.all([
+      // Only the catalog carries restrictions added to an unowned choice.
+      result.success ? undefined : utils.skillTree.getAll.invalidate(),
       skills.updateCache(
         (current) => getPurchasedUserSkills(current, purchase),
         snapshot.skills,

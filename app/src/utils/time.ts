@@ -3,6 +3,7 @@ import type { RetryQuestDelay, TimeUnit } from "@/drizzle/constants";
 import {
   BALANCE_PERIOD_DAYS,
   BANK_INTEREST_CLAIM_DAYS,
+  OCCUPATION_SWITCH_DELAY_HOURS,
   PET_FEED_COOLDOWN_HOURS,
   REGEN_SECONDS,
   RESOURCE_SILO_DURATION_HOURS,
@@ -315,6 +316,10 @@ export const hasEndDatePassed = (endsAt?: string | null, now = new Date()) =>
  */
 export const getPetFeedAvailableAt = (lastFedAt: Date | null) =>
   lastFedAt ? secondsFromDate(PET_FEED_COOLDOWN_HOURS * HOUR_S, lastFedAt) : null;
+
+/** Job changes unlock at the exact millisecond of signup plus the switching delay. */
+export const getOccupationSwitchAvailableAt = (signupAt: Date | null) =>
+  signupAt ? secondsFromDate(OCCUPATION_SWITCH_DELAY_HOURS * HOUR_S, signupAt) : null;
 
 /**
  * Format a duration in seconds to a human-readable string (e.g., "5m 30s", "2m", "45s")

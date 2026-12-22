@@ -49,6 +49,7 @@ const skill = (
     tier,
     costSkillPoints: cost,
     requiredSkillIds,
+    restrictedSkillIds: [],
     folderId,
     hidden: false,
     skillType: "NORMAL",
@@ -64,16 +65,24 @@ const skills = [
   skill("X", 1, 1, [], "f2"),
 ];
 
-const mount = (onPurchaseSkill = vi.fn()) =>
+const mount = (
+  onPurchaseSkill = vi.fn(),
+  catalog = skills,
+  blockedSkillIds: string[] = [],
+  inactive: SkillTree[] = [],
+) =>
   render(
     <SkillTreeFolderModal
       isOpen
       setIsOpen={vi.fn()}
       folder={folders[0]!}
       folders={folders}
-      allSkills={skills}
-      userSkills={[{ skillId: "A", skill: skills[0]! } as never]}
+      allSkills={catalog}
+      userSkills={[catalog[0]!, ...inactive].map(
+        (skill) => ({ skillId: skill.id, skill, activated: skill.id === "A" }) as never,
+      )}
       activatedSkillIds={["A"]}
+      blockedSkillIds={blockedSkillIds}
       userSkillPoints={5}
       onPurchaseSkill={onPurchaseSkill}
       onNavigateToFolder={vi.fn()}
@@ -82,6 +91,37 @@ const mount = (onPurchaseSkill = vi.fn()) =>
   );
 
 describe("skill tree folder modal", () => {
+  it("locks a visible choice without naming a hidden blocker", () => {
+    const view = mount(vi.fn(), skills, ["B"]);
+    fireEvent.click(view.getByRole("button", { name: "Skill B, Tier 1, Restricted" }));
+    expect(view.getByText(/An active skill blocks/)).toBeTruthy();
+    expect(view.getByTestId("accept").textContent).toBe("none");
+  });
+  it("names the active blocker and removes the purchase action", () => {
+    const catalog = structuredClone(skills);
+    catalog[0]!.restrictedSkillIds = ["B", "X"];
+    catalog[1]!.requiredSkillIds = [];
+    const view = mount(vi.fn(), catalog);
+    fireEvent.click(view.getByRole("button", { name: "Skill B, Tier 1, Restricted" }));
+    expect(view.getByText(/Skill A \(active\)/)).toBeTruthy();
+    expect(view.getByTestId("accept").textContent).toBe("none");
+  });
+  it("lists owned inactive special skills and warns that a reset removes the unlock", () => {
+    const catalog = structuredClone(skills);
+    const owned = catalog[1]!;
+    const unowned = catalog[4]!;
+    owned.skillType = unowned.skillType = "SPECIAL";
+    owned.requiredSkillIds = [];
+    catalog[0]!.restrictedSkillIds = [owned.id, unowned.id];
+    const view = mount(vi.fn(), catalog, [], [owned]);
+    fireEvent.click(view.getByRole("button", { name: "Skill A, Tier 1, Active" }));
+    expect(view.getByText("Skill B")).toBeTruthy();
+    expect(view.queryByText(/Skill X/)).toBeNull();
+    fireEvent.click(view.getByRole("button", { name: "Back to folder" }));
+    fireEvent.click(view.getByRole("button", { name: "Skill B, Tier 1, Restricted" }));
+    expect(view.getByText(/Resetting removes all special skill unlocks/)).toBeTruthy();
+    expect(view.getByTestId("accept").textContent).toBe("none");
+  });
   it("labels each skill card by its status", () => {
     const view = mount();
     expect(

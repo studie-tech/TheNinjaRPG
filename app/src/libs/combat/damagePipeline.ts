@@ -418,6 +418,8 @@ export const applyDiffuseToConsequences = ({
         targetId,
         attackerId,
         damage: cappedDamage,
+        // Pierce contributes to lethality but reaches shield resolution intact.
+        bypassDiffuse: !isReturnDamage && consequence.types?.includes("pierce"),
         reduction:
           key === "damage" || key === "residual"
             ? consequence.damageReduction

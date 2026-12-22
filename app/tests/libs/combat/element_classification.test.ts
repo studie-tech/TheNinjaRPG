@@ -202,7 +202,7 @@ describe("classification potency", () => {
   });
 
   it.each([null, "None"] as const)(
-    "applies non-elemental skill potency to element-less tags of a %s-classified jutsu",
+    "applies non-elemental skill potency even to elemental tags on a %s-classified jutsu",
     (classification) => {
       const { action } = fixture(classification);
       if (action.type !== "jutsu") throw new Error("expected jutsu action");
@@ -224,7 +224,7 @@ describe("classification potency", () => {
       );
       expect(
         resolvePotencyTags(action, [effect], "caster").map((tag) => tag.power),
-      ).toEqual([45, 45, 40]);
+      ).toEqual([45, 45, 45]);
     },
   );
 });

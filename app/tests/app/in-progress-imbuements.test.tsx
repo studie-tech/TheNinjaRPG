@@ -12,7 +12,11 @@ import { SearchParamsContext } from "next/dist/shared/lib/hooks-client-context.s
 import type { ReactNode } from "react";
 import * as client from "@/app/_trpc/client";
 import Occupations from "@/app/[shell]/occupation/page";
-import { CRAFTING_REQUIRED_EXP, CRAFTING_TIMES_MINS } from "@/drizzle/constants";
+import {
+  CRAFTING_REQUIRED_EXP,
+  CRAFTING_TIMES_MINS,
+  OCCUPATION_SWITCH_DELAY_HOURS,
+} from "@/drizzle/constants";
 import * as AuctionBidCache from "@/hooks/useAuctionBidCacheUpdate";
 import * as CombatActions from "@/layout/CombatActions";
 import * as serviceLayout from "@/layout/CraftingServices";
@@ -302,6 +306,61 @@ it("refreshes the inventory when an imbuement finishes with Imbue closed", async
   await waitFor(() => expect(invalidate).toHaveBeenCalledTimes(1), { timeout: 2000 });
 });
 
+it("enables Change Job when the cooldown expires without a refresh", async () => {
+  stubApi({}, [settledRow], {});
+  stubCraftingUser({
+    rank: "CHUNIN",
+    occupationSignupAt: new Date(
+      Date.now() - OCCUPATION_SWITCH_DELAY_HOURS * 3_600_000 + 800,
+    ),
+  });
+  stubModals();
+  renderCrafting();
+  const button = screen.getByRole("button", { name: "Change Job" });
+  expect(
+    screen.getByText(/Choose gathering, hunting or crafting/).textContent,
+  ).toContain(`switch jobs after ${OCCUPATION_SWITCH_DELAY_HOURS} hours`);
+  expect(button.hasAttribute("disabled")).toBe(true);
+  await waitFor(() => expect(button.hasAttribute("disabled")).toBe(false), {
+    timeout: 3000,
+  });
+  expect(screen.queryByText(/Change available in/)).toBeNull();
+});
+
+it("closes the job picker and reconciles the profile after a stale choice", async () => {
+  const rejection = { success: false, message: "This is already your occupation." };
+  const updateUser = vi.fn(async () => false);
+  mockUserContextValue({
+    data: { userId: "viewer", occupation: "CRAFTING", role: "USER", money: 0 },
+    prepareUserUpdate: () => 3,
+    updateUser,
+    timeDiff: 0,
+  });
+  stubApi({}, [settledRow], {
+    selectOccupation: {
+      useMutation: ({
+        onMutate,
+        onSuccess,
+      }: {
+        onMutate: () => number;
+        onSuccess: (...args: unknown[]) => void;
+      }) => ({
+        mutate: (input: unknown) => onSuccess(rejection, input, onMutate()),
+        isPending: false,
+      }),
+    },
+  });
+  stubModals();
+  renderCrafting();
+  fireEvent.click(screen.getByRole("button", { name: "Change Job" }));
+  fireEvent.click(screen.getByRole("button", { name: /Hunter/ }));
+  fireEvent.click(screen.getByRole("button", { name: "Confirm Change" }));
+  const confirm = within(screen.getByRole("region", { name: "Change Occupation" }));
+  fireEvent.click(confirm.getByRole("button", { name: "Confirm Change" }));
+  expect(updateUser).toHaveBeenCalledWith(rejection, { revision: 3 });
+  await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+});
+
 it("keeps confirmed bulk repair accessible below the occupation navigation immediately after a job change", () => {
   const mutate = vi.fn();
   stubApi(
@@ -315,7 +374,10 @@ it("keeps confirmed bulk repair accessible below the occupation navigation immed
   stubCraftingUser({ occupationSignupAt: new Date(), money: 1e9 });
   stubModals();
   renderCrafting();
-  expect(screen.getByRole("button", { name: "Change Job" })).toBeTruthy();
+  expect(
+    screen.getByRole("button", { name: "Change Job" }).hasAttribute("disabled"),
+  ).toBe(true);
+  expect(screen.getByText(/Change available in/)).toBeTruthy();
   const repair = screen.getByRole("button", { name: "Repair All" });
   expect(repair.closest("[data-content-box-inner]")).toBeTruthy();
   expect(

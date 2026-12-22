@@ -155,11 +155,23 @@ export const getPotencyDisplayScopes = (
   seals?: UserEffect[],
 ) => {
   const modifiers = getActivePotencyEffects(effects, casterId, seals).map(
-    (effect, index) => ({
-      ...effect,
-      index,
-      power: getEffectPower(effect) * (effect.type === "increasepotency" ? 1 : -1),
-    }),
+    (effect, index) => {
+      const affectedElements = [...new Set(effect.affectedElements)].sort();
+      const elements = affectedElements.join(",");
+      // Matching elements alone cannot predict the winning source. Skills check
+      // the jutsu classification while other sources also check each tag.
+      const domain =
+        elements && effect.fromType === "skill"
+          ? `classification:${elements}`
+          : elements;
+      return {
+        ...effect,
+        index,
+        affectedElements,
+        domain,
+        power: getEffectPower(effect) * (effect.type === "increasepotency" ? 1 : -1),
+      };
+    },
   );
   const rows: {
     affectedTags: string[];
@@ -179,19 +191,11 @@ export const getPotencyDisplayScopes = (
         matchesPotencyScope(modifier, type, ElementNames),
       );
       const scopes = new Map<string, typeof modifiers>();
-      // A jutsu can match several elements and its classification at once. Selecting
-      // winners per element would discard contributions that win on that full scope.
       const showContributions =
-        new Set(
-          matching.map((modifier) =>
-            [...new Set(modifier.affectedElements)].sort().join(","),
-          ),
-        ).size > 1;
+        new Set(matching.map((modifier) => modifier.domain)).size > 1;
       for (const modifier of matching) {
         const source = getPotencyBonusSource(modifier);
-        const key = showContributions
-          ? `${source}:${[...new Set(modifier.affectedElements)].sort().join(",")}`
-          : "effective";
+        const key = showContributions ? `${source}:${modifier.domain}` : "effective";
         const scope = scopes.get(key);
         if (scope) scope.push(modifier);
         else scopes.set(key, [modifier]);
@@ -207,7 +211,7 @@ export const getPotencyDisplayScopes = (
           const first = selected[0]!;
           groups.set(key, {
             affectedTags: [type],
-            affectedElements: [...new Set(first.affectedElements)].sort(),
+            affectedElements: first.affectedElements,
             calculation,
             power: selected.reduce((sum, modifier) => sum + modifier.power, 0),
             rounds: selected.flatMap((modifier) =>
@@ -258,6 +262,7 @@ export const resolvePotencyTags = (
       ? action.data.elementClassification
       : undefined;
 
+  const skillElements: ElementName[] = [classification ?? "None"];
   const modifiers = getActivePotencyEffects(usersEffects, casterId).map((effect) => ({
     ...effect,
     power: getEffectPower(effect) * (effect.type === "increasepotency" ? 1 : -1),
@@ -270,7 +275,11 @@ export const resolvePotencyTags = (
       classification,
     );
     const matching = modifiers.filter((modifier) =>
-      matchesPotencyScope(modifier, tag.type, elements),
+      matchesPotencyScope(
+        modifier,
+        tag.type,
+        modifier.fromType === "skill" ? skillElements : elements,
+      ),
     );
     if (matching.length === 0) continue;
     const total = (calculation: "static" | "percentage") =>

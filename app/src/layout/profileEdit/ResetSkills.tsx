@@ -9,6 +9,7 @@ import Confirm from "@/layout/Confirm";
 import Countdown from "@/layout/Countdown";
 import { FeedbackAlert } from "@/layout/FeedbackAlert";
 import Loader from "@/layout/Loader";
+import { SKILL_RESET_WARNING } from "@/libs/skillRequirements";
 import { freeResetNote } from "@/libs/skillReset";
 import { isStaffMember } from "@/utils/permissions";
 import { getFirstOfNextMonth } from "@/utils/time";
@@ -85,7 +86,7 @@ export const ResetSkills: React.FC = () => {
       <div className="space-y-2 pb-4">
         <p className="text-muted-foreground text-sm">
           This will reset all your skill tree investments and refund all spent skill
-          points.
+          points. {SKILL_RESET_WARNING}
         </p>
       </div>
 
@@ -126,7 +127,8 @@ export const ResetSkills: React.FC = () => {
             ? " (Free for staff member)"
             : " (Free shared monthly reset)"
           : ` for ${COST_SKILL_RESET} reputation points`}
-        . This action cannot be undone. Are you sure you want to continue?
+        . {SKILL_RESET_WARNING} This action cannot be undone. Are you sure you want to
+        continue?
       </Confirm>
     </div>
   );

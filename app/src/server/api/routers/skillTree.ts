@@ -15,7 +15,12 @@ import {
 } from "@/drizzle/constants";
 import { skillTree } from "@/drizzle/schema";
 import { reservedContentDeletionError } from "@/libs/reservedContent";
-import { isSkillVisible } from "@/libs/skillRequirements";
+import {
+  hasSkillPathConflict,
+  isSkillVisible,
+  SKILL_RESET_WARNING,
+  skillsConflict,
+} from "@/libs/skillRequirements";
 import { getResetAllowance } from "@/libs/skillReset";
 import { callDiscordContent } from "@/libs/socials";
 import { fetchContentViewerRole, findUserById } from "@/queries/profile";
@@ -39,6 +44,7 @@ import {
   insertSkillTreeFolderForCreateFolder,
   insertSkillTreeForCreate,
   insertUserSkillForPurchaseSkill,
+  listBlockedSkillTargets,
   listItemForDelete,
   listJutsuForDelete,
   listSkillTreeFolderForGetAllFolders,
@@ -48,7 +54,6 @@ import {
   listSkillTreeForGetAllNames,
   listSkillTreeForGetFolderStats,
   listSkillTreeForUpdate,
-  listSkillTreeForUpdate2,
   listUserSkillForDelete,
   selectSkillTreeFolderForGetAll,
   selectUserSkillForResetAllUsersSkillPoints,
@@ -102,7 +107,7 @@ export const skillTreeRouter = createTRPCRouter({
       ]);
       return skills
         .filter((skill) => isSkillVisible(skill, canAccessHiddenSkillTree(viewerRole)))
-        .map(({ id, name, skillType }) => ({ id, name, skillType }));
+        .map(({ id, name, tier, skillType }) => ({ id, name, tier, skillType }));
     }),
   // Get single skill by ID
   get: publicProcedure
@@ -172,10 +177,28 @@ export const skillTreeRouter = createTRPCRouter({
         fetchUserSkills(ctx.drizzle, ctx.userId),
       ]);
       const activatedSkills = skills.filter((entry) => entry.activated);
-      return {
-        skills: skills.filter((entry) =>
-          isSkillVisible(entry.skill, canAccessHiddenSkillTree(viewerRole)),
+      const includeHidden = canAccessHiddenSkillTree(viewerRole);
+      const restricted = [
+        ...new Set(
+          activatedSkills.flatMap(({ skill }) =>
+            isSkillVisible(skill, includeHidden) ? [] : skill.restrictedSkillIds,
+          ),
         ),
+      ];
+      const targets = restricted.length
+        ? await listBlockedSkillTargets(ctx.drizzle, restricted)
+        : [];
+      return {
+        skills: skills.filter((entry) => isSkillVisible(entry.skill, includeHidden)),
+        // The modal checks visible rows directly. Only hidden sources need supplemental IDs.
+        blockedSkillIds: targets
+          .filter(
+            (target) =>
+              isSkillVisible(target, includeHidden) &&
+              (target.skillType !== "SPECIAL" ||
+                skills.some((entry) => entry.skillId === target.id)),
+          )
+          .map((target) => target.id),
         // Prerequisites remain satisfied even when an activated skill becomes hidden.
         activatedSkillIds: activatedSkills.map((entry) => entry.skillId),
         activatedSkillCount: activatedSkills.length,
@@ -219,6 +242,11 @@ export const skillTreeRouter = createTRPCRouter({
       }
 
       const activatedRows = userSkills.filter((us) => us.activated);
+      if (activatedRows.some((row) => skillsConflict(skill, row.skill))) {
+        return errorResponse(
+          `An active skill conflicts with this choice. ${SKILL_RESET_WARNING}`,
+        );
+      }
 
       // Check prerequisites
       const activatedSkillIds = activatedRows.map((us) => us.skillId);
@@ -357,19 +385,16 @@ export const skillTreeRouter = createTRPCRouter({
     .mutation(async ({ ctx, input }) => {
       // Check permissions
       const requestedFolderId = input.data.folderId || null;
-      const [user, skill, skillWithName, targetFolder, prerequisites, dependents] =
-        await Promise.all([
-          findUserById(ctx.drizzle, ctx.userId),
-          findSkillWithFolderById(ctx.drizzle, input.id),
-          findSkillTreeForUpdate(ctx.drizzle, input),
-          requestedFolderId
-            ? findSkillTreeFolderForUpdate(ctx.drizzle, requestedFolderId)
-            : Promise.resolve(null),
-          input.data.requiredSkillIds.length
-            ? listSkillTreeForUpdate(ctx.drizzle, input)
-            : Promise.resolve([]),
-          listSkillTreeForUpdate2(ctx.drizzle, input),
-        ]);
+      const restrictions = input.data.restrictedSkillIds;
+      const [user, skill, skillWithName, targetFolder, graph] = await Promise.all([
+        findUserById(ctx.drizzle, ctx.userId),
+        findSkillWithFolderById(ctx.drizzle, input.id),
+        findSkillTreeForUpdate(ctx.drizzle, input),
+        requestedFolderId
+          ? findSkillTreeFolderForUpdate(ctx.drizzle, requestedFolderId)
+          : Promise.resolve(null),
+        listSkillTreeForUpdate(ctx.drizzle),
+      ]);
       if (!user || !canChangeContent(user.role)) {
         return errorResponse("You are not authorized to edit this content");
       }
@@ -385,43 +410,59 @@ export const skillTreeRouter = createTRPCRouter({
       if (skillWithName && skillWithName.id !== skill.id)
         return errorResponse("Skill name already exists");
 
+      const data = {
+        ...input.data,
+        image: input.data.image || IMG_AVATAR_DEFAULT,
+        folderId: requestedFolderId,
+        restrictedSkillIds: restrictions ?? skill.restrictedSkillIds,
+        hidden: input.data.hidden,
+      };
+      const prerequisites = graph.filter((node) =>
+        data.requiredSkillIds.includes(node.id),
+      );
+      const dependents = graph.filter((node) =>
+        node.requiredSkillIds.includes(skill.id),
+      );
+      const targets = graph.filter((node) => restrictions?.includes(node.id));
       const changesHierarchy =
-        skill.tier !== input.data.tier ||
+        skill.tier !== data.tier ||
         JSON.stringify(skill.requiredSkillIds) !==
-          JSON.stringify(input.data.requiredSkillIds);
+          JSON.stringify(data.requiredSkillIds);
+      if (
+        restrictions &&
+        (targets.length !== restrictions.length ||
+          targets.some(
+            (target) =>
+              target.id === skill.id ||
+              (!skill.restrictedSkillIds.includes(target.id) &&
+                !isSkillVisible(target, canViewHidden)),
+          ))
+      ) {
+        return errorResponse(
+          "Choose distinct, available skills other than this skill for restrictions.",
+        );
+      }
+      if (hasSkillPathConflict(graph, { ...data, id: skill.id })) {
+        return errorResponse(
+          "A skill cannot be mutually exclusive with a prerequisite.",
+        );
+      }
       if (
         changesHierarchy &&
-        (prerequisites.length !== input.data.requiredSkillIds.length ||
-          prerequisites.some(
-            (tier) => tier.id === skill.id || tier.tier >= input.data.tier,
-          ))
+        (prerequisites.length !== data.requiredSkillIds.length ||
+          prerequisites.some((tier) => tier.id === skill.id || tier.tier >= data.tier))
       ) {
         return errorResponse(
           "Prerequisites must belong to the same path and bloodline, and a lower tier",
         );
       }
-      if (changesHierarchy && dependents.some((tier) => tier.tier <= input.data.tier))
+      if (changesHierarchy && dependents.some((tier) => tier.tier <= data.tier))
         return errorResponse(
           "This change would invalidate a dependent tier. Update its prerequisites first",
         );
 
       // The folder relation is only for the visibility check above.
       const { folder: _currentFolder, ...skillRecord } = skill;
-
-      // Prepare the data
-      const data = {
-        name: input.data.name,
-        image: input.data.image || IMG_AVATAR_DEFAULT,
-        description: input.data.description,
-        effects: input.data.effects,
-        target: input.data.target,
-        tier: input.data.tier,
-        requiredSkillIds: input.data.requiredSkillIds,
-        costSkillPoints: input.data.costSkillPoints,
-        hidden: input.data.hidden,
-        skillType: input.data.skillType,
-        folderId: input.data.folderId || null,
-      };
 
       const diff = calculateContentDiff(skillRecord, {
         id: skill.id,
@@ -431,9 +472,18 @@ export const skillTreeRouter = createTRPCRouter({
       });
 
       if (diff.length > 0) {
-        const result = await updateSkillTreeForUpdate(ctx.drizzle, data, skill, input);
+        const changesGraph =
+          changesHierarchy ||
+          JSON.stringify(data.restrictedSkillIds) !==
+            JSON.stringify(skill.restrictedSkillIds);
+        const result = await updateSkillTreeForUpdate(
+          ctx.drizzle,
+          data,
+          skill,
+          changesGraph ? graph : undefined,
+        );
         if (result.rowsAffected !== 1)
-          return errorResponse("Tier changed or was purchased. Refresh and try again");
+          return errorResponse("Skill tree changed. Refresh and try again.");
 
         await Promise.all([
           insertActionLogForUpdate(ctx.drizzle, ctx, diff, skill),
@@ -474,16 +524,16 @@ export const skillTreeRouter = createTRPCRouter({
       }
       if (dependents.length)
         return errorResponse(
-          "Cannot delete a tier referenced by dependent tiers. Update their prerequisites first",
+          "Remove references to this skill from prerequisites or restrictions before deleting it.",
         );
       if (usersWithSkill.length > 0) {
         return errorResponse("Cannot delete skill that users have purchased");
       }
 
-      await Promise.all([
-        deleteSkillTreeForDelete(ctx.drizzle, input),
-        insertActionLogForDelete(ctx.drizzle, ctx, skill),
-      ]);
+      const result = await deleteSkillTreeForDelete(ctx.drizzle, skill);
+      if (result.rowsAffected !== 1)
+        return errorResponse("Skill tree changed. Refresh and try again.");
+      await insertActionLogForDelete(ctx.drizzle, ctx, skill);
 
       await callDiscordContent(user.username, `Deleted skill: ${skill.name}`, [
         "skill deleted",

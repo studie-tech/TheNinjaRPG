@@ -903,6 +903,7 @@ describe("swap full combat integration (clone, summon, ground AoE, immobilizatio
         target: "SELF",
         tier: 1,
         requiredSkillIds: [],
+        restrictedSkillIds: [],
         costSkillPoints: 1,
         hidden: false,
         skillType: "DEFAULT",

@@ -18,10 +18,12 @@ import {
   IMG_OCCUPATION_CRAFTING,
   IMG_OCCUPATION_GATHERING,
   IMG_OCCUPATION_HUNTER,
+  OCCUPATION_SWITCH_DELAY_HOURS,
 } from "@/drizzle/constants";
 import Confirm from "@/layout/Confirm";
 import ContentBox from "@/layout/ContentBox";
 import { REVEAL_CONTENT_BOX_CONTROLS } from "@/layout/ContentBoxHeaderActions";
+import Countdown from "@/layout/Countdown";
 import { CraftingServices } from "@/layout/CraftingServices";
 import Image from "@/layout/Image";
 import Loader from "@/layout/Loader";
@@ -33,6 +35,7 @@ import { ProfessionTask } from "@/layout/ProfessionTask";
 import { SupplyRequest } from "@/layout/SupplyRequest";
 import { SystemIntroBanner } from "@/layout/SystemIntroBanner";
 import { showMutationToast } from "@/libs/toast";
+import { getOccupationSwitchAvailableAt } from "@/utils/time";
 import { useRequiredUserDataSelector } from "@/utils/UserContext";
 
 /** Shows occupation selection and the active job's tools. */
@@ -131,6 +134,7 @@ function OccupationTools({ navigation }: { navigation: React.ReactNode }) {
   // State
   const {
     data: userData,
+    timeDiff,
     prepareUserUpdate,
     updateUser,
   } = useRequiredUserDataSelector((profile) => ({
@@ -141,6 +145,7 @@ function OccupationTools({ navigation }: { navigation: React.ReactNode }) {
     null,
   );
   const [changeDialogOpen, setChangeDialogOpen] = useState(false);
+  const [now, setNow] = useState(() => Date.now());
 
   const occupationInfo = OCCUPATION_DATA.find(
     (occ) => occ.type === userData?.occupation,
@@ -152,11 +157,10 @@ function OccupationTools({ navigation }: { navigation: React.ReactNode }) {
       onMutate: prepareUserUpdate,
       onSuccess: async (data, _variables, revision) => {
         showMutationToast(data, { hideSuccess: true });
-        if (data?.success) {
-          setSelectedOccupation(null);
-          setChangeDialogOpen(false);
-          await updateUser(data, { revision });
-        }
+        setSelectedOccupation(null);
+        setChangeDialogOpen(false);
+        // A rejected choice has no patch, so refresh the job and cooldown from the server.
+        await updateUser(data, { revision });
       },
     });
 
@@ -169,10 +173,28 @@ function OccupationTools({ navigation }: { navigation: React.ReactNode }) {
     selectOccupation({ occupation }, { onSettled: close });
   };
 
+  const unlockAt = getOccupationSwitchAvailableAt(userData.occupationSignupAt);
+  const isLocked = unlockAt && unlockAt.getTime() + timeDiff > now;
   const changeJobAction = userData.occupation ? (
     <Dialog open={changeDialogOpen} onOpenChange={setChangeDialogOpen}>
+      {isLocked && (
+        <span
+          id="job-switch-delay"
+          className="text-muted-foreground self-center text-sm"
+        >
+          Change available in{" "}
+          <Countdown
+            targetDate={unlockAt}
+            timeDiff={timeDiff}
+            onFinish={() => setNow(Date.now())}
+          />
+        </span>
+      )}
       <DialogTrigger asChild>
-        <Button>
+        <Button
+          disabled={!!isLocked}
+          aria-describedby={isLocked ? "job-switch-delay" : undefined}
+        >
           <Settings className="mr-2 h-5 w-5" />
           Change Job
         </Button>
@@ -277,7 +299,8 @@ const OccupationSelector: React.FC<OccupationSelectorProps> = ({
         {isChanging
           ? "Choose your new occupation."
           : "Choose an occupation to get started."}{" "}
-        You can switch at any time and keep your experience.
+        You can switch jobs after {OCCUPATION_SWITCH_DELAY_HOURS} hours and keep your
+        experience.
       </p>
 
       <div className="grid gap-4 md:grid-cols-3">

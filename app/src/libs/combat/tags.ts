@@ -1836,9 +1836,12 @@ export const wound = (
     originalDamage > 0 ? Math.floor(originalDamage * (power / 100)) : 0;
 
   if (shouldApply && woundDamage > 0) {
-    // Find or create a consequence for this target
+    // Keep Wound eligible for Diffuse even when Pierce hits the same target.
     let targetConsequence = Array.from(consequences.values()).find(
-      (c) => c.targetId === effect.targetId && c.userId === effect.creatorId,
+      (c) =>
+        c.targetId === effect.targetId &&
+        c.userId === effect.creatorId &&
+        !c.types?.includes("pierce"),
     );
 
     if (!targetConsequence) {
