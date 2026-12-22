@@ -24,7 +24,6 @@ import {
 } from "@/queries/spriteStudio";
 import { createTRPCRouter, errorResponse, protectedProcedure } from "@/server/api/trpc";
 import type { DrizzleClient } from "@/server/db";
-import { invalidateOverworldSectorPlacements } from "@/server/utils/caches/overworldSectorPlacements";
 import {
   cancelSpriteAsset,
   createSpriteAsset,
@@ -299,7 +298,6 @@ export const spriteStudioRouter = createTRPCRouter({
             ],
           }),
         ]);
-        await invalidateOverworldSectorPlacements();
         await outdateProposalsFor(
           ctx.drizzle,
           "AI",

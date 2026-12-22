@@ -66,7 +66,6 @@ import {
   isWalkableCoordinate,
 } from "@/libs/sector-map/validation";
 import type { GlobalMapData } from "@/libs/sector-map/world-types";
-import { snapshotSpriteAnimations } from "@/libs/spriteAnimations";
 import { isUserCurrentlyStealthed } from "@/libs/stealth";
 import { getTimedRegenerationGain, type TimedBuff } from "@/libs/timedBuffs";
 import { regenerationBuffs } from "@/libs/titles";
@@ -207,12 +206,7 @@ export const travelRouter = createTRPCRouter({
         BLACKSTEEL_DOUBLE_AI_ID,
         BLACKSTEEL_PROCTOR_AI_ID,
       ]);
-      return Object.fromEntries(
-        cast.map(({ userId, avatar, spriteAnimationBindings }) => [
-          userId,
-          { avatar, sheets: snapshotSpriteAnimations(spriteAnimationBindings) },
-        ]),
-      );
+      return Object.fromEntries(cast.map(({ userId, avatar }) => [userId, { avatar }]));
     }),
   // Rob another player
   robPlayer: protectedProcedure
@@ -585,7 +579,6 @@ export const travelRouter = createTRPCRouter({
         const template = {
           ...p.aiTemplate,
           spriteAppearance: resolveNpcEquipment(p.aiTemplate),
-          sheets: snapshotSpriteAnimations(p.aiTemplate.spriteAnimationBindings),
         };
         // Without the map, only a placement's stored first copy can be placed safely; a biome
         // placement's stored spot is only a sample, so it shows nothing.

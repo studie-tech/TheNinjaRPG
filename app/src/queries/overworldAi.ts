@@ -15,7 +15,7 @@ import { spriteUserRelations } from "@/queries/characterSprites";
 import type { DrizzleClient } from "@/server/db";
 import type { ActionReadinessWrite } from "@/server/utils/actionReadiness";
 
-/** Build the listing of every active placement with its AI template and idle/move sheets, ordered by id. */
+/** Build the listing of every active placement with its AI template, ordered by id. */
 export const selectActiveSectorPlacements = (client: Pick<DrizzleClient, "query">) =>
   client.query.overworldAiPlacement.findMany({
     where: eq(overworldAiPlacement.isActive, true),
@@ -70,10 +70,6 @@ export const selectActiveSectorPlacements = (client: Pick<DrizzleClient, "query"
             },
           },
           items: spriteUserRelations.items,
-          spriteAnimationBindings: {
-            where: (binding) => inArray(binding.actionKey, ["idle", "move"]),
-            with: { animation: true },
-          },
         },
       },
       // Whether the pool is all unpublished decides who sees a quest giver; ids stay server-side.

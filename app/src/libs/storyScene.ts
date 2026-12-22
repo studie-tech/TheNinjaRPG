@@ -374,7 +374,6 @@ export const storySceneActors = (
         walk: entry.walk,
         interaction: interactions[entry.role],
         avatar: look?.avatar,
-        sheets: look?.sheets,
         appearance: entry.role === "lemu" ? LEMU_APPEARANCE : undefined,
         scale: entry.role === "pup" ? 0.65 : undefined,
       }),

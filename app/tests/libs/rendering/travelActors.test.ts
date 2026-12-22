@@ -136,17 +136,6 @@ describe("travel actor snapshots", () => {
     },
   );
   it("keeps roaming members on their anchors and follows the Wildlife setting", () => {
-    const sheet = (id: string) => ({
-      id,
-      name: id,
-      url: `https://uploadthing.b-cdn.net/f/${id}`,
-      smallUrl: `https://uploadthing.b-cdn.net/f/${id}-small`,
-      columns: 8,
-      rows: 2,
-      frameCount: 16,
-      fps: 12.5,
-      facing: "left" as const,
-    });
     const deer = (member: number) =>
       player({
         userId: "deer",
@@ -162,7 +151,6 @@ describe("travel actor snapshots", () => {
           radius: 5,
           wildOnly: true,
         },
-        npcSheets: { idle: sheet("idle"), move: sheet("move") },
       });
     const result = recipes([deer(0), deer(1), deer(2)]);
     expect(result.map((recipe) => recipe.key)).toEqual([

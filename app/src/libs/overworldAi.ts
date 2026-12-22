@@ -338,7 +338,6 @@ type TemplateForRender = {
   maxHealth: number;
   level: number;
   rank: SectorUser["rank"];
-  sheets?: SectorUser["npcSheets"];
   spriteAppearance?: SectorUser["spriteAppearance"];
 };
 
@@ -392,9 +391,6 @@ export const placementToSectorUser = (
           wildOnly: placement.wildOnly,
         },
       }
-    : {}),
-  ...(template.sheets?.idle || template.sheets?.move
-    ? { npcSheets: template.sheets }
     : {}),
 });
 
