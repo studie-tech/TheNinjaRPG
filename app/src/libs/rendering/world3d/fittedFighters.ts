@@ -1245,8 +1245,8 @@ const clearsDownwardCut = ({ body, layers }: SpriteAppearance, blade: PrimaryBla
         (profile === "skirt" && (slot !== "WAIST" || !tuck)) ||
         profile === foxTailSkirt ||
         // The curved tip clears the horns on the male rig when casting.
-        (profile === "helmet-horned" && (blade !== "katana" || body !== "male")) ||
-        profile === "hood-horned",
+        ((profile === "helmet-horned" || profile === "hood-horned") &&
+          (blade !== "katana" || body !== "male")),
     )
   )
     return false;
