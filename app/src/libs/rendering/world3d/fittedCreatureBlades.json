@@ -3788,7 +3788,8 @@
       "male": {"frame": 72, "mm": [1572, 1544, 1565, 1569], "downward": true, "lateralMm": 50, "counter": {"mm": [1507, 1469, 1431, 1394, 1351, 1352, 1398, 1477], "lateralMm": -60}}
     },
     "sword": {
-      "male": {"frame": 65, "mm": [1115, 1169, 1104, 1142]}
+      "male": {"frame": 65, "mm": [1115, 1169, 1104, 1142]},
+      "female": {"frame": 73, "mm": [1814, 1780, 1760, 1767, 1800, 1783, 1759, 1762, 1787], "downward": true, "turn": 2, "lateralMm": 30, "counter": {"mm": [1456, 1389, 1436, 1412, 1380, 1361, 1355, 1340, 1349, 1403, 1446, 1478], "turn": 14, "lateralMm": -40}}
     },
     "katana": {
       "male": {"frame": 66, "mm": [1133, 1151, 1180, 1178, 1138, 1134, 1163, 1168, 1144]},
@@ -5597,7 +5598,8 @@
       "female": {"frame": 74, "mm": [2084, 2107, 2084, 2074], "lateralMm": -30, "downward": true, "carriedCounter": {"bow": {"mm": [2035, 1967, 1894, 1869, 1869, 1902, 1947, 2011], "lateralMm": -140}, "horns": {"mm": [2035, 1967, 1894, 1869, 1869, 1902, 1947, 2011], "lateralMm": -140}}}
     },
     "axe": {
-      "female": {"frame": 74, "mm": [1872, 1877, 1872, 1855], "lateralMm": -60, "downward": true}
+      "female": {"frame": 74, "mm": [1872, 1877, 1872, 1855], "lateralMm": -60, "downward": true},
+      "male": {"frame": 75, "mm": [1970, 1989, 1970, 1952], "downward": true, "lateralMm": -210, "lowGrip": true, "counter": {"mm": [2090, 2042, 1960, 1925, 1918, 1940, 1975, 2045], "lateralMm": -180}}
     },
     "saber": {
       "male": {"frame": 75, "mm": [2115, 2124, 2115, 2111], "downward": true, "turn": -10, "lateralMm": -50, "counter": {"mm": [2085, 2008, 1933, 1925, 1967, 2033], "lateralMm": -160}},
@@ -6561,7 +6563,8 @@
       "female": {"frame": 80, "mm": [1717, 1733, 1729, 1713], "downward": true}
     },
     "axe": {
-      "male": {"frame": 80, "mm": [1050, 1046, 1015, 975, 988, 1030], "lateralMm": -240, "downward": true}
+      "male": {"frame": 80, "mm": [1050, 1046, 1015, 975, 988, 1030], "lateralMm": -240, "downward": true},
+      "female": {"frame": 75, "mm": [1060, 1059, 1050, 1011, 977, 986, 1030, 1068, 1069], "downward": true, "turn": 27, "lateralMm": -405, "counter": {"mm": [1334], "turn": 20, "lateralMm": 160}}
     },
     "spear": {
       "male": {"frame": 79, "mm": [1769, 1788, 1793, 1775], "downward": true, "turn": 3, "lateralMm": 180, "counter": {"mm": [1419, 1365, 1318, 1295, 1275, 1256, 1245, 1247, 1257, 1275, 1290, 1307, 1347, 1393, 1432, 1446], "lateralMm": 135, "blockedBy": ["weapon-f08fab6aa1"]}},
@@ -7014,7 +7017,8 @@
       "male": {"frame": 64, "mm": [1107, 1114, 1122, 1125, 1122, 1114, 1107, 1115, 1107, 1104, 1107, 1115], "downward": true, "lashDip": 1.77, "lateralMm": 35, "counter": {"mm": [1169], "lateralMm": -180}}
     },
     "axe": {
-      "female": {"frame": 83, "mm": [1587, 1614, 1587, 1606], "downward": true, "turn": -34, "lateralMm": -260, "counter": {"mm": [1554], "turn": 8, "lateralMm": 260}}
+      "female": {"frame": 83, "mm": [1587, 1614, 1587, 1606], "downward": true, "turn": -34, "lateralMm": -260, "counter": {"mm": [1554], "turn": 8, "lateralMm": 260}},
+      "male": {"frame": 80, "mm": [1804, 1826, 1804, 1839], "downward": true, "turn": -18, "lateralMm": -90, "lowGrip": true, "counter": {"mm": [1170], "lateralMm": -180}}
     }
   },
   {

@@ -6523,10 +6523,13 @@ it.each(["sword", "katana", "paired-daggers"])(
 );
 
 it.each([
-  ["club", 82],
-  ["flail", 83],
-] as const)("rolls the %s into a low strike against the coils", (blade, tick) => {
-  const target = titanboa();
+  ["club", "titanboa", 82],
+  ["flail", "titanboa", 83],
+  ["axe", "sandstalker", 80],
+] as const)("rolls the %s into a low strike against %s", (blade, profile, tick) => {
+  const avatar = lowGuards.find(([name]) => name === profile)?.[1];
+  if (!avatar) throw new Error("Missing low guard");
+  const target = { ...rockGolem(), avatar };
   const user = bladeDuel().wield(blade);
   const striker = {
     ...user,
