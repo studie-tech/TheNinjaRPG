@@ -344,6 +344,7 @@ export const createFittedCombatMotion = async ({
       );
     let contact: "feet" | "stride" | "fall" = "feet";
     let kickLift = 0;
+    const hasGroundEffect = look.attachments?.some(({ socket }) => socket === "Ground");
     const groundPose = () => {
       // The garment pass grounds the unrotated sole. Apply the kick pivot once
       // after that pass, including when a blend updates the pose a second time.
@@ -359,6 +360,9 @@ export const createFittedCombatMotion = async ({
       },
       humanBody: look.body,
       drape: fitted.drape,
+      get groundEffect() {
+        return hasGroundEffect ? fitted.groundEffect : undefined;
+      },
       bladeDistance: blade && !patrol ? blade.distance : undefined,
       bladeStep: blade?.step,
       punchContact:
@@ -1155,6 +1159,7 @@ type CombatMotion = ModelMotion & {
   rig?: CombatRig;
   render: CombatRender;
   finishPoseBlend: () => void;
+  groundEffect?: Mesh;
   drape?: Awaited<ReturnType<typeof createFittedLook>>["drape"];
   crowdWalk?: AnimationClip;
   crowdThrow?: AnimationClip;

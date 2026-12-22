@@ -2151,6 +2151,11 @@ export const createFittedLook = async (
   return {
     scene,
     skeleton: skin.skeleton,
+    get groundEffect() {
+      return visible.carried.find(
+        (item) => item.socket === "Ground" && item.profile === "flame-aura",
+      )?.mesh;
+    },
     get flexibleWeapon() {
       return visible.flexibleWeapon;
     },
@@ -2270,10 +2275,17 @@ export const createFittedLook = async (
       }
       if (phase !== undefined)
         for (const item of visible.carried) {
+          // Start each turn in local space. The combat step can pitch the
+          // rig independently of the ring after the animation is sampled.
+          if (
+            item.socket === "Ground" &&
+            item.profile === "flame-aura" &&
+            visible.grip
+          ) {
+            item.mesh.rotation.set(0, 0, 0);
+            item.mesh.position.set(0, -scene.position.y / scene.scale.y, 0);
+          }
           item.animate?.(phase, motion);
-          // Keep the fire ring on the ground while the fighter falls.
-          if (item.socket === "Ground" && item.profile === "flame-aura" && visible.grip)
-            item.mesh.position.y = -scene.position.y / scene.scale.y;
           if (shoulder && foot && item.mesh.name === "Beard")
             clearThrowBeard(item.mesh, shoulder.getWorldPosition(foot));
         }

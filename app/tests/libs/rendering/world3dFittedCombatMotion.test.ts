@@ -82,6 +82,7 @@ const fixture = () => {
       clip("Die", 3, 10),
     ],
     drape: undefined,
+    groundEffect: undefined,
     flexibleWeapon: undefined,
     remount: vi.fn(),
     sampleGarment: vi.fn(),
