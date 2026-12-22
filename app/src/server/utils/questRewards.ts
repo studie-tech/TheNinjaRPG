@@ -255,7 +255,7 @@ export const updateRewards = async (info: {
   const grantItems = async () => {
     if (!itemsToInsert.length && !itemRolls.length && !info.consumptionHistory?.length)
       return;
-    const history = getItemHistory();
+    const { history, referenceId } = getItemHistory();
     if (itemsToInsert.length > 0) {
       await grantUserItems(
         client,
@@ -267,7 +267,7 @@ export const updateRewards = async (info: {
         })),
         {
           inTransaction,
-          referenceId: info.referenceId,
+          referenceId,
           historyKind: itemRewardKind,
           deliveryHistory: history.filter(({ kind }) => kind === itemRewardKind),
         },
@@ -287,12 +287,14 @@ export const updateRewards = async (info: {
   };
 
   /** Build tracked events from the loaded catalogs and rolls for this payout. */
-  const getItemHistory = (): ItemHistoryEntry[] => {
+  const getItemHistory = () => {
     const tracked = new Set<string>();
     for (const catalog of [items, hunterItems, gatheringItems]) {
       for (const row of catalog ?? []) if (row.trackHistory) tracked.add(row.id);
     }
-    if (!tracked.size && !info.consumptionHistory?.length) return [];
+    if (!tracked.size && !info.consumptionHistory?.length) {
+      return { history: [], referenceId: info.referenceId };
+    }
     const context = {
       userId: user.userId,
       questId: info.questId,
@@ -323,7 +325,7 @@ export const updateRewards = async (info: {
           history.push({ ...context, itemId, quantity, kind: itemRewardKind });
       }
     }
-    return history;
+    return { history, referenceId: context.referenceId };
   };
 
   // Fold the herbs-gathered tracker into this single questData write (avoids a second UPDATE in

@@ -217,6 +217,17 @@ describeWithDatabase("updateRewards item stacks", () => {
       const user = await db.query.userData.findFirst({
         where: eq(userData.userId, "player"),
       });
+      const miss = {
+        kind: "ROLL_MISS" as const,
+        roll: 95,
+        entry: { ids: ["rare"], quantity: 3, number: 10 },
+      };
+      const drops = sources.map((source) => ({
+        kind: "REWARD" as const,
+        questId: source,
+        roll: 5,
+        entry: { ids: ["ore"], quantity: 1, number: 100 },
+      }));
       await expect(
         updateRewards({
           client: failStatements(db, userItem, 1, { operations: ["insert"] }),
@@ -224,23 +235,14 @@ describeWithDatabase("updateRewards item stacks", () => {
           rewards: PostProcessedRewardSchema.parse({ reward_items: ["ore", "ore"] }),
           itemRewardKind: referenceId ? "GRANT" : "REWARD",
           itemRolls: sources.length
-            ? sources.map((source) => ({
-                kind: "REWARD" as const,
-                questId: source,
-                roll: 5,
-                entry: { ids: ["ore"], quantity: 1, number: 100 },
-              }))
+            ? [...drops, miss]
             : [
                 {
                   kind: "OFFER",
                   roll: 5,
                   entry: { ids: ["rare"], quantity: 2, number: 10 },
                 },
-                {
-                  kind: "ROLL_MISS",
-                  roll: 95,
-                  entry: { ids: ["rare"], quantity: 3, number: 10 },
-                },
+                miss,
                 {
                   kind: "REWARD",
                   roll: null,
@@ -259,23 +261,26 @@ describeWithDatabase("updateRewards item stacks", () => {
         .select()
         .from(itemHistory)
         .orderBy(asc(itemHistory.quantity));
-      const choice = { itemId: "rare", questId, referenceId, chance: 10 };
+      const payoutId = referenceId ?? history.at(-1)?.referenceId;
+      expect(payoutId).toBeString();
+      const choice = {
+        itemId: "rare",
+        questId: questId ?? null,
+        referenceId: payoutId,
+        chance: 10,
+      };
       expect(history).toMatchObject([
         {
           itemId: "ore",
           quantity: 1,
           kind: referenceId ? "GRANT" : "REWARD",
           questId: expectedQuest,
-          referenceId: referenceId ?? null,
+          referenceId: payoutId,
           chance: null,
           roll: null,
         },
-        ...(referenceId
-          ? [
-              { ...choice, kind: "OFFER", quantity: 2, roll: 5 },
-              { ...choice, kind: "ROLL_MISS", quantity: 3, roll: 95 },
-            ]
-          : []),
+        ...(referenceId ? [{ ...choice, kind: "OFFER", quantity: 2, roll: 5 }] : []),
+        { ...choice, kind: "ROLL_MISS", quantity: 3, roll: 95 },
       ]);
     },
   );
