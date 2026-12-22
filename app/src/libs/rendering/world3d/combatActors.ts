@@ -1,6 +1,6 @@
 import alea from "alea";
 import type { Grid } from "honeycomb-grid";
-import type { Camera, Object3D, Quaternion } from "three";
+import type { Camera, Object3D } from "three";
 import {
   Box3,
   BoxGeometry,
@@ -9,6 +9,7 @@ import {
   Matrix4,
   Mesh,
   MeshBasicMaterial,
+  Quaternion,
   RingGeometry,
   SkinnedMesh,
   Vector3,
@@ -1005,6 +1006,9 @@ export const createWorldCombatActors = (options: {
     contacts = createGroundContacts(container, 11),
     summons = createCombatSummons(container, (id) => !!records.get(id)?.visual),
     screenUp = new Vector3(),
+    groundUp = new Vector3(),
+    groundPoint = new Vector3(),
+    groundRotation = new Quaternion(),
     proxyGeometry = new BoxGeometry(0.75, 2, 0.75),
     proxyMaterial = new MeshBasicMaterial({ visible: false }),
     ringGeometry = new RingGeometry(0.38, 0.42, 32),
@@ -2615,6 +2619,7 @@ export const createWorldCombatActors = (options: {
           (record.arrival && record.arrival.startedAt === undefined
             ? !!records.get(record.arrival.fromId)?.visual
             : (!!visual && (art.visible || grave)) || record.missing);
+        let strikeFloor: number | undefined;
         let strikeTurn = 0;
         art.rotation.set(0, 0, 0);
         art.position.set(0, 0, 0);
@@ -2677,7 +2682,10 @@ export const createWorldCombatActors = (options: {
                 : ((1 - progress) / (1 - impact)) ** recoveryPower,
             share = phase * phase * (3 - 2 * phase);
           art.position.copy(record.approach).multiplyScalar(share);
-          if (timing.slope) aimAcrossStep(art, timing.slope, share);
+          if (timing.slope) {
+            strikeFloor = art.position.y;
+            aimAcrossStep(art, timing.slope, share);
+          }
           // Turn with the step to reach beside a wing or claw. Keep the
           // actor’s facing independent of this one strike.
           if (defender?.turn) strikeTurn = ((defender.turn * Math.PI) / 180) * share;
@@ -2927,6 +2935,21 @@ export const createWorldCombatActors = (options: {
               (blendActions ? blendMs : jabRecoil ? 50 : undefined),
           );
           if (blending) motion.finishPoseBlend?.();
+          // The stance rotates about the planted toe. Keep the ground ring
+          // level at the step height while retaining its animated spin.
+          const effect = motion.groundEffect;
+          if (effect?.parent) {
+            const parent = effect.parent;
+            parent.getWorldQuaternion(groundRotation).invert();
+            groundPoint.set(0, 1, 0).applyQuaternion(groundRotation);
+            groundUp.set(0, 1, 0).applyQuaternion(effect.quaternion);
+            effect.quaternion.premultiply(
+              groundRotation.setFromUnitVectors(groundUp, groundPoint),
+            );
+            effect.getWorldPosition(groundPoint);
+            groundPoint.y = root.position.y + (strikeFloor ?? art.position.y);
+            effect.position.copy(parent.worldToLocal(groundPoint));
+          }
           record.snapPose = false;
           animating ||= turning || blending;
         }
@@ -3277,6 +3300,7 @@ type Fighter = {
       rig?: FittedCombatOptions["reuse"];
       /** Refit the soles and skinned garment after easing between different action guards. */
       finishPoseBlend?: () => void;
+      groundEffect?: Object3D;
       render: CombatRender;
       setStarEquipped?: (equipped: boolean) => void;
       barefoot?: boolean;

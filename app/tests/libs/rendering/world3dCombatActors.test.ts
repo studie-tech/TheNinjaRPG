@@ -3853,6 +3853,15 @@ it.each(["uphill", "downhill"])(
     await f.actors.ready();
     const actor = f.actors.records.get("a")!,
       target = f.actors.records.get("b")!;
+    const halo = new Group();
+    const motion = actor.visual!.motion!;
+    motion.root.add(halo);
+    motion.groundEffect = halo;
+    motion.render = () => {
+      halo.rotation.set(0, 0.6, 0);
+      halo.position.set(0, 0, 0);
+      return true;
+    };
     const higher = slope === "uphill" ? target : actor;
     higher.target.terrace = 1;
     higher.target.terraceRise = WORLD_WATER_DROP;
@@ -3880,6 +3889,18 @@ it.each(["uphill", "downhill"])(
       .add(actor.art.position);
     expect(tip.y).toBeCloseTo(contact.y + drop, 5);
     expect(actor.root.position).toEqual(start);
+    expect(halo.getWorldPosition(new Vector3()).y).toBeCloseTo(
+      target.root.position.y,
+      5,
+    );
+    expect(halo.localToWorld(new Vector3(1, 0, 0)).y).toBeCloseTo(
+      target.root.position.y,
+      5,
+    );
+    expect(halo.localToWorld(new Vector3(0, 0, 1)).y).toBeCloseTo(
+      target.root.position.y,
+      5,
+    );
     if (slope === "downhill") expect(actor.art.position.y).toBeGreaterThan(drop);
     expect(actor.proxy.position.y).toBeCloseTo(scale + actor.art.position.y);
     f.actors.sync(f.snapshot, true);

@@ -1596,6 +1596,65 @@ const insideStep = (grip: BattleBlade, tall: boolean, high: boolean) => {
   if (grip === "elemental-staff" || grip === "jewel-staff") return high ? 1.39 : 1.36;
 };
 
+// With the short guard's spare beside the jaw, the edge has to meet
+// the upper arm from below. Keep the lead toe planted during the lean.
+const jawStep = (
+  grip: BattleBlade,
+  tall: boolean,
+  ice: boolean,
+): OutsideCut | undefined => {
+  // Keep the broad striking faces clear until the final turn of the wrist.
+  const wheel = grip === "solstice-wheel";
+  const deep =
+    tall &&
+    (ice ||
+      grip === "sword" ||
+      grip === "tide-trident" ||
+      grip === "weapon-c3921731e5");
+  const power = deep || wheel ? 18 : 14;
+  const timing = {
+    seconds: (tall ? 70 : 69) / 120,
+    approachPower: power,
+    recoveryPower: power,
+    lean: deep || wheel ? 0.425 : 0.365,
+    toeReach: tall ? (deep ? 0.494 : 0.491) : wheel ? 0.464 : 0.46,
+  };
+  if (!tall) {
+    if (grip === "paired-katana") return { ...timing, distance: 1.24, lateral: -0.025 };
+    if (grip === "sword" || grip === "katana" || grip === "leaf-spear")
+      return { ...timing, distance: 1.42, lateral: -0.055 };
+    if (grip === "elemental-staff" || grip === "jewel-staff")
+      return { ...timing, distance: 1.46, lateral: -0.065 };
+    if (wheel) return { ...timing, distance: 1.985, lateral: -0.145 };
+    if (grip === "moon-crescent") return { ...timing, distance: 1.92, lateral: -0.045 };
+    if (grip === "silk-reaper") return { ...timing, distance: 1.74, lateral: -0.045 };
+    return;
+  }
+  if (ice) return { ...timing, distance: 1.735, lateral: 0.02 };
+  if (grip === "sword") return { ...timing, distance: 1.65, lateral: -0.005 };
+  if (grip === "katana") return { ...timing, distance: 1.6, lateral: 0.01 };
+  if (grip === "great-katana") return { ...timing, distance: 1.53, lateral: 0 };
+  if (grip === "paired-katana") return { ...timing, distance: 1.3, lateral: 0 };
+  if (grip === "ice-cleaver" || grip === "bell-hammer")
+    return { ...timing, distance: 1.2, lateral: 0 };
+  if (
+    grip === "leaf-spear" ||
+    grip === "streamered-leaf-spear" ||
+    grip === "patrol-leaf-spear" ||
+    grip === "caged-crystal-staff"
+  )
+    return { ...timing, distance: 1.46, lateral: -0.015 };
+  if (grip === "dune-trident" || grip === "conductor-fork" || grip === "warden-key")
+    return { ...timing, distance: 2.05, lateral: grip === "warden-key" ? -0.1 : 0 };
+  if (grip === "tide-trident") return { ...timing, distance: 1.77, lateral: -0.045 };
+  if (grip === "weapon-c3921731e5")
+    return { ...timing, distance: 1.715, lateral: -0.015 };
+  if (grip === "notched-field-blade" || grip === "frost-crescent-cleaver")
+    return { ...timing, seconds: 58 / 120, lean: 0.1, distance: 0.905, lateral: 0.315 };
+  if (grip === "sickle")
+    return { ...timing, seconds: 54 / 120, lean: 0.09, distance: 0.88, lateral: 0.385 };
+};
+
 // A level slash catches a raised rim on the way in or on the return.
 // Lean into the upper arm from the planted foot. The ice blade extends
 // past the ordinary katana and needs extra room outside the guard.
@@ -1656,6 +1715,15 @@ const shoulderCut = (
     primaryBlade(attacker, "battle", true) !== grip
   )
     return;
+  const ice =
+    grip === "katana" &&
+    fitEquipment(attacker.layers, attacker.body).some(
+      ({ slot, profile }) => slot === "HAND_1" && profile === "ice-katana",
+    );
+  if (lowBeard && !rim) {
+    const jaw = jawStep(grip, tall, ice);
+    if (jaw) return jaw;
+  }
   if (inside) {
     // The cleaver already clears a lower horn on the ordinary sweep.
     if (
@@ -1696,11 +1764,6 @@ const shoulderCut = (
       recoveryPower: 12,
     };
   }
-  const ice =
-    grip === "katana" &&
-    fitEquipment(attacker.layers, attacker.body).some(
-      ({ slot, profile }) => slot === "HAND_1" && profile === "ice-katana",
-    );
   const timing = { seconds: 70 / 120, approachPower: 9, recoveryPower: 9 };
   // The curved head reaches the arm on the shorter stride. Move
   // through the last part of the step after the haft passes the guard.

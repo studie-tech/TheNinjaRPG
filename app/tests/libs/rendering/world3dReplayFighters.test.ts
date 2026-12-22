@@ -2293,18 +2293,21 @@ it.each([
         { slot: "HAND_2", profile: "hachiwara", mirror: true, color: "gray" },
       ],
     };
-    if (grip === "weapon-c3921731e5") {
-      expect(bladeGuardMode(beard, grip, true, look)).toBeUndefined();
-    } else if (
+    expect(bladeGuardMode(beard, grip, true, look)).toBe("counter");
+    if (
       grip === "sword-arming" ||
       grip === "axe" ||
       grip === "cinder-sabre" ||
       grip === "studded-war-club"
     ) {
-      expect(bladeGuardMode(beard, grip, true, look)).toBe("counter");
       expect(encounterCut(look, beard, true, false)?.lateral).toBe(
         grip === "axe" ? 0.1 : grip === "studded-war-club" ? -0.19 : 0,
       );
+    } else {
+      const cut = encounterCut(look, beard, true, false);
+      const deep = grip === "weapon-c3921731e5";
+      expect(cut?.toeReach).toBe(deep ? 0.494 : look.body === "male" ? 0.491 : 0.46);
+      expect(cut?.recoveryPower).toBe(deep ? 18 : 14);
     }
     for (const [target, distance] of [
       [strapped, high],
