@@ -1,15 +1,9 @@
-import { afterEach, beforeEach, expect, it, vi } from "bun:test";
+import { afterEach, expect, it, vi } from "bun:test";
 import { cleanup, fireEvent, render } from "@testing-library/react";
-import * as thumbnail from "@/layout/CharacterThumbnail";
 import { defaultCharacterPlaygroundRecipe } from "@/libs/characterSprites/playground";
 import { CharacterWardrobe } from "@/screens/manual/character_playground/CharacterWardrobe";
-import { characterAssets } from "../../setup/characterSprites";
+import { nativeCharacterLibrary } from "../../setup/nativeCharacterDesign";
 
-beforeEach(() => {
-  vi.spyOn(thumbnail, "CharacterThumbnail").mockImplementation(({ label }) => (
-    <span>{label}</span>
-  ));
-});
 afterEach(() => {
   cleanup();
   vi.restoreAllMocks();
@@ -21,10 +15,7 @@ const setup = (recipe = defaultCharacterPlaygroundRecipe()) => {
   const onSelect = vi.fn();
   const view = render(
     <CharacterWardrobe
-      designs={characterAssets.map((asset) => ({
-        ...asset,
-        hidden: asset.hidden ?? false,
-      }))}
+      designs={nativeCharacterLibrary()}
       recipe={recipe}
       selected="hair"
       onSelect={onSelect}

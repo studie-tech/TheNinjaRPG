@@ -5,10 +5,6 @@ import * as characterHooks from "@/hooks/characterModels";
 import { CharacterEquipmentFields } from "@/layout/CharacterEquipmentFields";
 import * as characterPreview from "@/layout/CharacterPreview";
 import { resolveSpriteAppearance } from "@/libs/characterSprites/appearance";
-import {
-  buildCharacterCatalog,
-  spriteLayerSheets,
-} from "@/libs/characterSprites/catalog";
 import type {
   CharacterColor,
   CharacterMaterialColors,
@@ -19,9 +15,7 @@ import {
   installBrowserGlobals,
   restoreBrowserGlobals,
 } from "../setup/browserGlobals";
-import { characterAssets } from "../setup/characterSprites";
-import { customCharacterConfig } from "../setup/customCharacters";
-import { nativeCharacterDesign } from "../setup/nativeCharacterDesign";
+import { nativeCharacterLibrary } from "../setup/nativeCharacterDesign";
 
 type Fields = {
   characterProfile: string | null;
@@ -40,9 +34,12 @@ const item = {
 beforeEach(() => {
   installBrowserGlobals({ scrollIntoView: true });
   vi.spyOn(characterHooks, "useCharacterDesigns").mockReturnValue({
-    data: characterAssets,
+    data: nativeCharacterLibrary(),
+    isPending: false,
     error: null,
-  } as unknown as ReturnType<typeof characterHooks.useCharacterDesigns>);
+    unavailable: 0,
+    refetch: vi.fn(),
+  });
   vi.spyOn(characterPreview, "CharacterPreview").mockImplementation(
     ({ user, label, animation }) => (
       <output data-testid="appearance" aria-label={label} data-animation={animation}>
@@ -116,14 +113,6 @@ describe("staff equipment preview", () => {
   );
 
   it("describes automatic base colour while retaining gray before a custom design default", async () => {
-    const source = structuredClone(
-      characterAssets.find((asset) => asset.id === "shirt")!,
-    );
-    source.characterConfig.defaultColor = "blue";
-    vi.spyOn(characterHooks, "useCharacterDesigns").mockReturnValue({
-      data: [source],
-      error: null,
-    } as unknown as ReturnType<typeof characterHooks.useCharacterDesigns>);
     const { result } = renderHook(() =>
       useForm<Fields>({
         defaultValues: { characterProfile: "shirt", characterColor: null },
@@ -143,9 +132,7 @@ describe("staff equipment preview", () => {
       view.getByTestId("appearance").textContent!,
     ) as SpriteAppearance;
     const layer = appearance.layers.find((entry) => entry.slot === "CHEST")!;
-    expect(
-      spriteLayerSheets(buildCharacterCatalog([source]), appearance, layer)[0]!.image,
-    ).toBe(source.characterConfig.variants["male/gray/blue"]![0]!.image);
+    expect(layer.color).toBe("gray");
     await act(async () => result.current.setValue("characterColor", "blue"));
     expect(view.queryByText(help)).toBeNull();
     await act(async () => result.current.setValue("characterColor", null));
@@ -164,22 +151,7 @@ describe("staff equipment preview", () => {
     expect(view.queryByText(help)).toBeNull();
   });
 
-  it("updates coverage with inherited and unsaved material palettes on either body", async () => {
-    const source = structuredClone(
-      characterAssets.find((asset) => asset.id === "shirt")!,
-    );
-    source.characterConfig = customCharacterConfig("shirt");
-    for (const [key, sheets] of Object.entries(source.characterConfig.variants))
-      for (const sheet of sheets) {
-        sheet.part = "fabric";
-        sheet.component = "fabric";
-        sheet.material = "cloth";
-        if (key.split("/")[1] === "blue") delete sheet.layout.clips.idle;
-      }
-    vi.spyOn(characterHooks, "useCharacterDesigns").mockReturnValue({
-      data: [source],
-      error: null,
-    } as unknown as ReturnType<typeof characterHooks.useCharacterDesigns>);
+  it("previews inherited and unsaved material palettes on the shared rig for either body", async () => {
     const { result } = renderHook(() =>
       useForm<Fields>({
         defaultValues: {
@@ -201,14 +173,18 @@ describe("staff equipment preview", () => {
         variant={{ name: "Inherited" }}
       />,
     );
-    expect(view.getByText(/Held-pose fallback: idle(?:,|\.)/)).toBeTruthy();
+    const shirt = () =>
+      (
+        JSON.parse(view.getByTestId("appearance").textContent!) as SpriteAppearance
+      ).layers.find((layer) => layer.slot === "CHEST");
+    expect(view.getByText(/Uses the shared character rig/)).toBeTruthy();
+    expect(shirt()?.materialColors).toEqual({ cloth: "blue" });
     fireEvent.click(view.getByRole("button", { name: "Female" }));
-    expect(view.getByText(/Held-pose fallback: idle(?:,|\.)/)).toBeTruthy();
+    expect(shirt()?.materialColors).toEqual({ cloth: "blue" });
     await act(async () =>
       result.current.setValue("characterMaterialColors", { cloth: "gray" }),
     );
-    expect(view.queryByText(/Held-pose fallback: idle(?:,|\.)/)).toBeNull();
-    expect(view.getByText(/^Authored:/).textContent).toContain("idle");
+    expect(shirt()?.materialColors).toEqual({ cloth: "gray" });
   });
 
   it("searches the visual library and applies a design without changing saved item data", async () => {
@@ -228,7 +204,7 @@ describe("staff equipment preview", () => {
     expect(await view.findByText("1 design · Select to preview")).toBeTruthy();
     expect(
       view.getByRole("img", {
-        name: `${characterAssets.find((asset) => asset.id === "leather")!.name}, male`,
+        name: "Character leather, male",
       }),
     ).toBeTruthy();
     fireEvent.click(view.getByRole("button", { name: /Choose leather/i }));
@@ -241,14 +217,6 @@ describe("staff equipment preview", () => {
   });
 
   it("previews material inheritance with independent palettes on both bodies", async () => {
-    const source = structuredClone(
-      characterAssets.find((asset) => asset.id === "plate")!,
-    );
-    delete source.characterConfig.variants["female/red/blue"];
-    vi.spyOn(characterHooks, "useCharacterDesigns").mockReturnValue({
-      data: [source],
-      error: null,
-    } as unknown as ReturnType<typeof characterHooks.useCharacterDesigns>);
     const { result } = renderHook(() =>
       useForm<Fields>({
         defaultValues: {
@@ -416,12 +384,6 @@ it("keeps hiding, inheritance and preview animation independent from palette ove
 });
 
 it("only offers standalone hand fits when assigning a hand item", () => {
-  const katana = characterAssets.find((asset) => asset.id === "katana");
-  if (!katana) throw new Error("Missing katana fixture");
-  vi.spyOn(characterHooks, "useCharacterDesigns").mockReturnValue({
-    data: [katana, { ...katana, id: "great-katana", name: "Great katana" }],
-    error: null,
-  } as unknown as ReturnType<typeof characterHooks.useCharacterDesigns>);
   const { result } = renderHook(() =>
     useForm<Fields>({
       defaultValues: { characterProfile: null, characterColor: null },
@@ -473,7 +435,7 @@ it("opens body-specific visual categories and keeps natural features out of equi
   });
   expect(
     view.getByRole("img", {
-      name: `${characterAssets.find((asset) => asset.id === "katana")!.name}, female`,
+      name: "Character katana, female",
     }),
   ).toBeTruthy();
   fireEvent.click(view.getByRole("button", { name: /Choose katana/i }));
@@ -482,17 +444,6 @@ it("opens body-specific visual categories and keeps natural features out of equi
 });
 
 it("browses clipped native cells and only offers dye channels present on both bodies", () => {
-  vi.spyOn(characterHooks, "useCharacterDesigns").mockReturnValue({
-    data: [
-      {
-        id: "plate",
-        name: "Plate",
-        hidden: false,
-        characterConfig: nativeCharacterDesign(),
-      },
-    ],
-    error: null,
-  } as unknown as ReturnType<typeof characterHooks.useCharacterDesigns>);
   const { result } = renderHook(() =>
     useForm<Fields>({
       defaultValues: {
@@ -506,11 +457,11 @@ it("browses clipped native cells and only offers dye channels present on both bo
     <CharacterEquipmentFields control={result.current.control} item={item} />,
   );
   fireEvent.click(view.getByText("Individual colours"));
-  expect(view.getByRole("button", { name: "Cloth colour: Red" })).toBeTruthy();
+  expect(view.getByRole("button", { name: "Plate colour: Red" })).toBeTruthy();
   expect(view.queryByRole("button", { name: "Trim colour: Red" })).toBeNull();
   fireEvent.click(view.getByRole("button", { name: "Female" }));
   fireEvent.click(view.getByRole("button", { name: "Change design" }));
-  const cell = view.getByRole("img", { name: "Plate, female" });
+  const cell = view.getByRole("img", { name: "Character plate, female" });
   expect(cell.getAttribute("viewBox")).toBe("256 0 128 128");
   expect(cell.querySelector("image")?.getAttribute("href")).toBe(
     "https://uploadthing.b-cdn.net/f/native-design-fixture",
