@@ -358,35 +358,27 @@ export const createCharacterModel = (
           pinTrouserPouch(geometry, skeleton.bones, piece.thighPouch === "low");
         if (piece.colors) colorCharacterGeometry(geometry, piece.colors);
         if (fitted) discardCharacterLabels(geometry);
-        if (
-          needsContacts &&
-          !source.skeleton.bones.some(
-            (bone) =>
-              bone.userData.characterCloth &&
-              !bone.userData.characterCloth.animationOnly,
-          )
-        )
-          body.push({ geometry, skeleton });
+        let hasSimulation = false;
+        let useFabricMaterial = false;
+        let hasLiveCollision = false;
+        for (const bone of source.skeleton.bones) {
+          const settings = bone.userData.characterCloth;
+          if (!settings) continue;
+          if (!settings.animationOnly) hasSimulation = true;
+          if (settings.collideWithBody) useFabricMaterial = true;
+          if (settings.collideWithBody && !settings.animationOnly) {
+            hasLiveCollision = true;
+            break;
+          }
+        }
+        if (needsContacts && !hasSimulation) body.push({ geometry, skeleton });
         const mesh = new SkinnedMesh(
           geometry,
-          materials(
-            source.material,
-            piece.colors,
-            source.skeleton.bones.some(
-              (bone) => bone.userData.characterCloth?.collideWithBody,
-            ),
-          ),
+          materials(source.material, piece.colors, useFabricMaterial),
         );
         outfit.add(mesh);
         mesh.bind(skeleton, new Matrix4());
-        if (
-          source.skeleton.bones.some(
-            (bone) =>
-              bone.userData.characterCloth?.collideWithBody &&
-              !bone.userData.characterCloth.animationOnly,
-          )
-        )
-          fabricMeshes.push(mesh);
+        if (hasLiveCollision) fabricMeshes.push(mesh);
         mesh.castShadow = true;
         mesh.receiveShadow = true;
       }
