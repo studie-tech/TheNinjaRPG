@@ -911,7 +911,7 @@ export const createWorldCombatActors = (options: {
   let fittedFighters = options.fittedFighters;
   let liveSheaths =
     fittedFighters === "live"
-      ? { left: new Set<string>(), right: new Set<string>() }
+      ? { left: new Set<string>(), right: new Set<string>(), recheck: false }
       : undefined;
   const container = new Group(),
     records = new Map<string, Fighter>(),
@@ -1355,7 +1355,10 @@ export const createWorldCombatActors = (options: {
       previous &&
       previous.id === next.battle.id &&
       previous.version <= next.battle.version;
-    if (!continuing) summons.clear();
+    if (!continuing) {
+      summons.clear();
+      if (liveSheaths) liveSheaths.recheck = false;
+    }
     snapshot = next;
     // A replay seek never needs the departing form. During playback the scene
     // registers the handoff after sync, so keep its existing rig until update.
@@ -1415,13 +1418,20 @@ export const createWorldCombatActors = (options: {
         if (
           continuing &&
           record.user.isSummon &&
-          record.visual &&
           !next.battle.usersState.some((user) => user.userId === id)
-        )
-          summons.cue(record.user, record.root.position, previous, next.battle, true);
+        ) {
+          if (liveSheaths) liveSheaths.recheck = true;
+          if (record.visual)
+            summons.cue(record.user, record.root.position, previous, next.battle, true);
+        }
         release(record);
         records.delete(id);
       }
+    // A summon can temporarily rule out a measured exchange. Recheck
+    // both guards after it leaves, never midway through a strike.
+    const regroup =
+      liveSheaths?.recheck && !sources.some((user) => records.get(user.userId)?.cue);
+    if (regroup && liveSheaths) liveSheaths.recheck = false;
     let departures: Map<TerrainHex, Fighter> | undefined;
     for (const source of sources) {
       const user =
@@ -1488,21 +1498,29 @@ export const createWorldCombatActors = (options: {
         )
           summons.cue(user, root.position, previous, next.battle, false);
       }
-      if (entering) {
+      const recover =
+        regroup &&
+        !entering &&
+        !previousGrip &&
+        stillInBattle(user) &&
+        !user.leftBattle;
+      if (entering || recover) {
+        const priorUsers = recover && continuing ? previous.usersState : before;
         const prior =
-          before && user.spriteAction
-            ? before.find((old) => old.userId === user.userId)
+          priorUsers && user.spriteAction
+            ? priorUsers.find((old) => old.userId === user.userId)
             : undefined;
         const fresh = prior && prior.spriteAction?.id !== user.spriteAction?.id;
         record.fitted =
           fittedFighters === "live"
             ? hasLiveGuards
-              ? liveFighterActions(user, sources, fresh ? before : undefined)
+              ? liveFighterActions(user, sources, fresh ? priorUsers : undefined)
               : (liveKickPlan(user, sources) ?? liveCreatureBladePlan(user, sources))
             : fittedFighters?.get(user.userId);
         // The last projectile is removed in the recorded throw itself.
         // Match the exact remaining kit before reusing its empty carrier.
         if (
+          entering &&
           fresh &&
           user.spriteAction?.animation === "throw" &&
           !record.fitted &&
@@ -1515,8 +1533,10 @@ export const createWorldCombatActors = (options: {
           )
             record.fitted = loaded;
         }
-        record.lastCue = user.spriteAction?.id;
-        record.starSpent = false;
+        if (entering) {
+          record.lastCue = user.spriteAction?.id;
+          record.starSpent = false;
+        }
       }
       record.user = user;
       // Metadata can arrive after the throwing arm has recovered. Keep the
@@ -1549,7 +1569,7 @@ export const createWorldCombatActors = (options: {
       const spent = !!star && current === star.spent;
       const signature = spent ? canonicalJson(star.appearance) : current;
       const active = record.fitted;
-      const sameOutfit = entering || signature === record.signature;
+      const sameOutfit = entering || recover || signature === record.signature;
       let changedGrip = false;
       if (active && sameOutfit) {
         const replay = fittedFighters !== "live" && fittedFighters?.get(user.userId);
@@ -1569,7 +1589,7 @@ export const createWorldCombatActors = (options: {
           changedGrip = true;
         }
       }
-      if (replan) changedGrip = !sameLiveGrip(previousGrip, record.fitted);
+      if (replan || recover) changedGrip = !sameLiveGrip(previousGrip, record.fitted);
       // A new outfit or an unsupported opponent invalidates both grips.
       const fitted = record.fitted;
       if (fitted && fittedFighters === "live") {
@@ -2279,6 +2299,9 @@ export const createWorldCombatActors = (options: {
                     recoveryPower: cut?.recoveryPower,
                   };
                   if (bladeGuard === "fitted") {
+                    // Both guards may still have been loading when the cue
+                    // arrived. Leave the preceding recoil before measuring.
+                    if (!other.cue && !other.arrival) other.reaction = undefined;
                     const guard = other.visual.motion;
                     const body = other.visual.motion.humanBody;
                     const duration = guard.duration("combat");

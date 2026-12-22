@@ -4194,11 +4194,14 @@ it("keeps fitted fighters when other measured guards enter and leave", async () 
   await f.actors.ready();
   expect(player.visual).toBe(first);
   expect(first?.controller.signal.aborted).toBe(false);
-  expect(create).toHaveBeenCalledTimes(4);
+  expect(f.actors.records.get("b")?.visual?.motion?.guardDistance).toBeDefined();
+  expect(create).toHaveBeenCalledTimes(5);
   expect(f.load).toHaveBeenCalledTimes(2);
 });
 
 it.each([
+  "summon",
+  "recall at impact",
   "punch",
   "spellcast",
   "change",
@@ -4265,6 +4268,62 @@ it.each([
       expect(grip?.motion?.bladeDistance).toBeDefined();
       f.update(100);
       expect(actor.timing?.defender?.id).toBe("guard");
+      if (change === "summon" || change === "recall at impact") {
+        f.update(1300);
+        const pet = f.user("pet", {
+          isSummon: true,
+          isAi: true,
+          controllerId: guard.userId,
+          direction: "right",
+          longitude: 4,
+        });
+        const battle = f.snapshot.battle;
+        f.actors.sync({
+          battle: { ...battle, version: 2, usersState: [draw, guard, pet] },
+        });
+        await f.actors.ready();
+        expect(actor.visual?.motion?.guardDistance).toBeUndefined();
+        const midStrike = change === "recall at impact";
+        if (midStrike) {
+          const untilRecall = { ...attacker, spriteAction: { ...slash, id: "last" } };
+          const before = { ...battle, version: 3, usersState: [untilRecall, guard] };
+          f.actors.sync({
+            battle: { ...before, usersState: [...before.usersState, pet] },
+          });
+          await f.actors.ready();
+          f.update(1400);
+          const standard = actor.visual;
+          f.actors.sync({ battle: before });
+          await f.actors.ready();
+          expect(actor.visual).toBe(standard);
+          f.actors.react(
+            "guard",
+            f.actors.hitDirection("guard", "dagger"),
+            "heavy",
+            1500,
+          );
+          f.actors.finishCue("dagger", "last");
+        } else {
+          f.actors.sync({ battle: { ...battle, version: 3 } });
+          await f.actors.ready();
+          f.update(1500);
+          expect(actor.visual?.motion?.bladeDistance).toBeDefined();
+          expect(actor.timing).toBeUndefined();
+        }
+        const restored = actor.visual;
+        const next = { ...attacker, spriteAction: { ...slash, id: "again" } };
+        f.actors.sync({
+          battle: { ...battle, version: 4, usersState: [next, guard] },
+        });
+        await f.actors.ready();
+        f.update(1600);
+        if (!midStrike) expect(actor.visual).toBe(restored);
+        expect(actor.visual?.motion?.bladeDistance).toBeDefined();
+        expect(target.visual?.motion?.guardDistance).toBeDefined();
+        expect(target.reaction).toBeUndefined();
+        expect(actor.timing?.defender?.id).toBe("guard");
+        return;
+      }
       if (change === "seek") {
         expect(grip?.motion?.root).toBe(first?.motion?.root);
         expect(actor.modelHeight).toBe(height);
