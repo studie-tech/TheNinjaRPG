@@ -116,7 +116,7 @@ export type WalkMount = {
   daggerHair?: string;
 };
 
-export type LowGrip = boolean | "reverse-offhand";
+export type LowGrip = boolean | "reverse-offhand" | "inward-hook";
 
 export type FittedLook = {
   body: CharacterBody;
@@ -1025,6 +1025,8 @@ const loadFittedLook = async (
               // Keep the heel between the thumb and fingers as the shaft turns.
               item.mesh.translateY((-0.016 * weight) / combatHeight);
               item.mesh.translateZ((0.006 * weight) / combatHeight);
+              if (lowGrip === "inward-hook")
+                item.mesh.rotateX(MathUtils.degToRad(-20 * weight));
             }
           };
         }
