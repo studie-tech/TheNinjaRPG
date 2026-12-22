@@ -2404,6 +2404,7 @@ export const createWorldCombatActors = (options: {
                         cut.frame,
                         blade === "axe",
                         scale,
+                        cut.tip,
                       );
                       if (blade === "paired-daggers") record.timing.slope.plant = true;
                     }
@@ -3182,13 +3183,15 @@ const downwardCutSlope = (
   frame: number,
   axe: boolean,
   scale: number,
+  tip?: { reach: number; height: number },
 ): StrikeSlope => {
   const offset = Math.max(-2, Math.min(3, frame - 75));
-  const reach = ((axe ? 1.6 : 1.86) - 0.012 * offset ** 2) * scale;
+  const reach = (tip?.reach ?? (axe ? 1.6 : 1.86) - 0.012 * offset ** 2) * scale;
   return {
     axis: new Vector3(direction.z, 0, -direction.x).normalize(),
     reach,
-    height: (axe ? 0.86 - 0.095 * offset : 0.74 - 0.136 * offset) * scale,
+    height:
+      (tip?.height ?? (axe ? 0.86 - 0.095 * offset : 0.74 - 0.136 * offset)) * scale,
     span: reach - (direction.y > 0 ? 0.46 : 0.78) * scale,
   };
 };

@@ -70,6 +70,8 @@ type CreatureCut = GuardSpacing & {
   lashDip?: number;
   lean?: number;
   toeReach?: number;
+  // Measured blade tip in metres for backsteps beyond the middle of the arc.
+  tip?: { reach: number; height: number };
   lowGrip?: LowGrip;
   frame: number;
 };
