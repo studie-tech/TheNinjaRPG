@@ -1,9 +1,9 @@
-import { Group } from "three";
 import { CS_ARENA_HALF, CS_STAGE_INFO, type CsStage } from "@/libs/chakraStorm/content";
 import { csGroundLayout } from "@/libs/chakraStorm/sim";
-import { createArenaScenery } from "@/libs/rendering/world3d/arenaScenery";
-import { prepareWorldArenaTerrain } from "@/libs/rendering/world3d/arenaTerrain";
-import { createWorldTerrainMesh } from "@/libs/rendering/world3d/terrainMesh";
+import {
+  createWorldArenaTerrain,
+  prepareWorldArenaTerrain,
+} from "@/libs/rendering/world3d/arenaTerrain";
 
 /** Simulation distances remain isotropic metres across movement, collisions, pickups and effects. */
 export const CHAKRA_STORM_UNIT = 1.5;
@@ -28,45 +28,13 @@ export const prepareChakraStormTerrain = (seed: string, stage: CsStage) => {
   return plan;
 };
 
-/** Own native ground and spatially culled scenery batches; failed cover loads never leave invisible blockers. */
-export const createChakraStormTerrain = async (
+export const createChakraStormTerrain = (
   seed: string,
   stage: CsStage,
   signal: AbortSignal,
-) => {
-  signal.throwIfAborted();
-  const plan = prepareChakraStormTerrain(seed, stage),
-    container = new Group(),
-    ground = new Group(),
-    terrain = createWorldTerrainMesh(plan.data);
-  ground.scale.setScalar(plan.scale);
-  ground.position.copy(plan.offset);
-  ground.add(terrain.container);
-  container.add(ground);
-  let scenery: Awaited<ReturnType<typeof createArenaScenery>> | undefined,
-    disposed = false;
-  const dispose = () => {
-    if (disposed) return;
-    disposed = true;
-    terrain.dispose();
-    scenery?.dispose();
-    container.removeFromParent();
-    signal.removeEventListener("abort", dispose);
-  };
-  signal.addEventListener("abort", dispose, { once: true });
-  try {
-    scenery = await createArenaScenery(plan, signal);
-    signal.throwIfAborted();
-    if (scenery.missingAssets) throw new Error("Chakra Storm scenery is unavailable");
-    ground.add(scenery.container);
-    return {
-      container,
-      point: plan.point,
-      dispose,
-      updateCulling: scenery.updateCulling,
-    };
-  } catch (error) {
-    dispose();
-    throw error;
-  }
-};
+) =>
+  createWorldArenaTerrain(
+    () => prepareChakraStormTerrain(seed, stage),
+    signal,
+    "Chakra Storm",
+  );

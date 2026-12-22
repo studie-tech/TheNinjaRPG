@@ -11,6 +11,7 @@ import {
   Vector3,
 } from "three";
 import type { GLTF } from "three/addons/loaders/GLTFLoader.js";
+import * as arena from "@/libs/rendering/world3d/arenaScenery";
 import * as motionCrowds from "@/libs/rendering/world3d/characterMotionCrowds";
 import { createWorldEffectParticles } from "@/libs/rendering/world3d/effectParticles";
 import * as media from "@/libs/rendering/world3d/modelMedia";
@@ -24,6 +25,7 @@ import { createWorldTowerDefenseEffects } from "@/libs/rendering/world3d/towerDe
 import { createTowerDefenseModels } from "@/libs/rendering/world3d/towerDefenseModels";
 import references from "@/libs/rendering/world3d/towerDefenseModels.json";
 import {
+  createWorldTowerDefenseTerrain,
   prepareWorldTowerDefenseTerrain,
   TOWER_DEFENSE_UNIT,
 } from "@/libs/rendering/world3d/towerDefenseTerrain";
@@ -382,6 +384,21 @@ it("keeps a fallen raider through its final pose before releasing the slot", asy
 });
 
 describe("native defence ground and equipment", () => {
+  it("releases scenery that resolves as the arena is cancelled", async () => {
+    const owner = new AbortController();
+    const dispose = vi.fn();
+    vi.spyOn(arena, "createArenaScenery").mockResolvedValueOnce({
+      container: new Group(),
+      dispose,
+      missingAssets: 0,
+      updateCulling: vi.fn(),
+    });
+    const terrain = createWorldTowerDefenseTerrain("native", owner.signal);
+    owner.abort();
+    await expect(terrain).rejects.toBe(owner.signal.reason);
+    expect(dispose).toHaveBeenCalledTimes(1);
+  });
+
   it("keeps every playable ground point level and all simulation axes isotropic across seeds", () => {
     for (const seed of ["one", "two", "three"]) {
       const field = prepareWorldTowerDefenseTerrain(seed),
