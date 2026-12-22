@@ -7035,38 +7035,53 @@ it("keeps a sickle through a counter only when the striking body can reach", () 
   expect(replayFighterActions([frame(attack, owlcat)]).has(attack.userId)).toBe(false);
 });
 
-it("keeps the owlcat return clear of the second knife and rejects a forearm mirror", () => {
-  const owlcat = {
-    ...rockGolem(),
-    avatar:
-      "https://ui0arpl8sm.ufs.sh/f/ai-sprite-20261019-v3-Y3P_iJ-9AyD-p77V0WxBv-main-c547fa9405e2.webp",
-  };
-  const attack = bladeDuel().wield("paired-daggers");
-  const look = attack.spriteAppearance!;
-  const check = (layers: typeof look.layers) => {
-    const striker = {
-      ...attack,
-      spriteAppearance: { ...look, body: "male" as const, layers },
+it.each(["male", "female"] as const)(
+  "keeps %s paired dagger counters clear of the off hand",
+  (body) => {
+    const owlcat = {
+      ...rockGolem(),
+      avatar:
+        "https://ui0arpl8sm.ufs.sh/f/ai-sprite-20261019-v3-Y3P_iJ-9AyD-p77V0WxBv-main-c547fa9405e2.webp",
     };
-    const battle = frame(striker, owlcat);
-    const plan = liveCreatureBladePlan(striker, battle.usersState);
-    const reply = { ...owlcat, spriteAction: { ...cue("punch"), longitude: 0 } };
-    const replay = replayFighterActions([battle, frame(striker, reply)]).get(
-      striker.userId,
-    );
-    expect(replay?.bladeTargets).toEqual(plan?.bladeTargets);
-    const cut = plan?.bladeTargets?.get(owlcat.userId);
-    if (typeof cut !== "object") return;
-    return fittedCreatureCounter(owlcat, "male", cut, striker.spriteAppearance);
-  };
-  expect(check(look.layers)).toMatchObject({ turn: -14, lateralMm: -160 });
-  expect(
-    check([
+    const attack = bladeDuel().wield("paired-daggers");
+    const look = attack.spriteAppearance!;
+    const check = (target: ReturnedUserState, layers: typeof look.layers) => {
+      const striker = {
+        ...attack,
+        spriteAppearance: { ...look, body, layers },
+      };
+      const battle = frame(striker, target);
+      const plan = liveCreatureBladePlan(striker, battle.usersState);
+      const reply = { ...target, spriteAction: { ...cue("punch"), longitude: 0 } };
+      const replay = replayFighterActions([battle, frame(striker, reply)]).get(
+        striker.userId,
+      );
+      expect(replay?.bladeTargets).toEqual(plan?.bladeTargets);
+      const cut = plan?.bladeTargets?.get(target.userId);
+      if (typeof cut !== "object") return;
+      return fittedCreatureCounter(target, body, cut, striker.spriteAppearance);
+    };
+    const mirrored = [
       ...look.layers,
-      { slot: "ITEM_2", profile: "weapon-f08fab6aa1", color: "gray" },
-    ]),
-  ).toBeUndefined();
-});
+      { slot: "ITEM_2" as const, profile: "weapon-f08fab6aa1", color: "gray" },
+    ];
+    expect(check(owlcat, look.layers)).toMatchObject({
+      turn: -14,
+      lateralMm: -160,
+      ...(body === "female" ? { approachPower: 4 } : {}),
+    });
+    expect(check(owlcat, mirrored)).toBeUndefined();
+    if (body === "male") {
+      const byakuho = {
+        ...rockGolem(),
+        avatar:
+          "https://ui0arpl8sm.ufs.sh/f/ai-sprite-20261018-KB4S6xvKDDhv4wDvMuQuJ-main-8ed0034cf55f.webp",
+      };
+      expect(check(byakuho, look.layers)?.lateralMm).toBe(-90);
+      expect(check(byakuho, mirrored)?.lateralMm).toBe(-200);
+    }
+  },
+);
 
 it("requires a matching stationary creature on a single tile and a blade that can reach it", () => {
   const { wield } = bladeDuel();

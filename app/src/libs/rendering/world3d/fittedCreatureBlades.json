@@ -3448,7 +3448,7 @@
     },
     "paired-daggers": {
       "female": {"frame": 76, "mm": [1745, 1757, 1734, 1721], "downward": true, "turn": -7, "lateralMm": -360, "counter": {"mm": [1441], "lateralMm": -90}},
-      "male": {"frame": 78, "mm": [1780, 1809, 1800, 1773], "downward": true, "turn": 3, "lateralMm": -495, "counter": {"mm": [1483, 1476, 1478, 1484], "lateralMm": -90, "blockedBy": ["weapon-f08fab6aa1"]}}
+      "male": {"frame": 78, "mm": [1780, 1809, 1800, 1773], "downward": true, "turn": 3, "lateralMm": -495, "counter": {"mm": [1483, 1476, 1478, 1484], "lateralMm": -90}, "blockedByMirror": true}
     },
     "spear": {
       "female": {"frame": 75, "mm": [2260, 2271, 2248, 2235], "downward": true, "turn": -6, "lateralMm": -90, "counter": {"mm": [1439, 1431, 1430, 1438], "lateralMm": -60}},
@@ -5064,7 +5064,8 @@
       "female": {"frame": 75, "mm": [2427, 2446, 2451, 2443, 2429, 2422, 2408, 2399, 2398], "downward": true, "lateralMm": -90, "counter": {"mm": [1550, 1526, 1472, 1445, 1440, 1455, 1489, 1539]}}
     },
     "paired-daggers": {
-      "male": {"frame": 75, "mm": [2036, 2047, 2041, 2036, 2017, 2016], "downward": true, "turn": -3, "lateralMm": -130, "counter": {"mm": [1181, 1179, 1165, 1143, 1154, 1177], "turn": -14, "lateralMm": -160, "blockedBy": ["weapon-f08fab6aa1"]}}
+      "male": {"frame": 75, "mm": [2036, 2047, 2041, 2036, 2017, 2016], "downward": true, "turn": -3, "lateralMm": -130, "counter": {"mm": [1181, 1179, 1165, 1143, 1154, 1177], "turn": -14, "lateralMm": -160, "blockedBy": ["weapon-f08fab6aa1"]}},
+      "female": {"frame": 73, "mm": [1858, 1870, 1877, 1876, 1862, 1855, 1858, 1840, 1830, 1829, 1832, 1838], "downward": true, "turn": 6, "lateralMm": 90, "counter": {"mm": [1117, 1114, 1108, 1094, 1098, 1112], "approachPower": 4, "turn": -14, "lateralMm": -160, "blockedBy": ["weapon-f08fab6aa1"]}}
     },
     "club": {
       "male": {"frame": 74, "mm": [2143, 2163, 2165, 2148, 2142, 2143, 2124, 2121, 2119], "downward": true, "turn": 6, "counter": {"mm": [1599, 1593, 1536, 1498, 1483, 1493, 1524, 1570], "lateralMm": 60}}
