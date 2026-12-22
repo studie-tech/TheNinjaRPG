@@ -6,6 +6,7 @@ export type SilhouetteInput = {
   coords?: Float32Array;
   flags: Flags[];
   first?: number;
+  shortHair?: [number, number];
   target: number;
   tolerance: number;
   smallBody: boolean;
@@ -25,11 +26,24 @@ export const reduceCharacterIndices = (
     first,
     target,
     tolerance,
+    shortHair,
     smallBody,
     strandError,
     cluster,
   }: SilhouetteInput,
 ) => {
+  if (shortHair) {
+    const cut = simplifyWithHair(
+      optimizer,
+      indices,
+      points,
+      shortHair,
+      target,
+      tolerance,
+      flags,
+    );
+    if (cut) return cut;
+  }
   if (cluster && indices.length > cluster.target) {
     const [outline] = optimizer.simplifySloppy(
       indices,
@@ -61,6 +75,92 @@ export const reduceCharacterIndices = (
     const [clustered] = optimizer.simplifySloppy(cut, points, 3, null, 0, strandError);
     if (clustered.length) return clustered;
   }
+  return cut;
+};
+
+// Separate strands have much higher error than the scalp underneath them.
+// Cluster in hair space so the body height cannot erase the fringe. Keep
+// outward faces and return the remaining triangle budget to the moving body.
+const simplifyWithHair = (
+  optimizer: typeof MeshoptSimplifier,
+  indices: Uint32Array,
+  points: Float32Array,
+  [start, end]: [number, number],
+  target: number,
+  tolerance: number,
+  flags: Flags[],
+) => {
+  const hair: number[] = [];
+  const body: number[] = [];
+  for (let i = 0; i < indices.length; i += 3) {
+    const a = indices[i] ?? 0,
+      b = indices[i + 1] ?? 0,
+      c = indices[i + 2] ?? 0;
+    if (a >= start && a < end) {
+      if (b < start || b >= end || c < start || c >= end) return;
+      hair.push(a - start, b - start, c - start);
+    } else {
+      if ((b >= start && b < end) || (c >= start && c < end)) return;
+      body.push(a, b, c);
+    }
+  }
+  if (!body.length || hair.length < 180 * 3) return;
+  const local = points.subarray(3 * start, 3 * end);
+  const [cap] = optimizer.simplifySloppy(
+    Uint32Array.from(hair),
+    local,
+    3,
+    null,
+    180 * 3,
+    0.31,
+  );
+  const midpoint = (axis: number) => {
+    let min = Infinity,
+      max = -Infinity;
+    for (let i = axis; i < local.length; i += 3) {
+      const value = local[i] ?? 0;
+      min = Math.min(min, value);
+      max = Math.max(max, value);
+    }
+    return (min + max) / 2;
+  };
+  const x = midpoint(0),
+    y = midpoint(1),
+    z = midpoint(2);
+  const shell: number[] = [];
+  for (let i = 0; i < cap.length; i += 3) {
+    const a = cap[i] ?? 0,
+      b = cap[i + 1] ?? 0,
+      c = cap[i + 2] ?? 0;
+    // Signed volume about the centre rejects inward and collapsed faces.
+    const ax = (local[3 * a] ?? 0) - x,
+      ay = (local[3 * a + 1] ?? 0) - y,
+      az = (local[3 * a + 2] ?? 0) - z;
+    const bx = (local[3 * b] ?? 0) - x,
+      by = (local[3 * b + 1] ?? 0) - y,
+      bz = (local[3 * b + 2] ?? 0) - z;
+    const cx = (local[3 * c] ?? 0) - x,
+      cy = (local[3 * c + 1] ?? 0) - y,
+      cz = (local[3 * c + 2] ?? 0) - z;
+    if (
+      ax * (by * cz - bz * cy) + ay * (bz * cx - bx * cz) + az * (bx * cy - by * cx) >
+      0
+    )
+      shell.push(start + a, start + b, start + c);
+  }
+  if (shell.length < 18 * 3 || shell.length > target * 0.4) return;
+  const [rest] = optimizer.simplify(
+    Uint32Array.from(body),
+    points,
+    3,
+    target - shell.length,
+    tolerance,
+    flags,
+  );
+  if (!rest.length) return;
+  const cut = new Uint32Array(rest.length + shell.length);
+  cut.set(rest);
+  cut.set(shell, rest.length);
   return cut;
 };
 
