@@ -5074,6 +5074,53 @@ it("turns the counter with its measured step and releases the turn on seek", asy
 });
 
 it.each(["player", "opponent"] as const)(
+  "keeps the sword backstep on its own tile when the %s stands higher",
+  async (id) => {
+    const { f, player, guard, opening, actor, target } = await armedCreatureFight(
+      "https://bbenpyo9uu.ufs.sh/f/0tzd8oDeiVIzpFzeu2CToatIj3q1EcUVmCM7KRrQ2d4ObS0H",
+    );
+    const upper = id === "player" ? actor : target;
+    upper.target.terraceRise = WORLD_WATER_DROP;
+    upper.target.terrace = 1;
+    f.actors.sync({ battle: opening }, true);
+    f.actors.snap(true);
+    f.update(0);
+    const start = actor.root.position.clone();
+    const direction = target.root.position.clone().sub(start);
+    const rise = direction.y;
+    direction.setY(0).normalize();
+    expect(Math.abs(rise)).toBeCloseTo(WORLD_WATER_DROP);
+    const strike = {
+      ...player,
+      spriteAction: {
+        id: "cut",
+        animation: "slash" as const,
+        longitude: 2,
+        latitude: 2,
+      },
+    };
+    f.actors.sync({ battle: { ...opening, usersState: [strike, guard] } });
+    f.update(100);
+    f.actors.contact(player.userId, "cut", 800);
+    f.update(800);
+    expect(actor.art.position.dot(direction)).toBeLessThan(0);
+    expect(actor.art.position.y * rise).toBeLessThan(0);
+    const up = new Vector3(0, 1, 0).applyQuaternion(actor.art.quaternion);
+    // The projected edge at the strike frame should follow the target.
+    const tip =
+      actor.art.position.y +
+      actor.art.scale.x * (0.42 * (up.y - 1) - 1.7 * up.dot(direction));
+    expect(Math.abs(tip - rise)).toBeLessThan(0.03);
+    expect(actor.root.position).toEqual(start);
+    f.actors.sync({ battle: opening }, true);
+    f.actors.snap(true);
+    f.update(0);
+    expect(actor.art.quaternion.w).toBeCloseTo(1);
+    expect(actor.art.position.length()).toBe(0);
+  },
+);
+
+it.each(["player", "opponent"] as const)(
   "steps across a shoreline with the %s on water",
   async (id) => {
     const { f, player, guard, opening, actor, target } = await armedCreatureFight(

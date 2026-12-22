@@ -2167,6 +2167,21 @@ export const createWorldCombatActors = (options: {
                     // A long downward cut can overshoot a broad guard even from
                     // the starting tile. Keep the measured gap on the back foot.
                     allowBackstep = !!cut.downward;
+                    // A backstep keeps the lead foot on the starting tile.
+                    // Aim the arc across the ledge from that foot.
+                    if (
+                      cut.downward &&
+                      direction.y &&
+                      (blade === "axe" || blade === "katana" || blade === "sword") &&
+                      Math.hypot(direction.x, direction.z) <= separation
+                    ) {
+                      record.timing.slope = downwardCutSlope(
+                        direction,
+                        cut.frame,
+                        blade === "axe",
+                        scale,
+                      );
+                    }
                   }
                   break;
                 }
@@ -2307,7 +2322,8 @@ export const createWorldCombatActors = (options: {
                 record.approach = direction.clone().multiplyScalar(advance / distance);
                 // A measured strike and guard share a common contact plane.
                 // The logical tile stays put while the leading foot steps up.
-                record.approach.y = advance > 0 ? direction.y : 0;
+                record.approach.y =
+                  advance > 0 || record.timing.slope ? direction.y : 0;
                 // Measure the step across the original line of attack.
                 if (lateral) {
                   record.approach.x += (direction.z / distance) * lateral;
@@ -2445,7 +2461,7 @@ export const createWorldCombatActors = (options: {
                 : ((1 - progress) / (1 - impact)) ** recoveryPower,
             share = phase * phase * (3 - 2 * phase);
           art.position.copy(record.approach).multiplyScalar(share);
-          if (timing.slope) aimDownhill(art, timing.slope);
+          if (timing.slope) aimAcrossStep(art, timing.slope);
           // Turn with the step to reach beside a wing or claw. Keep the
           // actor’s facing independent of this one strike.
           if (defender?.turn) strikeTurn = ((defender.turn * Math.PI) / 180) * share;
@@ -2857,9 +2873,27 @@ type StrikeSlope = {
   span: number;
 };
 
-// Pitch the rig around the point of contact, keeping the rear foot on the
-// upper step without shifting the fist or blade away from the lower guard.
-const aimDownhill = (art: Group, { axis, reach, height, span }: StrikeSlope) => {
+// Approximate the measured edge depth and height across the 120 Hz
+// downward arc. Pivot at the lead heel uphill and the toe downhill.
+const downwardCutSlope = (
+  direction: Vector3,
+  frame: number,
+  axe: boolean,
+  scale: number,
+): StrikeSlope => {
+  const offset = Math.max(-2, Math.min(3, frame - 75));
+  const reach = ((axe ? 1.6 : 1.86) - 0.012 * offset ** 2) * scale;
+  return {
+    axis: new Vector3(direction.z, 0, -direction.x).normalize(),
+    reach,
+    height: (axe ? 0.86 - 0.095 * offset : 0.74 - 0.136 * offset) * scale,
+    span: reach - (direction.y > 0 ? 0.46 : 0.78) * scale,
+  };
+};
+
+// Pitch the rig around the point of contact so that the edge or fist
+// follows the guard across the step while the supporting foot stays planted.
+const aimAcrossStep = (art: Group, { axis, reach, height, span }: StrikeSlope) => {
   const pitch = Math.atan2(-art.position.y, span);
   const sin = Math.sin(pitch),
     shift = 1 - Math.cos(pitch);
