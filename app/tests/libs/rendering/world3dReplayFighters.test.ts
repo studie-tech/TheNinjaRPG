@@ -6582,6 +6582,8 @@ it.each([
   ["dagger", "isonade", 80, "male"],
   ["dagger", "sandstalker", 81, "female"],
   ["dagger", "sandstalker", 83, "male"],
+  ["paired-daggers", "titanboa", 71, "female"],
+  ["paired-daggers", "uramaru", 71, "male"],
   ["hachiwara", "titanboa", 80, "female"],
   ["hachiwara", "titanboa", 72, "male"],
   ["hachiwara", "isonade", 79, "female"],
