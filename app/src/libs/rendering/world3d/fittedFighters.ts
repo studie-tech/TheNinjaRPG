@@ -49,7 +49,17 @@ type CreatureCut = GuardSpacing & {
   // A low draw can leave the other hand armed across the return path.
   counter?: GuardSpacing & { blockedBy?: readonly string[] };
   carriedCounter?: Partial<
-    Record<"bow" | "hook" | "horns" | "helmet-horned" | "hood-horned", GuardSpacing>
+    Record<
+      | "bow"
+      | "hook"
+      | "horns"
+      | "helmet-horned"
+      | "hood-horned"
+      | "crown"
+      | "tail"
+      | "mirror",
+      GuardSpacing
+    >
   >;
   blockedByMirror?: boolean;
   blockedByHelmet?: boolean;
@@ -1205,6 +1215,7 @@ export const fittedCreatureCounter = (
 const carriedCounter = (cut: CreatureCut, guard?: SpriteAppearance) => {
   const options = cut.carriedCounter;
   if (!options || !guard) return;
+  if (options.mirror && needsMirrorClearance(cut, guard)) return options.mirror;
   if (options.hook && isHookCarrier(guard)) return options.hook;
   if (
     options.bow &&
@@ -1212,6 +1223,9 @@ const carriedCounter = (cut: CreatureCut, guard?: SpriteAppearance) => {
   )
     return options.bow;
   const head = guard.layers.find(({ slot }) => slot === "HEAD")?.profile;
+  if (options.tail && guard.layers.some(({ profile }) => profile === foxTailShorts))
+    return options.tail;
+  if (head === "crown") return options.crown;
   if (head === "helmet-horned" || head === "hood-horned")
     return options[head] ?? options.horns;
 };
@@ -1314,7 +1328,7 @@ const clearsDownwardCut = ({ body, layers }: SpriteAppearance, blade: PrimaryBla
     (body === "male" && blade === "saber");
   const legs = layers.find(({ slot }) => slot === "LEGS");
   const loosePanel =
-    ((paired || (body === "male" && blade === "katana")) &&
+    ((paired || longBlade) &&
       (legs?.profile === "pants" || legs?.profile === "legarmour")) ||
     (shortGuard && legs?.profile === "pants");
   // The belt knife catches the folded panel as the hip turns.
@@ -1348,7 +1362,7 @@ const clearsDownwardCut = ({ body, layers }: SpriteAppearance, blade: PrimaryBla
     (blade === "dagger" || blade === "paired-daggers") &&
     layers.some(
       ({ profile }) =>
-        profile === foxTailShorts ||
+        (profile === foxTailShorts && (body !== "female" || blade !== "dagger")) ||
         (!shortGuard && profile === "hairstyle-8ce97878bc"),
     )
   )
@@ -1373,6 +1387,7 @@ const clearsDownwardCut = ({ body, layers }: SpriteAppearance, blade: PrimaryBla
     !layers.some(({ slot, profile }) => slot === "HAND_2" && profile === "katana") ||
     !layers.some(({ profile }) => profile === "hair-long") ||
     layers.some(({ profile }) => profile === "wide-hat") ||
+    (blade === "sword" && head === "crown") ||
     (blade === "fan" && layers.some(({ profile }) => profile === "hood-horned"))
   );
 };
