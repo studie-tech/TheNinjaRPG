@@ -23,6 +23,7 @@ import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover
 import { TooltipProvider } from "@/components/ui/tooltip";
 import type { ConversationComment } from "@/drizzle/schema";
 import { useBlacklistCacheUpdate } from "@/hooks/useBlacklistCacheUpdate";
+import { useStaffRole } from "@/hooks/useStaffRole";
 import AvatarImage from "@/layout/Avatar";
 import { type ChallengeFrom, ChallengePanel } from "@/layout/ChallengePlayer";
 import Confirm from "@/layout/Confirm";
@@ -56,8 +57,8 @@ export function CompactComment(props: CompactCommentProps) {
   const { data: userData } = useUserDataSelector((u) => ({
     userId: u.userId,
     username: u.username,
-    role: u.role,
   }));
+  const staffRole = useStaffRole() ?? "USER";
   const [emojiOpen, setEmojiOpen] = useState(false);
   const { user, comment } = props;
   const isAuthor = !!userData && userData.userId === user.userId;
@@ -204,7 +205,7 @@ export function CompactComment(props: CompactCommentProps) {
               <SquarePen />
             </ActionButton>
           )}
-          {userData && (isAuthor || canSeeSecretData(userData.role)) && (
+          {userData && (isAuthor || canSeeSecretData(staffRole)) && (
             <ModerationSummary
               userId={user.userId}
               username={user.username}
@@ -228,7 +229,10 @@ export function CompactComment(props: CompactCommentProps) {
             />
           )}
           {userData &&
-            canDeleteComment(userData, user.userId) &&
+            canDeleteComment(
+              { userId: userData.userId, role: staffRole },
+              user.userId,
+            ) &&
             props.deleteComment && (
               <Confirm
                 id={`delete-comment-${comment.id}`}

@@ -33,7 +33,7 @@ import { PlayerDraftNotice } from "@/layout/PlayerDraftNotice";
 import RichInput from "@/layout/RichInput";
 import UserSearchSelect from "@/layout/UserSearchSelect";
 import { showMutationToast } from "@/libs/toast";
-import { canPostAsAi } from "@/utils/permissions";
+import { canPostAsAi, getContentRole } from "@/utils/permissions";
 import { useUserPicker } from "@/utils/search";
 import { forumTitleText } from "@/utils/string";
 import { useUserDataSelector } from "@/utils/UserContext";
@@ -276,7 +276,7 @@ export const ForumComposer = ({
   const fieldPrefix = useId();
   const { data: user } = useUserDataSelector((u) => ({
     userId: u.userId,
-    role: u.role,
+    role: getContentRole(u),
   }));
   const form = useForm<Draft>({
     defaultValues: { content: "", title: "", kind: defaultKind, tags: "", image: "" },

@@ -8,7 +8,7 @@ import Image from "@/layout/Image";
 import Link from "@/layout/Link";
 import { prepareGuideHtml } from "@/libs/guide/html";
 import { parseHtml } from "@/utils/parse";
-import { canChangeContent } from "@/utils/permissions";
+import { canChangeContent, getContentRole } from "@/utils/permissions";
 import { useUserDataSelector } from "@/utils/UserContext";
 
 interface NeighborGuide {
@@ -34,7 +34,7 @@ export const GuideArticleView: React.FC<GuideArticleViewProps> = ({
   related,
   catalog,
 }) => {
-  const { data: userData } = useUserDataSelector((u) => ({ role: u.role }));
+  const { data: userData } = useUserDataSelector((u) => ({ role: getContentRole(u) }));
   const isStaff = Boolean(userData && canChangeContent(userData.role));
   const { html, headings } = prepareGuideHtml(article.content);
   const categoryLabel = GUIDE_CATEGORY_LABELS[article.category as GuideCategory];

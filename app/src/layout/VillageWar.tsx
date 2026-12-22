@@ -56,7 +56,7 @@ import { showMutationToast } from "@/libs/toast";
 import { canJoinWar, isOfferForWarCard } from "@/libs/war";
 import type { UserWithRelations } from "@/routers/profile";
 import type { FetchActiveWarsReturnType } from "@/server/api/routers/war";
-import { canAdministrateWars } from "@/utils/permissions";
+import { canAdministrateWars, getContentRole } from "@/utils/permissions";
 import { capitalizeFirstLetter } from "@/utils/string";
 import type { ArrayElement } from "@/utils/typeutils";
 import {
@@ -370,7 +370,7 @@ export const VillageWar: React.FC<{
               )}
             </Button>
           )}
-          {canAdministrateWars(user.role) && war.status === "ACTIVE" && (
+          {canAdministrateWars(getContentRole(user)) && war.status === "ACTIVE" && (
             <Button
               variant="destructive"
               size="icon"

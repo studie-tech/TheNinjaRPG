@@ -5,6 +5,7 @@ import {
   BarChart3,
   Dices,
   Droplets,
+  Eye,
   GraduationCap,
   Heart,
   LayoutTemplate,
@@ -72,6 +73,7 @@ import { SwapVillage } from "@/layout/profileEdit/SwapVillage";
 import { TavernColors } from "@/layout/profileEdit/TavernColors";
 import { useCookieSetting } from "@/layout/profileEdit/useCookieSetting";
 import { CurrentSageMode } from "@/layout/SageMode";
+import { StaffPlayerViewSwitch } from "@/layout/StaffPlayerViewSwitch";
 import { Titles } from "@/layout/Titles";
 import { TutorialSettings } from "@/layout/TutorialSettings";
 import UserBlacklistControl from "@/layout/UserBlacklistControl";
@@ -79,7 +81,12 @@ import { hasDiamondBloodlineSwaps } from "@/libs/bloodline";
 import { getRedistributableStatTotal } from "@/libs/profile";
 import { getBloodlineElements } from "@/libs/userElements";
 import { round } from "@/utils/math";
-import { canSwapVillage, isStaffMember, isStaffRole } from "@/utils/permissions";
+import {
+  canSwapVillage,
+  getContentRole,
+  isStaffMember,
+  isStaffRole,
+} from "@/utils/permissions";
 import { useRequiredUserData } from "@/utils/UserContext";
 
 /**
@@ -250,7 +257,7 @@ export function ProfileEdit() {
           icon: RotateCcw,
           content: <ResetBloodright />,
         },
-        ...(canSwapVillage(userData.role)
+        ...(canSwapVillage(getContentRole(userData))
           ? [
               {
                 id: "village",
@@ -428,9 +435,19 @@ export function ProfileEdit() {
           {
             id: "staff",
             title: "Staff tools",
-            description: "Management commands for your staff role",
+            description: "Player view and management commands",
             icon: Shield,
             settings: [
+              {
+                id: "player-view",
+                title: "Play as a regular player",
+                description: userData.playsAsPlayer
+                  ? "On: you see the game as a player does"
+                  : "Off: you see staff controls and unreleased content",
+                keywords: "staff view unreleased hidden content controls",
+                icon: Eye,
+                content: <StaffPlayerViewSwitch />,
+              },
               {
                 id: "management",
                 title: "Management commands",

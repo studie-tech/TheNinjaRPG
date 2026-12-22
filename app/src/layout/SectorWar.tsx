@@ -17,7 +17,7 @@ import { showMutationToast } from "@/libs/toast";
 import { isFactionVillage } from "@/libs/war";
 import type { UserWithRelations } from "@/routers/profile";
 import type { FetchActiveWarsReturnType } from "@/server/api/routers/war";
-import { canAdministrateWars } from "@/utils/permissions";
+import { canAdministrateWars, getContentRole } from "@/utils/permissions";
 
 /**
  * Sector War Component
@@ -66,7 +66,7 @@ export const SectorWar: React.FC<{
       <div className="flex flex-col gap-4">
         <div className="flex flex-col items-center gap-2">
           <div className="flex w-full justify-end">
-            {canAdministrateWars(user.role) && (
+            {canAdministrateWars(getContentRole(user)) && (
               <Button
                 variant="destructive"
                 size="icon"

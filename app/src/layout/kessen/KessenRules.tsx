@@ -61,7 +61,7 @@ import {
   ROW_LABELS,
 } from "@/libs/kessen/text";
 import { cn } from "@/libs/shadui";
-import { canChangeContent } from "@/utils/permissions";
+import { canChangeContent, getContentRole } from "@/utils/permissions";
 import { useUserDataSelector } from "@/utils/UserContext";
 import type {
   KessenCatalog,
@@ -77,7 +77,9 @@ import type {
  * Everything is read from the shipped code data and the live card catalog.
  */
 export function KessenRules({ tabs, onPlay }: { tabs: ReactNode; onPlay: () => void }) {
-  const { data: userData } = useUserDataSelector((profile) => ({ role: profile.role }));
+  const { data: userData } = useUserDataSelector((profile) => ({
+    role: getContentRole(profile),
+  }));
   const isStaff = !!userData && canChangeContent(userData.role);
   const catalog = useKessenCatalog();
   const sections = isStaff ? [...PLAYER_SECTIONS, ...STAFF_SECTIONS] : PLAYER_SECTIONS;

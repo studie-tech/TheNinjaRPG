@@ -15,7 +15,7 @@ import Image from "@/layout/Image";
 import Modal from "@/layout/Modal";
 import { showRetryableErrorToast } from "@/libs/retryableToast";
 import { showMutationToast } from "@/libs/toast";
-import { canModifyUserBadges } from "@/utils/permissions";
+import { canModifyUserBadges, getContentRole } from "@/utils/permissions";
 import { useUserDataSelector } from "@/utils/UserContext";
 
 // Keep statistics code and its query off the initial public-profile load.
@@ -55,7 +55,9 @@ export const BadgesTab: React.FC<BadgesTabProps> = ({
   username,
   currentBadges,
 }) => {
-  const { data: currentUser } = useUserDataSelector((u) => ({ role: u.role }));
+  const { data: currentUser } = useUserDataSelector((u) => ({
+    role: getContentRole(u),
+  }));
   const canModify = currentUser && canModifyUserBadges(currentUser.role);
   const [statisticsBadge, setStatisticsBadge] = useState<Pick<
     Badge,

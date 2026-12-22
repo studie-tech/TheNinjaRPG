@@ -42,7 +42,7 @@ import { ShopItemPreview } from "@/layout/ShopItemPreview";
 import UserSearchSelect from "@/layout/UserSearchSelect";
 import { StoreCheckout } from "@/screens/points/StoreCheckout";
 import { getStoreBundleMinimumPriceCents } from "@/utils/paypal";
-import { canManageStore } from "@/utils/permissions";
+import { canManageStore, getContentRole } from "@/utils/permissions";
 import { useUserPicker } from "@/utils/search";
 import { useRequiredUserData } from "@/utils/UserContext";
 import { type StoreBundleInput, storeBundleSchemaForItems } from "@/validators/points";
@@ -50,7 +50,7 @@ import { type StoreBundleInput, storeBundleSchemaForItems } from "@/validators/p
 /** Show per-recipient availability and staff editing through the shared validated bundle catalog. */
 export function StoreBundles() {
   const { data: user } = useRequiredUserData();
-  const canManage = canManageStore(user?.role);
+  const canManage = canManageStore(user ? getContentRole(user) : undefined);
   const query = api.paypal.getStoreBundles.useQuery({ includeInactive: canManage });
   const [selected, setSelected] = useState<string>();
   const [isGift, setIsGift] = useState(false);

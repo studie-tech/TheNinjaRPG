@@ -47,6 +47,7 @@ import { collapseRewards } from "@/libs/rewards";
 import { cn } from "@/libs/shadui";
 import { isTutorialTeachingTravel } from "@/libs/tutorialSteps";
 import { parseHtml } from "@/utils/parse";
+import { getContentRole } from "@/utils/permissions";
 import { getCollectDeadline, hasEndDatePassed } from "@/utils/time";
 import { useRequiredUserDataSelector, useUserDataSelector } from "@/utils/UserContext";
 import type {
@@ -90,7 +91,7 @@ export const Objective: React.FC<ObjectiveProps> = (props) => {
   const onTravel = useContext(ObjectiveTravelContext);
   const setConfirmedTravelHref = useSetAtom(confirmedTravelHrefAtom);
   const { data: userData, timeDiff } = useRequiredUserDataSelector((u) => ({
-    role: u.role,
+    role: getContentRole(u),
     status: u.status,
     minigameRunId: u.minigameRunId,
     minigameProtectionUntil: u.minigameProtectionUntil,

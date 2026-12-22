@@ -778,5 +778,5 @@ export const findUserDataForGetBoostTemplate = (
 ) =>
   client.query.userData.findFirst({
     where: eq(userData.userId, ctx.userId),
-    columns: { villageId: true, role: true },
+    columns: { villageId: true, role: true, playsAsPlayer: true },
   });

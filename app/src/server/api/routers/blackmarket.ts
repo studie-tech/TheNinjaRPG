@@ -59,7 +59,11 @@ import {
   updateUserDataForCreateOffer,
   updateUserDataForRerollElement,
 } from "@/queries/blackmarket";
-import { fetchUser, fetchViewerRole, findUserWithBloodline } from "@/queries/profile";
+import {
+  fetchContentViewerRole,
+  fetchUser,
+  findUserWithBloodline,
+} from "@/queries/profile";
 import { createTRPCRouter, errorResponse, protectedProcedure } from "@/server/api/trpc";
 import type { DrizzleClient } from "@/server/db";
 import { claimUserSnapshot } from "@/server/utils/concurrency";
@@ -126,7 +130,7 @@ export const blackMarketRouter = createTRPCRouter({
       // Only name filters depend on the viewer's role before pagination.
       const [viewerRole, offers] = await Promise.all([
         isPriceHistory && !input.anonymous
-          ? fetchViewerRole(ctx.drizzle, ctx.userId)
+          ? fetchContentViewerRole(ctx.drizzle, ctx.userId)
           : undefined,
         isPriceHistory && (creator || buyer) ? undefined : selectOffers(input),
       ]);

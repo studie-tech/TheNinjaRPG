@@ -15,7 +15,7 @@ import Modal from "@/layout/Modal";
 import Table from "@/layout/Table";
 import { showUserRank } from "@/libs/profile";
 import { showMutationToast } from "@/libs/toast";
-import { canEditClans } from "@/utils/permissions";
+import { canEditClans, getContentRole } from "@/utils/permissions";
 import { useRequiredUserDataSelector } from "@/utils/UserContext";
 import { checkAssassin, checkCoLeader } from "@/validators/clan";
 
@@ -32,7 +32,10 @@ export const ClanMembers: React.FC<ClanMembersProps> = (props) => {
     data: userData,
     updateUser,
     prepareUserUpdate,
-  } = useRequiredUserDataSelector((u) => ({ isOutlaw: u.isOutlaw, role: u.role }));
+  } = useRequiredUserDataSelector((u) => ({
+    isOutlaw: u.isOutlaw,
+    role: getContentRole(u),
+  }));
   const groupLabel = userData?.isOutlaw ? "faction" : "clan";
 
   // State

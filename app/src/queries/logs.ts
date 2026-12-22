@@ -19,7 +19,12 @@ import {
 } from "@/drizzle/schema";
 import type { DrizzleClient } from "@/server/db";
 import { ACTION_LOG_ACTOR_CHARACTERS, REDACTED_ACTOR } from "@/utils/actionLog";
-import { canChangeContent, canSeeSecretData, isStaffRole } from "@/utils/permissions";
+import {
+  canChangeContent,
+  canSeeSecretData,
+  getContentRole,
+  isStaffRole,
+} from "@/utils/permissions";
 
 /** Build the `userData` lookup for `getContentChanges`, using predicates on `username`. */
 export const findUserDataForGetContentChanges = (
@@ -60,7 +65,7 @@ export const listActionLogForGetContentChanges = (
           ? bloodline
           : undefined;
   const releasedIds =
-    definition && (!user || !canChangeContent(user.role))
+    definition && (!user || !canChangeContent(getContentRole(user)))
       ? client
           .select({ id: definition.id })
           .from(definition)

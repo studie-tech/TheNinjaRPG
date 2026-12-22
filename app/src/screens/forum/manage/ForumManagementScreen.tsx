@@ -36,6 +36,7 @@ import { ForumAnalytics } from "@/layout/ForumAnalytics";
 import { ForumTopicTools } from "@/layout/ForumModeration";
 import Link from "@/layout/Link";
 import Loader from "@/layout/Loader";
+import { StaffPlayerViewNotice } from "@/layout/StaffPlayerViewNotice";
 import UserSearchSelect from "@/layout/UserSearchSelect";
 import { showMutationToast } from "@/libs/toast";
 import { parseHtml } from "@/utils/parse";
@@ -95,7 +96,10 @@ export function ForumManagementScreen() {
           )}
         </p>
       ) : !data.data ? (
-        <p>You do not have permission to manage this forum.</p>
+        <>
+          <StaffPlayerViewNotice hidden="forum tools are" />
+          <p>You do not have permission to manage this forum.</p>
+        </>
       ) : (
         <>
           {/* Game sidebars constrain the workspace independently of the viewport. */}

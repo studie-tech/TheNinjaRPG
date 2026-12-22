@@ -20,6 +20,7 @@ import {
   canModifyEventGains,
   canSubmitNotification,
   canUseMonitoringTests,
+  getContentRole,
 } from "@/utils/permissions";
 import { useRecipientPicker } from "@/utils/search";
 import { DAY_S, secondsPassed } from "@/utils/time";
@@ -84,7 +85,7 @@ const EventGainMultiplierPanel: React.FC<{
     timeDiff,
     prepareUserUpdate,
     updateUser,
-  } = useRequiredUserDataSelector((u) => ({ role: u.role }));
+  } = useRequiredUserDataSelector((u) => ({ role: getContentRole(u) }));
   const { data: settingData } = api.misc.getSetting.useQuery(
     { name: setting },
     { enabled: !!userData },
@@ -170,7 +171,9 @@ const TestErrorMonitoring: React.FC = () => {
   const [shouldThrow, setShouldThrow] = useState(false);
 
   // Query data
-  const { data: userData } = useRequiredUserDataSelector((u) => ({ role: u.role }));
+  const { data: userData } = useRequiredUserDataSelector((u) => ({
+    role: getContentRole(u),
+  }));
 
   // Trpc error trigger
   const trpcErrorMutation = api.staff.throwError.useMutation();
@@ -231,7 +234,7 @@ const NotificationSystem: React.FC = () => {
     rank: u.rank,
     level: u.level,
     federalStatus: u.federalStatus,
-    role: u.role,
+    role: getContentRole(u),
     isOutlaw: u.isOutlaw,
   }));
 

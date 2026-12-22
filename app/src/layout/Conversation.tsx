@@ -28,6 +28,7 @@ import {
 import { useNativeShell } from "@/hooks/useNativeShell";
 import { usePageActive } from "@/hooks/usePageActive";
 import { usePlayerDraft } from "@/hooks/usePlayerDraft";
+import { useStaffRole } from "@/hooks/useStaffRole";
 import { useTypingIndicators } from "@/hooks/useTypingIndicators";
 import { AiSenderSelect } from "@/layout/AiSenderSelect";
 import ContentBox from "@/layout/ContentBox";
@@ -426,8 +427,9 @@ export const useConversation = (props: ConversationLogicProps) => {
   } = commentForm;
 
   // User search for sender selection (AI posting)
+  const staffRole = useStaffRole();
   const { methods: userSearchMethods, user: senderUser } = useUserPicker();
-  const canPostAsAI = userData && canPostAsAi(userData.role);
+  const canPostAsAI = canPostAsAi(staffRole ?? "USER");
 
   // Current quote ID
   const quoteIds = useWatch({

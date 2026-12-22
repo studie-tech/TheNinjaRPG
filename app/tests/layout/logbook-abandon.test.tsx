@@ -32,9 +32,10 @@ const renderEntry = (
   role: UserRole = "USER",
   props: Partial<EntryProps> = {},
   startedAt: Date | null = new Date(0),
+  playsAsPlayer = false,
 ) => {
   mockUserContextValue({
-    data: { userId: "viewer", role, status: "AWAKE", dailyMissions: 0 },
+    data: { userId: "viewer", role, playsAsPlayer, status: "AWAKE", dailyMissions: 0 },
     prepareUserUpdate: () => 1,
     updateUser: vi.fn(),
   } as never);
@@ -144,9 +145,14 @@ describe("logbook abandon control", () => {
     const view = renderEntry("anbu");
     expect(abandonButton()).toBeNull();
     view.unmount();
-    renderEntry("anbu", "CONTENT");
+    const staffView = renderEntry("anbu", "CONTENT");
     expect(abandonButton()).toBeTruthy();
     expect(lockedReason()).toBeNull();
+    staffView.unmount();
+    // Staff who play as a regular player finish it like everyone else.
+    renderEntry("anbu", "CONTENT", {}, new Date(0), true);
+    expect(abandonButton()).toBeNull();
+    expect(lockedReason()).toBeTruthy();
   });
 
   it("hides the control in the compact panel and without a recorded start", () => {

@@ -150,7 +150,7 @@ import {
 } from "@/libs/tutorial";
 import { isTutorialActive } from "@/libs/tutorialStatus";
 import { getAllyStatus, isAutoAttackTarget, mapAttackRelation } from "@/utils/alliance";
-import { isStaffRole } from "@/utils/permissions";
+import { getContentRole, isStaffRole } from "@/utils/permissions";
 import { sleep } from "@/utils/time";
 import {
   blockingPopupOpenAtom,
@@ -471,8 +471,9 @@ const SectorScene = (props: SectorProps & { centerEntry: SectorWindowEntry }) =>
   const skyRef = useRef(sky);
   // The render loop reads only an authorized local preview, or the tutorial's own sky;
   // gameplay keeps the server clock.
-  lightingPreviewRef.current = isStaffRole(userData?.role) ? lightingPreviewDate : null;
-  weatherPreviewRef.current = isStaffRole(userData?.role) ? weatherPreview : null;
+  const canPreviewSky = !!userData && isStaffRole(getContentRole(userData));
+  lightingPreviewRef.current = canPreviewSky ? lightingPreviewDate : null;
+  weatherPreviewRef.current = canPreviewSky ? weatherPreview : null;
   skyRef.current = sky;
   const { data } = api.travel.getSectorData.useQuery(
     { sector: sector },

@@ -59,7 +59,7 @@ import { recruiterLevelReward, showUserRank } from "@/libs/profile";
 import { cn } from "@/libs/shadui";
 import { showMutationToast } from "@/libs/toast";
 import { getVotingLink } from "@/libs/voting";
-import { canReviewLinkPromotions } from "@/utils/permissions";
+import { canReviewLinkPromotions, getContentRole } from "@/utils/permissions";
 import type { ArrayElement } from "@/utils/typeutils";
 import { useRequiredUserDataSelector } from "@/utils/UserContext";
 import {
@@ -377,7 +377,7 @@ const RecruitPromotionGuide: React.FC = () => {
   // State
   const { data: userData } = useRequiredUserDataSelector((u) => ({
     userId: u.userId,
-    role: u.role,
+    role: getContentRole(u),
   }));
 
   // Form

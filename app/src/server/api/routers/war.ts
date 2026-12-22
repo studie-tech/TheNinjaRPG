@@ -165,6 +165,7 @@ import {
   canAdministrateWars,
   canModifyCombatSettings,
   canSeeSecretData,
+  getContentRole,
 } from "@/utils/permissions";
 import { capitalizeFirstLetter } from "@/utils/string";
 import { secondsFromNow } from "@/utils/time";
@@ -1818,10 +1819,14 @@ export const warRouter = createTRPCRouter({
         fetchUser(ctx.drizzle, ctx.userId),
         fetchElderVotes(ctx.drizzle, input.villageId),
       ]);
-      // Staff may inspect any village. Everyone else only ever sees their own, so
-      // a villageId the client cached before switching village re-reads the
-      // current one instead of failing the townhall page with an error toast.
-      if (canSeeSecretData(user.role) || user.villageId === input.villageId) {
+      // Staff may inspect any village, unless they play as a regular player. Everyone
+      // else only ever sees their own, so a villageId the client cached before switching
+      // village re-reads the current one instead of failing the townhall page with an
+      // error toast.
+      if (
+        canSeeSecretData(getContentRole(user)) ||
+        user.villageId === input.villageId
+      ) {
         return votes;
       }
       if (!user.villageId) return [];

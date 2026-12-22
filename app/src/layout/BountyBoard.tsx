@@ -51,7 +51,7 @@ import { useInfinitePagination } from "@/libs/pagination";
 import { showUserRank } from "@/libs/profile";
 import { showMutationToast } from "@/libs/toast";
 import type { UserWithRelations } from "@/routers/profile";
-import { canSeeHiddenBountyInfo } from "@/utils/permissions";
+import { canSeeHiddenBountyInfo, getContentRole } from "@/utils/permissions";
 import { useUserPicker } from "@/utils/search";
 import { capitalizeFirstLetter } from "@/utils/string";
 import { useRequiredUserInfo } from "@/utils/UserContext";
@@ -77,7 +77,7 @@ export default function BountyBoard({ userData }: BountyBoardProps) {
   const [addingMoneyTo, setAddingMoneyTo] = useState<string | null>(null);
   const [addMoneyAmount, setAddMoneyAmount] = useState<number>(0);
   const [lastElement, setLastElement] = useState<HTMLDivElement | null>(null);
-  const isStaff = canSeeHiddenBountyInfo(userData.role);
+  const isStaff = canSeeHiddenBountyInfo(getContentRole(userData));
 
   const form = useForm<
     z.input<typeof createBountySchema>,

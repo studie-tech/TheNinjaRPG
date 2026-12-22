@@ -69,7 +69,11 @@ import { nextSilver } from "@/libs/silverRoutes";
 import { showMutationToast } from "@/libs/toast";
 import type { UserWithRelations } from "@/routers/profile";
 import { round } from "@/utils/math";
-import { canSeeRyoTradeIdentities, isSiteOwnerAccount } from "@/utils/permissions";
+import {
+  canSeeRyoTradeIdentities,
+  getContentRole,
+  isSiteOwnerAccount,
+} from "@/utils/permissions";
 import { useUserPicker } from "@/utils/search";
 import type { ArrayElement } from "@/utils/typeutils";
 import { useRequiredUserData, useRequiredUserInfo } from "@/utils/UserContext";
@@ -330,7 +334,9 @@ const RyoShop: React.FC<{ userData: NonNullable<UserWithRelations> }> = ({
   const audience = showActive ? activeAudience : ledgerAudience;
   // Staff see names in every ledger view so they can spot farming.
   const showIdentities =
-    showActive || audience === "All" || canSeeRyoTradeIdentities(userData.role);
+    showActive ||
+    audience === "All" ||
+    canSeeRyoTradeIdentities(getContentRole(userData));
   const showNamedLedger = !showActive && showIdentities;
   const market = api.blackmarket.publicMarket.useQuery(undefined, { staleTime: 60000 });
 

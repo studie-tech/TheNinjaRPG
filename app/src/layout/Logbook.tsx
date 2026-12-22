@@ -705,7 +705,7 @@ export const LogbookEntry: React.FC<LogbookEntryProps> = (props) => {
   const isAbandonDialogOpen = abandonDialogIdentity === abandonIdentity;
   const abandonBlocked = questAbandonBlockedMessage(
     quest.questType,
-    userData?.role ?? "USER",
+    userData ? getContentRole(userData) : "USER",
   );
 
   const abandonCurrentQuest = async () => {

@@ -25,8 +25,8 @@ import {
   AUCTION_LISTING_TYPES,
   auctionHouseLevelMessage,
   RYO_CAP,
-  type UserRole,
 } from "@/drizzle/constants";
+import type { UserData } from "@/drizzle/schema";
 import {
   type actionLog,
   auctionBid,
@@ -79,6 +79,7 @@ import { retryOnDeadlock } from "@/server/utils/mysqlErrors";
 import { offsetPage } from "@/server/utils/pagination";
 import { deferPushToUsers } from "@/server/utils/push/defer";
 import { auctionOutbid, tradeUpdate } from "@/server/utils/push/messages";
+import { getContentRole } from "@/utils/permissions";
 import type { QueryCondition } from "@/utils/typeutils";
 import { createAuctionListingSchema } from "@/validators/auction";
 import { userDeltaResponseSchema } from "@/validators/userCache";
@@ -187,11 +188,16 @@ export const auctionRouter = createTRPCRouter({
       }
 
       if (applyUserListingPrivacy) {
-        // Role/level read via join (no extra round-trip). Non-USER roles bypass both filters.
+        // Role/level read via join (no extra round-trip). Staff bypass both filters unless
+        // they play as a regular player (`getContentRole`).
+        const seesEveryListing = and(
+          ne(listingCallerUser.role, "USER"),
+          eq(listingCallerUser.playsAsPlayer, false),
+        );
         // Direct: only parties. Auctions: level band or own listing.
         whereConditions.push(
           or(
-            ne(listingCallerUser.role, "USER"),
+            seesEveryListing,
             ne(auctionListing.listingType, "DIRECT"),
             eq(auctionListing.sellerId, ctx.userId),
             eq(auctionListing.targetUserId, ctx.userId),
@@ -199,7 +205,7 @@ export const auctionRouter = createTRPCRouter({
         );
         whereConditions.push(
           or(
-            ne(listingCallerUser.role, "USER"),
+            seesEveryListing,
             ne(auctionListing.listingType, "AUCTION"),
             eq(auctionListing.sellerId, ctx.userId),
             and(
@@ -1061,7 +1067,8 @@ export const mergeDeliveredItems = async (
 /**
  * Whether a listing's details and bids are visible to the viewer, matching the privacy
  * `getAuctionListings` applies: its seller, target and bidders always see it; other players
- * see only auctions whose bidder level band includes them; staff roles see every listing.
+ * see only auctions whose bidder level band includes them; staff see every listing unless
+ * they play as a regular player.
  */
 const canViewAuctionListing = (
   listing: {
@@ -1072,7 +1079,7 @@ const canViewAuctionListing = (
     bidderMaxLevel: number;
     bids: { bidderId: string }[];
   },
-  viewer: { role: UserRole; level: number } | undefined,
+  viewer: Pick<UserData, "role" | "playsAsPlayer" | "level"> | undefined,
   userId: string,
 ) => {
   if (
@@ -1082,7 +1089,7 @@ const canViewAuctionListing = (
   )
     return true;
   if (!viewer) return false;
-  if (viewer.role !== "USER") return true;
+  if (getContentRole(viewer) !== "USER") return true;
   return (
     listing.listingType === "AUCTION" &&
     viewer.level >= listing.bidderMinLevel &&

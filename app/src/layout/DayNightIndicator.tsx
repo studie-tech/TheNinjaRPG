@@ -15,7 +15,7 @@ import { useDayNightCycle } from "@/hooks/day-night-cycle";
 import Countdown from "@/layout/Countdown";
 import { getWorldCyclePosition, getWorldCycleState } from "@/libs/dayNight";
 import type { WorldWeather } from "@/libs/rendering/worldWeather";
-import { isStaffRole } from "@/utils/permissions";
+import { getContentRole, isStaffRole } from "@/utils/permissions";
 import { useUserDataSelector } from "@/utils/UserContext";
 
 type DayNightIndicatorProps = {
@@ -35,7 +35,7 @@ export const DayNightIndicator = memo(function DayNightIndicator({
   onPreviewWeatherChange,
 }: DayNightIndicatorProps) {
   const { data: userData, timeDiff } = useUserDataSelector((user) => ({
-    role: user.role,
+    role: getContentRole(user),
   }));
   const [isOpen, setOpen] = useState(false);
   const sliderId = useId();

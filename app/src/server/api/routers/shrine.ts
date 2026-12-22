@@ -118,7 +118,7 @@ import { ensureVillageDutyShift } from "@/server/utils/villageDuty";
 // Pusher instance
 import { findRelationship } from "@/utils/alliance";
 import { isKage } from "@/utils/kage";
-import { canSeeSecretData } from "@/utils/permissions";
+import { canSeeSecretData, getContentRole } from "@/utils/permissions";
 import { secondsFromDate } from "@/utils/time";
 import { boostTemplateSchema } from "@/validators/shrine";
 import { sectorIdSchema } from "@/validators/travel";
@@ -545,7 +545,10 @@ export const shrineRouter = createTRPCRouter({
         throw serverError("NOT_FOUND", "Village not found");
       }
 
-      if (user.villageId !== input.villageId && !canSeeSecretData(user.role)) {
+      if (
+        user.villageId !== input.villageId &&
+        !canSeeSecretData(getContentRole(user))
+      ) {
         throw serverError(
           "FORBIDDEN",
           "You can only view boost templates for your own village",
