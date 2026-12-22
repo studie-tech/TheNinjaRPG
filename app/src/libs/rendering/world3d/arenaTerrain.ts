@@ -3,7 +3,7 @@ import { createNoise2D } from "simplex-noise";
 import { Group, Vector3 } from "three";
 import type { CombatBiome } from "@/drizzle/constants";
 import { HEX_ASPECT_RATIO } from "@/drizzle/constants";
-import { createHexGrid } from "@/libs/hexgrid";
+import { createHexGrid, type TerrainHex } from "@/libs/hexgrid";
 import {
   fieldObstacleDescription,
   getProceduralTerrain,
@@ -15,6 +15,7 @@ import { terrainFrost } from "@/libs/rendering/terrainData";
 import {
   applyTerrainField,
   createTerrainField,
+  type TerrainCell,
 } from "@/libs/rendering/terrainElevation";
 import { createArenaScenery } from "@/libs/rendering/world3d/arenaScenery";
 import {
@@ -61,11 +62,11 @@ export const prepareWorldArenaTerrain = (options: {
     noise = createNoise2D(random),
     detail = createNoise2D(random);
   const scenery: WorldSpriteDescription[] = [];
-  const field = { half: options.half, ponds: [...options.ponds], obstacles: [] };
+  const cells = new Map<TerrainHex, TerrainCell>();
   for (const tile of grid) {
     const at = simulationPoint(tile);
     tile.level = arenaFieldLevel(
-      field,
+      options,
       biome,
       noise(at.x * 0.04, at.y * 0.04) / 2 + 0.5,
       at,
@@ -75,23 +76,13 @@ export const prepareWorldArenaTerrain = (options: {
     const inside = Math.max(Math.abs(at.x), Math.abs(at.y)) < options.half + 1;
     const prop = proceduralDecoration(random, tile.spec.key, tile, inside).description;
     if (prop && (!prop.small || random() < 0.4)) scenery.push(prop);
+    cells.set(tile, {
+      isWater: tile.spec.isWater,
+      frost: terrainFrost(tile.spec.key),
+      flat: inside,
+      relief: tile.level * 2 - 1,
+    });
   }
-  const cells = new Map(
-    [...grid].map((tile) => {
-      const at = simulationPoint(tile),
-        spec = tile.spec;
-      if (!spec) throw new Error("The arena has no terrain material");
-      return [
-        tile,
-        {
-          isWater: spec.isWater,
-          frost: terrainFrost(spec.key),
-          flat: Math.max(Math.abs(at.x), Math.abs(at.y)) < options.half + 1,
-          relief: tile.level * 2 - 1,
-        },
-      ] as const;
-    }),
-  );
   applyTerrainField(
     grid,
     createTerrainField(grid, cells),

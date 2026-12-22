@@ -20,10 +20,9 @@ export const TOWER_DEFENSE_UNIT = 1.5;
 
 /** Prepare equilateral hexes with a level fighting field and a raised, unplayable surrounding landscape. */
 export const prepareWorldTowerDefenseTerrain = (seed: string) => {
-  const field = prepareTowerDefenseField(seed, 39, { tiles: 18 }, "ground", {
+  const field = prepareTowerDefenseField(seed, 39, 18, "ground", {
     half: 16,
     ponds: [],
-    obstacles: [],
   });
   const middle = field.grid.getHex({ col: 19, row: 19 });
   if (!middle) throw new Error("Tower defense has no arena ground");
@@ -32,14 +31,13 @@ export const prepareWorldTowerDefenseTerrain = (seed: string) => {
     yUnit = (middle.width * HEX_ASPECT_RATIO * 2) / Math.sqrt(3),
     cells = new Map(
       [...field.grid].map((tile) => {
-        const look = field.looks.get(`${tile.col},${tile.row}`);
-        if (!look) throw new Error("Tower defense ground material is unavailable");
-        tile.spec = look.spec;
+        const { spec } = tile;
+        if (!spec) throw new Error("Tower defense ground material is unavailable");
         return [
           tile,
           {
-            isWater: look.spec.isWater,
-            frost: terrainFrost(look.spec.key),
+            isWater: spec.isWater,
+            frost: terrainFrost(spec.key),
             relief: tile.level * 2 - 1,
             flat:
               Math.abs(tile.x - middle.x) / middle.width < TD_SPAWN_RADIUS + 1.5 &&

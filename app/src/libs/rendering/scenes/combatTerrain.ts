@@ -34,12 +34,10 @@ export const prepareCombatField = (
     return tile;
   });
   const scenery: WorldSpriteDescription[] = [];
-  const looks = new Map<string, ReturnType<typeof getProceduralTerrain>>();
   for (const tile of grid) {
-    const look = getProceduralTerrain(tile, battle.background);
-    tile.asset = look.spec.key;
-    looks.set(`${tile.col},${tile.row}`, look);
-    const { cost, description } = proceduralDecoration(prng, look.spec.key, tile);
+    tile.spec = getProceduralTerrain(tile, battle.background).spec;
+    tile.asset = tile.spec.key;
+    const { cost, description } = proceduralDecoration(prng, tile.asset, tile);
     tile.cost = cost;
     if (
       !lightLayout &&
@@ -48,7 +46,7 @@ export const prepareCombatField = (
     )
       scenery.push(description);
   }
-  return { grid, looks, scenery: scenery.sort((a, b) => b.groundY - a.groundY) };
+  return { grid, scenery: scenery.sort((a, b) => b.groundY - a.groundY) };
 };
 
 export const isCombatTile = (
