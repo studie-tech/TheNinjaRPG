@@ -567,7 +567,6 @@ export const SkillsTab: React.FC<SkillsTabProps> = ({ userData }) => {
       onMutate: () => ({ user: prepareUserUpdate(), skills: prepareSkillUpdate() }),
       onSuccess: async (data, _variables, context) => {
         showMutationToast(data, { hideSuccess: true });
-        // Rejections reconcile changed prerequisites or ownership; the catalogue stays cached.
         await Promise.all([
           updateSkills(data, context.skills),
           updateUser(data, { revision: context.user }),

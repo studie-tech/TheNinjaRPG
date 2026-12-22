@@ -79,8 +79,19 @@ it("tells players when no skills match the filters", async () => {
   ).toBeTruthy();
 });
 
-it("names an active blocker on a later page and unlocks the choice after a staff edit", async () => {
-  vi.spyOn(Modal, "default").mockImplementation(({ children }) => <>{children}</>);
+it("reconciles restrictions on either skill after a staff edit or rejected purchase", async () => {
+  vi.spyOn(Modal, "default").mockImplementation(
+    ({ children, onAccept, proceed_label }) => (
+      <>
+        {children}
+        {onAccept && (
+          <button type="button" onClick={onAccept}>
+            {proceed_label}
+          </button>
+        )}
+      </>
+    ),
+  );
   const choice = {
     id: "dash",
     name: "Dash",
@@ -94,6 +105,7 @@ it("names an active blocker on a later page and unlocks the choice after a staff
     effects: [],
   };
   let blocked = true;
+  let choiceRestrictions: string[] = [];
   const trpcClient = fakeTrpcClient((path, input) => {
     const active = {
       ...choice,
@@ -105,7 +117,12 @@ it("names an active blocker on a later page and unlocks the choice after a staff
     if (path === "skillTree.getAll")
       return (input as { cursor?: number }).cursor === 1
         ? { data: [active], nextCursor: null }
-        : { data: [choice], nextCursor: 1 };
+        : {
+            data: [{ ...choice, restrictedSkillIds: choiceRestrictions }],
+            nextCursor: 1,
+          };
+    if (path === "skillTree.purchaseSkill")
+      return { success: false, message: "An active skill conflicts with this choice." };
     if (path === "skillTree.getUserSkills")
       return {
         skills: [{ skill: active, skillId: active.id, activated: true }],
@@ -138,8 +155,13 @@ it("names an active blocker on a later page and unlocks the choice after a staff
   fireEvent.click(view.getByRole("button", { name: "Back to folder" }));
   blocked = false;
   fireEvent.click(view.getByText("Refresh skills"));
+  fireEvent.click(await view.findByRole("button", { name: "Dash, Tier 1, Available" }));
+
+  // Another editor changes only the unowned choice, leaving the player's skills unchanged.
+  choiceRestrictions = ["guard"];
+  fireEvent.click(view.getByRole("button", { name: "Purchase for 1 SP" }));
   expect(
-    await view.findByRole("button", { name: "Dash, Tier 1, Available" }),
+    await view.findByRole("button", { name: "Dash, Tier 1, Restricted" }),
   ).toBeTruthy();
 });
 
