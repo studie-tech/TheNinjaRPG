@@ -590,8 +590,16 @@ describeWithDatabase("combat lobby mastery loadouts", () => {
         },
       };
       const broken = { ...gated, id: "broken-armor", durability: 0 };
-      // Ranked's item validator accepts these shop items, and forced loadouts equip them in ITEM_1.
-      expect(validateItemLoadout([gated.item, penalty.item]).check).toBe(true);
+      // Ranked's item validator ignores mastery gates and penalties (it only takes
+      // weapons and consumables), and forced loadouts equip items in ITEM_1.
+      expect(
+        validateItemLoadout(
+          [gated.item, penalty.item].map((entry) => ({
+            ...entry,
+            itemType: "WEAPON" as const,
+          })),
+        ).check,
+      ).toBe(true);
       manuallyAssignUserStats(raw, RANKED_PVP_STATS);
       raw.items = [gated, penalty, broken];
       const result = await preloadLobby(
