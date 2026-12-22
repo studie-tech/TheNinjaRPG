@@ -1357,6 +1357,44 @@ it("retains a single travel portrait through retries and replaces it with the mo
   expect(f.load).toHaveBeenCalledTimes(3);
 });
 
+it.each([true, false])(
+  "keeps a pickable map marker when all art fails and removes it on recovery (model %s)",
+  async (withModel) => {
+    const clock = vi.spyOn(performance, "now").mockReturnValue(1000);
+    const f = fixture();
+    if (!withModel) {
+      f.snapshot.users[0]!.spriteAppearance = undefined;
+      f.actors.sync(f.snapshot);
+    }
+    const error = new Error("Offline");
+    f.load.mockRejectedValueOnce(error);
+    const sprite = new Sprite();
+    const image = vi
+      .spyOn(billboards, "loadWorldBillboard")
+      .mockRejectedValueOnce(error)
+      .mockResolvedValue({ sprite, dispose: () => sprite.material.dispose() });
+    f.visible("near");
+    f.update(1000);
+    await settle();
+    const actor = f.actors.records.get("user:other")!;
+    const marker = actor.root.children.find((child) => child !== actor.proxy);
+    expect(marker?.visible).toBe(true);
+    expect(actor.root.visible).toBe(true);
+    const hit = f.actors.hit(actor.proxy);
+    expect(hit?.userId).toBe("other");
+    f.update(30999);
+    expect(image).toHaveBeenCalledTimes(1);
+    clock.mockReturnValue(31000);
+    f.update(31000);
+    expect(marker?.parent).toBe(actor.root);
+    await settle();
+    expect(marker?.parent).toBeNull();
+    expect((withModel ? actor.model?.root : sprite)?.parent).toBe(actor.root);
+    expect(f.actors.hit(actor.proxy)).toEqual(hit);
+    expect(actor.retry).toBeUndefined();
+  },
+);
+
 it("does not retry a successful portrait-only travel actor", async () => {
   const f = fixture();
   const sprite = new Sprite();

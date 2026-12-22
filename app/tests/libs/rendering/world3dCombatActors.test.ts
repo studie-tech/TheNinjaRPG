@@ -2731,8 +2731,13 @@ it("hands the visible boss directly to a third form when the middle rig is still
     middle,
   ];
   f.actors.sync(f.snapshot);
+  const old = f.actors.records.get("a")!;
+  expect(f.actors.hit(old.proxy)).toBeNull();
+  expect(f.actors.proxies()).not.toContain(f.actors.records.get("middle")!.proxy);
   f.actors.transform("middle", "a");
   f.update(100);
+  expect(f.actors.hit(old.proxy)).toBeNull();
+  expect(f.actors.hit(f.actors.records.get("middle")!.proxy)?.userId).toBe("middle");
   f.snapshot.battle.usersState[2] = { ...middle, leftBattle: true, curHealth: 0 };
   f.snapshot.battle.usersState.push(f.user("last"));
   f.actors.sync(f.snapshot);
@@ -2741,6 +2746,10 @@ it("hands the visible boss directly to a third form when the middle rig is still
   expect(f.actors.records.get("a")?.art.visible).toBe(true);
   expect(f.actors.records.has("middle")).toBe(false);
   expect(f.actors.records.get("last")?.art.visible).toBe(false);
+  const last = f.actors.records.get("last")!;
+  expect(f.actors.proxies()).toHaveLength(2);
+  expect(f.actors.hit(old.proxy)).toBeNull();
+  expect(f.actors.hit(last.proxy)?.userId).toBe("last");
   for (const gate of gates) gate.resolve();
   await f.actors.ready();
   f.update(4200);
@@ -2762,13 +2771,20 @@ it("waits for a replacement rig without replaying an arrival skipped while loadi
   f.snapshot.battle.usersState = [
     { ...first!, leftBattle: true, curHealth: 0 },
     foe!,
-    f.user("next"),
+    f.user("next", { isAi: true, battleFootprintRadius: 2 }),
   ];
   f.actors.sync(f.snapshot);
   f.actors.transform("next", "a");
   f.update(100, 0.1, true);
   expect(f.actors.records.get("a")?.art.visible).toBe(true);
   expect(f.actors.records.get("next")?.art.visible).toBe(false);
+  const previous = f.actors.records.get("a")!;
+  const incoming = f.actors.records.get("next")!;
+  expect(f.actors.hit(previous.proxy)).toBeNull();
+  expect(f.actors.proxies()).toContain(incoming.proxy);
+  const target = f.actors.hit(incoming.proxy);
+  expect(target?.userId).toBe("next");
+  expect(incoming.proxy.scale.y).toBe(7.5);
   f.update(150);
   gate.resolve();
   await f.actors.ready();
@@ -2776,6 +2792,8 @@ it("waits for a replacement rig without replaying an arrival skipped while loadi
   expect(f.actors.records.has("a")).toBe(false);
   const next = f.actors.records.get("next")!;
   expect(next.art.visible).toBe(true);
+  expect(f.actors.hit(next.proxy)).toEqual(target);
+  expect(next.proxy.scale.y).toBe(7.5);
   expect(next.arrival).toBeUndefined();
   expect(next.visual?.motion?.render).toHaveBeenLastCalledWith(
     "combat",

@@ -6,7 +6,9 @@ import {
   Matrix4,
   Mesh,
   MeshBasicMaterial,
+  MeshLambertMaterial,
   type Object3D,
+  OctahedronGeometry,
 } from "three";
 import {
   IMG_AVATAR_DEFAULT,
@@ -107,6 +109,8 @@ export const createWorldTravelActors = (options: {
   const contacts = createGroundContacts(container);
   const geometry = new BoxGeometry(0.65, 1.9, 0.65);
   const material = new MeshBasicMaterial({ visible: false });
+  let markerGeometry: OctahedronGeometry | undefined;
+  let markerMaterial: MeshLambertMaterial | undefined;
   let snapshot: (TravelActorsSnapshot & { thirdPerson?: boolean }) | undefined;
   let disposed = false;
   const cancelLoad = (record: Actor) => {
@@ -125,6 +129,8 @@ export const createWorldTravelActors = (options: {
       record.turn = createTravelTurn();
       record.steering = undefined;
     }
+    record.marker?.removeFromParent();
+    record.marker = undefined;
     record.fallback?.dispose();
     record.model = undefined;
     record.toes = undefined;
@@ -145,6 +151,8 @@ export const createWorldTravelActors = (options: {
     for (const record of records.values()) release(record);
     records.clear();
     contacts.dispose();
+    markerGeometry?.dispose();
+    markerMaterial?.dispose();
     geometry.dispose();
     material.dispose();
     container.removeFromParent();
@@ -164,7 +172,7 @@ export const createWorldTravelActors = (options: {
         fallback.dispose();
         return;
       }
-      record.fallback?.dispose();
+      clearVisual(record);
       record.fallback = fallback;
       record.root.add(fallback.sprite);
       options.invalidate();
@@ -258,7 +266,22 @@ export const createWorldTravelActors = (options: {
             reportRendererFailure(error, { surface: "travel", phase: "init" });
         }
       }
-      if (!signal.aborted) record.retry = scheduleActorRetry(options.invalidate);
+      if (signal.aborted) return;
+      record.retry = scheduleActorRetry(options.invalidate);
+      // A selectable actor still needs a visible location when both CDN requests fail.
+      if (!record.model && !record.fallback && !record.marker) {
+        markerGeometry ??= new OctahedronGeometry(0.32);
+        markerMaterial ??= new MeshLambertMaterial({
+          color: 0xffc75c,
+          emissive: 0x924400,
+          flatShading: true,
+        });
+        record.marker = new Mesh(markerGeometry, markerMaterial);
+        record.marker.scale.y = 1.8;
+        record.marker.position.y = 0.95;
+        record.root.add(record.marker);
+        options.invalidate();
+      }
     } finally {
       if (record.pending === pending) record.pending = undefined;
     }
@@ -929,6 +952,7 @@ type Actor = {
   toes?: (Object3D | undefined)[];
   occlusion?: ReturnType<typeof createCharacterOcclusion>;
   detail?: CharacterModelDetail;
+  marker?: Mesh;
   fallback?: Awaited<ReturnType<typeof loadWorldBillboard>>;
   moving: boolean;
   gait: number;

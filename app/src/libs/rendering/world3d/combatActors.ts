@@ -1475,7 +1475,7 @@ export const createWorldCombatActors = (options: {
         root.name = user.userId;
         root.userData.actorId = user.userId;
         root.position.copy(point(tile));
-        proxy.position.y = 1;
+        proxy.visible = false;
         art.scale.setScalar(CHARACTER_SCALE);
         ring.scale.setScalar(CHARACTER_SCALE);
         ring.rotation.x = -Math.PI / 2;
@@ -1576,7 +1576,11 @@ export const createWorldCombatActors = (options: {
         record.release = undefined;
       if (user.isSummon && (user.leftBattle || !stillInBattle(user)))
         summons.cancel(user.userId);
-      if (user.leftBattle) continue;
+      if (user.leftBattle) {
+        // Hover can run between snapshot reconciliation and pose sampling.
+        record.proxy.visible = false;
+        continue;
+      }
       const scale = CHARACTER_SCALE * combatFootprintScale(user);
       record.art.scale.setScalar(scale);
       record.ring.scale.setScalar(scale);
@@ -2507,9 +2511,13 @@ export const createWorldCombatActors = (options: {
           grave ? 0.55 : scale,
           grave ? 1 : scale,
         );
+        // The departing body is only a visual stand-in. Picks must use the
+        // active form's identity and footprint even while its rig is loading.
         record.proxy.visible =
-          ((!!visual && (art.visible || grave)) || record.missing) &&
-          (!record.arrival || record.arrival.startedAt !== undefined);
+          !held &&
+          (record.arrival && record.arrival.startedAt === undefined
+            ? !!records.get(record.arrival.fromId)?.visual
+            : (!!visual && (art.visible || grave)) || record.missing);
         let strikeTurn = 0;
         art.rotation.set(0, 0, 0);
         art.position.set(0, 0, 0);
