@@ -1288,9 +1288,12 @@ export const outsideCut = (
         ? { seconds: 82 / 120, distance: 1.17, lateral: 0.05 }
         : { seconds: 82 / 120, distance: 1.114, lateral: 0.035 };
   }
-  // The straight thrust skims the fringe as an unarmed guard dips.
-  if (grip === "dagger" && attacker.body === "female" && guard.body === "female")
-    return { seconds: 82 / 120, distance: 1.034, lateral: 0.025 };
+  // The taller fighter's thrust skims the fringe as the unarmed guard
+  // dips. Follow the guard's head through the cycle at the impact frame.
+  if (grip === "dagger" && guard.body === "female")
+    return attacker.body === "male"
+      ? { seconds: 82 / 120, distance: spacing.male.female.dagger, lateral: 0.015 }
+      : { seconds: 82 / 120, distance: 1.034, lateral: 0.025 };
 };
 
 // A short blade needs the taller attacker's hand path to reach below the
@@ -1954,6 +1957,9 @@ const shortHairBowLayers = new Set([...archeryLayers, "weapon-f08fab6aa1", "crow
 
 const mainBowLayers = new Set([
   ...maleArcheryLayers,
+  "head-elderly",
+  "hairstyle-d9e536d1a4",
+  "hairstyle-ebae4419ab",
   "leather",
   "beard-full",
   "beard-long",
@@ -1992,7 +1998,7 @@ export const canShootBow = (appearance: SpriteAppearance) => {
       if (profile === "armarmour" || (male && primary && profile === "gloves"))
         continue;
       if (!!mirror !== (slot === "HAND_2")) return false;
-      if (profile === "bow") {
+      if (profile === "bow" && (!primary || slot === "HAND_1")) {
         if (bow) return false;
         bow = slot;
       } else if (slot === "HAND_2" && spare === undefined) spare = profile;
@@ -2011,6 +2017,7 @@ export const canShootBow = (appearance: SpriteAppearance) => {
   if (spare === "dagger") return male || !kunai;
   if (spare === "hachiwara") return !kunai;
   if (spare === "whip") return male || (shortHair && !kunai);
+  if (spare === "bow" || spare === "sickle") return male && !kunai;
   if (spare === "fan") return male && kunai;
   if (spare === "katana" || spare === "spear") return male && (kunai || shortHair);
   return male && (spare === "sword" || spare === "axe");

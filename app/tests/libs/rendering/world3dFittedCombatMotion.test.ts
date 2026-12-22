@@ -1915,6 +1915,15 @@ it("reserves both hands for a matched draw and keeps the quiver clear", () => {
   });
   const helm = { slot: "HEAD", profile: "helmet-horned", color: "black" };
   const mirror = { slot: "ITEM_1", profile: "weapon-f08fab6aa1", color: "gold" };
+  for (const profile of ["bow", "sickle"]) {
+    const pair = mainBow(profile);
+    expect(canShootBow(pair)).toBe(true);
+    expect(canShootBow({ ...pair, layers: [...pair.layers].reverse() })).toBe(true);
+    expect(canShootBow(mainBow(profile, kunai))).toBe(false);
+    expect(canShootBow(mainBow(profile, secondary))).toBe(false);
+    expect(canShootBow(mainBow(profile, primary))).toBe(false);
+    expect(canShootBow({ ...pair, body: "female" })).toBe(false);
+  }
   expect(canShootBow(mainBow("katana", helm, kunai))).toBe(true);
   expect(canShootBow(mainBow("katana", helm))).toBe(false);
   expect(canShootBow(mainBow("armarmour", mirror))).toBe(true);

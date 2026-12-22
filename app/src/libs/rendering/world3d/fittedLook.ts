@@ -424,6 +424,11 @@ const loadFittedLook = async (
       choice?.profile === "hair-wavy" &&
       slots.includes("kitsune-armor") &&
       attachments?.some(({ profile }) => profile === "mask");
+    const quiverLocks =
+      hasBowDraw &&
+      (drape === "beardClearance" ||
+        choice?.profile === "hairstyle-d9e536d1a4" ||
+        choice?.profile === "hairstyle-ebae4419ab");
     const sweepCheeks =
       maskedWaves ||
       (combatHeight &&
@@ -501,9 +506,11 @@ const loadFittedLook = async (
                 ? "tucked"
                 : gatherLocks
                   ? "gathered"
-                  : sweepCheeks
-                    ? "cheekGuard"
-                    : tuck
+                  : quiverLocks
+                    ? "quiver"
+                    : sweepCheeks
+                      ? "cheekGuard"
+                      : tuck
             : drawn?.profile === "tide-trident" && style.profile === "tide-beard"
               ? "tideGuard"
               : undefined,
@@ -1283,6 +1290,13 @@ const loadFittedLook = async (
           socketItem.profile === "sickle"
         )
           item.mesh.position.z += 0.002;
+        if (
+          hasBowDraw &&
+          other === "bow" &&
+          socketItem.socket === "LeftStow" &&
+          socketItem.profile === "sickle"
+        )
+          item.mesh.position.z -= 0.006;
         // Clear the drawn blade as it swings back past the left grip on a walk.
         if (
           body === "female" &&
@@ -1366,6 +1380,9 @@ const loadFittedLook = async (
               item.mesh.position.sub(pin).applyQuaternion(turn).add(seat);
               item.mesh.quaternion.premultiply(turn);
             };
+          } else if (left && profile === "bow") {
+            // Only the primary mount swaps with the bow in the hands.
+            item.mesh.name = "SpareBow";
           } else if (!left && (profile === "fan" || profile === "whip")) {
             const shift = new Vector3(0.06, 0, -0.01);
             item.animate = (_, motion) => {
