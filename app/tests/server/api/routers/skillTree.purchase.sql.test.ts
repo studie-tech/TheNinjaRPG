@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, expect, it, vi } from "bun:test";
 import { and, eq } from "drizzle-orm";
+import { IMG_AVATAR_DEFAULT } from "@/drizzle/constants";
 import {
   actionLog,
   item,
@@ -54,6 +55,25 @@ describeWithDatabase("skill tree edits", () => {
       .values([skill("first"), skill("second")]);
   });
   afterEach(() => vi.restoreAllMocks());
+
+  it("preserves omitted restrictions and visibility and ignores a nested skill ID", async () => {
+    const db = await getTestDatabase();
+    await db
+      .update(skillTree)
+      .set({ hidden: true, restrictedSkillIds: ["second"] })
+      .where(eq(skillTree.id, "first"));
+    const editor = await callerFor(skillTreeRouter, userId);
+    const data = { ...skill("first"), id: "other", tier: 1, image: "", folderId: "" };
+    expect(await editor.update({ id: "first", data })).toMatchObject({ success: true });
+    expect(
+      await db.query.skillTree.findFirst({ where: eq(skillTree.id, "first") }),
+    ).toMatchObject({
+      hidden: true,
+      restrictedSkillIds: ["second"],
+      image: IMG_AVATAR_DEFAULT,
+      folderId: null,
+    });
+  });
 
   it("keeps a skill purchased after the deletion checks", async () => {
     const db = await getTestDatabase();

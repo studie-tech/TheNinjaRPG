@@ -410,17 +410,24 @@ export const skillTreeRouter = createTRPCRouter({
       if (skillWithName && skillWithName.id !== skill.id)
         return errorResponse("Skill name already exists");
 
+      const data = {
+        ...input.data,
+        image: input.data.image || IMG_AVATAR_DEFAULT,
+        folderId: requestedFolderId,
+        restrictedSkillIds: restrictions ?? skill.restrictedSkillIds,
+        hidden: input.data.hidden,
+      };
       const prerequisites = graph.filter((node) =>
-        input.data.requiredSkillIds.includes(node.id),
+        data.requiredSkillIds.includes(node.id),
       );
       const dependents = graph.filter((node) =>
         node.requiredSkillIds.includes(skill.id),
       );
       const targets = graph.filter((node) => restrictions?.includes(node.id));
       const changesHierarchy =
-        skill.tier !== input.data.tier ||
+        skill.tier !== data.tier ||
         JSON.stringify(skill.requiredSkillIds) !==
-          JSON.stringify(input.data.requiredSkillIds);
+          JSON.stringify(data.requiredSkillIds);
       if (
         restrictions &&
         (targets.length !== restrictions.length ||
@@ -435,51 +442,27 @@ export const skillTreeRouter = createTRPCRouter({
           "Choose distinct, available skills other than this skill for restrictions.",
         );
       }
-      if (
-        hasSkillPathConflict(graph, {
-          id: skill.id,
-          requiredSkillIds: input.data.requiredSkillIds,
-          restrictedSkillIds: restrictions ?? skill.restrictedSkillIds,
-        })
-      ) {
+      if (hasSkillPathConflict(graph, { ...data, id: skill.id })) {
         return errorResponse(
           "A skill cannot be mutually exclusive with a prerequisite.",
         );
       }
       if (
         changesHierarchy &&
-        (prerequisites.length !== input.data.requiredSkillIds.length ||
-          prerequisites.some(
-            (tier) => tier.id === skill.id || tier.tier >= input.data.tier,
-          ))
+        (prerequisites.length !== data.requiredSkillIds.length ||
+          prerequisites.some((tier) => tier.id === skill.id || tier.tier >= data.tier))
       ) {
         return errorResponse(
           "Prerequisites must belong to the same path and bloodline, and a lower tier",
         );
       }
-      if (changesHierarchy && dependents.some((tier) => tier.tier <= input.data.tier))
+      if (changesHierarchy && dependents.some((tier) => tier.tier <= data.tier))
         return errorResponse(
           "This change would invalidate a dependent tier. Update its prerequisites first",
         );
 
       // The folder relation is only for the visibility check above.
       const { folder: _currentFolder, ...skillRecord } = skill;
-
-      // Prepare the data
-      const data = {
-        name: input.data.name,
-        image: input.data.image || IMG_AVATAR_DEFAULT,
-        description: input.data.description,
-        effects: input.data.effects,
-        target: input.data.target,
-        tier: input.data.tier,
-        requiredSkillIds: input.data.requiredSkillIds,
-        restrictedSkillIds: restrictions ?? skill.restrictedSkillIds,
-        costSkillPoints: input.data.costSkillPoints,
-        hidden: input.data.hidden,
-        skillType: input.data.skillType,
-        folderId: input.data.folderId || null,
-      };
 
       const diff = calculateContentDiff(skillRecord, {
         id: skill.id,

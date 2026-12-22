@@ -20,6 +20,7 @@ import type { MasterySources } from "@/libs/mastery";
 import { insertValuesWhere } from "@/queries/concurrency";
 import type { DrizzleClient } from "@/server/db";
 import { getNextUserSnapshotAt } from "@/utils/time";
+import type { ZodSkillTreeType } from "@/validators/combat";
 
 /**
  * Fetch the user's skills
@@ -281,20 +282,7 @@ const skillGraphGuard = (graph: SkillRevision[]) => {
 /** Save only while the edited skill and any graph used for a link or tier change still match. */
 export const updateSkillTreeForUpdate = (
   client: Pick<DrizzleClient, "update">,
-  data: Pick<
-    SkillTree,
-    | "name"
-    | "description"
-    | "image"
-    | "target"
-    | "effects"
-    | "tier"
-    | "requiredSkillIds"
-    | "restrictedSkillIds"
-    | "costSkillPoints"
-    | "skillType"
-    | "folderId"
-  > & { hidden: undefined | false | true },
+  data: ZodSkillTreeType & Pick<SkillTree, "folderId" | "restrictedSkillIds">,
   skill: SkillRevision,
   graph: SkillRevision[] | undefined,
 ) =>
