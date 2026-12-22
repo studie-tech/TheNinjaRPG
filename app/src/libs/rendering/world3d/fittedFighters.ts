@@ -561,6 +561,53 @@ const throwingGuard = (
     canUseThrowingGuard(look, guard.spriteAppearance),
   );
 
+/** A stationary summon outside a duel should not replace either player's
+ * body. Include it again when it acts or becomes a melee target. */
+export const liveGuardGroup = (users: readonly ReturnedUserState[]) => {
+  if (users.length !== 3) return users;
+  const pet = users.find((user) => user.isSummon);
+  if (
+    !pet?.isAi ||
+    pet.spriteAction ||
+    pet.leftBattle ||
+    pet.transformation ||
+    pet.risesAgain ||
+    combatFootprintRadius(pet) ||
+    !stillInBattle(pet)
+  )
+    return users;
+  const pair = users.filter((user) => !user.isSummon);
+  const [a, b] = pair;
+  if (
+    !a ||
+    !b ||
+    a.direction === b.direction ||
+    !pair.some(
+      (player) =>
+        player.userId === pet.controllerId && player.direction === pet.direction,
+    )
+  )
+    return users;
+  if (combatFootprintDistance(a, pet) <= 1 && combatFootprintDistance(b, pet) <= 1)
+    return users;
+  for (const player of pair) {
+    if (
+      !eligiblePlayer(player) ||
+      player.leftBattle ||
+      !stillInBattle(player) ||
+      combatFootprintDistance(player, pet) === 0
+    )
+      return users;
+    const action = player.spriteAction?.animation;
+    if (!action || action === "idle" || action === "combat" || action === "spellcast")
+      continue;
+    if (action !== "slash" && action !== "thrust" && action !== "punch") return users;
+    const target = meleeTarget(player, users);
+    if (!target || target.isSummon) return users;
+  }
+  return pair;
+};
+
 /** Any opponent can become the target of the next jab. A friendly summon
  * cannot be targeted, so its arrival should not replace the player's rig. */
 export const supportsLiveGuards = (
@@ -1906,7 +1953,7 @@ export const replayFighterActions = (
 
 /** A temporary summon can invalidate the paired guard for just part of a duel.
  * Keep using the per-frame planner if the full recording would lose a supported
- * cut after the summon leaves. Seeks use the recorded predecessor as in live playback. */
+ * exchange during or after the summon. Seeks use the recorded predecessor. */
 export const completedReplayFighters = (
   frames: readonly ReturnedBattle[],
   entries: readonly { replay?: BattleReplayRecord | null }[] = [],
@@ -1941,20 +1988,32 @@ export const completedReplayFighters = (
       )
     )
       return fixed;
-    if (users.length > 2) {
-      summoned = true;
-      continue;
-    }
+    if (users.length > 2) summoned = true;
     if (!summoned || resume) continue;
+    const guards = liveGuardGroup(users);
+    if (guards.length !== 2) continue;
+
     const previous = frames[index - 1]?.usersState;
     resume = users.some((user) => {
       const action = user.spriteAction;
+      if (
+        !action ||
+        previous?.find((p) => p.userId === user.userId)?.spriteAction?.id === action.id
+      )
+        return false;
+      if (action.animation === "punch") {
+        const guard = meleeTarget(user, guards);
+        return (
+          !!guard &&
+          !fixed.has(guard.userId) &&
+          !!liveFighterActions(guard, guards)?.cues.has("punch") &&
+          !!liveFighterActions(user, guards, previous)?.cues.has("punch")
+        );
+      }
       return (
-        (action?.animation === "slash" || action?.animation === "thrust") &&
+        (action.animation === "slash" || action.animation === "thrust") &&
         !fixed.has(user.userId) &&
-        previous?.find((p) => p.userId === user.userId)?.spriteAction?.id !==
-          action.id &&
-        !!liveFighterActions(user, users, previous)?.bladeTargets
+        !!liveFighterActions(user, guards, previous)?.bladeTargets
       );
     });
   }

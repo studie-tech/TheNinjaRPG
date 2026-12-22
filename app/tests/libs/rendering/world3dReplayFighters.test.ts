@@ -19,6 +19,7 @@ import {
   liveCreatureBladePlan,
   liveFighterActions,
   liveGripChange,
+  liveGuardGroup,
   liveKickPlan,
   nextLiveFighter,
   replayFighterActions,
@@ -1229,6 +1230,24 @@ it("replans a blade duel on each frame when a temporary summon prevents a fixed 
     const battle = [opening, early, call, end];
     expect(replayFighterActions(battle).has(slash.userId)).toBe(false);
     expect(completedReplayFighters(battle)).toBeUndefined();
+    const during = frame(cut, guard, pet);
+    expect(liveGuardGroup(during.usersState)).toEqual([cut, guard]);
+    expect(completedReplayFighters([opening, early, call, during])).toBeUndefined();
+    const unarmed = { ...ready, spriteAppearance: appearance };
+    const jab = frame({ ...unarmed, spriteAction: cue("punch") }, guard, pet);
+    expect(completedReplayFighters([frame(unarmed, guard), jab])).toBeUndefined();
+
+    for (const users of [
+      [cut, guard, { ...pet, controllerId: "someone-else" }],
+      [cut, guard, { ...pet, battleFootprintRadius: 1 }],
+      [cut, guard, { ...pet, spriteAction: cue("punch") }],
+      [cut, guard, pet, { ...pet, userId: "second" }],
+      [cut, guard, { ...pet, longitude: 1, latitude: -1 }],
+      [cut, { ...guard, longitude: 3 }, { ...pet, longitude: 1 }],
+      [{ ...cut, spriteAction: cue("shoot") }, guard, pet],
+    ])
+      expect(liveGuardGroup(users)).toBe(users);
+
     expect(
       completedReplayFighters([opening, early, call, frame(guard, cut)]),
     ).toBeUndefined();

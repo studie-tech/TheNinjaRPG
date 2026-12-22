@@ -4200,7 +4200,8 @@ it("keeps fitted fighters when other measured guards enter and leave", async () 
 });
 
 it.each([
-  "summon",
+  "idle summon",
+  "active summon",
   "recall at impact",
   "punch",
   "spellcast",
@@ -4268,7 +4269,11 @@ it.each([
       expect(grip?.motion?.bladeDistance).toBeDefined();
       f.update(100);
       expect(actor.timing?.defender?.id).toBe("guard");
-      if (change === "summon" || change === "recall at impact") {
+      if (
+        change === "idle summon" ||
+        change === "active summon" ||
+        change === "recall at impact"
+      ) {
         f.update(1300);
         const pet = f.user("pet", {
           isSummon: true,
@@ -4276,12 +4281,86 @@ it.each([
           controllerId: guard.userId,
           direction: "right",
           longitude: 4,
+          spriteAppearance: { ...resolveSpriteAppearance({}), npcOutfit: true },
+          spriteAction:
+            change === "idle summon"
+              ? undefined
+              : { id: "pet-cast", animation: "spellcast", longitude: 1, latitude: 2 },
         });
+        const defending = target.visual;
         const battle = f.snapshot.battle;
         f.actors.sync({
           battle: { ...battle, version: 2, usersState: [draw, guard, pet] },
         });
         await f.actors.ready();
+        if (change === "idle summon") {
+          expect(f.actors.records.get("pet")?.visual?.motion).toBeDefined();
+          const next = { ...attacker, spriteAction: { ...slash, id: "during" } };
+          const hit = { ...battle, version: 3, usersState: [next, guard] };
+          f.actors.sync({ battle: { ...hit, usersState: [next, guard, pet] } });
+          await f.actors.ready();
+          f.update(1400);
+          expect(actor.timing?.defender?.id).toBe("guard");
+          f.actors.sync({ battle: hit });
+          await f.actors.ready();
+          expect(actor.visual).toBe(grip);
+          expect(target.visual).toBe(defending);
+          expect(f.actors.records.has("pet")).toBe(false);
+          const casting = {
+            ...attacker,
+            spriteAction: {
+              ...slash,
+              id: "cast",
+              animation: "spellcast" as const,
+              longitude: 4,
+            },
+          };
+          const companion = {
+            ...pet,
+            controllerId: attacker.userId,
+            direction: attacker.direction,
+          };
+          const cast = {
+            ...battle,
+            version: 3,
+            usersState: [casting, guard, companion],
+          };
+          const jump = async (from: typeof attacker) => {
+            f.actors.sync(
+              {
+                battle: cast,
+                recordedVersion: 2,
+                recordedPrevious: { ...battle, version: 2, usersState: [from, guard] },
+              },
+              true,
+            );
+            f.actors.snap(true);
+            await f.actors.ready();
+            return actor.visual?.motion?.bladeDistance;
+          };
+          expect(await jump(attacker)).toBeUndefined();
+          expect(await jump(draw)).toBeDefined();
+          const rival = { ...pet, longitude: 0, latitude: 2 };
+          const versusPet = {
+            ...attacker,
+            spriteAction: { ...slash, id: "at-pet", longitude: 0 },
+          };
+          f.actors.sync({
+            battle: { ...battle, version: 4, usersState: [versusPet, guard, rival] },
+          });
+          await f.actors.ready();
+          expect(actor.visual?.motion?.bladeDistance).toBeUndefined();
+          f.update(1700);
+          f.actors.finishCue("dagger", "at-pet");
+          f.actors.sync({
+            battle: { ...battle, version: 5, usersState: [next, guard, rival] },
+          });
+          await f.actors.ready();
+          f.update(3100);
+          expect(actor.visual?.motion?.bladeDistance).toBeDefined();
+          expect(actor.timing?.defender?.id).toBe("guard");
+          return;
+        }
         expect(actor.visual?.motion?.guardDistance).toBeUndefined();
         const midStrike = change === "recall at impact";
         if (midStrike) {
