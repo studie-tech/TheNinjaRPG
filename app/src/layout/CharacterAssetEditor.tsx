@@ -60,9 +60,9 @@ export function CharacterAssetEditor({
   onBusyChange: (busy: boolean) => void;
 }) {
   const reference = useWatch({ control: form.control, name: "characterManifest" });
-  const source = useCharacterModelProfile(id, reference);
   const { errors } = useFormState({ control: form.control, name: "characterManifest" });
   const [draft, setDraft] = useState<CharacterModelProfile | null>(null);
+  const source = useCharacterModelProfile(id, reference, !draft);
   const [prepared, setPrepared] = useState<string | null>(null);
   const [body, setBody] = useState<CharacterBody>("male");
   const [hand, setHand] = useState("right");
@@ -80,34 +80,21 @@ export function CharacterAssetEditor({
     () => (model ? new Map([[id, model]]) : undefined),
     [id, model],
   );
-  const appearance = useMemo(
-    () =>
-      model
-        ? {
-            ...previewSpriteDesign(
-              resolveSpriteAppearance({
-                gender: body === "female" ? "Female" : "Male",
-              }),
-              id,
-              model.metadata,
-              model.metadata.defaultColor,
-              model.metadata.defaultEyes,
-              false,
-            ),
-            body,
-          }
-        : undefined,
-    [id, model, body],
-  );
   const preview = useMemo(
     () =>
-      appearance && {
-        ...appearance,
-        layers: appearance.layers.map((layer) =>
-          layer.profile === id ? { ...layer, mirror: hand === "left" } : layer,
-        ),
-      },
-    [appearance, id, hand],
+      model
+        ? previewSpriteDesign(
+            resolveSpriteAppearance({
+              gender: body === "female" ? "Female" : "Male",
+            }),
+            id,
+            model.metadata,
+            model.metadata.defaultColor,
+            model.metadata.defaultEyes,
+            hand === "left",
+          )
+        : undefined,
+    [id, model, body, hand],
   );
   useEffect(() => {
     onBusyChange(prepare.isPending);

@@ -20,22 +20,22 @@ import {
 
 export { anonymousSpriteAppearance } from "@/libs/characterSprites/anonymous";
 
-/** Preview a design in its visual role, matching base skin while preserving unrelated outfit layers. */
+/** Preview one copy of the design in the selected hand or role, preserving unrelated outfit layers. */
 export const previewSpriteDesign = (
   base: SpriteAppearance,
   id: string,
   config: Pick<CharacterConfig, "category" | "replacementSlots">,
   color: string,
   eyes: string,
-  solo: boolean,
+  mirror: boolean,
 ): SpriteAppearance => {
   const layer: SpriteLayer = {
     profile: id,
     color,
     eyes,
     slot: "preview",
+    mirror,
   };
-  if (solo) return { ...base, layers: [layer] };
   const baseRole = ["body", "head", "hair", "beard"].includes(config.category)
     ? config.category
     : null;
