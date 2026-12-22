@@ -1339,7 +1339,13 @@ const hornedCounter = (
   if (grip === "streamered-leaf-spear") return true;
   if (attacker.body !== "male") return false;
   if (grip === "dagger") return true;
-  if (grip !== "sword") return false;
+  if (
+    grip !== "sword" &&
+    grip !== "leaf-spear" &&
+    grip !== "patrol-leaf-spear" &&
+    grip !== "caged-crystal-staff"
+  )
+    return false;
   // A full beard fills the gap below the rim as the guard leans forward.
   // A fitted mask replaces the beard on the visible rig.
   return (
@@ -1402,11 +1408,22 @@ export const encounterCut = (
           approachPower: 6,
           recoveryPower: 7,
         };
+      // The crystal head stops short of the spear point. Approach closer
+      // to the cheek and clear the rim before the guard lifts.
+      if (grip === "caged-crystal-staff")
+        return {
+          seconds: 64 / 120,
+          distance: 1.302,
+          lateral: 0.372,
+          approachPower: 12,
+          recoveryPower: 10,
+        };
       return {
         seconds: 64 / 120,
         distance: 1.323,
         lateral: 0.38,
-        approachPower: 8,
+        // The bare leaf point passes closer to the rim on the inbound arc.
+        approachPower: grip === "streamered-leaf-spear" ? 8 : 10,
         recoveryPower: 9,
       };
     }
