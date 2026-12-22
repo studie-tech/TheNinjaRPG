@@ -104,19 +104,13 @@ export const validateCharacterModelResources = async (
     Awaited<ReturnType<typeof inspectCharacterModelSurfaces>>
   >();
   const joints = new Map<string, Set<string>>();
-  for (const batch of chunkArray([...changed.values()], 4)) {
+  for (const batch of chunkArray([...changed], 4)) {
     await Promise.all(
-      batch.map(async (variant) => {
+      batch.map(async ([key, variant]) => {
         const { readModelMedia } = await import("@/libs/rendering/world3d/modelMedia");
         const bytes = await readModelMedia(variant.media, AbortSignal.timeout(30_000));
-        joints.set(
-          canonicalJson(variant),
-          validateCharacterModelDocument(bytes, variant),
-        );
-        surfaces.set(
-          canonicalJson(variant),
-          await inspectCharacterModelSurfaces(bytes),
-        );
+        joints.set(key, validateCharacterModelDocument(bytes, variant));
+        surfaces.set(key, await inspectCharacterModelSurfaces(bytes));
         const { default: sharp } = await import("sharp");
         await Promise.all(
           (variant.media.textures ?? []).map(async (texture) => {
@@ -222,8 +216,7 @@ export const validateCharacterModelResources = async (
     for (const row of rows) {
       const expected = surfaces.get(canonicalJson(row));
       for (const variant of levels(row)) {
-        const cloth = surfaces.get(canonicalJson(variant))?.cloth;
-        const contact = surfaces.get(canonicalJson(variant))?.contact;
+        const { cloth, contact } = surfaces.get(canonicalJson(variant)) ?? {};
         if (
           contact &&
           variant.attachments.some(({ dropOnDefeat }) => dropOnDefeat !== false)

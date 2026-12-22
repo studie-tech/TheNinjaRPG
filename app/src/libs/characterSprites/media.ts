@@ -2,6 +2,7 @@ import {
   type CharacterCatalog,
   expandCharacterDesignVariants,
 } from "@/libs/characterSprites/catalog";
+import { decompressWorldMedia } from "@/libs/rendering/world3d/mediaResource";
 import { canonicalJson } from "@/utils/canonicalJson";
 import { withAbortTimeout } from "@/utils/http";
 import { textureImageUrl } from "@/utils/image";
@@ -94,7 +95,9 @@ const downloadJson = (
         if (bytes.length !== compressed.bytes || digest !== compressed.sha256)
           throw new Error("Character manifest does not match its published revision.");
       }
-      const decoded = compressed ? await decompressManifest(bytes) : bytes;
+      const decoded = compressed
+        ? await decompressWorldMedia(bytes, CHARACTER_CONFIG_MAX_BYTES)
+        : bytes;
       return JSON.parse(
         new TextDecoder("utf-8", { fatal: true }).decode(decoded),
       ) as unknown;
@@ -143,43 +146,4 @@ export const readCharacterMediaJson = (
     );
     if (signal.aborted) abort();
   });
-};
-
-/** Bound decompression before parsing; the lazy fallback supports browsers without native gzip streams. */
-const decompressManifest = async (bytes: Uint8Array<ArrayBuffer>) => {
-  const chunks: Uint8Array[] = [];
-  let size = 0;
-  const append = (chunk: Uint8Array) => {
-    size += chunk.length;
-    if (size > CHARACTER_CONFIG_MAX_BYTES)
-      throw new Error("Character manifest expands beyond its size limit.");
-    chunks.push(chunk);
-  };
-  if (typeof DecompressionStream === "undefined") {
-    const { Gunzip } = await import("fflate");
-    const decoder = new Gunzip(append);
-    for (let offset = 0; offset < bytes.length; offset += 256)
-      decoder.push(bytes.subarray(offset, offset + 256), offset + 256 >= bytes.length);
-  } else {
-    const reader = new Blob([bytes])
-      .stream()
-      .pipeThrough(new DecompressionStream("gzip"))
-      .getReader();
-    try {
-      while (true) {
-        const { value, done } = await reader.read();
-        if (done) break;
-        append(value);
-      }
-    } finally {
-      await reader.cancel();
-    }
-  }
-  const result = new Uint8Array(size);
-  let offset = 0;
-  for (const chunk of chunks) {
-    result.set(chunk, offset);
-    offset += chunk.length;
-  }
-  return result;
 };

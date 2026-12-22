@@ -10,16 +10,14 @@ import {
 } from "@/libs/rendering/world3d/characterAppearance";
 import glyphs from "@/libs/rendering/world3d/combatGlyphs.json";
 import { fittedModelReferences } from "@/libs/rendering/world3d/fittedModelReferences";
+import { decodeCharacterModelProfile } from "@/libs/rendering/world3d/modelProfile";
 import scenery from "@/libs/rendering/world3d/scenery.json";
 import terrainSurface from "@/libs/rendering/world3d/terrainSurface.json";
 import { towerDefenseEnemyLooks } from "@/libs/rendering/world3d/towerDefenseActors";
 import models from "@/libs/rendering/world3d/towerDefenseModels.json";
 import type { CharacterManifestReference } from "@/validators/characterManifest";
 import type { CharacterModelProfile } from "@/validators/characterModel";
-import {
-  characterModelIndexValidator,
-  characterModelProfileValidator,
-} from "@/validators/characterModel";
+import { characterModelIndexValidator } from "@/validators/characterModel";
 
 /** Snapshot native models and every declared dependency used by standalone characters, effects and seeded ground. */
 export const collectShurikenSiegeMedia = async (read = readCharacterMediaJson) => {
@@ -50,15 +48,11 @@ export const collectShurikenSiegeMedia = async (read = readCharacterMediaJson) =
   const definitions = new Map<string, Promise<CharacterModelProfile>>();
   const load = async (id: string, reference: CharacterManifestReference) => {
     media.add(reference.url);
-    const definition = characterModelProfileValidator.parse(
+    return decodeCharacterModelProfile(
+      id,
+      reference,
       await read(reference.url, signal, reference),
     );
-    if (
-      definition.profile !== id ||
-      definition.metadata.category !== reference.category
-    )
-      throw new Error("Standalone character definition does not match its reference");
-    return definition;
   };
   const lookup = (id: string) => index.profiles[id]?.manifest;
   const add = (reference: { url: string; textures?: readonly { url: string }[] }) => {

@@ -54,12 +54,43 @@ export const readBoundedWorldMedia = async (
     new TransformStream<Uint8Array, Uint8Array>({
       transform: (chunk, controller) => {
         size += chunk.length;
-        if (size > limit) throw new Error("World model exceeds its size limit");
+        if (size > limit) throw new Error("Media exceeds its size limit");
         controller.enqueue(chunk);
       },
     }),
   );
   return new Uint8Array(await new Response(bounded).arrayBuffer());
+};
+
+/** Limit gzip expansion while decoding manifests, models and environment textures. */
+export const decompressWorldMedia = async (
+  packed: Uint8Array<ArrayBuffer>,
+  limit: number,
+) => {
+  if (typeof DecompressionStream !== "undefined")
+    return readBoundedWorldMedia(
+      new Blob([packed]).stream().pipeThrough(new DecompressionStream("gzip")),
+      limit,
+    );
+
+  const { Gunzip } = await import("fflate");
+  const chunks: Uint8Array[] = [];
+  let size = 0;
+  const decoder = new Gunzip((chunk) => {
+    size += chunk.length;
+    if (size > limit) throw new Error("Media exceeds its decoded size limit");
+    chunks.push(chunk);
+  });
+  // Small input slices bound how much can expand between size checks.
+  for (let offset = 0; offset < packed.length; offset += 256)
+    decoder.push(packed.subarray(offset, offset + 256), offset + 256 >= packed.length);
+  const bytes = new Uint8Array(size);
+  let offset = 0;
+  for (const chunk of chunks) {
+    bytes.set(chunk, offset);
+    offset += chunk.length;
+  }
+  return bytes;
 };
 
 export type WorldMediaReference = {

@@ -73,3 +73,18 @@ it("shares the download and decoded source until the final scene releases it", a
     second.release();
   }
 });
+
+it("loads environment textures without native gzip streams", async () => {
+  vi.spyOn(media, "readWorldMediaResource").mockResolvedValue(
+    new Uint8Array(gzipSync(new Uint8Array(radiance().buffer))),
+  );
+  const native = globalThis.DecompressionStream;
+  Object.defineProperty(globalThis, "DecompressionStream", { value: undefined });
+  const lease = acquireWorldEnvironment();
+  try {
+    expect((await lease.resource).image).toHaveLength(6);
+  } finally {
+    lease.release();
+    Object.defineProperty(globalThis, "DecompressionStream", { value: native });
+  }
+});
