@@ -2640,6 +2640,16 @@ export const itemRouter = createTRPCRouter({
       ]);
       if (previousOpening)
         return readCacheReceipt(previousOpening.changes, input.userItemId);
+      // An identical request can commit after the receipt read but before inventory
+      // or recipe ownership is read. Recheck only when that would cause a rejection.
+      const replayOrReject = async (message: string) => {
+        const receipt = receiptId
+          ? await findActionLogById(ctx.drizzle, receiptId)
+          : undefined;
+        return receipt
+          ? readCacheReceipt(receipt.changes, input.userItemId)
+          : errorResponse(message);
+      };
       const { user: initialUser } = updatedUser;
       if (!initialUser) return errorResponse("User not found");
       const useritem = prepared
@@ -2655,7 +2665,7 @@ export const itemRouter = createTRPCRouter({
       if (recovery.error) return errorResponse(recovery.error);
 
       // Guard
-      if (!useritem) return errorResponse("User item not found");
+      if (!useritem) return replayOrReject("User item not found");
       // Effects apply to regenerated pools, which the consumption claim persists.
       const now = new Date();
       const readiness = withPassiveRegeneration(recovery, now);
@@ -2792,14 +2802,8 @@ export const itemRouter = createTRPCRouter({
         (row) => row.requiresRecipe && !known.some((k) => k.itemId === row.id),
       );
       const missingRecipeIds = missingRecipes.map((row) => row.id);
-      if (recipeIds.length && !missingRecipes.length) {
-        // An identical request can commit between the receipt and ownership reads.
-        const receipt = receiptId
-          ? await findActionLogById(ctx.drizzle, receiptId)
-          : undefined;
-        if (receipt) return readCacheReceipt(receipt.changes, input.userItemId);
-        return errorResponse("All recipes on this item are already unlocked");
-      }
+      if (recipeIds.length && !missingRecipes.length)
+        return replayOrReject("All recipes on this item are already unlocked");
       const recipeConflict = new Error("Recipe ownership changed");
       const questEffects = useritem.item.effects.filter(
         (effect) => effect.type === "noncombatquest",

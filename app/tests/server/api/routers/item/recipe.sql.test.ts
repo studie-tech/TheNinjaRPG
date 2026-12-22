@@ -24,6 +24,7 @@ import {
   beforeTransaction,
   failStatements,
   inTransactions,
+  overrideQuery,
 } from "../../../../setup/statements";
 import {
   callerForDatabase,
@@ -158,6 +159,28 @@ describeWithDatabase("crafting recipe ownership", () => {
     ]);
     expect((await jobs.getRecipeBook()).map((row) => row.id)).toEqual(["free"]);
     expect(await jobs.getCraftableItems()).toHaveLength(3);
+  });
+  it("replays a receipt missed by the first read when the last scroll is gone", async () => {
+    const db = await getTestDatabase();
+    await db.update(userItem).set({ quantity: 1 }).where(eq(userItem.id, "stack"));
+    const requestId = "last-scroll";
+    expect((await consume(requestId)).success).toBe(true);
+    expect(await db.query.userItem.findFirst()).toBeUndefined();
+    // The parallel receipt read sees the pre-commit state, inventory sees the debit.
+    let firstRead = true;
+    const overlapping = overrideQuery(db, "actionLog", {
+      findFirst: (read, ...args) => {
+        if (!firstRead) return read(...args);
+        firstRead = false;
+        return undefined;
+      },
+    });
+    const result = await callerForDatabase(itemRouter, "hero", overlapping).consume({
+      userItemId: "stack",
+      requestId,
+    });
+    expect(result).toEqual(await consume(requestId));
+    expect((await consume("missing-stack")).message).toBe("User item not found");
   });
   it("replays a matching request that commits before the ownership read", async () => {
     const db = await getTestDatabase();
