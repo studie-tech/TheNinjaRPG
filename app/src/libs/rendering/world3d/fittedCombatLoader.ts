@@ -1,6 +1,7 @@
 import { characterRig, hasFittedBody } from "@/libs/rendering/world3d/characterRig";
 import type { FittedAttachment } from "@/libs/rendering/world3d/fittedAttachment";
 import type { createFittedCombatMotion } from "@/libs/rendering/world3d/fittedCombatMotion";
+import { fitEquipment } from "@/libs/rendering/world3d/fittedEquipment";
 import spacing from "@/libs/rendering/world3d/fittedGuardSpacing.json";
 import {
   foxTailPants,
@@ -1296,6 +1297,24 @@ export const outsideCut = (
       : { seconds: 82 / 120, distance: 1.034, lateral: 0.025 };
 };
 
+const raisedHeadgear = (profile: string) =>
+  profile === "helmet-horned" || profile === "crown";
+
+// A captain's ice set replaces the katana with a longer blade. Check
+// the fitted grip before committing to the close cut below the rim.
+const cutsBelowRim = (
+  grip: BattleBlade | undefined,
+  attacker: SpriteAppearance,
+  guard: SpriteAppearance,
+) =>
+  grip === "katana" &&
+  attacker.body === "male" &&
+  guard.body === "male" &&
+  !guard.npcOutfit &&
+  fitEquipment(attacker.layers, attacker.body).some(
+    ({ slot, profile }) => slot === "HAND_1" && profile === "katana",
+  );
+
 // A short blade needs the taller attacker's hand path to reach below the
 // helmet. The watch spear has a dedicated line past the near horn.
 const hornedCounter = (grip: BattleBlade | undefined, attacker: SpriteAppearance) =>
@@ -1318,6 +1337,17 @@ export const encounterCut = (
   // the contact frame. A drawn blade needs its own approach and recovery.
   if (!isDuel) {
     if (!isNpcAttacker || guard.npcOutfit) return;
+    if (
+      guard.layers.some(({ profile }) => raisedHeadgear(profile)) &&
+      cutsBelowRim(grip, attacker, guard)
+    )
+      return {
+        seconds: 71 / 120,
+        distance: 1.268,
+        lateral: -0.014,
+        approachPower: 9.5,
+        recoveryPower: 7,
+      };
     // Meet the cheek under the near horn. The long shaft passes the
     // helmet on both sides of the contact frame.
     if (
@@ -1645,6 +1675,7 @@ const clearsEncounterCarry = (
       !guard.npcOutfit
     )
       return true;
+    if (raisedHeadgear(profile) && cutsBelowRim(incoming, attacker, guard)) return true;
     if (!guard.npcOutfit && fittedScarf(slot, profile)) return true;
     if (profile === "crown" && high)
       return !catchesBow && incoming !== "moon-crescent" && !highKatana;
