@@ -334,7 +334,7 @@ const referencesSkill = (id: string) =>
   sql`JSON_CONTAINS(${skillTree.requiredSkillIds}, ${JSON.stringify(id)})
     OR JSON_CONTAINS(${skillTree.restrictedSkillIds}, ${JSON.stringify(id)})`;
 
-/** Keep referenced skills until their prerequisites and restrictions are removed. */
+/** A single prerequisite or restriction reference is enough to prevent deletion. */
 export const listSkillTreeForDelete = (
   client: Pick<DrizzleClient, "query">,
   input: { id: string },
@@ -342,6 +342,7 @@ export const listSkillTreeForDelete = (
   client.query.skillTree.findMany({
     where: referencesSkill(input.id),
     columns: { id: true },
+    limit: 1,
   });
 
 /** Build the `item` listing for `delete`, selecting only `id`, using predicates on `requiredSkillId`. */

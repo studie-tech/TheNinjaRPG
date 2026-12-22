@@ -35,6 +35,7 @@ import { ProfessionTask } from "@/layout/ProfessionTask";
 import { SupplyRequest } from "@/layout/SupplyRequest";
 import { SystemIntroBanner } from "@/layout/SystemIntroBanner";
 import { showMutationToast } from "@/libs/toast";
+import { getOccupationSwitchAvailableAt } from "@/utils/time";
 import { useRequiredUserDataSelector } from "@/utils/UserContext";
 
 /** Shows occupation selection and the active job's tools. */
@@ -172,12 +173,7 @@ function OccupationTools({ navigation }: { navigation: React.ReactNode }) {
     selectOccupation({ occupation }, { onSettled: close });
   };
 
-  const unlockAt = userData.occupationSignupAt
-    ? new Date(
-        userData.occupationSignupAt.getTime() +
-          OCCUPATION_SWITCH_DELAY_HOURS * 3_600_000,
-      )
-    : null;
+  const unlockAt = getOccupationSwitchAvailableAt(userData.occupationSignupAt);
   const isLocked = unlockAt && unlockAt.getTime() + timeDiff > now;
   const changeJobAction = userData.occupation ? (
     <Dialog open={changeDialogOpen} onOpenChange={setChangeDialogOpen}>

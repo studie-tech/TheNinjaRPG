@@ -48,6 +48,13 @@ export const SkillTreeFolderModal: React.FC<SkillTreeFolderModalProps> = ({
 
   // Get owned skill IDs (activated or not)
   const ownedSkillIds = userSkills.map((us) => us.skillId);
+  const activeIds = new Set(activatedSkillIds);
+  // Combine hidden blockers from the server with visible purchases in the local cache.
+  const blockedIds = new Set(blockedSkillIds);
+  for (const { skillId, skill } of userSkills) {
+    if (!activeIds.has(skillId)) continue;
+    for (const id of skill.restrictedSkillIds) blockedIds.add(id);
+  }
 
   // Get skills in this folder
   const folderSkills = allSkills.filter((s) => {
@@ -76,18 +83,12 @@ export const SkillTreeFolderModal: React.FC<SkillTreeFolderModalProps> = ({
   // Skill status helpers
   const getSkillStatus = (skill: SkillTree): SkillStatus => {
     const isOwned = ownedSkillIds.includes(skill.id);
-    const isActivated = activatedSkillIds.includes(skill.id);
-    const hasPrereqs = skill.requiredSkillIds.every((reqId) =>
-      activatedSkillIds.includes(reqId),
-    );
+    const isActivated = activeIds.has(skill.id);
+    const hasPrereqs = skill.requiredSkillIds.every((id) => activeIds.has(id));
     const hasPoints = userSkillPoints >= skill.costSkillPoints;
     const isRestricted =
-      blockedSkillIds.includes(skill.id) ||
-      skill.restrictedSkillIds?.some((id) => activatedSkillIds.includes(id)) ||
-      userSkills.some(
-        (row) =>
-          activatedSkillIds.includes(row.skillId) && skillsConflict(skill, row.skill),
-      );
+      blockedIds.has(skill.id) ||
+      skill.restrictedSkillIds.some((id) => activeIds.has(id));
     const canPurchase = !isActivated && !isRestricted && hasPrereqs && hasPoints;
 
     return { isOwned, isActivated, hasPrereqs, hasPoints, canPurchase, isRestricted };

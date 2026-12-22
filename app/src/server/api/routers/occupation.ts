@@ -108,7 +108,11 @@ import {
 } from "@/server/utils/userQueue";
 import { getQueueTotalCapacity } from "@/utils/paypal";
 import { canChangeContent } from "@/utils/permissions";
-import { formatSecondsToTimeDisplay, getNextUserSnapshotAt } from "@/utils/time";
+import {
+  formatSecondsToTimeDisplay,
+  getNextUserSnapshotAt,
+  getOccupationSwitchAvailableAt,
+} from "@/utils/time";
 import { countBoostingShrines, getShrineBoost } from "@/utils/village";
 import {
   type CraftingQueueMaterial,
@@ -157,22 +161,17 @@ export const occupationRouter = createTRPCRouter({
     .output(userDeltaResponseSchema)
     .mutation(async ({ ctx, input }) => {
       const user = await fetchUser(ctx.drizzle, ctx.userId);
+      if (user.occupation === input.occupation) {
+        return errorResponse("This is already your occupation.");
+      }
 
       // Use the same millisecond timestamp for the cooldown boundary, write and profile patch.
       const occupationSignupAt = new Date();
-      if (
-        user.occupation &&
-        user.occupation !== input.occupation &&
-        user.occupationSignupAt &&
-        occupationSignupAt.getTime() - user.occupationSignupAt.getTime() <
-          OCCUPATION_SWITCH_DELAY_HOURS * 60 * 60 * 1000
-      ) {
+      const unlockAt = getOccupationSwitchAvailableAt(user.occupationSignupAt);
+      if (user.occupation && unlockAt && occupationSignupAt < unlockAt) {
         return errorResponse(
           `You can change jobs ${OCCUPATION_SWITCH_DELAY_HOURS} hours after starting your current job.`,
         );
-      }
-      if (user.occupation === input.occupation) {
-        return errorResponse("This is already your occupation.");
       }
       const result = await updateUserDataForSelectOccupation(
         ctx.drizzle,
