@@ -115,14 +115,15 @@ export const loadCharacterModelAppearance = async (
   } = {},
 ) => {
   signal.throwIfAborted();
-  const releases: (() => void)[] = [];
+  const releases: ReturnType<typeof acquireModelMedia>["release"][] = [];
   let actor: ReturnType<typeof createCharacterModel> | undefined;
   let disposed = false;
   const dispose = () => {
     if (disposed) return;
     disposed = true;
     actor?.dispose();
-    for (const release of releases) release();
+    const mode = signal.aborted ? "cancelQueued" : undefined;
+    for (const release of releases) release(mode);
     signal.removeEventListener("abort", dispose);
   };
   signal.addEventListener("abort", dispose, { once: true });

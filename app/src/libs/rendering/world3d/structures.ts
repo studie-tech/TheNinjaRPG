@@ -134,8 +134,9 @@ export const createWorldStructures = async (
     }
     for (const material of materials) material.dispose();
     for (const texture of textures) texture.dispose();
-    for (const lease of leases) lease.release();
-    for (const palette of palettes) palette.release();
+    const mode = signal.aborted ? "cancelQueued" : undefined;
+    for (const lease of leases) lease.release(mode);
+    for (const palette of palettes) palette.release(mode);
     signal.removeEventListener("abort", dispose);
   };
   signal.addEventListener("abort", dispose, { once: true });

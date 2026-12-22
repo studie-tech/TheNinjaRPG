@@ -51,7 +51,7 @@ export const createWorldScenery = async (
   const container = new Group();
   const trunks = createTreeTrunks(sectorPosition ?? container.position);
   const lights = createVillageLamps(container);
-  const leases: { release: () => void }[] = [];
+  const releases: ReturnType<typeof acquireModelMedia>["release"][] = [];
   const instances: ReturnType<typeof instanceWorldModel>[] = [];
   let cargo: ReturnType<typeof createStreetCargo> | undefined;
   let disposed = false;
@@ -62,7 +62,8 @@ export const createWorldScenery = async (
     lights.dispose();
     cargo?.dispose();
     for (const batch of instances) batch.dispose();
-    for (const lease of leases) lease.release();
+    const mode = signal.aborted ? "cancelQueued" : undefined;
+    for (const release of releases) release(mode);
     signal.removeEventListener("abort", dispose);
   };
   signal.addEventListener("abort", dispose, { once: true });
@@ -82,7 +83,7 @@ export const createWorldScenery = async (
           ? undefined
           : acquirePlant(id, definition.displayHeight, winter);
         const lease = plant ?? acquireModelMedia(definition.media);
-        leases.push(lease);
+        releases.push(lease.release);
         try {
           const source = await lease.resource;
           signal.throwIfAborted();

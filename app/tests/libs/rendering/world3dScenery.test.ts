@@ -523,8 +523,10 @@ it("releases active and pending leases on cancellation without disposing shared 
   controller.abort();
   held.resolve({ scene: source.scene });
   await expect(loading).rejects.toThrow();
-  expect(releases[0]).toHaveBeenCalledTimes(1);
-  expect(releases[1]).toHaveBeenCalledTimes(1);
+  for (const release of releases) {
+    expect(release).toHaveBeenCalledTimes(1);
+    expect(release).toHaveBeenCalledWith("cancelQueued");
+  }
   expect(disposed).not.toHaveBeenCalled();
   source.geometry.dispose();
   source.material.dispose();
