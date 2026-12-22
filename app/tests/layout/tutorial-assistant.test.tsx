@@ -580,7 +580,7 @@ describe("TutorialAssistant account boundary", () => {
       const view = renderAssistant();
       expect(view.container.innerHTML).toBe("");
       expect(mocks.rewardHook).not.toHaveBeenCalled();
-      route.mockRestore();
+      route.mockReturnValue("/profile");
       view.rerender(assistantElement());
       expect(view.getByRole("button", { name: "Skip tutorial" })).toBeTruthy();
       expect(mocks.rewardHook).toHaveBeenCalled();
