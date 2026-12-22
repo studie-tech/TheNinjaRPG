@@ -72,6 +72,7 @@ import { WeightedCacheEditor } from "@/layout/WeightedCacheEditor";
 import { damageModifierTypes } from "@/libs/combat/constants";
 import { POTENCY_TAG_LABELS } from "@/libs/combat/potency";
 import type { CombatAction } from "@/libs/combat/types";
+import { isKessenPackId } from "@/libs/kessen/packs";
 import { cn } from "@/libs/shadui";
 import { defaultWeightedCache, getWeightedCacheIssues } from "@/libs/weightedCache";
 import { calculateContentDiff } from "@/utils/diff";
@@ -2202,6 +2203,7 @@ export const EffectFormWrapper: React.FC<EffectFormWrapperProps> = (props) => {
 
   // Add tag type as first entry
   if (!props.hideTagType) {
+    const isPack = props.editedItemId && isKessenPackId(props.editedItemId);
     formData.unshift({
       id: "type",
       type: "str_array",
@@ -2211,7 +2213,8 @@ export const EffectFormWrapper: React.FC<EffectFormWrapperProps> = (props) => {
           (type) =>
             (!isActivityBonus({ type }) ||
               props.allowedActivityBonuses?.includes(type)) &&
-            (props.allowConsumableGrants || !isConsumableGrant(type)),
+            (props.allowConsumableGrants || !isConsumableGrant(type)) &&
+            (!isPack || type !== "unlockrecipe"),
         )
         .sort((a, b) => a.localeCompare(b)),
     });
@@ -2725,7 +2728,7 @@ interface EffectFormWrapperProps {
   allowFortify?: boolean;
   /** Offer permanent grants only for noncombat consumables. */
   allowConsumableGrants?: boolean;
-  /** A recipe scroll cannot unlock itself. */
+  /** Excludes recipe grants on card packs and self-unlocks on recipe scrolls. */
   editedItemId?: string;
   /** Opt in only for sources that the runtime includes in passive activity aggregation. */
   allowedActivityBonuses?: readonly string[];

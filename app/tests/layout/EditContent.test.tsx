@@ -36,6 +36,7 @@ import { PublicChangeNote } from "@/layout/PublicChangeNote";
 import { RewardEditor, RewardFormWrapper } from "@/layout/RewardEditor";
 import { packCharacterDesigns } from "@/libs/characterSprites/transport";
 import { JUTSU_EFFECT_COSMETICS } from "@/libs/jutsu/reskins";
+import { KESSEN_PACK_IDS } from "@/libs/kessen/packs";
 import * as toastHelpers from "@/libs/toast";
 import * as errorUtils from "@/utils/error";
 import {
@@ -2169,11 +2170,13 @@ const EffectTypeDraftForm = () => {
 
 const EffectCatalogForm = ({
   type,
+  editedItemId = "scroll",
   allowedActivityBonuses,
   allowConsumableGrants = false,
   initialTag = DamageTag.parse({ rounds: 0 }),
 }: {
   type: "item" | "jutsu";
+  editedItemId?: string;
   allowedActivityBonuses?: readonly string[];
   allowConsumableGrants?: boolean;
   initialTag?: ZodAllTags;
@@ -2189,7 +2192,7 @@ const EffectCatalogForm = ({
         setEffects={setEffects}
         availableTags={tagTypes}
         allowedActivityBonuses={allowedActivityBonuses}
-        editedItemId={type === "item" ? "scroll" : undefined}
+        editedItemId={type === "item" ? editedItemId : undefined}
         allowConsumableGrants={allowConsumableGrants}
       />
       <output aria-label="Selected effect" data-effect={JSON.stringify(effects[0])}>
@@ -2273,6 +2276,27 @@ describe("effect catalog selection", () => {
         expect(effect.power).toBe(getTagSchema(tag).parse({}).power);
     },
   );
+
+  it("excludes only recipe grants from the raw Kessen pack tags", async () => {
+    const view = render(
+      <EffectCatalogForm
+        type="item"
+        editedItemId={KESSEN_PACK_IDS.paper}
+        allowConsumableGrants
+      />,
+    );
+    fireEvent.click(view.getByRole("combobox", { name: "Type" }));
+    const options = within(await view.findByRole("listbox")).getAllByRole("option");
+    expect(options.map((option) => option.textContent)).toEqual(
+      tagTypes
+        .filter(
+          (tag) =>
+            !(activityBonusTypes as readonly string[]).includes(tag) &&
+            tag !== "unlockrecipe",
+        )
+        .sort((a, b) => a.localeCompare(b)),
+    );
+  });
 
   it("offers only learnable recipes and excludes the scroll being edited", async () => {
     const view = render(<EffectCatalogForm type="item" allowConsumableGrants />);

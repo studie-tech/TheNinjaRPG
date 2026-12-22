@@ -1026,10 +1026,16 @@ export const itemRouter = createTRPCRouter({
       if (!canChangeContent(user.role)) {
         return errorResponse("Not allowed to edit item");
       }
-      const pityProblem = isKessenPackId(entry.id)
-        ? kessenPackPityProblem(input.data.effects, kessenCatalogCards(cardRows))
-        : null;
-      if (pityProblem) return errorResponse(pityProblem);
+      if (isKessenPackId(entry.id)) {
+        // Knowing every recipe would prevent opening the rest of the pack stack.
+        if (recipeIds.length)
+          return errorResponse("Kessen packs cannot unlock recipes");
+        const pityProblem = kessenPackPityProblem(
+          input.data.effects,
+          kessenCatalogCards(cardRows),
+        );
+        if (pityProblem) return errorResponse(pityProblem);
+      }
       const spriteError = characterSelectionError(
         input.data.characterProfile,
         entry.characterProfile,
