@@ -10,7 +10,7 @@ import {
   resolveNpcOutfit,
   resolveWorldActorAppearance,
 } from "@/libs/rendering/world3d/actorAppearance";
-import { hasFittedBody } from "@/libs/rendering/world3d/characterRig";
+import { hasCombatBase, hasFittedBody } from "@/libs/rendering/world3d/characterRig";
 import bladeGuards from "@/libs/rendering/world3d/fittedBladeTargets.json";
 import {
   bladeGuardMode,
@@ -18,7 +18,6 @@ import {
   canBraceJab,
   canShootBow,
   duelistCoats,
-  hasCombatBase,
   isHookCarrier,
   isOutsideSwing,
   katanaUnderHelmet,

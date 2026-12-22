@@ -157,10 +157,17 @@ describe("openingModelMediaUrls", () => {
     };
   };
 
-  it.each(["Male", "Female"] as const)(
-    "warms only shared field motions for the %s starter outfit",
-    async (gender) => {
+  it.each([
+    ["Male", undefined],
+    ["Female", undefined],
+    ["Male", { slot: "HAND_1", profile: "gloves" }],
+    ["Female", { slot: "HEAD", profile: "headband" }],
+    ["Male", { slot: "HAND_1", profile: "katana" }],
+  ] as const)(
+    "warms only shared field motions for the %s outfit with %j",
+    async (gender, equipment) => {
       const starter = resolveSpriteAppearance({ gender });
+      if (equipment) starter.layers.push({ ...equipment, color: "black" });
       const sources = async () =>
         Object.fromEntries(
           starter.layers.map(({ profile }) => {
@@ -174,7 +181,11 @@ describe("openingModelMediaUrls", () => {
             ];
           }),
         );
-      const acquire = vi.spyOn(profiles, "acquireCharacterModelProfile");
+      const acquire = vi
+        .spyOn(profiles, "acquireCharacterModelProfile")
+        .mockImplementation(() => {
+          throw new Error("Unexpected catalogue request");
+        });
       const prefetch = vi.spyOn(images, "prefetchMedia").mockResolvedValue();
       await preloadCombatCharacter(starter, sources);
       expect(acquire).not.toHaveBeenCalled();
