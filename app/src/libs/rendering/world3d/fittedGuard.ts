@@ -117,6 +117,12 @@ type CarrierFit = {
 };
 // Loose hems and tails need room for the sheaths to fall in the mounted order.
 const throwingBelt = `Hips:${kunaiProfile}`;
+const foxKnife = kit(
+  throwingBelt,
+  `Hips:${foxTailPants}`,
+  "RightStow:dagger",
+  "LeftStow:bow",
+);
 const volleyFits = new Map<string, CarrierFit>([
   [
     kit(throwingBelt, `Hips:${foxTailPants}`, "RightStow:katana", "LeftStow:katana"),
@@ -132,6 +138,8 @@ const volleyFits = new Map<string, CarrierFit>([
   [
     kit(throwingBelt, `Hips:${foxTailPants}`, "RightStow:bow", "LeftStow:dagger"),
     {
+      guardedVolley: true,
+      drawKit: foxKnife,
       body: "female",
       hair: "hair-ponytail",
       parts: ["shirt", "pants", "sandals", "belt", "scarf"],
@@ -1295,6 +1303,14 @@ export const canGuardKunai = ({
   hair,
   attachments,
 }: Omit<FittedLook, "dyes">) => {
+  // The tail carrier moves the bow to the upper strap before a block or jab.
+  if (
+    body === "female" &&
+    hair?.profile === "hair-ponytail" &&
+    attachments &&
+    kitKey(attachments) === foxKnife
+  )
+    return true;
   if (
     !attachments?.some(
       ({ socket, profile }) => socket === "Hips" && profile === kunaiProfile,
@@ -1378,6 +1394,12 @@ const fieldGuard = (
 const drawnCarriers: [string, CarrierFit][] = [
   ...Array.from(volleyFits).flatMap(([gear, fit]): [string, CarrierFit][] =>
     fit.drawKit ? [[fit.drawKit === true ? gear : fit.drawKit, fit]] : [],
+  ),
+  fieldGuard(
+    ["pants", "skirt", "boots", "leather", "necklace"],
+    null,
+    ["helmet-horned", "mask"],
+    kit("RightStow:dagger", "LeftStow:katana", throwingBelt),
   ),
   fieldGuard(
     ["pants", "belt", "legarmour", "footarmour", "kitsune-armor", "gem"],

@@ -64,6 +64,33 @@ it("turns the blade past the brow and restores the same grip on a seek", () => {
   mesh.material.dispose();
 });
 
+it("clears the walking thigh and helmet without moving the dagger grip on seeks", () => {
+  const mesh = new Mesh(new BufferGeometry(), new MeshBasicMaterial());
+  mesh.position.set(-0.02, 0.04, -0.02);
+  mesh.rotateX(0.73);
+  const position = mesh.position.clone();
+  const start = mesh.quaternion.clone();
+  const sample = bindCastGrip(mesh, "male", "dagger", undefined, true)!;
+  sample(0.81, "walk");
+  const walk = mesh.quaternion.clone();
+  expect(walk.angleTo(start)).toBeGreaterThan(0.15);
+  sample(0.28, "spellcast");
+  const casting = mesh.quaternion.clone();
+  expect(casting.angleTo(start)).toBeGreaterThan(walk.angleTo(start));
+  sample(0.81, "walk");
+  expect(mesh.quaternion.equals(walk)).toBe(true);
+  sample(0.28, "spellcast");
+  expect(mesh.quaternion.equals(casting)).toBe(true);
+  for (const name of ["walk", "die", "slash", "combat"] as const) {
+    sample(0.28, "spellcast");
+    sample(0, name);
+    expect(mesh.quaternion.equals(start)).toBe(true);
+    expect(mesh.position.equals(position)).toBe(true);
+  }
+  mesh.geometry.dispose();
+  mesh.material.dispose();
+});
+
 const sword = {
   socket: "RightStow",
   profile: "sword",
