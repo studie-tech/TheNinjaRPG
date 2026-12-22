@@ -182,7 +182,7 @@ const creatureSupport = () => {
     if (!(mesh instanceof Mesh)) return;
     toBase.multiplyMatrices(inverse, mesh.matrixWorld);
     const cached = support.get(mesh);
-    if (cached?.geometry !== mesh.geometry.id) {
+    if (!cached || cached.geometry !== mesh.geometry.id) {
       const indices: number[] = [];
       const count = mesh.geometry.getAttribute("position").count;
       for (let i = 0; i < count; i++) {
