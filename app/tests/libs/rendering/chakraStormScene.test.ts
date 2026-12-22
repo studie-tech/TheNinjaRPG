@@ -25,20 +25,17 @@ import * as caster from "@/libs/rendering/world3d/fittedCombatMotion";
 import * as world from "@/libs/rendering/world3d/scene";
 import * as weather from "@/libs/rendering/world3d/weather";
 import { DEFAULT_VISUAL_EFFECTS, worldDetails } from "@/libs/visualEffects";
+import { installMatchMedia } from "../../setup/browserGlobals";
 
-const original = Object.getOwnPropertyDescriptor(globalThis, "matchMedia"),
-  cleanups: (() => void)[] = [];
-beforeEach(() =>
-  Object.defineProperty(globalThis, "matchMedia", {
-    configurable: true,
-    value: () => ({ matches: false, addEventListener() {}, removeEventListener() {} }),
-  }),
-);
+const cleanups: (() => void)[] = [];
+let mediaQuery: ReturnType<typeof installMatchMedia>;
+beforeEach(() => {
+  mediaQuery = installMatchMedia();
+});
 afterEach(() => {
   for (const cleanup of cleanups.splice(0)) cleanup();
   vi.restoreAllMocks();
-  if (original) Object.defineProperty(globalThis, "matchMedia", original);
-  else Reflect.deleteProperty(globalThis, "matchMedia");
+  mediaQuery.restore();
 });
 
 const fixture = () => {

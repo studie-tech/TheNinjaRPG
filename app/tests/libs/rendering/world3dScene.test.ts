@@ -10,23 +10,15 @@ import {
   setVisualEffect,
   setWorldDetail,
 } from "@/libs/visualEffects";
+import { swapProperty } from "../../setup/browserGlobals";
 import { deferred } from "../../setup/deferred";
 
-const globals = {
-  ResizeObserver: globalThis.ResizeObserver,
-  IntersectionObserver: globalThis.IntersectionObserver,
-  matchMedia: globalThis.matchMedia,
-};
-const density = Object.getOwnPropertyDescriptor(window, "devicePixelRatio");
-const concurrency = Object.getOwnPropertyDescriptor(navigator, "hardwareConcurrency");
+const restores: (() => void)[] = [];
 const cleanups: (() => void)[] = [];
 afterEach(() => {
   for (const cleanup of cleanups.splice(0)) cleanup();
   vi.restoreAllMocks();
-  Object.assign(globalThis, globals);
-  if (density) Object.defineProperty(window, "devicePixelRatio", density);
-  if (concurrency) Object.defineProperty(navigator, "hardwareConcurrency", concurrency);
-  else Reflect.deleteProperty(navigator, "hardwareConcurrency");
+  for (const restore of restores.splice(0).reverse()) restore();
   sessionRenderQuality.clear();
   localStorage.clear();
 });
@@ -49,16 +41,13 @@ const fixture = (
   });
   localStorage.clear();
   sessionRenderQuality.clear();
-  Object.defineProperty(navigator, "hardwareConcurrency", {
-    configurable: true,
-    value: cores,
-  });
+  restores.push(swapProperty(navigator, "hardwareConcurrency", cores));
   preferences?.();
-  Object.defineProperty(window, "devicePixelRatio", { configurable: true, value: 2 });
+  restores.push(swapProperty(window, "devicePixelRatio", 2));
   const densityListeners = new Set<() => void>();
   let resize = () => {},
     intersect = (_visible: boolean) => {};
-  Object.assign(globalThis, {
+  const globals = {
     matchMedia: (query: string) => ({
       matches: false,
       addEventListener: (_type: string, callback: () => void) => {
@@ -82,7 +71,10 @@ const fixture = (
       observe() {}
       disconnect() {}
     },
-  });
+  };
+  for (const [key, value] of Object.entries(globals)) {
+    restores.push(swapProperty(globalThis, key, value));
+  }
   const callbacks = new Set<FrameRequestCallback>();
   vi.spyOn(renderingFrames, "subscribe").mockImplementation((callback) => {
     callbacks.add(callback);
@@ -155,7 +147,7 @@ const fixture = (
     intersect,
     densityListeners,
     changeDensity: (value: number) => {
-      Object.defineProperty(window, "devicePixelRatio", { configurable: true, value });
+      restores.push(swapProperty(window, "devicePixelRatio", value));
       for (const listener of [...densityListeners]) listener();
     },
     resize: (nextWidth: number) => {

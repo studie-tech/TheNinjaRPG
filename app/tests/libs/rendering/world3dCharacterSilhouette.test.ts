@@ -33,7 +33,7 @@ import {
   setSilhouetteIndexCount,
   silhouetteLevel,
 } from "@/libs/rendering/world3d/characterSilhouette";
-
+import { swapProperty } from "../../setup/browserGlobals";
 import { deferred } from "../../setup/deferred";
 
 it("reduces distant models by projected height with hysteresis at each boundary", () => {
@@ -559,16 +559,16 @@ it("keeps temporary fasteners out of a distant view before and after release", a
 });
 
 it("shares pending cuts and yields after a bounded batch, a slow cut or a spent idle window", async () => {
-  const original = Object.getOwnPropertyDescriptor(globalThis, "requestIdleCallback");
   const callbacks: IdleRequestCallback[] = [];
   const ready = deferred();
-  Object.defineProperty(globalThis, "requestIdleCallback", {
-    configurable: true,
-    value: (callback: IdleRequestCallback) => {
+  const restore = swapProperty(
+    globalThis,
+    "requestIdleCallback",
+    (callback: IdleRequestCallback) => {
       ready.resolve();
       return callbacks.push(callback);
     },
-  });
+  );
   const flush = (ms: number) => {
     expect(callbacks).toHaveLength(1);
     callbacks.shift()?.({ didTimeout: !ms, timeRemaining: () => ms });
@@ -617,8 +617,7 @@ it("shares pending cuts and yields after a bounded batch, a slow cut or a spent 
     view.restore();
     while (callbacks.length) flush(5);
     clock.mockRestore();
-    if (original) Object.defineProperty(globalThis, "requestIdleCallback", original);
-    else Reflect.deleteProperty(globalThis, "requestIdleCallback");
+    restore();
     for (const part of others) part.geometry.dispose();
     mesh.geometry.dispose();
     mesh.material.dispose();

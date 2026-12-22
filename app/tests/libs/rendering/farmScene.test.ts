@@ -9,20 +9,17 @@ import * as yard from "@/libs/rendering/world3d/farmYard";
 import * as world from "@/libs/rendering/world3d/scene";
 import { DEFAULT_VISUAL_EFFECTS } from "@/libs/visualEffects";
 import type { FarmPlotState, FarmVisualState } from "@/validators/farming";
+import { installMatchMedia } from "../../setup/browserGlobals";
 
-const original = Object.getOwnPropertyDescriptor(globalThis, "matchMedia"),
-  cleanups: (() => void)[] = [];
-beforeEach(() =>
-  Object.defineProperty(globalThis, "matchMedia", {
-    configurable: true,
-    value: () => ({ matches: false, addEventListener() {}, removeEventListener() {} }),
-  }),
-);
+const cleanups: (() => void)[] = [];
+let mediaQuery: ReturnType<typeof installMatchMedia>;
+beforeEach(() => {
+  mediaQuery = installMatchMedia();
+});
 afterEach(() => {
   for (const cleanup of cleanups.splice(0)) cleanup();
   vi.restoreAllMocks();
-  if (original) Object.defineProperty(globalThis, "matchMedia", original);
-  else Reflect.deleteProperty(globalThis, "matchMedia");
+  mediaQuery.restore();
 });
 const plot = (ready = false): FarmPlotState => ({
   id: "plot",

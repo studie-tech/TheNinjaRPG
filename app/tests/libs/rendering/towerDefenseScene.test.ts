@@ -41,20 +41,17 @@ import * as overlays from "@/libs/rendering/world3d/towerDefenseOverlay";
 import * as terrain from "@/libs/rendering/world3d/towerDefenseTerrain";
 import { applyAction, createRun, stepRun } from "@/libs/towerDefense/sim";
 import { DEFAULT_VISUAL_EFFECTS, worldDetails } from "@/libs/visualEffects";
+import { installMatchMedia } from "../../setup/browserGlobals";
 
-const original = Object.getOwnPropertyDescriptor(globalThis, "matchMedia"),
-  cleanups: (() => void)[] = [];
-beforeEach(() =>
-  Object.defineProperty(globalThis, "matchMedia", {
-    configurable: true,
-    value: () => ({ matches: false, addEventListener() {}, removeEventListener() {} }),
-  }),
-);
+const cleanups: (() => void)[] = [];
+let mediaQuery: ReturnType<typeof installMatchMedia>;
+beforeEach(() => {
+  mediaQuery = installMatchMedia();
+});
 afterEach(() => {
   for (const dispose of cleanups.splice(0)) dispose();
   vi.restoreAllMocks();
-  if (original) Object.defineProperty(globalThis, "matchMedia", original);
-  else Reflect.deleteProperty(globalThis, "matchMedia");
+  mediaQuery.restore();
 });
 
 const cloneBatch = () => {
