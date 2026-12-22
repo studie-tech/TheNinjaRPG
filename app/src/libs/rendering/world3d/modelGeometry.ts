@@ -7,6 +7,7 @@ import type {
   SkinnedMesh,
 } from "three";
 import { BufferAttribute, Matrix4 } from "three";
+import { characterMaterials } from "@/validators/characterSprites";
 
 /** Keep owned skin and attachment matrices within the GPU budget without removing animated hierarchy nodes. Call before batching or uploading the skeleton. */
 export const compactCharacterSkin = (
@@ -140,43 +141,12 @@ export const characterPartGeometry = (
   if (!decode || !Number.isFinite(decode.determinant()) || decode.determinant() <= 0)
     throw new Error("Character part needs a valid oriented bind transform");
   const geometry = source.geometry.clone();
-  const floor = geometry.getAttribute("_cloth_floor");
-  if (floor) {
-    let valid = floor.itemSize === 1 && floor.count === position.count;
-    for (let index = 0; valid && index < floor.count; index++) {
-      const value = floor.getX(index);
-      valid = Number.isFinite(value) && value >= 0 && value <= 0.05;
-    }
-    if (!valid) {
-      geometry.dispose();
-      throw new Error("Cloth floor contacts need bounded local clearances");
-    }
+  try {
+    packCharacterPartLabels(geometry);
+  } catch (error) {
+    geometry.dispose();
+    throw error;
   }
-  // Equivalent bounded labels must share a storage type so independently authored parts can batch.
-  for (const name of ["_surface", "_body_region", "_dye_channel", "_dye_region"]) {
-    const attribute = geometry.getAttribute(name);
-    if (!attribute) continue;
-    const values = new Uint8Array(position.count);
-    for (let vertex = 0; vertex < values.length; vertex++) {
-      const value = attribute.getX(vertex);
-      if (
-        attribute.itemSize !== 1 ||
-        attribute.count !== position.count ||
-        !Number.isInteger(value) ||
-        value < 0 ||
-        value > (name === "_surface" || name === "_dye_channel" ? 8 : 7)
-      ) {
-        geometry.dispose();
-        throw new Error("Character part labels must contain bounded integer codes");
-      }
-      values[vertex] = value;
-    }
-    geometry.setAttribute(name, new BufferAttribute(values, 1));
-  }
-  // Explicit and inherited dye regions share the same batch layout and colour semantics.
-  const bodyRegion = geometry.getAttribute("_body_region");
-  if (bodyRegion && !geometry.hasAttribute("_dye_region"))
-    geometry.setAttribute("_dye_region", bodyRegion);
   // Quantized normalized positions cannot hold physical coordinates outside [-1, 1].
   geometry.setAttribute(
     "position",
@@ -195,6 +165,49 @@ export const characterPartGeometry = (
   // Reuse the decode's joint map instead of rescanning every influence when allocating the skin palette.
   for (const target of used.values()) usedJoints?.add(target);
   return geometry;
+};
+
+const partLabels = [
+  ["_surface", "surface", 8],
+  ["_body_region", "body coverage label", 7],
+  ["_dye_channel", "dye channel", characterMaterials.length],
+  ["_dye_region", "cloth region", 7],
+] as const;
+
+/** Validate vertex labels on owned geometry at import and render time, packing compatible parts for batching. */
+export const packCharacterPartLabels = (geometry: BufferGeometry) => {
+  const count = geometry.getAttribute("position").count;
+  const floor = geometry.getAttribute("_cloth_floor");
+  if (floor) {
+    let valid = floor.itemSize === 1 && floor.count === count;
+    for (let index = 0; valid && index < floor.count; index++) {
+      const value = floor.getX(index);
+      valid = Number.isFinite(value) && value >= 0 && value <= 0.05;
+    }
+    if (!valid) throw new Error("Cloth floor contacts need bounded local clearances");
+  }
+  for (const [name, label, maximum] of partLabels) {
+    const attribute = geometry.getAttribute(name);
+    if (!attribute) continue;
+    if (attribute.itemSize !== 1 || attribute.count !== count)
+      throw new Error(
+        `Character attributes must label each model vertex with one ${label}.`,
+      );
+    const values = new Uint8Array(count);
+    for (let vertex = 0; vertex < count; vertex++) {
+      const value = attribute.getX(vertex);
+      if (!Number.isInteger(value) || value < 0 || value > maximum)
+        throw new Error(
+          `The model has an invalid ${label}. Character part labels must contain bounded integer codes.`,
+        );
+      values[vertex] = value;
+    }
+    geometry.setAttribute(name, new BufferAttribute(values, 1));
+  }
+  // Explicit and inherited dye regions share the same batch layout and colour semantics.
+  const bodyRegion = geometry.getAttribute("_body_region");
+  if (bodyRegion && !geometry.hasAttribute("_dye_region"))
+    geometry.setAttribute("_dye_region", bodyRegion);
 };
 
 const nearMatrix = (a: Matrix4, b: Matrix4) =>
