@@ -796,7 +796,7 @@ export const GameSettingsPopover: React.FC<GameSettingsProps> = ({
       </PopoverTrigger>
       <PopoverContent
         aria-label="Game settings"
-        className="max-h-[80dvh] w-[min(24rem,calc(100vw-2rem))] overflow-y-auto"
+        className="max-h-[min(80dvh,var(--radix-popover-content-available-height))] w-[min(24rem,calc(100vw-2rem))] overflow-y-auto"
         sideOffset={8}
       >
         {section === "audio" && <p className="text-base font-semibold">Audio</p>}
