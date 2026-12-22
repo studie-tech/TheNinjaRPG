@@ -255,6 +255,7 @@ export const updateRewards = async (info: {
   const grantItems = async () => {
     if (!itemsToInsert.length && !itemRolls.length && !info.consumptionHistory?.length)
       return;
+    const history = getItemHistory();
     if (itemsToInsert.length > 0) {
       await grantUserItems(
         client,
@@ -268,22 +269,13 @@ export const updateRewards = async (info: {
           inTransaction,
           referenceId: info.referenceId,
           historyKind: itemRewardKind,
-          // A partial stack from a combined payout has a source only if all its drops agree.
-          getHistoryQuestId: (itemId) => {
-            const sources = new Set<string | undefined>();
-            for (const { entry, kind, questId } of itemRolls) {
-              if (kind !== "REWARD") continue;
-              if (!entry.ids?.includes(itemId)) continue;
-              sources.add(questId ?? info.getMaterialQuestId?.(itemId));
-            }
-            return sources.size === 1 ? sources.values().next().value : undefined;
-          },
+          deliveryHistory: history.filter(({ kind }) => kind === itemRewardKind),
         },
       ).catch(async (error: unknown) => {
         // Standalone offers and misses survive a failed grant. grantUserItems
         // records any stack top-ups that already committed.
         if (!inTransaction) {
-          const rolls = getItemHistory().filter(
+          const rolls = history.filter(
             ({ kind }) => kind === "OFFER" || kind === "ROLL_MISS",
           );
           if (rolls.length) await recordItemHistory(client, rolls);
@@ -291,7 +283,6 @@ export const updateRewards = async (info: {
         throw error;
       });
     }
-    const history = getItemHistory();
     if (history.length) await recordItemHistory(client, history, inTransaction);
   };
 

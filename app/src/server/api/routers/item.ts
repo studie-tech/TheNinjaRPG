@@ -925,14 +925,16 @@ export const itemRouter = createTRPCRouter({
         entry?.trackHistory &&
           recordItemHistory(
             ctx.drizzle,
-            owners.map(({ userId, quantity }) => ({
-              itemId: entry.id,
-              userId,
-              quantity,
-              kind: "DELETE",
-              otherUserId: ctx.userId,
-              detail: `Catalog deletion: ${entry.name}`,
-            })),
+            owners
+              .filter(({ isAi }) => !isAi)
+              .map(({ userId, quantity }) => ({
+                itemId: entry.id,
+                userId,
+                quantity,
+                kind: "DELETE",
+                otherUserId: ctx.userId,
+                detail: `Catalog deletion: ${entry.name}`,
+              })),
           ),
       ]);
       if (variants.length > 0) {
