@@ -1203,6 +1203,13 @@ for (const [body, profile, cue, contactFrame, separation, femaleSeparation] of [
       new NumberKeyframeTrack("Hips.position[x]", [0, 2], [11, 12]),
     ]);
     model.animations.push(strike);
+    const lowStrike = profile === "katana" || (profile === "dagger" && cue === "slash");
+    if (lowStrike)
+      model.animations.push(
+        new AnimationClip("kick", kickLength, [
+          new NumberKeyframeTrack("Hips.position[x]", [0, kickLength], [16, 17]),
+        ]),
+      );
     const { hand } = throwingHand(hips, model.skeleton);
     hand.position.y = 0.6;
     const fingers: Bone[] = [];
@@ -1345,6 +1352,7 @@ for (const [body, profile, cue, contactFrame, separation, femaleSeparation] of [
         parts: katana ? ["leather", "skirt", "pants", "boots"] : options.look.parts,
         attachments: [primary, ...spare, belt],
       },
+      lowStrike,
       cues,
     });
     try {
@@ -1353,6 +1361,7 @@ for (const [body, profile, cue, contactFrame, separation, femaleSeparation] of [
         actions[body],
         blades[body],
         ...(paired ? [punches[body]] : []),
+        ...(lowStrike ? [kicks[body]] : []),
         ...(recoil || fallsOver ? [falls[body]] : []),
       ]);
       expect(prepared?.attachments).toEqual([
@@ -1370,6 +1379,15 @@ for (const [body, profile, cue, contactFrame, separation, femaleSeparation] of [
         belt,
       ]);
       expect(primary.socket).toBe(stowed);
+      if (lowStrike) {
+        const path = () => ({ x: 0, z: 0, yaw: 0, step: undefined, guardWeight: 0.1 });
+        actor.render("slash", kickContact, false, undefined, path);
+        expect(hips.position.x).toBeGreaterThan(15);
+        expect(fingers[0]?.quaternion.x).toBeCloseTo(0.6);
+        expect(weapon.parent).toBe(hand);
+        actor.render("slash", kickContact, false);
+        expect(hips.position.x).toBeCloseTo(11 + kickContact / 2);
+      }
       actor.setStarEquipped?.(false);
       actor.render("combat", 0);
       expect(ammo.visible).toBe(false);

@@ -29,6 +29,8 @@ import {
   loadFittedCombatMotion,
   primaryBlade,
 } from "@/libs/rendering/world3d/fittedCombatLoader";
+import type { CombatRender } from "@/libs/rendering/world3d/fittedCombatMotion";
+import { kickContact } from "@/libs/rendering/world3d/fittedLowKick";
 import type { CharacterModelSources } from "@/libs/rendering/world3d/modelProfile";
 import { createWorldScene } from "@/libs/rendering/world3d/scene";
 import {
@@ -190,7 +192,7 @@ export const createSilentBladeScene = async (options: {
     const pose = createTravelPose();
     return {
       ...fighter,
-      render(name, seconds, loop, stride) {
+      render(name, seconds, loop, stride, ...path) {
         let ready = false;
         const blending = pose(
           fighter.root,
@@ -198,7 +200,7 @@ export const createSilentBladeScene = async (options: {
           presented,
           motion.matches || !game.visualEffects.spriteAnimations,
           () => {
-            ready = fighter.render(name, seconds, loop, stride);
+            ready = fighter.render(name, seconds, loop, stride, ...path);
             return ready;
           },
           name === "walk" || name === "slash" ? 90 : 220,
@@ -238,6 +240,8 @@ export const createSilentBladeScene = async (options: {
             appearance: armed,
             height,
             patrol: action === "combat",
+            lowStrike:
+              action === "slash" && level.guards.some(({ kind }) => kind === "hound"),
             cues: new Set(["idle", "walk", "combat", action, "hurt", "die"]),
           })
         : undefined;
@@ -263,7 +267,6 @@ export const createSilentBladeScene = async (options: {
           ? {
               weapon: drawn,
               seconds: contact * fitted.duration("slash"),
-              reach: fitted.bladeDistance() * scale,
             }
           : undefined,
       detail,
@@ -502,7 +505,16 @@ export const createSilentBladeScene = async (options: {
               player.root.position.copy(world.point(step.x, step.y));
               guardTurn = step.turn;
             }
-            model.render("slash", strike.seconds + (grab - 0.5) * 0.8, false);
+            const offset = (grab - 0.5) * 0.8;
+            if (step?.hound)
+              model.render(
+                "slash",
+                kickContact + offset,
+                false,
+                undefined,
+                standingKick,
+              );
+            else model.render("slash", strike.seconds + offset, false);
           } else
             model.render("slash", reduced ? 0 : grab * model.duration("slash"), false);
         } else if (now - hurtAt < model.duration("hurt") * 1000) {
@@ -848,13 +860,41 @@ const openBack = [
   [330, 1330, 1330, 1300, 1215, 0.08],
 ] as const;
 
+// A standing kick reaches the hound's flank below a sword swing. Keep the
+// guard slightly closed to clear a belt knife, then tuck the leg back
+// before the player returns to the simulation position.
+const standingKick = (seconds: number) => ({
+  x: 0,
+  z: 0,
+  yaw: 0,
+  step: undefined,
+  guardWeight:
+    0.1 + 0.75 * Math.min(1, Math.max(0, (seconds - kickContact - 0.12) / 0.28)),
+});
+
+// Heading and root spacing to the hound's body in mm, excluding ears and tail.
+const houndStances = [
+  [0, 1705, 1550],
+  [30, 1720, 1680],
+  [60, 1605, 1535],
+  [90, 1605, 1475],
+  [120, 1670, 1525],
+  [150, 1915, 1775],
+  [180, 1935, 1795],
+  [210, 1745, 1675],
+  [240, 1545, 1475],
+  [270, 1535, 1420],
+  [300, 1630, 1450],
+  [330, 1775, 1650],
+] as const;
+
 // Only the rendered footwork closes the gap. Keep the camera, detection
 // and the next legal step at the simulation position.
 const bladeStep = (
   player: Actor,
   state: SbState,
   grab: number,
-  { reach, weapon }: NonNullable<Actor["strike"]>,
+  { weapon }: NonNullable<Actor["strike"]>,
   actors: ReadonlyMap<number, Actor>,
 ) => {
   const victim = state.guards.find((g) => g.id === state.hero.takedown?.id);
@@ -863,62 +903,62 @@ const bladeStep = (
   const dy = victim.y - player.y;
   const distance = Math.hypot(dx, dy);
   if (!distance) return;
-  const dagger = weapon === "dagger";
-  const human = victim.kind !== "hound";
-  let bias = dagger ? 0.09 : 0;
-  let turn = 0;
-  let gap = reach - (dagger ? 0.22 : 0.14) * player.root.scale.x;
-  let amount = Math.sin(Math.PI * grab) ** 2;
-  if (human) {
-    const facing = victim.fx * dx + victim.fy * dy;
-    const side = victim.fy * dx - victim.fx * dy;
-    const angle = Math.atan2(side, facing) * (180 / Math.PI);
-    const guard = actors.get(victim.id);
-    const body = guard?.motion.humanBody ?? "male";
-    const role = victim.kind === "captain" ? "captain" : "patrol";
-    const female = player.motion.humanBody === "female";
-    const stances = dagger
+  const hound = victim.kind === "hound";
+  let bias = 0;
+  let gap = distance * SILENT_BLADE_UNIT;
+  const facing = victim.fx * dx + victim.fy * dy;
+  const side = victim.fy * dx - victim.fx * dy;
+  const angle = Math.atan2(side, facing) * (180 / Math.PI);
+  const guard = actors.get(victim.id);
+  const body = guard?.motion.humanBody ?? "male";
+  const role = victim.kind === "captain" ? "captain" : "patrol";
+  const female = player.motion.humanBody === "female";
+  const stances = hound
+    ? houndStances
+    : weapon === "dagger"
       ? daggerStances[body][role]
       : body === "female" && role === "captain" && !guard?.cloak
         ? openBack
         : slashStances[body][role];
-    let nearest = 180;
-    for (const row of stances) {
-      const delta = ((row[0] - angle + 540) % 360) - 180;
-      if (Math.abs(delta) >= Math.abs(nearest)) continue;
-      nearest = delta;
-      if (row.length === 6) {
-        const [, swordMale, swordFemale, axeMale, axeFemale, aim] = row;
-        const spacing =
-          weapon === "axe"
-            ? female
-              ? axeFemale
-              : axeMale
-            : female
-              ? swordFemale
-              : swordMale;
-        gap = spacing / 1000;
-        bias = aim;
-      } else {
-        const [, maleGap, femaleGap, aim, finish = aim] = row;
-        const follow = Math.max(0, Math.min(1, (grab - 0.25) * 2));
-        gap = (female ? femaleGap : maleGap) / 1000;
-        bias = aim + (finish - aim) * follow;
-      }
+  let nearest = 180;
+  for (const row of stances) {
+    const delta = ((row[0] - angle + 540) % 360) - 180;
+    if (Math.abs(delta) >= Math.abs(nearest)) continue;
+    nearest = delta;
+    if (row.length === 3) {
+      gap = (female ? row[2] : row[1]) / 1000;
+      bias = female ? -0.26 : -0.29;
+    } else if (row.length === 6) {
+      const [, swordMale, swordFemale, axeMale, axeFemale, aim] = row;
+      const spacing =
+        weapon === "axe"
+          ? female
+            ? axeFemale
+            : axeMale
+          : female
+            ? swordFemale
+            : swordMale;
+      gap = spacing / 1000;
+      bias = aim;
+    } else {
+      const [, maleGap, femaleGap, aim, finish = aim] = row;
+      const follow = Math.max(0, Math.min(1, (grab - 0.25) * 2));
+      gap = (female ? femaleGap : maleGap) / 1000;
+      bias = aim + (finish - aim) * follow;
     }
-    turn = nearest * (Math.PI / 180) * Math.min(1, grab * 6);
-    // At close quarters the same step makes room for the grip.
-    const u = Math.min(1, Math.min(grab, 1 - grab) / 0.25);
-    amount = u * u * (3 - 2 * u);
   }
+  const turn = nearest * (Math.PI / 180) * Math.min(1, grab * 6);
+  // At close quarters the same step makes room for the grip.
+  const u = Math.min(1, Math.min(grab, 1 - grab) / 0.25);
+  const amount = u * u * (3 - 2 * u);
   player.root.rotation.y = Math.atan2(dx, -dy) - bias;
-  if (!human && distance <= gap / SILENT_BLADE_UNIT) return;
   const advance = distance - gap / SILENT_BLADE_UNIT;
   const ux = (Math.sign(advance) * dx) / distance;
   const uy = (Math.sign(advance) * dy) / distance;
   const travel = stepReach(state, player, ux, uy, Math.abs(advance));
   return {
     turn,
+    hound,
     x: player.x + ux * travel * amount,
     y: player.y + uy * travel * amount,
   };
@@ -1015,12 +1055,12 @@ type Actor = {
   setDetail?: (detail: CharacterModelDetail, pixels: number) => void;
   motion: Pick<
     Awaited<ReturnType<typeof createCharacterModelMotion>>,
-    "root" | "render" | "duration" | "dispose" | "humanBody" | "strideLengths"
-  >;
+    "root" | "duration" | "dispose" | "humanBody" | "strideLengths"
+  > & { render: CombatRender };
   x: number;
   y: number;
   cloak?: boolean;
-  strike?: { seconds: number; reach: number; weapon: string };
+  strike?: { seconds: number; weapon: string };
   downAt: number;
   biteAt: number;
   gait: number;

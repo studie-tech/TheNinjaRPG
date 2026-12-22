@@ -122,7 +122,8 @@ export const createFittedCombatMotion = async ({
   if (blade) actionClips.push(blades[look.body]);
   if (cues.has("punch") || blade?.profile === "paired-daggers")
     actionClips.push(punches[look.body]);
-  if (lowStrike && cues.has("punch")) actionClips.push(kicks[look.body]);
+  const lowKick = lowStrike && (cues.has("punch") || cues.has("slash"));
+  if (lowKick) actionClips.push(kicks[look.body]);
   if (cues.has("block")) actionClips.push(blocks[look.body]);
   if (recoil || cues.has("die")) actionClips.push(falls[look.body]);
   if (cues.has("throw")) actionClips.push(stars[look.body]);
@@ -233,7 +234,7 @@ export const createFittedCombatMotion = async ({
     if ((!blade && !bow) || cues.has("spellcast")) poses.spellcast = bind("Spellcast");
     if (!upright) poses.hurt = bind("Hurt");
     if (cues.has("punch")) poses.punch = bind("Punch");
-    const kick = lowStrike && poses.punch ? bind("kick") : undefined;
+    const kick = lowKick ? bind("kick") : undefined;
     if (cues.has("block")) poses.block = bind("Block");
     if (recoil) poses.hurt = bind("Die");
     if (cues.has("die")) poses.die = bind("Die", false);
@@ -483,7 +484,8 @@ export const createFittedCombatMotion = async ({
       },
       dispose,
       render: (name, seconds, loop = true, stride, path?: KickPath) => {
-        const sample = kick && name === "punch" ? path?.(seconds) : undefined;
+        const sample =
+          kick && (name === "punch" || name === "slash") ? path?.(seconds) : undefined;
         const pose = sample ? kick : poses[name];
         if (!pose || disposed) return false;
         // Set absolute local times so even the last key of a one-shot can be scrubbed backwards.
