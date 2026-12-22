@@ -436,10 +436,18 @@ it("keeps initial arrivals quiet, presents physical terrain and releases its own
   expect(f.options.onError).not.toHaveBeenCalled();
 });
 
-it.each(["30", "60", "120"] as const)(
-  "paces combat input at %s fps on a 120 Hz display",
-  async (frameRate) => {
+it.each([
+  ["30", true],
+  ["60", true],
+  ["120", true],
+  ["30", false],
+  ["60", false],
+  ["120", false],
+] as const)(
+  "paces combat input at %s fps on a 120 Hz display (active: %j)",
+  async (frameRate, active) => {
     const f = fixture();
+    f.state.active = active;
     f.game.detail = worldDetails("auto", { frameRate });
     vi.spyOn(renderingFrames, "minimumInterval").mockImplementation(
       (rate) => 1000 / rate - 1000 / 240,
@@ -449,9 +457,9 @@ it.each(["30", "60", "120"] as const)(
       f.advance(100);
       const draws = f.game.renderNow.mock.calls.length;
       expect(f.game.renderNow).toHaveBeenLastCalledWith(
-        expect.objectContaining({ rate: AMBIENT_FRAME_RATE }),
+        expect.objectContaining({ rate: active ? AMBIENT_FRAME_RATE : 0 }),
       );
-      for (let i = 1; i <= 6; i++) {
+      for (let i = 1; i <= 8; i++) {
         if (i === 3) f.actor.update.mockReturnValue(true);
         f.game.canvas.dispatchEvent(
           new MouseEvent("pointermove", { clientX: 20 + i, clientY: 40 }),
@@ -463,9 +471,17 @@ it.each(["30", "60", "120"] as const)(
         );
       }
       expect(f.game.renderNow).toHaveBeenLastCalledWith(
-        expect.objectContaining({ rate: Number(frameRate) }),
+        expect.objectContaining({ rate: active ? Number(frameRate) : 0 }),
       );
-      expect(f.game.camera.zoom).toBeCloseTo(1.01 ** 6);
+      expect(f.game.camera.zoom).toBeCloseTo(1.01 ** 8);
+      if (!active) {
+        f.state.active = true;
+        field.refresh();
+        f.advance(200);
+        expect(f.game.renderNow).toHaveBeenLastCalledWith(
+          expect.objectContaining({ rate: Number(frameRate) }),
+        );
+      }
     } finally {
       field.dispose();
     }
