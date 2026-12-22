@@ -6268,6 +6268,8 @@ it("draws for a finishing cut and stows for a free-hand block against a low guar
 });
 
 const lowBladeTargets = {
+  kugatsunagi:
+    "https://ui0arpl8sm.ufs.sh/f/ai-sprite-20261018-87b1bO9k4SI81KBYNoM8M-main-902d7ba56063.webp",
   tsukihana:
     "https://ui0arpl8sm.ufs.sh/f/ai-sprite-20261018-0AWnoVjMebJo1-QzkaaOA-main-f0016bc3fe3d.webp",
   "sad-puppy":
@@ -6578,6 +6580,7 @@ it.each([
   ["female", "paired-daggers", "sad-puppy", 73],
   ["male", "paired-daggers", "sad-puppy", 73],
   ["female", "paired-daggers", "yasei-no-seirei", 72],
+  ["female", "paired-daggers", "kugatsunagi", 74],
   ["female", "paired-daggers", "feathered-enforcer", 73],
   ["female", "paired-daggers", "somen-shoko", 71],
   ["male", "paired-daggers", "titanboa", 71],
