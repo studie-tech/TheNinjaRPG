@@ -584,7 +584,8 @@
       "female": {"frame": 66, "mm": [1196, 1212, 1193, 1177]}
     },
     "paired-daggers": {
-      "male": {"frame": 73, "mm": [1625, 1649, 1633, 1614], "downward": true, "turn": 3, "lateralMm": 45, "counter": {"mm": [1641, 1617, 1592, 1601, 1615, 1633], "lateralMm": -140, "lean": 0.11, "toeReach": 0.147}}
+      "male": {"frame": 73, "mm": [1625, 1649, 1633, 1614], "downward": true, "turn": 3, "lateralMm": 45, "counter": {"mm": [1641, 1617, 1592, 1601, 1615, 1633], "lateralMm": -140, "lean": 0.11, "toeReach": 0.147}},
+      "female": {"frame": 74, "mm": [1525, 1555, 1557, 1527, 1484, 1447, 1431, 1446, 1481], "downward": true, "lateralMm": -610, "lowGrip": {"reverseOffhand": true}, "counter": {"mm": [1593, 1570, 1521, 1525, 1554, 1583], "lean": 0.12, "toeReach": 0.147, "approachPower": 3, "lateralMm": -200}}
     }
   },
   {
@@ -1112,7 +1113,8 @@
       "female": {"frame": 66, "mm": [1219, 1258, 1326, 1367, 1358, 1341, 1305, 1290, 1288, 1279, 1264, 1258, 1272, 1307, 1334, 1327, 1290, 1241]}
     },
     "paired-daggers": {
-      "male": {"frame": 73, "mm": [1292, 1323, 1346, 1328, 1322, 1316, 1311, 1306, 1317], "downward": true, "turn": 23, "lateralMm": -630, "counter": {"mm": [2048, 1992, 1946, 1925, 1924, 1928, 1974, 2044], "lateralMm": -135}, "blockedByMirror": true, "carriedCounter": {"mirror": {"mm": [2154, 2105, 2049, 2003, 1981, 1977, 1986, 1997, 2030, 2085, 2147, 2175], "approachPower": 4, "turn": -12, "lateralMm": 320}}}
+      "male": {"frame": 73, "mm": [1292, 1323, 1346, 1328, 1322, 1316, 1311, 1306, 1317], "downward": true, "turn": 23, "lateralMm": -630, "counter": {"mm": [2048, 1992, 1946, 1925, 1924, 1928, 1974, 2044], "lateralMm": -135}, "blockedByMirror": true, "carriedCounter": {"mirror": {"mm": [2154, 2105, 2049, 2003, 1981, 1977, 1986, 1997, 2030, 2085, 2147, 2175], "approachPower": 4, "turn": -12, "lateralMm": 320}}},
+      "female": {"frame": 69, "mm": [1296, 1352, 1320, 1341, 1339, 1314, 1316, 1315, 1303], "downward": true, "turn": -2, "lateralMm": 550, "lowGrip": {"reverseOffhand": true}, "counter": {"mm": [1682, 1674, 1652, 1657, 1654, 1650, 1662, 1678], "lean": -0.12, "toeReach": 0, "approachPower": 3}}
     },
     "fan": {
       "male": {"frame": 75, "mm": [1547, 1528, 1576, 1607, 1631, 1635, 1610, 1552, 1548, 1580, 1587, 1573, 1544, 1507, 1486, 1512, 1563, 1592], "downward": true, "turn": -7, "lateralMm": 45, "counter": {"mm": [1937, 1900, 1837, 1786, 1765, 1756, 1762, 1782, 1809, 1840, 1889, 1926], "lateralMm": 180}},
@@ -2135,7 +2137,8 @@
       "male": {"frame": 72, "mm": [1396, 1415, 1396, 1376], "carriedCounter": {"hook": {"mm": [1350, 1317, 1270, 1268, 1308, 1341], "lateralMm": -100}}}
     },
     "paired-daggers": {
-      "male": {"frame": 75, "mm": [1034, 1044, 1021, 1018], "lateralMm": -160}
+      "male": {"frame": 75, "mm": [1034, 1044, 1021, 1018], "lateralMm": -160},
+      "female": {"frame": 74, "mm": [1548, 1572, 1562, 1539], "downward": true, "lateralMm": -170, "lowGrip": {"reverseOffhand": true}, "counter": {"mm": [1399, 1373, 1326, 1326, 1354, 1387], "lean": 0.12, "toeReach": 0.263, "approachPower": 5.5, "turn": 12, "lateralMm": -360}}
     },
     "spear": {
       "male": {"frame": 69, "mm": [1192, 1211, 1169, 1165], "lateralMm": -300},
@@ -5803,6 +5806,7 @@
       "female": {"frame": 60, "mm": [1432, 1490, 1551, 1532, 1483, 1456], "lateralMm": 160}
     },
     "paired-daggers": {
+      "male": {"frame": 73, "mm": [1716, 1733, 1716, 1697], "downward": true, "turn": -6, "lateralMm": 30, "lowGrip": {"reverseOffhand": true}, "counter": {"mm": [1915, 1840, 1793, 1771, 1749, 1727, 1736, 1767, 1808, 1849, 1919, 1949], "lean": -0.12, "toeReach": 0.108, "approachPower": 5.5, "lateralMm": -160}},
       "female": {"frame": 81, "mm": [1105, 1118, 1116, 1099, 1087, 1090], "lateralMm": -300}
     },
     "katana": {

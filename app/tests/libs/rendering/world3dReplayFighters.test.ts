@@ -6154,6 +6154,9 @@ it("draws for a finishing cut and stows for a free-hand block against a low guar
 });
 
 const lowBladeTargets = {
+  "ava-jolly-terror": "https://ui0arpl8sm.ufs.sh/f/jq1lL9CqYjogDEUtUX3FC.webp",
+  blazdrift:
+    "https://ui0arpl8sm.ufs.sh/f/ai-sprite-20261019-v3-QkeO3FM0wjewDRCcWzUFP-main-1f83d89a38be.webp",
   thalmyr:
     "https://ui0arpl8sm.ufs.sh/f/ai-sprite-20261018-0EnSqDfISrmyrSLM7HgLW-main-535331f82dec.webp",
   "mr-waddles":
@@ -6433,6 +6436,10 @@ it.each([
   ["female", "paired-daggers", "rust-ferret", 75],
   ["female", "paired-daggers", "dune-camel", 70],
   ["female", "paired-daggers", "jelly-chakra-beast", 70],
+  ["female", "paired-daggers", "iron-resonator", 74],
+  ["female", "paired-daggers", "blazdrift", 69],
+  ["female", "paired-daggers", "gobblefather", 74],
+  ["male", "paired-daggers", "ava-jolly-terror", 73],
   ["female", "paired-daggers", "feathered-enforcer", 73],
   ["female", "paired-daggers", "somen-shoko", 71],
   ["male", "paired-daggers", "titanboa", 71],
@@ -6495,6 +6502,13 @@ it.each([
         lowGrip: { reverseOffhand: true },
         counter: { closeStep: true, turn: -48 },
       });
+    if (profile === "ava-jolly-terror")
+      expect(cut).toMatchObject({
+        lowGrip: { reverseOffhand: true },
+        counter: { lean: -0.12, toeReach: 0.108 },
+      });
+    if (profile === "blazdrift")
+      expect(cut).toMatchObject({ counter: { lean: -0.12, toeReach: 0 } });
     if (profile === "moonprowler" || profile === "warped-taka")
       expect(cut).toMatchObject({ lowGrip: { reverseOffhand: true } });
     if (profile === "jellyfish")
