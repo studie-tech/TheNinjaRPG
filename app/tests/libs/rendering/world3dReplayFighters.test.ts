@@ -6154,6 +6154,12 @@ it("draws for a finishing cut and stows for a free-hand block against a low guar
 });
 
 const lowBladeTargets = {
+  "feathered-enforcer":
+    "https://bbenpyo9uu.ufs.sh/f/0tzd8oDeiVIze7ZeAL9S8VReqhaitN7XMmEsl9YOz6rxW2kD",
+  "somen-shoko":
+    "https://ui0arpl8sm.ufs.sh/f/ai-sprite-20261019-v3-VvStGchROaGF7RBpdhIKP-main-65f52c97494c.webp",
+  "seichin-no-mamori":
+    "https://ui0arpl8sm.ufs.sh/f/ai-sprite-20261018-OyR05D8xKtgJ99WJx905t-main-9dfd0e8e047a.webp",
   "jelly-chakra-beast":
     "https://ui0arpl8sm.ufs.sh/f/ai-sprite-20261018-msKodzIJSH2J_BO-1FCIN-main-e70949e38b48.webp",
   "sabaku-no-yurei":
@@ -7154,6 +7160,41 @@ it.each(["male", "female"] as const)(
     });
     const replay = replayFighterActions([opening, frame(user, target)]);
     expect(replay.get(user.userId)?.bladeTargets).toEqual(plan?.bladeTargets);
+  },
+);
+
+it.each([
+  ["fan", "ashen-wisp", "HAND_2", "sword", 74],
+  ["fan", "the-silence", "HAND_2", "spear", 77],
+  ["fan", "seichin-no-mamori", "ITEM_3", "weapon-f08fab6aa1", 73],
+  ["spear", "feathered-enforcer", "hair", "hair-long", 75],
+  ["spear", "somen-shoko", "hair", "hair-messy", 74],
+  ["spear", "seichin-no-mamori", "HAND_2", "bow", 76],
+] as const)(
+  "keeps the %s against %s with %s carrying %s",
+  (weapon, profile, slot, gear, tick) => {
+    const target = { ...rockGolem(), avatar: lowBladeTargets[profile] };
+    const strike = bladeDuel().wield(weapon);
+    const look = strike.spriteAppearance!;
+    const fighter = {
+      ...strike,
+      spriteAppearance: {
+        ...look,
+        body: "male" as const,
+        layers: [
+          ...look.layers.filter((layer) => layer.slot !== slot),
+          { slot, profile: gear, color: "black", mirror: slot === "HAND_2" },
+        ],
+      },
+    };
+    const opening = frame({ ...fighter, spriteAction: undefined }, target);
+    const live = liveCreatureBladePlan(fighter, opening.usersState);
+    const replay = replayFighterActions([opening, frame(fighter, target)]);
+    expect(replay.get(fighter.userId)?.bladeTargets).toEqual(live?.bladeTargets);
+    expect(live?.bladeTargets?.get(target.userId)).toMatchObject({
+      downward: true,
+      frame: tick,
+    });
   },
 );
 
