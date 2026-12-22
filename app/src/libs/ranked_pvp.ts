@@ -120,6 +120,14 @@ export const getRankedRadius = (secondsInQueue: number): number => {
 };
 
 /**
+ * Whether a jutsu is one the ranked loadout builder offers at all: NORMAL jutsu
+ * without a summon effect. Bloodline, special, event and other jutsu types, and
+ * summons, are never allowed in a ranked loadout.
+ */
+export const isRankedSelectableJutsu = (jutsu: Pick<Jutsu, "jutsuType" | "effects">) =>
+  jutsu.jutsuType === "NORMAL" && !jutsu.effects.some((e) => e.type === "summon");
+
+/**
  * Validate the jutsu loadout for ranked PvP
  * @param jutsus - The jutsu loadout to validate
  * @returns An object with a check flag and a message if the loadout is invalid
@@ -149,6 +157,22 @@ export const validateJutsuLoadout = (jutsus: Jutsu[], caps: JutsuEquipCap[]) => 
     };
   }
 
+  const typeJutsu = jutsus.find((jutsu) => jutsu.jutsuType !== "NORMAL");
+  if (typeJutsu) {
+    return {
+      check: false,
+      message: `${typeJutsu.name} cannot be equipped in ranked PvP because only normal jutsu are allowed`,
+    };
+  }
+
+  const summonJutsu = jutsus.find((jutsu) => !isRankedSelectableJutsu(jutsu));
+  if (summonJutsu) {
+    return {
+      check: false,
+      message: `${summonJutsu.name} cannot be equipped in ranked PvP because summons are not allowed`,
+    };
+  }
+
   let check = true;
   let message = "";
 
@@ -169,6 +193,19 @@ export const validateJutsuLoadout = (jutsus: Jutsu[], caps: JutsuEquipCap[]) => 
 
   return { check, message };
 };
+
+/**
+ * Whether an item is one the ranked loadout builder offers at all: a free,
+ * non-event weapon or consumable (the builder's shop query also requires
+ * `inShop`, which updateRankedLoadout checks while loading the items).
+ */
+export const isRankedSelectableItem = (
+  item: Pick<Item, "itemType" | "isEventItem" | "repsCost" | "seichiSilverCost">,
+) =>
+  (item.itemType === "WEAPON" || item.itemType === "CONSUMABLE") &&
+  !item.isEventItem &&
+  !(item.repsCost > 0) &&
+  !(item.seichiSilverCost > 0);
 
 /**
  * Validate the item loadout for ranked PvP
@@ -209,6 +246,32 @@ export const validateItemLoadout = (items: Item[]) => {
     return {
       check: false,
       message: `${bloodlineItem.name} cannot be equipped in ranked PvP because it requires a bloodline`,
+    };
+  }
+
+  const typeItem = items.find(
+    (item) => item.itemType !== "WEAPON" && item.itemType !== "CONSUMABLE",
+  );
+  if (typeItem) {
+    return {
+      check: false,
+      message: `${typeItem.name} cannot be equipped in ranked PvP because only weapons and consumables are allowed`,
+    };
+  }
+
+  const eventItem = items.find((item) => item.isEventItem);
+  if (eventItem) {
+    return {
+      check: false,
+      message: `${eventItem.name} cannot be equipped in ranked PvP because it is an event item`,
+    };
+  }
+
+  const paidItem = items.find((item) => !isRankedSelectableItem(item));
+  if (paidItem) {
+    return {
+      check: false,
+      message: `${paidItem.name} cannot be equipped in ranked PvP because it costs reputation or silver`,
     };
   }
 

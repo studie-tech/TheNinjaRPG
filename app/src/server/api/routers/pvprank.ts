@@ -411,6 +411,15 @@ export const pvpRankRouter = createTRPCRouter({
       if (jutsus.length !== loadout.jutsuIds.length) {
         return errorResponse("Some jutsus not found or not available in shop");
       }
+      // Each item must sit in the slot the builder offers it from
+      const misplaced = items.find(
+        (entry) =>
+          (loadout.weaponIds.includes(entry.id) && entry.itemType !== "WEAPON") ||
+          (loadout.consumableIds.includes(entry.id) && entry.itemType !== "CONSUMABLE"),
+      );
+      if (misplaced) {
+        return errorResponse(`${misplaced.name} is in the wrong ranked loadout slot`);
+      }
       // Check loadout
       const jutsuCheck = validateJutsuLoadout(jutsus, caps);
       const itemCheck = validateItemLoadout(items);
@@ -508,9 +517,9 @@ export const pvpRankRouter = createTRPCRouter({
         return errorResponse("Ranked season is currently paused");
       }
 
-      // Strip selections ranked no longer allows (skill-gated, PVE jutsu, bloodline items,
-      // deleted or unshoppable entries)
-      // before validating the remaining loadout.
+      // Strip selections ranked no longer allows (skill-gated, PVE, village, non-NORMAL
+      // and summon jutsu; bloodline, event, paid or non-weapon/consumable items;
+      // deleted or unshoppable entries) before validating the remaining loadout.
       let removedJutsuIds: string[] = [];
       let removedItemIds: string[] = [];
       if (currentLoadout) {
