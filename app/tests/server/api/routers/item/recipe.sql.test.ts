@@ -1,4 +1,5 @@
-import { beforeEach, expect, it } from "bun:test";
+import { afterEach, beforeEach, expect, it, vi } from "bun:test";
+import { eq, sql } from "drizzle-orm";
 import {
   actionLog,
   craftingRequirement,
@@ -6,12 +7,24 @@ import {
   userCraftingRecipe,
   userData,
   userItem,
+  userVote,
 } from "@/drizzle/schema";
 import { itemRouter } from "@/server/api/routers/item";
 import { occupationRouter } from "@/server/api/routers/occupation";
 import { UnlockRecipeTag } from "@/validators/combat";
-import { insertItems, insertUserItems, insertUsers } from "../../../../setup/factories";
-import { failStatements, inTransactions } from "../../../../setup/statements";
+import {
+  insertItems,
+  insertUserItems,
+  insertUsers,
+  insertUserVotes,
+} from "../../../../setup/factories";
+import { stubRateLimitTransport } from "../../../../setup/rateLimit";
+import {
+  beforeStatements,
+  beforeTransaction,
+  failStatements,
+  inTransactions,
+} from "../../../../setup/statements";
 import {
   callerForDatabase,
   describeWithDatabase,
@@ -21,12 +34,14 @@ import {
 
 describeWithDatabase("crafting recipe ownership", () => {
   beforeEach(async () => {
+    stubRateLimitTransport();
     await resetTables(
       actionLog,
       userCraftingRecipe,
       craftingRequirement,
       userItem,
       item,
+      userVote,
       userData,
     );
     const db = await getTestDatabase();
@@ -40,6 +55,7 @@ describeWithDatabase("crafting recipe ownership", () => {
         regeneration: 0,
       },
     ]);
+    await insertUserVotes([{ userId: "hero" }]);
     const ids = ["sword", "bow", "free"];
     await insertItems([
       ...ids.map((id) => ({
@@ -67,6 +83,7 @@ describeWithDatabase("crafting recipe ownership", () => {
       { id: "stack", userId: "hero", itemId: "scroll", quantity: 5 },
     ]);
   });
+  afterEach(() => vi.restoreAllMocks());
   const consume = async (requestId: string) =>
     callerForDatabase(itemRouter, "hero", await getTestDatabase()).consume({
       userItemId: "stack",
@@ -89,6 +106,46 @@ describeWithDatabase("crafting recipe ownership", () => {
     expect(await jobs.getRecipeBook()).toHaveLength(3);
     expect(await db.query.userItem.findFirst()).toMatchObject({ quantity: 4 });
   });
+  it("replays a matching request that commits before the ownership read", async () => {
+    const db = await getTestDatabase();
+    const requestId = "overlap-recipes";
+    const overlapping = beforeStatements(
+      db,
+      userCraftingRecipe,
+      [() => consume(requestId)],
+      { operations: ["select"] },
+    );
+    const result = await callerForDatabase(itemRouter, "hero", overlapping).consume({
+      userItemId: "stack",
+      requestId,
+    });
+    expect(result.success).toBe(true);
+    expect(result).toEqual(await consume(requestId));
+    expect(await db.query.userItem.findFirst()).toMatchObject({ quantity: 4 });
+  });
+  it.each(["scroll", "bow"])(
+    "keeps the scroll if %s changes before the claim",
+    async (id) => {
+      const db = await getTestDatabase();
+      const edited = beforeTransaction(db, () =>
+        db
+          .update(item)
+          .set({
+            hidden: true,
+            updatedAt: sql`DATE_ADD(${item.updatedAt}, INTERVAL 1 SECOND)`,
+          })
+          .where(eq(item.id, id)),
+      );
+      const result = await callerForDatabase(itemRouter, "hero", edited).consume({
+        userItemId: "stack",
+        requestId: "edited-recipe",
+      });
+      expect(result.success).toBe(false);
+      expect(await db.query.userItem.findFirst()).toMatchObject({ quantity: 5 });
+      expect(await db.query.userCraftingRecipe.findMany()).toHaveLength(0);
+      expect(await db.query.actionLog.findMany()).toHaveLength(0);
+    },
+  );
   it("debits only once for racing unlocks", async () => {
     const db = await getTestDatabase();
     const results = await Promise.all([

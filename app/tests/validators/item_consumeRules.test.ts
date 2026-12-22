@@ -1,6 +1,14 @@
 import { describe, expect, it } from "bun:test";
 import { nonCombatConsume } from "@/libs/item";
-import { getTagSchema, ItemValidator } from "@/validators/combat";
+import { AvailableEffectTypes } from "@/validators/ai";
+import {
+  getTagSchema,
+  ItemValidator,
+  JutsuValidator,
+  SkillTreeValidator,
+  UnlockRecipeTag,
+} from "@/validators/combat";
+import { makeJutsu } from "../setup/combat";
 import { validItemInput } from "../setup/items";
 
 const tag = (type: Parameters<typeof getTagSchema>[0]) =>
@@ -28,6 +36,21 @@ const misconfigured = {
 };
 
 describe("self-consumable item rules", () => {
+  it("excludes recipe unlocks from jutsu, passive skills and AI conditions", () => {
+    const effects = [UnlockRecipeTag.parse({ itemIds: ["sword"] })];
+    const skill = {
+      name: "Smith",
+      image: "",
+      description: "Smith",
+      requiredSkillIds: [],
+      costSkillPoints: 1,
+      tier: 1,
+      effects,
+    };
+    expect(JutsuValidator.safeParse(makeJutsu({ effects })).success).toBe(false);
+    expect(SkillTreeValidator.safeParse(skill).success).toBe(false);
+    expect(AvailableEffectTypes).not.toContain("unlockrecipe");
+  });
   it("requires selected recipes and a single-use non-battle consumable", () => {
     const effects = [{ ...tag("unlockrecipe"), itemIds: ["sword", "bow"] }];
     expect(rule({ ...consumable, effects })).toEqual([]);

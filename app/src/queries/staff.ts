@@ -549,6 +549,23 @@ export const insertUserItemForCloneUserForDebug = (
     })),
   );
 
+/** Copy all learned recipes, including those currently hidden or freely craftable. */
+export const copyUserCraftingRecipes = (
+  client: Pick<DrizzleClient, "insert" | "select">,
+  sourceUserId: string,
+  userId: string,
+) =>
+  client.insert(userCraftingRecipe).select(
+    client
+      .select({
+        userId: sql<string>`${userId}`.as("userId"),
+        itemId: userCraftingRecipe.itemId,
+        createdAt: userCraftingRecipe.createdAt,
+      })
+      .from(userCraftingRecipe)
+      .where(eq(userCraftingRecipe.userId, sourceUserId)),
+  );
+
 /** Build the `questHistory` insert for `cloneUserForDebug`. */
 export const insertQuestHistoryForCloneUserForDebug = (
   client: Pick<DrizzleClient, "insert">,

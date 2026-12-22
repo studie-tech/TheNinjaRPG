@@ -265,7 +265,6 @@ const deleteUserInternal = async (client: DrizzleClient, userId: string) => {
     deleteUserJutsus(client, userId),
     deleteUserQueues(client, userId),
     deleteUserCookingJobs(client, userId),
-    deleteUserCraftingRecipes(client, userId),
     deleteUserSkills(client, userId),
     deleteUserAttributes(client, userId),
     deleteJutsuLoadoutForDeleteUserInternal(client, userId),
@@ -276,6 +275,8 @@ const deleteUserInternal = async (client: DrizzleClient, userId: string) => {
 
   // Batch 5: History, logs, AI & security
   await Promise.all([
+    // Inventory deletion waits for any scroll debit and its recipe grants to commit.
+    deleteUserCraftingRecipes(client, userId),
     deleteHistoricalAvatarForDeleteUserInternal(client, userId),
     deleteHistoricalIpForDeleteUserInternal(client, userId),
     // The referral goes with the character; its RecruitRankMilestone ledger stays so a

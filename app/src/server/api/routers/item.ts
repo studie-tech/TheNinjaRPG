@@ -222,6 +222,7 @@ import {
   deleteItemForDelete,
   deleteItemVariantById,
   deleteItemVariantForDelete,
+  deleteRecipesForItem,
   deleteUserItemForDelete,
   deleteUserItemForExecuteMergeStacksForItemBucket,
   deleteUserItemImbuementForDelete,
@@ -929,6 +930,7 @@ export const itemRouter = createTRPCRouter({
       }
       await Promise.all([
         deleteItemCosmetics(ctx.drizzle, input.id),
+        deleteRecipesForItem(ctx.drizzle, input.id),
         deleteUserItemForDelete(ctx.drizzle, input),
         deleteUserItemImbuementForDelete(ctx.drizzle, input),
         outdateProposalsFor(
@@ -2809,8 +2811,14 @@ export const itemRouter = createTRPCRouter({
       const missingRecipes = targets.filter(
         (row) => row.requiresRecipe && !known.some((k) => k.itemId === row.id),
       );
-      if (recipeIds.length && !missingRecipes.length)
+      if (recipeIds.length && !missingRecipes.length) {
+        // An identical request can commit between the receipt and ownership reads.
+        const receipt = receiptId
+          ? await findActionLogById(ctx.drizzle, receiptId)
+          : undefined;
+        if (receipt) return readCacheReceipt(receipt.changes, input.userItemId);
         return errorResponse("All recipes on this item are already unlocked");
+      }
       const recipeConflict = new Error("Recipe ownership changed");
       const questEffects = useritem.item.effects.filter(
         (effect) => effect.type === "noncombatquest",
@@ -3094,6 +3102,7 @@ export const itemRouter = createTRPCRouter({
             ctx,
             input,
             grantedQuest,
+            missingRecipes.length > 0,
             petCapacity,
             rewardSpeciesUpdatedAt,
             readiness,

@@ -278,6 +278,12 @@ export const activityBonusPowerLabel = (tag: { type: string }) =>
 export const isActivityBonus = (tag: { type: string }) =>
   (activityBonusTypes as readonly string[]).includes(tag.type);
 
+/** Permanent grants that only the non-combat consumption handler applies. */
+export const isConsumableGrant = (type: string) =>
+  type === "increasejutsuslots" ||
+  type === "increasepetslots" ||
+  type === "unlockrecipe";
+
 /** Keep the item editor and saved effect restrictions in sync. */
 export const getItemActivityBonusTypes = (itemType: string): readonly string[] => {
   if (itemType === "MEAL") return activityTimeTypes;
@@ -1979,12 +1985,8 @@ const SuperRefineJutsu = (
   ctx: z.RefinementCtx,
 ) => {
   rejectActivityBonuses(data.effects, ctx);
-  if (
-    data.effects.some(
-      (e) => e.type === "increasejutsuslots" || e.type === "increasepetslots",
-    )
-  )
-    addIssue(ctx, "Slot grants are only supported on non-combat consumables.");
+  if (data.effects.some((e) => isConsumableGrant(e.type)))
+    addIssue(ctx, "Slot grants and recipe unlocks require non-combat consumables.");
   const hasBloodlineRoll = data.effects.find((e) => e.type === "rollbloodline");
   const hasSageModeRoll = data.effects.find((e) => e.type === "rollsagemode");
   const hasRemoveBloodline = data.effects.find((e) => e.type === "removebloodline");
@@ -2098,11 +2100,11 @@ export const SuperRefinePassiveEffects = (
   ctx: z.RefinementCtx,
 ) => {
   effects.forEach((effect, index) => {
-    if (effect.type === "increasejutsuslots" || effect.type === "increasepetslots") {
+    if (isConsumableGrant(effect.type)) {
       ctx.addIssue({
         code: "custom",
         path: [index, "type"],
-        message: "Slot grants are only supported on non-combat consumables.",
+        message: "Slot grants and recipe unlocks require non-combat consumables.",
       });
     }
     if (effect.target === "COORDINATES") {

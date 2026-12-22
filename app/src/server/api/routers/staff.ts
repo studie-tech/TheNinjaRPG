@@ -70,6 +70,7 @@ import { fetchMasterySources } from "@/queries/skillTree";
 import {
   applyDevelopmentBackup,
   clearDevelopmentBackupTarget,
+  copyUserCraftingRecipes,
   deleteUserBadgeForRemoveUserBadge,
   deleteUserCookingJobs,
   deleteUserCraftingRecipes,
@@ -622,6 +623,7 @@ export const staffRouter = createTRPCRouter({
       ]);
       // Insert data
       await Promise.all([
+        copyUserCraftingRecipes(ctx.drizzle, input.userId, user.userId),
         ...(targetJutsus.length > 0
           ? [insertUserJutsuForCloneUserForDebug(ctx.drizzle, targetJutsus, ctx)]
           : []),

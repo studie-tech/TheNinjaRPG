@@ -7,6 +7,7 @@ import {
   quest,
   userCosmetic,
   userCosmeticSlot,
+  userCraftingRecipe,
   userData,
   userItem,
   userItemImbuement,
@@ -45,6 +46,7 @@ describeWithDatabase("item.delete owner guard", () => {
     await resetTables(
       actionLog,
       userCosmeticSlot,
+      userCraftingRecipe,
       userCosmetic,
       userItemVariant,
       itemVariant,
@@ -145,6 +147,20 @@ describeWithDatabase("item.delete owner guard", () => {
     expect(await api.delete({ id: "cookieX1" })).toMatchObject({ success: true });
     const logs = await (await getTestDatabase()).select().from(actionLog);
     expect(logs.map((log) => log.changes)).toEqual([["Deleted: Other Cookie"]]);
+  });
+
+  it("only removes learned recipes for the deleted item", async () => {
+    const db = await getTestDatabase();
+    await db.insert(userCraftingRecipe).values([
+      { userId: "alice", itemId: "cookie_1" },
+      { userId: "bob", itemId: "cookie_1" },
+      { userId: "alice", itemId: "cookieX1" },
+    ]);
+    const api = await callerFor(itemRouter, "staff");
+    expect((await api.delete({ id: "cookie_1", force: true })).success).toBe(true);
+    expect(await db.query.userCraftingRecipe.findMany()).toMatchObject([
+      { userId: "alice", itemId: "cookieX1" },
+    ]);
   });
 
   it("logs every owner and quantity when a forced delete removes their copies", async () => {

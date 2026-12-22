@@ -128,7 +128,16 @@ const api = {
     getAllAiNames: { ...names },
     getUser: { useQuery: () => ({ data: undefined }) },
   },
-  occupation: { getCraftableItems: names },
+  occupation: {
+    getCraftableItems: {
+      useQuery: () => ({
+        data: [
+          { id: "scroll", name: "Scroll", craftingRequirements: [{}] },
+          { id: "sword", name: "Sword", craftingRequirements: [{}] },
+        ],
+      }),
+    },
+  },
   item: { getVariantNames: names, getAllNames: names, update },
   jutsu: { getAllNames: names, update },
   bloodline: { getAllNames: names, update },
@@ -2149,12 +2158,12 @@ const EffectTypeDraftForm = () => {
 const EffectCatalogForm = ({
   type,
   allowedActivityBonuses,
-  allowSlotGrants = false,
+  allowConsumableGrants = false,
   initialTag = DamageTag.parse({ rounds: 0 }),
 }: {
   type: "item" | "jutsu";
   allowedActivityBonuses?: readonly string[];
-  allowSlotGrants?: boolean;
+  allowConsumableGrants?: boolean;
   initialTag?: ZodAllTags;
 }) => {
   const [effects, setEffects] = useState<ZodAllTags[]>([initialTag]);
@@ -2168,7 +2177,8 @@ const EffectCatalogForm = ({
         setEffects={setEffects}
         availableTags={tagTypes}
         allowedActivityBonuses={allowedActivityBonuses}
-        allowSlotGrants={allowSlotGrants}
+        editedItemId={type === "item" ? "scroll" : undefined}
+        allowConsumableGrants={allowConsumableGrants}
       />
       <output aria-label="Selected effect" data-effect={JSON.stringify(effects[0])}>
         {effects[0]?.type}
@@ -2192,7 +2202,8 @@ describe("effect catalog selection", () => {
             (tag) =>
               !(activityBonusTypes as readonly string[]).includes(tag) &&
               tag !== "increasejutsuslots" &&
-              tag !== "increasepetslots",
+              tag !== "increasepetslots" &&
+              tag !== "unlockrecipe",
           )
           .sort((a, b) => a.localeCompare(b)),
       );
@@ -2251,6 +2262,20 @@ describe("effect catalog selection", () => {
     },
   );
 
+  it("offers other recipes but excludes the scroll being edited", async () => {
+    const view = render(<EffectCatalogForm type="item" allowConsumableGrants />);
+    fireEvent.click(view.getByRole("combobox", { name: "Type" }));
+    fireEvent.click(await view.findByRole("option", { name: "unlockrecipe" }));
+    fireEvent.click(await view.findByRole("combobox", { name: "Crafting recipes" }));
+    const sword = await view.findByRole("option", { name: "Sword" });
+    expect(view.queryByRole("option", { name: "Scroll" })).toBeNull();
+    fireEvent.click(sword);
+    await waitFor(() => {
+      const effect = view.getByLabelText("Selected effect").getAttribute("data-effect");
+      expect(JSON.parse(effect!).itemIds).toEqual(["sword"]);
+    });
+  });
+
   it("offers only time reductions among activity tags for meals", async () => {
     const view = render(
       <EffectCatalogForm
@@ -2291,8 +2316,8 @@ describe("effect catalog selection", () => {
   });
 
   it.each([
-    ["increasepetslots", { allowSlotGrants: true }],
-    ["increasejutsuslots", { allowSlotGrants: true }],
+    ["increasepetslots", { allowConsumableGrants: true }],
+    ["increasejutsuslots", { allowConsumableGrants: true }],
     ["decreasefarmingtime", { allowedActivityBonuses: activityBonusTypes }],
   ] as const)("finds %s when its item source supports it", async (tag, props) => {
     const view = render(<EffectCatalogForm type="item" {...props} />);

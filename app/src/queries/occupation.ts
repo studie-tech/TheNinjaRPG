@@ -309,30 +309,41 @@ export const learnedRecipes = (
       ),
     );
 
+const recipeTargetFilter = (client: DrizzleClient, ids: string[]) =>
+  and(
+    inArray(item.id, ids),
+    eq(item.canBeCrafted, true),
+    eq(item.hidden, false),
+    ne(item.itemType, "MEAL"),
+    isNull(item.parentItemId),
+    exists(
+      client
+        .select({ id: craftingRequirement.craftItemId })
+        .from(craftingRequirement)
+        .where(eq(craftingRequirement.craftItemId, item.id)),
+    ),
+  );
+
 export const recipeTargets = (client: DrizzleClient, ids: string[]) =>
   ids.length
     ? client
         .select({ id: item.id, name: item.name, requiresRecipe: item.requiresRecipe })
         .from(item)
-        .where(
-          and(
-            inArray(item.id, ids),
-            eq(item.canBeCrafted, true),
-            eq(item.hidden, false),
-            ne(item.itemType, "MEAL"),
-            isNull(item.parentItemId),
-            exists(
-              client
-                .select({ id: craftingRequirement.craftItemId })
-                .from(craftingRequirement)
-                .where(eq(craftingRequirement.craftItemId, item.id)),
-            ),
-          ),
-        )
+        .where(recipeTargetFilter(client, ids))
     : [];
 
+/** A target removed or made free before the grant must roll back the debit. */
 export const learnRecipes = (client: DrizzleClient, userId: string, ids: string[]) =>
   client
     .insert(userCraftingRecipe)
     .ignore()
-    .values(ids.map((itemId) => ({ userId, itemId })));
+    .select(
+      client
+        .select({
+          userId: sql<string>`${userId}`.as("userId"),
+          itemId: item.id,
+          createdAt: sql<Date>`CURRENT_TIMESTAMP(3)`.as("createdAt"),
+        })
+        .from(item)
+        .where(and(recipeTargetFilter(client, ids), eq(item.requiresRecipe, true))),
+    );

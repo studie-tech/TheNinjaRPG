@@ -86,6 +86,7 @@ import {
   activityBonusPowerLabel,
   getTagSchema,
   isActivityBonus,
+  isConsumableGrant,
 } from "@/validators/combat";
 import type { CoordinateTargeting } from "@/validators/coordinateTargeting";
 import type { MethodSize } from "@/validators/methodSize";
@@ -1791,9 +1792,7 @@ export const EffectFormWrapper: React.FC<EffectFormWrapperProps> = (props) => {
           // Replacing an effect starts a new fortification identity.
           "fortifyId",
           "fortifyEnabled",
-          ...(isActivityBonus(shownTag) ||
-          shownTag.type === "increasejutsuslots" ||
-          shownTag.type === "increasepetslots"
+          ...(isActivityBonus(shownTag) || isConsumableGrant(shownTag.type)
             ? ["rounds", "target", "friendlyFire", "powerPerLevel", "timeTracker"]
             : []),
         ];
@@ -2010,7 +2009,10 @@ export const EffectFormWrapper: React.FC<EffectFormWrapperProps> = (props) => {
         return {
           id: value,
           values: (recipeData ?? []).filter(
-            (row) => !row.parentItemId && row.craftingRequirements.length,
+            (row) =>
+              row.id !== props.editedItemId &&
+              !row.parentItemId &&
+              row.craftingRequirements.length,
           ),
           multiple: true,
           label: "Crafting recipes",
@@ -2204,8 +2206,7 @@ export const EffectFormWrapper: React.FC<EffectFormWrapperProps> = (props) => {
           (type) =>
             (!isActivityBonus({ type }) ||
               props.allowedActivityBonuses?.includes(type)) &&
-            (props.allowSlotGrants ||
-              (type !== "increasejutsuslots" && type !== "increasepetslots")),
+            (props.allowConsumableGrants || !isConsumableGrant(type)),
         )
         .sort((a, b) => a.localeCompare(b)),
     });
@@ -2701,8 +2702,10 @@ interface EditContentProps<T, K, S extends FieldValues> {
 interface EffectFormWrapperProps {
   /** Show per-tag eligibility for items that support Fortify. */
   allowFortify?: boolean;
-  /** Offer permanent slot grants only for noncombat consumables. */
-  allowSlotGrants?: boolean;
+  /** Offer permanent grants only for noncombat consumables. */
+  allowConsumableGrants?: boolean;
+  /** A recipe scroll cannot unlock itself. */
+  editedItemId?: string;
   /** Opt in only for sources that the runtime includes in passive activity aggregation. */
   allowedActivityBonuses?: readonly string[];
   allowCoordinateTargeting?: boolean;
