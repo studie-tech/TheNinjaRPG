@@ -109,7 +109,7 @@ export const iceFunctions = `
     vec3 grain = vec3(0.44);
     if (worldTerrainDetail > 0.0) {
       seams = worldSurfaceClose ? 1.0 - smoothstep(0.022, 0.084, footprint)
-                                : 0.69 * (1.0 - smoothstep(0.013, 0.038, footprint));
+                                : 0.91 * (1.0 - smoothstep(0.013, 0.038, footprint));
       // Offset the surface grain across broad, oblique bands of clear ice.
       grain.x = texture2D(worldTerrainSurface, mat2(0.036,0.029,-0.025,0.047) * p).r;
       grain.y = texture2D(worldTerrainSurface, p / 4.13 + vec2(0.34,-0.21) * grain.x).r;
@@ -178,6 +178,14 @@ export const iceFunctions = `
       float pane = detail * (1.0 - 0.73 * shallow);
       colour *= 1.0 + pane * (vec3(-0.34,-0.18,-0.06) + vec3(0.26,0.33,0.16) * fault.y);
     }
+    if (!worldSurfaceClose) {
+      // Tint the clear lenses and trap pale bubbles along the fracture.
+      // Both signals come from the two coarse samples on simple materials.
+      float lens = smoothstep(0.32,0.63,grain.y + 0.38 * (grain.x - 0.44));
+      colour *= mix(vec3(0.42,0.72,1.05),vec3(0.73,1.36,1.29),lens);
+      colour += vec3(0.012,0.075,0.085) * fault.y * seams;
+      cracks += 0.62 * cracks * (1.0 - cracks);
+    }
     frost = max(frost, cracks);
     ripple = vec3(grain.yz - 0.44, fault.y);
     vec3 snow = vec3(0.53, 0.68, 0.77) * (0.54 + 0.94 * grain.z);
@@ -244,7 +252,7 @@ export const iceSurface = (kind: "sheet" | "mixed" | "frozen") => `
     if (worldHigh && worldSurfaceClose) {
       // Uneven ice breaks up reflected lanterns without moving the cracks.
       iceTilt = ripple.z * (1.0 + ripple.x * 1.5);
-      iceDistortion += vec2(ripple.y * 0.003, iceTilt * 0.004 + ripple.y * 0.038);
+      iceDistortion += vec2(ripple.y * 0.003, iceTilt * 0.003 + ripple.y * 0.017);
     }
     ${
       kind === "mixed"
@@ -318,7 +326,8 @@ export const iceLight = `
         // The rough sheet scatters broad reflections more than open water.
         float scatter = sheet * (0.13 + 0.38 * iceFrost);
         float strength = mix(0.045 + 0.19 * fresnel, 0.012 + 0.051 * fresnel, clouds);
-        strength *= 1.0 - scatter;
+        // Frozen panes scatter the sky more than reflected architecture.
+        strength *= (1.0 - scatter) * (1.0 - 0.18 * sheet * (1.0 - reflection.a));
         // The rough facets split warm lamp reflections into glints at grazing angles.
         float warm = smoothstep(0.21,0.82,mirror.r - mirror.b) * (1.0 - clouds);
         float glint = 1.0 + grazing * clamp(iceDistortion.y * 45.0, -0.44, 0.52);

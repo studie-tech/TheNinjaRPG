@@ -58,6 +58,7 @@ export const createWorldCombatScene = async (options: CombatSceneOptions) => {
   const initial = options.getSnapshot();
   const game = createWorldScene({
     ...options,
+    stencil: true,
     surface: options.surface ?? "combat",
     signal: owner.signal,
     width: options.viewport

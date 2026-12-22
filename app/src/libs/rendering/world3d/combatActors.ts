@@ -44,6 +44,7 @@ import {
 } from "@/libs/rendering/world3d/characterDetail";
 import { fittedHandBones } from "@/libs/rendering/world3d/characterEquipment";
 import { createCharacterModelMotion } from "@/libs/rendering/world3d/characterMotion";
+import { createCharacterOcclusion } from "@/libs/rendering/world3d/characterOcclusion";
 import { hasFittedBody } from "@/libs/rendering/world3d/characterRig";
 import { characterContactGeometry } from "@/libs/rendering/world3d/characterSilhouette";
 import {
@@ -1071,6 +1072,7 @@ export const createWorldCombatActors = (options: {
     screenUp = new Vector3(),
     groundUp = new Vector3(),
     groundPoint = new Vector3(),
+    toCreature = new Vector3(),
     groundRotation = new Quaternion(),
     proxyGeometry = new BoxGeometry(0.75, 2, 0.75),
     proxyMaterial = new MeshBasicMaterial({ visible: false }),
@@ -1116,6 +1118,7 @@ export const createWorldCombatActors = (options: {
   const release = (record: Fighter) => {
     if (record.arrival) heldForms.delete(record.arrival.fromId);
     record.retry?.cancel();
+    record.occlusion?.dispose();
     record.root.visible = false;
     clearStar(record);
     record.pending?.controller.abort();
@@ -2122,6 +2125,7 @@ export const createWorldCombatActors = (options: {
       }
       contacts.begin(records.size);
       let changedDetail = false;
+      let creature: Fighter | undefined;
       for (const record of records.values()) {
         const { user, root, art, visual } = record,
           attackLook = record.fitted?.drawnAppearance ?? user.spriteAppearance,
@@ -3081,6 +3085,10 @@ export const createWorldCombatActors = (options: {
           selected = selectedId === user.userId,
           hovered = hoveredId === user.userId,
           teamMarker = viewpoint && !selected && !clone && !record.missing;
+        if (!selected && record.occlusion) {
+          record.occlusion.dispose();
+          record.occlusion = undefined;
+        }
         const { ring } = record;
         ring.visible =
           root.visible &&
@@ -3141,6 +3149,39 @@ export const createWorldCombatActors = (options: {
         )
           record.arrival = undefined;
         if (cue && record.timing && !acting) finishStrike(record);
+        const defenderId = record.timing?.defender?.id;
+        if (
+          defenderId &&
+          record.hud.visible &&
+          (selected || defenderId === selectedId)
+        ) {
+          const other = selected ? records.get(defenderId) : record;
+          const opponent = other?.visual?.motion;
+          if (other && opponent?.meleeReach && !opponent.humanBody) creature = other;
+        }
+      }
+      // Large claws and flying opponents can cover the player at contact.
+      // Resolve only the hidden pixels, after both fighters have posed.
+      const player = records.get(selectedId);
+      if (
+        creature?.hud.visible &&
+        player?.hud.visible &&
+        player.visual?.motion?.humanBody &&
+        player.detail !== "distant" &&
+        // Skip the extra draw when the creature is on the far side.
+        toCreature
+          .subVectors(creature.root.position, player.root.position)
+          .setY(0)
+          .dot(groundPoint.setFromMatrixColumn(camera.matrixWorld, 2)) > 0
+      ) {
+        if (!player.occlusion) {
+          player.occlusion = createCharacterOcclusion(player.art, "rim");
+          container.add(player.occlusion.container);
+        }
+        player.occlusion.render(pixelsPerMetre);
+      } else if (player?.occlusion) {
+        player.occlusion.dispose();
+        player.occlusion = undefined;
       }
       contacts.finish();
       const key = JSON.stringify(
@@ -3392,6 +3433,7 @@ const makeWalk = (
 type PunchRecoil = "direct" | "blended" | "guard";
 
 type Fighter = {
+  occlusion?: ReturnType<typeof createCharacterOcclusion>;
   root: Group;
   art: Group;
   proxy: Mesh<BoxGeometry, MeshBasicMaterial>;
