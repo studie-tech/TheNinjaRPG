@@ -5955,7 +5955,8 @@
   {
     "outfit": "male|body:jellyfish",
     "paired-daggers": {
-      "male": {"frame": 70, "mm": [1180, 1217, 1224, 1249, 1194, 1200, 1218, 1238, 1182], "downward": true, "turn": 14, "lateralMm": 470, "lowGrip": true, "counter": {"mm": [1529, 1526, 1524, 1529], "approachPower": 4, "turn": 6}}
+      "male": {"frame": 70, "mm": [1180, 1217, 1224, 1249, 1194, 1200, 1218, 1238, 1182], "downward": true, "turn": 14, "lateralMm": 470, "lowGrip": true, "counter": {"mm": [1529, 1526, 1524, 1529], "approachPower": 4, "turn": 6}},
+      "female": {"frame": 70, "mm": [1273, 1249, 1223, 1227, 1248, 1286, 1314, 1308, 1290, 1277, 1261, 1252, 1265, 1300, 1327, 1335, 1316, 1292], "downward": true, "lean": 0.16, "toeReach": 0.764, "lowGrip": true, "lateralMm": 716, "counter": {"mm": [1486, 1483, 1474, 1482], "lateralMm": 100, "approachPower": 4}}
     },
     "sickle": {
       "female": {"counter": {"mm": [1498], "lateralMm": 140}, "lean": 0.06, "toeReach": 0.483, "mm": [1154, 1153, 1150, 1141, 1125, 1114, 1111, 1109, 1117, 1132, 1152, 1171, 1179, 1181, 1177, 1172, 1167, 1166, 1167, 1162, 1156, 1151, 1149, 1153, 1162, 1176, 1191, 1205, 1214, 1219, 1216, 1204, 1187, 1169, 1152, 1152], "frame": 70, "lateralMm": 60, "turn": 34, "approachPower": 8.0, "downward": true, "lowGrip": {"inward": true}},
@@ -7015,7 +7016,8 @@
       "female": {"frame": 72, "mm": [1541, 1543, 1547, 1557, 1568, 1581, 1595, 1610, 1617, 1625, 1635, 1645, 1657, 1669, 1681, 1693, 1705, 1715, 1730, 1747, 1751, 1742, 1727, 1702, 1673, 1639, 1609, 1586, 1570, 1557, 1554, 1551, 1550, 1554, 1549, 1543], "downward": true, "lowGrip": true, "turn": -6, "lateralMm": 940, "approachPower": 4}
     },
     "paired-daggers": {
-      "male": {"frame": 71, "mm": [1585, 1596, 1624, 1658, 1692, 1718, 1738, 1758, 1783, 1804, 1796, 1778, 1736, 1688, 1646, 1613, 1614, 1606], "downward": true, "turn": 10, "lateralMm": 790, "lowGrip": true, "counter": {"mm": [1154], "approachPower": 4, "lateralMm": -40}}
+      "male": {"frame": 71, "mm": [1585, 1596, 1624, 1658, 1692, 1718, 1738, 1758, 1783, 1804, 1796, 1778, 1736, 1688, 1646, 1613, 1614, 1606], "downward": true, "turn": 10, "lateralMm": 790, "lowGrip": true, "counter": {"mm": [1154], "approachPower": 4, "lateralMm": -40}},
+      "female": {"frame": 75, "mm": [2027, 2013, 1983, 1970, 1989, 2017], "downward": true, "lean": 0.39, "toeReach": 0.768, "lowGrip": true, "turn": 2, "lateralMm": 420, "counter": {"mm": [1159], "lateralMm": 20, "approachPower": 4}}
     },
     "club": {
       "male": {"frame": 80, "mm": [1730, 1721, 1702, 1689, 1704, 1721], "downward": true, "turn": -26, "lateralMm": 675}

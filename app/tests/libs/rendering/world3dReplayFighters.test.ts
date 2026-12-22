@@ -6436,6 +6436,7 @@ it.each([
   ["female", "paired-daggers", "rust-ferret", 75],
   ["female", "paired-daggers", "dune-camel", 70],
   ["female", "paired-daggers", "jelly-chakra-beast", 70],
+  ["female", "paired-daggers", "jellyfish", 70],
   ["female", "paired-daggers", "iron-resonator", 74],
   ["female", "paired-daggers", "blazdrift", 69],
   ["female", "paired-daggers", "gobblefather", 74],
@@ -6511,7 +6512,7 @@ it.each([
       expect(cut).toMatchObject({ counter: { lean: -0.12, toeReach: 0 } });
     if (profile === "moonprowler" || profile === "warped-taka")
       expect(cut).toMatchObject({ lowGrip: { reverseOffhand: true } });
-    if (profile === "jellyfish")
+    if (weapon === "sickle" && profile === "jellyfish")
       expect(cut).toMatchObject({ lowGrip: { inward: true } });
     if (profile === "the-silence" || profile === "sayo")
       expect(cut).toMatchObject({ lowGrip: true, lean: 0.1 });
@@ -6837,6 +6838,7 @@ it.each([
   ["paired-daggers", "sandstalker", 76, "female"],
   ["paired-daggers", "sandstalker", 78, "male"],
   ["paired-daggers", "uramaru", 71, "male"],
+  ["paired-daggers", "uramaru", 75, "female"],
   ["sickle", "isonade", 91, "male"],
   ["sickle", "isonade", 90, "female"],
   ["sickle", "titanboa", 71, "female"],
@@ -6873,7 +6875,9 @@ it.each([
       frame: tick,
       ...(blade === "club" ? { approachPower: 4.2 } : {}),
       ...(blade === "paired-daggers" &&
-      (profile === "isonade" || profile === "sandstalker")
+      (profile === "isonade" ||
+        profile === "sandstalker" ||
+        (profile === "uramaru" && body === "female"))
         ? { lean: 0.39 }
         : {}),
       ...(blade === "sickle" && profile === "sandstalker"
