@@ -206,7 +206,7 @@ export const tuckCharacterHair = (
   crownFit?: CharacterHairFit,
   collarTuck = false,
   sweepHair = false,
-  shoulderFit?: "shaggy" | "braids" | "singleBraid" | "jacket",
+  shoulderFit?: "longLocks" | "shaggy" | "braids" | "singleBraid" | "jacket",
   scarfHair?: "field" | "low" | "short" | "long" | "brim",
   raisedNape?: "standard" | "braided" | "high" | "gathered",
 ) => {
@@ -262,7 +262,7 @@ export const tuckCharacterHair = (
       }
     }
     // Ease the side locks behind the padded shoulder without lifting the roots.
-    if (shoulderFit === "jacket" && y < 1.6 && z < 0) {
+    if ((shoulderFit === "jacket" || shoulderFit === "longLocks") && y < 1.6 && z < 0) {
       const side =
         MathUtils.smoothstep(x, 0.095, 0.185) *
         MathUtils.smoothstep(-z, 0, 0.09) *
@@ -430,8 +430,32 @@ export const fitCharacterBandana = (
   geometry.computeBoundingSphere();
 };
 
+/** Let the ponytail follow the torso while retaining motion in the loose ends. */
+export const settleLongLocks = (
+  geometry: BufferGeometry,
+  bones: readonly { name: string }[],
+) => {
+  const head = bones.findIndex((b) => b.name === "head");
+  const chest = bones.findIndex((b) => b.name === "chest");
+  const tail = bones.findIndex((b) => b.name === "tail");
+  if (head < 0 || chest < 0 || tail < 0) return;
+  const position = geometry.getAttribute("position"),
+    joints = geometry.getAttribute("skinIndex"),
+    weights = geometry.getAttribute("skinWeight");
+  for (let i = 0; i < position.count; i++) {
+    const y = position.getY(i),
+      z = position.getZ(i);
+    if (y > 1.745 || z > -0.06) continue;
+    const fall =
+      MathUtils.clamp((1.745 - y) / 0.53, 0, 1) *
+      MathUtils.clamp((-z - 0.06) / 0.065, 0, 1);
+    joints.setXYZW(i, head, tail, chest, 0);
+    weights.setXYZW(i, 1 - fall, 0.22 * fall, 0.78 * fall, 0);
+  }
+};
+
 /** Roll the front edge above jewelry that rests on a raised neckline. */
-export const liftHoodEdge = (geometry: BufferGeometry) => {
+export const liftHoodEdge = (geometry: BufferGeometry, folded = false) => {
   const position = geometry.getAttribute("position");
   for (let i = 0; i < position.count; i++) {
     const y = position.getY(i);
@@ -441,6 +465,20 @@ export const liftHoodEdge = (geometry: BufferGeometry) => {
     position.setY(i, y + 0.066 * weight);
     position.setZ(i, position.getZ(i) + 0.035 * weight);
     position.setX(i, position.getX(i) * (1 + 0.18 * weight));
+    if (folded) {
+      // The forward rim must also clear the raised wrist during a strike.
+      const z = position.getZ(i),
+        h = position.getY(i);
+      const rim =
+        MathUtils.clamp((z + 0.04) / 0.12, 0, 1) *
+        MathUtils.clamp((1.64 - h) / 0.11, 0, 1);
+      position.setXYZ(
+        i,
+        position.getX(i) * (1 - 0.17 * rim),
+        h + 0.007 * rim,
+        z - 0.032 * rim,
+      );
+    }
   }
   geometry.computeVertexNormals();
   geometry.computeBoundingBox();
