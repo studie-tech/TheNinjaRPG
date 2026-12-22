@@ -728,8 +728,9 @@ it("matches both the face and the ordered garment set of the masked guards", () 
   }
 });
 
-it("keeps the slung weapon with its matching unarmed uniform", () => {
-  for (const look of [
+for (const [description, ...looks] of [
+  [
+    "keeps the slung weapon with its matching unarmed uniform",
     {
       body: "male",
       parts: [
@@ -813,31 +814,9 @@ it("keeps the slung weapon with its matching unarmed uniform", () => {
       ],
       hair: { profile: "hair-low-knot", color: "black" },
     },
-  ] as const) {
-    expect(fitsCombatOutfit(look)).toBe(true);
-    expect(
-      fitsCombatOutfit({
-        ...look,
-        attachments: [...look.attachments, ...look.attachments],
-      }),
-    ).toBe(false);
-    expect(fitsCombatOutfit(look, "drawn")).toBe(false);
-    expect(fitsCombatOutfit({ ...look, parts: look.parts.slice(0, -1) })).toBe(false);
-    expect(
-      fitsCombatOutfit({ ...look, hair: { profile: "hair-short", color: "black" } }),
-    ).toBe(false);
-    for (const item of look.attachments)
-      expect(
-        fitsCombatOutfit({
-          ...look,
-          attachments: look.attachments.filter((other) => other !== item),
-        }),
-      ).toBe(false);
-  }
-});
-
-it("keeps the guard cloak or hand flames with the matching unarmed uniform", () => {
-  for (const look of [
+  ],
+  [
+    "keeps the guard cloak or hand flames with the matching unarmed uniform",
     {
       body: "male",
       parts: [
@@ -972,31 +951,9 @@ it("keeps the guard cloak or hand flames with the matching unarmed uniform", () 
       ],
       hair: null,
     },
-  ] as const) {
-    expect(fitsCombatOutfit(look)).toBe(true);
-    expect(
-      fitsCombatOutfit({
-        ...look,
-        attachments: [...look.attachments, ...look.attachments],
-      }),
-    ).toBe(false);
-    expect(fitsCombatOutfit(look, "drawn")).toBe(false);
-    expect(fitsCombatOutfit({ ...look, parts: look.parts.slice(0, -1) })).toBe(false);
-    expect(
-      fitsCombatOutfit({ ...look, hair: { profile: "hair-short", color: "black" } }),
-    ).toBe(false);
-    for (const item of look.attachments)
-      expect(
-        fitsCombatOutfit({
-          ...look,
-          attachments: look.attachments.filter((other) => other !== item),
-        }),
-      ).toBe(false);
-  }
-});
-
-it("keeps the stowed bow or shoulder mantle with the matching unarmed uniform", () => {
-  for (const look of [
+  ],
+  [
+    "keeps the stowed bow or shoulder mantle with the matching unarmed uniform",
     {
       body: "male",
       parts: [
@@ -1130,28 +1087,32 @@ it("keeps the stowed bow or shoulder mantle with the matching unarmed uniform", 
       ],
       hair: { profile: "hair-messy", color: "black" },
     },
-  ] as const) {
-    expect(fitsCombatOutfit(look)).toBe(true);
-    expect(
-      fitsCombatOutfit({
-        ...look,
-        attachments: [...look.attachments, ...look.attachments],
-      }),
-    ).toBe(false);
-    expect(fitsCombatOutfit(look, "drawn")).toBe(false);
-    expect(fitsCombatOutfit({ ...look, parts: look.parts.slice(0, -1) })).toBe(false);
-    expect(
-      fitsCombatOutfit({ ...look, hair: { profile: "hair-short", color: "black" } }),
-    ).toBe(false);
-    for (const item of look.attachments)
+  ],
+] as const) {
+  it(description, () => {
+    for (const look of looks) {
+      expect(fitsCombatOutfit(look)).toBe(true);
       expect(
         fitsCombatOutfit({
           ...look,
-          attachments: look.attachments.filter((other) => other !== item),
+          attachments: [...look.attachments, ...look.attachments],
         }),
       ).toBe(false);
-  }
-});
+      expect(fitsCombatOutfit(look, "drawn")).toBe(false);
+      expect(fitsCombatOutfit({ ...look, parts: look.parts.slice(0, -1) })).toBe(false);
+      expect(
+        fitsCombatOutfit({ ...look, hair: { profile: "hair-short", color: "black" } }),
+      ).toBe(false);
+      for (const item of look.attachments)
+        expect(
+          fitsCombatOutfit({
+            ...look,
+            attachments: look.attachments.filter((other) => other !== item),
+          }),
+        ).toBe(false);
+    }
+  });
+}
 
 it("requires the headwear and equipment matched to each unarmed guard", () => {
   for (const look of [
