@@ -5205,20 +5205,23 @@ const checkKickTiming = async (
   contact: number,
   rise = false,
 ) => {
-  const look = fitted.fittedAppearance(resolveSpriteAppearance({}), { designs: {} });
+  const appearance = resolveSpriteAppearance({
+    gender: profile === "titanboa" ? "Female" : "Male",
+  });
+  const look = fitted.fittedAppearance(appearance, { designs: {} });
   vi.spyOn(fitted, "readFittedAppearance").mockResolvedValue(look);
   const create = vi
     .spyOn(caster, "createFittedCombatMotion")
     .mockImplementation(async ({ signal }) => ({
       ...makeMotion(signal),
-      humanBody: "male" as const,
+      humanBody: appearance.body,
       contact: () => 0.42,
       guardDistance: () => 1.3,
       finishPoseBlend: vi.fn(),
     }));
   const f = fixture({ pixels: 185, ceiling: "full" }, 8, 8, "live");
   await f.actors.ready();
-  const hero = f.user("hero");
+  const hero = f.user("hero", { spriteAppearance: appearance });
   const guard = f.user(profile, {
     longitude: 2,
     direction: "right",
@@ -5282,6 +5285,7 @@ const checkKickTiming = async (
     expect.any(Number),
     true,
   );
+  return { f, a, b, opening, hero, guard };
 };
 
 it.each([
@@ -5297,10 +5301,39 @@ it.each([
   checkKickTiming,
 );
 
+it("lets Titanboa pass the tile midpoint beside the raised wrist", async () => {
+  const { f, a, b, opening, hero, guard } = await checkKickTiming(
+    "titanboa",
+    "https://ui0arpl8sm.ufs.sh/f/ai-sprite-20261018-Gvl__65z9lZRZtPZP_zQR-main-9ccdf820b920.webp",
+    0.6,
+  );
+  b.visual!.motion!.meleeReach = { punch: 1.1, slash: 1.1, thrust: 1.1 };
+  const attack = {
+    ...guard,
+    spriteAction: {
+      id: "counter",
+      animation: "punch" as const,
+      longitude: 1,
+      latitude: 2,
+    },
+  };
+  f.actors.sync({ battle: { ...opening, usersState: [hero, attack] } });
+  f.update(100);
+  f.actors.contact(guard.userId, "counter", 632);
+  f.update(632);
+  const line = a.root.position.clone().sub(b.root.position);
+  const distance = line.length();
+  line.normalize();
+  expect((distance - b.art.position.dot(line)) / b.art.scale.x).toBeCloseTo(0.923, 4);
+  expect(
+    (line.z * b.art.position.x - line.x * b.art.position.z) / b.art.scale.x,
+  ).toBeCloseTo(-0.09, 4);
+});
+
 const armedCreatureFight = async (
   avatar: string,
   gender: "Male" | "Female" = "Male",
-  blade: "sword" | "sickle" = "sword",
+  blade: "sword" | "sickle" | "dagger" | "paired-daggers" = "sword",
 ) => {
   const base = resolveSpriteAppearance({ gender });
   const look = fitted.fittedAppearance(base, { designs: {} });
@@ -5308,10 +5341,10 @@ const armedCreatureFight = async (
   vi.spyOn(fitted, "readFittedAppearance").mockResolvedValue({
     ...look,
     attachments: [
-      blade === "sickle"
+      blade !== "sword"
         ? {
             socket: "RightStow",
-            profile: "sickle",
+            profile: blade,
             color: "black",
             secondary: "silver",
             grip: "black",
@@ -5333,9 +5366,9 @@ const armedCreatureFight = async (
   const f = fixture({ pixels: 185, ceiling: "full" }, 8, 8, "live");
   await f.actors.ready();
   const player = f.user("player", {
-    // The sickle is stowed until its first cut.
+    // Draw the short blade before the creature starts its return.
     spriteAction:
-      blade === "sickle"
+      blade !== "sword"
         ? { id: "cut", animation: "slash", longitude: 2, latitude: 2 }
         : undefined,
     spriteAppearance: {
@@ -5470,6 +5503,33 @@ it.each([
     0.378,
     33,
   ],
+  [
+    "Male",
+    "dagger",
+    undefined,
+    "https://ui0arpl8sm.ufs.sh/f/Hzww9EQvYURJnQltfp5mojJ0EqeDCvBrNmZaXVdY97gSpOWi",
+    1.489,
+    0.02,
+    8,
+  ],
+  [
+    "Male",
+    "paired-daggers",
+    undefined,
+    "https://ui0arpl8sm.ufs.sh/f/ai-sprite-20261018-CJIymnUOxaIntPLmwABoz-main-da84a2869647.webp",
+    1.524,
+    -0.44,
+    -14,
+  ],
+  [
+    "Male",
+    "dagger",
+    undefined,
+    "https://bbenpyo9uu.ufs.sh/f/0tzd8oDeiVIze7ZeAL9S8VReqhaitN7XMmEsl9YOz6rxW2kD",
+    1.185,
+    -0.04,
+    14,
+  ],
 ] as const)(
   "times a creature's return to the %s %s guard even on a late hit",
   async (gender, blade, punch, avatar, separation, lateral, turn) => {
@@ -5523,6 +5583,20 @@ it.each([
     expect(target.art.rotation.y).toBe(0);
   },
 );
+
+it("lands the paired dagger below the rabbit's ears on the descent", async () => {
+  const { actor, guard } = await armedCreatureFight(
+    "https://ui0arpl8sm.ufs.sh/f/Hzww9EQvYURJaRTOkIYYfKMcJ2B5EmWt6VsNgqxpG8OSXAQk",
+    "Male",
+    "paired-daggers",
+  );
+  expect(actor.fitted?.bladeTargets?.get(guard.userId)).toMatchObject({
+    downward: true,
+    frame: 82,
+    turn: -21,
+    lateralMm: -315,
+  });
+});
 
 it("turns the return past a horned guard or wide brim", async () => {
   const { player, guard, actor } = await armedCreatureFight(

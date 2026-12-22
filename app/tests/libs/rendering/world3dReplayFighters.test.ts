@@ -2156,6 +2156,42 @@ it("draws the left knife against a trident and returns it for the jab in either 
   }
 });
 
+it.each(["bow", "sickle", "weapon-a40f5c2bc7", "flail"])(
+  "leaves the jab open behind the strapped %s during a high cut",
+  (profile) => {
+    const { guard, wield } = bladeDuel();
+    const base = guard.spriteAppearance!;
+    const belt = profile === "flail" || profile === "weapon-a40f5c2bc7";
+    const strapped: SpriteAppearance = {
+      ...base,
+      body: "male",
+      layers: [
+        ...base.layers,
+        ...(belt
+          ? [
+              { slot: "THROWN", profile: "weapon-c8b41947d7", color: "gray" } as const,
+              { slot: "HAND_2", profile, mirror: true, color: "gray" } as const,
+            ]
+          : [{ slot: "ITEM_6", profile, color: "black" } as const]),
+      ],
+    };
+    const attacker = { ...wield("katana").spriteAppearance!, body: "male" as const };
+    expect(bladeGuardMode(strapped, "katana", true, attacker)).toBe("counter");
+    expect(encounterCut(attacker, strapped, true, false)?.approachPower).toBe(6);
+    expect(bladeGuardMode(strapped, "katana", false, attacker)).toBeUndefined();
+    expect(
+      bladeGuardMode(strapped, "katana", true, { ...attacker, body: "female" }),
+    ).toBeUndefined();
+    if (belt) {
+      const loose = {
+        ...strapped,
+        layers: strapped.layers.filter(({ slot }) => slot !== "THROWN"),
+      };
+      expect(bladeGuardMode(loose, "katana", true, attacker)).toBeUndefined();
+    }
+  },
+);
+
 it("keeps the counter available with a fitted collar while checking projecting layers", () => {
   const { guard, wield } = bladeDuel();
   const base = guard.spriteAppearance!;
@@ -2280,9 +2316,20 @@ it.each([
       expect(bladeGuardMode(pole, profile, true, look)).toBe("counter");
       expect(encounterCut(look, pole, true, false)).toEqual(cut);
       expect(bladeGuardMode(pole, profile, true, ice)).toBeUndefined();
+      const hood: SpriteAppearance = {
+        ...helm,
+        layers: [
+          ...base.layers,
+          { slot: "CHEST", profile: "hooded-cloak", color: "black" },
+          { slot: "ITEM_3", profile: "bow", color: "black" },
+        ],
+      };
+      expect(bladeGuardMode(hood, profile, true, look)).toBe("counter");
+      expect(encounterCut(look, hood, true, false)).toEqual(cut);
+      expect(bladeGuardMode(hood, profile, true, ice)).toBeUndefined();
     } else {
       expect(cut?.seconds).toBe(64 / 120);
-      expect(cut?.distance).toBe(profile === "caged-crystal-staff" ? 1.302 : 1.323);
+      expect(cut?.distance).toBe(profile === "caged-crystal-staff" ? 1.301 : 1.323);
       if (profile === "caged-crystal-staff") expect(cut?.approachPower).toBe(12);
       else if (profile === "leaf-spear" || profile === "patrol-leaf-spear")
         expect(cut?.approachPower).toBe(10);
@@ -4737,12 +4784,11 @@ it.each(lowGuards)("retains the %s kick in live and replay", (profile, avatar) =
         ...user,
         spriteAppearance: resolveSpriteAppearance({ gender, attributes: [style] }),
       };
-      const expected = style === "Messy Hair" ? kick : undefined;
       const ready = frame(styled, target);
       const strike = frame({ ...styled, spriteAction: cue("punch") }, target);
-      expect(liveKickPlan(styled, [styled, target])?.kick).toEqual(expected);
+      expect(liveKickPlan(styled, [styled, target])?.kick).toEqual(kick);
       expect(replayFighterActions([ready, strike]).get(styled.userId)?.kick).toEqual(
-        expected,
+        kick,
       );
     }
     const invalid = [
@@ -4831,6 +4877,24 @@ it.each(["Male", "Female"] as const)(
         replayFighterActions([frame(user, target), frame(hit, target)]).get(user.userId)
           ?.kick,
       ).toEqual(expected);
+    }
+    for (const slot of ["LEGS", "WAIST"] as const) {
+      const split = equip({ ...spare, profile: "sickle" });
+      const layers = split.spriteAppearance!.layers.filter(
+        (part) => part.slot !== slot,
+      );
+      split.spriteAppearance = {
+        ...split.spriteAppearance!,
+        layers: [...layers, { slot, profile: "skirt", color: "black" }],
+      };
+      const attack = { ...split, spriteAction: cue("punch") };
+      const plan = liveKickPlan(split, [split, target]);
+      expect(plan?.kick?.profile).toBe("cindermaw-hound");
+      expect(
+        replayFighterActions([frame(split, target), frame(attack, target)]).get(
+          split.userId,
+        )?.kick,
+      ).toEqual(plan?.kick);
     }
     const sword = equip({ ...spare, profile: "sword" });
     const plan = liveKickPlan(sword, [sword, target]);
@@ -5822,8 +5886,17 @@ it("requires a matching stationary creature on a single tile and a blade that ca
     replayFighterActions([frame(axe, deer)]).get(axe.userId)?.bladeTargets,
   ).toEqual(swing?.bladeTargets);
   const knife = wield("dagger");
-  expect(liveCreatureBladePlan(knife, [knife, deer])).toBeUndefined();
-  expect(replayFighterActions([frame(knife, deer)]).has(knife.userId)).toBe(false);
+  const cut = liveCreatureBladePlan(knife, [knife, deer]);
+  expect(cut?.bladeTargets?.get(deer.userId)).toMatchObject({
+    downward: true,
+    frame: 74,
+  });
+  expect(
+    replayFighterActions([frame(knife, deer)]).get(knife.userId)?.bladeTargets,
+  ).toEqual(cut?.bladeTargets);
+  const pair = wield("paired-daggers");
+  expect(liveCreatureBladePlan(pair, [pair, deer])).toBeUndefined();
+  expect(replayFighterActions([frame(pair, deer)]).has(pair.userId)).toBe(false);
   const old = [ready, target];
   const moved = { ...target, longitude: 2 };
   expect(
