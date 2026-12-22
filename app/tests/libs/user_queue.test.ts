@@ -1,4 +1,5 @@
 import { describe, expect, it } from "bun:test";
+import { z } from "zod";
 import type { UserQueue } from "@/drizzle/schema";
 import {
   getEnergyQueue,
@@ -8,6 +9,12 @@ import {
   liveQueueRows,
   queueHeadAfter,
 } from "@/libs/queue";
+import { energyTrainingQueueEntrySchema } from "@/validators/train";
+
+const updateEnergyQueueEntriesSchema = z.object({
+  entries: z.array(energyTrainingQueueEntrySchema),
+  expectedEntries: z.array(energyTrainingQueueEntrySchema),
+});
 
 const row = (
   kind: UserQueue["kind"],
@@ -56,6 +63,27 @@ describe("queue rows", () => {
     expect(getMasteryQueue(user)).toEqual([
       { stat: "genjutsuMastery", speed: "15min" },
     ]);
+  });
+
+  it("leaves out Energy entries the edit schema would reject", () => {
+    const user = {
+      energyQueueHead: 0,
+      masteryQueueHead: 0,
+      queue: [
+        row("ENERGY", 1, { energy: 0 }),
+        row("ENERGY", 2, { stat: "speed", energy: 25 }),
+        // A cached away row without the column must not read as a 0 Energy entry
+        row("ENERGY", 3, { energy: undefined as unknown as null, speed: "4hrs" }),
+      ],
+    };
+    const entries = getEnergyQueue(user);
+    expect(entries).toEqual([{ stat: "speed", energy: 25 }]);
+    expect(
+      updateEnergyQueueEntriesSchema.safeParse({
+        entries,
+        expectedEntries: entries,
+      }).success,
+    ).toBe(true);
   });
 
   it("guards Energy settlement from UserData columns alone", () => {

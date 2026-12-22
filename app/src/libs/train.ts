@@ -45,6 +45,7 @@ import { getPvpBoost } from "@/libs/pvpExperience";
 import {
   type AwayTraining,
   getAwayTraining,
+  isTrainableEnergyEntry,
   liveQueueRows,
   queueHeadAfter,
   rescheduleQueue,
@@ -806,7 +807,9 @@ export const settleEnergyTrainingQueue = (
     const entry = entries[0]!;
     const cap = getCombatStatCap(caps, entry.stat);
     const room = Math.max(0, cap - user[entry.stat] - (gains[entry.stat] ?? 0));
-    if (room === 0) {
+    // An entry without a positive Energy amount could never train; drop it like a
+    // capped one instead of letting it block every entry behind it.
+    if (room === 0 || !isTrainableEnergyEntry(entry)) {
       entries.shift();
       continue;
     }

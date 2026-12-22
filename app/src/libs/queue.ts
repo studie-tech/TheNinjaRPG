@@ -103,12 +103,23 @@ export const queueHeadAfter = (
   head: number,
 ) => (consumed > 0 ? (rows[consumed - 1]?.position ?? head) : head);
 
+/**
+ * The Energy entries of `rows`, one per row with an Energy amount, in row order. The away
+ * training row has none; a cached row may lack the column entirely, so `undefined` counts
+ * as none too. Settlement relies on one entry per Energy row to move the head.
+ */
 export const toEnergyEntries = (
   rows: readonly Pick<UserQueue, "stat" | "energy">[],
 ): EnergyTrainingQueueEntry[] =>
-  rows
-    .filter((row) => row.energy !== null)
-    .map((row) => ({ stat: row.stat as CombatStatName, energy: row.energy ?? 0 }));
+  rows.flatMap((row) =>
+    typeof row.energy === "number"
+      ? [{ stat: row.stat as CombatStatName, energy: row.energy }]
+      : [],
+  );
+
+/** Whether a queue entry can train: the edit schema only accepts a positive Energy amount. */
+export const isTrainableEnergyEntry = (entry: EnergyTrainingQueueEntry) =>
+  Number.isFinite(entry.energy) && entry.energy > 0;
 
 export const toMasteryEntries = (
   rows: readonly Pick<UserQueue, "stat" | "speed">[],
@@ -154,8 +165,7 @@ export const getAwayTraining = (
   user: Pick<QueueOwner, "queue" | "energyQueueHead">,
 ): AwayTraining | undefined => {
   const row = user.queue?.find(
-    (r) =>
-      r.kind === "ENERGY" && r.position > user.energyQueueHead && r.energy === null,
+    (r) => r.kind === "ENERGY" && r.position > user.energyQueueHead && r.energy == null,
   );
   if (
     !row ||
@@ -173,9 +183,16 @@ export const getAwayTraining = (
   };
 };
 
-/** The user's queued Energy training, oldest first. */
+/**
+ * The user's queued Energy training, oldest first: the entries the client shows and edits,
+ * and the server compares edits against. An entry without a positive Energy amount never
+ * trains (settlement drops it) and the edit schema rejects it, so it is left out here;
+ * otherwise echoing it back as `expectedEntries` would fail every edit, Clear included.
+ */
 export const getEnergyQueue = (user: QueueOwner) =>
-  toEnergyEntries(liveQueueRows(user.queue ?? [], "ENERGY", user.energyQueueHead));
+  toEnergyEntries(
+    liveQueueRows(user.queue ?? [], "ENERGY", user.energyQueueHead),
+  ).filter(isTrainableEnergyEntry);
 
 /** The masteries queued behind the active mastery session, oldest first. */
 export const getMasteryQueue = (user: QueueOwner, kind: MasteryQueueKind = "MASTERY") =>
