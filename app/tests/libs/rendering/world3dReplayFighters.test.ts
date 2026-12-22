@@ -6339,7 +6339,20 @@ it("clears horned headgear on downward cuts unless the counter meets it", () => 
   expect(check("male", ferret, "helmet-horned", "club")?.downward).toBe(true);
   expect(check("male", ferret, "helmet-horned", "paired-daggers")?.downward).toBe(true);
   expect(check("male", ferret, "hood-horned", "paired-daggers")).toBeUndefined();
-  expect(check("male", fox, "helmet-horned", "paired-daggers")).toBeUndefined();
+  expect(check("male", fox, "helmet-horned", "paired-daggers")?.downward).toBe(true);
+  const prowler = {
+    ...rockGolem(),
+    avatar:
+      "https://ui0arpl8sm.ufs.sh/f/ai-sprite-20261018-m5TczoVfGqq-Cd4w3S1_H-main-15e856d42bea.webp",
+  };
+  expect(check("male", prowler, "helmet-horned", "paired-daggers")?.downward).toBe(
+    true,
+  );
+  const nyxara = {
+    ...rockGolem(),
+    avatar: "https://ui0arpl8sm.ufs.sh/f/rOMXD5Vz5M6u7wWalTdDT.png",
+  };
+  expect(check("male", nyxara, "helmet-horned", "paired-daggers")).toBeUndefined();
   expect(check("male", hound)?.downward).toBe(true);
   expect(check("female", hound)?.downward).toBe(true);
   expect(check("male", hound, "hood-horned")?.downward).toBe(true);
