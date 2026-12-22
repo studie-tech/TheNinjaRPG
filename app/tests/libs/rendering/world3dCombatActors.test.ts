@@ -4913,6 +4913,46 @@ it("turns the counter with its measured step and releases the turn on seek", asy
   expect(target.art.position.length()).toBe(0);
 });
 
+it.each(["player", "opponent"] as const)(
+  "steps across a shoreline with the %s on water",
+  async (id) => {
+    const { f, player, guard, opening, actor, target } = await armedCreatureFight(
+      "https://ui0arpl8sm.ufs.sh/f/ai-sprite-20261018-tra93opw09262024jut5ufa8f-main-5ef5c0a7c909.webp",
+    );
+    const edge = id === "player" ? actor : target;
+    edge.target.spec = BUILTIN_TERRAINS_BY_KEY.get("ocean");
+    f.actors.sync({ battle: opening }, true);
+    f.actors.snap(true);
+    f.update(0);
+    const start = actor.root.position.clone();
+    const drop = target.root.position.y - start.y;
+    expect(Math.abs(drop)).toBeCloseTo(0.18);
+    const strike = {
+      ...player,
+      spriteAction: {
+        id: "cut",
+        animation: "slash" as const,
+        longitude: 2,
+        latitude: 2,
+      },
+    };
+    f.actors.sync({ battle: { ...opening, usersState: [strike, guard] } });
+    f.update(100);
+    expect(actor.timing?.defender?.id).toBe(guard.userId);
+    f.actors.contact(player.userId, "cut", 800);
+    f.update(800);
+    expect(Math.hypot(actor.art.position.x, actor.art.position.z)).toBeGreaterThan(1);
+    expect(actor.art.position.y / drop).toBeGreaterThan(0.8);
+    expect(actor.art.position.y / drop).toBeLessThanOrEqual(1);
+    expect(actor.root.position).toEqual(start);
+    f.actors.sync({ battle: opening }, true);
+    f.actors.snap(true);
+    f.update(0);
+    expect(actor.art.position.length()).toBe(0);
+    expect(actor.root.position).toEqual(start);
+  },
+);
+
 it("holds the predicted creature frame through a late blade contact and clears it on seek", async () => {
   const { f, player, guard, opening, actor, target } = await armedCreatureFight(
     "https://ui0arpl8sm.ufs.sh/f/ai-sprite-20261018-TVKloRX_SAakD6WBcQd1S-main-087f928c2f99.webp",

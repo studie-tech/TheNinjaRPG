@@ -39,10 +39,12 @@ export const sectorGroundPoint = (point: { x: number; z: number }, width: number
   y: (-point.z * width * HEX_ASPECT_RATIO) / (Math.sqrt(3) * WORLD_HEX_RADIUS),
 });
 
+export const WORLD_WATER_DROP = 0.18;
+
 /** Terrain and actors share this physical height, including the recessed water surface. */
 export const worldGroundHeight = (tile: TerrainHex) =>
   tile.spec?.isWater
-    ? -0.18
+    ? -WORLD_WATER_DROP
     : Math.max(0, tile.terrace ?? 0) * LAND_STEP * Math.sqrt(3);
 
 /** Solid terrain elevation keeps bridge supports on the same seabed as the visible water pass. */
