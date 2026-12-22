@@ -19,6 +19,7 @@ import {
 } from "three";
 import { fittedPortraitClip } from "@/libs/rendering/world3d/fittedAppearance";
 import * as archery from "@/libs/rendering/world3d/fittedArchery";
+import bowClips from "@/libs/rendering/world3d/fittedArchery.json";
 import type { FittedAttachment } from "@/libs/rendering/world3d/fittedAttachment";
 import blades from "@/libs/rendering/world3d/fittedBlades.json";
 import actions from "@/libs/rendering/world3d/fittedCasters.json";
@@ -1721,7 +1722,25 @@ it("reserves both hands for a matched draw and keeps the quiver clear", () => {
   expect(canShootBow(dress(secondary, { ...primary, profile: "armarmour" }))).toBe(
     true,
   );
-  expect(canShootBow({ ...dress(primary), body: "male" })).toBe(false);
+  expect(canShootBow({ ...dress(primary), body: "male" })).toBe(true);
+  const archer = {
+    ...dress(secondary, { ...primary, profile: "armarmour" }),
+    body: "male" as const,
+  };
+  expect(canShootBow(archer)).toBe(true);
+  for (const [slot, profile] of [
+    ["HEAD", "helmet-horned"],
+    ["ITEM_1", "weapon-f08fab6aa1"],
+    ["beard", "beard-full"],
+    ["HAND_1", "sword"],
+  ] as const) {
+    expect(
+      canShootBow({
+        ...archer,
+        layers: [...archer.layers, { slot, profile, color: "brown" }],
+      }),
+    ).toBe(false);
+  }
   expect(canShootBow(dress({ ...secondary, mirror: false }))).toBe(false);
   expect(canShootBow(wearer)).toBe(false);
   expect(canShootBow(dress(primary, secondary))).toBe(false);
@@ -1733,66 +1752,76 @@ it("reserves both hands for a matched draw and keeps the quiver clear", () => {
   ).toBe(false);
 });
 
-it("samples draw, release and recovery on one clock through hits, falls and rewinds", async () => {
-  const { model, hips, options } = fixture();
-  const entry = 0.28,
-    release = entry + 31 / 30 + 0.125,
-    period = 52 / 30;
-  const clip = (name: string, duration: number, from: number) =>
-    new AnimationClip(name, duration, [
-      new NumberKeyframeTrack(
-        "Hips.position[x]",
-        [0, duration],
-        [from, from + duration],
-      ),
-    ]);
-  model.animations.push(clip("Draw", release, 0), clip("Shoot", period, entry));
-  const mount = { show: vi.fn(), align: vi.fn(), dispose: vi.fn(), entry, release };
-  vi.spyOn(archery, "bindCombatBow").mockResolvedValue(mount);
-  throwingHand(hips, model.skeleton);
-  const ammo = new Mesh();
-  ammo.name = "Shuriken";
-  hips.add(ammo);
-  const m = await createFittedCombatMotion({
-    ...options,
-    look: {
-      ...options.look,
-      attachments: [
-        {
-          profile: "bow",
-          socket: "RightStow",
-          color: "blue",
-          secondary: "gold",
-          grip: "black",
-        },
-        { profile: "shuriken", socket: "Hips", color: "black" },
-      ],
-    },
-    cues: new Set(["shoot", "die", "hurt"]),
-  });
-  m.setStarEquipped?.(false);
-  const length = m.duration("shoot");
-  expect(length).toBeCloseTo(entry + period, 6);
-  expect((m.contact("shoot") ?? 0) * length).toBeCloseTo(release, 6);
-  expect(m.readyFor("spellcast")).toBe(false);
-  for (const t of [0, 0.9, release, release + 0.07, length]) {
-    expect(m.render("shoot", t, false)).toBe(true);
-    expect(hips.position.x).toBeCloseTo(t, 6);
-    expect(mount.show).toHaveBeenLastCalledWith(t, "medium");
-  }
-  for (const cue of ["hurt", "die", "walk", "combat"] as const) {
-    expect(m.render(cue, 0.1, false)).toBe(true);
-    expect(mount.show).toHaveBeenLastCalledWith(undefined, "medium");
-    expect(m.render("shoot", release, false)).toBe(true);
-    expect(hips.position.x).toBeCloseTo(release, 6);
-  }
-  expect(ammo.visible).toBe(false);
-  m.setStarEquipped?.(true);
-  m.render("combat", 0);
-  expect(ammo.visible).toBe(true);
-  m.finishPoseBlend?.();
-  expect(mount.align).toHaveBeenCalledTimes(1);
-  m.dispose();
-  m.dispose();
-  expect(mount.dispose).toHaveBeenCalledTimes(1);
-});
+it.each(["female", "male"] as const)(
+  "samples the %s draw, release and recovery on one clock through hits, falls and rewinds",
+  async (body) => {
+    const { model, hips, options, load } = fixture();
+    const entry = 0.28,
+      release = entry + 31 / 30 + 0.125,
+      period = 52 / 30;
+    const clip = (name: string, duration: number, from: number) =>
+      new AnimationClip(name, duration, [
+        new NumberKeyframeTrack(
+          "Hips.position[x]",
+          [0, duration],
+          [from, from + duration],
+        ),
+      ]);
+    model.animations.push(clip("Draw", release, 0), clip("Shoot", period, entry));
+    const mount = { show: vi.fn(), align: vi.fn(), dispose: vi.fn(), entry, release };
+    vi.spyOn(archery, "bindCombatBow").mockResolvedValue(mount);
+    throwingHand(hips, model.skeleton);
+    const ammo = new Mesh();
+    ammo.name = "Shuriken";
+    hips.add(ammo);
+    const m = await createFittedCombatMotion({
+      ...options,
+      look: {
+        ...options.look,
+        body,
+        attachments: [
+          {
+            profile: "bow",
+            socket: "RightStow",
+            color: "blue",
+            secondary: "gold",
+            grip: "black",
+          },
+          { profile: "shuriken", socket: "Hips", color: "black" },
+        ],
+      },
+      cues: new Set(["shoot", "die", "hurt"]),
+    });
+    expect(load.mock.calls[0]?.[0].actionClips).toContainEqual(bowClips[body]);
+    expect(archery.bindCombatBow).toHaveBeenCalledWith(
+      model.scene,
+      options.signal,
+      body,
+    );
+    m.setStarEquipped?.(false);
+    const length = m.duration("shoot");
+    expect(length).toBeCloseTo(entry + period, 6);
+    expect((m.contact("shoot") ?? 0) * length).toBeCloseTo(release, 6);
+    expect(m.readyFor("spellcast")).toBe(false);
+    for (const t of [0, 0.9, release, release + 0.07, length]) {
+      expect(m.render("shoot", t, false)).toBe(true);
+      expect(hips.position.x).toBeCloseTo(t, 6);
+      expect(mount.show).toHaveBeenLastCalledWith(t, "medium");
+    }
+    for (const cue of ["hurt", "die", "walk", "combat"] as const) {
+      expect(m.render(cue, 0.1, false)).toBe(true);
+      expect(mount.show).toHaveBeenLastCalledWith(undefined, "medium");
+      expect(m.render("shoot", release, false)).toBe(true);
+      expect(hips.position.x).toBeCloseTo(release, 6);
+    }
+    expect(ammo.visible).toBe(false);
+    m.setStarEquipped?.(true);
+    m.render("combat", 0);
+    expect(ammo.visible).toBe(true);
+    m.finishPoseBlend?.();
+    expect(mount.align).toHaveBeenCalledTimes(1);
+    m.dispose();
+    m.dispose();
+    expect(mount.dispose).toHaveBeenCalledTimes(1);
+  },
+);

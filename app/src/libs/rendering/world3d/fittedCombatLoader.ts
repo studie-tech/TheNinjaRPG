@@ -1867,15 +1867,18 @@ const archeryLayers = new Set([
   "weapon-c8b41947d7",
 ]);
 
+const maleArcheryLayers = new Set([...archeryLayers, "head-hard", "beard-stubble"]);
+
 export const canShootBow = (appearance: SpriteAppearance) => {
-  if (appearance.body !== "female" || !hasCombatBase(appearance)) return false;
+  if (!hasCombatBase(appearance)) return false;
+  const allowed = appearance.body === "male" ? maleArcheryLayers : archeryLayers;
   let bow = false;
   for (const { slot, profile, mirror } of appearance.layers) {
     if (slot === "HAND_1" || slot === "HAND_2") {
       if (profile === "armarmour") continue;
       if (profile !== "bow" || bow || !!mirror !== (slot === "HAND_2")) return false;
       bow = true;
-    } else if (!archeryLayers.has(profile)) return false;
+    } else if (!allowed.has(profile)) return false;
   }
   return bow;
 };
