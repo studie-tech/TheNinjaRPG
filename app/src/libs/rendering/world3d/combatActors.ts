@@ -1135,6 +1135,7 @@ export const createWorldCombatActors = (options: {
                 appearance: record.fitted?.star?.appearance ?? appearance,
                 sources: options.sources,
                 lowStrike: !!record.fitted?.kick,
+                downward: record.fitted?.downward,
                 reuse: previous && {
                   ...previous,
                   unbind: () => {

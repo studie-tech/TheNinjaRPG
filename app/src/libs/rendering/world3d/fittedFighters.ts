@@ -40,11 +40,17 @@ import type {
 
 // The blade reaches different surfaces at different instants along the
 // recorded cut. Each sample follows one cycle of the creature's combat pose.
-type CreatureCut = { frame: number; mm: readonly number[]; lateralMm?: number };
+type CreatureCut = {
+  downward?: boolean;
+  frame: number;
+  mm: readonly number[];
+  lateralMm?: number;
+};
 type BladeTarget = "fitted" | number | CreatureCut;
 
 export type FighterPlan = {
   kick?: KickTarget;
+  downward?: boolean;
   /** A replay can seek into a free-hand action or the idle after it. */
   stowed?: {
     plan: FighterPlan;
@@ -866,10 +872,41 @@ const bladeSpacing = (
   }
 };
 
-const bladeActions = (blade: PrimaryBlade) => {
+// A downward cut seats the weapon on the thumb side throughout the
+// exchange. The guard and the inward block require different clearances.
+const clearsDownwardCut = ({ body, layers }: SpriteAppearance, blade: PrimaryBlade) => {
+  if (blade !== "katana" && blade !== "sword" && blade !== "axe") return false;
+  if (
+    layers.some(
+      ({ profile }) =>
+        profile === "skirt" ||
+        profile === foxTailSkirt ||
+        profile === "helmet-horned" ||
+        profile === "hood-horned",
+    )
+  )
+    return false;
+  if (body === "male") return true;
+  // The left sheath swings past loose hair on a fall. A wide hat tucks it away.
+  if (
+    layers.some(
+      ({ slot, profile }) =>
+        profile === "bow" || (slot === "THROWN" && profile === "dagger"),
+    )
+  )
+    return false;
+  return (
+    !layers.some(({ slot, profile }) => slot === "HAND_2" && profile === "katana") ||
+    !layers.some(({ profile }) => profile === "hair-long") ||
+    layers.some(({ profile }) => profile === "wide-hat")
+  );
+};
+
+const bladeActions = (blade: PrimaryBlade, downward = false) => {
   const cues = new Set<CharacterAnimationName>(["slash", "hurt", "die"]);
   if (blade === "dagger") cues.add("thrust");
   else if (
+    !downward &&
     !isOutsideSwing(blade) &&
     blade !== "axe" &&
     blade !== "spear" &&
@@ -1128,26 +1165,36 @@ const liveBladePlan = (
       sheathedGuards: guards,
     };
   }
+  let downward = false;
   const incoming = targets ? undefined : new Map<string, BladeTarget>();
   for (const target of users) {
     if (target.direction === user.direction) continue;
-    // A reconnect has no model for a fallen guard. Only the finishing
-    // strike still needs its exact reach from the previous snapshot.
-    if (target.leftBattle || !stillInBattle(target)) {
-      if (target !== struck) continue;
-      if (!targets) return;
-    }
+    const fallen = target.leftBattle || !stillInBattle(target);
+    if (fallen && target !== struck) continue;
     const outfit = encounterGuard(target);
     const reach = outfit && bladeSpacing(outfit, blade, appearance.body);
     if (!reach || (targets && targets.get(target.userId) !== reach)) return;
+    // A first draw and a knockout can arrive together. A reconnect
+    // without the living guard has no pose to match against the cut.
+    if (fallen && !targets && (!before || typeof reach !== "object")) return;
     if (typeof reach === "object") {
       if (user.isAi) return;
+      if (reach.downward) {
+        if (
+          users.length !== 2 ||
+          cue === "block" ||
+          !clearsDownwardCut(appearance, blade)
+        )
+          return;
+        downward = true;
+      }
       if (target === struck && before) {
-        const previousGuard = before.find((prior) => prior.userId === target.userId);
+        const previousGuard = meleeTarget(user, before);
         if (
           !previousGuard ||
-          previousGuard.longitude !== target.longitude ||
-          previousGuard.latitude !== target.latitude ||
+          previousGuard.userId !== target.userId ||
+          previousGuard.leftBattle ||
+          !stillInBattle(previousGuard) ||
           previousGuard.direction !== target.direction ||
           encounterGuard(previousGuard) !== outfit
         )
@@ -1157,7 +1204,11 @@ const liveBladePlan = (
     incoming?.set(target.userId, reach);
   }
   if (previous) return previous;
-  if (incoming?.size) return { bladeTargets: incoming, cues };
+  if (incoming?.size) {
+    if (downward)
+      return { bladeTargets: incoming, cues: bladeActions(blade, true), downward };
+    return { bladeTargets: incoming, cues };
+  }
 };
 
 export const usesCreatureCuts = (plan?: FighterPlan) => {
@@ -1431,6 +1482,16 @@ export const replayFighterActions = (
       cues.add("slash");
     }
     const guards = candidate.guards;
+    const downward =
+      guards &&
+      [...guards.values()].some((entry) => typeof entry === "object" && entry.downward);
+    if (
+      downward &&
+      (!blade ||
+        !clearsDownwardCut(candidate.appearance, blade) ||
+        !frames.every(({ usersState }) => usersState.length === 2))
+    )
+      continue;
     // A defender can spend the entire recording guarding before the next turn.
     if (nextFrame !== frames.length) continue;
     if (
@@ -1458,13 +1519,15 @@ export const replayFighterActions = (
       const supported = shoots
         ? bowActions
         : guards && blade
-          ? bladeActions(blade)
+          ? bladeActions(blade, downward)
           : undefined;
       if (!supported) continue;
       const handChanges = [...cues].filter((cue) => !supported.has(cue));
       if (handChanges.length) {
         const actor = opening.usersState.find((user) => user.userId === id);
         if (!actor || !eligiblePlayer(actor)) continue;
+        if (downward && !supportsLiveGuards(opening.usersState, actor.direction))
+          continue;
         free = liveFighterActions(
           { ...actor, spriteAction: undefined },
           opening.usersState,
@@ -1477,7 +1540,7 @@ export const replayFighterActions = (
           continue;
         for (const cue of handChanges) cues.delete(cue);
       }
-      if (blade !== "sword" && damaged) cues.add("hurt");
+      if (damaged && (downward || blade !== "sword")) cues.add("hurt");
     }
     let required = candidate.sheathedGuards;
     if (guards) {
@@ -1556,6 +1619,7 @@ export const replayFighterActions = (
       plan.kick = kick;
     }
     if (guards) plan.bladeTargets = guards;
+    if (downward) plan.downward = true;
     if (required) plan.sheathedGuards = required;
     if (free) {
       free.sheathedGuards = required;

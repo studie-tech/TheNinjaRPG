@@ -120,6 +120,7 @@ export type FittedLook = {
   attachments?: readonly FittedAttachment[];
   marks?: readonly FittedMark[];
   combatHeight?: number;
+  downward?: boolean;
   /** A guard can carry the throwing kit through a replay with no throw cue. */
   throwingGuard?: boolean;
   /** A jab portrait needs the same chin clearance without changing weapon mounts. */
@@ -131,6 +132,20 @@ export type FittedLook = {
   stowMotion?: StowMotion;
   patrol?: boolean;
   crowdWeapon?: "Sword" | "Axe" | "Staff";
+};
+
+// Position along the weapon in metres, angles in degrees.
+const downwardGrip = {
+  male: {
+    sword: { pivot: 0, turn: 200, pitch: 12, slide: 0 },
+    katana: { pivot: -0.014, turn: 200, pitch: 12, slide: 0 },
+    axe: { pivot: 0.31, turn: 170, pitch: -10, slide: 0 },
+  },
+  female: {
+    sword: { pivot: 0, turn: 204, pitch: 15, slide: 0.016 },
+    katana: { pivot: -0.004, turn: 204, pitch: 14, slide: 0.01 },
+    axe: { pivot: 0.285, turn: 182, pitch: -20, slide: 0 },
+  },
 };
 
 /** Load the requested geometry and collect the independently owned leases as one outfit. */
@@ -146,6 +161,7 @@ const loadFittedLook = async (
     attachments,
     marks,
     combatHeight,
+    downward,
     throwingGuard,
     beardHeight,
     plateJab,
@@ -748,7 +764,7 @@ const loadFittedLook = async (
                 );
             };
           }
-        } else {
+        } else if (!downward) {
           if (drawn.profile === "flail") flexibleWeapon = bindFlail(item.mesh);
           item.animate = bindCastGrip(
             item.mesh,
@@ -770,6 +786,17 @@ const loadFittedLook = async (
         drawn.profile === "katana"
       )
         item.mesh.translateX(0.004);
+      if (downward && combatHeight && socketItem === drawn) {
+        const { profile } = drawn;
+        if (profile !== "sword" && profile !== "katana" && profile !== "axe")
+          throw new Error("Missing downward grip");
+        const { pivot, turn, pitch, slide } = downwardGrip[body][profile];
+        // Rotate around the grip so the handle stays seated in the palm.
+        item.mesh.translateX(pivot / combatHeight);
+        item.mesh.rotateZ(MathUtils.degToRad(turn));
+        item.mesh.rotateY(MathUtils.degToRad(pitch));
+        item.mesh.translateX((slide - pivot) / combatHeight);
+      }
       if (
         (patrol || watch) &&
         body === "male" &&
