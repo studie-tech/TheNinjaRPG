@@ -1909,6 +1909,28 @@ it("reserves both hands for a matched draw and keeps the quiver clear", () => {
   const hook = { ...secondary, profile: "hachiwara" };
   expect(canShootBow(dress(primary, hook))).toBe(true);
   expect(canShootBow(dress(primary, hook, kunai))).toBe(false);
+  const offHand = (profile: string, ...extras: SpriteAppearance["layers"]) => ({
+    ...dress(secondary, { ...primary, profile }, ...extras),
+    body: "male" as const,
+  });
+  const carried = offHand("sword");
+  expect(canShootBow(carried)).toBe(true);
+  expect(canShootBow({ ...carried, layers: [...carried.layers].reverse() })).toBe(true);
+  expect(canShootBow(offHand("sword", secondary))).toBe(false);
+  expect(canShootBow(offHand("sword", { ...primary, profile: "armarmour" }))).toBe(
+    false,
+  );
+  expect(canShootBow(offHand("spear", kunai))).toBe(true);
+  expect(canShootBow(offHand("spear"))).toBe(false);
+  expect(canShootBow(offHand("sickle", kunai))).toBe(false);
+  expect(canShootBow({ ...carried, body: "female" })).toBe(false);
+  const masked = dress(
+    secondary,
+    { ...primary, profile: "whip" },
+    { slot: "FACE", profile: "mask", color: "red" },
+  );
+  expect(canShootBow(masked)).toBe(true);
+  expect(canShootBow({ ...masked, layers: [...masked.layers, kunai] })).toBe(false);
   const mainBow = (profile: string, ...extras: SpriteAppearance["layers"]) => ({
     ...dress({ ...secondary, profile }, primary, ...extras),
     body: "male" as const,
