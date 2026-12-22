@@ -173,6 +173,7 @@ describeWithDatabase("item-only Special quest grants", () => {
     await db
       .update(item)
       .set({
+        trackHistory: true,
         effects: [
           UnlockRecipeTag.parse({ itemIds: ["bow"] }),
           NonCombatQuestTag.parse({ questId: "special" }),
@@ -198,6 +199,9 @@ describeWithDatabase("item-only Special quest grants", () => {
     });
     expect(response).toMatchObject(feedback);
     expect(await consume("mixed")).toEqual(response);
+    expect(await db.query.itemHistory.findMany()).toMatchObject([
+      { kind: "CONSUME", itemId: "scroll", quantity: 1, questId: "special" },
+    ]);
     expect(await db.query.userCraftingRecipe.findFirst()).toMatchObject({
       itemId: "bow",
     });
