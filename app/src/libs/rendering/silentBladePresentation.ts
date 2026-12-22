@@ -95,14 +95,24 @@ export const silentBladeInfiltrator = (
       left = layer;
     }
   }
-  // Draw a lone dagger in the striking hand. The male dagger grip also
-  // clears the straight sword on its left shoulder strap.
-  const knife = left?.profile === "dagger" ? left : undefined;
+  // Use the player's own blade when the striking hand is free. A spare
+  // on the longer strap can stay there while the infiltrator draws a knife.
+  const carried = left && !isArmGarment(left) ? left : undefined;
+  const drawn =
+    carried &&
+    (carried.profile === "dagger" ||
+      carried.profile === "katana" ||
+      carried.profile === "axe" ||
+      (carried.profile === "sword" && appearance.body === "female"))
+      ? carried
+      : undefined;
   if (
-    left &&
-    !knife &&
-    !isArmGarment(left) &&
-    !(left.profile === "sword" && appearance.body === "male")
+    carried &&
+    !drawn &&
+    !(
+      appearance.body === "male" &&
+      ["sword", "bow", "fan", "whip", "paired-daggers"].includes(carried.profile)
+    )
   )
     return appearance;
   const armed = [...layers];
@@ -116,7 +126,7 @@ export const silentBladeInfiltrator = (
     if (!slot) return appearance;
     armed[layers.indexOf(right)] = { ...right, slot };
   }
-  if (knife) armed[layers.indexOf(knife)] = { ...knife, slot: "HAND_1", mirror: false };
+  if (drawn) armed[layers.indexOf(drawn)] = { ...drawn, slot: "HAND_1", mirror: false };
   else armed.push({ slot: "HAND_1", profile: "dagger", color: "silver" });
   return { ...appearance, layers: armed };
 };

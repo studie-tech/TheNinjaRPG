@@ -2,7 +2,11 @@ import { characterRig, hasFittedBody } from "@/libs/rendering/world3d/characterR
 import type { FittedAttachment } from "@/libs/rendering/world3d/fittedAttachment";
 import type { createFittedCombatMotion } from "@/libs/rendering/world3d/fittedCombatMotion";
 import spacing from "@/libs/rendering/world3d/fittedGuardSpacing.json";
-import { foxTailPants, foxTailShorts } from "@/libs/rendering/world3d/foxEquipment";
+import {
+  foxTailPants,
+  foxTailShorts,
+  foxTails,
+} from "@/libs/rendering/world3d/foxEquipment";
 import type { CharacterModelSources } from "@/libs/rendering/world3d/modelProfile";
 import type {
   CharacterAnimationName,
@@ -559,6 +563,15 @@ export const fitsBladePair = (
   scene: BladeScene = "battle",
   outfit?: readonly { profile: string }[],
 ) => {
+  // The secondary scabbard crosses the lower crown at full recoil.
+  if (
+    scene === "ambush" &&
+    body === "female" &&
+    primary === "sword" &&
+    spare === "katana" &&
+    outfit?.some(({ profile }) => profile === "crown")
+  )
+    return false;
   // These spares need a fitted cloak, belt or forearm mount. Check
   // the complete carrier again once the sockets have been assigned.
   if (scene === "battle" && primary === "whip") {
@@ -591,18 +604,7 @@ export const fitsBladePair = (
     spare === "dagger"
   )
     return !!outfit?.some(({ profile }) => profile === foxTailShorts);
-  if (scene === "battle")
-    return battleSpares[body].get(primary)?.includes(spare) ?? false;
-  if (primary === "sword")
-    return spare === "dagger" || (body === "male" && spare === "sword");
-  if (primary === "katana")
-    return (
-      spare === "dagger" || spare === "sword" || (body === "male" && spare === "katana")
-    );
-  return (
-    spare === "sword" &&
-    (primary === "axe" || (body === "male" && primary === "dagger"))
-  );
+  return battleSpares[body].get(primary)?.includes(spare) ?? false;
 };
 
 // These uniforms use fitted boots or sandals specific to their coat.
@@ -985,9 +987,9 @@ export const primaryBlade = (
     !hasCombatBase(appearance) ||
     (grip.profile !== "sword" &&
       grip.profile !== "dagger" &&
-      ((grip.profile !== "katana" &&
-        grip.profile !== "axe" &&
-        grip.profile !== "spear" &&
+      grip.profile !== "katana" &&
+      grip.profile !== "axe" &&
+      ((grip.profile !== "spear" &&
         grip.profile !== "paired-daggers" &&
         grip.profile !== "fan" &&
         grip.profile !== "sickle" &&
@@ -1000,6 +1002,11 @@ export const primaryBlade = (
         scene !== "battle")) ||
     layers.some(
       (part) =>
+        // The rear strap follows the brush through the landing.
+        (scene === "ambush" &&
+          appearance.body === "female" &&
+          grip.profile === "katana" &&
+          foxTails.includes(part.profile)) ||
         (grip.profile === "hachiwara" && part.profile === "scarf") ||
         // The shield clears the axe head on the outer scabbard mount.
         (grip.profile === "axe" &&

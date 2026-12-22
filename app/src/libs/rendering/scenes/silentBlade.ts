@@ -254,14 +254,14 @@ export const createSilentBladeScene = async (options: {
           reportRendererFailure(error, { surface: "silent-blade", phase: "init" });
       });
     const contact = action === "slash" ? fitted?.contact("slash") : undefined;
-    const dagger = drawn === "dagger";
     return {
       root,
+      cloak: appearance.layers.some(({ profile }) => profile === "hooded-cloak"),
       motion: fitted ? blendFighter(fitted) : model,
       strike:
-        contact !== undefined && fitted?.bladeDistance
+        drawn && contact !== undefined && fitted?.bladeDistance
           ? {
-              dagger,
+              weapon: drawn,
               seconds: contact * fitted.duration("slash"),
               reach: fitted.bladeDistance() * scale,
             }
@@ -515,7 +515,9 @@ export const createSilentBladeScene = async (options: {
             stride,
           );
         } else {
-          model.render("idle", reduced ? 0 : now / 1000, true);
+          // A lowered swing grip would sweep the thigh as the fighter recoils.
+          const ready = player.strike && player.strike.weapon !== "dagger";
+          model.render(ready ? "combat" : "idle", reduced ? 0 : now / 1000, true);
         }
         const hidden = sbHeroHidden(state);
         ghostActor(player, hidden);
@@ -766,13 +768,93 @@ const daggerStances = {
   },
 } as const;
 
+// Swing from outside the guard's raised forearm. Each row gives the guard
+// heading, sword or katana reach on both bodies, axe reach on both bodies
+// (all in millimetres, male first), and aim in radians.
+const slashStances = {
+  male: {
+    patrol: [
+      [0, 1435, 1365, 1285, 1195, -0.08],
+      [30, 1385, 1300, 1200, 1140, 0.0],
+      [60, 1300, 1210, 1155, 1110, 0.0],
+      [90, 1215, 1190, 1225, 1135, 0.0],
+      [120, 1370, 1455, 1325, 1205, 0.08],
+      [150, 1550, 1640, 1490, 1325, 0.0],
+      [195, 1045, 1205, 1450, 1535, 0.08],
+      [240, 1105, 1105, 1085, 1080, 0.0],
+      [270, 1190, 1180, 1140, 1115, 0.0],
+      [285, 1240, 1230, 1185, 1145, 0.0],
+      [330, 1380, 1345, 1280, 1200, 0.08],
+    ],
+    captain: [
+      [0, 1465, 1410, 1370, 1335, 0.0],
+      [30, 1435, 1350, 1265, 1210, 0.0],
+      [60, 1385, 1335, 1285, 1230, 0.0],
+      [75, 1370, 1325, 1280, 1265, 0.0],
+      [105, 1320, 1250, 1245, 1190, 0.16],
+      [150, 1740, 1260, 1180, 1145, -0.08],
+      [180, 1750, 1210, 1175, 1125, 0.08],
+      [225, 1275, 1230, 1180, 1145, 0.0],
+      [240, 1270, 1255, 1195, 1155, 0.0],
+      [270, 1315, 1330, 1300, 1230, 0.0],
+      [285, 1355, 1375, 1415, 1405, 0.08],
+      [345, 1480, 1435, 1570, 1515, 0.0],
+    ],
+  },
+  female: {
+    patrol: [
+      [0, 1115, 1185, 1095, 1140, 0.16],
+      [45, 1090, 1165, 1140, 1145, 0.16],
+      [60, 1120, 1200, 1185, 1155, -0.08],
+      [90, 1115, 1185, 1155, 1130, -0.08],
+      [105, 1110, 1175, 1130, 1120, -0.08],
+      [150, 1145, 1190, 1145, 1330, -0.24],
+      [180, 1115, 1225, 1165, 1425, -0.16],
+      [210, 1095, 1180, 1145, 1085, -0.16],
+      [240, 1045, 1115, 1070, 950, 0.08],
+      [270, 1075, 1140, 1080, 960, 0.08],
+      [300, 1100, 1175, 1100, 1000, 0.08],
+      [330, 1105, 1175, 1110, 1080, 0.16],
+    ],
+    captain: [
+      [0, 1465, 1470, 1425, 1420, -0.08],
+      [30, 1490, 1460, 1445, 1400, 0.08],
+      [60, 1490, 1460, 1430, 1395, 0.0],
+      [90, 1385, 1365, 1355, 1265, 0.08],
+      [120, 1315, 1370, 1290, 1100, -0.08],
+      [135, 1385, 1390, 1240, 1015, 0.08],
+      [165, 1590, 1560, 1370, 1020, -0.16],
+      [225, 1250, 1345, 1150, 920, 0.0],
+      [240, 1195, 1285, 1190, 990, 0.0],
+      [270, 1090, 1155, 1175, 1030, 0.16],
+      [315, 1305, 1320, 1290, 1215, 0.0],
+    ],
+  },
+} as const;
+
+// Without a mantle the same cut reaches the upper back later in the swing.
+const openBack = [
+  [0, 1420, 1400, 1290, 1240, -0.08],
+  [30, 1395, 1345, 1260, 1220, 0.0],
+  [45, 1380, 1350, 1275, 1220, 0.0],
+  [90, 1320, 1370, 1230, 1140, 0.16],
+  [120, 1305, 1370, 1290, 1100, -0.08],
+  [135, 1385, 1390, 1240, 1020, 0.08],
+  [165, 1590, 1560, 1370, 1020, -0.16],
+  [225, 1250, 1340, 1155, 985, 0.0],
+  [240, 1195, 1310, 1260, 1085, -0.16],
+  [285, 1120, 1185, 1230, 1185, 0.16],
+  [300, 1225, 1280, 1295, 1245, 0.0],
+  [330, 1330, 1330, 1300, 1215, 0.08],
+] as const;
+
 // Only the rendered footwork closes the gap. Keep the camera, detection
 // and the next legal step at the simulation position.
 const bladeStep = (
   player: Actor,
   state: SbState,
   grab: number,
-  { reach, dagger }: NonNullable<Actor["strike"]>,
+  { reach, weapon }: NonNullable<Actor["strike"]>,
   actors: ReadonlyMap<number, Actor>,
 ) => {
   const victim = state.guards.find((g) => g.id === state.hero.takedown?.id);
@@ -781,7 +863,8 @@ const bladeStep = (
   const dy = victim.y - player.y;
   const distance = Math.hypot(dx, dy);
   if (!distance) return;
-  const human = dagger && victim.kind !== "hound";
+  const dagger = weapon === "dagger";
+  const human = victim.kind !== "hound";
   let bias = dagger ? 0.09 : 0;
   let turn = 0;
   let gap = reach - (dagger ? 0.22 : 0.14) * player.root.scale.x;
@@ -790,17 +873,38 @@ const bladeStep = (
     const facing = victim.fx * dx + victim.fy * dy;
     const side = victim.fy * dx - victim.fx * dy;
     const angle = Math.atan2(side, facing) * (180 / Math.PI);
-    const target = actors.get(victim.id)?.motion.humanBody;
-    const pair = target === "female" ? daggerStances.female : daggerStances.male;
-    const stances = victim.kind === "captain" ? pair.captain : pair.patrol;
-    const follow = Math.max(0, Math.min(1, (grab - 0.25) * 2));
+    const guard = actors.get(victim.id);
+    const body = guard?.motion.humanBody ?? "male";
+    const role = victim.kind === "captain" ? "captain" : "patrol";
+    const female = player.motion.humanBody === "female";
+    const stances = dagger
+      ? daggerStances[body][role]
+      : body === "female" && role === "captain" && !guard?.cloak
+        ? openBack
+        : slashStances[body][role];
     let nearest = 180;
-    for (const [heading, male, female, aim, finish = aim] of stances) {
-      const delta = ((heading - angle + 540) % 360) - 180;
+    for (const row of stances) {
+      const delta = ((row[0] - angle + 540) % 360) - 180;
       if (Math.abs(delta) >= Math.abs(nearest)) continue;
       nearest = delta;
-      gap = (player.motion.humanBody === "female" ? female : male) / 1000;
-      bias = aim + (finish - aim) * follow;
+      if (row.length === 6) {
+        const [, swordMale, swordFemale, axeMale, axeFemale, aim] = row;
+        const spacing =
+          weapon === "axe"
+            ? female
+              ? axeFemale
+              : axeMale
+            : female
+              ? swordFemale
+              : swordMale;
+        gap = spacing / 1000;
+        bias = aim;
+      } else {
+        const [, maleGap, femaleGap, aim, finish = aim] = row;
+        const follow = Math.max(0, Math.min(1, (grab - 0.25) * 2));
+        gap = (female ? femaleGap : maleGap) / 1000;
+        bias = aim + (finish - aim) * follow;
+      }
     }
     turn = nearest * (Math.PI / 180) * Math.min(1, grab * 6);
     // At close quarters the same step makes room for the grip.
@@ -915,7 +1019,8 @@ type Actor = {
   >;
   x: number;
   y: number;
-  strike?: { seconds: number; reach: number; dagger: boolean };
+  cloak?: boolean;
+  strike?: { seconds: number; reach: number; weapon: string };
   downAt: number;
   biteAt: number;
   gait: number;

@@ -1715,9 +1715,12 @@ export const createFittedLook = async (
                 : look.patrol && socket === "Head") ||
               ((visible.stowedGear ||
                 visible.grip === "axe" ||
+                visible.grip === "sword" ||
                 visible.grip === "katana") &&
                 profile === "helmet-horned") ||
-              ((visible.grip === "axe" || visible.guardBrim) &&
+              ((visible.grip === "axe" ||
+                visible.grip === "sword" ||
+                visible.guardBrim) &&
                 profile === "wide-hat") ||
               (visible.grip === "club" && profile === "kerchief") ||
               (look.crowdWeapon === "Sword" && profile === "helmet") ||
