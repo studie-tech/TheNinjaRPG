@@ -319,6 +319,26 @@ describe("hidden skill-tree permissions", () => {
     );
   });
 
+  it.each([
+    { role: "USER", source: "public" },
+    { role: "CONTENT", source: "secret" },
+  ] as const)(
+    "returns outgoing restrictions visible to $role without reading targets",
+    async ({ role, source }) => {
+      const { drizzle, skills, owned } = setup(role);
+      const active = skills.find((entry) => entry.id === source)!;
+      active.restrictedSkillIds = ["blocked"];
+      owned[0] = { id: "owned", skillId: active.id, activated: true, skill: active };
+
+      expect(await invoke("getUserSkills", drizzle)).toMatchObject({
+        skills: owned,
+        activatedSkillIds: [active.id],
+        blockedSkillIds: [],
+      });
+      expect(drizzle.query.skillTree.findMany).not.toHaveBeenCalled();
+    },
+  );
+
   it.each(["secret", "folder-secret"])(
     "returns activated prerequisite IDs without exposing %s details",
     async (prerequisiteId) => {

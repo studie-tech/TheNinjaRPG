@@ -179,13 +179,18 @@ export const skillTreeRouter = createTRPCRouter({
       const activatedSkills = skills.filter((entry) => entry.activated);
       const includeHidden = canAccessHiddenSkillTree(viewerRole);
       const restricted = [
-        ...new Set(activatedSkills.flatMap(({ skill }) => skill.restrictedSkillIds)),
+        ...new Set(
+          activatedSkills.flatMap(({ skill }) =>
+            isSkillVisible(skill, includeHidden) ? [] : skill.restrictedSkillIds,
+          ),
+        ),
       ];
       const targets = restricted.length
         ? await listBlockedSkillTargets(ctx.drizzle, restricted)
         : [];
       return {
         skills: skills.filter((entry) => isSkillVisible(entry.skill, includeHidden)),
+        // The modal checks visible rows directly. Only hidden sources need supplemental IDs.
         blockedSkillIds: targets
           .filter(
             (target) =>
