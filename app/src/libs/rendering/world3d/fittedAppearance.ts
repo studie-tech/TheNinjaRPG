@@ -275,7 +275,11 @@ export const readFittedAppearance = async (
   const available = (id: string) =>
     Object.hasOwn(library.designs, id) &&
     (!references || Object.hasOwn(references, id));
-  const appearance = resolveCharacterFeatures(saved, available);
+  const appearance = resolveCharacterFeatures(
+    saved,
+    available,
+    (id) => references?.[id] === null,
+  );
   const ids = new Set(["body", ...appearance.layers.map((layer) => layer.profile)]);
   // An explicit null awaits publication. An omitted design is unavailable on this scene.
   for (const id of ids) {

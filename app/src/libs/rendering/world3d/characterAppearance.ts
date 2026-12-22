@@ -149,7 +149,9 @@ export const loadCharacterModelAppearance = async (
         : (sources?.[id] ?? baseline?.profiles[id]?.manifest);
     const available = (id: string) =>
       options.profiles?.has(id) || !!publishedReference(id);
-    const appearance = baseline ? resolveCharacterFeatures(listed, available) : listed;
+    const appearance = baseline
+      ? resolveCharacterFeatures(listed, available, (id) => sources?.[id] === null)
+      : listed;
     const ids = [
       ...new Set(["body", ...appearance.layers.map((layer) => layer.profile)]),
     ];

@@ -1,3 +1,4 @@
+import { ItemSlots } from "@/drizzle/constants";
 import type { SpriteAppearance } from "@/validators/characterSprites";
 import {
   faceShapeProfiles,
@@ -44,15 +45,22 @@ const hairProfiles = new Set<string>(Object.values(hairStyleProfiles));
 const headProfiles = new Set<string>(Object.values(faceShapeProfiles));
 const beardProfiles = new Set<string>(Object.values(facialHairStyleProfiles));
 
-/** Keep missing optional traits local to the rendered view. Required designs still pass through source validation. */
+/** Omit unsupported equipment and substitute traits only in the rendered view. Required designs still pass through source validation. */
 export const resolveCharacterFeatures = (
   saved: SpriteAppearance,
   available: (id: string) => boolean,
+  awaitingModel?: (id: string) => boolean,
 ): SpriteAppearance => {
   if (saved.layers.every(({ profile }) => available(profile))) return saved;
   const layers = saved.layers.flatMap((layer) => {
     const { profile } = layer;
     if (available(profile)) return [layer];
+    // A listed item without a native model must not hide the rest of the outfit.
+    if (
+      awaitingModel?.(profile) &&
+      ItemSlots.some((slot) => slot !== "NONE" && slot === layer.slot)
+    )
+      return [];
     if (hairProfiles.has(profile)) return [{ ...layer, profile: "hair-short" }];
     if (headProfiles.has(profile)) return [{ ...layer, profile: "head-hard" }];
     if (beardProfiles.has(profile) || profile === "scar" || profile === "tattoo")
