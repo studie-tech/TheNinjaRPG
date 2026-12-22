@@ -241,7 +241,6 @@ const deleteUserInternal = async (client: DrizzleClient, userId: string) => {
     ...[
       huntingSession,
       surveyResponse,
-      itemHistory,
       huntingProgress,
       huntingReceipt,
       adClick,
@@ -278,7 +277,8 @@ const deleteUserInternal = async (client: DrizzleClient, userId: string) => {
 
   // Batch 5: History, logs, AI & security
   await Promise.all([
-    // Inventory deletion waits for any scroll debit and its recipe grants to commit.
+    // Inventory deletion waits for scroll debits, recipe grants and history to commit.
+    deleteRowsForUser(client, itemHistory, userId),
     deleteRowsForUser(client, userCraftingRecipe, userId),
     deleteHistoricalAvatarForDeleteUserInternal(client, userId),
     deleteHistoricalIpForDeleteUserInternal(client, userId),
@@ -288,7 +288,6 @@ const deleteUserInternal = async (client: DrizzleClient, userId: string) => {
     deleteUserActivityEventForDeleteUserInternal(client, userId),
     deleteActionLogForDeleteUserInternal(client, userId),
     deleteTrainingLogForDeleteUserInternal(client, userId),
-    changeItemHistoryCounterparty(client, userId, null),
     // Village Warehouse history stays, unlinked from a recreated character.
     unlinkWarehouseLogUser(client, userId),
     deleteAiProfileForDeleteUserInternal(client, userId),
@@ -304,6 +303,8 @@ const deleteUserInternal = async (client: DrizzleClient, userId: string) => {
   // Batch 6: Reports & moderation
   await deleteUserReportEmbeddings(client, userId);
   await Promise.all([
+    // Unlink counterparties separately so the two history writes cannot lock the same row.
+    changeItemHistoryCounterparty(client, userId, null),
     deleteReportLogForDeleteUserInternal(client, userId),
     deleteReportLogForDeleteUserInternal2(client, userId),
     deleteUserReportForDeleteUserInternal(client, userId),

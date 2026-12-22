@@ -5,7 +5,9 @@ import {
   actionLog,
   craftingRequirement,
   item,
+  itemHistory,
   petSpecies,
+  storeUserIdAlias,
   userCraftingRecipe,
   userData,
   userItem,
@@ -14,6 +16,7 @@ import {
 } from "@/drizzle/schema";
 import { itemRouter } from "@/server/api/routers/item";
 import { occupationRouter } from "@/server/api/routers/occupation";
+import { deleteUser } from "@/server/utils/accountDeletion/deleteUserData";
 import {
   IncreaseJutsuSlots,
   IncreasePetSlots,
@@ -47,6 +50,8 @@ describeWithDatabase("crafting recipe ownership", () => {
     stubRateLimitTransport();
     await resetTables(
       actionLog,
+      itemHistory,
+      storeUserIdAlias,
       userPet,
       petSpecies,
       userCraftingRecipe,
@@ -320,6 +325,21 @@ describeWithDatabase("crafting recipe ownership", () => {
     expect(results.filter((r) => r.success)).toHaveLength(1);
     expect(await db.query.userItem.findFirst()).toMatchObject({ quantity: 4 });
     expect(await db.query.userCraftingRecipe.findMany()).toHaveLength(2);
+  });
+  it("removes tracked scroll history committed while deletion waits for inventory", async () => {
+    const db = await getTestDatabase();
+    await db.update(item).set({ trackHistory: true }).where(eq(item.id, "scroll"));
+    const deleting = beforeStatements(db, userItem, [
+      async () => {
+        expect((await consume("delete-recipe")).success).toBe(true);
+        expect(await db.query.itemHistory.findFirst()).toMatchObject({
+          userId: "hero",
+          kind: "CONSUME",
+        });
+      },
+    ]);
+    await deleteUser(deleting, "hero");
+    expect(await db.query.itemHistory.findMany()).toHaveLength(0);
   });
   it("rolls back the debit and receipt if learning fails", async () => {
     const db = await getTestDatabase();
