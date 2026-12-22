@@ -6243,6 +6243,7 @@ it.each([
   ["female", "sickle", "rust-ferret", 73],
   ["female", "hachiwara", "shrine-guardian", 76],
   ["female", "hachiwara", "glasshade", 71],
+  ["male", "hachiwara", "glasshade", 73],
   ["male", "sickle", "seal-charge", 76],
   ["female", "sickle", "seal-charge", 75],
   ["male", "spear", "seal-charge", 77],
