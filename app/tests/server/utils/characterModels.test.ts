@@ -620,13 +620,15 @@ it("rejects incomplete or invalid garment dye labels before publication", async 
 });
 
 it.each([
-  { width: 2, height: 1, channels: ["11"], valid: true },
-  { width: 514, height: 1, channels: Array(257).fill("11"), valid: false },
-  { width: 2, height: 1, channels: ["1"], valid: false },
-  { width: 2, height: 1, channels: ["19"], valid: false },
-  { width: 8192, height: 1, channels: ["11"], valid: false },
+  { width: 2, channels: ["18"], regions: [1, 7] },
+  { width: 2, channels: ["08"], regions: [1] },
+  { width: 2, channels: ["11"], region: 8, regions: null },
+  { width: 514, channels: Array(257).fill("11"), regions: null },
+  { width: 2, channels: ["1"], regions: null },
+  { width: 2, channels: ["19"], regions: null },
+  { width: 8192, channels: ["11"], regions: null },
 ])("validates painted masks with the renderer's decoder: %j", async (mask) => {
-  const { valid, ...dyes } = mask;
+  const { regions, ...dyes } = mask;
   const raw = zonedModel([1, 1, 1]),
     length = new DataView(raw.buffer).getUint32(12, true),
     data = JSON.parse(new TextDecoder().decode(raw.subarray(20, 20 + length)));
@@ -636,7 +638,8 @@ it.each([
         characterDyes: {
           version: 1,
           surface: 4,
-          region: 0,
+          region: 7,
+          height: 1,
           reference: 0.25,
           ...dyes,
         },
@@ -647,8 +650,12 @@ it.each([
     "native-painted-mask-test",
     glb(data, raw.subarray(28 + length)),
   );
-  if (valid) await expect(pending).resolves.toBeDefined();
-  else await expect(pending).rejects.toThrow();
+  if (regions) {
+    expect((await pending).presentation.surfaces.male).toEqual({
+      materials: ["cloth", "fur"],
+      regions: [...regions],
+    });
+  } else await expect(pending).rejects.toThrow();
 });
 
 it.each(["valid", "stale", "invalid", "released"] as const)(

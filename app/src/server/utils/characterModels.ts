@@ -843,22 +843,12 @@ const inspectCharacterModelSurfaces = async (bytes: Uint8Array, animation?: stri
     for (const row of document.materials ?? []) {
       const mask = row.extras?.characterDyes;
       if (!mask) continue;
-      let cloth = false;
       const channels = readCharacterModelDyeMask(mask);
       if (mask.identityChannels) continue;
-      for (const value of channels) {
-        const code = Number(value);
-        if (code) materials.add(code);
-        if (code === 1) cloth = true;
-      }
-      if (cloth && mask.region) regions.add(mask.region);
+      for (let code = 1; code <= characterMaterials.length; code++)
+        if (channels.includes(String(code))) materials.add(code);
+      if (mask.region && channels.includes("1")) regions.add(mask.region);
     }
-    if (
-      [...regions].some(
-        (region) => !Number.isInteger(region) || region < 1 || region > 7,
-      )
-    )
-      throw new Error("The model has an invalid cloth region.");
     return {
       contact,
       cloth: cloth
