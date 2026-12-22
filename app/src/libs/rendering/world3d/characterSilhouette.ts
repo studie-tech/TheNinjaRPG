@@ -794,6 +794,27 @@ const shortHairSpan = (
   if (max - min <= 0.28) return [start, end];
 };
 
+// A short cloth panel can share a draw with the exposed shins. Keep the
+// skin between boot and knee so a long edge cannot stretch from hip to boot.
+const exposedCalves = (
+  source: BufferGeometry,
+  points: Float32Array,
+  target: number,
+) => {
+  if (!source.hasAttribute("_cloth_floor")) return;
+  const labels = source.getAttribute("_surface");
+  if (!labels) return;
+  const pins: number[] = [];
+  for (let i = 0; i < labels.count; i++) {
+    if (labels.getX(i) !== 1) continue;
+    const height = points[i * 3 + 1] ?? 0;
+    if (height < 0.2) return;
+    if (height < 0.5) pins.push(i);
+    if (pins.length * 6 > target) return;
+  }
+  return pins.length ? pins : undefined;
+};
+
 const inputFor = (
   source: BufferGeometry,
   level: Level,
@@ -884,6 +905,7 @@ const inputFor = (
   if (hair) limit = level === 0 ? 56 : 112;
   const target =
     3 * Math.min(limit, Math.max(14, Math.round((count / 3) * fraction * weight)));
+  const fitted = !coords && !crowd && level === 1 && source.hasAttribute("skinIndex");
   return {
     indices,
     points,
@@ -892,10 +914,8 @@ const inputFor = (
     flags,
     first,
     tolerance,
-    shortHair:
-      !coords && !crowd && level === 1 && source.hasAttribute("skinIndex")
-        ? shortHairSpan(source, points)
-        : undefined,
+    shortHair: fitted ? shortHairSpan(source, points) : undefined,
+    calfRings: fitted ? exposedCalves(source, points, target) : undefined,
     smallBody: smallBody || grip,
     strandError:
       cache === hairVariants && (!crowd || decoy) && !uv && level < 2
@@ -1121,7 +1141,7 @@ const simplify = (
   const { indices, points, coords, target } = input;
   const crowd = source.hasAttribute("crowdPose");
   const shared =
-    !crowd && cache === variants
+    !crowd && cache === variants && !input.calfRings
       ? sharedCuts(source, points, coords, indices)
       : undefined;
   let cut = shared?.get(level);

@@ -148,6 +148,50 @@ it("prepares the requested humanoid cut before idle time and drops cancelled wor
   }
 });
 
+it("keeps both exposed shin rings below a moving hem at 28 pixels", async () => {
+  const shape = new BufferGeometry();
+  const positions: number[] = [];
+  const faces: number[] = [];
+  const sides = 8;
+  for (let row = 0; row < 32; row++) {
+    const y = row < 2 ? 0.28 + row * 0.18 : 0.5 + row * 0.016;
+    for (let side = 0; side < sides; side++) {
+      const angle = (side * Math.PI * 2) / sides;
+      const i = row * sides + side;
+      const next = row * sides + ((side + 1) % sides);
+      positions.push(Math.sin(angle) * 0.04, y, Math.cos(angle) * 0.04);
+      if (row) faces.push(i - sides, next - sides, i, i, next - sides, next);
+    }
+  }
+  const count = positions.length / 3;
+  shape.setIndex(faces);
+  shape.setAttribute("position", new BufferAttribute(new Float32Array(positions), 3));
+  shape.setAttribute("skinIndex", new BufferAttribute(new Uint16Array(count * 4), 4));
+  shape.setAttribute(
+    "_surface",
+    new BufferAttribute(new Uint8Array(count).fill(4).fill(1, 0, 2 * sides), 1),
+  );
+  shape.setAttribute(
+    "_cloth_floor",
+    new BufferAttribute(new Float32Array(count).fill(0.1, 2 * sides), 1),
+  );
+  const mesh = new Mesh(shape, new MeshBasicMaterial());
+  const view = createCharacterSilhouette();
+  try {
+    await prepareHumanoidSilhouette(mesh, 28, new AbortController().signal);
+    view.update(mesh, 28);
+    const indices = mesh.geometry.index!.array;
+    expect(indices.length).toBeLessThanOrEqual(3 * 66);
+    const retained = new Set(indices);
+    for (let i = 0; i < 2 * sides; i++) expect(retained.has(i)).toBe(true);
+    expect(mesh.geometry.attributes).toBe(shape.attributes);
+  } finally {
+    view.restore();
+    mesh.material.dispose();
+    shape.dispose();
+  }
+});
+
 it("keeps the short hair shell on a merged outfit at 28 pixels", async () => {
   const body = new SphereGeometry(0.5, 28, 20).scale(0.55, 1.55, 0.42);
   const hair = new SphereGeometry(0.03, 6, 6).scale(1, 2.4, 1);
