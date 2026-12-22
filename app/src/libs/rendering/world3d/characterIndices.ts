@@ -7,6 +7,7 @@ export type SilhouetteInput = {
   flags: Flags[];
   first?: number;
   shortHair?: [number, number];
+  calfRings?: number[];
   target: number;
   tolerance: number;
   smallBody: boolean;
@@ -27,6 +28,7 @@ export const reduceCharacterIndices = (
     target,
     tolerance,
     shortHair,
+    calfRings,
     smallBody,
     strandError,
     cluster,
@@ -43,6 +45,24 @@ export const reduceCharacterIndices = (
       flags,
     );
     if (cut) return cut;
+  }
+  if (calfRings) {
+    // With no texture coordinates only the lock mask contributes to the cut.
+    const pins = new Uint8Array(points.length / 3);
+    for (const index of calfRings) pins[index] = 1;
+    const [cut] = optimizer.simplifyWithAttributes(
+      indices,
+      points,
+      3,
+      points,
+      3,
+      [0, 0, 0],
+      pins,
+      target,
+      tolerance,
+      flags,
+    );
+    if (cut.length && cut.length <= target) return cut;
   }
   if (cluster && indices.length > cluster.target) {
     const [outline] = optimizer.simplifySloppy(
