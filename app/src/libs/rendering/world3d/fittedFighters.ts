@@ -55,6 +55,7 @@ type CreatureCut = GuardSpacing & {
   downward?: boolean;
   // Pitch change in radians at the peak of the lash.
   lashDip?: number;
+  lowGrip?: boolean;
   frame: number;
 };
 type BladeTarget = "fitted" | number | CreatureCut;

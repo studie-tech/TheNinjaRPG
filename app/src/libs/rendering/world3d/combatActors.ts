@@ -962,19 +962,22 @@ const initialYaw = (user: ReturnedUserState) =>
   user.direction === "left" ? -Math.PI / 2 : Math.PI / 2;
 
 // A descending stroke is planned against one isolated creature.
-const lashDip = (plan: FighterPlan | undefined) => {
+const downwardCut = (plan: FighterPlan | undefined) => {
   if (!plan?.downward) return;
   const target = plan.bladeTargets?.values().next().value;
-  return typeof target === "object" ? target.lashDip : undefined;
+  return typeof target === "object" ? target : undefined;
 };
 
 // Opponents and contact distances may change without replacing the equipped motion.
 const sameLiveGrip = (a?: FighterPlan, b?: FighterPlan) => {
   if (!a || !b) return a === b;
+  const first = downwardCut(a);
+  const second = downwardCut(b);
   return (
     !!a.kick === !!b.kick &&
     a.downward === b.downward &&
-    lashDip(a) === lashDip(b) &&
+    first?.lashDip === second?.lashDip &&
+    first?.lowGrip === second?.lowGrip &&
     a.cues.size === b.cues.size &&
     [...a.cues].every((cue) => b.cues.has(cue))
   );
@@ -1258,6 +1261,7 @@ export const createWorldCombatActors = (options: {
             const cues = record.fitted?.cues;
             if (cues && !user.isMasked) {
               const previous = record.visual?.motion?.rig;
+              const cut = downwardCut(record.fitted);
               const fitted = loadFittedCombatMotion({
                 ...setup,
                 appearance:
@@ -1267,7 +1271,8 @@ export const createWorldCombatActors = (options: {
                 sources: options.sources,
                 lowStrike: !!record.fitted?.kick,
                 downward: record.fitted?.downward,
-                lashDip: lashDip(record.fitted),
+                lashDip: cut?.lashDip,
+                lowGrip: cut?.lowGrip,
                 reuse: previous && {
                   ...previous,
                   unbind: () => {
@@ -2359,7 +2364,7 @@ export const createWorldCombatActors = (options: {
                     approachPower:
                       blade === "dagger" || blade === "paired-daggers"
                         ? 2
-                        : counter?.approachPower,
+                        : step.approachPower,
                     // Withdraw from a turned descent before the guard begins its reply.
                     recoveryPower: cut?.downward && cut.turn ? 4 : 3,
                   };
