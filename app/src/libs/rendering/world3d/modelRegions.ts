@@ -561,10 +561,13 @@ export const fitCharacterSeparates = (
   }
   // The pleats, tail and legs share a mesh. Select complete components so
   // lifting the back hem never pulls a knee or splits the tail at the hip.
-  if (gatherWaist === "tailSkirt") {
+  if (gatherWaist === "tailSkirt" || gatherWaist === "tailWaist") {
+    const waistOnly = gatherWaist === "tailWaist";
     const position = geometry.getAttribute("position");
     const tail = connectedPartsInside(geometry, (_, __, z) => z < 0);
-    const fabric = connectedPartsInside(geometry, (_, y) => y > 0.6 && y < 0.96);
+    const fabric = waistOnly
+      ? undefined
+      : connectedPartsInside(geometry, (_, y) => y > 0.6 && y < 0.96);
     for (let i = 0; i < position.count; i++) {
       const x = position.getX(i),
         y = position.getY(i),
@@ -573,7 +576,16 @@ export const fitCharacterSeparates = (
         // Anchor below the belt and curve away from the boot as the leg folds.
         const root = Math.max(0, Math.min(1, (z + 0.32) / 0.15));
         const arc = Math.max(0, Math.min(1, (-z - 0.12) / 0.16));
-        position.setXYZ(i, x, y - 0.075 * root + 0.12 * arc, z - 0.05 * arc);
+        const lift = waistOnly ? arc * 0.5 : arc;
+        position.setXYZ(i, x, y - 0.075 * root + 0.12 * lift, z - 0.05 * lift);
+      } else if (waistOnly) {
+        // Draw the top of the pleats under the waistband, leaving the
+        // free hem and the calves at their full length.
+        const taper = 1 - 0.235 * Math.max(0, Math.min(1, (y - 0.755) / 0.1));
+        const front =
+          Math.max(0, Math.min(1, z / 0.08)) *
+          Math.max(0, Math.min(1, (y - 0.7) / 0.12));
+        position.setXYZ(i, x * taper, y - 0.032 * front, z * taper - 0.019 * front);
       } else if (y < 0.52) {
         // Extend the calf into the shorter boot shaft.
         const cuff = Math.min(1, (0.52 - y) / 0.16);

@@ -17,17 +17,19 @@ import {
   fittedModelReferences,
   leatherCuffFor,
   matchesFittedArtwork,
-  needsOpenJacketCollar,
   resolveFittedDesignPreview,
   resolveFittedModelReferences,
   resolveFittedOutfit,
   resolveWornOutfit,
+  starterPairFit,
   tuckedClaspFor,
   usesCanonicalHands,
   usesWorkshopProportions,
 } from "@/libs/rendering/world3d/fittedModelReferences";
 import {
   foxEars,
+  foxTailShorts,
+  foxTailSkirt,
   foxTails,
   longFoxEars,
   shortFoxEars,
@@ -6562,22 +6564,51 @@ it.each(["Male", "Female"] as const)(
   },
 );
 
-it.each([shortFoxEars, "wide-hat"])(
-  "keeps %s clear of the male starter jacket with either equip order",
-  async (profile) => {
-    const base = resolveSpriteAppearance({ gender: "Male" });
-    const layers = [
-      { slot: "HEAD", profile, color: "black" },
-      { slot: "CHEST", profile: "leather", color: "black" },
+it.each(["Male", "Female"] as const)(
+  "preserves %s starter pairs, dyes and shapes in either equip order",
+  async (gender) => {
+    const base = resolveSpriteAppearance({ gender });
+    const leather = {
+      slot: "CHEST",
+      profile: "leather",
+      color: "brown",
+      materialColors: { trim: "gold" },
+    };
+    const belt = { slot: "WAIST", profile: "belt", color: "brown" };
+    const pairs = [
+      ...[foxTailShorts, foxTailSkirt].flatMap((profile) =>
+        [leather, belt].map((anchor) => [
+          anchor,
+          { slot: "LEGS", profile, color: "blue" },
+        ]),
+      ),
+      ...(gender === "Male"
+        ? [shortFoxEars, "wide-hat", "hood", "hood-horned"]
+        : [shortFoxEars]
+      ).map((profile) => [leather, { slot: "HEAD", profile, color: "black" }]),
     ];
-    for (const pieces of [layers, [...layers].reverse()]) {
-      const worn = withSpriteEquipment(base, pieces);
+    for (const pair of pairs) {
+      const worn = withSpriteEquipment(base, pair);
       const resolved = await resolveWornOutfit(worn, lookup);
       expect(resolved?.appearance).toEqual(worn);
-      expect(resolved?.references.has(profile)).toBe(true);
-      expect(resolved?.references.has("leather")).toBe(true);
-      expect(needsOpenJacketCollar(worn)).toBe(true);
-      expect(needsOpenJacketCollar({ ...worn, body: "female" })).toBe(false);
+      for (const { profile } of pair)
+        expect(resolved?.references.has(profile)).toBe(true);
+      for (const hood of ["hood", "hood-horned"] as const)
+        if (pair.some((item) => item.profile === hood))
+          expect(resolved?.references.get(hood)?.sha256).toBe(
+            fitted[hood].aboveCollar.sha256,
+          );
+      const reverse = withSpriteEquipment(base, [...pair].reverse());
+      expect(fittedModelReferences(reverse, lookup)).toEqual(resolved?.references);
+      expect(starterPairFit(reverse)).toBe(starterPairFit(worn));
+      expect(
+        starterPairFit(
+          withSpriteEquipment(base, [
+            ...pair,
+            { slot: "FEET", profile: "boots", color: "brown" },
+          ]),
+        ),
+      ).toBeUndefined();
     }
   },
 );

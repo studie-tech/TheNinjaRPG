@@ -656,6 +656,7 @@ export type CharacterModelPiece = {
     | "short"
     | "skirt"
     | "low"
+    | "tailWaist"
     | "tailSkirt"
     | "shortBelted"
     | "underSkirt";
