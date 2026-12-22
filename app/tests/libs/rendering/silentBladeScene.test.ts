@@ -13,6 +13,7 @@ import { createSilentBladeScene } from "@/libs/rendering/scenes/silentBlade";
 import * as presentation from "@/libs/rendering/silentBladePresentation";
 import * as motion from "@/libs/rendering/world3d/characterMotion";
 import * as fitted from "@/libs/rendering/world3d/fittedCombatLoader";
+import { kickContact } from "@/libs/rendering/world3d/fittedLowKick";
 import { foxTailSkirt } from "@/libs/rendering/world3d/foxEquipment";
 import * as world from "@/libs/rendering/world3d/scene";
 import * as camp from "@/libs/rendering/world3d/silentBladeCamp";
@@ -612,6 +613,7 @@ it.each([
               },
             ]),
           }),
+          lowStrike: false,
           cues: new Set(["idle", "walk", "combat", "slash", "hurt", "die"]),
         }),
       );
@@ -876,6 +878,70 @@ it.each(["hero", "guard", "reduced"] as const)(
       }
       expect(falling.render).toHaveBeenLastCalledWith("die", 3.85, false);
       expect(unsubscribe).toHaveBeenCalledTimes(1);
+    } finally {
+      scene.dispose();
+    }
+  },
+);
+
+it.each([
+  ["dagger", "male", 1.605],
+  ["katana", "female", 1.475],
+] as const)(
+  "keeps the %s in the %s grip when kicking a hound",
+  async (blade, body, gap) => {
+    const { scene, player, state, view, frame, game, guard } = await mountCamp(
+      "hound",
+      blade,
+      body,
+    );
+    try {
+      expect(fitted.loadFittedCombatMotion).toHaveBeenCalledWith(
+        expect.objectContaining({ lowStrike: true, patrol: false }),
+      );
+      const dog = state.guards[0]!;
+      const start = { x: state.hero.x, y: state.hero.y };
+      dog.x = start.x;
+      dog.y = start.y - 1.1;
+      dog.fx = 1;
+      dog.fy = 0;
+      dog.stunUntil = 100;
+      view.pending = 0;
+      frame(300);
+      const root = player.root.parent!;
+      const origin = root.position.clone();
+      const camera = game.controls.target.clone();
+      const ticks = Math.round(SB_HERO.takedownSeconds / SB_TICK_SECONDS);
+      for (let i = 0; i < ticks; i++) {
+        stepSb(state);
+        frame(500 + i * SB_TICK_SECONDS * 1000);
+        expect(dog.state).toBe("grabbed");
+        expect(state.hero).toMatchObject(start);
+        if (i === ticks / 2) {
+          expect(player.render).toHaveBeenLastCalledWith(
+            "slash",
+            expect.closeTo(kickContact),
+            false,
+            undefined,
+            expect.any(Function),
+          );
+          expect(guard.render).toHaveBeenLastCalledWith(
+            "hurt",
+            expect.closeTo(guard.duration() / 2),
+            false,
+          );
+          expect(root.position.z - origin.z).toBeCloseTo(
+            1.1 - gap / camp.SILENT_BLADE_UNIT,
+          );
+          expect(game.controls.target.distanceTo(camera)).toBeCloseTo(0);
+        }
+      }
+      stepSb(state);
+      frame(500 + ticks * SB_TICK_SECONDS * 1000);
+      expect(dog.state).toBe("down");
+      expect(state.hero.takedown).toBeNull();
+      expect(player.root.parent).toBe(root);
+      expect(root.position.distanceTo(origin)).toBeCloseTo(0);
     } finally {
       scene.dispose();
     }
