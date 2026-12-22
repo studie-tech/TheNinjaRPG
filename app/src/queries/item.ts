@@ -1255,7 +1255,7 @@ export const findUserItemForAdjustUserItem = (
       eq(userItem.userId, input.userId),
       gt(userItem.quantity, 0),
     ),
-    with: { item: true },
+    with: { item: true, user: { columns: { isAi: true } } },
   });
 
 /**

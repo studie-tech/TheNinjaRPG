@@ -1846,7 +1846,7 @@ export const questsRouter = createTRPCRouter({
       }
       const questName = history.quest?.name ?? "quest";
       const itemRolls: RewardItemRoll[] = [];
-      const rewards = postProcessRewards(pickedRewards, undefined, itemRolls, "GRANT");
+      const rewards = postProcessRewards(pickedRewards, undefined, itemRolls);
       // Package entries retain their identity and roll on claim. Direct picks already rolled at offer time.
       const packageItems = new Set(
         picks.cards.flatMap((card) => card.rewards?.reward_items ?? []),
@@ -1884,6 +1884,7 @@ export const questsRouter = createTRPCRouter({
         rewards,
         reason: "QUEST",
         itemRolls,
+        itemRewardKind: "GRANT",
         questId: input.questId,
         referenceId: offer.data.id,
         persistQuestData: false,

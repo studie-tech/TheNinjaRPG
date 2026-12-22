@@ -11,7 +11,7 @@ import {
 /** Server-side evidence retained until a quest claim wins, outside the public reward payload. */
 export type RewardItemRoll = {
   entry: ObjectiveRewardType["reward_items"][number];
-  kind: "REWARD" | "OFFER" | "GRANT" | "ROLL_MISS";
+  kind: "REWARD" | "OFFER" | "ROLL_MISS";
   /** Direct item picks have already rolled when offered. */
   roll: number | null;
   questId?: string;
@@ -22,7 +22,7 @@ export const rollRewardItem = (
   entry: RewardItemRoll["entry"],
   random: () => number,
   rolls: RewardItemRoll[] | undefined,
-  kind: "REWARD" | "OFFER" | "GRANT",
+  kind: "REWARD" | "OFFER",
 ) => {
   const roll = random() * 100;
   const dropped = roll < (entry.number ?? 100);

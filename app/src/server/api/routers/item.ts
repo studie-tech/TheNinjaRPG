@@ -1627,7 +1627,7 @@ export const itemRouter = createTRPCRouter({
       if (isRestrictedToSelf(user.role, user.userId, input.userId)) {
         return errorResponse("You can only edit your own items");
       }
-      if (!owned?.item) {
+      if (!owned?.item || !owned.user) {
         return errorResponse("Item not found for user");
       }
 
@@ -1642,12 +1642,13 @@ export const itemRouter = createTRPCRouter({
 
       await Promise.all([
         insertActionLogForAdjustUserItem(ctx.drizzle, ctx, owned, input),
-        recordItemHistory(
-          ctx.drizzle,
-          stackHistory(owned, "ADJUST", 0, `Level ${owned.level} → ${input.level}`, {
-            otherUserId: ctx.userId,
-          }),
-        ),
+        !owned.user.isAi &&
+          recordItemHistory(
+            ctx.drizzle,
+            stackHistory(owned, "ADJUST", 0, `Level ${owned.level} → ${input.level}`, {
+              otherUserId: ctx.userId,
+            }),
+          ),
       ]);
       return { success: true, message: "Item updated" };
     }),

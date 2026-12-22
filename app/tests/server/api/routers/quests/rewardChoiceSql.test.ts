@@ -207,6 +207,72 @@ describeWithDatabase("quest reward choice against a real MySQL", () => {
     );
   });
 
+  it.each([
+    { occupation: "HUNTER", roll: 0.1, kind: "GRANT" },
+    { occupation: "GATHERING", roll: 0.1, kind: "GRANT" },
+    { occupation: "GATHERING", roll: 0.2, kind: "ROLL_MISS" },
+  ] as const)(
+    "records $kind for $occupation materials in a picked package",
+    async ({ occupation, roll, kind }) => {
+      const database = await getTestDatabase();
+      await insertItems([
+        {
+          id: "material",
+          rarity: "COMMON",
+          canBeHunted: true,
+          canBeGathered: true,
+          trackHistory: true,
+        },
+      ]);
+      const choice: PendingRewardChoice = {
+        ...offer,
+        pickCount: 1,
+        cards: [
+          ...offer.cards,
+          {
+            id: "materials",
+            field: "reward_package",
+            amount: 1,
+            rewards: ObjectiveReward.parse({
+              reward_hunter_items: true,
+              reward_gathering_items: true,
+            }),
+          },
+        ],
+      };
+      await database
+        .update(userData)
+        .set({ occupation })
+        .where(eq(userData.userId, PLAYER));
+      await database
+        .update(questHistory)
+        .set({ pendingRewardChoice: choice })
+        .where(eq(questHistory.userId, PLAYER));
+      const random = vi.spyOn(Math, "random").mockReturnValue(roll);
+      try {
+        const result = await (await caller()).claimRewardChoice({
+          questId: QUEST,
+          choiceId: choice.id,
+          cardIds: ["materials"],
+        });
+        expect(result.success).toBe(true);
+      } finally {
+        random.mockRestore();
+      }
+      expect((await playerState()).itemQuantity).toBe(kind === "GRANT" ? 1 : 0);
+      expect(await database.select().from(itemHistory)).toMatchObject([
+        {
+          itemId: "material",
+          questId: QUEST,
+          referenceId: choice.id,
+          kind,
+          chance: 15,
+          roll: roll * 100,
+        },
+      ]);
+    },
+  );
+
   it("returns the numeric rewards actually granted as composable deltas", async () => {
     const database = await getTestDatabase();
     const result = await (await caller()).claimRewardChoice({

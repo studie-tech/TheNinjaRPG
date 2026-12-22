@@ -80,6 +80,8 @@ export const updateRewards = async (info: {
   getMaterialQuestId?: (itemId: string) => string | undefined;
   referenceId?: string;
   itemRolls?: RewardItemRoll[];
+  /** A choice claim covers both authored items and materials rolled during payout. */
+  itemRewardKind?: "REWARD" | "GRANT";
   /** A tracked debit sharing this reward's receipt transaction, even if no items drop. */
   consumptionHistory?: ItemHistoryEntry[];
   /** Skip for existing treasury transfers or rewards with their boost already applied. */
@@ -117,6 +119,7 @@ export const updateRewards = async (info: {
     postClaimUserDataPatch,
     dropTrackerForQuestId,
     persistQuestData = true,
+    itemRewardKind = "REWARD",
     pvpBoostApplied = false,
   } = info;
   // Check if we need to fetch war data
@@ -264,11 +267,12 @@ export const updateRewards = async (info: {
         {
           inTransaction,
           referenceId: info.referenceId,
+          historyKind: itemRewardKind,
           // A partial stack from a combined payout has a source only if all its drops agree.
           getHistoryQuestId: (itemId) => {
             const sources = new Set<string | undefined>();
             for (const { entry, kind, questId } of itemRolls) {
-              if (kind !== "REWARD" && kind !== "GRANT") continue;
+              if (kind !== "REWARD") continue;
               if (!entry.ids?.includes(itemId)) continue;
               sources.add(questId ?? info.getMaterialQuestId?.(itemId));
             }
@@ -313,7 +317,7 @@ export const updateRewards = async (info: {
         history.push({
           ...context,
           itemId,
-          kind,
+          kind: kind === "REWARD" ? itemRewardKind : kind,
           questId: questId ?? context.questId ?? info.getMaterialQuestId?.(itemId),
           quantity: Math.max(1, Math.floor(entry.quantity ?? 1)),
           roll,
@@ -325,7 +329,7 @@ export const updateRewards = async (info: {
     if (!info.itemRolls?.length) {
       for (const [itemId, quantity] of itemIdCounts) {
         if (tracked.has(itemId))
-          history.push({ ...context, itemId, quantity, kind: "REWARD" });
+          history.push({ ...context, itemId, quantity, kind: itemRewardKind });
       }
     }
     return history;

@@ -1895,6 +1895,8 @@ export const profileRouter = createTRPCRouter({
       const [content, profile, audit] = await Promise.allSettled([
         applyUserContentChanges({
           ...contentChanges,
+          // AI loadouts still require the reviewed stack guards and staff action log.
+          trackedIds: target.isAi ? [] : contentChanges.trackedIds,
           client: ctx.drizzle,
           userId: target.userId,
           editor: {
@@ -3033,7 +3035,7 @@ export const applyUserContentChanges = async (props: {
   insertedJutsuIds: string[];
   insertedItemIds: string[];
   trackedIds: string[];
-  /** Only staff inventory edits supply an editor. AI loadouts are content changes. */
+  /** Public profile edits supply the reviewed inventory for guarded removals. */
   editor?: {
     userId: string;
     items: Pick<UserItem, "id" | "itemId" | "quantity">[];
