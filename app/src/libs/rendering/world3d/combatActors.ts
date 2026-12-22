@@ -5,6 +5,7 @@ import {
   Box3,
   BoxGeometry,
   Group,
+  MathUtils,
   Matrix4,
   Mesh,
   MeshBasicMaterial,
@@ -101,6 +102,7 @@ import { acquireModelMedia } from "@/libs/rendering/world3d/modelMedia";
 import type { CharacterModelSources } from "@/libs/rendering/world3d/modelProfile";
 import {
   WORLD_HEX_RADIUS,
+  WORLD_WATER_DROP,
   worldGroundHeight,
   worldGroundPoint,
 } from "@/libs/rendering/world3d/terrain";
@@ -2037,7 +2039,7 @@ export const createWorldCombatActors = (options: {
             if (
               (attack === "slash" || attack === "thrust" || attack === "punch") &&
               reach !== "stationary" &&
-              Math.abs(direction.y) < 0.1
+              Math.abs(direction.y) <= WORLD_WATER_DROP
             ) {
               let separation = reach ? reach[attack] * scale : CHARACTER_SCALE;
               let surface: Vector3 | undefined;
@@ -2057,7 +2059,8 @@ export const createWorldCombatActors = (options: {
                     continue;
                   if (
                     combatFootprintDistance(user, other.user) === 1 &&
-                    Math.abs(root.position.y - other.root.position.y) < 0.1
+                    Math.abs(root.position.y - other.root.position.y) <=
+                      WORLD_WATER_DROP
                   )
                     surface = largeTargetDirection(record, other, scale);
                   break;
@@ -2115,8 +2118,7 @@ export const createWorldCombatActors = (options: {
                   !motion?.humanBody &&
                   guard?.humanBody &&
                   guard.bladeDistance &&
-                  typeof other.fitted?.bladeTargets?.get(user.userId) === "object" &&
-                  Math.abs(direction.y) < 1e-5
+                  typeof other.fitted?.bladeTargets?.get(user.userId) === "object"
                     ? fittedCreatureCounter(user, guard.humanBody)
                     : undefined;
                 const step = cut ?? counter;
@@ -2303,6 +2305,11 @@ export const createWorldCombatActors = (options: {
                   ? distance - separation
                   : Math.min(advanceLimit, distance - separation);
                 record.approach = direction.clone().multiplyScalar(advance / distance);
+                // At a shoreline the leading foot reaches the next surface
+                // by the shared edge, halfway between the two tile centres.
+                // A backstep stays on the attacker's own level.
+                record.approach.y =
+                  direction.y * MathUtils.smoothstep(advance, 0, distance / 2);
                 // Measure the step across the original line of attack.
                 if (lateral) {
                   record.approach.x += (direction.z / distance) * lateral;
