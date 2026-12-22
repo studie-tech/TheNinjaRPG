@@ -1272,6 +1272,7 @@ export const createWorldCombatActors = (options: {
           record.visual?.controller.abort();
           record.visual = visual;
           record.detail = request.detail;
+          record.detailHeight = height;
           const art = visual.motion?.root ?? visual.fallback?.sprite;
           // A grip change reuses the standing bounds. The mounted rig already
           // includes the tile transform and the current attack pose.
@@ -2494,18 +2495,29 @@ export const createWorldCombatActors = (options: {
           // A warm model can still build its entire skin before the next paint.
           // Keep the current pose while zoom settles and re-evaluate the target
           // each frame so a reversed zoom never queues stale geometry.
-          if (
-            !frame.instant &&
-            ((record.holdDetailUntil !== undefined &&
-              (record.holdDetailUntil >= frame.now ||
-                record.timing?.contactAt === frame.now ||
-                contactPose)) ||
-              (record.detail !== detail && changedDetail))
-          ) {
+          const held =
+            record.holdDetailUntil !== undefined &&
+            (record.holdDetailUntil >= frame.now ||
+              record.timing?.contactAt === frame.now ||
+              contactPose);
+          if (!frame.instant && held) {
+            // Keep the measured rig and grip, but let a closer camera restore
+            // the fitted skin's fingers from its resident index buffer.
+            if (
+              motion.guardDistance &&
+              record.detail &&
+              height > (record.detailHeight ?? 0)
+            ) {
+              record.detailHeight = height;
+              motion.setDetail(record.detail, height);
+            }
+            animating = true;
+          } else if (!frame.instant && record.detail !== detail && changedDetail) {
             animating = true;
           } else {
             changedDetail ||= record.detail !== detail;
             record.detail = detail;
+            record.detailHeight = height;
             motion.setDetail(detail, height);
           }
           // A zoom or hit can supersede the grip requested at sync. Keep the
@@ -2810,7 +2822,7 @@ const faceIncomingMelee = (records: Map<string, Fighter>) => {
   }
 };
 
-// Cancel any pending geometry swap. The measured silhouette and the geometry
+// Cancel any pending model swap. The measured rig and the geometry
 // shared by an in-flight weapon must stay resident until impact.
 const holdDetail = (fighter: Fighter, until: number) => {
   const actor = fighter.visual?.motion;
@@ -2925,6 +2937,7 @@ type Fighter = {
   modelRadius: number;
   meleeDepths?: Float32Array;
   detail?: CharacterModelDetail;
+  detailHeight?: number;
   phase: number;
   pose: ReturnType<typeof createTravelPose>;
   turn: ReturnType<typeof createTravelTurn>;

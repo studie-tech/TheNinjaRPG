@@ -3662,7 +3662,8 @@ it("plans a follow-up jab against the recovering guard and keeps the loaded deta
       guardDistance: distance,
     }),
   );
-  const f = fixture({ pixels: 18, ceiling: "distant" }, 8, 8, "live");
+  const view = { pixels: 18, ceiling: "full" as const };
+  const f = fixture(view, 8, 8, "live");
   await f.actors.ready();
   const b = f.user("b", { longitude: 2, direction: "right" });
   f.snapshot.battle.usersState = [f.user("a"), b];
@@ -3694,8 +3695,22 @@ it("plans a follow-up jab against the recovering guard and keeps the loaded deta
     );
     expect(actor.timing?.defender?.id).toBe("b");
     expect(actor.visual?.motion?.setDetail).toHaveBeenLastCalledWith("medium");
+    view.pixels = id === "first" ? 160 : 180;
+    const projected = view.pixels * 2.7;
+    f.update(now + 200);
+    for (const fighter of [actor, defender])
+      expect(fighter.visual?.motion?.setDetail).toHaveBeenLastCalledWith(
+        "medium",
+        projected,
+      );
+    view.pixels = 18;
     f.actors.contact("a", id, now + 450);
     f.update(now + 450);
+    for (const fighter of [actor, defender])
+      expect(fighter.visual?.motion?.setDetail).toHaveBeenLastCalledWith(
+        "medium",
+        projected,
+      );
     const forward = defender.root.position.clone().sub(actor.root.position).normalize();
     const right = new Vector3(forward.z, 0, -forward.x);
     expect(actor.art.position.dot(right)).toBeCloseTo(0.15 * actor.art.scale.x, 5);
