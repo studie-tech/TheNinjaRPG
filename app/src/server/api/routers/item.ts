@@ -2824,7 +2824,7 @@ export const itemRouter = createTRPCRouter({
             ])
           : [[], [], undefined, undefined];
       if (targets.length !== recipeIds.length)
-        return errorResponse("A recipe on this item is unavailable");
+        return replayOrReject("A recipe on this item is unavailable");
       const missingRecipes = targets.filter(
         (row) => row.requiresRecipe && !known.some((k) => k.itemId === row.id),
       );

@@ -232,6 +232,18 @@ describeWithDatabase("crafting recipe ownership", () => {
     expect(result).toEqual(await consume(requestId));
     expect((await consume("missing-stack")).message).toBe("User item not found");
   });
+  it("replays a missed receipt when a recipe is hidden after the grant", async () => {
+    const db = await getTestDatabase();
+    const requestId = "hidden-recipe";
+    expect((await consume(requestId)).success).toBe(true);
+    await db.update(item).set({ hidden: true }).where(eq(item.id, "bow"));
+    expect(await replayAfterMissedReceipt(requestId)).toEqual(await consume(requestId));
+    expect(await consume("new-request")).toMatchObject({
+      success: false,
+      message: "A recipe on this item is unavailable",
+    });
+    expect(await db.query.userItem.findFirst()).toMatchObject({ quantity: 4 });
+  });
   it("replays a matching request that commits before the ownership read", async () => {
     const db = await getTestDatabase();
     const requestId = "overlap-recipes";
