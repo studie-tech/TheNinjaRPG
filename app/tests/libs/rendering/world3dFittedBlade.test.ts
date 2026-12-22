@@ -415,7 +415,21 @@ it("draws one short katana and releases just the spare from the rear strap", () 
 });
 
 it("requires a matching stowed blade and a free grip", () => {
-  expect(fittedPortraitClip("slash", [dagger])).toBeUndefined();
+  for (const socket of ["LeftStow", "RightStow"] as const) {
+    const blade = { ...dagger, socket };
+    const clip = fittedPortraitClip("slash", [blade]);
+    expect(clip).toBe("Thrust");
+    expect(drawFittedBlade([blade], "Thrust")).toEqual([
+      { ...blade, socket: "RightHand" },
+    ]);
+  }
+  expect(
+    fittedPortraitClip("slash", [
+      dagger,
+      { ...sword, profile: "bow", secondary: "gold" },
+    ]),
+  ).toBeUndefined();
+  expect(fittedPortraitClip("slash", [spare])).toBeUndefined();
   expect(fittedPortraitClip("thrust", [sword])).toBeUndefined();
   expect(fittedPortraitClip("thrust", [spare])).toBeUndefined();
   expect(fittedPortraitClip("slash", [sword, sword])).toBeUndefined();

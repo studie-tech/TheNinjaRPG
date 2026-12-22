@@ -612,7 +612,15 @@ export const fittedPortraitClip = (
       wardrobe.parts.includes("duelist-tails")
     )
       return;
-    return carriedBlade(attachments, "Slash") ? "Slash" : undefined;
+    if (carriedBlade(attachments, "Slash")) return "Slash";
+    // The generic melee action uses the knife thrust when a dagger is the
+    // only weapon. A second strap still needs an explicit choice of attack.
+    if (
+      occupied.has("LeftStow") !== occupied.has("RightStow") &&
+      carriedBlade(attachments, "Thrust")
+    )
+      return "Thrust";
+    return;
   }
   if (animation === "thrust")
     return carriedBlade(attachments, "Thrust") ? "Thrust" : undefined;
