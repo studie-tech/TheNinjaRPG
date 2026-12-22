@@ -426,6 +426,8 @@ describeWithDatabase("clan village membership progression", () => {
         coLeader2: "other-coleader",
         elderNomineeId: "leader",
         assassin1: "leader",
+        assassin2: userId,
+        assassin3: "other-assassin",
       })
       .where(eq(clan.id, clanId));
     const counted = countUserReads(db);
@@ -445,10 +447,11 @@ describeWithDatabase("clan village membership progression", () => {
         coLeader3: null,
         elderNomineeId: null,
         assassin1: null,
+        assassin2: null,
       },
     });
     expect(await db.query.clan.findFirst({ where: eq(clan.id, clanId) })).toMatchObject(
-      { ...result.userPatch?.clan, bank: HIDEOUT_COST },
+      { ...result.userPatch?.clan, assassin3: "other-assassin", bank: HIDEOUT_COST },
     );
     expect(
       await db.query.userData.findFirst({ where: eq(userData.userId, "leader") }),
