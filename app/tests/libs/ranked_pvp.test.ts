@@ -253,6 +253,73 @@ describe("ranked skill-tree restrictions", () => {
     expect(result.check).toBe(false);
     expect(result.message).toMatch(/requires a village/);
   });
+
+  it.each(["BLOODLINE", "SPECIAL", "EVENT", "FORBIDDEN", "CLAN"] as const)(
+    "rejects a %s jutsu the ranked builder never lists",
+    (jutsuType) => {
+      const result = validateJutsuLoadout([
+        { name: "Typed Jutsu", jutsuType, effects: [] } as unknown as Jutsu,
+      ]);
+
+      expect(result.check).toBe(false);
+      expect(result.message).toMatch(/Typed Jutsu.*only normal jutsu/);
+    },
+  );
+
+  it("rejects a summon jutsu", () => {
+    const result = validateJutsuLoadout([
+      {
+        name: "Summoning",
+        jutsuType: "NORMAL",
+        effects: [{ type: "summon" }],
+      } as unknown as Jutsu,
+    ]);
+
+    expect(result.check).toBe(false);
+    expect(result.message).toMatch(/summons are not allowed/);
+  });
+
+  it.each([
+    ["armor", { itemType: "ARMOR" }, /only weapons and consumables/],
+    ["an event item", { itemType: "WEAPON", isEventItem: true }, /event item/],
+    [
+      "a reputation item",
+      { itemType: "CONSUMABLE", repsCost: 5 },
+      /reputation or silver/,
+    ],
+    [
+      "a silver item",
+      { itemType: "CONSUMABLE", seichiSilverCost: 5 },
+      /reputation or silver/,
+    ],
+  ])("rejects %s the ranked builder never lists", (_, fields, message) => {
+    const result = validateItemLoadout([
+      { name: "Shop Item", effects: [], ...fields } as unknown as Item,
+    ]);
+
+    expect(result.check).toBe(false);
+    expect(result.message).toMatch(message);
+  });
+
+  it("accepts a free normal jutsu and free weapon", () => {
+    expect(
+      validateJutsuLoadout([
+        { name: "Plain", jutsuType: "NORMAL", effects: [] } as unknown as Jutsu,
+      ]).check,
+    ).toBe(true);
+    expect(
+      validateItemLoadout([
+        {
+          name: "Kunai",
+          itemType: "WEAPON",
+          isEventItem: false,
+          repsCost: 0,
+          seichiSilverCost: 0,
+          effects: [],
+        } as unknown as Item,
+      ]).check,
+    ).toBe(true);
+  });
 });
 
 const validateJutsuLoadout = (

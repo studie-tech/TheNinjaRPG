@@ -1,6 +1,7 @@
 import type { Item, Jutsu, RankedLoadout } from "@/drizzle/schema";
 import type { JutsuEquipCap } from "@/libs/jutsu";
 import { buildJutsuEquipCaps, computeJutsuLoadoutCapAssignments } from "@/libs/jutsu";
+import { isRankedSelectableItem, isRankedSelectableJutsu } from "@/libs/ranked_pvp";
 import { listItemsByIds } from "@/queries/item";
 import { listJutsuByIds } from "@/queries/jutsu";
 import {
@@ -59,14 +60,23 @@ const filterProhibitedRankedSelections = async (
     ...selectedJutsus
       .filter(
         (entry) =>
-          entry.requiredSkillId || entry.battleUsageType === "PVE" || !!entry.villageId,
+          entry.requiredSkillId ||
+          entry.battleUsageType === "PVE" ||
+          !!entry.villageId ||
+          !isRankedSelectableJutsu(entry),
       )
       .map((entry) => entry.id),
     ...referencedJutsuIds.filter((id) => !foundJutsuIds.has(id)),
   ];
   const removedItemIds = [
     ...selectedItems
-      .filter((entry) => entry.requiredSkillId || entry.bloodlineId || !entry.inShop)
+      .filter(
+        (entry) =>
+          entry.requiredSkillId ||
+          entry.bloodlineId ||
+          !entry.inShop ||
+          !isRankedSelectableItem(entry),
+      )
       .map((entry) => entry.id),
     ...referencedItemIds.filter((id) => !foundItemIds.has(id)),
   ];
@@ -128,7 +138,8 @@ const filterProhibitedRankedSelections = async (
 
 /**
  * Strip selections ranked validation rejects: skill-gated jutsu/items,
- * PVE-only jutsu, village-gated jutsu, bloodline-bound items, deleted jutsu,
+ * PVE-only jutsu, village-gated jutsu, non-NORMAL or summon jutsu, bloodline-bound items,
+ * non-weapon/consumable, event and reputation- or silver-priced items, deleted jutsu,
  * deleted or no-longer-in-shop items, and duplicate ids. Kept in sync
  * with validateJutsuLoadout / validateItemLoadout so matchmaking cannot force
  * a pre-restriction loadout into battle.

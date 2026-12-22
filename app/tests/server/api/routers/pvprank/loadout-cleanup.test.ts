@@ -12,7 +12,7 @@ import {
 import { Pusher } from "@/libs/pusher";
 import { pvpRankRouter } from "@/server/api/routers/pvprank";
 import { cleanRankedProhibitedSelections } from "@/server/utils/ranked";
-import { HealTag, PoisonTag } from "@/validators/combat";
+import { HealTag, PoisonTag, SummonTag } from "@/validators/combat";
 import { insertItems, insertJutsus, insertUsers } from "../../../../setup/factories";
 import { equipLimitFixture } from "../../../../setup/jutsuEquipLimits";
 import {
@@ -229,6 +229,109 @@ describeWithDatabase("ranked prohibited loadout cleanup", () => {
     });
     expect(saved.success).toBe(true);
     expect((await storedLoadout()).loadout.weaponIds).toEqual(["weapon", "new-weapon"]);
+  });
+
+  const insertOffBuilderSelections = async () => {
+    await insertJutsus([
+      {
+        id: "bloodline-jutsu",
+        name: "bloodline-jutsu",
+        jutsuType: "BLOODLINE",
+        requiredRank: "GENIN",
+      },
+      {
+        id: "event-jutsu",
+        name: "event-jutsu",
+        jutsuType: "EVENT",
+        requiredRank: "GENIN",
+      },
+      {
+        id: "summon-jutsu",
+        name: "summon-jutsu",
+        effects: [SummonTag.parse({})],
+        requiredRank: "GENIN",
+      },
+    ]);
+    await insertItems([
+      { id: "armor", name: "armor", itemType: "ARMOR" },
+      {
+        id: "event-weapon",
+        name: "event-weapon",
+        itemType: "WEAPON",
+        isEventItem: true,
+      },
+      {
+        id: "reps-consumable",
+        name: "reps-consumable",
+        itemType: "CONSUMABLE",
+        repsCost: 5,
+      },
+      {
+        id: "silver-consumable",
+        name: "silver-consumable",
+        itemType: "CONSUMABLE",
+        seichiSilverCost: 5,
+      },
+      { id: "free-consumable", name: "free-consumable", itemType: "CONSUMABLE" },
+    ]);
+  };
+
+  it.each([
+    ["bloodline jutsu", loadout(["usable", "bloodline-jutsu"]), /only normal jutsu/],
+    ["event jutsu", loadout(["event-jutsu"]), /only normal jutsu/],
+    ["summon jutsu", loadout(["summon-jutsu"]), /summons are not allowed/],
+    ["armor as a weapon", loadout([], ["armor"]), /wrong ranked loadout slot/],
+    [
+      "a consumable as a weapon",
+      loadout([], ["free-consumable"]),
+      /wrong ranked loadout slot/,
+    ],
+    ["an event weapon", loadout([], ["event-weapon"]), /event item/],
+    [
+      "a reputation consumable",
+      { ...loadout([]), consumableIds: ["reps-consumable"] },
+      /reputation or silver/,
+    ],
+    [
+      "a silver consumable",
+      { ...loadout([]), consumableIds: ["silver-consumable"] },
+      /reputation or silver/,
+    ],
+  ])("rejects a crafted loadout with %s", async (_, crafted, message) => {
+    await insertOffBuilderSelections();
+    const before = (await storedLoadout()).loadout;
+
+    const saved = await (await callerFor(pvpRankRouter, USER)).updateRankedLoadout(
+      crafted,
+    );
+
+    expect(saved.success).toBe(false);
+    expect(saved.message).toMatch(message);
+    expect((await storedLoadout()).loadout).toEqual(before);
+  });
+
+  it("strips jutsu and items the builder never lists from a stored loadout", async () => {
+    await insertOffBuilderSelections();
+    const db = await getTestDatabase();
+    await db
+      .update(rankedLoadout)
+      .set({
+        loadout: {
+          ...loadout(
+            ["usable", "bloodline-jutsu", "summon-jutsu"],
+            ["weapon", "armor", "event-weapon"],
+          ),
+          consumableIds: ["reps-consumable", "silver-consumable", "free-consumable"],
+        },
+      })
+      .where(eq(rankedLoadout.userId, USER));
+
+    const cleaned = await (await callerFor(pvpRankRouter, USER)).getRankedLoadout();
+
+    expect(cleaned.loadout).toEqual({
+      ...loadout(["usable"], ["weapon"]),
+      consumableIds: ["free-consumable"],
+    });
   });
 
   it("ignores duplicate ids when updating the loadout", async () => {

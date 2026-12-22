@@ -28,7 +28,11 @@ import {
   getJutsuCapFlags,
   getJutsuCategoryDef,
 } from "@/libs/jutsu";
-import { validateItemLoadout, validateJutsuLoadout } from "@/libs/ranked_pvp";
+import {
+  isRankedSelectableJutsu,
+  validateItemLoadout,
+  validateJutsuLoadout,
+} from "@/libs/ranked_pvp";
 import { showRetryableErrorToast } from "@/libs/retryableToast";
 import { showMutationToast } from "@/libs/toast";
 import { useRequireInVillage } from "@/utils/UserContext";
@@ -236,8 +240,8 @@ export const RankedLoadoutSelector: React.FC = () => {
       highlight: loadoutJutsus.includes(jutsu.id),
       isFavorite: favoriteJutsus.includes(jutsu.id),
     }))
-    .filter((jutsu) => jutsu.jutsuType === "NORMAL")
-    .filter((jutsu) => !jutsu.effects.some((e) => e.type === "summon")) // Exclude summon jutsu from ranked
+    // Only NORMAL, non-summon jutsu; updateRankedLoadout enforces the same rule
+    .filter(isRankedSelectableJutsu)
     // Skill-gated / PVE-only / village jutsu stay visible only when already equipped
     .filter((jutsu) => !jutsu.requiredSkillId || loadoutJutsus.includes(jutsu.id))
     .filter(
