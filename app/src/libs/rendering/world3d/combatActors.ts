@@ -961,12 +961,20 @@ const largeTargetDirection = (attacker: Fighter, target: Fighter, scale: number)
 const initialYaw = (user: ReturnedUserState) =>
   user.direction === "left" ? -Math.PI / 2 : Math.PI / 2;
 
+// A descending stroke is planned against one isolated creature.
+const lashDip = (plan: FighterPlan | undefined) => {
+  if (!plan?.downward) return;
+  const target = plan.bladeTargets?.values().next().value;
+  return typeof target === "object" ? target.lashDip : undefined;
+};
+
 // Opponents and contact distances may change without replacing the equipped motion.
 const sameLiveGrip = (a?: FighterPlan, b?: FighterPlan) => {
   if (!a || !b) return a === b;
   return (
     !!a.kick === !!b.kick &&
     a.downward === b.downward &&
+    lashDip(a) === lashDip(b) &&
     a.cues.size === b.cues.size &&
     [...a.cues].every((cue) => b.cues.has(cue))
   );
@@ -1259,6 +1267,7 @@ export const createWorldCombatActors = (options: {
                 sources: options.sources,
                 lowStrike: !!record.fitted?.kick,
                 downward: record.fitted?.downward,
+                lashDip: lashDip(record.fitted),
                 reuse: previous && {
                   ...previous,
                   unbind: () => {

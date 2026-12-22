@@ -1406,11 +1406,13 @@ it.each([
     weapon.geometry.setIndex(indices);
     root.add(weapon);
     weapon.position.y = 1.2;
-    const low = weapon.clone();
-    low.geometry = weapon.geometry.clone();
-    root.add(low);
-    const lowLash = bindWhip(low, true);
-    const lowPosition = low.geometry.getAttribute("position");
+    const descending = [0.48, undefined, 1.53].map((dip) => {
+      const copy = weapon.clone();
+      copy.geometry = weapon.geometry.clone();
+      root.add(copy);
+      const { sample } = bindWhip(copy, true, dip);
+      return { geometry: copy.geometry, sample, dip };
+    });
     const lash = bindWhip(weapon);
     expect(lash.gripIndices).toBe(grip * 3);
     expect(weapon.geometry.index?.count).toBe((grip + segments * sides * 2) * 3);
@@ -1420,15 +1422,22 @@ it.each([
     };
     const idle = at(0);
     const cast = at(0.6);
-    lowLash.sample(root, 0.6);
-    expect(lowPosition.getY(segments * sides)).toBeLessThan(cast.y - 0.45);
-    expect(lowPosition.getX(shaftEnd)).toBeCloseTo(0.07, 6);
-    for (const t of [1.15, 0]) {
-      lowLash.sample(root, t);
-      const tip = new Vector3().fromBufferAttribute(lowPosition, segments * sides);
-      expect(tip.distanceTo(at(t))).toBeLessThan(1e-6);
+    let height = cast.y;
+    for (const { geometry, sample, dip } of descending) {
+      sample(root, 0.6);
+      const points = geometry.getAttribute("position");
+      const tipY = points.getY(segments * sides);
+      expect(tipY).toBeLessThan(height);
+      if (dip === undefined) expect(tipY).toBeLessThan(cast.y - 0.45);
+      height = tipY;
+      expect(points.getX(shaftEnd)).toBeCloseTo(0.07, 6);
+      for (const t of [1.15, 0]) {
+        sample(root, t);
+        const tip = new Vector3().fromBufferAttribute(points, segments * sides);
+        expect(tip.distanceTo(at(t))).toBeLessThan(1e-6);
+      }
+      geometry.dispose();
     }
-    low.geometry.dispose();
     expect(cast.y - idle.y).toBeGreaterThan(0.45);
     expect(cast.x).toBeGreaterThan(0.65);
     expect(position.getX(shaftEnd)).toBeCloseTo(0.07, 6);

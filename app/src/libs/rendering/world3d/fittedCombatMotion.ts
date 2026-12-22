@@ -71,6 +71,7 @@ export const createFittedCombatMotion = async ({
   patrol = false,
   lowStrike = false,
   downward = false,
+  lashDip,
   detail,
   height,
   signal,
@@ -83,6 +84,7 @@ export const createFittedCombatMotion = async ({
   patrol?: boolean;
   lowStrike?: boolean;
   downward?: boolean;
+  lashDip?: number;
   detail: CharacterModelDetail;
   height?: number;
   signal: AbortSignal;
@@ -141,7 +143,7 @@ export const createFittedCombatMotion = async ({
   if (bowKit) actionClips.push(archery[look.body]);
   const outfit: FittedLook = {
     ...(blade?.look ?? look),
-    ...(downward ? { downward } : {}),
+    ...(downward ? { downward, lashDip } : {}),
     baseMotion: "travel",
     combatHeight: fittedHeight(look.body),
     actionClips,

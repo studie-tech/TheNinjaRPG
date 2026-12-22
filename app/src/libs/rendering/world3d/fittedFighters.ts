@@ -53,6 +53,8 @@ type CreatureCut = GuardSpacing & {
   blockedByHelmet?: boolean;
   blockedByBow?: boolean;
   downward?: boolean;
+  // Pitch change in radians at the peak of the lash.
+  lashDip?: number;
   frame: number;
 };
 type BladeTarget = "fitted" | number | CreatureCut;
