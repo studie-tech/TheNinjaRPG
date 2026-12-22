@@ -1205,7 +1205,7 @@ it("rests the drawn axe on its visible face and restores the hand mount on rewin
 });
 
 it("releases carried gear flat on the floor, then rewinds to the strapped pose", () => {
-  for (const [body, socket, weapon, mounted, free] of [
+  for (const [body, socket, weapon, mounted, free, unpin] of [
     ["female", "LeftStow", "trident", 390, 356],
     ["female", "RightStow", "saber", 226, 192],
     ["female", "RightStow", "spear", 341, 307],
@@ -1215,12 +1215,13 @@ it("releases carried gear flat on the floor, then rewinds to the strapped pose",
     ["male", "LeftStow", "saber", 226, 192],
     ["male", "LeftStow", "bow", 408, 388],
     ["male", "RightStow", "bow", 196, 176],
-    ["female", "RightStow", "bow", 120, 108],
+    ["female", "RightStow", "bow", 120, 108, 0.28],
     ["male", "RightStow", "axe", 276, 256],
     ["female", "RightStow", "axe", 276, 256],
     ["female", "LeftStow", "axe", 276, 256],
     ["female", "LeftStow", "whip", 128, 116],
-    ["male", "LeftStow", "sickle", 188, 154],
+    ["male", "LeftStow", "sickle", 188, 154, 0.455],
+    ["female", "LeftStow", "fan", 220, 200, 0.32],
     ["female", "RightStow", "paired-daggers", 402, 382],
     ["male", "RightStow", "fan", 220, 200],
     ["male", "RightStow", "hachiwara", 462, 370],
@@ -1247,10 +1248,10 @@ it("releases carried gear flat on the floor, then rewinds to the strapped pose",
     const rest = mesh.position.clone();
     const turn = mesh.quaternion.clone();
     const frame = new Group();
-    if (weapon === "bow" && body === "female") {
-      sample(0.275, frame.matrixWorld, 0);
+    if (unpin !== undefined) {
+      sample(unpin - 0.005, frame.matrixWorld, 0);
       expect(geometry.drawRange.count).toBe(Infinity);
-      sample(0.285, frame.matrixWorld, 0);
+      sample(unpin + 0.005, frame.matrixWorld, 0);
       expect(geometry.drawRange.count).toBe(free * 3);
     }
     sample(1, frame.matrixWorld, 0);
