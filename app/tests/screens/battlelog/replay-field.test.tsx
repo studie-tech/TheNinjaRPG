@@ -108,11 +108,13 @@ const setup = (
     resourceBattle = battle,
     actionEntry?: ComponentProps<typeof BattleReplayField>["actionEntry"],
     recording = completedFrames,
+    recordedPrevious?: ReturnedBattle,
   ) => (
     <TrpcTestProviders client={trpc} queryClient={queryClient}>
       <BattleReplayField
         battle={battle}
         completedFrames={recording}
+        recordedPrevious={recordedPrevious}
         resourceBattle={resourceBattle}
         assetIds={ids}
         animate={animate}
@@ -176,7 +178,10 @@ it("keeps live fighter planning when a recording completes during a cast", async
   expect(field.options.getSnapshot().completedFighters).toBeUndefined();
   const frames = spellRecording();
   const cast = frames[1]!;
-  view.rerender(screen(cast, [first.id]));
+  view.rerender(
+    screen(cast, [first.id], 0, true, cast, undefined, undefined, frames[0]),
+  );
+  expect(field.options.getSnapshot().recordedPrevious).toBe(frames[0]);
   view.rerender(screen(cast, [first.id], 0, true, cast, undefined, frames));
   expect(field.options.getSnapshot().completedFighters).toEqual(
     new Map([["hero", { cues: new Set(["spellcast"]) }]]),
