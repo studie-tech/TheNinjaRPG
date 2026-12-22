@@ -2,6 +2,7 @@
 
 import { ChevronDown, Swords, TriangleAlert, Users } from "lucide-react";
 import type React from "react";
+import { useEffect, useRef } from "react";
 import { api } from "@/app/_trpc/client";
 import { Button } from "@/components/ui/button";
 import { Progress } from "@/components/ui/progress";
@@ -37,15 +38,31 @@ export function QuickPvpMode() {
   const join = useQuickQueueAction("join");
   const leave = useQuickQueueAction("leave");
   const toggle = useQuickPvpSwitch();
+  const isPending = join.isPending || leave.isPending;
+  const actionRef = useRef<HTMLButtonElement>(null);
+  const hasActed = useRef(false);
+  // Joining and leaving swap the button, so hand keyboard focus to the one that replaced it.
+  useEffect(() => {
+    if (isPending || !hasActed.current) return;
+    hasActed.current = false;
+    if (document.activeElement === document.body)
+      actionRef.current?.focus({ preventScroll: true });
+  }, [isPending]);
   if (error)
     return (
-      <Button variant="outline" onClick={() => void refetch()}>
+      <Button variant="outline" className="min-h-[44px]" onClick={() => void refetch()}>
         Retry loading Quick PvP
       </Button>
     );
   if (!data || !user) return <Loader explanation="Loading Quick PvP" />;
   const isEligible = hasRequiredRank(user.rank, QUICK_PVP_REQUIRED_RANK);
-  const action = data.inQueue ? leave : join;
+  const [action, otherAction] = data.inQueue ? [leave, join] : [join, leave];
+  const act = () => {
+    hasActed.current = true;
+    // A refusal belongs to the last attempt only.
+    otherAction.reset();
+    action.mutate();
+  };
   return (
     <section
       aria-label="Quick PvP"
@@ -62,7 +79,7 @@ export function QuickPvpMode() {
         />
         <div
           aria-hidden
-          className="absolute inset-0 -z-10 bg-linear-to-t from-black/80 via-black/25 to-transparent"
+          className="absolute inset-0 -z-10 bg-linear-to-t from-black/80 via-black/40 to-transparent"
         />
         <div className="grid w-full max-w-lg grid-cols-[1fr_auto_1fr] items-center gap-2 px-3 pb-4 text-white">
           <Fighter name={user.username}>
@@ -77,6 +94,7 @@ export function QuickPvpMode() {
           <div className="flex min-w-24 flex-col items-center pb-7 text-center text-shadow-lg">
             {data.queuedAt ? (
               <span className="text-3xl font-extrabold">
+                <span className="sr-only">Time in queue: </span>
                 <QueueTimer createdAt={data.queuedAt} />
               </span>
             ) : (
@@ -113,21 +131,23 @@ export function QuickPvpMode() {
         <div className="flex flex-col items-center gap-2">
           {data.inQueue ? (
             <Button
+              ref={actionRef}
               variant="outline"
               className="h-[44px] w-full max-w-sm"
-              disabled={leave.isPending}
-              onClick={() => action.mutate()}
+              disabled={isPending}
+              onClick={act}
             >
               {leave.isPending ? "Leaving…" : "Leave queue"}
             </Button>
           ) : (
             <Button
+              ref={actionRef}
               size="xl"
               decoration="gold"
               animation="pulse"
-              className="w-full max-w-sm text-xl italic"
-              disabled={join.isPending || !isEligible || !data.enabled}
-              onClick={() => action.mutate()}
+              className="min-h-[44px] w-full max-w-sm text-xl italic"
+              disabled={isPending || !isEligible || !data.enabled}
+              onClick={act}
             >
               <Swords className="mr-3 h-7 w-7" aria-hidden />
               {join.isPending ? "Joining…" : "Find quick match"}
@@ -135,37 +155,40 @@ export function QuickPvpMode() {
           )}
           <p className="text-muted-foreground flex items-center gap-1.5 text-sm">
             <Users className="h-4 w-4" aria-hidden />
-            <span role="status">{describeQueue(data, isEligible)}</span>
+            {describeQueue(data, isEligible)}
           </p>
           {action.data && !action.data.success && (
             <p role="alert">{action.data.message}</p>
           )}
         </div>
 
+        {/* The classic centre column fits three tiles; below 520px the daily total wraps. */}
         <dl className="grid grid-cols-2 gap-2 text-center @min-[520px]:grid-cols-[1fr_1fr_1.4fr]">
           <Reward label="Win" silver={QUICK_PVP_WIN_SILVER} />
           <Reward label="Any other result" silver={QUICK_PVP_PARTICIPATION_SILVER} />
-          <div className="bg-muted/60 col-span-2 flex flex-col justify-center gap-1.5 rounded-lg px-3 py-2 @min-[520px]:col-span-1">
-            <div className="flex items-baseline justify-between gap-2">
-              <dt className="text-sm">PvP Silver today</dt>
-              <dd className="font-bold tabular-nums">
+          <div className="bg-muted/60 col-span-2 flex flex-col justify-center rounded-lg px-3 py-2 text-left @min-[520px]:col-span-1">
+            <dt className="text-sm">Seichi Silver from PvP today</dt>
+            <dd className="flex flex-col gap-1">
+              <b className="tabular-nums">
                 {data.earned} / {DAILY_PVP_SILVER_CAP}
-              </dd>
-            </div>
-            <Progress
-              aria-label="PvP Silver earned today"
-              value={(data.earned / DAILY_PVP_SILVER_CAP) * 100}
-            />
-            <p className="text-muted-foreground text-left text-xs">
-              Resets at midnight UTC
-            </p>
+              </b>
+              <Progress
+                aria-hidden
+                value={(data.earned / DAILY_PVP_SILVER_CAP) * 100}
+                indicatorClassName="dark:bg-amber-500"
+              />
+              <span className="text-muted-foreground text-[11px]">
+                {data.earned >= DAILY_PVP_SILVER_CAP && "Daily limit reached. "}
+                Resets at midnight UTC
+              </span>
+            </dd>
           </div>
         </dl>
 
         <p className="flex items-start gap-2 rounded-lg border border-amber-400 bg-amber-50 px-3 py-2 text-sm text-amber-950 dark:border-amber-700 dark:bg-amber-950/50 dark:text-amber-100">
           <TriangleAlert className="mt-0.5 h-4 w-4 shrink-0" aria-hidden />
           <span>
-            <b>This is real PvP.</b> Items you use are gone, gear wears down and losing
+            <b>This is real PvP.</b> Items can be used up, gear wears down and losing
             can send you to the hospital.
           </span>
         </p>
@@ -180,13 +203,13 @@ export function QuickPvpMode() {
           </summary>
           <ul className="list-disc space-y-1 pl-5">
             <li>
-              Opponents are Chunin or higher from outside your village and its allies.
-              Outlaws can also face other outlaws.
+              Opponents are Chunin or higher from outside your village and its allies,
+              including outlaws. Outlaws can also face other outlaws.
             </li>
             <li>Your elements and Sage Mode come with you too.</li>
             <li>
-              A win counts for standard PvP missions if you haven’t faced that player in
-              Quick PvP in the past hour.
+              A win counts for standard PvP missions only if you haven’t faced that
+              player in Quick PvP in the past hour.
             </li>
             <li>War missions need a war battle, so Quick PvP wins don’t count.</li>
           </ul>
@@ -194,6 +217,7 @@ export function QuickPvpMode() {
         {canManageQuickPvp(user.role) && (
           <Button
             variant="outline"
+            className="min-h-[44px]"
             disabled={toggle.isPending}
             onClick={() => toggle.mutate({ enabled: !data.enabled })}
           >
@@ -208,7 +232,7 @@ export function QuickPvpMode() {
 /** One side of the face-off: a square portrait with its name below. */
 function Fighter({ name, children }: { name: string; children: React.ReactNode }) {
   return (
-    <div className="mx-auto flex w-24 min-w-0 flex-col items-center gap-1 @min-[520px]:w-28">
+    <div className="mx-auto flex w-full max-w-24 min-w-0 flex-col items-center gap-1 @min-[520px]:max-w-28">
       {children}
       <span className="max-w-full truncate text-sm font-semibold text-shadow-lg">
         {name}
@@ -224,7 +248,7 @@ function Reward({ label, silver }: { label: string; silver: number }) {
       <dt className="text-sm">{label}</dt>
       <dd>
         <b className="block text-2xl leading-tight">+{silver}</b>
-        <span className="text-muted-foreground text-xs">Seichi Silver</span>
+        <span className="text-muted-foreground text-[11px]">Seichi Silver</span>
       </dd>
     </div>
   );
@@ -235,9 +259,10 @@ const describeQueue = (
   queue: { enabled: boolean; inQueue: boolean; count: number },
   isEligible: boolean,
 ) => {
-  if (!queue.enabled) return "The queue is closed right now";
   if (!isEligible) return "Requires Chunin or higher";
-  if (queue.count === 0) return "The queue is empty";
+  if (!queue.enabled) return "The queue is closed right now";
   if (queue.count > 1) return `${queue.count} players in the queue`;
-  return queue.inQueue ? "You are the only one in the queue" : "1 player in the queue";
+  // The count skips an entry that has expired but not left the queue yet.
+  if (queue.inQueue) return "You are the only one in the queue";
+  return queue.count === 1 ? "1 player in the queue" : "The queue is empty";
 };
