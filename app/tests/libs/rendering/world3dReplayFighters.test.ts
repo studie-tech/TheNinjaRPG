@@ -5434,6 +5434,47 @@ it.each(["whip", "saber", "flail", "trident", "club", "hachiwara"])(
   },
 );
 
+it("keeps a second sheath on the shoulder only for the measured hook outfit", () => {
+  const carrier: SpriteAppearance = {
+    version: 1,
+    body: "female",
+    layers: [
+      { slot: "body", profile: "body", color: "light" },
+      { slot: "shirt", profile: "shirt", color: "white" },
+      { slot: "legs", profile: "pants", color: "black" },
+      { slot: "feet", profile: "sandals", color: "black" },
+      { slot: "head", profile: "head-soft", color: "light", eyes: "blue" },
+      { slot: "hair", profile: "hair-long", color: "black" },
+      { slot: "piercing", profile: "piercing", color: "gold" },
+      { slot: "HAND_1", profile: "hachiwara", color: "gray" },
+      { slot: "HAND_2", profile: "dagger", color: "gray", mirror: true },
+      { slot: "THROWN", profile: "shuriken", color: "gray" },
+    ],
+  };
+  expect(primaryBlade(carrier, "battle")).toBe("hachiwara");
+  expect(primaryBlade(carrier, "ambush")).toBeUndefined();
+  const { guard, wield } = bladeDuel();
+  const actor = { ...wield("hachiwara"), spriteAppearance: carrier };
+  const avatar =
+    "https://uploadthing.b-cdn.net/f/ai-sprite-20261019-v3-bkncKN-sTAXeXbcdbaqG_-main-fc89ab2aee37.webp";
+  const npc = {
+    ...guard,
+    avatar,
+    isAi: true,
+    spriteAppearance: {
+      ...resolveNpcOutfit({ avatar })!.appearance,
+      npcOutfit: true as const,
+    },
+  };
+  expect(liveFighterActions(actor, [actor, npc])?.bladeTargets?.get(npc.userId)).toBe(
+    "fitted",
+  );
+  expect(liveFighterActions(actor, [actor, guard])?.bladeTargets).toBeUndefined();
+  expect(
+    primaryBlade({ ...carrier, layers: carrier.layers.slice(0, -1) }, "battle"),
+  ).toBeUndefined();
+});
+
 it("checks each grip against the captured jab guard through a counter", () => {
   const { guard, wield } = bladeDuel();
   const check = (
