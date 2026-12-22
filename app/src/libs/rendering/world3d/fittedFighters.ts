@@ -44,6 +44,7 @@ import type {
 // recorded cut. Each sample follows one cycle of the creature's combat pose.
 type CreatureCut = GuardSpacing & {
   blockedByMirror?: boolean;
+  blockedByHelmet?: boolean;
   downward?: boolean;
   frame: number;
 };
@@ -943,10 +944,11 @@ const bladeSpacing = (
   { body, layers }: SpriteAppearance,
 ) => {
   const cut = creatureCuts.get(signature)?.[blade]?.[body];
-  // The return strike can catch the forearm mirror before reaching the guard.
+  // A return strike can catch equipment before reaching the guard.
   if (
-    cut?.blockedByMirror &&
-    layers.some(({ profile }) => profile === "weapon-f08fab6aa1")
+    (cut?.blockedByMirror &&
+      layers.some(({ profile }) => profile === "weapon-f08fab6aa1")) ||
+    (cut?.blockedByHelmet && layers.some(({ profile }) => profile === "helmet-horned"))
   )
     return;
   if (cut) return cut;
@@ -972,7 +974,8 @@ const clearsDownwardCut = ({ body, layers }: SpriteAppearance, blade: PrimaryBla
       ({ profile }) =>
         profile === "skirt" ||
         profile === foxTailSkirt ||
-        profile === "helmet-horned" ||
+        // The curved tip clears the horns on the male rig when casting.
+        (profile === "helmet-horned" && (blade !== "katana" || body !== "male")) ||
         profile === "hood-horned",
     )
   )

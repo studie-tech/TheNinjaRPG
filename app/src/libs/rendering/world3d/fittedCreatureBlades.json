@@ -3914,7 +3914,7 @@
       "female": {"frame": 81, "mm": [1105, 1118, 1116, 1099, 1087, 1090], "lateralMm": -300}
     },
     "katana": {
-      "male": {"frame": 74, "mm": [2199], "lateralMm": 60, "downward": true},
+      "male": {"frame": 74, "mm": [2199], "lateralMm": 60, "downward": true, "blockedByHelmet": true},
       "female": {"frame": 74, "mm": [2084, 2107, 2084, 2074], "lateralMm": -30, "downward": true}
     },
     "axe": {
