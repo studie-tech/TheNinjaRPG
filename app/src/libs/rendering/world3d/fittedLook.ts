@@ -900,9 +900,9 @@ const loadFittedLook = async (
         ) {
           const horns = attachments?.some((part) => part.profile === "helmet-horned");
           const club = drawn.profile === "club";
-          const pleats = !club && slots.includes("skirt");
+          const pair = drawn.profile === "paired-daggers";
+          const pleats = drawn.profile === "sword" && slots.includes("skirt");
           if (horns || pleats) {
-            const pair = drawn.profile === "paired-daggers";
             const hold = pair ? item.mesh.position.clone() : undefined;
             const rest = item.mesh.quaternion.clone();
             item.animate = (phase, motion) => {
@@ -913,11 +913,7 @@ const loadFittedLook = async (
                 ? MathUtils.smoothstep(phase, 0.19, 0.26) *
                   (1 - MathUtils.smoothstep(phase, 0.32, 0.4))
                 : pleats && motion === "slash"
-                  ? MathUtils.smoothstep(
-                      phase,
-                      pair ? 0.49 : 0.56,
-                      pair ? 0.61 : 0.63,
-                    ) *
+                  ? MathUtils.smoothstep(phase, 0.56, 0.63) *
                     (1 - MathUtils.smoothstep(phase, 0.7, 0.8))
                   : 0;
               if (!weight) return;
@@ -927,11 +923,11 @@ const loadFittedLook = async (
                 item.mesh.rotateZ(-turn);
               } else if (pair) {
                 // Rock the knife about the handle to keep the edge clear of
-                // the fingers as it turns past the horn and folded panel.
+                // the fingers as it turns past the horn.
                 const palm = -0.046;
                 item.mesh.translateX(palm);
                 item.mesh.rotateZ(MathUtils.degToRad(-7 * weight));
-                item.mesh.rotateY(MathUtils.degToRad((casting ? 14 : -14) * weight));
+                item.mesh.rotateY(MathUtils.degToRad(14 * weight));
                 item.mesh.translateX(-palm);
               } else item.mesh.rotateZ(MathUtils.degToRad((casting ? 14 : 8) * weight));
             };
@@ -2153,7 +2149,6 @@ export const createFittedLook = async (
         ? visible.grip === "fan" ||
           visible.grip === "katana" ||
           visible.grip === "sword" ||
-          visible.grip === "paired-daggers" ||
           visible.grip === "trident" ||
           visible.grip === "club" ||
           visible.grip === "flail"

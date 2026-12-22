@@ -6342,7 +6342,7 @@ it.each([
   expect(check("helmet-horned")).toBeUndefined();
 });
 
-it("presses split panels flat over trousers during downward cuts", () => {
+it("keeps downward cuts above loose or tucked waist panels", () => {
   const check = (
     body: "male" | "female",
     blade: string,
@@ -6384,7 +6384,8 @@ it("presses split panels flat over trousers during downward cuts", () => {
   expect(check("male", "club", "legarmour")).toBeUndefined();
   expect(check("male", "trident", "legarmour")).toBeUndefined();
   expect(check("male", "paired-daggers", "pants")?.downward).toBe(true);
-  expect(check("male", "paired-daggers", "legarmour")).toBeUndefined();
+  expect(check("male", "paired-daggers", "legarmour")?.downward).toBe(true);
+  expect(check("female", "paired-daggers", "legarmour")).toBeUndefined();
   expect(check("male", "katana", "pants")?.downward).toBe(true);
   expect(check("male", "katana", "legarmour")).toBeUndefined();
   expect(check("male", "sword", "pants")?.downward).toBe(true);
