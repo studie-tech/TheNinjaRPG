@@ -7,6 +7,7 @@ import {
   spriteBodyPartMasks,
   visibleSpriteLayers,
 } from "@/libs/characterSprites/catalog";
+import { resolveCharacterFeatures } from "@/libs/characterSprites/features";
 import {
   acquireCharacterModelAnimation,
   type CharacterModelMotionSources,
@@ -101,7 +102,7 @@ const offhandMotions = {
 
 /** Load the selected appearance and clip only; cancellation releases every outstanding source lease. */
 export const loadCharacterModelAppearance = async (
-  appearance: SpriteAppearance,
+  saved: SpriteAppearance,
   requestedAnimation: CharacterAnimationName,
   signal: AbortSignal,
   options: {
@@ -128,20 +129,32 @@ export const loadCharacterModelAppearance = async (
   try {
     const sources = await options.sources?.();
     signal.throwIfAborted();
+    const listed = sources
+      ? resolveCharacterFeatures(
+          saved,
+          (id) => options.profiles?.has(id) || Object.hasOwn(sources, id),
+        )
+      : saved;
+    const needsBaseline = (id: string) =>
+      !options.profiles?.has(id) && (!sources || sources[id] === null);
+    const baseline =
+      needsBaseline("body") ||
+      listed.layers.some(({ profile }) => needsBaseline(profile))
+        ? await readCharacterModelIndex()
+        : undefined;
+    signal.throwIfAborted();
+    const publishedReference = (id: string) =>
+      sources && !Object.hasOwn(sources, id)
+        ? undefined
+        : (sources?.[id] ?? baseline?.profiles[id]?.manifest);
+    const available = (id: string) =>
+      options.profiles?.has(id) || !!publishedReference(id);
+    const appearance = baseline ? resolveCharacterFeatures(listed, available) : listed;
     const ids = [
       ...new Set(["body", ...appearance.layers.map((layer) => layer.profile)]),
     ];
-    const published = ids.filter((id) => !options.profiles?.has(id));
-    if (sources) {
-      const missing = published.find((id) => !(id in sources));
-      if (missing) throw new Error(`Character model is unavailable: ${missing}`);
-    }
-    const baseline = published.some((id) => !sources?.[id])
-      ? await readCharacterModelIndex()
-      : undefined;
-    signal.throwIfAborted();
-    const publishedReference = (id: string) =>
-      sources?.[id] ?? baseline?.profiles[id]?.manifest;
+    const missing = ids.find((id) => !available(id));
+    if (missing) throw new Error(`Character model is unavailable: ${missing}`);
     const outfitFit = options.profiles?.size
       ? await resolveFittedDesignPreview(
           appearance,

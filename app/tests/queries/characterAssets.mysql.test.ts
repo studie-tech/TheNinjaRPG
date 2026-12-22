@@ -7,11 +7,11 @@ import { and, eq, inArray, isNull } from "drizzle-orm";
 import { json, mysqlTable, varchar } from "drizzle-orm/mysql-core";
 import sharp from "sharp";
 import { actionLog, gameAsset, item, itemVariant, userData } from "@/drizzle/schema";
-import { characterSelectionError } from "@/libs/characterSprites/appearance";
 import {
   buildCharacterCatalog,
   spriteLayerSheets,
 } from "@/libs/characterSprites/catalog";
+import { characterSelectionError } from "@/libs/characterSprites/equipment";
 import { CHARACTER_CORE_PROFILES } from "@/libs/characterSprites/library";
 import { resolveCharacterAsset } from "@/libs/characterSprites/manifest";
 import { unpackCharacterDesigns } from "@/libs/characterSprites/transport";

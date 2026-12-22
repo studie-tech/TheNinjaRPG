@@ -1,7 +1,6 @@
 import { describe, expect, it } from "bun:test";
 import {
   anonymousSpriteAppearance,
-  characterSelectionError,
   resolveItemSprite,
   resolveSpriteAppearance,
   resolveSpriteEquipment,
@@ -16,6 +15,7 @@ import {
   characterDesignColors,
   characterDesignEyes,
 } from "@/libs/characterSprites/designs";
+import { characterSelectionError } from "@/libs/characterSprites/equipment";
 import {
   characterPlaygroundAppearance,
   parseCharacterPlaygroundRecipe,
@@ -125,6 +125,29 @@ describe("character appearances", () => {
     ).toBeNull();
   });
 
+  it.each(["great-katana", "elemental-staff"])(
+    "keeps %s on existing outfits but rejects new standalone hand assignments",
+    (id) => {
+      const asset = {
+        id,
+        type: "CHARACTER",
+        hidden: false,
+        characterConfig: null,
+        characterManifest: { category: "equipment" as const },
+      };
+      expect(characterSelectionError(id, null, asset, "HAND")).toContain("either hand");
+      expect(characterSelectionError(id, id, asset, "HAND")).toBeNull();
+      expect(characterSelectionError(id, null, asset, "ITEM")).toBeNull();
+      expect(
+        characterSelectionError("katana", id, { ...asset, id: "katana" }, "HAND"),
+      ).toBeNull();
+      expect(
+        characterSelectionError("gloves", id, { ...asset, id: "gloves" }, "HAND"),
+      ).toBeNull();
+      expect(characterSelectionError(null, id, undefined, "HAND")).toBeNull();
+    },
+  );
+
   it.each([
     { eyes: "black", defaultEyes: "blue", expectedEyes: "black" },
     { eyes: undefined, defaultEyes: "black", expectedEyes: "black" },
@@ -192,6 +215,34 @@ describe("character appearances", () => {
       await readFittedAppearance(look, signal, async () => omitted),
     ).toBeUndefined();
   });
+  it("keeps the fitted body and colours when saved traits are missing from the scene", async () => {
+    const signal = AbortSignal.timeout(30_000);
+    const original = resolveSpriteAppearance({
+      gender: "Male",
+      attributes: ["Green Eyes", "Red Hair"],
+    });
+    const saved = resolveSpriteAppearance({
+      gender: "Male",
+      attributes: [
+        "Green Eyes",
+        "Red Hair",
+        "Braided Hair",
+        "Round features",
+        "Full Beard",
+        "Scar",
+        "Tattoo",
+      ],
+    });
+    const sources = Object.fromEntries(
+      original.layers.map(({ profile }) => [profile, null]),
+    );
+    const fallback = await readFittedAppearance(original, signal);
+    expect(fallback?.body).toBe("male");
+    expect(await readFittedAppearance(saved, signal, async () => sources)).toEqual(
+      fallback,
+    );
+  });
+
   it("round-trips authored NPC outfits through the staff wardrobe", async () => {
     const native = await readCharacterModelLibrary(AbortSignal.timeout(30_000));
     const configs = new Map(Object.entries(native.designs));

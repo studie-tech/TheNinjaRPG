@@ -1,3 +1,4 @@
+import type { SpriteAppearance } from "@/validators/characterSprites";
 import {
   faceShapeProfiles,
   faceShapes,
@@ -37,4 +38,26 @@ export const characterFeatureOptions = (
     scar: published.has("scar"),
     tattoo: published.has("tattoo"),
   };
+};
+
+const hairProfiles = new Set<string>(Object.values(hairStyleProfiles));
+const headProfiles = new Set<string>(Object.values(faceShapeProfiles));
+const beardProfiles = new Set<string>(Object.values(facialHairStyleProfiles));
+
+/** Keep missing optional traits local to the rendered view. Required designs still pass through source validation. */
+export const resolveCharacterFeatures = (
+  saved: SpriteAppearance,
+  available: (id: string) => boolean,
+): SpriteAppearance => {
+  if (saved.layers.every(({ profile }) => available(profile))) return saved;
+  const layers = saved.layers.flatMap((layer) => {
+    const { profile } = layer;
+    if (available(profile)) return [layer];
+    if (hairProfiles.has(profile)) return [{ ...layer, profile: "hair-short" }];
+    if (headProfiles.has(profile)) return [{ ...layer, profile: "head-hard" }];
+    if (beardProfiles.has(profile) || profile === "scar" || profile === "tattoo")
+      return [];
+    return [layer];
+  });
+  return { ...saved, layers };
 };

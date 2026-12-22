@@ -1345,7 +1345,7 @@ export const findItemForUpsertItemVariant = (
 ) =>
   client.query.item.findFirst({
     where: eq(item.id, input.itemId),
-    columns: { id: true, name: true, itemType: true, effects: true },
+    columns: { id: true, name: true, itemType: true, effects: true, slot: true },
   });
 
 /** Update a variant only while its parent, required unlock item and explicit character design exist. */

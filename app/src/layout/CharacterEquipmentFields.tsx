@@ -214,6 +214,7 @@ export const CharacterEquipmentFields = <
                   <CharacterDesignBrowser
                     body={body}
                     selected={visual.profile}
+                    slot={item.slot}
                     onSelect={field.onChange}
                   />
                   <Button

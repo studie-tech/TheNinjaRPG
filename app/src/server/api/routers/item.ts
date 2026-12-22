@@ -74,7 +74,7 @@ import {
   userItem,
 } from "@/drizzle/schema";
 import { filterRollableBloodlines } from "@/libs/bloodline";
-import { characterSelectionError } from "@/libs/characterSprites/appearance";
+import { characterSelectionError } from "@/libs/characterSprites/equipment";
 import { findLoadoutHotkeyConflict } from "@/libs/combat/hotkeys";
 import { hasAppearAnimation } from "@/libs/combat/util";
 import {
@@ -1041,8 +1041,11 @@ export const itemRouter = createTRPCRouter({
       }
       const spriteError = characterSelectionError(
         input.data.characterProfile,
-        entry.characterProfile,
+        input.data.slot === "HAND" && entry.slot !== "HAND"
+          ? null
+          : entry.characterProfile,
         characterDesign,
+        input.data.slot,
       );
       if (spriteError) return errorResponse(spriteError);
       if (entry.id === TUTORIAL_ITEM_ID && input?.data?.hidden)
@@ -1674,6 +1677,7 @@ export const itemRouter = createTRPCRouter({
         input.variant.characterProfile,
         existing.find((variant) => variant.id === input.variant.id)?.characterProfile,
         characterDesign,
+        parentItem.slot,
       );
       if (spriteError) return errorResponse(spriteError);
       if (input.variant.requiredItemId && !requiredItem)

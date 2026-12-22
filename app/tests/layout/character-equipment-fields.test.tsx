@@ -415,6 +415,30 @@ it("keeps hiding, inheritance and preview animation independent from palette ove
   expect(result.current.getValues()).toEqual(before);
 });
 
+it("only offers standalone hand fits when assigning a hand item", () => {
+  const katana = characterAssets.find((asset) => asset.id === "katana");
+  if (!katana) throw new Error("Missing katana fixture");
+  vi.spyOn(characterHooks, "useCharacterDesigns").mockReturnValue({
+    data: [katana, { ...katana, id: "great-katana", name: "Great katana" }],
+    error: null,
+  } as unknown as ReturnType<typeof characterHooks.useCharacterDesigns>);
+  const { result } = renderHook(() =>
+    useForm<Fields>({
+      defaultValues: { characterProfile: null, characterColor: null },
+    }),
+  );
+  const view = render(
+    <CharacterEquipmentFields
+      control={result.current.control}
+      item={{ ...item, slot: "HAND" }}
+    />,
+  );
+  fireEvent.click(view.getByRole("button", { name: "Choose design" }));
+  expect(view.queryByRole("button", { name: /Choose great katana/i })).toBeNull();
+  fireEvent.click(view.getByRole("button", { name: /Choose katana/i }));
+  expect(result.current.getValues("characterProfile")).toBe("katana");
+});
+
 it("opens body-specific visual categories and keeps natural features out of equipment choices", () => {
   const { result } = renderHook(() =>
     useForm<Fields>({

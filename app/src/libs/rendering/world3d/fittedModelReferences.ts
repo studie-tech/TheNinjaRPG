@@ -1,6 +1,7 @@
 import { ItemSlots } from "@/drizzle/constants";
 import fitted from "@/drizzle/data/characterModels/fitted.json";
 import { anonymousSpriteAppearance } from "@/libs/characterSprites/anonymous";
+import { armGarment, rigidSlots } from "@/libs/characterSprites/equipment";
 import {
   foxEars,
   foxTailPants,
@@ -21,6 +22,7 @@ import {
   hairStyleProfiles,
 } from "@/validators/register";
 
+export { usesCanonicalHands } from "@/libs/characterSprites/equipment";
 export { foxTailSkirt };
 export const foxEarNape = (profile: string) => {
   if (profile === longFoxEars) return "high" as const;
@@ -778,23 +780,6 @@ const echoFits = new Map([
   ["sash", characterManifestReferenceValidator.parse(fitted.sash.withEchoFan)],
 ]);
 
-// These fitted handles and stowed variants retain the canonical hand axes.
-// Other custom hand meshes are already in the fitted frame.
-const retainedHandSockets = new Set([
-  "serpent-broadsword",
-  "patrol-leaf-spear",
-  "sword",
-  "katana",
-  "whip",
-  "sickle",
-]);
-export const usesCanonicalHands = (profile: string) => {
-  const fit = fittings.get(profile);
-  return (
-    !!fit && (fit.source === fit.manifest.sha256 || retainedHandSockets.has(profile))
-  );
-};
-
 const fittings = new Map(
   Object.entries(fitted).map(([id, entry]) => [
     id,
@@ -1398,9 +1383,6 @@ const wardrobeGroups = new Map([
   ["wardrobe-arms-lower", "ITEM"],
 ]);
 const playgroundAccessory = /^accessory-([1-9]|[12]\d|3[0-2])$/;
-// These garments are skinned to both arms. The inventory mirror flag describes
-// the second slot and does not change the fitted geometry.
-const armGarment = (profile: string) => profile === "armarmour" || profile === "gloves";
 const fitsSlot = (slot: string, profile: string) => {
   if (slot === "HAND_1" || slot === "HAND_2") return armGarment(profile);
   // The playground assigns held gems to its right-hand control.
@@ -3351,14 +3333,6 @@ const starterClothes = (head: "head-hard" | "head-soft") =>
     ["hair", "hair-short"],
   ]);
 
-// These published accessories use hand sockets on both bodies and have no
-// skinned panels or replacement masks. Slot aliases keep the same attachment.
-const rigidSlots = new Map<string, readonly string[]>([["katana", ["HAND_1"]]]);
-for (const [id, entry] of Object.entries(fitted)) {
-  if ("starterSlots" in entry && usesCanonicalHands(id))
-    rigidSlots.set(id, entry.starterSlots);
-}
-
 // These pieces share the starter rig with or without the rest of the leather set.
 // Keep their clearance independent of equipment order and exclude unrelated layers.
 const leatherSeparates = new Map([
@@ -5298,12 +5272,7 @@ const fittedOutfit = (recipe: SpriteAppearance, reference: Lookup) => {
     const group =
       slot === "HAND_2" ? "HAND_1" : /^ITEM_[1-6]$/.test(slot) ? "ITEM_1" : slot;
     const fit = fittings.get(profile);
-    if (
-      !allowed.includes(group) ||
-      Boolean(mirror) !== (slot === "HAND_2") ||
-      !fit ||
-      !usesCanonicalHands(profile)
-    )
+    if (!allowed.includes(group) || Boolean(mirror) !== (slot === "HAND_2") || !fit)
       return;
     sockets.set(profile, fit.manifest);
   }
