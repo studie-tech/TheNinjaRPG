@@ -135,6 +135,7 @@ export type FittedLook = {
   /** A guard can carry the throwing kit through a replay with no throw cue. */
   throwingGuard?: boolean;
   ambushKnife?: boolean;
+  armedGuard?: boolean;
   /** A jab portrait needs the same chin clearance without changing weapon mounts. */
   beardHeight?: number;
   portraitGuard?: boolean;
@@ -217,6 +218,7 @@ const loadFittedLook = async (
     downward,
     lashDip,
     lowGrip,
+    armedGuard,
     throwingGuard,
     beardHeight,
     portraitGuard,
@@ -1220,19 +1222,27 @@ const loadFittedLook = async (
                 : 0);
           };
         }
-        if (downward && body === "male" && drawn?.profile === "trident") {
-          // Slide the holster along the belt as the knee opens the split hem.
+        if (
+          (downward || armedGuard) &&
+          body === "male" &&
+          drawn?.profile === "trident"
+        ) {
+          // Tilt the holster away from the split hem. The deeper cut also
+          // needs a slide along the belt as the knee rises.
           const { position, rotation } = item.mesh;
           const seat = position.clone();
+          const rest = downward ? 0.5 : rotation.z;
           item.animate = (phase, motion) => {
             const tuck =
-              motion === "slash"
+              motion === (downward ? "slash" : "punch")
                 ? MathUtils.smoothstep(phase, 0.12, 0.29) *
                   (1 - MathUtils.smoothstep(phase, 0.73, 0.89))
                 : 0;
-            position.x = seat.x - 0.012 * tuck;
-            position.z = seat.z - 0.008 * tuck;
-            rotation.z = 0.5 - 0.175 * tuck;
+            if (downward) {
+              position.x = seat.x - 0.012 * tuck;
+              position.z = seat.z - 0.008 * tuck;
+            }
+            rotation.z = MathUtils.lerp(rest, 0.325, tuck);
           };
         }
         if (kicking) {
@@ -2288,6 +2298,50 @@ export const createFittedLook = async (
   const apply = () => {
     for (const { mesh, socket } of visible.carried)
       (socket === "Ground" ? scene : skin.skeleton.getBoneByName(socket))?.add(mesh);
+    if (look.armedGuard && look.combatHeight) {
+      const blade = visible.carried.find((item) => item.socket === "RightHand");
+      const head = skin.skeleton.getBoneByName("Head");
+      if (blade && blade.profile === "dagger" && head && look.body === "female") {
+        const { mesh } = blade;
+        // The wrist stays beside the cheek as a block blends into idle
+        // or a thrust. Measure the head against the unturned shaft on every
+        // sample so a seek or a detail change starts from the same grip.
+        const fixed = mesh.quaternion.clone();
+        const point = new Vector3();
+        blade.animate = (phase, motion) => {
+          mesh.quaternion.copy(fixed);
+          if (
+            motion !== "punch" &&
+            motion !== "block" &&
+            motion !== "combat" &&
+            !((motion === "slash" || motion === "thrust") && phase < 0.1)
+          )
+            return;
+          mesh.worldToLocal(head.getWorldPosition(point));
+          const turn =
+            1 - MathUtils.smoothstep(Math.hypot(point.y, point.z), 0.108, 0.162);
+          mesh.rotateZ(-MathUtils.degToRad(38) * turn);
+        };
+      }
+      if (blade && blade.profile === "fan" && look.body === "male") {
+        const { mesh } = blade;
+        // Pivot at the handle as the lead fist passes the open fan.
+        const fixed = mesh.quaternion.clone();
+        const seat = mesh.position.clone();
+        const palm = -0.09 / (look.combatHeight * mesh.scale.x);
+        blade.animate = (phase, motion) => {
+          mesh.quaternion.copy(fixed);
+          mesh.position.copy(seat);
+          if (motion !== "punch") return;
+          const turn =
+            MathUtils.smoothstep(phase, 0.035, 0.13) *
+            (1 - MathUtils.smoothstep(phase, 0.3, 0.41));
+          mesh.translateX(palm);
+          mesh.rotateZ(-MathUtils.degToRad(25) * turn);
+          mesh.translateX(-palm);
+        };
+      }
+    }
     cape?.dispose();
     skin.geometry = visible.outfit.geometry;
     const ranges = visible.outfit.layerRanges;

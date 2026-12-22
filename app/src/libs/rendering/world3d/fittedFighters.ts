@@ -92,6 +92,7 @@ export type FighterPlan = {
   /** A solo weapon can be drawn from the opposite strap for its item action. */
   drawnAppearance?: SpriteAppearance;
   kick?: KickTarget;
+  armedGuard?: boolean;
   downward?: boolean;
   /** Preserve a selected grip through actions and idles on replay seeks. */
   stowed?: ReplayGrip;
@@ -1465,8 +1466,12 @@ const clearsDownwardCut = ({ body, layers }: SpriteAppearance, blade: PrimaryBla
   );
 };
 
-const bladeActions = (blade: PrimaryBlade, downward = false) => {
+const bladeActions = (blade: PrimaryBlade, downward = false, armedGuard = false) => {
   const cues = new Set<CharacterAnimationName>(["slash", "hurt", "die"]);
+  if (armedGuard) {
+    cues.add("punch");
+    cues.add("block");
+  }
   if (blade === "dagger") cues.add("thrust");
   else if (
     !downward &&
@@ -1695,6 +1700,36 @@ const crossDraw = (appearance: SpriteAppearance): SpriteAppearance | undefined =
   };
 };
 
+// These right-hand grips leave the lead fist free when a second weapon,
+// bracer or sash prevents returning to the strap.
+const jabGrips: Record<SpriteAppearance["body"], readonly PrimaryBlade[]> = {
+  female: ["sword", "katana", "dagger", "whip", "spear"],
+  male: ["sword", "katana", "axe", "club", "fan", "flail", "spear", "trident", "whip"],
+};
+
+const drawnJabTarget = (
+  id: string,
+  appearance: SpriteAppearance,
+  blade: PrimaryBlade,
+  users: readonly ReturnedUserState[],
+) => {
+  if (
+    users.length !== 2 ||
+    !jabGrips[appearance.body].includes(blade) ||
+    !appearance.layers.some(
+      ({ slot, profile }) =>
+        slot === "HAND_2" ||
+        (blade === "sword" && slot === "WAIST" && profile === "sash"),
+    ) ||
+    (unarmedGuard(appearance, "attacker") && !needsKnifeMount(appearance))
+  )
+    return;
+  const other = users.find((user) => user.userId !== id);
+  const target = other && playerGuard(other);
+  if (target && unarmedGuard(target) && !canWaitForDraw(appearance, blade, target))
+    return other;
+};
+
 // A live player can take a hit or fall before their first turn. Prepare the
 // complete grip up front and require measured contact with every opposing rig.
 const liveBladePlan = (
@@ -1716,7 +1751,13 @@ const liveBladePlan = (
     (!user.isAi && blade === "streamered-leaf-spear")
   )
     return;
-  const cues = previous?.cues ?? bladeActions(blade);
+  const armedGuard =
+    !user.isAi &&
+    (!previous || previous.armedGuard) &&
+    !!drawnJabTarget(user.userId, appearance, blade, users);
+  if (previous?.armedGuard && !armedGuard && (cue === "punch" || cue === "block"))
+    return;
+  const cues = previous?.cues ?? bladeActions(blade, false, armedGuard);
   if (cue && cue !== "walk" && cue !== "idle" && cue !== "combat" && !cues.has(cue))
     return;
   const targets = previous?.bladeTargets;
@@ -1841,6 +1882,7 @@ const liveBladePlan = (
     const guards = new Set(opponents.map((guard) => guard.userId));
     return {
       ...previous,
+      ...(armedGuard && { armedGuard }),
       cues,
       bladeTargets: new Map([...guards].map((id) => [id, "fitted" as const])),
       sheathedGuards: guards,
@@ -2216,6 +2258,23 @@ export const replayFighterActions = (
       candidate.guards ??= new Map([[other.userId, "fitted"]]);
       cues.add("slash");
     }
+    const jabGuard =
+      !candidate.encounter &&
+      blade &&
+      (cues.has("punch") || cues.has("block")) &&
+      drawnJabTarget(id, candidate.appearance, blade, opening.usersState);
+    if (jabGuard) {
+      if (
+        !frames.every(
+          ({ usersState }) =>
+            usersState.length === 2 &&
+            usersState.some((user) => user.userId === jabGuard.userId),
+        )
+      )
+        continue;
+      candidate.guards ??= new Map([[jabGuard.userId, "fitted"]]);
+      cues.add("slash");
+    }
     const guards = candidate.guards;
     const downward =
       guards &&
@@ -2271,7 +2330,7 @@ export const replayFighterActions = (
         shoots && !mixedBow
           ? bowActions
           : guards && blade
-            ? bladeActions(blade, downward)
+            ? bladeActions(blade, downward, !!jabGuard)
             : undefined;
       if (!supported) continue;
       const handChanges = [...cues].filter((cue) => !supported.has(cue));
@@ -2389,6 +2448,7 @@ export const replayFighterActions = (
         continue;
       plan.kick = kick;
     }
+    if (jabGuard) plan.armedGuard = true;
     if (guards) plan.bladeTargets = guards;
     if (downward) plan.downward = true;
     if (required) plan.sheathedGuards = required;

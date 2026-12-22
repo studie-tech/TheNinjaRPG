@@ -74,6 +74,7 @@ export const createFittedCombatMotion = async ({
   reuse,
   cues,
   patrol = false,
+  armedGuard,
   lowStrike = false,
   downward = false,
   lashDip,
@@ -88,6 +89,7 @@ export const createFittedCombatMotion = async ({
   reuse?: CombatRig;
   cues: ReadonlySet<CharacterAnimationName>;
   patrol?: boolean;
+  armedGuard?: boolean;
   lowStrike?: boolean;
   downward?: boolean;
   lashDip?: number;
@@ -99,7 +101,7 @@ export const createFittedCombatMotion = async ({
   onError: (error: unknown) => void;
 }): Promise<CombatMotion> => {
   signal.throwIfAborted();
-  const blade = prepareBlade(look, cues, patrol);
+  const blade = prepareBlade(look, cues, patrol, armedGuard);
   // Keep the tip outside the thigh and the loose side panel on impact.
   const upright =
     downward ||
@@ -150,6 +152,7 @@ export const createFittedCombatMotion = async ({
   if (bowKit) actionClips.push(archery[look.body]);
   const outfit: FittedLook = {
     ...(blade?.look ?? look),
+    armedGuard,
     ...(downward ? { downward, lashDip, lowGrip } : {}),
     baseMotion: "travel",
     combatHeight: fittedHeight(look.body),
@@ -809,11 +812,12 @@ const encounterStrikes: Record<EncounterWeapon, EncounterStrike> = {
   "caged-crystal-staff": { male: 1.24, female: 1.21 },
 };
 
-// The inward block points a dagger at the face.
+// An inward block needs a grip that clears the cheek and the free hand.
 const prepareBlade = (
   look: FittedLook,
   cues: ReadonlySet<CharacterAnimationName>,
   patrol: boolean,
+  armedGuard = false,
 ) => {
   if (!patrol && !cues.has("slash") && !cues.has("thrust")) return;
   const items = look.attachments ?? [];
@@ -979,6 +983,7 @@ const prepareBlade = (
         name !== "combat" &&
         name !== "walk" &&
         name !== "spellcast" &&
+        !(armedGuard && (name === "punch" || name === "block")) &&
         name !== "hurt" &&
         name !== "die" &&
         !(
