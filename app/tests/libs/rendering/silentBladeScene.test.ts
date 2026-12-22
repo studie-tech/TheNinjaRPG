@@ -13,6 +13,7 @@ import { createSilentBladeScene } from "@/libs/rendering/scenes/silentBlade";
 import * as presentation from "@/libs/rendering/silentBladePresentation";
 import * as motion from "@/libs/rendering/world3d/characterMotion";
 import * as fitted from "@/libs/rendering/world3d/fittedCombatLoader";
+import { foxTailSkirt } from "@/libs/rendering/world3d/foxEquipment";
 import * as world from "@/libs/rendering/world3d/scene";
 import * as camp from "@/libs/rendering/world3d/silentBladeCamp";
 import * as hound from "@/libs/rendering/world3d/silentBladeHound";
@@ -39,7 +40,7 @@ afterEach(() => {
 
 const mountCamp = async (
   withGuard: boolean | "hound" | "dagger" | "unsupported" = false,
-  blade?: "sword" | "dagger",
+  blade?: "sword" | "dagger" | "katana" | "axe",
   body: "male" | "female" = "male",
   worn?: SpriteAppearance,
 ) => {
@@ -167,8 +168,8 @@ const mountCamp = async (
             { slot: "body", profile: "body", color: "ivory" },
             { slot: "shirt", profile: "shirt", color: "white" },
             { slot: "feet", profile: "boots", color: "black" },
-            ...(blade === "sword"
-              ? [{ slot: "HAND_1", profile: "sword", color: "black" }]
+            ...(blade !== "dagger"
+              ? [{ slot: "HAND_1", profile: blade, color: "black" }]
               : []),
           ],
         }
@@ -290,7 +291,68 @@ it("keeps the secondary sword stowed only on the matching dagger grip", () => {
   ]);
   expect(fitted.primaryBlade(armed, "ambush")).toBe("dagger");
   const shorter = { ...look, body: "female" as const };
+  expect(presentation.silentBladeInfiltrator(shorter).layers).toEqual([
+    ...base.layers,
+    { ...sword, slot: "HAND_1", mirror: false },
+  ]);
+});
+it.each(["katana", "axe"])(
+  "draws the dyed %s without losing the right arm guard",
+  (profile) => {
+    for (const body of ["male", "female"] as const) {
+      const base = infiltrator(body);
+      const guard = { slot: "HAND_1", profile: "armarmour", color: "gray" };
+      const weapon = {
+        slot: "HAND_2",
+        profile,
+        mirror: true,
+        color: "gold",
+        materialColors: { metal: "silver" },
+      };
+      const look = { ...base, layers: [...base.layers, guard, weapon] };
+      const armed = presentation.silentBladeInfiltrator(look);
+      expect(armed.layers).toEqual([
+        ...base.layers,
+        { ...guard, slot: "ITEM_1" },
+        { ...weapon, slot: "HAND_1", mirror: false },
+      ]);
+      expect(fitted.primaryBlade(armed, "ambush")).toBe(profile);
+      expect(look.layers.at(-1)).toEqual(weapon);
+    }
+  },
+);
+it("keeps the sheathed bow and draws the camp knife on the longer strap", () => {
+  const base = infiltrator();
+  const bow = { slot: "HAND_2", profile: "bow", mirror: true, color: "brown" };
+  const look = { ...base, layers: [...base.layers, bow] };
+  const armed = presentation.silentBladeInfiltrator(look);
+  expect(armed.layers).toEqual([
+    ...look.layers,
+    { slot: "HAND_1", profile: "dagger", color: "silver" },
+  ]);
+  expect(fitted.primaryBlade(armed, "ambush")).toBe("dagger");
+  const shorter = { ...look, body: "female" as const };
   expect(presentation.silentBladeInfiltrator(shorter)).toBe(shorter);
+});
+it("requires room for the scabbard during recoil and the fall", () => {
+  const base = infiltrator("female");
+  for (const [main, slot, profile] of [
+    ["sword", "HEAD", "crown"],
+    ["katana", "LEGS", foxTailSkirt],
+  ] as const) {
+    const layers = [
+      ...base.layers,
+      { slot: "HAND_1", profile: main, color: "red" },
+      { slot: "HAND_2", profile: "katana", color: "silver", mirror: true },
+    ];
+    expect(fitted.primaryBlade({ ...base, layers }, "ambush")).toBe(main);
+    expect(
+      fitted.primaryBlade(
+        { ...base, layers: [...layers, { slot, profile, color: "gray" }] },
+        "ambush",
+      ),
+    ).toBeUndefined();
+  }
 });
 it("leaves occupied, conflicting and unsupported equipment alone", () => {
   const base = infiltrator();
@@ -301,7 +363,7 @@ it("leaves occupied, conflicting and unsupported equipment alone", () => {
     [knife, knife],
     [{ ...knife, mirror: false }],
     [{ ...guard, mirror: true }],
-    [guard, { ...knife, profile: "bow" }],
+    [guard, { ...knife, profile: "staff" }],
     [{ ...guard, profile: "sword" }, knife],
     [
       guard,
@@ -523,7 +585,10 @@ it("interpolates toward the legal step, idles against cover and holds the final 
 });
 
 it.each([
-  ["sword", "male", 1.1, 1, 1.12 * 1.12],
+  ["sword", "male", 1.1, 1, 1.215],
+  ["katana", "female", 0.65, 1, 1.19],
+  ["axe", "male", 1.1, 1, 1.225],
+  ["axe", "female", 0.65, 1, 1.135],
   ["dagger", "male", 1.1, 1, 1.085],
   ["dagger", "female", 1.1, -1, 1.115],
   ["dagger", "male", 0.65, -1, 1.205],
@@ -543,7 +608,7 @@ it.each([
               {
                 slot: "HAND_1",
                 profile: blade,
-                color: blade === "sword" ? "black" : "silver",
+                color: blade === "dagger" ? "silver" : "black",
               },
             ]),
           }),
@@ -559,6 +624,12 @@ it.each([
       target.stunUntil = 100;
       view.pending = 0;
       frame(300);
+      expect(player.render).toHaveBeenLastCalledWith(
+        blade === "dagger" ? "idle" : "combat",
+        0.3,
+        true,
+        undefined,
+      );
       const root = player.root.parent!;
       const origin = root.position.clone();
       const camera = game.controls.target.clone();

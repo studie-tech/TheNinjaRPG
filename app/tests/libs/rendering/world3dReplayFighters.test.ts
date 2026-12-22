@@ -2755,7 +2755,7 @@ it("draws the axe only for a measured slash against a fitted player", () => {
     ),
   ]) {
     const resting = { ...actor, spriteAction: undefined };
-    expect(primaryBlade(actor.spriteAppearance, "ambush")).toBeUndefined();
+    expect(primaryBlade(actor.spriteAppearance, "ambush")).toBe("axe");
     const drawn = actor.spriteAppearance.layers.some(
       (part) =>
         part.slot === "HAND_2" &&
@@ -3350,7 +3350,7 @@ it("keeps a spare on its strap when the main sword draws in battle", () => {
         profile === "paired-daggers";
       const plan = liveFighterActions(actor, [actor, guard]);
       expect(plan?.bladeTargets?.has(guard.userId) ?? false).toBe(eligible);
-      expect(primaryBlade(outfit, "ambush")).toBeUndefined();
+      expect(primaryBlade(outfit, "ambush")).toBe(eligible ? "sword" : undefined);
       expect(supportsBladeDuel(outfit, axe)).toBe(
         body === "male" || profile === "paired-daggers",
       );
@@ -3377,7 +3377,7 @@ it("keeps shoulder spares and the high crown clear when both players draw", () =
       ],
     };
     expect(primaryBlade(outfit, "battle")).toBe("sword");
-    expect(primaryBlade(outfit, "ambush")).toBeUndefined();
+    expect(primaryBlade(outfit, "ambush")).toBe("sword");
     expect(supportsBladeDuel(opening, outfit)).toBe(true);
     expect(supportsBladeDuel(outfit, opening)).toBe(true);
     expect(supportsBladeDuel(opening, { ...outfit, body: "female" })).toBe(false);
@@ -3404,7 +3404,7 @@ it.each([
   expect(
     liveFighterActions(attacker, [attacker, guard])?.bladeTargets?.has(guard.userId),
   ).toBe(true);
-  expect(primaryBlade(outfit, "ambush")).toBeUndefined();
+  expect(primaryBlade(outfit, "ambush")).toBe(primary);
   expect(
     primaryBlade(
       { ...outfit, layers: [...outfit.layers, { ...outfit.layers.at(-1)! }] },
