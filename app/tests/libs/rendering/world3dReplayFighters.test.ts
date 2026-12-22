@@ -6287,6 +6287,7 @@ it("clears horned headgear on downward cuts unless the counter meets it", () => 
   expect(check("male", fox, "helmet-horned", "saber")?.downward).toBe(true);
   expect(check("male", fox, "hood-horned", "saber")).toBeUndefined();
   const ferret = { ...rockGolem(), avatar: lowBladeTargets["rust-ferret"] };
+  expect(check("male", ferret, "helmet-horned", "club")?.downward).toBe(true);
   expect(check("male", ferret, "helmet-horned", "paired-daggers")?.downward).toBe(true);
   expect(check("male", ferret, "hood-horned", "paired-daggers")).toBeUndefined();
   expect(check("male", fox, "helmet-horned", "paired-daggers")).toBeUndefined();
@@ -6343,7 +6344,7 @@ it("presses split panels flat over trousers during downward cuts", () => {
   ) => {
     const user = bladeDuel().wield(blade);
     const guard =
-      blade === "paired-daggers"
+      blade === "paired-daggers" || blade === "club"
         ? { ...rockGolem(), avatar: lowBladeTargets["rust-ferret"] }
         : titanboa();
     const striker = {
@@ -6370,7 +6371,10 @@ it("presses split panels flat over trousers during downward cuts", () => {
     return live;
   };
   expect(check("male", "trident", "pants")?.downward).toBe(true);
-  expect(check("male", "trident", "pants", true)).toBeUndefined();
+  expect(check("male", "trident", "pants", true)?.downward).toBe(true);
+  expect(check("male", "club", "pants")?.downward).toBe(true);
+  expect(check("male", "club", "pants", true)).toBeUndefined();
+  expect(check("male", "club", "legarmour")).toBeUndefined();
   expect(check("male", "trident", "legarmour")).toBeUndefined();
   expect(check("male", "paired-daggers", "pants")?.downward).toBe(true);
   expect(check("male", "paired-daggers", "legarmour")).toBeUndefined();
@@ -6917,7 +6921,7 @@ it.each(["fan", "spear"] as const)(
 it.each([
   ["club", -60],
   ["flail", -60],
-  ["saber", 20],
+  ["saber", 40],
   ["trident", -40],
 ] as const)(
   "returns around the lowered %s grip in live and replay combat",
