@@ -187,6 +187,7 @@ const lowGripOffset = {
   axe: { turn: -3, pitch: -15, slide: 0 },
   club: { turn: -9, pitch: -35, slide: -0.024 },
   dagger: { turn: -44, pitch: 15, slide: 0.012 },
+  "paired-daggers": { turn: -32, pitch: 30, slide: 0.024 },
   flail: { turn: 21, pitch: 15, slide: 0 },
   hachiwara: { turn: 24, pitch: 8, slide: 0 },
   sickle: { turn: -32, pitch: 0, slide: 0 },
@@ -950,6 +951,7 @@ const loadFittedLook = async (
         if (
           lowGrip &&
           (drawn.profile === "dagger" ||
+            drawn.profile === "paired-daggers" ||
             drawn.profile === "hachiwara" ||
             drawn.profile === "sickle" ||
             (body === "male" &&
@@ -957,10 +959,14 @@ const loadFittedLook = async (
                 drawn.profile === "flail" ||
                 drawn.profile === "axe")))
         ) {
-          const knife = drawn.profile === "dagger";
+          const knife =
+            drawn.profile === "dagger" || drawn.profile === "paired-daggers";
           const sickle = drawn.profile === "sickle";
           const offset = lowGripOffset[drawn.profile];
-          const palm = (pivot - slide) / combatHeight;
+          // The paired blade turns about the middle of the handle on both rigs.
+          const palm =
+            (drawn.profile === "paired-daggers" ? -0.054 : pivot - slide) /
+            combatHeight;
           const rest = item.mesh.quaternion.clone();
           const hold = item.mesh.position.clone();
           const animate = item.animate;

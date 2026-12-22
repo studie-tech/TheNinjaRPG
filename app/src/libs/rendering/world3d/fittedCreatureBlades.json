@@ -307,6 +307,9 @@
       "male": {"frame": 75, "mm": [1700, 1715, 1692, 1679], "downward": true, "turn": -12},
       "female": {"frame": 76, "mm": [1596, 1608, 1602, 1583, 1570, 1577], "downward": true, "lateralMm": -320, "counter": {"mm": [1246, 1215, 1192, 1185, 1192, 1221], "lateralMm": -60, "blockedBy": ["weapon-f08fab6aa1"]}}
     },
+    "paired-daggers": {
+      "female": {"frame": 73, "mm": [1473, 1490, 1490, 1475, 1458, 1458], "downward": true, "turn": -6, "lateralMm": 190, "lowGrip": true, "counter": {"mm": [1137, 1119, 1112, 1117, 1129, 1142], "approachPower": 4, "turn": -12, "lateralMm": 320}}
+    },
     "flail": {
       "female": {"frame": 74, "mm": [1668, 1684, 1686, 1671, 1654, 1653], "downward": true, "lateralMm": -50},
       "male": {"frame": 74, "mm": [1751, 1763, 1766, 1767, 1761, 1750, 1738, 1730, 1739], "downward": true, "lateralMm": 50}
@@ -1447,6 +1450,9 @@
       "male": {"frame": 73, "mm": [1704, 1721, 1730, 1725, 1703, 1706, 1710, 1696, 1682, 1678, 1664, 1681, 1676, 1659, 1646, 1651, 1667, 1685], "downward": true, "turn": 7, "lateralMm": 400, "counter": {"mm": [1701, 1637, 1578, 1515, 1485, 1476, 1487, 1484, 1487, 1510, 1541, 1581, 1610, 1638, 1686, 1712], "turn": -6, "lateralMm": -160}},
       "female": {"frame": 73, "mm": [1553, 1585, 1603, 1562, 1527, 1482, 1495, 1535, 1526, 1496, 1489, 1519], "downward": true, "turn": 21, "lateralMm": 240, "counter": {"mm": [1136, 1125, 1113, 1123, 1136, 1141], "turn": 36, "lateralMm": 200, "blockedBy": ["weapon-f08fab6aa1"]}}
     },
+    "paired-daggers": {
+      "male": {"frame": 72, "mm": [1456, 1467, 1476, 1480, 1479, 1485, 1492, 1495, 1497, 1499, 1499, 1496, 1485, 1468, 1436, 1402, 1399, 1416, 1430, 1444, 1444, 1435, 1430, 1439, 1445, 1442, 1438, 1432, 1429, 1428, 1431, 1436, 1438, 1440, 1444, 1446], "downward": true, "turn": 26, "lateralMm": -10, "lowGrip": true, "counter": {"mm": [1681, 1639, 1593, 1556, 1558, 1546, 1550, 1548, 1619, 1639, 1686, 1720], "approachPower": 4, "turn": -24, "lateralMm": -220}}
+    },
     "trident": {
       "male": {"frame": 73, "mm": [1950, 1968, 1977, 1978, 1967, 1949, 1936, 1920, 1910, 1906, 1930, 1931, 1915, 1893, 1870, 1878, 1904, 1923], "downward": true, "turn": 20, "lateralMm": 250, "counter": {"mm": [1653, 1589, 1512, 1473, 1455, 1455, 1466, 1484, 1506, 1551, 1604, 1648], "lateralMm": -300}}
     },
@@ -1612,6 +1618,9 @@
   },
   {
     "outfit": "male|body:warped-taka",
+    "paired-daggers": {
+      "female": {"frame": 71, "mm": [1731, 1780, 1768, 1743, 1727, 1744, 1727, 1714, 1720], "downward": true, "turn": -2, "lateralMm": 470, "lowGrip": true, "counter": {"mm": [1475, 1460, 1438, 1453], "approachPower": 4, "turn": -18}}
+    },
     "flail": {
       "male": {"frame": 75, "mm": [1479, 1489, 1515, 1479, 1469, 1491], "downward": true, "turn": -10, "lateralMm": -150, "counter": {"mm": [1949, 1903, 1838, 1806, 1823, 1891], "lateralMm": 160}},
       "female": {"frame": 74, "mm": [1369, 1373, 1355, 1336, 1343, 1375, 1393, 1383, 1370, 1369, 1364, 1350, 1348, 1350, 1359, 1366, 1368, 1367], "downward": true, "lateralMm": -350}
@@ -2469,7 +2478,8 @@
       "male": {"frame": 73, "mm": [1913, 1930, 1938, 1898, 1880, 1876], "downward": true, "turn": 3, "lateralMm": 45, "counter": {"mm": [1822, 1772, 1702, 1644, 1624, 1622, 1631, 1655, 1701, 1753, 1802, 1847]}}
     },
     "paired-daggers": {
-      "male": {"frame": 75, "mm": [1757, 1790, 1790, 1767, 1745, 1743], "downward": true, "turn": -7, "lateralMm": -225, "counter": {"mm": [1795, 1720, 1660, 1627, 1629, 1674, 1755, 1814], "lateralMm": -60}}
+      "male": {"frame": 75, "mm": [1757, 1790, 1790, 1767, 1745, 1743], "downward": true, "turn": -7, "lateralMm": -225, "counter": {"mm": [1795, 1720, 1660, 1627, 1629, 1674, 1755, 1814], "lateralMm": -60}},
+      "female": {"frame": 71, "mm": [1666, 1706, 1701, 1673, 1633, 1641], "downward": true, "lateralMm": 310, "lowGrip": true, "counter": {"mm": [1417, 1349, 1270, 1248, 1270, 1305, 1389, 1451], "approachPower": 4, "turn": -30, "lateralMm": -480, "blockedBy": ["weapon-f08fab6aa1"]}}
     }
   },
   {
@@ -2643,6 +2653,7 @@
       "female": {"frame": 69, "mm": [1209, 1246, 1212, 1211, 1208, 1175], "turn": 27, "lateralMm": -540}
     },
     "paired-daggers": {
+      "male": {"frame": 73, "mm": [2264, 2271, 2272, 2252, 2231, 2249], "downward": true, "turn": 2, "lateralMm": 30, "lowGrip": true, "counter": {"mm": [1101, 1098, 1098, 1107, 1105, 1102], "approachPower": 4, "turn": -12, "lateralMm": -260, "blockedBy": ["weapon-f08fab6aa1"]}},
       "female": {"frame": 73, "mm": [2096, 2090, 2104, 2084, 2067, 2079], "downward": true, "turn": -7, "lateralMm": 315, "counter": {"mm": [1118], "lateralMm": -360, "blockedBy": ["weapon-f08fab6aa1"]}}
     },
     "spear": {
@@ -3383,7 +3394,8 @@
       "female": {"frame": 65, "mm": [1028]}
     },
     "paired-daggers": {
-      "male": {"frame": 81, "mm": [987, 1000, 987, 1001], "lateralMm": -160}
+      "male": {"frame": 81, "mm": [987, 1000, 987, 1001], "lateralMm": -160},
+      "female": {"frame": 70, "mm": [1267, 1280, 1288, 1281, 1275, 1267, 1278, 1269, 1257], "downward": true, "turn": 34, "lateralMm": -130, "lowGrip": true, "counter": {"mm": [1202, 1180, 1150, 1136, 1134, 1116, 1109, 1119, 1151, 1160, 1162, 1191], "approachPower": 4, "turn": 36, "lateralMm": -540, "blockedBy": ["weapon-f08fab6aa1"]}}
     },
     "trident": {
       "male": {"frame": 69, "mm": [1157], "lateralMm": -200}
@@ -3692,6 +3704,9 @@
   },
   {
     "outfit": "male|body:jelly-chakra-beast",
+    "paired-daggers": {
+      "male": {"frame": 71, "mm": [1520, 1530, 1534, 1552, 1582, 1556, 1521, 1510, 1538, 1589, 1585, 1530], "downward": true, "turn": 2, "lateralMm": 870, "lowGrip": true, "counter": {"mm": [1753], "approachPower": 4}}
+    },
     "club": {
       "male": {"frame": 72, "mm": [1780, 1780, 1772, 1772, 1790, 1807, 1829, 1823, 1799, 1787, 1785, 1791, 1794, 1803, 1822, 1841, 1824, 1793], "downward": true, "turn": 30, "lateralMm": -50}
     },
@@ -5447,6 +5462,7 @@
       "male": {"frame": 72, "downward": true, "mm": [2132, 2135, 2102, 2099], "turn": 20, "lateralMm": -80, "blockedByMirror": true}
     },
     "paired-daggers": {
+      "male": {"frame": 73, "mm": [2180, 2177, 2194, 2167, 2146, 2176], "downward": true, "lateralMm": -10, "lowGrip": true, "counter": {"mm": [1225, 1218, 1224, 1228], "approachPower": 4, "turn": -12, "lateralMm": -240}},
       "female": {"frame": 73, "mm": [1980, 1980, 1979, 1966, 1948, 1977], "downward": true, "turn": -7, "lateralMm": 315, "counter": {"mm": [1195], "lateralMm": -315}, "blockedByMirror": true, "carriedCounter": {"mirror": {"mm": [1155, 1155, 1163, 1161], "approachPower": 4, "lateralMm": -400}}}
     },
     "spear": {
@@ -5871,6 +5887,9 @@
   },
   {
     "outfit": "male|body:jellyfish",
+    "paired-daggers": {
+      "male": {"frame": 70, "mm": [1180, 1217, 1224, 1249, 1194, 1200, 1218, 1238, 1182], "downward": true, "turn": 14, "lateralMm": 470, "lowGrip": true, "counter": {"mm": [1529, 1526, 1524, 1529], "approachPower": 4, "turn": 6}}
+    },
     "sickle": {
       "male": {"frame": 73, "mm": [1537, 1519, 1511, 1508, 1521, 1554, 1579, 1578, 1557, 1542, 1540, 1548, 1550, 1571, 1611, 1634, 1596, 1558], "downward": true, "lowGrip": true}
     },
@@ -6678,6 +6697,9 @@
   },
   {
     "outfit": "male|body:titanboa",
+    "paired-daggers": {
+      "female": {"frame": 71, "mm": [1672, 1638, 1587, 1554, 1527, 1529, 1539, 1529, 1565, 1601, 1612, 1573, 1560, 1600, 1667, 1679, 1671, 1664], "downward": true, "turn": 6, "lateralMm": 710, "lowGrip": true, "counter": {"mm": [1349], "approachPower": 4, "turn": 24, "lateralMm": 100}}
+    },
     "club": {
       "male": {"frame": 82, "mm": [1372, 1384, 1390, 1382, 1370, 1365], "downward": true, "turn": -33, "lateralMm": 710, "approachPower": 4.2, "lowGrip": true}
     },
@@ -6911,6 +6933,9 @@
   },
   {
     "outfit": "male|body:uramaru",
+    "paired-daggers": {
+      "male": {"frame": 71, "mm": [1585, 1596, 1624, 1658, 1692, 1718, 1738, 1758, 1783, 1804, 1796, 1778, 1736, 1688, 1646, 1613, 1614, 1606], "downward": true, "turn": 10, "lateralMm": 790, "lowGrip": true, "counter": {"mm": [1154], "approachPower": 4, "lateralMm": -40}}
+    },
     "club": {
       "male": {"frame": 80, "mm": [1730, 1721, 1702, 1689, 1704, 1721], "downward": true, "turn": -26, "lateralMm": 675}
     },
