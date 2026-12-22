@@ -4,6 +4,7 @@ export type GuardSpacing = {
   mm: readonly number[];
   lateralMm?: number;
   turn?: number;
+  approachPower?: number;
 };
 
 /** Convert evenly spaced millimetre samples around a guard cycle into model metres. */
