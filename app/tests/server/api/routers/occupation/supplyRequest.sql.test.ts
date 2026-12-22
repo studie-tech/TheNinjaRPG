@@ -12,6 +12,7 @@ import {
   item,
   quest,
   questHistory,
+  userCraftingRecipe,
   userData,
   userItem,
   userItemImbuement,
@@ -86,6 +87,7 @@ describeWithDatabase("daily supply requests", () => {
       craftingRequirement,
       huntingHabitat,
       huntingSession,
+      userCraftingRecipe,
       userQueue,
       userItemImbuement,
       userItem,
@@ -185,6 +187,17 @@ describeWithDatabase("daily supply requests", () => {
       },
     };
   };
+
+  it("only offers a recipe-locked task once the requesting crafter has learned it", async () => {
+    const { db, caller, input } = await craftingTask();
+    const getTask = () => caller.getProfessionTask({ occupation: "CRAFTING" });
+    await db.update(item).set({ requiresRecipe: true }).where(eq(item.id, "craft"));
+    await db.insert(userCraftingRecipe).values({ userId: "other", itemId: "craft" });
+    expect((await getTask()).task).toBeUndefined();
+    expect((await caller.submitSupplyRequest(input)).success).toBe(false);
+    await db.insert(userCraftingRecipe).values({ userId: owner, itemId: "craft" });
+    expect((await getTask()).task?.itemId).toBe("craft");
+  });
 
   it("rejects stale task terms and pays a concurrent turn-in only once, independently of supplies", async () => {
     const { db, caller, task, input } = await craftingTask();

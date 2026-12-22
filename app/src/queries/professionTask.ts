@@ -1,4 +1,4 @@
-import { and, eq, gt, inArray, isNull, ne, sql } from "drizzle-orm";
+import { and, eq, gt, inArray, isNull, ne, or, sql } from "drizzle-orm";
 import type { OccupationType } from "@/drizzle/constants";
 import {
   craftingRequirement,
@@ -9,6 +9,7 @@ import {
   userData,
 } from "@/drizzle/schema";
 import { listHuntingHabitats } from "@/queries/hunting";
+import { learnedRecipes } from "@/queries/occupation";
 import type { DrizzleClient } from "@/server/db";
 
 /** Load only published, priced targets and the active profession's acquisition rules. */
@@ -39,6 +40,10 @@ export const fetchTaskSources = async (
             ? eq(item.canBeGathered, true)
             : and(
                 eq(item.canBeCrafted, true),
+                or(
+                  eq(item.requiresRecipe, false),
+                  inArray(item.id, learnedRecipes(client, userId)),
+                ),
                 ne(item.itemType, "MEAL"),
                 isNull(item.parentItemId),
                 gt(item.craftingExperience, 0),

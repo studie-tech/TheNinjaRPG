@@ -1683,6 +1683,7 @@ export const EffectFormWrapper: React.FC<EffectFormWrapperProps> = (props) => {
 
   const { data: recipeData } = api.occupation.getCraftableItems.useQuery(undefined, {
     enabled: fields.includes("itemIds"),
+    staleTime: 0,
   });
   const { data: variantData } = api.item.getVariantNames.useQuery(undefined, {
     enabled: fields.includes("variantId"),
