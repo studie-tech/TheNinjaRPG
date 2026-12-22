@@ -3700,7 +3700,7 @@ const fitsGuardedOutfit = (layers: readonly Layer[]) => {
   return true;
 };
 
-const fitsStarterSeparates = (layers: SpriteAppearance["layers"]) => {
+const fitsStarterSeparates = ({ layers, body }: SpriteAppearance) => {
   const has = (id: string) => layers.some(({ profile }) => profile === id);
   const leather = has("leather");
   const belt = has("belt");
@@ -3712,15 +3712,19 @@ const fitsStarterSeparates = (layers: SpriteAppearance["layers"]) => {
         slot !== "head" && profile !== anchor && !starterLayers.has(profile),
     );
     const [first, second] = pieces;
-    if (anchor === "headband" && pieces.length === 1 && first?.profile === "crown")
-      return true;
-    if (
-      anchor === "belt" &&
-      pieces.length === 1 &&
-      first &&
-      beltCuts.has(first.profile)
-    )
-      return true;
+    // A fitted headpiece and a waist or tail piece occupy separate regions.
+    if (pieces.length === 1 && first) {
+      if (
+        anchor === "headband" &&
+        (first.profile === "crown" || foxTails.includes(first.profile))
+      )
+        return true;
+      if (anchor === "belt") {
+        // The longer locks swing through the female waist pouch on a hit.
+        if (body === "female" && first.profile === longFoxEars) return false;
+        if (beltCuts.has(first.profile) || hasFittedFringe(first.profile)) return true;
+      }
+    }
     if (
       leather &&
       pieces.length === 1 &&
@@ -5346,7 +5350,7 @@ const fittedGarments = (recipe: SpriteAppearance, reference: Lookup) => {
   );
   const variants = matchedSet && outfitFits.get(matchedSet);
   const guarded = !matchedSet && fitsGuardedOutfit(visibleLayers);
-  const separates = guarded || (!matchedSet && fitsStarterSeparates(appearance.layers));
+  const separates = guarded || (!matchedSet && fitsStarterSeparates(appearance));
   const slots = new Set<string>();
   const accessories = new Set<string>();
   const result = new Map<string, CharacterManifestReference>();
