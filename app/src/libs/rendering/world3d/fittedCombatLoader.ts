@@ -1955,6 +1955,17 @@ const maleArcheryLayers = new Set([...archeryLayers, "head-hard", "beard-stubble
 
 const shortHairBowLayers = new Set([...archeryLayers, "weapon-f08fab6aa1", "crown"]);
 
+const longHairBowLayers = new Set([
+  ...shortHairBowLayers,
+  "head-hard",
+  "helmet-horned",
+  "hood-horned",
+  "leather",
+  "shield",
+  "ring",
+  "skirt",
+]);
+
 const mainBowLayers = new Set([
   ...maleArcheryLayers,
   "head-elderly",
@@ -1982,13 +1993,17 @@ export const canShootBow = (appearance: SpriteAppearance) => {
     ({ slot, profile }) => slot === "HAND_1" && profile === "bow",
   );
   const shortHair = layers.some(({ profile }) => profile === "hair-short");
+  const longHair =
+    !male && primary && layers.some(({ profile }) => profile === "hair-long");
   const allowed = male
     ? primary
       ? mainBowLayers
       : maleArcheryLayers
     : primary && shortHair
       ? shortHairBowLayers
-      : archeryLayers;
+      : longHair
+        ? longHairBowLayers
+        : archeryLayers;
   let bow: "HAND_1" | "HAND_2" | undefined;
   let crown = false;
   let spare: string | undefined;
@@ -2010,6 +2025,30 @@ export const canShootBow = (appearance: SpriteAppearance) => {
   }
   if (!bow) return false;
   if (crown && (spare !== "spear" || !kunai)) return false;
+  // The long locks share the shoulder with the sheath. The belt knife
+  // reverses the straps, changing which blade clears the hood on release.
+  if (
+    longHair &&
+    layers.some(
+      ({ profile }) => !archeryLayers.has(profile) && longHairBowLayers.has(profile),
+    )
+  ) {
+    const has = (name: string) => layers.some(({ profile }) => profile === name);
+    const mirror = has("weapon-f08fab6aa1");
+    if (has("shield"))
+      return mirror && !spare && !kunai && has("armarmour") && has("headband");
+    if (has("hood-horned"))
+      return (
+        kunai &&
+        (spare === "sword"
+          ? mirror && !has("crown")
+          : spare === "katana" && has("crown") && !mirror)
+      );
+    if (!mirror || kunai || has("crown")) return false;
+    return has("helmet-horned")
+      ? spare === "katana"
+      : spare === "sword" && has("headband");
+  }
   if (spare === undefined) return true;
   if (bow !== "HAND_1") return false;
   // The belt knife moves the spare to the right strap. On the left,
