@@ -161,8 +161,9 @@ export const CraftingCatalog: React.FC<CraftingCatalogProps> = ({
   // Filter items by category
   const categoryItems = useMemo(() => {
     if (!selectedCategory || !craftableItems) return [];
-    const config = CATEGORY_CONFIG[selectedCategory];
-    return craftableItems.filter((item) => config.itemTypes.includes(item.itemType));
+    return craftableItems.filter(
+      (item) => getCatalogCategory(item.itemType) === selectedCategory,
+    );
   }, [selectedCategory, craftableItems]);
 
   // Filter by search and rarity
@@ -315,7 +316,8 @@ export const CraftingCatalog: React.FC<CraftingCatalogProps> = ({
               {config.icon}
               <span className="font-semibold">{config.label}</span>
               <span className="text-muted-foreground text-sm">
-                {categoryCounts[category]} recipes
+                {categoryCounts[category]}{" "}
+                {categoryCounts[category] === 1 ? "recipe" : "recipes"}
               </span>
             </CardContent>
           </Card>

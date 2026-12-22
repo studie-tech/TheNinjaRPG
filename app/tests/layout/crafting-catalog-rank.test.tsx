@@ -192,6 +192,24 @@ describe("CraftingCatalog crafting rank gate", () => {
     ).toBe(false);
   });
 
+  it("lets players select a cosmetic recipe counted under Items", () => {
+    const view = render(
+      <CraftingCatalog
+        craftableItems={[{ ...makeItem("COMMON"), itemType: "COSMETIC" }]}
+        userItems={userItems}
+        userData={apprentice}
+        isBusy={false}
+        isQueueFull={false}
+      />,
+    );
+    expect(view.getByText("1 recipe").parentElement).toBe(
+      view.getByText("Items").parentElement,
+    );
+    fireEvent.click(view.getByText("Items"));
+    fireEvent.click(view.getByRole("button", { name: "COMMON blade" }));
+    expect(view.getByRole("button", { name: "Start Crafting" })).toBeTruthy();
+  });
+
   it("keeps a rarity-framed material icon inside its own row", () => {
     vi.spyOn(contentImage, "default").mockImplementation(({ alt }) => (
       <span>{alt} art</span>
