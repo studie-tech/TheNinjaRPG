@@ -7397,6 +7397,8 @@ it("keeps the secondary weapon and headgear ahead of facial clearance", () => {
 });
 
 it.each([
+  ["female", "paired-daggers", "ancient-wood-golem", "ITEM_2", "weapon-f08fab6aa1", 71],
+  ["female", "hachiwara", "ashen-wisp", "ITEM_2", "weapon-f08fab6aa1", 71],
   ["male", "fan", "ashen-wisp", "HAND_2", "sword", 74],
   ["male", "fan", "the-silence", "HAND_2", "spear", 77],
   ["male", "fan", "seichin-no-mamori", "ITEM_3", "weapon-f08fab6aa1", 73],
