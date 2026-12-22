@@ -1,6 +1,8 @@
 import { zodResolver } from "@hookform/resolvers/zod";
+import { getQueryKey } from "@trpc/react-query";
 import { useForm, useWatch } from "react-hook-form";
-import { api } from "@/app/_trpc/client";
+import { api, type RouterOutputs } from "@/app/_trpc/client";
+import { applyAiWardrobeUpdate } from "@/deltas/ai";
 import {
   AvatarFacings,
   BasicElementName,
@@ -10,6 +12,7 @@ import {
 } from "@/drizzle/constants";
 import type { UserData, UserItem, UserJutsu } from "@/drizzle/schema";
 import { useMutationFeedback } from "@/hooks/useMutationFeedback";
+import { useQueryCacheUpdate } from "@/hooks/useQueryCacheUpdate";
 import type { FormEntry } from "@/layout/EditContent";
 import { getPreferredDamageElement } from "@/libs/combat/elementalDamage";
 import { calculateContentDiff } from "@/utils/diff";
@@ -255,13 +258,21 @@ export const useAiEditForm = (
 
 /** Keep the staff preview tied to the AI whose visual slot was edited. */
 export const useAiWardrobe = (id: string, enabled: boolean) => {
-  const utils = api.useUtils();
   const feedback = useMutationFeedback();
   const wardrobe = api.ai.getWardrobe.useQuery({ id }, { enabled });
+  const cache = useQueryCacheUpdate<RouterOutputs["ai"]["getWardrobe"]>(
+    getQueryKey(api.ai.getWardrobe, { id }, "query"),
+  );
   const save = api.ai.saveWardrobe.useMutation({
-    onSuccess: async (result, input) => {
-      feedback.report(result);
-      await utils.ai.getWardrobe.invalidate({ id: input.id });
+    onMutate: cache.prepareUpdate,
+    onSettled: async (result, _error, input, snapshot) => {
+      if (result) feedback.report(result);
+      if (!snapshot) return;
+      const update = result?.success && result.wardrobeUpdate;
+      await cache.updateCache(
+        update ? (current) => applyAiWardrobeUpdate(current, input, update) : undefined,
+        snapshot,
+      );
     },
   });
   return { wardrobe, save, feedback };

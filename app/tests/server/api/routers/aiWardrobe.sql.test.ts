@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, expect, it, vi } from "bun:test";
 import { eq } from "drizzle-orm";
+import { applyAiWardrobeUpdate } from "@/deltas/ai";
 import { IMG_AVATAR_DEFAULT } from "@/drizzle/constants";
 import {
   actionLog,
@@ -142,13 +143,19 @@ describeWithDatabase("Staff AI wardrobe", () => {
     }
     expect(await db.select().from(userCosmeticSlot)).toEqual([]);
     const choice = { itemId: "footwear", variantId: null };
-    const result = await editor.saveWardrobe({
-      id,
-      slot: "FEET",
-      expected: null,
-      choice,
-    });
+    const equip = { id, slot: "FEET" as const, expected: null, choice };
+    const result = await editor.saveWardrobe(equip);
     expect(result.success).toBe(true);
+    const saved = applyAiWardrobeUpdate(data, equip, result.wardrobeUpdate!)!;
+    expect(saved.choices).toBe(data!.choices);
+    expect(saved).toEqual((await editor.getWardrobe({ id }))!);
+    expect(saved.appearance.layers.find((x) => x.slot === "feet")?.baseGarment).toEqual(
+      data?.slots.find((x) => x.slot === "FEET")?.layer,
+    );
+    expect(applyAiWardrobeUpdate(saved, equip, result.wardrobeUpdate!)).toBeUndefined();
+    const clear = { ...equip, expected: choice, choice: null };
+    const reset = await editor.saveWardrobe(clear);
+    expect(applyAiWardrobeUpdate(saved, clear, reset.wardrobeUpdate!)).toEqual(data!);
   });
   it("previews, clones and resets a hidden costume without granting items, currency or unlocks", async () => {
     const db = await getTestDatabase();
@@ -160,8 +167,10 @@ describeWithDatabase("Staff AI wardrobe", () => {
       materialColors: { trim: "gold" },
     });
     expect(start?.choices.some((c) => c.itemId === "unassigned")).toBe(false);
-    expect((await editor.saveWardrobe(input)).success).toBe(true);
+    const result = await editor.saveWardrobe(input);
+    expect(result.success).toBe(true);
     const saved = await editor.getWardrobe({ id });
+    expect(applyAiWardrobeUpdate(start, input, result.wardrobeUpdate!)).toEqual(saved!);
     expect(saved?.appearance.layers.find((x) => x.slot === "CHEST")).toMatchObject({
       color: "blue",
       materialColors: { trim: "gold" },

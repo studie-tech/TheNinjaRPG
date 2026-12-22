@@ -4,7 +4,21 @@
  */
 
 import { afterEach, beforeEach, describe, expect, it, vi } from "bun:test";
-import { act, cleanup, fireEvent, render, waitFor } from "@testing-library/react";
+import {
+  QueryClient,
+  QueryClientProvider,
+  type UseMutationOptions,
+  useMutation,
+} from "@tanstack/react-query";
+import {
+  act,
+  cleanup,
+  fireEvent,
+  render,
+  renderHook,
+  waitFor,
+} from "@testing-library/react";
+import { getQueryKey } from "@trpc/react-query";
 import * as navigation from "next/navigation";
 import { type ReactNode, Suspense } from "react";
 import * as client from "@/app/_trpc/client";
@@ -28,6 +42,9 @@ import {
 } from "../../setup/browserGlobals";
 import { mockUserContextValue } from "../../setup/userContext";
 
+type SaveInput = client.RouterInputs["ai"]["saveWardrobe"];
+type SaveResult = client.RouterOutputs["ai"]["saveWardrobe"];
+const saveWardrobe = vi.fn<(input: SaveInput) => Promise<SaveResult>>();
 const save = vi.fn();
 const getWardrobe = vi.fn(() => ({ data: null, isPending: false }));
 const names = { useQuery: () => ({ data: [], isPending: false }) };
@@ -74,8 +91,14 @@ beforeEach(() => {
   Object.assign(vi.spyOn(client, "api" as never), {
     useUtils: () => ({}),
     ai: {
-      getWardrobe: { useQuery: getWardrobe },
-      saveWardrobe: { useMutation: () => ({ isPending: false }) },
+      getWardrobe: {
+        _def: () => ({ path: ["ai", "getWardrobe"] }),
+        useQuery: getWardrobe,
+      },
+      saveWardrobe: {
+        useMutation: (options: UseMutationOptions<SaveResult, Error, SaveInput>) =>
+          useMutation({ ...options, mutationFn: saveWardrobe }),
+      },
     },
     profile: {
       getAi: { useQuery: () => ({ data: ai, isPending: false }) },
@@ -140,9 +163,11 @@ const mount = async () => {
   let view: ReturnType<typeof render>;
   await act(async () => {
     view = render(
-      <Suspense fallback={null}>
-        <ManualAisEdit params={params} />
-      </Suspense>,
+      <QueryClientProvider client={new QueryClient()}>
+        <Suspense fallback={null}>
+          <ManualAisEdit params={params} />
+        </Suspense>
+      </QueryClientProvider>,
     );
   });
   await waitFor(() => expect(editor.processedUser.userId).toBe(ai.userId));
@@ -158,6 +183,57 @@ describe("manual AI editing", () => {
     expect(getWardrobe).toHaveBeenLastCalledWith(input, { enabled: true });
     expect(view.getByText(/This portrait has no editable outfit/)).toBeDefined();
     expect(save).not.toHaveBeenCalled();
+  });
+
+  it("keeps the catalog on a confirmed save and refreshes the edited AI on rejection", async () => {
+    const queryClient = new QueryClient();
+    const id = ai.userId;
+    const slot = "LEGS";
+    const layer = { slot: "legs", profile: "pants", color: "black" };
+    const key = getQueryKey(client.api.ai.getWardrobe, { id }, "query");
+    const initial = {
+      id,
+      appearance: { version: 1, body: "male", layers: [layer] },
+      slots: [{ slot, layer, saved: null }],
+      choices: [],
+    };
+    queryClient.setQueryData(key, initial);
+    const { result } = renderHook(() => ais.useAiWardrobe(id, true), {
+      wrapper: ({ children }) => (
+        <QueryClientProvider client={queryClient}>{children}</QueryClientProvider>
+      ),
+    });
+    const choice = { itemId: "trousers", variantId: "red" };
+    const confirmed = {
+      ...layer,
+      profile: "trousers",
+      color: "red",
+      baseGarment: layer,
+    };
+    saveWardrobe.mockResolvedValueOnce({
+      success: true,
+      message: "Outfit saved",
+      wardrobeUpdate: { slot, layer: confirmed, saved: choice },
+    });
+    await act(async () => {
+      await result.current.save.mutateAsync({ id, slot, expected: null, choice });
+    });
+    expect(queryClient.getQueryState(key)?.isInvalidated).toBe(false);
+    expect(queryClient.getQueryData(key)).toEqual({
+      ...initial,
+      appearance: { ...initial.appearance, layers: [confirmed] },
+      slots: [{ slot, layer, saved: choice }],
+    });
+    saveWardrobe.mockResolvedValueOnce({ success: false, message: "Outfit changed" });
+    await act(async () => {
+      await result.current.save.mutateAsync({
+        id,
+        slot,
+        expected: choice,
+        choice: null,
+      });
+    });
+    expect(queryClient.getQueryState(key)?.isInvalidated).toBe(true);
   });
 
   it.each([null, "Fire"] as const)(

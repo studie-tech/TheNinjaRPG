@@ -1,6 +1,6 @@
 import { nanoid } from "nanoid";
 import { z } from "zod";
-import { getToggleAiProfileUserUpdate } from "@/deltas/ai";
+import { getAiWardrobeUpdate, getToggleAiProfileUserUpdate } from "@/deltas/ai";
 import {
   AI_PROFILE_MAX_RULES,
   ItemSlots,
@@ -331,6 +331,7 @@ export const aiRouter = createTRPCRouter({
     // Only confirmed editors of a fitted character need the equipment catalogue.
     const choices = await wardrobeChoices(ctx.drizzle);
     return {
+      id: ai.userId,
       appearance: resolveNpcEquipment(ai) ?? base,
       slots,
       choices: choices.filter((x) => slots.some((s) => x.slots.includes(s.slot))),
@@ -345,7 +346,11 @@ export const aiRouter = createTRPCRouter({
         expected: wardrobeChoice,
       }),
     )
-    .output(baseServerResponse)
+    .output(
+      baseServerResponse.extend({
+        wardrobeUpdate: z.custom<ReturnType<typeof getAiWardrobeUpdate>>().optional(),
+      }),
+    )
     .mutation(async ({ ctx, input }) => {
       const { id, slot, choice, expected } = input;
       const [user, ai, choices] = await Promise.all([
@@ -357,19 +362,17 @@ export const aiRouter = createTRPCRouter({
         return errorResponse("Content editor access required");
       if (!ai) return errorResponse("AI not found");
       const source = resolveNpcBase(ai);
-      if (
-        !source ||
-        (!source.outfit && slot === "CHEST") ||
-        slot === "NONE" ||
-        !npcEquipmentLayer(source.base, slot)
-      )
+      const original = source && npcEquipmentLayer(source.base, slot);
+      if (!original || (!source.outfit && slot === "CHEST") || slot === "NONE")
         return errorResponse("This AI has no fitted equipment in that slot.");
       const saved = ai.cosmeticSlots.find((x) => x.slot === slot);
       if (
         saved?.itemId !== expected?.itemId ||
         saved?.variantId !== expected?.variantId
       )
-        return errorResponse("The outfit changed. Reload the wardrobe before saving.");
+        return errorResponse(
+          "The outfit changed. Check the current selection before saving.",
+        );
       const next = choices.find(
         (x) =>
           x.itemId === choice?.itemId &&
@@ -402,7 +405,15 @@ export const aiRouter = createTRPCRouter({
         [id],
         editedReason("AI", ai.username, user.username),
       );
-      return { success: true, message: "Outfit saved" };
+      const defaults = !choice && resolveNpcEquipment({ ...ai, cosmeticSlots: [] });
+      const layer = defaults
+        ? (npcEquipmentLayer(defaults, slot) ?? original)
+        : original;
+      return {
+        success: true,
+        message: "Outfit saved",
+        wardrobeUpdate: getAiWardrobeUpdate(slot, layer, next),
+      };
     }),
   /** Save or clear what an AI becomes when it falls, keeping every chain finite. */
   updateTransformation: protectedProcedure
