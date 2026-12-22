@@ -31,9 +31,8 @@ import {
   listGameAssetForGetSceneAssets,
   selectCharacterLibrary,
   selectDistinctGameAssetTagForGetAllGameAssetContentTagNames,
+  selectGameAssetForGetAll,
   selectGameAssetForGetAllFolders,
-  selectGameAssetIdsForGetAll,
-  selectGameAssetPageRows,
   updateGameAssetForUpdate,
 } from "@/queries/asset";
 import { fetchUser } from "@/queries/profile";
@@ -251,41 +250,17 @@ export const gameAssetRouter = createTRPCRouter({
     )
     .query(async ({ ctx, input }) => {
       const currentCursor = input.cursor ?? 0;
-      // Character definitions need bounded pages to leave room in function responses.
+      // Use the same page cap for character and mixed library results.
       const limit =
         !input.type || input.type === "CHARACTER"
           ? Math.min(input.limit, 64)
           : input.limit;
       const skip = currentCursor * limit;
       // Look ahead one row to avoid an empty final page or a separate count query.
-      const ids = await selectGameAssetIdsForGetAll(
-        ctx.drizzle,
-        input,
-        limit + 1,
-        skip,
-      );
-
-      // The second read depends on the page selection: sorting full character JSON can exhaust MySQL memory.
-      const page = ids.slice(0, limit);
-      const rows = page.length
-        ? await selectGameAssetPageRows(
-            ctx.drizzle,
-            page.map(({ id }) => id),
-          )
-        : [];
-      const byId = new Map(rows.map((row) => [row.id, row]));
-      const results = page.flatMap(({ id }) => {
-        const row = byId.get(id);
-        return row ? [row] : [];
-      });
-      const nextCursor = ids.length > limit ? currentCursor + 1 : null;
+      const rows = await selectGameAssetForGetAll(ctx.drizzle, input, limit + 1, skip);
       return {
-        data: packCharacterDesigns(
-          results.map((row) =>
-            row.type === "CHARACTER" ? { ...row, characterConfig: null } : row,
-          ),
-        ),
-        nextCursor: nextCursor,
+        data: packCharacterDesigns(rows.slice(0, limit)),
+        nextCursor: rows.length > limit ? currentCursor + 1 : null,
       };
     }),
   getSceneAssets: publicProcedure
