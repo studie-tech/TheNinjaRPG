@@ -4,6 +4,7 @@ import {
   Matrix4,
   MeshBasicMaterial,
   MeshStandardMaterial,
+  type Object3D,
   Quaternion,
   SkinnedMesh,
   SRGBColorSpace,
@@ -2395,6 +2396,18 @@ export const createFittedLook = async (
   return {
     scene,
     skeleton: skin.skeleton,
+    soleHeight: (base: Object3D) => {
+      if (!foot) return;
+      skin.updateWorldMatrix(true, false);
+      toBody.copy(base.matrixWorld).invert().multiply(skin.matrixWorld);
+      let floor = Infinity;
+      for (const index of visible.outfit.soleSamples)
+        floor = Math.min(
+          floor,
+          skin.getVertexPosition(index, foot).applyMatrix4(toBody).y,
+        );
+      return Number.isFinite(floor) ? floor : undefined;
+    },
     get groundEffect() {
       return visible.carried.find(
         (item) => item.socket === "Ground" && item.profile === "flame-aura",

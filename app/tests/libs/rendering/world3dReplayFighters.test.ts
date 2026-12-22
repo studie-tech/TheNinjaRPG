@@ -6586,6 +6586,8 @@ it.each([
   ["paired-daggers", "uramaru", 71, "male"],
   ["sickle", "uramaru", 72, "female"],
   ["sickle", "uramaru", 71, "male"],
+  ["sickle", "sandstalker", 93, "female"],
+  ["sickle", "sandstalker", 94, "male"],
   ["hachiwara", "titanboa", 80, "female"],
   ["hachiwara", "titanboa", 72, "male"],
   ["hachiwara", "isonade", 79, "female"],
@@ -6614,6 +6616,9 @@ it.each([
       lowGrip: true,
       frame: tick,
       ...(blade === "club" ? { approachPower: 4.2 } : {}),
+      ...(blade === "sickle" && profile === "sandstalker"
+        ? { lean: 0.3, toeReach: body === "male" ? 0.705 : 0.602 }
+        : {}),
       ...(blade === "hachiwara" && body === "female" && profile === "titanboa"
         ? { approachPower: 8 }
         : {}),

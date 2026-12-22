@@ -2378,6 +2378,14 @@ export const createWorldCombatActors = (options: {
                     // A long downward cut can overshoot a broad guard even from
                     // the starting tile. Keep the measured gap on the back foot.
                     allowBackstep = !!cut.downward;
+                    if (cut.lean && cut.toeReach) {
+                      record.timing.slope = {
+                        axis: new Vector3(direction.z, 0, -direction.x).normalize(),
+                        lean: cut.lean,
+                        reach: cut.toeReach * scale,
+                        plant: true,
+                      };
+                    }
                     // A backstep keeps the lead foot on the starting tile.
                     // Aim the arc across the ledge from that foot.
                     if (
@@ -2950,6 +2958,12 @@ export const createWorldCombatActors = (options: {
               (blendActions ? blendMs : jabRecoil ? 50 : undefined),
           );
           if (blending) motion.finishPoseBlend?.();
+          // A deep downward stroke rolls from toe to heel during recovery.
+          // Replant the lowest point of the rotated sole as the stance turns.
+          if (strikeFloor !== undefined && timing?.slope?.plant) {
+            const floor = motion.rig?.fitted.soleHeight(root);
+            if (floor !== undefined) art.position.y += strikeFloor - floor;
+          }
           // The stance rotates about the planted toe. Keep the ground ring
           // level at the step height while retaining its animated spin.
           const effect = motion.groundEffect;
@@ -3153,6 +3167,7 @@ const clearStar = (record: Fighter) => {
 
 type StrikeSlope = {
   axis: Vector3;
+  plant?: true;
   reach: number;
 } & ({ height: number; span: number } | { lean: number });
 

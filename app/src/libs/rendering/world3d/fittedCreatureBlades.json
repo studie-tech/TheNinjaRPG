@@ -7176,6 +7176,10 @@
   },
   {
     "outfit": "male|body:sandstalker",
+    "sickle": {
+      "male": {"frame": 94, "mm": [1316, 1341, 1316, 1327], "downward": true, "turn": -50, "lateralMm": 100, "counter": {"mm": [1170], "lateralMm": -180}, "lean": 0.3, "toeReach": 0.705, "lowGrip": true, "approachPower": 3},
+      "female": {"frame": 93, "mm": [1247, 1274, 1247, 1255], "downward": true, "turn": -58, "lateralMm": 140, "counter": {"mm": [1151]}, "lean": 0.3, "toeReach": 0.602, "lowGrip": true, "approachPower": 3}
+    },
     "club": {
       "male": {"frame": 78, "mm": [1675, 1692, 1693, 1675, 1708, 1707], "downward": true, "turn": -16, "lateralMm": -140, "lowGrip": true}
     },
