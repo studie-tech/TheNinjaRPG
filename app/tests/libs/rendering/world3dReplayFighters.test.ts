@@ -865,6 +865,11 @@ it.each([
     "https://ui0arpl8sm.ufs.sh/f/ai-sprite-20261019-v3-QkeO3FM0wjewDRCcWzUFP-main-1f83d89a38be.webp",
     -204,
   ],
+  [
+    "jellyfish",
+    "https://ui0arpl8sm.ufs.sh/f/ai-sprite-20261018-1WAgDucRwcwGZ_yQ9r0uN-main-d65185a35b24.webp",
+    150,
+  ],
 ] as const)(
   "plans consecutive fitted jabs against the registered %s guard",
   (profile, avatar, offset) => {
