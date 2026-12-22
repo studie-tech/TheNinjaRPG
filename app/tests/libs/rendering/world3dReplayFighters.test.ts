@@ -4798,6 +4798,38 @@ it("plans the same measured creature cut on draw, follow-up and replay", () => {
   }
 });
 
+it("keeps the mirror out of the low return strike in live combat and replay", () => {
+  const target = {
+    ...rockGolem(),
+    avatar:
+      "https://ui0arpl8sm.ufs.sh/f/ai-sprite-20261018-oY4j0GzdZ_VUQSU45lPKx-main-df6c29e810c1.webp",
+  };
+  const attack = bladeDuel().wield("sword");
+  const check = (withMirror: boolean) => {
+    const look = attack.spriteAppearance!;
+    const mirror = {
+      slot: "ITEM_4",
+      profile: "weapon-f08fab6aa1",
+      color: "gray",
+    } as const;
+    const user = {
+      ...attack,
+      spriteAppearance: {
+        ...look,
+        body: "male" as const,
+        layers: withMirror ? [...look.layers, mirror] : look.layers,
+      },
+    };
+    const battle = frame(user, target);
+    const plan = liveCreatureBladePlan(user, battle.usersState);
+    const replay = replayFighterActions([battle]).get(user.userId);
+    expect(replay?.bladeTargets).toEqual(plan?.bladeTargets);
+    return plan?.bladeTargets?.get(target.userId);
+  };
+  expect(check(false)).toMatchObject({ downward: true, blockedByMirror: true });
+  expect(check(true)).toBeUndefined();
+});
+
 it("keeps a sickle through a counter only when the striking body can reach", () => {
   const { wield } = bladeDuel();
   const owlcat = {

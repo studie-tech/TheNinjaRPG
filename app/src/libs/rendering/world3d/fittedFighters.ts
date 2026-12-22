@@ -45,6 +45,7 @@ type GuardSpacing = {
   lateralMm?: number;
 };
 type CreatureCut = GuardSpacing & {
+  blockedByMirror?: boolean;
   turn?: number;
   downward?: boolean;
   frame: number;
@@ -915,9 +916,15 @@ export const fittedCreatureCounter = (
 const bladeSpacing = (
   signature: string,
   blade: PrimaryBlade,
-  body: SpriteAppearance["body"],
+  { body, layers }: SpriteAppearance,
 ) => {
   const cut = creatureCuts.get(signature)?.[blade]?.[body];
+  // The return strike can catch the forearm mirror before reaching the guard.
+  if (
+    cut?.blockedByMirror &&
+    layers.some(({ profile }) => profile === "weapon-f08fab6aa1")
+  )
+    return;
   if (cut) return cut;
   if (blade !== "sword" && blade !== "dagger") return;
   for (const group of bladeGuards[blade]) {
@@ -1241,7 +1248,7 @@ const liveBladePlan = (
     const fallen = target.leftBattle || !stillInBattle(target);
     if (fallen && target !== struck) continue;
     const outfit = encounterGuard(target);
-    const reach = outfit && bladeSpacing(outfit, blade, appearance.body);
+    const reach = outfit && bladeSpacing(outfit, blade, appearance);
     if (!reach || (targets && targets.get(target.userId) !== reach)) return;
     // A first draw and a knockout can arrive together. A reconnect
     // without the living guard has no pose to match against the cut.
@@ -1304,7 +1311,7 @@ const encounterBladeDistance = (
   frames: readonly ReturnedBattle[],
   id: string,
   blade: PrimaryBlade,
-  body: SpriteAppearance["body"],
+  appearance: SpriteAppearance,
 ) => {
   let signature: string | undefined;
   let captured = true;
@@ -1320,7 +1327,7 @@ const encounterBladeDistance = (
   }
   if (!signature) return;
   if (fitsFieldUniform(signature, blade, captured)) return "fitted" as const;
-  return bladeSpacing(signature, blade, body);
+  return bladeSpacing(signature, blade, appearance);
 };
 
 /** Plan each fighter once so seeking across a hit or defeat keeps the same skeleton. */
@@ -1469,7 +1476,7 @@ export const replayFighterActions = (
                   frames,
                   target.userId,
                   candidate.blade,
-                  candidate.appearance.body,
+                  candidate.appearance,
                 )
               : playerGuard(target)
                 ? "fitted"
