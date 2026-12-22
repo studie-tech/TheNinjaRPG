@@ -6269,6 +6269,7 @@ it.each([
   ["male", "sickle", "shrine-guardian", 70],
   ["female", "sickle", "shrine-guardian", 69],
   ["female", "sickle", "glasshade", 69],
+  ["female", "sickle", "spintret", 74],
   ["male", "whip", "spintret", 68],
   ["female", "whip", "spintret", 68],
 ] as const)(
@@ -6285,6 +6286,8 @@ it.each([
     const live = liveCreatureBladePlan(ready, opening.usersState);
     const cut = live?.bladeTargets?.get(target.userId);
     expect(cut).toMatchObject({ downward: true, frame: tick });
+    if (weapon === "sickle" && profile === "spintret")
+      expect(cut).toMatchObject({ lowGrip: true });
     const replay = replayFighterActions([opening, frame(striker, target)]);
     expect(replay.get(striker.userId)?.bladeTargets?.get(target.userId)).toEqual(cut);
   },
