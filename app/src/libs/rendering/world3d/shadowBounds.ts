@@ -75,7 +75,7 @@ export const createWorldShadowBounds = (includeNonShadowing = false) => {
               basisZ.lengthSq() + xz + yz,
             ),
           );
-        part.copy(held.origins).applyMatrix4(object.matrixWorld);
+        affineBounds(held.origins, object.matrixWorld, part);
         part.min.addScaledVector(held.offsets.min, scale);
         part.max.addScaledVector(held.offsets.max, scale);
         bounds.union(part);
@@ -140,13 +140,14 @@ export const createWorldShadowBounds = (includeNonShadowing = false) => {
         object.boundingSphere ??= new Sphere();
         part.getBoundingSphere(object.boundingSphere);
       }
-      if (!part.isEmpty()) bounds.union(part.applyMatrix4(object.matrixWorld));
+      if (!part.isEmpty())
+        bounds.union(affineBounds(part, object.matrixWorld, transformed));
     });
     return bounds;
   };
 };
 
-/** Evaluate affine box extrema directly instead of transforming all eight corners per bone. */
+/** Evaluate affine box extrema directly instead of transforming all eight corners per part or bone. */
 const affineBounds = (box: Box3, matrix: Matrix4, target: Box3) => {
   const e = matrix.elements;
   if (e[3] !== 0 || e[7] !== 0 || e[11] !== 0 || e[15] !== 1)

@@ -1,4 +1,4 @@
-/** Default and maximum requested scene frame rate; whole-refresh pacing can present above it. */
+/** Default gameplay rate and ceiling for scenes without a frame rate preference. */
 export const MAX_FRAME_RATE = 60;
 /** While only slow decorative motion plays: water, sway, pulses and loops of at most this rate. */
 export const AMBIENT_FRAME_RATE = 30;

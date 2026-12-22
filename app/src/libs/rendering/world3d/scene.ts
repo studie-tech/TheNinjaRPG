@@ -282,7 +282,8 @@ export const createWorldScene = (options: {
         const interval = frame.now - previous.now;
         quality.sample(
           interval,
-          1000 / frame.rate,
+          // A fast target can exceed the display refresh. Auto keeps full detail at 60 fps.
+          1000 / Math.min(frame.rate, MAX_FRAME_RATE),
           frame.rate >= MAX_FRAME_RATE,
           submittedTriangles,
         );
