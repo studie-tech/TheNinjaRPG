@@ -4927,6 +4927,42 @@ it.each([
   },
 );
 
+it("clears the horned helmet with a curved downward cut unless the counter meets it", () => {
+  const slash = bladeDuel().wield("katana");
+  const check = (body: "male" | "female", guard: ReturnedUserState) => {
+    const striker = {
+      ...slash,
+      spriteAppearance: {
+        ...slash.spriteAppearance!,
+        body,
+        layers: [
+          ...slash.spriteAppearance!.layers,
+          { slot: "HEAD", profile: "helmet-horned", color: "black" } as const,
+        ],
+      },
+    };
+    const opening = frame({ ...striker, spriteAction: undefined }, guard);
+    const live = liveCreatureBladePlan(striker, [striker, guard]);
+    const replay = replayFighterActions([opening, frame(striker, guard)]).get(
+      striker.userId,
+    );
+    expect(replay?.downward).toBe(live?.downward);
+    return live;
+  };
+  const hound = {
+    ...rockGolem(),
+    avatar: "https://ui0arpl8sm.ufs.sh/f/9O50ShzZITygntGh-0_RT.png",
+  };
+  expect(check("male", hound)?.downward).toBe(true);
+  expect(check("female", hound)).toBeUndefined();
+  expect(
+    check("male", {
+      ...rockGolem(),
+      avatar: "https://ui0arpl8sm.ufs.sh/f/jq1lL9CqYjogDEUtUX3FC.webp",
+    }),
+  ).toBeUndefined();
+});
+
 it("reserves downward cuts for a solo stationary guard and a clear weapon path", () => {
   const source = bladeDuel().wield("sword");
   const striker = {
