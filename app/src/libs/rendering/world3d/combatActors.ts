@@ -92,10 +92,14 @@ import {
 import {
   type KickPath,
   kickContact,
+  kickCounter,
   kickLength,
   planKick,
 } from "@/libs/rendering/world3d/fittedLowKick";
-import { sampleGuardSpacing } from "@/libs/rendering/world3d/guardSpacing";
+import {
+  type GuardSpacing,
+  sampleGuardSpacing,
+} from "@/libs/rendering/world3d/guardSpacing";
 import { instanceWorldModel } from "@/libs/rendering/world3d/modelInstances";
 import { acquireModelMedia } from "@/libs/rendering/world3d/modelMedia";
 import type { CharacterModelSources } from "@/libs/rendering/world3d/modelProfile";
@@ -2160,15 +2164,22 @@ export const createWorldCombatActors = (options: {
                   typeof bladeGuard === "object"
                     ? bladeGuard
                     : undefined;
-                const counter =
+                let counter: GuardSpacing | undefined;
+                if (
                   attack === "punch" &&
                   reach &&
                   !motion?.humanBody &&
-                  guard?.humanBody &&
-                  guard.bladeDistance &&
-                  typeof other.fitted?.bladeTargets?.get(user.userId) === "object"
-                    ? fittedCreatureCounter(user, guard.humanBody)
-                    : undefined;
+                  guard?.humanBody
+                ) {
+                  const opponent = other.fitted;
+                  if (opponent?.kick?.id === user.userId)
+                    counter = kickCounter(guard.humanBody, opponent.kick);
+                  else if (
+                    guard.bladeDistance &&
+                    typeof opponent?.bladeTargets?.get(user.userId) === "object"
+                  )
+                    counter = fittedCreatureCounter(user, guard.humanBody);
+                }
                 const step = cut ?? counter;
                 if (
                   step &&

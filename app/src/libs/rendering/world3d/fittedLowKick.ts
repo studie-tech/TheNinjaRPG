@@ -5,7 +5,10 @@ import {
   unarmedGuard,
 } from "@/libs/rendering/world3d/fittedCombatLoader";
 import steps from "@/libs/rendering/world3d/fittedKickSteps.json";
-import { sampleGuardSpacing } from "@/libs/rendering/world3d/guardSpacing";
+import {
+  type GuardSpacing,
+  sampleGuardSpacing,
+} from "@/libs/rendering/world3d/guardSpacing";
 import type { CharacterModelDetail } from "@/validators/characterModel";
 import type { CharacterBody, SpriteAppearance } from "@/validators/characterSprites";
 import { facialHairStyleProfiles, hairStyleProfiles } from "@/validators/register";
@@ -22,11 +25,16 @@ type Steps = Record<CharacterModelDetail, readonly number[]> & {
   lateralMm?: number;
   // Long reaches transfer weight onto the other foot before the strike.
   stepIn?: boolean;
+  // A returning coil needs a separate line to clear the guarding forearm.
+  counter?: GuardSpacing;
 };
 const reaches = {
   male: new Map<string, Steps>(Object.entries(steps.male.steps)),
   female: new Map<string, Steps>(Object.entries(steps.female.steps)),
 };
+
+export const kickCounter = (body: CharacterBody, target: KickTarget) =>
+  reaches[body].get(target.profile)?.counter;
 
 export type KickTarget = {
   id: string;

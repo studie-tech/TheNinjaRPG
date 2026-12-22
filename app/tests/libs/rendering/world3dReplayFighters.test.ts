@@ -4331,6 +4331,14 @@ const lowGuards = [
     "tundra-reindeer",
     "https://ui0arpl8sm.ufs.sh/f/Hzww9EQvYURJQliNhS6jhzBPya1rwfCIqOTU0cV5xgsMeo3u",
   ],
+  [
+    "titanboa",
+    "https://ui0arpl8sm.ufs.sh/f/ai-sprite-20261018-Gvl__65z9lZRZtPZP_zQR-main-9ccdf820b920.webp",
+  ],
+  [
+    "uramaru",
+    "https://ui0arpl8sm.ufs.sh/f/ai-sprite-20261018-PqybaYn519lgLjF8SDp3O-main-1816d18ab8f8.webp",
+  ],
 ] as const;
 it.each(lowGuards)("retains the %s kick in live and replay", (profile, avatar) => {
   const target = makeBattleUser("hound", {
@@ -4346,7 +4354,11 @@ it.each(lowGuards)("retains the %s kick in live and replay", (profile, avatar) =
       profile,
       id: target.userId,
       sandals: true,
-      ...(profile === "isonade" && gender === "Male" ? { contact: 0.6 } : {}),
+      ...((profile === "isonade" && gender === "Male") ||
+      profile === "titanboa" ||
+      profile === "uramaru"
+        ? { contact: 0.6 }
+        : {}),
     };
     const spriteAppearance = resolveSpriteAppearance({ gender });
     const user = makeBattleUser("hero", {

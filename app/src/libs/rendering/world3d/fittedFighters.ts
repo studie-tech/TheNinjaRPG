@@ -33,6 +33,7 @@ import {
   foxTailShorts,
   foxTailSkirt,
 } from "@/libs/rendering/world3d/foxEquipment";
+import type { GuardSpacing } from "@/libs/rendering/world3d/guardSpacing";
 import { canonicalJson } from "@/utils/canonicalJson";
 import type {
   CharacterAnimationName,
@@ -41,11 +42,6 @@ import type {
 
 // The blade reaches different surfaces at different instants along the
 // recorded cut. Each sample follows one cycle of the creature's combat pose.
-type GuardSpacing = {
-  mm: readonly number[];
-  lateralMm?: number;
-  turn?: number;
-};
 type CreatureCut = GuardSpacing & {
   blockedByMirror?: boolean;
   downward?: boolean;

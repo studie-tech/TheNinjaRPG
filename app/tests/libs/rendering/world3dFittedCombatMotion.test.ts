@@ -32,6 +32,7 @@ import kicks from "@/libs/rendering/world3d/fittedKicks.json";
 import * as fitted from "@/libs/rendering/world3d/fittedLook";
 import {
   kickContact,
+  kickCounter,
   kickLength,
   planKick,
 } from "@/libs/rendering/world3d/fittedLowKick";
@@ -1732,6 +1733,29 @@ it("tracks the rising crest and steps back on Isonade's closest approach", () =>
   }
 });
 
+it("steps across the raised coil and keeps the return clear of the guarding arm", () => {
+  const distance = 4 / Math.sqrt(3);
+  for (const body of ["male", "female"] as const) {
+    for (const profile of ["titanboa", "uramaru"]) {
+      const target = { profile, id: "foe", sandals: false };
+      const counter = kickCounter(body, target);
+      expect(counter?.mm[0]).toBeGreaterThan(1000);
+      expect(counter?.mm[0]).toBeLessThan(1300);
+      if (body === "male" && profile === "titanboa")
+        expect(counter?.lateralMm).toBeGreaterThan(350);
+      for (const detail of ["full", "medium", "distant"] as const) {
+        const path = planKick(body, target, detail, 0, distance)!;
+        const far = planKick(body, target, detail, 0.5, distance)!;
+        expect(path(0.6).x).toBeGreaterThan(0.6);
+        expect(path(0.6).z).not.toEqual(far(0.6).z);
+        expect(path(0.185).step?.weight).toBeGreaterThan(0);
+        expect(path(0.6).step).toBeUndefined();
+        expect(path(kickLength)).toMatchObject({ x: 0, z: 0, yaw: 0 });
+      }
+    }
+  }
+});
+
 it("loads a low strike only for a measured guard and rewinds without moving the idle pose", async () => {
   const { model, load, options, hips } = fixture();
   const target = { profile: "mommy-shark", id: "foe", sandals: true };
@@ -1744,7 +1768,7 @@ it("loads a low strike only for a measured guard and rewinds without moving the 
   );
   expect(planKick("female", target, "medium", 0, distance * 2)).toBeUndefined();
   expect(
-    planKick("male", { ...target, profile: "titanboa" }, "distant", 0, distance),
+    planKick("male", { ...target, profile: "unknown" }, "distant", 0, distance),
   ).toBeUndefined();
   for (const time of [0, kickLength]) {
     const point = path(time);
