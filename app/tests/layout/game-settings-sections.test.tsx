@@ -195,6 +195,10 @@ describe("game settings sections", () => {
       expect(
         screen.getByRole("combobox", { name: "Scenery density" }).textContent,
       ).toContain("Sparse");
+      const target = screen.getByRole("combobox", { name: "Frame rate target" });
+      expect(target.textContent).toContain("60 fps");
+      act(() => setWorldDetail("frameRate", "120"));
+      expect(target.textContent).toBe("120 fps");
       const resolution = screen.getByRole("combobox", { name: "Resolution limit" });
       act(() => setWorldDetail("resolution", "threeQuarter"));
       expect(resolution.textContent).toBe("0.75×");
@@ -202,6 +206,7 @@ describe("game settings sections", () => {
       expect(resolution.textContent).toBe("0.5×");
       fireEvent.click(screen.getByRole("button", { name: "Reset detail to Auto" }));
       expect(resolution.textContent).toContain("Preset");
+      expect(target.textContent).toContain("60 fps");
       expect(
         screen.getByText(/Lowered now: character detail, scenery, materials/),
       ).toBeTruthy();

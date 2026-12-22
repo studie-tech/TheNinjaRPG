@@ -370,6 +370,16 @@ it("rejects slow world settings independently of the player and respects pinned 
   expect(f.game.visualEffects.shadows).toBeTrue();
 });
 
+it("keeps full density on a 60 Hz screen with a faster frame target", () => {
+  const f = fixture();
+  setWorldDetail("frameRate", "120");
+  expect(f.game.detail.frameRate).toBe("120");
+  for (let i = 0; i < 600; i++)
+    f.game.renderNow({ now: i * (1000 / 60), startedAt: performance.now(), rate: 120 });
+  expect(f.gpu.getPixelRatio()).toBe(2);
+  expect(f.telemetry.frame).toHaveBeenCalled();
+});
+
 it("measures continuous presentation rather than manual captures and reuses the quality governor", () => {
   const f = fixture();
   for (let i = 0; i < 200; i++) f.game.renderNow();

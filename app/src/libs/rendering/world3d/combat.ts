@@ -19,7 +19,6 @@ import {
 import { findTransformation } from "@/libs/rendering/combatTransformation";
 import {
   AMBIENT_FRAME_RATE,
-  MAX_FRAME_RATE,
   renderingFrames,
   STILL_FRAME_RATE,
 } from "@/libs/rendering/frameLoop";
@@ -849,14 +848,17 @@ export const createWorldCombatScene = async (options: CombatSceneOptions) => {
       const nextRate = !snapshot.active
         ? 0
         : animating || options.advance
-          ? MAX_FRAME_RATE
+          ? Number(game.detail.frameRate)
           : reduced
             ? STILL_FRAME_RATE
-            : Math.max(AMBIENT_FRAME_RATE, effects.clipFrameRate());
+            : Math.min(
+                Number(game.detail.frameRate),
+                Math.max(AMBIENT_FRAME_RATE, effects.clipFrameRate()),
+              );
       game.renderNow(frame ? { ...frame, rate: nextRate } : undefined);
       return nextRate;
     };
-    let rate = MAX_FRAME_RATE,
+    let rate = Number(game.detail.frameRate),
       nextAt = -Infinity;
     const tick = (now: number) => {
       if (disposed || !game.isActive() || capturing) {
@@ -892,7 +894,7 @@ export const createWorldCombatScene = async (options: CombatSceneOptions) => {
       if (unsubscribeFrame) {
         nextAt = Math.min(
           nextAt,
-          lastAt + renderingFrames.minimumInterval(MAX_FRAME_RATE),
+          lastAt + renderingFrames.minimumInterval(Number(game.detail.frameRate)),
         );
       } else {
         nextAt = -Infinity;

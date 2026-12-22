@@ -518,6 +518,7 @@ const RenderQualitySetting = ({
 };
 
 const DETAIL_LABELS: Record<WorldDetailKey, string> = {
+  frameRate: "Frame rate target",
   models: "Character detail",
   resolution: "Resolution limit",
   scenery: "Scenery density",
@@ -530,6 +531,9 @@ const DETAIL_LABELS: Record<WorldDetailKey, string> = {
   sky: "Sky detail",
 };
 const DETAIL_NAMES: Record<WorldDetails[WorldDetailKey], string> = {
+  "30": "30 fps",
+  "60": "60 fps",
+  "120": "120 fps",
   distant: "Distant",
   medium: "Medium",
   full: "Full",
@@ -573,11 +577,13 @@ const WorldDetailSettings = ({
     <details className="py-2">
       <summary className="cursor-pointer text-sm">Advanced graphics</summary>
       <p className="text-muted-foreground mt-1 text-xs">
-        Preset follows graphics quality. Choose a value to keep it across presets.
-        Distant uses the simplest character model even at close range. In third person,
-        bloom, grading and anti-aliasing depend on graphics support, and anti-aliasing
-        switches off above 2.4 million pixels. For battles, minigames, your home and
-        farm, anti-aliasing changes take effect when you reopen the scene.
+        Preset follows graphics quality. Choose a value to keep it across presets. The
+        frame rate target applies to travel and battles. Try 30 fps to save power or 120
+        fps for smoother motion on a high-refresh display. Distant uses the simplest
+        character model even at close range. In third person, bloom, grading and
+        anti-aliasing depend on graphics support, and anti-aliasing switches off above
+        2.4 million pixels. For battles, minigames, your home and farm, anti-aliasing
+        changes take effect when you reopen the scene.
       </p>
       {keys.map((key) => (
         <div key={key} className="flex items-center justify-between gap-2 py-1">

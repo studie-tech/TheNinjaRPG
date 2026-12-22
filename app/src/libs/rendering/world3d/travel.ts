@@ -17,11 +17,7 @@ import {
   Vector3,
 } from "three";
 import type { MapAnchor } from "@/libs/mapAnchors";
-import {
-  AMBIENT_FRAME_RATE,
-  MAX_FRAME_RATE,
-  renderingFrames,
-} from "@/libs/rendering/frameLoop";
+import { AMBIENT_FRAME_RATE, renderingFrames } from "@/libs/rendering/frameLoop";
 import type {
   TravelPick,
   TravelSceneOptions,
@@ -136,7 +132,7 @@ export const createWorldTravelScene = async (options: TravelSceneOptions) => {
     lastSync = -Infinity;
   let unsubscribeFrame: (() => void) | undefined,
     presentedAt = -Infinity,
-    rate = MAX_FRAME_RATE,
+    rate = Number(game.detail.frameRate),
     dirty = true;
   let viewerId: string | undefined;
   let syncedCol: number | undefined, syncedRow: number | undefined;
@@ -484,7 +480,7 @@ export const createWorldTravelScene = async (options: TravelSceneOptions) => {
       return;
     }
     // Input wakes idle maps at gameplay speed, including pointer events on each refresh.
-    const requestedRate = dirty ? MAX_FRAME_RATE : rate;
+    const requestedRate = dirty ? Number(game.detail.frameRate) : rate;
     if (now - presentedAt < renderingFrames.minimumInterval(requestedRate)) return;
     dirty = false;
     const startedAt = performance.now();
@@ -730,7 +726,7 @@ export const createWorldTravelScene = async (options: TravelSceneOptions) => {
       // Interaction stays full-rate; slow ambient poses and weather share the decorative cadence.
       rate =
         driving || turn || activeActors || cameraMoving
-          ? MAX_FRAME_RATE
+          ? Number(game.detail.frameRate)
           : ambientMotion
             ? AMBIENT_FRAME_RATE
             : 0;

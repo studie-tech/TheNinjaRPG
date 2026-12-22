@@ -26,6 +26,27 @@ import { createWorldShadowBounds } from "@/libs/rendering/world3d/shadowBounds";
 
 import { deferred } from "../../setup/deferred";
 
+it("fits the same shadow volume as all eight corners through reflected and sheared transforms", () => {
+  const shape = new BoxGeometry(1, 2, 3).translate(1, -3, 5);
+  const mesh = new Mesh(shape, new MeshBasicMaterial());
+  mesh.receiveShadow = true;
+  mesh.matrixAutoUpdate = false;
+  const measure = createWorldShadowBounds();
+  shape.computeBoundingBox();
+  for (const sign of [-1, 1]) {
+    mesh.matrix
+      .makeShear(-1.5, 0.1, 2, -0.75, 0.45, 0.09)
+      .scale(new Vector3(sign, 1.5, -0.3))
+      .setPosition(14, -4, 8);
+    mesh.updateMatrixWorld(true);
+    expect(measure(mesh)).toEqual(
+      shape.boundingBox!.clone().applyMatrix4(mesh.matrixWorld),
+    );
+  }
+  shape.dispose();
+  mesh.material.dispose();
+});
+
 it("frames upright effects without their culling sphere while retaining shader motion under socket transforms", () => {
   const geometry = new BoxGeometry(0.6, 1.2, 0.06).translate(0, 0.6, 0),
     material = new MeshBasicMaterial(),

@@ -100,6 +100,7 @@ export const setRenderQuality = (quality: RenderQuality) =>
 
 /** Each override stays independent when switching presets or opening a second tab. */
 export const WORLD_DETAIL_OPTIONS = {
+  frameRate: ["30", "60", "120"],
   models: ["distant", "medium", "full"],
   resolution: ["half", "threeQuarter", "standard", "sharp", "native"],
   scenery: ["sparse", "normal", "dense"],
@@ -159,6 +160,7 @@ export const worldDetails = (
   const low = quality === "low" || (quality === "auto" && constrained);
   const high = quality === "high";
   return {
+    frameRate: choices.frameRate ?? "60",
     models:
       choices.models ??
       (quality === "low" || (quality === "auto" && reduceModels) ? "medium" : "full"),

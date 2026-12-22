@@ -14,11 +14,7 @@ import {
   Vector3,
 } from "three";
 import * as highlights from "@/libs/rendering/combatHighlights";
-import {
-  AMBIENT_FRAME_RATE,
-  MAX_FRAME_RATE,
-  renderingFrames,
-} from "@/libs/rendering/frameLoop";
+import { AMBIENT_FRAME_RATE, renderingFrames } from "@/libs/rendering/frameLoop";
 import type { CombatSceneSnapshot } from "@/libs/rendering/scenes/combat";
 import * as playback from "@/libs/rendering/scenes/combatPlayback";
 import { createWorldCombatScene } from "@/libs/rendering/world3d/combat";
@@ -440,35 +436,41 @@ it("keeps initial arrivals quiet, presents physical terrain and releases its own
   expect(f.options.onError).not.toHaveBeenCalled();
 });
 
-it("wakes ambient combat at gameplay speed without drawing every pointer event on a 120 Hz display", async () => {
-  const f = fixture();
-  vi.spyOn(renderingFrames, "minimumInterval").mockImplementation(
-    (rate) => 1000 / rate - 1000 / 240,
-  );
-  const field = await createWorldCombatScene(f.options);
-  try {
-    f.advance(100);
-    const draws = f.game.renderNow.mock.calls.length;
-    expect(f.game.renderNow).toHaveBeenLastCalledWith(
-      expect.objectContaining({ rate: AMBIENT_FRAME_RATE }),
+it.each(["30", "60", "120"] as const)(
+  "paces combat input at %s fps on a 120 Hz display",
+  async (frameRate) => {
+    const f = fixture();
+    f.game.detail = worldDetails("auto", { frameRate });
+    vi.spyOn(renderingFrames, "minimumInterval").mockImplementation(
+      (rate) => 1000 / rate - 1000 / 240,
     );
-    for (let i = 1; i <= 6; i++) {
-      if (i === 3) f.actor.update.mockReturnValue(true);
-      f.game.canvas.dispatchEvent(
-        new MouseEvent("pointermove", { clientX: 20 + i, clientY: 40 }),
+    const field = await createWorldCombatScene(f.options);
+    try {
+      f.advance(100);
+      const draws = f.game.renderNow.mock.calls.length;
+      expect(f.game.renderNow).toHaveBeenLastCalledWith(
+        expect.objectContaining({ rate: AMBIENT_FRAME_RATE }),
       );
-      field.zoomBy(1.01);
-      f.advance(100 + (i * 1000) / 120);
-      expect(f.game.renderNow).toHaveBeenCalledTimes(draws + Math.floor(i / 2));
+      for (let i = 1; i <= 6; i++) {
+        if (i === 3) f.actor.update.mockReturnValue(true);
+        f.game.canvas.dispatchEvent(
+          new MouseEvent("pointermove", { clientX: 20 + i, clientY: 40 }),
+        );
+        field.zoomBy(1.01);
+        f.advance(100 + (i * 1000) / 120);
+        expect(f.game.renderNow).toHaveBeenCalledTimes(
+          draws + Math.floor((i * Number(frameRate)) / 120),
+        );
+      }
+      expect(f.game.renderNow).toHaveBeenLastCalledWith(
+        expect.objectContaining({ rate: Number(frameRate) }),
+      );
+      expect(f.game.camera.zoom).toBeCloseTo(1.01 ** 6);
+    } finally {
+      field.dispose();
     }
-    expect(f.game.renderNow).toHaveBeenLastCalledWith(
-      expect.objectContaining({ rate: MAX_FRAME_RATE }),
-    );
-    expect(f.game.camera.zoom).toBeCloseTo(1.01 ** 6);
-  } finally {
-    field.dispose();
-  }
-});
+  },
+);
 
 it("reports native camera limits, clamps toolbar zoom and restores the fitted battlefield", async () => {
   const f = fixture(),
