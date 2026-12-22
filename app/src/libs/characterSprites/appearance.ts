@@ -63,36 +63,6 @@ export const previewSpriteDesign = (
   };
 };
 
-/** Validate new staff assignments while permitting an existing hidden design to remain assigned. */
-export const characterSelectionError = (
-  profile: string | null | undefined,
-  previous: string | null | undefined,
-  asset:
-    | {
-        id: string;
-        type: string;
-        hidden: boolean;
-        characterConfig: CharacterConfig | null;
-        characterManifest?: { category: CharacterConfig["category"] } | null;
-      }
-    | null
-    | undefined,
-) => {
-  if (!profile || profile === "AUTO" || profile === "NONE") return null;
-  // MySQL lookup is case-insensitive, but the renderer indexes exact design IDs.
-  if (
-    !asset ||
-    asset.id !== profile ||
-    asset.type !== "CHARACTER" ||
-    !["equipment", "headgear", "accessory"].includes(
-      asset.characterConfig?.category ?? asset.characterManifest?.category ?? "",
-    )
-  )
-    return "Choose an existing character equipment design.";
-  if (asset.hidden && profile !== previous) return "Choose a visible character design.";
-  return null;
-};
-
 /** Saved variant fields inherit the item independently; names and IDs never select artwork. */
 export const resolveItemSprite = (item: SpriteItem, variant?: SpriteVariant | null) => {
   const profile =

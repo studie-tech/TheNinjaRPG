@@ -538,6 +538,65 @@ it("assembles a custom body on its own reduced rig without loading canonical or 
     material.dispose();
   }
 });
+it("substitutes missing natural traits before acquiring the saved outfit", async () => {
+  const f = setup();
+  const saved: SpriteAppearance = {
+    ...appearance,
+    layers: [
+      ...appearance.layers,
+      { slot: "hair", profile: "hair-braid", color: "red" },
+      { slot: "head", profile: "head-round", color: "light", eyes: "green" },
+      { slot: "beard", profile: "beard-long", color: "red" },
+      { slot: "tattoo", profile: "tattoo", color: "black" },
+      { slot: "scar", profile: "scar", color: "black" },
+    ],
+  };
+  const before = structuredClone(saved);
+  const actor = await loadCharacterModelAppearance(
+    saved,
+    "walk",
+    new AbortController().signal,
+    {
+      sources: async () => ({
+        ...f.directory,
+        "hair-short": reference("hair-short"),
+        "head-hard": reference("head-hard"),
+      }),
+    },
+  );
+  try {
+    expect(f.index).not.toHaveBeenCalled();
+    expect(f.acquire.mock.calls.map(([id]) => id)).toEqual([
+      "body",
+      "shirt",
+      "hair-short",
+      "head-hard",
+    ]);
+    expect(saved).toEqual(before);
+  } finally {
+    actor.dispose();
+  }
+});
+
+it("requires the base hair when a saved hairstyle is unavailable", async () => {
+  const f = setup();
+  await expect(
+    loadCharacterModelAppearance(
+      {
+        ...appearance,
+        layers: [
+          ...appearance.layers,
+          { slot: "hair", profile: "hair-braid", color: "red" },
+        ],
+      },
+      "walk",
+      new AbortController().signal,
+      { sources: async () => f.directory },
+    ),
+  ).rejects.toThrow("unavailable: hair-short");
+  expect(f.acquire).not.toHaveBeenCalled();
+});
+
 it("does not resurrect a deleted source from a deployment baseline", async () => {
   const f = setup();
   await expect(

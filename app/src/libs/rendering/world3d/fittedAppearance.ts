@@ -1,5 +1,6 @@
 import { defaultCharacterHead } from "@/libs/characterSprites/appearance";
 import { visibleSpriteLayers } from "@/libs/characterSprites/catalog";
+import { resolveCharacterFeatures } from "@/libs/characterSprites/features";
 import { hasFittedBody } from "@/libs/rendering/world3d/characterRig";
 import actions from "@/libs/rendering/world3d/fittedActions.json";
 import {
@@ -262,23 +263,23 @@ const fittedLibrary = () => {
 };
 
 export const readFittedAppearance = async (
-  appearance: SpriteAppearance,
+  saved: SpriteAppearance,
   signal: AbortSignal,
   sources?: CharacterModelSources,
   beltDagger = false,
 ) => {
-  if (!hasFittedBody(appearance)) return;
+  if (!hasFittedBody(saved)) return;
   signal.throwIfAborted();
   const [library, references] = await Promise.all([fittedLibrary(), sources?.()]);
   signal.throwIfAborted();
+  const available = (id: string) =>
+    Object.hasOwn(library.designs, id) &&
+    (!references || Object.hasOwn(references, id));
+  const appearance = resolveCharacterFeatures(saved, available);
   const ids = new Set(["body", ...appearance.layers.map((layer) => layer.profile)]);
   // An explicit null awaits publication. An omitted design is unavailable on this scene.
   for (const id of ids) {
-    if (
-      !Object.hasOwn(library.designs, id) ||
-      (references && !Object.hasOwn(references, id))
-    )
-      return;
+    if (!available(id)) return;
     const revision = references?.[id];
     if (
       revision?.format === "model" &&

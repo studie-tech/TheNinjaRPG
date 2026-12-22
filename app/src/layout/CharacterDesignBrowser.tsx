@@ -19,6 +19,7 @@ import {
   characterDesignColors,
   characterDesignName,
 } from "@/libs/characterSprites/designs";
+import { fitsItemHand } from "@/libs/characterSprites/equipment";
 import { characterWardrobeCategory } from "@/libs/characterSprites/playground";
 import { cn } from "@/libs/shadui";
 import type { CharacterBody } from "@/validators/characterSprites";
@@ -26,10 +27,12 @@ import type { CharacterBody } from "@/validators/characterSprites";
 /** Search body-specific equipment thumbnails; the full staff library loads only while browsing. */
 export const CharacterDesignBrowser = ({
   selected,
+  slot,
   body,
   onSelect,
 }: {
   selected: string;
+  slot?: string;
   body: CharacterBody;
   onSelect: (id: string) => void;
 }) => {
@@ -44,7 +47,8 @@ export const CharacterDesignBrowser = ({
       if (
         !config ||
         !["equipment", "headgear", "accessory"].includes(config.category) ||
-        (design.hidden && selected !== design.id)
+        (design.hidden && selected !== design.id) ||
+        (slot === "HAND" && !fitsItemHand(design.id))
       )
         return false;
       const category = characterWardrobeCategory(config);
