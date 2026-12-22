@@ -3259,7 +3259,12 @@ it.each(["ready", "rejected", "replaced"] as const)(
 it.each([
   ["fitted", false, 100 + (70 / 120) * 1000, Math.hypot(1.23, 0.05)],
   [{ frame: 60, mm: [1280], lateralMm: 160 }, false, 600, Math.hypot(1.28, 0.16)],
-  [{ frame: 66, mm: [1190], lateralMm: -300 }, false, 650, Math.hypot(1.19, 0.3)],
+  [
+    { frame: 66, mm: [1190], lateralMm: -300, turn: 20 },
+    false,
+    650,
+    Math.hypot(1.19, 0.3),
+  ],
   [1.09, false, 700, 1.09],
   ["fitted", true, 650, Math.hypot(1.26, 0.3)],
 ] as const)(
@@ -3352,6 +3357,18 @@ it.each([
       );
     }
     expect(gap).toBeCloseTo(separation * actor.art.scale.x);
+    if (typeof distance === "object") {
+      const turn = "turn" in distance ? distance.turn : 0;
+      expect(actor.art.rotation.y).toBeCloseTo((turn * Math.PI) / 180, 5);
+      f.actors.react("a", { x: 1, z: 0 }, "light", contactAt + 1);
+      f.update(contactAt + 1);
+      expect(actor.art.rotation.y).toBeCloseTo(0, 5);
+      f.actors.finishCue("a", action.id);
+      f.actors.sync(f.snapshot, true);
+      f.actors.snap(true);
+      f.update(0, 0);
+      expect(actor.art.rotation.y).toBeCloseTo(0, 5);
+    }
   },
 );
 
@@ -4610,7 +4627,7 @@ it.each([0, 1])(
   },
 );
 
-it("samples both models on a late low contact and releases the path on seek", async () => {
+const checkKickTiming = async (profile: string, avatar: string, contact: number) => {
   const look = fitted.fittedAppearance(resolveSpriteAppearance({}), { designs: {} });
   vi.spyOn(fitted, "readFittedAppearance").mockResolvedValue(look);
   const create = vi
@@ -4625,20 +4642,20 @@ it("samples both models on a late low contact and releases the path on seek", as
   const f = fixture({ pixels: 185, ceiling: "full" }, 8, 8, "live");
   await f.actors.ready();
   const hero = f.user("hero");
-  const guard = f.user("hound", {
+  const guard = f.user(profile, {
     longitude: 2,
     direction: "right",
     isAi: true,
     isOriginal: true,
     spriteAppearance: undefined,
-    avatar: "https://ui0arpl8sm.ufs.sh/f/9O50ShzZITygntGh-0_RT.png",
+    avatar,
   });
   const opening = { ...f.snapshot.battle, usersState: [hero, guard] };
   f.actors.sync({ battle: opening }, true);
   await f.actors.ready();
   f.update(0);
   const a = f.actors.records.get("hero")!,
-    b = f.actors.records.get("hound")!;
+    b = f.actors.records.get(profile)!;
   expect(create.mock.calls.some(([options]) => options.lowStrike)).toBe(true);
   const attack = {
     ...hero,
@@ -4649,7 +4666,7 @@ it("samples both models on a late low contact and releases the path on seek", as
   expect(f.actors.cueTiming("hero", "hit")).toEqual({
     startedAt: 100,
     durationMs: 1500,
-    impact: 146 / 240 / 1.5,
+    impact: contact / 1.5,
   });
   expect(a.approach).toBeUndefined();
   expect(a.holdDetailUntil).toBe(1600);
@@ -4660,14 +4677,14 @@ it("samples both models on a late low contact and releases the path on seek", as
   f.update(740);
   expect(a.visual?.motion?.render).toHaveBeenLastCalledWith(
     "punch",
-    expect.closeTo(146 / 240, 6),
+    expect.closeTo(contact, 6),
     false,
     undefined,
     path,
   );
   expect(b.visual?.motion?.render).toHaveBeenLastCalledWith(
     "combat",
-    expect.closeTo(0.1 + 146 / 240 + b.phase, 6),
+    expect.closeTo(0.1 + contact + b.phase, 6),
     true,
   );
   f.actors.sync({ battle: opening }, true);
@@ -4679,7 +4696,19 @@ it("samples both models on a late low contact and releases the path on seek", as
     expect.any(Number),
     true,
   );
-});
+};
+
+it.each([
+  ["hound", "https://ui0arpl8sm.ufs.sh/f/9O50ShzZITygntGh-0_RT.png", 146 / 240],
+  [
+    "isonade",
+    "https://bbenpyo9uu.ufs.sh/f/0tzd8oDeiVIzpFzeu2CToatIj3q1EcUVmCM7KRrQ2d4ObS0H",
+    0.6,
+  ],
+] as const)(
+  "samples both models on a late %s kick and releases the path on seek",
+  checkKickTiming,
+);
 
 const armedCreatureFight = async (avatar: string) => {
   const look = fitted.fittedAppearance(resolveSpriteAppearance({}), { designs: {} });

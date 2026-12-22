@@ -14,6 +14,8 @@ export const kickContact = 146 / 240;
 export const kickLength = 1.5;
 
 type Steps = Record<CharacterModelDetail, readonly number[]> & {
+  // The leading edge meets some guards before the toe finishes extending.
+  contactFrame?: number;
   // A low guard can touch the top of the foot before the toe reaches it.
   sandalMm?: number;
   // Move the planted foot with the approach so the toe meets the guard from the side.
@@ -26,7 +28,12 @@ const reaches = {
   female: new Map<string, Steps>(Object.entries(steps.female.steps)),
 };
 
-export type KickTarget = { id: string; profile: string; sandals: boolean };
+export type KickTarget = {
+  id: string;
+  profile: string;
+  sandals: boolean;
+  contact?: number;
+};
 
 // The planted leg turns across the belt during the kick. Keep hanging
 // layers and long waist attachments out of its path.
@@ -104,7 +111,8 @@ export const kickTarget = (
   profile: string,
 ): KickTarget | undefined => {
   const { body, layers } = appearance;
-  if (!reaches[body].has(profile)) return;
+  const reach = reaches[body].get(profile);
+  if (!reach) return;
   const outfit = new Map<string, string>();
   for (const { slot, profile, mirror } of layers) {
     if (
@@ -129,7 +137,12 @@ export const kickTarget = (
     return;
   // Equipment replaces the base shoe while preserving its underlying layer.
   const sandals = (outfit.get("FEET") ?? outfit.get("feet")) === "sandals";
-  return { id, profile, sandals };
+  return {
+    id,
+    profile,
+    sandals,
+    ...(reach.contactFrame ? { contact: reach.contactFrame / 240 } : {}),
+  };
 };
 
 /** Position the whole fighter over the planted sole. The amount of travel

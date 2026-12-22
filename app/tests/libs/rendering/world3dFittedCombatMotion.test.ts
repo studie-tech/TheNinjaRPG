@@ -1715,6 +1715,21 @@ it("takes a walking step only for the measured long reaches", () => {
   }
 });
 
+it("tracks the rising crest and steps back on Isonade's closest approach", () => {
+  const distance = 4 / Math.sqrt(3);
+  for (const detail of ["full", "medium", "distant"] as const) {
+    const target = { profile: "isonade", id: "foe", sandals: false };
+    const near = planKick("male", target, detail, 1 / 12, distance)!;
+    const far = planKick("male", target, detail, 0.75, distance)!;
+    expect(near(0.6).x).toBeCloseTo(-0.025, 5);
+    expect(near(0.6).z).toBeLessThan(0);
+    expect(far(0.6).z).toBeGreaterThan(0.065);
+    expect(far(0.6).z).toBeLessThan(0.08);
+    expect(far(0)).toEqual(near(0));
+    expect(far(kickLength)).toEqual(near(kickLength));
+  }
+});
+
 it("loads a low strike only for a measured guard and rewinds without moving the idle pose", async () => {
   const { model, load, options, hips } = fixture();
   const target = { profile: "mommy-shark", id: "foe", sandals: true };
@@ -1727,7 +1742,7 @@ it("loads a low strike only for a measured guard and rewinds without moving the 
   );
   expect(planKick("female", target, "medium", 0, distance * 2)).toBeUndefined();
   expect(
-    planKick("male", { ...target, profile: "isonade" }, "distant", 0, distance),
+    planKick("male", { ...target, profile: "titanboa" }, "distant", 0, distance),
   ).toBeUndefined();
   for (const time of [0, kickLength]) {
     const point = path(time);
