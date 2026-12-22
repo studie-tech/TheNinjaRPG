@@ -327,6 +327,40 @@ it("enables Change Job when the cooldown expires without a refresh", async () =>
   expect(screen.queryByText(/Change available in/)).toBeNull();
 });
 
+it("closes the job picker and reconciles the profile after a stale choice", async () => {
+  const rejection = { success: false, message: "This is already your occupation." };
+  const updateUser = vi.fn(async () => false);
+  mockUserContextValue({
+    data: { userId: "viewer", occupation: "CRAFTING", role: "USER", money: 0 },
+    prepareUserUpdate: () => 3,
+    updateUser,
+    timeDiff: 0,
+  });
+  stubApi({}, [settledRow], {
+    selectOccupation: {
+      useMutation: ({
+        onMutate,
+        onSuccess,
+      }: {
+        onMutate: () => number;
+        onSuccess: (...args: unknown[]) => void;
+      }) => ({
+        mutate: (input: unknown) => onSuccess(rejection, input, onMutate()),
+        isPending: false,
+      }),
+    },
+  });
+  stubModals();
+  renderCrafting();
+  fireEvent.click(screen.getByRole("button", { name: "Change Job" }));
+  fireEvent.click(screen.getByRole("button", { name: /Hunter/ }));
+  fireEvent.click(screen.getByRole("button", { name: "Confirm Change" }));
+  const confirm = within(screen.getByRole("region", { name: "Change Occupation" }));
+  fireEvent.click(confirm.getByRole("button", { name: "Confirm Change" }));
+  expect(updateUser).toHaveBeenCalledWith(rejection, { revision: 3 });
+  await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+});
+
 it("keeps confirmed bulk repair accessible below the occupation navigation immediately after a job change", () => {
   const mutate = vi.fn();
   stubApi(

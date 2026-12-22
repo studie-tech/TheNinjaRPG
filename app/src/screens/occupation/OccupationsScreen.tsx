@@ -156,11 +156,10 @@ function OccupationTools({ navigation }: { navigation: React.ReactNode }) {
       onMutate: prepareUserUpdate,
       onSuccess: async (data, _variables, revision) => {
         showMutationToast(data, { hideSuccess: true });
-        if (data?.success) {
-          setSelectedOccupation(null);
-          setChangeDialogOpen(false);
-          await updateUser(data, { revision });
-        }
+        setSelectedOccupation(null);
+        setChangeDialogOpen(false);
+        // A rejected choice has no patch, so refresh the job and cooldown from the server.
+        await updateUser(data, { revision });
       },
     });
 
