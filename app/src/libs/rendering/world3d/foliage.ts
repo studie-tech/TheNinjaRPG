@@ -486,19 +486,26 @@ const foliage = `
         // height between rings and keep the scars attached through wind.
         vec2 axis = vSpray - .498;
         float band = plant.y * (3.92 + .67*vPlantTone);
-        if (worldHigh) band *= 1.11;
+        if (worldHigh) {
+          // Older scars are wider near the roots. Twist each ring about
+          // the trunk, keeping the overlap continuous around its seam.
+          float twist = abs(fract(plant.y*.31 + vPlantTone) - .5);
+          band *= .90 + .23*height;
+          band += 1.31*twist + .67*dot(axis,vec2(twist,.04));
+        }
         // Measure the footprint before wrapping the angle at the seam.
         float footprint = max(fwidth(band), length(fwidth(axis)) * 2.);
         if (footprint < .28) {
           float drift = abs(fract(plant.y*.57 + vPlantTone) - .5);
           // Anchor each plate to the trunk. Keep the fine grain inside
           // its face so thin fibres cannot tear the outline of the lip.
-          float grain = worldHigh ? .16 : 1.;
+          float grain = worldHigh ? .36 : 1.;
           band += dot(axis,vec2(.39,-.27)) + drift*1.14
                 + grain*((variegation-.43)*.49 + (fleck-.43)*.11);
           float around = atan(axis.y,axis.x) * (5. / 6.2831853) + vPlantTone;
           around += (.34+axis.x)*drift - .093*band
                   + grain*(.22*(fleck-.43) + .47*(variegation-.43));
+          if (worldHigh) around += .48*dot(axis,vec2(.49,-.56))*(.64+drift) + .52*drift;
           float row = floor(band);
           float wear = fract(row*.618 + vPlantTone);
           float offset = fract(around + row*.447 + wear*.24) - .5;
@@ -520,10 +527,12 @@ const foliage = `
           if (worldHigh) {
             float bevel = 1.-smoothstep(.018,.087+footprint,edge);
             float seam = smoothstep(.39,.5,abs(offset));
-            slope = cross(normal,plantUp) * offset*(.43+1.6*side)
+            float fibre = smoothstep(.28,.50,fleck+.19*(wear-.5));
+            bevel *= .31+.74*fibre;
+            slope = cross(normal,plantUp) * offset*(.69+1.44*side)
                   + plantUp*(1.12*bevel+.29*lip-.62*root);
-            pigment *= mix(vec3(1.),vec3(.79,.81,.94)
-                     + vec3(.53,.37,.17)*bevel - .18*seam,visible);
+            pigment *= mix(vec3(1.),vec3(.68,.75,.93)+.39*fibre
+                     + vec3(.59,.43,.27)*bevel - .17*seam,visible);
           }
           normal = normalize(normal + visible*slope);
         }
@@ -585,14 +594,33 @@ const foliage = `
           // Each ray from a fan centre to its rim has a constant tip weight
           // after projection. A notch on that ray always reaches the outline.
           float arc = clamp(needleTip / max(.01,rim),0.,1.);
-          float run = vSpray.y + .40 * abs(vSpray.x-.498);
-          float phase = worldPineSnow ? run * (11.4+6.6*run) + vPlantTone
-                      : arc * (2.45 + .95*arc) + .43*vPlantTone;
-          float fringe = 1. - smoothstep(.07,.22,fwidth(phase));
+          float phase, fringe;
+          if (worldHigh) {
+            // Differentiate the two linear weights before their ratio. A
+            // small camera shift must not change the width of the cuts.
+            phase = arc * (1.3 + .29*arc + .27*vPlantTone) + .14*vPlantTone;
+            fringe = 1. - smoothstep(.07,.28,fwidth(needleTip) + fwidth(span));
+          } else {
+            float run = vSpray.y + .40 * abs(vSpray.x-.498);
+            phase = worldPineSnow ? run * (11.4+6.6*run) + vPlantTone
+                  : arc * (2.45 + .95*arc) + .43*vPlantTone;
+            fringe = 1. - smoothstep(.07,.22,fwidth(phase));
+          }
           float pixel = fwidth(edge);
           if (fringe > 0.) {
             float cut, gap;
-            if (worldPineSnow) {
+            if (worldHigh) {
+              // Give each taper its own sunward face. The snow pillow
+              // bridges most of the opening between adjacent sprays.
+              float rib = fract(phase);
+              fringe *= smoothstep(.02,.18,arc);
+              cut = 1.-smoothstep(.02,.42,abs(rib - .52));
+              float fold = 1.-smoothstep(.02,.29,abs(rib - .3));
+              gap = min(pixel*16.,.27-.13*arc) * (worldPineSnow ? .39 : 1.);
+              float curl = smoothstep(.24,.76,rim) * fringe;
+              float spine = 1.-smoothstep(.0,.11,abs(rib - .37));
+              leaf += curl*(.91*fold-.33*cut+.33*spine-.09);
+            } else if (worldPineSnow) {
               fringe *= smoothstep(.04,.31,needleTip);
               float tooth = fract(phase + .91*fleck + .82*variegation - .90*span);
               cut = smoothstep(.17,.70,tooth)*(1.-smoothstep(.72,.93,tooth));
@@ -606,7 +634,7 @@ const foliage = `
             leaf += (.42-1.03*cut)*fringe*(1.-smoothstep(.015,.39,edge));
             if (worldHigh && !worldPineSnow) {
               float fold = 1.-smoothstep(.06,.47,span+.18*(fleck-.43));
-              leaf += fringe * ((fold-.32)*.61 + (.41-cut)*.21*rim);
+              leaf += fringe * ((fold-.32)*.61 + (.41-cut)*.45*rim);
             }
           }
         #endif
