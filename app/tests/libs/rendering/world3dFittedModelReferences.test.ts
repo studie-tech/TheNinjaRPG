@@ -28,11 +28,11 @@ import {
 } from "@/libs/rendering/world3d/fittedModelReferences";
 import {
   foxEars,
+  foxTailPants,
   foxTailShorts,
   foxTailSkirt,
   foxTails,
   longFoxEars,
-  shortFoxEars,
 } from "@/libs/rendering/world3d/foxEquipment";
 import * as profiles from "@/libs/rendering/world3d/modelProfile";
 import { worldNpcAppearances } from "@/libs/rendering/world3d/npcAppearances";
@@ -6551,10 +6551,8 @@ it.each(["Male", "Female"] as const)(
     ];
     for (const pair of pairs) {
       const worn = withSpriteEquipment(base, pair);
-      if (gender === "Female" && pair.some((item) => item.profile === longFoxEars)) {
-        expect(fittedModelReferences(worn, lookup)).toBeUndefined();
-        continue;
-      }
+      if (gender === "Female" && pair.some((item) => item.profile === longFoxEars))
+        expect(starterPairFit(worn)).toBe("longBelt");
       const resolved = await resolveWornOutfit(worn, lookup);
       expect(resolved?.appearance).toEqual(worn);
       expect(
@@ -6582,10 +6580,15 @@ it.each(["Male", "Female"] as const)(
           { slot: "LEGS", profile, color: "blue" },
         ]),
       ),
-      ...(gender === "Male"
-        ? [shortFoxEars, "wide-hat", "hood", "hood-horned"]
-        : [shortFoxEars]
-      ).map((profile) => [leather, { slot: "HEAD", profile, color: "black" }]),
+      [leather, { slot: "LEGS", profile: foxTailPants, color: "blue" }],
+      ...[...foxEars, "wide-hat", "hood", "hood-horned"].map((profile) => [
+        leather,
+        { slot: "HEAD", profile, color: "black" },
+      ]),
+      ...[...foxTails, "skirt"].map((profile) => [
+        { slot: "FEET", profile: "boots", color: "black" },
+        { slot: "LEGS", profile, color: "blue" },
+      ]),
     ];
     for (const pair of pairs) {
       const worn = withSpriteEquipment(base, pair);
@@ -6600,12 +6603,13 @@ it.each(["Male", "Female"] as const)(
           );
       const reverse = withSpriteEquipment(base, [...pair].reverse());
       expect(fittedModelReferences(reverse, lookup)).toEqual(resolved?.references);
+      expect(starterPairFit(worn)).toBeDefined();
       expect(starterPairFit(reverse)).toBe(starterPairFit(worn));
       expect(
         starterPairFit(
           withSpriteEquipment(base, [
             ...pair,
-            { slot: "FEET", profile: "boots", color: "brown" },
+            { slot: "KEYSTONE", profile: "necklace", color: "gold" },
           ]),
         ),
       ).toBeUndefined();

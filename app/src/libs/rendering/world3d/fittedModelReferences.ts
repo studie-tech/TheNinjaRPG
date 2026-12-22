@@ -3709,25 +3709,36 @@ const starterAccessories = (layers: SpriteAppearance["layers"], anchor: string) 
 // Keep the waist and neckline cuts local to a single pair. Full outfits
 // and layered accessories have their own fitted variants.
 export const starterPairFit = ({ body, layers }: SpriteAppearance) => {
-  const jacket = layers.some(
-    ({ slot, profile }) => slot === "CHEST" && profile === "leather",
+  const anchor = layers.find(
+    ({ slot, profile }) =>
+      (slot === "CHEST" && profile === "leather") ||
+      (slot === "WAIST" && profile === "belt") ||
+      (slot === "FEET" && profile === "boots"),
   );
-  if (
-    !jacket &&
-    !layers.some(({ slot, profile }) => slot === "WAIST" && profile === "belt")
-  )
-    return;
-  const pieces = starterAccessories(layers, jacket ? "leather" : "belt");
+  if (!anchor) return;
+  const pieces = starterAccessories(layers, anchor.profile);
   const [piece] = pieces;
   if (!piece || pieces.length !== 1) return;
   const { slot, profile } = piece;
-  if (slot === "LEGS" && (profile === foxTailSkirt || profile === foxTailShorts))
-    return jacket ? ("tailJacket" as const) : ("tailBelt" as const);
-  if (!jacket || slot !== "HEAD") return;
-  if (body === "male" && raisedHoods.has(profile)) return "raisedHood" as const;
-  if (body === "female" && profile === shortFoxEars) return "shortLocks" as const;
-  if (body === "male" && (profile === shortFoxEars || profile === "wide-hat"))
-    return "openCollar" as const;
+  if (anchor.profile === "boots") {
+    if (slot !== "LEGS") return;
+    if (profile === "skirt") return "bootSkirt" as const;
+    if (isFittedFoxTail(profile)) return "tailBoots" as const;
+    return;
+  }
+  if (anchor.profile === "belt") {
+    if (slot === "HEAD" && body === "female" && profile === longFoxEars)
+      return "longBelt" as const;
+    if (slot === "LEGS" && (profile === foxTailSkirt || profile === foxTailShorts))
+      return "tailBelt" as const;
+    return;
+  }
+  if (slot === "LEGS" && isFittedFoxTail(profile)) return "tailJacket" as const;
+  if (slot !== "HEAD") return;
+  if (raisedHoods.has(profile)) return "raisedHood" as const;
+  if (profile === longFoxEars) return "longJacket" as const;
+  if (profile === shortFoxEars || profile === "wide-hat")
+    return body === "male" ? ("openCollar" as const) : ("closeSleeves" as const);
 };
 
 const fitsStarterSeparates = (appearance: SpriteAppearance) => {
@@ -3736,9 +3747,9 @@ const fitsStarterSeparates = (appearance: SpriteAppearance) => {
   const leather = has("leather");
   const belt = has("belt");
   const band = has("headband");
+  if (starterPairFit(appearance)) return true;
   if (leather || belt || band) {
     const anchor = leather ? "leather" : belt ? "belt" : "headband";
-    if (starterPairFit(appearance)) return true;
     const pieces = starterAccessories(layers, anchor);
     const [first, second] = pieces;
     // A fitted headpiece and a waist or tail piece occupy separate regions.
@@ -3749,7 +3760,7 @@ const fitsStarterSeparates = (appearance: SpriteAppearance) => {
       )
         return true;
       if (anchor === "belt") {
-        // The longer locks swing through the female waist pouch on a hit.
+        // The long locks need the paired drape when worn with the female belt.
         if (body === "female" && first.profile === longFoxEars) return false;
         if (beltCuts.has(first.profile) || hasFittedFringe(first.profile)) return true;
       }
@@ -5649,7 +5660,10 @@ const fittedGarments = (recipe: SpriteAppearance, reference: Lookup) => {
         !(
           separates &&
           result.has("boots") &&
-          (profile === "skirt" || profile === "legarmour" || profile === foxTailSkirt)
+          (profile === "skirt" ||
+            profile === "legarmour" ||
+            profile === foxTailSkirt ||
+            (isFittedFoxTail(profile) && starterPairFit(appearance) === "tailBoots"))
         ) &&
         profile !== "necklace",
     )

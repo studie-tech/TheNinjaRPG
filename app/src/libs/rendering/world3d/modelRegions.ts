@@ -139,20 +139,24 @@ export const maskCharacterRegions = (
 
 const inTrouserPouch = (x: number, y: number) => x > 0.01 && y >= 0.68 && y <= 0.82;
 
+const pocketParts = (geometry: BufferGeometry) =>
+  connectedPartsInside(
+    geometry,
+    (x, y, z) => inTrouserPouch(x, y) && x > 0.1 && z > 0.029,
+  );
+
 /** Bind the lid, stitching and clasp to the same thigh. Pelvis influence
  * pulls the upper seam away from the leather when the knee rises. */
 export const pinTrouserPouch = (
   geometry: BufferGeometry,
   bones: readonly { name: string }[],
+  low = false,
 ) => {
   const thigh = bones.findIndex((bone) => bone.name === "leg1");
   if (thigh < 0) return;
   // The straps wrap around the leg. Only the raised pocket has two open
   // ends, bounded by the bevels at 69 and 81.25 cm in the source rig.
-  const pouch = connectedPartsInside(
-    geometry,
-    (x, y, z) => inTrouserPouch(x, y) && x > 0.1 && z > 0.029,
-  );
+  const pouch = pocketParts(geometry);
   if (!pouch || !geometry.index) return;
   const joints = geometry.getAttribute("skinIndex"),
     weights = geometry.getAttribute("skinWeight"),
@@ -169,7 +173,12 @@ export const pinTrouserPouch = (
       const x = p.getX(i) - 0.165;
       const y = p.getY(i);
       const z = p.getZ(i) - 0.075;
-      p.setXYZ(i, 0.145 + x * 0.84, 0.738 + (y - 0.75) * 0.87, 0.087 + z);
+      p.setXYZ(
+        i,
+        0.145 + x * 0.84,
+        (low ? 0.716 : 0.738) + (y - 0.75) * 0.87,
+        (low ? 0.08 : 0.087) + z,
+      );
       const rim = y < 0.69 ? bottom : y > 0.8125 ? top : undefined;
       // The texture seam duplicates the first point on each convex rim.
       if (rim) rim.set(Math.atan2(z, x), i);
@@ -498,11 +507,19 @@ export const fitCharacterSeparates = (
   }
   // The calf folds against the back of the knee during a fall. Shorten
   // the shaft above the ankle without moving the foot or changing its rig.
-  if (tuckCuffs === "shaft") {
+  if (tuckCuffs === "shaft" || tuckCuffs === "fittedShaft") {
+    const fitted = tuckCuffs === "fittedShaft";
     const position = geometry.getAttribute("position");
     for (let i = 0; i < position.count; i++) {
       const y = position.getY(i);
-      if (y > 0.18) position.setY(i, y - 0.44 * (y - 0.18));
+      if (y > 0.18) position.setY(i, y - (fitted ? 0.58 : 0.44) * (y - 0.18));
+      if (fitted) {
+        const z = position.getZ(i);
+        position.setZ(
+          i,
+          z - 0.24 * Math.min(0, z) * Math.max(0, Math.min(1, (y - 0.105) / 0.07)),
+        );
+      }
     }
     geometry.computeVertexNormals();
     return;
@@ -561,13 +578,22 @@ export const fitCharacterSeparates = (
   }
   // The pleats, tail and legs share a mesh. Select complete components so
   // lifting the back hem never pulls a knee or splits the tail at the hip.
-  if (gatherWaist === "tailSkirt" || gatherWaist === "tailWaist") {
-    const waistOnly = gatherWaist === "tailWaist";
+  if (
+    gatherWaist === "tailSkirt" ||
+    gatherWaist === "tailWaist" ||
+    gatherWaist === "tailPants" ||
+    gatherWaist === "tailBoots"
+  ) {
+    const tailored = gatherWaist === "tailPants";
+    const boots = gatherWaist === "tailBoots";
+    const waistOnly = gatherWaist === "tailWaist" || tailored;
+    const pocket = tailored ? pocketParts(geometry) : undefined;
     const position = geometry.getAttribute("position");
     const tail = connectedPartsInside(geometry, (_, __, z) => z < 0);
-    const fabric = waistOnly
-      ? undefined
-      : connectedPartsInside(geometry, (_, y) => y > 0.6 && y < 0.96);
+    const fabric =
+      waistOnly || boots
+        ? undefined
+        : connectedPartsInside(geometry, (_, y) => y > 0.6 && y < 0.96);
     for (let i = 0; i < position.count; i++) {
       const x = position.getX(i),
         y = position.getY(i),
@@ -576,25 +602,47 @@ export const fitCharacterSeparates = (
         // Anchor below the belt and curve away from the boot as the leg folds.
         const root = Math.max(0, Math.min(1, (z + 0.32) / 0.15));
         const arc = Math.max(0, Math.min(1, (-z - 0.12) / 0.16));
-        const lift = waistOnly ? arc * 0.5 : arc;
-        position.setXYZ(i, x, y - 0.075 * root + 0.12 * lift, z - 0.05 * lift);
+        const lift = waistOnly ? arc * 0.5 : boots ? arc * 1.5 : arc;
+        position.setXYZ(
+          i,
+          boots ? x * 0.74 : x,
+          y - (boots ? 0 : 0.075) * root + 0.12 * lift,
+          z - 0.05 * lift,
+        );
       } else if (waistOnly) {
+        // Keep the clasp and flap rigid while the upper straps follow the waistband.
+        if (pocket?.[i]) continue;
         // Draw the top of the pleats under the waistband, leaving the
         // free hem and the calves at their full length.
         const taper = 1 - 0.235 * Math.max(0, Math.min(1, (y - 0.755) / 0.1));
         const front =
           Math.max(0, Math.min(1, z / 0.08)) *
           Math.max(0, Math.min(1, (y - 0.7) / 0.12));
-        position.setXYZ(i, x * taper, y - 0.032 * front, z * taper - 0.019 * front);
+        position.setXYZ(
+          i,
+          x * taper,
+          y - (tailored ? 0.04 : 0.032) * front,
+          z * taper - (tailored ? 0.035 : 0.019) * front,
+        );
       } else if (y < 0.52) {
         // Extend the calf into the shorter boot shaft.
         const cuff = Math.min(1, (0.52 - y) / 0.16);
         const center = Math.sign(x) * 0.12;
         position.setXYZ(
           i,
-          center + (x - center) * (1 - 0.2 * cuff),
+          center + (x - center) * (1 - (boots ? 0.36 : 0.2) * cuff),
           y - 0.091 * cuff,
-          z * (1 - 0.2 * cuff),
+          z * (1 - (boots ? (z < 0 ? 0.39 : 0.28) : 0.2) * cuff),
+        );
+      } else if (boots && z < 0) {
+        // Lift the rear fold over the heel without pulling the front pleats.
+        const rise = Math.max(0, Math.min(1, (y - 0.48) / 0.12));
+        const rear = Math.max(0, Math.min(1, (-z - 0.01) / 0.11));
+        position.setXYZ(
+          i,
+          x,
+          y + rise * rear * Math.max(0, 0.92 - y) * 0.52,
+          z + rise * rear * 0.057 - 0.41 * Math.min(0, z + 0.11),
         );
       } else if (fabric?.[i]) {
         const taper = Math.max(0, Math.min(1, (y - 0.81) / 0.1));
@@ -612,17 +660,26 @@ export const fitCharacterSeparates = (
   }
   // Keep the jacket seam fixed and lift the flared panels clear of the
   // boots and wrists as the knees fold during a fall.
-  if (gatherWaist === "short" || gatherWaist === "shortBelted") {
+  if (
+    gatherWaist === "short" ||
+    gatherWaist === "shortBelted" ||
+    gatherWaist === "bootSkirt"
+  ) {
     const position = geometry.getAttribute("position");
     for (let i = 0; i < position.count; i++) {
       const x = position.getX(i),
         y = position.getY(i),
         z = position.getZ(i);
       const flare = Math.max(0, Math.min(1, (0.915 - y) / 0.11));
-      position.setXYZ(i, x * (1 - 0.09 * flare), y + 0.38 * Math.max(0, 0.92 - y), z);
+      position.setXYZ(
+        i,
+        x * (1 - 0.09 * flare),
+        y + 0.38 * Math.max(0, 0.92 - y),
+        gatherWaist === "bootSkirt" ? z - 0.74 * Math.min(0, z + 0.125) : z,
+      );
     }
     geometry.computeVertexNormals();
-    if (gatherWaist === "short") return;
+    if (gatherWaist !== "shortBelted") return;
   }
   if (gatherWaist) {
     const skirt = gatherWaist === "skirt" || gatherWaist === "shortBelted";
@@ -723,10 +780,10 @@ export const fitCharacterSeparates = (
       sleeveFit &&
       y >= 0.866 &&
       y < 1.03 &&
-      Math.abs(x) >= (sleeveFit === "female" ? 0.18 : 0.2)
+      Math.abs(x) >= (sleeveFit !== "male" ? 0.18 : 0.2)
     ) {
       const centreX =
-        Math.sign(x) * ((sleeveFit === "female" ? 0.236 : 0.255) - 0.14 * (y - 0.94));
+        Math.sign(x) * ((sleeveFit !== "male" ? 0.236 : 0.255) - 0.14 * (y - 0.94));
       const centreZ = 0.014 - 0.135 * (y - 0.94);
       const scale = 1 - 0.21 * Math.min(1, (1.03 - y) / 0.05);
       position.setXYZ(
@@ -736,6 +793,8 @@ export const fitCharacterSeparates = (
         centreZ + (z - centreZ) * scale,
       );
     }
+    if (sleeveFit === "rolled" && y < 1.005 && Math.abs(x) >= 0.18)
+      position.setY(i, y + 0.028 * Math.min(1, (1.005 - y) / 0.075));
     // Above the gem the two pins follow the slope of the leather chest panel.
     if (pinToLeather && y > 1.325) {
       const slope = 0.92;

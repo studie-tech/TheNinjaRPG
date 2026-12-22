@@ -45,6 +45,7 @@ import {
   liftHoodEdge,
   lowerCharacterCollar,
   rollCloakRim,
+  settleLongLocks,
   tuckCharacterHair,
 } from "@/libs/rendering/world3d/characterJawContour";
 import { shieldTilt } from "@/libs/rendering/world3d/characterShield";
@@ -278,6 +279,8 @@ export const createCharacterModel = (
             piece.scarfHair,
             piece.raisedNape,
           );
+        if (piece.shoulderFit === "longLocks")
+          settleLongLocks(geometry, skeleton.bones);
         if (hair && piece.hairDrop) {
           weightDrape(geometry, hair, piece.hairDrop);
           skinJoints.add(hair.ends);
@@ -317,7 +320,8 @@ export const createCharacterModel = (
           geometry.translate(0, piece.crownOnScalp ? 0.022 : 0.046, 0);
         if (piece.hoodFold) foldCharacterHood(geometry, piece.hoodFold);
         if (piece.rolledRim) rollCloakRim(geometry);
-        if (piece.hoodOverJewelry) liftHoodEdge(geometry);
+        if (piece.hoodOverJewelry)
+          liftHoodEdge(geometry, piece.hoodOverJewelry === "folded");
         if (piece.plateJewelry === "clasp") {
           // The tucked fold moves entirely with the chest. Letting the head
           // pull on the clasp buries the pendant as the character turns.
@@ -351,7 +355,7 @@ export const createCharacterModel = (
         )
           maskCharacterRegions(geometry, piece, skeleton.bones);
         if (piece.thighPouch && !piece.hidePouch)
-          pinTrouserPouch(geometry, skeleton.bones);
+          pinTrouserPouch(geometry, skeleton.bones, piece.thighPouch === "low");
         if (piece.colors) colorCharacterGeometry(geometry, piece.colors);
         if (fitted) discardCharacterLabels(geometry);
         if (
@@ -616,16 +620,16 @@ export type CharacterModelPiece = {
   beardContour?: "swept" | "raised" | "strap" | "hood";
   jawContour?: string;
   rolledRim?: boolean;
-  hoodOverJewelry?: boolean;
+  hoodOverJewelry?: boolean | "folded";
   hiddenBeads?: number | "scarf";
   hideHands?: boolean;
-  thighPouch?: boolean;
+  thighPouch?: boolean | "low";
   hidePouch?: "pants" | "belt";
   hideBuckle?: boolean;
   beadsOverPendant?: boolean;
   plateJewelry?: "chain" | "strand" | "clasp";
   coverForearms?: boolean;
-  sleeveFit?: "male" | "female";
+  sleeveFit?: "male" | "female" | "rolled";
   ceremonialSleeves?: "male" | "female";
   braceletSleeve?: "male" | "female";
   jacketCuff?: {
@@ -647,7 +651,7 @@ export type CharacterModelPiece = {
     | "scarf";
   tuckJacket?: boolean | "sash";
   tuckWaist?: boolean;
-  tuckCuffs?: boolean | "shaft";
+  tuckCuffs?: boolean | "shaft" | "fittedShaft";
   accessoryFit?: "handGem" | "gem" | "sash" | "beads";
   gatherWaist?:
     | "shortRobe"
@@ -656,6 +660,9 @@ export type CharacterModelPiece = {
     | "short"
     | "skirt"
     | "low"
+    | "bootSkirt"
+    | "tailBoots"
+    | "tailPants"
     | "tailWaist"
     | "tailSkirt"
     | "shortBelted"
@@ -673,7 +680,7 @@ export type CharacterModelPiece = {
   crownFit?: CharacterHairFit;
   scarfHair?: "field" | "low" | "short" | "long" | "brim";
   raisedNape?: "standard" | "braided" | "high" | "gathered";
-  shoulderFit?: "shaggy" | "braids" | "singleBraid" | "jacket";
+  shoulderFit?: "longLocks" | "shaggy" | "braids" | "singleBraid" | "jacket";
   sweepHair?: boolean;
   collarTuck?: boolean;
   hairDrop?: HairDrop;
