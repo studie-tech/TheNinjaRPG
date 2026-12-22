@@ -1278,6 +1278,10 @@ it.each([
     "https://ui0arpl8sm.ufs.sh/f/ai-sprite-20261018-x8WbnaeJe4fkH-vCi4itG-main-e58bfa93e1e4.webp",
   ],
   [
+    "cooper",
+    "https://ui0arpl8sm.ufs.sh/f/ai-sprite-20261019-v3-bkncKN-sTAXeXbcdbaqG_-main-fc89ab2aee37.webp",
+  ],
+  [
     "scarf",
     "https://ui0arpl8sm.ufs.sh/f/ai-sprite-20261019-v3-Tpmvt0DPZnIoGM7LFNruG-main-fcbea1b32546.webp",
   ],
@@ -1304,6 +1308,8 @@ it.each([
       "whip",
       "axe",
       "dagger",
+      "fan",
+      "sickle",
     ]) {
       const player = wield(weapon);
       const start = { ...player, spriteAction: undefined };
@@ -1318,8 +1324,8 @@ it.each([
         frame(repeat, reply),
       ]);
       if (
-        (stance !== "scarf" && (weapon === "axe" || weapon === "dagger")) ||
-        (weapon === "whip" && stance === "barefoot")
+        (stance === "cooper" && ["axe", "dagger", "sickle"].includes(weapon)) ||
+        (weapon === "whip" && (stance === "barefoot" || stance === "cooper"))
       ) {
         expect(draw?.bladeTargets?.get(enemy.userId)).not.toBe("fitted");
         expect(replay.get(player.userId)?.bladeTargets?.get(enemy.userId)).not.toBe(
@@ -1353,6 +1359,13 @@ it.each([
       );
       expect(replay.get(player.userId)?.bladeTargets).toEqual(draw.bladeTargets);
       expect(replay.get(enemy.userId)?.cues.has("punch")).toBe(true);
+      const reversed = replayFighterActions([
+        frame(start, enemy),
+        frame(start, reply),
+        frame(player, reply),
+      ]);
+      expect(reversed.get(player.userId)?.bladeTargets).toEqual(draw.bladeTargets);
+      expect(reversed.get(enemy.userId)?.cues.has("punch")).toBe(true);
       const swapped = {
         ...enemy,
         spriteAppearance: {
