@@ -708,12 +708,14 @@ const inspectCharacterModelSurfaces = async (
 ) => {
   const [
     { createModelLoader },
+    { packCharacterPartLabels },
     { Mesh, SkinnedMesh, MeshStandardMaterial },
     { readCharacterClothSettings },
     { readCharacterClothMotions },
     { readCharacterGroundContact },
   ] = await Promise.all([
     import("@/libs/rendering/world3d/modelMedia"),
+    import("@/libs/rendering/world3d/modelGeometry"),
     import("three"),
     import("@/libs/rendering/world3d/characterCloth"),
     import("@/libs/rendering/world3d/characterClothMotions"),
@@ -775,12 +777,11 @@ const inspectCharacterModelSurfaces = async (
         ? node.material
         : [node.material])
         shaded.add(source);
+      packCharacterPartLabels(node.geometry);
       const position = node.geometry.getAttribute("position"),
         channel = node.geometry.getAttribute("_dye_channel"),
-        region =
-          node.geometry.getAttribute("_dye_region") ??
-          node.geometry.getAttribute("_body_region");
-      const natural = node.geometry.getAttribute("_body_region");
+        region = node.geometry.getAttribute("_dye_region"),
+        natural = node.geometry.getAttribute("_body_region");
       const weights = ["skinWeight", "weights_1"].flatMap((name) => {
         const attribute = node.geometry.getAttribute(name);
         return attribute ? [attribute] : [];
@@ -795,10 +796,6 @@ const inspectCharacterModelSurfaces = async (
           (flameHeights.itemSize !== 1 || flameHeights.count !== position.count))
       )
         throw new Error("Flame emitters must label each model vertex.");
-      if (natural && (natural.itemSize !== 1 || natural.count !== position.count))
-        throw new Error("Body coverage must label each model vertex.");
-      if (region && (region.itemSize !== 1 || region.count !== position.count))
-        throw new Error("Cloth regions must label each model vertex.");
       for (let i = 0; i < position.count; i++) {
         // Invalid influences can pass glTF decoding but fail when fitted shadow bounds are built.
         for (const attribute of weights)
@@ -816,17 +813,10 @@ const inspectCharacterModelSurfaces = async (
           ![position.getX(i), position.getY(i), position.getZ(i)].every(Number.isFinite)
         )
           throw new Error("Model positions must be finite.");
-        const covered = natural?.getX(i) ?? 0;
-        if (!Number.isInteger(covered) || covered < 0 || covered > 7)
-          throw new Error("The model has an invalid body coverage label.");
-        coverage.add(covered);
+        coverage.add(natural?.getX(i) ?? 0);
         const code = channel?.getX(i) ?? 0;
-        if (!Number.isInteger(code) || code < 0 || code > characterMaterials.length)
-          throw new Error("The model has an invalid dye channel.");
         if (code) materials.add(code);
         const zone = region?.getX(i) ?? 0;
-        if (!Number.isInteger(zone) || zone < 0 || zone > 7)
-          throw new Error("The model has an invalid cloth region.");
         if (code === 1 && zone) regions.add(zone);
       }
     });

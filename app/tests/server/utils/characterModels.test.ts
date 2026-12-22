@@ -31,6 +31,10 @@ const zonedModel = (
   coverage = 0,
   emitters?: { origins: number[]; heights: number[] },
   skin?: {
+    surface?: number;
+    channelType?: "VEC3" | "SCALAR";
+    channelCount?: number;
+    floor?: number;
     primary?: number[];
     additional?: number[];
     omitAdditionalJoints?: boolean;
@@ -54,9 +58,18 @@ const zonedModel = (
           ["WEIGHTS_1", "VEC4", new Float32Array(skin.additional)],
         ] as const)
       : []),
-    ["_SURFACE", "SCALAR", new Float32Array(3).fill(4)],
+    ["_SURFACE", "SCALAR", new Float32Array(3).fill(skin?.surface ?? 4)],
     ["_BODY_REGION", "SCALAR", new Float32Array(3).fill(coverage)],
-    ["_DYE_CHANNEL", "SCALAR", new Float32Array(3).fill(1)],
+    [
+      "_DYE_CHANNEL",
+      skin?.channelType ?? "SCALAR",
+      new Float32Array(
+        (skin?.channelCount ?? 3) * (skin?.channelType === "VEC3" ? 3 : 1),
+      ).fill(1),
+    ],
+    ...(skin?.floor !== undefined
+      ? ([["_CLOTH_FLOOR", "SCALAR", new Float32Array(3).fill(skin.floor)]] as const)
+      : []),
     ["_DYE_SHADE", "SCALAR", new Float32Array(3).fill(1)],
     ["_DYE_REGION", "SCALAR", new Float32Array(zones)],
     ...(emitters
@@ -594,6 +607,22 @@ it("imports garment dye regions without treating their fabric as natural body co
     male: { materials: ["cloth"], regions: [2] },
     female: { materials: ["cloth"], regions: [2] },
   });
+});
+
+it("rejects invalid surface, dye channel and floor attributes before publication", async () => {
+  const validate = (attributes: Parameters<typeof zonedModel>[4]) =>
+    validateGeometry(
+      "native-labels",
+      zonedModel([1, 1, 1], "root", 0, undefined, attributes),
+    );
+  await expect(validate({ surface: 9 })).rejects.toThrow("bounded integer codes");
+  await expect(validate({ channelType: "VEC3" })).rejects.toThrow(
+    "label each model vertex",
+  );
+  await expect(validate({ channelCount: 4 })).rejects.toThrow(
+    "label each model vertex",
+  );
+  await expect(validate({ floor: 0.1 })).rejects.toThrow("bounded local clearances");
 });
 
 it("rejects incomplete or invalid garment dye labels before publication", async () => {
