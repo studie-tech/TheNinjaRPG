@@ -448,6 +448,7 @@ import {
   ItemValidator,
   NonCombatConsumeRewardTag,
   NonCombatQuestTag,
+  UnlockRecipeTag,
   type ZodAllTags,
 } from "@/validators/combat";
 import { publicChangeNoteSchema } from "@/validators/contentChange";
@@ -958,13 +959,7 @@ export const itemRouter = createTRPCRouter({
     .output(baseServerResponse)
     .mutation(async ({ ctx, input }) => {
       setEmptyStringsToNulls(input.data, item);
-      const recipeIds = [
-        ...new Set(
-          input.data.effects.flatMap((e) =>
-            e.type === "unlockrecipe" ? e.itemIds : [],
-          ),
-        ),
-      ];
+      const recipeIds = recipeItemIds(input.data.effects);
       // Query
       const [
         user,
@@ -2772,22 +2767,19 @@ export const itemRouter = createTRPCRouter({
         if (slotError) return errorResponse(slotError);
       }
 
-      const recipeEffects = useritem.item.effects.filter(
-        (e) => e.type === "unlockrecipe",
-      );
+      // The editor defaults missing selections to [], but stored grants require IDs.
       if (
-        recipeEffects.length &&
-        (!receiptId ||
-          !isGrantConsumable ||
-          recipeEffects.some(
-            (e) =>
-              !Array.isArray(e.itemIds) ||
-              !e.itemIds.length ||
-              e.itemIds.some((id) => typeof id !== "string" || !id),
-          ))
+        useritem.item.effects.some(
+          (effect) =>
+            effect.type === "unlockrecipe" &&
+            (!receiptId ||
+              !isGrantConsumable ||
+              !UnlockRecipeTag.shape.itemIds.unwrap().safeParse(effect.itemIds)
+                .success),
+        )
       )
         return errorResponse("Invalid recipe item or missing request ID");
-      const recipeIds = [...new Set(recipeEffects.flatMap((e) => e.itemIds))];
+      const recipeIds = recipeItemIds(useritem.item.effects);
       const [targets, known] = recipeIds.length
         ? await Promise.all([
             recipeTargets(ctx.drizzle, recipeIds),
@@ -3195,7 +3187,7 @@ export const itemRouter = createTRPCRouter({
           {
             success: true as const,
             message: missingRecipes.length
-              ? "Learned recipes: " + missingRecipes.map((row) => row.name).join(", ")
+              ? `Learned recipes: ${missingRecipes.map((row) => row.name).join(", ")}`
               : grantedQuest
                 ? `Quest started: ${grantedQuest.name}`
                 : `You used ${useritem.item.name}`,
@@ -4470,6 +4462,13 @@ const preserveEffectReputation = (
     }
   });
 };
+
+/** Count each recipe once even when several effects teach the same item. */
+const recipeItemIds = (effects: Item["effects"]) => [
+  ...new Set(
+    effects.flatMap((effect) => (effect.type === "unlockrecipe" ? effect.itemIds : [])),
+  ),
+];
 
 /** Pet rewards address authored species, while each delivery creates a new owned individual. */
 const rewardPetSpeciesIds = (effects: Item["effects"]) =>

@@ -38,17 +38,8 @@ const misconfigured = {
 describe("self-consumable item rules", () => {
   it("excludes recipe unlocks from jutsu, passive skills and AI conditions", () => {
     const effects = [UnlockRecipeTag.parse({ itemIds: ["sword"] })];
-    const skill = {
-      name: "Smith",
-      image: "",
-      description: "Smith",
-      requiredSkillIds: [],
-      costSkillPoints: 1,
-      tier: 1,
-      effects,
-    };
     expect(JutsuValidator.safeParse(makeJutsu({ effects })).success).toBe(false);
-    expect(SkillTreeValidator.safeParse(skill).success).toBe(false);
+    expect(SkillTreeValidator.shape.effects.safeParse(effects).success).toBe(false);
     expect(AvailableEffectTypes).not.toContain("unlockrecipe");
   });
   it("requires selected recipes and a single-use non-battle consumable", () => {

@@ -73,7 +73,7 @@ describeWithDatabase("crafting recipe ownership", () => {
         preventBattleUsage: true,
         target: "SELF",
         method: "SINGLE",
-        effects: [UnlockRecipeTag.parse({ itemIds: ids })],
+        effects: [UnlockRecipeTag.parse({ itemIds: [...ids, "bow"] })],
       },
     ]);
     await db
@@ -135,6 +135,15 @@ describeWithDatabase("crafting recipe ownership", () => {
     expect((await consume("duplicate-recipes")).success).toBe(false);
     expect(await jobs.getRecipeBook()).toHaveLength(3);
     expect(await db.query.userItem.findFirst()).toMatchObject({ quantity: 4 });
+  });
+  it("keeps a scroll whose stored effect lacks recipe IDs", async () => {
+    const db = await getTestDatabase();
+    await db
+      .update(item)
+      .set({ effects: sql`JSON_REMOVE(${item.effects}, '$[0].itemIds')` })
+      .where(eq(item.id, "scroll"));
+    expect((await consume("missing-recipes")).success).toBe(false);
+    expect(await db.query.userItem.findFirst()).toMatchObject({ quantity: 5 });
   });
   it("keeps evolutions and crafts without materials out of the player's book", async () => {
     const db = await getTestDatabase();
