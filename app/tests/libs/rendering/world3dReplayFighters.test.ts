@@ -34,6 +34,7 @@ import {
   foxTailPants,
   foxTailShorts,
   foxTailSkirt,
+  longFoxEars,
 } from "@/libs/rendering/world3d/foxEquipment";
 import { sampleGuardSpacing } from "@/libs/rendering/world3d/guardSpacing";
 import type { SpriteAction, SpriteAppearance } from "@/validators/characterSprites";
@@ -6218,6 +6219,54 @@ it.each([
   const replay = replayFighterActions([opening, frame(striker, target)]);
   expect(replay.get(striker.userId)?.bladeTargets?.get(target.userId)).toEqual(cut);
 });
+
+it.each(["fan", "dagger"] as const)(
+  "keeps the %s equipped with a high guard in live combat and replay",
+  (blade) => {
+    const strike = bladeDuel().wield(blade);
+    const target = { ...rockGolem(), avatar: lowBladeTargets["seal-charge"] };
+    const kit: SpriteAppearance =
+      blade === "dagger"
+        ? {
+            version: 1,
+            body: "female",
+            layers: [
+              { slot: "body", profile: "body", color: "light" },
+              { slot: "shirt", profile: "shirt", color: "black" },
+              { slot: "legs", profile: "pants", color: "black" },
+              { slot: "feet", profile: "sandals", color: "black" },
+              { slot: "head", profile: "head-soft", color: "light", eyes: "blue" },
+              { slot: "hair", profile: "hair-ponytail", color: "yellow" },
+              { slot: "HAND_1", profile: "dagger", color: "black" },
+              { slot: "HAND_2", profile: "bow", color: "black", mirror: true },
+              { slot: "HEAD", profile: longFoxEars, color: "black" },
+              { slot: "ITEM_2", profile: "mask", color: "black" },
+              { slot: "ITEM_4", profile: "scarf", color: "black" },
+              { slot: "KEYSTONE", profile: "piercing", color: "blue" },
+              { slot: "LEGS", profile: foxTailPants, color: "black" },
+              { slot: "THROWN", profile: "weapon-c8b41947d7", color: "gold" },
+              { slot: "WAIST", profile: "belt", color: "purple" },
+            ],
+          }
+        : {
+            ...strike.spriteAppearance!,
+            body: "female",
+            layers: [
+              ...strike.spriteAppearance!.layers,
+              { slot: "HAND_2", profile: "katana", mirror: true, color: "gray" },
+              { slot: "HEAD", profile: "helmet-horned", color: "black" },
+            ],
+          };
+    const user = { ...strike, spriteAppearance: kit };
+    const opening = frame({ ...user, spriteAction: undefined }, target);
+    const plan = liveCreatureBladePlan(user, opening.usersState);
+    expect(plan?.downward).toBe(true);
+    expect(
+      replayFighterActions([opening, frame(user, target)]).get(user.userId)
+        ?.bladeTargets,
+    ).toEqual(plan?.bladeTargets);
+  },
+);
 
 it("keeps the bow strapped through a descending hook strike and its replay", () => {
   const target = { ...rockGolem(), avatar: lowBladeTargets["meadow-rabbit"] };

@@ -1324,10 +1324,20 @@ const clearsDownwardCut = ({ body, layers }: SpriteAppearance, blade: PrimaryBla
     body === "female" &&
     blade === "katana" &&
     layers.some(({ slot, profile }) => slot === "HAND_2" && profile === "trident");
+  const tailBow =
+    body === "female" &&
+    blade === "dagger" &&
+    layers.some(({ profile }) => profile === foxTailPants) &&
+    layers.some(({ slot, profile }) => slot === "HAND_2" && profile === "bow");
   const highGuard =
     body === "female" &&
     horned &&
     (blade === "katana" ||
+      (head === "helmet-horned" &&
+        blade === "fan" &&
+        layers.some(
+          ({ slot, profile }) => slot === "HAND_2" && profile === "katana",
+        )) ||
       (head === "hood-horned" &&
         (blade === "sword" ||
           blade === "fan" ||
@@ -1390,6 +1400,7 @@ const clearsDownwardCut = ({ body, layers }: SpriteAppearance, blade: PrimaryBla
   if (body === "male" || highGuard || foldedTail || fork) return true;
   // Only the back strap keeps a spare bow above the leading thigh.
   const backBow =
+    tailBow ||
     blade === "hachiwara" ||
     blade === "katana" ||
     blade === "sword" ||
