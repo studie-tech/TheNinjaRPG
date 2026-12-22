@@ -6183,6 +6183,34 @@ const lowBladeTargets = {
     "https://ui0arpl8sm.ufs.sh/f/ai-sprite-20261018-T4iLiYblNMxBHmyCfVp3K-main-9a0021fec3b2.webp",
 };
 
+it.each([
+  ["fan", "katana"],
+  ["katana", "katana"],
+  ["katana", "trident"],
+] as const)("keeps the %s guard with a spare %s through a low cut", (blade, spare) => {
+  const slash = bladeDuel().wield(blade);
+  const target = { ...rockGolem(), avatar: lowBladeTargets["seal-charge"] };
+  const kit: SpriteAppearance = {
+    ...slash.spriteAppearance!,
+    body: "female",
+    layers: [
+      ...slash.spriteAppearance!.layers,
+      { slot: "HAND_2", profile: spare, color: "gray", mirror: true },
+      spare === "trident"
+        ? { slot: "THROWN", profile: "dagger", color: "black" }
+        : { slot: "LEGS", profile: foxTailSkirt, color: "black" },
+    ],
+  };
+  const striker = { ...slash, spriteAppearance: kit };
+  const ready = { ...striker, spriteAction: undefined };
+  const opening = frame(ready, target);
+  const live = liveCreatureBladePlan(ready, opening.usersState);
+  const cut = live?.bladeTargets?.get(target.userId);
+  expect(cut).toMatchObject({ downward: true });
+  const replay = replayFighterActions([opening, frame(striker, target)]);
+  expect(replay.get(striker.userId)?.bladeTargets?.get(target.userId)).toEqual(cut);
+});
+
 it("keeps the bow strapped through a descending hook strike and its replay", () => {
   const target = { ...rockGolem(), avatar: lowBladeTargets["meadow-rabbit"] };
   const attack = bladeDuel().wield("hachiwara");
