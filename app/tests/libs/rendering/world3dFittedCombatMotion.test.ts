@@ -1741,6 +1741,24 @@ it("reserves both hands for a matched draw and keeps the quiver clear", () => {
     true,
   );
   expect(canShootBow({ ...dress(primary), body: "male" })).toBe(true);
+  const kunai = { slot: "THROWN", profile: "weapon-c8b41947d7", color: "gray" };
+  for (const profile of ["sword", "axe", "dagger"]) {
+    const spare = { ...secondary, profile };
+    const pair = { ...dress(primary, spare), body: "male" as const };
+    expect(canShootBow(pair)).toBe(true);
+    expect(canShootBow(dress(primary, spare))).toBe(profile === "dagger");
+    expect(canShootBow({ ...pair, layers: [...pair.layers, kunai] })).toBe(false);
+    expect(
+      canShootBow({
+        ...pair,
+        layers: [primary, { ...spare, mirror: false }, ...wearer.layers],
+      }),
+    ).toBe(false);
+    expect(canShootBow({ ...pair, layers: [...pair.layers, spare] })).toBe(false);
+  }
+  expect(canShootBow(dress(secondary, { ...secondary, profile: "dagger" }))).toBe(
+    false,
+  );
   const archer = {
     ...dress(secondary, { ...primary, profile: "armarmour" }),
     body: "male" as const,

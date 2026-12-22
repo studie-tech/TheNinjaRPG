@@ -3,6 +3,7 @@ import {
   Matrix4,
   MeshBasicMaterial,
   MeshStandardMaterial,
+  Quaternion,
   SkinnedMesh,
   SRGBColorSpace,
   Vector3,
@@ -1224,6 +1225,25 @@ const loadFittedLook = async (
             },
           ),
         );
+        // Swing the spare around its shoulder pin to clear the quiver
+        // and departing nock. The sheath restores its mount before each pose.
+        if (
+          body === "male" &&
+          socketItem.socket === "LeftStow" &&
+          socketItem.profile === "sword" &&
+          other === "bow"
+        ) {
+          const pin = new Vector3(0.022, 0, 0);
+          const turn = new Quaternion().setFromAxisAngle(
+            new Vector3(0, 0, 1),
+            Math.PI / 10,
+          );
+          item.animate = (_, motion) => {
+            if (motion !== "shoot") return;
+            item.mesh.position.sub(pin).applyQuaternion(turn).add(pin);
+            item.mesh.quaternion.premultiply(turn);
+          };
+        }
         // Pull the coil in as the punching shoulder extends so its strap
         // follows the back through the weight transfer.
         if (

@@ -3971,6 +3971,40 @@ it("keeps a bow sheathed for a jab only while its wearer uses fitted motions", (
   }
 });
 
+it("keeps the spare strapped between a jab and a shot in both orders", () => {
+  const { guard, wield } = bladeDuel();
+  const target = { ...wield("sword"), spriteAction: undefined };
+  const base = guard.spriteAppearance!;
+  const bow = { slot: "HAND_1", profile: "bow", color: "brown" };
+  for (const profile of ["sword", "axe", "dagger"]) {
+    const spare = { slot: "HAND_2", profile, mirror: true, color: "gray" };
+    const wearer = {
+      ...guard,
+      spriteAppearance: {
+        ...base,
+        body: "male" as const,
+        layers: [...base.layers, bow, spare],
+      },
+    };
+    const jab = { ...wearer, spriteAction: { ...cue("punch"), longitude: 0 } };
+    const shot = { ...wearer, spriteAction: { ...cue("shoot"), longitude: 0 } };
+    const plan = liveFighterActions(wearer, [target, wearer])!;
+    const draw = liveGripChange(shot, plan, [target, shot])!;
+    expect(draw.cues.has("shoot")).toBe(true);
+    expect(liveGripChange(jab, draw, [target, jab])?.cues.has("punch")).toBe(true);
+    for (const order of [
+      [jab, shot],
+      [shot, jab],
+    ]) {
+      const replay = replayFighterActions(
+        order.map((actor) => frame(target, actor)),
+      ).get(guard.userId)!;
+      expect(replayGrip(replay, shot, 0).cues.has("shoot")).toBe(true);
+      expect(replayGrip(replay, jab, 0).cues.has("punch")).toBe(true);
+    }
+  }
+});
+
 it("keeps back mounts when casting alone and supports a follow-up slash in replay", () => {
   const { guard, wield } = bladeDuel();
   for (const profile of ["axe", "whip", "fan", "paired-daggers", "sickle"]) {
