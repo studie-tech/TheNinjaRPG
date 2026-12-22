@@ -46,7 +46,6 @@ export const CharacterDesignBrowser = ({
     .filter((design) => {
       const config = design.characterConfig;
       if (
-        !config ||
         !["equipment", "headgear", "accessory"].includes(config.category) ||
         (design.hidden && selected !== design.id) ||
         (isHand && !fitsItemHand(design.id))
@@ -169,7 +168,7 @@ export const CharacterDesignBrowser = ({
                       />
                     )}
                     <CharacterThumbnail
-                      config={design.characterConfig!}
+                      config={design.characterConfig}
                       body={body}
                       label={`${design.name}, ${body}`}
                       className="h-20 w-full"
@@ -179,7 +178,7 @@ export const CharacterDesignBrowser = ({
                       {design.hidden ? " (hidden)" : ""}
                     </span>
                     <span className="text-muted-foreground text-xs">
-                      {characterDesignColors(design.characterConfig!).length} colours
+                      {characterDesignColors(design.characterConfig).length} colours
                     </span>
                   </button>
                 ))}
