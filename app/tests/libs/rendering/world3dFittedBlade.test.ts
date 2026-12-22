@@ -1241,6 +1241,12 @@ it("releases carried gear flat on the floor, then rewinds to the strapped pose",
     const rest = mesh.position.clone();
     const turn = mesh.quaternion.clone();
     const frame = new Group();
+    if (weapon === "bow" && body === "female") {
+      sample(0.275, frame.matrixWorld, 0);
+      expect(geometry.drawRange.count).toBe(Infinity);
+      sample(0.285, frame.matrixWorld, 0);
+      expect(geometry.drawRange.count).toBe(free * 3);
+    }
     sample(1, frame.matrixWorld, 0);
     mesh.updateMatrixWorld(true);
     expect(geometry.drawRange.count).toBe(free * 3);

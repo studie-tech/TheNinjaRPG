@@ -6083,7 +6083,7 @@ it("presses the split waist panel against trousers only for a male katana cut", 
 });
 
 it.each(["male", "female"] as const)(
-  "seats the %s sickle on the downward arc without crossing a waist dagger",
+  "checks shoulder and belt clearance on the %s downward sickle cut",
   (body) => {
     const target = {
       ...rockGolem(),
@@ -6103,9 +6103,15 @@ it.each(["male", "female"] as const)(
       return live;
     };
     expect(check(look.layers)?.downward).toBe(true);
-    expect(
-      check([...look.layers, { slot: "THROWN", profile: "dagger", color: "black" }]),
-    ).toBeUndefined();
+    for (const extra of [
+      { slot: "THROWN", profile: "dagger", color: "black" },
+      { slot: "ITEM_4", profile: "bow", color: "black" },
+      { slot: "HAND_2", profile: "bow", mirror: true, color: "black" },
+    ] as const) {
+      const plan = check([...look.layers, extra]);
+      if (body === "male") expect(plan?.downward).toBe(true);
+      else expect(plan).toBeUndefined();
+    }
   },
 );
 

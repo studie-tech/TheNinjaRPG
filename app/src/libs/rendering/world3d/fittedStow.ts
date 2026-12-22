@@ -893,10 +893,13 @@ export const bindCombatSheath = (
     if (male) mesh.position.z -= 0.03;
   }
   const release = single.release - advance;
+  // The lifting bow clears the shoulder just before the rest of the strap rolls.
   const unpin =
-    outfit?.wheelDagger || (!male && weapon === "paired-katana") || outfit?.outerAxe
-      ? release
-      : release + 0.01;
+    !male && weapon === "bow"
+      ? release - 0.01
+      : outfit?.wheelDagger || (!male && weapon === "paired-katana") || outfit?.outerAxe
+        ? release
+        : release + 0.01;
   const settle = single.settle - advance;
   const z =
     single.z -

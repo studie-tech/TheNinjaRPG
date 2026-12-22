@@ -933,6 +933,19 @@ const loadFittedLook = async (
         item.mesh.rotateZ(0.5);
         // The free wrist passes close to the belt during the knife recovery.
         item.mesh.position.x += ambushKnife && body === "female" ? 0.009 : 0.005;
+        // Turn the belt knife away from the rising thigh on the deep cut.
+        if (downward && body === "male" && drawn?.profile === "sickle") {
+          const rest = item.mesh.rotation.z;
+          item.animate = (phase, motion) => {
+            item.mesh.rotation.z =
+              rest +
+              (motion === "slash"
+                ? 0.18 *
+                  MathUtils.smoothstep(phase, 0.32, 0.51) *
+                  (1 - MathUtils.smoothstep(phase, 0.65, 0.77))
+                : 0);
+          };
+        }
         if (kicking) {
           // Slide the holster along the belt as the supporting hip turns.
           // The fall has its own seat and roll on the split skirt.
@@ -1171,7 +1184,11 @@ const loadFittedLook = async (
         if (bow) item.mesh.position.z += 0.003;
         if (bow && kicking) item.mesh.position.x += 0.029;
         // The folded rim follows the belt away from the rising thigh.
-        if (bow && downward && drawn?.profile === "fan") {
+        if (
+          bow &&
+          downward &&
+          (drawn?.profile === "fan" || (body === "male" && drawn?.profile === "sickle"))
+        ) {
           const rest = item.mesh.position.x;
           item.animate = (phase, motion) => {
             item.mesh.position.x =
@@ -1621,6 +1638,26 @@ const loadFittedLook = async (
               if (motion === "shoot") item.mesh.position.add(shift);
             };
           }
+        }
+        // Roll the upper limb behind the shoulder as the blade passes the strap.
+        if (
+          downward &&
+          body === "female" &&
+          (drawn?.profile === "sword" || drawn?.profile === "katana") &&
+          socketItem.socket === "RightStow" &&
+          socketItem.profile === "bow"
+        ) {
+          const tilt = new Quaternion().setFromEuler(
+            new Euler(MathUtils.degToRad(8), 0, MathUtils.degToRad(12)),
+          );
+          const turn = new Quaternion();
+          item.animate = (phase, motion) => {
+            if (motion !== "slash") return;
+            const roll =
+              MathUtils.smoothstep(phase, 0.14, 0.26) *
+              (1 - MathUtils.smoothstep(phase, 0.3, 0.42));
+            item.mesh.quaternion.premultiply(turn.identity().slerp(tilt, roll));
+          };
         }
         // Pivot the sheath at its upper strap while the knee rises.
         // bindCombatSheath restores the mount before each pose.
