@@ -338,7 +338,10 @@ export const dressSector = (
   const awayFromProps = (x: number, z: number, radius: number) =>
     !occupied.some((o) => (o.x - x) ** 2 + (o.z - z) ** 2 < radius * radius);
   const roadTiles = new Set(plan.roads.nodes.map(({ tile }) => tile));
+  const sand: TerrainHex[] = [];
   for (const tile of grid) {
+    if (openCountry && tile.zone === "wilderness" && tile.spec?.key === "dessert")
+      sand.push(tile);
     const key = getSectorTileKey(tile.col, tile.row);
     if (
       !dry(tile) ||
@@ -398,6 +401,41 @@ export const dressSector = (
       0.39 + random() * 0.24,
       yaw + 1.6,
     );
+  }
+  // Mix the two existing canopies along dry woodland margins. Sandy beaches
+  // can have a grass combat backdrop, so read the soil at each planted root.
+  const cedarId = names.get(regional.ground.tree);
+  const palmId = names.get(regional.dessert.tree);
+  const cedars = cedarId && groups.get(cedarId);
+  const palms = palmId && groups.get(palmId);
+  if (sand.length && cedars && palms && !cedars.locationId && !palms.locationId) {
+    const ratio = cedars.definition.displayHeight / palms.definition.displayHeight;
+    const scale = new Vector3().setScalar(ratio);
+    cedars.matrices = cedars.matrices.filter((matrix) => {
+      const m = matrix.elements;
+      const tile = grid.pointToHex(sectorGroundPoint({ x: m[12], z: m[14] }, width), {
+        allowOutside: false,
+      });
+      if (
+        tile?.zone !== "wilderness" ||
+        (tile.spec?.key !== "ground" && tile.spec?.key !== "dessert") ||
+        tile.spec.isWater
+      )
+        return true;
+      // Let groups of palms reach one to three hexes into the forest.
+      const reach = 2 + Math.round(Math.sin(m[12] * 0.21 + m[14] * 0.16));
+      if (
+        !sand.some(
+          (other) =>
+            Math.abs(tile.q - other.q) <= reach && grid.distance(tile, other) <= reach,
+        )
+      )
+        return true;
+      // Trunk clearance is proportional to the projected model height.
+      palms.matrices.push(matrix.scale(scale));
+      return false;
+    });
+    if (!cedars.matrices.length) groups.delete(cedarId);
   }
   if (doors.length < 2) return [];
   // Place intermittent pairs along the road verge, leaving junctions and bridges open.
