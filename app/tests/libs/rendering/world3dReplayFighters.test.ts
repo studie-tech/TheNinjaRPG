@@ -6874,7 +6874,11 @@ it.each(["fan", "spear"] as const)(
         { slot: "hair", profile: "hair-cowlick" },
       ] as const)
         expect(check("male", gear)).toMatchObject({ downward: true, frame: 75 });
-      expect(check("male", { slot: "HEAD", profile: "hood-horned" })).toBeUndefined();
+      for (const profile of ["hood-horned", "helmet-horned"])
+        expect(check("male", { slot: "HEAD", profile })).toMatchObject({
+          downward: true,
+          frame: 75,
+        });
     }
     expect(check("female")).toBeUndefined();
   },

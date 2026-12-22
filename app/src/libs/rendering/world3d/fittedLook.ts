@@ -420,7 +420,8 @@ const loadFittedLook = async (
     const braceHelmet =
       downward &&
       body === "male" &&
-      (drawn?.profile === "trident" ||
+      (drawn?.profile === "fan" ||
+        drawn?.profile === "trident" ||
         drawn?.profile === "flail" ||
         drawn?.profile === "saber");
     // A straight punch catches loose cheek locks before it meets the
@@ -910,15 +911,24 @@ const loadFittedLook = async (
             };
           }
         }
-        if (body === "male" && drawn.profile === "fan") {
+        if (drawn.profile === "fan") {
           // Turn the fan edge-on around its handle as it passes the shin
           // after contact, and clear the forelock at the top of a cast.
-          const shin = slots.includes("legarmour");
-          const forelock = choice?.profile === "hair-cowlick";
-          if (shin || forelock) {
+          const shin = body === "male" && slots.includes("legarmour");
+          const horn = attachments?.some(
+            (part) =>
+              part.profile === "helmet-horned" || part.profile === "hood-horned",
+          );
+          const pleats = body === "male" && slots.includes("skirt");
+          const forelock = body === "male" && choice?.profile === "hair-cowlick";
+          if (shin || forelock || horn || pleats) {
             const rest = item.mesh.quaternion.clone();
+            const seat = item.mesh.position.clone();
+            // Pivot at the fingers so the handle stays seated through the turn.
+            const palm = -0.09 / (combatHeight * item.mesh.scale.x);
             item.animate = (phase, motion) => {
               item.mesh.quaternion.copy(rest);
+              item.mesh.position.copy(seat);
               const roll =
                 shin && motion === "slash"
                   ? MathUtils.smoothstep(phase, 0.53, 0.635) *
@@ -928,6 +938,28 @@ const loadFittedLook = async (
                       (1 - MathUtils.smoothstep(phase, 0.32, 0.4))
                     : 0;
               if (roll) item.mesh.rotateX((Math.PI / 12) * roll);
+              const cast =
+                horn && motion === "spellcast"
+                  ? MathUtils.smoothstep(phase, 0.19, 0.24) *
+                    (1 - MathUtils.smoothstep(phase, 0.33, 0.42))
+                  : 0;
+              const raise =
+                horn && body === "male" && motion === "slash"
+                  ? MathUtils.smoothstep(phase, 0.12, 0.2) *
+                    (1 - MathUtils.smoothstep(phase, 0.29, 0.39))
+                  : 0;
+              const lower =
+                pleats && motion === "slash"
+                  ? MathUtils.smoothstep(phase, 0.49, 0.56) *
+                    (1 - MathUtils.smoothstep(phase, 0.76, 0.86))
+                  : 0;
+              if (cast || raise || lower) {
+                item.mesh.translateX(palm);
+                item.mesh.rotateY(
+                  MathUtils.degToRad(-24 * cast - 12 * (raise + lower)),
+                );
+                item.mesh.translateX(-palm);
+              }
             };
           }
         }
@@ -2063,7 +2095,8 @@ export const createFittedLook = async (
     const cutPanel =
       look.downward &&
       (look.body === "male"
-        ? visible.grip === "katana" ||
+        ? visible.grip === "fan" ||
+          visible.grip === "katana" ||
           visible.grip === "sword" ||
           visible.grip === "trident" ||
           visible.grip === "flail"
@@ -2228,7 +2261,9 @@ export const createFittedLook = async (
               (visible.watch &&
                 (socket === "Head" || profile === "ceremonial-lantern")) ||
               (profile === "hood-horned"
-                ? visible.beltDagger || visible.grip === "katana"
+                ? visible.beltDagger ||
+                  visible.grip === "katana" ||
+                  (look.downward && visible.grip === "fan")
                 : look.patrol && socket === "Head") ||
               ((visible.stowedGear || armed || visible.braceHelmet) &&
                 profile === "helmet-horned") ||

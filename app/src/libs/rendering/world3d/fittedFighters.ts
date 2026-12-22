@@ -1284,11 +1284,15 @@ const clearsDownwardCut = ({ body, layers }: SpriteAppearance, blade: PrimaryBla
   // leading knee. A rigid leg guard occupies that space.
   const longBlade = body === "male" && (blade === "katana" || blade === "sword");
   const lowSwing = body === "male" && (blade === "trident" || blade === "flail");
-  const clearsHelmet = longBlade || lowSwing || (body === "male" && blade === "saber");
+  const clearsHelmet =
+    longBlade ||
+    lowSwing ||
+    (body === "male" && (blade === "saber" || blade === "fan"));
   const legs = layers.find(({ slot }) => slot === "LEGS");
   // The belt knife catches the folded panel as the hip turns.
   const tuck =
     (longBlade ||
+      (body === "male" && blade === "fan") ||
       (lowSwing &&
         !layers.some(
           ({ slot, profile }) => slot === "THROWN" && profile === "dagger",
@@ -1300,7 +1304,9 @@ const clearsDownwardCut = ({ body, layers }: SpriteAppearance, blade: PrimaryBla
         (profile === "skirt" && (slot !== "WAIST" || !tuck)) ||
         profile === foxTailSkirt ||
         (profile === "helmet-horned" && !clearsHelmet) ||
-        (profile === "hood-horned" && (!longBlade || blade !== "katana")),
+        (profile === "hood-horned" &&
+          blade !== "fan" &&
+          (!longBlade || blade !== "katana")),
     )
   )
     return false;
@@ -1332,7 +1338,8 @@ const clearsDownwardCut = ({ body, layers }: SpriteAppearance, blade: PrimaryBla
   return (
     !layers.some(({ slot, profile }) => slot === "HAND_2" && profile === "katana") ||
     !layers.some(({ profile }) => profile === "hair-long") ||
-    layers.some(({ profile }) => profile === "wide-hat")
+    layers.some(({ profile }) => profile === "wide-hat") ||
+    (blade === "fan" && layers.some(({ profile }) => profile === "hood-horned"))
   );
 };
 
