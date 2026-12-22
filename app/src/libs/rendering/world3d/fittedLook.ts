@@ -1246,7 +1246,7 @@ const loadFittedLook = async (
               plate: slots.includes("plate"),
               longHair: choice?.profile === "hair-long",
               rakeBow:
-                stowedGear &&
+                (stowedGear || drawn?.profile === "dagger") &&
                 body === "male" &&
                 choice?.profile === "hairstyle-d9e536d1a4",
             },
@@ -1767,6 +1767,7 @@ export const createFittedLook = async (
                 profile === "helmet-horned") ||
               ((visible.grip === "axe" ||
                 visible.grip === "sword" ||
+                visible.grip === "katana" ||
                 visible.guardBrim) &&
                 profile === "wide-hat") ||
               (visible.grip === "club" && profile === "kerchief") ||

@@ -1907,9 +1907,27 @@ export const loadFittedCombatMotion = async ({
   appearance,
   sources,
   crowd,
+  ambushKnife,
   ...setup
 }: FittedCombatOptions) => {
   const { signal, cues } = setup;
+  if (
+    ambushKnife &&
+    (crowd ||
+      setup.patrol ||
+      !hasFittedBody(appearance) ||
+      !cues.has("slash") ||
+      [...cues].some(
+        (cue) =>
+          cue !== "slash" &&
+          cue !== "walk" &&
+          cue !== "idle" &&
+          cue !== "combat" &&
+          cue !== "hurt" &&
+          cue !== "die",
+      ))
+  )
+    return;
   if (
     cues.has("shoot") &&
     (crowd ||
@@ -1947,6 +1965,7 @@ export const loadFittedCombatMotion = async ({
   if (
     characterRig() !== "field" ||
     (guard &&
+      !ambushKnife &&
       !hasCombatBase(appearance, carry !== "drawn") &&
       !(
         carry === "combat" &&
@@ -1980,7 +1999,7 @@ export const loadFittedCombatMotion = async ({
     const [
       { readFittedAppearance },
       { createFittedCombatMotion },
-      { prepareCombatOutfit },
+      { prepareCombatOutfit, prepareAmbushKnife },
     ] = await Promise.all([
       import("@/libs/rendering/world3d/fittedAppearance"),
       import("@/libs/rendering/world3d/fittedCombatMotion"),
@@ -1991,7 +2010,9 @@ export const loadFittedCombatMotion = async ({
       cues.has("throw") || (carry === "combat" && canBeltDagger(appearance));
     const look = await readFittedAppearance(appearance, signal, sources, beltDagger);
     if (!look) return;
-    const mounted = prepareCombatOutfit(look, carry, guard);
+    const mounted = ambushKnife
+      ? prepareAmbushKnife(look)
+      : prepareCombatOutfit(look, carry, guard);
     if (!mounted) return;
     const motion = await createFittedCombatMotion({
       ...setup,
@@ -2012,5 +2033,6 @@ export type FittedCombatOptions = Omit<
 > & {
   appearance: SpriteAppearance;
   crowd?: boolean;
+  ambushKnife?: boolean;
   sources?: CharacterModelSources;
 };

@@ -776,7 +776,11 @@ const prepareBlade = (
   const shield = items.find(
     (item) => item.socket === "RightForeArm" && item.profile === "shield",
   );
-  const spare = items.find((item) => item.socket === "LeftStow");
+  // A knife already in hand leaves both straps in their walking positions.
+  const knife = items.find(
+    (item) => item.socket === "RightHand" && item.profile === "dagger",
+  );
+  const spare = knife ? undefined : items.find((item) => item.socket === "LeftStow");
   const male = look.body === "male";
   const field =
     male &&
@@ -806,6 +810,7 @@ const prepareBlade = (
     items.some((p) => p.profile === "radiant-wheel");
   const primary = items.filter(
     (item) =>
+      (!knife || item === knife) &&
       item !== mirror &&
       item !== shield &&
       item !== spare &&
@@ -908,8 +913,10 @@ const prepareBlade = (
     (patrol && !!grip && isFittedSlashWeapon(grip));
   if (
     primary.length !== 1 ||
-    (primary[0]?.socket !== "RightStow" &&
-      !(primary[0]?.socket === "Spine2" && encounter === primary[0].profile)) ||
+    !primary[0] ||
+    (!knife &&
+      primary[0].socket !== "RightStow" &&
+      !(primary[0].socket === "Spine2" && encounter === primary[0].profile)) ||
     (spare &&
       !(staff && spare.profile === "foundry-crucible") &&
       !(wheel && grip?.profile === "dagger") &&
@@ -980,8 +987,9 @@ const prepareBlade = (
     look: {
       ...look,
       patrol,
-      attachments:
-        pair || profile === "paired-katana"
+      attachments: knife
+        ? items
+        : pair || profile === "paired-katana"
           ? drawn.flatMap((item): (typeof item)[] => {
               if (item !== grip) return [item];
               if (item.profile === "paired-katana")

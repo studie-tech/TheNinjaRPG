@@ -13,6 +13,8 @@ import { createSilentBladeScene } from "@/libs/rendering/scenes/silentBlade";
 import * as presentation from "@/libs/rendering/silentBladePresentation";
 import * as motion from "@/libs/rendering/world3d/characterMotion";
 import * as fitted from "@/libs/rendering/world3d/fittedCombatLoader";
+import { prepareAmbushKnife } from "@/libs/rendering/world3d/fittedGuard";
+import type { FittedLook } from "@/libs/rendering/world3d/fittedLook";
 import { kickContact } from "@/libs/rendering/world3d/fittedLowKick";
 import { foxTailSkirt } from "@/libs/rendering/world3d/foxEquipment";
 import * as world from "@/libs/rendering/world3d/scene";
@@ -335,6 +337,93 @@ it("keeps the sheathed bow and draws the camp knife on the longer strap", () => 
   const shorter = { ...look, body: "female" as const };
   expect(presentation.silentBladeInfiltrator(shorter)).toBe(shorter);
 });
+
+it("draws the dyed off-hand katana while keeping the main bow on the longer strap", () => {
+  const base = infiltrator();
+  const bow = { slot: "HAND_1", profile: "bow", color: "brown" };
+  const katana = { slot: "HAND_2", profile: "katana", color: "red", mirror: true };
+  const look = { ...base, layers: [...base.layers, bow, katana] };
+  const before = structuredClone(look);
+  const armed = presentation.silentBladeInfiltrator(look);
+  expect(fitted.primaryBlade(armed, "ambush")).toBe("katana");
+  expect(armed.layers).toEqual([
+    ...base.layers,
+    { ...bow, slot: "HAND_2", mirror: true },
+    { ...katana, slot: "HAND_1", mirror: false },
+  ]);
+  expect(look).toEqual(before);
+  expect(presentation.silentBladeInfiltrator(armed)).toBe(armed);
+});
+
+it("keeps both straps occupied and draws a carried dagger before borrowing one", () => {
+  const bow = {
+    profile: "bow",
+    socket: "RightStow",
+    color: "gray",
+    secondary: "gold",
+    grip: "black",
+  } as const;
+  const whip = { ...bow, profile: "whip", socket: "LeftStow" } as const;
+  const dagger = { ...whip, profile: "dagger", color: "red" } as const;
+  const dressed: FittedLook = {
+    body: "female",
+    hair: null,
+    dyes: {},
+    parts: ["shirt", "pants", "boots", "gloves"],
+    attachments: [bow, whip],
+  };
+  const mounted = prepareAmbushKnife(dressed);
+  expect(mounted?.attachments).toEqual([
+    bow,
+    whip,
+    expect.objectContaining({
+      socket: "RightHand",
+      profile: "dagger",
+      color: "silver",
+    }),
+  ]);
+  expect(mounted?.parts).toBe(dressed.parts);
+  expect(dressed.attachments).toEqual([bow, whip]);
+  expect(
+    prepareAmbushKnife({ ...dressed, attachments: [bow, dagger] })?.attachments,
+  ).toEqual([bow, { ...dagger, socket: "RightHand" }]);
+  expect(
+    prepareAmbushKnife({ ...dressed, attachments: [bow, { ...bow }] }),
+  ).toBeUndefined();
+  expect(
+    prepareAmbushKnife({ ...dressed, attachments: [{ ...bow, profile: "spear" }] }),
+  ).toBeUndefined();
+  expect(
+    prepareAmbushKnife({ ...dressed, attachments: [{ ...bow, socket: "LeftStow" }] }),
+  ).toBeUndefined();
+  expect(
+    prepareAmbushKnife({ ...dressed, parts: [...dressed.parts, "hooded-cloak"] }),
+  ).toBeUndefined();
+});
+
+it("checks the original straps for a camp knife before changing rigs", async () => {
+  const base = infiltrator("female");
+  const look = {
+    ...base,
+    layers: [
+      ...base.layers,
+      { slot: "HAND_1", profile: "bow", color: "red" },
+      { slot: "HAND_2", profile: "whip", mirror: true, color: "gray" },
+    ],
+  };
+  const { scene } = await mountCamp(false, undefined, "female", look);
+  try {
+    expect(fitted.loadFittedCombatMotion).toHaveBeenCalledWith(
+      expect.objectContaining({ appearance: look, ambushKnife: true, patrol: false }),
+    );
+    expect(motion.createCharacterModelMotion).toHaveBeenCalledWith(
+      expect.objectContaining({ appearance: look }),
+    );
+  } finally {
+    scene.dispose();
+  }
+});
+
 it("requires room for the scabbard during recoil and the fall", () => {
   const base = infiltrator("female");
   for (const [main, slot, profile] of [
