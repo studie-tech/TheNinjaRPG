@@ -1,4 +1,4 @@
-import { Group, Vector3 } from "three";
+import { Vector3 } from "three";
 import { HEX_ASPECT_RATIO } from "@/drizzle/constants";
 import { prepareTowerDefenseField } from "@/libs/rendering/scenes/towerDefenseTerrain";
 import { terrainFrost } from "@/libs/rendering/terrainData";
@@ -6,14 +6,13 @@ import {
   applyTerrainField,
   createTerrainField,
 } from "@/libs/rendering/terrainElevation";
-import { createArenaScenery } from "@/libs/rendering/world3d/arenaScenery";
+import { createWorldArenaTerrain } from "@/libs/rendering/world3d/arenaTerrain";
 import {
   buildWorldTerrain,
   WORLD_HEX_RADIUS,
   worldGroundHeight,
   worldGroundPoint,
 } from "@/libs/rendering/world3d/terrain";
-import { createWorldTerrainMesh } from "@/libs/rendering/world3d/terrainMesh";
 import { TD_SPAWN_RADIUS } from "@/libs/towerDefense/balance";
 
 /** Metres per continuous simulation unit, shared by every range, movement and targeting pass. */
@@ -74,44 +73,9 @@ export const prepareWorldTowerDefenseTerrain = (seed: string) => {
   };
 };
 
-/** Own the arena's shared ground and scenery batches; cancellation releases late model reads. */
-export const createWorldTowerDefenseTerrain = async (
-  seed: string,
-  signal: AbortSignal,
-) => {
-  signal.throwIfAborted();
-  const plan = prepareWorldTowerDefenseTerrain(seed),
-    container = new Group(),
-    ground = new Group(),
-    terrain = createWorldTerrainMesh(plan.data);
-  ground.scale.setScalar(plan.scale);
-  ground.position.copy(plan.offset);
-  ground.add(terrain.container);
-  container.add(ground);
-  let scenery: Awaited<ReturnType<typeof createArenaScenery>> | undefined,
-    disposed = false;
-  const dispose = () => {
-    if (disposed) return;
-    disposed = true;
-    terrain.dispose();
-    scenery?.dispose();
-    container.removeFromParent();
-    signal.removeEventListener("abort", dispose);
-  };
-  signal.addEventListener("abort", dispose, { once: true });
-  try {
-    scenery = await createArenaScenery(plan, signal);
-    signal.throwIfAborted();
-    if (scenery.missingAssets) throw new Error("Tower defense scenery is unavailable");
-    ground.add(scenery.container);
-    return {
-      container,
-      point: plan.point,
-      dispose,
-      updateCulling: scenery.updateCulling,
-    };
-  } catch (error) {
-    dispose();
-    throw error;
-  }
-};
+export const createWorldTowerDefenseTerrain = (seed: string, signal: AbortSignal) =>
+  createWorldArenaTerrain(
+    () => prepareWorldTowerDefenseTerrain(seed),
+    signal,
+    "Tower defense",
+  );

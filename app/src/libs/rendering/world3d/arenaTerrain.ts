@@ -1,6 +1,6 @@
 import alea from "alea";
 import { createNoise2D } from "simplex-noise";
-import { Vector3 } from "three";
+import { Group, Vector3 } from "three";
 import type { CombatBiome } from "@/drizzle/constants";
 import { HEX_ASPECT_RATIO } from "@/drizzle/constants";
 import { createHexGrid } from "@/libs/hexgrid";
@@ -16,12 +16,14 @@ import {
   applyTerrainField,
   createTerrainField,
 } from "@/libs/rendering/terrainElevation";
+import { createArenaScenery } from "@/libs/rendering/world3d/arenaScenery";
 import {
   buildWorldTerrain,
   WORLD_HEX_RADIUS,
   worldGroundHeight,
   worldGroundPoint,
 } from "@/libs/rendering/world3d/terrain";
+import { createWorldTerrainMesh } from "@/libs/rendering/world3d/terrainMesh";
 
 /** Lay out a regular physical field from simulation ponds and solid obstacles, retaining a raised landscape apron. */
 export const prepareWorldArenaTerrain = (options: {
@@ -130,4 +132,51 @@ export const prepareWorldArenaTerrain = (options: {
         -y * (options.unit ?? 1.5),
       ),
   };
+};
+
+/** Own the arena ground and scenery together so a failed load cannot leave invisible cover. */
+export const createWorldArenaTerrain = async (
+  prepare: () => Pick<
+    ReturnType<typeof prepareWorldArenaTerrain>,
+    "grid" | "scenery" | "data" | "scale" | "offset" | "point"
+  >,
+  signal: AbortSignal,
+  label: string,
+) => {
+  signal.throwIfAborted();
+  const plan = prepare(),
+    container = new Group(),
+    ground = new Group(),
+    terrain = createWorldTerrainMesh(plan.data);
+  ground.scale.setScalar(plan.scale);
+  ground.position.copy(plan.offset);
+  ground.add(terrain.container);
+  container.add(ground);
+  let scenery: Awaited<ReturnType<typeof createArenaScenery>> | undefined,
+    disposed = false;
+  const dispose = () => {
+    if (disposed) return;
+    disposed = true;
+    terrain.dispose();
+    scenery?.dispose();
+    container.removeFromParent();
+    signal.removeEventListener("abort", dispose);
+  };
+  signal.addEventListener("abort", dispose, { once: true });
+  try {
+    scenery = await createArenaScenery(plan, signal);
+    if (disposed) scenery.dispose();
+    signal.throwIfAborted();
+    if (scenery.missingAssets) throw new Error(`${label} scenery is unavailable`);
+    ground.add(scenery.container);
+    return {
+      container,
+      point: plan.point,
+      dispose,
+      updateCulling: scenery.updateCulling,
+    };
+  } catch (error) {
+    dispose();
+    throw error;
+  }
 };
