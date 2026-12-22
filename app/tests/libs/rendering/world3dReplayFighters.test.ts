@@ -5914,8 +5914,10 @@ it.each([
   ["male", "sword", 79],
   ["male", "katana", 79],
   ["male", "axe", 80],
+  ["male", "dagger", 73],
   ["female", "sword", 79],
   ["female", "axe", 80],
+  ["female", "dagger", 72],
 ] as const)(
   "keeps the downward %s %s grip and target clock through a counter",
   (body, weapon, tick) => {
