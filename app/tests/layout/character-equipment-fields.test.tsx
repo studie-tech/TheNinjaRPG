@@ -428,12 +428,22 @@ it("only offers standalone hand fits when assigning a hand item", () => {
     }),
   );
   const view = render(
+    <CharacterEquipmentFields control={result.current.control} item={item} />,
+  );
+  fireEvent.click(view.getByRole("button", { name: "Choose design" }));
+  fireEvent.click(view.getByRole("button", { name: "Headwear" }));
+  fireEvent.change(view.getByRole("textbox", { name: "Search equipment designs" }), {
+    target: { value: "helmet" },
+  });
+  view.rerender(
     <CharacterEquipmentFields
       control={result.current.control}
       item={{ ...item, slot: "HAND" }}
     />,
   );
   fireEvent.click(view.getByRole("button", { name: "Choose design" }));
+  expect(view.queryByLabelText("Design category")).toBeNull();
+  expect(view.getByPlaceholderText("Search hand designs…")).toBeTruthy();
   expect(view.queryByRole("button", { name: /Choose great katana/i })).toBeNull();
   fireEvent.click(view.getByRole("button", { name: /Choose katana/i }));
   expect(result.current.getValues("characterProfile")).toBe("katana");

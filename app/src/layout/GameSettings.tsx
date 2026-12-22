@@ -577,14 +577,25 @@ const WorldDetailSettings = ({
     <details className="py-2">
       <summary className="cursor-pointer text-sm">Advanced graphics</summary>
       <p className="text-muted-foreground mt-1 text-xs">
-        Preset follows graphics quality. Choose a value to keep it across presets. The
-        frame rate target applies to travel and battles. Try 30 fps to save power or 120
-        fps for smoother motion on a high-refresh display. Distant uses the simplest
-        character model even at close range. In third person, bloom, grading and
-        anti-aliasing depend on graphics support, and anti-aliasing switches off above
-        2.4 million pixels. For battles, minigames, your home and farm, anti-aliasing
-        changes take effect when you reopen the scene.
+        Preset follows graphics quality. Custom values stay fixed.
       </p>
+      <details className="mt-1 text-xs">
+        <summary className="cursor-pointer">Graphics tips and limits</summary>
+        <div className="text-muted-foreground mt-1 space-y-1">
+          <p>
+            For travel and battles, try 30 fps to save power or 120 fps for smoother
+            motion on a high-refresh display.
+          </p>
+          <p>Distant uses the simplest character model even up close.</p>
+          <p>
+            In third person, bloom, colour grading and anti-aliasing require device
+            support. Anti-aliasing also turns off above 2.4 million pixels.
+          </p>
+          <p>
+            Reopen battles, minigames, your home or farm to apply anti-aliasing changes.
+          </p>
+        </div>
+      </details>
       {keys.map((key) => (
         <div key={key} className="flex items-center justify-between gap-2 py-1">
           <label htmlFor={id + key} className="text-sm">

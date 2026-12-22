@@ -212,6 +212,7 @@ export const CharacterEquipmentFields = <
                 )}
                 <div className="flex flex-wrap gap-2">
                   <CharacterDesignBrowser
+                    key={item.slot}
                     body={body}
                     selected={visual.profile}
                     slot={item.slot}

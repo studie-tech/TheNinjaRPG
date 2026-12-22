@@ -41,6 +41,7 @@ export const CharacterDesignBrowser = ({
   const [page, setPage] = useState(0);
   const [group, setGroup] = useState("all");
   const designs = useCharacterDesigns({ enabled: open });
+  const isHand = slot === "HAND";
   const filtered = (designs.data ?? [])
     .filter((design) => {
       const config = design.characterConfig;
@@ -48,7 +49,7 @@ export const CharacterDesignBrowser = ({
         !config ||
         !["equipment", "headgear", "accessory"].includes(config.category) ||
         (design.hidden && selected !== design.id) ||
-        (slot === "HAND" && !fitsItemHand(design.id))
+        (isHand && !fitsItemHand(design.id))
       )
         return false;
       const category = characterWardrobeCategory(config);
@@ -84,37 +85,41 @@ export const CharacterDesignBrowser = ({
         </DialogHeader>
         <Input
           aria-label="Search equipment designs"
-          placeholder="Search armour, swords, headwear…"
+          placeholder={
+            isHand ? "Search hand designs…" : "Search armour, swords, headwear…"
+          }
           value={search}
           onChange={(event) => {
             setSearch(event.target.value);
             setPage(0);
           }}
         />
-        <fieldset className="flex flex-wrap gap-1.5" aria-label="Design category">
-          {[
-            ["all", "All designs"],
-            ["clothing", "Clothing"],
-            ["weapons", "Weapons"],
-            ["headwear", "Headwear"],
-            ["accessories", "Accessories"],
-          ].map(([value, label]) => (
-            <Button
-              key={value}
-              type="button"
-              size="sm"
-              variant={group === value ? "default" : "outline"}
-              aria-pressed={group === value}
-              onClick={() => {
-                setGroup(value!);
-                setSearch("");
-                setPage(0);
-              }}
-            >
-              {label}
-            </Button>
-          ))}
-        </fieldset>
+        {!isHand && (
+          <fieldset className="flex flex-wrap gap-1.5" aria-label="Design category">
+            {[
+              ["all", "All designs"],
+              ["clothing", "Clothing"],
+              ["weapons", "Weapons"],
+              ["headwear", "Headwear"],
+              ["accessories", "Accessories"],
+            ].map(([value, label]) => (
+              <Button
+                key={value}
+                type="button"
+                size="sm"
+                variant={group === value ? "default" : "outline"}
+                aria-pressed={group === value}
+                onClick={() => {
+                  setGroup(value!);
+                  setSearch("");
+                  setPage(0);
+                }}
+              >
+                {label}
+              </Button>
+            ))}
+          </fieldset>
+        )}
         {(designs.error || designs.unavailable > 0) && (
           <div role="alert" className="space-y-2 text-sm">
             <p>
@@ -181,7 +186,9 @@ export const CharacterDesignBrowser = ({
             </div>
             {!filtered.length && (
               <p className="py-4 text-center text-sm">
-                No designs match. Try another name or category.
+                {isHand
+                  ? "No designs match. Try another name."
+                  : "No designs match. Try another name or category."}
               </p>
             )}
             {pages > 1 && (
