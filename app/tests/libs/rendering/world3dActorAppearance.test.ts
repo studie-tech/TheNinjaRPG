@@ -1,6 +1,9 @@
 import { expect, it } from "bun:test";
 import { resolveSpriteAppearance } from "@/libs/characterSprites/appearance";
-import { resolveWorldActorAppearance } from "@/libs/rendering/world3d/actorAppearance";
+import {
+  npcPortraitOutfits,
+  resolveWorldActorAppearance,
+} from "@/libs/rendering/world3d/actorAppearance";
 import { worldNpcAppearances } from "@/libs/rendering/world3d/npcAppearances";
 
 const avatar =
@@ -34,21 +37,12 @@ it("keeps the training outfit and orange hair on the trainee's exact artwork", (
         "https://uploadthing.b-cdn.net/f/ai-sprite-20261018-PtVQCFCZBk3SkhhYaDoHR-thumbnail-5c4079c17311.png?width=128",
     }),
   ).toBe(look);
-  expect(resolveWorldActorAppearance({ avatar: image })).toBeUndefined();
   expect(
     resolveWorldActorAppearance({
       isAi: true,
       avatar: image.replace("ui0arpl8sm.ufs.sh", "unrelated.example"),
     }),
   ).toBeUndefined();
-  const player = resolveSpriteAppearance({ gender: "Female" });
-  expect(
-    resolveWorldActorAppearance({
-      isAi: true,
-      avatar: image,
-      spriteAppearance: player,
-    }),
-  ).toBe(player);
 });
 
 it("keeps NPC layers in distinct slots so their looks can be imported", () => {
@@ -90,21 +84,12 @@ it("keeps the water guards' wrap colours on their exact artwork and thumbnails",
         avatarLight: `https://ui0arpl8sm.ufs.sh/f/ai-sprite-20261019-v3-${id}-thumbnail-a491bce6d674.png?width=128`,
       }),
     ).toBe(look);
-    expect(resolveWorldActorAppearance({ avatar: image })).toBeUndefined();
     expect(
       resolveWorldActorAppearance({
         isAi: true,
         avatar: image.replace("ui0arpl8sm.ufs.sh", "unrelated.example"),
       }),
     ).toBeUndefined();
-    const player = resolveSpriteAppearance({ gender: "Female" });
-    expect(
-      resolveWorldActorAppearance({
-        isAi: true,
-        avatar: image,
-        spriteAppearance: player,
-      }),
-    ).toBe(player);
   }
 });
 
@@ -143,15 +128,6 @@ it("keeps the crested captain's outfit bound to its full artwork origin", () => 
     `${image}.other`,
   ])
     expect(resolveWorldActorAppearance({ isAi: true, avatar: other })).toBeUndefined();
-  expect(resolveWorldActorAppearance({ avatar: image })).toBeUndefined();
-  const player = resolveSpriteAppearance({ gender: "Female" });
-  expect(
-    resolveWorldActorAppearance({
-      isAi: true,
-      avatar: image,
-      spriteAppearance: player,
-    }),
-  ).toBe(player);
 });
 
 it("binds the spear guard's modular outfit to its exact artwork origin", () => {
@@ -186,7 +162,6 @@ it("binds the spear guard's modular outfit to its exact artwork origin", () => {
       avatarLight: `${image}?width=128#face`,
     }),
   ).toBe(look);
-  expect(resolveWorldActorAppearance({ avatar: image })).toBeUndefined();
   expect(
     resolveWorldActorAppearance({
       isAi: true,
@@ -228,7 +203,6 @@ it("keeps the hooded guard's independently dyed armour on its exact artwork", ()
         "https://uploadthing.b-cdn.net/f/ai-sprite-20261018-3V_gdHYaclMB1gTyOPAbV-thumbnail-722e20ed5d0f.png?width=128",
     }),
   ).toBe(look);
-  expect(resolveWorldActorAppearance({ avatar: image })).toBeUndefined();
   expect(
     resolveWorldActorAppearance({ isAi: true, avatar: `${image}.unrelated` }),
   ).toBeUndefined();
@@ -239,14 +213,6 @@ it("keeps the hooded guard's independently dyed armour on its exact artwork", ()
         "https://uploadthing.b-cdn.net/f/630cf6e7-c152-4dea-a3ff-821de76d7f5a_default.webp",
     }),
   ).toBeUndefined();
-  const player = resolveSpriteAppearance({ gender: "Female" });
-  expect(
-    resolveWorldActorAppearance({
-      isAi: true,
-      avatar: image,
-      spriteAppearance: player,
-    }),
-  ).toBe(player);
 });
 
 it("keeps the crescent-blade sentinel's fitted cloth and physical grips on its exact NPC art", () => {
@@ -273,18 +239,9 @@ it("keeps the crescent-blade sentinel's fitted cloth and physical grips on its e
       avatarLight: `${image.replace("ui0arpl8sm.ufs.sh", "uploadthing.b-cdn.net")}?width=128`,
     }),
   ).toBe(look);
-  expect(resolveWorldActorAppearance({ avatar: image })).toBeUndefined();
   expect(
     resolveWorldActorAppearance({ isAi: true, avatar: `${image}.unrelated` }),
   ).toBeUndefined();
-  const player = resolveSpriteAppearance({ gender: "Female" });
-  expect(
-    resolveWorldActorAppearance({
-      isAi: true,
-      avatar: image,
-      spriteAppearance: player,
-    }),
-  ).toBe(player);
 });
 
 it("keeps the spectral guard's separate armour and streamer dyes on its exact NPC art", () => {
@@ -313,7 +270,6 @@ it("keeps the spectral guard's separate armour and streamer dyes on its exact NP
         "https://uploadthing.b-cdn.net/f/630cf6e7-c152-4dea-a3ff-821de76d7f5a_default.webp",
     }),
   ).toBeUndefined();
-  expect(resolveWorldActorAppearance({ avatar: image })).toBeUndefined();
 });
 
 it("keeps the armoured marauder's leather and metal dyes on its exact NPC media", () => {
@@ -347,7 +303,6 @@ it("keeps the armoured marauder's leather and metal dyes on its exact NPC media"
         "https://ui0arpl8sm.ufs.sh/f/ai-sprite-20261018-n8EP0t5NN3zhzxXiDdZIY-thumbnail-0fb88ce36df7.png?width=128",
     }),
   ).toBe(look);
-  expect(resolveWorldActorAppearance({ avatar: image })).toBeUndefined();
   expect(
     resolveWorldActorAppearance({ isAi: true, avatar: `${image}.unrelated` }),
   ).toBeUndefined();
@@ -358,14 +313,6 @@ it("keeps the armoured marauder's leather and metal dyes on its exact NPC media"
         "https://uploadthing.b-cdn.net/f/ai-sprite-20261018-jP-G9ZBJJGPhA0oDieDfC-main-7801580a139e.webp",
     }),
   ).not.toBe(look);
-  const player = resolveSpriteAppearance({ gender: "Female" });
-  expect(
-    resolveWorldActorAppearance({
-      isAi: true,
-      avatar: image,
-      spriteAppearance: player,
-    }),
-  ).toBe(player);
 });
 
 it("keeps martial markings and hand flames scoped to the authored brawler", () => {
@@ -387,18 +334,9 @@ it("keeps martial markings and hand flames scoped to the authored brawler", () =
       avatarLight: image.replace("uploadthing.b-cdn.net", "ui0arpl8sm.ufs.sh"),
     }),
   ).toBe(look);
-  expect(resolveWorldActorAppearance({ avatar: image })).toBeUndefined();
   expect(
     resolveWorldActorAppearance({ isAi: true, avatar: `${image}.unrelated` }),
   ).toBeUndefined();
-  const player = resolveSpriteAppearance({ gender: "Female" });
-  expect(
-    resolveWorldActorAppearance({
-      isAi: true,
-      avatar: image,
-      spriteAppearance: player,
-    }),
-  ).toBe(player);
 });
 
 it.each([
@@ -476,18 +414,9 @@ it.each([
         avatarLight: `https://ui0arpl8sm.ufs.sh/f/${file}?width=128`,
       }),
     ).toBe(look);
-    expect(resolveWorldActorAppearance({ avatar: image })).toBeUndefined();
     expect(
       resolveWorldActorAppearance({ isAi: true, avatar: `${image}.unrelated` }),
     ).toBeUndefined();
-    const player = resolveSpriteAppearance({ gender: "Female" });
-    expect(
-      resolveWorldActorAppearance({
-        isAi: true,
-        avatar: image,
-        spriteAppearance: player,
-      }),
-    ).toBe(player);
   },
 );
 
@@ -507,15 +436,6 @@ it.each([
     const offhand = look?.layers.find((layer) => layer.slot === "HAND_2");
     if (paired) expect(offhand).toMatchObject({ profile: weapon, mirror: true });
     else expect(offhand).toBeUndefined();
-    expect(resolveWorldActorAppearance({ avatar: image })).toBeUndefined();
-    const player = resolveSpriteAppearance({ gender: "Female" });
-    expect(
-      resolveWorldActorAppearance({
-        isAi: true,
-        avatar: image,
-        spriteAppearance: player,
-      }),
-    ).toBe(player);
   },
 );
 
@@ -534,15 +454,6 @@ it("keeps the masked polearm outfit on its authored NPC media", () => {
     profile: "leaf-spear",
     mirror: false,
   });
-  expect(resolveWorldActorAppearance({ avatar: image })).toBeUndefined();
-  const player = resolveSpriteAppearance({ gender: "Female" });
-  expect(
-    resolveWorldActorAppearance({
-      isAi: true,
-      avatar: image,
-      spriteAppearance: player,
-    }),
-  ).toBe(player);
 });
 
 it("keeps authored character outfits on their exact media identities", () => {
@@ -577,7 +488,6 @@ it("keeps authored character outfits on their exact media identities", () => {
       weapon: "dagger",
     },
   ];
-  const player = resolveSpriteAppearance({ gender: "Female" });
   for (const { file, thumbnail, top, hair, weapon } of looks) {
     const image = `https://uploadthing.b-cdn.net/f/${file}`;
     const look = resolveWorldActorAppearance({ isAi: true, avatar: image });
@@ -591,17 +501,9 @@ it("keeps authored character outfits on their exact media identities", () => {
         avatarLight: `https://ui0arpl8sm.ufs.sh/f/${thumbnail}?width=128`,
       }),
     ).toBe(look);
-    expect(resolveWorldActorAppearance({ avatar: image })).toBeUndefined();
     expect(
       resolveWorldActorAppearance({ isAi: true, avatar: `${image}.unrelated` }),
     ).toBeUndefined();
-    expect(
-      resolveWorldActorAppearance({
-        isAi: true,
-        avatar: image,
-        spriteAppearance: player,
-      }),
-    ).toBe(player);
   }
   const field = resolveWorldActorAppearance({
     isAi: true,
@@ -660,21 +562,12 @@ it("keeps the patterned outfit and compact knot on their matching NPC media", ()
   expect(resolveWorldActorAppearance({ isNpc: true, avatarLight: thumbnail })).toBe(
     look,
   );
-  expect(resolveWorldActorAppearance({ avatar: image })).toBeUndefined();
   expect(
     resolveWorldActorAppearance({
       isAi: true,
       avatar: image.replace("uHKd1WdCuaI9fkgjgiTwx", "another-npc"),
     }),
   ).toBeUndefined();
-  const player = resolveSpriteAppearance({ gender: "Female" });
-  expect(
-    resolveWorldActorAppearance({
-      isAi: true,
-      avatar: image,
-      spriteAppearance: player,
-    }),
-  ).toBe(player);
 });
 
 it("keeps the river outfit, braid and separate fabric colours on their exact NPC art", () => {
@@ -698,21 +591,12 @@ it("keeps the river outfit, braid and separate fabric colours on their exact NPC
     profile: "river-wrap-trousers",
     materialColors: { cloth: "deep-indigo", trim: "black" },
   });
-  expect(resolveWorldActorAppearance({ avatar: image })).toBeUndefined();
   expect(
     resolveWorldActorAppearance({ isNpc: true, avatar: `${image}?width=128` }),
   ).toBe(look);
   expect(
     resolveWorldActorAppearance({ isAi: true, avatar: `${image}.unrelated` }),
   ).toBeUndefined();
-  const player = resolveSpriteAppearance({ gender: "Female" });
-  expect(
-    resolveWorldActorAppearance({
-      isAi: true,
-      avatar: image,
-      spriteAppearance: player,
-    }),
-  ).toBe(player);
 });
 
 it("keeps the student's training clothes, open toes and single knife on its exact authored art", () => {
@@ -731,18 +615,9 @@ it("keeps the student's training clothes, open toes and single knife on its exac
   expect(look?.layers.find((layer) => layer.slot === "FACE")?.profile).toBe(
     "round-spectacles",
   );
-  expect(resolveWorldActorAppearance({ avatar: image })).toBeUndefined();
   expect(
     resolveWorldActorAppearance({ isAi: true, avatar: `${image}.unrelated` }),
   ).toBeUndefined();
-  const player = resolveSpriteAppearance({ gender: "Female" });
-  expect(
-    resolveWorldActorAppearance({
-      isAi: true,
-      avatar: image,
-      spriteAppearance: player,
-    }),
-  ).toBe(player);
 });
 
 it("keeps reviewed sprite identities on their shared native outfits without matching filename patterns", () => {
@@ -755,17 +630,12 @@ it("keeps reviewed sprite identities on their shared native outfits without matc
   expect(resolveWorldActorAppearance({ isAi: true, avatar: `${live}?width=128` })).toBe(
     look,
   );
-  expect(resolveWorldActorAppearance({ avatar: live })).toBeUndefined();
   expect(
     resolveWorldActorAppearance({
       isAi: true,
       avatar: live.replace("97U7ui81xEMFFVz1Isn-z", "another-template"),
     }),
   ).toBeUndefined();
-  const player = resolveSpriteAppearance({ gender: "Female" });
-  expect(
-    resolveWorldActorAppearance({ isAi: true, avatar: live, spriteAppearance: player }),
-  ).toBe(player);
 });
 
 it("binds encounter models to their own artwork and leaves shared placeholders unclaimed", () => {
@@ -1352,7 +1222,6 @@ it("binds encounter models to their own artwork and leaves shared placeholders u
       { slot: "body", profile, color: "brown" },
       ...(equipment ? [equipment] : []),
     ]);
-    expect(resolveWorldActorAppearance({ avatar })).toBeUndefined();
   }
   expect(
     resolveWorldActorAppearance({
@@ -1477,7 +1346,6 @@ it.each([
     { slot: "body", profile: body, color: "brown" },
     { slot: "HAND_1", profile: equipment, color: "brown" },
   ]);
-  expect(resolveWorldActorAppearance({ avatar })).toBeUndefined();
 });
 
 it("uses the native training rig for the reviewed duplicate dummy artwork", () => {
@@ -1488,25 +1356,16 @@ it("uses the native training rig for the reviewed duplicate dummy artwork", () =
   ]);
 });
 
-it("keeps the painted target figure distinct from the practice figure and player avatars", () => {
+it("keeps the painted target figure distinct from the practice figure", () => {
   const image =
       "https://ui0arpl8sm.ufs.sh/f/ai-sprite-20261018-rSKiAHdA6JYDzYjhsthAW-main-70c6f7159393.webp",
     look = resolveWorldActorAppearance({ isAi: true, avatar: `${image}?width=128` });
   expect(look?.layers).toEqual([
     { slot: "body", profile: "probe-dummy", color: "brown" },
   ]);
-  expect(resolveWorldActorAppearance({ avatar: image })).toBeUndefined();
   expect(
     resolveWorldActorAppearance({ isAi: true, avatar: `${image}.unrelated` }),
   ).toBeUndefined();
-  const player = resolveSpriteAppearance({ gender: "Female" });
-  expect(
-    resolveWorldActorAppearance({
-      isAi: true,
-      avatar: image,
-      spriteAppearance: player,
-    }),
-  ).toBe(player);
 });
 
 it("keeps the guard's skin, tusks, armour and cape colours independent for its exact NPC art", () => {
@@ -1534,18 +1393,9 @@ it("keeps the guard's skin, tusks, armour and cape colours independent for its e
       avatarLight: `${image.replace("uploadthing.b-cdn.net", "ui0arpl8sm.ufs.sh")}?width=128`,
     }),
   ).toBe(expected);
-  expect(resolveWorldActorAppearance({ avatar: image })).toBeUndefined();
   expect(
     resolveWorldActorAppearance({ isAi: true, avatar: `${image}.other` }),
   ).toBeUndefined();
-  const player = resolveSpriteAppearance({ gender: "Female" });
-  expect(
-    resolveWorldActorAppearance({
-      spriteAppearance: player,
-      isAi: true,
-      avatar: image,
-    }),
-  ).toBe(player);
 });
 
 it("selects the custom molten rig only for its authored NPC media", () => {
@@ -1561,18 +1411,9 @@ it("selects the custom molten rig only for its authored NPC media", () => {
       avatarLight: `${image.replace("uploadthing.b-cdn.net", "ui0arpl8sm.ufs.sh")}?width=128`,
     }),
   ).toBe(expected);
-  expect(resolveWorldActorAppearance({ avatar: image })).toBeUndefined();
   expect(
     resolveWorldActorAppearance({ isAi: true, avatar: `${image}.other` }),
   ).toBeUndefined();
-  const player = resolveSpriteAppearance({ gender: "Female" });
-  expect(
-    resolveWorldActorAppearance({
-      spriteAppearance: player,
-      isAi: true,
-      avatar: image,
-    }),
-  ).toBe(player);
 });
 
 it.each([
@@ -1593,7 +1434,6 @@ it.each([
     cloth: "orange",
     secondary: "yellow",
   });
-  expect(resolveWorldActorAppearance({ avatar: image })).toBeUndefined();
   expect(
     resolveWorldActorAppearance({ isAi: true, avatar: `${image}.other` }),
   ).toBeUndefined();
@@ -1619,7 +1459,6 @@ it("matches authored NPC media across the CDN host and thumbnail rendition", () 
       ),
     }),
   ).toBe(expected);
-  expect(resolveWorldActorAppearance({ avatar })).toBeUndefined();
   expect(
     resolveWorldActorAppearance({ isAi: true, avatar: `${avatar}.unrelated` }),
   ).toBeUndefined();
@@ -1675,7 +1514,6 @@ it("selects the articulated practice figure only for its authored NPC media", ()
       ),
     }),
   ).toBe(expected);
-  expect(resolveWorldActorAppearance({ avatar: image })).toBeUndefined();
   expect(
     resolveWorldActorAppearance({ isAi: true, avatar: `${image}.unrelated` }),
   ).toBeUndefined();
@@ -1793,11 +1631,10 @@ it.each([
         avatarLight: `https://uploadthing.b-cdn.net/f/${file}?width=128`,
       }),
     ).toBe(appearance);
-    expect(resolveWorldActorAppearance({ avatar })).toBeUndefined();
   },
 );
 
-it("keeps the ceremonial outfit and effect dyes separate without claiming player art", () => {
+it("keeps the ceremonial outfit and effect dyes separate", () => {
   const avatar =
       "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJawRpwPYYfKMcJ2B5EmWt6VsNgqxpG8OSXAQk",
     appearance = resolveWorldActorAppearance({ isAi: true, avatar });
@@ -1812,14 +1649,9 @@ it("keeps the ceremonial outfit and effect dyes separate without claiming player
   expect(
     appearance?.layers.find((layer) => layer.profile === "pact-horns")?.materialColors,
   ).toEqual({ metal: "black", secondary: "red" });
-  expect(resolveWorldActorAppearance({ avatar })).toBeUndefined();
   expect(
     resolveWorldActorAppearance({ isAi: true, avatar: `${avatar}.unrelated` }),
   ).toBeUndefined();
-  const player = resolveSpriteAppearance({ gender: "Male" });
-  expect(
-    resolveWorldActorAppearance({ isAi: true, avatar, spriteAppearance: player }),
-  ).toBe(player);
 });
 
 it("keeps court clothing, headwear and staff dyes independent", () => {
@@ -1878,18 +1710,9 @@ it.each([
     expect(appearance?.layers.find((layer) => layer.slot === "hair")?.color).toBe(
       "white",
     );
-    expect(resolveWorldActorAppearance({ avatar: image })).toBeUndefined();
     expect(
       resolveWorldActorAppearance({ isAi: true, avatar: `${image}.other` }),
     ).toBeUndefined();
-    const player = resolveSpriteAppearance({ gender: "Male" });
-    expect(
-      resolveWorldActorAppearance({
-        isAi: true,
-        avatar: image,
-        spriteAppearance: player,
-      }),
-    ).toBe(player);
   },
 );
 
@@ -1915,18 +1738,9 @@ it("keeps the flutist's wrap, instrument and gourd dyes separate", () => {
     expect(appearance?.layers.find((layer) => layer.profile === profile)?.color).toBe(
       color,
     );
-  expect(resolveWorldActorAppearance({ avatar: image })).toBeUndefined();
   expect(
     resolveWorldActorAppearance({ isAi: true, avatar: `${image}.other` }),
   ).toBeUndefined();
-  const player = resolveSpriteAppearance({ gender: "Female" });
-  expect(
-    resolveWorldActorAppearance({
-      isAi: true,
-      avatar: image,
-      spriteAppearance: player,
-    }),
-  ).toBe(player);
 });
 
 it("keeps the scorched armour, covered face and molten edge dyes independent", () => {
@@ -1953,18 +1767,9 @@ it("keeps the scorched armour, covered face and molten edge dyes independent", (
     color: "cinder-iron",
     materialColors: { leather: "charcoal", trim: "cinder-iron", gem: "ember" },
   });
-  expect(resolveWorldActorAppearance({ avatar: image })).toBeUndefined();
   expect(
     resolveWorldActorAppearance({ isAi: true, avatar: `${image}.other` }),
   ).toBeUndefined();
-  const player = resolveSpriteAppearance({ gender: "Female" });
-  expect(
-    resolveWorldActorAppearance({
-      isAi: true,
-      avatar: image,
-      spriteAppearance: player,
-    }),
-  ).toBe(player);
 });
 
 it("keeps the flame crown, broad body and mantle bound to their exact AI artwork", () => {
@@ -1985,18 +1790,9 @@ it("keeps the flame crown, broad body and mantle bound to their exact AI artwork
   expect(appearance?.layers.find((layer) => layer.slot === "HAND_1")?.profile).toBe(
     "ember-cleaver",
   );
-  expect(resolveWorldActorAppearance({ avatar: image })).toBeUndefined();
   expect(
     resolveWorldActorAppearance({ isAi: true, avatar: `${image}.other` }),
   ).toBeUndefined();
-  const player = resolveSpriteAppearance({ gender: "Female" });
-  expect(
-    resolveWorldActorAppearance({
-      isAi: true,
-      avatar: image,
-      spriteAppearance: player,
-    }),
-  ).toBe(player);
 });
 
 it("uses a registered light portrait only when an NPC has no primary portrait", () => {
@@ -2094,18 +1890,9 @@ it.each([
     expect(look?.layers.find((layer) => layer.slot === "NECKLACE")?.color).toBe(
       scarf ?? undefined,
     );
-    expect(resolveWorldActorAppearance({ avatar: image })).toBeUndefined();
     expect(
       resolveWorldActorAppearance({ isAi: true, avatar: `${image}.unrelated` }),
     ).toBeUndefined();
-    const player = resolveSpriteAppearance({ gender: "Female" });
-    expect(
-      resolveWorldActorAppearance({
-        isAi: true,
-        avatar: image,
-        spriteAppearance: player,
-      }),
-    ).toBe(player);
   },
 );
 
@@ -2133,10 +1920,6 @@ it.each([
     expect(
       resolveWorldActorAppearance({ isAi: true, avatar: `${avatar}.unrelated` }),
     ).toBeUndefined();
-    const player = resolveSpriteAppearance({ gender: "Male" });
-    expect(
-      resolveWorldActorAppearance({ isAi: true, avatar, spriteAppearance: player }),
-    ).toBe(player);
   },
 );
 
@@ -2163,14 +1946,9 @@ it.each([
     profile: "flame-fists",
     materialColors: { gem: "flame", secondary: "flame-core" },
   });
-  expect(resolveWorldActorAppearance({ avatar })).toBeUndefined();
   expect(
     resolveWorldActorAppearance({ isAi: true, avatar: `${avatar}.unrelated` }),
   ).toBeUndefined();
-  const player = resolveSpriteAppearance({ gender: "Female" });
-  expect(
-    resolveWorldActorAppearance({ isAi: true, avatar, spriteAppearance: player }),
-  ).toBe(player);
 });
 
 it.each([
@@ -2195,14 +1973,9 @@ it.each([
     profile: "obi",
     color: "red",
   });
-  expect(resolveWorldActorAppearance({ avatar })).toBeUndefined();
   expect(
     resolveWorldActorAppearance({ isAi: true, avatar: `${avatar}.unrelated` }),
   ).toBeUndefined();
-  const player = resolveSpriteAppearance({ gender: "Female" });
-  expect(
-    resolveWorldActorAppearance({ isAi: true, avatar, spriteAppearance: player }),
-  ).toBe(player);
 });
 
 it.each(["38zpjSGsFIuWvgfy3iyqk.webp", "thumbnail-8NBZUsk6S53MxKm6k0ak5.png"])(
@@ -2225,14 +1998,9 @@ it.each(["38zpjSGsFIuWvgfy3iyqk.webp", "thumbnail-8NBZUsk6S53MxKm6k0ak5.png"])(
       profile: "long-field-scarf",
       color: "red",
     });
-    expect(resolveWorldActorAppearance({ avatar })).toBeUndefined();
     expect(
       resolveWorldActorAppearance({ isAi: true, avatar: `${avatar}.unrelated` }),
     ).toBeUndefined();
-    const player = resolveSpriteAppearance({ gender: "Female" });
-    expect(
-      resolveWorldActorAppearance({ isAi: true, avatar, spriteAppearance: player }),
-    ).toBe(player);
   },
 );
 
@@ -2257,18 +2025,9 @@ it("keeps the single-shoulder wrap and back-carried staff on the monk's exact ar
         "https://ui0arpl8sm.ufs.sh/f/ai-sprite-20261018-gTGZvqrKmImOlBFDV5BXu-thumbnail-15af2fefe140.png?width=128",
     }),
   ).toBe(look);
-  expect(resolveWorldActorAppearance({ avatar: image })).toBeUndefined();
   expect(
     resolveWorldActorAppearance({ isAi: true, avatar: `${image}.unrelated` }),
   ).toBeUndefined();
-  const player = resolveSpriteAppearance({ gender: "Female" });
-  expect(
-    resolveWorldActorAppearance({
-      isAi: true,
-      avatar: image,
-      spriteAppearance: player,
-    }),
-  ).toBe(player);
 });
 
 it("keeps the fitted tank and arm markings scoped to the fighter's exact artwork", () => {
@@ -2297,18 +2056,9 @@ it("keeps the fitted tank and arm markings scoped to the fighter's exact artwork
         "https://ui0arpl8sm.ufs.sh/f/ai-sprite-20261018-user_2ue4TutSeewDxpR7CqT4IhC7b-thumbnail-9dc6bff2bb18.png?width=128",
     }),
   ).toBe(look);
-  expect(resolveWorldActorAppearance({ avatar: image })).toBeUndefined();
   expect(
     resolveWorldActorAppearance({ isAi: true, avatar: `${image}.unrelated` }),
   ).toBeUndefined();
-  const player = resolveSpriteAppearance({ gender: "Female" });
-  expect(
-    resolveWorldActorAppearance({
-      isAi: true,
-      avatar: image,
-      spriteAppearance: player,
-    }),
-  ).toBe(player);
 });
 
 it("keeps lantern and compass outfits on their exact artwork across delivery aliases", () => {
@@ -2349,7 +2099,6 @@ it("keeps lantern and compass outfits on their exact artwork across delivery ali
       expect(
         resolveWorldActorAppearance({ isAi: true, avatar: unrelated.href }),
       ).toBeUndefined();
-      expect(resolveWorldActorAppearance({ avatar: image })).toBeUndefined();
     }
   }
   expect(
@@ -4204,15 +3953,6 @@ it.each([
     expect(
       resolveWorldActorAppearance({ isAi: true, avatar: `${image}.other` }),
     ).toBeUndefined();
-    expect(resolveWorldActorAppearance({ avatar: image })).toBeUndefined();
-    const player = resolveSpriteAppearance({ gender: "Female" });
-    expect(
-      resolveWorldActorAppearance({
-        isAi: true,
-        avatar: image,
-        spriteAppearance: player,
-      }),
-    ).toBe(player);
   },
 );
 
@@ -4292,19 +4032,38 @@ it("limits fitted dungeon outfits to their own images and thumbnails", () => {
   }
 });
 
-it("resolves every registered portrait independently without replacing an unknown main image", () => {
-  for (const { files, appearance } of worldNpcAppearances) {
+it("resolves registered NPC portraits while preserving player appearances and unknown main images", () => {
+  const players = [
+    resolveSpriteAppearance({ gender: "Female" }),
+    resolveSpriteAppearance({ gender: "Male" }),
+  ];
+  for (const { files, appearance } of npcPortraitOutfits) {
     for (const file of files) {
-      const avatarLight = new URL(file, "https://uploadthing.b-cdn.net/f/").href;
-      expect(resolveWorldActorAppearance({ isAi: true, avatarLight })).toBe(appearance);
-      expect(
-        resolveWorldActorAppearance({
-          isAi: true,
-          avatar: "https://example.org/unknown.webp",
-          avatarLight,
-        }),
-      ).toBeUndefined();
-      expect(resolveWorldActorAppearance({ avatarLight })).toBeUndefined();
+      const url = new URL(file, "https://uploadthing.b-cdn.net/f/").href;
+      const aliases = new Set([
+        url,
+        url.replace("https://uploadthing.b-cdn.net/", "https://ui0arpl8sm.ufs.sh/"),
+      ]);
+      for (const avatar of aliases) {
+        expect(resolveWorldActorAppearance({ isAi: true, avatar })).toBe(appearance);
+        expect(resolveWorldActorAppearance({ avatar })).toBeUndefined();
+        for (const spriteAppearance of players) {
+          expect(
+            resolveWorldActorAppearance({ isAi: true, avatar, spriteAppearance }),
+          ).toBe(spriteAppearance);
+        }
+        expect(resolveWorldActorAppearance({ isAi: true, avatarLight: avatar })).toBe(
+          appearance,
+        );
+        expect(
+          resolveWorldActorAppearance({
+            isAi: true,
+            avatar: "https://example.org/unknown.webp",
+            avatarLight: avatar,
+          }),
+        ).toBeUndefined();
+        expect(resolveWorldActorAppearance({ avatarLight: avatar })).toBeUndefined();
+      }
     }
   }
 });
@@ -4326,7 +4085,6 @@ it("maps verified portrait aliases only when the main image is absent", () => {
       avatar: "https://ui0arpl8sm.ufs.sh/f/unregistered.webp",
     }),
   ).toBeUndefined();
-  expect(resolveWorldActorAppearance({ avatarLight })).toBeUndefined();
   for (const file of [
     "ai-sprite-20261019-v3-7oiYCe2ls73QiFhQVRnEf-thumbnail-53ae8a99c088.png",
     "ai-sprite-20261018-CGwy1W4e2ZGtJkwe6QB1_-thumbnail-c393626d14aa.png",
