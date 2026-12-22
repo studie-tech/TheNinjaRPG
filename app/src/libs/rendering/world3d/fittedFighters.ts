@@ -1284,12 +1284,18 @@ const clearsDownwardCut = ({ body, layers }: SpriteAppearance, blade: PrimaryBla
   // leading knee. A rigid leg guard occupies that space.
   const longBlade = body === "male" && (blade === "katana" || blade === "sword");
   const lowSwing = body === "male" && (blade === "flail" || blade === "club");
-  const turnsAtKnee =
-    body === "male" &&
-    (blade === "fan" || blade === "paired-daggers" || blade === "trident");
+  const turnsAtKnee = body === "male" && (blade === "fan" || blade === "trident");
+  const paired = body === "male" && blade === "paired-daggers";
   const clearsHelmet =
-    longBlade || lowSwing || turnsAtKnee || (body === "male" && blade === "saber");
+    longBlade ||
+    lowSwing ||
+    turnsAtKnee ||
+    paired ||
+    (body === "male" && blade === "saber");
   const legs = layers.find(({ slot }) => slot === "LEGS");
+  // Paired daggers return to guard above the loose panel, even over shin guards.
+  const loosePanel =
+    paired && (legs?.profile === "pants" || legs?.profile === "legarmour");
   // The belt knife catches the folded panel as the hip turns.
   const tuck =
     (longBlade ||
@@ -1302,7 +1308,7 @@ const clearsDownwardCut = ({ body, layers }: SpriteAppearance, blade: PrimaryBla
   if (
     layers.some(
       ({ profile, slot }) =>
-        (profile === "skirt" && (slot !== "WAIST" || !tuck)) ||
+        (profile === "skirt" && (slot !== "WAIST" || (!tuck && !loosePanel))) ||
         profile === foxTailSkirt ||
         (profile === "helmet-horned" && !clearsHelmet) ||
         (profile === "hood-horned" &&
