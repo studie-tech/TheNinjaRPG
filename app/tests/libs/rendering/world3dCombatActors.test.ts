@@ -5085,8 +5085,12 @@ it.each([
   checkKickTiming,
 );
 
-const armedCreatureFight = async (avatar: string) => {
-  const look = fitted.fittedAppearance(resolveSpriteAppearance({}), { designs: {} });
+const armedCreatureFight = async (
+  avatar: string,
+  gender: "Male" | "Female" = "Male",
+) => {
+  const base = resolveSpriteAppearance({ gender });
+  const look = fitted.fittedAppearance(base, { designs: {} });
   if (!look) throw new Error("Missing fitted appearance");
   vi.spyOn(fitted, "readFittedAppearance").mockResolvedValue({
     ...look,
@@ -5095,7 +5099,7 @@ const armedCreatureFight = async (avatar: string) => {
   vi.spyOn(caster, "createFittedCombatMotion").mockImplementation(
     async ({ signal }) => ({
       ...makeMotion(signal),
-      humanBody: "male" as const,
+      humanBody: base.body,
       contact: () => 0.42,
       guardDistance: () => 1.3,
       bladeDistance: () => 1.2,
@@ -5104,7 +5108,6 @@ const armedCreatureFight = async (avatar: string) => {
   );
   const f = fixture({ pixels: 185, ceiling: "full" }, 8, 8, "live");
   await f.actors.ready();
-  const base = resolveSpriteAppearance({ gender: "Male" });
   const player = f.user("player", {
     spriteAppearance: {
       ...base,
@@ -5129,47 +5132,82 @@ const armedCreatureFight = async (avatar: string) => {
   return { f, player, guard, opening, actor, target };
 };
 
-it("times a creature's return to the armed guard even on a late hit", async () => {
-  const { f, player, guard, opening, actor, target } = await armedCreatureFight(
+it.each([
+  [
+    "Male",
     "https://ui0arpl8sm.ufs.sh/f/ai-sprite-20261018-JWdRhAsPRDODnXy0pfWVM-main-c3e3318d3aa5.webp",
-  );
-  const motion = target.visual!.motion!;
-  const punch = 1.683;
-  motion.meleeReach = { punch, slash: punch, thrust: punch };
-  const attack = {
-    ...guard,
-    spriteAction: {
-      id: "counter",
-      animation: "punch" as const,
-      longitude: 1,
-      latitude: 2,
-    },
-  };
-  const start = 100;
-  const impact = start + 500;
-  actor.phase = 1.5 - impact / 1000;
-  f.actors.sync({ battle: { ...opening, usersState: [player, attack] } });
-  f.update(start);
-  expect(actor.holdDetailUntil).toBe(impact);
-  expect(target.holdDetailUntil).toBe(impact);
-  f.actors.contact(guard.userId, "counter", impact + 32);
-  f.update(impact + 32);
-  expect(actor.visual?.motion?.render).toHaveBeenLastCalledWith(
-    "combat",
-    expect.closeTo(1.5, 6),
-    true,
-  );
-  const gap = target.root.position
-    .clone()
-    .add(target.art.position)
-    .distanceTo(actor.root.position);
-  expect(gap / target.art.scale.x).toBeCloseTo(Math.hypot(1.344, 0.02), 4);
-  f.actors.sync({ battle: opening }, true);
-  f.actors.snap(true);
-  f.update(0);
-  expect(target.approach).toBeUndefined();
-  expect(target.art.position.length()).toBe(0);
-});
+    1.344,
+    0.02,
+    0,
+  ],
+  [
+    "Male",
+    "https://ui0arpl8sm.ufs.sh/f/ai-sprite-20261018-xGwIYBJ_qB6iidL3GAhy8-main-2d9d7402c73f.webp",
+    1.195,
+    -0.02,
+    0,
+  ],
+  [
+    "Female",
+    "https://ui0arpl8sm.ufs.sh/f/ai-sprite-20261018-uyFMFCdXQecgu8YaJZoC9-main-9fb6fda3abcf.webp",
+    1.114,
+    0.289,
+    -15,
+  ],
+  [
+    "Female",
+    "https://ui0arpl8sm.ufs.sh/f/ai-sprite-20261018-Bq8WA_8nIM_SYGnOblCDs-main-e2767456e3cd.webp",
+    1.248,
+    -0.075,
+    0,
+  ],
+] as const)(
+  "times a creature's return to the armed %s guard even on a late hit",
+  async (gender, avatar, separation, lateral, turn) => {
+    const { f, player, guard, opening, actor, target } = await armedCreatureFight(
+      avatar,
+      gender,
+    );
+    const motion = target.visual!.motion!;
+    const punch = 1.683;
+    motion.meleeReach = { punch, slash: punch, thrust: punch };
+    const attack = {
+      ...guard,
+      spriteAction: {
+        id: "counter",
+        animation: "punch" as const,
+        longitude: 1,
+        latitude: 2,
+      },
+    };
+    const start = 100;
+    const impact = start + 500;
+    actor.phase = 1.5 - impact / 1000;
+    f.actors.sync({ battle: { ...opening, usersState: [player, attack] } });
+    f.update(start);
+    expect(actor.holdDetailUntil).toBe(impact);
+    expect(target.holdDetailUntil).toBe(impact);
+    f.actors.contact(guard.userId, "counter", impact + 32);
+    f.update(impact + 32);
+    expect(actor.visual?.motion?.render).toHaveBeenLastCalledWith(
+      "combat",
+      expect.closeTo(1.5, 6),
+      true,
+    );
+    const gap = target.root.position
+      .clone()
+      .add(target.art.position)
+      .distanceTo(actor.root.position);
+    expect(gap / target.art.scale.x).toBeCloseTo(Math.hypot(separation, lateral), 4);
+    expect(target.art.rotation.y).toBeCloseTo((turn * Math.PI) / 180, 5);
+    f.actors.sync({ battle: opening }, true);
+    f.actors.snap(true);
+    f.update(0);
+    expect(target.approach).toBeUndefined();
+    expect(target.art.position.length()).toBe(0);
+    expect(target.art.rotation.y).toBe(0);
+  },
+);
 
 it("turns the counter with its measured step and releases the turn on seek", async () => {
   const { f, player, guard, opening, actor, target } = await armedCreatureFight(

@@ -1394,6 +1394,9 @@
   },
   {
     "outfit": "male|body:reptile-king",
+    "counter": {
+      "female": {"mm": [1272, 1278, 1254, 1240, 1248, 1269, 1279, 1270], "lateralMm": -75}
+    },
     "sword": {
       "male": {"frame": 68, "mm": [1414, 1432, 1411, 1393]},
       "female": {"frame": 64, "mm": [1404, 1422, 1398, 1379]}
@@ -2801,6 +2804,10 @@
   },
   {
     "outfit": "male|body:shaper|HAND_1:shaper-staff",
+    "counter": {
+      "male": {"mm": [1195], "lateralMm": -20},
+      "female": {"mm": [1136, 1138, 1124, 1106, 1114, 1140, 1138, 1136], "lateralMm": 289, "turn": -15}
+    },
     "sword": {
       "female": {"frame": 61, "mm": [1173, 1178, 1156, 1149]},
       "male": {"frame": 74, "mm": [2230, 2255, 2243, 2218], "downward": true}
@@ -2893,6 +2900,10 @@
   },
   {
     "outfit": "male|body:shaper|HAND_1:sotek-staff",
+    "counter": {
+      "male": {"mm": [1195], "lateralMm": -20},
+      "female": {"mm": [1136, 1138, 1124, 1106, 1114, 1140, 1138, 1136], "lateralMm": 289, "turn": -15}
+    },
     "sword": {
       "female": {"frame": 61, "mm": [1173, 1178, 1156, 1149]},
       "male": {"frame": 74, "mm": [2230, 2255, 2243, 2218], "downward": true}
