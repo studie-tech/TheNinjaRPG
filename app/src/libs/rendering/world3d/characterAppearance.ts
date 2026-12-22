@@ -38,7 +38,7 @@ import {
 import {
   prepareCreatureSilhouette,
   prepareHumanoidSilhouette,
-  registerJacketHem,
+  registerGarmentSeam,
 } from "@/libs/rendering/world3d/characterSilhouette";
 import {
   beardFitFor,
@@ -204,6 +204,9 @@ export const loadCharacterModelAppearance = async (
     const detail = options.detail ?? "full";
     const tuckedHem =
       fitted?.has("leather") && plan.some((piece) => piece.gatherWaist === "tailPants");
+    const tuckedCuff =
+      fitted?.has(foxTailPants) &&
+      plan.some((piece) => piece.gatherWaist === "tailBoots");
     const variants = [rig, ...plan.map((piece) => piece.variant)];
     const media = (variant: typeof rig, level: CharacterModelDetail) =>
       (level === "full" ? undefined : variant.detail?.[level]) ?? variant.media;
@@ -231,6 +234,8 @@ export const loadCharacterModelAppearance = async (
           const part = characterModelPiece(model, piece);
           if (tuckedHem && detail === "distant" && part.gatherWaist === "tailPants")
             part.gatherWaist = "tailJacket";
+          if (tuckedCuff && detail === "distant" && part.gatherWaist === "tailBoots")
+            part.gatherWaist = "tailCuff";
           return {
             piece: part,
             clothClips,
@@ -424,7 +429,8 @@ export const loadCharacterModelAppearance = async (
       actor.root.updateMatrixWorld(true);
     }
     if (tuckedHem && detail === "distant")
-      registerJacketHem(actor.root, jacketHemHeight(appearance.body));
+      registerGarmentSeam(actor.root, { jacket: jacketHemHeight(appearance.body) });
+    if (tuckedCuff && detail === "distant") registerGarmentSeam(actor.root, "boot");
     if (contacts.length) configureCharacterGroundContact(actor.root);
     signal.throwIfAborted();
     await Promise.all([
@@ -447,7 +453,8 @@ export const loadCharacterModelAppearance = async (
       /** Missing tiers share full geometry without rebuilding it on every zoom update. */
       matchesDetail: (next: CharacterModelDetail) =>
         !disposed &&
-        (!tuckedHem || (detail === "distant") === (next === "distant")) &&
+        (!(tuckedCuff || tuckedHem) ||
+          (detail === "distant") === (next === "distant")) &&
         variants.every(
           (variant) => media(variant, next).sha256 === media(variant, detail).sha256,
         ),

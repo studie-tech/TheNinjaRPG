@@ -662,6 +662,7 @@ export type CharacterModelPiece = {
     | "low"
     | "bootSkirt"
     | "tailBoots"
+    | "tailCuff"
     | "tailPants"
     | "tailJacket"
     | "tailWaist"

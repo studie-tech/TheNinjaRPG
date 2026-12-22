@@ -69,27 +69,34 @@ export const registerSilhouetteGarments = (geometry: BufferGeometry, first: numb
   garmentStarts.set(geometry, first);
 };
 
-// The front and back edges need their original curve to stay outside the
-// moving waistband. Capture the seam after skinning and garment batching.
-const jacketHems = new WeakMap<BufferGeometry, number[]>();
-export const registerJacketHem = (root: Object3D, height: number) => {
+// Capture the fitted seam after skinning and batching. Preserve its curve
+// where the jacket covers the waistband or the cuff enters the boot.
+const garmentSeams = new WeakMap<BufferGeometry, number[]>();
+export const registerGarmentSeam = (
+  root: Object3D,
+  seam: { jacket: number } | "boot",
+) => {
   root.traverse((part) => {
     if (!(part instanceof Mesh)) return;
     const source: BufferGeometry = part.geometry;
-    if (!source.hasAttribute("_cloth_floor")) return;
+    if (seam !== "boot" && !source.hasAttribute("_cloth_floor")) return;
     const surface = source.getAttribute("_surface");
     const position = source.getAttribute("position");
     if (!surface || !position) return;
     const pins: number[] = [];
     for (let i = 0; i < position.count; i++) {
+      if (surface.getX(i) !== 4) continue;
+      const y = position.getY(i);
+      // The lower calf needs a ring above the boot. Otherwise a single
+      // triangle can bridge the knee and flatten the tucked cuff.
       if (
-        surface.getX(i) === 4 &&
-        Math.abs(position.getY(i) - height) < 0.001 &&
-        Math.abs(position.getX(i)) < 0.19
+        seam === "boot"
+          ? y > 0.37 && y < 0.45
+          : Math.abs(y - seam.jacket) < 0.001 && Math.abs(position.getX(i)) < 0.19
       )
         pins.push(i);
     }
-    if (pins.length) jacketHems.set(source, pins);
+    if (pins.length) garmentSeams.set(source, pins);
   });
 };
 
@@ -940,7 +947,7 @@ const inputFor = (
     tolerance,
     shortHair: fitted ? shortHairSpan(source, points) : undefined,
     seamPins: fitted
-      ? (jacketHems.get(source) ?? exposedCalves(source, points, target))
+      ? (garmentSeams.get(source) ?? exposedCalves(source, points, target))
       : undefined,
     smallBody: smallBody || grip,
     strandError:

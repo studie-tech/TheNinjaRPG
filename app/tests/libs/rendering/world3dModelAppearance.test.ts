@@ -2749,6 +2749,33 @@ it("shortens the boot above the ankle without shifting the sole", () => {
   expect(positions.getY(2)).toBeCloseTo(0.3032, 4);
 });
 
+it("tucks the distant trouser cuff into the shaft without moving the knee", () => {
+  const shape = new BufferGeometry();
+  shape.setAttribute(
+    "position",
+    new BufferAttribute(
+      new Float32Array([0.16, 0.36, 0.1, 0.09, 0.36, -0.1, 0.1, 0.54, 0.04]),
+      3,
+    ),
+  );
+  shape.setIndex([0, 1, 2]);
+  const close = shape.clone();
+  try {
+    fitCharacterSeparates(close, { gatherWaist: "tailBoots" });
+    fitCharacterSeparates(shape, { gatherWaist: "tailCuff" });
+    const near = close.getAttribute("position");
+    const far = shape.getAttribute("position");
+    expect(near.getY(0)).toBeCloseTo(0.269, 5);
+    expect(far.getY(0)).toBeCloseTo(0.305, 5);
+    expect(far.getX(0)).toBeLessThan(near.getX(0));
+    expect(far.getX(1)).toBeGreaterThan(near.getX(1));
+    expect(far.array.slice(6)).toEqual(near.array.slice(6));
+  } finally {
+    close.dispose();
+    shape.dispose();
+  }
+});
+
 it("keeps the trouser cuff and exposed folds in place when tucking the distant jacket", () => {
   const shape = new BufferGeometry();
   shape.setAttribute(

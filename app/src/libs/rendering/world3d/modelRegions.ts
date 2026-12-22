@@ -583,11 +583,13 @@ export const fitCharacterSeparates = (
     gatherWaist === "tailWaist" ||
     gatherWaist === "tailPants" ||
     gatherWaist === "tailJacket" ||
-    gatherWaist === "tailBoots"
+    gatherWaist === "tailBoots" ||
+    gatherWaist === "tailCuff"
   ) {
     const jacket = gatherWaist === "tailJacket";
     const tailored = gatherWaist === "tailPants" || jacket;
-    const boots = gatherWaist === "tailBoots";
+    const narrow = gatherWaist === "tailCuff";
+    const boots = gatherWaist === "tailBoots" || narrow;
     const waistOnly = gatherWaist === "tailWaist" || tailored;
     const pocket = tailored ? pocketParts(geometry) : undefined;
     const position = geometry.getAttribute("position");
@@ -633,11 +635,13 @@ export const fitCharacterSeparates = (
         // Extend the calf into the shorter boot shaft.
         const cuff = Math.min(1, (0.52 - y) / 0.16);
         const center = Math.sign(x) * 0.12;
+        // A simplified shaft has a smaller opening between its corners.
+        const inset = narrow ? 0.11 : 0;
         position.setXYZ(
           i,
-          center + (x - center) * (1 - (boots ? 0.36 : 0.2) * cuff),
-          y - 0.091 * cuff,
-          z * (1 - (boots ? (z < 0 ? 0.39 : 0.28) : 0.2) * cuff),
+          center + (x - center) * (1 - (boots ? 0.36 + inset : 0.2) * cuff),
+          y - (narrow ? 0.055 : 0.091) * cuff,
+          z * (1 - (boots ? (z < 0 ? 0.39 : 0.28) + inset : 0.2) * cuff),
         );
       } else if (boots && z < 0) {
         // Lift the rear fold over the heel without pulling the front pleats.

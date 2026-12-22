@@ -43,26 +43,21 @@ export const reduceCharacterIndices = (
       target,
       tolerance,
       flags,
+      seamPins,
     );
     if (cut) return cut;
   }
   if (seamPins) {
-    // With no texture coordinates only the lock mask contributes to the cut.
-    const pins = new Uint8Array(points.length / 3);
-    for (const index of seamPins) pins[index] = 1;
-    const [cut] = optimizer.simplifyWithAttributes(
+    const cut = pinnedCut(
+      optimizer,
       indices,
       points,
-      3,
-      points,
-      3,
-      [0, 0, 0],
-      pins,
+      seamPins,
       target,
       tolerance,
       flags,
     );
-    if (cut.length && cut.length <= target) return cut;
+    if (cut) return cut;
   }
   if (cluster && indices.length > cluster.target) {
     const [outline] = optimizer.simplifySloppy(
@@ -98,6 +93,34 @@ export const reduceCharacterIndices = (
   return cut;
 };
 
+// Keep garment anchors only when the rest of the silhouette can still
+// meet its budget. The lock mask is independent of texture coordinates.
+const pinnedCut = (
+  optimizer: typeof MeshoptSimplifier,
+  indices: Uint32Array,
+  points: Float32Array,
+  seamPins: number[],
+  target: number,
+  tolerance: number,
+  flags: Flags[],
+) => {
+  const pins = new Uint8Array(points.length / 3);
+  for (const index of seamPins) pins[index] = 1;
+  const [cut] = optimizer.simplifyWithAttributes(
+    indices,
+    points,
+    3,
+    points,
+    3,
+    [0, 0, 0],
+    pins,
+    target,
+    tolerance,
+    flags,
+  );
+  return cut.length && cut.length <= target ? cut : undefined;
+};
+
 // Separate strands have much higher error than the scalp underneath them.
 // Cluster in hair space so the body height cannot erase the fringe. Keep
 // outward faces and return the remaining triangle budget to the moving body.
@@ -109,6 +132,7 @@ const simplifyWithHair = (
   target: number,
   tolerance: number,
   flags: Flags[],
+  seamPins?: number[],
 ) => {
   const hair: number[] = [];
   const body: number[] = [];
@@ -169,14 +193,13 @@ const simplifyWithHair = (
       shell.push(start + a, start + b, start + c);
   }
   if (shell.length < 18 * 3 || shell.length > target * 0.4) return;
-  const [rest] = optimizer.simplify(
-    Uint32Array.from(body),
-    points,
-    3,
-    target - shell.length,
-    tolerance,
-    flags,
-  );
+  const visible = Uint32Array.from(body);
+  const remaining = target - shell.length;
+  const pinned =
+    seamPins &&
+    pinnedCut(optimizer, visible, points, seamPins, remaining, tolerance, flags);
+  const rest =
+    pinned ?? optimizer.simplify(visible, points, 3, remaining, tolerance, flags)[0];
   if (!rest.length) return;
   const cut = new Uint32Array(rest.length + shell.length);
   cut.set(rest);
