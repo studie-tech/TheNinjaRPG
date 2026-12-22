@@ -717,29 +717,20 @@ const publishModelResource = async (bytes: Buffer, extension: string, type: stri
 /** Decode changed geometry with the runtime's parser; textures are checked separately without a DOM or GPU. */
 const inspectCharacterModelSurfaces = async (bytes: Uint8Array, animation?: string) => {
   const [
-    { GLTFLoader },
-    { MeshoptDecoder },
-    { Mesh, SkinnedMesh, MeshStandardMaterial, LoadingManager },
+    { createModelLoader },
+    { Mesh, SkinnedMesh, MeshStandardMaterial },
     { readCharacterClothSettings },
     { readCharacterClothMotions },
     { readCharacterGroundContact },
   ] = await Promise.all([
-    import("three/addons/loaders/GLTFLoader.js"),
-    import("three/addons/libs/meshopt_decoder.module.js"),
+    import("@/libs/rendering/world3d/modelMedia"),
     import("three"),
     import("@/libs/rendering/world3d/characterCloth"),
     import("@/libs/rendering/world3d/characterClothMotions"),
     import("@/libs/rendering/world3d/characterGroundContact"),
   ]);
-  const material = new MeshStandardMaterial(),
-    manager = new LoadingManager();
-  manager.setURLModifier((url) => {
-    if (!url.startsWith("data:") && !url.startsWith("blob:"))
-      throw new Error("External model buffers are not supported.");
-    return url;
-  });
-  const loaded = await new GLTFLoader(manager)
-    .setMeshoptDecoder(MeshoptDecoder)
+  const material = new MeshStandardMaterial();
+  const loaded = await createModelLoader()
     .register(() => ({
       name: "character-validation-material",
       loadMaterial: async () => material,
@@ -844,11 +835,7 @@ const inspectCharacterModelSurfaces = async (bytes: Uint8Array, animation?: stri
         if (code === 1 && zone) regions.add(zone);
       }
     });
-    const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength),
-      length = view.getUint32(12, true);
-    const document = JSON.parse(
-      new TextDecoder().decode(bytes.subarray(20, 20 + length)),
-    ) as {
+    const document = loaded.parser.json as {
       materials?: {
         extras?: { characterDyes?: CharacterModelDyeMask };
       }[];
