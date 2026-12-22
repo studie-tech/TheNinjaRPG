@@ -136,8 +136,10 @@ export const kickTarget = (
   }
   if (
     !unarmedGuard(appearance, "stowed") ||
-    // The tip of this sheath meets the raised thigh on the shorter rig.
-    (body === "female" && outfit.get("HAND_2") === "sword") ||
+    // The bow blocks the scabbard as it pivots past the raised thigh.
+    (body === "female" &&
+      outfit.get("HAND_2") === "sword" &&
+      outfit.get("HAND_1") === "bow") ||
     outfit.get("body") !== "body" ||
     outfit.get("shirt") !== "shirt" ||
     outfit.get("legs") !== "pants" ||

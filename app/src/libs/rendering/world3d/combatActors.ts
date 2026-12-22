@@ -2216,11 +2216,16 @@ export const createWorldCombatActors = (options: {
                   const opponent = other.fitted;
                   if (opponent?.kick?.id === user.userId)
                     counter = kickCounter(guard.humanBody, opponent.kick);
-                  else if (
-                    guard.bladeDistance &&
-                    typeof opponent?.bladeTargets?.get(user.userId) === "object"
-                  )
-                    counter = fittedCreatureCounter(user, guard.humanBody);
+                  else if (guard.bladeDistance) {
+                    const incoming = opponent?.bladeTargets?.get(user.userId);
+                    if (typeof incoming === "object")
+                      counter = fittedCreatureCounter(
+                        user,
+                        guard.humanBody,
+                        incoming,
+                        opponent?.drawnAppearance ?? other.user.spriteAppearance,
+                      );
+                  }
                 }
                 const step = cut ?? counter;
                 if (

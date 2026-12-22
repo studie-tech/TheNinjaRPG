@@ -15,6 +15,7 @@ import {
 import {
   completedReplayFighters,
   equippedJabGuard,
+  fittedCreatureCounter,
   keepsStarLoadout,
   liveCreatureBladePlan,
   liveFighterActions,
@@ -4686,7 +4687,24 @@ it.each(["Male", "Female"] as const)(
       ).toEqual(expected);
     }
     const sword = equip({ ...spare, profile: "sword" });
-    expect(!!liveKickPlan(sword, [sword, target])).toBe(gender === "Male");
+    const plan = liveKickPlan(sword, [sword, target]);
+    expect(plan?.kick?.profile).toBe("cindermaw-hound");
+    const strike = { ...sword, spriteAction: cue("punch") };
+    expect(
+      replayFighterActions([frame(sword, target), frame(strike, target)]).get(
+        sword.userId,
+      )?.kick,
+    ).toEqual(plan?.kick);
+    const bow = {
+      ...sword,
+      spriteAppearance: {
+        ...sword.spriteAppearance!,
+        layers: sword.spriteAppearance!.layers.map((layer) =>
+          layer.slot === "HAND_1" ? { ...layer, profile: "bow" } : layer,
+        ),
+      },
+    };
+    expect(!!liveKickPlan(bow, [bow, target])).toBe(gender === "Male");
     for (const invalid of [
       equip({ ...spare, mirror: false }),
       equip(spare, spare),
@@ -5436,13 +5454,13 @@ it("plans the same measured creature cut on draw, follow-up and replay", () => {
 });
 
 it("keeps the mirror out of the low return strike in live combat and replay", () => {
-  const target = {
+  const puppy = {
     ...rockGolem(),
     avatar:
       "https://ui0arpl8sm.ufs.sh/f/ai-sprite-20261018-oY4j0GzdZ_VUQSU45lPKx-main-df6c29e810c1.webp",
   };
   const attack = bladeDuel().wield("sword");
-  const check = (withMirror: boolean) => {
+  const check = (target: ReturnedUserState, withMirror: boolean) => {
     const look = attack.spriteAppearance!;
     const mirror = {
       slot: "ITEM_4",
@@ -5461,10 +5479,37 @@ it("keeps the mirror out of the low return strike in live combat and replay", ()
     const plan = liveCreatureBladePlan(user, battle.usersState);
     const replay = replayFighterActions([battle]).get(user.userId);
     expect(replay?.bladeTargets).toEqual(plan?.bladeTargets);
-    return plan?.bladeTargets?.get(target.userId);
+    const cut = plan?.bladeTargets?.get(target.userId);
+    if (!plan || typeof cut !== "object") return;
+    const reply = { ...target, spriteAction: { ...cue("punch"), longitude: 0 } };
+    expect(
+      nextLiveFighter(
+        user,
+        plan,
+        [user, reply],
+        user.spriteAction?.id,
+        battle.usersState,
+      ),
+    ).toBe(plan);
+    return {
+      cut,
+      counter: fittedCreatureCounter(target, "male", cut, user.spriteAppearance),
+    };
   };
-  expect(check(false)).toMatchObject({ downward: true, blockedByMirror: true });
-  expect(check(true)).toBeUndefined();
+  const ordinary = check(puppy, false);
+  expect(ordinary?.cut).toMatchObject({ downward: true, blockedByMirror: true });
+  expect(ordinary?.counter).toBeUndefined();
+  const mirrored = check(puppy, true);
+  expect(mirrored?.cut).toEqual(ordinary?.cut);
+  expect(mirrored?.counter?.mm.length).toBeGreaterThan(1);
+  // A return without a clear line around the forearm must still be rejected.
+  const bear = {
+    ...puppy,
+    avatar:
+      "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJzVSXEzemvaQu94EYJs8HpxVzofny6iPtbgCZ",
+  };
+  expect(check(bear, false)?.cut).toMatchObject({ blockedByMirror: true });
+  expect(check(bear, true)).toBeUndefined();
 });
 
 it.each(["male", "female"] as const)(

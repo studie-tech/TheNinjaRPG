@@ -1068,6 +1068,7 @@ const creatureCuts = new Map<
   string,
   Partial<Record<PrimaryBlade, PerBody<CreatureCut>>> & {
     counter?: PerBody<GuardSpacing>;
+    mirrorCounter?: PerBody<GuardSpacing>;
   }
 >(creatureBlades.map((row) => [row.outfit, row]));
 
@@ -1076,21 +1077,33 @@ const creatureCuts = new Map<
 export const fittedCreatureCounter = (
   user: ReturnedUserState,
   body: SpriteAppearance["body"],
+  cut: CreatureCut,
+  guard: SpriteAppearance | undefined,
 ) => {
   const signature = encounterGuard(user);
-  return signature ? creatureCuts.get(signature)?.counter?.[body] : undefined;
+  const target = signature && creatureCuts.get(signature);
+  if (!target) return;
+  return needsMirrorClearance(cut, guard)
+    ? target.mirrorCounter?.[body]
+    : target.counter?.[body];
 };
+
+const needsMirrorClearance = (cut: CreatureCut, guard?: SpriteAppearance) =>
+  cut.blockedByMirror &&
+  guard?.layers.some(({ profile }) => profile === "weapon-f08fab6aa1");
 
 const bladeSpacing = (
   signature: string,
   blade: PrimaryBlade,
-  { body, layers }: SpriteAppearance,
+  guard: SpriteAppearance,
 ) => {
-  const cut = creatureCuts.get(signature)?.[blade]?.[body];
-  // A return strike can catch equipment before reaching the guard.
+  const { body, layers } = guard;
+  const target = creatureCuts.get(signature);
+  const cut = target?.[blade]?.[body];
+  // A creature must reach the guard without catching the raised mirror
+  // on the way in or on recovery. Keep the same weapon grip for both turns.
   if (
-    (cut?.blockedByMirror &&
-      layers.some(({ profile }) => profile === "weapon-f08fab6aa1")) ||
+    (cut && needsMirrorClearance(cut, guard) && !target?.mirrorCounter?.[body]) ||
     (cut?.blockedByHelmet && layers.some(({ profile }) => profile === "helmet-horned"))
   )
     return;

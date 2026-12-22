@@ -90,6 +90,9 @@
   },
   {
     "outfit": "male|body:dune-camel",
+    "mirrorCounter": {
+      "female": {"mm": [1595, 1566, 1523, 1479, 1449, 1429, 1413, 1411, 1418, 1447, 1507, 1544, 1574, 1596, 1604, 1608], "lateralMm": 120}
+    },
     "sword": {
       "male": {"frame": 67, "mm": [1732, 1718, 1726, 1708, 1695, 1714]},
       "female": {"frame": 65, "mm": [1806, 1809, 1787, 1758]}
@@ -157,6 +160,9 @@
   },
   {
     "outfit": "male|body:bristleback-boar",
+    "mirrorCounter": {
+      "male": {"mm": [1684, 1660, 1596, 1557, 1549, 1547, 1569, 1638], "lateralMm": -30}
+    },
     "axe": {
       "female": {"frame": 66, "mm": [1428]},
       "male": {"frame": 70, "mm": [1323, 1332, 1305, 1295], "lateralMm": -160}
@@ -3626,6 +3632,10 @@
   },
   {
     "outfit": "male|body:red-fox",
+    "mirrorCounter": {
+      "female": {"mm": [1551, 1523, 1508, 1456, 1420, 1427, 1459, 1517], "lateralMm": 60},
+      "male": {"mm": [1567, 1561, 1517, 1477, 1448, 1429, 1432, 1422, 1418, 1454, 1512, 1552], "lateralMm": -30}
+    },
     "fan": {
       "female": {"frame": 60, "mm": [1253, 1269, 1239, 1247, 1244, 1220]},
       "male": {"frame": 69, "mm": [1198, 1207, 1181, 1187, 1185, 1164]}
@@ -3710,6 +3720,10 @@
   },
   {
     "outfit": "male|body:owlcat",
+    "mirrorCounter": {
+      "female": {"mm": [1575, 1534, 1471, 1439, 1436, 1450, 1480, 1543], "lateralMm": 30},
+      "male": {"mm": [1604, 1593, 1530, 1484, 1472, 1480, 1513, 1557], "lateralMm": 90}
+    },
     "sickle": {
       "female": {"frame": 60, "mm": [1124]}
     },
@@ -3770,6 +3784,10 @@
   },
   {
     "outfit": "male|body:brassel",
+    "mirrorCounter": {
+      "female": {"mm": [1717, 1730, 1693, 1648, 1630, 1600, 1608, 1663], "lateralMm": 30},
+      "male": {"mm": [1723, 1724, 1691, 1645, 1610, 1565, 1623, 1681], "lateralMm": -30}
+    },
     "whip": {
       "male": {"frame": 72, "mm": [1603, 1608, 1573, 1567]},
       "female": {"frame": 69, "mm": [1997, 1995, 1990, 2005, 2014, 1971, 1928, 1946, 1984], "downward": true, "blockedByMirror": true}
@@ -3834,6 +3852,10 @@
   },
   {
     "outfit": "male|body:sin-of-envy-prime",
+    "mirrorCounter": {
+      "female": {"mm": [1661, 1622, 1561, 1526, 1526, 1535, 1581, 1647], "lateralMm": 120},
+      "male": {"mm": [1726, 1700, 1657, 1606, 1582, 1567, 1568, 1576, 1593, 1624, 1673, 1710], "lateralMm": 60}
+    },
     "whip": {
       "female": {"frame": 71, "mm": [1720, 1734, 1708, 1696]},
       "male": {"frame": 76, "mm": [1547, 1550, 1518, 1513], "lateralMm": -250}
@@ -3954,6 +3976,10 @@
   },
   {
     "outfit": "male|body:sad-puppy",
+    "mirrorCounter": {
+      "female": {"mm": [1432, 1379, 1317, 1277, 1277, 1305, 1364, 1424], "lateralMm": 120},
+      "male": {"mm": [1514, 1484, 1435, 1384, 1360, 1348, 1348, 1358, 1381, 1410, 1458, 1496]}
+    },
     "fan": {
       "female": {"frame": 64, "mm": [1032, 1036, 1039, 1010, 996, 1026]}
     },
@@ -3984,6 +4010,9 @@
   },
   {
     "outfit": "male|body:luzzel",
+    "mirrorCounter": {
+      "male": {"mm": [1487, 1459, 1417, 1366, 1339, 1329, 1325, 1335, 1358, 1397, 1448, 1483], "lateralMm": -90}
+    },
     "sword": {
       "female": {"frame": 68, "mm": [1072, 1134, 1155, 1125, 1065, 1033, 1042, 1051, 1049, 1032, 994, 1002], "lateralMm": 300},
       "male": {"frame": 75, "downward": true, "mm": [2506, 2496, 2502, 2523, 2512, 2487, 2468, 2483, 2492], "lateralMm": -100, "blockedByMirror": true}
@@ -4082,6 +4111,10 @@
   },
   {
     "outfit": "male|body:kappa-creature",
+    "mirrorCounter": {
+      "female": {"mm": [1439, 1402, 1356, 1319, 1306, 1320, 1357, 1416]},
+      "male": {"mm": [1488, 1472, 1445, 1399, 1364, 1351, 1349, 1352, 1364, 1395, 1450, 1481]}
+    },
     "fan": {
       "female": {"frame": 65, "mm": [1033, 1062, 1046, 1006, 998, 1023, 1027, 1004, 998], "lateralMm": -160}
     },
@@ -4178,6 +4211,9 @@
   },
   {
     "outfit": "male|body:diamond-dragon",
+    "mirrorCounter": {
+      "male": {"mm": [1604, 1537, 1547, 1526, 1484, 1513, 1563, 1615], "lateralMm": 150}
+    },
     "whip": {
       "female": {"frame": 72, "mm": [1594, 1637, 1644, 1612, 1567, 1553, 1581, 1602, 1595, 1562, 1536, 1548]},
       "male": {"frame": 71, "mm": [1698, 1739, 1721, 1698, 1671, 1653], "downward": true, "lateralMm": -90, "blockedByMirror": true}
@@ -4209,6 +4245,10 @@
   },
   {
     "outfit": "male|body:baby-wocky",
+    "mirrorCounter": {
+      "female": {"mm": [1475, 1454, 1396, 1358, 1362, 1357, 1371, 1419], "lateralMm": 30},
+      "male": {"mm": [1461, 1471, 1409, 1369, 1342, 1316, 1368, 1437], "lateralMm": -60}
+    },
     "sickle": {
       "female": {"frame": 64, "mm": [1010, 1036, 1017, 983, 990, 1024, 1029, 1000, 984], "lateralMm": -300}
     },
@@ -4264,6 +4304,10 @@
   },
   {
     "outfit": "male|body:meadow-rabbit",
+    "mirrorCounter": {
+      "female": {"mm": [1458, 1424, 1376, 1327, 1308, 1299, 1300, 1317, 1349, 1377, 1421, 1459], "lateralMm": -60},
+      "male": {"mm": [1514, 1485, 1441, 1394, 1366, 1353, 1352, 1352, 1365, 1396, 1433, 1495], "lateralMm": 90}
+    },
     "sword": {
       "female": {"frame": 75, "mm": [2188, 2200, 2177, 2166], "downward": true},
       "male": {"frame": 75, "downward": true, "mm": [2302, 2313, 2290, 2279], "lateralMm": -100, "blockedByMirror": true}
@@ -4342,6 +4386,9 @@
   },
   {
     "outfit": "male|body:monster-of-the-moon",
+    "mirrorCounter": {
+      "female": {"mm": [1655, 1653, 1598, 1562, 1563, 1618]}
+    },
     "axe": {
       "female": {"frame": 75, "mm": [1969, 1981, 1957, 1945], "lateralMm": 240, "downward": true},
       "male": {"frame": 75, "downward": true, "mm": [2168, 2179, 2141, 2139], "turn": 10, "lateralMm": -160}
@@ -4365,6 +4412,9 @@
   },
   {
     "outfit": "male|body:rust-ferret",
+    "mirrorCounter": {
+      "female": {"mm": [1581, 1550, 1484, 1454, 1455, 1459, 1469, 1536]}
+    },
     "sword": {
       "male": {"frame": 77, "mm": [2172, 2184, 2167, 2154], "lateralMm": -480, "downward": true},
       "female": {"frame": 77, "downward": true, "mm": [2148, 2167, 2146, 2127], "turn": -14, "blockedByMirror": true}
@@ -4432,6 +4482,9 @@
   },
   {
     "outfit": "male|body:baby-diamond",
+    "mirrorCounter": {
+      "female": {"mm": [1517, 1471, 1404, 1393, 1398, 1454], "lateralMm": 30}
+    },
     "sword": {
       "male": {"frame": 77, "mm": [2137, 2184, 2182, 2154, 2153, 2174, 2163, 2108, 2104], "lateralMm": -660, "downward": true},
       "female": {"frame": 75, "downward": true, "mm": [2392, 2413, 2392, 2392, 2391, 2374], "blockedByMirror": true}
@@ -4485,6 +4538,9 @@
   },
   {
     "outfit": "male|body:baby-emerald",
+    "mirrorCounter": {
+      "female": {"mm": [1480, 1446, 1408, 1380, 1360, 1384, 1414, 1472], "lateralMm": 120}
+    },
     "sword": {
       "female": {"frame": 78, "mm": [2082, 2099, 2078, 2062], "lateralMm": -570, "downward": true},
       "male": {"frame": 74, "downward": true, "mm": [2380, 2403, 2384, 2362, 2342, 2340], "blockedByMirror": true}
@@ -4641,6 +4697,9 @@
   },
   {
     "outfit": "male|body:mega-triceranuggy",
+    "mirrorCounter": {
+      "female": {"mm": [1788, 1740, 1682, 1623, 1605, 1602, 1612, 1637, 1678, 1722, 1771, 1811], "lateralMm": -60}
+    },
     "dagger": {
       "male": {"frame": 77, "mm": [2098, 2125, 2099, 2070], "lateralMm": -570, "downward": true},
       "female": {"frame": 80, "mm": [2120, 2134, 2142, 2123, 2094, 2103], "downward": true, "turn": -12, "lateralMm": -360}
@@ -4664,6 +4723,10 @@
   },
   {
     "outfit": "male|body:cinderclaw-prowler",
+    "mirrorCounter": {
+      "female": {"mm": [1732, 1689, 1643, 1607, 1587, 1611, 1643, 1704], "lateralMm": 180},
+      "male": {"mm": [1714, 1691, 1627, 1593, 1579, 1566, 1594, 1661], "lateralMm": -60}
+    },
     "sickle": {
       "female": {"frame": 70, "mm": [1037, 1047, 1018, 1009], "turn": 9, "lateralMm": -180}
     },
