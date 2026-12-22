@@ -25,6 +25,7 @@ import {
   usesCanonicalHands,
   usesWorkshopProportions,
 } from "@/libs/rendering/world3d/fittedModelReferences";
+import { foxEars, foxTails, longFoxEars } from "@/libs/rendering/world3d/foxEquipment";
 import * as profiles from "@/libs/rendering/world3d/modelProfile";
 import { worldNpcAppearances } from "@/libs/rendering/world3d/npcAppearances";
 import { towerDefenseEnemyLooks } from "@/libs/rendering/world3d/towerDefenseActors";
@@ -6525,6 +6526,35 @@ it("keeps the wrap and beads with long ears on kitsune armor", () => {
   expect(refs?.has("ce0mFLGVHWramfRoOzc-g")).toBe(true);
   expect(refs?.get("beads")?.sha256).toBe(fitted.beads.overKitsuneArmor.sha256);
 });
+
+it.each(["Male", "Female"] as const)(
+  "keeps the %s head guard with fox tails and the waist belt with fitted headwear",
+  async (gender) => {
+    const base = resolveSpriteAppearance({ gender });
+    const pairs = [
+      ...foxTails.map((profile) => [
+        { slot: "HEAD", profile: "headband", color: "black" },
+        { slot: "LEGS", profile, color: "blue" },
+      ]),
+      ...[...foxEars, "hood", "hood-horned", "helmet-horned"].map((profile) => [
+        { slot: "HEAD", profile, color: "black" },
+        { slot: "WAIST", profile: "belt", color: "brown" },
+      ]),
+    ];
+    for (const pair of pairs) {
+      const worn = withSpriteEquipment(base, pair);
+      if (gender === "Female" && pair.some((item) => item.profile === longFoxEars)) {
+        expect(fittedModelReferences(worn, lookup)).toBeUndefined();
+        continue;
+      }
+      const resolved = await resolveWornOutfit(worn, lookup);
+      expect(resolved?.appearance).toEqual(worn);
+      expect(
+        fittedModelReferences(withSpriteEquipment(base, [...pair].reverse()), lookup),
+      ).toEqual(resolved?.references);
+    }
+  },
+);
 
 it("fits chest-slot fox shorts over trousers only with the matching boots and belt", () => {
   const base = resolveSpriteAppearance({ gender: "Female", attributes: ["Long Hair"] });
