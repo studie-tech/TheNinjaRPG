@@ -124,6 +124,7 @@ export type FittedLook = {
   combatHeight?: number;
   downward?: boolean;
   lashDip?: number;
+  lowGrip?: boolean;
   /** A guard can carry the throwing kit through a replay with no throw cue. */
   throwingGuard?: boolean;
   ambushKnife?: boolean;
@@ -197,6 +198,7 @@ const loadFittedLook = async (
     combatHeight,
     downward,
     lashDip,
+    lowGrip,
     throwingGuard,
     beardHeight,
     portraitGuard,
@@ -932,6 +934,34 @@ const loadFittedLook = async (
               } else item.mesh.rotateZ(MathUtils.degToRad((casting ? 14 : 8) * weight));
             };
           }
+        }
+        // Roll the short head around the palm as the stroke meets a low target.
+        if (
+          lowGrip &&
+          body === "male" &&
+          (drawn.profile === "club" || drawn.profile === "flail")
+        ) {
+          const club = drawn.profile === "club";
+          const palm = (pivot - slide) / combatHeight;
+          const rest = item.mesh.quaternion.clone();
+          const hold = item.mesh.position.clone();
+          const animate = item.animate;
+          item.animate = (phase, motion) => {
+            item.mesh.quaternion.copy(rest);
+            item.mesh.position.copy(hold);
+            if (motion !== "slash") {
+              animate?.(phase, motion);
+              return;
+            }
+            const weight =
+              MathUtils.smoothstep(phase, 0.34, 0.424) *
+              (1 - MathUtils.smoothstep(phase, 0.523, 0.6));
+            if (!weight) return;
+            item.mesh.translateX(palm);
+            item.mesh.rotateZ(MathUtils.degToRad((club ? -9 : 21) * weight));
+            item.mesh.rotateY(MathUtils.degToRad((club ? -35 : 15) * weight));
+            item.mesh.translateX(-palm - (club ? (0.024 * weight) / combatHeight : 0));
+          };
         }
         if (drawn.profile === "fan") {
           // Turn the fan edge-on around its handle as it passes the shin

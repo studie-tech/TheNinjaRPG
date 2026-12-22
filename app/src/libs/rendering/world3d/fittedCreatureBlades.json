@@ -3273,7 +3273,7 @@
       "male": {"frame": 72, "mm": [1672, 1670, 1666, 1671, 1673, 1669, 1681, 1676, 1675, 1672, 1667, 1667, 1677, 1682, 1672, 1662, 1667, 1669], "downward": true, "turn": 20, "lateralMm": -50, "counter": {"mm": [1375, 1336, 1296, 1276, 1272, 1278, 1298, 1338], "turn": 26, "lateralMm": -440}}
     },
     "club": {
-      "male": {"frame": 72, "mm": [1613, 1608, 1613, 1611, 1615, 1614, 1613, 1606, 1615, 1626, 1617, 1613], "downward": true, "turn": 10, "lateralMm": 250, "blockedByHelmet": true}
+      "male": {"frame": 72, "mm": [1613, 1608, 1613, 1611, 1615, 1614, 1613, 1606, 1615, 1626, 1617, 1613], "downward": true, "turn": 10, "lateralMm": 250, "counter": {"turn": 50, "lateralMm": -450, "mm": [1293, 1243, 1192, 1169, 1172, 1197, 1270, 1343]}}
     },
     "counter": {
       "male": {"mm": [1425, 1397, 1373, 1340, 1325, 1304, 1300, 1307, 1307, 1315, 1307, 1331, 1380, 1421, 1462, 1449], "lateralMm": 40},
@@ -6519,7 +6519,11 @@
   },
   {
     "outfit": "male|body:titanboa",
+    "club": {
+      "male": {"frame": 82, "mm": [1372, 1384, 1390, 1382, 1370, 1365], "downward": true, "turn": -33, "lateralMm": 710, "approachPower": 4.2, "lowGrip": true}
+    },
     "flail": {
+      "male": {"frame": 83, "mm": [1390, 1402, 1408, 1402, 1391, 1384], "downward": true, "turn": -38, "lateralMm": 805, "lowGrip": true},
       "female": {"frame": 72, "mm": [1769, 1783, 1764, 1751, 1719, 1723, 1729, 1707, 1726, 1744, 1739, 1733, 1746, 1759, 1746, 1741, 1735, 1749], "downward": true, "turn": 32}
     },
     "fan": {
@@ -6968,7 +6972,11 @@
   },
   {
     "outfit": "male|body:sandstalker",
+    "club": {
+      "male": {"frame": 78, "mm": [1675, 1692, 1693, 1675, 1708, 1707], "downward": true, "turn": -16, "lateralMm": -140, "lowGrip": true}
+    },
     "flail": {
+      "male": {"frame": 79, "mm": [1694, 1701, 1694, 1726], "downward": true, "turn": -20, "lateralMm": -105, "lowGrip": true},
       "female": {"frame": 84, "mm": [1418, 1439, 1418, 1456], "downward": true, "turn": -50, "lateralMm": 35}
     },
     "trident": {
@@ -7172,6 +7180,9 @@
   },
   {
     "outfit": "male|body:isonade",
+    "club": {
+      "male": {"frame": 78, "mm": [2188, 2223, 2243, 2248, 2238, 2213, 2178, 2131, 2106, 2098, 2115, 2142], "downward": true, "turn": -6, "lateralMm": -490, "lowGrip": true}
+    },
     "spear": {
       "male": {"frame": 78, "mm": [2562, 2589, 2599, 2600, 2599, 2601, 2602, 2600, 2580, 2552, 2533, 2510, 2492, 2483, 2484, 2495, 2517, 2536], "downward": true, "turn": -6, "lateralMm": -450}
     },

@@ -6483,6 +6483,30 @@ it.each(["sword", "katana", "paired-daggers"])(
   },
 );
 
+it.each([
+  ["club", 82],
+  ["flail", 83],
+] as const)("rolls the %s into a low strike against the coils", (blade, tick) => {
+  const target = titanboa();
+  const user = bladeDuel().wield(blade);
+  const striker = {
+    ...user,
+    spriteAppearance: { ...user.spriteAppearance!, body: "male" as const },
+  };
+  const live = liveCreatureBladePlan(striker, [striker, target]);
+  const replay = replayFighterActions([
+    frame({ ...striker, spriteAction: undefined }, target),
+    frame(striker, target),
+  ]).get(striker.userId);
+  expect(replay?.bladeTargets).toEqual(live?.bladeTargets);
+  expect(live?.bladeTargets?.get(target.userId)).toMatchObject({
+    downward: true,
+    lowGrip: true,
+    frame: tick,
+    ...(blade === "club" ? { approachPower: 4.2 } : {}),
+  });
+});
+
 it("takes the measured bow return around a mirror while keeping the other guard clear", () => {
   const target = titanboa();
   const slash = bladeDuel().wield("sword");
