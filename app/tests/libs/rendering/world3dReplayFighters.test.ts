@@ -1531,6 +1531,86 @@ it("waits for a matching live blade strike and rechecks the opposing player's gu
   }
 });
 
+it("keeps reciprocal NPC grips across a change of target in a mixed formation", () => {
+  const rival = (avatar: string, userId: string, longitude: number) =>
+    makeBattleUser(userId, {
+      avatar,
+      longitude,
+      latitude: 0,
+      direction: longitude % 2 ? "right" : "left",
+      isAi: true,
+      isOriginal: true,
+      spriteAppearance: {
+        ...resolveNpcOutfit({ avatar })!.appearance,
+        npcOutfit: true,
+      },
+    });
+  const sword = rival(
+    "https://ui0arpl8sm.ufs.sh/f/ai-sprite-20261018-Zp0PnhIagkMf-2jyi5NbB-main-60e8e9dfeb26.webp",
+    "sword",
+    2,
+  );
+  const spear = rival(
+    "https://bbenpyo9uu.ufs.sh/f/0tzd8oDeiVIzphGdIHUCToatIj3q1EcUVmCM7KRrQ2d4ObS0",
+    "spear",
+    1,
+  );
+  const robe = rival(
+    "https://bbenpyo9uu.ufs.sh/f/0tzd8oDeiVIzrMpolgv4fPaX5ME0GW2FRtebgh1BJNVmQkKT",
+    "robe",
+    3,
+  );
+  const acolyte = rival(
+    "https://bbenpyo9uu.ufs.sh/f/0tzd8oDeiVIzEuOg3K7jK2JvnHgLOldXB4NmbqQcF6a89ZUi",
+    "acolyte",
+    0,
+  );
+  const opening = frame(sword, spear, robe, acolyte);
+  const slash = { ...sword, spriteAction: cue("slash") };
+  const counter = { ...spear, spriteAction: { ...cue("slash"), longitude: 2 } };
+  const follow = {
+    ...sword,
+    spriteAction: { ...cue("slash"), id: "follow", longitude: 3 },
+  };
+  const jab = { ...robe, spriteAction: { ...cue("punch"), longitude: 2 } };
+  const plan = liveFighterActions(sword, opening.usersState)!;
+  const replay = replayFighterActions([
+    opening,
+    frame(slash, spear, robe, acolyte),
+    frame(slash, counter, robe, acolyte),
+    frame(follow, counter, robe, acolyte),
+    frame(follow, counter, jab, acolyte),
+    frame(follow, counter, jab, { ...acolyte, spriteAction: cue("punch") }),
+  ]);
+  expect(replay.size).toBe(4);
+  expect([...plan.bladeTargets!.keys()]).toEqual(["spear", "robe"]);
+  expect(replay.get("sword")?.bladeTargets).toEqual(plan.bladeTargets);
+  expect(replay.get("spear")?.bladeTargets?.get("sword")).toBe("fitted");
+  expect(replay.get("robe")?.cues.has("punch")).toBe(true);
+  expect(replay.get("acolyte")?.cues.has("punch")).toBe(true);
+  const moved = { ...spear, longitude: 5 };
+  const users = [slash, moved, robe, acolyte];
+  expect(nextLiveFighter(slash, plan, users, "slash", opening.usersState)).toBe(plan);
+  expect(
+    nextLiveFighter(slash, plan, users, undefined, opening.usersState),
+  ).toBeUndefined();
+  expect(replayFighterActions([opening, frame(...users)]).has("sword")).toBe(false);
+  for (const change of [
+    { isSummon: true },
+    { hidden: true },
+    { isMasked: true },
+    { spriteAppearance: appearance },
+  ]) {
+    const changed = frame(sword, spear, { ...robe, ...change }, acolyte);
+    expect(liveFighterActions(sword, changed.usersState)).toBeUndefined();
+    expect(replayFighterActions([opening, changed]).has("sword")).toBe(false);
+  }
+  const reinforcement = { ...spear, userId: "reserve", longitude: 4 };
+  const joined = frame(...opening.usersState, reinforcement);
+  expect(nextLiveFighter(sword, plan, joined.usersState)).toBeUndefined();
+  expect(replayFighterActions([opening, joined]).has("sword")).toBe(false);
+});
+
 it("keeps a measured blade and counter when an idle ally joins outside the exchange", () => {
   const { guard, wield } = bladeDuel();
   const cut = wield("sword");
