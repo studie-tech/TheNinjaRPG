@@ -130,6 +130,9 @@
   },
   {
     "outfit": "male|body:dune-camel",
+    "paired-daggers": {
+      "male": {"frame": 70, "mm": [1990, 2006, 2002, 1978, 1980, 1980, 1977, 1973, 1969], "downward": true, "turn": 2, "lateralMm": 470, "lowGrip": true, "counter": {"mm": [1749, 1711, 1685, 1672, 1643, 1599, 1599, 1633, 1617, 1633, 1676, 1692, 1738, 1782, 1791, 1778], "approachPower": 4, "lateralMm": -40}}
+    },
     "club": {
       "male": {"frame": 72, "mm": [2460, 2451, 2442, 2431, 2429, 2442, 2452, 2463, 2456, 2441, 2438, 2448], "downward": true, "turn": 10, "lateralMm": 150, "counter": {"mm": [1689, 1632, 1578, 1551, 1533, 1519, 1524, 1562, 1637, 1683, 1710, 1727], "lateralMm": 100}}
     },
@@ -4084,7 +4087,8 @@
       "female": {"frame": 75, "mm": [1511, 1531, 1537, 1524, 1506, 1499], "downward": true, "turn": -2, "lateralMm": 135, "counter": {"mm": [1164, 1160, 1162, 1168], "turn": 14, "lateralMm": 200}}
     },
     "paired-daggers": {
-      "male": {"frame": 79, "mm": [1095, 1101, 1085, 1088], "lateralMm": -300}
+      "male": {"frame": 79, "mm": [1095, 1101, 1085, 1088], "lateralMm": -300},
+      "female": {"frame": 73, "mm": [1477, 1498, 1480, 1462], "downward": true, "turn": 2, "lateralMm": -250, "lowGrip": true, "counter": {"mm": [1160, 1156, 1158, 1164], "approachPower": 4, "turn": 14, "lateralMm": 200}}
     },
     "club": {
       "male": {"frame": 65, "mm": [1045, 1063, 1042, 1025], "lateralMm": 100}
@@ -4265,7 +4269,8 @@
       "male": {"frame": 64, "mm": [985, 1004, 985, 970]}
     },
     "paired-daggers": {
-      "male": {"frame": 71, "mm": [1176, 1210, 1174, 1145]}
+      "male": {"frame": 71, "mm": [1176, 1210, 1174, 1145]},
+      "female": {"frame": 75, "mm": [1476, 1500, 1512, 1501, 1480, 1468], "downward": true, "lateralMm": -450, "lowGrip": true, "counter": {"mm": [1054, 1027, 978, 978, 1017, 1031], "approachPower": 4, "turn": 8, "lateralMm": -260}}
     },
     "club": {
       "male": {"frame": 65, "mm": [1094, 1115, 1097, 1081], "lateralMm": 150}
