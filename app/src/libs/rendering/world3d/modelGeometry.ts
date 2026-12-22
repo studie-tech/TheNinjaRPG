@@ -92,7 +92,7 @@ export const characterPartGeometry = (
       (extraWeights.itemSize !== 4 || extraWeights.count !== position.count))
   )
     throw new Error("Character part skin attributes do not match its vertices");
-  modelRoot.updateWorldMatrix(true, true);
+  modelRoot.parent?.updateWorldMatrix(true, false);
   modelRoot.updateMatrixWorld(true);
   const inverse = modelRoot.matrixWorld.clone().invert();
   const targetIndices = new Map(
