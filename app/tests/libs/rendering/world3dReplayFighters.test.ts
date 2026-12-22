@@ -2189,6 +2189,12 @@ it("keeps the counter available with a fitted collar while checking projecting l
 
 it.each([
   [
+    "leaf-spear",
+    "https://ui0arpl8sm.ufs.sh/f/ai-sprite-20261018-rKWmoT0Ez1q4r8jEqprWP-main-648922cea9c5.webp",
+  ],
+  ["patrol-leaf-spear", "https://ui0arpl8sm.ufs.sh/f/J4iBF7CPC5n3VsHfJZdjf.webp"],
+  ["caged-crystal-staff", "https://ui0arpl8sm.ufs.sh/f/lzAi8J-6y6bxAPPyL3POX.webp"],
+  [
     "streamered-leaf-spear",
     "https://ui0arpl8sm.ufs.sh/f/ai-sprite-20261019-v3-texZaFi42S3EvJZBwQ8cd-main-eded2d557ed1.webp",
   ],
@@ -2245,21 +2251,6 @@ it.each([
       expect(cut?.lateral).toBe(-0.031);
       expect(cut?.recoveryPower).toBe(10);
       expect(encounterCut(look, helm, true, true)).toBeUndefined();
-      for (const beard of ["beard-full", "beard-long"]) {
-        const bearded: SpriteAppearance = {
-          ...helm,
-          layers: [...helm.layers, { slot: "beard", profile: beard, color: "black" }],
-        };
-        expect(bladeGuardMode(bearded, profile, true, look)).toBeUndefined();
-        const masked: SpriteAppearance = {
-          ...bearded,
-          layers: [
-            ...bearded.layers,
-            { slot: "ITEM_1", profile: "mask", color: "black" },
-          ],
-        };
-        expect(bladeGuardMode(masked, profile, true, look)).toBe("counter");
-      }
       const lower = { ...look, body: "female" as const };
       expect(bladeGuardMode(helm, profile, true, lower)).toBe("counter");
       expect(encounterCut(lower, helm, true, false)?.seconds).toBeUndefined();
@@ -2289,7 +2280,35 @@ it.each([
       expect(bladeGuardMode(pole, profile, true, look)).toBe("counter");
       expect(encounterCut(look, pole, true, false)).toEqual(cut);
       expect(bladeGuardMode(pole, profile, true, ice)).toBeUndefined();
-    } else expect(cut?.seconds).toBe(64 / 120);
+    } else {
+      expect(cut?.seconds).toBe(64 / 120);
+      expect(cut?.distance).toBe(profile === "caged-crystal-staff" ? 1.302 : 1.323);
+      if (profile === "caged-crystal-staff") expect(cut?.approachPower).toBe(12);
+      else if (profile === "leaf-spear" || profile === "patrol-leaf-spear")
+        expect(cut?.approachPower).toBe(10);
+    }
+    if (
+      profile === "sword" ||
+      profile === "leaf-spear" ||
+      profile === "patrol-leaf-spear" ||
+      profile === "caged-crystal-staff"
+    ) {
+      for (const beard of ["beard-full", "beard-long"]) {
+        const bearded: SpriteAppearance = {
+          ...helm,
+          layers: [...helm.layers, { slot: "beard", profile: beard, color: "black" }],
+        };
+        expect(bladeGuardMode(bearded, profile, true, look)).toBeUndefined();
+        const masked: SpriteAppearance = {
+          ...bearded,
+          layers: [
+            ...bearded.layers,
+            { slot: "ITEM_1", profile: "mask", color: "black" },
+          ],
+        };
+        expect(bladeGuardMode(masked, profile, true, look)).toBe("counter");
+      }
+    }
     const replay = replayFighterActions([
       frame(open, defender),
       frame(attacker, defender),

@@ -1645,14 +1645,12 @@ it("uses the measured shoe reach for each low guard and attacker body", () => {
       expect(sandal(kickLength)).toEqual(boot(kickLength));
     }
   }
-  for (const profile of ["baby-emerald", "thalmyr"]) {
-    const target = { profile, id: "foe", sandals: true };
-    expect(planKick("female", target, "full", 0, distance)).toBeUndefined();
-  }
 });
 
 it.each([
   ["male", "thalmyr", 0.05, 0.004, 0.2],
+  ["female", "thalmyr", 0.1, 0.008, 0.22],
+  ["female", "baby-emerald", 0.13, 0, 0.54],
   ["female", "larry", 0.05, 0.011, 0.2],
   ["male", "aery", 0.12, 0.011, 0.35],
   ["female", "aery", 0.12, 0.011, 0.46],
@@ -1730,6 +1728,17 @@ it("tracks the rising crest and steps back on Isonade's closest approach", () =>
     expect(far(0)).toEqual(near(0));
     expect(far(kickLength)).toEqual(near(kickLength));
   }
+});
+
+it("keeps Baby Emerald outside the wrist mirror on the female guard", () => {
+  const target = { profile: "baby-emerald", id: "foe", sandals: true };
+  const counter = kickCounter("female", target);
+  expect(counter?.mm).toEqual([1360]);
+  expect(counter?.lateralMm).toBe(75);
+  const step = planKick("female", target, "full", 0, 4 / Math.sqrt(3))!;
+  expect(step(0.185).step?.weight).toBeGreaterThan(0);
+  expect(step(0.6).step).toBeUndefined();
+  expect(step(kickLength)).toMatchObject({ x: 0, z: 0, yaw: 0 });
 });
 
 it("steps across the raised coil and keeps the return clear of the guarding arm", () => {
