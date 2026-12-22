@@ -107,6 +107,67 @@ it("keeps seeded frontage clusters clear of rotated buildings, street nodes and 
   }
 });
 
+it("mixes palms into the sandy woodland margin without changing trunk clearances", () => {
+  const grid = createHexGrid(40, 10, 4, { x: 0, y: 0 }).map((tile) => {
+    tile.spec = BUILTIN_TERRAINS_BY_KEY.get(tile.col < 2 ? "dessert" : "ground");
+    tile.battleBiome = "ground";
+    tile.zone = tile.row === 0 ? "village" : "wilderness";
+    tile.terrace = 0;
+    tile.blocked = true;
+    return tile;
+  });
+  const pose = (col: number, row = 2) => {
+    const tile = grid.getHex({ col, row })!;
+    const p = worldGroundPoint(tile, tile.width);
+    return new Matrix4().makeRotationY(1.2).setPosition(p.x, 0, p.z);
+  };
+  grid.getHex({ col: 2, row: 1 })!.spec = BUILTIN_TERRAINS_BY_KEY.get("snow");
+  const snow = pose(2, 1);
+  const palm = pose(0);
+  const shore = pose(1);
+  const margin = pose(2);
+  const interior = pose(8);
+  const village = pose(1, 0);
+  const group = (name: string, matrices: Matrix4[]) => {
+    const [id, definition] = Object.entries(catalog.models).find(([key]) =>
+      key.startsWith(`${name}-`),
+    )!;
+    return [id, { definition, matrices }] as const;
+  };
+  const cedars = group("woodland.cedar", [
+    shore.clone(),
+    margin.clone(),
+    interior,
+    village,
+    snow,
+  ]);
+  const palms = group("tree.desert.palm", [palm]);
+  const groups = new Map([cedars, palms]);
+  dressSector(
+    grid,
+    {
+      sector: 42,
+      sites: [],
+      roads: getVillageRoadLayout(grid, new Set()),
+      walls: new Set(),
+      anchors: [],
+    },
+    groups,
+    catalog,
+  );
+  expect(groups.size).toBe(2);
+  expect(cedars[1].matrices).toEqual([interior, village, snow]);
+  expect(palms[1].matrices).toHaveLength(3);
+  for (const [i, source] of [shore, margin].entries()) {
+    const tree = palms[1].matrices[i + 1]!;
+    expect(tree.elements.slice(12)).toEqual(source.elements.slice(12));
+    expect(
+      Math.hypot(tree.elements[0], tree.elements[2]) *
+        palms[1].definition.displayHeight,
+    ).toBeCloseTo(cedars[1].definition.displayHeight, 10);
+  }
+});
+
 it.each(["ground", "dessert"] as const)(
   "keeps %s planting beds and loose stones clear of paved routes",
   (biome) => {
