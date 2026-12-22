@@ -2519,17 +2519,14 @@ it.each([
         { slot: "HAND_2", profile: "katana", mirror: true, color: "gray" },
       ],
     };
-    if (profile === "dagger") {
-      expect(bladeGuardMode(lowHood, profile, true, look)).toBeUndefined();
-    } else {
-      expect(bladeGuardMode(lowHood, profile, true, look)).toBe("counter");
-      const shoulder = encounterCut(look, lowHood, true, false);
-      expect(shoulder?.seconds).toBe(70 / 120);
-      expect(shoulder?.lean).toBe(0.28);
-      expect(shoulder?.recoveryPower).toBe(9);
-      expect(encounterCut(look, lowHood, true, true)?.lean).toBeUndefined();
-      expect(encounterCut(look, lowHood, false, false)?.lean).toBeUndefined();
-    }
+    expect(bladeGuardMode(lowHood, profile, true, look)).toBe("counter");
+    const shoulder = encounterCut(look, lowHood, true, false);
+    expect(shoulder?.seconds).toBe(70 / 120);
+    expect(shoulder?.lean).toBe(profile === "dagger" ? 0.31 : 0.28);
+    expect(shoulder?.toeReach).toBe(profile === "dagger" ? 0.404 : undefined);
+    expect(shoulder?.recoveryPower).toBe(9);
+    expect(encounterCut(look, lowHood, true, true)?.lean).toBeUndefined();
+    expect(encounterCut(look, lowHood, false, false)?.lean).toBeUndefined();
     const strapped: SpriteAppearance = {
       ...helm,
       layers: [
@@ -2538,10 +2535,10 @@ it.each([
         { slot: "HAND_2", profile: "hachiwara", color: "gray", mirror: true },
       ],
     };
+    expect(bladeGuardMode(strapped, profile, true, look)).toBe("counter");
     if (profile === "dagger") {
-      expect(bladeGuardMode(strapped, profile, true, look)).toBeUndefined();
+      expect(encounterCut(look, strapped, true, false)?.toeReach).toBe(0.404);
     } else {
-      expect(bladeGuardMode(strapped, profile, true, look)).toBe("counter");
       expect(encounterCut(look, strapped, true, false)).toEqual({
         seconds: 70 / 120,
         lean: 0.31,
@@ -2574,9 +2571,7 @@ it.each([
           { slot: "beard", profile: "beard-full", color: "gray" },
         ],
       };
-      expect(bladeGuardMode(bearded, profile, true, look)).toBe(
-        profile === "katana" ? "counter" : undefined,
-      );
+      expect(bladeGuardMode(bearded, profile, true, look)).toBe("counter");
     }
     if (profile === "dagger") {
       expect(cut?.lateral).toBeGreaterThan(0);
@@ -2691,12 +2686,44 @@ it.each([
     expect(replay.get(attacker.userId)?.bladeTargets).toEqual(plan?.bladeTargets);
     expect(replay.get(defender.userId)?.cues.has("punch")).toBe(true);
     expect(bladeGuardMode({ ...helm, body: "female" }, profile, true, look)).toBe(
-      profile === "dagger" ? undefined : "counter",
+      "counter",
     );
     if (profile !== "katana")
       expect(bladeGuardMode(helm, "katana", true, look)).toBeUndefined();
   },
 );
+
+it("pivots the short dagger thrust below a raised helmet and outside the spare", () => {
+  const { guard } = bladeDuel();
+  const base = guard.spriteAppearance!;
+  const avatar =
+    "https://ui0arpl8sm.ufs.sh/f/ai-sprite-20261018-ZokDoe5lurxifxdivMmPE-main-40774f74fd50.webp";
+  const look = {
+    ...resolveNpcOutfit({ avatar })!.appearance,
+    npcOutfit: true as const,
+  };
+  expect(primaryBlade(look, "battle", true)).toBe("dagger");
+  const high: SpriteAppearance = {
+    ...base,
+    body: "male",
+    layers: [...base.layers, { slot: "HEAD", profile: "helmet-horned", color: "red" }],
+  };
+  expect(bladeGuardMode(high, "dagger", true, look)).toBe("counter");
+  expect(encounterCut(look, high, true, false)?.toeReach).toBe(0.38);
+  const jaw: SpriteAppearance = {
+    ...base,
+    body: "female",
+    layers: [
+      ...base.layers,
+      { slot: "beard", profile: "beard-long", color: "black" },
+      { slot: "HAND_2", profile: "hachiwara", mirror: true, color: "gray" },
+    ],
+  };
+  expect(bladeGuardMode(jaw, "dagger", true, look)).toBe("counter");
+  expect(encounterCut(look, jaw, true, false)?.recoveryPower).toBe(14);
+  expect(encounterCut(look, high, true, true)?.toeReach).toBeUndefined();
+  expect(encounterCut(look, high, false, false)?.toeReach).toBeUndefined();
+});
 
 it("keeps a jab available only when the spare clears the blade in live play and replay", () => {
   const { guard, wield } = bladeDuel();
