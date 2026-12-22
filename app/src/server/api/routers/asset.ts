@@ -65,6 +65,9 @@ import { characterManifestReferenceValidator } from "@/validators/characterManif
 import { characterModelProfileValidator } from "@/validators/characterModel";
 import { idSchema } from "@/validators/misc";
 
+// Metadata pages retain the public catalog envelope without packing each row.
+const emptyAssetCatalog = packCharacterDesigns([]).catalog;
+
 /** Public asset discovery and authenticated staff mutations through asset query helpers. */
 export const gameAssetRouter = createTRPCRouter({
   /** A small discovery index lets staff request bounded groups of full design definitions. */
@@ -259,7 +262,7 @@ export const gameAssetRouter = createTRPCRouter({
       // Look ahead one row to avoid an empty final page or a separate count query.
       const rows = await selectGameAssetForGetAll(ctx.drizzle, input, limit + 1, skip);
       return {
-        data: packCharacterDesigns(rows.slice(0, limit)),
+        data: { assets: rows.slice(0, limit), catalog: emptyAssetCatalog },
         nextCursor: rows.length > limit ? currentCursor + 1 : null,
       };
     }),

@@ -1,8 +1,7 @@
 import { zodResolver } from "@hookform/resolvers/zod";
-import type { InfiniteData } from "@tanstack/react-query";
 import { useState } from "react";
 import { useForm, useWatch } from "react-hook-form";
-import { api, type RouterInputs, type RouterOutputs } from "@/app/_trpc/client";
+import { api, type RouterInputs } from "@/app/_trpc/client";
 import { GameAssetTypes } from "@/drizzle/constants";
 import type { GameAsset } from "@/drizzle/schema";
 import { useCharacterCatalogInvalidation } from "@/hooks/characterSprites";
@@ -10,38 +9,27 @@ import { useContentSubmit } from "@/hooks/contentSubmit";
 import { useMutationFeedback } from "@/hooks/useMutationFeedback";
 import type { FormEntry } from "@/layout/EditContent";
 import { assetTypeLabels } from "@/libs/assetLibrary";
-import { unpackCharacterDesigns } from "@/libs/characterSprites/transport";
 import type { ZodGameAssetInput, ZodGameAssetType } from "@/validators/asset";
 import { gameAssetValidator } from "@/validators/asset";
 
-/** Decode a picker page independently of its immutable shared atlas transport tables. */
+/** Fetch one metadata page when the picker is ready to show assets. */
 export const useGameAssetPage = (
   input: RouterInputs["gameAsset"]["getAll"],
   enabled = true,
 ) =>
   api.gameAsset.getAll.useQuery(input, {
     enabled,
-    select: selectGameAssetPage,
     trpc: { context: { skipBatch: true } },
   });
 
-/** Keep discovery pagination and decoded page results shared by asset-library views. */
+/** Follow the server cursor as the library loads more assets. */
 export const useGameAssetPages = (
   input: Omit<RouterInputs["gameAsset"]["getAll"], "cursor">,
 ) =>
   api.gameAsset.getAll.useInfiniteQuery(input, {
     getNextPageParam: (page) => page.nextCursor,
-    select: selectGameAssetPages,
     trpc: { context: { skipBatch: true } },
   });
-
-const selectGameAssetPage = (page: RouterOutputs["gameAsset"]["getAll"]) => ({
-  ...page,
-  data: unpackCharacterDesigns(page.data),
-});
-const selectGameAssetPages = <T>(
-  result: InfiniteData<RouterOutputs["gameAsset"]["getAll"], T>,
-) => ({ ...result, pages: result.pages.map(selectGameAssetPage) });
 
 /**
  * Share media and metadata form state, retain failed edits, and refresh consumers on save.

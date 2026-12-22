@@ -43,8 +43,8 @@ describe("asset library pagination", () => {
         ctx: { drizzle: client },
         input: { limit: 2, cursor: 1, includeAnimations: true },
       });
-      expect(unpackCharacterDesigns(result.data)).toHaveLength(Math.min(count, 2));
-      expect(unpackCharacterDesigns(result.data).map((asset) => asset.id)).toEqual(
+      expect(unpackCharacterDesigns(result.data)).toEqual(result.data.assets);
+      expect(result.data.assets.map((asset) => asset.id)).toEqual(
         Array.from({ length: Math.min(count, 2) }, (_, index) => `asset-${index}`),
       );
       expect(result.nextCursor).toBe(count > 2 ? 2 : null);
