@@ -6113,7 +6113,48 @@ const lowBladeTargets = {
     "https://ui0arpl8sm.ufs.sh/f/ai-sprite-20261018-8q6pd_yZyYVcVPHUHVkoF-main-014a341b5ebd.webp",
 };
 
+it("keeps the bow strapped through a descending hook strike and its replay", () => {
+  const target = { ...rockGolem(), avatar: lowBladeTargets["meadow-rabbit"] };
+  const attack = bladeDuel().wield("hachiwara");
+  const kit: SpriteAppearance = {
+    version: 1,
+    body: "female",
+    layers: [
+      { slot: "body", profile: "body", color: "black" },
+      { slot: "shirt", profile: "shirt", color: "black" },
+      { slot: "legs", profile: "pants", color: "black" },
+      { slot: "feet", profile: "sandals", color: "brown" },
+      { slot: "head", profile: "head-sharp", color: "black", eyes: "brown" },
+      { slot: "hair", profile: "hair-short", color: "black" },
+      { slot: "tattoo", profile: "tattoo", color: "black" },
+      { slot: "CHEST", profile: "shirt", color: "black" },
+      { slot: "FEET", profile: "boots", color: "black" },
+      {
+        slot: "HAND_1",
+        profile: "hachiwara",
+        color: "silver",
+        materialColors: { trim: "gold" },
+      },
+      { slot: "HAND_2", profile: "bow", color: "brown", mirror: true },
+      { slot: "HEAD", profile: "headband", color: "black" },
+      { slot: "LEGS", profile: "pants", color: "gray" },
+      { slot: "THROWN", profile: "weapon-c8b41947d7", color: "gray" },
+      { slot: "WAIST", profile: "belt", color: "black" },
+    ],
+  };
+  const striker = { ...attack, spriteAppearance: kit };
+  const ready = { ...striker, spriteAction: undefined };
+  const opening = frame(ready, target);
+  const live = liveCreatureBladePlan(ready, opening.usersState);
+  const cut = live?.bladeTargets?.get(target.userId);
+  expect(cut).toMatchObject({ downward: true, frame: 76 });
+  const replay = replayFighterActions([opening, frame(striker, target)]);
+  expect(replay.get(striker.userId)?.bladeTargets?.get(target.userId)).toEqual(cut);
+});
+
 it.each([
+  ["male", "hachiwara", "meadow-rabbit", 76],
+  ["female", "hachiwara", "meadow-rabbit", 76],
   ["male", "katana", "meadow-rabbit", 76],
   ["male", "katana", "red-fox", 76],
   ["male", "katana", "baby-wocky", 76],
