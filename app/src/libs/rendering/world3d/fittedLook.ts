@@ -116,7 +116,7 @@ export type WalkMount = {
   daggerHair?: string;
 };
 
-export type LowGrip = boolean | "reverse-offhand" | "inward-hook";
+export type LowGrip = boolean | "reverse-offhand" | "inward-hook" | "steep-hook";
 
 export type FittedLook = {
   body: CharacterBody;
@@ -991,6 +991,8 @@ const loadFittedLook = async (
             drawn.profile === "dagger" || drawn.profile === "paired-daggers";
           const sickle = drawn.profile === "sickle";
           const offset = lowGripOffset[drawn.profile];
+          const steepHook = sickle && lowGrip === "steep-hook";
+          const turn = steepHook ? -42 : offset.turn;
           // The paired blade turns about the middle of the handle on both rigs.
           const palm =
             (drawn.profile === "paired-daggers" ? -0.054 : pivot - slide) /
@@ -1018,12 +1020,13 @@ const loadFittedLook = async (
             const weight = rise * (1 - release);
             if (!weight) return;
             item.mesh.translateX(palm);
-            item.mesh.rotateZ(MathUtils.degToRad(offset.turn * weight));
+            item.mesh.rotateZ(MathUtils.degToRad(turn * weight));
             item.mesh.rotateY(MathUtils.degToRad(offset.pitch * weight));
             item.mesh.translateX(-palm + (offset.slide * weight) / combatHeight);
             if (sickle) {
               // Keep the heel between the thumb and fingers as the shaft turns.
-              item.mesh.translateY((-0.016 * weight) / combatHeight);
+              const drop = steepHook ? 0.024 : 0.016;
+              item.mesh.translateY((-drop * weight) / combatHeight);
               item.mesh.translateZ((0.006 * weight) / combatHeight);
               if (lowGrip === "inward-hook")
                 item.mesh.rotateX(MathUtils.degToRad(-20 * weight));

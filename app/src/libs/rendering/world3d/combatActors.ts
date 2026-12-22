@@ -972,6 +972,7 @@ const gripMode = (cut: ReturnType<typeof downwardCut>) => {
   const grip = cut?.lowGrip;
   if (typeof grip === "object") {
     if ("inward" in grip) return grip.inward ? "inward-hook" : true;
+    if ("steep" in grip) return grip.steep ? "steep-hook" : true;
     return grip.reverseOffhand ? "reverse-offhand" : true;
   }
   return grip;
