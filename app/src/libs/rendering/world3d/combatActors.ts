@@ -862,6 +862,17 @@ const largeTargetDirection = (attacker: Fighter, target: Fighter, scale: number)
 const initialYaw = (user: ReturnedUserState) =>
   user.direction === "left" ? -Math.PI / 2 : Math.PI / 2;
 
+// Opponents and contact distances may change without replacing the equipped motion.
+const sameLiveGrip = (a?: FighterPlan, b?: FighterPlan) => {
+  if (!a || !b) return a === b;
+  return (
+    !!a.kick === !!b.kick &&
+    a.downward === b.downward &&
+    a.cues.size === b.cues.size &&
+    [...a.cues].every((cue) => b.cues.has(cue))
+  );
+};
+
 /** Own independently posed fighters, movement/cue clocks and one shared resource/defeated-marker batch. */
 export const createWorldCombatActors = (options: {
   sources?: CharacterModelSources;
@@ -880,7 +891,7 @@ export const createWorldCombatActors = (options: {
   options.signal.throwIfAborted();
   const container = new Group(),
     records = new Map<string, Fighter>(),
-    isDrawn = (id: string) => !!records.get(id)?.fitted?.bladeTargets,
+    heldBlade = (id: string) => !!records.get(id)?.fitted?.bladeTargets,
     liveSheaths =
       options.fittedFighters === "live"
         ? { left: new Set<string>(), right: new Set<string>() }
@@ -1252,7 +1263,9 @@ export const createWorldCombatActors = (options: {
           record.visual = visual;
           record.detail = request.detail;
           const art = visual.motion?.root ?? visual.fallback?.sprite;
-          if (art) {
+          // A grip change reuses the standing bounds. The mounted rig already
+          // includes the tile transform and the current attack pose.
+          if (art && art.parent !== record.art) {
             const measured = targetKey ? meleeMeasurements.get(targetKey) : undefined;
             const bounds = measured?.bounds ?? new Box3();
             if (measured) {
@@ -1267,13 +1280,14 @@ export const createWorldCombatActors = (options: {
                 });
             } else {
               record.meleeDepths = undefined;
+              updateCombatMatrices(art);
               bounds.setFromObject(art);
             }
             record.modelHeight = bounds.isEmpty() ? 2 : Math.max(1.7, bounds.max.y);
             record.modelRadius = bounds.isEmpty()
               ? 0
               : Math.max(bounds.max.x - bounds.min.x, bounds.max.z - bounds.min.z) / 2;
-            if (art.parent !== record.art) record.art.add(art);
+            record.art.add(art);
           }
         }
         options.invalidate();
@@ -1343,6 +1357,10 @@ export const createWorldCombatActors = (options: {
             return { ...user, spriteAppearance: star.appearance };
           })
         : sources;
+    // A paginated replay uses live grips. On a seek, neither a drawn weapon
+    // nor a failed fit from a later form belongs to the destination frame.
+    const replan = seek && next.recordedVersion !== undefined && !!liveSheaths;
+    const isDrawn = replan ? undefined : heldBlade;
     const liveGuards = liveSheaths && {
       left: supportsLiveGuards(guards, "left", liveSheaths.left, isDrawn),
       right: supportsLiveGuards(guards, "right", liveSheaths.right, isDrawn),
@@ -1371,6 +1389,8 @@ export const createWorldCombatActors = (options: {
       if (!tile) continue;
       const hasLiveGuards = liveGuards?.[user.direction];
       let record = records.get(user.userId);
+      const previousGrip = record?.fitted;
+      const entering = !record || replan;
       if (!record) {
         if (!seek && !stillInBattle(user)) continue;
         const root = new Group(),
@@ -1414,14 +1434,7 @@ export const createWorldCombatActors = (options: {
           turn: createTravelTurn(),
           yaw: initialYaw(user),
           signature: "",
-          fitted:
-            options.fittedFighters === "live"
-              ? hasLiveGuards
-                ? liveFighterActions(user, sources)
-                : (liveKickPlan(user, sources) ?? liveCreatureBladePlan(user, sources))
-              : options.fittedFighters?.get(user.userId),
           missing: false,
-          lastCue: user.spriteAction?.id,
           deathAt: seek && !stillInBattle(user) ? -Infinity : undefined,
         };
         records.set(user.userId, record);
@@ -1431,6 +1444,16 @@ export const createWorldCombatActors = (options: {
           !previous.usersState.some((before) => before.userId === user.userId)
         )
           summons.cue(user, root.position, previous, next.battle, false);
+      }
+      if (entering) {
+        record.fitted =
+          options.fittedFighters === "live"
+            ? hasLiveGuards
+              ? liveFighterActions(user, sources)
+              : (liveKickPlan(user, sources) ?? liveCreatureBladePlan(user, sources))
+            : options.fittedFighters?.get(user.userId);
+        record.lastCue = user.spriteAction?.id;
+        record.starSpent = false;
       }
       record.user = user;
       // Metadata can arrive after the throwing arm has recovered. Keep the
@@ -1463,8 +1486,9 @@ export const createWorldCombatActors = (options: {
       const spent = !!star && current === star.spent;
       const signature = spent ? canonicalJson(star.appearance) : current;
       const active = record.fitted;
-      let changedGrip = false;
-      if (active && (record.signature === "" || signature === record.signature)) {
+      const sameOutfit = entering || signature === record.signature;
+      let changedGrip = replan && !sameLiveGrip(previousGrip, active);
+      if (active && sameOutfit) {
         const replay =
           options.fittedFighters !== "live" && options.fittedFighters?.get(user.userId);
         const change = replay
@@ -1490,7 +1514,7 @@ export const createWorldCombatActors = (options: {
         record.fitted =
           (hasLiveGuards || fitted.bladeTargets || fitted.kick) &&
           keepsStarLoadout(user, spent, record.starSpent, record.lastCue) &&
-          (!record.signature || signature === record.signature)
+          sameOutfit
             ? nextLiveFighter(
                 user,
                 fitted,

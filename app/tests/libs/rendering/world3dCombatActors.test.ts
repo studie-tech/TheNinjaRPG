@@ -178,6 +178,36 @@ const fixture = (
   };
 };
 
+it("measures skinned hair once in the fighter's standing space", async () => {
+  const f = fixture();
+  await f.actors.ready();
+  f.load.mockImplementation(async ({ signal }) => {
+    const motion = makeMotion(signal);
+    const geometry = new BoxGeometry(0.2, 0.1, 0.2).translate(0, 0.95, 0);
+    const n = geometry.attributes.position!.count;
+    geometry.setAttribute("skinIndex", new BufferAttribute(new Uint16Array(n * 4), 4));
+    const weights = new BufferAttribute(new Float32Array(n * 4), 4);
+    for (let i = 0; i < n; i++) weights.setX(i, 1);
+    geometry.setAttribute("skinWeight", weights);
+    const hair = new SkinnedMesh(geometry, f.material);
+    const head = new Bone();
+    hair.bind(new Skeleton([head]));
+    const body = new Group();
+    body.add(head, hair);
+    body.scale.setScalar(1.85);
+    motion.root.add(body);
+    cleanups.push(() => {
+      hair.skeleton.dispose();
+      geometry.dispose();
+    });
+    return motion;
+  });
+  const usersState = [f.user("new")];
+  f.actors.sync({ battle: { ...f.snapshot.battle, usersState } });
+  await f.actors.ready();
+  expect(f.actors.records.get("new")?.modelHeight).toBeCloseTo(1.85);
+});
+
 it("keeps a replay caster on one fitted rig alongside a regular fighter", async () => {
   const look = fitted.fittedAppearance(resolveSpriteAppearance({}), { designs: {} });
   const read = vi.spyOn(fitted, "readFittedAppearance").mockResolvedValue(look);
@@ -3791,7 +3821,15 @@ it("keeps fitted fighters when other measured guards enter and leave", async () 
   expect(f.load).toHaveBeenCalledTimes(2);
 });
 
-it.each(["punch", "spellcast", "change", "reject", "handoff", "missing"] as const)(
+it.each([
+  "punch",
+  "spellcast",
+  "change",
+  "reject",
+  "handoff",
+  "missing",
+  "seek",
+] as const)(
   "times a live draw on its loaded grip and checks the next exchange after %s",
   async (change) => {
     const read = vi
@@ -3800,9 +3838,12 @@ it.each(["punch", "spellcast", "change", "reject", "handoff", "missing"] as cons
         ...fitted.fittedAppearance(appearance, { designs: {} }),
         attachments: wornFittedAttachments(appearance, belt),
       }));
+    const mounted = new AbortController();
+    cleanups.push(() => mounted.abort());
+    const rig = change === "seek" ? makeMotion(mounted.signal) : undefined;
     vi.spyOn(caster, "createFittedCombatMotion").mockImplementation(
       async ({ signal, cues, look }) => ({
-        ...makeMotion(signal),
+        ...(rig && look.body === "female" ? rig : makeMotion(signal)),
         humanBody: look.body,
         punchContact: { x: -0.142, y: 0.97, z: 1.069 },
         guardDistance: () => 1.25,
@@ -3832,6 +3873,7 @@ it.each(["punch", "spellcast", "change", "reject", "handoff", "missing"] as cons
     const actor = f.actors.records.get("dagger")!;
     const target = f.actors.records.get("guard")!;
     const first = actor.visual;
+    const height = actor.modelHeight;
     const slash = { id: "cut", animation: "slash" as const, longitude: 2, latitude: 2 };
     const draw = { ...attacker, spriteAction: slash };
     expect(first?.motion?.bladeDistance).toBeUndefined();
@@ -3846,6 +3888,52 @@ it.each(["punch", "spellcast", "change", "reject", "handoff", "missing"] as cons
       expect(grip?.motion?.bladeDistance).toBeDefined();
       f.update(100);
       expect(actor.timing?.defender?.id).toBe("guard");
+      if (change === "seek") {
+        expect(grip?.motion?.root).toBe(first?.motion?.root);
+        expect(actor.modelHeight).toBe(height);
+        const seek = async (version: number, ...usersState: BattleUserState[]) => {
+          f.actors.sync(
+            {
+              battle: { ...f.snapshot.battle, usersState, version },
+              recordedVersion: version,
+            },
+            true,
+          );
+          f.actors.snap(true);
+          await f.actors.ready();
+        };
+        // A live visibility reset keeps the held weapon. Scrubbing back
+        // before the draw must put it away, even with no action to trigger it.
+        sync(attacker, guard, true);
+        await f.actors.ready();
+        expect(actor.visual).toBe(grip);
+        const defending = target.visual;
+        await seek(0, attacker, guard);
+        expect(actor.visual?.motion?.bladeDistance).toBeUndefined();
+        expect(actor.visual?.motion?.guardDistance).toBeDefined();
+        await seek(1, draw, guard);
+        expect(actor.visual?.motion?.bladeDistance).toBeDefined();
+        const drawn = actor.visual;
+        await seek(1, draw, guard);
+        expect(actor.visual).toBe(drawn);
+        expect(target.visual).toBe(defending);
+
+        const pet = f.user("pet", {
+          isSummon: true,
+          isAi: true,
+          direction: "right",
+          longitude: 4,
+        });
+        await seek(3, attacker, guard, pet);
+        expect(actor.visual?.motion?.guardDistance).toBeUndefined();
+        await seek(2, { ...attacker, spriteAppearance: base }, guard);
+        expect(f.actors.records.has("pet")).toBe(false);
+        expect(actor.visual?.motion?.guardDistance).toBeDefined();
+        await seek(1, draw, guard);
+        expect(actor.visual?.motion?.bladeDistance).toBeDefined();
+        expect(target.visual?.motion?.guardDistance).toBeDefined();
+        return;
+      }
       for (const [index, severity] of (
         ["light", "heavy", "crushing"] as const
       ).entries()) {

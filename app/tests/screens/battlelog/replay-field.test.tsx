@@ -167,15 +167,24 @@ it("plans the caster before the first action and keeps the field through a seek"
   expect(instances).toHaveLength(1);
 });
 
-it("keeps the existing rig when a live or partial recording completes", async () => {
-  const { view, screen } = setup(() => [first]);
+it("keeps live fighter planning when a recording completes during a cast", async () => {
+  const read = vi.fn(() => [first]);
+  const { view, screen } = setup(read);
   await waitFor(() => expect(instances).toHaveLength(1));
+  const field = instances[0]!;
+  expect(field.options.fittedFighters).toBe("live");
   const frames = spellRecording();
+  const cast = frames[1]!;
+  view.rerender(screen(cast, [first.id]));
+  view.rerender(screen(cast, [first.id], 0, true, cast, undefined, frames));
+  expect(field.options.getSnapshot().battle).toBe(cast);
   view.rerender(
-    screen(frames[1]!, [first.id], 1, false, frames[1]!, undefined, frames),
+    screen(frames[0]!, [first.id], 1, false, frames[0]!, undefined, frames),
   );
   expect(instances).toHaveLength(1);
-  expect(instances[0]!.options.fittedFighters).toBeUndefined();
+  expect(field.dispose).not.toHaveBeenCalled();
+  expect(field.options.fittedFighters).toBe("live");
+  expect(read).toHaveBeenCalledTimes(1);
 });
 
 it("draws the battlefield while the first artwork request is pending", async () => {

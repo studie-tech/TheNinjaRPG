@@ -164,7 +164,11 @@ export const createWorldCombatScene = async (options: CombatSceneOptions) => {
     );
     const bounds = new Box3().setFromObject(terrain.container);
     game.fit(bounds, new Vector3(0, 40, 35));
-    game.camera.zoom = Math.max(1, Math.min(3, options.initialZoom));
+    let autoFrame = options.initialZoom === null;
+    game.camera.zoom = Math.max(
+      MIN_COMBAT_ZOOM,
+      Math.min(3, options.initialZoom ?? 1.5),
+    );
     game.camera.updateProjectionMatrix();
     const fieldCentre = game.controls.target.clone();
     const background = getBackgroundColor(initial.battle.background).color;
@@ -206,7 +210,7 @@ export const createWorldCombatScene = async (options: CombatSceneOptions) => {
     game.controls.touches.ONE = TOUCH.PAN;
     game.controls.touches.TWO = TOUCH.DOLLY_PAN;
     game.controls.screenSpacePanning = false;
-    game.controls.minZoom = 1;
+    game.controls.minZoom = Math.min(1, game.camera.zoom);
     game.controls.maxZoom = 3;
     game.canvas.setAttribute(
       "aria-label",
@@ -276,6 +280,71 @@ export const createWorldCombatScene = async (options: CombatSceneOptions) => {
         y: ((1 - p.y) * height) / 2,
         depth: p.z,
       };
+    };
+    // Use the standing positions so lunges, recoil and camera shake never steer the view.
+    const frameFormation = (destination: Vector3, snapshot: CombatSceneSnapshot) => {
+      const { camera } = game;
+      if (!viewport.height || !viewport.width) return;
+      right.setFromMatrixColumn(camera.matrixWorld, 0);
+      up.setFromMatrixColumn(camera.matrixWorld, 1);
+      let minX = Infinity,
+        minY = Infinity,
+        maxY = -Infinity,
+        maxX = -Infinity;
+      for (const actor of actors.records.values()) {
+        if (!actor.root.visible || !actor.hud.visible) continue;
+        const radius = Math.max(1, actor.modelRadius) * actor.art.scale.x;
+        const foot = actor.root.position,
+          x = foot.dot(right),
+          y = foot.dot(up);
+        const crown =
+          actor.head.dot(up) -
+          actor.art.position.x * up.x -
+          actor.art.position.z * up.z;
+        minX = Math.min(minX, x - radius);
+        maxX = Math.max(maxX, x + radius);
+        minY = Math.min(minY, y - radius);
+        maxY = Math.max(maxY, crown, y + radius);
+      }
+      if (!Number.isFinite(minX)) return;
+      // Reserve the action controls and a stack of meters, including on narrow screens.
+      const upper = Math.min(
+        0.33,
+        ((snapshot.presentationTopInset ?? 0) + 16) / viewport.height,
+      );
+      const lower = Math.min(
+        0.33,
+        ((snapshot.presentationBottomInset ?? 0) + 2) / viewport.height,
+      );
+      const width = camera.right - camera.left,
+        height = camera.top - camera.bottom;
+      // Only widen the view. A knockout or a step back toward the centre must not zoom it in.
+      const zoom = Math.max(
+        MIN_COMBAT_ZOOM,
+        Math.min(
+          camera.zoom,
+          width / (maxX - minX),
+          (height * (1 - upper - lower)) / (maxY - minY),
+        ),
+      );
+      if (zoom < camera.zoom) {
+        game.controls.minZoom = Math.min(game.controls.minZoom, zoom);
+        camera.zoom = publishedZoom = zoom;
+        camera.updateProjectionMatrix();
+        publishCamera();
+      }
+      // Move only as far as necessary, keeping the board centre when everybody fits.
+      const dx = fitAxis(
+        destination.dot(right),
+        maxX - width / (2 * zoom),
+        minX + width / (2 * zoom),
+      );
+      const dy = fitAxis(
+        destination.dot(up),
+        maxY - ((0.5 - upper) * height) / zoom,
+        minY + ((0.5 - lower) * height) / zoom,
+      );
+      destination.addScaledVector(right, dx).addScaledVector(up, dy);
     };
     let occupied = 0;
     const reserve = (top: number, bottom: number) => {
@@ -360,7 +429,12 @@ export const createWorldCombatScene = async (options: CombatSceneOptions) => {
     const syncEffects = createCombatEffectSync(effects.sync);
     const sync = (snapshot: CombatSceneSnapshot, seek = false) => {
       actors.sync(
-        { battle: snapshot.battle, viewer: snapshot.viewer, aggro: snapshot.aggro },
+        {
+          battle: snapshot.battle,
+          viewer: snapshot.viewer,
+          aggro: snapshot.aggro,
+          recordedVersion: snapshot.recordedVersion,
+        },
         seek,
       );
       const ready = syncEffects(
@@ -678,6 +752,7 @@ export const createWorldCombatScene = async (options: CombatSceneOptions) => {
         }
         destination.x = Math.max(bounds.min.x, Math.min(bounds.max.x, destination.x));
         destination.z = Math.max(bounds.min.z, Math.min(bounds.max.z, destination.z));
+        if (autoFrame) frameFormation(destination, snapshot);
         const shift = destination.sub(game.controls.target);
         following = shift.lengthSq() > 0.000001;
         // A paused recording draws just once for a zoom change.
@@ -825,6 +900,7 @@ export const createWorldCombatScene = async (options: CombatSceneOptions) => {
     }
     const changed = () => {
       if (publishedZoom !== game.camera.zoom) {
+        autoFrame = false;
         publishedZoom = game.camera.zoom;
         if (zoomTimer) clearTimeout(zoomTimer);
         zoomTimer = setTimeout(() => options.onZoom(publishedZoom), 300);
@@ -855,6 +931,7 @@ export const createWorldCombatScene = async (options: CombatSceneOptions) => {
       game.camera.updateProjectionMatrix();
       manualCamera = false;
       changed();
+      autoFrame = options.initialZoom === null;
     };
     const pointerDown = (event: PointerEvent) => {
       if (event.pointerType !== "touch" && event.button !== 0) return;
@@ -1114,3 +1191,10 @@ export const createWorldCombatScene = async (options: CombatSceneOptions) => {
 };
 
 const SEVERITY: Record<HitSeverity, number> = { light: 0, heavy: 1, crushing: 2 };
+
+// A compact board can have controls covering a third of its height.
+const MIN_COMBAT_ZOOM = 0.75;
+
+// If the entire span cannot fit, share the overflow between both ends.
+const fitAxis = (centre: number, min: number, max: number) =>
+  (min > max ? (min + max) / 2 : Math.max(min, Math.min(max, centre))) - centre;
