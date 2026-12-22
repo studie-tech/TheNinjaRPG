@@ -6164,6 +6164,11 @@ it.each([
   ["male", "club", "meadow-rabbit", 75],
   ["male", "trident", "meadow-rabbit", 75],
   ["male", "saber", "red-fox", 74],
+  ["male", "sickle", "meadow-rabbit", 73],
+  ["male", "sickle", "baby-wocky", 73],
+  ["male", "spear", "meadow-rabbit", 74],
+  ["male", "spear", "red-fox", 77],
+  ["female", "dagger", "dune-camel", 76],
   ["male", "sickle", "seal-charge", 76],
   ["female", "sickle", "seal-charge", 75],
   ["male", "spear", "seal-charge", 77],
@@ -6901,8 +6906,11 @@ it.each(["fan", "spear"] as const)(
           downward: true,
           frame: 75,
         });
+      expect(check("female")).toMatchObject({ downward: true, frame: 76 });
+      expect(check("female", { slot: "LEGS", profile: "skirt" })).toBeUndefined();
+    } else {
+      expect(check("female")).toBeUndefined();
     }
-    expect(check("female")).toBeUndefined();
   },
 );
 
