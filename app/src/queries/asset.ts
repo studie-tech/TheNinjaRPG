@@ -9,6 +9,7 @@ import {
   desc,
   eq,
   exists,
+  getTableColumns,
   inArray,
   isNotNull,
   like,
@@ -231,11 +232,11 @@ export const selectGameAssetForGetAllFolders = (
     .orderBy(gameAsset.folder);
 
 /**
- * Page small asset IDs without putting large character definitions in MySQL's sort buffer.
+ * Page asset metadata without putting expanded character definitions in MySQL's sort buffer.
  * `folder` matches substrings; `exactFolder` also accepts an empty Unfiled folder.
  * Callers can opt into animations and request an extra row for pagination lookahead.
  */
-export const selectGameAssetIdsForGetAll = (
+export const selectGameAssetForGetAll = (
   client: Pick<DrizzleClient, "select">,
   input: {
     name?: undefined | string;
@@ -251,7 +252,10 @@ export const selectGameAssetIdsForGetAll = (
   skip: number,
 ) =>
   client
-    .select({ id: gameAsset.id })
+    .select({
+      ...getTableColumns(gameAsset),
+      characterConfig: sql<null>`null`,
+    })
     .from(gameAsset)
     .where(
       and(
@@ -297,12 +301,6 @@ export const selectGameAssetIdsForGetAll = (
     )
     .limit(limit)
     .offset(skip);
-
-/** Load a selected page without sorting JSON payloads; callers restore the ID page's order. */
-export const selectGameAssetPageRows = (
-  client: Pick<DrizzleClient, "select">,
-  ids: string[],
-) => client.select().from(gameAsset).where(inArray(gameAsset.id, ids));
 
 /** Build the `gameAsset` listing for `getSceneAssets`, using predicates on `id`. */
 export const listGameAssetForGetSceneAssets = (

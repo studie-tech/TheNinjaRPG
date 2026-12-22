@@ -1008,7 +1008,16 @@ describeWithDatabase("CHARACTER GameAsset persistence", () => {
     const library = await caller.getCharacterLibrary();
     expect(library.length).toBe(nativeAssets.length);
     expect(library.every((entry) => !("characterConfig" in entry))).toBe(true);
-    const firstPage = await caller.getAll({ type: "CHARACTER", limit: 500 });
+    const { result: firstPage, statements } = await recordQueries(() =>
+      caller.getAll({ type: "CHARACTER", limit: 500 }),
+    );
+    expect(statements).toHaveLength(1);
+    expect(
+      firstPage.data.assets.every(
+        (row) =>
+          row.characterConfig === null && row.characterManifest?.format === "model",
+      ),
+    ).toBe(true);
     expect(firstPage.data.assets).toHaveLength(64);
     expect(firstPage.nextCursor).toBe(1);
     const [secondPage, referencePage] = await Promise.all([
