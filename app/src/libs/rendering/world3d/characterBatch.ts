@@ -7,7 +7,7 @@ import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
  * belongs to this batch; materials, bones and source geometry remain with the model lease.
  */
 export const batchCharacterMeshes = (root: Object3D) => {
-  root.updateWorldMatrix(true, true);
+  root.parent?.updateWorldMatrix(true, false);
   // SkinnedMesh updates its bind inverse in updateMatrixWorld, before bounds are measured.
   root.updateMatrixWorld(true);
   const groups = new Map<string, SkinnedMesh[]>();
@@ -42,6 +42,16 @@ export const batchCharacterMeshes = (root: Object3D) => {
   });
   const batches: { mesh: SkinnedMesh; sources: SkinnedMesh[] }[] = [];
   const inverse = new Matrix4().copy(root.matrixWorld).invert();
+  let disposed = false;
+  const dispose = () => {
+    if (disposed) return;
+    disposed = true;
+    for (const { mesh, sources } of batches) {
+      mesh.removeFromParent();
+      mesh.geometry.dispose();
+      for (const source of sources) source.visible = true;
+    }
+  };
   try {
     for (const sources of groups.values()) {
       const first = sources[0];
@@ -62,14 +72,9 @@ export const batchCharacterMeshes = (root: Object3D) => {
       batches.push({ mesh, sources });
     }
   } catch (error) {
-    for (const { mesh, sources } of batches) {
-      mesh.removeFromParent();
-      mesh.geometry.dispose();
-      for (const source of sources) source.visible = true;
-    }
+    dispose();
     throw error;
   }
-  let disposed = false;
   return {
     meshes: batches.map(({ mesh }) => mesh),
     /** Permanent outfits can surrender merged parts except surfaces needed by the cloth sampler. */
@@ -85,14 +90,6 @@ export const batchCharacterMeshes = (root: Object3D) => {
       }
       return detached;
     },
-    dispose: () => {
-      if (disposed) return;
-      disposed = true;
-      for (const { mesh, sources } of batches) {
-        mesh.removeFromParent();
-        mesh.geometry.dispose();
-        for (const source of sources) source.visible = true;
-      }
-    },
+    dispose,
   };
 };
