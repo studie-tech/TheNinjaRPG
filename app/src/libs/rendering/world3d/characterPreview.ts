@@ -91,7 +91,7 @@ export const createCharacterModelPreviewScene = async (options: {
       return;
     }
     const rate =
-      shown.animation === "stand" || shown.animation === "walk"
+      shown.animation === "idle" || shown.animation === "walk"
         ? AMBIENT_FRAME_RATE
         : MAX_FRAME_RATE;
     if (!dirty && now - presentedAt < renderingFrames.minimumInterval(rate)) return;
