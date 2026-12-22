@@ -7,17 +7,22 @@ import {
   IMG_BASIC_WAIT,
 } from "@/drizzle/constants";
 import motionReferences from "@/drizzle/data/characterModels/animations.json";
+import fitted from "@/drizzle/data/characterModels/fitted.json";
 import locomotion from "@/drizzle/data/characterModels/locomotion.json";
 import offhandReferences from "@/drizzle/data/characterModels/offhandAnimations.json";
+import { resolveSpriteAppearance } from "@/libs/characterSprites/appearance";
 import { combatArtUrls, shouldPreloadFirstBattle } from "@/libs/combat/preload";
 import actorPortraits from "@/libs/rendering/world3d/actorPortraits.json";
 import {
   openingModelMediaUrls,
   preloadCombatCharacter,
 } from "@/libs/rendering/world3d/characterPreload";
+import casters from "@/libs/rendering/world3d/fittedCasters.json";
+import movement from "@/libs/rendering/world3d/fittedMovement.json";
 import * as profiles from "@/libs/rendering/world3d/modelProfile";
 import type * as TutorialSteps from "@/libs/tutorialSteps";
 import * as images from "@/utils/image";
+import { characterManifestReferenceValidator } from "@/validators/characterManifest";
 import type { SpriteAppearance } from "@/validators/characterSprites";
 import {
   nativeCharacterAnimations,
@@ -151,6 +156,34 @@ describe("openingModelMediaUrls", () => {
       ]),
     };
   };
+
+  it.each(["Male", "Female"] as const)(
+    "warms only shared field motions for the %s starter outfit",
+    async (gender) => {
+      const starter = resolveSpriteAppearance({ gender });
+      const sources = async () =>
+        Object.fromEntries(
+          starter.layers.map(({ profile }) => {
+            const entry = fitted[profile as keyof typeof fitted];
+            return [
+              profile,
+              characterManifestReferenceValidator.parse({
+                ...entry.manifest,
+                sha256: entry.source,
+              }),
+            ];
+          }),
+        );
+      const acquire = vi.spyOn(profiles, "acquireCharacterModelProfile");
+      const prefetch = vi.spyOn(images, "prefetchMedia").mockResolvedValue();
+      await preloadCombatCharacter(starter, sources);
+      expect(acquire).not.toHaveBeenCalled();
+      expect(prefetch).toHaveBeenCalledTimes(1);
+      expect(prefetch).toHaveBeenCalledWith({
+        textures: [movement[starter.body].travel.url, casters[starter.body].url],
+      });
+    },
+  );
 
   it("preloads the fitted body's locomotion together with its combat action", () => {
     const { definitions } = setup();
