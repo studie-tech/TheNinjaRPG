@@ -179,9 +179,8 @@ export const getPotencyDisplayScopes = (
         matchesPotencyScope(modifier, type, ElementNames),
       );
       const scopes = new Map<string, typeof modifiers>();
-      // A jutsu can match several elements and its classification at once. Selecting
-      // winners per element would discard contributions that win on that full scope.
-      // Identical element lists can match different casts: skills only see classification.
+      // Matching elements alone cannot predict the winning source. Skills check
+      // the jutsu classification while other sources also check each tag.
       const domain = (modifier: (typeof matching)[number]) => {
         const elements = [...new Set(modifier.affectedElements)].sort().join(",");
         return elements && modifier.fromType === "skill"

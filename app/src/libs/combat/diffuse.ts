@@ -8,6 +8,7 @@ export type DiffusePacket = {
   targetId: string;
   attackerId: string;
   damage: number;
+  /** Count this damage toward lethality while keeping the entire packet immediate. */
   bypassDiffuse?: boolean;
   reduction?: Consequence["damageReduction"];
   creditDamage: boolean;
@@ -32,12 +33,12 @@ export const deferDiffuseDamage = (
   for (const target of users) {
     const total = incoming.get(target.userId) ?? 0;
     if (total <= 0) continue;
-    // Overlapping Diffuse effects use the strongest percentage, never an additive 100% deferral.
     const eligible = packets.filter(
       (packet) =>
         packet.targetId === target.userId && packet.damage > 0 && !packet.bypassDiffuse,
     );
     if (!eligible.length) continue;
+    // Overlapping Diffuse effects use the strongest percentage, never an additive 100% deferral.
     const effect = effects
       .filter((e) => e.type === "diffuse" && e.targetId === target.userId)
       .sort(

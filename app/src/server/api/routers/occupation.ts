@@ -156,9 +156,9 @@ export const occupationRouter = createTRPCRouter({
     .input(z.object({ occupation: z.enum(OCCUPATIONS) }))
     .output(userDeltaResponseSchema)
     .mutation(async ({ ctx, input }) => {
-      // Query
       const user = await fetchUser(ctx.drizzle, ctx.userId);
 
+      // Use the same millisecond timestamp for the cooldown boundary, write and profile patch.
       const occupationSignupAt = new Date();
       if (
         user.occupation &&
