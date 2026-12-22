@@ -906,7 +906,7 @@ export const bindCombatSheath = (
     outfit?.outerAxe ||
     (!male && (weapon === "paired-katana" || (!right && longBlade)));
   const unpin =
-    wideFork && opposite === "katana"
+    (wideFork && opposite === "katana") || (bowClear && outfit?.foldTail)
       ? release - 0.025
       : !male && weapon === "bow"
         ? release - 0.01

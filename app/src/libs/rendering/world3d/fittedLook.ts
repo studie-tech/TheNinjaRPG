@@ -1035,6 +1035,7 @@ const loadFittedLook = async (
             (part) =>
               part.profile === "helmet-horned" || part.profile === "hood-horned",
           );
+          const brim = horn && body === "female";
           const pleats = body === "male" && slots.includes("skirt");
           const forelock = body === "male" && choice?.profile === "hair-cowlick";
           if (shin || forelock || horn || pleats) {
@@ -1071,7 +1072,12 @@ const loadFittedLook = async (
                   ? MathUtils.smoothstep(phase, 0.49, 0.56) *
                     (1 - MathUtils.smoothstep(phase, 0.76, 0.86))
                   : 0;
-              if (cast || raise || lower) {
+              if (brim && (motion === "combat" || motion === "hurt")) {
+                const seatX = (pivot - slide) / combatHeight;
+                item.mesh.translateX(seatX);
+                item.mesh.rotateY(MathUtils.degToRad(-16));
+                item.mesh.translateX(-seatX);
+              } else if (cast || raise || lower) {
                 item.mesh.translateX(palm);
                 item.mesh.rotateY(
                   MathUtils.degToRad(-24 * cast - 12 * (raise + lower)),
@@ -1085,12 +1091,18 @@ const loadFittedLook = async (
           ({ profile }) => profile === "helmet-horned" || profile === "hood-horned",
         );
         const blade = drawn.profile;
+        const bowBehindEars =
+          body === "female" &&
+          blade === "dagger" &&
+          attachments?.some(({ profile }) => profile === longFoxEars) &&
+          attachments?.some(({ profile }) => profile === "bow");
         if (
           body === "male"
             ? (blade === "axe" && horned) ||
               (blade === "dagger" &&
                 (horned || choice?.profile === "hairstyle-8ce97878bc"))
-            : (horned && (blade === "sword" || blade === "katana")) ||
+            : bowBehindEars ||
+              (horned && (blade === "sword" || blade === "katana")) ||
               (foldedTail && blade === "katana")
         ) {
           // Pivot around the handle while the arm passes the head. Finish
@@ -1117,16 +1129,24 @@ const loadFittedLook = async (
                 ? MathUtils.smoothstep(phase, 0.065, 0.185) *
                   (1 - MathUtils.smoothstep(phase, 0.47, 0.585))
                 : 0;
-            const yaw =
-              blade === "axe"
+            // Roll the point between the ear and bow limb before the downward cut.
+            const drawTurn =
+              bowBehindEars && motion === "slash"
+                ? MathUtils.smoothstep(phase, 0.11, 0.17) *
+                  (1 - MathUtils.smoothstep(phase, 0.32, 0.412))
+                : 0;
+            const yaw = bowBehindEars
+              ? 28 * drawTurn
+              : blade === "axe"
                 ? -12 * cast - 8 * step
                 : blade === "dagger"
                   ? 22 * cast
                   : blade === "katana" && !foldedTail
                     ? 16 * cast
                     : 0;
-            const tilt =
-              blade === "sword"
+            const tilt = bowBehindEars
+              ? -24 * drawTurn
+              : blade === "sword"
                 ? 8 * (cast + lift)
                 : blade === "dagger"
                   ? -22 * cast
