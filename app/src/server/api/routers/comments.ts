@@ -157,8 +157,11 @@ export const commentsRouter = createTRPCRouter({
         report,
       );
       const nextCursor = cursorAfter(comments);
-      // If not able to see secret data, hide reporter
-      if (!canSeeSecretData(user.role)) maskStaffReportCommentAuthors(comments);
+      // If not able to see secret data, hide reporter. The case against the viewer opens on
+      // their own ban screen; every other one opens on the staff's report pages.
+      const viewerRole =
+        report.reportedUserId === ctx.userId ? getContentRole(user) : user.role;
+      if (!canSeeSecretData(viewerRole)) maskStaffReportCommentAuthors(comments);
       return {
         data: comments,
         nextCursor: nextCursor,
