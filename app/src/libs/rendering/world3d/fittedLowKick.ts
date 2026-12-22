@@ -1,10 +1,10 @@
 import { MathUtils } from "three";
 import {
-  clearsRaisedArm,
   kunaiProfile,
   unarmedGuard,
 } from "@/libs/rendering/world3d/fittedCombatLoader";
 import steps from "@/libs/rendering/world3d/fittedKickSteps.json";
+import { longFoxEars } from "@/libs/rendering/world3d/foxEquipment";
 import {
   type GuardSpacing,
   sampleGuardSpacing,
@@ -45,8 +45,8 @@ export type KickTarget = {
   contact?: number;
 };
 
-// The planted leg turns across the belt during the kick. Keep hanging
-// layers and long waist attachments out of its path.
+// Split panels follow the raised leg. Loose sashes and spare belt weapons
+// cross the wrist as the supporting foot turns.
 const accessories = [
   "beads",
   "gem",
@@ -54,6 +54,7 @@ const accessories = [
   "necklace",
   "ring",
   "shield",
+  "scarf",
   "weapon-f08fab6aa1",
 ];
 const fieldLayers = new Map<string, readonly string[]>([
@@ -72,10 +73,7 @@ const fieldLayers = new Map<string, readonly string[]>([
       "head-round",
     ],
   ],
-  [
-    "hair",
-    Object.values(hairStyleProfiles).filter((profile) => clearsRaisedArm({ profile })),
-  ],
+  ["hair", Object.values(hairStyleProfiles)],
   ["beard", Object.values(facialHairStyleProfiles)],
   ["glasses", ["glasses"]],
   ["piercing", ["piercing"]],
@@ -83,11 +81,23 @@ const fieldLayers = new Map<string, readonly string[]>([
   ["scar", ["scar"]],
   ["tattoo", ["tattoo"]],
   ["THROWN", ["shuriken", kunaiProfile]],
-  ["CHEST", ["shirt", "kitsune-armor", "plate", "leather"]],
-  ["WAIST", ["belt"]],
-  ["LEGS", ["pants", "legarmour"]],
+  ["CHEST", ["shirt", "kitsune-armor", "plate", "leather", "necklace"]],
+  ["WAIST", ["belt", "skirt"]],
+  ["LEGS", ["pants", "legarmour", "skirt", "necklace"]],
   ["FEET", ["sandals", "boots", "footarmour"]],
-  ["HEAD", ["crown", "headband", "helmet-horned", "hood-horned", "mask"]],
+  [
+    "HEAD",
+    [
+      "crown",
+      "headband",
+      "helmet-horned",
+      "hood-horned",
+      "mask",
+      "necklace",
+      "wide-hat",
+      longFoxEars,
+    ],
+  ],
   ["HAND", ["gloves"]],
   ["HAND_1", ["gloves", "armarmour", "bow"]],
   [
@@ -106,6 +116,10 @@ const fieldLayers = new Map<string, readonly string[]>([
       "hachiwara",
       "saber",
       "spear",
+      "sickle",
+      "flail",
+      "club",
+      "weapon-a40f5c2bc7",
     ],
   ],
   ["KEYSTONE", ["bracelet", "crown", "mask", "necklace", "piercing", "ring"]],

@@ -1330,7 +1330,7 @@ const fitsLowKatanaCut = (
 
 // A straight blade needs the taller attacker's hand path to reach below the
 // helmet. The watch spear has a dedicated line past the near horn.
-const hornedCounter = (
+const highCounter = (
   grip: BattleBlade | undefined,
   attacker: SpriteAppearance,
   guard: SpriteAppearance,
@@ -1356,6 +1356,19 @@ const hornedCounter = (
   );
 };
 
+// These grips ride behind the arm on the high guard. The spear and flail
+// are only stowable with a compatible throwing belt.
+const strappedCounterWeapon = (
+  slot: SpriteAppearance["layers"][number]["slot"],
+  profile: string,
+) =>
+  (slot?.startsWith("ITEM_") && (profile === "bow" || profile === "sickle")) ||
+  (slot === "HAND_2" && (profile === "weapon-a40f5c2bc7" || profile === "flail"));
+
+const hoodedStrap = (guard: SpriteAppearance) =>
+  guard.layers.some(({ profile }) => profile === "hooded-cloak") &&
+  guard.layers.some(({ slot, profile }) => strappedCounterWeapon(slot, profile));
+
 // A drawn field guard presents the shoulder and face earlier than a
 // free hand. Approach along the outside edge and withdraw before the
 // returning weapon meets the other fighter's leading arm.
@@ -1373,8 +1386,11 @@ export const encounterCut = (
   // the contact frame. A drawn blade needs its own approach and recovery.
   if (!isDuel) {
     if (!isNpcAttacker || guard.npcOutfit) return;
+    // The hood over a strapped weapon projects into the helmet's arc.
+    const underHood = hoodedStrap(guard);
     if (
-      guard.layers.some(({ slot, profile }) => needsLowKatanaCut(slot, profile)) &&
+      (underHood ||
+        guard.layers.some(({ slot, profile }) => needsLowKatanaCut(slot, profile))) &&
       fitsLowKatanaCut(grip, attacker, guard)
     )
       return {
@@ -1387,8 +1403,8 @@ export const encounterCut = (
     // Meet the cheek under the near horn. The long shaft passes the
     // helmet on both sides of the contact frame.
     if (
-      guard.layers.some(({ profile }) => profile === "helmet-horned") &&
-      hornedCounter(grip, attacker, guard)
+      (underHood || guard.layers.some(({ profile }) => profile === "helmet-horned")) &&
+      highCounter(grip, attacker, guard)
     ) {
       // Let the straight edge descend inside the horn before closing.
       // Pull back along the same line before the helmet dips into the tip.
@@ -1413,7 +1429,7 @@ export const encounterCut = (
       if (grip === "caged-crystal-staff")
         return {
           seconds: 64 / 120,
-          distance: 1.302,
+          distance: 1.301,
           lateral: 0.372,
           approachPower: 12,
           recoveryPower: 10,
@@ -1430,6 +1446,10 @@ export const encounterCut = (
     let power: number | undefined;
     for (const { slot, profile } of guard.layers) {
       if (profile === "gloves" || profile === "armarmour") continue;
+      if (strappedCounterWeapon(slot, profile)) {
+        power = 6;
+        continue;
+      }
       if (slot === "HAND_1" && profile !== "bow") return;
       if (slot === "HAND_1" || slot === "HAND_2") {
         // A high hilt needs the extra clearance only on the inbound arc.
@@ -1724,11 +1744,17 @@ const clearsEncounterCarry = (
   const crescent = incoming === "moon-crescent" || incoming === "silk-reaper";
   const catchesShaft = catchesBow || crescent || incoming === "great-katana";
   return guard.layers.every(({ slot, profile }) => {
-    if (profile === "helmet-horned" && hornedCounter(incoming, attacker, guard))
+    if (profile === "helmet-horned" && highCounter(incoming, attacker, guard))
       return true;
     if (needsLowKatanaCut(slot, profile) && fitsLowKatanaCut(incoming, attacker, guard))
       return true;
     if (!guard.npcOutfit && fittedScarf(slot, profile)) return true;
+    if (strappedCounterWeapon(slot, profile)) {
+      if (!high || guard.npcOutfit || attacker.body !== "male") return false;
+      if (highKatana)
+        return !hoodedStrap(guard) || fitsLowKatanaCut(incoming, attacker, guard);
+      return highCounter(incoming, attacker, guard);
+    }
     if (profile === "crown" && high)
       return !catchesBow && incoming !== "moon-crescent" && !highKatana;
     if (
