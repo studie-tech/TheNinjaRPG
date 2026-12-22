@@ -1183,6 +1183,16 @@ export const NonCombatQuestTag = z.object({
   questId: z.string().trim().min(1, "Select a Special quest").default(""),
 });
 
+export const UnlockRecipeTag = z.object({
+  ...BaseAttributes,
+  type: tagType("unlockrecipe"),
+  description: msg("Learn crafting recipes permanently"),
+  itemIds: z
+    .array(z.string().trim().min(1))
+    .min(1, "Select at least one recipe")
+    .default([]),
+});
+
 export const UnlockItemVariantTag = z.object({
   ...BaseAttributes,
   type: tagType("unlockitemvariant"),
@@ -1287,6 +1297,7 @@ export const AllTags = z.union([
   SwapTag.prefault({}),
   TimeCompressionTag.prefault({}),
   TimeDilationTag.prefault({}),
+  UnlockRecipeTag.prefault({}),
   UnlockItemVariantTag.prefault({}),
   UnknownTag.prefault({}),
   VampTag.prefault({}),
@@ -1877,6 +1888,13 @@ const SuperRefineItem = (data: ItemValidatorType, ctx: z.RefinementCtx) => {
       "Cannot have sage mode activation effect on items; it is injected automatically in battle",
     );
   }
+  for (const effect of data.effects) {
+    if (effect.type !== "unlockrecipe") continue;
+    requireSelfConsumable("Items with unlockrecipe");
+    if (!effect.itemIds.length) addIssue(ctx, "Select at least one recipe");
+    if (!data.destroyOnUse || !data.preventBattleUsage)
+      addIssue(ctx, "Recipe items must be destroyed on use and unavailable in battle");
+  }
   if (hasUnlockItemVariant) {
     requireSelfConsumable("Items with unlockitemvariant");
     if (!data.destroyOnUse) {
@@ -2317,6 +2335,7 @@ export const ItemValidatorRawSchema = z.object({
   effects: z.array(AllTags).superRefine(SuperRefineEffects),
   canBeImbued: z.coerce.boolean().prefault(false),
   canBeEnhanced: z.coerce.boolean().prefault(false),
+  requiresRecipe: z.coerce.boolean().prefault(false),
   canBeCrafted: z.coerce.boolean().prefault(false),
   canBeHunted: z.coerce.boolean().prefault(false),
   canBeGathered: z.coerce.boolean().prefault(false),

@@ -352,6 +352,7 @@ import {
 import { fetchJutsuLoadouts } from "@/queries/jutsu";
 import { listKessenCards, listOwnedKessenCardCounts } from "@/queries/kessen";
 import { findActionLogById } from "@/queries/logs";
+import { learnedRecipes, learnRecipes, recipeTargets } from "@/queries/occupation";
 import { insertUserPet, listVisiblePetJutsu } from "@/queries/pets";
 import {
   debitUserMoney,
@@ -958,6 +959,13 @@ export const itemRouter = createTRPCRouter({
     .output(baseServerResponse)
     .mutation(async ({ ctx, input }) => {
       setEmptyStringsToNulls(input.data, item);
+      const recipeIds = [
+        ...new Set(
+          input.data.effects.flatMap((e) =>
+            e.type === "unlockrecipe" ? e.itemIds : [],
+          ),
+        ),
+      ];
       // Query
       const [
         user,
@@ -974,6 +982,7 @@ export const itemRouter = createTRPCRouter({
         warehouseVillage,
         requiredByVariants,
         cardRows,
+        recipes,
       ] = await Promise.all([
         fetchUser(ctx.drizzle, ctx.userId),
         fetchItemWithCraftingRequirements(ctx.drizzle, input.id),
@@ -1008,6 +1017,7 @@ export const itemRouter = createTRPCRouter({
         input.data.effects.filter(isWeightedCacheEffect).length > 1
           ? listKessenCards(ctx.drizzle)
           : [],
+        recipeTargets(ctx.drizzle, recipeIds),
       ]);
       if (titleError) return errorResponse(titleError);
       if (input.data.requiredSkillId && !requiredSkill) {
@@ -1036,6 +1046,10 @@ export const itemRouter = createTRPCRouter({
         return errorResponse("Cannot hide tutorial item");
       if (input.data.villageId && !warehouseVillage)
         return errorResponse("Select a village or the Syndicate for this item");
+      if (recipes.length !== recipeIds.length || recipeIds.includes(input.id))
+        return errorResponse(
+          "Select visible, craftable items with materials. Meals, evolutions and the item itself are unavailable.",
+        );
       if (cacheItems.missing.length > 0)
         return errorResponse(
           `Cache rewards reference missing items: ${cacheItems.missing.join(", ")}`,
@@ -2764,6 +2778,40 @@ export const itemRouter = createTRPCRouter({
         if (slotError) return errorResponse(slotError);
       }
 
+      const recipeEffects = useritem.item.effects.filter(
+        (e) => e.type === "unlockrecipe",
+      );
+      if (
+        recipeEffects.length &&
+        (!receiptId ||
+          useritem.item.itemType !== "CONSUMABLE" ||
+          useritem.item.target !== "SELF" ||
+          useritem.item.method !== "SINGLE" ||
+          !useritem.item.destroyOnUse ||
+          !useritem.item.preventBattleUsage ||
+          recipeEffects.some(
+            (e) =>
+              !Array.isArray(e.itemIds) ||
+              !e.itemIds.length ||
+              e.itemIds.some((id) => typeof id !== "string" || !id),
+          ))
+      )
+        return errorResponse("Invalid recipe item or missing request ID");
+      const recipeIds = [...new Set(recipeEffects.flatMap((e) => e.itemIds))];
+      const [targets, known] = recipeIds.length
+        ? await Promise.all([
+            recipeTargets(ctx.drizzle, recipeIds),
+            learnedRecipes(ctx.drizzle, ctx.userId, recipeIds),
+          ])
+        : [[], []];
+      if (targets.length !== recipeIds.length)
+        return errorResponse("A recipe on this item is unavailable");
+      const missingRecipes = targets.filter(
+        (row) => row.requiresRecipe && !known.some((k) => k.itemId === row.id),
+      );
+      if (recipeIds.length && !missingRecipes.length)
+        return errorResponse("All recipes on this item are already unlocked");
+      const recipeConflict = new Error("Recipe ownership changed");
       const questEffects = useritem.item.effects.filter(
         (effect) => effect.type === "noncombatquest",
       );
@@ -3060,6 +3108,14 @@ export const itemRouter = createTRPCRouter({
                 : "Item no longer available — please refresh and try again",
           );
         }
+        if (missingRecipes.length) {
+          const result = await learnRecipes(
+            client,
+            ctx.userId,
+            missingRecipes.map((row) => row.id),
+          );
+          if (result.rowsAffected !== missingRecipes.length) throw recipeConflict;
+        }
         if (grantedQuest) {
           const assigned = await assignQuestToUser({
             client,
@@ -3144,9 +3200,11 @@ export const itemRouter = createTRPCRouter({
         return actionReadinessResponse(
           {
             success: true as const,
-            message: grantedQuest
-              ? `Quest started: ${grantedQuest.name}`
-              : `You used ${useritem.item.name}`,
+            message: missingRecipes.length
+              ? "Learned recipes: " + missingRecipes.map((row) => row.name).join(", ")
+              : grantedQuest
+                ? `Quest started: ${grantedQuest.name}`
+                : `You used ${useritem.item.name}`,
             notifications: preparedGains
               ? Object.entries(preparedGains).flatMap(([label, gain]) =>
                   gain > 0 ? [`You healed ${gain} ${label}`] : [],
@@ -3190,24 +3248,35 @@ export const itemRouter = createTRPCRouter({
           readiness,
         );
       };
-      // Quest history may need insertion, and entry costs/rewards can touch more rows.
+      // Recipe unlocks and quest history require inserts alongside the stack debit.
       // These must commit with the scroll debit and replay receipt; one guarded UPDATE
       // cannot cover inserts, so they share the cache/collection receipt transaction.
-      if ((caches.length > 0 || petReward || grantedQuest) && receiptId) {
+      if (
+        (caches.length > 0 || petReward || grantedQuest || missingRecipes.length) &&
+        receiptId
+      ) {
         return await commitCacheConsumption({
           client: ctx.drizzle,
           receiptId,
           userId: ctx.userId,
           userItemId: input.userItemId,
           itemId: useritem.item.id,
-          selections: petReward
-            ? { caches: cacheResults, pet: petReward }
-            : cacheResults,
-          relatedMsg: grantedQuest
-            ? "SpecialQuestConsumption"
+          selections: missingRecipes.length
+            ? {
+                recipes: missingRecipes.map((row) => row.id),
+                caches: cacheResults,
+                pet: petReward,
+              }
             : petReward
-              ? "CompanionRewardConsumption"
-              : "WeightedCacheOpening",
+              ? { caches: cacheResults, pet: petReward }
+              : cacheResults,
+          relatedMsg: missingRecipes.length
+            ? "RecipeConsumption"
+            : grantedQuest
+              ? "SpecialQuestConsumption"
+              : petReward
+                ? "CompanionRewardConsumption"
+                : "WeightedCacheOpening",
           onCommitted: (response) => {
             // Reward receipts reconcile the profile; retain replayable feedback without stale recovery snapshots.
             actionReadinessResponse(response, readiness, ctx.drizzle);
@@ -3220,6 +3289,8 @@ export const itemRouter = createTRPCRouter({
               : response;
           },
         }).catch((error: unknown) => {
+          if (error === recipeConflict)
+            return errorResponse("Recipe ownership changed. Refresh and try again.");
           if (error === questRejected) return errorResponse(questRejectionMessage);
           if (error instanceof KessenPackRaceError) return errorResponse(error.message);
           throw error;

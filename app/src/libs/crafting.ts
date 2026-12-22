@@ -318,3 +318,12 @@ export const toCraftingQueueEntry = (entry: {
     ),
   ),
 });
+
+/** Free recipes and meals never need a permanent unlock. */
+export const canUseRecipe = (
+  recipe: Pick<Item, "requiresRecipe" | "itemType" | "id">,
+  learned: readonly { itemId: string }[],
+) =>
+  recipe.itemType === "MEAL" ||
+  !recipe.requiresRecipe ||
+  learned.some((row) => row.itemId === recipe.id);

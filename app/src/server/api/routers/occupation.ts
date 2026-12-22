@@ -25,6 +25,7 @@ import {
 } from "@/libs/cooking";
 import {
   calculateItemConsumption,
+  canUseRecipe,
   craftingStartBlockMessage,
   formatCraftingRank,
   getCraftingExperienceGain,
@@ -62,6 +63,7 @@ import {
   insertUserCookingJobForCraftItem,
   insertUserItemForRemoveImbuement,
   insertUserItemImbuementForImbueItem,
+  learnedRecipes,
   listItemForGetCookingRecipes,
   listItemForGetCraftableItems,
   updateUserCookingJobForFinishCraftingImmediately,
@@ -143,6 +145,18 @@ const cookItemInputSchema = z.object({
 export const occupationRouter = createTRPCRouter({
   ...craftingServiceProcedures,
   ...supplyRequestProcedures,
+  getRecipeBook: protectedProcedure.query(async ({ ctx }) => {
+    const [recipes, learned] = await Promise.all([
+      listItemForGetCraftableItems(ctx.drizzle),
+      learnedRecipes(ctx.drizzle, ctx.userId),
+    ]);
+    return recipes.filter(
+      (row) =>
+        !row.parentItemId &&
+        row.craftingRequirements.length &&
+        canUseRecipe(row, learned),
+    );
+  }),
   /** Visible crafting recipes; public for the crafting manual page. */
   getCraftableItems: publicProcedure
     .meta({ mcp: { description: "Get all craftable items" } })
@@ -210,9 +224,10 @@ export const occupationRouter = createTRPCRouter({
       // consistent boundary even when another request commits between the reads.
       // The refresh also starts any queued craft whose turn has come, so the queue and
       // inventory are read after it; the crafted item does not depend on it.
-      const [updatedUser, itemWithRequirements] = await Promise.all([
+      const [updatedUser, itemWithRequirements, learned] = await Promise.all([
         fetchUpdatedUser({ client: ctx.drizzle, userId: ctx.userId }),
         fetchItemWithCraftingRequirements(ctx.drizzle, input.itemId),
+        learnedRecipes(ctx.drizzle, ctx.userId, [input.itemId]),
       ]);
       const { user: initialUser, settings } = updatedUser;
       if (!initialUser) return errorResponse("User not found");
@@ -243,6 +258,8 @@ export const occupationRouter = createTRPCRouter({
       if (!itemWithRequirements) {
         return errorResponse("Item not found");
       }
+      if (!canUseRecipe(itemWithRequirements, learned))
+        return errorResponse("Learn this recipe before crafting the item");
       const isMeal = itemWithRequirements.itemType === "MEAL";
       const outputQuantity =
         input.quantity *

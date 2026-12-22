@@ -19,7 +19,7 @@ import {
   type userItem,
   userQueue,
 } from "@/drizzle/schema";
-import { getCraftingExperienceGain } from "@/libs/crafting";
+import { canUseRecipe, getCraftingExperienceGain } from "@/libs/crafting";
 import {
   countInventoryBucketSlots,
   getEffectiveStackSize,
@@ -53,6 +53,7 @@ import {
 } from "@/libs/train";
 import { nextSnapshotSql } from "@/queries/concurrency";
 import { insertUserItems } from "@/queries/item";
+import { learnedRecipes } from "@/queries/occupation";
 import { debitUserMoney, incrementUserMoney } from "@/queries/profile";
 import { fetchStudents } from "@/queries/sensei";
 import {
@@ -829,7 +830,15 @@ const startQueuedCraft = async (
 ): Promise<JobOutcome> => {
   if (!(await claimQueueRow(client, entry.id))) return "conflict";
   const craftable = !!entry.item && !entry.item.hidden && entry.item.canBeCrafted;
-  if (!entry.item || !craftable) {
+  if (
+    !entry.item ||
+    !craftable ||
+    (entry.item.requiresRecipe &&
+      !canUseRecipe(
+        entry.item,
+        await learnedRecipes(client, entry.userId, [entry.item.id]),
+      ))
+  ) {
     await returnCraftMaterials(client, entry.userId, entry.materials, true);
     return "dropped";
   }

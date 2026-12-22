@@ -68,6 +68,7 @@ import {
   userBadge,
   userBlackList,
   userCookingJob,
+  userCraftingRecipe,
   userData,
   userDevice,
   userHome,
@@ -1503,6 +1504,15 @@ export const updateUserCookingJobForUpdateUserId = (
     .set({ userId: input.newUserId })
     .where(eq(userCookingJob.userId, input.userId));
 
+export const updateUserCraftingRecipeForUpdateUserId = (
+  client: Pick<DrizzleClient, "update">,
+  input: { newUserId: string; userId: string },
+) =>
+  client
+    .update(userCraftingRecipe)
+    .set({ userId: input.newUserId })
+    .where(eq(userCraftingRecipe.userId, input.userId));
+
 /** Build the `userRaidBuff` update for `updateUserId`, setting `userId` and `id`, using predicates on `userId`. */
 export const updateUserRaidBuffForUpdateUserId = (
   client: Pick<DrizzleClient, "update">,
@@ -1827,6 +1837,11 @@ export const deleteUserCookingJobs = (
   client: Pick<DrizzleClient, "delete">,
   userId: string,
 ) => client.delete(userCookingJob).where(eq(userCookingJob.userId, userId));
+
+export const deleteUserCraftingRecipes = (
+  client: Pick<DrizzleClient, "delete">,
+  userId: string,
+) => client.delete(userCraftingRecipe).where(eq(userCraftingRecipe.userId, userId));
 
 /** Build the `jutsuLoadout` deletion for `deleteUserInternal`, using predicates on `userId`. */
 export const deleteJutsuLoadoutForDeleteUserInternal = (

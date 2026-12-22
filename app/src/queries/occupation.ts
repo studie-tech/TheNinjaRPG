@@ -4,12 +4,14 @@ import type { ActionReadinessWrite } from "@/server/utils/actionReadiness";
  * Database access for occupation; authorization and transaction scopes stay in callers.
  */
 
-import { and, asc, eq, exists, gt, isNull, ne, or, sql } from "drizzle-orm";
+import { and, asc, eq, exists, gt, inArray, isNull, ne, or, sql } from "drizzle-orm";
 import { nanoid } from "nanoid";
 import { MAP_WAKE_ISLAND_SECTOR } from "@/drizzle/constants";
 import {
+  craftingRequirement,
   item,
   userCookingJob,
+  userCraftingRecipe,
   userData,
   userItem,
   userItemImbuement,
@@ -290,3 +292,47 @@ export const findCraftingQueueState = (client: DrizzleClient, userId: string) =>
       },
     },
   });
+
+/** Retain learned recipes when an editor makes an item freely craftable. */
+export const learnedRecipes = (
+  client: Pick<DrizzleClient, "select">,
+  userId: string,
+  itemIds?: string[],
+) =>
+  client
+    .select({ itemId: userCraftingRecipe.itemId })
+    .from(userCraftingRecipe)
+    .where(
+      and(
+        eq(userCraftingRecipe.userId, userId),
+        itemIds ? inArray(userCraftingRecipe.itemId, itemIds) : undefined,
+      ),
+    );
+
+export const recipeTargets = (client: DrizzleClient, ids: string[]) =>
+  ids.length
+    ? client
+        .select({ id: item.id, name: item.name, requiresRecipe: item.requiresRecipe })
+        .from(item)
+        .where(
+          and(
+            inArray(item.id, ids),
+            eq(item.canBeCrafted, true),
+            eq(item.hidden, false),
+            ne(item.itemType, "MEAL"),
+            isNull(item.parentItemId),
+            exists(
+              client
+                .select({ id: craftingRequirement.craftItemId })
+                .from(craftingRequirement)
+                .where(eq(craftingRequirement.craftItemId, item.id)),
+            ),
+          ),
+        )
+    : [];
+
+export const learnRecipes = (client: DrizzleClient, userId: string, ids: string[]) =>
+  client
+    .insert(userCraftingRecipe)
+    .ignore()
+    .values(ids.map((itemId) => ({ userId, itemId })));

@@ -17,6 +17,7 @@ const OMITTED_ITEM_FIELDS = [
   "inShop",
   "isEventItem",
   "parentItemId",
+  "requiresRecipe",
   "canBeCrafted",
   "canBeHunted",
   "canBeGathered",

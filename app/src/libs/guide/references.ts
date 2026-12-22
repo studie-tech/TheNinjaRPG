@@ -307,6 +307,7 @@ export const getGuideConstantReferences = (slug: string): GuideReferenceTable[] 
                   "increasejutsuslots",
                   "increasepetslots",
                   "unlockitemvariant",
+                  "unlockrecipe",
                 ].includes(type),
             )
             .map((type) => {

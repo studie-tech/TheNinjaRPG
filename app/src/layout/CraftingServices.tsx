@@ -40,7 +40,7 @@ import Link from "@/layout/Link";
 import Loader from "@/layout/Loader";
 import { TOOLBAR_BUTTON_CLASS } from "@/layout/publicUser/toolbarButtonClass";
 import { SearchSelect } from "@/layout/SearchSelect";
-import { getMissingCraftingRank } from "@/libs/crafting";
+import { canUseRecipe, getMissingCraftingRank } from "@/libs/crafting";
 import {
   getServiceRepairDurability,
   isServiceEquipmentAvailable,
@@ -396,6 +396,7 @@ function ServiceRequestForm({ crafterId }: { crafterId: string }) {
   const rank = offers.data?.crafter.rank ?? "NOVICE";
   const eligibleRecipes = (recipes.data ?? []).filter(
     (row) =>
+      canUseRecipe(row, offers.data?.learned ?? []) &&
       !row.parentItemId &&
       row.craftingRequirements.length &&
       !getMissingCraftingRank(row, rank),

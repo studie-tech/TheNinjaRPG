@@ -128,6 +128,7 @@ const api = {
     getAllAiNames: { ...names },
     getUser: { useQuery: () => ({ data: undefined }) },
   },
+  occupation: { getCraftableItems: names },
   item: { getVariantNames: names, getAllNames: names, update },
   jutsu: { getAllNames: names, update },
   bloodline: { getAllNames: names, update },
@@ -3298,6 +3299,11 @@ describe("schema-derived field visibility", () => {
         "Skill Unlocked by Consumption",
         "Description",
       ],
+    ],
+    [
+      "unlockrecipe",
+      "item",
+      ["Type", "Appear sfx", "Disappear sfx", "Crafting recipes", "Description"],
     ],
     [
       "noncombatquest",

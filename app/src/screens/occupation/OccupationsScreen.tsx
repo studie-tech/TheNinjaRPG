@@ -35,6 +35,7 @@ import { ProfessionTask } from "@/layout/ProfessionTask";
 import { SupplyRequest } from "@/layout/SupplyRequest";
 import { SystemIntroBanner } from "@/layout/SystemIntroBanner";
 import { showMutationToast } from "@/libs/toast";
+import { RecipeList } from "@/screens/manual/crafting_recipes/CraftingRecipesScreen";
 import { getOccupationSwitchAvailableAt } from "@/utils/time";
 import { useRequiredUserDataSelector } from "@/utils/UserContext";
 
@@ -71,7 +72,7 @@ const OCCUPATION_DATA = [
   },
 ];
 
-const jobTabs = [
+const baseTabs = [
   { key: "occupation", label: "Occupation" },
   { key: "tasks", label: "Tasks" },
   { key: "supplies", label: "Supply Request" },
@@ -79,9 +80,16 @@ const jobTabs = [
 ] as const;
 
 function OccupationTabs() {
+  const { data: profile } = useRequiredUserDataSelector((user) => ({
+    occupation: user.occupation,
+  }));
+  const jobTabs =
+    profile?.occupation === "CRAFTING"
+      ? [...baseTabs, { key: "recipes", label: "Recipe Book" }]
+      : baseTabs;
   const searchParams = useSearchParams();
   const active =
-    jobTabs.find(({ key }) => key === searchParams?.get("tab")) ?? jobTabs[0];
+    jobTabs.find(({ key }) => key === searchParams?.get("tab")) ?? baseTabs[0];
   const tab = active.key;
   const navigationRef = useRef<HTMLDivElement>(null);
   const focusTabRef = useRef<string | null>(null);
@@ -102,6 +110,7 @@ function OccupationTabs() {
   const navigation = (
     <div ref={navigationRef}>
       <NavTabs
+        listClassName="flex-wrap justify-center"
         current={active.label}
         options={jobTabs.map(({ label }) => label)}
         onChange={(value) => {
@@ -119,6 +128,7 @@ function OccupationTabs() {
       />
     </div>
   );
+  if (tab === "recipes") return <RecipeList navigation={navigation} />;
   if (tab === "tasks") return <ProfessionTask navigation={navigation} />;
   if (tab === "supplies") return <SupplyRequest navigation={navigation} />;
   return tab === "services" ? (

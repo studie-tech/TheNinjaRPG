@@ -1680,6 +1680,9 @@ export const EffectFormWrapper: React.FC<EffectFormWrapperProps> = (props) => {
     enabled: Object.keys(shownTag).includes("aiId"),
   });
 
+  const { data: recipeData } = api.occupation.getCraftableItems.useQuery(undefined, {
+    enabled: fields.includes("itemIds"),
+  });
   const { data: variantData } = api.item.getVariantNames.useQuery(undefined, {
     enabled: fields.includes("variantId"),
   });
@@ -1832,6 +1835,7 @@ export const EffectFormWrapper: React.FC<EffectFormWrapperProps> = (props) => {
       [
         "noncombatconsumereward",
         "noncombatquest",
+        "unlockrecipe",
         "increasejutsuslots",
         "increasepetslots",
       ].includes(watchType);
@@ -2000,6 +2004,16 @@ export const EffectFormWrapper: React.FC<EffectFormWrapperProps> = (props) => {
           values: jutsuData.filter((j) => j.injectableInBattle),
           multiple: true,
           label: FORM_LABEL_MAP[value],
+          type: "db_values",
+        };
+      } else if ((value as string) === "itemIds") {
+        return {
+          id: value,
+          values: (recipeData ?? []).filter(
+            (row) => !row.parentItemId && row.craftingRequirements.length,
+          ),
+          multiple: true,
+          label: "Crafting recipes",
           type: "db_values",
         };
       } else if ((value as string) === "variantId") {
@@ -2589,6 +2603,7 @@ const OUT_OF_BATTLE_HIDDEN_FIELDS = new Map<string, readonly string[]>([
   ["noncombatconsumereward", NONCOMBAT_HIDDEN_FIELDS],
   ["noncombatgainskill", NONCOMBAT_HIDDEN_FIELDS],
   ["noncombatquest", NONCOMBAT_HIDDEN_FIELDS],
+  ["unlockrecipe", NONCOMBAT_HIDDEN_FIELDS],
   ["repair", BATTLE_ONLY_FIELDS],
   ["rollbloodline", BATTLE_ONLY_FIELDS],
   ["rollsagemode", BATTLE_ONLY_FIELDS],

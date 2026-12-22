@@ -1,4 +1,5 @@
 import { describe, expect, it } from "bun:test";
+import { nonCombatConsume } from "@/libs/item";
 import { getTagSchema, ItemValidator } from "@/validators/combat";
 import { validItemInput } from "../setup/items";
 
@@ -27,6 +28,22 @@ const misconfigured = {
 };
 
 describe("self-consumable item rules", () => {
+  it("requires selected recipes and a single-use non-battle consumable", () => {
+    const effects = [{ ...tag("unlockrecipe"), itemIds: ["sword", "bow"] }];
+    expect(rule({ ...consumable, effects })).toEqual([]);
+    expect(nonCombatConsume({ ...consumable, effects } as never, {} as never)).toBe(
+      true,
+    );
+    expect(
+      rule({ ...consumable, effects: [tag("unlockrecipe")] }).length,
+    ).toBeGreaterThan(0);
+    for (const overrides of [
+      misconfigured,
+      { destroyOnUse: false },
+      { preventBattleUsage: false },
+    ])
+      expect(rule({ ...consumable, ...overrides, effects }).length).toBeGreaterThan(0);
+  });
   it.each([
     ["noncombatconsumereward", "Non-combat consume reward"],
     ["rollbloodline", "Items with bloodline/sage roll"],

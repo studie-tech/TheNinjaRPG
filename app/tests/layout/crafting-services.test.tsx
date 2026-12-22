@@ -20,6 +20,7 @@ import Occupations from "@/app/[shell]/occupation/page";
 import * as serviceCache from "@/hooks/useCraftingServices";
 import * as contentBox from "@/layout/ContentBox";
 import { REVEAL_CONTENT_BOX_CONTROLS } from "@/layout/ContentBoxHeaderActions";
+import * as filtering from "@/layout/ContentFiltering";
 import { CraftForMe, CraftingServices } from "@/layout/CraftingServices";
 import * as SystemIntroBanner from "@/layout/SystemIntroBanner";
 import * as userContext from "@/utils/UserContext";
@@ -901,6 +902,7 @@ it("restores focus after a user switches occupation panes and reveals overflow c
     ),
   );
   const view = render(<Occupations />);
+  expect(screen.queryByRole("button", { name: "Recipe Book" })).toBeNull();
   const old = screen.getByRole("button", { name: "Service Requests" });
   old.focus();
   fireEvent.click(old);
@@ -927,6 +929,38 @@ it("restores focus after a user switches occupation panes and reveals overflow c
   expect(document.activeElement).toBe(unrelated);
   expect(reveal).toHaveBeenCalledTimes(1);
   unrelated.remove();
+});
+
+it("opens the recipe book beside services and restores focus for crafters", async () => {
+  vi.spyOn(filtering, "ContentFiltering").mockImplementation(() => <></>);
+  let params = new URLSearchParams("tab=services");
+  vi.spyOn(nextNavigation, "useSearchParams").mockImplementation(() => params as never);
+  vi.spyOn(userContext, "useRequiredUserDataSelector").mockReturnValue({
+    data: { occupation: "CRAFTING" },
+  } as never);
+  Object.assign(client.api.occupation, {
+    getRecipeBook: { useQuery: () => ({ data: [] }) },
+  });
+  vi.spyOn(contentBox, "default").mockImplementation(
+    ({ children, topRightContent }: ComponentProps<typeof contentBox.default>) => (
+      <section>
+        {topRightContent}
+        {children}
+      </section>
+    ),
+  );
+  const view = render(<Occupations />);
+  const tab = screen.getByRole("button", { name: "Recipe Book" });
+  tab.focus();
+  fireEvent.click(tab);
+  params = new URLSearchParams("tab=recipes");
+  view.rerender(<Occupations />);
+  await waitFor(() =>
+    expect(document.activeElement).toBe(
+      screen.getByRole("button", { name: "Recipe Book" }),
+    ),
+  );
+  expect(screen.getByText(/learn your first recipe/)).toBeDefined();
 });
 
 it("invalidates a selected recipe when the crafter's rank no longer qualifies", () => {
