@@ -145,18 +145,10 @@ const cookItemInputSchema = z.object({
 export const occupationRouter = createTRPCRouter({
   ...craftingServiceProcedures,
   ...supplyRequestProcedures,
-  getRecipeBook: protectedProcedure.query(async ({ ctx }) => {
-    const [recipes, learned] = await Promise.all([
-      listItemForGetCraftableItems(ctx.drizzle),
-      learnedRecipes(ctx.drizzle, ctx.userId),
-    ]);
-    return recipes.filter(
-      (row) =>
-        !row.parentItemId &&
-        row.craftingRequirements.length &&
-        canUseRecipe(row, learned),
-    );
-  }),
+  /** Show the player's free and learned recipes with their material requirements. */
+  getRecipeBook: protectedProcedure.query(({ ctx }) =>
+    listItemForGetCraftableItems(ctx.drizzle, ctx.userId),
+  ),
   /** Visible crafting recipes; public for the crafting manual page. */
   getCraftableItems: publicProcedure
     .meta({ mcp: { description: "Get all craftable items" } })

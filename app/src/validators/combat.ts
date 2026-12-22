@@ -1189,6 +1189,7 @@ export const NonCombatQuestTag = z.object({
   questId: z.string().trim().min(1, "Select a Special quest").default(""),
 });
 
+/** A single consumable can teach recipes for several crafted items. */
 export const UnlockRecipeTag = z.object({
   ...BaseAttributes,
   type: tagType("unlockrecipe"),

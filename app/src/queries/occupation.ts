@@ -19,14 +19,16 @@ import {
 } from "@/drizzle/schema";
 import type { DrizzleClient } from "@/server/db";
 
-/** Build the `item` listing for `getCraftableItems`, using predicates on `canBeCrafted`, `hidden`, `itemType`. */
-export const listItemForGetCraftableItems = (client: Pick<DrizzleClient, "query">) =>
+const visibleCraftableItem = () =>
+  and(eq(item.canBeCrafted, true), eq(item.hidden, false), ne(item.itemType, "MEAL"));
+
+/** The public manual lists all visible crafts. A player's book includes only usable recipes. */
+export const listItemForGetCraftableItems = (client: DrizzleClient, userId?: string) =>
   client.query.item.findMany({
-    where: and(
-      eq(item.canBeCrafted, true),
-      eq(item.hidden, false),
-      ne(item.itemType, "MEAL"),
-    ),
+    where:
+      userId === undefined
+        ? visibleCraftableItem()
+        : availableRecipeFilter(client, userId),
     with: {
       craftingRequirements: {
         with: {
@@ -309,21 +311,28 @@ export const learnedRecipes = (
       ),
     );
 
-const recipeTargetFilter = (client: DrizzleClient, ids: string[]) =>
+const recipeTargetFilter = (client: DrizzleClient, ids?: string[]) =>
   and(
-    inArray(item.id, ids),
-    eq(item.canBeCrafted, true),
-    eq(item.hidden, false),
-    ne(item.itemType, "MEAL"),
+    ids ? inArray(item.id, ids) : undefined,
+    visibleCraftableItem(),
     isNull(item.parentItemId),
-    exists(
-      client
-        .select({ id: craftingRequirement.craftItemId })
-        .from(craftingRequirement)
-        .where(eq(craftingRequirement.craftItemId, item.id)),
+    inArray(
+      item.id,
+      client.select({ id: craftingRequirement.craftItemId }).from(craftingRequirement),
     ),
   );
 
+/** Restrict the recipe book and profession tasks to free recipes and those the player learned. */
+export const availableRecipeFilter = (client: DrizzleClient, userId: string) =>
+  and(
+    recipeTargetFilter(client),
+    or(
+      eq(item.requiresRecipe, false),
+      inArray(item.id, learnedRecipes(client, userId)),
+    ),
+  );
+
+/** Validate scroll targets and distinguish freely available recipes from locked ones. */
 export const recipeTargets = (client: DrizzleClient, ids: string[]) =>
   ids.length
     ? client

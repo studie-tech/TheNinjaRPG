@@ -1,15 +1,8 @@
-import { and, eq, gt, inArray, isNull, ne, or, sql } from "drizzle-orm";
+import { and, eq, gt, isNull, sql } from "drizzle-orm";
 import type { OccupationType } from "@/drizzle/constants";
-import {
-  craftingRequirement,
-  item,
-  quest,
-  questHistory,
-  type UserData,
-  userData,
-} from "@/drizzle/schema";
+import { item, quest, questHistory, type UserData, userData } from "@/drizzle/schema";
 import { listHuntingHabitats } from "@/queries/hunting";
-import { learnedRecipes } from "@/queries/occupation";
+import { availableRecipeFilter } from "@/queries/occupation";
 import type { DrizzleClient } from "@/server/db";
 
 /** Load only published, priced targets and the active profession's acquisition rules. */
@@ -32,29 +25,17 @@ export const fetchTaskSources = async (
         craftingOutputQuantity: true,
       },
       where: and(
-        eq(item.hidden, false),
         gt(item.auctionMaxPrice, 0),
-        occupation === "HUNTER"
-          ? eq(item.canBeHunted, true)
-          : occupation === "GATHERING"
-            ? eq(item.canBeGathered, true)
-            : and(
-                eq(item.canBeCrafted, true),
-                or(
-                  eq(item.requiresRecipe, false),
-                  inArray(item.id, learnedRecipes(client, userId)),
-                ),
-                ne(item.itemType, "MEAL"),
-                isNull(item.parentItemId),
-                gt(item.craftingExperience, 0),
-                gt(item.craftingOutputQuantity, 0),
-                inArray(
-                  item.id,
-                  client
-                    .select({ id: craftingRequirement.craftItemId })
-                    .from(craftingRequirement),
-                ),
-              ),
+        occupation === "CRAFTING"
+          ? and(
+              availableRecipeFilter(client, userId),
+              gt(item.craftingExperience, 0),
+              gt(item.craftingOutputQuantity, 0),
+            )
+          : and(
+              eq(item.hidden, false),
+              eq(occupation === "HUNTER" ? item.canBeHunted : item.canBeGathered, true),
+            ),
       ),
       orderBy: item.id,
     }),

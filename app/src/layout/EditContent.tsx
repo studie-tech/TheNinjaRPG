@@ -1833,13 +1833,9 @@ export const EffectFormWrapper: React.FC<EffectFormWrapperProps> = (props) => {
     // Waiting on child validity can miss the first selection while validation settles.
     const hasItemDraft =
       isActivityBonus({ type: watchType }) ||
-      [
-        "noncombatconsumereward",
-        "noncombatquest",
-        "unlockrecipe",
-        "increasejutsuslots",
-        "increasepetslots",
-      ].includes(watchType);
+      isConsumableGrant(watchType) ||
+      watchType === "noncombatconsumereward" ||
+      watchType === "noncombatquest";
     // Presentation drafts reach the parent so Save validates the visible sizing and placement.
     const hasPresentationDraft =
       !Object.is(watchAll.animationScale, tag.animationScale ?? 1) ||

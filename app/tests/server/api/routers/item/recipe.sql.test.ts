@@ -136,6 +136,20 @@ describeWithDatabase("crafting recipe ownership", () => {
     expect(await jobs.getRecipeBook()).toHaveLength(3);
     expect(await db.query.userItem.findFirst()).toMatchObject({ quantity: 4 });
   });
+  it("keeps evolutions and crafts without materials out of the player's book", async () => {
+    const db = await getTestDatabase();
+    const jobs = callerForDatabase(occupationRouter, "hero", db);
+    await db.update(item).set({ parentItemId: "bow" }).where(eq(item.id, "sword"));
+    await db
+      .delete(craftingRequirement)
+      .where(eq(craftingRequirement.craftItemId, "bow"));
+    await db.insert(userCraftingRecipe).values([
+      { userId: "hero", itemId: "sword" },
+      { userId: "hero", itemId: "bow" },
+    ]);
+    expect((await jobs.getRecipeBook()).map((row) => row.id)).toEqual(["free"]);
+    expect(await jobs.getCraftableItems()).toHaveLength(3);
+  });
   it("replays a matching request that commits before the ownership read", async () => {
     const db = await getTestDatabase();
     const requestId = "overlap-recipes";

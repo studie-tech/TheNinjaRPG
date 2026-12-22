@@ -2733,17 +2733,17 @@ export const itemRouter = createTRPCRouter({
       }
 
       // Reject malformed persisted grants before the atomic claim can consume the item.
+      const isGrantConsumable =
+        useritem.item.itemType === "CONSUMABLE" &&
+        useritem.item.preventBattleUsage &&
+        useritem.item.destroyOnUse &&
+        useritem.item.target === "SELF" &&
+        useritem.item.method === "SINGLE";
       let jutsuSlotIncrease = 0;
       for (const effect of useritem.item.effects) {
         if (effect.type !== "increasejutsuslots") continue;
         const parsed = IncreaseJutsuSlots.safeParse(effect);
-        if (
-          !parsed.success ||
-          !useritem.item.preventBattleUsage ||
-          !useritem.item.destroyOnUse ||
-          useritem.item.target !== "SELF" ||
-          useritem.item.method !== "SINGLE"
-        )
+        if (!parsed.success || !isGrantConsumable)
           return errorResponse(
             "This item has an invalid jutsu slot grant. Please contact staff.",
           );
@@ -2761,13 +2761,7 @@ export const itemRouter = createTRPCRouter({
       for (const effect of useritem.item.effects) {
         if (effect.type !== "increasepetslots") continue;
         const parsed = IncreasePetSlots.safeParse(effect);
-        if (
-          !parsed.success ||
-          !useritem.item.preventBattleUsage ||
-          !useritem.item.destroyOnUse ||
-          useritem.item.target !== "SELF" ||
-          useritem.item.method !== "SINGLE"
-        )
+        if (!parsed.success || !isGrantConsumable)
           return errorResponse(
             "This item has an invalid pet slot grant. Please contact staff.",
           );
@@ -2784,11 +2778,7 @@ export const itemRouter = createTRPCRouter({
       if (
         recipeEffects.length &&
         (!receiptId ||
-          useritem.item.itemType !== "CONSUMABLE" ||
-          useritem.item.target !== "SELF" ||
-          useritem.item.method !== "SINGLE" ||
-          !useritem.item.destroyOnUse ||
-          !useritem.item.preventBattleUsage ||
+          !isGrantConsumable ||
           recipeEffects.some(
             (e) =>
               !Array.isArray(e.itemIds) ||
@@ -2809,6 +2799,7 @@ export const itemRouter = createTRPCRouter({
       const missingRecipes = targets.filter(
         (row) => row.requiresRecipe && !known.some((k) => k.itemId === row.id),
       );
+      const missingRecipeIds = missingRecipes.map((row) => row.id);
       if (recipeIds.length && !missingRecipes.length) {
         // An identical request can commit between the receipt and ownership reads.
         const receipt = receiptId
@@ -3116,11 +3107,7 @@ export const itemRouter = createTRPCRouter({
           );
         }
         if (missingRecipes.length) {
-          const result = await learnRecipes(
-            client,
-            ctx.userId,
-            missingRecipes.map((row) => row.id),
-          );
+          const result = await learnRecipes(client, ctx.userId, missingRecipeIds);
           if (result.rowsAffected !== missingRecipes.length) throw recipeConflict;
         }
         if (grantedQuest) {
@@ -3271,7 +3258,7 @@ export const itemRouter = createTRPCRouter({
           itemId: useritem.item.id,
           selections: missingRecipes.length
             ? {
-                recipes: missingRecipes.map((row) => row.id),
+                recipes: missingRecipeIds,
                 caches: cacheResults,
                 pet: petReward,
               }

@@ -933,13 +933,20 @@ it("restores focus after a user switches occupation panes and reveals overflow c
   unrelated.remove();
 });
 
-it("opens the recipe book beside services and restores focus for crafters", async () => {
+const mockCrafterTab = (tab: string) => {
   vi.spyOn(filtering, "ContentFiltering").mockImplementation(() => <></>);
-  let params = new URLSearchParams("tab=services");
-  vi.spyOn(nextNavigation, "useSearchParams").mockImplementation(() => params as never);
   vi.spyOn(userContext, "useRequiredUserDataSelector").mockReturnValue({
     data: { occupation: "CRAFTING" },
   } as never);
+  const params = vi.spyOn(nextNavigation, "useSearchParams");
+  const selectTab = (name: string) =>
+    params.mockReturnValue(new URLSearchParams(name ? { tab: name } : {}) as never);
+  selectTab(tab);
+  return selectTab;
+};
+
+it("opens the recipe book beside services and restores focus for crafters", async () => {
+  const selectTab = mockCrafterTab("services");
   vi.spyOn(contentBox, "default").mockImplementation(
     ({ children, topRightContent }: ComponentProps<typeof contentBox.default>) => (
       <section>
@@ -952,7 +959,7 @@ it("opens the recipe book beside services and restores focus for crafters", asyn
   const tab = screen.getByRole("button", { name: "Recipe Book" });
   tab.focus();
   fireEvent.click(tab);
-  params = new URLSearchParams("tab=recipes");
+  selectTab("recipes");
   view.rerender(<Occupations />);
   await waitFor(() =>
     expect(document.activeElement).toBe(
@@ -963,12 +970,7 @@ it("opens the recipe book beside services and restores focus for crafters", asyn
 });
 
 it("shares the book across Jobs tabs and refreshes in place on reentry and focus", async () => {
-  vi.spyOn(filtering, "ContentFiltering").mockImplementation(() => <></>);
-  let params = new URLSearchParams("tab=services");
-  vi.spyOn(nextNavigation, "useSearchParams").mockImplementation(() => params as never);
-  vi.spyOn(userContext, "useRequiredUserDataSelector").mockReturnValue({
-    data: { occupation: "CRAFTING" },
-  } as never);
+  const selectTab = mockCrafterTab("services");
   vi.spyOn(occupationCrafting, "default").mockImplementation(({ recipes }) =>
     recipes.data ? <p>Catalog loaded</p> : null,
   );
@@ -990,11 +992,11 @@ it("shares the book across Jobs tabs and refreshes in place on reentry and focus
   );
   const view = render(jobs());
   expect(remote).not.toHaveBeenCalled();
-  params = new URLSearchParams();
+  selectTab("");
   view.rerender(jobs());
   await screen.findByText("Catalog loaded");
   for (const tab of ["recipes", "occupation", "services", "recipes"]) {
-    params = new URLSearchParams({ tab });
+    selectTab(tab);
     view.rerender(jobs());
     expect(remote).toHaveBeenCalledTimes(1);
     if (tab === "services") continue;
@@ -1016,13 +1018,7 @@ it("shares the book across Jobs tabs and refreshes in place on reentry and focus
 });
 
 it("keeps learned recipes, output, rank and materials visible during refresh", () => {
-  vi.spyOn(filtering, "ContentFiltering").mockImplementation(() => <></>);
-  vi.spyOn(nextNavigation, "useSearchParams").mockReturnValue(
-    new URLSearchParams("tab=recipes") as never,
-  );
-  vi.spyOn(userContext, "useRequiredUserDataSelector").mockReturnValue({
-    data: { occupation: "CRAFTING" },
-  } as never);
+  mockCrafterTab("recipes");
   const recipe = {
     id: "sword",
     name: "Sword",
