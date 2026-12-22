@@ -71,6 +71,7 @@ import type { CharacterModelDetail } from "@/validators/characterModel";
 
 // ANBU keep their interaction permissions even when the viewer sees only their uniform.
 const anbuUniform = canonicalJson(anonymousSpriteAppearance(true));
+const frozenIdleFrame = -1;
 
 /** Retain independently posed 3D actors through presence and movement updates; only appearance edits rebuild geometry. */
 export const createWorldTravelActors = (options: {
@@ -751,6 +752,7 @@ export const createWorldTravelActors = (options: {
           }
           // Spread distant samples across frames. Keep root motion, gait, turns,
           // contacts and hit volumes on the scene clock regardless of pose rate.
+          // Grounded rigs invalidate on detail swaps. Other models apply them in render.
           const frame =
             !own &&
             !reducedMotion &&
@@ -760,7 +762,9 @@ export const createWorldTravelActors = (options: {
                   (now * AMBIENT_FRAME_RATE) / (walking ? 1000 : 2000) +
                     record.idlePhase,
                 )
-              : undefined;
+              : reducedMotion && model.groundPose && !walking
+                ? frozenIdleFrame
+                : undefined;
           if (
             frame === undefined ||
             frame !== record.poseFrame ||

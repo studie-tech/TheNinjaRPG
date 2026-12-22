@@ -1067,6 +1067,35 @@ it("paces distant idle poses while the viewer and returning actors sample immedi
   expect(other).toHaveBeenCalledTimes(7);
 });
 
+it("holds grounded idle poses through reduced-motion turns and resumes on the next frame", async () => {
+  const f = fixture();
+  f.visible("near");
+  f.pixels(15);
+  f.update(900);
+  await settle();
+  const actor = f.actors.records.get("user:other")!;
+  const rig = actor.model!;
+  const render = vi.spyOn(rig, "render");
+  const ground = vi.fn();
+  rig.groundPose = ground;
+  f.actors.update(1000, 0, true);
+  actor.yaw = 1;
+  f.actors.update(1100, 0.1, true);
+  expect(rig.root.rotation.y).toBe(1);
+  expect(render).toHaveBeenCalledTimes(1);
+  expect(render).toHaveBeenLastCalledWith("idle", 0);
+  expect(ground).toHaveBeenCalledTimes(1);
+
+  f.visible("retained");
+  f.actors.update(1200, 0.1, true);
+  f.visible("near");
+  f.actors.update(1300, 0.1, true);
+  expect(ground).toHaveBeenCalledTimes(2);
+  f.update(1300);
+  expect(ground).toHaveBeenCalledTimes(3);
+  expect(render.mock.lastCall?.[1]).toBeGreaterThan(0);
+});
+
 it("paces tiny patrols with the scenery while pursuits and large patrols keep full rate", async () => {
   const f = fixture();
   f.map.mockReturnValue(sectorMap(12, 12, () => ({ zone: "village" })));
@@ -1321,6 +1350,11 @@ it("requests the visible map tier first and upgrades without removing a ready ac
   f.pixels(30);
   f.update(1300);
   expect(record.model?.root.children).toEqual([original.root]);
+  // The fallback model switches cached layouts during rendering, even at idle time zero.
+  f.actors.update(1400, 0, true);
+  f.pixels(100);
+  f.actors.update(1500, 0, true);
+  expect(record.model?.root.children).toEqual([f.loaded[1]!.root]);
   expect(f.load).toHaveBeenCalledTimes(2);
 });
 
