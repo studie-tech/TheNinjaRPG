@@ -6200,6 +6200,84 @@ it.each(["male", "female"] as const)(
   },
 );
 
+it.each(["sword", "katana", "paired-daggers"])(
+  "keeps the offhand bow above the female %s draw in live combat and replay",
+  (weapon) => {
+    const seal = { ...rockGolem(), avatar: lowBladeTargets["seal-charge"] };
+    const slash = bladeDuel().wield(weapon);
+    const look = slash.spriteAppearance!;
+    const check = (slot: "HAND_2" | "ITEM_4", target = seal) => {
+      const striker = {
+        ...slash,
+        spriteAppearance: {
+          ...look,
+          body: "female" as const,
+          layers: [
+            ...look.layers,
+            { slot, profile: "bow", mirror: slot === "HAND_2", color: "black" },
+          ],
+        },
+      };
+      const opening = frame({ ...striker, spriteAction: undefined }, target);
+      const live = liveCreatureBladePlan(striker, [striker, target]);
+      const replay = replayFighterActions([opening, frame(striker, target)]);
+      expect(replay.get(striker.userId)?.bladeTargets).toEqual(live?.bladeTargets);
+      return live;
+    };
+    expect(check("HAND_2")?.downward).toBe(true);
+    expect(check("ITEM_4")).toBeUndefined();
+    const blocked = {
+      ...seal,
+      avatar:
+        weapon === "sword"
+          ? "https://ui0arpl8sm.ufs.sh/f/ai-sprite-20261018-0AWnoVjMebJo1-QzkaaOA-main-f0016bc3fe3d.webp"
+          : "https://ui0arpl8sm.ufs.sh/f/ai-sprite-20261018-adfgg3B6xMCtw5mf2FTxA-main-3de71b7d6efb.webp",
+    };
+    expect(check("HAND_2", blocked)).toBeUndefined();
+    if (weapon === "paired-daggers") {
+      const shaper = {
+        ...seal,
+        avatar:
+          "https://ui0arpl8sm.ufs.sh/f/ai-sprite-20261018-xGwIYBJ_qB6iidL3GAhy8-main-2d9d7402c73f.webp",
+      };
+      expect(check("HAND_2", shaper)?.bladeTargets?.get(shaper.userId)).toMatchObject({
+        carriedCounter: { bow: { approachPower: 2 } },
+      });
+    }
+  },
+);
+
+it("takes the measured bow return around a mirror while keeping the other guard clear", () => {
+  const target = titanboa();
+  const slash = bladeDuel().wield("sword");
+  const look = slash.spriteAppearance!;
+  const mirror = {
+    slot: "ITEM_4",
+    profile: "weapon-f08fab6aa1",
+    color: "gray",
+  } as const;
+  const bow = { slot: "HAND_2", profile: "bow", mirror: true, color: "black" } as const;
+  const check = (layers: typeof look.layers) => {
+    const striker = {
+      ...slash,
+      spriteAppearance: { ...look, body: "female" as const, layers },
+    };
+    const opening = frame({ ...striker, spriteAction: undefined }, target);
+    const live = liveCreatureBladePlan(striker, [striker, target]);
+    const replay = replayFighterActions([opening, frame(striker, target)]);
+    expect(replay.get(striker.userId)?.bladeTargets).toEqual(live?.bladeTargets);
+    const cut = live?.bladeTargets?.get(target.userId);
+    if (typeof cut !== "object") return;
+    return fittedCreatureCounter(target, "female", cut, striker.spriteAppearance);
+  };
+  expect(check([...look.layers, mirror, bow])).toEqual({
+    mm: [1334],
+    turn: 20,
+    lateralMm: 160,
+  });
+  expect(check([...look.layers, mirror])).toBeUndefined();
+});
+
 it.each(["punch", "slash"] as const)(
   "keeps the low %s approach with distant support until an ally enters the exchange",
   (action) => {

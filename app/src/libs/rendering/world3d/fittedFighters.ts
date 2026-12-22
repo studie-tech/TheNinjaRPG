@@ -51,6 +51,7 @@ type CreatureCut = GuardSpacing & {
   carriedCounter?: Partial<Record<"bow" | "hook", GuardSpacing>>;
   blockedByMirror?: boolean;
   blockedByHelmet?: boolean;
+  blockedByBow?: boolean;
   downward?: boolean;
   frame: number;
 };
@@ -1224,7 +1225,11 @@ const bladeSpacing = (
   // the guard's equipment on approach and recovery.
   if (
     (blocked && layers.some(({ profile }) => blocked.includes(profile))) ||
-    (cut && needsMirrorClearance(cut, guard) && !target?.mirrorCounter?.[body]) ||
+    (cut &&
+      needsMirrorClearance(cut, guard) &&
+      !target?.mirrorCounter?.[body] &&
+      !carriedCounter(cut, guard)) ||
+    (cut?.blockedByBow && layers.some(({ profile }) => profile === "bow")) ||
     (cut?.blockedByHelmet && layers.some(({ profile }) => profile === "helmet-horned"))
   )
     return;
@@ -1285,11 +1290,13 @@ const clearsDownwardCut = ({ body, layers }: SpriteAppearance, blade: PrimaryBla
   )
     return false;
   if (body === "male") return true;
-  // Keep the folded bow and waist knife clear of the lead thigh.
+  // Only the back strap keeps a spare bow above the leading thigh.
+  const backBow = blade === "katana" || blade === "sword" || blade === "paired-daggers";
   if (
     layers.some(
       ({ slot, profile }) =>
-        profile === "bow" || (slot === "THROWN" && profile === "dagger"),
+        (profile === "bow" && !(backBow && slot === "HAND_2")) ||
+        (slot === "THROWN" && profile === "dagger"),
     )
   )
     return false;

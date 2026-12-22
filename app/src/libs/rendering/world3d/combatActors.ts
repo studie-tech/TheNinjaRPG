@@ -2336,7 +2336,9 @@ export const createWorldCombatActors = (options: {
                     // The short thrust holds its extension before the wrist
                     // turns. Step in later so the point meets the impact cue.
                     approachPower:
-                      blade === "dagger" || blade === "paired-daggers" ? 2 : undefined,
+                      blade === "dagger" || blade === "paired-daggers"
+                        ? 2
+                        : counter?.approachPower,
                     // Withdraw from a turned descent before the guard begins its reply.
                     recoveryPower: cut?.downward && cut.turn ? 4 : 3,
                   };
