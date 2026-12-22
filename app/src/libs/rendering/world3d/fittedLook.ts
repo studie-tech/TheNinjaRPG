@@ -116,6 +116,8 @@ export type WalkMount = {
   daggerHair?: string;
 };
 
+export type LowGrip = boolean | "reverse-offhand";
+
 export type FittedLook = {
   body: CharacterBody;
   face?: FittedFace;
@@ -129,7 +131,7 @@ export type FittedLook = {
   combatHeight?: number;
   downward?: boolean;
   lashDip?: number;
-  lowGrip?: boolean;
+  lowGrip?: LowGrip;
   /** A guard can carry the throwing kit through a replay with no throw cue. */
   throwingGuard?: boolean;
   ambushKnife?: boolean;
@@ -900,6 +902,18 @@ const loadFittedLook = async (
         drawn.profile === "katana"
       )
         item.mesh.translateX(0.004);
+      if (
+        lowGrip === "reverse-offhand" &&
+        combatHeight &&
+        socketItem.profile === "paired-daggers" &&
+        socketItem.socket === "LeftHand"
+      ) {
+        // Keep the second point behind the guard's fingers during the return.
+        const palm = 0.062 / combatHeight;
+        item.mesh.translateX(-palm);
+        item.mesh.rotateY(Math.PI);
+        item.mesh.translateX(palm);
+      }
       if (
         downward &&
         combatHeight &&

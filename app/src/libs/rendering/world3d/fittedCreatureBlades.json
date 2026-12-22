@@ -311,6 +311,7 @@
       "female": {"frame": 76, "mm": [1596, 1608, 1602, 1583, 1570, 1577], "downward": true, "lateralMm": -320, "counter": {"mm": [1246, 1215, 1192, 1185, 1192, 1221], "lateralMm": -60}, "blockedBy": ["weapon-f08fab6aa1"]}
     },
     "paired-daggers": {
+      "male": {"frame": 74, "mm": [1560, 1579, 1561, 1542], "downward": true, "lateralMm": -90, "lowGrip": "reverse-offhand", "counter": {"mm": [1144, 1168, 1182, 1148], "approachPower": 4, "lateralMm": 80}},
       "female": {"frame": 73, "mm": [1473, 1490, 1490, 1475, 1458, 1458], "downward": true, "turn": -6, "lateralMm": 190, "lowGrip": true, "counter": {"mm": [1137, 1119, 1112, 1117, 1129, 1142], "approachPower": 4, "turn": -12, "lateralMm": 320}}
     },
     "flail": {
@@ -634,7 +635,8 @@
       "female": {"frame": 66, "mm": [1423, 1479, 1493, 1462, 1416, 1395, 1403, 1414, 1399, 1363, 1339, 1361], "lateralMm": 300}
     },
     "paired-daggers": {
-      "male": {"frame": 74, "mm": [2208, 2231, 2216, 2196, 2201, 2176], "downward": true, "turn": -7, "lateralMm": 180, "counter": {"mm": [1534, 1471, 1421, 1399, 1402, 1432, 1492, 1548], "lateralMm": -405}, "blockedBy": ["weapon-f08fab6aa1"]}
+      "male": {"frame": 74, "mm": [2208, 2231, 2216, 2196, 2201, 2176], "downward": true, "turn": -7, "lateralMm": 180, "counter": {"mm": [1534, 1471, 1421, 1399, 1402, 1432, 1492, 1548], "lateralMm": -405}, "blockedBy": ["weapon-f08fab6aa1"]},
+      "female": {"frame": 73, "mm": [2238, 2233, 2229, 2221, 2221, 2234, 2230, 2244, 2260], "downward": true, "turn": 2, "lateralMm": -10, "lowGrip": "reverse-offhand", "counter": {"mm": [1231, 1221, 1207, 1211, 1218, 1217, 1233, 1235], "approachPower": 4, "turn": 12, "lateralMm": 180}, "blockedBy": ["weapon-f08fab6aa1"]}
     }
   },
   {
@@ -1626,6 +1628,7 @@
   {
     "outfit": "male|body:warped-taka",
     "paired-daggers": {
+      "male": {"frame": 70, "mm": [1570, 1647, 1682, 1668, 1610, 1559, 1570, 1624, 1653, 1648, 1608, 1566], "downward": true, "turn": 18, "lateralMm": 190, "lowGrip": "reverse-offhand", "counter": {"mm": [1439, 1432, 1423, 1347, 1393, 1429], "approachPower": 4, "lateralMm": -400}},
       "female": {"frame": 71, "mm": [1731, 1780, 1768, 1743, 1727, 1744, 1727, 1714, 1720], "downward": true, "turn": -2, "lateralMm": 470, "lowGrip": true, "counter": {"mm": [1475, 1460, 1438, 1453], "approachPower": 4, "turn": -18}}
     },
     "flail": {
@@ -3936,6 +3939,9 @@
     "outfit": "male|body:poison-salamander",
     "hachiwara": {
       "male": {"frame": 73, "mm": [2183, 2193, 2190, 2193, 2168, 2163], "downward": true, "lateralMm": 240, "blockedByMirror": true}
+    },
+    "paired-daggers": {
+      "male": {"frame": 72, "mm": [2040, 2035, 2030, 2028], "downward": true, "turn": 14, "lateralMm": -90, "lowGrip": "reverse-offhand", "counter": {"mm": [1319, 1271, 1216, 1173, 1166, 1175, 1180, 1189, 1257, 1309, 1341, 1351], "approachPower": 4, "turn": 12, "lateralMm": -80}, "blockedBy": ["weapon-f08fab6aa1"]}
     },
     "trident": {
       "male": {"frame": 76, "mm": [2229, 2245, 2243, 2225, 2210, 2212], "downward": true, "turn": -10, "lateralMm": -50}

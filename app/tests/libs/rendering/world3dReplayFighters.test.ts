@@ -6153,6 +6153,10 @@ it("draws for a finishing cut and stows for a free-hand block against a low guar
 });
 
 const lowBladeTargets = {
+  moonprowler:
+    "https://ui0arpl8sm.ufs.sh/f/ai-sprite-20261018-m5TczoVfGqq-Cd4w3S1_H-main-15e856d42bea.webp",
+  "warped-taka":
+    "https://ui0arpl8sm.ufs.sh/f/ai-sprite-20261018-kPCr_dLz14u5Ky1WhjRAb-main-e54c32933f91.webp",
   kaeruun:
     "https://ui0arpl8sm.ufs.sh/f/ai-sprite-20261018--DHFxpBupYMiCUxTOekGf-main-90889d0e393a.webp",
   "baby-wocky":
@@ -6291,6 +6295,8 @@ it.each([
   ["male", "flail", "golden-tortoise", 75],
   ["male", "paired-daggers", "rust-ferret", 78],
   ["female", "paired-daggers", "rust-ferret", 75],
+  ["female", "paired-daggers", "moonprowler", 73],
+  ["male", "paired-daggers", "warped-taka", 70],
   ["male", "saber", "rust-ferret", 77],
   ["male", "trident", "rust-ferret", 78],
   ["male", "sickle", "dune-camel", 70],
@@ -6320,6 +6326,8 @@ it.each([
     const live = liveCreatureBladePlan(ready, opening.usersState);
     const cut = live?.bladeTargets?.get(target.userId);
     expect(cut).toMatchObject({ downward: true, frame: tick });
+    if (profile === "moonprowler" || profile === "warped-taka")
+      expect(cut).toMatchObject({ lowGrip: "reverse-offhand" });
     if (weapon === "sickle" && profile === "spintret")
       expect(cut).toMatchObject({ lowGrip: true });
     const replay = replayFighterActions([opening, frame(striker, target)]);
@@ -6406,11 +6414,7 @@ it("clears horned headgear on downward cuts unless the counter meets it", () => 
   expect(check("male", ferret, "helmet-horned", "paired-daggers")?.downward).toBe(true);
   expect(check("male", ferret, "hood-horned", "paired-daggers")).toBeUndefined();
   expect(check("male", fox, "helmet-horned", "paired-daggers")?.downward).toBe(true);
-  const prowler = {
-    ...rockGolem(),
-    avatar:
-      "https://ui0arpl8sm.ufs.sh/f/ai-sprite-20261018-m5TczoVfGqq-Cd4w3S1_H-main-15e856d42bea.webp",
-  };
+  const prowler = { ...rockGolem(), avatar: lowBladeTargets.moonprowler };
   expect(check("male", prowler, "helmet-horned", "paired-daggers")?.downward).toBe(
     true,
   );
