@@ -57,9 +57,11 @@ export function QuickPvpMode() {
   if (!data || !user) return <Loader explanation="Loading Quick PvP" />;
   const isEligible = hasRequiredRank(user.rank, QUICK_PVP_REQUIRED_RANK);
   const [action, otherAction] = data.inQueue ? [leave, join] : [join, leave];
+  // A refused exit usually means the entry is gone, which has already switched the action.
+  const refusal = [join.data, leave.data].find((result) => result && !result.success);
   const act = () => {
     hasActed.current = true;
-    // A refusal belongs to the last attempt only.
+    // Only the last attempt's refusal is shown.
     otherAction.reset();
     action.mutate();
   };
@@ -157,9 +159,7 @@ export function QuickPvpMode() {
             <Users className="h-4 w-4" aria-hidden />
             {describeQueue(data, isEligible)}
           </p>
-          {action.data && !action.data.success && (
-            <p role="alert">{action.data.message}</p>
-          )}
+          {refusal && <p role="alert">{refusal.message}</p>}
         </div>
 
         {/* The classic centre column fits three tiles; below 520px the daily total wraps. */}
@@ -203,8 +203,8 @@ export function QuickPvpMode() {
           </summary>
           <ul className="list-disc space-y-1 pl-5">
             <li>
-              Opponents are Chunin or higher from outside your village and its allies,
-              including outlaws. Outlaws can also face other outlaws.
+              Opponents are Chunin or higher, including outlaws, from outside your
+              village and its allies. Outlaws can also face other outlaws.
             </li>
             <li>Your elements and Sage Mode come with you too.</li>
             <li>
