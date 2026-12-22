@@ -16,9 +16,8 @@ import { withAbortTimeout } from "@/utils/http";
 const size = 64,
   levels = 6,
   byteLength = 262080;
-const held = new Map<string, CompressedCubeTexture>();
 const environments = createLeaseCache({
-  load: (key: string) =>
+  load: () =>
     withAbortTimeout(async (signal) => {
       const packed = await readWorldMediaResource(reference, signal);
       const raw = await readBoundedWorldMedia(
@@ -26,14 +25,9 @@ const environments = createLeaseCache({
         byteLength,
       );
       signal.throwIfAborted();
-      const texture = decodeWorldEnvironment(raw);
-      held.set(key, texture);
-      return texture;
+      return decodeWorldEnvironment(raw);
     }, 30_000),
-  unload: async (key: string) => {
-    held.get(key)?.dispose();
-    held.delete(key);
-  },
+  unload: async (_key, texture) => texture.dispose(),
   bytes: () => byteLength,
   idleBudget: 0,
   idleLimit: 0,

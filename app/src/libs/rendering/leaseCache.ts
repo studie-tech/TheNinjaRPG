@@ -5,7 +5,7 @@
  */
 export const createLeaseCache = <T>(options: {
   load: (key: string) => Promise<T>;
-  unload: (key: string) => Promise<void>;
+  unload: (key: string, resource: T) => Promise<void>;
   bytes: (resource: T) => number;
   idleBudget: number;
   idleLimit?: number;
@@ -36,17 +36,21 @@ export const createLeaseCache = <T>(options: {
     }
   };
   const trim = () => {
-    const idle = [...entries.entries()]
-      .filter(([, entry]) => entry.refs === 0 && entry.loaded)
-      .sort(([, a], [, b]) => a.idleAt - b.idleAt);
-    let bytes = idle.reduce((sum, [, entry]) => sum + entry.bytes, 0);
+    const idle = [];
+    let bytes = 0;
+    for (const [key, { refs, idleAt, loaded }] of entries) {
+      if (refs || !loaded) continue;
+      bytes += loaded.bytes;
+      idle.push({ key, idleAt, loaded });
+    }
+    idle.sort((a, b) => a.idleAt - b.idleAt);
     let count = idle.length;
-    for (const [key, entry] of idle) {
+    for (const { key, loaded } of idle) {
       if (bytes <= options.idleBudget && count <= (options.idleLimit ?? 64)) break;
-      bytes -= entry.bytes;
+      bytes -= loaded.bytes;
       count--;
       entries.delete(key);
-      const pending = options.unload(key);
+      const pending = options.unload(key, loaded.resource);
       unloading.set(key, pending);
       void pending.then(
         () => {
@@ -63,13 +67,12 @@ export const createLeaseCache = <T>(options: {
       let entry = entries.get(key);
       if (!entry) {
         const loading = Promise.resolve(unloading.get(key)).then(() => load(key));
-        entry = { refs: 0, bytes: 0, idleAt: 0, loaded: false, loading };
+        entry = { refs: 0, idleAt: 0, loading };
         entries.set(key, entry);
         const current = entry;
         void loading.then(
           (resource) => {
-            current.bytes = options.bytes(resource);
-            current.loaded = true;
+            current.loaded = { resource, bytes: options.bytes(resource) };
             trim();
           },
           () => {
@@ -99,9 +102,8 @@ export const createLeaseCache = <T>(options: {
 
 type Entry<T> = {
   refs: number;
-  bytes: number;
   idleAt: number;
-  loaded: boolean;
+  loaded?: { resource: T; bytes: number };
   keepWarm?: boolean;
   loading: Promise<T>;
 };

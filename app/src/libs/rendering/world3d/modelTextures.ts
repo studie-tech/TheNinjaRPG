@@ -6,7 +6,6 @@ import {
 } from "@/libs/rendering/world3d/mediaResource";
 import { withAbortTimeout } from "@/utils/http";
 
-const held = new Map<string, Texture<HTMLImageElement>>();
 const sharedSources = new WeakSet<Texture["source"]>();
 const images = createLeaseCache({
   load: (key: string) =>
@@ -50,7 +49,6 @@ const images = createLeaseCache({
         )
           throw new Error("World texture decoded dimensions are invalid");
         sharedSources.add(texture.source);
-        held.set(key, texture);
         return texture;
       } catch (error) {
         texture?.dispose();
@@ -59,10 +57,7 @@ const images = createLeaseCache({
         URL.revokeObjectURL(url);
       }
     }, 30_000),
-  unload: async (key: string) => {
-    held.get(key)?.dispose();
-    held.delete(key);
-  },
+  unload: async (_key, texture) => texture.dispose(),
   // Reserve decoded pixels plus their GPU mip chain; model leases retain conservative image accounting too.
   bytes: (texture) => texture.image.width * texture.image.height * 4 * (1 + 4 / 3),
   idleBudget: 16 * 1024 * 1024,
