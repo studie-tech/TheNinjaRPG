@@ -1,4 +1,11 @@
-import type { Bone, BufferGeometry, Object3D, Skeleton, SkinnedMesh } from "three";
+import type {
+  Bone,
+  BufferGeometry,
+  InterleavedBufferAttribute,
+  Object3D,
+  Skeleton,
+  SkinnedMesh,
+} from "three";
 import { BufferAttribute, Matrix4 } from "three";
 
 /** Keep owned skin and attachment matrices within the GPU budget without removing animated hierarchy nodes. Call before batching or uploading the skeleton. */
@@ -132,13 +139,6 @@ export const characterPartGeometry = (
   }
   if (!decode || !Number.isFinite(decode.determinant()) || decode.determinant() <= 0)
     throw new Error("Character part needs a valid oriented bind transform");
-  // Quantized normalized positions cannot hold physical coordinates outside [-1, 1].
-  const positions = new Float32Array(position.count * 3);
-  for (let vertex = 0; vertex < position.count; vertex++) {
-    positions[vertex * 3] = position.getX(vertex);
-    positions[vertex * 3 + 1] = position.getY(vertex);
-    positions[vertex * 3 + 2] = position.getZ(vertex);
-  }
   const geometry = source.geometry.clone();
   const floor = geometry.getAttribute("_cloth_floor");
   if (floor) {
@@ -177,7 +177,11 @@ export const characterPartGeometry = (
   const bodyRegion = geometry.getAttribute("_body_region");
   if (bodyRegion && !geometry.hasAttribute("_dye_region"))
     geometry.setAttribute("_dye_region", bodyRegion);
-  geometry.setAttribute("position", new BufferAttribute(positions, 3));
+  // Quantized normalized positions cannot hold physical coordinates outside [-1, 1].
+  geometry.setAttribute(
+    "position",
+    new BufferAttribute(packedFloats(geometry.getAttribute("position"), 3), 3),
+  );
   geometry.setAttribute("skinIndex", new BufferAttribute(indices, 4));
   if (extraIndices && extraWeights) {
     geometry.setAttribute("skinIndex1", new BufferAttribute(extraIndices, 4));
@@ -237,4 +241,25 @@ export const blendCharacterHem = (
     weights.setXYZW(i, Math.max(0, 1 - a - b), a, b, 0);
     used.add(base).add(left).add(right);
   }
+};
+
+/** Decode packed components, reusing contiguous floats. Pass an owned attribute before mutating the result. */
+export const packedFloats = (
+  source: BufferAttribute | InterleavedBufferAttribute,
+  size: 2 | 3,
+) => {
+  if (
+    source instanceof BufferAttribute &&
+    source.array instanceof Float32Array &&
+    !source.normalized &&
+    source.itemSize === size
+  )
+    return source.array;
+  const values = new Float32Array(source.count * size);
+  for (let i = 0; i < source.count; i++) {
+    values[size * i] = source.getX(i);
+    values[size * i + 1] = source.getY(i);
+    if (size === 3) values[size * i + 2] = source.getZ(i);
+  }
+  return values;
 };

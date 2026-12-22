@@ -1,8 +1,8 @@
 import {
   Box3,
+  BufferAttribute,
   type BufferGeometry,
   DynamicDrawUsage,
-  Float32BufferAttribute,
   Group,
   InstancedMesh,
   Matrix4,
@@ -14,6 +14,7 @@ import {
 } from "three";
 import { colorCharacterGeometry } from "@/libs/rendering/world3d/characterColors";
 import { configureWorldCloudMaterials } from "@/libs/rendering/world3d/cloudShadows";
+import { packedFloats } from "@/libs/rendering/world3d/modelGeometry";
 import { acquireModelMedia } from "@/libs/rendering/world3d/modelMedia";
 import { characterModelNodes } from "@/libs/rendering/world3d/modelNodes";
 import {
@@ -77,14 +78,10 @@ export const createSilentBladeProjectiles = async (
     const owned: BufferGeometry = part.geometry.clone();
     geometry = owned;
     // Decode positions before fitting: normalized integer buffers cannot hold arbitrary physical coordinates.
-    const sourcePositions = part.geometry.getAttribute("position"),
-      positions = new Float32Array(sourcePositions.count * 3);
-    for (let i = 0; i < sourcePositions.count; i++) {
-      positions[i * 3] = sourcePositions.getX(i);
-      positions[i * 3 + 1] = sourcePositions.getY(i);
-      positions[i * 3 + 2] = sourcePositions.getZ(i);
-    }
-    owned.setAttribute("position", new Float32BufferAttribute(positions, 3));
+    owned.setAttribute(
+      "position",
+      new BufferAttribute(packedFloats(owned.getAttribute("position"), 3), 3),
+    );
     owned.computeBoundingBox();
     const bounds = owned.boundingBox ?? new Box3(),
       size = bounds.getSize(new Vector3()),
