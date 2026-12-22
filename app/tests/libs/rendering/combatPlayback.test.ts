@@ -500,6 +500,79 @@ describe("combat replay director", () => {
     expect(playback.presented()).toBe(fifth);
   });
 
+  it("retires a skipped strike before the other fighter starts a counter", () => {
+    const turn = (version: number, attack?: string, reply?: string, health = 100) =>
+      battle(version, {
+        usersState: [
+          fighter(100, attack ? cue(attack) : undefined),
+          {
+            userId: "other",
+            longitude: 1,
+            latitude: 0,
+            curHealth: health,
+            spriteAction: reply ? cue(reply) : undefined,
+          } as never,
+        ],
+      });
+    const playback = createCombatPlayback(turn(1));
+    const finished: string[] = [];
+    const tick = (now: number, moving = false) =>
+      playback.tick({
+        ...idle,
+        now,
+        moving,
+        finishCue: (actor, id) => finished.push(`${actor}/${id}`),
+      });
+    playback.receive(turn(2, "first"));
+    tick(0);
+    playback.receive(turn(3, "skip", undefined, 75), [
+      { userId: "other", amount: -25 },
+    ]);
+    playback.receive(turn(4, "skip", "reply", 75));
+    const last = turn(5, "again", "reply", 50);
+    playback.receive(last);
+
+    tick(20);
+    expect(finished).toEqual([]);
+    const guard = tick(160);
+    expect(guard.usersState[0]?.spriteAction?.id).toBe("skip");
+    expect(guard.usersState[1]?.curHealth).toBe(75);
+    expect(guard.usersState[1]?.spriteAction).toBeUndefined();
+    expect(finished).toEqual(["foe/first", "foe/skip"]);
+    expect(playback.actorId("other")).toBe("foe");
+    expect(playback.takeHits()).toBeUndefined();
+    expect(tick(180, true)).toBe(guard);
+    expect(tick(220, true)).toBe(guard);
+    expect(tick(260).usersState[1]?.spriteAction?.id).toBe("reply");
+    tick(280);
+    tick(420);
+    tick(440);
+    tick(580);
+    expect(finished).toEqual(["foe/first", "foe/skip", "other/reply", "foe/again"]);
+    expect(playback.presented()).toBe(last);
+  });
+
+  it("keeps a discarded strike out of the remaining steps of a capped batch", () => {
+    const playback = createCombatPlayback(battle(1));
+    const strike = cue("skip");
+    const final = battle(10, {
+      usersState: [fighter(30, strike)],
+      playback: [
+        step(1, [{ userId: "foe", spriteAction: strike, curHealth: 30 }]),
+        ...Array.from({ length: 8 }, (_, i) => step(i + 2)),
+      ],
+    });
+    playback.receive(final);
+    const finished: string[] = [];
+    const tick = (now: number) =>
+      playback.tick({ ...idle, now, finishCue: (_, id) => finished.push(id) });
+    expect(tick(0).usersState[0]?.curHealth).toBe(30);
+    expect(finished).toEqual(["skip"]);
+    for (let i = 1; i <= 12; i++) tick(i);
+    expect(finished).toEqual(["skip"]);
+    expect(playback.presented()).toBe(final);
+  });
+
   it("gives up sooner on overtaken art that never reports back", () => {
     const playback = createCombatPlayback(battle(1));
     const first = battle(2, { usersState: [fighter(40, cue("a"))] });
