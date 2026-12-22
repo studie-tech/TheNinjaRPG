@@ -130,7 +130,7 @@ export const createFittedCombatMotion = async ({
   const bowKit = cues.has("shoot")
     ? await import("@/libs/rendering/world3d/fittedArchery")
     : undefined;
-  if (bowKit) actionClips.push(archery);
+  if (bowKit) actionClips.push(archery[look.body]);
   const outfit: FittedLook = {
     ...(blade?.look ?? look),
     baseMotion: "travel",
@@ -171,7 +171,7 @@ export const createFittedCombatMotion = async ({
       scene.rotation.set(0, 0, 0);
     }
     scene.scale.setScalar(fittedHeight(look.body));
-    if (bowKit) bow = await bowKit.bindCombatBow(scene, signal);
+    if (bowKit) bow = await bowKit.bindCombatBow(scene, signal, look.body);
     let canShareWalk = !look.attachments?.some(
       ({ socket }) =>
         socket !== "Hips" &&

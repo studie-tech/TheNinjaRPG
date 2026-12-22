@@ -17,7 +17,7 @@ import {
   fittedHeight,
   readFittedAppearance,
 } from "@/libs/rendering/world3d/fittedAppearance";
-import reference from "@/libs/rendering/world3d/fittedArchery.json";
+import archery from "@/libs/rendering/world3d/fittedArchery.json";
 import { createFittedLook } from "@/libs/rendering/world3d/fittedLook";
 import { acquireModelMedia } from "@/libs/rendering/world3d/modelMedia";
 import type { CharacterModelSources } from "@/libs/rendering/world3d/modelProfile";
@@ -26,7 +26,7 @@ import {
   ARCHER_RELEASE,
 } from "@/libs/rendering/world3d/towerDefenseArcher";
 import type { CharacterModelDetail } from "@/validators/characterModel";
-import type { SpriteAppearance } from "@/validators/characterSprites";
+import type { CharacterBody, SpriteAppearance } from "@/validators/characterSprites";
 
 const arrowPoint = 0.23094;
 
@@ -47,7 +47,7 @@ export const loadFittedArcher = async (
     look.attachments[0]?.profile !== "bow"
   )
     return;
-  const lease = acquireModelMedia(reference);
+  const lease = acquireModelMedia(archery[look.body]);
   const root = new Group();
   const mixer = new AnimationMixer(root);
   let wearer: Awaited<ReturnType<typeof createFittedLook>> | undefined;
@@ -159,8 +159,12 @@ export const loadFittedArcher = async (
 
 /** One shared draw and release. Only the shot uses the flexible limbs.
  * The guard, walk, hit and fall keep their fitted shoulder mount. */
-export const bindCombatBow = async (scene: Object3D, signal: AbortSignal) => {
-  const lease = acquireModelMedia(reference);
+export const bindCombatBow = async (
+  scene: Object3D,
+  signal: AbortSignal,
+  body: CharacterBody,
+) => {
+  const lease = acquireModelMedia(archery[body]);
   const carrier = new Group();
   let mesh: SkinnedMesh | undefined;
   let strap: Mesh | undefined;
