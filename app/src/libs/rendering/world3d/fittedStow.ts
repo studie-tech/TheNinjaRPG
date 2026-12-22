@@ -901,6 +901,7 @@ export const bindCombatSheath = (
   // The bow lifts before the strap rolls. The straight sword on the
   // left shoulder clears the fastening as soon as its slide begins.
   const unpinOnRelease =
+    (!right && !opposite && weapon === (male ? "sickle" : "fan")) ||
     outfit?.wheelDagger ||
     outfit?.outerAxe ||
     (!male && (weapon === "paired-katana" || (!right && longBlade)));
