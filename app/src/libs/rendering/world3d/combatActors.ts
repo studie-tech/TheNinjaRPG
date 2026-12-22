@@ -1552,7 +1552,7 @@ export const createWorldCombatActors = (options: {
               !star ||
               !user.spriteAppearance ||
               user.spriteAppearance.layers.some((item) => item.slot === "THROWN") ||
-              !keepsStarLoadout(user, true, fighter.starSpent, fighter.lastCue) ||
+              !keepsStarLoadout(user, true, fighter.starSpent, fighter.lastCue, star) ||
               canonicalJson(user.spriteAppearance) !== star.spent
             )
               return user;
@@ -1684,18 +1684,20 @@ export const createWorldCombatActors = (options: {
           user.spriteAction?.animation === "spellcast"
         )
           record.fitted = bladeBeforeCast(user, group, recordedUsers) ?? record.fitted;
-        // The last projectile is removed in the recorded throw itself.
+        // A cast or throw can consume the last projectile in its own snapshot.
         // Match the exact remaining kit before reusing its empty carrier.
         if (
           entering &&
           fresh &&
-          user.spriteAction?.animation === "throw" &&
+          (user.spriteAction?.animation === "throw" ||
+            user.spriteAction?.animation === "spellcast") &&
           !record.fitted &&
           hasLiveGuards
         ) {
           const loaded = liveFighterActions(prior, before);
           if (
             loaded?.star &&
+            keepsStarLoadout(user, true, false, prior.spriteAction?.id, loaded.star) &&
             canonicalJson(user.spriteAppearance) === loaded.star.spent
           )
             record.fitted = loaded;
@@ -1766,7 +1768,7 @@ export const createWorldCombatActors = (options: {
       if (fitted && fittedFighters === "live") {
         record.fitted =
           (hasLiveGuards || fitted.bladeTargets || fitted.kick) &&
-          keepsStarLoadout(user, spent, record.starSpent, record.lastCue) &&
+          keepsStarLoadout(user, spent, record.starSpent, record.lastCue, star) &&
           sameOutfit
             ? nextLiveFighter(
                 user,

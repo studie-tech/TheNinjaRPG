@@ -1605,6 +1605,7 @@ it("reserves each blade mount before placing a thrown dagger", () => {
     },
     {
       profile: "dagger",
+      thrown: true,
       socket: "LeftStow",
       color: "gray",
       secondary: "gold",

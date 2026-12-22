@@ -677,6 +677,7 @@ const loadFittedLook = async (
           ))) &&
       attachments?.find(({ profile }) => foxTails.includes(profile))?.profile;
 
+    let stowedKnife: Object3D | undefined;
     for (const { choice: socketItem, source } of equipment) {
       const item = fittedAttachmentMesh(source, body, socketItem, {
         face,
@@ -2098,6 +2099,12 @@ const loadFittedLook = async (
           } satisfies WalkMount;
         }
       }
+      if (
+        socketItem.profile === "dagger" &&
+        "thrown" in socketItem &&
+        socketItem.thrown
+      )
+        stowedKnife = item.mesh;
       carried.push(item);
       if (item.socket !== "Ground" && !skin.skeleton.getBoneByName(item.socket))
         throw new Error("Missing equipment socket");
@@ -2207,6 +2214,7 @@ const loadFittedLook = async (
       skin,
       hair,
       carried,
+      stowedKnife,
       outfit,
       animations,
       stowedGear,
@@ -2532,6 +2540,9 @@ export const createFittedLook = async (
           skin.getVertexPosition(index, foot).applyMatrix4(toBody).y,
         );
       return Number.isFinite(floor) ? floor : undefined;
+    },
+    get stowedKnife() {
+      return visible.stowedKnife;
     },
     get groundEffect() {
       return visible.carried.find(

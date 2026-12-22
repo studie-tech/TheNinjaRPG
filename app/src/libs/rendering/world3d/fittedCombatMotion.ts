@@ -304,7 +304,7 @@ export const createFittedCombatMotion = async ({
     // A seek can land on a drawn grip after the last projectile left the
     // belt. The empty mount must follow the same visibility as the throw.
     const belted =
-      (blade || bow) &&
+      (blade || bow || cues.has("spellcast")) &&
       look.attachments?.some(
         ({ socket, profile }) =>
           socket === "Hips" &&
@@ -524,6 +524,7 @@ export const createFittedCombatMotion = async ({
       currentDetail: fitted.currentDetail,
       setStarEquipped: (value) => {
         equipped = value;
+        if (fitted.stowedKnife) fitted.stowedKnife.visible = value;
       },
       finishPoseBlend: () => {
         bow?.align();

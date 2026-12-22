@@ -102,7 +102,7 @@ export type FighterPlan = {
   /** These opponents need a fitted guard throughout the exchange. */
   sheathedGuards?: ReadonlySet<string>;
   cues: ReadonlySet<CharacterAnimationName>;
-  star?: { appearance: SpriteAppearance; spent: string };
+  star?: ReturnType<typeof starLoadout>;
 };
 
 export type ReplayFighters = ReadonlyMap<string, FighterPlan>;
@@ -119,17 +119,20 @@ const starActions = new Set<CharacterAnimationName>([...fighterActions, "throw"]
 
 // A consumed projectile changes the visible equipment without replacing the body.
 // Preserve the loaded attachment for seeking back to a frame before the release.
-const starLoadout = (appearance: SpriteAppearance) => {
+const starLoadout = (appearance: SpriteAppearance, drawn = false) => {
   const thrown = appearance.layers.filter(({ slot }) => slot === "THROWN");
+  const profile = thrown[0]?.profile;
   if (
     thrown.length !== 1 ||
-    (thrown[0]?.profile !== "shuriken" &&
-      thrown[0]?.profile !== "weapon-c8b41947d7" &&
-      !(thrown[0]?.profile === "dagger" && canBeltDagger(appearance)))
+    (profile !== "shuriken" && profile !== kunaiProfile && profile !== "dagger")
   )
     return;
+  const stowed = profile === "dagger" && !canBeltDagger(appearance);
+  if (stowed && !(drawn && needsKnifeMount(appearance))) return;
   return {
     appearance,
+    profile,
+    stowed,
     spent: canonicalJson({
       ...appearance,
       layers: appearance.layers.filter(({ slot }) => slot !== "THROWN"),
@@ -137,16 +140,23 @@ const starLoadout = (appearance: SpriteAppearance) => {
   };
 };
 
-/** The last copy can disappear only on its throw. A repeated snapshot of
- * that cue may carry an empty belt, but a second throw requires a new loadout. */
+/** A kunai or throwing dagger can be consumed on the casting cue. Only
+ * the exact empty mount may persist through subsequent actions. */
 export const keepsStarLoadout = (
   user: ReturnedUserState,
   spent: boolean,
   wasSpent?: boolean,
   lastCue?: string,
+  star?: FighterPlan["star"],
 ) => {
   const action = user.spriteAction;
-  if (!wasSpent) return !spent || action?.animation === "throw";
+  if (!wasSpent)
+    return (
+      !spent ||
+      (action?.animation === "throw" && !star?.stowed) ||
+      (action?.animation === "spellcast" &&
+        (star?.profile === kunaiProfile || star?.profile === "dagger"))
+    );
   return spent && (action?.animation !== "throw" || action.id === lastCue);
 };
 
@@ -168,7 +178,7 @@ const supportsCue = (
   cue === "walk" ||
   cue === "idle" ||
   cue === "combat" ||
-  (cue === "throw" && !!star) ||
+  (cue === "throw" && !!star && !star.stowed) ||
   (cue !== "die" && fighterActions.has(cue));
 
 // These single-hex rigs meet the fitted jab across the guard cycle at each
@@ -998,6 +1008,10 @@ export const liveFighterActions = (
       before,
       isDrawn,
     );
+    if (drawn && !user.isAi) {
+      const star = starLoadout(appearance, true);
+      if (star && star.profile !== "shuriken") drawn.star = star;
+    }
     if (drawn && drawnAppearance) drawn.drawnAppearance = drawnAppearance;
     if (drawn || user.isAi) return drawn;
     // Keep both hands free while the weapons are on their straps. A
@@ -1061,7 +1075,7 @@ export const liveGripChange = (
     if (shooting && users.length !== 2) return;
     const drawn = liveFighterActions(withKit(user, current), users, before, isDrawn);
     if (drawn && (drawn.sheathedGuards || (!shooting && usesCreatureCuts(drawn)))) {
-      drawn.star = current.star;
+      if (current.star) drawn.star = current.star;
       return drawn;
     }
   } else if (
@@ -2050,7 +2064,7 @@ export const replayFighterActions = (
           encounter: user.isAi,
           uniform: fieldOpponent(user),
           appearance: spriteAppearance,
-          star: starLoadout(spriteAppearance),
+          star: starLoadout(spriteAppearance, true),
           blade: user.isAi
             ? primaryBlade(spriteAppearance, "battle", true)
             : playerBlade(user, spriteAppearance, frame.usersState),
@@ -2098,7 +2112,13 @@ export const replayFighterActions = (
           ? !eligiblePlayer(user) || !canShootBow(candidate.appearance)
           : !strike && !supportsCue(cue, candidate.star)) ||
         (changed && !spent) ||
-        !keepsStarLoadout(user, spent, candidate.spent, candidate.lastCue)
+        !keepsStarLoadout(
+          user,
+          spent,
+          candidate.spent,
+          candidate.lastCue,
+          candidate.star,
+        )
       ) {
         candidates.delete(user.userId);
         continue;
@@ -2470,7 +2490,7 @@ export const replayFighterActions = (
         mixedBow ? { cues: bowActions, star, sheathedGuards: required } : undefined,
       );
     }
-    if ((free || cues.has("throw")) && star) plan.star = star;
+    if ((free || cues.has("throw") || candidate.spent) && star) plan.star = star;
     fighters.set(id, plan);
   }
   // A guard may also attack. Propagate rejection up the chain while
