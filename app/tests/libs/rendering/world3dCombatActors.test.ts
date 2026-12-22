@@ -5440,6 +5440,14 @@ it("turns the counter with its measured step and releases the turn on seek", asy
     .distanceTo(actor.root.position);
   expect(gap / target.art.scale.x).toBeCloseTo(Math.hypot(1.494, 0.21), 4);
   expect(target.art.rotation.y).toBeCloseTo((-8 * Math.PI) / 180, 5);
+  const reach = target.art.position.length();
+  const turn = target.art.rotation.y;
+  f.actors.finishCue(guard.userId, "sweep");
+  f.update(662);
+  const fraction = target.art.position.length() / reach;
+  expect(fraction).toBeGreaterThan(0);
+  expect(fraction).toBeLessThan(1);
+  expect(target.art.rotation.y / turn).toBeCloseTo(fraction, 4);
   f.actors.sync({ battle: opening }, true);
   f.actors.snap(true);
   f.update(0);

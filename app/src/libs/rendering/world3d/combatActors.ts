@@ -1,6 +1,6 @@
 import alea from "alea";
 import type { Grid } from "honeycomb-grid";
-import type { Camera, Object3D } from "three";
+import type { Camera, Object3D, Quaternion } from "three";
 import {
   Box3,
   BoxGeometry,
@@ -1827,13 +1827,14 @@ export const createWorldCombatActors = (options: {
       // the landed snapshot or a late clip reaches the scene.
       record.lastCue = cueId;
       // The replay director can hand over to the next action while this
-      // fighter is still stepping back. Retain only its visual displacement.
+      // fighter is still stepping back. Keep the whole step, including its turn.
       const timing = record.timing;
       if (timing?.contactAt !== undefined && record.approach) {
         const remaining = timing.startedAt + timing.durationMs - animatedAt;
         if (remaining > 0 && record.art.position.lengthSq() > 0.0001)
           record.retreat = {
             from: record.art.position.clone(),
+            rotation: record.art.quaternion.clone(),
             at: animatedAt,
             duration: Math.min(180, remaining),
           };
@@ -2261,7 +2262,8 @@ export const createWorldCombatActors = (options: {
                     // turns. Step in later so the point meets the impact cue.
                     approachPower:
                       blade === "dagger" || blade === "paired-daggers" ? 2 : undefined,
-                    recoveryPower: 3,
+                    // Withdraw from a turned descent before the guard begins its reply.
+                    recoveryPower: cut?.downward && cut.turn ? 4 : 3,
                   };
                   separation = sampleGuardSpacing(step.mm, cycle) * scale;
                   lateral = ((step.lateralMm ?? 0) * scale) / 1000;
@@ -2275,7 +2277,10 @@ export const createWorldCombatActors = (options: {
                     if (
                       cut.downward &&
                       direction.y &&
-                      (blade === "axe" || blade === "katana" || blade === "sword") &&
+                      (blade === "axe" ||
+                        blade === "katana" ||
+                        blade === "sword" ||
+                        blade === "spear") &&
                       Math.hypot(direction.x, direction.z) <= separation
                     ) {
                       record.timing.slope = downwardCutSlope(
@@ -2603,6 +2608,7 @@ export const createWorldCombatActors = (options: {
           art.position.z += hit.z * share * reaction.reach;
         }
         const retreat = record.retreat;
+        let retreatWeight = 0;
         if (retreat) {
           const { from, at, duration } = retreat;
           const elapsed = frame.now - at;
@@ -2617,7 +2623,8 @@ export const createWorldCombatActors = (options: {
             record.retreat = undefined;
           else {
             const remaining = 1 - elapsed / duration;
-            art.position.lerp(from, remaining * remaining * (2 - remaining));
+            retreatWeight = remaining * remaining * (2 - remaining);
+            art.position.lerp(from, retreatWeight);
             animating = true;
           }
         }
@@ -2727,6 +2734,8 @@ export const createWorldCombatActors = (options: {
           ) {
             if (strikeTurn) art.rotateY(strikeTurn);
           } else if (timing?.slope) art.rotation.set(0, 0, 0);
+          if (retreat && retreatWeight)
+            art.quaternion.slerp(retreat.rotation, retreatWeight);
           const turning = record.turn(
             motion.root,
             record.yaw,
@@ -3202,7 +3211,7 @@ type Fighter = {
   contactPose?: { at: number; seconds: number; recoil?: PunchRecoil };
   release?: { effectId: string; position: Vector3 };
   approach?: Vector3;
-  retreat?: { from: Vector3; at: number; duration: number };
+  retreat?: { from: Vector3; rotation: Quaternion; at: number; duration: number };
   deathAt?: number;
   arrival?: {
     fromId: string;
