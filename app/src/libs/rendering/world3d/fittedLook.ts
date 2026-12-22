@@ -1819,7 +1819,7 @@ const loadFittedLook = async (
           socketItem.profile === "spear" &&
           choice?.profile === "hair-messy"
         )
-          item.mesh.position.add(new Vector3(-0.002, 0, -0.007));
+          item.mesh.position.add(new Vector3(-0.0105, 0, -0.008));
         // Clear the drawn blade as it swings back past the left grip on a walk.
         if (
           body === "female" &&

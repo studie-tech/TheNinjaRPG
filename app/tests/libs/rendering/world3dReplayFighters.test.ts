@@ -5139,6 +5139,47 @@ it("keeps a bow sheathed for a jab only while its wearer uses fitted motions", (
   }
 });
 
+it("tracks the sword, offhand bow and free hands through windup and idle seeks", () => {
+  const { guard, wield } = bladeDuel();
+  const armed = wield("sword");
+  const look = armed.spriteAppearance!;
+  const ready = {
+    ...armed,
+    spriteAction: undefined,
+    spriteAppearance: {
+      ...look,
+      body: "male" as const,
+      layers: [
+        ...look.layers,
+        { slot: "HAND_2", profile: "bow", mirror: true, color: "brown" },
+      ],
+    },
+  };
+  const attack = { ...ready, spriteAction: cue("slash") };
+  const shot = { ...ready, spriteAction: cue("shoot") };
+  const jab = { ...ready, spriteAction: cue("punch") };
+  const counter = { ...attack, spriteAction: { ...cue("slash"), id: "counter" } };
+  const states = [ready, attack, shot, ready, counter, jab];
+  const frames = states.map((user, version) => ({ ...frame(user, guard), version }));
+  const loaded = liveFighterActions(attack, [attack, guard])!;
+  const bow = liveGripChange(shot, loaded, [shot, guard])!;
+  expect(bow.cues.has("shoot")).toBe(true);
+  expect(bow.bladeTargets).toBeUndefined();
+  expect(
+    liveGripChange(counter, bow, [counter, guard])?.bladeTargets?.get(guard.userId),
+  ).toBe("fitted");
+  expect(
+    liveGripChange(shot, loaded, [shot, guard, { ...guard, userId: "second" }]),
+  ).toBeUndefined();
+  const replay = replayFighterActions(frames).get(ready.userId)!;
+  expect(replayGrip(replay, ready, 0).cues.has("punch")).toBe(true);
+  expect(replayGrip(replay, attack, 0).cues.has("slash")).toBe(true);
+  expect(replayGrip(replay, shot, 1).cues.has("shoot")).toBe(true);
+  expect(replayGrip(replay, ready, 3).cues.has("shoot")).toBe(true);
+  expect(replayGrip(replay, counter, 3).cues.has("slash")).toBe(true);
+  expect(replayGrip(replay, jab, 4).cues.has("punch")).toBe(true);
+});
+
 it("keeps the spare strapped between a jab and a shot in both orders", () => {
   const { guard, wield } = bladeDuel();
   const target = { ...wield("sword"), spriteAction: undefined };

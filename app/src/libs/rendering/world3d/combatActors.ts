@@ -1326,8 +1326,8 @@ export const createWorldCombatActors = (options: {
                 lowGrip: gripMode(cut),
                 reuse: previous && {
                   ...previous,
-                  unbind: () => {
-                    record.pose = createTravelPose(previous.root);
+                  unbind: (grip) => {
+                    record.pose = createTravelPose(previous.root, grip);
                     previous.unbind();
                   },
                 },

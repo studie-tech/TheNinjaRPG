@@ -161,11 +161,13 @@ export const createTravelSteering = () => {
   };
 };
 
+export type DrawGrip = "right" | "both";
+
 /** Blend the displayed skeleton, including secondary cloth joints, when the movement or action changes. */
-export const createTravelPose = (outgoing?: Object3D) => {
+export const createTravelPose = (outgoing?: Object3D, grip?: DrawGrip) => {
   // A new grip rebinds the mixer on the same bones. Save the visible pose
   // before the old mixer restores bind transforms and start easing at paint.
-  let initial = outgoing ? capturePose(outgoing) : undefined;
+  let initial = outgoing ? capturePose(outgoing, grip) : undefined;
   let previous: string | boolean | undefined;
   let transition: ReturnType<typeof capturePose> | undefined;
   return (
@@ -193,7 +195,7 @@ export const createTravelPose = (outgoing?: Object3D) => {
   };
 };
 
-const capturePose = (root: Object3D) => {
+const capturePose = (root: Object3D, grip?: DrawGrip) => {
   let start: number | undefined;
   let duration: number | undefined;
   let layout = root.children[0];
@@ -205,6 +207,14 @@ const capturePose = (root: Object3D) => {
     orientation: Quaternion;
   }[] = [];
   layout?.traverse((bone) => {
+    // The blade is already seated in the palm on the first frame after a
+    // draw. Keep the incoming grasp while the wrist eases into position.
+    if (
+      grip &&
+      (grip === "both" || bone.name.startsWith("Right")) &&
+      /^(Left|Right)Hand(Index|Middle|Ring|Pinky|Thumb)[123]$/.test(bone.name)
+    )
+      return;
     if (bone instanceof Bone || bone.name === characterGroundNode) {
       joints.push({
         bone,
