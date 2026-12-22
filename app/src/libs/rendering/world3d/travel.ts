@@ -483,7 +483,9 @@ export const createWorldTravelScene = async (options: TravelSceneOptions) => {
       unsubscribeFrame = undefined;
       return;
     }
-    if (!dirty && now - presentedAt < renderingFrames.minimumInterval(rate)) return;
+    // Input wakes idle maps at gameplay speed, including pointer events on each refresh.
+    const requestedRate = dirty ? MAX_FRAME_RATE : rate;
+    if (now - presentedAt < renderingFrames.minimumInterval(requestedRate)) return;
     dirty = false;
     const startedAt = performance.now();
     try {

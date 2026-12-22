@@ -21,6 +21,7 @@ import { WORLD_DAY_SECONDS } from "@/drizzle/constants";
 import { resolveSpriteAppearance } from "@/libs/characterSprites/appearance";
 import { createHexGrid } from "@/libs/hexgrid";
 import { anchoredRect, createMapAnchors, TILE_HEX_BOX } from "@/libs/mapAnchors";
+import { renderingFrames } from "@/libs/rendering/frameLoop";
 import type { TravelSnapshot, TravelWindowEntry } from "@/libs/rendering/scenes/travel";
 import * as billboards from "@/libs/rendering/world3d/billboard";
 import * as fitted from "@/libs/rendering/world3d/fittedAppearance";
@@ -717,6 +718,33 @@ it("projects and picks the local entrance even when a neighboring shrine shares 
   scene.dispose();
   geometry.dispose();
   material.dispose();
+});
+
+it("paces continuous map input on a 120 Hz display even when the map is still", async () => {
+  const f = fixture();
+  vi.spyOn(renderingFrames, "minimumInterval").mockImplementation(
+    (rate) => 1000 / rate - 1000 / 240,
+  );
+  f.state.weather = { kind: "clear", intensity: 0 };
+  const scene = await createWorldTravelScene(f.options);
+  try {
+    f.advance(1000);
+    for (let time = 1100; time <= 5000; time += 100) f.advance(time);
+    expect(f.game.renderNow).toHaveBeenLastCalledWith(
+      expect.objectContaining({ rate: 0 }),
+    );
+    f.game.renderNow.mockClear();
+    for (let i = 0; i < 6; i++) {
+      f.game.canvas.dispatchEvent(
+        new MouseEvent("pointermove", { clientX: 400 + i, clientY: 300 }),
+      );
+      f.advance(6000 + (i * 1000) / 120);
+      expect(f.game.renderNow).toHaveBeenCalledTimes(1 + Math.floor(i / 2));
+    }
+    expect(f.options.onError).not.toHaveBeenCalled();
+  } finally {
+    scene.dispose();
+  }
 });
 
 it("keeps a pan distinct from a tap even when it ends where it began", async () => {
