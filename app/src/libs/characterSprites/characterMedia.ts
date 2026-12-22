@@ -5,6 +5,7 @@ import {
 } from "@/libs/characterSprites/characterMediaDecode";
 import { characterDyeMask } from "@/libs/characterSprites/dyeMasks";
 import { createLeaseCache } from "@/libs/rendering/leaseCache";
+import { readBoundedWorldMedia } from "@/libs/rendering/world3d/mediaResource";
 import { withAbortTimeout } from "@/utils/http";
 import { textureImageUrl } from "@/utils/image";
 import type { CharacterAssetSheet } from "@/validators/characterAsset";
@@ -119,27 +120,11 @@ const media = createLeaseCache<CharacterMedia>({
       });
       if (response.status !== 200 || !response.body)
         throw new Error("Could not load character artwork");
-      const reader = response.body.getReader(),
-        chunks: Uint8Array[] = [];
-      let size = 0;
-      try {
-        while (true) {
-          const { value, done } = await reader.read();
-          if (done) break;
-          size += value.byteLength;
-          if (size > MAX_CHARACTER_MEDIA_BYTES)
-            throw new Error("Character artwork is too large");
-          chunks.push(value);
-        }
-      } finally {
-        await reader.cancel();
-      }
-      const bytes = new Uint8Array(size);
-      let offset = 0;
-      for (const chunk of chunks) {
-        bytes.set(chunk, offset);
-        offset += chunk.length;
-      }
+      const bytes = await readBoundedWorldMedia(
+        response.body,
+        MAX_CHARACTER_MEDIA_BYTES,
+        "Character artwork is too large",
+      );
       const source = await decodeCharacterMediaOffThread(bytes);
       // Painted layers use draw order; do not retain their unused placeholder depth buffer.
       return painted ? { ...source, depth: new Uint8Array(0) } : source;
