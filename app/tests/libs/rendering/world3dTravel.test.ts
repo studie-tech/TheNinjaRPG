@@ -1,4 +1,4 @@
-import { afterEach, expect, it, vi } from "bun:test";
+import { afterEach, beforeEach, expect, it, vi } from "bun:test";
 import {
   type Box3,
   BoxGeometry,
@@ -40,16 +40,18 @@ import * as field from "@/libs/rendering/world3d/travelRig";
 import { createTreeTrunks } from "@/libs/rendering/world3d/treeTrunks";
 import { BUILTIN_TERRAINS_BY_KEY } from "@/libs/sector-map/terrains";
 import { readVisualEffects, worldDetails } from "@/libs/visualEffects";
+import { installMatchMedia } from "../../setup/browserGlobals";
 import { deferred } from "../../setup/deferred";
 
 const cleanups: (() => void)[] = [];
-const originalMatchMedia = Object.getOwnPropertyDescriptor(globalThis, "matchMedia");
+let mediaQuery: ReturnType<typeof installMatchMedia>;
+beforeEach(() => {
+  mediaQuery = installMatchMedia();
+});
 afterEach(() => {
   for (const dispose of cleanups.splice(0)) dispose();
   vi.restoreAllMocks();
-  if (originalMatchMedia)
-    Object.defineProperty(globalThis, "matchMedia", originalMatchMedia);
-  else Reflect.deleteProperty(globalThis, "matchMedia");
+  mediaQuery.restore();
 });
 const entry = (sector = 724, dx = 0, dy = 0): TravelWindowEntry => ({
   sector,
@@ -72,10 +74,6 @@ const entry = (sector = 724, dx = 0, dy = 0): TravelWindowEntry => ({
   },
 });
 const fixture = () => {
-  Object.defineProperty(globalThis, "matchMedia", {
-    configurable: true,
-    value: () => ({ matches: false, addEventListener() {}, removeEventListener() {} }),
-  });
   const state: TravelSnapshot = {
     sector: 724,
     actorRevision: 0,

@@ -1,4 +1,4 @@
-import { afterEach, expect, it, vi } from "bun:test";
+import { afterEach, beforeEach, expect, it, vi } from "bun:test";
 import {
   Bone,
   DirectionalLight,
@@ -33,12 +33,15 @@ import * as levels from "@/libs/silentBlade/level";
 import { applySbAction, createSbRun, stepSb } from "@/libs/silentBlade/sim";
 import { DEFAULT_VISUAL_EFFECTS, worldDetails } from "@/libs/visualEffects";
 import type { SpriteAppearance } from "@/validators/characterSprites";
+import { installMatchMedia } from "../../setup/browserGlobals";
 
-const original = Object.getOwnPropertyDescriptor(globalThis, "matchMedia");
+let mediaQuery: ReturnType<typeof installMatchMedia>;
+beforeEach(() => {
+  mediaQuery = installMatchMedia();
+});
 afterEach(() => {
   vi.restoreAllMocks();
-  if (original) Object.defineProperty(globalThis, "matchMedia", original);
-  else Reflect.deleteProperty(globalThis, "matchMedia");
+  mediaQuery.restore();
 });
 
 const mountCamp = async (
@@ -47,11 +50,6 @@ const mountCamp = async (
   body: "male" | "female" = "male",
   worn?: SpriteAppearance,
 ) => {
-  const media = { matches: false, addEventListener() {}, removeEventListener() {} };
-  Object.defineProperty(globalThis, "matchMedia", {
-    configurable: true,
-    value: () => media,
-  });
   const level = { kind: "contract", region: "horizon", index: 0 } as const;
   const state = createSbRun({ level, training: sbNoTraining() });
   state.guards = withGuard ? state.guards.slice(0, 1) : [];
@@ -193,7 +191,7 @@ const mountCamp = async (
     guard,
     state,
     view,
-    media,
+    media: mediaQuery.media,
     visualEffects,
     unsubscribe,
     frame: (now: number) => frame(now),

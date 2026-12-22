@@ -7,6 +7,7 @@ import {
   decodeWorldEnvironment,
 } from "@/libs/rendering/world3d/environment";
 import * as media from "@/libs/rendering/world3d/mediaResource";
+import { swapProperty } from "../../setup/browserGlobals";
 
 afterEach(() => vi.restoreAllMocks());
 
@@ -78,13 +79,12 @@ it("loads environment textures without native gzip streams", async () => {
   vi.spyOn(media, "readWorldMediaResource").mockResolvedValue(
     new Uint8Array(gzipSync(new Uint8Array(radiance().buffer))),
   );
-  const native = globalThis.DecompressionStream;
-  Object.defineProperty(globalThis, "DecompressionStream", { value: undefined });
+  const restore = swapProperty(globalThis, "DecompressionStream", undefined);
   const lease = acquireWorldEnvironment();
   try {
     expect((await lease.resource).image).toHaveLength(6);
   } finally {
     lease.release();
-    Object.defineProperty(globalThis, "DecompressionStream", { value: native });
+    restore();
   }
 });

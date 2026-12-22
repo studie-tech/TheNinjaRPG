@@ -1,4 +1,4 @@
-import { afterEach, expect, it, vi } from "bun:test";
+import { afterEach, beforeEach, expect, it, vi } from "bun:test";
 import {
   type Box3,
   BoxGeometry,
@@ -26,23 +26,22 @@ import * as scenery from "@/libs/rendering/world3d/scenery";
 import { worldGroundHeight, worldGroundPoint } from "@/libs/rendering/world3d/terrain";
 import { createTreeTrunks } from "@/libs/rendering/world3d/treeTrunks";
 import { readVisualEffects, worldDetails } from "@/libs/visualEffects";
+import { installMatchMedia } from "../../setup/browserGlobals";
 import { makeBattleUser, makeCompleteBattle, makeEffect } from "../../setup/combat";
 import { deferred } from "../../setup/deferred";
 
 const cleanups: (() => void)[] = [];
-const priorMatch = Object.getOwnPropertyDescriptor(globalThis, "matchMedia");
+let mediaQuery: ReturnType<typeof installMatchMedia>;
+beforeEach(() => {
+  mediaQuery = installMatchMedia();
+});
 afterEach(() => {
   for (const cleanup of cleanups.splice(0)) cleanup();
   vi.restoreAllMocks();
-  if (priorMatch) Object.defineProperty(globalThis, "matchMedia", priorMatch);
-  else Reflect.deleteProperty(globalThis, "matchMedia");
+  mediaQuery.restore();
 });
 
 const fixture = () => {
-  Object.defineProperty(globalThis, "matchMedia", {
-    configurable: true,
-    value: () => ({ matches: false, addEventListener() {}, removeEventListener() {} }),
-  });
   const state: CombatSceneSnapshot = {
     battle: makeCompleteBattle({
       id: "battle",

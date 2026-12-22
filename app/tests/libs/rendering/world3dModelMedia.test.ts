@@ -8,6 +8,7 @@ import {
   modelMediaRetainedBytes,
   readModelMedia,
 } from "@/libs/rendering/world3d/modelMedia";
+import { swapProperty } from "../../setup/browserGlobals";
 
 const fixture = () => {
   const json = JSON.stringify({
@@ -241,14 +242,7 @@ describe("3D model delivery", () => {
   it("preserves decoding and size limits without native gzip streams", async () => {
     const source = fixture(),
       fetch = globalThis.fetch;
-    const descriptor = Object.getOwnPropertyDescriptor(
-      globalThis,
-      "DecompressionStream",
-    );
-    Object.defineProperty(globalThis, "DecompressionStream", {
-      configurable: true,
-      value: undefined,
-    });
+    const restore = swapProperty(globalThis, "DecompressionStream", undefined);
     globalThis.fetch = Object.assign(async () => new Response(source.packed), fetch);
     try {
       const signal = new AbortController().signal;
@@ -261,8 +255,7 @@ describe("3D model delivery", () => {
       ).rejects.toThrow("decoded size");
     } finally {
       globalThis.fetch = fetch;
-      if (descriptor)
-        Object.defineProperty(globalThis, "DecompressionStream", descriptor);
+      restore();
     }
   });
 });

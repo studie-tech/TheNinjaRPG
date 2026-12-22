@@ -1,4 +1,4 @@
-import { afterEach, expect, it, vi } from "bun:test";
+import { afterEach, beforeEach, expect, it, vi } from "bun:test";
 import {
   AnimationClip,
   Bone,
@@ -26,15 +26,19 @@ import { createCharacterModelPreviewScene } from "@/libs/rendering/world3d/chara
 import * as fitted from "@/libs/rendering/world3d/fittedAppearance";
 import * as scenes from "@/libs/rendering/world3d/scene";
 import { DEFAULT_VISUAL_EFFECTS, worldDetails } from "@/libs/visualEffects";
+import { installMatchMedia } from "../../setup/browserGlobals";
 import { deferred } from "../../setup/deferred";
 
-const originalMatchMedia = globalThis.matchMedia;
 const cleanups: (() => void)[] = [];
+let mediaQuery: ReturnType<typeof installMatchMedia>;
+beforeEach(() => {
+  mediaQuery = installMatchMedia();
+});
 afterEach(() => {
   for (const dispose of cleanups.splice(0)) dispose();
   vi.useRealTimers();
   vi.restoreAllMocks();
-  globalThis.matchMedia = originalMatchMedia;
+  mediaQuery.restore();
 });
 
 /** Retain real Three.js mixers and pose sampling while substituting the GPU and media boundary. */
@@ -56,7 +60,6 @@ const fixture = async () => {
   head.name = "head";
   head.position.set(0, 1.7, 0.1);
   root.add(head);
-  let reduced = false;
   const game = {
     scene: new Group(),
     camera: new OrthographicCamera(),
@@ -74,16 +77,6 @@ const fixture = async () => {
     invalidate: vi.fn(),
     dispose: vi.fn(),
   };
-  globalThis.matchMedia = vi.fn(
-    () =>
-      ({
-        get matches() {
-          return reduced;
-        },
-        addEventListener: vi.fn(),
-        removeEventListener: vi.fn(),
-      }) as unknown as MediaQueryList,
-  );
   vi.spyOn(scenes, "createWorldScene").mockReturnValue(
     game as unknown as ReturnType<typeof scenes.createWorldScene>,
   );
@@ -123,7 +116,7 @@ const fixture = async () => {
       Object.defineProperty(mount, "clientWidth", { value, configurable: true }),
     errors,
     reduce: () => {
-      reduced = true;
+      mediaQuery.media.matches = true;
     },
     tick: (now: number) => {
       for (const callback of [...frames]) callback(now);
