@@ -1533,6 +1533,93 @@ const shoulderCut = (
       : { ...timing, lean: 0.28, distance: 1.52, lateral: -0.03 };
 };
 
+// Step around the extended guard while keeping the blade on the source
+// clip's contact frame. The wide sleeves need a later final step.
+const jabGuardCut = (
+  grip: "whip" | "sickle" | "fan" | "paired-daggers",
+  attacker: SpriteAppearance,
+  guard: SpriteAppearance,
+): Partial<OutsideCut> => {
+  const wears = (name: string) => guard.layers.some(({ profile }) => profile === name);
+  const male = attacker.body === "male";
+  const low = guard.body === "female";
+  const turn = { approachPower: 4, recoveryPower: 4 };
+  if (grip === "whip") {
+    const swing = { approachPower: 4, recoveryPower: 2.4 };
+    return low ? { ...swing, distance: 1.24, lateral: 0.04 } : swing;
+  }
+  if (grip === "sickle") {
+    if (low)
+      return male
+        ? { ...turn, seconds: 53 / 120, distance: 0.8, lateral: 0.46 }
+        : { ...turn, seconds: 58 / 120, distance: 0.75, lateral: 0.38 };
+    const barrel = wears("cooper-regalia");
+    if (male)
+      return {
+        ...turn,
+        seconds: 51 / 120,
+        distance: barrel || wears("icebranch-crown") ? 0.82 : 0.77,
+        lateral: 0.5,
+      };
+    if (wears("linen-wrappings"))
+      return {
+        seconds: 52 / 120,
+        distance: 0.79,
+        lateral: 0.4,
+        approachPower: 7,
+        recoveryPower: 4,
+      };
+    const flame = wears("flame-fists");
+    return {
+      seconds: 52 / 120,
+      distance: flame ? 0.78 : 0.77,
+      lateral: flame ? 0.44 : barrel ? 0.46 : 0.448,
+      approachPower: barrel || flame ? 10 : 7,
+      recoveryPower: 4,
+    };
+  }
+  if (grip === "fan") {
+    if (!male && wears("crystal-guardian-armor"))
+      return {
+        seconds: 56 / 120,
+        distance: 1.07,
+        lateral: 0.2,
+        approachPower: 7,
+        recoveryPower: 6,
+      };
+    if (wears("icebranch-crown"))
+      return { ...turn, distance: male ? 1.06 : 1.02, lateral: -0.02 };
+    return { ...turn, distance: male ? 0.98 : 0.96, lateral: 0.06 };
+  }
+  if (wears("beard-full"))
+    return {
+      lean: 0.33,
+      distance: male ? 1.59 : 1.5,
+      lateral: male ? -0.06 : 0.02,
+      approachPower: 7,
+      recoveryPower: 6,
+    };
+  if (wears("daybreak-crown"))
+    return {
+      lean: male ? 0.27 : 0.17,
+      distance: male ? 1.38 : 1.23,
+      lateral: male ? 0.06 : 0.12,
+      approachPower: 7,
+      recoveryPower: 6,
+    };
+  if (wears("headwear-1a68ad54cb"))
+    return {
+      lean: 0.17,
+      distance: male ? 1.33 : 1.24,
+      lateral: male ? 0.08 : 0.1,
+      approachPower: 7,
+      recoveryPower: 6,
+    };
+  if (wears("thatch-hat"))
+    return { ...turn, distance: male ? 1.11 : 0.98, lateral: male ? 0.08 : 0.1 };
+  return { ...turn, distance: male ? 1.08 : 1.01, lateral: male ? 0.08 : 0.1 };
+};
+
 // A drawn field guard presents the shoulder and face earlier than a
 // free hand. Approach along the outside edge and withdraw before the
 // returning weapon meets the other fighter's leading arm.
@@ -1550,6 +1637,14 @@ export const encounterCut = (
   // Closing later clears the stowed gear during the sweep without moving
   // the contact frame. A drawn blade needs its own approach and recovery.
   const outsideJab = !isDuel && !isNpcAttacker && grip && outsideGrips?.includes(grip);
+  if (
+    outsideJab &&
+    (grip === "whip" ||
+      grip === "fan" ||
+      grip === "sickle" ||
+      grip === "paired-daggers")
+  )
+    return jabGuardCut(grip, attacker, guard);
   if (outsideJab && (grip === "trident" || grip === "club" || grip === "flail")) {
     const wears = (name: string) =>
       guard.layers.some(({ profile }) => profile === name);

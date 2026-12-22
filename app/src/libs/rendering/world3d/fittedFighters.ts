@@ -276,26 +276,30 @@ const restrictedJabCuts = new Map<
     "male|body:body|head:head-soft|hair:hair-topknot|legs:loose-training-trousers|feet:open-toe-training-sandals|CHEST:open-travel-kimono|NECKLACE:beads|BELT:sash|HAND:cloth-wrist-wraps",
     { direct: singleGripCuts },
   ],
-  [capturedApron, { direct: singleGripCuts }],
+  [
+    "female|body:body|head:head-soft|legs:pants|CHEST:open-travel-kimono|HEAD:thread-doll-mask|WAIST:thread-streamers",
+    { direct: [...singleGripCuts, "paired-daggers"], outside: ["whip"] },
+  ],
+  [capturedApron, { direct: singleGripCuts, outside: ["paired-daggers"] }],
   [
     "female|body:body|head:head-soft|legs:pants|feet:tabi|LEGS:skirt|CHEST:open-travel-kimono|HEAD:daybreak-crown|WAIST:daybreak-train",
-    { direct: singleGripCuts },
+    { direct: singleGripCuts, outside: ["paired-daggers"] },
   ],
   [
     "female|body:body|head:head-soft|HAIR:hair-low-knot|legs:loose-training-trousers|feet:boots|CHEST:ceremonial-wrap|FACE:smooth-face-mask|HEAD:headwear-1a68ad54cb|BACK:cloak|HAND:gloves-5a49182cce",
-    { direct: singleGripCuts },
+    { direct: singleGripCuts, outside: ["paired-daggers"] },
   ],
   [
     "female|body:body|head:head-soft|hair:hair-flowing|legs:pants|feet:boots|CHEST:ceremonial-wrap|HEAD:echo-fan",
-    { direct: singleGripCuts },
+    { direct: singleGripCuts, outside: ["paired-daggers"] },
   ],
   [
     "female|body:body|head:head-soft|hair:hair-flowing|legs:pants|feet:boots|CHEST:ceremonial-wrap|HEAD:echo-fan|WAIST:sash",
-    { direct: singleGripCuts },
+    { direct: singleGripCuts, outside: ["paired-daggers"] },
   ],
   [
     "male|body:body|head:head-soft|legs:field-wrap-trousers|feet:open-toe-training-sandals|CHEST:open-travel-kimono|BELT:field-sash-pouch|HEAD:thatch-hat|NECK:low-neck-wrap|BACK:plain-travel-cloak",
-    { direct: ["dagger", "axe", "fan"] },
+    { direct: ["dagger", "axe", "fan"], outside: ["sickle", "paired-daggers"] },
   ],
   [
     "male|body:body|head:head-soft|hair:hair-parted|legs:pants|feet:boots|CHEST:open-travel-kimono|FACE:smooth-face-mask|NECK:neck-wrap",
@@ -303,11 +307,11 @@ const restrictedJabCuts = new Map<
   ],
   [
     "female|body:body|head:head-soft|legs:pants|feet:boots|HEAD:hood|NECK:neck-wrap|CHEST:long-sleeved-field-coat|BELT:belt|HANDS:fingerless-gloves",
-    { direct: ["dagger", "fan", "paired-daggers"], outside: ["axe"] },
+    { direct: ["dagger", "fan", "paired-daggers"], outside: ["axe", "sickle"] },
   ],
   [
     "male|body:shadow-body|head:skeletal-visage|legs:pants|feet:boots|HAND:gloves|CHEST:cinder-mail|HEAD:hood|BACK:ragged-serpent-cloak|SASH:ragged-guard-sash|FOREARMS:wrapped-forearm-plates|SHINS:bound-shin-guards|HAND_EFFECT:flame-fists|NECKLACE:neck-wrap",
-    { direct: ["dagger", "fan", "paired-daggers"], outside: ["axe"] },
+    { direct: ["dagger", "fan", "paired-daggers"], outside: ["axe", "sickle"] },
   ],
   [
     "male|body:body|head:head-hard|hair:hairstyle-484f0b39fa|legs:pants|feet:boots|CHEST:tunic-499b33e637|LEGS:trousers-8e1879c02a|HAND:gloves-9c4435c2dd|SHOULDERS:shoulders-4844969b1d|bandana:headband|BELT:belt|beard:beard-stubble|BACK:back-polearm",
@@ -323,7 +327,7 @@ const restrictedJabCuts = new Map<
   ],
   [
     "male|body:body|head:cask-visage|CHEST:cooper-regalia",
-    { direct: ["fan", "paired-daggers"], outside: ["axe", "dagger"] },
+    { direct: ["fan", "paired-daggers"], outside: ["axe", "dagger", "sickle", "whip"] },
   ],
   [
     "male|body:body|head:head-soft|hair:hair-messy|legs:loose-field-trousers|feet:boots|CHEST:ragged-wrap-tunic|NECK:neck-wrap|FACE:mask|HAND:fingerless-gloves|SASH:ragged-guard-sash|BACK:archer-quiver|HAND_1:field-archer-bow",
@@ -331,15 +335,15 @@ const restrictedJabCuts = new Map<
   ],
   [
     "male|body:body|head:crystal-visage|legs:loose-training-trousers|feet:boots|HAND:fingerless-gloves|CHEST:ceremonial-wrap|SASH:ragged-guard-sash|HEAD:hood|ARMOR:crystal-guardian-armor",
-    { direct: ["paired-daggers"], outside: ["axe", "dagger"] },
+    { direct: ["paired-daggers"], outside: ["axe", "dagger", "sickle", "fan"] },
   ],
   [
     "male|body:body|head:head-hard|hair:hair-messy|legs:pants|feet:boots|CHEST:sleeved-segmented-cuirass|FACE:mask|MANTLE:frayed-shoulder-mantle|HAND:gloves|HEAD:icebranch-crown|BACK:archer-quiver|HAND_1:field-archer-bow",
-    { direct: ["dagger", "paired-daggers"], outside: ["axe"] },
+    { direct: ["dagger", "paired-daggers"], outside: ["axe", "sickle", "fan"] },
   ],
   [
     "male|body:body|head:linen-visage|CHEST:linen-wrappings",
-    { direct: ["axe", "dagger"] },
+    { direct: ["axe", "dagger"], outside: ["sickle", "whip", "fan", "paired-daggers"] },
   ],
 ]);
 
@@ -348,7 +352,6 @@ const freeHandUniforms = new Set([
   ...restrictedJabCuts.keys(),
   "male|body:shadow-body|head:shadow-head|legs:loose-training-trousers|feet:boots|HAND:gloves|HEAD:conical-travel-hat|FACE:mask|CHEST:sleeved-segmented-cuirass|SASH:ragged-guard-sash|NECKLACE:scarf|FOREARMS:wrapped-forearm-plates|SHINS:bound-shin-guards|EYES:glowing-eyes|SCARF:long-field-scarf|SHOULDERS:left-lapped-pauldron|HAND_2:seal-card-fan*",
   "male|body:shadow-body|head:shadow-head|legs:loose-training-trousers|feet:boots|HAND:gloves|HEAD:hood|FACE:mask|CHEST:sleeved-segmented-cuirass|SASH:ragged-guard-sash|NECKLACE:scarf|FOREARMS:wrapped-forearm-plates|SHINS:bound-shin-guards|EYES:glowing-eyes|SCARF:long-field-scarf|SHOULDERS:left-lapped-pauldron",
-  "female|body:body|head:head-soft|legs:pants|CHEST:open-travel-kimono|HEAD:thread-doll-mask|WAIST:thread-streamers",
 
   "male|body:body|head:head-hard|legs:loose-training-trousers|feet:boots|HAND:fingerless-gloves|HEAD:hood|FACE:mask|CHEST:spiral-scout-wrap|MANTLE:frayed-shoulder-mantle|SCARF:long-field-scarf|FOREARMS:wrapped-forearm-plates|SHINS:bound-shin-guards",
   "male|body:body|head:head-soft|hair:hair-messy|legs:loose-training-trousers|feet:boots|CHEST:long-sleeved-field-coat|SCARF:long-field-scarf|SHOULDERS:field-shoulder-guards|ARMS:armarmour|HAND:fingerless-gloves|SASH:ragged-guard-sash|BACK:archer-quiver|HAND_1:field-archer-bow",
