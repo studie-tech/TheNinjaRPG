@@ -43,6 +43,8 @@ import type {
 // The blade reaches different surfaces at different instants along the
 // recorded cut. Each sample follows one cycle of the creature's combat pose.
 type CreatureCut = GuardSpacing & {
+  // A low draw can leave the other hand armed across the return path.
+  counter?: GuardSpacing & { blockedBy?: readonly string[] };
   blockedByMirror?: boolean;
   blockedByHelmet?: boolean;
   downward?: boolean;
@@ -1085,7 +1087,7 @@ export const fittedCreatureCounter = (
   if (!target) return;
   return needsMirrorClearance(cut, guard)
     ? target.mirrorCounter?.[body]
-    : target.counter?.[body];
+    : (cut.counter ?? target.counter?.[body]);
 };
 
 const needsMirrorClearance = (cut: CreatureCut, guard?: SpriteAppearance) =>
@@ -1100,9 +1102,11 @@ const bladeSpacing = (
   const { body, layers } = guard;
   const target = creatureCuts.get(signature);
   const cut = target?.[blade]?.[body];
-  // A creature must reach the guard without catching the raised mirror
-  // on the way in or on recovery. Keep the same weapon grip for both turns.
+  const blocked = cut?.counter?.blockedBy;
+  // Keep the drawn grip through both turns only when the return clears
+  // the guard's equipment on approach and recovery.
   if (
+    (blocked && layers.some(({ profile }) => blocked.includes(profile))) ||
     (cut && needsMirrorClearance(cut, guard) && !target?.mirrorCounter?.[body]) ||
     (cut?.blockedByHelmet && layers.some(({ profile }) => profile === "helmet-horned"))
   )

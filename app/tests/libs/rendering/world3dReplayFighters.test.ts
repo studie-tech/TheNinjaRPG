@@ -2149,48 +2149,95 @@ it("draws the left knife against a trident and returns it for the jab in either 
   }
 });
 
-it("steps under a horned guard with the watch spear and leaves the jab clear", () => {
-  const avatar =
-    "https://ui0arpl8sm.ufs.sh/f/ai-sprite-20261019-v3-texZaFi42S3EvJZBwQ8cd-main-eded2d557ed1.webp";
+it("keeps the counter available with a fitted collar while checking projecting layers", () => {
   const { guard, wield } = bladeDuel();
-  const spear = {
-    ...resolveNpcOutfit({ avatar })!.appearance,
-    npcOutfit: true as const,
-  };
-  const attacker = {
-    ...wield("streamered-leaf-spear"),
-    avatar,
-    isAi: true,
-    isOriginal: true,
-    spriteAppearance: spear,
-  };
   const base = guard.spriteAppearance!;
-  const helm: SpriteAppearance = {
-    ...base,
-    body: "male",
-    layers: [
-      ...base.layers,
-      { slot: "HEAD", profile: "helmet-horned", color: "black" },
-    ],
-  };
-  const defender = { ...guard, spriteAppearance: helm };
-  const jab = { ...defender, spriteAction: { ...cue("punch"), longitude: 0 } };
-  const open = { ...attacker, spriteAction: undefined };
-  const plan = liveFighterActions(attacker, [attacker, defender], [open, defender]);
-  expect(plan?.bladeTargets?.get(defender.userId)).toBe("fitted");
-  expect(encounterCut(spear, helm, true, false)?.seconds).toBe(64 / 120);
-  const replay = replayFighterActions([
-    frame(open, defender),
-    frame(attacker, defender),
-    frame(attacker, jab),
-  ]);
-  expect(replay.get(attacker.userId)?.bladeTargets).toEqual(plan?.bladeTargets);
-  expect(replay.get(defender.userId)?.cues.has("punch")).toBe(true);
+  const attacker = wield("katana").spriteAppearance!;
+  const scarf = { slot: "ITEM_1", profile: "scarf", color: "red" } as const;
+  const fitted = { ...base, layers: [...base.layers, scarf] };
+  expect(bladeGuardMode(fitted, "katana", true, attacker)).toBe("counter");
   expect(
-    bladeGuardMode({ ...helm, body: "female" }, "streamered-leaf-spear", true, spear),
+    bladeGuardMode(
+      { ...base, layers: [...base.layers, { ...scarf, slot: "NECKLACE" }] },
+      "katana",
+      true,
+      attacker,
+    ),
   ).toBeUndefined();
-  expect(bladeGuardMode(helm, "katana", true, spear)).toBeUndefined();
+  expect(
+    bladeGuardMode(
+      {
+        ...fitted,
+        layers: [
+          ...fitted.layers,
+          { slot: "HEAD", profile: "helmet-horned", color: "gray" },
+        ],
+      },
+      "katana",
+      true,
+      attacker,
+    ),
+  ).toBeUndefined();
 });
+
+it.each([
+  [
+    "streamered-leaf-spear",
+    "https://ui0arpl8sm.ufs.sh/f/ai-sprite-20261019-v3-texZaFi42S3EvJZBwQ8cd-main-eded2d557ed1.webp",
+  ],
+  [
+    "dagger",
+    "https://ui0arpl8sm.ufs.sh/f/ai-sprite-20261019-v3-7oiYCe2ls73QiFhQVRnEf-main-fe5b2d202b62.webp",
+  ],
+] as const)(
+  "steps under a horned guard with the %s and leaves the jab clear",
+  (profile, avatar) => {
+    const { guard, wield } = bladeDuel();
+    const look = {
+      ...resolveNpcOutfit({ avatar })!.appearance,
+      npcOutfit: true as const,
+    };
+    const attacker = {
+      ...wield(profile),
+      avatar,
+      isAi: true,
+      isOriginal: true,
+      spriteAppearance: look,
+    };
+    const base = guard.spriteAppearance!;
+    const helm: SpriteAppearance = {
+      ...base,
+      body: "male",
+      layers: [
+        ...base.layers,
+        { slot: "HEAD", profile: "helmet-horned", color: "black" },
+      ],
+    };
+    const defender = { ...guard, spriteAppearance: helm };
+    const jab = { ...defender, spriteAction: { ...cue("punch"), longitude: 0 } };
+    const open = { ...attacker, spriteAction: undefined };
+    const plan = liveFighterActions(attacker, [attacker, defender], [open, defender]);
+    expect(plan?.bladeTargets?.get(defender.userId)).toBe("fitted");
+    const cut = encounterCut(look, helm, true, false);
+    if (profile === "dagger") {
+      expect(cut?.lateral).toBeGreaterThan(0);
+      expect(
+        bladeGuardMode(helm, profile, true, { ...look, body: "female" }),
+      ).toBeUndefined();
+    } else expect(cut?.seconds).toBe(64 / 120);
+    const replay = replayFighterActions([
+      frame(open, defender),
+      frame(attacker, defender),
+      frame(attacker, jab),
+    ]);
+    expect(replay.get(attacker.userId)?.bladeTargets).toEqual(plan?.bladeTargets);
+    expect(replay.get(defender.userId)?.cues.has("punch")).toBe(true);
+    expect(
+      bladeGuardMode({ ...helm, body: "female" }, profile, true, look),
+    ).toBeUndefined();
+    expect(bladeGuardMode(helm, "katana", true, look)).toBeUndefined();
+  },
+);
 
 it("keeps a jab available only when the spare clears the blade in live play and replay", () => {
   const { guard, wield } = bladeDuel();
@@ -5533,6 +5580,49 @@ it.each(["male", "female"] as const)(
     expect(replay.get(user.userId)?.bladeTargets).toEqual(plan?.bladeTargets);
   },
 );
+
+it("keeps a creature's return clear of the second knife in live combat and replay", () => {
+  const reindeer = {
+    ...rockGolem(),
+    avatar:
+      "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJQliNhS6jhzBPya1rwfCIqOTU0cV5xgsMeo3u",
+  };
+  const check = (weapon: "dagger" | "paired-daggers", mirror = false) => {
+    const striker = bladeDuel().wield(weapon);
+    const look = striker.spriteAppearance!;
+    const guard = {
+      ...striker,
+      spriteAppearance: {
+        ...look,
+        body: "female" as const,
+        layers: mirror
+          ? [
+              ...look.layers,
+              { slot: "ITEM_2" as const, profile: "weapon-f08fab6aa1", color: "gray" },
+            ]
+          : look.layers,
+      },
+    };
+    const opening = frame(guard, reindeer);
+    const counter = frame(
+      { ...guard, spriteAction: undefined },
+      {
+        ...reindeer,
+        spriteAction: { ...cue("punch"), longitude: 0 },
+      },
+    );
+    const live = liveCreatureBladePlan(guard, opening.usersState);
+    const replay = replayFighterActions([opening, counter]).get(guard.userId);
+    expect(replay?.bladeTargets).toEqual(live?.bladeTargets);
+    const cut = live?.bladeTargets?.get(reindeer.userId);
+    if (typeof cut !== "object") return;
+    expect(cut.downward).toBe(true);
+    return fittedCreatureCounter(reindeer, "female", cut, guard.spriteAppearance);
+  };
+  expect(check("dagger")?.lateralMm).toBe(-45);
+  expect(check("paired-daggers")?.lateralMm).toBe(-90);
+  expect(check("paired-daggers", true)).toBeUndefined();
+});
 
 it("keeps a sickle through a counter only when the striking body can reach", () => {
   const { wield } = bladeDuel();

@@ -205,6 +205,13 @@ export const shirtBeards = new Map<string, readonly string[]>([
   ["facial-hair-f471dfa0a1", ["hairstyle-d76aa40f87"]],
 ]);
 
+// Inventory scarves follow the fitted collar. A separate neck wrap
+// projects above it and needs its own clearance.
+const fittedScarf = (
+  slot: SpriteAppearance["layers"][number]["slot"],
+  profile: string,
+) => profile === "scarf" && slot?.startsWith("ITEM_");
+
 // A blade sweeps across the collar and face above the jab contact.
 const blocksBlade = (
   body: SpriteAppearance["body"],
@@ -1286,6 +1293,11 @@ export const outsideCut = (
     return { seconds: 82 / 120, distance: 1.034, lateral: 0.025 };
 };
 
+// A short blade needs the taller attacker's hand path to reach below the
+// helmet. The watch spear has a dedicated line past the near horn.
+const hornedCounter = (grip: BattleBlade | undefined, attacker: SpriteAppearance) =>
+  grip === "streamered-leaf-spear" || (grip === "dagger" && attacker.body === "male");
+
 // A drawn field guard presents the shoulder and face earlier than a
 // free hand. Approach along the outside edge and withdraw before the
 // returning weapon meets the other fighter's leading arm.
@@ -1306,10 +1318,18 @@ export const encounterCut = (
     // Meet the cheek under the near horn. The long shaft passes the
     // helmet on both sides of the contact frame.
     if (
-      grip === "streamered-leaf-spear" &&
+      hornedCounter(grip, attacker) &&
       guard.body === "male" &&
       guard.layers.some(({ profile }) => profile === "helmet-horned")
-    )
+    ) {
+      if (grip === "dagger")
+        return {
+          seconds: 64 / 120,
+          distance: 1.146,
+          lateral: 0.146,
+          approachPower: 6,
+          recoveryPower: 7,
+        };
       return {
         seconds: 64 / 120,
         distance: 1.323,
@@ -1317,6 +1337,7 @@ export const encounterCut = (
         approachPower: 8,
         recoveryPower: 9,
       };
+    }
     let power: number | undefined;
     for (const { slot, profile } of guard.layers) {
       if (profile === "gloves" || profile === "armarmour") continue;
@@ -1506,7 +1527,7 @@ const clearsCounterCarry = (
         (incoming !== "katana" || attacker.body === "male") &&
         !guard.layers.some((item) => item.profile === "wide-hat")
       );
-    if (attacker && profile === "scarf" && slot?.startsWith("ITEM_")) return true;
+    if (attacker && fittedScarf(slot, profile)) return true;
     if (attacker && guard.body === "male" && profile === "helmet-horned")
       return (
         incoming !== "paired-daggers" && clearsHornedGuard(guard, incoming, attacker)
@@ -1556,7 +1577,7 @@ const clearsCounterCarry = (
 const needsShoulderCheck = (guard: SpriteAppearance, incoming: BattleBlade) =>
   guard.layers.some(
     ({ slot, profile }) =>
-      (profile === "scarf" && slot?.startsWith("ITEM_")) ||
+      fittedScarf(slot, profile) ||
       (profile === "helmet-horned" &&
         (incoming === "axe" || incoming === "sword" || incoming === "dagger")) ||
       ((incoming === "sword" || incoming === "katana") &&
@@ -1616,11 +1637,12 @@ const clearsEncounterCarry = (
   return guard.layers.every(({ slot, profile }) => {
     if (
       high &&
-      incoming === "streamered-leaf-spear" &&
+      hornedCounter(incoming, attacker) &&
       profile === "helmet-horned" &&
       !guard.npcOutfit
     )
       return true;
+    if (!guard.npcOutfit && fittedScarf(slot, profile)) return true;
     if (profile === "crown" && high)
       return !catchesBow && incoming !== "moon-crescent" && !highKatana;
     if (
@@ -1779,8 +1801,7 @@ const clearsDrawnGuard = (
               ))))) ||
       (!(
         (guard.body === "male" && profile === "crown") ||
-        // An equipped scarf follows the chest as part of the fitted collar.
-        (profile === "scarf" && slot?.startsWith("ITEM_")) ||
+        fittedScarf(slot, profile) ||
         (profile === "helmet-horned" && clearsHornedGuard(guard, incoming, attacker))
       ) &&
         blocksBlade(guard.body, slot, profile)),
