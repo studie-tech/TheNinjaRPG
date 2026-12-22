@@ -373,7 +373,9 @@ function ServiceRequestForm({ crafterId }: { crafterId: string }) {
     { crafterId },
     { staleTime: 0 },
   );
-  const recipes = api.occupation.getCraftableItems.useQuery();
+  const recipes = api.occupation.getCraftableItems.useQuery(undefined, {
+    staleTime: 0,
+  });
   const inventory = api.item.getUserItems.useQuery();
   const { prepareServiceUpdate, updateService, refreshServiceOffer } =
     useCraftingServiceCache();

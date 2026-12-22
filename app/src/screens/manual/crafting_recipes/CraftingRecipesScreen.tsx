@@ -20,7 +20,9 @@ import { formatCraftingRank, getMissingCraftingRank } from "@/libs/crafting";
 
 /** Render the manual crafting_recipes screen independently of its route adapter. */
 export function CraftingRecipesScreen() {
-  const recipes = api.occupation.getCraftableItems.useQuery();
+  const recipes = api.occupation.getCraftableItems.useQuery(undefined, {
+    staleTime: 0,
+  });
   return <RecipeList recipes={recipes} />;
 }
 
