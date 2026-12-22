@@ -1233,6 +1233,27 @@ it("replans a blade duel on each frame when a temporary summon prevents a fixed 
     const during = frame(cut, guard, pet);
     expect(liveGuardGroup(during.usersState)).toEqual([cut, guard]);
     expect(completedReplayFighters([opening, early, call, during])).toBeUndefined();
+    const moving = {
+      ...pet,
+      spriteAction: { ...cue("walk"), longitude: 3 },
+    };
+    const second = {
+      ...moving,
+      userId: "ally",
+      controllerId: cut.userId,
+      direction: cut.direction,
+      latitude: 3,
+      spriteAction: { ...cue("walk"), id: "ally-walk", latitude: 3 },
+    };
+    expect(liveGuardGroup([moving, cut, second, guard])).toEqual([cut, guard]);
+    expect(
+      completedReplayFighters([
+        opening,
+        early,
+        call,
+        frame(moving, cut, second, guard),
+      ]),
+    ).toBeUndefined();
     const unarmed = { ...ready, spriteAppearance: appearance };
     const jab = frame({ ...unarmed, spriteAction: cue("punch") }, guard, pet);
     expect(completedReplayFighters([frame(unarmed, guard), jab])).toBeUndefined();
@@ -1242,6 +1263,10 @@ it("replans a blade duel on each frame when a temporary summon prevents a fixed 
       [cut, guard, { ...pet, battleFootprintRadius: 1 }],
       [cut, guard, { ...pet, spriteAction: cue("punch") }],
       [cut, guard, pet, { ...pet, userId: "second" }],
+      [cut, guard, moving, { ...second, spriteAction: cue("punch") }],
+      [cut, guard, moving, { ...second, risesAgain: true }],
+      [cut, guard, moving, { ...second, controllerId: guard.userId }],
+      [cut, guard, moving, { ...second, isSummon: false }],
       [cut, guard, { ...pet, longitude: 1, latitude: -1 }],
       [cut, { ...guard, longitude: 3 }, { ...pet, longitude: 1 }],
       [{ ...cut, spriteAction: cue("shoot") }, guard, pet],
@@ -4980,6 +5005,36 @@ it("clears the horned helmet with a curved downward cut unless the counter meets
       avatar: "https://ui0arpl8sm.ufs.sh/f/jq1lL9CqYjogDEUtUX3FC.webp",
     }),
   ).toBeUndefined();
+});
+
+it("presses the split waist panel against trousers only for a male katana cut", () => {
+  const guard = titanboa();
+  const check = (body: "male" | "female", blade: string, legs: string) => {
+    const user = bladeDuel().wield(blade);
+    const striker = {
+      ...user,
+      spriteAppearance: {
+        ...user.spriteAppearance!,
+        body,
+        layers: [
+          ...user.spriteAppearance!.layers,
+          { slot: "LEGS", profile: legs, color: "black" } as const,
+          { slot: "WAIST", profile: "skirt", color: "black" } as const,
+        ],
+      },
+    };
+    const live = liveCreatureBladePlan(striker, [striker, guard]);
+    const replay = replayFighterActions([
+      frame({ ...striker, spriteAction: undefined }, guard),
+      frame(striker, guard),
+    ]).get(striker.userId);
+    expect(replay?.downward).toBe(live?.downward);
+    return live;
+  };
+  expect(check("male", "katana", "pants")?.downward).toBe(true);
+  expect(check("male", "katana", "legarmour")).toBeUndefined();
+  expect(check("male", "sword", "pants")).toBeUndefined();
+  expect(check("female", "katana", "pants")).toBeUndefined();
 });
 
 it("reserves downward cuts for a solo stationary guard and a clear weapon path", () => {

@@ -1262,6 +1262,7 @@ export const bindFittedDrape = (
     tails,
     rightFold,
     braceHem,
+    cutPanel,
     strapped,
   }: {
     cloak?: LayerRange;
@@ -1271,6 +1272,7 @@ export const bindFittedDrape = (
     tails?: LayerRange;
     rightFold?: boolean;
     braceHem?: boolean;
+    cutPanel?: LayerRange;
     strapped?: boolean;
   },
 ) => {
@@ -1286,10 +1288,18 @@ export const bindFittedDrape = (
   const stole = cloak && highStole ? bindSkirt(skin, source, cloak, true) : undefined;
   const lower = sash ?? skirt;
   const hem = lower && bindSkirt(skin, source, lower, !!sash);
+  const sweep = cutPanel && bindSkirt(skin, source, cutPanel, false);
   const panels = tails && bindSkirt(skin, source, tails, true, rightFold);
   return {
     dispose: () => geometry.dispose(),
-    sample: (hurt: boolean, floor?: number, gather = 0, phase = 0, jab?: number) => {
+    sample: (
+      hurt: boolean,
+      floor?: number,
+      gather = 0,
+      phase = 0,
+      jab?: number,
+      cut = 0,
+    ) => {
       cape?.(hurt, floor, jab);
       stole?.(floor, 0);
       // The inner sash settles on top of the cloak folds.
@@ -1300,6 +1310,12 @@ export const bindFittedDrape = (
         : 0;
       hem?.(floor !== undefined && sash ? floor + 0.018 : floor, gather, 0, tuck);
       panels?.(floor, 0, MathUtils.smoothstep(phase, 0.095, 0.34));
+      if (sweep) {
+        const press =
+          MathUtils.smoothstep(cut, 0.45, 0.55) *
+          (1 - MathUtils.smoothstep(cut, 0.68, 0.78));
+        sweep(undefined, 0, 0, 0, press);
+      }
     },
   };
 };
@@ -1319,13 +1335,44 @@ const bindSkirt = (
   const point = new Vector3(),
     up = new Vector3(),
     model = new Matrix4();
+  const stride = source.morphAttributes.position?.[0];
   let changed = false;
-  return (floor: number | undefined, gather: number, flare = 0, tuck = 0) => {
-    if (!changed && floor === undefined) return;
+  return (
+    floor: number | undefined,
+    gather: number,
+    flare = 0,
+    tuck = 0,
+    press = 0,
+  ) => {
+    if (!changed && floor === undefined && !press) return;
     let touched = false;
     for (let i = start; i < start + count; i++) {
       if (!layeredSash && rest.getY(i) > 0.54) continue;
       point.fromBufferAttribute(rest, i);
+      // The forward knee spreads the vent. Follow its open shape under the
+      // passing wrist while keeping the boot edge and waistband pinned.
+      if (press && stride && point.y > 0.267 && point.y < 0.43) {
+        const weight = skin.morphTargetInfluences?.[0] ?? 0;
+        const x = point.x + stride.getX(i) * weight;
+        const z = point.z + stride.getZ(i) * weight;
+        if (x > 0) {
+          const fold =
+            press *
+            MathUtils.smoothstep(point.y, 0.267, 0.313) *
+            (1 - MathUtils.smoothstep(point.y, 0.33, 0.39));
+          const thigh =
+            press *
+            MathUtils.smoothstep(point.y, 0.326, 0.37) *
+            (1 - MathUtils.smoothstep(point.y, 0.382, 0.43)) *
+            MathUtils.smoothstep(z, 0.008, 0.05);
+          const knee = 0.34 - point.y;
+          point.x +=
+            fold * (0.44 * (0.07 + 0.26 * knee - x) - 0.05 * z) - thigh * 0.008;
+          point.z -= fold * 0.41 * (z + 0.18 * knee) + thigh * 0.012;
+          point.y += fold * 0.005;
+          touched = true;
+        }
+      }
       if (tuck && point.x < 0 && point.y < 0.48) {
         point.x *= 1 - 0.32 * tuck * MathUtils.smoothstep(0.48 - point.y, 0, 0.115);
         touched = true;

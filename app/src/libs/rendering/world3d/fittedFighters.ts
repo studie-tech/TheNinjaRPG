@@ -561,51 +561,92 @@ const throwingGuard = (
     canUseThrowingGuard(look, guard.spriteAppearance),
   );
 
-/** A stationary summon outside a duel should not replace either player's
- * body. Include it again when it acts or becomes a melee target. */
+/** Summons outside the exchange can move without changing either player's
+ * grip. Keep every actor in the guard check when a summon intervenes. */
 export const liveGuardGroup = (users: readonly ReturnedUserState[]) => {
-  if (users.length !== 3) return users;
-  const pet = users.find((user) => user.isSummon);
-  if (
-    !pet?.isAi ||
-    pet.spriteAction ||
-    pet.leftBattle ||
-    pet.transformation ||
-    pet.risesAgain ||
-    combatFootprintRadius(pet) ||
-    !stillInBattle(pet)
-  )
-    return users;
+  if (users.length <= 2 || !users.some((user) => user.isSummon)) return users;
   const pair = users.filter((user) => !user.isSummon);
   const [a, b] = pair;
-  if (
-    !a ||
-    !b ||
-    a.direction === b.direction ||
-    !pair.some(
-      (player) =>
-        player.userId === pet.controllerId && player.direction === pet.direction,
-    )
-  )
-    return users;
-  if (combatFootprintDistance(a, pet) <= 1 && combatFootprintDistance(b, pet) <= 1)
-    return users;
+  if (pair.length !== 2 || !a || !b || a.direction === b.direction) return users;
   for (const player of pair) {
-    if (
-      !eligiblePlayer(player) ||
-      player.leftBattle ||
-      !stillInBattle(player) ||
-      combatFootprintDistance(player, pet) === 0
-    )
+    if (!eligiblePlayer(player) || player.leftBattle || !stillInBattle(player))
       return users;
     const action = player.spriteAction?.animation;
-    if (!action || action === "idle" || action === "combat" || action === "spellcast")
+    if (
+      !action ||
+      action === "idle" ||
+      action === "combat" ||
+      action === "spellcast" ||
+      action === "walk"
+    )
       continue;
     if (action !== "slash" && action !== "thrust" && action !== "punch") return users;
     const target = meleeTarget(player, users);
     if (!target || target.isSummon) return users;
   }
+  const occupied = new Set<string>();
+  for (const pet of users) {
+    if (!pet.isSummon) continue;
+    const action = pet.spriteAction?.animation;
+    if (
+      !pet.isAi ||
+      (action && action !== "walk" && action !== "idle" && action !== "combat") ||
+      pet.leftBattle ||
+      pet.transformation ||
+      pet.risesAgain ||
+      combatFootprintRadius(pet) ||
+      !stillInBattle(pet) ||
+      !pair.some(
+        (player) =>
+          player.userId === pet.controllerId && player.direction === pet.direction,
+      )
+    )
+      return users;
+    const tile = `${pet.longitude},${pet.latitude}`;
+    if (occupied.has(tile)) return users;
+    occupied.add(tile);
+    const first = combatFootprintDistance(a, pet);
+    const second = combatFootprintDistance(b, pet);
+    if (!first || !second || (first === 1 && second === 1)) return users;
+  }
   return pair;
+};
+
+/** A summon cast can stay on the player through several other turns.
+ * Recover the grip from the last distinct cue in this same duel. */
+export const bladeBeforeCast = (
+  caster: ReturnedUserState,
+  pair: readonly ReturnedUserState[],
+  previous: (steps: number) => readonly ReturnedUserState[] | undefined,
+) => {
+  for (let steps = 1; ; steps++) {
+    const users = previous(steps);
+    if (!users) return;
+    const guards = liveGuardGroup(users);
+    if (
+      guards.length !== 2 ||
+      !pair.every((player) =>
+        guards.some(
+          (actor) =>
+            actor.userId === player.userId &&
+            actor.direction === player.direction &&
+            eligiblePlayer(actor) &&
+            !actor.leftBattle &&
+            stillInBattle(actor) &&
+            (actor.spriteAppearance === player.spriteAppearance ||
+              canonicalJson(actor.spriteAppearance) ===
+                canonicalJson(player.spriteAppearance)),
+        ),
+      )
+    )
+      return;
+    const prior = guards.find((actor) => actor.userId === caster.userId);
+    if (!prior) return;
+    if (prior.spriteAction?.id === caster.spriteAction?.id) continue;
+    const loaded = liveFighterActions(prior, guards);
+    if (loaded?.bladeTargets && loaded.cues.has("spellcast")) return loaded;
+    return;
+  }
 };
 
 /** Any opponent can become the target of the next jab. A friendly summon
@@ -1016,10 +1057,16 @@ const clearsDownwardCut = ({ body, layers }: SpriteAppearance, blade: PrimaryBla
     blade !== "paired-daggers"
   )
     return false;
+  // Only the split waist panel over trousers can press flat against the
+  // leading knee. A rigid leg guard occupies that space.
+  const tuck =
+    body === "male" &&
+    blade === "katana" &&
+    layers.some(({ slot, profile }) => slot === "LEGS" && profile === "pants");
   if (
     layers.some(
-      ({ profile }) =>
-        profile === "skirt" ||
+      ({ profile, slot }) =>
+        (profile === "skirt" && (slot !== "WAIST" || !tuck)) ||
         profile === foxTailSkirt ||
         // The curved tip clears the horns on the male rig when casting.
         (profile === "helmet-horned" && (blade !== "katana" || body !== "male")) ||

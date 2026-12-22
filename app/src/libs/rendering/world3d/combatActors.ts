@@ -76,6 +76,7 @@ import type {
   GuardDistance,
 } from "@/libs/rendering/world3d/fittedCombatMotion";
 import {
+  bladeBeforeCast,
   equippedJabGuard,
   type FighterPlan,
   fittedCreatureCounter,
@@ -97,6 +98,7 @@ import {
   kickLength,
   planKick,
 } from "@/libs/rendering/world3d/fittedLowKick";
+import { createGroundContacts } from "@/libs/rendering/world3d/groundContacts";
 import {
   type GuardSpacing,
   sampleGuardSpacing,
@@ -105,6 +107,7 @@ import { instanceWorldModel } from "@/libs/rendering/world3d/modelInstances";
 import { acquireModelMedia } from "@/libs/rendering/world3d/modelMedia";
 import type { CharacterModelSources } from "@/libs/rendering/world3d/modelProfile";
 import {
+  sectorGroundPoint,
   WORLD_HEX_RADIUS,
   worldGroundHeight,
   worldGroundPoint,
@@ -923,6 +926,8 @@ export const createWorldCombatActors = (options: {
     paths = new PathCalculator(options.grid),
     maxima = createCombatMaxPoolCache(),
     meters = createWorldCombatMeters(),
+    // Render above the translucent tile fills and below the team markers.
+    contacts = createGroundContacts(container, 11),
     summons = createCombatSummons(container, (id) => !!records.get(id)?.visual),
     screenUp = new Vector3(),
     proxyGeometry = new BoxGeometry(0.75, 2, 0.75),
@@ -985,6 +990,7 @@ export const createWorldCombatActors = (options: {
     meleeMeasurements.clear();
     graves?.dispose();
     graveLease?.release();
+    contacts.dispose();
     meters.dispose();
     summons.dispose();
     proxyGeometry.dispose();
@@ -1377,15 +1383,14 @@ export const createWorldCombatActors = (options: {
       fittedFighters = next.completedFighters;
       liveSheaths = undefined;
     }
-    // When scrubbing an incomplete log, the displayed frame can be far
-    // from the destination. Only its recorded predecessor proves a draw.
-    const before =
-      replan &&
-      liveSheaths &&
-      next.recordedPrevious?.id === next.battle.id &&
-      next.recordedPrevious.version + 1 === next.battle.version
-        ? next.recordedPrevious.usersState
-        : undefined;
+    // The displayed frame can be far from the seek destination. Only the
+    // contiguous recorded history proves a draw or the last spent projectile.
+    const recordedUsers = (steps: number) => {
+      const prior = next.recordedPrevious?.(steps);
+      if (prior?.id === next.battle.id && prior.version + steps === next.battle.version)
+        return prior.usersState;
+    };
+    const before = replan && liveSheaths ? recordedUsers(1) : undefined;
     liveSheaths?.left.clear();
     liveSheaths?.right.clear();
     // Spending the last projectile hides it on the existing carrier. Measure
@@ -1526,21 +1531,13 @@ export const createWorldCombatActors = (options: {
               ? liveFighterActions(user, group, fresh ? priorUsers : undefined)
               : (liveKickPlan(user, sources) ?? liveCreatureBladePlan(user, sources))
             : fittedFighters?.get(user.userId);
-        // A summon can be cast with a drawn blade. A seek onto that cast
-        // needs the preceding grip, even if the actor can also cast unarmed.
         if (
-          entering &&
-          fresh &&
+          before &&
           hasLiveGuards &&
           group !== sources &&
-          before?.length === 2 &&
-          user.spriteAction?.animation === "spellcast" &&
-          canonicalJson(prior.spriteAppearance) === canonicalJson(user.spriteAppearance)
-        ) {
-          const loaded = liveFighterActions(prior, before);
-          if (loaded?.bladeTargets && loaded.cues.has("spellcast"))
-            record.fitted = loaded;
-        }
+          user.spriteAction?.animation === "spellcast"
+        )
+          record.fitted = bladeBeforeCast(user, group, recordedUsers) ?? record.fitted;
         // The last projectile is removed in the recorded throw itself.
         // Match the exact remaining kit before reusing its empty carrier.
         if (
@@ -1970,6 +1967,7 @@ export const createWorldCombatActors = (options: {
         } else if (record.visual?.motion)
           void record.visual.motion.prepare("spellcast");
       }
+      contacts.begin(records.size);
       let changedDetail = false;
       for (const record of records.values()) {
         const { user, root, art, visual } = record,
@@ -2848,6 +2846,18 @@ export const createWorldCombatActors = (options: {
               ? 0.95
               : 0.8;
         record.head.copy(root.position).add(art.position);
+        if (motion && root.visible && art.visible && alive) {
+          // A lunge can cross a shoreline before the logical tile changes.
+          // Sample the surface under the model, independent of the attack pitch.
+          const feet = record.head;
+          const ground =
+            walk || art.position.x || art.position.z
+              ? options.grid.pointToHex(sectorGroundPoint(feet, record.tile.width), {
+                  allowOutside: false,
+                })
+              : record.tile;
+          if (ground) contacts.add(feet.x, worldGroundHeight(ground), feet.z, scale);
+        }
         // The far shoulder projects above the crown when looking down on a bulky
         // fighter. A foot-anchored portrait always faces the camera instead.
         const projectedHeight = visual?.fallback
@@ -2866,6 +2876,7 @@ export const createWorldCombatActors = (options: {
           record.arrival = undefined;
         if (cue && record.timing && !acting) finishStrike(record);
       }
+      contacts.finish();
       const key = JSON.stringify(
         fallen.map((record) => [record.user.userId, ...record.root.position.toArray()]),
       );

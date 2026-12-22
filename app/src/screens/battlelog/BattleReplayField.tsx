@@ -42,7 +42,7 @@ export default function BattleReplayField({
 }: {
   battle: ReturnedBattle;
   completedFrames?: readonly ReturnedBattle[];
-  recordedPrevious?: ReturnedBattle;
+  recordedPrevious?: CombatSceneSnapshot["recordedPrevious"];
   entries?: readonly Pick<BattleAction, "replay">[];
   animate: boolean;
   seek: number;
