@@ -6537,31 +6537,38 @@ it.each(["sword", "katana", "paired-daggers"])(
 );
 
 it.each([
-  ["club", "titanboa", 82],
-  ["flail", "titanboa", 83],
-  ["axe", "sandstalker", 80],
-] as const)("rolls the %s into a low strike against %s", (blade, profile, tick) => {
-  const avatar = lowGuards.find(([name]) => name === profile)?.[1];
-  if (!avatar) throw new Error("Missing low guard");
-  const target = { ...rockGolem(), avatar };
-  const user = bladeDuel().wield(blade);
-  const striker = {
-    ...user,
-    spriteAppearance: { ...user.spriteAppearance!, body: "male" as const },
-  };
-  const live = liveCreatureBladePlan(striker, [striker, target]);
-  const replay = replayFighterActions([
-    frame({ ...striker, spriteAction: undefined }, target),
-    frame(striker, target),
-  ]).get(striker.userId);
-  expect(replay?.bladeTargets).toEqual(live?.bladeTargets);
-  expect(live?.bladeTargets?.get(target.userId)).toMatchObject({
-    downward: true,
-    lowGrip: true,
-    frame: tick,
-    ...(blade === "club" ? { approachPower: 4.2 } : {}),
-  });
-});
+  ["club", "titanboa", 82, "male"],
+  ["flail", "titanboa", 83, "male"],
+  ["axe", "sandstalker", 80, "male"],
+  ["dagger", "isonade", 79, "female"],
+  ["dagger", "isonade", 80, "male"],
+  ["dagger", "sandstalker", 81, "female"],
+  ["dagger", "sandstalker", 83, "male"],
+] as const)(
+  "rolls the %s into a low strike against %s on frame %i with the %s rig",
+  (blade, profile, tick, body) => {
+    const avatar = lowGuards.find(([name]) => name === profile)?.[1];
+    if (!avatar) throw new Error("Missing low guard");
+    const target = { ...rockGolem(), avatar };
+    const user = bladeDuel().wield(blade);
+    const striker = {
+      ...user,
+      spriteAppearance: { ...user.spriteAppearance!, body },
+    };
+    const live = liveCreatureBladePlan(striker, [striker, target]);
+    const replay = replayFighterActions([
+      frame({ ...striker, spriteAction: undefined }, target),
+      frame(striker, target),
+    ]).get(striker.userId);
+    expect(replay?.bladeTargets).toEqual(live?.bladeTargets);
+    expect(live?.bladeTargets?.get(target.userId)).toMatchObject({
+      downward: true,
+      lowGrip: true,
+      frame: tick,
+      ...(blade === "club" ? { approachPower: 4.2 } : {}),
+    });
+  },
+);
 
 it("takes the measured bow return around a mirror while keeping the other guard clear", () => {
   const target = titanboa();
