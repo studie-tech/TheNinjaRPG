@@ -1515,6 +1515,46 @@ export const encounterCut = (
   // Closing later clears the stowed gear during the sweep without moving
   // the contact frame. A drawn blade needs its own approach and recovery.
   const outsideJab = !isDuel && !isNpcAttacker && grip && outsideGrips?.includes(grip);
+  if (outsideJab && (grip === "trident" || grip === "club" || grip === "flail")) {
+    const wears = (name: string) =>
+      guard.layers.some(({ profile }) => profile === name);
+    // Keep the fork below the crest and clear of the beard on recovery.
+    if (grip === "trident") {
+      if (wears("daybreak-crown"))
+        return {
+          lean: 0.27,
+          distance: 1.54,
+          lateral: -0.02,
+          approachPower: 7,
+          recoveryPower: 6,
+        };
+      if (wears("headwear-1a68ad54cb"))
+        return { distance: 1.19, lateral: 0.08, approachPower: 4, recoveryPower: 4 };
+      if (wears("beard-full"))
+        return { distance: 1.1, lateral: 0.1, approachPower: 4, recoveryPower: 4 };
+    }
+    if (grip === "club") {
+      if (wears("cooper-regalia"))
+        return { distance: 1.03, lateral: 0.12, approachPower: 4, recoveryPower: 2.4 };
+      if (wears("crystal-guardian-armor"))
+        return { distance: 1.05, lateral: 0.02, approachPower: 5, recoveryPower: 4 };
+      if (wears("ragged-wrap-tunic"))
+        return { distance: 1.06, lateral: 0.06, approachPower: 4, recoveryPower: 4 };
+      if (wears("daybreak-crown"))
+        return { distance: 0.83, lateral: 0.26, approachPower: 4, recoveryPower: 4 };
+    }
+    if (
+      grip === "flail" &&
+      attacker.body === "male" &&
+      (wears("thatch-hat") || wears("tunic-26461ceca3"))
+    )
+      return { distance: 0.93, lateral: 0.24, approachPower: 5, recoveryPower: 4 };
+    if (grip === "flail" && attacker.body === "female")
+      return wears("cooper-regalia")
+        ? { distance: 0.95, lateral: 0.15, approachPower: 6, recoveryPower: 6 }
+        : { approachPower: 6, recoveryPower: 2.4 };
+    return { approachPower: 4, recoveryPower: 2.4 };
+  }
   if (!isDuel && !outsideJab) {
     if (!isNpcAttacker || guard.npcOutfit) return;
     const shoulder = shoulderCut(grip, attacker, guard);

@@ -343,14 +343,6 @@ const restrictedJabCuts = new Map<
   ],
 ]);
 
-// These guards turn a cuff or a pauldron into a straight cut. Only take
-// the wider step when the battle captured the complete uniform.
-const outsideJabCuts = (signature: string): readonly PrimaryBlade[] | undefined =>
-  signature === raisedShoulder ? ["dagger"] : restrictedJabCuts.get(signature)?.outside;
-
-export const outsideJabGrips = (guard: SpriteAppearance) =>
-  guard.npcOutfit ? outsideJabCuts(wornUniform(guard)) : undefined;
-
 // These broad frames and cuffs need a clear return path past a drawn weapon.
 const freeHandUniforms = new Set([
   ...restrictedJabCuts.keys(),
@@ -377,16 +369,31 @@ const freeHandUniforms = new Set([
   "female|body:body|head:head-soft|hair:hair-low-knot|legs:loose-field-trousers|feet:boots|CHEST:long-sleeved-field-wrap|HEAD:kerchief|BELT:field-sash-pouch",
 ]);
 
+const academyGuard =
+  "female|body:body|head:head-soft|hair:hair-long|legs:panelled-field-trousers|feet:boots|CHEST:sleeved-segmented-cuirass|FACE:mask|HAND:gloves|FOREARMS:armarmour|ITEM_1:field-shoulder-guards";
 // These opponents keep their jab stance during a player's cut and their reply.
 const jabUniforms = new Set([
   ...freeHandUniforms,
   "male|body:body|head:head-hard|legs:panelled-field-trousers|feet:footarmour|HAND:gloves|FACE:smooth-face-mask|HEAD:headband-tied|CHEST:plate|ITEM_1:long-field-scarf",
-  "female|body:body|head:head-soft|hair:hair-long|legs:panelled-field-trousers|feet:boots|CHEST:sleeved-segmented-cuirass|FACE:mask|HAND:gloves|FOREARMS:armarmour|ITEM_1:field-shoulder-guards",
+  academyGuard,
 
   "female|body:body|head:head-soft|legs:loose-field-trousers|feet:boots|hair:hair-bob|CHEST:long-sleeved-field-coat|NECK:neck-wrap|BELT:belt-double|HANDS:fingerless-gloves",
   "male|body:body|head:head-hard|hair:hair-short|legs:loose-field-trousers|feet:boots|CHEST:long-sleeved-field-coat|HEAD:headband-tied|FACE:mask|SCARF:long-field-scarf|ARMS:armarmour|HAND:fingerless-gloves|SASH:ragged-guard-sash|BACK:industrial-tank-pack|HAND_1:inspection-canister|HAND_2:ampoule-toolcase*",
   "female|body:body|head:head-soft|legs:loose-training-trousers|feet:boots|hair:hair-wavy|CHEST:robe|BACK:plain-travel-cloak|BELT:sash",
 ]);
+
+// A wide backswing needs a clear path around the returning arm. Keep
+// these steps tied to the exact uniform used for the guard.
+const outsideJabCuts = new Map<string, readonly PrimaryBlade[]>();
+for (const signature of [...jabUniforms, ...longReachUniforms]) {
+  const grips: PrimaryBlade[] = ["club", "flail", "trident"];
+  if (signature === raisedShoulder) grips.push("dagger");
+  grips.push(...(restrictedJabCuts.get(signature)?.outside ?? []));
+  outsideJabCuts.set(signature, grips);
+}
+
+export const outsideJabGrips = (guard: SpriteAppearance) =>
+  guard.npcOutfit ? outsideJabCuts.get(wornUniform(guard)) : undefined;
 
 const fitsFieldUniform = (
   signature: string,
@@ -394,7 +401,12 @@ const fitsFieldUniform = (
   captured = false,
 ) => {
   if (fieldUniforms.has(signature)) return true;
-  if (captured && blade && outsideJabCuts(signature)?.includes(blade)) return true;
+  if (
+    (captured || signature === academyGuard) &&
+    blade &&
+    outsideJabCuts.get(signature)?.includes(blade)
+  )
+    return true;
   if (longReachUniforms.has(signature))
     return (
       !blade ||
