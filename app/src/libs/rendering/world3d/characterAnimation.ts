@@ -199,14 +199,11 @@ export const composeCharacterOutfitMotion = (
 
 // The open fan extends past the wrist as the off hand rises beside the temple.
 const fanGuard = { left: new Vector3(0, 5, 0) };
-const fanGuards = new WeakMap<AnimationClip, AnimationClip>();
 
 // Flex at the elbow to keep the near shield rim off the upper sleeve on impact.
 const shieldRecoil = { right: new Vector3(10, 0, 0) };
-const shieldRecoils = new WeakMap<AnimationClip, AnimationClip>();
 
 // Pivot the long shaft around the grip so it passes in front of the robe.
-const staffElbowClips = new WeakMap<AnimationClip, AnimationClip>();
 const staffElbows = {
   idle: { right: new Vector3(20, 0, -16) },
   walk: { right: new Vector3(0, 10, -16) },
@@ -223,28 +220,18 @@ const cloakedPaperFanTurn = {
   walk: { leftHand: new Vector3(50, 0, 15) },
   hurt: { leftHand: new Vector3(40, 10, 5) },
 };
-const cloakedPaperFanClips = new WeakMap<AnimationClip, AnimationClip>();
-const paperFanClips = new WeakMap<AnimationClip, AnimationClip>();
 const sicklePunch = { right: new Vector3(0, 0, 12) };
 const sickleStride = { rightHand: new Vector3(0, -3, 0) };
 const cuffRelease = { leftHand: new Vector3(3, 0, 0) };
 const broadswordRelease = { rightHand: new Vector3(0, 0, -7) };
-const sickleClips = new WeakMap<AnimationClip, AnimationClip>();
-const cuffReleaseClips = new WeakMap<AnimationClip, AnimationClip>();
-const broadswordReleaseClips = new WeakMap<AnimationClip, AnimationClip>();
 const knifeStride = { rightHand: new Vector3(-7, 0, 0) };
-const knifeStrides = new WeakMap<AnimationClip, AnimationClip>();
 const lanternTurn = { leftHand: new Vector3(-15, 0, 0) };
-const lanternClips = new WeakMap<AnimationClip, AnimationClip>();
 const restingDaggers = {
   leftHand: new Vector3(15, -20, -25),
   rightHand: new Vector3(-47, 20, 30),
 };
-const restingDaggerClips = new WeakMap<AnimationClip, AnimationClip>();
 const leftDaggerTurn = { leftHand: new Vector3(0, -30, 30) };
-const leftDaggerClips = new WeakMap<AnimationClip, AnimationClip>();
 const rightDaggerTurn = { rightHand: new Vector3(-15, 0, -15) };
-const rightDaggerClips = new WeakMap<AnimationClip, AnimationClip>();
 
 // Separate paired tools as the guard closes in front of the chest.
 const splitGuard = {
@@ -259,9 +246,6 @@ const offHandAxeTurns = new Map([
   ["spellcast", { leftHand: new Vector3(0, 10, 15) }],
   ["die", { leftHand: new Vector3(0, 0, 35) }],
 ]);
-const offHandAxeClips = new WeakMap<AnimationClip, AnimationClip>();
-const axeGuards = new WeakMap<AnimationClip, AnimationClip>();
-const splitGuards = new WeakMap<AnimationClip, AnimationClip>();
 const staffGuard = { right: new Vector3(0, 15, -15) };
 const staffCarryTurn = { right: new Vector3(0, 0, -10) };
 const staffRecovery = {
@@ -269,7 +253,6 @@ const staffRecovery = {
   rightHand: new Vector3(-10, 20, -20),
 };
 const staffPunch = { rightHand: new Vector3(21, 0, 0) };
-const staffGuards = new WeakMap<AnimationClip, AnimationClip>();
 const caseGuard = {
   right: new Vector3(0, -15, 0),
   rightHand: new Vector3(-10, -10, 28),
@@ -280,9 +263,6 @@ const caseDrop = { leftHand: new Vector3(0, 0, 20) };
 const shieldLift = { rightHand: new Vector3(0, 0, 30) };
 const shieldRim = { leftHand: new Vector3(0, 0, -10) };
 const roundRim = { leftHand: new Vector3(0, 0, -25) };
-const rimClips = new WeakMap<AnimationClip, AnimationClip>();
-const roundRimClips = new WeakMap<AnimationClip, AnimationClip>();
-const caseGuards = new WeakMap<AnimationClip, AnimationClip>();
 
 const fitArmMotion = (clip: AnimationClip, sources: OutfitMotionSources) => {
   let arms = fitWeaponMotion(clip, sources);
@@ -333,7 +313,7 @@ const fitArmMotion = (clip: AnimationClip, sources: OutfitMotionSources) => {
     (sources.leftCarry === "sickle" && clip.name === "thrust")
   ) {
     const turn = offHandAxeTurns.get(clip.name);
-    if (turn) arms = turnForearms(arms, turn, offHandAxeClips);
+    if (turn) arms = turnForearms(arms, turn);
   }
   // Roll the rim away from the torso before release. Leave the striking arm free.
   if (
@@ -341,15 +321,15 @@ const fitArmMotion = (clip: AnimationClip, sources: OutfitMotionSources) => {
     (clip.name === "spellcast" || clip.name === "die")
   ) {
     if (clip.name === "spellcast") arms = turnUpperArms(arms, "rightShort");
-    arms = turnForearms(arms, shieldLift, shieldTurns);
+    arms = turnForearms(arms, shieldLift);
   }
   if (sources.leftCarry === "roundshield" && clip.name === "thrust")
-    arms = turnForearms(arms, roundRim, roundRimClips);
+    arms = turnForearms(arms, roundRim);
   if (sources.leftCarry === "cloakedShield" && clip.name === "thrust")
-    arms = turnForearms(arms, shieldRim, rimClips);
+    arms = turnForearms(arms, shieldRim);
   if (sources.leftCarry === "roundshield" && clip.name === "die") {
     arms = turnUpperArms(arms, "rimRelease");
-    arms = turnForearms(arms, shieldRim, rimClips);
+    arms = turnForearms(arms, shieldRim);
   }
   const blade = sources.rightCarry === "blade" || sources.rightCarry === "cloakedBlade";
   const longStaff = sources.rightCarry === "longStaff";
@@ -403,31 +383,31 @@ const fitArmMotion = (clip: AnimationClip, sources: OutfitMotionSources) => {
   // Let the point clear the tabard on recovery without redirecting the strike.
   if (longStaff || polearm) {
     if (clip.name === "thrust") arms = turnUpperArms(arms, "shaftRecovery");
-    if (clip.name === "shoot") arms = turnForearms(arms, shaftDraw, shaftDraws);
+    if (clip.name === "shoot") arms = turnForearms(arms, shaftDraw);
   } else if (sources.rightCarry === "spear") {
     if (clip.name === "thrust") arms = turnUpperArms(arms, "poleRecovery");
     if (clip.name === "slash") arms = turnUpperArms(arms, "rightClearance");
-    if (clip.name === "shoot") arms = turnForearms(arms, poleDraw, poleDraws);
+    if (clip.name === "shoot") arms = turnForearms(arms, poleDraw);
   }
   if (sources.rightCarry === "staff" && clip.name === "shoot")
-    arms = turnForearms(arms, staffRecovery, staffGuards);
+    arms = turnForearms(arms, staffRecovery);
   // With the off hand free, sweep the shaft outside the hair during the lift.
   if (sources.rightCarry === "staff" && !sources.leftCarry) {
-    if (clip.name === "punch") arms = turnForearms(arms, staffPunch, staffGuards);
-    if (clip.name === "block") arms = turnForearms(arms, staffGuard, staffGuards);
+    if (clip.name === "punch") arms = turnForearms(arms, staffPunch);
+    if (clip.name === "block") arms = turnForearms(arms, staffGuard);
     if (clip.name === "walk" || clip.name === "hurt" || clip.name === "die")
-      arms = turnForearms(arms, staffCarryTurn, staffGuards);
+      arms = turnForearms(arms, staffCarryTurn);
   }
   if (sources.leftCarry === "crucible" && sources.rightCarry === "staff") {
     if (clip.name === "block") arms = turnUpperArms(arms, "crucibleGuard");
-    if (clip.name === "punch") arms = turnForearms(arms, staffPunch, staffGuards);
+    if (clip.name === "punch") arms = turnForearms(arms, staffPunch);
   }
   if (sources.leftCarry === "case" && sources.rightCarry === "short") {
-    if (clip.name === "block") arms = turnForearms(arms, caseGuard, caseGuards);
-    if (clip.name === "spellcast") arms = turnForearms(arms, caseCast, caseGuards);
+    if (clip.name === "block") arms = turnForearms(arms, caseGuard);
+    if (clip.name === "spellcast") arms = turnForearms(arms, caseCast);
     if (clip.name === "shoot") {
       arms = turnUpperArms(arms, "raisedGrip");
-      arms = turnForearms(arms, caseDraw, caseGuards);
+      arms = turnForearms(arms, caseDraw);
     }
   }
   // Guide the off-hand blade outside the ponytail during the windup.
@@ -441,14 +421,14 @@ const fitArmMotion = (clip: AnimationClip, sources: OutfitMotionSources) => {
     arms = turnUpperArms(arms, "lanternGuard");
   // Lead with the elbow past headwear, but keep the wrist near the hip on a stride.
   if (sources.rightCarry === "sickle") {
-    if (clip.name === "punch") arms = turnForearms(arms, sicklePunch, sickleClips);
-    if (clip.name === "walk") arms = turnForearms(arms, sickleStride, sickleClips);
+    if (clip.name === "punch") arms = turnForearms(arms, sicklePunch);
+    if (clip.name === "walk") arms = turnForearms(arms, sickleStride);
   }
   if (sources.rightCarry === "dagger" && clip.name === "walk")
-    arms = turnForearms(arms, knifeStride, knifeStrides);
+    arms = turnForearms(arms, knifeStride);
   // Turn the lower limb of the bow past the knee before the hand opens.
   if (clip.name === "die" && sources.rightCarry === "bow")
-    arms = turnForearms(arms, bowDrop, bowDrops);
+    arms = turnForearms(arms, bowDrop);
   // Rigid plate needs a separate elbow path as the trailing sword returns.
   if (sources.plateArmor) arms = fitPlateArms(arms, sources);
   else if (
@@ -458,11 +438,10 @@ const fitArmMotion = (clip: AnimationClip, sources: OutfitMotionSources) => {
   )
     arms = turnUpperArms(arms, "swordRecovery");
   else if (clip.name === "hurt" && sources.leftCarry === "blade")
-    arms = turnForearms(arms, edgeClearance, edgeClearances);
+    arms = turnForearms(arms, edgeClearance);
   if (sources.rightCarry === "axe" && clip.name === "block") {
-    if (sources.leftCarry === "cleaver")
-      arms = turnForearms(arms, splitGuard, splitGuards);
-    if (offHandAxe) arms = turnForearms(arms, axeGuard, axeGuards);
+    if (sources.leftCarry === "cleaver") arms = turnForearms(arms, splitGuard);
+    if (offHandAxe) arms = turnForearms(arms, axeGuard);
   }
   if (
     sources.leftCarry === "lantern" &&
@@ -471,18 +450,18 @@ const fitArmMotion = (clip: AnimationClip, sources: OutfitMotionSources) => {
     arms = turnUpperArms(arms, "leftLoad");
   if (sources.leftCarry === "roundshield") arms = fitRoundShieldMotion(arms);
   if (sources.leftCarry === "fan" && (clip.name === "punch" || clip.name === "throw"))
-    return turnForearms(arms, fanGuard, fanGuards);
+    return turnForearms(arms, fanGuard);
   if (clip.name === "die") {
     if (
       sources.leftCarry === "cleaver" ||
       (sources.leftCarry === "dagger" && sources.rightCarry === "dagger")
     )
-      arms = turnForearms(arms, cuffRelease, cuffReleaseClips);
+      arms = turnForearms(arms, cuffRelease);
     if (sources.rightCarry === "broadsword")
-      arms = turnForearms(arms, broadswordRelease, broadswordReleaseClips);
+      arms = turnForearms(arms, broadswordRelease);
     if (pairedDaggers) arms = turnUpperArms(arms, "daggerRelease");
     if (sources.leftCarry === "case") {
-      arms = turnForearms(arms, caseDrop, caseGuards);
+      arms = turnForearms(arms, caseDrop);
       arms = turnUpperArms(arms, "caseRelease");
     }
     if (sources.leftCarry === "lantern") return turnUpperArms(arms, "lanternRelease");
@@ -506,27 +485,26 @@ const fitArmMotion = (clip: AnimationClip, sources: OutfitMotionSources) => {
       longStaff ||
       sources.rightCarry === "staff")
   )
-    arms = turnForearms(arms, poleSweep, poleSweeps);
+    arms = turnForearms(arms, poleSweep);
   const shaft = sources.leftCarry === "polearm" || sources.leftCarry === "spear";
   const hooked = sources.leftCarry === "sickle" || sources.leftCarry === "flail";
-  if (clip.name === "block" && (shaft || hooked))
-    arms = turnForearms(arms, poleGuard, poleGuards);
+  if (clip.name === "block" && (shaft || hooked)) arms = turnForearms(arms, poleGuard);
   if (clip.name === "die") {
     // Lift the butt of a long shaft clear of the thigh before the hand opens.
     if (shaft) {
       arms = turnUpperArms(arms, "shaftRelease");
-      arms = turnForearms(arms, poleDrop, poleDrops);
+      arms = turnForearms(arms, poleDrop);
     } else if (hooked || sources.leftCarry === "fan" || sources.leftCarry === "saber")
-      arms = turnForearms(arms, wideDrop, wideDrops);
+      arms = turnForearms(arms, wideDrop);
   }
   if (sources.shieldArm === -1 && sources.rightCarry === "shield") {
-    if (clip.name === "punch") arms = turnForearms(arms, shieldPunch, shieldTurns);
+    if (clip.name === "punch") arms = turnForearms(arms, shieldPunch);
     if (clip.name === "hurt" || clip.name === "crossbow")
-      arms = turnForearms(arms, shieldReach, shieldTurns);
+      arms = turnForearms(arms, shieldReach);
   }
   if (sources.shieldArm === 1 && sources.leftCarry === "cloakedShield") {
     const turn = cloakedGuard.get(clip.name);
-    if (turn) arms = turnForearms(arms, turn, cloakTurns);
+    if (turn) arms = turnForearms(arms, turn);
   }
   // Keep the carried bow outside the trailing hem as the striking arm crosses the body.
   if (sources.leftCarry === "bow") {
@@ -538,31 +516,30 @@ const fitArmMotion = (clip: AnimationClip, sources: OutfitMotionSources) => {
     if (clip.name === "thrust") arms = turnUpperArms(arms, "poleRecovery");
   }
   if (sources.leftCarry === "whip" && clip.name === "thrust")
-    arms = turnForearms(arms, whipThrust, whipThrusts);
+    arms = turnForearms(arms, whipThrust);
   if (sources.rightCarry === "whip" && (clip.name === "punch" || clip.name === "shoot"))
-    arms = turnForearms(arms, whipLift, whipLifts);
+    arms = turnForearms(arms, whipLift);
   const leftTurn = sources.leftCarry === "bow" && leftBow.get(clip.name);
   const rightTurn = sources.rightCarry === "bow" && rightBow.get(clip.name);
-  if (leftTurn) arms = turnForearms(arms, leftTurn, leftBows);
-  if (rightTurn) arms = turnForearms(arms, rightTurn, rightBows);
+  if (leftTurn) arms = turnForearms(arms, leftTurn);
+  if (rightTurn) arms = turnForearms(arms, rightTurn);
   if (clip.name === "idle" || clip.name === "walk" || clip.name === "hurt") {
     if (sources.rightCarry === "longStaff")
-      arms = turnForearms(arms, staffElbows[clip.name], staffElbowClips);
+      arms = turnForearms(arms, staffElbows[clip.name]);
     if (sources.rightCarry === "shield" && clip.name === "hurt")
-      arms = turnForearms(arms, shieldRecoil, shieldRecoils);
+      arms = turnForearms(arms, shieldRecoil);
     if (sources.leftCarry === "cloakedPaperFan")
-      arms = turnForearms(arms, cloakedPaperFanTurn[clip.name], cloakedPaperFanClips);
+      arms = turnForearms(arms, cloakedPaperFanTurn[clip.name]);
     if (sources.leftCarry === "paperFan")
-      arms = turnForearms(arms, paperFanTurn[clip.name], paperFanClips);
-    if (sources.leftCarry === "lantern")
-      arms = turnForearms(arms, lanternTurn, lanternClips);
+      arms = turnForearms(arms, paperFanTurn[clip.name]);
+    if (sources.leftCarry === "lantern") arms = turnForearms(arms, lanternTurn);
     if (clip.name === "idle" && pairedDaggers) {
-      arms = turnForearms(arms, restingDaggers, restingDaggerClips);
+      arms = turnForearms(arms, restingDaggers);
     } else {
       if (sources.leftCarry === "cloakedDagger" && clip.name !== "idle")
-        arms = turnForearms(arms, leftDaggerTurn, leftDaggerClips);
+        arms = turnForearms(arms, leftDaggerTurn);
       if (sources.rightCarry === "cloakedDagger")
-        arms = turnForearms(arms, rightDaggerTurn, rightDaggerClips);
+        arms = turnForearms(arms, rightDaggerTurn);
     }
     const left = sources.leftCarry && leftCarryFits[sources.leftCarry]?.[clip.name];
     const right = sources.rightCarry && rightCarryFits[sources.rightCarry]?.[clip.name];
@@ -575,19 +552,12 @@ const fitArmMotion = (clip: AnimationClip, sources: OutfitMotionSources) => {
 };
 
 const wristPitch = { rightHand: new Vector3(20, 0, 0) };
-const wristPitches = new WeakMap<AnimationClip, AnimationClip>();
 const plateStarDrop = { ...wristPitch, right: new Vector3(0, -10, 0) };
-const plateStarDrops = new WeakMap<AnimationClip, AnimationClip>();
 const plateAxeCast = { leftHand: new Vector3(-7, 8, -8) };
-const plateAxeCasts = new WeakMap<AnimationClip, AnimationClip>();
 const bowDrop = { rightHand: new Vector3(0, 5, 0) };
-const bowDrops = new WeakMap<AnimationClip, AnimationClip>();
 const plateClearance = { left: new Vector3(0, 10, 0) };
-const plateClearances = new WeakMap<AnimationClip, AnimationClip>();
 const plateRelease = { left: new Vector3(0, 15, 0) };
-const plateReleases = new WeakMap<AnimationClip, AnimationClip>();
 const edgeClearance = { leftHand: new Vector3(0, 0, 15) };
-const edgeClearances = new WeakMap<AnimationClip, AnimationClip>();
 
 // Rigid cuffs and hip plates leave less room for the wrist and the off-hand tip.
 // Apply each side independently so paired weapons retain both adjustments.
@@ -598,17 +568,17 @@ const fitPlateArms = (
   const sword = leftCarry === "blade" || leftCarry === "cloakedBlade";
   let arms = clip;
   if (clip.name === "die" && rightCarry === "shuriken")
-    arms = turnForearms(arms, plateStarDrop, plateStarDrops);
+    arms = turnForearms(arms, plateStarDrop);
   else if (
     (rightCarry === "shuriken" &&
       (clip.name === "shoot" || clip.name === "crossbow")) ||
     (rightCarry === "axe" && sword && clip.name === "block")
   )
-    arms = turnForearms(arms, wristPitch, wristPitches);
+    arms = turnForearms(arms, wristPitch);
   if (clip.name === "punch" && leftCarry === "spear" && rightCarry === "bow")
     return turnUpperArms(arms, "bowPunch");
   if (clip.name === "spellcast" && leftCarry === "axe")
-    return turnForearms(arms, plateAxeCast, plateAxeCasts);
+    return turnForearms(arms, plateAxeCast);
   if (
     (clip.name === "slash" && sword) ||
     (clip.name === "hurt" &&
@@ -617,7 +587,7 @@ const fitPlateArms = (
     (clip.name === "thrust" && leftCarry === "spear" && rightCarry === "bow") ||
     (clip.name === "die" && leftCarry === "whip")
   )
-    return turnForearms(arms, plateClearance, plateClearances);
+    return turnForearms(arms, plateClearance);
   if (
     clip.name === "die" &&
     (leftCarry === "katana" ||
@@ -625,12 +595,12 @@ const fitPlateArms = (
       leftCarry === "dagger" ||
       leftCarry === "cloakedDagger")
   )
-    return turnForearms(arms, plateRelease, plateReleases);
+    return turnForearms(arms, plateRelease);
   if (
     (clip.name === "hurt" && (sword || leftCarry === "axe")) ||
     (clip.name === "die" && sword)
   )
-    return turnForearms(arms, edgeClearance, edgeClearances);
+    return turnForearms(arms, edgeClearance);
   return arms;
 };
 
@@ -658,30 +628,22 @@ const fitWeaponMotion = (clip: AnimationClip, sources: OutfitMotionSources) => {
   )
     return arms;
   if (sources.releaseLeft && clip.name === "die")
-    return turnForearms(arms, releaseTurns, releaseClips);
+    return turnForearms(arms, releaseTurns);
   return clearRaisedWeapon(arms, sources.armClearance, sources.raisedGrip);
 };
 
 // Keep the shaft outside the legs during a backswing and lower its tip
 // away from the head as the drawing hand returns from a shot.
 const shaftDraw = { rightHand: new Vector3(-21, 36, -35) };
-const shaftDraws = new WeakMap<AnimationClip, AnimationClip>();
 const poleDraw = { rightHand: new Vector3(-20, 21, -21) };
-const poleDraws = new WeakMap<AnimationClip, AnimationClip>();
 const poleSweep = { rightHand: new Vector3(-15, 15, -15) };
 const poleGuard = { leftHand: new Vector3(0, -15, 15) };
-const poleSweeps = new WeakMap<AnimationClip, AnimationClip>();
 const poleDrop = { left: new Vector3(0, 30, 0), leftHand: new Vector3(0, -25, 15) };
 const wideDrop = { left: new Vector3(0, 40, 0), leftHand: new Vector3(0, 0, 15) };
-const poleDrops = new WeakMap<AnimationClip, AnimationClip>();
-const wideDrops = new WeakMap<AnimationClip, AnimationClip>();
-const poleGuards = new WeakMap<AnimationClip, AnimationClip>();
 
 // Angle an armored grip away from the opposite weapon and the shin.
-const shieldTurns = new WeakMap<AnimationClip, AnimationClip>();
 const shieldReach = { rightHand: new Vector3(0, 15, 0) };
 const shieldPunch = { rightHand: new Vector3(-15, 15, 0) };
-const cloakTurns = new WeakMap<AnimationClip, AnimationClip>();
 const cloakedGuard = new Map([
   ["punch", { leftHand: new Vector3(0, 15, 15) }],
   ["spellcast", { leftHand: new Vector3(0, 0, -18) }],
@@ -691,12 +653,8 @@ const cloakedGuard = new Map([
 // A small wrist turn keeps the lash clear of pendants and headwear.
 const whipThrust = { leftHand: new Vector3(0, -5, 0) };
 const whipLift = { rightHand: new Vector3(0, -5, 0) };
-const whipThrusts = new WeakMap<AnimationClip, AnimationClip>();
-const whipLifts = new WeakMap<AnimationClip, AnimationClip>();
 
 // Rotate the bow string away from the thigh while keeping the grip in the palm.
-const leftBows = new WeakMap<AnimationClip, AnimationClip>();
-const rightBows = new WeakMap<AnimationClip, AnimationClip>();
 const leftBow = new Map<string, { left?: Vector3; leftHand?: Vector3 }>([
   ["idle", { left: new Vector3(0, 15, 30) }],
   ["walk", { left: new Vector3(-15, -15, 30) }],
@@ -949,19 +907,15 @@ const thrustWindup = new Quaternion().setFromAxisAngle(
 // Set the hand direction before the drop samples its velocity. The elbow
 // settles back into the authored landing once the weapon is free.
 const releaseTurns = { left: new Vector3(-12, 44, 0), right: new Vector3(0, -20, 0) };
-const releaseClips = new WeakMap<AnimationClip, AnimationClip>();
-
-const raisedWeaponClips = new WeakMap<AnimationClip, AnimationClip>();
 
 const starWrist = new Vector3(5, -10, 0);
-const starThrows = new WeakMap<AnimationClip, AnimationClip>();
+const starTurn = { ...raisedWeaponTurns.get("throw"), rightHand: starWrist };
 
 // Independent weapons need room between the blades when the hands converge.
 const pairedWeaponTurns = new Map<string, { left: Vector3; right?: Vector3 }>([
   ["crossbow", { left: new Vector3(30, 40, 7), right: crossbowRight }],
   ["slash", { left: new Vector3(40, 0, 0) }],
 ]);
-const pairedClips = new WeakMap<AnimationClip, AnimationClip>();
 
 // A curved blade or fan sweeps inwards above the wrist. The longer staff
 // needs a smaller turn on the draw and more space behind the shoulder.
@@ -969,43 +923,47 @@ const lanternBlock = { left: new Vector3(20, 20, 0), right: new Vector3(45, -15,
 const wideDraw = { right: new Vector3(25, -32, 49) };
 const staffDraw = { right: new Vector3(26, -24, 38) };
 const staffThrow = { left: new Vector3(0, 0, -45), right: new Vector3(0, 0, 45) };
-const wideDraws = new WeakMap<AnimationClip, AnimationClip>();
-const staffClips = new WeakMap<AnimationClip, AnimationClip>();
 
 const clearRaisedWeapon = (
   clip: AnimationClip,
   clearance: NonNullable<OutfitMotionSources["armClearance"]>,
   grip: OutfitMotionSources["raisedGrip"],
 ) => {
-  if (grip === "staff" && clip.name === "throw")
-    return turnForearms(clip, staffThrow, staffClips);
+  if (grip === "staff" && clip.name === "throw") return turnForearms(clip, staffThrow);
   if (grip === "lantern" && clip.name === "block")
-    return turnForearms(clip, lanternBlock, pairedClips);
+    return turnForearms(clip, lanternBlock);
   if ((grip === "staff" || grip === "wide") && clip.name === "shoot")
     return grip === "staff"
-      ? turnForearms(clip, staffDraw, staffClips)
-      : turnForearms(clip, wideDraw, wideDraws);
+      ? turnForearms(clip, staffDraw)
+      : turnForearms(clip, wideDraw);
   const paired = clearance === "paired" ? pairedWeaponTurns.get(clip.name) : undefined;
-  if (paired) return turnForearms(clip, paired, pairedClips);
+  if (paired) return turnForearms(clip, paired);
   const turns = raisedWeaponTurns.get(clip.name);
   if (!turns) return clip;
-  const throwingStar = clearance === "throw" && clip.name === "throw";
   return turnForearms(
     clip,
-    throwingStar ? { ...turns, rightHand: starWrist } : turns,
-    throwingStar ? starThrows : raisedWeaponClips,
-    throwingStar,
+    clearance === "throw" && clip.name === "throw" ? starTurn : turns,
   );
 };
 
-const turnForearms = (
-  clip: AnimationClip,
-  turns: { left?: Vector3; right?: Vector3; leftHand?: Vector3; rightHand?: Vector3 },
-  cache: WeakMap<AnimationClip, AnimationClip>,
-  throwingStar = false,
-) => {
+type ForearmTurn = {
+  left?: Vector3;
+  right?: Vector3;
+  leftHand?: Vector3;
+  rightHand?: Vector3;
+};
+
+const forearmClips = new WeakMap<ForearmTurn, WeakMap<AnimationClip, AnimationClip>>();
+
+const turnForearms = (clip: AnimationClip, turns: ForearmTurn) => {
+  let cache = forearmClips.get(turns);
+  if (!cache) {
+    cache = new WeakMap();
+    forearmClips.set(turns, cache);
+  }
   const cached = cache.get(clip);
   if (cached) return cached;
+  const throwingStar = turns === starTurn;
   let changed = false;
   const tracks = clip.tracks.map((track) => {
     if (!(track instanceof QuaternionKeyframeTrack)) return track;
