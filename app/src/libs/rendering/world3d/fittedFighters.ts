@@ -20,6 +20,7 @@ import {
   duelistCoats,
   hasCombatBase,
   isOutsideSwing,
+  katanaUnderHelmet,
   kunaiProfile,
   primaryBlade,
   supportsBladeDuel,
@@ -248,56 +249,82 @@ const fieldUniforms = new Set([
   "male|body:body|head:head-hard|legs:pants|feet:boots|CHEST:tidebound-travel-coat|HEAD:rounded-hood|NECK:low-neck-wrap|FACE:mask|EYES:glowing-eyes|HAND:gloves|FOREARMS:padded-forearm-plates|SHINS:bound-shin-guards|HAND_1:oathkeeper-lantern-kit",
   "male|body:body|head:head-hard|legs:loose-training-trousers|feet:open-toe-training-sandals|HAND:fingerless-gloves|HEAD:rounded-hood|FACE:mask|CHEST:spiral-scout-wrap|FOREARMS:wrapped-forearm-plates|SHINS:bound-shin-guards|NECKLACE:scarf",
 ]);
-// The raised pauldron can meet a knife hand at close range.
-// Check the approach before planning a cut against either guard.
+// A raised shoulder can meet the knife hand. The wind mantle leaves more
+// room on that side than the close-fitting tunic.
 const longReachUniforms = new Set([
   "male|body:body|head:head-hard|hair:hair-ponytail|legs:pants|feet:boots|CHEST:tunic-26461ceca3|FACE:mask|BELT:sash|HEAD:headband",
   "male|body:body|head:head-hard|feet:boots|CHEST:wind-robe|HEAD:headwear-1937fffde3|MASK:mask|BELT:sash|HAND:gloves|BACK:wind-mantle",
 ]);
 
-// Only these short cuts clear the cuff and still reach the moving guard
-// on both bodies. The crystal bracers obstruct every close approach.
+// A short blade must clear the cuff and still reach the moving guard on
+// both bodies. The paired grip keeps the leading wrist higher.
+const singleGripCuts = ["dagger", "axe", "sickle", "fan"] as const;
 const restrictedJabCuts = new Map<string, readonly PrimaryBlade[]>([
+  [
+    "female|body:body|head:head-soft|hair:hairstyle-0f0698794a|legs:loose-training-trousers|feet:boots|CHEST:robe|HEAD:crown|BACK:plain-travel-cloak|HAND:gloves",
+    singleGripCuts,
+  ],
+  [
+    "male|body:body|head:head-soft|hair:hair-topknot|legs:loose-training-trousers|feet:open-toe-training-sandals|CHEST:open-travel-kimono|NECKLACE:beads|BELT:sash|HAND:cloth-wrist-wraps",
+    singleGripCuts,
+  ],
+  [capturedApron, singleGripCuts],
+  [
+    "female|body:body|head:head-soft|legs:pants|feet:tabi|LEGS:skirt|CHEST:open-travel-kimono|HEAD:daybreak-crown|WAIST:daybreak-train",
+    singleGripCuts,
+  ],
+  [
+    "female|body:body|head:head-soft|HAIR:hair-low-knot|legs:loose-training-trousers|feet:boots|CHEST:ceremonial-wrap|FACE:smooth-face-mask|HEAD:headwear-1a68ad54cb|BACK:cloak|HAND:gloves-5a49182cce",
+    singleGripCuts,
+  ],
+  [
+    "female|body:body|head:head-soft|hair:hair-flowing|legs:pants|feet:boots|CHEST:ceremonial-wrap|HEAD:echo-fan",
+    singleGripCuts,
+  ],
+  [
+    "female|body:body|head:head-soft|hair:hair-flowing|legs:pants|feet:boots|CHEST:ceremonial-wrap|HEAD:echo-fan|WAIST:sash",
+    singleGripCuts,
+  ],
   [
     "male|body:body|head:head-soft|legs:field-wrap-trousers|feet:open-toe-training-sandals|CHEST:open-travel-kimono|BELT:field-sash-pouch|HEAD:thatch-hat|NECK:low-neck-wrap|BACK:plain-travel-cloak",
     ["dagger", "axe", "fan"],
   ],
   [
     "male|body:body|head:head-soft|hair:hair-parted|legs:pants|feet:boots|CHEST:open-travel-kimono|FACE:smooth-face-mask|NECK:neck-wrap",
-    ["dagger", "axe", "fan"],
+    ["dagger", "axe", "fan", "paired-daggers", "sickle"],
   ],
   [
     "female|body:body|head:head-soft|legs:pants|feet:boots|HEAD:hood|NECK:neck-wrap|CHEST:long-sleeved-field-coat|BELT:belt|HANDS:fingerless-gloves",
-    ["dagger", "fan"],
+    ["dagger", "fan", "paired-daggers"],
   ],
   [
     "male|body:shadow-body|head:skeletal-visage|legs:pants|feet:boots|HAND:gloves|CHEST:cinder-mail|HEAD:hood|BACK:ragged-serpent-cloak|SASH:ragged-guard-sash|FOREARMS:wrapped-forearm-plates|SHINS:bound-shin-guards|HAND_EFFECT:flame-fists|NECKLACE:neck-wrap",
-    ["dagger", "fan"],
+    ["dagger", "fan", "paired-daggers"],
   ],
   [
     "male|body:body|head:head-hard|hair:hairstyle-484f0b39fa|legs:pants|feet:boots|CHEST:tunic-499b33e637|LEGS:trousers-8e1879c02a|HAND:gloves-9c4435c2dd|SHOULDERS:shoulders-4844969b1d|bandana:headband|BELT:belt|beard:beard-stubble|BACK:back-polearm",
-    ["fan", "sickle"],
+    ["fan", "sickle", "paired-daggers"],
   ],
   [
     "male|body:shadow-body|head:skeletal-visage|legs:pants|feet:boots|HAND:gloves|CHEST:leather-work-apron|NECKLACE:low-neck-wrap|FOREARMS:wrapped-forearm-plates",
-    ["fan", "sickle"],
+    ["fan", "sickle", "paired-daggers"],
   ],
   [
     "male|body:body|head:head-hard|legs:loose-field-trousers|feet:boots|CHEST:long-sleeved-field-coat|NECK:neck-wrap|hair:hair-low-knot|beard:beard-stubble|BELT:belt-double",
-    ["fan", "sickle"],
+    ["fan", "sickle", "paired-daggers"],
   ],
-  ["male|body:body|head:cask-visage|CHEST:cooper-regalia", ["fan"]],
+  ["male|body:body|head:cask-visage|CHEST:cooper-regalia", ["fan", "paired-daggers"]],
   [
     "male|body:body|head:head-soft|hair:hair-messy|legs:loose-field-trousers|feet:boots|CHEST:ragged-wrap-tunic|NECK:neck-wrap|FACE:mask|HAND:fingerless-gloves|SASH:ragged-guard-sash|BACK:archer-quiver|HAND_1:field-archer-bow",
-    ["fan"],
+    ["fan", "paired-daggers", "sickle"],
   ],
   [
     "male|body:body|head:crystal-visage|legs:loose-training-trousers|feet:boots|HAND:fingerless-gloves|CHEST:ceremonial-wrap|SASH:ragged-guard-sash|HEAD:hood|ARMOR:crystal-guardian-armor",
-    [],
+    ["paired-daggers"],
   ],
   [
     "male|body:body|head:head-hard|hair:hair-messy|legs:pants|feet:boots|CHEST:sleeved-segmented-cuirass|FACE:mask|MANTLE:frayed-shoulder-mantle|HAND:gloves|HEAD:icebranch-crown|BACK:archer-quiver|HAND_1:field-archer-bow",
-    ["dagger"],
+    ["dagger", "paired-daggers"],
   ],
   ["male|body:body|head:linen-visage|CHEST:linen-wrappings", ["axe", "dagger"]],
 ]);
@@ -305,13 +332,9 @@ const restrictedJabCuts = new Map<string, readonly PrimaryBlade[]>([
 // These broad frames and cuffs need a clear return path past a drawn weapon.
 const freeHandUniforms = new Set([
   ...restrictedJabCuts.keys(),
-  "female|body:body|head:head-soft|hair:hairstyle-0f0698794a|legs:loose-training-trousers|feet:boots|CHEST:robe|HEAD:crown|BACK:plain-travel-cloak|HAND:gloves",
-  "male|body:body|head:head-soft|hair:hair-topknot|legs:loose-training-trousers|feet:open-toe-training-sandals|CHEST:open-travel-kimono|NECKLACE:beads|BELT:sash|HAND:cloth-wrist-wraps",
   "male|body:shadow-body|head:shadow-head|legs:loose-training-trousers|feet:boots|HAND:gloves|HEAD:conical-travel-hat|FACE:mask|CHEST:sleeved-segmented-cuirass|SASH:ragged-guard-sash|NECKLACE:scarf|FOREARMS:wrapped-forearm-plates|SHINS:bound-shin-guards|EYES:glowing-eyes|SCARF:long-field-scarf|SHOULDERS:left-lapped-pauldron|HAND_2:seal-card-fan*",
-  capturedApron,
   "male|body:shadow-body|head:shadow-head|legs:loose-training-trousers|feet:boots|HAND:gloves|HEAD:hood|FACE:mask|CHEST:sleeved-segmented-cuirass|SASH:ragged-guard-sash|NECKLACE:scarf|FOREARMS:wrapped-forearm-plates|SHINS:bound-shin-guards|EYES:glowing-eyes|SCARF:long-field-scarf|SHOULDERS:left-lapped-pauldron",
   "female|body:body|head:head-soft|legs:pants|CHEST:open-travel-kimono|HEAD:thread-doll-mask|WAIST:thread-streamers",
-  "female|body:body|head:head-soft|legs:pants|feet:tabi|LEGS:skirt|CHEST:open-travel-kimono|HEAD:daybreak-crown|WAIST:daybreak-train",
 
   "male|body:body|head:head-hard|legs:loose-training-trousers|feet:boots|HAND:fingerless-gloves|HEAD:hood|FACE:mask|CHEST:spiral-scout-wrap|MANTLE:frayed-shoulder-mantle|SCARF:long-field-scarf|FOREARMS:wrapped-forearm-plates|SHINS:bound-shin-guards",
   "male|body:body|head:head-soft|hair:hair-messy|legs:loose-training-trousers|feet:boots|CHEST:long-sleeved-field-coat|SCARF:long-field-scarf|SHOULDERS:field-shoulder-guards|ARMS:armarmour|HAND:fingerless-gloves|SASH:ragged-guard-sash|BACK:archer-quiver|HAND_1:field-archer-bow",
@@ -323,11 +346,7 @@ const freeHandUniforms = new Set([
 
   "male|body:body|head:head-hard|legs:loose-field-trousers|feet:boots|CHEST:single-shoulder-wrap|WRISTS:cloth-wrist-wraps|BACK:back-mounted-staff",
 
-  "female|body:body|head:head-soft|HAIR:hair-low-knot|legs:loose-training-trousers|feet:boots|CHEST:ceremonial-wrap|FACE:smooth-face-mask|HEAD:headwear-1a68ad54cb|BACK:cloak|HAND:gloves-5a49182cce",
-
   "female|body:body|head:head-soft|legs:pants|feet:tabi|CHEST:open-travel-kimono|WAIST:sash|HEAD:peach-spirit",
-  "female|body:body|head:head-soft|hair:hair-flowing|legs:pants|feet:boots|CHEST:ceremonial-wrap|HEAD:echo-fan",
-  "female|body:body|head:head-soft|hair:hair-flowing|legs:pants|feet:boots|CHEST:ceremonial-wrap|HEAD:echo-fan|WAIST:sash",
   "female|body:body|head:head-soft|hair:hairstyle-0f0698794a|legs:loose-field-trousers|feet:boots|CHEST:ceremonial-wrap|HAND:gloves",
   "female|body:body|head:head-soft|hair:hair-wavy|legs:loose-training-trousers|feet:boots|CHEST:ceremonial-wrap|HEAD:radiant-wheel|HAND_2:ceremonial-lantern*",
 
@@ -354,13 +373,26 @@ const fitsFieldUniform = (
 ) => {
   if (fieldUniforms.has(signature)) return true;
   if (longReachUniforms.has(signature))
-    return !blade || blade === "sword" || blade === "katana" || blade === "axe";
+    return (
+      !blade ||
+      blade === "sword" ||
+      blade === "katana" ||
+      blade === "axe" ||
+      (captured &&
+        (blade === "paired-daggers" ||
+          blade === "fan" ||
+          blade === "spear" ||
+          blade === "saber" ||
+          blade === "whip" ||
+          blade === "sickle" ||
+          (blade === "dagger" && signature.endsWith("|BACK:wind-mantle"))))
+    );
   if (!jabUniforms.has(signature)) return false;
   if (!blade) return true;
   // The broader guards also have a measured portrait stance. Only change
   // their stance for a cut when the battle captured the complete outfit.
   if (!captured && freeHandUniforms.has(signature)) return false;
-  if (blade === "dagger" || blade === "axe" || blade === "sickle" || blade === "fan")
+  if (blade === "paired-daggers" || singleGripCuts.some((grip) => grip === blade))
     return restrictedJabCuts.get(signature)?.includes(blade) ?? true;
   // A whip passes above the lower barefoot guard.
   return (
@@ -1288,6 +1320,14 @@ const canWaitForDraw = (
   blade: PrimaryBlade,
   opponent?: SpriteAppearance,
 ) => {
+  // Drawing from the recoil pose sweeps the knife through the cheek.
+  if (
+    blade === "dagger" &&
+    opponent &&
+    primaryBlade(opponent, "battle") === "katana" &&
+    katanaUnderHelmet(opponent, appearance)
+  )
+    return false;
   if (canUseThrowingGuard(appearance, opponent)) return true;
   if (blade === "club" || !unarmedGuard(appearance, "stowed")) return false;
   const { body, layers } = appearance;

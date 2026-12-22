@@ -1149,6 +1149,38 @@ type OutsideCut = {
   recoveryPower?: number;
 };
 
+// Step inside the arc once the katana tip has dropped below the near horn.
+// The same line clears a curved scabbard before the defender draws.
+const lowKatanaCut = {
+  seconds: 71 / 120,
+  distance: 1.268,
+  lateral: -0.014,
+  approachPower: 9.5,
+  recoveryPower: 7,
+} as const;
+
+export const katanaUnderHelmet = (
+  attacker: SpriteAppearance | undefined,
+  guard: SpriteAppearance,
+) =>
+  attacker?.body === "male" &&
+  guard.body === "male" &&
+  !attacker.npcOutfit &&
+  !guard.npcOutfit &&
+  guard.layers.some(({ profile }) => profile === "helmet-horned") &&
+  guard.layers.some(({ profile }) => profile === "leather" || profile === "plate") &&
+  guard.layers.some(
+    ({ slot, profile }) =>
+      slot === "HAND_1" &&
+      (profile === "katana" ||
+        profile === "fan" ||
+        profile === "whip" ||
+        profile === "dagger"),
+  ) &&
+  !hasRaisedHood(attacker) &&
+  !hasExposedBeard(attacker) &&
+  !hasExposedBeard(guard);
+
 export const outsideCut = (
   attacker: SpriteAppearance,
   guard: SpriteAppearance,
@@ -1199,6 +1231,7 @@ export const outsideCut = (
   // Meet the guard below the horns. The thrust reaches the cheek before
   // the head lifts. The longer edge tracks that lift through the guard cycle.
   if (attacker.body === "male" && highHelmet) {
+    if (grip === "katana" && katanaUnderHelmet(attacker, guard)) return lowKatanaCut;
     if (grip === "paired-daggers" && reply)
       return { seconds: 76 / 120, distance: 1.1, lateral: 0.08 };
     if (grip === "dagger") return { seconds: 70 / 120, distance: 1.2, lateral: 0.02 };
@@ -1424,6 +1457,17 @@ export const encounterCut = (
   // the contact frame. A drawn blade needs its own approach and recovery.
   if (!isDuel) {
     if (!isNpcAttacker || guard.npcOutfit) return;
+    // Clear the jaw before the guard leans back into the cleaver.
+    if (
+      grip === "ice-cleaver" &&
+      guard.body === "male" &&
+      (guard.layers.some(({ profile }) => shirtBeards.has(profile)) ||
+        (hasExposedBeard(guard) &&
+          guard.layers.some(
+            ({ slot, profile }) => slot === "HAND_2" && profile === "hachiwara",
+          )))
+    )
+      return { lateral: 0.02, approachPower: 6, recoveryPower: 12 };
     // The hood over a strapped weapon projects into the helmet's arc.
     const underHood = hoodedStrap(guard);
     const hornedHood =
@@ -1435,13 +1479,9 @@ export const encounterCut = (
         guard.layers.some(({ slot, profile }) => needsLowKatanaCut(slot, profile))) &&
       fitsLowKatanaCut(grip, attacker, guard)
     )
-      return {
-        seconds: 71 / 120,
-        distance: 1.268,
-        lateral: hornedHood ? -0.028 : -0.014,
-        approachPower: hornedHood ? 14 : 9.5,
-        recoveryPower: hornedHood ? 14 : 7,
-      };
+      return hornedHood
+        ? { ...lowKatanaCut, lateral: -0.028, approachPower: 14, recoveryPower: 14 }
+        : lowKatanaCut;
     // Meet the cheek under the near horn. The long shaft passes the
     // helmet on both sides of the contact frame.
     if (
@@ -1769,6 +1809,33 @@ const clearsHeaddress = (grip: BattleBlade, attacker: SpriteAppearance["body"]) 
         grip === "sword-arming";
 };
 
+// These short cuts meet the arm below the rim of the lower guard.
+// Check the fitted grip before passing a curved sheath on the same side.
+const clearsLowHorns = (grip: BattleBlade, attacker: SpriteAppearance) =>
+  attacker.body === "male" &&
+  (grip === "sickle" ||
+    grip === "bell-hammer" ||
+    grip === "notched-field-blade" ||
+    grip === "frost-crescent-cleaver" ||
+    grip === "ice-cleaver") &&
+  primaryBlade(attacker, "battle", true) === grip;
+
+// The wider paths pass outside the jaw on the taller guard. The ice
+// katana has a distinct arc despite sharing the ordinary katana cue.
+const clearsBeard = (grip: BattleBlade, attacker: SpriteAppearance) =>
+  attacker.body === "female"
+    ? grip === "solstice-wheel" || grip === "paired-katana"
+    : grip === "axe" ||
+      grip === "ice-cleaver" ||
+      grip === "sickle" ||
+      grip === "notched-field-blade" ||
+      forkedBlade(grip) ||
+      grip === "warden-key" ||
+      (grip === "katana" &&
+        fitEquipment(attacker.layers, attacker.body).some(
+          ({ slot, profile }) => slot === "HAND_1" && profile === "ice-katana",
+        ));
+
 const clearsEncounterCarry = (
   guard: SpriteAppearance,
   incoming: BattleBlade,
@@ -1790,7 +1857,18 @@ const clearsEncounterCarry = (
     return false;
   const high = guard.body === "male";
   const highKatana = incoming === "katana" && attacker.body === "male";
+  const lowHorns =
+    !high &&
+    !guard.npcOutfit &&
+    guard.layers.some(
+      ({ profile }) => profile === "hood-horned" || profile === "helmet-horned",
+    ) &&
+    clearsLowHorns(incoming, attacker);
   return guard.layers.every(({ slot, profile }) => {
+    if (lowHorns && (profile === "hood-horned" || profile === "helmet-horned"))
+      return true;
+    if (high && !guard.npcOutfit && shirtBeards.has(profile))
+      return clearsBeard(incoming, attacker);
     if (profile === "hood-horned" && underHornedHood(incoming, attacker, guard))
       return true;
     if (profile === "helmet-horned" && highCounter(incoming, attacker, guard))
@@ -1820,7 +1898,8 @@ const clearsEncounterCarry = (
     )
       return (
         !guard.npcOutfit &&
-        !hasExposedBeard(guard) &&
+        (!hasExposedBeard(guard) ||
+          (high && profile === "hachiwara" && clearsBeard(incoming, attacker))) &&
         !guard.layers.some(({ profile }) => profile === "hooded-cloak") &&
         primaryBlade(attacker, "battle", true) === incoming
       );
@@ -1830,7 +1909,7 @@ const clearsEncounterCarry = (
       case "axe":
         return high || !forkedBlade(incoming);
       case "katana":
-        return high || incoming !== "ice-cleaver";
+        return high || lowHorns || incoming !== "ice-cleaver";
       case "spear":
         return high && !highKatana;
       default:
@@ -1880,12 +1959,14 @@ export const bladeGuardMode = (
       ({ slot, profile }) =>
         slot === "HAND_2" && profile !== "armarmour" && profile !== "gloves",
     );
+    const lowCut = incoming === "katana" && katanaUnderHelmet(attacker, guard);
     // A curved sheath can stand above the shoulder. The axe grazes
     // the opposite strap lower down. Check this before the first draw.
     if (
       (incoming === "katana" &&
         spare?.profile === "katana" &&
-        !(reply && wideReturn(attacker, guard))) ||
+        !(reply && wideReturn(attacker, guard)) &&
+        !lowCut) ||
       (guard.body === "female" &&
         spare?.profile === "sword" &&
         (incoming === "axe" || (incoming === "katana" && reply === "katana")))
@@ -1896,6 +1977,7 @@ export const bladeGuardMode = (
       (requiresOpenGuard(incoming) ||
         requiresOpenGuard(reply) ||
         needsShoulderCheck(guard, incoming) ||
+        lowCut ||
         spare ||
         guard.layers.some(
           ({ profile }) =>
@@ -1936,6 +2018,7 @@ const clearsHornedGuard = (
   if (incoming === "fan" || incoming === "sickle") return true;
   if (guard.body !== "male") return false;
   if (incoming === "axe") return true;
+  if (incoming === "katana") return katanaUnderHelmet(attacker, guard);
   if (!attacker) return false;
   // The spear and second dagger need the higher thrust to clear the horns.
   if (incoming === "sword" || incoming === "dagger" || incoming === "whip") return true;
