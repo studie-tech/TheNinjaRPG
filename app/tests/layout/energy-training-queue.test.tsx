@@ -180,6 +180,45 @@ it("only advances the queue lesson for ordinary queue edits", async () => {
   expect(saved).toHaveBeenCalledTimes(1);
 });
 
+describe("Energy queue entries without positive Energy", () => {
+  it("explains an entry without Energy instead of sending it", () => {
+    const view = render(
+      <QueueImageAction
+        user={{ ...user, maxEnergy: 0 }}
+        getGuess={() => ""}
+        refreshCaptcha={async () => undefined}
+      />,
+    );
+    fireEvent.click(view.getByRole("button", { name: "Add to queue" }));
+    expect(mocks.mutate).not.toHaveBeenCalled();
+    expect(view.getByRole("alert").textContent).toBe(
+      "Enter a whole Energy amount between 1 and your capacity.",
+    );
+  });
+
+  it("neither lists nor echoes a stored entry without Energy, so Clear still works", () => {
+    const view = render(
+      <EnergyTrainingQueue
+        user={{
+          ...user,
+          queue: [
+            { kind: "ENERGY", position: 1, stat: "speed", energy: 0 },
+            ...(queuedOffence ?? []),
+          ] as unknown as NonNullable<UserWithRelations>["queue"],
+        }}
+        availableEnergy={0}
+        refreshCaptcha={async () => undefined}
+      />,
+    );
+    expect(view.queryByText(/speed/i)).toBeNull();
+    fireEvent.click(view.getByRole("button", { name: "Clear queue" }));
+    expect(mocks.mutate).toHaveBeenLastCalledWith({
+      expectedEntries: [{ stat: "offence", energy: 100 }],
+      entries: [],
+    });
+  });
+});
+
 describe("Energy queue captcha recovery", () => {
   it.each([
     {

@@ -351,3 +351,16 @@ it("matches one-pass and split away settlement across a village loyalty statGain
     (firstHalf.gains.strength ?? 0) + (secondHalf.gains.strength ?? 0),
   ).toBeCloseTo(single.gains.strength ?? 0, 6);
 });
+
+it("drops an entry without positive Energy instead of blocking the queue behind it", () => {
+  const user = { ...trainee(10, 1000), curEnergy: 100 };
+  const result = settleEnergyTrainingQueue(
+    user,
+    [{ stat: "strength", energy: 0 }, ...queue],
+    [],
+    0,
+  );
+  expect(result.consumed).toBe(2);
+  expect(result.completed).toHaveLength(1);
+  expect(result.remaining).toEqual([]);
+});

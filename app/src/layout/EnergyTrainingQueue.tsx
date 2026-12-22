@@ -9,7 +9,7 @@ import { useEnergyQueueRefresh } from "@/hooks/useEnergyQueueRefresh";
 import ContentBox from "@/layout/ContentBox";
 import { EnergyMeter } from "@/layout/EnergyMeter";
 import { TrainingPushPrompt } from "@/layout/TrainingPushPrompt";
-import { getEnergyQueue } from "@/libs/queue";
+import { getEnergyQueue, isTrainableEnergyEntry } from "@/libs/queue";
 import { showMutationToast } from "@/libs/toast";
 import { statTrainingBlockMessage } from "@/libs/train";
 import type { UserWithRelations } from "@/routers/profile";
@@ -138,32 +138,40 @@ export const useEnergyTrainingQueue = (
 ) => {
   const { prepareUserUpdate, updateUser } = useRequiredUserInfo();
   const [error, setError] = useState<string | null>(null);
-  const { mutate: saveQueue, isPending } =
-    api.train.updateEnergyTrainingQueue.useMutation({
-      onMutate: () => {
-        setError(null);
-        return { revision: prepareUserUpdate() };
-      },
-      onSuccess: (result, variables) => {
-        showMutationToast(result, { hideSuccess: true });
-        setError(result.success ? null : result.message);
-        if (result.success && !variables.away) onSaved?.();
-      },
-      onError: (cause) => setError(cause.message),
-      onSettled: async (result, _error, variables, context) => {
-        // Validation consumes a captcha even when the guess or a later write fails, and a
-        // rejected edit without a guess may need the challenge the page is not showing yet.
-        await Promise.all([
-          updateUser(result, {
-            revision: context?.revision,
-            achievementProgress: result?.achievementProgress,
-          }),
-          ...((variables.entries.length || variables.away) &&
-          (variables.guess || !result?.success)
-            ? [refreshCaptcha()]
-            : []),
-        ]);
-      },
-    });
+  const { mutate, isPending } = api.train.updateEnergyTrainingQueue.useMutation({
+    onMutate: () => {
+      setError(null);
+      return { revision: prepareUserUpdate() };
+    },
+    onSuccess: (result, variables) => {
+      showMutationToast(result, { hideSuccess: true });
+      setError(result.success ? null : result.message);
+      if (result.success && !variables.away) onSaved?.();
+    },
+    onError: (cause) => setError(cause.message),
+    onSettled: async (result, _error, variables, context) => {
+      // Validation consumes a captcha even when the guess or a later write fails, and a
+      // rejected edit without a guess may need the challenge the page is not showing yet.
+      await Promise.all([
+        updateUser(result, {
+          revision: context?.revision,
+          achievementProgress: result?.achievementProgress,
+        }),
+        ...((variables.entries.length || variables.away) &&
+        (variables.guess || !result?.success)
+          ? [refreshCaptcha()]
+          : []),
+      ]);
+    },
+  });
+  // The server rejects an entry without a positive Energy amount outright, so explain it
+  // here instead of sending a request that can only fail validation.
+  const saveQueue = (variables: Parameters<typeof mutate>[0]) => {
+    if (!variables.entries.every(isTrainableEnergyEntry)) {
+      setError("Enter a whole Energy amount between 1 and your capacity.");
+      return;
+    }
+    mutate(variables);
+  };
   return { saveQueue, isPending, error, clearError: () => setError(null) };
 };
