@@ -617,14 +617,23 @@ const clearsHookGuard = (opponent?: SpriteAppearance) =>
   !!opponent && !opponent.npcOutfit && unarmedGuard(opponent);
 
 // A second scabbard or high scarf leaves room for the returning hook
-// against a single fitted guard. Creature encounters also require a
+// against separated unarmed guards. Creature encounters also require a
 // measured strike with the hook drawn or worn behind the primary blade.
 const playerBlade = (
+  user: ReturnedUserState,
   appearance: SpriteAppearance,
   users: readonly ReturnedUserState[],
 ): PrimaryBlade | undefined => {
   const blade = primaryBlade(appearance, "battle");
   if (!blade || !isHookCarrier(appearance)) return blade;
+  if (users.length > 2) {
+    // The next guard can enter while the defeated fighter remains on the field.
+    const opponents = bladeOpponents(user, users);
+    return opponents?.every((other) => clearsHookGuard(playerGuard(other))) &&
+      opponents.length === users.length - 1
+      ? blade
+      : undefined;
+  }
   if (users.length !== 2) return;
   const supported = users.some((other) =>
     other.isAi
@@ -819,7 +828,7 @@ const encounterGrip = (
   const enemy = first.isAi ? first : second;
   const look = playerGuard(player);
   if (!look) return;
-  const main = playerBlade(look, users);
+  const main = playerBlade(player, look, users);
   const draw = main ? undefined : crossDraw(look);
   if (main === "streamered-leaf-spear" || (!main && !draw)) return;
   if (!eligibleFighter(enemy, users)) return;
@@ -1625,7 +1634,7 @@ const isArmedSquadPlayer = (
 ) => {
   if (users.length <= 2 || !eligiblePlayer(user)) return false;
   const look = playerGuard(user);
-  const blade = look && playerBlade(look, users);
+  const blade = look && playerBlade(user, look, users);
   if (!blade || blade === "streamered-leaf-spear") return false;
   let opposed = false;
   for (const other of users) {
@@ -1743,7 +1752,7 @@ const liveBladePlan = (
   const cue = user.spriteAction?.animation;
   const blade = user.isAi
     ? primaryBlade(appearance, "battle", true)
-    : playerBlade(appearance, users);
+    : playerBlade(user, appearance, users);
   if (
     !blade ||
     combatFootprintRadius(user) ||
@@ -2044,7 +2053,7 @@ export const replayFighterActions = (
           star: starLoadout(spriteAppearance),
           blade: user.isAi
             ? primaryBlade(spriteAppearance, "battle", true)
-            : playerBlade(spriteAppearance, frame.usersState),
+            : playerBlade(user, spriteAppearance, frame.usersState),
           health: curHealth,
           damaged: false,
           nextFrame: index,
@@ -2125,7 +2134,7 @@ export const replayFighterActions = (
             const drawn = crossDraw(candidate.appearance);
             if (drawn) {
               candidate.drawnAppearance = drawn;
-              candidate.blade = playerBlade(drawn, frame.usersState);
+              candidate.blade = playerBlade(user, drawn, frame.usersState);
             }
           }
           if (!candidate.blade || (cue === "thrust" && candidate.blade !== "dagger")) {

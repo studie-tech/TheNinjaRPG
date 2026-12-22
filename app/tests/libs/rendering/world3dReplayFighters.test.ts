@@ -5269,6 +5269,36 @@ it.each(["Female", "Male"] as const)(
       };
       const loaded = liveFighterActions(attack, [attack, rival])!;
       expect(loaded.bladeTargets?.get(rival.userId)).toBe("fitted");
+      const fallen = { ...rival, curHealth: 0 };
+      const next = { ...rival, userId: "next", longitude: 3 };
+      const joined = [ready, fallen, next];
+      const retained = nextLiveFighter(ready, loaded, joined, "slash", [
+        attack,
+        fallen,
+      ]);
+      expect(retained?.bladeTargets?.get(next.userId)).toBe("fitted");
+      expect(
+        nextLiveFighter(
+          ready,
+          loaded,
+          [ready, fallen, { ...next, longitude: 2 }],
+          "slash",
+          [attack, fallen],
+        ),
+      ).toBeUndefined();
+      expect(
+        nextLiveFighter(
+          ready,
+          loaded,
+          [
+            ready,
+            fallen,
+            { ...next, spriteAppearance: wield("sword").spriteAppearance },
+          ],
+          "slash",
+          [attack, fallen],
+        ),
+      ).toBeUndefined();
       const bow = liveGripChange(shot, loaded, [shot, rival])!;
       expect(bow.cues.has("shoot")).toBe(true);
       const free = liveGripChange(jab, bow, [jab, rival])!;
