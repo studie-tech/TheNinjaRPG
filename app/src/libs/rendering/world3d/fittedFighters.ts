@@ -389,7 +389,7 @@ const jabUniforms = new Set([
 // these steps tied to the exact uniform used for the guard.
 const outsideJabCuts = new Map<string, readonly PrimaryBlade[]>();
 for (const signature of [...jabUniforms, ...longReachUniforms]) {
-  const grips: PrimaryBlade[] = ["club", "flail", "trident"];
+  const grips: PrimaryBlade[] = ["club", "flail", "trident", "hachiwara"];
   if (signature === raisedShoulder) grips.push("dagger");
   grips.push(...(restrictedJabCuts.get(signature)?.outside ?? []));
   outsideJabCuts.set(signature, grips);
