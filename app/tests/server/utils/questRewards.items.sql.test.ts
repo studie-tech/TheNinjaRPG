@@ -1,4 +1,5 @@
 import { beforeEach, expect, it, vi } from "bun:test";
+import * as Sentry from "@sentry/nextjs";
 import { asc, eq } from "drizzle-orm";
 import { item, itemHistory, userData, userItem } from "@/drizzle/schema";
 import { getReward } from "@/libs/quest/rewards";
@@ -86,6 +87,57 @@ describeWithDatabase("updateRewards item stacks", () => {
       },
     ]);
   });
+
+  it.each([
+    { inTransaction: false, grant: false, paid: 25 },
+    { inTransaction: false, grant: true, paid: 0 },
+    { inTransaction: true, grant: false, paid: 0 },
+  ])(
+    "only tolerates a failed audit lookup for standalone payouts (transaction $inTransaction, grant $grant)",
+    async ({ inTransaction, grant, paid }) => {
+      const db = await getTestDatabase();
+      const user = await db.query.userData.findFirst({
+        where: eq(userData.userId, "player"),
+      });
+      const pay = (client: typeof db) =>
+        updateRewards({
+          client: failStatements(client, item, 1, { operations: ["select"] }),
+          user: user!,
+          inTransaction,
+          rewards: PostProcessedRewardSchema.parse({
+            reward_money: 25,
+            reward_items: grant ? ["ore"] : [],
+          }),
+          itemRolls: [
+            {
+              kind: "ROLL_MISS",
+              roll: 95,
+              entry: { ids: ["rare"], number: 10, quantity: 1 },
+            },
+          ],
+          reason: "QUEST",
+        });
+      const report = vi.spyOn(Sentry, "captureException").mockReturnValue("event");
+      try {
+        const payout = inTransaction
+          ? db.transaction((tx) => pay(tx as typeof db))
+          : pay(db);
+        if (paid) {
+          expect((await payout).items).toEqual([]);
+          expect(report).toHaveBeenCalledTimes(1);
+        } else {
+          await expect(payout).rejects.toThrow("Statement failed on purpose");
+          expect(report).not.toHaveBeenCalled();
+        }
+      } finally {
+        report.mockRestore();
+      }
+      expect(await db.select({ money: userData.money }).from(userData)).toEqual([
+        { money: user!.money + paid },
+      ]);
+      expect(await db.select().from(itemHistory)).toEqual([]);
+    },
+  );
 
   it.each([
     { occupation: "HUNTER", roll: 0.15, quantity: 1, kind: "ROLL_MISS" },
