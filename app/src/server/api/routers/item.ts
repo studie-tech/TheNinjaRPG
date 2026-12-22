@@ -2640,8 +2640,8 @@ export const itemRouter = createTRPCRouter({
       ]);
       if (previousOpening)
         return readCacheReceipt(previousOpening.changes, input.userItemId);
-      // An identical request can commit after the receipt read but before inventory
-      // or recipe ownership is read. Recheck only when that would cause a rejection.
+      // An identical request can commit after the receipt read but before we see
+      // the debit or grants. Recheck only when that would cause a rejection.
       const replayOrReject = async (message: string) => {
         const receipt = receiptId
           ? await findActionLogById(ctx.drizzle, receiptId)
@@ -2789,22 +2789,6 @@ export const itemRouter = createTRPCRouter({
         )
       )
         return errorResponse("Invalid recipe item or missing request ID");
-      const recipeIds = recipeItemIds(useritem.item.effects);
-      const [targets, known] = recipeIds.length
-        ? await Promise.all([
-            recipeTargets(ctx.drizzle, recipeIds),
-            learnedRecipes(ctx.drizzle, ctx.userId, recipeIds),
-          ])
-        : [[], []];
-      if (targets.length !== recipeIds.length)
-        return errorResponse("A recipe on this item is unavailable");
-      const missingRecipes = targets.filter(
-        (row) => row.requiresRecipe && !known.some((k) => k.itemId === row.id),
-      );
-      const missingRecipeIds = missingRecipes.map((row) => row.id);
-      if (recipeIds.length && !missingRecipes.length)
-        return replayOrReject("All recipes on this item are already unlocked");
-      const recipeConflict = new Error("Recipe ownership changed");
       const questEffects = useritem.item.effects.filter(
         (effect) => effect.type === "noncombatquest",
       );
@@ -2822,14 +2806,30 @@ export const itemRouter = createTRPCRouter({
         );
       if (questEffect && !receiptId)
         return errorResponse("Please reload before starting this Special quest.");
-      // Only quest items need this content/history preload. Reject active attempts before
-      // debiting inventory or applying any of the item's other effects.
-      const [grantedQuest, previousQuestAttempt] = questEffect
-        ? await Promise.all([
-            fetchQuest(ctx.drizzle, questEffect.questId),
-            fetchUserQuestByQuestId(ctx.drizzle, ctx.userId, questEffect.questId),
-          ])
-        : [undefined, undefined];
+
+      const recipeIds = recipeItemIds(useritem.item.effects);
+      const [targets, known, grantedQuest, previousQuestAttempt] =
+        recipeIds.length || questEffect
+          ? await Promise.all([
+              recipeTargets(ctx.drizzle, recipeIds),
+              recipeIds.length
+                ? learnedRecipes(ctx.drizzle, ctx.userId, recipeIds)
+                : [],
+              questEffect ? fetchQuest(ctx.drizzle, questEffect.questId) : undefined,
+              questEffect
+                ? fetchUserQuestByQuestId(ctx.drizzle, ctx.userId, questEffect.questId)
+                : undefined,
+            ])
+          : [[], [], undefined, undefined];
+      if (targets.length !== recipeIds.length)
+        return errorResponse("A recipe on this item is unavailable");
+      const missingRecipes = targets.filter(
+        (row) => row.requiresRecipe && !known.some((k) => k.itemId === row.id),
+      );
+      const missingRecipeIds = missingRecipes.map((row) => row.id);
+      if (recipeIds.length && !missingRecipes.length)
+        return replayOrReject("All recipes on this item are already unlocked");
+      const recipeConflict = new Error("Recipe ownership changed");
       if (questEffect && grantedQuest?.questType !== "special")
         return errorResponse(
           "This item must grant an existing Special quest. Please contact staff.",
@@ -2839,7 +2839,7 @@ export const itemRouter = createTRPCRouter({
         previousQuestAttempt?.completed === 0 &&
         !previousQuestAttempt.endAt
       )
-        return errorResponse(
+        return replayOrReject(
           `You are already on this quest: ${grantedQuest.name}. Complete it before using this item again.`,
         );
       // Assignment failures must escape the receipt callback to roll back the debit,

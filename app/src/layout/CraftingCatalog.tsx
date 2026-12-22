@@ -119,7 +119,10 @@ export const CraftingCatalog: React.FC<CraftingCatalogProps> = ({
   const [selectedCategory, setSelectedCategory] = useState<CatalogCategory | null>(
     null,
   );
-  const [selectedItem, setSelectedItem] = useState<CraftableItem | null>(null);
+  const [selectedItemId, setSelectedItemId] = useState<string | null>(null);
+  const selectedItem = selectedItemId
+    ? (craftableItems?.find((item) => item.id === selectedItemId) ?? null)
+    : null;
   const [searchQuery, setSearchQuery] = useState("");
   const [rarityFilter, setRarityFilter] = useState<string>("ALL");
   const [craftQuantityInput, setCraftQuantity] = useState<number>(1);
@@ -140,7 +143,7 @@ export const CraftingCatalog: React.FC<CraftingCatalogProps> = ({
       if (data.userRecovery && !data.success)
         void updateUser(data, { revision: context.user });
       if (data.success) {
-        setSelectedItem(null);
+        setSelectedItemId(null);
         setCraftQuantity(1);
         void Promise.allSettled([
           updateCraft(data, context.craft),
@@ -335,6 +338,7 @@ export const CraftingCatalog: React.FC<CraftingCatalogProps> = ({
         setIsOpen={(open) => {
           if (!open) {
             setSelectedCategory(null);
+            setSelectedItemId(null);
             setSearchQuery("");
             setRarityFilter("ALL");
           }
@@ -382,11 +386,8 @@ export const CraftingCatalog: React.FC<CraftingCatalogProps> = ({
             showBgColor={false}
             showLabels={true}
             onClick={(id) => {
-              const item = filteredItems.find((i) => i.id === id);
-              if (item) {
-                setSelectedItem(item);
-                setCraftQuantity(1);
-              }
+              setSelectedItemId(id);
+              setCraftQuantity(1);
             }}
             emptyText="No recipes found"
           />
@@ -399,7 +400,7 @@ export const CraftingCatalog: React.FC<CraftingCatalogProps> = ({
         isOpen={selectedItem !== null}
         setIsOpen={(open) => {
           if (!open && !isCraftPending) {
-            setSelectedItem(null);
+            setSelectedItemId(null);
             setCraftQuantity(1);
           }
         }}
@@ -438,7 +439,7 @@ export const CraftingCatalog: React.FC<CraftingCatalogProps> = ({
               size="sm"
               disabled={isCraftPending}
               onClick={() => {
-                setSelectedItem(null);
+                setSelectedItemId(null);
                 setCraftQuantity(1);
               }}
             >

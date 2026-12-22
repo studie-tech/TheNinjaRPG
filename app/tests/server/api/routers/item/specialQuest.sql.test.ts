@@ -29,7 +29,11 @@ import {
   insertUserItems,
   insertUsers,
 } from "../../../../setup/factories";
-import { failStatements, inTransactions } from "../../../../setup/statements";
+import {
+  failStatements,
+  inTransactions,
+  overrideQuery,
+} from "../../../../setup/statements";
 import {
   callerForDatabase,
   describeWithDatabase,
@@ -138,7 +142,7 @@ describeWithDatabase("item-only Special quest grants", () => {
     ).toBe(true);
   });
 
-  it("reports both the learned recipe and started quest on consumption and replay", async () => {
+  it("replays both grants when a matching recipe scroll commits before the quest history read", async () => {
     const db = await getTestDatabase();
     await insertItems([
       {
@@ -163,13 +167,25 @@ describeWithDatabase("item-only Special quest grants", () => {
         ],
       })
       .where(eq(item.id, "scroll"));
-    const response = await consume();
-    expect(response).toMatchObject({
+    const feedback = {
       success: true,
       message: "Learned recipes: Bow · Quest started: Secret Contract",
       recipesChanged: true,
+    };
+    const overlapping = overrideQuery(db, "questHistory", {
+      findFirst: async (read, ...args) => {
+        // The isolation middleware reads only the history ID before the handler.
+        if (args[0]?.columns) return read(...args);
+        expect(await consume("mixed")).toMatchObject(feedback);
+        return read(...args);
+      },
     });
-    expect(await consume()).toEqual(response);
+    const response = await callerForDatabase(itemRouter, "hero", overlapping).consume({
+      userItemId: "scroll-stack",
+      requestId: "quest-mixed",
+    });
+    expect(response).toMatchObject(feedback);
+    expect(await consume("mixed")).toEqual(response);
     expect(await db.query.userCraftingRecipe.findFirst()).toMatchObject({
       itemId: "bow",
     });
