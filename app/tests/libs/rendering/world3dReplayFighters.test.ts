@@ -6582,6 +6582,12 @@ it.each([
   ["dagger", "isonade", 80, "male"],
   ["dagger", "sandstalker", 81, "female"],
   ["dagger", "sandstalker", 83, "male"],
+  ["hachiwara", "titanboa", 80, "female"],
+  ["hachiwara", "titanboa", 72, "male"],
+  ["hachiwara", "isonade", 79, "female"],
+  ["hachiwara", "isonade", 79, "male"],
+  ["hachiwara", "sandstalker", 79, "female"],
+  ["hachiwara", "sandstalker", 88, "male"],
 ] as const)(
   "rolls the %s into a low strike against %s on frame %i with the %s rig",
   (blade, profile, tick, body) => {
@@ -6604,6 +6610,9 @@ it.each([
       lowGrip: true,
       frame: tick,
       ...(blade === "club" ? { approachPower: 4.2 } : {}),
+      ...(blade === "hachiwara" && body === "female" && profile === "titanboa"
+        ? { approachPower: 8 }
+        : {}),
     });
   },
 );
