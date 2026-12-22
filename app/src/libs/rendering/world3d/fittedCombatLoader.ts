@@ -1513,6 +1513,13 @@ const needsJawClearance = (guard: SpriteAppearance) =>
 // A shorter head needs the lead foot closer to the guard.
 const shoulderStep = (grip: BattleBlade, high: boolean) => {
   switch (grip) {
+    case "dune-trident":
+    case "conductor-fork":
+    case "warden-key":
+      if (high) return { distance: 2.05, lateral: 0.035 };
+      return grip === "dune-trident"
+        ? { distance: 1.96, lateral: 0.035 }
+        : { distance: grip === "conductor-fork" ? 2.01 : 1.995, lateral: 0.005 };
     case "great-katana":
     case "tide-trident":
       return high
@@ -1582,11 +1589,15 @@ const shoulderCut = (
 ): OutsideCut | undefined => {
   if (!grip || !attacker.npcOutfit || guard.npcOutfit) return;
   if (grip === "dagger") return daggerStep(attacker, guard);
-  if (attacker.body !== "male") return;
+  const curved =
+    grip === "silk-reaper" || grip === "moon-crescent" || grip === "solstice-wheel";
+  if (attacker.body !== "male" && !curved) return;
   const high = guard.body === "male";
   const underRim = clearsHeaddress(grip, attacker.body);
   const rim = guard.layers.some(
-    ({ profile }) => raisedRim(profile, high) && (profile !== "crown" || !underRim),
+    ({ profile }) =>
+      raisedRim(profile, high) &&
+      (profile !== "crown" || (!underRim && (!high || grip !== "silk-reaper"))),
   );
   const strap =
     high &&
@@ -1598,17 +1609,26 @@ const shoulderCut = (
   const step = shoulderStep(grip, high);
   // A strapped bow or sickle crosses the line to the shoulder. A long
   // beard also closes the inside path around a stowed axe or spear.
+  const hookedHood =
+    grip === "silk-reaper" &&
+    guard.layers.some(({ profile }) => profile === "hooded-cloak");
   const spare =
     high &&
-    step &&
+    (step || curved) &&
     guard.layers.some(
       ({ slot, profile }) =>
         strappedCounterWeapon(slot, profile) ||
+        (hookedHood && slot === "HAND_2" && profile === "sword") ||
         (crossesHighStrap(grip, slot, profile) && hasExposedBeard(guard)),
     );
+  // The tines span the head of the stowed axe at the lower shoulder.
+  const lowAxe =
+    !high &&
+    forkedBlade(grip) &&
+    guard.layers.some(({ slot, profile }) => slot === "HAND_2" && profile === "axe");
   const lowBeard = !high && beardOverSpare(guard);
   if (
-    (!rim && !strap && !beard && !spare && !lowBeard) ||
+    (!rim && !strap && !beard && !spare && !lowBeard && !lowAxe) ||
     primaryBlade(attacker, "battle", true) !== grip
   )
     return;
@@ -1618,6 +1638,21 @@ const shoulderCut = (
       ({ slot, profile }) => slot === "HAND_1" && profile === "ice-katana",
     );
   const timing = { seconds: 70 / 120, approachPower: 9, recoveryPower: 9 };
+  // The curved head reaches the arm on the shorter stride. Move
+  // through the last part of the step after the haft passes the guard.
+  if (curved) {
+    if (!beard && !rim && !spare) return;
+    const fullJaw = high && grip !== "silk-reaper" && hasExposedBeard(guard);
+    return {
+      seconds: 69 / 120,
+      toeReach: 0.46,
+      lean: fullJaw ? 0.365 : 0.295,
+      lateral: fullJaw ? -0.085 : -0.06,
+      distance: fullJaw ? 1.875 : grip === "silk-reaper" ? 1.665 : 1.82,
+      approachPower: 14,
+      recoveryPower: 14,
+    };
+  }
   // Close below the jaw. The axe haft needs room on the inside,
   // while the head of the club passes outside the elbow.
   if (lowBeard) {
@@ -1652,6 +1687,7 @@ const shoulderCut = (
     !guard.layers.some(
       ({ profile }) =>
         profile === "wide-hat" ||
+        (profile === "crown" && sweepsBow(grip)) ||
         (profile === "hood-horned" &&
           !underRim &&
           !underHornedHood(grip, attacker, guard)) ||
@@ -2309,14 +2345,15 @@ const clearsEncounterCarry = (
         (!hasExposedBeard(guard) ||
           !!shoulder ||
           (high && profile === "hachiwara" && clearsBeard(incoming, attacker))) &&
-        !guard.layers.some(({ profile }) => profile === "hooded-cloak") &&
+        ((incoming === "silk-reaper" && profile === "sword" && !!shoulder) ||
+          !guard.layers.some(({ profile }) => profile === "hooded-cloak")) &&
         primaryBlade(attacker, "battle", true) === incoming
       );
     if (profile === "bow") return true;
     if (slot === "HAND_1") return false;
     switch (profile) {
       case "axe":
-        return high || !forkedBlade(incoming);
+        return high || !forkedBlade(incoming) || !!shoulder;
       case "katana":
         return high || lowHorns || incoming !== "ice-cleaver";
       case "spear":
