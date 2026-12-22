@@ -256,6 +256,26 @@ it("keeps the jab clear of the chin, armour and the opposite shoulder", () => {
   }
 });
 
+it("gathers the loose fringe for a jab when the collar and fist are clear", () => {
+  const shuriken = { socket: "Hips", profile: "shuriken", color: "black" } as const;
+  const beard = { socket: "Head", profile: "beard-long", color: "black" } as const;
+  for (const body of ["male", "female"] as const) {
+    const look = {
+      body,
+      parts: ["shirt", "pants", "sandals"],
+      hair: { profile: "hairstyle-0f0698794a", color: "black" },
+    } as const;
+    expect(fittedPortraitClip("punch", [shuriken], look)).toBe("Punch");
+    expect(fittedPortraitClip("punch", [beard, shuriken], look)).toBeUndefined();
+    expect(
+      fittedPortraitClip("punch", [shuriken], {
+        ...look,
+        parts: [...look.parts, "scarf"],
+      }),
+    ).toBeUndefined();
+  }
+});
+
 it("keeps the blocking arm clear of competing mounts", () => {
   const head = { socket: "Head", profile: "bandana", color: "red" } as const;
   const belt = { socket: "Hips", profile: "shuriken", color: "black" } as const;
@@ -342,7 +362,13 @@ it("uses the combat straps for raised hands while respecting collar and hip clea
     }),
   ).toBeUndefined();
   const dagger = { ...hook, profile: "dagger" } as const;
-  expect(fittedPortraitClip("block", [dagger], female)).toBeUndefined();
+  expect(fittedPortraitClip("block", [dagger], female)).toBe("Block");
+  expect(
+    fittedPortraitClip("block", [dagger], {
+      ...female,
+      hair: { profile: "hairstyle-1cfcf00a94", color: "black" },
+    }),
+  ).toBeUndefined();
   expect(
     fittedPortraitClip("block", [dagger], {
       ...female,

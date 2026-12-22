@@ -26,6 +26,7 @@ import { fitEquipment } from "@/libs/rendering/world3d/fittedEquipment";
 import { wornFittedFace } from "@/libs/rendering/world3d/fittedFace";
 import falls from "@/libs/rendering/world3d/fittedFalls.json";
 import {
+  canTuckVolleyHair,
   type FittedWardrobe,
   fitsCombatOutfit,
   fitsEncounterStance,
@@ -408,11 +409,19 @@ const clearsInwardBlock = (
         );
       case "RightStow":
         if (profile === "hachiwara") return false;
-        if (profile === "dagger" && wardrobe?.hair?.profile === "hairstyle-1cfcf00a94")
-          return false;
-        return (
-          wardrobe?.body === "male" || !["sword", "katana", "dagger"].includes(profile)
-        );
+        if (profile === "dagger") {
+          if (!wardrobe || wardrobe.hair?.profile === "hairstyle-1cfcf00a94")
+            return false;
+          // A short sheath can rest clear of the hip when the raised
+          // mount lacks a belt. Preserve the guard strap where it fits.
+          return (
+            wardrobe.body === "male" ||
+            ((wardrobe.parts.includes("shirt") || wardrobe.parts.includes("leather")) &&
+              wardrobe.parts.includes("pants") &&
+              !fitsGuardStraps("block", attachments, wardrobe))
+          );
+        }
+        return wardrobe?.body === "male" || !["sword", "katana"].includes(profile);
       default:
         return false;
     }
@@ -430,6 +439,20 @@ const blockedJabHeadwear = new Set<string>([
   "thatch-hat",
   "tide-cowl",
 ]);
+
+// Gather loose locks behind the collar before the forearm crosses the chest.
+const tuckedJab = (
+  attachments: readonly FittedAttachment[],
+  wardrobe: FittedWardrobe,
+) =>
+  !clearsRaisedArm(wardrobe.hair) &&
+  canTuckVolleyHair(wardrobe) &&
+  wardrobe.parts.includes("shirt") &&
+  wardrobe.parts.includes("pants") &&
+  !wardrobe.parts.includes("scarf") &&
+  attachments.every(
+    ({ profile }) => profile === "shuriken" || profile === "beard-full",
+  );
 
 const clearsJab = (
   attachments: readonly FittedAttachment[],
@@ -504,7 +527,10 @@ const fitsGuardStraps = (
   const plateJab = motion === "punch" && plate && wardrobe.body === "female";
   if (
     !plateJab &&
-    !attachments.some(({ socket }) => socket === "RightStow" || socket === "LeftStow")
+    !attachments.some(
+      ({ socket }) =>
+        socket === "RightStow" || socket === "LeftStow" || socket === "ReplicaStow",
+    )
   )
     return false;
   // The outside sickle lifts off the plate when the torso turns inward.
@@ -520,7 +546,7 @@ const fitsGuardStraps = (
     const head = attachments.filter(({ socket }) => socket === "Head");
     if (!clearsJab(head, wardrobe, plateJab)) return false;
   } else if (
-    // Without the belt the short scabbard catches the hip at rest.
+    // The raised strap brings the scabbard too close to the unbelted hip.
     wardrobe.body === "female" &&
     !wardrobe.parts.includes("belt") &&
     attachments.some(
@@ -547,6 +573,7 @@ export const fittedPortraitClip = (
     if (
       !wardrobe ||
       (!clearsJab(attachments, wardrobe) &&
+        !tuckedJab(attachments, wardrobe) &&
         !fitsGuardStraps(animation, attachments, wardrobe))
     )
       return;
@@ -674,6 +701,8 @@ export const loadFittedPortrait = async (
   const fitted = await createFittedLook(
     {
       ...look,
+      hairFit:
+        name === "Punch" && tuckedJab(look.attachments, look) ? "tucked" : undefined,
       attachments,
       baseMotion:
         name === "Unarmed"
