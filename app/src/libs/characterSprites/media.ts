@@ -4,16 +4,12 @@ import {
 } from "@/libs/characterSprites/catalog";
 import {
   decompressWorldMedia,
-  readBoundedWorldMedia,
+  readWorldMediaResource,
+  type WorldMediaReference,
 } from "@/libs/rendering/world3d/mediaResource";
 import { canonicalJson } from "@/utils/canonicalJson";
 import { withAbortTimeout } from "@/utils/http";
-import { textureImageUrl } from "@/utils/image";
-import {
-  CHARACTER_CONFIG_MAX_BYTES,
-  characterMediaUrlValidator,
-} from "@/validators/characterAsset";
-import type { CharacterManifestReference } from "@/validators/characterManifest";
+import { CHARACTER_CONFIG_MAX_BYTES } from "@/validators/characterAsset";
 
 const fingerprints = new WeakMap<CharacterCatalog, Map<string, Promise<string>>>();
 const downloads = new Map<
@@ -51,38 +47,13 @@ export const characterArtworkFingerprint = (
   return value;
 };
 
-const downloadJson = (
-  url: string,
-  signal: AbortSignal,
-  compressed?: Pick<CharacterManifestReference, "url" | "sha256" | "bytes">,
-) =>
+const downloadJson = (reference: WorldMediaReference, signal: AbortSignal) =>
   withAbortTimeout(
     async (downloadSignal) => {
-      signal.throwIfAborted();
-      characterMediaUrlValidator.parse(url);
-      const response = await fetch(textureImageUrl(url, 0), {
-        signal: downloadSignal,
-        redirect: "error",
-      });
-      if (response.status !== 200 || !response.body)
-        throw new Error("Could not load character media.");
-      const bytes = await readBoundedWorldMedia(
-        response.body,
-        CHARACTER_CONFIG_MAX_BYTES,
-        "Character media manifest is too large.",
-      );
-      signal.throwIfAborted();
-      if (compressed) {
-        const hash = await crypto.subtle.digest("SHA-256", bytes);
-        const digest = Array.from(new Uint8Array(hash), (byte) =>
-          byte.toString(16).padStart(2, "0"),
-        ).join("");
-        if (bytes.length !== compressed.bytes || digest !== compressed.sha256)
-          throw new Error("Character manifest does not match its published revision.");
-      }
-      const decoded = compressed
-        ? await decompressWorldMedia(bytes, CHARACTER_CONFIG_MAX_BYTES)
-        : bytes;
+      if (reference.bytes > CHARACTER_CONFIG_MAX_BYTES)
+        throw new Error("Character media manifest is too large.");
+      const bytes = await readWorldMediaResource(reference, downloadSignal);
+      const decoded = await decompressWorldMedia(bytes, CHARACTER_CONFIG_MAX_BYTES);
       return JSON.parse(
         new TextDecoder("utf-8", { fatal: true }).decode(decoded),
       ) as unknown;
@@ -93,16 +64,15 @@ const downloadJson = (
 
 /** Share immutable CDN requests; cancelling one renderer releases only its own subscription. */
 export const readCharacterMediaJson = (
-  url: string,
+  reference: WorldMediaReference,
   signal: AbortSignal,
-  compressed?: Pick<CharacterManifestReference, "url" | "sha256" | "bytes">,
 ): Promise<unknown> => {
   signal.throwIfAborted();
-  const key = `${url}:${compressed?.sha256 ?? ""}:${compressed?.bytes ?? ""}`;
+  const key = `${reference.url}:${reference.sha256}:${reference.bytes}`;
   let entry = downloads.get(key);
   if (!entry) {
     const controller = new AbortController();
-    const promise = downloadJson(url, controller.signal, compressed).finally(() => {
+    const promise = downloadJson(reference, controller.signal).finally(() => {
       if (downloads.get(key)?.promise === promise) downloads.delete(key);
     });
     entry = { controller, promise, readers: 0 };

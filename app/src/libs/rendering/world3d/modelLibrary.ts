@@ -12,7 +12,7 @@ import { characterModelLibraryValidator } from "@/validators/characterModel";
 export const readCharacterModelLibrary = async (signal: AbortSignal) => {
   const [index, raw] = await Promise.all([
     readCharacterModelIndex(),
-    readCharacterMediaJson(libraryReference.url, signal, libraryReference),
+    readCharacterMediaJson(libraryReference, signal),
   ]);
   const parsed = characterModelLibraryValidator.parse(raw);
   if (

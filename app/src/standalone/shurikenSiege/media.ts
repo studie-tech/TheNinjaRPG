@@ -28,9 +28,7 @@ export const collectShurikenSiegeMedia = async (read = readCharacterMediaJson) =
       environment.url,
       terrainSurface.url,
     ]),
-    index = characterModelIndexValidator.parse(
-      await read(indexReference.url, signal, indexReference),
-    ),
+    index = characterModelIndexValidator.parse(await read(indexReference, signal)),
     looks = towerDefenseEnemyLooks(),
     appearances = [
       resolveSpriteAppearance({ gender: "Male" }),
@@ -48,11 +46,7 @@ export const collectShurikenSiegeMedia = async (read = readCharacterMediaJson) =
   const definitions = new Map<string, Promise<CharacterModelProfile>>();
   const load = async (id: string, reference: CharacterManifestReference) => {
     media.add(reference.url);
-    return decodeCharacterModelProfile(
-      id,
-      reference,
-      await read(reference.url, signal, reference),
-    );
+    return decodeCharacterModelProfile(id, reference, await read(reference, signal));
   };
   const lookup = (id: string) => index.profiles[id]?.manifest;
   const add = (reference: { url: string; textures?: readonly { url: string }[] }) => {

@@ -48,14 +48,13 @@ export const readWorldMediaResource = async (
 export const readBoundedWorldMedia = async (
   stream: ReadableStream<Uint8Array>,
   limit: number,
-  sizeError = "Media exceeds its size limit",
 ) => {
   let size = 0;
   const bounded = stream.pipeThrough(
     new TransformStream<Uint8Array, Uint8Array>({
       transform: (chunk, controller) => {
         size += chunk.length;
-        if (size > limit) throw new Error(sizeError);
+        if (size > limit) throw new Error("Media exceeds its size limit");
         controller.enqueue(chunk);
       },
     }),

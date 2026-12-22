@@ -1,11 +1,16 @@
-import { expect, it } from "bun:test";
+import { afterEach, expect, it, vi } from "bun:test";
+import indexReference from "@/drizzle/data/characterModels/index.json";
 import locomotion from "@/drizzle/data/characterModels/locomotion.json";
 import environment from "@/drizzle/data/worldEnvironment.json";
 import { resolveSpriteAppearance } from "@/libs/characterSprites/appearance";
+import { readCharacterMediaJson } from "@/libs/characterSprites/media";
 import terrainSurface from "@/libs/rendering/world3d/terrainSurface.json";
 import { towerDefenseEnemyLooks } from "@/libs/rendering/world3d/towerDefenseActors";
 import { collectShurikenSiegeMedia } from "@/standalone/shurikenSiege/media";
 import type { CharacterModelProfile } from "@/validators/characterModel";
+import { packCharacterMedia } from "../../setup/characterMedia";
+
+afterEach(() => vi.restoreAllMocks());
 
 const fixture = () => {
   const ids = new Set([
@@ -69,6 +74,12 @@ const fixture = () => {
       },
     });
   }
+  const files = new Map<string, Uint8Array<ArrayBuffer>>();
+  const publish = (url: string, value: unknown) => {
+    const { reference, packed } = packCharacterMedia(url, value);
+    files.set(url, packed);
+    return reference;
+  };
   const index = {
     version: 1,
     format: "model",
@@ -81,7 +92,7 @@ const fixture = () => {
           image: url(`${id}-poster`),
           hidden: false,
           manifest: {
-            ...resource(`${id}-definition`),
+            ...publish(url(`${id}-definition`), profile),
             category: profile.metadata.category,
           },
         },
@@ -89,10 +100,17 @@ const fixture = () => {
     ),
   };
   const requested: string[] = [];
-  const read = async (target: string) => {
-    requested.push(target);
-    const id = [...ids].find((id) => target === url(`${id}-definition`));
-    return id ? profiles.get(id) : index;
+  vi.spyOn(globalThis, "fetch").mockImplementation(async (input) => {
+    const data = files.get(String(input));
+    if (!data) throw new Error("Missing test media");
+    return new Response(data);
+  });
+  const read: typeof readCharacterMediaJson = (reference, signal) => {
+    requested.push(reference.url);
+    return readCharacterMediaJson(
+      reference.url === indexReference.url ? publish(reference.url, index) : reference,
+      signal,
+    );
   };
   return { index, profiles, requested, read, url };
 };
