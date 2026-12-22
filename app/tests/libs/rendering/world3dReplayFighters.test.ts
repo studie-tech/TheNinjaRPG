@@ -2198,6 +2198,72 @@ it.each([
     1.535,
     1.47,
   ],
+  [
+    "paired-katana",
+    "https://ui0arpl8sm.ufs.sh/f/ai-sprite-20261018-gocAYWKP6NwO3YXFHfPV_-main-60ab311f15ee.webp",
+    1.34,
+    1.29,
+  ],
+  [
+    "paired-katana",
+    "https://ui0arpl8sm.ufs.sh/f/ai-sprite-20261018-7T_S65RAV7gVg9AsfKlMK-main-56947ece2205.webp",
+    1.24,
+    1.19,
+  ],
+  [
+    "sword",
+    "https://ui0arpl8sm.ufs.sh/f/ai-sprite-20261018-RPyVKLWMVYK6nkznxkJas-main-772821913a45.webp",
+    1.44,
+    1.39,
+  ],
+  [
+    "katana",
+    "https://ui0arpl8sm.ufs.sh/f/ai-sprite-20261019-v3-PyOD1yzV9rtQiiMXwW38H-main-2e944dc607fc.webp",
+    1.44,
+    1.39,
+  ],
+  [
+    "leaf-spear",
+    "https://ui0arpl8sm.ufs.sh/f/content-K3PiEiOZOkYKFCwVtHhT3-0.webp",
+    1.44,
+    1.39,
+  ],
+  [
+    "elemental-staff",
+    "https://ui0arpl8sm.ufs.sh/f/ai-sprite-20261018-SAZrjNFK30GatL9QsPZlN-main-4266bd4afe06.webp",
+    1.39,
+    1.36,
+  ],
+  [
+    "jewel-staff",
+    "https://ui0arpl8sm.ufs.sh/f/ai-sprite-20261018-71AN-IjKcA8FrjirWLyDY-main-e04323156f1a.webp",
+    1.39,
+    1.36,
+  ],
+  [
+    "bell-hammer",
+    "https://ui0arpl8sm.ufs.sh/f/content-vbeLKbGzdqybYdzHXB43D.webp",
+    1.17,
+    undefined,
+  ],
+  [
+    "sickle",
+    "https://ui0arpl8sm.ufs.sh/f/content-DmMCPGT03QeUWTUvU3LiX.webp",
+    0.968,
+    undefined,
+  ],
+  [
+    "notched-field-blade",
+    "https://ui0arpl8sm.ufs.sh/f/ai-sprite-20261019-v3-bCTTWqMLn_clRjR21aB2N-main-026fa96d4dcf.webp",
+    0.995,
+    undefined,
+  ],
+  [
+    "frost-crescent-cleaver",
+    "https://ui0arpl8sm.ufs.sh/f/ai-sprite-20261018-Pgf283U2EcKNnhacBQJmV-main-52d39fdd5312.webp",
+    0.995,
+    undefined,
+  ],
 ] as const)(
   "fits the %s to the outer shoulder past a strap or horn",
   (grip, avatar, high, low) => {
@@ -2229,7 +2295,12 @@ it.each([
     };
     if (grip === "weapon-c3921731e5") {
       expect(bladeGuardMode(beard, grip, true, look)).toBeUndefined();
-    } else {
+    } else if (
+      grip === "sword-arming" ||
+      grip === "axe" ||
+      grip === "cinder-sabre" ||
+      grip === "studded-war-club"
+    ) {
       expect(bladeGuardMode(beard, grip, true, look)).toBe("counter");
       expect(encounterCut(look, beard, true, false)?.lateral).toBe(
         grip === "axe" ? 0.1 : grip === "studded-war-club" ? -0.19 : 0,
@@ -2240,7 +2311,12 @@ it.each([
       [hood, low],
     ] as const) {
       expect(bladeGuardMode(target, grip, true, look)).toBe("counter");
-      expect(encounterCut(look, target, true, false)?.distance).toBe(distance);
+      const cut = encounterCut(look, target, true, false);
+      expect(cut?.distance).toBe(distance);
+      if (look.body === "female") {
+        expect(cut?.toeReach).toBe(0.46);
+        expect(cut?.seconds).toBe(69 / 120);
+      }
       expect(encounterCut(look, target, true, true)?.lean).toBeUndefined();
     }
   },
@@ -2278,6 +2354,16 @@ it("keeps the short cleaver below low horns and outside the curved sheath", () =
     approachPower: 6,
     recoveryPower: 12,
   });
+  const sheath: SpriteAppearance = {
+    ...base,
+    body: "female",
+    layers: [
+      ...base.layers,
+      { slot: "HAND_2", profile: "katana", mirror: true, color: "gray" },
+    ],
+  };
+  expect(bladeGuardMode(sheath, "ice-cleaver", true, look)).toBe("counter");
+  expect(encounterCut(look, sheath, true, false)?.distance).toBe(1.14);
   for (const profile of ["hood-horned", "helmet-horned"]) {
     const low: SpriteAppearance = {
       ...base,
@@ -2292,6 +2378,7 @@ it("keeps the short cleaver below low horns and outside the curved sheath", () =
     const open = { ...attacker, spriteAction: undefined };
     const jab = { ...defender, spriteAction: { ...cue("punch"), longitude: 0 } };
     expect(bladeGuardMode(low, "ice-cleaver", true, look)).toBe("counter");
+    expect(encounterCut(look, low, true, false)?.lean).toBeUndefined();
     expect(bladeGuardMode(low, "katana", true, look)).toBeUndefined();
     const plan = liveFighterActions(attacker, [attacker, defender], [open, defender]);
     expect(plan?.bladeTargets?.get(defender.userId)).toBe("fitted");

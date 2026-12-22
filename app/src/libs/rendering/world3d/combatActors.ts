@@ -363,8 +363,16 @@ const punchDepth = (
             motion.jabGuard[source.humanBody] +
             (source.barefoot ? 0.01 : 0) -
             (motion.barefoot ? 0.01 : 0),
-          // Let the fist clear the guarding elbow before the final step.
-          approachPower: 1.65,
+          // A downhill jab carries the upper sleeve and forearm mirror across
+          // the shorter guard's elbow. Finish the step after the elbow turns.
+          approachPower:
+            target.user.isAi &&
+            motion.bladeDistance &&
+            motion.humanBody === "female" &&
+            source.humanBody === "male" &&
+            attacker.root.position.y > target.root.position.y
+              ? 3
+              : 1.65,
           lateral: 0.15,
           front: 0,
           contact: 0,
