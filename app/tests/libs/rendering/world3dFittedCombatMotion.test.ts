@@ -1552,7 +1552,7 @@ it("uses the measured shoe reach for each low guard and attacker body", () => {
       expect(sandal(kickLength)).toEqual(boot(kickLength));
     }
   }
-  for (const profile of ["baby-emerald", "thalmyr", "mutated-spider"]) {
+  for (const profile of ["baby-emerald", "thalmyr", "tundra-reindeer"]) {
     const target = { profile, id: "foe", sandals: true };
     expect(planKick("female", target, "full", 0, distance)).toBeUndefined();
   }
@@ -1594,7 +1594,12 @@ it.each([
 it("takes a walking step only for the measured long reaches", () => {
   const distance = 4 / Math.sqrt(3);
   for (const body of ["male", "female"] as const) {
-    for (const profile of ["rust-ferret", "seal-charge", "sandstalker"]) {
+    for (const profile of [
+      "rust-ferret",
+      "seal-charge",
+      "sandstalker",
+      "mutated-spider",
+    ]) {
       const target = { profile, id: "foe", sandals: true };
       for (const detail of ["full", "medium", "distant"] as const) {
         const path = planKick(body, target, detail, 0.25, distance);
@@ -1612,7 +1617,11 @@ it("takes a walking step only for the measured long reaches", () => {
           expect(path(time).z).toBe(0);
         }
         expect(path(kickContact).z).toBeGreaterThan(0.48);
-        expect(path(kickContact).z).toBeLessThan(0.73);
+        if (profile === "mutated-spider") {
+          expect(path(0.6).x).toBeCloseTo(0.04, 6);
+          expect(path(kickContact).z).toBeGreaterThan(body === "female" ? 0.72 : 0.63);
+          expect(path(kickContact).z).toBeLessThan(body === "female" ? 0.78 : 0.7);
+        } else expect(path(kickContact).z).toBeLessThan(0.73);
         expect(planKick(body, target, detail, 0.25, distance * 2)).toBeUndefined();
       }
     }
