@@ -5766,7 +5766,7 @@
       "female": {"frame": 81, "mm": [1105, 1118, 1116, 1099, 1087, 1090], "lateralMm": -300}
     },
     "katana": {
-      "male": {"frame": 74, "mm": [2199], "lateralMm": 60, "downward": true, "counter": {"mm": [2081, 2060, 1998, 1958, 1931, 1919, 1921, 1930, 1948, 1978, 2026, 2060], "lateralMm": -180}, "blockedBy": ["helmet-horned"]},
+      "male": {"frame": 74, "mm": [2199], "lateralMm": 60, "downward": true, "counter": {"mm": [2081, 2060, 1998, 1958, 1931, 1919, 1921, 1930, 1948, 1978, 2026, 2060], "lateralMm": -180}},
       "female": {"frame": 74, "mm": [2084, 2107, 2084, 2074], "lateralMm": -30, "downward": true, "carriedCounter": {"bow": {"mm": [2035, 1967, 1894, 1869, 1869, 1902, 1947, 2011], "lateralMm": -140}, "horns": {"mm": [2035, 1967, 1894, 1869, 1869, 1902, 1947, 2011], "lateralMm": -140}, "tail": {"mm": [2022, 1978, 1894, 1863, 1872, 1902, 1957, 2009], "lateralMm": -140}, "trident": {"mm": [1500, 1480, 1489, 1492, 1478, 1494], "lateralMm": 40}}}
     },
     "axe": {
