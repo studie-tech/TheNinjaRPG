@@ -84,10 +84,17 @@ it("measures the thaw line on the ice without treating it as a bank on the water
   const { mesh } = lake("mixed");
   const live = mesh.geometry.getAttribute("waterLive");
   const shore = mesh.geometry.getAttribute("waterShore");
+  const colour = mesh.geometry.getAttribute("color");
   let hasRim = false,
     hasInterior = false,
     hasOpenWater = false;
   for (let i = 0; i < live.count; i++) {
+    // The melt band samples the same basin as its liquid neighbour.
+    if (live.getX(i) || shore.getX(i) === 0) {
+      expect(colour.getX(i)).toBe(colour.getX(0));
+      expect(colour.getY(i)).toBe(colour.getY(0));
+      expect(colour.getZ(i)).toBe(colour.getZ(0));
+    }
     if (live.getX(i)) {
       hasOpenWater = true;
       expect(shore.getX(i)).toBe(1);
@@ -196,9 +203,7 @@ it("shares the grain and reflection inputs across solid ice, frozen seas and par
     const mirrorRead = shader.fragmentShader.indexOf("texture2D(worldIceReflection");
     expect(attenuation).toBeGreaterThan(0);
     expect(attenuation).toBeLessThan(mirrorRead);
-    expect(shader.fragmentShader.slice(mirrorRead)).toContain(
-      "worldHigh && worldSurfaceClose && vIceCell.z > 0.5",
-    );
+    expect(shader.fragmentShader.slice(mirrorRead)).toContain("mirror.g - mirror.b");
     // Both material presets share the nearby fracture pattern. Only detailed
     // ice samples the fine grain and displaces the submerged pebbles.
     expect(shader.fragmentShader).toContain("iceFissures(p, grain.xy) * seams");
@@ -220,9 +225,16 @@ it("shares the grain and reflection inputs across solid ice, frozen seas and par
     // An entirely frozen sea has neither input.
     expect(shader.fragmentShader.includes("vBank.")).toBe(kind === "ice");
     expect(shader.fragmentShader.includes("vWaterShore")).toBe(kind === "mixed");
-    expect(shader.fragmentShader.includes("iceDistortion = current")).toBe(
-      kind === "mixed",
-    );
+    // The melt band must blend the normal and reflection on the same
+    // current, leaving fully frozen material programs independent of it.
+    for (const expression of [
+      "float sheet = 1.0 - liquid",
+      "iceDistortion = mix(iceDistortion, current",
+      "mix(basin, diffuseColor.rgb, sheet)",
+      "vec3(-slope.x, 0.0, -slope.y) * liquid",
+    ]) {
+      expect(shader.fragmentShader.includes(expression)).toBe(kind === "mixed");
+    }
     expect(
       shader.fragmentShader.includes(
         "bool detailedThaw = worldHigh && worldSurfaceClose",

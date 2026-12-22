@@ -88,7 +88,7 @@ export const createWorldWater3d = (options: {
 
 /**
  * Perturb the lit surface normal rather than the geometry: shoreline contacts, elevated
- * picking and water depth remain exact. Frozen triangles have a zero motion mask.
+ * picking and water depth remain exact. The sheet stays still outside the thaw band.
  */
 export const configureWorldWaterMaterial = (
   mesh: Mesh<BufferGeometry, MeshStandardMaterial>,
@@ -137,7 +137,10 @@ export const configureWorldWaterMaterial = (
         "#include <color_fragment>",
         `#include <color_fragment>
        vec2 current = vec2(0.0);
-       if (vWaterLive > 0.5 && worldTerrainDetail>0.0) {
+       float liquid = vWaterLive;
+       ${ice ? thawCurrent : ""}
+       float waterShadowFlow = liquid * (vWaterLive > 0.5 ? vWaterShore : 1.0);
+       if (liquid > 0.0 && worldTerrainDetail > 0.0) {
          vec2 p = vWaterPosition.xz;
          // Break up long wave fronts with the basin and the finer wind pattern.
          vec2 bed = mat2(0.051,0.023,-0.023,0.051) * p;
@@ -185,25 +188,25 @@ export const configureWorldWaterMaterial = (
       .replace(
         "#include <normal_fragment_maps>",
         `#include <normal_fragment_maps>
-       if (worldWaterMotion.w > 0.0 && vWaterLive > 0.0) {
+       if (worldWaterMotion.w > 0.0 && liquid > 0.0) {
          vec2 slope = worldWaterSlope(vWaterPosition.xz, current);
          float facing = abs(dot(normal, normalize(vViewPosition)));
          slope *= mix(0.14, 1.0, smoothstep(0.03,0.43,facing));
-         normal = normalize(normal + mat3(viewMatrix) * vec3(-slope.x, 0.0, -slope.y) * vWaterLive);
+         normal = normalize(normal + mat3(viewMatrix) * vec3(-slope.x, 0.0, -slope.y) * liquid);
        }`,
       )
       .replace("#include <lights_fragment_begin>", waterLighting)
       .replace(
         "#include <lights_fragment_end>",
         `#include <lights_fragment_end>
-       if (worldWaterMotion.w > 0.0 && vWaterLive > 0.0) {
+       if (worldWaterMotion.w > 0.0 && liquid > 0.0) {
          // A smooth sky reflection keeps waves readable without a second scene render or environment map.
          vec3 waterReflection = inverseTransformDirection(reflect(-geometryViewDir, normal), viewMatrix);
          vec3 waterSky = mix(vec3(0.12, 0.24, 0.3), vec3(0.7, 0.85, 0.92),
            smoothstep(0.05, 0.9, waterReflection.y));
          float waterFresnel = pow(1.0 - clamp(dot(normal, geometryViewDir), 0.0, 1.0), 5.0);
          reflectedLight.indirectSpecular += waterSky * min(vec3(1.0), irradiance)
-           * (0.08 + 0.45 * waterFresnel) * vWaterLive;
+           * (0.08 + 0.45 * waterFresnel) * liquid;
        }`,
       );
   };
@@ -216,16 +219,25 @@ export const configureWorldWaterMaterial = (
   };
 };
 
-// Skylight fills open water in the lee of buildings. Distort the shadow
-// lookup with the same wave field as the surface, keeping ice and contacts fixed.
+// Only frozen triangles carry the distance to the thaw. Continue the
+// current under the fractured rim without generating foam along the seam.
+const thawCurrent = `
+       bool detailedThaw = worldHigh && worldSurfaceClose && worldTerrainDetail > 0.0;
+       if (detailedThaw && vWaterLive < 0.5)
+         liquid = 1.0 - smoothstep(0.018, 0.29, vWaterShore);
+`;
+
+// Skylight fills open water in the lee of buildings. The bank mask on
+// live water anchors contact shadows. In the thaw band the current itself
+// subsides to zero where the sheet becomes solid.
 const waterLighting = ShaderChunk.lights_fragment_begin
   .replace(
     "directionalLightShadow.shadowIntensity",
-    "directionalLightShadow.shadowIntensity * (1.0 - 0.63 * vWaterLive * vWaterShore)",
+    "directionalLightShadow.shadowIntensity * (1.0 - 0.63 * waterShadowFlow)",
   )
   .replace(
     "vDirectionalShadowCoord[ i ]",
-    "vDirectionalShadowCoord[ i ] + vec4(current.yx * (0.009 * vWaterLive * vWaterShore), 0.0, 0.0)",
+    "vDirectionalShadowCoord[ i ] + vec4(current.yx * (0.009 * waterShadowFlow), 0.0, 0.0)",
   );
 
 const fragment = `

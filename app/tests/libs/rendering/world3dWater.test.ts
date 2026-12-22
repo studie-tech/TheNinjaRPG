@@ -101,11 +101,13 @@ it("keeps water and ice in one pass with a one-byte motion mask and unchanged pi
       else if (shore.getX(vertex) === 0) iceRim++;
     }
   expect(iceRim).toBeGreaterThan(0);
-  // The directional shadow sampler follows ripples only on open, liquid water.
+  // Directional shadows follow ripples under the thaw, stopping on solid ice.
   expect(f.shader.fragmentShader).toContain(
     "vDirectionalShadowCoord[ i ] + vec4(current.yx",
   );
-  expect(f.shader.fragmentShader).toContain("vWaterLive * vWaterShore");
+  expect(f.shader.fragmentShader).toContain(
+    "waterShadowFlow = liquid * (vWaterLive > 0.5 ? vWaterShore : 1.0)",
+  );
   for (const now of [0, 1000, 64000, 64001]) {
     f.update(now, true, false, 1, 1);
     f.draw();
