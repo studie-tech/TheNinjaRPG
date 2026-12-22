@@ -5286,6 +5286,28 @@ it("keeps the mirror out of the low return strike in live combat and replay", ()
   expect(check(true)).toBeUndefined();
 });
 
+it.each(["male", "female"] as const)(
+  "aims the %s whip below the guard on draw and replay",
+  (body) => {
+    const target = {
+      ...rockGolem(),
+      avatar:
+        "https://ui0arpl8sm.ufs.sh/f/ai-sprite-20261019-v3-Y3P_iJ-9AyD-p77V0WxBv-main-c547fa9405e2.webp",
+    };
+    const attack = bladeDuel().wield("whip");
+    const user = { ...attack, spriteAppearance: { ...attack.spriteAppearance!, body } };
+    const opening = frame({ ...user, spriteAction: undefined }, target);
+    const plan = liveCreatureBladePlan(user, opening.usersState);
+    expect(plan?.downward).toBe(true);
+    expect(plan?.bladeTargets?.get(target.userId)).toMatchObject({
+      downward: true,
+      blockedByMirror: true,
+    });
+    const replay = replayFighterActions([opening, frame(user, target)]);
+    expect(replay.get(user.userId)?.bladeTargets).toEqual(plan?.bladeTargets);
+  },
+);
+
 it("keeps a sickle through a counter only when the striking body can reach", () => {
   const { wield } = bladeDuel();
   const owlcat = {

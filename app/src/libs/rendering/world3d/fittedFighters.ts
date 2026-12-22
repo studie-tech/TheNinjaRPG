@@ -1049,6 +1049,8 @@ const bladeSpacing = (
 // A downward cut seats the weapon on the thumb side throughout the
 // exchange. The guard and the inward block require different clearances.
 const clearsDownwardCut = ({ body, layers }: SpriteAppearance, blade: PrimaryBlade) => {
+  // The cord dips without changing the grip or raising the hand.
+  if (blade === "whip") return true;
   if (
     blade !== "katana" &&
     blade !== "sword" &&

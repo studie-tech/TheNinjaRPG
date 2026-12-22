@@ -17,7 +17,7 @@ const sections = {
   116: { first: 60, count: 36, sides: 3, segments: 8 },
 } as const;
 
-export const bindWhip = (mesh: Mesh) => {
+export const bindWhip = (mesh: Mesh, downward = false) => {
   const { geometry } = mesh;
   const index = geometry.getIndex();
   const part = index && sections[(index.count / 3) as keyof typeof sections];
@@ -67,7 +67,10 @@ export const bindWhip = (mesh: Mesh) => {
       const yaw = heading + u * (-0.78 * swing + 1.05 * back);
       const slack = MathUtils.smoothstep(u, 0, 0.48);
       let pitch = MathUtils.lerp(angle, -1.47 + 0.12 * Math.sin(u * 4), slack);
-      pitch = MathUtils.lerp(pitch, 0.2 - 0.18 * u, (swing + back) * slack);
+      // Dip the lash through the outward sweep. The hand, handle and
+      // return stroke follow the standing attack.
+      const dip = downward ? 0.95 * swing : 0;
+      pitch = MathUtils.lerp(pitch, 0.2 - 0.18 * u - dip, (swing + back) * slack);
       const r = 0.0086 - 0.005 * u;
       const descent = Math.min(1, Math.max(0, (current.y - r) / step));
       pitch = Math.max(pitch, -Math.asin(descent));

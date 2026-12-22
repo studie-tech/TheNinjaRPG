@@ -762,7 +762,7 @@ const loadFittedLook = async (
         if (drawn.profile === "whip") {
           item.mesh.translateY(0.0092);
           item.mesh.translateX(-0.006);
-          flexibleWeapon = bindWhip(item.mesh);
+          flexibleWeapon = bindWhip(item.mesh, downward);
         } else if (drawn.profile === "axe") {
           item.mesh.rotateX(body === "male" ? Math.PI / 3 : Math.PI / 4);
           item.mesh.translateX(-0.028);
@@ -812,7 +812,12 @@ const loadFittedLook = async (
         drawn.profile === "katana"
       )
         item.mesh.translateX(0.004);
-      if (downward && combatHeight && socketItem === drawn) {
+      if (
+        downward &&
+        combatHeight &&
+        socketItem === drawn &&
+        drawn.profile !== "whip"
+      ) {
         const { profile } = drawn;
         if (
           profile !== "sword" &&
