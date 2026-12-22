@@ -83,9 +83,9 @@ import {
   liveFighterActions,
   liveGripChange,
   liveKickPlan,
+  nextLiveFighter,
   type ReplayFighters,
   replayGrip,
-  supportsLiveFighter,
   supportsLiveGuards,
 } from "@/libs/rendering/world3d/fittedFighters";
 import {
@@ -1000,6 +1000,11 @@ export const createWorldCombatActors = (options: {
       record.pending?.detail ?? record.detail,
       options.modelCeiling?.(),
     );
+  const absentReplayGuard = (id: string) =>
+    options.fittedFighters !== "live" &&
+    options.fittedFighters?.has(id) &&
+    !snapshot?.battle.usersState.some((user) => user.userId === id && !user.leftBattle);
+
   // A replay can start loading the attacker before its targets. Wait for
   // each current guard, including a replacement requested during zoom.
   const guardsReady = async (
@@ -1014,6 +1019,7 @@ export const createWorldCombatActors = (options: {
         (!guard || guard.user.leftBattle || !stillInBattle(guard.user))
       )
         continue;
+      if (!guard && absentReplayGuard(id)) continue;
       if (!guard) return false;
       const drawn = guard.fitted?.bladeTargets;
       if (
@@ -1056,7 +1062,6 @@ export const createWorldCombatActors = (options: {
   // Two players can depend on one another's sheaths. Start both fits in
   // parallel and propagate a rejected fit instead of waiting on each other.
   function reconcileSheaths() {
-    if (liveSheaths && !liveSheaths.left.size && !liveSheaths.right.size) return;
     let changed: boolean;
     do {
       changed = false;
@@ -1067,16 +1072,8 @@ export const createWorldCombatActors = (options: {
         if (!guards?.size) continue;
         for (const id of guards) {
           const guard = records.get(id);
-          // Seeking past a departure removes the actor. Recheck its fit
-          // when rewinding brings that opponent back into the scene.
-          if (
-            !guard &&
-            !liveSheaths &&
-            snapshot?.battle.usersState.some(
-              (user) => user.userId === id && user.leftBattle,
-            )
-          )
-            continue;
+          // Seeking before an arrival or past a departure removes the actor.
+          if (!guard && absentReplayGuard(id)) continue;
           if (guard?.fitted && (guard.pending || guard.visual?.motion?.guardDistance))
             continue;
           record.fitted = undefined;
@@ -1486,21 +1483,23 @@ export const createWorldCombatActors = (options: {
         }
       }
       // A new outfit or an unsupported opponent invalidates both grips.
-      const leaveFittedRig =
-        !!record.fitted &&
-        options.fittedFighters === "live" &&
-        ((!hasLiveGuards && !record.fitted.bladeTargets && !record.fitted.kick) ||
-          !supportsLiveFighter(
-            user,
-            record.fitted,
-            sources,
-            record.lastCue,
-            continuing ? previous.usersState : undefined,
-            isDrawn,
-          ) ||
-          !keepsStarLoadout(user, spent, record.starSpent, record.lastCue) ||
-          (record.signature !== "" && signature !== record.signature));
-      if (leaveFittedRig) record.fitted = undefined;
+      const fitted = record.fitted;
+      if (fitted && options.fittedFighters === "live") {
+        record.fitted =
+          (hasLiveGuards || fitted.bladeTargets || fitted.kick) &&
+          keepsStarLoadout(user, spent, record.starSpent, record.lastCue) &&
+          (!record.signature || signature === record.signature)
+            ? nextLiveFighter(
+                user,
+                fitted,
+                sources,
+                record.lastCue,
+                continuing ? previous.usersState : undefined,
+                isDrawn,
+              )
+            : undefined;
+      }
+      const leaveFittedRig = !!fitted && !record.fitted;
       record.starSpent = spent && !leaveFittedRig;
       if (signature !== record.signature || leaveFittedRig || changedGrip) {
         record.signature = leaveFittedRig ? current : signature;
