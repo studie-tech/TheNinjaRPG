@@ -4153,6 +4153,10 @@ it("keeps a back-mounted pair strapped through incoming punches and cuts", () =>
 const lowGuards = [
   ["cindermaw-hound", "https://ui0arpl8sm.ufs.sh/f/9O50ShzZITygntGh-0_RT.png"],
   [
+    "isonade",
+    "https://bbenpyo9uu.ufs.sh/f/0tzd8oDeiVIzpFzeu2CToatIj3q1EcUVmCM7KRrQ2d4ObS0H",
+  ],
+  [
     "aery",
     "https://ui0arpl8sm.ufs.sh/f/ai-sprite-20261018-dpp9mShY4DbLT5Ae58SCf-main-a14c4122985c.webp",
   ],
@@ -4174,8 +4178,13 @@ it.each(lowGuards)("retains the %s kick in live and replay", (profile, avatar) =
     latitude: 0,
     avatar,
   });
-  const kick = { profile, id: target.userId, sandals: true };
   for (const gender of ["Male", "Female"] as const) {
+    const kick = {
+      profile,
+      id: target.userId,
+      sandals: true,
+      ...(profile === "isonade" && gender === "Male" ? { contact: 0.6 } : {}),
+    };
     const spriteAppearance = resolveSpriteAppearance({ gender });
     const user = makeBattleUser("hero", {
       direction: "left",

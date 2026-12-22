@@ -45,6 +45,7 @@ type GuardSpacing = {
   lateralMm?: number;
 };
 type CreatureCut = GuardSpacing & {
+  turn?: number;
   downward?: boolean;
   frame: number;
 };

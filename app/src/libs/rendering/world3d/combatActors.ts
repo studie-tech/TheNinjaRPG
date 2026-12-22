@@ -2072,7 +2072,8 @@ export const createWorldCombatActors = (options: {
                   Math.abs(direction.y) < 1e-5 &&
                   combatFootprintDistance(user, other.user) === 1
                 ) {
-                  const seconds = frame.now / 1000 + kickContact + other.phase;
+                  const impact = kick.contact ?? kickContact;
+                  const seconds = frame.now / 1000 + impact + other.phase;
                   const path = planKick(
                     motion.humanBody,
                     kick,
@@ -2084,7 +2085,7 @@ export const createWorldCombatActors = (options: {
                     holdDetail(record, frame.now + kickLength * 1000);
                     holdDetail(other, frame.now + kickLength * 1000);
                     record.timing.durationMs = kickLength * 1000;
-                    record.timing.impact = kickContact / kickLength;
+                    record.timing.impact = impact / kickLength;
                     record.timing.defender = {
                       id: other.user.userId,
                       seconds,
@@ -2146,6 +2147,7 @@ export const createWorldCombatActors = (options: {
                     id: other.user.userId,
                     seconds,
                     recoil: cut ? "guard" : "blended",
+                    turn: cut?.turn,
                     // The short thrust holds its extension before the wrist
                     // turns. Step in later so the point meets the impact cue.
                     approachPower:
@@ -2347,7 +2349,7 @@ export const createWorldCombatActors = (options: {
         record.proxy.visible =
           ((!!visual && (art.visible || grave)) || record.missing) &&
           (!record.arrival || record.arrival.startedAt !== undefined);
-        let jabTurn = 0;
+        let strikeTurn = 0;
         art.rotation.y = 0;
         art.position.set(0, 0, 0);
         if (!standing && record.approach && !frame.reducedMotion) {
@@ -2408,7 +2410,7 @@ export const createWorldCombatActors = (options: {
           art.position.copy(record.approach).multiplyScalar(share);
           // Turn with the step to reach beside a wing or claw. Keep the
           // actor’s facing independent of this one strike.
-          if (defender?.turn) jabTurn = ((defender.turn * Math.PI) / 180) * share;
+          if (defender?.turn) strikeTurn = ((defender.turn * Math.PI) / 180) * share;
         }
         // A fatal strike lands on the measured guard too. Hurt or defeat
         // resumes on its original clock after the contact frame.
@@ -2533,7 +2535,8 @@ export const createWorldCombatActors = (options: {
               : guarded || animation === "die"
                 ? 220
                 : 240;
-          if (animation === "punch") art.rotation.y = jabTurn;
+          if (animation === "punch" || animation === "slash" || animation === "thrust")
+            art.rotation.y = strikeTurn;
           const turning = record.turn(
             motion.root,
             record.yaw,
