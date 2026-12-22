@@ -69,6 +69,30 @@ export const registerSilhouetteGarments = (geometry: BufferGeometry, first: numb
   garmentStarts.set(geometry, first);
 };
 
+// The front and back edges need their original curve to stay outside the
+// moving waistband. Capture the seam after skinning and garment batching.
+const jacketHems = new WeakMap<BufferGeometry, number[]>();
+export const registerJacketHem = (root: Object3D, height: number) => {
+  root.traverse((part) => {
+    if (!(part instanceof Mesh)) return;
+    const source: BufferGeometry = part.geometry;
+    if (!source.hasAttribute("_cloth_floor")) return;
+    const surface = source.getAttribute("_surface");
+    const position = source.getAttribute("position");
+    if (!surface || !position) return;
+    const pins: number[] = [];
+    for (let i = 0; i < position.count; i++) {
+      if (
+        surface.getX(i) === 4 &&
+        Math.abs(position.getY(i) - height) < 0.001 &&
+        Math.abs(position.getX(i)) < 0.19
+      )
+        pins.push(i);
+    }
+    if (pins.length) jacketHems.set(source, pins);
+  });
+};
+
 /** A moving hem needs private positions but has the neutral outfit’s vertex order. */
 export const cloneSilhouetteGarments = (
   source: BufferGeometry,
@@ -915,7 +939,9 @@ const inputFor = (
     first,
     tolerance,
     shortHair: fitted ? shortHairSpan(source, points) : undefined,
-    calfRings: fitted ? exposedCalves(source, points, target) : undefined,
+    seamPins: fitted
+      ? (jacketHems.get(source) ?? exposedCalves(source, points, target))
+      : undefined,
     smallBody: smallBody || grip,
     strandError:
       cache === hairVariants && (!crowd || decoy) && !uv && level < 2
@@ -1141,7 +1167,7 @@ const simplify = (
   const { indices, points, coords, target } = input;
   const crowd = source.hasAttribute("crowdPose");
   const shared =
-    !crowd && cache === variants && !input.calfRings
+    !crowd && cache === variants && !input.seamPins
       ? sharedCuts(source, points, coords, indices)
       : undefined;
   let cut = shared?.get(level);

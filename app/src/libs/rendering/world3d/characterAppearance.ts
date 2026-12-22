@@ -38,6 +38,7 @@ import {
 import {
   prepareCreatureSilhouette,
   prepareHumanoidSilhouette,
+  registerJacketHem,
 } from "@/libs/rendering/world3d/characterSilhouette";
 import {
   beardFitFor,
@@ -69,6 +70,7 @@ import {
   wrapHairFit,
 } from "@/libs/rendering/world3d/fittedModelReferences";
 import { foxTailPants, longFoxEars } from "@/libs/rendering/world3d/foxEquipment";
+import { jacketHemHeight } from "@/libs/rendering/world3d/humanRig";
 import { acquireModelMedia } from "@/libs/rendering/world3d/modelMedia";
 import { characterModelNodes } from "@/libs/rendering/world3d/modelNodes";
 import {
@@ -200,6 +202,8 @@ export const loadCharacterModelAppearance = async (
       return lease.resource;
     };
     const detail = options.detail ?? "full";
+    const tuckedHem =
+      fitted?.has("leather") && plan.some((piece) => piece.gatherWaist === "tailPants");
     const variants = [rig, ...plan.map((piece) => piece.variant)];
     const media = (variant: typeof rig, level: CharacterModelDetail) =>
       (level === "full" ? undefined : variant.detail?.[level]) ?? variant.media;
@@ -224,8 +228,11 @@ export const loadCharacterModelAppearance = async (
             piece.variant.attachments.some(({ dropOnDefeat }) => dropOnDefeat !== false)
           )
             throw new Error("Released equipment cannot ground the character.");
+          const part = characterModelPiece(model, piece);
+          if (tuckedHem && detail === "distant" && part.gatherWaist === "tailPants")
+            part.gatherWaist = "tailJacket";
           return {
-            piece: characterModelPiece(model, piece),
+            piece: part,
             clothClips,
             contact,
           };
@@ -416,6 +423,8 @@ export const loadCharacterModelAppearance = async (
       head.scale.set(headScale / width, headScale, headScale / width);
       actor.root.updateMatrixWorld(true);
     }
+    if (tuckedHem && detail === "distant")
+      registerJacketHem(actor.root, jacketHemHeight(appearance.body));
     if (contacts.length) configureCharacterGroundContact(actor.root);
     signal.throwIfAborted();
     await Promise.all([
@@ -438,6 +447,7 @@ export const loadCharacterModelAppearance = async (
       /** Missing tiers share full geometry without rebuilding it on every zoom update. */
       matchesDetail: (next: CharacterModelDetail) =>
         !disposed &&
+        (!tuckedHem || (detail === "distant") === (next === "distant")) &&
         variants.every(
           (variant) => media(variant, next).sha256 === media(variant, detail).sha256,
         ),
