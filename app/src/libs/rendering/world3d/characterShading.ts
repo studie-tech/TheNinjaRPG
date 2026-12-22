@@ -359,18 +359,19 @@ const clothBounce = `
 const travelDaylight = `
   #if NUM_HEMI_LIGHTS > 0
     if (characterDaylight && characterSunlight) {
-      // Compress only the remaining sun key. Ground fill stays steady as
-      // the surface leaves a cast shadow, preserving the sky and local lamps.
-      float strength = smoothstep(.08,.51,dye) * (1. - .68*rim);
-      vec3 direct = reflectedLight.directDiffuse * (2.1 / (2.1 + excess));
+      // Use the shadowed direct term for the warm side of the silhouette.
+      // Keep a softer sky and ground bounce on faces under cover.
       float wrap = .35 + .44*form + .32*facingSky;
-      // Snow reflects more of the warm key alongside its blue ambient light.
       vec3 ground = hemisphereLights[0].groundColor;
       float snow = smoothstep(.16,.48,ground.b - ground.r);
-      vec3 warmFill = diffuseColor.rgb * wrap *
-          (vec3(.32,.095,.023) + snow * vec3(.33,.145,0.));
-      vec3 foldLight = vec3(.042,.021,.013) * cloth * rim * (.36 + .64*facingSky);
-      outgoingLight += day * (warmFill + foldLight - strength * direct * vec3(.76,.71,.64));
+      float bright = smoothstep(.08,.51,dye);
+      float facingSun = dot(normal,directionalLights[0].direction);
+      float keyBand = smoothstep(.16,.38,facingSun) * sunlit;
+      vec3 skyShade = mix(vec3(.60,.66,.82),vec3(1.),keyBand);
+      outgoingLight *= mix(vec3(1.),skyShade,bright*day);
+      vec3 bounceTint = vec3(.12,.052,.045) + snow * vec3(.23,.095,0.);
+      vec3 foldLight = vec3(.057,.032,.016) * cloth * rim * sunlit;
+      outgoingLight += day * (diffuseColor.rgb * wrap * bounceTint + foldLight);
     }
   #endif
 `;

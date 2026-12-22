@@ -108,17 +108,27 @@ export const worldSceneryLayout = (
       litter || (!locationId && definition.randomRotation && !description.rotation)
         ? alea(description.id)() * Math.PI * 2
         : (description.rotation ?? 0);
-    // Vary the wild canopy even where several trees share the minimum
-    // footprint. Trunk clearance, contact shade and picking use the same roots.
-    const growth =
-      tree && tile.zone === "wilderness" && profile.startsWith("woodland.")
-        ? 0.72 + 0.28 * alea(description.id, "growth")()
-        : 1;
     const matrix = new Matrix4().compose(
       new Vector3(point.x, worldGroundHeight(tile) - (litter ? 0.012 : 0), point.z),
       new Quaternion().setFromAxisAngle(new Vector3(0, 1, 0), yaw),
-      new Vector3(size, size * growth, size),
+      new Vector3(size, size, size),
     );
+    // Neighbouring crowns share a height trend. Lean only the upward axis
+    // so the root plane, ground contact and collision radius stay fixed.
+    const palm = profile.startsWith("tree.desert.palm");
+    if (
+      tree &&
+      tile.zone === "wilderness" &&
+      (palm || profile.startsWith("woodland."))
+    ) {
+      const random = alea(description.id, "growth");
+      const grove = Math.sin(point.x * 0.27 + point.z * 0.18);
+      const height = size * (0.85 + 0.12 * grove + (random() - 0.5) * 0.36);
+      const lean = height * (palm ? 0.115 : 0.065) * (random() * 2 - 1);
+      matrix.elements[4] = Math.cos(yaw) * lean;
+      matrix.elements[5] = height;
+      matrix.elements[6] = -Math.sin(yaw) * lean;
+    }
     // Sparse destinations retain their own click owner, as village campuses do; spatial cells cannot mix their identities.
     const key = locationId ? JSON.stringify([profile, locationId]) : profile;
     let group = groups.get(key);
