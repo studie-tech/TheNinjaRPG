@@ -70,6 +70,16 @@ export type OutsideSwing = (typeof outsideSwings)[number];
 export const isOutsideSwing = (profile?: string): profile is OutsideSwing =>
   outsideSwings.some((p) => p === profile);
 
+// Only these drawn grips clear the incoming arm throughout the high guard.
+// A stowed weapon leaves both hands free.
+export const canBraceJab = (profile?: string) =>
+  !profile ||
+  profile === "sword" ||
+  profile === "katana" ||
+  profile === "paired-katana" ||
+  profile === "patrol-leaf-spear" ||
+  profile === "tide-trident";
+
 export const isVolleyPole = (profile: string) =>
   profile === "trident" || profile === "weapon-a40f5c2bc7";
 

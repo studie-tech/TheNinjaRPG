@@ -3710,6 +3710,53 @@ it.each(["uphill", "downhill"])(
   },
 );
 
+it("raises a guard through jab contact, then yields to recoil or a replay seek", async () => {
+  const look = fitted.fittedAppearance(resolveSpriteAppearance({}), { designs: {} });
+  vi.spyOn(fitted, "readFittedAppearance").mockResolvedValue(look);
+  const distance = vi.fn(() => 1.4);
+  vi.spyOn(caster, "createFittedCombatMotion").mockImplementation(
+    async ({ signal }) => ({
+      ...makeMotion(signal),
+      contact: () => 0.45,
+      finishPoseBlend: vi.fn(),
+      humanBody: "male" as const,
+      punchContact: { x: -0.142, y: 0.97, z: 1.069 },
+      guardDistance: distance,
+      jabGuard: { male: 1.164, female: 1.134 },
+    }),
+  );
+  const f = fixture(undefined, 8, 8, "live");
+  await f.actors.ready();
+  const defender = f.user("b", { longitude: 2, direction: "right" });
+  f.snapshot.battle.usersState = [defender, f.user("a")];
+  f.actors.sync(f.snapshot, true);
+  f.actors.snap(true);
+  f.update(0);
+  const guard = f.actors.records.get("b")!;
+  const render = guard.visual!.motion!.render;
+  f.snapshot.battle.usersState = [
+    defender,
+    f.user("a", {
+      spriteAction: { id: "jab", longitude: 2, latitude: 2, animation: "punch" },
+    }),
+  ];
+  f.actors.sync(f.snapshot);
+  f.update(100);
+  f.update(400);
+  expect(render).toHaveBeenLastCalledWith("block", 0.3, false);
+  expect(guard.cue).toBeUndefined();
+  expect(distance).not.toHaveBeenCalled();
+  f.actors.contact("a", "jab", 590);
+  f.actors.react("b", { x: 1, z: 0 }, "light", 590);
+  f.update(590);
+  expect(render).toHaveBeenLastCalledWith("block", 0.45, false);
+  f.update(620);
+  expect(render).toHaveBeenLastCalledWith("hurt", expect.any(Number), false);
+  f.actors.snap(true);
+  f.update(0);
+  expect(render).toHaveBeenLastCalledWith("combat", expect.any(Number), true);
+});
+
 it("plans a follow-up jab against the recovering guard and keeps the loaded detail until impact", async () => {
   const look = fitted.fittedAppearance(resolveSpriteAppearance({}), { designs: {} });
   vi.spyOn(fitted, "readFittedAppearance").mockResolvedValue(look);

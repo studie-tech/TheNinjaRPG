@@ -88,6 +88,31 @@ it("keeps a standing caster through movement, damage and settlement alongside a 
   );
 });
 
+it("prepares a high guard only for the recipient of a fitted jab", () => {
+  const attacker = {
+    ...caster,
+    userId: "attacker",
+    longitude: 0,
+    latitude: 0,
+    direction: "left" as const,
+  };
+  const defender = {
+    ...caster,
+    longitude: 1,
+    latitude: 0,
+    direction: "right" as const,
+  };
+  const plan = replayFighterActions([
+    frame(attacker, defender),
+    frame(
+      { ...attacker, spriteAction: cue("punch") },
+      { ...defender, spriteAction: undefined },
+    ),
+  ]);
+  expect(plan.get("caster")?.cues).toEqual(new Set(["spellcast", "block"]));
+  expect(plan.get("attacker")?.cues).toEqual(new Set(["spellcast", "punch"]));
+});
+
 it("excludes a missing, duplicated or late arrival even if the opening look returns", () => {
   const shown = frame(caster);
   expect(replayFighterActions([]).size).toBe(0);

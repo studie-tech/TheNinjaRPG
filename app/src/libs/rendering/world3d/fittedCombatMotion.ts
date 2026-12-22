@@ -33,6 +33,7 @@ import actions from "@/libs/rendering/world3d/fittedCasters.json";
 import chops from "@/libs/rendering/world3d/fittedChops.json";
 import {
   barefootGuard,
+  canBraceJab,
   type EncounterWeapon,
   fitsBladePair,
   isBladeUniform,
@@ -356,6 +357,8 @@ export const createFittedCombatMotion = async ({
           ? { x: -0.142, y: 0.97, z: 1.069 }
           : { x: -0.152, y: 0.914, z: 0.994 },
       barefoot,
+      jabGuard:
+        poses.block && canBraceJab(blade?.profile) ? jabGuard[look.body] : undefined,
       guardDistance: (
         body,
         seconds,
@@ -1109,6 +1112,13 @@ const stance = {
   },
 };
 
+// A jab passes under the raised forearms. Separation at frame 14, indexed
+// by defender then attacker, places the knuckles on the jacket.
+const jabGuard = {
+  male: { male: 1.164, female: 1.134 },
+  female: { male: 1.104, female: 1.058 },
+} as const;
+
 const mirrorReach = { full: 0.009, medium: 0.02, distant: 0.026 } as const;
 
 export type BladeStep = Partial<Record<CharacterBody, number>>;
@@ -1140,6 +1150,7 @@ type CombatMotion = ModelMotion & {
   setStarEquipped?: (equipped: boolean) => void;
   barefoot?: boolean;
   guardDistance: GuardDistance;
+  jabGuard?: Record<CharacterBody, number>;
   bladeDistance?: BladeDistance;
   bladeStep?: BladeStep;
   contact: (name: CharacterAnimationName) => number | undefined;
