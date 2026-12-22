@@ -6195,6 +6195,13 @@ it("draws for a finishing cut and stows for a free-hand block against a low guar
 });
 
 const lowBladeTargets = {
+  "poison-salamander":
+    "https://ui0arpl8sm.ufs.sh/f/ai-sprite-20261018-WsxviOuT_lkmv2TErd8L3-main-e96bb579be70.webp",
+  nuee: "https://ui0arpl8sm.ufs.sh/f/ai-sprite-20261018-oqeo5ssoyR4XlfOEWENbp-main-53d044f23599.webp",
+  "mega-triceranuggy":
+    "https://ui0arpl8sm.ufs.sh/f/ai-sprite-20261018-o3f0Z2uojGwDelp3fFnxU-main-554948137db1.webp",
+  "red-deer":
+    "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJpmpakTbKBAOsGCHyl3Sk0mZFrgWPUdjMJ75D",
   "ava-jolly-terror": "https://ui0arpl8sm.ufs.sh/f/jq1lL9CqYjogDEUtUX3FC.webp",
   blazdrift:
     "https://ui0arpl8sm.ufs.sh/f/ai-sprite-20261019-v3-QkeO3FM0wjewDRCcWzUFP-main-1f83d89a38be.webp",
@@ -6477,6 +6484,10 @@ it.each([
   ["female", "paired-daggers", "rust-ferret", 75],
   ["female", "paired-daggers", "dune-camel", 70],
   ["female", "paired-daggers", "jelly-chakra-beast", 70],
+  ["female", "paired-daggers", "red-deer", 69],
+  ["female", "paired-daggers", "mega-triceranuggy", 72],
+  ["female", "paired-daggers", "nuee", 71],
+  ["female", "paired-daggers", "poison-salamander", 71],
   ["female", "paired-daggers", "jellyfish", 70],
   ["female", "paired-daggers", "iron-resonator", 74],
   ["female", "paired-daggers", "blazdrift", 69],
@@ -7718,11 +7729,7 @@ it("requires a matching stationary creature on a single tile and a blade that ca
   const ready = { ...striker, spriteAction: undefined };
   const plan = liveCreatureBladePlan(ready, [ready, target]);
   if (!plan) throw new Error("Missing creature plan");
-  const deer = {
-    ...target,
-    avatar:
-      "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJpmpakTbKBAOsGCHyl3Sk0mZFrgWPUdjMJ75D",
-  };
+  const deer = { ...target, avatar: lowBladeTargets["red-deer"] };
   const axe = wield("axe");
   const swing = liveFighterActions(axe, [axe, deer]);
   expect(swing?.bladeTargets?.has(deer.userId)).toBe(true);
@@ -7739,8 +7746,9 @@ it("requires a matching stationary creature on a single tile and a blade that ca
     replayFighterActions([frame(knife, deer)]).get(knife.userId)?.bladeTargets,
   ).toEqual(cut?.bladeTargets);
   const pair = wield("paired-daggers");
-  expect(liveCreatureBladePlan(pair, [pair, deer])).toBeUndefined();
-  expect(replayFighterActions([frame(pair, deer)]).has(pair.userId)).toBe(false);
+  const large = { ...deer, battleFootprintRadius: 1 };
+  expect(liveCreatureBladePlan(pair, [pair, large])).toBeUndefined();
+  expect(replayFighterActions([frame(pair, large)]).has(pair.userId)).toBe(false);
   const old = [ready, target];
   const moved = { ...target, longitude: 2 };
   expect(
