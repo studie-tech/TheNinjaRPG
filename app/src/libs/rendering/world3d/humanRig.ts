@@ -53,6 +53,12 @@ function map(y: number, landmarks: [number, number][]) {
   }
   return start[1];
 }
+/** The jacket ends at 92 cm in the bind pose, between the hip and waist. */
+export const jacketHemHeight = (body: CharacterBody) => {
+  const { hipY, waist } = sizes[body === "female" ? 0 : 1];
+  return mix(hipY, waist, (92 - 88) / (98 - 88)) / 100;
+};
+
 // The same piecewise anatomical cage maps both seams of every garment and the bones beneath it.
 function createFit(female: boolean) {
   const f = female,

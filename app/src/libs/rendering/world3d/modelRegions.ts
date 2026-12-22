@@ -582,9 +582,11 @@ export const fitCharacterSeparates = (
     gatherWaist === "tailSkirt" ||
     gatherWaist === "tailWaist" ||
     gatherWaist === "tailPants" ||
+    gatherWaist === "tailJacket" ||
     gatherWaist === "tailBoots"
   ) {
-    const tailored = gatherWaist === "tailPants";
+    const jacket = gatherWaist === "tailJacket";
+    const tailored = gatherWaist === "tailPants" || jacket;
     const boots = gatherWaist === "tailBoots";
     const waistOnly = gatherWaist === "tailWaist" || tailored;
     const pocket = tailored ? pocketParts(geometry) : undefined;
@@ -618,10 +620,13 @@ export const fitCharacterSeparates = (
         const front =
           Math.max(0, Math.min(1, z / 0.08)) *
           Math.max(0, Math.min(1, (y - 0.7) / 0.12));
+        // Tuck just the covered band below the coarse hem. The leg length,
+        // pouch and lower folds keep the full outfit's anchors.
+        const tuck = jacket ? Math.max(0, y - 0.86) * 0.3 : 0;
         position.setXYZ(
           i,
           x * taper,
-          y - (tailored ? 0.04 : 0.032) * front,
+          y - (tailored ? 0.04 : 0.032) * front - tuck,
           z * taper - (tailored ? 0.035 : 0.019) * front,
         );
       } else if (y < 0.52) {
