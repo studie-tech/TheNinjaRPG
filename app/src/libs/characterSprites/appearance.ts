@@ -221,6 +221,23 @@ export const pickSpriteUser = <T extends SpriteUser>(
   items: user.items,
 });
 
+/** Keep a portrait's fitted slot and fallback garment for both previews and saved cosmetics. */
+export const npcCosmeticLayer = (
+  slot: ItemSlot,
+  original: SpriteLayer,
+  visual?: ReturnType<typeof resolveItemSprite>,
+): SpriteLayer =>
+  visual
+    ? {
+        slot: original.slot,
+        ...(original.slot !== slot && visual.profile !== original.profile
+          ? { baseGarment: original }
+          : {}),
+        ...visual,
+        ...(original.mirror ? { mirror: true } : {}),
+      }
+    : original;
+
 /** Compose equipment slots without mutating the captured base used after gear is removed. */
 export const withSpriteEquipment = (
   base: SpriteAppearance,

@@ -15,7 +15,10 @@ import ContentBox from "@/layout/ContentBox";
 import { FeedbackAlert } from "@/layout/FeedbackAlert";
 import Loader from "@/layout/Loader";
 import { SearchSelect } from "@/layout/SearchSelect";
-import { withSpriteEquipment } from "@/libs/characterSprites/appearance";
+import {
+  npcCosmeticLayer,
+  withSpriteEquipment,
+} from "@/libs/characterSprites/appearance";
 
 export const AiWardrobe = ({ userId }: { userId: string }) => {
   const [open, setOpen] = useState(false);
@@ -40,13 +43,7 @@ export const AiWardrobe = ({ userId }: { userId: string }) => {
   const preview =
     data && current && changed
       ? withSpriteEquipment(data.appearance, [
-          chosen
-            ? {
-                ...chosen.visual,
-                slot: current.layer.slot,
-                mirror: current.layer.mirror,
-              }
-            : current.layer,
+          npcCosmeticLayer(current.slot, current.layer, chosen?.visual),
         ])
       : data?.appearance;
   const pending = save.isPending || wardrobe.isFetching;

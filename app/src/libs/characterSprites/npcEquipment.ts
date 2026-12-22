@@ -1,6 +1,7 @@
 import { type ItemSlot, ItemSlots } from "@/drizzle/constants";
 import type { SpriteUser } from "@/libs/characterSprites/appearance";
 import {
+  npcCosmeticLayer,
   resolveItemSprite,
   resolveSpriteEquipment,
   withSpriteEquipment,
@@ -40,16 +41,7 @@ export const resolveNpcEquipment = (template: NpcTemplate) => {
     if (!original) continue;
     const visual = resolveItemSprite(item, variant);
     if (visual.profile === "NONE") continue;
-    layers.push({
-      slot: original.slot,
-      ...(original.slot !== position && visual.profile !== original.profile
-        ? { baseGarment: original }
-        : {}),
-      profile: visual.profile,
-      color: visual.color,
-      ...(visual.materialColors ? { materialColors: visual.materialColors } : {}),
-      ...(original.mirror ? { mirror: true } : {}),
-    });
+    layers.push(npcCosmeticLayer(position, original, visual));
   }
   return layers.length ? withSpriteEquipment(base, layers) : undefined;
 };
