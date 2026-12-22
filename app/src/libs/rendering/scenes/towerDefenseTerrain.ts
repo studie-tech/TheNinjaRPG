@@ -1,9 +1,8 @@
 import alea from "alea";
 import { createNoise2D } from "simplex-noise";
 import type { CombatBiome } from "@/drizzle/constants";
-import { createHexGrid, nameArenaTile } from "@/libs/hexgrid";
+import { createHexGrid, nameArenaTile, stackedHexWidths } from "@/libs/hexgrid";
 import {
-  fieldObstacleDescription,
   getProceduralTerrain,
   proceduralDecoration,
 } from "@/libs/rendering/proceduralBiomes";
@@ -13,8 +12,7 @@ import type { WorldSpriteDescription } from "@/libs/rendering/sectorSprites";
 export interface ArenaField {
   /** Half the side of the battlefield the simulation plays on. */
   half: number;
-  ponds: { x: number; y: number; radius: number }[];
-  obstacles: { x: number; y: number; kind: "tree" | "rock" }[];
+  ponds: readonly { x: number; y: number; radius: number }[];
 }
 
 /**
@@ -46,7 +44,7 @@ export const arenaFieldLevel = (
   return Math.max(dry, level);
 };
 
-/** World pixels per hex; the arena maps one simulation unit to one hex width. */
+/** Width of a hex in world pixels. */
 const TD_HEX_SIZE = 100;
 /**
  * Share of rolled ground details (grass, flowers, pebbles) the arena keeps. Procedural
@@ -56,18 +54,14 @@ const TD_HEX_SIZE = 100;
 const TD_GROUND_DETAIL_SHARE = 0.4;
 
 /**
- * A seeded biome arena whose centre, the hero's zone, holds only small ground detail.
- * The zone is a square whose half-width counts tiles, or arena units for a battlefield
- * that must stay clear to an exact distance. `biome` picks the ground's palette.
- *
- * A `field` from a simulation fixes what the battlefield holds: its ponds become water,
- * the rest of the battlefield stays dry ground, and its trees and rocks stand exactly
- * where the simulation collides with them.
+ * Seed a biome arena with only small ground details within the hero's square zone.
+ * The zone extends `openZoneTiles` columns and rows on either side of the centre.
+ * A simulation field fixes the ponds and keeps the rest of the battlefield dry.
  */
 export const prepareTowerDefenseField = (
   seed: string,
   size: number,
-  openZone: { tiles: number } | { units: number } = { tiles: 9 },
+  openZoneTiles = 9,
   biome: CombatBiome = "ground",
   field?: ArenaField,
 ) => {
@@ -76,20 +70,14 @@ export const prepareTowerDefenseField = (
     x: -TD_HEX_SIZE / 2,
     y: -TD_HEX_SIZE / 2,
   });
-  const tiles = grid.toArray();
-  const xs = tiles.flatMap((tile) => tile.corners.map((corner) => corner.x)),
-    ys = tiles.flatMap((tile) => tile.corners.map((corner) => corner.y));
-  const left = Math.min(...xs) - TD_HEX_SIZE / 2,
-    right = Math.max(...xs) + TD_HEX_SIZE / 2;
-  /** World pixels per arena unit. */
-  const unitPx = (right - left) / (size + 1);
+  // The simulation spans the stacked columns plus half a hex on each side.
+  const unitPx = (TD_HEX_SIZE * (stackedHexWidths(size) + 1)) / (size + 1);
   const middle = grid.getHex(center);
   const centerPx = { x: middle?.x ?? 0, y: middle?.y ?? 0 };
   const prng = alea(seed),
     noise = createNoise2D(prng),
     assets = createNoise2D(prng);
   const scenery: WorldSpriteDescription[] = [];
-  const looks = new Map<string, ReturnType<typeof getProceduralTerrain>>();
   for (const tile of grid) {
     nameArenaTile(tile);
     tile.level = noise(tile.col / size - 0.5, tile.row / size - 0.5) / 2 + 0.5;
@@ -99,48 +87,20 @@ export const prepareTowerDefenseField = (
         x: (tile.x - centerPx.x) / unitPx,
         y: (tile.y - centerPx.y) / unitPx,
       });
-  }
-  for (const tile of grid) {
-    const look = getProceduralTerrain(tile, biome);
-    looks.set(`${tile.col},${tile.row}`, look);
-    tile.asset = look.spec.key;
-    // The hero's zone keeps only ground detail, so nothing tall hides the fight.
+    tile.spec = getProceduralTerrain(tile, biome).spec;
+    tile.asset = tile.spec.key;
     const open =
-      "tiles" in openZone
-        ? Math.max(Math.abs(tile.col - center.col), Math.abs(tile.row - center.row)) <=
-          openZone.tiles
-        : Math.max(Math.abs(tile.x - centerPx.x), Math.abs(tile.y - centerPx.y)) <=
-          openZone.units * unitPx;
-    const { description } = proceduralDecoration(prng, look.spec.key, tile, open);
+      Math.max(Math.abs(tile.col - center.col), Math.abs(tile.row - center.row)) <=
+      openZoneTiles;
+    const { description } = proceduralDecoration(prng, tile.asset, tile, open);
     if (description && (!description.small || prng() < TD_GROUND_DETAIL_SHARE))
       scenery.push(description);
   }
-  field?.obstacles.forEach((obstacle, index) => {
-    const description = fieldObstacleDescription(
-      obstacle.kind,
-      biome,
-      prng(),
-      centerPx.x + obstacle.x * unitPx,
-      centerPx.y + obstacle.y * unitPx,
-      grid.getHex(center)?.height ?? TD_HEX_SIZE / 2,
-      `field:${index}`,
-    );
-    scenery.push(description);
-  });
-  // The ragged hex rim leaves gaps up to a tile deep, so the solid ground ends one tile in.
-  const solid = (edge: number) => Math.max(0, edge / unitPx - 1);
   return {
     grid,
-    looks,
-    prng,
     scenery: scenery.sort((a, b) => b.groundY - a.groundY),
     unitPx,
     /** The arena's centre in world pixels. */
     center: centerPx,
-    /** How far solid ground reaches from the centre, in arena units. */
-    reach: {
-      x: solid(Math.min(centerPx.x - Math.min(...xs), Math.max(...xs) - centerPx.x)),
-      y: solid(Math.min(centerPx.y - Math.min(...ys), Math.max(...ys) - centerPx.y)),
-    },
   };
 };

@@ -35,16 +35,15 @@ export const prepareWorldCombatTerrain = (
   const field = prepareCombatField(width, battle, prng, lightLayout);
   const cells = new Map(
     [...field.grid].map((tile) => {
-      const look = field.looks.get(`${tile.col},${tile.row}`);
-      if (!look) throw new Error("Combat terrain look is missing");
-      tile.spec = look.spec;
+      const { spec } = tile;
+      if (!spec) throw new Error("Combat terrain material is missing");
       // Use the same stride to climb a bank or a land terrace.
       tile.terraceRise = WORLD_WATER_DROP;
       return [
         tile,
         {
-          isWater: look.spec.isWater,
-          frost: terrainFrost(look.spec.key),
+          isWater: spec.isWater,
+          frost: terrainFrost(spec.key),
           relief: tile.level * 2 - 1,
         },
       ] as const;
