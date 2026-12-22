@@ -396,6 +396,60 @@ it("uses the plated jab and keeps a loose outer sickle out of a shield block", (
   expect(fittedPortraitClip("block", [shield, sword, sickle], male)).toBeUndefined();
 });
 
+it("keeps the jaw pivot available under a tucked fringe or a short trim", () => {
+  const look = {
+    body: "male",
+    parts: ["shirt", "pants", "sandals"],
+    hair: { profile: "hairstyle-9ccd189326", color: "red" },
+  } as const;
+  const beard = { profile: "beard-long", socket: "Head", color: "black" } as const;
+  const trim = { ...beard, profile: "facial-hair-e5f850fd49" } as const;
+  const star = { socket: "Hips", profile: "shuriken", color: "black" } as const;
+  expect(fittedPortraitClip("punch", [beard, star], look)).toBe("Punch");
+  expect(
+    fittedPortraitClip("punch", [beard, star], {
+      ...look,
+      parts: [...look.parts, "beads"],
+    }),
+  ).toBeUndefined();
+  expect(
+    fittedPortraitClip("punch", [trim], {
+      ...look,
+      hair: { profile: "hairstyle-ebae4419ab", color: "black" },
+    }),
+  ).toBe("Punch");
+});
+
+it("keeps the waist knife seated between opposing sheaths during both guard motions", () => {
+  const armour = {
+    body: "male",
+    hair: null,
+    parts: ["pants", "skirt", "footarmour", "plate", "necklace"],
+  } as const;
+  const dye = { color: "blue", secondary: "gold", grip: "brown", trim: "black" };
+  const items = [
+    { profile: "piercing", socket: "Head", color: "silver" },
+    { ...dye, profile: "trident", socket: "RightStow" },
+    { ...dye, profile: "katana", socket: "LeftStow" },
+    { ...dye, profile: "helmet-horned", socket: "Head" },
+    { profile: "mask", socket: "Head", color: "purple" },
+    { ...dye, profile: "dagger", socket: "WaistStow" },
+  ] as const;
+  for (const [motion, clip] of [
+    ["punch", "Punch"],
+    ["block", "Block"],
+  ] as const) {
+    expect(fittedPortraitClip(motion, items, armour)).toBe(clip);
+    expect(
+      fittedPortraitClip(
+        motion,
+        items.filter((item) => item.socket !== "LeftStow"),
+        armour,
+      ),
+    ).toBeUndefined();
+  }
+});
+
 it("requires the full scarf and stow combination to clear the guard", () => {
   const scarf = {
     socket: "Spine2",

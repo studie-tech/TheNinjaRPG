@@ -128,6 +128,7 @@ export type FittedLook = {
   ambushKnife?: boolean;
   /** A jab portrait needs the same chin clearance without changing weapon mounts. */
   beardHeight?: number;
+  portraitGuard?: boolean;
   plateJab?: boolean;
   baseMotion?: "travel" | "guard";
   travelSilhouette?: boolean;
@@ -192,6 +193,7 @@ const loadFittedLook = async (
     downward,
     throwingGuard,
     beardHeight,
+    portraitGuard,
     plateJab,
     baseMotion,
     travelSilhouette,
@@ -640,6 +642,10 @@ const loadFittedLook = async (
           combatHeight ??
           (socketItem.profile === "beard-long" ? beardHeight : undefined),
         stowMotion,
+        overBeads:
+          portraitGuard &&
+          socketItem.profile === "beard-long" &&
+          slots.includes("beads"),
         freeHands,
         bowDraw: femaleDraw,
         foldBrim:
@@ -914,7 +920,10 @@ const loadFittedLook = async (
         item.mesh.rotateY(MathUtils.degToRad(ambushKnife ? 12 : 8));
       }
       if (
-        (dagger || drawn?.profile === "trident" || (combatHeight && drawn)) &&
+        (portraitGuard ||
+          dagger ||
+          drawn?.profile === "trident" ||
+          (combatHeight && drawn)) &&
         socketItem.socket === "WaistStow" &&
         socketItem.profile === "dagger"
       ) {
@@ -1107,6 +1116,54 @@ const loadFittedLook = async (
         socketItem.profile === "spear"
       )
         item.mesh.rotateOnWorldAxis(new Vector3(0, 0, 1), MathUtils.degToRad(12));
+      // During a stationary guard the raised elbow pulls the belt and
+      // shoulder straps in opposite directions. Keep each tab seated
+      // while the far end of the scabbard clears the leg or tail.
+      if (portraitGuard) {
+        const { socket, profile } = socketItem;
+        if (profile === "hood" && slots.includes("hooded-cloak")) {
+          item.mesh.position.y += 0.01;
+          item.mesh.rotateOnWorldAxis(new Vector3(1, 0, 0), MathUtils.degToRad(6));
+        }
+        if (
+          socket === "RightStow" &&
+          profile === "dagger" &&
+          body === "female" &&
+          choice?.profile === "hairstyle-1cfcf00a94"
+        ) {
+          item.mesh.rotateOnWorldAxis(new Vector3(0, 0, 1), MathUtils.degToRad(-10));
+          item.mesh.rotateOnWorldAxis(new Vector3(1, 0, 0), MathUtils.degToRad(6));
+        }
+        if (socket === "WaistStow" && profile === "dagger" && slots.includes("plate"))
+          item.mesh.rotateOnWorldAxis(new Vector3(0, 0, 1), MathUtils.degToRad(-10));
+        if (socket === "RightStow" && profile === "katana" && body === "female") {
+          if (
+            attachments?.some(
+              (p) =>
+                foxTails.includes(p.profile) ||
+                (p.profile === "bow" && p.socket === "LeftStow"),
+            )
+          )
+            item.mesh.rotateOnWorldAxis(new Vector3(0, 0, 1), MathUtils.degToRad(8));
+          else if (
+            attachments?.some(
+              (p) =>
+                p.socket === "LeftStow" &&
+                (p.profile === "trident" || p.profile === "dagger"),
+            )
+          )
+            item.mesh.position.x -= 0.008;
+        }
+        if (
+          socket === "LeftStow" &&
+          profile === "sickle" &&
+          slots.includes("plate") &&
+          attachments?.some((p) => p.profile === "shield" || p.profile === "beard-long")
+        ) {
+          item.mesh.position.y += 0.01;
+          item.mesh.rotateOnWorldAxis(new Vector3(1, 0, 0), MathUtils.degToRad(-5));
+        }
+      }
       if (combatHeight && socketItem.socket === "ReplicaStow") {
         item.mesh.userData.replicaStow = true;
         // Keep the rim clear in recoil and the narrow tabs seated through a stride.

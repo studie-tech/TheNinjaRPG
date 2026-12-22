@@ -418,7 +418,8 @@ const clearsInwardBlock = (
             wardrobe.body === "male" ||
             ((wardrobe.parts.includes("shirt") || wardrobe.parts.includes("leather")) &&
               wardrobe.parts.includes("pants") &&
-              !fitsGuardStraps("block", attachments, wardrobe))
+              (!wardrobe.parts.includes("belt") ||
+                !fitsCombatOutfit({ ...wardrobe, attachments })))
           );
         }
         return wardrobe?.body === "male" || !["sword", "katana"].includes(profile);
@@ -451,7 +452,14 @@ const tuckedJab = (
   wardrobe.parts.includes("pants") &&
   !wardrobe.parts.includes("scarf") &&
   attachments.every(
-    ({ profile }) => profile === "shuriken" || profile === "beard-full",
+    ({ profile }) =>
+      profile === "shuriken" ||
+      profile === "beard-full" ||
+      (profile === "beard-long" &&
+        wardrobe.body === "male" &&
+        wardrobe.hair?.profile === "hairstyle-9ccd189326" &&
+        !wardrobe.parts.includes("necklace") &&
+        !wardrobe.parts.includes("beads")),
   );
 
 const clearsJab = (
@@ -508,6 +516,24 @@ const clearsJab = (
   });
 };
 
+// A folded bow on the left shoulder or below a shield uses the low
+// strap. On the short belt the knife also needs to stay below the buckle.
+const lowStrap = (
+  motion: "punch" | "block",
+  attachments: readonly FittedAttachment[],
+  wardrobe: FittedWardrobe,
+) =>
+  wardrobe.body === "female" &&
+  (attachments.some(
+    ({ socket, profile }) =>
+      profile === "bow" && (socket === "LeftStow" || socket === "ReplicaStow"),
+  ) ||
+    (motion === "block" &&
+      wardrobe.parts.includes("shorts") &&
+      attachments.some(
+        ({ socket, profile }) => socket === "RightStow" && profile === "dagger",
+      )));
+
 // Use the fighter's raised guard mounts where the ordinary strap catches
 // a turning shoulder or loose hair. Keep collar and headgear checks intact.
 const fitsGuardStraps = (
@@ -517,6 +543,42 @@ const fitsGuardStraps = (
 ) => {
   if (!wardrobe) return false;
   const plate = wardrobe.parts.includes("plate");
+  const outfit = { ...wardrobe, attachments };
+  // These trims share the guard's chin pivot. The long beard needs
+  // its lower edge above the collar as the arm comes back in.
+  if (motion === "punch" && wardrobe.body === "male") {
+    const trim = attachments.some(
+      ({ profile }) =>
+        profile === "facial-hair-e5f850fd49" || profile === "facial-hair-f471dfa0a1",
+    );
+    const long = attachments.some(({ profile }) => profile === "beard-long");
+    if (
+      (trim || long) &&
+      wardrobe.parts.includes("pants") &&
+      !wardrobe.parts.includes("scarf") &&
+      clearsRaisedArm(wardrobe.hair)
+    ) {
+      if (
+        trim &&
+        wardrobe.parts.includes("shirt") &&
+        !wardrobe.parts.includes("beads") &&
+        !wardrobe.parts.includes("necklace")
+      )
+        return fitsCombatOutfit(outfit);
+      if (long && (plate || wardrobe.parts.includes("kitsune-armor")))
+        return fitsCombatOutfit(outfit);
+      if (long && wardrobe.parts.includes("hooded-cloak"))
+        return fitsCombatOutfit(outfit, "drawn");
+      if (
+        long &&
+        wardrobe.parts.includes("shirt") &&
+        wardrobe.parts.includes("beads") &&
+        wardrobe.parts.includes("belt") &&
+        attachments.some(({ profile }) => profile === "sword")
+      )
+        return fitsCombatOutfit(outfit);
+    }
+  }
   if (
     !plate &&
     !wardrobe.parts.includes("leather") &&
@@ -533,10 +595,11 @@ const fitsGuardStraps = (
     )
   )
     return false;
-  // The outside sickle lifts off the plate when the torso turns inward.
+  // Without a belt the outside sickle lifts off the plate as the torso turns.
   if (
     motion === "block" &&
     plate &&
+    !wardrobe.parts.includes("belt") &&
     attachments.some(
       ({ socket, profile }) => socket === "LeftStow" && profile === "sickle",
     )
@@ -554,7 +617,29 @@ const fitsGuardStraps = (
     )
   )
     return false;
-  return fitsCombatOutfit({ ...wardrobe, attachments });
+
+  if (fitsCombatOutfit(outfit)) return true;
+
+  // Stationary poses also fit the layered bow and blade harnesses.
+  // Limit them to known combinations with the same belt and armour.
+  const belt = wardrobe.parts.includes("belt");
+  const right = attachments.find(({ socket }) => socket === "RightStow")?.profile;
+  const left = attachments.find(({ socket }) => socket === "LeftStow")?.profile;
+  if (
+    !belt &&
+    !wardrobe.parts.includes("skirt") &&
+    !(left && right) &&
+    !(right === "hachiwara" && wardrobe.parts.includes("scarf"))
+  )
+    return false;
+  if (
+    plateJab &&
+    wardrobe.parts.includes("scarf") &&
+    !(right === "spear" && left === "paired-daggers")
+  )
+    return false;
+  if (wardrobe.body === "female" && left === "bow" && (!belt || !right)) return false;
+  return fitsCombatOutfit(outfit, "volley") || fitsCombatOutfit(outfit, "drawn");
 };
 
 /** Each action requires free hands and clearance at the occupied mounts. */
@@ -693,9 +778,11 @@ export const loadFittedPortrait = async (
   } else if (name === "Spellcast" || name === "Hurt") {
     actionClips = actions[look.body];
   }
-  const guardStraps =
+  const portraitGuard =
     (name === "Punch" && !clearsJab(attachments, look)) ||
     (name === "Block" && !clearsInwardBlock(attachments, look));
+  const guardStraps =
+    portraitGuard && !lowStrap(name === "Punch" ? "punch" : "block", attachments, look);
   if ((name === "Die" || guardStraps) && crossesGuardStraps(look.body, attachments))
     attachments = volleyStraps(attachments, look.hair?.profile, look.body);
   const fitted = await createFittedLook(
@@ -711,6 +798,7 @@ export const loadFittedPortrait = async (
             ? "travel"
             : undefined,
       actionClips,
+      portraitGuard,
       plateJab:
         name === "Punch" && look.body === "female" && look.parts.includes("plate"),
       beardHeight:
