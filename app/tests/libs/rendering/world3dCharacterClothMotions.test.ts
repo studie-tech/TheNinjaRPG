@@ -160,7 +160,6 @@ it.each([
   "partial",
   "nonuniform",
   "ordinary",
-  "weighted",
   "descendant",
   "support",
   "rest-scale",
@@ -174,20 +173,32 @@ it.each([
   if (kind === "support") f.bone.userData.characterCloth.supportsEquipment = true;
   if (kind === "rest-scale") f.bone.scale.setScalar(0.5);
   if (kind === "descendant") f.bone.add(new Bone());
-  if (kind === "weighted") {
-    const geometry = new BufferGeometry();
-    geometry.setAttribute("skinIndex", new Uint16BufferAttribute([0, 0, 0, 0], 4));
-    geometry.setAttribute("skinWeight", new Float32BufferAttribute([1, 0, 0, 0], 4));
-    const mesh = new SkinnedMesh(geometry),
-      skeleton = new Skeleton([f.bone]);
-    mesh.bind(skeleton);
-    f.model.scene.add(mesh);
-    expect(() => readCharacterClothMotions(f.model)).toThrow("skinned vertices");
-    geometry.dispose();
-    skeleton.dispose();
-    return;
-  }
   expect(() => readCharacterClothMotions(f.model)).toThrow();
+});
+
+it.each([
+  ["skinIndex", "skinWeight"],
+  ["joints_1", "weights_1"],
+  ["skinIndex1", "skinWeight1"],
+] as const)("rejects a visibility control weighted through %s", (indices, weights) => {
+  const f = visibilityFixture(),
+    geometry = new BufferGeometry();
+  if (indices !== "skinIndex") {
+    geometry.setAttribute("skinIndex", new Uint16BufferAttribute([1, 0, 0, 0], 4));
+    geometry.setAttribute("skinWeight", new Float32BufferAttribute([0.75, 0, 0, 0], 4));
+  }
+  geometry.setAttribute(indices, new Uint16BufferAttribute([0, 0, 0, 0], 4));
+  geometry.setAttribute(
+    weights,
+    new Float32BufferAttribute([indices === "skinIndex" ? 1 : 0.25, 0, 0, 0], 4),
+  );
+  const mesh = new SkinnedMesh(geometry),
+    skeleton = new Skeleton([f.bone, new Bone()]);
+  mesh.bind(skeleton);
+  f.model.scene.add(mesh);
+  expect(() => readCharacterClothMotions(f.model)).toThrow("skinned vertices");
+  geometry.dispose();
+  skeleton.dispose();
 });
 
 it("keeps body clips unchanged for ordinary clothing and caches palette-independent compositions", () => {
