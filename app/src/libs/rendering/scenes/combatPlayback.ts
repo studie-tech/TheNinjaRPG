@@ -1,4 +1,8 @@
-import { buildPlaybackFrames, type CombatPlaybackFrame } from "@/libs/combat/playback";
+import {
+  buildPlaybackFrames,
+  type CombatPlaybackFrame,
+  strikeCue,
+} from "@/libs/combat/playback";
 import type { LoggedHealth, ReturnedBattle } from "@/libs/combat/types";
 
 /** Longest one action may hold the queue when art or a cue never reports back. */
@@ -39,6 +43,7 @@ export const createCombatPlayback = (
    */
   let batch = 0;
   let queue: { frame: CombatPlaybackFrame; batch: number }[] = [];
+  let skipped: CombatPlaybackFrame | undefined;
   let deferredMs = 0;
   let current:
     | {
@@ -107,6 +112,7 @@ export const createCombatPlayback = (
     if ((current && !current.landed) || queue.length) landed.complete = false;
     current = undefined;
     queue = [];
+    skipped = undefined;
     deferredMs = 0;
     presented = latest;
     logVersion = undefined;
@@ -143,14 +149,12 @@ export const createCombatPlayback = (
       }
       batch += 1;
       // Only the update before this one still plays (quickly); anything older is skipped.
-      const kept = queue.filter((entry) => entry.batch >= batch - 1);
-      if (kept.length !== queue.length) {
-        deferredMs = 0;
-        landed.complete = false;
-      }
-      queue = [...kept, ...frames.map((frame) => ({ frame, batch }))];
-      if (queue.length > MAX_QUEUED_FRAMES) {
-        queue = queue.slice(queue.length - MAX_QUEUED_FRAMES);
+      for (const frame of frames) queue.push({ frame, batch });
+      const first = queue.findIndex((entry) => entry.batch >= batch - 1);
+      const drop = Math.max(first, queue.length - MAX_QUEUED_FRAMES);
+      if (drop > 0) {
+        skipped = queue[drop - 1]?.frame;
+        queue = queue.slice(drop);
         deferredMs = 0;
         landed.complete = false;
       }
@@ -273,6 +277,28 @@ export const createCombatPlayback = (
         if (current.landed && !moving && finished && held) {
           if (frame.cueId) input.finishCue?.(frame.actorId, frame.cueId);
           current = undefined;
+        }
+      }
+      if (!current && skipped) {
+        const last = skipped;
+        skipped = undefined;
+        // A later windup carries every other fighter's last action. Settle
+        // their health and positions once, without restarting discarded cues.
+        const earlier = new Map(
+          presented.usersState.map((u) => [u.userId, u.spriteAction?.id]),
+        );
+        const changed = last.battle.usersState.filter(
+          (u) => strikeCue(u) && u.spriteAction?.id !== earlier.get(u.userId),
+        );
+        const next = queue[0]?.frame;
+        if (changed.some((u) => !next?.cueId || u.userId !== next.actorId)) {
+          for (const user of changed)
+            if (user.spriteAction) input.finishCue?.(user.userId, user.spriteAction.id);
+          record(last);
+          presented = last.battle;
+          logVersion = last.version;
+          landed.complete = false;
+          return presented;
         }
       }
       if (!current) {
