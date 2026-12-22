@@ -855,6 +855,16 @@ it.each([
   ],
   ["the-silence", "https://ui0arpl8sm.ufs.sh/f/che_pl5-gAh1TVUwE3g7w.webp", 410],
   ["sayo", "https://ui0arpl8sm.ufs.sh/f/OLKd4WHp6L6sfKryD87dU.webp", -135],
+  [
+    "warped-taka",
+    "https://ui0arpl8sm.ufs.sh/f/ai-sprite-20261018-kPCr_dLz14u5Ky1WhjRAb-main-e54c32933f91.webp",
+    -340,
+  ],
+  [
+    "blazdrift",
+    "https://ui0arpl8sm.ufs.sh/f/ai-sprite-20261019-v3-QkeO3FM0wjewDRCcWzUFP-main-1f83d89a38be.webp",
+    -204,
+  ],
 ] as const)(
   "plans consecutive fitted jabs against the registered %s guard",
   (profile, avatar, offset) => {
