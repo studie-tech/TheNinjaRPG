@@ -223,19 +223,30 @@ ${shader.fragmentShader}`.replace(
                  if (cedarSpray) {
                    // Give the end of each sunward spray a warm crest. Keep
                    // the broad skirts in cool sky light between those tips.
-                   float crest = smoothstep(.34,.77,needleTip + .17*leaf);
-                   fringe += crest*sunward*smoothstep(-.25,.76,face)*(.12+1.33*grove);
-                   tint *= vec3(.09,.31,.76) + needleTip * vec3(.29,.55,.25);
+                   float crest = smoothstep(.18,.88,needleTip + .28*leaf + .76*(fleck-.43));
+                   fringe += crest*sunward*smoothstep(-.25,.76,face)*(.12+.84*grove);
+                   tint *= vec3(.15,.43,.65) + crest*vec3(.16,.29,.19);
+                   // Light penetrates the thinner tiers near the top. Keep the
+                   // underside of the lower branches in cool reflected sky.
+                   float upper = smoothstep(.04,.97,height);
+                   fringe += (.14+.74*crest) * upper * (.15+.85*sunward);
+                   #if defined( RE_IndirectDiffuse )
+                     irradiance *= 1. + day *
+                       (vec3(-.14,-.05,-.17) + crest*vec3(.21,.32,.28));
+                   #endif
                  } else if (sprayLeaf) {
-                   tint *= mix(vec3(.18,.38,.50),vec3(1.51,1.10,.36),crownLight);
-                   fringe *= .23+1.21*crownLight;
+                   tint *= mix(vec3(.23,.45,.54),vec3(1.23,.90,.21),crownLight);
+                   fringe *= .21+1.14*crownLight;
+                   // A turned leaf transmits more than a face lit head-on.
+                   fringe += crownLight * (.24+.78*sunward) * height * (1.-max(0.,face));
                    // Diffuse sky reaches the leaves at the outer edge even
                    // when another bough shields the branch from direct sun.
                    reflectedLight.indirectDiffuse += vec3(.012,.026,.004) *
                      (day*crownLight*(1.-grove));
                  }
                  reflectedLight.directDiffuse *= mix(vec3(1.),tint,day);
-                 reflectedLight.directDiffuse += directLight.color * vec3(.082,.085,.014) * (day*fringe);
+                 vec3 rimLight = cedarSpray ? vec3(.063,.082,.013) : vec3(.082,.085,.014);
+                 reflectedLight.directDiffuse += directLight.color * rimLight * (day*fringe);
                  float openSky = cedarSpray ? .23 + .66*needleTip : 1.;
                  reflectedLight.indirectDiffuse += vec3(.012,.036,.046) * day * grove * (1.-exposed)*openSky;
                }

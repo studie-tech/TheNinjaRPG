@@ -222,6 +222,17 @@ it("uses the scene's single grain sampler and live material settings across mult
       expect(leaves).toContain("worldHigh && !bark && !worldPineSnow");
       if (profile === "woodland.cedar-cool") {
         expect(leaves).toContain("float tip = cedarSpray ?");
+        // Transmitted light on the thin upper branches must be occluded by
+        // other trees and clouds at the same time as the branch itself.
+        const sunlight = leaves.indexOf(
+          "directDiffuse += directLight.color * rimLight",
+        );
+        expect(sunlight).toBeGreaterThan(canopyLight);
+        expect(sunlight).toBeLessThan(leaves.indexOf("directDiffuse *= cloudLight"));
+        const crest = leaves.slice(leaves.indexOf("float crest ="), canopyLight);
+        expect(crest).toContain("upper *");
+        expect(crest).toContain("fleck");
+        expect(crest).not.toMatch(/texture|vViewPosition|viewMatrix/);
         // Only the distance from the outline can cut the spray. The folds
         // inside the bough share its opaque surface.
         const rim = leaves.slice(
