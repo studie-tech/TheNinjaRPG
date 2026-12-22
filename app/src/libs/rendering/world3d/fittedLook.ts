@@ -940,9 +940,12 @@ const loadFittedLook = async (
         if (
           lowGrip &&
           body === "male" &&
-          (drawn.profile === "club" || drawn.profile === "flail")
+          (drawn.profile === "club" ||
+            drawn.profile === "flail" ||
+            drawn.profile === "axe")
         ) {
           const club = drawn.profile === "club";
+          const axe = drawn.profile === "axe";
           const palm = (pivot - slide) / combatHeight;
           const rest = item.mesh.quaternion.clone();
           const hold = item.mesh.position.clone();
@@ -959,8 +962,10 @@ const loadFittedLook = async (
               (1 - MathUtils.smoothstep(phase, 0.523, 0.6));
             if (!weight) return;
             item.mesh.translateX(palm);
-            item.mesh.rotateZ(MathUtils.degToRad((club ? -9 : 21) * weight));
-            item.mesh.rotateY(MathUtils.degToRad((club ? -35 : 15) * weight));
+            item.mesh.rotateZ(MathUtils.degToRad((axe ? -3 : club ? -9 : 21) * weight));
+            item.mesh.rotateY(
+              MathUtils.degToRad((axe ? -15 : club ? -35 : 15) * weight),
+            );
             item.mesh.translateX(-palm - (club ? (0.024 * weight) / combatHeight : 0));
           };
         }
@@ -1029,6 +1034,7 @@ const loadFittedLook = async (
         ) {
           // Pivot around the handle while the arm passes the head. Finish
           // the turn before the measured striking arc begins.
+          const animate = item.animate;
           const rest = item.mesh.quaternion.clone();
           const hold = item.mesh.position.clone();
           const palm = (pivot - slide) / combatHeight;
@@ -1066,7 +1072,7 @@ const loadFittedLook = async (
                   : blade === "katana"
                     ? 6 * (lift + cast)
                     : 0;
-            if (!yaw && !tilt) return;
+            if (!yaw && !tilt) return animate?.(phase, motion);
             item.mesh.translateX(palm);
             item.mesh.rotateY(MathUtils.degToRad(yaw));
             item.mesh.rotateZ(MathUtils.degToRad(tilt));
