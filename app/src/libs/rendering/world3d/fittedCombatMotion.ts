@@ -342,6 +342,14 @@ export const createFittedCombatMotion = async ({
         (item) => item.socket === "LeftForeArm" && item.profile === "weapon-f08fab6aa1",
       );
     let contact: "feet" | "stride" | "fall" = "feet";
+    let kickLift = 0;
+    const groundPose = () => {
+      // The garment pass grounds the unrotated sole. Apply the kick pivot once
+      // after that pass, including when a blend updates the pose a second time.
+      if (kick) scene.position.y = 0;
+      fitted.sampleGarment(garmentPhase, contact, garmentMotion);
+      if (kickLift) scene.position.y += kickLift;
+    };
     signal.addEventListener("abort", dispose, { once: true });
     return {
       root,
@@ -490,7 +498,7 @@ export const createFittedCombatMotion = async ({
       finishPoseBlend: () => {
         bow?.align();
         placeStar?.(starTime, equipped);
-        fitted.sampleGarment(garmentPhase, contact, garmentMotion);
+        groundPose();
         placeBlade?.(bladeTime);
         fitted.flexibleWeapon?.sample(root, stroke);
       },
@@ -563,6 +571,8 @@ export const createFittedCombatMotion = async ({
             : 1;
         scene.position.x = sample?.x ?? (step ? step.x * weight : 0);
         scene.position.z = sample?.z ?? (step ? step.z * weight : 0);
+        scene.rotation.x = sample?.pitch ?? 0;
+        kickLift = sample?.lift ?? 0;
         scene.rotation.y = sample?.yaw ?? (step ? step.yaw * weight : 0);
         bow?.show(name === "shoot" ? time : undefined, fitted.currentDetail());
         contact = name === "die" ? "fall" : name === "walk" ? "stride" : "feet";
@@ -572,7 +582,7 @@ export const createFittedCombatMotion = async ({
         garmentMotion = name;
         // A replay can seek straight from the dropped blade to a rotated casting grip.
         if (bladeTime && name !== "die") placeBlade?.();
-        fitted.sampleGarment(garmentPhase, contact, garmentMotion);
+        groundPose();
         bladeTime = name === "die" ? time : undefined;
         if (bladeTime !== undefined) placeBlade?.(bladeTime);
         stroke = name === "slash" ? time : 0;

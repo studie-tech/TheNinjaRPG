@@ -4339,6 +4339,10 @@ const lowGuards = [
     "uramaru",
     "https://ui0arpl8sm.ufs.sh/f/ai-sprite-20261018-PqybaYn519lgLjF8SDp3O-main-1816d18ab8f8.webp",
   ],
+  [
+    "sandstalker",
+    "https://ui0arpl8sm.ufs.sh/f/ai-sprite-20261018-LIRaoHHoP0huRdr0vpsPm-main-bbad7f074162.webp",
+  ],
 ] as const;
 it.each(lowGuards)("retains the %s kick in live and replay", (profile, avatar) => {
   const target = makeBattleUser("hound", {
@@ -4354,7 +4358,7 @@ it.each(lowGuards)("retains the %s kick in live and replay", (profile, avatar) =
       profile,
       id: target.userId,
       sandals: true,
-      ...((profile === "isonade" && gender === "Male") ||
+      ...(((profile === "isonade" || profile === "sandstalker") && gender === "Male") ||
       profile === "titanboa" ||
       profile === "uramaru"
         ? { contact: 0.6 }

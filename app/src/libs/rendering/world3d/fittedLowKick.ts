@@ -25,7 +25,9 @@ type Steps = Record<CharacterModelDetail, readonly number[]> & {
   lateralMm?: number;
   // Long reaches transfer weight onto the other foot before the strike.
   stepIn?: boolean;
-  // A returning coil needs a separate line to clear the guarding forearm.
+  // Rotate around the supporting sole when the guard is below the straight kick.
+  aim?: { degrees: number; soleMm: number };
+  // The return follows the attacking surface, independent of the resting guard.
   counter?: GuardSpacing;
 };
 const reaches = {
@@ -172,6 +174,8 @@ export const planKick = (
   const stride = sampleGuardSpacing(reach[detail], cycle - Math.floor(cycle));
   const advance = stride + (target.sandals ? (reach.sandalMm ?? 11) / 1000 : 0);
   const lateral = (reach.lateralMm ?? 0) / 1000;
+  const angle = MathUtils.degToRad(reach.aim?.degrees ?? 0);
+  const pivot = (reach.aim?.soleMm ?? 0) / 1000;
   const path = steps[body];
   const track = reach.stepIn ? path.stepMm : path.mm;
   return (seconds: number) => {
@@ -187,17 +191,19 @@ export const planKick = (
       (1 - MathUtils.smoothstep(t, 0.95, kickLength));
     // Keep the near hand outside the belt through the turn. The controller
     // blends in from the live guard, so this track only handles the return.
-    const tuck =
-      body === "male"
-        ? 0.05 *
-          MathUtils.smoothstep(t, 0.34, 0.59) *
-          (1 - MathUtils.smoothstep(t, 0.69, 0.97))
-        : 0;
+    const extension =
+      MathUtils.smoothstep(t, 0.34, 0.59) * (1 - MathUtils.smoothstep(t, 0.69, 0.97));
+    const tuck = body === "male" ? 0.05 * extension : 0;
+    const pitch = angle * extension;
     const step = reach.stepIn ? walkingStep(t) : undefined;
     return {
       step,
       x: MathUtils.lerp(x0, x1, r) / 1000 + lateral * weight,
-      z: MathUtils.lerp(z0, z1, r) / 1000 + advance * weight,
+      ...(pitch ? { pitch, lift: pivot * Math.sin(pitch) } : {}),
+      z:
+        MathUtils.lerp(z0, z1, r) / 1000 +
+        advance * weight +
+        (pitch ? pivot * (1 - Math.cos(pitch)) : 0),
       yaw: path.yaw * turn,
       guardWeight: MathUtils.smoothstep(t, 1, kickLength) + tuck,
     };
