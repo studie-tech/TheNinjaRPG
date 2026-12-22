@@ -33,7 +33,13 @@ afterEach(async () => {
 });
 
 it("shares the model directory across actors until the library rows change", async () => {
-  const model = { format: "model", sha256: "published" };
+  const model = {
+    format: "model",
+    category: "equipment",
+    url: "https://example.com/boots.json",
+    bytes: 42,
+    sha256: "a".repeat(64),
+  } as const;
   let rows = [
     { id: "boots", characterManifest: model },
     { id: "sheet", characterManifest: { sha256: "sprite" } },
@@ -54,13 +60,13 @@ it("shares the model directory across actors until the library rows change", asy
     trpc: { context: { skipBatch: true } },
   });
 
-  rows = [{ id: "boots", characterManifest: { ...model, sha256: "revised" } }];
+  rows = [{ id: "boots", characterManifest: { ...model, sha256: "b".repeat(64) } }];
   const refreshed = await actor.result.current(true);
   expect(fetch).toHaveBeenLastCalledWith(undefined, {
     staleTime: 0,
     trpc: { context: { skipBatch: true } },
   });
-  expect(refreshed.boots?.sha256).toBe("revised");
+  expect(refreshed.boots?.sha256).toBe("b".repeat(64));
   expect(await other.result.current()).toBe(refreshed);
 });
 
