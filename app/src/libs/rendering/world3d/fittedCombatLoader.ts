@@ -1,4 +1,8 @@
-import { characterRig, hasFittedBody } from "@/libs/rendering/world3d/characterRig";
+import {
+  characterRig,
+  hasCombatBase,
+  hasFittedBody,
+} from "@/libs/rendering/world3d/characterRig";
 import type { FittedAttachment } from "@/libs/rendering/world3d/fittedAttachment";
 import type { createFittedCombatMotion } from "@/libs/rendering/world3d/fittedCombatMotion";
 import { fitEquipment } from "@/libs/rendering/world3d/fittedEquipment";
@@ -753,23 +757,6 @@ export const wearsGuardArmour = (
       parts.includes("open-travel-kimono-short") ||
       (parts.includes("sleeved-segmented-cuirass") &&
         parts.includes("field-shoulder-guards"));
-
-// Costumes may supply trousers. Floor contacts require a fitted shoe.
-export const hasCombatBase = (appearance: SpriteAppearance, stowed = false) =>
-  hasFittedBody(appearance) &&
-  appearance.layers.some(
-    ({ profile }) =>
-      profile === "shirt" ||
-      profile === "kitsune-armor" ||
-      profile === "plate" ||
-      (stowed &&
-        appearance.body === "male" &&
-        (profile === "leather" || profile === "tunic-aad010a02b")),
-  ) &&
-  appearance.layers.some(
-    ({ profile }) =>
-      profile === "sandals" || profile === "boots" || profile === "footarmour",
-  );
 
 // Patrols carry one drawn weapon without attacking. Their grip and fall
 // depend on the head and torso layers around it.

@@ -4,10 +4,10 @@ import {
   characterModelAppearancePlan,
   characterModelMotionPlan,
 } from "@/libs/rendering/world3d/characterAppearance";
-import { characterRig } from "@/libs/rendering/world3d/characterRig";
+import { characterRig, hasCombatBase } from "@/libs/rendering/world3d/characterRig";
 import casters from "@/libs/rendering/world3d/fittedCasters.json";
 import {
-  isFittedStarterOutfit,
+  fittedModelReferences,
   resolveWornOutfit,
 } from "@/libs/rendering/world3d/fittedModelReferences";
 import movement from "@/libs/rendering/world3d/fittedMovement.json";
@@ -59,9 +59,13 @@ export const preloadCombatCharacter = async (
 ) => {
   const references = await sources();
   const lookup = (id: string) => references[id];
-  // The opponent and opening cues are unknown. Every field fighter uses these
-  // two motion banks, while the catalogue meshes belong to a different rig.
-  if (characterRig() === "field" && isFittedStarterOutfit(appearance, lookup)) {
+  // Field fighters share both motion banks across stowed and drawn grips.
+  // Leave the grip and its action clips to the encounter.
+  if (
+    characterRig() === "field" &&
+    hasCombatBase(appearance, true) &&
+    fittedModelReferences(appearance, lookup)
+  ) {
     const { body } = appearance;
     return prefetchMedia({ textures: [movement[body].travel.url, casters[body].url] });
   }
