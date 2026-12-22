@@ -2001,6 +2001,50 @@ it.each([
   },
 );
 
+it("keeps the reduced glove wrist clear without moving the full-detail jab", async () => {
+  const spacing = async (detail: "full" | "medium" | "distant") => {
+    const f = fixture();
+    f.snapshot.battle.usersState = [
+      f.user("a"),
+      f.user("b", { longitude: 2, direction: "right" }),
+    ];
+    f.actors.sync(f.snapshot);
+    await f.actors.ready();
+    f.actors.snap(true);
+    f.update(0);
+    const attacker = f.actors.records.get("a")!;
+    const target = f.actors.records.get("b")!;
+    Object.assign(attacker.visual!.motion!, {
+      humanBody: "female",
+      punchContact: { x: 0, y: 1.227, z: 0.795 },
+      guardDistance: () => 1.25,
+      currentDetail: () => detail,
+      contact: () => 0.525,
+    });
+    const chest = target.visual!.motion!.root.children[0]!;
+    chest.position.y = 1.227;
+    chest.scale.set(0.2, 0.06, 1);
+    f.snapshot.battle.usersState[0] = f.user("a", {
+      spriteAction: { id: "jab", animation: "punch", longitude: 2, latitude: 2 },
+    });
+    f.actors.sync(f.snapshot);
+    f.update(100);
+    f.actors.contact("a", "jab", 625);
+    f.update(625);
+    expect(attacker.art.position.length()).toBeGreaterThan(0);
+    return (
+      target.root.position
+        .clone()
+        .sub(attacker.root.position)
+        .sub(attacker.art.position)
+        .length() / attacker.art.scale.x
+    );
+  };
+  const full = await spacing("full");
+  expect(await spacing("medium")).toBeCloseTo(full, 5);
+  expect(await spacing("distant")).toBeCloseTo(full + 0.0036, 5);
+});
+
 it.each([golemAvatar, undefined])(
   "blends the creature guard into a fitted jab reaction without changing knockback (%s)",
   async (avatar) => {

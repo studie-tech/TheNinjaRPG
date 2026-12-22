@@ -822,10 +822,16 @@ const punchDepth = (
           ? "blended"
           : "direct";
     const reach = motion.humanBody ? contact : depth;
+    // The reduced female glove shares its back edge with the wrist.
+    // Stop the jab at the knuckles before this edge enters a sloping guard.
+    const wristMargin =
+      source?.humanBody === "female" && source.currentDetail?.() === "distant"
+        ? 0.0036
+        : 0;
     const inset = motion.humanBody
       ? 0
       : jab && contact > 0
-        ? punchInset + Math.min(0.012, Math.max(0.008, contact * 0.02))
+        ? punchInset + Math.min(0.012, Math.max(0.008, contact * 0.02)) - wristMargin
         : punchInset;
     return {
       distance: reach > 0 || lateral !== undefined ? fist.z + reach - inset : 0,
