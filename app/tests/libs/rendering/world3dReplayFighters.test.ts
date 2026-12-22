@@ -6137,7 +6137,7 @@ it("clears horned headgear with a curved downward cut unless the counter meets i
   ).toBeUndefined();
 });
 
-it("presses the split waist panel against trousers only for a male katana cut", () => {
+it("presses split panels flat over trousers during long blade cuts", () => {
   const guard = titanboa();
   const check = (body: "male" | "female", blade: string, legs: string) => {
     const user = bladeDuel().wield(blade);
@@ -6163,7 +6163,9 @@ it("presses the split waist panel against trousers only for a male katana cut", 
   };
   expect(check("male", "katana", "pants")?.downward).toBe(true);
   expect(check("male", "katana", "legarmour")).toBeUndefined();
-  expect(check("male", "sword", "pants")).toBeUndefined();
+  expect(check("male", "sword", "pants")?.downward).toBe(true);
+  expect(check("male", "sword", "legarmour")).toBeUndefined();
+  expect(check("female", "sword", "pants")).toBeUndefined();
   expect(check("female", "katana", "pants")).toBeUndefined();
 });
 
@@ -6362,13 +6364,16 @@ it("reserves downward cuts for a single stationary guard and a clear weapon path
         layers: [...striker.spriteAppearance.layers, { ...layer, color: "gray" }],
       },
     };
-    expect(liveCreatureBladePlan(dressed, [dressed, guard])).toBeUndefined();
+    const clears = layer.profile === "helmet-horned";
+    expect(liveCreatureBladePlan(dressed, [dressed, guard])?.downward).toBe(
+      clears ? true : undefined,
+    );
     expect(
       replayFighterActions([
         frame({ ...dressed, spriteAction: undefined }, guard),
         frame(dressed, guard),
       ]).has(dressed.userId),
-    ).toBe(false);
+    ).toBe(clears);
   }
   const second = { ...guard, userId: "second", latitude: 1 };
   expect(liveCreatureBladePlan(striker, [striker, guard, second])).toBeUndefined();
