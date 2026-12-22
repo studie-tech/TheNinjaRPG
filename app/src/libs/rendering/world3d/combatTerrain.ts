@@ -19,6 +19,7 @@ import {
 import {
   buildWorldTerrain,
   WORLD_HEX_RADIUS,
+  WORLD_WATER_DROP,
   worldGroundCorners,
   worldGroundHeight,
 } from "@/libs/rendering/world3d/terrain";
@@ -37,6 +38,8 @@ export const prepareWorldCombatTerrain = (
       const look = field.looks.get(`${tile.col},${tile.row}`);
       if (!look) throw new Error("Combat terrain look is missing");
       tile.spec = look.spec;
+      // Use the same stride to climb a bank or a land terrace.
+      tile.terraceRise = WORLD_WATER_DROP;
       return [
         tile,
         {
@@ -49,7 +52,7 @@ export const prepareWorldCombatTerrain = (
   );
   applyTerrainField(
     field.grid,
-    createTerrainField(field.grid, cells),
+    createTerrainField(field.grid, cells, { singleStep: true }),
     (tile) => !!tile.spec?.isWater,
   );
   return {

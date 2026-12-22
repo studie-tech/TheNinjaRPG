@@ -47,6 +47,8 @@ export class TerrainHex extends Hex {
   frozen?: boolean;
   /** Integer terrain step from the terrain field: land rises 0..3, stock seabeds sink -1..-5 */
   terrace?: number;
+  /** Height of a single land step in world units on a combat board. */
+  terraceRise?: number;
   // A hex never moves once created, so its derived geometry is computed once. Honeycomb
   // otherwise rebuilds these points on every access, which dominates sector builds.
   #corners?: Point[];
