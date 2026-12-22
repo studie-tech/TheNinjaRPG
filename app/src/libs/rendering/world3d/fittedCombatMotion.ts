@@ -30,6 +30,7 @@ import { bindBladeFall } from "@/libs/rendering/world3d/fittedBladeFall";
 import blades from "@/libs/rendering/world3d/fittedBlades.json";
 import blocks from "@/libs/rendering/world3d/fittedBlocks.json";
 import actions from "@/libs/rendering/world3d/fittedCasters.json";
+import chops from "@/libs/rendering/world3d/fittedChops.json";
 import {
   barefootGuard,
   type EncounterWeapon,
@@ -68,6 +69,7 @@ export const createFittedCombatMotion = async ({
   cues,
   patrol = false,
   lowStrike = false,
+  downward = false,
   detail,
   height,
   signal,
@@ -79,6 +81,7 @@ export const createFittedCombatMotion = async ({
   cues: ReadonlySet<CharacterAnimationName>;
   patrol?: boolean;
   lowStrike?: boolean;
+  downward?: boolean;
   detail: CharacterModelDetail;
   height?: number;
   signal: AbortSignal;
@@ -89,6 +92,7 @@ export const createFittedCombatMotion = async ({
   const blade = prepareBlade(look, cues, patrol);
   // Keep the tip outside the thigh and the loose side panel on impact.
   const upright =
+    downward ||
     (blade?.profile === "axe" && !look.crowdWeapon) ||
     isOutsideSwing(blade?.profile) ||
     blade?.profile === "spear" ||
@@ -120,6 +124,7 @@ export const createFittedCombatMotion = async ({
   const recoilEnd = 0.32;
   const actionClips = [actions[look.body]];
   if (blade) actionClips.push(blades[look.body]);
+  if (downward) actionClips.push(chops[look.body]);
   if (cues.has("punch") || blade?.profile === "paired-daggers")
     actionClips.push(punches[look.body]);
   const lowKick = lowStrike && (cues.has("punch") || cues.has("slash"));
@@ -134,6 +139,7 @@ export const createFittedCombatMotion = async ({
   if (bowKit) actionClips.push(archery[look.body]);
   const outfit: FittedLook = {
     ...(blade?.look ?? look),
+    ...(downward ? { downward } : {}),
     baseMotion: "travel",
     combatHeight: fittedHeight(look.body),
     actionClips,
@@ -227,7 +233,7 @@ export const createFittedCombatMotion = async ({
     if (blade && !patrol) {
       // Basic attacks use the slash cue for either blade. The equipped
       // weapon selects the clip, even when both cues occur in one replay.
-      const strike = bind(blade.clip);
+      const strike = bind(downward ? "Chop" : blade.clip);
       if (cues.has("slash")) poses.slash = strike;
       if (cues.has("thrust")) poses.thrust = strike;
     }

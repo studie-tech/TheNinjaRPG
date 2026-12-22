@@ -4440,6 +4440,169 @@ const rockGolem = () =>
       "https://ui0arpl8sm.ufs.sh/f/ai-sprite-20261018-TVKloRX_SAakD6WBcQd1S-main-087f928c2f99.webp",
   });
 
+const titanboa = () => ({
+  ...rockGolem(),
+  avatar:
+    "https://ui0arpl8sm.ufs.sh/f/ai-sprite-20261018-Gvl__65z9lZRZtPZP_zQR-main-9ccdf820b920.webp",
+});
+
+it.each([
+  ["male", "sword", 79],
+  ["male", "katana", 79],
+  ["male", "axe", 80],
+  ["female", "sword", 79],
+  ["female", "axe", 80],
+] as const)(
+  "keeps the downward %s %s grip and target clock through a counter",
+  (body, weapon, tick) => {
+    const attack = bladeDuel().wield(weapon);
+    const striker = {
+      ...attack,
+      spriteAppearance: { ...attack.spriteAppearance!, body },
+    };
+    const guard =
+      body === "male"
+        ? titanboa()
+        : {
+            ...rockGolem(),
+            avatar:
+              "https://ui0arpl8sm.ufs.sh/f/ai-sprite-20261018-PqybaYn519lgLjF8SDp3O-main-1816d18ab8f8.webp",
+          };
+    const ready = { ...striker, spriteAction: undefined };
+    const opening = frame(ready, guard);
+    const grip = liveCreatureBladePlan(ready, opening.usersState);
+    if (!grip) throw new Error("Missing downward grip");
+    expect(grip.downward).toBe(true);
+    expect(grip.cues.has("block")).toBe(false);
+    expect(grip.bladeTargets?.get(guard.userId)).toMatchObject({
+      downward: true,
+      frame: tick,
+    });
+    const first = frame(striker, guard);
+    const counter = frame(
+      { ...ready, curHealth: ready.curHealth - 1 },
+      { ...guard, spriteAction: { ...cue("punch"), longitude: 0 } },
+    );
+    const again = frame(
+      { ...striker, spriteAction: { ...cue("slash"), id: "again" } },
+      guard,
+    );
+    expect(
+      nextLiveFighter(striker, grip, first.usersState, undefined, opening.usersState),
+    ).toBe(grip);
+    const plan = replayFighterActions([opening, first, counter, again]).get(
+      ready.userId,
+    );
+    expect(plan?.downward).toBe(true);
+    expect(plan?.cues.has("hurt")).toBe(true);
+    expect(plan?.bladeTargets).toEqual(grip.bladeTargets);
+    expect(
+      replayFighterActions([
+        opening,
+        first,
+        frame({ ...ready, spriteAction: cue("block") }, guard),
+      ]).get(ready.userId)?.downward,
+    ).toBeFalsy();
+  },
+);
+
+it("draws for a finishing cut and stows for a free-hand block against a low guard", () => {
+  const axe = bladeDuel().wield("axe");
+  const kit = resolveSpriteAppearance({ gender: "Male" });
+  const ready = {
+    ...axe,
+    spriteAction: undefined,
+    spriteAppearance: {
+      ...kit,
+      layers: [
+        ...kit.layers,
+        { slot: "HAND_1", profile: "axe", color: "gray" } as const,
+      ],
+    },
+  };
+  const target = {
+    ...rockGolem(),
+    avatar:
+      "https://ui0arpl8sm.ufs.sh/f/ai-sprite-20261018-oY4j0GzdZ_VUQSU45lPKx-main-df6c29e810c1.webp",
+  };
+  const start = frame(ready, target);
+  const opening = liveFighterActions(ready, start.usersState)!;
+  expect(opening.bladeTargets).toBeUndefined();
+  const strike = { ...ready, spriteAction: cue("slash") };
+  const block = { ...ready, spriteAction: cue("block") };
+  const next = { ...ready, spriteAction: { ...cue("slash"), id: "return" } };
+  const drawn = liveGripChange(strike, opening, [strike, target], start.usersState)!;
+  expect(drawn.downward).toBe(true);
+  const free = liveGripChange(block, drawn, [block, target], [strike, target]);
+  expect(free?.cues.has("block")).toBe(true);
+  expect(free?.bladeTargets).toBeUndefined();
+  const playback = replayFighterActions([
+    start,
+    frame(strike, target),
+    frame(block, target),
+    frame(next, target),
+  ]).get(ready.userId);
+  expect(playback?.downward).toBe(true);
+  expect(replayGrip(playback!, next, 3)).toBe(playback!);
+  expect(replayGrip(playback!, block, 2).bladeTargets).toBeUndefined();
+  expect(replayGrip(playback!, strike, 1)).toBe(playback!);
+  const finish = [strike, { ...target, curHealth: 0 }];
+  expect(liveGripChange(strike, opening, finish, start.usersState)?.downward).toBe(
+    true,
+  );
+  expect(liveGripChange(strike, opening, finish)).toBeUndefined();
+  for (const prior of [
+    { ...target, latitude: 1 },
+    { ...target, curHealth: 0 },
+    { ...target, userId: "other" },
+    rockGolem(),
+  ]) {
+    expect(liveGripChange(strike, opening, finish, [ready, prior])).toBeUndefined();
+  }
+});
+
+it("reserves downward cuts for a solo stationary guard and a clear weapon path", () => {
+  const source = bladeDuel().wield("sword");
+  const striker = {
+    ...source,
+    spriteAppearance: { ...source.spriteAppearance!, body: "male" as const },
+  };
+  const guard = titanboa();
+  const opening = frame({ ...striker, spriteAction: undefined }, guard);
+  for (const layer of [
+    { slot: "LEGS", profile: "skirt" },
+    { slot: "HEAD", profile: "helmet-horned" },
+    { slot: "HEAD", profile: "hood-horned" },
+  ] as const) {
+    const dressed = {
+      ...striker,
+      spriteAppearance: {
+        ...striker.spriteAppearance,
+        layers: [...striker.spriteAppearance.layers, { ...layer, color: "gray" }],
+      },
+    };
+    expect(liveCreatureBladePlan(dressed, [dressed, guard])).toBeUndefined();
+    expect(
+      replayFighterActions([
+        frame({ ...dressed, spriteAction: undefined }, guard),
+        frame(dressed, guard),
+      ]).has(dressed.userId),
+    ).toBe(false);
+  }
+  const second = { ...guard, userId: "second", latitude: 1 };
+  expect(liveCreatureBladePlan(striker, [striker, guard, second])).toBeUndefined();
+  expect(
+    replayFighterActions([opening, frame(striker, guard, second)]).has(striker.userId),
+  ).toBe(false);
+  const grip = liveCreatureBladePlan(striker, [striker, guard])!;
+  expect(
+    nextLiveFighter(striker, grip, [striker, guard], undefined, [
+      striker,
+      { ...guard, latitude: 1 },
+    ]),
+  ).toBeUndefined();
+});
+
 it("plans the same measured creature cut on draw, follow-up and replay", () => {
   const { wield } = bladeDuel();
   const target = rockGolem();

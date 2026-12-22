@@ -23,6 +23,7 @@ import bowClips from "@/libs/rendering/world3d/fittedArchery.json";
 import type { FittedAttachment } from "@/libs/rendering/world3d/fittedAttachment";
 import blades from "@/libs/rendering/world3d/fittedBlades.json";
 import actions from "@/libs/rendering/world3d/fittedCasters.json";
+import chops from "@/libs/rendering/world3d/fittedChops.json";
 import { canShootBow } from "@/libs/rendering/world3d/fittedCombatLoader";
 import { createFittedCombatMotion } from "@/libs/rendering/world3d/fittedCombatMotion";
 import falls from "@/libs/rendering/world3d/fittedFalls.json";
@@ -1523,6 +1524,54 @@ for (const [body, profile, cue, contactFrame, separation, femaleSeparation] of [
     }
   });
 }
+
+it("takes the downward swing from its own clip and keeps the sword grip on seek", async () => {
+  const { options, hips, model, load } = fixture();
+  const slash = new AnimationClip("Slash", 2, []);
+  const chop = new AnimationClip("Chop", 1.5, [
+    new NumberKeyframeTrack("Hips.position[x]", [0, 1.5], [11, 14]),
+  ]);
+  model.animations.push(slash, chop);
+  const fingers: Bone[] = [];
+  for (const digit of ["Index", "Middle", "Ring", "Pinky", "Thumb"]) {
+    for (const joint of [1, 2, 3]) {
+      const finger = new Bone();
+      finger.name = `RightHand${digit}${joint}`;
+      model.scene.add(finger);
+      fingers.push(finger);
+      for (const clip of model.animations)
+        clip.tracks.push(
+          new QuaternionKeyframeTrack(
+            `${finger.name}.quaternion`,
+            [0],
+            clip === slash ? [0.6, 0, 0, 0.8] : [0, 0, 0, 1],
+          ),
+        );
+    }
+  }
+  const actor = await createFittedCombatMotion({
+    ...options,
+    look: {
+      ...options.look,
+      attachments: [{ profile: "sword", socket: "RightStow", color: "silver" }],
+    },
+    cues: new Set(["slash"]),
+    downward: true,
+  });
+  try {
+    const prepared = load.mock.calls[0]?.[0];
+    expect(prepared?.downward).toBe(true);
+    expect(prepared?.actionClips).toContainEqual(chops[options.look.body]);
+    expect(actor.duration("slash")).toBeCloseTo(1.5);
+    for (const at of [0.65, 1.3, 0.65]) {
+      expect(actor.render("slash", at, false)).toBe(true);
+      expect(hips.position.x).toBeCloseTo(11 + at * 2);
+      for (const finger of fingers) expect(finger.quaternion.x).toBeCloseTo(0.6);
+    }
+  } finally {
+    actor.dispose();
+  }
+});
 
 it("rejects a mismatched blade or an incompatible action before loading a model", async () => {
   const { options, load } = fixture();
