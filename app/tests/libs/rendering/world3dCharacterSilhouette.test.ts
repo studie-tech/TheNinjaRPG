@@ -148,6 +148,55 @@ it("prepares the requested humanoid cut before idle time and drops cancelled wor
   }
 });
 
+it("keeps the short hair shell on a merged outfit at 28 pixels", async () => {
+  const body = new SphereGeometry(0.5, 28, 20).scale(0.55, 1.55, 0.42);
+  const hair = new SphereGeometry(0.03, 6, 6).scale(1, 2.4, 1);
+  const locks = 16;
+  const vertices = hair.getAttribute("position");
+  const source = new BufferGeometry();
+  const start = body.attributes.position!.count;
+  const count = start + vertices.count * locks;
+  const positions = new Float32Array(count * 3);
+  positions.set(body.attributes.position!.array);
+  const faces = Array.from(body.index!.array);
+  for (let n = 0; n < locks; n++) {
+    const angle = (n * 2 * Math.PI) / locks;
+    const dx = 0.082 * Math.cos(angle),
+      dz = 0.082 * Math.sin(angle);
+    const first = start + vertices.count * n;
+    for (let i = 0; i < vertices.count; i++) {
+      positions.set(
+        [vertices.getX(i) + dx, vertices.getY(i) + 0.82, vertices.getZ(i) + dz],
+        3 * (first + i),
+      );
+    }
+    for (const i of hair.index!.array) faces.push(first + i);
+  }
+  source.setAttribute("position", new BufferAttribute(positions, 3));
+  source.setAttribute(
+    "_surface",
+    new BufferAttribute(new Uint8Array(count).fill(1).fill(2, start), 1),
+  );
+  source.setAttribute("skinIndex", new BufferAttribute(new Uint16Array(count * 4), 4));
+  source.setIndex(faces);
+  const mesh = new Mesh(source, new MeshBasicMaterial());
+  const view = createCharacterSilhouette();
+  try {
+    await prepareHumanoidSilhouette(mesh, 28, new AbortController().signal);
+    view.update(mesh, 28);
+    const indices = Array.from(mesh.geometry.index!.array);
+    const fringe = indices.filter((i) => i >= start);
+    expect(fringe.length).toBeGreaterThanOrEqual(18 * 3);
+    expect(indices.length).toBeLessThanOrEqual(310 * 3);
+    expect(fringe.length).toBeLessThan(indices.length * 0.4);
+    expect(mesh.geometry.attributes).toBe(source.attributes);
+  } finally {
+    view.restore();
+    mesh.material.dispose();
+    for (const geometry of [source, body, hair]) geometry.dispose();
+  }
+});
+
 it("reuses matching local cuts only while the fitted vertex streams agree", async () => {
   await MeshoptSimplifier.ready;
   const shape = new SphereGeometry(1, 25, 16);

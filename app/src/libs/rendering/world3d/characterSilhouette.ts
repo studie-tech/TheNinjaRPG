@@ -772,6 +772,28 @@ const canReduce = (source: BufferGeometry) => {
   return drawRange.count >= (permanentIndices.get(source) ?? index.count);
 };
 
+// A merged hairstyle is a contiguous range in the skinned outfit. Long
+// tails need the original strand topology as they swing below the head.
+const shortHairSpan = (
+  source: BufferGeometry,
+  points: Float32Array,
+): [number, number] | undefined => {
+  const labels = source.getAttribute("_surface");
+  if (!(labels instanceof BufferAttribute) || labels.itemSize !== 1) return;
+  const start = labels.array.indexOf(2);
+  if (start < 0) return;
+  const end = labels.array.lastIndexOf(2) + 1;
+  let min = Infinity,
+    max = -Infinity;
+  for (let i = start; i < end; i++) {
+    if (labels.array[i] !== 2) return;
+    const y = points[i * 3 + 1] ?? 0;
+    min = Math.min(min, y);
+    max = Math.max(max, y);
+  }
+  if (max - min <= 0.28) return [start, end];
+};
+
 const inputFor = (
   source: BufferGeometry,
   level: Level,
@@ -870,6 +892,10 @@ const inputFor = (
     flags,
     first,
     tolerance,
+    shortHair:
+      !coords && !crowd && level === 1 && source.hasAttribute("skinIndex")
+        ? shortHairSpan(source, points)
+        : undefined,
     smallBody: smallBody || grip,
     strandError:
       cache === hairVariants && (!crowd || decoy) && !uv && level < 2
