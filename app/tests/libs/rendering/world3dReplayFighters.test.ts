@@ -5139,6 +5139,47 @@ it("keeps a bow sheathed for a jab only while its wearer uses fitted motions", (
   }
 });
 
+it("keeps a drawn dagger clear of the lead fist through jabs and blocks", () => {
+  const { guard, wield } = bladeDuel();
+  const knife = wield("dagger");
+  const look = knife.spriteAppearance!;
+  const ready = {
+    ...knife,
+    spriteAction: undefined,
+    spriteAppearance: {
+      ...look,
+      layers: [
+        ...look.layers,
+        { slot: "hair", profile: "hairstyle-1cfcf00a94", color: "black" },
+        { slot: "HAND_2", profile: "armarmour", mirror: true, color: "black" },
+        { slot: "HEAD", profile: "headband", color: "black" },
+      ],
+    },
+  };
+  const attack = { ...ready, spriteAction: cue("slash") };
+  const punch = { ...ready, spriteAction: cue("punch") };
+  const block = { ...ready, spriteAction: { ...cue("block"), longitude: 0 } };
+  const opening = liveFighterActions(ready, [ready, guard])!;
+  expect(opening.armedGuard).toBe(true);
+  for (const action of [attack, punch, block]) {
+    expect(liveGripChange(action, opening, [action, guard])).toBeUndefined();
+    expect(nextLiveFighter(action, opening, [action, guard])).toBe(opening);
+  }
+  for (const turns of [
+    [ready, punch, block],
+    [ready, attack, punch, block],
+  ]) {
+    const plan = replayFighterActions(turns.map((turn) => frame(turn, guard))).get(
+      ready.userId,
+    )!;
+    expect(plan.armedGuard).toBe(true);
+    expect(plan.cues.has("slash")).toBe(true);
+    expect(plan.stowed).toBeUndefined();
+  }
+  const armed = { ...guard, spriteAppearance: wield("sword").spriteAppearance };
+  expect(nextLiveFighter(punch, opening, [punch, armed])).toBeUndefined();
+});
+
 it("tracks the sword, offhand bow and free hands through windup and idle seeks", () => {
   const { guard, wield } = bladeDuel();
   const armed = wield("sword");

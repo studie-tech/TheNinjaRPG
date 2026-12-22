@@ -1320,6 +1320,7 @@ export const createWorldCombatActors = (options: {
                   record.fitted?.star?.appearance ??
                   appearance,
                 sources: options.sources,
+                armedGuard: record.fitted?.armedGuard,
                 lowStrike: !!record.fitted?.kick,
                 downward: record.fitted?.downward,
                 lashDip: cut?.lashDip,
