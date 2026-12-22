@@ -25,7 +25,7 @@ import { groupBy } from "@/utils/grouping";
  * @param options.historyReason - Include tracked deliveries that have no dedicated event
  * @param options.historyKind - Identify a picked reward even when only some units commit
  * @param options.referenceId - Shared audit reference, including for partial deliveries
- * @param options.getHistoryQuestId - Resolve a combined payout only when writing history
+ * @param options.deliveryHistory - Preserve rolls for items delivered in full before a sibling failure
  * @param options.topUpOnly - Leave what does not join a stack out instead of opening stacks
  * @param options.inTransaction - `client` is a transaction, so fill items one at a time
  * @returns The quantities that joined no stack, opened as new stacks unless `topUpOnly`, and
@@ -100,10 +100,25 @@ export const grantUserItems = async (
   /** Attribute confirmed units to quests in grant order, including partial stack top-ups. */
   const writeHistory = async (reason: string) => {
     const history: ItemHistoryEntry[] = [];
+    const deliveries = groupBy(options.deliveryHistory ?? [], "itemId");
     for (const [itemId, group] of byItem) {
       if (!stacksByItem.get(itemId)?.[0]?.trackHistory) continue;
       let delivered = deliveredByItem.get(itemId) ?? 0;
       if (!delivered) continue;
+      const rows = deliveries.get(itemId);
+      if (
+        rows &&
+        delivered === group.reduce((sum, grant) => sum + grant.quantity, 0) &&
+        delivered === rows.reduce((sum, row) => sum + row.quantity, 0)
+      ) {
+        history.push(...rows);
+        continue;
+      }
+      // A partial stack from a combined payout has a source only if all its drops agree.
+      const source = rows?.[0]?.questId;
+      const sharedQuestId = rows?.every((row) => row.questId === source)
+        ? source
+        : undefined;
       const byQuest = new Map<string | undefined, number>();
       for (const grant of group) {
         if (delivered <= 0) break;
@@ -117,7 +132,7 @@ export const grantUserItems = async (
           itemId,
           quantity,
           kind: options.historyKind ?? "REWARD",
-          questId: questId ?? options.getHistoryQuestId?.(itemId),
+          questId: questId ?? sharedQuestId,
           referenceId: options.referenceId,
           detail: reason,
         });
@@ -232,7 +247,7 @@ type GrantOptions = {
   historyReason?: string;
   historyKind?: "REWARD" | "GRANT";
   referenceId?: string;
-  getHistoryQuestId?: (itemId: string) => string | undefined;
+  deliveryHistory?: ItemHistoryEntry[];
   excludeUserItemIds?: string[];
   topUpOnly?: boolean;
   inTransaction?: boolean;

@@ -145,6 +145,49 @@ describeWithDatabase("updateRewards item stacks", () => {
     },
   );
 
+  it("preserves a delivered material roll when another reward fails to open a stack", async () => {
+    const db = await getTestDatabase();
+    await db
+      .update(item)
+      .set({ trackHistory: true, canBeGathered: true, rarity: "COMMON" })
+      .where(eq(item.id, "ore"));
+    await insertItems([{ id: "rare", name: "Rare", trackHistory: true }]);
+    const user = await db.query.userData.findFirst({
+      where: eq(userData.userId, "player"),
+    });
+    const random = vi.spyOn(Math, "random").mockReturnValue(0.125);
+    try {
+      await expect(
+        updateRewards({
+          client: failStatements(db, userItem, 1, { operations: ["insert"] }),
+          user: { ...user!, occupation: "GATHERING", gatheringExperience: 0 },
+          rewards: PostProcessedRewardSchema.parse({
+            reward_gathering_items: true,
+            reward_items: ["rare"],
+          }),
+          gatheringBonusQuantity: 2,
+          questId: "q1",
+          reason: "QUEST",
+        }),
+      ).rejects.toThrow("Statement failed on purpose");
+    } finally {
+      random.mockRestore();
+    }
+    expect(await db.select().from(userItem)).toMatchObject([
+      { id: "ore-stack", quantity: 13 },
+    ]);
+    expect(await db.select().from(itemHistory)).toMatchObject([
+      {
+        itemId: "ore",
+        questId: "q1",
+        kind: "REWARD",
+        quantity: 3,
+        chance: 15,
+        roll: 12.5,
+      },
+    ]);
+  });
+
   it.each([
     { questId: "q1", referenceId: "offer", sources: [], expectedQuest: "q1" },
     { sources: ["q1", "q1"], expectedQuest: "q1" },
@@ -212,6 +255,8 @@ describeWithDatabase("updateRewards item stacks", () => {
           kind: referenceId ? "GRANT" : "REWARD",
           questId: expectedQuest,
           referenceId: referenceId ?? null,
+          chance: null,
+          roll: null,
         },
         ...(referenceId
           ? [

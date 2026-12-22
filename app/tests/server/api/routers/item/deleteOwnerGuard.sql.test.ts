@@ -191,7 +191,10 @@ describeWithDatabase("item.delete owner guard", () => {
     ]);
   });
 
-  it("logs every owner and quantity when a forced delete removes their copies", async () => {
+  it("logs every owner on force delete but only tracks player losses", async () => {
+    const db = await getTestDatabase();
+    await db.update(item).set({ trackHistory: true }).where(eq(item.id, "cookie_1"));
+    await db.update(userData).set({ isAi: true }).where(eq(userData.userId, "bob"));
     await insertUserItems([
       { id: "a1", userId: "alice", itemId: "cookie_1", quantity: 2 },
       { id: "a2", userId: "alice", itemId: "cookie_1", quantity: 1 },
@@ -199,15 +202,21 @@ describeWithDatabase("item.delete owner guard", () => {
       { id: "keep", userId: "bob", itemId: "cookieX1", quantity: 9 },
     ]);
     const api = await callerFor(itemRouter, "staff");
+    expect(await api.delete({ id: "cookie_1" })).toMatchObject({
+      success: false,
+      message: expect.stringContaining("2 players own it (7 in total)"),
+    });
     const result = await api.delete({ id: "cookie_1", force: true });
     expect(result).toMatchObject({ success: true });
     expect(result.message).toContain("removed 7 from 2 players");
 
-    const db = await getTestDatabase();
     expect(await db.select().from(item).where(eq(item.id, "cookie_1"))).toHaveLength(0);
     expect(await userItemsOf("cookie_1")).toHaveLength(0);
     expect(await userItemsOf("cookieX1")).toHaveLength(1);
 
+    expect(await db.select().from(itemHistory)).toMatchObject([
+      { userId: "alice", quantity: 3, kind: "DELETE", otherUserId: "staff" },
+    ]);
     const logs = await db
       .select()
       .from(actionLog)
