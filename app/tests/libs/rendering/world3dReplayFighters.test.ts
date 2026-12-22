@@ -6195,13 +6195,14 @@ it.each([
   },
 );
 
-it("clears horned headgear with a curved downward cut unless the counter meets it", () => {
-  const slash = bladeDuel().wield("katana");
+it("clears horned headgear on downward cuts unless the counter meets it", () => {
   const check = (
     body: "male" | "female",
     guard: ReturnedUserState,
     profile: "helmet-horned" | "hood-horned" = "helmet-horned",
+    weapon = "katana",
   ) => {
+    const slash = bladeDuel().wield(weapon);
     const striker = {
       ...slash,
       spriteAppearance: {
@@ -6225,6 +6226,10 @@ it("clears horned headgear with a curved downward cut unless the counter meets i
     ...rockGolem(),
     avatar: "https://ui0arpl8sm.ufs.sh/f/9O50ShzZITygntGh-0_RT.png",
   };
+  const fox = { ...rockGolem(), avatar: lowBladeTargets["red-fox"] };
+  expect(check("male", fox, "helmet-horned", "flail")?.downward).toBe(true);
+  expect(check("male", fox, "helmet-horned", "saber")?.downward).toBe(true);
+  expect(check("male", fox, "hood-horned", "saber")).toBeUndefined();
   expect(check("male", hound)?.downward).toBe(true);
   expect(check("female", hound)).toBeUndefined();
   expect(check("male", hound, "hood-horned")?.downward).toBe(true);
@@ -6239,7 +6244,12 @@ it("clears horned headgear with a curved downward cut unless the counter meets i
 
 it("presses split panels flat over trousers during long blade cuts", () => {
   const guard = titanboa();
-  const check = (body: "male" | "female", blade: string, legs: string) => {
+  const check = (
+    body: "male" | "female",
+    blade: string,
+    legs: string,
+    knife = false,
+  ) => {
     const user = bladeDuel().wield(blade);
     const striker = {
       ...user,
@@ -6250,6 +6260,9 @@ it("presses split panels flat over trousers during long blade cuts", () => {
           ...user.spriteAppearance!.layers,
           { slot: "LEGS", profile: legs, color: "black" } as const,
           { slot: "WAIST", profile: "skirt", color: "black" } as const,
+          ...(knife
+            ? [{ slot: "THROWN", profile: "dagger", color: "black" } as const]
+            : []),
         ],
       },
     };
@@ -6261,6 +6274,9 @@ it("presses split panels flat over trousers during long blade cuts", () => {
     expect(replay?.downward).toBe(live?.downward);
     return live;
   };
+  expect(check("male", "trident", "pants")?.downward).toBe(true);
+  expect(check("male", "trident", "pants", true)).toBeUndefined();
+  expect(check("male", "trident", "legarmour")).toBeUndefined();
   expect(check("male", "katana", "pants")?.downward).toBe(true);
   expect(check("male", "katana", "legarmour")).toBeUndefined();
   expect(check("male", "sword", "pants")?.downward).toBe(true);
