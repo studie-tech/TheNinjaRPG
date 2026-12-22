@@ -1,13 +1,17 @@
 import { beforeEach, expect, it } from "bun:test";
 import { ITEM_HISTORY_DAYS } from "@/drizzle/constants";
-import { item, itemHistory, quest, userData } from "@/drizzle/schema";
+import { item, itemHistory, quest, storeUserIdAlias, userData } from "@/drizzle/schema";
+import { deleteRowsForUser } from "@/queries/accountDeletion";
 import {
   changeItemHistoryCounterparty,
   deleteExpiredItemHistory,
 } from "@/queries/itemHistory";
 import { logsRouter } from "@/server/api/routers/logs";
+import { recordItemHistory } from "@/server/utils/itemHistory";
+import { retireStoreUserId } from "@/server/utils/purchases/storeIdentity";
 import { addDays } from "@/utils/time";
 import { insertItems, insertQuests, insertUsers } from "../../../setup/factories";
+import { beforeStatements } from "../../../setup/statements";
 import {
   callerFor,
   describeWithDatabase,
@@ -21,7 +25,7 @@ const itemId = event.itemId;
 
 describeWithDatabase("staff item history", () => {
   beforeEach(async () => {
-    await resetTables(itemHistory, userData, item, quest);
+    await resetTables(itemHistory, userData, item, quest, storeUserIdAlias);
     await insertUsers([
       { userId: "staff", username: "Watcher", role: "CONTENT" },
       { userId: "seller", username: "Seller" },
@@ -84,6 +88,27 @@ describeWithDatabase("staff item history", () => {
       (await api.getItemHistory({ userId: "seller", questId: "event", kind: "GRANT" }))
         .data,
     ).toHaveLength(1);
+  });
+  it("cannot restore a retired owner or counterparty after history cleanup", async () => {
+    const db = await getTestDatabase();
+    const client = beforeStatements(db, itemHistory, [
+      async () => {
+        await retireStoreUserId(db, "seller");
+        await deleteRowsForUser(db, itemHistory, "seller");
+        await changeItemHistoryCounterparty(db, "seller", null);
+      },
+    ]);
+    await recordItemHistory(client, [
+      { itemId, userId: "seller", kind: "SALE", quantity: 1 },
+      { itemId, userId: "buyer", otherUserId: "seller", kind: "AUCTION", quantity: 2 },
+      { itemId, userId: "buyer", otherUserId: "staff", kind: "ADJUST", quantity: 3 },
+    ]);
+    expect(
+      await db.query.itemHistory.findMany({ orderBy: itemHistory.quantity }),
+    ).toMatchObject([
+      { userId: "buyer", otherUserId: null, quantity: 2 },
+      { userId: "buyer", otherUserId: "staff", quantity: 3 },
+    ]);
   });
   it("expires old rows and detaches a deleted counterparty without losing the seller's event", async () => {
     const db = await getTestDatabase();
