@@ -5912,6 +5912,12 @@ it("draws for a finishing cut and stows for a free-hand block against a low guar
 });
 
 const lowBladeTargets = {
+  "baby-wocky":
+    "https://ui0arpl8sm.ufs.sh/f/ai-sprite-20261018-lrkoOwoDW2utSOeO_poNG-main-fc27ef0546ab.webp",
+  "red-fox":
+    "https://ui0arpl8sm.ufs.sh/f/Hzww9EQvYURJ7doh07TXKPBOUWGyFuM4DlL1v5HNTZhkte0z",
+  "meadow-rabbit":
+    "https://ui0arpl8sm.ufs.sh/f/Hzww9EQvYURJaRTOkIYYfKMcJ2B5EmWt6VsNgqxpG8OSXAQk",
   "rust-ferret":
     "https://ui0arpl8sm.ufs.sh/f/ai-sprite-20261019-v3-R9JRTtK3cZubEWUMbEkfL-main-462575c801e7.webp",
   "seal-charge":
@@ -5929,6 +5935,9 @@ const lowBladeTargets = {
 };
 
 it.each([
+  ["male", "katana", "meadow-rabbit", 76],
+  ["male", "katana", "red-fox", 76],
+  ["male", "katana", "baby-wocky", 76],
   ["male", "sickle", "seal-charge", 76],
   ["female", "sickle", "seal-charge", 75],
   ["male", "spear", "seal-charge", 77],
@@ -6001,9 +6010,13 @@ it.each([
   },
 );
 
-it("clears the horned helmet with a curved downward cut unless the counter meets it", () => {
+it("clears horned headgear with a curved downward cut unless the counter meets it", () => {
   const slash = bladeDuel().wield("katana");
-  const check = (body: "male" | "female", guard: ReturnedUserState) => {
+  const check = (
+    body: "male" | "female",
+    guard: ReturnedUserState,
+    profile: "helmet-horned" | "hood-horned" = "helmet-horned",
+  ) => {
     const striker = {
       ...slash,
       spriteAppearance: {
@@ -6011,7 +6024,7 @@ it("clears the horned helmet with a curved downward cut unless the counter meets
         body,
         layers: [
           ...slash.spriteAppearance!.layers,
-          { slot: "HEAD", profile: "helmet-horned", color: "black" } as const,
+          { slot: "HEAD", profile, color: "black" } as const,
         ],
       },
     };
@@ -6029,6 +6042,8 @@ it("clears the horned helmet with a curved downward cut unless the counter meets
   };
   expect(check("male", hound)?.downward).toBe(true);
   expect(check("female", hound)).toBeUndefined();
+  expect(check("male", hound, "hood-horned")?.downward).toBe(true);
+  expect(check("female", hound, "hood-horned")).toBeUndefined();
   expect(
     check("male", {
       ...rockGolem(),
@@ -6405,14 +6420,21 @@ it("keeps the mirror out of the low return strike in live combat and replay", ()
   const claw = check(bear, true);
   expect(claw?.cut).toEqual(check(bear, false)?.cut);
   expect(claw?.counter?.mm).toHaveLength(8);
-  // A return without a clear line around the forearm must still be rejected.
   const hatchling = {
     ...puppy,
     avatar:
       "https://ui0arpl8sm.ufs.sh/f/ai-sprite-20261018-XMlYJ6wB8XCd-iW2J9Mui-main-20f79d272835.webp",
   };
   expect(check(hatchling, false)?.cut).toMatchObject({ blockedByMirror: true });
-  expect(check(hatchling, true)).toBeUndefined();
+  expect(check(hatchling, true)?.counter).toMatchObject({ lateralMm: -45 });
+  // A return without a clear line around the forearm must still be rejected.
+  const triceranuggy = {
+    ...puppy,
+    avatar:
+      "https://ui0arpl8sm.ufs.sh/f/ai-sprite-20261018-o3f0Z2uojGwDelp3fFnxU-main-554948137db1.webp",
+  };
+  expect(check(triceranuggy, false)?.cut).toMatchObject({ blockedByMirror: true });
+  expect(check(triceranuggy, true)).toBeUndefined();
 });
 
 it.each(["male", "female"] as const)(
