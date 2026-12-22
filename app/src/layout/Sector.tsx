@@ -2519,10 +2519,10 @@ const SectorScene = (props: SectorProps & { centerEntry: SectorWindowEntry }) =>
     )
       return;
     if (hit.actor?.type === "avatar" && !hit.actor.npcPlacementId) {
-      characterSelection.select(hit.actor.key);
+      characterSelection.selectActor(hit.actor.key);
       return;
     }
-    characterSelection.select(null);
+    characterSelection.selectActor(null);
     const { locationId, structureId } = hit;
     const hitLocation = questLocationsRef.current.find(
       (location) => location.id === locationId,
@@ -3116,7 +3116,7 @@ const SectorScene = (props: SectorProps & { centerEntry: SectorWindowEntry }) =>
           }}
           boundary={mountRef.current}
           getBounds={() => travel.scene.current?.actorBounds(actionActorKey) ?? null}
-          onClose={() => characterSelection.select(null)}
+          onClose={() => characterSelection.selectActor(null)}
           onAction={(type) => {
             const bounds = travel.scene.current?.actorBounds(actionActorKey);
             onTravelTap(

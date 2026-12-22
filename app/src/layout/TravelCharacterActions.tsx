@@ -121,7 +121,8 @@ export const useTravelCharacterSelection = (sector: number) => {
   useEffect(() => setSelection(null), [sector]);
   return {
     key: selection?.key,
-    select: (key: string | null) => setSelection(key ? { key, pinned: true } : null),
+    selectActor: (key: string | null) =>
+      setSelection(key ? { key, pinned: true } : null),
     onHover: (key: string | null, pointerType: string | null) => {
       // Leaving the canvas can mean entering the action buttons.
       if (pointerType === null) return;
