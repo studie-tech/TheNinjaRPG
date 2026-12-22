@@ -46,6 +46,9 @@ export const bindWhip = (mesh: Mesh, downward = false, lashDip = 0.95) => {
     point = new Vector3();
   const cross = new Vector3(),
     up = new Vector3();
+  // Once the tip turns past vertical, bend closer to the handle so
+  // the lash can reach the lower guard without stretching the cord.
+  const bend = downward ? MathUtils.smoothstep(lashDip, Math.PI / 2, 1.77) : 0;
   // Delay the stroke along the cord. Absolute clip time keeps the cast,
   // the return and the slack identical on a seek or a detail change.
   const sample = (root: Object3D, time: number) => {
@@ -65,7 +68,7 @@ export const bindWhip = (mesh: Mesh, downward = false, lashDip = 0.95) => {
       const back =
         MathUtils.smoothstep(t, 1.02, 1.17) * (1 - MathUtils.smoothstep(t, 1.25, 1.51));
       const yaw = heading + u * (-0.78 * swing + 1.05 * back);
-      const slack = MathUtils.smoothstep(u, 0, 0.48);
+      const slack = MathUtils.smoothstep(u, 0, 0.48 - 0.33 * (bend * swing));
       let pitch = MathUtils.lerp(angle, -1.47 + 0.12 * Math.sin(u * 4), slack);
       // Dip the lash through the outward sweep. The hand, handle and
       // return stroke follow the standing attack.

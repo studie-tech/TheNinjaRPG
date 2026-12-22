@@ -1406,7 +1406,7 @@ it.each([
     weapon.geometry.setIndex(indices);
     root.add(weapon);
     weapon.position.y = 1.2;
-    const descending = [0.48, undefined, 1.53].map((dip) => {
+    const descending = [0.48, undefined, 1.53, 1.68, 1.77].map((dip) => {
       const copy = weapon.clone();
       copy.geometry = weapon.geometry.clone();
       root.add(copy);
@@ -1431,6 +1431,17 @@ it.each([
       if (dip === undefined) expect(tipY).toBeLessThan(cast.y - 0.45);
       height = tipY;
       expect(points.getX(shaftEnd)).toBeCloseTo(0.07, 6);
+      const ringCenter = (i: number) => {
+        const center = new Vector3();
+        for (let j = 0; j < sides; j++)
+          center.add(new Vector3().fromBufferAttribute(points, i * sides + j));
+        return center.divideScalar(sides);
+      };
+      for (let i = 1; i <= segments; i++)
+        expect(ringCenter(i).distanceTo(ringCenter(i - 1))).toBeCloseTo(
+          0.806 / segments,
+          6,
+        );
       for (const t of [1.15, 0]) {
         sample(root, t);
         const tip = new Vector3().fromBufferAttribute(points, segments * sides);
