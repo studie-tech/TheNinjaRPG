@@ -681,10 +681,12 @@ export const supportsLiveGuards = (
   return hasOpponent;
 };
 
-// A field opponent cannot change grip between the opening guard and a reply.
-// Let both combatants use the same drawn stance, including on a replay seek.
-const isArmedEncounter = (users: readonly ReturnedUserState[]) => {
-  if (users.length !== 2) return false;
+// A captured opponent keeps its weapon drawn throughout a duel. Only
+// a main-hand weapon also changes the player's opening guard and jab.
+const encounterGrip = (
+  users: readonly ReturnedUserState[],
+): { drawn: boolean; carry?: SpriteAppearance } | undefined => {
+  if (users.length !== 2) return;
   const [first, second] = users;
   if (
     !first ||
@@ -692,17 +694,28 @@ const isArmedEncounter = (users: readonly ReturnedUserState[]) => {
     first.direction === second.direction ||
     Boolean(first.isAi) === Boolean(second.isAi)
   )
-    return false;
+    return;
   const player = first.isAi ? second : first;
   const enemy = first.isAi ? first : second;
   const look = playerGuard(player);
-  const blade = look && primaryBlade(look, "battle");
-  if (!blade || blade === "streamered-leaf-spear" || !eligibleFighter(enemy, users))
-    return false;
-  // Only a captured weapon changes the basic attack. A portrait alone
-  // can supply a guard silhouette, but cannot promise a blade counter.
+  if (!look) return;
+  const main = primaryBlade(look, "battle");
+  const draw = main ? undefined : crossDraw(look);
+  if (main === "streamered-leaf-spear" || (!main && !draw)) return;
+  if (!eligibleFighter(enemy, users)) return;
   const guard = enemy.spriteAppearance;
-  return !!guard && !!primaryBlade(guard, "battle", true);
+  const reply = guard && primaryBlade(guard, "battle", true);
+  if (!reply) return;
+  if (main) return { drawn: true };
+  // The left knife returns to its strap for a punch. Check clearance
+  // against the opponent's counter with the original equipment.
+  if (
+    guard?.npcOutfit &&
+    draw &&
+    primaryBlade(draw, "battle") === "dagger" &&
+    bladeGuardMode(look, reply, true, guard) === "counter"
+  )
+    return { drawn: false, carry: look };
 };
 
 // A kick and a downward swing each commit to one creature's stance.
@@ -835,7 +848,7 @@ export const liveFighterActions = (
   // A short axe can stay strapped for a punch, but a slash needs its own grip.
   if (
     strike ||
-    (users && (isArmedEncounter(users) || isArmedSquadPlayer(user, users))) ||
+    (users && (encounterGrip(users)?.drawn || isArmedSquadPlayer(user, users))) ||
     // A scout can carry the hook flat but starts a blade exchange with it drawn.
     (user.isAi &&
       appearance.layers.some(
@@ -1403,10 +1416,10 @@ const liveBladePlan = (
   // A two-weapon outfit can fit with one weapon in hand but clash when
   // both hang from the back. Start those duels in the measured grip.
   const opponents = bladeOpponents(user, users);
-  const duel = !!opponents && isArmedEncounter(users);
+  const grip = opponents && encounterGrip(users);
   const fitted =
     opponents &&
-    (duel ||
+    (grip ||
       opponents.every(
         (other) => !other.isAi || (!user.isAi && fieldOpponent(other, blade)),
       ));
@@ -1442,7 +1455,7 @@ const liveBladePlan = (
       if (
         (!targets &&
           !fresh &&
-          !duel &&
+          !grip?.drawn &&
           !paired &&
           !user.isAi &&
           canWaitForDraw(appearance, blade, look)) ||
@@ -1456,7 +1469,9 @@ const liveBladePlan = (
       const cut = counter?.animation === "slash" || counter?.animation === "thrust";
       // A blade stays in hand through walks and blocks. Before the first
       // counter, the opposing weapon must also clear the swing on its strap.
-      const drawn = duel || paired || cut || isDrawn?.(opponent.userId);
+      const returning = user.isAi && grip?.carry && counter?.animation === "punch";
+      const drawn =
+        grip?.drawn || paired || cut || (!returning && isDrawn?.(opponent.userId));
       const mode = drawn
         ? "drawn"
         : uniform
@@ -1464,10 +1479,11 @@ const liveBladePlan = (
           : bladeGuardMode(look, blade, user.isAi, appearance);
       if (!mode) return;
       const armed = mode !== "counter";
-      if (armed && !duel && !supportsBladeDuel(appearance, look)) return;
+      if (armed && !grip && !supportsBladeDuel(appearance, look)) return;
       if (cut) {
         if (
           counter.animation === "thrust" &&
+          !(grip?.carry && user.isAi) &&
           primaryBlade(look, "battle", opponent.isAi) !== "dagger"
         )
           return;
@@ -1626,7 +1642,8 @@ export const replayFighterActions = (
   >();
   // The target may fall before its first turn. Equip both grips at
   // the opening so a seek cannot change the guard or death animation.
-  const duel = isArmedEncounter(opening.usersState);
+  const grip = encounterGrip(opening.usersState);
+  const duel = grip?.drawn;
   const squadPlayer = opening.usersState.find((user) =>
     isArmedSquadPlayer(user, opening.usersState),
   )?.userId;
@@ -1649,9 +1666,10 @@ export const replayFighterActions = (
           ))
       )
         continue;
-      const rival = duel
-        ? opening.usersState.find((other) => other.userId !== userId)
-        : undefined;
+      const rival =
+        duel || (grip && user.isAi)
+          ? opening.usersState.find((other) => other.userId !== userId)
+          : undefined;
       const spriteAppearance = resolveWorldActorAppearance(user);
       if (curHealth > 0 && spriteAppearance && hasFittedBody(spriteAppearance))
         candidates.set(userId, {
@@ -1755,16 +1773,19 @@ export const replayFighterActions = (
             !candidate.guards?.has(target.userId)
           ) {
             candidate.guards ??= new Map();
-            const distance = target.isAi
-              ? encounterBladeDistance(
-                  frames,
-                  target.userId,
-                  candidate.blade,
-                  candidate.appearance,
-                )
-              : playerGuard(target)
+            const distance =
+              grip?.carry && candidate.drawnAppearance && target.isAi
                 ? "fitted"
-                : undefined;
+                : target.isAi
+                  ? encounterBladeDistance(
+                      frames,
+                      target.userId,
+                      candidate.blade,
+                      candidate.appearance,
+                    )
+                  : playerGuard(target)
+                    ? "fitted"
+                    : undefined;
             if (!distance || (candidate.encounter && typeof distance === "object")) {
               candidates.delete(user.userId);
               continue;
@@ -1917,7 +1938,9 @@ export const replayFighterActions = (
           : undefined;
       if (!supported) continue;
       const handChanges = [...cues].filter((cue) => !supported.has(cue));
-      if (handChanges.length) {
+      // Even a recording that ends on the first knife cut opens with
+      // the weapon on the left strap.
+      if (handChanges.length || (grip?.carry && candidate.drawnAppearance)) {
         const actor = opening.usersState.find((user) => user.userId === id);
         if (!actor || !eligiblePlayer(actor)) continue;
         if (downward && !supportsLiveGuards(opening.usersState, actor.direction))
@@ -1973,14 +1996,14 @@ export const replayFighterActions = (
                 (!defender.blade ||
                   throws ||
                   bladeGuardMode(
-                    candidate.appearance,
+                    grip?.carry ?? candidate.appearance,
                     defender.blade,
                     defender.encounter,
                     defender.appearance,
                   ) !== "counter")) ||
               (guards
                 ? simultaneousStrikes ||
-                  (!duel &&
+                  (!grip &&
                     !supportsBladeDuel(candidate.appearance, defender.appearance))
                 : !defender.blade ||
                   (!candidate.uniform &&

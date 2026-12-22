@@ -2074,6 +2074,80 @@ it("keeps an encounter on its measured line past the guard's back strap", () => 
   ).toBeUndefined();
 });
 
+it("draws the left knife against a trident and returns it for the jab in either actor order", () => {
+  const avatar =
+    "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJQTnB4kjhzBPya1rwfCIqOTU0cV5xgsMeo3u2";
+  const { guard, wield } = bladeDuel();
+  const enemy = {
+    ...guard,
+    avatar,
+    isAi: true,
+    isOriginal: true,
+    spriteAppearance: {
+      ...resolveNpcOutfit({ avatar })!.appearance,
+      npcOutfit: true as const,
+    },
+  };
+  const base = guard.spriteAppearance!;
+  const player = {
+    ...wield("dagger"),
+    spriteAppearance: {
+      ...base,
+      body: "male" as const,
+      layers: [
+        ...base.layers,
+        { slot: "HAND_2", profile: "dagger", mirror: true, color: "gray" } as const,
+      ],
+    },
+    spriteAction: undefined,
+  };
+  for (const reverse of [false, true]) {
+    const pair = (hero: ReturnedUserState, rival: ReturnedUserState = enemy) =>
+      reverse ? [rival, hero] : [hero, rival];
+    const start = pair(player);
+    const ready = liveFighterActions(player, start)!;
+    expect(ready.bladeTargets).toBeUndefined();
+    const armed = liveFighterActions(enemy, start)!;
+    expect(armed.bladeTargets?.get(player.userId)).toBe("fitted");
+    const cut = { ...player, spriteAction: cue("slash") };
+    const strike = pair(cut);
+    const drawn = liveGripChange(cut, ready, strike, start, () => true)!;
+    expect(drawn.drawnAppearance?.layers.at(-1)?.slot).toBe("HAND_1");
+    const jab = { ...player, spriteAction: cue("punch") };
+    const punch = pair(jab);
+    expect(
+      liveGripChange(jab, drawn, punch, strike, () => true)?.cues.has("punch"),
+    ).toBe(true);
+    expect(nextLiveFighter(enemy, armed, punch, undefined, strike, () => true)).toBe(
+      armed,
+    );
+    const counter = pair(jab, {
+      ...enemy,
+      spriteAction: { ...cue("slash"), longitude: 0 },
+    });
+    const frames = [start, strike, punch, counter].map((users) => frame(...users));
+    for (let count = 1; count <= frames.length; count++) {
+      const plan = replayFighterActions(frames.slice(0, count));
+      expect(plan.size).toBe(2);
+      expect(plan.get(enemy.userId)?.bladeTargets).toEqual(armed.bladeTargets);
+      if (count > 1)
+        expect(plan.get(player.userId)?.drawnAppearance).toEqual(drawn.drawnAppearance);
+      if (count > 1) {
+        const recorded = plan.get(player.userId)!;
+        expect(
+          replayGrip(recorded, player, frames[0]!.version).bladeTargets,
+        ).toBeUndefined();
+        expect(replayGrip(recorded, cut, frames[1]!.version)).toBe(recorded);
+        if (count > 2)
+          expect(replayGrip(recorded, jab, frames[2]!.version).cues.has("punch")).toBe(
+            true,
+          );
+      }
+    }
+    expect(player.spriteAppearance.layers.at(-1)?.slot).toBe("HAND_2");
+  }
+});
+
 it("steps under a horned guard with the watch spear and leaves the jab clear", () => {
   const avatar =
     "https://ui0arpl8sm.ufs.sh/f/ai-sprite-20261019-v3-texZaFi42S3EvJZBwQ8cd-main-eded2d557ed1.webp";
