@@ -2370,9 +2370,9 @@ export const createWorldCombatActors = (options: {
                   };
                   separation = sampleGuardSpacing(step.mm, cycle) * scale;
                   lateral = ((step.lateralMm ?? 0) * scale) / 1000;
-                  // Measured kick returns can pass the tile midpoint to reach
+                  // Measured close returns can pass the tile midpoint to reach
                   // the body beside a raised wrist. Keep the guard separation.
-                  if (cut || other.fitted?.kick?.id === user.userId)
+                  if (cut || step.closeStep || other.fitted?.kick?.id === user.userId)
                     advanceLimit = Infinity;
                   if (cut) {
                     // A long downward cut can overshoot a broad guard even from
