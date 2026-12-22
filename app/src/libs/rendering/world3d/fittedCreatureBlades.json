@@ -1983,8 +1983,8 @@
       "male": {"frame": 66, "mm": [844, 864, 845, 822], "turn": 18, "lateralMm": -360}
     },
     "dagger": {
-      "female": {"frame": 76, "mm": [1630, 1646, 1626, 1610], "downward": true, "turn": -7, "lateralMm": -90, "counter": {"mm": [1460, 1495, 1486, 1455], "lateralMm": 135}, "blockedBy": ["glasses", "mask"]},
-      "male": {"frame": 75, "mm": [1673, 1690, 1671, 1653], "downward": true, "turn": -7, "lateralMm": 45, "counter": {"mm": [1165, 1169, 1185, 1175], "lateralMm": -40, "turn": 14}, "blockedBy": ["beard-long"]}
+      "female": {"frame": 76, "mm": [1630, 1646, 1626, 1610], "downward": true, "turn": -7, "lateralMm": -90, "counter": {"mm": [1460, 1495, 1486, 1455], "lateralMm": 135}, "carriedCounter": {"glasses": {"mm": [1232, 1184, 1116, 1110, 1106, 1168], "turn": 60, "lateralMm": 160}, "mask": {"mm": [1232, 1184, 1116, 1110, 1106, 1168], "turn": 60, "lateralMm": 160}}},
+      "male": {"frame": 75, "mm": [1673, 1690, 1671, 1653], "downward": true, "turn": -7, "lateralMm": 45, "counter": {"mm": [1165, 1169, 1185, 1175], "lateralMm": -40, "turn": 14}, "carriedCounter": {"beard-long": {"mm": [1364, 1289, 1224, 1199, 1210, 1244, 1306, 1369], "turn": -4, "lateralMm": -100}}}
     },
     "paired-daggers": {
       "male": {"frame": 77, "mm": [1568, 1584, 1564, 1548], "downward": true, "turn": -7, "lateralMm": -225, "counter": {"mm": [1416, 1435, 1429, 1412], "lateralMm": 135}, "carriedCounter": {"hair-long": {"mm": [1518, 1478, 1431, 1408, 1413, 1440, 1481, 1512], "lateralMm": -40}, "helmet-horned": {"mm": [1518, 1478, 1431, 1408, 1413, 1440, 1481, 1512], "lateralMm": -40}}}
@@ -2142,7 +2142,7 @@
     },
     "dagger": {
       "female": {"frame": 82, "mm": [1012, 1013, 996, 996], "lateralMm": -200},
-      "male": {"frame": 74, "mm": [1644, 1659, 1650, 1631], "downward": true, "turn": 3, "lateralMm": 45, "counter": {"mm": [1337, 1310, 1255, 1261, 1296, 1325], "lateralMm": -135}, "carriedCounter": {"horns": {"mm": [1215, 1179, 1123, 1076, 1055, 1073, 1133, 1193], "turn": 42, "lateralMm": 300}}, "blockedBy": ["axe", "bow"]}
+      "male": {"frame": 74, "mm": [1644, 1659, 1650, 1631], "downward": true, "turn": 3, "lateralMm": 45, "counter": {"mm": [1337, 1310, 1255, 1261, 1296, 1325], "lateralMm": -135}, "carriedCounter": {"horns": {"mm": [1215, 1179, 1123, 1076, 1055, 1073, 1133, 1193], "turn": 42, "lateralMm": 300}, "bow": {"mm": [1245, 1221, 1152, 1113, 1104, 1106, 1164, 1237], "turn": 60, "lateralMm": 100}, "axe": {"mm": [1245, 1221, 1152, 1113, 1104, 1106, 1164, 1237], "turn": 60, "lateralMm": 100}}}
     },
     "club": {
       "male": {"frame": 65, "mm": [1003, 1017, 993, 982], "lateralMm": -50}
