@@ -6111,6 +6111,8 @@ const lowBladeTargets = {
     "https://ui0arpl8sm.ufs.sh/f/ai-sprite-20261019-v3-MJMzOE67Cx2YP3NX8SAbh-main-62275f8e945c.webp",
   glasshade:
     "https://ui0arpl8sm.ufs.sh/f/ai-sprite-20261018-8q6pd_yZyYVcVPHUHVkoF-main-014a341b5ebd.webp",
+  spintret:
+    "https://ui0arpl8sm.ufs.sh/f/ai-sprite-20261018-T4iLiYblNMxBHmyCfVp3K-main-9a0021fec3b2.webp",
 };
 
 it("keeps the bow strapped through a descending hook strike and its replay", () => {
@@ -6186,6 +6188,8 @@ it.each([
   ["female", "sickle", "watatsumi-totem", 69],
   ["male", "sickle", "shrine-guardian", 70],
   ["female", "sickle", "glasshade", 69],
+  ["male", "whip", "spintret", 68],
+  ["female", "whip", "spintret", 68],
 ] as const)(
   "lands the %s %s against %s on downward frame %i live and in replay",
   (body, weapon, profile, tick) => {
