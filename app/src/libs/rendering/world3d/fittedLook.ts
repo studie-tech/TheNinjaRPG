@@ -1089,7 +1089,7 @@ const loadFittedLook = async (
         // away from the floor as the wearer rolls onto their back.
         item.mesh.rotateX(Math.PI / 30);
         item.mesh.position.y += 0.006;
-        if (body === "male") item.mesh.position.z += hasBowDraw ? 0.009 : 0.003;
+        if (body === "male") item.mesh.position.z += hasBowDraw ? 0.014 : 0.003;
       }
       if (
         body === "male" &&
@@ -1284,27 +1284,37 @@ const loadFittedLook = async (
             },
           ),
         );
-        // Swing the spare around its shoulder pin to clear the quiver
-        // and departing nock. The sheath restores its mount before each pose.
-        if (
-          body === "male" &&
-          other === "bow" &&
-          ((socketItem.socket === "LeftStow" && socketItem.profile === "sword") ||
-            (socketItem.socket === "RightStow" && socketItem.profile === "axe"))
-        ) {
-          const axe = socketItem.profile === "axe";
-          const pin = axe
-            ? new Vector3(-0.033, 0.037, -0.095)
-            : new Vector3(0.022, 0, 0);
-          const turn = new Quaternion().setFromAxisAngle(
-            new Vector3(0, 0, 1),
-            (axe ? -Math.PI : Math.PI) / 10,
-          );
-          item.animate = (_, motion) => {
-            if (motion !== "shoot") return;
-            item.mesh.position.sub(pin).applyQuaternion(turn).add(pin);
-            item.mesh.quaternion.premultiply(turn);
-          };
+        // The sheath restores its mount before each pose. Swing long grips
+        // clear of the draw hand and seat flat weapons beside the quiver.
+        if (hasBowDraw && other === "bow") {
+          const left = socketItem.socket === "LeftStow";
+          const profile = socketItem.profile;
+          const sword = left && profile === "sword";
+          const axe = !left && profile === "axe";
+          if (sword || axe || profile === "spear" || (left && profile === "katana")) {
+            const pin = axe
+              ? new Vector3(-0.033, 0.037, -0.095)
+              : sword
+                ? new Vector3(0.022, 0, 0)
+                : item.mesh.position.clone();
+            const degrees = sword ? 18 : axe ? -18 : left ? 20 : -10;
+            const turn = new Quaternion().setFromAxisAngle(
+              new Vector3(0, 0, 1),
+              MathUtils.degToRad(degrees),
+            );
+            const seat = pin.clone();
+            if (!left && profile === "spear") seat.add(new Vector3(0.01, 0, -0.012));
+            item.animate = (_, motion) => {
+              if (motion !== "shoot") return;
+              item.mesh.position.sub(pin).applyQuaternion(turn).add(seat);
+              item.mesh.quaternion.premultiply(turn);
+            };
+          } else if (!left && (profile === "fan" || profile === "whip")) {
+            const shift = new Vector3(0.06, 0, -0.01);
+            item.animate = (_, motion) => {
+              if (motion === "shoot") item.mesh.position.add(shift);
+            };
+          }
         }
         // Pull the coil in as the punching shoulder extends so its strap
         // follows the back through the weight transfer.

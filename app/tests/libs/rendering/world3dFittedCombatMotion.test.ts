@@ -1878,9 +1878,32 @@ it("reserves both hands for a matched draw and keeps the quiver clear", () => {
   expect(canShootBow(mainBow("armarmour", mirror))).toBe(true);
   expect(canShootBow(mainBow("gloves", helm))).toBe(true);
   expect(canShootBow(mainBow("whip", mirror))).toBe(true);
-  expect(canShootBow(mainBow("whip", mirror, kunai))).toBe(false);
-  expect(canShootBow(mainBow("spear", kunai))).toBe(false);
-  expect(canShootBow(mainBow("fan", helm, kunai))).toBe(false);
+  expect(canShootBow(mainBow("whip", mirror, kunai))).toBe(true);
+  expect(canShootBow(mainBow("fan", helm, kunai))).toBe(true);
+  expect(canShootBow(mainBow("fan", helm))).toBe(false);
+  const crown = { slot: "KEYSTONE", profile: "crown", color: "gold" };
+  expect(canShootBow(mainBow("spear", kunai, crown))).toBe(true);
+  expect(canShootBow(mainBow("fan", kunai, crown))).toBe(false);
+  for (const profile of ["spear", "katana"]) {
+    const pair = mainBow(profile);
+    const cropped = pair.layers.map((l) =>
+      l.slot === "hair" ? { ...l, profile: "hair-short" } : l,
+    );
+    expect(canShootBow(pair)).toBe(false);
+    expect(canShootBow({ ...pair, layers: cropped })).toBe(true);
+    expect(canShootBow(mainBow(profile, kunai))).toBe(true);
+    expect(canShootBow({ ...pair, body: "female", layers: cropped })).toBe(false);
+  }
+  for (const profile of ["spear", "fan", "whip", "katana"]) {
+    const spare = { ...secondary, profile };
+    expect(canShootBow(dress(primary, spare, kunai))).toBe(false);
+    expect(
+      canShootBow({
+        ...dress(primary, { ...spare, mirror: false }, kunai),
+        body: "male",
+      }),
+    ).toBe(false);
+  }
   expect(canShootBow(dress(primary, mirror))).toBe(false);
   expect(
     canShootBow({
