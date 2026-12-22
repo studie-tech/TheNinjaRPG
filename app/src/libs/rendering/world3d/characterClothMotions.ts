@@ -52,9 +52,14 @@ export const readCharacterClothMotions = (model: GLTF) => {
         ),
       );
       if (!controlled.size) return;
-      for (const suffix of ["", "1"]) {
-        const indices = node.geometry.getAttribute(`skinIndex${suffix}`),
-          weights = node.geometry.getAttribute(`skinWeight${suffix}`);
+      // GLTFLoader keeps the second set under its glTF names until characterPartGeometry remaps it.
+      for (const [indexName, weightName] of [
+        ["skinIndex", "skinWeight"],
+        ["joints_1", "weights_1"],
+        ["skinIndex1", "skinWeight1"],
+      ] as const) {
+        const indices = node.geometry.getAttribute(indexName),
+          weights = node.geometry.getAttribute(weightName);
         if (!indices || !weights) continue;
         for (let vertex = 0; vertex < indices.count; vertex++)
           for (let component = 0; component < weights.itemSize; component++)
