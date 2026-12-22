@@ -4817,6 +4817,37 @@ it("draws for a finishing cut and stows for a free-hand block against a low guar
   }
 });
 
+it.each([
+  ["male", "sword"],
+  ["male", "katana"],
+  ["male", "axe"],
+  ["female", "sword"],
+  ["female", "katana"],
+] as const)(
+  "keeps the %s %s clear of the shark's leading edge in live and replay combat",
+  (body, weapon) => {
+    const target = {
+      ...rockGolem(),
+      avatar:
+        "https://ui0arpl8sm.ufs.sh/f/ai-sprite-20261018-4RhSfEUz7JERt9N8txxIi-main-0ca879ee5c75.webp",
+    };
+    const attack = bladeDuel().wield(weapon);
+    const striker = {
+      ...attack,
+      spriteAppearance: { ...attack.spriteAppearance!, body },
+    };
+    const ready = { ...striker, spriteAction: undefined };
+    const opening = frame(ready, target);
+    const plan = liveCreatureBladePlan(ready, opening.usersState);
+    const cut = plan?.bladeTargets?.get(target.userId);
+    if (typeof cut !== "object") throw new Error("Missing shark contact");
+    expect(cut.downward).toBe(true);
+    expect(Math.min(...cut.mm) / 1000).toBeGreaterThan(4 / Math.sqrt(3));
+    const replay = replayFighterActions([opening, frame(striker, target)]);
+    expect(replay.get(striker.userId)?.bladeTargets).toEqual(plan?.bladeTargets);
+  },
+);
+
 it("reserves downward cuts for a solo stationary guard and a clear weapon path", () => {
   const source = bladeDuel().wield("sword");
   const striker = {
