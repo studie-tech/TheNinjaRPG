@@ -7112,12 +7112,13 @@ it("keeps the mirror out of the low return strike in live combat and replay", ()
     avatar:
       "https://ui0arpl8sm.ufs.sh/f/ai-sprite-20261018-oY4j0GzdZ_VUQSU45lPKx-main-df6c29e810c1.webp",
   };
-  const attack = bladeDuel().wield("sword");
   const check = (
     target: ReturnedUserState,
     withMirror: boolean,
     body: "male" | "female" = "male",
+    blade: "sword" | "fan" = "sword",
   ) => {
+    const attack = bladeDuel().wield(blade);
     const look = attack.spriteAppearance!;
     const mirror = {
       slot: "ITEM_4",
@@ -7153,6 +7154,16 @@ it("keeps the mirror out of the low return strike in live combat and replay", ()
       counter: fittedCreatureCounter(target, body, cut, user.spriteAppearance),
     };
   };
+  const spirit = {
+    ...puppy,
+    avatar:
+      "https://ui0arpl8sm.ufs.sh/f/ai-sprite-20261018-mMdDmmbqF3FPC4GsM_b4n-main-ebf381be4318.webp",
+  };
+  const fan = check(spirit, true, "female", "fan");
+  const bare = check(spirit, false, "female", "fan");
+  expect(fan?.cut).toEqual(bare?.cut);
+  expect(fan?.counter).toMatchObject({ turn: 48, lateralMm: -495, approachPower: 4.5 });
+  expect(bare?.counter).toMatchObject({ turn: 18 });
   const ordinary = check(puppy, false);
   expect(ordinary?.cut).toMatchObject({ downward: true, blockedByMirror: true });
   expect(ordinary?.counter).toBeUndefined();
