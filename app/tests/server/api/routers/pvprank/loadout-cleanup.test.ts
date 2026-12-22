@@ -68,6 +68,12 @@ describeWithDatabase("ranked prohibited loadout cleanup", () => {
         },
         { id: "village-jutsu", villageId: "village", battleUsageType: "BOTH" as const },
         { id: "pve-jutsu", battleUsageType: "PVE" as const },
+        {
+          id: "reskin-variant",
+          reskinParentJutsuId: "usable",
+          bloodlineReskinId: "someone-elses-reskin",
+          battleUsageType: "BOTH" as const,
+        },
       ].map((entry) => ({
         ...entry,
         effects:
@@ -134,6 +140,31 @@ describeWithDatabase("ranked prohibited loadout cleanup", () => {
     expect(result.removedItemIds?.sort()).toEqual(["bloodline-item", "skill-item"]);
     expect((await storedLoadout()).loadout).toEqual(loadout(["usable"], ["weapon"]));
     expect(await (await callerFor(pvpRankRouter, USER)).getRankedQueueCount()).toBe(1);
+  });
+
+  it("rejects and strips a variant bound to a bloodline reskin the player lacks", async () => {
+    const caller = await callerFor(pvpRankRouter, USER);
+    const rejected = await caller.updateRankedLoadout(loadout(["reskin-variant"]));
+    expect(rejected.success).toBe(false);
+    const db = await getTestDatabase();
+    await db
+      .update(rankedLoadout)
+      .set({ loadout: loadout(["usable", "reskin-variant"]) })
+      .where(eq(rankedLoadout.userId, USER));
+    const cleaned = await cleanRankedProhibitedSelections(
+      db,
+      await storedLoadout(),
+      equipLimitFixture,
+    );
+    expect(cleaned.removedJutsuIds).toEqual(["reskin-variant"]);
+    expect(cleaned.loadout.loadout.jutsuIds).toEqual(["usable"]);
+    // The reskin's holder keeps their variant
+    await db
+      .update(userData)
+      .set({ bloodlineReskinId: "someone-elses-reskin" })
+      .where(eq(userData.userId, USER));
+    const accepted = await caller.updateRankedLoadout(loadout(["reskin-variant"]));
+    expect(accepted.success).toBe(true);
   });
 
   it.each([true, false])(

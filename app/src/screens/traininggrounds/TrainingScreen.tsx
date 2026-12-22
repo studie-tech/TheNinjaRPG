@@ -1531,6 +1531,8 @@ const JutsuTraining: React.FC<TrainingProps> = (props) => {
       limit: 100,
       hideAi: true,
       ownedFirst: true,
+      // Variants bound to another player's bloodline reskin are theirs alone to train.
+      linkedReskins: "viewer",
       favoriteIds: listPriorities?.favoriteIds.slice(0, 500),
       trainingIds: listPriorities?.trainingIds.slice(0, 500),
       ...getFilter(state),

@@ -22,7 +22,7 @@ import {
   validateJutsuLoadout,
 } from "@/libs/ranked_pvp";
 import { collapseRewards } from "@/libs/rewards";
-import { listJutsuByIds } from "@/queries/jutsu";
+import { fetchUserBloodlineReskinId, listJutsuByIds } from "@/queries/jutsu";
 import { fetchJutsuEquipCaps, fetchJutsuEquipLimits } from "@/queries/jutsuEquipLimit";
 import { fetchAllGameSettings, fetchUser, wakeQueuedUser } from "@/queries/profile";
 import {
@@ -411,8 +411,11 @@ export const pvpRankRouter = createTRPCRouter({
       if (jutsus.length !== loadout.jutsuIds.length) {
         return errorResponse("Some jutsus not found or not available in shop");
       }
-      // Check loadout
-      const jutsuCheck = validateJutsuLoadout(jutsus, caps);
+      // Check loadout; the reskin lookup is only needed for reskin-bound variants
+      const bloodlineReskinId = jutsus.some((entry) => entry.bloodlineReskinId)
+        ? await fetchUserBloodlineReskinId(ctx.drizzle, ctx.userId)
+        : null;
+      const jutsuCheck = validateJutsuLoadout(jutsus, caps, bloodlineReskinId);
       const itemCheck = validateItemLoadout(items);
       if (!jutsuCheck.check || !itemCheck.check) {
         return errorResponse(jutsuCheck.message || itemCheck.message);

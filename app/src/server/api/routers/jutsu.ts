@@ -222,6 +222,7 @@ import {
   updateUserJutsuForUpdate,
   updateUserJutsuForUpdateReskin,
   updateUserJutsuForUpdateReskin2,
+  viewerLinkedReskinFilter,
 } from "@/queries/jutsu";
 import { fetchJutsuEquipCaps } from "@/queries/jutsuEquipLimit";
 import {
@@ -545,10 +546,12 @@ export const jutsuRouter = createTRPCRouter({
         trainingIds: z.array(z.string()).max(500).optional(),
         /**
          * Staff-made reskin variants (`reskinParentJutsuId` set): `exclude` keeps them off
-         * the manual jutsu database, `only` lists them on the manual reskins page. Unset
-         * lists both, as Training Grounds needs for players who own a bloodline reskin.
+         * the manual jutsu database, `only` lists them on the manual reskins page, and
+         * `viewer` lists variants bound to a bloodline reskin only to players who have it
+         * selected or already learned them (Training Grounds, ranked loadouts). Unset
+         * lists all of them, for staff tools.
          */
-        linkedReskins: z.enum(["exclude", "only"]).optional(),
+        linkedReskins: z.enum(["exclude", "only", "viewer"]).optional(),
       }),
     )
     .query(async ({ ctx, input }) => {
@@ -565,6 +568,9 @@ export const jutsuRouter = createTRPCRouter({
           : []),
         ...(input.linkedReskins === "only"
           ? [isNotNull(jutsu.reskinParentJutsuId)]
+          : []),
+        ...(input.linkedReskins === "viewer"
+          ? [viewerLinkedReskinFilter(ctx.drizzle, ctx.userId)]
           : []),
       ];
 

@@ -343,6 +343,51 @@ const getAllListingConfig = (
   } as const;
 };
 
+/**
+ * Build the `getAll` filter that keeps staff-made variants bound to a bloodline reskin
+ * (`bloodlineReskinId` set) to players who have that reskin selected or already learned
+ * the variant. Unbound jutsu, including unbound H-rank variants, stay listed; signed-out
+ * viewers see no bound variant.
+ */
+export const viewerLinkedReskinFilter = (
+  client: Pick<DrizzleClient, "select">,
+  viewerId: string | null | undefined,
+) =>
+  or(
+    isNull(jutsu.reskinParentJutsuId),
+    isNull(jutsu.bloodlineReskinId),
+    ...(viewerId
+      ? [
+          inArray(
+            jutsu.bloodlineReskinId,
+            client
+              .select({ id: userData.bloodlineReskinId })
+              .from(userData)
+              .where(eq(userData.userId, viewerId)),
+          ),
+          inArray(
+            jutsu.id,
+            client
+              .select({ id: userJutsu.jutsuId })
+              .from(userJutsu)
+              .where(eq(userJutsu.userId, viewerId)),
+          ),
+        ]
+      : []),
+  );
+
+/** Build the `userData` lookup of the player's selected bloodline reskin, null when none. */
+export const fetchUserBloodlineReskinId = async (
+  client: Pick<DrizzleClient, "query">,
+  userId: string,
+) =>
+  (
+    await client.query.userData.findFirst({
+      columns: { bloodlineReskinId: true },
+      where: eq(userData.userId, userId),
+    })
+  )?.bloodlineReskinId ?? null;
+
 /** Build the `jutsuLoadout` insert for `insertMissing`, updating duplicate keys. */
 export const insertJutsuLoadoutForInsertMissing = (
   client: Pick<DrizzleClient, "insert">,

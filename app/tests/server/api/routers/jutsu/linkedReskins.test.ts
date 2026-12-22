@@ -258,12 +258,33 @@ describeWithDatabase("linked H-rank jutsu against real MySQL", () => {
     const rateLimit = stubRateLimitTransport();
     try {
       const caller = await callerFor(jutsuRouter, "player");
-      const list = async (linkedReskins?: "exclude" | "only") =>
+      const list = async (linkedReskins?: "exclude" | "only" | "viewer") =>
         (await caller.getAll({ limit: 10, linkedReskins })).data.map((row) => row.id);
       expect(await list("exclude")).toEqual(["parent"]);
       expect(await list("only")).toEqual([id]);
-      // Training Grounds keeps both, so reskin owners can still find their variant
+      // Staff tools list both
       expect((await list()).sort()).toEqual(["parent", id].sort());
+      // Training Grounds and ranked loadouts hide another player's reskin variant
+      expect(await list("viewer")).toEqual(["parent"]);
+      // A learned variant stays listed after the player changes reskin
+      await db
+        .insert(userJutsu)
+        .values({ id: "learned", userId: "player", jutsuId: id });
+      expect((await list("viewer")).sort()).toEqual(["parent", id].sort());
+      await db.delete(userJutsu).where(eq(userJutsu.id, "learned"));
+      // Selecting the reskin lists its variant
+      await db
+        .update(userData)
+        .set({ bloodlineReskinId: "group" })
+        .where(eq(userData.userId, "player"));
+      expect((await list("viewer")).sort()).toEqual(["parent", id].sort());
+      // Unbound variants stay listed for everyone
+      await db
+        .update(userData)
+        .set({ bloodlineReskinId: null })
+        .where(eq(userData.userId, "player"));
+      await db.update(jutsu).set({ bloodlineReskinId: null }).where(eq(jutsu.id, id));
+      expect((await list("viewer")).sort()).toEqual(["parent", id].sort());
     } finally {
       rateLimit.mockRestore();
     }

@@ -120,11 +120,36 @@ export const getRankedRadius = (secondsInQueue: number): number => {
 };
 
 /**
+ * A staff-made variant bound to a bloodline reskin belongs to players who have that
+ * reskin selected; everyone else picks the base jutsu it reskins.
+ */
+export const isForeignReskinVariant = (
+  jutsu: Pick<Jutsu, "bloodlineReskinId">,
+  bloodlineReskinId: string | null,
+) => !!jutsu.bloodlineReskinId && jutsu.bloodlineReskinId !== bloodlineReskinId;
+
+/**
  * Validate the jutsu loadout for ranked PvP
  * @param jutsus - The jutsu loadout to validate
+ * @param bloodlineReskinId - The player's selected bloodline reskin; omit to skip the
+ *   reskin-variant check when `cleanRankedProhibitedSelections` already applied it
  * @returns An object with a check flag and a message if the loadout is invalid
  */
-export const validateJutsuLoadout = (jutsus: Jutsu[], caps: JutsuEquipCap[]) => {
+export const validateJutsuLoadout = (
+  jutsus: Jutsu[],
+  caps: JutsuEquipCap[],
+  bloodlineReskinId?: string | null,
+) => {
+  const foreignVariant =
+    bloodlineReskinId !== undefined &&
+    jutsus.find((jutsu) => isForeignReskinVariant(jutsu, bloodlineReskinId));
+  if (foreignVariant) {
+    return {
+      check: false,
+      message: `${foreignVariant.name} is a bloodline reskin variant you do not have selected`,
+    };
+  }
+
   const skillGatedJutsu = jutsus.find((jutsu) => jutsu.requiredSkillId);
   if (skillGatedJutsu) {
     return {

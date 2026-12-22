@@ -97,7 +97,8 @@ export const RankedLoadoutSelector: React.FC = () => {
     fetchNextPage,
     hasNextPage,
   } = api.jutsu.getAll.useInfiniteQuery(
-    { limit: 100, hideAi: true, ...getFilter(state) },
+    // Variants bound to someone else's bloodline reskin stay off the ranked catalogue.
+    { limit: 100, hideAi: true, linkedReskins: "viewer", ...getFilter(state) },
     {
       getNextPageParam: (lastPage) => lastPage.nextCursor,
       // Only fetch jutsu when the user actually opens the jutsu tab

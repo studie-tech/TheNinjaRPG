@@ -1,8 +1,9 @@
 import type { Item, Jutsu, RankedLoadout } from "@/drizzle/schema";
 import type { JutsuEquipCap } from "@/libs/jutsu";
 import { buildJutsuEquipCaps, computeJutsuLoadoutCapAssignments } from "@/libs/jutsu";
+import { isForeignReskinVariant } from "@/libs/ranked_pvp";
 import { listItemsByIds } from "@/queries/item";
-import { listJutsuByIds } from "@/queries/jutsu";
+import { fetchUserBloodlineReskinId, listJutsuByIds } from "@/queries/jutsu";
 import {
   findRankedLoadoutForCleanRankedProhibitedSelections,
   listUserDataForFetchSanninRankedPlayers,
@@ -55,11 +56,18 @@ const filterProhibitedRankedSelections = async (
   // updateRankedLoadout, so they are stripped alongside prohibited selections.
   const foundJutsuIds = new Set(selectedJutsus.map((entry) => entry.id));
   const foundItemIds = new Set(selectedItems.map((entry) => entry.id));
+  // Variants bound to a bloodline reskin need the owner's current selection.
+  const bloodlineReskinId = selectedJutsus.some((entry) => entry.bloodlineReskinId)
+    ? await fetchUserBloodlineReskinId(client, storedLoadout.userId)
+    : null;
   const removedJutsuIds = [
     ...selectedJutsus
       .filter(
         (entry) =>
-          entry.requiredSkillId || entry.battleUsageType === "PVE" || !!entry.villageId,
+          entry.requiredSkillId ||
+          entry.battleUsageType === "PVE" ||
+          !!entry.villageId ||
+          isForeignReskinVariant(entry, bloodlineReskinId),
       )
       .map((entry) => entry.id),
     ...referencedJutsuIds.filter((id) => !foundJutsuIds.has(id)),
