@@ -3184,17 +3184,16 @@ export const itemRouter = createTRPCRouter({
             Array<string>(i.quantity).fill(i.name),
           );
         }
-        // A plain consumable changes only the claimed scalar fields and its equipped stack.
-        // Grants that select content or reward relations retain profile reconciliation.
-        // Return
+        const grantMessages: string[] = [];
+        if (missingRecipes.length)
+          grantMessages.push(
+            `Learned recipes: ${missingRecipes.map((row) => row.name).join(", ")}`,
+          );
+        if (grantedQuest) grantMessages.push(`Quest started: ${grantedQuest.name}`);
         return actionReadinessResponse(
           {
             success: true as const,
-            message: missingRecipes.length
-              ? `Learned recipes: ${missingRecipes.map((row) => row.name).join(", ")}`
-              : grantedQuest
-                ? `Quest started: ${grantedQuest.name}`
-                : `You used ${useritem.item.name}`,
+            message: grantMessages.join(" · ") || `You used ${useritem.item.name}`,
             notifications: preparedGains
               ? Object.entries(preparedGains).flatMap(([label, gain]) =>
                   gain > 0 ? [`You healed ${gain} ${label}`] : [],
@@ -3209,6 +3208,8 @@ export const itemRouter = createTRPCRouter({
             raidBuffsChanged: false,
             petSlotsChanged: petSlotIncrease > 0,
             ...(missingRecipes.length ? { recipesChanged: true } : {}),
+            // A plain consumable changes only the claimed scalar fields and its equipped stack.
+            // Grants that select content or reward relations retain profile reconciliation.
             ...getConsumedItemUserUpdate({
               user,
               updates,

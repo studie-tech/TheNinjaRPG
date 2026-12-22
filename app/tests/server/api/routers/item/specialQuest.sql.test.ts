@@ -2,9 +2,11 @@ import { afterEach, beforeEach, expect, it, vi } from "bun:test";
 import { eq } from "drizzle-orm";
 import {
   actionLog,
+  craftingRequirement,
   item,
   quest,
   questHistory,
+  userCraftingRecipe,
   userData,
   userItem,
 } from "@/drizzle/schema";
@@ -13,7 +15,11 @@ import { itemRouter } from "@/server/api/routers/item";
 import { fetchUpdatedUser } from "@/server/api/routers/profile";
 import { questsRouter } from "@/server/api/routers/quests";
 import { commitQuestObjectiveRewards } from "@/server/utils/questConsequences";
-import { NonCombatConsumeRewardTag, NonCombatQuestTag } from "@/validators/combat";
+import {
+  NonCombatConsumeRewardTag,
+  NonCombatQuestTag,
+  UnlockRecipeTag,
+} from "@/validators/combat";
 import { DialogObjective } from "@/validators/objectives";
 import { ObjectiveReward, PostProcessedRewardSchema } from "@/validators/rewards";
 import {
@@ -37,7 +43,16 @@ const contractObjective = DialogObjective.parse({ id: "wait", task: "dialog" });
 describeWithDatabase("item-only Special quest grants", () => {
   beforeEach(async () => {
     vi.spyOn(Pusher.prototype, "trigger").mockResolvedValue(undefined);
-    await resetTables(actionLog, questHistory, quest, userItem, item, userData);
+    await resetTables(
+      actionLog,
+      questHistory,
+      quest,
+      userCraftingRecipe,
+      craftingRequirement,
+      userItem,
+      item,
+      userData,
+    );
     await insertUsers([
       {
         userId: "hero",
@@ -121,6 +136,47 @@ describeWithDatabase("item-only Special quest grants", () => {
         (tracker) => tracker.id === "special",
       ),
     ).toBe(true);
+  });
+
+  it("reports both the learned recipe and started quest on consumption and replay", async () => {
+    const db = await getTestDatabase();
+    await insertItems([
+      {
+        id: "bow",
+        name: "Bow",
+        hidden: false,
+        canBeCrafted: true,
+        requiresRecipe: true,
+      },
+    ]);
+    await db.insert(craftingRequirement).values({
+      id: "bow-material",
+      craftItemId: "bow",
+      requirementItemId: "scroll",
+    });
+    await db
+      .update(item)
+      .set({
+        effects: [
+          UnlockRecipeTag.parse({ itemIds: ["bow"] }),
+          NonCombatQuestTag.parse({ questId: "special" }),
+        ],
+      })
+      .where(eq(item.id, "scroll"));
+    const response = await consume();
+    expect(response).toMatchObject({
+      success: true,
+      message: "Learned recipes: Bow · Quest started: Secret Contract",
+      recipesChanged: true,
+    });
+    expect(await consume()).toEqual(response);
+    expect(await db.query.userCraftingRecipe.findFirst()).toMatchObject({
+      itemId: "bow",
+    });
+    expect(await db.query.questHistory.findFirst()).toMatchObject({
+      questId: "special",
+    });
+    expect(await db.query.userItem.findFirst()).toMatchObject({ quantity: 4 });
   });
 
   it("rejects an already active quest before consuming inventory or applying rewards", async () => {
