@@ -5831,6 +5831,10 @@ const lowBladeTargets = {
     "https://ui0arpl8sm.ufs.sh/f/ai-sprite-20261018-y07BRyFf73zFzoEJIWwNY-main-7837a8ef1bf5.webp",
   "dune-camel":
     "https://ui0arpl8sm.ufs.sh/f/Hzww9EQvYURJnQltfp5mojJ0EqeDCvBrNmZaXVdY97gSpOWi",
+  "mutated-spider":
+    "https://ui0arpl8sm.ufs.sh/f/ai-sprite-20261018-cljwj43ij000008ml4c2xho09-main-553094dd3b5c.webp",
+  "tsukuyomi-totem":
+    "https://ui0arpl8sm.ufs.sh/f/ai-sprite-20261018-cR_GDxFwU24HDem77k9NV-main-c14f26860ee8.webp",
   "watatsumi-totem":
     "https://ui0arpl8sm.ufs.sh/f/ai-sprite-20261018-FrcrpaFGmQ1HTrZnAgpxI-main-61c4db5fba5b.webp",
 };
@@ -5854,6 +5858,8 @@ it.each([
   ["male", "trident", "rust-ferret", 78],
   ["male", "sickle", "dune-camel", 70],
   ["female", "sickle", "dune-camel", 69],
+  ["male", "sickle", "mutated-spider", 78],
+  ["male", "sickle", "tsukuyomi-totem", 73],
   ["male", "sickle", "watatsumi-totem", 69],
   ["female", "sickle", "watatsumi-totem", 69],
 ] as const)(
