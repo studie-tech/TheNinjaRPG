@@ -7288,6 +7288,15 @@ it.each(["male", "female"] as const)(
       };
       expect(check(byakuho, look.layers)?.lateralMm).toBe(-90);
       expect(check(byakuho, mirrored)?.lateralMm).toBe(-200);
+      const camel = {
+        ...rockGolem(),
+        avatar:
+          "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJwR88llT2j854CWbaITZyegfXimvd7s16cO0h",
+      };
+      expect(check(camel, mirrored)).toMatchObject({
+        lateralMm: -40,
+        approachPower: 4,
+      });
       const boar = {
         ...rockGolem(),
         avatar:
