@@ -1346,15 +1346,15 @@ const highCounter = (
     grip !== "caged-crystal-staff"
   )
     return false;
-  // A full beard fills the gap below the rim as the guard leans forward.
-  // A fitted mask replaces the beard on the visible rig.
-  return (
-    guard.layers.some(({ profile }) => profile === "mask") ||
-    !guard.layers.some(
-      ({ profile }) => profile === "beard-full" || profile === "beard-long",
-    )
-  );
+  return !hasExposedBeard(guard);
 };
+
+// A full beard fills the gap below the rim as the guard leans forward.
+// A fitted mask replaces the beard on the visible rig.
+const hasExposedBeard = (guard: SpriteAppearance) =>
+  guard.layers.some(
+    ({ profile }) => profile === "beard-full" || profile === "beard-long",
+  ) && !guard.layers.some(({ profile }) => profile === "mask");
 
 // These grips ride behind the arm on the high guard. The spear and flail
 // are only stowable with a compatible throwing belt.
@@ -1368,6 +1368,33 @@ const strappedCounterWeapon = (
 const hoodedStrap = (guard: SpriteAppearance) =>
   guard.layers.some(({ profile }) => profile === "hooded-cloak") &&
   guard.layers.some(({ slot, profile }) => strappedCounterWeapon(slot, profile));
+
+const forkedBlade = (blade: BattleBlade) =>
+  blade === "conductor-fork" || blade === "dune-trident";
+
+const sweepsBow = (blade: BattleBlade) =>
+  forkedBlade(blade) || blade === "solstice-wheel" || blade === "warden-key";
+
+// A long shaft or hook crosses the high shoulder before reaching the face.
+// Hold the step until the tip has passed the outer end of the spare.
+const crossesHighStrap = (
+  blade: BattleBlade,
+  slot: SpriteAppearance["layers"][number]["slot"],
+  profile: string,
+) => {
+  if (slot !== "HAND_1" && slot !== "HAND_2") return false;
+  if (profile === "bow") return sweepsBow(blade);
+  if (slot !== "HAND_2") return false;
+  if (profile === "sword" || profile === "katana") return blade === "silk-reaper";
+  if (profile !== "axe" && profile !== "spear") return false;
+  return (
+    sweepsBow(blade) ||
+    blade === "moon-crescent" ||
+    blade === "silk-reaper" ||
+    blade === "great-katana" ||
+    (profile === "axe" && blade === "tide-trident")
+  );
+};
 
 // A drawn field guard presents the shoulder and face earlier than a
 // free hand. Approach along the outside edge and withdraw before the
@@ -1443,6 +1470,12 @@ export const encounterCut = (
         recoveryPower: 9,
       };
     }
+    if (
+      grip &&
+      guard.body === "male" &&
+      guard.layers.some(({ slot, profile }) => crossesHighStrap(grip, slot, profile))
+    )
+      return { approachPower: 12 };
     let power: number | undefined;
     for (const { slot, profile } of guard.layers) {
       if (profile === "gloves" || profile === "armarmour") continue;
@@ -1739,10 +1772,6 @@ const clearsEncounterCarry = (
     return false;
   const high = guard.body === "male";
   const highKatana = incoming === "katana" && attacker.body === "male";
-  const fork = incoming === "conductor-fork" || incoming === "dune-trident";
-  const catchesBow = fork || incoming === "solstice-wheel" || incoming === "warden-key";
-  const crescent = incoming === "moon-crescent" || incoming === "silk-reaper";
-  const catchesShaft = catchesBow || crescent || incoming === "great-katana";
   return guard.layers.every(({ slot, profile }) => {
     if (profile === "helmet-horned" && highCounter(incoming, attacker, guard))
       return true;
@@ -1756,7 +1785,7 @@ const clearsEncounterCarry = (
       return highCounter(incoming, attacker, guard);
     }
     if (profile === "crown" && high)
-      return !catchesBow && incoming !== "moon-crescent" && !highKatana;
+      return !sweepsBow(incoming) && incoming !== "moon-crescent" && !highKatana;
     if (
       profile === "crown" ||
       (high && (profile === "helmet-horned" || profile === "hood-horned"))
@@ -1765,19 +1794,25 @@ const clearsEncounterCarry = (
     if (blocksBlade(guard.body, slot, profile) || profile === "wide-hat") return false;
     if (slot !== "HAND_1" && slot !== "HAND_2") return true;
     if (profile === "armarmour" || profile === "gloves") return true;
-    if (profile === "bow") return !high || !catchesBow;
+    if (high && crossesHighStrap(incoming, slot, profile))
+      return (
+        !guard.npcOutfit &&
+        !hasExposedBeard(guard) &&
+        !guard.layers.some(({ profile }) => profile === "hooded-cloak") &&
+        primaryBlade(attacker, "battle", true) === incoming
+      );
+    if (profile === "bow") return true;
     if (slot === "HAND_1") return false;
     switch (profile) {
       case "axe":
-        return high ? !catchesShaft && incoming !== "tide-trident" : !fork;
+        return high || !forkedBlade(incoming);
       case "katana":
-        return incoming !== (high ? "silk-reaper" : "ice-cleaver");
-      case "sword":
-        return !high || incoming !== "silk-reaper";
+        return high || incoming !== "ice-cleaver";
       case "spear":
-        return high && !catchesShaft && !highKatana;
+        return high && !highKatana;
       default:
         return (
+          profile === "sword" ||
           profile === "dagger" ||
           profile === "fan" ||
           profile === "sickle" ||
