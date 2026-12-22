@@ -896,6 +896,33 @@ it("blends travel starts and interrupted stops without accumulating changes on c
   expect(joint.position.x).toBe(1);
 });
 
+it.each(["right", "both"] as const)(
+  "seats the %s grip while the wrist blends",
+  (grip) => {
+    const root = new Group();
+    const scene = new Group();
+    root.add(scene);
+    const wrist = new Bone();
+    const thumb = new Bone();
+    const finger = new Bone();
+    wrist.name = "RightHand";
+    thumb.name = "RightHandThumb2";
+    finger.name = "LeftHandIndex1";
+    scene.add(wrist, finger);
+    wrist.add(thumb);
+    const draw = createTravelPose(root, grip);
+    const sample = () => {
+      wrist.rotation.y = thumb.rotation.y = finger.rotation.y = 1;
+      return true;
+    };
+    draw(root, "slash", 0, false, sample, 200);
+    draw(root, "slash", 100, false, sample, 200);
+    expect(wrist.rotation.y).toBeCloseTo(0.5);
+    expect(thumb.rotation.y).toBeCloseTo(1);
+    expect(finger.rotation.y).toBeCloseTo(grip === "both" ? 1 : 0.5);
+  },
+);
+
 it("keeps the outgoing hand pose through a grip load and skips blending on a seek", () => {
   const root = new Group();
   const scene = new Group();

@@ -80,6 +80,12 @@ type CreatureCut = GuardSpacing & {
 };
 type BladeTarget = "fitted" | number | CreatureCut;
 
+type ReplayGrip = {
+  plan: FighterPlan;
+  actions: ReadonlySet<string>;
+  idle: ReadonlySet<number>;
+};
+
 export type FighterPlan = {
   /** Armed combatants can depend on the same captured line of guards. */
   squad?: boolean;
@@ -87,12 +93,9 @@ export type FighterPlan = {
   drawnAppearance?: SpriteAppearance;
   kick?: KickTarget;
   downward?: boolean;
-  /** A replay can seek into a free-hand action or the idle after it. */
-  stowed?: {
-    plan: FighterPlan;
-    actions: ReadonlySet<string>;
-    idle: ReadonlySet<number>;
-  };
+  /** Preserve a selected grip through actions and idles on replay seeks. */
+  stowed?: ReplayGrip;
+  offhandBow?: ReplayGrip;
   /** Humanoid encounters have fixed spacing in metres or use the fitted guard. */
   bladeTargets?: ReadonlyMap<string, BladeTarget>;
   /** These opponents need a fitted guard throughout the exchange. */
@@ -1034,16 +1037,29 @@ export const liveGripChange = (
 ): FighterPlan | undefined => {
   const cue = user.spriteAction?.animation;
   if (!cue) return;
-  if (!current.bladeTargets && !current.cues.has("shoot")) {
-    if (cue === "shoot" && !current.kick)
-      return liveFighterActions(withKit(user, current), users, before, isDrawn);
-    if (cue !== "slash" && cue !== "thrust") return;
+  // An off-hand bow and a melee weapon occupy separate grips. Switch
+  // directly only when the opposing fighter has a measured human guard.
+  const shooting = current.cues.has("shoot");
+  if (
+    cue === "shoot" &&
+    !current.kick &&
+    !shooting &&
+    (!current.bladeTargets ||
+      (users.length === 2 && current.sheathedGuards?.size === 1))
+  )
+    return liveFighterActions(withKit(user, current), users, before, isDrawn);
+  if (!current.bladeTargets && (cue === "slash" || cue === "thrust")) {
+    if (shooting && users.length !== 2) return;
     const drawn = liveFighterActions(withKit(user, current), users, before, isDrawn);
-    if (drawn && (drawn.sheathedGuards || usesCreatureCuts(drawn))) {
+    if (drawn && (drawn.sheathedGuards || (!shooting && usesCreatureCuts(drawn)))) {
       drawn.star = current.star;
       return drawn;
     }
-  } else if (needsFreeHand(cue, current) && eligiblePlayer(user)) {
+  } else if (
+    (current.bladeTargets || shooting) &&
+    needsFreeHand(cue, current) &&
+    eligiblePlayer(user)
+  ) {
     const opening = liveFighterActions(
       { ...withKit(user, current), spriteAction: undefined },
       users,
@@ -1078,13 +1094,14 @@ export const replayGrip = (
   user: ReturnedUserState,
   version: number,
 ) => {
-  const choice = plan.stowed;
-  return choice &&
+  const selected = (grip?: ReplayGrip) =>
+    grip &&
     (user.spriteAction
-      ? choice.actions.has(user.spriteAction.id)
-      : choice.idle.has(version))
-    ? choice.plan
-    : plan;
+      ? grip.actions.has(user.spriteAction.id)
+      : grip.idle.has(version))
+      ? grip.plan
+      : undefined;
+  return selected(plan.offhandBow) ?? selected(plan.stowed) ?? plan;
 };
 
 const planGripChanges = (
@@ -1092,26 +1109,28 @@ const planGripChanges = (
   frames: readonly ReturnedBattle[],
   drawn: FighterPlan,
   free: FighterPlan,
+  bow?: FighterPlan,
 ) => {
-  const actions = new Set<string>();
-  const idle = new Set<number>();
-  let stowed = true;
+  const grip = (plan: FighterPlan) => ({
+    plan,
+    actions: new Set<string>(),
+    idle: new Set<number>(),
+  });
+  const stowed = grip(free);
+  const archery = bow && grip(bow);
+  let current: typeof stowed | undefined = stowed;
   for (const frame of frames) {
     const actor = frame.usersState.find((user) => user.userId === id);
     const cue = actor?.spriteAction;
-    if (
-      cue?.animation === "slash" ||
-      cue?.animation === "thrust" ||
-      cue?.animation === "shoot"
-    )
-      stowed = false;
-    else if (cue && needsFreeHand(cue.animation, drawn)) stowed = true;
-    if (stowed) {
-      if (cue) actions.add(cue.id);
-      else idle.add(frame.version);
-    }
+    if (cue?.animation === "slash" || cue?.animation === "thrust") current = undefined;
+    else if (cue?.animation === "shoot") current = archery;
+    else if (cue && needsFreeHand(cue.animation, current?.plan ?? drawn))
+      current = stowed;
+    if (cue) current?.actions.add(cue.id);
+    else current?.idle.add(frame.version);
   }
-  return { plan: free, actions, idle };
+  drawn.stowed = stowed;
+  if (archery) drawn.offhandBow = archery;
 };
 
 const meleeTarget = (user: ReturnedUserState, users: readonly ReturnedUserState[]) => {
@@ -2232,18 +2251,33 @@ export const replayFighterActions = (
     const throws = cues.has("throw");
     let free: FighterPlan | undefined;
     const shoots = cues.has("shoot");
-    if (shoots && (guards || candidate.kick)) continue;
+    if (shoots && candidate.kick) continue;
+    const mixedBow = shoots && guards;
+    if (mixedBow) {
+      if (
+        opening.usersState.length !== 2 ||
+        mixedBow.size !== 1 ||
+        mixedBow.values().next().value !== "fitted"
+      )
+        continue;
+      cues.delete("shoot");
+    }
     if (shoots || cues.has("slash") || cues.has("thrust")) {
-      const supported = shoots
-        ? bowActions
-        : guards && blade
-          ? bladeActions(blade, downward)
-          : undefined;
+      const supported =
+        shoots && !mixedBow
+          ? bowActions
+          : guards && blade
+            ? bladeActions(blade, downward)
+            : undefined;
       if (!supported) continue;
       const handChanges = [...cues].filter((cue) => !supported.has(cue));
       // Even a recording that ends on the first knife cut opens with
       // the weapon on the left strap.
-      if (handChanges.length || (grip?.carry && candidate.drawnAppearance)) {
+      if (
+        mixedBow ||
+        handChanges.length ||
+        (grip?.carry && candidate.drawnAppearance)
+      ) {
         const actor = opening.usersState.find((user) => user.userId === id);
         if (!actor || !eligiblePlayer(actor)) continue;
         if (downward && !supportsLiveGuards(opening.usersState, actor.direction))
@@ -2356,7 +2390,13 @@ export const replayFighterActions = (
     if (required) plan.sheathedGuards = required;
     if (free) {
       free.sheathedGuards = required;
-      plan.stowed = planGripChanges(id, frames, plan, free);
+      planGripChanges(
+        id,
+        frames,
+        plan,
+        free,
+        mixedBow ? { cues: bowActions, star, sheathedGuards: required } : undefined,
+      );
     }
     if ((free || cues.has("throw")) && star) plan.star = star;
     fighters.set(id, plan);

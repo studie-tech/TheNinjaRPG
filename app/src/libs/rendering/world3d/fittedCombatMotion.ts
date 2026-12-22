@@ -15,6 +15,7 @@ import {
 } from "three";
 import { characterGroundNode } from "@/libs/rendering/world3d/characterGroundContact";
 import type { createCharacterModelMotion } from "@/libs/rendering/world3d/characterMotion";
+import type { DrawGrip } from "@/libs/rendering/world3d/characterWalk";
 import {
   drawFittedBlade,
   fittedHeight,
@@ -159,7 +160,9 @@ export const createFittedCombatMotion = async ({
     (await createFittedLook(outfit, detail, signal, invalidate, onError, height));
   if (reuse) {
     await fitted.remount(outfit, detail, signal, height ?? Infinity);
-    reuse.unbind();
+    reuse.unbind(
+      blade ? (blade.profile === "paired-daggers" ? "both" : "right") : undefined,
+    );
   }
   const root = reuse?.root ?? new Group();
   const { scene } = fitted;
@@ -1180,7 +1183,7 @@ export type CombatRender = (
 type CombatRig = {
   root: Group;
   fitted: Awaited<ReturnType<typeof createFittedLook>>;
-  unbind: () => void;
+  unbind: (grip?: DrawGrip) => void;
 };
 type CombatMotion = ModelMotion & {
   rig?: CombatRig;
