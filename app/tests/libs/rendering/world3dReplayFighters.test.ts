@@ -5568,6 +5568,46 @@ it("keeps the counter outside the strapped bow when the hook opens drawn", () =>
   expect(liveFighterActions(actor, [actor, guard])?.bladeTargets).toBeUndefined();
 });
 
+it("keeps the creature return clear of the stowed hook and round shield", () => {
+  const carrier: SpriteAppearance = {
+    version: 1,
+    body: "male",
+    layers: [
+      { slot: "body", profile: "body", color: "black" },
+      { slot: "shirt", profile: "shirt", color: "black" },
+      { slot: "legs", profile: "pants", color: "black" },
+      { slot: "feet", profile: "sandals", color: "brown" },
+      { slot: "head", profile: "head-hard", color: "black" },
+      { slot: "hair", profile: "hair-short", color: "red" },
+      { slot: "tattoo", profile: "tattoo", color: "black" },
+      { slot: "scar", profile: "scar", color: "black" },
+      { slot: "CHEST", profile: "necklace", color: "blue" },
+      { slot: "FEET", profile: "sandals", color: "brown" },
+      { slot: "HAND_1", profile: "sickle", color: "black" },
+      { slot: "HAND_2", profile: "hachiwara", color: "silver", mirror: true },
+      { slot: "HEAD", profile: "necklace", color: "green" },
+      { slot: "ITEM_1", profile: "shield", color: "blue" },
+      { slot: "ITEM_5", profile: "gem", color: "blue" },
+    ],
+  };
+  const user = { ...bladeDuel().wield("sickle"), spriteAppearance: carrier };
+  const target = {
+    ...rockGolem(),
+    avatar:
+      "https://ui0arpl8sm.ufs.sh/f/ai-sprite-20261019-v3-PBuzkf3DOag-MxWqQ2d9H-main-8a5106812fde.webp",
+  };
+  const plan = liveCreatureBladePlan(user, [user, target]);
+  const replay = replayFighterActions([frame(user, target)]);
+  expect(replay.get(user.userId)?.bladeTargets).toEqual(plan?.bladeTargets);
+  const cut = plan?.bladeTargets?.get(target.userId);
+  expect(typeof cut).toBe("object");
+  if (typeof cut !== "object") return;
+  expect(fittedCreatureCounter(target, "male", cut, carrier)?.lateralMm).toBe(80);
+  expect(fittedCreatureCounter(target, "male", cut, appearance)).not.toEqual(
+    cut.carriedCounter?.hook,
+  );
+});
+
 it("checks each grip against the captured jab guard through a counter", () => {
   const { guard, wield } = bladeDuel();
   const check = (

@@ -48,6 +48,7 @@ import type {
 type CreatureCut = GuardSpacing & {
   // A low draw can leave the other hand armed across the return path.
   counter?: GuardSpacing & { blockedBy?: readonly string[] };
+  carriedCounter?: Partial<Record<"bow" | "hook", GuardSpacing>>;
   blockedByMirror?: boolean;
   blockedByHelmet?: boolean;
   downward?: boolean;
@@ -583,7 +584,8 @@ const canJoinBladeGroup = (user: ReturnedUserState) => {
 };
 
 // A second scabbard or high scarf leaves room for the returning hook
-// only against a single guard using a registered uniform.
+// against a single fitted guard. The stowed hook also clears creature
+// strikes measured for the primary whip and sickle.
 const playerBlade = (
   appearance: SpriteAppearance,
   users: readonly ReturnedUserState[],
@@ -592,7 +594,16 @@ const playerBlade = (
   if (
     blade &&
     isHookCarrier(appearance) &&
-    !(users.length === 2 && users.some((other) => other.isAi && eligibleFighter(other)))
+    !(
+      users.length === 2 &&
+      users.some(
+        (other) =>
+          other.isAi &&
+          (eligibleFighter(other) ||
+            ((blade === "whip" || blade === "sickle") &&
+              creatureCuts.has(encounterGuard(other) ?? ""))),
+      )
+    )
   )
     return;
   return blade;
@@ -1169,6 +1180,8 @@ export const fittedCreatureCounter = (
   const signature = encounterGuard(user);
   const target = signature && creatureCuts.get(signature);
   if (!target) return;
+  const carried = carriedCounter(cut, guard);
+  if (carried) return carried;
   if (needsMirrorClearance(cut, guard)) return target.mirrorCounter?.[body];
   if (cut.counter) return cut.counter;
   const step = target.counter?.[body];
@@ -1180,6 +1193,18 @@ export const fittedCreatureCounter = (
       return step.headgear[head.profile];
   }
   return step;
+};
+
+// Spare gear can narrow the opening between a weapon and the guard's face.
+const carriedCounter = (cut: CreatureCut, guard?: SpriteAppearance) => {
+  const options = cut.carriedCounter;
+  if (!options || !guard) return;
+  if (options.hook && isHookCarrier(guard)) return options.hook;
+  if (
+    options.bow &&
+    guard.layers.some(({ slot, profile }) => slot === "HAND_2" && profile === "bow")
+  )
+    return options.bow;
 };
 
 const needsMirrorClearance = (cut: CreatureCut, guard?: SpriteAppearance) =>
