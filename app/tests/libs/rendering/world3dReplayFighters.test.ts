@@ -6400,7 +6400,7 @@ it.each([
     const cut = live?.bladeTargets?.get(target.userId);
     expect(cut).toMatchObject({ downward: true, frame: tick });
     if (profile === "moonprowler" || profile === "warped-taka")
-      expect(cut).toMatchObject({ lowGrip: "reverse-offhand" });
+      expect(cut).toMatchObject({ lowGrip: { reverseOffhand: true } });
     if (profile === "the-silence" || profile === "sayo")
       expect(cut).toMatchObject({ lowGrip: true, lean: 0.1 });
     if (
