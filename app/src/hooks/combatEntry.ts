@@ -2,6 +2,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import { useCallback, useEffect } from "react";
 import { api } from "@/app/_trpc/client";
 import { getCombatStateUpdate } from "@/deltas/combat";
+import { fetchCharacterModelSources } from "@/hooks/characterModelSources";
 import { useNavigationRouter } from "@/hooks/navigation";
 import { resolveSpriteAppearance } from "@/libs/characterSprites/appearance";
 import { BATTLE_SFX_ASSET_IDS } from "@/libs/combat/constants";
@@ -61,23 +62,7 @@ export const useCombatEntry = () => {
                   }),
                 );
               };
-              const sources = async () => {
-                const rows = await utils.gameAsset.getCharacterLibrary.fetch(
-                  undefined,
-                  {
-                    staleTime: 5 * 60 * 1000,
-                    trpc: { context: { skipBatch: true } },
-                  },
-                );
-                return Object.fromEntries(
-                  rows.map((row) => [
-                    row.id,
-                    row.characterManifest?.format === "model"
-                      ? row.characterManifest
-                      : null,
-                  ]),
-                );
-              };
+              const sources = () => fetchCharacterModelSources(utils);
               once("actions", () => prefetchMedia({ images: art.images }));
               if (appearance)
                 once(`player:${JSON.stringify(appearance)}`, () =>

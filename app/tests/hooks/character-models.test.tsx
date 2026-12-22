@@ -10,7 +10,11 @@ import {
 } from "@testing-library/react";
 import type { ReactNode } from "react";
 import * as client from "@/app/_trpc/client";
-import { useCharacterDesigns, useCharacterModelDesign } from "@/hooks/characterModels";
+import {
+  useCharacterDesigns,
+  useCharacterModelDesign,
+  useCharacterModelSources,
+} from "@/hooks/characterModels";
 import { CharacterDesignBrowser } from "@/layout/CharacterDesignBrowser";
 import * as models from "@/libs/rendering/world3d/modelLibrary";
 import {
@@ -26,6 +30,38 @@ afterEach(async () => {
   await flushRadixFocus();
   vi.restoreAllMocks();
   restoreBrowserGlobals();
+});
+
+it("shares the model directory across actors until the library rows change", async () => {
+  const model = { format: "model", sha256: "published" };
+  let rows = [
+    { id: "boots", characterManifest: model },
+    { id: "sheet", characterManifest: { sha256: "sprite" } },
+    { id: "pending", characterManifest: null },
+  ];
+  const fetch = vi.fn(async () => rows);
+  Object.assign(vi.spyOn(client, "api" as never), {
+    useUtils: () => ({ gameAsset: { getCharacterLibrary: { fetch } } }),
+  });
+  const actor = renderHook(useCharacterModelSources);
+  const other = renderHook(useCharacterModelSources);
+  const first = await actor.result.current();
+  expect(first).toEqual({ boots: model, sheet: null, pending: null });
+  expect(await other.result.current()).toBe(first);
+  expect(fetch).toHaveBeenCalledTimes(2);
+  expect(fetch).toHaveBeenLastCalledWith(undefined, {
+    staleTime: 300_000,
+    trpc: { context: { skipBatch: true } },
+  });
+
+  rows = [{ id: "boots", characterManifest: { ...model, sha256: "revised" } }];
+  const refreshed = await actor.result.current(true);
+  expect(fetch).toHaveBeenLastCalledWith(undefined, {
+    staleTime: 0,
+    trpc: { context: { skipBatch: true } },
+  });
+  expect(refreshed.boots?.sha256).toBe("revised");
+  expect(await other.result.current()).toBe(refreshed);
 });
 
 const library = () => {

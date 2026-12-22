@@ -7,6 +7,7 @@ import {
 import { useCallback, useMemo } from "react";
 import { api } from "@/app/_trpc/client";
 import libraryReference from "@/drizzle/data/characterModels/library.json";
+import { fetchCharacterModelSources } from "@/hooks/characterModelSources";
 import {
   readCharacterModelDefinition,
   readCharacterModelDesign,
@@ -22,18 +23,7 @@ export const useCharacterModelSources = (): ((
 ) => ReturnType<CharacterModelSources>) => {
   const utils = api.useUtils();
   return useCallback(
-    async (refresh = false) => {
-      const rows = await utils.gameAsset.getCharacterLibrary.fetch(undefined, {
-        staleTime: refresh ? 0 : 5 * 60 * 1000,
-        trpc: { context: { skipBatch: true } },
-      });
-      return Object.fromEntries(
-        rows.map((row) => [
-          row.id,
-          row.characterManifest?.format === "model" ? row.characterManifest : null,
-        ]),
-      );
-    },
+    (refresh = false) => fetchCharacterModelSources(utils, refresh),
     [utils],
   );
 };
