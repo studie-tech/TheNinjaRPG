@@ -6178,6 +6178,8 @@ it.each([
   ["female", "spear", "golden-tortoise", 75],
   ["male", "club", "golden-tortoise", 76],
   ["male", "flail", "golden-tortoise", 75],
+  ["male", "paired-daggers", "rust-ferret", 78],
+  ["female", "paired-daggers", "rust-ferret", 75],
   ["male", "saber", "rust-ferret", 77],
   ["male", "trident", "rust-ferret", 78],
   ["male", "sickle", "dune-camel", 70],
