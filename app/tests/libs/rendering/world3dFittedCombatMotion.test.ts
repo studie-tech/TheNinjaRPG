@@ -1416,6 +1416,10 @@ for (const [body, profile, cue, contactFrame, separation, femaleSeparation] of [
         const cycle = actor.duration("combat");
         for (const far of [false, true]) {
           if (body === "male") {
+            expect(actor.guardDistance("male", cycle * 0.94, "jab", far)).toBeCloseTo(
+              1.675,
+              4,
+            );
             expect(actor.guardDistance("female", 0, "jab", far)).toBeCloseTo(
               far ? 1.587 : 1.596,
               4,

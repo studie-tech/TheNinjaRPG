@@ -224,6 +224,7 @@ export const equippedJabGuard = (
 // Exact uniform geometry is required for every pose, including the fall.
 // Registered guards with a different grip keep their own combat motions.
 const fieldUniforms = new Set([
+  "male|body:body|head:head-hard|hair:hairstyle-8ce97878bc|legs:pants|feet:sandals|CHEST:tunic-aad010a02b|NECKLACE:scarf|HAND:gloves|HEAD:headband|BELT:belt",
   "male|body:body|head:head-hard|legs:panelled-field-trousers|feet:open-toe-training-sandals|HAND:gloves|FACE:smooth-face-mask|HEAD:headband-tied|CHEST:field-wrap-top",
   "male|body:body|head:head-hard|hair:hairstyle-8ce97878bc|legs:trousers-21e129b314|feet:sandals|CHEST:tunic-08a834ade5|bandana:bandana|BELT:sash",
   "male|body:body|head:head-soft|hair:hair-short|legs:field-wrap-trousers|feet:boots|CHEST:long-sleeved-field-wrap|HEAD:hood|SHOULDERS:field-shoulder-guards|FOREARMS:armarmour|BELT:field-sash-pouch|SHINS:bound-shin-guards|ITEM_1:scribe-kit",
@@ -291,7 +292,6 @@ const freeHandUniforms = new Set([
 
 // These opponents keep their jab stance during a player's cut and their reply.
 const jabUniforms = new Set([
-  "male|body:body|head:head-hard|hair:hairstyle-8ce97878bc|legs:pants|feet:sandals|CHEST:tunic-aad010a02b|NECKLACE:scarf|HAND:gloves|HEAD:headband|BELT:belt",
   ...freeHandUniforms,
   "male|body:body|head:head-hard|legs:panelled-field-trousers|feet:footarmour|HAND:gloves|FACE:smooth-face-mask|HEAD:headband-tied|CHEST:plate|ITEM_1:long-field-scarf",
   "female|body:body|head:head-soft|hair:hair-long|legs:panelled-field-trousers|feet:boots|CHEST:sleeved-segmented-cuirass|FACE:mask|HAND:gloves|FOREARMS:armarmour|ITEM_1:field-shoulder-guards",
