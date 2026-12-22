@@ -15,7 +15,6 @@ import {
 } from "@/libs/rendering/world3d/modelTextures";
 import { withAbortTimeout } from "@/utils/http";
 
-const held = new Map<string, { model: GLTF; bytes: number; dispose: () => void }>();
 const manager = new LoadingManager();
 manager.setURLModifier((url) => {
   if (!url.startsWith("blob:") && !url.startsWith("data:"))
@@ -55,13 +54,11 @@ const models = createLeaseCache({
         signal.throwIfAborted();
         const loaded = model;
         // Reserve decoded buffers, scene objects and retained parser data, not just transfer size.
-        const entry = {
+        return {
           model,
           bytes: modelMediaRetainedBytes(model, bytes.byteLength),
           dispose: () => textures.dispose(disposeModel(loaded)),
         };
-        held.set(key, entry);
-        return entry;
       } catch (error) {
         textures.dispose(model && disposeModel(model));
         throw error;
@@ -69,11 +66,7 @@ const models = createLeaseCache({
         source.release();
       }
     }, 30_000),
-  unload: async (key: string) => {
-    const entry = held.get(key);
-    entry?.dispose();
-    held.delete(key);
-  },
+  unload: async (_key, entry) => entry.dispose(),
   bytes: (entry) => entry.bytes,
   idleBudget: 32 * 1024 * 1024 - sourceBudget,
   // A varied crowd shares many small modular pieces. Keep a full outfit set

@@ -7,7 +7,6 @@ import {
 } from "@/validators/characterManifest";
 import {
   type CharacterModelIndex,
-  type CharacterModelProfile,
   characterModelIndexValidator,
   characterModelProfileValidator,
 } from "@/validators/characterModel";
@@ -35,7 +34,6 @@ export const readCharacterModelIndex = () => {
   return index;
 };
 
-const held = new Map<string, { profile: CharacterModelProfile; bytes: number }>();
 const profiles = createLeaseCache({
   load: async (key: string) => {
     const { id, reference } = JSON.parse(key) as {
@@ -47,18 +45,10 @@ const profiles = createLeaseCache({
       new AbortController().signal,
       reference,
     );
-    const profile = decodeCharacterModelProfile(id, reference, raw);
-    const entry = {
-      profile,
-      bytes: new TextEncoder().encode(JSON.stringify(profile)).length,
-    };
-    held.set(key, entry);
-    return entry;
+    return decodeCharacterModelProfile(id, reference, raw);
   },
-  unload: async (key: string) => {
-    held.delete(key);
-  },
-  bytes: (entry) => entry.bytes,
+  unload: async () => {},
+  bytes: (profile) => new TextEncoder().encode(JSON.stringify(profile)).length,
   idleBudget: 4 * 1024 * 1024,
   idleLimit: 128,
   maxConcurrentLoads: 6,
@@ -70,11 +60,7 @@ export const acquireCharacterModelProfile = (
   reference: CharacterManifestReference,
 ) => {
   const validated = characterManifestReferenceValidator.parse(reference);
-  const lease = profiles.acquire(JSON.stringify({ id, reference: validated }));
-  return {
-    resource: lease.resource.then((entry) => entry.profile),
-    release: lease.release,
-  };
+  return profiles.acquire(JSON.stringify({ id, reference: validated }));
 };
 
 /** Reject another profile/category before any model or texture downloads start. */

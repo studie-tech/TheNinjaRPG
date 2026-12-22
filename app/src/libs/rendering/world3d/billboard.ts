@@ -5,7 +5,6 @@ import { readBoundedWorldMedia } from "@/libs/rendering/world3d/mediaResource";
 import { withAbortTimeout } from "@/utils/http";
 import { isBunnyCdnUrl, textureImageUrl } from "@/utils/image";
 
-const held = new Map<string, Awaited<ReturnType<TextureLoader["loadAsync"]>>>();
 const images = createLeaseCache({
   load: (url: string) =>
     withAbortTimeout(async (signal) => {
@@ -25,7 +24,6 @@ const images = createLeaseCache({
         if (texture.image.width * texture.image.height > 16 * 1024 * 1024)
           throw new Error("World artwork exceeds the decoded pixel limit");
         texture.colorSpace = SRGBColorSpace;
-        held.set(url, texture);
         return texture;
       } catch (error) {
         texture?.dispose();
@@ -34,10 +32,7 @@ const images = createLeaseCache({
         URL.revokeObjectURL(local);
       }
     }, 30000),
-  unload: async (url: string) => {
-    held.get(url)?.dispose();
-    held.delete(url);
-  },
+  unload: async (_key, texture) => texture.dispose(),
   bytes: (texture) => texture.image.width * texture.image.height * 4 * (1 + 4 / 3),
   idleBudget: 8 * 1024 * 1024,
   idleLimit: 64,

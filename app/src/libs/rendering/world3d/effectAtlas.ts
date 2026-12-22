@@ -4,7 +4,6 @@ import { acquireWorldTexture } from "@/libs/rendering/world3d/billboard";
 
 const MAX_SIDE = 2048;
 const GUTTER = 2;
-const held = new Map<string, WorldEffectAtlas>();
 const atlases = createLeaseCache({
   load: async (key: string) => {
     const [image, frames] = JSON.parse(key) as [string, number];
@@ -76,7 +75,7 @@ const atlases = createLeaseCache({
         // Large sheets yield between bounded pages so preparation does not monopolise the render thread.
         await new Promise<void>((resolve) => setTimeout(resolve, 0));
       }
-      const result = {
+      return {
         ...layout,
         pages,
         bounds:
@@ -84,8 +83,6 @@ const atlases = createLeaseCache({
             ? { x: left, y: top, width: right - left, height: bottom - top }
             : { x: 0, y: 0, width: 1, height: 1 },
       };
-      held.set(key, result);
-      return result;
     } catch (error) {
       for (const page of pages) page.texture.dispose();
       throw error;
@@ -93,9 +90,8 @@ const atlases = createLeaseCache({
       lease.release();
     }
   },
-  unload: async (key: string) => {
-    for (const page of held.get(key)?.pages ?? []) page.texture.dispose();
-    held.delete(key);
+  unload: async (_key, atlas) => {
+    for (const page of atlas.pages) page.texture.dispose();
   },
   // Retain CPU canvases for context restoration, plus the corresponding GPU images.
   bytes: (atlas) =>

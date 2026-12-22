@@ -90,3 +90,24 @@ it("retains queued loads for shared owners, reacquisition and deliberate warmup"
   expect(load.mock.calls).toEqual([["first"], ["shared"], ["again"], ["warm"]]);
   for (const lease of [blocker, shared, again, warmed]) lease.release();
 });
+
+it("unloads the resolved resource on eviction, including null", async () => {
+  const unloaded: (object | null)[] = [];
+  const cache = createLeaseCache({
+    load: async () => (unloaded.length ? null : {}),
+    unload: async (_key, resource) => {
+      unloaded.push(resource);
+    },
+    bytes: () => 0,
+    idleBudget: 0,
+    idleLimit: 0,
+  });
+  const first = cache.acquire("image");
+  const resource = await first.resource;
+  first.release();
+  expect(unloaded[0]).toBe(resource);
+  const next = cache.acquire("image");
+  await next.resource;
+  next.release();
+  expect(unloaded).toEqual([resource, null]);
+});
