@@ -4554,6 +4554,67 @@ it.each([
   },
 );
 
+it.each([
+  ["male", "dagger", 78],
+  ["female", "dagger", 75],
+  ["male", "paired-daggers", 80],
+  ["female", "paired-daggers", 80],
+] as const)(
+  "keeps the short %s %s cut against a low guard in live and replay combat",
+  (body, weapon, tick) => {
+    const attack = bladeDuel().wield(weapon);
+    const guard = {
+      ...rockGolem(),
+      avatar:
+        "https://ui0arpl8sm.ufs.sh/f/ai-sprite-20261018-_-LABA3r7vwogsQ4O3ALq-main-32ffee104eae.webp",
+    };
+    const striker = {
+      ...attack,
+      spriteAppearance: { ...attack.spriteAppearance!, body },
+    };
+    const ready = { ...striker, spriteAction: undefined };
+    const opening = frame(ready, guard);
+    const live = liveCreatureBladePlan(ready, opening.usersState);
+    expect(live?.downward).toBe(true);
+    expect(live?.bladeTargets?.get(guard.userId)).toMatchObject({
+      downward: true,
+      frame: tick,
+    });
+    expect(live?.cues.has("thrust")).toBe(weapon === "dagger");
+    const counter = frame(ready, {
+      ...guard,
+      spriteAction: { ...cue("punch"), longitude: 0 },
+    });
+    const again = frame(
+      {
+        ...striker,
+        spriteAction: { ...cue(weapon === "dagger" ? "thrust" : "slash"), id: "again" },
+      },
+      guard,
+    );
+    const replay = replayFighterActions([
+      opening,
+      frame(striker, guard),
+      counter,
+      again,
+    ]).get(ready.userId);
+    expect(replay?.downward).toBe(true);
+    expect(replay?.bladeTargets).toEqual(live?.bladeTargets);
+    expect(replay?.cues.has("block")).toBe(false);
+    const tucked = {
+      ...ready,
+      spriteAppearance: {
+        ...ready.spriteAppearance,
+        layers: [
+          ...ready.spriteAppearance.layers,
+          { slot: "hair", profile: "hairstyle-8ce97878bc", color: "black" },
+        ],
+      },
+    };
+    expect(liveCreatureBladePlan(tucked, [tucked, guard])).toBeUndefined();
+  },
+);
+
 it("draws for a finishing cut and stows for a free-hand block against a low guard", () => {
   const axe = bladeDuel().wield("axe");
   const kit = resolveSpriteAppearance({ gender: "Male" });
@@ -4664,8 +4725,14 @@ it("plans the same measured creature cut on draw, follow-up and replay", () => {
     "whip",
     "axe",
     "paired-daggers",
+    "saber",
+    "flail",
+    "club",
+    "trident",
   ]) {
     for (const body of ["male", "female"] as const) {
+      if (body === "female" && ["saber", "flail", "club", "trident"].includes(weapon))
+        continue;
       const first = wield(weapon);
       const start = {
         ...first,
@@ -4682,6 +4749,7 @@ it("plans the same measured creature cut on draw, follow-up and replay", () => {
       const cut = plan?.bladeTargets?.get(target.userId);
       if (!plan || typeof cut !== "object")
         throw new Error(`No cut for ${body} ${weapon}`);
+      expect(cut.downward).toBeUndefined();
       if (weapon === "paired-daggers")
         expect(cut.lateralMm).toBe(body === "male" ? -300 : undefined);
       expect(cut.mm.length).toBeGreaterThan(1);

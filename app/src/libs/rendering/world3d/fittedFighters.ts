@@ -875,7 +875,14 @@ const bladeSpacing = (
 // A downward cut seats the weapon on the thumb side throughout the
 // exchange. The guard and the inward block require different clearances.
 const clearsDownwardCut = ({ body, layers }: SpriteAppearance, blade: PrimaryBlade) => {
-  if (blade !== "katana" && blade !== "sword" && blade !== "axe") return false;
+  if (
+    blade !== "katana" &&
+    blade !== "sword" &&
+    blade !== "axe" &&
+    blade !== "dagger" &&
+    blade !== "paired-daggers"
+  )
+    return false;
   if (
     layers.some(
       ({ profile }) =>
@@ -883,6 +890,15 @@ const clearsDownwardCut = ({ body, layers }: SpriteAppearance, blade: PrimaryBla
         profile === foxTailSkirt ||
         profile === "helmet-horned" ||
         profile === "hood-horned",
+    )
+  )
+    return false;
+  // The short blade passes behind the head during the cast. The tail
+  // on the shorter wrap folds below the guard on the fall.
+  if (
+    (blade === "dagger" || blade === "paired-daggers") &&
+    layers.some(
+      ({ profile }) => profile === foxTailShorts || profile === "hairstyle-8ce97878bc",
     )
   )
     return false;
