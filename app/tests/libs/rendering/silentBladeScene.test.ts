@@ -444,6 +444,88 @@ it("carries a spear on the long strap during a camp knife strike", () => {
   expect(prepareAmbushKnife({ ...look, body: "female" })).toBeUndefined();
 });
 
+it("separates the long fork from the throwing knife and keeps its colours", () => {
+  const fork = {
+    socket: "RightStow",
+    profile: "trident",
+    color: "red",
+    secondary: "gold",
+    grip: "black",
+  } as const;
+  const katana = {
+    ...fork,
+    socket: "LeftStow",
+    profile: "katana",
+    color: "blue",
+  } as const;
+  const belt = {
+    ...fork,
+    socket: "WaistStow",
+    profile: "dagger",
+    color: "gray",
+  } as const;
+  const helmet = { socket: "Head", profile: "helmet-horned", color: "gold" } as const;
+  const look: FittedLook = {
+    body: "male",
+    parts: ["pants", "skirt", "footarmour", "plate", "necklace"],
+    hair: null,
+    dyes: {},
+    attachments: [helmet, fork, katana, belt],
+  };
+  const saved = structuredClone(look);
+  expect(prepareAmbushKnife(look)?.attachments).toEqual([
+    helmet,
+    { ...fork, socket: "LeftStow" },
+    { ...katana, socket: "RightStow" },
+    belt,
+    expect.objectContaining({
+      socket: "RightHand",
+      profile: "dagger",
+      color: "silver",
+    }),
+  ]);
+  expect(look).toEqual(saved);
+  expect(
+    prepareAmbushKnife({ ...look, attachments: [fork, katana, belt] }),
+  ).toBeUndefined();
+  expect(
+    prepareAmbushKnife({ ...look, attachments: [helmet, fork, katana] }),
+  ).toBeUndefined();
+  expect(
+    prepareAmbushKnife({ ...look, parts: ["pants", "boots", "shirt"] }),
+  ).toBeUndefined();
+});
+
+it("carries both flails over a hooded skirt without taking either grip", () => {
+  const flail = {
+    socket: "RightStow",
+    profile: "flail",
+    color: "red",
+    secondary: "gold",
+    grip: "black",
+  } as const;
+  const left = { ...flail, socket: "LeftStow", color: "blue" } as const;
+  const belt = { socket: "Hips", profile: "weapon-c8b41947d7", color: "gray" } as const;
+  const hood = { socket: "Head", profile: "hood-horned", color: "black" } as const;
+  const look: FittedLook = {
+    body: "female",
+    hair: null,
+    dyes: {},
+    parts: ["pants", "belt", "skirt", "footarmour", "leather"],
+    attachments: [flail, left, hood, belt],
+  };
+  expect(prepareAmbushKnife(look)?.attachments).toEqual([
+    flail,
+    left,
+    hood,
+    belt,
+    expect.objectContaining({ socket: "RightHand", profile: "dagger" }),
+  ]);
+  expect(
+    prepareAmbushKnife({ ...look, attachments: [flail, flail, hood, belt] }),
+  ).toBeUndefined();
+  expect(prepareAmbushKnife({ ...look, body: "male" })).toBeUndefined();
+});
 it("keeps the horned helmet over the split skirt with the camp knife", () => {
   const helmet = { socket: "Head", profile: "helmet-horned", color: "gold" } as const;
   const look: FittedLook = {

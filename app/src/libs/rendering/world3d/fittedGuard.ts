@@ -123,6 +123,12 @@ const foxKnife = kit(
   "RightStow:dagger",
   "LeftStow:bow",
 );
+const foxBow = kit(
+  throwingBelt,
+  `Hips:${foxTailPants}`,
+  "RightStow:bow",
+  "LeftStow:dagger",
+);
 const volleyFits = new Map<string, CarrierFit>([
   [
     kit(throwingBelt, `Hips:${foxTailPants}`, "RightStow:katana", "LeftStow:katana"),
@@ -136,7 +142,7 @@ const volleyFits = new Map<string, CarrierFit>([
     },
   ],
   [
-    kit(throwingBelt, `Hips:${foxTailPants}`, "RightStow:bow", "LeftStow:dagger"),
+    foxBow,
     {
       guardedVolley: true,
       drawKit: foxKnife,
@@ -2774,16 +2780,160 @@ const closeGuardFits: [string, CarrierFit][] = [
   ),
 ];
 
-// Keep the camp knife in hand and the original weapons on their straps.
-// A long spear needs the outer strap to clear the hip and floor on a fall.
-export const prepareAmbushKnife = (look: FittedLook): FittedLook | undefined => {
-  const { body, parts, attachments: carried = [] } = look;
+// These carriers have to clear a lowered knife, a low kick and the turn
+// into a fall. Match the complete belt and straps before exchanging shoulders.
+const mirror = "LeftForeArm:weapon-f08fab6aa1";
+const shieldArm = "RightForeArm:shield";
+const campBow = "ReplicaStow:bow";
+const campStraps = (coat: FittedPart, head: string, ...keys: string[]) =>
+  keys.map((key) => [key, { coat, head }] as const);
+const campKnifeKits = {
+  male: new Map([
+    ...campStraps(
+      "hooded-cloak",
+      "hood",
+      kit("LeftStow:dagger", mirror, campBow),
+      kit("LeftStow:sickle"),
+      kit("LeftStow:sword", shieldArm),
+      kit("RightStow:whip", "LeftStow:sickle"),
+      kit("RightStow:whip", mirror, shieldArm, campBow),
+    ),
+    ...campStraps("hooded-cloak", "wide-hat", kit("LeftStow:sword", mirror, shieldArm)),
+    ...campStraps("kitsune-armor", "hair-long", kit(campBow)),
+    ...campStraps(
+      "kitsune-armor",
+      "hair-short",
+      kit("RightStow:fan", "LeftStow:whip", campBow),
+      kit("RightStow:trident", throwingBelt),
+    ),
+    ...campStraps(
+      "leather",
+      "helmet-horned",
+      kit("LeftStow:katana", shieldArm, throwingBelt),
+      kit("LeftStow:saber", throwingBelt),
+      kit("LeftStow:sword", throwingBelt),
+      kit("RightStow:club", mirror, shieldArm, throwingBelt),
+      kit("RightStow:dagger", "LeftStow:sword"),
+      kit("RightStow:flail", "LeftStow:sickle", mirror),
+      kit("RightStow:katana", "LeftStow:saber", throwingBelt),
+    ),
+    ...campStraps(
+      "plate",
+      "hair-long",
+      kit("RightStow:club", "LeftStow:sword", throwingBelt),
+    ),
+    ...campStraps(
+      "plate",
+      "hair-short",
+      kit("LeftStow:bow", campBow, throwingBelt),
+      kit("LeftStow:flail", mirror, throwingBelt),
+      kit("LeftStow:sickle", "ReplicaStow:sickle"),
+      kit("LeftStow:weapon-a40f5c2bc7", mirror, throwingBelt),
+      kit("RightStow:flail", "LeftStow:whip", shieldArm),
+      kit("RightStow:sickle", mirror, campBow),
+      kit("RightStow:spear", "LeftStow:sword", mirror),
+    ),
+    ...campStraps(
+      "plate",
+      "helmet-horned",
+      kit("LeftStow:saber", mirror, throwingBelt),
+      kit("RightStow:trident", "LeftStow:katana", "WaistStow:dagger"),
+    ),
+    ...campStraps("shirt", "hair-long", kit(mirror, campBow)),
+    ...campStraps(
+      "shirt",
+      "hair-short",
+      kit("LeftStow:club", throwingBelt),
+      kit("LeftStow:dagger", "ReplicaStow:sickle"),
+      kit("RightStow:sickle", "LeftStow:sword", "WaistStow:dagger"),
+    ),
+  ]),
+  female: new Map([
+    ...campStraps(
+      "hooded-cloak",
+      "hood",
+      kit("RightStow:whip", "LeftStow:sickle", shieldArm),
+    ),
+    ...campStraps("kitsune-armor", "hair-long", kit("RightStow:spear", throwingBelt)),
+    ...campStraps(
+      "leather",
+      "hood-horned",
+      kit("RightStow:fan", "LeftStow:sword", throwingBelt),
+      kit("RightStow:flail", "LeftStow:flail", throwingBelt),
+      kit("RightStow:spear", "LeftStow:katana", shieldArm, throwingBelt),
+      kit("RightStow:whip", "LeftStow:sword", shieldArm, campBow, throwingBelt),
+      kit("RightStow:whip", "LeftStow:trident", throwingBelt),
+    ),
+    ...campStraps(
+      "plate",
+      "hair-long",
+      kit("RightStow:fan", "LeftStow:sword", mirror, throwingBelt),
+      kit("RightStow:spear", "LeftStow:paired-daggers"),
+    ),
+    ...campStraps("plate", "hood-horned", kit("RightStow:saber", throwingBelt)),
+    ...campStraps(
+      "shirt",
+      "hair-long",
+      kit("RightStow:sickle", "LeftStow:sword", throwingBelt),
+    ),
+    ...campStraps(
+      "shirt",
+      "hair-short",
+      kit("RightStow:hachiwara", "LeftStow:bow", throwingBelt),
+      kit("RightStow:hachiwara", "LeftStow:sword", mirror, throwingBelt),
+    ),
+    ...campStraps(
+      "shirt",
+      "hairstyle-1cfcf00a94",
+      kit("RightStow:katana", "LeftStow:trident", "WaistStow:dagger"),
+    ),
+  ]),
+};
+
+const fitsCampKnife = ({ body, parts, hair, attachments: items = [] }: FittedLook) => {
+  const key = kitKey(items);
+  // Tails, robe hems and tall ears need the same clearance as a throwing guard.
+  if (
+    items.some(
+      ({ profile }) => foxEars.includes(profile) || foxTails.includes(profile),
+    ) ||
+    parts.includes("robe")
+  ) {
+    const fit = volleyFits.get(key === foxKnife ? foxBow : key);
+    return (
+      !!fit &&
+      fit.body === body &&
+      fit.hair === (hair?.profile ?? null) &&
+      parts.length === fit.parts.length &&
+      matchesLayers(fit, parts, items)
+    );
+  }
+  const fit = campKnifeKits[body].get(key);
+  if (!fit || !parts.includes(fit.coat)) return false;
+  const helmet = items.find(
+    ({ profile }) =>
+      profile === "helmet-horned" ||
+      profile === "hood" ||
+      profile === "wide-hat" ||
+      profile === "hood-horned",
+  );
+  if ((hair?.profile ?? helmet?.profile) !== fit.head || (hair && helmet)) return false;
+  return (
+    parts.some((p) => p === "boots" || p === "sandals" || p === "footarmour") &&
+    parts.every((p) => ambushParts.has(p) || p === "skirt" || p === fit.coat) &&
+    items.every(
+      (item) =>
+        item.socket !== "Head" || ambushHead.has(item.profile) || item === helmet,
+    )
+  );
+};
+
+const fitsStandardKnife = (
+  look: FittedLook,
+  attachments: readonly FittedAttachment[],
+) => {
+  const { body, parts } = look;
   const male = body === "male";
-  const attachments =
-    male &&
-    carried.some(({ socket, profile }) => socket === "RightStow" && profile === "spear")
-      ? swapGuardStraps(carried)
-      : carried;
   const helmet =
     !look.hair &&
     attachments.some(
@@ -2796,7 +2946,7 @@ export const prepareAmbushKnife = (look: FittedLook): FittedLook | undefined => 
     !parts.some((p) => p === "boots" || p === "sandals" || p === "footarmour") ||
     parts.some((p) => !(ambushParts.has(p) || (p === "skirt" && (!male || helmet))))
   )
-    return;
+    return false;
   const right = attachments.find((p) => p.socket === "RightStow");
   const left = attachments.find((p) => p.socket === "LeftStow");
   const shield = attachments.some((p) => p.profile === "shield");
@@ -2819,7 +2969,7 @@ export const prepareAmbushKnife = (look: FittedLook): FittedLook | undefined => 
       continue;
     if (socket === "LeftForeArm" && profile === "weapon-f08fab6aa1") continue;
     if (socket === "RightForeArm" && profile === "shield") continue;
-    if (!male && item === left && profile === "bow") return;
+    if (!male && item === left && profile === "bow") return false;
     if ((item === right || item === left) && shortStrap.has(profile)) continue;
     if (
       item === left &&
@@ -2830,8 +2980,39 @@ export const prepareAmbushKnife = (look: FittedLook): FittedLook | undefined => 
         (!male && profile === "saber"))
     )
       continue;
-    return;
+    return false;
   }
+  return true;
+};
+
+// Keep the camp knife in hand and the original weapons on their straps.
+export const prepareAmbushKnife = (look: FittedLook): FittedLook | undefined => {
+  const { body, attachments: carried = [] } = look;
+  const longSpear =
+    body === "male" &&
+    carried.some(
+      ({ socket, profile }) => socket === "RightStow" && profile === "spear",
+    );
+  let attachments = longSpear ? swapGuardStraps(carried) : carried;
+  if (!fitsStandardKnife(look, attachments)) {
+    if (!fitsCampKnife(look)) return;
+    // Long grips clear the belt on the left strap. On the smaller frame
+    // the outer sword and bow need the upper strap instead.
+    const cross =
+      carried.some(
+        ({ socket, profile }) =>
+          socket === "RightStow" &&
+          (profile === "trident" || profile === "club" || profile === "saber"),
+      ) ||
+      (body === "female" &&
+        carried.some(
+          ({ socket, profile }) =>
+            socket === "LeftStow" && (profile === "bow" || profile === "sword"),
+        ));
+    if (cross) attachments = swapGuardStraps(carried);
+  }
+  const right = attachments.find((p) => p.socket === "RightStow");
+  const left = attachments.find((p) => p.socket === "LeftStow");
   const knife =
     right?.profile === "dagger" ? right : left?.profile === "dagger" ? left : undefined;
   return {
