@@ -59,7 +59,9 @@ type CreatureCut = GuardSpacing & {
       | "crown"
       | "tail"
       | "trident"
-      | "mirror",
+      | "axe"
+      | "mirror"
+      | (typeof clearanceProfiles)[number],
       GuardSpacing
     >
   >;
@@ -1216,6 +1218,9 @@ export const fittedCreatureCounter = (
 };
 
 // Spare gear can narrow the opening between a weapon and the guard's face.
+// Match the most exposed profile first regardless of layer order.
+const clearanceProfiles = ["glasses", "mask", "beard-long", "hair-long"] as const;
+
 const carriedCounter = (cut: CreatureCut, guard?: SpriteAppearance) => {
   const options = cut.carriedCounter;
   if (!options || !guard) return;
@@ -1227,11 +1232,13 @@ const carriedCounter = (cut: CreatureCut, guard?: SpriteAppearance) => {
   if (options.mirror && needsMirrorClearance(cut, guard)) return options.mirror;
   if (options.hook && isHookCarrier(guard)) return options.hook;
   const head = guard.layers.find(({ slot }) => slot === "HEAD")?.profile;
-  if (
-    options.trident &&
-    guard.layers.some(({ slot, profile }) => slot === "HAND_2" && profile === "trident")
-  )
-    return options.trident;
+  for (const weapon of ["trident", "axe"] as const) {
+    if (
+      options[weapon] &&
+      guard.layers.some(({ slot, profile }) => slot === "HAND_2" && profile === weapon)
+    )
+      return options[weapon];
+  }
   if (
     options.tail &&
     guard.layers.some(
@@ -1239,9 +1246,15 @@ const carriedCounter = (cut: CreatureCut, guard?: SpriteAppearance) => {
     )
   )
     return options.tail;
-  if (head === "crown") return options.crown;
-  if (head === "helmet-horned" || head === "hood-horned")
-    return options[head] ?? options.horns;
+  if (head === "crown" && options.crown) return options.crown;
+  if (head === "helmet-horned" || head === "hood-horned") {
+    const horns = options[head] ?? options.horns;
+    if (horns) return horns;
+  }
+  for (const name of clearanceProfiles) {
+    if (options[name] && guard.layers.some(({ profile }) => profile === name))
+      return options[name];
+  }
 };
 
 const needsMirrorClearance = (cut: CreatureCut, guard?: SpriteAppearance) =>
