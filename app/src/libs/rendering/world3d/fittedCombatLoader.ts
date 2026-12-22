@@ -1913,6 +1913,7 @@ export const canShootBow = (appearance: SpriteAppearance) => {
       ? shortHairBowLayers
       : archeryLayers;
   let bow: "HAND_1" | "HAND_2" | undefined;
+  let crown = false;
   let spare: string | undefined;
   let kunai = false;
   for (const { slot, profile, mirror } of layers) {
@@ -1925,18 +1926,22 @@ export const canShootBow = (appearance: SpriteAppearance) => {
         bow = slot;
       } else if (slot === "HAND_2" && spare === undefined) spare = profile;
       else return false;
+    } else if (male && primary && slot === "KEYSTONE" && profile === "crown") {
+      crown = true;
     } else if (!allowed.has(profile)) return false;
     else if (profile === kunaiProfile) kunai = true;
   }
   if (!bow) return false;
+  if (crown && (spare !== "spear" || !kunai)) return false;
   if (spare === undefined) return true;
   if (bow !== "HAND_1") return false;
-  // The belt knife switches the shoulder used by the spare. Only the
-  // male blade and axe mounts clear the quiver on either strap.
+  // The belt knife moves the spare to the right strap. On the left,
+  // long hair catches the upper grip of the spear and curved sword.
   if (spare === "dagger") return male || !kunai;
   if (spare === "hachiwara") return !kunai;
-  if (spare === "whip") return !kunai && (male || shortHair);
-  if (spare === "katana") return male && kunai;
+  if (spare === "whip") return male || (shortHair && !kunai);
+  if (spare === "fan") return male && kunai;
+  if (spare === "katana" || spare === "spear") return male && (kunai || shortHair);
   return male && (spare === "sword" || spare === "axe");
 };
 
