@@ -125,3 +125,35 @@ it("gives a moving throw the same signed strap angles in degrees", () => {
     [0, 0, -8],
   ]);
 });
+
+it.each([sword, dagger, { ...sword, profile: "katana" }] as const)(
+  "restores the $profile shoulder mount between bow shots and on replay seek",
+  (weapon) => {
+    const mesh = new Mesh();
+    mesh.position.set(-0.09, 0.08, -0.06);
+    mesh.rotation.set(0.7, -0.2, 0.5);
+    const sample = bindRightStow(mesh, "male", weapon, []);
+    const rest = mesh.position.clone();
+    const orientation = mesh.quaternion.clone();
+    const anchor = () =>
+      new Vector3(weapon.profile === "dagger" ? 0.055 : 0.112, 0, 0)
+        .applyQuaternion(mesh.quaternion)
+        .add(mesh.position);
+    const pin = anchor();
+    sample(0.3, "shoot");
+    const aimed = mesh.position.clone();
+    const aimedRotation = mesh.quaternion.clone();
+    expect(anchor().x).toBeGreaterThan(pin.x);
+    expect(anchor().z).toBeLessThan(pin.z);
+    expect(anchor().distanceTo(pin)).toBeLessThan(0.035);
+    expect(aimedRotation.angleTo(orientation)).toBeGreaterThan(0.2);
+    sample(0.7, "shoot");
+    expect(mesh.position.distanceTo(aimed)).toBeLessThan(1e-8);
+    sample(0, "combat");
+    expect(mesh.position.equals(rest)).toBe(true);
+    expect(mesh.quaternion.equals(orientation)).toBe(true);
+    sample(0.3, "shoot");
+    expect(mesh.position.equals(aimed)).toBe(true);
+    expect(mesh.quaternion.equals(aimedRotation)).toBe(true);
+  },
+);
