@@ -3700,17 +3700,32 @@ const fitsGuardedOutfit = (layers: readonly Layer[]) => {
   return true;
 };
 
-const fitsStarterSeparates = ({ layers, body }: SpriteAppearance) => {
+const starterAccessories = (layers: SpriteAppearance["layers"], anchor: string) =>
+  layers.filter(
+    ({ slot, profile }) =>
+      slot !== "head" && profile !== anchor && !starterLayers.has(profile),
+  );
+
+// The brim ties and short locks approach the collar during a fall.
+export const needsOpenJacketCollar = ({ body, layers }: SpriteAppearance) => {
+  if (body !== "male") return false;
+  const pieces = starterAccessories(layers, "leather");
+  return (
+    pieces.length === 1 &&
+    (pieces[0]?.profile === shortFoxEars || pieces[0]?.profile === "wide-hat")
+  );
+};
+
+const fitsStarterSeparates = (appearance: SpriteAppearance) => {
+  const { layers, body } = appearance;
   const has = (id: string) => layers.some(({ profile }) => profile === id);
   const leather = has("leather");
   const belt = has("belt");
   const band = has("headband");
   if (leather || belt || band) {
     const anchor = leather ? "leather" : belt ? "belt" : "headband";
-    const pieces = layers.filter(
-      ({ slot, profile }) =>
-        slot !== "head" && profile !== anchor && !starterLayers.has(profile),
-    );
+    if (leather && needsOpenJacketCollar(appearance)) return true;
+    const pieces = starterAccessories(layers, anchor);
     const [first, second] = pieces;
     // A fitted headpiece and a waist or tail piece occupy separate regions.
     if (pieces.length === 1 && first) {

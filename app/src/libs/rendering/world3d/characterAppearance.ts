@@ -55,6 +55,7 @@ import {
   isHighScarf,
   leatherCuffFor,
   needsCollarTuck,
+  needsOpenJacketCollar,
   raisedHoodFit,
   resolveFittedDesignPreview,
   resolveWornOutfit,
@@ -587,6 +588,12 @@ export const characterModelAppearancePlan = (
       : ("necklace" as const);
   const wrappedCollar =
     starterJacket && covering.some(({ profile }) => profile === "scarf");
+  const jacketDrop =
+    wrappedCollar || jacketCloak
+      ? 0.052
+      : starterJacket && needsOpenJacketCollar(appearance)
+        ? 0.025
+        : 0;
   const jacketSash =
     starterJacket && covering.some(({ profile }) => profile === "sash");
   const tailSkirt = fitted && has(foxTailSkirt) && has("belt") && has("boots");
@@ -1177,8 +1184,8 @@ export const characterModelAppearancePlan = (
               ? 0.055
               : !fitted
                 ? 0
-                : (wrappedCollar || jacketCloak) && layer.profile === "leather"
-                  ? 0.052
+                : jacketDrop && layer.profile === "leather"
+                  ? jacketDrop
                   : maskedHood && layer.profile === "rugged-flak-jacket"
                     ? 0.012
                     : layer.profile === "leather" &&

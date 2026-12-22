@@ -17,6 +17,7 @@ import {
   fittedModelReferences,
   leatherCuffFor,
   matchesFittedArtwork,
+  needsOpenJacketCollar,
   resolveFittedDesignPreview,
   resolveFittedModelReferences,
   resolveFittedOutfit,
@@ -25,7 +26,12 @@ import {
   usesCanonicalHands,
   usesWorkshopProportions,
 } from "@/libs/rendering/world3d/fittedModelReferences";
-import { foxEars, foxTails, longFoxEars } from "@/libs/rendering/world3d/foxEquipment";
+import {
+  foxEars,
+  foxTails,
+  longFoxEars,
+  shortFoxEars,
+} from "@/libs/rendering/world3d/foxEquipment";
 import * as profiles from "@/libs/rendering/world3d/modelProfile";
 import { worldNpcAppearances } from "@/libs/rendering/world3d/npcAppearances";
 import { towerDefenseEnemyLooks } from "@/libs/rendering/world3d/towerDefenseActors";
@@ -6552,6 +6558,26 @@ it.each(["Male", "Female"] as const)(
       expect(
         fittedModelReferences(withSpriteEquipment(base, [...pair].reverse()), lookup),
       ).toEqual(resolved?.references);
+    }
+  },
+);
+
+it.each([shortFoxEars, "wide-hat"])(
+  "keeps %s clear of the male starter jacket with either equip order",
+  async (profile) => {
+    const base = resolveSpriteAppearance({ gender: "Male" });
+    const layers = [
+      { slot: "HEAD", profile, color: "black" },
+      { slot: "CHEST", profile: "leather", color: "black" },
+    ];
+    for (const pieces of [layers, [...layers].reverse()]) {
+      const worn = withSpriteEquipment(base, pieces);
+      const resolved = await resolveWornOutfit(worn, lookup);
+      expect(resolved?.appearance).toEqual(worn);
+      expect(resolved?.references.has(profile)).toBe(true);
+      expect(resolved?.references.has("leather")).toBe(true);
+      expect(needsOpenJacketCollar(worn)).toBe(true);
+      expect(needsOpenJacketCollar({ ...worn, body: "female" })).toBe(false);
     }
   },
 );
