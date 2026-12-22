@@ -3256,6 +3256,83 @@ it.each(["ready", "rejected", "replaced"] as const)(
   },
 );
 
+it.each(["depart", "return", "invalid"] as const)(
+  "rechecks the current squad guard after a pending fit is cancelled (%s)",
+  async (change) => {
+    const look = fitted.fittedAppearance(resolveSpriteAppearance({}), { designs: {} });
+    if (!look) throw new Error("Missing fitted appearance");
+    vi.spyOn(fitted, "readFittedAppearance").mockResolvedValue({
+      ...look,
+      attachments: [{ socket: "RightStow", profile: "sword", color: "black" }],
+    });
+    const waiting = deferred<void>();
+    const gate = deferred<void>();
+    let count = 0;
+    vi.spyOn(caster, "createFittedCombatMotion").mockImplementation(
+      async ({ signal }) => {
+        const index = ++count;
+        if (index === 2) {
+          waiting.resolve();
+          await gate.promise;
+        }
+        return {
+          ...makeMotion(signal),
+          finishPoseBlend: vi.fn(),
+          humanBody: "male" as const,
+          readyFor: () => change !== "invalid" || index !== 4,
+          contact: () => 0.6,
+          guardDistance: () => 1.4,
+          bladeDistance: index === 1 ? () => 1.26 : undefined,
+        };
+      },
+    );
+    const f = fixture(
+      undefined,
+      8,
+      8,
+      new Map<string, FighterPlan>([
+        [
+          "a",
+          {
+            squad: true,
+            cues: new Set(["slash"]),
+            bladeTargets: new Map([
+              ["b", "fitted"],
+              ["c", "fitted"],
+            ]),
+            sheathedGuards: new Set(["b", "c"]),
+          },
+        ],
+        ["b", { cues: new Set() }],
+        ["c", { cues: new Set() }],
+      ]),
+    );
+    const battle = f.snapshot.battle;
+    const c = f.user("c", { longitude: 6, direction: "right" });
+    const opening = { ...battle, usersState: [...battle.usersState, c] };
+    f.actors.sync({ battle: opening });
+    await waiting.promise;
+    await f.actors.records.get("a")?.pending?.grip;
+    await f.actors.records.get("c")?.pending?.ready;
+    const [a, b] = battle.usersState;
+    if (!a || !b) throw new Error("Missing fighters");
+    expect(f.actors.records.get("a")?.visual).toBeUndefined();
+    f.actors.sync(
+      { battle: { ...battle, usersState: [a, { ...b, leftBattle: true }, c] } },
+      true,
+    );
+    if (change !== "depart") f.actors.sync({ battle: opening }, true);
+    await f.actors.ready();
+    gate.resolve();
+    const actor = f.actors.records.get("a")!;
+    expect(!!actor.visual?.motion?.bladeDistance).toBe(change !== "invalid");
+    expect(actor.pending).toBeUndefined();
+    expect(f.actors.records.has("b")).toBe(change !== "depart");
+    expect(f.actors.records.get("c")?.visual?.motion?.guardDistance).toBeDefined();
+    expect(f.actors.missingAssets).toBe(0);
+  },
+);
+
 it.each([
   ["fitted", false, 100 + (70 / 120) * 1000, Math.hypot(1.23, 0.05)],
   [{ frame: 60, mm: [1280], lateralMm: 160 }, false, 600, Math.hypot(1.28, 0.16)],

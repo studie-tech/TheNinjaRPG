@@ -1013,9 +1013,8 @@ export const createWorldCombatActors = (options: {
       record.pending?.detail ?? record.detail,
       options.modelCeiling?.(),
     );
-  const absentReplayGuard = (id: string) =>
-    options.fittedFighters !== "live" &&
-    options.fittedFighters?.has(id) &&
+  const departedGuard = (id: string, squad = false) =>
+    (options.fittedFighters === "live" ? squad : options.fittedFighters?.has(id)) &&
     !snapshot?.battle.usersState.some((user) => user.userId === id && !user.leftBattle);
 
   // A replay can start loading the attacker before its targets. Wait for
@@ -1025,55 +1024,55 @@ export const createWorldCombatActors = (options: {
     targets: NonNullable<FighterPlan["bladeTargets"]>,
     signal: AbortSignal,
   ) => {
-    targetsLoop: for (const [id, distance] of targets) {
-      const guard = records.get(id);
-      if (
-        options.fittedFighters === "live" &&
-        (!guard || guard.user.leftBattle || !stillInBattle(guard.user))
-      )
-        continue;
-      if (!guard && absentReplayGuard(id)) continue;
-      if (!guard) return false;
-      const drawn = guard.fitted?.bladeTargets;
-      if (
-        drawn &&
-        (((targets.size !== 1 || drawn.size !== 1) &&
-          !(guard.fitted?.squad && records.get(attacker)?.fitted?.squad)) ||
-          distance !== "fitted" ||
-          drawn.get(attacker) !== "fitted")
-      )
-        return false;
-      // Reciprocal swords must wait for the other grip, never the other
-      // fighter's entire request, which is waiting on this one in turn.
-      while (guard.pending?.ready && !signal.aborted) {
+    for (const [id, distance] of targets) {
+      // A seek or departure can remove a pending guard. Resolve its current
+      // record on every retry, even if a new fighter now has the same ID.
+      while (!signal.aborted) {
+        const guard = records.get(id);
+        const squad = records.get(attacker)?.fitted?.squad;
+        if (
+          options.fittedFighters === "live" &&
+          (!guard || guard.user.leftBattle || !stillInBattle(guard.user))
+        )
+          break;
+        if (!guard && departedGuard(id, squad)) break;
+        if (!guard) return false;
+        const drawn = guard.fitted?.bladeTargets;
+        if (
+          drawn &&
+          (((targets.size !== 1 || drawn.size !== 1) &&
+            !(guard.fitted?.squad && squad)) ||
+            distance !== "fitted" ||
+            drawn.get(attacker) !== "fitted")
+        )
+          return false;
         const pending = guard.pending;
-        if (drawn) {
-          // A zoom can cancel this request while its media is still loading.
-          const model = await Promise.race([pending.grip, pending.ready]);
-          if (records.get(id) !== guard || signal.aborted) return false;
-          if (guard.pending === pending) {
-            if (!model?.humanBody || !model.guardDistance || !model.bladeDistance)
-              return false;
-            continue targetsLoop;
+        if (pending?.ready) {
+          if (!drawn) {
+            await pending.ready;
+            continue;
           }
-        } else {
-          await pending.ready;
-          if (records.get(id) !== guard) return false;
+          // Reciprocal grips cannot wait for one another's entire request.
+          const model = await Promise.race([pending.grip, pending.ready]);
+          if (records.get(id) !== guard || guard.pending !== pending) continue;
+          if (!model?.humanBody || !model.guardDistance || !model.bladeDistance)
+            return false;
+          break;
         }
+        const motion = guard.visual?.motion;
+        if (
+          !motion ||
+          (typeof distance === "object"
+            ? !!motion.humanBody || !motion.readyFor("combat")
+            : !motion.humanBody) ||
+          (drawn && !motion.bladeDistance) ||
+          (distance === "fitted") !== !!motion.guardDistance
+        )
+          return false;
+        break;
       }
-      const motion = guard.visual?.motion;
-      if (
-        signal.aborted ||
-        !motion ||
-        (typeof distance === "object"
-          ? !!motion.humanBody || !motion.readyFor("combat")
-          : !motion.humanBody) ||
-        (drawn && !motion.bladeDistance) ||
-        (distance === "fitted") !== !!motion.guardDistance
-      )
-        return false;
     }
-    return true;
+    return !signal.aborted;
   };
   // Two players can depend on one another's sheaths. Start both fits in
   // parallel and propagate a rejected fit instead of waiting on each other.
@@ -1089,7 +1088,7 @@ export const createWorldCombatActors = (options: {
         for (const id of guards) {
           const guard = records.get(id);
           // Seeking before an arrival or past a departure removes the actor.
-          if (!guard && absentReplayGuard(id)) continue;
+          if (!guard && departedGuard(id, record.fitted.squad)) continue;
           if (record.fitted.squad && guard?.user.leftBattle) continue;
           if (guard?.fitted && (guard.pending || guard.visual?.motion?.guardDistance))
             continue;
