@@ -1368,6 +1368,23 @@ const loadFittedLook = async (
             };
           }
         }
+        // Pivot the sheath at its upper strap while the knee rises.
+        // bindCombatSheath restores the mount before each pose.
+        if (
+          body === "female" &&
+          socketItem.socket === "LeftStow" &&
+          socketItem.profile === "sword" &&
+          animations.some((clip) => clip.name === "kick")
+        ) {
+          const axis = new Vector3(1, 0, 0);
+          item.animate = (phase, motion) => {
+            if (motion !== "punch" && motion !== "slash") return;
+            const lift =
+              MathUtils.smoothstep(phase, 0.035, 0.155) *
+              (1 - MathUtils.smoothstep(phase, 0.24, 0.41));
+            item.mesh.rotateOnWorldAxis(axis, 0.085 * lift);
+          };
+        }
         // Pull the coil in as the punching shoulder extends so its strap
         // follows the back through the weight transfer.
         if (
