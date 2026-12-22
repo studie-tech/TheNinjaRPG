@@ -361,6 +361,8 @@ const loadFittedLook = async (
     )
       throw new Error("Missing character surfaces");
     const animations = moves.flatMap((move) => move.animations);
+    const hasBowDraw =
+      body === "male" && animations.some((clip) => clip.name === "Draw");
     const hasThrowClip = animations.some((clip) => clip.name === "StarThrow");
     const throwMounts = throwingGuard || hasThrowClip;
     // The hand effects follow the fingers, leaving both hands free to guard.
@@ -1054,6 +1056,9 @@ const loadFittedLook = async (
           rest: item.mesh.matrix.toArray(),
         } satisfies WalkMount;
       }
+      // Seat the mirror above the wrist so its rim clears the bow hand.
+      if (hasBowDraw && socketItem.profile === "weapon-f08fab6aa1")
+        item.mesh.position.add(new Vector3(-0.004, 0.024, -0.005));
       // Keep the trailing edge above the raised sleeve during the roll.
       if (guardHood && socketItem.profile === "hood") {
         item.mesh.position.y += 0.006;
@@ -1077,7 +1082,7 @@ const loadFittedLook = async (
         // away from the floor as the wearer rolls onto their back.
         item.mesh.rotateX(Math.PI / 30);
         item.mesh.position.y += 0.006;
-        if (body === "male") item.mesh.position.z += 0.003;
+        if (body === "male") item.mesh.position.z += hasBowDraw ? 0.009 : 0.003;
       }
       if (
         body === "male" &&
@@ -1266,14 +1271,17 @@ const loadFittedLook = async (
         // and departing nock. The sheath restores its mount before each pose.
         if (
           body === "male" &&
-          socketItem.socket === "LeftStow" &&
-          socketItem.profile === "sword" &&
-          other === "bow"
+          other === "bow" &&
+          ((socketItem.socket === "LeftStow" && socketItem.profile === "sword") ||
+            (socketItem.socket === "RightStow" && socketItem.profile === "axe"))
         ) {
-          const pin = new Vector3(0.022, 0, 0);
+          const axe = socketItem.profile === "axe";
+          const pin = axe
+            ? new Vector3(-0.033, 0.037, -0.095)
+            : new Vector3(0.022, 0, 0);
           const turn = new Quaternion().setFromAxisAngle(
             new Vector3(0, 0, 1),
-            Math.PI / 10,
+            (axe ? -Math.PI : Math.PI) / 10,
           );
           item.animate = (_, motion) => {
             if (motion !== "shoot") return;

@@ -1815,7 +1815,8 @@ it("reserves both hands for a matched draw and keeps the quiver clear", () => {
     const pair = { ...dress(primary, spare), body: "male" as const };
     expect(canShootBow(pair)).toBe(true);
     expect(canShootBow(dress(primary, spare))).toBe(profile === "dagger");
-    expect(canShootBow({ ...pair, layers: [...pair.layers, kunai] })).toBe(false);
+    expect(canShootBow({ ...pair, layers: [...pair.layers, kunai] })).toBe(true);
+    expect(canShootBow(dress(primary, spare, kunai))).toBe(false);
     expect(
       canShootBow({
         ...pair,
@@ -1848,9 +1849,36 @@ it("reserves both hands for a matched draw and keeps the quiver clear", () => {
   expect(canShootBow(dress({ ...secondary, mirror: false }))).toBe(false);
   expect(canShootBow(wearer)).toBe(false);
   expect(canShootBow(dress(primary, secondary))).toBe(false);
-  expect(canShootBow(dress(primary, { ...secondary, profile: "hachiwara" }))).toBe(
-    false,
-  );
+  const hook = { ...secondary, profile: "hachiwara" };
+  expect(canShootBow(dress(primary, hook))).toBe(true);
+  expect(canShootBow(dress(primary, hook, kunai))).toBe(false);
+  const mainBow = (profile: string, ...extras: SpriteAppearance["layers"]) => ({
+    ...dress({ ...secondary, profile }, primary, ...extras),
+    body: "male" as const,
+  });
+  const helm = { slot: "HEAD", profile: "helmet-horned", color: "black" };
+  const mirror = { slot: "ITEM_1", profile: "weapon-f08fab6aa1", color: "gold" };
+  expect(canShootBow(mainBow("katana", helm, kunai))).toBe(true);
+  expect(canShootBow(mainBow("katana", helm))).toBe(false);
+  expect(canShootBow(mainBow("armarmour", mirror))).toBe(true);
+  expect(canShootBow(mainBow("gloves", helm))).toBe(true);
+  expect(canShootBow(mainBow("whip", mirror))).toBe(true);
+  expect(canShootBow(mainBow("whip", mirror, kunai))).toBe(false);
+  expect(canShootBow(mainBow("spear", kunai))).toBe(false);
+  expect(canShootBow(mainBow("fan", helm, kunai))).toBe(false);
+  expect(canShootBow(dress(primary, mirror))).toBe(false);
+  expect(
+    canShootBow({
+      ...wearer,
+      layers: [
+        ...wearer.layers.filter(({ slot }) => slot !== "hair"),
+        { slot: "hair", profile: "hair-short", color: "brown" },
+        primary,
+        { ...secondary, profile: "whip" },
+        mirror,
+      ],
+    }),
+  ).toBe(true);
   expect(
     canShootBow(dress(primary, { slot: "BACK", profile: "cloak", color: "navy" })),
   ).toBe(false);

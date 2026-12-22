@@ -88,6 +88,12 @@ export const bindRightStow = (
     if (motion === "die" && (!throws || !sword || phase > 0)) return;
     mesh.position.copy(position);
     mesh.quaternion.copy(rotation);
+    // Carry the spare along the inner edge of the quiver during the draw.
+    if (male && motion === "shoot") {
+      mesh.position.x += 0.03;
+      mesh.position.z -= 0.012;
+      tilt(-12, 0, sword ? -18 : 0);
+    }
     if (motion === "hurt") recoil?.(phase);
     if (motion === "spellcast") {
       cast?.(phase);

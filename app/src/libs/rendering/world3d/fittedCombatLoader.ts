@@ -1876,30 +1876,65 @@ const archeryLayers = new Set([
 
 const maleArcheryLayers = new Set([...archeryLayers, "head-hard", "beard-stubble"]);
 
+const shortHairBowLayers = new Set([...archeryLayers, "weapon-f08fab6aa1", "crown"]);
+
+const mainBowLayers = new Set([
+  ...maleArcheryLayers,
+  "leather",
+  "beard-full",
+  "beard-long",
+  "facial-hair-ca2f2e3a4b",
+  "weapon-f08fab6aa1",
+  "helmet-horned",
+  "wide-hat",
+  "ring",
+  "shield",
+  "bracelet",
+  "gem",
+  "skirt",
+]);
+
 export const canShootBow = (appearance: SpriteAppearance) => {
   if (!hasCombatBase(appearance)) return false;
-  const allowed = appearance.body === "male" ? maleArcheryLayers : archeryLayers;
+  const { body, layers } = appearance;
+  const male = body === "male";
+  const primary = layers.some(
+    ({ slot, profile }) => slot === "HAND_1" && profile === "bow",
+  );
+  const shortHair = layers.some(({ profile }) => profile === "hair-short");
+  const allowed = male
+    ? primary
+      ? mainBowLayers
+      : maleArcheryLayers
+    : primary && shortHair
+      ? shortHairBowLayers
+      : archeryLayers;
   let bow: "HAND_1" | "HAND_2" | undefined;
-  let spare = false;
+  let spare: string | undefined;
   let kunai = false;
-  for (const { slot, profile, mirror } of appearance.layers) {
+  for (const { slot, profile, mirror } of layers) {
     if (slot === "HAND_1" || slot === "HAND_2") {
-      if (profile === "armarmour") continue;
+      if (profile === "armarmour" || (male && primary && profile === "gloves"))
+        continue;
       if (!!mirror !== (slot === "HAND_2")) return false;
-      if (profile === "bow" && !bow) bow = slot;
-      else if (
-        slot === "HAND_2" &&
-        !spare &&
-        (profile === "dagger" ||
-          (appearance.body === "male" && (profile === "sword" || profile === "axe")))
-      )
-        spare = true;
+      if (profile === "bow") {
+        if (bow) return false;
+        bow = slot;
+      } else if (slot === "HAND_2" && spare === undefined) spare = profile;
       else return false;
     } else if (!allowed.has(profile)) return false;
-    else if (profile === "weapon-c8b41947d7") kunai = true;
+    else if (profile === kunaiProfile) kunai = true;
   }
-  // The belt knife reverses the straps, placing the spare in the draw path.
-  return spare ? bow === "HAND_1" && !kunai : !!bow;
+  if (!bow) return false;
+  if (spare === undefined) return true;
+  if (bow !== "HAND_1") return false;
+  // The belt knife switches the shoulder used by the spare. Only the
+  // male blade and axe mounts clear the quiver on either strap.
+  if (spare === "dagger") return male || !kunai;
+  if (spare === "hachiwara") return !kunai;
+  if (spare === "whip") return !kunai && (male || shortHair);
+  if (spare === "katana") return male && kunai;
+  return male && (spare === "sword" || spare === "axe");
 };
 
 /** Keep a complete outfit on a single skeleton for the entire action set. */
