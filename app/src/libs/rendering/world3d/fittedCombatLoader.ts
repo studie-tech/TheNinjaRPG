@@ -1303,6 +1303,20 @@ export const encounterCut = (
   // the contact frame. A drawn blade needs its own approach and recovery.
   if (!isDuel) {
     if (!isNpcAttacker || guard.npcOutfit) return;
+    // Meet the cheek under the near horn. The long shaft passes the
+    // helmet on both sides of the contact frame.
+    if (
+      grip === "streamered-leaf-spear" &&
+      guard.body === "male" &&
+      guard.layers.some(({ profile }) => profile === "helmet-horned")
+    )
+      return {
+        seconds: 64 / 120,
+        distance: 1.323,
+        lateral: 0.38,
+        approachPower: 8,
+        recoveryPower: 9,
+      };
     let power: number | undefined;
     for (const { slot, profile } of guard.layers) {
       if (profile === "gloves" || profile === "armarmour") continue;
@@ -1600,6 +1614,13 @@ const clearsEncounterCarry = (
   const crescent = incoming === "moon-crescent" || incoming === "silk-reaper";
   const catchesShaft = catchesBow || crescent || incoming === "great-katana";
   return guard.layers.every(({ slot, profile }) => {
+    if (
+      high &&
+      incoming === "streamered-leaf-spear" &&
+      profile === "helmet-horned" &&
+      !guard.npcOutfit
+    )
+      return true;
     if (profile === "crown" && high)
       return !catchesBow && incoming !== "moon-crescent" && !highKatana;
     if (
