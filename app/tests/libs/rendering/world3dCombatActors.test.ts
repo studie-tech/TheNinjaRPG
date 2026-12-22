@@ -4881,6 +4881,38 @@ it("times a creature's return to the armed guard even on a late hit", async () =
   expect(target.art.position.length()).toBe(0);
 });
 
+it("turns the counter with its measured step and releases the turn on seek", async () => {
+  const { f, player, guard, opening, actor, target } = await armedCreatureFight(
+    "https://ui0arpl8sm.ufs.sh/f/jq1lL9CqYjogDEUtUX3FC.webp",
+  );
+  target.visual!.motion!.meleeReach = { punch: 1.7, slash: 1.7, thrust: 1.7 };
+  const attack = {
+    ...guard,
+    spriteAction: {
+      id: "sweep",
+      animation: "punch" as const,
+      longitude: 1,
+      latitude: 2,
+    },
+  };
+  actor.phase = 0.9;
+  f.actors.sync({ battle: { ...opening, usersState: [player, attack] } });
+  f.update(100);
+  f.actors.contact(guard.userId, "sweep", 632);
+  f.update(632);
+  const gap = target.root.position
+    .clone()
+    .add(target.art.position)
+    .distanceTo(actor.root.position);
+  expect(gap / target.art.scale.x).toBeCloseTo(Math.hypot(1.494, 0.21), 4);
+  expect(target.art.rotation.y).toBeCloseTo((-8 * Math.PI) / 180, 5);
+  f.actors.sync({ battle: opening }, true);
+  f.actors.snap(true);
+  f.update(0);
+  expect(target.art.rotation.y).toBe(0);
+  expect(target.art.position.length()).toBe(0);
+});
+
 it("holds the predicted creature frame through a late blade contact and clears it on seek", async () => {
   const { f, player, guard, opening, actor, target } = await armedCreatureFight(
     "https://ui0arpl8sm.ufs.sh/f/ai-sprite-20261018-TVKloRX_SAakD6WBcQd1S-main-087f928c2f99.webp",

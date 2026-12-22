@@ -2151,7 +2151,7 @@ export const createWorldCombatActors = (options: {
                     id: other.user.userId,
                     seconds,
                     recoil: cut ? "guard" : "blended",
-                    turn: cut?.turn,
+                    turn: step.turn,
                     // The short thrust holds its extension before the wrist
                     // turns. Step in later so the point meets the impact cue.
                     approachPower:

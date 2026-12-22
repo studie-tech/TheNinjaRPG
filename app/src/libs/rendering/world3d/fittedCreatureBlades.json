@@ -625,6 +625,9 @@
   },
   {
     "outfit": "male|body:cryverin",
+    "counter": {
+      "female": {"mm": [1233, 1225, 1177, 1134, 1127, 1132, 1141, 1187], "lateralMm": 180}
+    },
     "sword": {
       "male": {"frame": 69, "mm": [1495, 1512, 1488, 1466]},
       "female": {"frame": 67, "mm": [1530, 1551, 1523, 1503]}
@@ -705,6 +708,10 @@
   },
   {
     "outfit": "male|body:blazdrift",
+    "counter": {
+      "male": {"mm": [1945, 1912, 1860, 1807, 1775, 1764, 1767, 1786, 1812, 1846, 1891, 1926], "lateralMm": 180},
+      "female": {"mm": [1855, 1815, 1756, 1703, 1682, 1682, 1688, 1708, 1748, 1795, 1834, 1857], "lateralMm": 240}
+    },
     "sword": {
       "male": {"frame": 68, "mm": [1252, 1302, 1351, 1370, 1359, 1340, 1332, 1335, 1332, 1313, 1289, 1283, 1304, 1330, 1347, 1334, 1297, 1263]},
       "female": {"frame": 65, "mm": [1246, 1264, 1325, 1378, 1379, 1344, 1301, 1283, 1282, 1275, 1262, 1257, 1274, 1314, 1353, 1347, 1296, 1242]}
@@ -778,6 +785,9 @@
   },
   {
     "outfit": "male|body:core-horror",
+    "counter": {
+      "female": {"mm": [1730, 1713, 1657, 1657, 1678, 1712], "lateralMm": -60}
+    },
     "sword": {
       "male": {"frame": 70, "mm": [1479, 1499, 1485, 1457]},
       "female": {"frame": 65, "mm": [1380, 1402, 1376, 1367]}
@@ -952,6 +962,9 @@
   },
   {
     "outfit": "male|body:titanic-destruction|HAND_1:inferno-edge",
+    "counter": {
+      "female": {"mm": [1560, 1544, 1504, 1506, 1537, 1549], "lateralMm": -30}
+    },
     "sword": {
       "female": {"frame": 63, "mm": [1198, 1222, 1186, 1164]},
       "male": {"frame": 68, "mm": [1212, 1244, 1202, 1169], "lateralMm": -160}
@@ -1201,6 +1214,9 @@
   },
   {
     "outfit": "male|body:shigekai",
+    "counter": {
+      "female": {"mm": [1595], "lateralMm": 150}
+    },
     "sword": {
       "male": {"frame": 68, "mm": [1528, 1489, 1493, 1521]},
       "female": {"frame": 66, "mm": [1558, 1536, 1539, 1538]}
@@ -1249,6 +1265,9 @@
   },
   {
     "outfit": "male|body:enrai-no-oni",
+    "counter": {
+      "male": {"mm": [1516, 1542, 1552, 1522], "lateralMm": 90}
+    },
     "sword": {
       "male": {"frame": 68, "mm": [1524, 1551, 1562, 1559, 1545, 1520, 1506, 1514, 1523]},
       "female": {"frame": 66, "mm": [1483, 1515, 1479, 1464]}
@@ -1336,6 +1355,9 @@
   },
   {
     "outfit": "male|body:feathered-enforcer",
+    "counter": {
+      "male": {"mm": [1507, 1446, 1424, 1484], "lateralMm": 30}
+    },
     "axe": {
       "male": {"frame": 67, "mm": [1188, 1195, 1191, 1171]},
       "female": {"frame": 65, "mm": [1126]}
@@ -1544,6 +1566,10 @@
   },
   {
     "outfit": "male|body:don-giblet|HAND_1:gilded-ledger",
+    "counter": {
+      "female": {"mm": [1208, 1182, 1179, 1208]},
+      "male": {"mm": [1185, 1200, 1226, 1229, 1196, 1189], "lateralMm": -30}
+    },
     "sword": {
       "male": {"frame": 67, "mm": [1613, 1575, 1561, 1603, 1611, 1615]},
       "female": {"frame": 66, "mm": [1390, 1386, 1361, 1374]}
@@ -1799,6 +1825,10 @@
   },
   {
     "outfit": "male|body:corn-collector|HAND_1:harvest-cob",
+    "counter": {
+      "female": {"mm": [1049, 1024, 1025, 1052]},
+      "male": {"mm": [984, 993, 1006, 1001]}
+    },
     "sword": {
       "male": {"frame": 67, "mm": [1382, 1392, 1448, 1443, 1404, 1362, 1336, 1324, 1344]},
       "female": {"frame": 65, "mm": [1332, 1349, 1325, 1308]}
@@ -1875,6 +1905,10 @@
   },
   {
     "outfit": "male|body:vinny-drumstick",
+    "counter": {
+      "female": {"mm": [1176, 1189, 1196, 1175], "lateralMm": -90},
+      "male": {"mm": [1328, 1274, 1258, 1292], "lateralMm": -180}
+    },
     "sword": {
       "female": {"frame": 67, "mm": [1265, 1283, 1265, 1245]},
       "male": {"frame": 75, "mm": [2146, 2162, 2142, 2126], "lateralMm": -60, "downward": true}
@@ -2216,6 +2250,10 @@
   },
   {
     "outfit": "male|body:mr-waddles",
+    "counter": {
+      "male": {"mm": [1205], "lateralMm": -60},
+      "female": {"mm": [1222, 1199, 1153, 1153, 1187, 1212], "lateralMm": -270}
+    },
     "sword": {
       "male": {"frame": 68, "mm": [1358, 1395, 1374, 1348]},
       "female": {"frame": 66, "mm": [1298, 1318, 1308, 1287]}
@@ -2416,6 +2454,9 @@
   },
   {
     "outfit": "male|body:the-silence",
+    "counter": {
+      "female": {"mm": [1389, 1378, 1403, 1359, 1385, 1432], "lateralMm": -60}
+    },
     "sword": {
       "male": {"frame": 65, "mm": [1341, 1287, 1278, 1295, 1322, 1306, 1337, 1319, 1284, 1283, 1328, 1295]},
       "female": {"frame": 64, "mm": [1188, 1238, 1258, 1255, 1224, 1193, 1189, 1195, 1200, 1198, 1155, 1140], "lateralMm": 350}
@@ -2528,6 +2569,9 @@
   },
   {
     "outfit": "male|body:byakuho",
+    "counter": {
+      "female": {"mm": [1479, 1473, 1471, 1480], "lateralMm": -180}
+    },
     "sword": {
       "female": {"frame": 68, "mm": [1583, 1607, 1558, 1554]},
       "male": {"frame": 71, "mm": [1599, 1634, 1629, 1602, 1593, 1603, 1595, 1568, 1564], "lateralMm": 160}
@@ -2561,6 +2605,10 @@
   },
   {
     "outfit": "male|body:kinmokuzai",
+    "counter": {
+      "female": {"mm": [1526], "lateralMm": 150},
+      "male": {"mm": [1580], "lateralMm": 180}
+    },
     "sword": {
       "male": {"frame": 64, "mm": [1237, 1247, 1291, 1277]},
       "female": {"frame": 65, "mm": [1226, 1254, 1241, 1215]}
@@ -2793,6 +2841,9 @@
   },
   {
     "outfit": "male|body:terriator-siege-mode",
+    "counter": {
+      "male": {"mm": [1867, 1855, 1819, 1830, 1841, 1858], "lateralMm": -180}
+    },
     "sword": {
       "male": {"frame": 63, "mm": [1242, 1264, 1232, 1206]},
       "female": {"frame": 64, "mm": [1223, 1220, 1194, 1195]}
@@ -2882,6 +2933,9 @@
   },
   {
     "outfit": "male|body:terriator-god-mode|HAND_1:sunfire-greatblade",
+    "counter": {
+      "male": {"turn": 8, "mm": [1606, 1566, 1509, 1482, 1459, 1455, 1485, 1497, 1541, 1610, 1666, 1670], "lateralMm": -120}
+    },
     "sword": {
       "male": {"frame": 68, "mm": [1240, 1247, 1242, 1224]},
       "female": {"frame": 66, "mm": [1149]}
@@ -2929,6 +2983,9 @@
   },
   {
     "outfit": "male|body:subaku-demon|HAND_1:duneguard-spears",
+    "counter": {
+      "female": {"mm": [1106, 1080, 1039, 1036, 1060, 1088], "lateralMm": -120}
+    },
     "katana": {
       "male": {"frame": 70, "mm": [1443, 1460, 1442, 1423]},
       "female": {"frame": 68, "mm": [1339, 1352, 1338, 1326]}
@@ -3023,6 +3080,9 @@
   },
   {
     "outfit": "male|body:sand-golem",
+    "counter": {
+      "male": {"mm": [1719, 1697, 1664, 1673, 1688, 1710], "lateralMm": -120}
+    },
     "sword": {
       "male": {"frame": 69, "mm": [1345, 1367, 1341, 1331]},
       "female": {"frame": 63, "mm": [1266]}
@@ -3106,6 +3166,9 @@
   },
   {
     "outfit": "male|body:kori-no-seirei|HAND_1:frost-chime",
+    "counter": {
+      "female": {"mm": [1429, 1404, 1400, 1405], "lateralMm": -30}
+    },
     "sword": {
       "male": {"frame": 68, "mm": [1331, 1342, 1333, 1311, 1281, 1283]},
       "female": {"frame": 66, "mm": [1241, 1274, 1245, 1211]}
@@ -3187,6 +3250,9 @@
   },
   {
     "outfit": "male|body:shimo-no-seirei|HAND_1:starfall-scepter",
+    "counter": {
+      "female": {"mm": [1495, 1434, 1425, 1471], "lateralMm": -30}
+    },
     "sword": {
       "male": {"frame": 68, "mm": [1241, 1281, 1238, 1214]},
       "female": {"frame": 64, "mm": [1154, 1199, 1201, 1156, 1112, 1118]}
@@ -3390,6 +3456,9 @@
   },
   {
     "outfit": "male|body:seichin-no-mamori",
+    "counter": {
+      "male": {"turn": -16, "mm": [1307, 1256, 1195, 1154, 1154, 1162, 1165, 1174, 1194, 1227, 1276, 1318], "lateralMm": 150}
+    },
     "sword": {
       "male": {"frame": 68, "mm": [1173, 1190, 1169, 1177, 1149, 1138]},
       "female": {"frame": 76, "mm": [1821, 1792, 1773, 1809, 1804, 1811, 1831, 1870, 1857], "lateralMm": -330, "downward": true}
@@ -3445,6 +3514,10 @@
   },
   {
     "outfit": "male|body:drowned-gatekeeper|HAND_1:tide-anchor",
+    "counter": {
+      "male": {"mm": [1414, 1408, 1397, 1413, 1418, 1415]},
+      "female": {"mm": [1462, 1423, 1412, 1436], "lateralMm": -240}
+    },
     "sword": {
       "male": {"frame": 68, "mm": [1221, 1244, 1234, 1208]},
       "female": {"frame": 65, "mm": [1166, 1166, 1137, 1138]}
@@ -3486,6 +3559,9 @@
   },
   {
     "outfit": "male|body:demon-of-tsuki|HAND_1:eclipse-mace",
+    "counter": {
+      "female": {"mm": [1388, 1362, 1371, 1377], "lateralMm": -30}
+    },
     "sword": {
       "male": {"frame": 68, "mm": [1253, 1264, 1255, 1223]},
       "female": {"frame": 66, "mm": [1210, 1242, 1213, 1175]}
@@ -3790,6 +3866,9 @@
   },
   {
     "outfit": "male|body:ava-jolly-terror",
+    "counter": {
+      "male": {"turn": -8, "mm": [1520, 1506, 1491, 1494, 1493, 1515], "lateralMm": 210}
+    },
     "whip": {
       "male": {"frame": 69, "mm": [1495, 1515, 1499, 1479]},
       "female": {"frame": 68, "mm": [1539, 1563, 1539, 1517]}
@@ -3902,6 +3981,9 @@
   },
   {
     "outfit": "male|body:aery",
+    "counter": {
+      "female": {"mm": [1466]}
+    },
     "sword": {
       "male": {"frame": 68, "mm": [1600, 1610, 1588, 1577, 1566, 1561], "lateralMm": 300},
       "female": {"frame": 71, "mm": [1561, 1574, 1537, 1544, 1559, 1533]}
@@ -4221,6 +4303,9 @@
   },
   {
     "outfit": "male|body:titanboa",
+    "counter": {
+      "female": {"mm": [1052]}
+    },
     "sword": {
       "male": {"frame": 79, "mm": [1749, 1767, 1772, 1754], "lateralMm": 90, "downward": true},
       "female": {"frame": 81, "downward": true, "mm": [1613, 1630, 1625, 1609], "lateralMm": -100, "blockedByMirror": true}
@@ -4291,6 +4376,9 @@
   },
   {
     "outfit": "male|body:uramaru",
+    "counter": {
+      "female": {"mm": [1118], "lateralMm": -90}
+    },
     "sword": {
       "female": {"frame": 79, "mm": [2198, 2170, 2151, 2180], "downward": true},
       "male": {"frame": 77, "downward": true, "mm": [2096, 2081, 2068, 2082], "turn": 10, "lateralMm": -80}

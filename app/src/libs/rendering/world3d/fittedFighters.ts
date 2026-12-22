@@ -43,10 +43,10 @@ import type {
 type GuardSpacing = {
   mm: readonly number[];
   lateralMm?: number;
+  turn?: number;
 };
 type CreatureCut = GuardSpacing & {
   blockedByMirror?: boolean;
-  turn?: number;
   downward?: boolean;
   frame: number;
 };
