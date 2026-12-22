@@ -137,6 +137,19 @@ const makeCaller = (
   };
 };
 
+it("loads only the avatar for each story actor", async () => {
+  const findMany = vi.fn(async () => [{ userId: "courier", avatar: "/courier.png" }]);
+  const caller = travelRouter.createCaller({
+    userId: "viewer",
+    drizzle: { query: { userData: { findMany } } },
+  } as never);
+  expect(await caller.getStoryCast()).toEqual({ courier: { avatar: "/courier.png" } });
+  expect(findMany).toHaveBeenCalledWith({
+    where: expect.anything(),
+    columns: { userId: true, avatar: true },
+  });
+});
+
 describe("travel.getSectorData query scheduling", () => {
   it.each(["snapshot", "arrivals"] as const)(
     "projects cosmetic appearance without publishing its source rows for %s",
@@ -417,6 +430,9 @@ describe("travel.getSectorData query scheduling", () => {
     await test.caller.getSectorData({ sector: SECTOR });
     await test.caller.getSectorData({ sector: SECTOR });
     expect(test.reads.placements).toHaveBeenCalledTimes(1);
+    expect(test.reads.placements.mock.calls[0]?.[0]).not.toHaveProperty(
+      "with.aiTemplate.with.spriteAnimationBindings",
+    );
     await invalidateOverworldSectorPlacements();
     const result = await test.caller.getSectorData({ sector: SECTOR });
     expect(test.reads.placements).toHaveBeenCalledTimes(2);

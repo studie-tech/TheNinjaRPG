@@ -209,7 +209,7 @@ export const insertActionLogForRobPlayer = (
     relatedImage: user.avatarLight,
   });
 
-/** Build the listing of AIs with their idle/move sheets for the Academy Trials' map scenes. */
+/** List AI portraits for the Academy Trials' map scenes. */
 export const listStoryCast = (
   client: Pick<DrizzleClient, "query">,
   aiIds: readonly string[],
@@ -217,12 +217,6 @@ export const listStoryCast = (
   client.query.userData.findMany({
     where: and(eq(userData.isAi, true), inArray(userData.userId, [...aiIds])),
     columns: { userId: true, avatar: true },
-    with: {
-      spriteAnimationBindings: {
-        where: (binding) => inArray(binding.actionKey, ["idle", "move"]),
-        with: { animation: true },
-      },
-    },
   });
 
 /**

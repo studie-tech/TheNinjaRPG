@@ -20,7 +20,6 @@ import {
   touchAnimationAi,
 } from "@/queries/spriteAnimation";
 import { createTRPCRouter, errorResponse, protectedProcedure } from "@/server/api/trpc";
-import { invalidateOverworldSectorPlacements } from "@/server/utils/caches/overworldSectorPlacements";
 import { offsetPage } from "@/server/utils/pagination";
 import { prepareSpriteSheetUrls } from "@/server/utils/spriteSheets";
 import { canChangeContent } from "@/utils/permissions";
@@ -190,7 +189,6 @@ export const spriteAnimationRouter = createTRPCRouter({
           ],
         }),
       ]);
-      await invalidateOverworldSectorPlacements();
       await outdateProposalsFor(
         ctx.drizzle,
         "AI",
