@@ -3740,7 +3740,7 @@ it("keeps fitted fighters when other measured guards enter and leave", async () 
   expect(f.load).toHaveBeenCalledTimes(2);
 });
 
-it.each(["punch", "spellcast", "change", "reject"] as const)(
+it.each(["punch", "spellcast", "change", "reject", "handoff", "missing"] as const)(
   "times a live draw on its loaded grip and checks the next exchange after %s",
   async (change) => {
     const read = vi
@@ -3815,6 +3815,41 @@ it.each(["punch", "spellcast", "change", "reject"] as const)(
         );
         expect(actor.visual).toBe(grip);
         f.update(now + 1100);
+      }
+      if (change === "handoff" || change === "missing") {
+        const other = f.user("second", { direction: "right", longitude: 0 });
+        if (change === "missing") read.mockResolvedValueOnce(undefined);
+        f.actors.sync({
+          battle: {
+            ...f.snapshot.battle,
+            version: 2,
+            usersState: [other, guard, attacker],
+          },
+        });
+        await f.actors.ready();
+        if (change === "missing") {
+          expect(actor.fitted).toBeUndefined();
+          expect(f.actors.records.get("second")?.fitted).toBeUndefined();
+          return;
+        }
+        expect(actor.visual).toBe(grip);
+        expect(actor.fitted?.bladeTargets?.get("second")).toBe("fitted");
+        const follow = {
+          ...draw,
+          spriteAction: { ...slash, id: "second-cut", longitude: 0 },
+        };
+        f.actors.sync({
+          battle: {
+            ...f.snapshot.battle,
+            version: 3,
+            usersState: [follow, guard, other],
+          },
+        });
+        f.update(4400);
+        expect(actor.timing?.defender?.id).toBe("second");
+        expect(actor.visual).toBe(grip);
+        expect(actor.pending).toBeUndefined();
+        return;
       }
       if (change === "punch") {
         const counter = {

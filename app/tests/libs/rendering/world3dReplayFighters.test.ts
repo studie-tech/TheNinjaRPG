@@ -19,9 +19,9 @@ import {
   liveFighterActions,
   liveGripChange,
   liveKickPlan,
+  nextLiveFighter,
   replayFighterActions,
   replayGrip,
-  supportsLiveFighter,
   supportsLiveGuards,
 } from "@/libs/rendering/world3d/fittedFighters";
 import { prepareCombatOutfit } from "@/libs/rendering/world3d/fittedGuard";
@@ -32,6 +32,9 @@ import {
 } from "@/libs/rendering/world3d/foxEquipment";
 import type { SpriteAction, SpriteAppearance } from "@/validators/characterSprites";
 import { makeBattleUser, makeCompleteBattle } from "../../setup/combat";
+
+const supportsLiveFighter = (...args: Parameters<typeof nextLiveFighter>) =>
+  !!nextLiveFighter(...args);
 
 const appearance: SpriteAppearance = {
   version: 1,
@@ -1521,7 +1524,12 @@ it("keeps a measured blade and counter when an idle ally joins outside the excha
     { ...cut, spriteAction: { ...cue("slash"), id: "finish" } },
     { ...guard, curHealth: 0 },
   );
-  for (const extra of [ally, summon]) {
+  for (const extra of [
+    ally,
+    summon,
+    { ...ally, direction: guard.direction },
+    { ...ally, spriteAction: cue("spellcast") },
+  ]) {
     const reply = frame(ready, counter, extra);
     expect(
       supportsLiveFighter(ready, plan, reply.usersState, "slash", strike.usersState),
@@ -1532,8 +1540,7 @@ it("keeps a measured blade and counter when an idle ally joins outside the excha
   }
   for (const extra of [
     { ...ally, longitude: 2 },
-    { ...ally, direction: guard.direction },
-    { ...ally, spriteAction: cue("spellcast") },
+    { ...ally, spriteAction: cue("slash") },
     { ...summon, avatar: "unknown" },
   ]) {
     const reply = frame(ready, counter, extra);
@@ -1544,6 +1551,106 @@ it("keeps a measured blade and counter when an idle ally joins outside the excha
       false,
     );
   }
+});
+
+it.each(["player", "proctor"] as const)(
+  "changes blade targets after a %s joins and checks the first knockout against the previous hex",
+  (opponent) => {
+    const { guard, wield } = bladeDuel();
+    const cut = wield("sword");
+    const ready = { ...cut, spriteAction: undefined };
+    const other = {
+      ...guard,
+      userId: "second",
+      longitude: -1,
+      ...(opponent === "proctor"
+        ? {
+            avatar:
+              "https://ui0arpl8sm.ufs.sh/f/ai-sprite-20261019-v3-Tpmvt0DPZnIoGM7LFNruG-main-fcbea1b32546.webp",
+            isAi: true,
+            spriteAppearance: undefined,
+          }
+        : {}),
+    };
+    const fallen = { ...guard, curHealth: 0 };
+    const opening = frame(ready, guard);
+    const strike = frame(cut, fallen);
+    const live = liveFighterActions(cut, strike.usersState, opening.usersState)!;
+    expect(live?.bladeTargets?.get(guard.userId)).toBe("fitted");
+    for (const prior of [
+      fallen,
+      { ...guard, longitude: 2 },
+      { ...guard, userId: "someone-else" },
+    ]) {
+      expect(
+        liveFighterActions(cut, strike.usersState, [ready, prior]),
+      ).toBeUndefined();
+    }
+    const join = frame(other, ready, fallen);
+    const change = nextLiveFighter(
+      ready,
+      live,
+      join.usersState,
+      "slash",
+      strike.usersState,
+    )!;
+    const second = {
+      ...cut,
+      spriteAction: { ...cue("slash"), id: "other", longitude: other.longitude },
+    };
+    const next = frame(second, fallen, other);
+    expect(live.bladeTargets?.has(other.userId)).toBe(false);
+    expect(change?.bladeTargets?.get(other.userId)).toBe("fitted");
+    expect(
+      nextLiveFighter(second, change, next.usersState, undefined, join.usersState),
+    ).toBe(change);
+    expect(
+      nextLiveFighter(second, change, next.usersState, undefined, strike.usersState),
+    ).toBeUndefined();
+    const reply = frame(ready, fallen, {
+      ...other,
+      spriteAction: { ...cue("punch"), longitude: 0 },
+    });
+    const replay = replayFighterActions([opening, strike, join, next, reply]);
+    expect(replay.get(cut.userId)?.bladeTargets).toEqual(change.bladeTargets);
+    expect(replay.get(other.userId)?.cues.has("punch")).toBe(true);
+    for (const bad of [
+      { ...other, isSummon: true },
+      { ...other, hidden: true },
+      { ...other, longitude: 3 },
+    ]) {
+      expect(
+        replayFighterActions([
+          opening,
+          strike,
+          frame(ready, fallen, bad),
+          next,
+          reply,
+        ]).has(cut.userId),
+      ).toBe(false);
+    }
+    const reduced = nextLiveFighter(
+      ready,
+      change,
+      [ready, other],
+      undefined,
+      reply.usersState,
+    );
+    expect(reduced?.sheathedGuards).toEqual(new Set([other.userId]));
+  },
+);
+
+it("keeps a moving teammate fitted on replay without admitting an appearance gap", () => {
+  const { guard, wield } = bladeDuel();
+  const cut = wield("sword");
+  const ally = { ...guard, userId: "ally", longitude: 4, direction: cut.direction };
+  const move = { ...ally, longitude: 5, spriteAction: cue("walk") };
+  const first = frame(cut, guard, ally);
+  const last = frame(cut, guard, move);
+  expect(replayFighterActions([first, last]).get(ally.userId)?.cues.size).toBe(0);
+  expect(replayFighterActions([first, frame(cut, guard), last]).has(ally.userId)).toBe(
+    false,
+  );
 });
 
 it("draws on each player's first live cut and retains the grip across repeated cues", () => {
