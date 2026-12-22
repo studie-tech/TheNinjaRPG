@@ -5364,6 +5364,35 @@ it("draws for a finishing cut and stows for a free-hand block against a low guar
 });
 
 it.each([
+  ["male", "sickle", 76],
+  ["female", "sickle", 75],
+  ["male", "spear", 77],
+  ["male", "fan", 79],
+  ["female", "axe", 78],
+] as const)(
+  "lands the %s %s on the seal charge at the same frame live and in replay",
+  (body, weapon, tick) => {
+    const target = {
+      ...rockGolem(),
+      avatar:
+        "https://ui0arpl8sm.ufs.sh/f/ai-sprite-20261018-wTgO-Q32caSSd0is1QIS7-main-067335f147b0.webp",
+    };
+    const slash = bladeDuel().wield(weapon);
+    const striker = {
+      ...slash,
+      spriteAppearance: { ...slash.spriteAppearance!, body },
+    };
+    const ready = { ...striker, spriteAction: undefined };
+    const opening = frame(ready, target);
+    const live = liveCreatureBladePlan(ready, opening.usersState);
+    const cut = live?.bladeTargets?.get(target.userId);
+    expect(cut).toMatchObject({ downward: true, frame: tick });
+    const replay = replayFighterActions([opening, frame(striker, target)]);
+    expect(replay.get(striker.userId)?.bladeTargets?.get(target.userId)).toEqual(cut);
+  },
+);
+
+it.each([
   ["male", "sword"],
   ["male", "katana"],
   ["male", "axe"],
