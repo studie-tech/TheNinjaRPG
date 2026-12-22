@@ -151,6 +151,10 @@ const downwardGrip: Record<
   Partial<Record<FittedAttachment["profile"], DownwardGrip>>
 > = {
   male: {
+    club: { pivot: 0.18, roll: 90, turn: 162, pitch: -12, slide: 0 },
+    saber: { pivot: -0.109, roll: 0, turn: 204, pitch: 15, slide: 0 },
+    trident: { pivot: 0.344, roll: 90, turn: 160, pitch: -14, slide: 0 },
+    flail: { pivot: -0.153, roll: 0, turn: 200, pitch: 12, slide: 0 },
     fan: { pivot: -0.076, roll: 60, turn: 168, pitch: -6, slide: 0.012 },
     spear: { pivot: 0.355, roll: 90, turn: 162, pitch: -12, slide: 0 },
     sickle: { pivot: -0.048, roll: -126, turn: 178, pitch: 0, slide: 0.005 },
@@ -161,6 +165,7 @@ const downwardGrip: Record<
     axe: { pivot: 0.31, turn: 170, pitch: -10, slide: 0 },
   },
   female: {
+    spear: { pivot: 0.318, roll: 90, turn: 168, pitch: -30, slide: 0 },
     fan: { pivot: -0.064, roll: 30, turn: 198, pitch: -24, slide: 0.03 },
     sickle: { pivot: -0.036, roll: -126, turn: 178, pitch: 0, slide: 0.004 },
     dagger: { pivot: 0, turn: 0, pitch: 0, slide: 0 },

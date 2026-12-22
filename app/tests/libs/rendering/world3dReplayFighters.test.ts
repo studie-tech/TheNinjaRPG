@@ -5796,6 +5796,8 @@ it("draws for a finishing cut and stows for a free-hand block against a low guar
 });
 
 const lowBladeTargets = {
+  "rust-ferret":
+    "https://ui0arpl8sm.ufs.sh/f/ai-sprite-20261019-v3-R9JRTtK3cZubEWUMbEkfL-main-462575c801e7.webp",
   "seal-charge":
     "https://ui0arpl8sm.ufs.sh/f/ai-sprite-20261018-wTgO-Q32caSSd0is1QIS7-main-067335f147b0.webp",
   "golden-tortoise":
@@ -5810,11 +5812,19 @@ it.each([
   ["male", "sickle", "seal-charge", 76],
   ["female", "sickle", "seal-charge", 75],
   ["male", "spear", "seal-charge", 77],
+  ["female", "spear", "seal-charge", 77],
+  ["male", "club", "seal-charge", 77],
+  ["male", "flail", "seal-charge", 77],
   ["male", "fan", "seal-charge", 79],
   ["female", "fan", "seal-charge", 79],
   ["female", "axe", "seal-charge", 78],
   ["male", "sickle", "golden-tortoise", 73],
   ["female", "sickle", "golden-tortoise", 72],
+  ["female", "spear", "golden-tortoise", 75],
+  ["male", "club", "golden-tortoise", 76],
+  ["male", "flail", "golden-tortoise", 75],
+  ["male", "saber", "rust-ferret", 77],
+  ["male", "trident", "rust-ferret", 78],
   ["male", "sickle", "dune-camel", 70],
   ["female", "sickle", "dune-camel", 69],
   ["male", "sickle", "watatsumi-totem", 69],

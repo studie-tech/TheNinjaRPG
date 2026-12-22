@@ -1213,7 +1213,14 @@ const clearsDownwardCut = ({ body, layers }: SpriteAppearance, blade: PrimaryBla
     blade !== "dagger" &&
     blade !== "paired-daggers" &&
     blade !== "fan" &&
-    !(body === "male" && blade === "spear")
+    blade !== "spear" &&
+    !(
+      body === "male" &&
+      (blade === "club" ||
+        blade === "flail" ||
+        blade === "saber" ||
+        blade === "trident")
+    )
   )
     return false;
   // Only the split waist panel over trousers can press flat against the
