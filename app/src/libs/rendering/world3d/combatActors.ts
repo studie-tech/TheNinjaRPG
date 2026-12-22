@@ -968,6 +968,12 @@ const downwardCut = (plan: FighterPlan | undefined) => {
   return typeof target === "object" ? target : undefined;
 };
 
+const gripMode = (cut: ReturnType<typeof downwardCut>) => {
+  const grip = cut?.lowGrip;
+  if (typeof grip === "object") return grip.reverseOffhand ? "reverse-offhand" : true;
+  return grip;
+};
+
 // Opponents and contact distances may change without replacing the equipped motion.
 const sameLiveGrip = (a?: FighterPlan, b?: FighterPlan) => {
   if (!a || !b) return a === b;
@@ -977,7 +983,7 @@ const sameLiveGrip = (a?: FighterPlan, b?: FighterPlan) => {
     !!a.kick === !!b.kick &&
     a.downward === b.downward &&
     first?.lashDip === second?.lashDip &&
-    first?.lowGrip === second?.lowGrip &&
+    gripMode(first) === gripMode(second) &&
     a.cues.size === b.cues.size &&
     [...a.cues].every((cue) => b.cues.has(cue))
   );
@@ -1272,7 +1278,7 @@ export const createWorldCombatActors = (options: {
                 lowStrike: !!record.fitted?.kick,
                 downward: record.fitted?.downward,
                 lashDip: cut?.lashDip,
-                lowGrip: cut?.lowGrip,
+                lowGrip: gripMode(cut),
                 reuse: previous && {
                   ...previous,
                   unbind: () => {

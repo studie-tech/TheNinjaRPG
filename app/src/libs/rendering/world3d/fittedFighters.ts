@@ -30,7 +30,6 @@ import {
 } from "@/libs/rendering/world3d/fittedCombatLoader";
 import creatureBlades from "@/libs/rendering/world3d/fittedCreatureBlades.json";
 import targetOutfits from "@/libs/rendering/world3d/fittedJabTargets.json";
-import type { LowGrip } from "@/libs/rendering/world3d/fittedLook";
 import { type KickTarget, kickTarget } from "@/libs/rendering/world3d/fittedLowKick";
 import {
   foxTailPants,
@@ -72,7 +71,7 @@ type CreatureCut = GuardSpacing & {
   toeReach?: number;
   // Measured blade tip in metres for backsteps beyond the middle of the arc.
   tip?: { reach: number; height: number };
-  lowGrip?: LowGrip;
+  lowGrip?: boolean | { reverseOffhand: boolean };
   frame: number;
 };
 type BladeTarget = "fitted" | number | CreatureCut;
