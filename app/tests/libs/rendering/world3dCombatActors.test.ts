@@ -4681,7 +4681,7 @@ it("samples both models on a late low contact and releases the path on seek", as
   );
 });
 
-it("holds the predicted creature frame through a late blade contact and clears it on seek", async () => {
+const armedCreatureFight = async (avatar: string) => {
   const look = fitted.fittedAppearance(resolveSpriteAppearance({}), { designs: {} });
   if (!look) throw new Error("Missing fitted appearance");
   vi.spyOn(fitted, "readFittedAppearance").mockResolvedValue({
@@ -4707,14 +4707,13 @@ it("holds the predicted creature frame through a late blade contact and clears i
       layers: [...base.layers, { slot: "HAND_1", profile: "sword", color: "black" }],
     },
   });
-  const guard = f.user("golem", {
+  const guard = f.user("opponent", {
     longitude: 2,
     direction: "right",
     isAi: true,
     isOriginal: true,
     spriteAppearance: undefined,
-    avatar:
-      "https://ui0arpl8sm.ufs.sh/f/ai-sprite-20261018-TVKloRX_SAakD6WBcQd1S-main-087f928c2f99.webp",
+    avatar,
   });
   const opening = { ...f.snapshot.battle, usersState: [player, guard] };
   f.actors.sync({ battle: opening }, true);
@@ -4722,7 +4721,56 @@ it("holds the predicted creature frame through a late blade contact and clears i
   f.actors.snap(true);
   f.update(0);
   const actor = f.actors.records.get("player")!;
-  const target = f.actors.records.get("golem")!;
+  const target = f.actors.records.get("opponent")!;
+  return { f, player, guard, opening, actor, target };
+};
+
+it("times a creature's return to the armed guard even on a late hit", async () => {
+  const { f, player, guard, opening, actor, target } = await armedCreatureFight(
+    "https://ui0arpl8sm.ufs.sh/f/ai-sprite-20261018-JWdRhAsPRDODnXy0pfWVM-main-c3e3318d3aa5.webp",
+  );
+  const motion = target.visual!.motion!;
+  const punch = 1.683;
+  motion.meleeReach = { punch, slash: punch, thrust: punch };
+  const attack = {
+    ...guard,
+    spriteAction: {
+      id: "counter",
+      animation: "punch" as const,
+      longitude: 1,
+      latitude: 2,
+    },
+  };
+  const start = 100;
+  const impact = start + 500;
+  actor.phase = 1.5 - impact / 1000;
+  f.actors.sync({ battle: { ...opening, usersState: [player, attack] } });
+  f.update(start);
+  expect(actor.holdDetailUntil).toBe(impact);
+  expect(target.holdDetailUntil).toBe(impact);
+  f.actors.contact(guard.userId, "counter", impact + 32);
+  f.update(impact + 32);
+  expect(actor.visual?.motion?.render).toHaveBeenLastCalledWith(
+    "combat",
+    expect.closeTo(1.5, 6),
+    true,
+  );
+  const gap = target.root.position
+    .clone()
+    .add(target.art.position)
+    .distanceTo(actor.root.position);
+  expect(gap / target.art.scale.x).toBeCloseTo(Math.hypot(1.344, 0.02), 4);
+  f.actors.sync({ battle: opening }, true);
+  f.actors.snap(true);
+  f.update(0);
+  expect(target.approach).toBeUndefined();
+  expect(target.art.position.length()).toBe(0);
+});
+
+it("holds the predicted creature frame through a late blade contact and clears it on seek", async () => {
+  const { f, player, guard, opening, actor, target } = await armedCreatureFight(
+    "https://ui0arpl8sm.ufs.sh/f/ai-sprite-20261018-TVKloRX_SAakD6WBcQd1S-main-087f928c2f99.webp",
+  );
   const strike = {
     ...player,
     spriteAction: { id: "cut", animation: "slash" as const, longitude: 2, latitude: 2 },

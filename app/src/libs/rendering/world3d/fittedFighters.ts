@@ -40,11 +40,13 @@ import type {
 
 // The blade reaches different surfaces at different instants along the
 // recorded cut. Each sample follows one cycle of the creature's combat pose.
-type CreatureCut = {
-  downward?: boolean;
-  frame: number;
+type GuardSpacing = {
   mm: readonly number[];
   lateralMm?: number;
+};
+type CreatureCut = GuardSpacing & {
+  downward?: boolean;
+  frame: number;
 };
 type BladeTarget = "fitted" | number | CreatureCut;
 
@@ -854,10 +856,23 @@ const encounterGuard = (guard: ReturnedUserState | undefined) => {
 
 type PrimaryBlade = NonNullable<ReturnType<typeof primaryBlade>>;
 
+type PerBody<T> = Partial<Record<SpriteAppearance["body"], T>>;
 const creatureCuts = new Map<
   string,
-  Partial<Record<PrimaryBlade, Partial<Record<SpriteAppearance["body"], CreatureCut>>>>
+  Partial<Record<PrimaryBlade, PerBody<CreatureCut>>> & {
+    counter?: PerBody<GuardSpacing>;
+  }
 >(creatureBlades.map((row) => [row.outfit, row]));
+
+// A creature's attacking surface and its resting guard can lie on different
+// sides of its body. The return is sampled against the armed guard's cycle.
+export const fittedCreatureCounter = (
+  user: ReturnedUserState,
+  body: SpriteAppearance["body"],
+) => {
+  const signature = encounterGuard(user);
+  return signature ? creatureCuts.get(signature)?.counter?.[body] : undefined;
+};
 
 const bladeSpacing = (
   signature: string,
