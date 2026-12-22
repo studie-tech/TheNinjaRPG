@@ -2200,6 +2200,7 @@ export const createWorldCombatActors = (options: {
               let allowBackstep = false;
               let lateral = 0;
               let lean: number | undefined;
+              let toeReach: number | undefined;
               for (const other of records.values()) {
                 if (
                   other === record ||
@@ -2379,6 +2380,7 @@ export const createWorldCombatActors = (options: {
                           )
                       : undefined;
                   lean = cut?.lean;
+                  toeReach = cut?.toeReach;
                   if (cut?.seconds !== undefined && record.timing.durationMs > 0)
                     record.timing.impact =
                       (cut.seconds * 1000) / record.timing.durationMs;
@@ -2515,9 +2517,11 @@ export const createWorldCombatActors = (options: {
                     -direction.x / distance,
                   );
                   if (lean) {
-                    // Roll onto the planted toe. The sole extends one
-                    // millimetre farther on the medium detail rig.
-                    const toe = motion.currentDetail?.() === "medium" ? 0.488 : 0.487;
+                    // The thrust plants closer to the root. The slash reaches
+                    // one millimetre farther on the medium detail rig.
+                    const toe =
+                      toeReach ??
+                      (motion.currentDetail?.() === "medium" ? 0.488 : 0.487);
                     record.timing.slope = { axis, reach: toe * scale, lean };
                   } else {
                     const fist = attack === "punch" ? motion.punchContact : undefined;

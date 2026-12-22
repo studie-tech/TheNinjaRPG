@@ -1144,6 +1144,8 @@ const unarmedSwordUnderHorns = spacing.male.male.swordUnderHorns.map(
 type OutsideCut = {
   /** Forward pitch in radians about the lead toe. */
   lean?: number;
+  /** Lead toe distance from the root for a pitched thrust. */
+  toeReach?: number;
   seconds: number;
   distance: number | readonly number[];
   lateral: number;
@@ -1448,15 +1450,17 @@ const raisedRim = (profile: string, high: boolean) =>
   (high && profile === "wide-hat") ||
   profile === "crown";
 
+// A spare hachiwara leaves less room to pass the jaw.
+const beardOverSpare = (guard: SpriteAppearance) =>
+  guard.layers.some(
+    ({ slot, profile }) => slot === "HAND_2" && profile === "hachiwara",
+  ) && hasExposedBeard(guard);
+
 // These beards extend into the strike as the tall guard leans forward.
-// A spare hachiwara also leaves less room to pass the jaw.
 const needsJawClearance = (guard: SpriteAppearance) =>
   guard.body === "male" &&
-  guard.layers.some(
-    ({ slot, profile }) =>
-      shirtBeards.has(profile) ||
-      (slot === "HAND_2" && profile === "hachiwara" && hasExposedBeard(guard)),
-  );
+  (guard.layers.some(({ profile }) => shirtBeards.has(profile)) ||
+    beardOverSpare(guard));
 
 // Keep the edge on the near arm while the blade passes the strapped gear.
 // A shorter head needs the lead foot closer to the guard.
@@ -1480,6 +1484,47 @@ const shoulderStep = (grip: BattleBlade, high: boolean) => {
   }
 };
 
+// A thrust plants the forward foot behind the toe of a slash.
+// Roll about that contact point to reach below a brim or full beard.
+const daggerStep = (
+  attacker: SpriteAppearance,
+  guard: SpriteAppearance,
+): OutsideCut | undefined => {
+  const high = guard.body === "male";
+  const tall = attacker.body === "male";
+  const jaw = beardOverSpare(guard);
+  // A lone sword strap leaves the upright thrust clear of the brim.
+  const bowOrAxe = guard.layers.some(
+    ({ slot, profile }) =>
+      (slot === "HAND_1" && profile === "bow") ||
+      (slot === "HAND_2" && profile === "axe"),
+  );
+  const crowded = high
+    ? guard.layers.some(
+        ({ slot, profile }) =>
+          shirtBeards.has(profile) ||
+          (profile === "wide-hat" && bowOrAxe) ||
+          (profile === "hood-horned" && (!tall || hasExposedBeard(guard))) ||
+          (!tall &&
+            (profile === "helmet-horned" || strappedCounterWeapon(slot, profile))),
+      )
+    : guard.layers.some(({ profile }) => raisedRim(profile, false));
+  if ((!crowded && !jaw) || primaryBlade(attacker, "battle", true) !== "dagger") return;
+
+  // Shorten the sweep past the lower jaw on both sides of contact.
+  const narrow = jaw && !high;
+  const power = narrow ? 14 : 9;
+  return {
+    seconds: 70 / 120,
+    lean: 0.31,
+    toeReach: tall ? 0.404 : 0.38,
+    distance: tall ? (high ? 1.58 : 1.51) : high ? 1.49 : 1.415,
+    lateral: narrow ? 0.005 : tall ? 0.065 : 0.035,
+    approachPower: power,
+    recoveryPower: power,
+  };
+};
+
 // A level slash catches a raised rim on the way in or on the return.
 // Lean into the upper arm from the planted foot. The ice blade extends
 // past the ordinary katana and needs extra room outside the guard.
@@ -1488,8 +1533,9 @@ const shoulderCut = (
   attacker: SpriteAppearance,
   guard: SpriteAppearance,
 ): OutsideCut | undefined => {
-  if (!grip || attacker.body !== "male" || !attacker.npcOutfit || guard.npcOutfit)
-    return;
+  if (!grip || !attacker.npcOutfit || guard.npcOutfit) return;
+  if (grip === "dagger") return daggerStep(attacker, guard);
+  if (attacker.body !== "male") return;
   const high = guard.body === "male";
   const underRim = clearsHeaddress(grip, attacker.body);
   const rim = guard.layers.some(
@@ -1513,12 +1559,7 @@ const shoulderCut = (
         strappedCounterWeapon(slot, profile) ||
         (crossesHighStrap(grip, slot, profile) && hasExposedBeard(guard)),
     );
-  const lowBeard =
-    !high &&
-    hasExposedBeard(guard) &&
-    guard.layers.some(
-      ({ slot, profile }) => slot === "HAND_2" && profile === "hachiwara",
-    );
+  const lowBeard = !high && beardOverSpare(guard);
   if (
     (!rim && !strap && !beard && !spare && !lowBeard) ||
     primaryBlade(attacker, "battle", true) !== grip
@@ -2166,7 +2207,8 @@ const clearsEncounterCarry = (
       return true;
     if (!guard.npcOutfit && fittedScarf(slot, profile)) return true;
     if (strappedCounterWeapon(slot, profile)) {
-      if (!high || guard.npcOutfit || attacker.body !== "male") return false;
+      if (!high || guard.npcOutfit || (attacker.body !== "male" && !shoulder))
+        return false;
       if (highKatana)
         return (
           !!shoulder ||
