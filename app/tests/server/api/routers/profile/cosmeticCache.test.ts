@@ -1,4 +1,4 @@
-import { beforeEach, expect, it } from "bun:test";
+import { afterEach, beforeEach, expect, it, setSystemTime } from "bun:test";
 import { eq, sql } from "drizzle-orm";
 import {
   COST_CHANGE_GENDER,
@@ -77,6 +77,8 @@ describeWithDatabase("Committed cosmetic cache patches", () => {
       { userId, username: "CacheUser", gender: "Other", reputationPoints } as never,
     ]);
   });
+
+  afterEach(() => setSystemTime());
 
   it.each(["unchanged", "combat", "combat race", "banned"] as const)(
     "rejects a gender change without charging during %s",
@@ -235,16 +237,18 @@ describeWithDatabase("Committed cosmetic cache patches", () => {
     },
   );
 
-  it("returns the exact second-precision occupation timestamp without another user read", async () => {
+  it("returns the committed occupation timestamp to the millisecond without another user read", async () => {
     const database = await getTestDatabase();
     const counted = countUserReads(database);
+    const signupAt = new Date("2026-01-02T03:04:05.999Z");
+    setSystemTime(signupAt);
     const result = await callerForDatabase(
       occupationRouter,
       userId,
       counted.client,
     ).selectOccupation({ occupation: "CRAFTING" });
     expect(result.success).toBe(true);
-    expect(result.userPatch?.occupationSignupAt?.getMilliseconds()).toBe(0);
+    expect(result.userPatch?.occupationSignupAt).toEqual(signupAt);
     expect(counted.getReads()).toBe(1);
     const saved = await database.query.userData.findFirst({
       columns: { occupation: true, occupationSignupAt: true },
