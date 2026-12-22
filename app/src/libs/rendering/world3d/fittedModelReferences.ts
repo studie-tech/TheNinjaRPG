@@ -1434,10 +1434,22 @@ const neckDrapes = new Map([
 ]);
 const drapeBase = new Set([...starterLayers, ...footwear]);
 
-// The plate sleeves and greaves share the tunic rig and require matching boots.
-const plateOutfit = new Map([
+const hardHeadLayers = [
   ["body", "body"],
   ["head", "head-hard"],
+] as const;
+const softHeadLayers = [
+  ["body", "body"],
+  ["head", "head-soft"],
+] as const;
+const shadowLayers = [
+  ["body", "shadow-body"],
+  ["head", "shadow-head"],
+] as const;
+
+// The plate sleeves and greaves share the tunic rig and require matching boots.
+const plateOutfit = new Map([
+  ...hardHeadLayers,
   ["hair", "hair-ponytail"],
   ["legs", "pants"],
   ["feet", "boots"],
@@ -1449,8 +1461,7 @@ const plateOutfit = new Map([
 
 // The robe supplies the trousers. The hood supplies the shadowed face and hair cover.
 const windOutfit = new Map([
-  ["body", "body"],
-  ["head", "head-hard"],
+  ...hardHeadLayers,
   ["feet", "boots"],
   ["CHEST", "wind-robe"],
   ["HEAD", "headwear-1937fffde3"],
@@ -1462,8 +1473,7 @@ const windOutfit = new Map([
 
 // The exam tunic carries the wraps that meet the gloves and footwear.
 const examOutfit = new Map([
-  ["body", "body"],
-  ["head", "head-hard"],
+  ...hardHeadLayers,
   ["hair", "hairstyle-8ce97878bc"],
   ["legs", "pants"],
   ["feet", "sandals"],
@@ -1476,8 +1486,7 @@ const examOutfit = new Map([
 
 // The coat, split sash and collar share clearances with the fitted guards.
 const sealwrightOutfit = new Map([
-  ["body", "body"],
-  ["head", "head-hard"],
+  ...hardHeadLayers,
   ["legs", "loose-training-trousers"],
   ["feet", "boots"],
   ["HAND", "gloves"],
@@ -1493,8 +1502,7 @@ const sealwrightOutfit = new Map([
 ]);
 
 const rockveilOutfit = new Map([
-  ["body", "body"],
-  ["head", "head-hard"],
+  ...hardHeadLayers,
   ["hair", "hairstyle-8ce97878bc"],
   ["legs", "trousers-21e129b314"],
   ["feet", "sandals"],
@@ -1530,8 +1538,7 @@ const spiralAdeptOutfit = new Map<string, string>([
 ]);
 
 const fieldCoatOutfit = new Map([
-  ["body", "body"],
-  ["head", "head-soft"],
+  ...softHeadLayers,
   ["legs", "loose-field-trousers"],
   ["feet", "boots"],
   ["hair", "hair-bob"],
@@ -1542,8 +1549,7 @@ const fieldCoatOutfit = new Map([
 ]);
 
 const fieldWrapOutfit = new Map([
-  ["body", "body"],
-  ["head", "head-hard"],
+  ...hardHeadLayers,
   ["legs", "loose-field-trousers"],
   ["feet", "boots"],
   ["CHEST", "long-sleeved-field-wrap"],
@@ -1554,8 +1560,7 @@ const fieldWrapOutfit = new Map([
 ]);
 
 const hoodedFieldCoatOutfit = new Map([
-  ["body", "body"],
-  ["head", "head-soft"],
+  ...softHeadLayers,
   ["legs", "pants"],
   ["feet", "boots"],
   ["HEAD", "hood"],
@@ -1566,8 +1571,7 @@ const hoodedFieldCoatOutfit = new Map([
 ]);
 
 const ghostOutfit = new Map([
-  ["body", "body"],
-  ["head", "head-soft"],
+  ...softHeadLayers,
   ["hair", "hair-parted"],
   ["legs", "pants"],
   ["feet", "boots"],
@@ -1577,8 +1581,7 @@ const ghostOutfit = new Map([
 ]);
 
 const unmaskedCourtOutfit = new Map([
-  ["body", "body"],
-  ["head", "head-soft"],
+  ...softHeadLayers,
   ["hair", "hair-wavy"],
   ["legs", "pants"],
   ["feet", "boots"],
@@ -1588,8 +1591,7 @@ const unmaskedCourtOutfit = new Map([
 ]);
 
 const maskedCourtOutfit = new Map([
-  ["body", "body"],
-  ["head", "head-soft"],
+  ...softHeadLayers,
   ["hair", "hair-parted"],
   ["legs", "pants"],
   ["feet", "boots"],
@@ -1600,8 +1602,7 @@ const maskedCourtOutfit = new Map([
 ]);
 
 const houndmasterOutfit = new Map([
-  ["body", "body"],
-  ["head", "head-hard"],
+  ...hardHeadLayers,
   ["hair", "hair-short"],
   ["beard", "beard-stubble"],
   ["legs", "pants"],
@@ -1614,8 +1615,7 @@ const houndmasterOutfit = new Map([
 ]);
 
 const salvagerOutfit = new Map([
-  ["body", "body"],
-  ["head", "head-soft"],
+  ...softHeadLayers,
   ["hair", "hair-low-knot"],
   ["legs", "loose-field-trousers"],
   ["feet", "boots"],
@@ -1625,8 +1625,7 @@ const salvagerOutfit = new Map([
 ]);
 
 const doormanOutfit = new Map([
-  ["body", "body"],
-  ["head", "head-soft"],
+  ...softHeadLayers,
   ["hair", "hair-short"],
   ["legs", "pants"],
   ["feet", "boots"],
@@ -1637,8 +1636,7 @@ const doormanOutfit = new Map([
 ]);
 
 const cloakedPlateLayers = new Map([
-  ["body", "body"],
-  ["head", "head-hard"],
+  ...hardHeadLayers,
   ["legs", "loose-training-trousers"],
   ["feet", "footarmour"],
   ["HAND", "gloves"],
@@ -1658,8 +1656,7 @@ const foundryOutfit = new Map([
 ]);
 
 const shadowWatchLayers = new Map([
-  ["body", "shadow-body"],
-  ["head", "shadow-head"],
+  ...shadowLayers,
   ["legs", "loose-training-trousers"],
   ["feet", "boots"],
   ["HAND", "gloves"],
@@ -1680,8 +1677,7 @@ const bellWatcherOutfit = new Map([
 ]);
 
 const stormEnforcerOutfit = new Map([
-  ["body", "body"],
-  ["head", "head-hard"],
+  ...hardHeadLayers,
   ["legs", "loose-field-trousers"],
   ["feet", "boots"],
   ["CHEST", "long-sleeved-field-coat"],
@@ -1693,8 +1689,7 @@ const stormEnforcerOutfit = new Map([
 ]);
 
 const subakuGruntOutfit = new Map([
-  ["body", "body"],
-  ["head", "head-hard"],
+  ...hardHeadLayers,
   ["hair", "hair-flowing"],
   ["legs", "pants"],
   ["feet", "boots"],
@@ -1707,8 +1702,7 @@ const subakuGruntOutfit = new Map([
 ]);
 
 const goroOutfit = new Map([
-  ["body", "body"],
-  ["head", "head-hard"],
+  ...hardHeadLayers,
   ["legs", "loose-field-trousers"],
   ["feet", "boots"],
   ["CHEST", "long-sleeved-field-coat"],
@@ -1719,8 +1713,7 @@ const goroOutfit = new Map([
 ]);
 
 const pleiadesOutfit = new Map([
-  ["body", "body"],
-  ["head", "head-soft"],
+  ...softHeadLayers,
   ["legs", "loose-training-trousers"],
   ["feet", "boots"],
   ["hair", "hair-wavy"],
@@ -1730,8 +1723,7 @@ const pleiadesOutfit = new Map([
 ]);
 
 const snowOutfit = new Map([
-  ["body", "body"],
-  ["head", "head-soft"],
+  ...softHeadLayers,
   ["hair", "hairstyle-0f0698794a"],
   ["legs", "loose-field-trousers"],
   ["feet", "boots"],
@@ -1740,8 +1732,7 @@ const snowOutfit = new Map([
 ]);
 
 const countessOutfit = new Map([
-  ["body", "body"],
-  ["head", "head-soft"],
+  ...softHeadLayers,
   ["HAIR", "hair-low-knot"],
   ["legs", "loose-training-trousers"],
   ["feet", "boots"],
@@ -1753,8 +1744,7 @@ const countessOutfit = new Map([
 ]);
 
 const peachSpiritOutfit = new Map([
-  ["body", "body"],
-  ["head", "head-soft"],
+  ...softHeadLayers,
   ["legs", "pants"],
   ["feet", "tabi"],
   ["CHEST", "open-travel-kimono"],
@@ -1763,8 +1753,7 @@ const peachSpiritOutfit = new Map([
 ]);
 
 const sunPraiserOutfit = new Map([
-  ["body", "body"],
-  ["head", "head-soft"],
+  ...softHeadLayers,
   ["legs", "field-wrap-trousers"],
   ["feet", "open-toe-training-sandals"],
   ["CHEST", "open-travel-kimono"],
@@ -1775,8 +1764,7 @@ const sunPraiserOutfit = new Map([
 ]);
 
 const daybreakOutfit = new Map([
-  ["body", "body"],
-  ["head", "head-soft"],
+  ...softHeadLayers,
   ["legs", "pants"],
   ["feet", "tabi"],
   ["LEGS", "skirt"],
@@ -1846,8 +1834,7 @@ const crystalGuardianOutfit = new Map([
 ]);
 
 const zakkuOutfit = new Map([
-  ["body", "body"],
-  ["head", "head-hard"],
+  ...hardHeadLayers,
   ["legs", "loose-training-trousers"],
   ["feet", "footarmour"],
   ["HAND", "gloves"],
@@ -1879,8 +1866,7 @@ const vulcanOutfit = new Map([
 ]);
 
 const maskedGuardLayers = new Map([
-  ["body", "shadow-body"],
-  ["head", "shadow-head"],
+  ...shadowLayers,
   ["legs", "panelled-field-trousers"],
   ["feet", "shoes-253094259c"],
   ["CHEST", "lapped-guard-cuirass"],
@@ -1905,8 +1891,7 @@ const subakuLordOutfit = new Map([
 const skyAbbotOutfit = new Map([...subakuLordOutfit, ["HEAD", "crown"]]);
 
 const gatemasterOutfit = new Map([
-  ["body", "shadow-body"],
-  ["head", "shadow-head"],
+  ...shadowLayers,
   ["hair", "hair-ponytail"],
   ["legs", "panelled-field-trousers"],
   ["feet", "shoes-253094259c"],
@@ -1921,8 +1906,7 @@ const gatemasterOutfit = new Map([
 ]);
 
 const skyglassOutfit = new Map([
-  ["body", "shadow-body"],
-  ["head", "shadow-head"],
+  ...shadowLayers,
   ["legs", "pants"],
   ["feet", "shoes-253094259c"],
   ["BACK", "long-field-scarf"],
@@ -1949,8 +1933,7 @@ const zombieVillagerOutfit = new Map([
 ]);
 
 const shipwrightOutfit = new Map([
-  ["body", "body"],
-  ["head", "head-hard"],
+  ...hardHeadLayers,
   ["hair", "hair-short"],
   ["beard", "beard-full"],
   ["legs", "panelled-field-trousers"],
@@ -1974,8 +1957,7 @@ const linenOutfit = new Map([
 ]);
 
 const threadDollOutfit = new Map([
-  ["body", "body"],
-  ["head", "head-soft"],
+  ...softHeadLayers,
   ["legs", "pants"],
   ["CHEST", "open-travel-kimono"],
   ["HEAD", "thread-doll-mask"],
@@ -1983,8 +1965,7 @@ const threadDollOutfit = new Map([
 ]);
 
 const jesterOutfit = new Map([
-  ["body", "body"],
-  ["head", "head-soft"],
+  ...softHeadLayers,
   ["hair", "hair-messy"],
   ["legs", "loose-field-trousers"],
   ["feet", "boots"],
@@ -1996,8 +1977,7 @@ const jesterOutfit = new Map([
 ]);
 
 const lostShinobiOutfit = new Map([
-  ["body", "body"],
-  ["head", "head-soft"],
+  ...softHeadLayers,
   ["hair", "hair-messy"],
   ["legs", "loose-training-trousers"],
   ["feet", "open-toe-training-sandals"],
@@ -2008,8 +1988,7 @@ const lostShinobiOutfit = new Map([
 ]);
 
 const tiedHeadbandOutfit = new Map([
-  ["body", "body"],
-  ["head", "head-hard"],
+  ...hardHeadLayers,
   ["legs", "loose-training-trousers"],
   ["feet", "boots"],
   ["hair", "hair-windswept"],
@@ -2020,8 +1999,7 @@ const tiedHeadbandOutfit = new Map([
 ]);
 
 const echoesOutfit = new Map([
-  ["body", "body"],
-  ["head", "head-soft"],
+  ...softHeadLayers,
   ["hair", "hair-flowing"],
   ["legs", "pants"],
   ["feet", "boots"],
@@ -2030,8 +2008,7 @@ const echoesOutfit = new Map([
 ]);
 
 const glasswrightOutfit = new Map([
-  ["body", "body"],
-  ["head", "head-soft"],
+  ...softHeadLayers,
   ["hair", "hair-flowing"],
   ["legs", "pants"],
   ["feet", "boots"],
@@ -2050,8 +2027,7 @@ const sealbearerOutfit = new Map([
 ]);
 
 const keeperOutfit = new Map([
-  ["body", "body"],
-  ["head", "head-hard"],
+  ...hardHeadLayers,
   ["hair", "hair-short"],
   ["legs", "loose-field-trousers"],
   ["feet", "boots"],
@@ -2068,8 +2044,7 @@ const keeperOutfit = new Map([
 ]);
 
 const yokuboshiOutfit = new Map([
-  ["body", "body"],
-  ["head", "head-soft"],
+  ...softHeadLayers,
   ["hair", "hair-wavy"],
   ["legs", "loose-training-trousers"],
   ["feet", "boots"],
@@ -2083,8 +2058,7 @@ const yokuboshiOutfit = new Map([
 ]);
 
 const radiantOutfit = new Map([
-  ["body", "body"],
-  ["head", "head-soft"],
+  ...softHeadLayers,
   ["hair", "hair-wavy"],
   ["legs", "loose-training-trousers"],
   ["feet", "boots"],
@@ -2094,8 +2068,7 @@ const radiantOutfit = new Map([
 ]);
 
 const clockworkOutfit = new Map([
-  ["body", "body"],
-  ["head", "head-hard"],
+  ...hardHeadLayers,
   ["legs", "panelled-field-trousers"],
   ["feet", "open-toe-training-sandals"],
   ["HAND", "gloves"],
@@ -2133,8 +2106,7 @@ const chuninOutlawOutfit = new Map([
 ]);
 
 const mizuOutfit = new Map([
-  ["body", "body"],
-  ["head", "head-soft"],
+  ...softHeadLayers,
   ["hair", "hair-windswept"],
   ["legs", "pants"],
   ["feet", "open-toe-training-sandals"],
@@ -2143,8 +2115,7 @@ const mizuOutfit = new Map([
 ]);
 
 const academyInstructorOutfit = new Map([
-  ["body", "body"],
-  ["head", "head-soft"],
+  ...softHeadLayers,
   ["hair", "hair-long"],
   ["legs", "panelled-field-trousers"],
   ["feet", "boots"],
@@ -2156,8 +2127,7 @@ const academyInstructorOutfit = new Map([
 ]);
 
 const ravenaOutfit = new Map([
-  ["body", "body"],
-  ["head", "head-soft"],
+  ...softHeadLayers,
   ["hair", "hairstyle-0f0698794a"],
   ["legs", "panelled-field-trousers"],
   ["feet", "boots"],
@@ -2171,8 +2141,7 @@ const ravenaOutfit = new Map([
 ]);
 
 const kazeOutfit = new Map([
-  ["body", "body"],
-  ["head", "head-soft"],
+  ...softHeadLayers,
   ["hair", "hairstyle-0f0698794a"],
   ["legs", "loose-training-trousers"],
   ["feet", "boots"],
@@ -2183,8 +2152,7 @@ const kazeOutfit = new Map([
 ]);
 
 const marauderOutfit = new Map([
-  ["body", "body"],
-  ["head", "head-hard"],
+  ...hardHeadLayers,
   ["hair", "hair-low-spikes"],
   ["legs", "panelled-field-trousers"],
   ["feet", "shoes-9c8907d1e0"],
@@ -2196,8 +2164,7 @@ const marauderOutfit = new Map([
 ]);
 
 const tenshiroOutfit = new Map([
-  ["body", "body"],
-  ["head", "head-hard"],
+  ...hardHeadLayers,
   ["hair", "hairstyle-484f0b39fa"],
   ["legs", "pants"],
   ["feet", "boots"],
@@ -2211,8 +2178,7 @@ const tenshiroOutfit = new Map([
 ]);
 
 const dojigiriOutfit = new Map([
-  ["body", "body"],
-  ["head", "head-hard"],
+  ...hardHeadLayers,
   ["legs", "pants"],
   ["feet", "boots"],
   ["CHEST", "tunic-499b33e637"],
@@ -2226,8 +2192,7 @@ const dojigiriOutfit = new Map([
 ]);
 
 const flintOutfit = new Map([
-  ["body", "body"],
-  ["head", "head-soft"],
+  ...softHeadLayers,
   ["hair", "hair-messy"],
   ["legs", "loose-training-trousers"],
   ["feet", "boots"],
@@ -2240,8 +2205,7 @@ const flintOutfit = new Map([
 ]);
 
 const crownEchoOutfit = new Map([
-  ["body", "shadow-body"],
-  ["head", "shadow-head"],
+  ...shadowLayers,
   ["legs", "panelled-field-trousers"],
   ["feet", "shoes-9c8907d1e0"],
   ["CHEST", "sleeved-segmented-cuirass"],
@@ -2257,8 +2221,7 @@ const crownEchoOutfit = new Map([
 ]);
 
 const tempestMonkOutfit = new Map([
-  ["body", "body"],
-  ["head", "head-hard"],
+  ...hardHeadLayers,
   ["legs", "loose-training-trousers"],
   ["feet", "boots"],
   ["CHEST", "ceremonial-wrap"],
@@ -2267,8 +2230,7 @@ const tempestMonkOutfit = new Map([
 ]);
 
 const violentOutlawOutfit = new Map([
-  ["body", "body"],
-  ["head", "head-hard"],
+  ...hardHeadLayers,
   ["HEAD", "hood"],
   ["FACE", "mask"],
   ["CHEST", "tunic-08a834ade5"],
@@ -2280,8 +2242,7 @@ const violentOutlawOutfit = new Map([
 ]);
 
 const specialistOutfit = new Map([
-  ["body", "body"],
-  ["head", "head-soft"],
+  ...softHeadLayers,
   ["hair", "hair-short"],
   ["legs", "pants"],
   ["feet", "boots"],
@@ -2293,8 +2254,7 @@ const specialistOutfit = new Map([
 ]);
 
 const syndicateThiefOutfit = new Map([
-  ["body", "body"],
-  ["head", "head-hard"],
+  ...hardHeadLayers,
   ["hair", "hair-short"],
   ["legs", "pants"],
   ["feet", "boots"],
@@ -2305,8 +2265,7 @@ const syndicateThiefOutfit = new Map([
 ]);
 
 const warriorMonkOutfit = new Map([
-  ["body", "body"],
-  ["head", "head-hard"],
+  ...hardHeadLayers,
   ["legs", "loose-field-trousers"],
   ["feet", "boots"],
   ["CHEST", "single-shoulder-wrap"],
@@ -2314,8 +2273,7 @@ const warriorMonkOutfit = new Map([
 ]);
 
 const armsmasterOutfit = new Map([
-  ["body", "body"],
-  ["head", "head-hard"],
+  ...hardHeadLayers,
   ["legs", "loose-training-trousers"],
   ["feet", "footarmour"],
   ["HAND", "fingerless-gloves"],
@@ -2327,8 +2285,7 @@ const armsmasterOutfit = new Map([
 ]);
 
 const crownGuardLayers = new Map([
-  ["body", "body"],
-  ["head", "head-hard"],
+  ...hardHeadLayers,
   ["legs", "loose-training-trousers"],
   ["feet", "boots"],
   ["HAND", "fingerless-gloves"],
@@ -2348,8 +2305,7 @@ const honorGuardOutfit = new Map([
 ]);
 
 const xerathOutfit = new Map([
-  ["body", "body"],
-  ["head", "head-hard"],
+  ...hardHeadLayers,
   ["legs", "loose-training-trousers"],
   ["feet", "footarmour"],
   ["HAND", "fingerless-gloves"],
@@ -2364,8 +2320,7 @@ const xerathOutfit = new Map([
 ]);
 
 const thornOutfit = new Map([
-  ["body", "body"],
-  ["head", "head-soft"],
+  ...softHeadLayers,
   ["hair", "hair-messy"],
   ["legs", "loose-field-trousers"],
   ["feet", "boots"],
@@ -2377,8 +2332,7 @@ const thornOutfit = new Map([
 ]);
 
 const yamaOutfit = new Map([
-  ["body", "body"],
-  ["head", "head-hard"],
+  ...hardHeadLayers,
   ["hair", "hair-short"],
   ["feet", "boots"],
   ["beard", "tide-beard"],
@@ -2387,8 +2341,7 @@ const yamaOutfit = new Map([
 ]);
 
 const serpentGuardOutfit = new Map([
-  ["body", "body"],
-  ["head", "head-hard"],
+  ...hardHeadLayers,
   ["hair", "hairstyle-8ce97878bc"],
   ["legs", "pants"],
   ["feet", "shoes-f30e45cd9d"],
@@ -2404,8 +2357,7 @@ const serpentGuardOutfit = new Map([
 ]);
 
 const serpentCaptainOutfit = new Map([
-  ["body", "body"],
-  ["head", "head-hard"],
+  ...hardHeadLayers,
   ["hair", "hairstyle-8ce97878bc"],
   ["legs", "pants"],
   ["feet", "shoes-f30e45cd9d"],
@@ -2419,8 +2371,7 @@ const serpentCaptainOutfit = new Map([
 ]);
 
 const vanguardOutfit = new Map([
-  ["body", "body"],
-  ["head", "head-hard"],
+  ...hardHeadLayers,
   ["legs", "loose-training-trousers"],
   ["feet", "footarmour"],
   ["HAND", "fingerless-gloves"],
@@ -2435,8 +2386,7 @@ const vanguardOutfit = new Map([
 ]);
 
 const borealOutfit = new Map([
-  ["body", "body"],
-  ["head", "head-hard"],
+  ...hardHeadLayers,
   ["hair", "hair-messy"],
   ["legs", "pants"],
   ["feet", "boots"],
@@ -2448,8 +2398,7 @@ const borealOutfit = new Map([
 ]);
 
 const maskedCourierOutfit = new Map([
-  ["body", "body"],
-  ["head", "head-hard"],
+  ...hardHeadLayers,
   ["legs", "pants"],
   ["feet", "sandals"],
   ["CHEST", "tunic-26461ceca3"],
@@ -2463,8 +2412,7 @@ const maskedCourierOutfit = new Map([
 ]);
 
 const bilgeCrewOutfit = new Map([
-  ["body", "shadow-body"],
-  ["head", "shadow-head"],
+  ...shadowLayers,
   ["legs", "panelled-field-trousers"],
   ["feet", "shoes-9c8907d1e0"],
   ["CHEST", "sleeved-segmented-cuirass"],
@@ -2482,8 +2430,7 @@ const bilgeCrewOutfit = new Map([
 ]);
 
 const forbiddenSorcererOutfit = new Map([
-  ["body", "body"],
-  ["head", "head-soft"],
+  ...softHeadLayers,
   ["hair", "hair-low-knot"],
   ["legs", "field-wrap-trousers"],
   ["feet", "boots"],
@@ -2496,8 +2443,7 @@ const forbiddenSorcererOutfit = new Map([
 ]);
 
 const wanderingSamuraiOutfit = new Map([
-  ["body", "body"],
-  ["head", "head-hard"],
+  ...hardHeadLayers,
   ["HEAD", "conical-travel-hat"],
   ["CHEST", "tunic-43ca6c36b9"],
   ["legs", "loose-training-trousers"],
@@ -2508,8 +2454,7 @@ const wanderingSamuraiOutfit = new Map([
 ]);
 
 const sternCaptainOutfit = new Map([
-  ["body", "body"],
-  ["head", "head-soft"],
+  ...softHeadLayers,
   ["hair", "hair-ponytail"],
   ["legs", "field-wrap-trousers"],
   ["feet", "boots"],
@@ -2523,8 +2468,7 @@ const sternCaptainOutfit = new Map([
 ]);
 
 const frostyPraiserOutfit = new Map([
-  ["body", "body"],
-  ["head", "head-hard"],
+  ...hardHeadLayers,
   ["legs", "loose-training-trousers"],
   ["feet", "boots"],
   ["CHEST", "wind-robe"],
@@ -2555,8 +2499,7 @@ const crownedCaptainOutfit = new Map([
 ]);
 
 const daigoOutfit = new Map([
-  ["body", "body"],
-  ["head", "head-soft"],
+  ...softHeadLayers,
   ["hair", "hair-windswept"],
   ["legs", "field-wrap-trousers"],
   ["feet", "boots"],
@@ -2569,8 +2512,7 @@ const daigoOutfit = new Map([
 ]);
 
 const peteOutfit = new Map([
-  ["body", "body"],
-  ["head", "head-soft"],
+  ...softHeadLayers,
   ["hair", "hair-high-spikes"],
   ["legs", "loose-training-trousers"],
   ["feet", "boots"],
@@ -2582,8 +2524,7 @@ const peteOutfit = new Map([
 ]);
 
 const nyraOutfit = new Map([
-  ["body", "body"],
-  ["head", "head-soft"],
+  ...softHeadLayers,
   ["hair", "hairstyle-0f0698794a"],
   ["legs", "loose-training-trousers"],
   ["feet", "boots"],
@@ -2595,8 +2536,7 @@ const nyraOutfit = new Map([
 ]);
 
 const sorinOutfit = new Map([
-  ["body", "body"],
-  ["head", "head-soft"],
+  ...softHeadLayers,
   ["hair", "hair-messy"],
   ["legs", "field-wrap-trousers"],
   ["feet", "boots"],
@@ -2608,8 +2548,7 @@ const sorinOutfit = new Map([
 ]);
 
 const miraOutfit = new Map([
-  ["body", "body"],
-  ["head", "head-soft"],
+  ...softHeadLayers,
   ["hair", "hairstyle-0f0698794a"],
   ["legs", "panelled-field-trousers"],
   ["feet", "boots"],
@@ -2622,8 +2561,7 @@ const miraOutfit = new Map([
 ]);
 
 const anbuOutfit = new Map([
-  ["body", "body"],
-  ["head", "head-soft"],
+  ...softHeadLayers,
   ["hair", "hair-high-spikes"],
   ["legs", "field-wrap-trousers"],
   ["feet", "boots"],
@@ -2636,8 +2574,7 @@ const anbuOutfit = new Map([
 ]);
 
 const unmarkedBladeOutfit = new Map([
-  ["body", "body"],
-  ["head", "head-hard"],
+  ...hardHeadLayers,
   ["hair", "hair-tied"],
   ["legs", "field-wrap-trousers"],
   ["feet", "open-toe-training-sandals"],
@@ -2647,8 +2584,7 @@ const unmarkedBladeOutfit = new Map([
 ]);
 
 const veyraOutfit = new Map([
-  ["body", "body"],
-  ["head", "head-soft"],
+  ...softHeadLayers,
   ["hair", "hairstyle-17b4801af2"],
   ["legs", "loose-field-trousers"],
   ["feet", "boots"],
@@ -2660,8 +2596,7 @@ const veyraOutfit = new Map([
 ]);
 
 const unmarkedShadowOutfit = new Map([
-  ["body", "body"],
-  ["head", "head-hard"],
+  ...hardHeadLayers,
   ["hair", "hair-low-spikes"],
   ["legs", "field-wrap-trousers"],
   ["feet", "open-toe-training-sandals"],
@@ -2674,8 +2609,7 @@ const unmarkedShadowOutfit = new Map([
 ]);
 
 const ninjutsuSpecialistOutfit = new Map([
-  ["body", "body"],
-  ["head", "head-soft"],
+  ...softHeadLayers,
   ["hair", "hairstyle-0f0698794a"],
   ["legs", "loose-training-trousers"],
   ["feet", "open-toe-training-sandals"],
@@ -2687,8 +2621,7 @@ const ninjutsuSpecialistOutfit = new Map([
 ]);
 
 const mermaidJadeOutfit = new Map([
-  ["body", "body"],
-  ["head", "head-soft"],
+  ...softHeadLayers,
   ["hair", "hairstyle-0f0698794a"],
   ["legs", "loose-training-trousers"],
   ["feet", "boots"],
@@ -2701,8 +2634,7 @@ const mermaidJadeOutfit = new Map([
 ]);
 
 const waterGruntOutfit = new Map([
-  ["body", "body"],
-  ["head", "head-hard"],
+  ...hardHeadLayers,
   ["legs", "pants"],
   ["feet", "boots"],
   ["CHEST", "water-wrap-tunic"],
@@ -2713,8 +2645,7 @@ const waterGruntOutfit = new Map([
 ]);
 
 const winterCrowOutfit = new Map([
-  ["body", "body"],
-  ["head", "head-hard"],
+  ...hardHeadLayers,
   ["legs", "loose-training-trousers"],
   ["feet", "boots"],
   ["CHEST", "close-segmented-armour"],
@@ -2728,8 +2659,7 @@ const winterCrowOutfit = new Map([
 ]);
 
 const anbuCoordinatorOutfit = new Map([
-  ["body", "body"],
-  ["head", "head-soft"],
+  ...softHeadLayers,
   ["hair", "hair-long"],
   ["legs", "field-wrap-trousers"],
   ["feet", "boots"],
@@ -2742,8 +2672,7 @@ const anbuCoordinatorOutfit = new Map([
 ]);
 
 const crownTagwrightOutfit = new Map([
-  ["body", "body"],
-  ["head", "head-hard"],
+  ...hardHeadLayers,
   ["legs", "loose-training-trousers"],
   ["feet", "boots"],
   ["CHEST", "ragged-wrap-tunic"],
@@ -2756,8 +2685,7 @@ const crownTagwrightOutfit = new Map([
 ]);
 
 const moonShrineGuardianOutfit = new Map([
-  ["body", "body"],
-  ["head", "head-soft"],
+  ...softHeadLayers,
   ["hair", "hairstyle-0f0698794a"],
   ["legs", "loose-training-trousers"],
   ["feet", "boots"],
@@ -2767,8 +2695,7 @@ const moonShrineGuardianOutfit = new Map([
 ]);
 
 const sparrowAgentOutfit = new Map([
-  ["body", "body"],
-  ["head", "head-hard"],
+  ...hardHeadLayers,
   ["legs", "loose-training-trousers"],
   ["feet", "boots"],
   ["HAND", "fingerless-gloves"],
@@ -2792,8 +2719,7 @@ const vaultshadeGuardOutfit = new Map([
 ]);
 
 const shroudedTravellerOutfit = new Map([
-  ["body", "body"],
-  ["head", "head-hard"],
+  ...hardHeadLayers,
   ["legs", "loose-training-trousers"],
   ["feet", "footarmour"],
   ["HAND", "gloves"],
@@ -2808,8 +2734,7 @@ const shroudedTravellerOutfit = new Map([
 ]);
 
 const samuraiGuardOutfit = new Map([
-  ["body", "body"],
-  ["head", "head-hard"],
+  ...hardHeadLayers,
   ["legs", "loose-training-trousers"],
   ["feet", "footarmour"],
   ["HAND", "fingerless-gloves"],
@@ -2822,8 +2747,7 @@ const samuraiGuardOutfit = new Map([
 ]);
 
 const warCommanderOutfit = new Map([
-  ["body", "body"],
-  ["head", "head-soft"],
+  ...softHeadLayers,
   ["hair", "hair-low-knot"],
   ["legs", "field-wrap-trousers"],
   ["feet", "boots"],
@@ -2837,8 +2761,7 @@ const warCommanderOutfit = new Map([
 ]);
 
 const kaizenArakuroOutfit = new Map([
-  ["body", "body"],
-  ["head", "head-soft"],
+  ...softHeadLayers,
   ["hair", "hair-windswept"],
   ["legs", "field-wrap-trousers"],
   ["feet", "boots"],
@@ -2851,8 +2774,7 @@ const kaizenArakuroOutfit = new Map([
 ]);
 
 const motZoellaOutfit = new Map([
-  ["body", "body"],
-  ["head", "head-soft"],
+  ...softHeadLayers,
   ["hair", "hair-topknot"],
   ["legs", "loose-training-trousers"],
   ["feet", "boots"],
@@ -2865,8 +2787,7 @@ const motZoellaOutfit = new Map([
 ]);
 
 const waywardBladeOutfit = new Map([
-  ["body", "body"],
-  ["head", "head-soft"],
+  ...softHeadLayers,
   ["hair", "hair-topknot"],
   ["legs", "loose-training-trousers"],
   ["feet", "boots"],
@@ -2880,8 +2801,7 @@ const waywardBladeOutfit = new Map([
 ]);
 
 const maskedChuninOutfit = new Map([
-  ["body", "body"],
-  ["head", "head-hard"],
+  ...hardHeadLayers,
   ["hair", "hairstyle-8ce97878bc"],
   ["legs", "pants"],
   ["feet", "boots"],
@@ -2896,8 +2816,7 @@ const maskedChuninOutfit = new Map([
 ]);
 
 const facelessLayers = new Map([
-  ["body", "body"],
-  ["head", "head-hard"],
+  ...hardHeadLayers,
   ["hair", "hair-low-spikes"],
   ["legs", "training-wrap-trousers"],
   ["CHEST", "segmented-field-vest"],
@@ -2925,8 +2844,7 @@ const facelessShadowOutfit = new Map([
 ]);
 
 const fireGruntOutfit = new Map([
-  ["body", "body"],
-  ["head", "head-hard"],
+  ...hardHeadLayers,
   ["feet", "boots"],
   ["LEGS", "pants"],
   ["CHEST", "tunic-26461ceca3"],
@@ -2940,8 +2858,7 @@ const fireGruntOutfit = new Map([
 ]);
 
 const furukiSpiritOutfit = new Map([
-  ["body", "shadow-body"],
-  ["head", "shadow-head"],
+  ...shadowLayers,
   ["legs", "pants"],
   ["feet", "boots"],
   ["CHEST", "robe"],
@@ -2954,8 +2871,7 @@ const furukiSpiritOutfit = new Map([
 const facelessStrayOutfit = new Map([...facelessLayers, ["HAND_1", "leaf-spear"]]);
 
 const thornBountyHunterOutfit = new Map([
-  ["body", "body"],
-  ["head", "head-hard"],
+  ...hardHeadLayers,
   ["legs", "loose-training-trousers"],
   ["feet", "boots"],
   ["HAND", "fingerless-gloves"],
@@ -2971,8 +2887,7 @@ const thornBountyHunterOutfit = new Map([
 ]);
 
 const briggTuskOutfit = new Map([
-  ["body", "body"],
-  ["head", "head-hard"],
+  ...hardHeadLayers,
   ["hair", "hair-short"],
   ["CHEST", "tunic-08a834ade5"],
   ["legs", "loose-training-trousers"],
@@ -2986,8 +2901,7 @@ const briggTuskOutfit = new Map([
 ]);
 
 const yaraReedOutfit = new Map([
-  ["body", "body"],
-  ["head", "head-soft"],
+  ...softHeadLayers,
   ["legs", "loose-field-trousers"],
   ["feet", "boots"],
   ["CHEST", "long-sleeved-field-coat"],
@@ -2996,8 +2910,7 @@ const yaraReedOutfit = new Map([
 ]);
 
 const sunaSeireiOutfit = new Map([
-  ["body", "shadow-body"],
-  ["head", "shadow-head"],
+  ...shadowLayers,
   ["hair", "hair-flowing"],
   ["legs", "pants"],
   ["feet", "footarmour"],
@@ -3014,8 +2927,7 @@ const sunaSeireiOutfit = new Map([
 ]);
 
 const tideboundTravelLayers = new Map([
-  ["body", "body"],
-  ["head", "head-hard"],
+  ...hardHeadLayers,
   ["legs", "pants"],
   ["feet", "boots"],
   ["CHEST", "tidebound-travel-coat"],
@@ -3039,8 +2951,7 @@ const oathkeeperOutfit = new Map([
 ]);
 
 const foundryWardenOutfit = new Map([
-  ["body", "body"],
-  ["head", "head-hard"],
+  ...hardHeadLayers,
   ["hair", "hair-short"],
   ["legs", "pants"],
   ["feet", "boots"],
@@ -3065,8 +2976,7 @@ const crownLancerOutfit = new Map([
 ]);
 
 const thornAmbushCaptainOutfit = new Map([
-  ["body", "body"],
-  ["head", "head-soft"],
+  ...softHeadLayers,
   ["hair", "hair-topknot"],
   ["legs", "field-wrap-trousers"],
   ["feet", "boots"],
@@ -3078,8 +2988,7 @@ const thornAmbushCaptainOutfit = new Map([
 ]);
 
 const unmarkedStrayOutfit = new Map([
-  ["body", "body"],
-  ["head", "head-hard"],
+  ...hardHeadLayers,
   ["legs", "trousers-bb15e97355"],
   ["feet", "open-toe-training-sandals"],
   ["hair", "hair-messy"],
@@ -3092,8 +3001,7 @@ const unmarkedStrayOutfit = new Map([
 ]);
 
 const subakuDemonPriestOutfit = new Map([
-  ["body", "body"],
-  ["head", "head-hard"],
+  ...hardHeadLayers,
   ["hair", "hair-flowing"],
   ["legs", "pants"],
   ["feet", "boots"],
@@ -3107,8 +3015,7 @@ const subakuDemonPriestOutfit = new Map([
 ]);
 
 const cellarWardenOutfit = new Map([
-  ["body", "shadow-body"],
-  ["head", "shadow-head"],
+  ...shadowLayers,
   ["legs", "panelled-field-trousers"],
   ["feet", "boots"],
   ["HAND", "gloves"],
@@ -3641,8 +3548,7 @@ const layeredPlateOutfit = (head: "head-hard" | "head-soft") =>
   ]);
 
 const towerArcher = new Map([
-  ["body", "body"],
-  ["head", "head-soft"],
+  ...softHeadLayers,
   ["CHEST", "leather"],
   ["legs", "pants"],
   ["feet", "boots"],
@@ -3650,8 +3556,7 @@ const towerArcher = new Map([
   ["HAND", "bow"],
 ]);
 const towerMystic = new Map([
-  ["body", "body"],
-  ["head", "head-soft"],
+  ...softHeadLayers,
   ["CHEST", "robe"],
   ["legs", "pants"],
   ["feet", "sandals"],
@@ -3660,8 +3565,7 @@ const towerMystic = new Map([
   ["HAND", "staff"],
 ]);
 const akasumiGrunt = new Map([
-  ["body", "body"],
-  ["head", "head-hard"],
+  ...hardHeadLayers,
   ["CHEST", "robe"],
   ["legs", "pants"],
   ["feet", "sandals"],
@@ -3669,8 +3573,7 @@ const akasumiGrunt = new Map([
   ["HAND", "dagger"],
 ]);
 const akasumiCaptain = new Map([
-  ["body", "body"],
-  ["head", "head-soft"],
+  ...softHeadLayers,
   ["CHEST", "robe"],
   ["legs", "pants"],
   ["feet", "sandals"],
@@ -3679,8 +3582,7 @@ const akasumiCaptain = new Map([
   ["HAND", "fan"],
 ]);
 const hyorinScout = new Map([
-  ["body", "body"],
-  ["head", "head-hard"],
+  ...hardHeadLayers,
   ["CHEST", "leather"],
   ["legs", "pants"],
   ["feet", "boots"],
@@ -3689,8 +3591,7 @@ const hyorinScout = new Map([
   ["HAND", "sword"],
 ]);
 const akikazeScout = new Map([
-  ["body", "body"],
-  ["head", "head-hard"],
+  ...hardHeadLayers,
   ["shirt", "shirt"],
   ["legs", "pants"],
   ["feet", "boots"],
@@ -3700,8 +3601,7 @@ const akikazeScout = new Map([
 ]);
 
 const towerScout = new Map([
-  ["body", "body"],
-  ["head", "head-soft"],
+  ...softHeadLayers,
   ["shirt", "shirt-sleeveless"],
   ["legs", "pants"],
   ["feet", "boots"],
@@ -3710,8 +3610,7 @@ const towerScout = new Map([
   ["HAND", "dagger"],
 ]);
 const horizonCaptain = new Map([
-  ["body", "body"],
-  ["head", "head-hard"],
+  ...hardHeadLayers,
   ["CHEST", "leather"],
   ["legs", "pants"],
   ["feet", "boots"],
@@ -3721,8 +3620,7 @@ const horizonCaptain = new Map([
   ["HAND", "saber"],
 ]);
 const akikazeCrossbow = new Map([
-  ["body", "body"],
-  ["head", "head-soft"],
+  ...softHeadLayers,
   ["CHEST", "leather"],
   ["legs", "pants"],
   ["feet", "boots"],
@@ -3731,8 +3629,7 @@ const akikazeCrossbow = new Map([
   ["HAND", "crossbow"],
 ]);
 const hyorinCrossbow = new Map([
-  ["body", "body"],
-  ["head", "head-soft"],
+  ...softHeadLayers,
   ["shirt", "shirt"],
   ["legs", "pants"],
   ["feet", "boots"],
@@ -3741,8 +3638,7 @@ const hyorinCrossbow = new Map([
   ["HAND", "crossbow"],
 ]);
 const horizonRunner = new Map([
-  ["body", "body"],
-  ["head", "head-hard"],
+  ...hardHeadLayers,
   ["shirt", "shirt"],
   ["legs", "pants"],
   ["feet", "boots"],
@@ -3751,8 +3647,7 @@ const horizonRunner = new Map([
   ["HAND", "club"],
 ]);
 const horizonLookout = new Map([
-  ["body", "body"],
-  ["head", "head-hard"],
+  ...hardHeadLayers,
   ["shirt", "shirt-sleeveless"],
   ["legs", "pants"],
   ["feet", "sandals"],
@@ -3760,8 +3655,7 @@ const horizonLookout = new Map([
   ["HAND", "axe"],
 ]);
 const meiGuard = new Map([
-  ["body", "body"],
-  ["head", "head-hard"],
+  ...hardHeadLayers,
   ["CHEST", "wind-robe"],
   ["feet", "sandals"],
   ["HEAD", "kerchief"],
@@ -3769,8 +3663,7 @@ const meiGuard = new Map([
   ["HAND", "scimitar"],
 ]);
 const meiCaptain = new Map([
-  ["body", "body"],
-  ["head", "head-soft"],
+  ...softHeadLayers,
   ["CHEST", "wind-robe"],
   ["WAIST", "sash"],
   ["feet", "sandals"],
@@ -3779,8 +3672,7 @@ const meiCaptain = new Map([
   ["HAND", "rapier"],
 ]);
 const akasumiRunner = new Map([
-  ["body", "body"],
-  ["head", "head-hard"],
+  ...hardHeadLayers,
   ["shirt", "shirt"],
   ["legs", "pants"],
   ["feet", "boots"],
@@ -3790,8 +3682,7 @@ const akasumiRunner = new Map([
 ]);
 
 const towerKnight = new Map([
-  ["body", "body"],
-  ["head", "head-hard"],
+  ...hardHeadLayers,
   ["CHEST", "chainmail"],
   ["legs", "pants"],
   ["ARMS", "armarmour"],
@@ -3802,8 +3693,7 @@ const towerKnight = new Map([
   ["OFFHAND", "shield"],
 ]);
 const towerWarlord = new Map([
-  ["body", "body"],
-  ["head", "head-hard"],
+  ...hardHeadLayers,
   ["CHEST", "chainmail"],
   ["legs", "pants"],
   ["SHINS", "legarmour"],
@@ -3813,8 +3703,7 @@ const towerWarlord = new Map([
   ["HAND", "axe"],
 ]);
 const akikazeGuard = new Map([
-  ["body", "body"],
-  ["head", "head-hard"],
+  ...hardHeadLayers,
   ["CHEST", "leather"],
   ["legs", "pants"],
   ["feet", "boots"],
@@ -3822,8 +3711,7 @@ const akikazeGuard = new Map([
   ["HAND", "spear"],
 ]);
 const akikazeCaptain = new Map([
-  ["body", "body"],
-  ["head", "head-hard"],
+  ...hardHeadLayers,
   ["CHEST", "chainmail"],
   ["legs", "pants"],
   ["SHINS", "legarmour"],
@@ -3834,8 +3722,7 @@ const akikazeCaptain = new Map([
 ]);
 
 const horizonScout = new Map([
-  ["body", "body"],
-  ["head", "head-soft"],
+  ...softHeadLayers,
   ["shirt", "shirt"],
   ["legs", "pants"],
   ["feet", "sandals"],
@@ -3844,8 +3731,7 @@ const horizonScout = new Map([
   ["HAND", "dagger"],
 ]);
 const hyorinCaptain = new Map([
-  ["body", "body"],
-  ["head", "head-soft"],
+  ...softHeadLayers,
   ["CHEST", "plate"],
   ["legs", "pants"],
   ["SHINS", "legarmour"],
@@ -3856,8 +3742,7 @@ const hyorinCaptain = new Map([
 ]);
 
 const hyorinGuard = new Map([
-  ["body", "body"],
-  ["head", "head-hard"],
+  ...hardHeadLayers,
   ["shirt", "shirt"],
   ["BACK", "cloak"],
   ["legs", "pants"],
@@ -3867,8 +3752,7 @@ const hyorinGuard = new Map([
 ]);
 
 const acolyteOutfit = new Map([
-  ["body", "body"],
-  ["head", "head-soft"],
+  ...softHeadLayers,
   ["hair", "hair-topknot"],
   ["legs", "loose-training-trousers"],
   ["feet", "open-toe-training-sandals"],
@@ -3879,8 +3763,7 @@ const acolyteOutfit = new Map([
 ]);
 
 const subakuCourtLayers = new Map([
-  ["body", "body"],
-  ["head", "head-hard"],
+  ...hardHeadLayers,
   ["legs", "loose-training-trousers"],
   ["feet", "footarmour"],
   ["HAND", "gloves"],
@@ -3895,8 +3778,7 @@ const subakuCourtLayers = new Map([
 ]);
 const subakuPrinceOutfit = new Map([...subakuCourtLayers, ["HAND_1", "katana"]]);
 const subakuPrincessOutfit = new Map([
-  ["body", "body"],
-  ["head", "head-soft"],
+  ...softHeadLayers,
   ["legs", "loose-training-trousers"],
   ["feet", "footarmour"],
   ["HAND", "gloves"],
@@ -3916,8 +3798,7 @@ const subakuGeneralOutfit = new Map([
 ]);
 
 const bansheeOutfit = new Map([
-  ["body", "body"],
-  ["head", "head-soft"],
+  ...softHeadLayers,
   ["hair", "hairstyle-0f0698794a"],
   ["legs", "loose-training-trousers"],
   ["feet", "boots"],
@@ -3928,8 +3809,7 @@ const bansheeOutfit = new Map([
 ]);
 
 const frostWardenOutfit = new Map([
-  ["body", "body"],
-  ["head", "head-hard"],
+  ...hardHeadLayers,
   ["legs", "pants"],
   ["CHEST", "close-segmented-armour"],
   ["ARMS", "armarmour"],
@@ -4054,8 +3934,7 @@ const completeOutfits = {
     akasumiCaptain,
     meiCaptain,
     new Map([
-      ["body", "body"],
-      ["head", "head-soft"],
+      ...softHeadLayers,
       ["shirt", "shirt"],
       ["legs", "pants"],
       ["feet", "sandals"],
@@ -4063,8 +3942,7 @@ const completeOutfits = {
       ["HAND", "sickle"],
     ]),
     new Map([
-      ["body", "body"],
-      ["head", "head-soft"],
+      ...softHeadLayers,
       ["shirt", "shirt"],
       ["legs", "pants"],
       ["feet", "sandals"],
@@ -4104,8 +3982,7 @@ const completeOutfits = {
   ],
   male: [
     new Map([
-      ["body", "body"],
-      ["head", "head-hard"],
+      ...hardHeadLayers,
       ["legs", "loose-training-trousers"],
       ["feet", "boots"],
       ["HAND", "fingerless-gloves"],
@@ -4118,8 +3995,7 @@ const completeOutfits = {
       ["HAND_1", "sickle"],
     ]),
     new Map([
-      ["body", "body"],
-      ["head", "head-soft"],
+      ...softHeadLayers,
       ["hair", "hair-short"],
       ["legs", "field-wrap-trousers"],
       ["feet", "boots"],
@@ -4132,8 +4008,7 @@ const completeOutfits = {
       ["ITEM_1", "scribe-kit"],
     ]),
     new Map([
-      ["body", "body"],
-      ["head", "head-hard"],
+      ...hardHeadLayers,
       ["legs", "loose-training-trousers"],
       ["feet", "footarmour"],
       ["HAND", "gloves"],
@@ -4147,8 +4022,7 @@ const completeOutfits = {
       ["HAND_1", "bell-hammer"],
     ]),
     new Map([
-      ["body", "body"],
-      ["head", "head-soft"],
+      ...softHeadLayers,
       ["HEAD", "watch-coif"],
       ["legs", "pants"],
       ["feet", "boots"],
@@ -4171,8 +4045,7 @@ const completeOutfits = {
     hyorinScout,
     akikazeScout,
     new Map([
-      ["body", "body"],
-      ["head", "head-hard"],
+      ...hardHeadLayers,
       ["shirt", "shirt"],
       ["legs", "pants"],
       ["feet", "boots"],
@@ -4181,8 +4054,7 @@ const completeOutfits = {
     ]),
     hyorinGuard,
     new Map([
-      ["body", "body"],
-      ["head", "head-hard"],
+      ...hardHeadLayers,
       ["CHEST", "leather"],
       ["legs", "pants"],
       ["feet", "boots"],
