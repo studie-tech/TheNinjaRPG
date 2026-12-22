@@ -898,7 +898,7 @@ export const bindCombatSheath = (
   const unpinOnRelease =
     outfit?.wheelDagger ||
     outfit?.outerAxe ||
-    (!male && (weapon === "paired-katana" || (!right && weapon === "sword")));
+    (!male && (weapon === "paired-katana" || (!right && longBlade)));
   const unpin =
     !male && weapon === "bow"
       ? release - 0.01
