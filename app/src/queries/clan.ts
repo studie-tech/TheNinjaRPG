@@ -1242,7 +1242,8 @@ export const updateClanForRemoveFromClan = (
   updateData: Pick<
     Clan,
     "leaderId" | "coLeader1" | "coLeader2" | "coLeader3" | "elderNomineeId"
-  >,
+  > &
+    Partial<Pick<Clan, CLAN_ASSASSIN_SLOT>>,
   clanData: { id: string },
 ) => client.update(clan).set(updateData).where(eq(clan.id, clanData.id));
 
