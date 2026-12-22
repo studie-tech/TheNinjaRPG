@@ -810,8 +810,15 @@ export const createWorldCombatScene = async (options: CombatSceneOptions) => {
         unsubscribeFrame = undefined;
         return;
       }
-      nextAt = -Infinity;
-      if (!unsubscribeFrame) {
+      // Input and artwork may arrive on every refresh. Wake a slow scene at
+      // gameplay speed while preserving the frame budget during camera movement.
+      if (unsubscribeFrame) {
+        nextAt = Math.min(
+          nextAt,
+          lastAt + renderingFrames.minimumInterval(MAX_FRAME_RATE),
+        );
+      } else {
+        nextAt = -Infinity;
         lastAt = performance.now();
         unsubscribeFrame = renderingFrames.subscribe(tick);
       }
