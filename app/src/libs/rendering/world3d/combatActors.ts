@@ -83,6 +83,7 @@ import {
   liveCreatureBladePlan,
   liveFighterActions,
   liveGripChange,
+  liveGuardGroup,
   liveKickPlan,
   nextLiveFighter,
   type ReplayFighters,
@@ -1389,9 +1390,10 @@ export const createWorldCombatActors = (options: {
     liveSheaths?.right.clear();
     // Spending the last projectile hides it on the existing carrier. Measure
     // the opposing guard against those straps until the outfit changes.
+    const group = liveSheaths ? liveGuardGroup(sources) : sources;
     const guards =
       liveSheaths && continuing
-        ? sources.map((user) => {
+        ? group.map((user) => {
             const fighter = records.get(user.userId);
             const star = fighter?.fitted?.star;
             if (
@@ -1405,7 +1407,7 @@ export const createWorldCombatActors = (options: {
               return user;
             return { ...user, spriteAppearance: star.appearance };
           })
-        : sources;
+        : group;
     const isDrawn = replan ? undefined : heldBlade;
     const liveGuards = liveSheaths && {
       left: supportsLiveGuards(guards, "left", liveSheaths.left, isDrawn),
@@ -1427,8 +1429,15 @@ export const createWorldCombatActors = (options: {
         release(record);
         records.delete(id);
       }
-    // A summon can temporarily rule out a measured exchange. Recheck
-    // both guards after it leaves, never midway through a strike.
+    // A summon may stop participating before it leaves. Recheck the
+    // pair when their exchange resumes, never midway through a strike.
+    if (
+      liveSheaths &&
+      group !== sources &&
+      continuing &&
+      liveGuardGroup(previous.usersState).length > 2
+    )
+      liveSheaths.recheck = true;
     const regroup =
       liveSheaths?.recheck && !sources.some((user) => records.get(user.userId)?.cue);
     if (regroup && liveSheaths) liveSheaths.recheck = false;
@@ -1514,9 +1523,24 @@ export const createWorldCombatActors = (options: {
         record.fitted =
           fittedFighters === "live"
             ? hasLiveGuards
-              ? liveFighterActions(user, sources, fresh ? priorUsers : undefined)
+              ? liveFighterActions(user, group, fresh ? priorUsers : undefined)
               : (liveKickPlan(user, sources) ?? liveCreatureBladePlan(user, sources))
             : fittedFighters?.get(user.userId);
+        // A summon can be cast with a drawn blade. A seek onto that cast
+        // needs the preceding grip, even if the actor can also cast unarmed.
+        if (
+          entering &&
+          fresh &&
+          hasLiveGuards &&
+          group !== sources &&
+          before?.length === 2 &&
+          user.spriteAction?.animation === "spellcast" &&
+          canonicalJson(prior.spriteAppearance) === canonicalJson(user.spriteAppearance)
+        ) {
+          const loaded = liveFighterActions(prior, before);
+          if (loaded?.bladeTargets && loaded.cues.has("spellcast"))
+            record.fitted = loaded;
+        }
         // The last projectile is removed in the recorded throw itself.
         // Match the exact remaining kit before reusing its empty carrier.
         if (
@@ -1579,7 +1603,7 @@ export const createWorldCombatActors = (options: {
             ? liveGripChange(
                 user,
                 active,
-                sources,
+                group,
                 continuing ? previous.usersState : undefined,
                 isDrawn,
               )
@@ -1600,7 +1624,7 @@ export const createWorldCombatActors = (options: {
             ? nextLiveFighter(
                 user,
                 fitted,
-                sources,
+                group,
                 record.lastCue,
                 continuing ? previous.usersState : undefined,
                 isDrawn,
