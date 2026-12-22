@@ -8,7 +8,7 @@ import {
 import reference from "@/drizzle/data/worldEnvironment.json";
 import { createLeaseCache } from "@/libs/rendering/leaseCache";
 import {
-  readBoundedWorldMedia,
+  decompressWorldMedia,
   readWorldMediaResource,
 } from "@/libs/rendering/world3d/mediaResource";
 import { withAbortTimeout } from "@/utils/http";
@@ -20,10 +20,7 @@ const environments = createLeaseCache({
   load: () =>
     withAbortTimeout(async (signal) => {
       const packed = await readWorldMediaResource(reference, signal);
-      const raw = await readBoundedWorldMedia(
-        new Blob([packed]).stream().pipeThrough(new DecompressionStream("gzip")),
-        byteLength,
-      );
+      const raw = await decompressWorldMedia(packed, byteLength);
       signal.throwIfAborted();
       return decodeWorldEnvironment(raw);
     }, 30_000),

@@ -3,7 +3,7 @@ import { MeshoptDecoder } from "three/addons/libs/meshopt_decoder.module.js";
 import { type GLTF, GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
 import { createLeaseCache } from "@/libs/rendering/leaseCache";
 import {
-  readBoundedWorldMedia,
+  decompressWorldMedia,
   readWorldMediaResource,
   type WorldMediaReference,
 } from "@/libs/rendering/world3d/mediaResource";
@@ -112,34 +112,7 @@ export const readModelMedia = async (
   )
     throw new Error("Invalid world model reference");
   const packed = await readWorldMediaResource(reference, signal);
-  let bytes: Uint8Array<ArrayBuffer>;
-  if (typeof DecompressionStream !== "undefined") {
-    bytes = await readBoundedWorldMedia(
-      new Blob([packed]).stream().pipeThrough(new DecompressionStream("gzip")),
-      reference.decodedBytes,
-    );
-  } else {
-    const { Gunzip } = await import("fflate");
-    const chunks: Uint8Array[] = [];
-    let size = 0;
-    const decoder = new Gunzip((chunk) => {
-      size += chunk.length;
-      if (size > reference.decodedBytes)
-        throw new Error("World model exceeds its decoded size");
-      chunks.push(chunk);
-    });
-    for (let offset = 0; offset < packed.length; offset += 256)
-      decoder.push(
-        packed.subarray(offset, offset + 256),
-        offset + 256 >= packed.length,
-      );
-    bytes = new Uint8Array(size);
-    let offset = 0;
-    for (const chunk of chunks) {
-      bytes.set(chunk, offset);
-      offset += chunk.length;
-    }
-  }
+  const bytes = await decompressWorldMedia(packed, reference.decodedBytes);
   signal.throwIfAborted();
   if (bytes.length !== reference.decodedBytes)
     throw new Error("World model decoded size does not match its reference");
