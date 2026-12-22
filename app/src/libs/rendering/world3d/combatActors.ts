@@ -386,7 +386,7 @@ const punchDepth = (
             ? (guard.femaleOffset ?? guard.offset)
             : guard.offset) / 1000,
         approachPower: guard.approachPower,
-        quickReturn: guard.quickReturn,
+        recoveryPower: guard.recoveryPower,
         turn: guard.turnDegrees?.[source.humanBody],
         front: 0,
         contact: 0,
@@ -2193,7 +2193,7 @@ export const createWorldCombatActors = (options: {
                           : pose.recoil,
                       approachPower: pose.approachPower,
                       turn: pose.turn,
-                      recoveryPower: pose.quickReturn ? 2 : undefined,
+                      recoveryPower: pose.recoveryPower,
                     };
                   if (pose?.stance)
                     advanceLimit = Math.min(

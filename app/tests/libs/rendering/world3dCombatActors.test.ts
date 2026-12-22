@@ -3368,6 +3368,18 @@ const jabSteps = [
     -0.075,
     0,
   ],
+  [
+    "male",
+    "https://ui0arpl8sm.ufs.sh/f/ai-sprite-20261018-1WAgDucRwcwGZ_yQ9r0uN-main-d65185a35b24.webp",
+    0.15,
+    0,
+  ],
+  [
+    "female",
+    "https://ui0arpl8sm.ufs.sh/f/ai-sprite-20261018-1WAgDucRwcwGZ_yQ9r0uN-main-d65185a35b24.webp",
+    -0.367,
+    32,
+  ],
 ] as const;
 it.each(jabSteps)("aligns the %s jab", async (body, avatar, lateral, turn) => {
   const spriteAppearance = resolveSpriteAppearance({
