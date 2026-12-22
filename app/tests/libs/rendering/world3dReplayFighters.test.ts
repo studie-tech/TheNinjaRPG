@@ -6104,6 +6104,10 @@ const lowBladeTargets = {
     "https://ui0arpl8sm.ufs.sh/f/ai-sprite-20261018-cR_GDxFwU24HDem77k9NV-main-c14f26860ee8.webp",
   "watatsumi-totem":
     "https://ui0arpl8sm.ufs.sh/f/ai-sprite-20261018-FrcrpaFGmQ1HTrZnAgpxI-main-61c4db5fba5b.webp",
+  "shrine-guardian":
+    "https://ui0arpl8sm.ufs.sh/f/ai-sprite-20261019-v3-MJMzOE67Cx2YP3NX8SAbh-main-62275f8e945c.webp",
+  glasshade:
+    "https://ui0arpl8sm.ufs.sh/f/ai-sprite-20261018-8q6pd_yZyYVcVPHUHVkoF-main-014a341b5ebd.webp",
 };
 
 it.each([
@@ -6136,6 +6140,8 @@ it.each([
   ["male", "sickle", "tsukuyomi-totem", 73],
   ["male", "sickle", "watatsumi-totem", 69],
   ["female", "sickle", "watatsumi-totem", 69],
+  ["male", "sickle", "shrine-guardian", 70],
+  ["female", "sickle", "glasshade", 69],
 ] as const)(
   "lands the %s %s against %s on downward frame %i live and in replay",
   (body, weapon, profile, tick) => {
