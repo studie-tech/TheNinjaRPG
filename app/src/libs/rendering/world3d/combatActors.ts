@@ -2393,6 +2393,7 @@ export const createWorldCombatActors = (options: {
                       direction.y &&
                       (blade === "axe" ||
                         blade === "dagger" ||
+                        (blade === "paired-daggers" && cut.lowGrip) ||
                         blade === "katana" ||
                         blade === "sword" ||
                         blade === "spear") &&
@@ -2404,6 +2405,7 @@ export const createWorldCombatActors = (options: {
                         blade === "axe",
                         scale,
                       );
+                      if (blade === "paired-daggers") record.timing.slope.plant = true;
                     }
                   }
                   break;
@@ -2706,7 +2708,9 @@ export const createWorldCombatActors = (options: {
             share = phase * phase * (3 - 2 * phase);
           art.position.copy(record.approach).multiplyScalar(share);
           if (timing.slope) {
-            strikeFloor = art.position.y;
+            // A backstep stays on the starting tile while the edge follows the rise.
+            strikeFloor =
+              timing.slope.plant && "height" in timing.slope ? 0 : art.position.y;
             aimAcrossStep(art, timing.slope, share);
           }
           // Turn with the step to reach beside a wing or claw. Keep the
