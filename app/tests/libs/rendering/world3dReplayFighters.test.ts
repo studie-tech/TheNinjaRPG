@@ -6154,6 +6154,8 @@ it("draws for a finishing cut and stows for a free-hand block against a low guar
 });
 
 const lowBladeTargets = {
+  jellyfish:
+    "https://ui0arpl8sm.ufs.sh/f/ai-sprite-20261018-1WAgDucRwcwGZ_yQ9r0uN-main-d65185a35b24.webp",
   "ancient-wood-golem":
     "https://ui0arpl8sm.ufs.sh/f/ai-sprite-20261019-v3-N9CRRwZYydlBAxxDlQ4-q-main-f13491a639d9.webp",
   "garden-sentinel":
@@ -6430,6 +6432,7 @@ it.each([
   ["male", "sickle", "spintret", 75],
   ["female", "sickle", "spintret", 74],
   ["female", "sickle", "sabaku-no-yurei", 72],
+  ["female", "sickle", "jellyfish", 70],
   ["male", "whip", "spintret", 68],
   ["female", "whip", "spintret", 68],
 ] as const)(
@@ -6448,6 +6451,8 @@ it.each([
     expect(cut).toMatchObject({ downward: true, frame: tick });
     if (profile === "moonprowler" || profile === "warped-taka")
       expect(cut).toMatchObject({ lowGrip: { reverseOffhand: true } });
+    if (profile === "jellyfish")
+      expect(cut).toMatchObject({ lowGrip: { inward: true } });
     if (profile === "the-silence" || profile === "sayo")
       expect(cut).toMatchObject({ lowGrip: true, lean: 0.1 });
     if (

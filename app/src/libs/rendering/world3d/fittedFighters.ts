@@ -71,7 +71,7 @@ type CreatureCut = GuardSpacing & {
   toeReach?: number;
   // Measured blade tip in metres for backsteps beyond the middle of the arc.
   tip?: { reach: number; height: number };
-  lowGrip?: boolean | { reverseOffhand: boolean };
+  lowGrip?: boolean | { reverseOffhand: boolean } | { inward: boolean };
   frame: number;
 };
 type BladeTarget = "fitted" | number | CreatureCut;
