@@ -1711,7 +1711,7 @@ const doormanOutfit = new Map([
   ["HAND", "gloves"],
 ]);
 
-const foundryOutfit = new Map([
+const cloakedPlateLayers = new Map([
   ["body", "body"],
   ["head", "head-hard"],
   ["legs", "loose-training-trousers"],
@@ -1721,27 +1721,35 @@ const foundryOutfit = new Map([
   ["SHOULDERS", "field-shoulder-guards"],
   ["FOREARMS", "armarmour"],
   ["SHINS", "legarmour"],
+  ["BACK", "ragged-serpent-cloak"],
+]);
+
+const foundryOutfit = new Map([
+  ...cloakedPlateLayers,
   ["hair", "hair-high-spikes"],
   ["FACE", "smooth-face-mask"],
   ["NECK", "long-field-scarf"],
-  ["BACK", "ragged-serpent-cloak"],
   ["SASH", "ragged-guard-sash"],
 ]);
 
-const bellWatcherOutfit = new Map([
+const shadowWatchLayers = new Map([
   ["body", "shadow-body"],
   ["head", "shadow-head"],
   ["legs", "loose-training-trousers"],
   ["feet", "boots"],
   ["HAND", "gloves"],
-  ["HEAD", "conical-travel-hat"],
   ["FACE", "mask"],
   ["CHEST", "sleeved-segmented-cuirass"],
-  ["WAIST", "ragged-guard-sash"],
   ["NECKLACE", "scarf"],
   ["FOREARMS", "wrapped-forearm-plates"],
   ["SHINS", "bound-shin-guards"],
   ["EYES", "glowing-eyes"],
+]);
+
+const bellWatcherOutfit = new Map([
+  ...shadowWatchLayers,
+  ["HEAD", "conical-travel-hat"],
+  ["WAIST", "ragged-guard-sash"],
   ["SCARF", "long-field-scarf"],
   ["SHOULDERS", "left-lapped-pauldron"],
 ]);
@@ -1886,36 +1894,16 @@ const cellarerOutfit = new Map([
 ]);
 
 const crownHeraldOutfit = new Map([
-  ["body", "shadow-body"],
-  ["head", "shadow-head"],
-  ["legs", "loose-training-trousers"],
-  ["feet", "boots"],
-  ["HAND", "gloves"],
+  ...shadowWatchLayers,
   ["HEAD", "hood"],
-  ["FACE", "mask"],
-  ["CHEST", "sleeved-segmented-cuirass"],
   ["SASH", "ragged-guard-sash"],
-  ["NECKLACE", "scarf"],
-  ["FOREARMS", "wrapped-forearm-plates"],
-  ["SHINS", "bound-shin-guards"],
-  ["EYES", "glowing-eyes"],
   ["BACK", "ragged-serpent-cloak"],
 ]);
 
 const lastWatchOutfit = new Map([
-  ["body", "shadow-body"],
-  ["head", "shadow-head"],
-  ["legs", "loose-training-trousers"],
-  ["feet", "boots"],
-  ["HAND", "gloves"],
+  ...shadowWatchLayers,
   ["HEAD", "hood"],
-  ["FACE", "mask"],
-  ["CHEST", "sleeved-segmented-cuirass"],
   ["SASH", "ragged-guard-sash"],
-  ["NECKLACE", "scarf"],
-  ["FOREARMS", "wrapped-forearm-plates"],
-  ["SHINS", "bound-shin-guards"],
-  ["EYES", "glowing-eyes"],
   ["SCARF", "long-field-scarf"],
   ["SHOULDERS", "left-lapped-pauldron"],
 ]);
@@ -2128,19 +2116,9 @@ const glasswrightOutfit = new Map([
 ]);
 
 const sealbearerOutfit = new Map([
-  ["body", "shadow-body"],
-  ["head", "shadow-head"],
-  ["legs", "loose-training-trousers"],
-  ["feet", "boots"],
-  ["HAND", "gloves"],
+  ...shadowWatchLayers,
   ["HEAD", "conical-travel-hat"],
-  ["FACE", "mask"],
-  ["CHEST", "sleeved-segmented-cuirass"],
   ["SASH", "ragged-guard-sash"],
-  ["NECKLACE", "scarf"],
-  ["FOREARMS", "wrapped-forearm-plates"],
-  ["SHINS", "bound-shin-guards"],
-  ["EYES", "glowing-eyes"],
   ["SCARF", "long-field-scarf"],
   ["SHOULDERS", "left-lapped-pauldron"],
   ["HAND_2", "seal-card-fan"],
@@ -2224,15 +2202,7 @@ const academyOutfit = new Map([
 ]);
 
 const chuninOutlawOutfit = new Map([
-  ["body", "body"],
-  ["head", "head-hard"],
-  ["legs", "loose-field-trousers"],
-  ["feet", "boots"],
-  ["CHEST", "long-sleeved-field-wrap"],
-  ["HEAD", "rounded-hood"],
-  ["FACE", "mask"],
-  ["NECK", "neck-wrap"],
-  ["HANDS", "gloves"],
+  ...fieldWrapOutfit,
   ["BACK", "long-field-scarf"],
   ["HAND_1", "sword"],
 ]);
@@ -2431,21 +2401,25 @@ const armsmasterOutfit = new Map([
   ["SASH", "ragged-guard-sash"],
 ]);
 
-const honorGuardOutfit = new Map([
+const crownGuardLayers = new Map([
   ["body", "body"],
   ["head", "head-hard"],
   ["legs", "loose-training-trousers"],
   ["feet", "boots"],
   ["HAND", "fingerless-gloves"],
-  ["HEAD", "conical-travel-hat"],
   ["FACE", "mask"],
   ["CHEST", "tunic-43ca6c36b9"],
-  ["SHOULDERS", "field-shoulder-guards"],
   ["SASH", "ragged-guard-sash"],
   ["NECK", "neck-wrap"],
   ["SCARF", "long-field-scarf"],
   ["FOREARMS", "wrapped-forearm-plates"],
   ["SHINS", "bound-shin-guards"],
+]);
+
+const honorGuardOutfit = new Map([
+  ...crownGuardLayers,
+  ["HEAD", "conical-travel-hat"],
+  ["SHOULDERS", "field-shoulder-guards"],
 ]);
 
 const xerathOutfit = new Map([
@@ -2637,50 +2611,19 @@ const frostyPraiserOutfit = new Map([
   ["HAND_1", "frost-crescent-cleaver"],
 ]);
 
-const paleFangOutfit = new Map([
-  ["body", "body"],
-  ["head", "head-hard"],
-  ["legs", "loose-field-trousers"],
-  ["feet", "boots"],
-  ["CHEST", "long-sleeved-field-wrap"],
-  ["HEAD", "rounded-hood"],
-  ["FACE", "mask"],
-  ["NECK", "neck-wrap"],
-  ["HANDS", "gloves"],
-  ["HAND_1", "katana"],
-]);
+const paleFangOutfit = new Map([...fieldWrapOutfit, ["HAND_1", "katana"]]);
 
 const crownRunnerOutfit = new Map([
-  ["body", "body"],
-  ["head", "head-hard"],
-  ["legs", "loose-training-trousers"],
-  ["feet", "boots"],
-  ["HAND", "fingerless-gloves"],
+  ...crownGuardLayers,
   ["HEAD", "conical-travel-hat"],
-  ["FACE", "mask"],
-  ["CHEST", "tunic-43ca6c36b9"],
-  ["SASH", "ragged-guard-sash"],
-  ["NECK", "neck-wrap"],
-  ["SCARF", "long-field-scarf"],
-  ["FOREARMS", "wrapped-forearm-plates"],
-  ["SHINS", "bound-shin-guards"],
   ["HAND_1", "katana"],
 ]);
 
 const crownedCaptainOutfit = new Map([
-  ["body", "body"],
-  ["head", "head-hard"],
-  ["legs", "loose-training-trousers"],
-  ["feet", "footarmour"],
-  ["HAND", "gloves"],
-  ["CHEST", "plate"],
-  ["SHOULDERS", "field-shoulder-guards"],
-  ["FOREARMS", "armarmour"],
-  ["SHINS", "legarmour"],
+  ...cloakedPlateLayers,
   ["hair", "hair-windswept"],
   ["FACE", "smooth-face-mask"],
   ["NECK", "long-field-scarf"],
-  ["BACK", "ragged-serpent-cloak"],
   ["SASH", "ragged-guard-sash"],
   ["HAND_1", "katana"],
   ["HEAD", "crown"],
@@ -2915,17 +2858,8 @@ const sparrowAgentOutfit = new Map([
 ]);
 
 const vaultshadeGuardOutfit = new Map([
-  ["body", "body"],
-  ["head", "head-hard"],
-  ["legs", "loose-training-trousers"],
-  ["feet", "footarmour"],
-  ["HAND", "gloves"],
-  ["CHEST", "plate"],
-  ["SHOULDERS", "field-shoulder-guards"],
-  ["FOREARMS", "armarmour"],
-  ["SHINS", "legarmour"],
+  ...cloakedPlateLayers,
   ["HEAD", "headwear-6c7ff7217b"],
-  ["BACK", "ragged-serpent-cloak"],
   ["SASH", "ragged-guard-sash"],
   ["HAND_1", "sword"],
   ["HAND_2", "shield"],
@@ -3036,7 +2970,7 @@ const maskedChuninOutfit = new Map([
   ["HAND_1", "dagger"],
 ]);
 
-const facelessBladeOutfit = new Map([
+const facelessLayers = new Map([
   ["body", "body"],
   ["head", "head-hard"],
   ["hair", "hair-low-spikes"],
@@ -3048,23 +2982,17 @@ const facelessBladeOutfit = new Map([
   ["LEGS", "legarmour"],
   ["HANDS", "fingerless-gloves"],
   ["ARMS", "field-armguards"],
+]);
+
+const facelessBladeOutfit = new Map([
+  ...facelessLayers,
   ["BELT", "field-sash-pouch"],
   ["HAND_1", "katana"],
   ["SHOULDER", "field-shoulder-guards"],
 ]);
 
 const facelessShadowOutfit = new Map([
-  ["body", "body"],
-  ["head", "head-hard"],
-  ["hair", "hair-low-spikes"],
-  ["legs", "training-wrap-trousers"],
-  ["CHEST", "segmented-field-vest"],
-  ["HEAD", "rounded-hood"],
-  ["FACE", "smooth-face-mask"],
-  ["feet", "footarmour"],
-  ["LEGS", "legarmour"],
-  ["HANDS", "fingerless-gloves"],
-  ["ARMS", "field-armguards"],
+  ...facelessLayers,
   ["BELT", "field-sash-pouch"],
   ["HAND_1", "dagger"],
   ["HAND_2", "dagger"],
@@ -3098,20 +3026,7 @@ const furukiSpiritOutfit = new Map([
   ["HEAD", "hollow-sun-hood"],
 ]);
 
-const facelessStrayOutfit = new Map([
-  ["body", "body"],
-  ["head", "head-hard"],
-  ["hair", "hair-low-spikes"],
-  ["legs", "training-wrap-trousers"],
-  ["CHEST", "segmented-field-vest"],
-  ["HEAD", "rounded-hood"],
-  ["FACE", "smooth-face-mask"],
-  ["feet", "footarmour"],
-  ["LEGS", "legarmour"],
-  ["HAND_1", "leaf-spear"],
-  ["HANDS", "fingerless-gloves"],
-  ["ARMS", "field-armguards"],
-]);
+const facelessStrayOutfit = new Map([...facelessLayers, ["HAND_1", "leaf-spear"]]);
 
 const thornBountyHunterOutfit = new Map([
   ["body", "body"],
@@ -3173,7 +3088,7 @@ const sunaSeireiOutfit = new Map([
   ["EYES", "glowing-eyes"],
 ]);
 
-const wayfinderOutfit = new Map([
+const tideboundTravelLayers = new Map([
   ["body", "body"],
   ["head", "head-hard"],
   ["legs", "pants"],
@@ -3186,22 +3101,15 @@ const wayfinderOutfit = new Map([
   ["HAND", "gloves"],
   ["FOREARMS", "padded-forearm-plates"],
   ["SHINS", "bound-shin-guards"],
+]);
+
+const wayfinderOutfit = new Map([
+  ...tideboundTravelLayers,
   ["HAND_1", "wayfinder-compass-spike-kit"],
 ]);
 
 const oathkeeperOutfit = new Map([
-  ["body", "body"],
-  ["head", "head-hard"],
-  ["legs", "pants"],
-  ["feet", "boots"],
-  ["CHEST", "tidebound-travel-coat"],
-  ["HEAD", "rounded-hood"],
-  ["NECK", "low-neck-wrap"],
-  ["FACE", "mask"],
-  ["EYES", "glowing-eyes"],
-  ["HAND", "gloves"],
-  ["FOREARMS", "padded-forearm-plates"],
-  ["SHINS", "bound-shin-guards"],
+  ...tideboundTravelLayers,
   ["HAND_1", "oathkeeper-lantern-kit"],
 ]);
 
@@ -3225,19 +3133,8 @@ const foundryWardenOutfit = new Map([
 ]);
 
 const crownLancerOutfit = new Map([
-  ["body", "body"],
-  ["head", "head-hard"],
-  ["legs", "loose-training-trousers"],
-  ["feet", "boots"],
-  ["HAND", "fingerless-gloves"],
+  ...crownGuardLayers,
   ["HEAD", "hood"],
-  ["FACE", "mask"],
-  ["CHEST", "tunic-43ca6c36b9"],
-  ["SASH", "ragged-guard-sash"],
-  ["NECK", "neck-wrap"],
-  ["SCARF", "long-field-scarf"],
-  ["FOREARMS", "wrapped-forearm-plates"],
-  ["SHINS", "bound-shin-guards"],
   ["EYES", "glowing-eyes"],
   ["HAND_1", "leaf-spear"],
 ]);
@@ -4119,35 +4016,17 @@ const frostWardenOutfit = new Map([
 ]);
 
 const severedDawnOutfit = new Map([
-  ["body", "body"],
-  ["head", "head-hard"],
-  ["legs", "loose-training-trousers"],
-  ["feet", "footarmour"],
-  ["HAND", "gloves"],
-  ["CHEST", "plate"],
-  ["SHOULDERS", "field-shoulder-guards"],
-  ["FOREARMS", "armarmour"],
-  ["SHINS", "legarmour"],
+  ...cloakedPlateLayers,
   ["hair", "hair-long"],
   ["HEAD", "crown"],
   ["FACE", "smooth-face-mask"],
   ["NECK", "long-field-scarf"],
-  ["BACK", "ragged-serpent-cloak"],
   ["HAND_1", "sword"],
 ]);
 
 const godstormOutfit = new Map([
-  ["body", "body"],
-  ["head", "head-hard"],
-  ["legs", "loose-training-trousers"],
-  ["feet", "footarmour"],
-  ["HAND", "gloves"],
-  ["CHEST", "plate"],
-  ["SHOULDERS", "field-shoulder-guards"],
-  ["FOREARMS", "armarmour"],
-  ["SHINS", "legarmour"],
+  ...cloakedPlateLayers,
   ["HEAD", "headwear-bb1602bcf7"],
-  ["BACK", "ragged-serpent-cloak"],
   ["SASH", "ragged-guard-sash"],
   ["FACE", "mask"],
 ]);
