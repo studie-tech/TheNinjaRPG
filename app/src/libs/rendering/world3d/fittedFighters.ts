@@ -1053,6 +1053,7 @@ const clearsDownwardCut = ({ body, layers }: SpriteAppearance, blade: PrimaryBla
     blade !== "katana" &&
     blade !== "sword" &&
     blade !== "axe" &&
+    blade !== "sickle" &&
     blade !== "dagger" &&
     blade !== "paired-daggers"
   )
@@ -1083,15 +1084,17 @@ const clearsDownwardCut = ({ body, layers }: SpriteAppearance, blade: PrimaryBla
     )
   )
     return false;
-  if (body === "male") return true;
-  // The left sheath swings past loose hair on a fall. A wide hat tucks it away.
+  // Keep the folded bow and waist knife clear of the lead thigh.
   if (
+    (body === "female" || blade === "sickle") &&
     layers.some(
       ({ slot, profile }) =>
         profile === "bow" || (slot === "THROWN" && profile === "dagger"),
     )
   )
     return false;
+  if (body === "male") return true;
+  // The left sheath swings past loose hair on a fall. A wide hat tucks it away.
   return (
     !layers.some(({ slot, profile }) => slot === "HAND_2" && profile === "katana") ||
     !layers.some(({ profile }) => profile === "hair-long") ||

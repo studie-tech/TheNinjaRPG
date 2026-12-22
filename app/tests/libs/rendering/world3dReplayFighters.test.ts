@@ -5037,6 +5037,33 @@ it("presses the split waist panel against trousers only for a male katana cut", 
   expect(check("female", "katana", "pants")).toBeUndefined();
 });
 
+it.each(["male", "female"] as const)(
+  "seats the %s sickle on the downward arc without crossing a waist dagger",
+  (body) => {
+    const target = {
+      ...rockGolem(),
+      avatar:
+        "https://ui0arpl8sm.ufs.sh/f/ai-sprite-20261018-TYhE00BWPfvZNpcLgf1xB-main-cbcfc46afad1.webp",
+    };
+    const attack = bladeDuel().wield("sickle");
+    const look = attack.spriteAppearance!;
+    const check = (layers: typeof look.layers) => {
+      const striker = { ...attack, spriteAppearance: { ...look, body, layers } };
+      const opening = frame({ ...striker, spriteAction: undefined }, target);
+      const live = liveCreatureBladePlan(striker, [striker, target]);
+      const replay = replayFighterActions([opening, frame(striker, target)]).get(
+        striker.userId,
+      );
+      expect(replay?.downward).toBe(live?.downward);
+      return live;
+    };
+    expect(check(look.layers)?.downward).toBe(true);
+    expect(
+      check([...look.layers, { slot: "THROWN", profile: "dagger", color: "black" }]),
+    ).toBeUndefined();
+  },
+);
+
 it("reserves downward cuts for a solo stationary guard and a clear weapon path", () => {
   const source = bladeDuel().wield("sword");
   const striker = {
