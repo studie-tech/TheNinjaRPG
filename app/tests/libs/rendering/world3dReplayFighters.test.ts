@@ -6154,6 +6154,10 @@ it("draws for a finishing cut and stows for a free-hand block against a low guar
 });
 
 const lowBladeTargets = {
+  "ancient-wood-golem":
+    "https://ui0arpl8sm.ufs.sh/f/ai-sprite-20261019-v3-N9CRRwZYydlBAxxDlQ4-q-main-f13491a639d9.webp",
+  "garden-sentinel":
+    "https://ui0arpl8sm.ufs.sh/f/ai-sprite-20261019-v3-_OluNOjftyWpMim3pKLrn-main-9890c06171f4.webp",
   "feathered-enforcer":
     "https://bbenpyo9uu.ufs.sh/f/0tzd8oDeiVIze7ZeAL9S8VReqhaitN7XMmEsl9YOz6rxW2kD",
   "somen-shoko":
@@ -6383,6 +6387,8 @@ it.each([
   ["female", "hachiwara", "glasshade", 71],
   ["male", "hachiwara", "glasshade", 73],
   ["male", "hachiwara", "kaeruun", 75],
+  ["female", "hachiwara", "ancient-wood-golem", 74],
+  ["male", "hachiwara", "garden-sentinel", 75],
   ["male", "sickle", "seal-charge", 76],
   ["female", "sickle", "seal-charge", 75],
   ["male", "spear", "seal-charge", 77],
