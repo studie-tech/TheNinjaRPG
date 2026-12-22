@@ -173,6 +173,16 @@ const fixture = (
     grid,
     user,
     update,
+    async placeAdjacentFighters() {
+      snapshot.battle.usersState = [
+        user("a"),
+        user("b", { longitude: 2, direction: "right" }),
+      ];
+      actors.sync(snapshot);
+      await actors.ready();
+      actors.snap(true);
+      update(0);
+    },
     controller,
     loaded,
     load,
@@ -2004,14 +2014,7 @@ it.each([
 it("keeps the reduced glove wrist clear without moving the full-detail jab", async () => {
   const spacing = async (detail: "full" | "medium" | "distant") => {
     const f = fixture();
-    f.snapshot.battle.usersState = [
-      f.user("a"),
-      f.user("b", { longitude: 2, direction: "right" }),
-    ];
-    f.actors.sync(f.snapshot);
-    await f.actors.ready();
-    f.actors.snap(true);
-    f.update(0);
+    await f.placeAdjacentFighters();
     const attacker = f.actors.records.get("a")!;
     const target = f.actors.records.get("b")!;
     Object.assign(attacker.visual!.motion!, {
@@ -2103,14 +2106,7 @@ it.each([golemAvatar, undefined])(
 
 it("keeps the measured creature detail until the frame showing the fitted jab", async () => {
   const f = fixture({ pixels: 18, ceiling: "distant" });
-  f.snapshot.battle.usersState = [
-    f.user("a"),
-    f.user("b", { longitude: 2, direction: "right" }),
-  ];
-  f.actors.sync(f.snapshot);
-  await f.actors.ready();
-  f.actors.snap(true);
-  f.update(0);
+  await f.placeAdjacentFighters();
   const a = f.actors.records.get("a")!,
     b = f.actors.records.get("b")!;
   Object.assign(a.visual!.motion!, {
@@ -2234,14 +2230,7 @@ it.each(["clear", "obstructed", "grazing"] as const)(
   "blends creature recoil only on a clear knuckle strike (%s)",
   async (contact) => {
     const f = fixture();
-    f.snapshot.battle.usersState = [
-      f.user("a"),
-      f.user("b", { longitude: 2, direction: "right" }),
-    ];
-    f.actors.sync(f.snapshot);
-    await f.actors.ready();
-    f.actors.snap(true);
-    f.update(0);
+    await f.placeAdjacentFighters();
     Object.assign(f.loaded[0]!, {
       humanBody: "male",
       punchContact: { x: 0, y: 1.295, z: 0.869 },
@@ -2406,14 +2395,7 @@ it.each([
   "follows a confirmed %s punch within torso clearance (base depth %s, off-axis %s, standard %s, centre %f)",
   async (ceiling, depth, offAxis, standard, centreZ, separation) => {
     const f = fixture({ pixels: 185, ceiling });
-    f.snapshot.battle.usersState = [
-      f.user("a"),
-      f.user("b", { longitude: 2, direction: "right" }),
-    ];
-    f.actors.sync(f.snapshot);
-    await f.actors.ready();
-    f.actors.snap(true);
-    f.update(0);
+    await f.placeAdjacentFighters();
     const attacker = f.actors.records.get("a")!;
     const origin = attacker.root.position.clone();
     Object.assign(attacker.visual!.motion!, {
@@ -2462,14 +2444,7 @@ it.each([
   "allows room for the leading leg when a punch passes above a low target (%s, %s)",
   async (x, y, clearance) => {
     const f = fixture();
-    f.snapshot.battle.usersState = [
-      f.user("a"),
-      f.user("b", { longitude: 2, direction: "right" }),
-    ];
-    f.actors.sync(f.snapshot);
-    await f.actors.ready();
-    f.actors.snap(true);
-    f.update(0);
+    await f.placeAdjacentFighters();
     const attacker = f.actors.records.get("a")!;
     Object.assign(attacker.visual!.motion!, {
       humanBody: "male",
@@ -4958,14 +4933,7 @@ it.each([
   "keeps creature punch spacing on a reachable line and returns to the tile (%s)",
   async (shape) => {
     const f = fixture();
-    f.snapshot.battle.usersState = [
-      f.user("a"),
-      f.user("b", { longitude: 2, direction: "right" }),
-    ];
-    f.actors.sync(f.snapshot);
-    await f.actors.ready();
-    f.actors.snap(true);
-    f.update(0);
+    await f.placeAdjacentFighters();
     const attacker = f.actors.records.get("a")!;
     const origin = attacker.root.position.clone();
     const tip = shape === "muzzle";
@@ -5234,14 +5202,7 @@ it.each([0, 1])(
   "waits for fighter %i before starting both halves of a swap",
   async (slow) => {
     const f = fixture();
-    f.snapshot.battle.usersState = [
-      f.user("a"),
-      f.user("b", { longitude: 2, direction: "right" }),
-    ];
-    f.actors.sync(f.snapshot);
-    await f.actors.ready();
-    f.actors.snap(true);
-    f.update(0);
+    await f.placeAdjacentFighters();
     const a = f.actors.records.get("a")!,
       b = f.actors.records.get("b")!;
     const from = a.root.position.clone(),
