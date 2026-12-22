@@ -2420,6 +2420,13 @@ export const createWorldCombatActors = (options: {
                     recoveryPower:
                       counter?.recoveryPower ?? (cut?.downward && cut.turn ? 4 : 3),
                   };
+                  if (counter?.guardTurn && !frame.reducedMotion && !frame.instant) {
+                    other.guardTurn = {
+                      startedAt: frame.now,
+                      durationMs: record.timing.durationMs,
+                      radians: MathUtils.degToRad(counter.guardTurn),
+                    };
+                  }
                   separation = sampleGuardSpacing(step.mm, cycle) * scale;
                   lateral = ((step.lateralMm ?? 0) * scale) / 1000;
                   // Measured close returns can pass the tile midpoint to reach
@@ -2930,9 +2937,21 @@ export const createWorldCombatActors = (options: {
           } else if (timing?.slope) art.rotation.set(0, 0, 0);
           if (retreat && retreatWeight)
             art.quaternion.slerp(retreat.rotation, retreatWeight);
+          // Lead with the open shoulder through contact, then face the opponent again.
+          let facing = record.yaw;
+          const turn = record.guardTurn;
+          if (turn) {
+            const progress = (frame.now - turn.startedAt) / turn.durationMs;
+            if (progress >= 1 || progress < 0 || walking || cue)
+              record.guardTurn = undefined;
+            else
+              facing +=
+                turn.radians *
+                MathUtils.smoothstep(Math.min(progress, 1 - progress), 0, 1 / 3);
+          }
           const turning = record.turn(
             motion.root,
-            record.yaw,
+            facing,
             frame.now,
             snap || (!walking && !record.retreat),
           );
@@ -3285,6 +3304,7 @@ const settleAction = (record: Fighter) => {
   record.retreat = undefined;
   record.contactPose = undefined;
   record.brace = undefined;
+  record.guardTurn = undefined;
   record.release = undefined;
   record.reaction = undefined;
   record.deathAt = stillInBattle(record.user) ? undefined : -Infinity;
@@ -3432,6 +3452,7 @@ type Fighter = {
       turn?: number;
     };
   };
+  guardTurn?: { startedAt: number; durationMs: number; radians: number };
   brace?: { attacker: string; startedAt: number };
   contactPose?: { at: number; seconds: number; recoil?: PunchRecoil };
   release?: { effectId: string; position: Vector3 };

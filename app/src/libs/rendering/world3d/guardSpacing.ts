@@ -4,6 +4,8 @@ export type GuardSpacing = {
   mm: readonly number[];
   lateralMm?: number;
   turn?: number;
+  // Degrees the defender turns to lead with the shoulder clear of carried equipment.
+  guardTurn?: number;
   approachPower?: number;
   recoveryPower?: number;
   // Radians of pitch and ground pivot in metres at full extension.

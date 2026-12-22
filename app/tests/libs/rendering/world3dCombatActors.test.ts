@@ -5399,6 +5399,7 @@ const armedCreatureFight = async (
   avatar: string,
   gender: "Male" | "Female" = "Male",
   blade: "sword" | "fan" | "spear" | "sickle" | "dagger" | "paired-daggers" = "sword",
+  mirror = false,
 ) => {
   const base = resolveSpriteAppearance({ gender });
   const look = fitted.fittedAppearance(base, { designs: {} });
@@ -5438,7 +5439,13 @@ const armedCreatureFight = async (
         : undefined,
     spriteAppearance: {
       ...base,
-      layers: [...base.layers, { slot: "HAND_1", profile: blade, color: "black" }],
+      layers: [
+        ...base.layers,
+        { slot: "HAND_1", profile: blade, color: "black" },
+        ...(mirror
+          ? [{ slot: "ITEM_2", profile: "weapon-f08fab6aa1", color: "gray" }]
+          : []),
+      ],
     },
   });
   const guard = f.user("opponent", {
@@ -5730,6 +5737,46 @@ it("turns the return past a horned guard or wide brim", async () => {
   expect(counter("helmet-horned")?.turn).toBe(8);
   expect(counter("wide-hat")?.turn).toBe(-18);
 });
+
+it.each(["recovery", "seek"] as const)(
+  "faces the paired dagger guard past the mirror and resets on %s",
+  async (finish) => {
+    const { f, player, guard, opening, actor } = await armedCreatureFight(
+      "https://ui0arpl8sm.ufs.sh/f/Hzww9EQvYURJaRTOkIYYfKMcJ2B5EmWt6VsNgqxpG8OSXAQk",
+      "Male",
+      "paired-daggers",
+      true,
+    );
+    const attack = {
+      ...guard,
+      spriteAction: {
+        id: "counter",
+        animation: "punch" as const,
+        longitude: 1,
+        latitude: 2,
+      },
+    };
+    f.actors.sync({ battle: { ...opening, usersState: [player, attack] } });
+    f.update(100);
+    const model = actor.visual!.motion!.root;
+    const turn = (42 * Math.PI) / 180;
+    expect(model.rotation.y).toBeCloseTo(actor.yaw, 5);
+    f.update(100 + 1000 / 6);
+    expect(model.rotation.y).toBeCloseTo(actor.yaw + turn / 2, 5);
+    f.actors.contact(guard.userId, "counter", 632);
+    f.update(632);
+    expect(model.rotation.y).toBeCloseTo(actor.yaw + turn, 5);
+    if (finish === "seek") {
+      f.actors.sync({ battle: opening }, true);
+      f.actors.snap(true);
+      f.update(0);
+    } else {
+      f.update(1100);
+    }
+    expect(model.rotation.y).toBeCloseTo(actor.yaw, 5);
+    expect(actor.guardTurn).toBeUndefined();
+  },
+);
 
 it("turns the counter with its measured step and releases the turn on seek", async () => {
   const { f, player, guard, opening, actor, target } = await armedCreatureFight(

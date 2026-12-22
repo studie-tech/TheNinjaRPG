@@ -7562,7 +7562,7 @@ it("keeps a creature's return clear of the second knife in live combat and repla
   };
   expect(check("dagger")?.lateralMm).toBe(-45);
   expect(check("paired-daggers")?.lateralMm).toBe(-90);
-  expect(check("paired-daggers", true)).toBeUndefined();
+  expect(check("paired-daggers", true)).toMatchObject({ guardTurn: 42 });
 });
 
 it("keeps both sickle grips through the owlcat counter", () => {
@@ -7644,7 +7644,7 @@ it.each(["male", "female"] as const)(
       lateralMm: -160,
       ...(body === "female" ? { approachPower: 4 } : {}),
     });
-    expect(check(owlcat, mirrored)).toBeUndefined();
+    expect(check(owlcat, mirrored)).toMatchObject({ guardTurn: 32 });
     const wolf = {
       ...rockGolem(),
       avatar:
@@ -7655,7 +7655,7 @@ it.each(["male", "female"] as const)(
     );
     if (body === "male")
       expect(check(wolf, mirrored)).toMatchObject({ lean: -0.09, toeReach: 0.612 });
-    else expect(check(wolf, mirrored)).toBeUndefined();
+    else expect(check(wolf, mirrored)).toMatchObject({ guardTurn: 42 });
     const emberFox = {
       ...rockGolem(),
       avatar:
