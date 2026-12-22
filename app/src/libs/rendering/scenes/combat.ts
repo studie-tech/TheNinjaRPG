@@ -69,8 +69,8 @@ export type CombatSceneSnapshot = {
   recordedVersion?: number;
   /** Full recording available for grip selection on a replay seek. */
   completedFighters?: ReplayFighters;
-  /** Adjacent recorded frame for scrubbing while the replay is still loading. */
-  recordedPrevious?: ReturnedBattle;
+  /** Look back from the seek destination, including in an incomplete recording. */
+  recordedPrevious?: (steps: number) => ReturnedBattle | undefined;
   recordedHits?: LoggedHealth[];
   /** Camera subject only. Spectators never inherit the recorded fighter's controls. */
   replayActorId?: string;

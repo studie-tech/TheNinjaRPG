@@ -2836,6 +2836,44 @@ it("fans the duelist tails around their clasp, leaving the coat free to land and
   panels.dispose();
 });
 
+it("folds only the open knee panel on the downward stroke and releases it on seek", () => {
+  const geometry = new BufferGeometry();
+  const rest = new BufferAttribute(
+    new Float32Array([
+      0.1, 0.33, 0, -0.1, 0.33, 0, 0.031, 0.335, -0.077, 0.12, 0.25, 0, 0.1, 0.44, 0,
+    ]),
+    3,
+  );
+  geometry.setAttribute("position", rest);
+  const stride = new BufferAttribute(new Float32Array(15), 3);
+  stride.setXYZ(2, 0.092, 0, 0.047);
+  geometry.morphAttributes.position = [stride];
+  geometry.morphTargetsRelative = true;
+  const skin = new SkinnedMesh(geometry);
+  const hips = new Bone();
+  skin.add(hips);
+  skin.bind(new Skeleton([hips]));
+  skin.morphTargetInfluences = [1];
+  const drape = bindFittedDrape(skin, 1, { cutPanel: { start: 1, count: 4 } });
+  const position = skin.geometry.getAttribute("position");
+  const strike = () => drape.sample(false, undefined, 0, 0, undefined, 0.63);
+  strike();
+  expect(position.getX(2)).toBeLessThan(0.012);
+  expect(position.getY(2)).toBeGreaterThan(rest.getY(2));
+  for (const i of [0, 1, 3, 4]) {
+    expect(new Vector3().fromBufferAttribute(position, i)).toEqual(
+      new Vector3().fromBufferAttribute(rest, i),
+    );
+  }
+  const folded = position.array.slice();
+  drape.sample(false);
+  expect(position.array).toEqual(rest.array);
+  strike();
+  expect(position.array).toEqual(folded);
+  expect(skin.morphTargetInfluences[0]).toBe(1);
+  drape.dispose();
+});
+
 it("lands a robe across two moving joints and releases it on recovery", () => {
   const geometry = new BufferGeometry();
   const rest = new BufferAttribute(

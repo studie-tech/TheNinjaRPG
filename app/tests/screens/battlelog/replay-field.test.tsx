@@ -114,7 +114,7 @@ const setup = (
       <BattleReplayField
         battle={battle}
         completedFrames={recording}
-        recordedPrevious={recordedPrevious}
+        recordedPrevious={() => recordedPrevious}
         resourceBattle={resourceBattle}
         assetIds={ids}
         animate={animate}
@@ -181,7 +181,7 @@ it("keeps live fighter planning when a recording completes during a cast", async
   view.rerender(
     screen(cast, [first.id], 0, true, cast, undefined, undefined, frames[0]),
   );
-  expect(field.options.getSnapshot().recordedPrevious).toBe(frames[0]);
+  expect(field.options.getSnapshot().recordedPrevious?.(1)).toBe(frames[0]);
   view.rerender(screen(cast, [first.id], 0, true, cast, undefined, frames));
   expect(field.options.getSnapshot().completedFighters).toEqual(
     new Map([["hero", { cues: new Set(["spellcast"]) }]]),

@@ -1700,8 +1700,13 @@ export const createFittedLook = async (
             ranges["cellar-apron"] ??
             ranges["ceremonial-wrap"])
           : undefined;
+    const cutPanel =
+      look.downward && look.body === "male" && visible.grip === "katana"
+        ? ranges.skirt
+        : undefined;
     const panels = visible.watch ? ranges["duelist-tails"] : undefined;
     cape =
+      cutPanel ||
       panels ||
       skirt ||
       (layer &&
@@ -1722,6 +1727,7 @@ export const createFittedLook = async (
                 : sash,
             highStole: !!ranges["crosswind-stole"],
             tails: panels,
+            cutPanel,
             rightFold: look.body === "female",
             strapped: visible.strapped,
             braceHem:
@@ -1901,6 +1907,7 @@ export const createFittedLook = async (
           motion === "punch" && (visible.sleeves || visible.looseCape)
             ? phase
             : undefined,
+          motion === "slash" ? phase : undefined,
         );
         for (const drop of visible.releases)
           drop(

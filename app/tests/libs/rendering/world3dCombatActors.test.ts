@@ -5,6 +5,7 @@ import {
   BufferAttribute,
   Group,
   InstancedMesh,
+  Matrix4,
   Mesh,
   MeshStandardMaterial,
   OrthographicCamera,
@@ -181,6 +182,38 @@ const fixture = (
     material,
   };
 };
+
+it("batches contact shadows only for living, visible models on the battle surface", async () => {
+  const f = fixture();
+  await f.actors.ready();
+  const batch = f.actors.container.getObjectByName("ground-contacts") as InstancedMesh;
+  const fighter = f.actors.records.get("a")!;
+  fighter.tile.spec = BUILTIN_TERRAINS_BY_KEY.get("ocean");
+  f.actors.snap(true);
+  f.update(0);
+  expect(batch.count).toBe(2);
+  expect(batch.renderOrder).toBeGreaterThan(10);
+  expect(batch.renderOrder).toBeLessThan(fighter.ring.renderOrder);
+  const matrix = new Matrix4();
+  batch.getMatrixAt(0, matrix);
+  const point = new Vector3().setFromMatrixPosition(matrix);
+  expect(point.x).toBeCloseTo(fighter.root.position.x);
+  expect(point.z).toBeCloseTo(fighter.root.position.z);
+  expect(point.y).toBeCloseTo(-WORLD_WATER_DROP + 0.016);
+  batch.getMatrixAt(1, matrix);
+  expect(matrix.elements[13]).toBeGreaterThan(0.016);
+  f.actors.sync({
+    battle: {
+      ...f.snapshot.battle,
+      usersState: [f.user("a", { curHealth: 0 }), f.user("b", { hidden: true })],
+    },
+  });
+  f.update(50);
+  expect(batch.count).toBe(0);
+  expect(batch.visible).toBe(false);
+  f.actors.dispose();
+  expect(batch.parent).toBeNull();
+});
 
 it("measures skinned hair once in the fighter's standing space", async () => {
   const f = fixture();
@@ -382,7 +415,7 @@ it("keeps the drawn weapon when a partial replay seeks directly to a knockout", 
     usersState: [slash, { ...opponent, curHealth: 0 }],
   };
   const seek = async (prior: ReturnedBattle) => {
-    f.actors.sync({ battle, recordedVersion: 10, recordedPrevious: prior }, true);
+    f.actors.sync({ battle, recordedVersion: 10, recordedPrevious: () => prior }, true);
     f.actors.snap(true);
     await f.actors.ready();
     return f.actors.records
@@ -450,20 +483,20 @@ it("waits for a seek to use the completed recording for a spent projectile", asy
   const actor = f.actors.records.get(user.userId)!;
   expect(actor.fitted?.star).toBeUndefined();
   const recordedPrevious = frames[0]!;
-  f.actors.sync({ ...partial, recordedPrevious }, true);
+  f.actors.sync({ ...partial, recordedPrevious: () => recordedPrevious }, true);
   await f.actors.ready();
   expect(actor.fitted?.star?.appearance).toEqual(armed);
   expect(actor.starSpent).toBe(true);
   f.actors.sync(
     {
       ...partial,
-      recordedPrevious: {
+      recordedPrevious: () => ({
         ...recordedPrevious,
         usersState: [
           { ...user, spriteAppearance: { ...armed, body: "female" } },
           recordedPrevious.usersState[1]!,
         ],
-      },
+      }),
     },
     true,
   );
@@ -1532,7 +1565,7 @@ it("replaces original defeated fighters with one instanced marker batch while cl
   expect(f.actors.proxies()).toHaveLength(1);
   const graves: InstancedMesh[] = [];
   f.actors.container.traverse((object) => {
-    if (object instanceof InstancedMesh && object.name !== "combat-resource-meters")
+    if (object instanceof InstancedMesh && object.geometry === f.geometry)
       graves.push(object);
   });
   expect(graves).toHaveLength(1);
@@ -2974,7 +3007,7 @@ it("keeps a single full-size fighter while waiting for the fall, then settles th
   const countMarkers = () => {
     let count = 0;
     f.actors.container.traverse((object) => {
-      if (object instanceof InstancedMesh && object.name !== "combat-resource-meters")
+      if (object instanceof InstancedMesh && object.geometry === f.geometry)
         count += object.count;
     });
     return count;
@@ -4317,6 +4350,7 @@ it.each([
           };
           const companion = {
             ...pet,
+            userId: "companion",
             controllerId: attacker.userId,
             direction: attacker.direction,
           };
@@ -4325,12 +4359,30 @@ it.each([
             version: 3,
             usersState: [casting, guard, companion],
           };
-          const jump = async (from: typeof attacker) => {
+          const walk = {
+            ...pet,
+            longitude: 5,
+            spriteAction: {
+              ...slash,
+              id: "move",
+              animation: "walk" as const,
+              longitude: 5,
+            },
+          };
+          const jump = async (from: typeof attacker, moving = false) => {
+            const prior = { ...battle, version: 2, usersState: [from, guard] };
+            const history = moving ? [cast, prior] : [prior];
             f.actors.sync(
               {
-                battle: cast,
-                recordedVersion: 2,
-                recordedPrevious: { ...battle, version: 2, usersState: [from, guard] },
+                battle: moving
+                  ? {
+                      ...cast,
+                      version: 4,
+                      usersState: [casting, guard, companion, walk],
+                    }
+                  : cast,
+                recordedVersion: moving ? 3 : 2,
+                recordedPrevious: (steps) => history[steps - 1],
               },
               true,
             );
@@ -4340,6 +4392,9 @@ it.each([
           };
           expect(await jump(attacker)).toBeUndefined();
           expect(await jump(draw)).toBeDefined();
+          expect(await jump(attacker, true)).toBeUndefined();
+          expect(await jump(draw, true)).toBeDefined();
+          expect(f.actors.records.get("pet")?.visual?.motion).toBeDefined();
           const rival = { ...pet, longitude: 0, latitude: 2 };
           const versusPet = {
             ...attacker,
@@ -5468,6 +5523,17 @@ it.each(["player", "opponent"] as const)(
     f.actors.contact(player.userId, "cut", 800);
     f.update(800);
     expect(Math.hypot(actor.art.position.x, actor.art.position.z)).toBeGreaterThan(1);
+    const contacts = f.actors.container.getObjectByName(
+      "ground-contacts",
+    ) as InstancedMesh;
+    const foot = new Matrix4();
+    contacts.getMatrixAt(0, foot);
+    const at = new Vector3().setFromMatrixPosition(foot);
+    expect(at.x).toBeCloseTo(start.x + actor.art.position.x);
+    expect(at.z).toBeCloseTo(start.z + actor.art.position.z);
+    // The upper body reaches across the step while the base is still on the starting hex.
+    expect(at.distanceTo(start)).toBeLessThan(at.distanceTo(target.root.position));
+    expect(at.y).toBeCloseTo(start.y + 0.016);
     expect(actor.art.position.y / drop).toBeGreaterThan(0.8);
     expect(actor.art.position.y / drop).toBeLessThanOrEqual(1);
     expect(actor.root.position).toEqual(start);
