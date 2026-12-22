@@ -7300,7 +7300,7 @@ it("keeps the secondary weapon and headgear ahead of facial clearance", () => {
     "beard-long": { mm: [1360] },
     "hair-long": { mm: [1340] },
   };
-  const cut = { mm: [1200], carriedCounter };
+  const cut = { frame: 75, mm: [1200], carriedCounter };
   const check = (...layers: SpriteAppearance["layers"]) =>
     fittedCreatureCounter(target, "male", cut, { ...appearance, layers });
   const hair = { slot: "hair", profile: "hair-long", color: "black" } as const;
