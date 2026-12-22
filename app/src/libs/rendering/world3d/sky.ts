@@ -88,11 +88,11 @@ export const createSectorSky = (scene: Scene, signal: AbortSignal) => {
         // the billows while the same fine grain follows the wind in both.
         fringe=noise(curl*9.6+vec2(fold,billow)*1.9)-.5;
         // Open narrow gaps where the smaller tufts break away from the bank.
-        float lobes=.50*body+.35*billow+.15*fold;
+        float lobes=.463*body+.337*billow+.20*fold;
         lobes+=snowline*(.036*(fold-body)-.021);
-        cloud=mix(cloud+.082*fringe,lobes+.044*fringe+.07-.123*snowline,clear);
+        cloud=mix(cloud+.082*fringe,lobes+.042*fringe+.066-.116*snowline,clear);
       }
-      float dense=quality>1. ? .568+.06*clear : .612;
+      float dense=quality>1. ? .568+.030*clear : .612;
       float cover=smoothstep(.499,dense,cloud)*smoothstep(.049,.15,ray.y);
       if(cover==0.)return sky;
       // Probe the density towards the sun.
@@ -114,29 +114,29 @@ export const createSectorSky = (scene: Scene, signal: AbortSignal) => {
         silver*=mix(vec3(1.),vec3(1.48,.93,.70),warm*daylight);
         base*=vec3(.58,.65,.90);
         lit=smoothstep(.10,.94,lit+.26*(fold-.5)+.24*fringe);
-        // Use the continuous slope toward the sun to shade the interiors.
-        // Soft skylight fills the dense shadows under a bright rim.
+        // A bank turns into the sun along its density gradient. Keep the
+        // cool blue along the downwind edge as the bright face moves.
         float under=smoothstep(.49,.74,.53*body+.47*billow+.14*(fold-.5));
         float summer=snowline*clear;
-        float frost=(1.-snowline)*clear*twilight;
-        float scatter=.53+2.53*grad+.51*(fold-.5)+.38*(billow-body)-.50*under+.17*fringe;
-        lit=mix(lit,clamp(scatter,0.,1.),clear);
-        vec3 shadow=mix(vec3(.019,.032,.124),vec3(.073,.176,.478),snowline);
-        base=mix(base,shadow,clear*(.66+.34*under));
-        // A low sun reaches the bottom of the cloud bank above the snow.
-        float amber=frost*(1.-smoothstep(.114,.29,ray.y));
-        silver=mix(silver,vec3(1.56,1.38,1.29),summer*.84);
-        silver=mix(silver,vec3(1.16,.45,.28),frost);
-        rim+=edge*(summer*(.23+.46*lit)+amber*.48);
-        lit*=1.-.61*amber;
-        rim=rim*(1.+.62*frost)+clear*(.14+.62*lit)*(1.-under);
-        // Sun-facing curls bleach to ivory, with cool skylight in the hollows.
-        // Follow the same light probes as the main bank as they drift.
-        float roll=1.6*grad+.18*(fold-billow)+.09*fringe;
-        float scallop=smoothstep(-.05,.15,roll);
-        lit=mix(lit,.08+.71*scallop+.14*(1.-under),summer*.84);
-        base=mix(base,vec3(.052,.126,.343),summer);
-        rim+=summer*edge*(.99*scallop+.61*lit);
+        float winter=clear-summer;
+        float roll=1.48*grad+.205*(fold-billow)+.063*fringe;
+        float broad=smoothstep(-.039,.142,roll);
+        // Faint reflected light softens the dense heart of the cloud.
+        float scatter=clamp(.42+2.03*grad+.32*(fold-.5)+.27*(billow-body)-.39*under+.22*fringe,0.,1.);
+        float crest=smoothstep(.017,.148,roll+.051*(1.-under));
+        float silverLining=1.-smoothstep(.525,.603,cloud);
+        lit=mix(lit,.024+.53*broad+.399*scatter+.14*(1.-under),clear);
+        rim=mix(rim,.054+.31*broad*(1.-under)+silverLining*(.25+1.31*crest+.75*lit),clear);
+        base=mix(base,vec3(.039,.112,.311),summer);
+        silver=mix(silver,vec3(1.47,1.31,1.25),summer);
+        // Winter light reaches the underside above the snowy pass. The
+        // reflected sky colours the unlit hollows, even at a low sun.
+        float ember=winter*twilight;
+        float amber=ember*(1.-smoothstep(.114,.29,ray.y));
+        lit*=1.-.28*winter-.13*amber;
+        rim+=amber*.58*silverLining;
+        base=mix(base,vec3(.009,.051,.172),winter);
+        silver=mix(silver,vec3(1.55,.61,.41),min(1.,ember*2.3));
       }
       vec3 light=mix(base,silver,.09+.79*lit*(1.-.25*thick));
       light+=silver*.41*rim;
@@ -160,7 +160,7 @@ export const createSectorSky = (scene: Scene, signal: AbortSignal) => {
         winterGlow=(1.-snowline)*lowSun;
         twilight=mix(twilight,1.,.75*winterGlow);
         zenith=mix(zenith,vec3(.019,.060,.254),(1.-snowline)*daylight);
-        zenith=mix(zenith,vec3(.013,.146,.792),upland*.87);
+        zenith=mix(zenith,vec3(.009,.124,.709),upland*.89);
       }
       vec3 colour=mix(horizon,zenith,1.-exp(-y*10.4));
       // The long path through the lower atmosphere scatters sunlight
@@ -172,7 +172,7 @@ export const createSectorSky = (scene: Scene, signal: AbortSignal) => {
         float air=1.-smoothstep(.108,.297,y);
         colour+=vec3(.134,.149,.153)*scatter*air;
       }
-      if(winterGlow>0.)colour*=1.-winterGlow*vec3(.79,.58,.17)*smoothstep(.128,.225,y);
+      if(winterGlow>0.)colour*=1.-winterGlow*vec3(.99,.74,.24)*smoothstep(.119,.197,y);
       float dotSun=clamp(dot(ray,lightDir),0.,1.);
       vec3 glow=mix(vec3(.6,.81,1.),vec3(1.,.79,.48),daylight);
       colour+=glow*(.14+.24*twilight)*pow(dotSun,12.);
@@ -226,7 +226,7 @@ export const createSectorSky = (scene: Scene, signal: AbortSignal) => {
           // Scattering warms the view towards the sun. Let the opposite
           // slopes recede into blue and the lower valleys fill with dust.
           float bearing=.5+.5*dot(dir,lightDir.xz);
-          vec3 highAir=mix(vec3(.128,.229,.477),vec3(.187,.161,.337),arid);
+          vec3 highAir=mix(vec3(.070,.161,.382),vec3(.128,.084,.290),arid);
           valley=mix(horizon,highAir,.57+.31*upland);
           valley+=vec3(.47,.157,.065)*lowSun*mix(.17,1.,bearing)*max(1.-snowline,.5*arid);
           valley=mix(horizon,valley,clearAir);
@@ -279,7 +279,8 @@ export const createSectorSky = (scene: Scene, signal: AbortSignal) => {
             float bed=fract(y*(49.-64.*y)+.81*distant.b+.10*grain+.14*cutaway.g+.26*dir.y);
             float lip=1.-smoothstep(.031,.153,abs(bed-.47));
             rock*=.57+.31*cutaway.g+.26*grain;
-            rock+=vec3(.54,.249,.076)*lip*(.29+.71*sun);
+            rock+=vec3(.54,.249,.076)*lip*(.16+.84*sun)*(.35+1.23*grain);
+            rock*=.71+.62*smoothstep(.24,.68,.69*cutaway.g+.31*grain);
             stone*=.77+.53*shelf;
             snow*=.65+.49*shelf;
             float rim=(1.-smoothstep(.001,.0035,depth))*cap*sun;
@@ -288,13 +289,13 @@ export const createSectorSky = (scene: Scene, signal: AbortSignal) => {
             range+=vec3(.29,.084,.052)*twilight*sun*cap;
             range+=vec3(.51,.21,.115)*rim;
             // The saddle range lies beyond the first bank of mist.
-            float airDepth=.47+.30*dust-(.34*arid+.17*winter)*(1.-dust);
+            float airDepth=.34+.41*dust-(.25*arid+.14*winter)*(1.-dust);
             airDepth*=1.-.36*clearAir*(1.-dust);
-            range=mix(range,valley,airDepth+.19*upland*(1.-airDepth));
+            range=mix(range,valley,airDepth+.43*upland*(1.-airDepth));
             // More skylight reaches the eye from the distant slopes.
             vec3 airTint=mix(horizon,vec3(.62,.27,.25),arid);
             airTint+=vec3(.19,.064,.035)*winterGlow;
-            range=mix(range,airTint,clearAir*(.22+.31*dust));
+            range=mix(range,airTint,clearAir*(.083+.42*dust));
             range+=vec3(.043,.057,.086)*scatter;
             // Thin air keeps the far ridges visible against the sunset.
             float visibility=mix(clearAir,1.,(1.-snowline)*dusk*(1.-haze));
@@ -319,6 +320,12 @@ export const createSectorSky = (scene: Scene, signal: AbortSignal) => {
           float fault=noise(vec2(u*1940.+y*277.*incline,y*176.));
           seam=fault;
           if(quality>1.){
+            // A broad cliff face turns more slowly than a sharp peak.
+            if(arid>0.){
+              float bank=smoothstep(-.15,.15,right.r-left.r+.33*(cut.g-.5));
+              float aspect=mix(1.-bank,bank,smoothstep(-.25,.25,side));
+              face=mix(face,aspect,arid*clearAir);
+            }
             // Intersect the ridges with a shallower opposing grain.
             float crosscut=noise(vec2(u*2030.-y*357.*incline,y*220.));
             seam=mix(fault,crosscut,slope);
@@ -368,19 +375,24 @@ export const createSectorSky = (scene: Scene, signal: AbortSignal) => {
           sandstone*=.58+.21*pillar+.20*seam;
           sandstone+=sunlit*(.39*ledge+stratum*(.11+.30*flank));
           if(quality>1.){
-            // Narrow the sunlit shelves where channels cut through the rock.
-            float channels=smoothstep(.26,.68,.74*cut.g+.26*seam);
-            sandstone*=1.+clearAir*(.57*channels-.40-.29*stratum);
             float fissure=(1.-smoothstep(.19,.42,cut.g+.16*(seam-.5)))*(1.-ledge);
             float caprock=1.-smoothstep(.007,.012+.004*flank,fall);
             float joint=smoothstep(.21,.32,layer)*(1.-smoothstep(.32,.46,layer));
             sandstone=mix(sandstone,shade,.46*fissure+.22*joint+.12*(1.-caprock));
             sandstone+=vec3(.54,.27,.12)*daylight*(ledge+face*(.30*stratum+.42*caprock));
-            sandstone+=vec3(.36,.14,.065)*clearAir*channels*stratum*stratum;
-            // Broken benches on the sunny side lie above bands of softer rock.
-            float bench=1.-smoothstep(.026,.155,abs(layer-.136));
-            bench*=smoothstep(.33,.68,.67*cut.g+.33*flank);
-            sandstone+=vec3(.52,.23,.093)*upland*face*(stratum*(.39+.72*channels)+.63*bench);
+            // Scour channels down the cliff below its harder cap. A second
+            // shelf disappears into the gullies where the cap breaks away.
+            float channel=.67*cut.g+.24*flank+.09*seam;
+            float erosion=fall+.046*(.51-channel)+.006*(.5-seam);
+            float shelf=1.-smoothstep(.004,.012,erosion);
+            float recess=1.-smoothstep(.001,.007,abs(erosion-.014));
+            float sun=smoothstep(.19,.81,.76*face+.24*seam+.10*(flank-.5));
+            float sill=1.-smoothstep(.001,.007,abs(erosion-.033+.013*(cut.b-.5)));
+            vec3 cliff=mix(shade,sunlit,.14+.72*sun+.13*pillar);
+            cliff*=.64+.18*flank+.23*pillar-.24*recess;
+            cliff+=vec3(.69,.31,.09)*(shelf*(.16+.67*sun)+.37*ledge);
+            cliff+=vec3(.28,.11,.04)*(sill*(.05+.71*pillar)+stratum*(1.-shelf)*sun*.37);
+            sandstone=mix(sandstone,cliff,clearAir*.84);
           }
           peak=mix(peak,sandstone,arid);
         }
@@ -415,7 +427,10 @@ export const createSectorSky = (scene: Scene, signal: AbortSignal) => {
           // Keep the high, lit ribs crisp above the softer floor of each valley.
           vec3 dust=mix(vec3(.255,.349,.643),vec3(.58,.224,.233),arid);
           float drift=(.043+.17*groundMist+.083*(1.-flankLight))*(1.-.49*edge);
-          peak=mix(peak,dust,drift*(.58*upland+.42*scatter));
+          peak=mix(peak,dust,drift*(.51*upland+.34*scatter));
+          // Cross-light follows the broken ledges higher up the ridge.
+          peak*=1.+clearAir*(.61*drifts-.44)*(1.-groundMist)*(1.-.76*arid);
+          peak+=vec3(.56,.29,.12)*clearAir*flankLight*drifts*edge;
         }
         peak=mix(peak,valley,veil);
         colour=mix(colour,peak,smoothstep(-.001,.001,fall));
