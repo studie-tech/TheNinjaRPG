@@ -42,6 +42,9 @@ export const resolveNpcEquipment = (template: NpcTemplate) => {
     if (visual.profile === "NONE") continue;
     layers.push({
       slot: original.slot,
+      ...(original.slot !== position && visual.profile !== original.profile
+        ? { baseGarment: original }
+        : {}),
       profile: visual.profile,
       color: visual.color,
       ...(visual.materialColors ? { materialColors: visual.materialColors } : {}),

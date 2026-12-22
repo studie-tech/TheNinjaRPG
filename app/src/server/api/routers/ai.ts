@@ -17,6 +17,7 @@ import {
 import { bossChainIssue, bossFormsFrom } from "@/libs/combat/bossFight";
 import { editedReason, outdateProposalsFor } from "@/libs/contentReview/outdate";
 import { cosmeticSlotsForItem } from "@/libs/item";
+import { readCharacterModelIndex } from "@/libs/rendering/world3d/modelProfile";
 import {
   deleteAiTransformation,
   executeRowsForToggleAiProfile,
@@ -76,15 +77,18 @@ const wardrobeChoice = z
   })
   .nullable();
 
-const wardrobeChoices = (items: Awaited<ReturnType<typeof listAiWardrobeItems>>) =>
-  items.flatMap((item) => {
+const wardrobeChoices = async (client: DrizzleClient, itemId?: string) => {
+  const items = await listAiWardrobeItems(client, itemId);
+  const choices = items.flatMap((item) => {
     const slots = cosmeticSlotsForItem(item);
     if (!slots.length) return [];
     return [null, ...item.variants].flatMap((variant) => {
       const visual = resolveItemSprite(item, variant);
-      if (visual.profile === "NONE") return [];
+      const source = variant?.characterProfile === visual.profile ? variant : item;
+      if (visual.profile === "NONE" || !source.modelSource) return [];
       return [
         {
+          modelSource: source.modelSource,
           slots,
           itemId: item.id,
           variantId: variant?.id ?? null,
@@ -94,6 +98,16 @@ const wardrobeChoices = (items: Awaited<ReturnType<typeof listAiWardrobeItems>>)
       ];
     });
   });
+  const baseline = choices.some((entry) => entry.modelSource === "baseline")
+    ? await readCharacterModelIndex()
+    : undefined;
+  return choices.flatMap(({ modelSource, ...choice }) =>
+    modelSource === "model" ||
+    (baseline && Object.hasOwn(baseline.profiles, choice.visual.profile))
+      ? [choice]
+      : [],
+  );
+};
 
 export const aiRouter = createTRPCRouter({
   getAiProfile: protectedProcedure
@@ -315,13 +329,11 @@ export const aiRouter = createTRPCRouter({
     });
     if (!slots.length) return null;
     // Only confirmed editors of a fitted character need the equipment catalogue.
-    const items = await listAiWardrobeItems(ctx.drizzle);
+    const choices = await wardrobeChoices(ctx.drizzle);
     return {
       appearance: resolveNpcEquipment(ai) ?? base,
       slots,
-      choices: wardrobeChoices(items).filter((x) =>
-        slots.some((s) => x.slots.includes(s.slot)),
-      ),
+      choices: choices.filter((x) => slots.some((s) => x.slots.includes(s.slot))),
     };
   }),
   saveWardrobe: protectedProcedure
@@ -336,10 +348,10 @@ export const aiRouter = createTRPCRouter({
     .output(baseServerResponse)
     .mutation(async ({ ctx, input }) => {
       const { id, slot, choice, expected } = input;
-      const [user, ai, items] = await Promise.all([
+      const [user, ai, choices] = await Promise.all([
         fetchUser(ctx.drizzle, ctx.userId),
         findAiWardrobe(ctx.drizzle, id),
-        choice ? listAiWardrobeItems(ctx.drizzle, choice.itemId) : [],
+        choice ? wardrobeChoices(ctx.drizzle, choice.itemId) : [],
       ]);
       if (user.isBanned || !canChangeContent(user.role))
         return errorResponse("Content editor access required");
@@ -358,7 +370,7 @@ export const aiRouter = createTRPCRouter({
         saved?.variantId !== expected?.variantId
       )
         return errorResponse("The outfit changed. Reload the wardrobe before saving.");
-      const next = wardrobeChoices(items).find(
+      const next = choices.find(
         (x) =>
           x.itemId === choice?.itemId &&
           x.variantId === choice.variantId &&

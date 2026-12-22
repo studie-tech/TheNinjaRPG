@@ -1,8 +1,9 @@
-import { beforeEach, expect, it } from "bun:test";
+import { afterEach, beforeEach, expect, it, vi } from "bun:test";
 import { eq } from "drizzle-orm";
 import { IMG_AVATAR_DEFAULT } from "@/drizzle/constants";
 import {
   actionLog,
+  gameAsset,
   item,
   itemVariant,
   userCosmetic,
@@ -12,11 +13,13 @@ import {
   userItemVariant,
 } from "@/drizzle/schema";
 import { resolveNpcEquipment } from "@/libs/characterSprites/npcEquipment";
+import * as profiles from "@/libs/rendering/world3d/modelProfile";
 import { findAiWardrobe } from "@/queries/ai";
 import { aiRouter } from "@/server/api/routers/ai";
 import { profileRouter } from "@/server/api/routers/profile";
 import { invalidateOverworldSectorPlacements } from "@/server/utils/caches/overworldSectorPlacements";
 import { insertItems, insertUsers } from "../../../setup/factories";
+import { publishedCharacterSpriteAssets } from "../../../setup/publishedCharacterSprites";
 import {
   callerFor,
   describeWithDatabase,
@@ -36,6 +39,7 @@ describeWithDatabase("Staff AI wardrobe", () => {
   beforeEach(async () => {
     await resetTables(
       actionLog,
+      gameAsset,
       userCosmetic,
       userCosmeticSlot,
       userItem,
@@ -65,6 +69,20 @@ describeWithDatabase("Staff AI wardrobe", () => {
       { id: "unassigned", slot: "CHEST" },
     ]);
     const db = await getTestDatabase();
+    await db.insert(gameAsset).values({
+      id: "leather-work-apron",
+      type: "CHARACTER",
+      name: "Apron",
+      image: "apron.png",
+      url: "",
+      characterManifest: {
+        format: "model",
+        url: "https://uploadthing.b-cdn.net/f/apron",
+        category: "equipment",
+        bytes: 100,
+        sha256: "a".repeat(64),
+      },
+    });
     await db.insert(itemVariant).values({
       id: "blue",
       itemId: "coat",
@@ -73,6 +91,64 @@ describeWithDatabase("Staff AI wardrobe", () => {
       costType: "MONEY",
       characterColor: "blue",
     });
+  });
+  afterEach(() => vi.restoreAllMocks());
+  it("requires a model for the effective item or variant before offering or saving a garment", async () => {
+    const db = await getTestDatabase();
+    const editor = await callerFor(aiRouter, "editor");
+    const shoes = "shoes-9c8907d1e0";
+    const sprite = "shoes-0174e6034e";
+    const trousers = "trousers-0a53cfdf4f";
+    const assets = publishedCharacterSpriteAssets().filter(({ id }) =>
+      [shoes, sprite, trousers].includes(id),
+    );
+    await db.insert(gameAsset).values(assets);
+    const shoe = assets.find((x) => x.id === shoes)!;
+    vi.spyOn(profiles, "readCharacterModelIndex").mockResolvedValue({
+      version: 1,
+      format: "model",
+      revision: "c".repeat(64),
+      profiles: {
+        [shoes]: {
+          ...shoe,
+          manifest: { ...shoe.characterManifest, format: "model" },
+        },
+      },
+    });
+    await insertItems([
+      { id: "footwear", name: "Footwear", slot: "FEET", characterProfile: shoes },
+      { id: "trousers", name: "Trousers", slot: "LEGS", characterProfile: trousers },
+    ]);
+    await db.insert(itemVariant).values({
+      id: "mage",
+      itemId: "footwear",
+      name: "Mage",
+      image: "mage.png",
+      costType: "MONEY",
+      characterProfile: sprite,
+    });
+    const data = await editor.getWardrobe({ id });
+    expect(
+      data?.choices.filter((x) => x.itemId === "footwear").map((x) => x.variantId),
+    ).toEqual([null]);
+    expect(data?.choices.some((x) => x.itemId === "trousers")).toBe(false);
+    for (const [slot, itemId, variantId] of [
+      ["FEET", "footwear", "mage"],
+      ["LEGS", "trousers", null],
+    ] as const) {
+      const choice = { itemId, variantId };
+      const result = await editor.saveWardrobe({ id, slot, expected: null, choice });
+      expect(result.success).toBe(false);
+    }
+    expect(await db.select().from(userCosmeticSlot)).toEqual([]);
+    const choice = { itemId: "footwear", variantId: null };
+    const result = await editor.saveWardrobe({
+      id,
+      slot: "FEET",
+      expected: null,
+      choice,
+    });
+    expect(result.success).toBe(true);
   });
   it("previews, clones and resets a hidden costume without granting items, currency or unlocks", async () => {
     const db = await getTestDatabase();

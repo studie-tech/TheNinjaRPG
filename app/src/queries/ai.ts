@@ -6,7 +6,9 @@ import type { z } from "zod";
 import {
   aiProfile,
   aiTransformation,
+  gameAsset,
   item,
+  type itemVariant,
   jutsu,
   jutsuLoadout,
   quest,
@@ -255,12 +257,26 @@ const visualColumns = {
   characterMaterialColors: true,
 } as const;
 
+// Read the directory status in the same statement for both items and variants.
+// The outer characterProfile belongs to the item or variant, never GameAsset.
+const wardrobeModel = (table: {
+  characterProfile: typeof item.characterProfile | typeof itemVariant.characterProfile;
+}) => ({
+  modelSource: sql<"model" | "baseline" | null>`(
+    SELECT IF(JSON_UNQUOTE(JSON_EXTRACT(design.characterManifest, '$.format')) = 'model', 'model', 'baseline')
+    FROM ${gameAsset} design
+    WHERE design.id = BINARY ${table.characterProfile} AND design.type = 'CHARACTER'
+    AND (design.characterManifest IS NOT NULL OR design.characterConfig IS NOT NULL)
+  )`.as("modelSource"),
+});
+
 /** Hidden costume definitions are available to staff alongside ordinary equipment. */
 export const listAiWardrobeItems = (client: DrizzleClient, itemId?: string) =>
   client.query.item.findMany({
     where: and(ne(item.slot, "NONE"), itemId ? eq(item.id, itemId) : undefined),
     columns: { ...visualColumns, slot: true, itemType: true },
-    with: { variants: { columns: visualColumns } },
+    extras: wardrobeModel,
+    with: { variants: { columns: visualColumns, extras: wardrobeModel } },
     orderBy: asc(item.name),
   });
 

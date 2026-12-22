@@ -86,13 +86,17 @@ export const characterPreviewAnimationNames = characterAnimationNames;
 /** North, lower-left, south, lower-right, upper-left and upper-right facings. */
 export type CharacterDirection = 0 | 1 | 2 | 3 | 4 | 5;
 /** A visual layer; slot replaces base clothing and mirror flips off-hand equipment. */
-export type SpriteLayer = {
+type CharacterLayer = {
   profile: string;
   color: string;
   eyes?: string;
   mirror?: boolean;
   slot?: string;
   materialColors?: CharacterMaterialColors;
+};
+export type SpriteLayer = CharacterLayer & {
+  /** An NPC override can replace an authored garment before the model directory is available. */
+  baseGarment?: CharacterLayer;
 };
 /** Serializable public artwork recipe without raw inventory IDs, stats or content URLs. */
 export type SpriteAppearance = {
