@@ -4340,6 +4340,7 @@
   {
     "outfit": "male|body:titanboa",
     "counter": {
+      "male": {"mm": [1264], "lateralMm": 210},
       "female": {"mm": [1052]}
     },
     "sword": {

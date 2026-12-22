@@ -5273,9 +5273,16 @@ const armedCreatureFight = async (
 it.each([
   [
     "Male",
+    "https://ui0arpl8sm.ufs.sh/f/ai-sprite-20261018-Gvl__65z9lZRZtPZP_zQR-main-9ccdf820b920.webp",
+    1.264,
+    0.21,
+    0,
+  ],
+  [
+    "Male",
     "https://ui0arpl8sm.ufs.sh/f/ai-sprite-20261018-JWdRhAsPRDODnXy0pfWVM-main-c3e3318d3aa5.webp",
     1.344,
-    0.02,
+    -0.02,
     0,
   ],
   [
@@ -5337,6 +5344,12 @@ it.each([
       .add(target.art.position)
       .distanceTo(actor.root.position);
     expect(gap / target.art.scale.x).toBeCloseTo(Math.hypot(separation, lateral), 4);
+    const line = actor.root.position.clone().sub(target.root.position).normalize();
+    const step = target.art.position;
+    expect((line.z * step.x - line.x * step.z) / target.art.scale.x).toBeCloseTo(
+      lateral,
+      4,
+    );
     expect(target.art.rotation.y).toBeCloseTo((turn * Math.PI) / 180, 5);
     f.actors.sync({ battle: opening }, true);
     f.actors.snap(true);
