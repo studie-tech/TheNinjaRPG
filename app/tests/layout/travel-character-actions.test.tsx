@@ -1,6 +1,9 @@
 import { afterEach, beforeEach, expect, it, vi } from "bun:test";
-import { cleanup, fireEvent, render } from "@testing-library/react";
-import { TravelCharacterActions } from "@/layout/TravelCharacterActions";
+import { act, cleanup, fireEvent, render, renderHook } from "@testing-library/react";
+import {
+  TravelCharacterActions,
+  useTravelCharacterSelection,
+} from "@/layout/TravelCharacterActions";
 import type { TravelActorsSnapshot } from "@/libs/rendering/travelPlacements";
 import type { SectorUser } from "@/libs/sector-map/world-types";
 import {
@@ -86,4 +89,33 @@ it("keeps village protectors informational even when other players share their t
   );
   expect(view.getByRole("button", { name: "Profile Patrol" })).toBeTruthy();
   expect(view.queryByRole("button", { name: /Attack|Heal/ })).toBeNull();
+});
+
+it("keeps a tapped character selected across the gap to its actions", () => {
+  const { result, rerender } = renderHook(useTravelCharacterSelection, {
+    initialProps: 1,
+  });
+  const { onHover, select } = result.current;
+  act(() => onHover("user:other", "mouse"));
+  expect(result.current.key).toBe("user:other");
+  act(() => onHover(null, "mouse"));
+  expect(result.current.key).toBeUndefined();
+
+  act(() => select("user:other"));
+  act(() => onHover("user:other", "mouse"));
+  act(() => onHover(null, "mouse"));
+  expect(result.current.key).toBe("user:other");
+  act(() => onHover("user:second", "mouse"));
+  expect(result.current.key).toBe("user:second");
+  act(() => onHover(null, "mouse"));
+  expect(result.current.key).toBeUndefined();
+
+  act(() => select("user:other"));
+  act(() => onHover(null, null));
+  expect(result.current.key).toBe("user:other");
+  act(() => select(null));
+  expect(result.current.key).toBeUndefined();
+  act(() => select("user:other"));
+  rerender(2);
+  expect(result.current.key).toBeUndefined();
 });

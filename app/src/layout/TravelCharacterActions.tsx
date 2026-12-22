@@ -1,7 +1,7 @@
 "use client";
 
 import { HeartPlus, Info, Swords } from "lucide-react";
-import { useMemo } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Popover, PopoverAnchor, PopoverContent } from "@/components/ui/popover";
 import { CREATOR_USERNAME } from "@/drizzle/constants";
@@ -111,4 +111,24 @@ export const TravelCharacterActions = ({
       </PopoverContent>
     </Popover>
   );
+};
+
+/** A tap holds actions across empty map space until dismissal or another figure takes focus. */
+export const useTravelCharacterSelection = (sector: number) => {
+  const [selection, setSelection] = useState<{ key: string; pinned: boolean } | null>(
+    null,
+  );
+  useEffect(() => setSelection(null), [sector]);
+  return {
+    key: selection?.key,
+    select: (key: string | null) => setSelection(key ? { key, pinned: true } : null),
+    onHover: (key: string | null, pointerType: string | null) => {
+      // Leaving the canvas can mean entering the action buttons.
+      if (pointerType === null) return;
+      setSelection((current) => {
+        if (key === current?.key || (!key && current?.pinned)) return current;
+        return key ? { key, pinned: false } : null;
+      });
+    },
+  };
 };

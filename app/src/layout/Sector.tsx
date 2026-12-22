@@ -64,7 +64,10 @@ import {
   createBuildingSelection,
   TravelBuildingControl,
 } from "@/layout/TravelBuildingActions";
-import { TravelCharacterActions } from "@/layout/TravelCharacterActions";
+import {
+  TravelCharacterActions,
+  useTravelCharacterSelection,
+} from "@/layout/TravelCharacterActions";
 import { TravelUserCard } from "@/layout/TravelUserCard";
 import WebGlError from "@/layout/WebGLError";
 import { showActionReadinessToast } from "@/libs/actionFeedback";
@@ -280,7 +283,7 @@ const SectorScene = (props: SectorProps & { centerEntry: SectorWindowEntry }) =>
   const openSectorZoomedIn =
     isTutorialCaptureStep(currentStep) || isTutorialArrivalStep(currentStep);
   const [buildingSelection] = useState(createBuildingSelection);
-  const [hoveredActorKey, setHoveredActorKey] = useState<string | null>(null);
+  const characterSelection = useTravelCharacterSelection(sector);
   const [openingServiceId, setOpeningServiceId] = useState<string | null>(null);
   const [isWalkingToBuilding, setWalkingToBuilding] = useState(false);
   const buildingEntryRef = useRef<{
@@ -2516,9 +2519,10 @@ const SectorScene = (props: SectorProps & { centerEntry: SectorWindowEntry }) =>
     )
       return;
     if (hit.actor?.type === "avatar" && !hit.actor.npcPlacementId) {
-      setHoveredActorKey(hit.actor.key);
+      characterSelection.select(hit.actor.key);
       return;
     }
+    characterSelection.select(null);
     const { locationId, structureId } = hit;
     const hitLocation = questLocationsRef.current.find(
       (location) => location.id === locationId,
@@ -2757,9 +2761,7 @@ const SectorScene = (props: SectorProps & { centerEntry: SectorWindowEntry }) =>
       );
       return createWorldTravelScene({
         sources,
-        onActorHover: (key, pointerType) => {
-          if (key || pointerType !== null) setHoveredActorKey(key);
-        },
+        onActorHover: characterSelection.onHover,
         mount,
         signal,
         onError,
@@ -2973,8 +2975,9 @@ const SectorScene = (props: SectorProps & { centerEntry: SectorWindowEntry }) =>
       )}
     </div>
   );
+  const actionActorKey = characterSelection.key;
   const actionActor = usersRef.current.find(
-    (user) => travelActorKey(user) === hoveredActorKey,
+    (user) => travelActorKey(user) === actionActorKey,
   );
   // A building's card would cover what a story scene or a lesson's target shows on the map.
   const isMapHeldByScene = !!cameraFocus || openSectorZoomedIn;
@@ -3102,7 +3105,7 @@ const SectorScene = (props: SectorProps & { centerEntry: SectorWindowEntry }) =>
           ))}
         </Modal>
       )}
-      {props.isActive && actionActor && userData && hoveredActorKey && (
+      {props.isActive && actionActor && userData && actionActorKey && (
         <TravelCharacterActions
           user={actionActor}
           snapshot={{
@@ -3112,17 +3115,17 @@ const SectorScene = (props: SectorProps & { centerEntry: SectorWindowEntry }) =>
             wars: warData,
           }}
           boundary={mountRef.current}
-          getBounds={() => travel.scene.current?.actorBounds(hoveredActorKey) ?? null}
-          onClose={() => setHoveredActorKey(null)}
+          getBounds={() => travel.scene.current?.actorBounds(actionActorKey) ?? null}
+          onClose={() => characterSelection.select(null)}
           onAction={(type) => {
-            const bounds = travel.scene.current?.actorBounds(hoveredActorKey);
+            const bounds = travel.scene.current?.actorBounds(actionActorKey);
             onTravelTap(
               {
                 tile: null,
                 structureId: null,
                 locationId: null,
                 actor: {
-                  key: hoveredActorKey,
+                  key: actionActorKey,
                   type,
                   userId: actionActor.userId,
                   longitude: actionActor.longitude,
