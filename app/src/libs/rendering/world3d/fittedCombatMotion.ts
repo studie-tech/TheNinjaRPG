@@ -274,6 +274,13 @@ export const createFittedCombatMotion = async ({
         downward && look.body === "female" && blade.profile === "saber"
           ? 1.45
           : undefined,
+        // Let the curved tip drop below the hand before it moves forward.
+        downward &&
+          look.body === "male" &&
+          blade.profile === "sickle" &&
+          look.attachments?.some(({ profile }) => profile === "helmet-horned")
+          ? 0.2
+          : undefined,
       );
       const left =
         blade.profile === "paired-daggers"

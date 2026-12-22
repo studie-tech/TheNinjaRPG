@@ -442,6 +442,7 @@ const loadFittedLook = async (
       body === "male" &&
       (drawn?.profile === "dagger" ||
         drawn?.profile === "paired-daggers" ||
+        drawn?.profile === "sickle" ||
         drawn?.profile === "fan" ||
         drawn?.profile === "trident" ||
         drawn?.profile === "club" ||
@@ -1098,7 +1099,7 @@ const loadFittedLook = async (
           attachments?.some(({ profile }) => profile === "bow");
         if (
           body === "male"
-            ? (blade === "axe" && horned) ||
+            ? ((blade === "axe" || blade === "sickle") && horned) ||
               (blade === "dagger" &&
                 (horned || choice?.profile === "hairstyle-8ce97878bc"))
             : bowBehindEars ||
@@ -1137,13 +1138,15 @@ const loadFittedLook = async (
                 : 0;
             const yaw = bowBehindEars
               ? 28 * drawTurn
-              : blade === "axe"
-                ? -12 * cast - 8 * step
-                : blade === "dagger"
-                  ? 22 * cast
-                  : blade === "katana" && !foldedTail
-                    ? 16 * cast
-                    : 0;
+              : blade === "sickle"
+                ? 8 * cast
+                : blade === "axe"
+                  ? -12 * cast - 8 * step
+                  : blade === "dagger"
+                    ? 22 * cast
+                    : blade === "katana" && !foldedTail
+                      ? 16 * cast
+                      : 0;
             const tilt = bowBehindEars
               ? -24 * drawTurn
               : blade === "sword"

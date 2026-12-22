@@ -18,6 +18,7 @@ export const bindBladeFall = (
   socket: "RightHand" | "LeftHand" = "RightHand",
   rigidIndices?: () => number | undefined,
   outwardSpeed = 0.82,
+  forwardSpeed = 0.47,
 ) => {
   const sword = clip === "Slash";
   const hand = skeleton.getBoneByName(socket);
@@ -58,7 +59,7 @@ export const bindBladeFall = (
     socket === "LeftHand"
       ? new Vector3(-0.68, 0, 0.75)
       : sword
-        ? new Vector3(-outwardSpeed, 0, 0.47)
+        ? new Vector3(-outwardSpeed, 0, forwardSpeed)
         : new Vector3(-0.86, 0.59, 0.55);
   const gravity = 9.81;
   // The thinner rim of a reduced blade can land at a slightly different
