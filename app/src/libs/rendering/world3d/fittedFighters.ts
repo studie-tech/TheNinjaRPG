@@ -53,8 +53,10 @@ type CreatureCut = GuardSpacing & {
 type BladeTarget = "fitted" | number | CreatureCut;
 
 export type FighterPlan = {
-  /** Multiple armed NPCs may depend on the same captured line of guards. */
+  /** Armed combatants can depend on the same captured line of guards. */
   squad?: boolean;
+  /** A solo weapon can be drawn from the opposite strap for its item action. */
+  drawnAppearance?: SpriteAppearance;
   kick?: KickTarget;
   downward?: boolean;
   /** A replay can seek into a free-hand action or the idle after it. */
@@ -468,7 +470,9 @@ const eligibleFighter = (
     return (
       blade &&
       (!fitsFieldUniform(signature, blade, user.spriteAppearance?.npcOutfit) ||
-        (users.length !== 2 && !bladeOpponents(other, users)))
+        (users.length !== 2 &&
+          !isArmedSquadPlayer(other, users) &&
+          !bladeOpponents(other, users)))
     );
   });
 };
@@ -575,6 +579,7 @@ export const supportsLiveGuards = (
       if (!sheathedGuards || !look) return false;
       if (
         !unarmedGuard(look, "stowed") &&
+        !isArmedSquadPlayer(user, users) &&
         !throwingGuard(user, look, users) &&
         (!bladeOpponents(user, users) ||
           (!isDrawn?.(user.userId) && !liveBladePlan(user, look, users)))
@@ -661,7 +666,15 @@ export const nextLiveFighter = (
     if (!stillInBattle(user)) return plan;
     const appearance = resolveWorldActorAppearance(withKit(user, plan));
     if (users && appearance)
-      return liveBladePlan(user, appearance, users, before, isDrawn, plan, lastCue);
+      return liveBladePlan(
+        user,
+        plan.drawnAppearance ?? appearance,
+        users,
+        before,
+        isDrawn,
+        plan,
+        lastCue,
+      );
     return;
   }
   const cue = user.spriteAction?.animation;
@@ -689,10 +702,12 @@ export const liveFighterActions = (
   if (!eligibleFighter(user, users)) return;
   const appearance = resolveWorldActorAppearance(user);
   if (!appearance) return;
+  const cue = user.spriteAction?.animation;
+  const strike = cue === "slash" || cue === "thrust";
   // A short axe can stay strapped for a punch, but a slash needs its own grip.
   if (
-    user.spriteAction?.animation === "slash" ||
-    (users && isArmedEncounter(users)) ||
+    strike ||
+    (users && (isArmedEncounter(users) || isArmedSquadPlayer(user, users))) ||
     // A scout can carry the hook flat but starts a blade exchange with it drawn.
     (user.isAi &&
       appearance.layers.some(
@@ -705,7 +720,15 @@ export const liveFighterActions = (
     (!user.isAi && needsKnifeMount(appearance))
   ) {
     if (!users) return;
-    const drawn = liveBladePlan(user, appearance, users, before, isDrawn);
+    const drawnAppearance = strike && !user.isAi ? crossDraw(appearance) : undefined;
+    const drawn = liveBladePlan(
+      user,
+      drawnAppearance ?? appearance,
+      users,
+      before,
+      isDrawn,
+    );
+    if (drawn && drawnAppearance) drawn.drawnAppearance = drawnAppearance;
     if (drawn || user.isAi) return drawn;
     // Keep both hands free while the weapons are on their straps. A
     // later slash requires a hand-held grip and its own timing.
@@ -1112,7 +1135,35 @@ const canWaitForDraw = (
   );
 };
 
-// A captured NPC weapon stays drawn as the target changes. Plan the whole
+// A single player can keep a drawn weapon when the opposing line uses
+// captured NPC grips. Each unarmed guard must fit the player's own cut.
+const isArmedSquadPlayer = (
+  user: ReturnedUserState,
+  users: readonly ReturnedUserState[],
+) => {
+  if (users.length <= 2 || !eligiblePlayer(user)) return false;
+  const look = playerGuard(user);
+  const blade = look && primaryBlade(look, "battle");
+  if (!blade || blade === "streamered-leaf-spear") return false;
+  let opposed = false;
+  for (const other of users) {
+    if (other.userId === user.userId || other.leftBattle) continue;
+    if (!other.isAi) return false;
+    if (other.direction === user.direction) continue;
+    const signature = encounterGuard(other);
+    if (!signature || !encounterUniforms.has(signature)) return false;
+    if (
+      other.spriteAppearance?.npcOutfit &&
+      primaryBlade(other.spriteAppearance, "battle", true)
+    )
+      opposed = true;
+    else if (!fitsFieldUniform(signature, blade, other.spriteAppearance?.npcOutfit))
+      return false;
+  }
+  return opposed;
+};
+
+// Squad weapons stay drawn as the target changes. Plan the whole
 // opposing line up front so two armed guards can load each other's grips.
 const squadBladePlan = (
   actor: ReturnedUserState,
@@ -1120,7 +1171,12 @@ const squadBladePlan = (
   blade: PrimaryBlade,
   previous?: FighterPlan,
 ): FighterPlan | undefined => {
-  if (!actor.isAi || !actor.spriteAppearance?.npcOutfit) return;
+  if (
+    actor.isAi
+      ? !actor.spriteAppearance?.npcOutfit
+      : !previous && !isArmedSquadPlayer(actor, users)
+  )
+    return;
   const targets = previous?.bladeTargets;
   let guards: Map<string, BladeTarget> | undefined;
   for (const other of users) {
@@ -1131,7 +1187,7 @@ const squadBladePlan = (
       if (!other.spriteAppearance?.npcOutfit && !fieldOpponent(other, blade)) return;
     } else {
       const look = playerGuard(other, true);
-      if (!look || !unarmedGuard(look)) return;
+      if (!look || (!unarmedGuard(look) && !isArmedSquadPlayer(other, users))) return;
     }
     guards ??= new Map();
     guards.set(other.userId, "fitted");
@@ -1145,6 +1201,22 @@ const squadBladePlan = (
   };
 };
 
+// An explicit item strike can use the sole weapon on the left strap.
+// The recorded strike uses the right hand. Keep the actual slot for
+// equipment, basic punches, throws and any subsequent return to guard.
+const crossDraw = (appearance: SpriteAppearance): SpriteAppearance | undefined => {
+  const { layers } = appearance;
+  if (layers.some(({ slot }) => slot === "HAND_1")) return;
+  const [weapon, extra] = layers.filter(({ slot }) => slot === "HAND_2");
+  if (!weapon?.mirror || extra) return;
+  return {
+    ...appearance,
+    layers: layers.map((layer) =>
+      layer === weapon ? { ...layer, slot: "HAND_1", mirror: false } : layer,
+    ),
+  };
+};
+
 // A live player can take a hit or fall before their first turn. Prepare the
 // complete grip up front and require measured contact with every opposing rig.
 const liveBladePlan = (
@@ -1155,7 +1227,8 @@ const liveBladePlan = (
   isDrawn?: (id: string) => boolean,
   previous?: FighterPlan,
   lastCue?: string,
-) => {
+): FighterPlan | undefined => {
+  const cue = user.spriteAction?.animation;
   const blade = primaryBlade(appearance, "battle", user.isAi);
   if (
     !blade ||
@@ -1164,14 +1237,16 @@ const liveBladePlan = (
   )
     return;
   const cues = previous?.cues ?? bladeActions(blade);
-  const cue = user.spriteAction?.animation;
   if (cue && cue !== "walk" && cue !== "idle" && cue !== "combat" && !cues.has(cue))
     return;
   const targets = previous?.bladeTargets;
   const fresh =
     user.spriteAction?.id !== lastCue && (cue === "slash" || cue === "thrust");
   const struck = fresh ? meleeTarget(user, users) : undefined;
-  if (previous?.squad || (!previous && user.isAi && users.length > 2)) {
+  if (
+    previous?.squad ||
+    (!previous && users.length > 2 && (user.isAi || isArmedSquadPlayer(user, users)))
+  ) {
     // A snapshot restored mid-fight can still name an old target tile.
     if (
       fresh &&
@@ -1392,6 +1467,7 @@ export const replayFighterActions = (
       spent?: boolean;
       kick?: KickTarget;
       blade?: PrimaryBlade;
+      drawnAppearance?: SpriteAppearance;
       guards?: Map<string, BladeTarget>;
       sheathedGuards?: Set<string>;
       encounter: boolean;
@@ -1408,6 +1484,9 @@ export const replayFighterActions = (
   // The target may fall before its first turn. Equip both grips at
   // the opening so a seek cannot change the guard or death animation.
   const duel = isArmedEncounter(opening.usersState);
+  const squadPlayer = opening.usersState.find((user) =>
+    isArmedSquadPlayer(user, opening.usersState),
+  )?.userId;
   const seen = new Set<string>();
   for (const [index, frame] of frames.entries()) {
     if (frame.id !== opening.id) return new Map();
@@ -1512,12 +1591,22 @@ export const replayFighterActions = (
         if (strike) {
           simultaneousStrikes ||= striking;
           striking = true;
+          if (!candidate.blade && !candidate.encounter) {
+            const drawn = crossDraw(candidate.appearance);
+            if (drawn) {
+              candidate.drawnAppearance = drawn;
+              candidate.blade = primaryBlade(drawn, "battle");
+            }
+          }
           if (!candidate.blade || (cue === "thrust" && candidate.blade !== "dagger")) {
             candidates.delete(user.userId);
             continue;
           }
           if (
-            !(candidate.encounter && opening.usersState.length > 2) &&
+            !(
+              (candidate.encounter || user.userId === squadPlayer) &&
+              opening.usersState.length > 2
+            ) &&
             !candidate.guards?.has(target.userId)
           ) {
             candidate.guards ??= new Map();
@@ -1563,6 +1652,11 @@ export const replayFighterActions = (
       if (user.curHealth <= 0) candidate.cues.add("die");
     }
   }
+  // Finish comparing snapshots against the original equipment before
+  // checking reach and clearance with the weapon in the striking hand.
+  for (const candidate of candidates.values())
+    if (candidate.drawnAppearance) candidate.appearance = candidate.drawnAppearance;
+
   // A replay can end before the defender counters. Match the live
   // opening grip if the incoming cut would hit a strapped weapon.
   if (opening.usersState.length === 2) {
@@ -1590,7 +1684,11 @@ export const replayFighterActions = (
     // The guard can fall before its first turn. Keep the drawn weapon
     // and its release even if there is no recorded slash to plan from.
     if (!candidate.encounter && blade === "streamered-leaf-spear") continue;
-    if (candidate.encounter && blade && opening.usersState.length > 2) {
+    if (
+      (candidate.encounter || id === squadPlayer) &&
+      blade &&
+      opening.usersState.length > 2
+    ) {
       const actor = opening.usersState.find((user) => user.userId === id);
       if (!actor || simultaneousStrikes || nextFrame !== frames.length) continue;
       const plan = squadBladePlan(actor, opening.usersState, blade);
@@ -1705,6 +1803,7 @@ export const replayFighterActions = (
         if (
           defender?.nextFrame !== frames.length ||
           (!guards &&
+            target !== squadPlayer &&
             !defender.guards &&
             !unarmedGuard(defender.appearance, "stowed")) ||
           (guards &&
@@ -1751,6 +1850,7 @@ export const replayFighterActions = (
       for (const target of passive) fighters.set(target, { cues: new Set() });
     }
     const plan: FighterPlan = { cues };
+    if (candidate.drawnAppearance) plan.drawnAppearance = candidate.drawnAppearance;
     if (candidate.kick) {
       const { kick } = candidate;
       if (

@@ -2,7 +2,8 @@
   {
     "outfit": "male|body:training-dummy",
     "sword": {
-      "male": {"frame": 68, "mm": [1293, 1288, 1275, 1285]}
+      "male": {"frame": 68, "mm": [1293, 1288, 1275, 1285]},
+      "female": {"frame": 65, "mm": [986], "lateralMm": 30}
     },
     "katana": {
       "male": {"frame": 68, "mm": [1300, 1295, 1280, 1291]},
@@ -42,7 +43,8 @@
       "female": {"frame": 66, "mm": [1049]}
     },
     "sickle": {
-      "female": {"frame": 62, "mm": [847], "turn": -9}
+      "female": {"frame": 62, "mm": [847], "turn": -9},
+      "male": {"frame": 62, "mm": [889], "lateralMm": -60}
     }
   },
   {

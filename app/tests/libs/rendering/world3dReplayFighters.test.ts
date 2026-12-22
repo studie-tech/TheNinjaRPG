@@ -1588,6 +1588,51 @@ it("keeps reciprocal NPC grips across a change of target in a mixed formation", 
   expect(replay.get("spear")?.bladeTargets?.get("sword")).toBe("fitted");
   expect(replay.get("robe")?.cues.has("punch")).toBe(true);
   expect(replay.get("acolyte")?.cues.has("punch")).toBe(true);
+  const { wield } = bladeDuel();
+  for (const weapon of ["sword", "dagger", "katana", "axe"]) {
+    const cut = { ...wield(weapon), longitude: 2 };
+    const player = { ...cut, spriteAction: undefined };
+    const start = frame(player, spear, robe, acolyte);
+    const drawn = liveFighterActions(player, start.usersState);
+    const strike = frame(cut, spear, robe, acolyte);
+    const reply = frame(cut, counter, robe, acolyte);
+    const turn = frame(
+      { ...cut, spriteAction: follow.spriteAction },
+      counter,
+      robe,
+      acolyte,
+    );
+    const recorded = replayFighterActions([
+      start,
+      strike,
+      reply,
+      turn,
+      frame(turn.usersState[0]!, counter, jab, acolyte),
+    ]);
+    expect(drawn?.squad).toBe(true);
+    expect(drawn?.bladeTargets?.size).toBe(2);
+    expect(recorded.size).toBe(4);
+    expect(recorded.get(player.userId)?.bladeTargets).toEqual(drawn?.bladeTargets);
+    expect(recorded.get("spear")?.bladeTargets?.get(player.userId)).toBe("fitted");
+    expect(
+      liveFighterActions(spear, start.usersState)?.bladeTargets?.get(player.userId),
+    ).toBe("fitted");
+    expect(
+      nextLiveFighter(cut, drawn!, strike.usersState, undefined, start.usersState),
+    ).toBe(drawn);
+    const changed = { ...robe, isSummon: true };
+    expect(liveFighterActions(player, [player, spear, changed])?.squad).toBeUndefined();
+    expect(
+      liveFighterActions(player, [player, spear, { ...player, userId: "ally" }])?.squad,
+    ).toBeUndefined();
+    expect(liveFighterActions(player, [player, robe, acolyte])?.squad).toBeUndefined();
+    expect(
+      replayFighterActions([start, frame(cut, spear, changed, acolyte)]).has(
+        player.userId,
+      ),
+    ).toBe(false);
+  }
+
   const moved = { ...spear, longitude: 5 };
   const users = [slash, moved, robe, acolyte];
   expect(nextLiveFighter(slash, plan, users, "slash", opening.usersState)).toBe(plan);
@@ -4813,6 +4858,90 @@ it("reserves downward cuts for a solo stationary guard and a clear weapon path",
     ]),
   ).toBeUndefined();
 });
+
+it.each([
+  ["female", "sword"],
+  ["male", "sickle"],
+  ["male", "dagger"],
+  ["female", "dagger"],
+  ["male", "axe"],
+  ["female", "axe"],
+] as const)(
+  "matches the %s %s draw against the training dummy in live combat and replay",
+  (body, profile) => {
+    const target = {
+      ...rockGolem(),
+      avatar:
+        "https://ui0arpl8sm.ufs.sh/f/ai-sprite-20261018-tra93opw09262024jut5ufa8f-main-5ef5c0a7c909.webp",
+    };
+    const fighter = bladeDuel().wield(profile);
+    const look = fighter.spriteAppearance!;
+    const ready = {
+      ...fighter,
+      spriteAction: undefined,
+      spriteAppearance: {
+        ...look,
+        body,
+        layers: look.layers.map((item) =>
+          item.slot === "HAND_1"
+            ? { ...item, slot: "HAND_2" as const, mirror: true }
+            : item,
+        ),
+      },
+    };
+    const strike = { ...ready, spriteAction: cue("slash") };
+    const opening = frame(ready, target);
+    const hit = frame(strike, target);
+    const grip = liveFighterActions(ready, opening.usersState)!;
+    const drawn = liveGripChange(strike, grip, hit.usersState, opening.usersState);
+    const replay = replayFighterActions([opening, hit]).get(ready.userId);
+    expect(drawn?.bladeTargets?.get(target.userId)).toBeObject();
+    expect(replay?.bladeTargets).toEqual(drawn?.bladeTargets);
+    expect(replay?.drawnAppearance).toEqual(drawn?.drawnAppearance);
+    const stored = ready.spriteAppearance.layers.find(
+      (layer) => layer.slot === "HAND_2",
+    )!;
+    expect(stored.mirror).toBe(true);
+    expect(drawn?.drawnAppearance?.layers).toContainEqual({
+      ...stored,
+      slot: "HAND_1",
+      mirror: false,
+    });
+    const punch = { ...ready, spriteAction: cue("punch") };
+    const freed = liveGripChange(punch, drawn!, [punch, target], hit.usersState);
+    expect(freed?.cues.has("punch")).toBe(true);
+    expect(freed?.drawnAppearance).toBeUndefined();
+    const last = { ...strike, spriteAction: { ...cue("slash"), id: "last" } };
+    const finish = frame(last, { ...target, curHealth: 0 });
+    const jab = frame(punch, target);
+    const final = liveGripChange(last, freed!, finish.usersState, jab.usersState);
+    expect(final?.drawnAppearance).toEqual(drawn?.drawnAppearance);
+    expect(liveGripChange(last, freed!, finish.usersState)).toBeUndefined();
+    const recording = replayFighterActions([opening, hit, jab, finish]).get(
+      ready.userId,
+    )!;
+    expect(replayGrip(recording, punch, 2).drawnAppearance).toBeUndefined();
+    expect(replayGrip(recording, last, 3).drawnAppearance).toEqual(
+      drawn?.drawnAppearance,
+    );
+    for (const bad of [[{ ...stored, mirror: false }], [stored, stored]]) {
+      const wrong = {
+        ...strike,
+        spriteAppearance: {
+          ...look,
+          body,
+          layers: [...look.layers.filter((layer) => layer.slot !== "HAND_1"), ...bad],
+        },
+      };
+      expect(
+        liveFighterActions(wrong, [wrong, target])?.drawnAppearance,
+      ).toBeUndefined();
+      expect(
+        replayFighterActions([frame(wrong, target)]).get(wrong.userId)?.drawnAppearance,
+      ).toBeUndefined();
+    }
+  },
+);
 
 it("plans the same measured creature cut on draw, follow-up and replay", () => {
   const { wield } = bladeDuel();

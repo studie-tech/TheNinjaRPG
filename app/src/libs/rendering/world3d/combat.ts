@@ -434,6 +434,7 @@ export const createWorldCombatScene = async (options: CombatSceneOptions) => {
           viewer: snapshot.viewer,
           aggro: snapshot.aggro,
           recordedVersion: snapshot.recordedVersion,
+          completedFighters: snapshot.completedFighters,
         },
         seek,
       );

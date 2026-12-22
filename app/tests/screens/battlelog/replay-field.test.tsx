@@ -173,10 +173,14 @@ it("keeps live fighter planning when a recording completes during a cast", async
   await waitFor(() => expect(instances).toHaveLength(1));
   const field = instances[0]!;
   expect(field.options.fittedFighters).toBe("live");
+  expect(field.options.getSnapshot().completedFighters).toBeUndefined();
   const frames = spellRecording();
   const cast = frames[1]!;
   view.rerender(screen(cast, [first.id]));
   view.rerender(screen(cast, [first.id], 0, true, cast, undefined, frames));
+  expect(field.options.getSnapshot().completedFighters).toEqual(
+    new Map([["hero", { cues: new Set(["spellcast"]) }]]),
+  );
   expect(field.options.getSnapshot().battle).toBe(cast);
   view.rerender(
     screen(frames[0]!, [first.id], 1, false, frames[0]!, undefined, frames),
