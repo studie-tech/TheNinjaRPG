@@ -364,7 +364,9 @@ export const createWorldScene = (options: {
   });
   observer.observe(options.mount);
   visibility.observe(canvas);
-  controls.addEventListener("change", invalidate);
+  // Travel and combat already wake their paced render loops on camera changes.
+  if (surface !== "travel" && surface !== "combat")
+    controls.addEventListener("change", invalidate);
   document.addEventListener("visibilitychange", changed);
   options.mount.appendChild(canvas);
   const environment = acquireWorldEnvironment();

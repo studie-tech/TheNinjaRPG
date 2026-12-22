@@ -370,6 +370,34 @@ it("rejects slow world settings independently of the player and respects pinned 
   expect(f.game.visualEffects.shadows).toBeTrue();
 });
 
+it.each(["travel", "combat"] as const)(
+  "leaves camera changes between paced frames to the %s controller",
+  (surface) => {
+    const { game, callbacks, gpu } = fixture(undefined, surface, () =>
+      setWorldDetail("frameRate", "30"),
+    );
+    const rate = Number(game.detail.frameRate);
+    for (let i = 0; i < 120; i++) {
+      const now = (i * 1000) / 120;
+      game.camera.position.x += 0.1;
+      game.controls.update();
+      if (i % (120 / rate) === 0)
+        game.renderNow({ now, startedAt: performance.now(), rate });
+      for (const callback of callbacks) callback(now);
+    }
+    expect(gpu.render).toHaveBeenCalledTimes(30);
+  },
+);
+
+it("redraws a static sector preview when its camera moves", () => {
+  const { game, callbacks, gpu } = fixture(undefined, "sector-preview");
+  game.renderNow();
+  game.camera.position.x += 0.1;
+  game.controls.update();
+  for (const callback of callbacks) callback(10);
+  expect(gpu.render).toHaveBeenCalledTimes(2);
+});
+
 it("keeps full density on a 60 Hz screen with a faster frame target", () => {
   const f = fixture();
   setWorldDetail("frameRate", "120");
