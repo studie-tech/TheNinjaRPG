@@ -15,7 +15,7 @@ import type {
 } from "@/validators/combat";
 import { SkillTreeValidator } from "@/validators/combat";
 
-/** Refresh skill listings and folders whose visibility depends on skill assignments. */
+/** Skill edits also change owned skills' restrictions and folder progress. */
 export const useSkillTreeCatalogInvalidation = () => {
   const utils = api.useUtils();
   return () =>
@@ -23,6 +23,8 @@ export const useSkillTreeCatalogInvalidation = () => {
       utils.skillTree.getAll.invalidate(),
       utils.skillTree.getAllNames.invalidate(),
       utils.skillTree.getAllFolders.invalidate(),
+      utils.skillTree.getUserSkills.invalidate(),
+      utils.skillTree.getFolderStats.invalidate(),
     ]);
 };
 

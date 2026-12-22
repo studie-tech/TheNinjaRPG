@@ -1,11 +1,14 @@
 import { afterEach, beforeEach, expect, it, vi } from "bun:test";
 import { QueryClient } from "@tanstack/react-query";
-import { cleanup, render, waitFor } from "@testing-library/react";
+import { cleanup, fireEvent, render, waitFor } from "@testing-library/react";
 import * as navigation from "next/navigation";
 import * as client from "@/app/_trpc/client";
+import { useSkillTreeCatalogInvalidation } from "@/hooks/skillTree";
 import * as itemWithEffects from "@/layout/ItemWithEffects";
 import ManualSkillTree from "@/layout/ManualSkillTree";
+import * as Modal from "@/layout/Modal";
 import * as skillTreeFiltering from "@/layout/SkillTreeFiltering";
+import { SkillsTab } from "@/layout/StrengthWeaknesses";
 import * as pagination from "@/libs/pagination";
 import { installBrowserGlobals, restoreBrowserGlobals } from "../setup/browserGlobals";
 import { fakeTrpcClient, TrpcTestProviders, testApi } from "../setup/trpc";
@@ -73,6 +76,70 @@ it("tells players when no skills match the filters", async () => {
   const view = mount();
   expect(
     await view.findByText("No skills found given the search criteria."),
+  ).toBeTruthy();
+});
+
+it("names an active blocker on a later page and unlocks the choice after a staff edit", async () => {
+  vi.spyOn(Modal, "default").mockImplementation(({ children }) => <>{children}</>);
+  const choice = {
+    id: "dash",
+    name: "Dash",
+    tier: 1,
+    costSkillPoints: 1,
+    image: "https://example.com/dash.png",
+    description: "Move quickly",
+    folderId: "body",
+    requiredSkillIds: [],
+    restrictedSkillIds: [],
+    effects: [],
+  };
+  let blocked = true;
+  const trpcClient = fakeTrpcClient((path, input) => {
+    const active = {
+      ...choice,
+      id: "guard",
+      name: "Guard",
+      folderId: "mind",
+      restrictedSkillIds: blocked ? ["dash"] : [],
+    };
+    if (path === "skillTree.getAll")
+      return (input as { cursor?: number }).cursor === 1
+        ? { data: [active], nextCursor: null }
+        : { data: [choice], nextCursor: 1 };
+    if (path === "skillTree.getUserSkills")
+      return {
+        skills: [{ skill: active, skillId: active.id, activated: true }],
+        activatedSkillIds: [active.id],
+        blockedSkillIds: blocked ? ["dash"] : [],
+      };
+    if (path === "skillTree.getAllFolders") return [{ id: "body", name: "Body" }];
+    if (path === "skillTree.getFolderStats") return [];
+    throw new Error(`Unexpected procedure ${path}`);
+  });
+  const Editor = () => {
+    const invalidate = useSkillTreeCatalogInvalidation();
+    return (
+      <button type="button" onClick={() => void invalidate()}>
+        Refresh skills
+      </button>
+    );
+  };
+  const view = render(
+    <TrpcTestProviders client={trpcClient} queryClient={queryClient}>
+      <Editor />
+      <SkillsTab userData={{ rank: "CHUNIN", role: "USER", skillPoints: 5 } as never} />
+    </TrpcTestProviders>,
+  );
+  fireEvent.click(await view.findByText("Body"));
+  fireEvent.click(
+    await view.findByRole("button", { name: "Dash, Tier 1, Restricted" }),
+  );
+  expect(view.getByText(/Guard \(active\)/)).toBeTruthy();
+  fireEvent.click(view.getByRole("button", { name: "Back to folder" }));
+  blocked = false;
+  fireEvent.click(view.getByText("Refresh skills"));
+  expect(
+    await view.findByRole("button", { name: "Dash, Tier 1, Available" }),
   ).toBeTruthy();
 });
 
