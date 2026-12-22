@@ -137,11 +137,15 @@ export type FittedLook = {
 // Position along the weapon in metres, angles in degrees.
 const downwardGrip = {
   male: {
+    dagger: { pivot: 0, turn: -16, pitch: 3, slide: 0 },
+    "paired-daggers": { pivot: -0.044, turn: -13, pitch: 4, slide: 0.01 },
     sword: { pivot: 0, turn: 200, pitch: 12, slide: 0 },
     katana: { pivot: -0.014, turn: 200, pitch: 12, slide: 0 },
     axe: { pivot: 0.31, turn: 170, pitch: -10, slide: 0 },
   },
   female: {
+    dagger: { pivot: 0, turn: 0, pitch: 0, slide: 0 },
+    "paired-daggers": { pivot: 0, turn: 0, pitch: 0, slide: 0 },
     sword: { pivot: 0, turn: 204, pitch: 15, slide: 0.016 },
     katana: { pivot: -0.004, turn: 204, pitch: 14, slide: 0.01 },
     axe: { pivot: 0.285, turn: 182, pitch: -20, slide: 0 },
@@ -788,7 +792,13 @@ const loadFittedLook = async (
         item.mesh.translateX(0.004);
       if (downward && combatHeight && socketItem === drawn) {
         const { profile } = drawn;
-        if (profile !== "sword" && profile !== "katana" && profile !== "axe")
+        if (
+          profile !== "sword" &&
+          profile !== "katana" &&
+          profile !== "axe" &&
+          profile !== "dagger" &&
+          profile !== "paired-daggers"
+        )
           throw new Error("Missing downward grip");
         const { pivot, turn, pitch, slide } = downwardGrip[body][profile];
         // Rotate around the grip so the handle stays seated in the palm.
