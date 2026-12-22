@@ -1,5 +1,11 @@
 import { MathUtils } from "three";
 
+export type GuardSpacing = {
+  mm: readonly number[];
+  lateralMm?: number;
+  turn?: number;
+};
+
 /** Convert evenly spaced millimetre samples around a guard cycle into model metres. */
 export const sampleGuardSpacing = (distances: readonly number[], cycle: number) => {
   const phase = cycle * distances.length;
