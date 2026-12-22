@@ -167,6 +167,7 @@ describeWithDatabase("updateRewards item stacks", () => {
           client: failStatements(db, userItem, 1, { operations: ["insert"] }),
           user: user!,
           rewards: PostProcessedRewardSchema.parse({ reward_items: ["ore", "ore"] }),
+          itemRewardKind: referenceId ? "GRANT" : "REWARD",
           itemRolls: sources.length
             ? sources.map((source) => ({
                 kind: "REWARD" as const,
@@ -186,7 +187,7 @@ describeWithDatabase("updateRewards item stacks", () => {
                   entry: { ids: ["rare"], quantity: 3, number: 10 },
                 },
                 {
-                  kind: "GRANT",
+                  kind: "REWARD",
                   roll: null,
                   entry: { ids: ["ore"], quantity: 2, number: 100 },
                 },
@@ -208,7 +209,7 @@ describeWithDatabase("updateRewards item stacks", () => {
         {
           itemId: "ore",
           quantity: 1,
-          kind: "REWARD",
+          kind: referenceId ? "GRANT" : "REWARD",
           questId: expectedQuest,
           referenceId: referenceId ?? null,
         },

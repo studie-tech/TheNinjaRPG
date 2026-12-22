@@ -11,6 +11,7 @@ import {
   village,
 } from "@/drizzle/schema";
 import * as actualModerator from "@/libs/moderator";
+import { itemRouter } from "@/server/api/routers/item";
 import { profileRouter } from "@/server/api/routers/profile";
 import { type UpdateUserInput, updateUserSchema } from "@/validators/user";
 import { insertItems, insertJutsus, insertUsers } from "../../../../setup/factories";
@@ -303,6 +304,63 @@ describeWithDatabase("profile updates preserve ownership lists", () => {
       { ...owners, itemId: "replacement", kind: "STAFF_GRANT", quantity: 1 },
     ]);
   });
+
+  it("edits an AI loadout through the public profile without player item history", async () => {
+    const db = await getTestDatabase();
+    await db.update(userData).set({ isAi: true }).where(eq(userData.userId, OWNER));
+    await db
+      .update(item)
+      .set({ trackHistory: true })
+      .where(eq(item.id, ownedItem.itemId));
+    await insertItems([{ id: "replacement", name: "Replacement", trackHistory: true }]);
+    const result = await (await callerFor(profileRouter, STAFF)).updateUser({
+      id: OWNER,
+      expectedItems: [ownedItem],
+      data: editData({ items: ["replacement"], reason: "Replace the AI loadout" }),
+    });
+    expect(result.success).toBe(true);
+    expect((await inventory()).items).toMatchObject([{ itemId: "replacement" }]);
+    expect(await db.select().from(actionLog)).toMatchObject([
+      { userId: STAFF, relatedId: OWNER },
+    ]);
+    expect(await db.select().from(itemHistory)).toEqual([]);
+  });
+
+  it.each([true, false])(
+    "records tracked level changes only for players (isAi: %s)",
+    async (isAi) => {
+      const db = await getTestDatabase();
+      await db.update(userData).set({ isAi }).where(eq(userData.userId, OWNER));
+      await db
+        .update(item)
+        .set({ trackHistory: true })
+        .where(eq(item.id, ownedItem.itemId));
+      const result = await (await callerFor(itemRouter, STAFF)).adjustUserItem({
+        userId: OWNER,
+        userItemId: ownedItem.id,
+        level: 13,
+      });
+      expect(result.success).toBe(true);
+      expect((await inventory()).items).toMatchObject([
+        { id: ownedItem.id, level: 13 },
+      ]);
+      expect(await db.select().from(actionLog)).toMatchObject([
+        { userId: STAFF, relatedId: OWNER },
+      ]);
+      expect(await db.select().from(itemHistory)).toMatchObject(
+        isAi
+          ? []
+          : [
+              {
+                userId: OWNER,
+                otherUserId: STAFF,
+                referenceId: ownedItem.id,
+                kind: "ADJUST",
+              },
+            ],
+      );
+    },
+  );
 
   it("bounds tracked deletes and audits later batches after one stack fails", async () => {
     const db = await getTestDatabase();

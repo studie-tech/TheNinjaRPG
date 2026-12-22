@@ -409,7 +409,6 @@ export const getExperienceTrackerTasks = (
  * @param rewards - Rewards to post-process
  * @param user - Recipient of an unscaled configured payout; omit for getReward outputs
  * @param rolls - Keeps the original rolls for a successful quest payout.
- * @param kind - Picked cards share the same offer ID as their completion.
  * @returns Post-processed rewards with item IDs as flat string array
  *
  * NOTE: Return type is explicitly annotated with PostProcessedRewards from
@@ -420,7 +419,6 @@ export const postProcessRewards = (
   rewards: ObjectiveRewardType,
   user?: Parameters<typeof getVillageLoyaltyBonuses>[0],
   rolls?: RewardItemRoll[],
-  kind: "GRANT" | "REWARD" = "REWARD",
 ): PostProcessedRewards => {
   // Defensive check: ensure reward_items is an array (handles malformed DB data)
   const rewardItems = Array.isArray(rewards?.reward_items) ? rewards.reward_items : [];
@@ -441,7 +439,7 @@ export const postProcessRewards = (
         }
       : {}),
     reward_items: rewardItems
-      .filter((reward) => rollRewardItem(reward, Math.random, rolls, kind))
+      .filter((reward) => rollRewardItem(reward, Math.random, rolls, "REWARD"))
       .flatMap((reward) => {
         // Use 'quantity' to repeat each item ID
         const qty = Math.max(1, Math.floor(reward.quantity ?? 1));
