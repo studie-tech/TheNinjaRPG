@@ -8,6 +8,7 @@ import {
 } from "@/server/utils/characterModels";
 import { characterModelProfileValidator } from "@/validators/characterModel";
 import {
+  glb,
   nativeCharacterAnimations,
   nativeCharacterEquipment,
   nativeCharacterModel,
@@ -22,26 +23,6 @@ const document = () => ({
   meshes: [{ primitives: [{ attributes: { POSITION: 0 } }] }],
   buffers: [{ byteLength: 0 }],
 });
-const glb = (data: unknown, binary?: Uint8Array) => {
-  const json = new TextEncoder().encode(JSON.stringify(data));
-  const size = Math.ceil(json.length / 4) * 4;
-  const binarySize = binary ? Math.ceil(binary.length / 4) * 4 : 0;
-  const bytes = new Uint8Array(20 + size + (binary ? 8 + binarySize : 0));
-  bytes.fill(32, 20);
-  const view = new DataView(bytes.buffer);
-  view.setUint32(0, 0x46546c67, true);
-  view.setUint32(4, 2, true);
-  view.setUint32(8, bytes.length, true);
-  view.setUint32(12, size, true);
-  view.setUint32(16, 0x4e4f534a, true);
-  bytes.set(json, 20);
-  if (binary) {
-    view.setUint32(20 + size, binarySize, true);
-    view.setUint32(24 + size, 0x004e4942, true);
-    bytes.set(binary, 28 + size);
-  }
-  return bytes;
-};
 
 /** A real skinned triangle exercises the importer and its vertex labels without remote artwork. */
 const zonedModel = (

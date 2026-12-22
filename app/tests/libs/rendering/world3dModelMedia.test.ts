@@ -9,23 +9,15 @@ import {
   readModelMedia,
 } from "@/libs/rendering/world3d/modelMedia";
 import { swapProperty } from "../../setup/browserGlobals";
+import { glb } from "../../setup/nativeCharacterModel";
 
 const fixture = () => {
-  const json = JSON.stringify({
+  const bytes = glb({
     asset: { version: "2.0" },
     scene: 0,
     scenes: [{ nodes: [] }],
     nodes: [],
   });
-  const text = new TextEncoder().encode(json.padEnd(Math.ceil(json.length / 4) * 4));
-  const bytes = new Uint8Array(text.length + 20);
-  const view = new DataView(bytes.buffer);
-  view.setUint32(0, 0x46546c67, true);
-  view.setUint32(4, 2, true);
-  view.setUint32(8, bytes.length, true);
-  view.setUint32(12, text.length, true);
-  view.setUint32(16, 0x4e4f534a, true);
-  bytes.set(text, 20);
   const packed = gzipSync(bytes);
   return {
     bytes,

@@ -15,6 +15,7 @@ import {
   acquireModelTexture,
   isSharedModelTexture,
 } from "@/libs/rendering/world3d/modelTextures";
+import { glb } from "../../setup/nativeCharacterModel";
 
 const png = Uint8Array.from(
   Buffer.from(
@@ -104,8 +105,6 @@ const fixture = (
     ],
     samplers: [{ wrapS: clamp ? 33071 : 10497 }],
   };
-  const json = JSON.stringify(definition),
-    text = Buffer.from(json.padEnd(Math.ceil(json.length / 4) * 4));
   const positions = new Float32Array([
     offset,
     0,
@@ -123,16 +122,7 @@ const fixture = (
     0,
     1,
   ]);
-  const bytes = Buffer.alloc(28 + text.length + positions.byteLength);
-  bytes.writeUInt32LE(0x46546c67, 0);
-  bytes.writeUInt32LE(2, 4);
-  bytes.writeUInt32LE(bytes.length, 8);
-  bytes.writeUInt32LE(text.length, 12);
-  bytes.writeUInt32LE(0x4e4f534a, 16);
-  bytes.set(text, 20);
-  bytes.writeUInt32LE(positions.byteLength, 20 + text.length);
-  bytes.writeUInt32LE(0x004e4942, 24 + text.length);
-  bytes.set(new Uint8Array(positions.buffer), 28 + text.length);
+  const bytes = glb(definition, new Uint8Array(positions.buffer));
   const packed = gzipSync(bytes);
   return {
     bytes,
@@ -278,12 +268,8 @@ describe("3D shared model textures", () => {
     const one = createModelTexturePlugin([input.image], new AbortController().signal);
     const two = createModelTexturePlugin([input.image], new AbortController().signal);
     const [x, y] = await Promise.all([
-      new GLTFLoader()
-        .register(one.register)
-        .parseAsync(input.bytes.buffer as ArrayBuffer, ""),
-      new GLTFLoader()
-        .register(two.register)
-        .parseAsync(input.bytes.buffer as ArrayBuffer, ""),
+      new GLTFLoader().register(one.register).parseAsync(input.bytes.buffer, ""),
+      new GLTFLoader().register(two.register).parseAsync(input.bytes.buffer, ""),
     ]);
     const left = map(x.scene),
       right = map(y.scene);
