@@ -1458,6 +1458,28 @@ const needsJawClearance = (guard: SpriteAppearance) =>
       (slot === "HAND_2" && profile === "hachiwara" && hasExposedBeard(guard)),
   );
 
+// Keep the edge on the near arm while the blade passes the strapped gear.
+// A shorter head needs the lead foot closer to the guard.
+const shoulderStep = (grip: BattleBlade, high: boolean) => {
+  switch (grip) {
+    case "great-katana":
+    case "tide-trident":
+      return high
+        ? { distance: 1.635, lateral: 0.035 }
+        : { distance: 1.57, lateral: 0 };
+    case "weapon-c3921731e5":
+      return high
+        ? { distance: 1.535, lateral: 0.035 }
+        : { distance: 1.47, lateral: 0.02 };
+    case "sword-arming":
+    case "axe":
+      return high ? { distance: 1.36, lateral: 0.02 } : { distance: 1.32, lateral: 0 };
+    case "cinder-sabre":
+    case "studded-war-club":
+      return high ? { distance: 1.26, lateral: 0.02 } : { distance: 1.23, lateral: 0 };
+  }
+};
+
 // A level slash catches a raised rim on the way in or on the return.
 // Lean into the upper arm from the planted foot. The ice blade extends
 // past the ordinary katana and needs extra room outside the guard.
@@ -1469,15 +1491,38 @@ const shoulderCut = (
   if (!grip || attacker.body !== "male" || !attacker.npcOutfit || guard.npcOutfit)
     return;
   const high = guard.body === "male";
-  const rim = guard.layers.some(({ profile }) => raisedRim(profile, high));
+  const underRim = clearsHeaddress(grip, attacker.body);
+  const rim = guard.layers.some(
+    ({ profile }) => raisedRim(profile, high) && (profile !== "crown" || !underRim),
+  );
   const strap =
     high &&
     (hoodedStrap(guard) ||
       guard.layers.some(
         ({ slot, profile }) => slot === "HAND_2" && profile === "spear",
       ));
-  const beard = needsJawClearance(guard);
-  if ((!rim && !strap && !beard) || primaryBlade(attacker, "battle", true) !== grip)
+  const beard = needsJawClearance(guard) && !clearsBeard(grip, attacker);
+  const step = shoulderStep(grip, high);
+  // A strapped bow or sickle crosses the line to the shoulder. A long
+  // beard also closes the inside path around a stowed axe or spear.
+  const spare =
+    high &&
+    step &&
+    guard.layers.some(
+      ({ slot, profile }) =>
+        strappedCounterWeapon(slot, profile) ||
+        (crossesHighStrap(grip, slot, profile) && hasExposedBeard(guard)),
+    );
+  const lowBeard =
+    !high &&
+    hasExposedBeard(guard) &&
+    guard.layers.some(
+      ({ slot, profile }) => slot === "HAND_2" && profile === "hachiwara",
+    );
+  if (
+    (!rim && !strap && !beard && !spare && !lowBeard) ||
+    primaryBlade(attacker, "battle", true) !== grip
+  )
     return;
   const ice =
     grip === "katana" &&
@@ -1485,6 +1530,17 @@ const shoulderCut = (
       ({ slot, profile }) => slot === "HAND_1" && profile === "ice-katana",
     );
   const timing = { seconds: 70 / 120, approachPower: 9, recoveryPower: 9 };
+  // Close below the jaw. The axe haft needs room on the inside,
+  // while the head of the club passes outside the elbow.
+  if (lowBeard) {
+    if (rim) return;
+    if (grip === "sword-arming" || grip === "cinder-sabre")
+      return { ...timing, lean: 0.31, distance: 1.15, lateral: 0 };
+    if (grip === "axe") return { ...timing, lean: 0.31, distance: 1.285, lateral: 0.1 };
+    if (grip === "studded-war-club")
+      return { ...timing, lean: 0.31, distance: 1.27, lateral: -0.19 };
+    return;
+  }
   if (ice) {
     if (!rim && !strap) return;
     if (high) return { ...timing, lean: 0.31, distance: 1.745, lateral: 0.035 };
@@ -1504,20 +1560,21 @@ const shoulderCut = (
   if (
     high &&
     !beard &&
+    !spare &&
     !guard.layers.some(
       ({ profile }) =>
         profile === "wide-hat" ||
-        (profile === "hood-horned" && !underHornedHood(grip, attacker, guard)) ||
+        (profile === "hood-horned" &&
+          !underRim &&
+          !underHornedHood(grip, attacker, guard)) ||
         (profile === "helmet-horned" &&
+          !underRim &&
           grip !== "katana" &&
           !highCounter(grip, attacker, guard)),
     )
   )
     return;
-  if (grip === "great-katana")
-    return high
-      ? { ...timing, lean: 0.31, distance: 1.635, lateral: 0.035 }
-      : { ...timing, lean: 0.29, distance: 1.57, lateral: 0 };
+  if (step) return { ...timing, lean: high ? 0.31 : 0.29, ...step };
   if (grip === "katana" || grip === "sword")
     return high
       ? { ...timing, lean: 0.31, distance: 1.6, lateral: 0 }
@@ -2113,7 +2170,7 @@ const clearsEncounterCarry = (
           !hoodedStrap(guard) ||
           fitsLowKatanaCut(incoming, attacker, guard)
         );
-      return highCounter(incoming, attacker, guard);
+      return !!shoulder || highCounter(incoming, attacker, guard);
     }
     if (profile === "crown" && high)
       return !sweepsBow(incoming) && incoming !== "moon-crescent" && !highKatana;
@@ -2132,9 +2189,8 @@ const clearsEncounterCarry = (
       return (
         !guard.npcOutfit &&
         (!hasExposedBeard(guard) ||
-          (high &&
-            profile === "hachiwara" &&
-            (!!shoulder || clearsBeard(incoming, attacker)))) &&
+          !!shoulder ||
+          (high && profile === "hachiwara" && clearsBeard(incoming, attacker))) &&
         !guard.layers.some(({ profile }) => profile === "hooded-cloak") &&
         primaryBlade(attacker, "battle", true) === incoming
       );
