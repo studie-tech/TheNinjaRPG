@@ -7300,15 +7300,20 @@ it("keeps the secondary weapon and headgear ahead of facial clearance", () => {
 });
 
 it.each([
-  ["fan", "ashen-wisp", "HAND_2", "sword", 74],
-  ["fan", "the-silence", "HAND_2", "spear", 77],
-  ["fan", "seichin-no-mamori", "ITEM_3", "weapon-f08fab6aa1", 73],
-  ["spear", "feathered-enforcer", "hair", "hair-long", 75],
-  ["spear", "somen-shoko", "hair", "hair-messy", 74],
-  ["spear", "seichin-no-mamori", "HAND_2", "bow", 76],
+  ["male", "fan", "ashen-wisp", "HAND_2", "sword", 74],
+  ["male", "fan", "the-silence", "HAND_2", "spear", 77],
+  ["male", "fan", "seichin-no-mamori", "ITEM_3", "weapon-f08fab6aa1", 73],
+  ["male", "spear", "feathered-enforcer", "hair", "hair-long", 75],
+  ["male", "spear", "somen-shoko", "hair", "hair-messy", 74],
+  ["male", "spear", "seichin-no-mamori", "HAND_2", "bow", 76],
+  ["male", "dagger", "feathered-enforcer", "beard", "beard-long", 75],
+  ["female", "dagger", "feathered-enforcer", "glasses", "glasses", 76],
+  ["female", "dagger", "feathered-enforcer", "ITEM_4", "mask", 76],
+  ["male", "dagger", "gobblefather", "HAND_2", "axe", 74],
+  ["male", "dagger", "gobblefather", "HAND_2", "bow", 74],
 ] as const)(
-  "keeps the %s against %s with %s carrying %s",
-  (weapon, profile, slot, gear, tick) => {
+  "keeps the %s %s against %s with %s carrying %s",
+  (body, weapon, profile, slot, gear, tick) => {
     const target = { ...rockGolem(), avatar: lowBladeTargets[profile] };
     const strike = bladeDuel().wield(weapon);
     const look = strike.spriteAppearance!;
@@ -7316,7 +7321,7 @@ it.each([
       ...strike,
       spriteAppearance: {
         ...look,
-        body: "male" as const,
+        body,
         layers: [
           ...look.layers.filter((layer) => layer.slot !== slot),
           { slot, profile: gear, color: "black", mirror: slot === "HAND_2" },
