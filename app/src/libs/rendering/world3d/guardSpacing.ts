@@ -5,6 +5,9 @@ export type GuardSpacing = {
   lateralMm?: number;
   turn?: number;
   approachPower?: number;
+  // Radians of pitch and ground pivot in metres at full extension.
+  lean?: number;
+  toeReach?: number;
   // Follow the measured return beyond the tile midpoint beside a raised guard.
   closeStep?: boolean;
 };

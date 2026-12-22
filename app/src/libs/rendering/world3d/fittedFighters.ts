@@ -69,8 +69,6 @@ type CreatureCut = GuardSpacing & {
   downward?: boolean;
   // Pitch change in radians at the peak of the lash.
   lashDip?: number;
-  lean?: number;
-  toeReach?: number;
   // Measured blade tip in metres for backsteps beyond the middle of the arc.
   tip?: { reach: number; height: number };
   lowGrip?:
