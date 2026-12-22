@@ -26,6 +26,7 @@ import {
   prepareHumanoidSilhouette,
   registerDecoySilhouette,
   registerDecoySkin,
+  registerGarmentSeam,
   registerRaiderSilhouette,
   registerSilhouetteCopy,
   registerSilhouetteGarments,
@@ -148,7 +149,7 @@ it("prepares the requested humanoid cut before idle time and drops cancelled wor
   }
 });
 
-it("keeps both exposed shin rings below a moving hem at 28 pixels", async () => {
+it("reuses the intact shin rings as a moving hem recedes below 20 pixels", async () => {
   const shape = new BufferGeometry();
   const positions: number[] = [];
   const faces: number[] = [];
@@ -178,8 +179,12 @@ it("keeps both exposed shin rings below a moving hem at 28 pixels", async () => 
   const mesh = new Mesh(shape, new MeshBasicMaterial());
   const view = createCharacterSilhouette();
   try {
-    await prepareHumanoidSilhouette(mesh, 28, new AbortController().signal);
+    registerGarmentSeam(mesh, "shin");
+    await prepareHumanoidSilhouette(mesh, 19, new AbortController().signal);
+    view.update(mesh, 19);
+    const distant = mesh.geometry;
     view.update(mesh, 28);
+    expect(mesh.geometry).toBe(distant);
     const indices = mesh.geometry.index!.array;
     expect(indices.length).toBeLessThanOrEqual(3 * 66);
     const retained = new Set(indices);

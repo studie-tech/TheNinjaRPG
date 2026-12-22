@@ -430,7 +430,8 @@ export const loadCharacterModelAppearance = async (
     }
     if (tuckedHem && detail === "distant")
       registerGarmentSeam(actor.root, { jacket: jacketHemHeight(appearance.body) });
-    if (tuckedCuff && detail === "distant") registerGarmentSeam(actor.root, "boot");
+    if (detail === "distant" && plan.some((piece) => piece.gatherWaist === "tailBoots"))
+      registerGarmentSeam(actor.root, tuckedCuff ? "boot" : "shin");
     if (contacts.length) configureCharacterGroundContact(actor.root);
     signal.throwIfAborted();
     await Promise.all([
