@@ -1,6 +1,7 @@
 import { expect, it } from "bun:test";
 import superjson from "superjson";
 import { buildCharacterCatalog } from "@/libs/characterSprites/catalog";
+import { characterArtworkFingerprint } from "@/libs/characterSprites/media";
 import {
   packCharacterCatalog,
   packCharacterDesigns,
@@ -124,3 +125,16 @@ it("keeps the heaviest arbitrary editor selection within function payload headro
   expect(unpackCharacterDesigns(designs)).toEqual(selected);
   expect(Buffer.byteLength(body)).toBeLessThan(4_000_000);
 }, 30_000);
+
+it("preserves the artwork fingerprint across transport and ignores preview pointers", async () => {
+  const base = buildCharacterCatalog([
+    characterAssets.find((asset) => asset.id === "body")!,
+  ]);
+  const restored = unpackCharacterCatalog(
+    JSON.parse(JSON.stringify(packCharacterCatalog(base))),
+  );
+  delete restored.designs.body!.preview;
+  expect(await characterArtworkFingerprint(restored, "body")).toBe(
+    await characterArtworkFingerprint(base, "body"),
+  );
+});

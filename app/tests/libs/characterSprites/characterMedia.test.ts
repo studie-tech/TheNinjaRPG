@@ -5,10 +5,7 @@ import {
   buildCharacterCatalog,
   spriteLayerSheets,
 } from "@/libs/characterSprites/catalog";
-import {
-  acquireCharacterMedia,
-  shadeCharacterMedia,
-} from "@/libs/characterSprites/characterMedia";
+import { shadeCharacterMedia } from "@/libs/characterSprites/characterMedia";
 import { decodeCharacterMedia } from "@/libs/characterSprites/characterMediaDecode";
 import { readCharacterMediaJson } from "@/libs/characterSprites/media";
 import {
@@ -17,6 +14,7 @@ import {
 } from "@/libs/characterSprites/transport";
 import { serveBundledMedia } from "@/utils/image";
 import { characterConfigValidator } from "@/validators/characterAsset";
+import { deferred } from "../../setup/deferred";
 
 const narrow = Buffer.from(
   "434852330200000002000000040000005a0000000200789c6364686868e0572c166111966264626601001b5e0274",
@@ -30,7 +28,7 @@ const material = {
   reference: 0.21586050011389926,
 };
 
-it("keeps detailed painted RGB palettes lossless and releases their unused depth", async () => {
+it("keeps detailed painted RGB palettes lossless", async () => {
   const colors = 50000;
   const header = Buffer.alloc(22);
   header.write("CHR3");
@@ -57,26 +55,9 @@ it("keeps detailed painted RGB palettes lossless and releases their unused depth
     ...shadeCharacterMedia(decoded, { ...painted, tints: { fur: [0.4, 0.02, 0.01] } }),
   ]).not.toEqual([100, 150, 200, 255]);
   expect(() => shadeCharacterMedia(decoded, material)).toThrow("original palette");
-  const fetcher = vi
-    .spyOn(globalThis, "fetch")
-    .mockImplementation(async () => new Response(bytes));
-  const lease = acquireCharacterMedia(
-    `https://uploadthing.b-cdn.net/f/painted-${crypto.randomUUID()}.bin`,
-    true,
-  );
-  try {
-    expect((await lease.resource).depth.byteLength).toBe(0);
-    expect([...shadeCharacterMedia(await lease.resource, painted)]).toEqual([
-      100, 150, 200, 255,
-    ]);
-  } finally {
-    lease.release();
-    fetcher.mockRestore();
-  }
 });
 
-it("loads artwork and shared manifests without static AbortSignal helpers or native decompression", async () => {
-  const native = globalThis.DecompressionStream;
+it("loads shared manifests without static AbortSignal helpers", async () => {
   const timeout = vi
     .spyOn(AbortSignal, "timeout")
     .mockImplementation(undefined as never);
@@ -88,55 +69,37 @@ it("loads artwork and shared manifests without static AbortSignal helpers or nat
   Object.defineProperty(AbortSignal, "any", { configurable: true, value: undefined });
   const fetch = vi
     .spyOn(globalThis, "fetch")
-    .mockImplementation(
-      async (input) =>
-        new Response(
-          String(input).endsWith(".bin") ? narrow : JSON.stringify({ ready: true }),
-        ),
-    );
-  Object.defineProperty(globalThis, "DecompressionStream", {
-    configurable: true,
-    value: undefined,
-  });
-  const lease = acquireCharacterMedia(
-    `https://uploadthing.b-cdn.net/f/compatible-${crypto.randomUUID()}.bin`,
-  );
+    .mockImplementation(async () => Response.json({ ready: true }));
   try {
-    expect((await lease.resource).indexes).toEqual(new Uint8Array([1, 2, 3, 4]));
     expect(
       await readCharacterMediaJson(
         `https://uploadthing.b-cdn.net/f/compatible-${crypto.randomUUID()}.json`,
         new AbortController().signal,
       ),
     ).toEqual({ ready: true });
-    expect(fetch).toHaveBeenCalledTimes(2);
+    expect(fetch).toHaveBeenCalledTimes(1);
   } finally {
-    lease.release();
     fetch.mockRestore();
     timeout.mockRestore();
     any.mockRestore();
-    Object.defineProperty(globalThis, "DecompressionStream", {
-      configurable: true,
-      value: native,
-    });
   }
 });
 
-it("uses bundled artwork in standalone mini-games while validating the original CDN key", async () => {
+it("uses bundled manifests in standalone mini-games while validating the original CDN key", async () => {
   const original = globalThis.fetch;
-  const url = `https://uploadthing.b-cdn.net/f/portal-${crypto.randomUUID()}.bin`;
+  const url = `https://uploadthing.b-cdn.net/f/portal-${crypto.randomUUID()}.json`;
   const requests: string[] = [];
-  serveBundledMedia(new Map([[url, "assets/character.bin"]]));
+  serveBundledMedia(new Map([[url, "assets/character.json"]]));
   globalThis.fetch = (async (input) => {
     requests.push(String(input));
-    return new Response(narrow);
+    return Response.json({ ready: true });
   }) as typeof fetch;
-  const lease = acquireCharacterMedia(url);
   try {
-    expect((await lease.resource).indexes).toEqual(new Uint8Array([1, 2, 3, 4]));
-    expect(requests).toEqual(["assets/character.bin"]);
+    expect(await readCharacterMediaJson(url, new AbortController().signal)).toEqual({
+      ready: true,
+    });
+    expect(requests).toEqual(["assets/character.json"]);
   } finally {
-    lease.release();
     serveBundledMedia(null);
     globalThis.fetch = original;
   }
@@ -235,32 +198,23 @@ it("rejects oversized headers, expansion bombs, missing shades, invalid depth an
   await expect(decodeCharacterMedia(replace(depth))).rejects.toThrow();
 });
 
-it("shares one immutable download between independent leases and keeps the remaining reader usable", async () => {
-  const previous = globalThis.fetch;
-  let calls = 0,
-    finish!: (value: Response) => void;
-  globalThis.fetch = (() => {
-    calls++;
-    return new Promise<Response>((resolve) => {
-      finish = resolve;
-    });
-  }) as typeof fetch;
-  const url = `https://uploadthing.b-cdn.net/f/test-${crypto.randomUUID()}.bin`;
-  const a = acquireCharacterMedia(url),
-    b = acquireCharacterMedia(url);
+it("shares manifest downloads without cancelling the remaining reader", async () => {
+  const response = deferred<Response>();
+  const fetch = vi
+    .spyOn(globalThis, "fetch")
+    .mockImplementation(() => response.promise);
+  const url = `https://uploadthing.b-cdn.net/f/test-${crypto.randomUUID()}.json`;
+  const controller = new AbortController();
   try {
-    a.release();
-    await Promise.resolve();
-    await Promise.resolve();
-    finish(new Response(narrow));
-    const [first, second] = await Promise.all([a.resource, b.resource]);
-    expect(calls).toBe(1);
-    expect(first).toBe(second);
-    expect([...second.indexes]).toEqual([1, 2, 3, 4]);
+    const cancelled = readCharacterMediaJson(url, controller.signal);
+    const retained = readCharacterMediaJson(url, new AbortController().signal);
+    controller.abort();
+    await expect(cancelled).rejects.toBeInstanceOf(DOMException);
+    response.resolve(Response.json({ ready: true }));
+    expect(await retained).toEqual({ ready: true });
+    expect(fetch).toHaveBeenCalledTimes(1);
   } finally {
-    a.release();
-    b.release();
-    globalThis.fetch = previous;
+    fetch.mockRestore();
   }
 });
 

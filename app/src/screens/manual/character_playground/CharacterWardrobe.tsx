@@ -8,7 +8,6 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { CharacterColorSwatches } from "@/layout/CharacterColorSwatches";
 import { CharacterThumbnail } from "@/layout/CharacterThumbnail";
 import {
-  type CharacterDesignConfig,
   characterDesignColors,
   characterDesignDyeZones,
   characterDesignEyes,
@@ -17,7 +16,7 @@ import {
 } from "@/libs/characterSprites/designs";
 import { characterWardrobeCategory } from "@/libs/characterSprites/playground";
 import { cn } from "@/libs/shadui";
-
+import type { CharacterModelDesign } from "@/validators/characterModel";
 import type { CharacterPlaygroundRecipe } from "@/validators/characterPlayground";
 import { characterMaterials } from "@/validators/characterSprites";
 
@@ -25,7 +24,7 @@ type Design = {
   id: string;
   name: string;
   hidden: boolean;
-  characterConfig: CharacterDesignConfig;
+  characterConfig: CharacterModelDesign;
 };
 type Layer = CharacterPlaygroundRecipe["layers"][number];
 
@@ -85,7 +84,7 @@ export function CharacterWardrobe({
     return designs
       .find((design) => design.id === profile)
       ?.characterConfig.replacementSlots.includes(
-        slot as CharacterDesignConfig["replacementSlots"][number],
+        slot as CharacterModelDesign["replacementSlots"][number],
       );
   }
   const active =
@@ -366,7 +365,7 @@ function WardrobeColors({
   onChange,
 }: {
   layer: Layer;
-  config: CharacterDesignConfig;
+  config: CharacterModelDesign;
   body: CharacterPlaygroundRecipe["body"];
   onChange: (patch: Partial<Layer>) => void;
 }) {

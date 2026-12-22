@@ -117,7 +117,9 @@ it("keeps other designs selectable and retries only the missing revision", async
   let offline = true;
   design.mockImplementation(async (id) => {
     if (offline && id === "jacket") throw new Error("Missing file");
-    return nativeCharacterDesign();
+    const design = nativeCharacterDesign();
+    design.thumbnails.male.y = 384;
+    return design;
   });
   const select = vi.fn();
   const view = render(
@@ -133,7 +135,14 @@ it("keeps other designs selectable and retries only the missing revision", async
   expect(view.queryByLabelText("Choose Jacket")).toBeNull();
   offline = false;
   fireEvent.click(view.getByText("Retry designs"));
-  fireEvent.click(await view.findByLabelText("Choose Jacket"));
+  const jacket = await view.findByLabelText("Choose Jacket");
+  expect(view.getByRole("img", { name: "Jacket, male" }).getAttribute("viewBox")).toBe(
+    "128 384 128 128",
+  );
+  expect(view.getByRole("img", { name: "Boots, male" }).getAttribute("viewBox")).toBe(
+    "128 0 128 128",
+  );
+  fireEvent.click(jacket);
   expect(select).toHaveBeenCalledWith("jacket");
   expect(design.mock.calls.map(([id]) => id).sort()).toEqual([
     "gloves",

@@ -1,10 +1,6 @@
-/**
- * Decoding of CHR3 character artwork. It imports nothing at load, so the character media
- * worker bundles it alone.
- */
 const MAX_PIXELS = 2048 * 2048;
 /** Largest compressed character artwork accepted, in bytes. */
-export const MAX_CHARACTER_MEDIA_BYTES = 8 * 1024 * 1024;
+const MAX_CHARACTER_MEDIA_BYTES = 8 * 1024 * 1024;
 
 /** Restore exact camera depth and shade IDs from a bounded, versioned deflate container. */
 export const decodeCharacterMedia = async (
@@ -177,27 +173,6 @@ export const decodeCharacterMedia = async (
     ...(bands === 1 ? { bands } : {}),
   };
 };
-
-/** Answers one worker request, transferring the decoded buffers back to the page. */
-export const handleCharacterMediaRequest = async (
-  request: CharacterMediaRequest,
-): Promise<{ reply: CharacterMediaReply; transfer: Transferable[] }> => {
-  try {
-    const media = await decodeCharacterMedia(request.bytes);
-    return {
-      reply: { id: request.id, media },
-      transfer: [media.depth.buffer, media.indexes.buffer, media.albedo.buffer],
-    };
-  } catch (error) {
-    const message = error instanceof Error ? error.message : String(error);
-    return { reply: { id: request.id, error: message }, transfer: [] };
-  }
-};
-
-export type CharacterMediaRequest = { id: number; bytes: Uint8Array };
-export type CharacterMediaReply =
-  | { id: number; media: CharacterMedia }
-  | { id: number; error: string };
 
 export type CharacterMedia = {
   width: number;

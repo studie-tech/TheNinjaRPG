@@ -4,7 +4,6 @@ import { useEffect } from "react";
 import * as designs from "@/hooks/characterModels";
 import * as access from "@/hooks/useRequireRole";
 import * as preview from "@/layout/CharacterPreview";
-import * as thumbnail from "@/layout/CharacterThumbnail";
 import * as content from "@/layout/ContentBox";
 import { defaultCharacterPlaygroundRecipe } from "@/libs/characterSprites/playground";
 import { CharacterPlaygroundScreen } from "@/screens/manual/character_playground/CharacterPlaygroundScreen";
@@ -12,8 +11,8 @@ import {
   installBrowserGlobals,
   restoreBrowserGlobals,
 } from "../../setup/browserGlobals";
-import { characterAssets } from "../../setup/characterSprites";
 import { deferred } from "../../setup/deferred";
+import { nativeCharacterLibrary } from "../../setup/nativeCharacterDesign";
 
 beforeEach(() => installBrowserGlobals());
 
@@ -50,6 +49,9 @@ it("inspects native motion and retains each staff character’s look across remo
     read = () => JSON.parse(view.getByTestId("native-inspection").textContent!);
   await waitFor(() => expect(Number(slider.max)).toBe(1.237));
   expect(read().appearance.body).toBe("male");
+  const hairCell = () =>
+    view.getByRole("img", { name: "Hair Long" }).getAttribute("viewBox");
+  expect(hairCell()).toBe("128 0 128 128");
   expect(view.queryByText("256px preview")).toBeNull();
   expect(view.queryByText("128px gameplay")).toBeNull();
   fireEvent.change(slider, { target: { value: "0.73" } });
@@ -59,6 +61,7 @@ it("inspects native motion and retains each staff character’s look across remo
   expect(read().inspection.direction).not.toBe(3);
   fireEvent.click(view.getByRole("button", { name: "Female" }));
   expect(read().appearance.body).toBe("female");
+  expect(hairCell()).toBe("256 0 128 128");
   expect(read().inspection.time).toBe(0.73);
   act(() => {
     fireEvent.click(view.getByRole("button", { name: "Hair color: Red" }));
@@ -102,17 +105,15 @@ function setupPlayground() {
     userData: { userId: "staff-preview" },
   } as ReturnType<typeof access.useRequireRole>);
   vi.spyOn(designs, "useCharacterDesigns").mockReturnValue({
-    data: characterAssets.map((asset) => ({ ...asset, hidden: false })),
+    data: nativeCharacterLibrary(),
+    unavailable: 0,
     isPending: false,
     error: null,
     refetch: vi.fn(),
-  } as unknown as ReturnType<typeof designs.useCharacterDesigns>);
+  });
   vi.spyOn(preview, "CharacterPreview").mockImplementation(Preview);
   vi.spyOn(content, "default").mockImplementation(({ children }) => (
     <section>{children}</section>
-  ));
-  vi.spyOn(thumbnail, "CharacterThumbnail").mockImplementation(({ label }) => (
-    <span>{label}</span>
   ));
 }
 
