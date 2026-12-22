@@ -378,7 +378,7 @@ const punchDepth = (
         source.currentDetail?.(),
         source.barefoot,
       );
-      // The cooper's cuff needs room to turn past the axe guard's forearm mirror.
+      // The cooper's cuff needs room to turn past the guard's forearm mirror.
       const guardLook = target.fitted?.drawnAppearance ?? target.user.spriteAppearance;
       const outsideMirror =
         jab &&
@@ -386,7 +386,11 @@ const punchDepth = (
           ({ profile }) => profile === "cooper-regalia",
         ) &&
         guardLook?.body === "male" &&
-        primaryBlade(guardLook, "battle") === "axe" &&
+        guardLook.layers.some(
+          ({ slot, profile }) =>
+            slot === "HAND_1" &&
+            (profile === "axe" || profile === "club" || profile === "flail"),
+        ) &&
         guardLook.layers.some(({ profile }) => profile === "weapon-f08fab6aa1");
       return {
         distance,

@@ -5298,7 +5298,12 @@ it.each(["whip", "saber", "flail", "trident", "club", "hachiwara"])(
 
 it("checks each grip against the captured jab guard through a counter", () => {
   const { guard, wield } = bladeDuel();
-  const check = (file: string, profile: string, clears: boolean) => {
+  const check = (
+    file: string,
+    profile: string,
+    clears: boolean,
+    body: SpriteAppearance["body"] = "female",
+  ) => {
     const avatar = `https://uploadthing.b-cdn.net/f/${file}`;
     const npc = {
       ...guard,
@@ -5310,7 +5315,11 @@ it("checks each grip against the captured jab guard through a counter", () => {
         npcOutfit: true as const,
       },
     };
-    const actor = wield(profile);
+    const striker = wield(profile);
+    const actor = {
+      ...striker,
+      spriteAppearance: { ...striker.spriteAppearance!, body },
+    };
     const struck = { ...npc, curHealth: npc.curHealth - 1 };
     const jab = { ...struck, spriteAction: { ...cue("punch"), longitude: 0 } };
     const live = liveFighterActions(actor, [actor, npc]);
@@ -5330,6 +5339,10 @@ it("checks each grip against the captured jab guard through a counter", () => {
   check(cask, "paired-daggers", true);
   check(cask, "dagger", true);
   check(cask, "axe", true);
+  check(cask, "flail", true);
+  check(cask, "club", true, "male");
+  check(cask, "trident", true, "male");
+  check(cask, "club", false);
   check(cask, "sickle", false);
   const guardLook = resolveNpcOutfit({
     avatar: `https://uploadthing.b-cdn.net/f/${cask}`,
@@ -5343,6 +5356,11 @@ it("checks each grip against the captured jab guard through a counter", () => {
   const cut = (profile: string) =>
     encounterCut(wield(profile).spriteAppearance!, captured, false, false, outside);
   expect(cut("paired-daggers")).toBeUndefined();
+  expect(cut("flail")).toMatchObject({
+    distance: 0.95,
+    lateral: 0.15,
+    recoveryPower: 6,
+  });
   expect(cut("axe")).toMatchObject({ seconds: 61 / 120, distance: 1.1, lateral: 0.29 });
   expect(cut("dagger")).toEqual({
     seconds: 82 / 120,
@@ -5353,6 +5371,30 @@ it("checks each grip against the captured jab guard through a counter", () => {
   });
   const linen = "ai-sprite-20261018-ne75niX4whUEkou0bYcTC-main-b8443238b426.webp";
   check(linen, "paired-daggers", false);
+});
+
+it("steps below the daybreak crown to keep the trident out of the headpiece", () => {
+  const avatar =
+    "https://ui0arpl8sm.ufs.sh/f/ai-sprite-20261018-2ynvJXB7NSFaa-Ygyuy_c-main-3905dd4ba72b.webp";
+  const guard = {
+    ...resolveNpcOutfit({ avatar })!.appearance,
+    npcOutfit: true as const,
+  };
+  const attacker = {
+    ...bladeDuel().wield("trident").spriteAppearance!,
+    body: "male" as const,
+  };
+  expect(
+    encounterCut(attacker, guard, false, false, outsideJabGrips(guard)),
+  ).toMatchObject({
+    lean: 0.27,
+    distance: 1.54,
+    lateral: -0.02,
+  });
+  const changed = { ...guard, layers: guard.layers.slice(1) };
+  expect(
+    encounterCut(attacker, changed, false, false, outsideJabGrips(changed)),
+  ).toBeUndefined();
 });
 
 it("requires the captured apron uniform when the portrait is shared", () => {
