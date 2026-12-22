@@ -28,6 +28,23 @@ describe("Character design preview", () => {
     expect(characterConfigValidator.parse(JSON.parse(json))).toEqual(config);
   });
 
+  it.each(["Male", "Female"])("mirrors only the selected %s equipment", (gender) => {
+    const base = resolveSpriteAppearance({ gender });
+    const result = previewSpriteDesign(
+      base,
+      "katana",
+      { category: "equipment", replacementSlots: [] },
+      "black",
+      "blue",
+      true,
+    );
+    expect(result.body).toBe(base.body);
+    expect(result.layers).toEqual([
+      ...base.layers,
+      expect.objectContaining({ profile: "katana", mirror: true }),
+    ]);
+  });
+
   it.each(["head-soft", "head-sharp", "hair-long", "body"])(
     "replaces the corresponding base role when previewing %s",
     (id) => {

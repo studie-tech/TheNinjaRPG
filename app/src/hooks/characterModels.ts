@@ -41,8 +41,10 @@ export const useCharacterModelLibrary = (enabled = true) =>
 export const useCharacterModelProfile = (
   id: string,
   reference?: CharacterManifestReference | null,
+  enabled = true,
 ) =>
   useQuery({
+    enabled,
     queryKey: [
       "character-model-profile",
       id,

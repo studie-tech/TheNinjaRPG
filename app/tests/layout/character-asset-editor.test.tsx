@@ -98,6 +98,7 @@ it("previews native metadata on either body and publishes it before the asset ca
         .disabled,
     ).toBe(false),
   );
+  expect(models.useCharacterModelProfile).toHaveBeenLastCalledWith("shirt", null, true);
   expect(gameAssetValidator.safeParse(form.getValues()).success).toBe(false);
   fireEvent.click(view.getByRole("button", { name: "Female" }));
   expect(
@@ -105,6 +106,11 @@ it("previews native metadata on either body and publishes it before the asset ca
   ).toBe("female");
   fireEvent.click(view.getByText("Dye names"));
   fireEvent.change(view.getByLabelText("Cloth"), { target: { value: "Main panel" } });
+  expect(models.useCharacterModelProfile).toHaveBeenLastCalledWith(
+    "shirt",
+    null,
+    false,
+  );
   expect(
     JSON.parse(view.getByTestId("native-model").textContent!).model.metadata
       .materialLabels.cloth,
@@ -119,6 +125,11 @@ it("previews native metadata on either body and publishes it before the asset ca
     format: "model",
     sha256: "b".repeat(64),
   });
+  expect(models.useCharacterModelProfile).toHaveBeenLastCalledWith(
+    "shirt",
+    form.getValues("characterManifest"),
+    false,
+  );
   expect(gameAssetValidator.safeParse(form.getValues()).success).toBe(true);
   expect(source.metadata.materialLabels).toBeUndefined();
 });
