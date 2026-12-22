@@ -189,7 +189,10 @@ it("keeps the catalogue public and searchable while restricting editing to Conte
   role = "USER";
   const view = await mount();
   await view.findByText("Fox");
-  expect(view.getByText("Retired")).toBeTruthy();
+  // Each status renders twice: under the name for narrow containers and in its column.
+  expect(view.getAllByText("Retired")).toHaveLength(2);
+  expect(view.getAllByText("Daily roll").length).toBeGreaterThan(0);
+  expect(view.queryByText("Available")).toBeNull();
   expect(view.queryByRole("button", { name: "New species" })).toBeNull();
   expect(view.queryByRole("button", { name: "Edit Fox" })).toBeNull();
   fireEvent.change(view.getByRole("textbox", { name: "Search companion species" }), {
