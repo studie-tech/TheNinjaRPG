@@ -6743,7 +6743,11 @@ it("keeps the mirror out of the low return strike in live combat and replay", ()
       "https://ui0arpl8sm.ufs.sh/f/ai-sprite-20261018-oY4j0GzdZ_VUQSU45lPKx-main-df6c29e810c1.webp",
   };
   const attack = bladeDuel().wield("sword");
-  const check = (target: ReturnedUserState, withMirror: boolean) => {
+  const check = (
+    target: ReturnedUserState,
+    withMirror: boolean,
+    body: "male" | "female" = "male",
+  ) => {
     const look = attack.spriteAppearance!;
     const mirror = {
       slot: "ITEM_4",
@@ -6754,7 +6758,7 @@ it("keeps the mirror out of the low return strike in live combat and replay", ()
       ...attack,
       spriteAppearance: {
         ...look,
-        body: "male" as const,
+        body,
         layers: withMirror ? [...look.layers, mirror] : look.layers,
       },
     };
@@ -6776,7 +6780,7 @@ it("keeps the mirror out of the low return strike in live combat and replay", ()
     ).toBe(plan);
     return {
       cut,
-      counter: fittedCreatureCounter(target, "male", cut, user.spriteAppearance),
+      counter: fittedCreatureCounter(target, body, cut, user.spriteAppearance),
     };
   };
   const ordinary = check(puppy, false);
@@ -6800,14 +6804,23 @@ it("keeps the mirror out of the low return strike in live combat and replay", ()
   };
   expect(check(hatchling, false)?.cut).toMatchObject({ blockedByMirror: true });
   expect(check(hatchling, true)?.counter).toMatchObject({ lateralMm: -45 });
-  // A return without a clear line around the forearm must still be rejected.
   const triceranuggy = {
     ...puppy,
     avatar:
       "https://ui0arpl8sm.ufs.sh/f/ai-sprite-20261018-o3f0Z2uojGwDelp3fFnxU-main-554948137db1.webp",
   };
   expect(check(triceranuggy, false)?.cut).toMatchObject({ blockedByMirror: true });
-  expect(check(triceranuggy, true)).toBeUndefined();
+  const charge = check(triceranuggy, true);
+  expect(charge?.cut).toEqual(check(triceranuggy, false)?.cut);
+  expect(charge?.counter).toMatchObject({ turn: 8, lateralMm: 180 });
+  const hound = {
+    ...puppy,
+    avatar:
+      "https://ui0arpl8sm.ufs.sh/f/ai-sprite-20261018--xF_-Uz5lF83yLGpQW2Z1-main-f45f00b90e65.webp",
+  };
+  const bite = check(hound, true, "female");
+  expect(bite?.cut).toEqual(check(hound, false, "female")?.cut);
+  expect(bite?.counter).toMatchObject({ lateralMm: -80 });
 });
 
 it.each(["male", "female"] as const)(
