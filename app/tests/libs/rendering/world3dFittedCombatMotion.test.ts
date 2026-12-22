@@ -84,6 +84,7 @@ const fixture = () => {
     drape: undefined,
     groundEffect: undefined,
     flexibleWeapon: undefined,
+    stowedKnife: undefined,
     remount: vi.fn(),
     sampleGarment: vi.fn(),
     soleHeight: () => 0,
