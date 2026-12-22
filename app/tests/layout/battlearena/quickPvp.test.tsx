@@ -6,7 +6,10 @@ import { mockUserContextValue } from "../../setup/userContext";
 
 const join = vi.fn(),
   leave = vi.fn(),
-  toggle = vi.fn();
+  toggle = vi.fn(),
+  reset = vi.fn();
+let refusedLeave: { success: boolean; message: string } | undefined;
+let isJoining = false;
 let user = { username: "Kira", role: "USER", rank: "CHUNIN" };
 let status: {
   enabled: boolean;
@@ -22,15 +25,18 @@ beforeEach(() => {
   mockUserContextValue(
     () => ({ data: user, prepareUserUpdate: vi.fn(), updateUser: vi.fn() }) as never,
   );
-  const mutation = (mutate: () => void) => ({
-    useMutation: () => ({ mutate, isPending: false }),
-  });
+  refusedLeave = undefined;
+  isJoining = false;
+  const mutation = (
+    mutate: () => void,
+    state: () => { isPending: boolean; data?: unknown } = () => ({ isPending: false }),
+  ) => ({ useMutation: () => ({ mutate, reset, ...state() }) });
   Object.assign(vi.spyOn(client, "api" as never), {
     useUtils: () => ({}),
     quickPvp: {
       status: { useQuery: statusQuery },
-      join: mutation(join),
-      leave: mutation(leave),
+      join: mutation(join, () => ({ isPending: isJoining })),
+      leave: mutation(leave, () => ({ isPending: false, data: refusedLeave })),
       setEnabled: mutation(toggle),
     },
   });
@@ -75,25 +81,22 @@ it("keeps entry disabled for Genin and while staff has closed the queue", () => 
 
 it("times the wait beside the announced search status", () => {
   const view = render(<QuickPvpMode />);
-  const announced = () =>
-    screen.getAllByRole("status").map((region) => region.textContent);
+  const announced = () => screen.getByRole("status").textContent;
   expect(screen.getByText("Kira")).toBeDefined();
   expect(screen.getByText("VS")).toBeDefined();
-  expect(announced()).toEqual(["", "2 players in the queue"]);
+  expect(announced()).toBe("");
   status = {
     ...status,
     inQueue: true,
-    queuedAt: new Date(Date.now() - 65_500),
+    queuedAt: new Date(Date.now() - 65_000),
     count: 1,
   };
   view.rerender(<QuickPvpMode />);
   expect(screen.getByText("1:05")).toBeDefined();
   expect(screen.queryByText("VS")).toBeNull();
-  // The ticking time must stay out of the live regions.
-  expect(announced()).toEqual([
-    "Finding an opponent",
-    "You are the only one in the queue",
-  ]);
+  // The ticking time must stay out of the live region.
+  expect(announced()).toBe("Finding an opponent");
+  expect(screen.getByText("You are the only one in the queue")).toBeDefined();
 });
 
 it("starts the wait at zero when the device clock runs behind the server", () => {
@@ -110,6 +113,7 @@ it.each([
   ["CHUNIN", true, 0, "The queue is empty"],
   ["CHUNIN", true, 1, "1 player in the queue"],
   ["GENIN", true, 2, "Requires Chunin or higher"],
+  ["GENIN", false, 0, "Requires Chunin or higher"],
   ["CHUNIN", false, 0, "The queue is closed right now"],
 ])(
   "describes the queue to a %s (open: %s, waiting: %i)",
@@ -120,3 +124,53 @@ it.each([
     expect(screen.getByText(text)).toBeDefined();
   },
 );
+
+it("hands keyboard focus to the button that replaces the one just used", () => {
+  const view = render(<QuickPvpMode />);
+  const enter = screen.getByRole("button", { name: "Find quick match" });
+  enter.focus();
+  fireEvent.click(enter);
+  isJoining = true;
+  view.rerender(<QuickPvpMode />);
+  isJoining = false;
+  status = { ...status, inQueue: true, queuedAt: new Date() };
+  view.rerender(<QuickPvpMode />);
+  expect(document.activeElement).toBe(
+    screen.getByRole("button", { name: "Leave queue" }),
+  );
+});
+
+it("leaves focus alone when the queue changes without this player acting", () => {
+  const view = render(<QuickPvpMode />);
+  status = { ...status, inQueue: true, queuedAt: new Date() };
+  view.rerender(<QuickPvpMode />);
+  expect(document.activeElement).toBe(document.body);
+});
+
+it("keeps leaving closed while a join settles and shows why an exit was refused", () => {
+  // An expired entry stays with its player after the population stops counting it.
+  status = { ...status, inQueue: true, count: 0 };
+  isJoining = true;
+  const view = render(<QuickPvpMode />);
+  const button = () => screen.getByRole("button", { name: "Leave queue" });
+  expect(button().hasAttribute("disabled")).toBe(true);
+  expect(screen.getByText("You are the only one in the queue")).toBeDefined();
+  isJoining = false;
+  refusedLeave = { success: false, message: "Queue changed. Checking your battle." };
+  view.rerender(<QuickPvpMode />);
+  expect(button().hasAttribute("disabled")).toBe(false);
+  expect(screen.getByRole("alert").textContent).toBe(refusedLeave.message);
+  status = { ...status, inQueue: false };
+  view.rerender(<QuickPvpMode />);
+  expect(screen.queryByRole("alert")).toBeNull();
+  fireEvent.click(screen.getByRole("button", { name: "Find quick match" }));
+  expect(reset).toHaveBeenCalledTimes(1);
+});
+
+it("says when the daily Silver limit is reached", () => {
+  const view = render(<QuickPvpMode />);
+  expect(screen.queryByText(/Daily limit reached/)).toBeNull();
+  status = { ...status, earned: 20 };
+  view.rerender(<QuickPvpMode />);
+  expect(screen.getByText(/Daily limit reached/)).toBeDefined();
+});
