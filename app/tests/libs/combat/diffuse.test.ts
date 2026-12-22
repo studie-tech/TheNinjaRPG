@@ -707,6 +707,37 @@ describe("Diffuse damage resolution", () => {
     expect(target.curHealth).toBe(hp === 180 ? 0 : 41);
   });
 
+  it.each(["instant", "residual"] as const)(
+    "defers Wound alongside %s Pierce unless the combined damage is lethal",
+    (timing) => {
+      for (const hp of [1000, 200]) {
+        const source = { ...runtime(), creatorId: "attacker" };
+        const pierce = makeEffect(
+          "pierce",
+          { power: 100, rounds: timing === "instant" ? 0 : 3, calculation: "static" },
+          timing === "instant"
+            ? { ...source, createdRound: ROUND, isNew: true }
+            : source,
+        );
+        const wound = makeEffect(
+          "wound",
+          { power: 100, rounds: 3, timeTracker: { originalDamage: 100 } },
+          source,
+        );
+        const shield = makeEffect("shield", { power: 200, health: 200 }, runtime());
+        const { newBattle, actionEffects } = run(
+          [pierce, wound, diffuse(), shield],
+          hp,
+          "defender",
+        );
+        expect(defender(newBattle).curHealth).toBe(hp === 200 ? 0 : 850);
+        expect(debt(defender(newBattle))).toBe(hp === 200 ? 0 : 50);
+        expect(actionEffects.some((e) => e.txt.includes("pierced and destroyed"))).toBe(
+          true,
+        );
+      }
+    },
+  );
   it("lets Pierce bypass Diffuse and damage reduction and destroy a larger shield", () => {
     const pierce = makeEffect(
       "pierce",
