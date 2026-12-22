@@ -6154,6 +6154,8 @@ it("draws for a finishing cut and stows for a free-hand block against a low guar
 });
 
 const lowBladeTargets = {
+  thalmyr:
+    "https://ui0arpl8sm.ufs.sh/f/ai-sprite-20261018-0EnSqDfISrmyrSLM7HgLW-main-535331f82dec.webp",
   "mr-waddles":
     "https://ui0arpl8sm.ufs.sh/f/ai-sprite-20261019-v3-a0FYTNLNsLO50Ltl9X-A5-main-358b9c0da3cd.webp",
   "subaku-demon":
@@ -7335,6 +7337,8 @@ it.each([
   ["female", "dagger", "feathered-enforcer", "glasses", "glasses", 76],
   ["female", "dagger", "feathered-enforcer", "ITEM_4", "mask", 76],
   ["male", "dagger", "gobblefather", "HAND_2", "axe", 74],
+  ["male", "dagger", "thalmyr", "HEAD", "helmet-horned", 74],
+  ["male", "paired-daggers", "thalmyr", "HEAD", "helmet-horned", 76],
   ["male", "dagger", "gobblefather", "HAND_2", "bow", 74],
   ["female", "katana", "ashen-wisp", "HEAD", "hood-horned", 74],
   ["female", "katana", "sabaku-no-yurei", "HEAD", "helmet-horned", 75],
