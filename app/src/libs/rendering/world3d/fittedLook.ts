@@ -55,6 +55,7 @@ import {
   isPlateGuard,
   isSwordWrap,
   isVolleyPole,
+  kunaiProfile,
   wearsGuardArmour,
 } from "@/libs/rendering/world3d/fittedCombatLoader";
 import type { FittedDyes } from "@/libs/rendering/world3d/fittedDyes";
@@ -123,6 +124,7 @@ export type FittedLook = {
   downward?: boolean;
   /** A guard can carry the throwing kit through a replay with no throw cue. */
   throwingGuard?: boolean;
+  ambushKnife?: boolean;
   /** A jab portrait needs the same chin clearance without changing weapon mounts. */
   beardHeight?: number;
   plateJab?: boolean;
@@ -175,6 +177,7 @@ const loadFittedLook = async (
     stowMotion,
     crowdWeapon,
     patrol,
+    ambushKnife,
   }: FittedLook,
   detail: CharacterModelDetail,
   signal: AbortSignal,
@@ -810,17 +813,18 @@ const loadFittedLook = async (
         item.mesh.translateX((slide - pivot) / combatHeight);
       }
       if (
-        (patrol || watch) &&
+        (patrol || watch || (ambushKnife && slots.includes("skirt"))) &&
         body === "male" &&
         socketItem.socket === "RightHand" &&
         socketItem.profile === "dagger"
       ) {
-        // Angle the tip outward so it clears the swinging robe.
-        item.mesh.rotateZ((-8 * Math.PI) / 180);
+        // A split skirt needs a shallower turn and more pitch to clear
+        // the raised knee without drawing the point away from the target.
+        item.mesh.rotateZ(MathUtils.degToRad(ambushKnife ? -5 : -8));
         // Roll the point clear of the crown as the casting hand passes overhead.
         if (watch && choice?.profile === "hairstyle-8ce97878bc")
           item.mesh.rotateY(0.19);
-        item.mesh.rotateY((8 * Math.PI) / 180);
+        item.mesh.rotateY(MathUtils.degToRad(ambushKnife ? 12 : 8));
       }
       if (
         (dagger || drawn?.profile === "trident" || (combatHeight && drawn)) &&
@@ -1075,7 +1079,10 @@ const loadFittedLook = async (
         item.mesh.position.z += 0.01;
       }
       if (
-        (stowedGear || drawn?.profile === "axe" || drawn?.profile === "katana") &&
+        (stowedGear ||
+          drawn?.profile === "axe" ||
+          drawn?.profile === "katana" ||
+          (body === "male" && ambushKnife)) &&
         socketItem.profile === "helmet-horned"
       ) {
         // Lift the cheek plates over the raised shoulder and angle the rear rim
@@ -1243,6 +1250,16 @@ const loadFittedLook = async (
           socketItem.profile === "katana"
         )
           item.mesh.position.y += 0.016;
+        // Turn the lower limb away from the belt knife as the torso twists.
+        if (
+          ambushKnife &&
+          body === "male" &&
+          socketItem.socket === "RightStow" &&
+          socketItem.profile === "bow" &&
+          other === "spear" &&
+          attachments?.some((part) => part.profile === kunaiProfile)
+        )
+          item.mesh.rotateZ(MathUtils.degToRad(-8));
         releases.push(
           bindCombatSheath(
             item.mesh,
@@ -1770,6 +1787,11 @@ export const createFittedLook = async (
               low,
               fittedSoleHeight(skin, support.scarfBack, foot) - 0.007,
             );
+          const armed =
+            visible.grip === "axe" ||
+            visible.grip === "sword" ||
+            visible.grip === "katana" ||
+            (look.body === "male" && look.ambushKnife);
           for (const { mesh, socket, profile } of visible.carried) {
             const headgear =
               profile === "watch-hood" ||
@@ -1778,16 +1800,8 @@ export const createFittedLook = async (
               (profile === "hood-horned"
                 ? visible.beltDagger || visible.grip === "katana"
                 : look.patrol && socket === "Head") ||
-              ((visible.stowedGear ||
-                visible.grip === "axe" ||
-                visible.grip === "sword" ||
-                visible.grip === "katana") &&
-                profile === "helmet-horned") ||
-              ((visible.grip === "axe" ||
-                visible.grip === "sword" ||
-                visible.grip === "katana" ||
-                visible.guardBrim) &&
-                profile === "wide-hat") ||
+              ((visible.stowedGear || armed) && profile === "helmet-horned") ||
+              ((armed || visible.guardBrim) && profile === "wide-hat") ||
               (visible.grip === "club" && profile === "kerchief") ||
               (look.crowdWeapon === "Sword" && profile === "helmet") ||
               ((visible.cloakBlades || visible.guardHood) && profile === "hood") ||
