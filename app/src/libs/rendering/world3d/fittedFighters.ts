@@ -15,6 +15,7 @@ import bladeGuards from "@/libs/rendering/world3d/fittedBladeTargets.json";
 import {
   bladeGuardMode,
   canBeltDagger,
+  canBraceJab,
   canShootBow,
   duelistCoats,
   hasCombatBase,
@@ -1534,6 +1535,7 @@ export const replayFighterActions = (
       if (candidate && Math.round(hit.amount) < 0) candidate.damaged = true;
     }
   }
+  const jabDefenders = new Set<string>();
   // Two fresh attacks on the same snapshot do not have separate contact frames.
   let simultaneousStrikes = false;
   for (const [index, frame] of frames.entries()) {
@@ -1573,6 +1575,7 @@ export const replayFighterActions = (
           candidates.delete(user.userId);
           continue;
         }
+        if (!strike && !target.leftBattle) jabDefenders.add(target.userId);
         if (!strike && !supportsGuard(target)) {
           const kick = lowOpponent(user, frame.usersState);
           if (
@@ -1849,6 +1852,15 @@ export const replayFighterActions = (
       if (!supported) continue;
       for (const target of passive) fighters.set(target, { cues: new Set() });
     }
+    // A replay can include a jab without an explicit block action. Preserve
+    // the current grip and only prepare a high guard supported by that grip.
+    if (
+      jabDefenders.has(id) &&
+      (guards
+        ? blade && !downward && canBraceJab(blade)
+        : !shoots && (!throws || cues.has("punch")))
+    )
+      cues.add("block");
     const plan: FighterPlan = { cues };
     if (candidate.drawnAppearance) plan.drawnAppearance = candidate.drawnAppearance;
     if (candidate.kick) {

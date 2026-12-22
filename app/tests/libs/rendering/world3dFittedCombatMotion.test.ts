@@ -504,6 +504,7 @@ it("fetches only planned one-shots, pins jab contact and holds the last fall key
       falls.female,
     ]);
     expect(actor.readyFor("block")).toBe(false);
+    expect(actor.jabGuard).toBeUndefined();
     expect(actor.contact("punch")).toBeCloseTo(14 / 32);
     actor.render("punch", 14 / 30, false);
     expect(hips.position.x).toBeCloseTo(8 + 14 / 32);
@@ -531,6 +532,7 @@ it("keeps the jab continuous across the guard loop at every detail", async () =>
   const m = await createFittedCombatMotion({ ...options, cues: new Set(["block"]) });
   try {
     expect(m.readyFor("block")).toBe(true);
+    expect(m.jabGuard).toEqual({ male: 1.104, female: 1.058 });
     expect(m.readyFor("punch")).toBe(false);
     const cycle = m.duration("combat");
     for (const far of [false, true]) {

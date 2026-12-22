@@ -106,7 +106,7 @@ import {
 } from "@/libs/rendering/world3d/terrain";
 import { canonicalJson } from "@/utils/canonicalJson";
 import type { CharacterModelDetail } from "@/validators/characterModel";
-import type { SpriteAction } from "@/validators/characterSprites";
+import type { CharacterBody, SpriteAction } from "@/validators/characterSprites";
 
 const REACTIONS = {
   light: { ms: 300, reach: 0.18 },
@@ -345,6 +345,22 @@ const punchDepth = (
     if (motion.guardDistance) {
       holdDetail(attacker, now + untilImpact);
       holdDetail(target, now + untilImpact);
+      if (jab && motion.jabGuard) {
+        // Time the defensive pose from the incoming jab without issuing a block action.
+        target.brace = { attacker: attacker.user.userId, startedAt: now };
+        return {
+          distance:
+            motion.jabGuard[source.humanBody] +
+            (source.barefoot ? 0.01 : 0) -
+            (motion.barefoot ? 0.01 : 0),
+          // Let the fist clear the guarding elbow before the final step.
+          approachPower: 1.65,
+          lateral: 0.15,
+          front: 0,
+          contact: 0,
+          seconds: untilImpact / 1000,
+        };
+      }
       const distance = motion.guardDistance(
         source.humanBody,
         impact,
@@ -2551,6 +2567,16 @@ export const createWorldCombatActors = (options: {
           if (standing && cue && !record.walk && !record.timing)
             void motion.prepare(cue.animation);
           motion.setStarEquipped?.(!record.starSpent);
+          const brace = record.brace;
+          const bracing =
+            brace &&
+            motion.jabGuard &&
+            !walk &&
+            !cue &&
+            !hit &&
+            (contactPose ||
+              records.get(brace.attacker)?.timing?.startedAt === brace.startedAt);
+          if (!bracing || contactPose) record.brace = undefined;
           const arriving = record.arrival?.startedAt !== undefined,
             animation = arriving
               ? "spellcast"
@@ -2565,7 +2591,9 @@ export const createWorldCombatActors = (options: {
                     ? "hurt"
                     : acting && cue
                       ? cue.animation
-                      : "combat",
+                      : bracing
+                        ? "block"
+                        : "combat",
             elapsed = arriving
               ? frame.now - (record.arrival?.startedAt ?? frame.now)
               : animation === "die"
@@ -2576,7 +2604,9 @@ export const createWorldCombatActors = (options: {
                     ? elapsedMs
                     : contactPose
                       ? contactPose.seconds * 1000
-                      : frame.now + record.phase * 1000;
+                      : bracing
+                        ? frame.now - brace.startedAt
+                        : frame.now + record.phase * 1000;
           const walking = animation === "walk" && !!record.walk;
           const loop = animation === "combat" || animation === "walk";
           const seconds =
@@ -2632,7 +2662,7 @@ export const createWorldCombatActors = (options: {
             frame.now,
             snap ||
               (blendActions
-                ? timing?.contactAt === frame.now
+                ? timing?.contactAt === frame.now || !!(contactPose && bracing)
                 : !loop && !blendRecoil && !record.retreat),
             () => {
               if (walking && record.walk?.stride)
@@ -2918,6 +2948,7 @@ const settleAction = (record: Fighter) => {
   finishStrike(record);
   record.retreat = undefined;
   record.contactPose = undefined;
+  record.brace = undefined;
   record.release = undefined;
   record.reaction = undefined;
   record.deathAt = stillInBattle(record.user) ? undefined : -Infinity;
@@ -3032,6 +3063,7 @@ type Fighter = {
       setStarEquipped?: (equipped: boolean) => void;
       barefoot?: boolean;
       guardDistance?: GuardDistance;
+      jabGuard?: Record<CharacterBody, number>;
       bladeDistance?: BladeDistance;
       bladeStep?: BladeStep;
       /** Fraction including the rig's entry and recovery, when the clip specifies one. */
@@ -3063,6 +3095,7 @@ type Fighter = {
       turn?: number;
     };
   };
+  brace?: { attacker: string; startedAt: number };
   contactPose?: { at: number; seconds: number; recoil?: PunchRecoil };
   release?: { effectId: string; position: Vector3 };
   approach?: Vector3;
