@@ -125,7 +125,8 @@ export const createFittedCombatMotion = async ({
   const recoilEnd = 0.32;
   const actionClips = [actions[look.body]];
   if (blade) actionClips.push(blades[look.body]);
-  if (downward) actionClips.push(chops[look.body]);
+  const chop = downward && blade?.profile !== "whip";
+  if (chop) actionClips.push(chops[look.body]);
   if (cues.has("punch") || blade?.profile === "paired-daggers")
     actionClips.push(punches[look.body]);
   const lowKick = lowStrike && (cues.has("punch") || cues.has("slash"));
@@ -234,7 +235,7 @@ export const createFittedCombatMotion = async ({
     if (blade && !patrol) {
       // Basic attacks use the slash cue for either blade. The equipped
       // weapon selects the clip, even when both cues occur in one replay.
-      const strike = bind(downward ? "Chop" : blade.clip);
+      const strike = bind(chop ? "Chop" : blade.clip);
       if (cues.has("slash")) poses.slash = strike;
       if (cues.has("thrust")) poses.thrust = strike;
     }
