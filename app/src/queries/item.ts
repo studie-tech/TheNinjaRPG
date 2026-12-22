@@ -712,6 +712,12 @@ export const deleteItemForDelete = (
             notExists(
               client
                 .select({ one: sql`1` })
+                .from(userCraftingRecipe)
+                .where(eq(userCraftingRecipe.itemId, input.id)),
+            ),
+            notExists(
+              client
+                .select({ one: sql`1` })
                 .from(quest)
                 .where(
                   sql`JSON_SEARCH(${quest.content}, 'one', ${jsonSearchLiteral(input.id)}) IS NOT NULL`,
@@ -794,14 +800,18 @@ const itemDeleteHoldings = (
     )
     .as("item_delete_holdings");
 
-/** Count distinct owners and total copies across stacks, live imbuements and cosmetics. */
+/** Count learned recipes separately from owners and their item copies. */
 export const summarizeItemOwnersForDelete = (
-  client: Pick<DrizzleClient, "select">,
+  client: Pick<DrizzleClient, "select" | "$count">,
   input: { id: string },
 ) => {
   const holdings = itemDeleteHoldings(client, input);
   return client
     .select({
+      learnedRecipeCount: client.$count(
+        userCraftingRecipe,
+        eq(userCraftingRecipe.itemId, input.id),
+      ),
       ownerCount:
         sql<number>`CAST(COUNT(DISTINCT ${holdings.userId}) AS SIGNED)`.mapWith(Number),
       quantity:

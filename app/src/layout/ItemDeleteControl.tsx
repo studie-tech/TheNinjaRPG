@@ -79,9 +79,10 @@ const ItemDeleteDialog: React.FC<{
     (!trimmedItemName.startsWith(trimmedTypedName) || inputBlurred);
   const canDelete = !!summary && (!inUse || nameMatches);
   const owners = summary?.ownerCount ?? 0;
+  const learners = summary?.learnedRecipeCount ?? 0;
   const proceedLabel = !summary
     ? "Delete"
-    : owners > 0
+    : owners > 0 && learners === 0
       ? `Delete from ${owners} ${owners === 1 ? "player" : "players"}`
       : inUse
         ? "Delete anyway"
@@ -148,6 +149,15 @@ const ItemDeleteDialog: React.FC<{
                 </b>{" "}
                 ({summary.quantity} in total). Deleting removes every copy; the list of
                 players and quantities is saved to the action log.
+              </li>
+            )}
+            {learners > 0 && (
+              <li>
+                <b>
+                  {learners} {learners === 1 ? "player has" : "players have"} learned
+                  its recipe.
+                </b>{" "}
+                Deleting this item removes the unlock permanently.
               </li>
             )}
             {summary.quests.length > 0 && (

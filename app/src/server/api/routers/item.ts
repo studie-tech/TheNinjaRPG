@@ -817,9 +817,7 @@ export const itemRouter = createTRPCRouter({
 
       return { success: true, message: newItemId };
     }),
-  // Delete a item
-  // Players' copies, quests and other items' effects all reference the item, so
-  // staff see what a delete would break before they confirm it.
+  // Show staff which players and content a deletion would affect.
   getDeleteImpact: protectedProcedure.input(idSchema).query(async ({ ctx, input }) => {
     const user = await fetchUser(ctx.drizzle, ctx.userId);
     if (!canChangeContent(user.role) || user.isBanned)
@@ -881,9 +879,8 @@ export const itemRouter = createTRPCRouter({
           `Cannot delete item with evolutions: ${childEvolutions.map((e) => e.name).join(", ")}`,
         );
       }
-      // Deleting an owned or referenced item silently empties inventories and leaves
-      // rewards pointing at nothing; hiding keeps every copy. Only an explicit force
-      // proceeds. A missing parent is a cleanup retry and needs no confirmation.
+      // Require confirmation for player losses and broken content references.
+      // A missing parent is a cleanup retry.
       if (entry && impact?.inUse) {
         return errorResponse(describeItemDeleteImpact(entry.name, impact));
       }
@@ -4409,12 +4406,15 @@ const fetchItemDeleteImpact = async (client: DrizzleClient, input: { id: string 
     listItemEffectReferencesForDelete(client, input),
   ]);
   const ownerCount = ownerSummary?.ownerCount ?? 0;
+  const learnedRecipeCount = ownerSummary?.learnedRecipeCount ?? 0;
   return {
     ownerCount,
+    learnedRecipeCount,
     quantity: ownerSummary?.quantity ?? 0,
     quests,
     items,
-    inUse: ownerCount > 0 || quests.length > 0 || items.length > 0,
+    inUse:
+      ownerCount > 0 || learnedRecipeCount > 0 || quests.length > 0 || items.length > 0,
   };
 };
 
@@ -4427,12 +4427,14 @@ const describeItemDeleteImpact = (
   const parts = [
     impact.ownerCount > 0 &&
       `${plural(impact.ownerCount, "player")} ${impact.ownerCount === 1 ? "owns" : "own"} it (${impact.quantity} in total)`,
+    impact.learnedRecipeCount > 0 &&
+      `${plural(impact.learnedRecipeCount, "player")} ${impact.learnedRecipeCount === 1 ? "has" : "have"} learned its recipe`,
     impact.quests.length > 0 &&
       `${plural(impact.quests.length, "quest")} ${impact.quests.length === 1 ? "references" : "reference"} it (${impact.quests.map((q) => q.name).join(", ")})`,
     impact.items.length > 0 &&
       `${plural(impact.items.length, "item")} ${impact.items.length === 1 ? "references" : "reference"} it in effects (${impact.items.map((i) => i.name).join(", ")})`,
   ].filter(Boolean);
-  return `${name} is still in use: ${parts.join("; ")}. Hide it instead to keep players' copies, or confirm a forced delete.`;
+  return `${name} is still in use: ${parts.join("; ")}. Hide it instead to keep players' copies and learned recipes, or confirm a forced delete.`;
 };
 
 type EffectWithReputation = Record<string, unknown> & {

@@ -761,6 +761,15 @@ describe("staff item selector refreshes", () => {
     },
   );
 
+  const unusedItemImpact = {
+    ownerCount: 0,
+    learnedRecipeCount: 0,
+    quantity: 0,
+    quests: [],
+    items: [],
+    inUse: false,
+  };
+
   /** Render the item list with one item whose delete dialog reports `impact`. */
   const renderManualItems = (
     impact: client.RouterOutputs["item"]["getDeleteImpact"] | undefined,
@@ -841,10 +850,9 @@ describe("staff item selector refreshes", () => {
         success,
         message: success ? "Deleted" : "Cannot delete",
       }));
-      const { view, refetch, refetchImpact } = renderManualItems(
-        { ownerCount: 0, quantity: 0, quests: [], items: [], inUse: false },
-        { deleteItem },
-      );
+      const { view, refetch, refetchImpact } = renderManualItems(unusedItemImpact, {
+        deleteItem,
+      });
       expect(view.getByText(/no quest or item references it/)).toBeTruthy();
       fireEvent.click(view.getByRole("button", { name: "Delete item" }));
       await waitFor(() => expect(deleteItem).toHaveBeenCalledTimes(1));
@@ -864,6 +872,22 @@ describe("staff item selector refreshes", () => {
     },
   );
 
+  it("warns staff and requires confirmation when only a learned recipe remains", () => {
+    const { view } = renderManualItems({
+      ...unusedItemImpact,
+      learnedRecipeCount: 1,
+      inUse: true,
+    });
+    expect(view.getByText(/1 player has learned its recipe/)).toBeTruthy();
+    expect(view.getByText(/removes the unlock permanently/)).toBeTruthy();
+    const proceed = view.getByRole("button", { name: "Delete anyway" });
+    expect(proceed.hasAttribute("disabled")).toBe(true);
+    fireEvent.change(view.getByLabelText("Delete anyway"), {
+      target: { value: data.name },
+    });
+    expect(proceed.hasAttribute("disabled")).toBe(false);
+  });
+
   it("forces the delete of an owned item only after its name is typed and locks controls while deleting", async () => {
     let resolveDelete!: (value: client.RouterOutputs["item"]["delete"]) => void;
     const deleteItem = vi.fn(
@@ -875,6 +899,7 @@ describe("staff item selector refreshes", () => {
     const { view, refetch } = renderManualItems(
       {
         ownerCount: 3,
+        learnedRecipeCount: 0,
         quantity: 5,
         quests: [
           { id: "q1", name: "Pick the presents!" },
@@ -946,6 +971,7 @@ describe("staff item selector refreshes", () => {
   it("caps long reference lists and resets expanded state when the dialog closes", () => {
     const { view } = renderManualItems({
       ownerCount: 0,
+      learnedRecipeCount: 0,
       quantity: 0,
       quests: Array.from({ length: 7 }, (_, i) => ({
         id: `q${i + 1}`,
@@ -980,6 +1006,7 @@ describe("staff item selector refreshes", () => {
     const { view } = renderManualItems(
       {
         ownerCount: 1,
+        learnedRecipeCount: 0,
         quantity: 2,
         quests: [],
         items: [],
@@ -1014,16 +1041,9 @@ describe("staff item selector refreshes", () => {
   });
 
   it("hides stale impact data and disables delete while the impact query is refetching", () => {
-    const { view, deleteItem } = renderManualItems(
-      {
-        ownerCount: 0,
-        quantity: 0,
-        quests: [],
-        items: [],
-        inUse: false,
-      },
-      { isFetching: true },
-    );
+    const { view, deleteItem } = renderManualItems(unusedItemImpact, {
+      isFetching: true,
+    });
     expect(view.getByText("Checking who still has this item")).toBeTruthy();
     expect(view.queryByText(/No player owns/)).toBeNull();
     const proceed = view.getByRole("button", { name: "Delete" });
@@ -1034,7 +1054,7 @@ describe("staff item selector refreshes", () => {
 
   it("defers mounting delete impact query and mutation hooks until the dialog opens", () => {
     const { view, useImpactQuery, useDeleteMutation } = renderManualItems(
-      { ownerCount: 0, quantity: 0, quests: [], items: [], inUse: false },
+      unusedItemImpact,
       { openDialog: false },
     );
     expect(useImpactQuery).not.toHaveBeenCalled();
