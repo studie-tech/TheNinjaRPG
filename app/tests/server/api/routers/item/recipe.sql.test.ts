@@ -5,9 +5,11 @@ import {
   actionLog,
   craftingRequirement,
   item,
+  petSpecies,
   userCraftingRecipe,
   userData,
   userItem,
+  userPet,
   userVote,
 } from "@/drizzle/schema";
 import { itemRouter } from "@/server/api/routers/item";
@@ -15,10 +17,12 @@ import { occupationRouter } from "@/server/api/routers/occupation";
 import {
   IncreaseJutsuSlots,
   IncreasePetSlots,
+  NonCombatConsumeRewardTag,
   UnlockRecipeTag,
 } from "@/validators/combat";
 import {
   insertItems,
+  insertPetSpecies,
   insertUserItems,
   insertUsers,
   insertUserVotes,
@@ -43,6 +47,8 @@ describeWithDatabase("crafting recipe ownership", () => {
     stubRateLimitTransport();
     await resetTables(
       actionLog,
+      userPet,
+      petSpecies,
       userCraftingRecipe,
       craftingRequirement,
       userItem,
@@ -241,6 +247,33 @@ describeWithDatabase("crafting recipe ownership", () => {
     });
     expect(result.success).toBe(true);
     expect(result).toEqual(await consume(requestId));
+    expect(await db.query.userItem.findFirst()).toMatchObject({ quantity: 4 });
+  });
+  it("replays a recipe grant that fills the collection after the ownership read", async () => {
+    const db = await getTestDatabase();
+    await insertPetSpecies([{ id: "fox" }]);
+    await db
+      .update(item)
+      .set({
+        effects: [
+          UnlockRecipeTag.parse({ itemIds: ["bow"] }),
+          NonCombatConsumeRewardTag.parse({ reward_pets: ["fox"] }),
+        ],
+      })
+      .where(eq(item.id, "scroll"));
+    const requestId = "recipe-companion";
+    const overlapping = overrideQuery(db, "userPet", {
+      findMany: async (read, ...args) => {
+        expect((await consume(requestId)).success).toBe(true);
+        return read(...args);
+      },
+    });
+    const result = await callerForDatabase(itemRouter, "hero", overlapping).consume({
+      userItemId: "stack",
+      requestId,
+    });
+    expect(result).toEqual(await consume(requestId));
+    expect(await db.query.userPet.findMany()).toHaveLength(1);
     expect(await db.query.userItem.findFirst()).toMatchObject({ quantity: 4 });
   });
   it.each(["scroll", "bow"])(

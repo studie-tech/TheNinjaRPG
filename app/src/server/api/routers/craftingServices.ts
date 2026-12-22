@@ -517,22 +517,17 @@ export const craftingServiceProcedures = {
         return errorResponse("Select the Crafting occupation to accept work");
       const block = craftingStartBlockMessage(user);
       if (block) return errorResponse(block);
-      // Inventory must follow the account snapshot: an intervening personal job either
-      // appears in inventory or changes updatedAt and loses the slot CAS.
-      const inventory = await fetchUserItems(ctx.drizzle, ctx.userId);
+      const occupiedMessage =
+        "Your crafting slot is occupied. Wait for your current work and queue to finish";
       if (
         (user.serviceCraftUntil && user.serviceCraftUntil > new Date()) ||
-        user.queue.some((row) => row.kind === "CRAFT") ||
-        inventory.some(
-          (row) =>
-            (row.craftingFinishedAt && row.craftingFinishedAt > new Date()) ||
-            row.imbuements.some((imb) => imb.craftingFinishedAt > new Date()),
-        )
+        user.queue.some((row) => row.kind === "CRAFT")
       )
-        return errorResponse(
-          "Your crafting slot is occupied. Wait for your current work and queue to finish",
-        );
-      const [recipe, equipment, learned] = await Promise.all([
+        return errorResponse(occupiedMessage);
+      // Inventory must follow the account snapshot: an intervening personal job either
+      // appears in inventory or changes updatedAt and loses the slot CAS.
+      const [inventory, recipe, equipment, learned] = await Promise.all([
+        fetchUserItems(ctx.drizzle, ctx.userId),
         fetchItemWithCraftingRequirements(
           ctx.drizzle,
           request.service === "IMBUE" || request.service === "DISIMBUE"
@@ -546,6 +541,14 @@ export const craftingServiceProcedures = {
           ? learnedRecipes(ctx.drizzle, ctx.userId, [request.itemId])
           : [],
       ]);
+      if (
+        inventory.some(
+          (row) =>
+            (row.craftingFinishedAt && row.craftingFinishedAt > new Date()) ||
+            row.imbuements.some((imb) => imb.craftingFinishedAt > new Date()),
+        )
+      )
+        return errorResponse(occupiedMessage);
       if (recipe && request.service === "CRAFT" && !canUseRecipe(recipe, learned))
         return errorResponse("Learn this recipe or decline to refund the request");
       if (!recipe)

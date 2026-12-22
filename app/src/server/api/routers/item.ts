@@ -2906,7 +2906,7 @@ export const itemRouter = createTRPCRouter({
           );
         petCapacity = getPetCollectionCapacity(user).slots + petSlotIncrease;
         if (pets.length >= petCapacity)
-          return errorResponse(
+          return replayOrReject(
             "Unlock another collection slot or release a companion before using this item.",
           );
         rewardSpeciesUpdatedAt = selected.updatedAt;
