@@ -230,6 +230,8 @@ it("uses the scene's single grain sampler and live material settings across mult
         );
         expect(rim).toContain("needleTip / max(");
         expect(rim).toContain("fwidth(edge)");
+        expect(rim).toContain("fwidth(needleTip) + fwidth(span)");
+        expect(rim).not.toMatch(/texture|vViewPosition|viewMatrix/);
         expect(rim.match(/discard/g)).toHaveLength(1);
         expect(rim).toContain("if (edge < gap*cut*fringe) discard;");
         expect(rim).toContain("if (worldHigh && !worldPineSnow)");
