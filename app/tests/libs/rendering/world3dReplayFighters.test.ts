@@ -6154,6 +6154,8 @@ it("draws for a finishing cut and stows for a free-hand block against a low guar
 });
 
 const lowBladeTargets = {
+  "jelly-chakra-beast":
+    "https://ui0arpl8sm.ufs.sh/f/ai-sprite-20261018-msKodzIJSH2J_BO-1FCIN-main-e70949e38b48.webp",
   "sabaku-no-yurei":
     "https://ui0arpl8sm.ufs.sh/f/ai-sprite-20261018-adfgg3B6xMCtw5mf2FTxA-main-3de71b7d6efb.webp",
   "iron-resonator": "https://ui0arpl8sm.ufs.sh/f/content-uA3WLXrH9hNbHAnNkLD6Q.webp",
@@ -6352,6 +6354,8 @@ it.each([
   ["male", "flail", "golden-tortoise", 75],
   ["male", "paired-daggers", "rust-ferret", 78],
   ["female", "paired-daggers", "rust-ferret", 75],
+  ["female", "paired-daggers", "dune-camel", 70],
+  ["female", "paired-daggers", "jelly-chakra-beast", 70],
   ["female", "paired-daggers", "moonprowler", 73],
   ["male", "paired-daggers", "warped-taka", 70],
   ["male", "saber", "rust-ferret", 77],

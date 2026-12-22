@@ -5780,6 +5780,50 @@ it.each(["player", "opponent"] as const)(
 );
 
 it.each(["player", "opponent"] as const)(
+  "plants the paired dagger backstep when the %s stands higher",
+  async (id) => {
+    const { f, player, guard, opening, actor, target } = await armedCreatureFight(
+      "https://ui0arpl8sm.ufs.sh/f/ai-sprite-20261018-oqeo5ssoyR4XlfOEWENbp-main-53d044f23599.webp",
+      "Male",
+      "paired-daggers",
+    );
+    const upper = id === "player" ? actor : target;
+    upper.target.terraceRise = WORLD_WATER_DROP;
+    upper.target.terrace = 1;
+    const ready = {
+      ...opening,
+      usersState: [{ ...player, spriteAction: undefined }, guard],
+    };
+    f.actors.sync({ battle: ready }, true);
+    f.actors.snap(true);
+    f.update(0);
+    const start = actor.root.position.clone();
+    const soleHeight = vi.fn(() => actor.art.position.y + 0.02);
+    Object.assign(actor.visual!.motion!, { rig: { fitted: { soleHeight } } });
+    const strike = {
+      ...player,
+      spriteAction: {
+        id: "backstep",
+        animation: "slash" as const,
+        longitude: 2,
+        latitude: 2,
+      },
+    };
+    f.actors.sync({ battle: { ...opening, usersState: [strike, guard] } });
+    f.update(100);
+    f.actors.contact(player.userId, "backstep", 800);
+    f.update(800);
+    expect(soleHeight).toHaveBeenCalledWith(actor.root);
+    expect(actor.art.position.y).toBeCloseTo(-0.02, 6);
+    expect(actor.root.position).toEqual(start);
+    f.actors.sync({ battle: ready }, true);
+    f.actors.snap(true);
+    f.update(0);
+    expect(actor.art.position.length()).toBe(0);
+  },
+);
+
+it.each(["player", "opponent"] as const)(
   "steps across a shoreline with the %s on water",
   async (id) => {
     const { f, player, guard, opening, actor, target } = await armedCreatureFight(
