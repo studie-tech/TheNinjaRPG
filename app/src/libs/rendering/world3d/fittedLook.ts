@@ -547,7 +547,7 @@ const loadFittedLook = async (
       !!combatHeight &&
       !patrol &&
       !crowdWeapon &&
-      (drawn?.profile === "whip" || drawn?.profile === "katana") &&
+      (drawn?.profile === "whip" || drawn?.profile === "katana" || !!ambushKnife) &&
       slots.includes("hooded-cloak");
     const guardHood =
       cloakCut ||
@@ -566,7 +566,7 @@ const loadFittedLook = async (
     const narrowCloak =
       (femaleVolley && slots.includes("hooded-cloak")) ||
       (cloakCut && body === "female");
-    const robeVolley = femaleVolley && slots.includes("robe");
+    const robeVolley = (femaleVolley || ambushKnife) && slots.includes("robe");
     const skirtKnife =
       body === "male" &&
       drawn?.profile === "dagger" &&
@@ -576,7 +576,8 @@ const loadFittedLook = async (
       );
     // The bow keeps its folded carrier when the dagger leaves the opposite strap.
     const tailProfile =
-      ((stowedGear && throwMounts) ||
+      (ambushKnife ||
+        (stowedGear && throwMounts) ||
         (drawn?.profile === "katana" && body === "male") ||
         (drawn?.profile === "dagger" &&
           body === "female" &&
@@ -826,6 +827,14 @@ const loadFittedLook = async (
         item.mesh.rotateY(MathUtils.degToRad(pitch));
         item.mesh.translateX((slide - pivot) / combatHeight);
       }
+      // Pitch the grip away from the long pleats as the knee rises.
+      if (
+        ambushKnife &&
+        slots.includes("robe") &&
+        socketItem.socket === "RightHand" &&
+        socketItem.profile === "dagger"
+      )
+        item.mesh.rotateY(MathUtils.degToRad(6));
       if (
         (patrol || watch || (ambushKnife && slots.includes("skirt"))) &&
         body === "male" &&
@@ -849,10 +858,12 @@ const loadFittedLook = async (
         // Cant the holster across the belt to clear both hands during a stride.
         item.mesh.position.z += 0.009;
         item.mesh.rotateZ(0.5);
-        item.mesh.position.x += 0.005;
+        // The free wrist passes close to the belt during the knife recovery.
+        item.mesh.position.x += ambushKnife && body === "female" ? 0.009 : 0.005;
         if (
           body === "female" &&
-          ((beltDagger && (slots.includes("skirt") || fork)) ||
+          (ambushKnife ||
+            (beltDagger && (slots.includes("skirt") || fork)) ||
             drawn?.profile === "katana")
         ) {
           // Keep the tip raised over the trouser leg until the knee passes.
@@ -1121,10 +1132,11 @@ const loadFittedLook = async (
         combatHeight &&
         (socketItem.socket === "LeftStow" || socketItem.socket === "RightStow") &&
         (isFlatCarry(socketItem.profile) ||
+          (ambushKnife && socketItem.profile === "spear") ||
           (drawn &&
             socketItem.socket === "LeftStow" &&
             (isLongCarry(socketItem.profile) || isVolleyPole(socketItem.profile))) ||
-          ((throwMounts || drawn?.profile === "flail") &&
+          ((throwMounts || ambushKnife || drawn?.profile === "flail") &&
             socketItem.profile === "flail") ||
           (stowedGear &&
             (isLongCarry(socketItem.profile) ||
@@ -1275,6 +1287,16 @@ const loadFittedLook = async (
           attachments?.some((part) => part.profile === kunaiProfile)
         )
           item.mesh.rotateZ(MathUtils.degToRad(-8));
+        // Leave the folded fan room to drop inside the coil.
+        if (
+          ambushKnife &&
+          body === "male" &&
+          socketItem.socket === "LeftStow" &&
+          socketItem.profile === "whip" &&
+          other === "fan" &&
+          attachments?.some((p) => p.socket === "ReplicaStow")
+        )
+          item.mesh.position.z -= 0.002;
         releases.push(
           bindCombatSheath(
             item.mesh,
@@ -1282,7 +1304,13 @@ const loadFittedLook = async (
             socketItem.profile,
             combatHeight,
             socketItem.socket,
-            drawn && isVolleyPole(socketItem.profile) ? drawn.profile : other,
+            // With the fork on the outer strap, the second sheath controls
+            // the drop path past the right knee.
+            drawn &&
+              isVolleyPole(socketItem.profile) &&
+              !(ambushKnife && body === "male" && socketItem.profile === "trident")
+              ? drawn.profile
+              : other,
             {
               cloakBlades,
               narrowCloak,
