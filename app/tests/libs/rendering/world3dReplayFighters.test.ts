@@ -6278,6 +6278,47 @@ it.each(["fan", "dagger"] as const)(
   },
 );
 
+it("keeps the sickle drawn beside a horned helmet and a belted skirt", () => {
+  const strike = bladeDuel().wield("sickle");
+  const target = { ...rockGolem(), avatar: lowBladeTargets["seal-charge"] };
+  const kit: SpriteAppearance = {
+    version: 1,
+    body: "male",
+    layers: [
+      { slot: "body", profile: "body", color: "light" },
+      { slot: "shirt", profile: "shirt", color: "black" },
+      { slot: "legs", profile: "pants", color: "black" },
+      { slot: "feet", profile: "sandals", color: "brown" },
+      { slot: "head", profile: "head-sharp", color: "light", eyes: "blue" },
+      { slot: "hair", profile: "hair-short", color: "black" },
+      { slot: "beard", profile: "beard-stubble", color: "black" },
+      { slot: "bandana", profile: "bandana", color: "black" },
+      { slot: "piercing", profile: "piercing", color: "silver" },
+      {
+        slot: "CHEST",
+        profile: "leather",
+        color: "brown",
+        materialColors: { metal: "gold" },
+      },
+      { slot: "FEET", profile: "boots", color: "brown" },
+      { slot: "HAND_1", profile: "sickle", color: "black" },
+      { slot: "HAND_2", profile: "whip", color: "black", mirror: true },
+      { slot: "HEAD", profile: "helmet-horned", color: "gold" },
+      { slot: "KEYSTONE", profile: "piercing", color: "blue" },
+      { slot: "LEGS", profile: "pants", color: "brown" },
+      { slot: "THROWN", profile: "weapon-c8b41947d7", color: "red" },
+      { slot: "WAIST", profile: "skirt", color: "brown" },
+    ],
+  };
+  const user = { ...strike, spriteAppearance: kit };
+  const opening = frame({ ...user, spriteAction: undefined }, target);
+  const plan = liveCreatureBladePlan(user, opening.usersState);
+  expect(plan?.downward).toBe(true);
+  expect(
+    replayFighterActions([opening, frame(user, target)]).get(user.userId)?.bladeTargets,
+  ).toEqual(plan?.bladeTargets);
+});
+
 it("keeps the bow strapped through a descending hook strike and its replay", () => {
   const target = { ...rockGolem(), avatar: lowBladeTargets["meadow-rabbit"] };
   const attack = bladeDuel().wield("hachiwara");

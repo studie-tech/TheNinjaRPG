@@ -1348,7 +1348,11 @@ const clearsDownwardCut = ({ body, layers }: SpriteAppearance, blade: PrimaryBla
   const lowSwing = body === "male" && (blade === "flail" || blade === "club");
   const turnsAtKnee = body === "male" && (blade === "fan" || blade === "trident");
   const paired = body === "male" && blade === "paired-daggers";
-  const shortGuard = body === "male" && (blade === "dagger" || blade === "axe");
+  const shortGuard =
+    body === "male" &&
+    (blade === "dagger" ||
+      blade === "axe" ||
+      (blade === "sickle" && head === "helmet-horned"));
   const clearsHelmet =
     shortGuard ||
     highGuard ||
