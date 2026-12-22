@@ -377,30 +377,30 @@ export const validateCharacterModelDocument = (
   )
     throw new Error("Decoded model buffers exceed the size limit.");
   // Validate every node, including hidden/unselected branches, before GLTFLoader traverses it.
-  const parents = new Set<number>(),
-    active = new Set<number>(),
-    checked = new Set<number>();
-  const checkHierarchy = (index: number, depth: number) => {
-    const node = nodes[index];
-    if (!node || active.has(index) || depth > 128)
-      throw new Error("The model hierarchy is invalid.");
-    if (checked.has(index)) return;
-    active.add(index);
+  const parentByChild = new Map<number, number>();
+  for (const [index, node] of nodes.entries()) {
     if (
       (node.mesh !== undefined && !meshes[node.mesh]) ||
       (node.skin !== undefined && !skins[node.skin])
     )
       throw new Error("The model references missing geometry or a missing rig.");
     for (const child of node.children ?? []) {
-      if (parents.has(child))
+      if (!nodes[child]) throw new Error("The model hierarchy is invalid.");
+      if (parentByChild.has(child))
         throw new Error("The model hierarchy has repeated children.");
-      parents.add(child);
-      checkHierarchy(child, depth + 1);
+      parentByChild.set(child, index);
     }
-    active.delete(index);
-    checked.add(index);
+  }
+  let visited = 0;
+  const checkHierarchy = (index: number, depth: number) => {
+    if (depth > 128) throw new Error("The model hierarchy is invalid.");
+    visited++;
+    for (const child of nodes[index]?.children ?? []) checkHierarchy(child, depth + 1);
   };
-  for (let index = 0; index < nodes.length; index++) checkHierarchy(index, 0);
+  for (const index of nodes.keys())
+    if (!parentByChild.has(index)) checkHierarchy(index, 0);
+  // With at most one parent per node, a component without a root contains a cycle.
+  if (visited !== nodes.length) throw new Error("The model hierarchy is invalid.");
   const clothNodes = nodes.flatMap((node, index) =>
     node.extras?.characterCloth ? [{ node, index }] : [],
   );
@@ -417,7 +417,7 @@ export const validateCharacterModelDocument = (
     if (
       !/^cloth_[a-z0-9_]{1,48}$/.test(node.name ?? "") ||
       !jointNodes.has(index) ||
-      !nodes.some((parent) => parent.name && parent.children?.includes(index))
+      !nodes[parentByChild.get(index) ?? -1]?.name
     )
       throw new Error("Cloth controls need reserved joint names and a named parent");
   for (const node of nodes) {
@@ -521,12 +521,8 @@ export const validateCharacterModelDocument = (
     throw new Error("A character model must contain at most 100,000 triangles.");
   const selectedJoints = new Set<string>();
   for (const part of variant.parts.filter((part) => part.skinned)) {
-    const index = nodes.findIndex((node) => node.name === part.node),
-      visited = new Set<number>();
+    const index = nodes.findIndex((node) => node.name === part.node);
     const inspect = (index: number): boolean => {
-      if (visited.has(index) || !nodes[index])
-        throw new Error("The model hierarchy is invalid.");
-      visited.add(index);
       const node = nodes[index]!;
       if (node.mesh !== undefined && node.skin !== undefined) {
         const skin = skins[node.skin];
