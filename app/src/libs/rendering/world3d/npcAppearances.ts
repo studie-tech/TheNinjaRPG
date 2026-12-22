@@ -1,5 +1,5 @@
 import type { ItemSlot } from "@/drizzle/constants";
-import type { SpriteAppearance } from "@/validators/characterSprites";
+import type { SpriteAppearance, SpriteLayer } from "@/validators/characterSprites";
 
 /** Native outfits bind only distinct authored NPC media; shared account avatars remain unclaimed. */
 export type WorldNpcOutfit = {
@@ -7,6 +7,32 @@ export type WorldNpcOutfit = {
   appearance: SpriteAppearance;
   equipmentSlots?: ItemSlot[];
 };
+
+const blackClothingColors = {
+  cloth: "black",
+  secondary: "black",
+  trim: "black",
+  leather: "black",
+};
+const blackTrainingTrousers: SpriteLayer = {
+  slot: "legs",
+  profile: "loose-training-trousers",
+  color: "black",
+  materialColors: blackClothingColors,
+};
+const blackBoots: SpriteLayer = {
+  slot: "feet",
+  profile: "boots",
+  color: "black",
+  materialColors: blackClothingColors,
+};
+const blackGloves: SpriteLayer = {
+  slot: "HAND",
+  profile: "gloves",
+  color: "black",
+  materialColors: blackClothingColors,
+};
+
 const radiantOutfit = (divine: boolean): SpriteAppearance => ({
   version: 1,
   body: "female",
@@ -80,28 +106,8 @@ const crownholdOutfit = (role: "sealbearer" | "herald" | "watch"): SpriteAppeara
     layers: [
       { slot: "body", profile: "shadow-body", color: "shadow" },
       { slot: "head", profile: "shadow-head", color: "shadow", eyes: "blue" },
-      {
-        slot: "legs",
-        profile: "loose-training-trousers",
-        color: "black",
-        materialColors: {
-          cloth: "black",
-          secondary: "black",
-          trim: "black",
-          leather: "black",
-        },
-      },
-      {
-        slot: "feet",
-        profile: "boots",
-        color: "black",
-        materialColors: {
-          cloth: "black",
-          secondary: "black",
-          trim: "black",
-          leather: "black",
-        },
-      },
+      blackTrainingTrousers,
+      blackBoots,
       { slot: "HAND", profile: "gloves", color: "black" },
       sealbearer
         ? {
@@ -242,17 +248,7 @@ const spiralOutfit = (tone: "black" | "brown"): SpriteAppearance => ({
   layers: [
     { slot: "body", profile: "body", color: "light" },
     { slot: "head", profile: "head-hard", color: "light", eyes: "black" },
-    {
-      slot: "legs",
-      profile: "loose-training-trousers",
-      color: "black",
-      materialColors: {
-        cloth: "black",
-        secondary: "black",
-        trim: "black",
-        leather: "black",
-      },
-    },
+    blackTrainingTrousers,
     {
       slot: "feet",
       profile: "open-toe-training-sandals",
@@ -775,17 +771,7 @@ export const worldNpcAppearances: { appearance: SpriteAppearance; files: string[
             color: "silver",
             materialColors: { trim: "blue", metal: "silver" },
           },
-          {
-            slot: "HAND",
-            profile: "gloves",
-            color: "black",
-            materialColors: {
-              cloth: "black",
-              secondary: "black",
-              trim: "black",
-              leather: "black",
-            },
-          },
+          blackGloves,
           {
             slot: "CHEST",
             profile: "plate",
@@ -919,17 +905,7 @@ export const worldNpcAppearances: { appearance: SpriteAppearance; files: string[
               secondary: "black",
             },
           },
-          {
-            slot: "HAND",
-            profile: "gloves",
-            color: "black",
-            materialColors: {
-              cloth: "black",
-              secondary: "black",
-              trim: "black",
-              leather: "black",
-            },
-          },
+          blackGloves,
           {
             slot: "NECK",
             profile: "neck-wrap",
@@ -10940,17 +10916,7 @@ export const worldNpcAppearances: { appearance: SpriteAppearance; files: string[
               secondary: "gray",
             },
           },
-          {
-            slot: "feet",
-            profile: "boots",
-            color: "black",
-            materialColors: {
-              cloth: "black",
-              secondary: "black",
-              trim: "black",
-              leather: "black",
-            },
-          },
+          blackBoots,
           {
             slot: "NECK",
             profile: "neck-wrap",
@@ -11048,17 +11014,7 @@ export const worldNpcAppearances: { appearance: SpriteAppearance; files: string[
               leather: "orange",
             },
           },
-          {
-            slot: "feet",
-            profile: "boots",
-            color: "black",
-            materialColors: {
-              cloth: "black",
-              secondary: "black",
-              trim: "black",
-              leather: "black",
-            },
-          },
+          blackBoots,
           {
             slot: "HAND",
             profile: "cloth-wrist-wraps",
@@ -11172,17 +11128,7 @@ export const worldNpcAppearances: { appearance: SpriteAppearance; files: string[
               leather: "black",
             },
           },
-          {
-            slot: "feet",
-            profile: "boots",
-            color: "black",
-            materialColors: {
-              cloth: "black",
-              secondary: "black",
-              trim: "black",
-              leather: "black",
-            },
-          },
+          blackBoots,
           {
             slot: "HAND",
             profile: "cloth-wrist-wraps",
@@ -11303,17 +11249,7 @@ export const worldNpcAppearances: { appearance: SpriteAppearance; files: string[
               leather: "black",
             },
           },
-          {
-            slot: "feet",
-            profile: "boots",
-            color: "black",
-            materialColors: {
-              cloth: "black",
-              secondary: "black",
-              trim: "black",
-              leather: "black",
-            },
-          },
+          blackBoots,
           {
             slot: "HAND",
             profile: "cloth-wrist-wraps",
@@ -11438,17 +11374,7 @@ export const worldNpcAppearances: { appearance: SpriteAppearance; files: string[
               leather: "black",
             },
           },
-          {
-            slot: "feet",
-            profile: "boots",
-            color: "black",
-            materialColors: {
-              cloth: "black",
-              secondary: "black",
-              trim: "black",
-              leather: "black",
-            },
-          },
+          blackBoots,
           {
             slot: "HAND",
             profile: "cloth-wrist-wraps",
@@ -11567,17 +11493,7 @@ export const worldNpcAppearances: { appearance: SpriteAppearance; files: string[
               leather: "red",
             },
           },
-          {
-            slot: "feet",
-            profile: "boots",
-            color: "black",
-            materialColors: {
-              cloth: "black",
-              secondary: "black",
-              trim: "black",
-              leather: "black",
-            },
-          },
+          blackBoots,
           {
             slot: "HAND",
             profile: "fingerless-gloves",
@@ -11658,17 +11574,7 @@ export const worldNpcAppearances: { appearance: SpriteAppearance; files: string[
               secondary: "black",
             },
           },
-          {
-            slot: "feet",
-            profile: "boots",
-            color: "black",
-            materialColors: {
-              cloth: "black",
-              secondary: "black",
-              trim: "black",
-              leather: "black",
-            },
-          },
+          blackBoots,
           {
             slot: "SASH",
             profile: "hanging-side-sash",
@@ -11774,17 +11680,7 @@ export const worldNpcAppearances: { appearance: SpriteAppearance; files: string[
               secondary: "black",
             },
           },
-          {
-            slot: "feet",
-            profile: "boots",
-            color: "black",
-            materialColors: {
-              cloth: "black",
-              secondary: "black",
-              trim: "black",
-              leather: "black",
-            },
-          },
+          blackBoots,
           {
             slot: "HAND",
             profile: "gloves",
@@ -12757,28 +12653,8 @@ export const worldNpcAppearances: { appearance: SpriteAppearance; files: string[
         layers: [
           { slot: "body", profile: "body", color: "light" },
           { slot: "head", profile: "head-hard", color: "light", eyes: "black" },
-          {
-            slot: "legs",
-            profile: "loose-training-trousers",
-            color: "black",
-            materialColors: {
-              cloth: "black",
-              secondary: "black",
-              trim: "black",
-              leather: "black",
-            },
-          },
-          {
-            slot: "feet",
-            profile: "boots",
-            color: "black",
-            materialColors: {
-              cloth: "black",
-              secondary: "black",
-              trim: "black",
-              leather: "black",
-            },
-          },
+          blackTrainingTrousers,
+          blackBoots,
           { slot: "HAND", profile: "fingerless-gloves", color: "black" },
           {
             slot: "HEAD",
@@ -12857,28 +12733,8 @@ export const worldNpcAppearances: { appearance: SpriteAppearance; files: string[
             color: "light",
             eyes: "black",
           },
-          {
-            slot: "legs",
-            profile: "loose-training-trousers",
-            color: "black",
-            materialColors: {
-              cloth: "black",
-              secondary: "black",
-              trim: "black",
-              leather: "black",
-            },
-          },
-          {
-            slot: "feet",
-            profile: "boots",
-            color: "black",
-            materialColors: {
-              cloth: "black",
-              secondary: "black",
-              trim: "black",
-              leather: "black",
-            },
-          },
+          blackTrainingTrousers,
+          blackBoots,
           {
             slot: "HAND",
             profile: "fingerless-gloves",
@@ -12978,28 +12834,8 @@ export const worldNpcAppearances: { appearance: SpriteAppearance; files: string[
             color: "light",
             eyes: "black",
           },
-          {
-            slot: "legs",
-            profile: "loose-training-trousers",
-            color: "black",
-            materialColors: {
-              cloth: "black",
-              secondary: "black",
-              trim: "black",
-              leather: "black",
-            },
-          },
-          {
-            slot: "feet",
-            profile: "boots",
-            color: "black",
-            materialColors: {
-              cloth: "black",
-              secondary: "black",
-              trim: "black",
-              leather: "black",
-            },
-          },
+          blackTrainingTrousers,
+          blackBoots,
           {
             slot: "HAND",
             profile: "fingerless-gloves",
@@ -13110,28 +12946,8 @@ export const worldNpcAppearances: { appearance: SpriteAppearance; files: string[
             color: "light",
             eyes: "black",
           },
-          {
-            slot: "legs",
-            profile: "loose-training-trousers",
-            color: "black",
-            materialColors: {
-              cloth: "black",
-              secondary: "black",
-              trim: "black",
-              leather: "black",
-            },
-          },
-          {
-            slot: "feet",
-            profile: "boots",
-            color: "black",
-            materialColors: {
-              cloth: "black",
-              secondary: "black",
-              trim: "black",
-              leather: "black",
-            },
-          },
+          blackTrainingTrousers,
+          blackBoots,
           {
             slot: "HAND",
             profile: "fingerless-gloves",
@@ -13259,28 +13075,8 @@ export const worldNpcAppearances: { appearance: SpriteAppearance; files: string[
             color: "light",
             eyes: "black",
           },
-          {
-            slot: "legs",
-            profile: "loose-training-trousers",
-            color: "black",
-            materialColors: {
-              cloth: "black",
-              secondary: "black",
-              trim: "black",
-              leather: "black",
-            },
-          },
-          {
-            slot: "feet",
-            profile: "boots",
-            color: "black",
-            materialColors: {
-              cloth: "black",
-              secondary: "black",
-              trim: "black",
-              leather: "black",
-            },
-          },
+          blackTrainingTrousers,
+          blackBoots,
           {
             slot: "HAND",
             profile: "fingerless-gloves",
@@ -13397,28 +13193,8 @@ export const worldNpcAppearances: { appearance: SpriteAppearance; files: string[
             color: "light",
             eyes: "black",
           },
-          {
-            slot: "legs",
-            profile: "loose-training-trousers",
-            color: "black",
-            materialColors: {
-              cloth: "black",
-              secondary: "black",
-              trim: "black",
-              leather: "black",
-            },
-          },
-          {
-            slot: "feet",
-            profile: "boots",
-            color: "black",
-            materialColors: {
-              cloth: "black",
-              secondary: "black",
-              trim: "black",
-              leather: "black",
-            },
-          },
+          blackTrainingTrousers,
+          blackBoots,
           {
             slot: "HAND",
             profile: "fingerless-gloves",
@@ -13552,28 +13328,8 @@ export const worldNpcAppearances: { appearance: SpriteAppearance; files: string[
             color: "light",
             eyes: "black",
           },
-          {
-            slot: "legs",
-            profile: "loose-training-trousers",
-            color: "black",
-            materialColors: {
-              cloth: "black",
-              secondary: "black",
-              trim: "black",
-              leather: "black",
-            },
-          },
-          {
-            slot: "feet",
-            profile: "boots",
-            color: "black",
-            materialColors: {
-              cloth: "black",
-              secondary: "black",
-              trim: "black",
-              leather: "black",
-            },
-          },
+          blackTrainingTrousers,
+          blackBoots,
           {
             slot: "HAND",
             profile: "fingerless-gloves",
@@ -13696,28 +13452,8 @@ export const worldNpcAppearances: { appearance: SpriteAppearance; files: string[
             color: "light",
             eyes: "black",
           },
-          {
-            slot: "legs",
-            profile: "loose-training-trousers",
-            color: "black",
-            materialColors: {
-              cloth: "black",
-              secondary: "black",
-              trim: "black",
-              leather: "black",
-            },
-          },
-          {
-            slot: "feet",
-            profile: "boots",
-            color: "black",
-            materialColors: {
-              cloth: "black",
-              secondary: "black",
-              trim: "black",
-              leather: "black",
-            },
-          },
+          blackTrainingTrousers,
+          blackBoots,
           {
             slot: "HAND",
             profile: "fingerless-gloves",
@@ -13826,28 +13562,8 @@ export const worldNpcAppearances: { appearance: SpriteAppearance; files: string[
             color: "light",
             eyes: "black",
           },
-          {
-            slot: "legs",
-            profile: "loose-training-trousers",
-            color: "black",
-            materialColors: {
-              cloth: "black",
-              secondary: "black",
-              trim: "black",
-              leather: "black",
-            },
-          },
-          {
-            slot: "feet",
-            profile: "boots",
-            color: "black",
-            materialColors: {
-              cloth: "black",
-              secondary: "black",
-              trim: "black",
-              leather: "black",
-            },
-          },
+          blackTrainingTrousers,
+          blackBoots,
           {
             slot: "HAND",
             profile: "fingerless-gloves",
@@ -13978,28 +13694,8 @@ export const worldNpcAppearances: { appearance: SpriteAppearance; files: string[
             color: "light",
             eyes: "black",
           },
-          {
-            slot: "legs",
-            profile: "loose-training-trousers",
-            color: "black",
-            materialColors: {
-              cloth: "black",
-              secondary: "black",
-              trim: "black",
-              leather: "black",
-            },
-          },
-          {
-            slot: "feet",
-            profile: "boots",
-            color: "black",
-            materialColors: {
-              cloth: "black",
-              secondary: "black",
-              trim: "black",
-              leather: "black",
-            },
-          },
+          blackTrainingTrousers,
+          blackBoots,
           {
             slot: "HAND",
             profile: "fingerless-gloves",
@@ -14119,28 +13815,8 @@ export const worldNpcAppearances: { appearance: SpriteAppearance; files: string[
             color: "ivory",
             eyes: "black",
           },
-          {
-            slot: "legs",
-            profile: "loose-training-trousers",
-            color: "black",
-            materialColors: {
-              cloth: "black",
-              secondary: "black",
-              trim: "black",
-              leather: "black",
-            },
-          },
-          {
-            slot: "feet",
-            profile: "boots",
-            color: "black",
-            materialColors: {
-              cloth: "black",
-              secondary: "black",
-              trim: "black",
-              leather: "black",
-            },
-          },
+          blackTrainingTrousers,
+          blackBoots,
           {
             slot: "HAND",
             profile: "fingerless-gloves",
@@ -14253,28 +13929,8 @@ export const worldNpcAppearances: { appearance: SpriteAppearance; files: string[
             color: "light",
             eyes: "black",
           },
-          {
-            slot: "legs",
-            profile: "loose-training-trousers",
-            color: "black",
-            materialColors: {
-              cloth: "black",
-              secondary: "black",
-              trim: "black",
-              leather: "black",
-            },
-          },
-          {
-            slot: "feet",
-            profile: "boots",
-            color: "black",
-            materialColors: {
-              cloth: "black",
-              secondary: "black",
-              trim: "black",
-              leather: "black",
-            },
-          },
+          blackTrainingTrousers,
+          blackBoots,
           {
             slot: "HAND",
             profile: "fingerless-gloves",
@@ -14383,28 +14039,8 @@ export const worldNpcAppearances: { appearance: SpriteAppearance; files: string[
             color: "light",
             eyes: "black",
           },
-          {
-            slot: "legs",
-            profile: "loose-training-trousers",
-            color: "black",
-            materialColors: {
-              cloth: "black",
-              secondary: "black",
-              trim: "black",
-              leather: "black",
-            },
-          },
-          {
-            slot: "feet",
-            profile: "boots",
-            color: "black",
-            materialColors: {
-              cloth: "black",
-              secondary: "black",
-              trim: "black",
-              leather: "black",
-            },
-          },
+          blackTrainingTrousers,
+          blackBoots,
           {
             slot: "HAND",
             profile: "fingerless-gloves",
@@ -14513,28 +14149,8 @@ export const worldNpcAppearances: { appearance: SpriteAppearance; files: string[
             color: "light",
             eyes: "black",
           },
-          {
-            slot: "legs",
-            profile: "loose-training-trousers",
-            color: "black",
-            materialColors: {
-              cloth: "black",
-              secondary: "black",
-              trim: "black",
-              leather: "black",
-            },
-          },
-          {
-            slot: "feet",
-            profile: "boots",
-            color: "black",
-            materialColors: {
-              cloth: "black",
-              secondary: "black",
-              trim: "black",
-              leather: "black",
-            },
-          },
+          blackTrainingTrousers,
+          blackBoots,
           {
             slot: "HAND",
             profile: "fingerless-gloves",
@@ -14657,17 +14273,7 @@ export const worldNpcAppearances: { appearance: SpriteAppearance; files: string[
               leather: "black",
             },
           },
-          {
-            slot: "feet",
-            profile: "boots",
-            color: "black",
-            materialColors: {
-              cloth: "black",
-              secondary: "black",
-              trim: "black",
-              leather: "black",
-            },
-          },
+          blackBoots,
           {
             slot: "CHEST",
             profile: "court-coat",
@@ -14679,17 +14285,7 @@ export const worldNpcAppearances: { appearance: SpriteAppearance; files: string[
               leather: "black",
             },
           },
-          {
-            slot: "HAND",
-            profile: "gloves",
-            color: "black",
-            materialColors: {
-              cloth: "black",
-              secondary: "black",
-              trim: "black",
-              leather: "black",
-            },
-          },
+          blackGloves,
           {
             slot: "NECK",
             profile: "neck-wrap",
@@ -14740,17 +14336,7 @@ export const worldNpcAppearances: { appearance: SpriteAppearance; files: string[
               leather: "black",
             },
           },
-          {
-            slot: "feet",
-            profile: "boots",
-            color: "black",
-            materialColors: {
-              cloth: "black",
-              secondary: "black",
-              trim: "black",
-              leather: "black",
-            },
-          },
+          blackBoots,
           {
             slot: "CHEST",
             profile: "court-coat",
@@ -14762,17 +14348,7 @@ export const worldNpcAppearances: { appearance: SpriteAppearance; files: string[
               leather: "black",
             },
           },
-          {
-            slot: "HAND",
-            profile: "gloves",
-            color: "black",
-            materialColors: {
-              cloth: "black",
-              secondary: "black",
-              trim: "black",
-              leather: "black",
-            },
-          },
+          blackGloves,
           {
             slot: "NECK",
             profile: "neck-wrap",
@@ -14834,17 +14410,7 @@ export const worldNpcAppearances: { appearance: SpriteAppearance; files: string[
               leather: "black",
             },
           },
-          {
-            slot: "feet",
-            profile: "boots",
-            color: "black",
-            materialColors: {
-              cloth: "black",
-              secondary: "black",
-              trim: "black",
-              leather: "black",
-            },
-          },
+          blackBoots,
           {
             slot: "CHEST",
             profile: "open-travel-kimono",
@@ -14925,17 +14491,7 @@ export const worldNpcAppearances: { appearance: SpriteAppearance; files: string[
               leather: "black",
             },
           },
-          {
-            slot: "feet",
-            profile: "boots",
-            color: "black",
-            materialColors: {
-              cloth: "black",
-              secondary: "black",
-              trim: "black",
-              leather: "black",
-            },
-          },
+          blackBoots,
           {
             slot: "CHEST",
             profile: "open-travel-kimono",
@@ -15272,17 +14828,7 @@ export const worldNpcAppearances: { appearance: SpriteAppearance; files: string[
               leather: "black",
             },
           },
-          {
-            slot: "feet",
-            profile: "boots",
-            color: "black",
-            materialColors: {
-              cloth: "black",
-              secondary: "black",
-              trim: "black",
-              leather: "black",
-            },
-          },
+          blackBoots,
           {
             slot: "CHEST",
             profile: "court-coat",
@@ -15465,17 +15011,7 @@ export const worldNpcAppearances: { appearance: SpriteAppearance; files: string[
               leather: "gray",
             },
           },
-          {
-            slot: "feet",
-            profile: "boots",
-            color: "black",
-            materialColors: {
-              cloth: "black",
-              secondary: "black",
-              trim: "black",
-              leather: "black",
-            },
-          },
+          blackBoots,
           {
             slot: "CHEST",
             profile: "long-sleeved-field-wrap",
@@ -15593,17 +15129,7 @@ export const worldNpcAppearances: { appearance: SpriteAppearance; files: string[
               trim: "red",
             },
           },
-          {
-            slot: "feet",
-            profile: "boots",
-            color: "black",
-            materialColors: {
-              cloth: "black",
-              secondary: "black",
-              trim: "black",
-              leather: "black",
-            },
-          },
+          blackBoots,
           {
             slot: "CHEST",
             profile: "sleeved-segmented-cuirass",
@@ -15708,17 +15234,7 @@ export const worldNpcAppearances: { appearance: SpriteAppearance; files: string[
               leather: "blue",
             },
           },
-          {
-            slot: "feet",
-            profile: "boots",
-            color: "black",
-            materialColors: {
-              cloth: "black",
-              secondary: "black",
-              trim: "black",
-              leather: "black",
-            },
-          },
+          blackBoots,
           {
             slot: "CHEST",
             profile: "long-sleeved-field-wrap",
@@ -15823,17 +15339,7 @@ export const worldNpcAppearances: { appearance: SpriteAppearance; files: string[
               leather: "black",
             },
           },
-          {
-            slot: "feet",
-            profile: "boots",
-            color: "black",
-            materialColors: {
-              cloth: "black",
-              secondary: "black",
-              trim: "black",
-              leather: "black",
-            },
-          },
+          blackBoots,
           {
             slot: "CHEST",
             profile: "robe",
@@ -15887,17 +15393,7 @@ export const worldNpcAppearances: { appearance: SpriteAppearance; files: string[
               gem: "gold",
             },
           },
-          {
-            slot: "HAND",
-            profile: "gloves",
-            color: "black",
-            materialColors: {
-              cloth: "black",
-              secondary: "black",
-              trim: "black",
-              leather: "black",
-            },
-          },
+          blackGloves,
         ],
       },
       files: [
@@ -15937,17 +15433,7 @@ export const worldNpcAppearances: { appearance: SpriteAppearance; files: string[
               leather: "black",
             },
           },
-          {
-            slot: "feet",
-            profile: "boots",
-            color: "black",
-            materialColors: {
-              cloth: "black",
-              secondary: "black",
-              trim: "black",
-              leather: "black",
-            },
-          },
+          blackBoots,
           {
             slot: "CHEST",
             profile: "robe",
@@ -16001,17 +15487,7 @@ export const worldNpcAppearances: { appearance: SpriteAppearance; files: string[
               gem: "gray",
             },
           },
-          {
-            slot: "HAND",
-            profile: "gloves",
-            color: "black",
-            materialColors: {
-              cloth: "black",
-              secondary: "black",
-              trim: "black",
-              leather: "black",
-            },
-          },
+          blackGloves,
         ],
       },
       files: [
@@ -18431,28 +17907,8 @@ export const worldNpcAppearances: { appearance: SpriteAppearance; files: string[
             color: "light",
             eyes: "black",
           },
-          {
-            slot: "legs",
-            profile: "loose-training-trousers",
-            color: "black",
-            materialColors: {
-              cloth: "black",
-              secondary: "black",
-              trim: "black",
-              leather: "black",
-            },
-          },
-          {
-            slot: "feet",
-            profile: "boots",
-            color: "black",
-            materialColors: {
-              cloth: "black",
-              secondary: "black",
-              trim: "black",
-              leather: "black",
-            },
-          },
+          blackTrainingTrousers,
+          blackBoots,
           {
             slot: "HAND",
             profile: "fingerless-gloves",
@@ -18574,28 +18030,8 @@ export const worldNpcAppearances: { appearance: SpriteAppearance; files: string[
             color: "light",
             eyes: "black",
           },
-          {
-            slot: "legs",
-            profile: "loose-training-trousers",
-            color: "black",
-            materialColors: {
-              cloth: "black",
-              secondary: "black",
-              trim: "black",
-              leather: "black",
-            },
-          },
-          {
-            slot: "feet",
-            profile: "boots",
-            color: "black",
-            materialColors: {
-              cloth: "black",
-              secondary: "black",
-              trim: "black",
-              leather: "black",
-            },
-          },
+          blackTrainingTrousers,
+          blackBoots,
           {
             slot: "HAND",
             profile: "fingerless-gloves",
@@ -18729,28 +18165,8 @@ export const worldNpcAppearances: { appearance: SpriteAppearance; files: string[
             color: "light",
             eyes: "black",
           },
-          {
-            slot: "legs",
-            profile: "loose-training-trousers",
-            color: "black",
-            materialColors: {
-              cloth: "black",
-              secondary: "black",
-              trim: "black",
-              leather: "black",
-            },
-          },
-          {
-            slot: "feet",
-            profile: "boots",
-            color: "black",
-            materialColors: {
-              cloth: "black",
-              secondary: "black",
-              trim: "black",
-              leather: "black",
-            },
-          },
+          blackTrainingTrousers,
+          blackBoots,
           {
             slot: "HAND",
             profile: "fingerless-gloves",
@@ -18890,28 +18306,8 @@ export const worldNpcAppearances: { appearance: SpriteAppearance; files: string[
             color: "light",
             eyes: "black",
           },
-          {
-            slot: "legs",
-            profile: "loose-training-trousers",
-            color: "black",
-            materialColors: {
-              cloth: "black",
-              secondary: "black",
-              trim: "black",
-              leather: "black",
-            },
-          },
-          {
-            slot: "feet",
-            profile: "boots",
-            color: "black",
-            materialColors: {
-              cloth: "black",
-              secondary: "black",
-              trim: "black",
-              leather: "black",
-            },
-          },
+          blackTrainingTrousers,
+          blackBoots,
           {
             slot: "HAND",
             profile: "fingerless-gloves",
@@ -19042,28 +18438,8 @@ export const worldNpcAppearances: { appearance: SpriteAppearance; files: string[
             color: "light",
             eyes: "black",
           },
-          {
-            slot: "legs",
-            profile: "loose-training-trousers",
-            color: "black",
-            materialColors: {
-              cloth: "black",
-              secondary: "black",
-              trim: "black",
-              leather: "black",
-            },
-          },
-          {
-            slot: "feet",
-            profile: "boots",
-            color: "black",
-            materialColors: {
-              cloth: "black",
-              secondary: "black",
-              trim: "black",
-              leather: "black",
-            },
-          },
+          blackTrainingTrousers,
+          blackBoots,
           {
             slot: "HAND",
             profile: "fingerless-gloves",
@@ -19174,28 +18550,8 @@ export const worldNpcAppearances: { appearance: SpriteAppearance; files: string[
             color: "light",
             eyes: "black",
           },
-          {
-            slot: "legs",
-            profile: "loose-training-trousers",
-            color: "black",
-            materialColors: {
-              cloth: "black",
-              secondary: "black",
-              trim: "black",
-              leather: "black",
-            },
-          },
-          {
-            slot: "feet",
-            profile: "boots",
-            color: "black",
-            materialColors: {
-              cloth: "black",
-              secondary: "black",
-              trim: "black",
-              leather: "black",
-            },
-          },
+          blackTrainingTrousers,
+          blackBoots,
           {
             slot: "HAND",
             profile: "fingerless-gloves",
@@ -19319,28 +18675,8 @@ export const worldNpcAppearances: { appearance: SpriteAppearance; files: string[
             color: "light",
             eyes: "black",
           },
-          {
-            slot: "legs",
-            profile: "loose-training-trousers",
-            color: "black",
-            materialColors: {
-              cloth: "black",
-              secondary: "black",
-              trim: "black",
-              leather: "black",
-            },
-          },
-          {
-            slot: "feet",
-            profile: "boots",
-            color: "black",
-            materialColors: {
-              cloth: "black",
-              secondary: "black",
-              trim: "black",
-              leather: "black",
-            },
-          },
+          blackTrainingTrousers,
+          blackBoots,
           {
             slot: "HAND",
             profile: "fingerless-gloves",
@@ -19462,28 +18798,8 @@ export const worldNpcAppearances: { appearance: SpriteAppearance; files: string[
             color: "light",
             eyes: "black",
           },
-          {
-            slot: "legs",
-            profile: "loose-training-trousers",
-            color: "black",
-            materialColors: {
-              cloth: "black",
-              secondary: "black",
-              trim: "black",
-              leather: "black",
-            },
-          },
-          {
-            slot: "feet",
-            profile: "boots",
-            color: "black",
-            materialColors: {
-              cloth: "black",
-              secondary: "black",
-              trim: "black",
-              leather: "black",
-            },
-          },
+          blackTrainingTrousers,
+          blackBoots,
           {
             slot: "HAND",
             profile: "fingerless-gloves",
@@ -19614,28 +18930,8 @@ export const worldNpcAppearances: { appearance: SpriteAppearance; files: string[
             color: "light",
             eyes: "black",
           },
-          {
-            slot: "legs",
-            profile: "loose-training-trousers",
-            color: "black",
-            materialColors: {
-              cloth: "black",
-              secondary: "black",
-              trim: "black",
-              leather: "black",
-            },
-          },
-          {
-            slot: "feet",
-            profile: "boots",
-            color: "black",
-            materialColors: {
-              cloth: "black",
-              secondary: "black",
-              trim: "black",
-              leather: "black",
-            },
-          },
+          blackTrainingTrousers,
+          blackBoots,
           {
             slot: "HAND",
             profile: "fingerless-gloves",
@@ -19757,17 +19053,7 @@ export const worldNpcAppearances: { appearance: SpriteAppearance; files: string[
             color: "light",
             eyes: "black",
           },
-          {
-            slot: "legs",
-            profile: "loose-training-trousers",
-            color: "black",
-            materialColors: {
-              cloth: "black",
-              secondary: "black",
-              trim: "black",
-              leather: "black",
-            },
-          },
+          blackTrainingTrousers,
           {
             slot: "feet",
             profile: "footarmour",
@@ -19893,28 +19179,8 @@ export const worldNpcAppearances: { appearance: SpriteAppearance; files: string[
             color: "light",
             eyes: "black",
           },
-          {
-            slot: "legs",
-            profile: "loose-training-trousers",
-            color: "black",
-            materialColors: {
-              cloth: "black",
-              secondary: "black",
-              trim: "black",
-              leather: "black",
-            },
-          },
-          {
-            slot: "feet",
-            profile: "boots",
-            color: "black",
-            materialColors: {
-              cloth: "black",
-              secondary: "black",
-              trim: "black",
-              leather: "black",
-            },
-          },
+          blackTrainingTrousers,
+          blackBoots,
           {
             slot: "HAND",
             profile: "fingerless-gloves",
@@ -20037,28 +19303,8 @@ export const worldNpcAppearances: { appearance: SpriteAppearance; files: string[
             color: "light",
             eyes: "black",
           },
-          {
-            slot: "legs",
-            profile: "loose-training-trousers",
-            color: "black",
-            materialColors: {
-              cloth: "black",
-              secondary: "black",
-              trim: "black",
-              leather: "black",
-            },
-          },
-          {
-            slot: "feet",
-            profile: "boots",
-            color: "black",
-            materialColors: {
-              cloth: "black",
-              secondary: "black",
-              trim: "black",
-              leather: "black",
-            },
-          },
+          blackTrainingTrousers,
+          blackBoots,
           {
             slot: "HAND",
             profile: "fingerless-gloves",
@@ -20176,17 +19422,7 @@ export const worldNpcAppearances: { appearance: SpriteAppearance; files: string[
             color: "light",
             eyes: "black",
           },
-          {
-            slot: "legs",
-            profile: "loose-training-trousers",
-            color: "black",
-            materialColors: {
-              cloth: "black",
-              secondary: "black",
-              trim: "black",
-              leather: "black",
-            },
-          },
+          blackTrainingTrousers,
           {
             slot: "feet",
             profile: "footarmour",
@@ -20318,28 +19554,8 @@ export const worldNpcAppearances: { appearance: SpriteAppearance; files: string[
             color: "light",
             eyes: "black",
           },
-          {
-            slot: "legs",
-            profile: "loose-training-trousers",
-            color: "black",
-            materialColors: {
-              cloth: "black",
-              secondary: "black",
-              trim: "black",
-              leather: "black",
-            },
-          },
-          {
-            slot: "feet",
-            profile: "boots",
-            color: "black",
-            materialColors: {
-              cloth: "black",
-              secondary: "black",
-              trim: "black",
-              leather: "black",
-            },
-          },
+          blackTrainingTrousers,
+          blackBoots,
           {
             slot: "HAND",
             profile: "fingerless-gloves",
@@ -20467,17 +19683,7 @@ export const worldNpcAppearances: { appearance: SpriteAppearance; files: string[
             color: "light",
             eyes: "black",
           },
-          {
-            slot: "legs",
-            profile: "loose-training-trousers",
-            color: "black",
-            materialColors: {
-              cloth: "black",
-              secondary: "black",
-              trim: "black",
-              leather: "black",
-            },
-          },
+          blackTrainingTrousers,
           {
             slot: "feet",
             profile: "footarmour",
@@ -20584,28 +19790,8 @@ export const worldNpcAppearances: { appearance: SpriteAppearance; files: string[
             color: "light",
             eyes: "black",
           },
-          {
-            slot: "legs",
-            profile: "loose-training-trousers",
-            color: "black",
-            materialColors: {
-              cloth: "black",
-              secondary: "black",
-              trim: "black",
-              leather: "black",
-            },
-          },
-          {
-            slot: "feet",
-            profile: "boots",
-            color: "black",
-            materialColors: {
-              cloth: "black",
-              secondary: "black",
-              trim: "black",
-              leather: "black",
-            },
-          },
+          blackTrainingTrousers,
+          blackBoots,
           {
             slot: "HAND",
             profile: "fingerless-gloves",
@@ -20726,28 +19912,8 @@ export const worldNpcAppearances: { appearance: SpriteAppearance; files: string[
             color: "light",
             eyes: "black",
           },
-          {
-            slot: "legs",
-            profile: "loose-training-trousers",
-            color: "black",
-            materialColors: {
-              cloth: "black",
-              secondary: "black",
-              trim: "black",
-              leather: "black",
-            },
-          },
-          {
-            slot: "feet",
-            profile: "boots",
-            color: "black",
-            materialColors: {
-              cloth: "black",
-              secondary: "black",
-              trim: "black",
-              leather: "black",
-            },
-          },
+          blackTrainingTrousers,
+          blackBoots,
           {
             slot: "HAND",
             profile: "fingerless-gloves",
@@ -20891,17 +20057,7 @@ export const worldNpcAppearances: { appearance: SpriteAppearance; files: string[
               leather: "black",
             },
           },
-          {
-            slot: "feet",
-            profile: "boots",
-            color: "black",
-            materialColors: {
-              cloth: "black",
-              secondary: "black",
-              trim: "black",
-              leather: "black",
-            },
-          },
+          blackBoots,
           {
             slot: "CHEST",
             profile: "ceremonial-wrap",
@@ -20969,17 +20125,7 @@ export const worldNpcAppearances: { appearance: SpriteAppearance; files: string[
               leather: "black",
             },
           },
-          {
-            slot: "feet",
-            profile: "boots",
-            color: "black",
-            materialColors: {
-              cloth: "black",
-              secondary: "black",
-              trim: "black",
-              leather: "black",
-            },
-          },
+          blackBoots,
           {
             slot: "CHEST",
             profile: "sleeved-segmented-cuirass",
@@ -21091,17 +20237,7 @@ export const worldNpcAppearances: { appearance: SpriteAppearance; files: string[
               leather: "black",
             },
           },
-          {
-            slot: "feet",
-            profile: "boots",
-            color: "black",
-            materialColors: {
-              cloth: "black",
-              secondary: "black",
-              trim: "black",
-              leather: "black",
-            },
-          },
+          blackBoots,
           {
             slot: "CHEST",
             profile: "long-sleeved-field-coat",
@@ -21204,17 +20340,7 @@ export const worldNpcAppearances: { appearance: SpriteAppearance; files: string[
               leather: "black",
             },
           },
-          {
-            slot: "feet",
-            profile: "boots",
-            color: "black",
-            materialColors: {
-              cloth: "black",
-              secondary: "black",
-              trim: "black",
-              leather: "black",
-            },
-          },
+          blackBoots,
           {
             slot: "CHEST",
             profile: "brawler-wrap-tunic",
@@ -21306,28 +20432,8 @@ export const worldNpcAppearances: { appearance: SpriteAppearance; files: string[
             profile: "hair-high-spikes",
             color: "brown",
           },
-          {
-            slot: "legs",
-            profile: "loose-training-trousers",
-            color: "black",
-            materialColors: {
-              cloth: "black",
-              secondary: "black",
-              trim: "black",
-              leather: "black",
-            },
-          },
-          {
-            slot: "feet",
-            profile: "boots",
-            color: "black",
-            materialColors: {
-              cloth: "black",
-              secondary: "black",
-              trim: "black",
-              leather: "black",
-            },
-          },
+          blackTrainingTrousers,
+          blackBoots,
           {
             slot: "CHEST",
             profile: "sleeved-segmented-cuirass",
@@ -21421,17 +20527,7 @@ export const worldNpcAppearances: { appearance: SpriteAppearance; files: string[
               leather: "black",
             },
           },
-          {
-            slot: "feet",
-            profile: "boots",
-            color: "black",
-            materialColors: {
-              cloth: "black",
-              secondary: "black",
-              trim: "black",
-              leather: "black",
-            },
-          },
+          blackBoots,
           {
             slot: "CHEST",
             profile: "long-sleeved-field-wrap",
@@ -21512,28 +20608,8 @@ export const worldNpcAppearances: { appearance: SpriteAppearance; files: string[
             profile: "hair-topknot",
             color: "black",
           },
-          {
-            slot: "legs",
-            profile: "loose-training-trousers",
-            color: "black",
-            materialColors: {
-              cloth: "black",
-              secondary: "black",
-              trim: "black",
-              leather: "black",
-            },
-          },
-          {
-            slot: "feet",
-            profile: "boots",
-            color: "black",
-            materialColors: {
-              cloth: "black",
-              secondary: "black",
-              trim: "black",
-              leather: "black",
-            },
-          },
+          blackTrainingTrousers,
+          blackBoots,
           {
             slot: "CHEST",
             profile: "close-segmented-armour",
@@ -21739,17 +20815,7 @@ export const worldNpcAppearances: { appearance: SpriteAppearance; files: string[
               leather: "black",
             },
           },
-          {
-            slot: "feet",
-            profile: "boots",
-            color: "black",
-            materialColors: {
-              cloth: "black",
-              secondary: "black",
-              trim: "black",
-              leather: "black",
-            },
-          },
+          blackBoots,
           {
             slot: "CHEST",
             profile: "segmented-field-vest",
@@ -21772,17 +20838,7 @@ export const worldNpcAppearances: { appearance: SpriteAppearance; files: string[
               leather: "black",
             },
           },
-          {
-            slot: "HAND",
-            profile: "gloves",
-            color: "black",
-            materialColors: {
-              cloth: "black",
-              secondary: "black",
-              trim: "black",
-              leather: "black",
-            },
-          },
+          blackGloves,
           {
             slot: "FOREARMS",
             profile: "armarmour",
@@ -21856,17 +20912,7 @@ export const worldNpcAppearances: { appearance: SpriteAppearance; files: string[
               leather: "black",
             },
           },
-          {
-            slot: "feet",
-            profile: "boots",
-            color: "black",
-            materialColors: {
-              cloth: "black",
-              secondary: "black",
-              trim: "black",
-              leather: "black",
-            },
-          },
+          blackBoots,
           {
             slot: "CHEST",
             profile: "sleeved-segmented-cuirass",
@@ -21909,17 +20955,7 @@ export const worldNpcAppearances: { appearance: SpriteAppearance; files: string[
               leather: "black",
             },
           },
-          {
-            slot: "HAND",
-            profile: "gloves",
-            color: "black",
-            materialColors: {
-              cloth: "black",
-              secondary: "black",
-              trim: "black",
-              leather: "black",
-            },
-          },
+          blackGloves,
           {
             slot: "HAND_1",
             profile: "katana",
@@ -21958,28 +20994,8 @@ export const worldNpcAppearances: { appearance: SpriteAppearance; files: string[
             profile: "hair-topknot",
             color: "black",
           },
-          {
-            slot: "legs",
-            profile: "loose-training-trousers",
-            color: "black",
-            materialColors: {
-              cloth: "black",
-              secondary: "black",
-              trim: "black",
-              leather: "black",
-            },
-          },
-          {
-            slot: "feet",
-            profile: "boots",
-            color: "black",
-            materialColors: {
-              cloth: "black",
-              secondary: "black",
-              trim: "black",
-              leather: "black",
-            },
-          },
+          blackTrainingTrousers,
+          blackBoots,
           {
             slot: "CHEST",
             profile: "sleeved-segmented-cuirass",
@@ -22013,17 +21029,7 @@ export const worldNpcAppearances: { appearance: SpriteAppearance; files: string[
               leather: "black",
             },
           },
-          {
-            slot: "HAND",
-            profile: "gloves",
-            color: "black",
-            materialColors: {
-              cloth: "black",
-              secondary: "black",
-              trim: "black",
-              leather: "black",
-            },
-          },
+          blackGloves,
           {
             slot: "SASH",
             profile: "hanging-side-sash",
@@ -22084,17 +21090,7 @@ export const worldNpcAppearances: { appearance: SpriteAppearance; files: string[
               leather: "black",
             },
           },
-          {
-            slot: "feet",
-            profile: "boots",
-            color: "black",
-            materialColors: {
-              cloth: "black",
-              secondary: "black",
-              trim: "black",
-              leather: "black",
-            },
-          },
+          blackBoots,
           {
             slot: "CHEST",
             profile: "open-travel-kimono",
@@ -22166,17 +21162,7 @@ export const worldNpcAppearances: { appearance: SpriteAppearance; files: string[
               leather: "black",
             },
           },
-          {
-            slot: "feet",
-            profile: "boots",
-            color: "black",
-            materialColors: {
-              cloth: "black",
-              secondary: "black",
-              trim: "black",
-              leather: "black",
-            },
-          },
+          blackBoots,
           {
             slot: "CHEST",
             profile: "sleeved-segmented-cuirass",
@@ -22398,17 +21384,7 @@ export const worldNpcAppearances: { appearance: SpriteAppearance; files: string[
               leather: "black",
             },
           },
-          {
-            slot: "feet",
-            profile: "boots",
-            color: "black",
-            materialColors: {
-              cloth: "black",
-              secondary: "black",
-              trim: "black",
-              leather: "black",
-            },
-          },
+          blackBoots,
           {
             slot: "CHEST",
             profile: "close-segmented-armour",
@@ -22524,17 +21500,7 @@ export const worldNpcAppearances: { appearance: SpriteAppearance; files: string[
               leather: "black",
             },
           },
-          {
-            slot: "feet",
-            profile: "boots",
-            color: "black",
-            materialColors: {
-              cloth: "black",
-              secondary: "black",
-              trim: "black",
-              leather: "black",
-            },
-          },
+          blackBoots,
           {
             slot: "CHEST",
             profile: "robe",
@@ -22591,17 +21557,7 @@ export const worldNpcAppearances: { appearance: SpriteAppearance; files: string[
               leather: "black",
             },
           },
-          {
-            slot: "HAND",
-            profile: "gloves",
-            color: "black",
-            materialColors: {
-              cloth: "black",
-              secondary: "black",
-              trim: "black",
-              leather: "black",
-            },
-          },
+          blackGloves,
           {
             slot: "NECK",
             profile: "long-field-scarf",
@@ -22652,17 +21608,7 @@ export const worldNpcAppearances: { appearance: SpriteAppearance; files: string[
               leather: "black",
             },
           },
-          {
-            slot: "feet",
-            profile: "boots",
-            color: "black",
-            materialColors: {
-              cloth: "black",
-              secondary: "black",
-              trim: "black",
-              leather: "black",
-            },
-          },
+          blackBoots,
           {
             slot: "CHEST",
             profile: "ragged-wrap-tunic",
@@ -23794,17 +22740,7 @@ export const worldNpcAppearances: { appearance: SpriteAppearance; files: string[
             color: "ivory",
             eyes: "brown",
           },
-          {
-            slot: "legs",
-            profile: "loose-training-trousers",
-            color: "black",
-            materialColors: {
-              cloth: "black",
-              secondary: "black",
-              trim: "black",
-              leather: "black",
-            },
-          },
+          blackTrainingTrousers,
           {
             slot: "feet",
             profile: "footarmour",
@@ -23814,17 +22750,7 @@ export const worldNpcAppearances: { appearance: SpriteAppearance; files: string[
               trim: "gray",
             },
           },
-          {
-            slot: "HAND",
-            profile: "gloves",
-            color: "black",
-            materialColors: {
-              cloth: "black",
-              secondary: "black",
-              trim: "black",
-              leather: "black",
-            },
-          },
+          blackGloves,
           {
             slot: "CHEST",
             profile: "plate",
@@ -23953,17 +22879,7 @@ export const worldNpcAppearances: { appearance: SpriteAppearance; files: string[
             color: "ivory",
             eyes: "brown",
           },
-          {
-            slot: "legs",
-            profile: "loose-training-trousers",
-            color: "black",
-            materialColors: {
-              cloth: "black",
-              secondary: "black",
-              trim: "black",
-              leather: "black",
-            },
-          },
+          blackTrainingTrousers,
           {
             slot: "feet",
             profile: "footarmour",
@@ -23973,17 +22889,7 @@ export const worldNpcAppearances: { appearance: SpriteAppearance; files: string[
               trim: "gray",
             },
           },
-          {
-            slot: "HAND",
-            profile: "gloves",
-            color: "black",
-            materialColors: {
-              cloth: "black",
-              secondary: "black",
-              trim: "black",
-              leather: "black",
-            },
-          },
+          blackGloves,
           {
             slot: "hair",
             profile: "hair-low-knot",
@@ -24100,17 +23006,7 @@ export const worldNpcAppearances: { appearance: SpriteAppearance; files: string[
             color: "ivory",
             eyes: "brown",
           },
-          {
-            slot: "legs",
-            profile: "loose-training-trousers",
-            color: "black",
-            materialColors: {
-              cloth: "black",
-              secondary: "black",
-              trim: "black",
-              leather: "black",
-            },
-          },
+          blackTrainingTrousers,
           {
             slot: "feet",
             profile: "footarmour",
@@ -24120,17 +23016,7 @@ export const worldNpcAppearances: { appearance: SpriteAppearance; files: string[
               trim: "gray",
             },
           },
-          {
-            slot: "HAND",
-            profile: "gloves",
-            color: "black",
-            materialColors: {
-              cloth: "black",
-              secondary: "black",
-              trim: "black",
-              leather: "black",
-            },
-          },
+          blackGloves,
           {
             slot: "CHEST",
             profile: "plate",
@@ -24236,17 +23122,7 @@ export const worldNpcAppearances: { appearance: SpriteAppearance; files: string[
             color: "ivory",
             eyes: "brown",
           },
-          {
-            slot: "legs",
-            profile: "loose-training-trousers",
-            color: "black",
-            materialColors: {
-              cloth: "black",
-              secondary: "black",
-              trim: "black",
-              leather: "black",
-            },
-          },
+          blackTrainingTrousers,
           {
             slot: "feet",
             profile: "footarmour",
@@ -24256,17 +23132,7 @@ export const worldNpcAppearances: { appearance: SpriteAppearance; files: string[
               trim: "gray",
             },
           },
-          {
-            slot: "HAND",
-            profile: "gloves",
-            color: "black",
-            materialColors: {
-              cloth: "black",
-              secondary: "black",
-              trim: "black",
-              leather: "black",
-            },
-          },
+          blackGloves,
           {
             slot: "CHEST",
             profile: "plate",
@@ -24385,17 +23251,7 @@ export const worldNpcAppearances: { appearance: SpriteAppearance; files: string[
             color: "ivory",
             eyes: "brown",
           },
-          {
-            slot: "legs",
-            profile: "loose-training-trousers",
-            color: "black",
-            materialColors: {
-              cloth: "black",
-              secondary: "black",
-              trim: "black",
-              leather: "black",
-            },
-          },
+          blackTrainingTrousers,
           {
             slot: "feet",
             profile: "footarmour",
@@ -24405,17 +23261,7 @@ export const worldNpcAppearances: { appearance: SpriteAppearance; files: string[
               trim: "gray",
             },
           },
-          {
-            slot: "HAND",
-            profile: "gloves",
-            color: "black",
-            materialColors: {
-              cloth: "black",
-              secondary: "black",
-              trim: "black",
-              leather: "black",
-            },
-          },
+          blackGloves,
           {
             slot: "CHEST",
             profile: "robe",
@@ -24522,17 +23368,7 @@ export const worldNpcAppearances: { appearance: SpriteAppearance; files: string[
             color: "ivory",
             eyes: "brown",
           },
-          {
-            slot: "legs",
-            profile: "loose-training-trousers",
-            color: "black",
-            materialColors: {
-              cloth: "black",
-              secondary: "black",
-              trim: "black",
-              leather: "black",
-            },
-          },
+          blackTrainingTrousers,
           {
             slot: "feet",
             profile: "footarmour",
@@ -24542,17 +23378,7 @@ export const worldNpcAppearances: { appearance: SpriteAppearance; files: string[
               trim: "red",
             },
           },
-          {
-            slot: "HAND",
-            profile: "gloves",
-            color: "black",
-            materialColors: {
-              cloth: "black",
-              secondary: "black",
-              trim: "black",
-              leather: "black",
-            },
-          },
+          blackGloves,
           {
             slot: "CHEST",
             profile: "plate",
@@ -24689,17 +23515,7 @@ export const worldNpcAppearances: { appearance: SpriteAppearance; files: string[
             color: "ivory",
             eyes: "brown",
           },
-          {
-            slot: "legs",
-            profile: "loose-training-trousers",
-            color: "black",
-            materialColors: {
-              cloth: "black",
-              secondary: "black",
-              trim: "black",
-              leather: "black",
-            },
-          },
+          blackTrainingTrousers,
           {
             slot: "feet",
             profile: "footarmour",
@@ -24709,17 +23525,7 @@ export const worldNpcAppearances: { appearance: SpriteAppearance; files: string[
               trim: "gray",
             },
           },
-          {
-            slot: "HAND",
-            profile: "gloves",
-            color: "black",
-            materialColors: {
-              cloth: "black",
-              secondary: "black",
-              trim: "black",
-              leather: "black",
-            },
-          },
+          blackGloves,
           {
             slot: "hair",
             profile: "hair-low-knot",
@@ -24833,17 +23639,7 @@ export const worldNpcAppearances: { appearance: SpriteAppearance; files: string[
             color: "ivory",
             eyes: "brown",
           },
-          {
-            slot: "legs",
-            profile: "loose-training-trousers",
-            color: "black",
-            materialColors: {
-              cloth: "black",
-              secondary: "black",
-              trim: "black",
-              leather: "black",
-            },
-          },
+          blackTrainingTrousers,
           {
             slot: "feet",
             profile: "footarmour",
@@ -24853,17 +23649,7 @@ export const worldNpcAppearances: { appearance: SpriteAppearance; files: string[
               trim: "gray",
             },
           },
-          {
-            slot: "HAND",
-            profile: "gloves",
-            color: "black",
-            materialColors: {
-              cloth: "black",
-              secondary: "black",
-              trim: "black",
-              leather: "black",
-            },
-          },
+          blackGloves,
           {
             slot: "hair",
             profile: "hair-low-knot",
@@ -24968,17 +23754,7 @@ export const worldNpcAppearances: { appearance: SpriteAppearance; files: string[
             color: "ivory",
             eyes: "brown",
           },
-          {
-            slot: "legs",
-            profile: "loose-training-trousers",
-            color: "black",
-            materialColors: {
-              cloth: "black",
-              secondary: "black",
-              trim: "black",
-              leather: "black",
-            },
-          },
+          blackTrainingTrousers,
           {
             slot: "feet",
             profile: "footarmour",
@@ -24988,17 +23764,7 @@ export const worldNpcAppearances: { appearance: SpriteAppearance; files: string[
               trim: "gray",
             },
           },
-          {
-            slot: "HAND",
-            profile: "gloves",
-            color: "black",
-            materialColors: {
-              cloth: "black",
-              secondary: "black",
-              trim: "black",
-              leather: "black",
-            },
-          },
+          blackGloves,
           {
             slot: "hair",
             profile: "hair-long",
@@ -25102,17 +23868,7 @@ export const worldNpcAppearances: { appearance: SpriteAppearance; files: string[
             color: "ivory",
             eyes: "brown",
           },
-          {
-            slot: "legs",
-            profile: "loose-training-trousers",
-            color: "black",
-            materialColors: {
-              cloth: "black",
-              secondary: "black",
-              trim: "black",
-              leather: "black",
-            },
-          },
+          blackTrainingTrousers,
           {
             slot: "feet",
             profile: "footarmour",
@@ -25122,17 +23878,7 @@ export const worldNpcAppearances: { appearance: SpriteAppearance; files: string[
               trim: "gray",
             },
           },
-          {
-            slot: "HAND",
-            profile: "gloves",
-            color: "black",
-            materialColors: {
-              cloth: "black",
-              secondary: "black",
-              trim: "black",
-              leather: "black",
-            },
-          },
+          blackGloves,
           {
             slot: "CHEST",
             profile: "plate",
@@ -25292,17 +24038,7 @@ export const worldNpcAppearances: { appearance: SpriteAppearance; files: string[
               trim: "blue",
             },
           },
-          {
-            slot: "HAND",
-            profile: "gloves",
-            color: "black",
-            materialColors: {
-              cloth: "black",
-              secondary: "black",
-              trim: "black",
-              leather: "black",
-            },
-          },
+          blackGloves,
           {
             slot: "CHEST",
             profile: "plate",
@@ -25471,17 +24207,7 @@ export const worldNpcAppearances: { appearance: SpriteAppearance; files: string[
               trim: "purple",
             },
           },
-          {
-            slot: "HAND",
-            profile: "gloves",
-            color: "black",
-            materialColors: {
-              cloth: "black",
-              secondary: "black",
-              trim: "black",
-              leather: "black",
-            },
-          },
+          blackGloves,
           {
             slot: "CHEST",
             profile: "plate",
@@ -25610,17 +24336,7 @@ export const worldNpcAppearances: { appearance: SpriteAppearance; files: string[
             color: "ivory",
             eyes: "brown",
           },
-          {
-            slot: "legs",
-            profile: "loose-training-trousers",
-            color: "black",
-            materialColors: {
-              cloth: "black",
-              secondary: "black",
-              trim: "black",
-              leather: "black",
-            },
-          },
+          blackTrainingTrousers,
           {
             slot: "feet",
             profile: "footarmour",
@@ -25630,17 +24346,7 @@ export const worldNpcAppearances: { appearance: SpriteAppearance; files: string[
               trim: "gray",
             },
           },
-          {
-            slot: "HAND",
-            profile: "gloves",
-            color: "black",
-            materialColors: {
-              cloth: "black",
-              secondary: "black",
-              trim: "black",
-              leather: "black",
-            },
-          },
+          blackGloves,
           {
             slot: "CHEST",
             profile: "plate",
@@ -25758,17 +24464,7 @@ export const worldNpcAppearances: { appearance: SpriteAppearance; files: string[
             color: "light",
             eyes: "black",
           },
-          {
-            slot: "legs",
-            profile: "loose-training-trousers",
-            color: "black",
-            materialColors: {
-              cloth: "black",
-              secondary: "black",
-              trim: "black",
-              leather: "black",
-            },
-          },
+          blackTrainingTrousers,
           {
             slot: "feet",
             profile: "footarmour",
@@ -25903,28 +24599,8 @@ export const worldNpcAppearances: { appearance: SpriteAppearance; files: string[
             color: "light",
             eyes: "black",
           },
-          {
-            slot: "legs",
-            profile: "loose-training-trousers",
-            color: "black",
-            materialColors: {
-              cloth: "black",
-              secondary: "black",
-              trim: "black",
-              leather: "black",
-            },
-          },
-          {
-            slot: "feet",
-            profile: "boots",
-            color: "black",
-            materialColors: {
-              cloth: "black",
-              secondary: "black",
-              trim: "black",
-              leather: "black",
-            },
-          },
+          blackTrainingTrousers,
+          blackBoots,
           {
             slot: "HAND",
             profile: "fingerless-gloves",
@@ -26030,17 +24706,7 @@ export const worldNpcAppearances: { appearance: SpriteAppearance; files: string[
             color: "light",
             eyes: "black",
           },
-          {
-            slot: "legs",
-            profile: "loose-training-trousers",
-            color: "black",
-            materialColors: {
-              cloth: "black",
-              secondary: "black",
-              trim: "black",
-              leather: "black",
-            },
-          },
+          blackTrainingTrousers,
           {
             slot: "feet",
             profile: "footarmour",
@@ -26185,17 +24851,7 @@ export const worldNpcAppearances: { appearance: SpriteAppearance; files: string[
             color: "ivory",
             eyes: "black",
           },
-          {
-            slot: "legs",
-            profile: "loose-training-trousers",
-            color: "black",
-            materialColors: {
-              cloth: "black",
-              secondary: "black",
-              trim: "black",
-              leather: "black",
-            },
-          },
+          blackTrainingTrousers,
           {
             slot: "feet",
             profile: "footarmour",
@@ -26321,28 +24977,8 @@ export const worldNpcAppearances: { appearance: SpriteAppearance; files: string[
             color: "light",
             eyes: "black",
           },
-          {
-            slot: "legs",
-            profile: "loose-training-trousers",
-            color: "black",
-            materialColors: {
-              cloth: "black",
-              secondary: "black",
-              trim: "black",
-              leather: "black",
-            },
-          },
-          {
-            slot: "feet",
-            profile: "boots",
-            color: "black",
-            materialColors: {
-              cloth: "black",
-              secondary: "black",
-              trim: "black",
-              leather: "black",
-            },
-          },
+          blackTrainingTrousers,
+          blackBoots,
           {
             slot: "HAND",
             profile: "fingerless-gloves",
@@ -26474,17 +25110,7 @@ export const worldNpcAppearances: { appearance: SpriteAppearance; files: string[
             color: "light",
             eyes: "black",
           },
-          {
-            slot: "legs",
-            profile: "loose-training-trousers",
-            color: "black",
-            materialColors: {
-              cloth: "black",
-              secondary: "black",
-              trim: "black",
-              leather: "black",
-            },
-          },
+          blackTrainingTrousers,
           {
             slot: "feet",
             profile: "footarmour",
@@ -26614,17 +25240,7 @@ export const worldNpcAppearances: { appearance: SpriteAppearance; files: string[
             color: "light",
             eyes: "black",
           },
-          {
-            slot: "legs",
-            profile: "loose-training-trousers",
-            color: "black",
-            materialColors: {
-              cloth: "black",
-              secondary: "black",
-              trim: "black",
-              leather: "black",
-            },
-          },
+          blackTrainingTrousers,
           {
             slot: "feet",
             profile: "footarmour",
@@ -26750,17 +25366,7 @@ export const worldNpcAppearances: { appearance: SpriteAppearance; files: string[
             color: "light",
             eyes: "black",
           },
-          {
-            slot: "legs",
-            profile: "loose-training-trousers",
-            color: "black",
-            materialColors: {
-              cloth: "black",
-              secondary: "black",
-              trim: "black",
-              leather: "black",
-            },
-          },
+          blackTrainingTrousers,
           {
             slot: "feet",
             profile: "footarmour",
@@ -26902,17 +25508,7 @@ export const worldNpcAppearances: { appearance: SpriteAppearance; files: string[
             color: "light",
             eyes: "black",
           },
-          {
-            slot: "legs",
-            profile: "loose-training-trousers",
-            color: "black",
-            materialColors: {
-              cloth: "black",
-              secondary: "black",
-              trim: "black",
-              leather: "black",
-            },
-          },
+          blackTrainingTrousers,
           {
             slot: "feet",
             profile: "footarmour",
@@ -27061,28 +25657,8 @@ export const worldNpcAppearances: { appearance: SpriteAppearance; files: string[
             color: "light",
             eyes: "black",
           },
-          {
-            slot: "legs",
-            profile: "loose-training-trousers",
-            color: "black",
-            materialColors: {
-              cloth: "black",
-              secondary: "black",
-              trim: "black",
-              leather: "black",
-            },
-          },
-          {
-            slot: "feet",
-            profile: "boots",
-            color: "black",
-            materialColors: {
-              cloth: "black",
-              secondary: "black",
-              trim: "black",
-              leather: "black",
-            },
-          },
+          blackTrainingTrousers,
+          blackBoots,
           {
             slot: "HAND",
             profile: "fingerless-gloves",
@@ -27198,17 +25774,7 @@ export const worldNpcAppearances: { appearance: SpriteAppearance; files: string[
             color: "light",
             eyes: "black",
           },
-          {
-            slot: "legs",
-            profile: "loose-training-trousers",
-            color: "black",
-            materialColors: {
-              cloth: "black",
-              secondary: "black",
-              trim: "black",
-              leather: "black",
-            },
-          },
+          blackTrainingTrousers,
           {
             slot: "feet",
             profile: "footarmour",
@@ -27354,17 +25920,7 @@ export const worldNpcAppearances: { appearance: SpriteAppearance; files: string[
             color: "light",
             eyes: "black",
           },
-          {
-            slot: "legs",
-            profile: "loose-training-trousers",
-            color: "black",
-            materialColors: {
-              cloth: "black",
-              secondary: "black",
-              trim: "black",
-              leather: "black",
-            },
-          },
+          blackTrainingTrousers,
           {
             slot: "feet",
             profile: "footarmour",
@@ -27468,17 +26024,7 @@ export const worldNpcAppearances: { appearance: SpriteAppearance; files: string[
             color: "light",
             eyes: "black",
           },
-          {
-            slot: "legs",
-            profile: "loose-training-trousers",
-            color: "black",
-            materialColors: {
-              cloth: "black",
-              secondary: "black",
-              trim: "black",
-              leather: "black",
-            },
-          },
+          blackTrainingTrousers,
           {
             slot: "feet",
             profile: "footarmour",
@@ -27619,28 +26165,8 @@ export const worldNpcAppearances: { appearance: SpriteAppearance; files: string[
             color: "light",
             eyes: "black",
           },
-          {
-            slot: "legs",
-            profile: "loose-training-trousers",
-            color: "black",
-            materialColors: {
-              cloth: "black",
-              secondary: "black",
-              trim: "black",
-              leather: "black",
-            },
-          },
-          {
-            slot: "feet",
-            profile: "boots",
-            color: "black",
-            materialColors: {
-              cloth: "black",
-              secondary: "black",
-              trim: "black",
-              leather: "black",
-            },
-          },
+          blackTrainingTrousers,
+          blackBoots,
           {
             slot: "HAND",
             profile: "fingerless-gloves",
@@ -27771,17 +26297,7 @@ export const worldNpcAppearances: { appearance: SpriteAppearance; files: string[
             color: "ivory",
             eyes: "blue",
           },
-          {
-            slot: "legs",
-            profile: "loose-training-trousers",
-            color: "black",
-            materialColors: {
-              cloth: "black",
-              secondary: "black",
-              trim: "black",
-              leather: "black",
-            },
-          },
+          blackTrainingTrousers,
           {
             slot: "feet",
             profile: "boots",
@@ -27792,17 +26308,7 @@ export const worldNpcAppearances: { appearance: SpriteAppearance; files: string[
               wraps: "black",
             },
           },
-          {
-            slot: "HAND",
-            profile: "gloves",
-            color: "black",
-            materialColors: {
-              cloth: "black",
-              secondary: "black",
-              trim: "black",
-              leather: "black",
-            },
-          },
+          blackGloves,
           {
             slot: "hair",
             profile: "hair-low-knot",
@@ -27920,17 +26426,7 @@ export const worldNpcAppearances: { appearance: SpriteAppearance; files: string[
             color: "ivory",
             eyes: "red",
           },
-          {
-            slot: "legs",
-            profile: "loose-training-trousers",
-            color: "black",
-            materialColors: {
-              cloth: "black",
-              secondary: "black",
-              trim: "black",
-              leather: "black",
-            },
-          },
+          blackTrainingTrousers,
           {
             slot: "feet",
             profile: "boots",
@@ -27941,17 +26437,7 @@ export const worldNpcAppearances: { appearance: SpriteAppearance; files: string[
               wraps: "black",
             },
           },
-          {
-            slot: "HAND",
-            profile: "gloves",
-            color: "black",
-            materialColors: {
-              cloth: "black",
-              secondary: "black",
-              trim: "black",
-              leather: "black",
-            },
-          },
+          blackGloves,
           {
             slot: "CHEST",
             profile: "sleeved-segmented-cuirass",
@@ -28050,17 +26536,7 @@ export const worldNpcAppearances: { appearance: SpriteAppearance; files: string[
             color: "ivory",
             eyes: "blue",
           },
-          {
-            slot: "legs",
-            profile: "loose-training-trousers",
-            color: "black",
-            materialColors: {
-              cloth: "black",
-              secondary: "black",
-              trim: "black",
-              leather: "black",
-            },
-          },
+          blackTrainingTrousers,
           {
             slot: "feet",
             profile: "footarmour",
@@ -28070,17 +26546,7 @@ export const worldNpcAppearances: { appearance: SpriteAppearance; files: string[
               trim: "gray",
             },
           },
-          {
-            slot: "HAND",
-            profile: "gloves",
-            color: "black",
-            materialColors: {
-              cloth: "black",
-              secondary: "black",
-              trim: "black",
-              leather: "black",
-            },
-          },
+          blackGloves,
           {
             slot: "hair",
             profile: "hair-long",
@@ -28201,17 +26667,7 @@ export const worldNpcAppearances: { appearance: SpriteAppearance; files: string[
               trim: "gold",
             },
           },
-          {
-            slot: "HAND",
-            profile: "gloves",
-            color: "black",
-            materialColors: {
-              cloth: "black",
-              secondary: "black",
-              trim: "black",
-              leather: "black",
-            },
-          },
+          blackGloves,
           {
             slot: "hair",
             profile: "hair-long",
@@ -28306,17 +26762,7 @@ export const worldNpcAppearances: { appearance: SpriteAppearance; files: string[
             color: "ivory",
             eyes: "red",
           },
-          {
-            slot: "legs",
-            profile: "loose-training-trousers",
-            color: "black",
-            materialColors: {
-              cloth: "black",
-              secondary: "black",
-              trim: "black",
-              leather: "black",
-            },
-          },
+          blackTrainingTrousers,
           {
             slot: "feet",
             profile: "footarmour",
@@ -28326,17 +26772,7 @@ export const worldNpcAppearances: { appearance: SpriteAppearance; files: string[
               trim: "gray",
             },
           },
-          {
-            slot: "HAND",
-            profile: "gloves",
-            color: "black",
-            materialColors: {
-              cloth: "black",
-              secondary: "black",
-              trim: "black",
-              leather: "black",
-            },
-          },
+          blackGloves,
           {
             slot: "CHEST",
             profile: "sleeved-segmented-cuirass",
@@ -28452,17 +26888,7 @@ export const worldNpcAppearances: { appearance: SpriteAppearance; files: string[
             color: "ivory",
             eyes: "red",
           },
-          {
-            slot: "legs",
-            profile: "loose-training-trousers",
-            color: "black",
-            materialColors: {
-              cloth: "black",
-              secondary: "black",
-              trim: "black",
-              leather: "black",
-            },
-          },
+          blackTrainingTrousers,
           {
             slot: "feet",
             profile: "footarmour",
@@ -28472,17 +26898,7 @@ export const worldNpcAppearances: { appearance: SpriteAppearance; files: string[
               trim: "gray",
             },
           },
-          {
-            slot: "HAND",
-            profile: "gloves",
-            color: "black",
-            materialColors: {
-              cloth: "black",
-              secondary: "black",
-              trim: "black",
-              leather: "black",
-            },
-          },
+          blackGloves,
           {
             slot: "CHEST",
             profile: "sleeved-segmented-cuirass",
@@ -28621,17 +27037,7 @@ export const worldNpcAppearances: { appearance: SpriteAppearance; files: string[
             color: "ivory",
             eyes: "brown",
           },
-          {
-            slot: "legs",
-            profile: "loose-training-trousers",
-            color: "black",
-            materialColors: {
-              cloth: "black",
-              secondary: "black",
-              trim: "black",
-              leather: "black",
-            },
-          },
+          blackTrainingTrousers,
           {
             slot: "feet",
             profile: "footarmour",
@@ -28641,17 +27047,7 @@ export const worldNpcAppearances: { appearance: SpriteAppearance; files: string[
               trim: "gray",
             },
           },
-          {
-            slot: "HAND",
-            profile: "gloves",
-            color: "black",
-            materialColors: {
-              cloth: "black",
-              secondary: "black",
-              trim: "black",
-              leather: "black",
-            },
-          },
+          blackGloves,
           {
             slot: "hair",
             profile: "hair-long",
@@ -28730,17 +27126,7 @@ export const worldNpcAppearances: { appearance: SpriteAppearance; files: string[
             color: "ivory",
             eyes: "red",
           },
-          {
-            slot: "legs",
-            profile: "loose-training-trousers",
-            color: "black",
-            materialColors: {
-              cloth: "black",
-              secondary: "black",
-              trim: "black",
-              leather: "black",
-            },
-          },
+          blackTrainingTrousers,
           {
             slot: "feet",
             profile: "footarmour",
@@ -28750,17 +27136,7 @@ export const worldNpcAppearances: { appearance: SpriteAppearance; files: string[
               trim: "gray",
             },
           },
-          {
-            slot: "HAND",
-            profile: "gloves",
-            color: "black",
-            materialColors: {
-              cloth: "black",
-              secondary: "black",
-              trim: "black",
-              leather: "black",
-            },
-          },
+          blackGloves,
           {
             slot: "CHEST",
             profile: "sleeved-segmented-cuirass",
@@ -29171,28 +27547,8 @@ export const worldNpcAppearances: { appearance: SpriteAppearance; files: string[
             color: "light",
             eyes: "black",
           },
-          {
-            slot: "legs",
-            profile: "loose-training-trousers",
-            color: "black",
-            materialColors: {
-              cloth: "black",
-              secondary: "black",
-              trim: "black",
-              leather: "black",
-            },
-          },
-          {
-            slot: "feet",
-            profile: "boots",
-            color: "black",
-            materialColors: {
-              cloth: "black",
-              secondary: "black",
-              trim: "black",
-              leather: "black",
-            },
-          },
+          blackTrainingTrousers,
+          blackBoots,
           {
             slot: "HAND",
             profile: "cloth-wrist-wraps",
