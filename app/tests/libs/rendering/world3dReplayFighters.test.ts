@@ -6778,6 +6778,8 @@ it.each([
   ["paired-daggers", "sandstalker", 76, "female"],
   ["paired-daggers", "sandstalker", 78, "male"],
   ["paired-daggers", "uramaru", 71, "male"],
+  ["sickle", "isonade", 91, "male"],
+  ["sickle", "isonade", 90, "female"],
   ["sickle", "titanboa", 71, "female"],
   ["sickle", "uramaru", 72, "female"],
   ["sickle", "uramaru", 71, "male"],
@@ -6808,7 +6810,7 @@ it.each([
     expect(replay?.bladeTargets).toEqual(live?.bladeTargets);
     expect(live?.bladeTargets?.get(target.userId)).toMatchObject({
       downward: true,
-      lowGrip: true,
+      lowGrip: blade === "sickle" && profile === "isonade" ? { steep: true } : true,
       frame: tick,
       ...(blade === "club" ? { approachPower: 4.2 } : {}),
       ...(blade === "paired-daggers" &&

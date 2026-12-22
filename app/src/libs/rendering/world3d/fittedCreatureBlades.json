@@ -7468,6 +7468,10 @@
   },
   {
     "outfit": "male|body:isonade",
+    "sickle": {
+      "female": {"frame": 90, "mm": [1866, 1855, 1839, 1808, 1778, 1779, 1819, 1863, 1874, 1857, 1812, 1792, 1774, 1759, 1759, 1773, 1791, 1814], "downward": true, "lowGrip": {"steep": true}, "turn": -54, "lateralMm": -56, "lean": 0.475, "toeReach": 0.635, "approachPower": 2, "counter": {"mm": [1432, 1425, 1391, 1422], "turn": -5, "lateralMm": -140}},
+      "male": {"frame": 91, "mm": [1693, 1714, 1740, 1719, 1696, 1696, 1727, 1752, 1711, 1694, 1653, 1594, 1557, 1534, 1534, 1557, 1594, 1654], "downward": true, "lowGrip": {"steep": true}, "turn": -74, "lateralMm": 183, "lean": 0.43, "toeReach": 0.469, "approachPower": 2.5, "counter": {"mm": [1569, 1575, 1582, 1572], "lateralMm": -20}}
+    },
     "paired-daggers": {
       "male": {"frame": 78, "mm": [2220, 2257, 2258, 2242, 2273, 2249, 2213, 2179, 2154, 2143, 2157, 2190], "downward": true, "lean": 0.39, "toeReach": 0.838, "lowGrip": true, "turn": -4, "lateralMm": -540, "counter": {"mm": [1580, 1584, 1588, 1582], "lateralMm": -40, "approachPower": 4}},
       "female": {"frame": 80, "mm": [1907, 1943, 1960, 1966, 1956, 1936, 1899, 1864, 1818, 1798, 1820, 1866], "downward": true, "lean": 0.39, "toeReach": 0.776, "lowGrip": true, "lateralMm": -660, "counter": {"mm": [1538, 1547, 1553, 1545], "approachPower": 4}}
