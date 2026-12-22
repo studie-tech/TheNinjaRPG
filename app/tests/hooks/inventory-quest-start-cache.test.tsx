@@ -27,6 +27,7 @@ beforeEach(() =>
   Object.assign(vi.spyOn(appClient, "api" as never), {
     profile: api.profile,
     item: api.item,
+    occupation: api.occupation,
     raids: api.raids,
     bloodline: api.bloodline,
     pets: api.pets,
@@ -147,6 +148,24 @@ it("consumes a confirmed stack in both views without related reads and preserves
   );
   expect(t.client.getQueryData(t.keys[0]!)).toEqual([{ ...t.owned, quantity: 2 }]);
   expect(t.client.getQueryData(t.keys[1]!)).toEqual(t.client.getQueryData(t.keys[0]!));
+  t.reads.forEach((read) => expect(read).not.toHaveBeenCalled());
+});
+
+it("refreshes the open recipe book without reloading inventory or effect views on unlock", async () => {
+  const t = setup();
+  const hook = t.view.result.current.consumption;
+  const queryKey = getQueryKey(api.occupation.getRecipeBook, undefined, "query");
+  t.client.setQueryData(queryKey, []);
+  const queryFn = vi.fn(async () => [{ id: "blade" }]);
+  stops.push(new QueryObserver(t.client, { queryKey, queryFn }).subscribe(() => {}));
+  await act(async () =>
+    hook.updateConsumption(
+      { ...t.consumed, recipesChanged: true },
+      hook.prepareConsumptionUpdate(),
+      true,
+    ),
+  );
+  expect(queryFn).toHaveBeenCalledTimes(1);
   t.reads.forEach((read) => expect(read).not.toHaveBeenCalled());
 });
 

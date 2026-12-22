@@ -100,8 +100,38 @@ describeWithDatabase("crafting recipe ownership", () => {
     });
     await db.insert(userCraftingRecipe).values({ userId: "hero", itemId: "sword" });
     const result = await consume("learn-recipes");
-    expect(result).toMatchObject({ success: true, message: "Learned recipes: bow" });
-    expect(await consume("learn-recipes")).toEqual(result);
+    const feedback = {
+      success: true,
+      message: "Learned recipes: bow",
+      recipesChanged: true,
+    };
+    expect(result).toMatchObject({
+      ...feedback,
+      userDelta: {},
+      inventoryChanges: [
+        { id: "stack", itemId: "scroll", beforeQuantity: 5, quantity: 4 },
+      ],
+      bloodlineRollsChanged: false,
+      raidBuffsChanged: false,
+    });
+    expect(result.userPatch).toBeDefined();
+    const receipt = await db.query.actionLog.findFirst({
+      where: eq(actionLog.relatedMsg, "RecipeConsumption"),
+    });
+    if (!Array.isArray(receipt?.changes)) throw new Error("Missing recipe receipt");
+    const saved = JSON.parse(receipt.changes[0]).response;
+    const replay = await consume("learn-recipes");
+    expect(replay).toMatchObject(feedback);
+    expect(saved).toEqual(replay);
+    for (const key of [
+      "userPatch",
+      "userDelta",
+      "inventoryChanges",
+      "userRecovery",
+      "achievementProgress",
+    ]) {
+      expect(replay).not.toHaveProperty(key);
+    }
     expect((await consume("duplicate-recipes")).success).toBe(false);
     expect(await jobs.getRecipeBook()).toHaveLength(3);
     expect(await db.query.userItem.findFirst()).toMatchObject({ quantity: 4 });

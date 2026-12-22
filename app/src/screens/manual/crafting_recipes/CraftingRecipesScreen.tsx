@@ -5,6 +5,7 @@ import { api } from "@/app/_trpc/client";
 import { Badge } from "@/components/ui/badge";
 import { ItemRarities, ItemTypes } from "@/drizzle/constants";
 import type { Item } from "@/drizzle/schema";
+import type { RecipeBookQuery } from "@/hooks/useRecipeBook";
 import ContentBox from "@/layout/ContentBox";
 import {
   ContentFiltering,
@@ -19,23 +20,25 @@ import { formatCraftingRank, getMissingCraftingRank } from "@/libs/crafting";
 
 /** Render the manual crafting_recipes screen independently of its route adapter. */
 export function CraftingRecipesScreen() {
-  return <RecipeList />;
+  const recipes = api.occupation.getCraftableItems.useQuery();
+  return <RecipeList recipes={recipes} />;
 }
 
 /** Occupation navigation selects the player's compact recipe book. The public manual includes full item details. */
-export function RecipeList({ navigation }: { navigation?: React.ReactNode }) {
+export function RecipeList({
+  navigation,
+  recipes,
+}: {
+  navigation?: React.ReactNode;
+  recipes: RecipeBookQuery;
+}) {
   const book = !!navigation;
   // State
   const filters = useContentFiltering(recipeFilteringSchema);
   const { name, itemType, itemRarity } = filters.debounced;
   const nameQuery = name.toLowerCase();
 
-  const all = api.occupation.getCraftableItems.useQuery(undefined, { enabled: !book });
-  const personal = api.occupation.getRecipeBook.useQuery(undefined, {
-    enabled: book,
-    refetchOnMount: "always",
-  });
-  const { data: craftableItems, isFetching, isError, refetch } = book ? personal : all;
+  const { data: craftableItems, isFetching, isError, refetch } = recipes;
 
   // Only items with crafting requirements, narrowed by the recipe filters
   const filteredItems = craftableItems?.filter(

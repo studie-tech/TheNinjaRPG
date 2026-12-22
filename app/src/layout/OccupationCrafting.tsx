@@ -22,6 +22,7 @@ import {
 } from "@/drizzle/constants";
 import type { UserItemWithRelations } from "@/drizzle/schema";
 import { useMutationFeedback } from "@/hooks/useMutationFeedback";
+import type { RecipeBookQuery } from "@/hooks/useRecipeBook";
 import { useSingleFlight } from "@/hooks/useSingleFlight";
 import Accordion from "@/layout/Accordion";
 import { ActionSelector } from "@/layout/CombatActions";
@@ -57,7 +58,9 @@ import { useRequiredUserData } from "@/utils/UserContext";
 /** Manages recipes, the crafting queue, item imbuements and repairs. */
 export default function OccupationCrafting({
   renderHeader,
+  recipes,
 }: {
+  recipes: RecipeBookQuery;
   renderHeader: (repairAllAction: ReactNode) => ReactNode;
 }) {
   const actionFeedback = useMutationFeedback();
@@ -75,9 +78,6 @@ export default function OccupationCrafting({
     api.item.getUserItems.useQuery(undefined, {
       enabled: userData?.occupation === "CRAFTING",
     });
-  const recipes = api.occupation.getRecipeBook.useQuery(undefined, {
-    refetchOnMount: "always",
-  });
   const { data: craftingQueue } = api.occupation.getCraftingQueue.useQuery();
   const { data: serviceWork } = api.occupation.getServiceRequests.useQuery(undefined, {
     enabled: !!userData?.serviceCraftUntil && userData.serviceCraftUntil > new Date(),

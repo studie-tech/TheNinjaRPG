@@ -22,6 +22,7 @@ import * as contentBox from "@/layout/ContentBox";
 import { REVEAL_CONTENT_BOX_CONTROLS } from "@/layout/ContentBoxHeaderActions";
 import * as filtering from "@/layout/ContentFiltering";
 import { CraftForMe, CraftingServices } from "@/layout/CraftingServices";
+import * as occupationCrafting from "@/layout/OccupationCrafting";
 import * as SystemIntroBanner from "@/layout/SystemIntroBanner";
 import * as userContext from "@/utils/UserContext";
 import { installBrowserGlobals, restoreBrowserGlobals } from "../setup/browserGlobals";
@@ -83,6 +84,7 @@ beforeEach(() => {
       getServicePrices: { useQuery: () => query },
       setServicePrice: { useMutation: () => ({ mutate: save, isPending: false }) },
       getCraftableItems: { useQuery: () => ({ data: [] }) },
+      getRecipeBook: { useQuery: () => ({ data: [] }) },
       submitServiceRequest: { useMutation: () => ({ mutate: save, isPending: false }) },
     },
     item: {
@@ -938,9 +940,6 @@ it("opens the recipe book beside services and restores focus for crafters", asyn
   vi.spyOn(userContext, "useRequiredUserDataSelector").mockReturnValue({
     data: { occupation: "CRAFTING" },
   } as never);
-  Object.assign(client.api.occupation, {
-    getRecipeBook: { useQuery: () => ({ data: [] }) },
-  });
   vi.spyOn(contentBox, "default").mockImplementation(
     ({ children, topRightContent }: ComponentProps<typeof contentBox.default>) => (
       <section>
@@ -961,6 +960,51 @@ it("opens the recipe book beside services and restores focus for crafters", asyn
     ),
   );
   expect(screen.getByText(/learn your first recipe/)).toBeDefined();
+});
+
+it("shares the book between crafting panes and checks for edits when Jobs reopens", async () => {
+  vi.spyOn(filtering, "ContentFiltering").mockImplementation(() => <></>);
+  let params = new URLSearchParams();
+  vi.spyOn(nextNavigation, "useSearchParams").mockImplementation(() => params as never);
+  vi.spyOn(userContext, "useRequiredUserDataSelector").mockReturnValue({
+    data: { occupation: "CRAFTING" },
+  } as never);
+  vi.spyOn(occupationCrafting, "default").mockImplementation(({ recipes }) =>
+    recipes.data ? <p>Catalog loaded</p> : null,
+  );
+  const cache = new QueryClient({
+    defaultOptions: { queries: { staleTime: Infinity, retry: false } },
+  });
+  const remote = vi.fn(async () => []);
+  Object.assign(client.api.occupation, {
+    selectOccupation: { useMutation: () => ({ mutate: vi.fn(), isPending: false }) },
+    getRecipeBook: {
+      useQuery: (_input: unknown, options: object) =>
+        useQuery({ queryKey: ["book"], queryFn: remote, ...options }),
+    },
+  });
+  const jobs = () => (
+    <QueryClientProvider client={cache}>
+      <Occupations />
+    </QueryClientProvider>
+  );
+  const view = render(jobs());
+  await screen.findByText("Catalog loaded");
+  for (const tab of ["recipes", "occupation", "recipes"]) {
+    params = new URLSearchParams({ tab });
+    view.rerender(jobs());
+    expect(
+      screen.getByText(
+        tab === "recipes" ? /learn your first recipe/ : "Catalog loaded",
+      ),
+    ).toBeTruthy();
+  }
+  expect(remote).toHaveBeenCalledTimes(1);
+  view.unmount();
+  const next = render(jobs());
+  await waitFor(() => expect(remote).toHaveBeenCalledTimes(2));
+  next.unmount();
+  cache.clear();
 });
 
 it("shows learned recipes with their output, rank and materials in the book", () => {

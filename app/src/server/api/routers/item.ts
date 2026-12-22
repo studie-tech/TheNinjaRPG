@@ -2614,6 +2614,7 @@ export const itemRouter = createTRPCRouter({
         bloodlineRollsChanged: z.boolean().optional(),
         raidBuffsChanged: z.boolean().optional(),
         petSlotsChanged: cacheConsumptionResponseSchema.shape.petSlotsChanged,
+        recipesChanged: cacheConsumptionResponseSchema.shape.recipesChanged,
       }),
     )
     .mutation(async ({ ctx, input }) => {
@@ -3224,6 +3225,7 @@ export const itemRouter = createTRPCRouter({
             ),
             raidBuffsChanged: false,
             petSlotsChanged: petSlotIncrease > 0,
+            ...(missingRecipes.length ? { recipesChanged: true } : {}),
             ...getConsumedItemUserUpdate({
               user,
               updates,
@@ -3283,17 +3285,14 @@ export const itemRouter = createTRPCRouter({
               : petReward
                 ? "CompanionRewardConsumption"
                 : "WeightedCacheOpening",
-          onCommitted: (response) => {
-            // Reward receipts reconcile the profile; retain replayable feedback without stale recovery snapshots.
+          onCommitted: (response, feedback) => {
             actionReadinessResponse(response, readiness, ctx.drizzle);
-            return response;
+            // Only project a recipe debit when the consumption delta covers all effects.
+            return missingRecipes.length && "inventoryChanges" in response
+              ? response
+              : feedback;
           },
-          consume: async (tx) => {
-            const response = await commitConsumption(tx, true);
-            return response.success
-              ? cacheConsumptionResponseSchema.parse(response)
-              : response;
-          },
+          consume: (tx) => commitConsumption(tx, true),
         }).catch((error: unknown) => {
           if (error === recipeConflict)
             return errorResponse("Recipe ownership changed. Refresh and try again.");

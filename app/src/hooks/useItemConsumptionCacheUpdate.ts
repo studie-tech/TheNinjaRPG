@@ -55,6 +55,10 @@ export const useItemConsumptionCacheUpdate = () => {
               snapshot.buffs,
             ),
           ]),
+      // A scroll can unlock several recipes whose requirements are absent from inventory.
+      ...(result?.recipesChanged || !result
+        ? [utils.occupation.getRecipeBook.invalidate()]
+        : []),
       // Slot grants change capacity and adoption restrictions in every selected pet view.
       ...(result?.petRewards?.length || (result?.success && result.petSlotsChanged)
         ? [utils.pets.getPet.invalidate()]

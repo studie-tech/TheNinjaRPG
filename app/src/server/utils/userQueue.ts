@@ -528,7 +528,7 @@ export const settleJutsuTrainingQueue = async (
     waiting,
     now,
     lastFinish: latestDate(owned.map((row) => row.finishTraining)),
-    start: async (tx, entry, startsAt) => {
+    createStart: (tx) => async (entry, startsAt) => {
       sensei ??= await fetchStudents(client, userId);
       return startQueuedJutsu(tx, entry, startsAt, sensei);
     },
@@ -556,7 +556,22 @@ export const settleCraftingQueue = async (
     waiting,
     now,
     lastFinish: latestDate(crafting.map((row) => row.craftingFinishedAt)),
-    start: (tx, entry, startsAt) => startQueuedCraft(tx, entry, startsAt, average),
+    createStart: (tx) => {
+      // Read ownership only when a gated craft starts, once per locked settlement attempt.
+      let learned: { itemId: string }[] | undefined;
+      return async (entry, startsAt) => {
+        if (entry.item && !canUseRecipe(entry.item, [])) {
+          learned ??= await learnedRecipes(
+            tx,
+            userId,
+            waiting.flatMap(({ item }) =>
+              item && !canUseRecipe(item, []) ? [item.id] : [],
+            ),
+          );
+        }
+        return startQueuedCraft(tx, entry, startsAt, average, learned ?? []);
+      };
+    },
   });
 };
 
@@ -682,9 +697,11 @@ const settleWaitingJobs = async <
   waiting: T[];
   now: Date;
   lastFinish: Date | null;
-  start: (client: DrizzleTransaction, entry: T, startsAt: Date) => Promise<JobOutcome>;
+  createStart: (
+    client: DrizzleTransaction,
+  ) => (entry: T, startsAt: Date) => Promise<JobOutcome>;
 }) => {
-  const { client, userId, kind, waiting, now, start } = props;
+  const { client, userId, kind, waiting, now } = props;
   if (props.lastFinish && props.lastFinish > now) {
     await rescheduleWaiting(client, waiting, props.lastFinish);
     return 0;
@@ -701,6 +718,7 @@ const settleWaitingJobs = async <
           ? await selectUserJutsuForSettleWaitingJobs(tx, userId)
           : await selectUserItemForSettleWaitingJobs(tx, userId);
       const lastFinish = latestDate(deadlines.map((row) => row.finish));
+      const start = props.createStart(tx);
       let chainedFinish: Date | null = null;
       let started = 0;
       for (const [index, entry] of waiting.entries()) {
@@ -718,7 +736,7 @@ const settleWaitingJobs = async <
           );
           break;
         }
-        const outcome = await start(tx, entry, startsAt);
+        const outcome = await start(entry, startsAt);
         if (outcome === "conflict") break;
         if (outcome === "dropped") {
           chainedFinish = startsAt;
@@ -827,17 +845,14 @@ const startQueuedCraft = async (
   entry: QueuedCraft,
   startsAt: Date,
   average: GameSetting,
+  learned: readonly { itemId: string }[],
 ): Promise<JobOutcome> => {
   if (!(await claimQueueRow(client, entry.id))) return "conflict";
-  const craftable = !!entry.item && !entry.item.hidden && entry.item.canBeCrafted;
   if (
     !entry.item ||
-    !craftable ||
-    (entry.item.requiresRecipe &&
-      !canUseRecipe(
-        entry.item,
-        await learnedRecipes(client, entry.userId, [entry.item.id]),
-      ))
+    entry.item.hidden ||
+    !entry.item.canBeCrafted ||
+    !canUseRecipe(entry.item, learned)
   ) {
     await returnCraftMaterials(client, entry.userId, entry.materials, true);
     return "dropped";

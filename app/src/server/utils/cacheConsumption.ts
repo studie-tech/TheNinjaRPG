@@ -11,8 +11,10 @@ import type { DrizzleClient } from "@/server/db";
 import { retryOnDeadlock } from "@/server/utils/mysqlErrors";
 import {
   cacheConsumptionReceiptSchema,
-  type cacheConsumptionResponseSchema,
+  cacheConsumptionResponseSchema,
 } from "@/validators/weightedCache";
+
+type CacheFeedback = z.infer<typeof cacheConsumptionResponseSchema>;
 
 /** Namespace a retry identity by account so another user cannot replay its receipt. */
 export const cacheReceiptId = (userId: string, requestId: string) =>
@@ -62,15 +64,11 @@ export const commitCacheConsumption = async ({
   itemId: string;
   selections: unknown;
   relatedMsg?: string;
-  /** Publish confirmed recovery only after this request owns a committed receipt. */
-  onCommitted?: (
-    response: z.infer<typeof cacheConsumptionResponseSchema>,
-  ) => z.infer<typeof cacheConsumptionResponseSchema>;
+  /** Publish recovery and choose between live projections and the replayable feedback. */
+  onCommitted?: (response: CacheFeedback, feedback: CacheFeedback) => CacheFeedback;
   consume: (
     client: DrizzleClient,
-  ) => Promise<
-    z.infer<typeof cacheConsumptionResponseSchema> | ReturnType<typeof errorResponse>
-  >;
+  ) => Promise<CacheFeedback | ReturnType<typeof errorResponse>>;
 }) =>
   retryOnDeadlock(() =>
     client.transaction(async (tx) => {
@@ -86,23 +84,27 @@ export const commitCacheConsumption = async ({
         const receipt = await findActionLogById(tx, receiptId);
         return {
           response: readCacheReceipt(receipt?.changes, userItemId),
-          committed: false,
+          committed: undefined,
         };
       }
       const response = await consume(tx);
       if (!response.success) {
         await deleteActionLogForCommitCacheConsumption(tx, receiptId);
-        return { response, committed: false };
+        return { response, committed: undefined };
       }
+      // Only the owner may apply projections based on this debit. Replays get durable feedback.
+      const feedback = cacheConsumptionResponseSchema.parse(response);
       await updateActionLogForCommitCacheConsumption(
         tx,
         userItemId,
-        response,
+        feedback,
         selections,
         receiptId,
       );
-      return { response, committed: true };
+      return { response: feedback, committed: response };
     }),
   ).then(({ response, committed }) =>
-    committed && response.success ? (onCommitted?.(response) ?? response) : response,
+    committed && response.success
+      ? (onCommitted?.(committed, response) ?? response)
+      : response,
   );
