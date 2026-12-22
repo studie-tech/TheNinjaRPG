@@ -1547,6 +1547,21 @@ it("rejects a mismatched blade or an incompatible action before loading a model"
   expect(load).not.toHaveBeenCalled();
 });
 
+it("steps clear of the reindeer before the kick and returns to guard", () => {
+  const distance = 4 / Math.sqrt(3);
+  const target = { profile: "tundra-reindeer", id: "foe", sandals: true };
+  for (const body of ["male", "female"] as const) {
+    for (const detail of ["full", "medium", "distant"] as const) {
+      const path = planKick(body, target, detail, 1 / 3, distance)!;
+      expect(path(0.2).step).toBeDefined();
+      const contact = path(kickContact);
+      if (body === "male") expect(contact.x).toBeCloseTo(-0.042, 2);
+      expect(contact.z).toBeGreaterThan(body === "male" ? 0.39 : 0.53);
+      expect(path(kickLength)).toMatchObject({ x: 0, z: 0, yaw: 0 });
+    }
+  }
+});
+
 it("uses the measured shoe reach for each low guard and attacker body", () => {
   const distance = 4 / Math.sqrt(3);
   for (const [body, profile, offset] of [
@@ -1571,7 +1586,7 @@ it("uses the measured shoe reach for each low guard and attacker body", () => {
       expect(sandal(kickLength)).toEqual(boot(kickLength));
     }
   }
-  for (const profile of ["baby-emerald", "thalmyr", "tundra-reindeer"]) {
+  for (const profile of ["baby-emerald", "thalmyr"]) {
     const target = { profile, id: "foe", sandals: true };
     expect(planKick("female", target, "full", 0, distance)).toBeUndefined();
   }
