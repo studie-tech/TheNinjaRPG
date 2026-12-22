@@ -2733,18 +2733,27 @@ const closeGuardFits: [string, CarrierFit][] = [
   ),
 ];
 
-// A stealth takedown can use the camp knife with the player's weapons
-// still strapped on. Check the original sockets: a pole on the short strap
-// sweeps through the hip, and a long off-hand blade can clip a belt or shield.
+// Keep the camp knife in hand and the original weapons on their straps.
+// A long spear needs the outer strap to clear the hip and floor on a fall.
 export const prepareAmbushKnife = (look: FittedLook): FittedLook | undefined => {
-  const { body, parts, attachments = [] } = look;
+  const { body, parts, attachments: carried = [] } = look;
   const male = body === "male";
+  const attachments =
+    male &&
+    carried.some(({ socket, profile }) => socket === "RightStow" && profile === "spear")
+      ? swapGuardStraps(carried)
+      : carried;
+  const helmet =
+    !look.hair &&
+    attachments.some(
+      ({ socket, profile }) => socket === "Head" && profile === "helmet-horned",
+    );
   if (
     !parts.some(
       (p) => p === "shirt" || p === "kitsune-armor" || p === "plate" || p === "leather",
     ) ||
     !parts.some((p) => p === "boots" || p === "sandals" || p === "footarmour") ||
-    parts.some((p) => !(ambushParts.has(p) || (p === "skirt" && !male)))
+    parts.some((p) => !(ambushParts.has(p) || (p === "skirt" && (!male || helmet))))
   )
     return;
   const right = attachments.find((p) => p.socket === "RightStow");
@@ -2757,7 +2766,9 @@ export const prepareAmbushKnife = (look: FittedLook): FittedLook | undefined => 
       socket === "Head" &&
       (ambushHead.has(profile) ||
         profile.startsWith("facial-hair-") ||
-        (!male && (profile === "hood-horned" || profile === "helmet-horned")))
+        (profile === "helmet-horned" && (!male || helmet)) ||
+        (male && !look.hair && profile === "wide-hat" && parts.includes("plate")) ||
+        (!male && profile === "hood-horned"))
     )
       continue;
     if (
@@ -2784,6 +2795,7 @@ export const prepareAmbushKnife = (look: FittedLook): FittedLook | undefined => 
     right?.profile === "dagger" ? right : left?.profile === "dagger" ? left : undefined;
   return {
     ...look,
+    ambushKnife: true,
     attachments: [
       ...attachments.filter((p) => p !== knife),
       {

@@ -401,6 +401,70 @@ it("keeps both straps occupied and draws a carried dagger before borrowing one",
   ).toBeUndefined();
 });
 
+it("carries a spear on the long strap during a camp knife strike", () => {
+  const spear = {
+    socket: "RightStow",
+    profile: "spear",
+    color: "red",
+    secondary: "gold",
+    grip: "gray",
+  } as const;
+  const bow = { ...spear, socket: "LeftStow", profile: "bow", color: "blue" } as const;
+  const belt = {
+    profile: "weapon-c8b41947d7",
+    socket: "Hips",
+    color: "brown",
+  } as const;
+  const dagger = { ...bow, profile: "dagger" } as const;
+  const look: FittedLook = {
+    body: "male",
+    parts: ["plate", "pants", "sandals"],
+    hair: null,
+    dyes: {},
+    attachments: [spear, bow, belt],
+  };
+  const saved = structuredClone(look);
+  const mounted = prepareAmbushKnife(look);
+  expect(mounted?.attachments).toEqual([
+    { ...spear, socket: "LeftStow" },
+    { ...bow, socket: "RightStow" },
+    belt,
+    expect.objectContaining({ profile: "dagger", socket: "RightHand" }),
+  ]);
+  expect(look).toEqual(saved);
+  expect(
+    prepareAmbushKnife({ ...look, attachments: [spear, dagger] })?.attachments,
+  ).toEqual([
+    { ...spear, socket: "LeftStow" },
+    { ...dagger, socket: "RightHand" },
+  ]);
+  expect(
+    prepareAmbushKnife({ ...look, attachments: [spear, { ...bow, profile: "sword" }] }),
+  ).toBeUndefined();
+  expect(prepareAmbushKnife({ ...look, body: "female" })).toBeUndefined();
+});
+
+it("keeps the horned helmet over the split skirt with the camp knife", () => {
+  const helmet = { socket: "Head", profile: "helmet-horned", color: "gold" } as const;
+  const look: FittedLook = {
+    body: "male",
+    parts: ["leather", "pants", "boots", "skirt"],
+    hair: null,
+    dyes: {},
+    attachments: [helmet],
+  };
+  const mounted = prepareAmbushKnife(look);
+  expect(mounted?.ambushKnife).toBe(true);
+  expect(mounted?.parts).toEqual(look.parts);
+  expect(mounted?.attachments).toEqual([
+    helmet,
+    expect.objectContaining({ profile: "dagger", socket: "RightHand" }),
+  ]);
+  expect(
+    prepareAmbushKnife({ ...look, attachments: [{ ...helmet, profile: "wide-hat" }] }),
+  ).toBeUndefined();
+});
+
 it("checks the original straps for a camp knife before changing rigs", async () => {
   const base = infiltrator("female");
   const look = {
@@ -753,16 +817,17 @@ it.each([
 );
 
 it.each([
-  ["male", "female", 174, 180, 1.12, 0, 0],
-  ["female", "male", -139, -135, 1.06, -0.15, -0.15],
-  ["male", "male", -52, -39, 1.39, 0.09, -0.15],
-  ["female", "female", -9, 0, 1.145, 0.15, 0.24],
+  ["male", "female", 174, 180, 1.12, 0, 0, "dagger"],
+  ["female", "male", -139, -135, 1.06, -0.15, -0.15, "dagger"],
+  ["male", "male", -52, -39, 1.39, 0.09, -0.15, "dagger"],
+  ["female", "female", -9, 0, 1.145, 0.15, 0.24, "dagger"],
+  ["male", "male", 105, 105, 1.18, 0.06, 0.06, "axe"],
 ] as const)(
-  "aligns a %s captain and %s infiltrator from %i° through the dagger follow-through",
-  async (captain, body, heading, recoil, gap, aim, finish) => {
+  "aligns a %s captain and %s infiltrator from %i° through the takedown",
+  async (captain, body, heading, recoil, gap, aim, finish, weapon) => {
     const { scene, player, guard, state, view, frame, game } = await mountCamp(
       true,
-      "dagger",
+      weapon,
       body,
     );
     try {

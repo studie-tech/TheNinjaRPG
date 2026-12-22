@@ -786,7 +786,8 @@ const daggerStances = {
 
 // Swing from outside the guard's raised forearm. Each row gives the guard
 // heading, sword or katana reach on both bodies, axe reach on both bodies
-// (all in millimetres, male first), and aim in radians.
+// (all in millimetres, male first), aim in radians, and an optional male axe
+// aim when the shorter edge would pass behind the captain's shoulder.
 const slashStances = {
   male: {
     patrol: [
@@ -807,7 +808,7 @@ const slashStances = {
       [30, 1435, 1350, 1265, 1210, 0.0],
       [60, 1385, 1335, 1285, 1230, 0.0],
       [75, 1370, 1325, 1280, 1265, 0.0],
-      [105, 1320, 1250, 1245, 1190, 0.16],
+      [105, 1320, 1250, 1180, 1190, 0.16, 0.06],
       [150, 1740, 1260, 1180, 1145, -0.08],
       [180, 1750, 1210, 1175, 1125, 0.08],
       [225, 1275, 1230, 1180, 1145, 0.0],
@@ -932,8 +933,8 @@ const bladeStep = (
     if (row.length === 3) {
       gap = (female ? row[2] : row[1]) / 1000;
       bias = female ? -0.26 : -0.29;
-    } else if (row.length === 6) {
-      const [, swordMale, swordFemale, axeMale, axeFemale, aim] = row;
+    } else if (row.length === 6 || row.length === 7) {
+      const [, swordMale, swordFemale, axeMale, axeFemale, aim, axeAim = aim] = row;
       const spacing =
         weapon === "axe"
           ? female
@@ -943,7 +944,7 @@ const bladeStep = (
             ? swordFemale
             : swordMale;
       gap = spacing / 1000;
-      bias = aim;
+      bias = weapon === "axe" && !female ? axeAim : aim;
     } else {
       const [, maleGap, femaleGap, aim, finish = aim] = row;
       const follow = Math.max(0, Math.min(1, (grab - 0.25) * 2));
