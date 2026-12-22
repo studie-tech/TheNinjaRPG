@@ -222,6 +222,7 @@
       "male": {"frame": 67, "mm": [1768, 1785, 1767, 1741, 1751, 1783, 1794, 1770, 1751], "lateralMm": -400}
     },
     "sickle": {
+      "female": {"frame": 69, "mm": [1767, 1800, 1805, 1787, 1767, 1764, 1779, 1787, 1774, 1746, 1719, 1727], "downward": true, "turn": 10, "lateralMm": 500, "counter": {"mm": [1672, 1628, 1590, 1557, 1540, 1541, 1546, 1562, 1585, 1628, 1680, 1696], "lateralMm": -90}, "lowGrip": true},
       "male": {"frame": 64, "mm": [1614, 1583, 1586, 1620, 1657, 1645, 1589, 1545, 1539, 1583, 1593, 1621]}
     },
     "club": {
@@ -523,6 +524,7 @@
       "female": {"frame": 74, "mm": [1604, 1622, 1604, 1586], "downward": true, "lateralMm": -160, "counter": {"mm": [1154, 1150, 1170, 1164, 1155, 1148, 1133, 1111, 1111, 1104, 1112, 1113, 1077, 1110, 1139, 1157], "turn": 42, "lateralMm": 460}}
     },
     "sickle": {
+      "male": {"frame": 71, "mm": [1586, 1599, 1598, 1586, 1570, 1570], "downward": true, "turn": 6, "lateralMm": 340, "counter": {"mm": [1204, 1184, 1178, 1110, 1053, 1076, 1139, 1195], "turn": 40, "lateralMm": 500}, "lowGrip": true},
       "female": {"frame": 71, "mm": [1476, 1487, 1493, 1492, 1483, 1470, 1461, 1459, 1465], "downward": true, "turn": 9, "lateralMm": 240, "counter": {"mm": [1139, 1152, 1153, 1141, 1114, 1094, 1081, 1072, 1067, 1063, 1060, 1039, 1022, 1029, 1081, 1116], "turn": 38, "lateralMm": 440}, "lowGrip": true}
     },
     "flail": {
@@ -1716,7 +1718,7 @@
     },
     "sickle": {
       "female": {"frame": 69, "mm": [1388, 1393, 1384, 1378], "downward": true, "turn": 30, "lateralMm": 80, "counter": {"mm": [1224, 1190, 1164, 1142, 1121, 1103, 1092, 1104, 1129, 1164, 1211, 1238], "turn": 42, "lateralMm": 440}},
-      "male": {"frame": 70, "mm": [1546, 1551, 1551, 1541, 1534, 1540], "downward": true, "turn": 14, "lateralMm": 360, "counter": {"mm": [1454, 1449, 1440, 1416, 1396, 1377, 1376, 1376, 1382, 1391, 1407, 1423, 1433, 1444, 1448, 1455], "turn": -8, "blockedBy": ["weapon-f08fab6aa1", "axe"]}}
+      "male": {"frame": 70, "mm": [1546, 1551, 1551, 1541, 1534, 1540], "downward": true, "turn": 14, "lateralMm": 360, "counter": {"mm": [1255, 1209, 1154, 1093, 1066, 1113, 1169, 1226], "turn": 35, "lateralMm": 480}}
     }
   },
   {
@@ -2766,6 +2768,7 @@
   {
     "outfit": "male|body:garden-sentinel|HAND_1:sentinel-leaves",
     "sickle": {
+      "female": {"frame": 72, "mm": [1513, 1530, 1530, 1514, 1497, 1497], "downward": true, "turn": 6, "lateralMm": -20, "counter": {"mm": [1262, 1257, 1231, 1255], "turn": 30, "lateralMm": 60}, "lowGrip": true},
       "male": {"frame": 71, "mm": [1509, 1526, 1530, 1516, 1494, 1492], "downward": true, "turn": 6, "lateralMm": 480, "counter": {"mm": [1321, 1320, 1315, 1319], "turn": 26, "lateralMm": 240}, "lowGrip": true}
     },
     "hachiwara": {
@@ -3336,6 +3339,7 @@
   {
     "outfit": "male|body:ashen-wisp",
     "sickle": {
+      "female": {"frame": 70, "mm": [1250, 1258, 1267, 1268, 1262, 1261, 1250, 1231, 1226, 1218, 1214, 1233], "downward": true, "turn": 6, "lateralMm": 540, "lowGrip": true, "counter": {"mm": [1187, 1136, 1074, 1034, 1015, 1007, 1011, 1029, 1063, 1102, 1146, 1195], "turn": -25}},
       "male": {"frame": 70, "mm": [1329, 1350, 1359, 1354, 1341, 1313, 1290, 1289, 1308], "downward": true, "turn": 9, "lateralMm": 640, "lowGrip": true, "counter": {"turn": 50, "lateralMm": -450, "mm": [1283, 1233, 1182, 1159, 1162, 1187, 1260, 1333]}}
     },
     "hachiwara": {
@@ -3852,6 +3856,10 @@
   },
   {
     "outfit": "male|body:somen-shoko",
+    "sickle": {
+      "male": {"frame": 71, "mm": [1439, 1435, 1442, 1445], "downward": true, "turn": 3, "lateralMm": -80, "counter": {"mm": [1700, 1672, 1665, 1696], "turn": -15, "lateralMm": -20}, "lowGrip": true},
+      "female": {"frame": 71, "mm": [1248, 1254, 1254, 1238, 1251, 1251], "downward": true, "turn": 14, "lateralMm": -20, "counter": {"mm": [1473, 1450, 1394, 1369, 1357, 1356, 1381, 1440], "turn": 15, "lateralMm": -140}, "lowGrip": true}
+    },
     "hachiwara": {
       "female": {"frame": 73, "mm": [1487, 1470, 1458, 1449, 1434, 1426, 1448, 1464, 1491, 1491, 1481, 1468, 1458, 1460, 1462, 1470, 1483, 1496], "downward": true, "turn": -7, "counter": {"mm": [1417, 1394, 1380, 1346, 1323, 1323, 1344, 1405], "turn": 12, "lateralMm": 100}},
       "male": {"frame": 71, "mm": [1508, 1503, 1498, 1494], "downward": true, "turn": 7, "counter": {"mm": [1523, 1521, 1487, 1447, 1415, 1400, 1396, 1397, 1409, 1444, 1502, 1524], "turn": -6, "lateralMm": 160}}
@@ -4315,6 +4323,7 @@
       "male": {"frame": 74, "mm": [1795, 1812, 1818, 1804, 1787, 1781], "downward": true, "lateralMm": -80, "counter": {"mm": [1755, 1735, 1705, 1690, 1703, 1712, 1727, 1732], "lateralMm": -240}}
     },
     "sickle": {
+      "male": {"frame": 71, "mm": [1570, 1587, 1575, 1558], "downward": true, "turn": 22, "lateralMm": -60, "lowGrip": true, "counter": {"mm": [1733], "turn": -5, "lateralMm": -40}},
       "female": {"frame": 73, "mm": [1560, 1573, 1568, 1549, 1536, 1541], "downward": true, "counter": {"mm": [1284, 1253, 1200, 1176, 1169, 1164, 1198, 1262], "turn": 26, "lateralMm": 260}, "lowGrip": true}
     },
     "trident": {
@@ -4902,6 +4911,9 @@
   },
   {
     "outfit": "male|body:yasei-no-seirei",
+    "sickle": {
+      "female": {"frame": 73, "mm": [1485, 1478, 1473, 1481, 1486, 1477, 1462, 1457, 1465, 1485, 1494, 1496], "downward": true, "turn": 2, "lateralMm": 20, "counter": {"mm": [1342, 1280, 1229, 1207, 1173, 1184, 1261, 1325], "turn": -8, "lateralMm": -40}, "lowGrip": true}
+    },
     "hachiwara": {
       "male": {"frame": 74, "mm": [1724, 1702, 1695, 1704, 1720, 1715, 1693, 1686, 1699, 1705, 1704, 1741], "downward": true, "turn": 7, "lateralMm": -80, "counter": {"mm": [1667, 1600, 1523, 1462, 1435, 1438, 1459, 1489, 1531, 1581, 1628, 1677], "lateralMm": 620}}
     },
@@ -6479,6 +6491,7 @@
       "male": {"frame": 77, "mm": [2772, 2764, 2765, 2780, 2776, 2741, 2730, 2746, 2788], "downward": true, "turn": -12, "lateralMm": -180}
     },
     "sickle": {
+      "male": {"frame": 76, "mm": [2088, 2088, 2090, 2092, 2090, 2081, 2064, 2047, 2024, 2022, 2043, 2102], "downward": true, "turn": -14, "lateralMm": -100, "counter": {"mm": [1582, 1580, 1576, 1566, 1571, 1579], "approachPower": 4, "turn": -6}, "lowGrip": true},
       "female": {"frame": 74, "mm": [2009, 2014, 1985, 1958], "downward": true, "lateralMm": -180}
     },
     "whip": {
@@ -6593,6 +6606,7 @@
   {
     "outfit": "male|body:spintret",
     "sickle": {
+      "male": {"frame": 75, "mm": [1503, 1517, 1511, 1475, 1506, 1505], "downward": true, "turn": -9, "lowGrip": true, "counter": {"mm": [1832, 1779, 1716, 1675, 1653, 1641, 1644, 1665, 1712, 1772, 1820, 1840], "lateralMm": -140}},
       "female": {"frame": 74, "mm": [1373, 1376, 1387, 1386, 1383, 1364, 1345, 1359, 1368, 1378, 1369, 1361], "downward": true, "lateralMm": -80, "lowGrip": true}
     },
     "hachiwara": {
@@ -7150,6 +7164,7 @@
   {
     "outfit": "male|body:mommy-shark",
     "sickle": {
+      "male": {"frame": 80, "mm": [1614, 1615, 1615, 1614, 1614, 1612, 1611, 1608, 1606, 1603, 1601, 1598, 1595, 1592, 1589, 1586, 1584, 1582, 1581, 1595, 1633, 1657, 1678, 1693, 1703, 1708, 1710, 1712, 1712, 1713, 1708, 1700, 1686, 1669, 1639, 1622], "downward": true, "turn": -2, "lateralMm": -780, "counter": {"mm": [1594], "lateralMm": -45}, "lowGrip": true},
       "female": {"frame": 80, "mm": [1613, 1611, 1605, 1599, 1594, 1594, 1593, 1642, 1650, 1664, 1656, 1656], "downward": true, "turn": -3, "lateralMm": -720, "counter": {"mm": [1566, 1573, 1576, 1570], "lateralMm": -20}, "lowGrip": true}
     },
     "trident": {
