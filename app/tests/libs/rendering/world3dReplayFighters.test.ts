@@ -6438,8 +6438,8 @@ it("clears horned headgear on downward cuts unless the counter meets it", () => 
     check("male", {
       ...rockGolem(),
       avatar: "https://ui0arpl8sm.ufs.sh/f/jq1lL9CqYjogDEUtUX3FC.webp",
-    }),
-  ).toBeUndefined();
+    })?.downward,
+  ).toBe(true);
 });
 
 it.each([
