@@ -159,8 +159,9 @@ export const createFoundationShade = (
     for (const patch of patches) {
       for (const shoot of patch) {
         const m = shoot.elements;
-        const radius = 0.27 + 0.16 * Math.hypot(m[0], m[2]);
-        stamp(m[12] - left, m[14] - top, radius, radius, 0, 1, rootStrength);
+        // Light passes through grass blades, even at the centre of a tuft.
+        const radius = 0.21 + 0.14 * Math.hypot(m[0], m[2]);
+        stamp(m[12] - left, m[14] - top, radius, radius, 0, 1, rootStrength * 0.66);
       }
     }
     changed = false;

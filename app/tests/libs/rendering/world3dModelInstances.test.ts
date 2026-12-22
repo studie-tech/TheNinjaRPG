@@ -803,6 +803,8 @@ it("adds bounded shoots to the dense colour pass while keeping source roots and 
     expect(made).toBe(2);
     expect(shadow!.count).toBe(3);
     expect(contactAt(-0.25, -4)).toBeGreaterThan(70);
+    // Air between the blades leaves a tuft lighter than a solid trunk.
+    expect(contactAt(-0.25, -4)).toBeLessThan(contactAt(-3, -2)!);
     expect(contactAt(-0.25, -10)).toBeGreaterThan(70);
     expect(contactAt(0.25, -10)).toBe(0);
     const revision = shade.texture.version;

@@ -102,7 +102,11 @@ export const registerGarmentSeam = (
       if (
         seam === "boot"
           ? y > 0.37 && y < 0.45
-          : Math.abs(y - seam.jacket) < 0.001 && Math.abs(position.getX(i)) < 0.19
+          : (Math.abs(y - seam.jacket) < 0.001 && Math.abs(position.getX(i)) < 0.19) ||
+            // Sandals share this draw with the jacket. Keep the lower edge
+            // and ankle so the foot cannot collapse to a point below the cuff.
+            y < 0.045 ||
+            (y > 0.09 && y < 0.125)
       )
         pins.push(i);
     }
@@ -952,18 +956,21 @@ const inputFor = (
     !crowd &&
     (level === 1 || level === 2) &&
     source.hasAttribute("skinIndex");
+  const seam = fitted ? garmentSeams.get(source) : undefined;
+  const calves = fitted && !seam ? exposedCalves(source, points, target) : undefined;
+  // A pair of pinned shin rings consumes about 1.5 triangles per vertex.
+  // Reserve two more per pin for the short panels over the moving thighs.
+  const legBudget = calves ? Math.ceil(calves.length * 3.5) : 0;
   return {
     indices,
     points,
     coords,
-    target,
+    target: Math.max(target, 3 * Math.min(limit, legBudget)),
     flags,
     first,
     tolerance,
     shortHair: fitted && level === 1 ? shortHairSpan(source, points) : undefined,
-    seamPins: fitted
-      ? (garmentSeams.get(source) ?? exposedCalves(source, points, target))
-      : undefined,
+    seamPins: seam ?? calves,
     smallBody: smallBody || grip,
     strandError:
       cache === hairVariants && (!crowd || decoy) && !uv && level < 2

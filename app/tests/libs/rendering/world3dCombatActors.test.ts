@@ -5978,6 +5978,50 @@ it.each(["player", "opponent"] as const)(
   },
 );
 
+it("outlines only the selected rig behind an attacking creature and clears it on a camera turn", async () => {
+  const { f, player, guard, opening, actor, target } = await armedCreatureFight(
+    "https://ui0arpl8sm.ufs.sh/f/ai-sprite-20261018-TVKloRX_SAakD6WBcQd1S-main-087f928c2f99.webp",
+  );
+  const body = new SkinnedMesh(f.geometry, f.material);
+  body.name = "Body";
+  body.bind(new Skeleton([new Bone()]));
+  cleanups.push(() => body.skeleton.dispose());
+  actor.visual!.motion!.root.add(body);
+  target.visual!.motion!.meleeReach = { punch: 1, slash: 1, thrust: 1 };
+  const strike = {
+    ...player,
+    spriteAction: { id: "cut", animation: "slash" as const, longitude: 2, latitude: 2 },
+  };
+  f.actors.sync({ battle: { ...opening, usersState: [strike, guard] } });
+  const render = (now: number) =>
+    f.actors.update(
+      { now, delta: 0.016, reducedMotion: false },
+      player.userId,
+      undefined,
+      f.camera,
+      185,
+    );
+  const front = target.root.position.clone().sub(actor.root.position).setY(0);
+  f.camera.position.copy(front);
+  f.camera.lookAt(0, 0, 0);
+  render(100);
+  const rim = actor.occlusion?.container.children[0] as SkinnedMesh;
+  expect(rim).toBeInstanceOf(SkinnedMesh);
+  expect(rim.geometry).toBe(body.geometry);
+  expect(rim.skeleton).toBe(body.skeleton);
+  expect(target.occlusion).toBeUndefined();
+  expect(f.material.stencilWrite).toBeTrue();
+  render(116);
+  expect(actor.occlusion?.container.children[0]).toBe(rim);
+  f.camera.position.negate();
+  f.camera.lookAt(0, 0, 0);
+  render(132);
+  expect(actor.occlusion).toBeUndefined();
+  expect(rim.parent).toBeNull();
+  expect(f.material.stencilWrite).toBeFalse();
+  expect(body.renderOrder).toBe(0);
+});
+
 it("holds the predicted creature frame through a late blade contact and clears it on seek", async () => {
   const { f, player, guard, opening, actor, target } = await armedCreatureFight(
     "https://ui0arpl8sm.ufs.sh/f/ai-sprite-20261018-TVKloRX_SAakD6WBcQd1S-main-087f928c2f99.webp",

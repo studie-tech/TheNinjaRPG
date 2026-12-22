@@ -197,6 +197,73 @@ it("reuses the intact shin rings as a moving hem recedes below 20 pixels", async
   }
 });
 
+it.each(["shorts", "sandals"])(
+  "preserves both sides of the %s on a merged outfit at 19 pixels",
+  async (garment) => {
+    const shorts = garment === "shorts";
+    const shape = new BufferGeometry();
+    const positions: number[] = [];
+    const faces: number[] = [];
+    const labels: number[] = [];
+    const sides = 8;
+    for (const x of [-0.11, 0.11]) {
+      for (let row = 0; row < 17; row++) {
+        const lower = row < 2;
+        const y = lower
+          ? shorts
+            ? 0.3 + row * 0.15
+            : 0.03 + row * 0.08
+          : 0.68 + row * 0.02;
+        const radius = lower ? 0.035 : 0.075 + Math.cos(row * 1.6) * 0.02;
+        const start = labels.length;
+        for (let side = 0; side < sides; side++) {
+          const angle = (side * Math.PI * 2) / sides;
+          positions.push(x + Math.sin(angle) * radius, y, Math.cos(angle) * radius);
+          labels.push(lower && shorts ? 1 : 4);
+          const i = start + side,
+            next = start + ((side + 1) % sides);
+          if (row && row !== 2)
+            faces.push(i - sides, next - sides, i, i, next - sides, next);
+        }
+      }
+    }
+    shape.setIndex(faces);
+    shape.setAttribute("position", new BufferAttribute(new Float32Array(positions), 3));
+    shape.setAttribute(
+      "skinIndex",
+      new BufferAttribute(new Uint16Array(labels.length * 4), 4),
+    );
+    shape.setAttribute("_surface", new BufferAttribute(Uint8Array.from(labels), 1));
+    shape.setAttribute(
+      "_cloth_floor",
+      new BufferAttribute(new Float32Array(labels.length), 1),
+    );
+    const mesh = new Mesh(shape, new MeshBasicMaterial());
+    const view = createCharacterSilhouette();
+    try {
+      registerGarmentSeam(mesh, shorts ? "shin" : { jacket: 1 });
+      await prepareHumanoidSilhouette(mesh, 19, new AbortController().signal);
+      view.update(mesh, 19);
+      const indices = mesh.geometry.index!.array;
+      expect(indices.length).toBeLessThanOrEqual(112 * 3);
+      const retained = new Set(indices);
+      for (const start of [0, labels.length / 2]) {
+        for (let i = 0; i < 2 * sides; i++) expect(retained.has(start + i)).toBe(true);
+        if (shorts) {
+          const panel = Array.from(indices).filter(
+            (i) => i >= start + 2 * sides && i < start + labels.length / 2,
+          );
+          expect(panel.length).toBeGreaterThanOrEqual(20 * 3);
+        }
+      }
+    } finally {
+      view.restore();
+      shape.dispose();
+      mesh.material.dispose();
+    }
+  },
+);
+
 it("keeps the short hair shell on a merged outfit at 28 pixels", async () => {
   const body = new SphereGeometry(0.5, 28, 20).scale(0.55, 1.55, 0.42);
   const hair = new SphereGeometry(0.03, 6, 6).scale(1, 2.4, 1);

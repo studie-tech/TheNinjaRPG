@@ -159,6 +159,13 @@ export const configureWorldTerrainSurface = (
          if (worldSurfaceClose) {
            vec2 ground = vTerrainSurface.xy;
            ${roads ? pavingDetail(roads === "winter") : meadowDetail}
+         } else {
+           // Reuse the broad grain when fine surface detail is disabled.
+           // Pale snow picks up blue shade, sand and grass catch warm light.
+           float patchLight = smoothstep(0.27,0.61,grain) - 0.5;
+           vec3 tint = mix(vec3(0.56,0.36,0.12),vec3(0.34,0.18,-0.04),
+                           smoothstep(0.28,0.52,diffuseColor.b));
+           diffuseColor.rgb *= 1.0 + patchLight * tint;
          }
        }
        ${roads ? "" : bankDetail}
@@ -500,7 +507,7 @@ const bankDetail = `
      // leaving larger blocks of rock beneath the broken turf.
      vec2 seam;
      if (ledgeRock) {
-       stratum = 0.88 - vTransition.r * 11.6 + (noise - 0.435) * 0.72 + (vein - 0.435) * 0.32;
+       stratum = 0.88 - vTransition.r * 10.2 + (noise - 0.435) * 1.24 + (vein - 0.435) * 0.71;
        // Vary the widths within each course without moving a joint along
        // the height of the block as the rock grain changes.
        float run = abs(fract(rock.x * 0.61 + floor(stratum) * 0.32) - 0.5);
@@ -513,7 +520,9 @@ const bankDetail = `
      vec3 stone = bankSeed(floor(seam));
      vec2 border = 0.5 - abs(fract(seam) - 0.5);
      float aa = max(0.012, fwidth(rock.x) * 1.35);
-     float joint = smoothstep(0.025 - aa, 0.074 + aa, min(border.x, border.y));
+     // Eroded shelves have intermittent horizontal cracks between blocks.
+     float bedding = ledgeRock ? 0.12 * smoothstep(0.32,0.58,noise) : 0.0;
+     float joint = smoothstep(0.025 - aa, 0.074 + aa, min(border.x, border.y + bedding));
      joint = mix(joint, 0.86, smoothstep(0.08, 0.40, aa));
      vec3 shale = mix(vec3(0.107, 0.078, 0.047), vec3(0.31, 0.235, 0.14), stone.x * 0.37 + vein * 0.63);
      float wet = 1.0 - smoothstep(-0.19, -0.095, height + 0.075 * (noise - 0.5));
@@ -540,7 +549,7 @@ const bankDetail = `
          float taper = 1.0 - smoothstep(0.0,0.49,abs(fract(row) - 0.5));
          float tuft = smoothstep(0.26,0.55,fleck + 0.52 * (noise - 0.435));
          tips = taper * moss * tuft * (1.0 - smoothstep(0.009,0.04,aa));
-         below -= moss * (0.004 + 0.017 * tuft) + 0.012 * tips;
+         below -= moss * (0.015 + 0.044 * tuft) + 0.022 * tips;
        }
        // Pockets of dry sand spill farther down the face between exposed stones.
        if (sandstone && detail > 0.0) {
