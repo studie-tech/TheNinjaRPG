@@ -1130,6 +1130,12 @@ it("settles the sheath independently of the spine and restores its mount on rewi
         expect(mesh.position.z).toBeCloseTo(position.z - shift, 8);
         sample(0, body.matrixWorld, 0, 0.4);
         expect(mesh.position.distanceTo(position)).toBeLessThan(1e-9);
+        if (rig === "female" && socket === "LeftStow" && blade === "sword") {
+          at(0.33, 0.15);
+          expect(geometry.drawRange.count).toBe(648);
+          at(0.32, 0.15);
+          expect(geometry.drawRange.count).toBe(Infinity);
+        }
         const falling = at(0.39, 0.15);
         const landed = at(1, 0.21);
         expect(landed.y).toBeCloseTo(world.position.y, 6);
