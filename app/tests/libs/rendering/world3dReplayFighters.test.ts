@@ -6427,6 +6427,8 @@ it.each([
   ["female", "paired-daggers", "rust-ferret", 75],
   ["female", "paired-daggers", "dune-camel", 70],
   ["female", "paired-daggers", "jelly-chakra-beast", 70],
+  ["female", "paired-daggers", "feathered-enforcer", 73],
+  ["female", "paired-daggers", "somen-shoko", 71],
   ["male", "paired-daggers", "titanboa", 71],
   ["male", "paired-daggers", "bristleback-boar", 74],
   ["male", "paired-daggers", "lord-pengu", 74],
@@ -6481,6 +6483,11 @@ it.each([
         lowGrip: { reverseOffhand: true },
         lean: 0.16,
         counter: { closeStep: true },
+      });
+    if (weapon === "paired-daggers" && profile === "feathered-enforcer")
+      expect(cut).toMatchObject({
+        lowGrip: { reverseOffhand: true },
+        counter: { closeStep: true, turn: -48 },
       });
     if (profile === "moonprowler" || profile === "warped-taka")
       expect(cut).toMatchObject({ lowGrip: { reverseOffhand: true } });
