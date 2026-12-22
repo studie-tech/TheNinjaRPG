@@ -7321,6 +7321,17 @@ it.each(["male", "female"] as const)(
       body === "male" ? { turn: 12, lateralMm: -540 } : { turn: -6, lateralMm: 60 },
     );
     expect(check(wolf, mirrored)).toBeUndefined();
+    const emberFox = {
+      ...rockGolem(),
+      avatar:
+        "https://ui0arpl8sm.ufs.sh/f/ai-sprite-20261018-AFCsgwxOdlWwV5cwxEfN8-main-986c91c5976f.webp",
+    };
+    expect(check(emberFox, look.layers)?.lateralMm).toBe(body === "male" ? -90 : -260);
+    expect(check(emberFox, mirrored)).toMatchObject({
+      turn: body === "male" ? 48 : 51,
+      lateralMm: body === "male" ? 290 : 190,
+      approachPower: 4,
+    });
     const hatchling = {
       ...rockGolem(),
       avatar:
