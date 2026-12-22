@@ -6153,6 +6153,8 @@ it("draws for a finishing cut and stows for a free-hand block against a low guar
 });
 
 const lowBladeTargets = {
+  "iron-resonator": "https://ui0arpl8sm.ufs.sh/f/content-uA3WLXrH9hNbHAnNkLD6Q.webp",
+  "ashen-wisp": "https://ui0arpl8sm.ufs.sh/f/fzjKW_Cmyx1Jg4StJYuoe.png",
   "the-silence": "https://ui0arpl8sm.ufs.sh/f/che_pl5-gAh1TVUwE3g7w.webp",
   sayo: "https://ui0arpl8sm.ufs.sh/f/OLKd4WHp6L6sfKryD87dU.webp",
   moonprowler:
@@ -6305,6 +6307,8 @@ it.each([
   ["male", "trident", "rust-ferret", 78],
   ["female", "hachiwara", "the-silence", 71],
   ["male", "hachiwara", "the-silence", 73],
+  ["male", "hachiwara", "iron-resonator", 73],
+  ["male", "hachiwara", "ashen-wisp", 72],
   ["male", "hachiwara", "sayo", 70],
   ["male", "sickle", "dune-camel", 70],
   ["female", "sickle", "dune-camel", 69],
