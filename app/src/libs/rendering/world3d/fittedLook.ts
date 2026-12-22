@@ -422,7 +422,8 @@ const loadFittedLook = async (
     const braceHelmet =
       downward &&
       body === "male" &&
-      (drawn?.profile === "paired-daggers" ||
+      (drawn?.profile === "dagger" ||
+        drawn?.profile === "paired-daggers" ||
         drawn?.profile === "fan" ||
         drawn?.profile === "trident" ||
         drawn?.profile === "club" ||
@@ -839,7 +840,7 @@ const loadFittedLook = async (
             item.mesh.rotateY(0.27);
             item.mesh.translateX(0.022);
           }
-          if (body === "female" && slots.includes("skirt")) {
+          if (body === "female" && !downward && slots.includes("skirt")) {
             // Roll about the handle as the leading knee raises the hem.
             // The hook faces the opposite way to the broad edge of the fan.
             const roll = drawn.profile === "fan" ? -0.7 : 0.45;
@@ -1014,6 +1015,63 @@ const loadFittedLook = async (
               }
             };
           }
+        }
+        const horned = attachments?.some(
+          ({ profile }) => profile === "helmet-horned" || profile === "hood-horned",
+        );
+        const blade = drawn.profile;
+        if (
+          body === "male"
+            ? (blade === "axe" && horned) ||
+              (blade === "dagger" &&
+                (horned || choice?.profile === "hairstyle-8ce97878bc"))
+            : horned && (blade === "sword" || blade === "katana")
+        ) {
+          // Pivot around the handle while the arm passes the head. Finish
+          // the turn before the measured striking arc begins.
+          const rest = item.mesh.quaternion.clone();
+          const hold = item.mesh.position.clone();
+          const palm = (pivot - slide) / combatHeight;
+          item.animate = (phase, motion) => {
+            item.mesh.quaternion.copy(rest);
+            item.mesh.position.copy(hold);
+            const cast =
+              motion === "spellcast"
+                ? MathUtils.smoothstep(phase, 0.16, 0.245) *
+                  (1 - MathUtils.smoothstep(phase, 0.33, 0.415))
+                : 0;
+            const lift =
+              motion === "slash"
+                ? MathUtils.smoothstep(phase, 0.12, 0.19) *
+                  (1 - MathUtils.smoothstep(phase, 0.32, 0.4))
+                : 0;
+            const step =
+              motion === "walk"
+                ? MathUtils.smoothstep(phase, 0.065, 0.185) *
+                  (1 - MathUtils.smoothstep(phase, 0.47, 0.585))
+                : 0;
+            const yaw =
+              blade === "axe"
+                ? -12 * cast - 8 * step
+                : blade === "dagger"
+                  ? 22 * cast
+                  : blade === "katana"
+                    ? 16 * cast
+                    : 0;
+            const tilt =
+              blade === "sword"
+                ? 8 * (cast + lift)
+                : blade === "dagger"
+                  ? -22 * cast
+                  : blade === "katana"
+                    ? 6 * (lift + cast)
+                    : 0;
+            if (!yaw && !tilt) return;
+            item.mesh.translateX(palm);
+            item.mesh.rotateY(MathUtils.degToRad(yaw));
+            item.mesh.rotateZ(MathUtils.degToRad(tilt));
+            item.mesh.translateX(-palm);
+          };
         }
       }
       // Pitch the grip away from the long pleats as the knee rises.
@@ -2182,7 +2240,9 @@ export const createFittedLook = async (
           visible.grip === "trident" ||
           visible.grip === "club" ||
           visible.grip === "flail"
-        : visible.grip === "saber" || visible.grip === "flail")
+        : visible.grip === "sickle" ||
+          visible.grip === "saber" ||
+          visible.grip === "flail")
         ? ranges.skirt
         : undefined;
     const panels = visible.watch ? ranges["duelist-tails"] : undefined;

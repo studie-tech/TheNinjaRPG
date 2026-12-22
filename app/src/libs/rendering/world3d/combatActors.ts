@@ -2384,6 +2384,7 @@ export const createWorldCombatActors = (options: {
                       cut.downward &&
                       direction.y &&
                       (blade === "axe" ||
+                        blade === "dagger" ||
                         blade === "katana" ||
                         blade === "sword" ||
                         blade === "spear") &&
