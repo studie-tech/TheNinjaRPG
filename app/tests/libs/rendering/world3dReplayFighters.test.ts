@@ -33,6 +33,7 @@ import {
   foxTailShorts,
   foxTailSkirt,
 } from "@/libs/rendering/world3d/foxEquipment";
+import { sampleGuardSpacing } from "@/libs/rendering/world3d/guardSpacing";
 import type { SpriteAction, SpriteAppearance } from "@/validators/characterSprites";
 import { makeBattleUser, makeCompleteBattle } from "../../setup/combat";
 
@@ -2915,6 +2916,23 @@ it("keeps a short thrust inside the fringe without crowding a drawn counter", ()
   expect(outsideCut(attacker, { ...lower, body: "male" })).toBeUndefined();
 });
 
+it("follows a dipping unarmed guard with the taller fighter's knife", () => {
+  const { wield, guard } = bladeDuel();
+  const knife = { ...wield("dagger").spriteAppearance!, body: "male" as const };
+  const lower = guard.spriteAppearance!;
+  const cut = outsideCut(knife, lower);
+  if (!cut || typeof cut.distance === "number") throw new Error("Missing guard cycle");
+  expect(cut.seconds).toBe(82 / 120);
+  expect(sampleGuardSpacing(cut.distance, 0)).toBeCloseTo(1.191, 3);
+  expect(sampleGuardSpacing(cut.distance, 0.42)).toBeCloseTo(1.149, 3);
+  const fringe: SpriteAppearance = {
+    ...lower,
+    layers: [...lower.layers, { slot: "hair", profile: "hair-short", color: "black" }],
+  };
+  expect(outsideCut(knife, fringe)).toEqual(cut);
+  expect(outsideCut(knife, wield("dagger").spriteAppearance!)?.distance).toBe(1.12);
+});
+
 it("meets the lower guard below the fringe with or without a weapon", () => {
   const { wield, guard } = bladeDuel();
   const bare = guard.spriteAppearance!;
@@ -2946,9 +2964,6 @@ it("meets the lower guard below the fringe with or without a weapon", () => {
       layers: [...bare.layers, { slot: "hair", profile: "hair-short", color: "black" }],
     };
     expect(outsideCut(attacker, free)).toEqual(expected);
-    expect(
-      outsideCut({ ...wield("dagger").spriteAppearance!, body: "male" }, free),
-    ).toBeUndefined();
   }
   expect(outsideCut(wield("sword").spriteAppearance!, bare)).toBeUndefined();
 });
