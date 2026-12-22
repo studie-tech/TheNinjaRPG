@@ -22,9 +22,8 @@ let index: Promise<CharacterModelIndex> | undefined;
 export const readCharacterModelIndex = () => {
   if (!index) {
     const pending = readCharacterMediaJson(
-      indexReference.url,
-      new AbortController().signal,
       indexReference,
+      new AbortController().signal,
     ).then((raw) => characterModelIndexValidator.parse(raw));
     index = pending;
     void pending.catch(() => {
@@ -40,11 +39,7 @@ const profiles = createLeaseCache({
       id: string;
       reference: CharacterManifestReference;
     };
-    const raw = await readCharacterMediaJson(
-      reference.url,
-      new AbortController().signal,
-      reference,
-    );
+    const raw = await readCharacterMediaJson(reference, new AbortController().signal);
     return decodeCharacterModelProfile(id, reference, raw);
   },
   unload: async () => {},

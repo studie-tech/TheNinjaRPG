@@ -13,8 +13,17 @@ import {
   unpackCharacterCatalog,
 } from "@/libs/characterSprites/transport";
 import { serveBundledMedia } from "@/utils/image";
-import { characterConfigValidator } from "@/validators/characterAsset";
+import {
+  CHARACTER_CONFIG_MAX_BYTES,
+  characterConfigValidator,
+} from "@/validators/characterAsset";
+import { packCharacterMedia } from "../../setup/characterMedia";
 import { deferred } from "../../setup/deferred";
+
+const { packed, reference } = packCharacterMedia(
+  "https://uploadthing.b-cdn.net/f/manifest-fixture.bin",
+  { ready: true },
+);
 
 const narrow = Buffer.from(
   "434852330200000002000000040000005a0000000200789c6364686868e0572c166111966264626601001b5e0274",
@@ -57,6 +66,37 @@ it("keeps detailed painted RGB palettes lossless", async () => {
   expect(() => shadeCharacterMedia(decoded, material)).toThrow("original palette");
 });
 
+it("rejects oversized character references before downloading", async () => {
+  const fetch = vi.spyOn(globalThis, "fetch").mockResolvedValue(new Response(packed));
+  try {
+    await expect(
+      readCharacterMediaJson(
+        { ...reference, bytes: CHARACTER_CONFIG_MAX_BYTES + 1 },
+        new AbortController().signal,
+      ),
+    ).rejects.toThrow("too large");
+    expect(fetch).not.toHaveBeenCalled();
+  } finally {
+    fetch.mockRestore();
+  }
+});
+
+it("recovers a dropped connection once for all manifest readers", async () => {
+  const fetch = vi
+    .spyOn(globalThis, "fetch")
+    .mockRejectedValueOnce(new TypeError("Failed to fetch"))
+    .mockResolvedValue(new Response(packed));
+  try {
+    const read = () => readCharacterMediaJson(reference, new AbortController().signal);
+    const [first, second] = await Promise.all([read(), read()]);
+    expect(first).toEqual({ ready: true });
+    expect(second).toBe(first);
+    expect(fetch).toHaveBeenCalledTimes(2);
+  } finally {
+    fetch.mockRestore();
+  }
+});
+
 it("loads shared manifests without static AbortSignal helpers", async () => {
   const timeout = vi
     .spyOn(AbortSignal, "timeout")
@@ -69,13 +109,10 @@ it("loads shared manifests without static AbortSignal helpers", async () => {
   Object.defineProperty(AbortSignal, "any", { configurable: true, value: undefined });
   const fetch = vi
     .spyOn(globalThis, "fetch")
-    .mockImplementation(async () => Response.json({ ready: true }));
+    .mockImplementation(async () => new Response(packed));
   try {
     expect(
-      await readCharacterMediaJson(
-        `https://uploadthing.b-cdn.net/f/compatible-${crypto.randomUUID()}.json`,
-        new AbortController().signal,
-      ),
+      await readCharacterMediaJson(reference, new AbortController().signal),
     ).toEqual({ ready: true });
     expect(fetch).toHaveBeenCalledTimes(1);
   } finally {
@@ -87,18 +124,17 @@ it("loads shared manifests without static AbortSignal helpers", async () => {
 
 it("uses bundled manifests in standalone mini-games while validating the original CDN key", async () => {
   const original = globalThis.fetch;
-  const url = `https://uploadthing.b-cdn.net/f/portal-${crypto.randomUUID()}.json`;
   const requests: string[] = [];
-  serveBundledMedia(new Map([[url, "assets/character.json"]]));
+  serveBundledMedia(new Map([[reference.url, "assets/character.bin"]]));
   globalThis.fetch = (async (input) => {
     requests.push(String(input));
-    return Response.json({ ready: true });
+    return new Response(packed);
   }) as typeof fetch;
   try {
-    expect(await readCharacterMediaJson(url, new AbortController().signal)).toEqual({
-      ready: true,
-    });
-    expect(requests).toEqual(["assets/character.json"]);
+    expect(
+      await readCharacterMediaJson(reference, new AbortController().signal),
+    ).toEqual({ ready: true });
+    expect(requests).toEqual(["assets/character.bin"]);
   } finally {
     serveBundledMedia(null);
     globalThis.fetch = original;
@@ -203,14 +239,13 @@ it("shares manifest downloads without cancelling the remaining reader", async ()
   const fetch = vi
     .spyOn(globalThis, "fetch")
     .mockImplementation(() => response.promise);
-  const url = `https://uploadthing.b-cdn.net/f/test-${crypto.randomUUID()}.json`;
   const controller = new AbortController();
   try {
-    const cancelled = readCharacterMediaJson(url, controller.signal);
-    const retained = readCharacterMediaJson(url, new AbortController().signal);
+    const cancelled = readCharacterMediaJson(reference, controller.signal);
+    const retained = readCharacterMediaJson(reference, new AbortController().signal);
     controller.abort();
     await expect(cancelled).rejects.toBeInstanceOf(DOMException);
-    response.resolve(Response.json({ ready: true }));
+    response.resolve(new Response(packed));
     expect(await retained).toEqual({ ready: true });
     expect(fetch).toHaveBeenCalledTimes(1);
   } finally {

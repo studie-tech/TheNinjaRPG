@@ -35,25 +35,23 @@ export const readCharacterManifest = (
   const key = `${id}:${reference.url}:${reference.sha256}:${reference.bytes}:${reference.category}`;
   const previous = loaded.get(key);
   if (previous) return previous.value;
-  const value = readCharacterMediaJson(
-    reference.url,
-    new AbortController().signal,
-    reference,
-  ).then((raw) => {
-    const result = decodeCharacterManifest(id, reference, raw);
-    const entry = loaded.get(key);
-    // A replaced request must not charge the new owner's retained bytes.
-    if (entry?.value === value) {
-      entry.bytes = new TextEncoder().encode(JSON.stringify(raw)).length;
-      heldBytes += entry.bytes;
-      while (heldBytes > MAX_BYTES || loaded.size > 128) {
-        const oldest = loaded.keys().next().value!;
-        heldBytes -= loaded.get(oldest)!.bytes;
-        loaded.delete(oldest);
+  const value = readCharacterMediaJson(reference, new AbortController().signal).then(
+    (raw) => {
+      const result = decodeCharacterManifest(id, reference, raw);
+      const entry = loaded.get(key);
+      // A replaced request must not charge the new owner's retained bytes.
+      if (entry?.value === value) {
+        entry.bytes = new TextEncoder().encode(JSON.stringify(raw)).length;
+        heldBytes += entry.bytes;
+        while (heldBytes > MAX_BYTES || loaded.size > 128) {
+          const oldest = loaded.keys().next().value!;
+          heldBytes -= loaded.get(oldest)!.bytes;
+          loaded.delete(oldest);
+        }
       }
-    }
-    return result;
-  });
+      return result;
+    },
+  );
   loaded.set(key, { value, bytes: 0 });
   void value.catch(() => {
     if (loaded.get(key)?.value === value) loaded.delete(key);
