@@ -6772,6 +6772,43 @@ it.each(["fan", "spear"] as const)(
   },
 );
 
+it.each([
+  ["club", -60],
+  ["flail", -60],
+  ["saber", 20],
+  ["trident", -40],
+] as const)(
+  "returns around the lowered %s grip in live and replay combat",
+  (weapon, lateralMm) => {
+    const target = {
+      ...rockGolem(),
+      avatar:
+        "https://ui0arpl8sm.ufs.sh/f/ai-sprite-20261019-v3-VvStGchROaGF7RBpdhIKP-main-65f52c97494c.webp",
+    };
+    const strike = bladeDuel().wield(weapon);
+    const attack = {
+      ...strike,
+      spriteAppearance: { ...strike.spriteAppearance!, body: "male" as const },
+    };
+    const ready = { ...attack, spriteAction: undefined };
+    const opening = frame(ready, target);
+    const reply = frame(ready, {
+      ...target,
+      spriteAction: { ...cue("punch"), longitude: 0 },
+    });
+    const plan = liveCreatureBladePlan(ready, opening.usersState);
+    const replay = replayFighterActions([opening, frame(attack, target), reply]).get(
+      ready.userId,
+    );
+    expect(replay?.bladeTargets).toEqual(plan?.bladeTargets);
+    const cut = plan?.bladeTargets?.get(target.userId);
+    if (typeof cut !== "object") throw new Error("Missing measured cut");
+    expect(
+      fittedCreatureCounter(target, "male", cut, attack.spriteAppearance)?.lateralMm,
+    ).toBe(lateralMm);
+  },
+);
+
 it("keeps a creature's return clear of the second knife in live combat and replay", () => {
   const reindeer = {
     ...rockGolem(),
