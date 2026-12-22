@@ -7258,6 +7258,27 @@ it.each(["male", "female"] as const)(
   },
 );
 
+it("keeps the secondary weapon and headgear ahead of facial clearance", () => {
+  const target = { ...rockGolem(), avatar: lowBladeTargets["feathered-enforcer"] };
+  const carriedCounter = {
+    bow: { mm: [1400] },
+    horns: { mm: [1380] },
+    "beard-long": { mm: [1360] },
+    "hair-long": { mm: [1340] },
+  };
+  const cut = { mm: [1200], carriedCounter };
+  const check = (...layers: SpriteAppearance["layers"]) =>
+    fittedCreatureCounter(target, "male", cut, { ...appearance, layers });
+  const hair = { slot: "hair", profile: "hair-long", color: "black" } as const;
+  const beard = { slot: "beard", profile: "beard-long", color: "black" } as const;
+  const helmet = { slot: "HEAD", profile: "helmet-horned", color: "black" } as const;
+  const bow = { slot: "HAND_2", profile: "bow", color: "black" } as const;
+  expect(check(hair)).toEqual(carriedCounter["hair-long"]);
+  expect(check(beard)).toEqual(carriedCounter["beard-long"]);
+  expect(check(beard, helmet)).toEqual(carriedCounter.horns);
+  expect(check(hair, helmet, bow)).toEqual(carriedCounter.bow);
+});
+
 it.each([
   ["fan", "ashen-wisp", "HAND_2", "sword", 74],
   ["fan", "the-silence", "HAND_2", "spear", 77],
