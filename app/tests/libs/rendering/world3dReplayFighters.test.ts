@@ -6585,7 +6585,14 @@ it("clears horned headgear on downward cuts unless the counter meets it", () => 
     ...rockGolem(),
     avatar: "https://ui0arpl8sm.ufs.sh/f/rOMXD5Vz5M6u7wWalTdDT.png",
   };
-  expect(check("male", nyxara, "helmet-horned", "paired-daggers")).toBeUndefined();
+  expect(
+    check("male", nyxara, "helmet-horned", "paired-daggers")?.bladeTargets?.get(
+      nyxara.userId,
+    ),
+  ).toMatchObject({
+    downward: true,
+    carriedCounter: { "helmet-horned": { lateralMm: -820 } },
+  });
   expect(check("male", hound)?.downward).toBe(true);
   expect(check("female", hound)?.downward).toBe(true);
   expect(check("male", hound, "hood-horned")?.downward).toBe(true);
@@ -7562,7 +7569,9 @@ it.each(["male", "female"] as const)(
     expect(check(wolf, look.layers)).toMatchObject(
       body === "male" ? { turn: 12, lateralMm: -540 } : { turn: -6, lateralMm: 60 },
     );
-    expect(check(wolf, mirrored)).toBeUndefined();
+    if (body === "male")
+      expect(check(wolf, mirrored)).toMatchObject({ lean: -0.09, toeReach: 0.612 });
+    else expect(check(wolf, mirrored)).toBeUndefined();
     const emberFox = {
       ...rockGolem(),
       avatar:
