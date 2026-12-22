@@ -387,7 +387,10 @@ const loadFittedLook = async (
       draw &&
       !!attachments?.some(
         ({ profile }) =>
-          profile === "shield" || profile === "sword" || profile === "katana",
+          profile === "shield" ||
+          profile === "sword" ||
+          profile === "katana" ||
+          (profile === "weapon-f08fab6aa1" && slots.includes("armarmour")),
       );
     const hasThrowClip = animations.some((clip) => clip.name === "StarThrow");
     const throwMounts = throwingGuard || hasThrowClip;
@@ -1116,8 +1119,10 @@ const loadFittedLook = async (
         } satisfies WalkMount;
       }
       // Seat the guards above the wrist so their rims clear the bow and string.
-      if (maleDraw && socketItem.profile === "weapon-f08fab6aa1")
-        item.mesh.position.add(new Vector3(-0.004, 0.024, -0.005));
+      if (maleDraw && socketItem.profile === "weapon-f08fab6aa1") {
+        const bracer = detail === "distant" && slots.includes("armarmour");
+        item.mesh.position.add(new Vector3(bracer ? -0.003 : -0.004, 0.024, -0.005));
+      }
       if (
         femaleDraw &&
         (socketItem.profile === "weapon-f08fab6aa1" || socketItem.profile === "shield")

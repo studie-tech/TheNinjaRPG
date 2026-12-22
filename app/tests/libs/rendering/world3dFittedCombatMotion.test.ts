@@ -1962,6 +1962,26 @@ it("reserves both hands for a matched draw and keeps the quiver clear", () => {
   const hood = { ...helm, profile: "hood-horned" };
   const guard = { ...secondary, profile: "armarmour" };
   const shield = { ...mirror, slot: "ITEM_2", profile: "shield" };
+  const bracer = { ...primary, profile: "armarmour" };
+  const mask = { ...helm, profile: "mask" };
+  const mirrored = dress(bracer, secondary, mirror, mask);
+  const cropped = mirrored.layers.map((l) =>
+    l.slot === "hair" ? { ...l, profile: "hair-short" } : l,
+  );
+  expect(canShootBow(mirrored)).toBe(false);
+  expect(canShootBow({ ...mirrored, layers: cropped })).toBe(true);
+  expect(canShootBow({ ...mirrored, body: "male" })).toBe(true);
+  const crowned = {
+    ...wearer,
+    body: "male" as const,
+    layers: [
+      ...cropped.filter((l) => l.slot !== "HAND_1" && l !== mirror),
+      shield,
+      crown,
+    ],
+  };
+  expect(canShootBow(crowned)).toBe(true);
+  expect(canShootBow({ ...crowned, layers: [...crowned.layers, bracer] })).toBe(false);
   expect(canShootBow(dress(primary, mirror, sword, band))).toBe(true);
   expect(canShootBow(dress(primary, mirror, guard, shield, band))).toBe(true);
   expect(canShootBow(dress(primary, mirror, katana, helm))).toBe(true);

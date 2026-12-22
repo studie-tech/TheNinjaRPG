@@ -1984,6 +1984,16 @@ const archeryLayers = new Set([
 
 const maleArcheryLayers = new Set([...archeryLayers, "head-hard", "beard-stubble"]);
 
+const offHandBowLayers = new Set([
+  ...maleArcheryLayers,
+  "head-elderly",
+  "hairstyle-d76aa40f87",
+  "beard-long",
+  "scarf",
+]);
+
+const shieldBowLayers = new Set([...offHandBowLayers, "shield", "crown", "gem"]);
+
 const shortHairBowLayers = new Set([...archeryLayers, "weapon-f08fab6aa1", "crown"]);
 
 const longHairBowLayers = new Set([
@@ -2023,13 +2033,21 @@ export const canShootBow = (appearance: SpriteAppearance) => {
   const primary = layers.some(
     ({ slot, profile }) => slot === "HAND_1" && profile === "bow",
   );
-  const shortHair = layers.some(({ profile }) => profile === "hair-short");
-  const longHair =
-    !male && primary && layers.some(({ profile }) => profile === "hair-long");
+  const has = (name: string) => layers.some(({ profile }) => profile === name);
+  const shortHair = has("hair-short");
+  const longHair = !male && primary && has("hair-long");
+  // A strapped mirror can share the off-hand bow with a fitted bracer.
+  // The broad shield needs a short cut and the opposite wrist free.
+  const braced =
+    !primary && has("armarmour") && (has("mask") || (male && has("headband")));
+  const shield =
+    !primary && male && shortHair && has("shield") && has("crown") && !has("armarmour");
   const allowed = male
     ? primary
       ? mainBowLayers
-      : maleArcheryLayers
+      : shield
+        ? shieldBowLayers
+        : offHandBowLayers
     : primary && shortHair
       ? shortHairBowLayers
       : longHair
@@ -2049,6 +2067,11 @@ export const canShootBow = (appearance: SpriteAppearance) => {
         bow = slot;
       } else if (slot === "HAND_2" && spare === undefined) spare = profile;
       else return false;
+    } else if (!primary && profile === "weapon-f08fab6aa1") {
+      const bareWrist = male && !has("armarmour") && has("hair-long") && !has("shield");
+      if (!bareWrist && !(braced && (male || shortHair))) return false;
+    } else if (!primary && profile === "beard-full") {
+      if (!male || !braced || !shortHair || !has("weapon-f08fab6aa1")) return false;
     } else if (male && primary && slot === "KEYSTONE" && profile === "crown") {
       crown = true;
     } else if (!allowed.has(profile)) return false;
@@ -2064,7 +2087,6 @@ export const canShootBow = (appearance: SpriteAppearance) => {
       ({ profile }) => !archeryLayers.has(profile) && longHairBowLayers.has(profile),
     )
   ) {
-    const has = (name: string) => layers.some(({ profile }) => profile === name);
     const mirror = has("weapon-f08fab6aa1");
     if (has("shield"))
       return mirror && !spare && !kunai && has("armarmour") && has("headband");
