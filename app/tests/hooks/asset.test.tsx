@@ -38,7 +38,7 @@ const invalidate = vi.fn(async () => undefined);
 
 beforeEach(() => {
   vi.spyOn(characterHooks, "useCharacterCatalogInvalidation").mockReturnValue(
-    async () => [undefined, undefined, undefined],
+    async () => undefined,
   );
   save.mockReset();
   save.mockResolvedValue({ success: true, message: "Saved" });

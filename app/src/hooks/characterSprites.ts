@@ -1,5 +1,7 @@
+import { type QueryFilters, useQueryClient } from "@tanstack/react-query";
+import { getQueryKey } from "@trpc/react-query";
 import { useCallback, useMemo } from "react";
-import { api } from "@/app/_trpc/client";
+import { api, type RouterInputs } from "@/app/_trpc/client";
 import {
   characterFeatureOptions,
   characterFeatureProfiles,
@@ -23,34 +25,30 @@ export const useCharacterFeatureOptions = () => {
 
 const CHARACTER_SCENE_CATALOG_STALE_MS = 5 * 60 * 1000;
 
-/** Saved artwork refreshes both editor discovery and compiled scene snapshots. */
+/** Refresh the scene directory and library selections containing a saved design. */
 export const useCharacterCatalogInvalidation = () => {
-  const utils = api.useUtils();
+  const client = useQueryClient();
   return useCallback(
-    (profiles?: readonly string[]) => {
+    async (profiles?: readonly string[]) => {
       const selected = profiles ? new Set(profiles) : undefined;
-      const filters = selected
-        ? {
-            predicate: (query: { queryKey: readonly unknown[] }) => {
-              const envelope = query.queryKey[1];
-              const input =
-                envelope && typeof envelope === "object" && "input" in envelope
-                  ? envelope.input
-                  : undefined;
-              const ids =
-                input && typeof input === "object" && "profiles" in input
-                  ? input.profiles
-                  : undefined;
-              return !Array.isArray(ids) || ids.some((id) => selected.has(id));
-            },
-          }
-        : undefined;
-      return Promise.all([
-        utils.gameAsset.getCharacterLibrary.invalidate(),
-        utils.gameAsset.getCharacterCatalog.invalidate(undefined, filters),
-        utils.gameAsset.getCharacterSceneCatalog.invalidate(undefined, filters),
-      ]);
+      const filters: QueryFilters = {
+        queryKey: getQueryKey(api.gameAsset.getCharacterLibrary),
+        predicate: ({ queryKey }) => {
+          const key = queryKey[1] as
+            | { input?: RouterInputs["gameAsset"]["getCharacterLibrary"] }
+            | undefined;
+          const ids = key?.input?.profiles;
+          return !selected || !ids || ids.some((id) => selected.has(id));
+        },
+      };
+      // An initial read clears invalidation when it settles. Let scene callers
+      // finish that read before marking the shared directory stale.
+      const pending = client
+        .getQueryCache()
+        .findAll({ ...filters, fetchStatus: "fetching" });
+      await Promise.allSettled(pending.map((query) => query.promise));
+      await client.invalidateQueries(filters);
     },
-    [utils],
+    [client],
   );
 };

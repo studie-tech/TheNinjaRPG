@@ -1,11 +1,15 @@
 import { afterEach, describe, expect, it, vi } from "bun:test";
+import { QueryClient } from "@tanstack/react-query";
 import { cleanup, renderHook } from "@testing-library/react";
+import { getQueryKey } from "@trpc/react-query";
 import * as client from "@/app/_trpc/client";
 import {
   useCharacterCatalogInvalidation,
   useCharacterFeatureOptions,
 } from "@/hooks/characterSprites";
 import { characterFeatureProfiles } from "@/libs/characterSprites/features";
+import { deferred } from "../setup/deferred";
+import { fakeTrpcClient, TrpcTestProviders, testApi } from "../setup/trpc";
 
 afterEach(() => {
   cleanup();
@@ -37,44 +41,81 @@ it("discovers only natural design IDs and keeps unpublished or hidden styles out
   });
 });
 
-const fixture = () => {
-  const discoveryInvalidation = vi.fn(async (..._args: unknown[]) => {}),
-    sceneInvalidation = vi.fn(async () => {});
-  const libraryInvalidation = vi.fn(async () => {});
+type Library = client.RouterOutputs["gameAsset"]["getCharacterLibrary"];
+
+const fixture = (read: () => Promise<Library> = async () => []) => {
+  const cache = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  const trpc = fakeTrpcClient(read);
   Object.assign(vi.spyOn(client, "api" as never), {
-    useUtils: () => ({
-      gameAsset: {
-        getCharacterLibrary: { invalidate: libraryInvalidation },
-        getCharacterCatalog: { invalidate: discoveryInvalidation },
-        getCharacterSceneCatalog: { invalidate: sceneInvalidation },
-      },
-    }),
+    gameAsset: testApi.gameAsset,
+    useUtils: testApi.useUtils,
   });
-  return { libraryInvalidation, discoveryInvalidation, sceneInvalidation };
+  const { result } = renderHook(
+    () => ({
+      invalidate: useCharacterCatalogInvalidation(),
+      library: testApi.useUtils().gameAsset.getCharacterLibrary,
+    }),
+    {
+      wrapper: ({ children }) => (
+        <TrpcTestProviders client={trpc} queryClient={cache}>
+          {children}
+        </TrpcTestProviders>
+      ),
+    },
+  );
+  return { cache, ...result.current };
 };
+
 describe("character catalog invalidation", () => {
-  it("invalidates saved designs and discovery", async () => {
-    const request = fixture();
-    const { result } = renderHook(() => useCharacterCatalogInvalidation());
-    await result.current();
-    expect(request.discoveryInvalidation).toHaveBeenCalledTimes(1);
-    expect(request.sceneInvalidation).toHaveBeenCalledTimes(1);
-    expect(request.libraryInvalidation).toHaveBeenCalledTimes(1);
+  it("refreshes the directory and matching selections, or every selection for a library change", async () => {
+    const { cache, invalidate } = fixture();
+    const library = testApi.gameAsset.getCharacterLibrary;
+    const directory = getQueryKey(library, undefined, "query");
+    const matching = getQueryKey(library, { profiles: ["shirt", "katana"] }, "query");
+    const unrelated = getQueryKey(library, { profiles: ["shirt"] }, "query");
+    const catalog = getQueryKey(
+      testApi.gameAsset.getCharacterCatalog,
+      { profiles: ["katana"] },
+      "query",
+    );
+    const scene = getQueryKey(
+      testApi.gameAsset.getCharacterSceneCatalog,
+      undefined,
+      "query",
+    );
+    for (const key of [directory, matching, unrelated, catalog, scene]) {
+      cache.setQueryData(key, []);
+    }
+    await invalidate(["katana"]);
+    expect(cache.getQueryState(directory)?.isInvalidated).toBe(true);
+    expect(cache.getQueryState(matching)?.isInvalidated).toBe(true);
+    expect(cache.getQueryState(unrelated)?.isInvalidated).toBe(false);
+    await invalidate();
+    expect(cache.getQueryState(unrelated)?.isInvalidated).toBe(true);
+    expect(cache.getQueryState(catalog)?.isInvalidated).toBe(false);
+    expect(cache.getQueryState(scene)?.isInvalidated).toBe(false);
   });
 
-  it("refreshes saved designs without invalidating unrelated library pages", async () => {
-    const request = fixture();
-    const { result } = renderHook(() => useCharacterCatalogInvalidation());
-    await result.current(["katana"]);
-    const filters = request.discoveryInvalidation.mock.calls[0]?.[1] as unknown as {
-      predicate: (query: { queryKey: readonly unknown[] }) => boolean;
+  it("lets a pending scene read finish without caching its pre-save directory as fresh", async () => {
+    const design = {
+      id: "katana",
+      name: "Katana",
+      hidden: false,
+      characterManifest: null,
     };
-    expect(
-      filters.predicate({ queryKey: [[], { input: { profiles: ["katana"] } }] }),
-    ).toBe(true);
-    expect(
-      filters.predicate({ queryKey: [[], { input: { profiles: ["shirt"] } }] }),
-    ).toBe(false);
-    expect(filters.predicate({ queryKey: [[]] })).toBe(true);
+    const savedDesign = { ...design, hidden: true };
+    const held = deferred<Library>();
+    const read = vi
+      .fn(async (): Promise<Library> => [savedDesign])
+      .mockImplementationOnce(() => held.promise);
+    const { invalidate, library } = fixture(read);
+    const fetch = () => library.fetch(undefined, { staleTime: 300_000 });
+    const first = fetch();
+    const saved = invalidate(["katana"]);
+    held.resolve([design]);
+    expect(await first).toEqual([design]);
+    await saved;
+    expect(await fetch()).toEqual([savedDesign]);
+    expect(read).toHaveBeenCalledTimes(2);
   });
 });

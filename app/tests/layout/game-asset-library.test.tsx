@@ -24,6 +24,7 @@ import * as Link from "@/layout/Link";
 import * as Modal from "@/layout/Modal";
 import { packCharacterDesigns } from "@/libs/characterSprites/transport";
 import * as toast from "@/libs/toast";
+import { testApi } from "../setup/trpc";
 import { mockUserContextValue } from "../setup/userContext";
 
 type Page = { data: GameAsset[]; nextCursor: number | null };
@@ -125,19 +126,16 @@ beforeEach(() => {
   // Keep the real query and mutation lifecycle; isolate only transport and unrelated UI.
   Object.assign(vi.spyOn(client, "api" as never), {
     useUtils: () => ({
-      client: { gameAsset: { getCharacterSceneCatalog: { query: noOp } } },
       gameAsset: {
         getAll: { invalidate: () => cache.invalidateQueries({ queryKey: ["assets"] }) },
         getAllFolders: { invalidate: noOp },
-        getCharacterLibrary: { invalidate: async () => {} },
-        getCharacterCatalog: { invalidate: noOp },
-        getCharacterSceneCatalog: { cancel: noOp, invalidate: noOp, setData: noOp },
         getAllNames: { invalidate: noOp },
         getNameTags: { invalidate: noOp },
       },
       misc: { getAllGameAssetNames: { invalidate: noOp } },
     }),
     gameAsset: {
+      getCharacterLibrary: testApi.gameAsset.getCharacterLibrary,
       getAll: {
         useInfiniteQuery: (
           _input: unknown,
