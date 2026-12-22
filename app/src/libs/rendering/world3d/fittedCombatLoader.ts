@@ -1879,15 +1879,27 @@ const maleArcheryLayers = new Set([...archeryLayers, "head-hard", "beard-stubble
 export const canShootBow = (appearance: SpriteAppearance) => {
   if (!hasCombatBase(appearance)) return false;
   const allowed = appearance.body === "male" ? maleArcheryLayers : archeryLayers;
-  let bow = false;
+  let bow: "HAND_1" | "HAND_2" | undefined;
+  let spare = false;
+  let kunai = false;
   for (const { slot, profile, mirror } of appearance.layers) {
     if (slot === "HAND_1" || slot === "HAND_2") {
       if (profile === "armarmour") continue;
-      if (profile !== "bow" || bow || !!mirror !== (slot === "HAND_2")) return false;
-      bow = true;
+      if (!!mirror !== (slot === "HAND_2")) return false;
+      if (profile === "bow" && !bow) bow = slot;
+      else if (
+        slot === "HAND_2" &&
+        !spare &&
+        (profile === "dagger" ||
+          (appearance.body === "male" && (profile === "sword" || profile === "axe")))
+      )
+        spare = true;
+      else return false;
     } else if (!allowed.has(profile)) return false;
+    else if (profile === "weapon-c8b41947d7") kunai = true;
   }
-  return bow;
+  // The belt knife reverses the straps, placing the spare in the draw path.
+  return spare ? bow === "HAND_1" && !kunai : !!bow;
 };
 
 /** Keep a complete outfit on a single skeleton for the entire action set. */
