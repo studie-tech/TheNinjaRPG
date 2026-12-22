@@ -52,6 +52,7 @@ const zonedModel = (
   skin?: {
     primary?: number[];
     additional?: number[];
+    omitAdditionalJoints?: boolean;
     rigid?: boolean;
     hands?: boolean;
   },
@@ -91,6 +92,8 @@ const zonedModel = (
     offset += array.byteLength;
     return view;
   });
+  const attributes = Object.fromEntries(arrays.map(([name], i) => [name, i]));
+  if (skin?.omitAdditionalJoints) delete attributes.JOINTS_1;
   return glb(
     {
       ...document(),
@@ -111,36 +114,48 @@ const zonedModel = (
         type,
         count: a.length / (type === "VEC4" ? 4 : type === "VEC3" ? 3 : 1),
       })),
-      meshes: [
-        {
-          primitives: [
-            { attributes: Object.fromEntries(arrays.map(([name], i) => [name, i])) },
-          ],
-        },
-      ],
+      meshes: [{ primitives: [{ attributes }] }],
     },
     binary,
   );
 };
 
+/** Serve fresh copies of each fixture's compressed GLBs and record reads by URL. */
+const modelResources = () => {
+  const payloads = new Map<string, Uint8Array>();
+  const resource = (id: string, raw: Uint8Array) => {
+    const bytes = gzipSync(raw),
+      ref = {
+        url: `https://uploadthing.b-cdn.net/f/${id}`,
+        sha256: createHash("sha256").update(bytes).digest("hex"),
+        bytes: bytes.length,
+        decodedBytes: raw.length,
+      };
+    payloads.set(ref.url, bytes);
+    return ref;
+  };
+  const read = vi.spyOn(globalThis, "fetch").mockImplementation(async (url) => {
+    const bytes = payloads.get(String(url));
+    if (!bytes) throw new Error("Unexpected model resource");
+    return new Response(new Uint8Array(bytes));
+  });
+  return { resource, read };
+};
+
+/** Validate one geometry shared by both body variants. */
+const validateGeometry = (id: string, raw: Uint8Array) => {
+  const { resource } = modelResources(),
+    model = nativeCharacterModel(),
+    reference = resource(id, raw);
+  for (const body of ["male", "female"] as const)
+    model.variants[body].main[0]!.media = reference;
+  return validateCharacterModelResources(model, null);
+};
+
 const validateZonedModel = (
   zones: number[],
   emitters?: Parameters<typeof zonedModel>[3],
-) => {
-  const raw = zonedModel(zones, "root", 0, emitters),
-    bytes = gzipSync(raw),
-    model = nativeCharacterModel(),
-    reference = {
-      url: "https://uploadthing.b-cdn.net/f/native-dye-region-test",
-      sha256: createHash("sha256").update(bytes).digest("hex"),
-      bytes: bytes.length,
-      decodedBytes: raw.byteLength,
-    };
-  for (const body of ["male", "female"] as const)
-    model.variants[body].main[0]!.media = reference;
-  vi.spyOn(globalThis, "fetch").mockResolvedValue(new Response(bytes));
-  return validateCharacterModelResources(model, null);
-};
+) => validateGeometry("native-dye-region-test", zonedModel(zones, "root", 0, emitters));
 
 /** Real embedded tracks exercise importer, source guards and tier compatibility before publication. */
 const bakedClothResources = (
@@ -154,7 +169,7 @@ const bakedClothResources = (
   } = {},
 ) => {
   const model = nativeCharacterModel(),
-    payloads = new Map<string, Uint8Array>();
+    { resource } = modelResources();
   const make = (body: "male" | "female", reduced = false) => {
     const raw = zonedModel([1, 1, 1], "cloth_skirt");
     const length = new DataView(raw.buffer).getUint32(12, true);
@@ -235,54 +250,34 @@ const bakedClothResources = (
       });
     }
     data.buffers[0].byteLength = binary.byteLength;
-    const decoded = glb(data, binary),
-      bytes = gzipSync(decoded);
-    const url = `https://uploadthing.b-cdn.net/f/cloth-${body}-${reduced ? "medium" : "full"}`;
-    payloads.set(url, bytes);
-    return {
-      url,
-      sha256: createHash("sha256").update(bytes).digest("hex"),
-      bytes: bytes.length,
-      decodedBytes: decoded.length,
-    };
+    return resource(`cloth-${body}-${reduced ? "medium" : "full"}`, glb(data, binary));
   };
   for (const body of ["male", "female"] as const) {
     const variant = model.variants[body].main[0]!;
     variant.media = make(body);
     variant.detail = { medium: make(body, true) };
     if (options.linkedCloth) {
-      const decoded = zonedModel([1, 1, 1], "root", 0, undefined, { rigid: true }),
-        bytes = gzipSync(decoded),
-        url = `https://uploadthing.b-cdn.net/f/pole-${body}`,
-        piece = {
-          media: {
-            url,
-            sha256: createHash("sha256").update(bytes).digest("hex"),
-            bytes: bytes.length,
-            decodedBytes: decoded.length,
+      const piece = {
+        media: resource(
+          `pole-${body}`,
+          zonedModel([1, 1, 1], "root", 0, undefined, { rigid: true }),
+        ),
+        parts: [{ node: "Outfit", skinned: false }],
+        attachments: [
+          {
+            node: "Outfit",
+            bone: options.linkedCloth === "wrong-joint" ? "hand_r" : "root",
+            clothRoots: [
+              options.linkedCloth === "missing" ? "cloth_absent" : "cloth_skirt",
+            ],
           },
-          parts: [{ node: "Outfit", skinned: false }],
-          attachments: [
-            {
-              node: "Outfit",
-              bone: options.linkedCloth === "wrong-joint" ? "hand_r" : "root",
-              clothRoots: [
-                options.linkedCloth === "missing" ? "cloth_absent" : "cloth_skirt",
-              ],
-            },
-          ],
-        };
-      payloads.set(url, bytes);
+        ],
+      };
       model.variants[body].main.unshift(piece);
       if (options.linkedCloth === "duplicate")
         model.variants[body].main.unshift(structuredClone(piece));
     }
   }
-  vi.spyOn(globalThis, "fetch").mockImplementation(async (input) => {
-    const bytes = payloads.get(String(input));
-    if (!bytes) throw new Error("Unexpected model resource");
-    return new Response(new Uint8Array(bytes).buffer);
-  });
   return model;
 };
 
@@ -348,20 +343,9 @@ const customBodyResources = (motion?: {
   normalized?: boolean;
 }) => {
   const model = nativeCharacterModel("custom-body"),
-    payloads = new Map<string, Uint8Array>();
+    { resource, read } = modelResources();
   model.metadata.category = "body";
-  const resource = (id: string, raw: Uint8Array) => {
-    const bytes = gzipSync(raw),
-      ref = {
-        url: `https://uploadthing.b-cdn.net/f/custom-${id}`,
-        sha256: createHash("sha256").update(bytes).digest("hex"),
-        bytes: bytes.length,
-        decodedBytes: raw.length,
-      };
-    payloads.set(ref.url, bytes);
-    return ref;
-  };
-  const media = resource("body", zonedModel([0, 0, 0]));
+  const media = resource("custom-body", zonedModel([0, 0, 0]));
   const motions = nativeCharacterAnimations();
   for (const name of Object.keys(motions) as (keyof typeof motions)[]) {
     const options = name === "walk" ? motion : undefined;
@@ -372,7 +356,7 @@ const customBodyResources = (motion?: {
     binary.set(new Uint8Array(times.buffer));
     binary.set(new Uint8Array(values.buffer), times.byteLength);
     motions[name] = resource(
-      name,
+      `custom-${name}`,
       glb(
         {
           asset: { version: "2.0" },
@@ -420,12 +404,6 @@ const customBodyResources = (motion?: {
     model.variants[body].main[0]!.media = media;
     model.variants[body].animations = motions;
   }
-  const read = vi.spyOn(globalThis, "fetch").mockImplementation(async (url) => {
-    const bytes = payloads.get(String(url));
-    if (!bytes) throw new Error("Unexpected custom body resource");
-    // Copy the referenced bytes without exposing a pooled buffer's larger allocation.
-    return new Response(new Uint8Array(bytes));
-  });
   return { model, motions, read, resource };
 };
 
@@ -433,14 +411,14 @@ const customBodyResources = (motion?: {
 const equipmentResources = (motion?: Parameters<typeof customBodyResources>[0]) => {
   const f = customBodyResources(motion),
     rig = f.resource(
-      "equipment-rig",
+      "custom-equipment-rig",
       zonedModel([0, 0, 0], "root", 0, undefined, { hands: true }),
     );
   for (const body of ["male", "female"] as const)
     f.model.variants[body].main[0]!.media = rig;
   const model = nativeCharacterEquipment(f.model),
     media = f.resource(
-      "weapon",
+      "custom-weapon",
       zonedModel([0, 0, 0], "root", 0, undefined, { rigid: true }),
     );
   for (const body of ["male", "female"] as const) {
@@ -468,7 +446,7 @@ it("validates equipment clips against their declared body rig and reuses unchang
 it("validates stowed geometry and retains worn sockets through definition publication", async () => {
   const f = equipmentResources(),
     media = f.resource(
-      "stowed",
+      "custom-stowed",
       zonedModel([0, 0, 0], "root", 0, undefined, { rigid: true }),
     );
   for (const body of ["male", "female"] as const) {
@@ -509,7 +487,7 @@ it("rejects equipment motion channels outside their declared body rig", async ()
 it("rejects equipment attachment bones absent from its declared motion rig", async () => {
   const f = equipmentResources();
   f.equipment.variants.male.motionSets!.main.rig.media = f.resource(
-    "rig-without-hands",
+    "custom-rig-without-hands",
     zonedModel([0, 0, 0]),
   );
   await expect(validateCharacterModelResources(f.equipment, null)).rejects.toThrow(
@@ -665,19 +643,10 @@ it.each([
       },
     },
   ];
-  const encoded = glb(data, raw.subarray(28 + length)),
-    bytes = gzipSync(encoded),
-    model = nativeCharacterModel(),
-    reference = {
-      url: "https://uploadthing.b-cdn.net/f/native-painted-mask-test",
-      sha256: createHash("sha256").update(bytes).digest("hex"),
-      bytes: bytes.length,
-      decodedBytes: encoded.length,
-    };
-  for (const body of ["male", "female"] as const)
-    model.variants[body].main[0]!.media = reference;
-  vi.spyOn(globalThis, "fetch").mockResolvedValue(new Response(bytes));
-  const pending = validateCharacterModelResources(model, null);
+  const pending = validateGeometry(
+    "native-painted-mask-test",
+    glb(data, raw.subarray(28 + length)),
+  );
   if (valid) await expect(pending).resolves.toBeDefined();
   else await expect(pending).rejects.toThrow();
 });
@@ -686,7 +655,7 @@ it.each(["valid", "stale", "invalid", "released"] as const)(
   "validates %s ground-contact metadata before saving geometry",
   async (kind) => {
     const model = nativeCharacterModel(),
-      payloads = new Map<string, Uint8Array>();
+      { resource } = modelResources();
     for (const body of ["male", "female"] as const) {
       const raw = zonedModel([1, 1, 1], "root", 0, undefined, {
           rigid: kind === "released",
@@ -708,27 +677,13 @@ it.each(["valid", "stale", "invalid", "released"] as const)(
           },
         },
       };
-      const encoded = glb(data, raw.subarray(28 + length)),
-        bytes = gzipSync(encoded),
-        media = {
-          url: `https://uploadthing.b-cdn.net/f/contact-${body}`,
-          sha256: createHash("sha256").update(bytes).digest("hex"),
-          bytes: bytes.length,
-          decodedBytes: encoded.length,
-        };
-      payloads.set(media.url, bytes);
       const variant = model.variants[body].main[0]!;
-      variant.media = media;
+      variant.media = resource(`contact-${body}`, glb(data, raw.subarray(28 + length)));
       if (kind === "released") {
         variant.parts[0]!.skinned = false;
         variant.attachments = [{ node: "Outfit", bone: "root" }];
       }
     }
-    vi.spyOn(globalThis, "fetch").mockImplementation(async (input) => {
-      const bytes = payloads.get(String(input));
-      if (!bytes) throw new Error("Unexpected contact resource");
-      return new Response(new Uint8Array(bytes).buffer);
-    });
     const pending = validateCharacterModelResources(model, null);
     if (kind === "valid") await expect(pending).resolves.toBeDefined();
     else
@@ -928,26 +883,29 @@ it("preserves the role of core designs used by player appearance recipes", async
   );
 });
 
+it("rejects additional skin weights without matching joint indices before publication", async () => {
+  await expect(
+    validateGeometry(
+      "missing-joints",
+      zonedModel([0, 0, 0], "root", 0, undefined, {
+        additional: Array(12).fill(0),
+        omitAdditionalJoints: true,
+      }),
+    ),
+  ).rejects.toThrow("additional skin weights are incomplete");
+});
+
 it.each(["primary", "additional"] as const)(
   "rejects negative and nonfinite %s skin influences before publishing geometry",
   async (set) => {
     for (const value of [-0.00001, Number.NaN, Number.POSITIVE_INFINITY]) {
-      const model = nativeCharacterModel(),
-        weights = [1, value, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0],
-        raw = zonedModel([0, 0, 0], "root", 0, undefined, { [set]: weights }),
-        packed = gzipSync(raw),
-        reference = {
-          url: "https://uploadthing.b-cdn.net/f/invalid-influences",
-          sha256: createHash("sha256").update(packed).digest("hex"),
-          bytes: packed.length,
-          decodedBytes: raw.length,
-        };
-      for (const body of ["male", "female"] as const)
-        model.variants[body].main[0]!.media = reference;
-      vi.spyOn(globalThis, "fetch").mockResolvedValue(new Response(packed));
-      await expect(validateCharacterModelResources(model, null)).rejects.toThrow(
-        "skin weights must be finite and nonnegative",
-      );
+      const weights = [1, value, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0];
+      await expect(
+        validateGeometry(
+          "invalid-influences",
+          zonedModel([0, 0, 0], "root", 0, undefined, { [set]: weights }),
+        ),
+      ).rejects.toThrow("skin weights must be finite and nonnegative");
       vi.restoreAllMocks();
     }
   },
@@ -955,24 +913,9 @@ it.each(["primary", "additional"] as const)(
 
 it("inspects every detail resource and rejects lost dyes, rigs or body coverage", async () => {
   const model = nativeCharacterModel(),
-    payloads = new Map<string, Uint8Array<ArrayBuffer>>();
-  const reference = (
-    name: string,
-    zones: number[],
-    jointName = "root",
-    coverage = 2,
-  ) => {
-    const raw = zonedModel(zones, jointName, coverage),
-      packed = gzipSync(raw);
-    const ref = {
-      url: `https://uploadthing.b-cdn.net/f/detail-${name}`,
-      sha256: createHash("sha256").update(packed).digest("hex"),
-      bytes: packed.length,
-      decodedBytes: raw.length,
-    };
-    payloads.set(ref.url, packed);
-    return ref;
-  };
+    { resource, read } = modelResources();
+  const reference = (name: string, zones: number[], jointName = "root", coverage = 2) =>
+    resource(`detail-${name}`, zonedModel(zones, jointName, coverage));
   const full = reference("full", [2, 2, 2]),
     lower = reference("lower", [2, 2, 2]),
     invalid = reference("invalid", [1, 1, 1]);
@@ -981,11 +924,6 @@ it("inspects every detail resource and rejects lost dyes, rigs or body coverage"
     row.media = full;
     row.detail = { distant: lower };
   }
-  const read = vi.spyOn(globalThis, "fetch").mockImplementation(async (input) => {
-    const bytes = payloads.get(String(input));
-    if (!bytes) throw new Error("Unexpected resource");
-    return new Response(bytes);
-  });
   const checked = await validateCharacterModelResources(model, null);
   expect(checked.presentation.surfaces.male.regions).toEqual([2]);
   expect(read.mock.calls.some(([url]) => url === lower.url)).toBe(true);

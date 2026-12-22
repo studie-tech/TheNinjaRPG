@@ -21,6 +21,13 @@ manager.setURLModifier((url) => {
     throw new Error("World models must embed their resources");
   return url;
 });
+
+/** Share geometry decoding and resource restrictions while keeping material plugins local to each load. */
+export const createModelLoader = () =>
+  new GLTFLoader(manager)
+    .setMeshoptDecoder(MeshoptDecoder)
+    .register(preserveModelSkinWeights);
+
 // Full outfits can exhaust the idle texture budget after a single change of
 // zoom. Keep the much smaller verified GLBs independently of their bitmaps.
 const sourceBudget = 5 * 1024 * 1024;
@@ -46,9 +53,7 @@ const models = createLeaseCache({
       try {
         const bytes = await source.resource;
         signal.throwIfAborted();
-        model = await new GLTFLoader(manager)
-          .setMeshoptDecoder(MeshoptDecoder)
-          .register(preserveModelSkinWeights)
+        model = await createModelLoader()
           .register(textures.register)
           .parseAsync(bytes.buffer, "");
         signal.throwIfAborted();
