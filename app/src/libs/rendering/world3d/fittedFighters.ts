@@ -1129,7 +1129,14 @@ const clearsDownwardCut = ({ body, layers }: SpriteAppearance, blade: PrimaryBla
     blade !== "axe" &&
     blade !== "sickle" &&
     blade !== "dagger" &&
-    blade !== "paired-daggers"
+    blade !== "paired-daggers" &&
+    !(body === "male" && (blade === "fan" || blade === "spear"))
+  )
+    return false;
+  // The spread fan sweeps across the leading knee, then rises past the hair.
+  if (
+    blade === "fan" &&
+    layers.some(({ profile }) => profile === "legarmour" || profile === "hair-cowlick")
   )
     return false;
   // Only the split waist panel over trousers can press flat against the

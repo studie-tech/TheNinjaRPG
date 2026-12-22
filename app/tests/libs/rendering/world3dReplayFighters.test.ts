@@ -5581,6 +5581,49 @@ it.each(["male", "female"] as const)(
   },
 );
 
+it.each(["fan", "spear"] as const)(
+  "keeps the low %s grip clear through the reply and rejects obstructed draws",
+  (weapon) => {
+    const target = {
+      ...rockGolem(),
+      avatar:
+        "https://ui0arpl8sm.ufs.sh/f/ai-sprite-20261018-11NiR7_xqwK5N6yps12_k-main-e36d0c63a776.webp",
+    };
+    const strike = bladeDuel().wield(weapon);
+    const check = (body: "male" | "female", greaves = false) => {
+      const look = strike.spriteAppearance!;
+      const fighter = {
+        ...strike,
+        spriteAppearance: {
+          ...look,
+          body,
+          layers: greaves
+            ? [
+                ...look.layers,
+                { slot: "LEGS" as const, profile: "legarmour", color: "black" },
+              ]
+            : look.layers,
+        },
+      };
+      const opening = frame(fighter, target);
+      const reply = frame(
+        { ...fighter, spriteAction: undefined },
+        {
+          ...target,
+          spriteAction: { ...cue("punch"), longitude: 0 },
+        },
+      );
+      const live = liveCreatureBladePlan(fighter, opening.usersState);
+      const replay = replayFighterActions([opening, reply]).get(fighter.userId);
+      expect(replay?.bladeTargets).toEqual(live?.bladeTargets);
+      return live?.bladeTargets?.get(target.userId);
+    };
+    expect(check("male")).toMatchObject({ downward: true, frame: 75 });
+    expect(check("female")).toBeUndefined();
+    if (weapon === "fan") expect(check("male", true)).toBeUndefined();
+  },
+);
+
 it("keeps a creature's return clear of the second knife in live combat and replay", () => {
   const reindeer = {
     ...rockGolem(),

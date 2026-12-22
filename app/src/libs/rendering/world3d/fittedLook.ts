@@ -137,9 +137,22 @@ export type FittedLook = {
 };
 
 // Position along the weapon in metres, angles in degrees.
-const downwardGrip = {
+type DownwardGrip = {
+  pivot: number;
+  roll?: number;
+  turn: number;
+  pitch: number;
+  slide: number;
+};
+
+const downwardGrip: Record<
+  CharacterBody,
+  Partial<Record<FittedAttachment["profile"], DownwardGrip>>
+> = {
   male: {
-    sickle: { pivot: -0.048, turn: 178, pitch: 0, slide: 0.005 },
+    fan: { pivot: -0.076, roll: 60, turn: 168, pitch: -6, slide: 0.012 },
+    spear: { pivot: 0.355, roll: 90, turn: 162, pitch: -12, slide: 0 },
+    sickle: { pivot: -0.048, roll: -126, turn: 178, pitch: 0, slide: 0.005 },
     dagger: { pivot: 0, turn: -16, pitch: 3, slide: 0 },
     "paired-daggers": { pivot: -0.044, turn: -13, pitch: 4, slide: 0.01 },
     sword: { pivot: 0, turn: 200, pitch: 12, slide: 0 },
@@ -147,7 +160,7 @@ const downwardGrip = {
     axe: { pivot: 0.31, turn: 170, pitch: -10, slide: 0 },
   },
   female: {
-    sickle: { pivot: -0.036, turn: 178, pitch: 0, slide: 0.004 },
+    sickle: { pivot: -0.036, roll: -126, turn: 178, pitch: 0, slide: 0.004 },
     dagger: { pivot: 0, turn: 0, pitch: 0, slide: 0 },
     "paired-daggers": { pivot: 0, turn: 0, pitch: 0, slide: 0 },
     sword: { pivot: 0, turn: 204, pitch: 15, slide: 0.016 },
@@ -818,19 +831,11 @@ const loadFittedLook = async (
         socketItem === drawn &&
         drawn.profile !== "whip"
       ) {
-        const { profile } = drawn;
-        if (
-          profile !== "sword" &&
-          profile !== "katana" &&
-          profile !== "axe" &&
-          profile !== "sickle" &&
-          profile !== "dagger" &&
-          profile !== "paired-daggers"
-        )
-          throw new Error("Missing downward grip");
-        const { pivot, turn, pitch, slide } = downwardGrip[body][profile];
-        // Turn the hook into the descending arc before seating the handle.
-        if (profile === "sickle") item.mesh.rotateX(MathUtils.degToRad(-126));
+        const grip = downwardGrip[body][drawn.profile];
+        if (!grip) throw new Error("Missing downward grip");
+        const { pivot, roll, turn, pitch, slide } = grip;
+        // Face the striking surface into the arc, keeping the handle seated in the palm.
+        if (roll) item.mesh.rotateX(MathUtils.degToRad(roll));
         item.mesh.translateX(pivot / combatHeight);
         item.mesh.rotateZ(MathUtils.degToRad(turn));
         item.mesh.rotateY(MathUtils.degToRad(pitch));
