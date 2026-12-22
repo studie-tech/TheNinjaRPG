@@ -59,12 +59,14 @@ export default function BattleReplayField({
     useGameSettings(userData);
   const sound = useRef(sfxOn);
   const fieldBattle = useMemo(() => replayFieldBattle(battle), [battle]);
-  // Keep the live planner for partial recordings so the last page cannot swap rigs mid-strike.
-  const [fittedFighters] = useState(() =>
-    completedFrames
-      ? replayFighterActions(completedFrames, entries)
-      : ("live" as const),
+  // The last page may arrive mid-strike. Make the full history available
+  // for scrubbing without replacing the grip currently on screen.
+  const completedFighters = useMemo(
+    () =>
+      completedFrames ? replayFighterActions(completedFrames, entries) : undefined,
+    [completedFrames, entries],
   );
+  const [fittedFighters] = useState(completedFighters ?? ("live" as const));
   const [camera, setCamera] = useState<CombatCameraView>();
   const lightLayout = useLightLayout();
   const mount = useRef<HTMLDivElement>(null);
@@ -111,6 +113,7 @@ export default function BattleReplayField({
       battle: fieldBattle,
       presentationTopInset: topInset,
       recordedVersion: actionEntry?.battleVersion,
+      completedFighters,
       replayActorId: visibleActor?.userId,
       recordedHits:
         visibleActor && actionEntry?.replay?.kind === "step"

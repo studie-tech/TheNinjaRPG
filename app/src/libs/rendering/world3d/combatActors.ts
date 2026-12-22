@@ -892,13 +892,14 @@ export const createWorldCombatActors = (options: {
   onError: (error: unknown) => void;
 }) => {
   options.signal.throwIfAborted();
+  let fittedFighters = options.fittedFighters;
+  let liveSheaths =
+    fittedFighters === "live"
+      ? { left: new Set<string>(), right: new Set<string>() }
+      : undefined;
   const container = new Group(),
     records = new Map<string, Fighter>(),
     heldBlade = (id: string) => !!records.get(id)?.fitted?.bladeTargets,
-    liveSheaths =
-      options.fittedFighters === "live"
-        ? { left: new Set<string>(), right: new Set<string>() }
-        : undefined,
     meleeMeasurements = new Map<string, { bounds: Box3; depths: Float32Array }>(),
     heldForms = new Set<string>(),
     pending = new Set<Promise<void>>(),
@@ -1016,7 +1017,7 @@ export const createWorldCombatActors = (options: {
       options.modelCeiling?.(),
     );
   const departedGuard = (id: string, squad = false) =>
-    (options.fittedFighters === "live" ? squad : options.fittedFighters?.has(id)) &&
+    (fittedFighters === "live" ? squad : fittedFighters?.has(id)) &&
     !snapshot?.battle.usersState.some((user) => user.userId === id && !user.leftBattle);
 
   // A replay can start loading the attacker before its targets. Wait for
@@ -1033,7 +1034,7 @@ export const createWorldCombatActors = (options: {
         const guard = records.get(id);
         const squad = records.get(attacker)?.fitted?.squad;
         if (
-          options.fittedFighters === "live" &&
+          fittedFighters === "live" &&
           (!guard || guard.user.leftBattle || !stillInBattle(guard.user))
         )
           break;
@@ -1149,7 +1150,10 @@ export const createWorldCombatActors = (options: {
               const previous = record.visual?.motion?.rig;
               const fitted = loadFittedCombatMotion({
                 ...setup,
-                appearance: record.fitted?.star?.appearance ?? appearance,
+                appearance:
+                  record.fitted?.drawnAppearance ??
+                  record.fitted?.star?.appearance ??
+                  appearance,
                 sources: options.sources,
                 lowStrike: !!record.fitted?.kick,
                 downward: record.fitted?.downward,
@@ -1342,6 +1346,16 @@ export const createWorldCombatActors = (options: {
       (user) =>
         !user.hidden && (!user.leftBattle || (!seek && records.has(user.userId))),
     );
+    // A seek can land on a killing blow or the last throw. The final
+    // snapshot alone cannot identify the living guard or spent projectile.
+    const replan =
+      seek &&
+      !!liveSheaths &&
+      (next.recordedVersion !== undefined || !!next.completedFighters);
+    if (replan && next.completedFighters) {
+      fittedFighters = next.completedFighters;
+      liveSheaths = undefined;
+    }
     liveSheaths?.left.clear();
     liveSheaths?.right.clear();
     // Spending the last projectile hides it on the existing carrier. Measure
@@ -1363,9 +1377,6 @@ export const createWorldCombatActors = (options: {
             return { ...user, spriteAppearance: star.appearance };
           })
         : sources;
-    // A paginated replay uses live grips. On a seek, neither a drawn weapon
-    // nor a failed fit from a later form belongs to the destination frame.
-    const replan = seek && next.recordedVersion !== undefined && !!liveSheaths;
     const isDrawn = replan ? undefined : heldBlade;
     const liveGuards = liveSheaths && {
       left: supportsLiveGuards(guards, "left", liveSheaths.left, isDrawn),
@@ -1453,11 +1464,11 @@ export const createWorldCombatActors = (options: {
       }
       if (entering) {
         record.fitted =
-          options.fittedFighters === "live"
+          fittedFighters === "live"
             ? hasLiveGuards
               ? liveFighterActions(user, sources)
               : (liveKickPlan(user, sources) ?? liveCreatureBladePlan(user, sources))
-            : options.fittedFighters?.get(user.userId);
+            : fittedFighters?.get(user.userId);
         record.lastCue = user.spriteAction?.id;
         record.starSpent = false;
       }
@@ -1493,14 +1504,12 @@ export const createWorldCombatActors = (options: {
       const signature = spent ? canonicalJson(star.appearance) : current;
       const active = record.fitted;
       const sameOutfit = entering || signature === record.signature;
-      let changedGrip = replan && !sameLiveGrip(previousGrip, active);
+      let changedGrip = false;
       if (active && sameOutfit) {
-        const replay =
-          options.fittedFighters !== "live" && options.fittedFighters?.get(user.userId);
+        const replay = fittedFighters !== "live" && fittedFighters?.get(user.userId);
         const change = replay
           ? replayGrip(replay, user, next.battle.version)
-          : options.fittedFighters === "live" &&
-              user.spriteAction?.id !== record.lastCue
+          : fittedFighters === "live" && user.spriteAction?.id !== record.lastCue
             ? liveGripChange(
                 user,
                 active,
@@ -1514,9 +1523,10 @@ export const createWorldCombatActors = (options: {
           changedGrip = true;
         }
       }
+      if (replan) changedGrip = !sameLiveGrip(previousGrip, record.fitted);
       // A new outfit or an unsupported opponent invalidates both grips.
       const fitted = record.fitted;
-      if (fitted && options.fittedFighters === "live") {
+      if (fitted && fittedFighters === "live") {
         record.fitted =
           (hasLiveGuards || fitted.bladeTargets || fitted.kick) &&
           keepsStarLoadout(user, spent, record.starSpent, record.lastCue) &&
@@ -1873,6 +1883,7 @@ export const createWorldCombatActors = (options: {
       let changedDetail = false;
       for (const record of records.values()) {
         const { user, root, art, visual } = record,
+          attackLook = record.fitted?.drawnAppearance ?? user.spriteAppearance,
           scale = CHARACTER_SCALE * combatFootprintScale(user),
           alive = stillInBattle(user),
           held = heldForms.has(user.userId),
@@ -2135,10 +2146,7 @@ export const createWorldCombatActors = (options: {
                 ) {
                   // Sample the projected guard at contact, using the same clock
                   // as the recorded clip and the target's reaction.
-                  const blade =
-                    cut &&
-                    user.spriteAppearance &&
-                    primaryBlade(user.spriteAppearance, "battle");
+                  const blade = cut && attackLook && primaryBlade(attackLook, "battle");
                   const strikeMs = cut
                     ? (cut.frame / 120) * 1000
                     : record.timing.durationMs * record.timing.impact;
@@ -2181,15 +2189,15 @@ export const createWorldCombatActors = (options: {
                   user.direction !== other.user.direction &&
                   combatFootprintDistance(user, other.user) === 1
                 ) {
+                  const opponentLook =
+                    other.fitted?.drawnAppearance ?? other.user.spriteAppearance;
                   const cut =
-                    bladeGuard === "fitted" &&
-                    user.spriteAppearance &&
-                    other.user.spriteAppearance
+                    bladeGuard === "fitted" && attackLook && opponentLook
                       ? !user.isAi && !other.user.isAi
-                        ? outsideCut(user.spriteAppearance, other.user.spriteAppearance)
+                        ? outsideCut(attackLook, opponentLook)
                         : encounterCut(
-                            user.spriteAppearance,
-                            other.user.spriteAppearance,
+                            attackLook,
+                            opponentLook,
                             user.isAi,
                             other.fitted?.bladeTargets?.get(user.userId) === "fitted",
                           )
@@ -2382,9 +2390,9 @@ export const createWorldCombatActors = (options: {
             defender &&
             defender.recoveryPower === undefined &&
             record.fitted?.bladeTargets?.get(defender.id) === "fitted" &&
-            user.spriteAppearance
+            attackLook
           ) {
-            const blade = primaryBlade(user.spriteAppearance, "battle", user.isAi);
+            const blade = primaryBlade(attackLook, "battle", user.isAi);
             const guard = records.get(defender.id);
             const highGuard =
               motion?.humanBody === "female" &&
@@ -2395,12 +2403,15 @@ export const createWorldCombatActors = (options: {
             if (paired && highGuard) defender.recoveryPower = 2.8;
             else if (blade === "dagger" || paired) {
               // A queued counter can draw the other grip during recovery.
+              const guardLook =
+                guard?.fitted?.drawnAppearance ?? guard?.user.spriteAppearance;
               const reply =
-                guard?.user.spriteAppearance &&
-                primaryBlade(guard.user.spriteAppearance, "battle", guard.user.isAi);
+                guard &&
+                guardLook &&
+                primaryBlade(guardLook, "battle", guard.user.isAi);
               const armed =
                 guard?.visual?.motion?.bladeDistance ||
-                (options.fittedFighters === "live" && reply);
+                (fittedFighters === "live" && reply);
               // A knife on the forward wrist crosses the short return.
               // A straight sword leaves room for the full recovery.
               if (armed && (paired || reply === "paired-daggers")) {

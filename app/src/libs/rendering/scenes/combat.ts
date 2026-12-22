@@ -67,6 +67,8 @@ export type CombatSceneSnapshot = {
   presentationAction?: CombatPresentationAction;
   /** Saved action version for recordings without live playback steps. */
   recordedVersion?: number;
+  /** Full recording available for grip selection on a replay seek. */
+  completedFighters?: ReplayFighters;
   recordedHits?: LoggedHealth[];
   /** Camera subject only. Spectators never inherit the recorded fighter's controls. */
   replayActorId?: string;
@@ -102,5 +104,5 @@ export type CombatSceneSnapshot = {
 
 export type CombatActorSnapshot = Pick<
   CombatSceneSnapshot,
-  "battle" | "viewer" | "aggro" | "recordedVersion"
+  "battle" | "viewer" | "aggro" | "recordedVersion" | "completedFighters"
 >;

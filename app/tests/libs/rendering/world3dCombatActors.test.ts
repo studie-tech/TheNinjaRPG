@@ -333,6 +333,72 @@ it("keeps a throwing dagger on the belt when a replay ends before its throw", as
   motion?.dispose();
 });
 
+it("waits for a seek to use the completed recording for a spent projectile", async () => {
+  const base = resolveSpriteAppearance({});
+  const armed = {
+    ...base,
+    layers: [
+      ...base.layers,
+      { slot: "THROWN", profile: "shuriken", color: "black" } as const,
+    ],
+  };
+  vi.spyOn(fitted, "readFittedAppearance").mockImplementation(
+    async (look, _signal, _sources, belt) => ({
+      ...fitted.fittedAppearance(look, { designs: {} }),
+      attachments: wornFittedAttachments(look, belt),
+    }),
+  );
+  vi.spyOn(caster, "createFittedCombatMotion").mockImplementation(
+    async ({ signal }) => ({
+      ...makeMotion(signal),
+      contact: () => 0.5,
+      guardDistance: () => 1.3,
+      finishPoseBlend: vi.fn(),
+    }),
+  );
+  const f = fixture(undefined, 8, 8, "live");
+  await f.actors.ready();
+  const user = f.user("thrower", { spriteAppearance: armed });
+  const spent = {
+    ...user,
+    spriteAppearance: base,
+    spriteAction: {
+      id: "throw",
+      animation: "throw" as const,
+      longitude: 5,
+      latitude: 2,
+    },
+  };
+  const frames = [user, spent].map((actor, version) => ({
+    ...f.snapshot.battle,
+    version,
+    usersState: [actor],
+  }));
+  const battle = frames[1]!;
+  const completedFighters = replayFighterActions(frames);
+  expect(completedFighters.get(user.userId)?.star).toBeDefined();
+  const partial = { battle, recordedVersion: 1 };
+  f.actors.sync(partial, true);
+  await f.actors.ready();
+  const actor = f.actors.records.get(user.userId)!;
+  const previous = actor.visual;
+  expect(actor.fitted?.star).toBeUndefined();
+  const complete = { ...partial, completedFighters };
+  f.actors.sync(complete);
+  await f.actors.ready();
+  expect(actor.visual).toBe(previous);
+  expect(actor.fitted?.star).toBeUndefined();
+  f.actors.sync(complete, true);
+  f.actors.snap(true);
+  await f.actors.ready();
+  expect(actor.fitted?.star?.appearance).toEqual(armed);
+  expect(actor.starSpent).toBe(true);
+  f.actors.sync({ battle: frames[0]!, recordedVersion: 0 }, true);
+  await f.actors.ready();
+  expect(actor.starSpent).toBe(false);
+  expect(actor.fitted?.star?.appearance).toEqual(armed);
+});
+
 it("uses the current belt on a replay seek when a throw needs the standard rig", async () => {
   const base = resolveSpriteAppearance({});
   const armed = {
