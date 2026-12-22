@@ -1702,6 +1702,9 @@ export const encounterCut = (
       grip === "paired-daggers")
   )
     return jabGuardCut(grip, attacker, guard);
+  // The hook turns just ahead of the wrist as it passes the raised fist.
+  if (outsideJab && grip === "hachiwara" && guard.body === "male")
+    return { approachPower: 4, recoveryPower: 2.4 };
   if (outsideJab && (grip === "trident" || grip === "club" || grip === "flail")) {
     const wears = (name: string) =>
       guard.layers.some(({ profile }) => profile === name);

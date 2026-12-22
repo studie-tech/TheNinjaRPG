@@ -5447,6 +5447,8 @@ it("checks each grip against the captured jab guard through a counter", () => {
   for (const grip of ["dagger", "fan", "spear", "saber", "whip", "sickle"])
     check(mantle, grip, true);
   const cask = "ai-sprite-20261019-v3-bkncKN-sTAXeXbcdbaqG_-main-fc89ab2aee37.webp";
+  check(cask, "hachiwara", true);
+  check(cask, "hachiwara", true, "male");
   check(cask, "paired-daggers", true);
   check(cask, "dagger", true);
   check(cask, "axe", true);
@@ -5467,6 +5469,7 @@ it("checks each grip against the captured jab guard through a counter", () => {
   ).toBeUndefined();
   const cut = (profile: string) =>
     encounterCut(wield(profile).spriteAppearance!, captured, false, false, outside);
+  expect(outside).toContain("hachiwara");
   expect(cut("paired-daggers")).toBeUndefined();
   expect(cut("sickle")).toMatchObject({
     seconds: 52 / 120,

@@ -392,6 +392,7 @@ const punchDepth = (
             (profile === "axe" ||
               profile === "club" ||
               profile === "flail" ||
+              profile === "hachiwara" ||
               profile === "sickle" ||
               profile === "whip"),
         ) &&
@@ -400,7 +401,9 @@ const punchDepth = (
         jab && guardLook ? primaryBlade(guardLook, "battle") : undefined;
       const linenJab =
         guardLook &&
-        replyGrip === (guardLook.body === "female" ? "whip" : "paired-daggers") &&
+        (guardLook.body === "female"
+          ? replyGrip === "whip" || replyGrip === "hachiwara"
+          : replyGrip === "paired-daggers") &&
         attacker.user.spriteAppearance?.layers.some(
           ({ profile }) => profile === "linen-wrappings",
         );
