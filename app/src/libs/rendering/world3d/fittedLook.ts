@@ -188,6 +188,7 @@ const lowGripOffset = {
   club: { turn: -9, pitch: -35, slide: -0.024 },
   dagger: { turn: -44, pitch: 15, slide: 0.012 },
   flail: { turn: 21, pitch: 15, slide: 0 },
+  hachiwara: { turn: 24, pitch: 8, slide: 0 },
   sickle: { turn: -32, pitch: 0, slide: 0 },
 } as const;
 
@@ -949,6 +950,7 @@ const loadFittedLook = async (
         if (
           lowGrip &&
           (drawn.profile === "dagger" ||
+            drawn.profile === "hachiwara" ||
             drawn.profile === "sickle" ||
             (body === "male" &&
               (drawn.profile === "club" ||
