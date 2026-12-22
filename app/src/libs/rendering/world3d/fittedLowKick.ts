@@ -1,5 +1,6 @@
 import { MathUtils } from "three";
 import {
+  canBeltDagger,
   kunaiProfile,
   unarmedGuard,
 } from "@/libs/rendering/world3d/fittedCombatLoader";
@@ -45,8 +46,7 @@ export type KickTarget = {
   contact?: number;
 };
 
-// Split panels follow the raised leg. Loose sashes and spare belt weapons
-// cross the wrist as the supporting foot turns.
+// Replica mounts and the thrown blade use separate points on the belt.
 const accessories = [
   "beads",
   "gem",
@@ -55,6 +55,8 @@ const accessories = [
   "ring",
   "shield",
   "scarf",
+  "bow",
+  "sickle",
   "weapon-f08fab6aa1",
 ];
 const fieldLayers = new Map<string, readonly string[]>([
@@ -80,11 +82,14 @@ const fieldLayers = new Map<string, readonly string[]>([
   ["bandana", ["bandana"]],
   ["scar", ["scar"]],
   ["tattoo", ["tattoo"]],
-  ["THROWN", ["shuriken", kunaiProfile]],
-  ["CHEST", ["shirt", "kitsune-armor", "plate", "leather", "necklace"]],
-  ["WAIST", ["belt", "skirt"]],
+  ["THROWN", ["shuriken", kunaiProfile, "dagger"]],
+  [
+    "CHEST",
+    ["shirt", "kitsune-armor", "plate", "leather", "necklace", "hooded-cloak", "robe"],
+  ],
+  ["WAIST", ["belt", "skirt", "sash"]],
   ["LEGS", ["pants", "legarmour", "skirt", "necklace"]],
-  ["FEET", ["sandals", "boots", "footarmour"]],
+  ["FEET", ["sandals", "boots", "footarmour", "tabi"]],
   [
     "HEAD",
     [
@@ -95,6 +100,7 @@ const fieldLayers = new Map<string, readonly string[]>([
       "mask",
       "necklace",
       "wide-hat",
+      "hood",
       longFoxEars,
     ],
   ],
@@ -150,10 +156,9 @@ export const kickTarget = (
   }
   if (
     !unarmedGuard(appearance, "stowed") ||
-    // The bow blocks the scabbard as it pivots past the raised thigh.
-    (body === "female" &&
-      outfit.get("HAND_2") === "sword" &&
-      outfit.get("HAND_1") === "bow") ||
+    (outfit.get("THROWN") === "dagger" && !canBeltDagger(appearance)) ||
+    // The robe hem and tabi share the same lower-leg cut.
+    (outfit.get("FEET") === "tabi") !== (outfit.get("CHEST") === "robe") ||
     outfit.get("body") !== "body" ||
     outfit.get("shirt") !== "shirt" ||
     outfit.get("legs") !== "pants" ||

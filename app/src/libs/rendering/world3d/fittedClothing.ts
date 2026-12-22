@@ -464,6 +464,7 @@ const cuffTriangles = { full: 384, medium: 240, distant: 96 };
 type Cinch =
   | "bow-scarf"
   | "sash"
+  | "kick-sash"
   | "hooded-cloak"
   | "plate"
   | "belt"
@@ -1027,12 +1028,14 @@ const fitClothing = (
   }
   // The thrower's wrap rises over the right hip where the wrist braces the fall.
   // Leave room for both thighs to flex inside the pleats during a stride.
-  if (cinch === "sash" && layerRanges.sash) {
+  if ((cinch === "sash" || cinch === "kick-sash") && layerRanges.sash) {
     const { start, count } = layerRanges.sash;
     const pos = geometry.getAttribute("position");
     for (let i = start; i < start + count; i++) {
-      const x = pos.getX(i),
-        z = pos.getZ(i);
+      const x = pos.getX(i);
+      const front = pos.getZ(i);
+      // Fold the front pleat under the passing glove on the kick.
+      const z = cinch === "kick-sash" && x < 0 && front > 0.04 ? front - 0.01 : front;
       const side =
         Math.min(1, Math.max(0, (0.028 - x) / 0.086)) *
         Math.min(1, Math.max(0, (z + 0.047) / 0.066));

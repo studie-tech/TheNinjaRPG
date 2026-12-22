@@ -4914,11 +4914,12 @@ it.each(["Male", "Female"] as const)(
         ),
       },
     };
-    expect(!!liveKickPlan(bow, [bow, target])).toBe(gender === "Male");
+    expect(liveKickPlan(bow, [bow, target])?.kick).toEqual(plan?.kick);
+    const knife = equip(spare, { slot: "THROWN", profile: "dagger", color: "silver" });
+    expect(!!liveKickPlan(knife, [knife, target])).toBe(gender === "Male");
     for (const invalid of [
       equip({ ...spare, mirror: false }),
       equip(spare, spare),
-      equip(spare, { slot: "THROWN", profile: "dagger", color: "silver" }),
       equip(spare, { slot: "FEET", profile: "tabi", color: "black" }),
     ])
       expect(liveKickPlan(invalid, [invalid, target])).toBeUndefined();
