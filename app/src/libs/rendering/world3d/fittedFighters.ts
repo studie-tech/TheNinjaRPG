@@ -610,6 +610,15 @@ const canJoinBladeGroup = (user: ReturnedUserState) => {
   return !!look && !primaryBlade(look, "battle", true);
 };
 
+// The back strap leaves room to sheathe the hook between shots against
+// an unarmed player. A second blade needs its own measured clearance.
+const clearsHookBow = (look: SpriteAppearance, opponent?: SpriteAppearance) =>
+  !!opponent &&
+  !opponent.npcOutfit &&
+  look.layers.some(({ slot, profile }) => slot === "HAND_2" && profile === "bow") &&
+  isHookCarrier(look) &&
+  unarmedGuard(opponent);
+
 // A second scabbard or high scarf leaves room for the returning hook
 // against a single fitted guard. Creature encounters also require a
 // measured strike with the hook drawn or worn behind the primary blade.
@@ -618,22 +627,16 @@ const playerBlade = (
   users: readonly ReturnedUserState[],
 ): PrimaryBlade | undefined => {
   const blade = primaryBlade(appearance, "battle");
-  if (
-    blade &&
-    isHookCarrier(appearance) &&
-    !(
-      users.length === 2 &&
-      users.some(
-        (other) =>
-          other.isAi &&
-          (eligibleFighter(other) ||
-            ((blade === "whip" || blade === "sickle" || blade === "hachiwara") &&
-              creatureCuts.has(encounterGuard(other) ?? ""))),
-      )
-    )
-  )
-    return;
-  return blade;
+  if (!blade || !isHookCarrier(appearance)) return blade;
+  if (users.length !== 2) return;
+  const supported = users.some((other) =>
+    other.isAi
+      ? eligibleFighter(other) ||
+        ((blade === "whip" || blade === "sickle" || blade === "hachiwara") &&
+          creatureCuts.has(encounterGuard(other) ?? ""))
+      : blade === "hachiwara" && clearsHookBow(appearance, playerGuard(other)),
+  );
+  return supported ? blade : undefined;
 };
 
 const supportingAlly = (user: ReturnedUserState, ally: ReturnedUserState) => {
@@ -1568,7 +1571,8 @@ const canWaitForDraw = (
     katanaUnderHelmet(opponent, appearance)
   )
     return false;
-  if (drawsOverScarf(appearance, blade)) return false;
+  if (drawsOverScarf(appearance, blade) && !clearsHookBow(appearance, opponent))
+    return false;
   if (canUseThrowingGuard(appearance, opponent)) return true;
   if (blade === "club" || !unarmedGuard(appearance, "stowed")) return false;
   const { body, layers } = appearance;
