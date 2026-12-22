@@ -5068,6 +5068,14 @@ const identitySlots = new Set([
   "beard",
 ]);
 
+/** An unmodified starter outfit has no equipment whose grip depends on the opponent. */
+export const isFittedStarterOutfit = (
+  appearance: SpriteAppearance,
+  reference: Lookup,
+) =>
+  appearance.layers.every(({ slot }) => slot && identitySlots.has(slot)) &&
+  fittedModelReferences(appearance, reference)?.has("sandals") === true;
+
 /** A conflicting accessory must not replace the player's body or locomotion.
  * Resolve complete sets first, then retain compatible layers in dressing order.
  * Only the rendered view changes. Design previews need the authored rig. */
