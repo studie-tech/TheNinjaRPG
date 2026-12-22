@@ -6154,6 +6154,13 @@ it("draws for a finishing cut and stows for a free-hand block against a low guar
 });
 
 const lowBladeTargets = {
+  "kappa-creature":
+    "https://ui0arpl8sm.ufs.sh/f/ai-sprite-20261018-9zteAgVlXWDTDzxSS4Jxm-main-f289124ddeeb.webp",
+  "lord-pengu":
+    "https://ui0arpl8sm.ufs.sh/f/ai-sprite-20261018-R_mDOir0ApMKBiui3aLiw-main-ed714b749625.webp",
+  titanboa: titanboa().avatar,
+  "bristleback-boar":
+    "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJZO9XkcGaYQrBIUTu69nkMxWmS4ah0O7LVCp8",
   jellyfish:
     "https://ui0arpl8sm.ufs.sh/f/ai-sprite-20261018-1WAgDucRwcwGZ_yQ9r0uN-main-d65185a35b24.webp",
   "ancient-wood-golem":
@@ -6411,6 +6418,11 @@ it.each([
   ["female", "paired-daggers", "rust-ferret", 75],
   ["female", "paired-daggers", "dune-camel", 70],
   ["female", "paired-daggers", "jelly-chakra-beast", 70],
+  ["male", "paired-daggers", "titanboa", 71],
+  ["male", "paired-daggers", "bristleback-boar", 74],
+  ["male", "paired-daggers", "lord-pengu", 74],
+  ["female", "paired-daggers", "kappa-creature", 73],
+  ["male", "paired-daggers", "baby-wocky", 75],
   ["female", "paired-daggers", "shrine-guardian", 74],
   ["female", "paired-daggers", "moonprowler", 73],
   ["male", "paired-daggers", "warped-taka", 70],
@@ -6454,6 +6466,12 @@ it.each([
       expect(cut).toMatchObject({
         lowGrip: { reverseOffhand: true },
         counter: { closeStep: true, turn: -33 },
+      });
+    if (profile === "titanboa")
+      expect(cut).toMatchObject({
+        lowGrip: { reverseOffhand: true },
+        lean: 0.16,
+        counter: { closeStep: true },
       });
     if (profile === "moonprowler" || profile === "warped-taka")
       expect(cut).toMatchObject({ lowGrip: { reverseOffhand: true } });
