@@ -55,12 +55,12 @@ import {
   isHighScarf,
   leatherCuffFor,
   needsCollarTuck,
-  needsOpenJacketCollar,
   raisedHoodFit,
   resolveFittedDesignPreview,
   resolveWornOutfit,
   rollsCloakRim,
   scarfHairFor,
+  starterPairFit,
   tuckedClaspFor,
   usesCanonicalHands,
   usesWorkshopProportions,
@@ -588,16 +588,20 @@ export const characterModelAppearancePlan = (
       : ("necklace" as const);
   const wrappedCollar =
     starterJacket && covering.some(({ profile }) => profile === "scarf");
+  const pair = fitted ? starterPairFit(appearance) : undefined;
+  const closeSleeves = pair === "raisedHood" || pair === "shortLocks";
+  const tailWaist = pair === "tailBelt" || pair === "tailJacket";
   const jacketDrop =
-    wrappedCollar || jacketCloak
+    wrappedCollar || jacketCloak || closeSleeves
       ? 0.052
-      : starterJacket && needsOpenJacketCollar(appearance)
+      : pair === "openCollar"
         ? 0.025
         : 0;
   const jacketSash =
     starterJacket && covering.some(({ profile }) => profile === "sash");
   const tailSkirt = fitted && has(foxTailSkirt) && has("belt") && has("boots");
-  const tuckedJacket = jacketSash || (leather && (tailSkirt || has("skirt")));
+  const tuckedJacket =
+    pair === "tailJacket" || jacketSash || (leather && (tailSkirt || has("skirt")));
   const boots =
     fitted &&
     covering.some(
@@ -799,15 +803,17 @@ export const characterModelAppearancePlan = (
     tailSkirt || (belted && leather && skirt) ? ("jacket" as const) : waist?.cut;
   const narrowBelt = !!cut;
   const beltFit =
-    cut ??
-    (belted && !leather
-      ? appearance.body === "female" &&
-        covering.some(
-          ({ profile }) => profile === "armarmour" || profile === "bracelet",
-        )
-        ? ("female-cuffs" as const)
-        : appearance.body
-      : undefined);
+    pair === "tailBelt"
+      ? ("jacket" as const)
+      : (cut ??
+        (belted && !leather
+          ? appearance.body === "female" &&
+            covering.some(
+              ({ profile }) => profile === "armarmour" || profile === "bracelet",
+            )
+            ? ("female-cuffs" as const)
+            : appearance.body
+          : undefined));
   const sweepHair = tail && hairLayer?.profile === "hair-flowing";
   const overCape = jacketCloak && settleCloak;
   // The long cut sits farther behind the female rig. Keep room under the
@@ -1012,6 +1018,7 @@ export const characterModelAppearancePlan = (
           leather &&
           layer.profile === "leather" &&
           (jacketPlate ||
+            closeSleeves ||
             tuckedJacket ||
             leatherCuff ||
             covering.some(({ profile }) => profile === "gloves"))
@@ -1095,23 +1102,25 @@ export const characterModelAppearancePlan = (
               ? waistAccessory
               : undefined,
         gatherWaist:
-          tailSkirt && layer.profile === foxTailSkirt
-            ? ("tailSkirt" as const)
-            : layer.profile === "robe" &&
-                tail &&
-                (skirt || sash || waistAccessory === "gem")
-              ? ("shortRobe" as const)
-              : layer.profile === "robe" && lowerSkirt
-                ? ("underSkirt" as const)
-                : layer.profile === "skirt" && lowerSkirt
-                  ? skirtCut
-                  : layer.profile === "skirt" && boots && cut === "skirt"
-                    ? ("shortBelted" as const)
-                    : layer.profile === "skirt" && (shortSkirt || boots)
-                      ? ("short" as const)
-                      : layer === waistLayer && (cut === "robe" || cut === "skirt")
-                        ? cut
-                        : undefined,
+          tailWaist && isFittedFoxTail(layer.profile)
+            ? ("tailWaist" as const)
+            : tailSkirt && layer.profile === foxTailSkirt
+              ? ("tailSkirt" as const)
+              : layer.profile === "robe" &&
+                  tail &&
+                  (skirt || sash || waistAccessory === "gem")
+                ? ("shortRobe" as const)
+                : layer.profile === "robe" && lowerSkirt
+                  ? ("underSkirt" as const)
+                  : layer.profile === "skirt" && lowerSkirt
+                    ? skirtCut
+                    : layer.profile === "skirt" && boots && cut === "skirt"
+                      ? ("shortBelted" as const)
+                      : layer.profile === "skirt" && (shortSkirt || boots)
+                        ? ("short" as const)
+                        : layer === waistLayer && (cut === "robe" || cut === "skirt")
+                          ? cut
+                          : undefined,
         beltFit: layer.profile === "belt" ? beltFit : undefined,
         crownFit:
           layer === hairstyle && (wrap || headband)
@@ -1146,11 +1155,12 @@ export const characterModelAppearancePlan = (
         hoodOverJewelry:
           fitted &&
           (layer.profile === "hood" || layer.profile === "hood-horned") &&
-          covering.some(
-            ({ profile }) => profile === "necklace" || profile === "beads",
-          ) &&
-          (covering.some(({ profile }) => hasJewelryCollar(profile)) ||
-            (robe && has("beads"))),
+          (pair === "raisedHood" ||
+            (covering.some(
+              ({ profile }) => profile === "necklace" || profile === "beads",
+            ) &&
+              (covering.some(({ profile }) => hasJewelryCollar(profile)) ||
+                (robe && has("beads"))))),
         hiddenBeads:
           fitted && layer.profile === "beads" ? coveredBeadEnds(covering) : undefined,
         beadsOverPendant:

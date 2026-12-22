@@ -3706,14 +3706,28 @@ const starterAccessories = (layers: SpriteAppearance["layers"], anchor: string) 
       slot !== "head" && profile !== anchor && !starterLayers.has(profile),
   );
 
-// The brim ties and short locks approach the collar during a fall.
-export const needsOpenJacketCollar = ({ body, layers }: SpriteAppearance) => {
-  if (body !== "male") return false;
-  const pieces = starterAccessories(layers, "leather");
-  return (
-    pieces.length === 1 &&
-    (pieces[0]?.profile === shortFoxEars || pieces[0]?.profile === "wide-hat")
+// Keep the waist and neckline cuts local to a single pair. Full outfits
+// and layered accessories have their own fitted variants.
+export const starterPairFit = ({ body, layers }: SpriteAppearance) => {
+  const jacket = layers.some(
+    ({ slot, profile }) => slot === "CHEST" && profile === "leather",
   );
+  if (
+    !jacket &&
+    !layers.some(({ slot, profile }) => slot === "WAIST" && profile === "belt")
+  )
+    return;
+  const pieces = starterAccessories(layers, jacket ? "leather" : "belt");
+  const [piece] = pieces;
+  if (!piece || pieces.length !== 1) return;
+  const { slot, profile } = piece;
+  if (slot === "LEGS" && (profile === foxTailSkirt || profile === foxTailShorts))
+    return jacket ? ("tailJacket" as const) : ("tailBelt" as const);
+  if (!jacket || slot !== "HEAD") return;
+  if (body === "male" && raisedHoods.has(profile)) return "raisedHood" as const;
+  if (body === "female" && profile === shortFoxEars) return "shortLocks" as const;
+  if (body === "male" && (profile === shortFoxEars || profile === "wide-hat"))
+    return "openCollar" as const;
 };
 
 const fitsStarterSeparates = (appearance: SpriteAppearance) => {
@@ -3724,7 +3738,7 @@ const fitsStarterSeparates = (appearance: SpriteAppearance) => {
   const band = has("headband");
   if (leather || belt || band) {
     const anchor = leather ? "leather" : belt ? "belt" : "headband";
-    if (leather && needsOpenJacketCollar(appearance)) return true;
+    if (starterPairFit(appearance)) return true;
     const pieces = starterAccessories(layers, anchor);
     const [first, second] = pieces;
     // A fitted headpiece and a waist or tail piece occupy separate regions.
@@ -5467,6 +5481,10 @@ const fittedGarments = (recipe: SpriteAppearance, reference: Lookup) => {
       if (accessories.has(location)) return;
       accessories.add(location);
     }
+  }
+  if (separates && starterPairFit(appearance) === "raisedHood") {
+    for (const [hood, shape] of raisedHoods)
+      if (result.has(hood)) result.set(hood, shape);
   }
   // The leather front closes over the loose chain. Pin the pendant to the
   // outside panel regardless of which slot supplied the jewelry.
