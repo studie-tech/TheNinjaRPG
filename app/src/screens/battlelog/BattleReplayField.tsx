@@ -29,6 +29,7 @@ import { playPreloadedAudio, preloadAudioBuffers, savedSfxVolume } from "@/utils
 export default function BattleReplayField({
   battle,
   completedFrames,
+  recordedPrevious,
   entries,
   animate,
   seek,
@@ -41,6 +42,7 @@ export default function BattleReplayField({
 }: {
   battle: ReturnedBattle;
   completedFrames?: readonly ReturnedBattle[];
+  recordedPrevious?: ReturnedBattle;
   entries?: readonly Pick<BattleAction, "replay">[];
   animate: boolean;
   seek: number;
@@ -113,6 +115,7 @@ export default function BattleReplayField({
       battle: fieldBattle,
       presentationTopInset: topInset,
       recordedVersion: actionEntry?.battleVersion,
+      recordedPrevious,
       completedFighters,
       replayActorId: visibleActor?.userId,
       recordedHits:

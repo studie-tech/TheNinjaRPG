@@ -337,6 +337,69 @@ it("keeps a throwing dagger on the belt when a replay ends before its throw", as
   motion?.dispose();
 });
 
+it("keeps the drawn weapon when a partial replay seeks directly to a knockout", async () => {
+  vi.spyOn(fitted, "readFittedAppearance").mockImplementation(
+    async (look, _signal, _sources, belt) => ({
+      ...fitted.fittedAppearance(look, { designs: {} }),
+      attachments: wornFittedAttachments(look, belt),
+    }),
+  );
+  vi.spyOn(caster, "createFittedCombatMotion").mockImplementation(
+    async ({ signal }) => ({
+      ...makeMotion(signal),
+      contact: () => 0.5,
+      guardDistance: () => 1.25,
+      bladeDistance: () => 1.2,
+      finishPoseBlend: vi.fn(),
+    }),
+  );
+  const f = fixture(undefined, 8, 8, "live");
+  await f.actors.ready();
+  const base = resolveSpriteAppearance({});
+  const armed = f.user("attacker", {
+    spriteAppearance: {
+      ...base,
+      layers: [...base.layers, { slot: "HAND_1", profile: "sword", color: "black" }],
+    },
+  });
+  const opponent = f.user("target", {
+    direction: "right",
+    longitude: 2,
+    curHealth: 100,
+  });
+  const slash = {
+    ...armed,
+    spriteAction: { id: "cut", longitude: 2, latitude: 2, animation: "slash" as const },
+  };
+  const recordedPrevious = {
+    ...f.snapshot.battle,
+    version: 10,
+    usersState: [armed, opponent],
+  };
+  const battle = {
+    ...recordedPrevious,
+    version: 11,
+    usersState: [slash, { ...opponent, curHealth: 0 }],
+  };
+  const seek = async (prior: ReturnedBattle) => {
+    f.actors.sync({ battle, recordedVersion: 10, recordedPrevious: prior }, true);
+    f.actors.snap(true);
+    await f.actors.ready();
+    return f.actors.records
+      .get(armed.userId)!
+      .fitted?.bladeTargets?.has(opponent.userId);
+  };
+  expect(await seek(recordedPrevious)).toBe(true);
+  expect(await seek({ ...recordedPrevious, id: "another" })).toBeFalsy();
+  expect(await seek({ ...recordedPrevious, version: 8 })).toBeFalsy();
+  expect(
+    await seek({
+      ...recordedPrevious,
+      usersState: [armed, { ...opponent, userId: "other" }],
+    }),
+  ).toBeFalsy();
+});
+
 it("waits for a seek to use the completed recording for a spent projectile", async () => {
   const base = resolveSpriteAppearance({});
   const armed = {
@@ -376,7 +439,7 @@ it("waits for a seek to use the completed recording for a spent projectile", asy
   const frames = [user, spent].map((actor, version) => ({
     ...f.snapshot.battle,
     version,
-    usersState: [actor],
+    usersState: [actor, f.user("guard", { direction: "right", longitude: 5 })],
   }));
   const battle = frames[1]!;
   const completedFighters = replayFighterActions(frames);
@@ -385,8 +448,28 @@ it("waits for a seek to use the completed recording for a spent projectile", asy
   f.actors.sync(partial, true);
   await f.actors.ready();
   const actor = f.actors.records.get(user.userId)!;
-  const previous = actor.visual;
   expect(actor.fitted?.star).toBeUndefined();
+  const recordedPrevious = frames[0]!;
+  f.actors.sync({ ...partial, recordedPrevious }, true);
+  await f.actors.ready();
+  expect(actor.fitted?.star?.appearance).toEqual(armed);
+  expect(actor.starSpent).toBe(true);
+  f.actors.sync(
+    {
+      ...partial,
+      recordedPrevious: {
+        ...recordedPrevious,
+        usersState: [
+          { ...user, spriteAppearance: { ...armed, body: "female" } },
+          recordedPrevious.usersState[1]!,
+        ],
+      },
+    },
+    true,
+  );
+  await f.actors.ready();
+  expect(actor.fitted?.star).toBeUndefined();
+  const previous = actor.visual;
   const complete = { ...partial, completedFighters };
   f.actors.sync(complete);
   await f.actors.ready();

@@ -1369,6 +1369,15 @@ export const createWorldCombatActors = (options: {
       fittedFighters = next.completedFighters;
       liveSheaths = undefined;
     }
+    // When scrubbing an incomplete log, the displayed frame can be far
+    // from the destination. Only its recorded predecessor proves a draw.
+    const before =
+      replan &&
+      liveSheaths &&
+      next.recordedPrevious?.id === next.battle.id &&
+      next.recordedPrevious.version + 1 === next.battle.version
+        ? next.recordedPrevious.usersState
+        : undefined;
     liveSheaths?.left.clear();
     liveSheaths?.right.clear();
     // Spending the last projectile hides it on the existing carrier. Measure
@@ -1476,12 +1485,32 @@ export const createWorldCombatActors = (options: {
           summons.cue(user, root.position, previous, next.battle, false);
       }
       if (entering) {
+        const prior =
+          before && user.spriteAction
+            ? before.find((old) => old.userId === user.userId)
+            : undefined;
+        const fresh = prior && prior.spriteAction?.id !== user.spriteAction?.id;
         record.fitted =
           fittedFighters === "live"
             ? hasLiveGuards
-              ? liveFighterActions(user, sources)
+              ? liveFighterActions(user, sources, fresh ? before : undefined)
               : (liveKickPlan(user, sources) ?? liveCreatureBladePlan(user, sources))
             : fittedFighters?.get(user.userId);
+        // The last projectile is removed in the recorded throw itself.
+        // Match the exact remaining kit before reusing its empty carrier.
+        if (
+          fresh &&
+          user.spriteAction?.animation === "throw" &&
+          !record.fitted &&
+          hasLiveGuards
+        ) {
+          const loaded = liveFighterActions(prior, before);
+          if (
+            loaded?.star &&
+            canonicalJson(user.spriteAppearance) === loaded.star.spent
+          )
+            record.fitted = loaded;
+        }
         record.lastCue = user.spriteAction?.id;
         record.starSpent = false;
       }
