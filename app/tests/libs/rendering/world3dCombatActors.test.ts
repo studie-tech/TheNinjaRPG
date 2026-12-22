@@ -28,6 +28,7 @@ import { loadFittedCombatMotion } from "@/libs/rendering/world3d/fittedCombatLoa
 import * as caster from "@/libs/rendering/world3d/fittedCombatMotion";
 import {
   type FighterPlan,
+  fittedCreatureCounter,
   type ReplayFighters,
   replayFighterActions,
 } from "@/libs/rendering/world3d/fittedFighters";
@@ -5299,13 +5300,25 @@ it.each([
 const armedCreatureFight = async (
   avatar: string,
   gender: "Male" | "Female" = "Male",
+  blade: "sword" | "sickle" = "sword",
 ) => {
   const base = resolveSpriteAppearance({ gender });
   const look = fitted.fittedAppearance(base, { designs: {} });
   if (!look) throw new Error("Missing fitted appearance");
   vi.spyOn(fitted, "readFittedAppearance").mockResolvedValue({
     ...look,
-    attachments: [{ socket: "RightStow", profile: "sword", color: "black" }],
+    attachments: [
+      blade === "sickle"
+        ? {
+            socket: "RightStow",
+            profile: "sickle",
+            color: "black",
+            secondary: "silver",
+            grip: "black",
+            mainHand: true,
+          }
+        : { socket: "RightStow", profile: "sword", color: "black" },
+    ],
   });
   vi.spyOn(caster, "createFittedCombatMotion").mockImplementation(
     async ({ signal }) => ({
@@ -5320,9 +5333,14 @@ const armedCreatureFight = async (
   const f = fixture({ pixels: 185, ceiling: "full" }, 8, 8, "live");
   await f.actors.ready();
   const player = f.user("player", {
+    // The sickle is stowed until its first cut.
+    spriteAction:
+      blade === "sickle"
+        ? { id: "cut", animation: "slash", longitude: 2, latitude: 2 }
+        : undefined,
     spriteAppearance: {
       ...base,
-      layers: [...base.layers, { slot: "HAND_1", profile: "sword", color: "black" }],
+      layers: [...base.layers, { slot: "HAND_1", profile: blade, color: "black" }],
     },
   });
   const guard = f.user("opponent", {
@@ -5346,6 +5364,8 @@ const armedCreatureFight = async (
 it.each([
   [
     "Male",
+    "sword",
+    1.683,
     "https://ui0arpl8sm.ufs.sh/f/ai-sprite-20261018-Gvl__65z9lZRZtPZP_zQR-main-9ccdf820b920.webp",
     1.264,
     0.21,
@@ -5353,6 +5373,8 @@ it.each([
   ],
   [
     "Male",
+    "sword",
+    1.683,
     "https://ui0arpl8sm.ufs.sh/f/ai-sprite-20261018-JWdRhAsPRDODnXy0pfWVM-main-c3e3318d3aa5.webp",
     1.344,
     -0.02,
@@ -5360,6 +5382,8 @@ it.each([
   ],
   [
     "Male",
+    "sword",
+    1.683,
     "https://ui0arpl8sm.ufs.sh/f/ai-sprite-20261018-xGwIYBJ_qB6iidL3GAhy8-main-2d9d7402c73f.webp",
     1.195,
     -0.02,
@@ -5367,6 +5391,8 @@ it.each([
   ],
   [
     "Female",
+    "sword",
+    1.683,
     "https://ui0arpl8sm.ufs.sh/f/ai-sprite-20261018-uyFMFCdXQecgu8YaJZoC9-main-9fb6fda3abcf.webp",
     1.114,
     0.289,
@@ -5374,21 +5400,41 @@ it.each([
   ],
   [
     "Female",
+    "sword",
+    1.683,
     "https://ui0arpl8sm.ufs.sh/f/ai-sprite-20261018-Bq8WA_8nIM_SYGnOblCDs-main-e2767456e3cd.webp",
     1.248,
     -0.075,
     0,
   ],
+  [
+    "Female",
+    "sickle",
+    1.486,
+    "https://ui0arpl8sm.ufs.sh/f/Hzww9EQvYURJ4WXu7AlYIif5CL8BKvMsOh2ZnmS7yHt0jTD3",
+    1.402,
+    0.23,
+    -8,
+  ],
+  [
+    "Female",
+    "sickle",
+    undefined,
+    "https://ui0arpl8sm.ufs.sh/f/ai-sprite-20261018-tra93opw09262024jut5ufa8f-main-5ef5c0a7c909.webp",
+    0.996,
+    0.05,
+    0,
+  ],
 ] as const)(
-  "times a creature's return to the armed %s guard even on a late hit",
-  async (gender, avatar, separation, lateral, turn) => {
+  "times a creature's return to the %s %s guard even on a late hit",
+  async (gender, blade, punch, avatar, separation, lateral, turn) => {
     const { f, player, guard, opening, actor, target } = await armedCreatureFight(
       avatar,
       gender,
+      blade,
     );
     const motion = target.visual!.motion!;
-    const punch = 1.683;
-    motion.meleeReach = { punch, slash: punch, thrust: punch };
+    if (punch) motion.meleeReach = { punch, slash: punch, thrust: punch };
     const attack = {
       ...guard,
       spriteAction: {
@@ -5432,6 +5478,26 @@ it.each([
     expect(target.art.rotation.y).toBe(0);
   },
 );
+
+it("turns the return past a horned guard or wide brim", async () => {
+  const { player, guard, actor } = await armedCreatureFight(
+    "https://ui0arpl8sm.ufs.sh/f/Hzww9EQvYURJ4WXu7AlYIif5CL8BKvMsOh2ZnmS7yHt0jTD3",
+    "Female",
+    "sickle",
+  );
+  const cut = actor.fitted?.bladeTargets?.get(guard.userId);
+  const look = player.spriteAppearance;
+  if (typeof cut !== "object" || !look) throw new Error("Missing creature cut");
+  const counter = (profile: string) =>
+    fittedCreatureCounter(guard, look.body, cut, {
+      ...look,
+      layers: [...look.layers, { slot: "HEAD", profile, color: "black" }],
+    });
+  expect(counter("headband")?.turn).toBe(-8);
+  expect(counter("hood-horned")?.turn).toBe(5);
+  expect(counter("helmet-horned")?.turn).toBe(8);
+  expect(counter("wide-hat")?.turn).toBe(-18);
+});
 
 it("turns the counter with its measured step and releases the turn on seek", async () => {
   const { f, player, guard, opening, actor, target } = await armedCreatureFight(

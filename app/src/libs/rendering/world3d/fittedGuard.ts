@@ -2735,6 +2735,42 @@ const examGuard: CarrierFit = {
   head: ["headband", "mask"],
 };
 
+// The bow stays on the outer strap throughout the hand change.
+const bowGuards = [
+  fieldGuard(
+    ["pants", "belt", "legarmour", "footarmour", "kitsune-armor", "beads"],
+    "hair-long",
+    ["piercing", "mask"],
+    kit("RightStow:bow", "LeftStow:sword"),
+    "female",
+  ),
+  fieldGuard(
+    ["pants", "belt", "legarmour", "boots", "kitsune-armor"],
+    "hair-short",
+    ["glasses", "headband"],
+    kit(
+      "RightStow:bow",
+      "LeftStow:sword",
+      "LeftForeArm:weapon-f08fab6aa1",
+      throwingBelt,
+    ),
+    "female",
+  ),
+  fieldGuard(
+    ["shirt", "pants", "belt", "boots"],
+    "hair-long",
+    ["glasses", "crown"],
+    kit("RightStow:bow", "LeftStow:katana", "Hips:shuriken"),
+    "female",
+  ),
+  fieldGuard(
+    ["pants", "belt", "legarmour", "footarmour", "plate", "beads"],
+    "hair-messy",
+    ["headband", "mask"],
+    kit("RightStow:spear", "LeftStow:bow"),
+  ),
+];
+
 // Only these carriers also clear a raised block and the step into a jab.
 // The hooded sword guard has an empty belt. The others keep their throw mounts.
 const closeGuardFits: [string, CarrierFit][] = [
@@ -3108,13 +3144,22 @@ const mountCombatOutfit = (
     body === "female" &&
     attachments?.some((p) => p.socket === "RightStow" && p.profile === "bow") &&
     attachments.some((p) => p.socket === "LeftStow");
+  // Keep the short hook on the left through every free-hand action.
+  // On the right it catches the quiver and the throwing forearm.
+  const hookedBow =
+    carry !== "drawn" &&
+    body === "male" &&
+    hair?.profile === "hair-short" &&
+    attachments?.some((p) => p.socket === "RightStow" && p.profile === "sickle") &&
+    attachments.some((p) => p.socket === "LeftStow" && p.profile === "bow") &&
+    attachments.some((p) => p.profile === kunaiProfile);
   const crossedSaber =
     carry === "drawn" &&
     attachments?.some(
       (p) => p.socket === "LeftStow" && p.profile === "saber" && p.mainHand,
     );
   const mounted =
-    (bowOutside || crossedSaber) && attachments
+    (bowOutside || crossedSaber || hookedBow) && attachments
       ? { ...look, attachments: swapGuardStraps(attachments) }
       : crossed && attachments
         ? { ...look, attachments: volleyStraps(attachments, hair?.profile, body) }
@@ -3206,23 +3251,29 @@ export const fitsCombatOutfit = (
       attachments?.length === examGuard.head.length &&
       matchesLayers(examGuard, parts, attachments)
     );
-  if (
-    (motion === "throw" || motion === "combat") &&
-    attachments &&
-    !beard &&
-    !attachments.some((item) => "fit" in item && item.fit)
-  ) {
+  if ((motion === "throw" || motion === "combat") && attachments && !beard) {
     const items = attachments;
     const equipped = kitKey(items);
+    const matches = ([gear, fit]: [string, CarrierFit]) =>
+      equipped === gear &&
+      body === fit.body &&
+      (hair?.profile ?? null) === fit.hair &&
+      parts.length === fit.parts.length &&
+      matchesLayers(fit, parts, items);
     if (
-      closeGuardFits.some(
-        ([gear, fit]) =>
-          equipped === gear &&
-          body === fit.body &&
-          (hair?.profile ?? null) === fit.hair &&
-          parts.length === fit.parts.length &&
-          matchesLayers(fit, parts, items),
+      bowGuards.some(matches) &&
+      items.every(
+        (item) =>
+          !("fit" in item && item.fit) ||
+          (item.profile === "crown" && item.fit === "ordinary"),
       )
+    )
+      return (
+        motion === (items.some((item) => item.socket === "Hips") ? "throw" : "combat")
+      );
+    if (
+      !items.some((item) => "fit" in item && item.fit) &&
+      closeGuardFits.some(matches)
     )
       return motion === (parts.includes("hooded-cloak") ? "combat" : "throw");
   }

@@ -12,6 +12,7 @@ import {
   primaryBlade,
   supportsBladeDuel,
 } from "@/libs/rendering/world3d/fittedCombatLoader";
+import { fitEquipment } from "@/libs/rendering/world3d/fittedEquipment";
 import {
   completedReplayFighters,
   equippedJabGuard,
@@ -500,8 +501,13 @@ it.each([
         frame(punch, guard),
         frame(target, { ...guard, curHealth: 0 }),
       ]);
-      expect(live?.bladeTargets?.has(target.userId) ?? false).toBe(spare !== "spear");
-      expect(replay.has(guard.userId)).toBe(spare !== "spear");
+      const clearsSpare =
+        spare !== "spear" ||
+        fitEquipment(outfit.layers, outfit.body).some(
+          (layer) => layer.profile === "katana",
+        );
+      expect(live?.bladeTargets?.has(target.userId) ?? false).toBe(clearsSpare);
+      expect(replay.has(guard.userId)).toBe(clearsSpare);
     }
   }
   const block = { ...guard, spriteAction: cue("block") };
@@ -2194,6 +2200,10 @@ it.each([
     "katana",
     "https://ui0arpl8sm.ufs.sh/f/ai-sprite-20261018-Zp0PnhIagkMf-2jyi5NbB-main-60e8e9dfeb26.webp",
   ],
+  [
+    "sword",
+    "https://ui0arpl8sm.ufs.sh/f/ai-sprite-20261019-v3-WxsmoaAoV0y8vqcWYw96y-main-a44d592648f5.webp",
+  ],
 ] as const)(
   "steps under a horned guard with the %s and leaves the jab clear",
   (profile, avatar) => {
@@ -2229,6 +2239,30 @@ it.each([
       expect(
         bladeGuardMode(helm, profile, true, { ...look, body: "female" }),
       ).toBeUndefined();
+    } else if (profile === "sword") {
+      expect(cut?.seconds).toBe(71 / 120);
+      expect(cut?.distance).toBe(1.252);
+      expect(cut?.lateral).toBe(-0.031);
+      expect(cut?.recoveryPower).toBe(10);
+      expect(encounterCut(look, helm, true, true)).toBeUndefined();
+      for (const beard of ["beard-full", "beard-long"]) {
+        const bearded: SpriteAppearance = {
+          ...helm,
+          layers: [...helm.layers, { slot: "beard", profile: beard, color: "black" }],
+        };
+        expect(bladeGuardMode(bearded, profile, true, look)).toBeUndefined();
+        const masked: SpriteAppearance = {
+          ...bearded,
+          layers: [
+            ...bearded.layers,
+            { slot: "ITEM_1", profile: "mask", color: "black" },
+          ],
+        };
+        expect(bladeGuardMode(masked, profile, true, look)).toBe("counter");
+      }
+      const lower = { ...look, body: "female" as const };
+      expect(bladeGuardMode(helm, profile, true, lower)).toBe("counter");
+      expect(encounterCut(lower, helm, true, false)?.seconds).toBeUndefined();
     } else if (profile === "katana") {
       expect(cut?.seconds).toBe(71 / 120);
       expect(cut?.lateral).toBeLessThan(0);
@@ -2245,6 +2279,16 @@ it.each([
       expect(primaryBlade(ice, "battle", true)).toBe(profile);
       expect(bladeGuardMode(helm, profile, true, ice)).toBeUndefined();
       expect(bladeGuardMode(crowned, profile, true, ice)).toBeUndefined();
+      const pole: SpriteAppearance = {
+        ...helm,
+        layers: [
+          ...base.layers,
+          { slot: "HAND_2", profile: "spear", color: "gray", mirror: true },
+        ],
+      };
+      expect(bladeGuardMode(pole, profile, true, look)).toBe("counter");
+      expect(encounterCut(look, pole, true, false)).toEqual(cut);
+      expect(bladeGuardMode(pole, profile, true, ice)).toBeUndefined();
     } else expect(cut?.seconds).toBe(64 / 120);
     const replay = replayFighterActions([
       frame(open, defender),

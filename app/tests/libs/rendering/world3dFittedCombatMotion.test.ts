@@ -24,10 +24,13 @@ import type { FittedAttachment } from "@/libs/rendering/world3d/fittedAttachment
 import blades from "@/libs/rendering/world3d/fittedBlades.json";
 import actions from "@/libs/rendering/world3d/fittedCasters.json";
 import chops from "@/libs/rendering/world3d/fittedChops.json";
-import { canShootBow } from "@/libs/rendering/world3d/fittedCombatLoader";
+import { canShootBow, unarmedGuard } from "@/libs/rendering/world3d/fittedCombatLoader";
 import { createFittedCombatMotion } from "@/libs/rendering/world3d/fittedCombatMotion";
 import falls from "@/libs/rendering/world3d/fittedFalls.json";
-import { fitsCombatOutfit } from "@/libs/rendering/world3d/fittedGuard";
+import {
+  fitsCombatOutfit,
+  prepareCombatOutfit,
+} from "@/libs/rendering/world3d/fittedGuard";
 import kicks from "@/libs/rendering/world3d/fittedKicks.json";
 import * as fitted from "@/libs/rendering/world3d/fittedLook";
 import {
@@ -1842,6 +1845,43 @@ it("loads a low strike only for a measured guard and rewinds without moving the 
   }
 });
 
+it("keeps the hook opposite the quiver through guard and throw", () => {
+  const rig = {
+    body: "male",
+    hair: { profile: "hair-short", color: "black" },
+    parts: ["shirt", "pants", "sandals"],
+    dyes: {},
+    attachments: [
+      {
+        socket: "RightStow",
+        profile: "sickle",
+        color: "steel",
+        secondary: "black",
+        grip: "red",
+        mainHand: true,
+      },
+      {
+        socket: "LeftStow",
+        profile: "bow",
+        color: "brown",
+        secondary: "black",
+        grip: "red",
+      },
+      { socket: "Hips", profile: "weapon-c8b41947d7", color: "gray" },
+      { socket: "Head", profile: "bandana", color: "black" },
+    ],
+  } as const;
+  for (const carry of ["combat", "throw", "volley"] as const) {
+    const mounted = prepareCombatOutfit(rig, carry);
+    expect(mounted?.attachments).toEqual([
+      { ...rig.attachments[0], socket: "LeftStow" },
+      { ...rig.attachments[1], socket: "RightStow" },
+      ...rig.attachments.slice(2),
+    ]);
+  }
+  expect(rig.attachments[0].socket).toBe("RightStow");
+});
+
 it("reserves both hands for a matched draw and keeps the quiver clear", () => {
   const wearer: SpriteAppearance = {
     version: 1,
@@ -1913,6 +1953,20 @@ it("reserves both hands for a matched draw and keeps the quiver clear", () => {
     ...dress(secondary, { ...primary, profile }, ...extras),
     body: "male" as const,
   });
+  const armour = { slot: "CHEST", profile: "kitsune-armor", color: "red" };
+  const mainSword = { ...primary, profile: "sword" };
+  const faceMask = { slot: "HEAD", profile: "mask", color: "black" };
+  const maskedSword = dress(mainSword, secondary, armour, faceMask);
+  expect(unarmedGuard(maskedSword, "stowed")).toBe(true);
+  expect(canShootBow(maskedSword)).toBe(true);
+  expect(canShootBow(dress(mainSword, secondary, armour, faceMask, kunai))).toBe(false);
+  expect(canShootBow(offHand("hachiwara"))).toBe(true);
+  expect(
+    canShootBow(dress({ ...primary, profile: "paired-daggers" }, secondary, kunai)),
+  ).toBe(true);
+  expect(canShootBow(dress({ ...primary, profile: "paired-daggers" }, secondary))).toBe(
+    false,
+  );
   const carried = offHand("sword");
   expect(canShootBow(carried)).toBe(true);
   expect(canShootBow({ ...carried, layers: [...carried.layers].reverse() })).toBe(true);
