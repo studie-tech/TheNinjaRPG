@@ -95,7 +95,11 @@ import {
 } from "@/libs/rendering/world3d/fittedStow";
 import { turnThrowSheath } from "@/libs/rendering/world3d/fittedThrow";
 import { bindFlail, bindWhip } from "@/libs/rendering/world3d/fittedWhip";
-import { foxTails, longFoxEars } from "@/libs/rendering/world3d/foxEquipment";
+import {
+  foxTailSkirt,
+  foxTails,
+  longFoxEars,
+} from "@/libs/rendering/world3d/foxEquipment";
 import {
   acquireModelMedia,
   type ModelMediaReference,
@@ -648,9 +652,15 @@ const loadFittedLook = async (
       attachments?.some(
         ({ socket, profile }) => socket === "LeftStow" && profile === "katana",
       );
+    const foldedTail =
+      downward &&
+      body === "female" &&
+      (drawn?.profile === "katana" || drawn?.profile === "fan") &&
+      attachments?.some(({ profile }) => profile === foxTailSkirt);
     // The bow keeps its folded carrier when the dagger leaves the opposite strap.
     const tailProfile =
-      ((downward && drawn?.profile === "dagger" && body === "female") ||
+      (foldedTail ||
+        (downward && drawn?.profile === "dagger" && body === "female") ||
         ambushKnife ||
         (stowedGear && throwMounts) ||
         (drawn?.profile === "katana" && body === "male") ||
@@ -1062,7 +1072,8 @@ const loadFittedLook = async (
             ? (blade === "axe" && horned) ||
               (blade === "dagger" &&
                 (horned || choice?.profile === "hairstyle-8ce97878bc"))
-            : horned && (blade === "sword" || blade === "katana")
+            : (horned && (blade === "sword" || blade === "katana")) ||
+              (foldedTail && blade === "katana")
         ) {
           // Pivot around the handle while the arm passes the head. Finish
           // the turn before the measured striking arc begins.
@@ -1093,7 +1104,7 @@ const loadFittedLook = async (
                 ? -12 * cast - 8 * step
                 : blade === "dagger"
                   ? 22 * cast
-                  : blade === "katana"
+                  : blade === "katana" && !foldedTail
                     ? 16 * cast
                     : 0;
             const tilt =
@@ -1102,7 +1113,9 @@ const loadFittedLook = async (
                 : blade === "dagger"
                   ? -22 * cast
                   : blade === "katana"
-                    ? 6 * (lift + cast)
+                    ? foldedTail
+                      ? 8 * lift
+                      : 6 * (lift + cast)
                     : 0;
             if (!yaw && !tilt) return animate?.(phase, motion);
             item.mesh.translateX(palm);
@@ -1340,7 +1353,7 @@ const loadFittedLook = async (
         }
       }
       if (tailProfile && socketItem.profile === tailProfile) {
-        const { walking, sample } = bindFoxTail(item.mesh, body);
+        const { walking, sample } = bindFoxTail(item.mesh, body, foldedTail);
         item.mesh.userData.walkMount = { rest: walking } satisfies WalkMount;
         releases.push(sample);
         if (draw)

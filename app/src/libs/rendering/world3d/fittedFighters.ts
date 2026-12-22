@@ -47,7 +47,8 @@ import type {
 // recorded cut. Each sample follows one cycle of the creature's combat pose.
 type CreatureCut = GuardSpacing & {
   // A low draw can leave the other hand armed across the return path.
-  counter?: GuardSpacing & { blockedBy?: readonly string[] };
+  blockedBy?: readonly string[];
+  counter?: GuardSpacing;
   carriedCounter?: Partial<
     Record<
       | "bow"
@@ -57,13 +58,12 @@ type CreatureCut = GuardSpacing & {
       | "hood-horned"
       | "crown"
       | "tail"
+      | "trident"
       | "mirror",
       GuardSpacing
     >
   >;
   blockedByMirror?: boolean;
-  blockedByHelmet?: boolean;
-  blockedByBow?: boolean;
   downward?: boolean;
   // Pitch change in radians at the peak of the lash.
   lashDip?: number;
@@ -1225,7 +1225,17 @@ const carriedCounter = (cut: CreatureCut, guard?: SpriteAppearance) => {
   )
     return options.bow;
   const head = guard.layers.find(({ slot }) => slot === "HEAD")?.profile;
-  if (options.tail && guard.layers.some(({ profile }) => profile === foxTailShorts))
+  if (
+    options.trident &&
+    guard.layers.some(({ slot, profile }) => slot === "HAND_2" && profile === "trident")
+  )
+    return options.trident;
+  if (
+    options.tail &&
+    guard.layers.some(
+      ({ profile }) => profile === foxTailShorts || profile === foxTailSkirt,
+    )
+  )
     return options.tail;
   if (head === "crown") return options.crown;
   if (head === "helmet-horned" || head === "hood-horned")
@@ -1244,7 +1254,7 @@ const bladeSpacing = (
   const { body, layers } = guard;
   const target = creatureCuts.get(signature);
   const cut = target?.[blade]?.[body];
-  const blocked = cut?.counter?.blockedBy;
+  const blocked = cut?.blockedBy;
   // Keep the drawn grip through both turns only when the return clears
   // the guard's equipment on approach and recovery.
   if (
@@ -1252,9 +1262,7 @@ const bladeSpacing = (
     (cut &&
       needsMirrorClearance(cut, guard) &&
       !target?.mirrorCounter?.[body] &&
-      !carriedCounter(cut, guard)) ||
-    (cut?.blockedByBow && layers.some(({ profile }) => profile === "bow")) ||
-    (cut?.blockedByHelmet && layers.some(({ profile }) => profile === "helmet-horned"))
+      !carriedCounter(cut, guard))
   )
     return;
   if (cut) return cut;
@@ -1306,6 +1314,15 @@ const clearsDownwardCut = ({ body, layers }: SpriteAppearance, blade: PrimaryBla
   // opposite hip free, and a high sheath needs the hair held by a hood.
   const head = layers.find(({ slot }) => slot === "HEAD")?.profile;
   const horned = head === "helmet-horned" || head === "hood-horned";
+  const foldedTail =
+    body === "female" &&
+    (blade === "katana" || blade === "fan") &&
+    layers.some(({ profile }) => profile === foxTailSkirt) &&
+    layers.some(({ slot, profile }) => slot === "HAND_2" && profile === "katana");
+  const fork =
+    body === "female" &&
+    blade === "katana" &&
+    layers.some(({ slot, profile }) => slot === "HAND_2" && profile === "trident");
   const highGuard =
     body === "female" &&
     horned &&
@@ -1349,7 +1366,7 @@ const clearsDownwardCut = ({ body, layers }: SpriteAppearance, blade: PrimaryBla
           !highGuard &&
           !(body === "male" && blade === "katana" && legs?.profile === "skirt") &&
           (slot !== "WAIST" || (!tuck && !loosePanel))) ||
-        profile === foxTailSkirt ||
+        (profile === foxTailSkirt && !foldedTail) ||
         (profile === "helmet-horned" && !clearsHelmet) ||
         (profile === "hood-horned" &&
           !highGuard &&
@@ -1369,7 +1386,7 @@ const clearsDownwardCut = ({ body, layers }: SpriteAppearance, blade: PrimaryBla
     )
   )
     return false;
-  if (body === "male" || highGuard) return true;
+  if (body === "male" || highGuard || foldedTail || fork) return true;
   // Only the back strap keeps a spare bow above the leading thigh.
   const backBow =
     blade === "hachiwara" ||

@@ -517,7 +517,7 @@ export const bindFieldScarf = (
 
 /** Sweep under the releasing grip, then roll the tail clear of the floor.
  * Each phase is relative to the hip socket so seeking keeps the root fixed. */
-export const bindFoxTail = (mesh: Mesh, body: CharacterBody) => {
+export const bindFoxTail = (mesh: Mesh, body: CharacterBody, folded = false) => {
   const male = body === "male";
   const turn = (pitch: number, yaw: number, roll: number) => {
     const rad = MathUtils.DEG2RAD;
@@ -530,7 +530,9 @@ export const bindFoxTail = (mesh: Mesh, body: CharacterBody) => {
     ? new Quaternion().setFromEuler(
         new Euler(0, 89 * MathUtils.DEG2RAD, 86 * MathUtils.DEG2RAD, "YXZ"),
       )
-    : turn(30, -100, -60);
+    : folded
+      ? turn(-35, -115, 15)
+      : turn(30, -100, -60);
   const toSocket = new Matrix4();
   const target = new Quaternion();
   // Walking doubles need space behind the swinging hem.
@@ -553,7 +555,10 @@ export const bindFoxTail = (mesh: Mesh, body: CharacterBody) => {
       toSocket.copy(mesh.parent.matrixWorld).invert().multiply(bodyMatrix);
       target.setFromRotationMatrix(toSocket).multiply(settled);
     } else target.copy(settled);
-    mesh.quaternion.slerp(target, MathUtils.smoothstep(phase, mid, male ? 0.56 : 0.42));
+    mesh.quaternion.slerp(
+      target,
+      MathUtils.smoothstep(phase, mid, male ? 0.56 : folded ? 0.39 : 0.42),
+    );
   };
   return { walking, sample };
 };
@@ -900,11 +905,13 @@ export const bindCombatSheath = (
     outfit?.outerAxe ||
     (!male && (weapon === "paired-katana" || (!right && longBlade)));
   const unpin =
-    !male && weapon === "bow"
-      ? release - 0.01
-      : unpinOnRelease
-        ? release
-        : release + 0.01;
+    wideFork && opposite === "katana"
+      ? release - 0.025
+      : !male && weapon === "bow"
+        ? release - 0.01
+        : unpinOnRelease
+          ? release
+          : release + 0.01;
   const settle = single.settle - advance;
   const z =
     single.z -
