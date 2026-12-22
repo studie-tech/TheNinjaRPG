@@ -1579,6 +1579,23 @@ const daggerStep = (
   };
 };
 
+// Reach below the brim with the point or the head of the weapon.
+// The shorter stride closes on the upper arm one frame earlier.
+const insideStep = (grip: BattleBlade, tall: boolean, high: boolean) => {
+  if (grip === "paired-katana") return tall ? (high ? 1.34 : 1.29) : high ? 1.24 : 1.19;
+  if (tall) {
+    if (high && grip === "sickle") return 0.968;
+    if (high && (grip === "notched-field-blade" || grip === "frost-crescent-cleaver"))
+      return 0.995;
+    if (grip === "ice-cleaver") return high ? 1.21 : 1.14;
+    if (grip === "bell-hammer") return 1.17;
+    return;
+  }
+  if (grip === "sword" || grip === "katana" || grip === "leaf-spear")
+    return high ? 1.44 : 1.39;
+  if (grip === "elemental-staff" || grip === "jewel-staff") return high ? 1.39 : 1.36;
+};
+
 // A level slash catches a raised rim on the way in or on the return.
 // Lean into the upper arm from the planted foot. The ice blade extends
 // past the ordinary katana and needs extra room outside the guard.
@@ -1591,8 +1608,10 @@ const shoulderCut = (
   if (grip === "dagger") return daggerStep(attacker, guard);
   const curved =
     grip === "silk-reaper" || grip === "moon-crescent" || grip === "solstice-wheel";
-  if (attacker.body !== "male" && !curved) return;
   const high = guard.body === "male";
+  const tall = attacker.body === "male";
+  const inside = insideStep(grip, tall, high);
+  if (!tall && !curved && !inside) return;
   const underRim = clearsHeaddress(grip, attacker.body);
   const rim = guard.layers.some(
     ({ profile }) =>
@@ -1614,7 +1633,7 @@ const shoulderCut = (
     guard.layers.some(({ profile }) => profile === "hooded-cloak");
   const spare =
     high &&
-    (step || curved) &&
+    (step || curved || inside) &&
     guard.layers.some(
       ({ slot, profile }) =>
         strappedCounterWeapon(slot, profile) ||
@@ -1626,12 +1645,57 @@ const shoulderCut = (
     !high &&
     forkedBlade(grip) &&
     guard.layers.some(({ slot, profile }) => slot === "HAND_2" && profile === "axe");
+  const lowSheath =
+    !high &&
+    grip === "ice-cleaver" &&
+    !rim &&
+    guard.layers.some(({ slot, profile }) => slot === "HAND_2" && profile === "katana");
   const lowBeard = !high && beardOverSpare(guard);
   if (
-    (!rim && !strap && !beard && !spare && !lowBeard && !lowAxe) ||
+    (!rim && !strap && !beard && !spare && !lowBeard && !lowAxe && !lowSheath) ||
     primaryBlade(attacker, "battle", true) !== grip
   )
     return;
+  if (inside) {
+    // The cleaver already clears a lower horn on the ordinary sweep.
+    if (
+      high
+        ? !beard &&
+          !spare &&
+          !guard.layers.some(({ profile }) => profile === "wide-hat")
+        : !lowSheath && (!rim || clearsLowHorns(grip, attacker))
+    )
+      return;
+    // A compact hook reaches the arm earlier, before the free hand closes.
+    if (
+      grip === "sickle" ||
+      grip === "notched-field-blade" ||
+      grip === "frost-crescent-cleaver"
+    )
+      return {
+        seconds: (grip === "sickle" ? 54 : 58) / 120,
+        distance: inside,
+        lateral: grip === "sickle" ? 0.34 : 0.3,
+        lean: grip === "sickle" ? 0.09 : 0.1,
+        approachPower: 12,
+        recoveryPower: 12,
+      };
+    return {
+      seconds: (tall ? 70 : 69) / 120,
+      toeReach: tall ? undefined : 0.46,
+      lean: tall ? (high ? 0.31 : 0.29) : 0.295,
+      lateral: tall
+        ? grip === "bell-hammer"
+          ? 0
+          : -0.025
+        : high && grip === "paired-katana"
+          ? -0.025
+          : -0.07,
+      distance: inside,
+      approachPower: 12,
+      recoveryPower: 12,
+    };
+  }
   const ice =
     grip === "katana" &&
     fitEquipment(attacker.layers, attacker.body).some(
@@ -2355,7 +2419,7 @@ const clearsEncounterCarry = (
       case "axe":
         return high || !forkedBlade(incoming) || !!shoulder;
       case "katana":
-        return high || lowHorns || incoming !== "ice-cleaver";
+        return high || lowHorns || incoming !== "ice-cleaver" || !!shoulder;
       case "spear":
         return high && (!highKatana || !!shoulder);
       default:
