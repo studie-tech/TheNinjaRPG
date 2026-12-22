@@ -15,6 +15,7 @@ import {
   userItem,
   userItemImbuement,
 } from "@/drizzle/schema";
+import { rebuildBattleReplay } from "@/libs/combat/replay";
 import { Pusher } from "@/libs/pusher";
 import { initiateBattle } from "@/server/api/routers/combat";
 import { itemRouter } from "@/server/api/routers/item";
@@ -203,6 +204,68 @@ describeWithDatabase("quest battle entry item identity", () => {
       await client.query.userData.findFirst({ where: eq(userData.userId, "hero") }),
     ).toMatchObject({ status: "BATTLE", battleId: result.battleId });
   });
+
+  const portrait =
+    "https://bbenpyo9uu.ufs.sh/f/0tzd8oDeiVIzphGdIHUCToatIj3q1EcUVmCM7KRrQ2d4ObS0";
+  const avatarLight = "https://ui0arpl8sm.ufs.sh/f/thumbnail-VykZ_I33dlu2TwNm9aDiE.png";
+  for (const [source, avatar] of [
+    ["full portrait", portrait],
+    ["thumbnail alone", null],
+    ["replacement portrait", "https://example.com/another-guard.webp"],
+  ] as const) {
+    it(`keeps the quest guard's identity in admission and replay with ${source}`, async () => {
+      const { client, attempt } = await entrySnapshot(false);
+      await client
+        .update(userData)
+        .set({ avatar, avatarLight })
+        .where(eq(userData.userId, "foe"));
+      const result = await initiateBattle(
+        {
+          client,
+          userIds: ["hero"],
+          targetIds: ["foe"],
+          actionUserId: "hero",
+          returnBattle: true,
+          questAttempt: attempt,
+          questBattleSource: { questId: "pyramid", objectiveId: "floor" },
+        },
+        "QUEST",
+      );
+      expect(result.success).toBe(true);
+      const replay = rebuildBattleReplay(await client.query.battleAction.findMany());
+      const guard = replay?.[0]?.usersState.find((user) => user.isAi);
+      if (!guard) throw new Error("Missing quest guard");
+      expect(guard.avatar).toBe(avatar ?? avatarLight);
+      expect(result).toMatchObject({
+        battle: {
+          usersState: expect.arrayContaining([
+            expect.objectContaining({
+              userId: guard.userId,
+              avatar: guard.avatar,
+              ...(guard.spriteAppearance && {
+                spriteAppearance: guard.spriteAppearance,
+              }),
+            }),
+          ]),
+        },
+      });
+      if (avatar && avatar !== portrait) {
+        expect(guard.spriteAppearance).toBeUndefined();
+        return;
+      }
+      expect(guard.spriteAppearance?.npcOutfit).toBe(true);
+      expect(guard.spriteAppearance?.layers).toEqual(
+        expect.arrayContaining([
+          expect.objectContaining({ slot: "HAND_1", profile: "patrol-leaf-spear" }),
+          expect.objectContaining({
+            slot: "HAND_2",
+            profile: "riveted-roundshield",
+            mirror: true,
+          }),
+        ]),
+      );
+    });
+  }
 
   it("sends the entry transaction's battle writes one at a time", async () => {
     const { client, attempt } = await entrySnapshot(false);
