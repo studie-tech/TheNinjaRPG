@@ -801,6 +801,26 @@ it("rejects unsafe dependencies and decompression allocations before parsing geo
     ),
   ).toThrow("size limit");
 });
+it.each(["parent-first", "child-first"])(
+  "limits model hierarchies to 128 edges with %s node order",
+  (order) => {
+    const validate = (depth: number) => {
+      const base = document();
+      const chain = Array.from({ length: depth + 1 }, (_, index) => {
+        const child = order === "parent-first" ? index + 1 : index - 1;
+        return child < 0 || child > depth
+          ? {}
+          : { children: [base.nodes.length + child] };
+      });
+      return validateCharacterModelDocument(
+        glb({ ...base, nodes: [...base.nodes, ...chain] }),
+        variant,
+      );
+    };
+    expect(() => validate(128)).not.toThrow();
+    expect(() => validate(129)).toThrow("hierarchy");
+  },
+);
 it("rejects cycles and repeated children even outside the selected mesh", () => {
   const cyclic = {
     ...document(),
