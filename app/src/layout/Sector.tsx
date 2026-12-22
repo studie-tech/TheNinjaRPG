@@ -2813,7 +2813,7 @@ const SectorScene = (props: SectorProps & { centerEntry: SectorWindowEntry }) =>
         onTap: (hit, client) => travelCallbacks.current.onTap(hit, client),
         onReady: () => travelCallbacks.current.onReady(),
         onHover: (structureId, locationId, pointerType) => {
-          // Touch keeps its tapped building selected; mouse hover dismisses over empty map space.
+          // Touch selects by tap. Leaving the canvas can mean entering the building control.
           if (
             pointerType !== "touch" &&
             !buildingEntryRef.current &&

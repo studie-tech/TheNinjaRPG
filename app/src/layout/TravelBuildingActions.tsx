@@ -183,12 +183,13 @@ export const TravelBuildingActions = ({
   );
 };
 
-/** A tap selects a building until dismissal. Walking into a new service area resets dismissal. */
+/** A tap holds the entrance across empty space between a roof and its control. */
 export const createBuildingSelection = () => {
   const initial = { nearby: null, hovered: null, dismissed: false };
   let state: { nearby: string | null; hovered: string | null; dismissed: boolean } =
     initial;
   let pointer: string | null = null;
+  let isPinned = false;
   const listeners = new Set<() => void>();
   const set = (next: typeof state) => {
     if (
@@ -204,18 +205,28 @@ export const createBuildingSelection = () => {
     get: () => state,
     reset: () => {
       pointer = null;
+      isPinned = false;
       set(initial);
     },
     approach: (nearby: string | null) => {
-      if (nearby !== state.nearby) set({ ...state, nearby, dismissed: false });
+      if (nearby === state.nearby) return;
+      if (nearby && isPinned) {
+        isPinned = false;
+        set({ nearby, hovered: null, dismissed: false });
+      } else set({ ...state, nearby, dismissed: false });
     },
     pointAt: (hovered: string | null, tap = false) => {
       // The camera re-picks a stationary pointer. Only a new hover or tap reopens a dismissed door.
       if (!tap && pointer === hovered) return;
       pointer = hovered;
+      if (!tap && isPinned && (!hovered || hovered === state.hovered)) return;
+      isPinned = tap && !!hovered;
       set({ ...state, hovered, dismissed: false });
     },
-    dismiss: () => set({ ...state, hovered: null, dismissed: !!state.nearby }),
+    dismiss: () => {
+      isPinned = false;
+      set({ ...state, hovered: null, dismissed: !!state.nearby });
+    },
     subscribe: (listener: () => void) => {
       listeners.add(listener);
       return () => {

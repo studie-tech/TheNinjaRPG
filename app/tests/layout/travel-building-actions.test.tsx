@@ -195,6 +195,23 @@ it("leaves camera drags to the map and dismisses on outside presses", () => {
   boundary.remove();
 });
 
+it("keeps a clicked roof selected across the gap to its entrance", () => {
+  const selection = createBuildingSelection();
+  selection.pointAt("academy");
+  selection.pointAt("academy", true);
+  selection.pointAt(null);
+  expect(selection.get().hovered).toBe("academy");
+  selection.pointAt("shop");
+  expect(selection.get().hovered).toBe("shop");
+  selection.pointAt(null);
+  expect(selection.get().hovered).toBeNull();
+
+  selection.pointAt("academy", true);
+  selection.pointAt(null);
+  selection.approach("bank");
+  expect(selection.get()).toEqual({ nearby: "bank", hovered: null, dismissed: false });
+});
+
 it("dismisses a hovered entrance until a fresh tap, hover or approach", () => {
   const selection = createBuildingSelection();
   const render = vi.fn();
