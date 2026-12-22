@@ -1025,7 +1025,7 @@ export const createWorldCombatActors = (options: {
     targets: NonNullable<FighterPlan["bladeTargets"]>,
     signal: AbortSignal,
   ) => {
-    for (const [id, distance] of targets) {
+    targetsLoop: for (const [id, distance] of targets) {
       const guard = records.get(id);
       if (
         options.fittedFighters === "live" &&
@@ -1037,8 +1037,8 @@ export const createWorldCombatActors = (options: {
       const drawn = guard.fitted?.bladeTargets;
       if (
         drawn &&
-        (targets.size !== 1 ||
-          drawn.size !== 1 ||
+        (((targets.size !== 1 || drawn.size !== 1) &&
+          !(guard.fitted?.squad && records.get(attacker)?.fitted?.squad)) ||
           distance !== "fitted" ||
           drawn.get(attacker) !== "fitted")
       )
@@ -1051,8 +1051,11 @@ export const createWorldCombatActors = (options: {
           // A zoom can cancel this request while its media is still loading.
           const model = await Promise.race([pending.grip, pending.ready]);
           if (records.get(id) !== guard || signal.aborted) return false;
-          if (guard.pending === pending)
-            return !!model?.humanBody && !!model.guardDistance && !!model.bladeDistance;
+          if (guard.pending === pending) {
+            if (!model?.humanBody || !model.guardDistance || !model.bladeDistance)
+              return false;
+            continue targetsLoop;
+          }
         } else {
           await pending.ready;
           if (records.get(id) !== guard) return false;
@@ -1087,6 +1090,7 @@ export const createWorldCombatActors = (options: {
           const guard = records.get(id);
           // Seeking before an arrival or past a departure removes the actor.
           if (!guard && absentReplayGuard(id)) continue;
+          if (record.fitted.squad && guard?.user.leftBattle) continue;
           if (guard?.fitted && (guard.pending || guard.visual?.motion?.guardDistance))
             continue;
           record.fitted = undefined;

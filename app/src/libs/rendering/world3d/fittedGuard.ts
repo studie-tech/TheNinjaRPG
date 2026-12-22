@@ -1467,6 +1467,25 @@ const fieldGuards: [string, CarrierFit][] = [
   fieldGuard(
     [
       "loose-training-trousers",
+      "open-toe-training-sandals",
+      "sash",
+      "open-travel-kimono",
+      "beads",
+      "cloth-wrist-wraps",
+    ],
+    "hair-topknot",
+    [],
+  ),
+  fieldGuard(
+    ["loose-training-trousers", "robe", "boots", "plain-travel-cloak", "gloves"],
+    "hairstyle-0f0698794a",
+    ["crown"],
+    kit(),
+    "female",
+  ),
+  fieldGuard(
+    [
+      "loose-training-trousers",
       "boots",
       "sleeved-segmented-cuirass",
       "bound-shin-guards",

@@ -692,7 +692,10 @@ export const wearsGuardArmour = (
       !!attachments?.some(({ profile }) => profile === "archer-quiver") ||
       (parts.includes("plate") &&
         !!attachments?.some(({ profile }) => profile === "relay-helm"))
-    : parts.includes("open-travel-kimono-short") ||
+    : (parts.includes("robe") &&
+        parts.includes("plain-travel-cloak") &&
+        !!attachments?.some(({ profile }) => profile === "crown")) ||
+      parts.includes("open-travel-kimono-short") ||
       (parts.includes("sleeved-segmented-cuirass") &&
         parts.includes("field-shoulder-guards"));
 

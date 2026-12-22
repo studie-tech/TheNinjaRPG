@@ -53,6 +53,8 @@ type CreatureCut = GuardSpacing & {
 type BladeTarget = "fitted" | number | CreatureCut;
 
 export type FighterPlan = {
+  /** Multiple armed NPCs may depend on the same captured line of guards. */
+  squad?: boolean;
   kick?: KickTarget;
   downward?: boolean;
   /** A replay can seek into a free-hand action or the idle after it. */
@@ -301,6 +303,8 @@ const restrictedJabCuts = new Map<string, readonly PrimaryBlade[]>([
 // These broad frames and cuffs need a clear return path past a drawn weapon.
 const freeHandUniforms = new Set([
   ...restrictedJabCuts.keys(),
+  "female|body:body|head:head-soft|hair:hairstyle-0f0698794a|legs:loose-training-trousers|feet:boots|CHEST:robe|HEAD:crown|BACK:plain-travel-cloak|HAND:gloves",
+  "male|body:body|head:head-soft|hair:hair-topknot|legs:loose-training-trousers|feet:open-toe-training-sandals|CHEST:open-travel-kimono|NECKLACE:beads|BELT:sash|HAND:cloth-wrist-wraps",
   "male|body:shadow-body|head:shadow-head|legs:loose-training-trousers|feet:boots|HAND:gloves|HEAD:conical-travel-hat|FACE:mask|CHEST:sleeved-segmented-cuirass|SASH:ragged-guard-sash|NECKLACE:scarf|FOREARMS:wrapped-forearm-plates|SHINS:bound-shin-guards|EYES:glowing-eyes|SCARF:long-field-scarf|SHOULDERS:left-lapped-pauldron|HAND_2:seal-card-fan*",
   capturedApron,
   "male|body:shadow-body|head:shadow-head|legs:loose-training-trousers|feet:boots|HAND:gloves|HEAD:hood|FACE:mask|CHEST:sleeved-segmented-cuirass|SASH:ragged-guard-sash|NECKLACE:scarf|FOREARMS:wrapped-forearm-plates|SHINS:bound-shin-guards|EYES:glowing-eyes|SCARF:long-field-scarf|SHOULDERS:left-lapped-pauldron",
@@ -1108,6 +1112,39 @@ const canWaitForDraw = (
   );
 };
 
+// A captured NPC weapon stays drawn as the target changes. Plan the whole
+// opposing line up front so two armed guards can load each other's grips.
+const squadBladePlan = (
+  actor: ReturnedUserState,
+  users: readonly ReturnedUserState[],
+  blade: PrimaryBlade,
+  previous?: FighterPlan,
+): FighterPlan | undefined => {
+  if (!actor.isAi || !actor.spriteAppearance?.npcOutfit) return;
+  const targets = previous?.bladeTargets;
+  let guards: Map<string, BladeTarget> | undefined;
+  for (const other of users) {
+    if (other.direction === actor.direction || other.leftBattle) continue;
+    if (targets?.has(other.userId)) continue;
+    if (targets || !eligibleFighter(other, users)) return;
+    if (other.isAi) {
+      if (!other.spriteAppearance?.npcOutfit && !fieldOpponent(other, blade)) return;
+    } else {
+      const look = playerGuard(other, true);
+      if (!look || !unarmedGuard(look)) return;
+    }
+    guards ??= new Map();
+    guards.set(other.userId, "fitted");
+  }
+  if (!guards) return previous;
+  return {
+    squad: true,
+    cues: bladeActions(blade),
+    bladeTargets: guards,
+    sheathedGuards: new Set(guards.keys()),
+  };
+};
+
 // A live player can take a hit or fall before their first turn. Prepare the
 // complete grip up front and require measured contact with every opposing rig.
 const liveBladePlan = (
@@ -1134,6 +1171,16 @@ const liveBladePlan = (
   const fresh =
     user.spriteAction?.id !== lastCue && (cue === "slash" || cue === "thrust");
   const struck = fresh ? meleeTarget(user, users) : undefined;
+  if (previous?.squad || (!previous && user.isAi && users.length > 2)) {
+    // A snapshot restored mid-fight can still name an old target tile.
+    if (
+      fresh &&
+      (before || previous) &&
+      (!struck || (before && meleeTarget(user, before)?.userId !== struck.userId))
+    )
+      return;
+    return squadBladePlan(user, users, blade, previous);
+  }
   if (fresh && !struck) return;
   // A two-weapon outfit can fit with one weapon in hand but clash when
   // both hang from the back. Start those duels in the measured grip.
@@ -1469,8 +1516,11 @@ export const replayFighterActions = (
             candidates.delete(user.userId);
             continue;
           }
-          candidate.guards ??= new Map();
-          if (!candidate.guards.has(target.userId)) {
+          if (
+            !(candidate.encounter && opening.usersState.length > 2) &&
+            !candidate.guards?.has(target.userId)
+          ) {
+            candidate.guards ??= new Map();
             const distance = target.isAi
               ? encounterBladeDistance(
                   frames,
@@ -1540,6 +1590,25 @@ export const replayFighterActions = (
     // The guard can fall before its first turn. Keep the drawn weapon
     // and its release even if there is no recorded slash to plan from.
     if (!candidate.encounter && blade === "streamered-leaf-spear") continue;
+    if (candidate.encounter && blade && opening.usersState.length > 2) {
+      const actor = opening.usersState.find((user) => user.userId === id);
+      if (!actor || simultaneousStrikes || nextFrame !== frames.length) continue;
+      const plan = squadBladePlan(actor, opening.usersState, blade);
+      if (
+        plan &&
+        [...cues].every((cue) => plan.cues.has(cue)) &&
+        frames.every(({ usersState }) =>
+          usersState.every(
+            (other) =>
+              other.direction === actor.direction ||
+              other.leftBattle ||
+              plan.bladeTargets?.has(other.userId),
+          ),
+        )
+      )
+        fighters.set(id, plan);
+      continue;
+    }
     if (candidate.encounter && blade && !duel) {
       const other = opening.usersState.find((user) => user.userId !== id);
       const look = other && playerGuard(other);
