@@ -1693,10 +1693,6 @@ it("takes a walking step only for the measured long reaches", () => {
       const target = { profile, id: "foe", sandals: true };
       for (const detail of ["full", "medium", "distant"] as const) {
         const path = planKick(body, target, detail, 0.25, distance);
-        if (body === "male" && profile === "sandstalker") {
-          expect(path).toBeUndefined();
-          continue;
-        }
         if (!path) throw new Error("Missing step into range");
         expect(path(0.185).step?.weight).toBeGreaterThan(0);
         expect(path(kickLength - 0.235).step?.weight).toBeGreaterThan(0);
@@ -1819,6 +1815,26 @@ it("loads a low strike only for a measured guard and rewinds without moving the 
     expect(hips.position.x).toBeCloseTo(approach);
     actor.render("punch", 0.185, false, undefined, path);
     expect(hips.position.x).toBeGreaterThan(12);
+    const low = planKick(
+      "male",
+      { ...target, profile: "sandstalker" },
+      "distant",
+      0.75,
+      distance,
+    )!;
+    actor.render("punch", 0.6, false, undefined, low);
+    const angle = Math.PI / 90;
+    expect(model.scene.rotation.x).toBeCloseTo(angle, 6);
+    expect(model.scene.position.y).toBeCloseTo(0.35 * Math.sin(angle), 6);
+    actor.finishPoseBlend?.();
+    expect(model.scene.position.y).toBeCloseTo(0.35 * Math.sin(angle), 6);
+    actor.render("punch", kickLength, false, undefined, low);
+    expect(model.scene.rotation.x).toBe(0);
+    expect(model.scene.position.y).toBe(0);
+    actor.render("punch", 0.6, false, undefined, low);
+    actor.render("combat", 0, true);
+    expect(model.scene.rotation.x).toBe(0);
+    expect(model.scene.position.y).toBe(0);
     actor.render("punch", 0, false);
     expect(hips.position.x).toBeCloseTo(8);
   } finally {
