@@ -5180,6 +5180,79 @@ it("tracks the sword, offhand bow and free hands through windup and idle seeks",
   expect(replayGrip(replay, jab, 4).cues.has("punch")).toBe(true);
 });
 
+it.each(["Female", "Male"] as const)(
+  "sheathes the %s hook between bow shots and redraws it against an unarmed player",
+  (gender) => {
+    const { guard, wield } = bladeDuel();
+    const base = resolveSpriteAppearance({ gender });
+    const male = base.body === "male";
+    const layer = (slot: string, profile: string) => ({
+      slot,
+      profile,
+      color: "black",
+    });
+    const ready = {
+      ...wield("hachiwara"),
+      spriteAction: undefined,
+      spriteAppearance: {
+        ...base,
+        layers: [
+          ...base.layers.map((item) =>
+            item.slot === "head"
+              ? { ...item, profile: male ? "head-elderly" : "head-sharp" }
+              : item,
+          ),
+          ...(male ? [] : [layer("tattoo", "tattoo")]),
+          layer("CHEST", "shirt"),
+          layer("FEET", "boots"),
+          layer("HAND_1", "hachiwara"),
+          { ...layer("HAND_2", "bow"), mirror: true },
+          layer("HEAD", "headband"),
+          ...(male ? [layer("ITEM_1", "scarf")] : []),
+          layer("LEGS", "pants"),
+          layer("THROWN", "weapon-c8b41947d7"),
+          layer("WAIST", "belt"),
+        ],
+      },
+    };
+    const attack = { ...ready, spriteAction: cue("slash") };
+    const shot = { ...ready, spriteAction: cue("shoot") };
+    const jab = { ...ready, spriteAction: cue("punch") };
+    const again = { ...ready, spriteAction: { ...cue("shoot"), id: "again" } };
+    const finish = { ...ready, spriteAction: { ...cue("slash"), id: "finish" } };
+    const states = [ready, attack, shot, jab, again, finish];
+    for (const body of ["Male", "Female"] as const) {
+      const rival = {
+        ...guard,
+        spriteAppearance: resolveSpriteAppearance({ gender: body }),
+      };
+      const loaded = liveFighterActions(attack, [attack, rival])!;
+      expect(loaded.bladeTargets?.get(rival.userId)).toBe("fitted");
+      const bow = liveGripChange(shot, loaded, [shot, rival])!;
+      expect(bow.cues.has("shoot")).toBe(true);
+      const free = liveGripChange(jab, bow, [jab, rival])!;
+      expect(free.cues.has("punch")).toBe(true);
+      const redraw = liveGripChange(again, free, [again, rival])!;
+      expect(
+        liveGripChange(finish, redraw, [finish, rival])?.bladeTargets?.get(
+          rival.userId,
+        ),
+      ).toBe("fitted");
+      const frames = states.map((user, version) => ({
+        ...frame(user, rival),
+        version,
+      }));
+      const replay = replayFighterActions(frames).get(ready.userId)!;
+      expect(replayGrip(replay, shot, 1).cues.has("shoot")).toBe(true);
+      expect(replayGrip(replay, jab, 2).cues.has("punch")).toBe(true);
+      expect(replayGrip(replay, again, 3).cues.has("shoot")).toBe(true);
+      expect(replayGrip(replay, finish, 4).cues.has("slash")).toBe(true);
+    }
+    const armed = { ...guard, spriteAppearance: wield("sword").spriteAppearance };
+    expect(liveFighterActions(attack, [attack, armed])?.bladeTargets).toBeUndefined();
+  },
+);
+
 it("keeps the spare strapped between a jab and a shot in both orders", () => {
   const { guard, wield } = bladeDuel();
   const target = { ...wield("sword"), spriteAction: undefined };
