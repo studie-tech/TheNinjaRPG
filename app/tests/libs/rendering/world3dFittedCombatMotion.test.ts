@@ -86,6 +86,7 @@ const fixture = () => {
     flexibleWeapon: undefined,
     remount: vi.fn(),
     sampleGarment: vi.fn(),
+    soleHeight: () => 0,
     setDetail: vi.fn(),
     currentDetail: () => "medium" as const,
     dispose: vi.fn(),
