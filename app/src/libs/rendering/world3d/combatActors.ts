@@ -78,6 +78,7 @@ import type {
 import {
   equippedJabGuard,
   type FighterPlan,
+  fittedCreatureCounter,
   keepsStarLoadout,
   liveCreatureBladePlan,
   liveFighterActions,
@@ -2096,12 +2097,28 @@ export const createWorldCombatActors = (options: {
                   }
                 }
                 const bladeGuard = record.fitted?.bladeTargets?.get(other.user.userId);
-                if (
+                const cut =
                   attack !== "punch" &&
                   motion?.bladeDistance &&
-                  typeof bladeGuard === "object" &&
+                  !guard?.humanBody &&
+                  typeof bladeGuard === "object"
+                    ? bladeGuard
+                    : undefined;
+                const counter =
+                  attack === "punch" &&
+                  reach &&
+                  !motion?.humanBody &&
+                  guard?.humanBody &&
+                  guard.bladeDistance &&
+                  typeof other.fitted?.bladeTargets?.get(user.userId) === "object" &&
+                  Math.abs(direction.y) < 1e-5
+                    ? fittedCreatureCounter(user, guard.humanBody)
+                    : undefined;
+                const step = cut ?? counter;
+                if (
+                  step &&
                   guard?.readyFor("combat") &&
-                  !guard.humanBody &&
+                  record.timing.impact &&
                   !other.reaction &&
                   !other.cue &&
                   !other.arrival &&
@@ -2112,29 +2129,32 @@ export const createWorldCombatActors = (options: {
                   // Sample the projected guard at contact, using the same clock
                   // as the recorded clip and the target's reaction.
                   const blade =
+                    cut &&
                     user.spriteAppearance &&
                     primaryBlade(user.spriteAppearance, "battle");
-                  const strike = bladeGuard.frame / 120;
-                  const contactAt = frame.now + strike * 1000;
+                  const strikeMs = cut
+                    ? (cut.frame / 120) * 1000
+                    : record.timing.durationMs * record.timing.impact;
+                  const contactAt = frame.now + strikeMs;
                   const seconds = contactAt / 1000 + other.phase;
                   const duration = guard.duration("combat");
                   const cycle = duration ? (seconds % duration) / duration : 0;
                   holdDetail(record, contactAt);
                   holdDetail(other, contactAt);
-                  record.timing.impact = (strike * 1000) / record.timing.durationMs;
+                  if (cut) record.timing.impact = strikeMs / record.timing.durationMs;
                   record.timing.defender = {
                     id: other.user.userId,
                     seconds,
-                    recoil: "guard",
+                    recoil: cut ? "guard" : "blended",
                     // The short thrust holds its extension before the wrist
                     // turns. Step in later so the point meets the impact cue.
                     approachPower:
                       blade === "dagger" || blade === "paired-daggers" ? 2 : undefined,
                     recoveryPower: 3,
                   };
-                  separation = sampleGuardSpacing(bladeGuard.mm, cycle) * scale;
-                  lateral = ((bladeGuard.lateralMm ?? 0) * scale) / 1000;
-                  advanceLimit = Infinity;
+                  separation = sampleGuardSpacing(step.mm, cycle) * scale;
+                  lateral = ((step.lateralMm ?? 0) * scale) / 1000;
+                  if (cut) advanceLimit = Infinity;
                   break;
                 }
                 if (
