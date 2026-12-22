@@ -4186,6 +4186,67 @@ it.each(lowGuards)("retains the %s kick in live and replay", (profile, avatar) =
   }
 });
 
+it.each(["Male", "Female"] as const)(
+  "uses the equipped %s shoe for a kick with a stowed blade",
+  (gender) => {
+    const target = makeBattleUser("hound", {
+      isAi: true,
+      isOriginal: true,
+      direction: "right",
+      longitude: 1,
+      latitude: 0,
+      avatar: lowGuards[0][1],
+    });
+    const base = resolveSpriteAppearance({ gender });
+    const equip = (...extra: SpriteAppearance["layers"]) =>
+      makeBattleUser("hero", {
+        direction: "left",
+        longitude: 0,
+        latitude: 0,
+        spriteAppearance: {
+          ...base,
+          layers: [
+            ...base.layers,
+            { slot: "CHEST", profile: "kitsune-armor", color: "black" },
+            { slot: "HAND_1", profile: "armarmour", color: "black" },
+            { slot: "WAIST", profile: "belt", color: "black" },
+            ...extra,
+          ],
+        },
+      });
+    const spare = {
+      slot: "HAND_2",
+      profile: "katana",
+      mirror: true,
+      color: "silver",
+    } as const;
+    for (const profile of ["sandals", "boots", "footarmour"]) {
+      const shoe = { slot: "FEET", profile, color: "black" } as const;
+      const user = equip(spare, shoe);
+      const hit = { ...user, spriteAction: cue("punch") };
+      const expected = {
+        id: target.userId,
+        profile: "cindermaw-hound",
+        sandals: profile === "sandals",
+      };
+      expect(liveKickPlan(user, [user, target])?.kick).toEqual(expected);
+      expect(
+        replayFighterActions([frame(user, target), frame(hit, target)]).get(user.userId)
+          ?.kick,
+      ).toEqual(expected);
+    }
+    const sword = equip({ ...spare, profile: "sword" });
+    expect(!!liveKickPlan(sword, [sword, target])).toBe(gender === "Male");
+    for (const invalid of [
+      equip({ ...spare, mirror: false }),
+      equip(spare, spare),
+      equip(spare, { slot: "THROWN", profile: "dagger", color: "silver" }),
+      equip(spare, { slot: "FEET", profile: "tabi", color: "black" }),
+    ])
+      expect(liveKickPlan(invalid, [invalid, target])).toBeUndefined();
+  },
+);
+
 it.each(["shuriken", "weapon-c8b41947d7"])(
   "keeps a low strike and the last %s on one fighter through release and replay",
   (profile) => {

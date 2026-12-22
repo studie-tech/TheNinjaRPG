@@ -1,10 +1,14 @@
 import { MathUtils } from "three";
-import { clearsRaisedArm } from "@/libs/rendering/world3d/fittedCombatLoader";
+import {
+  clearsRaisedArm,
+  kunaiProfile,
+  unarmedGuard,
+} from "@/libs/rendering/world3d/fittedCombatLoader";
 import steps from "@/libs/rendering/world3d/fittedKickSteps.json";
 import { sampleGuardSpacing } from "@/libs/rendering/world3d/guardSpacing";
 import type { CharacterModelDetail } from "@/validators/characterModel";
 import type { CharacterBody, SpriteAppearance } from "@/validators/characterSprites";
-import { hairStyleProfiles } from "@/validators/register";
+import { facialHairStyleProfiles, hairStyleProfiles } from "@/validators/register";
 
 export const kickContact = 146 / 240;
 export const kickLength = 1.5;
@@ -24,13 +28,22 @@ const reaches = {
 
 export type KickTarget = { id: string; profile: string; sandals: boolean };
 
-// Paint has no contact surface. Keep the optional head pieces and belt
-// projectile separate from armour, weapons and custom body replacements.
+// The planted leg turns across the belt during the kick. Keep hanging
+// layers and long waist attachments out of its path.
+const accessories = [
+  "beads",
+  "gem",
+  "mask",
+  "necklace",
+  "ring",
+  "shield",
+  "weapon-f08fab6aa1",
+];
 const fieldLayers = new Map<string, readonly string[]>([
   ["body", ["body"]],
   ["shirt", ["shirt"]],
   ["legs", ["pants"]],
-  ["feet", ["sandals"]],
+  ["feet", ["sandals", "boots"]],
   [
     "head",
     [
@@ -46,25 +59,67 @@ const fieldLayers = new Map<string, readonly string[]>([
     "hair",
     Object.values(hairStyleProfiles).filter((profile) => clearsRaisedArm({ profile })),
   ],
-  ["beard", ["beard-stubble", "beard-full", "beard-long"]],
+  ["beard", Object.values(facialHairStyleProfiles)],
   ["glasses", ["glasses"]],
   ["piercing", ["piercing"]],
   ["bandana", ["bandana"]],
   ["scar", ["scar"]],
   ["tattoo", ["tattoo"]],
-  ["THROWN", ["shuriken", "weapon-c8b41947d7"]],
+  ["THROWN", ["shuriken", kunaiProfile]],
+  ["CHEST", ["shirt", "kitsune-armor", "plate", "leather"]],
+  ["WAIST", ["belt"]],
+  ["LEGS", ["pants", "legarmour"]],
+  ["FEET", ["sandals", "boots", "footarmour"]],
+  ["HEAD", ["crown", "headband", "helmet-horned", "hood-horned", "mask"]],
+  ["HAND", ["gloves"]],
+  ["HAND_1", ["gloves", "armarmour", "bow"]],
+  [
+    "HAND_2",
+    [
+      "gloves",
+      "armarmour",
+      "sword",
+      "axe",
+      "bow",
+      "dagger",
+      "katana",
+      "paired-daggers",
+      "fan",
+      "whip",
+      "hachiwara",
+      "saber",
+      "spear",
+    ],
+  ],
+  ["KEYSTONE", ["bracelet", "crown", "mask", "necklace", "piercing", "ring"]],
+  ...Array.from({ length: 6 }, (_, i): [string, readonly string[]] => [
+    `ITEM_${i + 1}`,
+    accessories,
+  ]),
 ]);
 
 export const kickTarget = (
-  { body, layers }: SpriteAppearance,
+  appearance: SpriteAppearance,
   id: string,
   profile: string,
 ): KickTarget | undefined => {
+  const { body, layers } = appearance;
   if (!reaches[body].has(profile)) return;
-  const outfit = new Map(layers.map(({ slot, profile }) => [slot, profile]));
+  const outfit = new Map<string, string>();
+  for (const { slot, profile, mirror } of layers) {
+    if (
+      !slot ||
+      outfit.has(slot) ||
+      (mirror && slot !== "HAND_2") ||
+      !fieldLayers.get(slot)?.includes(profile)
+    )
+      return;
+    outfit.set(slot, profile);
+  }
   if (
-    outfit.size !== layers.length ||
-    layers.some((layer) => layer.mirror) ||
+    !unarmedGuard(appearance, "stowed") ||
+    // The tip of this sheath meets the raised thigh on the shorter rig.
+    (body === "female" && outfit.get("HAND_2") === "sword") ||
     outfit.get("body") !== "body" ||
     outfit.get("shirt") !== "shirt" ||
     outfit.get("legs") !== "pants" ||
@@ -72,32 +127,8 @@ export const kickTarget = (
     !outfit.has("feet")
   )
     return;
-  const sandals = outfit.get("feet") === "sandals";
-  if (
-    !layers.every(
-      ({ slot, profile }) => slot && fieldLayers.get(slot)?.includes(profile),
-    )
-  ) {
-    // The heavier glove and forearm combination has its own waist clearance.
-    const head = outfit.get("head"),
-      hair = outfit.get("hair");
-    if (
-      (!sandals && outfit.get("feet") !== "boots") ||
-      (head !== "head-hard" && head !== "head-soft") ||
-      (hair !== "hair-short" && !(body === "female" && hair === "hair-ponytail"))
-    )
-      return;
-    if (
-      outfit.size !== 6 &&
-      !(
-        outfit.size === 9 &&
-        outfit.get("HAND") === "gloves" &&
-        outfit.get("HAND_2") === "armarmour" &&
-        outfit.get("WAIST") === "belt"
-      )
-    )
-      return;
-  }
+  // Equipment replaces the base shoe while preserving its underlying layer.
+  const sandals = (outfit.get("FEET") ?? outfit.get("feet")) === "sandals";
   return { id, profile, sandals };
 };
 
