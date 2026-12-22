@@ -1121,11 +1121,12 @@ it.each(["hero", "guard", "reduced"] as const)(
 );
 
 it.each([
-  ["dagger", "male", 1.605],
-  ["katana", "female", 1.475],
+  ["dagger", "male", 90, 1.605],
+  ["katana", "female", 90, 1.475],
+  ["sword", "female", 30, 1.69],
 ] as const)(
-  "keeps the %s in the %s grip when kicking a hound",
-  async (blade, body, gap) => {
+  "keeps the %s in the %s grip when kicking a hound at %d degrees",
+  async (blade, body, angle, gap) => {
     const { scene, player, state, view, frame, game, guard } = await mountCamp(
       "hound",
       blade,
@@ -1139,8 +1140,8 @@ it.each([
       const start = { x: state.hero.x, y: state.hero.y };
       dog.x = start.x;
       dog.y = start.y - 1.1;
-      dog.fx = 1;
-      dog.fy = 0;
+      dog.fx = Math.sin((angle * Math.PI) / 180);
+      dog.fy = -Math.cos((angle * Math.PI) / 180);
       dog.stunUntil = 100;
       view.pending = 0;
       frame(300);
@@ -1168,6 +1169,7 @@ it.each([
           );
           expect(root.position.z - origin.z).toBeCloseTo(
             1.1 - gap / camp.SILENT_BLADE_UNIT,
+            5,
           );
           expect(game.controls.target.distanceTo(camera)).toBeCloseTo(0);
         }

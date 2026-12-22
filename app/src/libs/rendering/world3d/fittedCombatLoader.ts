@@ -118,7 +118,11 @@ export const crossesGuardStraps = (
     shiftLoneGrip(body, right, left, hair) ||
     (body === "male"
       ? right === "spear" && outerPole(right, left)
-      : right === "katana" && left === "sword")
+      : right === "katana" &&
+        (left === "sword" ||
+          (left === "bow" &&
+            hair === "hair-long" &&
+            items?.some(({ profile }) => profile === "crown"))))
   );
 };
 
@@ -316,6 +320,9 @@ export const unarmedGuard = (
     if (slot === "HAND_1") main = profile;
     else spare = profile;
   }
+  // These grips use the bow guard even when the opening turn is a jab.
+  if (role === "stowed" && spare === "bow" && main && usesBowGuard(body, layers, main))
+    return true;
   // A low tip swaps shoulders to make room for a kunai on the throwing belt.
   if (
     stowing &&
@@ -1297,12 +1304,18 @@ export const outsideCut = (
       : { seconds: 82 / 120, distance: 1.034, lateral: 0.025 };
 };
 
-const raisedHeadgear = (profile: string) =>
-  profile === "helmet-horned" || profile === "crown";
+// A spear on the back rises into the same arc as the helmet rim.
+const needsLowKatanaCut = (
+  slot: SpriteAppearance["layers"][number]["slot"],
+  profile: string,
+) =>
+  profile === "helmet-horned" ||
+  profile === "crown" ||
+  (slot === "HAND_2" && profile === "spear");
 
 // A captain's ice set replaces the katana with a longer blade. Check
 // the fitted grip before committing to the close cut below the rim.
-const cutsBelowRim = (
+const fitsLowKatanaCut = (
   grip: BattleBlade | undefined,
   attacker: SpriteAppearance,
   guard: SpriteAppearance,
@@ -1315,10 +1328,27 @@ const cutsBelowRim = (
     ({ slot, profile }) => slot === "HAND_1" && profile === "katana",
   );
 
-// A short blade needs the taller attacker's hand path to reach below the
+// A straight blade needs the taller attacker's hand path to reach below the
 // helmet. The watch spear has a dedicated line past the near horn.
-const hornedCounter = (grip: BattleBlade | undefined, attacker: SpriteAppearance) =>
-  grip === "streamered-leaf-spear" || (grip === "dagger" && attacker.body === "male");
+const hornedCounter = (
+  grip: BattleBlade | undefined,
+  attacker: SpriteAppearance,
+  guard: SpriteAppearance,
+) => {
+  if (guard.body !== "male" || guard.npcOutfit) return false;
+  if (grip === "streamered-leaf-spear") return true;
+  if (attacker.body !== "male") return false;
+  if (grip === "dagger") return true;
+  if (grip !== "sword") return false;
+  // A full beard fills the gap below the rim as the guard leans forward.
+  // A fitted mask replaces the beard on the visible rig.
+  return (
+    guard.layers.some(({ profile }) => profile === "mask") ||
+    !guard.layers.some(
+      ({ profile }) => profile === "beard-full" || profile === "beard-long",
+    )
+  );
+};
 
 // A drawn field guard presents the shoulder and face earlier than a
 // free hand. Approach along the outside edge and withdraw before the
@@ -1338,8 +1368,8 @@ export const encounterCut = (
   if (!isDuel) {
     if (!isNpcAttacker || guard.npcOutfit) return;
     if (
-      guard.layers.some(({ profile }) => raisedHeadgear(profile)) &&
-      cutsBelowRim(grip, attacker, guard)
+      guard.layers.some(({ slot, profile }) => needsLowKatanaCut(slot, profile)) &&
+      fitsLowKatanaCut(grip, attacker, guard)
     )
       return {
         seconds: 71 / 120,
@@ -1351,10 +1381,19 @@ export const encounterCut = (
     // Meet the cheek under the near horn. The long shaft passes the
     // helmet on both sides of the contact frame.
     if (
-      hornedCounter(grip, attacker) &&
-      guard.body === "male" &&
-      guard.layers.some(({ profile }) => profile === "helmet-horned")
+      guard.layers.some(({ profile }) => profile === "helmet-horned") &&
+      hornedCounter(grip, attacker, guard)
     ) {
+      // Let the straight edge descend inside the horn before closing.
+      // Pull back along the same line before the helmet dips into the tip.
+      if (grip === "sword")
+        return {
+          seconds: 71 / 120,
+          distance: 1.252,
+          lateral: -0.031,
+          approachPower: 9,
+          recoveryPower: 10,
+        };
       if (grip === "dagger")
         return {
           seconds: 64 / 120,
@@ -1668,14 +1707,10 @@ const clearsEncounterCarry = (
   const crescent = incoming === "moon-crescent" || incoming === "silk-reaper";
   const catchesShaft = catchesBow || crescent || incoming === "great-katana";
   return guard.layers.every(({ slot, profile }) => {
-    if (
-      high &&
-      hornedCounter(incoming, attacker) &&
-      profile === "helmet-horned" &&
-      !guard.npcOutfit
-    )
+    if (profile === "helmet-horned" && hornedCounter(incoming, attacker, guard))
       return true;
-    if (raisedHeadgear(profile) && cutsBelowRim(incoming, attacker, guard)) return true;
+    if (needsLowKatanaCut(slot, profile) && fitsLowKatanaCut(incoming, attacker, guard))
+      return true;
     if (!guard.npcOutfit && fittedScarf(slot, profile)) return true;
     if (profile === "crown" && high)
       return !catchesBow && incoming !== "moon-crescent" && !highKatana;
@@ -2026,6 +2061,14 @@ const mainBowLayers = new Set([
   "skirt",
 ]);
 
+const foxBowLayers = new Set([
+  ...archeryLayers,
+  "hair-ponytail",
+  "scarf",
+  longFoxEars,
+  foxTailPants,
+]);
+
 const stowedBowLayers = new Set([
   ...maleArcheryLayers,
   "scarf",
@@ -2040,21 +2083,76 @@ const stowedBowLayers = new Set([
   "skirt",
 ]);
 
+// The free-hand guard and the shot share the same two shoulder straps.
+const usesBowGuard = (
+  body: SpriteAppearance["body"],
+  layers: SpriteAppearance["layers"],
+  weapon: string,
+) => {
+  const has = (profile: string) => layers.some((layer) => layer.profile === profile);
+  if (body === "male")
+    return (
+      weapon === "spear" &&
+      has("hair-messy") &&
+      has("plate") &&
+      has("mask") &&
+      has("headband") &&
+      has("beads") &&
+      !has(kunaiProfile)
+    );
+  if (weapon === "katana")
+    return has("crown") && has("hair-long") && has("shuriken") && has("glasses");
+  return (
+    weapon === "sword" &&
+    has("kitsune-armor") &&
+    !has("shield") &&
+    ((has("hair-long") && has("mask") && !has(kunaiProfile)) ||
+      (has("hair-short") && has("weapon-f08fab6aa1") && has(kunaiProfile)))
+  );
+};
+
 // With the bow in the second slot the first grip stays on its own strap.
 // A belt knife swaps the upper and lower mounts beside the quiver.
 const clearsBowStrap = (appearance: SpriteAppearance, weapon: string) => {
   const { layers, body } = appearance;
   const has = (profile: string) => layers.some((layer) => layer.profile === profile);
-  const allowed = body === "male" ? stowedBowLayers : longHairBowLayers;
+  const guard = usesBowGuard(body, layers, weapon);
+  const fox =
+    body === "female" &&
+    weapon === "dagger" &&
+    has(longFoxEars) &&
+    has(foxTailPants) &&
+    has("hair-ponytail") &&
+    has("mask") &&
+    has("scarf") &&
+    has(kunaiProfile);
+  const allowed = fox
+    ? foxBowLayers
+    : body === "female"
+      ? longHairBowLayers
+      : weapon === "hachiwara"
+        ? offHandBowLayers
+        : stowedBowLayers;
   if (
     layers.some(
       ({ slot, profile }) =>
-        slot !== "HAND_1" && slot !== "HAND_2" && !allowed.has(profile),
+        slot !== "HAND_1" &&
+        slot !== "HAND_2" &&
+        !allowed.has(profile) &&
+        !(
+          guard &&
+          body === "male" &&
+          (profile === "hair-messy" || profile === "beard-long")
+        ),
     )
   )
     return false;
+  if (guard || fox) return true;
   const knife = has(kunaiProfile);
+  if (weapon === "hachiwara") return body === "male" || (knife && has("hair-short"));
   if (body === "female") {
+    if (weapon === "paired-daggers")
+      return knife && has("hair-long") && has("shirt") && !has("shield");
     if (weapon === "whip") return !knife && has("hair-long") && has("mask");
     return weapon === "katana" && knife && has("hair-short") && has("hood-horned");
   }
@@ -2064,6 +2162,7 @@ const clearsBowStrap = (appearance: SpriteAppearance, weapon: string) => {
   if (weapon === "spear") return knife && has("hair-long");
   if (weapon === "katana") return knife || has("beard-full");
   if (weapon === "fan") return knife && has("helmet-horned");
+  if (weapon === "sickle") return knife && has("hair-short") && has("bandana");
   return weapon === "whip" && knife && has("hair-short");
 };
 
@@ -2073,7 +2172,13 @@ export const canShootBow = (appearance: SpriteAppearance) => {
   const male = body === "male";
   const first = layers.find(({ slot }) => slot === "HAND_1");
   const primary = first?.profile === "bow";
-  if (first && !primary && first.profile !== "armarmour") {
+  const replica =
+    male &&
+    first?.profile === "gloves" &&
+    !first.mirror &&
+    layers.filter(({ slot, profile }) => slot?.startsWith("ITEM_") && profile === "bow")
+      .length === 1;
+  if (first && !primary && first.profile !== "armarmour" && !replica) {
     const second = layers.find(({ slot }) => slot === "HAND_2");
     if (first.mirror || !second?.mirror || second.profile !== "bow") return false;
     if (
@@ -2086,15 +2191,19 @@ export const canShootBow = (appearance: SpriteAppearance) => {
   const shortHair = has("hair-short");
   const longHair = !male && primary && has("hair-long");
   // A strapped mirror can share the off-hand bow with a fitted bracer.
-  // The broad shield needs a short cut and the opposite wrist free.
+  // Plated cuffs carry the shield above the string and the mirror on the other arm.
   const braced =
     !primary && has("armarmour") && (has("mask") || (male && has("headband")));
   const shield =
-    !primary && male && shortHair && has("shield") && has("crown") && !has("armarmour");
+    !primary &&
+    male &&
+    has("shield") &&
+    ((shortHair && has("crown") && !has("armarmour")) ||
+      (braced && has("hair-long") && has("weapon-f08fab6aa1") && has("plate")));
   const allowed = male
     ? primary
       ? mainBowLayers
-      : shield
+      : shield || replica
         ? shieldBowLayers
         : offHandBowLayers
     : primary && shortHair
@@ -2108,7 +2217,11 @@ export const canShootBow = (appearance: SpriteAppearance) => {
   let kunai = false;
   for (const { slot, profile, mirror } of layers) {
     if (slot === "HAND_1" || slot === "HAND_2") {
-      if (profile === "armarmour" || (male && primary && profile === "gloves"))
+      if (
+        profile === "armarmour" ||
+        (male && primary && profile === "gloves") ||
+        (replica && slot === "HAND_1" && profile === "gloves")
+      )
         continue;
       if (!!mirror !== (slot === "HAND_2")) return false;
       if (profile === "bow" && (!primary || slot === "HAND_1")) {
@@ -2119,14 +2232,21 @@ export const canShootBow = (appearance: SpriteAppearance) => {
     } else if (!primary && profile === "weapon-f08fab6aa1") {
       const bareWrist = male && !has("armarmour") && has("hair-long") && !has("shield");
       if (!bareWrist && !(braced && (male || shortHair))) return false;
+    } else if (!primary && profile === "hairstyle-1dc4737040") {
+      if (!male || !braced || !has("head-elderly") || has("shield")) return false;
     } else if (!primary && profile === "beard-full") {
       if (!male || !braced || !shortHair || !has("weapon-f08fab6aa1")) return false;
     } else if (male && primary && slot === "KEYSTONE" && profile === "crown") {
       crown = true;
-    } else if (!allowed.has(profile)) return false;
+    } else if (
+      !allowed.has(profile) &&
+      !(replica && slot?.startsWith("ITEM_") && profile === "bow")
+    )
+      return false;
     else if (profile === kunaiProfile) kunai = true;
   }
-  if (!bow) return false;
+  if (!bow || (replica && (!shortHair || !kunai || !has("crown") || has("shield"))))
+    return false;
   if (crown && (spare !== "spear" || !kunai)) return false;
   // The long locks share the shoulder with the sheath. The belt knife
   // reverses the straps, changing which blade clears the hood on release.

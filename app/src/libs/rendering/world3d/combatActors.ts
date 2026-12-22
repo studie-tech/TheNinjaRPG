@@ -2214,14 +2214,16 @@ export const createWorldCombatActors = (options: {
                 let counter: GuardSpacing | undefined;
                 if (
                   attack === "punch" &&
-                  reach &&
-                  !motion?.humanBody &&
+                  motion &&
+                  !motion.humanBody &&
                   guard?.humanBody
                 ) {
                   const opponent = other.fitted;
-                  if (opponent?.kick?.id === user.userId)
+                  if (reach && opponent?.kick?.id === user.userId)
                     counter = kickCounter(guard.humanBody, opponent.kick);
                   else if (guard.bladeDistance) {
+                    // A measured blade return supplies its own reach, even for
+                    // rigs without a general melee profile.
                     const incoming = opponent?.bladeTargets?.get(user.userId);
                     if (typeof incoming === "object")
                       counter = fittedCreatureCounter(

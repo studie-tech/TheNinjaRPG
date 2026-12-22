@@ -116,6 +116,8 @@ type LockFit =
   | "swordGuard"
   | "collar"
   | "quiver"
+  | "lowCrest"
+  | "sideTie"
   | "cheekGuard"
   | "bowStrap"
   | "tideGuard"
@@ -169,15 +171,43 @@ const tuckLocks = (geometry: BufferGeometry, tuck: LockFit) => {
     const x = position.getX(i),
       y = position.getY(i),
       z = position.getZ(i);
+    const sweep =
+      tuck === "cheekGuard" || tuck === "bowStrap"
+        ? 0.029 *
+          MathUtils.smoothstep(Math.abs(x), 0.025, 0.05) *
+          MathUtils.smoothstep(z, -0.04, 0.015) *
+          MathUtils.smoothstep(-y, -0.94, -0.83)
+        : 0;
     if (tuck === "bowStrap" || tuck === "forkStrap") {
       // Gather the outer locks above the crossed grips. Leave the centre
       // hanging between them and the fringe under the crown untouched.
       const rear = MathUtils.smoothstep(-z, 0.055, 0.08);
-      const top = tuck === "forkStrap" ? 0.955 : 0.88;
+      const top = tuck === "forkStrap" ? 0.955 : 0.93;
       const side = MathUtils.smoothstep(Math.abs(x), 0.008, 0.062);
       const fold = rear * MathUtils.smoothstep(-y, -0.88, -0.816);
       const lift = rear * MathUtils.lerp(0.35, 1, side) * Math.max(0, top - y);
-      position.setXYZ(i, x * (1 - 0.15 * fold), y + 0.56 * lift, z + 0.28 * lift);
+      position.setXYZ(
+        i,
+        x * (1 - 0.15 * fold),
+        y + 0.56 * lift + sweep,
+        z + 0.28 * lift - sweep,
+      );
+      continue;
+    }
+    if (tuck === "sideTie") {
+      // Gather the ponytail below the bow hand, leaving the fringe loose.
+      const tie =
+        MathUtils.smoothstep(-z, 0.048, 0.095) * MathUtils.smoothstep(y, 0.835, 0.94);
+      position.setXYZ(i, x + 0.036 * tie, y - 0.039 * tie, z + 0.004 * tie);
+      continue;
+    }
+    if (tuck === "lowCrest") {
+      // The thumb sweeps over the tall rear spikes on the draw side.
+      const crest =
+        MathUtils.smoothstep(y, 0.946, 1.028) *
+        MathUtils.smoothstep(-z, -0.01, 0.05) *
+        MathUtils.smoothstep(-x, -0.045, 0.017);
+      position.setXYZ(i, x + 0.013 * crest, y - 0.037 * crest, z + 0.02 * crest);
       continue;
     }
     if (tuck === "quiver") {
@@ -202,11 +232,6 @@ const tuckLocks = (geometry: BufferGeometry, tuck: LockFit) => {
     if (tuck === "cheekGuard") {
       // Gather the cheek locks toward the ears. Keep the fringe under
       // the headband and leave the rear ends clear of the shoulder straps.
-      const sweep =
-        0.029 *
-        MathUtils.smoothstep(Math.abs(x), 0.025, 0.05) *
-        MathUtils.smoothstep(z, -0.04, 0.015) *
-        MathUtils.smoothstep(-y, -0.94, -0.83);
       position.setXYZ(i, x, y + sweep, z - sweep);
       continue;
     }

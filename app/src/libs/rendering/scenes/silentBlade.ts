@@ -880,7 +880,7 @@ const standingKick = (seconds: number) => ({
 // Heading and root spacing to the hound's body in mm, excluding ears and tail.
 const houndStances = [
   [0, 1705, 1550],
-  [30, 1720, 1680],
+  [30, 1720, 1690],
   [60, 1605, 1535],
   [90, 1605, 1475],
   [120, 1670, 1525],

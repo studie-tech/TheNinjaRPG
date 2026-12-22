@@ -462,6 +462,7 @@ const shoulderTriangles = { full: 528, medium: 224, distant: 120 };
 const cuffTriangles = { full: 384, medium: 240, distant: 96 };
 
 type Cinch =
+  | "bow-scarf"
   | "sash"
   | "hooded-cloak"
   | "plate"
@@ -651,6 +652,18 @@ const fitClothing = (
       delta.array.set(stride.delta.array, 3 * stride.offset);
     geometry.morphAttributes.position = [delta];
     geometry.morphTargetsRelative = true;
+  }
+  // Fold the raised draw-side edge underneath the chin at full draw.
+  if (cinch === "bow-scarf" && layerRanges.scarf) {
+    const { start, count } = layerRanges.scarf;
+    const pos = geometry.getAttribute("position");
+    for (let i = start; i < start + count; i++) {
+      const x = pos.getX(i),
+        y = pos.getY(i);
+      const fold =
+        MathUtils.smoothstep(-x, 0.008, 0.034) * MathUtils.smoothstep(y, 0.802, 0.84);
+      pos.setXY(i, x + 0.011 * fold, y - 0.018 * fold);
+    }
   }
   // The simplified breastplate bows past the full-detail chest. Bring its
   // front face in under the guarding wrist, preserving the rim and padding.

@@ -436,18 +436,25 @@ const loadFittedLook = async (
       slots.includes("kitsune-armor") &&
       attachments?.some(({ profile }) => profile === "mask");
     const quiverLocks =
-      maleDraw &&
-      (drape === "beardClearance" ||
-        choice?.profile === "hairstyle-d9e536d1a4" ||
-        choice?.profile === "hairstyle-ebae4419ab");
+      draw && choice?.profile === "hair-ponytail"
+        ? "sideTie"
+        : maleDraw && choice?.profile === "hairstyle-1dc4737040"
+          ? "lowCrest"
+          : maleDraw &&
+              (drape === "beardClearance" ||
+                choice?.profile === "hairstyle-d9e536d1a4" ||
+                choice?.profile === "hairstyle-ebae4419ab")
+            ? "quiver"
+            : undefined;
     const sweepCheeks =
-      maskedWaves ||
-      (combatHeight &&
-        !drawn &&
-        slots.includes("court-tailcoat") &&
-        choice?.profile === "hair-wavy") ||
-      mirrorGuard ||
-      (guardLocks && !patrol && !drawn && (baseMotion === "travel" || sheathed));
+      !crownedBow &&
+      (maskedWaves ||
+        (combatHeight &&
+          !drawn &&
+          slots.includes("court-tailcoat") &&
+          choice?.profile === "hair-wavy") ||
+        mirrorGuard ||
+        (guardLocks && !patrol && !drawn && (baseMotion === "travel" || sheathed)));
     const freeHands =
       !!combatHeight && !drawn && !throwMounts && !patrol && !crowdWeapon;
     const sleeves =
@@ -517,11 +524,7 @@ const loadFittedLook = async (
                 ? "tucked"
                 : gatherLocks
                   ? "gathered"
-                  : quiverLocks
-                    ? "quiver"
-                    : sweepCheeks
-                      ? "cheekGuard"
-                      : tuck
+                  : (quiverLocks ?? (sweepCheeks ? "cheekGuard" : tuck))
             : drawn?.profile === "tide-trident" && style.profile === "tide-beard"
               ? "tideGuard"
               : undefined,
@@ -1018,11 +1021,33 @@ const loadFittedLook = async (
       if ((femaleVolley || tailProfile) && socketItem.profile === longFoxEars) {
         item.mesh.position.y -= 0.01;
         if (body === "male") item.mesh.position.z += 0.005;
+        if (draw) {
+          // Pin the ears back during extraction and release them as the hand descends.
+          const rest = item.mesh.scale.clone();
+          item.animate = (phase, motion) => {
+            const fold =
+              motion === "shoot"
+                ? MathUtils.smoothstep(phase, 0.16, 0.29) *
+                  (1 - MathUtils.smoothstep(phase, 0.37, 0.48))
+                : 0;
+            item.mesh.scale.set(
+              rest.x * (1 - 0.15 * fold),
+              rest.y * (1 - 0.43 * fold),
+              rest.z,
+            );
+          };
+        }
       }
       if (tailProfile && socketItem.profile === tailProfile) {
         const { walking, sample } = bindFoxTail(item.mesh, body);
         item.mesh.userData.walkMount = { rest: walking } satisfies WalkMount;
         releases.push(sample);
+        if (draw)
+          item.animate = (phase, motion) => {
+            // The lower limb passes the brush as the bow lifts off the shoulder.
+            if (motion === "shoot")
+              item.mesh.rotateY(0.048 * (1 - MathUtils.smoothstep(phase, 0, 0.115)));
+          };
       }
       if (combatHeight && socketItem.socket === "ReplicaStow") {
         item.mesh.userData.replicaStow = true;
@@ -1124,11 +1149,13 @@ const loadFittedLook = async (
         item.mesh.position.add(new Vector3(bracer ? -0.003 : -0.004, 0.024, -0.005));
       }
       if (
-        femaleDraw &&
-        (socketItem.profile === "weapon-f08fab6aa1" || socketItem.profile === "shield")
+        (femaleDraw &&
+          (socketItem.profile === "weapon-f08fab6aa1" ||
+            socketItem.profile === "shield")) ||
+        (maleDraw && socketItem.profile === "shield" && slots.includes("armarmour"))
       ) {
-        const shift = new Vector3(0, 0.034, 0);
-        if (detail === "distant" && slots.includes("armarmour")) {
+        const shift = new Vector3(0, maleDraw ? 0.052 : 0.034, 0);
+        if (femaleDraw && detail === "distant" && slots.includes("armarmour")) {
           if (socketItem.profile === "shield") shift.set(-0.016, 0.022, 0.01);
           else shift.set(0.02, 0.034, 0.01);
         }
@@ -1333,6 +1360,15 @@ const loadFittedLook = async (
           socketItem.profile === "sickle"
         )
           item.mesh.position.z -= 0.006;
+        // The tall spear passes the loose rear locks during release and fall.
+        if (
+          body === "male" &&
+          other === "bow" &&
+          socketItem.socket === "RightStow" &&
+          socketItem.profile === "spear" &&
+          choice?.profile === "hair-messy"
+        )
+          item.mesh.position.add(new Vector3(-0.002, 0, -0.007));
         // Clear the drawn blade as it swings back past the left grip on a walk.
         if (
           body === "female" &&
@@ -1436,8 +1472,11 @@ const loadFittedLook = async (
           } else if (left && profile === "bow") {
             // Only the primary mount swaps with the bow in the hands.
             item.mesh.name = "SpareBow";
-          } else if (!left && (profile === "fan" || profile === "whip")) {
-            const shift = new Vector3(0.06, 0, -0.01);
+          } else if (
+            !left &&
+            (profile === "fan" || profile === "whip" || profile === "hachiwara")
+          ) {
+            const shift = new Vector3(profile === "hachiwara" ? 0.09 : 0.06, 0, -0.01);
             item.animate = (_, motion) => {
               if (motion === "shoot") item.mesh.position.add(shift);
             };
@@ -1579,26 +1618,28 @@ const loadFittedLook = async (
         equipment:
           detail === "distant" ? carried.map(({ mesh }) => mesh.geometry) : undefined,
       },
-      staff
-        ? "staff"
-        : watch
-          ? archer && (mantle || slots.includes("ranger-fringe"))
-            ? "archer"
-            : looseCape
-              ? "cloaked-guard"
-              : "watch"
-          : cinchSash
-            ? "sash"
-            : narrowCloak
-              ? "hooded-cloak"
-              : plateJab && detail !== "full"
-                ? "plate"
-                : stowedGear &&
-                    body === "male" &&
-                    slots.includes("tunic-aad010a02b") &&
-                    slots.includes("belt")
-                  ? "belt"
-                  : undefined,
+      draw && slots.includes("scarf")
+        ? "bow-scarf"
+        : staff
+          ? "staff"
+          : watch
+            ? archer && (mantle || slots.includes("ranger-fringe"))
+              ? "archer"
+              : looseCape
+                ? "cloaked-guard"
+                : "watch"
+            : cinchSash
+              ? "sash"
+              : narrowCloak
+                ? "hooded-cloak"
+                : plateJab && detail !== "full"
+                  ? "plate"
+                  : stowedGear &&
+                      body === "male" &&
+                      slots.includes("tunic-aad010a02b") &&
+                      slots.includes("belt")
+                    ? "belt"
+                    : undefined,
     );
     await outfit.ready;
     signal.throwIfAborted();

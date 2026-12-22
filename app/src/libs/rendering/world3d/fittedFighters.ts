@@ -1069,7 +1069,11 @@ type PerBody<T> = Partial<Record<SpriteAppearance["body"], T>>;
 const creatureCuts = new Map<
   string,
   Partial<Record<PrimaryBlade, PerBody<CreatureCut>>> & {
-    counter?: PerBody<GuardSpacing>;
+    counter?: PerBody<
+      GuardSpacing & {
+        headgear?: Partial<Record<string, GuardSpacing>>;
+      }
+    >;
     mirrorCounter?: PerBody<GuardSpacing>;
   }
 >(creatureBlades.map((row) => [row.outfit, row]));
@@ -1085,9 +1089,17 @@ export const fittedCreatureCounter = (
   const signature = encounterGuard(user);
   const target = signature && creatureCuts.get(signature);
   if (!target) return;
-  return needsMirrorClearance(cut, guard)
-    ? target.mirrorCounter?.[body]
-    : (cut.counter ?? target.counter?.[body]);
+  if (needsMirrorClearance(cut, guard)) return target.mirrorCounter?.[body];
+  if (cut.counter) return cut.counter;
+  const step = target.counter?.[body];
+  // A wide brim or horns can meet a high strike before the shoulder.
+  // Turn past the obstruction while keeping the guard on its own clock.
+  if (step?.headgear) {
+    const head = guard?.layers.find(({ slot }) => slot === "HEAD");
+    if (head && Object.hasOwn(step.headgear, head.profile))
+      return step.headgear[head.profile];
+  }
+  return step;
 };
 
 const needsMirrorClearance = (cut: CreatureCut, guard?: SpriteAppearance) =>
@@ -1300,7 +1312,8 @@ const canWaitForDraw = (
     (blade === "sword" &&
       body === "female" &&
       layers.some((p) => p.profile === "bow") &&
-      layers.some((p) => p.profile === "kitsune-armor"))
+      layers.some((p) => p.profile === "kitsune-armor") &&
+      !canShootBow(appearance))
   )
     return false;
   if (layers.some(({ slot }) => slot === "THROWN")) return true;
