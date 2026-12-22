@@ -1266,15 +1266,23 @@ const clearsDownwardCut = ({ body, layers }: SpriteAppearance, blade: PrimaryBla
   // Only the split waist panel over trousers can press flat against the
   // leading knee. A rigid leg guard occupies that space.
   const longBlade = body === "male" && (blade === "katana" || blade === "sword");
+  const lowSwing = body === "male" && (blade === "trident" || blade === "flail");
+  const clearsHelmet = longBlade || lowSwing || (body === "male" && blade === "saber");
+  const legs = layers.find(({ slot }) => slot === "LEGS");
+  // The belt knife catches the folded panel as the hip turns.
   const tuck =
-    longBlade &&
-    layers.some(({ slot, profile }) => slot === "LEGS" && profile === "pants");
+    (longBlade ||
+      (lowSwing &&
+        !layers.some(
+          ({ slot, profile }) => slot === "THROWN" && profile === "dagger",
+        ))) &&
+    (legs?.profile === "pants" || (blade === "flail" && !legs));
   if (
     layers.some(
       ({ profile, slot }) =>
         (profile === "skirt" && (slot !== "WAIST" || !tuck)) ||
         profile === foxTailSkirt ||
-        (profile === "helmet-horned" && !longBlade) ||
+        (profile === "helmet-horned" && !clearsHelmet) ||
         (profile === "hood-horned" && (!longBlade || blade !== "katana")),
     )
   )

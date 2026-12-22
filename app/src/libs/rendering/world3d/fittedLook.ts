@@ -411,6 +411,12 @@ const loadFittedLook = async (
           part.profile !== "flame-fists" &&
           part.profile !== "single-hand-flames",
       );
+    const braceHelmet =
+      downward &&
+      body === "male" &&
+      (drawn?.profile === "trident" ||
+        drawn?.profile === "flail" ||
+        drawn?.profile === "saber");
     // A straight punch catches loose cheek locks before it meets the
     // guard. Keep them folded back for the entire unarmed exchange.
     const guarding =
@@ -1360,6 +1366,7 @@ const loadFittedLook = async (
         (stowedGear ||
           drawn?.profile === "axe" ||
           drawn?.profile === "katana" ||
+          braceHelmet ||
           skirtKnife ||
           (body === "male" && ambushKnife)) &&
         socketItem.profile === "helmet-horned"
@@ -1905,6 +1912,7 @@ const loadFittedLook = async (
       cloakBlades,
       beltDagger,
       flexibleWeapon,
+      braceHelmet,
       grip: drawn?.profile,
       fallSamples,
       releases,
@@ -2047,7 +2055,10 @@ export const createFittedLook = async (
     const cutPanel =
       look.downward &&
       look.body === "male" &&
-      (visible.grip === "katana" || visible.grip === "sword")
+      (visible.grip === "katana" ||
+        visible.grip === "sword" ||
+        visible.grip === "trident" ||
+        visible.grip === "flail")
         ? ranges.skirt
         : undefined;
     const panels = visible.watch ? ranges["duelist-tails"] : undefined;
@@ -2210,7 +2221,8 @@ export const createFittedLook = async (
               (profile === "hood-horned"
                 ? visible.beltDagger || visible.grip === "katana"
                 : look.patrol && socket === "Head") ||
-              ((visible.stowedGear || armed) && profile === "helmet-horned") ||
+              ((visible.stowedGear || armed || visible.braceHelmet) &&
+                profile === "helmet-horned") ||
               ((armed || visible.guardBrim) && profile === "wide-hat") ||
               (visible.grip === "club" && profile === "kerchief") ||
               (look.crowdWeapon === "Sword" && profile === "helmet") ||
