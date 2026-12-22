@@ -586,8 +586,10 @@ export const commentsRouter = createTRPCRouter({
       if (!canViewConversation(convo, ctx.userId, user.role)) {
         return errorResponse("You are not allowed to view this conversation");
       }
-      // Check if conversation is disabled (for USER role only)
-      if (!convo.isEnabled && getContentRole(user) === "USER") {
+      // A disabled conversation is closed to players. Support and application threads
+      // answer to the staff role itself.
+      const postingRole = convo.isStaffAvailable ? user.role : getContentRole(user);
+      if (!convo.isEnabled && postingRole === "USER") {
         return errorResponse("This conversation is currently disabled.");
       }
       if (quotes.some((quote) => quote.conversationId !== convo.id)) {

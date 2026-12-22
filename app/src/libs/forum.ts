@@ -217,7 +217,13 @@ export const fetchForumPageData = async (
       FANCY_FORUM_THREADS_PER_PAGE,
       0,
     ),
-    userData: userRow ?? null,
+    userData: userRow
+      ? {
+          userId: userRow.userId,
+          role: userRow.role,
+          unreadNews: userRow.unreadNews,
+        }
+      : null,
     canPost: userRow ? canCreateNews(getContentRole(userRow)) : null,
   };
 };
