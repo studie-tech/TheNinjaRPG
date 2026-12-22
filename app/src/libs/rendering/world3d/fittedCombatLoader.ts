@@ -6,6 +6,7 @@ import {
   foxTailPants,
   foxTailShorts,
   foxTails,
+  longFoxEars,
 } from "@/libs/rendering/world3d/foxEquipment";
 import type { CharacterModelSources } from "@/libs/rendering/world3d/modelProfile";
 import type {
@@ -606,6 +607,24 @@ export const fitsBladePair = (
     spare === "katana"
   )
     return !!outfit?.some(({ profile }) => profile === kunaiProfile);
+  // These two shoulder mounts require the matching headgear and belt.
+  // Check the full garment set again after assigning the sockets.
+  if (
+    scene === "battle" &&
+    primary === "dagger" &&
+    (spare === "katana" || (body === "female" && spare === "bow"))
+  ) {
+    if (
+      !outfit?.some(({ profile }) => profile === kunaiProfile) ||
+      !outfit.some(({ profile }) => profile === "mask")
+    )
+      return false;
+    return body === "male"
+      ? outfit.some(({ profile }) => profile === "helmet-horned")
+      : spare === "bow" &&
+          outfit.some(({ profile }) => profile === foxTailPants) &&
+          outfit.some(({ profile }) => profile === longFoxEars);
+  }
   // Only the belted shorts fit a second knife on the lower shoulder strap.
   if (
     scene === "battle" &&

@@ -1,6 +1,7 @@
 import { expect, it } from "bun:test";
 import { wornFittedAttachments } from "@/libs/rendering/world3d/fittedAttachment";
 import {
+  fitsBladePair,
   unarmedGuard,
   volleyStraps,
 } from "@/libs/rendering/world3d/fittedCombatLoader";
@@ -3726,22 +3727,71 @@ it("keeps the bow outside the tail and the coil outside the cloak", () => {
   };
   expect(fitsCombatOutfit(emptyBelt, "drawn")).toBe(true);
   expect(fitsCombatOutfit(cloak, "drawn")).toBe(false);
-  expect(fitsCombatOutfit(archer, "drawn")).toBe(false);
+  const knife = { ...archer, dyes: {} };
+  expect(prepareCombatOutfit(knife, "combat")?.attachments).toEqual(swapped);
+  expect(prepareCombatOutfit(knife, "throw")?.attachments).toEqual(swapped);
+  expect(prepareCombatOutfit(knife, "drawn")?.attachments).toEqual(archer.attachments);
+  expect(fitsBladePair("female", "dagger", "bow", "battle", archer.attachments)).toBe(
+    true,
+  );
+  for (const profile of [longFoxEars, foxTailPants, "weapon-c8b41947d7"]) {
+    const attachments = archer.attachments.filter((part) => part.profile !== profile);
+    expect(fitsBladePair("female", "dagger", "bow", "battle", attachments)).toBe(false);
+    expect(prepareCombatOutfit({ ...knife, attachments }, "drawn")).toBeUndefined();
+  }
   expect(
     fitsCombatOutfit(
       { ...emptyBelt, parts: [...emptyBelt.parts, "armarmour"] },
       "drawn",
     ),
   ).toBe(false);
+  expect(fitsCombatOutfit(archer, "throw")).toBe(true);
+  expect(fitsCombatOutfit(cloak, "throw")).toBe(false);
   for (const look of [archer, cloak]) {
     expect(fitsCombatOutfit(look, "volley")).toBe(true);
-    expect(fitsCombatOutfit(look, "throw")).toBe(false);
     expect(
       fitsCombatOutfit({ ...look, parts: [...look.parts, "armarmour"] }, "volley"),
     ).toBe(false);
     expect(
       fitsCombatOutfit({ ...look, attachments: look.attachments.slice(1) }, "volley"),
     ).toBe(false);
+  }
+});
+
+it("requires the split skirt and horned helmet for the dagger with a spare katana", () => {
+  const grip = { color: "gray", secondary: "gold", grip: "black" } as const;
+  const outfit = {
+    body: "male",
+    hair: null,
+    parts: ["pants", "skirt", "boots", "leather", "necklace"],
+    attachments: [
+      { ...grip, socket: "RightStow", profile: "dagger" },
+      { ...grip, socket: "LeftStow", profile: "katana" },
+      { ...grip, socket: "Head", profile: "helmet-horned" },
+      { socket: "Head", profile: "mask", color: "black" },
+      { socket: "Hips", profile: "weapon-c8b41947d7", color: "gold" },
+    ],
+    dyes: {},
+  } as const;
+  expect(fitsBladePair("male", "dagger", "katana", "battle", outfit.attachments)).toBe(
+    true,
+  );
+  expect(fitsBladePair("male", "dagger", "katana", "ambush", outfit.attachments)).toBe(
+    false,
+  );
+  expect(prepareCombatOutfit(outfit, "drawn")?.attachments).toEqual(outfit.attachments);
+  expect(
+    fitsCombatOutfit(
+      { ...outfit, parts: outfit.parts.filter((p) => p !== "skirt") },
+      "drawn",
+    ),
+  ).toBe(false);
+  for (const profile of ["helmet-horned", "mask", "weapon-c8b41947d7"]) {
+    const attachments = outfit.attachments.filter((part) => part.profile !== profile);
+    expect(fitsBladePair("male", "dagger", "katana", "battle", attachments)).toBe(
+      false,
+    );
+    expect(prepareCombatOutfit({ ...outfit, attachments }, "drawn")).toBeUndefined();
   }
 });
 

@@ -1522,7 +1522,7 @@ export const fittedAttachmentMesh = (
   };
 };
 
-// Pivot about the palm only while the casting arm crosses the forehead.
+// Pivot about the palm as the grip passes the brow or the walking thigh.
 // Sample from the fixed mount so rewind and detail changes cannot accumulate turn.
 export const bindCastGrip = (
   mesh: Mesh,
@@ -1531,17 +1531,19 @@ export const bindCastGrip = (
   hair: FittedHair["profile"] | undefined,
   horned: boolean,
 ) => {
+  const skirtKnife = horned && weapon === "dagger" && body === "male";
   let yaw = 0;
   let roll: number;
   if (
     weapon === "dagger" &&
     body === "male" &&
-    (hair === "hairstyle-8ce97878bc" ||
+    (horned ||
+      hair === "hairstyle-8ce97878bc" ||
       hair === "hairstyle-0f8b267b6b" ||
       hair === "hair-cowlick")
   ) {
-    yaw = 18;
-    roll = -12;
+    yaw = horned ? 20 : 18;
+    roll = horned ? -14 : -12;
   } else if (horned && weapon === "paired-daggers") {
     yaw = -21;
     roll = 12;
@@ -1569,7 +1571,11 @@ export const bindCastGrip = (
       motion === "spellcast"
         ? MathUtils.smoothstep(phase, 0.16, 0.26) *
           (1 - MathUtils.smoothstep(phase, 0.33, 0.45))
-        : 0;
+        : motion === "walk" && skirtKnife
+          ? 0.65 *
+            MathUtils.smoothstep(phase, 0.27, 0.39) *
+            (1 - MathUtils.smoothstep(phase, 0.87, 0.96))
+          : 0;
     if (weight || turned) mesh.quaternion.slerpQuaternions(rest, turn, weight);
     if (centre && pivot && (weight || turned))
       mesh.position.copy(centre).applyQuaternion(mesh.quaternion).negate().add(pivot);

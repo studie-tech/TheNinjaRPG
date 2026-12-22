@@ -1071,6 +1071,8 @@ const canUseThrowingGuard = (look: SpriteAppearance, opponent?: SpriteAppearance
   const spare = layers.find((p) => p.slot === "HAND_2")?.profile;
   const chest = layers.find((p) => p.slot === "CHEST")?.profile;
   if (body === "female") {
+    if (main === "dagger" && spare === "bow")
+      return layers.some((p) => p.profile === foxTailPants);
     if (chest === foxTailShorts) return main === "dagger" && spare === "dagger";
     if (chest !== "leather") return false;
     if (main === "sword") return spare === "trident";

@@ -567,9 +567,22 @@ const loadFittedLook = async (
       (femaleVolley && slots.includes("hooded-cloak")) ||
       (cloakCut && body === "female");
     const robeVolley = femaleVolley && slots.includes("robe");
+    const skirtKnife =
+      body === "male" &&
+      drawn?.profile === "dagger" &&
+      slots.includes("skirt") &&
+      attachments?.some(
+        ({ socket, profile }) => socket === "LeftStow" && profile === "katana",
+      );
+    // The bow keeps its folded carrier when the dagger leaves the opposite strap.
     const tailProfile =
       ((stowedGear && throwMounts) ||
-        (drawn?.profile === "katana" && body === "male")) &&
+        (drawn?.profile === "katana" && body === "male") ||
+        (drawn?.profile === "dagger" &&
+          body === "female" &&
+          attachments?.some(
+            (part) => part.socket === "RightStow" && part.profile === "bow",
+          ))) &&
       attachments?.find(({ profile }) => foxTails.includes(profile))?.profile;
 
     for (const { choice: socketItem, source } of equipment) {
@@ -780,7 +793,8 @@ const loadFittedLook = async (
             body,
             drawn.profile,
             choice?.profile,
-            !!attachments?.some((part) => part.profile === "helmet-horned"),
+            (drawn.profile !== "dagger" || !!skirtKnife) &&
+              !!attachments?.some((part) => part.profile === "helmet-horned"),
           );
         }
       }
@@ -1082,6 +1096,7 @@ const loadFittedLook = async (
         (stowedGear ||
           drawn?.profile === "axe" ||
           drawn?.profile === "katana" ||
+          skirtKnife ||
           (body === "male" && ambushKnife)) &&
         socketItem.profile === "helmet-horned"
       ) {
