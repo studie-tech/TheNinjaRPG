@@ -578,6 +578,66 @@ it("substitutes missing natural traits before acquiring the saved outfit", async
   }
 });
 
+it.each([false, true])(
+  "omits only unconverted equipment from the rendered outfit (draft %s)",
+  async (draft) => {
+    const f = setup();
+    f.shirt.metadata.replacementSlots = [];
+    const sword = nativeCharacterEquipment(f.body, "sword");
+    const saved: SpriteAppearance = {
+      ...appearance,
+      layers: [
+        ...appearance.layers,
+        { slot: "HEAD", profile: "bandana-bordered", color: "red" },
+        { slot: "WAIST", profile: "belt", color: "black" },
+        { slot: "HAND_1", profile: "sword", color: "gray" },
+      ],
+    };
+    const before = structuredClone(saved);
+    const actor = await loadCharacterModelAppearance(
+      saved,
+      "walk",
+      new AbortController().signal,
+      {
+        sources: async () => ({
+          ...f.directory,
+          "bandana-bordered": null,
+          belt: reference("belt"),
+          sword: null,
+        }),
+        profiles: draft ? new Map([["sword", sword]]) : undefined,
+      },
+    );
+    try {
+      expect(f.acquire.mock.calls.map(([id]) => id)).toEqual(["body", "shirt", "belt"]);
+      expect(f.assemble.mock.calls[0]?.[1]).toHaveLength(draft ? 4 : 3);
+      if (draft)
+        expect(actor.animationSources).toBe(
+          sword.variants.female.motionSets!.main.animations,
+        );
+      expect(saved).toEqual(before);
+    } finally {
+      actor.dispose();
+    }
+  },
+);
+
+it.each(["shirt", "preview"])("requires an unconverted %s layer", async (slot) => {
+  const f = setup();
+  await expect(
+    loadCharacterModelAppearance(
+      {
+        ...appearance,
+        layers: [{ slot, profile: "unconverted", color: "red" }],
+      },
+      "walk",
+      new AbortController().signal,
+      { sources: async () => ({ ...f.directory, unconverted: null }) },
+    ),
+  ).rejects.toThrow("unavailable: unconverted");
+  expect(f.acquire).not.toHaveBeenCalled();
+});
+
 it("requires the base hair when a saved hairstyle is unavailable", async () => {
   const f = setup();
   await expect(
