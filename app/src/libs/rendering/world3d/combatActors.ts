@@ -170,6 +170,47 @@ const updateCombatMatrices = (model: Object3D) => {
   model.updateMatrixWorld(true);
 };
 
+// Only pitched creature returns need floor checks. Retain the low vertices
+// of each visible mesh for this strike, including the first pose after a detail swap.
+const creatureSupport = () => {
+  const support = new WeakMap<Mesh, { geometry: number; indices: number[] }>();
+  const point = new Vector3();
+  const toBase = new Matrix4();
+  const inverse = new Matrix4();
+  let bottom = Infinity;
+  const sample = (mesh: Object3D) => {
+    if (!(mesh instanceof Mesh)) return;
+    toBase.multiplyMatrices(inverse, mesh.matrixWorld);
+    const cached = support.get(mesh);
+    if (cached?.geometry !== mesh.geometry.id) {
+      const indices: number[] = [];
+      const count = mesh.geometry.getAttribute("position").count;
+      for (let i = 0; i < count; i++) {
+        const y = mesh.getVertexPosition(i, point).applyMatrix4(toBase).y;
+        // Include the foot roll and a landing across the neighbouring ledge.
+        if (y < 0.24) {
+          indices.push(i);
+          bottom = Math.min(bottom, y);
+        }
+      }
+      support.set(mesh, { geometry: mesh.geometry.id, indices });
+      return;
+    }
+    for (const i of cached.indices)
+      bottom = Math.min(
+        bottom,
+        mesh.getVertexPosition(i, point).applyMatrix4(toBase).y,
+      );
+  };
+  return (model: Object3D, base: Object3D) => {
+    updateCombatMatrices(model);
+    inverse.copy(base.matrixWorld).invert();
+    bottom = Infinity;
+    model.traverseVisible(sample);
+    return bottom;
+  };
+};
+
 // Only the current mesh needs scratch space. Reuse it across strikes.
 let punchVertices = new Float32Array(0);
 
@@ -2389,6 +2430,7 @@ export const createWorldCombatActors = (options: {
                       axis: new Vector3(direction.z, 0, -direction.x).normalize(),
                       lean: step.lean,
                       reach: step.toeReach * scale,
+                      support: counter ? creatureSupport() : undefined,
                       plant: true,
                     };
                   }
@@ -2973,11 +3015,15 @@ export const createWorldCombatActors = (options: {
               (blendActions ? blendMs : jabRecoil ? 50 : undefined),
           );
           if (blending) motion.finishPoseBlend?.();
-          // A deep downward stroke rolls from toe to heel during recovery.
-          // Replant the lowest point of the rotated sole as the stance turns.
+          // Follow the rotated soles through recovery. For creature counters,
+          // only lift a penetrating foot so a hover or hop keeps its height.
           if (strikeFloor !== undefined && timing?.slope?.plant) {
             const floor = motion.rig?.fitted.soleHeight(root);
             if (floor !== undefined) art.position.y += strikeFloor - floor;
+            else if (timing.slope.support) {
+              const bottom = timing.slope.support(motion.root, root);
+              art.position.y += Math.max(0, strikeFloor - bottom);
+            }
           }
           // The stance rotates about the planted toe. Keep the ground ring
           // level at the step height while retaining its animated spin.
@@ -3183,6 +3229,7 @@ const clearStar = (record: Fighter) => {
 type StrikeSlope = {
   axis: Vector3;
   plant?: true;
+  support?: ReturnType<typeof creatureSupport>;
   reach: number;
 } & ({ height: number; span: number } | { lean: number });
 
