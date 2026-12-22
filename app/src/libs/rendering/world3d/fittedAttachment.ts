@@ -1075,6 +1075,7 @@ export const fittedAttachmentMesh = (
     blade,
     combatHeight,
     stowMotion,
+    overBeads,
     freeHands = false,
     bowDraw = false,
     foldBrim = false,
@@ -1089,6 +1090,7 @@ export const fittedAttachmentMesh = (
     blade?: BladeMotion;
     combatHeight?: number;
     stowMotion?: StowMotion;
+    overBeads?: boolean;
     freeHands?: boolean;
     bowDraw?: boolean;
     foldBrim?: boolean;
@@ -1498,6 +1500,7 @@ export const fittedAttachmentMesh = (
         body,
         combatHeight,
         shortTrim ? 0.017 : choice.profile === "beard-full" ? 0.01 : 0,
+        overBeads,
       )
     : swingingBeard
       ? bindBeardSwing(mesh, blade)
@@ -1633,6 +1636,7 @@ const bindCombatBeard = (
   body: CharacterBody,
   height: number,
   tipLift: number,
+  overBeads = false,
 ) => {
   const position = mesh.geometry.getAttribute("position");
   if (tipLift) {
@@ -1695,6 +1699,7 @@ const bindCombatBeard = (
         weights[0] = 0.47 * wave(0.2, 0.33, 0.57, 0.67);
         break;
       case "punch":
+        if (overBeads) weights[0] = 0.06;
         weights[1] = wave(0.12, 0.25, 0.34, 0.56);
         break;
     }
