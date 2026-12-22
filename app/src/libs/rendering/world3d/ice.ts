@@ -209,11 +209,12 @@ const iceWall = `
 // On a partial thaw the open water is on the same reflection plane. Its
 // existing wave coordinates disturb the mirror while the sheet stays fixed.
 const openWater = `
-  if (vWaterLive > 0.5 && worldSurfaceClose && worldIceOpacity > 0.0 &&
+  if (liquid > 0.0 && worldSurfaceClose && worldIceOpacity > 0.0 &&
       abs(vIcePosition.y - worldIceHeight) < 0.01) {
     float range = dot(vViewPosition, vViewPosition);
-    openLake = smoothstep(0.0, 0.26, vWaterShore) * (1.0 - smoothstep(400.0, 1296.0, range));
-    iceDistortion = current * vec2(0.009, 0.047);
+    float bank = vWaterLive > 0.5 ? smoothstep(0.0, 0.26, vWaterShore) : 1.0;
+    openLake = bank * (1.0 - smoothstep(400.0, 1296.0, range));
+    iceDistortion = mix(iceDistortion, current * vec2(0.009, 0.047), liquid);
   }
 `;
 
@@ -221,6 +222,7 @@ export const iceSurface = (kind: "sheet" | "mixed" | "frozen") => `
   float iceFrost = 0.0;
   float iceTilt = 0.0;
   float openLake = 0.0;
+  ${kind === "mixed" ? "float sheet = 1.0 - liquid;" : "const float sheet = 1.0;"}
   vec2 iceDistortion = vec2(0.0);
   if (vIceCell.z > 0.5) {
     float shore = iceBankDistance();
@@ -230,8 +232,10 @@ export const iceSurface = (kind: "sheet" | "mixed" | "frozen") => `
         ? `
     // The six bank flags include open water. Fade the shallow bed and
     // snow shelf into deep water as the sheet approaches the thaw line.
-    bool detailedThaw = worldHigh && worldSurfaceClose && worldTerrainDetail > 0.0;
-    if (detailedThaw) shore += (1.0 - vWaterShore) * ${(WORLD_HEX_RADIUS * Math.sqrt(3)) / 2};`
+    vec3 basin = diffuseColor.rgb;
+    if (detailedThaw) {
+      shore += (1.0 - vWaterShore) * ${(WORLD_HEX_RADIUS * Math.sqrt(3)) / 2};
+    }`
         : ""
     }
     vec3 ripple;
@@ -254,11 +258,10 @@ export const iceSurface = (kind: "sheet" | "mixed" | "frozen") => `
       float slush = smoothstep(-0.15, 0.16, ripple.y + 0.63 * ripple.x);
       float edge = 1.0 - smoothstep(0.0, 0.016 + aa + 0.032 * slush, abs(d));
       float crust = edge * (0.26 + 0.74 * slush) * (1.0 - smoothstep(0.029, 0.10, aa));
-      float thaw = 1.0 - smoothstep(-0.052 - aa, 0.059 + aa, d);
-      vec3 melt = mix(vec3(0.033, 0.128, 0.246), vec3(0.013, 0.058, 0.118), worldIceOpacity);
-      diffuseColor.rgb = mix(diffuseColor.rgb, melt, thaw);
+      crust *= smoothstep(0.0, 0.065, vWaterShore);
+      diffuseColor.rgb = mix(basin, diffuseColor.rgb, sheet);
       diffuseColor.rgb += vec3(0.39, 0.56, 0.65) * crust;
-      iceFrost = max(iceFrost * (1.0 - thaw), crust);
+      iceFrost = max(iceFrost * sheet, crust);
     } else {
       float wet = vWaterShore + dot(ripple.xy, vec2(2.18, 0.86)) * (1.0 - vWaterShore);
       float thaw = 1.0 - smoothstep(0.01, 0.31, wet);
@@ -281,10 +284,11 @@ export const iceLight = `
     float grazing = 1.0 - clamp(dot(normal, geometryViewDir), 0.0, 1.0);
     float fresnel = grazing * grazing * grazing;
     vec3 reflected = outgoingLight;
-    if (vIceCell.z > 0.5) {
+    vec3 lake = outgoingLight * mix(vec3(1.0), vec3(0.24,0.35,0.44), worldIceOpacity);
+    if (sheet > 0.0) {
       // A broad sun highlight must not wash out the ice sheet from above.
       vec3 sun = max(vec3(0.0),reflectedLight.directSpecular);
-      outgoingLight -= sun * sun / (sun + 0.14);
+      outgoingLight -= sheet * sun * sun / (sun + 0.14);
       vec3 sky = vec3(0.21,0.33,0.51) * min(irradiance, vec3(1.0));
       reflected = outgoingLight + sky * (0.035 + 0.24 * fresnel);
       if (worldSurfaceClose && worldTerrainDetail > 0.0) {
@@ -299,9 +303,8 @@ export const iceLight = `
         float transmission = smoothstep(0.06,0.28,diffuseColor.g) * (1.0 - fresnel);
         reflected += min(irradiance,vec3(0.49)) * vec3(0.011,0.23,0.093) * transmission;
       }
-    } else {
-      reflected *= mix(vec3(1.0), vec3(0.24,0.35,0.44), worldIceOpacity);
     }
+    reflected = mix(lake, reflected, sheet);
     if (worldIceOpacity > 0.0 && abs(vIcePosition.y - worldIceHeight) < 0.01) {
       vec4 projected = worldIceMatrix * vec4(vIcePosition, 1.0);
       if (projected.w > 0.0) {
@@ -312,22 +315,24 @@ export const iceLight = `
         // Retain warm windows and dark silhouettes, tempering reflected clouds.
         float clouds = smoothstep(0.19,0.74,min(mirror.r,min(mirror.g,mirror.b)));
         // The rough sheet scatters broad reflections more than open water.
-        float scatter = vIceCell.z > 0.5 ? 0.13 + 0.38 * iceFrost : 0.0;
+        float scatter = sheet * (0.13 + 0.38 * iceFrost);
         float strength = mix(0.045 + 0.19 * fresnel, 0.012 + 0.051 * fresnel, clouds);
         strength *= 1.0 - scatter;
         // The rough facets split warm lamp reflections into glints at grazing angles.
         float warm = smoothstep(0.21,0.82,mirror.r - mirror.b) * (1.0 - clouds);
         float glint = 1.0 + grazing * clamp(iceDistortion.y * 45.0, -0.44, 0.52);
-        // Break up the amber window cores into glints on rough ice only.
-        if (worldHigh && worldSurfaceClose && vIceCell.z > 0.5) {
-          warm += 0.62 * warm * (1.0 - warm);
-          mirror *= 1.0 + vec3(0.13,0.39,0.21) * warm;
+        if (worldHigh && worldSurfaceClose) {
+          // A pink sky also has excess red. Reserve bright glints for amber
+          // panes and lamps, whose blue channel is well below green.
+          warm *= smoothstep(0.005, 0.12, mirror.g - mirror.b);
+          warm += 0.62 * sheet * warm * (1.0 - warm);
+          mirror *= 1.0 + vec3(0.13,0.39,0.21) * warm * sheet;
         }
         mirror *= mix(vec3(0.48, 0.76, 0.94), vec3(1.17, 0.92, 0.66) * glint, warm);
         reflected = mix(reflected, mirror, mix(strength,0.74,warm) * inside * worldIceOpacity);
       }
     }
-    float coverage = vIceCell.z > 0.5 ? 1.0 - iceFrost : openLake;
+    float coverage = mix(openLake, 1.0 - iceFrost, sheet);
     outgoingLight = mix(outgoingLight, reflected, coverage);
   }
 `;

@@ -74,7 +74,6 @@ export const buildWorldTerrain = (grid: Grid<TerrainHex>) => {
   const seabed = linearRenderColor("#687d78");
   const wetSide = linearRenderColor("#566d67");
   const drySide = linearRenderColor("#77745e");
-  const iceColour = linearRenderColor("#b3dae2");
   const seaColour = linearRenderColor(winter ? "#336487" : "#5c9b9d");
   // Tiles share immutable swatches within this build, including custom palettes.
   const palettes = new Map<TerrainSpec, [LinearColor, LinearColor, LinearColor]>();
@@ -182,11 +181,6 @@ export const buildWorldTerrain = (grid: Grid<TerrainHex>) => {
     if (frozen)
       ice.push({ ...center, y: waterHeight, banks, tile: index, water: surface.water });
     const lip = dry && (banks || feet) ? { ...center, banks, feet } : undefined;
-    const waterColour = surface.water
-      ? tile.frozen
-        ? iceColour
-        : seaColour
-      : undefined;
     const waterCenter =
       distanceToShore && shoreSamples?.some((sample) => sample < 1)
         ? { ...center, y: waterHeight, shore: distanceToShore(center) }
@@ -251,8 +245,9 @@ export const buildWorldTerrain = (grid: Grid<TerrainHex>) => {
         triangle(solid, edgeA, footA, edgeB, rock, index, ledge);
         triangle(solid, edgeB, footA, footB, rock, index, ledge);
       }
-      if (waterColour) {
-        const tint = waterColour;
+      if (surface.water) {
+        // Liquid and melting ice share the same underlying basin colour.
+        const tint = seaColour;
         const y = waterHeight;
         if (waterCenter && shoreSamples && distanceToShore) {
           // Midpoints preserve open channels where separate banks meet the ends of an edge.
