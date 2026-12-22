@@ -26,6 +26,7 @@ export const createSectorSky = (scene: Scene, signal: AbortSignal) => {
   const uniforms = {
     skyline: { value: createSkyline() },
     daylight: { value: 1 },
+    reflectedSky: { value: false },
     arid: { value: 0 },
     snowline: { value: 0 },
     haze: { value: 0 },
@@ -50,6 +51,7 @@ export const createSectorSky = (scene: Scene, signal: AbortSignal) => {
       fragmentShader: `
     varying vec3 vRay;
     uniform vec3 lightDir, horizon;
+    uniform bool reflectedSky;
     uniform sampler2D skyline;
     uniform float daylight, haze, time, quality, arid, snowline;
     float hash(vec2 p){
@@ -462,7 +464,9 @@ export const createSectorSky = (scene: Scene, signal: AbortSignal) => {
         colour=mix(colour,mix(pine,horizon,.11+.61*haze),1.-smoothstep(-.001,.001,ray.y-forest));
         colour=mix(colour,horizon,.95*(1.-smoothstep(.013,.064,ray.y)));
       }
-      gl_FragColor=vec4(colour,1.);
+      // The reflection pass uses alpha for scene coverage. Keep the sky
+      // colour in RGB so the ice can still reflect it between rooftops.
+      gl_FragColor=vec4(colour,reflectedSky ? 0. : 1.);
       #include <tonemapping_fragment>
       #include <colorspace_fragment>
     }`,
@@ -470,6 +474,9 @@ export const createSectorSky = (scene: Scene, signal: AbortSignal) => {
   );
   sky.name = "sector-sky";
   sky.frustumCulled = false;
+  sky.onBeforeRender = (_renderer, _scene, camera) => {
+    uniforms.reflectedSky.value = camera.userData.worldReflection === true;
+  };
   sky.renderOrder = 900;
   sky.visible = false;
   sky.raycast = () => {};

@@ -3,6 +3,7 @@ import {
   Color,
   DataTexture,
   FogExp2,
+  Group,
   Mesh,
   PerspectiveCamera,
   RepeatWrapping,
@@ -11,6 +12,7 @@ import {
   Texture,
 } from "three";
 import { createHexGrid } from "@/libs/hexgrid";
+import { createIceCamera } from "@/libs/rendering/world3d/iceReflection";
 import { createSectorSky } from "@/libs/rendering/world3d/sky";
 import { worldSunlight } from "@/libs/rendering/worldSunlight";
 import type { WorldWeather } from "@/libs/rendering/worldWeatherState";
@@ -84,6 +86,32 @@ it("keeps scene fog on the same daylight, twilight and weather palette as the sk
   expect(render(1, { kind: "sandstorm", intensity: 2 }).equals(sand)).toBe(true);
   for (const intensity of [0, -1, Number.NaN]) {
     expect(render(1, { kind: "sandstorm", intensity }).equals(clear)).toBe(true);
+  }
+  owner.abort();
+});
+
+it("marks sky fragments only in the reflection camera and restores main view coverage", () => {
+  const scene = new Scene();
+  const owner = new AbortController();
+  const update = createSectorSky(scene, owner.signal);
+  const camera = new PerspectiveCamera();
+  const mirror = createIceCamera().camera;
+  update(camera, worldSunlight(), undefined, 1, "high");
+  const sky = scene.getObjectByName("sector-sky");
+  if (!(sky instanceof Mesh && sky.material instanceof ShaderMaterial))
+    throw new Error("Missing skyline");
+  expect(sky.material.transparent).toBe(false);
+  expect(sky.material.fragmentShader).toContain("vec4(colour,reflectedSky ? 0. : 1.)");
+  for (const view of [camera, mirror, camera]) {
+    sky.onBeforeRender(
+      {} as never,
+      scene,
+      view,
+      sky.geometry,
+      sky.material,
+      new Group(),
+    );
+    expect(sky.material.uniforms.reflectedSky?.value).toBe(view === mirror);
   }
   owner.abort();
 });

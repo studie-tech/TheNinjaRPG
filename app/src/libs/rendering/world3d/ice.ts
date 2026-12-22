@@ -311,7 +311,8 @@ export const iceLight = `
         vec2 uv = projected.xy / projected.w + iceDistortion * (0.32 + 1.34 * grazing);
         vec2 edge = min(uv, 1.0 - uv);
         float inside = smoothstep(0.0, 0.018, min(edge.x,edge.y));
-        vec3 mirror = texture2D(worldIceReflection, uv).rgb;
+        vec4 reflection = texture2D(worldIceReflection, uv);
+        vec3 mirror = reflection.rgb;
         // Retain warm windows and dark silhouettes, tempering reflected clouds.
         float clouds = smoothstep(0.19,0.74,min(mirror.r,min(mirror.g,mirror.b)));
         // The rough sheet scatters broad reflections more than open water.
@@ -322,10 +323,11 @@ export const iceLight = `
         float warm = smoothstep(0.21,0.82,mirror.r - mirror.b) * (1.0 - clouds);
         float glint = 1.0 + grazing * clamp(iceDistortion.y * 45.0, -0.44, 0.52);
         if (worldHigh && worldSurfaceClose) {
-          // A pink sky also has excess red. Reserve bright glints for amber
-          // panes and lamps, whose blue channel is well below green.
+          // Only the foreground can cast amber glints. The sky has zero
+          // coverage, even when a sunset cloud has the colour of a lamp.
           warm *= smoothstep(0.005, 0.12, mirror.g - mirror.b);
           warm += 0.62 * sheet * warm * (1.0 - warm);
+          warm *= reflection.a;
           mirror *= 1.0 + vec3(0.13,0.39,0.21) * warm * sheet;
         }
         mirror *= mix(vec3(0.48, 0.76, 0.94), vec3(1.17, 0.92, 0.66) * glint, warm);
