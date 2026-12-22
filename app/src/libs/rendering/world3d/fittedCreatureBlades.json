@@ -4695,7 +4695,8 @@
       "male": {"frame": 77, "downward": true, "mm": [2535, 2553, 2535, 2517]}
     },
     "axe": {
-      "male": {"frame": 78, "mm": [2130, 2148, 2130, 2112], "lateralMm": -180, "downward": true}
+      "male": {"frame": 78, "mm": [2130, 2148, 2130, 2112], "lateralMm": -180, "downward": true},
+      "female": {"frame": 78, "mm": [2132, 2147, 2147, 2132, 2116, 2116], "downward": true}
     },
     "dagger": {
       "male": {"frame": 77, "mm": [1883, 1901, 1883, 1865], "lateralMm": 30, "downward": true},
@@ -4712,6 +4713,16 @@
     "whip": {
       "male": {"frame": 73, "mm": [1624, 1642, 1624, 1606], "downward": true, "lateralMm": 270},
       "female": {"frame": 72, "mm": [1646, 1664, 1646, 1628], "downward": true, "lateralMm": 180}
+    },
+    "sickle": {
+      "male": {"frame": 76, "mm": [1767, 1782, 1782, 1767, 1751, 1751], "downward": true, "turn": 6, "lateralMm": 180},
+      "female": {"frame": 75, "mm": [1713, 1728, 1728, 1713, 1697, 1697], "downward": true, "turn": 12, "lateralMm": 180}
+    },
+    "spear": {
+      "male": {"frame": 77, "mm": [2474, 2490, 2490, 2474, 2459, 2459], "downward": true}
+    },
+    "fan": {
+      "male": {"frame": 79, "mm": [1865, 1880, 1880, 1865, 1849, 1849], "downward": true}
     }
   },
   {
