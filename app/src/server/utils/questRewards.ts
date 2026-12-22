@@ -1,3 +1,4 @@
+import * as Sentry from "@sentry/nextjs";
 import { sql } from "drizzle-orm";
 import { nanoid } from "nanoid";
 import { RECRUIT_PRESTIGE_SHARE, VILLAGE_WAR_TYPES } from "@/drizzle/constants";
@@ -175,10 +176,20 @@ export const updateRewards = async (info: {
       rewards.reward_gathering_items && user.occupation === "GATHERING"
         ? selectMaterialsForUpdateRewards(client, "canBeGathered")
         : undefined,
-    () =>
-      uniqueItemIds.size > 0
-        ? selectItemForUpdateRewards(client, [...uniqueItemIds])
-        : [],
+    async () => {
+      if (!uniqueItemIds.size) return [];
+      try {
+        return await selectItemForUpdateRewards(client, [...uniqueItemIds]);
+      } catch (error) {
+        // A standalone claim has already committed. A lookup solely for offer
+        // and miss history must not prevent delivery of the remaining rewards.
+        if (inTransaction || itemIdCounts.size > 0) throw error;
+        Sentry.captureException(error, {
+          tags: { operation: "selectItemForRewardHistory" },
+        });
+        return [];
+      }
+    },
     () =>
       (rewards.reward_jutsus?.length ?? 0) > 0
         ? selectJutsuForUpdateRewards(client, user, rewards)
