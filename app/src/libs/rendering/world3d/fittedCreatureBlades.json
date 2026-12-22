@@ -300,6 +300,7 @@
       "female": {"frame": 60, "mm": [1320, 1339, 1318, 1299, 1295, 1292], "lateralMm": 300}
     },
     "paired-daggers": {
+      "male": {"frame": 74, "mm": [2154, 2164, 2169, 2147, 2134, 2144], "downward": true, "lateralMm": -50, "lowGrip": true, "counter": {"mm": [975, 971, 971, 979, 978, 975], "approachPower": 4, "closeStep": true, "turn": -15, "lateralMm": -350}, "blockedBy": ["weapon-f08fab6aa1"]},
       "female": {"frame": 74, "mm": [2033, 2035, 2041, 2019, 2003, 2024], "downward": true, "turn": -7, "lateralMm": 180, "counter": {"mm": [1375, 1311, 1256, 1235, 1236, 1260, 1326, 1378], "lateralMm": -360}, "blockedByMirror": true, "carriedCounter": {"mirror": {"mm": [1138, 1134, 1108, 1088, 1103, 1130], "approachPower": 4, "turn": 45, "lateralMm": -930}}}
     },
     "spear": {
@@ -1286,6 +1287,7 @@
       "female": {"frame": 64, "mm": [1023, 1064, 1022, 985]}
     },
     "paired-daggers": {
+      "male": {"frame": 74, "mm": [1664, 1651, 1658, 1654], "downward": true, "turn": -10, "lateralMm": -90, "lowGrip": true, "counter": {"mm": [863, 858, 857, 861], "approachPower": 4, "closeStep": true, "turn": -51, "lateralMm": -430}, "blockedBy": ["weapon-f08fab6aa1"]},
       "female": {"frame": 69, "mm": [1235, 1259, 1278, 1284, 1277, 1258, 1230, 1201, 1178, 1170, 1179, 1202]}
     },
     "trident": {
@@ -6067,7 +6069,8 @@
       "female": {"frame": 76, "mm": [1995, 2016, 2004, 1992, 1983, 1975], "downward": true, "turn": -6, "lateralMm": -90, "blockedByMirror": true}
     },
     "paired-daggers": {
-      "male": {"frame": 78, "mm": [1839, 1853, 1843, 1831, 1825, 1818], "downward": true, "turn": -18, "lateralMm": -225, "counter": {"mm": [1172, 1165, 1148, 1110, 1129, 1163], "turn": 14, "lateralMm": -420}, "blockedByMirror": true, "carriedCounter": {"mirror": {"mm": [1047, 1043, 1052, 1053], "approachPower": 4, "turn": 3, "lateralMm": -390}}}
+      "male": {"frame": 78, "mm": [1839, 1853, 1843, 1831, 1825, 1818], "downward": true, "turn": -18, "lateralMm": -225, "counter": {"mm": [1172, 1165, 1148, 1110, 1129, 1163], "turn": 14, "lateralMm": -420}, "blockedByMirror": true, "carriedCounter": {"mirror": {"mm": [1047, 1043, 1052, 1053], "approachPower": 4, "turn": 3, "lateralMm": -390}}},
+      "female": {"frame": 73, "mm": [1775, 1796, 1772, 1759, 1754, 1746], "downward": true, "turn": 2, "lateralMm": -10, "lowGrip": true, "counter": {"mm": [1006, 1005, 1013, 1013], "approachPower": 4, "turn": 3, "lateralMm": -390}}
     },
     "saber": {
       "female": {"frame": 75, "mm": [2186, 2202, 2188, 2182, 2179, 2166], "downward": true, "lateralMm": 50},
@@ -6308,6 +6311,9 @@
     "hachiwara": {
       "male": {"frame": 76, "mm": [2121, 2142, 2141, 2127, 2120, 2117, 2108, 2095, 2098], "downward": true, "turn": -12, "lateralMm": -90, "blockedByMirror": true},
       "female": {"frame": 76, "mm": [1997, 2019, 2003, 1996, 1984, 1972], "downward": true, "lateralMm": -360, "blockedByMirror": true}
+    },
+    "paired-daggers": {
+      "male": {"frame": 75, "mm": [1907, 1931, 1911, 1904, 1897, 1882], "downward": true, "lateralMm": -370, "lowGrip": true, "counter": {"mm": [921, 873, 880, 841, 839, 853], "approachPower": 4, "closeStep": true, "turn": 51, "lateralMm": -850}}
     },
     "saber": {
       "female": {"frame": 75, "mm": [2228, 2243, 2249, 2242, 2232, 2225, 2226, 2227, 2222, 2213, 2208, 2214], "downward": true, "lateralMm": -50},
@@ -6755,6 +6761,7 @@
   {
     "outfit": "male|body:titanboa",
     "paired-daggers": {
+      "male": {"frame": 71, "mm": [1909, 1883, 1844, 1834, 1817, 1805, 1797, 1779, 1764, 1752, 1752, 1752, 1753, 1754, 1755, 1756, 1756, 1750, 1742, 1750, 1822, 1817, 1803, 1793, 1791, 1802, 1824, 1858, 1905, 1945, 1959, 1957, 1953, 1949, 1947, 1940], "downward": true, "lean": 0.16, "toeReach": 0.798, "lowGrip": {"reverseOffhand": true}, "turn": 2, "lateralMm": 840, "counter": {"mm": [875, 873, 882, 881], "approachPower": 4, "closeStep": true, "turn": -3, "lateralMm": -110}},
       "female": {"frame": 71, "mm": [1672, 1638, 1587, 1554, 1527, 1529, 1539, 1529, 1565, 1601, 1612, 1573, 1560, 1600, 1667, 1679, 1671, 1664], "downward": true, "turn": 6, "lateralMm": 710, "lowGrip": true, "counter": {"mm": [1349], "approachPower": 4, "turn": 24, "lateralMm": 100}}
     },
     "club": {
