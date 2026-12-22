@@ -6271,6 +6271,7 @@ it.each([
   ["male", "sickle", "shrine-guardian", 70],
   ["female", "sickle", "shrine-guardian", 69],
   ["female", "sickle", "glasshade", 69],
+  ["male", "sickle", "spintret", 75],
   ["female", "sickle", "spintret", 74],
   ["male", "whip", "spintret", 68],
   ["female", "whip", "spintret", 68],
@@ -6301,6 +6302,7 @@ it.each([
   ["male", "axe"],
   ["female", "sword"],
   ["female", "katana"],
+  ["male", "sickle"],
   ["female", "sickle"],
   ["male", "whip"],
   ["female", "whip"],
@@ -6602,6 +6604,31 @@ it.each([
     });
   },
 );
+
+it.each([
+  { slot: "ITEM_3", profile: "weapon-f08fab6aa1" },
+  { slot: "HAND_2", profile: "axe", mirror: true },
+] as const)("turns the shrine guardian past a sickle carrier's $profile", (layer) => {
+  const target = { ...rockGolem(), avatar: lowBladeTargets["shrine-guardian"] };
+  const attack = bladeDuel().wield("sickle");
+  const look = attack.spriteAppearance!;
+  const striker = {
+    ...attack,
+    spriteAppearance: {
+      ...look,
+      body: "male" as const,
+      layers: [...look.layers, { ...layer, color: "gray" }],
+    },
+  };
+  const opening = frame({ ...striker, spriteAction: undefined }, target);
+  const live = liveCreatureBladePlan(striker, [striker, target]);
+  const replay = replayFighterActions([opening, frame(striker, target)]);
+  expect(replay.get(striker.userId)?.bladeTargets).toEqual(live?.bladeTargets);
+  expect(live?.bladeTargets?.get(target.userId)).toMatchObject({
+    frame: 70,
+    counter: { turn: 35, lateralMm: 480 },
+  });
+});
 
 it("takes the measured bow return around a mirror while keeping the other guard clear", () => {
   const target = titanboa();
