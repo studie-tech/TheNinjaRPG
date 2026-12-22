@@ -5658,6 +5658,43 @@ it("keeps the counter outside the strapped bow when the hook opens drawn", () =>
   expect(liveFighterActions(actor, [actor, guard])?.bladeTargets).toBeUndefined();
 });
 
+it.each([
+  ["hood-horned", 400],
+  ["helmet-horned", -20],
+] as const)(
+  "turns the feathered guard past a %s during a downward cut",
+  (profile, lateralMm) => {
+    const attack = bladeDuel().wield("katana");
+    const look = attack.spriteAppearance!;
+    const carrier: SpriteAppearance = {
+      ...look,
+      body: "female",
+      layers: [
+        ...look.layers.filter(({ slot }) => slot !== "HEAD" && slot !== "LEGS"),
+        { slot: "HEAD", profile, color: "black" },
+        { slot: "LEGS", profile: "skirt", color: "black" },
+      ],
+    };
+    const user = { ...attack, spriteAppearance: carrier };
+    const target = {
+      ...rockGolem(),
+      avatar:
+        "https://bbenpyo9uu.ufs.sh/f/0tzd8oDeiVIze7ZeAL9S8VReqhaitN7XMmEsl9YOz6rxW2kD",
+    };
+    const battle = frame(user, target);
+    const plan = liveCreatureBladePlan(user, battle.usersState);
+    const cut = plan?.bladeTargets?.get(target.userId);
+    if (typeof cut !== "object") throw new Error("Missing katana approach");
+    expect(cut.downward).toBe(true);
+    expect(replayFighterActions([battle]).get(user.userId)?.bladeTargets).toEqual(
+      plan?.bladeTargets,
+    );
+    expect(fittedCreatureCounter(target, "female", cut, carrier)?.lateralMm).toBe(
+      lateralMm,
+    );
+  },
+);
+
 it("keeps the creature return clear of the stowed hook and round shield", () => {
   const carrier: SpriteAppearance = {
     version: 1,
@@ -6029,7 +6066,9 @@ it.each([
         ],
       },
     };
-    expect(liveCreatureBladePlan(tucked, [tucked, guard])).toBeUndefined();
+    const tuckedPlan = liveCreatureBladePlan(tucked, [tucked, guard]);
+    if (body === "male" && weapon === "dagger") expect(tuckedPlan?.downward).toBe(true);
+    else expect(tuckedPlan).toBeUndefined();
   },
 );
 
@@ -6301,9 +6340,9 @@ it("clears horned headgear on downward cuts unless the counter meets it", () => 
   expect(check("male", ferret, "hood-horned", "paired-daggers")).toBeUndefined();
   expect(check("male", fox, "helmet-horned", "paired-daggers")).toBeUndefined();
   expect(check("male", hound)?.downward).toBe(true);
-  expect(check("female", hound)).toBeUndefined();
+  expect(check("female", hound)?.downward).toBe(true);
   expect(check("male", hound, "hood-horned")?.downward).toBe(true);
-  expect(check("female", hound, "hood-horned")).toBeUndefined();
+  expect(check("female", hound, "hood-horned")?.downward).toBe(true);
   expect(
     check("male", {
       ...rockGolem(),
@@ -6396,7 +6435,7 @@ it("keeps downward cuts above loose or tucked waist panels", () => {
   expect(check("male", "paired-daggers", "legarmour")?.downward).toBe(true);
   expect(check("female", "paired-daggers", "legarmour")).toBeUndefined();
   expect(check("male", "katana", "pants")?.downward).toBe(true);
-  expect(check("male", "katana", "legarmour")).toBeUndefined();
+  expect(check("male", "katana", "legarmour")?.downward).toBe(true);
   expect(check("male", "sword", "pants")?.downward).toBe(true);
   expect(check("male", "sword", "legarmour")).toBeUndefined();
   expect(check("female", "sword", "pants")).toBeUndefined();

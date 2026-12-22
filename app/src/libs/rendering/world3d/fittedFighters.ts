@@ -48,7 +48,9 @@ import type {
 type CreatureCut = GuardSpacing & {
   // A low draw can leave the other hand armed across the return path.
   counter?: GuardSpacing & { blockedBy?: readonly string[] };
-  carriedCounter?: Partial<Record<"bow" | "hook", GuardSpacing>>;
+  carriedCounter?: Partial<
+    Record<"bow" | "hook" | "horns" | "helmet-horned" | "hood-horned", GuardSpacing>
+  >;
   blockedByMirror?: boolean;
   blockedByHelmet?: boolean;
   blockedByBow?: boolean;
@@ -1209,6 +1211,9 @@ const carriedCounter = (cut: CreatureCut, guard?: SpriteAppearance) => {
     guard.layers.some(({ slot, profile }) => slot === "HAND_2" && profile === "bow")
   )
     return options.bow;
+  const head = guard.layers.find(({ slot }) => slot === "HEAD")?.profile;
+  if (head === "helmet-horned" || head === "hood-horned")
+    return options[head] ?? options.horns;
 };
 
 const needsMirrorClearance = (cut: CreatureCut, guard?: SpriteAppearance) =>
@@ -1281,22 +1286,37 @@ const clearsDownwardCut = ({ body, layers }: SpriteAppearance, blade: PrimaryBla
     )
   )
     return false;
-  // Only the split waist panel over trousers can press flat against the
-  // leading knee. A rigid leg guard occupies that space.
+  // A folded hem can rest on the raised thigh. A belt knife needs the
+  // opposite hip free, and a high sheath needs the hair held by a hood.
+  const head = layers.find(({ slot }) => slot === "HEAD")?.profile;
+  const horned = head === "helmet-horned" || head === "hood-horned";
+  const highGuard =
+    body === "female" &&
+    horned &&
+    (blade === "katana" ||
+      (head === "hood-horned" &&
+        (blade === "sword" ||
+          blade === "fan" ||
+          blade === "sickle" ||
+          blade === "spear")));
   const longBlade = body === "male" && (blade === "katana" || blade === "sword");
   const lowSwing = body === "male" && (blade === "flail" || blade === "club");
   const turnsAtKnee = body === "male" && (blade === "fan" || blade === "trident");
   const paired = body === "male" && blade === "paired-daggers";
+  const shortGuard = body === "male" && (blade === "dagger" || blade === "axe");
   const clearsHelmet =
+    shortGuard ||
+    highGuard ||
     longBlade ||
     lowSwing ||
     turnsAtKnee ||
     paired ||
     (body === "male" && blade === "saber");
   const legs = layers.find(({ slot }) => slot === "LEGS");
-  // Paired daggers return to guard above the loose panel, even over shin guards.
   const loosePanel =
-    paired && (legs?.profile === "pants" || legs?.profile === "legarmour");
+    ((paired || (body === "male" && blade === "katana")) &&
+      (legs?.profile === "pants" || legs?.profile === "legarmour")) ||
+    (shortGuard && legs?.profile === "pants");
   // The belt knife catches the folded panel as the hip turns.
   const tuck =
     (longBlade ||
@@ -1309,10 +1329,14 @@ const clearsDownwardCut = ({ body, layers }: SpriteAppearance, blade: PrimaryBla
   if (
     layers.some(
       ({ profile, slot }) =>
-        (profile === "skirt" && (slot !== "WAIST" || (!tuck && !loosePanel))) ||
+        (profile === "skirt" &&
+          !highGuard &&
+          !(body === "male" && blade === "katana" && legs?.profile === "skirt") &&
+          (slot !== "WAIST" || (!tuck && !loosePanel))) ||
         profile === foxTailSkirt ||
         (profile === "helmet-horned" && !clearsHelmet) ||
         (profile === "hood-horned" &&
+          !highGuard &&
           blade !== "fan" &&
           (!longBlade || blade !== "katana")),
     )
@@ -1323,11 +1347,13 @@ const clearsDownwardCut = ({ body, layers }: SpriteAppearance, blade: PrimaryBla
   if (
     (blade === "dagger" || blade === "paired-daggers") &&
     layers.some(
-      ({ profile }) => profile === foxTailShorts || profile === "hairstyle-8ce97878bc",
+      ({ profile }) =>
+        profile === foxTailShorts ||
+        (!shortGuard && profile === "hairstyle-8ce97878bc"),
     )
   )
     return false;
-  if (body === "male") return true;
+  if (body === "male" || highGuard) return true;
   // Only the back strap keeps a spare bow above the leading thigh.
   const backBow =
     blade === "hachiwara" ||
