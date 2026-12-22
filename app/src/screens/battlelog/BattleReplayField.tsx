@@ -21,7 +21,7 @@ import type {
   CombatSceneSnapshot,
 } from "@/libs/rendering/scenes/combat";
 import { createWorldCombatScene } from "@/libs/rendering/world3d/combat";
-import { replayFighterActions } from "@/libs/rendering/world3d/fittedFighters";
+import { completedReplayFighters } from "@/libs/rendering/world3d/fittedFighters";
 import { cn } from "@/libs/shadui";
 import { playPreloadedAudio, preloadAudioBuffers, savedSfxVolume } from "@/utils/audio";
 
@@ -65,7 +65,7 @@ export default function BattleReplayField({
   // for scrubbing without replacing the grip currently on screen.
   const completedFighters = useMemo(
     () =>
-      completedFrames ? replayFighterActions(completedFrames, entries) : undefined,
+      completedFrames ? completedReplayFighters(completedFrames, entries) : undefined,
     [completedFrames, entries],
   );
   const [fittedFighters] = useState(completedFighters ?? ("live" as const));

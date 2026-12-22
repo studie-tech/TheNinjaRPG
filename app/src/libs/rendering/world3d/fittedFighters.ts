@@ -1900,3 +1900,60 @@ export const replayFighterActions = (
   } while (removed);
   return fighters;
 };
+
+/** A temporary summon can invalidate the paired guard for just part of a duel.
+ * Keep using the per-frame planner if the full recording would lose a supported
+ * cut after the summon leaves. Seeks use the recorded predecessor as in live playback. */
+export const completedReplayFighters = (
+  frames: readonly ReturnedBattle[],
+  entries: readonly { replay?: BattleReplayRecord | null }[] = [],
+): ReplayFighters | undefined => {
+  const fixed = replayFighterActions(frames, entries);
+  const first = frames[0];
+  if (
+    first?.usersState.length !== 2 ||
+    first.usersState[0]?.direction === first.usersState[1]?.direction ||
+    first.usersState.every((user) => fixed.has(user.userId)) ||
+    !frames.some((frame) => frame.usersState.length > 2)
+  )
+    return fixed;
+  let summoned = false;
+  let resume = false;
+  for (const [index, frame] of frames.entries()) {
+    const users = frame.usersState;
+    const pair = users.filter((user) => !user.isSummon);
+    if (
+      frame.id !== first.id ||
+      pair.length !== 2 ||
+      !first.usersState.every((player) =>
+        pair.some(
+          (user) =>
+            user.userId === player.userId &&
+            player.direction === user.direction &&
+            eligiblePlayer(user) &&
+            (player.spriteAppearance === user.spriteAppearance ||
+              canonicalJson(player.spriteAppearance) ===
+                canonicalJson(user.spriteAppearance)),
+        ),
+      )
+    )
+      return fixed;
+    if (users.length > 2) {
+      summoned = true;
+      continue;
+    }
+    if (!summoned || resume) continue;
+    const previous = frames[index - 1]?.usersState;
+    resume = users.some((user) => {
+      const action = user.spriteAction;
+      return (
+        (action?.animation === "slash" || action?.animation === "thrust") &&
+        !fixed.has(user.userId) &&
+        previous?.find((p) => p.userId === user.userId)?.spriteAction?.id !==
+          action.id &&
+        !!liveFighterActions(user, users, previous)?.bladeTargets
+      );
+    });
+  }
+  return resume ? undefined : fixed;
+};
