@@ -55,6 +55,7 @@ export const quickPvpRouter = createTRPCRouter({
       enabled: enabled(settings),
       count,
       inQueue: !!entry,
+      queuedAt: entry?.createdAt,
       earned: user ? pvpSilverToday(user, new Date()) : 0,
     };
   }),

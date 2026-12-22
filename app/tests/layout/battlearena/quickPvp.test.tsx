@@ -7,11 +7,17 @@ import { mockUserContextValue } from "../../setup/userContext";
 const join = vi.fn(),
   leave = vi.fn(),
   toggle = vi.fn();
-let user = { role: "USER", rank: "CHUNIN" };
-let status = { enabled: true, inQueue: false, count: 2, earned: 19 };
+let user = { username: "Kira", role: "USER", rank: "CHUNIN" };
+let status: {
+  enabled: boolean;
+  inQueue: boolean;
+  queuedAt?: Date;
+  count: number;
+  earned: number;
+};
 const statusQuery = vi.fn(() => ({ data: status }));
 beforeEach(() => {
-  user = { role: "USER", rank: "CHUNIN" };
+  user = { username: "Kira", role: "USER", rank: "CHUNIN" };
   status = { enabled: true, inQueue: false, count: 2, earned: 19 };
   mockUserContextValue(
     () => ({ data: user, prepareUserUpdate: vi.fn(), updateUser: vi.fn() }) as never,
@@ -60,9 +66,57 @@ it("keeps entry disabled for Genin and while staff has closed the queue", () => 
   expect(button().hasAttribute("disabled")).toBe(true);
   expect(screen.queryByText(/Disable Quick PvP/)).toBeNull();
   status.enabled = false;
-  user = { role: "CODING-ADMIN", rank: "CHUNIN" };
+  user = { username: "Kira", role: "CODING-ADMIN", rank: "CHUNIN" };
   view.rerender(<QuickPvpMode />);
   expect(button().hasAttribute("disabled")).toBe(true);
   fireEvent.click(screen.getByRole("button", { name: "Enable Quick PvP" }));
   expect(toggle).toHaveBeenCalledWith({ enabled: true });
 });
+
+it("times the wait beside the announced search status", () => {
+  const view = render(<QuickPvpMode />);
+  const announced = () =>
+    screen.getAllByRole("status").map((region) => region.textContent);
+  expect(screen.getByText("Kira")).toBeDefined();
+  expect(screen.getByText("VS")).toBeDefined();
+  expect(announced()).toEqual(["", "2 players in the queue"]);
+  status = {
+    ...status,
+    inQueue: true,
+    queuedAt: new Date(Date.now() - 65_500),
+    count: 1,
+  };
+  view.rerender(<QuickPvpMode />);
+  expect(screen.getByText("1:05")).toBeDefined();
+  expect(screen.queryByText("VS")).toBeNull();
+  // The ticking time must stay out of the live regions.
+  expect(announced()).toEqual([
+    "Finding an opponent",
+    "You are the only one in the queue",
+  ]);
+});
+
+it("starts the wait at zero when the device clock runs behind the server", () => {
+  status = {
+    ...status,
+    inQueue: true,
+    queuedAt: new Date(Date.now() + 5_000),
+  };
+  render(<QuickPvpMode />);
+  expect(screen.getByText("0:00")).toBeDefined();
+});
+
+it.each([
+  ["CHUNIN", true, 0, "The queue is empty"],
+  ["CHUNIN", true, 1, "1 player in the queue"],
+  ["GENIN", true, 2, "Requires Chunin or higher"],
+  ["CHUNIN", false, 0, "The queue is closed right now"],
+])(
+  "describes the queue to a %s (open: %s, waiting: %i)",
+  (rank, enabled, count, text) => {
+    user.rank = rank;
+    status = { ...status, enabled, count };
+    render(<QuickPvpMode />);
+    expect(screen.getByText(text)).toBeDefined();
+  },
+);

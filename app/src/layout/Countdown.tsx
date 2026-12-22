@@ -117,7 +117,8 @@ export const QueueTimer = ({ createdAt }: { createdAt: Date }) => {
   useEffect(() => {
     const updateTimer = () => {
       const now = new Date();
-      const diff = now.getTime() - new Date(createdAt).getTime();
+      // A device clock behind the server's would otherwise count up from a negative time.
+      const diff = Math.max(0, now.getTime() - new Date(createdAt).getTime());
       const minutes = Math.floor(diff / 60000);
       const seconds = Math.floor((diff % 60000) / 1000);
       setQueueTime(`${minutes}:${seconds.toString().padStart(2, "0")}`);

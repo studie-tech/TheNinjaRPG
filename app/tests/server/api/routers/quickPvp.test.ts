@@ -136,7 +136,12 @@ describeWithDatabase("Quick PvP", () => {
     expect(
       (await Promise.all([a.join(), a.join()])).filter((r) => r.success),
     ).toHaveLength(1);
-    expect(await a.status()).toMatchObject({ count: 1, inQueue: true, enabled: true });
+    expect(await a.status()).toMatchObject({
+      count: 1,
+      inQueue: true,
+      queuedAt: expect.any(Date),
+      enabled: true,
+    });
     expect(await (await callerFor(raidsRouter, "one")).getQueuedActivity()).toEqual({
       kind: "QUICK",
     });
@@ -147,6 +152,7 @@ describeWithDatabase("Quick PvP", () => {
     expect(await a.status()).toMatchObject({
       count: 0,
       inQueue: false,
+      queuedAt: undefined,
       enabled: false,
     });
     expect((await quickPlayer(await getTestDatabase(), "one"))?.status).toBe("AWAKE");
