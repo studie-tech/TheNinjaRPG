@@ -1142,6 +1142,8 @@ const unarmedSwordUnderHorns = spacing.male.male.swordUnderHorns.map(
 );
 
 type OutsideCut = {
+  /** Forward pitch in radians about the lead toe. */
+  lean?: number;
   seconds: number;
   distance: number | readonly number[];
   lateral: number;
@@ -1440,6 +1442,62 @@ const crossesHighStrap = (
   );
 };
 
+const raisedRim = (profile: string, high: boolean) =>
+  profile === "helmet-horned" ||
+  profile === "hood-horned" ||
+  (high && profile === "wide-hat") ||
+  profile === "crown";
+
+// A level slash catches a raised rim on the way in or on the return.
+// Lean into the upper arm from the planted foot. The ice blade extends
+// past the ordinary katana and needs extra room outside the guard.
+const shoulderCut = (
+  grip: BattleBlade | undefined,
+  attacker: SpriteAppearance,
+  guard: SpriteAppearance,
+): OutsideCut | undefined => {
+  if (!grip || attacker.body !== "male" || !attacker.npcOutfit || guard.npcOutfit)
+    return;
+  const high = guard.body === "male";
+  const rim = guard.layers.some(({ profile }) => raisedRim(profile, high));
+  const strap =
+    high &&
+    (hoodedStrap(guard) ||
+      guard.layers.some(
+        ({ slot, profile }) => slot === "HAND_2" && profile === "spear",
+      ));
+  if ((!rim && !strap) || primaryBlade(attacker, "battle", true) !== grip) return;
+  const ice =
+    grip === "katana" &&
+    fitEquipment(attacker.layers, attacker.body).some(
+      ({ slot, profile }) => slot === "HAND_1" && profile === "ice-katana",
+    );
+  const timing = { seconds: 70 / 120, approachPower: 9, recoveryPower: 9 };
+  if (ice) {
+    if (high) return { ...timing, lean: 0.31, distance: 1.745, lateral: 0.035 };
+    // Sweep past the near horn before straightening the lead leg.
+    if (guard.layers.some(({ profile }) => profile === "helmet-horned"))
+      return {
+        ...timing,
+        lean: 0.28,
+        distance: 1.67,
+        lateral: 0.075,
+        recoveryPower: 6,
+      };
+    return { ...timing, lean: 0.28, distance: 1.685, lateral: 0.045 };
+  }
+  if (high) return;
+  if (grip === "katana" || grip === "sword")
+    return { ...timing, lean: 0.28, distance: 1.55, lateral: -0.01 };
+  if (
+    grip === "leaf-spear" ||
+    grip === "patrol-leaf-spear" ||
+    grip === "streamered-leaf-spear" ||
+    grip === "caged-crystal-staff"
+  )
+    return { ...timing, lean: 0.28, distance: 1.52, lateral: -0.03 };
+};
+
 // A drawn field guard presents the shoulder and face earlier than a
 // free hand. Approach along the outside edge and withdraw before the
 // returning weapon meets the other fighter's leading arm.
@@ -1448,6 +1506,7 @@ export const encounterCut = (
   guard: SpriteAppearance,
   isNpcAttacker: boolean,
   isDuel: boolean,
+  outsideGrips?: readonly BattleBlade[],
 ): Partial<OutsideCut> | undefined => {
   const grip = primaryBlade(attacker, "battle", isNpcAttacker);
   // Keep the shaft clear of the leading cuff even on a free-handed guard.
@@ -1455,8 +1514,11 @@ export const encounterCut = (
     return { approachPower: 4, recoveryPower: 2.4 };
   // Closing later clears the stowed gear during the sweep without moving
   // the contact frame. A drawn blade needs its own approach and recovery.
-  if (!isDuel) {
+  const outsideJab = !isDuel && !isNpcAttacker && grip && outsideGrips?.includes(grip);
+  if (!isDuel && !outsideJab) {
     if (!isNpcAttacker || guard.npcOutfit) return;
+    const shoulder = shoulderCut(grip, attacker, guard);
+    if (shoulder) return shoulder;
     // Clear the jaw before the guard leans back into the cleaver.
     if (
       grip === "ice-cleaver" &&
@@ -1605,9 +1667,12 @@ export const encounterCut = (
       return attacker.body === "male"
         ? { seconds: 82 / 120, distance: 1.13, lateral: 0.075 }
         : { seconds: 82 / 120, distance: 1.064, lateral: 0.12 };
-    if (attacker.body === "female")
-      return { seconds: 82 / 120, distance: 1.114, lateral: 0.035 };
-    return { seconds: 82 / 120, distance: 1.2, lateral: 0 };
+    const thrust =
+      attacker.body === "female"
+        ? { seconds: 82 / 120, distance: 1.114, lateral: 0.035 }
+        : { seconds: 82 / 120, distance: 1.2, lateral: 0 };
+    // Delay the last step until the knife clears the raised forearm.
+    return outsideJab ? { ...thrust, approachPower: 4, recoveryPower: 2.4 } : thrust;
   }
   if (grip === "sword" || grip === "katana") {
     // The short guard brings the forehead ahead of the long sweeping edge.
@@ -1857,6 +1922,7 @@ const clearsEncounterCarry = (
     return false;
   const high = guard.body === "male";
   const highKatana = incoming === "katana" && attacker.body === "male";
+  const shoulder = shoulderCut(incoming, attacker, guard);
   const lowHorns =
     !high &&
     !guard.npcOutfit &&
@@ -1865,6 +1931,7 @@ const clearsEncounterCarry = (
     ) &&
     clearsLowHorns(incoming, attacker);
   return guard.layers.every(({ slot, profile }) => {
+    if (shoulder && raisedRim(profile, high)) return true;
     if (lowHorns && (profile === "hood-horned" || profile === "helmet-horned"))
       return true;
     if (high && !guard.npcOutfit && shirtBeards.has(profile))
@@ -1879,7 +1946,11 @@ const clearsEncounterCarry = (
     if (strappedCounterWeapon(slot, profile)) {
       if (!high || guard.npcOutfit || attacker.body !== "male") return false;
       if (highKatana)
-        return !hoodedStrap(guard) || fitsLowKatanaCut(incoming, attacker, guard);
+        return (
+          !!shoulder ||
+          !hoodedStrap(guard) ||
+          fitsLowKatanaCut(incoming, attacker, guard)
+        );
       return highCounter(incoming, attacker, guard);
     }
     if (profile === "crown" && high)
@@ -1911,7 +1982,7 @@ const clearsEncounterCarry = (
       case "katana":
         return high || lowHorns || incoming !== "ice-cleaver";
       case "spear":
-        return high && !highKatana;
+        return high && (!highKatana || !!shoulder);
       default:
         return (
           profile === "sword" ||

@@ -24,6 +24,7 @@ import {
   liveGuardGroup,
   liveKickPlan,
   nextLiveFighter,
+  outsideJabGrips,
   replayFighterActions,
   replayGrip,
   supportsLiveGuards,
@@ -1439,7 +1440,7 @@ it.each([
         frame(repeat, reply),
       ]);
       if (
-        (stance === "cooper" && ["axe", "dagger", "sickle"].includes(weapon)) ||
+        (stance === "cooper" && weapon === "sickle") ||
         (weapon === "whip" && (stance === "barefoot" || stance === "cooper"))
       ) {
         expect(draw?.bladeTargets?.get(enemy.userId)).not.toBe("fitted");
@@ -2424,6 +2425,26 @@ it.each([
     const plan = liveFighterActions(attacker, [attacker, defender], [open, defender]);
     expect(plan?.bladeTargets?.get(defender.userId)).toBe("fitted");
     const cut = encounterCut(look, helm, true, false);
+    const lowHood: SpriteAppearance = {
+      ...base,
+      body: "female",
+      layers: [
+        ...base.layers,
+        { slot: "HEAD", profile: "hood-horned", color: "red" },
+        { slot: "HAND_2", profile: "katana", mirror: true, color: "gray" },
+      ],
+    };
+    if (profile === "dagger") {
+      expect(bladeGuardMode(lowHood, profile, true, look)).toBeUndefined();
+    } else {
+      expect(bladeGuardMode(lowHood, profile, true, look)).toBe("counter");
+      const shoulder = encounterCut(look, lowHood, true, false);
+      expect(shoulder?.seconds).toBe(70 / 120);
+      expect(shoulder?.lean).toBe(0.28);
+      expect(shoulder?.recoveryPower).toBe(9);
+      expect(encounterCut(look, lowHood, true, true)?.lean).toBeUndefined();
+      expect(encounterCut(look, lowHood, false, false)?.lean).toBeUndefined();
+    }
     if (profile === "dagger" || profile === "katana") {
       const hood: SpriteAppearance = {
         ...helm,
@@ -2509,6 +2530,19 @@ it.each([
       expect(bladeGuardMode(hood, profile, true, look)).toBe("counter");
       expect(encounterCut(look, hood, true, false)).toEqual(cut);
       expect(bladeGuardMode(hood, profile, true, ice)).toBeUndefined();
+      const captured = { ...ice, npcOutfit: true as const };
+      for (const raised of [helm, crowned, pole, hood]) {
+        expect(bladeGuardMode(raised, profile, true, captured)).toBe("counter");
+        expect(encounterCut(captured, raised, true, false)).toEqual({
+          seconds: 70 / 120,
+          lean: 0.31,
+          distance: 1.745,
+          lateral: 0.035,
+          approachPower: 9,
+          recoveryPower: 9,
+        });
+      }
+      expect(encounterCut(captured, lowHood, true, false)?.distance).toBe(1.685);
     } else {
       expect(cut?.seconds).toBe(64 / 120);
       expect(cut?.distance).toBe(profile === "caged-crystal-staff" ? 1.301 : 1.323);
@@ -2545,9 +2579,9 @@ it.each([
     ]);
     expect(replay.get(attacker.userId)?.bladeTargets).toEqual(plan?.bladeTargets);
     expect(replay.get(defender.userId)?.cues.has("punch")).toBe(true);
-    expect(
-      bladeGuardMode({ ...helm, body: "female" }, profile, true, look),
-    ).toBeUndefined();
+    expect(bladeGuardMode({ ...helm, body: "female" }, profile, true, look)).toBe(
+      profile === "dagger" ? undefined : "counter",
+    );
     if (profile !== "katana")
       expect(bladeGuardMode(helm, "katana", true, look)).toBeUndefined();
   },
@@ -5294,7 +5328,29 @@ it("checks each grip against the captured jab guard through a counter", () => {
     check(mantle, grip, true);
   const cask = "ai-sprite-20261019-v3-bkncKN-sTAXeXbcdbaqG_-main-fc89ab2aee37.webp";
   check(cask, "paired-daggers", true);
-  check(cask, "dagger", false);
+  check(cask, "dagger", true);
+  check(cask, "axe", true);
+  check(cask, "sickle", false);
+  const guardLook = resolveNpcOutfit({
+    avatar: `https://uploadthing.b-cdn.net/f/${cask}`,
+  })!.appearance;
+  const captured = { ...guardLook, npcOutfit: true as const };
+  const outside = outsideJabGrips(captured);
+  expect(outsideJabGrips({ ...guardLook, npcOutfit: undefined })).toBeUndefined();
+  expect(
+    outsideJabGrips({ ...captured, layers: captured.layers.slice(1) }),
+  ).toBeUndefined();
+  const cut = (profile: string) =>
+    encounterCut(wield(profile).spriteAppearance!, captured, false, false, outside);
+  expect(cut("paired-daggers")).toBeUndefined();
+  expect(cut("axe")).toMatchObject({ seconds: 61 / 120, distance: 1.1, lateral: 0.29 });
+  expect(cut("dagger")).toEqual({
+    seconds: 82 / 120,
+    distance: 1.114,
+    lateral: 0.035,
+    approachPower: 4,
+    recoveryPower: 2.4,
+  });
   const linen = "ai-sprite-20261018-ne75niX4whUEkou0bYcTC-main-b8443238b426.webp";
   check(linen, "paired-daggers", false);
 });
@@ -5563,23 +5619,33 @@ it("draws for a finishing cut and stows for a free-hand block against a low guar
   }
 });
 
-const sealCharge =
-  "https://ui0arpl8sm.ufs.sh/f/ai-sprite-20261018-wTgO-Q32caSSd0is1QIS7-main-067335f147b0.webp";
-const goldenTortoise =
-  "https://ui0arpl8sm.ufs.sh/f/ai-sprite-20261018-y07BRyFf73zFzoEJIWwNY-main-7837a8ef1bf5.webp";
+const lowBladeTargets = {
+  "seal-charge":
+    "https://ui0arpl8sm.ufs.sh/f/ai-sprite-20261018-wTgO-Q32caSSd0is1QIS7-main-067335f147b0.webp",
+  "golden-tortoise":
+    "https://ui0arpl8sm.ufs.sh/f/ai-sprite-20261018-y07BRyFf73zFzoEJIWwNY-main-7837a8ef1bf5.webp",
+  "dune-camel":
+    "https://ui0arpl8sm.ufs.sh/f/Hzww9EQvYURJnQltfp5mojJ0EqeDCvBrNmZaXVdY97gSpOWi",
+  "watatsumi-totem":
+    "https://ui0arpl8sm.ufs.sh/f/ai-sprite-20261018-FrcrpaFGmQ1HTrZnAgpxI-main-61c4db5fba5b.webp",
+};
 
 it.each([
-  ["male", "sickle", 76, sealCharge],
-  ["female", "sickle", 75, sealCharge],
-  ["male", "spear", 77, sealCharge],
-  ["male", "fan", 79, sealCharge],
-  ["female", "axe", 78, sealCharge],
-  ["male", "sickle", 73, goldenTortoise],
-  ["female", "sickle", 72, goldenTortoise],
+  ["male", "sickle", "seal-charge", 76],
+  ["female", "sickle", "seal-charge", 75],
+  ["male", "spear", "seal-charge", 77],
+  ["male", "fan", "seal-charge", 79],
+  ["female", "axe", "seal-charge", 78],
+  ["male", "sickle", "golden-tortoise", 73],
+  ["female", "sickle", "golden-tortoise", 72],
+  ["male", "sickle", "dune-camel", 70],
+  ["female", "sickle", "dune-camel", 69],
+  ["male", "sickle", "watatsumi-totem", 69],
+  ["female", "sickle", "watatsumi-totem", 69],
 ] as const)(
-  "lands the %s %s on the same downward frame %i live and in replay",
-  (body, weapon, tick, avatar) => {
-    const target = { ...rockGolem(), avatar };
+  "lands the %s %s against %s on downward frame %i live and in replay",
+  (body, weapon, profile, tick) => {
+    const target = { ...rockGolem(), avatar: lowBladeTargets[profile] };
     const slash = bladeDuel().wield(weapon);
     const striker = {
       ...slash,

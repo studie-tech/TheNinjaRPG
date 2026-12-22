@@ -87,6 +87,7 @@ import {
   liveGuardGroup,
   liveKickPlan,
   nextLiveFighter,
+  outsideJabGrips,
   type ReplayFighters,
   replayGrip,
   supportsLiveGuards,
@@ -377,10 +378,24 @@ const punchDepth = (
         source.currentDetail?.(),
         source.barefoot,
       );
+      // The cooper's cuff needs room to turn past the axe guard's forearm mirror.
+      const guardLook = target.fitted?.drawnAppearance ?? target.user.spriteAppearance;
+      const outsideMirror =
+        jab &&
+        attacker.user.spriteAppearance?.layers.some(
+          ({ profile }) => profile === "cooper-regalia",
+        ) &&
+        guardLook?.body === "male" &&
+        primaryBlade(guardLook, "battle") === "axe" &&
+        guardLook.layers.some(({ profile }) => profile === "weapon-f08fab6aa1");
       return {
         distance,
         // Step across the line so the fist meets the raised guard before the forearm.
-        lateral: jab || source.humanBody === "male" ? 0.15 : undefined,
+        lateral: outsideMirror
+          ? 0.16
+          : jab || source.humanBody === "male"
+            ? 0.15
+            : undefined,
         front: 0,
         contact: 0,
         seconds: impact,
@@ -2155,6 +2170,7 @@ export const createWorldCombatActors = (options: {
               let advanceLimit = WORLD_HEX_RADIUS;
               let allowBackstep = false;
               let lateral = 0;
+              let lean: number | undefined;
               for (const other of records.values()) {
                 if (
                   other === record ||
@@ -2330,8 +2346,10 @@ export const createWorldCombatActors = (options: {
                             opponentLook,
                             user.isAi,
                             other.fitted?.bladeTargets?.get(user.userId) === "fitted",
+                            outsideJabGrips(opponentLook),
                           )
                       : undefined;
+                  lean = cut?.lean;
                   if (cut?.seconds !== undefined && record.timing.durationMs > 0)
                     record.timing.impact =
                       (cut.seconds * 1000) / record.timing.durationMs;
@@ -2457,24 +2475,32 @@ export const createWorldCombatActors = (options: {
                 }
                 const defender = record.timing.defender;
                 if (
-                  record.approach.y < 0 &&
+                  (record.approach.y < 0 || lean) &&
                   motion?.humanBody &&
                   defender &&
                   records.get(defender.id)?.visual?.motion?.humanBody
                 ) {
-                  const fist = attack === "punch" ? motion.punchContact : undefined;
-                  const reach = fist ? fist.z * scale : separation;
-                  // The jab plants both feet. A blade lunge already lifts the rear heel.
-                  record.timing.slope = {
-                    axis: new Vector3(
-                      direction.z / distance,
-                      0,
-                      -direction.x / distance,
-                    ),
-                    reach,
-                    height: (fist?.y ?? 1.15) * scale,
-                    span: (reach + 0.5 * scale) * (fist ? 1 : 2),
-                  };
+                  const axis = new Vector3(
+                    direction.z / distance,
+                    0,
+                    -direction.x / distance,
+                  );
+                  if (lean) {
+                    // Roll onto the planted toe. The sole extends one
+                    // millimetre farther on the medium detail rig.
+                    const toe = motion.currentDetail?.() === "medium" ? 0.488 : 0.487;
+                    record.timing.slope = { axis, reach: toe * scale, lean };
+                  } else {
+                    const fist = attack === "punch" ? motion.punchContact : undefined;
+                    const reach = fist ? fist.z * scale : separation;
+                    // The jab plants both feet. A blade lunge already lifts the rear heel.
+                    record.timing.slope = {
+                      axis,
+                      reach,
+                      height: (fist?.y ?? 1.15) * scale,
+                      span: (reach + 0.5 * scale) * (fist ? 1 : 2),
+                    };
+                  }
                 }
               }
             }
@@ -2591,7 +2617,7 @@ export const createWorldCombatActors = (options: {
                 : ((1 - progress) / (1 - impact)) ** recoveryPower,
             share = phase * phase * (3 - 2 * phase);
           art.position.copy(record.approach).multiplyScalar(share);
-          if (timing.slope) aimAcrossStep(art, timing.slope);
+          if (timing.slope) aimAcrossStep(art, timing.slope, share);
           // Turn with the step to reach beside a wing or claw. Keep the
           // actor’s facing independent of this one strike.
           if (defender?.turn) strikeTurn = ((defender.turn * Math.PI) / 180) * share;
@@ -3030,9 +3056,7 @@ const clearStar = (record: Fighter) => {
 type StrikeSlope = {
   axis: Vector3;
   reach: number;
-  height: number;
-  span: number;
-};
+} & ({ height: number; span: number } | { lean: number });
 
 // Approximate the measured edge depth and height across the 120 Hz
 // downward arc. Pivot at the lead heel uphill and the toe downhill.
@@ -3054,8 +3078,11 @@ const downwardCutSlope = (
 
 // Pitch the rig around the point of contact so that the edge or fist
 // follows the guard across the step while the supporting foot stays planted.
-const aimAcrossStep = (art: Group, { axis, reach, height, span }: StrikeSlope) => {
-  const pitch = Math.atan2(-art.position.y, span);
+const aimAcrossStep = (art: Group, slope: StrikeSlope, share: number) => {
+  const { axis, reach } = slope;
+  const pitch =
+    "lean" in slope ? slope.lean * share : Math.atan2(-art.position.y, slope.span);
+  const height = "lean" in slope ? 0 : slope.height;
   const sin = Math.sin(pitch),
     shift = 1 - Math.cos(pitch);
   const along = reach * shift - height * sin;
