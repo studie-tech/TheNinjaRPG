@@ -133,7 +133,6 @@ export const createTowerDefenseScene = async (options: {
   let wake = () => {},
     disposed = false,
     unsubscribe: (() => void) | undefined,
-    last = 0,
     presented = -Infinity,
     overAt: number | undefined,
     width = 1,
@@ -387,7 +386,6 @@ export const createTowerDefenseScene = async (options: {
       if (disposed || !game.isActive()) {
         unsubscribe?.();
         unsubscribe = undefined;
-        last = 0;
         return;
       }
       const initial = options.getView(),
@@ -397,8 +395,8 @@ export const createTowerDefenseScene = async (options: {
             : MAX_FRAME_RATE;
       if (now - presented < renderingFrames.minimumInterval(rate)) return;
       const startedAt = performance.now(),
-        delta = last ? Math.min(0.1, (now - last) / 1000) : 0;
-      last = presented = now;
+        delta = presented > 0 ? Math.min(0.1, (now - presented) / 1000) : 0;
+      presented = now;
       try {
         options.onFrame(delta);
         const view = options.getView(),
@@ -616,7 +614,6 @@ export const createTowerDefenseScene = async (options: {
         ) {
           unsubscribe?.();
           unsubscribe = undefined;
-          last = 0;
         }
       } catch (error) {
         unsubscribe?.();
@@ -631,7 +628,6 @@ export const createTowerDefenseScene = async (options: {
         return;
       }
       if (!unsubscribe) {
-        last = 0;
         presented = -Infinity;
         unsubscribe = renderingFrames.subscribe(tick);
       }

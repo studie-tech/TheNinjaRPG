@@ -132,7 +132,6 @@ export const createSilentBladeScene = async (options: {
   let hero: Actor | undefined,
     disposed = false,
     unsubscribe: (() => void) | undefined,
-    last = 0,
     presented = -Infinity,
     overAt: number | undefined;
   let hurtAt = -Infinity,
@@ -422,7 +421,6 @@ export const createSilentBladeScene = async (options: {
       if (disposed || !game.isActive()) {
         unsubscribe?.();
         unsubscribe = undefined;
-        last = 0;
         return;
       }
       const initial = options.getView(),
@@ -432,8 +430,7 @@ export const createSilentBladeScene = async (options: {
             : waitingFrameRate(motion.matches || !game.visualEffects.spriteAnimations);
       if (now - presented < renderingFrames.minimumInterval(rate)) return;
       const startedAt = performance.now(),
-        delta = last ? Math.min(0.1, (now - last) / 1000) : 0;
-      last = now;
+        delta = presented > 0 ? Math.min(0.1, (now - presented) / 1000) : 0;
       presented = now;
       try {
         options.onFrame(delta);
@@ -684,7 +681,6 @@ export const createSilentBladeScene = async (options: {
         if (now >= settleAt) {
           unsubscribe?.();
           unsubscribe = undefined;
-          last = 0;
         }
       } catch (error) {
         unsubscribe?.();
@@ -699,7 +695,6 @@ export const createSilentBladeScene = async (options: {
         return;
       }
       if (!unsubscribe) {
-        last = 0;
         presented = -Infinity;
         unsubscribe = renderingFrames.subscribe(tick);
       }

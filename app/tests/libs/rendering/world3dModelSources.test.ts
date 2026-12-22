@@ -108,43 +108,14 @@ it("keeps custom body motions when equipment was authored for another rig", asyn
   actor.dispose();
 });
 
-it("gives the primary hand motion priority independently of layer order", async () => {
-  const f = setup(),
-    primary = nativeCharacterEquipment(f.body, "primary"),
-    secondary = nativeCharacterEquipment(f.body, "secondary");
-  const actor = await loadCharacterModelAppearance(
-    {
-      ...appearance,
-      layers: [
-        { profile: "body", slot: "body", color: "light" },
-        { profile: secondary.profile, slot: "HAND_2", color: "gray", mirror: true },
-        { profile: primary.profile, slot: "HAND_1", color: "gray" },
-      ],
-    },
-    "walk",
-    new AbortController().signal,
-    {
-      profiles: new Map([
-        ["body", f.body],
-        [primary.profile, primary],
-        [secondary.profile, secondary],
-      ]),
-    },
-  );
-  expect(actor.animationSources).toBe(
-    primary.variants.female.motionSets!.main.animations,
-  );
-  actor.dispose();
-});
-
-it.each(["standard", "another-rig"] as const)(
-  "keeps %s primary motions when the secondary weapon has custom motions",
+it.each(["custom", "standard", "another-rig"] as const)(
+  "resolves %s primary motions even when a custom secondary weapon comes first",
   async (kind) => {
     const f = setup(),
       primary = nativeCharacterEquipment(f.body, "primary"),
       secondary = nativeCharacterEquipment(f.body, "secondary");
     if (kind === "standard") delete primary.variants.female.motionSets;
-    else
+    else if (kind === "another-rig")
       primary.variants.female.motionSets!.main.rig.media = {
         ...primary.variants.female.motionSets!.main.rig.media,
         sha256: "e".repeat(64),
@@ -169,7 +140,11 @@ it.each(["standard", "another-rig"] as const)(
       },
     );
     try {
-      expect(actor.animationSources).toBeUndefined();
+      expect(actor.animationSources).toBe(
+        kind === "custom"
+          ? primary.variants.female.motionSets!.main.animations
+          : undefined,
+      );
     } finally {
       actor.dispose();
     }
