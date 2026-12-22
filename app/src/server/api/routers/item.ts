@@ -446,6 +446,7 @@ import {
   IncreaseJutsuSlots,
   IncreasePetSlots,
   ItemValidator,
+  isValidGrantItem,
   NonCombatConsumeRewardTag,
   NonCombatQuestTag,
   UnlockRecipeTag,
@@ -2744,12 +2745,7 @@ export const itemRouter = createTRPCRouter({
       }
 
       // Reject malformed persisted grants before the atomic claim can consume the item.
-      const isGrantConsumable =
-        useritem.item.itemType === "CONSUMABLE" &&
-        useritem.item.preventBattleUsage &&
-        useritem.item.destroyOnUse &&
-        useritem.item.target === "SELF" &&
-        useritem.item.method === "SINGLE";
+      const isGrantConsumable = isValidGrantItem(useritem.item);
       let jutsuSlotIncrease = 0;
       for (const effect of useritem.item.effects) {
         if (effect.type !== "increasejutsuslots") continue;

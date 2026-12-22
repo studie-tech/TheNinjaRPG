@@ -284,6 +284,19 @@ export const isConsumableGrant = (type: string) =>
   type === "increasepetslots" ||
   type === "unlockrecipe";
 
+/** Slot and recipe grants require a single-use item consumed outside battle. */
+export const isValidGrantItem = (
+  item: Pick<
+    Item,
+    "itemType" | "preventBattleUsage" | "destroyOnUse" | "target" | "method"
+  >,
+) =>
+  item.itemType === "CONSUMABLE" &&
+  item.preventBattleUsage &&
+  item.destroyOnUse &&
+  item.target === "SELF" &&
+  item.method === "SINGLE";
+
 /** Keep the item editor and saved effect restrictions in sync. */
 export const getItemActivityBonusTypes = (itemType: string): readonly string[] => {
   if (itemType === "MEAL") return activityTimeTypes;
@@ -1767,15 +1780,10 @@ const SuperRefineItem = (data: ItemValidatorType, ctx: z.RefinementCtx) => {
   if (petRewardCount > 0 && !data.preventBattleUsage)
     addIssue(ctx, "Companion rewards must prevent battle usage.");
   const hasUnlockItemVariant = data.effects.find((e) => e.type === "unlockitemvariant");
+  const isGrantConsumable = isValidGrantItem(data);
   const jutsuSlotGrants = data.effects.filter((e) => e.type === "increasejutsuslots");
   if (jutsuSlotGrants.length > 0) {
-    if (
-      data.itemType !== "CONSUMABLE" ||
-      !data.destroyOnUse ||
-      !data.preventBattleUsage ||
-      data.target !== "SELF" ||
-      data.method !== "SINGLE"
-    )
+    if (!isGrantConsumable)
       addIssue(
         ctx,
         "Jutsu slot grants require a consumable destroyed on use, targeting self with single method and battle usage prevented.",
@@ -1791,13 +1799,7 @@ const SuperRefineItem = (data: ItemValidatorType, ctx: z.RefinementCtx) => {
   }
   const petSlotGrants = data.effects.filter((e) => e.type === "increasepetslots");
   if (petSlotGrants.length > 0) {
-    if (
-      data.itemType !== "CONSUMABLE" ||
-      !data.destroyOnUse ||
-      !data.preventBattleUsage ||
-      data.target !== "SELF" ||
-      data.method !== "SINGLE"
-    )
+    if (!isGrantConsumable)
       addIssue(
         ctx,
         "Pet slot grants require a consumable destroyed on use, targeting self with single method and battle usage prevented.",
@@ -1895,13 +1897,14 @@ const SuperRefineItem = (data: ItemValidatorType, ctx: z.RefinementCtx) => {
       "Cannot have sage mode activation effect on items; it is injected automatically in battle",
     );
   }
-  for (const effect of data.effects) {
-    if (effect.type !== "unlockrecipe") continue;
+  const recipeGrants = data.effects.filter((e) => e.type === "unlockrecipe");
+  if (recipeGrants.length > 0 && !isGrantConsumable) {
     requireSelfConsumable("Items with unlockrecipe");
-    if (!effect.itemIds.length) addIssue(ctx, "Select at least one recipe");
     if (!data.destroyOnUse || !data.preventBattleUsage)
       addIssue(ctx, "Recipe items must be destroyed on use and unavailable in battle");
   }
+  if (recipeGrants.some((effect) => !effect.itemIds.length))
+    addIssue(ctx, "Select at least one recipe");
   if (hasUnlockItemVariant) {
     requireSelfConsumable("Items with unlockitemvariant");
     if (!data.destroyOnUse) {

@@ -58,6 +58,19 @@ describe("self-consumable item rules", () => {
     ])
       expect(rule({ ...consumable, ...overrides, effects }).length).toBeGreaterThan(0);
   });
+  it("reports item rules once and checks selections on every recipe grant", () => {
+    const effects = [
+      UnlockRecipeTag.parse({ itemIds: ["sword"] }),
+      { type: "unlockrecipe" },
+    ];
+    expect(
+      rule({ ...consumable, target: "CHARACTER", preventBattleUsage: false, effects }),
+    ).toEqual([
+      "Items with unlockrecipe must target self",
+      "Recipe items must be destroyed on use and unavailable in battle",
+      "Select at least one recipe",
+    ]);
+  });
   it.each([
     ["noncombatconsumereward", "Non-combat consume reward"],
     ["rollbloodline", "Items with bloodline/sage roll"],
