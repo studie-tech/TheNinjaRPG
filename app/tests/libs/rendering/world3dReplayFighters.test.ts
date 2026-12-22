@@ -2082,6 +2082,22 @@ it.each([
   expect(encounterCut(look, high, true, false)).toEqual({
     approachPower: spare === "hachiwara" ? 6 : 12,
   });
+  if (blade === "great-katana") {
+    const wide: SpriteAppearance = {
+      ...base,
+      body: "male",
+      layers: [...base.layers, { slot: "HEAD", profile: "wide-hat", color: "gray" }],
+    };
+    const low: SpriteAppearance = {
+      ...base,
+      body: "female",
+      layers: [...base.layers, { slot: "HEAD", profile: "hood-horned", color: "gray" }],
+    };
+    expect(bladeGuardMode(wide, blade, true, look)).toBe("counter");
+    expect(encounterCut(look, wide, true, false)?.distance).toBe(1.635);
+    expect(bladeGuardMode(low, blade, true, look)).toBe("counter");
+    expect(encounterCut(look, low, true, false)?.distance).toBe(1.57);
+  }
   if (spare === "hachiwara") {
     const low = { ...high, body: "female" as const };
     expect(bladeGuardMode(low, blade, true, look)).toBe("counter");
@@ -2445,6 +2461,27 @@ it.each([
       expect(encounterCut(look, lowHood, true, true)?.lean).toBeUndefined();
       expect(encounterCut(look, lowHood, false, false)?.lean).toBeUndefined();
     }
+    const strapped: SpriteAppearance = {
+      ...helm,
+      layers: [
+        ...base.layers,
+        { slot: "beard", profile: "beard-long", color: "black" },
+        { slot: "HAND_2", profile: "hachiwara", color: "gray", mirror: true },
+      ],
+    };
+    if (profile === "dagger") {
+      expect(bladeGuardMode(strapped, profile, true, look)).toBeUndefined();
+    } else {
+      expect(bladeGuardMode(strapped, profile, true, look)).toBe("counter");
+      expect(encounterCut(look, strapped, true, false)).toEqual({
+        seconds: 70 / 120,
+        lean: 0.31,
+        distance: profile === "katana" || profile === "sword" ? 1.6 : 1.57,
+        lateral: profile === "katana" || profile === "sword" ? 0 : -0.02,
+        approachPower: 9,
+        recoveryPower: 9,
+      });
+    }
     if (profile === "dagger" || profile === "katana") {
       const hood: SpriteAppearance = {
         ...helm,
@@ -2468,7 +2505,9 @@ it.each([
           { slot: "beard", profile: "beard-full", color: "gray" },
         ],
       };
-      expect(bladeGuardMode(bearded, profile, true, look)).toBeUndefined();
+      expect(bladeGuardMode(bearded, profile, true, look)).toBe(
+        profile === "katana" ? "counter" : undefined,
+      );
     }
     if (profile === "dagger") {
       expect(cut?.lateral).toBeGreaterThan(0);
@@ -2508,7 +2547,8 @@ it.each([
         ],
       };
       expect(bladeGuardMode(trimmed, profile, true, ice)).toBe("counter");
-      expect(bladeGuardMode(trimmed, profile, true, look)).toBeUndefined();
+      expect(bladeGuardMode(trimmed, profile, true, look)).toBe("counter");
+      expect(encounterCut(look, trimmed, true, false)?.distance).toBe(1.6);
       const pole: SpriteAppearance = {
         ...helm,
         layers: [
@@ -2561,7 +2601,8 @@ it.each([
           ...helm,
           layers: [...helm.layers, { slot: "beard", profile: beard, color: "black" }],
         };
-        expect(bladeGuardMode(bearded, profile, true, look)).toBeUndefined();
+        expect(bladeGuardMode(bearded, profile, true, look)).toBe("counter");
+        expect(encounterCut(look, bearded, true, false)?.lean).toBe(0.31);
         const masked: SpriteAppearance = {
           ...bearded,
           layers: [
@@ -2570,6 +2611,7 @@ it.each([
           ],
         };
         expect(bladeGuardMode(masked, profile, true, look)).toBe("counter");
+        expect(encounterCut(look, masked, true, false)).toEqual(cut);
       }
     }
     const replay = replayFighterActions([
@@ -5677,6 +5719,7 @@ it.each([
   ["female", "sickle", "seal-charge", 75],
   ["male", "spear", "seal-charge", 77],
   ["male", "fan", "seal-charge", 79],
+  ["female", "fan", "seal-charge", 79],
   ["female", "axe", "seal-charge", 78],
   ["male", "sickle", "golden-tortoise", 73],
   ["female", "sickle", "golden-tortoise", 72],
@@ -6179,19 +6222,17 @@ it.each(["fan", "spear"] as const)(
         "https://ui0arpl8sm.ufs.sh/f/ai-sprite-20261018-11NiR7_xqwK5N6yps12_k-main-e36d0c63a776.webp",
     };
     const strike = bladeDuel().wield(weapon);
-    const check = (body: "male" | "female", greaves = false) => {
+    const check = (
+      body: "male" | "female",
+      gear?: { slot: "LEGS" | "hair" | "HEAD"; profile: string },
+    ) => {
       const look = strike.spriteAppearance!;
       const fighter = {
         ...strike,
         spriteAppearance: {
           ...look,
           body,
-          layers: greaves
-            ? [
-                ...look.layers,
-                { slot: "LEGS" as const, profile: "legarmour", color: "black" },
-              ]
-            : look.layers,
+          layers: gear ? [...look.layers, { ...gear, color: "black" }] : look.layers,
         },
       };
       const opening = frame(fighter, target);
@@ -6208,8 +6249,15 @@ it.each(["fan", "spear"] as const)(
       return live?.bladeTargets?.get(target.userId);
     };
     expect(check("male")).toMatchObject({ downward: true, frame: 75 });
+    if (weapon === "fan") {
+      for (const gear of [
+        { slot: "LEGS", profile: "legarmour" },
+        { slot: "hair", profile: "hair-cowlick" },
+      ] as const)
+        expect(check("male", gear)).toMatchObject({ downward: true, frame: 75 });
+      expect(check("male", { slot: "HEAD", profile: "hood-horned" })).toBeUndefined();
+    }
     expect(check("female")).toBeUndefined();
-    if (weapon === "fan") expect(check("male", true)).toBeUndefined();
   },
 );
 

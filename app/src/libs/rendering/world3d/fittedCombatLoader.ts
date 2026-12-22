@@ -1448,6 +1448,16 @@ const raisedRim = (profile: string, high: boolean) =>
   (high && profile === "wide-hat") ||
   profile === "crown";
 
+// These beards extend into the strike as the tall guard leans forward.
+// A spare hachiwara also leaves less room to pass the jaw.
+const needsJawClearance = (guard: SpriteAppearance) =>
+  guard.body === "male" &&
+  guard.layers.some(
+    ({ slot, profile }) =>
+      shirtBeards.has(profile) ||
+      (slot === "HAND_2" && profile === "hachiwara" && hasExposedBeard(guard)),
+  );
+
 // A level slash catches a raised rim on the way in or on the return.
 // Lean into the upper arm from the planted foot. The ice blade extends
 // past the ordinary katana and needs extra room outside the guard.
@@ -1466,7 +1476,9 @@ const shoulderCut = (
       guard.layers.some(
         ({ slot, profile }) => slot === "HAND_2" && profile === "spear",
       ));
-  if ((!rim && !strap) || primaryBlade(attacker, "battle", true) !== grip) return;
+  const beard = needsJawClearance(guard);
+  if ((!rim && !strap && !beard) || primaryBlade(attacker, "battle", true) !== grip)
+    return;
   const ice =
     grip === "katana" &&
     fitEquipment(attacker.layers, attacker.body).some(
@@ -1474,6 +1486,7 @@ const shoulderCut = (
     );
   const timing = { seconds: 70 / 120, approachPower: 9, recoveryPower: 9 };
   if (ice) {
+    if (!rim && !strap) return;
     if (high) return { ...timing, lean: 0.31, distance: 1.745, lateral: 0.035 };
     // Sweep past the near horn before straightening the lead leg.
     if (guard.layers.some(({ profile }) => profile === "helmet-horned"))
@@ -1486,16 +1499,38 @@ const shoulderCut = (
       };
     return { ...timing, lean: 0.28, distance: 1.685, lateral: 0.045 };
   }
-  if (high) return;
+  // Keep the close cut where the edge already clears a rigid helmet
+  // or fits under the hood without passing through a beard.
+  if (
+    high &&
+    !beard &&
+    !guard.layers.some(
+      ({ profile }) =>
+        profile === "wide-hat" ||
+        (profile === "hood-horned" && !underHornedHood(grip, attacker, guard)) ||
+        (profile === "helmet-horned" &&
+          grip !== "katana" &&
+          !highCounter(grip, attacker, guard)),
+    )
+  )
+    return;
+  if (grip === "great-katana")
+    return high
+      ? { ...timing, lean: 0.31, distance: 1.635, lateral: 0.035 }
+      : { ...timing, lean: 0.29, distance: 1.57, lateral: 0 };
   if (grip === "katana" || grip === "sword")
-    return { ...timing, lean: 0.28, distance: 1.55, lateral: -0.01 };
+    return high
+      ? { ...timing, lean: 0.31, distance: 1.6, lateral: 0 }
+      : { ...timing, lean: 0.28, distance: 1.55, lateral: -0.01 };
   if (
     grip === "leaf-spear" ||
     grip === "patrol-leaf-spear" ||
     grip === "streamered-leaf-spear" ||
     grip === "caged-crystal-staff"
   )
-    return { ...timing, lean: 0.28, distance: 1.52, lateral: -0.03 };
+    return high
+      ? { ...timing, lean: 0.31, distance: 1.57, lateral: -0.02 }
+      : { ...timing, lean: 0.28, distance: 1.52, lateral: -0.03 };
 };
 
 // A drawn field guard presents the shoulder and face earlier than a
@@ -1560,15 +1595,7 @@ export const encounterCut = (
     const shoulder = shoulderCut(grip, attacker, guard);
     if (shoulder) return shoulder;
     // Clear the jaw before the guard leans back into the cleaver.
-    if (
-      grip === "ice-cleaver" &&
-      guard.body === "male" &&
-      (guard.layers.some(({ profile }) => shirtBeards.has(profile)) ||
-        (hasExposedBeard(guard) &&
-          guard.layers.some(
-            ({ slot, profile }) => slot === "HAND_2" && profile === "hachiwara",
-          )))
-    )
+    if (grip === "ice-cleaver" && needsJawClearance(guard))
       return { lateral: 0.02, approachPower: 6, recoveryPower: 12 };
     // The hood over a strapped weapon projects into the helmet's arc.
     const underHood = hoodedStrap(guard);
@@ -1975,7 +2002,7 @@ const clearsEncounterCarry = (
     if (lowHorns && (profile === "hood-horned" || profile === "helmet-horned"))
       return true;
     if (high && !guard.npcOutfit && shirtBeards.has(profile))
-      return clearsBeard(incoming, attacker);
+      return !!shoulder || clearsBeard(incoming, attacker);
     if (profile === "hood-horned" && underHornedHood(incoming, attacker, guard))
       return true;
     if (profile === "helmet-horned" && highCounter(incoming, attacker, guard))
@@ -2010,7 +2037,9 @@ const clearsEncounterCarry = (
       return (
         !guard.npcOutfit &&
         (!hasExposedBeard(guard) ||
-          (high && profile === "hachiwara" && clearsBeard(incoming, attacker))) &&
+          (high &&
+            profile === "hachiwara" &&
+            (!!shoulder || clearsBeard(incoming, attacker)))) &&
         !guard.layers.some(({ profile }) => profile === "hooded-cloak") &&
         primaryBlade(attacker, "battle", true) === incoming
       );
