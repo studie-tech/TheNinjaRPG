@@ -845,6 +845,12 @@ it.each([
     "https://ui0arpl8sm.ufs.sh/f/ai-sprite-20261018-G8RPruFGyWX818aSlmIwJ-main-516044048eb0.webp",
     255,
   ],
+  [
+    "moss-wolf",
+    "https://ui0arpl8sm.ufs.sh/f/ai-sprite-20261018-AkGY27OK7lNmxvGAcGtJr-main-021b7ed4985f.webp",
+    180,
+  ],
+  ["the-silence", "https://ui0arpl8sm.ufs.sh/f/che_pl5-gAh1TVUwE3g7w.webp", 410],
 ] as const)(
   "plans consecutive fitted jabs against the registered %s guard",
   (profile, avatar, offset) => {
@@ -3944,6 +3950,10 @@ const lowGuards = [
   [
     "aery",
     "https://ui0arpl8sm.ufs.sh/f/ai-sprite-20261018-dpp9mShY4DbLT5Ae58SCf-main-a14c4122985c.webp",
+  ],
+  [
+    "mutated-spider",
+    "https://ui0arpl8sm.ufs.sh/f/ai-sprite-20261018-cljwj43ij000008ml4c2xho09-main-553094dd3b5c.webp",
   ],
 ] as const;
 it.each(lowGuards)("retains the %s kick in live and replay", (profile, avatar) => {
