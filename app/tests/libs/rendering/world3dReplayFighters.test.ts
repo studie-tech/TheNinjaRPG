@@ -5695,6 +5695,31 @@ it.each([
   },
 );
 
+it("keeps both daggers clear of the tail on a low creature return", () => {
+  const slash = bladeDuel().wield("dagger");
+  const look = slash.spriteAppearance!;
+  const carrier: SpriteAppearance = {
+    ...look,
+    body: "female",
+    layers: [
+      ...look.layers.filter(({ slot }) => slot !== "CHEST" && slot !== "HAND_2"),
+      { slot: "CHEST", profile: foxTailShorts, color: "green" },
+      { slot: "HAND_2", profile: "dagger", color: "black", mirror: true },
+    ],
+  };
+  const user = { ...slash, spriteAppearance: carrier };
+  const guard = { ...rockGolem(), avatar: lowBladeTargets["mutated-spider"] };
+  const battle = frame(user, guard);
+  const plan = liveCreatureBladePlan(user, battle.usersState);
+  const cut = plan?.bladeTargets?.get(guard.userId);
+  if (typeof cut !== "object") throw new Error("Missing dagger approach");
+  expect(cut.downward).toBe(true);
+  expect(replayFighterActions([battle]).get(user.userId)?.bladeTargets).toEqual(
+    plan?.bladeTargets,
+  );
+  expect(fittedCreatureCounter(guard, "female", cut, carrier)?.lateralMm).toBe(-220);
+});
+
 it("keeps the creature return clear of the stowed hook and round shield", () => {
   const carrier: SpriteAppearance = {
     version: 1,
@@ -6451,7 +6476,7 @@ it("keeps downward cuts above loose or tucked waist panels", () => {
   expect(check("male", "katana", "pants")?.downward).toBe(true);
   expect(check("male", "katana", "legarmour")?.downward).toBe(true);
   expect(check("male", "sword", "pants")?.downward).toBe(true);
-  expect(check("male", "sword", "legarmour")).toBeUndefined();
+  expect(check("male", "sword", "legarmour")?.downward).toBe(true);
   expect(check("female", "sword", "pants")).toBeUndefined();
   expect(check("female", "katana", "pants")).toBeUndefined();
 });

@@ -646,7 +646,8 @@ const loadFittedLook = async (
       );
     // The bow keeps its folded carrier when the dagger leaves the opposite strap.
     const tailProfile =
-      (ambushKnife ||
+      ((downward && drawn?.profile === "dagger" && body === "female") ||
+        ambushKnife ||
         (stowedGear && throwMounts) ||
         (drawn?.profile === "katana" && body === "male") ||
         (drawn?.profile === "dagger" &&
@@ -1454,11 +1455,12 @@ const loadFittedLook = async (
       if (crowdWeapon === "Sword" && socketItem.profile === "helmet") {
         item.mesh.position.y += 0.006;
       }
-      // Raise both rims past the cuffs on an armoured club grip.
+      // Raise the shield rim past the cuffs and bracelet on the lifting wrist.
       if (
         downward &&
         body === "male" &&
-        drawn?.profile === "club" &&
+        (drawn?.profile === "club" ||
+          (drawn?.profile === "sword" && slots.includes("bracelet"))) &&
         slots.includes("armarmour") &&
         (socketItem.profile === "shield" || socketItem.profile === "weapon-f08fab6aa1")
       ) {
@@ -1775,6 +1777,17 @@ const loadFittedLook = async (
           item.mesh.rotateOnWorldAxis(new Vector3(1, 0, 0), -0.05);
           item.mesh.rotateOnWorldAxis(new Vector3(0, 0, 1), 0.13);
         }
+        // A lower strap leaves the cheek locks clear when the crown holds the hair loose.
+        if (
+          downward &&
+          body === "female" &&
+          drawn?.profile === "sword" &&
+          socketItem.socket === "LeftStow" &&
+          socketItem.profile === "katana" &&
+          choice?.profile === "hair-long" &&
+          attachments?.some(({ profile }) => profile === "crown")
+        )
+          item.mesh.position.y -= 0.015;
         releases.push(
           bindCombatSheath(
             item.mesh,
