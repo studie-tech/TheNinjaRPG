@@ -1705,13 +1705,6 @@ export const profileRouter = createTRPCRouter({
         return errorResponse("You can only edit your own profile");
       }
 
-      // Prepare jutsu & item id arrays for permission checks and later DB update
-      const oldJutsuIds = target.jutsus.map((j) => j.jutsuId);
-      // Omitted ownership lists leave inventory untouched; an explicit [] clears it.
-      const newJutsuIds = input.data.jutsus ?? oldJutsuIds;
-      const oldItemIds = target.items.map((i) => i.itemId).sort();
-      const newItemIds = input.data.items ?? oldItemIds;
-
       // Guard attribute-by-attribute permissions
       const usernameChanged = input.data.username !== target.username;
       if (usernameChanged && !canEditUsername(user.role)) {
@@ -1771,23 +1764,22 @@ export const profileRouter = createTRPCRouter({
         return errorResponse("Not allowed to change ranked LP");
       }
 
-      // Check permissions for jutsus/items before performing updates
-      const jutsuChanged =
-        newJutsuIds.slice().sort().join(",") !== oldJutsuIds.slice().sort().join(",");
-      if (jutsuChanged && !canEditJutsus(user.role)) {
+      const jutsus = compareContentIds(
+        target.jutsus.map((row) => row.jutsuId),
+        input.data.jutsus,
+      );
+      if (jutsus.changed && !canEditJutsus(user.role)) {
         return errorResponse("Not allowed to modify jutsus");
       }
 
-      const itemChanged =
-        newItemIds.length !== oldItemIds.length ||
-        newItemIds
-          .slice()
-          .sort()
-          .some((id, index) => id !== oldItemIds[index]);
-      if (itemChanged && !canEditItems(user.role)) {
+      const items = compareContentIds(
+        target.items.map((row) => row.itemId),
+        input.data.items,
+      );
+      if (items.changed && !canEditItems(user.role)) {
         return errorResponse("Not allowed to modify items");
       }
-      if (itemChanged && !input.expectedItems) {
+      if (items.changed && !input.expectedItems) {
         return errorResponse(
           "Reload the page and review the items before editing inventory.",
         );
@@ -1838,10 +1830,8 @@ export const profileRouter = createTRPCRouter({
       // reject the reason before any jutsu/item changes are applied.
       const contentChanges = await computeUserContentChanges({
         client: ctx.drizzle,
-        oldJutsuIds,
-        newJutsuIds,
-        oldItemIds,
-        newItemIds,
+        jutsus,
+        items,
       });
       // Calculate diff
       delete input.data.jutsus;
@@ -2960,65 +2950,59 @@ export const updateNindo = async (
   return { success: true, message: "Content updated" };
 };
 
-/**
- * Compute human-readable jutsu/item diffs and the id sets to delete/insert.
- * Read-only, so callers can run moderation or other guards on the diff before
- * applying any content changes.
- */
-export const computeUserContentChanges = async (props: {
-  client: DrizzleClient;
-  oldJutsuIds: string[];
-  newJutsuIds: string[];
-  oldItemIds: string[];
-  newItemIds: string[];
-}) => {
-  const { client } = props;
-
-  // The diff is positional (deep-object-diff walks array indices), so compare
-  // and render in a canonical order — without mutating the caller's arrays.
-  const oldJutsuIds = props.oldJutsuIds.slice().sort();
-  const newJutsuIds = props.newJutsuIds.slice().sort();
-  const oldItemIds = props.oldItemIds.slice().sort();
-  const newItemIds = props.newItemIds.slice().sort();
-
+/** Permissions and positional audit diffs share one ordering, including duplicate IDs. */
+const compareContentIds = (current: string[], requested?: string[]) => {
+  // Omission preserves ownership, while an explicit [] clears it.
+  if (!requested) return { oldIds: current, newIds: current, changed: false };
+  const oldIds = current.slice().sort();
+  const newIds = requested.slice().sort();
   const changed =
-    oldJutsuIds.join(",") !== newJutsuIds.join(",") ||
-    oldItemIds.join(",") !== newItemIds.join(",");
+    oldIds.length !== newIds.length || oldIds.some((id, i) => id !== newIds[i]);
+  return { oldIds, newIds, changed };
+};
 
-  // difference arrays
-  let jutsuChanges: string[] = [];
-  let itemChanges: string[] = [];
-  let trackedIds: string[] = [];
+/** Resolve names only for edited lists so moderation can review the diff before writes. */
+const computeUserContentChanges = async (props: {
+  client: DrizzleClient;
+  jutsus: ReturnType<typeof compareContentIds>;
+  items: ReturnType<typeof compareContentIds>;
+}) => {
+  const { client, jutsus, items } = props;
+  const [jutsuData, itemData] = await Promise.all([
+    jutsus.changed
+      ? listJutsuForComputeUserContentChanges(client, jutsus.oldIds, jutsus.newIds)
+      : undefined,
+    items.changed
+      ? listItemForComputeUserContentChanges(client, items.oldIds, items.newIds)
+      : undefined,
+  ]);
 
-  // Resolve names for the diff shown to users & the action log
-  if (changed) {
-    const [jutsuData, itemData] = await Promise.all([
-      listJutsuForComputeUserContentChanges(client, oldJutsuIds, newJutsuIds),
-      listItemForComputeUserContentChanges(client, oldItemIds, newItemIds),
-    ]);
-    jutsuChanges = calculateContentDiff(
-      { jutsus: oldJutsuIds.map((id) => jutsuData.find((j) => j.id === id)?.name) },
-      { jutsus: newJutsuIds.map((id) => jutsuData.find((j) => j.id === id)?.name) },
-    );
-    trackedIds = itemData.filter((row) => row.trackHistory).map((row) => row.id);
-    itemChanges = calculateContentDiff(
-      { items: oldItemIds.map((id) => itemData.find((j) => j.id === id)?.name) },
-      { items: newItemIds.map((id) => itemData.find((j) => j.id === id)?.name) },
-    );
-  }
-
+  const diff = (
+    field: "items" | "jutsus",
+    { oldIds, newIds }: ReturnType<typeof compareContentIds>,
+    catalog?: { id: string; name: string }[],
+  ) => {
+    if (!catalog) return { changes: [], deleted: [], inserted: [] };
+    const names = new Map(catalog.map((row) => [row.id, row.name]));
+    return {
+      changes: calculateContentDiff(
+        { [field]: oldIds.map((id) => names.get(id)) },
+        { [field]: newIds.map((id) => names.get(id)) },
+      ),
+      deleted: oldIds.filter((id) => !newIds.includes(id)),
+      inserted: newIds.filter((id) => !oldIds.includes(id)),
+    };
+  };
+  const jutsuDiff = diff("jutsus", jutsus, jutsuData);
+  const itemDiff = diff("items", items, itemData);
   return {
-    jutsuChanges,
-    itemChanges,
-    trackedIds,
-    deletedJutsuIds: changed
-      ? oldJutsuIds.filter((id) => !newJutsuIds.includes(id))
-      : [],
-    deletedItemIds: changed ? oldItemIds.filter((id) => !newItemIds.includes(id)) : [],
-    insertedJutsuIds: changed
-      ? newJutsuIds.filter((id) => !oldJutsuIds.includes(id))
-      : [],
-    insertedItemIds: changed ? newItemIds.filter((id) => !oldItemIds.includes(id)) : [],
+    jutsuChanges: jutsuDiff.changes,
+    itemChanges: itemDiff.changes,
+    trackedIds: itemData?.filter((row) => row.trackHistory).map((row) => row.id) ?? [],
+    deletedJutsuIds: jutsuDiff.deleted,
+    deletedItemIds: itemDiff.deleted,
+    insertedJutsuIds: jutsuDiff.inserted,
+    insertedItemIds: itemDiff.inserted,
   };
 };
 
@@ -3123,8 +3107,12 @@ export const updateUserContent = async (props: {
   oldItemIds: string[];
   newItemIds: string[];
 }) => {
-  const { client, userId, ...idSets } = props;
-  const changes = await computeUserContentChanges({ client, ...idSets });
+  const { client, userId } = props;
+  const changes = await computeUserContentChanges({
+    client,
+    jutsus: compareContentIds(props.oldJutsuIds, props.newJutsuIds),
+    items: compareContentIds(props.oldItemIds, props.newItemIds),
+  });
   const { failure } = await applyUserContentChanges({ ...changes, client, userId });
   if (failure) throw failure.reason;
   return { jutsuChanges: changes.jutsuChanges, itemChanges: changes.itemChanges };

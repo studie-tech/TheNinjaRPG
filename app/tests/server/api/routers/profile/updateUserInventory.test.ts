@@ -204,6 +204,27 @@ describeWithDatabase("profile updates preserve ownership lists", () => {
     expect(await inventory()).toEqual({ items: [], jutsus: before.jutsus });
   });
 
+  it("distinguishes a comma in an item ID from a pair of items", async () => {
+    const db = await getTestDatabase();
+    const jutsuReads = vi.spyOn(db.query.jutsu, "findMany");
+    await insertItems([
+      { id: "other", name: "Other" },
+      { id: "inventory-item,other", name: "Combined" },
+    ]);
+    const other = { id: "other-row", userId: OWNER, itemId: "other", quantity: 1 };
+    await db.insert(userItem).values(other);
+    const result = await (await callerFor(profileRouter, STAFF)).updateUser({
+      id: OWNER,
+      expectedItems: [ownedItem, other],
+      data: editData({ items: ["inventory-item,other"] }),
+    });
+    expect(result.success).toBe(true);
+    expect((await inventory()).items.map((row) => row.itemId)).toEqual([
+      "inventory-item,other",
+    ]);
+    expect(jutsuReads).not.toHaveBeenCalled();
+  });
+
   it("clears the reviewed inventory without touching stacks missing from the catalog", async () => {
     const db = await getTestDatabase();
     const orphan = { id: "orphan", userId: OWNER, itemId: "missing", quantity: 3 };
@@ -524,12 +545,14 @@ describeWithDatabase("profile updates preserve ownership lists", () => {
 
   it("clears explicitly supplied jutsus while preserving omitted items", async () => {
     const before = await inventory();
+    const itemReads = vi.spyOn((await getTestDatabase()).query.item, "findMany");
     const result = await (await callerFor(profileRouter, STAFF)).updateUser({
       id: OWNER,
       data: editData({ jutsus: [] }),
     });
     expect(result.success).toBe(true);
     expect(await inventory()).toEqual({ items: before.items, jutsus: [] });
+    expect(itemReads).not.toHaveBeenCalled();
   });
 
   it("still clears both lists when both are explicitly empty", async () => {
