@@ -963,6 +963,46 @@ it("opens the recipe book beside services and restores focus for crafters", asyn
   expect(screen.getByText(/learn your first recipe/)).toBeDefined();
 });
 
+it("shows learned recipes with their output, rank and materials in the book", () => {
+  vi.spyOn(filtering, "ContentFiltering").mockImplementation(() => <></>);
+  vi.spyOn(nextNavigation, "useSearchParams").mockReturnValue(
+    new URLSearchParams("tab=recipes") as never,
+  );
+  vi.spyOn(userContext, "useRequiredUserDataSelector").mockReturnValue({
+    data: { occupation: "CRAFTING" },
+  } as never);
+  const recipe = {
+    id: "sword",
+    name: "Sword",
+    rarity: "COMMON",
+    itemType: "WEAPON",
+    requiresRecipe: true,
+    craftingOutputQuantity: 2,
+    craftingRequirements: [
+      { id: "iron", quantity: 3, requirementItem: { name: "Iron" } },
+    ],
+  };
+  Object.assign(client.api.occupation, {
+    getRecipeBook: { useQuery: () => ({ data: [recipe] }) },
+  });
+  vi.spyOn(contentBox, "default").mockImplementation(
+    ({ children, subtitle, defaultBackHref }) => (
+      <section>
+        {defaultBackHref}
+        {subtitle}
+        {children}
+      </section>
+    ),
+  );
+  render(<Occupations />);
+  expect(screen.getByText(/\/profile/)).toBeDefined();
+  expect(screen.getByText("1 crafting recipe")).toBeDefined();
+  expect(screen.getByRole("heading", { name: "Sword" })).toBeDefined();
+  expect(screen.getByText("Learned")).toBeDefined();
+  expect(screen.getByText(/Output: 2 per batch · Rank: Novice/)).toBeDefined();
+  expect(screen.getByText("3x Iron")).toBeDefined();
+});
+
 it("invalidates a selected recipe when the crafter's rank no longer qualifies", () => {
   query.data = {
     prices: [{ service: "CRAFT", rarity: "RARE", fee: 50, enabled: true }],

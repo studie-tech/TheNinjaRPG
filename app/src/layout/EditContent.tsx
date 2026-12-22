@@ -932,7 +932,8 @@ export const EditContent = <
                                 {"multiple" in formEntry && formEntry.multiple ? (
                                   <MultiSelect
                                     aria-label={fieldLabel(formEntry, id)}
-                                    disabled={submitLoading}
+                                    disabled={submitLoading || formEntry.readonly}
+                                    getSelectedLabel={formEntry.type === "db_values" ? formEntry.getSelectedLabel : undefined}
                                     selected={(field.value ?? []) as string[]}
                                     isDirty={fieldState.isDirty}
                                     options={dynamicOptions}
@@ -1681,7 +1682,7 @@ export const EffectFormWrapper: React.FC<EffectFormWrapperProps> = (props) => {
     enabled: Object.keys(shownTag).includes("aiId"),
   });
 
-  const { data: recipeData } = api.occupation.getCraftableItems.useQuery(undefined, {
+  const recipes = api.occupation.getCraftableItems.useQuery(undefined, {
     enabled: fields.includes("itemIds"),
     staleTime: 0,
   });
@@ -2009,12 +2010,19 @@ export const EffectFormWrapper: React.FC<EffectFormWrapperProps> = (props) => {
       } else if ((value as string) === "itemIds") {
         return {
           id: value,
-          values: (recipeData ?? []).filter(
+          values: (recipes.data ?? []).filter(
             (row) =>
+              row.requiresRecipe &&
               row.id !== props.editedItemId &&
               !row.parentItemId &&
               row.craftingRequirements.length,
           ),
+          // A saved target may have become free. Keep it removable without offering it again.
+          getSelectedLabel: (id: string) => {
+            const recipe = recipes.data?.find((row) => row.id === id);
+            return recipe && !recipe.requiresRecipe ? `${recipe.name} (free)` : id;
+          },
+          readonly: !recipes.data,
           multiple: true,
           label: "Crafting recipes",
           type: "db_values",
@@ -2247,6 +2255,21 @@ export const EffectFormWrapper: React.FC<EffectFormWrapperProps> = (props) => {
   // Re-used EditContent component for actually showing the form
   return (
     <>
+      {fields.includes("itemIds") && recipes.isLoading && (
+        <p role="status">Loading crafting recipes…</p>
+      )}
+      {fields.includes("itemIds") && recipes.isError && (
+        <div role="alert" className="text-destructive">
+          Crafting recipes could not be loaded.
+          <Button
+            type="button"
+            variant="outline"
+            onClick={() => void recipes.refetch()}
+          >
+            Retry
+          </Button>
+        </div>
+      )}
       {fields.includes("reward_pets") && isPetSpeciesError && (
         <div role="alert" className="text-destructive">
           Companion species could not be loaded.
@@ -2658,6 +2681,7 @@ export type FormEntry<K> = {
       type: "db_values";
       values: FormDbValue[] | undefined;
       multiple?: boolean;
+      getSelectedLabel?: (value: string) => string;
       current?: string;
       /** Save the empty option as null instead of the generic None sentinel. */
       nullable?: boolean;

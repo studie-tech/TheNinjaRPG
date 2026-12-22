@@ -12,6 +12,7 @@ import {
   toOptions,
   useContentFiltering,
 } from "@/layout/ContentFiltering";
+import Image from "@/layout/Image";
 import ItemWithEffects from "@/layout/ItemWithEffects";
 import Loader from "@/layout/Loader";
 import { formatCraftingRank, getMissingCraftingRank } from "@/libs/crafting";
@@ -21,6 +22,7 @@ export function CraftingRecipesScreen() {
   return <RecipeList />;
 }
 
+/** Occupation navigation selects the player's compact recipe book. The public manual includes full item details. */
 export function RecipeList({ navigation }: { navigation?: React.ReactNode }) {
   const book = !!navigation;
   // State
@@ -49,7 +51,7 @@ export function RecipeList({ navigation }: { navigation?: React.ReactNode }) {
       <ContentBox
         title={book ? "Recipe Book" : "Crafting Recipes"}
         subtitle={book ? "Your available recipes" : "All recipes for crafting items"}
-        defaultBackHref={book ? undefined : "/manual"}
+        defaultBackHref={book ? "/profile" : "/manual"}
         topRightContent={
           <div className="flex flex-wrap items-center gap-2">
             {navigation}
@@ -78,7 +80,7 @@ export function RecipeList({ navigation }: { navigation?: React.ReactNode }) {
       <ContentBox
         title="Recipe Database"
         initialBreak={true}
-        subtitle={`${filteredItems?.length || 0} crafting recipes`}
+        subtitle={`${filteredItems?.length ?? 0} crafting recipe${filteredItems?.length === 1 ? "" : "s"}`}
       >
         {isError && (
           <p role="alert">
@@ -98,15 +100,46 @@ export function RecipeList({ navigation }: { navigation?: React.ReactNode }) {
         )}
         {!isFetching &&
           filteredItems?.map((item) => (
-            <div key={item.id} className="mb-4">
-              <ItemWithEffects item={item as Item} />
-              <div className="mt-2 ml-4 rounded-lg border border-slate-200 bg-slate-100 p-3 dark:border-slate-700 dark:bg-slate-800">
+            <div
+              key={item.id}
+              className={
+                book
+                  ? "bg-card mb-3 flex items-start gap-3 rounded-lg border p-3 last:mb-0"
+                  : "mb-4"
+              }
+            >
+              {book ? (
+                item.image && (
+                  <Image
+                    src={item.image}
+                    alt=""
+                    width={64}
+                    height={64}
+                    className="shrink-0 rounded-md"
+                  />
+                )
+              ) : (
+                <ItemWithEffects item={item as Item} />
+              )}
+              <div
+                className={
+                  book
+                    ? "min-w-0 wrap-anywhere"
+                    : "mt-2 ml-4 rounded-lg border border-slate-200 bg-slate-100 p-3 dark:border-slate-700 dark:bg-slate-800"
+                }
+              >
+                {book && (
+                  <div className="flex flex-wrap items-center gap-2">
+                    <h3 className="text-lg font-semibold">{item.name}</h3>
+                    {item.requiresRecipe && <Badge variant="secondary">Learned</Badge>}
+                  </div>
+                )}
                 <p className="mb-2 text-sm">
                   Output: {item.craftingOutputQuantity} per batch · Rank:{" "}
                   {formatCraftingRank(
                     getMissingCraftingRank(item, "NOVICE") ?? "NOVICE",
-                  )}{" "}
-                  {item.requiresRecipe && (book ? " · Learned" : " · Requires recipe")}
+                  )}
+                  {!book && item.requiresRecipe && " · Requires recipe"}
                 </p>
                 <div className="mb-2 flex items-center gap-2">
                   <Hammer className="h-4 w-4" />

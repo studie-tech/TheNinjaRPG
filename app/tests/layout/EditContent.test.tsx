@@ -52,6 +52,7 @@ import {
   NonCombatQuestTag,
   tagTypes,
   UnlockItemVariantTag,
+  UnlockRecipeTag,
   type ZodAllTags,
 } from "@/validators/combat";
 import {
@@ -132,8 +133,19 @@ const api = {
     getCraftableItems: {
       useQuery: () => ({
         data: [
-          { id: "scroll", name: "Scroll", craftingRequirements: [{}] },
-          { id: "sword", name: "Sword", craftingRequirements: [{}] },
+          {
+            id: "scroll",
+            name: "Scroll",
+            craftingRequirements: [{}],
+            requiresRecipe: true,
+          },
+          {
+            id: "sword",
+            name: "Sword",
+            craftingRequirements: [{}],
+            requiresRecipe: true,
+          },
+          { id: "fan", name: "Fan", craftingRequirements: [{}], requiresRecipe: false },
         ],
       }),
     },
@@ -2262,14 +2274,44 @@ describe("effect catalog selection", () => {
     },
   );
 
-  it("offers other recipes but excludes the scroll being edited", async () => {
+  it("offers only learnable recipes and excludes the scroll being edited", async () => {
     const view = render(<EffectCatalogForm type="item" allowConsumableGrants />);
     fireEvent.click(view.getByRole("combobox", { name: "Type" }));
     fireEvent.click(await view.findByRole("option", { name: "unlockrecipe" }));
     fireEvent.click(await view.findByRole("combobox", { name: "Crafting recipes" }));
     const sword = await view.findByRole("option", { name: "Sword" });
     expect(view.queryByRole("option", { name: "Scroll" })).toBeNull();
+    expect(view.queryByRole("option", { name: "Fan" })).toBeNull();
     fireEvent.click(sword);
+    await waitFor(() => {
+      const effect = view.getByLabelText("Selected effect").getAttribute("data-effect");
+      expect(JSON.parse(effect!).itemIds).toEqual(["sword"]);
+    });
+  });
+
+  it("keeps a saved free target removable when the recipe lookup recovers", async () => {
+    const refetch = vi.fn();
+    const lookup = vi
+      .spyOn(api.occupation.getCraftableItems, "useQuery")
+      .mockReturnValue({
+        isError: true,
+        refetch,
+      } as never);
+    const scroll = () => (
+      <EffectCatalogForm
+        type="item"
+        allowConsumableGrants
+        initialTag={UnlockRecipeTag.parse({ itemIds: ["fan", "sword"] })}
+      />
+    );
+    const view = render(scroll());
+    const picker = view.getByRole("combobox", { name: "Crafting recipes" });
+    expect(picker.getAttribute("aria-disabled")).toBe("true");
+    fireEvent.click(view.getByRole("button", { name: "Retry" }));
+    expect(refetch).toHaveBeenCalledTimes(1);
+    lookup.mockRestore();
+    view.rerender(scroll());
+    fireEvent.click(view.getByRole("button", { name: "Remove Fan (free)" }));
     await waitFor(() => {
       const effect = view.getByLabelText("Selected effect").getAttribute("data-effect");
       expect(JSON.parse(effect!).itemIds).toEqual(["sword"]);
