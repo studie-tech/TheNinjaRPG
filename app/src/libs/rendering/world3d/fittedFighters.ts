@@ -585,8 +585,8 @@ const canJoinBladeGroup = (user: ReturnedUserState) => {
 };
 
 // A second scabbard or high scarf leaves room for the returning hook
-// against a single fitted guard. The stowed hook also clears creature
-// strikes measured for the primary whip and sickle.
+// against a single fitted guard. Creature encounters also require a
+// measured strike with the hook drawn or worn behind the primary blade.
 const playerBlade = (
   appearance: SpriteAppearance,
   users: readonly ReturnedUserState[],
@@ -601,7 +601,7 @@ const playerBlade = (
         (other) =>
           other.isAi &&
           (eligibleFighter(other) ||
-            ((blade === "whip" || blade === "sickle") &&
+            ((blade === "whip" || blade === "sickle" || blade === "hachiwara") &&
               creatureCuts.has(encounterGuard(other) ?? ""))),
       )
     )
@@ -1253,6 +1253,7 @@ const clearsDownwardCut = ({ body, layers }: SpriteAppearance, blade: PrimaryBla
     blade !== "dagger" &&
     blade !== "paired-daggers" &&
     blade !== "fan" &&
+    blade !== "hachiwara" &&
     blade !== "spear" &&
     !(
       body === "male" &&
@@ -1298,7 +1299,11 @@ const clearsDownwardCut = ({ body, layers }: SpriteAppearance, blade: PrimaryBla
     return false;
   if (body === "male") return true;
   // Only the back strap keeps a spare bow above the leading thigh.
-  const backBow = blade === "katana" || blade === "sword" || blade === "paired-daggers";
+  const backBow =
+    blade === "hachiwara" ||
+    blade === "katana" ||
+    blade === "sword" ||
+    blade === "paired-daggers";
   if (
     layers.some(
       ({ slot, profile }) =>

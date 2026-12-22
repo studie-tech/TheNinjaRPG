@@ -152,6 +152,7 @@ const downwardGrip: Record<
   Partial<Record<FittedAttachment["profile"], DownwardGrip>>
 > = {
   male: {
+    hachiwara: { pivot: 0, turn: 200, pitch: 12, slide: 0 },
     club: { pivot: 0.18, roll: 90, turn: 162, pitch: -12, slide: 0 },
     saber: { pivot: -0.109, roll: 0, turn: 204, pitch: 15, slide: 0 },
     trident: { pivot: 0.344, roll: 90, turn: 160, pitch: -14, slide: 0 },
@@ -166,6 +167,7 @@ const downwardGrip: Record<
     axe: { pivot: 0.31, turn: 170, pitch: -10, slide: 0 },
   },
   female: {
+    hachiwara: { pivot: 0, turn: 204, pitch: 12, slide: 0 },
     spear: { pivot: 0.318, roll: 90, turn: 168, pitch: -30, slide: 0 },
     fan: { pivot: -0.064, roll: 30, turn: 198, pitch: -24, slide: 0.03 },
     sickle: { pivot: -0.036, roll: -126, turn: 178, pitch: 0, slide: 0.004 },
@@ -1673,7 +1675,9 @@ const loadFittedLook = async (
         if (
           downward &&
           body === "female" &&
-          (drawn?.profile === "sword" || drawn?.profile === "katana") &&
+          (drawn?.profile === "sword" ||
+            drawn?.profile === "katana" ||
+            drawn?.profile === "hachiwara") &&
           socketItem.socket === "RightStow" &&
           socketItem.profile === "bow"
         ) {

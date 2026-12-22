@@ -1,6 +1,12 @@
 [
   {
     "outfit": "male|body:training-dummy",
+    "mirrorCounter": {
+      "male": {"mm": [1110], "turn": 6, "lateralMm": 40}
+    },
+    "hachiwara": {
+      "male": {"frame": 73, "mm": [1779, 1778, 1774, 1772], "downward": true, "lateralMm": -90, "blockedByMirror": true}
+    },
     "sword": {
       "male": {"frame": 68, "mm": [1293, 1288, 1275, 1285]},
       "female": {"frame": 65, "mm": [986], "lateralMm": 30}
@@ -52,6 +58,13 @@
   },
   {
     "outfit": "male|body:red-deer",
+    "mirrorCounter": {
+      "female": {"mm": [1356, 1307, 1254, 1222, 1225, 1277, 1339, 1375], "turn": 36, "lateralMm": -300}
+    },
+    "hachiwara": {
+      "male": {"frame": 75, "mm": [2171, 2183, 2192, 2173, 2154, 2160], "downward": true, "lateralMm": -270},
+      "female": {"frame": 74, "mm": [2140, 2147, 2157, 2138, 2118, 2130], "downward": true, "counter": {"mm": [1514, 1456, 1415, 1395, 1400, 1433, 1501, 1545]}, "blockedByMirror": true}
+    },
     "trident": {
       "male": {"frame": 75, "mm": [2410, 2429, 2437, 2421, 2400, 2396], "downward": true, "lateralMm": -150}
     },
@@ -115,7 +128,12 @@
   },
   {
     "outfit": "male|body:dune-camel",
+    "hachiwara": {
+      "male": {"frame": 72, "mm": [2490, 2512, 2512, 2510, 2499, 2495, 2489, 2484, 2474, 2466, 2453, 2464], "downward": true, "turn": 12, "blockedByMirror": true},
+      "female": {"frame": 76, "mm": [2124, 2135, 2139, 2139, 2141, 2141, 2128, 2107, 2090, 2069, 2065, 2088], "downward": true, "turn": -18, "lateralMm": 90, "blockedByMirror": true}
+    },
     "mirrorCounter": {
+      "male": {"mm": [1743, 1684, 1627, 1588, 1572, 1579, 1606, 1653, 1715, 1771, 1802, 1787]},
       "female": {"mm": [1595, 1566, 1523, 1479, 1449, 1429, 1413, 1411, 1418, 1447, 1507, 1544, 1574, 1596, 1604, 1608], "lateralMm": 120}
     },
     "sword": {
@@ -209,6 +227,10 @@
   },
   {
     "outfit": "male|body:bristleback-boar",
+    "hachiwara": {
+      "male": {"frame": 74, "mm": [2298, 2302, 2303, 2285, 2273, 2282], "downward": true, "blockedByMirror": true},
+      "female": {"frame": 74, "mm": [2196, 2195, 2200, 2181, 2167, 2186], "downward": true, "lateralMm": 90, "blockedByMirror": true}
+    },
     "trident": {
       "male": {"frame": 74, "mm": [2538, 2534, 2536, 2538, 2531, 2518, 2515, 2526, 2545], "downward": true, "lateralMm": 350}
     },
@@ -219,6 +241,7 @@
       "male": {"frame": 74, "mm": [2278, 2285, 2266, 2255], "downward": true, "lateralMm": 50}
     },
     "mirrorCounter": {
+      "female": {"mm": [1614, 1590, 1556, 1525, 1514, 1541, 1583, 1615], "lateralMm": 100},
       "male": {"mm": [1684, 1660, 1596, 1557, 1549, 1547, 1569, 1638], "lateralMm": -30}
     },
     "axe": {
@@ -263,6 +286,9 @@
   },
   {
     "outfit": "male|body:shaman-knight|HAND_1:sunbird-flames",
+    "hachiwara": {
+      "male": {"frame": 75, "mm": [1700, 1715, 1692, 1679], "downward": true, "turn": -12}
+    },
     "flail": {
       "male": {"frame": 74, "mm": [1751, 1763, 1766, 1767, 1761, 1750, 1738, 1730, 1739], "downward": true, "lateralMm": 50}
     },
@@ -355,6 +381,13 @@
   },
   {
     "outfit": "male|body:moss-wolf",
+    "mirrorCounter": {
+      "male": {"mm": [1840, 1802, 1754, 1721, 1727, 1783, 1840, 1856]}
+    },
+    "hachiwara": {
+      "male": {"frame": 76, "mm": [2208, 2210, 2214, 2209, 2194, 2201], "downward": true, "turn": -12, "lateralMm": -270, "blockedByMirror": true},
+      "female": {"frame": 76, "mm": [2147, 2147, 2155, 2147, 2137, 2149], "downward": true, "turn": -6, "lateralMm": -270, "blockedByMirror": true}
+    },
     "flail": {
       "male": {"frame": 72, "mm": [2375, 2395, 2395, 2383, 2371, 2369, 2363, 2353, 2357], "downward": true, "turn": 10, "lateralMm": 50, "blockedByHelmet": true}
     },
@@ -503,6 +536,9 @@
   },
   {
     "outfit": "male|body:moonprowler",
+    "hachiwara": {
+      "male": {"frame": 73, "mm": [2287, 2319, 2329, 2318, 2298, 2287, 2288, 2290, 2280, 2260, 2244, 2254], "downward": true, "turn": 6, "lateralMm": 180, "blockedByMirror": true}
+    },
     "trident": {
       "male": {"frame": 73, "mm": [2513, 2548, 2561, 2549, 2529, 2519, 2519, 2519, 2509, 2486, 2471, 2481], "downward": true, "turn": 20, "lateralMm": 50}
     },
@@ -557,6 +593,10 @@
   },
   {
     "outfit": "male|body:blacksteel-medic",
+    "hachiwara": {
+      "male": {"frame": 74, "mm": [1845, 1852, 1853, 1847], "downward": true},
+      "female": {"frame": 74, "mm": [1771, 1775, 1779, 1775], "downward": true}
+    },
     "flail": {
       "male": {"frame": 73, "mm": [1771, 1771, 1771, 1771], "downward": true, "lateralMm": 250}
     },
@@ -604,6 +644,14 @@
   },
   {
     "outfit": "male|body:iron-aberration",
+    "mirrorCounter": {
+      "male": {"mm": [1873, 1836, 1761, 1696, 1686, 1723, 1786, 1846], "lateralMm": 20},
+      "female": {"mm": [1663, 1608, 1544, 1507, 1509, 1554, 1621, 1670], "lateralMm": 260}
+    },
+    "hachiwara": {
+      "male": {"frame": 74, "mm": [2443, 2449, 2439, 2428], "downward": true, "blockedByMirror": true},
+      "female": {"frame": 74, "mm": [2343, 2358, 2349, 2341, 2343, 2332], "downward": true, "blockedByMirror": true}
+    },
     "trident": {
       "male": {"frame": 77, "mm": [2207, 2219, 2211, 2192, 2180, 2187], "downward": true, "turn": -10, "lateralMm": -450}
     },
@@ -655,6 +703,9 @@
   },
   {
     "outfit": "male|body:blackgate-reaver",
+    "hachiwara": {
+      "male": {"frame": 75, "mm": [1706, 1715, 1702, 1692], "downward": true, "turn": -6, "lateralMm": -90}
+    },
     "sword": {
       "male": {"frame": 68, "mm": [1686]},
       "female": {"frame": 66, "mm": [1726, 1725, 1718, 1702]}
@@ -704,6 +755,12 @@
   },
   {
     "outfit": "male|body:ethereal-spirit|HAND_1:spirit-wisps",
+    "mirrorCounter": {
+      "male": {"mm": [1573, 1530, 1477, 1446, 1442, 1468, 1526, 1576], "lateralMm": 460}
+    },
+    "hachiwara": {
+      "male": {"frame": 75, "mm": [1794, 1770, 1770, 1779, 1784, 1795, 1792, 1789, 1804, 1821, 1826, 1818], "downward": true, "turn": -6, "counter": {"mm": [1578, 1594, 1592, 1568, 1555, 1560], "turn": 6, "lateralMm": 140}, "blockedByMirror": true}
+    },
     "flail": {
       "male": {"frame": 75, "mm": [1837, 1813, 1814, 1823, 1828, 1838, 1832, 1833, 1848, 1864, 1869, 1861], "downward": true, "lateralMm": -150, "counter": {"mm": [1685, 1630, 1579, 1573, 1595, 1653], "lateralMm": 320}, "blockedByHelmet": true}
     },
@@ -751,6 +808,10 @@
   },
   {
     "outfit": "male|body:komodo-dragon",
+    "hachiwara": {
+      "male": {"frame": 75, "mm": [2217, 2224, 2212, 2202], "downward": true, "turn": -6, "lateralMm": -90},
+      "female": {"frame": 75, "mm": [2109, 2115, 2103, 2092], "downward": true, "turn": -12, "lateralMm": 90, "blockedByMirror": true}
+    },
     "flail": {
       "male": {"frame": 75, "mm": [2275, 2282, 2278, 2269, 2260, 2259], "downward": true, "turn": -10, "lateralMm": 50, "blockedByHelmet": true}
     },
@@ -802,6 +863,10 @@
   },
   {
     "outfit": "male|body:cryverin",
+    "hachiwara": {
+      "male": {"frame": 75, "mm": [1977, 1981, 1982, 1974], "downward": true, "blockedByMirror": true},
+      "female": {"frame": 76, "mm": [1937, 1934, 1942, 1945], "downward": true, "lateralMm": -180}
+    },
     "flail": {
       "male": {"frame": 76, "mm": [2058, 2056, 2062, 2066], "downward": true, "lateralMm": -250, "blockedByHelmet": true}
     },
@@ -857,6 +922,14 @@
   },
   {
     "outfit": "male|body:thornelure",
+    "mirrorCounter": {
+      "female": {"mm": [1694, 1672, 1635, 1598, 1579, 1594, 1638, 1681], "lateralMm": 40},
+      "male": {"mm": [1743, 1743, 1700, 1645, 1608, 1605, 1639, 1697]}
+    },
+    "hachiwara": {
+      "male": {"frame": 74, "mm": [2390, 2396, 2400, 2414, 2408, 2375, 2354, 2354, 2372], "downward": true, "blockedByMirror": true},
+      "female": {"frame": 74, "mm": [2293, 2310, 2328, 2325, 2309, 2276, 2256, 2268, 2277], "downward": true, "blockedByMirror": true}
+    },
     "trident": {
       "male": {"frame": 72, "mm": [2333, 2376, 2389, 2365, 2327, 2317, 2333, 2344, 2333, 2302, 2282, 2293], "downward": true, "turn": 20, "lateralMm": 150}
     },
@@ -908,6 +981,9 @@
   },
   {
     "outfit": "male|body:blazdrift",
+    "hachiwara": {
+      "female": {"frame": 74, "mm": [1544, 1536, 1565, 1569, 1581, 1599, 1589, 1558, 1548, 1561, 1557, 1572, 1555, 1529, 1531, 1548, 1565, 1564], "downward": true, "lateralMm": -180}
+    },
     "counter": {
       "male": {"mm": [1945, 1912, 1860, 1807, 1775, 1764, 1767, 1786, 1812, 1846, 1891, 1926], "lateralMm": 180},
       "female": {"mm": [1855, 1815, 1756, 1703, 1682, 1682, 1688, 1708, 1748, 1795, 1834, 1857], "lateralMm": 240}
@@ -954,6 +1030,13 @@
   },
   {
     "outfit": "male|body:ember-fox",
+    "mirrorCounter": {
+      "female": {"mm": [1295, 1258, 1212, 1176, 1164, 1189, 1250, 1299], "lateralMm": 60}
+    },
+    "hachiwara": {
+      "male": {"frame": 76, "mm": [1856, 1874, 1857, 1838], "downward": true, "turn": -18, "blockedByMirror": true},
+      "female": {"frame": 75, "mm": [1846, 1859, 1860, 1842, 1826, 1831], "downward": true, "lateralMm": -180, "blockedByMirror": true}
+    },
     "trident": {
       "male": {"frame": 75, "mm": [2236, 2252, 2253, 2238, 2221, 2221], "downward": true, "lateralMm": -50}
     },
@@ -1005,6 +1088,12 @@
   },
   {
     "outfit": "male|body:core-horror",
+    "mirrorCounter": {
+      "male": {"mm": [1773, 1756, 1737, 1732, 1742, 1766]}
+    },
+    "hachiwara": {
+      "male": {"frame": 76, "mm": [1708, 1729, 1707, 1693], "downward": true, "turn": -6, "blockedByMirror": true}
+    },
     "counter": {
       "female": {"mm": [1730, 1713, 1657, 1657, 1678, 1712], "lateralMm": -60}
     },
@@ -1109,6 +1198,10 @@
   },
   {
     "outfit": "male|body:core-canister",
+    "hachiwara": {
+      "male": {"frame": 74, "mm": [1942, 1960, 1942, 1924], "downward": true, "turn": -6, "lateralMm": 90},
+      "female": {"frame": 74, "mm": [1831, 1849, 1831, 1813], "downward": true}
+    },
     "sword": {
       "male": {"frame": 68, "mm": [1616, 1634, 1616, 1598]},
       "female": {"frame": 66, "mm": [1473, 1491, 1473, 1455]}
@@ -1201,6 +1294,9 @@
   },
   {
     "outfit": "male|body:titanic-destruction|HAND_1:inferno-edge",
+    "hachiwara": {
+      "male": {"frame": 75, "mm": [1799, 1820, 1803, 1784], "downward": true, "lateralMm": -90}
+    },
     "flail": {
       "male": {"frame": 74, "mm": [1851, 1862, 1852, 1832, 1822, 1832], "downward": true, "lateralMm": -150}
     },
@@ -1300,6 +1396,12 @@
   },
   {
     "outfit": "male|body:kugatsunagi",
+    "mirrorCounter": {
+      "female": {"mm": [1521, 1509, 1487, 1465, 1451, 1453, 1481, 1512], "lateralMm": -20}
+    },
+    "hachiwara": {
+      "female": {"frame": 75, "mm": [2197, 2204, 2208, 2188, 2171, 2184], "downward": true, "turn": -12, "blockedByMirror": true}
+    },
     "flail": {
       "male": {"frame": 74, "mm": [2297, 2307, 2314, 2304, 2293, 2292], "downward": true, "lateralMm": -150, "blockedByHelmet": true}
     },
@@ -1351,6 +1453,10 @@
   },
   {
     "outfit": "male|body:kajioka",
+    "hachiwara": {
+      "male": {"frame": 75, "mm": [1755, 1775, 1763, 1744], "downward": true, "turn": -6},
+      "female": {"frame": 74, "mm": [1534, 1547, 1547, 1519, 1505, 1505], "downward": true, "lateralMm": 90}
+    },
     "sword": {
       "male": {"frame": 68, "mm": [1218, 1236, 1225, 1202]},
       "female": {"frame": 65, "mm": [1223, 1239, 1203, 1188]}
@@ -1403,6 +1509,14 @@
   },
   {
     "outfit": "male|body:warped-taka",
+    "mirrorCounter": {
+      "male": {"mm": [1927, 1904, 1845, 1787, 1759, 1765, 1809, 1881], "lateralMm": 60},
+      "female": {"mm": [1405, 1404, 1395, 1397], "lateralMm": -340}
+    },
+    "hachiwara": {
+      "male": {"frame": 72, "mm": [1991, 2037, 2060, 2048, 2018, 1992, 1991, 2006, 1995, 1983, 1976, 1976], "downward": true, "turn": 6, "lateralMm": 270, "blockedByMirror": true},
+      "female": {"frame": 74, "mm": [1305, 1331, 1347, 1354, 1322, 1305, 1305, 1320, 1329, 1330, 1330, 1305], "downward": true, "turn": 6, "lateralMm": -450, "blockedByMirror": true}
+    },
     "trident": {
       "male": {"frame": 73, "mm": [2318, 2337, 2348, 2353, 2357, 2358, 2353, 2343, 2332, 2318, 2314, 2324, 2311, 2299, 2298, 2302, 2306, 2295], "downward": true, "turn": 10, "lateralMm": 250}
     },
@@ -1498,6 +1612,9 @@
   },
   {
     "outfit": "male|body:shigekai",
+    "hachiwara": {
+      "female": {"frame": 77, "mm": [1509, 1526, 1505, 1490], "downward": true, "turn": -18, "lateralMm": -90}
+    },
     "counter": {
       "female": {"mm": [1595], "lateralMm": 150}
     },
@@ -1550,6 +1667,10 @@
   },
   {
     "outfit": "male|body:enrai-no-oni",
+    "hachiwara": {
+      "male": {"frame": 74, "mm": [1735, 1754, 1762, 1750, 1730, 1722], "downward": true, "turn": -6, "lateralMm": 90},
+      "female": {"frame": 75, "mm": [1577, 1599, 1582, 1563], "downward": true, "lateralMm": -180}
+    },
     "flail": {
       "male": {"frame": 77, "mm": [1711, 1728, 1731, 1716, 1700, 1697], "downward": true, "turn": -10, "lateralMm": -50}
     },
@@ -1605,6 +1726,10 @@
   },
   {
     "outfit": "male|body:fujin-totem",
+    "hachiwara": {
+      "male": {"frame": 75, "mm": [1695, 1713, 1695, 1677], "downward": true, "turn": -6},
+      "female": {"frame": 74, "mm": [1613, 1631, 1613, 1595], "downward": true}
+    },
     "sword": {
       "male": {"frame": 68, "mm": [1349, 1367, 1349, 1331]},
       "female": {"frame": 65, "mm": [1279, 1297, 1279, 1261]}
@@ -1707,6 +1832,9 @@
   },
   {
     "outfit": "male|body:reptile-king",
+    "hachiwara": {
+      "male": {"frame": 75, "mm": [1907, 1928, 1911, 1892], "downward": true, "turn": -12}
+    },
     "counter": {
       "female": {"mm": [1272, 1278, 1254, 1240, 1248, 1269, 1279, 1270], "lateralMm": -75}
     },
@@ -1763,6 +1891,10 @@
   },
   {
     "outfit": "male|body:okami-totem",
+    "hachiwara": {
+      "male": {"frame": 75, "mm": [1607, 1621, 1610, 1595], "downward": true, "turn": -12},
+      "female": {"frame": 75, "mm": [1503, 1516, 1506, 1489], "downward": true, "turn": -12}
+    },
     "flail": {
       "male": {"frame": 75, "mm": [1661, 1674, 1675, 1664, 1651, 1649], "downward": true, "turn": -10, "lateralMm": -50}
     },
@@ -1859,6 +1991,10 @@
   },
   {
     "outfit": "male|body:watatsumi-totem",
+    "hachiwara": {
+      "male": {"frame": 74, "mm": [1822, 1840, 1822, 1804], "downward": true},
+      "female": {"frame": 76, "mm": [1682, 1700, 1682, 1664], "downward": true, "turn": -12}
+    },
     "flail": {
       "male": {"frame": 74, "mm": [1852, 1867, 1867, 1852, 1836, 1836], "downward": true, "lateralMm": 50}
     },
@@ -1911,6 +2047,10 @@
   },
   {
     "outfit": "male|body:don-giblet|HAND_1:gilded-ledger",
+    "hachiwara": {
+      "male": {"frame": 74, "mm": [1842, 1857, 1847, 1831], "downward": true, "lateralMm": 180},
+      "female": {"frame": 74, "mm": [1774, 1794, 1775, 1760], "downward": true}
+    },
     "trident": {
       "male": {"frame": 75, "mm": [2137, 2152, 2150, 2133, 2118, 2120], "downward": true, "lateralMm": 50}
     },
@@ -1968,6 +2108,10 @@
   },
   {
     "outfit": "male|body:daikokuten-totem",
+    "hachiwara": {
+      "male": {"frame": 74, "mm": [1817, 1835, 1817, 1799], "downward": true, "turn": 6},
+      "female": {"frame": 75, "mm": [1778, 1796, 1778, 1760], "downward": true, "lateralMm": -180}
+    },
     "sword": {
       "male": {"frame": 68, "mm": [1392, 1410, 1392, 1374]},
       "female": {"frame": 66, "mm": [1329, 1347, 1329, 1311]}
@@ -2072,6 +2216,9 @@
   },
   {
     "outfit": "male|body:tony-drumstick|HAND_1:crisp-drumstick",
+    "hachiwara": {
+      "female": {"frame": 75, "mm": [1670, 1688, 1668, 1652], "downward": true, "turn": -6, "counter": {"mm": [1202, 1192, 1174, 1163, 1177, 1199], "lateralMm": -260}}
+    },
     "flail": {
       "male": {"frame": 73, "mm": [1847, 1860, 1858, 1844, 1831, 1832], "downward": true, "lateralMm": 150, "counter": {"mm": [1264, 1249, 1229, 1236, 1235, 1253], "lateralMm": -200}}
     },
@@ -2123,6 +2270,9 @@
   },
   {
     "outfit": "male|body:ancient-wood-golem",
+    "hachiwara": {
+      "male": {"frame": 74, "mm": [1959, 1986, 1985, 1959, 1935, 1935], "downward": true, "turn": -6, "blockedByMirror": true}
+    },
     "sword": {
       "male": {"frame": 67, "mm": [1394, 1428, 1420, 1382, 1351, 1351]},
       "female": {"frame": 66, "mm": [1413, 1449, 1463, 1447, 1424, 1401, 1374, 1362, 1376]}
@@ -2173,6 +2323,10 @@
   },
   {
     "outfit": "male|body:amaterasu-totem",
+    "hachiwara": {
+      "male": {"frame": 73, "mm": [1683, 1701, 1683, 1665], "downward": true, "lateralMm": 90},
+      "female": {"frame": 73, "mm": [1560, 1578, 1560, 1542], "downward": true, "lateralMm": 90}
+    },
     "flail": {
       "male": {"frame": 74, "mm": [1732, 1748, 1748, 1732, 1717, 1717], "downward": true, "lateralMm": 50}
     },
@@ -2224,6 +2378,10 @@
   },
   {
     "outfit": "male|body:corn-collector|HAND_1:harvest-cob",
+    "hachiwara": {
+      "male": {"frame": 75, "mm": [1741, 1759, 1740, 1722], "downward": true, "lateralMm": -270},
+      "female": {"frame": 74, "mm": [1685, 1703, 1686, 1669], "downward": true, "lateralMm": 90}
+    },
     "trident": {
       "male": {"frame": 75, "mm": [2050, 2064, 2061, 2043, 2029, 2033], "downward": true, "lateralMm": -50}
     },
@@ -2280,6 +2438,10 @@
   },
   {
     "outfit": "male|body:goodius-boyicus",
+    "hachiwara": {
+      "male": {"frame": 74, "mm": [2425, 2439, 2440, 2422, 2422, 2415, 2403, 2404, 2409], "downward": true, "blockedByMirror": true},
+      "female": {"frame": 73, "mm": [2261, 2257, 2270, 2248, 2231, 2247], "downward": true, "turn": 6, "lateralMm": 90, "blockedByMirror": true}
+    },
     "saber": {
       "male": {"frame": 73, "mm": [2523, 2549, 2548, 2531, 2523, 2526, 2519, 2504, 2518], "downward": true, "lateralMm": 450, "blockedByMirror": true}
     },
@@ -2293,6 +2455,7 @@
       "male": {"frame": 74, "mm": [2377, 2374, 2376, 2368, 2373, 2366, 2365, 2364, 2356], "downward": true, "lateralMm": 150}
     },
     "mirrorCounter": {
+      "female": {"mm": [1739, 1727, 1695, 1665, 1646, 1643, 1663, 1706], "lateralMm": 60},
       "male": {"mm": [1817, 1776, 1732, 1681, 1654, 1661, 1723, 1797], "lateralMm": 40}
     },
     "sword": {
@@ -2331,6 +2494,9 @@
   },
   {
     "outfit": "male|body:vinny-drumstick",
+    "hachiwara": {
+      "male": {"frame": 73, "mm": [1789, 1802, 1783, 1769], "downward": true, "lateralMm": 180}
+    },
     "flail": {
       "male": {"frame": 74, "mm": [1864, 1881, 1889, 1871, 1857, 1850], "downward": true, "lateralMm": -50}
     },
@@ -2386,6 +2552,9 @@
   },
   {
     "outfit": "male|body:undyne",
+    "hachiwara": {
+      "female": {"frame": 72, "mm": [1618, 1619, 1620, 1623, 1617, 1596, 1581, 1588, 1605], "downward": true, "turn": 12, "lateralMm": 90, "counter": {"mm": [1509, 1506, 1496, 1501], "turn": 6, "lateralMm": 320}}
+    },
     "flail": {
       "male": {"frame": 74, "mm": [1827, 1838, 1867, 1888, 1860, 1830, 1816, 1812, 1816], "downward": true, "lateralMm": 50, "counter": {"mm": [1636, 1587, 1524, 1480, 1456, 1443, 1441, 1451, 1493, 1553, 1605, 1642], "lateralMm": 40}, "blockedByHelmet": true}
     },
@@ -2480,6 +2649,10 @@
   },
   {
     "outfit": "male|body:hoard-mimic",
+    "hachiwara": {
+      "male": {"frame": 75, "mm": [2313, 2332, 2313, 2289], "downward": true, "turn": -12, "lateralMm": -180, "blockedByMirror": true},
+      "female": {"frame": 76, "mm": [2268, 2275, 2268, 2246], "downward": true, "turn": -6, "lateralMm": 180, "blockedByMirror": true}
+    },
     "trident": {
       "male": {"frame": 76, "mm": [2517, 2549, 2517, 2507], "downward": true, "lateralMm": -250}
     },
@@ -2534,6 +2707,10 @@
   },
   {
     "outfit": "male|body:underworld-gate",
+    "hachiwara": {
+      "male": {"frame": 74, "mm": [1613, 1640, 1640, 1613, 1586, 1586], "downward": true, "lateralMm": 180},
+      "female": {"frame": 76, "mm": [1521, 1549, 1549, 1521, 1493, 1493], "downward": true, "turn": -12}
+    },
     "flail": {
       "male": {"frame": 75, "mm": [1710, 1726, 1726, 1710, 1694, 1694], "downward": true, "lateralMm": 250}
     },
@@ -2580,6 +2757,10 @@
   },
   {
     "outfit": "male|body:white-christmas-tree",
+    "hachiwara": {
+      "male": {"frame": 73, "mm": [1918, 1938, 1939, 1921, 1901, 1900], "downward": true, "turn": 6, "lateralMm": 90},
+      "female": {"frame": 74, "mm": [1811, 1827, 1811, 1795], "downward": true, "turn": 6}
+    },
     "sword": {
       "male": {"frame": 67, "mm": [1302, 1323, 1304, 1285]},
       "female": {"frame": 64, "mm": [1229, 1249, 1230, 1211]}
@@ -2632,6 +2813,10 @@
   },
   {
     "outfit": "male|body:unkei-no-kami",
+    "hachiwara": {
+      "male": {"frame": 74, "mm": [1811, 1826, 1824, 1806, 1791, 1795], "downward": true, "lateralMm": -90},
+      "female": {"frame": 74, "mm": [1693, 1708, 1703, 1682, 1665, 1672], "downward": true, "lateralMm": -180}
+    },
     "flail": {
       "male": {"frame": 74, "mm": [1862, 1878, 1877, 1859, 1843, 1845], "downward": true, "lateralMm": -150}
     },
@@ -2735,6 +2920,9 @@
   },
   {
     "outfit": "male|body:mr-waddles",
+    "hachiwara": {
+      "male": {"frame": 75, "mm": [1972, 1989, 1971, 1954], "downward": true, "turn": -6}
+    },
     "flail": {
       "male": {"frame": 74, "mm": [2063, 2076, 2073, 2055, 2041, 2045], "downward": true, "lateralMm": 50}
     },
@@ -2828,6 +3016,10 @@
   },
   {
     "outfit": "male|body:jurogumo|HAND_1:scarlet-web-parasol",
+    "hachiwara": {
+      "male": {"frame": 74, "mm": [1945, 1966, 1945, 1932], "downward": true, "lateralMm": -90},
+      "female": {"frame": 75, "mm": [1877, 1892, 1877, 1867], "downward": true, "turn": -6, "lateralMm": -90}
+    },
     "trident": {
       "male": {"frame": 75, "mm": [2230, 2237, 2230, 2227], "downward": true, "lateralMm": 50}
     },
@@ -2880,6 +3072,9 @@
   },
   {
     "outfit": "male|body:sandling",
+    "hachiwara": {
+      "male": {"frame": 77, "mm": [1651, 1662, 1652, 1627, 1621, 1631], "downward": true, "turn": -24, "lateralMm": -90}
+    },
     "flail": {
       "male": {"frame": 78, "mm": [1757, 1770, 1765, 1747, 1734, 1739], "downward": true, "turn": -10, "lateralMm": -150}
     },
@@ -3016,6 +3211,10 @@
   },
   {
     "outfit": "male|body:shuten-doji|HAND_1:crimson-sake-cup",
+    "hachiwara": {
+      "male": {"frame": 75, "mm": [1708, 1727, 1709, 1689], "downward": true, "lateralMm": -270},
+      "female": {"frame": 74, "mm": [1649, 1682, 1669, 1647], "downward": true}
+    },
     "trident": {
       "male": {"frame": 76, "mm": [2009, 2022, 2018, 2000, 1987, 1991], "downward": true, "lateralMm": -150}
     },
@@ -3112,6 +3311,13 @@
   },
   {
     "outfit": "male|body:byakuho",
+    "mirrorCounter": {
+      "male": {"mm": [1510, 1503, 1503, 1510], "lateralMm": -200}
+    },
+    "hachiwara": {
+      "male": {"frame": 76, "mm": [2018, 2030, 2023, 2005, 1992, 1999], "downward": true, "turn": -18, "lateralMm": -90, "blockedByMirror": true},
+      "female": {"frame": 75, "mm": [1934, 1946, 1938, 1919, 1907, 1914], "downward": true, "lateralMm": -360}
+    },
     "trident": {
       "male": {"frame": 76, "mm": [2402, 2421, 2422, 2407, 2391, 2390], "downward": true, "lateralMm": -150}
     },
@@ -3166,6 +3372,10 @@
   },
   {
     "outfit": "male|body:kinmokuzai",
+    "hachiwara": {
+      "male": {"frame": 75, "mm": [1784, 1784, 1793, 1795, 1797, 1782, 1790, 1779, 1762, 1757, 1764, 1779], "downward": true, "turn": 6, "lateralMm": -450},
+      "female": {"frame": 77, "mm": [1559, 1562, 1560, 1548], "downward": true, "turn": -12, "lateralMm": -360}
+    },
     "trident": {
       "male": {"frame": 76, "mm": [1957, 1959, 1957, 1953], "downward": true, "lateralMm": -450}
     },
@@ -3221,6 +3431,10 @@
   },
   {
     "outfit": "male|body:jelly-chakra-beast",
+    "hachiwara": {
+      "male": {"frame": 72, "mm": [1861, 1864, 1860, 1860, 1863, 1851, 1896, 1916, 1886, 1866, 1852, 1842, 1847, 1865, 1889, 1897, 1885, 1868], "downward": true, "turn": 18, "lateralMm": 180},
+      "female": {"frame": 72, "mm": [1689, 1685, 1687, 1680, 1693, 1715, 1737, 1751, 1720, 1691, 1677, 1675, 1709, 1757, 1787, 1779, 1727, 1701], "downward": true, "turn": 24}
+    },
     "flail": {
       "male": {"frame": 73, "mm": [1958, 1920, 1903, 1905, 1931, 1959, 1993, 1988, 1969, 1954, 1943, 1930, 1947, 1954, 1985, 2030, 2023, 1996], "downward": true, "lateralMm": 350}
     },
@@ -3263,6 +3477,10 @@
   },
   {
     "outfit": "male|body:candelabra-wraith",
+    "hachiwara": {
+      "male": {"frame": 74, "mm": [1705, 1723, 1705, 1687], "downward": true},
+      "female": {"frame": 73, "mm": [1599, 1617, 1599, 1581], "downward": true, "lateralMm": 90}
+    },
     "flail": {
       "male": {"frame": 74, "mm": [1756, 1767, 1774, 1771, 1762, 1750, 1740, 1738, 1744], "downward": true, "lateralMm": -50}
     },
@@ -3309,6 +3527,14 @@
   },
   {
     "outfit": "male|body:nuee",
+    "mirrorCounter": {
+      "female": {"mm": [1639, 1607, 1552, 1497, 1459, 1455, 1474, 1509, 1551, 1592, 1625, 1643], "lateralMm": 420},
+      "male": {"mm": [1903, 1864, 1808, 1751, 1709, 1695, 1705, 1734, 1777, 1828, 1877, 1907]}
+    },
+    "hachiwara": {
+      "male": {"frame": 74, "mm": [2530, 2528, 2528, 2522, 2531, 2525, 2520, 2519, 2507], "downward": true, "turn": -6, "lateralMm": 90, "blockedByMirror": true},
+      "female": {"frame": 73, "mm": [2322, 2316, 2310, 2306, 2306, 2311, 2300, 2291, 2308, 2319, 2311, 2313, 2317, 2307, 2318, 2342, 2312, 2314], "downward": true, "turn": -6, "lateralMm": 360, "blockedByMirror": true}
+    },
     "trident": {
       "male": {"frame": 76, "mm": [2528, 2522, 2520, 2531, 2541, 2540, 2532, 2502, 2490, 2487, 2494, 2520], "downward": true, "lateralMm": -450}
     },
@@ -3443,6 +3669,9 @@
   },
   {
     "outfit": "male|body:shaper|HAND_1:shaper-staff",
+    "hachiwara": {
+      "male": {"frame": 74, "mm": [1868, 1884, 1865, 1849], "downward": true, "turn": -6}
+    },
     "trident": {
       "male": {"frame": 75, "mm": [2098, 2118, 2126, 2115, 2095, 2087], "downward": true, "lateralMm": -50}
     },
@@ -3609,6 +3838,13 @@
   },
   {
     "outfit": "male|body:terriator-god-mode|HAND_1:sunfire-greatblade",
+    "mirrorCounter": {
+      "female": {"mm": [1377, 1361, 1344, 1350, 1368, 1378], "lateralMm": 100}
+    },
+    "hachiwara": {
+      "male": {"frame": 74, "mm": [1624, 1644, 1650, 1635, 1616, 1610], "downward": true, "turn": -6},
+      "female": {"frame": 75, "mm": [1521, 1544, 1553, 1540, 1518, 1508], "downward": true, "blockedByMirror": true}
+    },
     "counter": {
       "male": {"turn": 8, "mm": [1606, 1566, 1509, 1482, 1459, 1455, 1485, 1497, 1541, 1610, 1666, 1670], "lateralMm": -120}
     },
@@ -3816,6 +4052,13 @@
   },
   {
     "outfit": "male|body:toto-baby-dragon",
+    "mirrorCounter": {
+      "female": {"mm": [1495, 1452, 1406, 1377, 1369, 1390, 1444, 1496]}
+    },
+    "hachiwara": {
+      "male": {"frame": 73, "mm": [2040, 2048, 2050, 2035, 2031, 2047, 2043, 2030, 2028], "downward": true, "lateralMm": 180, "blockedByMirror": true},
+      "female": {"frame": 73, "mm": [1935, 1949, 1947, 1937, 1939, 1917], "downward": true, "lateralMm": 180, "blockedByMirror": true}
+    },
     "flail": {
       "male": {"frame": 73, "mm": [2119, 2134, 2129, 2118, 2117, 2121, 2109, 2095, 2096], "downward": true, "lateralMm": 150, "blockedByHelmet": true}
     },
@@ -3868,6 +4111,10 @@
   },
   {
     "outfit": "male|body:kori-no-seirei|HAND_1:frost-chime",
+    "hachiwara": {
+      "male": {"frame": 74, "mm": [1698, 1717, 1697, 1681], "downward": true},
+      "female": {"frame": 74, "mm": [1590, 1606, 1611, 1598, 1580, 1574], "downward": true}
+    },
     "flail": {
       "male": {"frame": 75, "mm": [1736, 1748, 1743, 1725, 1712, 1716], "downward": true, "lateralMm": -150}
     },
@@ -3922,6 +4169,10 @@
   },
   {
     "outfit": "male|body:ava-unmelting-terror",
+    "hachiwara": {
+      "male": {"frame": 73, "mm": [1920, 1940, 1940, 1920, 1896, 1896], "downward": true},
+      "female": {"frame": 75, "mm": [1812, 1849, 1812, 1786], "downward": true, "lateralMm": -180}
+    },
     "trident": {
       "male": {"frame": 76, "mm": [2232, 2249, 2232, 2220], "downward": true, "turn": -10, "lateralMm": -50}
     },
@@ -3978,6 +4229,9 @@
   },
   {
     "outfit": "male|body:shimo-no-seirei|HAND_1:starfall-scepter",
+    "hachiwara": {
+      "male": {"frame": 75, "mm": [1733, 1746, 1738, 1719, 1707, 1714], "downward": true, "lateralMm": -180}
+    },
     "flail": {
       "male": {"frame": 74, "mm": [1779, 1793, 1793, 1779, 1765, 1765], "downward": true, "lateralMm": -50}
     },
@@ -4033,6 +4287,14 @@
   },
   {
     "outfit": "male|body:azir",
+    "mirrorCounter": {
+      "female": {"mm": [1397, 1390, 1381, 1377, 1381, 1393], "lateralMm": 100},
+      "male": {"mm": [1363, 1369, 1378, 1382, 1373, 1364], "lateralMm": 120}
+    },
+    "hachiwara": {
+      "male": {"frame": 73, "mm": [2019, 2040, 2038, 2019, 2002, 2000], "downward": true, "lateralMm": 90, "blockedByMirror": true},
+      "female": {"frame": 75, "mm": [1866, 1889, 1876, 1855], "downward": true, "turn": -6, "blockedByMirror": true}
+    },
     "sword": {
       "male": {"frame": 70, "mm": [1703, 1727, 1683, 1652]},
       "female": {"frame": 68, "mm": [1679, 1716, 1718, 1711, 1697, 1657, 1611, 1596, 1620]}
@@ -4085,6 +4347,9 @@
   },
   {
     "outfit": "male|body:pyrrakai",
+    "hachiwara": {
+      "male": {"frame": 76, "mm": [2132, 2146, 2147, 2125, 2110, 2116], "downward": true, "turn": -12, "lateralMm": -270}
+    },
     "flail": {
       "male": {"frame": 72, "mm": [2155, 2161, 2156, 2148, 2152, 2145], "downward": true, "lateralMm": 250}
     },
@@ -4136,6 +4401,14 @@
   },
   {
     "outfit": "male|body:nyxara",
+    "mirrorCounter": {
+      "female": {"mm": [1737, 1727, 1683, 1635, 1614, 1627, 1664, 1708], "lateralMm": 240},
+      "male": {"mm": [1848, 1804, 1748, 1696, 1662, 1648, 1655, 1683, 1732, 1793, 1845, 1866]}
+    },
+    "hachiwara": {
+      "male": {"frame": 75, "mm": [2416, 2429, 2417, 2401], "downward": true, "turn": -6, "blockedByMirror": true},
+      "female": {"frame": 75, "mm": [2320, 2338, 2338, 2321, 2302, 2303], "downward": true, "turn": -6, "lateralMm": -90, "blockedByMirror": true}
+    },
     "flail": {
       "male": {"frame": 73, "mm": [2537, 2558, 2565, 2556, 2543, 2536, 2542, 2541, 2535, 2522, 2511, 2521], "downward": true, "lateralMm": 150, "blockedByHelmet": true}
     },
@@ -4332,6 +4605,9 @@
   },
   {
     "outfit": "male|body:drowned-gatekeeper|HAND_1:tide-anchor",
+    "hachiwara": {
+      "female": {"frame": 74, "mm": [1700, 1713, 1690, 1677], "downward": true, "lateralMm": 90}
+    },
     "club": {
       "male": {"frame": 75, "mm": [1809, 1823, 1820, 1802, 1789, 1792], "downward": true, "lateralMm": -50, "counter": {"mm": [1578, 1542, 1522, 1549], "lateralMm": -200}}
     },
@@ -4388,6 +4664,10 @@
   },
   {
     "outfit": "male|body:demon-of-tsuki|HAND_1:eclipse-mace",
+    "hachiwara": {
+      "male": {"frame": 75, "mm": [1642, 1663, 1647, 1627], "downward": true, "turn": -12, "lateralMm": 90},
+      "female": {"frame": 75, "mm": [1567, 1582, 1561, 1546], "downward": true, "turn": -6, "counter": {"mm": [1423, 1416, 1401, 1394, 1398, 1411], "lateralMm": -80}}
+    },
     "flail": {
       "male": {"frame": 76, "mm": [1689, 1708, 1713, 1698, 1681, 1677], "downward": true, "turn": -10, "lateralMm": 50}
     },
@@ -4443,6 +4723,10 @@
   },
   {
     "outfit": "male|body:red-fox",
+    "hachiwara": {
+      "male": {"frame": 76, "mm": [2214, 2230, 2226, 2214, 2204, 2216, 2223, 2229, 2221, 2200, 2182, 2186], "downward": true, "turn": -6, "lateralMm": -180, "blockedByMirror": true},
+      "female": {"frame": 76, "mm": [1896, 1914, 1909, 1905, 1895, 1884], "downward": true, "lateralMm": -450, "blockedByMirror": true}
+    },
     "saber": {
       "male": {"frame": 74, "mm": [2438, 2454, 2454, 2449, 2442, 2439, 2444, 2435, 2430, 2428, 2414, 2419], "downward": true, "lateralMm": 150, "blockedByMirror": true}
     },
@@ -4494,6 +4778,13 @@
   },
   {
     "outfit": "male|body:wild-boar",
+    "mirrorCounter": {
+      "female": {"mm": [1608, 1595, 1546, 1502, 1487, 1503, 1542, 1584], "lateralMm": 20}
+    },
+    "hachiwara": {
+      "male": {"frame": 75, "mm": [2337, 2336, 2346, 2354, 2341, 2315, 2306, 2322, 2336], "downward": true, "turn": -6, "lateralMm": -90},
+      "female": {"frame": 75, "mm": [2256, 2262, 2271, 2280, 2262, 2237, 2224, 2236, 2252], "downward": true, "turn": -6, "blockedByMirror": true}
+    },
     "flail": {
       "male": {"frame": 76, "mm": [2397, 2406, 2412, 2414, 2407, 2403, 2401, 2375, 2368, 2380, 2381, 2384], "downward": true, "turn": -10, "lateralMm": -50}
     },
@@ -4537,6 +4828,10 @@
   },
   {
     "outfit": "male|body:glimmermoth",
+    "hachiwara": {
+      "male": {"frame": 74, "mm": [1704, 1731, 1744, 1731, 1706, 1705, 1731, 1743, 1731, 1704, 1677, 1665, 1678, 1693, 1693, 1678, 1665, 1677], "downward": true, "blockedByMirror": true},
+      "female": {"frame": 75, "mm": [1557, 1587, 1589, 1584, 1555, 1554, 1584, 1588, 1584, 1557, 1545, 1533, 1536, 1552, 1551, 1535, 1533, 1545], "downward": true, "turn": -6, "blockedByMirror": true}
+    },
     "trident": {
       "male": {"frame": 74, "mm": [1956, 1982, 1993, 1979, 1944, 1944, 1979, 1992, 1980, 1957, 1940, 1943, 1956, 1973, 1973, 1956, 1943, 1940], "downward": true, "lateralMm": 150}
     },
@@ -4582,6 +4877,10 @@
   },
   {
     "outfit": "male|body:owlcat",
+    "hachiwara": {
+      "male": {"frame": 74, "mm": [2212, 2216, 2219, 2212, 2187, 2196], "downward": true, "blockedByMirror": true},
+      "female": {"frame": 74, "mm": [2125, 2135, 2136, 2131, 2128, 2117, 2111, 2101, 2108], "downward": true, "blockedByMirror": true}
+    },
     "trident": {
       "male": {"frame": 75, "mm": [2485, 2494, 2495, 2491, 2486, 2484, 2479, 2477, 2475], "downward": true, "lateralMm": 50}
     },
@@ -4635,6 +4934,10 @@
   },
   {
     "outfit": "male|body:ice-bear",
+    "hachiwara": {
+      "male": {"frame": 73, "mm": [2356, 2347, 2360, 2376, 2358, 2322, 2313, 2341, 2365], "downward": true, "lateralMm": 180, "blockedByMirror": true},
+      "female": {"frame": 73, "mm": [2281, 2284, 2298, 2293, 2289, 2261, 2246, 2252, 2269], "downward": true, "lateralMm": 180, "blockedByMirror": true}
+    },
     "trident": {
       "male": {"frame": 76, "mm": [2180, 2191, 2183, 2163, 2151, 2159], "downward": true, "turn": -10, "lateralMm": -350}
     },
@@ -4645,6 +4948,7 @@
       "male": {"frame": 74, "mm": [2428, 2436, 2436, 2428, 2434, 2435, 2423, 2405, 2396, 2406, 2429, 2440], "downward": true, "lateralMm": 50}
     },
     "mirrorCounter": {
+      "female": {"mm": [1630, 1637, 1640, 1633], "lateralMm": 140},
       "male": {"mm": [1815, 1797, 1746, 1700, 1681, 1673, 1716, 1798]}
     },
     "whip": {
@@ -4686,6 +4990,10 @@
   },
   {
     "outfit": "male|body:brassel",
+    "hachiwara": {
+      "male": {"frame": 73, "mm": [2212, 2233, 2227, 2207, 2185, 2193], "downward": true, "turn": 12, "lateralMm": -90, "blockedByMirror": true},
+      "female": {"frame": 73, "mm": [2118, 2113, 2118, 2106, 2114, 2095, 2087, 2100, 2118], "downward": true, "lateralMm": 270, "blockedByMirror": true}
+    },
     "saber": {
       "male": {"frame": 74, "mm": [2521, 2523, 2525, 2519, 2522, 2524, 2520, 2538, 2524], "downward": true, "turn": 10, "lateralMm": -150, "blockedByMirror": true}
     },
@@ -4735,6 +5043,10 @@
   },
   {
     "outfit": "male|body:tsukuyomi-totem",
+    "hachiwara": {
+      "male": {"frame": 75, "mm": [1620, 1638, 1620, 1602], "downward": true, "lateralMm": -90},
+      "female": {"frame": 75, "mm": [1632, 1650, 1632, 1614], "downward": true, "turn": -6, "lateralMm": 90}
+    },
     "flail": {
       "male": {"frame": 75, "mm": [1664, 1676, 1682, 1680, 1671, 1658, 1649, 1647, 1653], "downward": true, "lateralMm": -50}
     },
@@ -4785,6 +5097,10 @@
   },
   {
     "outfit": "male|body:sin-of-envy-prime",
+    "hachiwara": {
+      "male": {"frame": 74, "mm": [2322, 2340, 2328, 2318, 2309, 2306], "downward": true, "blockedByMirror": true},
+      "female": {"frame": 75, "mm": [2252, 2273, 2251, 2256, 2233, 2237], "downward": true, "turn": -6, "blockedByMirror": true}
+    },
     "saber": {
       "male": {"frame": 73, "mm": [2517, 2538, 2534, 2526, 2517, 2505, 2490, 2478, 2486], "downward": true, "turn": 20, "lateralMm": 50, "blockedByMirror": true}
     },
@@ -4839,6 +5155,13 @@
   },
   {
     "outfit": "male|body:tetsuboku-no-mamori",
+    "mirrorCounter": {
+      "male": {"mm": [1452, 1445, 1447, 1454]}
+    },
+    "hachiwara": {
+      "male": {"frame": 76, "mm": [1616, 1642, 1642, 1616, 1589, 1589], "downward": true, "turn": -6, "lateralMm": -180, "blockedByMirror": true},
+      "female": {"frame": 75, "mm": [1477, 1506, 1506, 1477, 1448, 1448], "downward": true, "lateralMm": -180, "blockedByMirror": true}
+    },
     "saber": {
       "male": {"frame": 76, "mm": [1831, 1848, 1848, 1831, 1809, 1809], "downward": true, "turn": -10, "lateralMm": -50, "counter": {"mm": [1456, 1449, 1450, 1457]}}
     },
@@ -4890,6 +5213,10 @@
   },
   {
     "outfit": "male|body:varkesh",
+    "hachiwara": {
+      "male": {"frame": 74, "mm": [2437, 2448, 2445, 2425, 2410, 2420], "downward": true, "blockedByMirror": true},
+      "female": {"frame": 73, "mm": [2168, 2192, 2162, 2162, 2149, 2141], "downward": true, "turn": 12, "blockedByMirror": true}
+    },
     "saber": {
       "male": {"frame": 76, "mm": [2516, 2520, 2540, 2538, 2529, 2526, 2515, 2501, 2495, 2497, 2505, 2512], "downward": true, "turn": -10, "lateralMm": -150, "blockedByMirror": true}
     },
@@ -4943,6 +5270,10 @@
   },
   {
     "outfit": "male|body:ava-jolly-terror",
+    "hachiwara": {
+      "male": {"frame": 75, "mm": [1838, 1848, 1837, 1834], "downward": true, "turn": -12, "lateralMm": -90},
+      "female": {"frame": 75, "mm": [1747, 1756, 1747, 1743], "downward": true, "turn": -12, "lateralMm": -90, "counter": {"mm": [1469, 1483, 1497, 1493, 1476, 1465], "lateralMm": 20}}
+    },
     "trident": {
       "male": {"frame": 75, "mm": [2158, 2168, 2168, 2158, 2148, 2148], "downward": true, "lateralMm": -150, "blockedByHelmet": true}
     },
@@ -4994,6 +5325,10 @@
   },
   {
     "outfit": "male|body:sad-puppy",
+    "hachiwara": {
+      "male": {"frame": 74, "mm": [2055, 2066, 2065, 2055, 2049, 2045, 2038, 2032, 2030], "downward": true, "blockedByMirror": true},
+      "female": {"frame": 74, "mm": [1951, 1975, 1975, 1958, 1950, 1949, 1942, 1924, 1924], "downward": true, "lateralMm": -90, "blockedByMirror": true}
+    },
     "saber": {
       "male": {"frame": 74, "mm": [2313, 2333, 2339, 2328, 2313, 2308, 2314, 2318, 2313, 2300, 2288, 2293], "downward": true, "lateralMm": 50, "blockedByMirror": true}
     },
@@ -5045,6 +5380,10 @@
   },
   {
     "outfit": "male|body:luzzel",
+    "hachiwara": {
+      "male": {"frame": 76, "mm": [2108, 2118, 2127, 2108, 2083, 2092], "downward": true, "turn": -12, "lateralMm": -90, "blockedByMirror": true},
+      "female": {"frame": 74, "mm": [1952, 1984, 1987, 1970, 1958, 1948, 1945, 1926, 1932], "downward": true, "lateralMm": 90, "blockedByMirror": true}
+    },
     "saber": {
       "male": {"frame": 74, "mm": [2316, 2336, 2320, 2317, 2319, 2301], "downward": true, "lateralMm": -50, "blockedByMirror": true}
     },
@@ -5058,6 +5397,7 @@
       "male": {"frame": 75, "mm": [2057, 2093, 2073, 2058, 2045, 2030], "downward": true, "lateralMm": -50}
     },
     "mirrorCounter": {
+      "female": {"mm": [1365, 1359, 1327, 1287, 1277, 1296, 1325, 1351], "lateralMm": -40},
       "male": {"mm": [1487, 1459, 1417, 1366, 1339, 1329, 1325, 1335, 1358, 1397, 1448, 1483], "lateralMm": -90}
     },
     "sword": {
@@ -5098,6 +5438,9 @@
   },
   {
     "outfit": "male|body:jellyfish",
+    "hachiwara": {
+      "male": {"frame": 71, "mm": [1357, 1369, 1388, 1418, 1423, 1379, 1356, 1347, 1361, 1384, 1374, 1351], "downward": true, "turn": 24, "lateralMm": 180}
+    },
     "flail": {
       "male": {"frame": 71, "mm": [1397, 1405, 1403, 1406, 1421, 1439, 1449, 1422, 1410, 1410, 1412, 1413, 1422, 1438, 1444, 1435, 1416, 1379], "downward": true, "turn": 30, "lateralMm": 50}
     },
@@ -5134,6 +5477,10 @@
   },
   {
     "outfit": "male|body:aery",
+    "hachiwara": {
+      "male": {"frame": 76, "mm": [2096, 2111, 2109, 2092, 2076, 2079], "downward": true, "turn": 6, "lateralMm": -270},
+      "female": {"frame": 76, "mm": [2064, 2080, 2059, 2043], "downward": true, "lateralMm": -90}
+    },
     "trident": {
       "male": {"frame": 76, "mm": [2458, 2475, 2477, 2461, 2445, 2443], "downward": true, "lateralMm": -50}
     },
@@ -5188,6 +5535,10 @@
   },
   {
     "outfit": "male|body:kappa-creature",
+    "hachiwara": {
+      "male": {"frame": 76, "mm": [2099, 2119, 2106, 2092, 2079, 2077], "downward": true, "turn": -12, "blockedByMirror": true},
+      "female": {"frame": 76, "mm": [1995, 2016, 2004, 1992, 1983, 1975], "downward": true, "turn": -6, "lateralMm": -90, "blockedByMirror": true}
+    },
     "saber": {
       "male": {"frame": 75, "mm": [2361, 2380, 2381, 2369, 2360, 2357, 2349, 2339, 2342], "downward": true, "lateralMm": -50, "blockedByMirror": true}
     },
@@ -5238,6 +5589,10 @@
   },
   {
     "outfit": "male|body:thalmyr",
+    "hachiwara": {
+      "male": {"frame": 75, "mm": [1956, 1973, 1965, 1948, 1935, 1935], "downward": true, "lateralMm": -90},
+      "female": {"frame": 75, "mm": [1881, 1900, 1888, 1872, 1860, 1859], "downward": true, "lateralMm": -90}
+    },
     "trident": {
       "male": {"frame": 75, "mm": [2247, 2261, 2239, 2217, 2208, 2216], "downward": true, "lateralMm": 150}
     },
@@ -5280,6 +5635,9 @@
   },
   {
     "outfit": "male|body:kaeruun",
+    "hachiwara": {
+      "female": {"frame": 74, "mm": [2220, 2223, 2226, 2210, 2195, 2209], "downward": true, "turn": 6, "lateralMm": 180, "blockedByMirror": true}
+    },
     "saber": {
       "male": {"frame": 74, "mm": [2528, 2529, 2519, 2529], "downward": true, "turn": 10, "lateralMm": 150, "blockedByMirror": true}
     },
@@ -5338,6 +5696,10 @@
   },
   {
     "outfit": "male|body:diamond-dragon",
+    "hachiwara": {
+      "male": {"frame": 74, "mm": [2228, 2246, 2228, 2215, 2208, 2203], "downward": true, "blockedByMirror": true},
+      "female": {"frame": 75, "mm": [2213, 2235, 2218, 2211, 2201, 2190], "downward": true, "lateralMm": -180, "blockedByMirror": true}
+    },
     "saber": {
       "male": {"frame": 73, "mm": [2333, 2358, 2363, 2345, 2321, 2311, 2319, 2328, 2323, 2306, 2295, 2311], "downward": true, "turn": 10, "lateralMm": 50, "blockedByMirror": true}
     },
@@ -5351,6 +5713,7 @@
       "male": {"frame": 74, "mm": [2203, 2221, 2218, 2201, 2190, 2189, 2185, 2178, 2184], "downward": true, "lateralMm": 50}
     },
     "mirrorCounter": {
+      "female": {"mm": [1609, 1595, 1567, 1536, 1513, 1515, 1557, 1600], "lateralMm": 20},
       "male": {"mm": [1604, 1537, 1547, 1526, 1484, 1513, 1563, 1615], "lateralMm": 150}
     },
     "whip": {
@@ -5392,6 +5755,10 @@
   },
   {
     "outfit": "male|body:baby-wocky",
+    "hachiwara": {
+      "male": {"frame": 76, "mm": [2121, 2142, 2141, 2127, 2120, 2117, 2108, 2095, 2098], "downward": true, "turn": -12, "lateralMm": -90, "blockedByMirror": true},
+      "female": {"frame": 76, "mm": [1997, 2019, 2003, 1996, 1984, 1972], "downward": true, "lateralMm": -360, "blockedByMirror": true}
+    },
     "saber": {
       "male": {"frame": 75, "mm": [2348, 2372, 2372, 2357, 2348, 2345, 2337, 2324, 2325], "downward": true, "lateralMm": -50, "blockedByMirror": true}
     },
@@ -5442,6 +5809,10 @@
   },
   {
     "outfit": "male|body:seal-charge",
+    "hachiwara": {
+      "male": {"frame": 78, "mm": [1977, 1995, 1977, 1959], "downward": true, "turn": -6, "lateralMm": -90},
+      "female": {"frame": 77, "mm": [1924, 1942, 1924, 1906], "downward": true, "lateralMm": -90}
+    },
     "trident": {
       "male": {"frame": 77, "mm": [2409, 2424, 2424, 2409, 2393, 2393], "downward": true, "lateralMm": -50}
     },
@@ -5493,6 +5864,10 @@
   },
   {
     "outfit": "male|body:meadow-rabbit",
+    "hachiwara": {
+      "male": {"frame": 76, "mm": [1894, 1907, 1905, 1881, 1864, 1871], "downward": true, "lateralMm": -360, "blockedByMirror": true},
+      "female": {"frame": 76, "mm": [1807, 1823, 1814, 1802, 1791, 1790], "downward": true, "lateralMm": -270, "blockedByMirror": true}
+    },
     "trident": {
       "male": {"frame": 75, "mm": [2208, 2215, 2209, 2194, 2184, 2189], "downward": true, "lateralMm": 50}
     },
@@ -5543,6 +5918,10 @@
   },
   {
     "outfit": "male|body:mutated-spider",
+    "hachiwara": {
+      "male": {"frame": 79, "mm": [1775, 1815, 1775, 1737], "downward": true, "lateralMm": -270},
+      "female": {"frame": 78, "mm": [1601, 1635, 1601, 1586], "downward": true, "turn": -6, "lateralMm": -360}
+    },
     "trident": {
       "male": {"frame": 77, "mm": [2458, 2482, 2476, 2483, 2474, 2451, 2439, 2434, 2443], "downward": true, "lateralMm": 150}
     },
@@ -5593,6 +5972,10 @@
   },
   {
     "outfit": "male|body:cindermaw-hound",
+    "hachiwara": {
+      "male": {"frame": 75, "mm": [2019, 2016, 1974, 1977], "downward": true, "turn": -6},
+      "female": {"frame": 78, "mm": [2226, 2209, 2206, 2232, 2241, 2242, 2237, 2227, 2224, 2218, 2213, 2210, 2208, 2198, 2188, 2192, 2210, 2222], "downward": true, "turn": -24}
+    },
     "trident": {
       "male": {"frame": 80, "mm": [2524, 2548, 2549, 2544, 2536, 2539, 2522, 2508, 2510], "downward": true, "turn": -20, "lateralMm": -250}
     },
@@ -5669,6 +6052,10 @@
   },
   {
     "outfit": "male|body:rust-ferret",
+    "hachiwara": {
+      "male": {"frame": 76, "mm": [1962, 1978, 1975, 1964, 1961, 1964, 1958, 1946, 1941], "downward": true, "turn": -6, "lateralMm": -270},
+      "female": {"frame": 75, "mm": [1907, 1898, 1893, 1909, 1914, 1894], "downward": true, "turn": -6, "blockedByMirror": true}
+    },
     "mirrorCounter": {
       "female": {"mm": [1581, 1550, 1484, 1454, 1455, 1459, 1469, 1536]}
     },
@@ -5718,6 +6105,10 @@
   },
   {
     "outfit": "male|body:spintret",
+    "hachiwara": {
+      "male": {"frame": 75, "mm": [1609, 1626, 1619, 1623, 1613, 1591, 1570, 1567, 1572], "downward": true, "lateralMm": -180, "blockedByMirror": true},
+      "female": {"frame": 74, "mm": [1519, 1515, 1525, 1524, 1519, 1500, 1490, 1507, 1513, 1518, 1511, 1511], "downward": true, "turn": -6, "lateralMm": 180, "blockedByMirror": true}
+    },
     "saber": {
       "male": {"frame": 75, "mm": [1747, 1745, 1761, 1770, 1753, 1736, 1711, 1746, 1736, 1722, 1732, 1749], "downward": true, "turn": -10, "lateralMm": 50, "blockedByMirror": true}
     },
@@ -5796,6 +6187,10 @@
   },
   {
     "outfit": "male|body:baby-diamond",
+    "hachiwara": {
+      "male": {"frame": 74, "mm": [1933, 1962, 1971, 1956, 1933, 1922, 1923, 1926, 1918, 1900, 1889, 1901], "downward": true, "turn": 6, "blockedByMirror": true},
+      "female": {"frame": 75, "mm": [2048, 2065, 2062, 2049, 2043, 2046, 2040, 2025, 2025], "downward": true, "lateralMm": -180, "blockedByMirror": true}
+    },
     "saber": {
       "male": {"frame": 74, "mm": [2236, 2260, 2265, 2249, 2230, 2227, 2234, 2236, 2227, 2209, 2198, 2208], "downward": true, "lateralMm": 250, "blockedByMirror": true}
     },
@@ -5849,6 +6244,9 @@
   },
   {
     "outfit": "male|body:triceranuggy",
+    "hachiwara": {
+      "female": {"frame": 75, "mm": [1814, 1838, 1834, 1814, 1806, 1811, 1805, 1789, 1789], "downward": true, "lateralMm": -180}
+    },
     "flail": {
       "male": {"frame": 75, "mm": [1943, 1962, 1967, 1954, 1936, 1928, 1933, 1938, 1934, 1922, 1914, 1922], "downward": true, "lateralMm": -250}
     },
@@ -5891,6 +6289,10 @@
   },
   {
     "outfit": "male|body:baby-emerald",
+    "hachiwara": {
+      "male": {"frame": 75, "mm": [2119, 2139, 2135, 2118, 2114, 2121, 2116, 2102, 2100], "downward": true, "lateralMm": -180, "blockedByMirror": true},
+      "female": {"frame": 75, "mm": [2043, 2058, 2042, 2038, 2037, 2033], "downward": true, "turn": -6, "blockedByMirror": true}
+    },
     "saber": {
       "male": {"frame": 75, "mm": [2413, 2425, 2412, 2412, 2414, 2403], "downward": true, "lateralMm": -150, "blockedByMirror": true}
     },
@@ -5944,6 +6346,9 @@
   },
   {
     "outfit": "male|body:uramaru",
+    "hachiwara": {
+      "female": {"frame": 80, "mm": [1713, 1709, 1685, 1650, 1629, 1632, 1658, 1694, 1710], "downward": true, "turn": -18, "lateralMm": 450}
+    },
     "trident": {
       "male": {"frame": 79, "mm": [2230, 2203, 2180, 2214], "downward": true, "lateralMm": 50}
     },
@@ -5975,6 +6380,10 @@
   },
   {
     "outfit": "male|body:golden-tortoise",
+    "hachiwara": {
+      "male": {"frame": 75, "mm": [1976, 1988, 1982, 1963, 1951, 1957], "downward": true, "lateralMm": -90},
+      "female": {"frame": 76, "mm": [1989, 2001, 1980, 1965], "downward": true, "turn": -6, "lateralMm": -90}
+    },
     "trident": {
       "male": {"frame": 75, "mm": [2397, 2410, 2406, 2388, 2374, 2379], "downward": true, "lateralMm": 50}
     },
@@ -6026,6 +6435,10 @@
   },
   {
     "outfit": "male|body:larry",
+    "hachiwara": {
+      "male": {"frame": 77, "mm": [2211, 2247, 2256, 2219], "downward": true, "turn": -12, "lateralMm": -90},
+      "female": {"frame": 77, "mm": [2086, 2109, 2131, 2130, 2102, 2081], "downward": true, "lateralMm": -360}
+    },
     "trident": {
       "male": {"frame": 79, "mm": [2546, 2564, 2571, 2578, 2578, 2563, 2536, 2543, 2566, 2558, 2538, 2481, 2482, 2509, 2524, 2525, 2530, 2539], "downward": true, "turn": -10, "lateralMm": -350}
     },
@@ -6073,6 +6486,9 @@
   },
   {
     "outfit": "male|body:hellfire-hound",
+    "hachiwara": {
+      "male": {"frame": 76, "mm": [2372, 2376, 2380, 2362, 2343, 2352], "downward": true, "turn": -6, "lateralMm": -270}
+    },
     "trident": {
       "male": {"frame": 74, "mm": [2483, 2493, 2492, 2481, 2467, 2462, 2468, 2477, 2473, 2463, 2457, 2464], "downward": true, "lateralMm": 250}
     },
@@ -6133,6 +6549,10 @@
   },
   {
     "outfit": "male|body:mommy-shark",
+    "hachiwara": {
+      "male": {"frame": 78, "mm": [2368, 2387, 2399, 2399, 2395, 2390, 2372, 2348, 2332, 2329, 2342, 2369], "downward": true, "turn": -24},
+      "female": {"frame": 78, "mm": [2289, 2308, 2310, 2303, 2277, 2248, 2223, 2222, 2248], "downward": true, "turn": -12, "lateralMm": -270}
+    },
     "flail": {
       "male": {"frame": 78, "mm": [2408, 2421, 2421, 2420, 2395, 2365, 2341, 2340, 2366], "downward": true, "turn": -10, "lateralMm": -350}
     },
@@ -6172,6 +6592,9 @@
   },
   {
     "outfit": "male|body:mega-triceranuggy",
+    "hachiwara": {
+      "female": {"frame": 77, "mm": [2332, 2331, 2326, 2306], "downward": true, "turn": -18, "blockedByMirror": true}
+    },
     "trident": {
       "male": {"frame": 73, "mm": [2260, 2292, 2302, 2286, 2260, 2245, 2246, 2248, 2239, 2219, 2209, 2224], "downward": true, "turn": 20, "lateralMm": 50}
     },
@@ -6216,6 +6639,10 @@
   },
   {
     "outfit": "male|body:cinderclaw-prowler",
+    "hachiwara": {
+      "male": {"frame": 75, "mm": [2398, 2416, 2394, 2379], "downward": true, "turn": -6, "lateralMm": 90, "blockedByMirror": true},
+      "female": {"frame": 74, "mm": [2261, 2275, 2271, 2249, 2229, 2244], "downward": true, "turn": 6, "blockedByMirror": true}
+    },
     "flail": {
       "male": {"frame": 75, "mm": [2434, 2437, 2424, 2437, 2421, 2421], "downward": true, "lateralMm": -50, "blockedByMirror": true}
     },
