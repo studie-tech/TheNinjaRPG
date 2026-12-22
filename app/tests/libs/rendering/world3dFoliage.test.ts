@@ -1165,6 +1165,14 @@ it("anchors small verge stones to a trunk or an exposed step without filling the
       tile,
     );
   }
+  const grass = createUndergrowth("ground-detail.grass-wild", grid, plan, 58)!;
+  const fringe = grass.shoots(root);
+  tile.terrace = 0;
+  const field = grass.shoots(root);
+  expect(fringe.length).toBeGreaterThan(field.length);
+  expect(fringe.length).toBeLessThanOrEqual(grass.capacity);
+  expect(grass.shoots(root)).toEqual(field);
+  tile.terrace = 1;
   tile.blocked = true;
   expect(woodland.shoots(root)).toEqual([]);
 });

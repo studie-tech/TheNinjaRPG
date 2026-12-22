@@ -129,7 +129,15 @@ export const createUndergrowth = (
       const tree = shelter?.(tile)?.elements;
       const y = worldGroundHeight(tile);
       const edge = tree ? undefined : vergeEdge(grid, tile, start);
-      const count = accent ? 0 : flowers ? 2 : sand ? 3 : edge === undefined ? 5 : 4;
+      // Spend the existing instance allowance on denser verges and leave
+      // open patches between them instead of rimming every hex in grass.
+      const sheltered = !!tree || edge !== undefined;
+      let count = 0;
+      if (flowers) count = 2;
+      else if (!accent) {
+        if (sheltered) count = sand ? 5 : 7;
+        else if (random() >= 0.52) count = sand ? 2 : 3;
+      }
       const place = (x: number, z: number, spread: number, rise: number) => {
         out.push(
           new Matrix4()
@@ -145,8 +153,8 @@ export const createUndergrowth = (
       const sweep = bouquet
         ? 0.12 + random() * 0.18
         : sand
-          ? 0.2 + random() * 0.28
-          : 0.46 + random() * 0.52;
+          ? 0.16 + random() * 0.18
+          : 0.27 + random() * 0.38;
       const largest = flowers ? 0.74 : 0.86;
       const parent = Math.hypot(m[12] - centre.x, m[14] - centre.z);
       for (let i = 0; i < count; i++) {
@@ -177,7 +185,12 @@ export const createUndergrowth = (
           : sand
             ? 1.11 - 0.29 * t
             : (i % 2 ? 0.89 : 1.05) - 0.42 * t;
-        place(Math.sin(a) * radius, Math.cos(a) * radius, spread, scale * rise);
+        place(
+          Math.sin(a) * radius,
+          Math.cos(a) * radius,
+          spread,
+          scale * rise * (sheltered ? 1.28 : 0.86),
+        );
       }
       if (!tree && edge === undefined) return out;
       // Follow the side of the trunk facing this patch, or trail along

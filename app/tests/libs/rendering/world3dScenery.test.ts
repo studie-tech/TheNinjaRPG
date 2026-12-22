@@ -261,7 +261,7 @@ describe("physical scenery layout", () => {
     expect(result.groups.get("tree")?.matrices).toHaveLength(2);
     expect(result.missingAssets).toBe(2);
   });
-  it.each(["woodland.oak-a", "woodland.cedar-b"])(
+  it.each(["woodland.oak-a", "woodland.cedar-b", "tree.desert.palm-a"])(
     "varies %s crown heights without moving roots, widening trunks or resizing village trees",
     (profile) => {
       const grid = ground(),
@@ -283,10 +283,17 @@ describe("physical scenery layout", () => {
       for (const [i, pose] of grove.entries()) {
         const base = original[i]!;
         const height = pose.elements[5]!;
-        expect(height).toBeGreaterThanOrEqual(0.7 * base.elements[5]!);
-        expect(height).toBeLessThanOrEqual(base.elements[5]!);
+        expect(height).toBeGreaterThanOrEqual(0.55 * base.elements[5]!);
+        expect(height).toBeLessThanOrEqual(1.15 * base.elements[5]!);
+        const lean = Math.hypot(pose.elements[4], pose.elements[6]);
+        expect(lean).toBeGreaterThan(0);
+        expect(lean).toBeLessThanOrEqual(
+          height * (profile.startsWith("tree.") ? 0.115 : 0.065),
+        );
         const expected = base.clone();
+        expected.elements[4] = pose.elements[4];
         expected.elements[5] = height;
+        expected.elements[6] = pose.elements[6];
         expect(pose.elements).toEqual(expected.elements);
       }
     },

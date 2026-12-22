@@ -32,6 +32,11 @@ it("filters painted eyes and lips together before lighting and leaves emissive e
   expect(fragment).toContain("sky*day*cloth*(1.-sunlit)");
   expect(fragment).toContain("smoothstep(.80,.86,paintedPoint.y)");
   expect(fragment).toContain("if (characterDaylight && characterSunlight)");
+  expect(fragment).toContain(
+    "float facingSun = dot(normal,directionalLights[0].direction)",
+  );
+  expect(fragment).toMatch(/float keyBand = [^;]*facingSun\) \* sunlit;/);
+  expect(fragment).toMatch(/vec3 foldLight = [^;]*rim \* sunlit;/);
   const lunar = fragment.indexOf("float dusk = (1.-day)*cloth");
   expect(lunar).toBeGreaterThan(fragment.indexOf("if (characterSunlight)"));
   expect(fragment.indexOf("outgoingLight += dusk")).toBeGreaterThan(lunar);
