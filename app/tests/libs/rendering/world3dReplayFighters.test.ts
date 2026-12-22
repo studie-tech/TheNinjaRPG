@@ -6300,6 +6300,7 @@ it.each([
   ["male", "axe"],
   ["female", "sword"],
   ["female", "katana"],
+  ["female", "sickle"],
   ["male", "whip"],
   ["female", "whip"],
 ] as const)(
@@ -6323,6 +6324,8 @@ it.each([
     expect(cut.downward).toBe(true);
     if (weapon === "whip")
       expect(cut).toMatchObject({ lashDip: 1.22, frame: body === "male" ? 70 : 69 });
+    else if (weapon === "sickle")
+      expect(cut).toMatchObject({ lowGrip: true, frame: 80 });
     else expect(Math.min(...cut.mm) / 1000).toBeGreaterThan(4 / Math.sqrt(3));
     const replay = replayFighterActions([opening, frame(striker, target)]);
     expect(replay.get(striker.userId)?.bladeTargets).toEqual(plan?.bladeTargets);
