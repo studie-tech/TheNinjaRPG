@@ -169,6 +169,8 @@ const downwardGrip: Record<
   },
   female: {
     hachiwara: { pivot: 0, turn: 204, pitch: 12, slide: 0 },
+    flail: { pivot: -0.127, roll: 0, turn: 213, pitch: 8, slide: -0.008 },
+    saber: { pivot: -0.09, roll: -35, turn: 193, pitch: 28, slide: -0.008 },
     spear: { pivot: 0.318, roll: 90, turn: 168, pitch: -30, slide: 0 },
     fan: { pivot: -0.064, roll: 30, turn: 198, pitch: -24, slide: 0.03 },
     sickle: { pivot: -0.036, roll: -126, turn: 178, pitch: 0, slide: 0.004 },
@@ -2060,11 +2062,12 @@ export const createFittedLook = async (
           : undefined;
     const cutPanel =
       look.downward &&
-      look.body === "male" &&
-      (visible.grip === "katana" ||
-        visible.grip === "sword" ||
-        visible.grip === "trident" ||
-        visible.grip === "flail")
+      (look.body === "male"
+        ? visible.grip === "katana" ||
+          visible.grip === "sword" ||
+          visible.grip === "trident" ||
+          visible.grip === "flail"
+        : visible.grip === "saber" || visible.grip === "flail")
         ? ranges.skirt
         : undefined;
     const panels = visible.watch ? ranges["duelist-tails"] : undefined;

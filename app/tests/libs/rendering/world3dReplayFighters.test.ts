@@ -6293,6 +6293,38 @@ it("clears horned headgear on downward cuts unless the counter meets it", () => 
   ).toBeUndefined();
 });
 
+it.each([
+  ["flail", "flail", 74],
+  ["saber", "armarmour", 75],
+] as const)("fits a low %s cut past a horned hood and skirt", (blade, spare, tick) => {
+  const guard = { ...rockGolem(), avatar: lowBladeTargets["meadow-rabbit"] };
+  const user = bladeDuel().wield(blade);
+  const check = (hood: string) => {
+    const striker = {
+      ...user,
+      spriteAppearance: {
+        ...user.spriteAppearance!,
+        body: "female" as const,
+        layers: [
+          ...user.spriteAppearance!.layers,
+          { slot: "HEAD", profile: hood, color: "black" } as const,
+          { slot: "LEGS", profile: "skirt", color: "black" } as const,
+          { slot: "HAND_2", profile: spare, color: "black", mirror: true } as const,
+        ],
+      },
+    };
+    const live = liveCreatureBladePlan(striker, [striker, guard]);
+    const replay = replayFighterActions([
+      frame({ ...striker, spriteAction: undefined }, guard),
+      frame(striker, guard),
+    ]).get(striker.userId);
+    expect(replay?.bladeTargets).toEqual(live?.bladeTargets);
+    return live?.bladeTargets?.get(guard.userId);
+  };
+  expect(check("hood-horned")).toMatchObject({ downward: true, frame: tick });
+  expect(check("helmet-horned")).toBeUndefined();
+});
+
 it("presses split panels flat over trousers during long blade cuts", () => {
   const guard = titanboa();
   const check = (

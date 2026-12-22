@@ -264,6 +264,10 @@ export const createFittedCombatMotion = async ({
         blade.name,
         "RightHand",
         () => fitted.flexibleWeapon?.gripIndices,
+        // The reversed saber guard needs room to roll past the fingers on release.
+        downward && look.body === "female" && blade.profile === "saber"
+          ? 1.45
+          : undefined,
       );
       const left =
         blade.profile === "paired-daggers"
