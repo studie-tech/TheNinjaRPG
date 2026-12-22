@@ -161,6 +161,7 @@ const downwardGrip: Record<
     axe: { pivot: 0.31, turn: 170, pitch: -10, slide: 0 },
   },
   female: {
+    fan: { pivot: -0.064, roll: 30, turn: 198, pitch: -24, slide: 0.03 },
     sickle: { pivot: -0.036, roll: -126, turn: 178, pitch: 0, slide: 0.004 },
     dagger: { pivot: 0, turn: 0, pitch: 0, slide: 0 },
     "paired-daggers": { pivot: 0, turn: 0, pitch: 0, slide: 0 },
@@ -863,6 +864,27 @@ const loadFittedLook = async (
         item.mesh.rotateZ(MathUtils.degToRad(turn));
         item.mesh.rotateY(MathUtils.degToRad(pitch));
         item.mesh.translateX((slide - pivot) / combatHeight);
+        if (body === "male" && drawn.profile === "fan") {
+          // Turn the fan edge-on around its handle as it passes the shin
+          // after contact, and clear the forelock at the top of a cast.
+          const shin = slots.includes("legarmour");
+          const forelock = choice?.profile === "hair-cowlick";
+          if (shin || forelock) {
+            const rest = item.mesh.quaternion.clone();
+            item.animate = (phase, motion) => {
+              item.mesh.quaternion.copy(rest);
+              const roll =
+                shin && motion === "slash"
+                  ? MathUtils.smoothstep(phase, 0.53, 0.635) *
+                    (1 - MathUtils.smoothstep(phase, 0.71, 0.82))
+                  : forelock && motion === "spellcast"
+                    ? MathUtils.smoothstep(phase, 0.19, 0.26) *
+                      (1 - MathUtils.smoothstep(phase, 0.32, 0.4))
+                    : 0;
+              if (roll) item.mesh.rotateX((Math.PI / 12) * roll);
+            };
+          }
+        }
       }
       // Pitch the grip away from the long pleats as the knee rises.
       if (
@@ -1071,12 +1093,34 @@ const loadFittedLook = async (
               item.mesh.rotateY(0.048 * (1 - MathUtils.smoothstep(phase, 0, 0.115)));
           };
       }
+      // Cant the spare spear away from the exposed shoulder of the low fan guard.
+      if (
+        downward &&
+        body === "male" &&
+        drawn?.profile === "fan" &&
+        socketItem.socket === "LeftStow" &&
+        socketItem.profile === "spear"
+      )
+        item.mesh.rotateOnWorldAxis(new Vector3(0, 0, 1), MathUtils.degToRad(12));
       if (combatHeight && socketItem.socket === "ReplicaStow") {
         item.mesh.userData.replicaStow = true;
         // Keep the rim clear in recoil and the narrow tabs seated through a stride.
         const bow = socketItem.profile === "bow";
         if (bow) item.mesh.position.z += 0.003;
         if (bow && kicking) item.mesh.position.x += 0.029;
+        // The folded rim follows the belt away from the rising thigh.
+        if (bow && downward && drawn?.profile === "fan") {
+          const rest = item.mesh.position.x;
+          item.animate = (phase, motion) => {
+            item.mesh.position.x =
+              rest -
+              (motion === "slash"
+                ? 0.015 *
+                  MathUtils.smoothstep(phase, 0.36, 0.51) *
+                  (1 - MathUtils.smoothstep(phase, 0.65, 0.77))
+                : 0);
+          };
+        }
         // The skirt lifts with the leading leg under the belt clasp.
         if (body === "female") item.mesh.position.y += 0.005;
         item.mesh.scale.z *= bow ? 1.85 : 1.15;
