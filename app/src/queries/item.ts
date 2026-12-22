@@ -53,6 +53,7 @@ import {
   actionLog,
   bloodlineRolls,
   craftingRequirement,
+  gameAsset,
   huntingSession,
   type Item,
   type ItemSlot,
@@ -574,19 +575,45 @@ export const listItemVariantRequiringItemForDelete = (
     columns: { name: true },
   });
 
-/** List the variants of live items that require this item as their unlock token. */
-export const listItemVariantRequiringItemForUpdate = (
+/** Check unlock dependencies and the item's own designs when it moves into a hand. */
+export const listItemVariantsForUpdate = (
   client: Pick<DrizzleClient, "select">,
-  input: { id: string },
-) =>
-  client
+  input: { id: string; data: { slot: string } },
+) => {
+  const requiresItem = eq(itemVariant.requiredItemId, input.id);
+  const movesToHand =
+    input.data.slot === "HAND"
+      ? and(
+          eq(itemVariant.itemId, input.id),
+          ne(item.slot, "HAND"),
+          isNotNull(itemVariant.characterProfile),
+        )
+      : undefined;
+  return client
     .select({
       id: itemVariant.id,
       name: sql<string>`concat(${item.name}, ": ", ${itemVariant.name})`,
+      requiresItem: requiresItem.mapWith(Number),
+      itemId: itemVariant.itemId,
+      characterProfile: itemVariant.characterProfile,
+      design: {
+        id: gameAsset.id,
+        type: gameAsset.type,
+        hidden: gameAsset.hidden,
+        characterConfig: gameAsset.characterConfig,
+        characterManifest: gameAsset.characterManifest,
+      },
     })
     .from(itemVariant)
     .innerJoin(item, eq(item.id, itemVariant.itemId))
-    .where(eq(itemVariant.requiredItemId, input.id));
+    .leftJoin(
+      gameAsset,
+      movesToHand
+        ? and(movesToHand, eq(gameAsset.id, itemVariant.characterProfile))
+        : sql`false`,
+    )
+    .where(or(requiresItem, movesToHand));
+};
 
 /**
  * Build the `huntingSession` lookup for `delete`, selecting only `userId`, using

@@ -193,6 +193,55 @@ describeWithDatabase("staff character item assignments", () => {
     },
   );
 
+  it.each([
+    ["great-katana", false, "either hand"],
+    ["elemental-staff", false, "either hand"],
+    ["katana", true, "visible"],
+  ] as const)(
+    "checks variant %s when moving its item into a hand",
+    async (profile, hidden, reason) => {
+      const database = await getTestDatabase();
+      await database
+        .update(gameAsset)
+        .set({ id: profile, hidden })
+        .where(eq(gameAsset.id, designId));
+      await database
+        .update(itemVariant)
+        .set({ characterProfile: profile })
+        .where(eq(itemVariant.id, "character-variant"));
+
+      const result = await saveAppearance(database, "item", null, "HAND");
+      expect(result.success).toBe(false);
+      expect(result.message).toContain("Original variant");
+      expect(result.message).toContain(reason);
+      expect(await savedAppearance(database, "item")).toMatchObject({ slot: "CHEST" });
+
+      await database
+        .update(item)
+        .set({ slot: "HAND" })
+        .where(eq(item.id, "character-coat"));
+      const edit = await saveAppearance(database, "item", null);
+      expect(edit.success, edit.message).toBe(true);
+    },
+  );
+
+  it.each([null, "AUTO", "NONE", "katana"])(
+    "allows variant %s when moving its item into a hand",
+    async (profile) => {
+      const database = await getTestDatabase();
+      await database
+        .update(gameAsset)
+        .set({ id: "katana", hidden: false })
+        .where(eq(gameAsset.id, designId));
+      await database
+        .update(itemVariant)
+        .set({ characterProfile: profile })
+        .where(eq(itemVariant.id, "character-variant"));
+      const result = await saveAppearance(database, "item", null, "HAND");
+      expect(result.success, result.message).toBe(true);
+    },
+  );
+
   it.each(["item", "variant-update"] as const)(
     "retains the existing hidden design for %s",
     async (kind) => {
@@ -226,6 +275,7 @@ const saveAppearance = async (
   database: DrizzleClient,
   kind: AssignmentKind,
   profile: string | null,
+  slot?: "HAND",
 ) => {
   const api = callerForDatabase(itemRouter, "character-staff", database);
   if (kind === "item") {
@@ -236,6 +286,7 @@ const saveAppearance = async (
       id: row.id,
       data: ItemValidator.parse({
         ...row,
+        slot: slot ?? row.slot,
         name: "Edited appearance",
         hidden: true,
         target: "SELF",

@@ -286,7 +286,7 @@ import {
   listItemVariantForGetItemVariants,
   listItemVariantForUpsertItemVariant,
   listItemVariantRequiringItemForDelete,
-  listItemVariantRequiringItemForUpdate,
+  listItemVariantsForUpdate,
   listPetSpeciesForFetchRewardPetSpecies,
   listPurchaseCounters,
   listQuestForGetItemRelations,
@@ -977,7 +977,7 @@ export const itemRouter = createTRPCRouter({
         titleError,
         characterDesign,
         warehouseVillage,
-        requiredByVariants,
+        affectedVariants,
         cardRows,
         recipes,
       ] = await Promise.all([
@@ -1009,7 +1009,7 @@ export const itemRouter = createTRPCRouter({
         input.data.villageId
           ? findWarehouseVillage(ctx.drizzle, input.data.villageId)
           : Promise.resolve(undefined),
-        listItemVariantRequiringItemForUpdate(ctx.drizzle, input),
+        listItemVariantsForUpdate(ctx.drizzle, input),
         isKessenPackId(input.id) &&
         input.data.effects.filter(isWeightedCacheEffect).length > 1
           ? listKessenCards(ctx.drizzle)
@@ -1039,15 +1039,26 @@ export const itemRouter = createTRPCRouter({
         );
         if (pityProblem) return errorResponse(pityProblem);
       }
+      const movesToHand = input.data.slot === "HAND" && entry.slot !== "HAND";
       const spriteError = characterSelectionError(
         input.data.characterProfile,
-        input.data.slot === "HAND" && entry.slot !== "HAND"
-          ? null
-          : entry.characterProfile,
+        movesToHand ? null : entry.characterProfile,
         characterDesign,
         input.data.slot,
       );
       if (spriteError) return errorResponse(spriteError);
+      if (movesToHand) {
+        for (const variant of affectedVariants) {
+          if (variant.itemId !== entry.id) continue;
+          const error = characterSelectionError(
+            variant.characterProfile,
+            null,
+            variant.design,
+            input.data.slot,
+          );
+          if (error) return errorResponse(`${variant.name}: ${error}`);
+        }
+      }
       if (entry.id === TUTORIAL_ITEM_ID && input?.data?.hidden)
         return errorResponse("Cannot hide tutorial item");
       if (input.data.villageId && !warehouseVillage)
@@ -1073,8 +1084,9 @@ export const itemRouter = createTRPCRouter({
       // Only refuse unlocks this save takes away: a token that already cannot unlock a
       // variant stays editable. A variant bound to it mid-save can slip through, which
       // staff undo by restoring the effect.
-      const lostVariants = requiredByVariants.filter(
+      const lostVariants = affectedVariants.filter(
         (variant) =>
+          variant.requiresItem &&
           canUnlockVariant(entry.effects, variant.id) &&
           !canUnlockVariant(input.data.effects, variant.id),
       );
