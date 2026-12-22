@@ -258,6 +258,7 @@ export const listSkillTreeForUpdate = (client: Pick<DrizzleClient, "query">) =>
   client.query.skillTree.findMany({
     columns: {
       id: true,
+      updatedAt: true,
       tier: true,
       hidden: true,
       requiredSkillIds: true,
@@ -266,7 +267,26 @@ export const listSkillTreeForUpdate = (client: Pick<DrizzleClient, "query">) =>
     with: { folder: { columns: { hidden: true } } },
   });
 
-/** Build the `skillTree` update for `update`, setting `updatedAt`, using predicates on `id` and `updatedAt`. */
+type SkillRevision = Pick<SkillTree, "id" | "updatedAt">;
+
+/** Any other edit can add a path through this skill. Materialize the counts so MySQL can read the update target. */
+const skillGraphGuard = (graph: SkillRevision[]) => {
+  if (!graph.length) return sql`false`;
+  const matches = inArray(
+    sql`(${skillTree.id}, ${skillTree.updatedAt})`,
+    graph.map(
+      ({ id, updatedAt }) => sql`(${id}, ${sql.param(updatedAt, skillTree.updatedAt)})`,
+    ),
+  );
+  return sql`EXISTS (
+    SELECT 1 FROM (
+      SELECT COUNT(*) AS total, SUM(${matches}) AS matched FROM ${skillTree}
+    ) AS revisions
+    WHERE revisions.total = ${graph.length} AND revisions.matched = revisions.total
+  )`;
+};
+
+/** Save only while the edited skill and any graph used for a link or tier change still match. */
 export const updateSkillTreeForUpdate = (
   client: Pick<DrizzleClient, "update">,
   data: Pick<
@@ -283,13 +303,19 @@ export const updateSkillTreeForUpdate = (
     | "skillType"
     | "folderId"
   > & { hidden: undefined | false | true },
-  skill: { updatedAt: Date; id: string },
-  input: { id: string },
+  skill: SkillRevision,
+  graph: SkillRevision[] | undefined,
 ) =>
   client
     .update(skillTree)
     .set({ ...data, updatedAt: getNextUserSnapshotAt(skill.updatedAt) })
-    .where(and(eq(skillTree.id, input.id), eq(skillTree.updatedAt, skill.updatedAt)));
+    .where(
+      and(
+        eq(skillTree.id, skill.id),
+        eq(skillTree.updatedAt, skill.updatedAt),
+        graph && skillGraphGuard(graph),
+      ),
+    );
 
 /** Build the `skillTree` lookup for `delete`, with its folder's visibility, using predicates on `id`. */
 export const findSkillTreeForDelete = (
@@ -312,14 +338,17 @@ export const listUserSkillForDelete = (
     limit: 1,
   });
 
+const referencesSkill = (id: string) =>
+  sql`JSON_CONTAINS(${skillTree.requiredSkillIds}, ${JSON.stringify(id)})
+    OR JSON_CONTAINS(${skillTree.restrictedSkillIds}, ${JSON.stringify(id)})`;
+
 /** Keep referenced skills until their prerequisites and restrictions are removed. */
 export const listSkillTreeForDelete = (
   client: Pick<DrizzleClient, "query">,
   input: { id: string },
 ) =>
   client.query.skillTree.findMany({
-    where: sql`JSON_CONTAINS(${skillTree.requiredSkillIds}, ${JSON.stringify(input.id)})
-      OR JSON_CONTAINS(${skillTree.restrictedSkillIds}, ${JSON.stringify(input.id)})`,
+    where: referencesSkill(input.id),
     columns: { id: true },
   });
 
@@ -345,11 +374,22 @@ export const listJutsuForDelete = (
     limit: 1,
   });
 
-/** Build the `skillTree` deletion for `delete`, using predicates on `id`. */
+/** A concurrent edit can introduce a link after the initial reference check. */
 export const deleteSkillTreeForDelete = (
   client: Pick<DrizzleClient, "delete">,
-  input: { id: string },
-) => client.delete(skillTree).where(eq(skillTree.id, input.id));
+  skill: SkillRevision,
+) =>
+  client.delete(skillTree).where(
+    and(
+      eq(skillTree.id, skill.id),
+      eq(skillTree.updatedAt, skill.updatedAt),
+      sql`NOT EXISTS (
+        SELECT 1 FROM (
+          SELECT id FROM ${skillTree} WHERE ${referencesSkill(skill.id)} LIMIT 1
+        ) AS dependents
+      )`,
+    ),
+  );
 
 /** Build the `actionLog` insert for `update`. */
 export const insertActionLogForUpdate = (

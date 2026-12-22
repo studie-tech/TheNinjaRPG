@@ -7,7 +7,7 @@ import { Button } from "@/components/ui/button";
 import type { SkillTree, SkillTreeFolder, UserSkill } from "@/drizzle/schema";
 import Image from "@/layout/Image";
 import Modal from "@/layout/Modal";
-import { skillsConflict } from "@/libs/skillRequirements";
+import { SKILL_RESET_WARNING, skillsConflict } from "@/libs/skillRequirements";
 import { parseHtml } from "@/utils/parse";
 
 interface SkillTreeFolderModalProps {
@@ -171,6 +171,7 @@ export const SkillTreeFolderModal: React.FC<SkillTreeFolderModalProps> = ({
           skill={selectedSkill}
           status={selectedStatus}
           allSkills={allSkills}
+          ownedSkillIds={ownedSkillIds}
           activatedSkillIds={activatedSkillIds}
           onNavigateToPrereq={handleNavigateToPrereq}
           folder={folder}
@@ -342,6 +343,7 @@ interface SkillDetailsProps {
   skill: SkillTree;
   status: SkillStatus;
   allSkills: SkillTree[];
+  ownedSkillIds: string[];
   activatedSkillIds: string[];
   onNavigateToPrereq: (skillId: string) => void;
   folder: SkillTreeFolder;
@@ -353,6 +355,7 @@ const SkillDetails: React.FC<SkillDetailsProps> = ({
   skill,
   status,
   allSkills,
+  ownedSkillIds,
   activatedSkillIds,
   onNavigateToPrereq,
   folder,
@@ -362,7 +365,7 @@ const SkillDetails: React.FC<SkillDetailsProps> = ({
   const conflicts = allSkills.filter(
     (other) =>
       skillsConflict(skill, other) &&
-      (other.skillType !== "SPECIAL" || activatedSkillIds.includes(other.id)),
+      (other.skillType !== "SPECIAL" || ownedSkillIds.includes(other.id)),
   );
   return (
     <div className="space-y-4">
@@ -458,7 +461,7 @@ const SkillDetails: React.FC<SkillDetailsProps> = ({
           <Lock className="h-4 w-4 text-muted-foreground" />
           <span className="text-muted-foreground text-sm">
             {status.isRestricted
-              ? "An active skill blocks this choice. Reset your skills to switch."
+              ? `An active skill blocks this choice. ${SKILL_RESET_WARNING}`
               : userSkillPoints < skill.costSkillPoints
                 ? `Not enough skill points (need ${skill.costSkillPoints}, have ${userSkillPoints})`
                 : "Prerequisites not met"}

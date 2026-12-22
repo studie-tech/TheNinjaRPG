@@ -12,7 +12,11 @@ import { SearchParamsContext } from "next/dist/shared/lib/hooks-client-context.s
 import type { ReactNode } from "react";
 import * as client from "@/app/_trpc/client";
 import Occupations from "@/app/[shell]/occupation/page";
-import { CRAFTING_REQUIRED_EXP, CRAFTING_TIMES_MINS } from "@/drizzle/constants";
+import {
+  CRAFTING_REQUIRED_EXP,
+  CRAFTING_TIMES_MINS,
+  OCCUPATION_SWITCH_DELAY_HOURS,
+} from "@/drizzle/constants";
 import * as AuctionBidCache from "@/hooks/useAuctionBidCacheUpdate";
 import * as CombatActions from "@/layout/CombatActions";
 import * as serviceLayout from "@/layout/CraftingServices";
@@ -304,10 +308,18 @@ it("refreshes the inventory when an imbuement finishes with Imbue closed", async
 
 it("enables Change Job when the cooldown expires without a refresh", async () => {
   stubApi({}, [settledRow], {});
-  stubCraftingUser({ occupationSignupAt: new Date(Date.now() - 72 * 3_600_000 + 800) });
+  stubCraftingUser({
+    rank: "CHUNIN",
+    occupationSignupAt: new Date(
+      Date.now() - OCCUPATION_SWITCH_DELAY_HOURS * 3_600_000 + 800,
+    ),
+  });
   stubModals();
   renderCrafting();
   const button = screen.getByRole("button", { name: "Change Job" });
+  expect(
+    screen.getByText(/Choose gathering, hunting or crafting/).textContent,
+  ).toContain(`switch jobs after ${OCCUPATION_SWITCH_DELAY_HOURS} hours`);
   expect(button.hasAttribute("disabled")).toBe(true);
   await waitFor(() => expect(button.hasAttribute("disabled")).toBe(false), {
     timeout: 3000,

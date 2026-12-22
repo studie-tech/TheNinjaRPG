@@ -18,6 +18,7 @@ import { reservedContentDeletionError } from "@/libs/reservedContent";
 import {
   hasSkillPathConflict,
   isSkillVisible,
+  SKILL_RESET_WARNING,
   skillsConflict,
 } from "@/libs/skillRequirements";
 import { getResetAllowance } from "@/libs/skillReset";
@@ -238,7 +239,7 @@ export const skillTreeRouter = createTRPCRouter({
       const activatedRows = userSkills.filter((us) => us.activated);
       if (activatedRows.some((row) => skillsConflict(skill, row.skill))) {
         return errorResponse(
-          "An active skill conflicts with this skill. Reset your skills to change your choice.",
+          `An active skill conflicts with this choice. ${SKILL_RESET_WARNING}`,
         );
       }
 
@@ -483,9 +484,18 @@ export const skillTreeRouter = createTRPCRouter({
       });
 
       if (diff.length > 0) {
-        const result = await updateSkillTreeForUpdate(ctx.drizzle, data, skill, input);
+        const changesGraph =
+          changesHierarchy ||
+          JSON.stringify(data.restrictedSkillIds) !==
+            JSON.stringify(skill.restrictedSkillIds);
+        const result = await updateSkillTreeForUpdate(
+          ctx.drizzle,
+          data,
+          skill,
+          changesGraph ? graph : undefined,
+        );
         if (result.rowsAffected !== 1)
-          return errorResponse("Tier changed or was purchased. Refresh and try again");
+          return errorResponse("Skill tree changed. Refresh and try again.");
 
         await Promise.all([
           insertActionLogForUpdate(ctx.drizzle, ctx, diff, skill),
@@ -532,10 +542,10 @@ export const skillTreeRouter = createTRPCRouter({
         return errorResponse("Cannot delete skill that users have purchased");
       }
 
-      await Promise.all([
-        deleteSkillTreeForDelete(ctx.drizzle, input),
-        insertActionLogForDelete(ctx.drizzle, ctx, skill),
-      ]);
+      const result = await deleteSkillTreeForDelete(ctx.drizzle, skill);
+      if (result.rowsAffected !== 1)
+        return errorResponse("Skill tree changed. Refresh and try again.");
+      await insertActionLogForDelete(ctx.drizzle, ctx, skill);
 
       await callDiscordContent(user.username, `Deleted skill: ${skill.name}`, [
         "skill deleted",

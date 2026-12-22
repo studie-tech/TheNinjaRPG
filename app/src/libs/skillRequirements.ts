@@ -4,6 +4,9 @@ type SkillLinks = {
   restrictedSkillIds: string[];
 };
 
+export const SKILL_RESET_WARNING =
+  "Resetting removes all special skill unlocks, including inactive ones.";
+
 /** Every skill and all its prerequisites must be able to coexist, including across branches. */
 export const hasSkillPathConflict = (skills: SkillLinks[], draft: SkillLinks) => {
   const nodes = new Map(skills.map((skill) => [skill.id, skill]));

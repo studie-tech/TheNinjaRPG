@@ -1,6 +1,14 @@
-import { beforeEach, expect, it } from "bun:test";
+import { afterEach, beforeEach, expect, it, vi } from "bun:test";
 import { and, eq } from "drizzle-orm";
-import { skillTree, userData, userSkill } from "@/drizzle/schema";
+import {
+  actionLog,
+  item,
+  jutsu,
+  skillTree,
+  userData,
+  userSkill,
+} from "@/drizzle/schema";
+import * as socials from "@/libs/socials";
 import { skillTreeRouter } from "@/server/api/routers/skillTree";
 import { insertUsers } from "../../../setup/factories";
 import { beforeStatements } from "../../../setup/statements";
@@ -35,6 +43,53 @@ const activated = async () =>
   (await getTestDatabase()).query.userSkill.findMany({
     where: and(eq(userSkill.userId, userId), eq(userSkill.activated, true)),
   });
+
+describeWithDatabase("skill tree edits", () => {
+  beforeEach(async () => {
+    vi.spyOn(socials, "callDiscordContent").mockResolvedValue(undefined);
+    await resetTables(actionLog, skillTree, userSkill, userData, item, jutsu);
+    await insertUsers([{ userId, username: "SkillEditor", role: "CONTENT" }]);
+    await (await getTestDatabase())
+      .insert(skillTree)
+      .values([skill("first"), skill("second")]);
+  });
+  afterEach(() => vi.restoreAllMocks());
+
+  it.each(["update", "delete"] as const)(
+    "rejects a stale %s after another skill adds a restriction",
+    async (operation) => {
+      const db = await getTestDatabase();
+      const editor = await callerFor(skillTreeRouter, userId);
+      const raced = beforeStatements(db, skillTree, [
+        async () => {
+          expect(
+            await editor.update({
+              id: "first",
+              data: { ...skill("first"), tier: 1, restrictedSkillIds: ["second"] },
+            }),
+          ).toMatchObject({ success: true });
+        },
+      ]);
+      const stale = callerForDatabase(skillTreeRouter, userId, raced);
+      const result =
+        operation === "delete"
+          ? await stale.delete({ id: "second" })
+          : await stale.update({
+              id: "second",
+              data: { ...skill("second"), tier: 2, requiredSkillIds: ["first"] },
+            });
+      expect(result).toMatchObject({
+        success: false,
+        message: "Skill tree changed. Refresh and try again.",
+      });
+      expect(
+        await db.query.skillTree.findFirst({ where: eq(skillTree.id, "second") }),
+      ).toMatchObject({ requiredSkillIds: [] });
+      expect(await db.query.actionLog.findMany()).toHaveLength(1);
+      expect(socials.callDiscordContent).toHaveBeenCalledTimes(1);
+    },
+  );
+});
 
 describeWithDatabase("skill purchases within the skill point budget", () => {
   beforeEach(async () => {

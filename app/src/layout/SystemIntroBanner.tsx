@@ -5,6 +5,7 @@ import { useEffect, useState } from "react";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import {
+  OCCUPATION_SWITCH_DELAY_HOURS,
   SENSEI_GENIN_TRAIN_EXP_BOOST_PERC,
   SENSEI_JUTSU_TRAINING_BOOST_PERC,
 } from "@/drizzle/constants";
@@ -88,7 +89,7 @@ const SYSTEM_INTROS: Record<StorySystemId, { title: string; body: string }> = {
   },
   occupation: {
     title: "Jobs",
-    body: "Choose gathering, hunting or crafting. Switch at any time and keep your experience. Visit Tasks for a daily assignment or Supply Request to exchange extra items.",
+    body: `Choose gathering, hunting or crafting. You can switch jobs after ${OCCUPATION_SWITCH_DELAY_HOURS} hours and keep your experience. Visit Tasks for a daily assignment or Supply Request to exchange extra items.`,
   },
   auction: {
     title: "The Auction House",
