@@ -25,7 +25,7 @@ type Design = {
   id: string;
   name: string;
   hidden: boolean;
-  characterConfig: CharacterDesignConfig | null;
+  characterConfig: CharacterDesignConfig;
 };
 type Layer = CharacterPlaygroundRecipe["layers"][number];
 
@@ -43,10 +43,7 @@ export function CharacterWardrobe({
   recipe: CharacterPlaygroundRecipe;
   selected: string;
   onSelect: (slot: string) => void;
-  onWear: (
-    design: Design & { characterConfig: CharacterDesignConfig },
-    hand: "left" | "right",
-  ) => void;
+  onWear: (design: Design, hand: "left" | "right") => void;
   onPatch: (slot: string, patch: Partial<Layer>) => void;
   onRemove: (slot: string) => void;
 }) {
@@ -87,7 +84,7 @@ export function CharacterWardrobe({
   function configsReplace(profile: string, slot: string) {
     return designs
       .find((design) => design.id === profile)
-      ?.characterConfig?.replacementSlots.includes(
+      ?.characterConfig.replacementSlots.includes(
         slot as CharacterDesignConfig["replacementSlots"][number],
       );
   }
@@ -96,7 +93,6 @@ export function CharacterWardrobe({
   const activeDesign = designs.find((design) => design.id === active?.profile);
   const matches = designs.filter(
     (design) =>
-      design.characterConfig &&
       !design.hidden &&
       characterWardrobeCategory(design.characterConfig) === category &&
       `${design.name} ${design.id}`.toLowerCase().includes(search.trim().toLowerCase()),
@@ -198,7 +194,7 @@ export function CharacterWardrobe({
                 ))}
               </div>
             )}
-            {active && activeDesign?.characterConfig && (
+            {active && activeDesign && (
               <WardrobeColors
                 layer={active}
                 config={activeDesign.characterConfig}
@@ -223,11 +219,7 @@ export function CharacterWardrobe({
                 (layer) =>
                   layer.enabled &&
                   layer.slot !== active.slot &&
-                  designs
-                    .find((design) => design.id === layer.profile)
-                    ?.characterConfig?.replacementSlots.includes(
-                      active.slot as CharacterDesignConfig["replacementSlots"][number],
-                    ),
+                  configsReplace(layer.profile, active.slot),
               ) && (
                 <p className="mt-2 text-muted-foreground text-xs">
                   Covered by your outfit or headwear. Remove that piece to see this
@@ -297,16 +289,7 @@ export function CharacterWardrobe({
                       cardClass,
                       worn && "border-primary bg-accent ring-1 ring-primary",
                     )}
-                    onClick={() =>
-                      worn
-                        ? onSelect(worn.slot)
-                        : onWear(
-                            design as Design & {
-                              characterConfig: CharacterDesignConfig;
-                            },
-                            hand,
-                          )
-                    }
+                    onClick={() => (worn ? onSelect(worn.slot) : onWear(design, hand))}
                   >
                     {worn && (
                       <Check
@@ -315,7 +298,7 @@ export function CharacterWardrobe({
                       />
                     )}
                     <CharacterThumbnail
-                      config={design.characterConfig!}
+                      config={design.characterConfig}
                       body={recipe.body}
                       label={wardrobeName(design.name)}
                       className="mx-auto h-20 w-full"

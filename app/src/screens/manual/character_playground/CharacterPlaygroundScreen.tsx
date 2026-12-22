@@ -128,9 +128,7 @@ function CharacterPlayground({ userId }: { userId: string }) {
   const configs = useMemo(
     () =>
       new Map(
-        (designs.data ?? []).flatMap((design) =>
-          design.characterConfig ? [[design.id, design.characterConfig] as const] : [],
-        ),
+        (designs.data ?? []).map(({ id, characterConfig }) => [id, characterConfig]),
       ),
     [designs.data],
   );
