@@ -5658,6 +5658,45 @@ it.each([
   },
 );
 
+it.each([0, 0.5])(
+  "keeps a pitched return clear of the floor at %s m lift",
+  async (lift) => {
+    const { f, player, guard, opening, target } = await armedCreatureFight(
+      "https://ui0arpl8sm.ufs.sh/f/content-uA3WLXrH9hNbHAnNkLD6Q.webp",
+      "Male",
+      "paired-daggers",
+    );
+    const model = target.visual!.motion!.root;
+    const foot = model.children[0];
+    if (!(foot instanceof Mesh)) throw new Error("Missing creature mesh");
+    foot.position.y += lift;
+    const attack = {
+      ...guard,
+      spriteAction: {
+        id: "counter",
+        animation: "punch" as const,
+        longitude: 1,
+        latitude: 2,
+      },
+    };
+    f.actors.sync({ battle: { ...opening, usersState: [player, attack] } });
+    f.update(100);
+    expect(target.timing?.slope?.plant).toBe(true);
+    for (const time of [390, 530, 600, 640, 720]) {
+      f.update(time);
+      foot.updateWorldMatrix(true, false);
+      const point = new Vector3();
+      let floor = Infinity;
+      for (let i = 0; i < foot.geometry.getAttribute("position").count; i++) {
+        foot.getVertexPosition(i, point).applyMatrix4(foot.matrixWorld);
+        floor = Math.min(floor, target.root.worldToLocal(point).y);
+      }
+      if (lift) expect(floor).toBeGreaterThan(0.35);
+      else expect(floor).toBeCloseTo(0, 5);
+    }
+  },
+);
+
 it("lands the paired dagger below the rabbit's ears on the descent", async () => {
   const { actor, guard } = await armedCreatureFight(
     "https://ui0arpl8sm.ufs.sh/f/Hzww9EQvYURJaRTOkIYYfKMcJ2B5EmWt6VsNgqxpG8OSXAQk",
