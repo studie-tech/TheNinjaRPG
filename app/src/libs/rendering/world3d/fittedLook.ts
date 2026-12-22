@@ -875,6 +875,29 @@ const loadFittedLook = async (
         item.mesh.rotateZ(MathUtils.degToRad(turn));
         item.mesh.rotateY(MathUtils.degToRad(pitch));
         item.mesh.translateX((slide - pivot) / combatHeight);
+        // Turn the straight tip away from the horns at the top of a cast
+        // and past the folding panel as the cut comes down.
+        if (body === "male" && drawn.profile === "sword") {
+          const horns = attachments?.some((part) => part.profile === "helmet-horned");
+          const pleats = slots.includes("skirt");
+          if (horns || pleats) {
+            const rest = item.mesh.quaternion.clone();
+            item.animate = (phase, motion) => {
+              item.mesh.quaternion.copy(rest);
+              const angle =
+                horns && motion === "spellcast"
+                  ? 14 *
+                    MathUtils.smoothstep(phase, 0.19, 0.26) *
+                    (1 - MathUtils.smoothstep(phase, 0.32, 0.4))
+                  : pleats && motion === "slash"
+                    ? 8 *
+                      MathUtils.smoothstep(phase, 0.56, 0.63) *
+                      (1 - MathUtils.smoothstep(phase, 0.7, 0.8))
+                    : 0;
+              if (angle) item.mesh.rotateZ(MathUtils.degToRad(angle));
+            };
+          }
+        }
         if (body === "male" && drawn.profile === "fan") {
           // Turn the fan edge-on around its handle as it passes the shin
           // after contact, and clear the forelock at the top of a cast.
@@ -2022,7 +2045,9 @@ export const createFittedLook = async (
             ranges["ceremonial-wrap"])
           : undefined;
     const cutPanel =
-      look.downward && look.body === "male" && visible.grip === "katana"
+      look.downward &&
+      look.body === "male" &&
+      (visible.grip === "katana" || visible.grip === "sword")
         ? ranges.skirt
         : undefined;
     const panels = visible.watch ? ranges["duelist-tails"] : undefined;

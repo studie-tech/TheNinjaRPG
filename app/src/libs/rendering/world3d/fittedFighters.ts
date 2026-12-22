@@ -1265,18 +1265,17 @@ const clearsDownwardCut = ({ body, layers }: SpriteAppearance, blade: PrimaryBla
     return false;
   // Only the split waist panel over trousers can press flat against the
   // leading knee. A rigid leg guard occupies that space.
+  const longBlade = body === "male" && (blade === "katana" || blade === "sword");
   const tuck =
-    body === "male" &&
-    blade === "katana" &&
+    longBlade &&
     layers.some(({ slot, profile }) => slot === "LEGS" && profile === "pants");
   if (
     layers.some(
       ({ profile, slot }) =>
         (profile === "skirt" && (slot !== "WAIST" || !tuck)) ||
         profile === foxTailSkirt ||
-        // The curved tip clears the horns on the male rig when casting.
-        ((profile === "helmet-horned" || profile === "hood-horned") &&
-          (blade !== "katana" || body !== "male")),
+        (profile === "helmet-horned" && !longBlade) ||
+        (profile === "hood-horned" && (!longBlade || blade !== "katana")),
     )
   )
     return false;
