@@ -6195,6 +6195,10 @@ it("draws for a finishing cut and stows for a free-hand block against a low guar
 });
 
 const lowBladeTargets = {
+  "sad-puppy":
+    "https://ui0arpl8sm.ufs.sh/f/ai-sprite-20261018-oY4j0GzdZ_VUQSU45lPKx-main-df6c29e810c1.webp",
+  "yasei-no-seirei":
+    "https://ui0arpl8sm.ufs.sh/f/ai-sprite-20261018-PABaty97w16YWPOW65iT0-main-815013fbde9f.webp",
   "poison-salamander":
     "https://ui0arpl8sm.ufs.sh/f/ai-sprite-20261018-WsxviOuT_lkmv2TErd8L3-main-e96bb579be70.webp",
   nuee: "https://ui0arpl8sm.ufs.sh/f/ai-sprite-20261018-oqeo5ssoyR4XlfOEWENbp-main-53d044f23599.webp",
@@ -6493,6 +6497,9 @@ it.each([
   ["female", "paired-daggers", "blazdrift", 69],
   ["female", "paired-daggers", "gobblefather", 74],
   ["male", "paired-daggers", "ava-jolly-terror", 73],
+  ["female", "paired-daggers", "sad-puppy", 73],
+  ["male", "paired-daggers", "sad-puppy", 73],
+  ["female", "paired-daggers", "yasei-no-seirei", 72],
   ["female", "paired-daggers", "feathered-enforcer", 73],
   ["female", "paired-daggers", "somen-shoko", 71],
   ["male", "paired-daggers", "titanboa", 71],
