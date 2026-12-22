@@ -6242,6 +6242,7 @@ it.each([
   ["male", "sickle", "watatsumi-totem", 69],
   ["female", "sickle", "watatsumi-totem", 69],
   ["male", "sickle", "shrine-guardian", 70],
+  ["female", "sickle", "shrine-guardian", 69],
   ["female", "sickle", "glasshade", 69],
   ["male", "whip", "spintret", 68],
   ["female", "whip", "spintret", 68],
@@ -7081,7 +7082,7 @@ it("keeps a creature's return clear of the second knife in live combat and repla
   expect(check("paired-daggers", true)).toBeUndefined();
 });
 
-it("keeps a sickle through a counter only when the striking body can reach", () => {
+it("keeps both sickle grips through the owlcat counter", () => {
   const { wield } = bladeDuel();
   const owlcat = {
     ...rockGolem(),
@@ -7114,8 +7115,15 @@ it("keeps a sickle through a counter only when the striking body can reach", () 
     ...strike,
     spriteAppearance: { ...strike.spriteAppearance!, body: "male" as const },
   };
-  expect(liveCreatureBladePlan(attack, [attack, owlcat])).toBeUndefined();
-  expect(replayFighterActions([frame(attack, owlcat)]).has(attack.userId)).toBe(false);
+  const low = liveCreatureBladePlan(attack, [attack, owlcat]);
+  expect(low?.bladeTargets?.get(owlcat.userId)).toMatchObject({
+    downward: true,
+    frame: 72,
+    counter: { lateralMm: 60 },
+  });
+  expect(
+    replayFighterActions([frame(attack, owlcat)]).get(attack.userId)?.bladeTargets,
+  ).toEqual(low?.bladeTargets);
 });
 
 it.each(["male", "female"] as const)(
