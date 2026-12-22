@@ -83,7 +83,9 @@ export const craftingServiceProcedures = {
       const [crafter, prices, learned] = await Promise.all([
         fetchUser(ctx.drizzle, input.crafterId),
         findServicePrices(ctx.drizzle, input.crafterId),
-        learnedRecipes(ctx.drizzle, input.crafterId),
+        input.crafterId === ctx.userId
+          ? []
+          : learnedRecipes(ctx.drizzle, input.crafterId),
       ]);
       return {
         crafter: {

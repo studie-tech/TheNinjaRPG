@@ -2761,7 +2761,7 @@ export const itemRouter = createTRPCRouter({
           user.extraJutsuSlots,
           jutsuSlotIncrease,
         );
-        if (slotError) return errorResponse(slotError);
+        if (slotError) return replayOrReject(slotError);
       }
 
       let petSlotIncrease = 0;
@@ -2776,7 +2776,7 @@ export const itemRouter = createTRPCRouter({
       }
       if (petSlotIncrease > 0) {
         const slotError = getPetSlotIncreaseError(user.petSlots, petSlotIncrease);
-        if (slotError) return errorResponse(slotError);
+        if (slotError) return replayOrReject(slotError);
       }
 
       // The editor defaults missing selections to [], but stored grants require IDs.

@@ -279,7 +279,7 @@ it.each(["fortification", "evolution"])(
     const pending = deferred();
     refreshOffer.mockImplementationOnce(() => pending.promise);
     fireEvent.click(screen.getByRole("button", { name: "Refresh offer" }));
-    expect(refreshOffer).toHaveBeenCalledWith("crafter", true);
+    expect(refreshOffer).toHaveBeenCalledWith("crafter", "FORTIFY");
     expect(
       (screen.getByRole("button", { name: "Refresh offer" }) as HTMLButtonElement)
         .disabled,

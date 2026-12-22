@@ -177,6 +177,19 @@ describeWithDatabase("crafting services escrow and delivery", () => {
       ...(service === "DISIMBUE" ? { imbuementId: "imb" } : {}),
     });
   };
+  it("loads learned recipes for customers and skips the lookup in the price editor", async () => {
+    const db = await getTestDatabase();
+    await db.insert(userCraftingRecipe).values({ userId: "crafter", itemId: "recipe" });
+    const input = { crafterId: "crafter" };
+    const customer = await callerFor(occupationRouter, "requester");
+    expect((await customer.getServicePrices(input)).learned).toEqual([
+      { itemId: "recipe" },
+    ]);
+    const crafter = await callerFor(occupationRouter, "crafter");
+    const editor = await recordQueries(() => crafter.getServicePrices(input));
+    expect(editor.result.learned).toEqual([]);
+    expect(editor.statements.join(" ")).not.toContain("UserCraftingRecipe");
+  });
   it("requires the selected crafter to know a locked recipe before escrow", async () => {
     const db = await getTestDatabase();
     await db.update(item).set({ requiresRecipe: true }).where(eq(item.id, "recipe"));

@@ -46,40 +46,42 @@ type CraftableItem = Item & {
   craftingRequirements: {
     quantity: number;
     requirementItemId: string;
-    requirementItem: Item | null;
+    requirementItem: Pick<Item, "name" | "image" | "rarity"> | null;
   }[];
 };
 
-type CatalogCategory = "WEAPON" | "ARMOR" | "CONSUMABLE" | "COOKING" | "OTHER";
+const CATALOG_CATEGORIES = [
+  "WEAPON",
+  "ARMOR",
+  "CONSUMABLE",
+  "COOKING",
+  "OTHER",
+] as const;
+type CatalogCategory = (typeof CATALOG_CATEGORIES)[number];
 
 const CATEGORY_CONFIG: Record<
   CatalogCategory,
-  { label: string; icon: React.ReactNode; itemTypes: ItemType[] }
+  { label: string; icon: React.ReactNode }
 > = {
   WEAPON: {
     label: "Weapons",
     icon: <Sword className="h-8 w-8" />,
-    itemTypes: ["WEAPON"],
   },
   ARMOR: {
     label: "Armor",
     icon: <Shield className="h-8 w-8" />,
-    itemTypes: ["ARMOR"],
   },
   CONSUMABLE: {
     label: "Consumables",
     icon: <FlaskConical className="h-8 w-8" />,
-    itemTypes: ["CONSUMABLE"],
   },
   COOKING: {
     label: "Cooking",
     icon: <ChefHat className="h-8 w-8" />,
-    itemTypes: ["COOKING"],
   },
   OTHER: {
     label: "Items",
     icon: <Package className="h-8 w-8" />,
-    itemTypes: ["ACCESSORY", "MATERIAL", "KEYSTONE", "CRYSTAL", "FURNITURE", "OTHER"],
   },
 };
 
@@ -304,20 +306,15 @@ export const CraftingCatalog: React.FC<CraftingCatalogProps> = ({
       )}
       {/* Category Selection Grid */}
       <div className="grid grid-cols-2 gap-4 md:grid-cols-3 lg:grid-cols-5">
-        {(
-          Object.entries(CATEGORY_CONFIG) as [
-            CatalogCategory,
-            (typeof CATEGORY_CONFIG)[CatalogCategory],
-          ][]
-        ).map(([category, config]) => (
+        {CATALOG_CATEGORIES.map((category) => (
           <Card
             key={category}
             className="cursor-pointer transition-colors hover:bg-accent"
             onClick={() => setSelectedCategory(category)}
           >
             <CardContent className="flex flex-col items-center justify-center gap-2 p-6">
-              {config.icon}
-              <span className="font-semibold">{config.label}</span>
+              {CATEGORY_CONFIG[category].icon}
+              <span className="font-semibold">{CATEGORY_CONFIG[category].label}</span>
               <span className="text-muted-foreground text-sm">
                 {categoryCounts[category]}{" "}
                 {categoryCounts[category] === 1 ? "recipe" : "recipes"}
@@ -561,10 +558,8 @@ export const CraftingCatalog: React.FC<CraftingCatalogProps> = ({
   );
 };
 
-/** The catalog category whose config lists the item type; unlisted types count as other. */
+/** Item types without a dedicated category appear under Items. */
 const getCatalogCategory = (itemType: ItemType): CatalogCategory =>
-  (Object.keys(CATEGORY_CONFIG) as CatalogCategory[]).find((category) =>
-    CATEGORY_CONFIG[category].itemTypes.includes(itemType),
-  ) ?? "OTHER";
+  CATALOG_CATEGORIES.find((category) => category === itemType) ?? "OTHER";
 
 export default CraftingCatalog;

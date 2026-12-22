@@ -456,7 +456,7 @@ function ServiceRequestForm({ crafterId }: { crafterId: string }) {
   if (
     (offers.isError && !offers.data) ||
     (inventory.isError && !inventory.data) ||
-    recipes.isError
+    (recipes.isError && !recipes.data)
   )
     return (
       <p role="alert">
@@ -652,7 +652,7 @@ function ServiceRequestForm({ crafterId }: { crafterId: string }) {
               onClick={async () => {
                 setRefreshStatus("pending");
                 try {
-                  await refreshServiceOffer(crafterId, service === "FORTIFY");
+                  await refreshServiceOffer(crafterId, service);
                   setRefreshStatus("idle");
                   setMessage("");
                 } catch {

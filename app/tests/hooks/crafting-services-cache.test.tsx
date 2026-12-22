@@ -163,7 +163,7 @@ const seedSubmissionViews = (client: QueryClient) => {
   client.setQueryData(timersKey, { crafting: null });
 };
 
-it("refreshes offer inputs together and exposes failed inventory or evolution reads", async () => {
+it("refreshes only the selected service inputs and exposes failed reads", async () => {
   let failed: string | undefined;
   const { wrapper, calls } = harness(async (path) => {
     if (path === failed) throw new Error("offline");
@@ -175,27 +175,30 @@ it("refreshes offer inputs together and exposes failed inventory or evolution re
       testApi.item.getUserItems.useQuery();
       testApi.item.getUserItemsWithVariants.useQuery();
       testApi.item.getFortifyEligibility.useQuery();
+      testApi.occupation.getCraftableItems.useQuery();
       return useCraftingServiceCache();
     },
     { wrapper },
   );
-  await waitFor(() => expect(calls).toHaveLength(4));
-  for (const failure of [
-    undefined,
-    "item.getUserItems",
-    "item.getFortifyEligibility",
-  ]) {
+  await waitFor(() => expect(calls).toHaveLength(5));
+  for (const [service, failure] of [
+    ["REPAIR", undefined],
+    ["FORTIFY", "item.getUserItems"],
+    ["FORTIFY", "item.getFortifyEligibility"],
+    ["CRAFT", "occupation.getCraftableItems"],
+  ] as const) {
     failed = failure;
     calls.length = 0;
     await act(async () => {
-      const refresh = hook.result.current.refreshServiceOffer("crafter", true);
+      const refresh = hook.result.current.refreshServiceOffer("crafter", service);
       if (failure) await expect(refresh).rejects.toThrow("offline");
       else await refresh;
     });
     expect(calls.sort()).toEqual([
-      "item.getFortifyEligibility",
+      ...(service === "FORTIFY" ? ["item.getFortifyEligibility"] : []),
       "item.getUserItems",
       "item.getUserItemsWithVariants",
+      ...(service === "CRAFT" ? ["occupation.getCraftableItems"] : []),
       "occupation.getServicePrices",
     ]);
   }

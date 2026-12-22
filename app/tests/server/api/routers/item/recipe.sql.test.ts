@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, expect, it, vi } from "bun:test";
 import { eq, sql } from "drizzle-orm";
+import { MAX_EXTRA_JUTSU_SLOTS, PET_MAX_COLLECTION_SLOTS } from "@/drizzle/constants";
 import {
   actionLog,
   craftingRequirement,
@@ -11,7 +12,11 @@ import {
 } from "@/drizzle/schema";
 import { itemRouter } from "@/server/api/routers/item";
 import { occupationRouter } from "@/server/api/routers/occupation";
-import { UnlockRecipeTag } from "@/validators/combat";
+import {
+  IncreaseJutsuSlots,
+  IncreasePetSlots,
+  UnlockRecipeTag,
+} from "@/validators/combat";
 import {
   insertItems,
   insertUserItems,
@@ -94,7 +99,13 @@ describeWithDatabase("crafting recipe ownership", () => {
     const db = await getTestDatabase();
     const jobs = callerForDatabase(occupationRouter, "hero", db);
     expect((await jobs.getRecipeBook()).map((row) => row.id)).toEqual(["free"]);
-    expect(await jobs.getCraftableItems()).toHaveLength(3);
+    const catalog = await jobs.getCraftableItems();
+    expect(catalog).toHaveLength(3);
+    expect(catalog[0]?.craftingRequirements[0]?.requirementItem).toEqual({
+      name: "Recipes",
+      image: "/item.png",
+      rarity: "COMMON",
+    });
     expect(await jobs.craftItem({ itemId: "bow", quantity: 1 })).toMatchObject({
       success: false,
       message: "Learn this recipe before crafting the item",
@@ -160,13 +171,9 @@ describeWithDatabase("crafting recipe ownership", () => {
     expect((await jobs.getRecipeBook()).map((row) => row.id)).toEqual(["free"]);
     expect(await jobs.getCraftableItems()).toHaveLength(3);
   });
-  it("replays a receipt missed by the first read when the last scroll is gone", async () => {
+  // The parallel receipt read sees the pre-commit state, other reads see the grants.
+  const replayAfterMissedReceipt = async (requestId: string) => {
     const db = await getTestDatabase();
-    await db.update(userItem).set({ quantity: 1 }).where(eq(userItem.id, "stack"));
-    const requestId = "last-scroll";
-    expect((await consume(requestId)).success).toBe(true);
-    expect(await db.query.userItem.findFirst()).toBeUndefined();
-    // The parallel receipt read sees the pre-commit state, inventory sees the debit.
     let firstRead = true;
     const overlapping = overrideQuery(db, "actionLog", {
       findFirst: (read, ...args) => {
@@ -175,10 +182,47 @@ describeWithDatabase("crafting recipe ownership", () => {
         return undefined;
       },
     });
-    const result = await callerForDatabase(itemRouter, "hero", overlapping).consume({
+    return callerForDatabase(itemRouter, "hero", overlapping).consume({
       userItemId: "stack",
       requestId,
     });
+  };
+  it.each([
+    {
+      grant: IncreaseJutsuSlots.parse({}),
+      slots: { extraJutsuSlots: MAX_EXTRA_JUTSU_SLOTS - 1 },
+    },
+    {
+      grant: IncreasePetSlots.parse({}),
+      slots: { petSlots: PET_MAX_COLLECTION_SLOTS - 1 },
+    },
+  ])(
+    "replays a recipe receipt when $grant.type fills the last slot",
+    async ({ grant, slots }) => {
+      const db = await getTestDatabase();
+      await db.update(userData).set(slots).where(eq(userData.userId, "hero"));
+      await db
+        .update(item)
+        .set({
+          effects: [UnlockRecipeTag.parse({ itemIds: ["bow"] }), grant],
+        })
+        .where(eq(item.id, "scroll"));
+      const requestId = "last-slot-recipe";
+      expect((await consume(requestId)).success).toBe(true);
+      expect(await replayAfterMissedReceipt(requestId)).toEqual(
+        await consume(requestId),
+      );
+      expect((await consume("another-slot")).message).toContain("maximum");
+      expect(await db.query.userItem.findFirst()).toMatchObject({ quantity: 4 });
+    },
+  );
+  it("replays a receipt missed by the first read when the last scroll is gone", async () => {
+    const db = await getTestDatabase();
+    await db.update(userItem).set({ quantity: 1 }).where(eq(userItem.id, "stack"));
+    const requestId = "last-scroll";
+    expect((await consume(requestId)).success).toBe(true);
+    expect(await db.query.userItem.findFirst()).toBeUndefined();
+    const result = await replayAfterMissedReceipt(requestId);
     expect(result).toEqual(await consume(requestId));
     expect((await consume("missing-stack")).message).toBe("User item not found");
   });

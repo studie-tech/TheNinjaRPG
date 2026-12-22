@@ -32,7 +32,7 @@ export const listItemForGetCraftableItems = (client: DrizzleClient, userId?: str
     with: {
       craftingRequirements: {
         with: {
-          requirementItem: true,
+          requirementItem: { columns: { name: true, image: true, rarity: true } },
         },
       },
     },

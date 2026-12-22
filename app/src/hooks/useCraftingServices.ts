@@ -11,6 +11,7 @@ import {
   getServiceSubmittedInventory,
   getSubmittedServiceRequests,
 } from "@/deltas/craftingServices";
+import type { CRAFTING_SERVICES } from "@/drizzle/constants";
 import {
   getServiceReconciliation,
   type ServiceReconciliationAttempt,
@@ -197,17 +198,20 @@ export const useCraftingServiceCache = () => {
     if (work) reconciliation.inFlight.set(work.signature, pending);
     await pending;
   };
-  /** Refresh the quote's owned inputs before allowing a rejected request to retry. */
-  const refreshServiceOffer = async (crafterId: string, fortify: boolean) => {
+  /** Refresh the quote and the selected service's inputs before retrying. */
+  const refreshServiceOffer = async (
+    crafterId: string,
+    service: (typeof CRAFTING_SERVICES)[number],
+  ) => {
+    const options = { throwOnError: true };
     await Promise.all([
-      utils.occupation.getServicePrices.invalidate({ crafterId }, undefined, {
-        throwOnError: true,
-      }),
-      invalidateInventory({ throwOnError: true }),
-      fortify
-        ? utils.item.getFortifyEligibility.invalidate(undefined, undefined, {
-            throwOnError: true,
-          })
+      utils.occupation.getServicePrices.invalidate({ crafterId }, undefined, options),
+      invalidateInventory(options),
+      service === "CRAFT"
+        ? utils.occupation.getCraftableItems.invalidate(undefined, undefined, options)
+        : undefined,
+      service === "FORTIFY"
+        ? utils.item.getFortifyEligibility.invalidate(undefined, undefined, options)
         : undefined,
     ]);
   };
