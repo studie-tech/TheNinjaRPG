@@ -6153,6 +6153,8 @@ it("draws for a finishing cut and stows for a free-hand block against a low guar
 });
 
 const lowBladeTargets = {
+  "the-silence": "https://ui0arpl8sm.ufs.sh/f/che_pl5-gAh1TVUwE3g7w.webp",
+  sayo: "https://ui0arpl8sm.ufs.sh/f/OLKd4WHp6L6sfKryD87dU.webp",
   moonprowler:
     "https://ui0arpl8sm.ufs.sh/f/ai-sprite-20261018-m5TczoVfGqq-Cd4w3S1_H-main-15e856d42bea.webp",
   "warped-taka":
@@ -6299,6 +6301,9 @@ it.each([
   ["male", "paired-daggers", "warped-taka", 70],
   ["male", "saber", "rust-ferret", 77],
   ["male", "trident", "rust-ferret", 78],
+  ["female", "hachiwara", "the-silence", 71],
+  ["male", "hachiwara", "the-silence", 73],
+  ["male", "hachiwara", "sayo", 70],
   ["male", "sickle", "dune-camel", 70],
   ["female", "sickle", "dune-camel", 69],
   ["male", "sickle", "mutated-spider", 78],
@@ -6328,6 +6333,8 @@ it.each([
     expect(cut).toMatchObject({ downward: true, frame: tick });
     if (profile === "moonprowler" || profile === "warped-taka")
       expect(cut).toMatchObject({ lowGrip: "reverse-offhand" });
+    if (profile === "the-silence" || profile === "sayo")
+      expect(cut).toMatchObject({ lowGrip: true, lean: 0.1 });
     if (weapon === "sickle" && profile === "spintret")
       expect(cut).toMatchObject({ lowGrip: true });
     const replay = replayFighterActions([opening, frame(striker, target)]);
