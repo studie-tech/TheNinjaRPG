@@ -7248,7 +7248,8 @@
       "female": {"frame": 78, "mm": [1973, 1965, 1973, 2008], "lateralMm": -540, "downward": true}
     },
     "spear": {
-      "female": {"frame": 79, "mm": [2079, 2092, 2079, 2063], "downward": true, "turn": -18, "lateralMm": -180, "counter": {"mm": [1153], "lateralMm": 20}}
+      "female": {"frame": 79, "mm": [2079, 2092, 2079, 2063], "downward": true, "turn": -18, "lateralMm": -180, "counter": {"mm": [1153], "lateralMm": 20}},
+      "male": {"frame": 79, "mm": [2311, 2311, 2313, 2313, 2314, 2314, 2314, 2314, 2314, 2314, 2315, 2315, 2315, 2315, 2312, 2312, 2312, 2312, 2320, 2320, 2336, 2336, 2378, 2350, 2385, 2428, 2417, 2417, 2414, 2414, 2415, 2415, 2342, 2342, 2329, 2329], "downward": true, "turn": -6, "lateralMm": 182, "counter": {"mm": [1175, 1171, 1169, 1174]}, "tip": {"reach": 1.635, "height": 0.408}}
     },
     "whip": {
       "female": {"frame": 64, "mm": [1521, 1513, 1513, 1521, 1548, 1548], "downward": true, "lashDip": 1.73, "lateralMm": -490, "counter": {"mm": [1554], "turn": 8, "lateralMm": 260}},
