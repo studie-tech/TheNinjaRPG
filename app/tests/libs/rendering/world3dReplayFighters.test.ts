@@ -6718,7 +6718,7 @@ it("takes the measured bow return around a mirror while keeping the other guard 
     turn: 20,
     lateralMm: 160,
   });
-  expect(check([...look.layers, mirror])).toBeUndefined();
+  expect(check([...look.layers, mirror])).toEqual({ mm: [1363], turn: 30 });
 });
 
 it.each(["punch", "slash"] as const)(
