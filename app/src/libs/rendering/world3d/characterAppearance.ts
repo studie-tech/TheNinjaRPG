@@ -564,11 +564,11 @@ export const characterModelAppearancePlan = (
     layer.profile === "paired-katana" ||
     layer.profile === "wayfinder-compass-spike-kit" ||
     layer.profile === "oathkeeper-lantern-kit";
-  const priority = (layer: SpriteLayer) =>
+  const priority = (layer: SpriteLayer, isTwoHanded = twoHanded(layer)) =>
     layer.slot === "THROWN" && animation === "throw"
       ? -1
       : (["HAND_1", "HAND_2"].includes(layer.slot ?? "") ? 0 : 2) +
-        (twoHanded(layer) ? 0 : 1);
+        (isTwoHanded ? 0 : 1);
   for (const layer of held.sort((a, b) => priority(a) - priority(b))) {
     const hands = twoHanded(layer)
       ? ["left", "right"]
@@ -587,19 +587,16 @@ export const characterModelAppearancePlan = (
     );
   });
   const masks = spriteBodyPartMasks(catalog, covering);
-  const closedGloves =
-    fitted && covering.some(({ profile }) => profile === "gloves-9c4435c2dd");
-  const leather = fitted && covering.some(({ profile }) => profile === "leather");
-  const starterJacket =
-    leather && appearance.layers.some(({ slot }) => slot === "shirt");
+  const profiles = new Set(covering.map((layer) => layer.profile));
+  const has = (id: string) => profiles.has(id);
+  // Only the player recipe retains a starter shirt, even when armour hides it.
+  const playerCut = appearance.layers.some(({ slot }) => slot === "shirt");
+  const closedGloves = fitted && has("gloves-9c4435c2dd");
+  const leather = fitted && has("leather");
+  const starterJacket = leather && playerCut;
   const shortSkirt =
     starterJacket &&
-    covering.some(({ profile }) =>
-      ["armarmour", "gloves", "bracelet", "boots", "tabi", "footarmour"].includes(
-        profile,
-      ),
-    );
-  const has = (id: string) => covering.some(({ profile }) => profile === id);
+    ["armarmour", "gloves", "bracelet", "boots", "tabi", "footarmour"].some(has);
   const layeredSleeve = has("plate") || has("rugged-flak-jacket");
   const stackedCuff =
     fitted && has("bracelet")
@@ -612,17 +609,15 @@ export const characterModelAppearancePlan = (
             ? ("glove" as const)
             : undefined
       : undefined;
-  const jacketCloak =
-    starterJacket && covering.some(({ profile }) => profile === "hooded-cloak");
-  const jacketPlate =
-    starterJacket && covering.some(({ profile }) => profile === "plate");
+  const cloak = has("hooded-cloak");
+  const jacketCloak = starterJacket && cloak;
+  const jacketPlate = starterJacket && has("plate");
   const pendant = jacketPlate
     ? ("overPlate" as const)
-    : starterJacket && covering.some(({ profile }) => profile === "beads")
+    : starterJacket && has("beads")
       ? ("overBeads" as const)
       : ("necklace" as const);
-  const wrappedCollar =
-    starterJacket && covering.some(({ profile }) => profile === "scarf");
+  const wrappedCollar = starterJacket && has("scarf");
   const pair = fitted ? starterPairFit(appearance) : undefined;
   const closeSleeves =
     pair === "raisedHood" || pair === "closeSleeves" || pair === "longJacket";
@@ -635,8 +630,7 @@ export const characterModelAppearancePlan = (
       : pair === "openCollar"
         ? 0.025
         : 0;
-  const jacketSash =
-    starterJacket && covering.some(({ profile }) => profile === "sash");
+  const jacketSash = starterJacket && has("sash");
   const tailSkirt = fitted && has(foxTailSkirt) && has("belt") && has("boots");
   const tailCut: CharacterModelPiece["gatherWaist"] =
     pair === "tailBoots"
@@ -656,7 +650,7 @@ export const characterModelAppearancePlan = (
       ({ profile, slot }) =>
         profile === "boots" && (slot === "FEET" || slot === "wardrobe-footwear"),
     );
-  const pants = fitted && covering.some(({ profile }) => profile === "pants");
+  const pants = fitted && has("pants");
   // A one-piece costume supplies its own hands and limbs. Separates still use
   // the exposed anatomy between their individual region boundaries.
   const fullCostume = covering.some(({ profile }) => {
@@ -702,10 +696,9 @@ export const characterModelAppearancePlan = (
     fitted &&
     covering.some(({ slot }) => slot === "bandana") &&
     fitsWardrobeBandana(covering);
-  // Complete costumes carry their own hair contours. Only the player recipe retains a starter shirt layer.
   const headband =
     fitted &&
-    appearance.layers.some(({ slot }) => slot === "shirt") &&
+    playerCut &&
     covering.some(({ profile, slot }) => profile === "headband" && slot === "HEAD");
   // The shorter rear edge follows the compressed hair. Leave room for raised ties.
   const closeWrap =
@@ -714,7 +707,7 @@ export const characterModelAppearancePlan = (
     wrapHairFit(hairstyle.profile) === "tuckedWrap" &&
     hairstyle.profile !== "hair-topknot" &&
     hairstyle.profile !== "hairstyle-fc1d81d2e1";
-  const crowned = shapeHair && covering.some(({ profile }) => profile === "crown");
+  const crowned = shapeHair && has("crown");
   const raisedNape =
     visibleHoodFold && hairLayer
       ? raisedHoodFit(hairLayer.profile, visibleHoodFold, !!crowned)
@@ -737,7 +730,6 @@ export const characterModelAppearancePlan = (
           ? ("ponytail" as const)
           : ("band" as const)
       : undefined;
-  const cloak = covering.some(({ profile }) => profile === "hooded-cloak");
   // A wide swing would pull the blade through the outer fold of the cloak.
   const drapedBack = cloak || has("plain-travel-cloak") || has("ragged-serpent-cloak");
   const hatLayers =
@@ -753,25 +745,16 @@ export const characterModelAppearancePlan = (
       ? ("mantle" as const)
       : undefined;
   // A cloak or outer layer supports the braids higher than the base shirt.
-  const outerLayer = covering.some(({ profile }) =>
-    ["plate", "kitsune-armor", "rugged-flak-jacket", "robe", "scarf"].includes(profile),
-  );
+  const outerLayer =
+    layeredSleeve || has("kitsune-armor") || has("robe") || has("scarf");
   const freeHem =
     fitted &&
     (has("plate") || has("sleeved-segmented-cuirass")) &&
     !has("skirt") &&
     !has("bound-shin-guards");
-  const settleCloak =
-    fitted &&
-    cloak &&
-    appearance.layers.some(({ slot }) => slot === "shirt") &&
-    !covering.some(
-      ({ profile }) =>
-        isFittedFoxTail(profile) || profile === "robe" || profile === "skirt",
-    );
-  // The fitted player cut follows the chest. Complete costumes keep the
-  // ponytail on its own joint under the head.
-  const playerCut = appearance.layers.some(({ slot }) => slot === "shirt");
+  const skirt = has("skirt");
+  const tail = fitted && covering.some(({ profile }) => isFittedFoxTail(profile));
+  const settleCloak = fitted && cloak && playerCut && !tail && !has("robe") && !skirt;
   const tiedHair =
     hairLayer?.profile === "hairstyle-17b4801af2" ||
     hairLayer?.profile === "hairstyle-fc1d81d2e1";
@@ -802,19 +785,13 @@ export const characterModelAppearancePlan = (
     return fittedCloakDrop(profile);
   };
   const hoodFrames = fitted && has("hood-horned") && has("glasses");
-  const maskedHood =
-    fitted &&
-    covering.some(({ profile }) => profile === "mask") &&
-    wearsRaisedHood(covering);
-  const robe = fitted && covering.some(({ profile }) => profile === "robe");
+  const maskedHood = fitted && has("mask") && wearsRaisedHood(covering);
+  const robe = fitted && has("robe");
   const robeSash = pants && robe;
-  const belted = pants && covering.some(({ profile }) => profile === "belt");
-  const skirt = covering.some(({ profile }) => profile === "skirt");
-  const tail = fitted && covering.some(({ profile }) => isFittedFoxTail(profile));
-  const sash = fitted && covering.some(({ profile }) => profile === "sash");
-  const plate = fitted && covering.some(({ profile }) => profile === "plate");
-  const flak =
-    fitted && covering.some(({ profile }) => profile === "rugged-flak-jacket");
+  const belted = pants && has("belt");
+  const sash = fitted && has("sash");
+  const plate = fitted && has("plate");
+  const flak = fitted && has("rugged-flak-jacket");
   const waistAccessory = fitted ? waistAccessoryFor(covering) : undefined;
   // Keep the gem on the back of the hand even while the weapon is stowed.
   const mountGem =
@@ -832,8 +809,7 @@ export const characterModelAppearancePlan = (
   // chest piece leaves the waistband exposed when worn with a belt.
   const stackedSkirt =
     skirt &&
-    (((tail || sash) && (plate || robe)) ||
-      (sash && (flak || covering.some(({ profile }) => profile === "kitsune-armor"))));
+    (((tail || sash) && (plate || robe)) || (sash && (flak || has("kitsune-armor"))));
   const lowerSkirt =
     stackedSkirt ||
     (skirt && (jacketSash || (belted && (leather || plate || robe || flak))));
@@ -844,8 +820,7 @@ export const characterModelAppearancePlan = (
           lowerSkirt ? covering.filter(({ profile }) => profile !== "skirt") : covering,
         )
       : undefined;
-  const shortBoots =
-    tailSkirt || (boots && covering.some(({ profile }) => profile === "legarmour"));
+  const shortBoots = tailSkirt || (boots && has("legarmour"));
   const waistLayer = waist?.layer;
   const cut =
     tailSkirt || (belted && leather && skirt) ? ("jacket" as const) : waist?.cut;
@@ -855,10 +830,7 @@ export const characterModelAppearancePlan = (
       ? ("jacket" as const)
       : (cut ??
         (belted && !leather
-          ? appearance.body === "female" &&
-            covering.some(
-              ({ profile }) => profile === "armarmour" || profile === "bracelet",
-            )
+          ? appearance.body === "female" && (has("armarmour") || has("bracelet"))
             ? ("female-cuffs" as const)
             : appearance.body
           : undefined));
@@ -922,17 +894,13 @@ export const characterModelAppearancePlan = (
       : standardHairDrop;
   const highJacket =
     (hairLayer?.profile === "hair-flowing" ||
-      (hairLayer?.profile === "hair-long" &&
-        covering.some(({ profile }) => profile === "plate"))) &&
-    covering.some(({ profile }) => profile === "rugged-flak-jacket");
+      (hairLayer?.profile === "hair-long" && has("plate"))) &&
+    has("rugged-flak-jacket");
   const collarTuck =
     !!shapeHair &&
     needsCollarTuck(hairLayer.profile) &&
-    (highJacket ||
-      covering.some(
-        ({ profile }) => profile === "hooded-cloak" || profile === "scarf",
-      ));
-  const hasScarf = fitted && covering.some(({ profile }) => profile === "scarf");
+    (highJacket || cloak || has("scarf"));
+  const hasScarf = fitted && has("scarf");
   const cloakFold =
     hoodFold === "low" && hasScarf
       ? ("scarf" as const)
@@ -951,7 +919,7 @@ export const characterModelAppearancePlan = (
       ? ("singleBraid" as const)
       : shapeHair && highJacket && hairLayer.profile === "hair-flowing"
         ? ("jacket" as const)
-        : shapeHair && covering.some(({ profile }) => profile === "hooded-cloak")
+        : shapeHair && cloak
           ? hairLayer.profile === "hairstyle-f445bebee2"
             ? ("shaggy" as const)
             : hairLayer.profile === "hairstyle-500b97d6dc"
@@ -959,20 +927,14 @@ export const characterModelAppearancePlan = (
               : undefined
           : undefined;
   const raisedBob =
-    hairLayer?.profile === "hair-bob" &&
-    covering.some(({ profile }) => profile === "plate" || profile === "kitsune-armor");
+    hairLayer?.profile === "hair-bob" && (has("plate") || has("kitsune-armor"));
   const templeFit = shapeHair
-    ? (hairLayer.profile === "hair-flowing" &&
-        covering.some(({ profile }) => profile === "mask")) ||
-      (hairLayer.profile === "hairstyle-0f0698794a" &&
-        covering.some(({ profile }) => profile === "glasses"))
+    ? (hairLayer.profile === "hair-flowing" && has("mask")) ||
+      (hairLayer.profile === "hairstyle-0f0698794a" && has("glasses"))
       ? ("wrap" as const)
-      : covering.some(({ profile }) => profile === "glasses")
+      : has("glasses")
         ? ("glasses" as const)
-        : raisedBob ||
-            highCollar ||
-            collarTuck ||
-            covering.some(({ profile }) => profile === "mask" || profile === "piercing")
+        : raisedBob || highCollar || collarTuck || has("mask") || has("piercing")
           ? ("ear" as const)
           : undefined
     : undefined;
@@ -1013,7 +975,9 @@ export const characterModelAppearancePlan = (
               (fitted && bone === fittedHandBones.get(desiredBone)),
           ),
         );
-      const physical = twoHanded(layer)
+      const isHeld = held.includes(layer);
+      const isTwoHanded = twoHanded(layer);
+      const physical = isTwoHanded
         ? variants.main
         : carriesIn(variants.main)
           ? variants.main
@@ -1065,11 +1029,7 @@ export const characterModelAppearancePlan = (
         sleeveFit:
           leather &&
           layer.profile === "leather" &&
-          (jacketPlate ||
-            closeSleeves ||
-            tuckedJacket ||
-            leatherCuff ||
-            covering.some(({ profile }) => profile === "gloves"))
+          (jacketPlate || closeSleeves || tuckedJacket || leatherCuff || has("gloves"))
             ? tightHood
               ? ("rolled" as const)
               : appearance.body
@@ -1221,9 +1181,7 @@ export const characterModelAppearancePlan = (
           (tightHood
             ? ("folded" as const)
             : pair === "raisedHood" ||
-              (covering.some(
-                ({ profile }) => profile === "necklace" || profile === "beads",
-              ) &&
+              ((has("necklace") || has("beads")) &&
                 (covering.some(({ profile }) => hasJewelryCollar(profile)) ||
                   (robe && has("beads"))))),
         hiddenBeads:
@@ -1263,8 +1221,7 @@ export const characterModelAppearancePlan = (
                   ? jacketDrop
                   : maskedHood && layer.profile === "rugged-flak-jacket"
                     ? 0.012
-                    : layer.profile === "leather" &&
-                        covering.some(({ profile }) => profile === "mask")
+                    : layer.profile === "leather" && has("mask")
                       ? 0.018
                       : appearance.body === "male" &&
                           head?.profile === "head-elderly" &&
@@ -1295,41 +1252,34 @@ export const characterModelAppearancePlan = (
             has("armarmour") ||
             has("wrapped-forearm-plates") ||
             animation === "block") &&
-          held.includes(layer) &&
+          isHeld &&
           isHeldShield(layer)
             ? layer.mirror
               ? (1 as const)
               : (-1 as const)
             : undefined,
-        canisterGrip:
-          fitted && held.includes(layer) && layer.profile === "inspection-canister",
-        bowGrip:
-          leather &&
-          layer.slot === "HAND" &&
-          layer.profile === "bow" &&
-          held.includes(layer),
+        canisterGrip: fitted && isHeld && layer.profile === "inspection-canister",
+        bowGrip: leather && layer.slot === "HAND" && layer.profile === "bow" && isHeld,
         crossbowGrip:
           fitted &&
           layer.slot === "HAND" &&
           layer.profile === "crossbow" &&
-          held.includes(layer) &&
-          !twoHanded(layer),
-        broadswordGrip:
-          fitted && held.includes(layer) && layer.profile === "serpent-broadsword",
+          isHeld &&
+          !isTwoHanded,
+        broadswordGrip: fitted && isHeld && layer.profile === "serpent-broadsword",
         backPolearm: fitted && layer.profile === "back-polearm",
-        axeGrip: plate && held.includes(layer) && layer.profile === "axe",
+        axeGrip: plate && isHeld && layer.profile === "axe",
         // Fitted clips animate the fingers for every piece of a held layer.
         // Only the first piece selects the motion for the entire layer.
-        canonicalHands:
-          fitted && held.includes(layer) && usesCanonicalHands(layer.profile),
-        useRigFingers: fitted && held.includes(layer),
-        ...(variant === chosen[0] && held.includes(layer)
+        canonicalHands: fitted && isHeld && usesCanonicalHands(layer.profile),
+        useRigFingers: fitted && isHeld,
+        ...(variant === chosen[0] && isHeld
           ? {
               equipmentMotion:
                 chosen === variants.main
                   ? variants.motionSets?.main
                   : variants.motionSets?.offhand,
-              isTwoHanded: twoHanded(layer),
+              isTwoHanded,
               releaseLeft:
                 fitted &&
                 ((layer.mirror &&
@@ -1337,15 +1287,15 @@ export const characterModelAppearancePlan = (
                   layer.profile === "paired-daggers" ||
                   layer.profile === "paired-katana"),
               leftCarry:
-                fitted && twoHanded(layer) && independentPair(layer)
+                fitted && isTwoHanded && independentPair(layer)
                   ? ("paired" as const)
-                  : layer.mirror && !twoHanded(layer)
+                  : layer.mirror && !isTwoHanded
                     ? leftCarryFor(layer, drapedBack, fitted)
                     : undefined,
               rightCarry:
-                fitted && twoHanded(layer) && independentPair(layer)
+                fitted && isTwoHanded && independentPair(layer)
                   ? ("paired" as const)
-                  : fitted && !layer.mirror && !twoHanded(layer)
+                  : fitted && !layer.mirror && !isTwoHanded
                     ? rightCarryFor(layer, drapedBack)
                     : undefined,
               raisedGrip: fitted ? raisedGripFor(layer) : undefined,
@@ -1363,11 +1313,11 @@ export const characterModelAppearancePlan = (
                 ? undefined
                 : layer.profile === "shuriken" && animation === "throw"
                   ? ("throw" as const)
-                  : !twoHanded(layer) || independentPair(layer)
+                  : !isTwoHanded || independentPair(layer)
                     ? weaponClearance
                     : undefined,
               motionPriority:
-                priority(layer) * 3 +
+                priority(layer, isTwoHanded) * 3 +
                 (layer.slot === "HAND_1" ? 0 : layer.slot === "HAND_2" ? 1 : 2),
             }
           : {}),
