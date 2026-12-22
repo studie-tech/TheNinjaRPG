@@ -954,9 +954,13 @@ export const clanRouter = createTRPCRouter({
       if (!hasRequiredRank(member.rank, CLAN_RANK_REQUIREMENT))
         return errorResponse("Leader rank too low");
       // Derived
-      const currentAssassins = CLAN_ASSASSIN_SLOTS.map((k) => fetchedClan[k]).filter(
-        Boolean,
-      ).length;
+      // Slots held by players who are no longer members count as free
+      const memberIds = new Set(fetchedClan.members.map((m) => m.userId));
+      const isSlotTaken = (k: (typeof CLAN_ASSASSIN_SLOTS)[number]) => {
+        const holder = fetchedClan[k];
+        return !!holder && memberIds.has(holder);
+      };
+      const currentAssassins = CLAN_ASSASSIN_SLOTS.filter(isSlotTaken).length;
       // Userdata to update
       let updateData = null;
       // If member is a co-leader and the user is either a leader or has canEdit, promote them to leader
@@ -979,9 +983,7 @@ export const clanRouter = createTRPCRouter({
               `Maximum ${ASSASSIN_MAX_PER_FACTION} assassins allowed`,
             );
           }
-          const slotKey = CLAN_ASSASSIN_SLOTS.find(
-            (k) => fetchedClan[k] === null || fetchedClan[k] === undefined,
-          );
+          const slotKey = CLAN_ASSASSIN_SLOTS.find((k) => !isSlotTaken(k));
           if (!slotKey) {
             return errorResponse(`No more assassin slots available in ${groupLabel}`);
           }
@@ -2048,6 +2050,13 @@ export const removeFromClan = async (
       ? null
       : clanData.coLeader3,
     elderNomineeId: clanData.elderNomineeId === userId ? null : clanData.elderNomineeId,
+    // Free faction assassin slots held by the leaver (or the promoted successor)
+    ...(Object.fromEntries(
+      CLAN_ASSASSIN_SLOTS.filter((k) => {
+        const holder = clanData[k];
+        return !!holder && coLeadersToRemove.includes(holder);
+      }).map((k) => [k, null]),
+    ) as Partial<Record<(typeof CLAN_ASSASSIN_SLOTS)[number], null>>),
   };
   // Recovery commits with membership before dependent cleanup can touch clan leadership.
   if (readiness?.where) {

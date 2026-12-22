@@ -444,14 +444,77 @@ describeWithDatabase("clan village membership progression", () => {
         coLeader2: "other-coleader",
         coLeader3: null,
         elderNomineeId: null,
+        assassin1: null,
       },
     });
     expect(await db.query.clan.findFirst({ where: eq(clan.id, clanId) })).toMatchObject(
-      { ...result.userPatch?.clan, assassin1: "leader", bank: HIDEOUT_COST },
+      { ...result.userPatch?.clan, bank: HIDEOUT_COST },
     );
     expect(
       await db.query.userData.findFirst({ where: eq(userData.userId, "leader") }),
     ).toMatchObject({ clanId: null });
+  });
+
+  it.each(["leaveClan", "kickMember"] as const)(
+    "%s frees the departing member's assassin slot",
+    async (method) => {
+      const db = await getTestDatabase();
+      await db
+        .update(clan)
+        .set({ assassin1: "other-assassin", assassin3: userId })
+        .where(eq(clan.id, clanId));
+      const caller = callerForDatabase(clanRouter, userId, db);
+      const result =
+        method === "kickMember"
+          ? await caller.kickMember({ clanId, memberId: userId })
+          : await caller.leaveClan({ clanId });
+      expect(result.success, result.message).toBe(true);
+      expect(
+        await db.query.clan.findFirst({ where: eq(clan.id, clanId) }),
+      ).toMatchObject({
+        leaderId: "leader",
+        assassin1: "other-assassin",
+        assassin3: null,
+      });
+    },
+  );
+
+  it("promotes into an assassin slot held by a former member", async () => {
+    const db = await getTestDatabase();
+    await db
+      .update(clan)
+      .set({
+        leaderId: userId,
+        assassin1: "leader",
+        assassin2: "gone-1",
+        assassin3: "gone-2",
+        assassin4: "gone-3",
+        assassin5: "gone-4",
+        assassin6: "gone-5",
+        assassin7: "gone-6",
+        assassin8: "gone-7",
+        assassin9: "gone-8",
+        assassin10: "gone-9",
+      })
+      .where(eq(clan.id, clanId));
+    await insertUsers([
+      {
+        userId: "new-assassin",
+        username: "NewAssassin",
+        rank: "JONIN",
+        villageId: strongholdId,
+        clanId,
+        isOutlaw: true,
+      },
+    ]);
+    const result = await callerForDatabase(clanRouter, userId, db).promoteMember({
+      clanId,
+      memberId: "new-assassin",
+    });
+    expect(result.success, result.message).toBe(true);
+    expect(await db.query.clan.findFirst({ where: eq(clan.id, clanId) })).toMatchObject(
+      { assassin1: "leader", assassin2: "new-assassin", assassin3: "gone-2" },
+    );
   });
 
   it("reconciles child quest effects after joining a stronghold without publishing a partial update", async () => {
