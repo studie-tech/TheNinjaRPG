@@ -2019,6 +2019,21 @@ it("keeps a second sword clear on a high strap but rejects loose neckwear", () =
 
 it.each([
   [
+    "warden-key",
+    "bow",
+    "https://ui0arpl8sm.ufs.sh/f/ai-sprite-20261019-v3-h51B5byN5pAWS3BOososr-main-335608aa1d58.webp",
+  ],
+  [
+    "solstice-wheel",
+    "bow",
+    "https://ui0arpl8sm.ufs.sh/f/ai-sprite-20261018-4Eo44biJr4J4FaJZk2iCC-main-b8baf9507f4a.webp",
+  ],
+  [
+    "moon-crescent",
+    "axe",
+    "https://ui0arpl8sm.ufs.sh/f/ai-sprite-20261018-A65jEDcPuAXRGryWd6_05-main-7d6a53e18c41.webp",
+  ],
+  [
     "silk-reaper",
     "sword",
     "https://ui0arpl8sm.ufs.sh/f/ai-sprite-20261018-Vg5Tqp6mBvOJsm5zPMpdv-main-6727156fd8c8.webp",
@@ -2072,26 +2087,56 @@ it.each([
   expect(encounterCut(look, high, true, false)).toEqual({
     approachPower: spare === "hachiwara" ? 6 : 12,
   });
+  const wide: SpriteAppearance = {
+    ...base,
+    body: "male",
+    layers: [...base.layers, { slot: "HEAD", profile: "wide-hat", color: "gray" }],
+  };
+  const low: SpriteAppearance = {
+    ...base,
+    body: "female",
+    layers: [...base.layers, { slot: "HEAD", profile: "hood-horned", color: "gray" }],
+  };
+  expect(bladeGuardMode(wide, blade, true, look)).toBe("counter");
+  expect(bladeGuardMode(low, blade, true, look)).toBe("counter");
+  const shoulder = encounterCut(look, wide, true, false);
+  const lower = encounterCut(look, low, true, false);
   if (blade === "great-katana" || blade === "tide-trident") {
-    const wide: SpriteAppearance = {
-      ...base,
-      body: "male",
-      layers: [...base.layers, { slot: "HEAD", profile: "wide-hat", color: "gray" }],
-    };
-    const low: SpriteAppearance = {
+    expect(shoulder?.distance).toBe(1.635);
+    expect(lower?.distance).toBe(1.57);
+  } else if (
+    blade === "dune-trident" ||
+    blade === "conductor-fork" ||
+    blade === "warden-key"
+  ) {
+    expect(shoulder?.distance).toBe(2.05);
+    expect(lower?.distance).toBe(
+      blade === "dune-trident" ? 1.96 : blade === "conductor-fork" ? 2.01 : 1.995,
+    );
+    const axe: SpriteAppearance = {
       ...base,
       body: "female",
-      layers: [...base.layers, { slot: "HEAD", profile: "hood-horned", color: "gray" }],
+      layers: [
+        ...base.layers,
+        { slot: "HAND_2", profile: "axe", mirror: true, color: "gray" },
+      ],
     };
-    expect(bladeGuardMode(wide, blade, true, look)).toBe("counter");
-    expect(encounterCut(look, wide, true, false)?.distance).toBe(1.635);
-    expect(bladeGuardMode(low, blade, true, look)).toBe("counter");
-    expect(encounterCut(look, low, true, false)?.distance).toBe(1.57);
+    expect(bladeGuardMode(axe, blade, true, look)).toBe("counter");
+    expect(encounterCut(look, axe, true, false)?.lean).toBe(
+      blade === "warden-key" ? undefined : 0.29,
+    );
+  } else {
+    expect(shoulder?.toeReach).toBe(0.46);
+    expect(lower?.toeReach).toBe(0.46);
+    expect(shoulder?.distance).toBe(blade === "silk-reaper" ? 1.665 : 1.82);
+    expect(lower?.recoveryPower).toBe(14);
   }
+  expect(encounterCut(look, low, true, true)?.lean).toBeUndefined();
+  expect(encounterCut(look, low, false, false)?.lean).toBeUndefined();
   if (spare === "hachiwara") {
-    const low = { ...high, body: "female" as const };
-    expect(bladeGuardMode(low, blade, true, look)).toBe("counter");
-    expect(encounterCut(look, low, true, false)).toEqual({ approachPower: 6 });
+    const lowSpare = { ...high, body: "female" as const };
+    expect(bladeGuardMode(lowSpare, blade, true, look)).toBe("counter");
+    expect(encounterCut(look, lowSpare, true, false)).toEqual({ approachPower: 6 });
   }
   const plan = liveFighterActions(attacker, [attacker, defender], [open, defender]);
   expect(plan?.bladeTargets?.get(defender.userId)).toBe("fitted");
@@ -2109,17 +2154,17 @@ it.each([
       { slot: "CHEST", profile: "hooded-cloak", color: "black" },
     ],
   };
-  expect(bladeGuardMode(hood, blade, true, look)).toBeUndefined();
+  expect(bladeGuardMode(hood, blade, true, look)).toBe(
+    blade === "silk-reaper" ? "counter" : undefined,
+  );
   const beard: SpriteAppearance = {
     ...high,
     layers: [...high.layers, { slot: "beard", profile: "beard-full", color: "gray" }],
   };
-  if (blade === "great-katana" || blade === "tide-trident") {
-    expect(bladeGuardMode(beard, blade, true, look)).toBe("counter");
-    expect(encounterCut(look, beard, true, false)?.lean).toBe(0.31);
-  } else {
-    expect(bladeGuardMode(beard, blade, true, look)).toBeUndefined();
-  }
+  expect(bladeGuardMode(beard, blade, true, look)).toBe("counter");
+  expect(encounterCut(look, beard, true, false)?.lean).toBe(
+    look.body === "male" ? 0.31 : blade === "silk-reaper" ? 0.295 : 0.365,
+  );
   const masked: SpriteAppearance = {
     ...beard,
     layers: [...beard.layers, { slot: "HEAD", profile: "mask", color: "black" }],
