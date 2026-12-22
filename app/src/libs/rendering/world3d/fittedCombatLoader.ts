@@ -1930,14 +1930,40 @@ export const encounterCut = (
     }
     return power ? { approachPower: power } : undefined;
   }
-  if (isNpcAttacker) {
+  if (isDuel && !isNpcAttacker && isHookCarrier(attacker)) {
+    // Let the hook pass the shield before the wrist closes on the tunic.
     if (
+      grip === "hachiwara" &&
+      guard.layers.some(({ profile }) => profile === "riveted-roundshield")
+    )
+      return { approachPower: 5 };
+    // Keep the tip outside the hanging beard as it turns upward.
+    if (guard.layers.some(({ profile }) => profile === "tide-beard")) {
+      if (grip === "whip") return { lateral: -0.09, recoveryPower: 4 };
+      if (grip === "hachiwara" && attacker.body === "male") return { recoveryPower: 9 };
+    }
+  }
+  if (isNpcAttacker) {
+    // Stay outside the high strap until the edge passes the bow or sword.
+    const highStrap =
+      isDuel &&
+      isHookCarrier(guard) &&
+      guard.layers.some(
+        ({ slot, profile }) =>
+          slot === "HAND_2" &&
+          (guard.body === "male" ? profile === "bow" : profile === "sword"),
+      );
+    const retreat =
       grip === "frost-crescent-cleaver" ||
       grip === "notched-field-blade" ||
       grip === "sickle"
-    )
-      return { recoveryPower: 4 };
-    if (grip === "axe") return { recoveryPower: 2.4 };
+        ? 4
+        : grip === "axe"
+          ? 2.4
+          : undefined;
+    if (highStrap)
+      return { approachPower: guard.body === "male" ? 8 : 5, recoveryPower: retreat };
+    if (retreat) return { recoveryPower: retreat };
     return;
   }
   const low = guard.body === "female";

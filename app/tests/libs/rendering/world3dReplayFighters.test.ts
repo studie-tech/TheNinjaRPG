@@ -5475,6 +5475,54 @@ it("keeps a second sheath on the shoulder only for the measured hook outfit", ()
   ).toBeUndefined();
 });
 
+it("keeps the counter outside the strapped bow when the hook opens drawn", () => {
+  const { guard, wield } = bladeDuel();
+  const carrier: SpriteAppearance = {
+    version: 1,
+    body: "male",
+    layers: [
+      { slot: "body", profile: "body", color: "light" },
+      { slot: "shirt", profile: "shirt", color: "purple" },
+      { slot: "legs", profile: "pants", color: "blue" },
+      { slot: "feet", profile: "sandals", color: "black" },
+      { slot: "head", profile: "head-elderly", color: "light", eyes: "blue" },
+      { slot: "hair", profile: "hair-short", color: "brown" },
+      { slot: "CHEST", profile: "shirt", color: "black" },
+      { slot: "FEET", profile: "boots", color: "black" },
+      { slot: "HAND_1", profile: "hachiwara", color: "silver" },
+      { slot: "HAND_2", profile: "bow", color: "brown", mirror: true },
+      { slot: "HEAD", profile: "headband", color: "black" },
+      { slot: "ITEM_1", profile: "scarf", color: "black" },
+      { slot: "LEGS", profile: "pants", color: "gray" },
+      { slot: "THROWN", profile: "weapon-c8b41947d7", color: "gray" },
+      { slot: "WAIST", profile: "belt", color: "black" },
+    ],
+  };
+  const actor = {
+    ...wield("hachiwara"),
+    spriteAppearance: carrier,
+    spriteAction: undefined,
+  };
+  const avatar =
+    "https://uploadthing.b-cdn.net/f/ai-sprite-20261018-yWmaHQTYMsvqZpChkoqKz-main-f20427d3ec7c.webp";
+  const npc = {
+    ...guard,
+    avatar,
+    isAi: true,
+    spriteAppearance: {
+      ...resolveNpcOutfit({ avatar })!.appearance,
+      npcOutfit: true as const,
+    },
+  };
+  expect(liveFighterActions(actor, [actor, npc])?.bladeTargets?.get(npc.userId)).toBe(
+    "fitted",
+  );
+  expect(encounterCut(npc.spriteAppearance, carrier, true, true)?.approachPower).toBe(
+    8,
+  );
+  expect(liveFighterActions(actor, [actor, guard])?.bladeTargets).toBeUndefined();
+});
+
 it("checks each grip against the captured jab guard through a counter", () => {
   const { guard, wield } = bladeDuel();
   const check = (

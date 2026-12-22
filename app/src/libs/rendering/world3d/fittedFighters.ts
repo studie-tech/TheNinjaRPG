@@ -583,19 +583,16 @@ const canJoinBladeGroup = (user: ReturnedUserState) => {
 };
 
 // A second scabbard or high scarf leaves room for the returning hook
-// only against a single fitted guard with free hands.
+// only against a single guard using a registered uniform.
 const playerBlade = (
   appearance: SpriteAppearance,
   users: readonly ReturnedUserState[],
-) => {
+): PrimaryBlade | undefined => {
   const blade = primaryBlade(appearance, "battle");
   if (
     blade &&
     isHookCarrier(appearance) &&
-    !(
-      users.length === 2 &&
-      users.some((other) => other.isAi && canJoinBladeGroup(other))
-    )
+    !(users.length === 2 && users.some((other) => other.isAi && eligibleFighter(other)))
   )
     return;
   return blade;
