@@ -7220,6 +7220,19 @@ it.each(["male", "female"] as const)(
       body === "male" ? { turn: 12, lateralMm: -540 } : { turn: -6, lateralMm: 60 },
     );
     expect(check(wolf, mirrored)).toBeUndefined();
+    const hatchling = {
+      ...rockGolem(),
+      avatar:
+        "https://ui0arpl8sm.ufs.sh/f/ai-sprite-20261018-11NiR7_xqwK5N6yps12_k-main-e36d0c63a776.webp",
+    };
+    expect(check(hatchling, look.layers)?.lateralMm).toBe(
+      body === "male" ? -360 : -315,
+    );
+    expect(check(hatchling, mirrored)).toMatchObject({
+      turn: -42,
+      lateralMm: body === "male" ? -160 : -180,
+      approachPower: 4,
+    });
     if (body === "male") {
       const byakuho = {
         ...rockGolem(),
