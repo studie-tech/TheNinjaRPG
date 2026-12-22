@@ -12,7 +12,7 @@ import {
   Save,
   Sprout,
 } from "lucide-react";
-import { useEffect, useId, useRef, useState } from "react";
+import { useEffect, useId, useMemo, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import {
@@ -74,8 +74,8 @@ export const HomeScene = ({
   onFarm,
   isDecorating,
   onDecoratingChange,
-  layout = [],
-  furniture = [],
+  layout = EMPTY_LAYOUT,
+  furniture = EMPTY_FURNITURE,
   revision = 0,
   canDecorate = false,
   isSaving = false,
@@ -217,8 +217,11 @@ export const HomeScene = ({
   const [storageTargetId, setStorageTargetId] = useState<string | null>(null);
   const [placementError, setPlacementError] = useState<string | null>(null);
   const furnitureById = new Map(furniture.map((piece) => [piece.id, piece]));
-  const placements =
-    draft?.placements ?? recoverHomeLayout(layout, furniture, homeType);
+  const savedPlacements = useMemo(
+    () => recoverHomeLayout(layout, furniture, homeType),
+    [layout, furniture, homeType],
+  );
+  const placements = draft?.placements ?? savedPlacements;
   const nativeState = {
     camera,
     biome,
@@ -264,11 +267,11 @@ export const HomeScene = ({
 
   /** Restart the draft from the saved layout with the active room's first piece selected. */
   const resetDraft = () => {
-    const placements = recoverHomeLayout(layout, furniture, homeType);
-    setDraft({ homeType, revision, placements, styles });
+    setDraft({ homeType, revision, placements: savedPlacements, styles });
     setSelectedId(
-      placements.find((placement) => getHomePlacementRoom(placement) === activeRoom)
-        ?.id ?? null,
+      savedPlacements.find(
+        (placement) => getHomePlacementRoom(placement) === activeRoom,
+      )?.id ?? null,
     );
     setPlacementError(null);
   };
@@ -287,8 +290,7 @@ export const HomeScene = ({
   }, [
     isDecorating,
     draft,
-    layout,
-    furniture,
+    savedPlacements,
     homeType,
     revision,
     isRefreshingFurniture,
@@ -1382,6 +1384,9 @@ const FurnitureImage = ({
     </div>
   );
 };
+
+const EMPTY_LAYOUT: HomePlacement[] = [];
+const EMPTY_FURNITURE: HomeFurniture[] = [];
 
 /** Keyboard users retain precise movement without a second visible movement toolbar. */
 const FURNITURE_DIRECTIONS = [

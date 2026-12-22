@@ -196,6 +196,16 @@ describe("Home scene", () => {
     vi.clearAllMocks();
   });
 
+  it("reuses the recovered placements while zooming a furnished home", () => {
+    const canvas = vi.spyOn(NativeHome, "HomeCanvas").mockImplementation(() => <div />);
+    const view = render(<HomeScene {...props} />);
+    const state = () => canvas.mock.calls.at(-1)![0].state;
+    const before = state();
+    fireEvent.click(view.getByRole("button", { name: "Zoom in" }));
+    expect(state().camera.scale).toBeGreaterThan(before.camera.scale);
+    expect(state().placements).toBe(before.placements);
+  });
+
   it("keeps controls available while the scene loads", () => {
     vi.spyOn(NativeHome, "HomeCanvas").mockImplementation(() => (
       <div data-native-loading />

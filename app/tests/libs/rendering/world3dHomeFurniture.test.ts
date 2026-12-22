@@ -1,13 +1,29 @@
 import { afterEach, expect, it, vi } from "bun:test";
-import { BoxGeometry, Group, InstancedMesh, Mesh, MeshStandardMaterial } from "three";
+import {
+  BoxGeometry,
+  DirectionalLight,
+  Group,
+  HemisphereLight,
+  InstancedMesh,
+  Mesh,
+  MeshStandardMaterial,
+  OrthographicCamera,
+  Vector3,
+} from "three";
 import type { GLTF } from "three/addons/loaders/GLTFLoader.js";
 import type { HomeFurniture } from "@/libs/home";
+import { getHomeOverviewCamera } from "@/libs/homeProperty";
+import { createHomeScene, type NativeHomeState } from "@/libs/rendering/world3d/home";
 import type { NativeHomeFurniture } from "@/libs/rendering/world3d/homeFurniture";
 import {
   createHomeFurnitureModels,
   nativeHomeFurniture,
 } from "@/libs/rendering/world3d/homeFurniture";
+import * as gardens from "@/libs/rendering/world3d/homeGarden";
+import { homeModels } from "@/libs/rendering/world3d/homeModels";
 import * as media from "@/libs/rendering/world3d/modelMedia";
+import * as scenes from "@/libs/rendering/world3d/scene";
+import { DEFAULT_VISUAL_EFFECTS, worldDetails } from "@/libs/visualEffects";
 import { deferred } from "../../setup/deferred";
 
 const definition: NativeHomeFurniture = {
@@ -195,4 +211,96 @@ it("distinguishes pending native media from explicit failure and unmapped artwor
   expect(release).toHaveBeenCalledTimes(1);
   owner.abort();
   expect(furniture.fallbackIds.size).toBe(0);
+});
+
+it("retains furniture and contact shadows through camera and lighting updates", async () => {
+  const owner = new AbortController(),
+    onLayout = vi.fn(),
+    getTimeDiff = vi.fn(() => 0),
+    garden = vi.spyOn(gardens, "createHomeGarden"),
+    game = {
+      scene: new Group(),
+      canvas: document.createElement("canvas"),
+      camera: new OrthographicCamera(),
+      controls: { target: new Vector3() },
+      lighting: { sun: new DirectionalLight(), ambient: new HemisphereLight() },
+      detail: worldDetails("auto", {}),
+      visualEffects: { ...DEFAULT_VISUAL_EFFECTS },
+      setShadows: vi.fn(),
+      setOnChange: vi.fn(),
+      isActive: () => true,
+      renderNow: vi.fn(),
+      dispose: vi.fn(),
+    };
+  vi.spyOn(scenes, "createWorldScene").mockReturnValue(
+    game as unknown as ReturnType<typeof scenes.createWorldScene>,
+  );
+  vi.spyOn(media, "acquireModelMedia").mockImplementation(() => ({
+    resource: Promise.resolve(model()),
+    release: vi.fn(),
+  }));
+  const state: NativeHomeState = {
+    camera: getHomeOverviewCamera("NONE"),
+    biome: "ground",
+    styles: [],
+    furniture: [piece],
+    placements: [{ id: piece.id, x: 25, y: 50, rotation: 0 }],
+  };
+  try {
+    const home = await createHomeScene({
+      mount: document.createElement("div"),
+      signal: owner.signal,
+      homeType: "NONE",
+      models: { ...homeModels, furniture: definitions },
+      state,
+      getTimeDiff,
+      onLayout,
+      onError: vi.fn(),
+    });
+    const map = () =>
+      (garden.mock.results.at(-1)!.value as ReturnType<typeof gardens.createHomeGarden>)
+        .map;
+    const mesh = game.scene.getObjectByProperty(
+      "isInstancedMesh",
+      true,
+    ) as InstancedMesh;
+    const initial = map(),
+      contacts = initial.version,
+      matrices = mesh.instanceMatrix.version;
+    onLayout.mockClear();
+    const camera = { ...state.camera, x: -7 };
+    home.setCamera(camera);
+    home.update({ ...state, camera });
+    const zoom = game.camera.zoom;
+    const zoomed = { ...state, camera: { ...camera, scale: camera.scale * 1.2 } };
+    home.update(zoomed);
+    expect(game.camera.zoom).toBeCloseTo(zoom * 1.2);
+    getTimeDiff.mockClear();
+    game.renderNow.mockClear();
+    game.visualEffects.sunlight = false;
+    home.update(zoomed);
+    expect(game.renderNow).toHaveBeenCalledTimes(1);
+    expect(getTimeDiff).toHaveBeenCalled();
+    expect(game.lighting.sun.intensity).toBe(0);
+    expect(initial.version).toBe(contacts);
+    const winter = { ...state, biome: "snow" as const };
+    home.update(winter);
+    expect(map()).not.toBe(initial);
+    expect(
+      (map().image.data as Uint8Array).some((value, i) => i % 4 === 3 && value > 0),
+    ).toBe(true);
+    expect(mesh.instanceMatrix.version).toBe(matrices);
+    expect(onLayout).not.toHaveBeenCalled();
+    const moved = { ...winter, placements: [{ ...state.placements[0]!, x: 70 }] };
+    const before = map().version;
+    home.update(moved);
+    expect(map().version).toBeGreaterThan(before);
+    expect(mesh.instanceMatrix.version).toBeGreaterThan(matrices);
+    expect(onLayout).toHaveBeenCalledTimes(1);
+    home.update({ ...moved, furniture: [] });
+    expect(game.scene.getObjectById(mesh.id)).toBeUndefined();
+    expect(onLayout).toHaveBeenLastCalledWith(new Map(), new Set());
+  } finally {
+    owner.abort();
+  }
 });

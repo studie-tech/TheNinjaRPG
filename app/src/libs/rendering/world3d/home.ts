@@ -325,18 +325,24 @@ export const createHomeScene = async (options: {
       /** Apply confirmed or draft placements without another database read or renderer allocation. */
       update: (next: NativeHomeState) => {
         if (disposed || !furniture) return;
+        // Camera gestures and lighting changes leave world-space placements intact.
+        const layoutChanged =
+          next.placements !== state.placements || next.furniture !== state.furniture;
         state = next;
         const surface = STRUCTURE_GROUND_TERRAIN[state.biome];
-        if (terrain !== surface) {
+        const terrainChanged = terrain !== surface;
+        if (terrainChanged) {
           terrain = surface;
           garden.dispose();
           garden = createHomeGarden(options.homeType, terrain);
           gardenMap.value = garden.map;
           game.scene.add(garden.mesh);
         }
-        furniture.sync(next);
-        garden.contacts(furniture.contacts);
-        options.onLayout(new Map(furniture.bounds), new Set(furniture.fallbackIds));
+        if (layoutChanged) furniture.sync(next);
+        if (layoutChanged || terrainChanged) garden.contacts(furniture.contacts);
+        if (layoutChanged) {
+          options.onLayout(new Map(furniture.bounds), new Set(furniture.fallbackIds));
+        }
         refresh();
       },
       /** Pointer gestures update the retained native camera without a React render per movement. */
