@@ -3330,19 +3330,46 @@ const jabSteps = [
     "male",
     "https://ui0arpl8sm.ufs.sh/f/ai-sprite-20261019-v3-AQi-bHJ-5tHXtxrnc0P9E-main-c26f9dc4befc.webp",
     0.18,
+    0,
   ],
   [
     "male",
     "https://ui0arpl8sm.ufs.sh/f/ai-sprite-20261018-G8RPruFGyWX818aSlmIwJ-main-516044048eb0.webp",
     0.255,
+    0,
   ],
   [
     "female",
     "https://ui0arpl8sm.ufs.sh/f/ai-sprite-20261018-G8RPruFGyWX818aSlmIwJ-main-516044048eb0.webp",
     -0.295,
+    0,
+  ],
+  [
+    "male",
+    "https://ui0arpl8sm.ufs.sh/f/ai-sprite-20261018-kPCr_dLz14u5Ky1WhjRAb-main-e54c32933f91.webp",
+    -0.34,
+    10,
+  ],
+  [
+    "female",
+    "https://ui0arpl8sm.ufs.sh/f/ai-sprite-20261018-kPCr_dLz14u5Ky1WhjRAb-main-e54c32933f91.webp",
+    -0.155,
+    0,
+  ],
+  [
+    "male",
+    "https://ui0arpl8sm.ufs.sh/f/ai-sprite-20261019-v3-QkeO3FM0wjewDRCcWzUFP-main-1f83d89a38be.webp",
+    -0.204,
+    25,
+  ],
+  [
+    "female",
+    "https://ui0arpl8sm.ufs.sh/f/ai-sprite-20261019-v3-QkeO3FM0wjewDRCcWzUFP-main-1f83d89a38be.webp",
+    -0.075,
+    0,
   ],
 ] as const;
-it.each(jabSteps)("clears the guard on the %s jab", async (body, avatar, lateral) => {
+it.each(jabSteps)("aligns the %s jab", async (body, avatar, lateral, turn) => {
   const spriteAppearance = resolveSpriteAppearance({
     gender: body === "male" ? "Male" : "Female",
   });
@@ -3395,6 +3422,18 @@ it.each(jabSteps)("clears the guard on the %s jab", async (body, avatar, lateral
   const forward = target.root.position.clone().sub(actor.root.position).normalize();
   const right = new Vector3(forward.z, 0, -forward.x);
   expect(actor.art.position.dot(right)).toBeCloseTo(lateral * actor.art.scale.x, 5);
+  const model = actor.visual!.motion!.root;
+  expect(actor.art.rotation.y).toBeCloseTo((turn * Math.PI) / 180, 5);
+  f.actors.react("player", { x: 1, z: 0 }, "light", 560);
+  f.update(560);
+  expect(actor.art.rotation.y).toBeCloseTo(0, 5);
+  expect(model.rotation.y).toBeCloseTo(actor.yaw, 5);
+  f.actors.finishCue("player", "jab");
+  f.actors.sync(f.snapshot, true);
+  f.actors.snap(true);
+  f.update(0, 0);
+  expect(actor.art.rotation.y).toBeCloseTo(0, 5);
+  expect(model.rotation.y).toBeCloseTo(actor.yaw, 5);
 });
 
 it("plans a follow-up jab against the recovering guard and keeps the loaded detail until impact", async () => {

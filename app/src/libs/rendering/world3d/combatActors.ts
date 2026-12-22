@@ -387,6 +387,7 @@ const punchDepth = (
             : guard.offset) / 1000,
         approachPower: guard.approachPower,
         quickReturn: guard.quickReturn,
+        turn: guard.turnDegrees?.[source.humanBody],
         front: 0,
         contact: 0,
         seconds: impact,
@@ -2191,6 +2192,7 @@ export const createWorldCombatActors = (options: {
                           ? "guard"
                           : pose.recoil,
                       approachPower: pose.approachPower,
+                      turn: pose.turn,
                       recoveryPower: pose.quickReturn ? 2 : undefined,
                     };
                   if (pose?.stance)
@@ -2245,7 +2247,7 @@ export const createWorldCombatActors = (options: {
                   ? distance - separation
                   : Math.min(advanceLimit, distance - separation);
                 record.approach = direction.clone().multiplyScalar(advance / distance);
-                // Step across the line of attack while keeping the original facing.
+                // Measure the step across the original line of attack.
                 if (lateral) {
                   record.approach.x += (direction.z / distance) * lateral;
                   record.approach.z -= (direction.x / distance) * lateral;
@@ -2300,6 +2302,8 @@ export const createWorldCombatActors = (options: {
         record.proxy.visible =
           ((!!visual && (art.visible || grave)) || record.missing) &&
           (!record.arrival || record.arrival.startedAt !== undefined);
+        let jabTurn = 0;
+        art.rotation.y = 0;
         art.position.set(0, 0, 0);
         if (!standing && record.approach && !frame.reducedMotion) {
           const elapsed = frame.now - (record.deathAt ?? frame.now);
@@ -2357,6 +2361,9 @@ export const createWorldCombatActors = (options: {
                 : ((1 - progress) / (1 - impact)) ** recoveryPower,
             share = phase * phase * (3 - 2 * phase);
           art.position.copy(record.approach).multiplyScalar(share);
+          // Turn with the step to reach beside a wing or claw. Keep the
+          // actor’s facing independent of this one strike.
+          if (defender?.turn) jabTurn = ((defender.turn * Math.PI) / 180) * share;
         }
         // A fatal strike lands on the measured guard too. Hurt or defeat
         // resumes on its original clock after the contact frame.
@@ -2481,6 +2488,7 @@ export const createWorldCombatActors = (options: {
               : guarded || animation === "die"
                 ? 220
                 : 240;
+          if (animation === "punch") art.rotation.y = jabTurn;
           const turning = record.turn(
             motion.root,
             record.yaw,
@@ -2747,6 +2755,7 @@ const finishStrike = (record: Fighter) => {
   record.cue = undefined;
   record.timing = undefined;
   record.approach = undefined;
+  record.art.rotation.y = 0;
 };
 
 /** Skipped actions stay finished when motion resumes. A fallen fighter
@@ -2895,6 +2904,7 @@ type Fighter = {
       recoil?: PunchRecoil;
       recoveryPower?: number;
       approachPower?: number;
+      turn?: number;
     };
   };
   contactPose?: { at: number; seconds: number; recoil?: PunchRecoil };
