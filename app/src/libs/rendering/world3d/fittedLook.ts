@@ -195,6 +195,7 @@ const lowGripOffset = {
   club: { turn: -9, pitch: -35, slide: -0.024 },
   dagger: { turn: -44, pitch: 15, slide: 0.012 },
   "paired-daggers": { turn: -32, pitch: 30, slide: 0.024 },
+  fan: { turn: -36, pitch: -48, slide: 0.006 },
   flail: { turn: 21, pitch: 15, slide: 0 },
   hachiwara: { turn: 24, pitch: 8, slide: 0 },
   sickle: { turn: -32, pitch: 0, slide: 0 },
@@ -975,7 +976,8 @@ const loadFittedLook = async (
         // Roll the short weapon around the palm as the stroke meets a low target.
         if (
           lowGrip &&
-          (drawn.profile === "dagger" ||
+          (drawn.profile === "fan" ||
+            drawn.profile === "dagger" ||
             drawn.profile === "paired-daggers" ||
             drawn.profile === "hachiwara" ||
             drawn.profile === "sickle" ||
@@ -1036,6 +1038,7 @@ const loadFittedLook = async (
           const pleats = body === "male" && slots.includes("skirt");
           const forelock = body === "male" && choice?.profile === "hair-cowlick";
           if (shin || forelock || horn || pleats) {
+            const tilt = item.animate;
             const rest = item.mesh.quaternion.clone();
             const seat = item.mesh.position.clone();
             // Pivot at the fingers so the handle stays seated through the turn.
@@ -1043,6 +1046,7 @@ const loadFittedLook = async (
             item.animate = (phase, motion) => {
               item.mesh.quaternion.copy(rest);
               item.mesh.position.copy(seat);
+              tilt?.(phase, motion);
               const roll =
                 shin && motion === "slash"
                   ? MathUtils.smoothstep(phase, 0.53, 0.635) *

@@ -5398,7 +5398,7 @@ it("lets Titanboa pass the tile midpoint beside the raised wrist", async () => {
 const armedCreatureFight = async (
   avatar: string,
   gender: "Male" | "Female" = "Male",
-  blade: "sword" | "sickle" | "dagger" | "paired-daggers" = "sword",
+  blade: "sword" | "fan" | "sickle" | "dagger" | "paired-daggers" = "sword",
 ) => {
   const base = resolveSpriteAppearance({ gender });
   const look = fitted.fittedAppearance(base, { designs: {} });
@@ -5460,6 +5460,15 @@ const armedCreatureFight = async (
 };
 
 it.each([
+  [
+    "Female",
+    "fan",
+    undefined,
+    "https://ui0arpl8sm.ufs.sh/f/ai-sprite-20261018-adfgg3B6xMCtw5mf2FTxA-main-3de71b7d6efb.webp",
+    0.937,
+    -0.03,
+    -56,
+  ],
   [
     "Male",
     "sword",

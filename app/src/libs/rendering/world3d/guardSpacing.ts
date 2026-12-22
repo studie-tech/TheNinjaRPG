@@ -5,6 +5,8 @@ export type GuardSpacing = {
   lateralMm?: number;
   turn?: number;
   approachPower?: number;
+  // Follow the measured return beyond the tile midpoint beside a raised guard.
+  closeStep?: boolean;
 };
 
 /** Convert evenly spaced millimetre samples around a guard cycle into model metres. */
