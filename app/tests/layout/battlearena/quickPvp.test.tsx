@@ -7,7 +7,8 @@ import { mockUserContextValue } from "../../setup/userContext";
 const join = vi.fn(),
   leave = vi.fn(),
   toggle = vi.fn(),
-  reset = vi.fn();
+  resetJoin = vi.fn(),
+  resetLeave = vi.fn();
 let refusedLeave: { success: boolean; message: string } | undefined;
 let isJoining = false;
 let user = { username: "Kira", role: "USER", rank: "CHUNIN" };
@@ -29,15 +30,19 @@ beforeEach(() => {
   isJoining = false;
   const mutation = (
     mutate: () => void,
+    reset: () => void,
     state: () => { isPending: boolean; data?: unknown } = () => ({ isPending: false }),
   ) => ({ useMutation: () => ({ mutate, reset, ...state() }) });
   Object.assign(vi.spyOn(client, "api" as never), {
     useUtils: () => ({}),
     quickPvp: {
       status: { useQuery: statusQuery },
-      join: mutation(join, () => ({ isPending: isJoining })),
-      leave: mutation(leave, () => ({ isPending: false, data: refusedLeave })),
-      setEnabled: mutation(toggle),
+      join: mutation(join, resetJoin, () => ({ isPending: isJoining })),
+      leave: mutation(leave, resetLeave, () => ({
+        isPending: false,
+        data: refusedLeave,
+      })),
+      setEnabled: mutation(toggle, vi.fn()),
     },
   });
 });
@@ -142,6 +147,7 @@ it("hands keyboard focus to the button that replaces the one just used", () => {
 
 it("leaves focus alone when the queue changes without this player acting", () => {
   const view = render(<QuickPvpMode />);
+  expect(document.activeElement).toBe(document.body);
   status = { ...status, inQueue: true, queuedAt: new Date() };
   view.rerender(<QuickPvpMode />);
   expect(document.activeElement).toBe(document.body);
@@ -160,11 +166,13 @@ it("keeps leaving closed while a join settles and shows why an exit was refused"
   view.rerender(<QuickPvpMode />);
   expect(button().hasAttribute("disabled")).toBe(false);
   expect(screen.getByRole("alert").textContent).toBe(refusedLeave.message);
+  // The refetched status can already show the entry gone; the reason stays until a new attempt.
   status = { ...status, inQueue: false };
   view.rerender(<QuickPvpMode />);
-  expect(screen.queryByRole("alert")).toBeNull();
+  expect(screen.getByRole("alert").textContent).toBe(refusedLeave.message);
   fireEvent.click(screen.getByRole("button", { name: "Find quick match" }));
-  expect(reset).toHaveBeenCalledTimes(1);
+  expect(resetLeave).toHaveBeenCalledTimes(1);
+  expect(resetJoin).not.toHaveBeenCalled();
 });
 
 it("says when the daily Silver limit is reached", () => {
