@@ -7353,6 +7353,7 @@ it.each([
   ["male", "dagger", "gobblefather", "HAND_2", "axe", 74],
   ["male", "dagger", "thalmyr", "HEAD", "helmet-horned", 74],
   ["male", "paired-daggers", "thalmyr", "HEAD", "helmet-horned", 76],
+  ["male", "paired-daggers", "lord-pengu", "ITEM_3", "weapon-f08fab6aa1", 74],
   ["male", "dagger", "gobblefather", "HAND_2", "bow", 74],
   ["female", "katana", "ashen-wisp", "HEAD", "hood-horned", 74],
   ["female", "katana", "sabaku-no-yurei", "HEAD", "helmet-horned", 75],

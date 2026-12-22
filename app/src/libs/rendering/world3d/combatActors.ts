@@ -2417,7 +2417,8 @@ export const createWorldCombatActors = (options: {
                         ? 2
                         : step.approachPower,
                     // Withdraw from a turned descent before the guard begins its reply.
-                    recoveryPower: cut?.downward && cut.turn ? 4 : 3,
+                    recoveryPower:
+                      counter?.recoveryPower ?? (cut?.downward && cut.turn ? 4 : 3),
                   };
                   separation = sampleGuardSpacing(step.mm, cycle) * scale;
                   lateral = ((step.lateralMm ?? 0) * scale) / 1000;
