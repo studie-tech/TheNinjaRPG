@@ -1076,6 +1076,7 @@ export const fittedAttachmentMesh = (
     combatHeight,
     stowMotion,
     freeHands = false,
+    bowDraw = false,
     foldBrim = false,
     parts,
     headInverse,
@@ -1089,6 +1090,7 @@ export const fittedAttachmentMesh = (
     combatHeight?: number;
     stowMotion?: StowMotion;
     freeHands?: boolean;
+    bowDraw?: boolean;
     foldBrim?: boolean;
     parts?: readonly FittedPart[];
     headInverse?: Matrix4;
@@ -1154,6 +1156,22 @@ export const fittedAttachmentMesh = (
         );
         pos.setZ(i, pos.getZ(i) - 0.066 * u);
       }
+    }
+    geometry.computeBoundingBox();
+    geometry.computeBoundingSphere();
+  }
+  if (bowDraw && choice.profile === "helmet-horned") {
+    // Lower the rear spikes and narrow the horns along the arrow path, leaving the dome and brow in place.
+    if (geometry === source.geometry) geometry = geometry.clone();
+    const pos = geometry.getAttribute("position");
+    for (let i = 0; i < pos.count; i++) {
+      const y = pos.getY(i);
+      const back =
+        (1 - MathUtils.smoothstep(pos.getZ(i), -0.026, 0.036)) *
+        MathUtils.smoothstep(Math.hypot(pos.getX(i), pos.getZ(i)), 0.004, 0.032);
+      pos.setY(i, y - Math.max(0, y - 0.035) * back * 0.53);
+      if (pos.getZ(i) > 0.04)
+        pos.setX(i, pos.getX(i) * (1 - 0.48 * MathUtils.smoothstep(y, 0.058, 0.11)));
     }
     geometry.computeBoundingBox();
     geometry.computeBoundingSphere();

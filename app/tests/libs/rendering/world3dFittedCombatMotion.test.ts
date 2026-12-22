@@ -1956,6 +1956,20 @@ it("reserves both hands for a matched draw and keeps the quiver clear", () => {
     ).toBe(false);
   }
   expect(canShootBow(dress(primary, mirror))).toBe(false);
+  const sword = { ...secondary, profile: "sword" };
+  const katana = { ...secondary, profile: "katana" };
+  const band = { ...helm, profile: "headband" };
+  const hood = { ...helm, profile: "hood-horned" };
+  const guard = { ...secondary, profile: "armarmour" };
+  const shield = { ...mirror, slot: "ITEM_2", profile: "shield" };
+  expect(canShootBow(dress(primary, mirror, sword, band))).toBe(true);
+  expect(canShootBow(dress(primary, mirror, guard, shield, band))).toBe(true);
+  expect(canShootBow(dress(primary, mirror, katana, helm))).toBe(true);
+  expect(canShootBow(dress(primary, mirror, sword, hood, kunai))).toBe(true);
+  expect(canShootBow(dress(primary, crown, katana, hood, kunai))).toBe(true);
+  expect(canShootBow(dress(primary, crown, katana, hood))).toBe(false);
+  expect(canShootBow(dress(primary, sword, mirror, helm))).toBe(false);
+  expect(canShootBow(dress(primary, guard, shield, band))).toBe(false);
   expect(
     canShootBow({
       ...wearer,

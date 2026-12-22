@@ -1,4 +1,5 @@
 import {
+  Euler,
   MathUtils,
   Matrix4,
   MeshBasicMaterial,
@@ -379,8 +380,15 @@ const loadFittedLook = async (
     )
       throw new Error("Missing character surfaces");
     const animations = moves.flatMap((move) => move.animations);
-    const hasBowDraw =
-      body === "male" && animations.some((clip) => clip.name === "Draw");
+    const draw = animations.some((clip) => clip.name === "Draw");
+    const maleDraw = body === "male" && draw;
+    const femaleDraw =
+      body === "female" &&
+      draw &&
+      !!attachments?.some(
+        ({ profile }) =>
+          profile === "shield" || profile === "sword" || profile === "katana",
+      );
     const hasThrowClip = animations.some((clip) => clip.name === "StarThrow");
     const throwMounts = throwingGuard || hasThrowClip;
     // The hand effects follow the fingers, leaving both hands free to guard.
@@ -425,7 +433,7 @@ const loadFittedLook = async (
       slots.includes("kitsune-armor") &&
       attachments?.some(({ profile }) => profile === "mask");
     const quiverLocks =
-      hasBowDraw &&
+      maleDraw &&
       (drape === "beardClearance" ||
         choice?.profile === "hairstyle-d9e536d1a4" ||
         choice?.profile === "hairstyle-ebae4419ab");
@@ -620,6 +628,7 @@ const loadFittedLook = async (
           (socketItem.profile === "beard-long" ? beardHeight : undefined),
         stowMotion,
         freeHands,
+        bowDraw: femaleDraw,
         foldBrim:
           (stowedGear && (throwMounts || body === "male")) ||
           drawn?.profile === "axe" ||
@@ -1106,9 +1115,31 @@ const loadFittedLook = async (
           rest: item.mesh.matrix.toArray(),
         } satisfies WalkMount;
       }
-      // Seat the mirror above the wrist so its rim clears the bow hand.
-      if (hasBowDraw && socketItem.profile === "weapon-f08fab6aa1")
+      // Seat the guards above the wrist so their rims clear the bow and string.
+      if (maleDraw && socketItem.profile === "weapon-f08fab6aa1")
         item.mesh.position.add(new Vector3(-0.004, 0.024, -0.005));
+      if (
+        femaleDraw &&
+        (socketItem.profile === "weapon-f08fab6aa1" || socketItem.profile === "shield")
+      ) {
+        const shift = new Vector3(0, 0.034, 0);
+        if (detail === "distant" && slots.includes("armarmour")) {
+          if (socketItem.profile === "shield") shift.set(-0.016, 0.022, 0.01);
+          else shift.set(0.02, 0.034, 0.01);
+        }
+        item.animate = (_, motion) => {
+          if (motion === "shoot") item.mesh.position.add(shift);
+        };
+      }
+      // Seat the circlet and hood together below the reaching hand.
+      if (
+        femaleDraw &&
+        (socketItem.profile === "hood-horned" || socketItem.profile === "crown")
+      ) {
+        item.mesh.scale.y *= 0.8;
+        item.mesh.position.z += 0.006;
+        if (socketItem.profile === "crown") item.mesh.position.y -= 0.007;
+      }
       // Keep the trailing edge above the raised sleeve during the roll.
       if (guardHood && socketItem.profile === "hood") {
         item.mesh.position.y += 0.006;
@@ -1136,7 +1167,7 @@ const loadFittedLook = async (
         // away from the floor as the wearer rolls onto their back.
         item.mesh.rotateX(Math.PI / 30);
         item.mesh.position.y += 0.006;
-        if (body === "male") item.mesh.position.z += hasBowDraw ? 0.014 : 0.003;
+        if (body === "male") item.mesh.position.z += maleDraw ? 0.014 : 0.003;
       }
       if (
         body === "male" &&
@@ -1291,7 +1322,7 @@ const loadFittedLook = async (
         )
           item.mesh.position.z += 0.002;
         if (
-          hasBowDraw &&
+          maleDraw &&
           other === "bow" &&
           socketItem.socket === "LeftStow" &&
           socketItem.profile === "sickle"
@@ -1357,7 +1388,24 @@ const loadFittedLook = async (
         );
         // The sheath restores its mount before each pose. Swing long grips
         // clear of the draw hand and seat flat weapons beside the quiver.
-        if (hasBowDraw && other === "bow") {
+        if (
+          femaleDraw &&
+          other === "bow" &&
+          (socketItem.profile === "sword" || socketItem.profile === "katana")
+        ) {
+          const sword = socketItem.profile === "sword";
+          const turn = new Quaternion().setFromEuler(
+            new Euler(0, MathUtils.degToRad(-15), MathUtils.degToRad(sword ? 20 : 30)),
+          );
+          const seat = sword
+            ? new Vector3(-0.0143, 0.0003, -0.034)
+            : new Vector3(0.026, -0.0688, -0.0007);
+          item.animate = (_, motion) => {
+            if (motion !== "shoot") return;
+            item.mesh.position.applyQuaternion(turn).add(seat);
+            item.mesh.quaternion.premultiply(turn);
+          };
+        } else if (maleDraw && other === "bow") {
           const left = socketItem.socket === "LeftStow";
           const profile = socketItem.profile;
           const sword = left && profile === "sword";
