@@ -5,6 +5,7 @@ export type GuardSpacing = {
   lateralMm?: number;
   turn?: number;
   approachPower?: number;
+  recoveryPower?: number;
   // Radians of pitch and ground pivot in metres at full extension.
   lean?: number;
   toeReach?: number;
