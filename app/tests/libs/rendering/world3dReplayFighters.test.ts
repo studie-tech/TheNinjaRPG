@@ -2074,6 +2074,49 @@ it("keeps an encounter on its measured line past the guard's back strap", () => 
   ).toBeUndefined();
 });
 
+it("steps under a horned guard with the watch spear and leaves the jab clear", () => {
+  const avatar =
+    "https://ui0arpl8sm.ufs.sh/f/ai-sprite-20261019-v3-texZaFi42S3EvJZBwQ8cd-main-eded2d557ed1.webp";
+  const { guard, wield } = bladeDuel();
+  const spear = {
+    ...resolveNpcOutfit({ avatar })!.appearance,
+    npcOutfit: true as const,
+  };
+  const attacker = {
+    ...wield("streamered-leaf-spear"),
+    avatar,
+    isAi: true,
+    isOriginal: true,
+    spriteAppearance: spear,
+  };
+  const base = guard.spriteAppearance!;
+  const helm: SpriteAppearance = {
+    ...base,
+    body: "male",
+    layers: [
+      ...base.layers,
+      { slot: "HEAD", profile: "helmet-horned", color: "black" },
+    ],
+  };
+  const defender = { ...guard, spriteAppearance: helm };
+  const jab = { ...defender, spriteAction: { ...cue("punch"), longitude: 0 } };
+  const open = { ...attacker, spriteAction: undefined };
+  const plan = liveFighterActions(attacker, [attacker, defender], [open, defender]);
+  expect(plan?.bladeTargets?.get(defender.userId)).toBe("fitted");
+  expect(encounterCut(spear, helm, true, false)?.seconds).toBe(64 / 120);
+  const replay = replayFighterActions([
+    frame(open, defender),
+    frame(attacker, defender),
+    frame(attacker, jab),
+  ]);
+  expect(replay.get(attacker.userId)?.bladeTargets).toEqual(plan?.bladeTargets);
+  expect(replay.get(defender.userId)?.cues.has("punch")).toBe(true);
+  expect(
+    bladeGuardMode({ ...helm, body: "female" }, "streamered-leaf-spear", true, spear),
+  ).toBeUndefined();
+  expect(bladeGuardMode(helm, "katana", true, spear)).toBeUndefined();
+});
+
 it("keeps a jab available only when the spare clears the blade in live play and replay", () => {
   const { guard, wield } = bladeDuel();
   for (const body of ["male", "female"] as const) {
