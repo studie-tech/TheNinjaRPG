@@ -188,6 +188,7 @@ const lowGripOffset = {
   club: { turn: -9, pitch: -35, slide: -0.024 },
   dagger: { turn: -44, pitch: 15, slide: 0.012 },
   flail: { turn: 21, pitch: 15, slide: 0 },
+  sickle: { turn: -32, pitch: 0, slide: 0 },
 } as const;
 
 /** Load the requested geometry and collect the independently owned leases as one outfit. */
@@ -948,12 +949,14 @@ const loadFittedLook = async (
         if (
           lowGrip &&
           (drawn.profile === "dagger" ||
+            drawn.profile === "sickle" ||
             (body === "male" &&
               (drawn.profile === "club" ||
                 drawn.profile === "flail" ||
                 drawn.profile === "axe")))
         ) {
           const knife = drawn.profile === "dagger";
+          const sickle = drawn.profile === "sickle";
           const offset = lowGripOffset[drawn.profile];
           const palm = (pivot - slide) / combatHeight;
           const rest = item.mesh.quaternion.clone();
@@ -966,16 +969,27 @@ const loadFittedLook = async (
               animate?.(phase, motion);
               return;
             }
-            // The knife must clear the loose panel before the wrist drops.
+            // Bring the hook forward before the shaft. Release the knife
+            // early enough to clear the loose panel as the wrist drops.
+            const rise = sickle
+              ? MathUtils.smoothstep(phase, 0.305, 0.393)
+              : MathUtils.smoothstep(phase, 0.34, 0.424);
             const release = knife
               ? MathUtils.smoothstep(phase, 0.48, 0.53)
-              : MathUtils.smoothstep(phase, 0.523, 0.6);
-            const weight = MathUtils.smoothstep(phase, 0.34, 0.424) * (1 - release);
+              : sickle
+                ? MathUtils.smoothstep(phase, 0.486, 0.57)
+                : MathUtils.smoothstep(phase, 0.523, 0.6);
+            const weight = rise * (1 - release);
             if (!weight) return;
             item.mesh.translateX(palm);
             item.mesh.rotateZ(MathUtils.degToRad(offset.turn * weight));
             item.mesh.rotateY(MathUtils.degToRad(offset.pitch * weight));
             item.mesh.translateX(-palm + (offset.slide * weight) / combatHeight);
+            if (sickle) {
+              // Keep the heel between the thumb and fingers as the shaft turns.
+              item.mesh.translateY((-0.016 * weight) / combatHeight);
+              item.mesh.translateZ((0.006 * weight) / combatHeight);
+            }
           };
         }
         if (drawn.profile === "fan") {
