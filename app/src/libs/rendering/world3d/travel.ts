@@ -839,7 +839,7 @@ export const createWorldTravelScene = async (options: TravelSceneOptions) => {
       const key = JSON.stringify(
         sources.map((e) => [e.source.sector, e.dx, e.dy, e.sourceKey]),
       );
-      const keys = await generator.window({
+      const windowTiles = await generator.window({
         key,
         logicalWidth: 1024,
         lightLayout: options.lightLayout,
@@ -877,7 +877,10 @@ export const createWorldTravelScene = async (options: TravelSceneOptions) => {
       for (const source of sources.sort((a, b) => distance(a) - distance(b))) {
         if (disposed || token !== generation) return;
         const data = source.source,
-          revision = `${source.sourceKey}:${keys.get(data.sector)}`;
+          tiles = windowTiles.get(data.sector);
+        if (tiles === undefined)
+          throw new Error(`Sector ${data.sector} is not part of the requested window`);
+        const revision = `${source.sourceKey}:${tiles}`;
         const position = new Vector3(
           anchor.x + source.dx * center.map.width * WORLD_HEX_RADIUS * 1.5,
           0,
@@ -889,8 +892,6 @@ export const createWorldTravelScene = async (options: TravelSceneOptions) => {
           previous.markers.position.copy(position);
           continue;
         }
-        const tiles = await generator.tiles({ window: key, sector: data.sector });
-        if (disposed || token !== generation) return;
         const controller = new AbortController();
         pending.add(controller);
         const model = await createWorldSector({

@@ -2,8 +2,6 @@ import { buildGlobeClimate } from "@/libs/rendering/globeClimate";
 import {
   createSectorGeneration,
   type GlobeClimateRequest,
-  type SectorTileRequest,
-  type SectorTileResults,
   type SectorWorkerReply,
   type SectorWorkerRequest,
   type WindowRequest,
@@ -21,33 +19,16 @@ export const createSectorGenerator = (
   transport: SectorWorkerTransport | null = sharedTransport(),
 ): SectorGenerator => {
   let local: ReturnType<typeof createSectorGeneration> | null = null;
-  let lastWindow: WindowRequest | null = null;
-  const inProcess = () => {
-    local ??= createSectorGeneration();
-    return local;
-  };
   return {
     window: async (request) => {
-      lastWindow = request;
       if (transport?.isAvailable())
         try {
           return await transport.window(request);
         } catch (error) {
           if (!(error instanceof WorkerUnavailableError)) throw error;
         }
-      return inProcess().window(request);
-    },
-    tiles: async (request) => {
-      if (transport?.isAvailable())
-        try {
-          return await transport.tiles(request);
-        } catch (error) {
-          if (!(error instanceof WorkerUnavailableError)) throw error;
-        }
-      // Rebuild the window locally if the worker stopped after computing its field.
-      const generation = inProcess();
-      if (lastWindow?.key === request.window) generation.window(lastWindow);
-      return generation.tiles(request);
+      local ??= createSectorGeneration();
+      return local.window(request);
     },
     globe: async (request) => {
       if (transport?.isAvailable())
@@ -162,8 +143,6 @@ export const createSectorWorkerTransport = (
         throw error;
       }
     },
-    tiles: (request: SectorTileRequest) =>
-      post<SectorTileResults>({ type: "tiles", request }),
     globe: (request: GlobeClimateRequest) =>
       post<Uint8Array>({ type: "globe", request }),
   };
@@ -196,7 +175,6 @@ class WorkerUnavailableError extends Error {}
 
 export type SectorGenerator = {
   window: (request: WindowRequest) => Promise<Map<number, string>>;
-  tiles: (request: SectorTileRequest) => Promise<SectorTileResults>;
   globe: (request: GlobeClimateRequest) => Promise<Uint8Array>;
 };
 
