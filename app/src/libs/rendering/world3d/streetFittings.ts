@@ -342,9 +342,6 @@ const footings = (
     case "/home":
       if (at(3.46)) pair(2, 2.15, 3.08, 0.19, 0.57);
       break;
-    case "/shrine":
-      if (at(4.23)) pair(1.7, 2.9, 3.84, 0.24, 0.64);
-      break;
     case "/chakraStorm":
       if (at(3.68)) plinth(front, -2.2, 2.35, 3.2, 0.6, 0.73);
       break;

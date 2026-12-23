@@ -283,14 +283,6 @@ it("keeps architectural supports at distant zoom and hides them with their rotat
       1.85,
     ],
     [
-      "/shrine",
-      4.23,
-      [
-        [-1.7, 0.64, 3.62],
-        [1.7, 0.64, 3.62],
-      ],
-    ],
-    [
       "/auctionhouse",
       4.13,
       [
