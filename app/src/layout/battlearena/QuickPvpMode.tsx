@@ -1,6 +1,6 @@
 "use client";
 
-import { ChevronDown, Swords, TriangleAlert, Users } from "lucide-react";
+import { Swords, TriangleAlert, Users } from "lucide-react";
 import type React from "react";
 import { useEffect, useRef } from "react";
 import { api } from "@/app/_trpc/client";
@@ -195,14 +195,8 @@ export function QuickPvpMode() {
           </span>
         </p>
 
-        <details className="group -my-2 text-sm">
-          <summary className="flex min-h-[44px] cursor-pointer list-none items-center justify-between gap-2 font-semibold [&::-webkit-details-marker]:hidden">
-            Who you can face and what counts
-            <ChevronDown
-              className="h-4 w-4 transition-transform group-open:rotate-180"
-              aria-hidden
-            />
-          </summary>
+        <div className="text-sm">
+          <h3 className="mb-1 font-semibold">Who you can face and what counts</h3>
           <ul className="list-disc space-y-1 pl-5">
             <li>
               Opponents are Chunin or higher, including outlaws, from outside your
@@ -215,7 +209,7 @@ export function QuickPvpMode() {
             </li>
             <li>War missions need a war battle, so Quick PvP wins don’t count.</li>
           </ul>
-        </details>
+        </div>
         {canManageQuickPvp(user.role) && (
           <Button
             variant="outline"
