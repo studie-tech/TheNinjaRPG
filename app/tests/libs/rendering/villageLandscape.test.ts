@@ -614,6 +614,15 @@ describe("village landscape", () => {
       before,
     );
   });
+  it("does not route a bridge to an isolated road marker on ice", () => {
+    const { grid } = town();
+    const ice = grid.getHex({ col: 7, row: 3 })!;
+    ice.spec = mergeTerrainSpecs([]).get("ice");
+    ice.zone = "road";
+    grid.getHex({ col: 0, row: 3 })!.zone = "road";
+    expect(planVillageLandscape(grid, [], null)).toEqual(new Set(["0,3"]));
+  });
+
   it("connects sparse trailheads through a roadside landmark", () => {
     const { grid, structures } = town();
     grid.getHex({ col: 0, row: 2 })!.zone = "road";

@@ -140,6 +140,25 @@ const winterLanding = () =>
     return tile;
   });
 
+it("opens only the crossed quay edge at a diagonal bridge landing", () => {
+  const grid = winterLanding();
+  const roads = new Set(["0,1", "1,1"]);
+  const { quay } = buildWorldTerrain(grid, roads);
+  expect(quay).toHaveLength(5);
+  const [a, b] = getVillageRoadLayout(grid, roads).nodes.map((node) =>
+    worldGroundPoint(node.tile, node.tile.width),
+  );
+  expect(
+    quay.some(
+      (edge) =>
+        Math.hypot(
+          edge.a.x + edge.b.x - a!.x - b!.x,
+          edge.a.z + edge.b.z - a!.z - b!.z,
+        ) < 0.001,
+    ),
+  ).toBeFalse();
+});
+
 it("continues a single decorative quay around a snow pad without intercepting terrain picks", () => {
   const grid = winterLanding();
   const { quay } = buildWorldTerrain(grid);

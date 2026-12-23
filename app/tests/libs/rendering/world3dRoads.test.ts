@@ -148,6 +148,34 @@ describe("physical village lanes", async () => {
     view.dispose();
   });
 
+  it("carries a water crossing over successive ice tiles to the dry bank", async () => {
+    const { grid, roads } = fixture(true, 5);
+    for (const tile of grid) {
+      if (tile.col === 2 || tile.col === 3)
+        tile.spec = BUILTIN_TERRAINS_BY_KEY.get("ice");
+    }
+    const layout = getVillageRoadLayout(grid, roads);
+    const data = await buildWorldRoadLayout(grid, roads, 0, { layout });
+    const view = probe(data);
+    try {
+      expect(layout.segments).toHaveLength(4);
+      for (const { a, b } of layout.segments) {
+        const start = worldGroundPoint(a, a.tile.width);
+        const end = worldGroundPoint(b, b.tile.width);
+        for (const t of [0, 0.25, 0.5, 0.75, 1]) {
+          const x = start.x + (end.x - start.x) * t;
+          const z = start.z + (end.z - start.z) * t;
+          expect(data.heightAt(x, z)).toBeDefined();
+        }
+      }
+      const bank = grid.getHex({ col: 4, row: 0 })!;
+      const { x, z } = worldGroundPoint(bank, bank.width);
+      expect(view.hit(x, z)?.point.y).toBeCloseTo(worldGroundHeight(bank) + 0.008, 5);
+    } finally {
+      view.dispose();
+    }
+  });
+
   it("clips raised dirt lanes to each terrace instead of burying a ramp in the higher hex", async () => {
     const { grid, roads } = fixture();
     for (const tile of grid) tile.terrace = tile.col;

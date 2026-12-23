@@ -86,7 +86,7 @@ export const createWorldSector = async (options: {
     fitStructureFoundations(grid, sites, baseBiome, data.terrainRegistry);
     const roadLayout = getVillageRoadLayout(grid, roads);
     if (options.yieldToFrame) await options.yieldToFrame();
-    const terrain = buildWorldTerrain(grid);
+    const terrain = buildWorldTerrain(grid, roads);
     const world = createWorldTerrainMesh(terrain, sites, container.position);
     owners.push(world);
     container.add(world.container);
