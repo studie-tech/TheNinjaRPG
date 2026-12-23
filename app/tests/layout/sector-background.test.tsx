@@ -2,14 +2,17 @@ import { afterEach, beforeEach, expect, it, vi } from "bun:test";
 import { readFileSync } from "node:fs";
 import { focusManager, onlineManager, QueryClient } from "@tanstack/react-query";
 import { act, cleanup, renderHook } from "@testing-library/react";
-import { type PropsWithChildren, useEffect, useRef } from "react";
+import { type PropsWithChildren, useEffect, useRef, useState } from "react";
 import type { RouterOutputs } from "@/app/_trpc/client";
 import * as client from "@/app/_trpc/client";
 import { getSectorPresenceUpdate } from "@/deltas/travel";
 import { useDungeonAvailability } from "@/hooks/useDungeonAvailability";
 import { useSectorCacheUpdate } from "@/hooks/useSectorCacheUpdate";
 import { useVillageDutyPursuit } from "@/hooks/useVillageDuty";
+import { useTravelCharacterSelection } from "@/layout/TravelCharacterActions";
 import { hasLiveMinigameProtection } from "@/libs/minigame";
+import { isAloneOnTile, travelActorKey } from "@/libs/rendering/travelPlacements";
+import type { SectorUser } from "@/libs/sector-map/world-types";
 import {
   isSectorPresenceStatus,
   SECTOR_ARRIVAL_BATCH_LIMIT,
@@ -256,6 +259,64 @@ const setup = (
     },
   };
 };
+
+it("updates a pinned player's actions as another player enters and leaves the tile", async () => {
+  const start = source.indexOf("  const [sorrounding, setSorrounding]");
+  const end = source.indexOf("  const [allyAttack,", start);
+  const publish = source.indexOf("  const publishSurroundings = () =>");
+  const bindPresence = new Function(
+    "scope",
+    `with (scope) { ${transpiler.transformSync(source.slice(start, end) + source.slice(publish, updateStart))}; return publishSurroundings; }`,
+  );
+  const target = {
+    userId: "target",
+    status: "AWAKE",
+    sector: 3,
+    longitude: 5,
+    latitude: 5,
+  } as SectorUser;
+  const other = { ...target, userId: "other", longitude: 6 };
+  const usersRef = { current: [target, other] };
+  const { result } = renderHook(() => {
+    const characterSelection = useTravelCharacterSelection(3);
+    const publishSurroundings = bindPresence({
+      useRef,
+      useState,
+      usersRef,
+      characterSelection,
+      props: { showSorrounding: false },
+      autoAttackMode: false,
+      healTargetUser: null,
+    });
+    const { updateUsersList } = presenceMerge({
+      usersRef,
+      publishSurroundings,
+      userRef: { current: { userId: "actor" } },
+      sectorRef: { current: 3 },
+      actorRevisionRef: { current: 0 },
+      remoteWalksRef: { current: new Map() },
+      isUserCurrentlyStealthed: () => false,
+      mapAttackRelation: () => "NEUTRAL",
+      userData: { userId: "actor" },
+      warData: undefined,
+    }) as { updateUsersList: (user: SectorUser, instant: boolean) => Promise<void> };
+    return {
+      updateUsersList,
+      selectActor: characterSelection.selectActor,
+      showActions:
+        characterSelection.key === travelActorKey(target) &&
+        isAloneOnTile(usersRef.current, target, "actor"),
+    };
+  });
+  // The socket keeps its original callback while the selection changes.
+  const { selectActor, updateUsersList } = result.current;
+  act(() => selectActor(travelActorKey(target)));
+  expect(result.current.showActions).toBe(true);
+  await act(() => updateUsersList({ ...other, longitude: 5 }, true));
+  expect(result.current.showActions).toBe(false);
+  await act(() => updateUsersList(other, true));
+  expect(result.current.showActions).toBe(true);
+});
 
 it("prepares hidden destinations once and sleeps through intervals, invalidations, focus and reconnect", async () => {
   const test = setup(false);
