@@ -233,7 +233,7 @@ export const createWorldTravelScene = async (options: TravelSceneOptions) => {
       const { model } = entry;
       if (
         model.structures.blocksStep(from, to, feet) ||
-        model.scenery.trunks.blocksStep(from, to)
+        model.scenery.trunks.blocksStep(from, to, feet)
       )
         return true;
     }
@@ -371,6 +371,8 @@ export const createWorldTravelScene = async (options: TravelSceneOptions) => {
         support = wallTop(point, point);
         for (const entry of sectors.values()) {
           if (!overlaps(entry, point, point)) continue;
+          const crown = entry.model.scenery.trunks.crownHeight(point);
+          if (crown !== undefined) support = Math.max(support ?? -Infinity, crown);
           const roof = entry.model.structures.roofHeight(point);
           if (roof !== undefined) support = Math.max(support ?? -Infinity, roof);
         }

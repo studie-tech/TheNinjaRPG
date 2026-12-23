@@ -1,6 +1,8 @@
 import { MathUtils, type Matrix4, type Vector3 } from "three";
 import { clipFooting, type Footing } from "@/libs/sector-map/footing";
 
+const playerRadius = 0.22;
+
 /** Sector roots translate without rotating. Keep feet clear of trunks without visiting foliage triangles. */
 export const createTreeTrunks = (offset: Vector3) => {
   const trunks: { x: number; z: number; radius: number; top: number }[] = [];
@@ -46,7 +48,19 @@ export const createTreeTrunks = (offset: Vector3) => {
       }
       return limit;
     },
-    blocksStep: (from: Footing, to: Footing) => {
+    /** Support a descending player until their feet leave the trunk clearance
+     * area. A jump that only just clears the crown can take several more steps. */
+    crownHeight: (point: Footing) => {
+      const x = point.x - offset.x,
+        z = point.z - offset.z;
+      let top: number | undefined;
+      for (const tree of trunks) {
+        if ((tree.x - x) ** 2 + (tree.z - z) ** 2 < (tree.radius + playerRadius) ** 2)
+          top = Math.max(top ?? -Infinity, tree.top + offset.y);
+      }
+      return top;
+    },
+    blocksStep: (from: Footing, to: Footing, feet?: number) => {
       const dx = to.x - from.x,
         dz = to.z - from.z;
       const length = dx * dx + dz * dz;
@@ -56,10 +70,11 @@ export const createTreeTrunks = (offset: Vector3) => {
       for (const tree of trunks) {
         const tx = tree.x - x,
           tz = tree.z - z;
+        if (feet !== undefined && feet >= tree.top + offset.y) continue;
         const along = tx * dx + tz * dz;
         if (along <= 0) continue;
         const t = Math.min(1, along / length);
-        if ((tx - dx * t) ** 2 + (tz - dz * t) ** 2 < (tree.radius + 0.22) ** 2)
+        if ((tx - dx * t) ** 2 + (tz - dz * t) ** 2 < (tree.radius + playerRadius) ** 2)
           return true;
       }
       return false;
@@ -70,7 +85,7 @@ export const createTreeTrunks = (offset: Vector3) => {
       for (const tree of trunks) {
         const dx = x - tree.x,
           dz = z - tree.z,
-          margin = tree.radius + 0.23;
+          margin = tree.radius + playerRadius + 0.01;
         if (dx * dx + dz * dz >= margin * margin) continue;
         const angle = Math.atan2(dz, dx);
         return clipFooting({
