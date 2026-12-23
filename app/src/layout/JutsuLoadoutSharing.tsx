@@ -243,8 +243,8 @@ export const JutsuLoadoutSharingDialog = (props: SharingProps) => {
               </Select>
               {props.loadouts.length > 0 && !selected && (
                 <p role="alert">
-                  Your active loadout is no longer available. Select another loadout
-                  first.
+                  Your active loadout is no longer available. Close this and select
+                  another loadout on the jutsu page first.
                 </p>
               )}
             </>
@@ -318,7 +318,9 @@ export const JutsuLoadoutSharingDialog = (props: SharingProps) => {
           {error && (
             <p role="alert" className="text-destructive">
               {error}
-              {isCopy && <span className="block">Choose the loadout again.</span>}
+              {isCopy && selected && (
+                <span className="block">Choose the loadout again.</span>
+              )}
             </p>
           )}
         </div>
