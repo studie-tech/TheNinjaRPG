@@ -6,12 +6,12 @@ import {
   createSectorWorkerHandler,
   type SectorWorkerReply,
   type SectorWorkerRequest,
-  type WindowRequest,
 } from "@/libs/rendering/sectorGeneration";
 import {
   createSectorGenerator,
   createSectorWorkerTransport,
   type SectorWorkerLike,
+  type WindowRequest,
 } from "@/libs/rendering/sectorGenerationClient";
 import { prepareSectorGrid } from "@/libs/sector-map/sector-grid";
 import { BUILTIN_TERRAINS_BY_KEY } from "@/libs/sector-map/terrains";
@@ -241,10 +241,18 @@ describe("sector generation worker", () => {
     ]);
   });
 
-  it("matches the light layout without a shared terrain field", async () => {
-    const generator = createSectorGenerator(null);
+  it("returns flat tiles for the light layout without starting the worker", async () => {
+    const { worker, posted } = workerFixture();
+    const start = vi.fn(() => worker);
+    const generator = createSectorGenerator(
+      createSectorWorkerTransport(start, vi.fn()),
+    );
     const window = { ...windowRequest([10, 11, 12]), lightLayout: true };
     const results = await generator.window(window);
+    expect(start).not.toHaveBeenCalled();
+    expect(posted).toHaveLength(0);
+    for (const { source } of window.entries)
+      expect(results.get(source.sector)).toHaveLength(source.map.tiles.length);
     const grid = preparedGrid(window);
     applySectorTiles(grid, results.get(11)!);
     expect(grid.toArray().map((tile) => tile.asset)).toEqual(
@@ -288,7 +296,6 @@ describe("sector generation worker", () => {
     const repeat = posted.at(-1);
     expect(repeat?.type === "window" && repeat.request).toStrictEqual({
       logicalWidth: crossed.logicalWidth,
-      lightLayout: crossed.lightLayout,
       library: undefined,
       entries: [
         { sector: 11, dx: -1, dy: 0 },

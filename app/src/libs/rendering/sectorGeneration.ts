@@ -32,7 +32,7 @@ export const createSectorGeneration = () => {
 
   return {
     /** Each sector's encoded tile values double as its terrain revision. */
-    window: (request: WindowRequest) => {
+    window: (request: TerrainWindowRequest) => {
       const key = JSON.stringify(
         request.entries.map(({ source, dx, dy }) => [
           source.sector,
@@ -106,7 +106,7 @@ export const createSectorWorkerHandler = () => {
 // Two consecutive letters per integer terrace, starting at the deepest seabed.
 // A grid without a terrain field has no terraces or ice.
 const FIRST_TERRACE = "A".charCodeAt(0);
-const NO_TERRACE = "-";
+export const flatSectorTiles = (size: number) => "-".repeat(size);
 
 /** Copies generated tile values onto a grid prepared from the same sources. */
 export const applySectorTiles = (grid: Grid<TerrainHex>, tiles: string) => {
@@ -119,17 +119,12 @@ export const applySectorTiles = (grid: Grid<TerrainHex>, tiles: string) => {
   }
 };
 
-const createGenerationWindow = (request: WindowRequest, previous: FieldGrids) => {
+const createGenerationWindow = (
+  request: TerrainWindowRequest,
+  previous: FieldGrids,
+) => {
   const results = new Map<number, string>();
   const fieldGrids: FieldGrids = new Map();
-  if (request.lightLayout) {
-    for (const { source } of request.entries)
-      results.set(
-        source.sector,
-        NO_TERRACE.repeat(source.map.width * source.map.height),
-      );
-    return { results, fieldGrids };
-  }
   const placed = request.entries.map((entry) => ({ ...entry.source, ...entry }));
   const wallPlans = planVillageWallWindow(placed);
   // One terrain field spans the same aligned grid as travel, without changing its navigation.
@@ -170,7 +165,7 @@ const createGenerationWindow = (request: WindowRequest, previous: FieldGrids) =>
     if (!grid) continue;
     const local = sectorField(nav, field, entry, grid) ?? createLocalWaterField(grid);
     if (!local) {
-      results.set(sector, NO_TERRACE.repeat(grid.size));
+      results.set(sector, flatSectorTiles(grid.size));
       continue;
     }
     applyTerrainField(grid, local, (tile) => hasWorldWaterDepth(tile.spec));
@@ -239,9 +234,8 @@ export type WindowSourceEntry = {
   source: SectorSource;
 };
 
-export type WindowRequest = {
+export type TerrainWindowRequest = {
   logicalWidth: number;
-  lightLayout: boolean;
   library: SectorLibrary;
   entries: WindowSourceEntry[];
   /** Navigation already built for these entries, shared when generation runs in process. */
@@ -252,7 +246,10 @@ export type WindowRequest = {
 export type GlobeClimateRequest = { protectedSectors: number[] };
 
 /** A window request whose sources and library may be omitted when the worker holds them. */
-export type WorkerWindowRequest = Omit<WindowRequest, "library" | "entries" | "nav"> & {
+export type WorkerWindowRequest = Omit<
+  TerrainWindowRequest,
+  "library" | "entries" | "nav"
+> & {
   library?: SectorLibrary;
   entries: (Omit<WindowSourceEntry, "source"> & {
     sector: number;
