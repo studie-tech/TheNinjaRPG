@@ -81,6 +81,9 @@ export const useSkillReset = ({ enabled = true }: { enabled?: boolean } = {}) =>
     enabled,
     staleTime: 0,
   });
+  // A failed read keeps the last skills on screen, which a completed reset has removed.
+  const ownedSkills = api.skillTree.getUserSkills.useQuery(undefined, { enabled });
+  const reads = [allowance, ownedSkills];
 
   // Mutations
   const { mutate: resetSkills, isPending } = api.skillTree.resetSkillPoints.useMutation(
@@ -108,6 +111,7 @@ export const useSkillReset = ({ enabled = true }: { enabled?: boolean } = {}) =>
           utils.skillTree.getUserSkills.invalidate(),
           utils.skillTree.getFolderStats.invalidate(),
           utils.skillTree.getResetInfo.invalidate(),
+          utils.profile.getUser.invalidate(),
         ]);
       },
     },
@@ -116,10 +120,15 @@ export const useSkillReset = ({ enabled = true }: { enabled?: boolean } = {}) =>
   return {
     userData,
     resetInfo: allowance.data,
-    /** Whether the price shown is current; an outdated one could charge for a free label. */
-    isPriceCurrent: allowance.isSuccess && !allowance.isFetching,
-    isPriceError: allowance.isError && !allowance.isFetching,
-    refetchPrice: allowance.refetch,
+    /**
+     * Whether the price and skills shown are current; outdated ones could charge for a free
+     * label or for a reset that already happened. A read paused offline is not idle.
+     */
+    isCurrent: reads.every((read) => read.isSuccess && read.fetchStatus === "idle"),
+    isReadError: reads.some((read) => read.isError && read.fetchStatus === "idle"),
+    retryReads: () => {
+      for (const read of reads) if (read.isError) void read.refetch();
+    },
     resetSkills,
     isPending,
     feedback: actionFeedback.feedback,
@@ -129,17 +138,17 @@ export const useSkillReset = ({ enabled = true }: { enabled?: boolean } = {}) =>
 
 type SkillReset = ReturnType<typeof useSkillReset>;
 
-/** The outcome of a reset, or a retry when its price could not be loaded. */
+/** The outcome of a reset, or a retry when its price or the skills could not be loaded. */
 export const SkillResetFeedback: React.FC<{ skillReset: SkillReset }> = ({
-  skillReset: { feedback, isPriceError, refetchPrice },
+  skillReset: { feedback, isReadError, retryReads },
 }) => (
   <>
     {feedback && <FeedbackAlert feedback={feedback} />}
-    {isPriceError && (
+    {isReadError && (
       <QueryError
-        message="Unable to load your reset allowance."
+        message="Unable to load your skills and reset price."
         retryVariant="outline"
-        onRetry={() => void refetchPrice()}
+        onRetry={retryReads}
       />
     )}
   </>
@@ -158,7 +167,7 @@ export const ResetSkillsButton: React.FC<ResetSkillsButtonProps> = ({
   className,
   variant = "default",
 }) => {
-  const { userData, resetInfo, isPriceCurrent, isPriceError, resetSkills, isPending } =
+  const { userData, resetInfo, isCurrent, isReadError, resetSkills, isPending } =
     skillReset;
 
   // Only show if we have userData
@@ -168,7 +177,7 @@ export const ResetSkillsButton: React.FC<ResetSkillsButtonProps> = ({
   const isFree = resetInfo?.isFree;
   const canAffordPaid = userData.reputationPoints >= COST_SKILL_RESET;
   const canAfford = Boolean(isFree) || canAffordPaid;
-  const canReset = isPriceCurrent && canAfford && !isPending;
+  const canReset = isCurrent && canAfford && !isPending;
 
   return (
     <Confirm
@@ -180,11 +189,11 @@ export const ResetSkillsButton: React.FC<ResetSkillsButtonProps> = ({
           type="submit"
           className={className}
           disabled={!canReset}
-          variant={isPriceCurrent && !canAfford ? "destructive" : variant}
+          variant={isCurrent && !canAfford ? "destructive" : variant}
         >
-          {isPriceError ? (
+          {isReadError ? (
             "Reset Skills"
-          ) : isPending || !isPriceCurrent ? (
+          ) : isPending || !isCurrent ? (
             <Loader size={5} />
           ) : isFree ? (
             `Reset Skills (${freeResetNote(
