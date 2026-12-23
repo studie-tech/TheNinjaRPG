@@ -29,7 +29,7 @@ import {
   spriteAnimationSchema,
 } from "@/validators/spriteAnimation";
 
-/** Staff-managed immutable sheets and reversible AI bindings, used by new battles. */
+/** Staff-managed immutable sheets and reversible AI bindings. */
 export const spriteAnimationRouter = createTRPCRouter({
   /** Load the AI's available actions with its bindings and the sheets they point at. */
   getAiConfig: protectedProcedure
@@ -197,7 +197,7 @@ export const spriteAnimationRouter = createTRPCRouter({
       );
       return {
         success: true,
-        message: "Animation assignment saved; new battles use the updated selection",
+        message: "Library assignment saved. The character’s 3D motion is unchanged.",
       };
     }),
 });

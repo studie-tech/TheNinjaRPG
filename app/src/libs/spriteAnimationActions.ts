@@ -33,9 +33,8 @@ export const animationActions = (ai: AnimationAi) => [
 ];
 
 /**
- * Coverage of one AI's actions by their own sprite sheets. Actions without a sheet fall
- * back to idle, so a missing idle sheet leaves the AI on its static image everywhere.
- * Boss arrival only plays for transformation targets and is left out of the count.
+ * Coverage of one AI's actions in the sheet library. Boss arrival sets the
+ * transformation effect's duration and is left out of the action count.
  */
 export const summarizeAnimationCoverage = (
   ai: AnimationAi,

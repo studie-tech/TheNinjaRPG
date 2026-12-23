@@ -118,6 +118,7 @@ it("shows invalid sheet feedback and permits correction without losing the draft
 
 it("previews library candidates and resets without saving until Apply", () => {
   const view = render(<AiSpriteAnimations userId="ai" />);
+  expect(view.getByText(/never display these sheets/)).toBeTruthy();
   fireEvent.click(view.getByRole("button", { name: "Move sheet" }));
   expect(view.getByRole("img", { name: "Move sheet" })).toBeTruthy();
   expect(assign).not.toHaveBeenCalled();

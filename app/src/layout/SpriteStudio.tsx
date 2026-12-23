@@ -55,7 +55,7 @@ import { formatTimeAgo } from "@/utils/time";
 import { UploadButton } from "@/utils/uploadthing";
 import type { SpriteSource } from "@/validators/spriteStudio";
 
-/** Create character sprites through gameasset.dev and review them before they reach battles. */
+/** Create character sprites through gameasset.dev and review them for the sheet library. */
 export const SpriteStudio = () => {
   const studio = useSpriteStudio();
   const { account, generations } = studio;
@@ -64,10 +64,15 @@ export const SpriteStudio = () => {
     <>
       <ContentBox
         title="Sprite Studio"
-        subtitle="Animate any character, ready for battle"
+        subtitle="Create and review sheets for the animation library"
         defaultBackHref="/manual"
         topRightContent={balance && <Balance credits={balance.credits} />}
       >
+        <p className="text-muted-foreground mb-3 text-sm">
+          Generating sheets costs credits. Assignments organize the library and do not
+          change how characters look or move on 3D maps or battlefields. Boss arrival
+          uses only the sheet’s duration to time the effect.
+        </p>
         {account.isPending && <output>Connecting to gameasset.dev…</output>}
         {account.error && (
           <p role="alert" className="text-destructive text-sm">
@@ -91,7 +96,7 @@ export const SpriteStudio = () => {
       {account.data?.enabled && (
         <ContentBox
           title="Sprite queue"
-          subtitle="Review each result before it reaches the library"
+          subtitle="Review sheets for the library. Each new take costs credits."
           initialBreak
         >
           {generations.isPending && <output>Loading the queue…</output>}
@@ -389,7 +394,7 @@ const Composer = ({ studio }: { studio: Studio }) => {
         </div>
         <p className="mt-2 text-muted-foreground text-xs">
           Creates a {spriteSheetFrames(preset.frames)}-frame sheet at {SPRITE_SHEET_FPS}{" "}
-          fps. Credits are held now and returned if generation fails.
+          fps for the library. Credits are held now and returned if generation fails.
         </p>
         {studio.generate.error && (
           <p role="alert" className="mt-2 text-destructive text-sm">
