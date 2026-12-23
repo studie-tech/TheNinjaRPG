@@ -1,23 +1,6 @@
-import { LocateFixed, Navigation } from "lucide-react";
+import { Navigation } from "lucide-react";
 import type { PointerEvent } from "react";
-import { Button } from "@/components/ui/button";
 import type { Footing } from "@/libs/sector-map/footing";
-
-/** Restore the follow view without changing the player's position or facing. */
-export const TravelCameraReset = ({ reset }: { reset: () => void }) => (
-  <Button
-    data-map-hud=""
-    type="button"
-    size="icon"
-    variant="outline"
-    aria-label="Reset camera behind character"
-    title="Reset camera behind character"
-    onClick={reset}
-    className="bg-background/90 shadow-md"
-  >
-    <LocateFixed className="h-5 w-5" />
-  </Button>
-);
 
 /** Capture one pointer for continuous movement and clear steering when the gesture ends. */
 export const TravelStick = ({ steer }: { steer: (input: Footing) => void }) => {

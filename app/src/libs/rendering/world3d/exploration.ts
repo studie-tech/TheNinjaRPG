@@ -354,9 +354,7 @@ export const createChaseCamera = (
   const streetHeight = 2 * Math.tan((streetFov * Math.PI) / 360);
   const camera = new PerspectiveCamera(streetFov, 1, 0.06, 380);
   const boom = new PerspectiveCamera();
-  const home = (heading: number) =>
-    boom.position.set(5 * Math.sin(heading), 1.05, 5 * Math.cos(heading));
-  home(yaw);
+  boom.position.set(5 * Math.sin(yaw), 1.05, 5 * Math.cos(yaw));
   const orbit = new OrbitControls(boom, canvas);
   camera.userData.travelTarget = orbit.target;
   orbit.enablePan = false;
@@ -406,12 +404,6 @@ export const createChaseCamera = (
     },
     rotate: (direction: number, seconds: number) =>
       orbit.rotateLeft(direction * seconds * 2.2),
-    reset: (heading: number) => {
-      home(heading).add(orbit.target);
-      checked = -Infinity;
-      orbit.update();
-      wake();
-    },
     follow: (
       foot: { x: number; y: number; z: number },
       now: number,

@@ -246,7 +246,7 @@ it("predicts a conservative actor size only while approaching street view", () =
   chase.dispose();
 });
 
-it("zooms from behind the player into the sector overview and resets at the new footing", () => {
+it("zooms into the sector overview and back to the moving player", () => {
   const canvas = document.createElement("canvas");
   const chase = createChaseCamera(canvas, 0, vi.fn());
   const foot = { x: 1, y: 0, z: 2 };
@@ -269,11 +269,12 @@ it("zooms from behind the player into the sector overview and resets at the new 
   expect(chase.camera.fov).toBe(32);
   expect(chase.camera.position.y).toBeGreaterThan(chase.camera.position.z - foot.z);
   expect(chase.target.clone().project(chase.camera).y).toBeCloseTo(0);
-  chase.reset(Math.PI / 2);
+  for (let i = 0; i < 5; i++)
+    canvas.dispatchEvent(new WheelEvent("wheel", { deltaY: -850, cancelable: true }));
   chase.follow(foot, 700, () => [], true);
-  expect(chase.camera.position.x).toBeCloseTo(foot.x + 5);
-  expect(chase.camera.position.z).toBeCloseTo(foot.z);
-  expect(range()).toBeCloseTo(initial);
+  expect(chase.target.x).toBeCloseTo(foot.x);
+  expect(chase.target.z).toBeCloseTo(foot.z);
+  expect(range()).toBeLessThanOrEqual(initial);
   expect(chase.camera.fov).toBe(49);
   chase.dispose();
 });
