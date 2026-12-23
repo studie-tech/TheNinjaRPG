@@ -95,7 +95,7 @@ it.each([
   expect(test.scope.setTarget).not.toHaveBeenCalled();
 });
 
-it("ignores sector movement keys while hidden and accepts them when visible again", () => {
+it("only steps by hex on a visible guided map, including at a sector border", () => {
   const map = {
     width: 6,
     height: 6,
@@ -118,6 +118,7 @@ it("ignores sector movement keys while hidden and accepts them when visible agai
     pendingCrossRef: { current: null },
     pendingWorldTargetRef: { current: null },
     isActiveRef: { current: false },
+    travelSnapshot: { current: { thirdPerson: false } },
     isTravelKeyBlocked: () => false,
     originRef: { current: { col: 5, row: 4 } },
     pathFinderRef: { current: {} },
@@ -130,6 +131,12 @@ it("ignores sector movement keys while hidden and accepts them when visible agai
   for (const key of ["w", "s", "q", "e", "a", "d"]) onKeyDown({ key });
   expect(scope.setTarget).not.toHaveBeenCalled();
   scope.isActiveRef.current = true;
+  // An offscreen or temporarily disabled camera leaves these keys unconsumed.
+  scope.travelSnapshot.current.thirdPerson = true;
+  for (const key of ["q", "e", "w", "s", "a", "d"]) onKeyDown({ key });
+  expect(scope.setTarget).not.toHaveBeenCalled();
+  expect(scope.routeTowardWorldTarget).not.toHaveBeenCalled();
+  scope.travelSnapshot.current.thirdPerson = false;
   onKeyDown({ key: "w" });
   expect(scope.setTarget).toHaveBeenCalledWith({ x: 5, y: 5 });
   expect(scope.routeTowardWorldTarget).not.toHaveBeenCalled();

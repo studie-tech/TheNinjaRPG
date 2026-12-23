@@ -756,9 +756,14 @@ const SectorScene = (props: SectorProps & { centerEntry: SectorWindowEntry }) =>
   // Router for forwarding
   const router = useNavigationRouter();
 
-  // Movement based on ASDQWE keys
+  // Only the guided map steps by hex, even when the third-person camera ignores a key.
   const onDocumentKeyDown = (event: KeyboardEvent) => {
-    if (!isActiveRef.current || isTravelKeyBlocked(event)) return;
+    if (
+      !isActiveRef.current ||
+      travelSnapshot.current?.thirdPerson ||
+      isTravelKeyBlocked(event)
+    )
+      return;
     if (originRef.current && pathFinderRef.current) {
       const x = originRef.current.col;
       const y = originRef.current.row;
@@ -3399,6 +3404,7 @@ const SectorScene = (props: SectorProps & { centerEntry: SectorWindowEntry }) =>
 
 export default Sector;
 
+/** Limit the fallback to the failed URL so a different arrival portrait can load. */
 export const NpcArrivalPortrait = ({ npc }: { npc: SectorUser }) => {
   const [failedAvatar, setFailedAvatar] = useState<string | null>(null);
   const avatar = travelAvatar(npc);
