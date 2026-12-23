@@ -34,13 +34,20 @@ export const createWorldRoads = async (
   geometry.setAttribute("paving", new BufferAttribute(data.paving, 1));
   geometry.setIndex(new BufferAttribute(data.indices, 1));
   geometry.computeVertexNormals();
-  const material = new MeshStandardMaterial({ vertexColors: true, roughness: 0.95 });
+  // Dry verges reveal the actual terrain beneath the lane. Planks retain
+  // full opacity and depth so water and contact decals can follow the deck.
+  const material = new MeshStandardMaterial({
+    vertexColors: true,
+    roughness: 0.95,
+    transparent: !data.winter,
+  });
   configureWorldTerrainSurface(material, {
     roads: data.winter ? "winter" : true,
     shade: options?.shade,
   });
   const mesh = new Mesh(geometry, material);
   mesh.name = "world-roads";
+  mesh.renderOrder = -1;
   mesh.receiveShadow = mesh.castShadow = true;
   container.add(mesh);
   const releaseLighting = configureWorldCloudMaterials(container);
