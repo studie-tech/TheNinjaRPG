@@ -15,6 +15,7 @@ import { characterModelNodes } from "@/libs/rendering/world3d/modelNodes";
 import { servedUfsUrl } from "@/libs/uploadthing";
 import { chunkArray } from "@/utils/array";
 import { canonicalJson } from "@/utils/canonicalJson";
+import { groupBy } from "@/utils/grouping";
 import { textureImageUrl } from "@/utils/image";
 import {
   type CharacterModelProfile,
@@ -463,6 +464,7 @@ export const validateCharacterModelDocument = (
   );
   if (document.images.some((image) => !textures.has(image.uri)))
     throw new Error("Character models may use only their declared image dependencies.");
+  const nodesByName = groupBy(nodes, "name");
   if (animation) {
     if (
       meshes.length ||
@@ -485,7 +487,7 @@ export const validateCharacterModelDocument = (
       if (
         !node?.name ||
         !animation.joints.has(node.name) ||
-        nodes.filter((other) => other.name === node.name).length !== 1 ||
+        nodesByName.get(node.name)?.length !== 1 ||
         targets.has(target) ||
         !input ||
         !output ||
@@ -506,7 +508,7 @@ export const validateCharacterModelDocument = (
     return new Set<string>();
   }
   for (const name of selectedNodeNames(variant))
-    if (nodes.filter((node) => node.name === name).length !== 1)
+    if (nodesByName.get(name)?.length !== 1)
       throw new Error(`The model needs one uniquely named ${name} node.`);
   let triangles = 0;
   for (const [index, mesh] of meshes.entries())
@@ -544,19 +546,22 @@ export const validateCharacterModelDocument = (
   if (!triangles || triangles > 100_000)
     throw new Error("A character model must contain at most 100,000 triangles.");
   // Only the first bound mesh in each selected part supplies motion targets.
+  const firstBoundJoints = (node?: (typeof nodes)[number]): Set<string> | undefined => {
+    if (!node) return;
+    if (node.mesh !== undefined && node.skin !== undefined)
+      return skinJoints.get(node.skin);
+    for (const child of node.children ?? []) {
+      const joints = firstBoundJoints(nodes[child]);
+      if (joints) return joints;
+    }
+  };
   const selectedJoints = new Set<string>();
-  for (const part of variant.parts.filter((part) => part.skinned)) {
-    const index = nodes.findIndex((node) => node.name === part.node);
-    const inspect = (index: number): boolean => {
-      const node = nodes[index]!;
-      if (node.mesh !== undefined && node.skin !== undefined) {
-        for (const name of skinJoints.get(node.skin)!) selectedJoints.add(name);
-        return true;
-      }
-      return (node.children ?? []).some(inspect);
-    };
-    if (!inspect(index))
+  for (const part of variant.parts) {
+    if (!part.skinned) continue;
+    const joints = firstBoundJoints(nodesByName.get(part.node)?.[0]);
+    if (!joints)
       throw new Error("A skinned part must contain a mesh bound to the character rig.");
+    for (const name of joints) selectedJoints.add(name);
   }
   return selectedJoints;
 };

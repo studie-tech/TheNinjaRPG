@@ -339,6 +339,7 @@ it.each([
 const customBodyResources = (motion?: {
   name?: string;
   target?: string;
+  duplicateTarget?: boolean;
   times?: readonly number[];
   values?: readonly number[];
   external?: boolean;
@@ -366,7 +367,10 @@ const customBodyResources = (motion?: {
           asset: { version: "2.0" },
           scene: 0,
           scenes: [{ nodes: [0] }],
-          nodes: [{ name: options?.target ?? "root" }],
+          nodes: [
+            { name: options?.target ?? "root" },
+            ...(options?.duplicateTarget ? [{ name: "root" }] : []),
+          ],
           buffers: [
             {
               byteLength: binary.byteLength,
@@ -547,6 +551,7 @@ it("imports normalized 16-bit rotations while validating shared custom body moti
 it.each([
   [{ name: "idle" }, "incorrect name"],
   [{ target: "another-body-joint" }, "unique body joints"],
+  [{ duplicateTarget: true }, "unique body joints"],
   [{ times: [0, 0] }, "finite ordered keyframes"],
   [{ times: [0, 31] }, "finite ordered keyframes"],
   [{ values: [0, 0, 0, Number.NaN, 1, 0] }, "finite ordered keyframes"],
@@ -827,6 +832,11 @@ it("accepts bounded native geometry and the selected named skinned part", () => 
   expect(() => validateCharacterModelDocument(glb(missing), variant)).toThrow(
     "uniquely named",
   );
+  const duplicate = document();
+  duplicate.nodes.push({ name: "Outfit" });
+  expect(() => validateCharacterModelDocument(glb(duplicate), variant)).toThrow(
+    "uniquely named",
+  );
   const rig = document();
   rig.skins[0]!.joints = [99];
   expect(() => validateCharacterModelDocument(glb(rig), variant)).toThrow("rig");
@@ -850,10 +860,11 @@ it("checks nested skins without adding their joints to the first rig's motion ta
   const data = {
     ...document(),
     nodes: [
-      { name: "Outfit", mesh: 0, skin: 0, children: [2] },
+      { mesh: 0, skin: 0, children: [2] },
       { name: "root" },
       { mesh: 0, skin: 1 },
       { name: "extra" },
+      { name: "Outfit", children: [0] },
     ],
     skins: [{ joints: [1] }, { joints: [1, 3] }],
   };
