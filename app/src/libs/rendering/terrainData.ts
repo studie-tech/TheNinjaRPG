@@ -40,20 +40,7 @@ export const buildHexTerrainData = (
 ) => {
   const materials = new Map(grid.toArray().map((tile) => [tile, look(tile)]));
   const stockWater = (tile: TerrainHex) => !!materials.get(tile)?.waterDepth;
-  const terrain = lightLayout
-    ? null
-    : (field ??
-      ([...materials.values()].some((material) => material.waterDepth)
-        ? createTerrainField(
-            grid,
-            new Map(
-              [...materials].map(([tile, material]) => [
-                tile,
-                { isWater: material.isWater, frost: material.frost, flat: true },
-              ]),
-            ),
-          )
-        : null));
+  const terrain = lightLayout ? null : (field ?? createLocalWaterField(grid));
   if (terrain) applyTerrainField(grid, terrain, stockWater);
   else for (const tile of materials.keys()) tile.frozen = false;
   const surfaceTint = linearRenderColor(WATER_SURFACE),
@@ -771,6 +758,19 @@ const appendLilyPads = (
 };
 
 const snap = (value: number) => Math.round(value / 0.75) * 0.75;
+
+/** Outside a shared field, stock water gets local depth and ice over flat land. */
+export const createLocalWaterField = (grid: Grid<TerrainHex>) => {
+  if (!grid.toArray().some((tile) => hasWorldWaterDepth(tile.spec))) return null;
+  const cells = new Map<TerrainHex, TerrainCell>();
+  for (const tile of grid)
+    cells.set(tile, {
+      isWater: tile.spec?.isWater,
+      frost: terrainFrost(tile.spec?.key ?? ""),
+      flat: true,
+    });
+  return createTerrainField(grid, cells);
+};
 
 /**
  * A sector tile as the terrain field sees it. Only the stock ocean has a seabed; any other

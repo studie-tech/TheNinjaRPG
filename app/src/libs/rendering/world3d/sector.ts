@@ -1,10 +1,7 @@
 import alea from "alea";
 import { Group } from "three";
 import type { SectorPreviewData } from "@/libs/rendering/scenes/sectorPreview";
-import {
-  applySectorTiles,
-  type SectorTileResults,
-} from "@/libs/rendering/sectorGeneration";
+import { applySectorTiles } from "@/libs/rendering/sectorGeneration";
 import { sectorSpriteDescriptions } from "@/libs/rendering/sectorSprites";
 import { createSectorTerrainField } from "@/libs/rendering/terrainData";
 import { applyTerrainField } from "@/libs/rendering/terrainElevation";
@@ -31,7 +28,7 @@ export const createWorldSector = async (options: {
   signal: AbortSignal;
   data: SectorPreviewData;
   globalTileType?: number;
-  tiles?: SectorTileResults;
+  tiles?: string;
   wallPlan?: VillageWallPlan | null;
   lightLayout?: boolean;
   /** Compact the same visible scenery cells into one native instance draw per source part. */
@@ -59,7 +56,7 @@ export const createWorldSector = async (options: {
       data.villageType ?? null,
       options.wallPlan,
     );
-    if (options.tiles) applySectorTiles(grid, options.tiles);
+    if (options.tiles !== undefined) applySectorTiles(grid, options.tiles);
     else
       applyTerrainField(
         grid,
