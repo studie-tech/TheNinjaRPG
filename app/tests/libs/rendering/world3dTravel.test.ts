@@ -790,6 +790,39 @@ it("restores daytime shadow variants after night without recreating the world", 
   scene.dispose();
 });
 
+it("keeps edited water level and unfrozen in both sector previews and travel", async () => {
+  const f = fixture();
+  const center = f.state.window[0]!;
+  center.map = sectorMap(
+    12,
+    12,
+    (x) => ({ terrain: x === 5 ? "ice" : x === 6 ? "ocean" : "snow" }),
+    { sector: center.sector },
+  );
+  f.state.terrains.set("ice", {
+    ...BUILTIN_TERRAINS_BY_KEY.get("ice")!,
+    isWater: true,
+  });
+  f.state.terrains.set("ocean", {
+    ...BUILTIN_TERRAINS_BY_KEY.get("ocean")!,
+    textureUrl: "custom-ocean.webp",
+  });
+  const scene = await createWorldTravelScene(f.options);
+  const preview = await sectors.createWorldSector({
+    signal: f.options.signal,
+    data: {
+      ...center,
+      decorationAssets: f.state.decorations,
+      terrainRegistry: f.state.terrains,
+    },
+  });
+  for (const grid of [scene.sectors.get(center.sector)!.grid, preview.grid]) {
+    for (const col of [5, 6])
+      expect(grid.getHex({ col, row: 5 })).toMatchObject({ terrace: 0, frozen: false });
+  }
+  scene.dispose();
+});
+
 it("opens the current sector before neighbours finish and coalesces their updates without changing camera scale", async () => {
   const f = fixture();
   f.state.window.push(entry(725, 1, 0), entry(652, 0, 1));
