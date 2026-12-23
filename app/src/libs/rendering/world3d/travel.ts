@@ -1027,7 +1027,7 @@ export const createWorldTravelScene = async (options: TravelSceneOptions) => {
     ) {
       const hit = pick(event);
       options.onActorHover(hit.actor?.key ?? null, event.pointerType);
-      options.onTap(hit, { x: event.clientX, y: event.clientY });
+      options.onTap(hit);
     }
     if (!down.size) suppressTap = false;
   };

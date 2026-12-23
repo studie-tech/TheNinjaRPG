@@ -855,7 +855,6 @@ export const createWorldTravelActors = (options: {
       return {
         key: p.key,
         type: p.questId ? "questMarker" : p.battleId ? "battleMarker" : "avatar",
-        userId: user?.userId,
         npcPlacementId: user?.npcPlacementId,
         npcCopy: user?.npcCopy,
         battleId: p.battleId,

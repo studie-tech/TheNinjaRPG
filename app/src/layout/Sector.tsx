@@ -2483,12 +2483,10 @@ const SectorScene = (props: SectorProps & { centerEntry: SectorWindowEntry }) =>
     buildingSelection.approach(structure?.id ?? null);
   };
 
-  const onTravelTap = (hit: TravelPick, client: { x: number; y: number }) => {
-    if (
-      showSorroundingRef.current ||
-      performance.now() < ignoreMapClicksUntilRef.current
-    )
-      return;
+  const isMapClickSuppressed = () =>
+    showSorroundingRef.current || performance.now() < ignoreMapClicksUntilRef.current;
+  const onTravelTap = (hit: TravelPick) => {
+    if (isMapClickSuppressed()) return;
     const { actor, tile, locationId, structureId } = hit;
     if (actor?.type === "avatar" && !actor.npcPlacementId) {
       characterSelection.selectActor(actor.key);
@@ -2542,29 +2540,6 @@ const SectorScene = (props: SectorProps & { centerEntry: SectorWindowEntry }) =>
       actor.npcPlacementId
     ) {
       if (handleNpcTileInteraction(actor.npcPlacementId, actor.npcCopy)) return;
-    } else if (
-      showUsersRef.current &&
-      (actor?.type === "attack" || actor?.type === "heal" || actor?.type === "info")
-    ) {
-      const target = usersRef.current.find((user) => user.userId === actor.userId);
-      if (!target) return;
-      if (actor.type === "info") {
-        setProfileCard({ user: target, anchor: client, openedAt: performance.now() });
-      } else if (
-        target.longitude !== originRef.current?.col ||
-        target.latitude !== originRef.current?.row ||
-        movePendingRef.current ||
-        (actor.type === "attack" && isAttackingRef.current)
-      ) {
-        setTarget({ x: target.longitude, y: target.latitude });
-      } else if (actor.type === "heal") {
-        setHealTargetUser(target);
-      } else {
-        document.body.style.cursor = "wait";
-        setTargetUser(target);
-        attackSectorUser(target);
-      }
-      return;
     }
 
     if (tile) {
@@ -2706,8 +2681,7 @@ const SectorScene = (props: SectorProps & { centerEntry: SectorWindowEntry }) =>
             enabled:
               isActiveRef.current &&
               canAttemptAwakeAction(userRef.current) &&
-              !showSorroundingRef.current &&
-              performance.now() >= ignoreMapClicksUntilRef.current,
+              !isMapClickSuppressed(),
             lightDate,
             weather: weatherPreviewRef.current ?? skyRef.current?.weather,
             weatherTime: Date.now() - timeDiffRef.current,
@@ -2719,7 +2693,7 @@ const SectorScene = (props: SectorProps & { centerEntry: SectorWindowEntry }) =>
           // A dropped cosmetic sample is superseded by the next step or presence refresh.
           void shareFooting(point).catch(() => undefined);
         },
-        onTap: (hit, client) => travelCallbacks.current.onTap(hit, client),
+        onTap: (hit) => travelCallbacks.current.onTap(hit),
         onReady: () => travelCallbacks.current.onReady(),
         onHover: (structureId, locationId, pointerType) => {
           // Touch selects by tap. Leaving the canvas can mean entering the building control.
@@ -3026,22 +3000,38 @@ const SectorScene = (props: SectorProps & { centerEntry: SectorWindowEntry }) =>
           getBounds={() => travel.scene.current?.actorBounds(actionActorKey) ?? null}
           onClose={() => characterSelection.selectActor(null)}
           onAction={(type) => {
-            const bounds = travel.scene.current?.actorBounds(actionActorKey);
-            onTravelTap(
-              {
-                tile: null,
-                structureId: null,
-                locationId: null,
-                actor: {
-                  key: actionActorKey,
-                  type,
-                  userId: actionActor.userId,
-                  longitude: actionActor.longitude,
-                  latitude: actionActor.latitude,
-                },
-              },
-              { x: bounds ? bounds.x + bounds.width / 2 : 0, y: bounds?.top ?? 0 },
+            if (isMapClickSuppressed()) return;
+            characterSelection.selectActor(null);
+            buildingSelection.dismiss();
+            if (!showUsersRef.current) return;
+            const target = usersRef.current.find(
+              (user) => user.userId === actionActor.userId,
             );
+            if (!target) return;
+            if (type === "info") {
+              const bounds = travel.scene.current?.actorBounds(actionActorKey);
+              setProfileCard({
+                user: target,
+                anchor: {
+                  x: bounds ? bounds.x + bounds.width / 2 : 0,
+                  y: bounds?.top ?? 0,
+                },
+                openedAt: performance.now(),
+              });
+            } else if (
+              target.longitude !== originRef.current?.col ||
+              target.latitude !== originRef.current?.row ||
+              movePendingRef.current ||
+              (type === "attack" && isAttackingRef.current)
+            ) {
+              setTarget({ x: target.longitude, y: target.latitude });
+            } else if (type === "heal") {
+              setHealTargetUser(target);
+            } else {
+              document.body.style.cursor = "wait";
+              setTargetUser(target);
+              attackSectorUser(target);
+            }
           }}
         />
       )}
