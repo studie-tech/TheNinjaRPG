@@ -346,7 +346,7 @@ export const ProfileBracket: React.FC<{ compact?: boolean }> = ({
             </p>
           )}
         </TooltipTrigger>
-        <TooltipContent className="max-w-72">
+        <TooltipContent side="bottom" className="max-w-72">
           {userData.isEliteJonin ? (
             <>
               Elite Jonin use bracket {ELITE_JONIN_BRACKET}. Your fights are limited to
