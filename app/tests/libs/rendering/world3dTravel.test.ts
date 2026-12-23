@@ -270,28 +270,28 @@ it("shows actors in the reset chase view before a still map sleeps", async () =>
   scene.dispose();
 });
 
-it("picks the last pointer move before sleeping without rendering during the hover delay", async () => {
+it("presents a still map only for hover picks and picks the last move before sleeping", async () => {
   const f = stillMap();
   const scene = await createWorldTravelScene(f.options);
   f.advance(1000);
   f.advance(1200);
+  f.game.renderNow.mockClear();
   const move = (clientX: number) =>
     f.game.canvas.dispatchEvent(new MouseEvent("pointermove", { clientX }));
-  move(100);
-  f.advance(1300);
-  move(200);
-  f.advance(1350);
-  f.game.renderNow.mockClear();
-  f.advance(1380);
-  expect(f.game.renderNow).not.toHaveBeenCalled();
-  expect(f.game.rayAt).toHaveBeenCalledTimes(1);
-  f.advance(1400);
-  f.advance(1900);
-  expect(f.game.rayAt).toHaveBeenCalledTimes(2);
+  // Two pointer samples per frame for a second at 60 Hz.
+  for (let frame = 0; frame < 60; frame++) {
+    move(2 * frame);
+    move(2 * frame + 1);
+    f.advance(1300 + Math.round((frame * 1000) / 60));
+  }
+  expect(f.game.rayAt).toHaveBeenCalledTimes(10);
+  f.advance(2300);
+  f.advance(2800);
+  expect(f.game.rayAt).toHaveBeenCalledTimes(11);
   expect(f.game.rayAt).toHaveBeenLastCalledWith(
-    expect.objectContaining({ clientX: 200 }),
+    expect.objectContaining({ clientX: 119 }),
   );
-  expect(f.game.renderNow).toHaveBeenCalledTimes(1);
+  expect(f.game.renderNow).toHaveBeenCalledTimes(11);
   expect(f.options.onError).not.toHaveBeenCalled();
   scene.dispose();
 });
@@ -945,7 +945,7 @@ it("projects and picks the local entrance even when a neighboring shrine shares 
 });
 
 it.each(["30", "60", "120"] as const)(
-  "paces travel input at %s fps on a 120 Hz display",
+  "paces travel drags at %s fps on a 120 Hz display",
   async (frameRate) => {
     const f = fixture();
     f.game.detail = worldDetails("auto", { frameRate });
@@ -963,7 +963,7 @@ it.each(["30", "60", "120"] as const)(
       f.game.renderNow.mockClear();
       for (let i = 0; i < 6; i++) {
         f.game.canvas.dispatchEvent(
-          new MouseEvent("pointermove", { clientX: 400 + i, clientY: 300 }),
+          new MouseEvent("pointermove", { clientX: 400 + i, clientY: 300, buttons: 1 }),
         );
         f.advance(6000 + (i * 1000) / 120);
         expect(f.game.renderNow).toHaveBeenCalledTimes(

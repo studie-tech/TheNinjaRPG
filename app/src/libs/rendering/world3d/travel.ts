@@ -759,12 +759,15 @@ export const createWorldTravelScene = async (options: TravelSceneOptions) => {
     }
   };
   function wake() {
+    dirty = true;
+    subscribeFrame();
+  }
+  function subscribeFrame() {
     if (disposed || paused || !game.isActive()) {
       unsubscribeFrame?.();
       unsubscribeFrame = undefined;
       return;
     }
-    dirty = true;
     if (!unsubscribeFrame) {
       last = 0;
       unsubscribeFrame = renderingFrames.subscribe(tick);
@@ -1038,7 +1041,9 @@ export const createWorldTravelScene = async (options: TravelSceneOptions) => {
       suppressTap = true;
       manualCamera = true;
     }
-    wake();
+    // Hover alone needs a trailing pick, but the scene can stay still until it is due.
+    if (start || event.buttons) wake();
+    else subscribeFrame();
   };
   const pointerLeave = () => {
     pointer = undefined;
