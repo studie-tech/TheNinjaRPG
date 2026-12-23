@@ -1,5 +1,4 @@
 import { Color, Container, type RenderLayer, Sprite, Texture } from "pixi.js";
-import type { AvatarFacing } from "@/drizzle/constants";
 import { sampleAnimationClip } from "@/libs/rendering/animation";
 import {
   createSceneAssets,
@@ -115,8 +114,6 @@ export const createWorldSprites = async (
     bounds: WorldBounds;
     groundY: number;
     motion: Awaited<ReturnType<typeof createClipTextures>> | null;
-    loop: Awaited<ReturnType<typeof createClipTextures>> | null;
-    walk: Awaited<ReturnType<typeof createClipTextures>> | null;
     idleTexture: Texture;
     motionFrame: number;
   }[] = [];
@@ -134,11 +131,7 @@ export const createWorldSprites = async (
     pendingContacts.clear();
     if (!container.destroyed)
       container.destroy({ children: true, texture: false, textureSource: false });
-    for (const entry of entries) {
-      entry.motion?.dispose();
-      entry.loop?.dispose();
-      entry.walk?.dispose();
-    }
+    for (const entry of entries) entry.motion?.dispose();
     lightLease?.release();
     shadowLease?.release();
     assets.dispose();
@@ -184,39 +177,11 @@ export const createWorldSprites = async (
             return null;
           })
         : null;
-      const [loop, walk] = await Promise.all(
-        [description.loop, description.walk].map((sheet) =>
-          sheet
-            ? createClipTextures(game, sheet.clip, {
-                size: description.size,
-                rendition: 0,
-              }).catch((error: unknown) => {
-                if (
-                  game.signal.aborted ||
-                  game.isDisposed() ||
-                  (error instanceof Error && error.name === "AbortError")
-                )
-                  throw error;
-                // The still image remains if an optional loop cannot load.
-                console.warn("Looping artwork unavailable", error);
-                return null;
-              })
-            : null,
-        ),
-      );
       if (disposed || game.signal.aborted) {
         motion?.dispose();
-        loop?.dispose();
-        walk?.dispose();
         return null;
       }
-      return {
-        texture,
-        description,
-        motion,
-        loop: loop ?? null,
-        walk: walk ?? null,
-      };
+      return { texture, description, motion };
     }),
   );
   let shadowTexture: Texture | null = null;
@@ -311,9 +276,7 @@ export const createWorldSprites = async (
         !description.worldMaterial &&
         !worldAssetSource(description.image) &&
         !description.mask &&
-        !description.motion &&
-        !description.loop &&
-        !description.walk;
+        !description.motion;
       if (isCharacterCutout && texture) {
         const frame = opaqueFrame(texture);
         const scale = sprite.scale.clone();
@@ -444,8 +407,6 @@ export const createWorldSprites = async (
             : undefined,
         groundY,
         motion: result.value.motion,
-        loop: result.value.loop,
-        walk: result.value.walk,
         idleTexture: texture,
         motionFrame: -1,
         bounds: worldSpriteBounds({
@@ -520,77 +481,11 @@ export const createWorldSprites = async (
     offsetY: number;
   } | null = null;
   const softEffects = entries.filter((entry) => entry.shadow || entry.light);
-  const looping = entries.flatMap((entry) =>
-    entry.loop || entry.walk ? [{ ...entry, sprite: entry.sprite }] : [],
-  );
   return {
     container,
     entries,
     missing,
     dispose,
-    /**
-     * Plays each looping artwork from the scene clock: the walk while its owner moves, else the
-     * idle loop, mirrored when the heading differs from the way the art faces. Reduced motion
-     * holds the still image.
-     */
-    animateLoops: (
-      frame: GameFrame,
-      pose: { moving: boolean; heading?: AvatarFacing } = { moving: false },
-    ) => {
-      if (disposed) return;
-      const still =
-        frame.reducedMotion || game.visualEffects?.spriteAnimations === false;
-      for (const entry of looping) {
-        const walking = pose.moving && !!entry.walk;
-        const views = walking ? entry.walk : entry.loop;
-        const sheet = walking ? entry.description.walk : entry.description.loop;
-        const texture =
-          still || !views || !sheet
-            ? entry.idleTexture
-            : (views.views[
-                sampleAnimationClip(sheet.clip, frame.now + (sheet.offsetMs ?? 0)).index
-              ] ?? entry.idleTexture);
-        const facing =
-          !still && sheet && pose.heading
-            ? sheet.facing === pose.heading
-              ? 1
-              : -1
-            : Math.sign(entry.sprite.scale.x) || 1;
-        if (
-          entry.sprite.texture === texture &&
-          Math.sign(entry.sprite.scale.x) === facing
-        )
-          continue;
-        entry.sprite.texture = texture;
-        entry.sprite.width = (entry.description.size * texture.width) / texture.height;
-        entry.sprite.height = entry.description.size;
-        entry.sprite.scale.x = Math.abs(entry.sprite.scale.x) * facing;
-        entry.sprite.scale.y = -Math.abs(entry.sprite.scale.y);
-      }
-    },
-    /** Offscreen sectors retain their art while leaving the renderer's per-frame group traversal. */
-    setRenderable: (value: boolean) => {
-      if (container.renderable === value) return;
-      container.renderable = value;
-      if (!staticScenery || !simpleLighting) return;
-      for (const group of [shadows, lights, flatGround]) {
-        if (!group) continue;
-        if (value) group.enableRenderGroup();
-        else group.disableRenderGroup();
-      }
-    },
-    /** Moving effects retain their actor transforms while sharing the terrain's draw order. */
-    attachGroundEffects: (layer: RenderLayer) => {
-      if (shadows) {
-        shadows.zIndex = 0;
-        layer.attach(shadows);
-      }
-      if (lights) {
-        lights.zIndex = 1;
-        layer.attach(lights);
-      }
-      layer.sortRenderLayerChildren();
-    },
     /** Render layers preserve scope ownership/transforms while keeping identity pins outside physical lighting. */
     attachLayers: (
       layers: { ground?: RenderLayer; world: RenderLayer; ui: RenderLayer },

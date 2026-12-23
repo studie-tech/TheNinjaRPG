@@ -66,7 +66,7 @@ const setup = () => {
     scope,
   ) as CrossingHandler;
   const reconcileCrossing = evaluate(
-    `${block("  const reconcileCrossing = async (", "  const clearAllHighlights")}\nreturn reconcileCrossing;`,
+    `${block("  const reconcileCrossing = async (", "  const [isMoving, setMoving]")}\nreturn reconcileCrossing;`,
     { ...scope, commitMovePosition },
   ) as CrossingHandler;
   const handlers = { ...scope, commitMovePosition, reconcileCrossing };

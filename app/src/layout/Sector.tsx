@@ -1181,29 +1181,17 @@ const SectorScene = (props: SectorProps & { centerEntry: SectorWindowEntry }) =>
     walkAnimatingRef.current = false;
   };
 
-  /**
-   * Re-anchor the character into an already-rendered window sector (no server
-   * round trip): re-point the grid/pathfinder and the marker layer,
-   * follow the camera, background and hover-highlight into it.
-   */
+  /** Reuse a loaded sector for navigation and refresh the scene at the new origin. */
   const reAnchorToSector = (sector: number, col: number, row: number): boolean => {
     const registry = travel.scene.current;
-    const wrapper = registry?.sectors.get(sector);
     const grid = registry?.sectors.get(sector)?.grid;
-    if (!wrapper || !grid) return false;
+    if (!registry || !grid) return false;
     sectorRef.current = sector;
     gridRef.current = grid;
     pathFinderRef.current = new PathCalculator(grid);
     originRef.current = grid.getHex({ col, row });
     animatedPositionRef.current = { x: col, y: row };
-    // The hover path follows the character into the new sector; any tiles
-    // lit in the old window (across all sectors) are cleared so a stale
-    // window offset can't leave an orphaned highlight behind
-    clearAllHighlights();
-    const map = sectorWindowRef.current.sectors.find(
-      (candidate) => candidate.sector === sector,
-    )?.map;
-    if (map) registry?.setBackground(map);
+    registry.reAnchor();
     return true;
   };
 
@@ -1682,8 +1670,6 @@ const SectorScene = (props: SectorProps & { centerEntry: SectorWindowEntry }) =>
       await refreshMovementPosition(requestTarget);
     }
   };
-
-  const clearAllHighlights = () => travel.scene.current?.clearHighlights();
 
   const [isMoving, setMoving] = useState(false);
   const movementUiPending = useRef(false);
