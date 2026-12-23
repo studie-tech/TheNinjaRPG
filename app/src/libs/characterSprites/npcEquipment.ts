@@ -9,12 +9,12 @@ import {
 import { sharedNpcPortraits } from "@/libs/characterSprites/sharedNpcPortraits";
 import { isCompatibleEquipSlot } from "@/libs/item";
 import { resolveNpcOutfit } from "@/libs/rendering/world3d/actorAppearance";
+import { canonicalJson } from "@/utils/canonicalJson";
 import type { SpriteAppearance, SpriteLayer } from "@/validators/characterSprites";
 
 /**
  * NPC cosmetic slots dress an authored humanoid without granting inventory,
- * effects or loot. Omit the override when the client can use the portrait
- * mapping unchanged. Never guess a body for a creature or an unknown portrait.
+ * effects or loot. Never guess a body for a creature or an unknown portrait.
  */
 export const resolveNpcEquipment = (template: NpcTemplate) => {
   if (!template.cosmeticSlots?.length && !template.items?.length) return;
@@ -44,6 +44,15 @@ export const resolveNpcEquipment = (template: NpcTemplate) => {
     layers.push(npcCosmeticLayer(position, original, visual));
   }
   return layers.length ? withSpriteEquipment(base, layers) : undefined;
+};
+
+/** Travel actors can reconstruct an identical outfit from their public portrait alone. */
+export const resolveTravelNpcEquipment = (template: NpcTemplate) => {
+  const appearance = resolveNpcEquipment(template);
+  if (!appearance) return;
+  const portrait = resolveNpcOutfit(template)?.appearance;
+  if (portrait && canonicalJson(appearance) === canonicalJson(portrait)) return;
+  return appearance;
 };
 
 /** Capture a portrait-only grip at initiation so basic strikes and replays use the visible weapon. */
