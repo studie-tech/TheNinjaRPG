@@ -1,17 +1,7 @@
 import { expect, it } from "bun:test";
-import { BoxGeometry, Mesh, MeshStandardMaterial, ShaderLib } from "three";
+import { BoxGeometry, Mesh, MeshStandardMaterial } from "three";
 import { prepareHomeLighting } from "@/libs/rendering/world3d/homeLighting";
-
-const compile = (material: MeshStandardMaterial) => {
-  const shader = {
-    fragmentShader: ShaderLib.standard.fragmentShader,
-    vertexShader: ShaderLib.standard.vertexShader,
-    uniforms: {} as Record<string, { value: unknown }>,
-  };
-  material.onBeforeCompile(shader as Parameters<MaterialHook>[0], {} as never);
-  return shader;
-};
-type MaterialHook = MeshStandardMaterial["onBeforeCompile"];
+import { compile } from "../../setup/standardShader";
 
 it("keeps window paper and floor light tied to the same room through live setting changes", () => {
   const wall = new Mesh(new BoxGeometry(4.24, 1.7, 5.74), new MeshStandardMaterial());

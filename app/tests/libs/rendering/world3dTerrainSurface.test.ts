@@ -8,7 +8,6 @@ import {
   RedFormat,
   RepeatWrapping,
   Scene,
-  ShaderLib,
   Texture,
   Vector3,
 } from "three";
@@ -22,6 +21,7 @@ import {
 } from "@/libs/rendering/world3d/terrainSurface";
 import { configureWorldWaterMaterial } from "@/libs/rendering/world3d/water";
 import { deferred } from "../../setup/deferred";
+import { compile } from "../../setup/standardShader";
 
 const cleanups: (() => void)[] = [];
 afterEach(() => {
@@ -76,15 +76,7 @@ const receiver = (
     source.dispose();
     geometry.dispose();
   });
-  const shader = {
-    vertexShader: ShaderLib.standard.vertexShader,
-    fragmentShader: ShaderLib.standard.fragmentShader,
-    uniforms: {} as Record<string, { value: any }>,
-  };
-  mesh.material.onBeforeCompile(
-    shader as Parameters<typeof mesh.material.onBeforeCompile>[0],
-    {} as never,
-  );
+  const shader = compile(mesh.material);
   const render = (scene: Scene) =>
     mesh.material.onBeforeRender({} as never, scene, {} as never, geometry, mesh, root);
   return { source, mesh, shader, render };

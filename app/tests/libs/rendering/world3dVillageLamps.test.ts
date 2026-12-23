@@ -5,7 +5,6 @@ import {
   DataTexture,
   Group,
   InstancedMesh,
-  type Material,
   Matrix4,
   Mesh,
   MeshStandardMaterial,
@@ -13,7 +12,6 @@ import {
   PerspectiveCamera,
   PointLight,
   Scene,
-  ShaderLib,
   Uint8BufferAttribute,
   Vector3,
 } from "three";
@@ -32,19 +30,7 @@ import {
   setVillageLampLight,
 } from "@/libs/rendering/world3d/villageLamps";
 import { BUILTIN_TERRAINS_BY_KEY } from "@/libs/sector-map/terrains";
-
-const compile = (material: Material) => {
-  const shader = {
-    vertexShader: ShaderLib.standard.vertexShader,
-    fragmentShader: ShaderLib.standard.fragmentShader,
-    uniforms: {} as Record<string, { value: unknown }>,
-  };
-  material.onBeforeCompile(
-    shader as Parameters<Material["onBeforeCompile"]>[0],
-    {} as never,
-  );
-  return shader;
-};
+import { compile } from "../../setup/standardShader";
 
 it("lights actual window glass at both distances and leaves decorative gold unlit", () => {
   const geometry = new BoxGeometry(),

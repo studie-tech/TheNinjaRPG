@@ -6,7 +6,6 @@ import {
   MeshStandardMaterial,
   PerspectiveCamera,
   Scene,
-  ShaderLib,
   Texture,
 } from "three";
 import { createHexGrid } from "@/libs/hexgrid";
@@ -21,6 +20,7 @@ import {
   type WorldIceReflection,
 } from "@/libs/rendering/world3d/terrainSurface";
 import { BUILTIN_TERRAINS_BY_KEY } from "@/libs/sector-map/terrains";
+import { compile } from "../../setup/standardShader";
 
 const cleanups: (() => void)[] = [];
 afterEach(() => {
@@ -164,15 +164,7 @@ it("shares the grain and reflection inputs across solid ice, frozen seas and par
   for (const kind of ["ice", "ocean", "mixed"] as const) {
     const f = lake(kind);
     scene.add(f.terrain.container);
-    const shader = {
-      vertexShader: ShaderLib.standard.vertexShader,
-      fragmentShader: ShaderLib.standard.fragmentShader,
-      uniforms: {} as Record<string, { value: unknown }>,
-    };
-    f.material.onBeforeCompile(
-      shader as Parameters<typeof f.material.onBeforeCompile>[0],
-      {} as never,
-    );
+    const shader = compile(f.material);
     const draw = () =>
       f.material.onBeforeRender(
         {} as never,

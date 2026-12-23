@@ -4,14 +4,12 @@ import {
   BufferAttribute,
   Group,
   InstancedMesh,
-  type Material,
   Matrix4,
   Mesh,
   MeshStandardMaterial,
   OrthographicCamera,
   PerspectiveCamera,
   Scene,
-  ShaderLib,
   Texture,
   Vector3,
 } from "three";
@@ -28,25 +26,13 @@ import { acquirePlant } from "@/libs/rendering/world3d/plantGeometry";
 import { sectorGroundPoint, worldGroundPoint } from "@/libs/rendering/world3d/terrain";
 import { createWorldTerrainSurface } from "@/libs/rendering/world3d/terrainSurface";
 import { BUILTIN_TERRAINS_BY_KEY } from "@/libs/sector-map/terrains";
+import { compile } from "../../setup/standardShader";
 
 const cleanups: (() => void)[] = [];
 afterEach(() => {
   for (const cleanup of cleanups.splice(0)) cleanup();
   vi.restoreAllMocks();
 });
-
-const compile = (material: Material) => {
-  const shader = {
-    vertexShader: ShaderLib.standard.vertexShader,
-    fragmentShader: ShaderLib.standard.fragmentShader,
-    uniforms: {} as Record<string, { value: unknown }>,
-  };
-  material.onBeforeCompile(
-    shader as Parameters<Material["onBeforeCompile"]>[0],
-    {} as never,
-  );
-  return shader;
-};
 
 const tree = (name: string, compact = false) => {
   const geometry = new BoxGeometry(2, 6, 2),

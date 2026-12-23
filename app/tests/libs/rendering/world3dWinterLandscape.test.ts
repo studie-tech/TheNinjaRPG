@@ -6,7 +6,6 @@ import {
   Raycaster,
   RepeatWrapping,
   Scene,
-  ShaderLib,
   ShaderMaterial,
   Vector3,
 } from "three";
@@ -28,6 +27,7 @@ import { isWinterLandscape } from "@/libs/rendering/world3d/winterLandscape";
 import { createWinterQuay } from "@/libs/rendering/world3d/winterQuay";
 import { worldSunlight } from "@/libs/rendering/worldSunlight";
 import { BUILTIN_TERRAINS_BY_KEY } from "@/libs/sector-map/terrains";
+import { compile } from "../../setup/standardShader";
 
 it("keeps a cold coastal settlement's reclaimed pads snowy without changing the map", () => {
   const grid = createHexGrid(40, 5, 1, { x: 0, y: 0 }).map((tile) => {
@@ -185,15 +185,7 @@ it("lights filtered quay powder with the scene grain and existing shadow pass", 
   const source = mesh.material;
   const release = configureWorldCloudMaterials(mesh);
   try {
-    const shader = {
-      vertexShader: ShaderLib.standard.vertexShader,
-      fragmentShader: ShaderLib.standard.fragmentShader,
-      uniforms: {} as Record<string, { value: unknown }>,
-    };
-    mesh.material.onBeforeCompile(
-      shader as Parameters<typeof mesh.material.onBeforeCompile>[0],
-      {} as never,
-    );
+    const shader = compile(mesh.material);
     expect(shader.uniforms.worldHigh?.value).toBeFalse();
     expect(
       shader.fragmentShader.match(/texture2D\(worldTerrainSurface,/g),
