@@ -46,6 +46,8 @@ interface ConfirmProps {
     actions: { close: () => void },
   ) => void;
   onClose?: () => void;
+  /** Where focus goes when the dialog closes; the trigger by default. */
+  returnFocusRef?: React.RefObject<HTMLElement | null>;
 }
 
 /**
@@ -101,7 +103,7 @@ export const Confirm: React.FC<ConfirmProps> = (props) => {
       <span className="contents" onClick={(e) => e.stopPropagation()}>
         <Modal
           id={props.id}
-          returnFocusRef={triggerRef}
+          returnFocusRef={props.returnFocusRef ?? triggerRef}
           title={props.title}
           isOpen={showModal}
           setIsOpen={setShowModal}

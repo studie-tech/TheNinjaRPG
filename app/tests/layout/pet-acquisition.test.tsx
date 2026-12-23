@@ -1379,7 +1379,11 @@ it("offers the rescued pup only after it has been handed to the Bondkeepers", as
   const carrying = renderAcquisition({});
   try {
     await carrying.view.findByText(/still at your side/);
-    expect(carrying.view.queryByRole("button", { name: "Adopt the pup" })).toBeNull();
+    expect(
+      carrying.view.queryByRole("button", {
+        name: "Confirm Adopt Kuro as your free companion?",
+      }),
+    ).toBeNull();
     expect(carrying.view.container.querySelector("#tutorial-sanctuary-pup")).toBeNull();
   } finally {
     carrying.queryClient.clear();
@@ -1392,7 +1396,9 @@ it("offers the rescued pup only after it has been handed to the Bondkeepers", as
   ]);
   const handedOver = renderAcquisition({});
   try {
-    await handedOver.view.findByRole("button", { name: "Adopt the pup" });
+    await handedOver.view.findByRole("button", {
+      name: "Confirm Adopt Kuro as your free companion?",
+    });
     expect(handedOver.view.queryByText(/still at your side/)).toBeNull();
     // The lesson and quest call the rescued companion a pup; the offer must agree.
     const offer = handedOver.view.getByRole("region", {
@@ -1401,7 +1407,10 @@ it("offers the rescued pup only after it has been handed to the Bondkeepers", as
     expect(offer.textContent).toContain("The pup you rescued");
     expect(offer.textContent).not.toMatch(/hound/i);
 
-    expect(offer.textContent).toContain("Design your own (optional)");
+    // Both free paths read as equals, with the cost of later companions up front.
+    expect(offer.textContent).toContain("Design your own");
+    expect(offer.textContent).not.toContain("(optional)");
+    expect(offer.textContent).toContain("You get one free companion");
     expect(handedOver.view.queryByRole("group", { name: "Species" })).toBeNull();
     expect(handedOver.view.queryByRole("button", { name: "Continue" })).toBeNull();
     // The lesson points at one control at a time: the choice, then the designer's.
@@ -1443,4 +1452,63 @@ it("offers the rescued pup only after it has been handed to the Bondkeepers", as
   } finally {
     handedOver.queryClient.clear();
   }
+});
+
+it("confirms before the rescued pup spends the free adoption and offers the designer instead", async () => {
+  // The real dialog, so the warning and the alternative are what the player sees.
+  (Confirm.default as unknown as { mockRestore: () => void }).mockRestore();
+  const handedOver = () => ({
+    ...owner,
+    userQuests: [{ questId: TUTORIAL_STARTER_QUEST_ID, completed: 0, endAt: null }],
+    questData: [
+      {
+        id: TUTORIAL_STARTER_QUEST_ID,
+        goals: Object.values(STARTER_QUEST_OBJECTIVES)
+          .slice(
+            0,
+            Object.values(STARTER_QUEST_OBJECTIVES).indexOf(
+              STARTER_QUEST_OBJECTIVES.sanctuary,
+            ) + 1,
+          )
+          .map((id) => ({ id, done: true })),
+      },
+    ],
+  });
+  owner = handedOver();
+  const { view, mutations } = renderAcquisition({});
+  const adopt = await view.findByRole("button", { name: "Adopt the pup" });
+  adopt.focus();
+  fireEvent.click(adopt);
+  const dialog = await view.findByRole("dialog", {
+    name: "Adopt Kuro as your free companion?",
+  });
+  expect(dialog.textContent).toContain(
+    "This uses your free first companion; you can't get another free one.",
+  );
+  expect(dialog.textContent).toContain("Or design your own, also free");
+  expect(mutations).not.toHaveBeenCalled();
+
+  fireEvent.click(
+    within(dialog).getByRole("button", { name: "Design my own instead" }),
+  );
+  await waitFor(() => expect(view.queryByRole("dialog")).toBeNull());
+  await view.findByRole("group", { name: "Species" });
+  await waitFor(() =>
+    expect(document.activeElement).toBe(view.getByRole("heading", { name: /Species/ })),
+  );
+  expect(mutations).not.toHaveBeenCalled();
+
+  // Confirming adopts the pup under the name the player typed.
+  fireEvent.change(view.getByLabelText("Its name"), { target: { value: "Ash" } });
+  fireEvent.click(view.getByRole("button", { name: "Adopt the pup" }));
+  const confirm = await view.findByRole("dialog", {
+    name: "Adopt Ash as your free companion?",
+  });
+  fireEvent.click(within(confirm).getByRole("button", { name: "Adopt Ash" }));
+  await waitFor(() =>
+    expect(mutations).toHaveBeenCalledWith(
+      "pets.acquirePet",
+      expect.objectContaining({ isSanctuaryPup: true, name: "Ash" }),
+    ),
+  );
 });

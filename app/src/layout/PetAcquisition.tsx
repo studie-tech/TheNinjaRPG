@@ -16,6 +16,8 @@ import {
   PET_GENERATION_EXPECTED_MS,
   PET_NAME_MAX_LENGTH,
   PET_OPTION_COUNTS,
+  PET_REPLACEMENT_COST,
+  PET_SEICHI_SILVER_COST,
   type PetGender,
   PetGenders,
   PetPaymentCurrencies,
@@ -462,6 +464,7 @@ export function PetAcquisition() {
             isGuided={!isDesigning}
             isBusy={isBusy}
             onAdopt={() => void adoptPup()}
+            designFocusRef={stageHeading}
             onDesign={() => {
               if (prefersDesign) stageHeading.current?.focus();
               else {
@@ -1089,7 +1092,8 @@ const PetPaintingProgress: React.FC<{ petName: string; startedAt: number | null 
 
 /**
  * The first companion is a choice between two free paths: the rescued pup, ready-made with
- * a suggested name, or one the player designs in the steps below.
+ * a suggested name, or one the player designs in the steps below. Both are offered as
+ * equals, and adopting the pup asks first, since it spends the one free adoption.
  */
 const FirstCompanionChoice: React.FC<{
   name: string;
@@ -1099,79 +1103,130 @@ const FirstCompanionChoice: React.FC<{
   isBusy: boolean;
   onAdopt: () => void;
   onDesign: () => void;
-}> = ({ name, onNameChange, isGuided, isBusy, onAdopt, onDesign }) => (
-  <section aria-labelledby="first-companion-title" className="@container mb-4">
-    <h3 id="first-companion-title" className="mb-2 font-bold text-lg">
-      Choose your first companion
-    </h3>
-    {/* Side by side in the classic centre column (about 650px), stacked on a phone. */}
-    <div
-      id={isGuided ? "tutorial-sanctuary-pup" : undefined}
-      data-spotlight-panel=""
-      className="grid gap-3 @xl:grid-cols-2"
-    >
-      <div className="flex flex-col gap-3 rounded-lg border-2 border-violet-500/50 bg-violet-500/10 p-4">
-        <div className="grow">
-          <p className="flex items-center gap-2 font-bold">
-            <PawPrint className="h-5 w-5 shrink-0" aria-hidden="true" />
-            Adopt the Sanctuary pup
-          </p>
-          <p className="text-sm">
-            The pup you rescued won&apos;t leave your side. Its collar still carries a
-            faint violet scorch. Keep the name the Bondkeepers chose, or give it your
-            own.
-          </p>
-        </div>
-        <div className="space-y-1">
-          <Label htmlFor="sanctuary-pup-name">Its name</Label>
-          <Input
-            id="sanctuary-pup-name"
-            value={name}
-            placeholder={SANCTUARY_PUP.name}
-            maxLength={PET_NAME_MAX_LENGTH}
-            onChange={(event) => onNameChange(event.target.value)}
-          />
-        </div>
-        <Button
-          decoration="gold"
-          disabled={isBusy}
-          onClick={onAdopt}
-          className="w-full"
-        >
-          {isBusy ? "Adopting..." : "Adopt the pup"}
-        </Button>
-      </div>
-      <div className="flex flex-col gap-3 rounded-lg border-2 border-amber-500/50 bg-amber-500/10 p-4">
-        <div className="grow">
-          <p className="flex items-center gap-2 font-bold">
-            <Sparkles className="h-5 w-5 shrink-0" aria-hidden="true" />
-            Design your own (optional)
-          </p>
-          <p className="text-sm">
-            Choose its species, colours, look and aura, then name it. Its portrait is
-            painted for you, and it is just as free.
-          </p>
-          <ol className="mt-2 flex flex-wrap gap-1" aria-label="Design steps">
-            {[...traitStages.map((stage) => stage.title), "Name"].map(
-              (title, index) => (
-                <li key={title}>
-                  <Badge variant="outline">
-                    {index + 1}. {title}
-                  </Badge>
-                </li>
-              ),
+  /** Where focus lands when the player picks the designer from the pup's confirmation. */
+  designFocusRef: React.RefObject<HTMLElement | null>;
+}> = ({ name, onNameChange, isGuided, isBusy, onAdopt, onDesign, designFocusRef }) => {
+  // Choosing the designer from the dialog hands focus to its first step, not the trigger.
+  const [isLeavingForDesign, setIsLeavingForDesign] = useState(false);
+  const pupName = name.trim() || SANCTUARY_PUP.name;
+  return (
+    <section aria-labelledby="first-companion-title" className="@container mb-4">
+      <h3 id="first-companion-title" className="text-lg font-bold">
+        Choose your first companion
+      </h3>
+      <p className="mb-3 text-sm">
+        Either path is free. You get one free companion; each one after it costs{" "}
+        {PET_REPLACEMENT_COST} reputation or {PET_SEICHI_SILVER_COST} Seichi Silver.
+      </p>
+      {/* Side by side in the classic centre column (about 650px), stacked on a phone. */}
+      <div
+        id={isGuided ? "tutorial-sanctuary-pup" : undefined}
+        data-spotlight-panel=""
+        className="grid gap-3 @xl:grid-cols-2"
+      >
+        <div className="flex flex-col gap-3 rounded-lg border-2 border-violet-500/50 bg-violet-500/10 p-4">
+          <div className="grow">
+            <p className="flex items-center gap-2 font-bold">
+              <PawPrint className="h-5 w-5 shrink-0" aria-hidden="true" />
+              Adopt the Sanctuary pup
+            </p>
+            <p className="text-sm">
+              The pup you rescued won&apos;t leave your side. Its collar still carries a
+              faint violet scorch. Keep the name the Bondkeepers chose, or give it your
+              own.
+            </p>
+          </div>
+          <div className="space-y-1">
+            <Label htmlFor="sanctuary-pup-name">Its name</Label>
+            <Input
+              id="sanctuary-pup-name"
+              value={name}
+              placeholder={SANCTUARY_PUP.name}
+              maxLength={PET_NAME_MAX_LENGTH}
+              onChange={(event) => onNameChange(event.target.value)}
+            />
+          </div>
+          <Confirm
+            title={`Adopt ${pupName} as your free companion?`}
+            disabled={isBusy}
+            isLoading={isBusy}
+            proceed_label={`Adopt ${pupName}`}
+            proceed_loading_label="Adopting..."
+            returnFocusRef={isLeavingForDesign ? designFocusRef : undefined}
+            onClose={() => setIsLeavingForDesign(false)}
+            onAccept={onAdopt}
+            button={
+              <Button type="button" disabled={isBusy} className="w-full">
+                <PawPrint className="mr-2 h-4 w-4" aria-hidden="true" />
+                {isBusy ? "Adopting..." : "Adopt the pup"}
+              </Button>
+            }
+            footerExtra={({ close }) => (
+              <Button
+                type="button"
+                variant="outline"
+                disabled={isBusy}
+                className="z-30 order-1"
+                onClick={() => {
+                  // Once the adoption is under way the dialog stays until it settles.
+                  if (isBusy) return;
+                  setIsLeavingForDesign(true);
+                  close();
+                  onDesign();
+                }}
+              >
+                <Sparkles className="mr-2 h-4 w-4" aria-hidden="true" />
+                Design my own instead
+              </Button>
             )}
-          </ol>
+          >
+            <p className="mb-3 text-base font-semibold">
+              This uses your free first companion; you can&apos;t get another free one.
+            </p>
+            <p className="mb-3 text-sm">
+              Every companion after it costs {PET_REPLACEMENT_COST} reputation or{" "}
+              {PET_SEICHI_SILVER_COST} Seichi Silver.
+            </p>
+            <div className="rounded-lg border-2 border-amber-500/50 bg-amber-500/10 p-3 text-sm">
+              <p className="flex items-center gap-2 font-bold">
+                <Sparkles className="h-4 w-4 shrink-0" aria-hidden="true" />
+                Or design your own, also free
+              </p>
+              <p>
+                Pick its species from today&apos;s sanctuary offer, then its colours,
+                look and aura, and name it.
+              </p>
+            </div>
+          </Confirm>
         </div>
-        <Button
-          variant="outline"
-          disabled={isBusy}
-          onClick={onDesign}
-          className="w-full"
-        >
-          Design my own
-        </Button>
+        <div className="flex flex-col gap-3 rounded-lg border-2 border-amber-500/50 bg-amber-500/10 p-4">
+          <div className="grow">
+            <p className="flex items-center gap-2 font-bold">
+              <Sparkles className="h-5 w-5 shrink-0" aria-hidden="true" />
+              Design your own
+            </p>
+            <p className="text-sm">
+              Choose its species, colours, look and aura, then name it. Its portrait is
+              painted for you.
+            </p>
+            <ol className="mt-2 flex flex-wrap gap-1" aria-label="Design steps">
+              {[...traitStages.map((stage) => stage.title), "Name"].map(
+                (title, index) => (
+                  <li key={title}>
+                    <Badge variant="outline">
+                      {index + 1}. {title}
+                    </Badge>
+                  </li>
+                ),
+              )}
+            </ol>
+          </div>
+          <Button type="button" disabled={isBusy} onClick={onDesign} className="w-full">
+            <Sparkles className="mr-2 h-4 w-4" aria-hidden="true" />
+            Design my own
+          </Button>
+        </div>
       </div>
-    </div>
-  </section>
-);
+    </section>
+  );
+};

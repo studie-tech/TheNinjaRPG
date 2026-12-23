@@ -99,6 +99,20 @@ describe("Confirm focus with real dialogs", () => {
     await waitFor(() => expect(document.activeElement === trigger).toBe(true));
   });
 
+  it("sends focus to a caller's target instead of the trigger", async () => {
+    const target = document.createElement("h2");
+    target.tabIndex = -1;
+    document.body.append(target);
+    try {
+      render(confirmation({ returnFocusRef: { current: target } }));
+      openConfirmation();
+      fireEvent.keyDown(document.activeElement!, { key: "Escape" });
+      await waitFor(() => expect(document.activeElement === target).toBe(true));
+    } finally {
+      target.remove();
+    }
+  });
+
   it("allows cancellation and restores focus after an action error clears pending", async () => {
     const onAccept = vi.fn();
     const view = render(confirmation({ keepOpenOnAccept: true, onAccept }));
