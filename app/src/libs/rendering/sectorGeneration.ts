@@ -8,11 +8,11 @@ import { sectorFieldCell } from "@/libs/rendering/terrainData";
 import {
   applyTerrainField,
   createTerrainField,
+  MAX_SEABED_DEPTH,
   objectFootprints,
   sectorRelief,
   type TerrainCell,
   type TerrainField,
-  waterSampleKey,
 } from "@/libs/rendering/terrainElevation";
 import { hasWorldWaterDepth } from "@/libs/rendering/worldArt";
 import { buildWindowNav, type WindowNav } from "@/libs/sector-map/navigation";
@@ -48,7 +48,7 @@ export const createSectorGeneration = () => {
           windows.delete(oldest);
         }
       }
-      return state.results;
+      return new Map(state.results);
     },
     /** 3D scenes build their own meshes and scenery and need only the window's tile values. */
     tiles: (request: SectorTileRequest): SectorTileResults => {
@@ -56,21 +56,13 @@ export const createSectorGeneration = () => {
       const entry = state?.entries.get(request.sector);
       if (!state || !entry)
         throw new Error(`Sector ${request.sector} is not part of the requested window`);
-      const grid =
-        state.fieldGrids.get(request.sector)?.grid ??
-        prepareSourceGrid(state, entry.source).grid;
-      const field = sectorField(state, entry, grid);
-      if (!field && !state.request.lightLayout) {
-        // An unaligned sector needs the builder's local water field on a fresh grid.
-        const prng = alea(request.sector + 1);
-        const local = prepareSourceGrid(state, entry.source, prng).grid;
-        buildSectorTerrainData(local, prng, false);
-        return recordSectorTiles(local);
-      }
-      // Grids can be shared across windows. Recompute all window-dependent values
-      // before snapshotting them into independent arrays, even on a return crossing.
-      if (field)
-        applyTerrainField(grid, field, (tile) => hasWorldWaterDepth(tile.spec));
+      const tiles = state.tiles.get(request.sector);
+      if (tiles)
+        return { terrace: tiles.terrace.slice(), frozen: tiles.frozen.slice() };
+      const prng = alea(request.sector + 1);
+      const { grid } = prepareSourceGrid(state, entry.source, prng);
+      // An unaligned sector needs the builder's local water field on a fresh grid.
+      if (!state.request.lightLayout) buildSectorTerrainData(grid, prng, false);
       else for (const tile of grid) tile.frozen = false;
       return recordSectorTiles(grid);
     },
@@ -176,8 +168,7 @@ const createGenerationWindow = (
     request,
     entries,
     wallPlans,
-    nav: null,
-    field: null,
+    tiles: new Map(),
     results: new Map(),
     fieldGrids: new Map(),
   };
@@ -205,36 +196,44 @@ const createGenerationWindow = (
     }
   }
   const field = createTerrainField(nav.pathFinder.grid, cells);
-  Object.assign(state, { nav, field });
   for (const entry of request.entries) {
-    const origin = nav.toUnified(entry.dx, entry.dy, 0, 0);
-    if (origin)
-      state.results.set(
-        entry.source.sector,
-        terrainResultKey(nav.pathFinder.grid, cells, field, origin, entry.source.map),
-      );
+    const { sector } = entry.source;
+    const grid = state.fieldGrids.get(sector)?.grid;
+    if (!grid) continue;
+    const local = sectorField(nav, field, entry, grid);
+    if (!local) continue;
+    applyTerrainField(grid, local, (tile) => hasWorldWaterDepth(tile.spec));
+    // Grids are reused on crossings. Snapshot only the values the scene consumes.
+    const tiles = recordSectorTiles(grid);
+    state.tiles.set(sector, tiles);
+    // Each integer terrace has two consecutive letters, one per ice state.
+    let key = "";
+    for (let i = 0; i < tiles.terrace.length; i++) {
+      const level = (tiles.terrace[i] ?? 0) + MAX_SEABED_DEPTH;
+      key += String.fromCharCode(65 + 2 * level + Number(tiles.frozen[i]));
+    }
+    state.results.set(sector, key);
   }
   return state;
 };
 
 /** The window's terrain field seen from one sector, whose local points map onto the window grid. */
 const sectorField = (
-  state: GenerationWindow,
+  nav: WindowNav,
+  field: TerrainField,
   entry: WindowSourceEntry,
   grid: Grid<TerrainHex>,
 ): TerrainField | undefined => {
-  const { nav, field } = state;
   const { dx, dy } = entry;
-  const unifiedOrigin = nav?.toUnified(dx, dy, 0, 0),
+  const unifiedOrigin = nav.toUnified(dx, dy, 0, 0),
     localOrigin = grid.getHex({ col: 0, row: 0 });
-  if (!nav || !field || !unifiedOrigin || !localOrigin) return undefined;
+  if (!unifiedOrigin || !localOrigin) return undefined;
+  // Read the hex coordinate getters once per sector, outside the water corner loop.
+  const { x, y, width, height } = unifiedOrigin;
+  const { x: localX, y: localY, width: localWidth, height: localHeight } = localOrigin;
   const toWindow = (point: { x: number; y: number }) => ({
-    x:
-      unifiedOrigin.x +
-      ((point.x - localOrigin.x) * unifiedOrigin.width) / localOrigin.width,
-    y:
-      unifiedOrigin.y +
-      ((point.y - localOrigin.y) * unifiedOrigin.height) / localOrigin.height,
+    x: x + ((point.x - localX) * width) / localWidth,
+    y: y + ((point.y - localY) * height) / localHeight,
   });
   return {
     level: (tile) => {
@@ -246,33 +245,7 @@ const sectorField = (
   };
 };
 
-/** Sector meshes pair edges locally. Neighbours matter only through local levels and water samples. */
-const terrainResultKey = (
-  grid: Grid<TerrainHex>,
-  cells: ReadonlyMap<TerrainHex, TerrainCell>,
-  field: TerrainField,
-  origin: TerrainHex,
-  map: Pick<NormalizedSectorMap, "width" | "height">,
-) => {
-  let key = "";
-  for (let row = origin.row; row < origin.row + map.height; row++) {
-    for (let col = origin.col; col < origin.col + map.width; col++) {
-      const tile = grid.getHex({ col, row });
-      const cell = tile && cells.get(tile);
-      if (!tile || !cell) {
-        key += " ";
-        continue;
-      }
-      key += String.fromCharCode(76 + field.level(tile));
-      if (cell.isWater)
-        for (const corner of tile.corners) key += waterSampleKey(field.sample(corner));
-    }
-    key += "/";
-  }
-  return key;
-};
-
-/** Fields of the current window and the one a stale request may still name. */
+/** Tile results of the current window and the one a stale request may still name. */
 const RETAINED_WINDOWS = 2;
 
 /** Everything a sector's generated content depends on besides its window neighbours. */
@@ -350,8 +323,7 @@ type GenerationWindow = {
   request: WindowRequest;
   entries: Map<number, WindowSourceEntry>;
   wallPlans: ReturnType<typeof planVillageWallWindow>;
-  nav: WindowNav | null;
-  field: TerrainField | null;
+  tiles: Map<number, SectorTileResults>;
   results: Map<number, string>;
   fieldGrids: Map<number, { sourceKey: string; grid: Grid<TerrainHex> }>;
 };

@@ -257,12 +257,8 @@ const cutsAway = (stem: Vector3, top: number, target: Vector3, arm: Vector3) => 
   );
   const y = target.y + t * arm.y;
   const radius = Math.hypot(dx - t * arm.x, dz - t * arm.z);
-  return (
-    radius < height * 0.32 + 0.32 &&
-    y < top + 0.2 &&
-    y > stem.y - 0.15 &&
-    (t > 0 || radius < 0.48)
-  );
+  // A canopy can overhang the player even when its stem is behind the target.
+  return radius < height * 0.32 + 0.32 && y < top + 0.2 && y > stem.y - 0.15;
 };
 
 // Hide only the intervening plant in the colour pass. Its shadow and the
@@ -278,7 +274,7 @@ const clearSightLine = `
       vec3 eyeLine = worldViewTarget.xyz + t*arm;
       float radius = height*.32+.32;
       if (distance(stem.xz,eyeLine.xz) < radius && eyeLine.y < stem.y+height+.2
-        && eyeLine.y > stem.y-.15 && (t > 0. || distance(stem.xz,eyeLine.xz)<.48))
+        && eyeLine.y > stem.y-.15)
         gl_Position = vec4(0.,0.,2.,1.);
     }
   }`;

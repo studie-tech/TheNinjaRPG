@@ -118,21 +118,60 @@ describe("sector generation", () => {
     expect(grid.getHex({ col: 0, row: 0 })!.cost).toBe(5);
   });
 
-  for (const terrain of ["ground", "ocean"] as const)
+  for (const terrain of ["ground", "ocean", "coast"] as const)
     it(`keeps an unchanged ${terrain} sector's revision across a crossing`, () => {
       const generation = createSectorGeneration();
       const before = windowRequest([10, 11, 12]);
       const after = windowRequest([11, 12, 13]);
-      for (const { source } of [...before.entries, ...after.entries])
-        source.map = sectorMap(26, 26, () => ({ terrain, battleBiome: terrain }), {
-          sector: source.sector,
-        });
+      for (const { source } of [...before.entries, ...after.entries]) {
+        if (terrain === "coast") source.villageType = "Village";
+        source.map = sectorMap(
+          26,
+          26,
+          (x) => {
+            if (terrain !== "coast") return { terrain, battleBiome: terrain };
+            return source.sector === 11 && x === 0
+              ? { terrain: "ocean", battleBiome: "ocean" }
+              : {};
+          },
+          { sector: source.sector },
+        );
+      }
       const revision = generation.window(before).get(11);
       const tiles = generation.tiles(tileRequest(before, 11));
       expect(revision).toBeDefined();
-      expect(generation.window(after).get(11)).toBe(revision);
+      const crossed = generation.window(after).get(11);
       expect(generation.tiles(tileRequest(after, 11))).toEqual(tiles);
+      expect(crossed).toBe(revision);
     });
+
+  it("changes the revision when the coast thaws at the same depth", () => {
+    const generation = createSectorGeneration();
+    const ice = windowRequest([10, 11, 12]);
+    const thaw = windowRequest([10, 11, 14]);
+    ice.entries[2]!.source.map = sectorMap(12, 12, () => ({ terrain: "ice" }), {
+      sector: 12,
+    });
+    const revision = generation.window(ice).get(11);
+    const before = generation.tiles(tileRequest(ice, 11));
+    expect(generation.window(thaw).get(11)).not.toBe(revision);
+    const after = generation.tiles(tileRequest(thaw, 11));
+    expect(after.terrace).toEqual(before.terrace);
+    expect(before.frozen).toContain(true);
+    expect(after.frozen).not.toContain(true);
+  });
+
+  it("keeps in-process tile results independent of the retained window", () => {
+    const generation = createSectorGeneration();
+    const window = windowRequest([10, 11, 12]);
+    generation.window(window);
+    const request = tileRequest(window, 11);
+    const tiles = generation.tiles(request);
+    const original = structuredClone(tiles);
+    tiles.terrace[0] = 100;
+    tiles.frozen[0] = true;
+    expect(generation.tiles(request)).toEqual(original);
+  });
 
   it("names a request's window and refuses sectors outside it", () => {
     const generation = createSectorGeneration();
