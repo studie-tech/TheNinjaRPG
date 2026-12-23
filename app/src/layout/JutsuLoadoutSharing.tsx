@@ -58,6 +58,13 @@ export const JutsuLoadoutSharing = (props: SharingControls) => {
     onMutate: prepareUserUpdate,
     onSuccess: (result, _variables, revision) =>
       result.success ? updateUser(result, { revision }) : undefined,
+    onSettled: (_result, error) => {
+      if (!error) return;
+      // A lost response may follow a saved replacement. Do not hold the dialog for the reads.
+      void utils.jutsu.getLoadouts.invalidate();
+      void utils.jutsu.getUserJutsus.invalidate();
+      void utils.profile.getUser.invalidate();
+    },
   });
 
   return props.mode ? (
@@ -96,14 +103,16 @@ export const JutsuLoadoutSharingDialog = (props: SharingProps) => {
   const importFlight = useSingleFlight();
   const isPending = importFlight.isPending;
   const textareaRef = useRef<HTMLTextAreaElement>(null);
+  const isCopy = mode === "copy";
+  // Copying replaces the active loadout only, which a lapsed allowance can leave unlisted.
+  const fallbackId = isCopy && props.activeId ? undefined : props.loadouts[0]?.id;
   const selectedId =
     loadoutId ||
     props.loadouts.find((entry) => entry.id === props.activeId)?.id ||
-    props.loadouts[0]?.id ||
+    fallbackId ||
     "";
   const selected = props.loadouts.find((entry) => entry.id === selectedId);
   const exportText = selected ? exportJutsuLoadout(selected.jutsuIds) : "";
-  const isCopy = mode === "copy";
   const isArtLoading = !props.userJutsus && !props.artError;
   const getLabel = (entry: SharingProps["loadouts"][number]) =>
     entry.name || `Loadout ${props.loadouts.indexOf(entry) + 1}`;
@@ -208,7 +217,7 @@ export const JutsuLoadoutSharingDialog = (props: SharingProps) => {
               <Label htmlFor="copy-loadout">Copy from</Label>
               <Select
                 value={sourceId}
-                disabled={!props.loadouts.length}
+                disabled={!selected}
                 onValueChange={(id) => {
                   if (importFlight.current()) return;
                   setSourceId(id);
@@ -232,6 +241,12 @@ export const JutsuLoadoutSharingDialog = (props: SharingProps) => {
                     ))}
                 </SelectContent>
               </Select>
+              {props.loadouts.length > 0 && !selected && (
+                <p role="alert">
+                  Your active loadout is no longer available. Select another loadout
+                  first.
+                </p>
+              )}
             </>
           ) : (
             <>
@@ -303,6 +318,7 @@ export const JutsuLoadoutSharingDialog = (props: SharingProps) => {
           {error && (
             <p role="alert" className="text-destructive">
               {error}
+              {isCopy && <span className="block">Choose the loadout again.</span>}
             </p>
           )}
         </div>
@@ -333,17 +349,6 @@ export const JutsuLoadoutSharingDialog = (props: SharingProps) => {
       </DialogContent>
     </Dialog>
   );
-};
-
-/** Count what a replacement changes, or say that only the order or nothing does. */
-const summarizeChange = ({ before, jutsuIds }: ImportPreview) => {
-  if (!jutsuIds.length) return "No usable jutsu. The destination will stay unchanged.";
-  const added = jutsuIds.filter((id) => !before.includes(id)).length;
-  const removed = before.filter((id) => !jutsuIds.includes(id)).length;
-  if (added || removed) return `${added} added, ${removed} removed.`;
-  return jutsuIds.every((id, index) => id === before[index])
-    ? "This loadout already has these jutsu."
-    : "Same jutsu in a new order.";
 };
 
 /** Show the destination before and after its replacement, with the jutsu that are left out. */
@@ -443,6 +448,21 @@ const LoadoutComparison = ({
       )}
     </div>
   );
+};
+
+/** Count what a replacement changes, or say that only the order or nothing does. */
+const summarizeChange = ({ before, jutsuIds, entries }: ImportPreview) => {
+  if (!jutsuIds.length) return "No usable jutsu. The destination will stay unchanged.";
+  const added = jutsuIds.filter((id) => !before.includes(id)).length;
+  const removed = before.filter((id) => !jutsuIds.includes(id)).length;
+  const leftOut = entries.filter((entry) => !entry.accepted).length;
+  const change =
+    added || removed
+      ? `${added} added, ${removed} removed.`
+      : jutsuIds.every((id, index) => id === before[index])
+        ? "This loadout already has these jutsu."
+        : "Same jutsu in a new order.";
+  return leftOut ? `${change} ${leftOut} left out.` : change;
 };
 
 export type JutsuLoadoutSharingMode = "export" | "import" | "copy";
