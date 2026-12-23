@@ -21,18 +21,17 @@ import type { ShopProps } from "@/layout/Shop";
 import { ShopInspector } from "@/layout/shop/ShopInspector";
 import { ShopItemCard } from "@/layout/shop/ShopItemCard";
 import { cn } from "@/libs/shadui";
-import type { ShopCurrency, ShopSort } from "@/libs/shop";
+import type { ShopCurrency } from "@/libs/shop";
 import {
   canAffordShopPrice,
   getShopDiscounts,
   getShopStackPrice,
   isItemAvailableInStore,
-  SHOP_SORTS,
   shopItemDiscountFactor,
   shopItemPrices,
-  shopTypeChips,
-  sortShopItems,
 } from "@/libs/shop";
+import type { ShopSort } from "@/libs/shopCatalog";
+import { SHOP_SORTS, shopTypeChips, sortShopItems } from "@/libs/shopCatalog";
 import { isTutorialItemBuyStep, isTutorialPageMatch } from "@/libs/tutorial";
 import { useAwake, usePublicPathname } from "@/utils/routing";
 
@@ -222,15 +221,7 @@ export const MobileShop: React.FC<ShopProps> = (props) => {
       onBack={props.onBack}
       initialBreak={props.initialBreak}
       padding={false}
-      topRightContent={
-        <div className="flex flex-row flex-wrap items-center justify-end gap-2">
-          {catalog?.headerExtra}
-          <ItemShopFiltering
-            state={filteringState}
-            filterTriggerId={catalog?.filterTriggerId}
-          />
-        </div>
-      }
+      topRightContent={catalog?.headerExtra}
     >
       {catalog?.silverRoutes}
       {props.image && (
@@ -246,7 +237,7 @@ export const MobileShop: React.FC<ShopProps> = (props) => {
       <div>
         <div className="flex flex-col gap-2 border-b p-2">
           <div className="flex gap-2">
-            <label className="bg-background text-muted-foreground flex h-9 min-w-0 flex-1 items-center gap-1.5 rounded-md border px-2">
+            <label className="bg-background text-muted-foreground flex h-9 min-w-0 flex-1 items-center gap-1.5 rounded-md border px-2 pointer-coarse:h-[44px]">
               <Search className="h-4 w-4 shrink-0" aria-hidden="true" />
               <span className="sr-only">Search items</span>
               <input
@@ -262,7 +253,7 @@ export const MobileShop: React.FC<ShopProps> = (props) => {
               <select
                 value={sort}
                 onChange={(event) => setSort(event.target.value as ShopSort)}
-                className="bg-background text-foreground h-9 rounded-md border px-1.5 text-sm"
+                className="bg-background text-foreground h-9 rounded-md border px-1.5 text-sm pointer-coarse:h-[44px]"
               >
                 {SHOP_SORTS.map((option) => (
                   <option key={option.value} value={option.value}>
@@ -271,6 +262,11 @@ export const MobileShop: React.FC<ShopProps> = (props) => {
                 ))}
               </select>
             </label>
+            <ItemShopFiltering
+              state={filteringState}
+              filterTriggerId={catalog?.filterTriggerId}
+              iconOnly
+            />
           </div>
           <div className="flex flex-wrap gap-1.5">
             {chips.map((entry) => (
@@ -394,7 +390,7 @@ function ShopChip({
       aria-pressed={isActive}
       onClick={onClick}
       className={cn(
-        "h-8 rounded-full border px-2.5 text-xs",
+        "h-8 rounded-full border px-2.5 text-xs pointer-coarse:h-[44px] pointer-coarse:min-w-[44px]",
         isActive
           ? "border-primary bg-primary text-primary-foreground font-semibold"
           : "bg-background hover:bg-muted",

@@ -68,7 +68,7 @@ export function ShopInspector({
   const { mutate: purchase, isPending: isPurchasing } = api.item.buy.useMutation({
     onMutate: prepareUserUpdate,
     onSuccess: (data, variables, revision) => {
-      showMutationToast(data);
+      showMutationToast(data, { hideError: true });
       if (data.success) {
         void updateUser(data.userPatch, { revision, delta: data.userDelta });
         void utils.item.getUserItems.invalidate();
@@ -98,9 +98,14 @@ export function ShopInspector({
   const isQuantityEntered = Number.isFinite(requestedQuantity);
   const quantity = isQuantityEntered ? requestedQuantity : 1;
   const quantityLimitMessage =
-    isQuantityEntered && quantity > maxQuantity
+    isQuantityEntered && maxQuantity > 0 && quantity > maxQuantity
       ? `Quantity exceeds the current limit of ${maxQuantity}.`
       : null;
+  // The Buy button already says so before review; the open confirmation needs its own reason.
+  const confirmLimitMessage =
+    maxQuantity === 0 && !purchaseError
+      ? "You have reached the purchase limit."
+      : quantityLimitMessage;
   const isQuantityValid =
     !!allowance.data &&
     !allowance.isError &&
@@ -157,7 +162,13 @@ export function ShopInspector({
         : `Buy for ${costText}`;
 
   return (
-    <section aria-label={item.name} className="flex flex-col gap-3">
+    // A lesson pointing at Buy lights the whole item where the screen has room, else what
+    // the purchase needs: the sheet sits outside the page's `ContentBox`.
+    <section
+      aria-label={item.name}
+      data-spotlight-panel=""
+      className="flex flex-col gap-3"
+    >
       <div className="flex items-start gap-3">
         <span className="relative h-16 w-16 shrink-0">
           <ContentImage
@@ -179,158 +190,112 @@ export function ShopInspector({
           variant="ghost"
           size="icon"
           aria-label="Close item"
-          className="h-9 w-9 shrink-0"
+          className="h-9 w-9 shrink-0 pointer-coarse:h-[44px] pointer-coarse:w-[44px]"
           onClick={onClose}
         >
           <X className="h-5 w-5" />
         </Button>
       </div>
-      {isStarterPurchase ? (
-        <div className="text-sm">
-          <p className="font-semibold">{unitRyoPrice.toLocaleString()} ryo each</p>
-          <p>You have {userData.money.toLocaleString()} ryo.</p>
-          <p>Range: {item.range} tiles.</p>
-          {item.destroyOnUse && <p>One is used up each time you throw it.</p>}
-        </div>
-      ) : (
-        item.description && (
-          <div data-reading-text className="text-muted-foreground text-sm">
-            {parseHtml(item.description)}
+      <div data-spotlight-panel="" className="flex flex-col gap-3">
+        {isStarterPurchase ? (
+          <div className="text-sm">
+            <p className="font-semibold">{unitRyoPrice.toLocaleString()} ryo each</p>
+            <p>You have {userData.money.toLocaleString()} ryo.</p>
+            <p>Range: {item.range} tiles.</p>
+            {item.destroyOnUse && <p>One is used up each time you throw it.</p>}
           </div>
-        )
-      )}
-      {item.itemType === "FURNITURE" && (
-        <p className="text-sm">Furniture is delivered to your home storage.</p>
-      )}
-      {hasBloodlineRoll && <BloodlineOdds rollOdds={rollOdds} />}
-      <div className="bg-card flex flex-col gap-2 rounded-lg border p-3">
-        <ShopPriceTag
-          prices={prices}
-          wallet={wallet}
-          silverLabel={silverCopy.catalog}
-        />
-        {stackCapacity > 1 && (
-          <div className="flex items-center justify-between gap-2 text-sm">
-            <span className="font-semibold">How many</span>
-            <span className="flex items-center gap-1.5">
+        ) : (
+          item.description && (
+            <div data-reading-text className="text-muted-foreground text-sm">
+              {parseHtml(item.description)}
+            </div>
+          )
+        )}
+        {item.itemType === "FURNITURE" && (
+          <p className="text-sm">Furniture is delivered to your home storage.</p>
+        )}
+        {hasBloodlineRoll && <BloodlineOdds rollOdds={rollOdds} />}
+        <div className="bg-card flex flex-col gap-2 rounded-lg border p-3">
+          <ShopPriceTag
+            prices={prices}
+            wallet={wallet}
+            silverLabel={silverCopy.catalog}
+          />
+          {stackCapacity > 1 && (
+            <div className="flex items-center justify-between gap-2 text-sm">
+              <span className="font-semibold">How many</span>
+              <span className="flex items-center gap-1.5">
+                <Button
+                  variant="outline"
+                  size="icon"
+                  className="h-9 w-9 pointer-coarse:h-[44px] pointer-coarse:w-[44px]"
+                  aria-label="One less"
+                  disabled={quantity <= 1}
+                  onClick={() => setQuantity(Math.max(1, quantity - 1))}
+                >
+                  −
+                </Button>
+                <NumberInput
+                  aria-label="How many to buy"
+                  className="h-9 w-16 text-center tabular-nums pointer-coarse:h-[44px]"
+                  min={1}
+                  max={maxQuantity}
+                  value={isQuantityEntered ? quantity : requestedQuantity}
+                  onValueChange={setQuantity}
+                />
+                <Button
+                  variant="outline"
+                  size="icon"
+                  className="h-9 w-9 pointer-coarse:h-[44px] pointer-coarse:w-[44px]"
+                  aria-label="One more"
+                  disabled={quantity >= maxQuantity}
+                  onClick={() => setQuantity(Math.min(maxQuantity, quantity + 1))}
+                >
+                  +
+                </Button>
+              </span>
+            </div>
+          )}
+          {item.expireFromStoreAt && (
+            <p className="text-muted-foreground text-xs">
+              Leaves the shop on {item.expireFromStoreAt} (UTC)
+            </p>
+          )}
+          {allowance.isPending && (
+            <p className="text-muted-foreground text-xs">Checking purchase limits…</p>
+          )}
+          {allowance.isError && (
+            <p role="alert" className="text-sm">
+              Could not load purchase limits.{" "}
               <Button
-                variant="outline"
-                size="icon"
-                className="h-9 w-9"
-                aria-label="One less"
-                disabled={quantity <= 1}
-                onClick={() => setQuantity(Math.max(1, quantity - 1))}
+                variant="link"
+                className="h-auto p-0 pointer-coarse:min-h-[44px]"
+                onClick={() => void allowance.refetch()}
               >
-                −
+                Retry
               </Button>
-              <NumberInput
-                aria-label="How many to buy"
-                className="h-9 w-16 text-center tabular-nums"
-                min={1}
-                max={maxQuantity}
-                value={isQuantityEntered ? quantity : requestedQuantity}
-                onValueChange={setQuantity}
-              />
-              <Button
-                variant="outline"
-                size="icon"
-                className="h-9 w-9"
-                aria-label="One more"
-                disabled={quantity >= maxQuantity}
-                onClick={() => setQuantity(Math.min(maxQuantity, quantity + 1))}
-              >
-                +
-              </Button>
-            </span>
-          </div>
-        )}
-        {allowance.isPending && (
-          <p className="text-muted-foreground text-xs">Checking purchase limits…</p>
-        )}
-        {allowance.isError && (
-          <p role="alert" className="text-sm">
-            Could not load purchase limits.{" "}
-            <Button
-              variant="link"
-              className="h-auto p-0"
-              onClick={() => void allowance.refetch()}
-            >
-              Retry
-            </Button>
-          </p>
-        )}
-        {allowance.data?.limit != null && (
-          <p className="text-muted-foreground text-xs">
-            Bought {allowance.data.purchased} of {allowance.data.limit}{" "}
-            {allowance.data.period === "WEEKLY"
-              ? "this week · resets Monday (UTC)"
-              : allowance.data.period === "MONTHLY"
-                ? "this month · resets on the 1st (UTC)"
-                : "today (UTC)"}
-          </p>
-        )}
-        {quantityLimitMessage && (
-          <p role="alert" className="text-destructive text-sm">
-            {quantityLimitMessage}
-          </p>
-        )}
-        {missing.some(({ currency }) => currency === "silver") && silverRoutes}
-        {hasRyoPrice && totalDiscount > 0 && (
-          <p className="text-xs text-emerald-700 dark:text-emerald-300">
-            Ryo discount −{totalDiscount}% ·{" "}
-            {discounts.map((discount) => discount.label).join(", ")}
-          </p>
-        )}
-        {purchaseError && (
-          <p role="alert" className="text-destructive text-sm">
-            {purchaseError}
-          </p>
-        )}
-        <Confirm
-          id="tutorial-itemshop-confirmPurchase"
-          title={`Buy ${item.name}?`}
-          proceed_label={`Buy for ${costText}`}
-          proceed_loading_label="Buying…"
-          isLoading={isPurchasing}
-          keepOpenOnAccept
-          disabled={!canBuy}
-          confirmDisabled={!canBuy}
-          onClose={() => setPurchaseError(null)}
-          button={
-            <Button
-              id="tutorial-itemshop-buy"
-              className="h-11 w-full"
-              disabled={!canBuy}
-            >
-              {buyLabel}
-            </Button>
-          }
-          onAccept={(event) => {
-            event.preventDefault();
-            if (!canBuy || isPurchaseSent.current) return;
-            isPurchaseSent.current = true;
-            setPurchaseError(null);
-            purchase({
-              itemId: item.id,
-              stack: quantity,
-              villageId: userData.villageId,
-            });
-          }}
-        >
-          <p>
-            Buy{" "}
-            <b>
-              {quantity > 1 ? `${quantity}× ` : ""}
-              {item.name}
-            </b>{" "}
-            for <b>{costText}</b>?
-          </p>
-          <p className="text-muted-foreground text-sm">
-            You will have {leftText} left. Purchases cannot be undone.
-          </p>
+            </p>
+          )}
+          {allowance.data?.limit != null && (
+            <p className="text-muted-foreground text-xs">
+              Bought {allowance.data.purchased} of {allowance.data.limit}{" "}
+              {allowance.data.period === "WEEKLY"
+                ? "this week · resets Monday (UTC)"
+                : allowance.data.period === "MONTHLY"
+                  ? "this month · resets on the 1st (UTC)"
+                  : "today (UTC)"}
+            </p>
+          )}
           {quantityLimitMessage && (
             <p role="alert" className="text-destructive text-sm">
               {quantityLimitMessage}
+            </p>
+          )}
+          {missing.some(({ currency }) => currency === "silver") && silverRoutes}
+          {hasRyoPrice && totalDiscount > 0 && (
+            <p className="text-xs text-emerald-700 dark:text-emerald-300">
+              Ryo discount −{totalDiscount}% ·{" "}
+              {discounts.map((discount) => discount.label).join(", ")}
             </p>
           )}
           {purchaseError && (
@@ -338,7 +303,60 @@ export function ShopInspector({
               {purchaseError}
             </p>
           )}
-        </Confirm>
+          <Confirm
+            id="tutorial-itemshop-confirmPurchase"
+            title={`Buy ${item.name}?`}
+            proceed_label={`Buy for ${costText}`}
+            proceed_loading_label="Buying…"
+            isLoading={isPurchasing}
+            keepOpenOnAccept
+            disabled={!canBuy}
+            confirmDisabled={!canBuy}
+            onClose={() => setPurchaseError(null)}
+            button={
+              <Button
+                id="tutorial-itemshop-buy"
+                className="h-11 w-full pointer-coarse:h-[44px]"
+                disabled={!canBuy}
+              >
+                {buyLabel}
+              </Button>
+            }
+            onAccept={(event) => {
+              event.preventDefault();
+              if (!canBuy || isPurchaseSent.current) return;
+              isPurchaseSent.current = true;
+              setPurchaseError(null);
+              purchase({
+                itemId: item.id,
+                stack: quantity,
+                villageId: userData.villageId,
+              });
+            }}
+          >
+            <p>
+              Buy{" "}
+              <b>
+                {quantity > 1 ? `${quantity}× ` : ""}
+                {item.name}
+              </b>{" "}
+              for <b>{costText}</b>?
+            </p>
+            <p className="text-muted-foreground text-sm">
+              You will have {leftText} left. Purchases cannot be undone.
+            </p>
+            {confirmLimitMessage && (
+              <p role="alert" className="text-destructive text-sm">
+                {confirmLimitMessage}
+              </p>
+            )}
+            {purchaseError && (
+              <p role="alert" className="text-destructive text-sm">
+                {purchaseError}
+              </p>
+            )}
+          </Confirm>
+        </div>
       </div>
       {isStarterPurchase ? (
         <details className="group bg-muted/40 rounded-md border">
@@ -353,6 +371,8 @@ export function ShopInspector({
             item={item}
             hideTitle
             hideImage
+            showEdit="item"
+            showStatistic="item"
             shopRyoPrice={unitRyoPrice}
           />
         </details>
@@ -368,6 +388,8 @@ export function ShopInspector({
               hideTitle
               hideImage
               hideDates
+              showEdit="item"
+              showStatistic="item"
               shopRyoPrice={unitRyoPrice}
             />
           </div>
@@ -396,7 +418,11 @@ function BloodlineOdds({
       ) : rollOdds.isError || !rollOdds.data?.length ? (
         <div className="space-y-2">
           <p>Could not load the odds. Please retry before buying.</p>
-          <Button variant="outline" onClick={() => void rollOdds.refetch()}>
+          <Button
+            variant="outline"
+            className="pointer-coarse:h-[44px]"
+            onClick={() => void rollOdds.refetch()}
+          >
             Retry
           </Button>
         </div>
