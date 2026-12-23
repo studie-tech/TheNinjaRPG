@@ -317,9 +317,9 @@ it("enables Change Job when the cooldown expires without a refresh", async () =>
   stubModals();
   renderCrafting();
   const button = screen.getByRole("button", { name: "Change Job" });
-  expect(
-    screen.getByText(/Choose gathering, hunting or crafting/).textContent,
-  ).toContain(`switch jobs after ${OCCUPATION_SWITCH_DELAY_HOURS} hours`);
+  expect(screen.getByText(/Choose gathering, hunting or crafting/)).toBeTruthy();
+  expect(button.getAttribute("aria-describedby")).toBe("job-switch-delay");
+  expect(screen.getByText(/Change available in/)).toBeTruthy();
   expect(button.hasAttribute("disabled")).toBe(true);
   await waitFor(() => expect(button.hasAttribute("disabled")).toBe(false), {
     timeout: 3000,
@@ -335,6 +335,7 @@ it("lets content staff change jobs during the cooldown", () => {
   const button = screen.getByRole("button", { name: "Change Job" });
   expect(button.hasAttribute("disabled")).toBe(false);
   expect(screen.queryByText(/Change available in/)).toBeNull();
+  expect(screen.getByText("No job change cooldown for content staff")).toBeTruthy();
   fireEvent.click(button);
   expect(
     screen.getByText(/As content staff you can switch jobs at any time/),
@@ -391,7 +392,9 @@ it("keeps confirmed bulk repair accessible below the occupation navigation immed
   expect(
     screen.getByRole("button", { name: "Change Job" }).hasAttribute("disabled"),
   ).toBe(true);
-  expect(screen.getByText(/Change available in/)).toBeTruthy();
+  expect(screen.getByText(/Change available in/).textContent).toMatch(
+    /Change available in 2d 23h/,
+  );
   const repair = screen.getByRole("button", { name: "Repair All" });
   expect(repair.closest("[data-content-box-inner]")).toBeTruthy();
   expect(
