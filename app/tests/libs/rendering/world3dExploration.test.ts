@@ -122,6 +122,36 @@ it("respects the window boundary and hands off a crossing only once", () => {
   expect(walker.point()).toMatchObject({ row: 1, x: 0, z: 0 });
 });
 
+it("retains a same-tile tap when the idle scene wakes before time advances", () => {
+  const onFooting = vi.fn();
+  const walker = createSectorWalker({ onFooting }, vi.fn());
+  const mapView = { ...snapshot, thirdPerson: false };
+  const target = { sector: 1, col: 4, row: 4, x: 0.2, z: 0.1 };
+  expect(walker.update(mapView, 100, 0, 0)).toBeFalse();
+  walker.aim(target);
+  expect(walker.update(mapView, 500, 0, 0)).toBeTrue();
+  expect(walker.point()).toMatchObject({ x: 0, z: 0 });
+  walker.update(mapView, 600, 0.1, 0);
+  expect(walker.point()).toEqual(target);
+  expect(walker.update(mapView, 700, 0.1, 0)).toBeFalse();
+  expect(onFooting).toHaveBeenCalledWith(target);
+});
+
+it.each(["key", "stick"])(
+  "keeps the first %s stride awake until it meets a wall",
+  (input) => {
+    const walker = createSectorWalker({}, vi.fn(), (_, to) => to.z < -0.5);
+    if (input === "key") walker.key("w");
+    else walker.steer({ x: 0, z: -1 });
+    expect(walker.update(snapshot, 500, 0, 0)).toBeTrue();
+    expect(walker.point()?.z).toBe(0);
+    expect(walker.update(snapshot, 600, 0.1, 0)).toBeTrue();
+    expect(walker.point()?.z).toBeCloseTo(-0.36);
+    expect(walker.update(snapshot, 700, 0.1, 0)).toBeFalse();
+    expect(walker.point()?.z).toBeCloseTo(-0.36);
+  },
+);
+
 it("coalesces steering, publishes the final stop and never requests a tile for a local tap", () => {
   const onStep = vi.fn(),
     onFooting = vi.fn();

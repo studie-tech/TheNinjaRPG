@@ -842,7 +842,11 @@ export const createWorldTravelActors = (options: {
       [...records.values()]
         .filter(
           (record) =>
-            record.root.visible && (record.model || record.fallback || record.marker),
+            record.root.visible &&
+            // The viewer has no self actions and can stand directly over an objective.
+            (!snapshot?.viewer ||
+              record.placement.user?.userId !== snapshot.viewer.userId) &&
+            (record.model || record.fallback || record.marker),
         )
         .map((record) => record.proxy),
     hit: (object: Object3D): TravelActorHit | null => {

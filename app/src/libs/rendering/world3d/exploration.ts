@@ -157,6 +157,8 @@ export const createSectorWalker = (
         ? goal.z - current.z
         : back * Math.cos(yaw) - right * Math.sin(yaw);
       const length = Math.hypot(dx, dz);
+      // The first frame after idle establishes the clock. Keep the input for a timed stride.
+      if (delta === 0 && length > 0) return true;
       const pace = keys.has("shift") && !goal ? 5.15 : speed;
       const stride = pace * delta;
       const scale = length
@@ -183,7 +185,7 @@ export const createSectorWalker = (
       velocity.x += (dx * rate - velocity.x) * ease;
       velocity.z += (dz * rate - velocity.z) * ease;
       if (Math.hypot(velocity.x, velocity.z) < 0.03) velocity.x = velocity.z = 0;
-      const moving = !!(velocity.x || velocity.z);
+      let moving = !!(velocity.x || velocity.z);
       if (moving && delta > 0) {
         let point = {
           x: current.x + velocity.x * delta,
@@ -223,6 +225,10 @@ export const createSectorWalker = (
           if (Math.hypot(next.x - current.x, next.z - current.z) > 0.00001) {
             current = { ...cell, ...next };
             dirtySince ??= now;
+          } else {
+            // A wall or a closed edge can stop even held input. Let the scene rest.
+            velocity.x = velocity.z = 0;
+            moving = false;
           }
         }
       }
