@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, expect, it, vi } from "bun:test";
-import { QueryClient } from "@tanstack/react-query";
+import { onlineManager, QueryClient } from "@tanstack/react-query";
 import { cleanup, fireEvent, render, waitFor, within } from "@testing-library/react";
 import * as client from "@/app/_trpc/client";
 import { SkillsTab } from "@/layout/StrengthWeaknesses";
@@ -35,6 +35,7 @@ beforeEach(() => {
 });
 afterEach(() => {
   cleanup();
+  onlineManager.setOnline(true);
   queryClient.clear();
   vi.restoreAllMocks();
   restoreBrowserGlobals();
@@ -78,6 +79,7 @@ const mount = (
     hiddenPoints = 0,
     resetResult = { success: true, message: "Skill points reset!" },
     isResponseLost = false,
+    canReadSkills = () => true,
     getResetInfo = async () => freeReset,
     resetGate = Promise.resolve(),
     onReset = () => undefined,
@@ -86,6 +88,7 @@ const mount = (
     hiddenPoints?: number;
     resetResult?: { success: boolean; message: string };
     isResponseLost?: boolean;
+    canReadSkills?: () => boolean;
     getResetInfo?: () => Promise<typeof freeReset>;
     resetGate?: Promise<void>;
     onReset?: () => void;
@@ -103,7 +106,8 @@ const mount = (
       return resetResult;
     }
     if (path === "skillTree.getAll") return { data: [], nextCursor: null };
-    if (path === "skillTree.getUserSkills")
+    if (path === "skillTree.getUserSkills") {
+      if (!canReadSkills()) throw new Error("offline");
       return {
         skills: isReset ? [] : skills,
         activatedSkillIds: active.map((entry) => entry.skillId),
@@ -114,6 +118,7 @@ const mount = (
           hiddenPoints,
         ),
       };
+    }
     if (path === "skillTree.getAllFolders") return [offense, utility];
     if (path === "skillTree.getFolderStats")
       return [offense, utility].map(({ id }) => ({
@@ -247,9 +252,14 @@ it("keeps the skills, explains a rejected reset and reads the price again", asyn
 it("shows a completed reset whose response was lost", async () => {
   const view = mount([owned("Vampire", 1, 1, utility)], { isResponseLost: true });
   await openOverview(view, 1);
+  const invalidate = vi.spyOn(queryClient, "invalidateQueries");
   await confirmReset(view);
   expect(await view.findByText(/You have no activated skills/)).toBeTruthy();
   expect(view.queryByRole("button", { name: /^Reset Skills/ })).toBeNull();
+  // The profile owns the reputation and modifiers the lost response would have patched.
+  expect(
+    invalidate.mock.calls.map(([filters]) => filters?.queryKey?.[0]),
+  ).toContainEqual(["profile", "getUser"]);
 });
 
 it("focuses Close rather than the reset when it opens", async () => {
@@ -290,8 +300,8 @@ it("stays open and accepts no second reset while one is pending", async () => {
   await waitFor(() => expect(dialog.getAttribute("aria-busy")).toBe("true"));
   await waitFor(() => expect(view.getAllByRole("dialog")).toHaveLength(1));
   fireEvent.keyDown(dialog, { key: "Escape" });
-  for (const button of within(dialog).getAllByRole<HTMLButtonElement>("button"))
-    expect(button.disabled).toBe(true);
+  for (const button of within(dialog).getAllByRole("button"))
+    expect(button).toHaveProperty("disabled", true);
   expect(view.getByRole("dialog")).toBe(dialog);
   finish();
   expect(await view.findByText(/You have no activated skills/)).toBeTruthy();
@@ -317,10 +327,10 @@ it("blocks a paid reset the player cannot afford", async () => {
     getResetInfo: async () => noFreeReset,
   });
   await openOverview(view, 1);
-  const button = await view.findByRole<HTMLButtonElement>("button", {
+  const button = await view.findByRole("button", {
     name: "Need 19 More Reps to Reset",
   });
-  expect(button.disabled).toBe(true);
+  expect(button).toHaveProperty("disabled", true);
 });
 
 it("offers no reset until its price has loaded, with a retry on failure", async () => {
@@ -333,14 +343,56 @@ it("offers no reset until its price has loaded, with a retry on failure", async 
     },
   });
   await openOverview(view, 1);
-  expect(await view.findByText("Unable to load your reset allowance.")).toBeTruthy();
   expect(
-    view.getByRole<HTMLButtonElement>("button", { name: "Reset Skills" }).disabled,
-  ).toBe(true);
+    await view.findByText("Unable to load your skills and reset price."),
+  ).toBeTruthy();
+  expect(view.getByRole("button", { name: "Reset Skills" })).toHaveProperty(
+    "disabled",
+    true,
+  );
   isBroken = false;
   fireEvent.click(view.getByRole("button", { name: /retry|try again/i }));
-  const button = await view.findByRole<HTMLButtonElement>("button", {
+  const button = await view.findByRole("button", {
     name: /^Reset Skills \(1 free/,
   });
-  expect(button.disabled).toBe(false);
+  expect(button).toHaveProperty("disabled", false);
+});
+
+for (const isResponseLost of [false, true])
+  it(`offers no second reset while the skills cannot be read again (${isResponseLost ? "lost" : "confirmed"} reset)`, async () => {
+    let canRead = true;
+    const view = mount([owned("Vampire", 1, 1, utility)], {
+      isResponseLost,
+      canReadSkills: () => canRead,
+      onReset: () => {
+        canRead = false;
+      },
+    });
+    await openOverview(view, 1);
+    await confirmReset(view);
+    const retry = await view.findByRole("button", { name: "Try again" });
+    // The unread skills are still listed, so the overview must not sell another reset.
+    expect(view.getByText("About Vampire")).toBeTruthy();
+    expect(view.getByRole("button", { name: "Reset Skills" })).toHaveProperty(
+      "disabled",
+      true,
+    );
+    canRead = true;
+    fireEvent.click(retry);
+    expect(await view.findByText(/You have no activated skills/)).toBeTruthy();
+  });
+
+it("offers no reset at a cached price while offline", async () => {
+  const view = mount([owned("Vampire", 1, 1, utility)]);
+  const { dialog } = await openOverview(view, 1);
+  await view.findByRole("button", { name: /^Reset Skills \(1 free/ });
+  fireEvent.keyDown(dialog, { key: "Escape" });
+  await waitFor(() => expect(view.queryByRole("dialog")).toBeNull());
+  onlineManager.setOnline(false);
+  await openOverview(view, 1);
+  expect(view.queryByRole("button", { name: /^Reset Skills/ })).toBeNull();
+  onlineManager.setOnline(true);
+  expect(
+    await view.findByRole("button", { name: /^Reset Skills \(1 free/ }),
+  ).toBeTruthy();
 });
