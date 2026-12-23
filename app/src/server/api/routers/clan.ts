@@ -433,6 +433,11 @@ export const clanRouter = createTRPCRouter({
       if (!fetchedClan) return errorResponse("Faction not found");
       if (!user.isOutlaw) return errorResponse("Only outlaws can donate to faction");
       if (user.clanId !== input.clanId) return errorResponse("User not in faction");
+      if (fetchedClan.repTreasury <= 0) {
+        return errorResponse(
+          "Hideouts without existing reputation deposits cannot deposit reputation points",
+        );
+      }
       if (user.reputationPoints < input.reputationPoints) {
         return errorResponse("You do not have enough reputation points");
       }
