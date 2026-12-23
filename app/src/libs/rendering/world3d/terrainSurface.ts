@@ -152,7 +152,7 @@ export const configureWorldTerrainSurface = (
       "#include <color_fragment>",
       `#include <color_fragment>
        ${roads ? "vec2 pavingSlope = vec2(0.0);" : "vec3 terrainSlope = vec3(0.0); vec2 groundResponse = vec2(0.0); float groundAccent = 0.0;"}
-       ${ice ? "if (vIceCell.z < 0.5) {" : ""}
+       ${ice ? "if (abs(vIceCell.z) < 0.5) {" : ""}
        if (worldTerrainDetail > 0.0 && vTerrainSurface.z > 0.8) {
          float grain = texture2D(worldTerrainSurface, vTerrainSurface.xy / 8.0).r;
          diffuseColor.rgb *= 0.76 + grain * 0.48;
