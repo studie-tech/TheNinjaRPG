@@ -1165,8 +1165,11 @@ const FirstCompanionChoice: React.FC<{
               <Button
                 type="button"
                 variant="outline"
+                disabled={isBusy}
                 className="z-30 order-1"
                 onClick={() => {
+                  // Once the adoption is under way the dialog stays until it settles.
+                  if (isBusy) return;
                   setIsLeavingForDesign(true);
                   close();
                   onDesign();
