@@ -66,11 +66,12 @@ const SectorPreview = (props: SectorPreviewProps) => {
     },
     key,
   );
-  if (error) return <WebGlError />;
+  const isLoading = !error && !isReady;
   return (
-    <div className="relative w-full" aria-busy={!isReady}>
+    <div className="relative w-full" aria-busy={isLoading}>
       <div ref={mount} className="w-full" />
-      {!isReady && (
+      {error && <WebGlError />}
+      {isLoading && (
         <div className="absolute inset-0 flex items-center justify-center">
           <Loader explanation="Loading sector preview" />
         </div>
