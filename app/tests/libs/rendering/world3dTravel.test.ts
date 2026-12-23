@@ -220,24 +220,121 @@ it("resolves quest and dungeon scenery from the travel asset registry", async ()
   scene.dispose();
 });
 
+const stillMap = () => {
+  mediaQuery.media.matches = true;
+  const f = fixture();
+  Object.assign(f.game.visualEffects, {
+    dayNight: false,
+    sunlight: false,
+    weather: false,
+    spriteAnimations: false,
+  });
+  vi.spyOn(billboards, "loadWorldBillboard").mockImplementation(async () => ({
+    sprite: new Sprite(),
+    dispose: vi.fn(),
+  }));
+  return f;
+};
+
+it("shows actors in the reset chase view before a still map sleeps", async () => {
+  const f = stillMap();
+  f.state.thirdPerson = true;
+  f.state.users = [
+    { userId: "self", longitude: 4, latitude: 4, status: "AWAKE" },
+    { userId: "other", longitude: 4, latitude: 8, status: "AWAKE" },
+  ] as TravelSnapshot["users"];
+  f.game.renderNow.mockImplementation(() => f.game.scene.updateMatrixWorld(true));
+  const scene = await createWorldTravelScene(f.options);
+  f.advance(1000);
+  f.advance(1100);
+  expect(f.options.onError).not.toHaveBeenCalled();
+  expect(scene.actorBounds("user:other")).not.toBeNull();
+  scene.walker.key("e");
+  for (let time = 1200; time <= 2600; time += 100) f.advance(time);
+  scene.walker.release(new KeyboardEvent("keyup", { key: "e" }));
+  f.advance(2700);
+  f.advance(2800);
+  expect(scene.actorBounds("user:other")).toBeNull();
+
+  scene.resetCamera();
+  f.advance(2900);
+  f.advance(3000);
+  expect(f.options.onError).not.toHaveBeenCalled();
+  expect(scene.actorBounds("user:other")).not.toBeNull();
+  expect(f.game.renderNow).toHaveBeenLastCalledWith(
+    expect.objectContaining({ rate: 0 }),
+  );
+  scene.dispose();
+});
+
+it("picks the last pointer move before sleeping without rendering during the hover delay", async () => {
+  const f = stillMap();
+  const scene = await createWorldTravelScene(f.options);
+  f.advance(1000);
+  f.advance(1200);
+  const move = (clientX: number) =>
+    f.game.canvas.dispatchEvent(new MouseEvent("pointermove", { clientX }));
+  move(100);
+  f.advance(1300);
+  move(200);
+  f.advance(1350);
+  f.game.renderNow.mockClear();
+  f.advance(1380);
+  expect(f.game.renderNow).not.toHaveBeenCalled();
+  expect(f.game.rayAt).toHaveBeenCalledTimes(1);
+  f.advance(1400);
+  f.advance(1900);
+  expect(f.game.rayAt).toHaveBeenCalledTimes(2);
+  expect(f.game.rayAt).toHaveBeenLastCalledWith(
+    expect.objectContaining({ clientX: 200 }),
+  );
+  expect(f.game.renderNow).toHaveBeenCalledTimes(1);
+  expect(f.options.onError).not.toHaveBeenCalled();
+  scene.dispose();
+});
+
+it("reports empty ground on returning to the canvas from actor actions", async () => {
+  const f = stillMap();
+  f.state.users = [
+    { userId: "other", longitude: 5, latitude: 4, status: "AWAKE" },
+  ] as TravelSnapshot["users"];
+  const scene = await createWorldTravelScene(f.options);
+  f.game.camera.lookAt(f.game.controls.target);
+  f.advance(1000);
+  f.advance(1200);
+  const ray = new Raycaster();
+  const proxy = f.game.scene
+    .getObjectsByProperty("isMesh", true)
+    .find((mesh) => mesh.userData.actorKey === "user:other")!;
+  vi.spyOn(ray, "intersectObjects")
+    .mockReturnValueOnce([{ object: proxy, distance: 1, point: new Vector3() }])
+    .mockReturnValue([]);
+  f.game.rayAt.mockReturnValue(ray);
+  const send = (type: string) =>
+    f.game.canvas.dispatchEvent(
+      Object.assign(new MouseEvent(type), { pointerType: "mouse" }),
+    );
+  send("pointermove");
+  f.advance(1300);
+  expect(f.options.onActorHover).toHaveBeenLastCalledWith("user:other", "mouse");
+  send("pointerleave");
+  expect(f.options.onActorHover).toHaveBeenLastCalledWith(null, null);
+  scene.recenter();
+  f.advance(1500);
+  send("pointermove");
+  f.advance(1700);
+  expect(f.options.onActorHover).toHaveBeenLastCalledWith(null, "mouse");
+  expect(f.options.onError).not.toHaveBeenCalled();
+  scene.dispose();
+});
+
 it("removes a departed player when a snapshot wakes a still map just after pointer input", async () => {
   vi.useFakeTimers();
   try {
-    mediaQuery.media.matches = true;
-    const f = fixture();
-    Object.assign(f.game.visualEffects, {
-      dayNight: false,
-      sunlight: false,
-      weather: false,
-      spriteAnimations: false,
-    });
+    const f = stillMap();
     f.state.users = [
       { userId: "other", longitude: 5, latitude: 4, status: "AWAKE" },
     ] as TravelSnapshot["users"];
-    vi.spyOn(billboards, "loadWorldBillboard").mockImplementation(async () => ({
-      sprite: new Sprite(),
-      dispose: vi.fn(),
-    }));
     const scene = await createWorldTravelScene(f.options);
     f.game.camera.lookAt(f.game.controls.target);
     f.advance(1000);
