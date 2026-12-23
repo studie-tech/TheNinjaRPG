@@ -356,9 +356,7 @@ export const createWorldTravelScene = async (options: TravelSceneOptions) => {
   const rayBounds = new Box3();
   const pick = (event: { clientX: number; clientY: number }): TravelPick => {
     const ray = game.rayAt(event);
-    const proxies = [...actors.records.values()]
-      .filter((record) => record.root.visible && (record.model || record.fallback))
-      .map((record) => record.proxy);
+    const proxies = actors.proxies();
     for (const proxy of proxies) proxy.updateWorldMatrix(true, false);
     const roots = [...sectors.values()].flatMap(({ model, markers, bounds }) => {
       // Markers are independent of the static landscape bounds.

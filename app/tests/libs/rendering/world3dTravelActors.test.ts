@@ -10,6 +10,7 @@ import {
   Mesh,
   MeshBasicMaterial,
   NotEqualStencilFunc,
+  Raycaster,
   ReplaceStencilOp,
   Skeleton,
   Sprite,
@@ -1436,12 +1437,22 @@ it.each([true, false])(
       .mockResolvedValue({ sprite, dispose: () => sprite.material.dispose() });
     f.visible("near");
     f.update(1000);
+    expect(f.actors.proxies()).toHaveLength(0);
     await settle();
     const actor = f.actors.records.get("user:other")!;
     const marker = actor.root.children.find((child) => child !== actor.proxy);
     expect(marker?.visible).toBe(true);
     expect(actor.root.visible).toBe(true);
-    const hit = f.actors.hit(actor.proxy);
+    const pick = () => {
+      const proxies = f.actors.proxies();
+      for (const proxy of proxies) proxy.updateWorldMatrix(true, false);
+      const origin = actor.proxy.getWorldPosition(new Vector3());
+      origin.z += 5;
+      const ray = new Raycaster(origin, new Vector3(0, 0, -1));
+      const [hit] = ray.intersectObjects(proxies);
+      return hit && f.actors.hit(hit.object);
+    };
+    const hit = pick();
     expect(hit?.userId).toBe("other");
     f.update(30999);
     expect(image).toHaveBeenCalledTimes(1);
@@ -1451,7 +1462,7 @@ it.each([true, false])(
     await settle();
     expect(marker?.parent).toBeNull();
     expect((withModel ? actor.model?.root : sprite)?.parent).toBe(actor.root);
-    expect(f.actors.hit(actor.proxy)).toEqual(hit);
+    expect(pick()).toEqual(hit);
     expect(actor.retry).toBeUndefined();
   },
 );
