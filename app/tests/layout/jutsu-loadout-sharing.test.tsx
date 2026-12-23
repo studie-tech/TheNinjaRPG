@@ -26,6 +26,7 @@ type Props = Omit<
 >;
 const preview = {
   token: "a".repeat(64),
+  before: ["old"],
   jutsuIds: ["strike"],
   entries: [
     {
@@ -310,14 +311,9 @@ describe("copying another loadout", () => {
     { id: "two", name: "", jutsuIds: ["strike", "locked"] },
     { id: "three", name: "Spare", jutsuIds: [] },
   ];
-  const ownedJutsu = (
-    id: string,
-    name: string,
-    activeReskin: object | null = null,
-  ) => ({
+  const ownedJutsu = (id: string, name: string) => ({
     jutsuId: id,
     jutsu: { id, name, image: `/${id}.webp` },
-    activeReskin,
   });
   const openCopy = (overrides: Partial<Props> = {}) => {
     const { view, props } = setup({ loadouts, ...overrides });
@@ -373,13 +369,14 @@ describe("copying another loadout", () => {
         success: true as const,
         preview: {
           ...preview,
+          // The saved order comes from the server; the loaded loadout lacks "palm".
+          before: ["old", "palm"],
           jutsuIds: ["strike", "palm"],
           entries: [...preview.entries, palm, locked],
         },
       })),
-      loadouts: [{ ...loadouts[0]!, jutsuIds: ["old", "palm"] }, ...loadouts.slice(1)],
       userJutsus: [
-        ownedJutsu("old", "Old", { name: "Old reskin", image: "/reskin.webp" }),
+        ownedJutsu("old", "Old reskin"),
         ownedJutsu("palm", "Steady palm"),
         ownedJutsu("strike", "Swift strike"),
       ] as never,
@@ -396,14 +393,13 @@ describe("copying another loadout", () => {
       within(view.getByRole("region", { name }))
         .getAllByRole("listitem")
         .map((item) => item.textContent);
-    // Reskins show the name and art the player gave the jutsu.
     expect(listed("Before")).toEqual(["RemovedOld reskin", "Steady palm"]);
     expect(listed("After")).toEqual(["AddedSwift strike", "Steady palm"]);
     expect(listed("Left out")).toEqual(["Sealed art: Not owned"]);
     const [removed] = within(view.getByRole("region", { name: "Before" }))
       .getAllByRole("listitem")
       .map((item) => item.querySelector("img")?.getAttribute("src"));
-    expect(removed).toContain("reskin.webp");
+    expect(removed).toContain("old.webp");
     expect(props.onReplace).not.toHaveBeenCalled();
     fireEvent.click(copyButton());
     await waitFor(() => expect(props.onImported).toHaveBeenCalledTimes(1));
@@ -430,5 +426,53 @@ describe("copying another loadout", () => {
     await waitFor(() => expect(copyButton().disabled).toBe(false));
     expect(props.onPreview).toHaveBeenCalledTimes(2);
     expect(view.queryByRole("alert")).toBeNull();
+  });
+
+  it("names a forgotten jutsu and holds the replacement until the art has loaded", async () => {
+    const loading = openCopy({ userJutsus: undefined });
+    await loading.choose();
+    await waitFor(() => expect(loading.view.getByText("Loading…")).toBeDefined());
+    expect(loading.copyButton().disabled).toBe(true);
+    cleanup();
+    const settled = openCopy({
+      userJutsus: [ownedJutsu("strike", "Swift strike")] as never,
+    });
+    await settled.choose();
+    await waitFor(() =>
+      expect(settled.view.getByText("Unavailable jutsu")).toBeDefined(),
+    );
+    expect(settled.copyButton().disabled).toBe(false);
+  });
+
+  it.each([
+    [["old"], ["strike"], "1 added, 1 removed."],
+    [["a", "b"], ["b", "a"], "Same jutsu in a new order."],
+    [["a", "b"], ["a", "b"], "This loadout already has these jutsu."],
+  ])("announces the change from %j to %j", async (before, jutsuIds, summary) => {
+    const { view, choose } = openCopy({
+      onPreview: async () => ({
+        success: true,
+        preview: { ...preview, before, jutsuIds },
+      }),
+    });
+    await choose();
+    await waitFor(() =>
+      expect(view.getByRole("status", { name: "Preview" }).textContent).toBe(summary),
+    );
+  });
+
+  it("asks for the loadout again after a failed preview", async () => {
+    const onPreview = vi
+      .fn<Props["onPreview"]>()
+      .mockRejectedValueOnce(new Error("Connection lost"))
+      .mockResolvedValue({ success: true, preview });
+    const { view, choose, copyButton } = openCopy({ onPreview });
+    await choose();
+    await waitFor(() =>
+      expect(view.getByRole("alert").textContent).toBe("Connection lost"),
+    );
+    expect(copyButton().disabled).toBe(true);
+    await choose();
+    await waitFor(() => expect(copyButton().disabled).toBe(false));
   });
 });
