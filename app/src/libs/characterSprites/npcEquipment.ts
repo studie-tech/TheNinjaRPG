@@ -16,7 +16,10 @@ import type { SpriteAppearance, SpriteLayer } from "@/validators/characterSprite
  * NPC cosmetic slots dress an authored humanoid without granting inventory,
  * effects or loot. Never guess a body for a creature or an unknown portrait.
  */
-export const resolveNpcEquipment = (template: NpcTemplate) => {
+export const resolveNpcEquipment = (
+  template: NpcTemplate,
+  options?: { omitPortrait: boolean },
+) => {
   if (!template.cosmeticSlots?.length && !template.items?.length) return;
   const source = resolveNpcBase(template);
   if (!source) return;
@@ -43,15 +46,15 @@ export const resolveNpcEquipment = (template: NpcTemplate) => {
     if (visual.profile === "NONE") continue;
     layers.push(npcCosmeticLayer(position, original, visual));
   }
-  return layers.length ? withSpriteEquipment(base, layers) : undefined;
-};
-
-/** Travel actors can reconstruct an identical outfit from their public portrait alone. */
-export const resolveTravelNpcEquipment = (template: NpcTemplate) => {
-  const appearance = resolveNpcEquipment(template);
-  if (!appearance) return;
-  const portrait = resolveNpcOutfit(template)?.appearance;
-  if (portrait && canonicalJson(appearance) === canonicalJson(portrait)) return;
+  if (!layers.length) return;
+  const appearance = withSpriteEquipment(base, layers);
+  // Travel can reconstruct a public portrait, but shared portraits need the saved outfit.
+  if (
+    options?.omitPortrait &&
+    outfit &&
+    canonicalJson(appearance) === canonicalJson(base)
+  )
+    return;
   return appearance;
 };
 
