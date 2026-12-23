@@ -108,6 +108,24 @@ const mount = (
     coop: {
       dungeon: {
         getAvailable: api.coop.dungeon.getAvailable,
+        getCatalogue: {
+          useQuery: () => ({
+            data: [
+              {
+                id: "elsewhere",
+                name: "Bear Cave",
+                sector: 1460,
+                longitude: 13,
+                latitude: 10,
+                expiresAt: null,
+                maxPlayers: 3,
+                requiredLevel: 10,
+              },
+            ],
+            isPending: false,
+            isError: false,
+          }),
+        },
         getState: {
           useQuery: (_input: unknown, options: object) =>
             useQuery({ ...options, queryKey: ["state"], queryFn: stateQuery }),
@@ -125,7 +143,7 @@ const mount = (
   });
   vi.spyOn(navigation, "useRouter").mockReturnValue({ push: vi.fn() } as never);
   mockUserContextValue({
-    data: { userId: "a", sector: 1 },
+    data: { userId: "a", sector: 1, level: 20 },
     timeDiff: 1234,
     updateUser,
     prepareUserUpdate: () => 42,
@@ -486,11 +504,14 @@ it("shows entrance loading locally before the empty sector result", async () => 
   );
   expect(view.getByRole("heading", { name: "Dungeons in your sector" })).toBeDefined();
   expect(view.queryByText("Loading dungeon parties")).toBeNull();
-  expect(view.queryByText(/No dungeon entrances are available here/)).toBeNull();
+  expect(view.queryByText(/No dungeon entrance stands in sector 1/)).toBeNull();
   await act(async () => resolveEntrance([]));
   await waitFor(() =>
-    expect(view.getByText(/No dungeon entrances are available here/)).toBeDefined(),
+    expect(view.getByText(/No dungeon entrance stands in sector 1/)).toBeDefined(),
   );
+  expect(
+    view.getByRole("link", { name: /Travel to Bear Cave/ }).getAttribute("href"),
+  ).toBe("/travel?sector=1460&longitude=13&latitude=10");
   expect(view.queryByText("Loading dungeon entrances")).toBeNull();
 });
 
