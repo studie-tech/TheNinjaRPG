@@ -156,6 +156,22 @@ describeWithDatabase("daily supply requests", () => {
     );
   });
 
+  it("lets content staff change jobs during the 72-hour delay", async () => {
+    const db = await getTestDatabase();
+    const caller = await callerFor(occupationRouter, owner);
+    await db
+      .update(userData)
+      .set({ role: "CONTENT", occupationSignupAt: new Date() })
+      .where(eq(userData.userId, owner));
+    expect((await caller.selectOccupation({ occupation: "HUNTER" })).success).toBe(
+      true,
+    );
+    expect((await caller.selectOccupation({ occupation: "CRAFTING" })).success).toBe(
+      true,
+    );
+    expect((await requireUser(owner)).occupation).toBe("CRAFTING");
+  });
+
   const craftingTask = async () => {
     const db = await getTestDatabase();
     const caller = await callerFor(occupationRouter, owner);

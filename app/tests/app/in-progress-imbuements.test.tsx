@@ -327,6 +327,20 @@ it("enables Change Job when the cooldown expires without a refresh", async () =>
   expect(screen.queryByText(/Change available in/)).toBeNull();
 });
 
+it("lets content staff change jobs during the cooldown", () => {
+  stubApi({}, [settledRow], {});
+  stubCraftingUser({ role: "CONTENT", occupationSignupAt: new Date() });
+  stubModals();
+  renderCrafting();
+  const button = screen.getByRole("button", { name: "Change Job" });
+  expect(button.hasAttribute("disabled")).toBe(false);
+  expect(screen.queryByText(/Change available in/)).toBeNull();
+  fireEvent.click(button);
+  expect(
+    screen.getByText(/As content staff you can switch jobs at any time/),
+  ).toBeTruthy();
+});
+
 it("closes the job picker and reconciles the profile after a stale choice", async () => {
   const rejection = { success: false, message: "This is already your occupation." };
   const updateUser = vi.fn(async () => false);

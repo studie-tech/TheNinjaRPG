@@ -172,9 +172,15 @@ export const occupationRouter = createTRPCRouter({
       }
 
       // Use the same millisecond timestamp for the cooldown boundary, write and profile patch.
+      // Content staff skip the cooldown so they can test each job's content.
       const occupationSignupAt = new Date();
       const unlockAt = getOccupationSwitchAvailableAt(user.occupationSignupAt);
-      if (user.occupation && unlockAt && occupationSignupAt < unlockAt) {
+      if (
+        user.occupation &&
+        unlockAt &&
+        occupationSignupAt < unlockAt &&
+        !canChangeContent(user.role)
+      ) {
         return errorResponse(
           `You can change jobs ${OCCUPATION_SWITCH_DELAY_HOURS} hours after starting your current job.`,
         );

@@ -37,6 +37,7 @@ import { SupplyRequest } from "@/layout/SupplyRequest";
 import { SystemIntroBanner } from "@/layout/SystemIntroBanner";
 import { showMutationToast } from "@/libs/toast";
 import { RecipeList } from "@/screens/manual/crafting_recipes/CraftingRecipesScreen";
+import { canChangeContent } from "@/utils/permissions";
 import { getOccupationSwitchAvailableAt } from "@/utils/time";
 import { useRequiredUserDataSelector } from "@/utils/UserContext";
 
@@ -161,6 +162,7 @@ function OccupationTools({
   } = useRequiredUserDataSelector((profile) => ({
     occupation: profile.occupation,
     occupationSignupAt: profile.occupationSignupAt,
+    role: profile.role,
   }));
   const [selectedOccupation, setSelectedOccupation] = useState<OccupationType | null>(
     null,
@@ -194,8 +196,10 @@ function OccupationTools({
     selectOccupation({ occupation }, { onSettled: close });
   };
 
+  // Content staff skip the job change cooldown, matching selectOccupation.
+  const skipsDelay = canChangeContent(userData.role);
   const unlockAt = getOccupationSwitchAvailableAt(userData.occupationSignupAt);
-  const isLocked = unlockAt && unlockAt.getTime() + timeDiff > now;
+  const isLocked = !skipsDelay && unlockAt && unlockAt.getTime() + timeDiff > now;
   const changeJobAction = userData.occupation ? (
     <Dialog open={changeDialogOpen} onOpenChange={setChangeDialogOpen}>
       {isLocked && (
@@ -231,6 +235,7 @@ function OccupationTools({
           currentOccupation={userData.occupation}
           isPending={isPending}
           isChanging
+          skipsDelay={skipsDelay}
         />
       </DialogContent>
     </Dialog>
@@ -277,6 +282,7 @@ function OccupationTools({
           onOccupationSelect={setSelectedOccupation}
           onOccupationConfirm={handleOccupationConfirm}
           isPending={isPending}
+          skipsDelay={skipsDelay}
         />
       )}
     </ContentBox>
@@ -303,6 +309,8 @@ interface OccupationSelectorProps {
   currentOccupation?: OccupationType;
   isPending: boolean;
   isChanging?: boolean;
+  /** Content staff may switch jobs without waiting out the cooldown. */
+  skipsDelay?: boolean;
 }
 
 /** Occupation selector component */
@@ -313,6 +321,7 @@ const OccupationSelector: React.FC<OccupationSelectorProps> = ({
   currentOccupation,
   isPending,
   isChanging = false,
+  skipsDelay = false,
 }) => {
   return (
     <div className="space-y-6">
@@ -320,8 +329,9 @@ const OccupationSelector: React.FC<OccupationSelectorProps> = ({
         {isChanging
           ? "Choose your new occupation."
           : "Choose an occupation to get started."}{" "}
-        You can switch jobs after {OCCUPATION_SWITCH_DELAY_HOURS} hours and keep your
-        experience.
+        {skipsDelay
+          ? "As content staff you can switch jobs at any time and keep your experience."
+          : `You can switch jobs after ${OCCUPATION_SWITCH_DELAY_HOURS} hours and keep your experience.`}
       </p>
 
       <div className="grid gap-4 md:grid-cols-3">
