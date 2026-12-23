@@ -2,7 +2,9 @@ import {
   AnimationMixer,
   Group,
   type Material,
+  MathUtils,
   Mesh,
+  Quaternion,
   SkinnedMesh,
   Vector3,
 } from "three";
@@ -148,6 +150,23 @@ export const createTravelRig = async (
       current.setEffectiveWeight(weight);
     };
     const point = new Vector3();
+    // Blend a compact aerial pose over the stride. Keep a copy of the exact mixer
+    // output so a held sample or a landing cannot accumulate joint rotations.
+    const tuck = [
+      ["LeftUpLeg", -1.56, -0.13],
+      ["RightUpLeg", -1.29, 0.13],
+      ["LeftLeg", 2.02, 0],
+      ["RightLeg", 2.16, 0],
+      ["Spine", 0.26, 0],
+      ["Neck", 0.28, 0],
+    ] as const;
+    const joints = tuck.flatMap(([name, pitch, spread]) => {
+      const bone = scene.getObjectByName(name);
+      const target = new Quaternion().setFromAxisAngle(new Vector3(1, 0, 0), pitch);
+      target.multiply(new Quaternion().setFromAxisAngle(new Vector3(0, 0, 1), spread));
+      return bone ? [{ bone, target, base: new Quaternion() }] : [];
+    });
+    let folded = false;
     return {
       root,
       humanBody: body,
@@ -159,6 +178,10 @@ export const createTravelRig = async (
       duration: (name) => (name === "walk" ? movement.walk : idle).getClip().duration,
       render: (name, seconds, _loop, stride) => {
         if (disposed || (name !== "walk" && name !== "idle")) return false;
+        if (folded) {
+          for (const joint of joints) joint.bone.quaternion.copy(joint.base);
+          folded = false;
+        }
         for (const a of actions) a.setEffectiveWeight(0);
         if (name === "walk") {
           const cycles = seconds / movement.walk.getClip().duration;
@@ -179,13 +202,32 @@ export const createTravelRig = async (
         );
         return true;
       },
-      groundPose: (blending) => {
+      groundPose: (blending, air) => {
         // The stopping pose can still have bent knees after the mixer samples idle.
-        if (blending) fitted?.sampleGarment();
+        if (air) {
+          const weight =
+            MathUtils.smoothstep(air.phase, 0, 0.26) *
+            (1 - MathUtils.smoothstep(air.phase, 0.53, 0.88));
+          for (const { bone, target, base } of joints) {
+            base.copy(bone.quaternion);
+            bone.quaternion.slerp(target, weight * (air.second ? 1 : 0.55));
+          }
+          folded = true;
+        }
+        if (blending || air) fitted?.sampleGarment();
         // Test the final blended sole. A positive gap is part of the flight phase.
         const contacts = fitted ? (skin.userData.soleSamples as number[]) : soles;
         const low = fittedSoleHeight(skin, contacts, point, scene);
         root.position.y = -Math.min(0, low) * scene.scale.y;
+        // Turn about the hips on the second impulse. The parent owns heading,
+        // so the rotation stays in the direction of travel even while steering.
+        const roll = air?.second
+          ? 2 * Math.PI * MathUtils.smoothstep(air.phase, 0, 0.78)
+          : 0;
+        const pivot = 0.5 * scene.scale.y;
+        scene.rotation.x = roll;
+        scene.position.y = pivot * (1 - Math.cos(roll));
+        scene.position.z = -pivot * Math.sin(roll);
       },
     };
   } catch (error) {

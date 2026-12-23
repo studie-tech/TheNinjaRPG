@@ -137,6 +137,7 @@ export const createSectorWalker = (
       now: number,
       delta: number,
       yaw: number,
+      routing = false,
     ) => {
       turnTarget = undefined;
       const { sector, col, row, travelling, nav } = snapshot;
@@ -188,7 +189,7 @@ export const createSectorWalker = (
         current = { ...marker, x: 0, z: 0, ...standingOffset?.(marker) };
         dirtySince = undefined;
       }
-      if (!snapshot.enabled) return false;
+      if (!snapshot.enabled || routing) return false;
       const cell = current;
       const right = Number(keys.has("d")) - Number(keys.has("a")) + stick.x;
       const back = Number(keys.has("s")) - Number(keys.has("w")) + stick.z;
@@ -410,21 +411,32 @@ export const createChaseCamera = (
       obstacles: () => Object3D[],
       reducedMotion = false,
       speed = 0,
+      liftAboveGround = 0,
     ) => {
       const aspect = canvas.clientWidth / Math.max(1, canvas.clientHeight) || 1;
       direction.subVectors(boom.position, orbit.target);
       const dt = Math.min(0.1, Math.max(0, now - previous) / 1000);
+      // Keep the map steady over a vault at tactical zoom. Up close, track
+      // vertical motion quickly so the character stays in frame on descent.
+      const focusY =
+        foot.y + 1.25 - liftAboveGround * MathUtils.smoothstep(reach, 9, 29);
       const snap =
-        reducedMotion || !previous || orbit.target.distanceToSquared(foot) > 20;
+        reducedMotion ||
+        !previous ||
+        (orbit.target.x - foot.x) ** 2 +
+          (orbit.target.z - foot.z) ** 2 +
+          (orbit.target.y - focusY) ** 2 >
+          20;
       // At full pace the walking follow delay can put a sideways sprint off screen.
       const sprint = MathUtils.smoothstep(speed, walkSpeed * 1.5, sprintSpeed * 0.8);
       const blend = snap ? 1 : -Math.expm1(-(23 + 40 * sprint) * dt);
       orbit.target.x += (foot.x - orbit.target.x) * blend;
       orbit.target.z += (foot.z - orbit.target.z) * blend;
       orbit.target.y +=
-        (foot.y + 1.25 - orbit.target.y) * (snap ? 1 : -Math.expm1(-13 * dt));
+        (focusY - orbit.target.y) *
+        (snap ? 1 : -Math.expm1(-(liftAboveGround ? 26 : 13) * dt));
       const following =
-        Math.abs(orbit.target.y - foot.y - 1.25) +
+        Math.abs(orbit.target.y - focusY) +
           Math.abs(orbit.target.x - foot.x) +
           Math.abs(orbit.target.z - foot.z) >
         0.001;

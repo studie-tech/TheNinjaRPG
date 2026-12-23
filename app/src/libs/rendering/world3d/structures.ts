@@ -12,6 +12,7 @@ import {
   Matrix4,
   Mesh,
   MeshStandardMaterial,
+  Raycaster,
   type Texture,
   Vector3,
 } from "three";
@@ -43,6 +44,7 @@ import {
   type WindowLight,
   windowMaterial,
 } from "@/libs/rendering/world3d/structureWindows";
+import { crossesBox } from "@/libs/rendering/world3d/travelJump";
 import { landscapeClimate } from "@/libs/rendering/world3d/winterLandscape";
 import { clipFooting, type Footing } from "@/libs/sector-map/footing";
 import type { WorldDetails } from "@/libs/visualEffects";
@@ -94,6 +96,7 @@ export const createWorldStructures = async (
     instance: Group;
     bounds: Box3;
     visibleBounds: Box3;
+    contact?: { x: number; z: number; y?: number };
     direct: ReturnType<typeof structureView>;
     reflected: ReturnType<typeof structureView>;
     view: ReturnType<typeof structureView>;
@@ -403,6 +406,43 @@ export const createWorldStructures = async (
     const projection = new Matrix4(),
       localProjection = new Matrix4(),
       frustum = new Frustum();
+    const roofRay = new Raycaster();
+    roofRay.layers.enableAll();
+    roofRay.ray.direction.set(0, -1, 0);
+    const start = new Vector3();
+    // Only sample triangles above an occupied footprint. Camera cutaways and
+    // shadow batching must not change the surface under a standing player.
+    const roofHeight = (point: Footing, only?: Group) => {
+      let roof: number | undefined;
+      for (const site of foundations) {
+        const { instance, visibleBounds: box, contact } = site;
+        if (only && only !== instance) continue;
+        instance.worldToLocal(local.set(point.x, 0, point.z));
+        if (
+          local.x < box.min.x ||
+          local.x > box.max.x ||
+          local.z < box.min.z ||
+          local.z > box.max.z
+        )
+          continue;
+        // The collision mesh is static. Reuse the last contact while standing
+        // still and when the camera checks the same point for a cutaway.
+        if (contact?.x !== local.x || contact.z !== local.z) {
+          const { x, z } = local;
+          local.y = box.max.y + 1;
+          roofRay.ray.origin.copy(instance.localToWorld(local));
+          instance.updateMatrixWorld(true);
+          site.contact = {
+            x,
+            z,
+            y: roofRay.intersectObject(instance, true)[0]?.point.y,
+          };
+        }
+        const y = site.contact?.y;
+        if (y !== undefined) roof = Math.max(roof ?? -Infinity, y);
+      }
+      return roof;
+    };
     const clearance = (point: Footing) => {
       for (const { instance, bounds } of foundations) {
         instance.worldToLocal(local.set(point.x, 0, point.z));
@@ -472,7 +512,10 @@ export const createWorldStructures = async (
             !!target &&
             sight
               .set(eye, target, site.instance.matrixWorld)
-              .crosses(site.visibleBounds, view.cutaway, 0.14);
+              .crosses(site.visibleBounds, view.cutaway, 0.14) &&
+            // The empty space above sloping eaves is inside the box.
+            (target.y < site.instance.matrixWorld.elements[13] + 2 ||
+              target.y < (roofHeight(target, site.instance) ?? Infinity));
           const hidden = view.cutaway || view.offscreen;
           if (hidden === applied) continue;
           // All fitted parts leave colour and picking together. Physical
@@ -490,12 +533,31 @@ export const createWorldStructures = async (
       /** On tile-only arrivals, stand clear of the closest side of a rotated foundation. */
       standingOffset: (point: Footing) =>
         clipFooting(clearance(point) ?? { x: 0, z: 0 }),
-      blocksStep: (from: Footing, to: Footing) => {
-        const into = clearance(to);
-        if (!into) return false;
-        // A saved cell can be entirely under a roof. Always allow a way back outside.
-        const out = clearance(from);
-        return !out || Math.hypot(into.x, into.z) > Math.hypot(out.x, out.z) + 0.0001;
+      roofHeight,
+      blocksStep: (from: Footing, to: Footing, feet?: number) => {
+        for (const { instance, bounds, visibleBounds } of foundations) {
+          instance.worldToLocal(start.set(from.x, 0, from.z));
+          instance.worldToLocal(local.set(to.x, 0, to.z));
+          const x = (bounds.min.x + bounds.max.x) / 2,
+            z = (bounds.min.z + bounds.max.z) / 2;
+          if (
+            !crossesBox(
+              start.x - x,
+              start.z - z,
+              local.x - x,
+              local.z - z,
+              (bounds.max.x - bounds.min.x) / 2 - 0.0001,
+              (bounds.max.z - bounds.min.z) / 2 - 0.0001,
+            )
+          )
+            continue;
+          if (feet === undefined) return true;
+          const ridge = instance.localToWorld(local.set(0, visibleBounds.max.y, 0)).y;
+          if (feet >= ridge) continue;
+          const roof = roofHeight(to);
+          if (roof === undefined || roof > feet + 0.55) return true;
+        }
+        return false;
       },
       dispose,
       missingAssets: missing.reduce<number>((total, count) => total + count, 0),

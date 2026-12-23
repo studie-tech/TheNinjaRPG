@@ -48,3 +48,16 @@ it.each(["mouse", "touch"])(
     expect(walker.point()!.z).toBe(position);
   },
 );
+
+it("accepts a second finger for jumping while steering", () => {
+  const jump = vi.fn();
+  const view = render(<TravelStick steer={vi.fn()} jump={jump} />);
+  const button = view.getByRole("button", { name: "Jump or double jump" });
+  fireEvent.pointerDown(button, {
+    pointerId: 2,
+    isPrimary: false,
+    pointerType: "touch",
+  });
+  fireEvent.click(button, { detail: 1 });
+  expect(jump).toHaveBeenCalledTimes(1);
+});

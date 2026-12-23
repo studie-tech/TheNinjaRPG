@@ -255,3 +255,18 @@ describe("PathCalculator.getShortestPath", () => {
     },
   );
 });
+
+it("keeps dynamic obstacle detours independent of cached terrain paths", () => {
+  const grid = makeGrid(5, 5, () => 1);
+  const finder = new PathCalculator(grid);
+  const start = at(grid, 2, 0),
+    end = at(grid, 2, 4),
+    obstacle = at(grid, 2, 2);
+  const direct = finder.getShortestPath(start, end);
+  expect(direct).toContain(obstacle);
+  const around = finder.getShortestPath(start, end, (_, next) => next !== obstacle);
+  expect(around).toContain(end);
+  expect(around).not.toContain(obstacle);
+  expect(finder.getShortestPath(start, end, () => false)).toBeUndefined();
+  expect(finder.getShortestPath(start, end)).toEqual(direct);
+});

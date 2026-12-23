@@ -1,0 +1,55 @@
+import { expect, it } from "bun:test";
+import { createTravelJump, vaultProgress } from "@/libs/rendering/world3d/travelJump";
+import { wallObstacles } from "@/libs/rendering/world3d/wallLayout";
+
+it("allows one extra impulse, lands on a roof and falls when its support ends", () => {
+  const jump = createTravelJump();
+  jump.request();
+  for (let i = 0; i < 4; i++) expect(jump.advance(0.1, 0).pose?.second).toBeFalse();
+  expect(jump.feet()).toBeCloseTo(6.08, 1);
+  jump.request();
+  expect(jump.advance(0.1, 0).pose?.second).toBeTrue();
+  for (let i = 0; i < 3; i++) {
+    jump.request();
+    jump.advance(0.1, 0, 8);
+  }
+  expect(jump.feet()).toBeCloseTo(12.16, 1);
+  for (let i = 0; i < 6; i++) jump.advance(0.1, 0, 8);
+  expect(jump.advance(0.1, 0, 8)).toEqual({ y: 8, pose: undefined });
+  expect(jump.advance(0.1, 0).y).toBeLessThan(8);
+  for (let i = 0; i < 5; i++) jump.advance(0.1, 0);
+  expect(jump.feet()).toBeUndefined();
+  jump.request();
+  expect(jump.advance(0.1, 0).pose?.second).toBeFalse();
+  jump.reset();
+  expect(jump.advance(0.1, 2).y).toBe(2);
+});
+
+it("leaves a gate open but catches its posts and rotated wall panels across a full stride", () => {
+  const obstacle = wallObstacles({
+    gate: [{ x: 0, y: 0, z: 0, angle: 0, span: 4, scaleY: 1.52 }],
+    panel: [{ x: 6, y: 0, z: 0, angle: Math.PI / 2, span: 2, scaleY: 2.05 }],
+    pier: [],
+    tower: [],
+    footing: [],
+  });
+  const origin = { x: 10, z: 20 };
+  const throughGate = (x: number) => obstacle({ x, z: 18 }, { x, z: 22 }, origin);
+  expect(throughGate(10)).toBeUndefined();
+  expect(throughGate(8)).toBeGreaterThan(5);
+  expect(throughGate(12)).toBeGreaterThan(5);
+  const top = obstacle({ x: 14, z: 20 }, { x: 18, z: 20 }, origin);
+  expect(top).toBeCloseTo(4.643);
+  expect(obstacle({ x: 16, z: 20 }, { x: 16, z: 20 }, origin)).toBe(top);
+  expect(obstacle({ x: 14, z: 22 }, { x: 18, z: 22 }, origin)).toBeUndefined();
+  expect(vaultProgress(0.2)).toBe(0);
+  expect(vaultProgress(0.5)).toBeCloseTo(0.5);
+  expect(vaultProgress(0.8)).toBe(1);
+});
+
+it("cannot snap up onto an overhang above the apex", () => {
+  const jump = createTravelJump();
+  jump.request();
+  for (let i = 0; i < 10; i++) jump.advance(0.1, 0, 9);
+  expect(jump.feet()).toBeUndefined();
+});

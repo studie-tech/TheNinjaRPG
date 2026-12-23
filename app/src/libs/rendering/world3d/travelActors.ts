@@ -57,6 +57,7 @@ import {
   worldGroundHeight,
   worldGroundPoint,
 } from "@/libs/rendering/world3d/terrain";
+import { type AirPose, vaultProgress } from "@/libs/rendering/world3d/travelJump";
 import {
   createTravelTracks,
   type TrackSurface,
@@ -65,6 +66,7 @@ import {
   type Footing,
   insideTravelCell,
   type SectorFooting,
+  type TravelCell,
 } from "@/libs/sector-map/footing";
 import type { NormalizedSectorMap } from "@/libs/sector-map/types";
 import type { SectorUser } from "@/libs/sector-map/world-types";
@@ -92,6 +94,12 @@ export const createWorldTravelActors = (options: {
   ) => number;
   turnTarget?: () => number | undefined;
   footing?: (id: string) => SectorFooting | undefined;
+  standingOffset?: (cell: TravelCell) => Footing | undefined;
+  flight?: (
+    delta: number,
+    point: Footing,
+    ground: number,
+  ) => { y: number; pose?: AirPose };
   blocked?: (from: SectorFooting, to: Footing) => boolean;
   invalidate: () => void;
   point: (
@@ -471,15 +479,33 @@ export const createWorldTravelActors = (options: {
           z = base.z + offset.z;
         const localStride = own && !!precise && !!record.placed && animateTravel;
         let walking = false;
+        let air: AirPose | undefined;
+        record.lift = 0;
         if (step) {
           const from = options.point(step.from.sector, step.from.x, step.from.y);
           const to = options.point(step.to.sector, step.to.x, step.to.y);
           if (from && to) {
-            const progress = !animateTravel
+            if (!precise && snapshot.thirdPerson)
+              offset =
+                options.standingOffset?.({
+                  sector: step.to.sector,
+                  col: step.to.x,
+                  row: step.to.y,
+                }) ?? offset;
+            const phase = !animateTravel
               ? 1
-              : Math.max(0, Math.min(1, (now - step.startedAt) / SECTOR_WALK_STEP_MS));
+              : Math.max(
+                  0,
+                  Math.min(
+                    1,
+                    (now - step.startedAt) /
+                      (step.vault?.duration ?? SECTOR_WALK_STEP_MS),
+                  ),
+                );
+            const progress = step.vault ? vaultProgress(phase) : phase;
             if (record.edge?.startedAt !== step.startedAt) {
-              const continueOffset = record.placed && (precise || record.precise);
+              const continueOffset =
+                record.placed && (precise || record.precise || !!snapshot.thirdPerson);
               record.edge = {
                 startedAt: step.startedAt,
                 x: continueOffset ? record.root.position.x : from.x + offset.x,
@@ -490,11 +516,24 @@ export const createWorldTravelActors = (options: {
               dz = to.z + offset.z - record.edge.z;
             x = record.edge.x + dx * progress;
             y = from.y + (to.y - from.y) * progress;
+            if (step.vault && phase < 1) {
+              // A click from a rooftop starts at the player's actual height.
+              const launch = step.vault.launch ?? from.y;
+              const lift = Math.max(
+                1 + (launch - to.y) / 4,
+                step.vault.top + 1.65 - (launch + to.y) / 2,
+              );
+              const flight =
+                launch + (to.y - launch) * phase + 4 * phase * (1 - phase) * lift;
+              record.lift = Math.max(0, flight - y);
+              y += record.lift;
+              air = { phase, second: false };
+            }
             z = record.edge.z + dz * progress;
             // The final sample can land before the route publishes its next edge.
             // Keep the stride through that frame if the viewer still travelled.
             walking =
-              progress < 1 ||
+              phase < 1 ||
               (localStride &&
                 Math.hypot(x - record.root.position.x, z - record.root.position.z) >
                   0.0001);
@@ -647,8 +686,16 @@ export const createWorldTravelActors = (options: {
         }
         if (walking) record.turnAt = now + 3000;
         y = options.surface?.(x, z, y) ?? y;
+        const ground = y;
+        if (local && options.flight) {
+          const flight = options.flight(delta, { x, z }, ground);
+          y = flight.y;
+          air = flight.pose;
+          if (air) record.lift = Math.max(0, y - ground);
+        }
+        if (air) fullRate = true;
         // Smooth a single terrace or shoreline step without easing teleports.
-        if (walkingOnFoot && !reducedMotion && delta > 0) {
+        if (walkingOnFoot && !air && !reducedMotion && delta > 0) {
           const previous = record.root.position;
           const rise = Math.abs(y - previous.y);
           if (
@@ -752,7 +799,7 @@ export const createWorldTravelActors = (options: {
         if (record.occlusion) record.occlusion.container.visible = own && near;
         if (near && record.model) {
           const model = record.model;
-          contacts.add(x, y, z, record.root.scale.y);
+          if (!air) contacts.add(x, y, z, record.root.scale.y);
           // Hold a sharper outfit while zooming out. On approach, start the
           // final upgrade early if the actor will fill enough of the screen.
           if (record.detail !== "medium" || ceiling !== "full") {
@@ -789,33 +836,43 @@ export const createWorldTravelActors = (options: {
             record.idleWorld = undefined;
             const blending = record.pose(
               model.root,
-              walking,
+              air && !reducedMotion ? "air" : walking,
               now,
               reducedMotion,
               () =>
-                walking
-                  ? model.render(
+                air && !reducedMotion && model.groundPose
+                  ? // Follow the airborne part of a stride from push-off to the leading foot plant.
+                    model.render(
                       "walk",
-                      record.gait * model.duration("walk"),
+                      (0.035 + 0.39 * air.phase) * model.duration("walk"),
                       true,
-                      record.stride,
+                      { gait: "sprint" },
                     )
-                  : model.render(
-                      "idle",
-                      reducedMotion
-                        ? 0
-                        : now / 1000 + record.idlePhase * model.duration("idle"),
-                    ),
+                  : walking
+                    ? model.render(
+                        "walk",
+                        record.gait * model.duration("walk"),
+                        true,
+                        record.stride,
+                      )
+                    : model.render(
+                        "idle",
+                        reducedMotion
+                          ? 0
+                          : now / 1000 + record.idlePhase * model.duration("idle"),
+                      ),
               // Show a full stride pose before a short player edge ends.
-              step && walking && !script && !wander
-                ? SECTOR_WALK_STEP_MS / 2
-                : controlled
-                  ? walking
-                    ? 115
-                    : 170
-                  : undefined,
+              air
+                ? 85
+                : step && walking && !script && !wander
+                  ? SECTOR_WALK_STEP_MS / 2
+                  : controlled
+                    ? walking
+                      ? 115
+                      : 170
+                    : undefined,
             );
-            model.groundPose?.(blending);
+            model.groundPose?.(blending, reducedMotion ? undefined : air);
             if (blending) {
               record.poseFrame = undefined;
               fullRate ||= !ambient;
@@ -832,6 +889,7 @@ export const createWorldTravelActors = (options: {
             record.occlusion.render();
             // The stencil pass has already updated the viewer's final joint matrices.
             if (
+              !air &&
               showFeet &&
               model.groundPose &&
               record.detail === "full" &&
@@ -1001,6 +1059,7 @@ type Actor = {
   moving: boolean;
   gait: number;
   speed: number;
+  lift?: number;
   stride: TravelStride;
   steering?: ReturnType<typeof createTravelSteering>;
   idlePhase: number;
@@ -1033,5 +1092,5 @@ export type TravelActorModel = Pick<
   | "dispose"
 > & {
   strideLengths?: StrideLengths;
-  groundPose?: (blending: boolean) => void;
+  groundPose?: (blending: boolean, air?: AirPose) => void;
 };

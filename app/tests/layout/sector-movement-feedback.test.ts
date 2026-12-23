@@ -252,6 +252,7 @@ const walkScope = (
 ) => {
   const sleepers: (() => void)[] = [];
   const scope = {
+    travel: { scene: { current: null } },
     isActiveRef: { current: true },
     userRef: { current: { userId: "self" } },
     userData: { userId: "self" },

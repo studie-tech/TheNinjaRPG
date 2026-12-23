@@ -886,9 +886,9 @@ it.each([true, false])(
     frame(SECTOR_WALK_STEP_MS, 0.02);
     expect(record.root.position.x).toBeCloseTo(6);
     expect(render.mock.calls.at(-1)?.[0]).toBe("idle");
-    expect(contact).toHaveBeenLastCalledWith(true);
+    expect(contact).toHaveBeenLastCalledWith(true, undefined);
     frame(SECTOR_WALK_STEP_MS + 10, 0.01, true);
-    expect(contact).toHaveBeenLastCalledWith(false);
+    expect(contact).toHaveBeenLastCalledWith(false, undefined);
     expect(render).toHaveBeenLastCalledWith("idle", 0);
   },
 );
@@ -1735,4 +1735,31 @@ it("eases the local shoreline step and settles at the new support height", () =>
   expect(position.y).toBeGreaterThan(-0.1);
   for (let i = 2; i <= 20; i++) f.update(1000 + i * 17);
   expect(position.y).toBe(-0.18);
+});
+
+it("clears a wall mid-stride and lands on the destination at the published time", async () => {
+  const f = fixture(true);
+  f.visible("near");
+  f.update(900);
+  await settle();
+  f.update(950);
+  const record = f.actors.records.get("user:viewer")!;
+  const steps = new Map([
+    [
+      "viewer",
+      {
+        from: { x: 1, y: 2, sector: 724 },
+        to: { x: 2, y: 2, sector: 724 },
+        startedAt: 1000,
+        vault: { top: 4.7, duration: 540 },
+      },
+    ],
+  ]);
+  f.actors.update(1270, 0.05, false, steps);
+  expect(record.root.position.y).toBeGreaterThan(4.7);
+  expect(record.root.position.x).toBeCloseTo(4.5);
+  f.actors.update(1540, 0.05, false, steps);
+  expect(record.root.position.y).toBeCloseTo(0);
+  expect(record.root.position.x).toBeCloseTo(6);
+  f.actors.dispose();
 });

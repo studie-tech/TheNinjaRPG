@@ -16,6 +16,7 @@ import {
   Vector2,
   Vector3,
 } from "three";
+import type { TerrainHex } from "@/libs/hexgrid";
 import type { MapAnchor } from "@/libs/mapAnchors";
 import { AMBIENT_FRAME_RATE, renderingFrames } from "@/libs/rendering/frameLoop";
 import type {
@@ -31,6 +32,7 @@ import {
 } from "@/libs/rendering/scenes/travelViewport";
 import { createSectorGenerator } from "@/libs/rendering/sectorGenerationClient";
 import { reportRendererFailure } from "@/libs/rendering/telemetry";
+import type { TravelMotionStep } from "@/libs/rendering/travelPlacements";
 import {
   createChaseCamera,
   createSectorWalker,
@@ -63,6 +65,7 @@ import {
   worldTerrainBorder,
 } from "@/libs/rendering/world3d/terrain";
 import { createWorldTravelActors } from "@/libs/rendering/world3d/travelActors";
+import { createTravelJump } from "@/libs/rendering/world3d/travelJump";
 import {
   createVillagePointLights,
   setVillageLampLight,
@@ -74,7 +77,10 @@ import {
   type Footing,
   type FootingEvent,
   type SectorFooting,
+  sameTravelCell,
+  type TravelCell,
 } from "@/libs/sector-map/footing";
+import type { WindowNav } from "@/libs/sector-map/navigation";
 import { getSectorTileKey } from "@/libs/sector-map/validation";
 import { planVillageWallWindow } from "@/libs/sector-map/village-walls";
 import { getBiomeFromTileType, isTravelKeyBlocked } from "@/libs/travel";
@@ -182,28 +188,65 @@ export const createWorldTravelScene = async (options: TravelSceneOptions) => {
     const foot = groundPoint(sector, x, y);
     return foot ? { ...foot, y: surface(foot.x, foot.z, foot.y) } : null;
   };
-  const stepRay = new Raycaster();
-  const blocked = (from: SectorFooting, to: Footing) => {
-    const base = groundPoint(from.sector, from.col, from.row);
-    if (!base) return true;
-    const x = base.x + from.x,
-      z = base.z + from.z;
-    stepRay.ray.origin.set(x, surface(x, z, base.y) + 0.9, z);
-    stepRay.ray.direction.set(to.x - from.x, 0, to.z - from.z);
-    stepRay.far = stepRay.ray.direction.length() + 0.25;
-    stepRay.ray.direction.normalize();
-    const target = { x: base.x + to.x, z: base.z + to.z };
-    for (const { model } of sectors.values()) {
+  const leap = createTravelJump();
+  const jump = () => {
+    const snapshot = options.getSnapshot();
+    if (
+      !chase ||
+      paused ||
+      !game.isActive() ||
+      !snapshot.enabled ||
+      snapshot.motionSteps?.has(snapshot.viewer?.userId ?? "")
+    )
+      return;
+    leap.request();
+    wake();
+  };
+  // Most route edges touch a single sector. Reject the rest before testing
+  // individual trunks, transformed foundations or wall segments.
+  const overlaps = ({ bounds, model }: Sector, from: Footing, to: Footing) => {
+    const { x, z } = model.container.position;
+    return (
+      Math.max(from.x, to.x) >= x + bounds.min.x &&
+      Math.min(from.x, to.x) <= x + bounds.max.x &&
+      Math.max(from.z, to.z) >= z + bounds.min.z &&
+      Math.min(from.z, to.z) <= z + bounds.max.z
+    );
+  };
+  const wallTop = (from: Footing, to: Footing) => {
+    let top: number | undefined;
+    for (const entry of sectors.values()) {
+      if (!overlaps(entry, from, to)) continue;
+      const { model } = entry;
+      const wall = model.walls.obstacle?.(from, to, model.container.position);
+      if (wall !== undefined) top = Math.max(top ?? -Infinity, wall);
+    }
+    return top;
+  };
+  const solid = (from: Footing, to: Footing, feet?: number) => {
+    for (const entry of sectors.values()) {
+      if (!overlaps(entry, from, to)) continue;
+      const { model } = entry;
       if (
-        model.structures.blocksStep(stepRay.ray.origin, target) ||
-        model.scenery.trunks.blocksStep(stepRay.ray.origin, target) ||
-        stepRay.intersectObject(model.walls.container, true).length
+        model.structures.blocksStep(from, to, feet) ||
+        model.scenery.trunks.blocksStep(from, to)
       )
         return true;
     }
     return false;
   };
-  const walker = createSectorWalker(options, wake, blocked, ({ sector, col, row }) => {
+  const blocked = (from: SectorFooting, to: Footing, feet?: number) => {
+    const base = groundPoint(from.sector, from.col, from.row);
+    if (!base) return true;
+    const start = { x: base.x + from.x, z: base.z + from.z };
+    const target = { x: base.x + to.x, z: base.z + to.z };
+    const wall = wallTop(start, target);
+    return (
+      (wall !== undefined && (feet === undefined || wall > feet + 0.15)) ||
+      solid(start, target, feet)
+    );
+  };
+  const standingOffset = ({ sector, col, row }: TravelCell) => {
     const ground = groundPoint(sector, col, row);
     const model = sectors.get(sector)?.model;
     if (ground && model)
@@ -211,7 +254,63 @@ export const createWorldTravelScene = async (options: TravelSceneOptions) => {
         ground,
         model.structures.standingOffset(ground),
       );
-  });
+  };
+  const walker = createSectorWalker(
+    options,
+    wake,
+    (from, to) => blocked(from, to, leap.feet()),
+    standingOffset,
+  );
+  const waypoint = (cell: TravelCell, start?: SectorFooting) => {
+    const base = groundPoint(cell.sector, cell.col, cell.row);
+    if (!base) return;
+    const offset = start && sameTravelCell(cell, start) ? start : standingOffset(cell);
+    return { x: base.x + (offset?.x ?? 0), z: base.z + (offset?.z ?? 0) };
+  };
+  /** Route the centres actually visited, including the first partial stride.
+   * Walls are valid edges. Trunks and building footprints require a detour. */
+  const routeFilter = (space: number | WindowNav, own = true) => {
+    if (!options.getSnapshot().thirdPerson) return;
+    const samples = new Map<TerrainHex, Footing>();
+    const start = own ? walker.point() : undefined;
+    const at = (tile: TerrainHex) => {
+      const cached = samples.get(tile);
+      if (cached) return cached;
+      let cell: TravelCell;
+      if (typeof space === "number")
+        cell = { sector: space, col: tile.col, row: tile.row };
+      else {
+        const { dx, dy, col, row } = space.fromUnified(tile);
+        const sector = space.sectorAt(dx, dy);
+        if (sector === undefined) return;
+        cell = { sector, col, row };
+      }
+      const p = waypoint(cell, start);
+      if (p) samples.set(tile, p);
+      return p;
+    };
+    return (from: TerrainHex, to: TerrainHex) => {
+      const a = at(from),
+        b = at(to);
+      return !!a && !!b && !solid(a, b);
+    };
+  };
+  const vault = (
+    from: TravelMotionStep["from"],
+    to: TravelMotionStep["to"],
+    own: boolean,
+  ) => {
+    if (!options.getSnapshot().thirdPerson) return;
+    const a = waypoint(
+      { sector: from.sector, col: from.x, row: from.y },
+      own ? walker.point() : undefined,
+    );
+    const b = waypoint({ sector: to.sector, col: to.x, row: to.y });
+    if (!a || !b) return;
+    const launch = own ? leap.feet() : undefined;
+    const top = wallTop(a, b) ?? launch;
+    if (top !== undefined) return { top, launch, duration: 540 };
+  };
   const actors = createWorldTravelActors({
     sources: options.sources,
     pixelsPerMetre: (point, upright) =>
@@ -248,6 +347,19 @@ export const createWorldTravelScene = async (options: TravelSceneOptions) => {
       (chase?.approachPixelsPerMetre(point, viewportHeight) ?? 0) *
       game.modelPixelRatio,
     blocked,
+    standingOffset,
+    flight: (delta, point, ground) => {
+      let support: number | undefined;
+      if (leap.feet() !== undefined) {
+        support = wallTop(point, point);
+        for (const entry of sectors.values()) {
+          if (!overlaps(entry, point, point)) continue;
+          const roof = entry.model.structures.roofHeight(point);
+          if (roof !== undefined) support = Math.max(support ?? -Infinity, roof);
+        }
+      }
+      return leap.advance(delta, ground, support);
+    },
     footing: (id) => (id === viewerId ? walker.point() : remote.get(id)),
     turnTarget: walker.turnTarget,
     signal: options.signal,
@@ -502,13 +614,20 @@ export const createWorldTravelScene = async (options: TravelSceneOptions) => {
     const start = from && nav?.toUnified(from.dx, from.dy, snapshot.col, snapshot.row);
     const end = to && target && nav?.toUnified(to.dx, to.dy, target.x, target.y);
     const path =
-      key && start && end ? nav?.pathFinder.getShortestPath(start, end) : null;
+      key && start && end
+        ? nav?.pathFinder.getShortestPath(start, end, routeFilter(nav))
+        : null;
     if (path && nav)
       for (const hex of path) {
         const local = nav.fromUnified(hex),
           sector = nav.sectorAt(local.dx, local.dy),
           p = sector === undefined ? null : point(sector, local.col, local.row);
-        if (p) points.push(new Vector3(p.x, p.y + 0.08, p.z));
+        if (p && sector !== undefined) {
+          const at = snapshot.thirdPerson
+            ? waypoint({ sector, col: local.col, row: local.row }, walker.point())
+            : undefined;
+          points.push(new Vector3(at?.x ?? p.x, p.y + 0.08, at?.z ?? p.z));
+        }
       }
     route.geometry.dispose();
     route.geometry = new BufferGeometry().setFromPoints(points);
@@ -548,7 +667,7 @@ export const createWorldTravelScene = async (options: TravelSceneOptions) => {
         game.setPerspective(chase.camera);
         game.canvas.setAttribute(
           "aria-label",
-          "Third-person travel. Drag to look around, scroll or pinch for an overhead view, use WASD or tap to move, hold Shift to sprint.",
+          "Third-person travel. Drag to look around, scroll or pinch for an overhead view, use WASD or tap to move, hold Shift to sprint and press Space once or twice to jump.",
         );
         manualCamera = false;
       } else if (!snapshot.thirdPerson && chase) {
@@ -560,7 +679,10 @@ export const createWorldTravelScene = async (options: TravelSceneOptions) => {
       }
       const turn = snapshot.enabled && chase ? walker.turn() : 0;
       if (turn) chase?.rotate(turn, delta);
-      const driving = entry && walker.update(snapshot, now, delta, chase?.yaw() ?? 0);
+      const routing = !!snapshot.motionSteps?.has(viewerId ?? "");
+      if (!chase || routing) leap.reset();
+      const driving =
+        entry && walker.update(snapshot, now, delta, chase?.yaw() ?? 0, routing);
       // The first actor pass already selects detail and culls against this camera.
       // Start on the viewer's footing before requesting any models.
       const initialFoot = switchedView && chase ? walker.point() : undefined;
@@ -632,6 +754,7 @@ export const createWorldTravelScene = async (options: TravelSceneOptions) => {
               cameraObstacles,
               reduced,
               snapshot.enabled ? viewer?.speed : 0,
+              viewer?.lift,
             ) || switchedView;
         if (switchedView && viewer) viewer.yaw = chase.yaw() + Math.PI;
       } else if (own && !manualCamera) {
@@ -1179,6 +1302,16 @@ export const createWorldTravelScene = async (options: TravelSceneOptions) => {
     )
       return;
     const key = event.key.toLowerCase();
+    if (key === " ") {
+      if (
+        event.target instanceof Element &&
+        event.target.closest("button,a,[role=button]")
+      )
+        return;
+      event.preventDefault();
+      if (!event.repeat) jump();
+      return;
+    }
     if (key === "shift") {
       walker.key(key);
       return;
@@ -1297,6 +1430,9 @@ export const createWorldTravelScene = async (options: TravelSceneOptions) => {
     dispose,
     sectors,
     walker,
+    jump,
+    vault,
+    routeFilter,
     receiveFooting: (event: FootingEvent) => {
       if ((remote.get(event.userId)?.at ?? -Infinity) >= event.at) return;
       remote.set(event.userId, event);

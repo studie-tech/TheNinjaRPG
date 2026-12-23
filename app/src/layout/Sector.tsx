@@ -873,7 +873,12 @@ const SectorScene = (props: SectorProps & { centerEntry: SectorWindowEntry }) =>
     to: TravelMotionStep["to"],
   ) => {
     if (from.sector === to.sector && from.x === to.x && from.y === to.y) return null;
-    const step = { from, to, startedAt: performance.now() };
+    const vault = travel.scene.current?.vault(
+      from,
+      to,
+      userId === userRef.current?.userId,
+    );
+    const step = { from, to, startedAt: performance.now(), vault };
     motionStepsRef.current.set(userId, step);
     return step;
   };
@@ -938,7 +943,11 @@ const SectorScene = (props: SectorProps & { centerEntry: SectorWindowEntry }) =>
             y: data.latitude,
           });
           if (pathFinderRef.current && currentHex && targetHex) {
-            const path = pathFinderRef.current.getShortestPath(currentHex, targetHex);
+            const path = pathFinderRef.current.getShortestPath(
+              currentHex,
+              targetHex,
+              travel.scene.current?.routeFilter(data.sector, false),
+            );
             if (path) {
               const walks = remoteWalksRef.current;
               const walk = Symbol();
@@ -980,7 +989,7 @@ const SectorScene = (props: SectorProps & { centerEntry: SectorWindowEntry }) =>
                   latitude: tile.row,
                 };
                 actorRevisionRef.current++;
-                await sleep(SECTOR_WALK_STEP_MS);
+                await sleep(motion?.vault?.duration ?? SECTOR_WALK_STEP_MS);
                 if (motion && motionStepsRef.current.get(data.userId) === motion)
                   motionStepsRef.current.delete(data.userId);
               }
@@ -1165,7 +1174,7 @@ const SectorScene = (props: SectorProps & { centerEntry: SectorWindowEntry }) =>
         { sector: sectorRef.current, x: tile.col, y: tile.row },
       );
       placeOwnMarker(tile, sectorRef.current, location);
-      await sleep(SECTOR_WALK_STEP_MS);
+      await sleep(motion?.vault?.duration ?? SECTOR_WALK_STEP_MS);
       if (motion && motionStepsRef.current.get(userData.userId) === motion)
         motionStepsRef.current.delete(userData.userId);
     }
@@ -1221,7 +1230,7 @@ const SectorScene = (props: SectorProps & { centerEntry: SectorWindowEntry }) =>
         y: local.row,
       });
       placeOwnMarker(hex, sector, location);
-      await sleep(SECTOR_WALK_STEP_MS);
+      await sleep(motion?.vault?.duration ?? SECTOR_WALK_STEP_MS);
       if (motion && motionStepsRef.current.get(userData.userId) === motion)
         motionStepsRef.current.delete(userData.userId);
     }
@@ -1494,7 +1503,11 @@ const SectorScene = (props: SectorProps & { centerEntry: SectorWindowEntry }) =>
         y: data.latitude,
       });
       const path = finalHex
-        ? pathFinderRef.current?.getShortestPath(originRef.current, finalHex)
+        ? pathFinderRef.current?.getShortestPath(
+            originRef.current,
+            finalHex,
+            travel.scene.current?.routeFilter(sectorRef.current),
+          )
         : undefined;
       if (path) {
         await animateWalk(path, data.location);
@@ -1537,7 +1550,13 @@ const SectorScene = (props: SectorProps & { centerEntry: SectorWindowEntry }) =>
         ? nav.toUnified(destOffset.dx, destOffset.dy, crossDest.x, crossDest.y)
         : undefined;
       const navPath =
-        startU && goalU ? nav.pathFinder.getShortestPath(startU, goalU) : undefined;
+        startU && goalU
+          ? nav.pathFinder.getShortestPath(
+              startU,
+              goalU,
+              travel.scene.current?.routeFilter(nav),
+            )
+          : undefined;
       if (navPath && navPath.length > 1) {
         if (requestTarget && routeTargetRef.current === requestTarget) {
           // Advancing the route keeps its selection identity so transport recovery owns it too.
@@ -1674,7 +1693,10 @@ const SectorScene = (props: SectorProps & { centerEntry: SectorWindowEntry }) =>
   };
   const executeMove = useSceneMutation({
     mutationKey: getMutationKey(api.travel.moveInSector),
-    mutationFn: (input: RouterInputs["travel"]["moveInSector"]) =>
+    mutationFn: ({
+      path: _path,
+      ...input
+    }: RouterInputs["travel"]["moveInSector"] & { path?: TerrainHex[] }) =>
       utils.client.travel.moveInSector.mutate(input),
     onMutate: (input) => {
       movePendingRef.current = true;
@@ -1688,7 +1710,8 @@ const SectorScene = (props: SectorProps & { centerEntry: SectorWindowEntry }) =>
         input.sector === sectorRef.current && originRef.current && targetHex
           ? input.arrival
             ? [targetHex]
-            : pathFinderRef.current?.getShortestPath(originRef.current, targetHex)
+            : (input.path ??
+              pathFinderRef.current?.getShortestPath(originRef.current, targetHex))
           : undefined;
       // Returning the promise inside the context lets the request start now.
       // Awaiting it here would put the animation in front of the network call.
@@ -1814,6 +1837,37 @@ const SectorScene = (props: SectorProps & { centerEntry: SectorWindowEntry }) =>
   });
 
   const move = (input: Parameters<typeof executeMove>[0]) => {
+    const scene = travel.scene.current;
+    const target = gridRef.current?.getHex({
+      col: input.longitude,
+      row: input.latitude,
+    });
+    if (
+      scene &&
+      !input.arrival &&
+      target &&
+      originRef.current &&
+      pathFinderRef.current
+    ) {
+      const path = pathFinderRef.current.getShortestPath(
+        originRef.current,
+        target,
+        scene.routeFilter(sectorRef.current),
+      );
+      if (!path) {
+        setTarget(null);
+        pendingCrossRef.current = null;
+        pendingWorldTargetRef.current = null;
+        buildingEntryRef.current = null;
+        setOpeningServiceId(null);
+        showMutationToast({
+          success: false,
+          message: "No clear route there. Try another approach.",
+        });
+        return;
+      }
+      input = { ...input, path };
+    }
     // Global mutation guards may yield before onMutate; reserve the move and its selected route now.
     movePendingRef.current = true;
     moveTargetRef.current = routeTargetRef.current;
@@ -2939,7 +2993,10 @@ const SectorScene = (props: SectorProps & { centerEntry: SectorWindowEntry }) =>
         )}
         {weatherControls}
         {thirdPerson && travel.isReady && !props.showSorrounding && (
-          <TravelStick steer={(input) => travel.scene.current?.walker.steer(input)} />
+          <TravelStick
+            steer={(input) => travel.scene.current?.walker.steer(input)}
+            jump={() => travel.scene.current?.jump()}
+          />
         )}
       </div>
       {travel.error && <WebGlError />}

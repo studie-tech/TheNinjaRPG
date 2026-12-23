@@ -2,6 +2,8 @@ import type { Grid } from "honeycomb-grid";
 import { Matrix4, Quaternion, Vector3 } from "three";
 import type { TerrainHex } from "@/libs/hexgrid";
 import { worldGroundHeight, worldGroundPoint } from "@/libs/rendering/world3d/terrain";
+import { crossesBox } from "@/libs/rendering/world3d/travelJump";
+import type { Footing } from "@/libs/sector-map/footing";
 import {
   selectVillageWallTowerVertices,
   VILLAGE_WALL_CORNERS,
@@ -116,3 +118,73 @@ export const worldWallMatrix = (placement: WallPlacement, nativeSpan: number) =>
 export type WallModelKind = "panel" | "gate" | "pier" | "tower" | "footing";
 type WallPoint = { x: number; y: number; z: number };
 type WallPlacement = WallPoint & { angle: number; span: number; scaleY: number };
+
+/** Use the same spans as the wall instances at every camera distance. Only the
+ * jambs of an open gate obstruct ground travel. Heights follow the kit's native caps. */
+export const wallObstacles = (layout: ReturnType<typeof worldWallLayout>) => {
+  const boxes: (Footing & {
+    c: number;
+    s: number;
+    halfX: number;
+    halfZ: number;
+    top: number;
+  })[] = [];
+  for (const kind of ["panel", "pier", "tower", "gate"] as const) {
+    for (const part of layout[kind]) {
+      const c = Math.cos(part.angle),
+        s = Math.sin(part.angle);
+      const halfX =
+        kind === "panel"
+          ? part.span / 2
+          : kind === "tower"
+            ? 0.53
+            : kind === "gate"
+              ? part.span * 0.1
+              : 0.32;
+      const halfZ = kind === "panel" ? 0.23 : kind === "gate" ? 0.35 : halfX;
+      const height =
+        { panel: 2.265, pier: 2.32, tower: 4, gate: 3.71 }[kind] * part.scaleY;
+      for (const end of kind === "gate" ? [-0.5, 0.5] : [0]) {
+        boxes.push({
+          x: part.x + end * part.span * c,
+          z: part.z - end * part.span * s,
+          c,
+          s,
+          halfX,
+          halfZ,
+          top: part.y + height,
+        });
+      }
+    }
+  }
+  return (from: Footing, to: Footing, origin: Footing) => {
+    const x = from.x - origin.x,
+      z = from.z - origin.z;
+    const dx = to.x - from.x,
+      dz = to.z - from.z;
+    let top: number | undefined;
+    for (const box of boxes) {
+      const u = x - box.x,
+        v = z - box.z;
+      const range = box.halfX + box.halfZ + 0.3;
+      if (Math.abs(u) > range + Math.abs(dx) || Math.abs(v) > range + Math.abs(dz))
+        continue;
+      const a = u * box.c - v * box.s,
+        b = u * box.s + v * box.c;
+      if (
+        dx === 0 && dz === 0
+          ? Math.abs(a) <= box.halfX + 0.15 && Math.abs(b) <= box.halfZ + 0.15
+          : crossesBox(
+              a,
+              b,
+              a + dx * box.c - dz * box.s,
+              b + dx * box.s + dz * box.c,
+              box.halfX + 0.24,
+              box.halfZ + 0.24,
+            )
+      )
+        top = Math.max(top ?? -Infinity, box.top);
+    }
+    return top;
+  };
+};

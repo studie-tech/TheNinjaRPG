@@ -1,9 +1,15 @@
-import { Navigation } from "lucide-react";
+import { ChevronsUp, Navigation } from "lucide-react";
 import type { PointerEvent } from "react";
 import type { Footing } from "@/libs/sector-map/footing";
 
 /** Capture one pointer for continuous movement and clear steering when the gesture ends. */
-export const TravelStick = ({ steer }: { steer: (input: Footing) => void }) => {
+export const TravelStick = ({
+  steer,
+  jump,
+}: {
+  steer: (input: Footing) => void;
+  jump?: () => void;
+}) => {
   const update = (event: PointerEvent<HTMLButtonElement>) => {
     const pad = event.currentTarget;
     if (!pad.hasPointerCapture(event.pointerId)) return;
@@ -20,7 +26,7 @@ export const TravelStick = ({ steer }: { steer: (input: Footing) => void }) => {
   return (
     <div
       data-map-hud=""
-      className="pointer-events-none absolute bottom-4 left-4 z-10 flex items-end gap-3"
+      className="pointer-events-none absolute inset-x-4 bottom-4 z-10 flex items-end gap-3"
     >
       <button
         type="button"
@@ -48,8 +54,25 @@ export const TravelStick = ({ steer }: { steer: (input: Footing) => void }) => {
         </span>
       </button>
       <span className="hidden rounded-md bg-black/60 px-3 py-1 text-xs text-white md:block">
-        WASD to move · Shift to sprint · Drag or Q/E to turn · Scroll to zoom
+        WASD move · Shift sprint · Space jump ×2 · Drag or Q/E turn · Scroll zoom
       </span>
+      {jump && (
+        <button
+          type="button"
+          aria-label="Jump or double jump"
+          className="pointer-events-auto ml-auto hidden size-16 touch-none place-items-center rounded-full border border-white/50 bg-black/50 text-white shadow-md select-none active:bg-black/70 any-pointer-coarse:grid"
+          onPointerDown={(event) => {
+            // Keep the stick captured while the other thumb jumps.
+            event.preventDefault();
+            jump();
+          }}
+          onClick={(event) => {
+            if (event.detail === 0) jump();
+          }}
+        >
+          <ChevronsUp className="size-8" />
+        </button>
+      )}
     </div>
   );
 };
