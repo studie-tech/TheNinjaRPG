@@ -115,27 +115,34 @@ export const validateCharacterModelResources = async (
         const bytes = await readModelMedia(variant.media, AbortSignal.timeout(30_000));
         joints.set(key, validateCharacterModelDocument(bytes, variant));
         surfaces.set(key, await inspectCharacterModelSurfaces(bytes, variant));
-        const { default: sharp } = await import("sharp");
-        await Promise.all(
-          (variant.media.textures ?? []).map(async (texture) => {
-            const { bytes, type } = await readModelTexture(
-              texture,
-              AbortSignal.timeout(30_000),
-            );
-            const info = await sharp(bytes, {
-              limitInputPixels: 2048 * 2048,
-            }).metadata();
-            if (
-              info.width !== texture.width ||
-              info.height !== texture.height ||
-              type !== `image/${info.format}` ||
-              (info.pages ?? 1) !== 1
-            )
-              throw new Error(
-                "A model image does not match its declared dimensions or format.",
-              );
-          }),
+      }),
+    );
+  }
+  const textures = new Map(
+    [...changed.values()]
+      .flatMap(({ media }) => media.textures ?? [])
+      .map((texture) => [canonicalJson(texture), texture]),
+  );
+  for (const batch of chunkArray([...textures.values()], 4)) {
+    const { default: sharp } = await import("sharp");
+    await Promise.all(
+      batch.map(async (texture) => {
+        const { bytes, type } = await readModelTexture(
+          texture,
+          AbortSignal.timeout(30_000),
         );
+        const info = await sharp(bytes, {
+          limitInputPixels: 2048 * 2048,
+        }).metadata();
+        if (
+          info.width !== texture.width ||
+          info.height !== texture.height ||
+          type !== `image/${info.format}` ||
+          (info.pages ?? 1) !== 1
+        )
+          throw new Error(
+            "A model image does not match its declared dimensions or format.",
+          );
       }),
     );
   }
