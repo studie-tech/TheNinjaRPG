@@ -317,7 +317,7 @@ const createGroveShade = (
   sprites: WorldSpriteDescription[],
 ) => {
   const h = grid.toArray()[0]?.height ?? 1;
-  // Edge rebuilds reuse sprites lifted for display. Anchor shade to the tree's map position.
+  // Anchor shade to the tree's ground contact even when its sprite is lifted for display.
   const canopies = sprites
     .filter(
       (sprite) =>

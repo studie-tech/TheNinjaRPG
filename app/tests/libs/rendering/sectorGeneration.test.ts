@@ -7,7 +7,6 @@ import {
   recordSectorTiles,
   type SectorWorkerReply,
   type SectorWorkerRequest,
-  sectorResultTransfers,
   type WindowRequest,
 } from "@/libs/rendering/sectorGeneration";
 import {
@@ -25,8 +24,6 @@ const library: WindowRequest["library"] = {
     ["ocean", BUILTIN_TERRAINS_BY_KEY.get("ocean")!],
     ["ice", BUILTIN_TERRAINS_BY_KEY.get("ice")!],
   ]),
-  decorations: new Map(),
-  mapAssets: [],
 };
 
 /** A wild sector; odd sectors have a coast whose seabed the window's field shapes. */
@@ -59,11 +56,9 @@ const windowRequest = (sectors: number[], revision = 0): WindowRequest => ({
   })),
 });
 
-const sectorRequest = (window: WindowRequest, sector: number, edgeOnly = false) => ({
+const tileRequest = (window: WindowRequest, sector: number) => ({
   window: window.key,
   sector,
-  artKey: `${sector}:art`,
-  edgeOnly,
 });
 
 /** Runs the worker's handler behind real structured cloning, as a page's worker would. */
@@ -98,7 +93,7 @@ describe("sector generation", () => {
     const generation = createSectorGeneration();
     const window = windowRequest([10, 11, 12]);
     generation.window(window);
-    const result = generation.sector(sectorRequest(window, 11));
+    const tiles = generation.tiles(tileRequest(window, 11));
     const { grid } = prepareSectorGrid(
       1024,
       alea(12),
@@ -109,57 +104,46 @@ describe("sector generation", () => {
       null,
       null,
     );
-    expect(recordSectorTiles(grid)).not.toEqual(result.tiles);
-    applySectorTiles(grid, result.tiles);
-    expect(recordSectorTiles(grid)).toEqual(result.tiles);
+    expect(recordSectorTiles(grid)).not.toEqual(tiles);
+    applySectorTiles(grid, tiles);
+    expect(recordSectorTiles(grid)).toEqual(tiles);
     // The coast's seabed comes from the window's field, which the caller never builds.
     expect(grid.getHex({ col: 11, row: 6 })!.terrace).toBeLessThan(0);
     expect(grid.getHex({ col: 2, row: 6 })!.asset).toBe("ground");
   });
 
-  it("rebuilds only the terrain under retained scenery, replaying the same water", () => {
-    const generation = createSectorGeneration();
-    const window = windowRequest([10, 11, 12]);
-    generation.window(window);
-    const full = generation.sector(sectorRequest(window, 11));
-    const edge = generation.sector(sectorRequest(window, 11, true));
-    expect(full.descriptions?.length).toBeGreaterThan(0);
-    expect(edge.descriptions).toBeUndefined();
-    expect(edge.data).toEqual(full.data);
-    expect(edge.tiles).toEqual(full.tiles);
-    // Scenery built for other terraces is generated again rather than reused.
-    const rebuilt = generation.sector({
-      ...sectorRequest(window, 11, true),
-      artKey: "new",
-    });
-    expect(rebuilt.descriptions).toEqual(full.descriptions);
-  });
-
   it("names a request's window and refuses sectors outside it", () => {
     const generation = createSectorGeneration();
     const window = windowRequest([10, 11, 12]);
-    expect(() => generation.sector(sectorRequest(window, 11))).toThrow();
+    expect(() => generation.tiles(tileRequest(window, 11))).toThrow();
     generation.window(window);
-    expect(() => generation.sector(sectorRequest(window, 13))).toThrow();
+    expect(() => generation.tiles(tileRequest(window, 13))).toThrow();
   });
 
-  it("hands every vertex stream over without copying", () => {
+  it("keeps local seabed and ice for a sector outside the aligned window", () => {
     const generation = createSectorGeneration();
     const window = windowRequest([10, 11, 12]);
-    generation.window(window);
-    const result = generation.sector(sectorRequest(window, 11));
-    const streams = [
-      ...result.data.segments.flatMap((segment) =>
-        Object.values(segment).filter((value) => ArrayBuffer.isView(value)),
-      ),
-      result.data.surface,
-      result.data.surfaceColors,
-      result.data.boundary,
-    ];
-    const transfers = sectorResultTransfers(result);
-    expect(transfers).toHaveLength(streams.length);
-    const expected = structuredClone(result);
-    expect(structuredClone(result, { transfer: transfers })).toEqual(expected);
+    const entry = window.entries[1]!;
+    entry.dx = 2;
+    entry.source.map = sectorMap(
+      12,
+      12,
+      (x) => ({
+        terrain: x === 11 ? "ice" : x >= 7 ? "ocean" : "ground",
+      }),
+      { sector: 11 },
+    );
+    expect(generation.window(window).has(11)).toBe(false);
+    const tiles = generation.tiles(tileRequest(window, 11));
+    const coast = 6 * 12 + 7;
+    expect(tiles.terrace.slice(coast, coast + 5)).toEqual([-1, -2, -2, -1, 0]);
+    expect(tiles.frozen.slice(coast, coast + 5)).toEqual([
+      false,
+      false,
+      true,
+      true,
+      false,
+    ]);
   });
 });
 
@@ -180,23 +164,21 @@ describe("sector generation worker", () => {
     const read = (window: WindowRequest) =>
       generator.tiles({ window: window.key, sector: 11 });
     await generator.window(first);
-    const expected = (await generator.sector(sectorRequest(first, 11))).tiles;
     const original = await read(first);
     expect(posted.at(-1)).toEqual({
       id: expect.any(Number),
       type: "tiles",
       request: { window: first.key, sector: 11 },
     });
-    expect(original).toEqual(expected);
+    const shore = 6 * 12 + 11;
+    expect(original.terrace[shore]).toBe(-1);
+    expect(original.frozen[shore]).toBe(true);
     // Dropping the eastern ice shelf deepens and thaws the retained sector's water.
     await generator.window(crossed);
     const changed = await read(crossed);
-    expect(original.frozen).toContain(true);
     expect(changed.frozen).not.toContain(true);
-    expect(changed.terrace).not.toEqual(expected.terrace);
-    expect(changed).toEqual((await generator.sector(sectorRequest(crossed, 11))).tiles);
-    expect(await read(first)).toEqual(expected);
-    expect(original).toEqual(expected);
+    expect(changed.terrace[shore]).toBe(-4);
+    expect(await read(first)).toEqual(original);
   });
 
   it("matches the light layout without a shared terrain field", async () => {
@@ -204,7 +186,11 @@ describe("sector generation worker", () => {
     const window = { ...windowRequest([10, 11, 12]), lightLayout: true };
     await generator.window(window);
     const tiles = await generator.tiles({ window: window.key, sector: 11 });
-    expect(tiles).toEqual((await generator.sector(sectorRequest(window, 11))).tiles);
+    expect(tiles.asset).toEqual(
+      window.entries[1]!.source.map.tiles.map((tile) => tile.terrain),
+    );
+    expect(tiles.frozen).toEqual(Array(12 * 12).fill(false));
+    expect(tiles.terrace).toEqual(Array(12 * 12).fill(undefined));
   });
 
   it("matches in-process results while sending each source only once", async () => {
@@ -216,15 +202,14 @@ describe("sector generation worker", () => {
     const local = createSectorGeneration();
     const first = windowRequest([10, 11, 12]);
     expect(await generator.window(first)).toEqual(local.window(first));
-    local.window(first);
-    expect(await generator.sector(sectorRequest(first, 11))).toEqual(
-      local.sector(sectorRequest(first, 11)),
+    expect(await generator.tiles(tileRequest(first, 11))).toEqual(
+      local.tiles(tileRequest(first, 11)),
     );
     // A crossing brings one sector into the window; the rest are already held.
     const crossed = windowRequest([11, 12, 13]);
     expect(await generator.window(crossed)).toEqual(local.window(crossed));
-    expect(await generator.sector(sectorRequest(crossed, 13))).toEqual(
-      local.sector(sectorRequest(crossed, 13)),
+    expect(await generator.tiles(tileRequest(crossed, 13))).toEqual(
+      local.tiles(tileRequest(crossed, 13)),
     );
     const sent = posted.flatMap((message) =>
       message.type === "window"
@@ -259,7 +244,7 @@ describe("sector generation worker", () => {
     const generator = createSectorGenerator(transport);
     const window = windowRequest([10, 11, 12]);
     await generator.window(window);
-    await expect(generator.sector(sectorRequest(window, 99))).rejects.toThrow(
+    await expect(generator.tiles(tileRequest(window, 99))).rejects.toThrow(
       "not part of the requested window",
     );
     expect(transport.isAvailable()).toBe(true);
@@ -276,8 +261,8 @@ describe("sector generation worker", () => {
     const local = createSectorGeneration();
     const window = windowRequest([10, 11, 12]);
     expect(await generator.window(window)).toEqual(local.window(window));
-    expect(await generator.sector(sectorRequest(window, 12))).toEqual(
-      local.sector(sectorRequest(window, 12)),
+    expect(await generator.tiles(tileRequest(window, 12))).toEqual(
+      local.tiles(tileRequest(window, 12)),
     );
     expect(onFailure).toHaveBeenCalledTimes(1);
     expect(worker.terminate).toHaveBeenCalledTimes(1);
@@ -293,11 +278,8 @@ describe("sector generation worker", () => {
     worker.onerror?.({ message: "lost", preventDefault: () => {} } as ErrorEvent);
     const local = createSectorGeneration();
     local.window(window);
-    expect(await generator.tiles({ window: window.key, sector: 11 })).toEqual(
-      local.sector(sectorRequest(window, 11)).tiles,
-    );
-    expect(await generator.sector(sectorRequest(window, 11))).toEqual(
-      local.sector(sectorRequest(window, 11)),
+    expect(await generator.tiles(tileRequest(window, 11))).toEqual(
+      local.tiles(tileRequest(window, 11)),
     );
   });
 });

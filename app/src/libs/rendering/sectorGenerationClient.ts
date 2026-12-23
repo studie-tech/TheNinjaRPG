@@ -2,8 +2,6 @@ import { buildGlobeClimate } from "@/libs/rendering/globeClimate";
 import {
   createSectorGeneration,
   type GlobeClimateRequest,
-  type SectorGenerationResult,
-  type SectorRequest,
   type SectorTileRequest,
   type SectorTileResults,
   type SectorWorkerReply,
@@ -29,12 +27,6 @@ export const createSectorGenerator = (
     local ??= createSectorGeneration();
     return local;
   };
-  const localWindow = (key: string) => {
-    // A worker lost after building the window's field leaves it behind; build it here.
-    const generation = inProcess();
-    if (lastWindow?.key === key) generation.window(lastWindow);
-    return generation;
-  };
   return {
     window: async (request) => {
       lastWindow = request;
@@ -53,16 +45,10 @@ export const createSectorGenerator = (
         } catch (error) {
           if (!(error instanceof WorkerUnavailableError)) throw error;
         }
-      return localWindow(request.window).tiles(request);
-    },
-    sector: async (request) => {
-      if (transport?.isAvailable())
-        try {
-          return await transport.sector(request);
-        } catch (error) {
-          if (!(error instanceof WorkerUnavailableError)) throw error;
-        }
-      return localWindow(request.window).sector(request);
+      // Rebuild the window locally if the worker stopped after computing its field.
+      const generation = inProcess();
+      if (lastWindow?.key === request.window) generation.window(lastWindow);
+      return generation.tiles(request);
     },
     globe: async (request) => {
       if (transport?.isAvailable())
@@ -179,8 +165,6 @@ export const createSectorWorkerTransport = (
     },
     tiles: (request: SectorTileRequest) =>
       post<SectorTileResults>({ type: "tiles", request }),
-    sector: (request: SectorRequest) =>
-      post<SectorGenerationResult>({ type: "sector", request }),
     globe: (request: GlobeClimateRequest) =>
       post<Uint8Array>({ type: "globe", request }),
   };
@@ -214,7 +198,6 @@ class WorkerUnavailableError extends Error {}
 export type SectorGenerator = {
   window: (request: WindowRequest) => Promise<Map<number, TerrainResultKey>>;
   tiles: (request: SectorTileRequest) => Promise<SectorTileResults>;
-  sector: (request: SectorRequest) => Promise<SectorGenerationResult>;
   globe: (request: GlobeClimateRequest) => Promise<Uint8Array>;
 };
 
