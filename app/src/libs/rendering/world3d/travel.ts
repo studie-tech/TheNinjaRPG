@@ -1156,6 +1156,8 @@ export const createWorldTravelScene = async (options: TravelSceneOptions) => {
     ) {
       lastInputs = next;
       wake();
+    } else if (!rate && !dirty) {
+      walker.shareFooting(snapshot, performance.now());
     }
   }, 100);
   const dispose = () => {

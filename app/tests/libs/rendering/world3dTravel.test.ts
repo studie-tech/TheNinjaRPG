@@ -414,6 +414,54 @@ it("previews the next route once the viewer finishes the last step", async () =>
   scene.dispose();
 });
 
+it("picks promptly and sleeps while the final footing waits to be shared", async () => {
+  vi.useFakeTimers();
+  try {
+    const f = stillMap();
+    f.state.thirdPerson = true;
+    f.state.users = [
+      { userId: "self", longitude: 4, latitude: 4, status: "AWAKE" },
+    ] as TravelSnapshot["users"];
+    const onFooting = vi.fn();
+    const scene = await createWorldTravelScene({ ...f.options, onFooting });
+    const clock = vi.spyOn(performance, "now");
+    let time = 1000;
+    let frame = 0;
+    const advanceTo = (end: number) => {
+      while (time < end) {
+        const now = 1000 + Math.round((frame++ * 1000) / 60);
+        clock.mockReturnValue(now);
+        vi.advanceTimersByTime(now - time);
+        time = now;
+        f.advance(now);
+      }
+    };
+    const target = { sector: 724, col: 4, row: 4, x: 0.2, z: 0 };
+    advanceTo(1183);
+    scene.walker.aim({ ...target, x: 0.1 });
+    advanceTo(1350);
+    scene.walker.aim(target);
+    advanceTo(1450);
+    expect(scene.walker.point()).toEqual(target);
+    f.game.renderNow.mockClear();
+    f.game.canvas.dispatchEvent(new MouseEvent("pointermove", { clientX: 42 }));
+    advanceTo(1550);
+    expect(f.game.rayAt).toHaveBeenLastCalledWith(
+      expect.objectContaining({ clientX: 42 }),
+    );
+    advanceTo(2283);
+    expect(onFooting).toHaveBeenCalledTimes(1);
+    advanceTo(2600);
+    expect(onFooting).toHaveBeenCalledTimes(2);
+    expect(onFooting).toHaveBeenLastCalledWith(target);
+    expect(f.game.renderNow).toHaveBeenCalledTimes(1);
+    expect(f.options.onError).not.toHaveBeenCalled();
+    scene.dispose();
+  } finally {
+    vi.useRealTimers();
+  }
+});
+
 it.each([false, true])(
   "picks the last pointer move after walking unless the pointer left (left %s)",
   async (left) => {
@@ -444,15 +492,14 @@ it.each([false, true])(
     scene.walker.key("w");
     move(10);
     for (let time = 1200; time <= 1600; time += 100) f.advance(time);
-    scene.walker.release(new KeyboardEvent("keyup", { key: "w" }));
-    f.advance(1700);
-    expect(onFooting).toHaveBeenCalledTimes(1);
     move(20);
-    f.advance(1900);
+    f.advance(1700);
     expect(f.game.rayAt).not.toHaveBeenCalled();
     if (left) f.game.canvas.dispatchEvent(new MouseEvent("pointerleave"));
-    for (let time = 2000; time <= 3000; time += 100) f.advance(time);
-    expect(onFooting).toHaveBeenCalledTimes(2);
+    scene.walker.release(new KeyboardEvent("keyup", { key: "w" }));
+    f.advance(1800);
+    f.advance(1900);
+    expect(onFooting).toHaveBeenCalledTimes(1);
     expect(f.game.rayAt).toHaveBeenCalledTimes(left ? 0 : 1);
     if (!left) {
       expect(f.game.rayAt).toHaveBeenLastCalledWith(
