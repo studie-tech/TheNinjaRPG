@@ -144,11 +144,11 @@ export const activityStreakRouter = createTRPCRouter({
           // are no longer active streaks that the player can claim.
           if (isPassCompleted) return null;
 
-          // Streak is broken if outside the 36-hour window (but user has progress)
+          // Streak is broken once a whole UTC day passed without a claim (but user has progress)
           const streakBroken = !continuous && progress.currentDay > 0;
 
           // User needs to catch up if they're behind AND either:
-          // - Their streak is broken (missed 36hr window), OR
+          // - Their streak is broken (missed a whole UTC day), OR
           // - They've already claimed today (actively catching up)
           const needsCatchUp = isBehind && (streakBroken || alreadyClaimedToday);
 

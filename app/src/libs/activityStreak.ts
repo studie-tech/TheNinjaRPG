@@ -1,5 +1,5 @@
-import { COST_STREAK_CATCHUP_DAY, STREAK_CONTINUITY_HOURS } from "@/drizzle/constants";
-import { DAY_S, HOUR_S, isSameDay, nextUtcDayAt, secondsFromDate } from "@/utils/time";
+import { COST_STREAK_CATCHUP_DAY } from "@/drizzle/constants";
+import { DAY_S, isSameDay } from "@/utils/time";
 import { ObjectiveReward, type ObjectiveRewardType } from "@/validators/rewards";
 
 export type ActivityStreakPopupState = {
@@ -123,24 +123,27 @@ export const normalizeRecurringStreakProgress = <
     ? { ...progress, currentDay: 0, startedAt: now }
     : progress;
 
+const DAY_MS = DAY_S * 1000;
+
+/** Days since the Unix epoch in UTC; streak days open at 00:00 UTC. */
+const utcDayIndex = (date: Date) => Math.floor(date.getTime() / DAY_MS);
+
+/**
+ * A claim keeps the streak alive for the rest of its UTC day and all of the next
+ * one, so it breaks only once a whole UTC day passes without a claim.
+ */
 const streakContinuityEndsAt = (lastClaimDate: Date | null) =>
-  lastClaimDate
-    ? secondsFromDate(STREAK_CONTINUITY_HOURS * HOUR_S, lastClaimDate)
-    : null;
+  lastClaimDate ? new Date((utcDayIndex(lastClaimDate) + 2) * DAY_MS) : null;
 
 export const isStreakContinuous = (lastClaimDate: Date | null, now = new Date()) =>
   (streakContinuityEndsAt(lastClaimDate)?.getTime() ?? 0) > now.getTime();
 
-/** Highest day the calendar has reached since the streak started, capped at its length. */
+/** Highest day the UTC calendar has reached since the streak started, capped at its length. */
 export const getStreakTheoreticalMaxDay = (
   startedAt: Date,
   totalDays: number,
   now: Date,
-) =>
-  Math.min(
-    Math.floor((now.getTime() - startedAt.getTime()) / (DAY_S * 1000)) + 1,
-    totalDays,
-  );
+) => Math.min(utcDayIndex(now) - utcDayIndex(startedAt) + 1, totalDays);
 
 /** Time-derived claim state; the streak list and the claim mutation must agree on it. */
 export const getStreakClaimState = (
@@ -214,28 +217,6 @@ export const resolveStreakClaim = (
   }
   // A broken streak that neither pays nor resets explicitly restarts from day 1.
   return { newCurrentDay: 1, streakReset: true, paidCatchUp: false };
-};
-
-/** Recheck at UTC rollover, the continuity deadline, or the next elapsed pass day. */
-export const nextStreakRefreshAt = (
-  streaks: { lastClaimDate: Date | null; startedAt?: Date }[],
-  now = new Date(),
-) => {
-  const deadlines = streaks
-    .flatMap((streak) => {
-      const continuity = streakContinuityEndsAt(streak.lastClaimDate)?.getTime() ?? 0;
-      const start = streak.startedAt?.getTime();
-      const nextPassDay =
-        start === undefined
-          ? 0
-          : start +
-            (Math.max(0, Math.floor((now.getTime() - start) / (DAY_S * 1000))) + 1) *
-              DAY_S *
-              1000;
-      return [continuity, nextPassDay];
-    })
-    .filter((timestamp) => timestamp > now.getTime());
-  return new Date(Math.min(nextUtcDayAt(now).getTime(), ...deadlines));
 };
 
 /**

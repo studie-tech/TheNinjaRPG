@@ -1,7 +1,6 @@
 import { afterEach, beforeEach, expect, it, setSystemTime } from "bun:test";
 import { QueryClient, QueryObserver } from "@tanstack/react-query";
 import { getClaimedStreaks } from "@/deltas/activityStreak";
-import { STREAK_CONTINUITY_HOURS } from "@/drizzle/constants";
 import {
   actionLog,
   activityStreakConfig,
@@ -106,12 +105,12 @@ describeWithDatabase("confirmed streak progress cache", () => {
     }
   });
 
-  it.each(["continuity", "elapsed day", "UTC rollover"] as const)(
+  // Continuity and elapsed streak days both change at 00:00 UTC, like the daily claim.
+  it.each(["continuity", "UTC rollover"] as const)(
     "refetches when another streak crosses its %s boundary",
     async (boundary) => {
       const db = await getTestDatabase();
-      const loadedAt =
-        boundary === "UTC rollover" ? new Date("2026-11-02T23:59:59Z") : now;
+      const loadedAt = new Date("2026-11-02T23:59:59Z");
       const boundaryAt = new Date(loadedAt.getTime() + 1000);
       setSystemTime(loadedAt);
       await db.insert(activityStreakConfig).values([
@@ -125,21 +124,18 @@ describeWithDatabase("confirmed streak progress cache", () => {
           userId: "cache-streak",
           currentDay: 1,
           startedAt: new Date(loadedAt.getTime() - 86400000),
-          lastClaimDate: new Date(loadedAt.getTime() - 86400000),
+          // The rollover case claims just after midnight, so its last claim is today.
+          lastClaimDate:
+            boundary === "UTC rollover" ? now : new Date(loadedAt.getTime() - 86400000),
         },
         {
           id: "other-progress",
           configId: "other",
           userId: "cache-streak",
           currentDay: 1,
-          startedAt:
-            boundary === "elapsed day"
-              ? new Date(boundaryAt.getTime() - 86400000)
-              : daysAgo(5),
-          lastClaimDate:
-            boundary === "continuity"
-              ? new Date(boundaryAt.getTime() - STREAK_CONTINUITY_HOURS * 3600000)
-              : loadedAt,
+          startedAt: daysAgo(5),
+          // Claimed yesterday, so the streak stays alive until 00:00 UTC tonight.
+          lastClaimDate: boundary === "continuity" ? daysAgo(1) : loadedAt,
         },
       ]);
       const api = await callerFor(activityStreakRouter, "cache-streak");
