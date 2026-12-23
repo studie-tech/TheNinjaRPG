@@ -122,7 +122,12 @@ export const createWorldTravelScene = async (options: TravelSceneOptions) => {
     focusBounds = new Box3();
   const markerGeometry = new CylinderGeometry(0.25, 0.35, 1, 6);
   const markerMaterial = new MeshStandardMaterial({ color: "#b49851", roughness: 0.8 });
-  const lineMaterial = new LineBasicMaterial({ color: "#67ead4", depthWrite: false });
+  // Draw after opaque terrain so it cannot overwrite the depth-tested route.
+  const lineMaterial = new LineBasicMaterial({
+    color: "#67ead4",
+    transparent: true,
+    depthWrite: false,
+  });
   const route = new Line(new BufferGeometry(), lineMaterial);
   const compass = createTravelCompass();
   game.scene.add(route, compass.group);
@@ -130,8 +135,7 @@ export const createWorldTravelScene = async (options: TravelSceneOptions) => {
     paused = false,
     generation = 0,
     last = 0,
-    lastHover = -Infinity,
-    hoverPending = false;
+    lastHover = -Infinity;
   let unsubscribeFrame: (() => void) | undefined,
     presentedAt = -Infinity,
     rate = Number(game.detail.frameRate),
@@ -417,8 +421,7 @@ export const createWorldTravelScene = async (options: TravelSceneOptions) => {
     }
     return { tile, actor, structureId, locationId };
   };
-  const updateHover = () => {
-    const snapshot = options.getSnapshot();
+  const updateHover = (snapshot: TravelSnapshot) => {
     hovered = pointer && snapshot.enabled ? pick(pointer) : undefined;
     options.onHover(
       hovered?.structureId ?? null,
@@ -449,7 +452,7 @@ export const createWorldTravelScene = async (options: TravelSceneOptions) => {
       snapshot.enabled && target
         ? `${snapshot.sector}:${snapshot.col},${snapshot.row}:${target.sector}:${target.x},${target.y}:${generation}`
         : "";
-    if (key === routeKey) return;
+    if (key === routeKey) return false;
     routeKey = key;
     const points: Vector3[] = [];
     const nav = snapshot.nav,
@@ -469,6 +472,7 @@ export const createWorldTravelScene = async (options: TravelSceneOptions) => {
     route.geometry.dispose();
     route.geometry = new BufferGeometry().setFromPoints(points);
     route.visible = points.length > 1;
+    return true;
   };
   const cameraObstacles = () =>
     [...sectors.values()].map(({ model }) => model.terrain.container);
@@ -534,6 +538,7 @@ export const createWorldTravelScene = async (options: TravelSceneOptions) => {
       view.setFromProjectionMatrix(
         viewMatrix.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse),
       );
+      let actorsChanged = false;
       if (entry) {
         const next = [
           snapshot.actorRevision,
@@ -548,9 +553,7 @@ export const createWorldTravelScene = async (options: TravelSceneOptions) => {
           snapshot.row,
         ];
         // A still map can sleep after one frame, so consume actor changes on that frame.
-        const actorsChanged = next.some(
-          (value, index) => value !== actorSignature[index],
-        );
+        actorsChanged = next.some((value, index) => value !== actorSignature[index]);
         if (actorsChanged) {
           actorSignature = next;
           if (remote.size) {
@@ -562,13 +565,6 @@ export const createWorldTravelScene = async (options: TravelSceneOptions) => {
             grid: entry.model.grid,
             showAmbient: effects.wildlife,
           });
-        }
-        if (actorsChanged || switchedView || hoverDue) {
-          lastHover = now;
-          hoverPending = false;
-          if (chase && driving && pointer) pointerLeave();
-          else updateHover();
-          setRoute(snapshot);
         }
       }
       const activeActors = actors.update(
@@ -738,11 +734,21 @@ export const createWorldTravelScene = async (options: TravelSceneOptions) => {
         );
         if (!finalViewMatrix.equals(viewMatrix)) rate = Number(game.detail.frameRate);
       }
+      // Pick the actor volumes and camera used for this presentation. Even a stationary
+      // pointer needs a trailing pick if the view settles inside the hover interval.
+      const refreshHover = hoverDue || switchedView || (!rate && actorsChanged);
+      if (entry && refreshHover) {
+        lastHover = now;
+        if (chase && driving && pointer) pointerLeave();
+        else updateHover(snapshot);
+        setRoute(snapshot);
+      }
       game.renderNow({ now, startedAt, rate });
       // Entrances follow the same cutaways as the visible camera pass.
       reportAnchors();
       presentedAt = now;
-      if (!rate && !(entry && hoverPending)) {
+      const waitingForHover = entry && pointer && !refreshHover;
+      if (!rate && !waitingForHover) {
         unsubscribeFrame?.();
         unsubscribeFrame = undefined;
       }
@@ -1019,7 +1025,6 @@ export const createWorldTravelScene = async (options: TravelSceneOptions) => {
     if (!down.size) suppressTap = false;
   };
   const pointerMove = (event: PointerEvent) => {
-    hoverPending = true;
     pointer = {
       clientX: event.clientX,
       clientY: event.clientY,
@@ -1037,7 +1042,10 @@ export const createWorldTravelScene = async (options: TravelSceneOptions) => {
   };
   const pointerLeave = () => {
     pointer = undefined;
-    hoverPending = false;
+    const hadTile = hovered?.tile;
+    hovered = undefined;
+    game.canvas.style.cursor = "default";
+    if (hadTile && setRoute(options.getSnapshot())) game.invalidate();
     // Crossing into the action buttons keeps selection until the next canvas pick.
     actorHover = undefined;
     options.onHover(null, null, null);

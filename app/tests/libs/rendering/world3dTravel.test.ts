@@ -5,6 +5,7 @@ import {
   DirectionalLight,
   Group,
   HemisphereLight,
+  Line,
   Matrix4,
   Mesh,
   MeshBasicMaterial,
@@ -38,10 +39,12 @@ import { createWorldTerrainMesh } from "@/libs/rendering/world3d/terrainMesh";
 import { createWorldTravelScene } from "@/libs/rendering/world3d/travel";
 import * as field from "@/libs/rendering/world3d/travelRig";
 import { createTreeTrunks } from "@/libs/rendering/world3d/treeTrunks";
+import { buildWindowNav } from "@/libs/sector-map/navigation";
 import { BUILTIN_TERRAINS_BY_KEY } from "@/libs/sector-map/terrains";
 import { readVisualEffects, worldDetails } from "@/libs/visualEffects";
 import { installMatchMedia } from "../../setup/browserGlobals";
 import { deferred } from "../../setup/deferred";
+import { sectorMap } from "../../setup/sectorMap";
 
 const cleanups: (() => void)[] = [];
 let mediaQuery: ReturnType<typeof installMatchMedia>;
@@ -292,6 +295,86 @@ it("picks the last pointer move before sleeping without rendering during the hov
   expect(f.options.onError).not.toHaveBeenCalled();
   scene.dispose();
 });
+
+it("tracks swapped players and camera movement under a stationary pointer before sleeping", async () => {
+  const f = stillMap();
+  const players = (first: number, second: number) =>
+    [
+      { userId: "first", longitude: first, latitude: 4, status: "AWAKE" },
+      { userId: "second", longitude: second, latitude: 4, status: "AWAKE" },
+    ] as TravelSnapshot["users"];
+  f.state.users = players(5, 7);
+  const scene = await createWorldTravelScene(f.options);
+  f.game.camera.lookAt(f.game.controls.target);
+  f.advance(1000);
+  await Promise.resolve();
+  f.advance(1200);
+  const proxy = f.game.scene
+    .getObjectsByProperty("isMesh", true)
+    .find((mesh) => mesh.userData.actorKey === "user:first")!;
+  const point = proxy.getWorldPosition(new Vector3()).project(f.game.camera);
+  f.game.rayAt.mockImplementation(() => {
+    const ray = new Raycaster();
+    ray.setFromCamera(new Vector2(point.x, point.y), f.game.camera);
+    return ray;
+  });
+  f.game.canvas.dispatchEvent(
+    Object.assign(new MouseEvent("pointermove"), { pointerType: "mouse" }),
+  );
+  f.advance(1300);
+  expect(f.options.onActorHover).toHaveBeenLastCalledWith("user:first", "mouse");
+
+  f.state.users = players(7, 5);
+  f.state.actorRevision++;
+  scene.recenter();
+  f.advance(1400);
+  expect(f.options.onActorHover).toHaveBeenLastCalledWith("user:second", "mouse");
+
+  f.game.camera.position.x -= 6;
+  scene.recenter();
+  f.advance(1450);
+  expect(f.game.rayAt).toHaveBeenCalledTimes(2);
+  f.advance(1500);
+  expect(f.options.onActorHover).toHaveBeenLastCalledWith(null, "mouse");
+  f.advance(4500);
+  expect(f.game.rayAt).toHaveBeenCalledTimes(3);
+  expect(f.options.onError).not.toHaveBeenCalled();
+  scene.dispose();
+});
+
+it.each([false, true])(
+  "clears only a hover route on pointer exit (committed %s)",
+  async (committed) => {
+    const f = stillMap();
+    f.state.window[0]!.map = sectorMap(12, 12, undefined, { sector: 724 });
+    f.state.nav = buildWindowNav(f.state.window, 40);
+    if (committed) f.state.routeTarget = { sector: 724, x: 7, y: 4 };
+    const scene = await createWorldTravelScene(f.options);
+    f.advance(1000);
+    f.advance(1200);
+    const tile = scene.sectors.get(724)!.grid.getHex({ col: 6, row: 4 })!;
+    const at = worldGroundPoint(tile, tile.width);
+    f.game.rayAt.mockReturnValue(
+      new Raycaster(new Vector3(at.x, 100, at.z), new Vector3(0, -1, 0)),
+    );
+    f.game.canvas.dispatchEvent(new MouseEvent("pointermove"));
+    f.advance(1300);
+    const route = f.game.scene.children.find((child) => child instanceof Line)!;
+    expect(route.geometry.getAttribute("position").count).toBeGreaterThan(1);
+    expect(route.material).toMatchObject({
+      transparent: true,
+      depthTest: true,
+      depthWrite: false,
+    });
+    expect(route.visible).toBe(true);
+    f.game.invalidate.mockClear();
+    f.game.canvas.dispatchEvent(new MouseEvent("pointerleave"));
+    expect(route.visible).toBe(committed);
+    if (!committed) expect(f.game.invalidate).toHaveBeenCalled();
+    expect(f.options.onError).not.toHaveBeenCalled();
+    scene.dispose();
+  },
+);
 
 it("reports empty ground on returning to the canvas from actor actions", async () => {
   const f = stillMap();
