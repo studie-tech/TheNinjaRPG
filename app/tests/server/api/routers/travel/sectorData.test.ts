@@ -11,6 +11,7 @@ import {
   QuestTracker,
 } from "@/validators/objectives";
 import { deferred } from "../../../../setup/deferred";
+import { stubRateLimitTransport } from "../../../../setup/rateLimit";
 
 const SECTOR = 500;
 const STALE_SECTOR = 10;
@@ -143,7 +144,9 @@ it("loads only the avatar for each story actor", async () => {
     userId: "viewer",
     drizzle: { query: { userData: { findMany } } },
   } as never);
-  expect(await caller.getStoryCast()).toEqual({ courier: { avatar: "/courier.png" } });
+  const limiter = stubRateLimitTransport();
+  const cast = await caller.getStoryCast().finally(() => limiter.mockRestore());
+  expect(cast).toEqual({ courier: { avatar: "/courier.png" } });
   expect(findMany).toHaveBeenCalledWith({
     where: expect.anything(),
     columns: { userId: true, avatar: true },
