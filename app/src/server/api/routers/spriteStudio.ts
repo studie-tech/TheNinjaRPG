@@ -308,7 +308,7 @@ export const spriteStudioRouter = createTRPCRouter({
       return {
         success: true as const,
         message: ai
-          ? "Added to the library and assigned; new battles use it"
+          ? "Sheet added and assigned in the library. The character’s 3D motion is unchanged."
           : "Added to the animation library",
       };
     }),
@@ -436,7 +436,7 @@ const prepareSheet = async (
   const claimedAt = new Date();
   const claim = await transitionSpriteGeneration(client, row, {
     status: "PREPARING",
-    stage: "Preparing the sheet for battle",
+    stage: "Preparing the sheet for the library",
     updatedAt: claimedAt,
   });
   if (claim.rowsAffected === 0) return false;

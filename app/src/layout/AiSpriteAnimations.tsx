@@ -92,9 +92,14 @@ export const AiSpriteAnimations = ({ userId }: { userId: string }) => {
   return (
     <ContentBox
       title="Sprite animations"
-      subtitle="Choose the sheet each action plays in new battles"
+      subtitle="Assign library sheets to AI actions"
       initialBreak
     >
+      <p className="text-muted-foreground mb-3 text-sm">
+        These assignments organize the sheet library. Characters on 3D maps and
+        battlefields use their own motion and never display these sheets. Boss arrival
+        uses only the sheet’s duration to time the effect.
+      </p>
       {config.isPending && <p>Loading animation assignments…</p>}
       {config.error && (
         <div role="alert">
@@ -272,8 +277,8 @@ export const AiSpriteAnimations = ({ userId }: { userId: string }) => {
         {revisionName && (
           <p className="mt-3 text-sm">
             Change the sheet, grid, timing or facing, then save a new version. Preview
-            and Apply it to the chosen action. Other assignments and battles already in
-            progress keep their existing version.
+            and apply it to the chosen action. Other assignments keep their existing
+            version.
           </p>
         )}
         <p className="my-3 text-muted-foreground text-sm">
@@ -281,7 +286,7 @@ export const AiSpriteAnimations = ({ userId }: { userId: string }) => {
           top to bottom. Use at most {SPRITE_ANIMATION_LIMITS.frames} frames,{" "}
           {SPRITE_ANIMATION_LIMITS.cells} cells and {SPRITE_ANIMATION_LIMITS.seconds}{" "}
           seconds per loop. Upload one sheet at any resolution; saving prepares the 128-
-          and 256-pixel versions battles use. Keep transparency and frame padding
+          and 256-pixel versions for the library. Keep transparency and frame padding
           consistent throughout the loop; the first frame establishes the feet position.
           Upload replacements as new files so browsers can cache each version
           independently. New sheets stay in the library when assignments change.
