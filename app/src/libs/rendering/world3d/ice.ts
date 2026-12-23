@@ -193,23 +193,26 @@ export const iceFunctions = `
   }
 `;
 
-// The sloping rim and exposed side share the bank grain shaded by the terrain pass.
+// Raised ledges encode centimetres below the top. Coastal ice starts at sea level.
+// Offset along Z, between the hex diagonals, so no wall stretches the grain into lines.
 const iceWall = `
   if (vIceCell.z < -0.5) {
+    float depth = vTransition.b > 0.99 && vTransition.a < 0.01
+      ? vTransition.r * 2.55 : max(0.0, -vBank.y);
     float cap = smoothstep(0.15, 0.79, vTerrainSurface.z);
-    float mineral = smoothstep(0.068, 0.236 + 0.51 * cap, diffuseColor.r);
-    vec3 wall = mix(vec3(0.013,0.061,0.116), vec3(0.064,0.19,0.26), mineral);
-    if (worldSurfaceClose) {
-      // Vertical splits are anchored to the edge tangent. Filter them out at a distance.
-      float run = vBank.z * 9.0;
-      float aa = fwidth(run);
-      vec3 chip = bankSeed(vec2(floor(run), 43.0));
-      float streak = 1.0 - smoothstep(0.0, 0.09 + aa, abs(fract(run) - chip.y));
-      float drop = smoothstep(-0.175, -0.057, vBank.y + 0.094 * (chip.z - 0.5));
-      float rim = mix(streak * (0.2 + chip.x), 0.17 + 0.75 * mineral + 0.32 * streak, cap);
-      wall += vec3(0.32,0.54,0.73) * rim * drop * (1.0 - smoothstep(0.32,0.85,aa));
+    vec2 grain = vec2(0.44);
+    if (worldTerrainDetail > 0.0) {
+      vec2 p = vIcePosition.xz;
+      grain.x = texture2D(worldTerrainSurface, p / 1.84 + vec2(0.0, 0.86 * depth)).r;
+      if (worldSurfaceClose)
+        grain.y = texture2D(worldTerrainSurface, p / 0.53 - vec2(0.0, 3.2 * depth)).r;
     }
-    diffuseColor.rgb = wall + vec3(0.092,0.15,0.22) * cap;
+    float drift = dot(grain - 0.44, vec2(0.14,0.09));
+    float frost = 1.0 - smoothstep(0.0, 0.068, depth - drift);
+    float scatter = smoothstep(0.16, 0.74, grain.x + 0.28 * (grain.y - 0.44));
+    vec3 wall = mix(vec3(0.022,0.103,0.182), vec3(0.082,0.266,0.39), scatter);
+    wall *= 1.0 - 0.52 * smoothstep(0.015,0.36,depth - drift);
+    diffuseColor.rgb = mix(wall, vec3(0.46,0.69,0.81), 0.59 * frost + 0.21 * cap);
     roughnessFactor = 0.69;
   }
 `;
