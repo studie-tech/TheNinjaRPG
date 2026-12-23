@@ -102,13 +102,20 @@ const CardFace = dynamic(
   { ssr: false },
 );
 
-/** Mount only the active shop layout so hidden catalogs do not issue queries. */
+/**
+ * Mount only the active shop layout so hidden catalogs do not issue queries. The Card
+ * Master stall has one layout of its own for every screen size.
+ */
 const Shop: React.FC<ShopProps> = (props) => {
   const isMobile = useMediaQuery("(max-width: 599px)");
   const [isReady, setIsReady] = useState(false);
   useEffect(() => setIsReady(true), []);
   if (!isReady) return <Loader explanation="Loading shop" />;
-  return isMobile ? <MobileShop {...props} /> : <DesktopShop {...props} />;
+  return isMobile && !props.cardStall ? (
+    <MobileShop {...props} />
+  ) : (
+    <DesktopShop {...props} />
+  );
 };
 
 const DesktopShop: React.FC<ShopProps> = (props) => {
