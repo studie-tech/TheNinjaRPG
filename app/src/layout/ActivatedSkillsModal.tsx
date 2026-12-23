@@ -4,8 +4,14 @@ import type React from "react";
 import { useId } from "react";
 import type { RouterOutputs } from "@/app/_trpc/client";
 import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
 import Image from "@/layout/Image";
 import Modal from "@/layout/Modal";
+import {
+  ResetSkillsButton,
+  SkillResetFeedback,
+  useSkillReset,
+} from "@/layout/profileEdit/ResetSkills";
 import { parseHtml } from "@/utils/parse";
 
 type UserSkills = RouterOutputs["skillTree"]["getUserSkills"];
@@ -19,7 +25,7 @@ interface ActivatedSkillsModalProps {
   returnFocusRef: React.RefObject<HTMLElement | null>;
 }
 
-/** Read-only overview of the player's activated skills and what each one does. */
+/** The player's activated skills, what each one does, and the reset that refunds them. */
 export const ActivatedSkillsModal: React.FC<ActivatedSkillsModalProps> = ({
   isOpen,
   setIsOpen,
@@ -27,6 +33,7 @@ export const ActivatedSkillsModal: React.FC<ActivatedSkillsModalProps> = ({
   totalSkillPoints,
   returnFocusRef,
 }) => {
+  const skillReset = useSkillReset({ enabled: isOpen });
   const { skills, activatedSkillCount, usedSkillPoints } = userSkills;
   const activated = skills.filter((entry) => entry.activated);
   // The count and points include hidden skills, whose details the server withholds.
@@ -40,7 +47,33 @@ export const ActivatedSkillsModal: React.FC<ActivatedSkillsModalProps> = ({
       className="max-w-2xl"
       bodyClassName="space-y-6"
       returnFocusRef={returnFocusRef}
+      onClose={skillReset.clearFeedback}
+      isLoading={skillReset.isPending}
+      closeButton={false}
+      footerExtra={
+        <>
+          {/* First in the DOM, so opening the overview never focuses the reset. */}
+          <Button
+            variant="outline"
+            className="order-1"
+            disabled={skillReset.isPending}
+            onClick={() => {
+              skillReset.clearFeedback();
+              setIsOpen(false);
+            }}
+          >
+            Close
+          </Button>
+          {activatedSkillCount > 0 && (
+            <ResetSkillsButton skillReset={skillReset} variant="outline" />
+          )}
+        </>
+      }
     >
+      {/* Stays in view beside the footer's reset, however far the list is scrolled. */}
+      <div className="sticky top-0 z-10 bg-background empty:hidden">
+        <SkillResetFeedback skillReset={skillReset} />
+      </div>
       <p className="text-muted-foreground text-sm">
         {`${activatedSkillCount} ${activatedSkillCount === 1 ? "skill" : "skills"} activated · ${usedSkillPoints} of ${totalSkillPoints} SP used`}
       </p>
@@ -49,8 +82,8 @@ export const ActivatedSkillsModal: React.FC<ActivatedSkillsModalProps> = ({
       ))}
       {activatedSkillCount === 0 && (
         <p className="text-muted-foreground py-8 text-center">
-          You have not activated any skills yet. Open a path on the Skills tab to spend
-          your skill points.
+          You have no activated skills. Open a path on the Skills tab to spend your
+          skill points.
         </p>
       )}
       {hiddenCount > 0 && (
