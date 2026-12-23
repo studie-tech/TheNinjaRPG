@@ -80,6 +80,7 @@ const mount = (
     resetResult = { success: true, message: "Skill points reset!" },
     isResponseLost = false,
     canReadSkills = () => true,
+    isResetElsewhere = () => false,
     getResetInfo = async () => freeReset,
     resetGate = Promise.resolve(),
     onReset = () => undefined,
@@ -89,6 +90,7 @@ const mount = (
     resetResult?: { success: boolean; message: string };
     isResponseLost?: boolean;
     canReadSkills?: () => boolean;
+    isResetElsewhere?: () => boolean;
     getResetInfo?: () => Promise<typeof freeReset>;
     resetGate?: Promise<void>;
     onReset?: () => void;
@@ -96,7 +98,8 @@ const mount = (
 ) => {
   let isReset = false;
   const trpcClient = fakeTrpcClient(async (path) => {
-    const active = isReset ? [] : skills.filter((entry) => entry.activated);
+    const active =
+      isReset || isResetElsewhere() ? [] : skills.filter((entry) => entry.activated);
     if (path === "skillTree.getResetInfo") return getResetInfo();
     if (path === "skillTree.resetSkillPoints") {
       onReset();
@@ -109,7 +112,7 @@ const mount = (
     if (path === "skillTree.getUserSkills") {
       if (!canReadSkills()) throw new Error("offline");
       return {
-        skills: isReset ? [] : skills,
+        skills: isReset || isResetElsewhere() ? [] : skills,
         activatedSkillIds: active.map((entry) => entry.skillId),
         blockedSkillIds: [],
         activatedSkillCount: active.length + hiddenCount,
@@ -395,4 +398,20 @@ it("offers no reset at a cached price while offline", async () => {
   expect(
     await view.findByRole("button", { name: /^Reset Skills \(1 free/ }),
   ).toBeTruthy();
+});
+
+it("reads the skills again on every visit", async () => {
+  let isElsewhere = false;
+  const view = mount([owned("Vampire", 1, 1, utility)], {
+    isResetElsewhere: () => isElsewhere,
+  });
+  const { dialog } = await openOverview(view, 1);
+  await view.findByRole("button", { name: /^Reset Skills \(1 free/ });
+  fireEvent.keyDown(dialog, { key: "Escape" });
+  await waitFor(() => expect(view.queryByRole("dialog")).toBeNull());
+  // Another device resets in the meantime, leaving nothing here to pay for.
+  isElsewhere = true;
+  await openOverview(view, 1);
+  expect(view.queryByRole("button", { name: /^Reset Skills/ })).toBeNull();
+  expect(await view.findByText(/You have no activated skills/)).toBeTruthy();
 });

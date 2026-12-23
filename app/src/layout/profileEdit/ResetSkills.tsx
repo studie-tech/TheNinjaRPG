@@ -75,14 +75,17 @@ export const useSkillReset = ({ enabled = true }: { enabled?: boolean } = {}) =>
   }));
   const utils = api.useUtils();
 
-  // Read again on every visit: another device can spend the free reset, and the server
-  // charges by its own count whatever this label says.
+  // Read both again on every visit: another device can spend the free reset or reset the
+  // skills, and the server charges by its own count whatever is shown here.
   const allowance = api.skillTree.getResetInfo.useQuery(undefined, {
     enabled,
     staleTime: 0,
   });
   // A failed read keeps the last skills on screen, which a completed reset has removed.
-  const ownedSkills = api.skillTree.getUserSkills.useQuery(undefined, { enabled });
+  const ownedSkills = api.skillTree.getUserSkills.useQuery(undefined, {
+    enabled,
+    staleTime: 0,
+  });
   const reads = [allowance, ownedSkills];
 
   // Mutations
