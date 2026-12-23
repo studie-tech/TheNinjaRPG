@@ -189,6 +189,30 @@ describe("isTravelKeyBlocked", () => {
     expect(isTravelKeyBlocked(press(document.createElement("input")))).toBe(true);
   });
 
+  it("leaves typeahead to the select trigger and its portalled options", () => {
+    const trigger = document.createElement("button");
+    trigger.setAttribute("role", "combobox");
+    const list = document.createElement("div");
+    list.setAttribute("role", "listbox");
+    const option = document.createElement("div");
+    option.setAttribute("role", "option");
+    list.append(option);
+
+    expect(isTravelKeyBlocked(press(trigger, { key: "d" }))).toBe(true);
+    expect(isTravelKeyBlocked(press(option, { key: "d" }))).toBe(true);
+  });
+
+  it.each(["dialog", "alertdialog", "listbox", "menu"])(
+    "ignores keys from controls inside role=%s",
+    (role) => {
+      const overlay = document.createElement("div");
+      overlay.setAttribute("role", role);
+      const control = document.createElement("button");
+      overlay.append(control);
+      expect(isTravelKeyBlocked(press(control))).toBe(true);
+    },
+  );
+
   it("ignores browser shortcuts and keys another handler already used", () => {
     expect(isTravelKeyBlocked(press(document.body, { ctrlKey: true }))).toBe(true);
     expect(isTravelKeyBlocked(press(document.body, { defaultPrevented: true }))).toBe(
