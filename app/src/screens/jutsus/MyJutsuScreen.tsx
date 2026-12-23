@@ -5,6 +5,7 @@ import {
   ArrowRightLeft,
   ChevronsDown,
   CircleFadingArrowUp,
+  Copy,
   Download,
   List,
   ListX,
@@ -61,7 +62,10 @@ import JutsuFiltering, {
   useFiltering,
 } from "@/layout/JutsuFiltering";
 import JutsuLoadoutSelector from "@/layout/JutsuLoadoutSelector";
-import { JutsuLoadoutSharing } from "@/layout/JutsuLoadoutSharing";
+import {
+  JutsuLoadoutSharing,
+  type JutsuLoadoutSharingMode,
+} from "@/layout/JutsuLoadoutSharing";
 import { LazyUploadButton } from "@/layout/LazyUploadButton";
 import Loader from "@/layout/Loader";
 import Modal from "@/layout/Modal";
@@ -81,6 +85,7 @@ import { showUserRank } from "@/libs/profile";
 import { showMutationToast } from "@/libs/toast";
 import { isJutsuInTraining, remainingXpToLevel } from "@/libs/train";
 import type { UserWithRelations } from "@/routers/profile";
+import { fedJutsuLoadouts } from "@/utils/paypal";
 import { canReskinFreely, canTransferJutsu } from "@/utils/permissions";
 import { DAY_S, secondsFromDate } from "@/utils/time";
 import { useRequiredUserData } from "@/utils/UserContext";
@@ -111,7 +116,7 @@ export function MyJutsuScreen() {
   const serverNow = clientNow - timeDiff;
   const [isOpen, setIsOpen] = useState<boolean>(false);
   const [isActionsOpen, setIsActionsOpen] = useState(false);
-  const [sharingMode, setSharingMode] = useState<"export" | "import" | null>(null);
+  const [sharingMode, setSharingMode] = useState<JutsuLoadoutSharingMode | null>(null);
   const [loadoutConfirmation, setLoadoutConfirmation] = useState<
     "unequip" | "upgrade" | null
   >(null);
@@ -608,6 +613,18 @@ export function MyJutsuScreen() {
                     if (sharingMode || loadoutConfirmation) event.preventDefault();
                   }}
                 >
+                  {fedJutsuLoadouts(userData) > 1 && (
+                    <Button
+                      variant="ghost"
+                      className="w-full justify-start gap-2"
+                      onClick={() => {
+                        setIsActionsOpen(false);
+                        setSharingMode("copy");
+                      }}
+                    >
+                      <Copy className="h-5 w-5" aria-hidden /> Copy from loadout
+                    </Button>
+                  )}
                   <Button
                     variant="ghost"
                     className="w-full justify-start gap-2"

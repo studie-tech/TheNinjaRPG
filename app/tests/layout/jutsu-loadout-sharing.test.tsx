@@ -1,8 +1,18 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "bun:test";
-import { act, cleanup, fireEvent, render, waitFor } from "@testing-library/react";
+import {
+  act,
+  cleanup,
+  fireEvent,
+  render,
+  waitFor,
+  within,
+} from "@testing-library/react";
 import type { ComponentProps } from "react";
 import { useRef, useState } from "react";
-import { JutsuLoadoutSharingDialog } from "@/layout/JutsuLoadoutSharing";
+import {
+  JutsuLoadoutSharingDialog,
+  type JutsuLoadoutSharingMode,
+} from "@/layout/JutsuLoadoutSharing";
 import { exportJutsuLoadout } from "@/libs/loadout";
 import {
   flushRadixFocus,
@@ -33,13 +43,14 @@ const setup = (overrides: Partial<Props> = {}, returnToMenu = false) => {
   const props = {
     loadouts: [{ id: "one", name: "My name", jutsuIds: ["old"] }],
     activeId: "one",
+    userJutsus: [],
     onPreview: vi.fn(async () => ({ success: true as const, preview })),
     onReplace: vi.fn(async () => ({ success: true, message: "Replaced" })),
     onImported: vi.fn(async () => {}),
     ...overrides,
   };
   function Harness() {
-    const [mode, setMode] = useState<"export" | "import" | null>(null);
+    const [mode, setMode] = useState<JutsuLoadoutSharingMode | null>(null);
     const returnFocusRef = useRef<HTMLButtonElement>(null);
     return (
       <>
@@ -48,7 +59,7 @@ const setup = (overrides: Partial<Props> = {}, returnToMenu = false) => {
             Jutsu options
           </button>
         )}
-        {(["export", "import"] as const).map((value) => (
+        {(["export", "import", "copy"] as const).map((value) => (
           <button
             key={value}
             type="button"
@@ -57,7 +68,7 @@ const setup = (overrides: Partial<Props> = {}, returnToMenu = false) => {
               setMode(value);
             }}
           >
-            {value === "export" ? "Export" : "Import"}
+            {{ export: "Export", import: "Import", copy: "Copy from loadout" }[value]}
           </button>
         ))}
         {mode && (
@@ -85,7 +96,7 @@ const setup = (overrides: Partial<Props> = {}, returnToMenu = false) => {
 };
 
 beforeEach(() => {
-  installBrowserGlobals();
+  installBrowserGlobals({ scrollIntoView: true });
 });
 afterEach(async () => {
   cleanup();
@@ -290,5 +301,134 @@ describe("jutsu loadout sharing dialogs", () => {
       (view.getByRole("button", { name: "Replace loadout" }) as HTMLButtonElement)
         .disabled,
     ).toBe(true);
+  });
+});
+
+describe("copying another loadout", () => {
+  const loadouts = [
+    { id: "one", name: "PVP", jutsuIds: ["old"] },
+    { id: "two", name: "", jutsuIds: ["strike", "locked"] },
+    { id: "three", name: "Spare", jutsuIds: [] },
+  ];
+  const ownedJutsu = (
+    id: string,
+    name: string,
+    activeReskin: object | null = null,
+  ) => ({
+    jutsuId: id,
+    jutsu: { id, name, image: `/${id}.webp` },
+    activeReskin,
+  });
+  const openCopy = (overrides: Partial<Props> = {}) => {
+    const { view, props } = setup({ loadouts, ...overrides });
+    fireEvent.click(view.getByRole("button", { name: "Copy from loadout" }));
+    // Radix focuses the options after the list opens.
+    const options = async () => {
+      await act(async () => {
+        fireEvent.keyDown(view.getByRole("combobox", { name: "Copy from" }), {
+          key: "Enter",
+        });
+        await flushRadixFocus();
+      });
+      return view.getAllByRole("option");
+    };
+    const choose = async () => {
+      const [first] = await options();
+      await act(async () => {
+        fireEvent.keyDown(first!, { key: "Enter" });
+        await flushRadixFocus();
+      });
+    };
+    const copyButton = () =>
+      view.getByRole("button", { name: "Replace loadout" }) as HTMLButtonElement;
+    return { view, props, options, choose, copyButton };
+  };
+
+  it("offers the other loadouts and disables empty ones", async () => {
+    const { view, options } = openCopy();
+    expect(view.getByRole("dialog").textContent).toContain("Replace the jutsu in PVP");
+    expect(view.queryByLabelText("Loadout text")).toBeNull();
+    expect(
+      (await options()).map((option) => [
+        option.textContent,
+        option.getAttribute("aria-disabled"),
+      ]),
+    ).toEqual([
+      ["Loadout 2 (2)", null],
+      ["Spare (empty)", "true"],
+    ]);
+  });
+
+  it("previews the chosen loadout and replaces the active one after confirmation", async () => {
+    const palm = { ...preview.entries[0]!, jutsuId: "palm", name: "Steady palm" };
+    const locked = {
+      jutsuId: "locked",
+      name: "Sealed art",
+      accepted: false,
+      reason: "not-owned" as const,
+      message: "Not owned",
+    };
+    const { view, props, choose, copyButton } = openCopy({
+      onPreview: vi.fn(async () => ({
+        success: true as const,
+        preview: {
+          ...preview,
+          jutsuIds: ["strike", "palm"],
+          entries: [...preview.entries, palm, locked],
+        },
+      })),
+      loadouts: [{ ...loadouts[0]!, jutsuIds: ["old", "palm"] }, ...loadouts.slice(1)],
+      userJutsus: [
+        ownedJutsu("old", "Old", { name: "Old reskin", image: "/reskin.webp" }),
+        ownedJutsu("palm", "Steady palm"),
+        ownedJutsu("strike", "Swift strike"),
+      ] as never,
+    });
+    expect(copyButton().disabled).toBe(true);
+    await choose();
+    const input = {
+      loadoutId: "one",
+      text: exportJutsuLoadout(["strike", "locked"]),
+    };
+    await waitFor(() => expect(copyButton().disabled).toBe(false));
+    expect(props.onPreview).toHaveBeenCalledWith(input);
+    const listed = (name: string) =>
+      within(view.getByRole("region", { name }))
+        .getAllByRole("listitem")
+        .map((item) => item.textContent);
+    // Reskins show the name and art the player gave the jutsu.
+    expect(listed("Before")).toEqual(["RemovedOld reskin", "Steady palm"]);
+    expect(listed("After")).toEqual(["AddedSwift strike", "Steady palm"]);
+    expect(listed("Left out")).toEqual(["Sealed art: Not owned"]);
+    const [removed] = within(view.getByRole("region", { name: "Before" }))
+      .getAllByRole("listitem")
+      .map((item) => item.querySelector("img")?.getAttribute("src"));
+    expect(removed).toContain("reskin.webp");
+    expect(props.onReplace).not.toHaveBeenCalled();
+    fireEvent.click(copyButton());
+    await waitFor(() => expect(props.onImported).toHaveBeenCalledTimes(1));
+    expect(props.onReplace).toHaveBeenCalledWith({
+      ...input,
+      previewToken: preview.token,
+    });
+    await waitFor(() => expect(view.queryByRole("dialog")).toBeNull());
+  });
+
+  it("asks for the loadout again after a rejected replacement", async () => {
+    const { view, props, choose, copyButton } = openCopy({
+      onReplace: vi.fn(async () => ({ success: false, message: "Loadout changed." })),
+    });
+    await choose();
+    await waitFor(() => expect(copyButton().disabled).toBe(false));
+    fireEvent.click(copyButton());
+    await waitFor(() =>
+      expect(view.getByRole("alert").textContent).toBe("Loadout changed."),
+    );
+    expect(copyButton().disabled).toBe(true);
+    expect(props.onImported).not.toHaveBeenCalled();
+    await choose();
+    await waitFor(() => expect(copyButton().disabled).toBe(false));
+    expect(props.onPreview).toHaveBeenCalledTimes(2);
+    expect(view.queryByRole("alert")).toBeNull();
   });
 });
