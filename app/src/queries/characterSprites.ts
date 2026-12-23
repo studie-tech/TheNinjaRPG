@@ -96,12 +96,7 @@ export const npcEquipmentRelations = {
     ...spriteUserRelations.cosmeticSlots,
     with: {
       ...spriteUserRelations.cosmeticSlots.with,
-      item: {
-        columns: {
-          ...spriteUserRelations.cosmeticSlots.with.item.columns,
-          id: true,
-        },
-      },
+      item: spriteUserRelations.items.with.item,
     },
   },
   items: spriteUserRelations.items,

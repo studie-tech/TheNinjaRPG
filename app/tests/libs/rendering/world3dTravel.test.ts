@@ -44,7 +44,7 @@ import { BUILTIN_TERRAINS_BY_KEY } from "@/libs/sector-map/terrains";
 import { readVisualEffects, worldDetails } from "@/libs/visualEffects";
 import { installMatchMedia } from "../../setup/browserGlobals";
 import { deferred } from "../../setup/deferred";
-import { sectorMap } from "../../setup/sectorMap";
+import { sectorMap, viewerWithRescueQuest } from "../../setup/sectorMap";
 
 const cleanups: (() => void)[] = [];
 let mediaQuery: ReturnType<typeof installMatchMedia>;
@@ -971,27 +971,7 @@ it("keeps an objective's highlighted hex on its walk destination when the camera
     sprite: new Sprite(),
     dispose: vi.fn(),
   }));
-  const objective = {
-    id: "ridge",
-    task: "move_to_location",
-    sector: 724,
-    longitude: 6,
-    latitude: 4,
-    image: "https://uploadthing.b-cdn.net/f/ridge.webp",
-  };
-  f.state.viewer = {
-    ...f.state.viewer,
-    userQuests: [
-      {
-        quest: {
-          id: "rescue",
-          consecutiveObjectives: false,
-          content: { objectives: [objective] },
-        },
-      },
-    ],
-    questData: [{ id: "rescue", goals: [{ id: "ridge", done: false }] }],
-  } as TravelSnapshot["viewer"];
+  f.state.viewer = viewerWithRescueQuest(f.state, 6, 4);
   const anchors = createMapAnchors();
   const scene = await createWorldTravelScene({ ...f.options, anchors });
   anchors.follow("objective", { kind: "objective" }, vi.fn());

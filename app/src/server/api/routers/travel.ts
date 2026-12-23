@@ -26,7 +26,7 @@ import {
   anonymousSpriteAppearance,
   resolveSpriteAppearance,
 } from "@/libs/characterSprites/appearance";
-import { resolveTravelNpcEquipment } from "@/libs/characterSprites/npcEquipment";
+import { resolveNpcEquipment } from "@/libs/characterSprites/npcEquipment";
 import { getQuestMapLocations } from "@/libs/mapLocations";
 import { isQuestComplete } from "@/libs/objectives";
 import {
@@ -209,7 +209,10 @@ export const travelRouter = createTRPCRouter({
       return Object.fromEntries(
         cast.map((actor) => {
           const avatar = actor.avatar || actor.avatarLight;
-          const spriteAppearance = resolveTravelNpcEquipment({ ...actor, isAi: true });
+          const spriteAppearance = resolveNpcEquipment(
+            { ...actor, isAi: true },
+            { omitPortrait: true },
+          );
           return [
             actor.userId,
             spriteAppearance ? { avatar, spriteAppearance } : { avatar },
@@ -587,7 +590,7 @@ export const travelRouter = createTRPCRouter({
         if (!isPlacementShownToViewer(p, viewerSees)) return [];
         const template = {
           ...p.aiTemplate,
-          spriteAppearance: resolveTravelNpcEquipment(p.aiTemplate),
+          spriteAppearance: resolveNpcEquipment(p.aiTemplate, { omitPortrait: true }),
         };
         // Without the map, only a placement's stored first copy can be placed safely; a biome
         // placement's stored spot is only a sample, so it shows nothing.

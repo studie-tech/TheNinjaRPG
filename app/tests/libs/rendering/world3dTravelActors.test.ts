@@ -41,7 +41,7 @@ import type { NormalizedSectorMap } from "@/libs/sector-map/types";
 import type { SectorUser } from "@/libs/sector-map/world-types";
 import type { CharacterModelDetail } from "@/validators/characterModel";
 import { deferred } from "../../setup/deferred";
-import { sectorMap } from "../../setup/sectorMap";
+import { sectorMap, viewerWithRescueQuest } from "../../setup/sectorMap";
 
 const cleanups: (() => void)[] = [];
 afterEach(() => {
@@ -151,6 +151,15 @@ const fixture = (
     clip,
     controller,
     snapshot,
+    pickAt: (target: Mesh) => {
+      const proxies = actors.proxies();
+      for (const proxy of proxies) proxy.updateWorldMatrix(true, false);
+      const origin = target.getWorldPosition(new Vector3());
+      origin.z += 5;
+      const ray = new Raycaster(origin, new Vector3(0, 0, -1));
+      const [hit] = ray.intersectObjects(proxies);
+      return hit && actors.hit(hit.object);
+    },
     pixels: (value: number) => {
       pixelsPerMetre = value;
     },
@@ -630,42 +639,16 @@ it("picks an objective through the viewer standing on its tile", async () => {
     sprite: new Sprite(),
     dispose: vi.fn(),
   }));
-  const objective = {
-    id: "ridge",
-    task: "move_to_location",
-    sector: f.snapshot.sector,
-    longitude: 2,
-    latitude: 2,
-    image: "https://uploadthing.b-cdn.net/f/ridge.webp",
-  };
   f.actors.sync({
     ...f.snapshot,
-    viewer: {
-      ...f.snapshot.viewer,
-      userQuests: [
-        {
-          quest: {
-            id: "rescue",
-            consecutiveObjectives: false,
-            content: { objectives: [objective] },
-          },
-        },
-      ],
-      questData: [{ id: "rescue", goals: [{ id: "ridge", done: false }] }],
-    } as TravelActorsSnapshot["viewer"],
+    viewer: viewerWithRescueQuest(f.snapshot, 2, 2),
   });
   f.visible("near");
   f.update(1000);
   await settle();
   const viewer = f.actors.records.get("user:viewer")!;
   expect(viewer.model).toBeDefined();
-  const origin = viewer.proxy.getWorldPosition(new Vector3());
-  origin.z += 5;
-  const ray = new Raycaster(origin, new Vector3(0, 0, -1));
-  const proxies = f.actors.proxies();
-  for (const proxy of proxies) proxy.updateWorldMatrix(true, false);
-  const [hit] = ray.intersectObjects(proxies);
-  expect(hit && f.actors.hit(hit.object)).toMatchObject({
+  expect(f.pickAt(viewer.proxy)).toMatchObject({
     type: "questMarker",
     questId: "rescue",
   });
@@ -1490,16 +1473,7 @@ it.each([true, false])(
     const marker = actor.root.children.find((child) => child !== actor.proxy);
     expect(marker?.visible).toBe(true);
     expect(actor.root.visible).toBe(true);
-    const pick = () => {
-      const proxies = f.actors.proxies();
-      for (const proxy of proxies) proxy.updateWorldMatrix(true, false);
-      const origin = actor.proxy.getWorldPosition(new Vector3());
-      origin.z += 5;
-      const ray = new Raycaster(origin, new Vector3(0, 0, -1));
-      const [hit] = ray.intersectObjects(proxies);
-      return hit && f.actors.hit(hit.object);
-    };
-    const hit = pick();
+    const hit = f.pickAt(actor.proxy);
     expect(hit?.userId).toBe("other");
     f.update(30999);
     expect(image).toHaveBeenCalledTimes(1);
@@ -1509,7 +1483,7 @@ it.each([true, false])(
     await settle();
     expect(marker?.parent).toBeNull();
     expect((withModel ? actor.model?.root : sprite)?.parent).toBe(actor.root);
-    expect(pick()).toEqual(hit);
+    expect(f.pickAt(actor.proxy)).toEqual(hit);
     expect(actor.retry).toBeUndefined();
   },
 );
