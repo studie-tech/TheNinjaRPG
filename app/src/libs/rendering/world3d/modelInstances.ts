@@ -58,7 +58,7 @@ export const instanceWorldModel = (
   placements: readonly Matrix4[],
   cellSize = Number.POSITIVE_INFINITY,
   windBend?: number,
-  compact = false,
+  compact: boolean | "solid" = false,
   groundCover: boolean | "prominent" = false,
   distant?: BufferGeometry,
   silhouette?: BufferGeometry,
@@ -104,16 +104,16 @@ export const instanceWorldModel = (
   }
   template.updateWorldMatrix(true, true);
   const inverse = template.matrixWorld.clone().invert();
-  // Rigid panels and props retain their full source instances for collision.
-  // Filter only the camera buffer, with one shared decision across model parts.
-  const sight =
-    compact && !groundCover && !windBend ? createCameraSightLine() : undefined;
+  // Solid batches keep the same bounds, camera culling and picking as rigid
+  // props, but never cut holes through impassable walls to expose the player.
+  const rigid = compact && !groundCover && !windBend;
+  const sight = rigid && compact !== "solid" ? createCameraSightLine() : undefined;
   const volume = new Box3();
   // Alternate meshes can protrude past the source, including nested parts.
   // Keep the receiver test conservative without changing picking or projected size.
   const hasLevels = !!(distant || silhouette);
   const casterVolume = compact && hasLevels ? new Box3() : undefined;
-  if (sight || windBend || (compact && groundCover)) {
+  if (compact || windBend) {
     const local = new Matrix4(),
       box = new Box3();
     template.traverseVisible((source) => {
@@ -160,7 +160,7 @@ export const instanceWorldModel = (
   const coverBounds =
     compact && !volume.isEmpty()
       ? [...cells.values()].map((cell, index) =>
-          hasLevels || groundCover || obstacles || cell.length > 1
+          hasLevels || groundCover || rigid || cell.length > 1
             ? cell.map((matrix, i) => {
                 // Keep quantised profile edges inside the render bounds without
                 // changing the obstacle that controls camera cutaways.
@@ -353,8 +353,7 @@ export const instanceWorldModel = (
     throw error;
   }
   const releaseLighting = configureWorldCloudMaterials(container);
-  const previousView =
-    hasLevels || groundCover || obstacles ? new Matrix4() : undefined;
+  const previousView = hasLevels || groundCover || rigid ? new Matrix4() : undefined;
   const previousCasters = coverBounds ? new Frustum() : undefined;
   let restricted = false;
   const colourProjection = new Matrix4(),

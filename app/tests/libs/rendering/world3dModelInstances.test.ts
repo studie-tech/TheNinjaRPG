@@ -25,13 +25,20 @@ import { acquirePlant } from "@/libs/rendering/world3d/plantGeometry";
 import { scenerySilhouette } from "@/libs/rendering/world3d/scenerySilhouettes";
 import { createWorldShadowCamera } from "@/libs/rendering/world3d/shadowCamera";
 
-const fixture = (groundCover = false) => {
+const fixture = (groundCover = false, compact: true | "solid" = true) => {
   const root = new Group();
   const geometry = new BoxGeometry(1, 2, 1);
   const material = new MeshStandardMaterial();
   root.add(new Mesh(geometry, material));
   const placements = [0, 1, 100].map((x) => new Matrix4().makeTranslation(x, 0, 0));
-  const owner = instanceWorldModel(root, placements, 8, undefined, true, groundCover);
+  const owner = instanceWorldModel(
+    root,
+    placements,
+    8,
+    undefined,
+    compact,
+    groundCover,
+  );
   const meshes = owner.container.children.filter(
     (mesh): mesh is InstancedMesh => mesh instanceof InstancedMesh,
   );
@@ -308,7 +315,23 @@ it("limits ground cover for both passes as the viewer moves under a fixed sun", 
   }
 });
 
-it("cuts only the intervening panel from a shared cell and keeps its collision and shadow", () => {
+it("keeps a solid wall visible and pickable between the player and camera", () => {
+  const f = fixture(false, "solid");
+  try {
+    const camera = f.camera(-0.25);
+    camera.userData.travelTarget = new Vector3(-0.25, 0, -2);
+    f.owner.updateCulling(camera, f.camera(0));
+    expect(f.colour.count).toBe(2);
+    expect(f.shadow.count).toBe(2);
+    const ray = new Raycaster(camera.position, new Vector3(0, 0, -1));
+    ray.camera = camera;
+    expect(ray.intersectObject(f.owner.container, true).length).toBeGreaterThan(0);
+  } finally {
+    f.dispose();
+  }
+});
+
+it("cuts only the intervening prop from a shared cell and keeps its collision and shadow", () => {
   const f = fixture();
   try {
     const camera = f.camera(-0.25),
