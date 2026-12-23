@@ -209,8 +209,15 @@ it("resolves quest and dungeon scenery from the travel asset registry", async ()
     assetId: "shelter",
     scale: 1,
   }));
-  const rendered = vi.spyOn(scenery, "createWorldScenery");
+  const landscape = emptyScenery();
+  const entrance = new Group();
+  entrance.userData.locationId = "dungeon:entrance";
+  entrance.visible = false;
+  landscape.container.add(entrance);
+  const rendered = vi.spyOn(scenery, "createWorldScenery").mockResolvedValue(landscape);
   const scene = await createWorldTravelScene(f.options);
+  const markers = scene.sectors.get(724)!.markers.children;
+  expect(markers.map((m) => m.userData.locationId)).toEqual(["quest:lookout"]);
   const descriptions = rendered.mock.calls.flatMap(([entries]) => entries);
   for (const location of f.state.locations)
     expect(descriptions).toContainEqual(
