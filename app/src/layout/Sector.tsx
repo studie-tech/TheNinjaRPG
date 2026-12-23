@@ -2503,141 +2503,105 @@ const SectorScene = (props: SectorProps & { centerEntry: SectorWindowEntry }) =>
       performance.now() < ignoreMapClicksUntilRef.current
     )
       return;
-    if (hit.actor?.type === "avatar" && !hit.actor.npcPlacementId) {
-      characterSelection.selectActor(hit.actor.key);
+    const { actor, tile, locationId, structureId } = hit;
+    if (actor?.type === "avatar" && !actor.npcPlacementId) {
+      characterSelection.selectActor(actor.key);
       return;
     }
     characterSelection.selectActor(null);
-    const { locationId, structureId } = hit;
     const hitLocation = questLocationsRef.current.find(
       (location) => location.id === locationId,
     );
     if (structureId) {
-      const structure =
-        structuresRef.current.find((entry) => entry.id === structureId) ?? null;
+      const structure = structuresRef.current.find((entry) => entry.id === structureId);
       buildingSelection.pointAt(structure?.id ?? null, true);
       // A building tap selects its entrance; clicking a roof must not walk onto the ground behind it.
-      if (structure && !hit.actor && !locationId) return;
+      if (structure && !actor && !locationId) return;
+    } else {
+      buildingSelection.dismiss();
     }
-    if (!structureId) buildingSelection.dismiss();
-    const candidates: {
-      type: string;
-      tile?: TerrainHex;
-      sector?: number;
-      longitude?: number;
-      latitude?: number;
-      npcPlacementId?: string;
-      npcCopy?: number;
-      userId?: string;
-      battleId?: string;
-      questId?: string;
-    }[] = [];
-    if (hit.actor) candidates.push(hit.actor);
-    if (hit.tile)
-      candidates.push({ type: "tile", tile: hit.tile.hex, sector: hit.tile.sector });
-    const canSelectLocation = candidates.every((i) => {
-      // A story figure is no placement: its scene says what tapping it does, and one with
-      // nothing to do leaves the ground behind it to tap.
-      if (i.npcPlacementId && isStoryPlacementId(i.npcPlacementId)) {
-        const tap = onStoryTapRef.current(i.npcPlacementId);
-        if (tap?.attacked) setTargetUser(tap.attacked);
-        return !tap;
+
+    // Unhandled story taps and despawned NPCs leave the ground beneath them tappable.
+    if (actor?.npcPlacementId && isStoryPlacementId(actor.npcPlacementId)) {
+      const tap = onStoryTapRef.current(actor.npcPlacementId);
+      if (tap?.attacked) setTargetUser(tap.attacked);
+      if (tap) return;
+    } else if (actor?.type === "questMarker") {
+      const { longitude: x, latitude: y, questId } = actor;
+      if (!findHex(gridRef.current, { x, y })) {
+        showMutationToast({
+          id: "sector-missing-tile",
+          success: false,
+          message: "That location is outside the map",
+        });
+        return;
       }
-      const questMarker = i.type === "questMarker" ? i : null;
-      if (questMarker?.type === "questMarker") {
-        const x = questMarker.longitude as number;
-        const y = questMarker.latitude as number;
-        const target = findHex(gridRef.current, { x, y });
-        if (!target) {
-          showMutationToast({
-            id: "sector-missing-tile",
-            success: false,
-            message: "That location is outside the map",
-          });
-          return false;
-        }
-        // On the marker's own tile its quest has nothing left to walk to: the tap shows
-        // the quest update again, as arriving there did.
-        const position = animatedPositionRef.current ?? {
-          x: userRef.current?.longitude,
-          y: userRef.current?.latitude,
-        };
-        if (questMarker.questId && position.x === x && position.y === y) {
-          setLogbookModalQuestId(questMarker.questId);
-          return false;
-        }
-        pendingCrossRef.current = null;
-        pendingWorldTargetRef.current = null;
-        setTarget({ x, y });
-        return false;
+      // Tapping the current tile's marker reopens the quest update shown on arrival.
+      const position = animatedPositionRef.current ?? {
+        x: userRef.current?.longitude,
+        y: userRef.current?.latitude,
+      };
+      if (questId && position.x === x && position.y === y) {
+        setLogbookModalQuestId(questId);
+        return;
       }
-      if (i.type === "tile") {
-        const target = i.tile;
-        if (!target) return true;
-        const clickedSector = i.sector as number;
-        // Select only the entrance tile; transparent artwork over nearby tiles must allow walking.
-        if (
-          hitLocation?.sector === clickedSector &&
-          clickedSector === sectorRef.current &&
-          hitLocation.longitude === target.col &&
-          hitLocation.latitude === target.row
-        )
-          return true;
-        const offset = hit.tile?.offset;
-        if (!isTutorialActive(profile) && offset && !target.blocked)
+      selectTravelTile(sectorRef.current, x, y);
+      return;
+    } else if (actor?.type === "battleMarker" && actor.battleId) {
+      void router.push(`/battlelog/${actor.battleId}`);
+      return;
+    } else if (
+      showUsersRef.current &&
+      actor?.type === "avatar" &&
+      actor.npcPlacementId
+    ) {
+      if (handleNpcTileInteraction(actor.npcPlacementId, actor.npcCopy)) return;
+    } else if (
+      showUsersRef.current &&
+      (actor?.type === "attack" || actor?.type === "heal" || actor?.type === "info")
+    ) {
+      const target = usersRef.current.find((user) => user.userId === actor.userId);
+      if (!target) return;
+      if (actor.type === "info") {
+        setProfileCard({ user: target, anchor: client, openedAt: performance.now() });
+      } else if (
+        target.longitude !== originRef.current?.col ||
+        target.latitude !== originRef.current?.row ||
+        movePendingRef.current ||
+        (actor.type === "attack" && isAttackingRef.current)
+      ) {
+        setTarget({ x: target.longitude, y: target.latitude });
+      } else if (actor.type === "heal") {
+        setHealTargetUser(target);
+      } else {
+        document.body.style.cursor = "wait";
+        setTargetUser(target);
+        attackSectorUser(target);
+      }
+      return;
+    }
+
+    if (tile) {
+      const { sector: clickedSector, hex, offset } = tile;
+      // Only the entrance selects the location. Transparent artwork leaves nearby tiles walkable.
+      const isEntrance =
+        hitLocation?.sector === clickedSector &&
+        clickedSector === sectorRef.current &&
+        hitLocation.longitude === hex.col &&
+        hitLocation.latitude === hex.row;
+      if (!isEntrance) {
+        if (thirdPerson && offset && !hex.blocked)
           travel.scene.current?.walker.aim({
             sector: clickedSector,
-            col: target.col,
-            row: target.row,
+            col: hex.col,
+            row: hex.row,
             ...offset,
           });
-        selectTravelTile(clickedSector, target.col, target.row);
-        return false;
-      } else if (showUsersRef.current && i.type === "avatar" && i.npcPlacementId) {
-        return !handleNpcTileInteraction(i.npcPlacementId, i.npcCopy);
-      } else if (showUsersRef.current && i.type === "attack") {
-        const target = usersRef.current?.find((u) => u.userId === i.userId);
-        if (target) {
-          if (
-            target.longitude === originRef.current?.col &&
-            target.latitude === originRef.current?.row &&
-            !isAttackingRef.current &&
-            !movePendingRef.current
-          ) {
-            document.body.style.cursor = "wait";
-            setTargetUser(target);
-            attackSectorUser(target);
-          } else {
-            setTarget({ x: target.longitude, y: target.latitude });
-          }
-        }
-        return false;
-      } else if (showUsersRef.current && i.type === "heal") {
-        const target = usersRef.current?.find((u) => u.userId === i.userId);
-        if (target) {
-          if (
-            target.longitude === originRef.current?.col &&
-            target.latitude === originRef.current?.row &&
-            !movePendingRef.current
-          ) {
-            setHealTargetUser(target);
-          } else {
-            setTarget({ x: target.longitude, y: target.latitude });
-          }
-        }
-        return false;
-      } else if (showUsersRef.current && i.type === "info") {
-        const target = usersRef.current?.find((u) => u.userId === i.userId);
-        if (target)
-          setProfileCard({ user: target, anchor: client, openedAt: performance.now() });
-        return false;
-      } else if (i.type === "battleMarker" && i.battleId) {
-        void router.push(`/battlelog/${i.battleId}`);
-        return false;
+        selectTravelTile(clickedSector, hex.col, hex.row);
+        return;
       }
-      return true;
-    });
-    if (canSelectLocation && typeof locationId === "string") {
+    }
+    if (typeof locationId === "string") {
       hoveredLocationIdRef.current = locationId;
       setHoveredLocationId(locationId);
     }
