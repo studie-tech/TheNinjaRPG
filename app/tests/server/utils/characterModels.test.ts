@@ -115,26 +115,28 @@ const zonedModel = (
   );
 };
 
-/** Serve fresh copies of each fixture's compressed GLBs and record reads by URL. */
+/** Serve fresh copies of each fixture's model and texture resources and record reads by URL. */
 const modelResources = () => {
   const payloads = new Map<string, Uint8Array>();
-  const resource = (id: string, raw: Uint8Array) => {
-    const bytes = gzipSync(raw),
-      ref = {
-        url: `https://uploadthing.b-cdn.net/f/${id}`,
-        sha256: createHash("sha256").update(bytes).digest("hex"),
-        bytes: bytes.length,
-        decodedBytes: raw.length,
-      };
-    payloads.set(ref.url, bytes);
-    return ref;
+  const media = (id: string, bytes: Uint8Array) => {
+    const url = `https://uploadthing.b-cdn.net/f/${id}`;
+    payloads.set(url, bytes);
+    return {
+      url,
+      sha256: createHash("sha256").update(bytes).digest("hex"),
+      bytes: bytes.length,
+    };
   };
+  const resource = (id: string, raw: Uint8Array) => ({
+    ...media(id, gzipSync(raw)),
+    decodedBytes: raw.length,
+  });
   const read = vi.spyOn(globalThis, "fetch").mockImplementation(async (url) => {
     const bytes = payloads.get(String(url));
     if (!bytes) throw new Error("Unexpected model resource");
     return new Response(new Uint8Array(bytes));
   });
-  return { resource, read };
+  return { resource, media, read };
 };
 
 /** Validate one geometry shared by both body variants. */
@@ -599,6 +601,30 @@ it("requires a complete texture-free custom motion set on a skinned body", () =>
     },
   ];
   expect(characterModelProfileValidator.safeParse(f.model).success).toBe(false);
+});
+
+it("accepts only static extended WebP textures that the renderer can load", async () => {
+  const { default: sharp } = await import("sharp");
+  const source = sharp({
+    create: { width: 16, height: 16, channels: 3, background: "red" },
+  });
+  const { resource, media } = modelResources(),
+    model = nativeCharacterModel(),
+    geometry = resource("textured-outfit", zonedModel([1, 1, 1]));
+  const validate = (bytes: Buffer) => {
+    const texture = { ...media("outfit-image", bytes), width: 16, height: 16 };
+    for (const body of Object.values(model.variants))
+      body.main[0]!.media = { ...geometry, textures: [texture] };
+    return validateCharacterModelResources(model, null);
+  };
+  await expect(
+    validate(await source.clone().withMetadata().webp().toBuffer()),
+  ).resolves.toBeDefined();
+  for (const lossless of [true, false]) {
+    const bytes = await source.clone().webp({ lossless }).toBuffer();
+    expect(bytes.toString("ascii", 12, 16)).toBe(lossless ? "VP8L" : "VP8 ");
+    await expect(validate(bytes)).rejects.toThrow("VP8X");
+  }
 });
 
 it("imports garment dye regions without treating their fabric as natural body coverage", async () => {
