@@ -66,8 +66,9 @@ export const JutsuLoadoutSharing = (props: SharingControls) => {
       loadouts={loadouts.data ?? []}
       userJutsus={userJutsus.data}
       activeId={user?.jutsuLoadout ?? null}
-      isLoading={loadouts.isPending || (props.mode === "copy" && loadouts.isFetching)}
-      loadError={loadouts.error?.message ?? userJutsus.error?.message}
+      artError={props.mode === "export" ? undefined : userJutsus.error?.message}
+      isLoading={loadouts.isPending}
+      loadError={loadouts.error?.message}
       onPreview={(input) => preview.mutateAsync(input)}
       onReplace={(input) => replace.mutateAsync(input)}
       onImported={async () => {
@@ -103,7 +104,7 @@ export const JutsuLoadoutSharingDialog = (props: SharingProps) => {
   const selected = props.loadouts.find((entry) => entry.id === selectedId);
   const exportText = selected ? exportJutsuLoadout(selected.jutsuIds) : "";
   const isCopy = mode === "copy";
-  const isArtLoading = !props.userJutsus && !props.loadError;
+  const isArtLoading = !props.userJutsus && !props.artError;
   const getLabel = (entry: SharingProps["loadouts"][number]) =>
     entry.name || `Loadout ${props.loadouts.indexOf(entry) + 1}`;
 
@@ -199,14 +200,15 @@ export const JutsuLoadoutSharingDialog = (props: SharingProps) => {
           </DialogDescription>
         </DialogHeader>
         <div className={modalScrollableBodyClassName}>
-          {props.isLoading && !preview && <p role="status">Loading loadouts…</p>}
+          {props.isLoading && <p role="status">Loading loadouts…</p>}
           {props.loadError && <p role="alert">{props.loadError}</p>}
+          {props.artError && <p role="alert">{props.artError}</p>}
           {isCopy ? (
             <>
               <Label htmlFor="copy-loadout">Copy from</Label>
               <Select
                 value={sourceId}
-                disabled={props.isLoading || !props.loadouts.length}
+                disabled={!props.loadouts.length}
                 onValueChange={(id) => {
                   if (importFlight.current()) return;
                   setSourceId(id);
@@ -357,7 +359,11 @@ const LoadoutComparison = ({
   const names = new Map(change.entries.map((entry) => [entry.jutsuId, entry.name]));
   const owned = new Map(userJutsus?.map((entry) => [entry.jutsuId, entry.jutsu]));
   // A forgotten jutsu stays in saved loadouts without a name or art to show.
-  const missingName = isArtLoading ? "Loading…" : "Unavailable jutsu";
+  const missingName = userJutsus
+    ? "Unavailable jutsu"
+    : isArtLoading
+      ? "Loading…"
+      : "Name not loaded";
   const rejected = change.entries.filter((entry) => !entry.accepted);
   const sides = [
     { title: "Before", ids: change.before, others: change.jutsuIds, mark: "Removed" },
@@ -463,6 +469,8 @@ type SharingProps = SharingControls & {
   userJutsus?: UserJutsuWithRelations[];
   activeId: string | null;
   loadError?: string;
+  /** Why the owned jutsu could not be read; replacing stays possible without their art. */
+  artError?: string;
   isLoading?: boolean;
   onPreview: (
     input: ImportInput,

@@ -444,6 +444,26 @@ describe("copying another loadout", () => {
     expect(settled.copyButton().disabled).toBe(false);
   });
 
+  it("allows the replacement without calling jutsu unavailable when their art fails", async () => {
+    const { view, choose, copyButton } = openCopy({
+      userJutsus: undefined,
+      artError: "Connection lost",
+    });
+    expect(view.getByRole("alert").textContent).toBe("Connection lost");
+    await choose();
+    await waitFor(() => expect(copyButton().disabled).toBe(false));
+    expect(view.getByText("Name not loaded")).toBeDefined();
+    expect(view.queryByText("Unavailable jutsu")).toBeNull();
+  });
+
+  it("opens with focus on the loadout to copy from", async () => {
+    const { view } = openCopy();
+    await act(async () => flushRadixFocus());
+    expect(document.activeElement).toBe(
+      view.getByRole("combobox", { name: "Copy from" }),
+    );
+  });
+
   it.each([
     [["old"], ["strike"], "1 added, 1 removed."],
     [["a", "b"], ["b", "a"], "Same jutsu in a new order."],
