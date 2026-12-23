@@ -8,7 +8,6 @@ import {
   isActivityStreakPopupBlocking,
   isEventPassCompletion,
   isStreakContinuous,
-  nextStreakRefreshAt,
   normalizeRecurringStreakProgress,
   resolveActivityStreakDateLatches,
   resolveActivityStreakPopupOpen,
@@ -241,19 +240,74 @@ describe("recurring progress after configuration changes", () => {
   });
 });
 
-describe("streak refresh schedule", () => {
-  it("refreshes streaks at elapsed pass days and the exact continuity deadline", () => {
-    const now = new Date("2026-10-01T12:00:00Z");
-    const lastClaimDate = new Date("2026-09-30T00:00:00Z");
-    expect(isStreakContinuous(lastClaimDate, new Date(now.getTime() - 1))).toBe(true);
-    expect(isStreakContinuous(lastClaimDate, now)).toBe(false);
+describe("streak continuity", () => {
+  const at = (iso: string) => new Date(iso);
+
+  it("lasts until a whole UTC day passes without a claim", () => {
+    const lastClaimDate = at("2026-09-30T23:59:00Z");
+    expect(isStreakContinuous(lastClaimDate, at("2026-10-01T23:59:59.999Z"))).toBe(
+      true,
+    );
+    expect(isStreakContinuous(lastClaimDate, at("2026-10-02T00:00:00Z"))).toBe(false);
+    expect(isStreakContinuous(null, at("2026-10-01T00:00:00Z"))).toBe(false);
+  });
+
+  // Issue #3001: claim early on one UTC day, next claim late on the following one.
+  it("continues a daily player whose claims are more than 36 hours apart", () => {
+    const recurring = { streakType: "RECURRING", totalDays: 14 };
+    const claimedAt = at("2026-12-22T01:00:00Z");
+    const progress = { currentDay: 1, startedAt: claimedAt, lastClaimDate: claimedAt };
+
+    const sameDay = getStreakClaimState(
+      progress,
+      recurring,
+      at("2026-12-22T18:00:00Z"),
+    );
+    expect(sameDay).toMatchObject({
+      alreadyClaimedToday: true,
+      continuous: true,
+      isBehind: false,
+      theoreticalMaxDay: 1,
+    });
+
+    const nextDay = getStreakClaimState(
+      progress,
+      recurring,
+      at("2026-12-23T15:00:00Z"),
+    );
+    expect(nextDay).toMatchObject({
+      alreadyClaimedToday: false,
+      continuous: true,
+      theoreticalMaxDay: 2,
+    });
     expect(
-      nextStreakRefreshAt(
-        [{ lastClaimDate: now, startedAt: new Date("2026-09-30T14:00:00Z") }],
-        now,
-      ),
-    ).toEqual(new Date("2026-10-01T14:00:00Z"));
-    expect(nextStreakRefreshAt([], now)).toEqual(new Date("2026-10-02T00:00:00Z"));
+      resolveStreakClaim(progress.currentDay, nextDay, {
+        reset: false,
+        payCatchUp: false,
+        reputationPoints: 0,
+      }),
+    ).toEqual({ newCurrentDay: 2, streakReset: false, paidCatchUp: false });
+  });
+
+  it("breaks after a missed UTC day and counts the days behind by calendar", () => {
+    const recurring = { streakType: "RECURRING", totalDays: 14 };
+    const claimedAt = at("2026-12-22T23:00:00Z");
+    const progress = { currentDay: 1, startedAt: claimedAt, lastClaimDate: claimedAt };
+    // No claim on 23 Dec; just after midnight on the 24th the streak is broken.
+    const state = getStreakClaimState(progress, recurring, at("2026-12-24T00:00:01Z"));
+    expect(state).toMatchObject({
+      alreadyClaimedToday: false,
+      continuous: false,
+      isBehind: true,
+      theoreticalMaxDay: 3,
+    });
+    expect(
+      resolveStreakClaim(progress.currentDay, state, {
+        reset: false,
+        payCatchUp: false,
+        reputationPoints: 0,
+      }),
+    ).toEqual({ newCurrentDay: 1, streakReset: true, paidCatchUp: false });
   });
 });
 
