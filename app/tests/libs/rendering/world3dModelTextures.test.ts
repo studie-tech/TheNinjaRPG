@@ -15,6 +15,7 @@ import {
   acquireModelTexture,
   isSharedModelTexture,
 } from "@/libs/rendering/world3d/modelTextures";
+import { swapProperty } from "../../setup/browserGlobals";
 import { glb } from "../../setup/nativeCharacterModel";
 
 const png = Uint8Array.from(
@@ -260,6 +261,33 @@ describe("3D shared model textures", () => {
       two.release();
     }
   });
+
+  it.each([true, false])(
+    "preserves texture orientation with bitmap support set to %s",
+    async (supported) => {
+      const { image } = fixture(`bitmap-${supported}`);
+      const bitmap = { width: 1, height: 1, close: () => {} };
+      const restore = swapProperty(globalThis, "createImageBitmap", async () => {
+        if (!supported) throw new Error("Unsupported format");
+        return bitmap;
+      });
+      globalThis.fetch = Object.assign(async () => new Response(png), originalFetch);
+      TextureLoader.prototype.loadAsync = async () => decodedTexture();
+      const model = acquireModelTexture(image, true);
+      const overlay = acquireModelTexture(image);
+      try {
+        const [surface, sprite] = await Promise.all([model.resource, overlay.resource]);
+        expect(surface.flipY).toBeFalse();
+        expect(surface.image === bitmap).toBe(supported);
+        expect(sprite.flipY).toBeTrue();
+        expect(sprite.image).not.toBe(bitmap);
+      } finally {
+        model.release();
+        overlay.release();
+        restore();
+      }
+    },
+  );
 
   it("disposes only each model's sampler clones while another model retains the shared image", async () => {
     const input = fixture("shared-lifetime");

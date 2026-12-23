@@ -77,8 +77,8 @@ export const acquireFittedMark = (body: CharacterBody, mark: FittedMark) => {
 
 export type FittedPatch = Awaited<ReturnType<typeof acquireFittedMark>["resource"]>;
 
-const strips = new WeakMap<HTMLImageElement, ImageData>();
-const readStrip = (image: HTMLImageElement) => {
+const strips = new WeakMap<HTMLImageElement | ImageBitmap, ImageData>();
+const readStrip = (image: HTMLImageElement | ImageBitmap) => {
   const existing = strips.get(image);
   if (existing) return existing;
   const canvas = document.createElement("canvas");

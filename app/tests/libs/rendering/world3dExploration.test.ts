@@ -716,3 +716,49 @@ it("carries airborne motion on the crossing and defers the second impulse until 
     jump: { second: true },
   });
 });
+
+it("shares sprint jumps with the next step and reports when the walker settles", () => {
+  const leap = createTravelJump();
+  const onFooting = vi.fn();
+  const walker = createSectorWalker(
+    { onStep: vi.fn(), onFooting },
+    vi.fn(),
+    undefined,
+    undefined,
+    undefined,
+    leap,
+  );
+  walker.key("w");
+  walker.key("shift");
+  leap.request();
+  for (let i = 0; i < 10 && walker.point()?.row !== 5; i++) {
+    leap.advance(1 / 60, 0);
+    walker.update(snapshot, (i * 1000) / 60, 1 / 60, 0);
+  }
+  expect(walker.isMoving()).toBeTrue();
+  expect(onFooting).not.toHaveBeenCalled();
+  expect(walker.arrival(1, 4, 5)?.jump?.speed).toBeGreaterThan(0);
+  walker.stop();
+  walker.update({ ...snapshot, row: 5 }, 200, 0, 0);
+  expect(walker.isMoving()).toBeFalse();
+});
+
+it("keeps repeated stationary double jumps within the footing budget", () => {
+  const leap = createTravelJump();
+  const onFooting = vi.fn();
+  const walker = createSectorWalker(
+    { onFooting },
+    vi.fn(),
+    undefined,
+    undefined,
+    undefined,
+    leap,
+  );
+  for (let step = 0; step < 1200; step++) {
+    if (step % 4 === 0) leap.request();
+    leap.advance(0.05, 0);
+    walker.update(snapshot, step * 50, 0.05, 0);
+  }
+  expect(onFooting.mock.calls.length).toBeLessThanOrEqual(60);
+  expect(onFooting.mock.calls.some(([packet]) => packet.jump?.second)).toBeTrue();
+});

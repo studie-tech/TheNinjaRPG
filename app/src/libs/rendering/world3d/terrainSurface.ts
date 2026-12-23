@@ -53,7 +53,7 @@ export const createWorldTerrainSurface = (options: {
     reflection: options.reflection,
     load: () => {
       if (disposed || lease || pending || performance.now() < retryAt) return;
-      const held = acquireModelTexture(reference);
+      const held = acquireModelTexture(reference, true);
       lease = held;
       pending = held.resource
         .then((source) => {

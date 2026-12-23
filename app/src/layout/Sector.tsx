@@ -451,12 +451,24 @@ const SectorScene = (props: SectorProps & { centerEntry: SectorWindowEntry }) =>
   });
   const { prepareSectorUpdate, updateSector, isSectorFetching, addArrivals } =
     useSectorCacheUpdate(props.sector);
-  // The scene already owns the player's position. Give an uncertain presence
-  // snapshot one trailing read instead of restarting it on every sprint step.
-  const refreshWalkingSector = useDebouncedCallback((sector: number | undefined) => {
-    if (sector !== undefined && userRef.current?.sector === sector)
+  // Slow frames can outlast the debounce between sprint steps. Reconcile
+  // uncertain presence at rest, leaving sector entry and polling independent.
+  const refreshWalkingSector = useDebouncedCallback(
+    (sector: number | undefined): void => {
+      if (
+        sector === undefined ||
+        !mountedRef.current ||
+        userRef.current?.sector !== sector
+      )
+        return;
+      if (movePendingRef.current || travel.scene.current?.walker.isMoving()) {
+        refreshWalkingSector(sector);
+        return;
+      }
       void utils.travel.getSectorData.invalidate({ sector });
-  }, 500);
+    },
+    500,
+  );
   const { prepareInventoryUpdate, updateInventory, invalidateInventory } =
     useInventoryCacheUpdate();
   const appearanceSignature = useMemo(

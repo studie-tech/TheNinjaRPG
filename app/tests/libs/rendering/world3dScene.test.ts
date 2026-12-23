@@ -46,7 +46,7 @@ const fixture = (
   restores.push(swapProperty(window, "devicePixelRatio", 2));
   const densityListeners = new Set<() => void>();
   let resize = () => {},
-    intersect = (_visible: boolean) => {};
+    intersect = (..._visible: boolean[]) => {};
   const globals = {
     matchMedia: (query: string) => ({
       matches: false,
@@ -66,7 +66,8 @@ const fixture = (
     },
     IntersectionObserver: class {
       constructor(callback: (entries: { isIntersecting: boolean }[]) => void) {
-        intersect = (visible) => callback([{ isIntersecting: visible }]);
+        intersect = (...states) =>
+          callback(states.map((isIntersecting) => ({ isIntersecting })));
       }
       observe() {}
       disconnect() {}
@@ -421,14 +422,14 @@ it("suspends hidden and paused playback while retaining explicit editor captures
   const f = fixture(),
     changed = vi.fn();
   f.game.setOnChange(changed);
-  f.intersect(false);
+  f.intersect(true, false);
   expect(f.game.isActive()).toBe(false);
   f.gpu.render.mockClear();
   f.game.renderNow({ now: 100, startedAt: performance.now(), rate: 60 });
   expect(f.gpu.render).not.toHaveBeenCalled();
   f.game.renderNow();
   expect(f.gpu.render).toHaveBeenCalledTimes(1);
-  f.intersect(true);
+  f.intersect(false, true);
   expect(f.game.isActive()).toBe(true);
   expect(changed).toHaveBeenCalled();
   f.game.setPaused(true);

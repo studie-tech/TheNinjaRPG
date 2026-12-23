@@ -661,11 +661,22 @@ export const createWorldTravelScene = async (options: TravelSceneOptions) => {
     route.visible = points.length > 1;
     return true;
   };
-  const cameraObstacles = () =>
-    [...sectors.values()].flatMap(({ model }) => [
-      model.terrain.container,
-      model.walls.container,
-    ]);
+  // The chase camera casts three short rays on every stride. Ignore whole
+  // sectors beyond the arm before descending into their terrain and walls.
+  const obstacles: Group[] = [];
+  const cameraObstacles = (target: Vector3, reach: number) => {
+    obstacles.length = 0;
+    for (const { model, bounds } of sectors.values()) {
+      if (
+        bounds.distanceToPoint(
+          probeTarget.copy(target).sub(model.container.position),
+        ) <= reach
+      )
+        obstacles.push(model.terrain.container, model.walls.container);
+    }
+    return obstacles;
+  };
+  const probeTarget = new Vector3();
   const cameraLimit = (target: Vector3, eye: Vector3) => {
     let fraction = 1;
     for (const entry of sectors.values()) {
@@ -1024,32 +1035,43 @@ export const createWorldTravelScene = async (options: TravelSceneOptions) => {
       model.walls.updateCulling(camera, shadow, casters);
     }
   }, visibility.restore);
-  const updateWindow = async (initial = false) => {
-    const token = ++generation,
-      snapshot = options.getSnapshot();
+  const planWindow = () => {
+    const snapshot = options.getSnapshot();
+    const center = snapshot.window.find((e) => e.dx === 0 && e.dy === 0);
+    if (!center) return;
+    const wallPlans = planVillageWallWindow(snapshot.window);
+    const sources = snapshot.window.map((entry) => {
+      const locations = snapshot.locations.filter(
+        (location) => location.sector === entry.sector,
+      );
+      const sourceKey = travelSectorKey(
+        entry,
+        snapshot.libraryVersion,
+        options.lightLayout,
+        locations,
+        wallPlans.get(entry.sector)?.foundationKeys,
+      );
+      return {
+        dx: entry.dx,
+        dy: entry.dy,
+        source: { ...entry, locations, sourceKey },
+      };
+    });
+    return { snapshot, center, wallPlans, sources };
+  };
+  const loadWindow = async (
+    {
+      snapshot,
+      center,
+      wallPlans,
+      sources,
+    }: NonNullable<ReturnType<typeof planWindow>>,
+    initial: boolean,
+  ) => {
+    const token = ++generation;
     for (const controller of pending) controller.abort();
     pending.clear();
     try {
-      const center = snapshot.window.find((e) => e.dx === 0 && e.dy === 0);
-      if (!center) return;
-      const wallPlans = planVillageWallWindow(snapshot.window);
-      const sources = snapshot.window.map((entry) => {
-        const locations = snapshot.locations.filter(
-          (location) => location.sector === entry.sector,
-        );
-        const sourceKey = travelSectorKey(
-          entry,
-          snapshot.libraryVersion,
-          options.lightLayout,
-          locations,
-          wallPlans.get(entry.sector)?.foundationKeys,
-        );
-        return {
-          dx: entry.dx,
-          dy: entry.dy,
-          source: { ...entry, locations, sourceKey },
-        };
-      });
       const windowTiles = await generator.window({
         logicalWidth: 1024,
         lightLayout: options.lightLayout,
@@ -1242,6 +1264,26 @@ export const createWorldTravelScene = async (options: TravelSceneOptions) => {
       }
     } catch (error) {
       if (!disposed && token === generation) throw error;
+    }
+  };
+  // Presence and quest responses may arrive while neighbours are being built.
+  // An unchanged window can await the same work without cancelling loaded art.
+  let landscape: { key: string; ready: Promise<void> } | undefined;
+  const updateWindow = async (initial = false) => {
+    const plan = planWindow();
+    if (!plan) return;
+    if (initial) return loadWindow(plan, true);
+    const key = JSON.stringify(
+      plan.sources.map(({ dx, dy, source }) => [dx, dy, source.sourceKey]),
+    );
+    if (landscape?.key === key) return landscape.ready;
+    const ready = loadWindow(plan, false);
+    landscape = { key, ready };
+    try {
+      await ready;
+    } catch (error) {
+      if (landscape?.ready === ready) landscape = undefined;
+      throw error;
     }
   };
   let windowRequest: Promise<void> | null = null;

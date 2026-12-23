@@ -1001,8 +1001,12 @@ it("opens the current sector before neighbours finish and coalesces their update
   expect(scene.updateWindow()).toBe(first);
   await entered.promise;
   expect(loading.mock.calls.filter(([o]) => o.data.sector === 725)).toHaveLength(1);
+  // An unchanged presence refresh after the debounce must join the running build.
+  const refreshed = scene.updateWindow();
+  await new Promise((resolve) => setTimeout(resolve, 70));
   hold.resolve();
-  await first;
+  await Promise.all([first, refreshed]);
+  expect(loading.mock.calls.filter(([o]) => o.data.sector === 725)).toHaveLength(1);
   expect(scene.sectors.get(725)?.model.container.position.x).toBeGreaterThan(
     scene.sectors.get(724)!.model.container.position.x,
   );

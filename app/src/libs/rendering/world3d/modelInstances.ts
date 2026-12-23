@@ -80,7 +80,6 @@ export const instanceWorldModel = (
     cells: InstancedMesh[];
     shadow: boolean;
     projection: Matrix4;
-    frustum: Frustum;
     selected: boolean[];
     primary?: boolean[];
     cover?: (Cover[] | undefined)[];
@@ -283,7 +282,6 @@ export const instanceWorldModel = (
               cells: parts,
               shadow,
               projection: new Matrix4().makeScale(0, 0, 0),
-              frustum: new Frustum(),
               selected: reduced ? parts.map(() => false) : primary,
               primary: reduced ? primary : undefined,
               level: hasLevels && (!shadow || silhouette) ? level : undefined,
@@ -324,6 +322,8 @@ export const instanceWorldModel = (
   const previousView = hasLevels || groundCover || rigid ? new Matrix4() : undefined;
   const previousCasters = coverBounds ? new Frustum() : undefined;
   let restricted = false;
+  const colourFrustum = new Frustum(),
+    shadowFrustum = new Frustum();
   const colourProjection = new Matrix4(),
     shadowProjection = new Matrix4();
   let disposed = false;
@@ -433,6 +433,9 @@ export const instanceWorldModel = (
       }
       const coverPixels =
         coverDiameter > 0 && !perspective ? coverDiameter * density : Infinity;
+      // All detail levels in a batch use the same local planes for each pass.
+      let colourReady = false,
+        shadowReady = false;
       for (const pool of pools) {
         if (pool.shadow && mirror) continue;
         const patch = !pool.shadow && !mirror ? undergrowth?.patch : undefined;
@@ -496,7 +499,12 @@ export const instanceWorldModel = (
         pool.distances = history;
         pool.density = density;
         pool.projection.copy(projection);
-        pool.frustum.setFromProjectionMatrix(projection);
+        const frustum = pool.shadow ? shadowFrustum : colourFrustum;
+        if (!(pool.shadow ? shadowReady : colourReady)) {
+          frustum.setFromProjectionMatrix(projection);
+          if (pool.shadow) shadowReady = true;
+          else colourReady = true;
+        }
         const rank = !pool.shadow && !pool.primary ? picks : undefined;
         if (rank) {
           for (const slot of rank) {
@@ -509,7 +517,7 @@ export const instanceWorldModel = (
         const cluster = pool.mesh.boundingBox;
         if (
           cluster &&
-          (!pool.frustum.intersectsBox(cluster) ||
+          (!frustum.intersectsBox(cluster) ||
             (!picks &&
               Number.isFinite(horizon) &&
               worldCover
@@ -530,11 +538,11 @@ export const instanceWorldModel = (
           for (let i = 0; i < pool.cover.length; i++) {
             const cell = pool.cover[i],
               box = pool.cells[i]?.boundingBox;
-            if (!cell || (box && !pool.frustum.intersectsBox(box))) continue;
+            if (!cell || (box && !frustum.intersectsBox(box))) continue;
             for (const { bounds, span } of cell) {
               if (
                 span < 1 ||
-                !pool.frustum.intersectsBox(bounds) ||
+                !frustum.intersectsBox(bounds) ||
                 bounds.distanceToPoint(localEye) <= coverRange * 0.72
               )
                 continue;
@@ -567,8 +575,8 @@ export const instanceWorldModel = (
           const inside =
             pool.primary?.[index] ??
             (!!cell.boundingSphere &&
-              pool.frustum.intersectsSphere(cell.boundingSphere) &&
-              (!cell.boundingBox || pool.frustum.intersectsBox(cell.boundingBox)));
+              frustum.intersectsSphere(cell.boundingSphere) &&
+              (!cell.boundingBox || frustum.intersectsBox(cell.boundingBox)));
           // A box corner can sit inside the range even when the tighter cell
           // sphere does not. Only the reserved outline may cross either limit.
           const beyond =
@@ -631,7 +639,7 @@ export const instanceWorldModel = (
                 retain > 0 && item.bounds.distanceToPoint(localEye) <= retain;
               const hidden =
                 (pool.level !== undefined && level !== pool.level) ||
-                (!near && !pool.frustum.intersectsBox(item.bounds)) ||
+                (!near && !frustum.intersectsBox(item.bounds)) ||
                 (!keep &&
                   Number.isFinite(horizon) &&
                   (beyond ||

@@ -357,8 +357,10 @@ export const createWorldScene = (options: {
   };
   density.addEventListener("change", resizeDensity);
   const observer = new ResizeObserver(resize);
-  const visibility = new IntersectionObserver(([entry]) => {
-    visible = entry?.isIntersecting ?? true;
+  // A busy frame can batch a canvas leaving and re-entering the viewport.
+  // Only the last observation describes whether playback should run.
+  const visibility = new IntersectionObserver((entries) => {
+    visible = entries.at(-1)?.isIntersecting ?? true;
     if (isScene) setGameSceneVisible(canvas, visible);
     quality.update();
   });
