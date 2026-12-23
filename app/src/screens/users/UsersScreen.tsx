@@ -44,18 +44,28 @@ export function UsersScreen() {
     "Recruiters",
     ...(userData?.role !== "USER" ? (["Dailies"] as const) : []),
   ];
-  const [activeTab, setActiveTab] = useState<TabName>("Online");
+  const [selectedTab, setSelectedTab] = useState<TabName>("Online");
+  // The staff tab closes when its viewer starts to play as a regular player.
+  const activeTab = tabNames.includes(selectedTab) ? selectedTab : "Online";
   const [lastElement, setLastElement] = useState<HTMLDivElement | null>(null);
 
   // Two-level filtering
   const state = useFiltering();
+  const filter = getFilter(state);
 
   const {
     data: users,
     fetchNextPage,
     hasNextPage,
   } = api.profile.getPublicUsers.useInfiniteQuery(
-    { ...getFilter(state), limit: 30, orderBy: activeTab, isAi: false },
+    {
+      ...filter,
+      // An address typed before the field was hidden must not keep narrowing the list.
+      ip: userData && canSeeIps(userData.role) ? filter.ip : undefined,
+      limit: 30,
+      orderBy: activeTab,
+      isAi: false,
+    },
     {
       enabled: isClerkLoaded,
       getNextPageParam: (lastPage) => lastPage.nextCursor,
@@ -163,7 +173,7 @@ export function UsersScreen() {
       padding={false}
       topRightContent={
         <div className="flex flex-row items-center gap-1">
-          <Select onValueChange={(value) => setActiveTab(value as TabName)}>
+          <Select onValueChange={(value) => setSelectedTab(value as TabName)}>
             <SelectTrigger>
               <SelectValue placeholder={activeTab} />
             </SelectTrigger>

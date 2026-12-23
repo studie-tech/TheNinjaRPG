@@ -428,8 +428,10 @@ export const useConversation = (props: ConversationLogicProps) => {
 
   // User search for sender selection (AI posting)
   const staffRole = useStaffRole();
-  const { methods: userSearchMethods, user: senderUser } = useUserPicker();
+  const { methods: userSearchMethods, user: pickedSender } = useUserPicker();
   const canPostAsAI = canPostAsAi(staffRole ?? "USER");
+  // A sender picked before the permission went away must not be used.
+  const senderUser = canPostAsAI ? pickedSender : undefined;
 
   // Current quote ID
   const quoteIds = useWatch({

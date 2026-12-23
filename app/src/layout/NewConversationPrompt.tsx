@@ -127,8 +127,10 @@ const NewConversationForm: React.FC<NewConversationPromptProps> = (props) => {
   });
 
   // User search for sender selection (AI posting)
-  const { methods: senderSearchMethods, user: senderUser } = useUserPicker();
+  const { methods: senderSearchMethods, user: pickedSender } = useUserPicker();
   const canPostAsAI = userData && canPostAsAi(userData.role);
+  // A sender picked before the permission went away must not be used.
+  const senderUser = canPostAsAI ? pickedSender : undefined;
   const composeRestriction = userData ? getMessagingRestriction(userData) : null;
   const restrictedLabel = composeRestriction
     ? `${composeRestriction}. You cannot start a conversation.`

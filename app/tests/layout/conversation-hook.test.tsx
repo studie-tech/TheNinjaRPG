@@ -554,6 +554,7 @@ it("keeps non-matching new messages out of search results and shows matching one
 });
 
 it("gives an AI sender's missing details defaults rather than the poster's", async () => {
+  mockUserContextValue({ data: { ...user, role: "OWNER" }, pusher } as never);
   const hook = mount();
   await loaded(hook);
   act(() =>
@@ -593,6 +594,28 @@ it("gives an AI sender's missing details defaults rather than the poster's", asy
     }),
   );
   expect(createInputs[0]).toEqual(expect.objectContaining({ senderId: "ai" }));
+  await act(async () => finishCreate({ success: false, message: "Nope" }));
+});
+
+it("posts as the player once an AI sender's picker is gone", async () => {
+  let viewer = { ...user, role: "OWNER", playsAsPlayer: false };
+  mockUserContextValue(() => ({ data: viewer, pusher }) as never);
+  const hook = mount();
+  await loaded(hook);
+  act(() =>
+    hook.result.current.userSearchMethods.setValue("users", [
+      { userId: "ai", username: "Kakashi", rank: "JONIN", level: 80 } as never,
+    ]),
+  );
+  viewer = { ...viewer, playsAsPlayer: true };
+  // Any state change renders the hook again, as the updated profile does in the game.
+  act(() => hook.result.current.toggleQuoteId("a"));
+  await act(async () => {
+    hook.result.current.setValue("comment", "Hello");
+    await hook.result.current.handleSubmitComment();
+  });
+  await waitFor(() => expect(createInputs).toHaveLength(1));
+  expect(createInputs[0]).not.toHaveProperty("senderId", "ai");
   await act(async () => finishCreate({ success: false, message: "Nope" }));
 });
 

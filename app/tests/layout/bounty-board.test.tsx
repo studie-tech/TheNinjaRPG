@@ -80,6 +80,7 @@ const dialogStubs = {
   DialogHeader: ({ children }: { children: ReactNode }) => <div>{children}</div>,
   DialogTitle: ({ children }: { children: ReactNode }) => <h2>{children}</h2>,
 };
+let rows = [bounty("b1", "Alpha"), bounty("b2", "Beta")];
 const updateUser = vi.fn(async () => undefined);
 const updateBoard = vi.fn(async () => undefined);
 const boardSnapshot = { board: { key: ["board"], revision: 1 }, filter: {} };
@@ -87,13 +88,14 @@ let addMoney: ReturnType<typeof vi.fn>;
 let succeedAddMoney: (amountRyo: number) => Promise<void>;
 
 beforeEach(() => {
+  rows = [bounty("b1", "Alpha"), bounty("b2", "Beta")];
   addMoney = vi.fn();
   const idle = { useMutation: () => ({ mutate: vi.fn(), isPending: false }) };
   Object.assign(vi.spyOn(client, "api" as never), {
     bounty: {
       board: {
         useInfiniteQuery: () => ({
-          data: { pages: [{ data: [bounty("b1", "Alpha"), bounty("b2", "Beta")] }] },
+          data: { pages: [{ data: rows }] },
           isLoading: false,
           hasNextPage: false,
           fetchNextPage: vi.fn(),
@@ -185,4 +187,30 @@ it("closes the dialog on dismissal and after a successful top-up", async () => {
   const confirmed = { success: true, message: "Added", userDelta: { money: -300 } };
   expect(updateUser).toHaveBeenCalledWith(confirmed, { revision: 7 });
   expect(updateBoard).toHaveBeenCalledWith(confirmed, boardSnapshot);
+});
+
+it("hides who placed a cached bounty once staff play as a regular player", () => {
+  const person = { username: "Placer", level: 5, rank: "JONIN", isOutlaw: false };
+  rows = [{ ...bounty("b1", "Alpha"), creatorUser: person, huntingUsers: [] } as never];
+  const board = (playsAsPlayer: boolean) =>
+    render(
+      <BountyBoard
+        userData={
+          {
+            userId: "me",
+            role: "MODERATOR",
+            playsAsPlayer,
+            money: 0,
+            level: 50,
+          } as never
+        }
+      />,
+    );
+  const staff = board(false);
+  expect(staff.queryAllByText("Placer").length).toBeGreaterThan(0);
+  expect(staff.queryAllByText("Hunting").length).toBeGreaterThan(0);
+  staff.unmount();
+  const view = board(true);
+  expect(view.queryByText("Placer")).toBeNull();
+  expect(view.queryByText("Hunting")).toBeNull();
 });

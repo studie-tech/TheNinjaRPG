@@ -282,6 +282,7 @@ export const ForumComposer = ({
     defaultValues: { content: "", title: "", kind: defaultKind, tags: "", image: "" },
   });
   const { methods: senderForm, users: senders } = useUserPicker();
+  const canPickSender = !!title && !!user && canPostAsAi(user.role);
   const values = useWatch({ control: form.control });
   const [error, setError] = useState("");
   const [uploading, setUploading] = useState(false);
@@ -337,7 +338,7 @@ export const ForumComposer = ({
         ...value,
         tags,
         image: value.image || null,
-        senderId: senders?.[0]?.userId ?? null,
+        senderId: canPickSender ? (senders?.[0]?.userId ?? null) : null,
       });
       if (success) draft.complete(snapshot);
     } catch (e) {
@@ -419,7 +420,7 @@ export const ForumComposer = ({
           </div>
         </>
       )}
-      {title && user && canPostAsAi(user.role) && (
+      {canPickSender && (
         <details className="rounded-md border p-3">
           <summary className="cursor-pointer text-sm">Post as an AI character</summary>
           <UserSearchSelect
