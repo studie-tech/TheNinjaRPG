@@ -27,6 +27,7 @@ import type { TravelSnapshot, TravelWindowEntry } from "@/libs/rendering/scenes/
 import * as billboards from "@/libs/rendering/world3d/billboard";
 import * as fitted from "@/libs/rendering/world3d/fittedAppearance";
 import { instanceWorldModel } from "@/libs/rendering/world3d/modelInstances";
+import * as roads from "@/libs/rendering/world3d/roads";
 import * as scenes from "@/libs/rendering/world3d/scene";
 import * as scenery from "@/libs/rendering/world3d/scenery";
 import * as sectors from "@/libs/rendering/world3d/sector";
@@ -76,6 +77,19 @@ const entry = (sector = 724, dx = 0, dy = 0): TravelWindowEntry => ({
     metadata: { importedAt: "", source: "tiled" },
   },
 });
+const emptyScenery = () => {
+  const container = new Group();
+  return {
+    container,
+    missingAssets: 0,
+    lanterns: [],
+    trunks: createTreeTrunks(container.position),
+    updateCulling: vi.fn(),
+    dispose: () => {
+      container.removeFromParent();
+    },
+  };
+};
 const fixture = () => {
   const state: TravelSnapshot = {
     sector: 724,
@@ -148,19 +162,9 @@ const fixture = () => {
     game as unknown as ReturnType<typeof scenes.createWorldScene>,
   );
   // Interaction fixtures retain real terrain without waiting on remote model downloads.
-  vi.spyOn(scenery, "createWorldScenery").mockImplementation(async () => {
-    const container = new Group();
-    return {
-      container,
-      missingAssets: 0,
-      lanterns: [],
-      trunks: createTreeTrunks(container.position),
-      updateCulling: vi.fn(),
-      dispose: () => {
-        container.removeFromParent();
-      },
-    };
-  });
+  vi.spyOn(scenery, "createWorldScenery").mockImplementation(async () =>
+    emptyScenery(),
+  );
   let frame = 0;
   const frames = new Map<number, FrameRequestCallback>();
   vi.spyOn(globalThis, "requestAnimationFrame").mockImplementation((callback) => {
@@ -873,6 +877,27 @@ it("releases a superseded neighbour even when its model completes after the late
   expect(obsolete?.dispose).toHaveBeenCalledTimes(1);
   expect(f.options.onError).not.toHaveBeenCalled();
   scene.dispose();
+});
+
+it("releases completed roads and late scenery once when a sector load is cancelled", async () => {
+  const controller = new AbortController();
+  const paths = { container: new Group(), heightAt: () => 0, dispose: vi.fn() };
+  const ready = Promise.resolve(paths);
+  vi.spyOn(roads, "createWorldRoads").mockReturnValue(ready);
+  const plants = emptyScenery();
+  vi.spyOn(plants, "dispose");
+  const hold = deferred<typeof plants>();
+  vi.spyOn(scenery, "createWorldScenery").mockReturnValue(hold.promise);
+  const pending = sectors.createWorldSector({
+    signal: controller.signal,
+    data: { ...entry(), decorationAssets: new Map(), terrainRegistry: new Map() },
+  });
+  await ready;
+  controller.abort();
+  hold.resolve(plants);
+  await expect(pending).rejects.toMatchObject({ name: "AbortError" });
+  expect(plants.dispose).toHaveBeenCalledTimes(1);
+  expect(paths.dispose).toHaveBeenCalledTimes(1);
 });
 
 it("cancels initialization without presenting a late sector or leaving a graphics context alive", async () => {

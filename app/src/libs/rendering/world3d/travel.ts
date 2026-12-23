@@ -877,8 +877,7 @@ export const createWorldTravelScene = async (options: TravelSceneOptions) => {
       for (const source of sources.sort((a, b) => distance(a) - distance(b))) {
         if (disposed || token !== generation) return;
         const data = source.source,
-          resultKey = keys.get(data.sector),
-          revision = `${source.sourceKey}:${resultKey?.inside}:${resultKey?.edge}`;
+          revision = `${source.sourceKey}:${keys.get(data.sector)}`;
         const position = new Vector3(
           anchor.x + source.dx * center.map.width * WORLD_HEX_RADIUS * 1.5,
           0,
