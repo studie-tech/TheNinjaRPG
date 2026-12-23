@@ -392,7 +392,7 @@ export const StatusLink: React.FC<{
     case "AWAKE":
     case "ASLEEP":
       return (
-        <span className="inline-flex items-stretch gap-1 align-middle">
+        <span className="inline-flex items-stretch gap-2 align-middle">
           <SleepToggle status={status} />
           <HomeShortcut />
         </span>
@@ -414,7 +414,7 @@ const HomeShortcut: React.FC = () => {
       href="/home"
       title="Home"
       aria-label="Home"
-      className="inline-flex items-center rounded-md border border-border bg-muted px-1.5 text-foreground hover:brightness-110 focus-visible:outline-2"
+      className="inline-flex items-center rounded-md border border-border bg-muted px-2 text-foreground hover:brightness-110 focus-visible:outline-2"
     >
       <House className="size-4" aria-hidden />
     </Link>
