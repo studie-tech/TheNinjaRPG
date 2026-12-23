@@ -58,7 +58,7 @@ export const createWorldVillageWalls = async (
             placements.map((placement) => worldWallMatrix(placement, definition.span)),
             12,
             undefined,
-            "solid",
+            true,
           );
           instances.push(batch);
           container.add(batch.container);

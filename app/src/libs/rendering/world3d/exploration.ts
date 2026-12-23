@@ -362,7 +362,7 @@ export const createChaseCamera = (
   canvas: HTMLCanvasElement,
   yaw: number,
   wake: () => void,
-  buildingLimit?: (target: Vector3, eye: Vector3) => number,
+  cameraLimit?: (target: Vector3, eye: Vector3) => number,
 ) => {
   const streetFov = 49;
   const streetRadius = 6;
@@ -587,13 +587,13 @@ export const createChaseCamera = (
         Math.PI / 2 - pitch - lift * (1 - overlook),
         orbit.getAzimuthalAngle(),
       );
-      // Slide up a facade as horizontal room runs out. Keep the requested
+      // Rise beside a facade or trunk as horizontal room runs out. Keep the requested
       // heading, and ease back to the player's zoom once the corner clears.
       // Keep rising beside tall roofs until the map camera can clear them.
       const rooftop = MathUtils.smoothstep(reach, 15, 27);
       const limit =
-        buildingLimit && rooftop < 1
-          ? buildingLimit(orbit.target, probe.copy(orbit.target).add(direction))
+        cameraLimit && rooftop < 1
+          ? cameraLimit(orbit.target, probe.copy(orbit.target).add(direction))
           : 1;
       const availableRoom = MathUtils.lerp(limit, 1, rooftop);
       room =

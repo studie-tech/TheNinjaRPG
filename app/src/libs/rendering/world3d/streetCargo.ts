@@ -1,5 +1,4 @@
 import { Box3, type Camera, Frustum, type Group, Matrix4, Vector3 } from "three";
-import { createCameraSightLine } from "@/libs/rendering/world3d/cameraSightLine";
 import type { FoundationShade } from "@/libs/rendering/world3d/foundationShade";
 import {
   createStreetBatch,
@@ -25,8 +24,7 @@ export const cargoHalfWidth = {
 };
 export const cargoHalfDepth = 0.38;
 
-/** Camera masks are independent of the buildings. A delivery can be on
- * the near side of an otherwise hidden wall, or in a different distance band. */
+/** Cull street deliveries independently of the buildings beside them. */
 export const createStreetCargo = (
   container: Group,
   items: StreetCargo[],
@@ -36,9 +34,7 @@ export const createStreetCargo = (
   const eye = new Vector3(),
     inverse = new Matrix4(),
     clip = new Matrix4(),
-    view = new Frustum(),
-    sight = createCameraSightLine();
-  let line: ReturnType<typeof sight.set> | undefined;
+    view = new Frustum();
   let reach = Infinity;
   for (const { x, y, z, yaw, kind, cloth } of items) {
     const transform = new Matrix4().makeRotationY(yaw).setPosition(x, y, z);
@@ -60,18 +56,12 @@ export const createStreetCargo = (
       depth + 0.37,
     );
     if (kind === "lantern") shade?.addLantern(x, z);
-    let cut = false;
     const fabric = canvas[cloth];
     batch.add(
       transform,
-      (visible) => {
-        cut = !!line && line.crosses(bounds, cut, 0.19);
-        return (
-          !cut &&
-          eye.distanceToSquared(centre) < (reach + (visible ? 1 : 0)) ** 2 &&
-          view.intersectsBox(bounds)
-        );
-      },
+      (visible) =>
+        eye.distanceToSquared(centre) < (reach + (visible ? 1 : 0)) ** 2 &&
+        view.intersectsBox(bounds),
       (wall) => {
         const face = wall(0, 1, 0, fabric);
         if (kind === "lantern") snowLantern(face);
@@ -99,11 +89,6 @@ export const createStreetCargo = (
           .multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse)
           .multiply(container.matrixWorld),
       );
-      const target = camera.userData.travelTarget;
-      line =
-        target instanceof Vector3
-          ? sight.set(camera.position, target, container.matrixWorld)
-          : undefined;
       reach = range;
       batch.update();
     },

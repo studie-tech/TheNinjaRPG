@@ -488,7 +488,7 @@ export const createWorldStructures = async (
         for (const { instance, cameraBounds } of foundations)
           fraction = Math.min(
             fraction,
-            sight.set(target, eye, instance.matrixWorld).limit(cameraBounds),
+            sight(target, eye, instance.matrixWorld, cameraBounds),
           );
         return fraction;
       },

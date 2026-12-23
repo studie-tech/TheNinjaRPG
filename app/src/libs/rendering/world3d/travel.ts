@@ -662,11 +662,15 @@ export const createWorldTravelScene = async (options: TravelSceneOptions) => {
       model.terrain.container,
       model.walls.container,
     ]);
-  const buildingLimit = (target: Vector3, eye: Vector3) => {
+  const cameraLimit = (target: Vector3, eye: Vector3) => {
     let fraction = 1;
     for (const entry of sectors.values()) {
       if (overlaps(entry, target, eye))
-        fraction = Math.min(fraction, entry.model.structures.cameraLimit(target, eye));
+        fraction = Math.min(
+          fraction,
+          entry.model.structures.cameraLimit(target, eye),
+          entry.model.scenery.trunks.cameraLimit(target, eye),
+        );
     }
     return fraction;
   };
@@ -698,7 +702,7 @@ export const createWorldTravelScene = async (options: TravelSceneOptions) => {
           game.canvas,
           game.controls.getAzimuthalAngle(),
           wake,
-          buildingLimit,
+          cameraLimit,
         );
         game.setPerspective(chase.camera);
         game.canvas.setAttribute(
@@ -1172,8 +1176,7 @@ export const createWorldTravelScene = async (options: TravelSceneOptions) => {
             markers.add(marker);
           }
         for (const location of data.locations) {
-          // A loaded entrance owns picking even when the camera cuts it away.
-          // Only missing artwork needs a separate marker.
+          // A loaded entrance owns picking. Only missing artwork needs a marker.
           if (
             model.scenery.container.children.some(
               (child) => child.userData.locationId === location.id,

@@ -25,20 +25,13 @@ import { acquirePlant } from "@/libs/rendering/world3d/plantGeometry";
 import { scenerySilhouette } from "@/libs/rendering/world3d/scenerySilhouettes";
 import { createWorldShadowCamera } from "@/libs/rendering/world3d/shadowCamera";
 
-const fixture = (groundCover = false, compact: true | "solid" = true) => {
+const fixture = (groundCover = false) => {
   const root = new Group();
   const geometry = new BoxGeometry(1, 2, 1);
   const material = new MeshStandardMaterial();
   root.add(new Mesh(geometry, material));
   const placements = [0, 1, 100].map((x) => new Matrix4().makeTranslation(x, 0, 0));
-  const owner = instanceWorldModel(
-    root,
-    placements,
-    8,
-    undefined,
-    compact,
-    groundCover,
-  );
+  const owner = instanceWorldModel(root, placements, 8, undefined, true, groundCover);
   const meshes = owner.container.children.filter(
     (mesh): mesh is InstancedMesh => mesh instanceof InstancedMesh,
   );
@@ -315,46 +308,7 @@ it("limits ground cover for both passes as the viewer moves under a fixed sun", 
   }
 });
 
-it("keeps a solid wall visible and pickable between the player and camera", () => {
-  const f = fixture(false, "solid");
-  try {
-    const camera = f.camera(-0.25);
-    camera.userData.travelTarget = new Vector3(-0.25, 0, -2);
-    f.owner.updateCulling(camera, f.camera(0));
-    expect(f.colour.count).toBe(2);
-    expect(f.shadow.count).toBe(2);
-    const ray = new Raycaster(camera.position, new Vector3(0, 0, -1));
-    ray.camera = camera;
-    expect(ray.intersectObject(f.owner.container, true).length).toBeGreaterThan(0);
-  } finally {
-    f.dispose();
-  }
-});
-
-it("cuts only the intervening prop from a shared cell and keeps its collision and shadow", () => {
-  const f = fixture();
-  try {
-    const camera = f.camera(-0.25),
-      shadow = f.camera(0);
-    camera.userData.travelTarget = new Vector3(-0.25, 0, -2);
-    f.owner.updateCulling(camera, shadow);
-    expect(f.colour.count).toBe(1);
-    expect(f.colour.instanceMatrix.array[12]).toBe(1);
-    expect(f.shadow.count).toBe(2);
-    const ray = new Raycaster(camera.position, new Vector3(0, 0, -1));
-    expect(ray.intersectObject(f.owner.container, true).length).toBeGreaterThan(0);
-    ray.camera = camera;
-    expect(ray.intersectObject(f.owner.container, true)).toHaveLength(0);
-    delete camera.userData.travelTarget;
-    f.owner.updateCulling(camera, shadow);
-    expect(f.colour.count).toBe(2);
-    expect(ray.intersectObject(f.owner.container, true).length).toBeGreaterThan(0);
-  } finally {
-    f.dispose();
-  }
-});
-
-it("keeps the viewer's exit margin and picking mask while reflecting the full panel", () => {
+it("keeps walls and props visible, pickable and casting shadows across camera and reflection passes", () => {
   const f = fixture();
   try {
     const view = f.camera(-0.25),
@@ -362,20 +316,14 @@ it("keeps the viewer's exit margin and picking mask while reflecting the full pa
       sun = f.camera(0);
     view.userData.travelTarget = new Vector3(-0.25, 0, -2);
     mirror.userData.worldReflection = true;
-    f.owner.updateCulling(view, sun);
-    expect(f.colour.count).toBe(1);
-    f.owner.updateCulling(mirror, sun);
-    expect(f.colour.count).toBe(2);
     const ray = new Raycaster(view.position, new Vector3(0, 0, -1));
     ray.camera = view;
-    expect(ray.intersectObject(f.owner.container, true)).toHaveLength(0);
-    for (const x of [-1.1, -1.25]) {
-      view.position.x = view.userData.travelTarget.x = x;
-      view.updateMatrixWorld(true);
-      f.owner.updateCulling(view, sun);
-      expect(f.colour.count).toBe(x === -1.1 ? 1 : 2);
+    for (const camera of [view, mirror, view]) {
+      f.owner.updateCulling(camera, sun);
+      expect(f.colour.count).toBe(2);
+      expect(f.shadow.count).toBe(2);
+      expect(ray.intersectObject(f.owner.container, true).length).toBeGreaterThan(0);
     }
-    expect(f.shadow.count).toBe(2);
   } finally {
     f.dispose();
   }
@@ -688,7 +636,7 @@ it("trims only trees whose wind-swept crowns cannot shade the view", () => {
   }
 });
 
-it("keeps camera clearance and the sun's offscreen caster for a tiny cactus in a mixed cell", async () => {
+it("retains a foreground cactus and the sun's offscreen caster in a mixed cell", async () => {
   const id = "cactus.saguaro-dry";
   const plant = acquirePlant(id, 2.38, false);
   if (!plant) throw new Error("Missing cactus");
@@ -723,7 +671,7 @@ it("keeps camera clearance and the sun's offscreen caster for a tiny cactus in a
     );
     const counts = () => meshes.filter((m) => m.visible).map((m) => m.count);
     owner.updateCulling(camera, light, 20, 360);
-    expect(counts()).toEqual([0, 1, 1, 2]);
+    expect(counts()).toEqual([1, 1, 1, 2]);
     expect(meshes.find((m) => !m.visible)?.count).toBe(3);
     delete camera.userData.travelTarget;
     owner.updateCulling(camera, light, 20, 360);

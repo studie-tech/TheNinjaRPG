@@ -194,6 +194,10 @@ it("uses the scene's single grain sampler and live material settings across mult
     expect(shader.uniforms.worldTerrainDetail?.value).toBe(1);
     const leaves = compile(f.colour).fragmentShader;
     expect(leaves.includes("#define WORLD_LEAF_EDGES")).toBe(cutout);
+    if (cutout) {
+      expect(leaves).toContain("!bark && worldViewTarget.w > 0.");
+      expect(compile(depth).fragmentShader).not.toContain("worldViewTarget");
+    }
     // Transmitted sunlight shares the shadowed direct sample. It must still
     // pass through the cloud mask and never reach opaque or depth programs.
     const transmission = leaves.indexOf("directDiffuse += directLight.color");
@@ -946,7 +950,7 @@ it.each(["tree.snow.pine-test", "woodland.cedar-test"])(
   },
 );
 
-it("grounds both pine detail levels at the same height and keeps winter cutaways within the tree budget", async () => {
+it("grounds both pine detail levels at the same height and keeps winter foliage within the tree budget", async () => {
   const tree = acquirePlant("tree.snow.pine-test", 6.42, true);
   const shrub = acquirePlant("woodland.flower-bush-test", 1.95, true);
   if (!tree?.distant || !shrub) throw new Error("Missing winter foliage");
