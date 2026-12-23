@@ -220,6 +220,52 @@ it("resolves quest and dungeon scenery from the travel asset registry", async ()
   scene.dispose();
 });
 
+it("removes a departed player when a snapshot wakes a still map just after pointer input", async () => {
+  vi.useFakeTimers();
+  try {
+    mediaQuery.media.matches = true;
+    const f = fixture();
+    Object.assign(f.game.visualEffects, {
+      dayNight: false,
+      sunlight: false,
+      weather: false,
+      spriteAnimations: false,
+    });
+    f.state.users = [
+      { userId: "other", longitude: 5, latitude: 4, status: "AWAKE" },
+    ] as TravelSnapshot["users"];
+    vi.spyOn(billboards, "loadWorldBillboard").mockImplementation(async () => ({
+      sprite: new Sprite(),
+      dispose: vi.fn(),
+    }));
+    const scene = await createWorldTravelScene(f.options);
+    f.game.camera.lookAt(f.game.controls.target);
+    f.advance(1000);
+    vi.advanceTimersByTime(250);
+    f.advance(1200);
+    f.game.canvas.dispatchEvent(new MouseEvent("pointermove"));
+    f.advance(1300);
+    expect(scene.actorBounds("user:other")).not.toBeNull();
+    expect(f.game.renderNow).toHaveBeenLastCalledWith(
+      expect.objectContaining({ rate: 0 }),
+    );
+
+    f.state.users = [];
+    f.state.actorRevision++;
+    vi.advanceTimersByTime(50);
+    f.advance(1350);
+    expect(scene.actorBounds("user:other")).toBeNull();
+    expect(f.options.onError).not.toHaveBeenCalled();
+    f.game.renderNow.mockClear();
+    vi.advanceTimersByTime(3000);
+    f.advance(4350);
+    expect(f.game.renderNow).not.toHaveBeenCalled();
+    scene.dispose();
+  } finally {
+    vi.useRealTimers();
+  }
+});
+
 it("keeps weather running independently when character animations are disabled", async () => {
   const f = fixture();
   f.game.visualEffects.spriteAnimations = false;

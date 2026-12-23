@@ -255,10 +255,14 @@ const SectorScene = (props: SectorProps & { centerEntry: SectorWindowEntry }) =>
     anchor: { x: number; y: number };
     openedAt: number;
   } | null>(null);
+  const characterSelection = useTravelCharacterSelection(sector);
   const [sorrounding, setSorrounding] = useState<SectorUser[]>([]);
   const publishSurroundingsRef = useRef(false);
   publishSurroundingsRef.current =
-    props.showSorrounding || autoAttackMode || !!healTargetUser;
+    props.showSorrounding ||
+    autoAttackMode ||
+    !!healTargetUser ||
+    !!characterSelection.key;
   const [allyAttack, setAllyAttack] = useLocalStorage<boolean>("friendlyAttack", false);
   const [storedBrackets, setStoredBrackets] = useLocalStorage<number[] | null>(
     "scoutingBrackets",
@@ -283,7 +287,6 @@ const SectorScene = (props: SectorProps & { centerEntry: SectorWindowEntry }) =>
   const openSectorZoomedIn =
     isTutorialCaptureStep(currentStep) || isTutorialArrivalStep(currentStep);
   const [buildingSelection] = useState(createBuildingSelection);
-  const characterSelection = useTravelCharacterSelection(sector);
   const [openingServiceId, setOpeningServiceId] = useState<string | null>(null);
   const [isWalkingToBuilding, setWalkingToBuilding] = useState(false);
   const buildingEntryRef = useRef<{

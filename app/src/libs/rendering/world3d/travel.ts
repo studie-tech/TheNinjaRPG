@@ -135,7 +135,6 @@ export const createWorldTravelScene = async (options: TravelSceneOptions) => {
     rate = Number(game.detail.frameRate),
     dirty = true;
   let viewerId: string | undefined;
-  let syncedCol: number | undefined, syncedRow: number | undefined;
   let manualCamera = false,
     actorSignature: unknown[] = [],
     hovered: TravelPick | undefined;
@@ -531,16 +530,7 @@ export const createWorldTravelScene = async (options: TravelSceneOptions) => {
       view.setFromProjectionMatrix(
         viewMatrix.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse),
       );
-      if (
-        entry &&
-        (now - lastSync >= 100 ||
-          snapshot.col !== syncedCol ||
-          snapshot.row !== syncedRow ||
-          switchedView)
-      ) {
-        lastSync = now;
-        syncedCol = snapshot.col;
-        syncedRow = snapshot.row;
+      if (entry) {
         const next = [
           snapshot.actorRevision,
           snapshot.sector,
@@ -553,7 +543,11 @@ export const createWorldTravelScene = async (options: TravelSceneOptions) => {
           snapshot.col,
           snapshot.row,
         ];
-        if (next.some((value, index) => value !== actorSignature[index])) {
+        // A still map can sleep after one frame, so consume actor changes on that frame.
+        const actorsChanged = next.some(
+          (value, index) => value !== actorSignature[index],
+        );
+        if (actorsChanged) {
           actorSignature = next;
           if (remote.size) {
             const visible = new Set(snapshot.users.map((user) => user.userId));
@@ -565,9 +559,12 @@ export const createWorldTravelScene = async (options: TravelSceneOptions) => {
             showAmbient: effects.wildlife,
           });
         }
-        if (chase && driving && pointer) pointerLeave();
-        else updateHover();
-        setRoute(snapshot);
+        if (actorsChanged || switchedView || now - lastSync >= 100) {
+          lastSync = now;
+          if (chase && driving && pointer) pointerLeave();
+          else updateHover();
+          setRoute(snapshot);
+        }
       }
       const activeActors = actors.update(
         now,
