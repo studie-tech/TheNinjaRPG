@@ -648,11 +648,7 @@ const PublicUserComponent: React.FC<PublicUserComponentProps> = (props) => {
   };
 
   const accountStatus = profile
-    ? profile.isBanned
-      ? "BANNED"
-      : profile.isSilenced
-        ? "SILENCED"
-        : "GOOD STANDING"
+    ? publicAccountStatus(profile, canSeeSecrets || userData?.userId === profile.userId)
     : "Loading...";
 
   const visibleReputationPoints =
@@ -1727,6 +1723,15 @@ const PublicUserComponent: React.FC<PublicUserComponentProps> = (props) => {
 };
 
 export default PublicUserComponent;
+
+/** A profile's standing. Other players are never told about a ban. */
+export const publicAccountStatus = (
+  profile: { isBanned: boolean; isSilenced: boolean },
+  canSeeBan = false,
+) => {
+  if (profile.isBanned && canSeeBan) return "BANNED";
+  return profile.isSilenced ? "SILENCED" : "GOOD STANDING";
+};
 
 /** Start a staff award draft for this profile with zero currency and an empty reason. */
 const awardDefaults = (userId: string) => ({

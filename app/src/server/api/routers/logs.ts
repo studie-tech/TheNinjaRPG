@@ -54,6 +54,7 @@ export const logsRouter = createTRPCRouter({
         target,
         skip,
         !!user && canChangeContent(getContentRole(user)),
+        canSeeAuthors,
       );
       // Searches already match the public text before pagination; response masking
       // removes author columns and images without changing the page's membership.

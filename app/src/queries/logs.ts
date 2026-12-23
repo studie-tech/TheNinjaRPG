@@ -19,12 +19,7 @@ import {
 } from "@/drizzle/schema";
 import type { DrizzleClient } from "@/server/db";
 import { ACTION_LOG_ACTOR_CHARACTERS, REDACTED_ACTOR } from "@/utils/actionLog";
-import {
-  canChangeContent,
-  canSeeSecretData,
-  getContentRole,
-  isStaffRole,
-} from "@/utils/permissions";
+import { canChangeContent, getContentRole, isStaffRole } from "@/utils/permissions";
 
 /** Build the `userData` lookup for `getContentChanges`, using predicates on `username`. */
 export const findUserDataForGetContentChanges = (
@@ -55,6 +50,7 @@ export const listActionLogForGetContentChanges = (
   target: undefined | null | UserData,
   skip: number,
   includeUnpublishedGuides: boolean,
+  canSeeAuthors: boolean,
 ) => {
   const definition =
     input.logtype === "jutsu"
@@ -81,15 +77,13 @@ export const listActionLogForGetContentChanges = (
         ...(input.search
           ? [
               like(
-                user && canSeeSecretData(user.role)
-                  ? log.changes
-                  : publicLogChanges(client, log),
+                canSeeAuthors ? log.changes : publicLogChanges(client, log),
                 `%${input.search}%`,
               ),
             ]
           : []),
         // Username filtering if allowed
-        ...(input.username && user && target && canSeeSecretData(user.role)
+        ...(input.username && target && canSeeAuthors
           ? [eq(log.userId, target.userId)]
           : []),
         ...(input.logtype === "guide" && !includeUnpublishedGuides

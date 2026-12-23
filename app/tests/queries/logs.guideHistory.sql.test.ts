@@ -15,6 +15,7 @@ const listGuideHistory = async (includeUnpublishedGuides: boolean) => {
     null,
     0,
     includeUnpublishedGuides,
+    false,
   );
   return rows.map((row) => row.relatedId).sort();
 };

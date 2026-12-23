@@ -238,7 +238,7 @@ export default function BountyBoard({ userData }: BountyBoardProps) {
       header: "Hunters",
       type: "jsx",
     },
-    ...(allBounties.some((b) => b.creatorUser)
+    ...(isStaff && allBounties.some((b) => b.creatorUser)
       ? [
           {
             key: "creatorInfo",
@@ -247,7 +247,7 @@ export default function BountyBoard({ userData }: BountyBoardProps) {
           },
         ]
       : []),
-    ...(allBounties.some((b) => b.huntingUsers)
+    ...(isStaff && allBounties.some((b) => b.huntingUsers)
       ? [
           {
             key: "huntingInfo",
