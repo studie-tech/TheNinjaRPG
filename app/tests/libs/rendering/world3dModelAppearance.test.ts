@@ -1,5 +1,5 @@
 import { describe, expect, it } from "bun:test";
-import { BufferAttribute, BufferGeometry } from "three";
+import { BufferAttribute, BufferGeometry, Float32BufferAttribute } from "three";
 import motionReferences from "@/drizzle/data/characterModels/animations.json";
 import offhandReferences from "@/drizzle/data/characterModels/offhandAnimations.json";
 import {
@@ -34,6 +34,12 @@ import {
   nativeCharacterEquipment,
   nativeCharacterModel,
 } from "../../setup/nativeCharacterModel";
+
+const positionGeometry = (values: number[]) => {
+  const position = new Float32BufferAttribute(values, 3);
+  const geometry = new BufferGeometry().setAttribute("position", position);
+  return { geometry, position };
+};
 
 const profile = (
   id: string,
@@ -467,12 +473,9 @@ describe("3D appearance selection", () => {
     expect(fit("plate", "hood")[2]?.tuckMask).toBe(true);
     expect(fit("robe", "hood")[2]?.tuckMask).toBe(false);
     expect(fit("plate", "hood", false)[2]?.tuckMask).toBe(false);
-    const geometry = new BufferGeometry();
-    const vertices = new BufferAttribute(
-      new Float32Array([0, 1.58, 0.11, -0.08, 1.5, 0.075, 0.08, 1.57, -0.01]),
-      3,
-    );
-    geometry.setAttribute("position", vertices);
+    const { geometry, position: vertices } = positionGeometry([
+      0, 1.58, 0.11, -0.08, 1.5, 0.075, 0.08, 1.57, -0.01,
+    ]);
     fitMaskUnderHood(geometry);
     expect(vertices.getY(0)).toBeCloseTo(1.58, 5);
     expect(vertices.getX(1)).toBeCloseTo(-0.072, 5);
@@ -499,12 +502,9 @@ describe("3D appearance selection", () => {
     );
     expect(plan[0]?.hoodFold).toBe("helmet");
     expect(plan[1]?.hoodFold).toBeUndefined();
-    const geometry = new BufferGeometry();
-    const vertices = new BufferAttribute(
-      new Float32Array([0, 1.46, -0.1, 0, 1.37, -0.1, 0, 1.25, -0.1]),
-      3,
-    );
-    geometry.setAttribute("position", vertices);
+    const { geometry, position: vertices } = positionGeometry([
+      0, 1.46, -0.1, 0, 1.37, -0.1, 0, 1.25, -0.1,
+    ]);
     foldCharacterHood(geometry, "helmet");
     expect(vertices.getY(0)).toBeCloseTo(1.436, 5);
     expect(vertices.getY(1)).toBeCloseTo(1.358, 5);
@@ -512,12 +512,9 @@ describe("3D appearance selection", () => {
     expect(geometry.boundingBox?.max.y).toBeCloseTo(1.436, 5);
   });
   it("lowers both sides of the cloak rim beneath a scarf without pulling the cape", () => {
-    const geometry = new BufferGeometry();
-    const vertices = new BufferAttribute(
-      new Float32Array([0, 1.46, -0.16, 0, 1.37, 0.1, 0.15, 1.25, -0.16]),
-      3,
-    );
-    geometry.setAttribute("position", vertices);
+    const { geometry, position: vertices } = positionGeometry([
+      0, 1.46, -0.16, 0, 1.37, 0.1, 0.15, 1.25, -0.16,
+    ]);
     foldCharacterHood(geometry, "scarf");
     expect(vertices.getY(0)).toBeCloseTo(1.41, 5);
     expect(vertices.getY(1)).toBeCloseTo(1.345, 5);
@@ -527,12 +524,9 @@ describe("3D appearance selection", () => {
   it.each(["shoulders", "tail"] as const)(
     "folds only the upper hood behind the clasp for %s",
     (fit) => {
-      const geometry = new BufferGeometry();
-      const vertices = new BufferAttribute(
-        new Float32Array([0, 1.56, -0.16, 0, 1.56, 0.12, 0, 1.25, -0.16]),
-        3,
-      );
-      geometry.setAttribute("position", vertices);
+      const { geometry, position: vertices } = positionGeometry([
+        0, 1.56, -0.16, 0, 1.56, 0.12, 0, 1.25, -0.16,
+      ]);
       foldCharacterHood(geometry, fit);
       expect(vertices.getY(0)).toBeCloseTo(fit === "tail" ? 1.455 : 1.5, 5);
       expect(vertices.getZ(0)).toBeCloseTo(fit === "tail" ? -0.172 : -0.19, 5);
@@ -582,12 +576,9 @@ describe("3D appearance selection", () => {
       expect(
         choose("beard-long", false).every((p) => !p.collarDrop && !p.beardContour),
       ).toBe(true);
-      const geometry = new BufferGeometry();
-      const vertices = new BufferAttribute(
-        new Float32Array([0, 1.42, 0.1, -0.05, 1.55, 0.03, 0.05, 1.55, 0.03]),
-        3,
-      );
-      geometry.setAttribute("position", vertices);
+      const { geometry, position: vertices } = positionGeometry([
+        0, 1.42, 0.1, -0.05, 1.55, 0.03, 0.05, 1.55, 0.03,
+      ]);
       fitBeardContour(geometry, "raised");
       expect(vertices.getY(0)).toBeGreaterThan(1.42);
       expect(vertices.getZ(0)).toBeGreaterThan(0.1);
@@ -617,12 +608,9 @@ describe("3D appearance selection", () => {
     expect(choose("helmet-horned")).toEqual([undefined, undefined]);
     expect(choose("hood-horned", false)).toEqual([undefined, undefined]);
     for (const part of ["glasses", "hood-horned"] as const) {
-      const geometry = new BufferGeometry();
-      const position = new BufferAttribute(
-        new Float32Array([-0.08, 1.61, 0.09, 0.08, 1.61, 0.09, 0.1, 1.6, 0]),
-        3,
-      );
-      geometry.setAttribute("position", position);
+      const { geometry, position } = positionGeometry([
+        -0.08, 1.61, 0.09, 0.08, 1.61, 0.09, 0.1, 1.6, 0,
+      ]);
       fitHoodFrames(geometry, part);
       expect(position.getX(2)).toBeCloseTo(0.1, 6);
       expect(position.getX(0)).toBeCloseTo(-position.getX(1), 6);
@@ -634,12 +622,9 @@ describe("3D appearance selection", () => {
   });
 
   it("keeps the shoulders and torso fixed when lowering the neckline", () => {
-    const geometry = new BufferGeometry();
-    const vertices = new BufferAttribute(
-      new Float32Array([0, 1.49, 0.07, 0.18, 1.49, 0, 0, 1.25, 0]),
-      3,
-    );
-    geometry.setAttribute("position", vertices);
+    const { geometry, position: vertices } = positionGeometry([
+      0, 1.49, 0.07, 0.18, 1.49, 0, 0, 1.25, 0,
+    ]);
     lowerCharacterCollar(geometry, 0.008);
     expect(vertices.getY(0)).toBeCloseTo(1.482, 5);
     expect(vertices.getY(1)).toBeCloseTo(1.49, 5);
@@ -806,12 +791,9 @@ describe("3D appearance selection", () => {
     expect(choose(false)[0]?.hairDrop).toBeUndefined();
     expect(pieces[0]?.collarTuck).toBe(true);
     expect(choose(false)[0]?.shoulderFit).toBeUndefined();
-    const geometry = new BufferGeometry();
-    const positions = new BufferAttribute(
-      new Float32Array([-0.2, 1.48, -0.1, 0.1, 1.7, -0.1, 0.09, 1.51, 0.08]),
-      3,
-    );
-    geometry.setAttribute("position", positions);
+    const { geometry, position: positions } = positionGeometry([
+      -0.2, 1.48, -0.1, 0.1, 1.7, -0.1, 0.09, 1.51, 0.08,
+    ]);
     const original = positions.array.slice();
     tuckCharacterHair(geometry, undefined, undefined, true, false, "jacket");
     expect(positions.getZ(0)).toBeLessThan(-0.15);
@@ -819,15 +801,10 @@ describe("3D appearance selection", () => {
   });
 
   it("gathers flowing ends away from the tail while keeping the roots and fringe fixed", () => {
-    const geometry = new BufferGeometry();
-    const vertices = new BufferAttribute(
-      new Float32Array([
-        -0.12, 0.6, -0.45, 0.12, 0.6, -0.45, 0, 1.66, -0.12, 0.04, 1.48, 0.12, 0, 1.39,
-        -0.32,
-      ]),
-      3,
-    );
-    geometry.setAttribute("position", vertices);
+    const { geometry, position: vertices } = positionGeometry([
+      -0.12, 0.6, -0.45, 0.12, 0.6, -0.45, 0, 1.66, -0.12, 0.04, 1.48, 0.12, 0, 1.39,
+      -0.32,
+    ]);
     const original = vertices.array.slice();
     tuckCharacterHair(geometry, undefined, undefined, false, true);
     expect(vertices.getX(0)).toBeLessThan(vertices.getX(1));
@@ -1006,13 +983,10 @@ describe("3D appearance selection", () => {
     expect(choose("robe", "necklace")).not.toContain(true);
     expect(choose("plate", "ring")).not.toContain(true);
     expect(choose("plate", "necklace", false)).not.toContain(true);
-    const geometry = new BufferGeometry();
-    const vertices = new BufferAttribute(
-      new Float32Array([0.06, 1.42, 0.07, 0.09, 1.51, 0.08, 0.03, 1.42, -0.15]),
-      3,
-    );
+    const { geometry, position: vertices } = positionGeometry([
+      0.06, 1.42, 0.07, 0.09, 1.51, 0.08, 0.03, 1.42, -0.15,
+    ]);
     const original = vertices.array.slice();
-    geometry.setAttribute("position", vertices);
     liftHoodEdge(geometry);
     expect(vertices.getY(0)).toBeGreaterThan(1.45);
     expect(vertices.getY(0)).toBeLessThan(1.49);
@@ -1183,13 +1157,10 @@ describe("3D appearance selection", () => {
       expect(plan.some((p) => p.raisedNape || p.openCrown)).toBe(false);
       expect(plan[0]?.crownFit).toBe("band");
     }
-    const geometry = new BufferGeometry();
-    const vertices = new BufferAttribute(
-      new Float32Array([0.09, 1.54, -0.1, 0, 1.3, -0.25, 0, 1.7, -0.11, 0, 1.53, 0.12]),
-      3,
-    );
+    const { geometry, position: vertices } = positionGeometry([
+      0.09, 1.54, -0.1, 0, 1.3, -0.25, 0, 1.7, -0.11, 0, 1.53, 0.12,
+    ]);
     const original = vertices.array.slice();
-    geometry.setAttribute("position", vertices);
     tuckCharacterHair(
       geometry,
       undefined,
@@ -1218,13 +1189,10 @@ describe("3D appearance selection", () => {
       true,
     );
     expect(piece?.shoulderFit).toBe("singleBraid");
-    const geometry = new BufferGeometry();
-    const vertices = new BufferAttribute(
-      new Float32Array([0, 1.56, -0.23, 0, 1.3, -0.25, 0, 1.6, -0.1]),
-      3,
-    );
+    const { geometry, position: vertices } = positionGeometry([
+      0, 1.56, -0.23, 0, 1.3, -0.25, 0, 1.6, -0.1,
+    ]);
     const original = vertices.array.slice();
-    geometry.setAttribute("position", vertices);
     tuckCharacterHair(geometry, undefined, undefined, false, false, piece?.shoulderFit);
     expect(vertices.getZ(0)).toBeCloseTo(-0.188, 3);
     expect(vertices.getY(0)).toBeCloseTo(1.569, 3);
@@ -1258,12 +1226,9 @@ describe("3D appearance selection", () => {
       expect(garment?.cloakDrop).toBe(
         collar === "long-field-scarf" ? "scarfUnderHair" : "longCloak",
       );
-      const geometry = new BufferGeometry();
-      const vertices = new BufferAttribute(
-        new Float32Array([0, 1.35, -0.18, 0.15, 1.35, -0.18, 0, 1.75, -0.12]),
-        3,
-      );
-      geometry.setAttribute("position", vertices);
+      const { geometry, position: vertices } = positionGeometry([
+        0, 1.35, -0.18, 0.15, 1.35, -0.18, 0, 1.75, -0.12,
+      ]);
       tuckCharacterHair(
         geometry,
         piece?.templeFit,
@@ -1350,13 +1315,10 @@ describe("3D appearance selection", () => {
     expect(choose(true, true)).toEqual([fit, undefined]);
     expect(choose(true, false)).toEqual([fit === "low" ? fit : undefined, undefined]);
     expect(choose(false, true)).toEqual([undefined, undefined]);
-    const geometry = new BufferGeometry();
-    const vertices = new BufferAttribute(
-      new Float32Array([0.09, 1.54, -0.1, 0, 1.7, -0.11, 0, 1.28, -0.29]),
-      3,
-    );
+    const { geometry, position: vertices } = positionGeometry([
+      0.09, 1.54, -0.1, 0, 1.7, -0.11, 0, 1.28, -0.29,
+    ]);
     const original = vertices.array.slice();
-    geometry.setAttribute("position", vertices);
     tuckCharacterHair(geometry, "ear", undefined, false, false, undefined, fit);
     expect(vertices.getY(0)).toBeGreaterThan(1.58);
     expect(vertices.array.slice(3)).toEqual(original.slice(3));
@@ -1386,15 +1348,10 @@ describe("3D appearance selection", () => {
     expect(choose("hooded-cloak", true)).toEqual([fit, undefined]);
     expect(choose("hooded-cloak", false)).toEqual([undefined, undefined]);
     expect(choose("robe", true)).toEqual([undefined, undefined]);
-    const geometry = new BufferGeometry();
-    const vertices = new BufferAttribute(
-      new Float32Array([
-        0.13, 1.54, -0.13, -0.11, 1.05, -0.26, 0, 1.7, -0.11, 0.04, 1.54, 0.08,
-      ]),
-      3,
-    );
+    const { geometry, position: vertices } = positionGeometry([
+      0.13, 1.54, -0.13, -0.11, 1.05, -0.26, 0, 1.7, -0.11, 0.04, 1.54, 0.08,
+    ]);
     const original = vertices.array.slice();
-    geometry.setAttribute("position", vertices);
     tuckCharacterHair(geometry, undefined, undefined, false, false, fit);
     if (fit === "shaggy") {
       expect(vertices.getY(0)).toBeGreaterThan(1.56);
@@ -1407,12 +1364,9 @@ describe("3D appearance selection", () => {
   });
 
   it("eases the hanging hair behind a collar without moving roots or fringe", () => {
-    const geometry = new BufferGeometry();
-    const vertices = new BufferAttribute(
-      new Float32Array([0, 1.32, -0.2, 0, 1.61, -0.14, 0, 1.52, 0.12]),
-      3,
-    );
-    geometry.setAttribute("position", vertices);
+    const { geometry, position: vertices } = positionGeometry([
+      0, 1.32, -0.2, 0, 1.61, -0.14, 0, 1.52, 0.12,
+    ]);
     const original = vertices.array.slice();
     tuckCharacterHair(geometry, "ear", undefined, true);
     expect(vertices.getZ(0)).toBeCloseTo(-0.27);
@@ -1421,15 +1375,10 @@ describe("3D appearance selection", () => {
   });
 
   it("lifts both temple locks without moving the nape, centre fringe or long ends", () => {
-    const geometry = new BufferGeometry();
-    const vertices = new BufferAttribute(
-      new Float32Array([
-        -0.09, 1.58, 0.03, 0.09, 1.58, 0.03, 0, 1.58, 0.1, 0.09, 1.58, -0.12, 0.09,
-        1.25, 0, 0.09, 1.76, 0.06,
-      ]),
-      3,
-    );
-    geometry.setAttribute("position", vertices);
+    const { geometry, position: vertices } = positionGeometry([
+      -0.09, 1.58, 0.03, 0.09, 1.58, 0.03, 0, 1.58, 0.1, 0.09, 1.58, -0.12, 0.09, 1.25,
+      0, 0.09, 1.76, 0.06,
+    ]);
     const original = vertices.array.slice();
     tuckCharacterHair(geometry, "glasses");
     expect(vertices.getY(0)).toBeGreaterThan(1.63);
@@ -1504,12 +1453,9 @@ describe("3D appearance selection", () => {
   });
 
   it("keeps the high ponytail free behind the band while fitting the fringe", () => {
-    const geometry = new BufferGeometry();
-    const vertices = new BufferAttribute(
-      new Float32Array([0.06, 1.7, -0.26, 0.16, 1.7, 0, -0.16, 1.7, 0]),
-      3,
-    );
-    geometry.setAttribute("position", vertices);
+    const { geometry, position: vertices } = positionGeometry([
+      0.06, 1.7, -0.26, 0.16, 1.7, 0, -0.16, 1.7, 0,
+    ]);
     const original = vertices.array.slice();
     tuckCharacterHair(geometry, undefined, "open");
     expect(vertices.array.slice(0, 3)).toEqual(original.slice(0, 3));
@@ -1518,15 +1464,10 @@ describe("3D appearance selection", () => {
   });
 
   it("lifts the ponytail tie above the crown without narrowing the ends", () => {
-    const geometry = new BufferGeometry();
-    const vertices = new BufferAttribute(
-      new Float32Array([
-        0, 1.695, -0.16, -0.07, 1.61, -0.28, 0.07, 1.61, -0.28, -0.16, 1.71, 0, 0.16,
-        1.71, 0, 0, 1.73, 0.07,
-      ]),
-      3,
-    );
-    geometry.setAttribute("position", vertices);
+    const { geometry, position: vertices } = positionGeometry([
+      0, 1.695, -0.16, -0.07, 1.61, -0.28, 0.07, 1.61, -0.28, -0.16, 1.71, 0, 0.16,
+      1.71, 0, 0, 1.73, 0.07,
+    ]);
     const original = vertices.array.slice();
     tuckCharacterHair(geometry, undefined, "ponytail");
     expect(vertices.getY(0)).toBeGreaterThan(1.78);
@@ -1537,15 +1478,10 @@ describe("3D appearance selection", () => {
   });
 
   it("preserves strand depth, side symmetry and the ends beyond the crown", () => {
-    const geometry = new BufferGeometry();
-    const vertices = new BufferAttribute(
-      new Float32Array([
-        -0.16, 1.71, -0.01, 0.16, 1.71, -0.01, 0.14, 1.71, -0.01, 0, 1.71, 0.05, 0.15,
-        1.35, -0.18, 0.15, 1.9, -0.15,
-      ]),
-      3,
-    );
-    geometry.setAttribute("position", vertices);
+    const { geometry, position: vertices } = positionGeometry([
+      -0.16, 1.71, -0.01, 0.16, 1.71, -0.01, 0.14, 1.71, -0.01, 0, 1.71, 0.05, 0.15,
+      1.35, -0.18, 0.15, 1.9, -0.15,
+    ]);
     const original = vertices.array.slice();
     tuckCharacterHair(geometry, undefined, "band");
     expect(vertices.getX(1)).toBeLessThan(0.131);
@@ -1556,12 +1492,9 @@ describe("3D appearance selection", () => {
   });
 
   it("widens both sides of a round jaw without moving the back of the head", () => {
-    const geometry = new BufferGeometry();
-    const vertices = new BufferAttribute(
-      new Float32Array([-0.055, 1.53, 0.07, 0.055, 1.53, 0.07, 0, 1.53, -0.02]),
-      3,
-    );
-    geometry.setAttribute("position", vertices);
+    const { geometry, position: vertices } = positionGeometry([
+      -0.055, 1.53, 0.07, 0.055, 1.53, 0.07, 0, 1.53, -0.02,
+    ]);
     const rear = vertices.getY(2);
     fitCharacterJawContour(geometry, "head-round");
     expect(vertices.getX(1)).toBeGreaterThan(0.055);
@@ -2631,14 +2564,9 @@ it.each([
 it.each(["female", "male"] as const)(
   "gathers both %s bell sleeves without pulling the skirt or upper arm",
   (ceremonialSleeves) => {
-    const geometry = new BufferGeometry();
-    const position = new BufferAttribute(
-      new Float32Array([
-        0.32, 0.78, -0.17, -0.32, 0.78, -0.17, 0.32, 0.78, -0.17, 0.21, 1.1, 0,
-      ]),
-      3,
-    );
-    geometry.setAttribute("position", position);
+    const { geometry, position } = positionGeometry([
+      0.32, 0.78, -0.17, -0.32, 0.78, -0.17, 0.32, 0.78, -0.17, 0.21, 1.1, 0,
+    ]);
     geometry.setAttribute(
       "skinIndex",
       new BufferAttribute(
@@ -2670,14 +2598,9 @@ it.each(["female", "male"] as const)(
 it.each(["female", "male"] as const)(
   "tapers both %s cuffs without narrowing the torso or elbow",
   (sleeveFit) => {
-    const geometry = new BufferGeometry();
-    const position = new BufferAttribute(
-      new Float32Array([
-        0.29, 0.91, 0.06, -0.29, 0.91, 0.06, 0.17, 0.92, 0, 0.24, 1.08, 0,
-      ]),
-      3,
-    );
-    geometry.setAttribute("position", position);
+    const { geometry, position } = positionGeometry([
+      0.29, 0.91, 0.06, -0.29, 0.91, 0.06, 0.17, 0.92, 0, 0.24, 1.08, 0,
+    ]);
     fitCharacterSeparates(geometry, { sleeveFit });
     expect(position.getX(0)).toBeLessThan(0.29);
     expect(position.getX(0)).toBeCloseTo(-position.getX(1));
@@ -2716,14 +2639,9 @@ it.each(["female", "male"] as const)(
 );
 
 it("keeps the buckle centered while clearing both wrist guards and the pouch", () => {
-  const geometry = new BufferGeometry();
-  const position = new BufferAttribute(
-    new Float32Array([
-      -0.19, 0.95, 0, 0.19, 0.95, 0, 0.22, 0.95, 0.01, 0.025, 0.95, 0.15,
-    ]),
-    3,
-  );
-  geometry.setAttribute("position", position);
+  const { geometry, position } = positionGeometry([
+    -0.19, 0.95, 0, 0.19, 0.95, 0, 0.22, 0.95, 0.01, 0.025, 0.95, 0.15,
+  ]);
   const original = geometry.clone();
   fitCharacterSeparates(geometry, { beltFit: "female-cuffs" });
   fitCharacterSeparates(original, { beltFit: "female" });
@@ -2817,12 +2735,9 @@ it("lowers the waistband under a layered top without raising the hem", () => {
 });
 
 it("lifts the flared hem without moving the skirt waistband", () => {
-  const geometry = new BufferGeometry();
-  const positions = new BufferAttribute(
-    new Float32Array([0.2, 0.98, 0.15, 0.25, 0.75, 0.21, -0.25, 0.75, 0.21]),
-    3,
-  );
-  geometry.setAttribute("position", positions);
+  const { geometry, position: positions } = positionGeometry([
+    0.2, 0.98, 0.15, 0.25, 0.75, 0.21, -0.25, 0.75, 0.21,
+  ]);
   const waist = positions.array.slice(0, 3);
   fitCharacterSeparates(geometry, { gatherWaist: "short" });
   expect(positions.array.slice(0, 3)).toEqual(waist);
@@ -2832,15 +2747,10 @@ it("lifts the flared hem without moving the skirt waistband", () => {
 });
 
 it("keeps the hood and rear fabric when a scarf replaces the cloak collar", () => {
-  const geometry = new BufferGeometry();
-  const position = new BufferAttribute(
-    new Float32Array([
-      -0.21, 0.8, -0.11, 0.21, 0.8, -0.11, 0, 1.4, -0.11, -0.1, 1.4, -0.12, 0.1, 1.4,
-      -0.12, 0, 1.51, -0.12, -0.14, 1.43, 0.1, 0.14, 1.43, 0.1, 0, 1.43, -0.14,
-    ]),
-    3,
-  );
-  geometry.setAttribute("position", position);
+  const { geometry, position } = positionGeometry([
+    -0.21, 0.8, -0.11, 0.21, 0.8, -0.11, 0, 1.4, -0.11, -0.1, 1.4, -0.12, 0.1, 1.4,
+    -0.12, 0, 1.51, -0.12, -0.14, 1.43, 0.1, 0.14, 1.43, 0.1, 0, 1.43, -0.14,
+  ]);
   geometry.setAttribute("_body_region", new BufferAttribute(new Uint8Array(9), 1));
   geometry.setIndex([0, 1, 2, 3, 4, 5, 6, 7, 8]);
   const cape = geometry.clone();
@@ -2857,15 +2767,10 @@ it("keeps the hood and rear fabric when a scarf replaces the cloak collar", () =
 });
 
 it("pins the decorated chest panel to the jacket without side ties, back or straps", () => {
-  const geometry = new BufferGeometry();
-  const position = new BufferAttribute(
-    new Float32Array([
-      -0.11, 1.3, 0.16, 0.11, 1.3, 0.16, 0, 1.16, 0.17, 0.18, 1.22, 0.04, 0.1, 1.42,
-      0.12, 0, 1.31, -0.15, 0.12, 1.24, -0.1, 0, 1.14, -0.14,
-    ]),
-    3,
-  );
-  geometry.setAttribute("position", position);
+  const { geometry, position } = positionGeometry([
+    -0.11, 1.3, 0.16, 0.11, 1.3, 0.16, 0, 1.16, 0.17, 0.18, 1.22, 0.04, 0.1, 1.42, 0.12,
+    0, 1.31, -0.15, 0.12, 1.24, -0.1, 0, 1.14, -0.14,
+  ]);
   geometry.setAttribute("_body_region", new BufferAttribute(new Uint8Array(8), 1));
   const indices = new BufferAttribute(new Uint16Array(32), 4);
   const weights = new BufferAttribute(new Float32Array(32), 4);
@@ -2887,15 +2792,10 @@ it("pins the decorated chest panel to the jacket without side ties, back or stra
 });
 
 it("keeps the short scarf on the chest and tucks both loose ends into the jacket", () => {
-  const geometry = new BufferGeometry();
-  const position = new BufferAttribute(
-    new Float32Array([
-      -0.12, 1.45, 0, 0.12, 1.45, 0, 0, 1.49, 0.12, -0.09, 1.21, -0.11, -0.11, 1.44,
-      -0.11, -0.08, 1.42, -0.1, 0.09, 1.21, -0.11, 0.11, 1.44, -0.11, 0.08, 1.42, -0.1,
-    ]),
-    3,
-  );
-  geometry.setAttribute("position", position);
+  const { geometry, position } = positionGeometry([
+    -0.12, 1.45, 0, 0.12, 1.45, 0, 0, 1.49, 0.12, -0.09, 1.21, -0.11, -0.11, 1.44,
+    -0.11, -0.08, 1.42, -0.1, 0.09, 1.21, -0.11, 0.11, 1.44, -0.11, 0.08, 1.42, -0.1,
+  ]);
   geometry.setAttribute("_body_region", new BufferAttribute(new Uint8Array(9), 1));
   const joints = new BufferAttribute(new Uint16Array(36), 4);
   const weights = new BufferAttribute(new Float32Array(36), 4);
@@ -3011,12 +2911,9 @@ it("seats both pendant pins against the leather panel without moving the gem", (
 });
 
 it("seats both bead mounts at equal depth on the jacket", () => {
-  const geometry = new BufferGeometry();
-  const position = new BufferAttribute(
-    new Float32Array([-0.04, 1.35, 0.14, 0.04, 1.35, 0.14, 0, 1.31, 0.17]),
-    3,
-  );
-  geometry.setAttribute("position", position);
+  const { geometry, position } = positionGeometry([
+    -0.04, 1.35, 0.14, 0.04, 1.35, 0.14, 0, 1.31, 0.17,
+  ]);
   fitCharacterSeparates(geometry, { pinToLeather: "beads" });
   expect(position.getZ(0)).toBeCloseTo(0.12, 4);
   expect(position.getZ(1)).toBeCloseTo(position.getZ(0), 4);
@@ -3024,15 +2921,10 @@ it("seats both bead mounts at equal depth on the jacket", () => {
 });
 
 it("gathers the waist without dragging the separate sleeve into the belt", () => {
-  const geometry = new BufferGeometry();
-  const vertices = new BufferAttribute(
-    new Float32Array([
-      0.18, 0.96, 0, 0, 0.96, 0.13, -0.18, 0.96, 0, 0.18, 0.96, 0, 0.25, 0.95, 0.07,
-      0.31, 0.96, 0, 0.18, 1.3, 0,
-    ]),
-    3,
-  );
-  geometry.setAttribute("position", vertices);
+  const { geometry, position: vertices } = positionGeometry([
+    0.18, 0.96, 0, 0, 0.96, 0.13, -0.18, 0.96, 0, 0.18, 0.96, 0, 0.25, 0.95, 0.07, 0.31,
+    0.96, 0, 0.18, 1.3, 0,
+  ]);
   geometry.setIndex([0, 1, 2, 3, 4, 5, 0, 1, 6]);
   const skirt = geometry.clone();
   fitCharacterSeparates(geometry, { gatherWaist: "robe" });
@@ -3070,16 +2962,10 @@ it("removes complete split robe panels without cutting the jacket or cuffs", () 
 });
 
 it("keeps the narrow belt closed while removing the side pouch and its clasp", () => {
-  const geometry = new BufferGeometry();
-  const vertices = new BufferAttribute(
-    new Float32Array([
-      -0.19, 0.915, 0, 0.19, 0.915, 0, 0.15, 0.984, 0, 0, 0.984, 0.1, 0.18, 0.85, 0,
-      0.2, 0.93, 0, 0.19, 0.99, 0.03, 0.2, 0.93, 0.01, 0.21, 0.93, 0.02, 0.21, 0.94,
-      0.015,
-    ]),
-    3,
-  );
-  geometry.setAttribute("position", vertices);
+  const { geometry, position: vertices } = positionGeometry([
+    -0.19, 0.915, 0, 0.19, 0.915, 0, 0.15, 0.984, 0, 0, 0.984, 0.1, 0.18, 0.85, 0, 0.2,
+    0.93, 0, 0.19, 0.99, 0.03, 0.2, 0.93, 0.01, 0.21, 0.93, 0.02, 0.21, 0.94, 0.015,
+  ]);
   geometry.setAttribute("_body_region", new BufferAttribute(new Uint8Array(10), 1));
   geometry.setIndex([0, 1, 2, 2, 3, 0, 4, 5, 6, 7, 8, 9]);
   fitCharacterSeparates(geometry, { beltFit: "plate" });
@@ -3090,15 +2976,10 @@ it("keeps the narrow belt closed while removing the side pouch and its clasp", (
 });
 
 it("removes whole pouch panels without cutting the thigh underneath", () => {
-  const geometry = new BufferGeometry();
-  const vertices = new BufferAttribute(
-    new Float32Array([
-      0.14, 0.69, 0.11, 0.22, 0.74, 0.09, 0.14, 0.8, 0.11, 0.12, 0.7, 0.08, 0.17, 0.73,
-      0.07, 0.15, 0.79, 0.04, 0.13, 0.88, 0.04,
-    ]),
-    3,
-  );
-  geometry.setAttribute("position", vertices);
+  const { geometry } = positionGeometry([
+    0.14, 0.69, 0.11, 0.22, 0.74, 0.09, 0.14, 0.8, 0.11, 0.12, 0.7, 0.08, 0.17, 0.73,
+    0.07, 0.15, 0.79, 0.04, 0.13, 0.88, 0.04,
+  ]);
   geometry.setAttribute("_body_region", new BufferAttribute(new Uint8Array(7), 1));
   geometry.setIndex([0, 1, 2, 3, 4, 5, 5, 4, 6]);
   maskCharacterRegions(geometry, { hidePouch: "pants" });
@@ -3106,15 +2987,10 @@ it("removes whole pouch panels without cutting the thigh underneath", () => {
 });
 
 it("draws in the waist under a sash without pulling the inner sleeve toward the body", () => {
-  const geometry = new BufferGeometry();
-  const position = new BufferAttribute(
-    new Float32Array([
-      0.18, 1, 0.1, 0, 1, 0.14, 0, 1.3, 0.14, 0.18, 1, 0.03, 0.24, 1, 0.02, 0.21, 0.9,
-      0.03,
-    ]),
-    3,
-  );
-  geometry.setAttribute("position", position);
+  const { geometry, position } = positionGeometry([
+    0.18, 1, 0.1, 0, 1, 0.14, 0, 1.3, 0.14, 0.18, 1, 0.03, 0.24, 1, 0.02, 0.21, 0.9,
+    0.03,
+  ]);
   geometry.setIndex([0, 1, 2, 3, 4, 5]);
   fitCharacterSeparates(geometry, { tuckJacket: "sash" });
   expect(position.getX(0)).toBeCloseTo(0.1584, 4);
@@ -3125,12 +3001,9 @@ it("draws in the waist under a sash without pulling the inner sleeve toward the 
 });
 
 it("tucks the jacket front and back without shrinking the chest or sleeves", () => {
-  const geometry = new BufferGeometry();
-  const position = new BufferAttribute(
-    new Float32Array([0.02, 0.92, 0.14, 0, 1, -0.13, 0.24, 0.94, 0.05, 0, 1.31, 0.13]),
-    3,
-  );
-  geometry.setAttribute("position", position);
+  const { geometry, position } = positionGeometry([
+    0.02, 0.92, 0.14, 0, 1, -0.13, 0.24, 0.94, 0.05, 0, 1.31, 0.13,
+  ]);
   fitCharacterSeparates(geometry, { tuckJacket: true });
   expect(position.getZ(0)).toBeCloseTo(0.1302, 4);
   expect(position.getZ(1)).toBeCloseTo(-0.1209, 4);
@@ -3139,14 +3012,9 @@ it("tucks the jacket front and back without shrinking the chest or sleeves", () 
 });
 
 it("tucks cuffs and the waistband while keeping the knee and wrist seams in place", () => {
-  const geometry = new BufferGeometry();
-  const position = new BufferAttribute(
-    new Float32Array([
-      0.17, 0.38, 0.05, -0.17, 0.38, 0.05, 0.17, 0.52, 0.05, 0.15, 0.95, 0.1,
-    ]),
-    3,
-  );
-  geometry.setAttribute("position", position);
+  const { geometry, position } = positionGeometry([
+    0.17, 0.38, 0.05, -0.17, 0.38, 0.05, 0.17, 0.52, 0.05, 0.15, 0.95, 0.1,
+  ]);
   fitCharacterSeparates(geometry, { tuckCuffs: true, tuckWaist: true });
   expect(position.getX(0)).toBeLessThan(0.17);
   expect(position.getX(0)).toBeGreaterThan(0.115);
