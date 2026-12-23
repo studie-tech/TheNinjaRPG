@@ -16,9 +16,13 @@ import {
   worldStructureLayout,
 } from "@/libs/rendering/world3d/structureLayout";
 import { createWorldStructures } from "@/libs/rendering/world3d/structures";
-import { buildWorldTerrain } from "@/libs/rendering/world3d/terrain";
+import {
+  buildWorldTerrain,
+  type TerrainBorder,
+} from "@/libs/rendering/world3d/terrain";
 import { createWorldTerrainMesh } from "@/libs/rendering/world3d/terrainMesh";
 import { createWorldVillageWalls } from "@/libs/rendering/world3d/walls";
+import { isWinterLandscape } from "@/libs/rendering/world3d/winterLandscape";
 import { hasWorldWaterDepth } from "@/libs/rendering/worldArt";
 import { prepareSectorGrid } from "@/libs/sector-map/sector-grid";
 import { getSectorTileKey } from "@/libs/sector-map/validation";
@@ -27,17 +31,71 @@ import {
   type VillageWallPlan,
 } from "@/libs/sector-map/village-walls";
 
-/** Build one shared physical sector; worker-derived tile values retain seamless window elevations. */
-export const createWorldSector = async (options: {
-  signal: AbortSignal;
+type SectorGroundOptions = {
   data: SectorPreviewData;
   globalTileType?: number;
   tiles?: string;
   wallPlan?: VillageWallPlan | null;
-  lightLayout?: boolean;
-  /** Share the main thread with the moving camera during window streaming. */
-  yieldToFrame?: () => Promise<void>;
-}) => {
+};
+
+/** Resolve the final ground, including reclaimed shore, before any sector samples its neighbours. */
+export const prepareWorldSectorGround = (options: SectorGroundOptions) => {
+  const data = options.data;
+  const { grid, villageWallPlan, baseBiome } = prepareSectorGrid(
+    1024,
+    alea(data.sector + 1),
+    options.globalTileType ?? 1,
+    data.structures,
+    data.map,
+    data.terrainRegistry,
+    data.villageType ?? null,
+    options.wallPlan,
+  );
+  if (options.tiles !== undefined) applySectorTiles(grid, options.tiles);
+  else
+    applyTerrainField(grid, createSectorTerrainField(grid, data), (tile) =>
+      hasWorldWaterDepth(tile.spec),
+    );
+  const roads = planVillageLandscape(grid, data.structures ?? [], villageWallPlan);
+  const wallsToClear = villageWallPlan
+    ? getVillageWallDecorationClearanceKeys(villageWallPlan)
+    : new Set<string>();
+  const sites = worldStructureLayout(data.structures ?? [], grid, {
+    roads,
+    walls: wallsToClear,
+    spawns: new Set(
+      data.map.anchors
+        .filter((anchor) => anchor.key.startsWith("spawn."))
+        .map((anchor) => getSectorTileKey(anchor.x, anchor.y)),
+    ),
+    gates: new Set(
+      villageWallPlan?.edges
+        .filter((edge) => edge.kind === "gate")
+        .map(({ tile }) => getSectorTileKey(tile.x, tile.y)),
+    ),
+  });
+  fitStructureFoundations(grid, sites, baseBiome, data.terrainRegistry);
+  return {
+    grid,
+    villageWallPlan,
+    roads,
+    wallsToClear,
+    sites,
+    winter: isWinterLandscape(grid),
+  };
+};
+
+/** Build one shared physical sector; worker-derived tile values retain seamless window elevations. */
+export const createWorldSector = async (
+  options: SectorGroundOptions & {
+    signal: AbortSignal;
+    ground?: ReturnType<typeof prepareWorldSectorGround>;
+    border?: TerrainBorder;
+    lightLayout?: boolean;
+    /** Share the main thread with the moving camera during window streaming. */
+    yieldToFrame?: () => Promise<void>;
+  },
+) => {
   options.signal.throwIfAborted();
   const container = new Group();
   const owners: { dispose: () => void }[] = [];
@@ -50,43 +108,11 @@ export const createWorldSector = async (options: {
   options.signal.addEventListener("abort", dispose, { once: true });
   try {
     const data = options.data;
-    const { grid, villageWallPlan, baseBiome } = prepareSectorGrid(
-      1024,
-      alea(data.sector + 1),
-      options.globalTileType ?? 1,
-      data.structures,
-      data.map,
-      data.terrainRegistry,
-      data.villageType ?? null,
-      options.wallPlan,
-    );
-    if (options.tiles !== undefined) applySectorTiles(grid, options.tiles);
-    else
-      applyTerrainField(grid, createSectorTerrainField(grid, data), (tile) =>
-        hasWorldWaterDepth(tile.spec),
-      );
-    const roads = planVillageLandscape(grid, data.structures ?? [], villageWallPlan);
-    const wallsToClear = villageWallPlan
-      ? getVillageWallDecorationClearanceKeys(villageWallPlan)
-      : new Set<string>();
-    const sites = worldStructureLayout(data.structures ?? [], grid, {
-      roads,
-      walls: wallsToClear,
-      spawns: new Set(
-        data.map.anchors
-          .filter((anchor) => anchor.key.startsWith("spawn."))
-          .map((anchor) => getSectorTileKey(anchor.x, anchor.y)),
-      ),
-      gates: new Set(
-        villageWallPlan?.edges
-          .filter((edge) => edge.kind === "gate")
-          .map(({ tile }) => getSectorTileKey(tile.x, tile.y)),
-      ),
-    });
-    fitStructureFoundations(grid, sites, baseBiome, data.terrainRegistry);
+    const { grid, villageWallPlan, roads, wallsToClear, sites } =
+      options.ground ?? prepareWorldSectorGround(options);
     const roadLayout = getVillageRoadLayout(grid, roads);
     if (options.yieldToFrame) await options.yieldToFrame();
-    const terrain = buildWorldTerrain(grid, roads);
+    const terrain = buildWorldTerrain(grid, roads, options.border);
     const world = createWorldTerrainMesh(terrain, sites, container.position);
     owners.push(world);
     container.add(world.container);

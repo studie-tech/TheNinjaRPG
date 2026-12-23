@@ -859,6 +859,38 @@ it("keeps edited water level and unfrozen in both sector previews and travel", a
   scene.dispose();
 });
 
+it("refreshes both sides of a grass and ice seam when the neighbouring map changes", async () => {
+  const f = fixture();
+  f.options.lightLayout = true;
+  f.state.terrains.set("ice", BUILTIN_TERRAINS_BY_KEY.get("ice")!);
+  const east = entry(725, 1, 0);
+  f.state.window.push(east);
+  const setTerrain = (sector: TravelWindowEntry, terrain: "ice" | "ground") => {
+    sector.map = sectorMap(12, 12, () => ({ terrain }), { sector: sector.sector });
+  };
+  for (const sector of f.state.window) setTerrain(sector, "ground");
+  const scene = await createWorldTravelScene(f.options);
+  const blended = (id: number) => {
+    const mesh = scene.sectors
+      .get(id)!
+      .model.terrain.container.getObjectByName("world-terrain") as Mesh;
+    const tint = mesh.geometry.getAttribute("transition");
+    return tint.array.some((value, i) => i % 4 === 3 && value === 255);
+  };
+  expect(blended(724)).toBe(false);
+  setTerrain(east, "ice");
+  await scene.updateWindow();
+  expect(blended(724)).toBe(true);
+  expect(blended(725)).toBe(true);
+  const model = scene.sectors.get(724)!.model;
+  await scene.updateWindow();
+  expect(scene.sectors.get(724)!.model).toBe(model);
+  f.state.window.pop();
+  await scene.updateWindow();
+  expect(blended(724)).toBe(false);
+  scene.dispose();
+});
+
 it("opens the current sector before neighbours finish and coalesces their updates without changing camera scale", async () => {
   const f = fixture();
   f.state.window.push(entry(725, 1, 0), entry(652, 0, 1));

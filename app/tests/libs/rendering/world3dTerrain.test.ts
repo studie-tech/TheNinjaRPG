@@ -5,6 +5,7 @@ import {
   WORLD_HEX_RADIUS,
   worldGroundHeight,
   worldGroundPoint,
+  worldTerrainBorder,
 } from "@/libs/rendering/world3d/terrain";
 import { BUILTIN_TERRAINS_BY_KEY } from "@/libs/sector-map/terrains";
 
@@ -256,6 +257,36 @@ describe("physical hex terrain", () => {
     }
     expect(corners.size).toBe(6);
     expect(lips.size).toBe(6);
+  });
+
+  it("matches an unsplit ice bank across staggered rows and a diagonal sector corner", () => {
+    const ground = (width: number) => ({
+      grid: terrain(width, width),
+      winter: false,
+      roads: new Set<string>(),
+    });
+    const full = ground(6);
+    const local = ground(2);
+    const grass = ground(2);
+    for (const tile of full.grid) {
+      if (tile.col >= 2 && tile.col < 4 && tile.row >= 2 && tile.row < 4)
+        tile.spec = BUILTIN_TERRAINS_BY_KEY.get("ice")!;
+    }
+    for (const tile of local.grid) tile.spec = BUILTIN_TERRAINS_BY_KEY.get("ice")!;
+    const { border } = worldTerrainBorder(local, 2, 2, () => grass);
+    const joined = buildWorldTerrain(local.grid, local.roads, border);
+    const whole = buildWorldTerrain(full.grid);
+    expect(joined.tiles).toEqual(local.grid.toArray());
+    expect(joined.ice.map((cell) => cell.banks)).toEqual(
+      whole.ice.map((cell) => cell.banks),
+    );
+    // Compare the transition samples of the same four tiles in both meshes.
+    const expected = [...whole.solid.transition].filter((_, i) => {
+      const owner = whole.solid.tileIndices[Math.floor(i / 12)]!;
+      return whole.tiles[owner]?.spec?.key === "ice";
+    });
+    expect(expected.some(Boolean)).toBe(true);
+    expect([...joined.solid.transition]).toEqual(expected);
   });
 
   it("agrees on the tint at a three-way join and keeps inland edges dry", () => {
