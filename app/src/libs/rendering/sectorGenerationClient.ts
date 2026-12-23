@@ -1,10 +1,11 @@
 import { buildGlobeClimate } from "@/libs/rendering/globeClimate";
 import {
   createSectorGeneration,
+  flatSectorTiles,
   type GlobeClimateRequest,
   type SectorWorkerReply,
   type SectorWorkerRequest,
-  type WindowRequest,
+  type TerrainWindowRequest,
 } from "@/libs/rendering/sectorGeneration";
 import { reportRendererFailure } from "@/libs/rendering/telemetry";
 
@@ -21,6 +22,13 @@ export const createSectorGenerator = (
   let local: ReturnType<typeof createSectorGeneration> | null = null;
   return {
     window: async (request) => {
+      if (request.lightLayout)
+        return new Map(
+          request.entries.map(({ source: { sector, map } }) => [
+            sector,
+            flatSectorTiles(map.width * map.height),
+          ]),
+        );
       if (transport?.isAvailable())
         try {
           return await transport.window(request);
@@ -114,7 +122,7 @@ export const createSectorWorkerTransport = (
 
   return {
     isAvailable: () => !isBroken,
-    window: async (request: WindowRequest) => {
+    window: async (request: TerrainWindowRequest) => {
       const sendLibrary = sentLibrary !== request.library.version;
       const sources = new Map<number, string>();
       const entries = request.entries.map(({ source, dx, dy }) => {
@@ -131,7 +139,6 @@ export const createSectorWorkerTransport = (
           type: "window",
           request: {
             logicalWidth: request.logicalWidth,
-            lightLayout: request.lightLayout,
             library: sendLibrary ? request.library : undefined,
             entries,
           },
@@ -172,6 +179,8 @@ let shared: SectorWorkerTransport | null | undefined;
 
 /** Marks a request the worker never answered, which in-process generation then serves. */
 class WorkerUnavailableError extends Error {}
+
+export type WindowRequest = TerrainWindowRequest & { lightLayout: boolean };
 
 export type SectorGenerator = {
   window: (request: WindowRequest) => Promise<Map<number, string>>;
