@@ -23,17 +23,21 @@ import Loader from "@/layout/Loader";
 import NindoChange from "@/layout/NindoChange";
 import { PoolStatusBars } from "@/layout/PoolStatusBars";
 import { SuggestChange } from "@/layout/SuggestChange";
-
 import type { AiWithRelations } from "@/routers/profile";
+import { NewContentScreen } from "@/screens/manual/review/NewContentScreen";
 import { canChangeContent, isStaffRole } from "@/utils/permissions";
 import { type InsertAiSchema, insertAiSchema } from "@/validators/aiInput";
 import { WeaknessTag } from "@/validators/combat";
 
 /** Render the manual ai edit screen independently of its route adapter. */
 export function ManualAisEditScreen(props: { params: { aiid: string } }) {
-  const params = props.params;
-  // State
-  const aiId = params.aiid;
+  if (props.params.aiid === "new") return <NewContentScreen AiEditor={AiDraft} />;
+  return <SavedAiEditor aiId={props.params.aiid} />;
+}
+function AiDraft({ user }: { user: Parameters<typeof useAiEditForm>[0] }) {
+  return <SingleEditUser user={user} canSave={false} refetch={() => undefined} />;
+}
+function SavedAiEditor({ aiId }: { aiId: string }) {
   const { userData, hasAccess } = useRequireRole(isStaffRole);
 
   // Keep fetched values intact: nullable enums must stay null for form validation.
@@ -74,7 +78,7 @@ type SingleEditUserProps = { refetch: () => void } & (
   | { canSave: false; user: Parameters<typeof useAiEditForm>[0] }
 );
 
-export const SingleEditUser: React.FC<SingleEditUserProps> = (props) => {
+const SingleEditUser: React.FC<SingleEditUserProps> = (props) => {
   const actionFeedback = useMutationFeedback();
   // tRPC utility
   const utils = api.useUtils();

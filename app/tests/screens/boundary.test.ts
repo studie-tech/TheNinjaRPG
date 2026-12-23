@@ -6,7 +6,7 @@ import { parse } from "@babel/parser";
 const sourceRoot = join(import.meta.dirname, "../../src");
 const routeRoot = join(sourceRoot, "app");
 const pages = readdirSync(routeRoot, { recursive: true })
-  .map(String)
+  .map((file) => String(file).replaceAll("\\", "/"))
   .filter((file) => /(^|\/)page\.[jt]sx?$/.test(file));
 
 it.each(pages)("%s delegates its UI to a screen or redirects", (file) => {

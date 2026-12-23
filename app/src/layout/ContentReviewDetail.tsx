@@ -43,6 +43,7 @@ import {
   CATEGORY_LABELS,
   REJECT_REASON_LABELS,
   STATUS_LABELS,
+  suggestionHref,
 } from "@/libs/contentReview/labels";
 import {
   directMediaValue,
@@ -358,7 +359,9 @@ const ProposalReview: React.FC<ContentReviewDetailProps & { proposal: Proposal }
       {proposal.canRevise && proposal.changes[0] && (
         <Button asChild>
           <Link
-            href={`/manual/review/new?type=${proposal.changes[0].entityType}&rejectedId=${encodeURIComponent(proposal.id)}`}
+            href={suggestionHref(proposal.changes[0].entityType, {
+              rejectedId: proposal.id,
+            })}
           >
             Revise and resubmit
           </Link>

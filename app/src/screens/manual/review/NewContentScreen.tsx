@@ -1,6 +1,7 @@
 "use client";
 import dynamic from "next/dynamic";
 import { useSearchParams } from "next/navigation";
+import { type ComponentType, Suspense } from "react";
 import { api, type RouterOutputs } from "@/app/_trpc/client";
 import { ContentProposalEntityTypes, ItemTypes } from "@/drizzle/constants";
 import { useRequireRole } from "@/hooks/useRequireRole";
@@ -10,10 +11,23 @@ import { ENTITY_LABELS, REJECT_REASON_LABELS } from "@/libs/contentReview/labels
 import { canSuggestNewContent } from "@/utils/permissions";
 
 /** A draft uses the ordinary entity form without any write-capable controls. */
-export function NewContentScreen() {
+export function NewContentScreen({ AiEditor }: { AiEditor?: AiDraftEditor }) {
+  return (
+    <Suspense fallback={<Loader explanation="Loading editor" />}>
+      <ContentDraft AiEditor={AiEditor} />
+    </Suspense>
+  );
+}
+
+type AiDraftEditor = ComponentType<{ user: Extract<Draft, { type: "AI" }>["row"] }>;
+function ContentDraft({ AiEditor }: { AiEditor?: AiDraftEditor }) {
   const params = useSearchParams();
   const { hasAccess } = useRequireRole(canSuggestNewContent);
-  const type = ContentProposalEntityTypes.find((value) => value === params.get("type"));
+  const type = AiEditor
+    ? "AI"
+    : ContentProposalEntityTypes.find(
+        (value) => value !== "AI" && value === params.get("type"),
+      );
   const rejectedId = params.get("rejectedId") ?? undefined;
   const itemType = ItemTypes.find((value) => value === params.get("itemType"));
   const { data, isPending } = api.contentReview.getDraft.useQuery(
@@ -46,13 +60,17 @@ export function NewContentScreen() {
           {data.feedback}
         </p>
       )}
-      <DraftEditor key={rejectedId ?? type + itemType} draft={data} />
+      <DraftEditor
+        key={rejectedId ?? type + itemType}
+        draft={data}
+        AiEditor={AiEditor}
+      />
     </>
   );
 }
 type Draft = NonNullable<RouterOutputs["contentReview"]["getDraft"]>;
 
-function DraftEditor({ draft }: { draft: Draft }) {
+function DraftEditor({ draft, AiEditor }: { draft: Draft; AiEditor?: AiDraftEditor }) {
   const props = { canSave: false as const, refetch: async () => undefined };
   switch (draft.type) {
     case "SPLASH":
@@ -68,7 +86,7 @@ function DraftEditor({ draft }: { draft: Draft }) {
     case "BADGE":
       return <Badge {...props} badge={draft.row} />;
     case "AI":
-      return <Ai {...props} user={draft.row} />;
+      return AiEditor ? <AiEditor user={draft.row} /> : null;
     case "TITLE":
       return <Title canSave={false} title={draft.row} />;
     case "GAME_ASSET":
@@ -92,9 +110,6 @@ const Quest = dynamic(() =>
 );
 const Badge = dynamic(() =>
   import("../badge/edit/BadgeEditScreen").then((m) => m.SingleEditBadge),
-);
-const Ai = dynamic(() =>
-  import("../ai/edit/ManualAisEditScreen").then((m) => m.SingleEditUser),
 );
 const Title = dynamic(() =>
   import("../title/edit/TitleEditScreen").then((m) => m.SingleTitleEdit),

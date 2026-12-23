@@ -26,6 +26,7 @@ describe("public browser route labels", () => {
     const root = new URL("../../src/app/[shell]", import.meta.url);
     const files = await readdir(root, { recursive: true });
     const routes = files
+      .map((file) => file.replaceAll("\\", "/"))
       .filter((file) => file === "page.tsx" || file.endsWith("/page.tsx"))
       .map((file) => "/" + file.replace(/(^|\/)page\.tsx$/, ""))
       // Route groups organize files without adding a URL segment.

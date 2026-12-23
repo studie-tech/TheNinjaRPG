@@ -2,6 +2,20 @@ import { expect, test } from "bun:test";
 import { ContentProposalEntityTypes } from "@/drizzle/constants";
 import { newContentDraft } from "@/libs/contentReview/draft";
 import { ENTITY_CONFIG, editableOf } from "@/libs/contentReview/entities";
+import { suggestionHref } from "@/libs/contentReview/labels";
+
+test("new and rejected AI drafts open in the AI editor", () => {
+  expect(suggestionHref("AI")).toBe("/manual/ai/edit/new?type=AI");
+  expect(suggestionHref("AI", { rejectedId: "abc" })).toBe(
+    "/manual/ai/edit/new?type=AI&rejectedId=abc",
+  );
+});
+
+test("item drafts preserve the selected type on the review page", () => {
+  expect(suggestionHref("ITEM", { itemType: "WEAPON" })).toBe(
+    "/manual/review/new?type=ITEM&itemType=WEAPON",
+  );
+});
 
 test.each(ContentProposalEntityTypes.filter((type) => type !== "SPLASH"))(
   "%s drafts survive the proposal field projection and approval validation",
