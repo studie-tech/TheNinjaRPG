@@ -7,6 +7,7 @@ import {
   exists,
   getTableColumns,
   getTableName,
+  gt,
   gte,
   inArray,
   isNull,
@@ -452,8 +453,9 @@ export const executeResultForUpgradeHideoutToStronghold = (
 
 /**
  * Execute the `clanDonate` transfer as one statement: debit the donor's reputation points and
- * credit the faction treasury. The donor's balance and membership and the treasury limit all
- * sit in the WHERE, so a lost race on either row moves nothing.
+ * credit the faction treasury. The donor's balance and membership and the treasury bounds
+ * (existing reputation deposit and treasury limit) all sit in the WHERE, so a lost race on
+ * either row moves nothing.
  */
 export const executeResultForClanDonate = (
   client: Pick<DrizzleClient, "execute">,
@@ -470,6 +472,7 @@ export const executeResultForClanDonate = (
       eq(userData.userId, ctx.userId),
       eq(clan.id, clanId),
       gte(userData.reputationPoints, repsCost),
+      gt(clan.repTreasury, 0),
       lte(clan.repTreasury, FACTION_REPUTATION_TREASURY_LIMIT - repsCost),
     )}
   `);

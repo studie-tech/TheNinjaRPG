@@ -485,13 +485,17 @@ export const ClanInfo: React.FC<ClanInfoProps> = (props) => {
     !!village.wasDowngraded &&
     hasMembers &&
     clanData.bank >= STRONGHOLD_REESTABLISH_COST;
-  const donationCapacity = Math.max(
-    0,
-    Math.min(
-      userData.reputationPoints,
-      FACTION_REPUTATION_TREASURY_LIMIT - clanData.repTreasury,
-    ),
-  );
+  const canDonateReputation =
+    !hadStronghold && hadHideout && userData.isOutlaw && clanData.repTreasury > 0;
+  const donationCapacity = canDonateReputation
+    ? Math.max(
+        0,
+        Math.min(
+          userData.reputationPoints,
+          FACTION_REPUTATION_TREASURY_LIMIT - clanData.repTreasury,
+        ),
+      )
+    : 0;
   const donationAmount = Number(donateReps);
   const isDonationAmountValid =
     donateReps.trim() !== "" &&
@@ -869,7 +873,7 @@ export const ClanInfo: React.FC<ClanInfoProps> = (props) => {
                   </form>
                 </Form>
               </Confirm>
-              {!hadStronghold && hadHideout && userData?.isOutlaw && (
+              {canDonateReputation && (
                 <div className="flex flex-row items-center">
                   <p>Faction treasury: {clanData.repTreasury} reps</p>
                   {leaderLike && (

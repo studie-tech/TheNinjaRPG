@@ -189,6 +189,34 @@ describeWithDatabase("clan donations and deposits", () => {
     expect(await balances()).toEqual(before);
   });
 
+  it("rejects reputation donations for hideouts with no existing reputation deposits", async () => {
+    const database = await getTestDatabase();
+    await database.update(clan).set({ repTreasury: 0 }).where(eq(clan.id, CLAN));
+    const before = await balances();
+    const result = await (await callerAfter()).clanDonate({
+      clanId: CLAN,
+      reputationPoints: 30,
+    });
+    expect(result).toEqual({
+      success: false,
+      message:
+        "Hideouts without existing reputation deposits cannot deposit reputation points",
+    });
+    expect(await balances()).toEqual(before);
+  });
+
+  it("donates nothing when the treasury drops to zero before the transfer", async () => {
+    const database = await getTestDatabase();
+    const before = await balances();
+    const result = await (
+      await callerAfter(() =>
+        database.update(clan).set({ repTreasury: 0 }).where(eq(clan.id, CLAN)),
+      )
+    ).clanDonate({ clanId: CLAN, reputationPoints: 30 });
+    expect(result).toEqual({ success: false, message: DONATE_FAILED });
+    expect(await balances()).toEqual({ ...before, repTreasury: 0 });
+  });
+
   const depositRaces: Array<
     [string, () => Promise<unknown>, Partial<Awaited<ReturnType<typeof balances>>>]
   > = [
