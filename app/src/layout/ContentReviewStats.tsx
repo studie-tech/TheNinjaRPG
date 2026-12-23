@@ -44,7 +44,7 @@ export const ContentReviewStats: React.FC<{ canView: boolean }> = ({ canView }) 
       ...(filters.agentName == null ? [] : [filters.agentName]),
     ]),
   ].sort();
-  if (!canView) return <p>Only content staff can see review statistics.</p>;
+  if (!canView) return <p>Only reviewers can see review statistics.</p>;
   const summary = data?.summary;
   return (
     <div className="space-y-5" aria-busy={isFetching}>

@@ -25,7 +25,7 @@ import {
   STATUS_LABELS,
 } from "@/libs/contentReview/labels";
 import { showMutationToast } from "@/libs/toast";
-import { canChangeContent } from "@/utils/permissions";
+import { canReviewContent } from "@/utils/permissions";
 import { formatTimeAgo } from "@/utils/time";
 import { useRequiredUserDataSelector } from "@/utils/UserContext";
 
@@ -110,7 +110,7 @@ export const ContentReviewDesk: React.FC = () => {
         className="mb-3"
       >
         <TabsList>
-          {TABS.map((entry) => {
+          {TABS.filter((entry) => entry !== "Stats" || canReview).map((entry) => {
             const count = TAB_STATUS[entry] ? statusCount(TAB_STATUS[entry]) : 0;
             return (
               <TabsTrigger key={entry} value={entry}>
@@ -124,7 +124,7 @@ export const ContentReviewDesk: React.FC = () => {
         </TabsList>
       </Tabs>
       {tab === "Stats" ? (
-        <ContentReviewStats canView={canReview && canChangeContent(userData.role)} />
+        <ContentReviewStats canView={canReview && canReviewContent(userData.role)} />
       ) : (
         <div className="flex flex-col gap-3">
           <div className="flex flex-wrap items-center gap-1 text-xs">
@@ -194,7 +194,9 @@ export const ContentReviewDesk: React.FC = () => {
                 ? "Nothing here."
                 : outdatedOnLoad > 0
                   ? `The queue is clear: ${outdatedOnLoad} ${outdatedOnLoad === 1 ? "suggestion" : "suggestions"} became outdated while loading and moved to the Outdated tab.`
-                  : "The queue is clear. New suggestions from the content audit show up here."}
+                  : canReview
+                    ? "The queue is clear. New suggestions from the content audit show up here."
+                    : "You have no suggestions in this tab."}
             </p>
           ) : (
             <div className="grid grid-cols-1 gap-3 lg:grid-cols-[260px_minmax(0,1fr)]">

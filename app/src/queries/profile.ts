@@ -1,3 +1,4 @@
+import { newUserDataValues } from "@/libs/contentReview/defaults";
 import { cosmeticSlotRelation } from "@/queries/cosmetic";
 /**
  * Database access for profile; authorization and transaction scopes stay in callers.
@@ -34,7 +35,6 @@ import {
   ALLIANCEHALL_LONG,
   COST_CHANGE_USERNAME,
   type CombatStatName,
-  IMG_AVATAR_DEFAULT,
   ONLINE_WINDOW_MINUTES,
   STRONGEST_USERS_COUNT,
   type TavernColorPreset,
@@ -122,8 +122,9 @@ import { territoryWarBoostWindowsSql } from "@/server/utils/territoryWar";
 import { displayTitleSql } from "@/server/utils/titleDisplay";
 import { clampActionLogText } from "@/utils/actionLog";
 import {
-  canChangeContent,
+  canAuthorContent,
   canModerate,
+  canReviewContent,
   getApprovalGroup,
   getContentRole,
 } from "@/utils/permissions";
@@ -1044,19 +1045,7 @@ export const findUserDataForGetAi = (
 export const insertUserDataForCreate = (
   client: Pick<DrizzleClient, "insert">,
   id: string,
-) =>
-  client.insert(userData).values({
-    userId: id,
-    username: `New AI - ${id}`,
-    gender: "Unknown",
-    avatar: IMG_AVATAR_DEFAULT,
-    avatarLight: IMG_AVATAR_DEFAULT,
-    villageId: null,
-    approvedTos: true,
-    sector: 0,
-    level: 100,
-    isAi: true,
-  });
+) => client.insert(userData).values(newUserDataValues(id));
 
 /** Build the jutsu listing for a user. */
 export const listUserJutsuByUserId = (
@@ -2321,7 +2310,7 @@ export type ProfileAlertCounts = {
 
 /** The roles whose staff alerts the profile counts, with the approval group of each. */
 const MODERATOR_ROLES = UserRoles.filter(canModerate);
-const CONTENT_REVIEWER_ROLES = UserRoles.filter(canChangeContent);
+const CONTENT_REVIEWER_ROLES = UserRoles.filter(canReviewContent);
 const APPROVAL_GROUP_ROLES = UserRoles.flatMap((role) => {
   const group = getApprovalGroup(role);
   return group ? [{ role, group }] : [];
@@ -2798,7 +2787,7 @@ export const fetchViewerRole = async (
 export const fetchCanListHiddenContent = async (
   client: Pick<DrizzleClient, "query">,
   userId: string | null | undefined,
-): Promise<boolean> => canChangeContent(await fetchContentViewerRole(client, userId));
+): Promise<boolean> => canAuthorContent(await fetchContentViewerRole(client, userId));
 
 /** The viewer's content role; signed-out viewers see released content only. */
 export const fetchContentViewerRole = async (

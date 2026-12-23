@@ -230,6 +230,7 @@ import { getVillageChoiceBlock } from "@/server/utils/villageChoice";
 import { calculateContentDiff } from "@/utils/diff";
 import {
   canAbandonQuestType,
+  canAuthorContent,
   canAwardReputation,
   canChangeContent,
   canEditQuests,
@@ -300,7 +301,7 @@ export const questsRouter = createTRPCRouter({
       const viewerRole = await fetchContentViewerRole(ctx.drizzle, ctx.userId);
       const results = await listQuestForGetAllNames(
         ctx.drizzle,
-        canChangeContent(viewerRole),
+        canAuthorContent(viewerRole),
       );
       return hideRestrictedQuestsFrom(viewerRole, results);
     }),
@@ -319,7 +320,7 @@ export const questsRouter = createTRPCRouter({
       const viewerRole = await fetchContentViewerRole(ctx.drizzle, ctx.userId);
       // Hidden quests are listed only for content staff; everyone else gets released quests,
       // whatever `hidden` filter they send.
-      const allowHiddenFilter = canChangeContent(viewerRole);
+      const allowHiddenFilter = canAuthorContent(viewerRole);
       const results = await listQuestForGetAll(
         ctx.drizzle,
         input,
@@ -361,7 +362,7 @@ export const questsRouter = createTRPCRouter({
       // NPC-only and hidden quests are missing to everyone but content editors.
       const viewerRole = user?.role ?? "USER";
       if (
-        (isNpcOnlyQuestType(result.questType) && !canChangeContent(viewerRole)) ||
+        (isNpcOnlyQuestType(result.questType) && !canAuthorContent(viewerRole)) ||
         !canViewContentDefinition(result, viewerRole)
       ) {
         return null;
@@ -2193,7 +2194,7 @@ const hideRestrictedQuestsFrom = <T extends { questType: QuestType }>(
   viewerRole: UserRole,
   quests: T[],
 ) =>
-  canChangeContent(viewerRole)
+  canAuthorContent(viewerRole)
     ? quests
     : quests.filter((q) => !isRestrictedQuestType(q.questType));
 

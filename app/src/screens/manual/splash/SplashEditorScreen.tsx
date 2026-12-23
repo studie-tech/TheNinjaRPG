@@ -16,6 +16,7 @@ import { Switch } from "@/components/ui/switch";
 import { Textarea } from "@/components/ui/textarea";
 import { SPLASH_MAX_VISIBLE } from "@/drizzle/constants";
 import type { SplashAnnouncement } from "@/drizzle/schema";
+import { useNavigationRouter } from "@/hooks/navigation";
 import { useSplashMutations } from "@/hooks/useSplash";
 import ContentBox from "@/layout/ContentBox";
 import ContentImageSelector from "@/layout/ContentImageSelector";
@@ -31,7 +32,7 @@ import {
   splashEditable,
   visibleSplashAnnouncements,
 } from "@/libs/splash";
-import { canChangeContent } from "@/utils/permissions";
+import { canAuthorContent, canChangeContent } from "@/utils/permissions";
 import { formatDateTimeShort } from "@/utils/time";
 import { useRequiredUserData } from "@/utils/UserContext";
 import {
@@ -43,7 +44,8 @@ import {
 /** Render the manual splash screen independently of its route adapter. */
 export function SplashEditorScreen() {
   const { data: user } = useRequiredUserData();
-  const allowed = canChangeContent(user?.role ?? "USER");
+  const canSave = canChangeContent(user?.role ?? "USER");
+  const allowed = canAuthorContent(user?.role ?? "USER");
   const query = api.splash.getForEdit.useQuery(undefined, { enabled: allowed });
   const [search, setSearch] = useState("");
   const [filter, setFilter] = useState<"all" | "enabled" | "disabled">("all");
@@ -123,7 +125,7 @@ export function SplashEditorScreen() {
               }}
             >
               <Plus className="mr-2 h-4 w-4" />
-              Create announcement
+              {canSave ? "Create announcement" : "Suggest New Announcement"}
             </Button>
           </div>
           <div className="mt-4 flex flex-wrap items-center justify-between gap-3 border-t pt-3">
@@ -275,35 +277,39 @@ export function SplashEditorScreen() {
                     }}
                   >
                     <Pencil className="mr-1.5 h-3.5 w-3.5" />
-                    Edit
+                    {canSave ? "Edit" : "Suggest a change"}
                   </Button>
-                  <Button
-                    size="sm"
-                    variant="outline"
-                    disabled={pending}
-                    onClick={() => {
-                      setMessage(undefined);
-                      mutations.setEnabled.mutate({
-                        id: entry.id,
-                        enabled: !entry.enabled,
-                      });
-                    }}
-                  >
-                    {entry.enabled ? "Disable" : "Enable"}
-                  </Button>
-                  <Button
-                    size="sm"
-                    variant="ghost"
-                    className="text-destructive hover:text-destructive"
-                    disabled={pending}
-                    onClick={() => {
-                      setMessage(undefined);
-                      setDeleting(entry);
-                    }}
-                  >
-                    <Trash2 className="mr-1.5 h-3.5 w-3.5" />
-                    Delete
-                  </Button>
+                  {canSave && (
+                    <>
+                      <Button
+                        size="sm"
+                        variant="outline"
+                        disabled={pending}
+                        onClick={() => {
+                          setMessage(undefined);
+                          mutations.setEnabled.mutate({
+                            id: entry.id,
+                            enabled: !entry.enabled,
+                          });
+                        }}
+                      >
+                        {entry.enabled ? "Disable" : "Enable"}
+                      </Button>
+                      <Button
+                        size="sm"
+                        variant="ghost"
+                        className="text-destructive hover:text-destructive"
+                        disabled={pending}
+                        onClick={() => {
+                          setMessage(undefined);
+                          setDeleting(entry);
+                        }}
+                      >
+                        <Trash2 className="mr-1.5 h-3.5 w-3.5" />
+                        Delete
+                      </Button>
+                    </>
+                  )}
                 </div>
               </div>
             </article>
@@ -375,6 +381,7 @@ export function SplashEditorScreen() {
           <AnnouncementEditor
             key={editing.entry?.id ?? "new"}
             entry={editing.entry}
+            canSave={canSave}
             pending={pending}
             message={message}
             returnFocusRef={returnFocusRef}
@@ -392,7 +399,30 @@ export function SplashEditorScreen() {
   );
 }
 
+export function ReviseAnnouncement({
+  data,
+  entityId,
+}: {
+  data: SplashInput;
+  entityId: string | null;
+}) {
+  const router = useNavigationRouter();
+  const focus = useRef<HTMLElement>(null);
+  return (
+    <AnnouncementEditor
+      revision={{ data, entityId }}
+      canSave={false}
+      pending={false}
+      returnFocusRef={focus}
+      onClose={() => router.replace("/manual/review")}
+      onSave={() => undefined}
+    />
+  );
+}
+
 function AnnouncementEditor({
+  revision,
+  canSave,
   entry,
   pending,
   message,
@@ -400,6 +430,8 @@ function AnnouncementEditor({
   onClose,
   onSave,
 }: {
+  revision?: { data: SplashInput; entityId: string | null };
+  canSave: boolean;
   entry?: SplashAnnouncement;
   pending: boolean;
   message?: string;
@@ -410,20 +442,22 @@ function AnnouncementEditor({
   const [imageRelationId] = useState(() => entry?.id ?? nanoid());
   const form = useForm<SplashFormInput, unknown, SplashInput>({
     resolver: zodResolver(splashSchema),
-    defaultValues: entry
-      ? splashEditable(entry)
-      : {
-          topicKey: "",
-          name: "",
-          description: "",
-          image: "",
-          href: "/profile",
-          linkLabel: "Learn more",
-          priority: 0,
-          enabled: false,
-          startsAt: null,
-          endsAt: null,
-        },
+    defaultValues: revision
+      ? revision.data
+      : entry
+        ? splashEditable(entry)
+        : {
+            topicKey: "",
+            name: "",
+            description: "",
+            image: "",
+            href: "/profile",
+            linkLabel: "Learn more",
+            priority: 0,
+            enabled: false,
+            startsAt: null,
+            endsAt: null,
+          },
   });
   const values = useWatch({ control: form.control });
   const preview = splashSchema.safeParse(values);
@@ -440,14 +474,20 @@ function AnnouncementEditor({
       className="max-w-3xl"
       bodyClassName="space-y-4 py-2"
       footerExtra={
-        <Button type="submit" form="announcement-editor" disabled={pending}>
-          {pending ? "Saving…" : "Save announcement"}
-        </Button>
+        canSave && (
+          <Button type="submit" form="announcement-editor" disabled={pending}>
+            {pending ? "Saving…" : "Save announcement"}
+          </Button>
+        )
       }
     >
       <form
         id="announcement-editor"
-        onSubmit={form.handleSubmit((data) => onSave(data, imageRelationId))}
+        onSubmit={
+          canSave
+            ? form.handleSubmit((data) => onSave(data, imageRelationId))
+            : (event) => event.preventDefault()
+        }
         className="space-y-3"
       >
         <fieldset disabled={pending} className="space-y-3">
@@ -478,7 +518,7 @@ function AnnouncementEditor({
                         imageUrl={imageField.value || null}
                         id={imageRelationId}
                         prompt={`Welcome announcement: ${values.name ?? ""}. ${values.description ?? ""}`}
-                        allowImageUpload
+                        allowImageUpload={canSave}
                         emptyImageLabel="Generate or upload announcement artwork"
                         type="splash"
                         size="portrait"
@@ -510,7 +550,7 @@ function AnnouncementEditor({
                 <Input
                   id={`announcement-${field}`}
                   {...form.register(field)}
-                  readOnly={field === "topicKey" && !!entry}
+                  readOnly={field === "topicKey" && !!(entry || revision?.entityId)}
                 />
               )}
               {field === "topicKey" && (
@@ -581,16 +621,15 @@ function AnnouncementEditor({
               </div>
             ))}
           </div>
-          {entry && (
-            <SuggestChange
-              entityType="SPLASH"
-              entityId={entry.id}
-              getData={() => {
-                const result = splashSchema.safeParse(form.getValues());
-                return result.success ? result.data : null;
-              }}
-            />
-          )}
+          <SuggestChange
+            entityType="SPLASH"
+            entityId={entry?.id ?? revision?.entityId ?? null}
+            onSubmitted={onClose}
+            getData={() => {
+              const result = splashSchema.safeParse(form.getValues());
+              return result.success ? result.data : null;
+            }}
+          />
         </fieldset>
       </form>
       {message && <p role="status">{message}</p>}

@@ -36,7 +36,9 @@ import {
  * @param data
  */
 export const useItemEditForm = (
-  data: Item & { craftingRequirements: CraftingRequirement[] },
+  data: Item & {
+    craftingRequirements: Pick<CraftingRequirement, "requirementItemId" | "quantity">[];
+  },
   refetch: () => Promise<unknown>,
 ) => {
   const utils = api.useUtils();

@@ -15,6 +15,7 @@ import {
   canApproveApplications,
   getApprovalGroup,
   isStaffRole,
+  staffRoleLabel,
 } from "@/utils/permissions";
 import { useUserDataSelector } from "@/utils/UserContext";
 
@@ -56,7 +57,7 @@ export function ApplicationDetailScreen({
   return (
     <>
       <ContentBox
-        title={`Application: ${app.targetRole}`}
+        title={`Application: ${staffRoleLabel(app.targetRole)}`}
         subtitle={`Status: ${app.state.toLowerCase()}`}
         defaultBackHref={isStaff ? "/manual/staff/applications" : "/manual/staff"}
         topRightContent={

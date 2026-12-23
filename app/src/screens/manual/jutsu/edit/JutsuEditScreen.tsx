@@ -77,7 +77,7 @@ interface SingleEditJutsuProps {
   refetch: () => void;
 }
 
-const SingleEditJutsu: React.FC<SingleEditJutsuProps> = (props) => {
+export const SingleEditJutsu: React.FC<SingleEditJutsuProps> = (props) => {
   // Form handling
   const {
     saveFeedback,
@@ -136,8 +136,11 @@ const SingleEditJutsu: React.FC<SingleEditJutsuProps> = (props) => {
             )}
             <div className="mt-2 flex justify-end">
               <SuggestChange
+                onSubmitted={
+                  props.canSave ? undefined : () => form.reset(form.getValues())
+                }
                 entityType="JUTSU"
-                entityId={jutsu.id}
+                entityId={jutsu.id || null}
                 getData={() => form.getValues()}
                 label={props.canSave ? "Suggest instead" : "Suggest a change"}
               />

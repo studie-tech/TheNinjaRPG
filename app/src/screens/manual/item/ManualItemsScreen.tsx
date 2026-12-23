@@ -17,6 +17,7 @@ import ItemFiltering, { getFilter, useFiltering } from "@/layout/ItemFiltering";
 import ItemWithEffects from "@/layout/ItemWithEffects";
 import Link from "@/layout/Link";
 import ListLoader from "@/layout/ListLoader";
+import { SuggestNewContent } from "@/layout/SuggestNewContent";
 import { useInfinitePagination } from "@/libs/pagination";
 import { canChangeContent } from "@/utils/permissions";
 import { useUserDataSelector } from "@/utils/UserContext";
@@ -111,6 +112,10 @@ export function ManualItemsScreen() {
         subtitle="All known items"
         topRightContent={
           <div className="flex flex-row items-center gap-1">
+            <SuggestNewContent
+              type="ITEM"
+              itemType={state.itemType === "ANY" ? "WEAPON" : state.itemType}
+            />
             {userData && canChangeContent(userData.role) && (
               <div className="flex flex-row gap-2">
                 <Button

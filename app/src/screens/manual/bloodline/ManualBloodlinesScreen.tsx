@@ -27,6 +27,7 @@ import ItemWithEffects from "@/layout/ItemWithEffects";
 import Link from "@/layout/Link";
 import ListLoader from "@/layout/ListLoader";
 import NavTabs from "@/layout/NavTabs";
+import { SuggestNewContent } from "@/layout/SuggestNewContent";
 import { useInfinitePagination } from "@/libs/pagination";
 import { canChangeContent } from "@/utils/permissions";
 import { useUserDataSelector } from "@/utils/UserContext";
@@ -121,6 +122,7 @@ export function ManualBloodlinesScreen() {
         initialBreak={true}
         topRightContent={
           <div className="flex flex-row items-center gap-1">
+            <SuggestNewContent type="BLOODLINE" />
             {userData && canChangeContent(userData.role) && (
               <>
                 <Button

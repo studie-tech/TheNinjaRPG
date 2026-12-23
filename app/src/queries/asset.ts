@@ -9,7 +9,6 @@ import {
   desc,
   eq,
   exists,
-  getTableColumns,
   inArray,
   isNotNull,
   like,
@@ -20,7 +19,6 @@ import {
 } from "drizzle-orm";
 import { nanoid } from "nanoid";
 import type { GameAssetType } from "@/drizzle/constants";
-import { IMG_AVATAR_DEFAULT } from "@/drizzle/constants";
 import {
   actionLog,
   contentTag,
@@ -29,6 +27,7 @@ import {
   item,
   itemVariant,
 } from "@/drizzle/schema";
+import { newGameAssetValues } from "@/libs/contentReview/defaults";
 import type { DrizzleClient } from "@/server/db";
 import type { ZodGameAssetType } from "@/validators/asset";
 import type { CharacterConfig } from "@/validators/characterAsset";
@@ -376,17 +375,7 @@ export const insertGameAssetForCreate = (
   id: string,
   ctx: { userId: string },
   input?: { name: string; type: GameAssetType; folder?: string },
-) =>
-  client.insert(gameAsset).values({
-    id: id,
-    name: input?.name ?? "Placeholder",
-    type: input?.type ?? "STATIC",
-    folder: input?.folder ?? "",
-    image: IMG_AVATAR_DEFAULT,
-    url: input?.type === "CHARACTER" ? "" : IMG_AVATAR_DEFAULT,
-    ...(input?.type === "CHARACTER" ? { licenseDetails: "" } : {}),
-    createdByUserId: ctx.userId,
-  });
+) => client.insert(gameAsset).values(newGameAssetValues(id, ctx, input));
 
 /** Build the `gameAsset` deletion for `delete`, using predicates on `id`. */
 export const deleteGameAssetForDelete = (

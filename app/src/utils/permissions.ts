@@ -98,6 +98,28 @@ const REPORT_MODERATORS: Record<BanState, readonly UserRole[]> = {
 
 export const canChangeContent = (role: UserRole) => CONTENT_EDITOR_ROLES.includes(role);
 
+/** Junior authors may prepare content without creating or changing live records. */
+export const isJuniorContentStaff = (role?: UserRole | null) =>
+  role === "JR_CONTENT" || role === "JR_EVENT";
+
+export const canAuthorContent = (role: UserRole) =>
+  canChangeContent(role) || isJuniorContentStaff(role);
+
+/** Review decisions and access to other authors' submissions belong to team leadership. */
+export const canReviewContent = (role: UserRole) =>
+  SENIOR_ADMIN_ROLES.includes(role) ||
+  role === "HEAD_CONTENT" ||
+  role === "HEAD_BALANCE" ||
+  role === "HEAD_EVENT";
+
+/** Display junior departments by their full name in staff listings and applications. */
+export const staffRoleLabel = (role: UserRole) =>
+  role === "JR_CONTENT"
+    ? "Junior Content"
+    : role === "JR_EVENT"
+      ? "Junior Event"
+      : role.replace("_", " ");
+
 export const isStaffMember = (user: Pick<UserData, "staffAccount">) => {
   return user.staffAccount;
 };
@@ -120,7 +142,7 @@ export const canViewContentDefinition = (
   definition: { hidden: boolean },
   viewerRole: UserRole,
   isWornByViewer = false,
-) => !definition.hidden || isWornByViewer || canChangeContent(viewerRole);
+) => !definition.hidden || isWornByViewer || canAuthorContent(viewerRole);
 
 export const isStaffRole = (role?: UserRole | null) => {
   return !!role && role !== "USER";
@@ -133,6 +155,9 @@ export const isStaffRole = (role?: UserRole | null) => {
 export const canSuggestContent = (role?: UserRole | null) => {
   return canAccessHiddenSkillTree(role);
 };
+
+export const canSuggestNewContent = (role: UserRole) =>
+  canAuthorContent(role) && canSuggestContent(role);
 
 export const canAccessHiddenSkillTree = (role?: UserRole | null) => {
   return (
@@ -258,6 +283,7 @@ export const canChangeUserRolesTo = (role: UserRole): UserRole[] => {
   } else if (role === "CONTENT-ADMIN") {
     return [
       "USER",
+      "JR_CONTENT",
       "CONTENT",
       "BALANCE",
       "HEAD_CONTENT",
@@ -265,19 +291,19 @@ export const canChangeUserRolesTo = (role: UserRole): UserRole[] => {
       "CONTENT-ADMIN",
     ];
   } else if (role === "EVENT-ADMIN") {
-    return ["USER", "EVENT", "HEAD_EVENT", "EVENT-ADMIN"];
+    return ["USER", "JR_EVENT", "EVENT", "HEAD_EVENT", "EVENT-ADMIN"];
   } else if (role === "MODERATOR-ADMIN") {
     return ["USER", "HEAD_MODERATOR", "MODERATOR", "JR_MODERATOR"];
   } else if (role === "HEAD_MODERATOR") {
     return ["USER", "MODERATOR", "JR_MODERATOR"];
   } else if (role === "HEAD_CONTENT" || role === "HEAD_BALANCE") {
-    return ["USER", "CONTENT", "BALANCE"];
+    return ["USER", "JR_CONTENT", "CONTENT", "BALANCE"];
   } else if (role === "CONTENT") {
     return ["CONTENT"];
   } else if (role === "BALANCE") {
     return ["BALANCE"];
   } else if (role === "HEAD_EVENT") {
-    return ["USER", "EVENT"];
+    return ["USER", "JR_EVENT", "EVENT"];
   } else if (role === "EVENT") {
     return ["EVENT"];
   } else if (role === "CODER") {
@@ -601,7 +627,10 @@ export const canClearUserNindo = (user: Pick<UserData, "role">) => {
 };
 
 export const canOnlyEditSelf = (userRole: UserRole) => {
-  return ["CONTENT", "BALANCE", "EVENT", "CODER"].includes(userRole);
+  return (
+    isJuniorContentStaff(userRole) ||
+    ["CONTENT", "BALANCE", "EVENT", "CODER"].includes(userRole)
+  );
 };
 
 /** Whether a role limited to editing itself is acting on someone else. */

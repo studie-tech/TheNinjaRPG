@@ -14,7 +14,11 @@ import Loader from "@/layout/Loader";
 import Table from "@/layout/Table";
 import { useInfinitePagination } from "@/libs/pagination";
 import { showMutationToast } from "@/libs/toast";
-import { canDeleteStaffApplication, isStaffRole } from "@/utils/permissions";
+import {
+  canDeleteStaffApplication,
+  isStaffRole,
+  staffRoleLabel,
+} from "@/utils/permissions";
 import { useUserDataSelector } from "@/utils/UserContext";
 
 /** Render the manual staff applications screen independently of its route adapter. */
@@ -74,7 +78,7 @@ export function ApplicationsScreen() {
       <div>
         <p className="font-bold">{a.applicant?.username}</p>
         <p>
-          Target: {a.targetRole} • Status: {a.state.toLowerCase()}
+          Target: {staffRoleLabel(a.targetRole)} • Status: {a.state.toLowerCase()}
         </p>
         <p>
           Lvl. {a.applicant?.level || 0} {a.applicant?.rank || "STUDENT"}

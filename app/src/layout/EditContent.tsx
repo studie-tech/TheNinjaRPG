@@ -131,8 +131,9 @@ export const EditContent = <
   // Asset picker dialog state
   const [assetPickerOpen, setAssetPickerOpen] = useState<boolean>(false);
   const [assetPickerType, setAssetPickerType] = useState<
-    "ANIMATION" | "STATIC" | "SFX"
+    "ANIMATION" | "STATIC" | "SFX" | "MUSIC"
   >("ANIMATION");
+  const [pickMediaUrl, setPickMediaUrl] = useState(false);
   const [assetPickerField, setAssetPickerField] = useState<string | null>(null);
   const [assetTokens, setAssetTokens] = useState<string[]>([]);
   const [assetPage, setAssetPage] = useState(0);
@@ -199,7 +200,12 @@ export const EditContent = <
   const pickerTags =
     assetPickerType === "ANIMATION" ? animationTagResp?.tags : generalTagResp?.tags;
 
-  const openAssetPicker = (fieldId: string, type: "ANIMATION" | "STATIC" | "SFX") => {
+  const openAssetPicker = (
+    fieldId: string,
+    type: "ANIMATION" | "STATIC" | "SFX" | "MUSIC",
+    asUrl = false,
+  ) => {
+    setPickMediaUrl(asUrl);
     setAssetPage(0);
     setAssetPickerField(fieldId);
     setAssetPickerType(type);
@@ -351,7 +357,7 @@ export const EditContent = <
     <Form {...form}>
       <FormTag
         onSubmit={(event) => {
-          if (isImageUploading) {
+          if (!showSubmit || isImageUploading) {
             event.preventDefault();
             return;
           }
@@ -368,7 +374,9 @@ export const EditContent = <
                 ? "Pick Animation"
                 : assetPickerType === "STATIC"
                   ? "Pick Static Asset"
-                  : "Pick SFX"
+                  : assetPickerType === "MUSIC"
+                    ? "Pick Music"
+                    : "Pick SFX"
             }
             isOpen={assetPickerOpen}
             setIsOpen={setAssetPickerOpen}
@@ -488,16 +496,16 @@ export const EditContent = <
                         {fetchingPickerAssets ? "Retrying…" : "Retry"}
                       </Button>
                     </div>
-                  ) : assetPickerType === "SFX" ? (
+                  ) : assetPickerType === "SFX" || assetPickerType === "MUSIC" ? (
                     <>
                       <div className="grid max-h-96 grid-cols-2 gap-3 overflow-auto md:grid-cols-3">
                         {pickerAssets
-                          .filter((a) => a.type === "SFX")
+                          .filter((a) => a.type === assetPickerType)
                           .map((a) => {
                             const selected =
                               String(
                                 form.getValues(assetPickerField as Path<S>) ?? "",
-                              ) === a.id;
+                              ) === (pickMediaUrl ? a.url : a.id);
                             return (
                               <div
                                 key={a.id}
@@ -521,7 +529,10 @@ export const EditContent = <
                                     if (assetPickerField) {
                                       form.setValue(
                                         assetPickerField as unknown as Path<S>,
-                                        a.id as PathValue<S, K>,
+                                        (pickMediaUrl ? a.url : a.id) as PathValue<
+                                          S,
+                                          K
+                                        >,
                                         { shouldDirty: true },
                                       );
                                       setAssetPickerOpen(false);
@@ -534,18 +545,20 @@ export const EditContent = <
                             );
                           })}
                       </div>
-                      <EpidemicSfxSearch
-                        onImported={(assetId) => {
-                          if (assetPickerField) {
-                            form.setValue(
-                              assetPickerField as unknown as Path<S>,
-                              assetId as PathValue<S, K>,
-                              { shouldDirty: true },
-                            );
-                            setAssetPickerOpen(false);
-                          }
-                        }}
-                      />
+                      {!pickMediaUrl && (
+                        <EpidemicSfxSearch
+                          onImported={(assetId) => {
+                            if (assetPickerField) {
+                              form.setValue(
+                                assetPickerField as unknown as Path<S>,
+                                assetId as PathValue<S, K>,
+                                { shouldDirty: true },
+                              );
+                              setAssetPickerOpen(false);
+                            }
+                          }}
+                        />
+                      )}
                     </>
                   ) : (
                     <ActionSelector
@@ -559,7 +572,9 @@ export const EditContent = <
                           // Directly set the form value for the field we opened the picker for
                           form.setValue(
                             assetPickerField as unknown as Path<S>,
-                            pickedId as PathValue<S, K>,
+                            (pickMediaUrl
+                              ? pickerAssets.find((a) => a.id === pickedId)?.image
+                              : pickedId) as PathValue<S, K>,
                             { shouldDirty: true },
                           );
                           setAssetPickerOpen(false);
@@ -1194,6 +1209,41 @@ export const EditContent = <
                         />
                       </div>
                     )}
+                  {(formEntry.type === "avatar" || formEntry.type === "audio") &&
+                    props.allowImageUpload === false && (
+                      <FormField
+                        control={form.control}
+                        name={id}
+                        render={({ field }) => (
+                          <FormItem>
+                            <FormLabel>{fieldLabel(formEntry, id)}</FormLabel>
+                            {formEntry.type === "avatar" && typeof field.value === "string" && field.value && (
+                              <ContentImage
+                                image={field.value}
+                                alt={id}
+                                className="max-w-32"
+                                roundFull={false}
+                                hideBorder={false}
+                              />
+                            )}
+                            <Button
+                              type="button"
+                              variant="outline"
+                              onClick={() => openAssetPicker(
+                                id,
+                                formEntry.type === "avatar"
+                                  ? "STATIC"
+                                  : form.getValues("type" as Path<S>) === "MUSIC" ? "MUSIC" : "SFX",
+                                true,
+                              )}
+                            >
+                              Choose existing media
+                            </Button>
+                            <FormMessage />
+                          </FormItem>
+                        )}
+                      />
+                    )}
                   {formEntry.type === "avatar" &&
                     props.allowImageUpload &&
                     contentType && (
@@ -1223,7 +1273,7 @@ export const EditContent = <
                         )}
                       />
                     )}
-                  {formEntry.type === "audio" && (
+                  {formEntry.type === "audio" && props.allowImageUpload !== false && (
                     <FormField
                       control={form.control}
                       name={id}

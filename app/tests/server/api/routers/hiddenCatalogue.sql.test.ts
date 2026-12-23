@@ -93,6 +93,7 @@ describeWithDatabase("hidden catalogue entries", () => {
     await resetTables(userData, item, jutsu, bloodline, quest);
     const users: { userId: string; role: UserRole; playsAsPlayer?: boolean }[] = [
       { userId: contentId, role: "CONTENT" },
+      { userId: "junior", role: "JR_EVENT" },
       { userId: playerViewId, role: "CONTENT", playsAsPlayer: true },
       { userId: moderatorId, role: "MODERATOR" },
       { userId: playerId, role: "USER" },
@@ -171,6 +172,10 @@ describeWithDatabase("hidden catalogue entries", () => {
     });
   }
 
+  it("lets junior authors find the same hidden definitions as editors", async () => {
+    expect(await listHidden("junior")).toEqual(await listHidden(contentId));
+    expect(await listNames("junior")).toEqual(await listNames(contentId));
+  });
   it("names hidden entries for content staff pickers", async () => {
     expect(await listNames(contentId)).toEqual({
       items: ["item-open", "item-secret"],

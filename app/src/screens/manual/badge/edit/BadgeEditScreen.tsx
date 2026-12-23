@@ -59,7 +59,7 @@ interface SingleEditBadgeProps {
   refetch: () => void;
 }
 
-const SingleEditBadge: React.FC<SingleEditBadgeProps> = (props) => {
+export const SingleEditBadge: React.FC<SingleEditBadgeProps> = (props) => {
   // Form handling
   const { saveFeedback, badge, form, formData, handleBadgeSubmit, isUpdating } =
     useBadgeEditForm(props.badge, props.refetch);
@@ -91,8 +91,9 @@ const SingleEditBadge: React.FC<SingleEditBadgeProps> = (props) => {
       />
       <div className="mt-2 flex justify-end">
         <SuggestChange
+          onSubmitted={props.canSave ? undefined : () => form.reset(form.getValues())}
           entityType="BADGE"
-          entityId={badge.id}
+          entityId={badge.id || null}
           getData={() => form.getValues()}
           label={props.canSave ? "Suggest instead" : "Suggest a change"}
         />

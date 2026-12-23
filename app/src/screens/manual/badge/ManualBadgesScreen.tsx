@@ -11,6 +11,7 @@ import ContentBox from "@/layout/ContentBox";
 import ItemWithEffects from "@/layout/ItemWithEffects";
 import Loader from "@/layout/Loader";
 import Modal from "@/layout/Modal";
+import { SuggestNewContent } from "@/layout/SuggestNewContent";
 import { useInfinitePagination } from "@/libs/pagination";
 import { canChangeContent } from "@/utils/permissions";
 import { useUserDataSelector } from "@/utils/UserContext";
@@ -70,17 +71,20 @@ export function ManualBadgesScreen() {
       subtitle="All available user badges"
       defaultBackHref="/manual"
       topRightContent={
-        userData && canChangeContent(userData.role) ? (
-          <Button
-            id="create-badge"
-            onClick={() => create()}
-            disabled={load1 || isOpeningCreated}
-            loading={load1 || isOpeningCreated}
-          >
-            <FilePlus className="mr-2 h-6 w-6" />
-            New
-          </Button>
-        ) : undefined
+        <div className="flex flex-wrap gap-2">
+          <SuggestNewContent type="BADGE" />
+          {userData && canChangeContent(userData.role) ? (
+            <Button
+              id="create-badge"
+              onClick={() => create()}
+              disabled={load1 || isOpeningCreated}
+              loading={load1 || isOpeningCreated}
+            >
+              <FilePlus className="mr-2 h-6 w-6" />
+              New
+            </Button>
+          ) : undefined}
+        </div>
       }
     >
       <p className="mb-2">

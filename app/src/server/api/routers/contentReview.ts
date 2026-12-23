@@ -15,9 +15,11 @@ import {
   ContentProposalRejectReasons,
   ContentProposalSources,
   ContentProposalStatuses,
+  ItemTypes,
 } from "@/drizzle/constants";
 import type { UserData } from "@/drizzle/schema";
 import { contentProposal, type gameAsset } from "@/drizzle/schema";
+import { newContentDraft } from "@/libs/contentReview/draft";
 import {
   type ContentEntity,
   draftName,
@@ -79,7 +81,12 @@ import {
   protectedProcedure,
 } from "@/server/api/trpc";
 import { clientErrorMessage } from "@/server/utils/mysqlErrors";
-import { canChangeContent, canSuggestContent, isStaffRole } from "@/utils/permissions";
+import {
+  canReviewContent,
+  canSuggestContent,
+  canSuggestNewContent,
+  isStaffRole,
+} from "@/utils/permissions";
 import type { insertAiSchema } from "@/validators/aiInput";
 import type { gameAssetValidator } from "@/validators/asset";
 import type { BadgeValidator } from "@/validators/badge";
@@ -170,7 +177,7 @@ export const contentReviewRouter = createTRPCRouter({
       const user = await fetchUser(ctx.drizzle, ctx.userId);
       if (!isStaffRole(user.role))
         return { items: [], nextCursor: null, canReview: false, outdatedCount: 0 };
-      const canReview = canChangeContent(user.role);
+      const canReview = canReviewContent(user.role);
       const offset = input.cursor ?? 0;
       const rows = await listContentProposalForGetQueue(
         ctx.drizzle,
@@ -204,7 +211,7 @@ export const contentReviewRouter = createTRPCRouter({
    */
   getCounts: protectedProcedure.query(async ({ ctx }) => {
     const user = await fetchUser(ctx.drizzle, ctx.userId);
-    const canReview = canChangeContent(user.role);
+    const canReview = canReviewContent(user.role);
     const scope = canReview
       ? undefined
       : eq(contentProposal.createdByUserId, ctx.userId);
@@ -237,7 +244,7 @@ export const contentReviewRouter = createTRPCRouter({
         fetchProposal(ctx.drizzle, input.id),
       ]);
       if (!proposal || !isStaffRole(user.role)) return null;
-      const canReview = canChangeContent(user.role);
+      const canReview = canReviewContent(user.role);
       if (!canReview && proposal.createdByUserId !== ctx.userId) return null;
       const entities = await loadEntities(ctx.drizzle, [
         ...targetRefs([proposal]),
@@ -283,6 +290,11 @@ export const contentReviewRouter = createTRPCRouter({
         ...toSummary({ ...proposal, status }, entities),
         outdatedReason: outdated.get(proposal.id) ?? proposal.outdatedReason,
         rationale: proposal.rationale,
+        canRevise:
+          proposal.status === "REJECTED" &&
+          proposal.source === "STAFF" &&
+          proposal.createdByUserId === ctx.userId &&
+          canSuggestNewContent(user.role),
         canReview,
         changes: proposal.changes.map((change) => {
           const entity = entityOfChange(entities, change);
@@ -331,6 +343,52 @@ export const contentReviewRouter = createTRPCRouter({
       };
     }),
 
+  /** Provide unsaved editor defaults without granting access to direct creation. */
+  getDraft: protectedProcedure
+    .input(
+      z.object({
+        entityType: z.enum(ContentProposalEntityTypes),
+        itemType: z.enum(ItemTypes).default("WEAPON"),
+        rejectedId: z.string().min(1).max(191).optional(),
+      }),
+    )
+    .query(async ({ ctx, input }) => {
+      const [user, proposal] = await Promise.all([
+        fetchUser(ctx.drizzle, ctx.userId),
+        input.rejectedId ? fetchProposal(ctx.drizzle, input.rejectedId) : undefined,
+      ]);
+      if (user.isBanned || !canSuggestNewContent(user.role)) return null;
+      if (!input.rejectedId)
+        return newContentDraft(input.entityType, input.itemType, ctx.userId);
+      const change = proposal?.changes[0];
+      if (
+        !proposal ||
+        proposal.createdByUserId !== ctx.userId ||
+        proposal.status !== "REJECTED" ||
+        proposal.source !== "STAFF" ||
+        !change ||
+        change.entityType !== input.entityType
+      )
+        return null;
+      // Rebase only the author's proposed fields onto the current target.
+      const entity = entityOfChange(
+        await loadEntities(ctx.drizzle, targetRefs([proposal])),
+        change,
+      );
+      if (change.operation === "UPDATE" && !entity) return null;
+      const fields = editableOf(change.entityType, {
+        ...entity?.editable,
+        ...change.after,
+      });
+      const draft = newContentDraft(change.entityType, input.itemType, ctx.userId, {
+        entityId: change.entityId,
+        fields,
+      });
+      return draft
+        ? { ...draft, feedback: proposal.reviewNote, reason: proposal.rejectReason }
+        : null;
+    }),
+
   /** Send an eligible staff suggestion, enforcing the manual editor's shared permission. */
   create: protectedProcedure
     .input(staffCreateProposalSchema)
@@ -339,7 +397,10 @@ export const contentReviewRouter = createTRPCRouter({
       const user = await fetchUser(ctx.drizzle, ctx.userId);
       if (user.isBanned)
         return errorResponse("You are banned and cannot perform this action");
-      if (!canSuggestContent(user.role))
+      if (
+        !canSuggestContent(user.role) ||
+        (input.entityId === null && !canSuggestNewContent(user.role))
+      )
         return errorResponse("Your role cannot suggest content changes");
       const result = await createStaffProposal(ctx.drizzle, ctx.userId, input);
       if (!result.ok) return errorResponse(result.reason);
@@ -371,7 +432,7 @@ export const contentReviewRouter = createTRPCRouter({
     .output(baseServerResponse)
     .mutation(async ({ ctx, input }) => {
       const user = await fetchUser(ctx.drizzle, ctx.userId);
-      if (!canChangeContent(user.role)) return errorResponse("Not allowed");
+      if (!canReviewContent(user.role)) return errorResponse("Not allowed");
       const failures: string[] = [];
       let applied = 0;
       // One at a time: each approval runs the entity's own update procedure, and two of
@@ -406,7 +467,7 @@ export const contentReviewRouter = createTRPCRouter({
       const user = await fetchUser(ctx.drizzle, ctx.userId);
       if (user.isBanned)
         return errorResponse("You are banned and cannot perform this action");
-      if (!canChangeContent(user.role)) return errorResponse("Not allowed");
+      if (!canReviewContent(user.role)) return errorResponse("Not allowed");
       const result = await updateContentProposalForReject(ctx.drizzle, input, ctx);
       if (result.rowsAffected !== 1) {
         return errorResponse("This suggestion was already decided or went out of date");
@@ -425,7 +486,7 @@ export const contentReviewRouter = createTRPCRouter({
       ]);
       if (user.isBanned)
         return errorResponse("You are banned and cannot perform this action");
-      if (!canChangeContent(user.role)) return errorResponse("Not allowed");
+      if (!canReviewContent(user.role)) return errorResponse("Not allowed");
       if (!proposal) return errorResponse("Suggestion not found");
       if (proposal.status !== "REJECTED")
         return errorResponse(
@@ -472,7 +533,7 @@ export const contentReviewRouter = createTRPCRouter({
       ]);
       if (user.isBanned)
         return errorResponse("You are banned and cannot perform this action");
-      if (!canChangeContent(user.role)) return errorResponse("Not allowed");
+      if (!canReviewContent(user.role)) return errorResponse("Not allowed");
       if (!proposal) return errorResponse("Suggestion not found");
       if (proposal.status !== "APPLIED")
         return errorResponse("Only applied suggestions can be reverted");
@@ -601,7 +662,7 @@ export const contentReviewRouter = createTRPCRouter({
     .query(async ({ ctx, input }) => {
       const user = await fetchUser(ctx.drizzle, ctx.userId);
       const now = new Date();
-      if (!canChangeContent(user.role)) return buildReviewStats([], input, now);
+      if (!canReviewContent(user.role)) return buildReviewStats([], input, now);
       const proposals = await listContentProposalForGetStats(ctx.drizzle, input, now);
       return buildReviewStats(proposals, input, now);
     }),
@@ -613,7 +674,7 @@ export const contentReviewRouter = createTRPCRouter({
    */
   searchSfx: protectedProcedure.input(sfxSearchSchema).query(async ({ ctx, input }) => {
     const user = await fetchUser(ctx.drizzle, ctx.userId);
-    if (!canChangeContent(user.role)) return { configured: false, results: [] };
+    if (!canReviewContent(user.role)) return { configured: false, results: [] };
     if (!isEpidemicConfigured()) return { configured: false, results: [] };
     return {
       configured: true,
@@ -632,7 +693,7 @@ export const contentReviewRouter = createTRPCRouter({
       const user = await fetchUser(ctx.drizzle, ctx.userId);
       if (user.isBanned)
         return errorResponse("You are banned and cannot perform this action");
-      if (!canChangeContent(user.role)) return errorResponse("Not allowed");
+      if (!canReviewContent(user.role)) return errorResponse("Not allowed");
       if (!isEpidemicConfigured())
         return errorResponse("Sound search is not configured");
       const { asset, created } = await importEpidemicSfx(
@@ -664,8 +725,8 @@ const applyProposal = async (
 ): Promise<Outcome> => {
   if (user.isBanned)
     return errorResponse("You are banned and cannot perform this action");
-  if (!canChangeContent(user.role))
-    return errorResponse("Only content staff can approve suggestions");
+  if (!canReviewContent(user.role))
+    return errorResponse("Only content reviewers can approve suggestions");
   if (proposal.status !== "PENDING") {
     return errorResponse(`This suggestion is already ${proposal.status.toLowerCase()}`);
   }

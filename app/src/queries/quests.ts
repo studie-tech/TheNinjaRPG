@@ -1,3 +1,4 @@
+import { newQuestValues } from "@/libs/contentReview/defaults";
 import { actionReadinessSqlSet } from "@/queries/actionReadiness";
 import type { ActionReadinessWrite } from "@/server/utils/actionReadiness";
 /**
@@ -24,7 +25,6 @@ import {
 } from "drizzle-orm";
 import { nanoid } from "nanoid";
 import {
-  IMG_AVATAR_DEFAULT,
   type LetterRank,
   MAX_EXPERIENCE_LEVEL,
   MAX_SKILL_POINTS,
@@ -115,7 +115,6 @@ import type { PetTask } from "@/validators/petTasks";
 import {
   hasMasteryPromotion,
   MASTERY_EXPERIENCE_FIELDS,
-  ObjectiveReward,
   type RewardChoiceCard,
 } from "@/validators/rewards";
 
@@ -731,25 +730,7 @@ export const insertActionLogForUpdate = (
 export const insertQuestForCreate = (
   client: Pick<DrizzleClient, "insert">,
   id: string,
-) =>
-  client.insert(quest).values({
-    id: id,
-    name: `New Quest - ${id}`,
-    image: IMG_AVATAR_DEFAULT,
-    description: "",
-    questType: "mission",
-    medicalRank: "NONE",
-    huntingRank: "NONE",
-    gatheringRank: "NONE",
-    hidden: true,
-    prerequisiteQuestId: "",
-    content: {
-      sceneBackground: "",
-      sceneCharacters: [],
-      objectives: [],
-      reward: ObjectiveReward.parse({}),
-    },
-  });
+) => client.insert(quest).values(newQuestValues(id));
 
 /** Build the `quest` insert for `clone`. */
 export const insertQuestForClone = (

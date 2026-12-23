@@ -24,7 +24,7 @@ import {
   serverError,
 } from "@/server/api/trpc";
 import { calculateContentDiff } from "@/utils/diff";
-import { canChangeContent } from "@/utils/permissions";
+import { canAuthorContent, canChangeContent } from "@/utils/permissions";
 import { idSchema } from "@/validators/misc";
 import { TitleValidator } from "@/validators/title";
 
@@ -44,7 +44,7 @@ export const titleRouter = createTRPCRouter({
   /** Staff can inspect archived catalog entries; private legacy labels stay excluded. */
   getAll: protectedProcedure.query(async ({ ctx }) => {
     const user = await fetchUser(ctx.drizzle, ctx.userId);
-    if (!canChangeContent(user.role))
+    if (!canAuthorContent(user.role))
       throw serverError("FORBIDDEN", "Not allowed to manage titles");
     return listTitleForGetAll(ctx.drizzle);
   }),
@@ -54,7 +54,7 @@ export const titleRouter = createTRPCRouter({
       fetchUser(ctx.drizzle, ctx.userId),
       findTitleForGet(ctx.drizzle, input),
     ]);
-    if (!canChangeContent(user.role))
+    if (!canAuthorContent(user.role))
       throw serverError("FORBIDDEN", "Not allowed to manage titles");
     if (!entry) throw serverError("NOT_FOUND", "Title not found");
     return entry;

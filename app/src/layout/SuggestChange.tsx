@@ -21,16 +21,22 @@ import {
   type ContentProposalCategory,
   type ContentProposalEntityType,
 } from "@/drizzle/constants";
+import Link from "@/layout/Link";
 import Modal from "@/layout/Modal";
-import { CATEGORY_LABELS } from "@/libs/contentReview/labels";
+import { CATEGORY_LABELS, ENTITY_LABELS } from "@/libs/contentReview/labels";
 import { showMutationToast } from "@/libs/toast";
 import { formatTrpcErrorMessage } from "@/utils/error";
-import { canSuggestContent } from "@/utils/permissions";
+import {
+  canChangeContent,
+  canSuggestContent,
+  canSuggestNewContent,
+} from "@/utils/permissions";
 import { useRequiredUserDataSelector } from "@/utils/UserContext";
 
 interface SuggestChangeProps {
   entityType: ContentProposalEntityType;
-  entityId: string;
+  entityId: string | null;
+  onSubmitted?: () => void;
   /**
    * The editor's current values, or null while the form does not validate. Only fields that
    * differ from the live row become the suggestion.
@@ -51,10 +57,13 @@ const minLengthHint = (length: number, min: number) =>
 export const SuggestChange: React.FC<SuggestChangeProps> = (props) => {
   const { entityType, entityId, getData, label = "Suggest a change" } = props;
   const { data: userData } = useRequiredUserDataSelector((u) => ({ role: u.role }));
+  const action = entityId === null ? "Suggest New " + ENTITY_LABELS[entityType] : label;
+  const utils = api.useUtils();
   const [category, setCategory] = useState<ContentProposalCategory>("CONSISTENCY");
   const [title, setTitle] = useState("");
   const [rationale, setRationale] = useState("");
   const [error, setError] = useState<string | null>(null);
+  const [submitted, setSubmitted] = useState(false);
   const [isOpen, setIsOpen] = useState(false);
 
   const { mutate, isPending } = api.contentReview.create.useMutation({
@@ -65,6 +74,10 @@ export const SuggestChange: React.FC<SuggestChangeProps> = (props) => {
         setRationale("");
         setError(null);
         setIsOpen(false);
+        setSubmitted(true);
+        void utils.contentReview.getCounts.invalidate();
+        void utils.contentReview.getQueue.invalidate();
+        props.onSubmitted?.();
       } else {
         setError(data.message);
       }
@@ -79,21 +92,37 @@ export const SuggestChange: React.FC<SuggestChangeProps> = (props) => {
     rationaleLength >= CONTENT_PROPOSAL_RATIONALE_LENGTH.min;
 
   // Keep hooks unconditional while user data loads or the staff role changes.
-  if (!canSuggestContent(userData?.role)) return null;
+  if (
+    !userData ||
+    !canSuggestContent(userData.role) ||
+    (entityId === null && !canSuggestNewContent(userData.role))
+  )
+    return null;
 
+  if (submitted && entityId === null)
+    return (
+      <Link href="/manual/review" className="underline">
+        Sent for review · View suggestions
+      </Link>
+    );
   return (
     <>
+      {!canChangeContent(userData.role) && entityId && (
+        <span className="mr-2 self-center text-muted-foreground text-sm">
+          Changes require approval.
+        </span>
+      )}
       <Button
         type="button"
-        variant="secondary"
+        variant={entityId && canChangeContent(userData.role) ? "secondary" : "default"}
         className="gap-2"
         onClick={() => setIsOpen(true)}
       >
         <MessageSquarePlus className="h-5 w-5" />
-        {label}
+        {action}
       </Button>
       <Modal
-        title="Suggest a change"
+        title={entityId ? "Suggest a change" : action}
         isOpen={isOpen}
         setIsOpen={setIsOpen}
         proceed_label="Send for review"

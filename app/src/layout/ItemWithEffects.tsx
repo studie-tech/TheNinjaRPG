@@ -43,7 +43,7 @@ import { getQuestRewardSummary } from "@/libs/objectives";
 import type { QuestListing } from "@/libs/quest/listing";
 import { cn } from "@/libs/shadui";
 import { parseHtml } from "@/utils/parse";
-import { canChangeContent, isStaffRole } from "@/utils/permissions";
+import { canAuthorContent, canChangeContent, isStaffRole } from "@/utils/permissions";
 import {
   capitalizeFirstLetter,
   formatAttackMethod,
@@ -854,7 +854,7 @@ const ItemWithEffects: React.FC<ItemWithEffectsProps> = (props) => {
                   <b>Item type</b>: {formatEnumLabel(item.itemType)}
                 </p>
               )}
-              {"hidden" in item && !playerView && role && canChangeContent(role) && (
+              {"hidden" in item && !playerView && role && canAuthorContent(role) && (
                 <p>
                   <b>Hidden</b>: {item.hidden ? "yes" : "no"}
                 </p>

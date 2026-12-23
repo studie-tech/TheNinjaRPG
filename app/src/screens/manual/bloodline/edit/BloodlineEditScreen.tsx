@@ -67,7 +67,7 @@ interface SingleEditBloodlineProps {
   refetch: () => void;
 }
 
-const SingleEditBloodline: React.FC<SingleEditBloodlineProps> = (props) => {
+export const SingleEditBloodline: React.FC<SingleEditBloodlineProps> = (props) => {
   // Form handling
   const {
     saveFeedback,
@@ -114,8 +114,11 @@ const SingleEditBloodline: React.FC<SingleEditBloodlineProps> = (props) => {
             />
             <div className="mt-2 flex justify-end">
               <SuggestChange
+                onSubmitted={
+                  props.canSave ? undefined : () => form.reset(form.getValues())
+                }
                 entityType="BLOODLINE"
-                entityId={bloodline.id}
+                entityId={bloodline.id || null}
                 getData={() => form.getValues()}
                 label={props.canSave ? "Suggest instead" : "Suggest a change"}
               />

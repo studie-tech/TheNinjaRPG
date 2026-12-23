@@ -69,7 +69,7 @@ export function AssetEditScreen(props: { params: { assetid: string } }) {
 }
 
 /** Share one validated form across media/details sections and preserve library context. */
-function SingleEditAsset({
+export function SingleEditAsset({
   asset,
   refetch,
   canSave,
@@ -155,11 +155,13 @@ function SingleEditAsset({
               Media
             </h3>
             <p className="text-muted-foreground mt-1 mb-4 text-sm">
-              {type === "ANIMATION"
-                ? "Upload a vertical sprite sheet, then set its frame count and speed below."
-                : type === "SFX" || type === "MUSIC"
-                  ? "Choose or generate audio. You can listen before saving."
-                  : "Upload, replace or generate the artwork for this asset."}
+              {!canSave
+                ? "Choose existing media from the asset library."
+                : type === "ANIMATION"
+                  ? "Upload a vertical sprite sheet, then set its frame count and speed below."
+                  : type === "SFX" || type === "MUSIC"
+                    ? "Choose or generate audio. You can listen before saving."
+                    : "Upload, replace or generate the artwork for this asset."}
             </p>
             <EditContent
               feedback={saveFeedback}
@@ -222,6 +224,7 @@ function SingleEditAsset({
             schema={gameAssetValidator}
             form={sharedForm}
             formData={detailFields}
+            guardUnsavedChanges={!canSave}
             showSubmit={canSave}
             buttonTxt="Save changes"
             submitLoading={isUpdating || isPreparing}
@@ -243,8 +246,9 @@ function SingleEditAsset({
           </p>
           <div className="border-border mt-4 flex justify-end border-t pt-3">
             <SuggestChange
+              onSubmitted={canSave ? undefined : () => form.reset(form.getValues())}
               entityType="GAME_ASSET"
-              entityId={asset.id}
+              entityId={asset.id || null}
               getData={() => form.getValues()}
               label={canSave ? "Suggest instead" : "Suggest a change"}
             />

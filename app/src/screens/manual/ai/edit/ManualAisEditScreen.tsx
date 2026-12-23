@@ -23,6 +23,7 @@ import Loader from "@/layout/Loader";
 import NindoChange from "@/layout/NindoChange";
 import { PoolStatusBars } from "@/layout/PoolStatusBars";
 import { SuggestChange } from "@/layout/SuggestChange";
+
 import type { AiWithRelations } from "@/routers/profile";
 import { canChangeContent, isStaffRole } from "@/utils/permissions";
 import { type InsertAiSchema, insertAiSchema } from "@/validators/aiInput";
@@ -67,14 +68,13 @@ export function ManualAisEditScreen(props: { params: { aiid: string } }) {
   );
 }
 
-interface SingleEditUserProps {
-  /** Staff who cannot save content still get the editor, to suggest changes. */
-  canSave: boolean;
-  user: AiWithRelations;
-  refetch: () => void;
-}
+/** Saved AI profiles need the related names for their rule editor. */
+type SingleEditUserProps = { refetch: () => void } & (
+  | { canSave: boolean; user: AiWithRelations }
+  | { canSave: false; user: Parameters<typeof useAiEditForm>[0] }
+);
 
-const SingleEditUser: React.FC<SingleEditUserProps> = (props) => {
+export const SingleEditUser: React.FC<SingleEditUserProps> = (props) => {
   const actionFeedback = useMutationFeedback();
   // tRPC utility
   const utils = api.useUtils();
@@ -114,11 +114,13 @@ const SingleEditUser: React.FC<SingleEditUserProps> = (props) => {
         defaultBackHref="/manual/ai"
         topRightContent={
           <div className="flex flex-row gap-1">
-            <Button id="ai-placements" hoverText="Overworld Placements" asChild>
-              <Link href={`/manual/ai/${processedUser.userId}/placements`}>
-                <MapPin className="h-6 w-6" />
-              </Link>
-            </Button>
+            {props.canSave && (
+              <Button id="ai-placements" hoverText="Overworld Placements" asChild>
+                <Link href={`/manual/ai/${processedUser.userId}/placements`}>
+                  <MapPin className="h-6 w-6" />
+                </Link>
+              </Button>
+            )}
             <AiHelper
               ai={{
                 userId: processedUser.userId,
@@ -159,8 +161,11 @@ const SingleEditUser: React.FC<SingleEditUserProps> = (props) => {
             </EditContent>
             <div className="mt-2 flex justify-end">
               <SuggestChange
+                onSubmitted={
+                  props.canSave ? undefined : () => form.reset(form.getValues())
+                }
                 entityType="AI"
-                entityId={processedUser.userId}
+                entityId={processedUser.userId || null}
                 getData={() => form.getValues()}
                 label={props.canSave ? "Suggest instead" : "Suggest a change"}
               />
