@@ -28,7 +28,7 @@ const document = () => ({
 });
 
 /** A real skinned triangle exercises the importer and its vertex labels without remote artwork. */
-const zonedModel = (
+const zonedModelParts = (
   zones: number[],
   jointName = "root",
   coverage = 0,
@@ -96,18 +96,21 @@ const zonedModel = (
   const attributes = Object.fromEntries(arrays.map(([name], i) => [name, i]));
   if (skin?.omit) delete attributes[skin.omit];
   const targets = skin?.morph ? [{ POSITION: 0 }] : undefined;
-  return glb(
-    {
+  const nodes: Record<string, unknown>[] = [
+    { name: "Outfit", mesh: 0, ...(skin?.rigid ? {} : { skin: 0 }) },
+    { name: jointName, ...(skin?.hands ? { children: [2, 3] } : {}) },
+    ...(skin?.hands ? [{ name: "hand_r" }, { name: "hand_l" }] : []),
+  ];
+  const scenes: { nodes: number[]; extras?: Record<string, unknown> }[] = [
+    { nodes: skin?.sceneNodes ?? [0, 1] },
+  ];
+  return {
+    data: {
       ...document(),
-      nodes: [
-        { name: "Outfit", mesh: 0, ...(skin?.rigid ? {} : { skin: 0 }) },
-        { name: jointName, ...(skin?.hands ? { children: [2, 3] } : {}) },
-        ...(skin?.hands ? [{ name: "hand_r" }, { name: "hand_l" }] : []),
-      ],
-      ...(skin?.hands ? { skins: [{ joints: [1, 2, 3] }] } : {}),
-      ...(skin?.rigid ? { skins: [] } : {}),
+      nodes,
+      skins: skin?.rigid ? [] : [{ joints: skin?.hands ? [1, 2, 3] : [1] }],
       scene: 0,
-      scenes: [{ nodes: skin?.sceneNodes ?? [0, 1] }],
+      scenes,
       buffers: [{ byteLength: binary.byteLength }],
       bufferViews,
       accessors: arrays.map(([, type, a], i) => ({
@@ -119,7 +122,12 @@ const zonedModel = (
       meshes: [{ primitives: [{ attributes, targets }] }],
     },
     binary,
-  );
+  };
+};
+
+const zonedModel = (...args: Parameters<typeof zonedModelParts>) => {
+  const { data, binary } = zonedModelParts(...args);
+  return glb(data, binary);
 };
 
 /** Serve fresh copies of each fixture's model and texture resources and record reads by URL. */
@@ -175,10 +183,7 @@ const bakedClothResources = (
   const model = nativeCharacterModel(),
     { resource } = modelResources();
   const make = (body: "male" | "female", reduced = false) => {
-    const raw = zonedModel([1, 1, 1], "cloth_skirt");
-    const length = new DataView(raw.buffer).getUint32(12, true);
-    const data = JSON.parse(new TextDecoder().decode(raw.subarray(20, 20 + length)));
-    const original = raw.subarray(28 + length);
+    const { data, binary: original } = zonedModelParts([1, 1, 1], "cloth_skirt");
     const arrays = [
       ["SCALAR", new Float32Array([0, 0.5, 1])],
       [
@@ -221,10 +226,10 @@ const bakedClothResources = (
       offset += array.byteLength;
       return accessor;
     });
-    data.nodes[1].extras = { characterCloth: { length: 0.4, animationOnly: true } };
+    data.nodes[1]!.extras = { characterCloth: { length: 0.4, animationOnly: true } };
     data.nodes.push({ name: "root", children: [1] });
-    data.scenes[0].nodes = [0, 2];
-    data.scenes[0].extras = {
+    data.scenes[0]!.nodes = [0, 2];
+    data.scenes[0]!.extras = {
       characterClothMotionSources: Object.fromEntries(
         Object.entries(motionReferences[body]).map(([name, ref]) => [
           name,
@@ -232,7 +237,7 @@ const bakedClothResources = (
         ]),
       ),
     };
-    data.animations = Object.keys(motionReferences[body])
+    const animations = Object.keys(motionReferences[body])
       .filter((name) => !options.missingMotion || name !== "walk")
       .map((name) => ({
         name: `cloth:${name}`,
@@ -247,14 +252,17 @@ const bakedClothResources = (
       }));
     if (options.additionalBake || options.variantSourceDrift) {
       const hash = (reduced && options.variantSourceDrift ? "c" : "b").repeat(64);
-      data.scenes[0].extras.characterClothMotionVariants = { walk: [hash] };
-      data.animations.push({
-        ...data.animations.find((clip: { name: string }) => clip.name === "cloth:walk"),
+      data.scenes[0]!.extras.characterClothMotionVariants = { walk: [hash] };
+      animations.push({
+        ...animations.find((clip) => clip.name === "cloth:walk")!,
         name: `cloth:walk:${hash}`,
       });
     }
-    data.buffers[0].byteLength = binary.byteLength;
-    return resource(`cloth-${body}-${reduced ? "medium" : "full"}`, glb(data, binary));
+    data.buffers[0]!.byteLength = binary.byteLength;
+    return resource(
+      `cloth-${body}-${reduced ? "medium" : "full"}`,
+      glb({ ...data, animations }, binary),
+    );
   };
   for (const body of ["male", "female"] as const) {
     const variant = model.variants[body].main[0]!;
@@ -441,13 +449,13 @@ const equipmentResources = (motion?: Parameters<typeof customBodyResources>[0]) 
 
 /** Scene order, independent of node order, determines the template. */
 const twoRigModel = (first: "Outfit" | "Other") => {
-  const raw = zonedModel([0, 0, 0], "root", 0, undefined, { hands: true }),
-    length = new DataView(raw.buffer).getUint32(12, true),
-    data = JSON.parse(new TextDecoder().decode(raw.subarray(20, 20 + length)));
+  const { data, binary } = zonedModelParts([0, 0, 0], "root", 0, undefined, {
+    hands: true,
+  });
   data.nodes.push({ name: "Other", mesh: 0, skin: 1 }, { name: "otherRoot" });
   data.skins.push({ joints: [5, 1] });
-  data.scenes[0].nodes = first === "Other" ? [4, 5, 0, 1] : [0, 1, 4, 5];
-  return glb(data, raw.subarray(28 + length));
+  data.scenes[0]!.nodes = first === "Other" ? [4, 5, 0, 1] : [0, 1, 4, 5];
+  return glb(data, binary);
 };
 
 it("rejects template joints outside the scene cloned for the character", async () => {
@@ -493,34 +501,32 @@ it("checks skinned equipment against its physical hand's motion rig", async () =
 
 it("allows added cloth joints only where the detail level declares them", async () => {
   const f = customBodyResources(),
-    raw = zonedModel([0, 0, 0], "cloth_skirt"),
-    length = new DataView(raw.buffer).getUint32(12, true),
-    data = JSON.parse(new TextDecoder().decode(raw.subarray(20, 20 + length)));
-  data.nodes[1].extras = { characterCloth: { length: 0.4 } };
+    { data, binary } = zonedModelParts([0, 0, 0], "cloth_skirt");
+  data.nodes[1]!.extras = { characterCloth: { length: 0.4 } };
   data.nodes.push(
     { name: "root", children: [3] },
     { name: "cloth_waist", children: [1], extras: { characterCloth: { length: 0.1 } } },
   );
-  data.skins[0].joints.push(3);
-  data.scenes[0].nodes = [0, 2];
+  data.skins[0]!.joints.push(3);
+  data.scenes[0]!.nodes = [0, 2];
   const main = f.model.variants.male.main;
   const skirt = {
     ...main[0]!,
-    media: f.resource("skirt", glb(data, raw.subarray(28 + length))),
+    media: f.resource("skirt", glb(data, binary)),
   };
   main.push(skirt);
   await expect(validateCharacterModelResources(f.model, null)).resolves.toBeDefined();
-  data.nodes[2].name = "absent";
+  data.nodes[2]!.name = "absent";
   skirt.detail = {
-    distant: f.resource("detached-skirt", glb(data, raw.subarray(28 + length))),
+    distant: f.resource("detached-skirt", glb(data, binary)),
   };
   await expect(validateCharacterModelResources(f.model, null)).rejects.toThrow(
     "unavailable joint",
   );
-  data.nodes[2].name = "root";
-  delete data.nodes[1].extras;
+  data.nodes[2]!.name = "root";
+  delete data.nodes[1]!.extras;
   skirt.detail = {
-    distant: f.resource("unbound-skirt", glb(data, raw.subarray(28 + length))),
+    distant: f.resource("unbound-skirt", glb(data, binary)),
   };
   await expect(validateCharacterModelResources(f.model, null)).rejects.toThrow(
     "unavailable joint",
@@ -577,15 +583,13 @@ it.each(["direct", "nested"])(
   async (kind) => {
     const f = equipmentResources(),
       piece = f.equipment.variants.male.main[0]!,
-      raw = zonedModel([1, 1, 1]),
-      length = new DataView(raw.buffer).getUint32(12, true),
-      data = JSON.parse(new TextDecoder().decode(raw.subarray(20, 20 + length)));
+      { data, binary } = zonedModelParts([1, 1, 1]);
     if (kind === "nested") {
       data.nodes.push({ name: "Socket", children: [0] });
-      data.scenes[0].nodes = [2, 1];
+      data.scenes[0]!.nodes = [2, 1];
       piece.attachments[0]!.node = "Socket";
     }
-    piece.media = f.resource("skinned-weapon", glb(data, raw.subarray(28 + length)));
+    piece.media = f.resource("skinned-weapon", glb(data, binary));
     await expect(validateCharacterModelResources(f.equipment, null)).rejects.toThrow(
       "Rigid equipment cannot contain a separate skin",
     );
@@ -830,10 +834,8 @@ it.each([
   { width: 8192, channels: ["11"], regions: null },
 ])("validates painted masks with the renderer's decoder: %j", async (mask) => {
   const { regions, ...dyes } = mask;
-  const raw = zonedModel([1, 1, 1]),
-    length = new DataView(raw.buffer).getUint32(12, true),
-    data = JSON.parse(new TextDecoder().decode(raw.subarray(20, 20 + length)));
-  data.materials = [
+  const { data, binary } = zonedModelParts([1, 1, 1]);
+  const materials = [
     {
       extras: {
         characterDyes: {
@@ -849,7 +851,7 @@ it.each([
   ];
   const pending = validateGeometry(
     "native-painted-mask-test",
-    glb(data, raw.subarray(28 + length)),
+    glb({ ...data, materials }, binary),
   );
   if (regions) {
     expect((await pending).presentation.surfaces.male).toEqual({
@@ -865,12 +867,10 @@ it.each(["valid", "stale", "invalid", "released"] as const)(
     const model = nativeCharacterModel(),
       { resource } = modelResources();
     for (const body of ["male", "female"] as const) {
-      const raw = zonedModel([1, 1, 1], "root", 0, undefined, {
-          rigid: kind === "released",
-        }),
-        length = new DataView(raw.buffer).getUint32(12, true),
-        data = JSON.parse(new TextDecoder().decode(raw.subarray(20, 20 + length)));
-      data.scenes[0].extras = {
+      const { data, binary } = zonedModelParts([1, 1, 1], "root", 0, undefined, {
+        rigid: kind === "released",
+      });
+      data.scenes[0]!.extras = {
         characterGroundContact: {
           version: 1,
           motions: {
@@ -886,7 +886,7 @@ it.each(["valid", "stale", "invalid", "released"] as const)(
         },
       };
       const variant = model.variants[body].main[0]!;
-      variant.media = resource(`contact-${body}`, glb(data, raw.subarray(28 + length)));
+      variant.media = resource(`contact-${body}`, glb(data, binary));
       if (kind === "released") {
         variant.parts[0]!.skinned = false;
         variant.attachments = [{ node: "Outfit", bone: "root" }];
@@ -926,24 +926,21 @@ it("validates every authored emitter before publishing a model", async () => {
 it.each(["active", "inactive"] as const)(
   "disposes the %s outfit and its shared material once after validation",
   async (scene) => {
-    const raw = zonedModel([1, 1, 1]),
-      length = new DataView(raw.buffer).getUint32(12, true),
-      data = JSON.parse(new TextDecoder().decode(raw.subarray(20, 20 + length)));
+    const { data, binary } = zonedModelParts([1, 1, 1]);
     // Supplying normals and tangents without vertex colors keeps the loader's original material.
-    const primitive = data.meshes[0].primitives[0];
+    const primitive = data.meshes[0]!.primitives[0]!;
     const attributes = primitive.attributes;
-    attributes.NORMAL = attributes.COLOR_0;
-    attributes.TANGENT = attributes.WEIGHTS_0;
+    attributes.NORMAL = attributes.COLOR_0!;
+    attributes.TANGENT = attributes.WEIGHTS_0!;
     delete attributes.COLOR_0;
-    data.materials = [{}];
-    primitive.material = 0;
+    Object.assign(primitive, { material: 0 });
     if (scene === "inactive") data.scenes.unshift({ nodes: [] });
     const geometry = vi.spyOn(BufferGeometry.prototype, "dispose");
     const material = vi.spyOn(Material.prototype, "dispose");
     const skeleton = vi.spyOn(Skeleton.prototype, "dispose");
     const pending = validateGeometry(
       "shared-material",
-      glb(data, raw.subarray(28 + length)),
+      glb({ ...data, materials: [{}] }, binary),
     );
     if (scene === "active") await expect(pending).resolves.toBeDefined();
     else await expect(pending).rejects.toThrow("Outfit");
@@ -989,16 +986,14 @@ it("accepts bounded native geometry and the selected named skinned part", () => 
 it.each(["first", "last"] as const)(
   "rejects an unnamed joint when the invalid mesh is the %s child of a skinned part",
   async (order) => {
-    const raw = zonedModel([1, 1, 1]),
-      length = new DataView(raw.buffer).getUint32(12, true),
-      data = JSON.parse(new TextDecoder().decode(raw.subarray(20, 20 + length)));
+    const { data, binary } = zonedModelParts([1, 1, 1]);
     data.nodes[0] = { name: "Outfit", children: order === "first" ? [3, 2] : [2, 3] };
     data.nodes.push({ mesh: 0, skin: 0 }, { mesh: 0, skin: 1 }, {});
     data.skins.push({ joints: [4] });
-    data.scenes[0].nodes.push(4);
-    await expect(
-      validateGeometry("grouped-outfit", glb(data, raw.subarray(28 + length))),
-    ).rejects.toThrow("missing or duplicate joints");
+    data.scenes[0]!.nodes.push(4);
+    await expect(validateGeometry("grouped-outfit", glb(data, binary))).rejects.toThrow(
+      "missing or duplicate joints",
+    );
   },
 );
 it("checks joint names on nested skins below a selected part", () => {
