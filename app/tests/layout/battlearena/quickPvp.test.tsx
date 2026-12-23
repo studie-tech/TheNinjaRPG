@@ -201,3 +201,12 @@ it("says when the daily Silver limit is reached", () => {
   view.rerender(<QuickPvpMode />);
   expect(screen.getByText(/Daily limit reached/)).toBeDefined();
 });
+
+it("shows who can be matched and which wins count without a tap", () => {
+  render(<QuickPvpMode />);
+  const heading = screen.getByRole("heading", {
+    name: "Who you can face and what counts",
+  });
+  expect(heading.closest("details")).toBeNull();
+  expect(screen.getAllByRole("listitem")).toHaveLength(4);
+});
