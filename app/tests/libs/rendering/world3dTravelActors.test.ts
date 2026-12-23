@@ -100,6 +100,7 @@ const fixture = (
     approachPixelsPerMetre,
     modelCeiling,
     footContacts: () => true,
+    trackSurface: () => "snow",
     signal: controller.signal,
     invalidate: vi.fn(),
     pixelsPerMetre: () => pixelsPerMetre,
@@ -1538,6 +1539,53 @@ it("anchors only close viewer contacts to the planted feet in the existing shado
   f.modelCeiling.mockReturnValue("medium");
   f.update(1400);
   expect(contacts.count).toBe(1);
+});
+
+it("leaves one stationary print per planted foot and retires it with the viewer effects", async () => {
+  const point = { sector: 724, col: 2, row: 2, x: 0, z: 0 };
+  const f = fixture(true, undefined, () => point);
+  f.actors.sync({ ...f.snapshot, thirdPerson: true });
+  f.visible("near");
+  f.pixels(220);
+  f.update(1000);
+  await settle();
+  const model = f.actors.records.get("user:viewer")!.model!;
+  model.groundPose = () => {};
+  const ankle = new Bone(),
+    toe = new Bone();
+  toe.name = "LeftToeBase";
+  ankle.position.y = 0.12;
+  toe.position.set(0, -0.07, 0.14);
+  ankle.add(toe);
+  model.root.add(ankle);
+  f.update(1050);
+  expect(f.actors.container.getObjectByName("travel-tracks")).toBeUndefined();
+  point.x += 0.1;
+  f.update(1100);
+  const batch = f.actors.container.getObjectByName("travel-tracks") as InstancedMesh;
+  expect(batch.visible).toBeTrue();
+  expect(batch.count).toBe(2); // The imprint and its spray share a draw.
+  const x = batch.instanceMatrix.array[12];
+  point.x += 0.1;
+  f.update(1150);
+  expect(batch.count).toBe(2);
+  expect(batch.instanceMatrix.array[12]).toBe(x);
+  ankle.position.y += 0.25;
+  point.x += 0.1;
+  f.update(1200);
+  ankle.position.y -= 0.25;
+  point.x += 0.1;
+  f.update(1250);
+  expect(batch.count).toBe(4);
+  f.update(8400);
+  expect(batch.visible).toBeFalse();
+  point.x += 0.1;
+  f.update(8500);
+  expect(batch.visible).toBeTrue();
+  f.actors.update(8600, 0.1, true);
+  expect(batch.visible).toBeFalse();
+  f.actors.dispose();
+  expect(batch.parent).toBeNull();
 });
 
 it("batches foot shadows for nearby models and clears them when they leave the view", async () => {

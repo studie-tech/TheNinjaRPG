@@ -527,7 +527,7 @@ const DETAIL_LABELS: Record<WorldDetailKey, string> = {
   bloom: "Light bloom",
   antialias: "Anti-aliasing",
   grading: "Colour grading",
-  contacts: "Ground contact shadows",
+  contacts: "Ground shadows and tracks",
   sky: "Sky detail",
 };
 const DETAIL_NAMES: Record<WorldDetails[WorldDetailKey], string> = {

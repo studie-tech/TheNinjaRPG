@@ -68,6 +68,8 @@ export const createGroundContacts = (container: Group, renderOrder = 0) => {
         .scale(size.set(0.134 * scale * weight, 1, 0.244 * scale * weight))
         .setPosition(ankle.x, y + 0.016, ankle.z);
       mesh.setMatrixAt(mesh.count++, transform);
+      // A raised foot can still cast a soft shadow. Only the sole leaves a mark.
+      if (lift <= 0.115) return transform;
     },
     finish: () => {
       mesh.visible = mesh.count > 0;
