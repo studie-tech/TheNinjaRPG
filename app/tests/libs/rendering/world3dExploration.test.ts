@@ -7,6 +7,7 @@ import {
   PerspectiveCamera,
   Vector3,
 } from "three";
+import { SECTOR_WALK_STEP_MS } from "@/drizzle/constants";
 import {
   createChaseCamera,
   createSectorWalker,
@@ -292,22 +293,103 @@ it("keeps the overhead heading marker at a fixed screen size and hides it on the
   compass.dispose();
 });
 
-it("accelerates into a sprint and settles after the last input without losing the stop", () => {
+it.each([30, 60, 120])(
+  "matches click cadence after sprint acceleration at %i Hz and brakes on release",
+  (hz) => {
+    const marker = { ...snapshot, row: 0 };
+    const walker = createSectorWalker(
+      {
+        onStep: (cell) => {
+          marker.row = cell.row;
+        },
+      },
+      vi.fn(),
+    );
+    const pitch = Math.sqrt(12);
+    const position = () => marker.row * pitch - walker.point()!.z;
+    let time = 0;
+    const advance = (n: number) => {
+      for (let i = 0; i < n; i++) {
+        time += 1000 / hz;
+        walker.update(marker, time, 1 / hz, 0);
+      }
+    };
+    walker.key("w");
+    walker.key("shift");
+    advance(1);
+    expect(position()).toBeLessThan((pitch * 1000) / (hz * SECTOR_WALK_STEP_MS));
+    advance(hz / 2 - 1);
+    const from = position();
+    advance((hz * SECTOR_WALK_STEP_MS) / 1000);
+    expect(position() - from).toBeCloseTo(pitch, 2);
+    walker.release(new KeyboardEvent("keyup", { key: "w" }));
+    advance(hz);
+    const stop = position();
+    expect(stop - from).toBeGreaterThan(pitch);
+    expect(stop - from).toBeLessThan(1.5 * pitch);
+    advance(2);
+    expect(position()).toEqual(stop);
+  },
+);
+
+it("keeps click speed inside the destination hex without overshooting", () => {
   const walker = createSectorWalker({}, vi.fn());
+  const goal = { sector: 1, col: 4, row: 4, x: 0, z: -1.32 };
+  walker.aim(goal);
+  walker.update(snapshot, 20, 0.02, 0);
+  expect(walker.point()!.z).toBeCloseTo((-Math.sqrt(12) * 20) / SECTOR_WALK_STEP_MS);
+  walker.update(snapshot, 40, 0.02, 0);
+  expect(walker.point()).toEqual(goal);
+  expect(walker.update(snapshot, 60, 0.02, 0)).toBeFalse();
+});
+
+it("coalesces predicted sprint steps while waiting for one in-flight request", () => {
+  const onStep = vi.fn();
+  const walker = createSectorWalker({ onStep }, vi.fn());
+  const start = { ...snapshot, row: 0 };
   walker.key("w");
   walker.key("shift");
-  const frames = Array.from({ length: 14 }, (_, index) => {
-    walker.update(snapshot, index * 16, 0.016, 0);
-    return walker.point()?.z ?? 0;
-  });
-  expect(Math.abs(frames[0] ?? 0)).toBeLessThan(0.04);
-  expect((frames[12] ?? 0) - (frames[13] ?? 0)).toBeGreaterThan(0.078);
-  walker.release(new KeyboardEvent("keyup", { key: "w" }));
-  for (let i = 14; i < 24; i++) walker.update(snapshot, i * 16, 0.016, 0);
-  const stop = walker.point();
-  expect(stop?.z).toBeLessThan(frames[13] ?? 0);
-  walker.update(snapshot, 384, 0.016, 0);
-  expect(walker.point()).toEqual(stop);
+  walker.update(start, 100, 0.1, 0);
+  const pending = {
+    ...start,
+    row: 1,
+    travelling: true,
+    routeTarget: { sector: 1, x: 4, y: 1 },
+  };
+  for (let i = 2; i <= 5; i++) walker.update(pending, i * 100, 0.1, 0);
+  expect(onStep).toHaveBeenCalledTimes(1);
+  expect(walker.point()?.row).toBe(4);
+  walker.stop();
+  walker.update({ ...pending, travelling: false }, 600, 0.1, 0);
+  expect(onStep).toHaveBeenCalledTimes(2);
+  expect(onStep.mock.calls[1]![0]).toMatchObject({ col: 4, row: 4 });
+  expect(walker.arrival(1, 4, 4)).toBeDefined();
+});
+
+it("widens the close camera during sprinting and clears the effect at rest, overhead or with reduced motion", () => {
+  const canvas = document.createElement("canvas");
+  const chase = createChaseCamera(canvas, 0, vi.fn());
+  const foot = { x: 1, y: 0, z: 2 };
+  let now = 0;
+  const follow = (speed: number, reduced = false) => {
+    now += 100;
+    return chase.follow(foot, now, () => [], reduced, speed);
+  };
+  follow(3.6);
+  const resting = chase.camera.fov;
+  expect(chase.sprintIntensity()).toBe(0);
+  follow(34);
+  expect(chase.sprintIntensity()).toBeGreaterThan(0.5);
+  expect(chase.camera.fov).toBeGreaterThan(resting);
+  for (let i = 0; i < 10; i++) follow(0);
+  expect(chase.camera.fov).toBe(resting);
+  follow(34);
+  follow(34, true);
+  expect(chase.sprintIntensity()).toBe(0);
+  canvas.dispatchEvent(new WheelEvent("wheel", { deltaY: 4000, cancelable: true }));
+  follow(34);
+  expect(chase.sprintIntensity()).toBe(0);
+  chase.dispose();
 });
 
 it("orbits with the turn keys and clears held input on focus loss", () => {

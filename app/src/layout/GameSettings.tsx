@@ -445,7 +445,7 @@ export const VisualEffectsSettings = () => {
         />
         <SettingsToggle
           label="Animations"
-          description="Animated characters, scenery and effects"
+          description="Idle poses, other characters, scenery and speed effects"
           checked={visualEffects.spriteAnimations}
           onCheckedChange={(enabled) => setVisualEffect("spriteAnimations", enabled)}
         />

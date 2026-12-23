@@ -1585,6 +1585,42 @@ it("moves a tile-only bystander aside without moving either reported footing", a
   expect(other.root.position.z).toBeCloseTo(-6 + viewer.z);
 });
 
+it("advances the local stride during both steering and routed travel with idle animations disabled", async () => {
+  const viewer = { sector: 724, col: 2, row: 2, x: 0, z: 0 };
+  const f = fixture(true, undefined, () => viewer);
+  f.actors.sync({ ...f.snapshot, thirdPerson: true });
+  f.visible("near");
+  f.actors.update(0, 0, true);
+  await settle();
+  const actor = f.actors.records.get("user:viewer")!;
+  const render = vi.spyOn(actor.model!, "render");
+  viewer.z = -0.1;
+  f.actors.update(25, 0.025, true);
+  const phase = actor.gait;
+  expect(phase).toBeGreaterThan(0);
+  expect(render).toHaveBeenLastCalledWith("walk", phase, true, { gait: "walk" });
+  viewer.row = 3;
+  viewer.z = 0;
+  const step = new Map([
+    [
+      "viewer",
+      {
+        from: { x: 2, y: 2, sector: 724 },
+        to: { x: 2, y: 3, sector: 724 },
+        startedAt: 25,
+      },
+    ],
+  ]);
+  f.actors.update(75, 0.05, true, step);
+  expect(actor.gait).toBeGreaterThan(phase);
+  expect(actor.root.position.z).toBeCloseTo(-7.55);
+  expect(render).toHaveBeenLastCalledWith("walk", actor.gait, true, { gait: "walk" });
+  f.actors.update(125, 0.05, true, step);
+  expect(render).toHaveBeenLastCalledWith("walk", actor.gait, true, { gait: "walk" });
+  f.actors.update(142, 0.017, true);
+  expect(render).toHaveBeenLastCalledWith("idle", 0);
+});
+
 it("uses the local cell and offset together while the presence list changes tiles", async () => {
   const viewer = { sector: 724, col: 2, row: 2, x: 0, z: -1.45 };
   const f = fixture(true, undefined, () => viewer);
