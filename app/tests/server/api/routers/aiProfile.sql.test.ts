@@ -142,61 +142,27 @@ describeWithDatabase("AI rules per jutsu loadout", () => {
     });
   });
 
-  it("names only visible jutsu and items a player's rules may not use", async () => {
+  it("saves a player's rules that name movement and summoning jutsu and items", async () => {
     await resetTables(jutsu, item, userJutsu, userItem);
     await insertJutsus([
-      { id: "jump", name: "Flash Step", effects: [makeTag("move")] },
-      { id: "secret", name: "Secret Step", hidden: true, effects: [makeTag("move")] },
-      { id: "fire", name: "Fireball", effects: [makeTag("damage")] },
+      { id: "jump", effects: [makeTag("move")] },
+      { id: "summon", effects: [makeTag("summon", { aiId: "bot" })] },
     ]);
-    await insertItems([
-      {
-        id: "scroll",
-        name: "Toad Scroll",
-        effects: [makeTag("summon", { aiId: "bot" })],
-      },
-      {
-        id: "sealed",
-        name: "Sealed Scroll",
-        hidden: true,
-        effects: [makeTag("summon", { aiId: "bot" })],
-      },
-    ]);
+    await insertItems([{ id: "step-scroll", effects: [makeTag("move")] }]);
     const api = await callerFor(aiRouter, "player");
     await api.toggleAiProfile({ aiId: "player", custom: true });
     const id = (await player())?.aiProfileId as string;
-    const saveRules = (...actions: AiRuleType["action"][]) =>
-      api.updateAiProfile({
-        id,
-        rules: actions.map((action) => AiRule.parse({ conditions: [], action })),
-        includeDefaultRules: true,
-      });
-    const fire = ActionUseSpecificJutsu.parse({ jutsuId: "fire" });
-    const secret = ActionUseSpecificJutsu.parse({ jutsuId: "secret" });
-    const sealed = ActionUseSpecificItem.parse({ itemId: "sealed" });
-    expect(await saveRules(secret, sealed)).toEqual({
-      success: false,
-      message: "AI rules cannot use jutsu or items that move or summon",
-    });
-    expect(
-      await saveRules(
-        ActionUseSpecificJutsu.parse({ jutsuId: "jump" }),
-        secret,
-        fire,
-        sealed,
-        ActionUseSpecificItem.parse({ itemId: "scroll" }),
-      ),
-    ).toEqual({
-      success: false,
-      message:
-        "AI rules cannot use jutsu or items that move or summon: Flash Step, Toad Scroll",
-    });
-    const saved = await recordQueries(() => saveRules(fire));
+    const rules = [
+      ActionUseSpecificJutsu.parse({ jutsuId: "jump" }),
+      ActionUseSpecificJutsu.parse({ jutsuId: "summon" }),
+      ActionUseSpecificItem.parse({ itemId: "step-scroll" }),
+    ].map((action) => AiRule.parse({ conditions: [], action }));
+    const saved = await recordQueries(() =>
+      api.updateAiProfile({ id, rules, includeDefaultRules: true }),
+    );
     expect(saved.result).toEqual({ success: true, message: "AI rules saved" });
-    expect(saved.statements.join(" ")).not.toContain("from `Item`");
-    const empty = await recordQueries(() => saveRules(ActionEndTurn.parse({})));
-    expect(empty.result.success).toBe(true);
-    expect(empty.statements.join(" ")).not.toMatch(/from `(?:Jutsu|Item)`/i);
+    expect(saved.statements.join(" ")).not.toMatch(/from `(?:Jutsu|Item)`/i);
+    expect((await api.getAiProfile({ id })).rules).toEqual(rules);
   });
 
   it("gives the active jutsu loadout its own rules, and keeps them while it uses Default", async () => {

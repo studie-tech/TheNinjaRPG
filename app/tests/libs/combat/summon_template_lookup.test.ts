@@ -491,10 +491,12 @@ describe("summon piloting flag wiring (effect.playerControlled -> isPiloted)", (
     const res = summon(usersState, effect, [], mkBattle());
     expect(res?.color).toBe("blue");
     expect(findSpawn(usersState, PLAYER_ID)?.isPiloted).toBe(true);
+    // A player fighting by hand gets the controls.
+    expect(findSpawn(usersState, PLAYER_ID)?.isAutoCombat).toBeFalsy();
   });
 
   it("leaves the spawned summon AI-driven when the jutsu is not playerControlled", () => {
-    const usersState = [mkPlayer(), mkTemplate()];
+    const usersState = [{ ...mkPlayer(), isAutoCombat: true }, mkTemplate()];
     const effect = {
       ...mkSummonEffect(),
       playerControlled: false,
@@ -503,6 +505,8 @@ describe("summon piloting flag wiring (effect.playerControlled -> isPiloted)", (
     const res = summon(usersState, effect, [], mkBattle());
     expect(res?.color).toBe("blue");
     expect(findSpawn(usersState, PLAYER_ID)?.isPiloted).toBe(false);
+    // Switching auto combat off only resets piloted summons, so it must not get the flag.
+    expect(findSpawn(usersState, PLAYER_ID)?.isAutoCombat).toBeFalsy();
   });
 
   it("never pilots an AI-cast summon even when the jutsu is playerControlled", () => {
