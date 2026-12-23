@@ -108,13 +108,12 @@ export const validateCharacterModelResources = async (
     string,
     Awaited<ReturnType<typeof inspectCharacterModelSurfaces>>
   >();
-  const joints = new Map<string, Set<string>>();
   for (const batch of chunkArray([...changed], 4)) {
     await Promise.all(
       batch.map(async ([key, variant]) => {
         const { readModelMedia } = await import("@/libs/rendering/world3d/modelMedia");
         const bytes = await readModelMedia(variant.media, AbortSignal.timeout(30_000));
-        joints.set(key, validateCharacterModelDocument(bytes, variant));
+        validateCharacterModelDocument(bytes, variant);
         surfaces.set(key, await inspectCharacterModelSurfaces(bytes, variant));
       }),
     );
@@ -172,8 +171,8 @@ export const validateCharacterModelResources = async (
     ];
     for (const set of sets) {
       if (!set.animations) continue;
-      const rig = joints.get(canonicalJson(set.rig));
-      if (!rig?.size || set.attachments.some(({ bone }) => !rig.has(bone)))
+      const rig = new Set(surfaces.get(canonicalJson(set.rig))?.templateJoints);
+      if (!rig.size || set.attachments.some(({ bone }) => !rig.has(bone)))
         throw new Error(
           "Custom motions require a bound body rig with their attachment joints.",
         );
@@ -198,9 +197,9 @@ export const validateCharacterModelResources = async (
         validateCharacterModelDocument(
           bytes,
           { media, parts: [], attachments: [] },
-          { name, joints },
+          name,
         );
-        await inspectCharacterModelSurfaces(bytes, { animation: name });
+        await inspectCharacterModelSurfaces(bytes, { animation: name, joints });
       }),
     );
   }
@@ -209,7 +208,8 @@ export const validateCharacterModelResources = async (
       model.presentation.surfaces[body] = previous!.presentation!.surfaces[body];
       continue;
     }
-    for (const pieces of appearances(model.variants[body])) {
+    const source = model.variants[body];
+    for (const pieces of appearances(source)) {
       const parents = Object.assign(
         {},
         ...pieces.map((piece) => surfaces.get(canonicalJson(piece))?.cloth?.parents),
@@ -224,7 +224,9 @@ export const validateCharacterModelResources = async (
           followed.add(name);
         }
     }
-    const rows = appearances(model.variants[body]).flat();
+    const template =
+      source.animations || model.profile === "body" ? source.main[0] : undefined;
+    const rows = appearances(source).flat();
     for (const row of rows) {
       const expected = surfaces.get(canonicalJson(row));
       for (const variant of levels(row)) {
@@ -241,7 +243,7 @@ export const validateCharacterModelResources = async (
               !curves.some(
                 (curve) =>
                   curve.source ===
-                  (model.variants[body].animations ?? motionReferences[body])[
+                  (source.animations ?? motionReferences[body])[
                     name as keyof typeof motionReferences.male
                   ].sha256,
               ),
@@ -257,7 +259,7 @@ export const validateCharacterModelResources = async (
           Object.entries(cloth.sources).some(
             ([name, digest]) =>
               digest !==
-              (model.variants[body].animations ?? motionReferences[body])[
+              (source.animations ?? motionReferences[body])[
                 name as keyof typeof cloth.sources
               ].sha256,
           )
@@ -277,7 +279,12 @@ export const validateCharacterModelResources = async (
           throw new Error(
             "Character detail levels must preserve cloth attachment parents.",
           );
-        if (canonicalJson(actual?.rigs) !== canonicalJson(expected?.rigs))
+        if (
+          canonicalJson(actual?.rigs) !== canonicalJson(expected?.rigs) ||
+          (row === template &&
+            canonicalJson(actual?.templateJoints) !==
+              canonicalJson(expected?.templateJoints))
+        )
           throw new Error("Character detail levels must preserve the source rig.");
         if (canonicalJson(actual?.coverage) !== canonicalJson(expected?.coverage))
           throw new Error(
@@ -359,11 +366,11 @@ export const publishCharacterModel = async (
 const selectedNodeNames = (variant: ModelVariant) =>
   [...variant.parts, ...variant.attachments].map(({ node }) => node);
 
-/** Require bounded glTF geometry or texture-free motions targeting the selected body's joints before publication. */
+/** Require bounded glTF geometry or texture-free motion channels before decoding. */
 export const validateCharacterModelDocument = (
   bytes: Uint8Array,
   variant: ModelVariant,
-  animation?: { name: string; joints: ReadonlySet<string> },
+  animation?: string,
 ) => {
   const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
   if (
@@ -394,7 +401,7 @@ export const validateCharacterModelDocument = (
   // Validate every node, including hidden/unselected branches, before GLTFLoader traverses it.
   const parentByChild = new Map<number, number>();
   const skinnedMeshes = new Set<number>();
-  const skinJoints = new Map<number, Set<string>>();
+  const checkedSkins = new Set<number>();
   for (const [index, node] of nodes.entries()) {
     if (
       (node.mesh !== undefined && !meshes[node.mesh]) ||
@@ -403,7 +410,7 @@ export const validateCharacterModelDocument = (
       throw new Error("The model references missing geometry or a missing rig.");
     if (node.mesh !== undefined && node.skin !== undefined) {
       skinnedMeshes.add(node.mesh);
-      if (!skinJoints.has(node.skin)) {
+      if (!checkedSkins.has(node.skin)) {
         const names = new Set<string>();
         for (const joint of skins[node.skin]!.joints) {
           const name = nodes[joint]?.name;
@@ -411,7 +418,7 @@ export const validateCharacterModelDocument = (
             throw new Error("The character rig has missing or duplicate joints.");
           names.add(name);
         }
-        skinJoints.set(node.skin, names);
+        checkedSkins.add(node.skin);
       }
     }
     for (const child of node.children ?? []) {
@@ -465,7 +472,7 @@ export const validateCharacterModelDocument = (
   if (document.images.some((image) => !textures.has(image.uri)))
     throw new Error("Character models may use only their declared image dependencies.");
   const nodesByName = groupBy(nodes, "name");
-  if (animation) {
+  if (animation !== undefined) {
     if (
       meshes.length ||
       skins.length ||
@@ -474,7 +481,7 @@ export const validateCharacterModelDocument = (
     )
       throw new Error("Character motions must contain only animation data.");
     const clip = motionDocumentValidator.parse(raw).animations[0]!;
-    if (clip.name !== animation.name || !clip.channels.length)
+    if (clip.name !== animation || !clip.channels.length)
       throw new Error("The character motion has a missing or incorrect name.");
     const targets = new Set<string>();
     for (const channel of clip.channels) {
@@ -486,7 +493,6 @@ export const validateCharacterModelDocument = (
         rotation = channel.target.path === "rotation";
       if (
         !node?.name ||
-        !animation.joints.has(node.name) ||
         nodesByName.get(node.name)?.length !== 1 ||
         targets.has(target) ||
         !input ||
@@ -505,7 +511,7 @@ export const validateCharacterModelDocument = (
         );
       targets.add(target);
     }
-    return new Set<string>();
+    return;
   }
   for (const name of selectedNodeNames(variant))
     if (nodesByName.get(name)?.length !== 1)
@@ -545,28 +551,15 @@ export const validateCharacterModelDocument = (
     }
   if (!triangles || triangles > 100_000)
     throw new Error("A character model must contain at most 100,000 triangles.");
-  // Only the first bound mesh in each selected part supplies motion targets.
-  const firstBoundJoints = (node?: (typeof nodes)[number]): Set<string> | undefined => {
-    if (!node) return;
-    if (node.mesh !== undefined && node.skin !== undefined)
-      return skinJoints.get(node.skin);
-    for (const child of node.children ?? []) {
-      const joints = firstBoundJoints(nodes[child]);
-      if (joints) return joints;
-    }
-  };
-  const selectedJoints = new Set<string>();
-  for (const part of variant.parts) {
-    if (!part.skinned) continue;
-    const joints = firstBoundJoints(nodesByName.get(part.node)?.[0]);
-    if (!joints)
+  const hasSkin = (node?: (typeof nodes)[number]): boolean =>
+    (node?.mesh !== undefined && node.skin !== undefined) ||
+    !!node?.children?.some((child) => hasSkin(nodes[child]));
+  for (const part of variant.parts)
+    if (part.skinned && !hasSkin(nodesByName.get(part.node)?.[0]))
       throw new Error("A skinned part must contain a mesh bound to the character rig.");
-    for (const name of joints) selectedJoints.add(name);
-  }
   for (const { node } of variant.attachments)
-    if (firstBoundJoints(nodesByName.get(node)?.[0]))
+    if (hasSkin(nodesByName.get(node)?.[0]))
       throw new Error("Rigid equipment cannot contain a separate skin.");
-  return selectedJoints;
 };
 
 const modelIndex = z.number().int().nonnegative();
@@ -737,7 +730,7 @@ const publishModelResource = async (bytes: Buffer, extension: string, type: stri
 /** Decode changed geometry with the runtime's parser; textures are checked separately without a DOM or GPU. */
 const inspectCharacterModelSurfaces = async (
   bytes: Uint8Array,
-  target: ModelVariant | { animation: string },
+  target: ModelVariant | { animation: string; joints: ReadonlySet<string> },
 ) => {
   const [
     { createModelLoader },
@@ -765,6 +758,7 @@ const inspectCharacterModelSurfaces = async (
     regions = new Set<number>(),
     rigs = new Set<string>(),
     coverage = new Set<number>();
+  let templateJoints: string[] | undefined;
   try {
     const cloth = readCharacterClothMotions(loaded);
     const contact = readCharacterGroundContact(loaded);
@@ -792,6 +786,10 @@ const inspectCharacterModelSurfaces = async (
         throw new Error(
           "Character motions must contain finite ordered keyframes lasting at most 30 seconds.",
         );
+      // GLTFLoader normalizes both bone and track names before binding.
+      for (const track of clip.tracks)
+        if (!target.joints.has(track.name.slice(0, track.name.lastIndexOf("."))))
+          throw new Error("Character motions must target unique body joints.");
     } else {
       const nodes = characterModelNodes(loaded);
       for (const name of selectedNodeNames(target))
@@ -802,7 +800,12 @@ const inspectCharacterModelSurfaces = async (
       if (node.userData.characterCloth) readCharacterClothSettings(node);
       if (!(node instanceof Mesh)) return;
       const bones = node instanceof SkinnedMesh ? node.skeleton.bones : undefined;
-      if (bones) rigs.add(canonicalJson(bones.map((bone) => bone.name).sort()));
+      if (bones) {
+        const names = bones.map((bone) => bone.name).sort();
+        // createCharacterModel binds to the first skin in the whole active scene.
+        templateJoints ??= names;
+        rigs.add(canonicalJson(names));
+      }
       packCharacterPartLabels(node.geometry);
       const position = node.geometry.getAttribute("position"),
         channel = node.geometry.getAttribute("_dye_channel"),
@@ -906,6 +909,7 @@ const inspectCharacterModelSurfaces = async (
         : undefined,
       materials: [...materials].map((id) => characterMaterials[id - 1]!).sort(),
       regions: [...regions].sort(),
+      templateJoints,
       rigs: [...rigs].sort(),
       coverage: [...coverage].sort(),
     };
