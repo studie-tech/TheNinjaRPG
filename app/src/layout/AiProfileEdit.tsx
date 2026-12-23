@@ -32,6 +32,7 @@ import { useRequiredUserDataSelector } from "@/utils/UserContext";
 import type { AiRuleType, ZodAllAiAction, ZodAllAiCondition } from "@/validators/ai";
 import {
   ActionMoveTowardsOpponent,
+  AI_BASIC_ACTIONS,
   AiActionTypes,
   AiConditionTypes,
   AiRule,
@@ -45,6 +46,7 @@ import {
   enforceExtraRules,
   enmityRankSchema,
   getActionSchema,
+  getAiBasicAction,
   getBackupRules,
   getConditionSchema,
   isEnmityTarget,
@@ -1106,6 +1108,10 @@ const RuleActionEditor: React.FC<{
   const currentActionType = rule.action.type;
   const itemId = "itemId" in rule.action ? rule.action.itemId : undefined;
   const coordinates = "target" in rule.action ? rule.action.coordinates : undefined;
+  const basicAction =
+    "actionId" in rule.action ? getAiBasicAction(rule.action.actionId) : undefined;
+  // Self-targeted basic actions always act on the fighter, so their target is not asked.
+  const showsTarget = "target" in rule.action && !basicAction?.selfTarget;
   return (
     <div className="flex flex-col gap-2">
       <Select
@@ -1167,6 +1173,40 @@ const RuleActionEditor: React.FC<{
             }
           />
         )}
+        {"actionId" in rule.action && (
+          <Select
+            disabled={!canEdit}
+            value={rule.action.actionId}
+            onValueChange={(e) =>
+              updateAction(ruleIndex, (action) => {
+                const next = getAiBasicAction(e);
+                if (!next || !("actionId" in action)) return action;
+                return {
+                  ...action,
+                  actionId: next.id,
+                  target: next.defaultTarget,
+                  enmityRank: undefined,
+                  coordinates: undefined,
+                };
+              })
+            }
+          >
+            <SelectTrigger aria-label="Basic action">
+              <SelectValue placeholder="Select basic action" />
+            </SelectTrigger>
+            <SelectContent id="available_action">
+              {AI_BASIC_ACTIONS.map((basic) => (
+                <SelectItem key={basic.id} value={basic.id}>
+                  {basic.name}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+        )}
+        {basicAction?.selfTarget && <p>{basicAction.name} always targets yourself.</p>}
+        {basicAction?.id === "replacementTechnique" && (
+          <p>Pick an empty-ground target; other targets skip this rule.</p>
+        )}
         {"itemId" in rule.action && (
           <Select
             disabled={!canEdit}
@@ -1226,7 +1266,7 @@ const RuleActionEditor: React.FC<{
             }
           />
         )}
-        {"target" in rule.action && (
+        {showsTarget && "target" in rule.action && (
           <Select
             disabled={!canEdit}
             value={rule.action.target}

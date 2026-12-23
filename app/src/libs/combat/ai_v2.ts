@@ -47,6 +47,7 @@ import { secureRandomInt } from "@/utils/math";
 import type { ZodAllAiAction, ZodAllAiCondition } from "@/validators/ai";
 import {
   ActionEndTurn,
+  AI_BASIC_ACTION_IDS,
   aiRoundNumbersSchema,
   enforceExtraRules,
   getBackupRules,
@@ -169,30 +170,44 @@ export const performAIaction = (
     // Is it a user or an AI
     const isUser = user.userId.includes("user_");
     // Possible actions
-    const allActions = availableUserActions(nextBattle, user.userId, true, true).filter(
-      (action) => {
-        const costs = calcPoolCost(action, nextBattle.usersEffects, user);
-        if (user.curHealth < costs.hpCost) return false;
-        if (user.curChakra < costs.cpCost) return false;
-        if (user.curStamina < costs.spCost) return false;
-        // Keep guaranteed no-op summons and capped pure-puppet casts out of candidates.
-        if (!isSummonActionCastable(action, nextBattle)) return false;
-        if (puppetActionBlockedReason(action, user, nextBattle)) return false;
-        if (isUser && action.id !== "move") {
-          if (
-            action.effects.some((e) => "type" in e && e.type === "move") ||
-            action.effects.some((e) => "type" in e && e.type === "summon")
-          ) {
-            return false;
-          }
-        }
-        return true;
-      },
-    );
-    const availActions = allActions.filter((action) => {
-      const check = actionPointsAfterAction(user, nextBattle, action);
-      return check.canAct;
+    const affordableActions = availableUserActions(
+      nextBattle,
+      user.userId,
+      true,
+      true,
+    ).filter((action) => {
+      const costs = calcPoolCost(action, nextBattle.usersEffects, user);
+      if (user.curHealth < costs.hpCost) return false;
+      if (user.curChakra < costs.cpCost) return false;
+      if (user.curStamina < costs.spCost) return false;
+      // Keep guaranteed no-op summons and capped pure-puppet casts out of candidates.
+      if (!isSummonActionCastable(action, nextBattle)) return false;
+      if (puppetActionBlockedReason(action, user, nextBattle)) return false;
+      return true;
     });
+    // Player profiles may not move or summon through jutsu, items or effect searches.
+    const allActions = affordableActions.filter((action) => {
+      if (isUser && action.id !== "move") {
+        if (
+          action.effects.some((e) => "type" in e && e.type === "move") ||
+          action.effects.some((e) => "type" in e && e.type === "summon")
+        ) {
+          return false;
+        }
+      }
+      return true;
+    });
+    const canActWith = (action: CombatAction) =>
+      actionPointsAfterAction(user, nextBattle, action).canAct;
+    const availActions = allActions.filter(canActWith);
+    // A use_basic_action rule names one allow-listed basic action, so a player's
+    // own rule may pick Replacement Technique, which every human can use too.
+    const availBasicActions = affordableActions.filter(
+      (action) =>
+        action.type === "basic" &&
+        AI_BASIC_ACTION_IDS.some((id) => id === action.id) &&
+        canActWith(action),
+    );
     // User hex
     const origin = findHex(grid, user);
     // Prepare living combatants once from the state after earlier actions.
@@ -607,6 +622,14 @@ export const performAIaction = (
               (a) => "itemId" in rule.action && a.id === rule.action.itemId,
             ),
           );
+        } else if (rule.action.type === "use_basic_action") {
+          const { actionId } = rule.action;
+          const basic = availBasicActions.find((a) => a.id === actionId);
+          // Stances, heals and Cleanse act on the actor whatever the rule targets.
+          nextAction =
+            basic?.target === "SELF"
+              ? { action: basic, long: user.longitude, lat: user.latitude }
+              : aimAction(basic);
         } else if (rule.action.type === "use_random_jutsu") {
           const jutsus = availActions.filter((a) => a.type === "jutsu");
           nextAction = aimAction(

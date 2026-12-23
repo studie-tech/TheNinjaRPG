@@ -222,6 +222,69 @@ export const ActionUseSpecificJutsu = z.object({
   ...actionTargetSettings,
 });
 
+/**
+ * Basic combat actions every ninja has, which an AI rule may name. Ids match
+ * getDefaultBasicActions in libs/combat/actions.ts. Flee, Move and End Turn are left
+ * out: moving and ending the turn have their own rule actions, and fleeing is left to
+ * the player. Self-targeted actions always aim at the actor, so their rule target is
+ * ignored; the others start from `defaultTarget`.
+ */
+export const AI_BASIC_ACTIONS = [
+  {
+    id: "basicAttack",
+    name: "Basic Attack",
+    selfTarget: false,
+    defaultTarget: "CLOSEST_OPPONENT",
+  },
+  {
+    id: "offensiveStance",
+    name: "Offensive Stance",
+    selfTarget: true,
+    defaultTarget: "SELF",
+  },
+  {
+    id: "defensiveStance",
+    name: "Defensive Stance",
+    selfTarget: true,
+    defaultTarget: "SELF",
+  },
+  { id: "basicHeal", name: "Basic Heal", selfTarget: true, defaultTarget: "SELF" },
+  { id: "meditate", name: "Meditate", selfTarget: true, defaultTarget: "SELF" },
+  { id: "cleanse", name: "Cleanse", selfTarget: true, defaultTarget: "SELF" },
+  { id: "clear", name: "Clear", selfTarget: false, defaultTarget: "CLOSEST_OPPONENT" },
+  {
+    id: "replacementTechnique",
+    name: "Replacement Technique",
+    selfTarget: false,
+    defaultTarget: "EMPTY_GROUND_CLOSEST_TO_OPPONENT",
+  },
+] as const satisfies readonly {
+  id: string;
+  name: string;
+  selfTarget: boolean;
+  defaultTarget: (typeof AvailableTargets)[number];
+}[];
+
+export const AI_BASIC_ACTION_IDS = AI_BASIC_ACTIONS.map((action) => action.id) as [
+  (typeof AI_BASIC_ACTIONS)[number]["id"],
+  ...(typeof AI_BASIC_ACTIONS)[number]["id"][],
+];
+
+export type AiBasicActionId = (typeof AI_BASIC_ACTION_IDS)[number];
+
+export const getAiBasicAction = (id: string) =>
+  AI_BASIC_ACTIONS.find((action) => action.id === id);
+
+export const ActionUseBasicAction = z.object({
+  type: z.literal("use_basic_action").prefault("use_basic_action"),
+  description: z
+    .string()
+    .prefault("Use a basic action every ninja has, e.g. a stance or Clear"),
+  actionId: z.enum(AI_BASIC_ACTION_IDS).prefault("offensiveStance"),
+  ...actionTargetSettings,
+  target: z.enum(AvailableActionTargets).prefault("SELF"),
+});
+
 export const ActionUseRandomJutsu = z.object({
   type: z.literal("use_random_jutsu").prefault("use_random_jutsu"),
   description: z.string().prefault("Use random jutsu"),
@@ -274,6 +337,7 @@ export const ZodAllAiActions = z.union([
   ActionEndTurn,
   ActionUseSpecificJutsu,
   ActionUseSpecificItem,
+  ActionUseBasicAction,
   ActionUseRandomJutsu,
   ActionUseRandomItem,
   ActionWithEffectHighestPower,
