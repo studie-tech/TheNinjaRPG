@@ -15,11 +15,7 @@ import {
 } from "@/libs/chakraStorm/sim";
 import { resolveSpriteAppearance } from "@/libs/characterSprites/appearance";
 import { chakraStormSun, eventSound } from "@/libs/rendering/chakraStormPresentation";
-import {
-  MAX_FRAME_RATE,
-  renderingFrames,
-  waitingFrameRate,
-} from "@/libs/rendering/frameLoop";
+import { MAX_FRAME_RATE, waitingFrameRate } from "@/libs/rendering/frameLoop";
 import { reportRendererFailure } from "@/libs/rendering/telemetry";
 import { bindArenaScenery } from "@/libs/rendering/world3d/arenaScenery";
 import { createChakraStormActors } from "@/libs/rendering/world3d/chakraStormActors";
@@ -52,7 +48,7 @@ import {
   unarmedGuard,
 } from "@/libs/rendering/world3d/fittedCombatLoader";
 import type { CharacterModelSources } from "@/libs/rendering/world3d/modelProfile";
-import { createWorldScene } from "@/libs/rendering/world3d/scene";
+import { createWorldScene, startMinigameFrames } from "@/libs/rendering/world3d/scene";
 import { createWorldWeather3d } from "@/libs/rendering/world3d/weather";
 import type {
   CharacterAnimationName,
@@ -115,9 +111,6 @@ export const createChakraStormScene = async (options: {
   heroRoot.scale.setScalar(1.5);
   game.scene.add(heroRoot, effects.container, meters.container, silhouette.container);
   let wake = () => {},
-    disposed = false,
-    unsubscribe: (() => void) | undefined,
-    presented = -Infinity,
     overAt: number | undefined,
     width = 1,
     height = 1,
@@ -145,10 +138,7 @@ export const createChakraStormScene = async (options: {
       reportRendererFailure(error, { surface: "chakra-storm", phase: "init" });
   };
   const dispose = () => {
-    if (disposed) return;
-    disposed = true;
-    unsubscribe?.();
-    unsubscribe = undefined;
+    if (signal.aborted) return;
     owner.abort();
     terrain?.dispose();
     actors?.dispose();
@@ -160,7 +150,6 @@ export const createChakraStormScene = async (options: {
     overlay?.dispose();
     feedback?.dispose();
     weather?.dispose();
-    motion.removeEventListener("change", wake);
     options.signal.removeEventListener("abort", dispose);
     game.dispose();
   };
@@ -246,22 +235,19 @@ export const createChakraStormScene = async (options: {
       const p = world.point(x, y, above).project(game.camera);
       return p.set(((p.x + 1) * width) / 2, ((1 - p.y) * height) / 2, p.z);
     };
-    const tick = (now: number) => {
-      if (disposed || !game.isActive()) {
-        unsubscribe?.();
-        unsubscribe = undefined;
-        return;
-      }
-      const initial = options.getView(),
-        rate =
-          initial.state?.draft && !initial.state.over
-            ? waitingFrameRate(motion.matches || !game.visualEffects.spriteAnimations)
-            : MAX_FRAME_RATE;
-      if (now - presented < renderingFrames.minimumInterval(rate)) return;
-      const startedAt = performance.now(),
-        delta = presented > 0 ? Math.min(0.1, (now - presented) / 1000) : 0;
-      presented = now;
-      try {
+    wake = startMinigameFrames({
+      game,
+      signal,
+      motion,
+      onError: options.onError,
+      frameRate: () => {
+        const initial = options.getView();
+        return initial.state?.draft && !initial.state.over
+          ? waitingFrameRate(motion.matches || !game.visualEffects.spriteAnimations)
+          : MAX_FRAME_RATE;
+      },
+      render: (frame, delta, stop) => {
+        const { now } = frame;
         options.onFrame(delta);
         const view = options.getView(),
           state = view.state,
@@ -269,7 +255,7 @@ export const createChakraStormScene = async (options: {
         width = Math.max(1, rect.width);
         height = Math.max(1, rect.height);
         if (!state) {
-          game.renderNow({ now, startedAt, rate });
+          game.renderNow(frame);
           return;
         }
         const reduced = motion.matches || !game.visualEffects.spriteAnimations,
@@ -511,7 +497,7 @@ export const createChakraStormScene = async (options: {
           actors: crowd.records,
           flash,
         });
-        game.renderNow({ now, startedAt, rate });
+        game.renderNow(frame);
         if (
           overAt !== undefined &&
           now - overAt > 2500 &&
@@ -519,29 +505,10 @@ export const createChakraStormScene = async (options: {
             reduced ||
             now - overAt >= player.duration("die") * 1000)
         ) {
-          unsubscribe?.();
-          unsubscribe = undefined;
+          stop();
         }
-      } catch (error) {
-        unsubscribe?.();
-        unsubscribe = undefined;
-        options.onError(error);
-      }
-    };
-    wake = () => {
-      if (disposed || !game.isActive()) {
-        unsubscribe?.();
-        unsubscribe = undefined;
-        return;
-      }
-      if (!unsubscribe) {
-        presented = -Infinity;
-        unsubscribe = renderingFrames.subscribe(tick);
-      }
-    };
-    game.setOnChange(wake);
-    motion.addEventListener("change", wake);
-    wake();
+      },
+    });
     return { dispose, setPaused: game.setPaused };
   } catch (error) {
     dispose();
