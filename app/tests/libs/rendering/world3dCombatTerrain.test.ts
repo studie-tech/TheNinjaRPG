@@ -6,9 +6,11 @@ import type { ReturnedBattle } from "@/libs/combat/types";
 import { prepareCombatField } from "@/libs/rendering/scenes/combatTerrain";
 import {
   createWorldCombatTerrain,
+  prepareCombatScenery,
   prepareWorldCombatTerrain,
 } from "@/libs/rendering/world3d/combatTerrain";
 import {
+  sectorGroundPoint,
   WORLD_HEX_RADIUS,
   WORLD_WATER_DROP,
   worldGroundHeight,
@@ -57,6 +59,27 @@ describe("physical combat terrain", () => {
       }
     },
   );
+
+  it("places fighters in front of trees on their own hex and leaves clear hexes alone", () => {
+    const data = prepareWorldCombatTerrain(battle(), alea("arena"), false);
+    const eye = { x: -23, z: 39 };
+    const { layout, positions } = prepareCombatScenery(data, eye);
+    const tree = [...layout.groups].find(([id]) => id.startsWith("woodland.oak-"))![1]
+      .matrices[0]!.elements;
+    const trunk = { x: tree[12], z: tree[14] };
+    const tile = data.grid.pointToHex(sectorGroundPoint(trunk, 4), {
+      allowOutside: false,
+    })!;
+    const foot = positions.get(tile)!;
+    expect(Math.hypot(foot.x - trunk.x, foot.z - trunk.z)).toBeGreaterThan(1.5);
+    expect((foot.x - trunk.x) * eye.x + (foot.z - trunk.z) * eye.z).toBeGreaterThan(0);
+    for (const [hex, at] of positions)
+      expect(
+        data.grid.pointToHex(sectorGroundPoint(at, hex.width), { allowOutside: false }),
+      ).toBe(hex);
+    expect(positions.size).toBeLessThan(data.grid.size);
+    expect(prepareCombatScenery({ ...data, scenery: [] }, eye).positions.size).toBe(0);
+  });
 
   it("keeps navigation and relief when the light layout omits scenery", () => {
     const full = prepareWorldCombatTerrain(battle(), alea("arena"), false),

@@ -175,7 +175,6 @@ export default function BattleReplayField({
         onPresent: ({ logVersion }) => presented.current(logVersion),
         onTap: () => {},
         onHover: () => {},
-        onZoom: () => {},
         onCameraChange: setCamera,
         play: (url, volume) => {
           void playPreloadedAudio(url, volume);

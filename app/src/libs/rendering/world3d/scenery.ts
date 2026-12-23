@@ -42,8 +42,22 @@ export const createWorldScenery = async (
   descriptions: readonly WorldSpriteDescription[],
   grid: Grid<TerrainHex>,
   signal: AbortSignal,
-  /** Compact battlefields can share one batch; travel retains cells for independent distance culling. */
   cellSize = 16,
+  dressing?: SectorDressing,
+  sectorPosition?: Vector3,
+) => {
+  signal.throwIfAborted();
+  const layout = worldSceneryLayout(descriptions, grid, published, dressing);
+  return instanceWorldScenery(layout, grid, signal, cellSize, dressing, sectorPosition);
+};
+
+/** Build the batches from the same placements used to choose combat footing. */
+export const instanceWorldScenery = async (
+  layout: ReturnType<typeof worldSceneryLayout>,
+  grid: Grid<TerrainHex>,
+  signal: AbortSignal,
+  /** Compact battlefields can share one batch; travel retains cells for independent distance culling. */
+  cellSize = Infinity,
   dressing?: SectorDressing,
   sectorPosition?: Vector3,
 ) => {
@@ -70,7 +84,6 @@ export const createWorldScenery = async (
   try {
     const climate = landscapeClimate(grid);
     const winter = climate === "winter";
-    const layout = worldSceneryLayout(descriptions, grid, published, dressing);
     const shelter =
       dressing && !winter ? createVergeShelter(grid, layout.groups) : undefined;
     if (layout.cargo.length)

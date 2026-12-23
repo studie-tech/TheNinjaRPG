@@ -13,6 +13,7 @@ import {
   Scene,
   Vector3,
 } from "three";
+import { createMapAnchors } from "@/libs/mapAnchors";
 import * as highlights from "@/libs/rendering/combatHighlights";
 import { AMBIENT_FRAME_RATE, renderingFrames } from "@/libs/rendering/frameLoop";
 import type { CombatSceneSnapshot } from "@/libs/rendering/scenes/combat";
@@ -173,7 +174,7 @@ const fixture = () => {
     animate: vi.fn(),
   };
   vi.spyOn(feedback, "createWorldCombatFeedback").mockReturnValue(numbers);
-  vi.spyOn(scenery, "createWorldScenery").mockImplementation(async () => ({
+  vi.spyOn(scenery, "instanceWorldScenery").mockImplementation(async () => ({
     container: new Group(),
     lanterns: [],
     trunks: createTreeTrunks(new Vector3()),
@@ -199,7 +200,6 @@ const fixture = () => {
     onError: vi.fn(),
     onTap: vi.fn(),
     onHover: vi.fn(),
-    onZoom: vi.fn(),
     onPresent: vi.fn(),
     play: vi.fn(),
     initialZoom: 1,
@@ -261,19 +261,29 @@ it("uses the outdoor night key and honors disabled day/night and sunlight indepe
   }
 });
 
-it("keeps the active formation inside the HUD without saving automatic zoom", async () => {
+it("frames living fighters between the controls and respects manual zoom", async () => {
   const f = fixture();
   f.state.presentationTopInset = 36;
   f.state.presentationBottomInset = 24;
-  const field = await createWorldCombatScene({ ...f.options, initialZoom: null });
+  const anchors = createMapAnchors();
+  const field = await createWorldCombatScene({
+    ...f.options,
+    anchors,
+    initialZoom: null,
+  });
   try {
     const { camera, controls } = f.game;
     const centre = controls.target.clone();
     const up = new Vector3().setFromMatrixColumn(camera.matrixWorld, 1);
+    const right = new Vector3().setFromMatrixColumn(camera.matrixWorld, 0);
+    const eye = camera.position.clone().sub(centre);
+    expect(Math.abs(eye.x)).toBeGreaterThan(0);
+    expect(eye.y).toBeGreaterThan(0);
+    expect(eye.z).toBeGreaterThan(0);
     const add = (id: string, x: number, y: number) => {
       const root = new Group();
       root.position.copy(centre).addScaledVector(up, y);
-      root.position.x += x;
+      root.position.addScaledVector(right, x);
       const head = root.position.clone().addScaledVector(up, 3);
       const fighter = {
         root,
@@ -300,7 +310,8 @@ it("keeps the active formation inside the HUD without saving automatic zoom", as
     expect(wide).toBeLessThan(1.5);
     const head = far.head.clone().project(camera);
     const foot = near.root.position.clone().project(camera);
-    expect((1 - head.y) * 240).toBeCloseTo(36 + 16);
+    expect((1 - head.y) * 240).toBeGreaterThan(36 + 16);
+    expect(head.x + foot.x).toBeCloseTo(0);
     expect((1 + foot.y) * 240).toBeGreaterThanOrEqual(24);
     expect(Math.abs(head.x)).toBeLessThan(1);
     expect(Math.abs(foot.x)).toBeLessThan(1);
@@ -314,8 +325,22 @@ it("keeps the active formation inside the HUD without saving automatic zoom", as
     far.head.z += 3;
     f.actor.records.delete("ally");
     seek(300);
-    expect(camera.zoom).toBe(wide);
-    expect(f.options.onZoom).not.toHaveBeenCalled();
+    expect(camera.zoom).toBeGreaterThan(wide);
+    expect(far.root.position.clone().project(camera).x).toBeCloseTo(0);
+    expect(camera.zoom).toBeLessThanOrEqual(controls.maxZoom);
+    const release = anchors.follow(
+      "lesson",
+      { kind: "tile", sector: 0, x: 0, y: 0 },
+      vi.fn(),
+    );
+    seek(325);
+    const lesson = field.grid.getHex({ col: 0, row: 0 })!;
+    const at = worldGroundPoint(lesson, lesson.width);
+    const marked = new Vector3(at.x, worldGroundHeight(lesson), at.z).project(camera);
+    expect(Math.abs(marked.x)).toBeLessThan(1);
+    expect(Math.abs(marked.y)).toBeLessThan(1);
+    expect(Math.abs(far.head.clone().project(camera).x)).toBeLessThan(1);
+    release();
     f.game.canvas.getBoundingClientRect = () =>
       ({ x: 0, y: 0, left: 0, top: 0, width: 332, height: 215 }) as DOMRect;
     f.actor.records.set("ally", near);

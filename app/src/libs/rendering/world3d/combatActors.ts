@@ -1041,6 +1041,7 @@ export const createWorldCombatActors = (options: {
   sources?: CharacterModelSources;
   fittedFighters?: ReplayFighters | "live";
   grid: Grid<TerrainHex>;
+  positions?: ReadonlyMap<TerrainHex, { x: number; z: number }>;
   camera?: Camera;
   modelCeiling?: () => CharacterModelDetail;
   pixelsPerMetre?: () => number;
@@ -1112,7 +1113,7 @@ export const createWorldCombatActors = (options: {
     return promise;
   };
   const point = (tile: TerrainHex) => {
-    const at = worldGroundPoint(tile, tile.width);
+    const at = options.positions?.get(tile) ?? worldGroundPoint(tile, tile.width);
     return new Vector3(at.x, worldGroundHeight(tile), at.z);
   };
   const release = (record: Fighter) => {
@@ -3266,9 +3267,7 @@ const faceIncomingMelee = (records: Map<string, Fighter>) => {
         combatFootprintDistance(user, foe) !== 1
       )
         continue;
-      const from = attacker.walk
-          ? worldGroundPoint(attacker.target, attacker.target.width)
-          : attacker.root.position,
+      const from = attacker.walk?.points.at(-1) ?? attacker.root.position,
         to = defender.root.position;
       // A follow-up can start while the previous hit is still playing.
       // Return to guard during windup so the predicted contact pose is reachable.

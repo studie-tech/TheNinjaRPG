@@ -17,7 +17,7 @@ import {
 } from "three";
 import { resolveSpriteAppearance } from "@/libs/characterSprites/appearance";
 import type { BattleUserState, ReturnedBattle } from "@/libs/combat/types";
-import { createHexGrid } from "@/libs/hexgrid";
+import { createHexGrid, type TerrainHex } from "@/libs/hexgrid";
 import { createCombatPlayback } from "@/libs/rendering/scenes/combatPlayback";
 import * as billboards from "@/libs/rendering/world3d/billboard";
 import * as motions from "@/libs/rendering/world3d/characterMotion";
@@ -147,6 +147,7 @@ const fixture = (
       camera,
       fittedFighters,
       grid,
+      positions: new Map<TerrainHex, { x: number; z: number }>(),
       pixelsPerMetre: view ? () => view.pixels : undefined,
       modelCeiling: view ? () => view.ceiling : undefined,
       modelPixelRatio: () => view?.resolution ?? 1,
@@ -996,17 +997,22 @@ it("keeps fighters on physical path heights and settles movement without mutatin
     ...f.snapshot.battle,
     usersState: [{ ...user, longitude: 4 }, f.snapshot.battle.usersState[1]!],
   };
+  const tile = f.grid.getHex({ col: 4, row: 2 })!,
+    point = worldGroundPoint(tile, tile.width);
+  point.x += 0.8;
+  f.options.positions.set(tile, point);
   f.actors.sync(f.snapshot);
   expect(f.update(100, 0.1)).toBe(true);
   expect(f.actors.position("a")!.distanceTo(start)).toBeGreaterThan(0);
   f.update(1000, 0.9);
-  const tile = f.grid.getHex({ col: 4, row: 2 })!,
-    point = worldGroundPoint(tile, tile.width);
   expect(
     f.actors
       .position("a")!
       .distanceTo(new Vector3(point.x, worldGroundHeight(tile), point.z)),
   ).toBeLessThan(1e-8);
+  f.actors.snap(true);
+  expect(f.actors.position("a")!.x).toBeCloseTo(point.x);
+  expect(f.actors.records.get("a")!.target).toBe(tile);
   expect(f.options.onStep).toHaveBeenCalled();
   expect(before.usersState[0]!.longitude).toBe(1);
   expect(f.load).toHaveBeenCalledTimes(2);

@@ -17,8 +17,7 @@ export type CombatSceneOptions = {
   getSnapshot: () => CombatSceneSnapshot;
   onTap: (tile: TerrainHex | undefined, character?: CombatHover) => void;
   onHover: (hover: CombatHover | null) => void;
-  onZoom: (zoom: number) => void;
-  /** Immediate view state for camera controls; saved zoom keeps its existing debounce and bounds. */
+  /** Immediate view state for camera controls. */
   onCameraChange?: (view: CombatCameraView) => void;
   /** Artwork can invalidate a paused field before its initial readiness promise resolves. */
   onInvalidateReady?: (invalidate: () => void) => void;

@@ -346,7 +346,6 @@ export const createBattlefieldPreview = async (
       getSnapshot,
       onTap: () => {},
       onHover: () => {},
-      onZoom: () => {},
       play: (url, volume) => {
         if (live && sound) void (options.onSound ?? playPreloadedAudio)(url, volume);
       },
