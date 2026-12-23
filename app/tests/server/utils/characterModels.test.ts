@@ -1,6 +1,7 @@
 import { afterEach, expect, it, vi } from "bun:test";
 import { createHash } from "node:crypto";
 import { gzipSync } from "node:zlib";
+import { BufferGeometry, Material, Skeleton } from "three";
 import motionReferences from "@/drizzle/data/characterModels/animations.json";
 import {
   validateCharacterModelDocument,
@@ -42,6 +43,7 @@ const zonedModel = (
     primaryJoints?: Uint16Array;
     additionalJoints?: Uint16Array;
     omit?: "JOINTS_0" | "WEIGHTS_0" | "JOINTS_1" | "WEIGHTS_1";
+    morph?: boolean;
     rigid?: boolean;
     hands?: boolean;
     sceneNodes?: number[];
@@ -93,6 +95,7 @@ const zonedModel = (
   });
   const attributes = Object.fromEntries(arrays.map(([name], i) => [name, i]));
   if (skin?.omit) delete attributes[skin.omit];
+  const targets = skin?.morph ? [{ POSITION: 0 }] : undefined;
   return glb(
     {
       ...document(),
@@ -113,7 +116,7 @@ const zonedModel = (
         type,
         count: a.length / (type === "VEC4" ? 4 : type === "VEC3" ? 3 : 1),
       })),
-      meshes: [{ primitives: [{ attributes }] }],
+      meshes: [{ primitives: [{ attributes, targets }] }],
     },
     binary,
   );
@@ -763,6 +766,35 @@ it("validates every authored emitter before publishing a model", async () => {
     }),
   ).rejects.toThrow();
 });
+it.each(["active", "inactive"] as const)(
+  "disposes the %s outfit and its shared material once after validation",
+  async (scene) => {
+    const raw = zonedModel([1, 1, 1]),
+      length = new DataView(raw.buffer).getUint32(12, true),
+      data = JSON.parse(new TextDecoder().decode(raw.subarray(20, 20 + length)));
+    // Supplying normals and tangents without vertex colors keeps the loader's original material.
+    const primitive = data.meshes[0].primitives[0];
+    const attributes = primitive.attributes;
+    attributes.NORMAL = attributes.COLOR_0;
+    attributes.TANGENT = attributes.WEIGHTS_0;
+    delete attributes.COLOR_0;
+    data.materials = [{}];
+    primitive.material = 0;
+    if (scene === "inactive") data.scenes.unshift({ nodes: [] });
+    const geometry = vi.spyOn(BufferGeometry.prototype, "dispose");
+    const material = vi.spyOn(Material.prototype, "dispose");
+    const skeleton = vi.spyOn(Skeleton.prototype, "dispose");
+    const pending = validateGeometry(
+      "shared-material",
+      glb(data, raw.subarray(28 + length)),
+    );
+    if (scene === "active") await expect(pending).resolves.toBeDefined();
+    else await expect(pending).rejects.toThrow("Outfit");
+    expect(geometry).toHaveBeenCalledTimes(1);
+    expect(material).toHaveBeenCalledTimes(1);
+    expect(skeleton).toHaveBeenCalledTimes(1);
+  },
+);
 it("rejects a selected part outside the active model scene", async () => {
   const raw = zonedModel([1, 1, 1], "root", 0, undefined, { sceneNodes: [1] });
   await expect(validateGeometry("detached-outfit", raw)).rejects.toThrow("Outfit");
@@ -1029,6 +1061,13 @@ it.each(["primaryJoints", "additionalJoints", "primary", "additional"] as const)
     ).rejects.toThrow("skin attributes do not match");
   },
 );
+
+it("rejects unresolved morph targets on skinned parts before publication", async () => {
+  const raw = zonedModel([1, 1, 1], "root", 0, undefined, { morph: true });
+  await expect(validateGeometry("morph-target", raw)).rejects.toThrow(
+    "morphs must be resolved",
+  );
+});
 
 it("rejects a skin with no weighted joint to establish its bind transform", async () => {
   await expect(

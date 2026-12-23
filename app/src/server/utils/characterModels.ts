@@ -744,9 +744,7 @@ const inspectCharacterModelSurfaces = async (
   const materials = new Set<number>(),
     regions = new Set<number>(),
     rigs = new Set<string>(),
-    coverage = new Set<number>(),
-    geometries = new Set<BufferGeometry>(),
-    shaded = new Set<Material>();
+    coverage = new Set<number>();
   try {
     const cloth = readCharacterClothMotions(loaded);
     const contact = readCharacterGroundContact(loaded);
@@ -783,13 +781,8 @@ const inspectCharacterModelSurfaces = async (
     loaded.scene.traverse((node) => {
       if (node.userData.characterCloth) readCharacterClothSettings(node);
       if (!(node instanceof Mesh)) return;
-      geometries.add(node.geometry);
       const bones = node instanceof SkinnedMesh ? node.skeleton.bones : undefined;
       if (bones) rigs.add(canonicalJson(bones.map((bone) => bone.name).sort()));
-      for (const source of Array.isArray(node.material)
-        ? node.material
-        : [node.material])
-        shaded.add(source);
       packCharacterPartLabels(node.geometry);
       const position = node.geometry.getAttribute("position"),
         channel = node.geometry.getAttribute("_dye_channel"),
@@ -897,11 +890,22 @@ const inspectCharacterModelSurfaces = async (
       coverage: [...coverage].sort(),
     };
   } finally {
+    // Validation can fail before visiting a mesh, and the loader may reuse or clone the stand-in.
+    const geometries = new Set<BufferGeometry>(),
+      shaded = new Set<Material>([material]),
+      skeletons = new Set<Skeleton>();
+    for (const scene of loaded.scenes)
+      scene.traverse((node) => {
+        if (!(node instanceof Mesh)) return;
+        geometries.add(node.geometry);
+        if (node instanceof SkinnedMesh && node.skeleton) skeletons.add(node.skeleton);
+        for (const source of Array.isArray(node.material)
+          ? node.material
+          : [node.material])
+          shaded.add(source);
+      });
     for (const geometry of geometries) geometry.dispose();
     for (const source of shaded) source.dispose();
-    material.dispose();
-    loaded.scene.traverse((node) => {
-      if ("skeleton" in node) (node.skeleton as Skeleton).dispose();
-    });
+    for (const skeleton of skeletons) skeleton.dispose();
   }
 };

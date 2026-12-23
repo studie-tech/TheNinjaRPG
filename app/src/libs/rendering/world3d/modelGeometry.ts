@@ -62,6 +62,8 @@ export const compactCharacterSkin = (
 
 /** Read the paired glTF influence sets before remapping a part to the actor's skeleton. */
 export const characterPartSkin = (geometry: BufferGeometry) => {
+  if (Object.keys(geometry.morphAttributes).length)
+    throw new Error("Character part morphs must be resolved before publication");
   const position = geometry.getAttribute("position"),
     joints = geometry.getAttribute("skinIndex"),
     weights = geometry.getAttribute("skinWeight");
@@ -99,8 +101,6 @@ export const characterPartGeometry = (
   skeleton: Skeleton,
   usedJoints?: Set<number>,
 ) => {
-  if (Object.keys(source.geometry.morphAttributes).length)
-    throw new Error("Character part morphs must be resolved before publication");
   const [primary, additional] = characterPartSkin(source.geometry);
   modelRoot.parent?.updateWorldMatrix(true, false);
   modelRoot.updateMatrixWorld(true);
