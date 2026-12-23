@@ -158,7 +158,7 @@ it("fits windowless services around the sides while preserving the gate", () => 
   }
 });
 
-it("culls cargo per placement and preserves full visibility after a camera cutaway", () => {
+it("culls cargo by range and framing even when it overlaps the player", () => {
   const root = new Group();
   root.position.x = 30;
   const cargo = createStreetCargo(root, [
@@ -180,7 +180,8 @@ it("culls cargo per placement and preserves full visibility after a camera cutaw
   expect(mesh.castShadow).toBe(false);
   camera.userData.travelTarget = new Vector3(30, 0.58, -2);
   cargo.update(camera, 20);
-  expect(mesh.visible).toBeFalse();
+  expect(mesh.visible).toBeTrue();
+  expect(mesh.geometry.drawRange.count).toBe(count);
   delete camera.userData.travelTarget;
   cargo.update(camera, 58);
   expect(mesh.visible).toBeTrue();

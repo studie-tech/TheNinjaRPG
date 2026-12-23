@@ -305,7 +305,7 @@ it("leaves rigid scenery without bend programs or enlarged bounds and rejects un
   material.dispose();
 });
 
-it("clears the camera sightline in the foliage colour pass without cutting holes in shadows", () => {
+it("supplies the travel focus for grass without moving an entire plant out of the colour pass", () => {
   const f = fixture();
   try {
     const mesh = f.meshes[0]!;
@@ -314,8 +314,7 @@ it("clears the camera sightline in the foliage colour pass without cutting holes
     f.beforeColour(mesh);
     const target = paint.uniforms.worldViewTarget!.value as Vector4;
     expect(target.toArray()).toEqual([1, 2, 3, 1]);
-    expect(paint.vertexShader).toContain("eyeLine");
-    expect(compile(mesh.customDepthMaterial!).vertexShader).not.toContain("eyeLine");
+    expect(paint.vertexShader).not.toContain("gl_Position =");
     delete f.camera.userData.travelTarget;
     f.beforeColour(mesh);
     expect(target.w).toBe(0);
@@ -324,7 +323,7 @@ it("clears the camera sightline in the foliage colour pass without cutting holes
   }
 });
 
-it("picks through the cutaway tree alone and keeps physical probes on both stems", () => {
+it("keeps both stems pickable across a camera turn", () => {
   const geometry = new BoxGeometry(1.6, 4, 1.6).translate(0, 2, 0);
   const material = new MeshStandardMaterial();
   const owner = instanceWorldModel(
@@ -348,7 +347,7 @@ it("picks through the cutaway tree alone and keeps physical probes on both stems
     expect(full[0]).toBeCloseTo(2.2);
     expect(full.at(-1)).toBeCloseTo(8.2);
     ray.camera = camera;
-    expect(hits()).toEqual(full.filter((d) => d > 7));
+    expect(hits()).toEqual(full);
     camera.userData.travelTarget.x += 8;
     expect(hits()).toEqual(full);
   } finally {
@@ -358,7 +357,7 @@ it("picks through the cutaway tree alone and keeps physical probes on both stems
   }
 });
 
-it("cuts away overhanging pine branches even when the trunk is behind the player", async () => {
+it("keeps a pine with overhanging branches pickable behind the player", async () => {
   const pine = acquirePlant("tree.snow.pine-test", 6.4935, true)!;
   const { scene } = await pine.resource;
   const owner = instanceWorldModel(
@@ -389,7 +388,7 @@ it("cuts away overhanging pine branches even when the trunk is behind the player
     expect(full[0]).toBeLessThan(distance);
     expect(full.at(-1)).toBeGreaterThan(distance);
     ray.camera = camera;
-    expect(hits()).toEqual(full.filter((d) => d > distance));
+    expect(hits()).toEqual(full);
   } finally {
     owner.dispose();
     pine.release();

@@ -12,7 +12,6 @@ import {
   Sphere,
   Vector3,
 } from "three";
-import { createCameraSightLine } from "@/libs/rendering/world3d/cameraSightLine";
 import { configureWorldCloudMaterials } from "@/libs/rendering/world3d/cloudShadows";
 import { createWorldWindMaterials } from "@/libs/rendering/world3d/wind";
 
@@ -58,7 +57,7 @@ export const instanceWorldModel = (
   placements: readonly Matrix4[],
   cellSize = Number.POSITIVE_INFINITY,
   windBend?: number,
-  compact: boolean | "solid" = false,
+  compact = false,
   groundCover: boolean | "prominent" = false,
   distant?: BufferGeometry,
   silhouette?: BufferGeometry,
@@ -104,10 +103,7 @@ export const instanceWorldModel = (
   }
   template.updateWorldMatrix(true, true);
   const inverse = template.matrixWorld.clone().invert();
-  // Solid batches keep the same bounds, camera culling and picking as rigid
-  // props, but never cut holes through impassable walls to expose the player.
   const rigid = compact && !groundCover && !windBend;
-  const sight = rigid && compact !== "solid" ? createCameraSightLine() : undefined;
   const volume = new Box3();
   // Alternate meshes can protrude past the source, including nested parts.
   // Keep the receiver test conservative without changing picking or projected size.
@@ -142,16 +138,6 @@ export const instanceWorldModel = (
           0,
         )
       : 0;
-  const obstacles =
-    sight && !volume.isEmpty()
-      ? [...cells.values()].map((cell) =>
-          cell.map((matrix) => ({
-            bounds: volume.clone().applyMatrix4(matrix),
-            hidden: false,
-            hiddenViews: 0,
-          })),
-        )
-      : undefined;
   // Measure the authored profile before placement. Rotating a slender clump's
   // world-aligned box otherwise changes its detail as the player pans.
   const extent = volume.getSize(new Vector3());
@@ -159,14 +145,12 @@ export const instanceWorldModel = (
   casterVolume?.union(volume);
   const coverBounds =
     compact && !volume.isEmpty()
-      ? [...cells.values()].map((cell, index) =>
+      ? [...cells.values()].map((cell) =>
           hasLevels || groundCover || rigid || cell.length > 1
-            ? cell.map((matrix, i) => {
-                // Keep quantised profile edges inside the render bounds without
-                // changing the obstacle that controls camera cutaways.
-                const bounds =
-                  obstacles?.[index]?.[i]?.bounds.clone().expandByScalar(0.001) ??
-                  volume.clone().applyMatrix4(matrix);
+            ? cell.map((matrix) => {
+                const bounds = volume.clone().applyMatrix4(matrix);
+                // Keep quantised profile edges inside the render bounds.
+                if (rigid) bounds.expandByScalar(0.001);
                 const caster = casterVolume?.clone().applyMatrix4(matrix);
                 if (windBend) {
                   const reach = (bounds.max.y - bounds.min.y) * windBend;
@@ -239,28 +223,12 @@ export const instanceWorldModel = (
         }
         if (
           compact &&
-          (parts.length > 1 || obstacles || groundCover || coverBounds?.[0]) &&
+          (parts.length > 1 || groundCover || coverBounds?.[0]) &&
           !Array.isArray(source.material) &&
           !source.material.transparent
         ) {
           // Hidden cells retain exact CPU picking and culling bounds; each GPU pass owns its compact buffer.
-          for (const [i, part] of parts.entries()) {
-            part.visible = false;
-            const mask = obstacles?.[i];
-            if (mask) {
-              const raycast = part.raycast;
-              part.raycast = (ray, hits) => {
-                const start = hits.length;
-                raycast.call(part, ray, hits);
-                if (!ray.camera?.userData.travelTarget) return;
-                const view = ray.camera.userData.worldReflection ? MIRROR : VIEWER;
-                for (let j = hits.length - 1; j >= start; j--) {
-                  const item = mask[hits[j]?.instanceId ?? -1];
-                  if (item && item.hiddenViews & view) hits.splice(j, 1);
-                }
-              };
-            }
-          }
+          for (const part of parts) part.visible = false;
           const passes: { level: Detail; shadow: boolean }[] = [
             { level: "near", shadow: false },
           ];
@@ -465,22 +433,6 @@ export const instanceWorldModel = (
       }
       const coverPixels =
         coverDiameter > 0 && !perspective ? coverDiameter * density : Infinity;
-      let firstCut = Infinity;
-      if (obstacles && sight) {
-        const target = camera.userData.travelTarget;
-        const line =
-          target instanceof Vector3
-            ? sight.set(camera.position, target, container.matrixWorld)
-            : undefined;
-        for (const [index, cell] of obstacles.entries()) {
-          for (const item of cell) {
-            const hidden =
-              !!line && line.crosses(item.bounds, !!(item.hiddenViews & view));
-            if (hidden !== item.hidden) firstCut = Math.min(firstCut, index);
-            setHidden(item, view, hidden);
-          }
-        }
-      }
       for (const pool of pools) {
         if (pool.shadow && mirror) continue;
         const patch = !pool.shadow && !mirror ? undergrowth?.patch : undefined;
@@ -523,7 +475,6 @@ export const instanceWorldModel = (
         const horizon =
           groundCover && perspective ? coverRange * (pool.shadow ? 0.72 : 1) : Infinity;
         if (
-          (pool.shadow || firstCut === Infinity) &&
           pool.projection.equals(projection) &&
           (!groundCover || pool.view === view) &&
           pool.outlines === picks &&
@@ -609,9 +560,7 @@ export const instanceWorldModel = (
           !mirror &&
           !pool.shadow &&
           coverRange === undergrowth.range;
-        let firstChanged = pool.shadow
-          ? pool.cells.length
-          : Math.min(pool.cells.length, firstCut);
+        let firstChanged = pool.cells.length;
         for (let index = 0; index < pool.cells.length; index++) {
           const cell = pool.cells[index];
           if (!cell) continue;
@@ -682,7 +631,6 @@ export const instanceWorldModel = (
                 retain > 0 && item.bounds.distanceToPoint(localEye) <= retain;
               const hidden =
                 (pool.level !== undefined && level !== pool.level) ||
-                (!pool.shadow && obstacles?.[index]?.[i]?.hidden === true) ||
                 (!near && !pool.frustum.intersectsBox(item.bounds)) ||
                 (!keep &&
                   Number.isFinite(horizon) &&

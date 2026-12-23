@@ -91,7 +91,6 @@ export const createWorldWindMaterials = (bounds: Box3, ratio: number) => {
       material: T,
       before = material.onBeforeCompile,
       key = material.customProgramCacheKey(),
-      colourPass = false,
     ) => {
       material.onBeforeCompile = (shader, renderer) => {
         before.call(material, shader, renderer);
@@ -114,25 +113,15 @@ export const createWorldWindMaterials = (bounds: Box3, ratio: number) => {
              transformedNormal = normalMatrix * transformedNormal;`,
               ),
             );
-        if (colourPass)
-          shader.vertexShader = shader.vertexShader.replace(
-            "#include <project_vertex>",
-            `#include <project_vertex>\n${clearSightLine}`,
-          );
       };
-      material.customProgramCacheKey = () => `${key}/world-wind-${ratio}-${colourPass}`;
+      material.customProgramCacheKey = () => `${key}/world-wind-${ratio}`;
       owned.push(material);
       return material;
     };
     const colour = (material: Material) => {
       const derived = material.clone();
       derived.onBeforeRender = material.onBeforeRender;
-      return patch(
-        derived,
-        material.onBeforeCompile,
-        material.customProgramCacheKey(),
-        true,
-      );
+      return patch(derived, material.onBeforeCompile, material.customProgramCacheKey());
     };
     return {
       uniforms,
@@ -199,34 +188,6 @@ export const createWorldWindMaterials = (bounds: Box3, ratio: number) => {
         top.copy(part.uniforms.worldWindTop.value).applyMatrix4(placement);
         reach = Math.max(reach, Math.abs(top.y - base.y) * ratio);
       }
-      // Only the original cells participate in pointer picking. Compact draw and
-      // shadow copies use separate layers, and small plants never cut away.
-      if (mesh.layers.isEnabled(0) && reach > ratio * 1.25) {
-        const raycast = mesh.raycast,
-          arm = new Vector3();
-        mesh.raycast = (ray, hits) => {
-          const start = hits.length;
-          raycast.call(mesh, ray, hits);
-          const target = ray.camera?.userData.travelTarget;
-          if (start === hits.length || !(target instanceof Vector3)) return;
-          arm.setFromMatrixPosition(ray.camera.matrixWorld).sub(target);
-          let previous = -1,
-            hidden = false;
-          for (let j = hits.length - 1; j >= start; j--) {
-            const index = hits[j]?.instanceId;
-            if (index === undefined) continue;
-            if (index !== previous) {
-              previous = index;
-              mesh.getMatrixAt(index, placement);
-              placement.premultiply(mesh.matrixWorld);
-              base.copy(part.uniforms.worldWindBase.value).applyMatrix4(placement);
-              top.copy(part.uniforms.worldWindTop.value).applyMatrix4(placement);
-              hidden = cutsAway(base, top.y, target, arm);
-            }
-            if (hidden) hits.splice(j, 1);
-          }
-        };
-      }
       // Shader displacement is horizontal and bounded by model height, including peak storms.
       mesh.boundingBox?.expandByVector(new Vector3(reach, 0, reach));
       if (mesh.boundingSphere) mesh.boundingSphere.radius += reach;
@@ -243,41 +204,6 @@ export const createWorldWindMaterials = (bounds: Box3, ratio: number) => {
     },
   };
 };
-
-// Match clearSightLine for pointer hits, keeping physical rays independent of the camera.
-const cutsAway = (stem: Vector3, top: number, target: Vector3, arm: Vector3) => {
-  const height = top - stem.y;
-  if (height <= 1.25) return false;
-  const dx = stem.x - target.x,
-    dz = stem.z - target.z;
-  const end = Math.min(1, (top - target.y) / Math.max(arm.y, 0.001));
-  const t = Math.max(
-    0,
-    Math.min(end, (dx * arm.x + dz * arm.z) / Math.max(arm.x ** 2 + arm.z ** 2, 0.001)),
-  );
-  const y = target.y + t * arm.y;
-  const radius = Math.hypot(dx - t * arm.x, dz - t * arm.z);
-  // A canopy can overhang the player even when its stem is behind the target.
-  return radius < height * 0.32 + 0.32 && y < top + 0.2 && y > stem.y - 0.15;
-};
-
-// Hide only the intervening plant in the colour pass. Its shadow and the
-// rest of the batch keep their original transforms, even in a dense grove.
-const clearSightLine = `
-  if (worldViewTarget.w > 0.) {
-    vec3 stem = (modelMatrix * instanceMatrix * vec4(worldWindBase,1.)).xyz;
-    float height = (modelMatrix * instanceMatrix * vec4(worldWindTop,1.)).y - stem.y;
-    vec3 arm = cameraPosition - worldViewTarget.xyz;
-    if (height > 1.25) {
-      float top = clamp((stem.y + height - worldViewTarget.y) / max(arm.y,.001),0.,1.);
-      float t = clamp(dot(stem.xz-worldViewTarget.xz, arm.xz)/max(dot(arm.xz,arm.xz),.001),0.,top);
-      vec3 eyeLine = worldViewTarget.xyz + t*arm;
-      float radius = height*.32+.32;
-      if (distance(stem.xz,eyeLine.xz) < radius && eyeLine.y < stem.y+height+.2
-        && eyeLine.y > stem.y-.15)
-        gl_Position = vec4(0.,0.,2.,1.);
-    }
-  }`;
 
 const windSample = (ratio: number) => `
   vec3 worldWindLocalOffset = vec3(0.);

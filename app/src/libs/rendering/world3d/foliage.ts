@@ -171,6 +171,7 @@ ${shader.fragmentShader}`.replace(
       const crown = cutout ? "#define WORLD_LEAF_EDGES\n" : "";
       shader.fragmentShader = `${crown}${varyings}\n${worldGrainUniforms}
         uniform bool worldHigh;
+        uniform vec4 worldViewTarget;
         uniform bool worldNeedles;
         uniform bool worldPalm;
         uniform bool worldPineSnow;
@@ -418,6 +419,12 @@ const foliage = `
   bool cedarSpray = cedar && vSpray.y > 0.;
   float needleTip = pigment.r * (255. / 32.);
   #ifdef WORLD_LEAF_EDGES
+  // Soften only leaves brushing the lens. Bark, distant branches and the
+  // shadow pass keep the tree's full silhouette.
+  if (!bark && worldViewTarget.w > 0. && vViewPosition.z < 1.65) {
+    float coverage = smoothstep(.75, 1.65, vViewPosition.z);
+    if (rand(gl_FragCoord.xy) >= coverage) discard;
+  }
   // Local coordinates describe the centre blade and both flanking leaves.
   // Discard the gaps before any surface reads, preserving the opaque base.
   float crownLight = 0.;

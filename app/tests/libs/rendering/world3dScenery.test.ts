@@ -592,6 +592,27 @@ it("keeps the walker clear of a trunk across sector shifts", () => {
   expect(trees.blocksStep(left, center)).toBeFalse();
 });
 
+it("shortens the camera arm for an intervening trunk, leaving the far side and canopy clear", () => {
+  const sector = new Vector3(10, 0, -12);
+  const trees = createTreeTrunks(sector);
+  trees.add([new Matrix4().makeTranslation(3, 0, 2)], 7);
+  const eye = new Vector3(13, 2, -6);
+  const target = new Vector3(13, 1.25, -13);
+  const limit = trees.cameraLimit(target, eye);
+  expect(limit).toBeGreaterThan(0);
+  expect(target.clone().lerp(eye, limit).z).toBeLessThan(-10.28);
+  // A tree behind the avatar still has an overhanging crown.
+  expect(trees.cameraLimit(new Vector3(13, 1.25, -9.4), eye)).toBe(1);
+  expect(trees.cameraLimit(target, new Vector3(13, 2, -12))).toBe(1);
+  expect(trees.cameraLimit(new Vector3(13, 8, -11), new Vector3(13, 9, -6))).toBe(1);
+  expect(trees.cameraLimit(new Vector3(13, 1.25, -10.5), eye)).toBeGreaterThan(0.99);
+  sector.x += 0.6;
+  expect(trees.cameraLimit(target, eye)).toBeGreaterThan(limit);
+  expect(trees.cameraLimit(target, eye)).toBeLessThan(1);
+  sector.x += 1;
+  expect(trees.cameraLimit(target, eye)).toBe(1);
+});
+
 it("grounds the outer stones of a rock cluster where an authored anchor meets a step", () => {
   const grid = ground(),
     high = grid.getHex({ col: 1, row: 1 })!,

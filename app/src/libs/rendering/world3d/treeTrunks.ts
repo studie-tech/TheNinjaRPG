@@ -1,9 +1,9 @@
-import type { Matrix4, Vector3 } from "three";
+import { MathUtils, type Matrix4, type Vector3 } from "three";
 import { clipFooting, type Footing } from "@/libs/sector-map/footing";
 
 /** Sector roots translate without rotating. Keep feet clear of trunks without visiting foliage triangles. */
 export const createTreeTrunks = (offset: Vector3) => {
-  const trunks: { x: number; z: number; radius: number }[] = [];
+  const trunks: { x: number; z: number; radius: number; top: number }[] = [];
   return {
     add: (poses: Matrix4[], displayHeight: number) => {
       for (const { elements: m } of poses) {
@@ -12,8 +12,39 @@ export const createTreeTrunks = (offset: Vector3) => {
           x: m[12],
           z: m[14],
           radius: height * 0.04,
+          top: m[13] + displayHeight * m[5],
         });
       }
+    },
+    /** Limit the camera arm at the trunk. A grazing view eases past the bark
+     * and overhanging leaves never push the camera off course. */
+    cameraLimit: (target: Vector3, eye: Vector3) => {
+      const dx = eye.x - target.x,
+        dz = eye.z - target.z;
+      const length = Math.hypot(dx, dz);
+      if (!length) return 1;
+      const x = target.x - offset.x,
+        z = target.z - offset.z;
+      let limit = 1;
+      for (const tree of trunks) {
+        const tx = tree.x - x,
+          tz = tree.z - z;
+        const along = (tx * dx + tz * dz) / length;
+        const margin = tree.radius + 0.12;
+        const clearance = along - margin;
+        if (clearance <= 0 || clearance >= length) continue;
+        const side = Math.abs(tx * dz - tz * dx) / length;
+        if (side >= margin + 0.35) continue;
+        const fraction = clearance / length;
+        if (MathUtils.lerp(target.y, eye.y, fraction) > offset.y + tree.top) continue;
+        // A trunk at the player's shoulder only needs the silhouette cue.
+        // Pull the camera forward as the trunk approaches the lens.
+        const weight =
+          MathUtils.smoothstep(clearance, 0, 2.5) *
+          (1 - MathUtils.smoothstep(side, margin, margin + 0.35));
+        limit = Math.min(limit, MathUtils.lerp(1, fraction, weight));
+      }
+      return limit;
     },
     blocksStep: (from: Footing, to: Footing) => {
       const dx = to.x - from.x,
