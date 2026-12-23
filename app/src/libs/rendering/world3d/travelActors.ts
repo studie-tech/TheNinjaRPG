@@ -838,6 +838,13 @@ export const createWorldTravelActors = (options: {
       return fullRate;
     },
     /** Cheap fixed-volume picks avoid testing every skinned triangle on pointer movement. */
+    proxies: () =>
+      [...records.values()]
+        .filter(
+          (record) =>
+            record.root.visible && (record.model || record.fallback || record.marker),
+        )
+        .map((record) => record.proxy),
     hit: (object: Object3D): TravelActorHit | null => {
       const record = records.get(object.userData.actorKey);
       if (!record) return null;
