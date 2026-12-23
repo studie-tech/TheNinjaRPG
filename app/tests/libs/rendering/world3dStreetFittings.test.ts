@@ -30,7 +30,7 @@ const panes = (front = false) =>
 
 it("keeps the entrance free and rejects incomplete or recessed window pairs", () => {
   const group = new Group(),
-    site = { view: { pixels: 250, cutaway: false, fittings: true } },
+    site = { view: { pixels: 250, offscreen: false, fittings: true } },
     identity = new Matrix4();
   const fittings = createStreetFittings(group, { value: 0 }, false);
   const recessed = panes();
@@ -43,12 +43,12 @@ it("keeps the entrance free and rejects incomplete or recessed window pairs", ()
   fittings.dispose();
 });
 
-it("batches street fittings at their rotated host walls and follows each cutaway with distance hysteresis", () => {
+it("batches street fittings at their rotated host walls and tracks offscreen sites with distance hysteresis", () => {
   const group = new Group(),
     light = { value: 0.7 };
   const fittings = createStreetFittings(group, light, true);
-  const shop = { view: { pixels: 250, cutaway: false, fittings: true } },
-    clinic = { view: { pixels: 150, cutaway: false, fittings: true } };
+  const shop = { view: { pixels: 250, offscreen: false, fittings: true } },
+    clinic = { view: { pixels: 150, offscreen: false, fittings: true } };
   fittings.add(shop, "/itemshop", new Matrix4(), panes());
   fittings.add(
     clinic,
@@ -80,7 +80,7 @@ it("batches street fittings at their rotated host walls and follows each cutaway
   expect(minArea).toBeGreaterThan(0);
   const pick = new Raycaster(new Vector3(4, 1.6, 0), new Vector3(-1, 0, 0));
   expect(pick.intersectObject(mesh)).toHaveLength(0);
-  shop.view.cutaway = true;
+  shop.view.offscreen = true;
   fittings.update();
   const clinicCount = geometry.drawRange.count;
   expect(clinicCount).toBeGreaterThan(0);
@@ -99,7 +99,7 @@ it("batches street fittings at their rotated host walls and follows each cutaway
   fittings.update();
   expect(index.version).toBe(version);
   const direct = clinic.view;
-  clinic.view = { pixels: 84, cutaway: false, fittings: true };
+  clinic.view = { pixels: 84, offscreen: false, fittings: true };
   fittings.update();
   expect(mesh.visible).toBeFalse();
   clinic.view = direct;
@@ -112,7 +112,7 @@ it("batches street fittings at their rotated host walls and follows each cutaway
   fittings.update();
   expect(mesh.visible).toBe(false);
   clinic.view.pixels = 120;
-  shop.view.cutaway = false;
+  shop.view.offscreen = false;
   fittings.update();
   expect(mesh.visible).toBe(true);
   expect(geometry.drawRange.count).toBe(index.count);
@@ -130,7 +130,7 @@ it("fits windowless services around the sides while preserving the gate", () => 
     const visibleBounds = new Box3(new Vector3(-w, 0, -w), new Vector3(w, 5.4, z));
     const owner = {
       visibleBounds,
-      view: { pixels: 270, cutaway: false, fittings: true },
+      view: { pixels: 270, offscreen: false, fittings: true },
     };
     const root = new Group();
     const fittings = createStreetFittings(root, { value: 0 }, false);
@@ -151,7 +151,7 @@ it("fits windowless services around the sides while preserving the gate", () => 
         clear = false;
     }
     expect(clear).toBeTrue();
-    owner.view.cutaway = true;
+    owner.view.offscreen = true;
     fittings.update();
     expect(mesh.visible).toBeFalse();
     fittings.dispose();
@@ -296,7 +296,7 @@ it("keeps architectural supports at distant zoom and hides them with their rotat
       fittings = createStreetFittings(group, { value: 0 }, false);
     const site = {
       stairs: { x: offset, y: 0, z, half: 1 },
-      view: { pixels: 66, cutaway: false, fittings: true },
+      view: { pixels: 66, offscreen: false, fittings: true },
     };
     const pose = new Matrix4().makeRotationY(Math.PI / 3).setPosition(5, 0, -3);
     fittings.add(site, route, pose, []);
@@ -316,7 +316,7 @@ it("keeps architectural supports at distant zoom and hides them with their rotat
     // Every staircase has three risers. A different kit must not gain the market bays.
     if (!loads.length) expect(mesh.geometry.index?.count).toBe(54);
     expect(mesh.visible).toBeTrue();
-    site.view.cutaway = true;
+    site.view.offscreen = true;
     fittings.update();
     expect(mesh.visible && mesh.geometry.drawRange.count > 0).toBeFalse();
     fittings.dispose();

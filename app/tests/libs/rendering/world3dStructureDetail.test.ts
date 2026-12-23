@@ -159,17 +159,8 @@ it("keeps the original picking and reflection surfaces and releases the sector i
     expect(facade.isEmpty()).toBeFalse();
     expect(sector.doorFor("absent", new Vector3())).toBeNull();
     const eye = new Vector3(3, 8, 2);
-    const centre = facade.getCenter(new Vector3());
-    sector.updateDetail(() => 1, 1, centre.clone().setZ(-9), centre.clone().setZ(9));
-    expect(sector.doorFor("academy", new Vector3())).toBeNull();
-    // The mirror sees the full facade while the viewer grazes its edge.
-    sector.updateDetail(() => 1, 1, eye, undefined, true);
-    expect(sector.doorFor("academy", new Vector3())).toBeNull();
-    const edge = centre.clone().setX(facade.max.x + 0.24);
-    sector.updateDetail(() => 1, 1, edge.clone().setZ(-9), edge.clone().setZ(9));
-    expect(sector.doorFor("academy", new Vector3())).toBeNull();
-    edge.x += 0.2;
-    sector.updateDetail(() => 1, 1, edge.clone().setZ(-9), edge.clone().setZ(9));
+    // A mirror pass must not move or discard the entrance on the main camera.
+    sector.updateDetail(() => 1, 1, eye, true);
     expect(sector.doorFor("academy", new Vector3())?.equals(door)).toBeTrue();
     sector.updateDetail(() => 1, 1, eye);
     expect(sector.doorFor("academy", new Vector3())?.equals(door)).toBeTrue();
@@ -229,10 +220,10 @@ it("keeps the original picking and reflection surfaces and releases the sector i
     expect(first.geometry).toBe(far);
     expect(first.visible && second.visible).toBeTrue();
     expect(group.visible).toBeFalse();
-    sector.updateDetail(() => 1, 1, eye, undefined, true);
+    sector.updateDetail(() => 1, 1, eye, true);
     expect(first.geometry).toBe(shell);
     expect(group.visible).toBeTrue();
-    sector.updateDetail(() => 5000, 1, eye, undefined, true);
+    sector.updateDetail(() => 5000, 1, eye, true);
     expect(first.geometry).toBe(near);
     expect(group.visible).toBeFalse();
     sector.updateDetail(() => 5000, 1, eye.setY(8));
@@ -241,7 +232,7 @@ it("keeps the original picking and reflection surfaces and releases the sector i
     expect(shadows.every((mesh) => mesh.visible)).toBeTrue();
     expect(shadows[0]?.matrixWorld.equals(first.matrixWorld)).toBeTrue();
     const density = 225 / facade.getSize(new Vector3()).y;
-    sector.updateDetail(() => 1, 1, eye, undefined, true);
+    sector.updateDetail(() => 1, 1, eye, true);
     sector.updateDetail(() => density, 1, eye);
     expect(first.geometry).toBe(near);
     await new Promise<void>((resolve) => setTimeout(resolve, 0));
@@ -256,7 +247,7 @@ it("keeps the original picking and reflection surfaces and releases the sector i
     expect(ray.intersectObject(first).length).toBeGreaterThan(0);
     expect(first.geometry).toBe(street);
     const releaseStreet = vi.spyOn(street, "dispose");
-    sector.updateDetail(() => density, 1, eye, undefined, true);
+    sector.updateDetail(() => density, 1, eye, true);
     expect(first.geometry).toBe(shell);
     const scale = (pixels: number) => () => pixels / facade.getSize(new Vector3()).y;
     sector.updateDetail(scale(275), 1, eye);
@@ -275,14 +266,7 @@ it("keeps the original picking and reflection surfaces and releases the sector i
     const frame = (x: number, y: number, reflection: boolean, scale: number) => {
       camera.position.set(x, y, 10);
       camera.updateMatrixWorld();
-      sector.updateDetail(
-        () => scale,
-        1,
-        camera.position,
-        undefined,
-        reflection,
-        camera,
-      );
+      sector.updateDetail(() => scale, 1, camera.position, reflection, camera);
     };
     const edgeY = facade.max.y + 1;
     frame(0, edgeY + 0.1, false, 5000);

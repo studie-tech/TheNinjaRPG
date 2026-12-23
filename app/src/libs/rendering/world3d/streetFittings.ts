@@ -8,7 +8,7 @@ import {
 import type { WindowLight } from "@/libs/rendering/world3d/structureWindows";
 
 /** The street fixtures hang from measured window planes. A single sector
- * index follows the host buildings' cutaways, without covering the road. */
+ * index follows the host buildings' visibility, without covering the road. */
 export const createStreetFittings = (
   container: Group,
   light: { value: number },
@@ -24,7 +24,7 @@ export const createStreetFittings = (
       if (steps)
         batch.add(
           transform,
-          () => !site.view.cutaway && !site.view.offscreen && site.view.pixels >= 24,
+          () => !site.view.offscreen && site.view.pixels >= 24,
           (wall) => {
             const front = wall(0, 1, 0);
             if (route === "/colosseum") risers(front, steps, 0.14, 0.28, 0.06);
@@ -36,10 +36,7 @@ export const createStreetFittings = (
         transform,
         () => {
           const { view } = site;
-          view.fittings =
-            !view.cutaway &&
-            !view.offscreen &&
-            view.pixels >= (view.fittings ? 90 : 108);
+          view.fittings = !view.offscreen && view.pixels >= (view.fittings ? 90 : 108);
           return view.fittings;
         },
         (wall) => {
@@ -204,11 +201,11 @@ export const createStreetFittings = (
   };
 };
 type Frontage = {
-  view: { pixels: number; cutaway: boolean; offscreen?: boolean; fittings: boolean };
+  view: { pixels: number; offscreen?: boolean; fittings: boolean };
   visibleBounds?: Box3;
   stairs?: Stairs;
 };
-type Stairs = { x: number; y: number; z: number; half: number };
+type Stairs = { x: number; y: number; z: number; half: number; facadeZ?: number };
 
 /** Find the first stone tread in building space, including off-axis steps.
  * The amphitheatre has a lower and shallower set of treads. */
@@ -232,9 +229,12 @@ export const readStoneStairs = (
     let left = Infinity,
       right = -Infinity,
       front = -Infinity,
-      back = Infinity;
+      back = Infinity,
+      facadeZ = -Infinity;
     for (let i = 0; i < pos.count; i++) {
       const y = pos.getY(i) * m[5] + m[13];
+      // Include the awnings and eaves above the stairs in the camera envelope.
+      if (y > entry.y + 0.8) facadeZ = Math.max(facadeZ, pos.getZ(i) * m[10] + m[14]);
       if (Math.abs(y - entry.y - top) > 0.003 || normal.getY(i) < 0.99) continue;
       const z = pos.getZ(i) * m[10] + m[14];
       if (z < entry.z - 1.6 || z > entry.z + 0.01) continue;
@@ -250,7 +250,13 @@ export const readStoneStairs = (
       Math.abs((left + right) * 0.5 - entry.x) < 0.01 &&
       right - left > 1.8
     )
-      return { x: entry.x, y: entry.y, z: front, half: (right - left) * 0.5 };
+      return {
+        x: entry.x,
+        y: entry.y,
+        z: front,
+        half: (right - left) * 0.5,
+        facadeZ: Number.isFinite(facadeZ) ? facadeZ : undefined,
+      };
   }
 };
 

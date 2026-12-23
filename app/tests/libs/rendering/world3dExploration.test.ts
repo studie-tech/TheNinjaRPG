@@ -220,6 +220,30 @@ it("slides along a wall and releases movement when control is lost", () => {
   expect(walker.point()).toEqual(before);
 });
 
+it("rises beside a close facade and recovers the orbit when the view clears", () => {
+  let gap = 1;
+  const chase = createChaseCamera(
+    document.createElement("canvas"),
+    0,
+    vi.fn(),
+    (target, eye) => Math.min(1, gap / (eye.z - target.z)),
+  );
+  const foot = { x: 0, y: 0, z: 0 };
+  const follow = (now: number) => chase.follow(foot, now, () => []);
+  follow(100);
+  expect(chase.camera.position.z).toBeCloseTo(gap);
+  expect(chase.camera.position.distanceTo(chase.target)).toBeGreaterThan(2.8);
+  expect(chase.camera.position.y).toBeGreaterThan(3);
+  gap = 9;
+  expect(follow(120)).toBeTrue();
+  expect(chase.camera.position.z).toBeGreaterThan(1);
+  expect(chase.camera.position.z).toBeLessThan(5);
+  follow(800);
+  expect(chase.camera.position.z).toBeCloseTo(5);
+  expect(chase.camera.position.y - chase.target.y).toBeCloseTo(1.05);
+  chase.dispose();
+});
+
 it("lifts the view over a low terrain step and restores the preferred angle on clear ground", () => {
   const chase = createChaseCamera(document.createElement("canvas"), 0, vi.fn());
   const wall = new Mesh(new BoxGeometry(4, 2.4, 0.25), new MeshBasicMaterial());
