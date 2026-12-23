@@ -195,7 +195,6 @@ const fixture = () => {
   };
   return { state, game, controller, options, advance };
 };
-const settle = () => new Promise((resolve) => setTimeout(resolve, 75));
 
 it("resolves quest and dungeon scenery from the travel asset registry", async () => {
   const f = fixture();
@@ -827,11 +826,15 @@ it("opens the current sector before neighbours finish and coalesces their update
   const f = fixture();
   f.state.window.push(entry(725, 1, 0), entry(652, 0, 1));
   const hold = deferred();
+  const entered = deferred();
   const original = sectors.createWorldSector;
   const loading = vi
     .spyOn(sectors, "createWorldSector")
     .mockImplementation(async (options) => {
-      if (options.data.sector === 725) await hold.promise;
+      if (options.data.sector === 725) {
+        entered.resolve();
+        await hold.promise;
+      }
       return original(options);
     });
   const scene = await createWorldTravelScene(f.options);
@@ -841,7 +844,7 @@ it("opens the current sector before neighbours finish and coalesces their update
   const first = scene.updateWindow();
   expect(scene.updateWindow()).toBe(first);
   expect(scene.updateWindow()).toBe(first);
-  await settle();
+  await entered.promise;
   expect(loading.mock.calls.filter(([o]) => o.data.sector === 725)).toHaveLength(1);
   hold.resolve();
   await first;
@@ -883,6 +886,7 @@ it("releases a superseded neighbour even when its model completes after the late
   const f = fixture();
   f.state.window.push(entry(725, 1, 0));
   const hold = deferred();
+  const entered = deferred();
   const original = sectors.createWorldSector;
   let obsolete: Awaited<ReturnType<typeof original>> | undefined;
   let oldSignal: AbortSignal | undefined;
@@ -892,13 +896,14 @@ it("releases a superseded neighbour even when its model completes after the late
       oldSignal = options.signal;
       obsolete = model;
       vi.spyOn(model, "dispose");
+      entered.resolve();
       await hold.promise;
     }
     return model;
   });
   const scene = await createWorldTravelScene(f.options);
   const old = scene.updateWindow();
-  await settle();
+  await entered.promise;
   expect(obsolete).toBeDefined();
   f.state.window = [entry(), entry(723, -1, 0)];
   await scene.updateWindow();

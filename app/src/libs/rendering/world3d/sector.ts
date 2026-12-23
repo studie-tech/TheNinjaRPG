@@ -32,6 +32,8 @@ export const createWorldSector = async (options: {
   tiles?: string;
   wallPlan?: VillageWallPlan | null;
   lightLayout?: boolean;
+  /** Share the main thread with the moving camera during window streaming. */
+  yieldToFrame?: () => Promise<void>;
 }) => {
   options.signal.throwIfAborted();
   const container = new Group();
@@ -79,10 +81,12 @@ export const createWorldSector = async (options: {
       ),
     });
     const roadLayout = getVillageRoadLayout(grid, roads);
+    if (options.yieldToFrame) await options.yieldToFrame();
     const terrain = buildWorldTerrain(grid);
     const world = createWorldTerrainMesh(terrain, sites, container.position);
     owners.push(world);
     container.add(world.container);
+    if (options.yieldToFrame) await options.yieldToFrame();
     const descriptions = sectorSpriteDescriptions({
       map: data.map,
       grid,
@@ -95,6 +99,7 @@ export const createWorldSector = async (options: {
       locations: data.locations,
       mapAssets: data.mapAssets,
     });
+    if (options.yieldToFrame) await options.yieldToFrame();
     const results = await Promise.allSettled([
       createWorldStructures(sites, options.signal, grid, world.shade, data.sector),
       createWorldVillageWalls(grid, villageWallPlan, options.signal),

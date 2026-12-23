@@ -16,9 +16,16 @@ export const useQueryCacheUpdate = <T>(key: QueryKey) => {
     [client, key],
   );
   const updateCache = useCallback(
-    (update: QueryCacheUpdate<T> | undefined, snapshot: QuerySnapshot) =>
+    (
+      update: QueryCacheUpdate<T> | undefined,
+      snapshot: QuerySnapshot,
+      refetch = true,
+    ) =>
       // A mutation may finish after the component switches query inputs.
-      updateQueryCache(client, snapshot.key, update, { revision: snapshot.revision }),
+      updateQueryCache(client, snapshot.key, update, {
+        revision: snapshot.revision,
+        refetch,
+      }),
     [client],
   );
   return { prepareUpdate, updateCache };

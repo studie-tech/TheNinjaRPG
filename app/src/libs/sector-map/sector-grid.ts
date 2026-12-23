@@ -70,7 +70,8 @@ export const prepareSectorGrid = (
   const grid = createHexGrid(hexsize, sectorWidth, sectorHeight, {
     x: -hexsize * 0.5,
     y: -hexsize * 0.5,
-  }).map((tile) => {
+  });
+  for (const tile of grid) {
     const tileKey = `${tile.col},${tile.row}`;
     const authoredTile = authoredTiles.get(tileKey);
     // Noise drives which of the terrain's shades a tile gets
@@ -120,8 +121,7 @@ export const prepareSectorGrid = (
         tile.blocked = false;
       }
     }
-    return tile;
-  });
+  }
 
   return { grid, hexsize, baseBiome, villageWallPlan };
 };
