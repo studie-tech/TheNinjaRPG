@@ -1,15 +1,10 @@
 import type { Vector3 } from "three";
+import { createOverlayCanvas } from "@/libs/rendering/world3d/overlayCanvas";
 import type { TdEvent, TdState } from "@/libs/towerDefense/sim";
 
 /** Keep currency and role labels at readable screen sizes; world art, meters and effects retain physical scene depth. */
 export const createTowerDefenseOverlay = (mount: HTMLElement) => {
-  const canvas = document.createElement("canvas"),
-    ctx = canvas.getContext("2d");
-  if (!ctx) throw new Error("Battlefield indicators are unavailable");
-  canvas.setAttribute("aria-hidden", "true");
-  canvas.style.cssText =
-    "position:absolute;inset:0;width:100%;height:100%;pointer-events:none";
-  mount.append(canvas);
+  const { canvas, ctx, beginFrame } = createOverlayCanvas(mount, "Battlefield");
   const labels: { x: number; y: number; text: string; at: number }[] = [];
   return {
     event: (event: TdEvent, now: number) => {
@@ -39,17 +34,8 @@ export const createTowerDefenseOverlay = (mount: HTMLElement) => {
       actors: ReadonlyMap<number, { x: number; y: number }>;
       flash?: { color: number; alpha: number };
     }) => {
-      const { state, now, reduced, width, height, project } = options,
-        dpr = Math.min(2, window.devicePixelRatio || 1);
-      if (
-        canvas.width !== Math.ceil(width * dpr) ||
-        canvas.height !== Math.ceil(height * dpr)
-      ) {
-        canvas.width = Math.ceil(width * dpr);
-        canvas.height = Math.ceil(height * dpr);
-      }
-      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-      ctx.clearRect(0, 0, width, height);
+      const { state, now, reduced, width, height, project } = options;
+      beginFrame(width, height);
       ctx.textAlign = "center";
       ctx.lineWidth = 3;
       ctx.strokeStyle = "#191d1b";
