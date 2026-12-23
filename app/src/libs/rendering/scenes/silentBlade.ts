@@ -1,11 +1,7 @@
 import { Box3, Color, Group, type Material, Mesh, type Object3D, Vector3 } from "three";
 import type { SbSfx } from "@/drizzle/constants";
 import { resolveSpriteAppearance } from "@/libs/characterSprites/appearance";
-import {
-  MAX_FRAME_RATE,
-  renderingFrames,
-  waitingFrameRate,
-} from "@/libs/rendering/frameLoop";
+import { MAX_FRAME_RATE, waitingFrameRate } from "@/libs/rendering/frameLoop";
 import {
   eventSound,
   silentBladeInfiltrator,
@@ -32,7 +28,7 @@ import {
 import type { CombatRender } from "@/libs/rendering/world3d/fittedCombatMotion";
 import { kickContact } from "@/libs/rendering/world3d/fittedLowKick";
 import type { CharacterModelSources } from "@/libs/rendering/world3d/modelProfile";
-import { createWorldScene } from "@/libs/rendering/world3d/scene";
+import { createWorldScene, startMinigameFrames } from "@/libs/rendering/world3d/scene";
 import {
   createWorldSilentBladeCamp,
   SILENT_BLADE_UNIT,
@@ -130,8 +126,6 @@ export const createSilentBladeScene = async (options: {
   let projectile: Awaited<ReturnType<typeof createSilentBladeProjectiles>> | undefined;
   let wake = () => {};
   let hero: Actor | undefined,
-    disposed = false,
-    unsubscribe: (() => void) | undefined,
     presented = -Infinity,
     overAt: number | undefined;
   let hurtAt = -Infinity,
@@ -153,10 +147,7 @@ export const createSilentBladeScene = async (options: {
     invalidate: () => wake(),
   });
   const dispose = () => {
-    if (disposed) return;
-    disposed = true;
-    unsubscribe?.();
-    unsubscribe = undefined;
+    if (signal.aborted) return;
     owner.abort();
     hero?.motion.dispose();
     for (const actor of actors.values()) {
@@ -169,7 +160,6 @@ export const createSilentBladeScene = async (options: {
     overlay.dispose();
     weather.dispose();
     game.dispose();
-    motion.removeEventListener("change", wake);
     options.signal.removeEventListener("abort", dispose);
   };
   options.signal.addEventListener("abort", dispose, { once: true });
@@ -417,22 +407,20 @@ export const createSilentBladeScene = async (options: {
           .addScaledVector(up, centre.y + ((hud + bottom) / 2 - height / 2) / ppm),
       };
     };
-    const tick = (now: number) => {
-      if (disposed || !game.isActive()) {
-        unsubscribe?.();
-        unsubscribe = undefined;
-        return;
-      }
-      const initial = options.getView(),
-        rate =
-          initial.started || initial.state?.over
-            ? MAX_FRAME_RATE
-            : waitingFrameRate(motion.matches || !game.visualEffects.spriteAnimations);
-      if (now - presented < renderingFrames.minimumInterval(rate)) return;
-      const startedAt = performance.now(),
-        delta = presented > 0 ? Math.min(0.1, (now - presented) / 1000) : 0;
-      presented = now;
-      try {
+    wake = startMinigameFrames({
+      game,
+      signal,
+      motion,
+      onError: options.onError,
+      frameRate: () => {
+        const initial = options.getView();
+        return initial.started || initial.state?.over
+          ? MAX_FRAME_RATE
+          : waitingFrameRate(motion.matches || !game.visualEffects.spriteAnimations);
+      },
+      render: (frame, delta, stop) => {
+        const { now } = frame;
+        presented = now;
         options.onFrame(delta);
         const view = options.getView(),
           state = view.state;
@@ -440,7 +428,7 @@ export const createSilentBladeScene = async (options: {
         width = Math.max(1, rect.width);
         height = Math.max(1, rect.height);
         if (!state) {
-          game.renderNow({ now, startedAt, rate });
+          game.renderNow(frame);
           return;
         }
         const reduced = motion.matches || !game.visualEffects.spriteAnimations;
@@ -677,31 +665,12 @@ export const createSilentBladeScene = async (options: {
           flash: Math.max(0, 1 - (now - flashAt) / flashDuration) * flashStrength,
           won: state.over && state.won,
         });
-        game.renderNow({ now, startedAt, rate });
+        game.renderNow(frame);
         if (now >= settleAt) {
-          unsubscribe?.();
-          unsubscribe = undefined;
+          stop();
         }
-      } catch (error) {
-        unsubscribe?.();
-        unsubscribe = undefined;
-        options.onError(error);
-      }
-    };
-    wake = () => {
-      if (disposed || !game.isActive()) {
-        unsubscribe?.();
-        unsubscribe = undefined;
-        return;
-      }
-      if (!unsubscribe) {
-        presented = -Infinity;
-        unsubscribe = renderingFrames.subscribe(tick);
-      }
-    };
-    game.setOnChange(wake);
-    motion.addEventListener("change", wake);
-    wake();
+      },
+    });
     return { dispose, setPaused: game.setPaused };
   } catch (error) {
     dispose();

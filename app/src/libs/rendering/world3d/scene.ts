@@ -506,5 +506,48 @@ export const createWorldScene = (options: {
   };
 };
 
+/** Pace a visible minigame until its final pose settles. Resuming starts with no elapsed game time. */
+export const startMinigameFrames = (options: {
+  game: Pick<ReturnType<typeof createWorldScene>, "isActive" | "setOnChange">;
+  signal: AbortSignal;
+  motion: MediaQueryList;
+  onError: (error: unknown) => void;
+  frameRate: () => number;
+  render: (frame: WorldFrameSample, delta: number, stop: () => void) => void;
+}) => {
+  const { game, signal, motion } = options;
+  let unsubscribe: (() => void) | undefined,
+    presented = -Infinity;
+  const stop = () => {
+    unsubscribe?.();
+    unsubscribe = undefined;
+  };
+  const tick = (now: number) => {
+    if (signal.aborted || !game.isActive()) return stop();
+    const rate = options.frameRate();
+    if (now - presented < renderingFrames.minimumInterval(rate)) return;
+    const startedAt = performance.now(),
+      delta = presented > 0 ? Math.min(0.1, (now - presented) / 1000) : 0;
+    presented = now;
+    try {
+      options.render({ now, startedAt, rate }, delta, stop);
+    } catch (error) {
+      stop();
+      options.onError(error);
+    }
+  };
+  const wake = () => {
+    if (signal.aborted || !game.isActive()) return stop();
+    if (unsubscribe) return;
+    presented = -Infinity;
+    unsubscribe = renderingFrames.subscribe(tick);
+  };
+  signal.addEventListener("abort", stop, { once: true });
+  game.setOnChange(wake);
+  motion.addEventListener("change", wake, { signal });
+  wake();
+  return wake;
+};
+
 /** Continuous presentation metadata; manual captures do not participate in pacing statistics. */
 export type WorldFrameSample = { now: number; startedAt: number; rate: number };

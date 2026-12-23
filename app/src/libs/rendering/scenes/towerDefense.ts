@@ -13,11 +13,7 @@ import {
 } from "three";
 import type { TdSfx } from "@/drizzle/constants";
 import { resolveSpriteAppearance } from "@/libs/characterSprites/appearance";
-import {
-  MAX_FRAME_RATE,
-  renderingFrames,
-  waitingFrameRate,
-} from "@/libs/rendering/frameLoop";
+import { MAX_FRAME_RATE, waitingFrameRate } from "@/libs/rendering/frameLoop";
 import { reportRendererFailure } from "@/libs/rendering/telemetry";
 import { towerDefenseEventSound } from "@/libs/rendering/towerDefensePresentation";
 import { bindArenaScenery } from "@/libs/rendering/world3d/arenaScenery";
@@ -46,7 +42,7 @@ import {
 } from "@/libs/rendering/world3d/fittedCombatLoader";
 import type { FittedWalkSource } from "@/libs/rendering/world3d/fittedWalkCrowd";
 import type { CharacterModelSources } from "@/libs/rendering/world3d/modelProfile";
-import { createWorldScene } from "@/libs/rendering/world3d/scene";
+import { createWorldScene, startMinigameFrames } from "@/libs/rendering/world3d/scene";
 import { createTowerDefenseActors } from "@/libs/rendering/world3d/towerDefenseActors";
 import { createWorldTowerDefenseEffects } from "@/libs/rendering/world3d/towerDefenseEffects";
 import {
@@ -131,9 +127,6 @@ export const createTowerDefenseScene = async (options: {
   heroRoot.scale.setScalar(1.5);
   game.scene.add(effects.container, meters.container, heroRoot);
   let wake = () => {},
-    disposed = false,
-    unsubscribe: (() => void) | undefined,
-    presented = -Infinity,
     overAt: number | undefined,
     width = 1,
     height = 1,
@@ -162,10 +155,7 @@ export const createTowerDefenseScene = async (options: {
       reportRendererFailure(error, { surface: "tower-defense", phase: "init" });
   };
   const dispose = () => {
-    if (disposed) return;
-    disposed = true;
-    unsubscribe?.();
-    unsubscribe = undefined;
+    if (signal.aborted) return;
     owner.abort();
     terrain?.dispose();
     actors?.dispose();
@@ -177,7 +167,6 @@ export const createTowerDefenseScene = async (options: {
     overlay?.dispose();
     feedback?.dispose();
     game.canvas.removeEventListener("pointerdown", onPointer);
-    motion.removeEventListener("change", wake);
     options.signal.removeEventListener("abort", dispose);
     game.dispose();
   };
@@ -382,22 +371,20 @@ export const createTowerDefenseScene = async (options: {
         cueHero("spellcast", now);
     };
     const meterIds = new Set<string>();
-    const tick = (now: number) => {
-      if (disposed || !game.isActive()) {
-        unsubscribe?.();
-        unsubscribe = undefined;
-        return;
-      }
-      const initial = options.getView(),
-        rate =
-          initial.state?.offer && !initial.state.over
-            ? waitingFrameRate(motion.matches || !game.visualEffects.spriteAnimations)
-            : MAX_FRAME_RATE;
-      if (now - presented < renderingFrames.minimumInterval(rate)) return;
-      const startedAt = performance.now(),
-        delta = presented > 0 ? Math.min(0.1, (now - presented) / 1000) : 0;
-      presented = now;
-      try {
+    game.canvas.addEventListener("pointerdown", onPointer);
+    wake = startMinigameFrames({
+      game,
+      signal,
+      motion,
+      onError: options.onError,
+      frameRate: () => {
+        const initial = options.getView();
+        return initial.state?.offer && !initial.state.over
+          ? waitingFrameRate(motion.matches || !game.visualEffects.spriteAnimations)
+          : MAX_FRAME_RATE;
+      },
+      render: (frame, delta, stop) => {
+        const { now } = frame;
         options.onFrame(delta);
         const view = options.getView(),
           state = view.state,
@@ -432,7 +419,7 @@ export const createTowerDefenseScene = async (options: {
           void ghosts?.setDetail(detail);
         }
         if (!state) {
-          game.renderNow({ now, startedAt, rate });
+          game.renderNow(frame);
           return;
         }
         const smoothing = 1 - Math.exp(-delta * 18),
@@ -606,36 +593,16 @@ export const createTowerDefenseScene = async (options: {
           actors: crowd.records,
           flash,
         });
-        game.renderNow({ now, startedAt, rate });
+        game.renderNow(frame);
         if (
           overAt !== undefined &&
           now - overAt > 2000 &&
           (animation !== "die" || seconds >= player.duration("die"))
         ) {
-          unsubscribe?.();
-          unsubscribe = undefined;
+          stop();
         }
-      } catch (error) {
-        unsubscribe?.();
-        unsubscribe = undefined;
-        options.onError(error);
-      }
-    };
-    wake = () => {
-      if (disposed || !game.isActive()) {
-        unsubscribe?.();
-        unsubscribe = undefined;
-        return;
-      }
-      if (!unsubscribe) {
-        presented = -Infinity;
-        unsubscribe = renderingFrames.subscribe(tick);
-      }
-    };
-    game.canvas.addEventListener("pointerdown", onPointer);
-    game.setOnChange(wake);
-    motion.addEventListener("change", wake);
-    wake();
+      },
+    });
     return { dispose, setPaused: game.setPaused };
   } catch (error) {
     dispose();
