@@ -421,8 +421,8 @@ export const createWorldTravelScene = async (options: TravelSceneOptions) => {
     }
     return { tile, actor, structureId, locationId };
   };
-  const updateHover = (snapshot: TravelSnapshot) => {
-    hovered = pointer && snapshot.enabled ? pick(pointer) : undefined;
+  const updateHover = (canPick: boolean) => {
+    hovered = pointer && canPick ? pick(pointer) : undefined;
     options.onHover(
       hovered?.structureId ?? null,
       hovered?.locationId ?? null,
@@ -439,15 +439,23 @@ export const createWorldTravelScene = async (options: TravelSceneOptions) => {
         : "default";
   };
   const setRoute = (snapshot: TravelSnapshot) => {
-    const target =
-      snapshot.routeTarget ??
-      (hovered?.tile
+    // The walker retains its destination at arrival, when hover can preview a new route.
+    const selected = snapshot.routeTarget;
+    const travelling =
+      selected &&
+      (selected.sector !== snapshot.sector ||
+        selected.x !== snapshot.col ||
+        selected.y !== snapshot.row ||
+        snapshot.motionSteps?.has(snapshot.viewer?.userId ?? ""));
+    const target = travelling
+      ? selected
+      : hovered?.tile
         ? {
             sector: hovered.tile.sector,
             x: hovered.tile.hex.col,
             y: hovered.tile.hex.row,
           }
-        : null);
+        : null;
     const key =
       snapshot.enabled && target
         ? `${snapshot.sector}:${snapshot.col},${snapshot.row}:${target.sector}:${target.x},${target.y}:${generation}`
@@ -739,8 +747,8 @@ export const createWorldTravelScene = async (options: TravelSceneOptions) => {
       const refreshHover = hoverDue || switchedView || (!rate && actorsChanged);
       if (entry && refreshHover) {
         lastHover = now;
-        if (chase && driving && pointer) pointerLeave();
-        else updateHover(snapshot);
+        // Keep the latest pointer position for the first pick after walking settles.
+        updateHover(snapshot.enabled && !(chase && driving));
         setRoute(snapshot);
       }
       game.renderNow({ now, startedAt, rate });

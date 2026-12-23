@@ -376,6 +376,98 @@ it.each([false, true])(
   },
 );
 
+it("previews the next route once the viewer finishes the last step", async () => {
+  const f = stillMap();
+  f.state.window[0]!.map = sectorMap(12, 12, undefined, { sector: 724 });
+  f.state.nav = buildWindowNav(f.state.window, 40);
+  f.state.routeTarget = { sector: 724, x: 4, y: 4 };
+  const steps = new Map([
+    [
+      "self",
+      {
+        from: { sector: 724, x: 3, y: 4 },
+        to: f.state.routeTarget,
+        startedAt: 1000,
+        direction: "horizontal" as const,
+        facing: 1 as const,
+      },
+    ],
+  ]);
+  f.state.motionSteps = steps;
+  const scene = await createWorldTravelScene(f.options);
+  const tile = scene.sectors.get(724)!.grid.getHex({ col: 6, row: 4 })!;
+  const at = worldGroundPoint(tile, tile.width);
+  f.game.rayAt.mockReturnValue(
+    new Raycaster(new Vector3(at.x, 100, at.z), new Vector3(0, -1, 0)),
+  );
+  f.game.canvas.dispatchEvent(new MouseEvent("pointermove"));
+  f.advance(1000);
+  const route = f.game.scene.children.find((child) => child instanceof Line)!;
+  expect(route.visible).toBe(false);
+  steps.delete("self");
+  f.game.canvas.dispatchEvent(new MouseEvent("pointermove"));
+  f.advance(1500);
+  expect(route.visible).toBe(true);
+  f.game.canvas.dispatchEvent(new MouseEvent("pointerleave"));
+  expect(route.visible).toBe(false);
+  expect(f.options.onError).not.toHaveBeenCalled();
+  scene.dispose();
+});
+
+it.each([false, true])(
+  "picks the last pointer move after walking unless the pointer left (left %s)",
+  async (left) => {
+    const f = stillMap();
+    f.state.thirdPerson = true;
+    f.state.users = [
+      { userId: "self", longitude: 4, latitude: 4, status: "AWAKE" },
+      { userId: "other", longitude: 4, latitude: 8, status: "AWAKE" },
+    ] as TravelSnapshot["users"];
+    const onFooting = vi.fn();
+    const scene = await createWorldTravelScene({ ...f.options, onFooting });
+    f.advance(1000);
+    f.advance(1100);
+    const proxy = f.game.scene
+      .getObjectsByProperty("isMesh", true)
+      .find((mesh) => mesh.userData.actorKey === "user:other")!;
+    const ray = new Raycaster();
+    vi.spyOn(ray, "intersectObjects").mockReturnValue([
+      { object: proxy, distance: 1, point: new Vector3() },
+    ]);
+    f.game.rayAt.mockReturnValue(ray);
+    const move = (clientX: number) =>
+      f.game.canvas.dispatchEvent(
+        Object.assign(new MouseEvent("pointermove", { clientX }), {
+          pointerType: "mouse",
+        }),
+      );
+    scene.walker.key("w");
+    move(10);
+    for (let time = 1200; time <= 1600; time += 100) f.advance(time);
+    scene.walker.release(new KeyboardEvent("keyup", { key: "w" }));
+    f.advance(1700);
+    expect(onFooting).toHaveBeenCalledTimes(1);
+    move(20);
+    f.advance(1900);
+    expect(f.game.rayAt).not.toHaveBeenCalled();
+    if (left) f.game.canvas.dispatchEvent(new MouseEvent("pointerleave"));
+    for (let time = 2000; time <= 3000; time += 100) f.advance(time);
+    expect(onFooting).toHaveBeenCalledTimes(2);
+    expect(f.game.rayAt).toHaveBeenCalledTimes(left ? 0 : 1);
+    if (!left) {
+      expect(f.game.rayAt).toHaveBeenLastCalledWith(
+        expect.objectContaining({ clientX: 20 }),
+      );
+      expect(f.options.onActorHover).toHaveBeenLastCalledWith("user:other", "mouse");
+    }
+    expect(f.game.renderNow).toHaveBeenLastCalledWith(
+      expect.objectContaining({ rate: 0 }),
+    );
+    expect(f.options.onError).not.toHaveBeenCalled();
+    scene.dispose();
+  },
+);
+
 it("reports empty ground on returning to the canvas from actor actions", async () => {
   const f = stillMap();
   f.state.users = [
