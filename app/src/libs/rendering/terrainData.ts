@@ -12,11 +12,14 @@ import {
   isFlatZone,
   LAND_STEP,
   MAX_SEABED_DEPTH,
+  objectFootprints,
   SEABED_STEP,
+  sectorRelief,
   type TerrainCell,
   type TerrainField,
 } from "@/libs/rendering/terrainElevation";
 import { hasWorldWaterDepth, STOCK_OCEAN_DEPRESSION } from "@/libs/rendering/worldArt";
+import type { NormalizedSectorMap } from "@/libs/sector-map/types";
 import { parseHexColor } from "@/utils/color";
 
 /**
@@ -793,6 +796,29 @@ export const sectorFieldCell = (
       (!seabed && !!tile.spec?.isWater),
     relief: options.relief(tile.col, tile.row),
   };
+};
+
+/** Standalone sector previews use the same relief and foundations as the travel window. */
+export const createSectorTerrainField = (
+  grid: Grid<TerrainHex>,
+  {
+    sector,
+    map,
+    villageType,
+  }: {
+    sector: number;
+    map: NormalizedSectorMap;
+    villageType?: string | null;
+  },
+) => {
+  const options = {
+    settled: !!villageType,
+    footprints: objectFootprints(grid, map.objects),
+    relief: sectorRelief(sector, map.width, map.height),
+  };
+  const cells = new Map<TerrainHex, TerrainCell>();
+  for (const tile of grid) cells.set(tile, sectorFieldCell(tile, options));
+  return createTerrainField(grid, cells);
 };
 
 /** Frost class of a stock terrain key; snow and ice coasts freeze their stock water. */

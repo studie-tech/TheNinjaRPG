@@ -6,13 +6,8 @@ import {
   type SectorTileResults,
 } from "@/libs/rendering/sectorGeneration";
 import { sectorSpriteDescriptions } from "@/libs/rendering/sectorSprites";
-import { sectorFieldCell } from "@/libs/rendering/terrainData";
-import {
-  applyTerrainField,
-  createTerrainField,
-  objectFootprints,
-  sectorRelief,
-} from "@/libs/rendering/terrainElevation";
+import { createSectorTerrainField } from "@/libs/rendering/terrainData";
+import { applyTerrainField } from "@/libs/rendering/terrainElevation";
 import {
   getVillageRoadLayout,
   planVillageLandscape,
@@ -75,24 +70,12 @@ export const createWorldSector = async (options: {
       options.wallPlan,
     );
     if (options.tiles) applySectorTiles(grid, options.tiles);
-    else {
-      const footprints = objectFootprints(grid, data.map.objects);
-      const relief = sectorRelief(data.sector, data.map.width, data.map.height);
-      const field = createTerrainField(
+    else
+      applyTerrainField(
         grid,
-        new Map(
-          [...grid].map((tile) => [
-            tile,
-            sectorFieldCell(tile, {
-              settled: !!data.villageType,
-              footprints,
-              relief,
-            }),
-          ]),
-        ),
+        createSectorTerrainField(grid, data),
+        (tile) => !!tile.spec?.isWater,
       );
-      applyTerrainField(grid, field, (tile) => !!tile.spec?.isWater);
-    }
     const roads = planVillageLandscape(grid, data.structures ?? [], villageWallPlan);
     const wallsToClear = villageWallPlan
       ? getVillageWallDecorationClearanceKeys(villageWallPlan)

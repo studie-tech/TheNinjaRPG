@@ -295,7 +295,7 @@ const walkScope = (
   evaluate(
     block(
       "  // Listen to websocket events for this sector",
-      "  useEffect(() => {\n    showUsersRef",
+      "  useEffect(() => {\n    const wasOpen",
     ),
     {
       ...scope,

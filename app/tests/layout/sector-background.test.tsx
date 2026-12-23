@@ -72,7 +72,7 @@ const bindSectorVisit = new Function(
 );
 const channelStart = source.indexOf("  // Listen to websocket events for this sector");
 const channelEnd = source.indexOf(
-  "  useEffect(() => {\n    showUsersRef",
+  "  useEffect(() => {\n    const wasOpen",
   channelStart,
 );
 if (channelStart < 0 || channelEnd < 0)

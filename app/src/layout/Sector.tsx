@@ -312,7 +312,6 @@ const SectorScene = (props: SectorProps & { centerEntry: SectorWindowEntry }) =>
   const actorRevisionRef = useRef(0);
   // Server-clock offset for the render loop, which must not re-subscribe when it changes.
   const timeDiffRef = useRef(0);
-  const showUsersRef = useRef<boolean>(showActive);
   const showSorroundingRef = useRef<boolean>(props.showSorrounding);
   const ignoreMapClicksUntilRef = useRef<number>(0);
   useEffect(() => {
@@ -320,17 +319,9 @@ const SectorScene = (props: SectorProps & { centerEntry: SectorWindowEntry }) =>
     buildingEntryRef.current = null;
     setOpeningServiceId(null);
   }, [sector, buildingSelection]);
-  const structuresRef = useRef<VillageStructure[]>([]);
   const userRef = useUserDataRef(() => positionChangedRef.current());
   const positionChangedRef = useRef(() => {});
   const lastAutoAttackTimeRef = useRef<number | null>(null);
-  // Mirror the attack-pending flag into a ref so the render loop's click guard
-  // can read it without the flag being a scene-build effect dependency (which
-  // would tear down and rebuild the whole 3x3 world on every attack).
-  const isAttackingRef = useRef<boolean>(false);
-  // Same for the NPC-interaction flag: the click guard reads it from a ref so a
-  // pending interaction never rebuilds the world.
-  const isInteractingRef = useRef<boolean>(false);
   const pendingCrossRef = useRef<SectorMapEdge | null>(null);
   // One logical grid over the whole 3x3 window, so paths and hover highlights
   // cross sector borders as if the world were a single map
@@ -411,10 +402,6 @@ const SectorScene = (props: SectorProps & { centerEntry: SectorWindowEntry }) =>
       Date.now() - timeDiffRef.current,
       wanderSpotsRef.current,
     );
-  // Mirror of `npcDialog` for the long-lived scene click closure, so a new NPC interaction can't
-  // overwrite `pendingNpcInteractRef` (and mis-target the open dialog's next branch click) while a
-  // dialog is up. Continuing the current dialog uses `interactNpc` directly, so it stays unblocked.
-  const npcDialogRef = useRef(npcDialog);
   const lastPromptedPlacementIdRef = useRef<string | null>(null);
   // Latest window data for imperative journey/scene code: click handlers and
   // crossings outlive the render that created them
@@ -612,7 +599,6 @@ const SectorScene = (props: SectorProps & { centerEntry: SectorWindowEntry }) =>
       ),
     [villageStructures, sectorMap, props.tile.t, dungeonStructures],
   );
-  structuresRef.current = structures;
 
   // Query for raids in this sector (only when user is in this sector)
   const { data: sectorRaidsData } = api.raids.getAvailableRaids.useQuery(
@@ -710,8 +696,6 @@ const SectorScene = (props: SectorProps & { centerEntry: SectorWindowEntry }) =>
       data?.questPlacements,
     ],
   );
-  const questLocationsRef = useRef(questLocations);
-  questLocationsRef.current = questLocations;
   // Objectives the map shows without a marker: those a structure stands for, and a
   // lesson's conversation on the map.
   // The travel scene reconciles its actors when this set's identity changes.
@@ -1996,15 +1980,8 @@ const SectorScene = (props: SectorProps & { centerEntry: SectorWindowEntry }) =>
    * Records the placement version so subsequent dialog requests target the same NPC instance.
    */
   const interactWithNpc = (npc: SectorUser): boolean => {
-    // Read through refs: the scene's click handler closes over this callback for the lifetime of the
-    // build, so state values would go stale. Skip while a dialog is open so its pending-interaction
-    // ref isn't overwritten before the player finishes (or closes) that dialog.
-    if (
-      movePendingRef.current ||
-      isInteractingRef.current ||
-      !npc.npcPlacementId ||
-      npcDialogRef.current
-    )
+    // A new interaction must not replace the placement an open dialog's choices target.
+    if (movePendingRef.current || isInteracting || !npc.npcPlacementId || npcDialog)
       return false;
     pendingNpcInteractRef.current = {
       placementId: npc.npcPlacementId,
@@ -2129,10 +2106,6 @@ const SectorScene = (props: SectorProps & { centerEntry: SectorWindowEntry }) =>
     }
   }, [pusher, props.sector, utils]);
 
-  useEffect(() => {
-    showUsersRef.current = showActive;
-  }, [showActive]);
-
   // The canvas click listener lives in the long-lived scene effect, so it
   // reads this from a ref. After the menu closes, keep ignoring clicks long
   // enough to swallow the mobile ghost-click on the map.
@@ -2157,18 +2130,6 @@ const SectorScene = (props: SectorProps & { centerEntry: SectorWindowEntry }) =>
     );
     return () => window.clearTimeout(timeout);
   }, [props.showSorrounding]);
-
-  useEffect(() => {
-    isAttackingRef.current = isAttacking;
-  }, [isAttacking]);
-
-  useEffect(() => {
-    isInteractingRef.current = isInteracting;
-  }, [isInteracting]);
-
-  useEffect(() => {
-    npcDialogRef.current = npcDialog;
-  }, [npcDialog]);
 
   /** Refresh arrival UI only when the player's actionable surroundings actually change. */
   const updatePositionActions = () => {
@@ -2493,11 +2454,9 @@ const SectorScene = (props: SectorProps & { centerEntry: SectorWindowEntry }) =>
       return;
     }
     characterSelection.selectActor(null);
-    const hitLocation = questLocationsRef.current.find(
-      (location) => location.id === locationId,
-    );
+    const hitLocation = questLocations.find((location) => location.id === locationId);
     if (structureId) {
-      const structure = structuresRef.current.find((entry) => entry.id === structureId);
+      const structure = structures.find((entry) => entry.id === structureId);
       buildingSelection.pointAt(structure?.id ?? null, true);
       // A building tap selects its entrance; clicking a roof must not walk onto the ground behind it.
       if (structure && !actor && !locationId) return;
@@ -2534,11 +2493,7 @@ const SectorScene = (props: SectorProps & { centerEntry: SectorWindowEntry }) =>
     } else if (actor?.type === "battleMarker" && actor.battleId) {
       void router.push(`/battlelog/${actor.battleId}`);
       return;
-    } else if (
-      showUsersRef.current &&
-      actor?.type === "avatar" &&
-      actor.npcPlacementId
-    ) {
+    } else if (showActive && actor?.type === "avatar" && actor.npcPlacementId) {
       if (handleNpcTileInteraction(actor.npcPlacementId, actor.npcCopy)) return;
     }
 
@@ -2990,7 +2945,7 @@ const SectorScene = (props: SectorProps & { centerEntry: SectorWindowEntry }) =>
             if (isMapClickSuppressed()) return;
             characterSelection.selectActor(null);
             buildingSelection.dismiss();
-            if (!showUsersRef.current) return;
+            if (!showActive) return;
             const target = usersRef.current.find(
               (user) => user.userId === actionActor.userId,
             );
@@ -3009,7 +2964,7 @@ const SectorScene = (props: SectorProps & { centerEntry: SectorWindowEntry }) =>
               target.longitude !== originRef.current?.col ||
               target.latitude !== originRef.current?.row ||
               movePendingRef.current ||
-              (type === "attack" && isAttackingRef.current)
+              (type === "attack" && isAttacking)
             ) {
               setTarget({ x: target.longitude, y: target.latitude });
             } else if (type === "heal") {

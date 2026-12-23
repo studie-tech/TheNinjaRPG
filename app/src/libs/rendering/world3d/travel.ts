@@ -818,31 +818,24 @@ export const createWorldTravelScene = async (options: TravelSceneOptions) => {
     try {
       const center = snapshot.window.find((e) => e.dx === 0 && e.dy === 0);
       if (!center) return;
-      const wallPlans = planVillageWallWindow(
-        snapshot.window.map((e) => ({
-          sector: e.sector,
-          dx: e.dx,
-          dy: e.dy,
-          map: e.map,
-          structures: e.structures,
-          villageType: e.villageType,
-        })),
-      );
-      const sources = snapshot.window.map((entry) => ({
-        dx: entry.dx,
-        dy: entry.dy,
-        sourceKey: travelSectorKey(
-          entry,
-          snapshot.libraryVersion,
-          options.lightLayout,
-          snapshot.locations.filter((l) => l.sector === entry.sector),
-          wallPlans.get(entry.sector)?.foundationKeys,
-        ),
-        source: {
-          ...entry,
-          locations: snapshot.locations.filter((l) => l.sector === entry.sector),
-        },
-      }));
+      const wallPlans = planVillageWallWindow(snapshot.window);
+      const sources = snapshot.window.map((entry) => {
+        const locations = snapshot.locations.filter(
+          (location) => location.sector === entry.sector,
+        );
+        return {
+          dx: entry.dx,
+          dy: entry.dy,
+          sourceKey: travelSectorKey(
+            entry,
+            snapshot.libraryVersion,
+            options.lightLayout,
+            locations,
+            wallPlans.get(entry.sector)?.foundationKeys,
+          ),
+          source: { ...entry, locations },
+        };
+      });
       const key = JSON.stringify(
         sources.map((e) => [e.source.sector, e.dx, e.dy, e.sourceKey]),
       );
@@ -853,8 +846,6 @@ export const createWorldTravelScene = async (options: TravelSceneOptions) => {
         library: {
           version: snapshot.libraryVersion,
           terrains: snapshot.terrains,
-          decorations: snapshot.decorations,
-          mapAssets: snapshot.mapAssets,
         },
         entries: sources,
         nav: snapshot.nav,
