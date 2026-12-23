@@ -4,6 +4,7 @@ import {
   MathUtils,
   Mesh,
   MeshBasicMaterial,
+  MOUSE,
   type Object3D,
   Path,
   PerspectiveCamera,
@@ -378,7 +379,20 @@ export const createChaseCamera = (
   orbit.minPolarAngle = 0.36;
   orbit.maxPolarAngle = Math.PI * 0.49;
   orbit.rotateSpeed = 0.61;
-  orbit.addEventListener("change", wake);
+  // OrbitControls swaps rotate and pan on Shift. Sprinting must keep the
+  // same left drag, even though panning is disabled on the follow camera.
+  const prepareDrag = (event: PointerEvent) => {
+    orbit.mouseButtons.LEFT = event.shiftKey ? MOUSE.PAN : MOUSE.ROTATE;
+  };
+  canvas.addEventListener("pointerdown", prepareDrag, true);
+  let clickToMove = false;
+  const changed = () => {
+    // At ten metres the player occupies about a fifth of the view. Use
+    // requested zoom so a wall shortening the boom never changes controls.
+    clickToMove = orbit.getDistance() >= (clickToMove ? 9 : 10);
+    wake();
+  };
+  orbit.addEventListener("change", changed);
   const ray = new Raycaster(),
     direction = new Vector3();
   const lastTarget = new Vector3(Infinity, 0, 0),
@@ -399,6 +413,7 @@ export const createChaseCamera = (
     camera,
     target: orbit.target,
     yaw: () => orbit.getAzimuthalAngle(),
+    clickToMove: () => clickToMove,
     sprintIntensity: () => rush,
     // A substantial change in radius can carry the camera through a whole detail tier.
     zoomingOut: () => orbit.getDistance() > reach * 1.25,
@@ -607,7 +622,8 @@ export const createChaseCamera = (
       );
     },
     dispose: () => {
-      orbit.removeEventListener("change", wake);
+      canvas.removeEventListener("pointerdown", prepareDrag, true);
+      orbit.removeEventListener("change", changed);
       orbit.dispose();
     },
   };

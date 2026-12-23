@@ -261,6 +261,53 @@ it("lifts the view over a low terrain step and restores the preferred angle on c
   wall.material.dispose();
 });
 
+it("keeps left drag rotating with and without the sprint modifier", () => {
+  const canvas = document.createElement("canvas");
+  Object.defineProperty(canvas, "clientHeight", { value: 500 });
+  canvas.setPointerCapture = vi.fn();
+  canvas.releasePointerCapture = vi.fn();
+  const chase = createChaseCamera(canvas, 0, vi.fn());
+  for (const shiftKey of [true, false]) {
+    const start = chase.yaw();
+    for (const type of ["pointerdown", "pointermove", "pointerup"]) {
+      const target = type === "pointerdown" ? canvas : document;
+      target.dispatchEvent(
+        Object.assign(
+          new MouseEvent(type, {
+            button: 0,
+            shiftKey,
+            clientX: type === "pointerdown" ? 0 : 80,
+            clientY: 10,
+          }),
+          { pointerType: "mouse", pointerId: 1 },
+        ),
+      );
+    }
+    expect(Math.abs(chase.yaw() - start)).toBeGreaterThan(0.3);
+  }
+  chase.dispose();
+});
+
+it("keeps map clicks stable across small zoom reversals and camera obstruction", () => {
+  const canvas = document.createElement("canvas");
+  const chase = createChaseCamera(canvas, 0, vi.fn(), () => 0.1);
+  const wheel = (deltaY: number) =>
+    canvas.dispatchEvent(new WheelEvent("wheel", { deltaY, cancelable: true }));
+  expect(chase.clickToMove()).toBeFalse();
+  wheel(750);
+  expect(chase.clickToMove()).toBeTrue();
+  chase.follow({ x: 0, y: 0, z: 0 }, 100, () => [], true);
+  expect(chase.camera.position.distanceTo(chase.target)).toBeLessThan(9);
+  expect(chase.clickToMove()).toBeTrue();
+  wheel(-100);
+  expect(chase.clickToMove()).toBeTrue();
+  wheel(-100);
+  expect(chase.clickToMove()).toBeFalse();
+  wheel(100);
+  expect(chase.clickToMove()).toBeFalse();
+  chase.dispose();
+});
+
 it("predicts a conservative actor size only while approaching street view", () => {
   const canvas = document.createElement("canvas");
   const chase = createChaseCamera(canvas, 0, vi.fn());

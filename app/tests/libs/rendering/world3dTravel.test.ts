@@ -439,6 +439,92 @@ it.each([false, true])(
   },
 );
 
+it("reserves close mouse gestures for looking while retaining touch and zoomed-out routes", async () => {
+  const f = stillMap();
+  f.state.thirdPerson = true;
+  f.state.window[0]!.map = sectorMap(12, 12, undefined, { sector: 724 });
+  f.state.nav = buildWindowNav(f.state.window, 40);
+  const scene = await createWorldTravelScene(f.options);
+  const canvas = f.game.canvas;
+  document.body.append(canvas);
+  cleanups.push(() => canvas.remove());
+  Object.defineProperty(canvas, "clientHeight", { value: 500 });
+  canvas.setPointerCapture = vi.fn();
+  canvas.releasePointerCapture = vi.fn();
+  const pointer = (type: string, pointerType = "mouse", clientX = 0) =>
+    canvas.dispatchEvent(
+      Object.assign(new MouseEvent(type, { clientX, button: 0, bubbles: true }), {
+        pointerId: 1,
+        pointerType,
+      }),
+    );
+  const click = (type = "mouse") => {
+    pointer("pointerdown", type);
+    pointer("pointerup", type);
+    return f.options.onTap.mock.lastCall?.[0];
+  };
+  const zoom = (deltaY: number) =>
+    canvas.dispatchEvent(new WheelEvent("wheel", { deltaY, cancelable: true }));
+  f.advance(1000);
+  const tile = scene.sectors.get(724)!.grid.getHex({ col: 6, row: 4 })!;
+  const at = worldGroundPoint(tile, tile.width);
+  f.game.rayAt.mockReturnValue(
+    new Raycaster(new Vector3(at.x, 100, at.z), new Vector3(0, -1, 0)),
+  );
+  const route = f.game.scene.children.find((child) => child instanceof Line)!;
+  pointer("pointermove");
+  f.advance(1200);
+  expect(route.visible).toBeFalse();
+  expect(canvas.style.cursor).toBe("grab");
+  expect(click().tile).toBeNull();
+  expect(click("touch").tile?.hex).toBe(tile);
+  pointer("pointerdown");
+  expect(canvas.style.cursor).toBe("grabbing");
+  pointer("pointermove", "mouse", 3);
+  pointer("pointerup");
+  expect(f.options.onTap).toHaveBeenCalledTimes(2);
+  zoom(950);
+  f.advance(1400);
+  expect(route.visible).toBeTrue();
+  expect(click().tile?.hex).toBe(tile);
+  zoom(-950);
+  f.advance(1600);
+  expect(click().tile).toBeNull();
+  expect(route.visible).toBeFalse();
+  const door = new Group();
+  door.userData.structureId = "academy";
+  const ray = new Raycaster();
+  vi.spyOn(ray, "intersectObjects").mockReturnValue([
+    { object: door, point: new Vector3(), distance: 1 },
+  ]);
+  f.game.rayAt.mockReturnValue(ray);
+  expect(click()).toMatchObject({ structureId: "academy", tile: null });
+  expect(f.options.onError).not.toHaveBeenCalled();
+  scene.dispose();
+});
+
+it("continues held movement on canvas focus and stops when focus leaves the game", async () => {
+  const f = stillMap();
+  f.state.thirdPerson = true;
+  const scene = await createWorldTravelScene(f.options);
+  const canvas = f.game.canvas;
+  document.body.append(canvas);
+  try {
+    f.advance(1000);
+    scene.walker.key("w");
+    canvas.dispatchEvent(new FocusEvent("focusin", { bubbles: true }));
+    f.advance(1100);
+    const point = scene.walker.point()!;
+    expect(point.z).toBeLessThan(0);
+    document.dispatchEvent(new FocusEvent("focusin"));
+    f.advance(1200);
+    expect(scene.walker.point()).toEqual(point);
+  } finally {
+    canvas.remove();
+    scene.dispose();
+  }
+});
+
 it("clears the route on re-anchoring and redraws a committed destination on a still map", async () => {
   const f = stillMap();
   f.state.window[0]!.map = sectorMap(12, 12, undefined, { sector: 724 });
