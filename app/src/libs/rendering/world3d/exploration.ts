@@ -40,6 +40,7 @@ export const createSectorWalker = (
   wake: () => void,
   blocked?: (from: SectorFooting, to: Footing) => boolean,
   standingOffset?: (cell: TravelCell) => Footing | undefined,
+  walkIntoDoor?: (from: SectorFooting, to: Footing) => boolean,
 ) => {
   const keys = new Set<string>();
   const velocity = { x: 0, z: 0 };
@@ -238,6 +239,17 @@ export const createSectorWalker = (
             ? { x: goal.x, z: goal.z }
             : { x: current.x + velocity.x * delta, z: current.z + velocity.z * delta };
         if (blocked?.(current, point)) {
+          // Only deliberate input can enter, never a path probe, braking or a slide.
+          if (
+            steering &&
+            current.sector === sector &&
+            !reversing &&
+            walkIntoDoor?.(current, point)
+          ) {
+            stop();
+            shareFooting(snapshot, now, false);
+            return !!crossing;
+          }
           // Slide along a facade while keeping the player outside it.
           const alongX = { x: point.x, z: current.z };
           const alongZ = { x: current.x, z: point.z };

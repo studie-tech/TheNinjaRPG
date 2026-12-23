@@ -1210,6 +1210,7 @@ it("projects and picks the local entrance even when a neighboring shrine shares 
     marker.position.copy(f.game.controls.target).sub(markers.position);
     return marker;
   };
+  f.game.camera.lookAt(f.game.controls.target);
   const remote = add(725);
   anchors.follow("door", { kind: "structure", sector: 724, id }, vi.fn());
   f.advance(1000);
@@ -1217,8 +1218,10 @@ it("projects and picks the local entrance even when a neighboring shrine shares 
   const local = add(724);
   f.advance(1150);
   const box = anchors.pointOf("door")!;
-  expect(box.x).toBeCloseTo(400);
-  expect(box.span).toBeGreaterThan(0);
+  const centre = local.getWorldPosition(new Vector3()).project(f.game.camera);
+  expect(box.x).toBeCloseTo((1 + centre.x) * 400);
+  expect(box.foot).toBeCloseTo((1 - centre.y) * 300);
+  expect(box.tile).toBeGreaterThan(0);
   const tap = (mesh: Mesh) => {
     const ray = new Raycaster();
     vi.spyOn(ray, "intersectObjects").mockReturnValue([

@@ -133,6 +133,29 @@ it("keeps leased source pixels while owning the building's lighting materials", 
   result.dispose();
 });
 
+it("projects the recessed panel and enters only from the rotated front step", async () => {
+  const source = model();
+  source.geometry.scale(4, 4, 1);
+  vi.spyOn(media, "acquireModelMedia").mockReturnValue({
+    resource: fakeModel(source.scene),
+    release: vi.fn(),
+  });
+  const building = site(false);
+  building.definition.entrance.x = 1;
+  const result = await createWorldStructures(
+    [{ ...building, yaw: Math.PI / 2 }],
+    new AbortController().signal,
+  );
+  const door = result.doorFor("academy", new Vector3())!;
+  expect(door.x).toBeCloseTo(1.5);
+  expect(door.z).toBeCloseTo(4);
+  expect(result.doorAt({ x: 2, z: 4 }, { x: 1.75, z: 4 })).toBe("academy");
+  expect(result.doorAt({ x: 2, z: 4.8 }, { x: 1.75, z: 4.8 })).toBeUndefined();
+  expect(result.doorAt({ x: 2, z: 4 }, { x: 1.8, z: 4.6 })).toBeUndefined();
+  expect(result.doorAt({ x: 0, z: 4 }, { x: 0.3, z: 4 })).toBeUndefined();
+  result.dispose();
+});
+
 it("keeps the default building colours visible when its regional palette fails", async () => {
   const source = model();
   const modelRelease = vi.fn();

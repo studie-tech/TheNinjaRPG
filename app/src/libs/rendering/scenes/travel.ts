@@ -42,6 +42,8 @@ export type TravelSceneOptions = {
   ) => void;
   /** Whether a sprint may pass this tile on its way to the next landing. */
   canBatchStep?: (next: SectorFooting) => boolean;
+  /** Stop steering when a grounded approach opens an entrance. */
+  onDoor?: (id: string) => boolean;
   onStep?: (next: SectorFooting) => void;
   onFooting?: (point: SectorFooting) => void;
   onZoom: (zoom: number) => void;
