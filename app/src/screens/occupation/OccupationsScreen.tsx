@@ -1,6 +1,7 @@
 "use client";
 
-import { Settings } from "lucide-react";
+import { format } from "date-fns";
+import { CalendarDays, Hourglass, Settings, ShieldCheck } from "lucide-react";
 import { useSearchParams } from "next/navigation";
 import type React from "react";
 import { Suspense, useEffect, useRef, useState } from "react";
@@ -37,7 +38,11 @@ import { SupplyRequest } from "@/layout/SupplyRequest";
 import { SystemIntroBanner } from "@/layout/SystemIntroBanner";
 import { showMutationToast } from "@/libs/toast";
 import { RecipeList } from "@/screens/manual/crafting_recipes/CraftingRecipesScreen";
-import { getOccupationSwitchAvailableAt } from "@/utils/time";
+import { canChangeContent } from "@/utils/permissions";
+import {
+  getDaysHoursMinutesSeconds,
+  getOccupationSwitchAvailableAt,
+} from "@/utils/time";
 import { useRequiredUserDataSelector } from "@/utils/UserContext";
 
 /** Shows occupation selection and the active job's tools. */
@@ -72,6 +77,14 @@ const OCCUPATION_DATA = [
     description: "Craft items and equipment",
   },
 ];
+
+/** Time left rounded down, e.g. "2d 23h" or "5h 12m". */
+const formatDaysHoursLeft = (msLeft: number) => {
+  const [days, hours, minutes, seconds] = getDaysHoursMinutesSeconds(msLeft);
+  if (days > 0) return `${days}d ${hours}h`;
+  if (hours > 0) return `${hours}h ${minutes}m`;
+  return `${minutes}m ${seconds}s`;
+};
 
 const baseTabs = [
   { key: "occupation", label: "Occupation" },
@@ -161,6 +174,7 @@ function OccupationTools({
   } = useRequiredUserDataSelector((profile) => ({
     occupation: profile.occupation,
     occupationSignupAt: profile.occupationSignupAt,
+    role: profile.role,
   }));
   const [selectedOccupation, setSelectedOccupation] = useState<OccupationType | null>(
     null,
@@ -194,29 +208,18 @@ function OccupationTools({
     selectOccupation({ occupation }, { onSettled: close });
   };
 
+  // Content staff skip the job change cooldown, matching selectOccupation.
+  const skipsDelay = canChangeContent(userData.role);
   const unlockAt = getOccupationSwitchAvailableAt(userData.occupationSignupAt);
-  const isLocked = unlockAt && unlockAt.getTime() + timeDiff > now;
+  const isLocked = !skipsDelay && unlockAt && unlockAt.getTime() + timeDiff > now;
   const changeJobAction = userData.occupation ? (
     <Dialog open={changeDialogOpen} onOpenChange={setChangeDialogOpen}>
-      {isLocked && (
-        <span
-          id="job-switch-delay"
-          className="text-muted-foreground self-center text-sm"
-        >
-          Change available in{" "}
-          <Countdown
-            targetDate={unlockAt}
-            timeDiff={timeDiff}
-            onFinish={() => setNow(Date.now())}
-          />
-        </span>
-      )}
       <DialogTrigger asChild>
         <Button
           disabled={!!isLocked}
           aria-describedby={isLocked ? "job-switch-delay" : undefined}
         >
-          <Settings className="mr-2 h-5 w-5" />
+          <Settings className="mr-2 h-5 w-5" aria-hidden="true" />
           Change Job
         </Button>
       </DialogTrigger>
@@ -231,10 +234,44 @@ function OccupationTools({
           currentOccupation={userData.occupation}
           isPending={isPending}
           isChanging
+          skipsDelay={skipsDelay}
         />
       </DialogContent>
     </Dialog>
   ) : null;
+
+  /** When the current job started and when it can next be changed. */
+  const jobStatus = (
+    <ul className="text-muted-foreground mt-0.5 flex flex-wrap gap-x-4 gap-y-0.5 text-sm">
+      {userData.occupationSignupAt && (
+        <li className="flex items-center gap-1.5">
+          <CalendarDays className="h-4 w-4 shrink-0" aria-hidden="true" />
+          Since {format(userData.occupationSignupAt, "PP")}
+        </li>
+      )}
+      {isLocked ? (
+        <li id="job-switch-delay" className="flex items-center gap-1.5">
+          <Hourglass className="h-4 w-4 shrink-0" aria-hidden="true" />
+          <span>
+            Change available in{" "}
+            <Countdown
+              targetDate={unlockAt}
+              timeDiff={timeDiff}
+              format={formatDaysHoursLeft}
+              onFinish={() => setNow(Date.now())}
+            />
+          </span>
+        </li>
+      ) : (
+        skipsDelay && (
+          <li className="flex items-center gap-1.5">
+            <ShieldCheck className="h-4 w-4 shrink-0" aria-hidden="true" />
+            No job change cooldown for content staff
+          </li>
+        )
+      )}
+    </ul>
+  );
 
   /** Keeps job details and change controls together with crafting's bulk repair action. */
   const renderHeader = (repairAllAction?: React.ReactNode) => (
@@ -245,30 +282,34 @@ function OccupationTools({
       topRightContent={navigation}
     >
       <SystemIntroBanner system="occupation" />
-      {(repairAllAction || changeJobAction) && (
-        <div className="mb-3 flex flex-wrap justify-end gap-2">
-          {repairAllAction}
-          {changeJobAction}
-        </div>
-      )}
       {userData.occupation ? (
-        <div>
-          {occupationInfo && (
-            <div className="flex flex-col gap-0.5 sm:gap-1">
-              <p className="text-muted-foreground mt-0.5 text-sm leading-relaxed sm:text-base">
-                {occupationInfo.description}
-              </p>
-            </div>
-          )}
-          <div className="flex flex-col gap-1.5 sm:flex-row sm:items-center sm:justify-between sm:gap-2">
-            {userData.occupationSignupAt && (
-              <div className="text-muted-foreground flex items-center gap-1.5 text-xs sm:text-sm">
-                <span className="font-medium">Started:</span>
-                <span className="font-mono">
-                  {userData.occupationSignupAt.toLocaleDateString()}
-                </span>
+        // @lg is 384px here: phones and narrow columns put the actions under the job.
+        <div className="@container">
+          <div className="flex flex-col gap-3 @lg:flex-row @lg:items-center">
+            <div className="flex min-w-0 flex-1 items-center gap-3">
+              {occupationInfo && (
+                <Image
+                  src={occupationInfo.image}
+                  alt=""
+                  width={56}
+                  height={56}
+                  className="h-14 w-14 shrink-0 rounded-lg border"
+                />
+              )}
+              <div className="min-w-0">
+                <h3 className="text-lg leading-tight font-semibold">
+                  {occupationInfo?.name ?? userData.occupation}
+                </h3>
+                {occupationInfo && (
+                  <p className="text-sm">{occupationInfo.description}</p>
+                )}
+                {jobStatus}
               </div>
-            )}
+            </div>
+            <div className="flex gap-2 *:min-h-11 *:flex-1 @lg:shrink-0 @lg:*:min-h-0 @lg:*:flex-none">
+              {repairAllAction}
+              {changeJobAction}
+            </div>
           </div>
         </div>
       ) : (
@@ -277,6 +318,7 @@ function OccupationTools({
           onOccupationSelect={setSelectedOccupation}
           onOccupationConfirm={handleOccupationConfirm}
           isPending={isPending}
+          skipsDelay={skipsDelay}
         />
       )}
     </ContentBox>
@@ -303,6 +345,8 @@ interface OccupationSelectorProps {
   currentOccupation?: OccupationType;
   isPending: boolean;
   isChanging?: boolean;
+  /** Content staff may switch jobs without waiting out the cooldown. */
+  skipsDelay?: boolean;
 }
 
 /** Occupation selector component */
@@ -313,6 +357,7 @@ const OccupationSelector: React.FC<OccupationSelectorProps> = ({
   currentOccupation,
   isPending,
   isChanging = false,
+  skipsDelay = false,
 }) => {
   return (
     <div className="space-y-6">
@@ -320,8 +365,9 @@ const OccupationSelector: React.FC<OccupationSelectorProps> = ({
         {isChanging
           ? "Choose your new occupation."
           : "Choose an occupation to get started."}{" "}
-        You can switch jobs after {OCCUPATION_SWITCH_DELAY_HOURS} hours and keep your
-        experience.
+        {skipsDelay
+          ? "As content staff you can switch jobs at any time and keep your experience."
+          : `You can switch jobs after ${OCCUPATION_SWITCH_DELAY_HOURS} hours and keep your experience.`}
       </p>
 
       <div className="grid gap-4 md:grid-cols-3">
