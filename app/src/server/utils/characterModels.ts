@@ -25,7 +25,8 @@ import {
 } from "@/validators/characterModel";
 import { characterMaterials } from "@/validators/characterSprites";
 
-type ModelVariant = CharacterModelProfile["variants"]["male"]["main"][number];
+type ModelBody = CharacterModelProfile["variants"]["male"];
+type ModelVariant = ModelBody["main"][number];
 
 /** Validate changed geometry and derive actual surface controls before a definition can be published or saved. */
 export const validateCharacterModelResources = async (
@@ -47,23 +48,17 @@ export const validateCharacterModelResources = async (
       media ? [{ ...variant, media }] : [],
     ),
   ];
-  const equipmentMotions = (body: CharacterModelProfile["variants"]["male"]) =>
-    [body.motionSets?.main, body.motionSets?.offhand].filter(
-      (set) => set !== undefined,
-    );
-  const appearances = (body: CharacterModelProfile["variants"]["male"]) => [
-    body.main,
-    body.offhand ?? [],
-    body.stowed?.main ?? [],
-    body.stowed?.offhand ?? [],
-  ];
-  const pieces = (body: CharacterModelProfile["variants"]["male"]) => [
-    ...appearances(body).flat(),
-    ...equipmentMotions(body).map(({ rig }) => ({
-      ...rig,
-      attachments: [],
-    })),
-  ];
+  const hands = (body: ModelBody) =>
+    (["main", "offhand"] as const).map((hand) => {
+      const set = body.motionSets?.[hand];
+      return {
+        poses: [body[hand] ?? [], body.stowed?.[hand] ?? []],
+        rig: set && { ...set.rig, attachments: [] },
+        animations: set?.animations,
+      };
+    });
+  const pieces = (body: ModelBody) =>
+    hands(body).flatMap(({ poses, rig }) => [...poses.flat(), ...(rig ? [rig] : [])]);
   const variants = Object.values(model.variants).flatMap((body) =>
     pieces(body).flatMap(levels),
   );
@@ -91,9 +86,7 @@ export const validateCharacterModelResources = async (
       ]),
       ...Object.values(model.variants).flatMap((body) => [
         ...Object.values(body.animations ?? {}),
-        ...equipmentMotions(body).flatMap(({ animations }) =>
-          Object.values(animations),
-        ),
+        ...hands(body).flatMap(({ animations }) => Object.values(animations ?? {})),
       ]),
     ].map((entry) => [entry.sha256, entry]),
   );
@@ -155,61 +148,30 @@ export const validateCharacterModelResources = async (
       joints: Set<string>;
     }
   >();
-  for (const body of ["male", "female"] as const) {
-    if (unchanged.has(body)) continue;
-    const source = model.variants[body];
-    const sets = [
-      { animations: source.animations, rig: source.main[0], attachments: [] },
-      ...equipmentMotions(source).map((set) => ({
-        animations: set.animations,
-        rig: { ...set.rig, attachments: [] },
-        attachments: (set === source.motionSets?.main
-          ? source.main
-          : (source.offhand ?? [])
-        ).flatMap((piece) => piece.attachments),
-      })),
-    ];
-    for (const set of sets) {
-      if (!set.animations) continue;
-      const rig = new Set(surfaces.get(canonicalJson(set.rig))?.templateJoints);
-      if (!rig.size || set.attachments.some(({ bone }) => !rig.has(bone)))
-        throw new Error(
-          "Custom motions require a bound body rig with their attachment joints.",
-        );
-      for (const [name, media] of Object.entries(set.animations)) {
-        const key = canonicalJson([name, media]),
-          held = motions.get(key);
-        motions.set(key, {
-          name,
-          media,
-          joints: held
-            ? new Set([...held.joints].filter((joint) => rig.has(joint)))
-            : rig,
-        });
-      }
+  const registerRig = (template: ModelVariant, animations: ModelBody["animations"]) => {
+    const rig = new Set(surfaces.get(canonicalJson(template))?.templateJoints);
+    if (!rig.size) throw new Error("A character body needs a bound skeleton.");
+    for (const [name, media] of Object.entries(animations ?? {})) {
+      const key = canonicalJson([name, media]),
+        held = motions.get(key);
+      motions.set(key, {
+        name,
+        media,
+        joints: held
+          ? new Set([...held.joints].filter((joint) => rig.has(joint)))
+          : rig,
+      });
     }
-  }
-  for (const batch of chunkArray([...motions.values()], 4)) {
-    await Promise.all(
-      batch.map(async ({ name, media, joints }) => {
-        const { readModelMedia } = await import("@/libs/rendering/world3d/modelMedia");
-        const bytes = await readModelMedia(media, AbortSignal.timeout(30_000));
-        validateCharacterModelDocument(
-          bytes,
-          { media, parts: [], attachments: [] },
-          name,
-        );
-        await inspectCharacterModelSurfaces(bytes, { animation: name, joints });
-      }),
-    );
-  }
+    return rig;
+  };
   for (const body of ["male", "female"] as const) {
     if (unchanged.has(body)) {
       model.presentation.surfaces[body] = previous!.presentation!.surfaces[body];
       continue;
     }
     const source = model.variants[body];
-    for (const pieces of appearances(source)) {
+    const handVariants = hands(source);
+    for (const pieces of handVariants.flatMap(({ poses }) => poses)) {
       const parents = Object.assign(
         {},
         ...pieces.map((piece) => surfaces.get(canonicalJson(piece))?.cloth?.parents),
@@ -226,18 +188,19 @@ export const validateCharacterModelResources = async (
     }
     const template =
       source.animations || model.profile === "body" ? source.main[0] : undefined;
-    const bodyJoints = template
-      ? new Set(surfaces.get(canonicalJson(template))?.templateJoints)
-      : undefined;
-    if (bodyJoints && !bodyJoints.size)
-      throw new Error("A character body needs a bound skeleton.");
-    const rows = appearances(source).flat();
-    for (const row of rows) {
+    const bodyJoints = template && registerRig(template, source.animations);
+    const rows = handVariants.flatMap(({ poses, rig, animations }) => {
+      const joints = rig ? registerRig(rig, animations) : bodyJoints;
+      return poses.flat().map((row) => ({ row, joints }));
+    });
+    for (const { row, joints } of rows) {
+      if (joints && row.attachments.some(({ bone }) => !joints.has(bone)))
+        throw new Error("The character rig is missing required attachment joints.");
       const expected = surfaces.get(canonicalJson(row));
       for (const variant of levels(row)) {
-        const { cloth, contact, weightedJoints } =
+        const { cloth, contact, requiredJoints } =
           surfaces.get(canonicalJson(variant)) ?? {};
-        if (bodyJoints && weightedJoints?.some((name) => !bodyJoints.has(name)))
+        if (joints && requiredJoints?.some((name) => !joints.has(name)))
           throw new Error("Character part uses an unavailable joint on the body rig.");
         if (
           contact &&
@@ -307,13 +270,27 @@ export const validateCharacterModelResources = async (
           );
       }
     }
-    const actual = rows.map((row) => surfaces.get(canonicalJson(row)));
+    const actual = rows.map(({ row }) => surfaces.get(canonicalJson(row)));
     if (actual.some((row) => !row))
       throw new Error("Could not inspect every model surface.");
     model.presentation.surfaces[body] = {
       materials: [...new Set(actual.flatMap((row) => row!.materials))].sort(),
       regions: [...new Set(actual.flatMap((row) => row!.regions))].sort(),
     };
+  }
+  for (const batch of chunkArray([...motions.values()], 4)) {
+    await Promise.all(
+      batch.map(async ({ name, media, joints }) => {
+        const { readModelMedia } = await import("@/libs/rendering/world3d/modelMedia");
+        const bytes = await readModelMedia(media, AbortSignal.timeout(30_000));
+        validateCharacterModelDocument(
+          bytes,
+          { media, parts: [], attachments: [] },
+          name,
+        );
+        await inspectCharacterModelSurfaces(bytes, { animation: name, joints });
+      }),
+    );
   }
   return { ...model, presentation: model.presentation };
 };
@@ -767,7 +744,7 @@ const inspectCharacterModelSurfaces = async (
     rigs = new Set<string>(),
     coverage = new Set<number>(),
     selected = new Set<Object3D>(),
-    weightedJoints = new Set<string>(),
+    requiredJoints = new Set<string>(),
     active = new Set<Object3D>();
   let template: { bones: Skeleton["bones"]; names: string[] } | undefined;
   try {
@@ -827,6 +804,15 @@ const inspectCharacterModelSurfaces = async (
         natural = node.geometry.getAttribute("_body_region");
       const skin = bones ? characterPartSkin(node.geometry) : [];
       const isSelected = selected.has(node);
+      // The runtime grafts every cloth chain in a selected skin, including unweighted controls.
+      if (isSelected && bones)
+        for (const bone of bones) {
+          if (!bone.userData.characterCloth) continue;
+          let parent = bone.parent;
+          while (parent?.userData.characterCloth) parent = parent.parent;
+          if (!parent) throw new Error("Cloth needs a parent on the character rig.");
+          requiredJoints.add(parent.name);
+        }
       let hasWeightedJoint = false;
       const flameOrigins = node.geometry.getAttribute("_flame_origin"),
         flameHeights = node.geometry.getAttribute("_flame_height");
@@ -849,7 +835,7 @@ const inspectCharacterModelSurfaces = async (
             const bone = bones?.[joints.getComponent(i, component)];
             if (!bone) throw new Error("Character part uses an unavailable joint.");
             if (isSelected && !bone.userData.characterCloth)
-              weightedJoints.add(bone.name);
+              requiredJoints.add(bone.name);
             hasWeightedJoint = true;
           }
         if (flameOrigins && flameHeights)
@@ -930,7 +916,7 @@ const inspectCharacterModelSurfaces = async (
       materials: [...materials].map((id) => characterMaterials[id - 1]!).sort(),
       regions: [...regions].sort(),
       templateJoints: template?.names,
-      weightedJoints: [...weightedJoints],
+      requiredJoints: [...requiredJoints],
       rigs: [...rigs].sort(),
       coverage: [...coverage].sort(),
     };
