@@ -356,9 +356,11 @@ it("keeps a fallen raider through its final pose before releasing the slot", asy
   for (let i = 0; i < 200 && !state.enemies.length; i++) stepRun(state);
   expect(state.enemies.length).toBeGreaterThan(0);
   const enemies = state.enemies.slice();
-  crowd.sync(state, 0, 0);
+  enemies[0]!.hp = 0;
+  const liveIds = crowd.sync(state, 0, 0);
   state.enemies.length = 0;
-  crowd.sync(state, 0, 100);
+  expect(crowd.sync(state, 0, 100).size).toBe(0);
+  expect(liveIds).toEqual(new Set(enemies.map((enemy) => enemy.id)));
   crowd.sync(state, 0, 1900);
   crowd.render(state, 1900, false, point, Infinity, camera);
   expect(begin).toHaveBeenCalledWith(camera, false);

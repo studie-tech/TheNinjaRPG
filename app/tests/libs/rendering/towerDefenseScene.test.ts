@@ -166,7 +166,7 @@ const fixture = (width = 800, height = 600, hasClones = true) => {
     enemies = {
       ...root(),
       records: new Map(),
-      sync: vi.fn(),
+      sync: vi.fn((run: typeof state) => new Set(run.enemies.map((enemy) => enemy.id))),
       render: vi.fn(),
       attack: vi.fn(),
     },

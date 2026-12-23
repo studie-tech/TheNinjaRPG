@@ -346,15 +346,18 @@ it("keeps nearby raiders, elites and bosses at scene detail and finishes the fal
   cleanups.push(actors.dispose);
   const frame = (now: number) => {
     add.mockClear();
-    actors.sync(state, 0.05, now);
+    const liveIds = actors.sync(state, 0.05, now);
     actors.render(state, now, false, point, camera, 100);
+    return liveIds;
   };
-  frame(100);
+  const liveIds = frame(100);
   expect(setBackgroundDetail).toHaveBeenCalledWith(0, "medium");
   for (const i of [0, 1, 2]) expect(add.mock.calls[i]?.[5].background).toBeFalse();
   expect(add.mock.calls[3]?.[5].background).toBeTrue();
+  for (const enemy of state.enemies) enemy.hp = 0;
+  expect(frame(200).size).toBe(0);
+  expect(liveIds).toEqual(new Set(state.enemies.map((enemy) => enemy.id)));
   state.enemies.length = 0;
-  frame(200);
   frame(1670);
   expect(add).toHaveBeenCalledTimes(20);
   expect(add.mock.calls[0]?.[2]).toBe("die");

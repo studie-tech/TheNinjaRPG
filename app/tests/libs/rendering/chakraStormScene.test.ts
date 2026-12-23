@@ -116,7 +116,10 @@ const fixture = () => {
     enemies = {
       ...root(),
       records: new Map(),
-      sync: vi.fn(),
+      sync: vi.fn(
+        (run: typeof state) =>
+          new Set(run.enemies.filter((enemy) => enemy.hp > 0).map((enemy) => enemy.id)),
+      ),
       render: vi.fn(),
       hit: vi.fn(),
     },

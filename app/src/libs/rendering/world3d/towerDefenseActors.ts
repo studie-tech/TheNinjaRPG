@@ -241,6 +241,7 @@ export const createTowerDefenseActors = async (
             fallen--;
           }
         }
+        return ids;
       },
       attack: (id: number, now: number) => {
         const record = records.get(id);
