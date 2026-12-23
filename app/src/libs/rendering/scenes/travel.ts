@@ -8,7 +8,7 @@ import type {
 import type { CharacterModelSources } from "@/libs/rendering/world3d/modelProfile";
 import type { WorldWeather } from "@/libs/rendering/worldWeatherState";
 import type { DecorationAsset } from "@/libs/sector-map/decorations";
-import type { Footing, SectorFooting } from "@/libs/sector-map/footing";
+import type { Footing, SectorFooting, SharedFooting } from "@/libs/sector-map/footing";
 import type { WindowNav } from "@/libs/sector-map/navigation";
 import type { TerrainSpec } from "@/libs/sector-map/terrains";
 import type { NormalizedSectorMap } from "@/libs/sector-map/types";
@@ -45,7 +45,7 @@ export type TravelSceneOptions = {
   /** Stop steering when a grounded approach opens an entrance. */
   onDoor?: (id: string) => boolean;
   onStep?: (next: SectorFooting) => void;
-  onFooting?: (point: SectorFooting) => void;
+  onFooting?: (point: SharedFooting) => void;
   onZoom: (zoom: number) => void;
   /** What overlays hold on to; the scene reports where those things stand as they move. */
   anchors?: MapAnchors;

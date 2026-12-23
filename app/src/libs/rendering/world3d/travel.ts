@@ -64,7 +64,10 @@ import {
   worldGroundPoint,
   worldTerrainBorder,
 } from "@/libs/rendering/world3d/terrain";
-import { createWorldTravelActors } from "@/libs/rendering/world3d/travelActors";
+import {
+  createWorldTravelActors,
+  type TravelFooting,
+} from "@/libs/rendering/world3d/travelActors";
 import { createTravelJump } from "@/libs/rendering/world3d/travelJump";
 import {
   createVillagePointLights,
@@ -102,7 +105,7 @@ export const createWorldTravelScene = async (options: TravelSceneOptions) => {
   game.scene.matrixAutoUpdate = false;
   const visibility = createSectorVisibility();
   let viewportHeight = 1;
-  const remote = new Map<string, FootingEvent>();
+  const remote = new Map<string, TravelFooting & { at: number }>();
   let chase: ReturnType<typeof createChaseCamera> | undefined;
   const screenCamera = () => chase?.camera ?? game.camera;
   const pixelsPerMetre = (
@@ -273,6 +276,7 @@ export const createWorldTravelScene = async (options: TravelSceneOptions) => {
         );
       return !!id && options.onDoor(id);
     },
+    leap,
   );
   const waypoint = (cell: TravelCell, start?: SectorFooting) => {
     const base = groundPoint(cell.sector, cell.col, cell.row);
@@ -780,6 +784,8 @@ export const createWorldTravelScene = async (options: TravelSceneOptions) => {
         snapshot.motionSteps,
         snapshot.weatherTime,
       );
+      // Impulses and landings can occur without any horizontal movement.
+      if (leap.pending()) walker.shareFooting(snapshot, now);
       const viewer = actors.records.get(`user:${viewerId}`);
       const own =
         viewer?.root.position ?? point(snapshot.sector, snapshot.col, snapshot.row);
@@ -1499,7 +1505,13 @@ export const createWorldTravelScene = async (options: TravelSceneOptions) => {
     routeFilter,
     receiveFooting: (event: FootingEvent) => {
       if ((remote.get(event.userId)?.at ?? -Infinity) >= event.at) return;
-      remote.set(event.userId, event);
+      // Server timestamps order events. Play short arcs on the same monotonic
+      // clock as routed movement, independent of profile clock skew.
+      const { jump, ...point } = event;
+      remote.set(
+        event.userId,
+        jump ? { ...point, jump: { ...jump, receivedAt: performance.now() } } : point,
+      );
       wake();
     },
     forgetFooting: (id: string, sector: number, col: number, row: number) => {

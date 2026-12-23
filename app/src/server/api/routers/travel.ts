@@ -175,18 +175,29 @@ import { userDeltaResponseSchema } from "@/validators/userCache";
 
 const pusher = getServerPusher();
 
+// Only visual position is shared. Tile ownership and movement stay server-authoritative.
+const footingSchema = z.object({
+  x: z.number(),
+  z: z.number(),
+  jump: z
+    .object({
+      y: z.number().min(-1).max(64),
+      speed: z.number().min(-100).max(30).optional(),
+      second: z.boolean().optional(),
+    })
+    .optional(),
+});
+
 export const travelRouter = createTRPCRouter({
   /** Cosmetic movement has no persistent state and cannot advance travel or quests. */
   shareFooting: protectedProcedure
     .use(ratelimitMiddleware)
     .input(
-      z
-        .object({
+      footingSchema
+        .extend({
           sector: sectorIdSchema,
           col: z.int().nonnegative(),
           row: z.int().nonnegative(),
-          x: z.number(),
-          z: z.number(),
         })
         .refine(insideTravelCell),
     )
@@ -1043,10 +1054,7 @@ export const travelRouter = createTRPCRouter({
       z.object({
         curLongitude: z.int(),
         curLatitude: z.int(),
-        arrival: z
-          .object({ x: z.number(), z: z.number() })
-          .refine(insideTravelCell)
-          .optional(),
+        arrival: footingSchema.refine(insideTravelCell).optional(),
         longitude: z.int().min(-1),
         latitude: z.int().min(-1),
         destLongitude: z.int().min(0).nullish(),

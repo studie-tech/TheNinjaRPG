@@ -15,6 +15,7 @@ import {
   travelPixelsPerMetre,
 } from "@/libs/rendering/world3d/exploration";
 import { worldGroundPoint } from "@/libs/rendering/world3d/terrain";
+import { createTravelJump } from "@/libs/rendering/world3d/travelJump";
 import {
   adjacentFooting,
   clipFooting,
@@ -659,4 +660,59 @@ it("starts a reversal during braking and clears the target once the new stride t
   for (let i = 13; i < 25; i++) walker.update(snapshot, i * 16, 0.016, 0);
   expect(walker.point()?.z).toBeGreaterThan(from);
   expect(walker.turnTarget()).toBeUndefined();
+});
+
+it("shares stationary jump impulses and landing without streaming every frame", () => {
+  const leap = createTravelJump();
+  const onFooting = vi.fn();
+  const walker = createSectorWalker(
+    { onFooting },
+    vi.fn(),
+    undefined,
+    undefined,
+    undefined,
+    leap,
+  );
+  for (let frame = 0; frame < 110; frame++) {
+    if ([1, 21, 24].includes(frame)) leap.request();
+    leap.advance(1 / 60, 0);
+    walker.update(snapshot, (frame * 1000) / 60, 1 / 60, 0);
+  }
+  expect(onFooting).toHaveBeenCalledTimes(3);
+  const packets = onFooting.mock.calls.map(([packet]) => packet);
+  expect(packets[0].jump.speed).toBeGreaterThan(0);
+  expect(packets[0].jump.second).toBeFalse();
+  expect(packets[1].jump.second).toBeTrue();
+  expect(packets[1].jump.y).toBeGreaterThan(5);
+  expect(packets[2]).toEqual({ sector: 1, col: 4, row: 4, x: 0, z: 0 });
+});
+
+it("carries airborne motion on the crossing and defers the second impulse until the tile is confirmed", () => {
+  const leap = createTravelJump();
+  const onFooting = vi.fn();
+  const walker = createSectorWalker(
+    { onFooting, onStep: vi.fn() },
+    vi.fn(),
+    undefined,
+    undefined,
+    undefined,
+    leap,
+  );
+  walker.key("w");
+  leap.request();
+  for (let i = 0; i <= 5; i++) {
+    leap.advance(0.1, 0);
+    walker.update(snapshot, i * 100, 0.1, 0);
+  }
+  expect(walker.arrival(1, 4, 5)?.jump?.speed).toBeLessThan(0);
+  leap.request();
+  leap.advance(0.01, 0);
+  walker.shareFooting({ ...snapshot, travelling: true }, 510);
+  expect(onFooting).toHaveBeenCalledTimes(1);
+  walker.update({ ...snapshot, row: 5 }, 520, 0.01, 0);
+  expect(onFooting).toHaveBeenCalledTimes(2);
+  expect(onFooting.mock.calls[1]?.[0]).toMatchObject({
+    row: 5,
+    jump: { second: true },
+  });
 });

@@ -1,24 +1,52 @@
 import { MathUtils } from "three";
+import type { JumpSample } from "@/libs/sector-map/footing";
 
 export type AirPose = { phase: number; second: boolean };
 const gravity = 68;
-const jumpHeight = 6.1;
+const launch = Math.sqrt(2 * gravity * 6.1);
+
+const airPose = (speed: number, second: boolean): AirPose => ({
+  phase: MathUtils.clamp((1 - speed / launch) / 2, 0, 1),
+  second,
+});
+
+/** Continue a sparse movement sample on the receiver’s frame clock. Even a lost landing
+ * packet ends the arc at the ground, without another network update. */
+export const projectTravelJump = (
+  jump: JumpSample,
+  elapsed: number,
+  ground: number,
+) => {
+  if (jump.speed === undefined) return { y: Math.max(ground, jump.y) };
+  const t = Math.max(0, elapsed);
+  const speed = jump.speed - gravity * t;
+  const y = jump.y + (jump.speed - 0.5 * gravity * t) * t;
+  if (speed <= 0 && y <= ground) return { y: ground };
+  return { y: Math.max(ground, y), pose: airPose(speed, !!jump.second) };
+};
 
 /** Vertical travel is transient. A second impulse can reach a roof, but only landing restores it. */
 export const createTravelJump = () => {
   let y = 0,
     speed = 0,
-    launch = 0,
     jumps = 0;
-  let airborne = false,
+  let pending = false,
+    airborne = false,
     raised = false,
     requested = false;
   return {
+    pending: () => pending,
+    /** A tile crossing carries the same sample as a standalone footing event. */
+    takeSample: (): JumpSample | undefined => {
+      pending = false;
+      if (airborne) return { y, speed, second: jumps === 2 };
+      if (raised) return { y };
+    },
     request: () => {
       requested = true;
     },
     reset: () => {
-      airborne = raised = requested = false;
+      airborne = raised = requested = pending = false;
       jumps = speed = 0;
     },
     feet: () => (airborne || raised ? y : undefined),
@@ -31,13 +59,14 @@ export const createTravelJump = () => {
       if (!airborne) {
         if (raised && y - floor > 0.6 && floor === ground) {
           airborne = true;
-          launch = Math.sqrt(2 * gravity * jumpHeight);
+          pending = true;
         } else y = floor;
       }
       if (requested && jumps < 2) {
         jumps++;
         airborne = true;
-        launch = speed = Math.sqrt(2 * gravity * jumpHeight);
+        pending = true;
+        speed = launch;
       }
       requested = false;
       if (airborne) {
@@ -45,17 +74,13 @@ export const createTravelJump = () => {
         speed -= gravity * delta;
         if (speed <= 0 && y <= floor) {
           airborne = false;
+          pending = true;
           speed = jumps = 0;
           y = floor;
         }
       }
       raised = y > ground + 0.01;
-      const pose = airborne
-        ? {
-            phase: MathUtils.clamp((1 - speed / launch) / 2, 0, 1),
-            second: jumps === 2,
-          }
-        : undefined;
+      const pose = airborne ? airPose(speed, jumps === 2) : undefined;
       return { y, pose };
     },
   };

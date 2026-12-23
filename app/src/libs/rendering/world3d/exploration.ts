@@ -20,6 +20,7 @@ import type {
   TravelSnapshot,
 } from "@/libs/rendering/scenes/travel";
 import { projectedHumanScale } from "@/libs/rendering/world3d/characterDetail";
+import type { createTravelJump } from "@/libs/rendering/world3d/travelJump";
 import {
   adjacentFooting,
   clipFooting,
@@ -42,6 +43,7 @@ export const createSectorWalker = (
   blocked?: (from: SectorFooting, to: Footing) => boolean,
   standingOffset?: (cell: TravelCell) => Footing | undefined,
   walkIntoDoor?: (from: SectorFooting, to: Footing) => boolean,
+  leap?: ReturnType<typeof createTravelJump>,
 ) => {
   const keys = new Set<string>();
   const velocity = { x: 0, z: 0 };
@@ -86,16 +88,18 @@ export const createSectorWalker = (
     moving = false,
   ) => {
     if (
-      dirtySince !== undefined &&
-      now >= nextShare &&
-      (!moving || now - dirtySince >= 160) &&
+      (leap?.pending() ||
+        (dirtySince !== undefined &&
+          now >= nextShare &&
+          (!moving || now - dirtySince >= 160))) &&
       snapshot.enabled &&
       !snapshot.travelling &&
       !crossing &&
       current &&
       sameTravelCell(current, snapshot)
     ) {
-      options.onFooting?.(current);
+      const jump = leap?.takeSample();
+      options.onFooting?.(jump ? { ...current, jump } : current);
       nextShare = now + 1050;
       dirtySince = undefined;
     }
@@ -120,10 +124,12 @@ export const createSectorWalker = (
     },
     point: () => current,
     turnTarget: () => turnTarget,
-    arrival: (sector: number, col: number, row: number) =>
-      crossing && sameTravelCell(crossing.landing, { sector, col, row })
-        ? { x: crossing.landing.x, z: crossing.landing.z }
-        : undefined,
+    arrival: (sector: number, col: number, row: number) => {
+      if (!crossing || !sameTravelCell(crossing.landing, { sector, col, row })) return;
+      const { x, z } = crossing.landing;
+      const jump = leap?.takeSample();
+      return jump ? { x, z, jump } : { x, z };
+    },
     update: (
       snapshot: Pick<
         TravelSnapshot,
