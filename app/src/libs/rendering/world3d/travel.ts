@@ -899,7 +899,21 @@ export const createWorldTravelScene = async (options: TravelSceneOptions) => {
         }
         const controller = new AbortController();
         pending.add(controller);
+        // A warm model cache resolves in microtasks. Give input and rendering
+        // a turn between expensive terrain, decoration and instancing passes.
+        let started = performance.now();
+        const yieldToFrame = async () => {
+          if (performance.now() - started < 5) return;
+          await new Promise<void>((resolve) => {
+            if (typeof requestIdleCallback === "function")
+              requestIdleCallback(() => resolve(), { timeout: 34 });
+            else setTimeout(resolve, 8);
+          });
+          controller.signal.throwIfAborted();
+          started = performance.now();
+        };
         const model = await createWorldSector({
+          yieldToFrame: initial ? undefined : yieldToFrame,
           signal: controller.signal,
           lightLayout: options.lightLayout,
           tiles,

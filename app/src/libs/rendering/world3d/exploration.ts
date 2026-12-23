@@ -36,7 +36,7 @@ const sprintSpeed = (Math.sqrt(3) * WORLD_HEX_RADIUS * 1000) / SECTOR_WALK_STEP_
 
 /** Keep input, tile handoff and precise stopping points independent of camera projection. */
 export const createSectorWalker = (
-  options: Pick<TravelSceneOptions, "onStep" | "onFooting">,
+  options: Pick<TravelSceneOptions, "onStep" | "onFooting" | "canBatchStep">,
   wake: () => void,
   blocked?: (from: SectorFooting, to: Footing) => boolean,
   standingOffset?: (cell: TravelCell) => Footing | undefined,
@@ -57,15 +57,25 @@ export const createSectorWalker = (
   let dirtySince: number | undefined;
   let nextShare = 0;
   let enteredOnFoot = false;
+  let nextSprintStep = 0;
+  const sendStep = (landing: SectorFooting, now: number) => {
+    // Leave half a stride of timing tolerance for non-uniform frame intervals.
+    nextSprintStep = keys.has("shift") ? now + 2.5 * SECTOR_WALK_STEP_MS : 0;
+    options.onStep?.(landing);
+  };
   let turnTarget: number | undefined;
   const stop = () => {
     turnTarget = undefined;
+    nextSprintStep = 0;
     keys.clear();
     velocity.x = velocity.z = 0;
     stick = { x: 0, z: 0 };
   };
   const release = (e: KeyboardEvent) => {
-    if (keys.delete(e.key.toLowerCase())) wake();
+    const key = e.key.toLowerCase();
+    if (!keys.delete(key)) return;
+    if (key !== "q" && key !== "e") nextSprintStep = 0;
+    wake();
   };
   // An idle map can deliver a throttled stop without advancing movement or drawing.
   const shareFooting = (
@@ -136,11 +146,18 @@ export const createSectorWalker = (
       if (crossing && sameTravelCell(crossing.landing, marker)) {
         // The local marker caught up. Keep any distance already walked past the edge.
         enteredOnFoot = travelling === true && crossing.from.sector === sector;
-        if (crossing.from.sector !== sector) {
-          current = crossing.landing;
+        const arrived = crossing.landing;
+        const across = crossing.from.sector !== sector;
+        if (across) {
           dirtySince = now;
+          nextSprintStep = 0;
         }
-        crossing = undefined;
+        // A delayed border acknowledgement can trail the camera by up to
+        // two more tiles. Submit only the last one from the accepted entry.
+        crossing =
+          across && current && !sameTravelCell(current, arrived)
+            ? { from: arrived, landing: current, steps: crossing.steps - 1 }
+            : undefined;
       }
       const target = snapshot.routeTarget;
       const followingMarker =
@@ -157,9 +174,13 @@ export const createSectorWalker = (
           current = sameTravelCell(from, marker) ? from : undefined;
           crossing = undefined;
           dirtySince = undefined;
-        } else if (requestedAt === undefined && !travelling) {
+        } else if (
+          requestedAt === undefined &&
+          !travelling &&
+          (now >= nextSprintStep || !keys.has("shift") || (!velocity.x && !velocity.z))
+        ) {
           crossing.requestedAt = now;
-          options.onStep?.(landing);
+          sendStep(landing, now);
         }
       }
       if (!current || (!crossing && !sameTravelCell(current, marker))) {
@@ -168,7 +189,6 @@ export const createSectorWalker = (
         dirtySince = undefined;
       }
       if (!snapshot.enabled) return false;
-      if (crossing && crossing.landing.sector !== sector) return true;
       const cell = current;
       const right = Number(keys.has("d")) - Number(keys.has("a")) + stick.x;
       const back = Number(keys.has("s")) - Number(keys.has("w")) + stick.z;
@@ -228,24 +248,49 @@ export const createSectorWalker = (
         const outside = !insideTravelCell(point);
         // A sprint can cover several cells during a single round trip. Coalesce
         // only unsent steps, keeping a bounded prediction and one request in flight.
+        const border = crossing?.landing.sector !== sector ? crossing : undefined;
+        const entering =
+          border &&
+          travelling &&
+          target?.sector === border.landing.sector &&
+          target.x === border.landing.col &&
+          target.y === border.landing.row;
         const landing =
           outside &&
-          (!crossing || (crossing.requestedAt === undefined && crossing.steps < 3)) &&
+          (!crossing ||
+            (crossing.steps < 3 && (crossing.requestedAt === undefined || entering))) &&
           nav &&
           options.onStep &&
-          (!travelling || (enteredOnFoot && followingMarker))
+          (!travelling || entering || (enteredOnFoot && followingMarker))
             ? adjacentFooting(nav, cell, point)
             : undefined;
-        if (landing && (!travelling || landing.sector === sector)) {
+        if (landing && entering && border && landing.sector === cell.sector) {
+          // Keep the requested entry for reconciliation, even when sprinting
+          // beyond it. Never predict a second sector change.
+          border.steps++;
+          current = landing;
+        } else if (landing && !border && (landing.sector === sector || !crossing)) {
+          // Predict a border only from the actual edge marker. Its write
+          // waits for the preceding tile to be confirmed like any other step.
+          // Only hold back a second ordinary sprint step for batching.
+          const batch =
+            !crossing &&
+            followingMarker &&
+            landing.sector === sector &&
+            keys.has("shift") &&
+            now < nextSprintStep &&
+            options.canBatchStep?.(landing);
+          if (!batch) nextSprintStep = 0;
+          const defer = travelling || batch;
           crossing = {
             from: crossing?.from ?? current,
             steps: (crossing?.steps ?? 0) + 1,
             landing,
-            requestedAt: travelling ? undefined : now,
+            requestedAt: defer ? undefined : now,
           };
-          if (landing.sector === sector) current = landing;
+          current = landing;
           dirtySince = undefined;
-          if (!travelling) options.onStep?.(landing);
+          if (!defer) sendStep(landing, now);
         } else {
           const next = outside ? clipFooting(point) : point;
           if (Math.hypot(next.x - current.x, next.z - current.z) > 0.00001) {

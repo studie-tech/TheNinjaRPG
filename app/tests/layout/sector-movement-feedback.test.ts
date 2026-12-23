@@ -59,7 +59,9 @@ const setup = () => {
     runQuestTriggers: vi.fn(),
     applyCrossing: vi.fn(async () => {}),
     runJourneySegment: vi.fn(async () => {}),
-    updateSector: vi.fn(async () => {}),
+    updateSector: vi.fn(async () => false),
+    autoAttackMode: false,
+    refreshWalkingSector: vi.fn(),
   };
   const commitMovePosition = evaluate(
     `${block("  const commitMovePosition = async (", "\n\n  /** Restore every movement")}\nreturn commitMovePosition;`,
@@ -84,6 +86,23 @@ const setup = () => {
   ) as CrossingHandler;
   return { shown, scope, executeMove, moveStep, handleCrossing, commitMovePosition };
 };
+
+it.each([true, false])(
+  "only schedules a trailing presence read for an unpatched stride, applied %s",
+  async (applied) => {
+    const { executeMove, scope } = setup();
+    scope.updateSector.mockResolvedValue(applied);
+    const position = { sector: 1, longitude: 5, latitude: 5, location: "Field" };
+    const sector = { sector: 1 };
+    await executeMove.onSuccess(
+      { success: true, data: position },
+      { ...position, arrival: { x: 1, z: 0 } },
+      { walk: Promise.resolve(), sector },
+    );
+    expect(scope.updateSector).toHaveBeenCalledWith(true, sector, false);
+    expect(scope.refreshWalkingSector).toHaveBeenCalledWith(applied ? undefined : 1);
+  },
+);
 
 it("keeps the viewer's own marker when its profile still records the previous sector", async () => {
   const invalidate = vi.fn(async () => {});

@@ -1,8 +1,5 @@
 import { createHexGrid, PathCalculator, type TerrainHex } from "@/libs/hexgrid";
-import type {
-  NormalizedSectorMap,
-  NormalizedSectorTile,
-} from "@/libs/sector-map/types";
+import type { NormalizedSectorMap } from "@/libs/sector-map/types";
 
 export interface WindowNavEntry {
   sector: number;
@@ -57,44 +54,45 @@ export const buildWindowNav = (
   if (!first) return null;
   const W = first.width;
   const H = first.height;
-  // Per-window-offset tile lookups for O(1) walkability composition
-  const tilesByOffset = new Map<string, Map<string, NormalizedSectorTile>>();
-  for (const entry of entries) {
-    const lookup = new Map<string, NormalizedSectorTile>();
-    for (const tile of entry.map.tiles) {
-      lookup.set(`${tile.x},${tile.y}`, tile);
-    }
-    tilesByOffset.set(`${entry.dx},${entry.dy}`, lookup);
-  }
-  const grid = createHexGrid(hexsize, 3 * W, 3 * H, {
-    x: -hexsize * 0.5,
-    y: -hexsize * 0.5,
-  }).map((tile) => {
-    const dx = Math.floor(tile.col / W) - 1;
-    const dy = Math.floor(tile.row / H) - 1;
-    const localCol = tile.col - (dx + 1) * W;
-    const localRow = tile.row - (dy + 1) * H;
-    const offsetKey = `${dx},${dy}`;
-    const lookup = tilesByOffset.get(offsetKey);
-    const mapTile = lookup?.get(`${localCol},${localRow}`);
-    if (!mapTile) {
-      // Sector missing from the window (polar edge) is an impassable wall
-      tile.blocked = true;
-      tile.cost = 9999;
-      return tile;
-    }
-    tile.blocked = false;
-    tile.cost = (mapTile.walkCost || 1) + 1;
-    return tile;
-  });
-  // Offset-indexed tiles: honeycomb's getHex builds a throwaway hex per lookup, and
-  // terrain building looks up every tile of the window several times.
   const columns = 3 * W,
     rows = 3 * H;
-  const byCell = new Array<TerrainHex | undefined>(columns * rows);
-  for (const tile of grid) byCell[tile.row * columns + tile.col] = tile;
+  const grid = createHexGrid(hexsize, 0, 0, {
+    x: -hexsize * 0.5,
+    y: -hexsize * 0.5,
+  });
+  // Steering only samples adjacent cells. Materialise the full 3x3 grid
+  // on the first path or terrain query, reusing any cells already sampled.
+  const costs = new Float64Array(columns * rows);
+  const byCell = new Array<TerrainHex | undefined>(costs.length);
+  const tileAt = (index: number) => {
+    const cached = byCell[index];
+    if (cached) return cached;
+    const tile = grid.createHex({
+      col: index % columns,
+      row: Math.floor(index / columns),
+    });
+    tile.blocked = !costs[index];
+    tile.cost = costs[index] || 9999;
+    byCell[index] = tile;
+    return tile;
+  };
+  let pathFinder: PathCalculator | undefined;
+  for (const { dx, dy, map } of entries) {
+    if (Math.abs(dx) > 1 || Math.abs(dy) > 1) continue;
+    const origin = (dy + 1) * H * columns + (dx + 1) * W;
+    for (const { x, y, walkCost } of map.tiles) {
+      if (x < 0 || x >= W || y < 0 || y >= H) continue;
+      costs[origin + y * columns + x] = (walkCost || 1) + 1;
+    }
+  }
   return {
-    pathFinder: new PathCalculator(grid),
+    get pathFinder() {
+      if (!pathFinder) {
+        grid.setHexes(Array.from({ length: costs.length }, (_, i) => tileAt(i)));
+        pathFinder = new PathCalculator(grid);
+      }
+      return pathFinder;
+    },
     toUnified: (dx, dy, col, row) => {
       const unifiedCol = (dx + 1) * W + col,
         unifiedRow = (dy + 1) * H + row;
@@ -105,7 +103,7 @@ export const buildWindowNav = (
         unifiedRow >= rows
       )
         return undefined;
-      return byCell[unifiedRow * columns + unifiedCol];
+      return tileAt(unifiedRow * columns + unifiedCol);
     },
     fromUnified: (tile) => {
       const dx = Math.floor(tile.col / W) - 1;

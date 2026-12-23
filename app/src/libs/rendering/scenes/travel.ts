@@ -40,6 +40,8 @@ export type TravelSceneOptions = {
     locationId: string | null,
     pointerType: string | null,
   ) => void;
+  /** Whether a sprint may pass this tile on its way to the next landing. */
+  canBatchStep?: (next: SectorFooting) => boolean;
   onStep?: (next: SectorFooting) => void;
   onFooting?: (point: SectorFooting) => void;
   onZoom: (zoom: number) => void;

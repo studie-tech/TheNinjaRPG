@@ -366,6 +366,82 @@ it("coalesces predicted sprint steps while waiting for one in-flight request", (
   expect(walker.arrival(1, 4, 4)).toBeDefined();
 });
 
+it("combines ordinary sprint steps and sends a stop or required arrival immediately", () => {
+  const onStep = vi.fn();
+  const walker = createSectorWalker(
+    { onStep, canBatchStep: (cell) => cell.row !== 4 },
+    vi.fn(),
+  );
+  const frame = (row: number, now: number, delta = 0.1) =>
+    walker.update(
+      { ...snapshot, row, routeTarget: { sector: 1, x: 4, y: row } },
+      now,
+      delta,
+      0,
+    );
+  walker.key("w");
+  walker.key("shift");
+  frame(0, 100);
+  frame(1, 200);
+  expect(walker.point()?.row).toBe(2);
+  expect(onStep).toHaveBeenCalledTimes(1);
+  frame(1, 300);
+  frame(3, 400);
+  frame(4, 500);
+  expect(onStep.mock.calls.map(([p]) => p.row)).toEqual([1, 3, 4]);
+  walker.stop();
+  frame(4, 510, 0);
+  expect(onStep.mock.calls.map(([p]) => p.row)).toEqual([1, 3, 4, 5]);
+});
+
+it.each([true, false])(
+  "keeps a bounded stride through a delayed border check, accepted %s",
+  (accepted) => {
+    const onStep = vi.fn();
+    const walker = createSectorWalker({ onStep }, vi.fn());
+    const start = {
+      ...snapshot,
+      row: 7,
+      nav: buildWindowNav(
+        [
+          { sector: 1, dx: 0, dy: 0, map },
+          { sector: 2, dx: 0, dy: 1, map },
+        ],
+        40,
+      )!,
+    };
+    walker.key("w");
+    walker.key("shift");
+    walker.update({ ...start, row: 6 }, 0, 0.1, 0);
+    const edge = { ...start, routeTarget: { sector: 1, x: 4, y: 7 } };
+    walker.update({ ...edge, travelling: true }, 100, 0.1, 0);
+    expect(walker.point()).toMatchObject({ sector: 2, row: 0 });
+    expect(onStep).toHaveBeenCalledTimes(1);
+    onStep.mockClear();
+    walker.update(edge, 150, 0, 0);
+    const routeTarget = { sector: 2, x: 4, y: 0 };
+    for (let frame = 2; frame <= 5; frame++)
+      walker.update({ ...start, travelling: true, routeTarget }, frame * 100, 0.1, 0);
+    expect(onStep).toHaveBeenCalledTimes(1);
+    expect(onStep.mock.calls[0]![0]).toMatchObject({ sector: 2, row: 0 });
+    expect(walker.point()).toMatchObject({ sector: 2, row: 2 });
+    walker.stop();
+    walker.update(
+      accepted ? { ...start, sector: 2, row: 0, routeTarget } : start,
+      600,
+      0,
+      0,
+    );
+    if (accepted) {
+      expect(onStep).toHaveBeenCalledTimes(2);
+      expect(onStep.mock.calls[1]![0]).toMatchObject({ sector: 2, row: 2 });
+    } else {
+      expect(onStep).toHaveBeenCalledTimes(1);
+      expect(walker.point()).toMatchObject({ sector: 1, row: 7 });
+    }
+  },
+);
+
 it("widens the close camera during sprinting and clears the effect at rest, overhead or with reduced motion", () => {
   const canvas = document.createElement("canvas");
   const chase = createChaseCamera(canvas, 0, vi.fn());

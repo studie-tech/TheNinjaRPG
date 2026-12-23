@@ -34,6 +34,7 @@ import { useGameScene } from "@/hooks/game-scene";
 import { useLocalStorage } from "@/hooks/localstorage";
 import { useNavigationRouter } from "@/hooks/navigation";
 import { useTutorialStep } from "@/hooks/tutorial";
+import { useDebouncedCallback } from "@/hooks/useDebouncedCallback";
 import { useDungeonAvailability } from "@/hooks/useDungeonAvailability";
 import { useFirstBattlePreload } from "@/hooks/useFirstBattlePreload";
 import { useInventoryCacheUpdate } from "@/hooks/useInventoryCacheUpdate";
@@ -133,6 +134,7 @@ import type { WithUnpackedMap } from "@/libs/sector-map/packing";
 import { createGenericStructure, withSectorShrine } from "@/libs/sector-map/structures";
 import { mergeTerrainSpecs } from "@/libs/sector-map/terrains";
 import type { NormalizedSectorMap } from "@/libs/sector-map/types";
+import { getSectorTile } from "@/libs/sector-map/validation";
 import { sectorGridNeighbors } from "@/libs/sector-map/world-grid";
 import type {
   GlobalTile,
@@ -448,6 +450,12 @@ const SectorScene = (props: SectorProps & { centerEntry: SectorWindowEntry }) =>
   });
   const { prepareSectorUpdate, updateSector, isSectorFetching, addArrivals } =
     useSectorCacheUpdate(props.sector);
+  // The scene already owns the player's position. Give an uncertain presence
+  // snapshot one trailing read instead of restarting it on every sprint step.
+  const refreshWalkingSector = useDebouncedCallback((sector: number | undefined) => {
+    if (sector !== undefined && userRef.current?.sector === sector)
+      void utils.travel.getSectorData.invalidate({ sector });
+  }, 500);
   const { prepareInventoryUpdate, updateInventory, invalidateInventory } =
     useInventoryCacheUpdate();
   const appearanceSignature = useMemo(
@@ -1758,7 +1766,10 @@ const SectorScene = (props: SectorProps & { centerEntry: SectorWindowEntry }) =>
       );
       // Crossings retain their destination read; ordinary movement keeps this exact key current.
       if (userRef.current?.sector === input.sector && context?.sector) {
-        await updateSector(true, context.sector);
+        const walking = !!input.arrival && !autoAttackMode && !context.entryCommitted;
+        const applied = await updateSector(true, context.sector, !walking);
+        // A later successful patch supersedes any queued recovery for a stale snapshot.
+        if (walking) refreshWalkingSector(applied ? undefined : input.sector);
       }
     },
     onError: async (_error, _input, context) => {
@@ -2568,6 +2579,7 @@ const SectorScene = (props: SectorProps & { centerEntry: SectorWindowEntry }) =>
   const inputs = {
     thirdPerson,
     window: travelWindow,
+    autoAttackMode,
     showUsers: showActive,
     bracketFilter: storedBrackets,
     unmarkedObjectiveIds,
@@ -2630,6 +2642,30 @@ const SectorScene = (props: SectorProps & { centerEntry: SectorWindowEntry }) =>
             weatherTime: Date.now() - timeDiffRef.current,
             brightness: getWorldCycleBrightness(lightDate),
           };
+        },
+        canBatchStep: ({ sector, col, row }) => {
+          const user = userRef.current;
+          const map = sectorWindowRef.current.sectors.find(
+            (s) => s.sector === sector,
+          )?.map;
+          if (
+            !user ||
+            !map ||
+            (user.longitude !== col && (col === 0 || col === map.width - 1)) ||
+            (user.latitude !== row && (row === 0 || row === map.height - 1)) ||
+            travelSnapshot.current.autoAttackMode ||
+            buildingEntryRef.current ||
+            !["wilderness", "water", "road"].includes(
+              getSectorTile(map, { x: col, y: row })?.zone ?? "",
+            )
+          )
+            return false;
+          const { shouldCheckQuest, dialogQuestIds } = getArrivalQuestTriggers(user, {
+            sector,
+            longitude: col,
+            latitude: row,
+          });
+          return !shouldCheckQuest && !dialogQuestIds.length;
         },
         onStep: (next) => travelCallbacks.current.onStep(next),
         onFooting: (point) => {
