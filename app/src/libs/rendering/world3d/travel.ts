@@ -44,7 +44,10 @@ import {
 } from "@/libs/rendering/world3d/outdoorLight";
 import { createWorldScene } from "@/libs/rendering/world3d/scene";
 import { sceneryRange } from "@/libs/rendering/world3d/scenery";
-import { createWorldSector } from "@/libs/rendering/world3d/sector";
+import {
+  createWorldSector,
+  prepareWorldSectorGround,
+} from "@/libs/rendering/world3d/sector";
 import {
   createSectorVisibility,
   placeTravelSector,
@@ -57,6 +60,7 @@ import {
   WORLD_HEX_RADIUS,
   worldGroundHeight,
   worldGroundPoint,
+  worldTerrainBorder,
 } from "@/libs/rendering/world3d/terrain";
 import { createWorldTravelActors } from "@/libs/rendering/world3d/travelActors";
 import {
@@ -71,6 +75,7 @@ import {
   type FootingEvent,
   type SectorFooting,
 } from "@/libs/sector-map/footing";
+import { getSectorTileKey } from "@/libs/sector-map/validation";
 import { planVillageWallWindow } from "@/libs/sector-map/village-walls";
 import { getBiomeFromTileType, isTravelKeyBlocked } from "@/libs/travel";
 import { villageDutyNavigationMap } from "@/libs/villageDuty";
@@ -109,6 +114,10 @@ export const createWorldTravelScene = async (options: TravelSceneOptions) => {
       reportRendererFailure(error, { surface: "travel", phase: "init" }),
   });
   const sectors = new Map<number, Sector>();
+  const grounds = new Map<
+    number,
+    { key: string; ground: ReturnType<typeof prepareWorldSectorGround> }
+  >();
   let windowLight = 0;
   const streetLights = createVillagePointLights(game.scene, options.signal);
   const pending = new Set<AbortController>();
@@ -908,13 +917,48 @@ export const createWorldTravelScene = async (options: TravelSceneOptions) => {
           Math.sqrt(3) * Math.max(0, y, -y - height),
         );
       };
+      for (const id of grounds.keys()) if (!wanted.has(id)) grounds.delete(id);
+      const layouts = [];
+      let slice = performance.now();
       for (const source of sources.sort((a, b) => distance(a) - distance(b))) {
-        if (disposed || token !== generation) return;
         const data = source.source,
           tiles = windowTiles.get(data.sector);
         if (tiles === undefined)
           throw new Error(`Sector ${data.sector} is not part of the requested window`);
-        const revision = `${data.sourceKey}:${tiles}`;
+        const key = `${data.sourceKey}:${tiles}`;
+        const input = {
+          tiles,
+          globalTileType: data.globalTileType,
+          wallPlan: wallPlans.get(data.sector),
+          data: {
+            ...data,
+            decorationAssets: snapshot.decorations,
+            terrainRegistry: snapshot.terrains,
+            mapAssets: snapshot.mapAssets,
+          },
+        };
+        let layout = grounds.get(data.sector);
+        if (layout?.key !== key) {
+          layout = { key, ground: prepareWorldSectorGround(input) };
+          grounds.set(data.sector, layout);
+          if (!initial && performance.now() - slice > 5) {
+            await new Promise<void>((resolve) => setTimeout(resolve, 0));
+            if (disposed || token !== generation) return;
+            slice = performance.now();
+          }
+        }
+        layouts.push({ ...source, input, ...layout });
+      }
+      const byOffset = new Map(
+        layouts.map(({ dx, dy, ground }) => [getSectorTileKey(dx, dy), ground]),
+      );
+      for (const source of layouts) {
+        if (disposed || token !== generation) return;
+        const data = source.source;
+        const seam = worldTerrainBorder(source.ground, width, height, (dx, dy) =>
+          byOffset.get(getSectorTileKey(source.dx + dx, source.dy + dy)),
+        );
+        const revision = `${source.key}:${seam.revision}`;
         const position = new Vector3(
           anchor.x + source.dx * center.map.width * WORLD_HEX_RADIUS * 1.5,
           0,
@@ -945,15 +989,9 @@ export const createWorldTravelScene = async (options: TravelSceneOptions) => {
           yieldToFrame: initial ? undefined : yieldToFrame,
           signal: controller.signal,
           lightLayout: options.lightLayout,
-          tiles,
-          globalTileType: data.globalTileType,
-          wallPlan: wallPlans.get(data.sector),
-          data: {
-            ...data,
-            decorationAssets: snapshot.decorations,
-            terrainRegistry: snapshot.terrains,
-            mapAssets: snapshot.mapAssets,
-          },
+          ...source.input,
+          ground: source.ground,
+          border: seam.border,
         }).finally(() => pending.delete(controller));
         if (disposed || token !== generation) {
           controller.abort();

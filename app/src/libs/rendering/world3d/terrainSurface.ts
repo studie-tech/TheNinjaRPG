@@ -285,7 +285,8 @@ export const configureWorldIceMaterial = (
       .replace("void main() {", `${iceFunctions}\nvoid main() {`)
       .replace(
         "#include <roughnessmap_fragment>",
-        `#include <roughnessmap_fragment>\n${iceSurface(kind)}`,
+        `#include <roughnessmap_fragment>\n${iceSurface(kind)}
+         ${kind === "sheet" ? `if (vIceCell.z > 0.5) { ${transitionTint(true)} }` : ""}`,
       )
       .replace("#include <opaque_fragment>", `${iceLight}\n#include <opaque_fragment>`);
   };
@@ -476,14 +477,17 @@ vec3 beachPebbles(vec3 base, vec2 st, float abundance) {
 }`;
 
 // The transition tint is premultiplied. Keep the blend narrow and break it up with the scene grain.
-const bankDetail = `
+const transitionTint = (ice: boolean) => `
  if (vTransition.a > 0.5 && vTerrainSurface.z > 0.8) {
    float mottling = worldTerrainDetail > 0.0 ? texture2D(worldTerrainSurface, vTerrainSurface.xy / 2.5).r : 0.5;
    float fade = 1.0 - smoothstep(0.8, 1.0, vTransition.a);
-   float t = smoothstep(0.54, 1.0, vTransition.a + (mottling - 0.5) * 0.42 * fade);
+   float t = smoothstep(${ice ? "0.78" : "0.54"}, 1.0, vTransition.a + (mottling - 0.5) * 0.42 * fade);
    diffuseColor.rgb = mix(diffuseColor.rgb, vTransition.rgb / vTransition.a * (0.84 + 0.32 * mottling), t);
-   groundResponse *= 1.0 - t;
- }
+   ${ice ? "iceFrost = mix(iceFrost, 1.0, t); roughnessFactor = mix(roughnessFactor, 0.95, t);" : "groundResponse *= 1.0 - t; terrainSlope *= 1.0 - t;"}
+ }`;
+
+const bankDetail = `
+ ${transitionTint(false)}
  if (vBank.x < 0.43 || vTerrainSurface.z < 0.1) {
    vec2 point = vTerrainSurface.xy;
    float height = vBank.y;

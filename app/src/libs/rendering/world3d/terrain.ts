@@ -7,6 +7,7 @@ import { isWinterLandscape } from "@/libs/rendering/world3d/winterLandscape";
 import { resolveWorldTerrain } from "@/libs/rendering/worldArt";
 import { WORLD_HEX_RADIUS } from "@/libs/sector-map/footing";
 import { BUILTIN_TERRAINS_BY_KEY, type TerrainSpec } from "@/libs/sector-map/terrains";
+import { getNeighborCoordinates, getSectorTileKey } from "@/libs/sector-map/validation";
 
 /** Metres from a hex centre to its corner; a cell leaves room for human-scale structures. */
 export { WORLD_HEX_RADIUS };
@@ -54,6 +55,77 @@ export const worldTerrainHeight = (tile: TerrainHex) =>
       Math.max(1, -(tile.terrace ?? -1)) * SEABED_STEP * Math.sqrt(3)
     : worldGroundHeight(tile);
 
+type Ground = { grid: Grid<TerrainHex>; roads: ReadonlySet<string>; winter: boolean };
+type BorderTile = {
+  col: number;
+  row: number;
+  tile: TerrainHex;
+  winter: boolean;
+  road: boolean;
+};
+export type TerrainBorder = ReadonlyMap<string, BorderTile>;
+
+const paletteFor = (tile: TerrainHex, winter: boolean) => {
+  const spec = tile.spec;
+  if (!spec) throw new Error("3D terrain requires resolved tile materials");
+  return winter && tile.battleBiome === "ocean" && !spec.isWater
+    ? (BUILTIN_TERRAINS_BY_KEY.get("snow") ?? spec)
+    : spec;
+};
+
+/** Include all owners of a mixed corner, even across a diagonal sector boundary.
+ * Uniform runs need no extra samples or rebuild when the window moves. */
+export const worldTerrainBorder = (
+  ground: Ground,
+  width: number,
+  height: number,
+  neighbour: (dx: number, dy: number) => Ground | undefined,
+) => {
+  const border = new Map<string, BorderTile>();
+  for (const tile of ground.grid) {
+    if (tile.col > 0 && tile.col < width - 1 && tile.row > 0 && tile.row < height - 1)
+      continue;
+    const outside: BorderTile[] = [];
+    let mixed = false;
+    const key = paletteFor(tile, ground.winter).key;
+    for (const { x, y } of getNeighborCoordinates({ x: tile.col, y: tile.row })) {
+      const dx = Math.floor(x / width),
+        dy = Math.floor(y / height);
+      const owner = dx || dy ? neighbour(dx, dy) : ground;
+      const other = owner?.grid.getHex({ col: x - dx * width, row: y - dy * height });
+      if (!other || !owner) continue;
+      if (
+        key !== paletteFor(other, owner.winter).key ||
+        tile.frozen !== other.frozen ||
+        worldTerrainHeight(tile) !== worldTerrainHeight(other)
+      )
+        mixed = true;
+      if (dx || dy)
+        outside.push({
+          col: x,
+          row: y,
+          tile: other,
+          winter: owner.winter,
+          road: owner.winter && owner.roads.has(getSectorTileKey(other.col, other.row)),
+        });
+    }
+    if (mixed)
+      for (const sample of outside)
+        border.set(getSectorTileKey(sample.col, sample.row), sample);
+  }
+  const revision = JSON.stringify(
+    Array.from(border, ([position, { tile, winter, road }]) => [
+      position,
+      paletteFor(tile, winter).key,
+      tile.level,
+      worldTerrainHeight(tile),
+      tile.frozen,
+      road,
+    ]),
+  );
+  return { border, revision };
+};
+
 /**
  * One colour mesh per solid/water pass, with only exposed cliff faces. Triangle ownership
  * preserves exact elevated-hex picking without per-tile objects or a second hit-test plane.
@@ -61,10 +133,10 @@ export const worldTerrainHeight = (tile: TerrainHex) =>
 export const buildWorldTerrain = (
   grid: Grid<TerrainHex>,
   roads?: ReadonlySet<string>,
+  border?: TerrainBorder,
 ) => {
   const tiles = grid.toArray();
-  const winter = isWinterLandscape(tiles),
-    snow = BUILTIN_TERRAINS_BY_KEY.get("snow");
+  const winter = isWinterLandscape(tiles);
   const transition: number[] = [];
   const solid = buffer(transition),
     water = buffer();
@@ -80,13 +152,10 @@ export const buildWorldTerrain = (
   const seaColour = linearRenderColor(winter ? "#336487" : "#5c9b9d");
   // Tiles share immutable swatches within this build, including custom palettes.
   const palettes = new Map<TerrainSpec, [LinearColor, LinearColor, LinearColor]>();
-  const cells = tiles.map((tile) => {
-    const { spec } = tile;
-    if (!spec) throw new Error("3D terrain requires resolved tile materials");
-    const palette =
-      winter && snow && tile.battleBiome === "ocean" && !spec.isWater ? snow : spec;
+  const visit = (tile: TerrainHex, outside?: BorderTile) => {
+    const palette = paletteFor(tile, outside?.winter ?? winter);
     let colour = seabed;
-    if (!spec.isWater) {
+    if (!palette.isWater) {
       let colours = palettes.get(palette);
       if (!colours) {
         const [low, mid, high] = resolveWorldTerrain(palette).colors;
@@ -101,13 +170,16 @@ export const buildWorldTerrain = (
     }
     const surface: Surface = {
       key: palette.key,
-      water: spec.isWater,
+      water: palette.isWater,
       frozen: !!tile.frozen,
-      road: winter && !!roads?.has(`${tile.col},${tile.row}`),
+      road:
+        outside?.road ?? (winter && !!roads?.has(getSectorTileKey(tile.col, tile.row))),
       top: worldTerrainHeight(tile),
       colour,
     };
-    const points = worldGroundCorners(tile);
+    const points = worldGroundCorners(
+      outside ? grid.createHex({ col: outside.col, row: outside.row }) : tile,
+    );
     // Pair each loaded edge once. Unloaded neighbours never create a shore.
     const adjacent = Array<Surface | undefined>(points.length).fill(undefined);
     for (let i = 0; i < points.length; i++) {
@@ -120,6 +192,7 @@ export const buildWorldTerrain = (
       const z = Math.round(a.z * 1e5) + Math.round(b.z * 1e5);
       let column = edges.get(x);
       if (!column) {
+        if (outside) continue;
         column = new Map();
         edges.set(x, column);
       }
@@ -131,10 +204,13 @@ export const buildWorldTerrain = (
         else if (surface.water && surface.frozen !== match.surface.frozen)
           iceEdge.push([a, b]);
         column.delete(z);
-      } else column.set(z, { surface, adjacent, index: i });
+      } else if (!outside) column.set(z, { surface, adjacent, index: i });
     }
     return { tile, surface, points, adjacent };
-  });
+  };
+  const cells = tiles.map((tile) => visit(tile));
+  // Complete unmatched edges only. Foreign tiles never own geometry or hits.
+  if (border) for (const sample of border.values()) visit(sample.tile, sample);
   const bankDistance = shoreline.length ? shoreDistance(shoreline) : undefined,
     frostDistance = iceEdge.length ? shoreDistance(iceEdge) : undefined;
   for (const [index, cell] of cells.entries()) {
