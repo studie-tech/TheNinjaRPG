@@ -9,6 +9,7 @@ import Confirm from "@/layout/Confirm";
 import Countdown from "@/layout/Countdown";
 import { FeedbackAlert } from "@/layout/FeedbackAlert";
 import Loader from "@/layout/Loader";
+import { QueryError } from "@/layout/QueryError";
 import { SKILL_RESET_WARNING } from "@/libs/skillRequirements";
 import { freeResetNote } from "@/libs/skillReset";
 import { isStaffMember } from "@/utils/permissions";
@@ -19,52 +20,15 @@ import { useRequiredUserDataSelector } from "@/utils/UserContext";
  * Reset skills component
  */
 export const ResetSkills: React.FC = () => {
-  const actionFeedback = useMutationFeedback();
-  // State
-  const {
-    data: userData,
-    prepareUserUpdate,
-    updateUser,
-  } = useRequiredUserDataSelector((u) => ({
-    reputationPoints: u.reputationPoints,
-    staffAccount: u.staffAccount,
-  }));
-  const utils = api.useUtils();
-
-  // Get reset info
-  const { data: resetInfo } = api.skillTree.getResetInfo.useQuery();
-
-  // Mutations
-  const { mutate: resetSkills, isPending } = api.skillTree.resetSkillPoints.useMutation(
-    {
-      onMutate: prepareUserUpdate,
-      onSuccess: async (data, _input, revision) => {
-        actionFeedback.report(data);
-        if (data.success) {
-          await Promise.all([
-            updateUser(data, { revision, delta: data.userDelta }),
-            utils.skillTree.getUserSkills.invalidate(),
-            utils.skillTree.getResetInfo.invalidate(),
-          ]);
-        }
-      },
-    },
-  );
-
-  // Only show if we have userData
-  if (!userData) return <Loader explanation="Loading user" />;
-
-  // Guards
-  const isFree = resetInfo?.isFree;
-  const canAffordPaid = userData.reputationPoints >= COST_SKILL_RESET;
-  const canAfford = Boolean(isFree) || canAffordPaid;
+  const skillReset = useSkillReset();
+  const { resetInfo } = skillReset;
 
   // Skill resets renew monthly
   const skillResetResetTime = getFirstOfNextMonth();
 
   return (
     <div className="space-y-4 p-4">
-      {actionFeedback.feedback && <FeedbackAlert feedback={actionFeedback.feedback} />}
+      <SkillResetFeedback skillReset={skillReset} />
       {/* Skill Reset Timer */}
       {resetInfo && !resetInfo.isFree && (
         <div className="mb-4 rounded-lg bg-slate-100 p-4 dark:bg-slate-800">
@@ -90,46 +54,164 @@ export const ResetSkills: React.FC = () => {
         </p>
       </div>
 
-      <Confirm
-        title="Confirm Skill Reset"
-        button={
-          <Button
-            id="reset-skills"
-            type="submit"
-            className="w-full"
-            disabled={!canAfford || isPending}
-            variant={canAfford ? "default" : "destructive"}
-          >
-            {isPending ? (
-              <Loader size={5} />
-            ) : isFree ? (
-              `Reset Skills (${freeResetNote(
-                isStaffMember(userData),
-                resetInfo?.freeResetsRemaining ?? 0,
-                "free shared resets",
-              )})`
-            ) : canAffordPaid ? (
-              `Reset Skills for ${COST_SKILL_RESET} Reps`
-            ) : (
-              `Need ${COST_SKILL_RESET - userData.reputationPoints} More Reps`
-            )}
-          </Button>
-        }
-        onAccept={(e) => {
-          e.preventDefault();
-          resetSkills();
-        }}
-      >
-        This will reset all your skill tree investments and refund all spent skill
-        points
-        {isFree
-          ? isStaffMember(userData)
-            ? " (Free for staff member)"
-            : " (Free shared monthly reset)"
-          : ` for ${COST_SKILL_RESET} reputation points`}
-        . {SKILL_RESET_WARNING} This action cannot be undone. Are you sure you want to
-        continue?
-      </Confirm>
+      <ResetSkillsButton skillReset={skillReset} className="w-full" />
     </div>
+  );
+};
+
+/**
+ * The player's skill reset: its allowance, request and outcome. A dialog calls this outside
+ * its content, so a pending reset outlives the content and can keep the dialog open.
+ */
+export const useSkillReset = ({ enabled = true }: { enabled?: boolean } = {}) => {
+  const actionFeedback = useMutationFeedback();
+  const {
+    data: userData,
+    prepareUserUpdate,
+    updateUser,
+  } = useRequiredUserDataSelector((u) => ({
+    reputationPoints: u.reputationPoints,
+    staffAccount: u.staffAccount,
+  }));
+  const utils = api.useUtils();
+
+  // Read again on every visit: another device can spend the free reset, and the server
+  // charges by its own count whatever this label says.
+  const allowance = api.skillTree.getResetInfo.useQuery(undefined, {
+    enabled,
+    staleTime: 0,
+  });
+
+  // Mutations
+  const { mutate: resetSkills, isPending } = api.skillTree.resetSkillPoints.useMutation(
+    {
+      onMutate: prepareUserUpdate,
+      onSuccess: async (data, _input, revision) => {
+        actionFeedback.report(data);
+        if (!data.success) {
+          // The allowance shown here may be what the server rejected.
+          await utils.skillTree.getResetInfo.invalidate();
+          return;
+        }
+        await Promise.all([
+          updateUser(data, { revision, delta: data.userDelta }),
+          utils.skillTree.getUserSkills.invalidate(),
+          utils.skillTree.getFolderStats.invalidate(),
+          utils.skillTree.getResetInfo.invalidate(),
+        ]);
+      },
+      // A lost response may hide a completed reset, so read its effects before offering
+      // another one.
+      onSettled: async (_data, error) => {
+        if (!error) return;
+        await Promise.all([
+          utils.skillTree.getUserSkills.invalidate(),
+          utils.skillTree.getFolderStats.invalidate(),
+          utils.skillTree.getResetInfo.invalidate(),
+        ]);
+      },
+    },
+  );
+
+  return {
+    userData,
+    resetInfo: allowance.data,
+    /** Whether the price shown is current; an outdated one could charge for a free label. */
+    isPriceCurrent: allowance.isSuccess && !allowance.isFetching,
+    isPriceError: allowance.isError && !allowance.isFetching,
+    refetchPrice: allowance.refetch,
+    resetSkills,
+    isPending,
+    feedback: actionFeedback.feedback,
+    clearFeedback: actionFeedback.clear,
+  };
+};
+
+type SkillReset = ReturnType<typeof useSkillReset>;
+
+/** The outcome of a reset, or a retry when its price could not be loaded. */
+export const SkillResetFeedback: React.FC<{ skillReset: SkillReset }> = ({
+  skillReset: { feedback, isPriceError, refetchPrice },
+}) => (
+  <>
+    {feedback && <FeedbackAlert feedback={feedback} />}
+    {isPriceError && (
+      <QueryError
+        message="Unable to load your reset allowance."
+        retryVariant="outline"
+        onRetry={() => void refetchPrice()}
+      />
+    )}
+  </>
+);
+
+interface ResetSkillsButtonProps {
+  skillReset: SkillReset;
+  className?: string;
+  /** Style while the player can reset; an unaffordable reset is always destructive. */
+  variant?: "default" | "outline";
+}
+
+/** Confirm and send a skill reset, labelled with its cost or remaining free resets. */
+export const ResetSkillsButton: React.FC<ResetSkillsButtonProps> = ({
+  skillReset,
+  className,
+  variant = "default",
+}) => {
+  const { userData, resetInfo, isPriceCurrent, isPriceError, resetSkills, isPending } =
+    skillReset;
+
+  // Only show if we have userData
+  if (!userData) return <Loader explanation="Loading user" />;
+
+  // Guards
+  const isFree = resetInfo?.isFree;
+  const canAffordPaid = userData.reputationPoints >= COST_SKILL_RESET;
+  const canAfford = Boolean(isFree) || canAffordPaid;
+  const canReset = isPriceCurrent && canAfford && !isPending;
+
+  return (
+    <Confirm
+      title="Confirm Skill Reset"
+      confirmDisabled={!canReset}
+      button={
+        <Button
+          id="reset-skills"
+          type="submit"
+          className={className}
+          disabled={!canReset}
+          variant={isPriceCurrent && !canAfford ? "destructive" : variant}
+        >
+          {isPriceError ? (
+            "Reset Skills"
+          ) : isPending || !isPriceCurrent ? (
+            <Loader size={5} />
+          ) : isFree ? (
+            `Reset Skills (${freeResetNote(
+              isStaffMember(userData),
+              resetInfo?.freeResetsRemaining ?? 0,
+              "free shared resets",
+            )})`
+          ) : canAffordPaid ? (
+            `Reset Skills for ${COST_SKILL_RESET} Reps`
+          ) : (
+            `Need ${COST_SKILL_RESET - userData.reputationPoints} More Reps to Reset`
+          )}
+        </Button>
+      }
+      onAccept={(e) => {
+        e.preventDefault();
+        resetSkills();
+      }}
+    >
+      This will reset all your skill tree investments and refund all spent skill points
+      {isFree
+        ? isStaffMember(userData)
+          ? " (Free for staff member)"
+          : " (Free shared monthly reset)"
+        : ` for ${COST_SKILL_RESET} reputation points`}
+      . {SKILL_RESET_WARNING} This action cannot be undone. Are you sure you want to
+      continue?
+    </Confirm>
   );
 };

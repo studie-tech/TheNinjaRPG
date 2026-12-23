@@ -58,7 +58,7 @@ const flows = [
       maxEnergy: 100,
       effectiveMasteries: {},
     },
-    invalidations: 2,
+    invalidations: 3,
   },
   {
     file: "layout/clan/ClanInfo.tsx",
@@ -151,7 +151,7 @@ const setup = (file: string, procedure: string) => {
     bloodright: { get: leaf },
     item: { getUserItems: leaf },
     jutsu: { getUserJutsus: leaf },
-    skillTree: { getUserSkills: leaf, getResetInfo: leaf },
+    skillTree: { getUserSkills: leaf, getFolderStats: leaf, getResetInfo: leaf },
     quests: { allianceBuilding: leaf, getQuestHistory: leaf },
     occupation: { getCraftingQueue: leaf },
     raids: { getRaidDetails: leaf, getUserRaidQueue: leaf },
