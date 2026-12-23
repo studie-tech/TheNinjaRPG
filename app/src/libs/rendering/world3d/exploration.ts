@@ -62,7 +62,29 @@ export const createSectorWalker = (
   const release = (e: KeyboardEvent) => {
     if (keys.delete(e.key.toLowerCase())) wake();
   };
+  // An idle map can deliver a throttled stop without advancing movement or drawing.
+  const shareFooting = (
+    snapshot: TravelCell & Pick<TravelSnapshot, "enabled" | "travelling">,
+    now: number,
+    moving = false,
+  ) => {
+    if (
+      dirtySince !== undefined &&
+      now >= nextShare &&
+      (!moving || now - dirtySince >= 160) &&
+      snapshot.enabled &&
+      !snapshot.travelling &&
+      !crossing &&
+      current &&
+      sameTravelCell(current, snapshot)
+    ) {
+      options.onFooting?.(current);
+      nextShare = now + 1050;
+      dirtySince = undefined;
+    }
+  };
   return {
+    shareFooting,
     stop,
     release,
     key: (key: string) => {
@@ -236,19 +258,8 @@ export const createSectorWalker = (
         destination = undefined;
         velocity.x = velocity.z = 0;
       }
-      // Keep the last sample even if the player releases the keys during a tile request.
-      if (
-        dirtySince !== undefined &&
-        !travelling &&
-        !crossing &&
-        now >= nextShare &&
-        (!moving || now - dirtySince >= 160)
-      ) {
-        options.onFooting?.(current);
-        nextShare = now + 1050;
-        dirtySince = undefined;
-      }
-      return moving || !!crossing || dirtySince !== undefined;
+      shareFooting(snapshot, now, moving);
+      return moving || !!crossing;
     },
   };
 };

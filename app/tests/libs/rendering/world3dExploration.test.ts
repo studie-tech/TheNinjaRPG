@@ -172,6 +172,23 @@ it("coalesces steering, publishes the final stop and never requests a tile for a
   expect(onFooting).toHaveBeenLastCalledWith(target);
 });
 
+it("rests at a closed edge and shares the stop only on the confirmed tile", () => {
+  const onFooting = vi.fn();
+  const walker = createSectorWalker({ onFooting }, vi.fn());
+  walker.key("w");
+  for (let time = 100; time <= 500; time += 100) walker.update(snapshot, time, 0.1, 0);
+  expect(walker.update(snapshot, 600, 0.1, 0)).toBeFalse();
+  const stopped = walker.point();
+  walker.shareFooting(snapshot, 1349);
+  walker.shareFooting({ ...snapshot, travelling: true }, 1350);
+  walker.shareFooting({ ...snapshot, enabled: false }, 1450);
+  walker.shareFooting({ ...snapshot, row: 5 }, 1550);
+  expect(onFooting).toHaveBeenCalledTimes(1);
+  walker.shareFooting(snapshot, 1650);
+  expect(onFooting).toHaveBeenCalledTimes(2);
+  expect(onFooting).toHaveBeenLastCalledWith(stopped);
+});
+
 it("slides along a wall and releases movement when control is lost", () => {
   const walker = createSectorWalker({}, vi.fn(), (_, to) => to.x > 0);
   walker.steer({ x: 1, z: 1 });
