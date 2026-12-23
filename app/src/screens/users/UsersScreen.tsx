@@ -174,9 +174,12 @@ export function UsersScreen() {
       padding={false}
       topRightContent={
         <div className="flex flex-row items-center gap-1">
-          <Select onValueChange={(value) => setSelectedTab(value as TabName)}>
+          <Select
+            value={activeTab}
+            onValueChange={(value) => setSelectedTab(value as TabName)}
+          >
             <SelectTrigger>
-              <SelectValue placeholder={activeTab} />
+              <SelectValue>{activeTab}</SelectValue>
             </SelectTrigger>
             <SelectContent>
               {tabNames.map((tab, i) => (

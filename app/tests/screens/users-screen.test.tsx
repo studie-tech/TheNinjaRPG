@@ -23,12 +23,14 @@ beforeEach(() => {
     pvpRank: { getCurrentTopPlayers: idle },
   });
   vi.spyOn(select, "Select").mockImplementation((({
+    value,
     onValueChange,
   }: {
+    value: string;
     onValueChange: (tab: string) => void;
   }) => {
     choose = onValueChange;
-    return null;
+    return <output>{value}</output>;
   }) as never);
   vi.spyOn(UserFiltering, "useFiltering").mockReturnValue({} as never);
   vi.spyOn(UserFiltering, "getFilter").mockReturnValue({ ip: "1.2.3.4" } as never);
@@ -61,5 +63,6 @@ it("drops the staff tab and address filter once staff play as a regular player",
   viewer = { ...viewer, playsAsPlayer: true };
   view.rerender(<UsersScreen />);
   expect(view.getByRole("heading").textContent).toBe("Top Online");
+  expect(view.getByRole("status").textContent).toBe("Online");
   expect(listed.mock.lastCall?.[0]).toMatchObject({ ip: undefined, orderBy: "Online" });
 });
