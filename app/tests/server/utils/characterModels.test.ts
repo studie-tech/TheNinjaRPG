@@ -824,6 +824,38 @@ it("accepts bounded native geometry and the selected named skinned part", () => 
   rig.skins[0]!.joints = [99];
   expect(() => validateCharacterModelDocument(glb(rig), variant)).toThrow("rig");
 });
+it.each(["first", "last"] as const)(
+  "rejects an unnamed joint when the invalid mesh is the %s child of a skinned part",
+  async (order) => {
+    const raw = zonedModel([1, 1, 1]),
+      length = new DataView(raw.buffer).getUint32(12, true),
+      data = JSON.parse(new TextDecoder().decode(raw.subarray(20, 20 + length)));
+    data.nodes[0] = { name: "Outfit", children: order === "first" ? [3, 2] : [2, 3] };
+    data.nodes.push({ mesh: 0, skin: 0 }, { mesh: 0, skin: 1 }, {});
+    data.skins.push({ joints: [4] });
+    data.scenes[0].nodes.push(4);
+    await expect(
+      validateGeometry("grouped-outfit", glb(data, raw.subarray(28 + length))),
+    ).rejects.toThrow("missing or duplicate joints");
+  },
+);
+it("checks nested skins without adding their joints to the first rig's motion targets", () => {
+  const data = {
+    ...document(),
+    nodes: [
+      { name: "Outfit", mesh: 0, skin: 0, children: [2] },
+      { name: "root" },
+      { mesh: 0, skin: 1 },
+      { name: "extra" },
+    ],
+    skins: [{ joints: [1] }, { joints: [1, 3] }],
+  };
+  expect(validateCharacterModelDocument(glb(data), variant)).toEqual(new Set(["root"]));
+  data.nodes[3]!.name = "root";
+  expect(() => validateCharacterModelDocument(glb(data), variant)).toThrow(
+    "missing or duplicate joints",
+  );
+});
 it("accepts declared cloth links and rejects controls outside the skin or their reserved namespace", () => {
   const data = {
     ...document(),
