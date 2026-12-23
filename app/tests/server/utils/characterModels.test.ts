@@ -445,7 +445,7 @@ const twoRigModel = (first: "Outfit" | "Other") => {
     length = new DataView(raw.buffer).getUint32(12, true),
     data = JSON.parse(new TextDecoder().decode(raw.subarray(20, 20 + length)));
   data.nodes.push({ name: "Other", mesh: 0, skin: 1 }, { name: "otherRoot" });
-  data.skins.push({ joints: [5] });
+  data.skins.push({ joints: [5, 1] });
   data.scenes[0].nodes = first === "Other" ? [4, 5, 0, 1] : [0, 1, 4, 5];
   return glb(data, raw.subarray(28 + length));
 };
@@ -471,13 +471,37 @@ it("checks selected skin influences against the body template", async () => {
   );
 });
 
+it("checks rigid pieces against the custom body rig", async () => {
+  const f = equipmentResources();
+  const socket = f.equipment.variants.male.main[0]!;
+  socket.attachments[0]!.bone = "absent";
+  f.model.variants.male.main.push(socket);
+  await expect(validateCharacterModelResources(f.model, null)).rejects.toThrow(
+    "attachment joints",
+  );
+});
+
+it("checks skinned equipment against its physical hand's motion rig", async () => {
+  const f = equipmentResources();
+  const piece = f.model.variants.male.main[0]!;
+  piece.media = f.resource("other-root", zonedModel([0, 0, 0], "otherRoot"));
+  f.equipment.variants.male.offhand!.push(piece);
+  await expect(validateCharacterModelResources(f.equipment, null)).rejects.toThrow(
+    "unavailable joint",
+  );
+});
+
 it("allows added cloth joints only where the detail level declares them", async () => {
   const f = customBodyResources(),
     raw = zonedModel([0, 0, 0], "cloth_skirt"),
     length = new DataView(raw.buffer).getUint32(12, true),
     data = JSON.parse(new TextDecoder().decode(raw.subarray(20, 20 + length)));
   data.nodes[1].extras = { characterCloth: { length: 0.4 } };
-  data.nodes.push({ name: "root", children: [1] });
+  data.nodes.push(
+    { name: "root", children: [3] },
+    { name: "cloth_waist", children: [1], extras: { characterCloth: { length: 0.1 } } },
+  );
+  data.skins[0].joints.push(3);
   data.scenes[0].nodes = [0, 2];
   const main = f.model.variants.male.main;
   const skirt = {
@@ -486,14 +510,25 @@ it("allows added cloth joints only where the detail level declares them", async 
   };
   main.push(skirt);
   await expect(validateCharacterModelResources(f.model, null)).resolves.toBeDefined();
-  skirt.detail = { distant: f.resource("unbound-skirt", raw) };
+  data.nodes[2].name = "absent";
+  skirt.detail = {
+    distant: f.resource("detached-skirt", glb(data, raw.subarray(28 + length))),
+  };
+  await expect(validateCharacterModelResources(f.model, null)).rejects.toThrow(
+    "unavailable joint",
+  );
+  data.nodes[2].name = "root";
+  delete data.nodes[1].extras;
+  skirt.detail = {
+    distant: f.resource("unbound-skirt", glb(data, raw.subarray(28 + length))),
+  };
   await expect(validateCharacterModelResources(f.model, null)).rejects.toThrow(
     "unavailable joint",
   );
 });
 
 it("checks body motions against the first active skin even when it is unselected", async () => {
-  const f = customBodyResources();
+  const f = equipmentResources({ target: "hand_l" });
   f.model.variants.male.main[0]!.media = f.resource(
     "other-first",
     twoRigModel("Other"),
@@ -584,6 +619,10 @@ it("validates stowed geometry and retains worn sockets through definition public
   invalid.variants.male.stowed!.main[0]!.parts[0]!.node = "missing-scabbard";
   await expect(validateCharacterModelResources(invalid, null)).rejects.toThrow();
   const socket = saved.variants.male.stowed!.main[0]!.attachments[0]!;
+  socket.bone = "absent";
+  await expect(validateCharacterModelResources(saved, null)).rejects.toThrow(
+    "attachment joints",
+  );
   socket.bone = "hand_r";
   expect(characterModelProfileValidator.safeParse(saved).success).toBe(false);
   socket.bone = "root";
