@@ -1,7 +1,7 @@
 import { type Texture, TextureLoader } from "three";
 import { createLeaseCache } from "@/libs/rendering/leaseCache";
 import {
-  readWorldMediaResource,
+  readModelTexture,
   type WorldMediaReference,
 } from "@/libs/rendering/world3d/mediaResource";
 import { withAbortTimeout } from "@/utils/http";
@@ -11,33 +11,8 @@ const images = createLeaseCache({
   load: (key: string) =>
     withAbortTimeout(async (signal) => {
       const reference = JSON.parse(key) as ModelTextureReference;
-      const bytes = await readWorldMediaResource(reference, signal);
-      const header = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
-      const png =
-        bytes.length >= 33 &&
-        header.getUint32(0) === 0x89504e47 &&
-        header.getUint32(4) === 0x0d0a1a0a &&
-        header.getUint32(8) === 13 &&
-        header.getUint32(12) === 0x49484452 &&
-        header.getUint32(16) === reference.width &&
-        header.getUint32(20) === reference.height;
-      // Published WebP uses the static extended header so dimensions are bounded before image decoding.
-      const webp =
-        bytes.length >= 30 &&
-        header.getUint32(0) === 0x52494646 &&
-        header.getUint32(4, true) === bytes.length - 8 &&
-        header.getUint32(8) === 0x57454250 &&
-        header.getUint32(12) === 0x56503858 &&
-        header.getUint32(16, true) === 10 &&
-        (header.getUint8(20) & 0xc3) === 0 &&
-        header.getUint32(20, true) >>> 8 === 0 &&
-        (header.getUint32(24, true) & 0xffffff) + 1 === reference.width &&
-        (header.getUint32(26, true) >>> 8) + 1 === reference.height;
-      if (!png && !webp)
-        throw new Error("World texture does not match its published dimensions");
-      const url = URL.createObjectURL(
-        new Blob([bytes], { type: png ? "image/png" : "image/webp" }),
-      );
+      const { bytes, type } = await readModelTexture(reference, signal);
+      const url = URL.createObjectURL(new Blob([bytes], { type }));
       let texture: Texture<HTMLImageElement> | undefined;
       try {
         // HTML image decoding also supports browsers where ImageBitmap cannot decode glTF textures.

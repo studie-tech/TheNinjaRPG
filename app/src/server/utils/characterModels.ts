@@ -7,7 +7,10 @@ import type { CharacterModelDyeMask } from "@/libs/characterSprites/dyeMasks";
 import { readCharacterModelDyeMask } from "@/libs/characterSprites/dyeMasks";
 import { readCharacterImage } from "@/libs/characterSprites/import";
 import { CHARACTER_CORE_PROFILES } from "@/libs/characterSprites/library";
-import { readWorldMediaResource } from "@/libs/rendering/world3d/mediaResource";
+import {
+  readModelTexture,
+  readWorldMediaResource,
+} from "@/libs/rendering/world3d/mediaResource";
 import { characterModelNodes } from "@/libs/rendering/world3d/modelNodes";
 import { servedUfsUrl } from "@/libs/uploadthing";
 import { chunkArray } from "@/utils/array";
@@ -115,7 +118,7 @@ export const validateCharacterModelResources = async (
         const { default: sharp } = await import("sharp");
         await Promise.all(
           (variant.media.textures ?? []).map(async (texture) => {
-            const bytes = await readWorldMediaResource(
+            const { bytes, type } = await readModelTexture(
               texture,
               AbortSignal.timeout(30_000),
             );
@@ -125,7 +128,7 @@ export const validateCharacterModelResources = async (
             if (
               info.width !== texture.width ||
               info.height !== texture.height ||
-              !["webp", "png"].includes(info.format ?? "") ||
+              type !== `image/${info.format}` ||
               (info.pages ?? 1) !== 1
             )
               throw new Error(
