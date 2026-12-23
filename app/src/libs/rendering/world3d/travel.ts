@@ -948,6 +948,14 @@ export const createWorldTravelScene = async (options: TravelSceneOptions) => {
             markers.add(marker);
           }
         for (const location of data.locations) {
+          // A loaded entrance owns picking even when the camera cuts it away.
+          // Only missing artwork needs a separate marker.
+          if (
+            model.scenery.container.children.some(
+              (child) => child.userData.locationId === location.id,
+            )
+          )
+            continue;
           const tile = model.grid.getHex({
             col: location.longitude,
             row: location.latitude,
