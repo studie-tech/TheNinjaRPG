@@ -1,15 +1,23 @@
 import { beforeEach, expect, it } from "bun:test";
 import { eq } from "drizzle-orm";
 import { AI_PROFILE_MAX_RULES, NPC_AI_PROFILE_MAX_RULES } from "@/drizzle/constants";
-import { aiProfile, jutsuLoadout, userData } from "@/drizzle/schema";
+import { aiProfile, item, jutsu, jutsuLoadout, userData } from "@/drizzle/schema";
 import { aiRouter } from "@/server/api/routers/ai";
 import {
   ActionEndTurn,
+  ActionUseSpecificItem,
+  ActionUseSpecificJutsu,
   AiRule,
   type AiRuleType,
   getBackupRules,
 } from "@/validators/ai";
-import { insertDefaultAiProfile, insertUsers } from "../../../setup/factories";
+import { makeTag } from "../../../setup/combat";
+import {
+  insertDefaultAiProfile,
+  insertItems,
+  insertJutsus,
+  insertUsers,
+} from "../../../setup/factories";
 import {
   callerFor,
   describeWithDatabase,
@@ -52,6 +60,25 @@ describeWithDatabase("AI rules per jutsu loadout", () => {
       { id: "l2", userId: "player", jutsuIds: [] },
       { id: "o1", userId: "other", jutsuIds: [] },
     ]);
+  });
+
+  it("saves a player's rules that name movement and summoning jutsu and items", async () => {
+    await resetTables(jutsu, item);
+    await insertJutsus([
+      { id: "jump", effects: [makeTag("move")] },
+      { id: "summon", effects: [makeTag("summon", { aiId: "bot" })] },
+    ]);
+    await insertItems([{ id: "step-scroll", effects: [makeTag("move")] }]);
+    const api = await callerFor(aiRouter, "player");
+    await api.toggleAiProfile({ aiId: "player", custom: true });
+    const id = (await player())?.aiProfileId as string;
+    const rules = [
+      ActionUseSpecificJutsu.parse({ jutsuId: "jump" }),
+      ActionUseSpecificJutsu.parse({ jutsuId: "summon" }),
+      ActionUseSpecificItem.parse({ itemId: "step-scroll" }),
+    ].map((action) => AiRule.parse({ conditions: [], action }));
+    const saved = await api.updateAiProfile({ id, rules, includeDefaultRules: true });
+    expect(saved).toMatchObject({ success: true });
   });
 
   it("gives the active jutsu loadout its own rules, and keeps them while it uses Default", async () => {
