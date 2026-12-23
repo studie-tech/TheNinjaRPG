@@ -1,6 +1,7 @@
 import { afterEach, expect, it, vi } from "bun:test";
-import { cleanup, render } from "@testing-library/react";
+import { cleanup, fireEvent, render } from "@testing-library/react";
 import * as models from "@/hooks/characterModels";
+import { CharacterThumbnail } from "@/layout/CharacterThumbnail";
 import { GameAssetPreview } from "@/layout/GameAssetPreview";
 import { nativeCharacterDesign } from "../setup/nativeCharacterDesign";
 
@@ -49,4 +50,21 @@ it("keeps native loading and failure feedback visible without falling back to an
   view.rerender(<GameAssetPreview asset={asset} />);
   expect(view.getByText("Preview unavailable")).toBeDefined();
   expect(view.queryByRole("img")).toBeNull();
+});
+
+it("shows a failed thumbnail atlas and recovers when the design uses a different URL", () => {
+  const config = nativeCharacterDesign();
+  const view = render(<CharacterThumbnail config={config} label="Shirt" />);
+  fireEvent.error(view.container.querySelector("image")!);
+  expect(view.getByText("Preview unavailable")).toBeDefined();
+  expect(view.queryByRole("img")).toBeNull();
+
+  const replacement = nativeCharacterDesign();
+  replacement.thumbnails.male.image = "https://uploadthing.b-cdn.net/f/replacement";
+  view.rerender(<CharacterThumbnail config={replacement} label="Shirt" />);
+  expect(view.queryByText("Preview unavailable")).toBeNull();
+  const image = view.getByRole("img", { name: "Shirt" });
+  expect(image.querySelector("image")?.getAttribute("href")).toBe(
+    replacement.thumbnails.male.image,
+  );
 });

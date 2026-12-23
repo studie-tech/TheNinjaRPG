@@ -3,7 +3,7 @@
 import { getMutationKey } from "@trpc/react-query";
 import type { Grid } from "honeycomb-grid";
 import { useAtomValue, useSetAtom } from "jotai";
-import { Minimize2, Swords } from "lucide-react";
+import { Minimize2, Swords, UserRound } from "lucide-react";
 import type React from "react";
 import {
   useCallback,
@@ -3331,12 +3331,7 @@ const SectorScene = (props: SectorProps & { centerEntry: SectorWindowEntry }) =>
           title={arrivalNpc.username}
         >
           <div className="flex flex-col items-center gap-4 p-2">
-            {/* biome-ignore lint/performance/noImgElement: dynamic CDN avatar, variable intrinsic size */}
-            <img
-              src={travelAvatar(arrivalNpc)}
-              alt={arrivalNpc.username}
-              className="h-28 w-28 rounded-md object-contain"
-            />
+            <NpcArrivalPortrait npc={arrivalNpc} />
             <p className="text-center text-sm">{arrivalCta?.question}</p>
             <div className="flex w-full gap-2">
               <Button
@@ -3403,6 +3398,29 @@ const SectorScene = (props: SectorProps & { centerEntry: SectorWindowEntry }) =>
 };
 
 export default Sector;
+
+export const NpcArrivalPortrait = ({ npc }: { npc: SectorUser }) => {
+  const [failedAvatar, setFailedAvatar] = useState<string | null>(null);
+  const avatar = travelAvatar(npc);
+  if (avatar === failedAvatar)
+    return (
+      <UserRound
+        role="img"
+        aria-label={`${npc.username} avatar unavailable`}
+        className="bg-muted text-muted-foreground size-28 rounded-md p-6"
+      />
+    );
+  return (
+    // biome-ignore lint/performance/noImgElement: dynamic CDN avatar, variable intrinsic size
+    <img
+      key={avatar}
+      src={avatar}
+      alt={npc.username}
+      className="size-28 rounded-md object-contain"
+      onError={() => setFailedAvatar(avatar)}
+    />
+  );
+};
 
 /**
  * Mobile browsers synthesize a click on whatever sits under a dialog after the

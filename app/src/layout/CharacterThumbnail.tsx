@@ -1,4 +1,4 @@
-import { useId } from "react";
+import { useId, useState } from "react";
 import { cn } from "@/libs/shadui";
 import { textureImageUrl } from "@/utils/image";
 import type { CharacterModelDesign } from "@/validators/characterModel";
@@ -17,13 +17,27 @@ export const CharacterThumbnail = ({
   label: string;
 }) => {
   const id = useId();
+  const [failedImage, setFailedImage] = useState<string | null>(null);
   const cell = config.thumbnails[body];
+  const image = textureImageUrl(cell.image, 0);
+  const size = cn("size-20 shrink-0", className);
+  if (failedImage === image)
+    return (
+      <span
+        className={cn(
+          "text-muted-foreground flex items-center justify-center text-center text-xs",
+          size,
+        )}
+      >
+        Preview unavailable
+      </span>
+    );
   return (
     <svg
       viewBox={`${cell.x} ${cell.y} 128 128`}
       role="img"
       aria-label={label}
-      className={cn("size-20 shrink-0", className)}
+      className={size}
     >
       <defs>
         <clipPath id={id}>
@@ -31,8 +45,10 @@ export const CharacterThumbnail = ({
         </clipPath>
       </defs>
       <image
+        key={image}
         clipPath={`url(#${id})`}
-        href={textureImageUrl(cell.image, 0)}
+        href={image}
+        onError={() => setFailedImage(image)}
         width="1024"
         height="1024"
       />
