@@ -400,6 +400,31 @@ it.each([false, true])(
   },
 );
 
+it("clears the route on re-anchoring and redraws a committed destination on a still map", async () => {
+  const f = stillMap();
+  f.state.window[0]!.map = sectorMap(12, 12, undefined, { sector: 724 });
+  f.state.nav = buildWindowNav(f.state.window, 40);
+  f.state.routeTarget = { sector: 724, x: 7, y: 4 };
+  const scene = await createWorldTravelScene(f.options);
+  f.advance(1000);
+  f.advance(1200);
+  const route = f.game.scene.children.find((child) => child instanceof Line)!;
+  expect(route.visible).toBe(true);
+  f.game.invalidate.mockClear();
+  f.game.renderNow.mockClear();
+  f.advance(1250);
+  expect(f.game.renderNow).not.toHaveBeenCalled();
+  scene.reAnchor();
+  expect(route.visible).toBe(false);
+  f.advance(1300);
+  f.advance(1400);
+  expect(f.game.invalidate).not.toHaveBeenCalled();
+  expect(f.game.renderNow).toHaveBeenCalledTimes(1);
+  expect(route.visible).toBe(true);
+  expect(f.options.onError).not.toHaveBeenCalled();
+  scene.dispose();
+});
+
 it("previews the next route once the viewer finishes the last step", async () => {
   const f = stillMap();
   f.state.window[0]!.map = sectorMap(12, 12, undefined, { sector: 724 });

@@ -69,7 +69,6 @@ import {
   type FootingEvent,
   type SectorFooting,
 } from "@/libs/sector-map/footing";
-import type { NormalizedSectorMap } from "@/libs/sector-map/types";
 import { planVillageWallWindow } from "@/libs/sector-map/village-walls";
 import { getBiomeFromTileType, isTravelKeyBlocked } from "@/libs/travel";
 import { villageDutyNavigationMap } from "@/libs/villageDuty";
@@ -1237,10 +1236,6 @@ export const createWorldTravelScene = async (options: TravelSceneOptions) => {
       } else wake();
     },
     fit: game.resize,
-    setBackground: (_map: NormalizedSectorMap) => {
-      actorSignature = [];
-      wake();
-    },
     resetCamera: () => {
       const viewer = actors.records.get(`user:${viewerId}`);
       chase?.reset((viewer?.yaw ?? Math.PI) + Math.PI);
@@ -1249,11 +1244,12 @@ export const createWorldTravelScene = async (options: TravelSceneOptions) => {
       manualCamera = false;
       wake();
     },
-    clearHighlights: () => {
+    reAnchor: () => {
+      actorSignature = [];
       routeKey = "";
       route.visible = false;
       hovered = undefined;
-      game.invalidate();
+      wake();
     },
     actorBounds: (key: string) => {
       const record = actors.records.get(key);

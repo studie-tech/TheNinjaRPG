@@ -410,9 +410,7 @@ export const createWorldTravelActors = (options: {
       for (const record of records.values()) {
         const placement = record.placement;
         const user = placement.user;
-        const step =
-          (motionSteps ?? snapshot.motionSteps)?.get(user?.userId ?? "") ??
-          (motionSteps ?? snapshot.motionSteps)?.get(placement.key);
+        const step = user && motionSteps?.get(user.userId);
         const own = !!user && user.userId === snapshot.viewer?.userId;
         // A tile change and a presence refresh can land on adjacent frames.
         // Read both the centre and the offset from the same local sample.
