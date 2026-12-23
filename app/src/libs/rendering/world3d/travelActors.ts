@@ -19,6 +19,7 @@ import { anonymousSpriteAppearance } from "@/libs/characterSprites/anonymous";
 import {
   type WanderConfig,
   type WanderLeg,
+  WILDLIFE_TURN_MS,
   wanderClock,
   wanderLeg,
   wanderProgress,
@@ -54,6 +55,7 @@ import { createGroundContacts } from "@/libs/rendering/world3d/groundContacts";
 import type { CharacterModelSources } from "@/libs/rendering/world3d/modelProfile";
 import {
   sectorGroundPoint,
+  WORLD_HEX_RADIUS,
   worldGroundHeight,
   worldGroundPoint,
 } from "@/libs/rendering/world3d/terrain";
@@ -62,6 +64,7 @@ import {
   createTravelTracks,
   type TrackSurface,
 } from "@/libs/rendering/world3d/travelTracks";
+import { wildlifeSegment, wildlifeWalk } from "@/libs/rendering/world3d/wildlife";
 import {
   type Footing,
   insideTravelCell,
@@ -336,9 +339,21 @@ export const createWorldTravelActors = (options: {
           records.delete(key);
         }
       for (const placement of placements) {
-        const scale = Math.max(0.25, Math.min(4, placement.user?.npcScale ?? 1));
+        const placementScale = Math.max(
+          0.25,
+          Math.min(4, placement.user?.npcScale ?? 1),
+        );
         const appearance =
           placement.user && resolveWorldActorAppearance(placement.user);
+        const animal =
+          placement.user?.npcInteractionType === "AMBIENT"
+            ? wildlifeWalk(
+                appearance?.layers.find((layer) => layer.slot === "body")?.profile ??
+                  "",
+                placementScale,
+              )
+            : undefined;
+        const scale = animal?.scale ?? placementScale;
         const upright = !!appearance && hasFittedBody(appearance);
         const signature = canonicalJson([
           appearance,
@@ -369,6 +384,7 @@ export const createWorldTravelActors = (options: {
           }
           record.placement = placement;
           record.upright = upright;
+          record.animal = animal;
           record.root.scale.setScalar(scale);
           continue;
         }
@@ -378,21 +394,23 @@ export const createWorldTravelActors = (options: {
         proxy.position.y = 0.95;
         proxy.userData.actorKey = placement.key;
         root.add(proxy);
+        const idlePhase = alea(placement.key)();
         record = {
           root,
           proxy,
           placement,
           signature,
           upright,
+          animal,
           moving: false,
           gait: 0,
           speed: 0,
           stride: travelStride(0),
-          idlePhase: alea(placement.key)(),
+          idlePhase,
           pose: createTravelPose(),
           turn: createTravelTurn(),
           lastNear: 0,
-          yaw: 0,
+          yaw: animal ? idlePhase * 2 * Math.PI : 0,
           turnAt: performance.now() + 3000 + Math.random() * 4000,
         };
         configureActorTransforms(record);
@@ -560,8 +578,10 @@ export const createWorldTravelActors = (options: {
           }
         }
         const walkingOnFoot = local && record.placed && record.precise;
+        const wasPlaced = record.placed;
         record.placed = true;
         record.precise = !!precise;
+        const animal = record.animal;
         const wander = user?.npcWander;
         if (wander) {
           if (user.isVillageDuty) dutyMap ??= options.map(true);
@@ -570,9 +590,10 @@ export const createWorldTravelActors = (options: {
           if (map) {
             // Group members share reachable tiles, but each walks its own leg.
             // A live pursuit can change independently of the underlying route.
-            const config = matchingRoute(record.roam, map, wander) ??
-              matchingRoute(group, map, wander) ?? {
+            const config = matchingRoute(record.roam, map, wander, animal?.stepMs) ??
+              matchingRoute(group, map, wander, animal?.stepMs) ?? {
                 seed: wander.seed,
+                stepMs: animal?.stepMs,
                 radius: wander.radius,
                 anchor: { ...wander.anchor },
                 wildOnly: wander.wildOnly,
@@ -593,73 +614,60 @@ export const createWorldTravelActors = (options: {
             if (roam.cycle !== cycle) {
               roam.cycle = cycle;
               roam.leg = wanderLeg(roam.config, user.npcMember ?? 0, cycle);
+              roam.offsets = user.npcMember
+                ? herdOffsets(snapshot.grid, roam.leg)
+                : undefined;
             }
             const leg = roam.leg;
             const pursuit =
               wander.pursuit && villageDutyPursuitPosition(wander.pursuit, clock);
             const path = pursuit ?? leg;
+            const offsets = pursuit ? undefined : roam.offsets;
             const from =
-              path && options.point(snapshot.sector, path.from.x, path.from.y);
-            const to = path && options.point(snapshot.sector, path.to.x, path.to.y);
+              path &&
+              offsetPoint(
+                options.point(snapshot.sector, path.from.x, path.from.y),
+                offsets?.from,
+              );
+            const to =
+              path &&
+              offsetPoint(
+                options.point(snapshot.sector, path.to.x, path.to.y),
+                offsets?.to,
+              );
             const via =
               !pursuit && leg?.via
-                ? options.point(snapshot.sector, leg.via.x, leg.via.y)
+                ? offsetPoint(
+                    options.point(snapshot.sector, leg.via.x, leg.via.y),
+                    offsets?.via,
+                  )
                 : null;
-            const walked = pursuit
-              ? pursuit.progress
-              : leg
-                ? wanderProgress(leg, into)
-                : 0;
-            const progress = reducedMotion ? Math.round(walked) : walked;
-            if (reducedMotion && path)
-              roam.snapped = progress === 0 ? path.from : path.to;
-            if (from && to) {
+            if (from && to && path) {
               const a = via ? Math.hypot(via.x - from.x, via.z - from.z) : 1;
               const b = via ? Math.hypot(to.x - via.x, to.z - via.z) : 0;
-              const distance = progress * (a + b);
-              const start = via && distance > a ? via : from;
-              const end = via && distance <= a ? via : to;
-              const t = via
-                ? distance <= a
-                  ? distance / (a || 1)
-                  : (distance - a) / (b || 1)
-                : progress;
+              const split = a / (a + b || 1);
+              let second: boolean, t: number, facing: boolean;
+              if (animal && leg && !pursuit && !reducedMotion) {
+                ({ second, progress: t, facing } = wildlifeSegment(leg, into, split));
+                walking = t > 0 && t < 1;
+              } else {
+                const walked =
+                  pursuit?.progress ?? (leg ? wanderProgress(leg, into) : 0);
+                const progress = reducedMotion ? Math.round(walked) : walked;
+                if (reducedMotion) roam.snapped = progress === 0 ? path.from : path.to;
+                second = progress > split;
+                t = second ? (progress - split) / (1 - split) : progress / (split || 1);
+                facing = walked > 0 && walked < 1;
+                walking = facing && !reducedMotion;
+              }
+              const start = second && via ? via : from;
+              const end = !second && via ? via : to;
               x = start.x + (end.x - start.x) * t;
               y = start.y + (end.y - start.y) * t;
               z = start.z + (end.z - start.z) * t;
-              const inTransit = walked > 0 && walked < 1;
-              walking = inTransit && !reducedMotion;
-              if (inTransit) record.yaw = Math.atan2(end.x - start.x, end.z - start.z);
-              if (!pursuit && leg) {
-                const member = {
-                  x: leg.fromOffset.x + (leg.toOffset.x - leg.fromOffset.x) * progress,
-                  y: leg.fromOffset.y + (leg.toOffset.y - leg.fromOffset.y) * progress,
-                };
-                const hex = snapshot.grid.getHex({ col: leg.to.x, row: leg.to.y });
-                if (hex) {
-                  const ground = snapshot.grid.pointToHex(
-                    {
-                      x: hex.x + member.x * hex.width,
-                      y: hex.y + member.y * hex.height,
-                    },
-                    { allowOutside: false },
-                  );
-                  if (
-                    ground &&
-                    !ground.spec?.isWater &&
-                    !ground.blocked &&
-                    !ground.hasStructure
-                  ) {
-                    const delta = worldGroundPoint(
-                      { x: member.x * hex.width, y: member.y * hex.height },
-                      hex.width,
-                    );
-                    x += delta.x;
-                    z += delta.z;
-                    if (progress === 1) y = worldGroundHeight(ground);
-                  }
-                }
-              }
+              if (start.x === end.x && start.z === end.z) walking = false;
+              else if (facing)
+                record.yaw = Math.atan2(end.x - start.x, end.z - start.z);
             }
           }
         }
@@ -680,7 +688,14 @@ export const createWorldTravelActors = (options: {
               : characterModelYaw(script.facing ?? 2);
           }
         }
-        if (!precise && !script && !walking && !reducedMotion && now >= record.turnAt) {
+        if (
+          !animal &&
+          !precise &&
+          !script &&
+          !walking &&
+          !reducedMotion &&
+          now >= record.turnAt
+        ) {
           record.yaw += ((Math.random() < 0.5 ? -1 : 1) * Math.PI) / 3;
           record.turnAt = now + 3000 + Math.random() * 4000;
         }
@@ -713,7 +728,7 @@ export const createWorldTravelActors = (options: {
           record.stride = travelStride(0);
           record.speed = 0;
         }
-        if (walking && (record.moving || localStride)) {
+        if (walking && (record.moving || localStride || (animal && wasPlaced))) {
           const previous = record.root.position;
           const distance = Math.hypot(x - previous.x, z - previous.z);
           // Limit cadence on fast pursuits and clock corrections without delaying arrival.
@@ -733,14 +748,16 @@ export const createWorldTravelActors = (options: {
             );
             if (body) record.stride = travelStride(record.speed);
           }
-          record.gait += characterWalkCycles(
-            distance,
-            record.root.scale.y,
-            delta,
-            body,
-            record.stride,
-            record.model?.strideLengths,
-          );
+          record.gait += animal
+            ? distance / animal.stride
+            : characterWalkCycles(
+                distance,
+                record.root.scale.y,
+                delta,
+                body,
+                record.stride,
+                record.model?.strideLengths,
+              );
         }
         record.root.position.set(x, y, z);
         const centre = { x, y: y + 1, z };
@@ -787,12 +804,22 @@ export const createWorldTravelActors = (options: {
         if (controlled && near) {
           record.steering ??= createTravelSteering();
         } else if (record.model) {
+          const before = record.model.root.rotation.y;
           const turning = record.turn(
             record.model.root,
             record.yaw,
             now,
             reducedMotion || !near || !!record.steering,
+            animal ? WILDLIFE_TURN_MS : undefined,
+            // A herd follows a fixed heading per stretch, so even small turns can ease.
+            animal ? 0 : undefined,
           );
+          if (animal && turning && !walking) {
+            // Short pivot steps keep the paws moving as the body changes heading.
+            const arc = record.model.root.rotation.y - before;
+            record.gait += Math.abs(Math.atan2(Math.sin(arc), Math.cos(arc))) / Math.PI;
+            walking = true;
+          }
           record.steering = undefined;
           fullRate ||= turning && !ambient;
         }
@@ -984,15 +1011,48 @@ const configureActorTransforms = (record: Actor) => {
   };
 };
 
+/** Validate each end at its own tile so a follower's offset survives the route boundary. */
+const herdOffsets = (grid: TravelActorsSnapshot["grid"], leg: WanderLeg) => {
+  const offset = (tile: WanderLeg["from"], member: WanderLeg["fromOffset"]) => {
+    if (!member.x && !member.y) return;
+    const hex = grid.getHex({ col: tile.x, row: tile.y });
+    if (!hex) return;
+    const x = member.x * hex.width,
+      y = member.y * hex.height;
+    const ground = grid.pointToHex(
+      { x: hex.x + x, y: hex.y + y },
+      { allowOutside: false },
+    );
+    const at = worldGroundPoint({ x, y }, hex.width);
+    if (ground && !ground.spec?.isWater && !ground.blocked && !ground.hasStructure)
+      return { ...at, y: worldGroundHeight(ground) };
+    // Keep the follower inside the leader's hex at the shore without stacking them.
+    const inset = (WORLD_HEX_RADIUS * 0.7) / Math.hypot(at.x, at.z);
+    return { x: at.x * inset, y: worldGroundHeight(hex), z: at.z * inset };
+  };
+  return {
+    from: offset(leg.from, leg.fromOffset),
+    via: leg.via ? offset(leg.via, leg.fromOffset) : undefined,
+    to: offset(leg.to, leg.toOffset),
+  };
+};
+
+const offsetPoint = (
+  at: (Footing & { y: number }) | null,
+  offset?: Footing & { y: number },
+) => (at && offset ? { x: at.x + offset.x, y: offset.y, z: at.z + offset.z } : at);
+
 /** Refreshes can replace a presence packet without changing the roaming area. */
 const matchingRoute = (
   roam: Actor["roam"],
   map: NormalizedSectorMap,
   wander: NonNullable<SectorUser["npcWander"]>,
+  stepMs?: number,
 ) => {
   if (roam?.map !== map) return;
   const { config } = roam;
-  return config.seed === wander.seed &&
+  return config.stepMs === stepMs &&
+    config.seed === wander.seed &&
     config.radius === wander.radius &&
     config.wildOnly === wander.wildOnly &&
     config.villageOnly === wander.villageOnly &&
@@ -1043,6 +1103,7 @@ type Actor = {
   proxy: Mesh;
   placement: TravelActorPlacement;
   upright: boolean;
+  animal?: ReturnType<typeof wildlifeWalk>;
   signature: string;
   placed?: boolean;
   precise?: boolean;
@@ -1076,6 +1137,7 @@ type Actor = {
     config: WanderConfig & { wildOnly: boolean };
     cycle: number;
     leg?: WanderLeg;
+    offsets?: ReturnType<typeof herdOffsets>;
     snapped?: WanderLeg["from"];
   };
 };

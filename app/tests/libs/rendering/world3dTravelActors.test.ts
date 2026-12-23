@@ -214,6 +214,108 @@ it("shares reachable tiles across a roaming group and retains each walk through 
   expect(spots).toHaveBeenCalledTimes(5);
 });
 
+it("pivots a herd member before departure and advances its walk by scaled hoof travel", async () => {
+  const f = fixture();
+  f.map.mockReturnValue(sectorMap(12, 12));
+  f.visible("near");
+  const anchor = { x: 2, y: 2 };
+  const user = f.snapshot.users[0]!;
+  user.isNpc = true;
+  user.npcInteractionType = "AMBIENT";
+  user.npcScale = 0.8;
+  user.npcWander = { anchor, radius: 2, seed: "camel", wildOnly: false };
+  user.spriteAppearance = {
+    version: 1,
+    body: "male",
+    layers: [{ slot: "body", profile: "dune-camel", color: "brown" }],
+  };
+  f.actors.sync(f.snapshot);
+  // A right-angle detour with a known departure, independent of the sector seed.
+  vi.spyOn(wander, "wanderClock").mockImplementation((_, into) => ({ cycle: 0, into }));
+  vi.spyOn(wander, "wanderLeg").mockReturnValue({
+    from: anchor,
+    via: { x: 3, y: 2 },
+    to: { x: 3, y: 3 },
+    departAt: 2000,
+    walkMs: 12000 + wander.WILDLIFE_TURN_MS,
+    fromOffset: { x: 0, y: 0 },
+    toOffset: { x: 0, y: 0 },
+  });
+  const update = (ms: number, reduced = false) =>
+    f.actors.update(ms, 1 / 60, reduced, undefined, ms);
+  update(0);
+  await settle();
+  const animal = [...f.actors.records.values()][0]!;
+  const root = animal.model!.root;
+  expect(animal.root.scale.x).toBeCloseTo(0.8 * 0.84);
+  expect(animal.roam?.config.stepMs).toBeGreaterThan(5000);
+  animal.yaw = -Math.PI / 2;
+  update(100);
+  update(2000 - wander.WILDLIFE_TURN_MS);
+  update(2000 - wander.WILDLIFE_TURN_MS / 2);
+  expect(root.rotation.y).toBeCloseTo(0);
+  expect(animal.root.position.x).toBe(6);
+  expect(animal.moving).toBe(true);
+  update(2000);
+  expect(root.rotation.y).toBeCloseTo(Math.PI / 2);
+  update(3000);
+  const x = animal.root.position.x;
+  const phase = animal.gait;
+  // Dropped frames still sample exactly the pose for the distance covered.
+  update(3900);
+  expect(animal.gait - phase).toBeCloseTo(
+    (animal.root.position.x - x) / (0.48 * 0.8 * 0.84),
+  );
+  update(8000);
+  update(8000 + wander.WILDLIFE_TURN_MS / 2);
+  expect(root.rotation.y).toBeCloseTo(Math.PI * 0.75);
+  expect(animal.root.position.toArray()).toEqual([9, 0, -6]);
+  update(12000, true);
+  expect(animal.root.position.toArray()).toEqual([9, 0, -9]);
+  expect(animal.moving).toBe(false);
+  user.npcInteractionType = "HOSTILE";
+  f.actors.sync(f.snapshot);
+  update(13000);
+  expect(animal.root.scale.x).toBe(0.8);
+  expect(animal.roam?.config.stepMs).toBeUndefined();
+});
+
+it("keeps a shoreline follower beside the leader through the end of a roaming cycle", () => {
+  const f = fixture();
+  f.map.mockReturnValue(sectorMap(12, 12));
+  const user = f.snapshot.users[0]!;
+  user.isNpc = true;
+  user.npcMember = 1;
+  user.npcInteractionType = "AMBIENT";
+  user.npcWander = {
+    anchor: { x: 0, y: 0 },
+    radius: 2,
+    seed: "shore",
+    wildOnly: false,
+  };
+  user.spriteAppearance = {
+    version: 1,
+    body: "male",
+    layers: [{ slot: "body", profile: "red-deer", color: "brown" }],
+  };
+  f.actors.sync(f.snapshot);
+  // Only the two edge tiles are open. Member one stands to the west, outside the grid.
+  vi.spyOn(wander, "wanderSpots").mockReturnValue([
+    { x: 0, y: 0 },
+    { x: 0, y: 1 },
+  ]);
+  const animal = [...f.actors.records.values()][0]!;
+  const previous = animal.root.position.clone();
+  for (let ms = 0; ms < 120000; ms += 100) {
+    f.actors.update(ms, 0.1, false, undefined, ms);
+    const at = animal.root.position;
+    expect(at.x).toBeLessThan(0);
+    if (ms) expect(previous.distanceTo(at)).toBeLessThan(0.2);
+    previous.copy(at);
+  }
+  expect(animal.roam!.cycle).toBeGreaterThan(1);
+});
+
 it("retargets a village patrol immediately while retaining its normal roaming route", () => {
   const f = fixture();
   const spots = vi.spyOn(wander, "wanderSpots");

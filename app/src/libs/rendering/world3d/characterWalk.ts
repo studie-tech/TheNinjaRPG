@@ -67,24 +67,33 @@ export const createTravelTurn = () => {
   let target: number | undefined;
   let start = 0;
   let arc = 0;
-  return (root: Object3D, yaw: number, now: number, snap: boolean) => {
+  return (
+    root: Object3D,
+    yaw: number,
+    now: number,
+    snap: boolean,
+    duration = 80,
+    minimumArc = 0.18,
+  ) => {
     if (snap || target === undefined) {
       arc = 0;
     } else if (
       target !== yaw &&
-      Math.abs(Math.atan2(Math.sin(yaw - target), Math.cos(yaw - target))) > 0.18
+      Math.abs(Math.atan2(Math.sin(yaw - target), Math.cos(yaw - target))) > minimumArc
     ) {
       // Small steering changes follow the camera without restarting an ease
       // on every frame. Larger changes begin at the pose currently displayed.
       if (arc)
-        root.rotation.y = target - arc * (1 - MathUtils.smoothstep(now - start, 0, 80));
+        root.rotation.y =
+          target - arc * (1 - MathUtils.smoothstep(now - start, 0, duration));
       const delta = yaw - root.rotation.y;
       arc = Math.atan2(Math.sin(delta), Math.cos(delta));
       start = now;
     }
     target = yaw;
-    if (arc && now < start + 80) {
-      root.rotation.y = yaw - arc * (1 - MathUtils.smoothstep(now - start, 0, 80));
+    if (arc && now < start + duration) {
+      root.rotation.y =
+        yaw - arc * (1 - MathUtils.smoothstep(now - start, 0, duration));
       return true;
     }
     arc = 0;
