@@ -16,7 +16,6 @@ import {
   Vector3,
 } from "three";
 import { createFoundationShade } from "@/libs/rendering/world3d/foundationShade";
-import { WORLD_MODEL_SHADOW_LAYER } from "@/libs/rendering/world3d/modelInstances";
 import * as media from "@/libs/rendering/world3d/modelMedia";
 import * as images from "@/libs/rendering/world3d/modelTextures";
 import { createWorldStructures } from "@/libs/rendering/world3d/structures";
@@ -464,11 +463,11 @@ it("switches each window grid with its timber detail and shares the fitted glass
     expect(shade.light.value).toBe(0);
     expect(toggle.map((t) => t.value)).toEqual([true, false]);
     result.updateDetail((p) => (p.x < 12 ? 10 : 200));
-    result.updateDetail(() => 100 / rise, 1, undefined, undefined, true);
+    result.updateDetail(() => 100 / rise, 1, undefined, true);
     expect(panes.map((p) => p.visible)).toEqual([false, false]);
     result.updateDetail(() => 165 / rise);
     expect(panes.map((p) => p.visible)).toEqual([false, true]);
-    result.updateDetail(() => 165 / rise, 1, undefined, undefined, true);
+    result.updateDetail(() => 165 / rise, 1, undefined, true);
     expect(panes.map((p) => p.visible)).toEqual([false, false]);
     result.updateDetail(() => 275 / rise);
     expect(district.visible).toBeFalse();
@@ -486,7 +485,7 @@ it("switches each window grid with its timber detail and shares the fitted glass
   }
 });
 
-it("cuts away a rotated roof and all fitted parts at any zoom, preserving shadows and collision", async () => {
+it("constrains the camera at a rotated facade without losing picking or roof contact", async () => {
   const source = model();
   vi.spyOn(media, "acquireModelMedia").mockReturnValue({
     resource: fakeModel(source.scene),
@@ -502,30 +501,24 @@ it("cuts away a rotated roof and all fitted parts at any zoom, preserving shadow
   const ray = new Raycaster(new Vector3(10, 3, 4), new Vector3(1, 0, 0));
   const picks = () => ray.intersectObject(result.container, true);
   expect(picks().length).toBeGreaterThan(0);
-  for (const x of [13, 10, -10]) {
-    result.updateDetail(() => 100, 0, new Vector3(x, 3, 4), target);
-    expect(picks()).toHaveLength(0);
-    result.container.traverse((part) => {
-      if (part instanceof Mesh)
-        expect(part.layers.isEnabled(WORLD_MODEL_SHADOW_LAYER)).toBeTrue();
-    });
+  const eye = new Vector3(10, 3, 4);
+  const fraction = result.cameraLimit(target, eye);
+  expect(fraction).toBeGreaterThan(0);
+  expect(fraction).toBeLessThan(1);
+  expect(target.clone().lerp(eye, fraction).x).toBeGreaterThan(13.5);
+  expect(result.cameraLimit(target, new Vector3(20, 3, 4))).toBe(1);
+  expect(result.cameraLimit(target, new Vector3(15, 3, 0))).toBe(1);
+  expect(result.doorFor("academy", new Vector3(), eye)).toBeNull();
+  expect(result.doorFor("academy", new Vector3(), target)).not.toBeNull();
+  for (const pixels of [100, 10, 500]) {
+    result.updateDetail(() => pixels, 0, eye);
+    expect(picks().length).toBeGreaterThan(0);
+    expect(result.cameraLimit(target, eye)).toBe(fraction);
     expect(result.roofHeight({ x: 13, z: 4 })).toBeGreaterThan(3);
     expect(result.blocksStep({ x: 11, z: 4 }, { x: 15, z: 4 })).toBeTrue();
     expect(result.blocksStep({ x: 11, z: 4 }, { x: 15, z: 4 }, 10)).toBeFalse();
     expect(result.blocksStep({ x: 14, z: 4 }, { x: 13.75, z: 4 })).toBeTrue();
   }
-  result.updateDetail(() => 100, 0, new Vector3(20, 3, 4), target);
-  expect(picks().length).toBeGreaterThan(0);
-  // The actual arrival point is on the outside edge of the player clearance.
-  const ledge = new Vector3(13.8, 3, 4);
-  ledge.x += result.standingOffset(ledge).x;
-  result.updateDetail(() => 100, 0, ray.ray.origin, ledge);
-  expect(picks()).toHaveLength(0);
-  result.updateDetail(() => 100, 0, new Vector3(20, 3, 4), ledge);
-  expect(picks().length).toBeGreaterThan(0);
-  result.updateDetail(() => 100, 0, ray.ray.origin, target);
-  result.updateDetail(() => 100);
-  expect(picks().length).toBeGreaterThan(0);
   result.dispose();
   source.geometry.dispose();
   source.material.dispose();

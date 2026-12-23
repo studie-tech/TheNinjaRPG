@@ -452,7 +452,11 @@ export const createWorldTravelScene = async (options: TravelSceneOptions) => {
     for (const [id, { anchor }] of anchors.wanted()) {
       if (anchor.kind === "structure") {
         const entry = sectors.get(anchor.sector);
-        let door = entry?.model.structures.doorFor(anchor.id, doorPoint);
+        let door = entry?.model.structures.doorFor(
+          anchor.id,
+          doorPoint,
+          screenCamera().position,
+        );
         if (!door && entry) {
           const marker = entry.markers.children.find((child) =>
             child.userData.structureIds?.includes(anchor.id),
@@ -651,6 +655,14 @@ export const createWorldTravelScene = async (options: TravelSceneOptions) => {
       model.terrain.container,
       model.walls.container,
     ]);
+  const buildingLimit = (target: Vector3, eye: Vector3) => {
+    let fraction = 1;
+    for (const entry of sectors.values()) {
+      if (overlaps(entry, target, eye))
+        fraction = Math.min(fraction, entry.model.structures.cameraLimit(target, eye));
+    }
+    return fraction;
+  };
   const tick = (now: number) => {
     if (disposed || paused || !game.isActive()) {
       unsubscribeFrame?.();
@@ -675,7 +687,12 @@ export const createWorldTravelScene = async (options: TravelSceneOptions) => {
         game.canvas.clientHeight || game.canvas.getBoundingClientRect().height;
       const switchedView = !!entry && !!snapshot.thirdPerson !== !!chase;
       if (snapshot.thirdPerson && !chase && entry) {
-        chase = createChaseCamera(game.canvas, game.controls.getAzimuthalAngle(), wake);
+        chase = createChaseCamera(
+          game.canvas,
+          game.controls.getAzimuthalAngle(),
+          wake,
+          buildingLimit,
+        );
         game.setPerspective(chase.camera);
         game.canvas.setAttribute(
           "aria-label",
@@ -930,7 +947,6 @@ export const createWorldTravelScene = async (options: TravelSceneOptions) => {
         setRoute(snapshot);
       }
       game.renderNow({ now, startedAt, rate });
-      // Entrances follow the same cutaways as the visible camera pass.
       reportAnchors();
       presentedAt = now;
       const waitingForHover = entry && pointer && !refreshHover;
@@ -983,7 +999,6 @@ export const createWorldTravelScene = async (options: TravelSceneOptions) => {
         density,
         windowLight,
         camera.position,
-        chase?.target,
         reflection,
         camera,
       );

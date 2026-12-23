@@ -27,7 +27,6 @@ type Surface = {
   mesh: Mesh;
   site: {
     view: {
-      cutaway: boolean;
       offscreen: boolean;
       pixels: number;
       batchedPanes: boolean;
@@ -38,7 +37,7 @@ type Surface = {
 };
 
 /** Draw distant surfaces together by palette. Site meshes still handle
- * picking, close views and independently cut-away buildings. */
+ * picking and close views. */
 export const createStructureBatches = (
   container: Group,
   light: { value: number },
@@ -163,11 +162,9 @@ export const createStructureBatches = (
         let visible = false;
         for (const [i, surface] of sites.entries()) {
           const { view } = surface.site;
-          const distant =
-            !view.cutaway &&
-            (surface.shell
-              ? surface.mesh.geometry === surface.shell
-              : view.pixels < (view.batchedPanes ? 180 : 154));
+          const distant = surface.shell
+            ? surface.mesh.geometry === surface.shell
+            : view.pixels < (view.batchedPanes ? 180 : 154);
           if (!surface.shell) view.batchedPanes = distant;
           surface.mesh.visible = !distant;
           // Restore all casters before the next view's shadow pass.
@@ -176,8 +173,7 @@ export const createStructureBatches = (
         }
         mesh.visible = visible;
       }
-      // Distant sites already cast from the packed batch. A cutaway
-      // still needs its own shadow, even when the colour layer is hidden.
+      // Distant sites already cast from the packed batch.
       for (const { surface, caster } of casters) caster.visible = surface.visible;
     },
     dispose: () => {

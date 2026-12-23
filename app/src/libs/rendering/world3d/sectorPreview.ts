@@ -35,7 +35,6 @@ export const createWorldSectorPreview = async (options: {
         () => density * (detail === "sparse" ? 0.67 : detail === "dense" ? 1.24 : 1),
         0,
         camera.position,
-        undefined,
         false,
         camera,
       );

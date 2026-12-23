@@ -61,12 +61,11 @@ export const structureProjectionHeight = (
 };
 
 // Only the active view controls the shared meshes and batch buffers. Each
-// camera keeps its own cutaway margin and detail thresholds across frames.
+// camera keeps its own visibility and detail thresholds across frames.
 const structureView = (detailed: boolean) => ({
   detailed,
   street: false,
   pixels: Infinity,
-  cutaway: false,
   offscreen: false,
   batchedPanes: false,
   fittings: true,
@@ -96,6 +95,7 @@ export const createWorldStructures = async (
     instance: Group;
     bounds: Box3;
     visibleBounds: Box3;
+    cameraBounds: Box3;
     door: Vector3;
     contact?: { x: number; z: number; y?: number };
     direct: ReturnType<typeof structureView>;
@@ -250,15 +250,19 @@ export const createWorldStructures = async (
               .multiply(new Matrix4().makeScale(1, storeyScale, 1))
               .multiply(new Matrix4().makeTranslation(0, -definition.entrance.y, 0)),
           );
+          const stairs = fittings
+            ? readStoneStairs(surfaces, definition.entrance, definition.route)
+            : undefined;
+          const cameraBounds = visibleBounds.clone();
+          if (stairs?.facadeZ !== undefined) cameraBounds.max.z = stairs.facadeZ;
           const direct = structureView(true);
           const foundation = {
             instance,
             bounds,
             visibleBounds,
             door,
-            stairs: fittings
-              ? readStoneStairs(surfaces, definition.entrance, definition.route)
-              : undefined,
+            cameraBounds,
+            stairs,
             direct,
             reflected: structureView(false),
             view: direct,
@@ -353,7 +357,7 @@ export const createWorldStructures = async (
               view.street =
                 next && !reflection && above && pixels < (view.street ? 288 : 256);
               const compact = next
-                ? view.street && !view.offscreen && !view.cutaway
+                ? view.street && !view.offscreen
                 : reflection || above;
               // A street shell can finish between two frames at the same zoom.
               if (detailed === next && reduced === compact && !(next && compact))
@@ -422,13 +426,12 @@ export const createWorldStructures = async (
     roofRay.layers.enableAll();
     roofRay.ray.direction.set(0, -1, 0);
     const start = new Vector3();
-    // Only sample triangles above an occupied footprint. Camera cutaways and
+    // Only sample triangles above an occupied footprint. Detail swaps and
     // shadow batching must not change the surface under a standing player.
-    const roofHeight = (point: Footing, only?: Group) => {
+    const roofHeight = (point: Footing) => {
       let roof: number | undefined;
       for (const site of foundations) {
         const { instance, visibleBounds: box, contact } = site;
-        if (only && only !== instance) continue;
         instance.worldToLocal(local.set(point.x, 0, point.z));
         if (
           local.x < box.min.x ||
@@ -437,8 +440,7 @@ export const createWorldStructures = async (
           local.z > box.max.z
         )
           continue;
-        // The collision mesh is static. Reuse the last contact while standing
-        // still and when the camera checks the same point for a cutaway.
+        // The collision mesh is static. Reuse the last contact while standing still.
         if (contact?.x !== local.x || contact.z !== local.z) {
           const { x, z } = local;
           local.y = box.max.y + 1;
@@ -480,12 +482,25 @@ export const createWorldStructures = async (
     return {
       container,
       climate,
+      /** Limit the camera in each rotated building's frame, independent of render detail. */
+      cameraLimit: (target: Vector3, eye: Vector3) => {
+        let fraction = 1;
+        for (const { instance, cameraBounds } of foundations)
+          fraction = Math.min(
+            fraction,
+            sight.set(target, eye, instance.matrixWorld).limit(cameraBounds),
+          );
+        return fraction;
+      },
       /** Keep the panel fixed through detail swaps and sector re-anchoring. */
-      doorFor: (id: string, out: Vector3) => {
+      doorFor: (id: string, out: Vector3, eye?: Vector3) => {
         const site = foundations.find(({ instance }) =>
           instance.userData.structureIds.includes(id),
         );
-        if (!site || site.direct.cutaway) return null;
+        if (!site) return null;
+        // A projected panel on the far side would put the action on the roof.
+        if (eye && site.instance.worldToLocal(local.copy(eye)).z < site.door.z)
+          return null;
         return site.instance.localToWorld(out.copy(site.door));
       },
       /** Only a stride into the front step can enter. Test in the doorway's
@@ -508,7 +523,6 @@ export const createWorldStructures = async (
         pixelsPerMetre: (point: Vector3) => number,
         interiorLight = 0,
         eye?: Vector3,
-        target?: Vector3,
         reflection = false,
         camera?: Camera,
       ) => {
@@ -518,7 +532,7 @@ export const createWorldStructures = async (
             camera.matrixWorldInverse,
           );
         for (const site of foundations) {
-          const applied = site.view.cutaway || site.view.offscreen;
+          const applied = site.view.offscreen;
           const view = reflection ? site.reflected : site.direct;
           site.view = view;
           // Project into the building's own axes. The local bounds contain
@@ -532,18 +546,7 @@ export const createWorldStructures = async (
                 camera.reversedDepth,
               )
               .intersectsBox(site.visibleBounds);
-          // Camera padding plus the 20 cm exit margin must stay inside the
-          // 35 cm walking clearance or a doorway stays hidden on the return orbit.
-          view.cutaway =
-            !!eye &&
-            !!target &&
-            sight
-              .set(eye, target, site.instance.matrixWorld)
-              .crosses(site.visibleBounds, view.cutaway, 0.14) &&
-            // The empty space above sloping eaves is inside the box.
-            (target.y < site.instance.matrixWorld.elements[13] + 2 ||
-              target.y < (roofHeight(target, site.instance) ?? Infinity));
-          const hidden = view.cutaway || view.offscreen;
+          const hidden = view.offscreen;
           if (hidden === applied) continue;
           // All fitted parts leave colour and picking together. Physical
           // foundations and sun shadows are independent of the viewing angle.

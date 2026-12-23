@@ -361,6 +361,7 @@ export const createChaseCamera = (
   canvas: HTMLCanvasElement,
   yaw: number,
   wake: () => void,
+  buildingLimit?: (target: Vector3, eye: Vector3) => number,
 ) => {
   const streetFov = 49;
   const streetRadius = 6;
@@ -391,6 +392,7 @@ export const createChaseCamera = (
     rush = 0,
     reach = orbit.getDistance(),
     distance = Infinity,
+    room = 1,
     previous = 0,
     checked = -Infinity;
   return {
@@ -570,6 +572,28 @@ export const createChaseCamera = (
         Math.PI / 2 - pitch - lift * (1 - overlook),
         orbit.getAzimuthalAngle(),
       );
+      // Slide up a facade as horizontal room runs out. Keep the requested
+      // heading, and ease back to the player's zoom once the corner clears.
+      // Keep rising beside tall roofs until the map camera can clear them.
+      const rooftop = MathUtils.smoothstep(reach, 15, 27);
+      const limit =
+        buildingLimit && rooftop < 1
+          ? buildingLimit(orbit.target, probe.copy(orbit.target).add(direction))
+          : 1;
+      const availableRoom = MathUtils.lerp(limit, 1, rooftop);
+      room =
+        reducedMotion || snap
+          ? availableRoom
+          : Math.min(availableRoom, room + elapsed * 1.8);
+      if (room < 1) {
+        direction.multiplyScalar(room);
+        const framing = Math.min(distance, 3.35 + Math.max(0, distance - streetRadius));
+        // Start rising before the player would fill the frame. The gradual
+        // change in pitch avoids a jolt when the orbit grazes a corner.
+        const lateral = Math.hypot(direction.x, direction.z);
+        const rise = 1 - MathUtils.smoothstep(lateral, 0, framing * 1.35);
+        direction.y = Math.max(direction.y, framing * rise);
+      }
       camera.position.copy(orbit.target).add(direction);
       camera.lookAt(orbit.target);
       camera.updateMatrixWorld(true);
@@ -577,6 +601,7 @@ export const createChaseCamera = (
         lift !== desiredLift ||
         following ||
         distance < available ||
+        room < availableRoom ||
         reach !== requested ||
         rush > 0
       );

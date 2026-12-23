@@ -15,7 +15,14 @@ export const createCameraSightLine = () => {
     // Keep a facade beyond the player visible when facing a doorway.
     return ray.origin.distanceTo(hit) < length - 0.36;
   };
-  const line = { crosses };
+  // Fraction of the arm available before the near plane touches a facade.
+  const limit = (bounds: Box3) => {
+    if (!length || volume.copy(bounds).expandByScalar(0.12).containsPoint(ray.origin))
+      return 1;
+    if (!ray.intersectBox(volume, hit)) return 1;
+    return Math.min(1, ray.origin.distanceTo(hit) / length);
+  };
+  const line = { crosses, limit };
   return {
     set: (eye: Vector3, target: Vector3, frame: Matrix4) => {
       inverse.copy(frame).invert();
