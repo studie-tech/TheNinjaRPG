@@ -610,23 +610,30 @@ it("requires a complete texture-free custom motion set on a skinned body", () =>
   expect(characterModelProfileValidator.safeParse(f.model).success).toBe(false);
 });
 
-it("accepts only static extended WebP textures that the renderer can load", async () => {
+it("checks shared WebP textures once per declaration and requires static extended headers", async () => {
   const { default: sharp } = await import("sharp");
   const source = sharp({
     create: { width: 16, height: 16, channels: 3, background: "red" },
   });
-  const { resource, media } = modelResources(),
+  const { resource, media, read } = modelResources(),
     model = nativeCharacterModel(),
-    geometry = resource("textured-outfit", zonedModel([1, 1, 1]));
-  const validate = (bytes: Buffer) => {
+    raw = zonedModel([1, 1, 1]),
+    geometry = resource("textured-outfit", raw),
+    lower = resource("textured-outfit-distant", raw);
+  const validate = (bytes: Buffer, width = 16) => {
     const texture = { ...media("outfit-image", bytes), width: 16, height: 16 };
-    for (const body of Object.values(model.variants))
-      body.main[0]!.media = { ...geometry, textures: [texture] };
+    for (const body of Object.values(model.variants)) {
+      body.main[0]!.media = { ...geometry, textures: [{ ...texture, width }] };
+      body.main[0]!.detail = { distant: { ...lower, textures: [texture] } };
+    }
     return validateCharacterModelResources(model, null);
   };
-  await expect(
-    validate(await source.clone().withMetadata().webp().toBuffer()),
-  ).resolves.toBeDefined();
+  const valid = await source.clone().withMetadata().webp().toBuffer();
+  await expect(validate(valid)).resolves.toBeDefined();
+  expect(
+    read.mock.calls.filter(([url]) => String(url).endsWith("outfit-image")),
+  ).toHaveLength(1);
+  await expect(validate(valid, 15)).rejects.toThrow("dimensions");
   for (const lossless of [true, false]) {
     const bytes = await source.clone().webp({ lossless }).toBuffer();
     expect(bytes.toString("ascii", 12, 16)).toBe(lossless ? "VP8L" : "VP8 ");
