@@ -1,4 +1,4 @@
-import { type Texture, TextureLoader } from "three";
+import { Loader, type Texture } from "three";
 import type { GLTFLoaderPlugin, GLTFParser } from "three/addons/loaders/GLTFLoader.js";
 import {
   acquireModelTexture,
@@ -11,7 +11,7 @@ export const createModelTexturePlugin = (
   signal: AbortSignal,
 ) => {
   const leases: ReturnType<typeof acquireModelTexture>[] = [];
-  const ready = new Map<string, Texture<HTMLImageElement>>();
+  const ready = new Map<string, Texture>();
   const owned = new Set<Texture>();
   const byHash = new Map(references.map((reference) => [reference.sha256, reference]));
   if (references.length > 16 || byHash.size !== references.length)
@@ -25,7 +25,7 @@ export const createModelTexturePlugin = (
           extensions?: { EXT_texture_webp?: { source: number } };
         }[];
       };
-      const loader = new TextureLoader();
+      const loader = new Loader<Texture>();
       loader.load = (url, onLoad) => {
         const source = ready.get(url);
         if (!source) throw new Error("World texture was not verified");
@@ -52,7 +52,7 @@ export const createModelTexturePlugin = (
           }
           await Promise.all(
             [...needed].map(async ([uri, reference]) => {
-              const lease = acquireModelTexture(reference);
+              const lease = acquireModelTexture(reference, true);
               leases.push(lease);
               ready.set(uri, await lease.resource);
             }),

@@ -33,6 +33,8 @@ import {
 } from "@/libs/sector-map/footing";
 
 const walkSpeed = 3.6;
+// Leave room for a pair of impulses inside the 60 samples per minute budget.
+const shareInterval = 1050;
 // Match the centre-to-centre distance covered by a single routed hex step.
 const sprintSpeed = (Math.sqrt(3) * WORLD_HEX_RADIUS * 1000) / SECTOR_WALK_STEP_MS;
 
@@ -87,11 +89,16 @@ export const createSectorWalker = (
     now: number,
     moving = false,
   ) => {
+    // A sprint's next tile carries its current arc. Reserve standalone packets
+    // for slower movement and stops, with one advance for a double jump.
+    const jumping = leap?.pending();
     if (
-      (leap?.pending() ||
-        (dirtySince !== undefined &&
+      (jumping
+        ? now >= nextShare - shareInterval &&
+          !(keys.has("shift") && (velocity.x || velocity.z))
+        : dirtySince !== undefined &&
           now >= nextShare &&
-          (!moving || now - dirtySince >= 160))) &&
+          (!moving || now - dirtySince >= 160)) &&
       snapshot.enabled &&
       !snapshot.travelling &&
       !crossing &&
@@ -100,7 +107,7 @@ export const createSectorWalker = (
     ) {
       const jump = leap?.takeSample();
       options.onFooting?.(jump ? { ...current, jump } : current);
-      nextShare = now + 1050;
+      nextShare = Math.max(now, nextShare) + shareInterval;
       dirtySince = undefined;
     }
   };
@@ -123,6 +130,7 @@ export const createSectorWalker = (
       wake();
     },
     point: () => current,
+    isMoving: () => !!(crossing || velocity.x || velocity.z),
     turnTarget: () => turnTarget,
     arrival: (sector: number, col: number, row: number) => {
       if (!crossing || !sameTravelCell(crossing.landing, { sector, col, row })) return;
@@ -443,7 +451,7 @@ export const createChaseCamera = (
     follow: (
       foot: { x: number; y: number; z: number },
       now: number,
-      obstacles: () => Object3D[],
+      obstacles: (target: Vector3, reach: number) => Object3D[],
       reducedMotion = false,
       speed = 0,
       liftAboveGround = 0,
@@ -525,7 +533,7 @@ export const createChaseCamera = (
         const firstView = checked === -Infinity;
         checked = now;
         lastTarget.copy(orbit.target);
-        const meshes = obstacles();
+        const meshes = obstacles(orbit.target, length + 0.5);
         let yaw = orbit.getAzimuthalAngle();
         ray.far = length + 0.2;
         const freeDistance = (angle: number, heading: number) => {

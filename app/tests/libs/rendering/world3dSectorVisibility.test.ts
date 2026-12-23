@@ -15,6 +15,27 @@ import {
   createSectorVisibility,
   placeTravelSector,
 } from "@/libs/rendering/world3d/sectorVisibility";
+import { createWorldShadowBounds } from "@/libs/rendering/world3d/shadowBounds";
+
+it("reuses rigid shadow bounds while a sector moves in and out of view", () => {
+  const scene = new Scene();
+  const sector = new Group();
+  const rock = new Mesh(new BoxGeometry(2, 2, 2));
+  rock.castShadow = true;
+  rock.position.set(1, 2, 3);
+  sector.add(rock);
+  scene.add(sector);
+  const measure = createWorldShadowBounds();
+  const bounds = placeTravelSector(sector, new Vector3(30, 0, -8));
+  const traverse = vi.spyOn(rock, "traverseVisible");
+  expect(measure(scene).min.toArray()).toEqual([30, 1, -6]);
+  placeTravelSector(sector, new Vector3(-10, 0, 4), bounds);
+  expect(measure(scene).max.toArray()).toEqual([-8, 3, 8]);
+  expect(measure(scene, true).isEmpty()).toBeTrue();
+  sector.visible = false;
+  expect(measure(scene).isEmpty()).toBeTrue();
+  expect(traverse).not.toHaveBeenCalled();
+});
 
 it("keeps static transforms across updates, including authored matrices and sector recentering", () => {
   const scene = new Scene(),

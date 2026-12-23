@@ -193,14 +193,24 @@ const trimTerrainDraws = (mesh: Mesh) => {
       : null;
   const stride = (compact ? 16 : 128) * 3;
   const back = compact ? sharedCorners(geometry, stride) : undefined;
-  const blocks: Box3[] = [];
+  // A close camera sees only a slice of a sector. Reject runs of adjacent
+  // blocks with one conservative test, retaining the exact per-block cuts.
+  const blocks: Box3[] = [],
+    runs: Box3[] = [];
+  const run = 16;
+  let bounds = new Box3();
   const point = new Vector3();
   for (let first = 0; first < vertices.count; first += stride) {
     const box = new Box3();
     const end = Math.min(first + stride, vertices.count);
     for (let i = first; i < end; i++)
       box.expandByPoint(point.fromBufferAttribute(vertices, i));
+    if (blocks.length % run === 0) {
+      bounds = new Box3();
+      runs.push(bounds);
+    }
     blocks.push(box.expandByScalar(0.0001));
+    bounds.union(box);
   }
   const view = new Frustum(),
     matrix = new Matrix4();
@@ -215,8 +225,14 @@ const trimTerrainDraws = (mesh: Mesh) => {
     const indexBuffer = geometry.index;
     geometry.setIndex(null);
     try {
-      for (const [index, box] of blocks.entries()) {
-        if (!local.intersectsBox(box)) continue;
+      for (let index = 0; index < blocks.length; index++) {
+        const group = index % run === 0 && runs[index / run];
+        if (group && !local.intersectsBox(group)) {
+          index += run - 1;
+          continue;
+        }
+        const box = blocks[index];
+        if (!box || !local.intersectsBox(box)) continue;
         if (indexBuffer && Number.isFinite(count) && !view.intersectsBox(box)) continue;
         const first = Math.max(indexBuffer ? 0 : start, index * stride);
         const end = Math.min(
@@ -248,6 +264,10 @@ const trimTerrainDraws = (mesh: Mesh) => {
         let count = 0,
           changed = vertices.count;
         for (let i = 0; i < blocks.length; i++) {
+          if (i % run === 0 && !visible(runs[i / run])) {
+            i += run - 1;
+            continue;
+          }
           if (!visible(blocks[i])) continue;
           const source = i * stride;
           const length = Math.min(stride, vertices.count - source);

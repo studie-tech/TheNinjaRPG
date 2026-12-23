@@ -1,4 +1,4 @@
-import { type Texture, TextureLoader } from "three";
+import { Texture, TextureLoader } from "three";
 import { createLeaseCache } from "@/libs/rendering/leaseCache";
 import {
   readModelTexture,
@@ -10,13 +10,33 @@ const sharedSources = new WeakSet<Texture["source"]>();
 const images = createLeaseCache({
   load: (key: string) =>
     withAbortTimeout(async (signal) => {
-      const reference = JSON.parse(key) as ModelTextureReference;
+      const reference = JSON.parse(key) as ModelTextureReference & {
+        unflipped: boolean;
+      };
       const { bytes, type } = await readModelTexture(reference, signal);
-      const url = URL.createObjectURL(new Blob([bytes], { type }));
-      let texture: Texture<HTMLImageElement> | undefined;
+      const blob = new Blob([bytes], { type });
+      // WebGL ignores flipY on bitmaps. Only opt in for samplers that read the
+      // published orientation, preserving straight alpha and packed channel data.
+      const bitmap =
+        reference.unflipped && typeof createImageBitmap === "function"
+          ? await createImageBitmap(blob, {
+              premultiplyAlpha: "none",
+              colorSpaceConversion: "none",
+            }).catch(() => undefined)
+          : undefined;
+      let url: string | undefined;
+      let texture: Texture<HTMLImageElement | ImageBitmap> | undefined;
       try {
-        // HTML image decoding also supports browsers where ImageBitmap cannot decode glTF textures.
-        texture = await new TextureLoader().loadAsync(url);
+        if (bitmap) {
+          texture = new Texture(bitmap);
+          texture.addEventListener("dispose", () => bitmap.close());
+          texture.needsUpdate = true;
+        } else {
+          // Some browsers support a format only through the HTML image decoder.
+          url = URL.createObjectURL(blob);
+          texture = await new TextureLoader().loadAsync(url);
+        }
+        texture.flipY = !reference.unflipped;
         signal.throwIfAborted();
         if (
           texture.image.width !== reference.width ||
@@ -29,7 +49,7 @@ const images = createLeaseCache({
         texture?.dispose();
         throw error;
       } finally {
-        URL.revokeObjectURL(url);
+        if (url) URL.revokeObjectURL(url);
       }
     }, 30_000),
   unload: async (_key, texture) => texture.dispose(),
@@ -41,7 +61,10 @@ const images = createLeaseCache({
 });
 
 /** Share one decoded image/source across fitted variants; each model owns its texture/sampler clones. */
-export const acquireModelTexture = (reference: ModelTextureReference) => {
+export const acquireModelTexture = (
+  reference: ModelTextureReference,
+  unflipped = false,
+) => {
   if (
     !Number.isSafeInteger(reference.width) ||
     !Number.isSafeInteger(reference.height) ||
@@ -53,6 +76,7 @@ export const acquireModelTexture = (reference: ModelTextureReference) => {
     throw new Error("Invalid world texture dimensions");
   return images.acquire(
     JSON.stringify({
+      unflipped,
       url: reference.url,
       sha256: reference.sha256,
       bytes: reference.bytes,

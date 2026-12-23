@@ -1,4 +1,5 @@
 import { Box3, type Camera, Frustum, type Group, Matrix4, type Vector3 } from "three";
+import { retainSectorShadowBounds } from "@/libs/rendering/world3d/shadowBounds";
 
 /** Sector meshes are rigid. Wind and ice move in shaders and visibility changes only draw buffers. */
 export const placeTravelSector = (root: Group, position: Vector3, bounds?: Box3) => {
@@ -10,6 +11,7 @@ export const placeTravelSector = (root: Group, position: Vector3, bounds?: Box3)
     });
     // Include all instance cells before any frustum compaction, with room for wind.
     root.updateMatrixWorld(true);
+    retainSectorShadowBounds(root);
     bounds = new Box3().setFromObject(root).expandByScalar(1);
     // Only recentering or a forced ancestor update can move a frozen sector.
     const update = root.updateMatrixWorld;

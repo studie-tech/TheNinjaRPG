@@ -11,6 +11,7 @@ import {
 } from "three";
 import { characterContactGeometry } from "@/libs/rendering/world3d/characterSilhouette";
 
+const rigidSectors = new WeakMap<Object3D, Box3>();
 const retainedBounds = new WeakMap<SkinnedMesh, ReturnType<typeof skinBounds>>();
 
 /**
@@ -46,7 +47,7 @@ export const createWorldShadowBounds = (includeNonShadowing = false) => {
   const flames = new WeakMap<BufferGeometry, ReturnType<typeof flameBounds>>();
   return (root: Object3D, skinsOnly = false) => {
     bounds.makeEmpty();
-    root.traverseVisible((object) => {
+    const visit = (object: Object3D) => {
       if (
         !(object instanceof Mesh) ||
         (skinsOnly
@@ -145,9 +146,27 @@ export const createWorldShadowBounds = (includeNonShadowing = false) => {
       }
       if (!part.isEmpty())
         bounds.union(affineBounds(part, object.matrixWorld, transformed));
-    });
+    };
+    if (root.visible) {
+      visit(root);
+      for (const child of root.children) {
+        if (!child.visible) continue;
+        const sector = !includeNonShadowing && rigidSectors.get(child);
+        if (!sector) child.traverseVisible(visit);
+        else if (!skinsOnly)
+          bounds.union(affineBounds(sector, child.matrixWorld, transformed));
+      }
+    }
     return bounds;
   };
+};
+
+const measureSector = createWorldShadowBounds();
+
+/** Capture the complete rigid sector at the origin, before per-view instance
+ * compaction. Only its root moves when travel recentres the sector window. */
+export const retainSectorShadowBounds = (sector: Object3D) => {
+  rigidSectors.set(sector, measureSector(sector).clone());
 };
 
 /** Evaluate affine box extrema directly instead of transforming all eight corners per part or bone. */
