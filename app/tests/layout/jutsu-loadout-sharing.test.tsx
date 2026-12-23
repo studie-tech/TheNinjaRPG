@@ -396,6 +396,9 @@ describe("copying another loadout", () => {
     expect(listed("Before")).toEqual(["RemovedOld reskin", "Steady palm"]);
     expect(listed("After")).toEqual(["AddedSwift strike", "Steady palm"]);
     expect(listed("Left out")).toEqual(["Sealed art: Not owned"]);
+    expect(view.getByRole("status", { name: "Preview" }).textContent).toBe(
+      "1 added, 1 removed. 1 left out.",
+    );
     const [removed] = within(view.getByRole("region", { name: "Before" }))
       .getAllByRole("listitem")
       .map((item) => item.querySelector("img")?.getAttribute("src"));
@@ -418,7 +421,9 @@ describe("copying another loadout", () => {
     await waitFor(() => expect(copyButton().disabled).toBe(false));
     fireEvent.click(copyButton());
     await waitFor(() =>
-      expect(view.getByRole("alert").textContent).toBe("Loadout changed."),
+      expect(view.getByRole("alert").textContent).toBe(
+        "Loadout changed.Choose the loadout again.",
+      ),
     );
     expect(copyButton().disabled).toBe(true);
     expect(props.onImported).not.toHaveBeenCalled();
@@ -456,6 +461,24 @@ describe("copying another loadout", () => {
     expect(view.queryByText("Unavailable jutsu")).toBeNull();
   });
 
+  it("replaces nothing when the active loadout is outside the allowance", async () => {
+    const { view, props } = openCopy({ activeId: "lapsed" });
+    expect(view.getByRole("alert").textContent).toContain("no longer available");
+    const source = view.getByRole("combobox", { name: "Copy from" });
+    expect((source as HTMLButtonElement).disabled).toBe(true);
+    expect(view.getByRole("dialog").textContent).not.toContain("jutsu in PVP");
+    expect(props.onPreview).not.toHaveBeenCalled();
+  });
+
+  it("copies into the first loadout before one has been selected", async () => {
+    const { props, choose, copyButton } = openCopy({ activeId: null });
+    await choose();
+    await waitFor(() => expect(copyButton().disabled).toBe(false));
+    expect(props.onPreview).toHaveBeenCalledWith(
+      expect.objectContaining({ loadoutId: "one" }),
+    );
+  });
+
   it("opens with focus on the loadout to copy from", async () => {
     const { view } = openCopy();
     await act(async () => flushRadixFocus());
@@ -489,7 +512,7 @@ describe("copying another loadout", () => {
     const { view, choose, copyButton } = openCopy({ onPreview });
     await choose();
     await waitFor(() =>
-      expect(view.getByRole("alert").textContent).toBe("Connection lost"),
+      expect(view.getByRole("alert").textContent).toContain("Connection lost"),
     );
     expect(copyButton().disabled).toBe(true);
     await choose();
