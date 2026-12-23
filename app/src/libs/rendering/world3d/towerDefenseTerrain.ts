@@ -71,6 +71,7 @@ export const prepareWorldTowerDefenseTerrain = (seed: string) => {
   };
 };
 
+/** Load the seeded defense field under the active run's cancellation signal. */
 export const createWorldTowerDefenseTerrain = (seed: string, signal: AbortSignal) =>
   createWorldArenaTerrain(
     () => prepareWorldTowerDefenseTerrain(seed),

@@ -3,12 +3,14 @@ import type { MeshStandardMaterial, Object3D } from "three";
 // The face atlas shares the same eye coordinates at every detail level.
 const eyelids = new WeakMap<Object3D, { value: number }>();
 
+/** Share one blink uniform across the eye materials belonging to an actor. */
 export const registerCharacterEyes = (root: Object3D) => {
   const amount = { value: 0 };
   eyelids.set(root, amount);
   return amount;
 };
 
+/** Skip expression sampling on characters without a blink uniform. */
 export const hasCharacterEyes = (root: Object3D) => eyelids.has(root);
 
 /** Sample scene time directly so pausing and replay seeks reproduce the same expression. */
@@ -23,6 +25,7 @@ export const characterBlink = (clip: string, seconds: number) => {
   return progress * progress * (3 - 2 * progress);
 };
 
+/** Update the actor's eyelids at the clip time used for the current pose. */
 export const sampleCharacterEyes = (root: Object3D, clip: string, seconds: number) => {
   const amount = eyelids.get(root);
   if (amount) amount.value = characterBlink(clip, seconds);

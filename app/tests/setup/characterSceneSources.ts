@@ -8,8 +8,9 @@ import {
 } from "@/libs/characterSprites/manifest";
 import { unpackCharacterCatalog } from "@/libs/characterSprites/transport";
 
-/** Decode the public catalog response as a client consuming the published manifests. */
 const scenes = new WeakMap<CharacterSceneSources, Promise<CharacterCatalog>>();
+
+/** Decode the public catalog response as a client consuming the published manifests. */
 export const loadCharacterSceneSources = (
   sources: CharacterSceneSources,
 ): Promise<CharacterCatalog> => {

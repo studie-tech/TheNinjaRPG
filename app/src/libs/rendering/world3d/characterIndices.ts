@@ -207,6 +207,7 @@ const simplifyWithHair = (
   return cut;
 };
 
+/** Compare index inputs by value so identical streams can reuse a reduction. */
 export const equalStream = (a?: ArrayLike<number>, b?: ArrayLike<number>) => {
   if (a === b) return true;
   if (!a || !b || a.length !== b.length) return false;
@@ -269,6 +270,7 @@ const localCut = (optimizer: typeof MeshoptSimplifier, input: SilhouetteInput) =
 // Worker jobs run straight through. Local painting can finish several outfits
 // together, so all local cuts share one time slice between browser tasks.
 let sliceStarted = 0;
+/** Prepare reduced index buffers off the drawing path when mesh simplification is available. */
 export const prepareCharacterIndices = async (
   inputs: SilhouetteInput[],
   local?: AbortSignal,

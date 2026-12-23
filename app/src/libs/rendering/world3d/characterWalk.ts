@@ -43,6 +43,7 @@ export const strideBlendLift = (gait: TravelGait, weight: number) => {
   return lift * 4 * weight * (1 - weight);
 };
 
+/** Convert travel distance to animation cycles using body scale, gait and the available movement time. */
 export const characterWalkCycles = (
   distance: number,
   scale: number,

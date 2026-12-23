@@ -327,6 +327,7 @@ type DrawnWeapon =
   | "ice-katana"
   | "paired-katana";
 
+/** Identify weapon and socket pairs that support the slash animation. */
 export const isFittedSlashWeapon = (
   weapon: FittedAttachment,
 ): weapon is
@@ -358,6 +359,7 @@ const patrolGrips = [
   "scimitar",
 ] as const;
 type PatrolGrip = (typeof patrolGrips)[number];
+/** Identify right-hand weapons a patrol carries without a player slash cue. */
 export const isPatrolGrip = (
   item: FittedAttachment,
 ): item is StowedWeapon & { profile: PatrolGrip } =>
@@ -489,6 +491,7 @@ const faceShells = {
   "linen-visage": ["cloth", "trim", "brown"],
   "crystal-visage": ["gem", "secondary", "silver"],
 } as const;
+/** Check that the selected face has an authored shell before indexing the mesh table. */
 export const isFittedVisage = (key: string): key is keyof typeof faceShells =>
   Object.hasOwn(faceShells, key);
 
@@ -850,6 +853,7 @@ export const wornFittedAttachments = (
   return [...chosen.values()];
 };
 
+/** Acquire the shared attachment resource for this body, mount and detail level. */
 export const acquireFittedAttachment = (
   choice: FittedAttachment,
   body: CharacterBody,
@@ -1067,6 +1071,7 @@ const attachmentPose = (
   return pose;
 };
 
+/** Build an actor's mounted mesh from the shared attachment source and pose options. */
 export const fittedAttachmentMesh = (
   source: unknown,
   body: CharacterBody,

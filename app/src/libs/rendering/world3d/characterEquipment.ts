@@ -28,12 +28,14 @@ import { applyCharacterBoneTransform } from "@/libs/rendering/world3d/characterS
 const equipment = new WeakMap<Object3D, EquipmentState>();
 const up = new Vector3(0, 1, 0);
 const fittedRightHand = "hand-1";
+/** Map equipment socket names to the corresponding wrists on the fitted skeleton. */
 export const fittedHandBones: ReadonlyMap<string, string> = new Map([
   ["hand_r", fittedRightHand],
   ["hand_l", "hand1"],
 ]);
 
 const handJoints = new Set([...fittedHandBones.keys(), ...fittedHandBones.values()]);
+/** Recognize either naming convention when binding equipment to a wrist. */
 export const isCharacterHandJoint = (bone: string) => handJoints.has(bone);
 
 /** Locate the throwing wrist on the currently displayed character layout. */

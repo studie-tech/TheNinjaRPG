@@ -22,6 +22,7 @@ const contours = {
 type Contour = readonly [number, number, number, number];
 export type FittedFace = { body: CharacterBody; contour: Contour };
 
+/** Select the head surface and colours for the active body. */
 export const wornFittedFace = ({
   body,
   layers,

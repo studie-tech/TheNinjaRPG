@@ -222,6 +222,7 @@ export const isAloneOnTile = (
       candidate.latitude === target.latitude,
   ).length === 1;
 
+/** Share target eligibility between map interactions and the travel action menu. */
 export const travelActionAvailability = (
   viewer: NonNullable<UserWithRelations>,
   target: SectorUser,

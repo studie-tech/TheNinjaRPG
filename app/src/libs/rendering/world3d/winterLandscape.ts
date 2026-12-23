@@ -18,5 +18,6 @@ export const landscapeClimate = (grid: Iterable<TerrainHex>) => {
   return "temperate";
 };
 
+/** Use the grid's shared climate classification for winter scenery. */
 export const isWinterLandscape = (grid: Iterable<TerrainHex>) =>
   landscapeClimate(grid) === "winter";

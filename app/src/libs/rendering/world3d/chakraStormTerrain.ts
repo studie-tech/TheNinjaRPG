@@ -28,6 +28,7 @@ export const prepareChakraStormTerrain = (seed: string, stage: CsStage) => {
   return plan;
 };
 
+/** Load the stage and release its scenery if the run ends during setup. */
 export const createChakraStormTerrain = (
   seed: string,
   stage: CsStage,

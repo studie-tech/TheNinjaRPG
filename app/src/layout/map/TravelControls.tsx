@@ -3,6 +3,7 @@ import type { PointerEvent } from "react";
 import { Button } from "@/components/ui/button";
 import type { Footing } from "@/libs/sector-map/footing";
 
+/** Restore the follow view without changing the player's position or facing. */
 export const TravelCameraReset = ({ reset }: { reset: () => void }) => (
   <Button
     data-map-hud=""
@@ -18,6 +19,7 @@ export const TravelCameraReset = ({ reset }: { reset: () => void }) => (
   </Button>
 );
 
+/** Capture one pointer for continuous movement and clear steering when the gesture ends. */
 export const TravelStick = ({ steer }: { steer: (input: Footing) => void }) => {
   const update = (event: PointerEvent<HTMLButtonElement>) => {
     const pad = event.currentTarget;

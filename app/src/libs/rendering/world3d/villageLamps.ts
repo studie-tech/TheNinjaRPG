@@ -31,6 +31,7 @@ export const setVillageLampLight = (container: Group, intensity: number) => {
   lighting.get(container)?.(Math.max(0, Math.min(1, intensity)));
 };
 
+/** Collect lamp positions and fixtures under the village scene root. */
 export const createVillageLamps = (container: Group) => {
   const lamps: Vector3[] = [];
   const fittings: NonNullable<ReturnType<typeof paintLampRibs>>[] = [];

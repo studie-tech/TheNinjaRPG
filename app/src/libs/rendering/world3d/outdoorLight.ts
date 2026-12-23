@@ -48,6 +48,7 @@ export const villageLightLevel = (
   return 1 - direction.day * (1 - fill);
 };
 
+/** Apply outdoor lighting using the scene's active quality and effects settings. */
 export const lightOutdoorScene = (
   game: Pick<
     ReturnType<typeof createWorldScene>,

@@ -17,6 +17,7 @@ const sections = {
   116: { first: 60, count: 36, sides: 3, segments: 8 },
 } as const;
 
+/** Prepare the whip mesh for bending relative to its handle. */
 export const bindWhip = (mesh: Mesh, downward = false, lashDip = 0.95) => {
   const { geometry } = mesh;
   const index = geometry.getIndex();

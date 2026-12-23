@@ -300,6 +300,7 @@ const archerMounts = {
   mantle: { offset: [0.009, -0.016, -0.003], turn: [0.143237, 0.109499, -0.255343] },
 } as const;
 
+/** Register the bow or quiver mount used during a fall. */
 export const bindArcherFall = (
   mesh: Mesh,
   profile: "archer-quiver" | "field-archer-bow",
@@ -356,6 +357,7 @@ const slungWeapons = {
   },
 } as const;
 
+/** Register the fall placement for an inner or outer back-mounted weapon. */
 export const bindBackFall = (
   mesh: Mesh,
   profile: keyof typeof slungWeapons,

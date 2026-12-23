@@ -1,6 +1,7 @@
 import type { IUniform, Material } from "three";
 import { ShaderLib } from "three";
 
+/** Run the material hook against fresh standard shader sources and uniforms without a GPU. */
 export const compile = (material: Material) => {
   const shader = {
     vertexShader: ShaderLib.standard.vertexShader,

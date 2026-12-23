@@ -9,6 +9,7 @@ export type TravelCell = { sector: number; col: number; row: number };
 export type SectorFooting = TravelCell & Footing;
 export type FootingEvent = SectorFooting & { userId: string; at: number };
 
+/** Compare persisted positions independently of movement within the hex. */
 export const sameTravelCell = (a: TravelCell, b: TravelCell) =>
   a.sector === b.sector && a.col === b.col && a.row === b.row;
 
@@ -16,8 +17,10 @@ export const sameTravelCell = (a: TravelCell, b: TravelCell) =>
 const extent = ({ x, z }: Footing) =>
   Math.max(Math.abs(z), (Math.abs(x) * Math.sqrt(3)) / 2 + Math.abs(z) / 2);
 
+/** Test a local offset against all six sides of the movement hex. */
 export const insideTravelCell = (point: Footing) => extent(point) <= halfHeight;
 
+/** Keep the heading while pulling boundary points just inside the hex. */
 export const clipFooting = (point: Footing): Footing => {
   const scale = Math.min(1, (halfHeight - 0.001) / extent(point));
   return { x: point.x * scale, z: point.z * scale };

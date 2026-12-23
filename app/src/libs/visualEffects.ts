@@ -127,6 +127,7 @@ const parseDetail = <K extends WorldDetailKey>(key: K, value: string | null) =>
     | WorldDetails[K]
     | undefined;
 
+/** Read explicit per-device overrides so unset options can follow the active preset. */
 export const readWorldDetailChoices = (): WorldDetailChoices => {
   const values: WorldDetailChoices = {};
   for (const key of detailKeys) {
@@ -136,9 +137,11 @@ export const readWorldDetailChoices = (): WorldDetailChoices => {
   return values;
 };
 
+/** Publish a validated detail override or return the option to its preset. */
 export const setWorldDetail = (key: WorldDetailKey, value: string) =>
   publish(detailPrefix + key, parseDetail(key, value) ?? "preset");
 
+/** Observe device preference changes for individual graphics options. */
 export const subscribeWorldDetails = (onChange: (choice: WorldDetailChoices) => void) =>
   subscribeStorage((storageKey, value) => {
     if (storageKey === null) {

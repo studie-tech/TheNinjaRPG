@@ -11,6 +11,7 @@ import type { CharacterBody } from "@/validators/characterSprites";
 
 export const kunaiBalance = { male: 0.022, female: 0.02002 };
 
+/** Locate the carried mesh that gives a thrown weapon its starting point. */
 export const equippedProjectile = (root: Object3D | undefined) => {
   const part =
     root?.getObjectByName("Shuriken") ??

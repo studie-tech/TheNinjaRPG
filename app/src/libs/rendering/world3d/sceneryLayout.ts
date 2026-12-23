@@ -142,6 +142,7 @@ export const worldSceneryLayout = (
   return { groups, missingAssets, cargo };
 };
 
+/** Group tree profiles across the tree and woodland catalogues. */
 export const isWorldTree = (profile: string) =>
   /^(?:tree\.|woodland\.(?:oak|cedar))/.test(profile);
 

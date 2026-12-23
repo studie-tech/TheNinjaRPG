@@ -20,6 +20,7 @@ import {
   withSpriteEquipment,
 } from "@/libs/characterSprites/appearance";
 
+/** Preview and save one cosmetic override without changing the AI's combat equipment or drops. */
 export const AiWardrobe = ({ userId }: { userId: string }) => {
   const [open, setOpen] = useState(false);
   const { wardrobe, save, feedback } = useAiWardrobe(userId, open);

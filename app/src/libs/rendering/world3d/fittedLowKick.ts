@@ -36,6 +36,7 @@ const reaches = {
   female: new Map<string, Steps>(Object.entries(steps.female.steps)),
 };
 
+/** Look up the counter pose for this body and low-kick target. */
 export const kickCounter = (body: CharacterBody, target: KickTarget) =>
   reaches[body].get(target.profile)?.counter;
 
@@ -135,6 +136,7 @@ const fieldLayers = new Map<string, readonly string[]>([
   ]),
 ]);
 
+/** Match the target's outfit to a supported low-kick contact. */
 export const kickTarget = (
   appearance: SpriteAppearance,
   id: string,

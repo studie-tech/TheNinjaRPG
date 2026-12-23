@@ -11,6 +11,7 @@ const retainedHandSockets = new Set([
   "whip",
   "sickle",
 ]);
+/** Choose the hand socket convention for a published equipment profile. */
 export const usesCanonicalHands = (profile: string) => {
   const fit = fitted[profile as keyof typeof fitted];
   return (
