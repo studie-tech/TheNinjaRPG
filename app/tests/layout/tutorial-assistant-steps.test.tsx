@@ -879,7 +879,7 @@ describe("highlight placement", () => {
     const shopStep = TUTORIAL_STEPS.findIndex(
       (step) => step.id === "tools-buy-shuriken",
     );
-    const view = show(
+    show(
       shopStep,
       {},
       "/itemshop",
@@ -893,12 +893,9 @@ describe("highlight placement", () => {
         />
       </>,
     );
-    const highlight = view.getByRole("button", {
-      name: TUTORIAL_STEPS[shopStep]!.action,
-    });
-    expect(highlight.parentElement!.parentElement!.style.transform).toBe(
-      "translate(232px, 392px)",
-    );
+    expect(
+      overlay()?.querySelector<HTMLElement>(".absolute.rounded-lg")?.style.transform,
+    ).toBe("translate(232px, 392px)");
   });
 
   const index = TUTORIAL_STEPS.findIndex((step) => step.id === "academy-building");

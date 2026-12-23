@@ -1,22 +1,25 @@
 "use client";
 
-import { X } from "lucide-react";
-import { useRef, useState } from "react";
+import { ChevronDown, X } from "lucide-react";
+import { type ReactNode, useRef, useState } from "react";
 import type { RouterOutputs } from "@/app/_trpc/client";
 import { api } from "@/app/_trpc/client";
 import { Button } from "@/components/ui/button";
 import { NumberInput } from "@/components/ui/number-input";
+import { EXPRESS_TRIALS_SHURIKEN } from "@/drizzle/constants";
 import type { Item } from "@/drizzle/schema";
 import Confirm from "@/layout/Confirm";
 import ContentImage from "@/layout/ContentImage";
 import ItemWithEffects from "@/layout/ItemWithEffects";
 import { rarityLabel, rarityTextClass } from "@/layout/items/ItemCard";
 import Loader from "@/layout/Loader";
+import { ShopItemPreview } from "@/layout/ShopItemPreview";
 import { ShopPriceTag } from "@/layout/shop/ShopPriceTag";
 import { cn } from "@/libs/shadui";
 import type { ShopCurrency } from "@/libs/shop";
 import {
   getMaxItemShopPurchaseQuantity,
+  getShopStackPrice,
   missingForPrices,
   shopItemPrices,
 } from "@/libs/shop";
@@ -37,12 +40,16 @@ export function ShopInspector({
   ryoFactor,
   discounts,
   silverCopy,
+  silverRoutes,
+  isStarterPurchase,
   onClose,
   onPurchased,
 }: ShopInspectorProps) {
   const { prepareUserUpdate, updateUser } = useUserInfo();
   const utils = api.useUtils();
-  const [requestedQuantity, setQuantity] = useState(1);
+  const [requestedQuantity, setQuantity] = useState(
+    isStarterPurchase && item.canStack ? EXPRESS_TRIALS_SHURIKEN : 1,
+  );
   const [purchaseError, setPurchaseError] = useState<string | null>(null);
   // Set as the purchase is sent, so a second press before the next render cannot buy twice.
   const isPurchaseSent = useRef(false);
@@ -114,6 +121,7 @@ export function ShopInspector({
     silver: userData.seichiSilver,
   };
   const prices = shopItemPrices(item, ryoFactor, quantity);
+  const { ryoCost: unitRyoPrice } = getShopStackPrice(item, 1, ryoFactor);
   const missing = missingForPrices(prices, wallet);
   const currencyName = (currency: ShopCurrency) =>
     currency === "ryo"
@@ -177,10 +185,19 @@ export function ShopInspector({
           <X className="h-5 w-5" />
         </Button>
       </div>
-      {item.description && (
-        <div data-reading-text className="text-muted-foreground text-sm">
-          {parseHtml(item.description)}
+      {isStarterPurchase ? (
+        <div className="text-sm">
+          <p className="font-semibold">{unitRyoPrice.toLocaleString()} ryo each</p>
+          <p>You have {userData.money.toLocaleString()} ryo.</p>
+          <p>Range: {item.range} tiles.</p>
+          {item.destroyOnUse && <p>One is used up each time you throw it.</p>}
         </div>
+      ) : (
+        item.description && (
+          <div data-reading-text className="text-muted-foreground text-sm">
+            {parseHtml(item.description)}
+          </div>
+        )
       )}
       {item.itemType === "FURNITURE" && (
         <p className="text-sm">Furniture is delivered to your home storage.</p>
@@ -247,7 +264,9 @@ export function ShopInspector({
             Bought {allowance.data.purchased} of {allowance.data.limit}{" "}
             {allowance.data.period === "WEEKLY"
               ? "this week · resets Monday (UTC)"
-              : "today (UTC)"}
+              : allowance.data.period === "MONTHLY"
+                ? "this month · resets on the 1st (UTC)"
+                : "today (UTC)"}
           </p>
         )}
         {quantityLimitMessage && (
@@ -255,6 +274,7 @@ export function ShopInspector({
             {quantityLimitMessage}
           </p>
         )}
+        {missing.some(({ currency }) => currency === "silver") && silverRoutes}
         {hasRyoPrice && totalDiscount > 0 && (
           <p className="text-xs text-emerald-700 dark:text-emerald-300">
             Ryo discount −{totalDiscount}% ·{" "}
@@ -320,19 +340,39 @@ export function ShopInspector({
           )}
         </Confirm>
       </div>
-      <section aria-label="Details" className="bg-card rounded-lg border">
-        <h3 className="px-3 pt-2 text-sm font-semibold">Details</h3>
-        <div className="p-2">
-          {/* The header above already shows the description. */}
+      {isStarterPurchase ? (
+        <details className="group bg-muted/40 rounded-md border">
+          <summary className="text-primary flex min-h-[44px] cursor-pointer list-none items-center justify-between gap-2 px-3 font-semibold [&::-webkit-details-marker]:hidden">
+            Advanced item details
+            <ChevronDown
+              className="h-[16px] w-[16px] shrink-0 group-open:rotate-180 motion-safe:transition-transform"
+              aria-hidden
+            />
+          </summary>
           <ItemWithEffects
-            item={{ ...item, description: "" }}
-            key={item.id}
+            item={item}
             hideTitle
             hideImage
-            hideDates
+            shopRyoPrice={unitRyoPrice}
           />
-        </div>
-      </section>
+        </details>
+      ) : (
+        <section aria-label="Details" className="bg-card rounded-lg border">
+          <h3 className="px-3 pt-2 text-sm font-semibold">Details</h3>
+          <div className="p-2">
+            {/* The header above already shows the description. */}
+            <ItemWithEffects
+              item={{ ...item, description: "" }}
+              key={item.id}
+              notice={<ShopItemPreview item={item} />}
+              hideTitle
+              hideImage
+              hideDates
+              shopRyoPrice={unitRyoPrice}
+            />
+          </div>
+        </section>
+      )}
     </section>
   );
 }
@@ -413,6 +453,10 @@ interface ShopInspectorProps {
   ryoFactor: number;
   discounts: { label: string; value: number }[];
   silverCopy: { catalog: string; purchase: string };
+  /** Ways to earn silver, shown while the player is short of it. */
+  silverRoutes?: ReactNode;
+  /** The tutorial's first purchase: a short summary, its quantity set and details folded. */
+  isStarterPurchase?: boolean;
   onClose: () => void;
   onPurchased: (itemId: string) => void;
 }

@@ -1,9 +1,10 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "bun:test";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { act, cleanup, fireEvent, render, within } from "@testing-library/react";
-import { useState } from "react";
+import { type ReactNode, useState } from "react";
 import * as client from "@/app/_trpc/client";
 import * as sheet from "@/components/ui/sheet";
-import { TUTORIAL_ITEM_ID } from "@/drizzle/constants";
+import { EXPRESS_TRIALS_SHURIKEN, TUTORIAL_ITEM_ID } from "@/drizzle/constants";
 import * as tutorial from "@/hooks/tutorial";
 import * as mediaQuery from "@/hooks/useMediaQuery";
 import * as ContentBox from "@/layout/ContentBox";
@@ -73,6 +74,7 @@ let pageItems = catalog;
 let purchaseOptions: PurchaseOptions;
 let purchaseResult: PurchaseResult;
 let remaining: number | null = null;
+let period = "DAILY";
 let hasNextPage = false;
 let isFetchNextPageError = false;
 let tutorialStep: { id: string; page: string } | null = null;
@@ -102,6 +104,15 @@ const user = {
 
 const renderShop = (props: Partial<Parameters<typeof Shop>[0]> = {}) =>
   render(<MobileShop userData={user} defaultType="WEAPON" {...props} />);
+/** The desktop layout's Card Master cache binding needs a query client. */
+const renderResponsiveShop = (props: Partial<Parameters<typeof Shop>[0]> = {}) => {
+  const queryClient = new QueryClient();
+  return render(<Shop userData={user} defaultType="WEAPON" {...props} />, {
+    wrapper: ({ children }: { children: ReactNode }) => (
+      <QueryClientProvider client={queryClient}>{children}</QueryClientProvider>
+    ),
+  });
+};
 const names = (view: ReturnType<typeof render>) =>
   within(view.getByRole("list", { name: "Shop items" }))
     .queryAllByRole("button")
@@ -114,6 +125,7 @@ beforeEach(() => {
   vi.clearAllMocks();
   purchaseResult = { success: true, message: "Purchased" };
   remaining = null;
+  period = "DAILY";
   hasNextPage = false;
   isFetchNextPageError = false;
   tutorialStep = null;
@@ -127,11 +139,25 @@ beforeEach(() => {
       },
       home: { getUserHome: { invalidate: vi.fn() } },
     }),
+    kessen: {
+      getHub: {
+        useQuery: () => ({ data: undefined }),
+        _def: () => ({ path: ["kessen", "getHub"] }),
+      },
+    },
     item: {
       get: {
         useQuery: () => ({
           data: tutorialStep
-            ? item({ id: TUTORIAL_ITEM_ID, name: "Shuriken", cost: 45 })
+            ? item({
+                id: TUTORIAL_ITEM_ID,
+                name: "Shuriken",
+                cost: 45,
+                canStack: true,
+                stackSize: 50,
+                range: 4,
+                destroyOnUse: true,
+              })
             : undefined,
         }),
       },
@@ -139,10 +165,16 @@ beforeEach(() => {
       getBloodlineRollOdds: { useQuery: () => ({}) },
       getPurchaseAllowance: {
         useQuery: () => ({
-          data: { remaining, limit: remaining === null ? null : 1 },
+          data: {
+            remaining,
+            period,
+            purchased: 0,
+            limit: remaining === null ? null : 1,
+          },
           refetch: vi.fn(),
         }),
       },
+      getPurchaseAllowances: { useQuery: () => ({ data: undefined }) },
       buy: {
         useMutation: (options: PurchaseOptions) => {
           purchaseOptions = options;
@@ -558,6 +590,45 @@ describe("shop catalog", () => {
     expect(completeTutorialAction).toHaveBeenCalledWith("buyItem");
   });
 
+  it("leads the starter purchase with its summary and quantity, hosted off its route", async () => {
+    tutorialStep = { id: "tools-buy-shuriken", page: "/itemshop" };
+    vi.spyOn(routing, "usePublicPathname").mockReturnValue("/travel");
+    const onBack = vi.fn();
+    const view = renderShop({ tutorialPage: "/itemshop", onBack });
+    expect(routing.useAwake).toHaveBeenCalledWith(user, { onUnavailable: onBack });
+    expect(
+      (ContentBox.default as unknown as { mock: { calls: [{ onBack?: unknown }][] } })
+        .mock.calls[0]?.[0].onBack,
+    ).toBe(onBack);
+    expect(view.baseElement.querySelector("#tutorial-itemshop")).toBeTruthy();
+    fireEvent.click(view.getByRole("button", { name: /Shuriken/ }));
+    const inspector = view.getByRole("region", { name: "Shuriken" });
+    expect(within(inspector).getByText("45 ryo each")).toBeTruthy();
+    expect(within(inspector).getByText("Range: 4 tiles.")).toBeTruthy();
+    expect(
+      within(inspector).getByText("One is used up each time you throw it."),
+    ).toBeTruthy();
+    expect(
+      within(inspector).getByText("Advanced item details").closest("details")?.open,
+    ).toBe(false);
+    fireEvent.click(
+      view.baseElement.querySelector("#tutorial-itemshop-buy") as HTMLElement,
+    );
+    await act(async () =>
+      fireEvent.click(
+        view.baseElement.querySelector(
+          "#tutorial-itemshop-confirmPurchase-proceed",
+        ) as HTMLElement,
+      ),
+    );
+    expect(purchase).toHaveBeenCalledWith({
+      itemId: TUTORIAL_ITEM_ID,
+      stack: EXPRESS_TRIALS_SHURIKEN,
+      villageId: "village",
+    });
+    expect(completeTutorialAction).toHaveBeenCalledWith("buyItem");
+  });
+
   it("sorts the Black Market by price in the currency it sells for", () => {
     pageItems = [
       item({ id: "a", name: "A", cost: 100, repsCost: 50 }),
@@ -607,13 +678,85 @@ describe("shop catalog", () => {
 
   it("uses the mobile catalog only below the phone breakpoint", () => {
     const isMobile = vi.spyOn(mediaQuery, "useMediaQuery").mockReturnValue(true);
-    const view = render(<Shop userData={user} defaultType="WEAPON" />);
+    const view = renderResponsiveShop();
     expect(isMobile).toHaveBeenCalledWith("(max-width: 599px)");
     expect(view.getByRole("list", { name: "Shop items" })).toBeTruthy();
     vi.spyOn(pagination, "useInfinitePagination").mockImplementation(() => undefined);
     isMobile.mockReturnValue(false);
     view.rerender(<Shop userData={user} defaultType="WEAPON" />);
     expect(view.queryByRole("list", { name: "Shop items" })).toBeNull();
+  });
+
+  it("keeps the Card Master stall in its own layout on phones", () => {
+    vi.spyOn(mediaQuery, "useMediaQuery").mockReturnValue(true);
+    vi.spyOn(pagination, "useInfinitePagination").mockImplementation(() => undefined);
+    const view = renderResponsiveShop({
+      cardStall: true,
+      title: "Card Master",
+      defaultType: "CONSUMABLE",
+      restrictTypes: ["CONSUMABLE", "CARD"],
+    });
+    expect(view.getByRole("region", { name: "Card Master" })).toBeTruthy();
+    expect(view.getByRole("tab", { name: "Packs" })).toBeTruthy();
+    expect(view.queryByRole("list", { name: "Shop items" })).toBeNull();
+    expect(catalogQuery).toHaveBeenLastCalledWith(
+      expect.objectContaining({ kessenGoods: "only" }),
+      expect.anything(),
+    );
+  });
+
+  it("leaves Kessen cards and packs to the Card Master stall", () => {
+    renderShop();
+    expect(catalogQuery).toHaveBeenLastCalledWith(
+      expect.objectContaining({ onlyInShop: true, kessenGoods: "exclude" }),
+      expect.anything(),
+    );
+  });
+
+  it("offers to try on gear from its details", () => {
+    vi.spyOn(ItemWithEffects, "default").mockImplementation(({ notice }) => (
+      <>{notice}</>
+    ));
+    pageItems = [item({ id: "sword", name: "Sword", characterProfile: "katana" })];
+    const view = renderShop();
+    fireEvent.click(view.getByRole("button", { name: /Sword/ }));
+    expect(view.getByRole("button", { name: "Try on Sword" })).toBeTruthy();
+  });
+
+  it("shows how to earn silver in the catalog and with an item the player is short for", () => {
+    pageItems = [
+      item({ id: "cheap", name: "Charm", seichiSilverCost: 5 }),
+      item({ id: "dear", name: "Relic", seichiSilverCost: 50 }),
+    ];
+    const view = renderShop({
+      userData: { ...user, seichiSilver: 10 },
+      minSeichiSilverCost: 1,
+      catalog: { silverLabel: "silver", silverRoutes: <p>How to earn silver</p> },
+    });
+    expect(view.getAllByText("How to earn silver")).toHaveLength(1);
+    fireEvent.click(view.getByRole("button", { name: /Relic/ }));
+    expect(
+      within(view.getByRole("region", { name: "Relic" })).getByText(
+        "How to earn silver",
+      ),
+    ).toBeTruthy();
+    fireEvent.click(view.getByRole("button", { name: "Close item" }));
+    fireEvent.click(view.getByRole("button", { name: /Charm/ }));
+    expect(
+      within(view.getByRole("region", { name: "Charm" })).queryByText(
+        "How to earn silver",
+      ),
+    ).toBeNull();
+  });
+
+  it("names the month for a monthly purchase limit", () => {
+    remaining = 1;
+    period = "MONTHLY";
+    const view = renderShop();
+    fireEvent.click(view.getByRole("button", { name: /Bow/ }));
+    expect(view.getByRole("region", { name: "Bow" }).textContent).toContain(
+      "this month · resets on the 1st (UTC)",
+    );
   });
 
   it("opens the item in a bottom sheet", () => {

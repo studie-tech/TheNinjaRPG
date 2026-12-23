@@ -57,14 +57,14 @@ export const MobileShop: React.FC<ShopProps> = (props) => {
     itemType: _itemType,
     ...queryFilter
   } = getShopFilter(filteringState);
-  const isAwake = useAwake(userData);
+  const isAwake = useAwake(userData, { onUnavailable: props.onBack });
   const pathname = usePublicPathname();
   const { currentStep, completeTutorialAction } = useTutorialStep();
   // Shop also renders the souvenir and black-market catalogs; the tutorial pin
-  // belongs only on the page its step points at.
+  // belongs only on the page its step points at, also when a host shows it elsewhere.
   const isItemBuyStep =
     isTutorialItemBuyStep(currentStep) &&
-    isTutorialPageMatch(currentStep?.page, pathname);
+    isTutorialPageMatch(currentStep?.page, props.tutorialPage ?? pathname);
 
   const { data: tutorialItem } = api.item.get.useQuery(
     { id: TUTORIAL_ITEM_ID },
@@ -86,6 +86,8 @@ export const MobileShop: React.FC<ShopProps> = (props) => {
       eventItems: props.eventItems,
       ...queryFilter,
       onlyInShop: true,
+      // Cards and packs sell only at the Card Master stall.
+      kessenGoods: "exclude",
       excludeExpiredFromStore: true,
       limit: SHOP_CATALOG_PAGE_SIZE,
       hidden: false,
@@ -200,6 +202,8 @@ export const MobileShop: React.FC<ShopProps> = (props) => {
       ryoFactor={shopItemDiscountFactor(discounts)}
       discounts={discounts}
       silverCopy={silverCopy}
+      silverRoutes={catalog?.silverRoutes}
+      isStarterPurchase={isItemBuyStep && selected.id === TUTORIAL_ITEM_ID}
       onClose={() => setSelectedId(undefined)}
       onPurchased={(itemId) => {
         setSelectedId(undefined);
@@ -215,6 +219,7 @@ export const MobileShop: React.FC<ShopProps> = (props) => {
       title={props.title ?? "Item Shop"}
       subtitle={props.subtitle ?? "Gear and supplies"}
       defaultBackHref={props.defaultBackHref}
+      onBack={props.onBack}
       initialBreak={props.initialBreak}
       padding={false}
       topRightContent={
@@ -227,6 +232,7 @@ export const MobileShop: React.FC<ShopProps> = (props) => {
         </div>
       }
     >
+      {catalog?.silverRoutes}
       {props.image && (
         <Image
           alt="page-image"
