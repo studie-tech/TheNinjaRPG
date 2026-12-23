@@ -503,6 +503,38 @@ it("reserves close mouse gestures for looking while retaining touch and zoomed-o
   scene.dispose();
 });
 
+it("keeps walking over a tree after a double jump clears its crown", async () => {
+  const f = stillMap();
+  f.state.thirdPerson = true;
+  f.state.users = [
+    { userId: "self", longitude: 4, latitude: 4, status: "AWAKE" },
+  ] as TravelSnapshot["users"];
+  const scene = await createWorldTravelScene(f.options);
+  const model = scene.sectors.get(724)!.model;
+  const tile = model.grid.getHex({ col: 4, row: 4 })!;
+  const { x, z } = worldGroundPoint(tile, tile.width);
+  model.scenery.trunks.add(
+    [new Matrix4().makeTranslation(x, worldGroundHeight(tile), z - 0.8)],
+    12,
+  );
+  f.advance(1000);
+  scene.walker.key("w");
+  const advance = (start: number, end: number) => {
+    for (let t = start; t <= end; t += 20) f.advance(t);
+  };
+  advance(1020, 1200);
+  const stopped = scene.walker.point()!.z;
+  expect(stopped).toBeGreaterThan(-0.2);
+  scene.jump();
+  advance(1220, 1620);
+  expect(scene.walker.point()!.z).toBeCloseTo(stopped);
+  scene.jump();
+  advance(1640, 2600);
+  expect(f.options.onError).not.toHaveBeenCalled();
+  expect(scene.walker.point()!.z).toBeLessThan(-1.5);
+  scene.dispose();
+});
+
 it("continues held movement on canvas focus and stops when focus leaves the game", async () => {
   const f = stillMap();
   f.state.thirdPerson = true;

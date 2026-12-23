@@ -592,6 +592,21 @@ it("keeps the walker clear of a trunk across sector shifts", () => {
   expect(trees.blocksStep(left, center)).toBeFalse();
 });
 
+it("checks each tree's scaled height in world space for an airborne stride", () => {
+  const sector = new Vector3(10, 2, -12);
+  const trees = createTreeTrunks(sector);
+  trees.add([new Matrix4().makeScale(1, 0.5, 1).setPosition(3, 1, 2)], 8);
+  const from = { x: 12, z: -10 };
+  const to = { x: 16, z: -10 };
+  expect(trees.blocksStep(from, to, 6.99)).toBeTrue();
+  expect(trees.blocksStep(from, to, 7)).toBeFalse();
+  trees.add([new Matrix4().makeTranslation(5, 1, 2)], 8);
+  expect(trees.blocksStep(from, to, 7)).toBeTrue();
+  expect(trees.blocksStep(from, to, 11)).toBeFalse();
+  sector.y += 1;
+  expect(trees.blocksStep(from, to, 11)).toBeTrue();
+});
+
 it("shortens the camera arm for an intervening trunk, leaving the far side and canopy clear", () => {
   const sector = new Vector3(10, 0, -12);
   const trees = createTreeTrunks(sector);
