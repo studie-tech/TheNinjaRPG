@@ -184,7 +184,7 @@ it("composes surface and cloud shaders on the same terrain material", () => {
   expect(r.shader.fragmentShader).toContain("texture2D(worldTerrainSurface");
   expect(r.shader.uniforms.worldCloudMask).toBeDefined();
   expect(r.shader.uniforms.worldTerrainSurface!.value).toBeNull();
-  expect(r.mesh.material.customProgramCacheKey()).toContain("world-terrain-surface-v5");
+  expect(r.mesh.material.customProgramCacheKey()).toContain("world-terrain-surface-v6");
 });
 
 it("keeps daylight tints on detailed grass and sand and preserves the cloud mask", () => {
@@ -201,7 +201,7 @@ it("keeps daylight tints on detailed grass and sand and preserves the cloud mask
   );
 });
 
-it("widens the existing directional shadow filter on distant High ground and paving", () => {
+it("filters nearby ground and paving together and retains the distant High shadow footprint", () => {
   for (const roads of [false, true, "winter"] as const) {
     const { fragmentShader } = receiver(false, { roads }).shader;
     expect(fragmentShader).toContain("if (worldHigh && !isOrthographic)");
@@ -215,7 +215,18 @@ it("widens the existing directional shadow filter on distant High ground and pav
     expect(fragmentShader).toContain(
       "max(directionalLightShadow.shadowRadius, terrainShadowRadius)",
     );
-    expect(fragmentShader.match(/getShadow\( directionalShadowMap/g)).toHaveLength(1);
+    expect(fragmentShader).toContain("!isOrthographic && vTerrainSurface.z > 0.99");
+    expect(fragmentShader).toContain("return getShadow(depthMap,");
+    const fastPath = fragmentShader.indexOf(
+      "if (!worldSurfaceClose || lit == 0.0 || lit == 5.0)",
+    );
+    expect(fastPath).toBeGreaterThan(0);
+    expect(fastPath).toBeLessThan(
+      fragmentShader.indexOf("groundCross(depthMap, probe"),
+    );
+    expect(fragmentShader.match(/groundShadow\( directionalShadowMap/g)).toHaveLength(
+      1,
+    );
   }
 });
 
@@ -247,7 +258,7 @@ it("casts short High contact shadows from the shared field into sunlight alone",
     expect(fragment.match(/textureLod\(foundationShade/g)).toHaveLength(1);
     expect(suns).toBeGreaterThan(lookup);
     expect(dim).toBeGreaterThan(suns);
-    expect(dim).toBeLessThan(fragment.indexOf("getShadow( directionalShadowMap"));
+    expect(dim).toBeLessThan(fragment.indexOf("groundShadow( directionalShadowMap"));
   }
   for (const mesh of [receiver(), receiver(false, { roads: true, shade })]) {
     expect(mesh.shader.fragmentShader).not.toContain("rootShadow");

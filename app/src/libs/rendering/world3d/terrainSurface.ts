@@ -153,6 +153,7 @@ export const configureWorldTerrainSurface = (
       `#include <color_fragment>
        ${roads ? "vec2 pavingSlope = vec2(0.0);" : "vec3 terrainSlope = vec3(0.0); vec2 groundResponse = vec2(0.0); float groundAccent = 0.0;"}
        ${ice ? "if (abs(vIceCell.z) < 0.5) {" : ""}
+       ${roads === true ? "diffuseColor.a *= 1.0 - smoothstep(1.48, 2.0, vPaving);" : ""}
        if (worldTerrainDetail > 0.0 && vTerrainSurface.z > 0.8) {
          float grain = texture2D(worldTerrainSurface, vTerrainSurface.xy / 8.0).r;
          diffuseColor.rgb *= 0.76 + grain * 0.48;
@@ -191,6 +192,10 @@ export const configureWorldTerrainSurface = (
        }`,
     );
     shader.fragmentShader = shader.fragmentShader
+      .replace(
+        "#include <shadowmap_pars_fragment>",
+        `#include <shadowmap_pars_fragment>\n${groundShadow}`,
+      )
       .replace(
         "#include <clipping_planes_fragment>",
         `${terrainShadowFootprint}\n#include <clipping_planes_fragment>`,
@@ -243,7 +248,7 @@ export const configureWorldTerrainSurface = (
     }
   };
   material.customProgramCacheKey = () =>
-    `${key}/world-terrain-surface-v5/${roads}/${!!shade}`;
+    `${key}/world-terrain-surface-v6/${roads}/${!!shade}`;
   if (ice) configureWorldIceMaterial(material, "sheet");
 };
 
@@ -321,10 +326,57 @@ const terrainShadowFootprint = `
     }
   #endif`;
 
-const terrainLighting = ShaderChunk.lights_fragment_begin.replace(
-  "directionalLightShadow.shadowRadius",
-  "max(directionalLightShadow.shadowRadius, terrainShadowRadius)",
-);
+// The outdoor key uses an orthographic depth map. Project offsets along the
+// ground plane, including their depth, so a wider filter cannot shadow itself.
+const groundShadow = `
+  #if defined(USE_SHADOWMAP) && NUM_DIR_LIGHT_SHADOWS > 0 && defined(SHADOWMAP_TYPE_PCF) && !defined(USE_REVERSED_DEPTH_BUFFER)
+    uniform mat4 directionalShadowMatrix[ NUM_DIR_LIGHT_SHADOWS ];
+
+    float groundCross(sampler2DShadow depthMap, vec3 p, vec3 u, vec3 v) {
+      return texture(depthMap, p) + texture(depthMap, p + u) + texture(depthMap, p - u)
+           + texture(depthMap, p + v) + texture(depthMap, p - v);
+    }
+
+    float groundShadow(sampler2DShadow depthMap, vec2 size, float intensity, float bias, float radius, vec4 coord) {
+      if (!isOrthographic && vTerrainSurface.z > 0.99 && vViewPosition.z < 32.0
+          && all(greaterThan(coord.xyz, vec3(0.0))) && all(lessThan(coord.xyz, vec3(coord.w)))) {
+        mat4 light = directionalShadowMatrix[0];
+        vec3 p = coord.xyz / coord.w;
+        p.z += bias;
+        // Keep the disk inside the shadow camera's 25 cm margin.
+        // Simple materials and uniform ground stay at five depth comparisons.
+        float reach = worldSurfaceClose ? mix(0.18, 0.06, smoothstep(13.0, 32.0, vViewPosition.z)) : 0.04;
+        vec3 u = light[0].xyz * reach, v = light[2].xyz * reach;
+        float lit = groundCross(depthMap, p, u, v);
+        if (!worldSurfaceClose || lit == 0.0 || lit == 5.0) return mix(1.0, lit * 0.2, intensity);
+
+        // Probe toward the sun at the same UVs. Roofs and tree crowns still
+        // block the light above head height, while feet and steps stay crisp.
+        vec3 probe = p;
+        probe.z -= 2.65 * length(vec3(light[0].z, light[1].z, light[2].z));
+        float sky = groundCross(depthMap, probe, u, v);
+        // Scale the penumbra by the fraction of blockers above the probe.
+        float spread = mix(0.16, 0.7, (5.0 - sky) / (5.0 - lit));
+        float phi = interleavedGradientNoise(gl_FragCoord.xy) * 0.54;
+        float shade = 0.0;
+        for (int j = 0; j < 12; j++) {
+          vec2 tap = vogelDiskSample(j, 12, phi) * spread;
+          shade += texture(depthMap, p + u * tap.x + v * tap.y);
+        }
+        return mix(1.0, shade / 12.0, intensity);
+      }
+      return getShadow(depthMap, size, intensity, bias, radius, coord);
+    }
+  #else
+    #define groundShadow getShadow
+  #endif`;
+
+const terrainLighting = ShaderChunk.lights_fragment_begin
+  .replace("getShadow( directionalShadowMap", "groundShadow( directionalShadowMap")
+  .replace(
+    "directionalLightShadow.shadowRadius",
+    "max(directionalLightShadow.shadowRadius, terrainShadowRadius)",
+  );
 
 // Shade only the outdoor key, leaving skylight, lamps and already shadowed
 // surfaces alone. The light loop applies the geometric shadow immediately after.
@@ -421,8 +473,9 @@ const pavingDetail = (winter: boolean) => `
    pavingSlope = (sign(centre) * vec2(1.0-axis,axis)) * direction * (grout*lip*closeUp*0.52);
    float mineral = (0.62 + 0.37 * stone + lip * 0.12) * (0.79 + 0.42 * grit);
    vec3 colour = mix(vec3(0.28,0.25,0.21),vec3(mineral),grout);
+   colour = mix(vec3(0.96), colour, closeUp);
    ${winter ? snowyVerge : wornVerge}
-   diffuseColor.rgb *= mix(vec3(0.96), colour, closeUp);
+   diffuseColor.rgb *= colour;
  }`;
 
 // Compacted snow collects in the joints and drifts across the outer stones.
@@ -430,21 +483,23 @@ const pavingDetail = (winter: boolean) => `
 const snowyVerge = `
    float edge = vPaving - 1.0;
    ${snowTint}
-   float deposit = (grain - 0.435) * 1.46 + detail * 1.21 + (stone - 0.5) * 0.25 + (field - .435) * .52;
-   float powder = smoothstep(0.20, 0.75, edge + deposit + (1.0 - grout) * 0.37);
-   powder = max(powder, smoothstep(0.60, 0.96, edge));
+   float deposit = (grain - 0.435) * 1.35 + detail * 1.65 + (field - 0.435) * 0.65;
+   float pocket = (stone - 0.5) * 0.17 + (1.0 - grout) * 0.26 + lip * 0.12;
+   float powder = smoothstep(0.12, 0.86, edge + deposit + pocket * closeUp);
+   powder = mix(powder, 1.0, smoothstep(0.48, 0.98, edge));
    colour = mix(colour, snowTone, powder);
    pavingSlope *= 1.0 - powder;`;
 
 const wornVerge = `
-   // The outer 18 cm carry a continuous weight across paving joints.
-   // Worn edges vary with the actual stone, even through a junction.
-   float wear = vPaving - 1.0 + (grain - 0.5) * 0.97 + (stone - 0.5) * 0.29;
-   float soil = smoothstep(0.25, 0.91, wear);
-   // Reveal the ground in chipped joints, fading before subpixel detail.
-   if ((wear + 0.19 * (1.0 - grout)) * closeUp > 0.92) discard;
-   colour *= mix(vec3(1.0), vec3(0.68,0.57,0.45), soil);
-   colour *= 1.0 - (1.0 - grout) * soil * 0.51;`;
+   // Grass and sand creep into the joints at the verge. Keep the centre
+   // of the lane intact and fade the chips when stones become subpixel.
+   float edge = vPaving - 1.0;
+   float wear = (grain - 0.435) + (grit - 0.435) * 1.3 + (stone - 0.5) * 0.32;
+   float soil = smoothstep(0.10, 0.92, edge + wear * 0.5);
+   float erosion = smoothstep(0.22, 1.0, edge + wear + 0.27 * (1.0 - grout));
+   diffuseColor.a *= 1.0 - erosion * smoothstep(0.0, 0.36, edge) * closeUp;
+   if (diffuseColor.a < 0.01) discard;
+   colour *= mix(vec3(1.0), vec3(0.68,0.61,0.48), soil * closeUp);`;
 
 // Scatter two sizes of faceted pebbles in world space and fade them below pixel size.
 const bankFunctions = `

@@ -351,7 +351,7 @@ export const buildWorldRoadLayout = async (
     const outline = simplifyPaths(paths64(join(paths)), 4);
     const inset = inflatePaths(
       outline,
-      -(winter ? 0.34 : 0.18) * precision,
+      -(winter ? 0.34 : 0.26) * precision,
       JoinType.Miter,
       EndType.Polygon,
     );
@@ -378,7 +378,9 @@ export const buildWorldRoadLayout = async (
     };
     // Inset vertices keep weight one when the outer strip reuses them.
     paint(combinePaths(ClipType.Union, inset, []), 1);
+    const start = indices.length;
     paint(combinePaths(ClipType.Difference, outline, inset), 2);
+    followVerge(indices, start, positions, paving);
   }
   signal?.throwIfAborted();
   return {
@@ -407,6 +409,61 @@ export const buildWorldRoadLayout = async (
         : undefined;
     },
   };
+};
+
+/** At a bend a long diagonal can connect three outer corners and pinch
+ * the gradient to a line. Flip it across the strip inside convex pairs.
+ * Each flip consumes one flat triangle without moving a boundary vertex. */
+const followVerge = (
+  indices: number[],
+  start: number,
+  points: number[],
+  paving: number[],
+) => {
+  const next = (i: number) => (i % 3 === 2 ? i - 2 : i + 1);
+  const flat = new Map<number, number>();
+  const edges: number[] = [];
+  const n = paving.length;
+  for (let i = start; i < indices.length; i++) {
+    const a = indices[i],
+      b = indices[next(i)],
+      c = indices[next(next(i))];
+    if (
+      a === undefined ||
+      b === undefined ||
+      c === undefined ||
+      paving[a] !== paving[b]
+    )
+      continue;
+    if (paving[a] === paving[c]) flat.set(a * n + b, i);
+    else edges.push(i);
+  }
+  const face = new Triangle(),
+    normal = new Vector3();
+  const facesUp = (a: number, b: number, c: number) => {
+    face.a.fromArray(points, a * 3);
+    face.b.fromArray(points, b * 3);
+    face.c.fromArray(points, c * 3);
+    return face.getNormal(normal).y > 0;
+  };
+  // ABC and BAD share a same-colour edge AB. Replace it with CD and
+  // check the two newly exposed edges AD and DB along the bend.
+  for (const i of edges) {
+    const a = indices[i],
+      b = indices[next(i)],
+      c = indices[next(next(i))];
+    if (a === undefined || b === undefined || c === undefined) continue;
+    const j = flat.get(b * n + a);
+    if (j === undefined) continue;
+    const d = indices[next(next(j))];
+    if (d === undefined || !facesUp(a, d, c) || !facesUp(b, c, d)) continue;
+    flat.delete(b * n + a);
+    flat.delete(a * n + d);
+    flat.delete(d * n + b);
+    indices[next(i)] = d;
+    indices[next(j)] = c;
+    edges.push(i, next(next(j)));
+  }
 };
 
 const appendSurface = (

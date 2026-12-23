@@ -5,6 +5,7 @@ import {
   Mesh,
   MeshBasicMaterial,
   Raycaster,
+  Triangle,
   Vector3,
 } from "three";
 import { HEX_ASPECT_RATIO } from "@/drizzle/constants";
@@ -86,6 +87,25 @@ describe("physical village lanes", async () => {
     expect(data.paving).toContain(1);
     expect(data.paving).toContain(2);
     view.dispose();
+  });
+
+  it("carries the verge gradient around bends without cutting across the lane", async () => {
+    const { grid, roads } = fixture();
+    const { positions, indices, paving } = await buildWorldRoadLayout(grid, roads, 724);
+    const triangle = new Triangle(),
+      normal = new Vector3();
+    for (let i = 0; i < indices.length; i += 3) {
+      const [a, b, c] = indices.subarray(i, i + 3);
+      if (a === undefined || b === undefined || c === undefined)
+        throw new Error("Missing road vertex");
+      triangle.a.fromArray(positions, a * 3);
+      triangle.b.fromArray(positions, b * 3);
+      triangle.c.fromArray(positions, c * 3);
+      expect(triangle.getNormal(normal).y).toBePositive();
+      // A tiny cap can lie entirely in the grass, a whole paving stone cannot.
+      if (paving[a] === 2 && paving[b] === 2 && paving[c] === 2)
+        expect(triangle.getArea()).toBeLessThan(0.05);
+    }
   });
 
   it("blends snowy verges into the field without changing the walking deck", async () => {
@@ -258,6 +278,9 @@ describe("physical village lanes", async () => {
       world = await createWorldRoads(grid, roads, 0),
       mesh = world.container.children[0] as Mesh<BufferGeometry, MeshBasicMaterial>;
     expect(world.container.children).toHaveLength(1);
+    expect(mesh.material.transparent).toBeTrue();
+    expect(mesh.material.depthWrite).toBeTrue();
+    expect(mesh.renderOrder).toBeLessThan(0);
     const geometry = vi.spyOn(mesh.geometry, "dispose"),
       material = vi.spyOn(mesh.material, "dispose");
     world.dispose();
