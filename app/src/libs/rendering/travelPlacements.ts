@@ -266,4 +266,5 @@ export type TravelMotionStep = {
   from: { sector: number; x: number; y: number };
   to: { sector: number; x: number; y: number };
   startedAt: number;
+  vault?: { top: number; duration: number; launch?: number };
 };

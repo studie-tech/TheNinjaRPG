@@ -31,6 +31,7 @@ type Handler = (...args: unknown[]) => Promise<void>;
 const setup = () => {
   const requested: Destination = { sector: 1, x: 25, y: 5 };
   const scope = {
+    travel: { scene: { current: null } },
     userData: { userId: "self" },
     userRef: { current: { status: "AWAKE", location: "" } },
     mountedRef: { current: true },

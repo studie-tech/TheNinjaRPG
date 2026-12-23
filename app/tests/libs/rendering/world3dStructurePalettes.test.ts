@@ -486,6 +486,9 @@ it("cuts away a rotated roof and all fitted parts at any zoom, preserving shadow
       if (part instanceof Mesh)
         expect(part.layers.isEnabled(WORLD_MODEL_SHADOW_LAYER)).toBeTrue();
     });
+    expect(result.roofHeight({ x: 13, z: 4 })).toBeGreaterThan(3);
+    expect(result.blocksStep({ x: 11, z: 4 }, { x: 15, z: 4 })).toBeTrue();
+    expect(result.blocksStep({ x: 11, z: 4 }, { x: 15, z: 4 }, 10)).toBeFalse();
     expect(result.blocksStep({ x: 14, z: 4 }, { x: 13.75, z: 4 })).toBeTrue();
   }
   result.updateDetail(() => 100, 0, new Vector3(20, 3, 4), target);

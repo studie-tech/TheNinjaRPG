@@ -16,15 +16,19 @@ export const createTreeTrunks = (offset: Vector3) => {
       }
     },
     blocksStep: (from: Footing, to: Footing) => {
-      const x = to.x - offset.x,
-        z = to.z - offset.z;
+      const dx = to.x - from.x,
+        dz = to.z - from.z;
+      const length = dx * dx + dz * dz;
+      if (!length) return false;
+      const x = from.x - offset.x,
+        z = from.z - offset.z;
       for (const tree of trunks) {
-        const distance = (x - tree.x) ** 2 + (z - tree.z) ** 2;
-        if (
-          distance < (tree.radius + 0.22) ** 2 &&
-          distance <
-            (from.x - offset.x - tree.x) ** 2 + (from.z - offset.z - tree.z) ** 2
-        )
+        const tx = tree.x - x,
+          tz = tree.z - z;
+        const along = tx * dx + tz * dz;
+        if (along <= 0) continue;
+        const t = Math.min(1, along / length);
+        if ((tx - dx * t) ** 2 + (tz - dz * t) ** 2 < (tree.radius + 0.22) ** 2)
           return true;
       }
       return false;

@@ -584,6 +584,7 @@ it("keeps the walker clear of a trunk across sector shifts", () => {
   const center = { x: 13, z: -10 };
   const left = { x: 12.4, z: -10 };
   expect(trees.blocksStep(left, { x: 12.6, z: -10 })).toBeTrue();
+  expect(trees.blocksStep(left, { x: 14, z: -10 })).toBeTrue();
   expect(trees.blocksStep(center, left)).toBeFalse();
   expect(trees.blocksStep(left, { x: 12.52, z: -9 })).toBeFalse();
   expect(trees.standingOffset(center, { x: 0, z: 0 }).x).toBeGreaterThan(0.5);

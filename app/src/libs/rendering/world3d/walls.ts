@@ -9,6 +9,7 @@ import {
 } from "@/libs/rendering/world3d/wallDetail";
 import {
   type WallModelKind,
+  wallObstacles,
   worldWallLayout,
   worldWallMatrix,
 } from "@/libs/rendering/world3d/wallLayout";
@@ -72,6 +73,7 @@ export const createWorldVillageWalls = async (
     );
     return {
       container,
+      obstacle: layout ? wallObstacles(layout) : undefined,
       updateCulling: (camera: Camera, shadow: Camera, casters?: Frustum) => {
         const near = wallDetailRadius(camera, true);
         for (const batch of instances)

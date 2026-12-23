@@ -336,10 +336,15 @@ export class PathCalculator {
    * cache assumes tile blocked/cost state does not change within this
    * calculator's lifetime.
    */
-  getShortestPath = (origin: TerrainHex, target: TerrainHex) => {
+  getShortestPath = (
+    origin: TerrainHex,
+    target: TerrainHex,
+    // Dynamic scenery depends on the loaded scene and the starting offset.
+    canTraverse?: (from: TerrainHex, to: TerrainHex) => boolean,
+  ) => {
     if (origin.blocked || target.blocked) return undefined;
     const key = `${origin.col},${origin.row},${target.col},${target.row}`;
-    if (this.cache.has(key)) {
+    if (!canTraverse && this.cache.has(key)) {
       return this.cache.get(key);
     }
     const shortestPath = findShortestPath({
@@ -357,9 +362,10 @@ export class PathCalculator {
         }
         return tiles;
       },
+      canTraverse,
       stepCost: (from, to) => to.cost + from.cost,
     });
-    this.cache.set(key, shortestPath);
+    if (!canTraverse) this.cache.set(key, shortestPath);
     return shortestPath;
   };
 }
@@ -381,12 +387,14 @@ const findShortestPath = ({
   estimate,
   neighbors,
   stepCost,
+  canTraverse,
 }: {
   start: TerrainHex;
   goal: TerrainHex;
   estimate: (tile: TerrainHex) => number;
   neighbors: (tile: TerrainHex) => TerrainHex[];
   stepCost: (from: TerrainHex, to: TerrainHex) => number;
+  canTraverse?: (from: TerrainHex, to: TerrainHex) => boolean;
 }) => {
   const cheapestTo = new Map<TerrainHex, number>([[start, 0]]);
   const cameFrom = new Map<TerrainHex, TerrainHex>();
@@ -448,6 +456,8 @@ const findShortestPath = ({
     for (const next of neighbors(current)) {
       const candidate = costToCurrent + stepCost(current, next);
       if (candidate < (cheapestTo.get(next) ?? Number.POSITIVE_INFINITY)) {
+        // Scene collision checks are only needed for edges that can improve the route.
+        if (canTraverse && !canTraverse(current, next)) continue;
         cheapestTo.set(next, candidate);
         cameFrom.set(next, current);
         frontier.push({ tile: next, score: candidate + estimate(next) });
