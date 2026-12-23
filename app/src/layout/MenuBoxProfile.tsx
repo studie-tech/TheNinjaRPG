@@ -301,7 +301,7 @@ const ProfileStanding = () => {
   const { data: userData } = useUserDataSelector(selectStanding);
   return (
     <>
-      <p className="mt-2 flex flex-row items-center">
+      <p className="mt-2 flex flex-row flex-wrap items-center">
         <b>Status:</b>
         <span className="ml-1">
           <StatusLink status={userData?.status ?? "UNKNOWN"} />
