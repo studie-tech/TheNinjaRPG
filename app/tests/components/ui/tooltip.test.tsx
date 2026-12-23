@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, expect, it } from "bun:test";
+import { afterEach, beforeEach, expect, it, vi } from "bun:test";
 import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
 import {
   TOOLTIP_DELAY_MS,
@@ -42,13 +42,15 @@ it("stays closed when the pointer only passes over the trigger", async () => {
   expect(screen.queryByRole("tooltip")).toBeNull();
 });
 
-it("opens once the pointer has rested on the trigger for the shared delay", async () => {
+it("opens after the pointer has rested on the trigger for the shared delay", async () => {
   const trigger = renderTooltip();
-  const start = performance.now();
+  const timer = vi.spyOn(window, "setTimeout");
   fireEvent.pointerMove(trigger, { pointerType: "mouse" });
-  const label = await screen.findByRole("tooltip", {}, { timeout: 5000 });
-  // Timers may fire a fraction of a millisecond early.
-  expect(performance.now() - start).toBeGreaterThanOrEqual(TOOLTIP_DELAY_MS - 5);
+  // Reading the requested delay pins it without depending on how busy the machine is.
+  expect(timer.mock.calls.map(([, delay]) => delay)).toContain(TOOLTIP_DELAY_MS);
+  timer.mockRestore();
+  expect(screen.queryByRole("tooltip")).toBeNull();
+  const label = await screen.findByRole("tooltip", {}, { timeout: 3000 });
   expect(label.textContent).toBe("Attack range");
 });
 
