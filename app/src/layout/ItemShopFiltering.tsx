@@ -20,6 +20,8 @@ interface ItemShopFilteringProps {
   state: ItemShopFilteringState;
   /** Popover trigger button id (unique when several shops on one page). */
   filterTriggerId?: string;
+  /** Show the trigger as an icon where its label would crowd a phone toolbar. */
+  iconOnly?: boolean;
 }
 
 const makeItemShopSchema = (types: readonly string[], itemTypeDefault?: ItemType) => {
@@ -97,7 +99,11 @@ const ItemShopFiltering: React.FC<ItemShopFilteringProps> = (props) => {
     <ContentFiltering
       schema={itemShopSchema}
       state={props.state.cf}
-      triggerLabel="Filters"
+      triggerLabel={props.iconOnly ? undefined : "Filters"}
+      buttonSize={props.iconOnly ? "icon" : undefined}
+      triggerClassName={
+        props.iconOnly ? "pointer-coarse:h-[44px] pointer-coarse:w-[44px]" : undefined
+      }
       buttonVariant="outline"
       triggerButtonId={props.filterTriggerId ?? "filter-item"}
     />

@@ -15,9 +15,8 @@ import {
   missingForPrices,
   shopItemDiscountFactor,
   shopItemPrices,
-  shopTypeChips,
-  sortShopItems,
 } from "@/libs/shop";
+import { shopTypeChips, sortShopItems } from "@/libs/shopCatalog";
 
 describe("getMaxItemShopPurchaseQuantity", () => {
   it("uses the item's smaller stack size", () => {

@@ -15,6 +15,7 @@ import * as ItemWithEffects from "@/layout/ItemWithEffects";
 import * as Modal from "@/layout/Modal";
 import Shop from "@/layout/Shop";
 import { MobileShop } from "@/layout/shop/MobileShop";
+import { getSpotlightPanel } from "@/layout/tutorial/Spotlight";
 import * as pagination from "@/libs/pagination";
 import * as shop from "@/libs/shop";
 import * as toast from "@/libs/toast";
@@ -22,6 +23,12 @@ import type { UserWithRelations } from "@/server/api/routers/profile";
 import * as routing from "@/utils/routing";
 import { installBrowserGlobals, restoreBrowserGlobals } from "../setup/browserGlobals";
 import { mockUserContextValue } from "../setup/userContext";
+
+// Kept from before the tests replace them.
+const { ItemShopFiltering: RealShopFiltering, useShopFiltering: useRealShopFiltering } =
+  { ...ItemShopFiltering };
+
+const noOptions = { useQuery: () => ({ data: undefined }) };
 
 type Purchase = { itemId: string; stack: number; villageId?: string | null };
 type PurchaseResult = { success: boolean; message: string };
@@ -139,6 +146,11 @@ beforeEach(() => {
       },
       home: { getUserHome: { invalidate: vi.fn() } },
     }),
+    // The filter popover's option lists.
+    bloodline: { getAllNames: noOptions },
+    misc: { getAllGameAssetNames: noOptions },
+    village: { getAllNames: noOptions },
+    data: { getReferralSources: noOptions, getVisitorUtmSources: noOptions },
     kessen: {
       getHub: {
         useQuery: () => ({ data: undefined }),
@@ -271,6 +283,111 @@ describe("shop catalog", () => {
       name: "Limit reached",
     }) as HTMLButtonElement;
     expect(buy.disabled).toBe(true);
+    // The player chose no quantity, so none is reported as wrong.
+    expect(within(view.getByRole("region", { name: "Bow" })).queryByRole("alert")).toBe(
+      null,
+    );
+  });
+
+  it("says why a reviewed purchase stops when the allowance runs out", () => {
+    remaining = 1;
+    const view = renderShop();
+    fireEvent.click(view.getByRole("button", { name: /Bow/ }));
+    fireEvent.click(
+      view.baseElement.querySelector("#tutorial-itemshop-buy") as HTMLElement,
+    );
+    remaining = 0;
+    view.rerender(<MobileShop userData={user} defaultType="WEAPON" />);
+    const dialog = view.getByRole("dialog", { name: "" });
+    expect(within(dialog).getByRole("alert").textContent).toBe(
+      "You have reached the purchase limit.",
+    );
+  });
+
+  it("leaves the header to the shop's own controls and filters from the toolbar", () => {
+    vi.spyOn(ItemShopFiltering, "ItemShopFiltering").mockImplementation(
+      ({ iconOnly, filterTriggerId }) => (
+        <button type="button" id={filterTriggerId} data-icon-only={iconOnly}>
+          Filters
+        </button>
+      ),
+    );
+    vi.spyOn(ContentBox, "default").mockImplementation(
+      ({ children, topRightContent }) => (
+        <div>
+          <header>{topRightContent}</header>
+          {children}
+        </div>
+      ),
+    );
+    const view = renderShop({
+      catalog: { headerExtra: <span>Currency tabs</span>, filterTriggerId: "rep" },
+    });
+    expect(view.baseElement.querySelector("header")?.textContent).toBe("Currency tabs");
+    const filter = view.getByRole("button", { name: "Filters" });
+    expect(filter.id).toBe("rep");
+    expect(filter.getAttribute("data-icon-only")).toBe("true");
+  });
+
+  it("gives touch players full-size controls in the toolbar and the item sheet", () => {
+    vi.spyOn(ItemShopFiltering, "useShopFiltering").mockImplementation(
+      useRealShopFiltering,
+    );
+    vi.spyOn(ItemShopFiltering, "ItemShopFiltering").mockImplementation(
+      RealShopFiltering,
+    );
+    const view = renderShop();
+    const filter = view.getByRole("button", { name: "Filter" });
+    expect(filter.className).toContain("pointer-coarse:h-[44px]");
+    expect(filter.className).toContain("pointer-coarse:w-[44px]");
+    for (const control of [
+      view.getByRole("searchbox").closest("label"),
+      view.getByRole("combobox"),
+      chip(view, /^All 4$/),
+      chip(view, /^Affordable/),
+    ])
+      expect(control?.className).toContain("pointer-coarse:h-[44px]");
+
+    fireEvent.click(chip(view, /^All 4$/));
+    fireEvent.click(view.getByRole("button", { name: /Pill/ }));
+    const inspector = within(view.getByRole("region", { name: "Pill" }));
+    for (const control of [
+      inspector.getByRole("button", { name: "Close item" }),
+      inspector.getByRole("button", { name: "One less" }),
+      inspector.getByRole("spinbutton"),
+      inspector.getByRole("button", { name: "One more" }),
+      inspector.getByRole("button", { name: /^Buy for/ }),
+    ])
+      expect(control.className).toContain("pointer-coarse:h-[44px]");
+  });
+
+  it("says when a limited-time item leaves the shop", () => {
+    pageItems = [
+      item({ id: "fan", name: "Fan", expireFromStoreAt: "2999-12-31" }),
+      item({ id: "bow", name: "Bow" }),
+    ];
+    const view = renderShop();
+    fireEvent.click(view.getByRole("button", { name: /Fan/ }));
+    expect(view.getByRole("region", { name: "Fan" }).textContent).toContain(
+      "Leaves the shop on 2999-12-31 (UTC)",
+    );
+    fireEvent.click(view.getByRole("button", { name: "Close item" }));
+    fireEvent.click(view.getByRole("button", { name: /Bow/ }));
+    expect(view.getByRole("region", { name: "Bow" }).textContent).not.toContain(
+      "Leaves the shop",
+    );
+  });
+
+  it("links an item's details to its statistics and editor", () => {
+    const view = renderShop();
+    fireEvent.click(view.getByRole("button", { name: /Bow/ }));
+    const details = (
+      ItemWithEffects.default as unknown as {
+        mock: { calls: [{ showStatistic?: string; showEdit?: string }][] };
+      }
+    ).mock.calls.at(-1)?.[0];
+    expect(details?.showStatistic).toBe("item");
+    expect(details?.showEdit).toBe("item");
   });
 
   it("counts every item and each type in stock, and opens on the shop's own type", () => {
@@ -351,6 +468,10 @@ describe("shop catalog", () => {
     expect(
       within(view.getByRole("dialog", { name: "" })).getByRole("alert").textContent,
     ).toBe("Inventory is full");
+    // The message stays beside the controls, so no toast repeats it.
+    expect(toast.showMutationToast).toHaveBeenCalledWith(purchaseResult, {
+      hideError: true,
+    });
   });
 
   it("buys several of a stackable item at once", async () => {
@@ -627,6 +748,29 @@ describe("shop catalog", () => {
       villageId: "village",
     });
     expect(completeTutorialAction).toHaveBeenCalledWith("buyItem");
+  });
+
+  it("keeps the price, balance and quantity lit around the tutorial's Buy", () => {
+    tutorialStep = { id: "tools-buy-shuriken", page: "/itemshop" };
+    const view = renderShop();
+    fireEvent.click(view.getByRole("button", { name: /Shuriken/ }));
+    const buy = view.baseElement.querySelector("#tutorial-itemshop-buy") as HTMLElement;
+    const inspector = view.getByRole("region", { name: "Shuriken" });
+    const place = (element: Element, height: number) => {
+      element.getBoundingClientRect = () =>
+        new DOMRect(16, 100, window.innerWidth - 32, height);
+    };
+    const purchaseArea = buy.closest("[data-spotlight-panel]") as HTMLElement;
+    expect(within(purchaseArea).getByText("45 ryo each")).toBeTruthy();
+    expect(within(purchaseArea).getByText(/^You have .* ryo\.$/)).toBeTruthy();
+    expect(within(purchaseArea).getByLabelText("How many to buy")).toBeTruthy();
+    place(purchaseArea, window.innerHeight * 0.4);
+    // The whole item is lit while it leaves enough of the screen dimmed.
+    place(inspector, window.innerHeight * 0.5);
+    expect(getSpotlightPanel(buy)?.height).toBe(window.innerHeight * 0.5 + 12);
+    // On a small phone, or with the details unfolded, what the purchase needs stays lit.
+    place(inspector, window.innerHeight * 1.5);
+    expect(getSpotlightPanel(buy)?.height).toBe(window.innerHeight * 0.4 + 12);
   });
 
   it("sorts the Black Market by price in the currency it sells for", () => {
