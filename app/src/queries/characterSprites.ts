@@ -90,6 +90,23 @@ export const spriteUserRelations = {
   },
 } as const;
 
+/** Shared NPC portraits also require the distinguishing garment's item ID. */
+export const npcEquipmentRelations = {
+  cosmeticSlots: {
+    ...spriteUserRelations.cosmeticSlots,
+    with: {
+      ...spriteUserRelations.cosmeticSlots.with,
+      item: {
+        columns: {
+          ...spriteUserRelations.cosmeticSlots.with.item.columns,
+          id: true,
+        },
+      },
+    },
+  },
+  items: spriteUserRelations.items,
+} as const;
+
 /** Guard a whole wardrobe snapshot so concurrent devices cannot overwrite another section's dyes or accessories. */
 export const updateSpriteWardrobe = (
   client: DrizzleClient,

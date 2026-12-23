@@ -67,6 +67,7 @@ export const storyActorKey = (id: string) => `npc:${storyPlacementId(id)}:0:0`;
 /** The artwork of an AI a figure wears on the map. */
 export type StoryActorArt = {
   avatar: string | null;
+  spriteAppearance?: SpriteAppearance;
 };
 
 const STORY_PREFIX = "story-";

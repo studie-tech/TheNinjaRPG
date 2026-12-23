@@ -30,7 +30,7 @@ import {
 } from "@/drizzle/schema";
 import { questAvailabilityUserColumns } from "@/libs/quest/availability";
 import { SECTOR_BATTLE_STALE_SECONDS, SECTOR_PRESENCE_STATUSES } from "@/libs/travel";
-import { spriteUserRelations } from "@/queries/characterSprites";
+import { npcEquipmentRelations, spriteUserRelations } from "@/queries/characterSprites";
 import { hasMinigameProtection } from "@/queries/minigame";
 import { structureRevisionRelation } from "@/queries/profile";
 import type { questRevisionRelation } from "@/queries/questRevisions";
@@ -209,14 +209,15 @@ export const insertActionLogForRobPlayer = (
     relatedImage: user.avatarLight,
   });
 
-/** List AI portraits for the Academy Trials' map scenes. */
+/** List AI portraits and outfit inputs for the Academy Trials' map scenes. */
 export const listStoryCast = (
   client: Pick<DrizzleClient, "query">,
   aiIds: readonly string[],
 ) =>
   client.query.userData.findMany({
     where: and(eq(userData.isAi, true), inArray(userData.userId, [...aiIds])),
-    columns: { userId: true, avatar: true },
+    columns: { userId: true, avatar: true, avatarLight: true, spriteWardrobe: true },
+    with: npcEquipmentRelations,
   });
 
 /**

@@ -11,7 +11,7 @@ import {
   userData,
   userQuestAttempt,
 } from "@/drizzle/schema";
-import { spriteUserRelations } from "@/queries/characterSprites";
+import { npcEquipmentRelations } from "@/queries/characterSprites";
 import type { DrizzleClient } from "@/server/db";
 import type { ActionReadinessWrite } from "@/server/utils/actionReadiness";
 
@@ -55,22 +55,7 @@ export const selectActiveSectorPlacements = (client: Pick<DrizzleClient, "query"
           rank: true,
           isAi: true,
         },
-        with: {
-          // Shared portraits also require the distinguishing garment's item ID.
-          cosmeticSlots: {
-            ...spriteUserRelations.cosmeticSlots,
-            with: {
-              ...spriteUserRelations.cosmeticSlots.with,
-              item: {
-                columns: {
-                  ...spriteUserRelations.cosmeticSlots.with.item.columns,
-                  id: true,
-                },
-              },
-            },
-          },
-          items: spriteUserRelations.items,
-        },
+        with: npcEquipmentRelations,
       },
       // Whether the pool is all unpublished decides who sees a quest giver; ids stay server-side.
       questPool: {
