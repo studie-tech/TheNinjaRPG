@@ -6,6 +6,7 @@ import {
   Clock3,
   Ellipsis,
   Gift,
+  MapPin,
   Pause,
   Swords,
   Users,
@@ -27,6 +28,7 @@ import {
 import { useNavigationRouter as useRouter } from "@/hooks/navigation";
 import { useDungeonAvailability } from "@/hooks/useDungeonAvailability";
 import { useMutationFeedback } from "@/hooks/useMutationFeedback";
+import { useRefreshAt } from "@/hooks/useRefreshAt";
 import ContentBox from "@/layout/ContentBox";
 import Countdown from "@/layout/Countdown";
 import { FeedbackAlert } from "@/layout/FeedbackAlert";
@@ -57,6 +59,7 @@ export function DungeonScreen() {
   } = useRequiredUserDataSelector((u) => ({
     userId: u.userId,
     rank: u.rank,
+    level: u.level,
     sector: u.sector,
     petTask: u.petTask,
   }));
@@ -618,12 +621,11 @@ export function DungeonScreen() {
             ) : available.isPending ? (
               <Loader explanation="Loading dungeon entrances" />
             ) : available.data?.length === 0 ? (
-              <p className="text-muted-foreground text-sm">
-                No dungeon entrances are available here.{" "}
-                <Link href="/travel" className="text-primary hover:underline">
-                  Explore another sector.
-                </Link>
-              </p>
+              <DungeonEntrancesElsewhere
+                sector={user.sector}
+                level={user.level}
+                timeDiff={timeDiff ?? 0}
+              />
             ) : (
               available.data?.map((dungeon) => (
                 <div
@@ -857,4 +859,101 @@ const dungeonPollInterval = (
       (run.state.memberIds.includes(userId) || run.state.invitedIds.includes(userId)),
   );
   return isOpen ? 3000 : 30000;
+};
+
+/** Point players at every open entrance across Seichi when none stands in their sector. */
+export const DungeonEntrancesElsewhere = (props: {
+  sector: number;
+  level: number;
+  timeDiff: number;
+}) => {
+  // The manual's public catalogue already hides drafts and expired entrances.
+  const catalogue = api.coop.dungeon.getCatalogue.useQuery(undefined, {
+    staleTime: 60_000,
+  });
+  const [now, setNow] = useState(() => Date.now());
+  useRefreshAt(
+    catalogue.data?.map((entry) => entry.expiresAt) ?? [],
+    () => setNow(Date.now()),
+    props.timeDiff,
+  );
+  const serverNow = now - props.timeDiff;
+  const entries = (catalogue.data ?? [])
+    .filter(
+      (entry) =>
+        entry.sector !== props.sector &&
+        (!entry.expiresAt || new Date(entry.expiresAt).getTime() > serverNow),
+    )
+    .sort((a, b) => a.requiredLevel - b.requiredLevel || a.name.localeCompare(b.name));
+  const manualLink = (
+    <Link href="/manual/dungeon" className="text-primary hover:underline">
+      Game Manual: Dungeons
+    </Link>
+  );
+  if (catalogue.isPending) return <Loader explanation="Finding dungeon entrances" />;
+  if (catalogue.isError || entries.length === 0)
+    return (
+      <p className="text-muted-foreground text-sm">
+        No dungeon entrance stands in sector {props.sector}
+        {catalogue.isError ? "." : ", and no other dungeons are open right now."} See
+        the {manualLink} for every dungeon and its rewards.
+      </p>
+    );
+  return (
+    <div className="@container space-y-3">
+      <p className="text-sm">
+        No dungeon entrance stands in sector {props.sector}. Travel to one of these
+        entrances and enter it from the map. Rewards and details are in the {manualLink}
+        .
+      </p>
+      <ul className="grid gap-2 @5xl:grid-cols-2">
+        {entries.map((entry) => {
+          const tooLow = props.level < entry.requiredLevel;
+          return (
+            <li key={entry.id} className="bg-popover @container rounded-lg border p-3">
+              <div className="flex flex-col gap-2 @md:flex-row @md:items-center @md:justify-between">
+                <div className="min-w-0">
+                  <h3 className="font-semibold break-words">{entry.name}</h3>
+                  <p className="text-muted-foreground text-xs">
+                    <span
+                      className={tooLow ? "text-destructive font-medium" : undefined}
+                    >
+                      {tooLow
+                        ? `Requires level ${entry.requiredLevel}`
+                        : `Level ${entry.requiredLevel}+`}
+                    </span>{" "}
+                    · Up to {entry.maxPlayers} players
+                    {entry.expiresAt && (
+                      <>
+                        {" "}
+                        · Closes in{" "}
+                        <Countdown
+                          targetDate={new Date(entry.expiresAt)}
+                          timeDiff={props.timeDiff}
+                        />
+                      </>
+                    )}
+                  </p>
+                </div>
+                <Button
+                  asChild
+                  variant="secondary"
+                  size="sm"
+                  className="w-full shrink-0 @md:w-auto"
+                >
+                  <Link
+                    href={`/travel?sector=${entry.sector}&longitude=${entry.longitude}&latitude=${entry.latitude}`}
+                    aria-label={`Travel to ${entry.name} in sector ${entry.sector} at ${entry.longitude}, ${entry.latitude}`}
+                  >
+                    <MapPin className="mr-1.5 h-4 w-4" aria-hidden="true" />
+                    Sector {entry.sector} · [{entry.longitude}, {entry.latitude}]
+                  </Link>
+                </Button>
+              </div>
+            </li>
+          );
+        })}
+      </ul>
+    </div>
+  );
 };
