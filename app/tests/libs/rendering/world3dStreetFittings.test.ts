@@ -250,12 +250,17 @@ it("fits stone risers only under the matching first tread at an offset door", ()
   slab.position.y += 0.16;
   slab.updateMatrixWorld();
   expect(readStoneStairs([slab], entry)).toBeUndefined();
+  slab.scale.z = 0.34 / 0.42;
+  slab.position.y = 0.185;
+  slab.updateMatrixWorld();
+  expect(readStoneStairs([slab], entry, "/colosseum")?.z).toBeCloseTo(3.97);
+  expect(readStoneStairs([slab], entry)).toBeUndefined();
   slab.geometry.dispose();
   slab.material.dispose();
 });
 
-it("supports market deliveries at distant zoom and hides the loading bay on cutaway", () => {
-  for (const [route, z, loads] of [
+it("keeps architectural supports at distant zoom and hides them with their rotated building", () => {
+  for (const [route, z, loads, offset = 0] of [
     ["/auctionhouse", 4.18, [[-2.67, 0.64, 3.23]]],
     [
       "/blackmarket",
@@ -266,24 +271,50 @@ it("supports market deliveries at distant zoom and hides the loading bay on cuta
         [3.14, 0.64, -1.55],
       ],
     ],
-    ["/auctionhouse", 5.58, []],
+    [
+      "/historybuilding",
+      4.23,
+      [
+        [3.1, 0.62, 3.53],
+        [3.58, 0.62, 3.3],
+        [4.06, 0.62, 3.07],
+        [-2.7, 0.72, 3.3],
+      ],
+      1.85,
+    ],
+    [
+      "/shrine",
+      4.23,
+      [
+        [-1.7, 0.64, 3.62],
+        [1.7, 0.64, 3.62],
+      ],
+    ],
+    ["/auctionhouse", 4.13, [[2.54, 0.7, 3.48]]],
+    ["/auctionhouse", 5.43, []],
   ] as const) {
     const group = new Group(),
       fittings = createStreetFittings(group, { value: 0 }, false);
     const site = {
-      stairs: { x: 0, y: 0, z, half: 1 },
+      stairs: { x: offset, y: 0, z, half: 1 },
       view: { pixels: 66, cutaway: false, fittings: true },
     };
-    fittings.add(site, route, new Matrix4(), []);
+    const pose = new Matrix4().makeRotationY(Math.PI / 3).setPosition(5, 0, -3);
+    fittings.add(site, route, pose, []);
     fittings.prepare();
     fittings.update();
     for (const [x, y, depth] of loads) {
-      const probe = new Raycaster(new Vector3(x, 2, depth), new Vector3(0, -1, 0));
+      const probe = new Raycaster(
+        new Vector3(x, 2, depth).applyMatrix4(pose),
+        new Vector3(0, -1, 0),
+      );
       expect(probe.intersectObject(group.clone())[0]?.point.y).toBeCloseTo(y);
     }
     const mesh = group.children[0];
     if (!(mesh instanceof Mesh)) throw new Error("Missing fittings");
-    expect(mesh.visible && mesh.geometry.drawRange.count > 0).toBe(loads.length > 0);
+    // Every staircase has three risers. A different kit must not gain the market bays.
+    if (!loads.length) expect(mesh.geometry.index?.count).toBe(54);
+    expect(mesh.visible).toBeTrue();
     site.view.cutaway = true;
     fittings.update();
     expect(mesh.visible && mesh.geometry.drawRange.count > 0).toBeFalse();

@@ -19,31 +19,27 @@ export const createStreetFittings = (
   return {
     ...batch,
     add: (site: Frontage, route: string, transform: Matrix4, panes: WindowLight[]) => {
-      // The trading houses use the same loading bays on both detail levels.
+      // Keep structural masonry with the building even when street decor fades.
       const steps = site.stairs;
-      if (steps && Math.abs(steps.x) < 0.01) {
-        const auction = route === "/auctionhouse" && Math.abs(steps.z - 4.18) < 0.01;
-        const market = route === "/blackmarket" && Math.abs(steps.z - 3.83) < 0.01;
-        if (auction || market)
-          batch.add(
-            transform,
-            () => !site.view.cutaway,
-            (wall) => {
-              const front = wall(0, 1, 0);
-              if (auction) loadingBay(front, -2.67, 2.85, 3.64, 0.53, 0.64);
-              else {
-                loadingBay(front, -2.16, 2.5, 3.23, 0.47, 0.64);
-                loadingBay(front, -2.17, 3.21, 3.9, 0.38, 0.14);
-                loadingBay(wall(1, 0, 0), 1.55, 2.89, 3.28, 0.46, 0.64);
-              }
-            },
-          );
-      }
+      if (steps)
+        batch.add(
+          transform,
+          () => !site.view.cutaway && !site.view.offscreen && site.view.pixels >= 24,
+          (wall) => {
+            const front = wall(0, 1, 0);
+            if (route === "/colosseum") risers(front, steps, 0.14, 0.28, 0.06);
+            else risers(front, steps);
+            footings(front, wall(1, 0, 0), route, steps, site.visibleBounds);
+          },
+        );
       batch.add(
         transform,
         () => {
           const { view } = site;
-          view.fittings = !view.cutaway && view.pixels >= (view.fittings ? 90 : 108);
+          view.fittings =
+            !view.cutaway &&
+            !view.offscreen &&
+            view.pixels >= (view.fittings ? 90 : 108);
           return view.fittings;
         },
         (wall) => {
@@ -62,7 +58,6 @@ export const createStreetFittings = (
           const clinic = route === "/hospital";
           const dye = clinic ? teal : stall ? vermilion : school ? indigo : plum;
           const bounds = site.visibleBounds;
-          if (site.stairs) risers(wall(0, 1, 0), site.stairs);
           if (bounds && route === "/bank") {
             // Both wings have unbroken stone beneath the high clerestory.
             const depth = Math.max(Math.abs(bounds.min.x), bounds.max.x) - 0.13;
@@ -209,18 +204,21 @@ export const createStreetFittings = (
   };
 };
 type Frontage = {
-  view: { pixels: number; cutaway: boolean; fittings: boolean };
+  view: { pixels: number; cutaway: boolean; offscreen?: boolean; fittings: boolean };
   visibleBounds?: Box3;
   stairs?: Stairs;
 };
 type Stairs = { x: number; y: number; z: number; half: number };
 
 /** Find the first stone tread in building space, including off-axis steps.
- * The three kit courses have 16 cm of rise and 34 cm of run. */
+ * The amphitheatre has a lower and shallower set of treads. */
 export const readStoneStairs = (
   surfaces: Mesh[],
   entry: { x: number; y: number; z: number },
+  route?: string,
 ): Stairs | undefined => {
+  const top = route === "/colosseum" ? 0.225 : 0.27;
+  const depth = route === "/colosseum" ? 0.34 : 0.42;
   for (const mesh of surfaces) {
     if (
       Array.isArray(mesh.material) ||
@@ -237,7 +235,7 @@ export const readStoneStairs = (
       back = Infinity;
     for (let i = 0; i < pos.count; i++) {
       const y = pos.getY(i) * m[5] + m[13];
-      if (Math.abs(y - entry.y - 0.27) > 0.003 || normal.getY(i) < 0.99) continue;
+      if (Math.abs(y - entry.y - top) > 0.003 || normal.getY(i) < 0.99) continue;
       const z = pos.getZ(i) * m[10] + m[14];
       if (z < entry.z - 1.6 || z > entry.z + 0.01) continue;
       const x = pos.getX(i) * m[0] + m[12];
@@ -248,7 +246,7 @@ export const readStoneStairs = (
       back = Math.min(back, z);
     }
     if (
-      Math.abs(front - back - 0.42) < 0.01 &&
+      Math.abs(front - back - depth) < 0.01 &&
       Math.abs((left + right) * 0.5 - entry.x) < 0.01 &&
       right - left > 1.8
     )
@@ -256,9 +254,103 @@ export const readStoneStairs = (
   }
 };
 
-/** Extend the stone plinth under the delivery stack. Its back meets the
- * foundation and its underside rests on the street. */
-const loadingBay = (
+/** Local contact planes measured on the shared building kits. The first
+ * tread distinguishes regional layouts that serve the same route. On the
+ * right wall the horizontal coordinate runs from the front towards the rear. */
+const footings = (
+  front: Face,
+  right: Face,
+  route: string,
+  steps: Stairs,
+  bounds?: Box3,
+) => {
+  const at = (z: number, x = 0) =>
+    Math.abs(steps.z - z) < 0.01 && Math.abs(steps.x - x) < 0.01;
+  const pair = (x: number, back: number, z: number, half: number, top: number) => {
+    for (const sign of [-1, 1]) plinth(front, sign * x, back, z, half, top);
+  };
+  switch (route) {
+    case "/historybuilding":
+      if (at(4.23, 1.85)) {
+        // The three memorials step around the corner beside the offset door.
+        plinth(front, 3.61, 2.76, 3.8, 0.83, 0.62);
+        // Dress the coplanar joint of each round cap and shaft with a stone face.
+        for (let i = 0; i < 3; i++) {
+          const x = 3.1 + 0.48 * i,
+            z = 3.71 - 0.23 * i,
+            y = 1.876 + 0.206 * i;
+          front(
+            [47, 49, 48],
+            [x - 0.235, 0.78, z],
+            [x + 0.235, 0.78, z],
+            [x + 0.235, y, z],
+            [x - 0.235, y, z],
+          );
+        }
+        plinth(front, -2.7, 2.9, 3.7, 0.67, 0.72);
+      }
+      break;
+    case "/souvenirs":
+      if (at(4.18)) {
+        pair(2.34, 2.85, 3.7, 0.83, 0.68);
+        plinth(right, -0.4, 3.44, 4.73, 1.75, 0.71);
+      }
+      break;
+    case "/auctionhouse":
+      if (at(4.18)) {
+        plinth(front, -2.67, 2.85, 3.64, 0.53, 0.64);
+        plinth(right, -0.5, 3.55, 5.18, 1.62, 0.71);
+      } else if (at(4.13)) pair(2.54, 2.8, 4.05, 0.98, 0.7);
+      break;
+    case "/blackmarket":
+      if (at(3.83)) {
+        plinth(front, -2.16, 2.5, 3.23, 0.47, 0.64);
+        plinth(front, -2.17, 3.21, 3.9, 0.38, 0.14);
+        plinth(front, 2.17, 2.5, 3.91, 0.91, 0.68);
+        plinth(right, 1.55, 2.89, 3.28, 0.46, 0.64);
+      }
+      break;
+    case "/academy":
+    case "/hospital":
+      if (at(4.08)) pair(2.4, 2.7, 3.36, 0.94, 0.67);
+      break;
+    case "/home":
+      if (at(3.46)) pair(2, 2.15, 3.08, 0.19, 0.57);
+      break;
+    case "/shrine":
+      if (at(4.23)) pair(1.7, 2.9, 3.84, 0.24, 0.64);
+      break;
+    case "/chakraStorm":
+      if (at(3.68)) plinth(front, -2.2, 2.35, 3.2, 0.6, 0.73);
+      break;
+    case "/missionhall":
+      if (at(4.02)) plinth(right, 1.1, 3.45, 4.55, 1.84, 0.14);
+      break;
+    case "/traininggrounds":
+      if (at(3.62)) pair(1.77, 2.3, 2.8, 0.35, 0.57);
+      else if (at(3.83) && bounds && bounds.max.x > 4) {
+        plinth(front, -1.8, 2.5, 3.07, 0.35, 0.57);
+        plinth(right, 0.4, 2.86, 4.29, 1.96, 0.59);
+      } else if (at(3.83)) {
+        // The narrow training yard has two dummies in place of a side wing.
+        plinth(front, -1.15, 2.5, 3.05, 0.32, 0.57);
+        plinth(front, 1.55, 2.5, 3.05, 0.35, 0.57);
+      }
+      break;
+    case "/ramenshop":
+      if (at(3.66)) pair(2.15, 2.35, 3.23, 0.64, 0.06);
+      break;
+    case "/warehouse":
+      if (at(4.63)) {
+        plinth(front, -3.03, 3.3, 3.96, 0.27, 0.63);
+        pair(2.07, 3.3, 4.46, 0.73, 0.06);
+      }
+      break;
+  }
+};
+
+/** Close the rear too, since corner displays can extend past the side wall. */
+const plinth = (
   face: Face,
   x: number,
   back: number,
@@ -266,35 +358,43 @@ const loadingBay = (
   half: number,
   top: number,
 ) => {
+  const rear = back - 0.015;
   const course = (tone: RGB, w: number, z: number, y: number, high: number) => {
     const a = x - w,
       b = x + w;
     face(tone, [a, y, z], [b, y, z], [b, high, z], [a, high, z]);
+    face(tone, [b, y, rear], [a, y, rear], [a, high, rear], [b, high, rear]);
     for (const edge of [a, b])
-      face(tone, [edge, y, back], [edge, y, z], [edge, high, z], [edge, high, back]);
+      face(tone, [edge, y, rear], [edge, y, z], [edge, high, z], [edge, high, rear]);
   };
-  const lip = top - 0.09;
-  course([39, 44, 55], half - 0.04, front - 0.035, -0.01, lip);
-  course([66, 67, 72], half, front, lip, top);
+  const lip = Math.max(-0.02, top - 0.09);
+  if (lip > 0) course([40, 42, 44], half - 0.04, front - 0.035, -0.02, lip);
+  course([62, 61, 59], half, front, lip, top);
   face(
-    [76, 77, 82],
+    [77, 76, 75],
     [x - half, top, front],
     [x + half, top, front],
-    [x + half, top, back],
-    [x - half, top, back],
+    [x + half, top, rear],
+    [x - half, top, rear],
   );
 };
 
-const risers = (face: Face, { x, y, z, half }: Stairs) => {
+const risers = (
+  face: Face,
+  { x, y, z, half }: Stairs,
+  rise = 0.16,
+  run = half > 1.1 ? 0.36 : 0.34,
+  taper = half > 1.1 ? 0.04 : 0.05,
+) => {
   const stone: RGB = [44, 54, 56];
   for (let i = 0; i < 3; i++) {
-    const w = half - 0.06 - i * (half > 1.1 ? 0.04 : 0.05),
+    const w = half - 0.06 - i * taper,
       a = x - w,
       b = x + w;
-    const front = z - 0.04 - i * 0.34,
-      back = z - 1.36;
-    const low = y + (i === 0 ? -0.015 : 0.23 + (i - 1) * 0.16),
-      high = y + 0.23 + i * 0.16;
+    const front = z - 0.04 - i * run,
+      back = z - 4 * run;
+    const low = y + (i === 0 ? -0.015 : 0.06 + i * rise),
+      high = y + 0.06 + (i + 1) * rise;
     face(stone, [a, low, front], [b, low, front], [b, high, front], [a, high, front]);
     for (const edge of [a, b])
       face(

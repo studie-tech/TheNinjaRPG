@@ -114,7 +114,7 @@ export const createWorldStructures = async (
   });
   const lighting: (() => void)[] = [];
   const fittings =
-    grid && sites.length > 1
+    grid && sites.length > 0
       ? createStreetFittings(container, windowLight, winter, pigments.cloth)
       : undefined;
   let disposed = false;
@@ -240,7 +240,7 @@ export const createWorldStructures = async (
             bounds,
             visibleBounds,
             stairs: fittings
-              ? readStoneStairs(surfaces, definition.entrance)
+              ? readStoneStairs(surfaces, definition.entrance, definition.route)
               : undefined,
             direct,
             reflected: structureView(false),
