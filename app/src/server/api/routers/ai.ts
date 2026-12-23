@@ -119,19 +119,18 @@ export const aiRouter = createTRPCRouter({
           listJutsuForUpdateAiProfile(ctx.drizzle, input),
           listItemForUpdateAiProfile(ctx.drizzle, input),
         ]);
-        const effects = [...jutsus, ...items].flatMap((e) => e.effects);
-        const hasMove = effects.some((e) => "type" in e && e.type === "move");
-        const hasSummon = effects.some((e) => "type" in e && e.type === "summon");
-        if (hasMove) {
-          return errorResponse("Items/jutsu with move effects are not allowed");
-        }
-        if (hasSummon) {
-          return errorResponse("Items/jutsu with summon effects are not allowed");
+        const blocked = [...jutsus, ...items].filter((entry) =>
+          entry.effects.some((e) => e.type === "move" || e.type === "summon"),
+        );
+        if (blocked.length > 0) {
+          return errorResponse(
+            `AI rules cannot use jutsu or items that move or summon: ${blocked.map((entry) => entry.name).join(", ")}`,
+          );
         }
       }
       // Update
       await updateAiProfileForUpdateAiProfile(ctx.drizzle, input);
-      return { success: true, message: "AiProfile updated" };
+      return { success: true, message: "AI rules saved" };
     }),
   /**
    * Switch between custom and Default AI rules. A player's rules belong to their active jutsu

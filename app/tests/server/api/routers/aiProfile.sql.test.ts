@@ -1,15 +1,23 @@
 import { beforeEach, expect, it } from "bun:test";
 import { eq } from "drizzle-orm";
 import { AI_PROFILE_MAX_RULES, NPC_AI_PROFILE_MAX_RULES } from "@/drizzle/constants";
-import { aiProfile, jutsuLoadout, userData } from "@/drizzle/schema";
+import { aiProfile, item, jutsu, jutsuLoadout, userData } from "@/drizzle/schema";
 import { aiRouter } from "@/server/api/routers/ai";
 import {
   ActionEndTurn,
+  ActionUseSpecificItem,
+  ActionUseSpecificJutsu,
   AiRule,
   type AiRuleType,
   getBackupRules,
 } from "@/validators/ai";
-import { insertDefaultAiProfile, insertUsers } from "../../../setup/factories";
+import { makeTag } from "../../../setup/combat";
+import {
+  insertDefaultAiProfile,
+  insertItems,
+  insertJutsus,
+  insertUsers,
+} from "../../../setup/factories";
 import {
   callerFor,
   describeWithDatabase,
@@ -52,6 +60,43 @@ describeWithDatabase("AI rules per jutsu loadout", () => {
       { id: "l2", userId: "player", jutsuIds: [] },
       { id: "o1", userId: "other", jutsuIds: [] },
     ]);
+  });
+
+  it("names the jutsu and items a player's rules may not use", async () => {
+    await resetTables(jutsu, item);
+    await insertJutsus([
+      { id: "jump", name: "Flash Step", effects: [makeTag("move")] },
+      { id: "fire", name: "Fireball", effects: [makeTag("damage")] },
+    ]);
+    await insertItems([
+      {
+        id: "scroll",
+        name: "Toad Scroll",
+        effects: [makeTag("summon", { aiId: "bot" })],
+      },
+    ]);
+    const api = await callerFor(aiRouter, "player");
+    await api.toggleAiProfile({ aiId: "player", custom: true });
+    const id = (await player())?.aiProfileId as string;
+    const saveRules = (...actions: AiRuleType["action"][]) =>
+      api.updateAiProfile({
+        id,
+        rules: actions.map((action) => AiRule.parse({ conditions: [], action })),
+        includeDefaultRules: true,
+      });
+    const fire = ActionUseSpecificJutsu.parse({ jutsuId: "fire" });
+    expect(
+      await saveRules(
+        ActionUseSpecificJutsu.parse({ jutsuId: "jump" }),
+        fire,
+        ActionUseSpecificItem.parse({ itemId: "scroll" }),
+      ),
+    ).toEqual({
+      success: false,
+      message:
+        "AI rules cannot use jutsu or items that move or summon: Flash Step, Toad Scroll",
+    });
+    expect(await saveRules(fire)).toEqual({ success: true, message: "AI rules saved" });
   });
 
   it("gives the active jutsu loadout its own rules, and keeps them while it uses Default", async () => {

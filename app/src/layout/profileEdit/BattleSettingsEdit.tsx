@@ -35,7 +35,6 @@ import { useMutationFeedback } from "@/hooks/useMutationFeedback";
 import { useSingleFlight } from "@/hooks/useSingleFlight";
 import { ActionSettings } from "@/layout/ActionSettings";
 import AiProfileEdit from "@/layout/AiProfileEdit";
-import Confirm from "@/layout/Confirm";
 import { ElementalMastery } from "@/layout/ElementalMastery";
 import { FeedbackAlert } from "@/layout/FeedbackAlert";
 import { SettingsToggle } from "@/layout/GameSettings";
@@ -150,7 +149,9 @@ export const BattleSettingsEdit: React.FC<{ userId: string }> = ({ userId }) => 
 
   const { mutate: updateAiProfile, isPending } = api.ai.updateAiProfile.useMutation({
     onSuccess: async (data, input) => {
-      actionFeedback.report(data);
+      actionFeedback.report(
+        data.success ? { ...data, message: "AI rules reset" } : data,
+      );
       if (data.success) {
         await Promise.all([
           utils.ai.getAiProfile.invalidate({ id: input.id }),
@@ -423,113 +424,74 @@ export const BattleSettingsEdit: React.FC<{ userId: string }> = ({ userId }) => 
       </TabsContent>
       <TabsContent value="aiprofile" className="mt-5">
         {profile ? (
-          <>
-            <div className="mb-3 flex flex-col gap-2 px-3">
-              <div className="max-w-xs">
-                <JutsuLoadoutSelector
-                  variant="dropdown"
-                  label="Jutsu loadout"
-                  // A Default or Custom switch applies to the loadout active when it lands.
-                  disabled={hasUnsavedRules || isTogglingRules || isPending}
-                  describedBy={hasUnsavedRules ? unsavedRulesId : undefined}
-                  onSelecting={setIsSwitchingLoadout}
-                  // Equipping changes the jutsu these rules can use.
-                  onSelected={() => utils.profile.getPublicUser.invalidate({ userId })}
-                />
-              </div>
-              {hasUnsavedRules && (
-                <p id={unsavedRulesId} className="text-muted-foreground text-sm">
-                  Save or discard your rule changes to switch loadout.
-                </p>
-              )}
-              <p className="text-muted-foreground text-sm">
-                {userData?.aiProfileId
-                  ? "Rules for your active loadout, using equipped jutsu and items."
-                  : "Default rules are active. Choose Custom to edit this loadout’s rules."}{" "}
-                Kage seats, patrols and auto combat use this loadout. Switching also
-                equips its jutsu.
-              </p>
-            </div>
-            <AiProfileEdit
-              userData={{
-                ...profile,
-                aiProfileId: userData?.aiProfileId ?? null,
-                jutsus: profile.jutsus.filter((entry) => entry.equipped),
-                items: profile.items.filter(
-                  (entry) => entry.equipped !== "NONE" && entry.quantity > 0,
+          <AiProfileEdit
+            userData={{
+              ...profile,
+              aiProfileId: userData?.aiProfileId ?? null,
+              jutsus: profile.jutsus.filter((entry) => entry.equipped),
+              items: profile.items.filter(
+                (entry) => entry.equipped !== "NONE" && entry.quantity > 0,
+              ),
+            }}
+            comboActionNames={Object.fromEntries([
+              // Full ownership supplies display names, while the choices above stay tagged-only.
+              ...profile.jutsus.map((entry) => [entry.jutsuId, entry.jutsu.name]),
+              ...profile.items.map((entry) => [entry.itemId, entry.item.name]),
+            ])}
+            maxCustomRules={AI_PROFILE_MAX_RULES}
+            onDirtyChange={setHasUnsavedRules}
+            onTogglingChange={setIsTogglingRules}
+            locked={isSwitchingLoadout || isPending}
+            toggleCache={{
+              prepare: prepareLoadoutUpdate,
+              update: (toggled, snapshot) =>
+                updateToggledAiLoadout(
+                  toggled,
+                  snapshot as ReturnType<typeof prepareLoadoutUpdate>,
                 ),
-              }}
-              comboActionNames={Object.fromEntries([
-                // Full ownership supplies display names, while the choices above stay tagged-only.
-                ...profile.jutsus.map((entry) => [entry.jutsuId, entry.jutsu.name]),
-                ...profile.items.map((entry) => [entry.itemId, entry.item.name]),
-              ])}
-              maxCustomRules={AI_PROFILE_MAX_RULES}
-              onDirtyChange={setHasUnsavedRules}
-              onTogglingChange={setIsTogglingRules}
-              locked={isSwitchingLoadout || isPending}
-              toggleCache={{
-                prepare: prepareLoadoutUpdate,
-                update: (toggled, snapshot) =>
-                  updateToggledAiLoadout(
-                    toggled,
-                    snapshot as ReturnType<typeof prepareLoadoutUpdate>,
-                  ),
-              }}
-              copySources={(loadouts ?? []).flatMap((loadout, index) =>
-                loadout.customAi &&
-                loadout.aiProfile &&
-                loadout.id !== userData?.jutsuLoadout &&
-                loadout.aiProfile.id !== userData?.aiProfileId
-                  ? [
-                      {
-                        id: loadout.aiProfile.id,
-                        name: loadout.name || `Jutsu loadout ${index + 1}`,
-                      },
-                    ]
-                  : [],
-              )}
-              hideTitle
-            />
-            {userData?.aiProfileId && (
-              <div className="px-3">
-                <Confirm
-                  title="Reset rules"
-                  tone="destructive"
-                  button={
-                    <Button
-                      variant="outline"
-                      size="sm"
-                      disabled={
-                        isPending ||
-                        hasUnsavedRules ||
-                        isSwitchingLoadout ||
-                        isTogglingRules
-                      }
-                    >
-                      {isPending ? <Loader size={5} /> : "Reset rules"}
-                    </Button>
-                  }
-                  onAccept={() => {
-                    if (!userData?.aiProfileId) return;
-                    updateAiProfile({
-                      id: userData.aiProfileId,
-                      rules: [
-                        AiRule.parse({
-                          conditions: [ConditionDistanceHigherThan.parse({ value: 2 })],
-                          action: ActionMoveTowardsOpponent.parse({}),
-                        }),
-                      ],
-                      includeDefaultRules: true,
-                    });
-                  }}
-                >
-                  Reset this loadout to one "move towards opponent" rule and fallback
-                  rules? Other loadouts stay unchanged. This cannot be undone.
-                </Confirm>
-              </div>
+            }}
+            copySources={(loadouts ?? []).flatMap((loadout, index) =>
+              loadout.customAi &&
+              loadout.aiProfile &&
+              loadout.id !== userData?.jutsuLoadout &&
+              loadout.aiProfile.id !== userData?.aiProfileId
+                ? [
+                    {
+                      id: loadout.aiProfile.id,
+                      name: loadout.name || `Jutsu loadout ${index + 1}`,
+                    },
+                  ]
+                : [],
             )}
-          </>
+            hideTitle
+            loadoutSlot={
+              <JutsuLoadoutSelector
+                variant="dropdown"
+                size="large"
+                label="Jutsu loadout"
+                // A Default or Custom switch applies to the loadout active when it lands.
+                disabled={hasUnsavedRules || isTogglingRules || isPending}
+                describedBy={hasUnsavedRules ? unsavedRulesId : undefined}
+                onSelecting={setIsSwitchingLoadout}
+                // Equipping changes the jutsu these rules can use.
+                onSelected={() => utils.profile.getPublicUser.invalidate({ userId })}
+              />
+            }
+            unsavedNoticeId={unsavedRulesId}
+            onReset={() => {
+              if (!userData?.aiProfileId) return;
+              updateAiProfile({
+                id: userData.aiProfileId,
+                rules: [
+                  AiRule.parse({
+                    conditions: [ConditionDistanceHigherThan.parse({ value: 2 })],
+                    action: ActionMoveTowardsOpponent.parse({}),
+                  }),
+                ],
+                includeDefaultRules: true,
+              });
+            }}
+          />
         ) : isPendingProfile ? (
           <Loader explanation="Loading profile" />
         ) : (
