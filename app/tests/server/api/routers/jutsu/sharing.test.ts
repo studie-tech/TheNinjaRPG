@@ -94,7 +94,7 @@ const setup = () => {
   type Result = {
     success: boolean;
     message: string;
-    preview?: { token: string; jutsuIds: string[] };
+    preview?: { token: string; jutsuIds: string[]; before: string[] };
   };
   /** Invoke the actual procedure with this fixture's user and database. */
   const call = (
@@ -130,6 +130,7 @@ describe("ordinary jutsu loadout sharing endpoints", () => {
     const test = setup();
     const result = await test.call("previewJutsuLoadout", test.input);
     expect(result.preview?.jutsuIds).toEqual(["b", "a"]);
+    expect(result.preview?.before).toEqual(["old"]);
     expect(test.execute).not.toHaveBeenCalled();
   });
 

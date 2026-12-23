@@ -619,6 +619,8 @@ export function MyJutsuScreen() {
                       className="w-full justify-start gap-2"
                       onClick={() => {
                         setIsActionsOpen(false);
+                        // Another device may have edited the loadouts offered as sources.
+                        void utils.jutsu.getLoadouts.invalidate();
                         setSharingMode("copy");
                       }}
                     >
