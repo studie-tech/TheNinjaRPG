@@ -158,6 +158,7 @@ const launches = {
   },
 } as const;
 
+/** Switch a supported belt projectile to its throwing socket. */
 export const drawFittedProjectile = (item: FittedAttachment): FittedAttachment =>
   item.socket === "Hips" &&
   (item.profile === "shuriken" || item.profile === "weapon-c8b41947d7")

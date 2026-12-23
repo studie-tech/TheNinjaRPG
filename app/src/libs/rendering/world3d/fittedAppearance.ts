@@ -262,6 +262,7 @@ const fittedLibrary = () => {
   return baseline;
 };
 
+/** Resolve saved layers against the available fitted designs before acquiring a rig. */
 export const readFittedAppearance = async (
   saved: SpriteAppearance,
   signal: AbortSignal,
@@ -294,6 +295,7 @@ export const readFittedAppearance = async (
   return completeFittedAppearance(appearance, library, beltDagger);
 };
 
+/** Standing height in metres used to frame the selected body. */
 export const fittedHeight = (body: CharacterBody) => (body === "male" ? 1.81 : 1.71);
 
 type PortraitMotion =
@@ -753,6 +755,7 @@ export const fittedPortraitClip = (
   return "Unarmed";
 };
 
+/** Assemble the requested preview pose with the same fit and detail rules as the live actor. */
 export const loadFittedPortrait = async (
   appearance: SpriteAppearance,
   animation: PortraitMotion,

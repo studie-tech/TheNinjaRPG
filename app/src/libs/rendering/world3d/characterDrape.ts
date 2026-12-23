@@ -263,6 +263,7 @@ export type CloakDrop =
   | "scarf"
   | "scarfUnderHair";
 
+/** Map hanging hair, garments and accessories to their animated joint chains. */
 export const cloakJoint = (shape: CloakDrop): Drape => {
   if (shape === "foxTail" || shape === "ties" || shape === "ponytail") return shape;
   return shape === "raisedMantle" ||
@@ -285,6 +286,7 @@ export const characterDrapes = (
   return [...active].sort();
 };
 
+/** Identify the hanging section a fitted profile contributes to the moving silhouette. */
 export const fittedCloakDrop = (profile: string): CloakDrop | undefined => {
   switch (profile) {
     case "bandana":

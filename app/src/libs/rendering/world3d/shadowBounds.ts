@@ -11,9 +11,12 @@ import {
 } from "three";
 import { characterContactGeometry } from "@/libs/rendering/world3d/characterSilhouette";
 
-// A masked outfit keeps the full silhouette for stable shadow-camera fitting
-// and crowd culling even after its unused vertices leave the draw buffers.
 const retainedBounds = new WeakMap<SkinnedMesh, ReturnType<typeof skinBounds>>();
+
+/**
+ * A masked outfit keeps the full silhouette for stable shadow-camera fitting and crowd
+ * culling even after its unused vertices leave the draw buffers.
+ */
 export const retainSkinBounds = (mesh: SkinnedMesh) => {
   retainedBounds.set(mesh, skinBounds(mesh));
 };

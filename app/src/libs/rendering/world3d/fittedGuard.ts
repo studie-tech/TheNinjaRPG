@@ -963,6 +963,7 @@ const recoilKits = new Set([
 
 export type FittedWardrobe = Pick<FittedLook, "body" | "parts" | "hair">;
 
+/** Check whether the archer's hair needs gathering to clear the volley pose. */
 export const gatherVolleyHair = (
   body: FittedWardrobe["body"],
   hair: FittedWardrobe["hair"],

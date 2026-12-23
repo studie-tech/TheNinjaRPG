@@ -66,6 +66,7 @@ const encounterWeapons = [
   "caged-crystal-staff",
 ] as const;
 export type EncounterWeapon = (typeof encounterWeapons)[number];
+/** Limit encounter poses to weapons with authored grips. */
 export const isEncounterWeapon = (profile?: string): profile is EncounterWeapon =>
   encounterWeapons.some((p) => p === profile);
 
@@ -73,6 +74,7 @@ export const isEncounterWeapon = (profile?: string): profile is EncounterWeapon 
 // opposing weapon before it can return to guard.
 const outsideSwings = ["club", "saber", "trident", "flail", "hachiwara"] as const;
 export type OutsideSwing = (typeof outsideSwings)[number];
+/** Identify weapons requiring clearance on the outside of a swing. */
 export const isOutsideSwing = (profile?: string): profile is OutsideSwing =>
   outsideSwings.some((p) => p === profile);
 
@@ -86,6 +88,7 @@ export const canBraceJab = (profile?: string) =>
   profile === "patrol-leaf-spear" ||
   profile === "tide-trident";
 
+/** Recognize long shafts requiring separate clearance during a volley. */
 export const isVolleyPole = (profile: string) =>
   profile === "trident" || profile === "weapon-a40f5c2bc7";
 
@@ -135,6 +138,7 @@ export const crossesGuardStraps = (
 const hookAndBow = (main?: string, spare?: string) =>
   main === "hachiwara" && spare === "bow";
 
+/** Select the carry arrangement that clears the archer's head during the volley. */
 export const volleyStraps = (
   items: readonly FittedAttachment[],
   hair?: string,
@@ -507,6 +511,7 @@ const volleySheaths = {
     ["whip", ["bow", "fan", "sword", "trident"]],
   ]),
 };
+/** Check the ordered pair of stowed weapons against the body's clearance table. */
 export const fitsSheathPair = (
   body: SpriteAppearance["body"],
   right: string,
@@ -597,6 +602,7 @@ const battleSpares = {
   ]),
 };
 
+/** Check a drawn weapon and its spare together for the selected outfit and scene. */
 export const fitsBladePair = (
   body: SpriteAppearance["body"],
   primary: string,
@@ -669,14 +675,17 @@ export const fitsBladePair = (
 // These uniforms use fitted boots or sandals specific to their coat.
 // Check the complete assembly after the layers and sockets resolve.
 export const duelistCoats = ["long-sleeved-field-coat", "brawler-wrap-tunic"] as const;
+/** Recognize the complete plate guard set for pose selection. */
 export const isPlateGuard = (parts: readonly string[]) =>
   parts.includes("plate") &&
   parts.includes("ragged-guard-sash") &&
   parts.includes("footarmour");
+/** Identify wrapped tops with a fitted sword grip. */
 export const isSwordWrap = (profile: string) =>
   profile === "single-shoulder-wrap" ||
   profile === "open-travel-kimono" ||
   profile === "sleeved-segmented-cuirass";
+/** Recognize outfits with blade clearance through the combat cycle. */
 export const isBladeUniform = (profile: string) =>
   duelistCoats.some((coat) => coat === profile) ||
   profile === "tunic-aad010a02b" ||
@@ -691,6 +700,7 @@ export const isBladeUniform = (profile: string) =>
   profile === "ragged-wrap-tunic" ||
   profile === "sleeved-segmented-cuirass" ||
   profile === "segmented-field-vest";
+/** Identify coats that share the field guard's clearance rules. */
 export const isFieldGuardCoat = (profile: string) =>
   profile === "lapped-guard-cuirass" ||
   profile === "tidebound-travel-coat" ||
@@ -824,6 +834,7 @@ export const patrolWeapon = (appearance: SpriteAppearance) => {
     return profile;
 };
 
+/** Key a pose by body, slot order, profile and handedness independently of dyes. */
 export const wornUniform = (appearance: SpriteAppearance) =>
   [
     appearance.body,
@@ -844,10 +855,12 @@ const hookCarriers = new Set([
   "male|body:body|shirt:shirt|legs:pants|feet:sandals|head:head-hard|hair:hair-short|tattoo:tattoo|scar:scar|CHEST:necklace|FEET:sandals|HAND_1:sickle|HAND_2:hachiwara*|HEAD:necklace|ITEM_1:shield|ITEM_5:gem",
 ]);
 
+/** Require a matching outfit as well as a hook blade before using the carrier pose. */
 export const isHookCarrier = (appearance: SpriteAppearance) =>
   appearance.layers.some(({ profile }) => profile === "hachiwara") &&
   hookCarriers.has(wornUniform(appearance));
 
+/** Select the leading grip for a supported outfit and scene. */
 export const primaryBlade = (
   appearance: SpriteAppearance,
   scene: BladeScene,
@@ -1197,6 +1210,7 @@ const lowKatanaCut = {
   recoveryPower: 7,
 } as const;
 
+/** Check the paired outfits that let a katana pass beneath the defender's helmet. */
 export const katanaUnderHelmet = (
   attacker: SpriteAppearance | undefined,
   guard: SpriteAppearance,
@@ -1219,6 +1233,7 @@ export const katanaUnderHelmet = (
   !hasExposedBeard(attacker) &&
   !hasExposedBeard(guard);
 
+/** Resolve the attacker's outside swing against this particular guard. */
 export const outsideCut = (
   attacker: SpriteAppearance,
   guard: SpriteAppearance,
@@ -2487,6 +2502,7 @@ const clearsEncounterCarry = (
   });
 };
 
+/** Choose the guard response for the incoming blade and paired outfits. */
 export const bladeGuardMode = (
   guard: SpriteAppearance,
   incoming: BattleBlade,
@@ -2620,6 +2636,7 @@ const clearsDrawnGuard = (
         blocksBlade(guard.body, slot, profile)),
   );
 
+/** Check compatibility from both fighters' perspectives before selecting a blade duel. */
 export const supportsBladeDuel = (
   first: SpriteAppearance,
   second: SpriteAppearance,
@@ -2697,6 +2714,7 @@ const casterKit = {
   hair: "hair-long",
   HAND: "staff",
 };
+/** Choose a supported weapon mesh for the raider's requested action set. */
 export const raiderWeapon = (
   { body, layers }: SpriteAppearance,
   names: ReadonlySet<CharacterAnimationName>,
@@ -2912,6 +2930,7 @@ const clearsBowStrap = (appearance: SpriteAppearance, weapon: string) => {
   return weapon === "whip" && knife && has("hair-short");
 };
 
+/** Require compatible equipment and a fitted base for the bow draw. */
 export const canShootBow = (appearance: SpriteAppearance) => {
   if (!hasCombatBase(appearance)) return false;
   const { body, layers } = appearance;

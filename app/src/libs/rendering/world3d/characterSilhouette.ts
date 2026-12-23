@@ -63,9 +63,12 @@ export const silhouetteLevel = (
   return;
 };
 
-// A fitted skin comes first in its merged geometry. Raised trim, collars and
-// straps follow it and must keep their seams at intermediate distances.
 const garmentStarts = new WeakMap<BufferGeometry, number>();
+
+/**
+ * A fitted skin comes first in its merged geometry. Raised trim, collars and straps
+ * follow it and must keep their seams at intermediate distances.
+ */
 export const registerSilhouetteGarments = (geometry: BufferGeometry, first: number) => {
   garmentStarts.set(geometry, first);
 };
@@ -76,9 +79,12 @@ const layeredPieces = new WeakSet<BufferGeometry>();
 const garmentLevel = (geometry: BufferGeometry, level: Level): Level =>
   level === 0 && layeredPieces.has(geometry) ? 1 : level;
 
-// Capture the fitted seam after skinning and batching. Preserve its curve
-// where the jacket covers the waistband or the cuff enters the boot.
 const garmentSeams = new WeakMap<BufferGeometry, number[]>();
+
+/**
+ * Capture the fitted seam after skinning and batching. Preserve its curve where the
+ * jacket covers the waistband or the cuff enters the boot.
+ */
 export const registerGarmentSeam = (
   root: Object3D,
   seam: { jacket: number } | "boot" | "shin",
@@ -136,9 +142,12 @@ export const cloneSilhouetteGarments = (
   return copy;
 };
 
-// Only permanent faces belong in a cached silhouette. A sheath loses its
-// mounting tabs during a fall, after the simplifier has reordered triangles.
 const permanentIndices = new WeakMap<BufferGeometry, number>();
+
+/**
+ * Only permanent faces belong in a cached silhouette. A sheath loses its mounting tabs
+ * during a fall, after the simplifier has reordered triangles.
+ */
 export const setSilhouetteIndexCount = (
   geometry: BufferGeometry,
   count: number,
@@ -152,18 +161,24 @@ export const setSilhouetteIndexCount = (
   storeView(geometry, 1, variants, cut);
 };
 
-// Keep the template hierarchy for transforms and bounds. Only these meshes
-// stay hidden permanently, and a visible attachment can share their geometry.
 const templates = new WeakSet<Mesh>();
+
+/**
+ * Keep the template hierarchy for transforms and bounds. Only these meshes stay hidden
+ * permanently, and a visible attachment can share their geometry.
+ */
 export const hideTemplateMesh = (mesh: Mesh) => {
   mesh.visible = false;
   templates.add(mesh);
 };
 
-// Separate actors own their vertex streams, skeletons and GPU buffers. A
-// repeated skin can reuse the index order only if every simplifier input
-// still matches after fitting, masking and batching.
 const sources = new WeakMap<BufferGeometry, BufferGeometry>();
+
+/**
+ * Separate actors own their vertex streams, skeletons and GPU buffers. A repeated skin
+ * can reuse the index order only if every simplifier input still matches after fitting,
+ * masking and batching.
+ */
 export const registerSilhouetteCopy = (
   geometry: BufferGeometry,
   source: BufferGeometry,
@@ -415,6 +430,7 @@ const isBeltProjectile = (name: string) =>
   name === "ThrownDagger" ||
   name === "ThrownDaggerStowed";
 
+/** Coordinate detail changes and redraw the actor when a pending reduction becomes available. */
 export const createCharacterSilhouette = (
   invalidate?: () => void,
   fitted = false,
@@ -640,6 +656,7 @@ const crowdParts = new WeakMap<
   "figure" | "socket" | "spare" | "fighter" | "hair" | "gear"
 >();
 
+/** Identify equipment by mesh name when assigning detail budgets to raiders. */
 export const isRaiderGear = (name: string) =>
   name === "Dagger" ||
   name === "FoldedKerchief" ||
@@ -738,6 +755,7 @@ const withCloakPanels = (
   return out;
 };
 
+/** Classify an encounter mesh for reduction using its role in the assembled actor. */
 export const registerRaiderSilhouette = (mesh: Mesh) => {
   if (Array.isArray(mesh.material)) return;
   if (mesh.name === "Body") {
@@ -748,6 +766,7 @@ export const registerRaiderSilhouette = (mesh: Mesh) => {
   else if (isRaiderGear(mesh.name)) crowdParts.set(mesh.geometry, "gear");
 };
 
+/** Classify instanced decoy parts without changing their shared materials. */
 export const registerDecoySilhouette = (mesh: Mesh) => {
   if (!(mesh instanceof InstancedMesh) || Array.isArray(mesh.material)) return;
   const name = mesh.material.name;

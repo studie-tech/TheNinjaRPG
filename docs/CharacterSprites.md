@@ -45,7 +45,9 @@ scene's lease allows the cache to reclaim unused resources while other scenes
 keep their references. The client checks the length and SHA-256 of raw downloads
 and limits decompression before parsing manifests and GLBs. External model images
 use `model-texture:<sha256>` URIs and must appear in the model's declared texture
-list with matching dimensions.
+list with matching dimensions. Use single-frame PNG or static extended WebP
+(`VP8X`) up to 2,048 pixels per side. Each part and attachment must have a unique
+name and belong to the active glTF scene at every level of detail.
 
 Store game media on UploadThing and serve it through the media CDN helpers in
 `app/src/utils/image.ts`. Use raw file-key URLs without resizing or optimization

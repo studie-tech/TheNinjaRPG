@@ -226,6 +226,7 @@ const openWater = `
   }
 `;
 
+/** Generate the surface shader for continuous ice or a mixed shoreline. */
 export const iceSurface = (kind: "sheet" | "mixed" | "frozen") => `
   float iceFrost = 0.0;
   float iceTilt = 0.0;

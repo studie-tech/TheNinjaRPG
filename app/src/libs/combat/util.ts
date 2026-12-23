@@ -641,6 +641,7 @@ export const findUser = (
   );
 };
 
+/** Find the nearest eligible opponent for the fighter's resting direction. */
 export const getFacingOpponent = (
   user: ReturnedUserState,
   users: ReturnedUserState[],

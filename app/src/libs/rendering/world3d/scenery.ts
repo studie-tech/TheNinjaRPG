@@ -33,6 +33,7 @@ import { landscapeClimate } from "@/libs/rendering/world3d/winterLandscape";
 
 import type { WorldDetails } from "@/libs/visualEffects";
 
+/** Set the scenery visibility radius from the selected density. */
 export const sceneryRange = (detail: WorldDetails["scenery"]) =>
   detail === "sparse" ? 20 : detail === "dense" ? 58 : 34;
 

@@ -255,6 +255,7 @@ export type FittedDyes = Partial<
   shadow?: true;
 };
 
+/** Resolve a saved dye key to a palette swatch when available. */
 export const fittedSwatch = (key?: string | null): Swatch | undefined => {
   if (!key) return;
   if (Object.hasOwn(colors, key)) return colors[key];

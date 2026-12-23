@@ -317,6 +317,7 @@ export const fittedSoleHeight = (
   return low;
 };
 
+/** Read sole sample indices used to keep footwear in contact with the floor. */
 export const fittedSoles = (part: SkinnedMesh): number[] => {
   const values: unknown = part.userData.soleSamples ?? [];
   if (
@@ -345,6 +346,7 @@ const paintMask = (mesh: SkinnedMesh) => {
   return mask?.image as HTMLImageElement | ImageBitmap | undefined;
 };
 
+/** Detect a draped back layer among the visible garment slots. */
 export const wearsFittedCloak = (slots: readonly FittedPart[]) =>
   fittedCloaks.some((cloak) => slots.includes(cloak));
 const longPanel = { full: 889, medium: 435, distant: 291 };
@@ -446,9 +448,11 @@ const garmentIndex = (
 const isRobe = (id: string) =>
   id === "robe" || id === "pleiades-robe" || id === "clockwork-robe";
 
+/** Identify garments that supply the outer thigh surface. */
 export const coversThighs = (id: FittedPart) =>
   id === "legarmour" || id === "skirt" || isRobe(id);
 
+/** Identify sleeves and guards that supply the outer forearm surface. */
 export const coversForearms = (id: FittedPart) =>
   id === "armarmour" ||
   id === "glacier-bracers" ||

@@ -25,6 +25,7 @@ import type { WorldDetails } from "@/libs/visualEffects";
 // Lighting is stored in property coordinates. Red is soft contact, green
 // lantern spill, blue the planted border, alpha furniture contact indoors.
 const homeMapSize = 256;
+/** Build the property's surrounding vegetation for the local terrain and home type. */
 export const createHomeGarden = (type: HomeType, terrain: string) => {
   const snow = terrain === "snow",
     sand = terrain === "dessert",

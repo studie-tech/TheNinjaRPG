@@ -24,10 +24,12 @@ import {
 
 export { usesCanonicalHands } from "@/libs/characterSprites/equipment";
 export { foxTailSkirt };
+/** Select a nape height that clears the fitted ear profile. */
 export const foxEarNape = (profile: string) => {
   if (profile === longFoxEars) return "high" as const;
   if (profile === shortFoxEars) return "standard" as const;
 };
+/** Identify tail profiles that use the fitted drape chain. */
 export const isFittedFoxTail = (profile: string) => foxTails.includes(profile);
 
 // Keep the fitted hairline above collars. Complete outfits and replacement
@@ -52,6 +54,7 @@ const hands = ["gloves", "ring"];
 const arms = [...hands, "bracelet", "armarmour"];
 const face = ["mask", "glasses", "piercing", "crown", ...foxEars];
 const headwear = ["hood", "hood-horned", "helmet-horned", "wide-hat"];
+/** Check whether headwear requires a separate fringe fit. */
 export const hasFittedFringe = (profile: string) =>
   headwear.includes(profile) || foxEars.includes(profile);
 const waist = ["sash", "skirt", ...foxTails];
@@ -346,6 +349,7 @@ for (const tail of foxTails) {
 }
 allowThirdLayer("rugged-flak-jacket", "sash", foxTails);
 
+/** Resolve the waist accessory against the layers already covering the belt. */
 export const waistAccessoryFor = (layers: SpriteAppearance["layers"]) => {
   const has = (id: string) => layers.some(({ profile }) => profile === id);
   if (
@@ -362,6 +366,7 @@ export const waistAccessoryFor = (layers: SpriteAppearance["layers"]) => {
 // When two garments require different cuts, the outer silhouette determines
 // the drape. The jacket pockets also need a lower sash under a plate.
 const jewelryCollars = [...collars, "hooded-cloak"];
+/** Identify collars that need clearance around a neck ornament. */
 export const hasJewelryCollar = (profile: string) => jewelryCollars.includes(profile);
 
 // The ends of a chest strand tuck into the collar below moving headwear.
@@ -375,6 +380,7 @@ for (const collar of jewelryCollars) {
 }
 for (const key of beadEnds.keys()) layeredFits.add(key);
 
+/** Determine which bead ends tuck beneath the upper garment. */
 export const coveredBeadEnds = (layers: SpriteAppearance["layers"]) => {
   if (
     layers.some(({ profile }) => profile === "robe") &&
@@ -498,6 +504,7 @@ allowMantle("rugged-flak-jacket", [
   "scarf",
 ]);
 
+/** Check the mantle against the worn layers and accessories together. */
 export const fitsMantle = (layers: SpriteAppearance["layers"]) =>
   layers.some(({ profile }) => {
     const accessories = mantleFits.get(profile);
@@ -519,6 +526,7 @@ const rolledHeadwear = ["hood", "hood-horned", "wide-hat"];
 allowThirdLayer("hooded-cloak", "mask", rolledCollars);
 allowThirdLayer("hooded-cloak", "piercing", [...rolledCollars, ...rolledHeadwear]);
 
+/** Check whether the cloak edge needs to roll away from adjacent gear. */
 export const rollsCloakRim = (layers: SpriteAppearance["layers"]) =>
   (layers.some(({ profile }) => profile === "mask" || profile === "piercing") &&
     layers.some(({ profile }) => rolledCollars.includes(profile))) ||
@@ -815,6 +823,7 @@ const raisedHoodCuts = new Set([
   "hairstyle-fc1d81d2e1",
 ]);
 
+/** Resolve a hood variant from the profile, fold and crown clearance. */
 export const raisedHoodFit = (
   profile: string,
   fold: ReturnType<typeof hoodFoldFor>,
@@ -921,6 +930,7 @@ const tuckedHairLayers = new Set([
 const longHoodHair = characterManifestReferenceValidator.parse(
   fitted["hair-long"].withFoldedHood,
 );
+/** Identify hair profiles with a tucked variant for raised collars. */
 export const needsCollarTuck = (profile: string) =>
   starterHair.has(profile) || profile === "hair-long";
 const openCollarHair = ["hair-long", "hair-low-spikes", ...starterHair.keys()];
@@ -996,6 +1006,7 @@ const wrapHair = new Set<string>([
   hairStyleProfiles["Folded Bun"],
   ...tuckedWrapHair,
 ]);
+/** Select the hair arrangement that fits beneath a head wrap. */
 export const wrapHairFit = (profile: string) => {
   if (profile === hairStyleProfiles.Ponytail) return "ponytailWrap" as const;
   return tuckedWrapHair.has(profile) ? ("tuckedWrap" as const) : ("wrap" as const);
@@ -1373,6 +1384,7 @@ const garmentPendants = new Map<string, CharacterManifestReference>([
 const collarScarf = characterManifestReferenceValidator.parse(
   fitted.scarf.overHighCollar,
 );
+/** Select the cuff variant from the resolved garment references. */
 export const leatherCuffFor = (
   references?: ReadonlyMap<string, CharacterManifestReference>,
 ) => {
@@ -1383,6 +1395,7 @@ export const leatherCuffFor = (
     return "bracelet" as const;
 };
 
+/** Resolve the clasp placement against the chosen scarf and outer layers. */
 export const tuckedClaspFor = (
   references?: ReadonlyMap<string, CharacterManifestReference>,
 ) => {
@@ -1390,9 +1403,11 @@ export const tuckedClaspFor = (
   for (const [id, shape] of highScarfJewelry)
     if (references.get(id) === shape) return id;
 };
+/** Recognize the raised scarf reference used for collar clearance. */
 export const isHighScarf = (reference?: CharacterManifestReference) =>
   reference === collarScarf;
 
+/** Choose a hair fit for the scarf height and ponytail position. */
 export const scarfHairFor = (id: string, high: boolean) => {
   if (id === lowPonytail) return "low" as const;
   if (!high) return;

@@ -19,6 +19,7 @@ export type FittedMark =
   | { profile: "tattoo" | "scar" | "face-mask" }
   | { profile: PaintedBeard | "mail-lining"; color: string };
 
+/** Resolve skin markings independently of clothing and accessory layers. */
 export const wornFittedMarks = (appearance: SpriteAppearance) => {
   const marks: FittedMark[] = [];
   const body = appearance.layers.find((layer) => layer.slot === "body");
@@ -57,6 +58,7 @@ const pigment = (key: string) => {
   );
 };
 
+/** Lease the marking resource for the selected body surface. */
 export const acquireFittedMark = (body: CharacterBody, mark: FittedMark) => {
   const ref = references[body][mark.profile];
   const color = "color" in mark ? mark.color : undefined;

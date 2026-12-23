@@ -96,6 +96,7 @@ export const structureFootprint = (
   };
 };
 type Footprint = ReturnType<typeof structureFootprint>;
+/** Test a ground point in the rotated footprint's local axes with a clearance margin. */
 export const insideStructure = (
   box: Footprint,
   x: number,

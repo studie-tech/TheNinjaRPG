@@ -17,6 +17,7 @@ import type { CharacterBody, SpriteAppearance } from "@/validators/characterSpri
 
 type HairProfile = Exclude<keyof typeof references.full.male.hair, "tide-beard">;
 export type FittedBeard = { profile: "tide-beard"; color: string };
+/** Resolve the saved facial hair layer for the fitted head. */
 export const wornFittedBeard = (
   appearance: SpriteAppearance,
 ): FittedBeard | undefined => {
@@ -25,6 +26,7 @@ export const wornFittedBeard = (
 };
 export type FittedHair = { profile: HairProfile; color: string };
 
+/** Provide a body-specific style for previews without a saved hairstyle. */
 export const defaultFittedHair = (body: CharacterBody): FittedHair =>
   body === "male"
     ? { profile: "hair-short", color: "red" }
@@ -33,9 +35,11 @@ export const defaultFittedHair = (body: CharacterBody): FittedHair =>
 const hasStyle = (name: string): name is HairProfile =>
   name !== "tide-beard" && Object.hasOwn(references.full.male.hair, name);
 
+/** Identify complete head styles that replace ordinary hair. */
 export const isFittedHeadStyle = (profile: string) =>
   profile === "peach-spirit" || profile === "thread-doll-mask";
 
+/** Resolve the selected hairstyle while preserving an intentionally bare head. */
 export const wornFittedHair = (appearance: SpriteAppearance): FittedHair | null => {
   const layer =
     appearance.layers.find((layer) => isFittedHeadStyle(layer.profile)) ??
@@ -104,6 +108,7 @@ const shades: Record<string, readonly [Dye, Dye, Dye]> = {
 };
 
 const hairColorKey = (color: string) => (color === "blonde" ? "yellow" : color);
+/** Map a saved hair colour to its shading palette. */
 export const hairShades = (color: string) => {
   const key = hairColorKey(color);
   return Object.hasOwn(shades, key) ? shades[key] : undefined;

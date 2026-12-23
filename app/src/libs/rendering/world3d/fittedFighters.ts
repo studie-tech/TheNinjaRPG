@@ -253,6 +253,7 @@ const registeredGuard = (user: ReturnedUserState, appearance: SpriteAppearance) 
   return parts.join("|");
 };
 
+/** Resolve a guard pose for an equipped target at jab range. */
 export const equippedJabGuard = (
   user: ReturnedUserState,
   appearance: SpriteAppearance,
@@ -427,6 +428,7 @@ for (const signature of [...jabUniforms, ...longReachUniforms]) {
   outsideJabCuts.set(signature, grips);
 }
 
+/** Look up alternate jab grips for an exact encounter outfit. */
 export const outsideJabGrips = (guard: SpriteAppearance) =>
   guard.npcOutfit ? outsideJabCuts.get(wornUniform(guard)) : undefined;
 
@@ -918,6 +920,7 @@ const lowOpponent = (
   );
 };
 
+/** Pair a low kick with its target's response in the current battle. */
 export const liveKickPlan = (
   user: ReturnedUserState,
   users: readonly ReturnedUserState[],
@@ -972,6 +975,7 @@ export const nextLiveFighter = (
   return plan;
 };
 
+/** Resolve the current fighter's action plan from the participants and prior poses. */
 export const liveFighterActions = (
   user: ReturnedUserState,
   users?: readonly ReturnedUserState[],
@@ -1955,6 +1959,7 @@ const liveBladePlan = (
   }
 };
 
+/** Check whether the attack plan needs a creature-specific strike. */
 export const usesCreatureCuts = (plan?: FighterPlan) => {
   if (!plan?.bladeTargets?.size) return false;
   for (const cut of plan.bladeTargets.values())

@@ -158,6 +158,7 @@ const paintInWorker = createFittedPainter(
     }),
 );
 
+/** Prepare the painted surface atlas with the caller's cancellation and scheduling policy. */
 export const createFittedAtlas = async (
   data: FittedPaint,
   signal: AbortSignal,
