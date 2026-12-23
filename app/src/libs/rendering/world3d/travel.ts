@@ -481,7 +481,10 @@ export const createWorldTravelScene = async (options: TravelSceneOptions) => {
     return true;
   };
   const cameraObstacles = () =>
-    [...sectors.values()].map(({ model }) => model.terrain.container);
+    [...sectors.values()].flatMap(({ model }) => [
+      model.terrain.container,
+      model.walls.container,
+    ]);
   const tick = (now: number) => {
     if (disposed || paused || !game.isActive()) {
       unsubscribeFrame?.();
