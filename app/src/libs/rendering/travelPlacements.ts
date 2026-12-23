@@ -186,7 +186,6 @@ const scatterPosition = (
   return best;
 };
 
-/** Viewer-specific hover controls use the same allegiance and masking contract as scouting. */
 /** Whether a player is the only awake one the viewer could mean on their tile. */
 export const isAloneOnTile = (
   users: SectorUser[],
@@ -246,8 +245,7 @@ export type TravelActorsSnapshot = {
 };
 export type TravelActorHit = {
   key: string;
-  type: string;
-  userId?: string;
+  type: "avatar" | "battleMarker" | "questMarker";
   npcPlacementId?: string;
   npcCopy?: number;
   battleId?: string;

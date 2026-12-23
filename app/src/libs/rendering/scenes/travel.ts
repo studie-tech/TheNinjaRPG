@@ -33,8 +33,7 @@ export type TravelSceneOptions = {
   onError: (error: unknown) => void;
   /** Runs when sector terrain is usable, possibly before scenery or this factory finishes. */
   onReady: () => void;
-  /** Client coordinates let DOM overlays open beside the tapped artwork. */
-  onTap: (hit: TravelPick, client: { x: number; y: number }) => void;
+  onTap: (hit: TravelPick) => void;
   /** Touch selects through onTap; a missing pointer preserves DOM actions while entering them. */
   onHover: (
     structureId: string | null,

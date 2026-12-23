@@ -24,7 +24,6 @@ import type {
   WorldMotionDirection,
   WorldSpriteDescription,
 } from "@/libs/rendering/sectorSprites";
-import { createSpriteHitTest } from "@/libs/rendering/spriteHitTest";
 import {
   boundsOverlap,
   type WorldBounds,
@@ -80,8 +79,7 @@ export const createWorldSprites = async (
     !(
       description.shadowCaster &&
       (worldShadows?.kind === "physical" ||
-        (!description.contactShadowOnly &&
-          contactReplacement(description, source) === "replace"))
+        contactReplacement(description, source) === "replace")
     );
   const assets = createSceneAssets();
   const masked: ReturnType<typeof acquireMaskedTexture>[] = [];
@@ -110,7 +108,6 @@ export const createWorldSprites = async (
     shadow?: Sprite;
     light?: Sprite;
     description: WorldSpriteDescription;
-    containsPoint?: (x: number, y: number) => boolean;
     bounds: WorldBounds;
     groundY: number;
     motion: Awaited<ReturnType<typeof createClipTextures>> | null;
@@ -330,12 +327,7 @@ export const createWorldSprites = async (
         groundY = foot.y;
       }
       let shadow: Sprite | undefined;
-      if (
-        worldShadows &&
-        !description.mask &&
-        !description.unlit &&
-        (!description.contactShadowOnly || worldShadows.kind === "physical")
-      )
+      if (worldShadows && !description.mask && !description.unlit)
         materials.push(
           worldShadows.register(
             sprite,
@@ -366,7 +358,7 @@ export const createWorldSprites = async (
           description.size * description.shadow,
           shadow.width * 0.3,
         );
-        shadow.alpha = description.contactShadowOnly ? 0.55 : 0.6;
+        shadow.alpha = 0.6;
         shadow.label = `shadow:${description.id}`;
         shadows.addChild(shadow);
       }
@@ -401,10 +393,6 @@ export const createWorldSprites = async (
         shadow,
         light,
         description,
-        containsPoint:
-          description.structureId || description.locationId
-            ? createSpriteHitTest(sprite, () => readSourcePixels(sprite.texture))
-            : undefined,
         groundY,
         motion: result.value.motion,
         idleTexture: texture,
@@ -570,10 +558,7 @@ export const createWorldSprites = async (
             .setValue(entry.description.tint ?? 0xffffff)
             .multiply(dayNight ? tint : 0xffffff)
             .toNumber();
-        if (entry.shadow)
-          entry.shadow.alpha =
-            (entry.description.contactShadowOnly ? 0.55 : 0.6) *
-            (1 - contactNight * 0.75);
+        if (entry.shadow) entry.shadow.alpha = 0.6 * (1 - contactNight * 0.75);
       }
     },
     setViewport: (bounds: WorldBounds, padding: number) => {

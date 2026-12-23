@@ -578,7 +578,7 @@ it("skips hidden rig transforms while keeping picks and returning shadows curren
   ground = 3;
   expect(frame(1300).getCenter(new Vector3()).y).toBeCloseTo(initial.y + ground);
   expect(transforms).toHaveBeenCalled();
-  expect(f.actors.hit(proxy)?.userId).toBe("other");
+  expect(f.actors.hit(proxy)).toMatchObject({ type: "avatar", key: "user:other" });
 });
 
 it("reuses distant idle transforms until the next sample, turn or change of footing", async () => {
@@ -1470,7 +1470,7 @@ it.each([true, false])(
     expect(marker?.visible).toBe(true);
     expect(actor.root.visible).toBe(true);
     const hit = f.pickAt(actor.proxy);
-    expect(hit?.userId).toBe("other");
+    expect(hit).toMatchObject({ type: "avatar", key: "user:other" });
     f.update(30999);
     expect(image).toHaveBeenCalledTimes(1);
     clock.mockReturnValue(31000);

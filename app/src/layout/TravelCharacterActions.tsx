@@ -7,7 +7,6 @@ import { Popover, PopoverAnchor, PopoverContent } from "@/components/ui/popover"
 import { CREATOR_USERNAME } from "@/drizzle/constants";
 import {
   isAloneOnTile,
-  type TravelActorHit,
   type TravelActorsSnapshot,
   travelActionAvailability,
 } from "@/libs/rendering/travelPlacements";
@@ -26,7 +25,7 @@ export const TravelCharacterActions = ({
   snapshot: Pick<TravelActorsSnapshot, "viewer" | "users" | "friendlyAttack" | "wars">;
   getBounds: () => DOMRect | null;
   boundary: HTMLElement | null;
-  onAction: (kind: TravelActorHit["type"]) => void;
+  onAction: (kind: "attack" | "heal" | "info") => void;
   onClose: () => void;
 }) => {
   const anchor = useMemo(
@@ -51,21 +50,23 @@ export const TravelCharacterActions = ({
     snapshot.wars,
   );
   const alone = isAloneOnTile(snapshot.users, user, viewer.userId);
-  const choices = [
-    {
-      kind: "attack",
-      label: "Attack",
-      icon: Swords,
-      shown: actions.attack && (alone || user.username === CREATOR_USERNAME),
-    },
-    { kind: "heal", label: "Heal", icon: HeartPlus, shown: actions.heal && alone },
-    {
-      kind: "info",
-      label: "Profile",
-      icon: Info,
-      shown: actions.info && (alone || user.isVillageDuty),
-    },
-  ].filter((choice) => choice.shown);
+  const choices = (
+    [
+      {
+        kind: "attack",
+        label: "Attack",
+        icon: Swords,
+        shown: actions.attack && (alone || user.username === CREATOR_USERNAME),
+      },
+      { kind: "heal", label: "Heal", icon: HeartPlus, shown: actions.heal && alone },
+      {
+        kind: "info",
+        label: "Profile",
+        icon: Info,
+        shown: actions.info && (alone || user.isVillageDuty),
+      },
+    ] as const
+  ).filter((choice) => choice.shown);
   if (!choices.length) return null;
   const name = user.isMasked ? "Ninja" : user.username;
   return (
