@@ -563,6 +563,9 @@ export const validateCharacterModelDocument = (
       throw new Error("A skinned part must contain a mesh bound to the character rig.");
     for (const name of joints) selectedJoints.add(name);
   }
+  for (const { node } of variant.attachments)
+    if (firstBoundJoints(nodesByName.get(node)?.[0]))
+      throw new Error("Rigid equipment cannot contain a separate skin.");
   return selectedJoints;
 };
 

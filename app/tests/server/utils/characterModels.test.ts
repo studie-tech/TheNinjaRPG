@@ -451,6 +451,26 @@ it("validates equipment clips against their declared body rig and reuses unchang
   expect(f.read).not.toHaveBeenCalled();
 });
 
+it.each(["direct", "nested"])(
+  "rejects a %s skinned mesh in a rigid equipment attachment",
+  async (kind) => {
+    const f = equipmentResources(),
+      piece = f.equipment.variants.male.main[0]!,
+      raw = zonedModel([1, 1, 1]),
+      length = new DataView(raw.buffer).getUint32(12, true),
+      data = JSON.parse(new TextDecoder().decode(raw.subarray(20, 20 + length)));
+    if (kind === "nested") {
+      data.nodes.push({ name: "Socket", children: [0] });
+      data.scenes[0].nodes = [2, 1];
+      piece.attachments[0]!.node = "Socket";
+    }
+    piece.media = f.resource("skinned-weapon", glb(data, raw.subarray(28 + length)));
+    await expect(validateCharacterModelResources(f.equipment, null)).rejects.toThrow(
+      "Rigid equipment cannot contain a separate skin",
+    );
+  },
+);
+
 it("validates stowed geometry and retains worn sockets through definition publication", async () => {
   const f = equipmentResources(),
     media = f.resource(
