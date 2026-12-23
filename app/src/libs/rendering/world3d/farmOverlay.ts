@@ -1,18 +1,13 @@
 import { type Camera, Vector3 } from "three";
 import { farmPlotPosition } from "@/libs/rendering/scenes/farmLayout";
 import type { createFarmCrops } from "@/libs/rendering/world3d/farmCrops";
+import { createOverlayCanvas } from "@/libs/rendering/world3d/overlayCanvas";
 import type { FarmPlotState } from "@/validators/farming";
 
 /** Screen-size plot statuses stay readable over real plant geometry without adding scene textures. */
 export const createFarmOverlay = (mount: HTMLElement) => {
-  const canvas = document.createElement("canvas"),
-    ctx = canvas.getContext("2d"),
-    point = new Vector3();
-  if (!ctx) throw new Error("Farm indicators are unavailable");
-  canvas.setAttribute("aria-hidden", "true");
-  canvas.style.cssText =
-    "position:absolute;inset:0;width:100%;height:100%;pointer-events:none";
-  mount.append(canvas);
+  const { canvas, ctx, beginFrame } = createOverlayCanvas(mount, "Farm");
+  const point = new Vector3();
   const indicators: { x: number; y: number; slot: number }[] = [];
   return {
     dispose: () => canvas.remove(),
@@ -28,17 +23,8 @@ export const createFarmOverlay = (mount: HTMLElement) => {
       height: number,
       status: ReturnType<typeof createFarmCrops>["status"],
     ) => {
-      const dpr = Math.min(2, window.devicePixelRatio || 1);
-      if (
-        canvas.width !== Math.ceil(width * dpr) ||
-        canvas.height !== Math.ceil(height * dpr)
-      ) {
-        canvas.width = Math.ceil(width * dpr);
-        canvas.height = Math.ceil(height * dpr);
-      }
-      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
       indicators.length = 0;
-      ctx.clearRect(0, 0, width, height);
+      beginFrame(width, height);
       ctx.font = "700 9px Arial,sans-serif";
       ctx.textAlign = "center";
       ctx.textBaseline = "middle";

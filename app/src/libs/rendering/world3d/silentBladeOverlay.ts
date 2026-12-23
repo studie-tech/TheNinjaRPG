@@ -1,18 +1,11 @@
 import type { Vector3 } from "three";
+import { createOverlayCanvas } from "@/libs/rendering/world3d/overlayCanvas";
 import type { SbEvent, SbState } from "@/libs/silentBlade/sim";
 
 /** Keep stealth indicators legible at a fixed screen size without adding a material draw for each guard. */
 export const createSilentBladeOverlay = (mount: HTMLElement) => {
-  const canvas = document.createElement("canvas"),
-    ctx = canvas.getContext("2d");
-  if (!ctx) throw new Error("Camp indicators are unavailable");
-  canvas.setAttribute("aria-hidden", "true");
-  canvas.style.cssText =
-    "position:absolute;inset:0;width:100%;height:100%;pointer-events:none";
-  mount.append(canvas);
+  const { canvas, ctx, beginFrame } = createOverlayCanvas(mount, "Camp");
   const pickups: { x: number; y: number; value: number; at: number }[] = [];
-  let width = 0,
-    height = 0;
   const label = (text: string, x: number, y: number, color: string, size = 23) => {
     ctx.font = `900 ${size}px Arial,sans-serif`;
     ctx.textAlign = "center";
@@ -29,7 +22,7 @@ export const createSilentBladeOverlay = (mount: HTMLElement) => {
         pickups.push({ ...event, at: now });
     },
     /** Only semantic labels and outlines live here; terrain, cover, figures and smoke use physical scene depth. */
-    render: (options: {
+    render: (o: {
       state: SbState;
       started: boolean;
       now: number;
@@ -42,20 +35,8 @@ export const createSilentBladeOverlay = (mount: HTMLElement) => {
       flash: number;
       won: boolean;
     }) => {
-      const o = options,
-        dpr = Math.min(2, window.devicePixelRatio || 1);
-      if (
-        width !== o.width ||
-        height !== o.height ||
-        canvas.width !== Math.ceil(o.width * dpr)
-      ) {
-        width = o.width;
-        height = o.height;
-        canvas.width = Math.ceil(width * dpr);
-        canvas.height = Math.ceil(height * dpr);
-      }
-      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-      ctx.clearRect(0, 0, width, height);
+      const { width, height } = o;
+      beginFrame(width, height);
       const ring = (x: number, y: number, color: string, radius: number) => {
         ctx.beginPath();
         ctx.ellipse(x, y, radius, radius * 0.42, 0, 0, Math.PI * 2);
