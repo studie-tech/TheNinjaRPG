@@ -270,6 +270,30 @@ it("shows actors in the reset chase view before a still map sleeps", async () =>
   scene.dispose();
 });
 
+it("presents a late billboard in a single travel frame on a sleeping map", async () => {
+  const f = stillMap();
+  f.state.users = [
+    { userId: "other", longitude: 5, latitude: 4, status: "AWAKE" },
+  ] as TravelSnapshot["users"];
+  const scene = await createWorldTravelScene(f.options);
+  f.game.camera.lookAt(f.game.controls.target);
+  f.advance(1000);
+  f.advance(1100);
+  f.game.renderNow.mockClear();
+  f.game.invalidate.mockClear();
+  f.advance(1150);
+  expect(f.game.renderNow).not.toHaveBeenCalled();
+
+  await Promise.resolve();
+  f.advance(1200);
+  f.advance(1300);
+  expect(f.game.scene.getObjectsByProperty("isSprite", true)).toHaveLength(1);
+  expect(f.game.invalidate).not.toHaveBeenCalled();
+  expect(f.game.renderNow).toHaveBeenCalledTimes(1);
+  expect(f.options.onError).not.toHaveBeenCalled();
+  scene.dispose();
+});
+
 it("presents a still map only for hover picks and picks the last move before sleeping", async () => {
   const f = stillMap();
   const scene = await createWorldTravelScene(f.options);

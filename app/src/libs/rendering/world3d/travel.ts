@@ -215,10 +215,7 @@ export const createWorldTravelScene = async (options: TravelSceneOptions) => {
     footing: (id) => (id === viewerId ? walker.point() : remote.get(id)),
     turnTarget: walker.turnTarget,
     signal: options.signal,
-    invalidate: () => {
-      game.invalidate();
-      wake();
-    },
+    invalidate: wake,
     point: groundPoint,
     surface,
     near: (point, radius) => {
