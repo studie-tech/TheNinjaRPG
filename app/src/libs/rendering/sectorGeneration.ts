@@ -71,10 +71,7 @@ export const createSectorGeneration = () => {
       // before snapshotting them into independent arrays, even on a return crossing.
       if (field)
         applyTerrainField(grid, field, (tile) => hasWorldWaterDepth(tile.spec));
-      for (const tile of grid) {
-        tile.asset = tile.spec?.key;
-        if (!field) tile.frozen = false;
-      }
+      else for (const tile of grid) tile.frozen = false;
       return recordSectorTiles(grid);
     },
   };
@@ -133,10 +130,8 @@ export const createSectorWorkerHandler = () => {
 
 /** Records the tile values generation derives, in grid order, for `applySectorTiles`. */
 export const recordSectorTiles = (grid: Grid<TerrainHex>): SectorTileResults => {
-  const tiles: SectorTileResults = { asset: [], cost: [], terrace: [], frozen: [] };
+  const tiles: SectorTileResults = { terrace: [], frozen: [] };
   for (const tile of grid) {
-    tiles.asset.push(tile.asset);
-    tiles.cost.push(tile.cost);
     tiles.terrace.push(tile.terrace);
     tiles.frozen.push(tile.frozen);
   }
@@ -147,8 +142,7 @@ export const recordSectorTiles = (grid: Grid<TerrainHex>): SectorTileResults => 
 export const applySectorTiles = (grid: Grid<TerrainHex>, tiles: SectorTileResults) => {
   let index = 0;
   for (const tile of grid) {
-    tile.asset = tiles.asset[index];
-    tile.cost = tiles.cost[index] ?? tile.cost;
+    tile.asset = tile.spec?.key;
     tile.terrace = tiles.terrace[index];
     tile.frozen = tiles.frozen[index];
     index++;
@@ -252,42 +246,30 @@ const sectorField = (
   };
 };
 
-/**
- * What the terrain field gives one sector: its tiles' terraces, its water's ice and shore
- * samples, and the terraces just across its borders that its edge walls drop to. Window
- * changes that leave these alone keep the sector's terrain and artwork.
- */
+/** Sector meshes pair edges locally. Neighbours matter only through local levels and water samples. */
 const terrainResultKey = (
   grid: Grid<TerrainHex>,
   cells: ReadonlyMap<TerrainHex, TerrainCell>,
   field: TerrainField,
   origin: TerrainHex,
   map: Pick<NormalizedSectorMap, "width" | "height">,
-): TerrainResultKey => {
-  let inside = "",
-    edge = "";
-  for (let row = origin.row - 1; row <= origin.row + map.height; row++) {
-    for (let col = origin.col - 1; col <= origin.col + map.width; col++) {
-      const isInside =
-        col >= origin.col &&
-        col < origin.col + map.width &&
-        row >= origin.row &&
-        row < origin.row + map.height;
+) => {
+  let key = "";
+  for (let row = origin.row; row < origin.row + map.height; row++) {
+    for (let col = origin.col; col < origin.col + map.width; col++) {
       const tile = grid.getHex({ col, row });
       const cell = tile && cells.get(tile);
-      let part = " ";
-      if (tile && cell) {
-        part = String.fromCharCode(76 + field.level(tile));
-        if (isInside && cell.isWater)
-          for (const corner of tile.corners)
-            part += waterSampleKey(field.sample(corner));
+      if (!tile || !cell) {
+        key += " ";
+        continue;
       }
-      if (isInside) inside += part;
-      else edge += part;
+      key += String.fromCharCode(76 + field.level(tile));
+      if (cell.isWater)
+        for (const corner of tile.corners) key += waterSampleKey(field.sample(corner));
     }
-    inside += "/";
+    key += "/";
   }
-  return { inside, edge };
+  return key;
 };
 
 /** Fields of the current window and the one a stale request may still name. */
@@ -337,12 +319,8 @@ export type SectorTileRequest = {
   sector: number;
 };
 
-export type TerrainResultKey = { inside: string; edge: string };
-
 /** Tile values generation derives, in grid order. */
 export type SectorTileResults = {
-  asset: (string | undefined)[];
-  cost: number[];
   terrace: (number | undefined)[];
   frozen: (boolean | undefined)[];
 };
@@ -364,7 +342,7 @@ export type SectorWorkerRequest =
 export type SectorWorkerReply =
   | {
       id: number;
-      result: Map<number, TerrainResultKey> | SectorTileResults | Uint8Array;
+      result: Map<number, string> | SectorTileResults | Uint8Array;
     }
   | { id: number; error: { message: string; stack?: string } };
 
@@ -374,6 +352,6 @@ type GenerationWindow = {
   wallPlans: ReturnType<typeof planVillageWallWindow>;
   nav: WindowNav | null;
   field: TerrainField | null;
-  results: Map<number, TerrainResultKey>;
+  results: Map<number, string>;
   fieldGrids: Map<number, { sourceKey: string; grid: Grid<TerrainHex> }>;
 };

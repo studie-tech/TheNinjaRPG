@@ -6,7 +6,6 @@ import {
   type SectorTileResults,
   type SectorWorkerReply,
   type SectorWorkerRequest,
-  type TerrainResultKey,
   type WindowRequest,
 } from "@/libs/rendering/sectorGeneration";
 import { reportRendererFailure } from "@/libs/rendering/telemetry";
@@ -146,7 +145,7 @@ export const createSectorWorkerTransport = (
         request.entries.map((entry) => [entry.source.sector, entry.sourceKey]),
       );
       try {
-        return await post<Map<number, TerrainResultKey>>({
+        return await post<Map<number, string>>({
           type: "window",
           request: {
             key: request.key,
@@ -196,7 +195,7 @@ let shared: SectorWorkerTransport | null | undefined;
 class WorkerUnavailableError extends Error {}
 
 export type SectorGenerator = {
-  window: (request: WindowRequest) => Promise<Map<number, TerrainResultKey>>;
+  window: (request: WindowRequest) => Promise<Map<number, string>>;
   tiles: (request: SectorTileRequest) => Promise<SectorTileResults>;
   globe: (request: GlobeClimateRequest) => Promise<Uint8Array>;
 };

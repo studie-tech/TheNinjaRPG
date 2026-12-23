@@ -61,6 +61,19 @@ const tileRequest = (window: WindowRequest, sector: number) => ({
   sector,
 });
 
+const preparedGrid = (window: WindowRequest) => {
+  const { source } = window.entries[1]!;
+  return prepareSectorGrid(
+    window.logicalWidth,
+    alea(source.sector + 1),
+    source.globalTileType,
+    source.structures,
+    source.map,
+    window.library.terrains,
+    source.villageType,
+  ).grid;
+};
+
 /** Runs the worker's handler behind real structured cloning, as a page's worker would. */
 const workerFixture = (options: { fails?: boolean } = {}) => {
   const handle = createSectorWorkerHandler();
@@ -92,25 +105,34 @@ describe("sector generation", () => {
   it("records tile values a grid prepared elsewhere takes on", () => {
     const generation = createSectorGeneration();
     const window = windowRequest([10, 11, 12]);
+    window.entries[1]!.source.map.tiles[0]!.walkCost = 4;
     generation.window(window);
     const tiles = generation.tiles(tileRequest(window, 11));
-    const { grid } = prepareSectorGrid(
-      1024,
-      alea(12),
-      1,
-      [],
-      source(11).map,
-      library.terrains,
-      null,
-      null,
-    );
+    const grid = preparedGrid(window);
     expect(recordSectorTiles(grid)).not.toEqual(tiles);
     applySectorTiles(grid, tiles);
     expect(recordSectorTiles(grid)).toEqual(tiles);
     // The coast's seabed comes from the window's field, which the caller never builds.
     expect(grid.getHex({ col: 11, row: 6 })!.terrace).toBeLessThan(0);
     expect(grid.getHex({ col: 2, row: 6 })!.asset).toBe("ground");
+    expect(grid.getHex({ col: 0, row: 0 })!.cost).toBe(5);
   });
+
+  for (const terrain of ["ground", "ocean"] as const)
+    it(`keeps an unchanged ${terrain} sector's revision across a crossing`, () => {
+      const generation = createSectorGeneration();
+      const before = windowRequest([10, 11, 12]);
+      const after = windowRequest([11, 12, 13]);
+      for (const { source } of [...before.entries, ...after.entries])
+        source.map = sectorMap(26, 26, () => ({ terrain, battleBiome: terrain }), {
+          sector: source.sector,
+        });
+      const revision = generation.window(before).get(11);
+      const tiles = generation.tiles(tileRequest(before, 11));
+      expect(revision).toBeDefined();
+      expect(generation.window(after).get(11)).toBe(revision);
+      expect(generation.tiles(tileRequest(after, 11))).toEqual(tiles);
+    });
 
   it("names a request's window and refuses sectors outside it", () => {
     const generation = createSectorGeneration();
@@ -163,8 +185,9 @@ describe("sector generation worker", () => {
     const crossed = windowRequest([8, 10, 11]);
     const read = (window: WindowRequest) =>
       generator.tiles({ window: window.key, sector: 11 });
-    await generator.window(first);
+    const revision = (await generator.window(first)).get(11);
     const original = await read(first);
+    expect(Object.keys(original).sort()).toEqual(["frozen", "terrace"]);
     expect(posted.at(-1)).toEqual({
       id: expect.any(Number),
       type: "tiles",
@@ -174,7 +197,7 @@ describe("sector generation worker", () => {
     expect(original.terrace[shore]).toBe(-1);
     expect(original.frozen[shore]).toBe(true);
     // Dropping the eastern ice shelf deepens and thaws the retained sector's water.
-    await generator.window(crossed);
+    expect((await generator.window(crossed)).get(11)).not.toEqual(revision);
     const changed = await read(crossed);
     expect(changed.frozen).not.toContain(true);
     expect(changed.terrace[shore]).toBe(-4);
@@ -186,7 +209,9 @@ describe("sector generation worker", () => {
     const window = { ...windowRequest([10, 11, 12]), lightLayout: true };
     await generator.window(window);
     const tiles = await generator.tiles({ window: window.key, sector: 11 });
-    expect(tiles.asset).toEqual(
+    const grid = preparedGrid(window);
+    applySectorTiles(grid, tiles);
+    expect(grid.toArray().map((tile) => tile.asset)).toEqual(
       window.entries[1]!.source.map.tiles.map((tile) => tile.terrain),
     );
     expect(tiles.frozen).toEqual(Array(12 * 12).fill(false));

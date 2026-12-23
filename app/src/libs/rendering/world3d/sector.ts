@@ -39,21 +39,11 @@ export const createWorldSector = async (options: {
 }) => {
   options.signal.throwIfAborted();
   const container = new Group();
-  let world: ReturnType<typeof createWorldTerrainMesh> | undefined;
-  let paths: Awaited<ReturnType<typeof createWorldRoads>> | undefined;
-  let structures: Awaited<ReturnType<typeof createWorldStructures>> | undefined;
-  let walls: Awaited<ReturnType<typeof createWorldVillageWalls>> | undefined;
-  let scenery: Awaited<ReturnType<typeof createWorldScenery>> | undefined;
-  let disposed = false;
+  const owners: { dispose: () => void }[] = [];
   const dispose = () => {
-    if (disposed) return;
-    disposed = true;
     container.removeFromParent();
-    world?.dispose();
-    paths?.dispose();
-    structures?.dispose();
-    walls?.dispose();
-    scenery?.dispose();
+    // An abort can release the terrain before the remaining owners settle.
+    for (const owner of owners.splice(0)) owner.dispose();
     options.signal.removeEventListener("abort", dispose);
   };
   options.signal.addEventListener("abort", dispose, { once: true });
@@ -96,9 +86,9 @@ export const createWorldSector = async (options: {
     });
     const roadLayout = getVillageRoadLayout(grid, roads);
     const terrain = buildWorldTerrain(grid);
-    world = createWorldTerrainMesh(terrain, sites, container.position);
+    const world = createWorldTerrainMesh(terrain, sites, container.position);
+    owners.push(world);
     container.add(world.container);
-    // Settle independent owners before propagating a failure, so successful loads are released.
     const descriptions = sectorSpriteDescriptions({
       map: data.map,
       grid,
@@ -111,76 +101,68 @@ export const createWorldSector = async (options: {
       locations: data.locations,
       mapAssets: data.mapAssets,
     });
-    const [structureResult, wallResult, sceneryResult, roadResult] =
-      await Promise.allSettled([
-        createWorldStructures(sites, options.signal, grid, world.shade, data.sector),
-        createWorldVillageWalls(grid, villageWallPlan, options.signal),
-        createWorldScenery(
-          descriptions,
-          grid,
-          options.signal,
-          options.compactScenery ? 8 : 16,
-          options.compactScenery,
-          options.lightLayout
-            ? undefined
-            : {
-                sector: data.sector,
-                shade: world.shade,
-                sites,
-                roads: roadLayout,
-                walls: wallsToClear,
-                anchors: data.map.anchors,
-              },
-          container.position,
-        ),
-        createWorldRoads(grid, roads, data.sector, {
-          entrances: sites.map((site) => site.point),
-          shade: world.shade,
-          signal: options.signal,
-          layout: roadLayout,
-        }),
-      ]);
-    if (roadResult.status === "fulfilled") paths = roadResult.value;
-    if (sceneryResult.status === "fulfilled") scenery = sceneryResult.value;
-    if (structureResult.status === "rejected") {
-      if (wallResult.status === "fulfilled") wallResult.value.dispose();
-      throw structureResult.reason;
-    }
-    if (disposed) {
-      structureResult.value.dispose();
-      if (wallResult.status === "fulfilled") wallResult.value.dispose();
-      scenery?.dispose();
-      options.signal.throwIfAborted();
-    }
-    structures = structureResult.value;
-    if (wallResult.status === "rejected") throw wallResult.reason;
-    walls = wallResult.value;
-    if (sceneryResult.status === "rejected") throw sceneryResult.reason;
-    if (roadResult.status === "rejected") throw roadResult.reason;
+    const results = await Promise.allSettled([
+      createWorldStructures(sites, options.signal, grid, world.shade, data.sector),
+      createWorldVillageWalls(grid, villageWallPlan, options.signal),
+      createWorldScenery(
+        descriptions,
+        grid,
+        options.signal,
+        options.compactScenery ? 8 : 16,
+        options.compactScenery,
+        options.lightLayout
+          ? undefined
+          : {
+              sector: data.sector,
+              shade: world.shade,
+              sites,
+              roads: roadLayout,
+              walls: wallsToClear,
+              anchors: data.map.anchors,
+            },
+        container.position,
+      ),
+      createWorldRoads(grid, roads, data.sector, {
+        entrances: sites.map((site) => site.point),
+        shade: world.shade,
+        signal: options.signal,
+        layout: roadLayout,
+      }),
+    ]);
+    for (const result of results)
+      if (result.status === "fulfilled") owners.push(result.value);
     options.signal.throwIfAborted();
+    const [structureResult, wallResult, sceneryResult, roadResult] = results;
+    const structures = settledValue(structureResult);
+    const walls = settledValue(wallResult);
+    const scenery = settledValue(sceneryResult);
+    const paths = settledValue(roadResult);
     container.add(
       structures.container,
       walls.container,
-      sceneryResult.value.container,
-      roadResult.value.container,
+      scenery.container,
+      paths.container,
     );
     return {
       container,
       grid,
       sites,
       terrain: world,
-      roads: roadResult.value,
+      roads: paths,
       structures,
       walls,
-      scenery: sceneryResult.value,
+      scenery,
       dispose,
       missingAssets:
-        structures.missingAssets +
-        walls.missingAssets +
-        sceneryResult.value.missingAssets,
+        structures.missingAssets + walls.missingAssets + scenery.missingAssets,
     };
   } catch (error) {
     dispose();
     throw error;
   }
+};
+
+const settledValue = <T>(result: PromiseSettledResult<T>) => {
+  if (result.status === "rejected") throw result.reason;
+  return result.value;
 };
