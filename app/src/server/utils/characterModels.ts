@@ -385,12 +385,15 @@ export const validateCharacterModelDocument = (
     throw new Error("Decoded model buffers exceed the size limit.");
   // Validate every node, including hidden/unselected branches, before GLTFLoader traverses it.
   const parentByChild = new Map<number, number>();
+  const skinnedMeshes = new Set<number>();
   for (const [index, node] of nodes.entries()) {
     if (
       (node.mesh !== undefined && !meshes[node.mesh]) ||
       (node.skin !== undefined && !skins[node.skin])
     )
       throw new Error("The model references missing geometry or a missing rig.");
+    if (node.mesh !== undefined && node.skin !== undefined)
+      skinnedMeshes.add(node.mesh);
     for (const child of node.children ?? []) {
       if (!nodes[child]) throw new Error("The model hierarchy is invalid.");
       if (parentByChild.has(child))
@@ -487,7 +490,7 @@ export const validateCharacterModelDocument = (
     if (nodes.filter((node) => node.name === name).length !== 1)
       throw new Error(`The model needs one uniquely named ${name} node.`);
   let triangles = 0;
-  for (const mesh of meshes)
+  for (const [index, mesh] of meshes.entries())
     for (const primitive of mesh.primitives) {
       const count = accessors[primitive.attributes.POSITION ?? -1]?.count;
       if (!count || count > 100_000)
@@ -511,6 +514,13 @@ export const validateCharacterModelDocument = (
         throw new Error(
           "Coloured character geometry needs identity, region and dye labels.",
         );
+      // GLTFLoader silently converts a primitive missing either primary stream to a rigid mesh.
+      if (
+        skinnedMeshes.has(index) &&
+        (primitive.attributes.JOINTS_0 === undefined ||
+          primitive.attributes.WEIGHTS_0 === undefined)
+      )
+        throw new Error("Character part skin data is missing.");
     }
   if (!triangles || triangles > 100_000)
     throw new Error("A character model must contain at most 100,000 triangles.");
@@ -711,7 +721,7 @@ const inspectCharacterModelSurfaces = async (
 ) => {
   const [
     { createModelLoader },
-    { packCharacterPartLabels },
+    { characterPartSkin, packCharacterPartLabels },
     { Mesh, SkinnedMesh, MeshStandardMaterial },
     { readCharacterClothSettings },
     { readCharacterClothMotions },
@@ -774,8 +784,8 @@ const inspectCharacterModelSurfaces = async (
       if (node.userData.characterCloth) readCharacterClothSettings(node);
       if (!(node instanceof Mesh)) return;
       geometries.add(node.geometry);
-      if (node instanceof SkinnedMesh)
-        rigs.add(canonicalJson(node.skeleton.bones.map((bone) => bone.name).sort()));
+      const bones = node instanceof SkinnedMesh ? node.skeleton.bones : undefined;
+      if (bones) rigs.add(canonicalJson(bones.map((bone) => bone.name).sort()));
       for (const source of Array.isArray(node.material)
         ? node.material
         : [node.material])
@@ -785,10 +795,8 @@ const inspectCharacterModelSurfaces = async (
         channel = node.geometry.getAttribute("_dye_channel"),
         region = node.geometry.getAttribute("_dye_region"),
         natural = node.geometry.getAttribute("_body_region");
-      const weights = ["skinWeight", "weights_1"].flatMap((name) => {
-        const attribute = node.geometry.getAttribute(name);
-        return attribute ? [attribute] : [];
-      });
+      const skin = bones ? characterPartSkin(node.geometry) : [];
+      let hasWeightedJoint = false;
       const flameOrigins = node.geometry.getAttribute("_flame_origin"),
         flameHeights = node.geometry.getAttribute("_flame_height");
       if (
@@ -801,11 +809,15 @@ const inspectCharacterModelSurfaces = async (
         throw new Error("Flame emitters must label each model vertex.");
       for (let i = 0; i < position.count; i++) {
         // Invalid influences can pass glTF decoding but fail when fitted shadow bounds are built.
-        for (const attribute of weights)
-          for (let component = 0; component < attribute.itemSize; component++) {
-            const weight = attribute.getComponent(i, component);
+        for (const { joints, weights } of skin)
+          for (let component = 0; component < weights.itemSize; component++) {
+            const weight = weights.getComponent(i, component);
             if (!Number.isFinite(weight) || weight < 0)
               throw new Error("Model skin weights must be finite and nonnegative.");
+            if (!weight) continue;
+            if (!bones?.[joints.getComponent(i, component)])
+              throw new Error("Character part uses an unavailable joint.");
+            hasWeightedJoint = true;
           }
         if (flameOrigins && flameHeights)
           characterFlameValidator.parse({
@@ -822,6 +834,10 @@ const inspectCharacterModelSurfaces = async (
         const zone = region?.getX(i) ?? 0;
         if (code === 1 && zone) regions.add(zone);
       }
+      if (bones && !hasWeightedJoint)
+        throw new Error(
+          "Character parts need a weighted joint for the bind transform.",
+        );
     });
     const document = loaded.parser.json as {
       materials?: {
