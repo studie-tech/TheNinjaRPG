@@ -1,6 +1,6 @@
 import { createHash, randomUUID } from "node:crypto";
 import { gzipSync } from "node:zlib";
-import type { BufferGeometry, Material, Skeleton } from "three";
+import type { BufferGeometry, Material, Object3D, Skeleton } from "three";
 import { z } from "zod";
 import motionReferences from "@/drizzle/data/characterModels/animations.json";
 import type { CharacterModelDyeMask } from "@/libs/characterSprites/dyeMasks";
@@ -226,11 +226,19 @@ export const validateCharacterModelResources = async (
     }
     const template =
       source.animations || model.profile === "body" ? source.main[0] : undefined;
+    const bodyJoints = template
+      ? new Set(surfaces.get(canonicalJson(template))?.templateJoints)
+      : undefined;
+    if (bodyJoints && !bodyJoints.size)
+      throw new Error("A character body needs a bound skeleton.");
     const rows = appearances(source).flat();
     for (const row of rows) {
       const expected = surfaces.get(canonicalJson(row));
       for (const variant of levels(row)) {
-        const { cloth, contact } = surfaces.get(canonicalJson(variant)) ?? {};
+        const { cloth, contact, weightedJoints } =
+          surfaces.get(canonicalJson(variant)) ?? {};
+        if (bodyJoints && weightedJoints?.some((name) => !bodyJoints.has(name)))
+          throw new Error("Character part uses an unavailable joint on the body rig.");
         if (
           contact &&
           variant.attachments.some(({ dropOnDefeat }) => dropOnDefeat !== false)
@@ -757,8 +765,11 @@ const inspectCharacterModelSurfaces = async (
   const materials = new Set<number>(),
     regions = new Set<number>(),
     rigs = new Set<string>(),
-    coverage = new Set<number>();
-  let templateJoints: string[] | undefined;
+    coverage = new Set<number>(),
+    selected = new Set<Object3D>(),
+    weightedJoints = new Set<string>(),
+    active = new Set<Object3D>();
+  let template: { bones: Skeleton["bones"]; names: string[] } | undefined;
   try {
     const cloth = readCharacterClothMotions(loaded);
     const contact = readCharacterGroundContact(loaded);
@@ -795,15 +806,18 @@ const inspectCharacterModelSurfaces = async (
       for (const name of selectedNodeNames(target))
         if (!nodes.has(name))
           throw new Error(`The active model scene is missing the ${name} node.`);
+      for (const part of target.parts)
+        if (part.skinned) nodes.get(part.node)?.traverse((node) => selected.add(node));
     }
     loaded.scene.traverse((node) => {
+      active.add(node);
       if (node.userData.characterCloth) readCharacterClothSettings(node);
       if (!(node instanceof Mesh)) return;
       const bones = node instanceof SkinnedMesh ? node.skeleton.bones : undefined;
       if (bones) {
         const names = bones.map((bone) => bone.name).sort();
         // createCharacterModel binds to the first skin in the whole active scene.
-        templateJoints ??= names;
+        template ??= { bones, names };
         rigs.add(canonicalJson(names));
       }
       packCharacterPartLabels(node.geometry);
@@ -812,6 +826,7 @@ const inspectCharacterModelSurfaces = async (
         region = node.geometry.getAttribute("_dye_region"),
         natural = node.geometry.getAttribute("_body_region");
       const skin = bones ? characterPartSkin(node.geometry) : [];
+      const isSelected = selected.has(node);
       let hasWeightedJoint = false;
       const flameOrigins = node.geometry.getAttribute("_flame_origin"),
         flameHeights = node.geometry.getAttribute("_flame_height");
@@ -831,8 +846,10 @@ const inspectCharacterModelSurfaces = async (
             if (!Number.isFinite(weight) || weight < 0)
               throw new Error("Model skin weights must be finite and nonnegative.");
             if (!weight) continue;
-            if (!bones?.[joints.getComponent(i, component)])
-              throw new Error("Character part uses an unavailable joint.");
+            const bone = bones?.[joints.getComponent(i, component)];
+            if (!bone) throw new Error("Character part uses an unavailable joint.");
+            if (isSelected && !bone.userData.characterCloth)
+              weightedJoints.add(bone.name);
             hasWeightedJoint = true;
           }
         if (flameOrigins && flameHeights)
@@ -855,6 +872,9 @@ const inspectCharacterModelSurfaces = async (
           "Character parts need a weighted joint for the bind transform.",
         );
     });
+    // SkeletonUtils.clone can only remap bones descended from the cloned scene.
+    if (template?.bones.some((bone) => !active.has(bone)))
+      throw new Error("The active model scene is missing a bound template joint.");
     const document = loaded.parser.json as {
       materials?: {
         extras?: { characterDyes?: CharacterModelDyeMask };
@@ -909,7 +929,8 @@ const inspectCharacterModelSurfaces = async (
         : undefined,
       materials: [...materials].map((id) => characterMaterials[id - 1]!).sort(),
       regions: [...regions].sort(),
-      templateJoints,
+      templateJoints: template?.names,
+      weightedJoints: [...weightedJoints],
       rigs: [...rigs].sort(),
       coverage: [...coverage].sort(),
     };
