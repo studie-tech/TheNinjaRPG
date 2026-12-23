@@ -42,7 +42,7 @@ export const StaffPetPotential = ({
   const selected = pets.data?.find((pet) => pet.id === petId);
   return (
     <>
-      <TooltipProvider delayDuration={50}>
+      <TooltipProvider>
         <Tooltip>
           <TooltipTrigger asChild>
             <button

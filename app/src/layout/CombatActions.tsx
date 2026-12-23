@@ -364,7 +364,7 @@ export const ActionOption: React.FC<ActionOptionProps> = (props) => {
           </div>
         ) : settings.combatMode ? (
           // Hover and keyboard focus describe the action; the help icon keeps the full details.
-          <TooltipProvider delayDuration={300}>
+          <TooltipProvider>
             <Tooltip>
               <TooltipTrigger asChild>
                 <button
@@ -404,7 +404,7 @@ export const ActionOption: React.FC<ActionOptionProps> = (props) => {
         {/* Warning icon - top right corner */}
         {warning !== undefined && warning && (
           <div className="absolute top-0 right-0">
-            <TooltipProvider delayDuration={50}>
+            <TooltipProvider>
               <Tooltip>
                 <TooltipTrigger>
                   <Info className="h-7 w-7 cursor-pointer fill-red-600 text-white hover:text-orange-500" />
@@ -417,7 +417,7 @@ export const ActionOption: React.FC<ActionOptionProps> = (props) => {
         {/* Reskin indicator - bottom centre */}
         {isReskinned && (
           <div className="absolute right-1/2 bottom-0 translate-x-1/2">
-            <TooltipProvider delayDuration={50}>
+            <TooltipProvider>
               <Tooltip>
                 <TooltipTrigger>
                   <Palette className="h-7 w-7 cursor-pointer text-white hover:text-orange-500" />

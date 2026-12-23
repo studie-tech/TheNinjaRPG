@@ -324,7 +324,7 @@ const CombatTimeline: React.FC<CombatTimelineProps> = ({
                     <ChevronRight className="absolute top-1/2 left-0 h-3 w-3 -translate-y-1/2 text-muted-foreground/70" />
                   </div>
                 )}
-                <TooltipProvider delayDuration={50}>
+                <TooltipProvider>
                   <Tooltip>
                     <TooltipTrigger asChild>
                       <button
@@ -351,7 +351,7 @@ const CombatTimeline: React.FC<CombatTimelineProps> = ({
                             </div>
                             {/* Remaining rounds indicator - bottom left */}
                             {remainingRounds > 0 && (
-                              <TooltipProvider delayDuration={50}>
+                              <TooltipProvider>
                                 <Tooltip>
                                   <TooltipTrigger asChild>
                                     <div

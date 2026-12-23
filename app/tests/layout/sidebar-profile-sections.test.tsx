@@ -260,6 +260,16 @@ describe("profile sidebar sections", () => {
     expect(renders.pools).toBe(0);
   });
 
+  it("lists the bracket below the reputation points", () => {
+    const view = mount();
+    const points = view.container.querySelector('a[href="/points"]')!;
+    const bracket = [...view.container.querySelectorAll("p")].find((row) =>
+      row.textContent?.startsWith("Bracket:"),
+    )!;
+    expect(points.parentElement).toBe(bracket.parentElement);
+    expect(points.nextElementSibling).toBe(bracket);
+  });
+
   it("updates the bracket when experience crosses a bracket boundary", () => {
     user = { ...user, rank: "CHUNIN", level: 45, experience: XP_BRACKETS[0].max };
     const view = mount();
