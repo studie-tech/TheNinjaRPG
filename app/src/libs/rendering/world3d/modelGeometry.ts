@@ -60,26 +60,15 @@ export const compactCharacterSkin = (
   skeleton.init();
 };
 
-/**
- * Decode a rest-posed part into actor-local bind space and remap its joint indices.
- * A shared canonical rig can then animate separately downloaded outfit pieces.
- * The caller owns the returned geometry; source geometry and inverse binds stay immutable.
- */
-export const characterPartGeometry = (
-  source: SkinnedMesh,
-  modelRoot: Object3D,
-  skeleton: Skeleton,
-  usedJoints?: Set<number>,
-) => {
-  if (Object.keys(source.geometry.morphAttributes).length)
-    throw new Error("Character part morphs must be resolved before publication");
-  const position = source.geometry.getAttribute("position"),
-    joints = source.geometry.getAttribute("skinIndex"),
-    weights = source.geometry.getAttribute("skinWeight");
+/** Read the paired glTF influence sets before remapping a part to the actor's skeleton. */
+export const characterPartSkin = (geometry: BufferGeometry) => {
+  const position = geometry.getAttribute("position"),
+    joints = geometry.getAttribute("skinIndex"),
+    weights = geometry.getAttribute("skinWeight");
   if (!position || !joints || !weights)
     throw new Error("Character part skin data is missing");
-  const extraJoints = source.geometry.getAttribute("joints_1"),
-    extraWeights = source.geometry.getAttribute("weights_1");
+  const extraJoints = geometry.getAttribute("joints_1"),
+    extraWeights = geometry.getAttribute("weights_1");
   if (!!extraJoints !== !!extraWeights)
     throw new Error("Character part additional skin data is incomplete");
   if (
@@ -93,6 +82,26 @@ export const characterPartGeometry = (
       (extraWeights.itemSize !== 4 || extraWeights.count !== position.count))
   )
     throw new Error("Character part skin attributes do not match its vertices");
+  const primary = { joints, weights };
+  return extraJoints && extraWeights
+    ? ([primary, { joints: extraJoints, weights: extraWeights }] as const)
+    : ([primary] as const);
+};
+
+/**
+ * Decode a rest-posed part into actor-local bind space and remap its joint indices.
+ * A shared canonical rig can then animate separately downloaded outfit pieces.
+ * The caller owns the returned geometry; source geometry and inverse binds stay immutable.
+ */
+export const characterPartGeometry = (
+  source: SkinnedMesh,
+  modelRoot: Object3D,
+  skeleton: Skeleton,
+  usedJoints?: Set<number>,
+) => {
+  if (Object.keys(source.geometry.morphAttributes).length)
+    throw new Error("Character part morphs must be resolved before publication");
+  const [primary, additional] = characterPartSkin(source.geometry);
   modelRoot.parent?.updateWorldMatrix(true, false);
   modelRoot.updateMatrixWorld(true);
   const inverse = modelRoot.matrixWorld.clone().invert();
@@ -102,26 +111,25 @@ export const characterPartGeometry = (
   // Choose one index width for the entire rig so its garment buffers can batch.
   // Joint indices are unnormalized and include zero, so 256 joints fit in one byte.
   const JointArray = skeleton.bones.length <= 256 ? Uint8Array : Uint16Array;
-  const indices = new JointArray(joints.count * 4);
-  const extraIndices = extraJoints && new JointArray(joints.count * 4);
   const used = new Map<number, number>();
-  const sets = [{ joints, weights, indices }];
-  if (extraJoints && extraWeights && extraIndices)
-    sets.push({ joints: extraJoints, weights: extraWeights, indices: extraIndices });
-  for (const set of sets) {
+  const remap = ({ joints, weights }: typeof primary) => {
+    const indices = new JointArray(joints.count * 4);
     for (let vertex = 0; vertex < joints.count; vertex++) {
       for (let component = 0; component < 4; component++) {
-        if (set.weights.getComponent(vertex, component) === 0) continue;
-        const joint = set.joints.getComponent(vertex, component);
+        if (weights.getComponent(vertex, component) === 0) continue;
+        const joint = joints.getComponent(vertex, component);
         const bone = source.skeleton.bones[joint];
         const target = bone && targetIndices.get(bone.name);
         if (target === undefined)
           throw new Error("Character part uses an unavailable joint");
         used.set(joint, target);
-        set.indices[vertex * 4 + component] = target;
+        indices[vertex * 4 + component] = target;
       }
     }
-  }
+    return indices;
+  };
+  const indices = remap(primary);
+  const extraIndices = additional && remap(additional);
   const identity = new Matrix4();
   let decode: Matrix4 | undefined;
   for (const [joint, target] of used) {
@@ -153,9 +161,9 @@ export const characterPartGeometry = (
     new BufferAttribute(packedFloats(geometry.getAttribute("position"), 3), 3),
   );
   geometry.setAttribute("skinIndex", new BufferAttribute(indices, 4));
-  if (extraIndices && extraWeights) {
+  if (extraIndices && additional) {
     geometry.setAttribute("skinIndex1", new BufferAttribute(extraIndices, 4));
-    geometry.setAttribute("skinWeight1", extraWeights.clone());
+    geometry.setAttribute("skinWeight1", additional.weights.clone());
     geometry.deleteAttribute("joints_1");
     geometry.deleteAttribute("weights_1");
   }

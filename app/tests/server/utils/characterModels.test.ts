@@ -20,7 +20,9 @@ const document = () => ({
   nodes: [{ name: "Outfit", mesh: 0, skin: 0 }, { name: "root" }],
   skins: [{ joints: [1] }],
   accessors: [{ count: 3 }],
-  meshes: [{ primitives: [{ attributes: { POSITION: 0 } }] }],
+  meshes: [
+    { primitives: [{ attributes: { POSITION: 0, JOINTS_0: 0, WEIGHTS_0: 0 } }] },
+  ],
   buffers: [{ byteLength: 0 }],
 });
 
@@ -37,7 +39,9 @@ const zonedModel = (
     floor?: number;
     primary?: number[];
     additional?: number[];
-    omitAdditionalJoints?: boolean;
+    primaryJoints?: Uint16Array;
+    additionalJoints?: Uint16Array;
+    omit?: "JOINTS_0" | "WEIGHTS_0" | "JOINTS_1" | "WEIGHTS_1";
     rigid?: boolean;
     hands?: boolean;
     sceneNodes?: number[];
@@ -46,7 +50,7 @@ const zonedModel = (
   const arrays = [
     ["POSITION", "VEC3", new Float32Array([0, 0, 0, 1, 0, 0, 0, 1, 0])],
     ["COLOR_0", "VEC3", new Float32Array(9).fill(1)],
-    ["JOINTS_0", "VEC4", new Uint16Array(12)],
+    ["JOINTS_0", "VEC4", skin?.primaryJoints ?? new Uint16Array(12)],
     [
       "WEIGHTS_0",
       "VEC4",
@@ -54,7 +58,7 @@ const zonedModel = (
     ],
     ...(skin?.additional
       ? ([
-          ["JOINTS_1", "VEC4", new Uint16Array(12)],
+          ["JOINTS_1", "VEC4", skin.additionalJoints ?? new Uint16Array(12)],
           ["WEIGHTS_1", "VEC4", new Float32Array(skin.additional)],
         ] as const)
       : []),
@@ -88,7 +92,7 @@ const zonedModel = (
     return view;
   });
   const attributes = Object.fromEntries(arrays.map(([name], i) => [name, i]));
-  if (skin?.omitAdditionalJoints) delete attributes.JOINTS_1;
+  if (skin?.omit) delete attributes[skin.omit];
   return glb(
     {
       ...document(),
@@ -965,16 +969,77 @@ it("preserves the role of core designs used by player appearance recipes", async
   );
 });
 
-it("rejects additional skin weights without matching joint indices before publication", async () => {
+it.each(["JOINTS_0", "WEIGHTS_0", "JOINTS_1", "WEIGHTS_1"] as const)(
+  "rejects a skinned model missing %s before publication",
+  async (omit) => {
+    await expect(
+      validateGeometry(
+        "missing-influences",
+        zonedModel([0, 0, 0], "root", 0, undefined, {
+          additional: Array(12).fill(0),
+          omit,
+        }),
+      ),
+    ).rejects.toThrow(
+      omit.endsWith("0")
+        ? "skin data is missing"
+        : "additional skin weights are incomplete",
+    );
+  },
+);
+
+it.each(["JOINTS_0", "JOINTS_1"] as const)(
+  "checks weighted %s indices against the source skin and ignores padding",
+  async (set) => {
+    const indices = new Uint16Array(12).fill(5);
+    indices[0] = 0;
+    indices[4] = 0;
+    indices[11] = 0;
+    const validate = () =>
+      validateGeometry(
+        "skin-joints",
+        zonedModel([0, 0, 0], "root", 0, undefined, {
+          primary: [1, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, set === "JOINTS_0" ? 1 : 0],
+          ...(set === "JOINTS_0"
+            ? { primaryJoints: indices }
+            : {
+                additional: [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1],
+                additionalJoints: indices,
+              }),
+        }),
+      );
+    await expect(validate()).resolves.toBeDefined();
+    vi.restoreAllMocks();
+    indices[11] = 5;
+    await expect(validate()).rejects.toThrow("unavailable joint");
+  },
+);
+
+it.each(["primaryJoints", "additionalJoints", "primary", "additional"] as const)(
+  "rejects a short skin attribute (%s)",
+  async (set) => {
+    await expect(
+      validateGeometry(
+        "short-joints",
+        zonedModel([0, 0, 0], "root", 0, undefined, {
+          additional: Array(12).fill(0),
+          [set]: set.endsWith("Joints") ? new Uint16Array(8) : Array(8).fill(0),
+        }),
+      ),
+    ).rejects.toThrow("skin attributes do not match");
+  },
+);
+
+it("rejects a skin with no weighted joint to establish its bind transform", async () => {
   await expect(
     validateGeometry(
-      "missing-joints",
+      "empty-skin",
       zonedModel([0, 0, 0], "root", 0, undefined, {
+        primary: Array(12).fill(0),
         additional: Array(12).fill(0),
-        omitAdditionalJoints: true,
       }),
     ),
-  ).rejects.toThrow("additional skin weights are incomplete");
+  ).rejects.toThrow("weighted joint");
 });
 
 it.each(["primary", "additional"] as const)(
