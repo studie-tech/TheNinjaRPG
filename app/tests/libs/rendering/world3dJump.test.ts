@@ -1,5 +1,9 @@
 import { expect, it } from "bun:test";
-import { createTravelJump, vaultProgress } from "@/libs/rendering/world3d/travelJump";
+import {
+  createTravelJump,
+  projectTravelJump,
+  vaultProgress,
+} from "@/libs/rendering/world3d/travelJump";
 import { wallObstacles } from "@/libs/rendering/world3d/wallLayout";
 
 it("allows one extra impulse, lands on a roof and falls when its support ends", () => {
@@ -52,4 +56,24 @@ it("cannot snap up onto an overhang above the apex", () => {
   jump.request();
   for (let i = 0; i < 10; i++) jump.advance(0.1, 0, 9);
   expect(jump.feet()).toBeUndefined();
+});
+
+it("projects the same airborne pose and rooftop support as the jumping player", () => {
+  const jump = createTravelJump();
+  jump.request();
+  jump.advance(0.35, 0);
+  jump.request();
+  jump.advance(0.01, 0);
+  const sample = jump.takeSample()!;
+  const local = jump.advance(0.16, 0);
+  const other = projectTravelJump(sample, 0.16, 0);
+  expect(other.y).toBeCloseTo(local.y);
+  expect(other.pose?.phase).toBeCloseTo(local.pose!.phase);
+  expect(other.pose?.second).toBeTrue();
+  for (let i = 0; i < 8; i++) jump.advance(0.1, 0, 8);
+  expect(jump.pending()).toBeTrue();
+  expect(projectTravelJump(jump.takeSample()!, 3, 0)).toEqual({ y: 8 });
+  jump.advance(0.02, 0);
+  expect(jump.pending()).toBeTrue();
+  expect(projectTravelJump(jump.takeSample()!, 1, 0).y).toBe(0);
 });

@@ -76,7 +76,12 @@ it.each([true, false, undefined])(
 it("carries the exact landing only on the destination channel", async () => {
   const bodies = sentBodies();
   const pusher = new Pusher("app", "key", "secret", "");
-  const arrival = { x: -1.42, z: 0.65, at: 400 };
+  const arrival = {
+    x: -1.42,
+    z: 0.65,
+    at: 400,
+    jump: { y: 4, speed: 10, second: true },
+  };
   const player = {
     userId: "walker",
     sector: 7,

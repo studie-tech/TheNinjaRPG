@@ -1,7 +1,7 @@
 import crypto from "node:crypto";
 import type { UserRank, UserStatus } from "@/drizzle/constants";
 import { env } from "@/env/server.mjs";
-import type { Footing } from "@/libs/sector-map/footing";
+import type { FootingEvent } from "@/libs/sector-map/footing";
 import { chunkArray } from "@/utils/array";
 
 /** Pusher and Soketi accept at most this many channels in one event request. */
@@ -151,7 +151,7 @@ export const updateUserOnMap = async (
     isElder?: boolean;
     status: UserStatus;
     stealthActive?: boolean;
-    arrival?: Footing & { at: number };
+    arrival?: Pick<FootingEvent, "x" | "z" | "jump" | "at">;
   },
 ) => {
   await pusher.trigger(sector.toString(), "event", {

@@ -7,7 +7,10 @@ const halfHeight = (Math.sqrt(3) * WORLD_HEX_RADIUS) / 2;
 export type Footing = { x: number; z: number };
 export type TravelCell = { sector: number; col: number; row: number };
 export type SectorFooting = TravelCell & Footing;
-export type FootingEvent = SectorFooting & { userId: string; at: number };
+/** An absent speed means the actor is standing on a raised surface. */
+export type JumpSample = { y: number; speed?: number; second?: boolean };
+export type SharedFooting = SectorFooting & { jump?: JumpSample };
+export type FootingEvent = SharedFooting & { userId: string; at: number };
 
 /** Compare persisted positions independently of movement within the hex. */
 export const sameTravelCell = (a: TravelCell, b: TravelCell) =>

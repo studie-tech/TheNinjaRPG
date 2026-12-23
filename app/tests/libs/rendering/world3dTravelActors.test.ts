@@ -1865,3 +1865,32 @@ it("clears a wall mid-stride and lands on the destination at the published time"
   expect(record.root.position.x).toBeCloseTo(6);
   f.actors.dispose();
 });
+
+it("plays remote jumps on the animation clock through a move and lands without another packet", () => {
+  const foot = { sector: 724, col: 2, row: 2, x: 0, z: 0 };
+  const jump = { y: 4, speed: 14, second: true, receivedAt: 1000 };
+  const f = fixture(false, undefined, () => ({ ...foot, jump }));
+  f.visible("near");
+  const actor = f.actors.records.get("user:other")!;
+  const steps = new Map([
+    [
+      "other",
+      {
+        from: { sector: 724, x: 1, y: 2 },
+        to: { sector: 724, x: 2, y: 2 },
+        startedAt: 1000,
+        vault: { top: 8, duration: 540 },
+      },
+    ],
+  ]);
+  f.actors.update(1200, 0.05, false, steps, 1234567);
+  expect(actor.root.position.y).toBeCloseTo(5.44);
+  expect(actor.lift).toBeCloseTo(5.44);
+  f.update(2000);
+  expect(actor.root.position.y).toBe(0);
+  expect(actor.lift).toBe(0);
+  foot.col++;
+  f.update(1200);
+  expect(actor.root.position.y).toBe(0);
+  f.actors.dispose();
+});

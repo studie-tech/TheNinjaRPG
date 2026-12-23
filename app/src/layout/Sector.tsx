@@ -128,6 +128,7 @@ import {
   type FootingEvent,
   insideTravelCell,
   type SectorFooting,
+  type SharedFooting,
 } from "@/libs/sector-map/footing";
 import { buildWindowNav } from "@/libs/sector-map/navigation";
 import type { WithUnpackedMap } from "@/libs/sector-map/packing";
@@ -443,7 +444,7 @@ const SectorScene = (props: SectorProps & { centerEntry: SectorWindowEntry }) =>
   const thirdPerson = !isTutorialActive(profile);
   const shareFooting = useSceneMutation({
     mutationKey: getMutationKey(api.travel.shareFooting),
-    mutationFn: (point: SectorFooting) =>
+    mutationFn: (point: SharedFooting) =>
       utils.client.travel.shareFooting.mutate(point),
     meta: { handlesTransportError: true },
     retry: false,
@@ -2126,7 +2127,7 @@ const SectorScene = (props: SectorProps & { centerEntry: SectorWindowEntry }) =>
         event: ({
           arrival,
           ...data
-        }: UserData & { arrival?: Pick<FootingEvent, "x" | "z" | "at"> }) => {
+        }: UserData & { arrival?: Pick<FootingEvent, "x" | "z" | "jump" | "at"> }) => {
           if (data.userId && data.userId !== userRef.current?.userId) {
             travel.scene.current?.forgetFooting(
               data.userId,

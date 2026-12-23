@@ -59,7 +59,11 @@ import {
   worldGroundHeight,
   worldGroundPoint,
 } from "@/libs/rendering/world3d/terrain";
-import { type AirPose, vaultProgress } from "@/libs/rendering/world3d/travelJump";
+import {
+  type AirPose,
+  projectTravelJump,
+  vaultProgress,
+} from "@/libs/rendering/world3d/travelJump";
 import {
   createTravelTracks,
   type TrackSurface,
@@ -68,6 +72,7 @@ import { wildlifeSegment, wildlifeWalk } from "@/libs/rendering/world3d/wildlife
 import {
   type Footing,
   insideTravelCell,
+  type JumpSample,
   type SectorFooting,
   type TravelCell,
 } from "@/libs/sector-map/footing";
@@ -77,6 +82,10 @@ import { npcWalkPose } from "@/libs/storyScene";
 import { villageDutyPursuitPosition } from "@/libs/villageDuty";
 import { canonicalJson } from "@/utils/canonicalJson";
 import type { CharacterModelDetail } from "@/validators/characterModel";
+
+export type TravelFooting = SectorFooting & {
+  jump?: JumpSample & { receivedAt: number };
+};
 
 // ANBU keep their interaction permissions even when the viewer sees only their uniform.
 const anbuUniform = canonicalJson(anonymousSpriteAppearance(true));
@@ -96,7 +105,7 @@ export const createWorldTravelActors = (options: {
     upright: boolean,
   ) => number;
   turnTarget?: () => number | undefined;
-  footing?: (id: string) => SectorFooting | undefined;
+  footing?: (id: string) => TravelFooting | undefined;
   standingOffset?: (cell: TravelCell) => Footing | undefined;
   flight?: (
     delta: number,
@@ -462,6 +471,11 @@ export const createWorldTravelActors = (options: {
           sample.sector === (step?.to.sector ?? sector) &&
           sample.col === (step?.to.x ?? cell.col) &&
           sample.row === (step?.to.y ?? cell.row);
+        // A batched sprint may still be traversing the intermediate tiles.
+        const shared =
+          !own && (precise || (step && step.to.sector === sample?.sector))
+            ? sample?.jump
+            : undefined;
         let offset = precise
           ? sample
           : worldGroundPoint(placement.offset, placement.tile.width);
@@ -534,7 +548,7 @@ export const createWorldTravelActors = (options: {
               dz = to.z + offset.z - record.edge.z;
             x = record.edge.x + dx * progress;
             y = from.y + (to.y - from.y) * progress;
-            if (step.vault && phase < 1) {
+            if (step.vault && !shared && phase < 1) {
               // A click from a rooftop starts at the player's actual height.
               const launch = step.vault.launch ?? from.y;
               const lift = Math.max(
@@ -702,8 +716,12 @@ export const createWorldTravelActors = (options: {
         if (walking) record.turnAt = now + 3000;
         y = options.surface?.(x, z, y) ?? y;
         const ground = y;
-        if (local && options.flight) {
-          const flight = options.flight(delta, { x, z }, ground);
+        const flight = local
+          ? options.flight?.(delta, { x, z }, ground)
+          : shared
+            ? projectTravelJump(shared, (now - shared.receivedAt) / 1000, ground)
+            : undefined;
+        if (flight) {
           y = flight.y;
           air = flight.pose;
           if (air) record.lift = Math.max(0, y - ground);

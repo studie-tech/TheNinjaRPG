@@ -409,7 +409,16 @@ const remotePosition = (longitude: number, latitude = 0) => ({
 it("refines only an existing awake remote actor on the published tile", () => {
   const player = { ...remotePosition(2), status: "AWAKE" };
   const test = walkScope([player]);
-  const event = { userId: "walker", sector: 1, col: 2, row: 0, x: 1, z: 0.2, at: 5 };
+  const event = {
+    userId: "walker",
+    sector: 1,
+    col: 2,
+    row: 0,
+    x: 1,
+    z: 0.2,
+    at: 5,
+    jump: { y: 3, speed: 17 },
+  };
   for (const patch of [
     { sector: 2 },
     { col: 1 },
@@ -428,7 +437,12 @@ it("refines only an existing awake remote actor on the published tile", () => {
 
 it("animates toward the published edge without storing a visual arrival on user data", () => {
   const test = walkScope([remotePosition(0)], true);
-  const arrival = { x: -1.45, z: 0.72, at: 400 };
+  const arrival = {
+    x: -1.45,
+    z: 0.72,
+    at: 400,
+    jump: { y: 4, speed: 10, second: true },
+  };
   test.broadcast({ ...remotePosition(1), status: "AWAKE", arrival });
   expect(test.scene.receiveFooting).toHaveBeenCalledWith({
     ...arrival,
