@@ -45,6 +45,8 @@ export const TravelStick = ({ steer }: { steer: (input: Footing) => void }) => {
         className="pointer-events-auto grid size-24 touch-none place-items-center rounded-full border border-white/50 bg-black/30 shadow-md select-none"
         onPointerDown={(event) => {
           if (!event.isPrimary) return;
+          // The scene stops movement on focusin, so focus before steering.
+          event.currentTarget.focus({ preventScroll: true });
           event.currentTarget.setPointerCapture(event.pointerId);
           update(event);
         }}
