@@ -439,7 +439,7 @@ const equipmentResources = (motion?: Parameters<typeof customBodyResources>[0]) 
   return { ...f, equipment: model };
 };
 
-/** Only Outfit is selected. Scene order, independent of node order, determines the template. */
+/** Scene order, independent of node order, determines the template. */
 const twoRigModel = (first: "Outfit" | "Other") => {
   const raw = zonedModel([0, 0, 0], "root", 0, undefined, { hands: true }),
     length = new DataView(raw.buffer).getUint32(12, true),
@@ -449,6 +449,48 @@ const twoRigModel = (first: "Outfit" | "Other") => {
   data.scenes[0].nodes = first === "Other" ? [4, 5, 0, 1] : [0, 1, 4, 5];
   return glb(data, raw.subarray(28 + length));
 };
+
+it("rejects template joints outside the scene cloned for the character", async () => {
+  const f = customBodyResources();
+  f.model.variants.male.main[0]!.media = f.resource(
+    "detached-root",
+    zonedModel([0, 0, 0], "root", 0, undefined, { sceneNodes: [0] }),
+  );
+  await expect(validateCharacterModelResources(f.model, null)).rejects.toThrow(
+    "active model scene",
+  );
+});
+
+it("checks selected skin influences against the body template", async () => {
+  const f = customBodyResources(),
+    piece = f.model.variants.male.main[0]!;
+  piece.media = f.resource("outfit-first", twoRigModel("Outfit"));
+  piece.parts = [{ node: "Other", skinned: true }];
+  await expect(validateCharacterModelResources(f.model, null)).rejects.toThrow(
+    "unavailable joint",
+  );
+});
+
+it("allows added cloth joints only where the detail level declares them", async () => {
+  const f = customBodyResources(),
+    raw = zonedModel([0, 0, 0], "cloth_skirt"),
+    length = new DataView(raw.buffer).getUint32(12, true),
+    data = JSON.parse(new TextDecoder().decode(raw.subarray(20, 20 + length)));
+  data.nodes[1].extras = { characterCloth: { length: 0.4 } };
+  data.nodes.push({ name: "root", children: [1] });
+  data.scenes[0].nodes = [0, 2];
+  const main = f.model.variants.male.main;
+  const skirt = {
+    ...main[0]!,
+    media: f.resource("skirt", glb(data, raw.subarray(28 + length))),
+  };
+  main.push(skirt);
+  await expect(validateCharacterModelResources(f.model, null)).resolves.toBeDefined();
+  skirt.detail = { distant: f.resource("unbound-skirt", raw) };
+  await expect(validateCharacterModelResources(f.model, null)).rejects.toThrow(
+    "unavailable joint",
+  );
+});
 
 it("checks body motions against the first active skin even when it is unselected", async () => {
   const f = customBodyResources();
