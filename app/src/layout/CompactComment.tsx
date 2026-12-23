@@ -142,7 +142,7 @@ export function CompactComment(props: CompactCommentProps) {
         )}
         {comment.staffConcern && <StaffConcernNotice />}
         {reactions.length > 0 && (
-          <TooltipProvider delayDuration={300}>
+          <TooltipProvider>
             <div className="mt-[4px] flex flex-wrap gap-[4px]">
               {reactions.map(([emoji, usernames]) => (
                 <ReactionPill

@@ -3,7 +3,15 @@ import type * as React from "react";
 import { usePortalContainer } from "@/components/ui/portal-container";
 import { cn } from "@/libs/shadui";
 
-const TooltipProvider = TooltipPrimitive.Provider;
+/** Hover time before a tooltip opens, so a pointer passing over its trigger does not open it. */
+export const TOOLTIP_DELAY_MS = 300;
+
+const TooltipProvider = ({
+  delayDuration = TOOLTIP_DELAY_MS,
+  ...props
+}: React.ComponentProps<typeof TooltipPrimitive.Provider>) => (
+  <TooltipPrimitive.Provider delayDuration={delayDuration} {...props} />
+);
 
 const Tooltip = TooltipPrimitive.Root;
 

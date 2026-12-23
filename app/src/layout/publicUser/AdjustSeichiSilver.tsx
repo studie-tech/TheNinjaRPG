@@ -59,7 +59,7 @@ export const AdjustSeichiSilver: React.FC<AdjustSeichiSilverProps> = ({
 
   return (
     <>
-      <TooltipProvider delayDuration={50}>
+      <TooltipProvider>
         <Tooltip>
           <TooltipTrigger asChild>
             <button

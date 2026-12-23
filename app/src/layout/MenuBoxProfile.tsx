@@ -123,6 +123,7 @@ const MenuBoxProfile: React.FC<MenuBoxProfileProps> = ({ presentation = "full" }
               <ProfileTimers />
               <ProfileDailyActivities />
               <ProfileReputation />
+              <ProfileBracket />
             </div>
           </>
         )}
@@ -241,7 +242,7 @@ export const ProfileLevel: React.FC<{
   const { data: userData } = useUserDataSelector(selectLevel);
   const assignExperienceAction =
     !compact && userData && userData.unassignedExperience > 0 ? (
-      <TooltipProvider delayDuration={50}>
+      <TooltipProvider>
         <Tooltip>
           <TooltipTrigger asChild>
             <Link
@@ -296,7 +297,7 @@ export const ProfileLevel: React.FC<{
   );
 };
 
-/** Status, village and PvP bracket. */
+/** Status and village. */
 const ProfileStanding = () => {
   const { data: userData } = useUserDataSelector(selectStanding);
   return (
@@ -315,7 +316,6 @@ const ProfileStanding = () => {
           </Link>
         </p>
       )}
-      <ProfileBracket />
     </>
   );
 };
@@ -330,7 +330,7 @@ export const ProfileBracket: React.FC<{ compact?: boolean }> = ({
   }));
   if (!userData) return null;
   return (
-    <TooltipProvider delayDuration={50}>
+    <TooltipProvider>
       <Tooltip>
         <TooltipTrigger asChild>
           {compact ? (
@@ -444,7 +444,7 @@ export const ProfileMoney: React.FC<{ hasLocation: boolean; compact?: boolean }>
 }) => {
   const { data: money } = useUserDataSelector(selectMoney);
   return (
-    <TooltipProvider delayDuration={50}>
+    <TooltipProvider>
       <Tooltip>
         <TooltipTrigger asChild>
           <Link
@@ -531,7 +531,7 @@ export const ProfileTimers: React.FC<{ compact?: boolean }> = ({ compact = false
   return (
     <>
       {mealBuffs.map((buff) => (
-        <TooltipProvider key={buff.id} delayDuration={50}>
+        <TooltipProvider key={buff.id}>
           <Tooltip>
             <TooltipTrigger className="w-full">
               <div className="flex flex-row items-center">
@@ -558,7 +558,7 @@ export const ProfileTimers: React.FC<{ compact?: boolean }> = ({ compact = false
         </TooltipProvider>
       ))}
       {userData && immunitySecsLeft > 0 && (
-        <TooltipProvider delayDuration={50}>
+        <TooltipProvider>
           <Tooltip>
             <TooltipTrigger className="w-full">
               <div className="flex flex-row items-center">
@@ -577,7 +577,7 @@ export const ProfileTimers: React.FC<{ compact?: boolean }> = ({ compact = false
         </TooltipProvider>
       )}
       {userData && !userData.battleId && bracketImmunitySecsLeft > 0 && (
-        <TooltipProvider delayDuration={50}>
+        <TooltipProvider>
           <Tooltip>
             <TooltipTrigger className="w-full">
               <div className="flex flex-row items-center text-orange-500">
@@ -598,7 +598,7 @@ export const ProfileTimers: React.FC<{ compact?: boolean }> = ({ compact = false
         </TooltipProvider>
       )}
       {userData && !userData.battleId && warParticipantSecsLeft > 0 && (
-        <TooltipProvider delayDuration={50}>
+        <TooltipProvider>
           <Tooltip>
             <TooltipTrigger className="w-full">
               <div className="flex flex-row items-center text-red-500">
@@ -820,7 +820,7 @@ const SidebarTimerRow: React.FC<{
   showSummaryLabel?: boolean;
   children: React.ReactNode;
 }> = ({ icon, href, tooltip, children, showSummaryLabel = false }) => (
-  <TooltipProvider delayDuration={50}>
+  <TooltipProvider>
     <Tooltip>
       <TooltipTrigger className="w-full">
         <div className="flex flex-row items-center hover:text-orange-500">
@@ -841,7 +841,7 @@ const SidebarLinkRow: React.FC<{
   label?: string;
   children: React.ReactNode;
 }> = ({ href, tooltip, label = tooltip, children }) => (
-  <TooltipProvider delayDuration={50}>
+  <TooltipProvider>
     <Tooltip>
       <TooltipTrigger asChild>
         <Link href={href} aria-label={label} className="w-full hover:text-orange-500">
