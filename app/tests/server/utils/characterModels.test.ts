@@ -439,6 +439,50 @@ const equipmentResources = (motion?: Parameters<typeof customBodyResources>[0]) 
   return { ...f, equipment: model };
 };
 
+/** Only Outfit is selected. Scene order, independent of node order, determines the template. */
+const twoRigModel = (first: "Outfit" | "Other") => {
+  const raw = zonedModel([0, 0, 0], "root", 0, undefined, { hands: true }),
+    length = new DataView(raw.buffer).getUint32(12, true),
+    data = JSON.parse(new TextDecoder().decode(raw.subarray(20, 20 + length)));
+  data.nodes.push({ name: "Other", mesh: 0, skin: 1 }, { name: "otherRoot" });
+  data.skins.push({ joints: [5] });
+  data.scenes[0].nodes = first === "Other" ? [4, 5, 0, 1] : [0, 1, 4, 5];
+  return glb(data, raw.subarray(28 + length));
+};
+
+it("checks body motions against the first active skin even when it is unselected", async () => {
+  const f = customBodyResources();
+  f.model.variants.male.main[0]!.media = f.resource(
+    "other-first",
+    twoRigModel("Other"),
+  );
+  await expect(validateCharacterModelResources(f.model, null)).rejects.toThrow(
+    "unique body joints",
+  );
+});
+
+it("requires equipment sockets on the first active skin of the motion template", async () => {
+  const f = equipmentResources();
+  f.equipment.variants.male.motionSets!.main.rig.media = f.resource(
+    "other-first",
+    twoRigModel("Other"),
+  );
+  await expect(validateCharacterModelResources(f.equipment, null)).rejects.toThrow(
+    "attachment joints",
+  );
+});
+
+it("preserves the first body skin across detail levels with the same set of rigs", async () => {
+  const f = customBodyResources(),
+    piece = f.model.variants.male.main[0]!;
+  piece.media = f.resource("outfit-first", twoRigModel("Outfit"));
+  await expect(validateCharacterModelResources(f.model, null)).resolves.toBeDefined();
+  piece.detail = { distant: f.resource("other-first", twoRigModel("Other")) };
+  await expect(validateCharacterModelResources(f.model, null)).rejects.toThrow(
+    "preserve the source rig",
+  );
+});
+
 it("validates equipment clips against their declared body rig and reuses unchanged validation", async () => {
   const f = equipmentResources();
   const saved = await validateCharacterModelResources(f.equipment, null);
@@ -876,7 +920,7 @@ it.each(["first", "last"] as const)(
     ).rejects.toThrow("missing or duplicate joints");
   },
 );
-it("checks nested skins without adding their joints to the first rig's motion targets", () => {
+it("checks joint names on nested skins below a selected part", () => {
   const data = {
     ...document(),
     nodes: [
@@ -888,7 +932,7 @@ it("checks nested skins without adding their joints to the first rig's motion ta
     ],
     skins: [{ joints: [1] }, { joints: [1, 3] }],
   };
-  expect(validateCharacterModelDocument(glb(data), variant)).toEqual(new Set(["root"]));
+  expect(() => validateCharacterModelDocument(glb(data), variant)).not.toThrow();
   data.nodes[3]!.name = "root";
   expect(() => validateCharacterModelDocument(glb(data), variant)).toThrow(
     "missing or duplicate joints",
