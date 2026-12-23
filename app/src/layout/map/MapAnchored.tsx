@@ -61,12 +61,12 @@ export const MapAnchored = ({
     const place = (point: Parameters<Parameters<MapAnchors["follow"]>[2]>[0]) => {
       if (!element) return;
       if (entrance) {
-        const roof = point && buildingEntrance(point);
-        element.style.display = roof ? "" : "none";
-        if (!roof) return;
-        element.style.transform = `translate3d(${roof.right}px, ${roof.top}px, 0) translateX(-100%)`;
-        element.style.setProperty("--building-action-size", `${roof.size}px`);
-        element.style.setProperty("--building-touch-size", `${roof.touch}px`);
+        const door = point && buildingEntrance(point);
+        element.style.display = door ? "" : "none";
+        if (!door) return;
+        element.style.transform = `translate3d(${door.x}px, ${door.y}px, 0) translate(-50%, -50%)`;
+        element.style.setProperty("--building-action-size", `${door.size}px`);
+        element.style.setProperty("--building-touch-size", `${door.touch}px`);
         return;
       }
       const shown = !!point && isOnCanvas(point);

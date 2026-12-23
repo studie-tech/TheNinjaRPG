@@ -153,6 +153,24 @@ it.each(["key", "stick"])(
   },
 );
 
+it.each(["key", "stick"])(
+  "enters only on a deliberate %s stride, then stops",
+  (input) => {
+    const enter = vi.fn(() => true);
+    const walker = createSectorWalker({}, vi.fn(), () => true, undefined, enter);
+    walker.update(snapshot, 100, 0, 0);
+    walker.aim({ ...walker.point()!, z: -0.3 });
+    walker.update(snapshot, 200, 0.1, 0);
+    expect(enter).not.toHaveBeenCalled();
+    if (input === "key") walker.key("w");
+    else walker.steer({ x: 0, z: -1 });
+    expect(walker.update(snapshot, 300, 0.1, 0)).toBeFalse();
+    walker.update(snapshot, 400, 0.1, 0);
+    expect(enter).toHaveBeenCalledTimes(1);
+    expect(walker.point()?.z).toBe(0);
+  },
+);
+
 it("coalesces steering, publishes the final stop and never requests a tile for a local tap", () => {
   const onStep = vi.fn(),
     onFooting = vi.fn();

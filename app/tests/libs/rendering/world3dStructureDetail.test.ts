@@ -154,29 +154,30 @@ it("keeps the original picking and reflection surfaces and releases the sector i
     });
     const [first, second] = parts;
     if (!first || !second) throw new Error("Missing test structures");
-    const facade = sector.boundsFor("academy", new Box3())!;
+    const facade = new Box3().setFromObject(first);
+    const door = sector.doorFor("academy", new Vector3())!;
     expect(facade.isEmpty()).toBeFalse();
-    expect(sector.boundsFor("absent", new Box3())).toBeNull();
+    expect(sector.doorFor("absent", new Vector3())).toBeNull();
     const eye = new Vector3(3, 8, 2);
     const centre = facade.getCenter(new Vector3());
     sector.updateDetail(() => 1, 1, centre.clone().setZ(-9), centre.clone().setZ(9));
-    expect(sector.boundsFor("academy", new Box3())).toBeNull();
+    expect(sector.doorFor("academy", new Vector3())).toBeNull();
     // The mirror sees the full facade while the viewer grazes its edge.
     sector.updateDetail(() => 1, 1, eye, undefined, true);
-    expect(sector.boundsFor("academy", new Box3())).toBeNull();
+    expect(sector.doorFor("academy", new Vector3())).toBeNull();
     const edge = centre.clone().setX(facade.max.x + 0.24);
     sector.updateDetail(() => 1, 1, edge.clone().setZ(-9), edge.clone().setZ(9));
-    expect(sector.boundsFor("academy", new Box3())).toBeNull();
+    expect(sector.doorFor("academy", new Vector3())).toBeNull();
     edge.x += 0.2;
     sector.updateDetail(() => 1, 1, edge.clone().setZ(-9), edge.clone().setZ(9));
-    expect(sector.boundsFor("academy", new Box3())?.equals(facade)).toBeTrue();
+    expect(sector.doorFor("academy", new Vector3())?.equals(door)).toBeTrue();
     sector.updateDetail(() => 1, 1, eye);
-    expect(sector.boundsFor("academy", new Box3())?.equals(facade)).toBeTrue();
+    expect(sector.doorFor("academy", new Vector3())?.equals(door)).toBeTrue();
     sector.container.position.set(44, 0, 26);
     expect(
       sector
-        .boundsFor("academy", new Box3())
-        ?.equals(facade.clone().translate(sector.container.position)),
+        .doorFor("academy", new Vector3())
+        ?.equals(door.clone().add(sector.container.position)),
     ).toBeTrue();
     sector.container.position.set(0, 0, 0);
     sector.container.updateMatrixWorld(true);
@@ -295,7 +296,7 @@ it("keeps the original picking and reflection surfaces and releases the sector i
     expect(first.layers.isEnabled(0)).toBeFalse();
     expect(first.layers.isEnabled(WORLD_MODEL_SHADOW_LAYER)).toBeTrue();
     expect(shadows.every((mesh) => mesh.visible)).toBeTrue();
-    expect(sector.boundsFor("academy", new Box3())?.equals(facade)).toBeTrue();
+    expect(sector.doorFor("academy", new Vector3())?.equals(door)).toBeTrue();
     frame(0, edgeY - 0.01, true, 5000);
     expect(first.layers.isEnabled(0)).toBeTrue();
     expect(second.layers.isEnabled(0)).toBeFalse();

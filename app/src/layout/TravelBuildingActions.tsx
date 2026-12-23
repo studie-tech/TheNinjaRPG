@@ -26,7 +26,7 @@ export const TravelBuildingControl = ({
   openingServiceId: string | null;
   onClose: () => void;
 }) => {
-  const { nearby, hovered, dismissed } = useSyncExternalStore(
+  const { nearby, hovered, dismissed, choosing } = useSyncExternalStore(
     selection.subscribe,
     selection.get,
     selection.get,
@@ -34,16 +34,11 @@ export const TravelBuildingControl = ({
   if (dismissed) return null;
   const structure = structures.find((entry) => entry.id === (hovered ?? nearby));
   if (!structure) return null;
-  const services = structures.filter(
-    (service) =>
-      (service.hasPage || service.id === nearby) &&
-      service.route &&
-      service.longitude === structure.longitude &&
-      service.latitude === structure.latitude,
-  );
+  const services = servicesAt(structures, structure, nearby);
   return (
     <TravelBuildingActions
-      key={structure.id}
+      key={choosing ? `choose-${structure.id}` : structure.id}
+      chooseOnArrival={choosing}
       structure={structure}
       services={services}
       onGoTo={() => onGoTo(structure)}
@@ -56,9 +51,10 @@ export const TravelBuildingControl = ({
   );
 };
 
-/** A compact entrance control follows the building's upper-right corner through pan and zoom. */
+/** Follow the door panel through pan, rotation and zoom. */
 export const TravelBuildingActions = ({
   structure,
+  chooseOnArrival = false,
   services,
   anchors,
   sector,
@@ -69,6 +65,7 @@ export const TravelBuildingActions = ({
   onClose,
 }: {
   structure: VillageStructure;
+  chooseOnArrival?: boolean;
   /** Colocated destinations share one entrance control. */
   services: VillageStructure[];
   anchors: MapAnchors;
@@ -79,7 +76,7 @@ export const TravelBuildingActions = ({
   openingServiceId?: string | null;
   onClose: () => void;
 }) => {
-  const [servicesOpen, setServicesOpen] = useState(false);
+  const [servicesOpen, setServicesOpen] = useState(chooseOnArrival);
   const contentRef = useRef<HTMLFieldSetElement>(null);
   useEffect(() => {
     if (servicesOpen) return;
@@ -148,7 +145,13 @@ export const TravelBuildingActions = ({
         className="pointer-events-auto size-[var(--building-action-size)] min-w-0 pointer-coarse:size-[var(--building-touch-size)]"
       >
         {services.length > 1 ? (
-          <Popover open={servicesOpen} onOpenChange={setServicesOpen}>
+          <Popover
+            open={servicesOpen}
+            onOpenChange={(open) => {
+              setServicesOpen(open);
+              if (!open && chooseOnArrival) onClose();
+            }}
+          >
             <PopoverTrigger asChild>{action}</PopoverTrigger>
             <PopoverContent
               align="end"
@@ -167,6 +170,7 @@ export const TravelBuildingActions = ({
                   className="h-auto min-h-[44px] w-full justify-start text-left whitespace-normal"
                   onClick={() => {
                     setServicesOpen(false);
+                    if (chooseOnArrival) onClose();
                     onEnter(destination);
                   }}
                 >
@@ -183,11 +187,28 @@ export const TravelBuildingActions = ({
   );
 };
 
-/** A tap holds the entrance across empty space between a roof and its control. */
+const servicesAt = (
+  structures: VillageStructure[],
+  structure: VillageStructure,
+  nearby: string | null,
+) =>
+  structures.filter(
+    (service) =>
+      (service.hasPage || service.id === nearby) &&
+      service.route &&
+      service.longitude === structure.longitude &&
+      service.latitude === structure.latitude,
+  );
+
+/** Keep the selected entrance in reach while moving between the map and its control. */
 export const createBuildingSelection = () => {
   const initial = { nearby: null, hovered: null, dismissed: false };
-  let state: { nearby: string | null; hovered: string | null; dismissed: boolean } =
-    initial;
+  let state: {
+    nearby: string | null;
+    hovered: string | null;
+    dismissed: boolean;
+    choosing?: boolean;
+  } = initial;
   let pointer: string | null = null;
   let isPinned = false;
   const listeners = new Set<() => void>();
@@ -195,7 +216,8 @@ export const createBuildingSelection = () => {
     if (
       next.nearby === state.nearby &&
       next.hovered === state.hovered &&
-      next.dismissed === state.dismissed
+      next.dismissed === state.dismissed &&
+      next.choosing === state.choosing
     )
       return;
     state = next;
@@ -210,22 +232,39 @@ export const createBuildingSelection = () => {
     },
     approach: (nearby: string | null) => {
       if (nearby === state.nearby) return;
-      if (nearby && isPinned) {
+      if (nearby && isPinned && !(state.choosing && nearby === state.hovered)) {
         isPinned = false;
         set({ nearby, hovered: null, dismissed: false });
       } else set({ ...state, nearby, dismissed: false });
     },
+    walkInto: (
+      id: string,
+      structures: VillageStructure[],
+      enter: (service: VillageStructure) => void,
+    ) => {
+      const door = structures.find((s) => s.id === id && s.hasPage);
+      if (!door) return false;
+      const services = servicesAt(structures, door, state.nearby);
+      const first = services[0];
+      if (!first) return false;
+      if (services.length === 1) enter(first);
+      else {
+        isPinned = true;
+        set({ nearby: state.nearby, hovered: id, dismissed: false, choosing: true });
+      }
+      return true;
+    },
     pointAt: (hovered: string | null, tap = false) => {
       // The camera re-picks a stationary pointer. Only a new hover or tap reopens a dismissed door.
-      if (!tap && pointer === hovered) return;
+      if (!tap && (state.choosing || pointer === hovered)) return;
       pointer = hovered;
       if (!tap && isPinned && (!hovered || hovered === state.hovered)) return;
       isPinned = tap && !!hovered;
-      set({ ...state, hovered, dismissed: false });
+      set({ nearby: state.nearby, hovered, dismissed: false });
     },
     dismiss: () => {
       isPinned = false;
-      set({ ...state, hovered: null, dismissed: !!state.nearby });
+      set({ nearby: state.nearby, hovered: null, dismissed: !!state.nearby });
     },
     subscribe: (listener: () => void) => {
       listeners.add(listener);

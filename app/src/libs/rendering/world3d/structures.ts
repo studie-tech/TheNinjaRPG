@@ -96,6 +96,7 @@ export const createWorldStructures = async (
     instance: Group;
     bounds: Box3;
     visibleBounds: Box3;
+    door: Vector3;
     contact?: { x: number; z: number; y?: number };
     direct: ReturnType<typeof structureView>;
     reflected: ReturnType<typeof structureView>;
@@ -209,6 +210,16 @@ export const createWorldStructures = async (
           }
           // Preserve the published road footprint and scale about the doorstep.
           const bounds = new Box3().setFromObject(instance);
+          // The published entrance marks the street end of the steps. Sample the
+          // recessed panel once in model space, before scaling and rotating the site.
+          const entry = definition.entrance;
+          const door = new Vector3(entry.x, entry.y + 1.52, entry.z);
+          const probe = new Raycaster();
+          probe.ray.origin.copy(door).setZ(bounds.max.z + 1);
+          probe.ray.direction.set(0, 0, -1);
+          const panel = probe.intersectObject(instance, true)[0];
+          // An open arch can see all the way through to the opposite wall.
+          if (panel && panel.point.z > entry.z - 3) door.z = panel.point.z;
           const distantWindows = { value: false };
           const panes: WindowLight[] = [];
           // Work in building coordinates before the site rotates or scales the walls.
@@ -244,6 +255,7 @@ export const createWorldStructures = async (
             instance,
             bounds,
             visibleBounds,
+            door,
             stairs: fittings
               ? readStoneStairs(surfaces, definition.entrance, definition.route)
               : undefined,
@@ -468,14 +480,29 @@ export const createWorldStructures = async (
     return {
       container,
       climate,
-      /** Reuse the room's local box through detail swaps and sector re-anchoring. */
-      boundsFor: (id: string, out: Box3) => {
+      /** Keep the panel fixed through detail swaps and sector re-anchoring. */
+      doorFor: (id: string, out: Vector3) => {
         const site = foundations.find(({ instance }) =>
           instance.userData.structureIds.includes(id),
         );
         if (!site || site.direct.cutaway) return null;
-        site.instance.updateWorldMatrix(true, false);
-        return out.copy(site.visibleBounds).applyMatrix4(site.instance.matrixWorld);
+        return site.instance.localToWorld(out.copy(site.door));
+      },
+      /** Only a stride into the front step can enter. Test in the doorway's
+       * local frame so rotated buildings and off-centre doors behave alike. */
+      doorAt: (from: Footing, to: Footing) => {
+        for (const { instance, bounds, door } of foundations) {
+          instance.worldToLocal(start.set(from.x, 0, from.z));
+          const gap = start.z - bounds.max.z;
+          if (gap < -0.0001) continue;
+          instance.worldToLocal(local.set(to.x, 0, to.z));
+          const inward = start.z - local.z;
+          const across = local.x - start.x;
+          if (inward <= Math.max(gap + 0.0001, Math.abs(across) * 0.5)) continue;
+          const x = start.x + across * (Math.max(0, gap) / inward);
+          if (Math.abs(x - door.x) <= 0.65)
+            return instance.userData.structureId as string;
+        }
       },
       updateDetail: (
         pixelsPerMetre: (point: Vector3) => number,

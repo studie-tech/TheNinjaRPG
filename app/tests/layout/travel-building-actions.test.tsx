@@ -4,6 +4,7 @@ import type { VillageStructure } from "@/drizzle/schema";
 import {
   createBuildingSelection,
   TravelBuildingActions,
+  TravelBuildingControl,
 } from "@/layout/TravelBuildingActions";
 import { createMapAnchors } from "@/libs/mapAnchors";
 import {
@@ -26,22 +27,21 @@ const shop = {
 
 const building = () => {
   const anchors = createMapAnchors();
-  const project = (x: number, top: number, span: number, rise: number) => {
+  const project = (x: number, top: number, tile: number) => {
     for (const [id, { anchor }] of anchors.wanted()) {
       if (anchor.kind !== "structure" || anchor.id !== shop.id || anchor.sector !== 296)
         continue;
       anchors.report(id, {
         x,
         top,
-        foot: top + rise,
-        span,
-        tile: 0,
+        foot: top,
+        tile,
         width: 600,
         height: 400,
       });
     }
   };
-  anchors.onWanted(() => project(150, 100, 100, 80));
+  anchors.onWanted(() => project(150, 100, 100));
   return { anchors, project };
 };
 
@@ -132,6 +132,35 @@ it("keeps focus on the map when hovered and allows Escape to dismiss the actions
   expect(onClose).toHaveBeenCalledTimes(1);
 });
 
+it("walks into a single service or opens the shared doorway menu", () => {
+  const selection = createBuildingSelection();
+  const onEnter = vi.fn();
+  const itemShop = { ...shop, hasPage: 1 };
+  const bank = { ...itemShop, id: "bank", name: "Bank", route: "/bank" };
+  expect(selection.walkInto(shop.id, [itemShop], onEnter)).toBeTrue();
+  expect(onEnter).toHaveBeenCalledWith(itemShop);
+  const structures = [itemShop, bank];
+  expect(selection.walkInto(shop.id, structures, onEnter)).toBeTrue();
+  selection.pointAt("other");
+  const view = render(
+    <TravelBuildingControl
+      selection={selection}
+      structures={structures}
+      sector={296}
+      anchors={building().anchors}
+      boundary={document.body}
+      onEnter={onEnter}
+      onClose={vi.fn()}
+      onGoTo={vi.fn()}
+      openingServiceId={null}
+    />,
+  );
+  expect(onEnter).toHaveBeenCalledTimes(1);
+  fireEvent.click(view.getByRole("button", { name: "Enter Bank" }));
+  expect(onEnter).toHaveBeenLastCalledWith(bank);
+  expect(selection.get().choosing).toBeUndefined();
+});
+
 it("positions a single control through zoom, clipping, loss of visibility and unmount", () => {
   const { anchors, project } = building();
   const view = render(
@@ -148,24 +177,22 @@ it("positions a single control through zoom, clipping, loss of visibility and un
   );
   const action = view.getByRole("group", { name: "Item shop actions" });
   const control = action.closest<HTMLElement>("[data-map-hud]")!;
-  expect(control.style.getPropertyValue("--building-action-size")).toBe("18px");
-  expect(control.style.getPropertyValue("--building-touch-size")).toBe("40px");
-  project(45, 40, 50, 40);
-  expect(control.style.display).toBe("none");
-  project(45, 70, 50, 40);
-  expect(control.style.getPropertyValue("--building-action-size")).toBe("9px");
-  expect(control.style.getPropertyValue("--building-touch-size")).toBe("20px");
-  expect(control.style.transform).toContain("70px, 80px");
-  project(635, 200, 200, 160);
-  expect(control.style.getPropertyValue("--building-action-size")).toBe("36px");
+  expect(control.style.getPropertyValue("--building-action-size")).toBe("35px");
   expect(control.style.getPropertyValue("--building-touch-size")).toBe("44px");
-  expect(control.style.transform).toContain("592px, 232px");
-  project(0, 320, 100, 160);
-  expect(control.style.transform).toContain("52px, 236px");
-  project(710, 200, 200, 160);
+  expect(control.style.transform).toContain("150px, 100px");
+  expect(control.style.transform).toContain("translate(-50%, -50%)");
+  project(45, 70, 50);
+  expect(control.style.getPropertyValue("--building-action-size")).toBe("24px");
+  expect(control.style.transform).toContain("45px, 70px");
+  project(545, 200, 200);
+  expect(control.style.getPropertyValue("--building-action-size")).toBe("44px");
+  expect(control.style.transform).toContain("545px, 200px");
+  project(300, -20, 200);
+  expect(control.style.display).toBe("none");
+  project(635, 200, 200);
   expect(view.queryByRole("button")).toBeNull();
   expect(fireEvent.keyDown(document, { key: "Escape" })).toBe(true);
-  project(500, 300, 240, 160);
+  project(500, 300, 240);
   expect(view.getByRole("group")).toBe(action);
   view.unmount();
   expect(anchors.wanted().size).toBe(0);

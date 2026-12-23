@@ -2500,13 +2500,17 @@ const SectorScene = (props: SectorProps & { centerEntry: SectorWindowEntry }) =>
       buildingSelection.approach(null);
       return;
     }
-    const structure = structures.find((s) =>
-      STRUCTURE_ADJACENTS.some(
-        ({ dCol, dRow }) =>
-          s.longitude === userData.longitude + dCol &&
-          s.latitude === userData.latitude + dRow,
-      ),
-    );
+    const structure =
+      structures.find(
+        (s) => s.longitude === userData.longitude && s.latitude === userData.latitude,
+      ) ??
+      structures.find((s) =>
+        STRUCTURE_ADJACENTS.some(
+          ({ dCol, dRow }) =>
+            s.longitude === userData.longitude + dCol &&
+            s.latitude === userData.latitude + dRow,
+        ),
+      );
     buildingSelection.approach(structure?.id ?? null);
   };
 
@@ -2590,13 +2594,19 @@ const SectorScene = (props: SectorProps & { centerEntry: SectorWindowEntry }) =>
   };
   const takeStep = (next: SectorFooting) =>
     selectTravelTile(next.sector, next.col, next.row);
+  const onDoor = (id: string) =>
+    !isMapHeldByScene &&
+    !buildingEntryRef.current &&
+    buildingSelection.walkInto(id, structures, enterBuilding);
   const travelCallbacks = useRef({
     onStep: takeStep,
+    onDoor,
     onTap: onTravelTap,
     onReady: () => {},
   });
   travelCallbacks.current = {
     onStep: takeStep,
+    onDoor,
     onTap: onTravelTap,
     onReady: () => {
       const entry = travel.scene.current?.sectors.get(sectorRef.current);
@@ -2722,6 +2732,7 @@ const SectorScene = (props: SectorProps & { centerEntry: SectorWindowEntry }) =>
           return !shouldCheckQuest && !dialogQuestIds.length;
         },
         onStep: (next) => travelCallbacks.current.onStep(next),
+        onDoor: (id) => travelCallbacks.current.onDoor(id),
         onFooting: (point) => {
           // A dropped cosmetic sample is superseded by the next step or presence refresh.
           void shareFooting(point).catch(() => undefined);

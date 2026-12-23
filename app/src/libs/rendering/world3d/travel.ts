@@ -260,6 +260,18 @@ export const createWorldTravelScene = async (options: TravelSceneOptions) => {
     wake,
     (from, to) => blocked(from, to, leap.feet()),
     standingOffset,
+    (from, to) => {
+      if (!options.onDoor || leap.feet() !== undefined) return false;
+      const base = groundPoint(from.sector, from.col, from.row);
+      if (!base) return false;
+      const id = sectors
+        .get(from.sector)
+        ?.model.structures.doorAt(
+          { x: base.x + from.x, z: base.z + from.z },
+          { x: base.x + to.x, z: base.z + to.z },
+        );
+      return !!id && options.onDoor(id);
+    },
   );
   const waypoint = (cell: TravelCell, start?: SectorFooting) => {
     const base = groundPoint(cell.sector, cell.col, cell.row);
@@ -427,7 +439,7 @@ export const createWorldTravelScene = async (options: TravelSceneOptions) => {
         }
       : null;
   };
-  const buildingBounds = new Box3();
+  const doorPoint = new Vector3();
   const reportAnchors = () => {
     const anchors = options.anchors;
     if (!anchors?.wanted().size) return;
@@ -440,31 +452,31 @@ export const createWorldTravelScene = async (options: TravelSceneOptions) => {
     for (const [id, { anchor }] of anchors.wanted()) {
       if (anchor.kind === "structure") {
         const entry = sectors.get(anchor.sector);
-        let bounds = entry?.model.structures.boundsFor(anchor.id, buildingBounds);
-        if (!bounds && entry) {
+        let door = entry?.model.structures.doorFor(anchor.id, doorPoint);
+        if (!door && entry) {
           const marker = entry.markers.children.find((child) =>
             child.userData.structureIds?.includes(anchor.id),
           );
           if (marker) {
             marker.updateWorldMatrix(true, false);
-            bounds = buildingBounds.setFromObject(marker);
+            door = new Box3().setFromObject(marker).getCenter(doorPoint);
           }
         }
-        const box = bounds && projectBounds(bounds, rect);
-        anchors.report(
-          id,
-          box
-            ? {
-                x: box.left + box.width / 2 - rect.left,
-                foot: box.bottom - rect.top,
-                top: box.top - rect.top,
-                span: box.width,
-                tile: 0,
-                width,
-                height,
-              }
-            : null,
-        );
+        const p = door && projectionPoint.copy(door).project(screenCamera());
+        if (door && p && Math.abs(p.z) <= 1) {
+          const y = ((1 - p.y) * height) / 2;
+          anchors.report(id, {
+            x: ((p.x + 1) * width) / 2,
+            foot: y,
+            top: y,
+            tile:
+              travelPixelsPerMetre(screenCamera(), height, door) *
+              Math.sqrt(3) *
+              WORLD_HEX_RADIUS,
+            width,
+            height,
+          });
+        } else anchors.report(id, null);
         continue;
       }
       const pose = anchorPose(anchor);
@@ -1318,7 +1330,7 @@ export const createWorldTravelScene = async (options: TravelSceneOptions) => {
     }
     if (!["w", "a", "s", "d", "q", "e"].includes(key)) return;
     event.preventDefault();
-    walker.key(key);
+    if (!event.repeat) walker.key(key);
   };
   document.addEventListener("keydown", drive, true);
   window.addEventListener("keyup", walker.release);
