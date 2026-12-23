@@ -332,7 +332,6 @@ const footings = (
         plinth(front, -2.16, 2.5, 3.23, 0.47, 0.64);
         plinth(front, -2.17, 3.21, 3.9, 0.38, 0.14);
         plinth(front, 2.17, 2.5, 3.91, 0.91, 0.68);
-        plinth(right, 1.55, 2.89, 3.28, 0.46, 0.64);
       }
       break;
     case "/academy":
