@@ -268,7 +268,7 @@ it("keeps architectural supports at distant zoom and hides them with their rotat
       [
         [-2.16, 0.64, 2.9],
         [-2.17, 0.14, 3.55],
-        [3.14, 0.64, -1.55],
+        [3.14, undefined, -1.55], // Clear beneath the side window.
       ],
     ],
     [
@@ -307,7 +307,9 @@ it("keeps architectural supports at distant zoom and hides them with their rotat
         new Vector3(x, 2, depth).applyMatrix4(pose),
         new Vector3(0, -1, 0),
       );
-      expect(probe.intersectObject(group.clone())[0]?.point.y).toBeCloseTo(y);
+      const support = probe.intersectObject(group.clone())[0];
+      if (y === undefined) expect(support).toBeUndefined();
+      else expect(support?.point.y).toBeCloseTo(y);
     }
     const mesh = group.children[0];
     if (!(mesh instanceof Mesh)) throw new Error("Missing fittings");
