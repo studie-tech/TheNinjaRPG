@@ -624,6 +624,53 @@ it("reuses distant idle transforms until the next sample, turn or change of foot
   expect(transforms).toHaveBeenCalledTimes(3);
 });
 
+it("picks an objective through the viewer standing on its tile", async () => {
+  const f = fixture(true);
+  vi.spyOn(billboards, "loadWorldBillboard").mockImplementation(async () => ({
+    sprite: new Sprite(),
+    dispose: vi.fn(),
+  }));
+  const objective = {
+    id: "ridge",
+    task: "move_to_location",
+    sector: f.snapshot.sector,
+    longitude: 2,
+    latitude: 2,
+    image: "https://uploadthing.b-cdn.net/f/ridge.webp",
+  };
+  f.actors.sync({
+    ...f.snapshot,
+    viewer: {
+      ...f.snapshot.viewer,
+      userQuests: [
+        {
+          quest: {
+            id: "rescue",
+            consecutiveObjectives: false,
+            content: { objectives: [objective] },
+          },
+        },
+      ],
+      questData: [{ id: "rescue", goals: [{ id: "ridge", done: false }] }],
+    } as TravelActorsSnapshot["viewer"],
+  });
+  f.visible("near");
+  f.update(1000);
+  await settle();
+  const viewer = f.actors.records.get("user:viewer")!;
+  expect(viewer.model).toBeDefined();
+  const origin = viewer.proxy.getWorldPosition(new Vector3());
+  origin.z += 5;
+  const ray = new Raycaster(origin, new Vector3(0, 0, -1));
+  const proxies = f.actors.proxies();
+  for (const proxy of proxies) proxy.updateWorldMatrix(true, false);
+  const [hit] = ray.intersectObjects(proxies);
+  expect(hit && f.actors.hit(hit.object)).toMatchObject({
+    type: "questMarker",
+    questId: "rescue",
+  });
+});
+
 it("keeps the viewer loaded while the camera is panned away", async () => {
   const f = fixture(true);
   f.update(1000);
