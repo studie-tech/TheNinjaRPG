@@ -56,7 +56,7 @@ import { MapLocationActions } from "@/layout/MapLocationActions";
 import Modal from "@/layout/Modal";
 import { MapAnchored } from "@/layout/map/MapAnchored";
 import { MapSpeech, type SpeechAvoid } from "@/layout/map/MapSpeech";
-import { TravelCameraReset, TravelStick } from "@/layout/map/TravelControls";
+import { TravelStick } from "@/layout/map/TravelControls";
 import { NpcDialogModal } from "@/layout/NpcDialogModal";
 import RaidBrowser from "@/layout/RaidBrowser";
 import { useOpenRewardChoice } from "@/layout/RewardChoice";
@@ -2817,9 +2817,6 @@ const SectorScene = (props: SectorProps & { centerEntry: SectorWindowEntry }) =>
           previewWeather={weatherPreview}
           onPreviewWeatherChange={setWeatherPreview}
         />
-      )}
-      {thirdPerson && travel.isReady && (
-        <TravelCameraReset reset={() => travel.scene.current?.resetCamera()} />
       )}
       {isWorldExpanded && (
         <Button

@@ -1283,10 +1283,6 @@ export const createWorldTravelScene = async (options: TravelSceneOptions) => {
       } else wake();
     },
     fit: game.resize,
-    resetCamera: () => {
-      const viewer = actors.records.get(`user:${viewerId}`);
-      chase?.reset((viewer?.yaw ?? Math.PI) + Math.PI);
-    },
     recenter: () => {
       manualCamera = false;
       wake();

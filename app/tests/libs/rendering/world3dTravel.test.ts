@@ -276,7 +276,7 @@ it("chooses tracks at the sole and keeps ripples off ice, bridges and raised ban
   }
 });
 
-it("shows actors in the reset chase view before a still map sleeps", async () => {
+it("refreshes actor visibility after turning the chase camera before a still map sleeps", async () => {
   const f = stillMap();
   f.state.thirdPerson = true;
   f.state.users = [
@@ -296,9 +296,11 @@ it("shows actors in the reset chase view before a still map sleeps", async () =>
   f.advance(2800);
   expect(scene.actorBounds("user:other")).toBeNull();
 
-  scene.resetCamera();
-  f.advance(2900);
-  f.advance(3000);
+  scene.walker.key("q");
+  for (let time = 2900; time <= 4300; time += 100) f.advance(time);
+  scene.walker.release(new KeyboardEvent("keyup", { key: "q" }));
+  f.advance(4400);
+  f.advance(4500);
   expect(f.options.onError).not.toHaveBeenCalled();
   expect(scene.actorBounds("user:other")).not.toBeNull();
   expect(f.game.renderNow).toHaveBeenLastCalledWith(
