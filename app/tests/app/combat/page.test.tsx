@@ -753,6 +753,7 @@ it.each(["query", "profile"])(
     ));
     Object.assign(client.api, {
       profile: { getSidebarTimers: { useQuery: () => ({ data: undefined }) } },
+      travel: { getVillageInSector: { useQuery: () => ({ data: undefined }) } },
       raids: { getUserRaidBuffs: { useQuery: () => ({ data: undefined }) } },
     });
     const sidebar = render(<MenuBoxProfile />);
