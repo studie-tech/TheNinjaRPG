@@ -206,7 +206,16 @@ export const travelRouter = createTRPCRouter({
         BLACKSTEEL_DOUBLE_AI_ID,
         BLACKSTEEL_PROCTOR_AI_ID,
       ]);
-      return Object.fromEntries(cast.map(({ userId, avatar }) => [userId, { avatar }]));
+      return Object.fromEntries(
+        cast.map((actor) => {
+          const avatar = actor.avatar || actor.avatarLight;
+          const spriteAppearance = resolveNpcEquipment({ ...actor, isAi: true });
+          return [
+            actor.userId,
+            spriteAppearance ? { avatar, spriteAppearance } : { avatar },
+          ] as const;
+        }),
+      );
     }),
   // Rob another player
   robPlayer: protectedProcedure

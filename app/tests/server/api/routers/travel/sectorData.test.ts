@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from "bun:test";
 import { type SQL, sql } from "drizzle-orm";
 import { MySqlDialect } from "drizzle-orm/mysql-core";
+import { BLACKSTEEL_PROCTOR_AI_ID } from "@/drizzle/constants";
 import { type UserData, village as villageTable } from "@/drizzle/schema";
 import { travelRouter } from "@/server/api/routers/travel";
 import { invalidateOverworldSectorPlacements } from "@/server/utils/caches/overworldSectorPlacements";
@@ -138,18 +139,53 @@ const makeCaller = (
   };
 };
 
-it("loads only the avatar for each story actor", async () => {
-  const findMany = vi.fn(async () => [{ userId: "courier", avatar: "/courier.png" }]);
+it("publishes only the story cast's portrait and resolved outfit", async () => {
+  const avatarLight =
+    "https://ui0arpl8sm.ufs.sh/f/ai-sprite-20261019-v3-Tpmvt0DPZnIoGM7LFNruG-thumbnail-b6b3f4d1f36b.png";
+  const findMany = vi.fn(async () => [
+    { userId: "courier", avatar: "/courier.png", avatarLight: "/light.png" },
+    {
+      userId: BLACKSTEEL_PROCTOR_AI_ID,
+      avatar: null,
+      avatarLight,
+      spriteWardrobe: null,
+      items: [],
+      cosmeticSlots: [
+        {
+          slot: "CHEST",
+          item: {
+            id: "private",
+            slot: "CHEST",
+            characterProfile: "tunic-aad010a02b",
+            characterColor: "black",
+          },
+          variant: { characterColor: "red" },
+        },
+      ],
+    },
+  ]);
   const caller = travelRouter.createCaller({
     userId: "viewer",
     drizzle: { query: { userData: { findMany } } },
   } as never);
   const limiter = stubRateLimitTransport();
   const cast = await caller.getStoryCast().finally(() => limiter.mockRestore());
-  expect(cast).toEqual({ courier: { avatar: "/courier.png" } });
+  expect(cast).toEqual({
+    courier: { avatar: "/courier.png" },
+    [BLACKSTEEL_PROCTOR_AI_ID]: {
+      avatar: avatarLight,
+      spriteAppearance: expect.objectContaining({
+        layers: expect.arrayContaining([
+          expect.objectContaining({ slot: "CHEST", color: "red" }),
+        ]),
+      }),
+    },
+  });
+  expect(JSON.stringify(cast)).not.toContain("private");
   expect(findMany).toHaveBeenCalledWith({
     where: expect.anything(),
-    columns: { userId: true, avatar: true },
+    columns: { userId: true, avatar: true, avatarLight: true, spriteWardrobe: true },
+    with: { cosmeticSlots: expect.anything(), items: expect.anything() },
   });
 });
 

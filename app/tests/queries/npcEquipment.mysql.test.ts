@@ -1,7 +1,11 @@
 import { beforeEach, expect, it } from "bun:test";
 import { readFile } from "node:fs/promises";
 import { and, eq } from "drizzle-orm";
-import { IMG_AVATAR_DEFAULT, MAX_ITEM_VARIANTS } from "@/drizzle/constants";
+import {
+  BLACKSTEEL_PROCTOR_AI_ID,
+  IMG_AVATAR_DEFAULT,
+  MAX_ITEM_VARIANTS,
+} from "@/drizzle/constants";
 import fittedProfiles from "@/drizzle/data/characterModels/fitted.json";
 import {
   aiTransformation,
@@ -23,6 +27,7 @@ import { fittedModelReferences } from "@/libs/rendering/world3d/fittedModelRefer
 import { listUserDataForProcessUsersForBattle } from "@/queries/combat";
 import { listCosmeticSlots } from "@/queries/cosmetic";
 import { selectActiveSectorPlacements } from "@/queries/overworldAi";
+import { listStoryCast } from "@/queries/travel";
 import { invalidateCharacterSceneCatalog } from "@/server/utils/caches/characterSceneCatalog";
 import { invalidateOverworldSectorPlacements } from "@/server/utils/caches/overworldSectorPlacements";
 import { characterManifestReferenceValidator } from "@/validators/characterManifest";
@@ -607,7 +612,7 @@ describeWithDatabase("NPC visual equipment", () => {
       },
       {
         actor: {
-          userId: "blacksteel-proctor-clone",
+          userId: BLACKSTEEL_PROCTOR_AI_ID,
           avatar:
             "https://ui0arpl8sm.ufs.sh/f/ai-sprite-20261019-v3-Tpmvt0DPZnIoGM7LFNruG-main-fcbea1b32546.webp",
           avatarLight:
@@ -716,6 +721,11 @@ describeWithDatabase("NPC visual equipment", () => {
       if (!outfit) throw Error("Missing registered outfit");
       expect(resolveNpcEquipment({ ...actor, cosmeticSlots })).toEqual(outfit);
     }
+    const [proctor] = await listStoryCast(db, [BLACKSTEEL_PROCTOR_AI_ID]);
+    if (!proctor) throw Error("Missing story proctor");
+    expect(resolveNpcEquipment({ ...proctor, isAi: true })).toEqual(
+      resolveWorldActorAppearance({ ...proctor, isAi: true }),
+    );
     expect(await db.select().from(userItem)).toHaveLength(0);
   });
 
