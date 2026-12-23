@@ -51,7 +51,8 @@ export function UsersScreen() {
 
   // Two-level filtering
   const state = useFiltering();
-  const filter = getFilter(state);
+  const { ip, ...filter } = getFilter(state);
+  const canFilterIps = !!userData && canSeeIps(userData.role);
 
   const {
     data: users,
@@ -61,7 +62,7 @@ export function UsersScreen() {
     {
       ...filter,
       // An address typed before the field was hidden must not keep narrowing the list.
-      ip: userData && canSeeIps(userData.role) ? filter.ip : undefined,
+      ip: canFilterIps && typeof ip === "string" ? ip : undefined,
       limit: 30,
       orderBy: activeTab,
       isAi: false,
@@ -160,7 +161,7 @@ export function UsersScreen() {
         `${(user.dailyErrands / Number(hoursPassed)).toFixed(2)} per hour`,
     });
   }
-  if (userData && canSeeIps(userData.role)) {
+  if (canFilterIps) {
     columns.push({ key: "lastIp", header: "LastIP", type: "string" });
   }
 
