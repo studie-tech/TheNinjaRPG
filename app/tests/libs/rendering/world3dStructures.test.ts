@@ -1,9 +1,11 @@
 import { describe, expect, it } from "bun:test";
+import alea from "alea";
 import { Vector3 } from "three";
 import { WAR_SHRINE_IMAGE_BY_BIOME } from "@/drizzle/constants";
 import { createHexGrid } from "@/libs/hexgrid";
 import { createFoundationShade } from "@/libs/rendering/world3d/foundationShade";
 import {
+  fitStructureFoundations,
   insideStructure,
   STRUCTURE_CLEARANCE,
   structureFootprint,
@@ -12,12 +14,20 @@ import {
 } from "@/libs/rendering/world3d/structureLayout";
 import published from "@/libs/rendering/world3d/structures.json";
 import {
+  sectorGroundPoint,
   worldGroundCorners,
   worldGroundHeight,
   worldGroundPoint,
 } from "@/libs/rendering/world3d/terrain";
 import { WORLD_STRUCTURE_ART } from "@/libs/rendering/worldStructures";
+import { prepareSectorGrid } from "@/libs/sector-map/sector-grid";
+import {
+  createGenericStructure,
+  createShrineStructure,
+} from "@/libs/sector-map/structures";
+import { mergeTerrainSpecs } from "@/libs/sector-map/terrains";
 import { transformImageUrl } from "@/utils/image";
+import { sectorMap } from "../../setup/sectorMap";
 
 const grid = () =>
   createHexGrid(40, 4, 4, { x: 137, y: -93 }).map((tile) => {
@@ -77,6 +87,89 @@ describe("3D structure placement", () => {
       expect(new Vector3(0, 0, 0).applyMatrix4(matrix).z).toBeLessThan(point.z);
     }
   });
+
+  it.each(["ocean", "ice", "ground"] as const)(
+    "levels the whole rotated academy on %s and preserves the surrounding terrain",
+    (terrain) => {
+      const map = sectorMap(15, 15, () => ({ terrain, battleBiome: terrain }));
+      const registry = mergeTerrainSpecs([]);
+      const academy = createGenericStructure({
+        ...structure(),
+        name: "Academy",
+        longitude: 7,
+        latitude: 7,
+      });
+      const { grid, baseBiome } = prepareSectorGrid(
+        1024,
+        alea(1),
+        1,
+        [academy],
+        map,
+        registry,
+        null,
+      );
+      for (const tile of grid) {
+        if (tile.hasStructure) continue;
+        tile.terrace = terrain === "ground" ? 2 : -1;
+        tile.frozen = terrain === "ice";
+      }
+      const site = worldStructureLayout([academy], grid)[0]!;
+      site.yaw = Math.PI / 4;
+      fitStructureFoundations(grid, [site], baseBiome, registry);
+      const { entrance, footprint } = site.definition!;
+      const transform = worldStructureMatrix(site.point, entrance, site.yaw);
+      for (const side of [-1, 1]) {
+        for (const end of [-1, 1]) {
+          const corner = new Vector3(
+            footprint.x + (side * footprint.width) / 2,
+            0,
+            footprint.z + (end * footprint.depth) / 2,
+          ).applyMatrix4(transform);
+          const tile = grid.pointToHex(
+            sectorGroundPoint(corner, grid.getHex({ col: 7, row: 7 })!.width),
+            { allowOutside: false },
+          )!;
+          expect(tile.hasStructure).toBeTrue();
+          expect(worldGroundHeight(tile)).toBe(site.point.y);
+          expect(tile.frozen).toBeFalsy();
+          expect(tile.spec?.key).toBe(
+            terrain === "ice" ? "snow" : terrain === "ocean" ? "dessert" : "ground",
+          );
+          expect(tile.authored?.terrain).toBe(terrain);
+        }
+      }
+      const distant = grid.getHex({ col: 0, row: 0 })!;
+      expect(distant.spec?.key).toBe(terrain);
+      expect(distant.terrace).toBe(terrain === "ground" ? 2 : -1);
+    },
+  );
+
+  it.each([6, 7])(
+    "keeps an offshore shrine in a single ring of hexes in column %i",
+    (x) => {
+      const map = sectorMap(
+        15,
+        15,
+        () => ({ terrain: "ocean", battleBiome: "ocean" }),
+        { anchors: [{ key: "shrine.default", x, y: 7 }] },
+      );
+      const registry = mergeTerrainSpecs([]);
+      const shrine = createShrineStructure(map, 0);
+      const { grid, baseBiome } = prepareSectorGrid(
+        1024,
+        alea(1),
+        0,
+        [shrine],
+        map,
+        registry,
+        null,
+      );
+      const sites = worldStructureLayout([shrine], grid);
+      expect(sites[0]?.definition?.route).toBe("/shrine");
+      fitStructureFoundations(grid, sites, baseBiome, registry);
+      expect(grid.toArray().filter((tile) => !tile.spec?.isWater)).toHaveLength(7);
+    },
+  );
 
   it("renders one campus while preserving every co-located destination", () => {
     const sites = worldStructureLayout(

@@ -35,8 +35,7 @@ export const configureStructureSurface = (
     | undefined;
   const masonry =
     material.name === "masonry-timber-and-roof" &&
-    palette?.width === 64 &&
-    palette.height === 1;
+    (material.vertexColors || (palette?.width === 64 && palette.height === 1));
   const shade = glass ? undefined : finish.shade;
   const uniforms = {
     ...bindWorldGrain(material),

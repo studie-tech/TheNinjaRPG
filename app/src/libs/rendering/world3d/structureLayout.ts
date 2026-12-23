@@ -1,6 +1,6 @@
 import type { Grid } from "honeycomb-grid";
 import { Matrix4 } from "three";
-import { WAR_SHRINE_IMAGE_BY_BIOME } from "@/drizzle/constants";
+import { type CombatBiome, WAR_SHRINE_IMAGE_BY_BIOME } from "@/drizzle/constants";
 import type { VillageStructure } from "@/drizzle/schema";
 import type { TerrainHex } from "@/libs/hexgrid";
 import type { ModelMediaReference } from "@/libs/rendering/world3d/modelMedia";
@@ -12,6 +12,10 @@ import {
   worldGroundPoint,
 } from "@/libs/rendering/world3d/terrain";
 import { resolveWorldStructure } from "@/libs/rendering/worldStructures";
+import {
+  resolveStructureTerrainSpec,
+  type TerrainSpec,
+} from "@/libs/sector-map/terrains";
 import { getSectorTileKey } from "@/libs/sector-map/validation";
 import { transformImageUrl } from "@/utils/image";
 
@@ -105,6 +109,43 @@ export const insideStructure = (
 ) =>
   Math.abs((x - box.x) * box.dz - (z - box.z) * box.dx) < box.halfWidth + padding &&
   Math.abs((x - box.x) * box.dx + (z - box.z) * box.dz) < box.halfDepth + padding;
+
+/** Extend the level entrance pad under the final, rotated model. Keep navigation
+ * and combat data independent of the building's visual overhang. */
+export const fitStructureFoundations = (
+  grid: Grid<TerrainHex>,
+  sites: readonly StructureSite[],
+  baseBiome: CombatBiome,
+  registry: Map<string, TerrainSpec>,
+) => {
+  const footprints = sites.flatMap(({ point, definition, yaw }) =>
+    definition ? [structureFootprint(point, definition, yaw)] : [],
+  );
+  if (!footprints.length) return;
+  for (const tile of grid) {
+    if (tile.hasStructure) continue;
+    const { x, z } = worldGroundPoint(tile, tile.width);
+    // A tile can support a corner even when its centre lies a full radius outside.
+    if (
+      !footprints.some((box) =>
+        insideStructure(box, x, z, WORLD_HEX_RADIUS + STRUCTURE_CLEARANCE),
+      )
+    )
+      continue;
+    tile.hasStructure = true;
+    tile.terrace = 0;
+    tile.frozen = false;
+    const ground = resolveStructureTerrainSpec({
+      authoredTerrain: tile.authored?.terrain,
+      authoredBattleBiome: tile.authored?.battleBiome,
+      baseBiome,
+      registry,
+    });
+    if (ground.key !== tile.spec?.key) tile.level = 0.5;
+    tile.spec = ground;
+    tile.asset = ground.key;
+  }
+};
 
 // A separating axis can belong to either of the two rotated rectangles.
 const buildingGap = (a: Footprint, b: Footprint) => {

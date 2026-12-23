@@ -223,8 +223,10 @@ export const createWorldStructures = async (
             panes.push(...grid.lights);
             mesh.geometry = grid.geometry;
           }
+          const shrine = definition.route === "/shrine";
           const rise = bounds.max.y - definition.entrance.y;
-          const storeyScale = rise > 0 ? Math.min(1.37, Math.max(1.12, 6.6 / rise)) : 1;
+          const storeyScale =
+            !shrine && rise > 0 ? Math.min(1.37, Math.max(1.12, 6.6 / rise)) : 1;
           const height = (bounds.max.y - bounds.min.y) * storeyScale;
           const visibleBounds = bounds.clone();
           bounds.expandByScalar(STRUCTURE_CLEARANCE);
@@ -327,8 +329,10 @@ export const createWorldStructures = async (
                 height * density(world.copy(centre).applyMatrix4(instance.matrixWorld));
               const { view } = foundation;
               view.pixels = pixels;
-              const next =
-                !Number.isFinite(pixels) || pixels >= (view.detailed ? 208 : 248);
+              // The lantern occupies a quarter of the shrine's height. Its frame
+              // stays legible at half the screen height of a village facade.
+              const threshold = (view.detailed ? 208 : 248) * (shrine ? 0.5 : 1);
+              const next = !Number.isFinite(pixels) || pixels >= threshold;
               view.detailed = next;
               const above = !!eye && eye.y >= site.point.y;
               view.street =

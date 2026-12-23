@@ -11,7 +11,10 @@ import {
 } from "@/libs/rendering/villageLandscape";
 import { createWorldRoads } from "@/libs/rendering/world3d/roads";
 import { createWorldScenery } from "@/libs/rendering/world3d/scenery";
-import { worldStructureLayout } from "@/libs/rendering/world3d/structureLayout";
+import {
+  fitStructureFoundations,
+  worldStructureLayout,
+} from "@/libs/rendering/world3d/structureLayout";
 import { createWorldStructures } from "@/libs/rendering/world3d/structures";
 import { buildWorldTerrain } from "@/libs/rendering/world3d/terrain";
 import { createWorldTerrainMesh } from "@/libs/rendering/world3d/terrainMesh";
@@ -47,7 +50,7 @@ export const createWorldSector = async (options: {
   options.signal.addEventListener("abort", dispose, { once: true });
   try {
     const data = options.data;
-    const { grid, villageWallPlan } = prepareSectorGrid(
+    const { grid, villageWallPlan, baseBiome } = prepareSectorGrid(
       1024,
       alea(data.sector + 1),
       options.globalTileType ?? 1,
@@ -80,6 +83,7 @@ export const createWorldSector = async (options: {
           .map(({ tile }) => getSectorTileKey(tile.x, tile.y)),
       ),
     });
+    fitStructureFoundations(grid, sites, baseBiome, data.terrainRegistry);
     const roadLayout = getVillageRoadLayout(grid, roads);
     if (options.yieldToFrame) await options.yieldToFrame();
     const terrain = buildWorldTerrain(grid);

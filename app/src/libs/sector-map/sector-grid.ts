@@ -8,6 +8,7 @@ import {
   type TerrainSpec,
 } from "@/libs/sector-map/terrains";
 import type { NormalizedSectorMap } from "@/libs/sector-map/types";
+import { getNeighborCoordinates } from "@/libs/sector-map/validation";
 import {
   getVillageWallFoundationKeys,
   planVillageWalls,
@@ -54,6 +55,16 @@ export const prepareSectorGrid = (
   const structureTileKeys = new Set<string>();
   for (const s of allStructures) {
     structureTileKeys.add(`${s.longitude},${s.latitude}`);
+    // A wayside shrine only needs the entrance and its six immediate neighbours.
+    if (s.route === "/shrine") {
+      for (const { x, y } of getNeighborCoordinates({
+        x: s.longitude,
+        y: s.latitude,
+      })) {
+        structureTileKeys.add(`${x},${y}`);
+      }
+      continue;
+    }
     for (const { dCol, dRow } of STRUCTURE_ADJACENTS) {
       structureTileKeys.add(`${s.longitude + dCol},${s.latitude + dRow}`);
     }
