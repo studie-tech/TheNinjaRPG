@@ -16,6 +16,7 @@ import { createWorldStructures } from "@/libs/rendering/world3d/structures";
 import { buildWorldTerrain } from "@/libs/rendering/world3d/terrain";
 import { createWorldTerrainMesh } from "@/libs/rendering/world3d/terrainMesh";
 import { createWorldVillageWalls } from "@/libs/rendering/world3d/walls";
+import { hasWorldWaterDepth } from "@/libs/rendering/worldArt";
 import { prepareSectorGrid } from "@/libs/sector-map/sector-grid";
 import { getSectorTileKey } from "@/libs/sector-map/validation";
 import {
@@ -56,10 +57,8 @@ export const createWorldSector = async (options: {
     );
     if (options.tiles !== undefined) applySectorTiles(grid, options.tiles);
     else
-      applyTerrainField(
-        grid,
-        createSectorTerrainField(grid, data),
-        (tile) => !!tile.spec?.isWater,
+      applyTerrainField(grid, createSectorTerrainField(grid, data), (tile) =>
+        hasWorldWaterDepth(tile.spec),
       );
     const roads = planVillageLandscape(grid, data.structures ?? [], villageWallPlan);
     const wallsToClear = villageWallPlan
