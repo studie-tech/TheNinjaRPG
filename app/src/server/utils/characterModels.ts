@@ -386,14 +386,26 @@ export const validateCharacterModelDocument = (
   // Validate every node, including hidden/unselected branches, before GLTFLoader traverses it.
   const parentByChild = new Map<number, number>();
   const skinnedMeshes = new Set<number>();
+  const skinJoints = new Map<number, Set<string>>();
   for (const [index, node] of nodes.entries()) {
     if (
       (node.mesh !== undefined && !meshes[node.mesh]) ||
       (node.skin !== undefined && !skins[node.skin])
     )
       throw new Error("The model references missing geometry or a missing rig.");
-    if (node.mesh !== undefined && node.skin !== undefined)
+    if (node.mesh !== undefined && node.skin !== undefined) {
       skinnedMeshes.add(node.mesh);
+      if (!skinJoints.has(node.skin)) {
+        const names = new Set<string>();
+        for (const joint of skins[node.skin]!.joints) {
+          const name = nodes[joint]?.name;
+          if (!name || names.has(name))
+            throw new Error("The character rig has missing or duplicate joints.");
+          names.add(name);
+        }
+        skinJoints.set(node.skin, names);
+      }
+    }
     for (const child of node.children ?? []) {
       if (!nodes[child]) throw new Error("The model hierarchy is invalid.");
       if (parentByChild.has(child))
@@ -524,21 +536,14 @@ export const validateCharacterModelDocument = (
     }
   if (!triangles || triangles > 100_000)
     throw new Error("A character model must contain at most 100,000 triangles.");
+  // Only the first bound mesh in each selected part supplies motion targets.
   const selectedJoints = new Set<string>();
   for (const part of variant.parts.filter((part) => part.skinned)) {
     const index = nodes.findIndex((node) => node.name === part.node);
     const inspect = (index: number): boolean => {
       const node = nodes[index]!;
       if (node.mesh !== undefined && node.skin !== undefined) {
-        const skin = skins[node.skin];
-        if (
-          !skin ||
-          skin.joints.some((joint) => !nodes[joint]?.name) ||
-          new Set(skin.joints.map((joint) => nodes[joint]?.name)).size !==
-            skin.joints.length
-        )
-          throw new Error("The character rig has missing or duplicate joints.");
-        for (const joint of skin.joints) selectedJoints.add(nodes[joint]!.name!);
+        for (const name of skinJoints.get(node.skin)!) selectedJoints.add(name);
         return true;
       }
       return (node.children ?? []).some(inspect);
