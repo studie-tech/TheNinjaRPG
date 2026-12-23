@@ -265,7 +265,6 @@ const walkScope = (
         ),
       },
     },
-    worldMotionHeading: () => ({ direction: "horizontal", facing: 1 }),
     publishMotionStep: vi.fn(),
     sleep: vi.fn(
       () =>

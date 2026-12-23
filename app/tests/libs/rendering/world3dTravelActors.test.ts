@@ -377,8 +377,6 @@ it("continues a stride in the visible outfit until its replacement is ready", as
         from: { sector: 724, x: 2, y: 2 },
         to: { sector: 724, x: 3, y: 2 },
         startedAt: 1000,
-        direction: "horizontal" as const,
-        facing: 1 as const,
       },
     ],
   ]);
@@ -867,8 +865,6 @@ it.each([true, false])(
         {
           from: { x: 1, y: 2, sector: 724 },
           to: { x: 2, y: 2, sector: 724 },
-          direction: "horizontal" as const,
-          facing: 1 as const,
           startedAt: 1000,
         },
       ],

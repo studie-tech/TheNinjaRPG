@@ -180,15 +180,14 @@ describe("travel actor snapshots", () => {
     });
     expect(shown.map((recipe) => recipe.key)).toEqual(["npc:story-double:0:0"]);
   });
-  it("preserves solo PvE battle pins and adds a second portrait when available", () => {
-    const solo = recipes([player({ status: "BATTLE", battleId: "battle" })]);
-    const pair = recipes([
-      player({ status: "BATTLE", battleId: "battle" }),
-      player({ userId: "foe", status: "BATTLE", battleId: "battle" }),
-    ]);
-    expect(solo[0]?.battleId).toBe("battle");
-    expect(solo[0]?.fighters).toHaveLength(1);
-    expect(pair[0]?.fighters).toHaveLength(2);
+  it("places one pin per battle whether one or both fighters are visible", () => {
+    const fighter = player({ status: "BATTLE", battleId: "fight" });
+    const foe = player({ userId: "foe", status: "BATTLE", battleId: "fight" });
+    for (const users of [[fighter], [fighter, foe]]) {
+      const pins = recipes(users);
+      expect(pins).toHaveLength(1);
+      expect(pins[0]).toMatchObject({ key: "battle:fight", battleId: "fight" });
+    }
   });
   it("keeps the creator's tile clear of battle pins so challengers can always reach them", () => {
     const creator = player({
@@ -257,9 +256,10 @@ describe("travel actor snapshots", () => {
       status: "BATTLE",
       battleId: "own",
     });
-    expect(
-      recipes([fighting, challenger]).filter((recipe) => recipe.battleId).length,
-    ).toBe(2);
+    expect(recipes([fighting, challenger]).map((recipe) => recipe.battleId)).toEqual([
+      "fight",
+      "own",
+    ]);
   });
   it("counts only awake players, not fighters or NPCs, when judging a tile alone", () => {
     const target = player();
@@ -305,6 +305,7 @@ describe("travel actor snapshots", () => {
     const users = Array.from({ length: 5 }, (_, index) =>
       player({ userId: `crowd-${index}` }),
     );
+    users.push(player({ userId: "fighter", status: "BATTLE", battleId: "fight" }));
     const initial = recipes(users);
     const previous = new Map(initial.map((recipe) => [recipe.key, recipe]));
     const next = travelActorPlacements(
@@ -323,21 +324,13 @@ describe("travel actor snapshots", () => {
       },
       previous,
     );
-    for (const recipe of next.filter(
-      (recipe) => previous.has(recipe.key) && recipe.user,
-    ))
+    for (const recipe of next.filter((recipe) => previous.has(recipe.key)))
       expect(recipe.offset).toEqual(previous.get(recipe.key)!.offset);
     expect(
       recipes([...users].reverse())
-        .filter((recipe) => recipe.user)
         .map((recipe) => [recipe.key, recipe.offset])
         .sort(),
-    ).toEqual(
-      initial
-        .filter((recipe) => recipe.user)
-        .map((recipe) => [recipe.key, recipe.offset])
-        .sort(),
-    );
+    ).toEqual(initial.map((recipe) => [recipe.key, recipe.offset]).sort());
     const remaining = travelActorPlacements(
       {
         grid,

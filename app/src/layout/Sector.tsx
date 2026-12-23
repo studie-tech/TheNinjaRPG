@@ -113,7 +113,6 @@ import {
   travelActorKey,
   travelAvatar,
 } from "@/libs/rendering/travelPlacements";
-import { worldMotionHeading } from "@/libs/rendering/worldArt";
 import type { WorldWeather } from "@/libs/rendering/worldWeatherState";
 import {
   beyondSectorMapEdge,
@@ -880,10 +879,9 @@ const SectorScene = (props: SectorProps & { centerEntry: SectorWindowEntry }) =>
     userId: string,
     from: TravelMotionStep["from"],
     to: TravelMotionStep["to"],
-    heading: ReturnType<typeof worldMotionHeading>,
   ) => {
     if (from.sector === to.sector && from.x === to.x && from.y === to.y) return null;
-    const step = { from, to, ...heading, startedAt: performance.now() };
+    const step = { from, to, startedAt: performance.now() };
     motionStepsRef.current.set(userId, step);
     return step;
   };
@@ -950,7 +948,6 @@ const SectorScene = (props: SectorProps & { centerEntry: SectorWindowEntry }) =>
           if (pathFinderRef.current && currentHex && targetHex) {
             const path = pathFinderRef.current.getShortestPath(currentHex, targetHex);
             if (path) {
-              const heading = worldMotionHeading(currentHex, targetHex);
               const walks = remoteWalksRef.current;
               const walk = Symbol();
               walks.set(data.userId, walk);
@@ -977,7 +974,6 @@ const SectorScene = (props: SectorProps & { centerEntry: SectorWindowEntry }) =>
                   data.userId,
                   { sector: data.sector, x: before.longitude, y: before.latitude },
                   { sector: data.sector, x: tile.col, y: tile.row },
-                  heading,
                 );
                 usersRef.current[index] = {
                   ...before,
@@ -1155,9 +1151,8 @@ const SectorScene = (props: SectorProps & { centerEntry: SectorWindowEntry }) =>
     location: string,
     enteredOnFoot = false,
   ) => {
-    const first = path[0],
-      last = path.at(-1);
-    if (!userData || !first || !last) return;
+    const last = path.at(-1);
+    if (!userData || !last) return;
     // The local walker already covered the distance to the edge. Hand off
     // the tile immediately and let steering consume the remaining stride.
     if (enteredOnFoot && path.length === 2) {
@@ -1166,7 +1161,6 @@ const SectorScene = (props: SectorProps & { centerEntry: SectorWindowEntry }) =>
       return;
     }
     walkAnimatingRef.current = true;
-    const heading = worldMotionHeading(first, last);
     for (const tile of path) {
       if (!mountedRef.current || !canAttemptAwakeAction(userRef.current)) break;
       const before = animatedPositionRef.current ?? {
@@ -1178,7 +1172,6 @@ const SectorScene = (props: SectorProps & { centerEntry: SectorWindowEntry }) =>
         userData.userId,
         { sector: sectorRef.current, ...before },
         { sector: sectorRef.current, x: tile.col, y: tile.row },
-        heading,
       );
       placeOwnMarker(tile, sectorRef.current, location);
       await sleep(SECTOR_WALK_STEP_MS);
@@ -1224,12 +1217,8 @@ const SectorScene = (props: SectorProps & { centerEntry: SectorWindowEntry }) =>
     location: string,
   ) => {
     const nav = windowNavRef.current;
-    const first = unifiedPath[0],
-      last = unifiedPath.at(-1);
-    if (!userData || !nav || !first || !last) return;
+    if (!userData || !nav || !unifiedPath.length) return;
     walkAnimatingRef.current = true;
-    const heading = worldMotionHeading(first, last);
-    // Keep the origin for heading, but only animate tiles ahead of the actor.
     for (const unifiedTile of unifiedPath.slice(1)) {
       if (!mountedRef.current || !canAttemptAwakeAction(userRef.current)) break;
       const before = {
@@ -1247,12 +1236,11 @@ const SectorScene = (props: SectorProps & { centerEntry: SectorWindowEntry }) =>
       }
       const hex = gridRef.current?.getHex({ col: local.col, row: local.row });
       if (!hex) continue;
-      const motion = publishMotionStep(
-        userData.userId,
-        before,
-        { sector, x: local.col, y: local.row },
-        heading,
-      );
+      const motion = publishMotionStep(userData.userId, before, {
+        sector,
+        x: local.col,
+        y: local.row,
+      });
       placeOwnMarker(hex, sector, location);
       await sleep(SECTOR_WALK_STEP_MS);
       if (motion && motionStepsRef.current.get(userData.userId) === motion)
@@ -2045,16 +2033,8 @@ const SectorScene = (props: SectorProps & { centerEntry: SectorWindowEntry }) =>
     return true;
   };
 
-  /**
-   * Handles an overworld NPC sprite click by interacting when adjacent or routing toward the NPC.
-   * Returns whether the placement still resolves to a live NPC, allowing an attack-icon caller
-   * to fall through to the normal player-interaction path when its sprite is stale.
-   */
-  const handleNpcTileInteraction = (
-    placementId: string | undefined,
-    copy = 0,
-  ): boolean => {
-    if (!placementId) return false;
+  /** Interact with an NPC in reach or walk toward its nearest group member. */
+  const handleNpcTileInteraction = (placementId: string, copy = 0): boolean => {
     const origin = originRef.current;
     // A roaming group is addressed through whichever member is closest to the player.
     const members = liveNpcs().filter(
@@ -2066,9 +2046,7 @@ const SectorScene = (props: SectorProps & { centerEntry: SectorWindowEntry }) =>
         : Number.POSITIVE_INFINITY;
     const npc = members.sort((a, b) => distance(a) - distance(b))[0];
     if (!npc) {
-      // Sprite is stale (placement despawned between scene build and click): refresh the sector so
-      // the ghost sprite disappears, and report not-consumed so the caller isn't left with silent
-      // no-op feedback.
+      // Refresh a despawned placement and let the tap reach the tile beneath it.
       void utils.travel.getSectorData.invalidate();
       return false;
     }
@@ -2616,33 +2594,8 @@ const SectorScene = (props: SectorProps & { centerEntry: SectorWindowEntry }) =>
         selectTravelTile(clickedSector, target.col, target.row);
         return false;
       } else if (showUsersRef.current && i.type === "avatar" && i.npcPlacementId) {
-        // An NPC's body is a click target like its interaction icon;
-        // without this, the click would fall through the sprite onto
-        // the tile visually behind the NPC and walk the player there.
-        if (
-          handleNpcTileInteraction(i.npcPlacementId as string | undefined, i.npcCopy)
-        ) {
-          return false;
-        }
-        return true;
-      } else if (showUsersRef.current && i.type === "talk") {
-        if (
-          handleNpcTileInteraction(i.npcPlacementId as string | undefined, i.npcCopy)
-        ) {
-          return false;
-        }
-        // Stale sprite (placement despawned): keep the tile clickable
-        return true;
+        return !handleNpcTileInteraction(i.npcPlacementId, i.npcCopy);
       } else if (showUsersRef.current && i.type === "attack") {
-        const npcPlacementId = i.npcPlacementId as string | undefined;
-        if (npcPlacementId) {
-          if (handleNpcTileInteraction(npcPlacementId, i.npcCopy)) {
-            return false;
-          }
-          // Stale NPC sprite: fall through to the tile rather than
-          // re-targeting whatever user shares the template's userId
-          return true;
-        }
         const target = usersRef.current?.find((u) => u.userId === i.userId);
         if (target) {
           if (
@@ -2678,8 +2631,6 @@ const SectorScene = (props: SectorProps & { centerEntry: SectorWindowEntry }) =>
         if (target)
           setProfileCard({ user: target, anchor: client, openedAt: performance.now() });
         return false;
-      } else if (showUsersRef.current && i.type === "marker") {
-        return true;
       } else if (i.type === "battleMarker" && i.battleId) {
         void router.push(`/battlelog/${i.battleId}`);
         return false;

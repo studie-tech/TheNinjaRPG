@@ -650,7 +650,6 @@ it("hands local steering across the boundary immediately and animates only real 
       placeOwnMarker,
       publishMotionStep,
       sleep,
-      worldMotionHeading: vi.fn(),
       animatedPositionRef: { current: { x: 2, y: 3 } },
       motionStepsRef: { current: new Map() },
       SECTOR_WALK_STEP_MS: 100,
