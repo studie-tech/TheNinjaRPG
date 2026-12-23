@@ -1,55 +1,40 @@
-import { FilePlus, Save, SquareArrowDown, SquareArrowUp, Trash2 } from "lucide-react";
+import { ChevronDown, CopyPlus, Plus, RotateCcw, TriangleAlert } from "lucide-react";
 import { nanoid } from "nanoid";
 import type React from "react";
-import { Fragment, useEffect, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import { api } from "@/app/_trpc/client";
-import Toggle from "@/components/control/Toggle";
-import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { MultiSelect } from "@/components/ui/multi-select";
-import { NumberInput } from "@/components/ui/number-input";
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select";
+import { validateNumberInputs } from "@/components/ui/number-input";
+import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
+import { Switch } from "@/components/ui/switch";
 import { useMutationFeedback } from "@/hooks/useMutationFeedback";
-import Accordion from "@/layout/Accordion";
-import Confirm from "@/layout/Confirm";
+import { RuleEditor, type Usable } from "@/layout/aiRules/RuleEditor";
+import {
+  FallbackRules,
+  MenuButton,
+  ReadOnlyRules,
+  RuleList,
+} from "@/layout/aiRules/RuleList";
+import { SaveBar, SaveFeedback } from "@/layout/aiRules/SaveBar";
 import ContentBox from "@/layout/ContentBox";
 import { FeedbackAlert, type MutationFeedback } from "@/layout/FeedbackAlert";
 import Loader from "@/layout/Loader";
-import NavTabs from "@/layout/NavTabs";
-import { SearchSelect } from "@/layout/SearchSelect";
+import Modal from "@/layout/Modal";
+import { unpickedChoice } from "@/libs/ai/ruleText";
+import { cn } from "@/libs/shadui";
 import { showMutationToast } from "@/libs/toast";
 import { getUnique } from "@/utils/grouping";
-import { canChangeContent } from "@/utils/permissions";
+import { canChangeContent, canChangeDefaultAiProfile } from "@/utils/permissions";
 import { useRequiredUserDataSelector } from "@/utils/UserContext";
-import type { AiRuleType, ZodAllAiAction, ZodAllAiCondition } from "@/validators/ai";
+import type { AiRuleType, ZodAllAiAction } from "@/validators/ai";
 import {
   ActionMoveTowardsOpponent,
-  AI_BASIC_ACTIONS,
-  AiActionTypes,
-  AiConditionTypes,
   AiRule,
-  AvailableActionTargets,
-  AvailableEffectTypes,
-  AvailableTargets,
-  aiCoordinatesSchema,
-  aiRoundNumbersSchema,
   countCustomRules,
   countRulesWithUnequippedActions,
   enforceExtraRules,
-  enmityRankSchema,
-  getActionSchema,
-  getAiBasicAction,
   getBackupRules,
-  getConditionSchema,
-  isEnmityTarget,
   normalizeAiRuleRounds,
   updateAiProfileSchema,
 } from "@/validators/ai";
@@ -59,8 +44,8 @@ interface AiProfileEditProps {
   userData: {
     aiProfileId: string | null;
     userId: string;
-    jutsus: { jutsuId: string; jutsu: { name: string } }[];
-    items: { itemId: string; item: { name: string } }[];
+    jutsus: { jutsuId: string; jutsu: Usable }[];
+    items: { itemId: string; item: Usable }[];
   };
   hideTitle?: boolean;
   /** Owned names for saved jutsu, item and combo references outside the selectable loadout. */
@@ -74,6 +59,8 @@ interface AiProfileEditProps {
     feedback?: MutationFeedback;
     disabled?: boolean;
     onSave: (profile: { rules: AiRuleType[]; includeDefaultRules: boolean }) => void;
+    /** Names the save after what the owner saves with it, "Save rules" by default. */
+    saveLabel?: string;
   };
   /** Restrict the shared editor to actions supported by the caller's combat actor. */
   availableActionTypes?: readonly ZodAllAiAction["type"][];
@@ -102,11 +89,18 @@ interface AiProfileEditProps {
       snapshot: unknown,
     ) => unknown;
   };
+  /** The jutsu loadout picker these rules belong to, shown first in the header. */
+  loadoutSlot?: React.ReactNode;
+  /** Id for the unsaved-changes notice, so a control it locks can point to it. */
+  unsavedNoticeId?: string;
+  /** Replace the rules with a single starter rule, once the player confirms. */
+  onReset?: () => void;
 }
 
-/** Edit an ordinary AI profile or a caller-controlled companion configuration with the same rule UI. */
+/** Edit an ordinary AI profile or a caller-controlled companion configuration as a rule list. */
 const AiProfileEdit: React.FC<AiProfileEditProps> = (props) => {
-  const actionFeedback = useMutationFeedback();
+  const saveFeedback = useMutationFeedback();
+  const copyFeedback = useMutationFeedback();
   // User information
   const {
     data: userData,
@@ -116,7 +110,6 @@ const AiProfileEdit: React.FC<AiProfileEditProps> = (props) => {
   } = useRequiredUserDataSelector((u) => ({ role: u.role, userId: u.userId }));
 
   // State
-  const availableTabs = ["Default", "Custom"] as const;
   const [includeDefault, setIncludeDefault] = useState<boolean | undefined>(undefined);
   const [rules, setRules] = useState<AiRuleType[]>([]);
   const [activeElement, setActiveElement] = useState<string>("");
@@ -132,13 +125,32 @@ const AiProfileEdit: React.FC<AiProfileEditProps> = (props) => {
     name: string;
   } | null>(null);
   const [hydration, setHydration] = useState(0);
+  const [isMoreOpen, setIsMoreOpen] = useState(false);
+  const [confirming, setConfirming] = useState<
+    { kind: "copy"; id: string; name: string } | { kind: "reset" } | null
+  >(null);
+  const [isConfirmOpen, setIsConfirmOpen] = useState(false);
+  const moreRef = useRef<HTMLButtonElement>(null);
+  const rootRef = useRef<HTMLDivElement>(null);
+  const isFloatingSave = useRef(false);
+  const isKeyboardDiscard = useRef(false);
+  // The control that takes focus once an edit has moved or removed the one that had it.
+  const [focusRequest, setFocusRequest] = useState<string | null>(null);
+  const ownUnsavedId = useId();
+  const unsavedId = props.unsavedNoticeId ?? ownUnsavedId;
+  const catchAllId = useId();
+  const resetLockedId = useId();
   const aiProfileId = props.userData.aiProfileId || "Default";
   const utils = api.useUtils();
   const isControlled = !!props.configuration;
   const isDefault = !isControlled && aiProfileId === "Default";
 
-  // Check role
-  const isStaff = canChangeContent(userData?.role ?? "USER");
+  // Check role. Battles always add the fallback rules to a player's own loadout rules, so
+  // those stay a player's rules for staff too.
+  const isOwnRules = props.maxCustomRules !== undefined;
+  const editsAsStaff = canChangeContent(userData?.role ?? "USER") && !isOwnRules;
+  const canChangeDefault =
+    canChangeDefaultAiProfile(userData?.role ?? "USER") && !isOwnRules;
 
   // Data
   const { data: loadedProfile, isPending: isLoadingProfile } =
@@ -154,6 +166,15 @@ const AiProfileEdit: React.FC<AiProfileEditProps> = (props) => {
     if (savedProfile)
       setSavedDraft(draftKey(savedProfile.rules, savedProfile.includeDefaultRules));
   }, [savedProfile]);
+  const ownerFeedback = props.configuration?.feedback;
+  // Discarding the draft settles a refusal of it.
+  const [discardedFeedback, setDiscardedFeedback] = useState<typeof ownerFeedback>();
+  // Its receipt may sit out of view, as below for a player's own rules.
+  useEffect(() => {
+    if (!ownerFeedback || !isFloatingSave.current) return;
+    isFloatingSave.current = false;
+    if (ownerFeedback.success) showMutationToast(ownerFeedback);
+  }, [ownerFeedback]);
 
   // Mutations
   const { mutate: toggleAiProfile, isPending: isToggling } =
@@ -192,7 +213,9 @@ const AiProfileEdit: React.FC<AiProfileEditProps> = (props) => {
   const { mutate: updateAiProfile, isPending: isUpdatingProfile } =
     api.ai.updateAiProfile.useMutation({
       onSuccess: async (data) => {
-        actionFeedback.report(data);
+        // The end of the rules is out of view after a save from the floating controls.
+        if (data.success && isFloatingSave.current) showMutationToast(data);
+        else saveFeedback.report(data);
         if (data.success) {
           await Promise.all([
             utils.ai.getAiProfile.invalidate({ id: aiProfileId }),
@@ -203,40 +226,59 @@ const AiProfileEdit: React.FC<AiProfileEditProps> = (props) => {
       },
     });
   const isSaving = props.configuration?.isSaving ?? isUpdatingProfile;
-  // Edits made while other rules load would be replaced by them.
+  const isBusy = isToggling || !!props.locked;
+  // Edits need settled rules on screen: others still loading would replace them.
   const canEdit =
+    !!profile &&
     !isSaving &&
-    !isToggling &&
-    !props.locked &&
+    !isBusy &&
     !props.configuration?.disabled &&
-    (isStaff || !isDefault);
+    (canChangeDefault || !isDefault);
   // Rules store definition IDs, so multiple owned copies must produce one choice.
   const jutsus = getUnique(props.userData.jutsus, "jutsuId");
   const items = getUnique(props.userData.items, "itemId");
+  const names: Record<string, string> = {
+    ...props.comboActionNames,
+    ...Object.fromEntries(jutsus.map((entry) => [entry.jutsuId, entry.jutsu.name])),
+    ...Object.fromEntries(items.map((entry) => [entry.itemId, entry.item.name])),
+  };
+  const nameOf = (id: string) => names[id];
 
-  // Get backup rules
+  // With includeDefault, enforceExtraRules keeps the backup rules last and locked.
   const backupRules = getBackupRules();
-  const customRuleCount = countCustomRules(rules);
+  const fallbackCount = includeDefault ? backupRules.length : 0;
+  const customRules = rules.slice(0, rules.length - fallbackCount);
+  const fallbackRules = rules.slice(rules.length - fallbackCount);
   // Default rules are shared; caller limits describe the actor's custom profile.
-  const ruleLimit = props.maxTotalRules ?? props.maxCustomRules;
-  const ruleCount = props.maxTotalRules !== undefined ? rules.length : customRuleCount;
-  const showsRuleLimit = ruleLimit !== undefined && !isDefault;
-  const unequippedRuleCount = countRulesWithUnequippedActions(rules, [
+  const ruleLimit = isDefault
+    ? undefined
+    : (props.maxTotalRules ?? props.maxCustomRules);
+  const ruleCount =
+    props.maxTotalRules !== undefined ? rules.length : countCustomRules(rules);
+  const isAtRuleLimit = ruleLimit !== undefined && ruleCount >= ruleLimit;
+  // Copying and equipment notes apply to a player's own custom rules.
+  const editsOwnRules = isOwnRules && !isDefault;
+  const equippedIds = [
     ...jutsus.map((entry) => entry.jutsuId),
     ...items.map((entry) => entry.itemId),
-  ]);
-  const isAtRuleLimit =
-    showsRuleLimit && ruleCount >= (ruleLimit ?? Number.POSITIVE_INFINITY);
+  ];
+  const unequippedRuleCount = countRulesWithUnequippedActions(rules, equippedIds);
+  const copySources = editsOwnRules ? (props.copySources ?? []) : [];
+  const isPlayerDefaultView = isDefault && !editsAsStaff;
+  const unequippedNotice = editsOwnRules && unequippedRuleCount > 0;
+  const copyingName = copySources.find((source) => source.id === copyingId)?.name;
+
   const copyRulesFrom = async (id: string, name: string) => {
     const draft = rules;
     const from = profile;
+    copyFeedback.clear();
     setCopyingId(id);
     // The shared query error handler reports a failure; the draft stays as it was.
     const source = await utils.ai.getAiProfile.fetch({ id }).catch(() => null);
     setCopyingId(null);
     if (!source) return;
     const copied = normalizeAiRuleRounds(structuredClone(source.rules));
-    if (includeDefault || (!isStaff && !isControlled)) {
+    if (includeDefault || (!editsAsStaff && !isControlled)) {
       enforceExtraRules(copied, getBackupRules());
     }
     setPendingCopy({
@@ -252,15 +294,18 @@ const AiProfileEdit: React.FC<AiProfileEditProps> = (props) => {
     if (!profile) return;
     void hydration;
     const copyRules = normalizeAiRuleRounds(structuredClone(profile.rules));
-    if (profile.includeDefaultRules || (!isStaff && !isControlled)) {
-      enforceExtraRules(copyRules, getBackupRules());
-    }
+    // A player's own rules always end with the fallback rules, as in battle.
+    const includes = profile.includeDefaultRules || (!editsAsStaff && !isControlled);
+    if (includes) enforceExtraRules(copyRules, getBackupRules());
     setRules(copyRules.map((rule) => ({ ...rule, id: nanoid() })));
-    setIncludeDefault(profile.includeDefaultRules);
-    setSavedDraft(draftKey(copyRules, profile.includeDefaultRules));
+    setIncludeDefault(includes);
+    setSavedDraft(draftKey(copyRules, includes));
     setActiveElement("");
     setCollapsedGroups([]);
-  }, [profile, isStaff, isControlled, hydration]);
+    // Focus waits for the rows drawn from the saved rules.
+    if (isKeyboardDiscard.current) setFocusRequest(ADD_RULE);
+    isKeyboardDiscard.current = false;
+  }, [profile, editsAsStaff, isControlled, hydration]);
 
   // Edits, a switch to other rules or a reload while copying made a new draft; that one stays.
   // Rules locked meanwhile are about to be replaced, so the copy is dropped too.
@@ -271,8 +316,10 @@ const AiProfileEdit: React.FC<AiProfileEditProps> = (props) => {
       return;
     setRules(pendingCopy.rules);
     setActiveElement("");
+    // A failed save was about the rules just replaced.
+    saveFeedback.clear();
     const copied = draftKey(pendingCopy.rules, includeDefault);
-    actionFeedback.report({
+    copyFeedback.report({
       success: true,
       message:
         copied === draftKey(pendingCopy.draft, includeDefault)
@@ -283,6 +330,13 @@ const AiProfileEdit: React.FC<AiProfileEditProps> = (props) => {
     });
   }, [pendingCopy, rules, profile, includeDefault, savedDraft, canEdit]);
 
+  // Messages about one loadout's rules leave with them.
+  useEffect(() => {
+    void aiProfileId;
+    saveFeedback.clear();
+    copyFeedback.clear();
+  }, [aiProfileId]);
+
   const isDirty = savedDraft !== "" && draftKey(rules, includeDefault) !== savedDraft;
   const { onDirtyChange, onTogglingChange } = props;
   useEffect(() => {
@@ -291,6 +345,25 @@ const AiProfileEdit: React.FC<AiProfileEditProps> = (props) => {
   useEffect(() => {
     onTogglingChange?.(isToggling);
   }, [isToggling, onTogglingChange]);
+  useEffect(() => {
+    if (!focusRequest) return;
+    const findAll = (selector: string) =>
+      Array.from(rootRef.current?.querySelectorAll<HTMLElement>(selector) ?? []);
+    const [requested] = findAll(focusRequest);
+    // A rule in a folded group cannot take focus, nor "Add rule" at the rule limit.
+    // The last rule stands next to it, so the page stays in place.
+    for (const control of [
+      ...(requested ? [requested] : []),
+      ...findAll(ADD_RULE),
+      ...findAll("[data-rule-id]").reverse(),
+    ]) {
+      control.focus();
+      if (document.activeElement === control) break;
+    }
+    // A rule comes into view with the editor open below it.
+    requested?.closest("li")?.scrollIntoView?.({ block: "nearest" });
+    setFocusRequest(null);
+  }, [focusRequest]);
 
   const groups = getUnique(
     rules.flatMap((rule) => (rule.group ? [rule.group] : [])),
@@ -305,433 +378,546 @@ const AiProfileEdit: React.FC<AiProfileEditProps> = (props) => {
       ),
     );
   };
-  const addRule = (newGroup = false) => {
-    const index = rules.findIndex((rule) => rule.id === activeElement);
-    const customRuleCount = includeDefault
-      ? Math.max(0, rules.length - backupRules.length)
-      : rules.length;
-    const insertionIndex = index < 0 ? 0 : Math.min(index, customRuleCount);
-    const group = newGroup
-      ? { id: nanoid(), name: "New group", note: "" }
-      : rules[insertionIndex]?.group;
-    const id = nanoid();
-    setRules((previous) => [
-      ...previous.slice(0, insertionIndex),
-      { id, group, conditions: [], action: ActionMoveTowardsOpponent.parse({}) },
-      ...previous.slice(insertionIndex),
-    ]);
-    if (group)
-      setCollapsedGroups((previous) => previous.filter((value) => value !== group.id));
-    setActiveElement(id);
-  };
-
-  /** Swap a rule with a neighbour; a move past either end keeps the order. */
-  const moveRule = (from: number, to: number) => {
-    setRules((prevRules) => {
-      if (to < 0 || to >= prevRules.length) return prevRules;
-      const newRules = [...prevRules];
-      const a = newRules[from];
-      const b = newRules[to];
-      if (a && b) {
-        newRules[from] = b;
-        newRules[to] = a;
-      }
-      return newRules;
-    });
-  };
-
-  // Convenience method for updating rules
-  const updateCondition = (
-    ruleIndex: number,
-    conditionIdx: number,
-    field: string,
-    value: string | number | number[],
-  ) => {
-    setRules((prevRules) =>
-      prevRules.map((rule, i) => {
-        if (i === ruleIndex) {
-          return {
-            ...rule,
-            conditions: rule.conditions.map((condition, j) => {
-              if (j === conditionIdx) {
-                return {
-                  ...condition,
-                  [field]: value,
-                  ...(field === "target" && "target" in condition
-                    ? {
-                        enmityRank: isEnmityTarget(String(value))
-                          ? (condition.enmityRank ?? 1)
-                          : undefined,
-                      }
-                    : {}),
-                };
-              }
-              return condition;
-            }),
-          };
-        }
-        return rule;
-      }),
-    );
-  };
-
-  const updateAction = (
-    ruleIndex: number,
-    update: (action: ZodAllAiAction) => ZodAllAiAction,
-  ) => {
+  const ungroup = (id: string) => {
+    const first = customRules.find((rule) => rule.group?.id === id);
+    if (first?.id) setFocusRequest(ruleSelector(first.id));
     setRules((previous) =>
-      previous.map((rule, index) =>
-        index === ruleIndex ? { ...rule, action: update(rule.action) } : rule,
+      previous.map((rule) =>
+        rule.group?.id === id ? { ...rule, group: undefined } : rule,
       ),
     );
   };
+  /** Add a rule after the custom rules, above any fallback rules, and open it. */
+  const addRule = (newGroup: boolean) => {
+    const id = nanoid();
+    const group = newGroup ? { id: nanoid(), name: "New group", note: "" } : undefined;
+    setRules((previous) => {
+      const end = countCustomRules(previous);
+      return [
+        ...previous.slice(0, end),
+        { id, group, conditions: [], action: ActionMoveTowardsOpponent.parse({}) },
+        ...previous.slice(end),
+      ];
+    });
+    openRule(id);
+  };
+  const openRule = (id: string) => {
+    setActiveElement(id);
+    setFocusRequest(ruleSelector(id));
+  };
+  /** Swap a rule with a neighbour among the custom rules; other moves keep the order. */
+  const moveRule = (from: number, to: number) => {
+    // A move can take a rule into another run of its group, which mounts its row anew.
+    const moved = customRules[from]?.id;
+    if (moved) setFocusRequest(`[data-rule-menu="${moved}"]`);
+    setRules((previous) => {
+      const end = previous.length - fallbackCount;
+      if (to < 0 || to >= end || from < 0 || from >= end) return previous;
+      const next = [...previous];
+      const a = next[from];
+      const b = next[to];
+      if (a && b) {
+        next[from] = b;
+        next[to] = a;
+      }
+      return next;
+    });
+  };
+  const updateRule = (id: string, update: (rule: AiRuleType) => AiRuleType) => {
+    setRules((previous) =>
+      previous.map((rule) => (rule.id === id ? update(rule) : rule)),
+    );
+  };
+  const deleteRule = (id: string) => {
+    const index = customRules.findIndex((rule) => rule.id === id);
+    const neighbour = customRules[index + 1] ?? customRules[index - 1];
+    setRules((previous) => previous.filter((rule) => rule.id !== id));
+    setFocusRequest(neighbour?.id ? ruleSelector(neighbour.id) : ADD_RULE);
+  };
+  const unfoldGroup = (id: string) =>
+    setCollapsedGroups((previous) => previous.filter((value) => value !== id));
+  const toggleGroup = (id: string) => {
+    if (collapsedGroups.includes(id)) {
+      unfoldGroup(id);
+      return;
+    }
+    setCollapsedGroups((previous) => [...previous, id]);
+    // A hidden editor could not show what is wrong with its numbers, so it closes.
+    if (rules.find((rule) => rule.id === activeElement)?.group?.id === id) {
+      setActiveElement("");
+    }
+  };
+  const reject = (message: string) => saveFeedback.report({ success: false, message });
+  const save = (isFloating: boolean) => {
+    saveFeedback.clear();
+    copyFeedback.clear();
+    if (ruleLimit !== undefined && ruleCount > ruleLimit) {
+      reject(`Maximum of ${ruleLimit} rules allowed`);
+      return;
+    }
+    // A number in the open rule says itself what is wrong with it.
+    if (!validateNumberInputs(rootRef.current)) return;
+    const parsed = updateAiProfileSchema.safeParse({
+      id: aiProfileId,
+      rules,
+      includeDefaultRules: !!includeDefault,
+    });
+    // Battles skip an action without its jutsu, item or combo steps, so it is not saved.
+    const unpicked = customRules.findIndex(({ action }) => unpickedChoice(action));
+    if (parsed.success && unpicked < 0) {
+      isFloatingSave.current = isFloating;
+      if (props.configuration) {
+        // As the database returns them, without undefined keys: a later reload then brings
+        // the same rules and leaves newer edits alone.
+        const stored: AiRuleType[] = JSON.parse(JSON.stringify(parsed.data.rules));
+        props.configuration.onSave({
+          rules: stored,
+          includeDefaultRules: parsed.data.includeDefaultRules,
+        });
+      } else {
+        updateAiProfile(parsed.data);
+      }
+      return;
+    }
+    // Open the first rule that cannot be saved and say what it needs.
+    const issue = parsed.error?.issues[0];
+    const index = issue ? Number(issue.path[1]) : unpicked;
+    const rule = rules[index];
+    if (rule?.group) unfoldGroup(rule.group.id);
+    if (issue?.path[2] === "group") {
+      reject("Give every group a name before saving.");
+      return;
+    }
+    if (rule?.id) openRule(rule.id);
+    const choice = rule && unpickedChoice(rule.action);
+    reject(
+      `Rule ${index + 1}: ${
+        choice
+          ? `choose ${choice}`
+          : issue?.code === "custom"
+            ? issue.message
+            : "fill in every field"
+      }.`,
+    );
+  };
+  const confirm = (next: NonNullable<typeof confirming>) => {
+    setIsMoreOpen(false);
+    setConfirming(next);
+    setIsConfirmOpen(true);
+  };
+  const copy = (id: string, name: string) => {
+    if (isDirty) confirm({ kind: "copy", id, name });
+    else {
+      setIsMoreOpen(false);
+      void copyRulesFrom(id, name);
+    }
+  };
+  const hasMoreMenu =
+    !isControlled &&
+    !isPlayerDefaultView &&
+    (copySources.length > 0 || !!props.onReset);
 
-  // If no profile
-  if (isPending) return <Loader explanation="Loading AI Profile" />;
-  if (!profile) return <Loader explanation="No AI profiles? Should not get here" />;
+  // An AI profile with no rules at all would leave its fighter idle; companion owners decide
+  // that for their own configurations.
+  const hasNoRules = !isControlled && rules.length === 0;
+  const barText = !isDirty
+    ? ""
+    : hasNoRules
+      ? // The shared Default rules keep their fallback switch locked.
+        isDefault
+        ? "Add a rule to save."
+        : "Add a rule or include the fallback rules to save."
+      : props.loadoutSlot
+        ? "Unsaved changes. Save or discard them to switch loadout."
+        : "Unsaved changes.";
+  const latestFeedback =
+    saveFeedback.feedback ??
+    (ownerFeedback === discardedFeedback ? undefined : ownerFeedback);
+  // A save under way or edits made since outdate an earlier success.
+  const feedback =
+    isSaving || (isDirty && latestFeedback?.success) ? undefined : latestFeedback;
 
   // Render
   return (
     <ContentBox
       title={props.hideTitle ? "" : "AI Profile"}
-      subtitle={isDefault ? "Default AI Profile" : "Custom AI Profile"}
       initialBreak={true}
       padding={false}
-      topRightContent={
-        props.configuration ? undefined : isToggling ? (
-          <Loader explanation="Toggling AI Profile" />
-        ) : props.locked ? (
-          <Loader />
-        ) : (
-          <NavTabs
-            id="profileSelection"
-            current={isDefault ? "Default" : "Custom"}
-            options={availableTabs}
-            onChange={(value) => {
-              if ((value === "Custom") === !isDefault) return;
-              if (isDirty) {
-                showMutationToast(
-                  {
-                    success: false,
-                    message: "Save or discard your rule changes first",
-                  },
-                  { hideSuccess: true },
-                );
-                return;
-              }
-              toggleAiProfile({
-                aiId: props.userData.userId,
-                custom: value === "Custom",
-              });
-            }}
-          />
-        )
-      }
     >
-      {rules.map((rule, ruleIndex) => {
-        // With includeDefault, enforceExtraRules keeps the backup rules last and locked.
-        const isBackupRule = ruleIndex >= rules.length - backupRules.length;
-        const cannotMoveDown = ruleIndex >= rules.length - backupRules.length - 1;
-        const ruleKey = rule.id ?? `rule-${ruleIndex}`;
-        const group = rule.group;
-        const beginsGroup = group && rules[ruleIndex - 1]?.group?.id !== group.id;
-        const isCollapsed = !!group && collapsedGroups.includes(group.id);
-        return (
-          <Fragment key={ruleKey}>
-            {beginsGroup && (
-              <RuleGroupHeader
-                group={group}
-                isCollapsed={isCollapsed}
-                canEdit={canEdit}
-                setCollapsedGroups={setCollapsedGroups}
-                setRules={setRules}
-                updateGroup={updateGroup}
-              />
-            )}
-            <div hidden={isCollapsed}>
-              <Accordion
-                selectionKey={ruleKey}
-                collapsible
-                className={includeDefault && isBackupRule ? "opacity-50" : ""}
-                title={
-                  includeDefault && isBackupRule
-                    ? `Fallback rule ${ruleIndex - (rules.length - backupRules.length) + 1}`
-                    : `Rule ${ruleIndex + 1}`
-                }
-                titlePostfix={`: ${rule.conditions.map((c) => c.type).join(", ")} -> ${rule.action.type}`}
-                selectedTitle={activeElement}
-                onClick={setActiveElement}
-                options={
-                  <span className="flex">
-                    {canEdit && (!includeDefault || !isBackupRule) && (
-                      <Button
-                        variant="ghost"
-                        size="icon"
-                        aria-label="Move rule up"
-                        className="h-6 w-6 hover:cursor-pointer hover:text-orange-500"
-                        onClick={() => moveRule(ruleIndex, ruleIndex - 1)}
-                      >
-                        <SquareArrowUp className="h-6 w-6" />
-                      </Button>
+      <div
+        ref={rootRef}
+        // Tabbing keeps the focused control clear of the floating save bar.
+        className="@container flex flex-col [&_:is(button,input,textarea,[role=combobox])]:scroll-mb-[calc(var(--game-bottom-nav-h,0px)+8rem)]"
+      >
+        {/* Always present, so edits that bring up the save bar are announced. */}
+        <p role="status" className="sr-only">
+          {barText}
+        </p>
+        {/* Header: which rules these are, and the rarely used actions */}
+        <div className="border-primary/20 flex flex-col gap-3 border-b px-4 py-3">
+          {(!isControlled || props.loadoutSlot) && (
+            <div className="flex flex-wrap items-end gap-x-4 gap-y-3">
+              {props.loadoutSlot && (
+                <div className="w-full @[440px]:w-auto @[440px]:min-w-[8rem] @[440px]:flex-1">
+                  {props.loadoutSlot}
+                </div>
+              )}
+              {!isControlled && (
+                <fieldset aria-busy={isToggling}>
+                  <legend className="mb-1 text-sm">Rules</legend>
+                  <div className="bg-background flex h-[44px] rounded-md border">
+                    {(["Default", "Custom"] as const).map((mode) => {
+                      const isChosen = (mode === "Default") === isDefault;
+                      return (
+                        <button
+                          key={mode}
+                          type="button"
+                          aria-pressed={isChosen}
+                          aria-describedby={isDirty ? unsavedId : undefined}
+                          // Unsaved edits belong to the rules on screen; save or discard first.
+                          disabled={isBusy || isDirty || isPending}
+                          onClick={() => {
+                            if (isChosen) return;
+                            toggleAiProfile({
+                              aiId: props.userData.userId,
+                              custom: mode === "Custom",
+                            });
+                          }}
+                          className={cn(
+                            "-my-px min-h-[44px] min-w-[72px] rounded-md px-3 text-sm transition-colors disabled:cursor-not-allowed disabled:opacity-60",
+                            isChosen
+                              ? "bg-primary text-primary-foreground"
+                              : "text-muted-foreground hover:text-foreground",
+                          )}
+                        >
+                          {mode}
+                        </button>
+                      );
+                    })}
+                  </div>
+                </fieldset>
+              )}
+              {isToggling && <Loader size={16} noPadding />}
+              <div className={cn("grow", props.loadoutSlot && "@[440px]:hidden")} />
+              {hasMoreMenu && (
+                <Popover open={isMoreOpen} onOpenChange={setIsMoreOpen}>
+                  <PopoverTrigger asChild>
+                    <Button
+                      ref={moreRef}
+                      variant="outline"
+                      className="min-h-[44px]"
+                      disabled={isBusy || !profile}
+                    >
+                      More
+                      <ChevronDown className="ml-1 h-4 w-4" aria-hidden />
+                    </Button>
+                  </PopoverTrigger>
+                  <PopoverContent
+                    align="end"
+                    aria-label="More"
+                    className="flex w-64 flex-col p-1"
+                  >
+                    {copySources.length > 0 && (
+                      <p className="text-foreground/80 px-3 pt-2 pb-1 text-sm">
+                        Copy rules from
+                      </p>
                     )}
-                    {canEdit && (!includeDefault || !cannotMoveDown) && (
-                      <Button
-                        variant="ghost"
-                        size="icon"
-                        aria-label="Move rule down"
-                        className="h-6 w-6 hover:cursor-pointer hover:text-orange-500"
-                        onClick={() => moveRule(ruleIndex, ruleIndex + 1)}
+                    {copySources.map((source) => (
+                      <MenuButton
+                        key={source.id}
+                        aria-label={`Copy rules from ${source.name}`}
+                        disabled={!canEdit || copyingId !== null}
+                        onClick={() => copy(source.id, source.name)}
                       >
-                        <SquareArrowDown className="h-6 w-6" />
-                      </Button>
-                    )}
-                    {canEdit && (!includeDefault || !isBackupRule) && (
-                      <Button
-                        variant="ghost"
-                        size="icon"
-                        aria-label="Delete rule"
-                        className="h-6 w-6 hover:cursor-pointer hover:text-orange-500"
-                        onClick={() => {
-                          setRules((prevRules) =>
-                            prevRules.filter((_, j) => j !== ruleIndex),
-                          );
-                        }}
+                        {copyingId === source.id ? (
+                          <Loader size={16} noPadding />
+                        ) : (
+                          <CopyPlus className="h-4 w-4" aria-hidden />
+                        )}
+                        {source.name}
+                      </MenuButton>
+                    ))}
+                    {props.onReset && (
+                      <MenuButton
+                        tone="destructive"
+                        disabled={!canEdit || isDirty}
+                        aria-describedby={isDirty ? resetLockedId : undefined}
+                        onClick={() => confirm({ kind: "reset" })}
                       >
-                        <Trash2 className="h-6 w-6" />
-                      </Button>
+                        <RotateCcw className="h-4 w-4" aria-hidden />
+                        Reset rules
+                      </MenuButton>
                     )}
-                  </span>
+                    {props.onReset && isDirty && (
+                      <p
+                        id={resetLockedId}
+                        className="text-foreground/80 px-3 pb-2 text-sm"
+                      >
+                        Save or discard your changes to reset.
+                      </p>
+                    )}
+                  </PopoverContent>
+                </Popover>
+              )}
+            </div>
+          )}
+          <p className="text-muted-foreground max-w-prose text-sm">
+            Each time the AI acts, it goes down the list and uses the first rule that
+            matches and that it can carry out.
+            {props.loadoutSlot &&
+              " Kage seats, patrols and auto combat use this loadout. Switching also equips its jutsu."}
+          </p>
+          <p role="status" className="text-sm empty:hidden">
+            {copyingName ? `Copying the rules of ${copyingName}…` : ""}
+          </p>
+          {copyFeedback.feedback && <FeedbackAlert feedback={copyFeedback.feedback} />}
+        </div>
+
+        {isPending ? (
+          <Loader explanation="Loading AI Profile" />
+        ) : !profile ? (
+          <p className="text-muted-foreground px-4 py-6 text-center text-sm">
+            These rules could not be loaded. Reload the page to try again.
+          </p>
+        ) : isPlayerDefaultView ? (
+          <div className="flex flex-col gap-4 p-4">
+            <div className="border-primary/40 bg-popover/40 rounded-md border border-dashed p-4">
+              <p className="text-base font-medium">
+                This loadout fights with the Default rules.
+              </p>
+              <p className="text-muted-foreground mt-1 text-sm">
+                Write your own rules to choose which jutsu it uses and when.
+              </p>
+              <Button
+                className="mt-3 min-h-[44px] focus-visible:ring-2 focus-visible:ring-offset-2"
+                disabled={isBusy}
+                onClick={() =>
+                  toggleAiProfile({ aiId: props.userData.userId, custom: true })
                 }
               >
-                {canEdit && (!includeDefault || !isBackupRule) && (
-                  <div className="py-2">
-                    <Label>Rule group</Label>
-                    <Select
-                      value={group?.id ?? "ungrouped"}
-                      onValueChange={(id) =>
-                        setRules((previous) =>
-                          previous.map((entry) =>
-                            entry.id === rule.id
-                              ? {
-                                  ...entry,
-                                  group: groups.find((value) => value.id === id),
-                                }
-                              : entry,
-                          ),
-                        )
-                      }
-                    >
-                      <SelectTrigger aria-label="Rule group">
-                        <SelectValue />
-                      </SelectTrigger>
-                      <SelectContent>
-                        <SelectItem value="ungrouped">No group</SelectItem>
-                        {groups.map((value) => (
-                          <SelectItem key={value.id} value={value.id}>
-                            {value.name || "Unnamed group"}
-                          </SelectItem>
-                        ))}
-                      </SelectContent>
-                    </Select>
-                  </div>
-                )}
-                <div className="grid w-full grid-cols-1 gap-2 md:grid-cols-2">
-                  {/* ******************** */}
-                  {/*     CONDITIONS       */}
-                  {/* ******************** */}
-                  <RuleConditionsEditor
+                Write custom rules
+              </Button>
+            </div>
+            <ReadOnlyRules rules={customRules} nameOf={nameOf} label="Default rule" />
+            <FallbackRules rules={fallbackRules} nameOf={nameOf} className="px-0" />
+          </div>
+        ) : (
+          <>
+            {isDefault && (
+              <p className="border-primary/40 bg-popover/40 mx-4 mt-3 rounded-md border px-3 py-2 text-sm">
+                {canChangeDefault
+                  ? "These are the shared Default rules. Saving changes them for everyone who fights with the Default rules."
+                  : "These are the shared Default rules. Only senior admins can change them."}
+              </p>
+            )}
+            {unequippedNotice && (
+              <p className="mx-4 mt-3 flex items-start gap-2 rounded-md border border-amber-600/40 bg-amber-100/60 px-3 py-2 text-sm text-amber-900 dark:bg-amber-900/20 dark:text-amber-200">
+                <TriangleAlert className="mt-0.5 h-4 w-4 shrink-0" aria-hidden />
+                <span>
+                  {unequippedRuleCount === 1
+                    ? "1 rule names jutsu or items you don't have equipped. Battles skip that rule"
+                    : `${unequippedRuleCount} rules name jutsu or items you don't have equipped. Battles skip those rules`}
+                  , and a combo never gets past a missing step, until they're equipped
+                  again.
+                </span>
+              </p>
+            )}
+            <div className={cn((isDefault || unequippedNotice) && "mt-2")}>
+              <RuleList
+                rules={customRules}
+                canEdit={canEdit}
+                openId={activeElement}
+                onToggleOpen={(id) => setActiveElement(activeElement === id ? "" : id)}
+                collapsedGroups={collapsedGroups}
+                onToggleGroup={toggleGroup}
+                onChangeGroup={updateGroup}
+                onUngroup={ungroup}
+                onMove={moveRule}
+                onDelete={deleteRule}
+                isUnequipped={
+                  editsOwnRules
+                    ? (rule) => countRulesWithUnequippedActions([rule], equippedIds) > 0
+                    : undefined
+                }
+                nameOf={nameOf}
+                renderEditor={(rule) => (
+                  <RuleEditor
                     rule={rule}
-                    ruleIndex={ruleIndex}
-                    canEdit={canEdit && !(includeDefault && isBackupRule)}
-                    setRules={setRules}
-                    updateCondition={updateCondition}
-                  />
-                  {/* ******************** */}
-                  {/*       ACTION         */}
-                  {/* ******************** */}
-                  <RuleActionEditor
-                    rule={rule}
-                    ruleIndex={ruleIndex}
-                    canEdit={canEdit && !(includeDefault && isBackupRule)}
+                    canEdit={canEdit}
+                    onChange={(update) => updateRule(rule.id ?? "", update)}
+                    onGroupChange={(groupId) => {
+                      // The rule moves under its new heading, which mounts it anew.
+                      if (groupId) unfoldGroup(groupId);
+                      if (rule.id) setFocusRequest(ruleSelector(rule.id));
+                    }}
                     jutsus={jutsus}
                     items={items}
-                    updateAction={updateAction}
+                    groups={groups}
                     comboActionNames={props.comboActionNames}
                     availableActionTypes={props.availableActionTypes}
                     availableActionEffects={props.availableActionEffects}
                   />
-                </div>
-              </Accordion>
+                )}
+              />
             </div>
-          </Fragment>
-        );
-      })}
+            {customRules.length === 0 && (
+              <p className="border-primary/10 text-muted-foreground border-t px-4 py-6 text-center text-sm">
+                {fallbackCount > 0
+                  ? "No rules yet. Rules you add come before the fallback rules."
+                  : "No rules yet."}
+              </p>
+            )}
+            <FallbackRules rules={fallbackRules} nameOf={nameOf} />
+            {(editsAsStaff || isControlled) && (
+              <div className="border-primary/10 flex flex-col gap-2 border-t px-4 py-3">
+                <div className="flex items-center gap-2">
+                  <Switch
+                    id={catchAllId}
+                    touchTarget
+                    checked={!!includeDefault}
+                    disabled={isDefault || !canEdit}
+                    onCheckedChange={(value) => {
+                      setIncludeDefault(value);
+                      if (!value) return;
+                      setRules((previous) => {
+                        const next = [...previous];
+                        enforceExtraRules(next, getBackupRules());
+                        return next.map((rule) => ({
+                          ...rule,
+                          id: rule.id ?? nanoid(),
+                        }));
+                      });
+                    }}
+                  />
+                  <Label htmlFor={catchAllId}>Include the fallback rules</Label>
+                </div>
+                {!includeDefault && (
+                  <p
+                    role="note"
+                    className="flex items-start gap-2 rounded-md border border-red-600/50 bg-red-100/60 px-3 py-2 text-sm text-red-900 dark:bg-red-900/20 dark:text-red-200"
+                  >
+                    <TriangleAlert className="mt-0.5 h-4 w-4 shrink-0" aria-hidden />
+                    <span>
+                      Without the fallback rules, an AI whose rules all fail usually
+                      just ends its turn; if it cannot afford any attack, it gives up
+                      and loses the battle (summons and fighters in raids only end their
+                      turn). Keep them as a final catch-all unless you are sure.
+                    </span>
+                  </p>
+                )}
+              </div>
+            )}
+            <div className="border-primary/10 flex flex-wrap items-center gap-2 border-t px-4 py-3">
+              {canEdit && (
+                <>
+                  <Button
+                    variant="outline"
+                    className="min-h-[44px]"
+                    disabled={isAtRuleLimit}
+                    data-add-rule
+                    onClick={() => addRule(false)}
+                  >
+                    <Plus className="mr-1 h-4 w-4" aria-hidden /> Add rule
+                  </Button>
+                  <Button
+                    variant="ghost"
+                    className="min-h-[44px]"
+                    disabled={isAtRuleLimit}
+                    onClick={() => addRule(true)}
+                  >
+                    Add group
+                  </Button>
+                </>
+              )}
+              <span className="grow" />
+              {ruleLimit !== undefined && (
+                <span className="text-muted-foreground text-sm">
+                  {ruleCount} of {ruleLimit} rules
+                  {props.maxTotalRules !== undefined &&
+                    fallbackCount > 0 &&
+                    ", fallback rules included"}
+                </span>
+              )}
+            </div>
+            {canEdit && isAtRuleLimit && (
+              <p className="text-muted-foreground px-4 pb-3 text-sm">
+                Rule limit reached. Delete a rule to add another.
+              </p>
+            )}
+          </>
+        )}
 
-      {!includeDefault && (
-        <div>
-          <Badge className="m-3 animate-pulse bg-red-500 p-3">
-            WARNING: Not including the default rules allow you to seriously shoot
-            yourself in the foot, with AIs just standing around not doing anything, or
-            worse resulting in battle errors. Be careful, and note that usually it is
-            good to include default rules as a final catch-all.
-          </Badge>
-        </div>
-      )}
-      <div className="flex flex-row flex-wrap items-center gap-2 p-3">
-        {props.configuration?.feedback && !isSaving && !isDirty && (
-          <FeedbackAlert feedback={props.configuration.feedback} />
-        )}
-        {actionFeedback.feedback && !isSaving && (
-          <FeedbackAlert feedback={actionFeedback.feedback} />
-        )}
-        {rules.length === 0 && <p>No rules added to this AI profile yet</p>}
-        <div className="grow"></div>
-        {(isStaff || props.configuration) && (
-          <Toggle
-            id="catchAllRules"
-            value={includeDefault}
-            disabled={isDefault || !canEdit}
-            setShowActive={(value) => {
-              setIncludeDefault(value);
-              if (value)
-                setRules((previous) => {
-                  const next = [...previous];
-                  enforceExtraRules(next, getBackupRules());
-                  return next.map((rule) => ({ ...rule, id: rule.id ?? nanoid() }));
-                });
-            }}
-            labelActive="Include CatchAll"
-            labelInactive="No CatchAll"
+        {/* Companion editors keep Save in reach: their owners save the whole form with it. */}
+        {isDirty || isControlled ? (
+          <SaveBar
+            isDirty={isDirty}
+            text={barText}
+            textId={unsavedId}
+            feedback={feedback}
+            renderActions={(isFloating) => (
+              <>
+                {isDirty && (
+                  <Button
+                    variant="ghost"
+                    className="min-h-[44px]"
+                    tabIndex={isFloating ? -1 : undefined}
+                    disabled={!canEdit}
+                    onClick={() => {
+                      saveFeedback.clear();
+                      copyFeedback.clear();
+                      setDiscardedFeedback(ownerFeedback);
+                      setHydration((value) => value + 1);
+                      // Only the keyboard reaches the controls in place while a copy floats.
+                      isKeyboardDiscard.current = !isFloating;
+                    }}
+                  >
+                    Discard
+                  </Button>
+                )}
+                <Button
+                  className="min-h-[44px]"
+                  tabIndex={isFloating ? -1 : undefined}
+                  // Copied rules that are still loading would land in the draft after it is saved.
+                  disabled={!canEdit || copyingId !== null || hasNoRules}
+                  onClick={() => save(isFloating)}
+                >
+                  {isSaving ? (
+                    <Loader size={16} noPadding />
+                  ) : (
+                    (props.configuration?.saveLabel ?? "Save rules")
+                  )}
+                </Button>
+              </>
+            )}
           />
+        ) : (
+          feedback && (
+            <div className="mx-3 mb-3">
+              <SaveFeedback feedback={feedback} />
+            </div>
+          )
         )}
-        {showsRuleLimit && (
-          <span className="text-muted-foreground text-sm">
-            {ruleCount} / {ruleLimit} rules
-          </span>
-        )}
-        {canEdit && (
-          <Button onClick={() => addRule()} disabled={isAtRuleLimit}>
-            <FilePlus className="mr-2 h-6 w-6" /> Add Rule
-          </Button>
-        )}
-        {canEdit && (
-          <Button
-            variant="outline"
-            onClick={() => addRule(true)}
-            disabled={isAtRuleLimit}
-          >
-            Add Group
-          </Button>
-        )}
-        {canEdit && isDirty && !props.configuration && (
-          <Button
-            variant="ghost"
-            onClick={() => {
-              actionFeedback.clear();
-              setHydration((value) => value + 1);
-            }}
-          >
-            Discard changes
-          </Button>
-        )}
-        {canEdit && (props.configuration || rules.length > 0) && (
-          <Button
-            // Copied rules that are still loading would land in the draft after it is saved.
-            disabled={copyingId !== null}
-            onClick={() => {
-              actionFeedback.clear();
-              if (
-                showsRuleLimit &&
-                ruleCount > (ruleLimit ?? Number.POSITIVE_INFINITY)
-              ) {
-                actionFeedback.report({
-                  success: false,
-                  message: `Maximum of ${ruleLimit} rules allowed`,
-                });
-                return;
-              }
-              const parsed = updateAiProfileSchema.safeParse({
-                id: aiProfileId,
-                rules,
-                includeDefaultRules: !!includeDefault,
-              });
-              if (!parsed.success) {
-                actionFeedback.report({
-                  success: false,
-                  message: parsed.error.issues[0]?.message ?? "Invalid AI rules",
-                });
-                return;
-              }
-              if (props.configuration) {
-                props.configuration.onSave({
-                  rules: parsed.data.rules,
-                  includeDefaultRules: parsed.data.includeDefaultRules,
-                });
-              } else {
-                updateAiProfile(parsed.data);
-              }
-            }}
-          >
-            <Save className="mr-2 h-6 w-6" /> Save Profile
-          </Button>
-        )}
-        {isSaving && <Loader />}
       </div>
-      {canEdit && isAtRuleLimit && (
-        <p className="px-3 pb-2 text-muted-foreground text-sm">
-          Rule limit reached. Delete a rule to add another.
-        </p>
-      )}
-      {props.maxCustomRules !== undefined && !isDefault && unequippedRuleCount > 0 && (
-        <p className="px-3 pb-2 text-muted-foreground text-sm">
-          {unequippedRuleCount === 1
-            ? "1 rule names jutsu or items you don't have equipped. Battles skip that rule"
-            : `${unequippedRuleCount} rules name jutsu or items you don't have equipped. Battles skip those rules`}
-          , and a combo never gets past a missing step, until they're equipped again.
-        </p>
-      )}
-      {canEdit && showsRuleLimit && !!props.copySources?.length && (
-        <div className="flex flex-row flex-wrap items-center gap-2 px-3 pb-3">
-          <span className="text-muted-foreground text-sm">Copy rules from</span>
-          {props.copySources.map((source) => {
-            const trigger = (
-              <Button
-                key={source.id}
-                variant="outline"
-                size="sm"
-                aria-label={`Copy rules from ${source.name}`}
-                disabled={copyingId !== null}
-                onClick={
-                  isDirty ? undefined : () => void copyRulesFrom(source.id, source.name)
-                }
-              >
-                {copyingId === source.id ? <Loader size={5} /> : source.name}
-              </Button>
-            );
-            return isDirty ? (
-              <Confirm
-                key={source.id}
-                title="Replace unsaved rules"
-                button={trigger}
-                onAccept={() => void copyRulesFrom(source.id, source.name)}
-              >
-                Replace your unsaved rules with the rules of {source.name}? Your unsaved
-                edits are lost; Discard changes returns to your saved rules.
-              </Confirm>
-            ) : (
-              <span key={source.id}>{trigger}</span>
-            );
-          })}
-        </div>
-      )}
+      <Modal
+        title={confirming?.kind === "reset" ? "Reset rules" : "Replace unsaved rules"}
+        isOpen={isConfirmOpen}
+        setIsOpen={setIsConfirmOpen}
+        returnFocusRef={moreRef}
+        tone={confirming?.kind === "reset" ? "destructive" : undefined}
+        proceed_label={confirming?.kind === "reset" ? "Reset rules" : "Replace"}
+        onAccept={() => {
+          if (confirming?.kind === "reset") props.onReset?.();
+          if (confirming?.kind === "copy")
+            void copyRulesFrom(confirming.id, confirming.name);
+        }}
+      >
+        {confirming?.kind === "reset"
+          ? "Reset this loadout to one rule that moves towards an opponent, plus the fallback rules? Other loadouts stay unchanged. This cannot be undone."
+          : `Replace your unsaved rules with the rules of ${confirming?.kind === "copy" ? confirming.name : ""}? Your unsaved edits are lost.`}
+      </Modal>
     </ContentBox>
   );
 };
-
-/** A saved jutsu or item the fighter owns but has not equipped, or the fallback when unknown. */
-const unequippedLabel = (name: string | undefined, fallback: string) =>
-  // The status leads, so a long name cut short by the picker still shows it.
-  name ? `Not equipped: ${name}` : fallback;
 
 /**
  * Rules and the backup-rule switch as they would be saved, ignoring the editor's rule
@@ -746,639 +932,7 @@ const draftKey = (rules: AiRuleType[], includeDefault: boolean | undefined) =>
     includeDefault: !!includeDefault,
   });
 
+const ADD_RULE = "[data-add-rule]";
+const ruleSelector = (id: string) => `[data-rule-id="${id}"]`;
+
 export default AiProfileEdit;
-
-type SetRules = React.Dispatch<React.SetStateAction<AiRuleType[]>>;
-
-/** Collapsible name and note of the rule group that starts at this rule. */
-const RuleGroupHeader: React.FC<{
-  group: NonNullable<AiRuleType["group"]>;
-  isCollapsed: boolean;
-  canEdit: boolean;
-  setCollapsedGroups: React.Dispatch<React.SetStateAction<string[]>>;
-  setRules: SetRules;
-  updateGroup: (id: string, field: "name" | "note", value: string) => void;
-}> = ({ group, isCollapsed, canEdit, setCollapsedGroups, setRules, updateGroup }) => (
-  <div className="border-b-2 bg-popover p-3">
-    <Button
-      variant="ghost"
-      className="w-full justify-start"
-      aria-expanded={!isCollapsed}
-      onClick={() =>
-        setCollapsedGroups((previous) =>
-          isCollapsed
-            ? previous.filter((id) => id !== group.id)
-            : [...previous, group.id],
-        )
-      }
-    >
-      {isCollapsed ? "▸" : "▾"} {group.name || "Unnamed group"}
-    </Button>
-    {!isCollapsed && (
-      <div className="flex flex-col gap-2">
-        {canEdit ? (
-          <>
-            <Label>Group name</Label>
-            <Input
-              aria-label="Group name"
-              value={group.name}
-              maxLength={100}
-              onChange={(event) => updateGroup(group.id, "name", event.target.value)}
-            />
-            <Label>Group note</Label>
-            <Input
-              aria-label="Group note"
-              value={group.note}
-              maxLength={1000}
-              onChange={(event) => updateGroup(group.id, "note", event.target.value)}
-            />
-            <Button
-              variant="outline"
-              onClick={() =>
-                setRules((previous) =>
-                  previous.map((entry) =>
-                    entry.group?.id === group.id
-                      ? { ...entry, group: undefined }
-                      : entry,
-                  ),
-                )
-              }
-            >
-              Remove label
-            </Button>
-          </>
-        ) : (
-          <p>{group.note}</p>
-        )}
-      </div>
-    )}
-  </div>
-);
-
-/** The clauses that must all match for a rule to apply. */
-const RuleConditionsEditor: React.FC<{
-  rule: AiRuleType;
-  ruleIndex: number;
-  canEdit: boolean;
-  setRules: SetRules;
-  updateCondition: (
-    ruleIndex: number,
-    conditionIdx: number,
-    field: string,
-    value: string | number | number[],
-  ) => void;
-}> = ({ rule, ruleIndex, canEdit, setRules, updateCondition }) => (
-  <div className="flex flex-col gap-2">
-    <Select
-      disabled={!canEdit}
-      value={""}
-      onValueChange={(e) =>
-        setRules((prevRules) => {
-          const conditionType = e as ZodAllAiCondition["type"];
-          const schema = getConditionSchema(conditionType);
-          return prevRules.map((entry, index) =>
-            index === ruleIndex
-              ? {
-                  ...entry,
-                  conditions: [...entry.conditions, schema.parse({})],
-                }
-              : entry,
-          );
-        })
-      }
-    >
-      <Label htmlFor="available_conditions">Available Conditions</Label>
-      <SelectTrigger>
-        <SelectValue placeholder={`None`} />
-      </SelectTrigger>
-      <SelectContent id="available_conditions">
-        {AiConditionTypes.map((condition, i) => (
-          <SelectItem key={`${condition}-${i}`} value={condition}>
-            {condition}
-          </SelectItem>
-        ))}
-      </SelectContent>
-    </Select>
-    <Label htmlFor="available_conditions">Clauses (all conditions must match)</Label>
-    <p className="text-muted-foreground text-xs">
-      Combine conditions with AND. With no clauses, this rule always applies.
-    </p>
-    {rule.conditions.map((condition, conditionIndex) => (
-      <div
-        className="relative flex w-full flex-col rounded-lg border bg-popover p-2 text-xs"
-        key={`ai-condition-${ruleIndex}-${condition.type}-${conditionIndex}`}
-      >
-        <b>{condition.type}</b>
-        <i>{condition.description}</i>
-        {canEdit && (
-          <Trash2
-            className="absolute top-2 right-2 h-6 w-6 hover:cursor-pointer hover:text-orange-500"
-            onClick={() => {
-              setRules((prevRules) =>
-                prevRules.map((rule, k) => {
-                  if (k === ruleIndex) {
-                    return {
-                      ...rule,
-                      conditions: rule.conditions.filter(
-                        (_, l) => l !== conditionIndex,
-                      ),
-                    };
-                  }
-                  return rule;
-                }),
-              );
-            }}
-          />
-        )}
-        {condition.type === "specific_round" && (
-          <RuleRoundsInput
-            value={condition.value}
-            canEdit={canEdit}
-            onChange={(value) =>
-              updateCondition(ruleIndex, conditionIndex, "value", value)
-            }
-          />
-        )}
-        {"value" in condition && condition.type !== "specific_round" && (
-          <Input
-            disabled={!canEdit}
-            id="value"
-            type="input"
-            value={condition.value}
-            onChange={(e) => {
-              updateCondition(ruleIndex, conditionIndex, "value", e.target.value);
-            }}
-          />
-        )}
-        {"minRange" in condition && (
-          <div className="grid grid-cols-2 gap-2">
-            <Label>
-              Minimum range
-              <NumberInput
-                disabled={!canEdit}
-                aria-label="Minimum range"
-                min={0}
-                value={condition.minRange}
-                onValueChange={(value) =>
-                  updateCondition(ruleIndex, conditionIndex, "minRange", value)
-                }
-              />
-            </Label>
-            <Label>
-              Maximum range
-              <NumberInput
-                disabled={!canEdit}
-                aria-label="Maximum range"
-                min={0}
-                value={condition.maxRange}
-                onValueChange={(value) =>
-                  updateCondition(ruleIndex, conditionIndex, "maxRange", value)
-                }
-              />
-            </Label>
-          </div>
-        )}
-        {"effectType" in condition && (
-          <Select
-            disabled={!canEdit}
-            value={condition.effectType}
-            onValueChange={(value) => {
-              updateCondition(ruleIndex, conditionIndex, "effectType", value);
-            }}
-          >
-            <SelectTrigger>
-              <SelectValue placeholder="Select effect type" />
-            </SelectTrigger>
-            <SelectContent>
-              {AvailableEffectTypes.map((effectType) => (
-                <SelectItem key={effectType} value={effectType}>
-                  {effectType}
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
-        )}
-        {"threshold" in condition && (
-          <NumberInput
-            disabled={!canEdit}
-            id="threshold"
-            min="0"
-            max="100"
-            value={condition.threshold}
-            onValueChange={(value) => {
-              updateCondition(ruleIndex, conditionIndex, "threshold", value);
-            }}
-            placeholder="Effect threshold (0-100)"
-          />
-        )}
-        {"target" in condition && (
-          <Select
-            disabled={!canEdit}
-            value={condition.target}
-            onValueChange={(value) => {
-              updateCondition(ruleIndex, conditionIndex, "target", value);
-            }}
-          >
-            <SelectTrigger>
-              <SelectValue placeholder="Select target" />
-            </SelectTrigger>
-            <SelectContent>
-              {AvailableTargets.map((target, i) => (
-                <SelectItem key={`${target}-${i}`} value={target}>
-                  {target}
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
-        )}
-        {"target" in condition && isEnmityTarget(condition.target) && (
-          <EnmityRankInput
-            value={condition.enmityRank ?? 1}
-            canEdit={canEdit}
-            onChange={(value) =>
-              updateCondition(ruleIndex, conditionIndex, "enmityRank", value)
-            }
-          />
-        )}
-      </div>
-    ))}
-    {rule.conditions.length === 0 && <Badge className="bg-slate-500">None Added</Badge>}
-  </div>
-);
-
-/** Editable comma-separated rounds retain unfinished text until the player corrects it. */
-const RuleRoundsInput = ({
-  value,
-  canEdit,
-  onChange,
-}: {
-  value: number[];
-  canEdit: boolean;
-  onChange: (value: number[]) => void;
-}) => {
-  // Incomplete entries stay blank when reopening an unmounted rule panel.
-  const savedText = value
-    .map((round) => (Number.isFinite(round) ? round : ""))
-    .join(", ");
-  const [draft, setDraft] = useState({ source: value, text: savedText });
-  const text = draft.source === value ? draft.text : savedText;
-  const isValid = aiRoundNumbersSchema.safeParse(value).success;
-  return (
-    <div className="flex flex-col gap-2">
-      <Label>
-        Rounds
-        <Input
-          aria-label="Rounds"
-          aria-invalid={!isValid || undefined}
-          disabled={!canEdit}
-          placeholder="1, 3, 5"
-          value={text}
-          onChange={(event) => {
-            const text = event.target.value;
-            const rounds = text
-              .split(",")
-              .map((part) => (part.trim() === "" ? Number.NaN : Number(part.trim())));
-            setDraft({ source: rounds, text });
-            onChange(rounds);
-          }}
-        />
-      </Label>
-      <p>
-        Enter round numbers separated by commas, such as 1, 3, 5. Other conditions must
-        also match.
-      </p>
-      {!isValid && (
-        <p role="alert" className="text-red-500">
-          Enter at least one positive whole round number, separated by commas.
-        </p>
-      )}
-    </div>
-  );
-};
-
-/** One-based opponent position used by enmity actions and conditions. */
-const EnmityRankInput = ({
-  value,
-  canEdit,
-  onChange,
-}: {
-  value: number;
-  canEdit: boolean;
-  onChange: (value: number) => void;
-}) => (
-  <div className="flex flex-col gap-2">
-    <Label>
-      Enmity rank
-      <NumberInput
-        aria-label="Enmity rank"
-        disabled={!canEdit}
-        min={1}
-        value={value}
-        onValueChange={onChange}
-      />
-    </Label>
-    <p>
-      1 selects the highest or lowest opponent, 2 the second, and so on. Ties use battle
-      order. If that position is unavailable, this rule is skipped.
-    </p>
-    {!enmityRankSchema.safeParse(value).success && (
-      <p role="alert" className="text-red-500">
-        Enmity rank must be a positive whole number.
-      </p>
-    )}
-  </div>
-);
-
-/** The action a rule takes, with the settings its action type supports. */
-const RuleActionEditor: React.FC<{
-  rule: AiRuleType;
-  ruleIndex: number;
-  canEdit: boolean;
-  jutsus: AiProfileEditProps["userData"]["jutsus"];
-  items: AiProfileEditProps["userData"]["items"];
-  updateAction: (
-    ruleIndex: number,
-    update: (action: ZodAllAiAction) => ZodAllAiAction,
-  ) => void;
-  comboActionNames: AiProfileEditProps["comboActionNames"];
-  availableActionTypes: AiProfileEditProps["availableActionTypes"];
-  availableActionEffects: AiProfileEditProps["availableActionEffects"];
-}> = (props) => {
-  const { rule, ruleIndex, canEdit, jutsus, items, updateAction } = props;
-  const currentActionType = rule.action.type;
-  const itemId = "itemId" in rule.action ? rule.action.itemId : undefined;
-  const coordinates = "target" in rule.action ? rule.action.coordinates : undefined;
-  const basicAction =
-    "actionId" in rule.action ? getAiBasicAction(rule.action.actionId) : undefined;
-  // Self-targeted basic actions always act on the fighter, so their target is not asked.
-  const showsTarget = "target" in rule.action && !basicAction?.selfTarget;
-  return (
-    <div className="flex flex-col gap-2">
-      <Select
-        disabled={!canEdit}
-        value={currentActionType}
-        onValueChange={(e) =>
-          updateAction(ruleIndex, () =>
-            getActionSchema(e as ZodAllAiAction["type"]).parse({}),
-          )
-        }
-      >
-        <Label htmlFor="available_action">Selected Action</Label>
-        <SelectTrigger>
-          <SelectValue placeholder={`None`} />
-        </SelectTrigger>
-        <SelectContent id="available_action">
-          {AiActionTypes.filter(
-            (action) =>
-              !props.availableActionTypes ||
-              props.availableActionTypes.some((type) => type === action),
-          ).map((action, i) => (
-            <SelectItem key={`${action}-${i}`} value={action}>
-              {action}
-            </SelectItem>
-          ))}
-        </SelectContent>
-      </Select>
-      <Label htmlFor="available_conditions">Action Settings</Label>
-      <div className="flex w-full flex-col gap-2 rounded-lg border bg-popover p-2 text-xs">
-        <div className="flex flex-col">
-          <b>{currentActionType}</b>
-          <i>{rule.action.description}</i>
-        </div>
-        {"jutsuId" in rule.action && (
-          <SearchSelect
-            label="Specific jutsu"
-            searchLabel="Search jutsu"
-            emptyText="No jutsu found."
-            // A saved ID stays selected until the player picks a replacement.
-            placeholder={
-              rule.action.jutsuId
-                ? unequippedLabel(
-                    props.comboActionNames?.[rule.action.jutsuId],
-                    "Selected jutsu unavailable",
-                  )
-                : "Select jutsu"
-            }
-            disabled={!canEdit}
-            value={rule.action.jutsuId}
-            options={jutsus.map((entry) => ({
-              value: entry.jutsuId,
-              label: entry.jutsu.name,
-            }))}
-            onChange={(e) =>
-              updateAction(ruleIndex, (action) => ({
-                ...action,
-                jutsuId: e,
-              }))
-            }
-          />
-        )}
-        {"actionId" in rule.action && (
-          <Select
-            disabled={!canEdit}
-            value={rule.action.actionId}
-            onValueChange={(e) =>
-              updateAction(ruleIndex, (action) => {
-                const next = getAiBasicAction(e);
-                if (!next || !("actionId" in action)) return action;
-                return {
-                  ...action,
-                  actionId: next.id,
-                  target: next.defaultTarget,
-                  enmityRank: undefined,
-                  coordinates: undefined,
-                };
-              })
-            }
-          >
-            <SelectTrigger aria-label="Basic action">
-              <SelectValue placeholder="Select basic action" />
-            </SelectTrigger>
-            <SelectContent id="available_action">
-              {AI_BASIC_ACTIONS.map((basic) => (
-                <SelectItem key={basic.id} value={basic.id}>
-                  {basic.name}
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
-        )}
-        {basicAction?.selfTarget && <p>{basicAction.name} always targets yourself.</p>}
-        {basicAction?.id === "replacementTechnique" && (
-          <p>Pick an empty-ground target; other targets skip this rule.</p>
-        )}
-        {"itemId" in rule.action && (
-          <Select
-            disabled={!canEdit}
-            value={rule.action.itemId}
-            onValueChange={(e) =>
-              updateAction(ruleIndex, (action) => ({
-                ...action,
-                itemId: e,
-              }))
-            }
-          >
-            <SelectTrigger aria-label="Specific item">
-              <SelectValue placeholder="Select item">
-                {items.find((entry) => entry.itemId === itemId)?.item.name ||
-                  (rule.action.itemId
-                    ? unequippedLabel(
-                        props.comboActionNames?.[rule.action.itemId],
-                        "Selected item unavailable",
-                      )
-                    : "Select item")}
-              </SelectValue>
-            </SelectTrigger>
-            <SelectContent id="available_action">
-              {items.map((useritem) => (
-                <SelectItem key={useritem.itemId} value={useritem.itemId}>
-                  {useritem.item.name}
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
-        )}
-        {"comboIds" in rule.action && (
-          <MultiSelect
-            disabled={!canEdit}
-            selected={rule.action.comboIds}
-            getSelectedLabel={(id) => {
-              return unequippedLabel(
-                props.comboActionNames?.[id],
-                "Unavailable action",
-              );
-            }}
-            options={[
-              ...items.map((ui) => ({
-                value: ui.itemId,
-                label: ui.item.name,
-              })),
-              ...jutsus.map((uj) => ({
-                value: uj.jutsuId,
-                label: uj.jutsu.name,
-              })),
-            ]}
-            onChange={(e) =>
-              updateAction(ruleIndex, (action) => ({
-                ...action,
-                comboIds: e as string[],
-              }))
-            }
-          />
-        )}
-        {showsTarget && "target" in rule.action && (
-          <Select
-            disabled={!canEdit}
-            value={rule.action.target}
-            onValueChange={(e) =>
-              updateAction(ruleIndex, (action) => {
-                if (!("target" in action)) return action;
-                return {
-                  ...action,
-                  target: e as typeof action.target,
-                  enmityRank: isEnmityTarget(e) ? (action.enmityRank ?? 1) : undefined,
-                  coordinates:
-                    e === "COORDINATE"
-                      ? (action.coordinates ?? {
-                          longitude: 0,
-                          latitude: 0,
-                        })
-                      : undefined,
-                };
-              })
-            }
-          >
-            <SelectTrigger>
-              <SelectValue placeholder={`None`} />
-            </SelectTrigger>
-            <SelectContent id="available_action">
-              {AvailableActionTargets.map((target, i) => (
-                <SelectItem key={`${target}-${i}`} value={target}>
-                  {target}
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
-        )}
-        {"target" in rule.action && isEnmityTarget(rule.action.target) && (
-          <EnmityRankInput
-            value={rule.action.enmityRank ?? 1}
-            canEdit={canEdit}
-            onChange={(value) =>
-              updateAction(ruleIndex, (action) => ({ ...action, enmityRank: value }))
-            }
-          />
-        )}
-        {"target" in rule.action && rule.action.target === "COORDINATE" && (
-          <div className="flex flex-col gap-2">
-            <p>
-              Zero-based battle tiles: X is the column, Y is the row. The top-left tile
-              is (0, 0). Unavailable tiles skip this rule.
-            </p>
-            <div className="grid grid-cols-2 gap-2">
-              {(["longitude", "latitude"] as const).map((axis) => (
-                <Label key={axis}>
-                  {axis === "longitude" ? "X (column)" : "Y (row)"}
-                  <NumberInput
-                    disabled={!canEdit}
-                    aria-label={axis === "longitude" ? "X (column)" : "Y (row)"}
-                    min={0}
-                    step={1}
-                    value={coordinates?.[axis]}
-                    onValueChange={(value) => {
-                      updateAction(ruleIndex, (action) => {
-                        if (!("target" in action)) return action;
-                        return {
-                          ...action,
-                          coordinates: {
-                            ...(action.coordinates ?? {
-                              longitude: Number.NaN,
-                              latitude: Number.NaN,
-                            }),
-                            [axis]: value,
-                          },
-                        };
-                      });
-                    }}
-                  />
-                </Label>
-              ))}
-            </div>
-            {!aiCoordinatesSchema.safeParse(rule.action.coordinates).success && (
-              <p role="alert" className="text-red-500">
-                Enter a non-negative whole number for both X and Y.
-              </p>
-            )}
-          </div>
-        )}
-        {"effect" in rule.action && rule.action.effect && (
-          <Select
-            disabled={!canEdit}
-            value={rule.action.effect}
-            onValueChange={(e) =>
-              updateAction(ruleIndex, (action) => ({
-                ...action,
-                effect: e,
-              }))
-            }
-          >
-            <SelectTrigger>
-              <SelectValue placeholder={`None`} />
-            </SelectTrigger>
-            <SelectContent id="available_action">
-              {AvailableEffectTypes.filter(
-                (effect) =>
-                  !props.availableActionEffects ||
-                  props.availableActionEffects.includes(effect),
-              ).map((effect, i) => (
-                <SelectItem key={`${effect}-${i}`} value={effect}>
-                  {effect}
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
-        )}
-      </div>
-    </div>
-  );
-};

@@ -10,6 +10,7 @@ import { getPetTransferStats } from "@/libs/pets/potential";
 import { isPetAppearanceReady, petRankUpBlockMessage } from "@/libs/pets/progression";
 import { getNextUserSnapshotAt, getPetFeedAvailableAt } from "@/utils/time";
 import type { InventoryQuantityChange } from "@/validators/inventory";
+import type { ZodPetSpeciesType } from "@/validators/petSpecies";
 import type { UserDeltaResponse } from "@/validators/userCache";
 
 /**
@@ -370,6 +371,12 @@ export const getSavedPetSettingsCollection = (
     pets: current.pets.map((pet) => (pet.id === id ? { ...pet, ...patch } : pet)),
   };
 };
+
+/** Apply a saved species edit, so the editor starts from it even if the reload fails. */
+export const getSavedPetSpecies = (
+  current: NonNullable<RouterOutputs["petSpecies"]["get"]>,
+  saved: ZodPetSpeciesType,
+) => ({ ...current, ...saved });
 
 /** Advance the owner cache to the timestamp claimed when revealing a companion's saved potential. */
 export const getRevealedPetPotentialUserUpdate = (

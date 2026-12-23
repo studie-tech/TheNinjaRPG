@@ -15,14 +15,17 @@ import * as EditContent from "@/layout/EditContent";
 import * as Modal from "@/layout/Modal";
 import { PET_RANK_APPEARANCES } from "@/libs/pets/catalogue";
 import * as toast from "@/libs/toast";
+import { SESSION_EXPIRED_MESSAGE } from "@/libs/trpcSession";
 import { ActionEndTurn } from "@/validators/ai";
 import { IncreaseStatTag } from "@/validators/combat";
 import { PetSpeciesValidator } from "@/validators/petSpecies";
+import { PET_AI_ACTION_TYPES, PET_AI_EFFECT_TYPES } from "@/validators/pets";
 import {
   flushRadixFocus,
   installBrowserGlobals,
   restoreBrowserGlobals,
 } from "../../setup/browserGlobals";
+import { installLayoutObserver } from "../../setup/layoutObserver";
 import { fakeTrpcClient, TrpcTestProviders, testApi } from "../../setup/trpc";
 import { mockUserContextValue } from "../../setup/userContext";
 
@@ -30,6 +33,7 @@ import { mockUserContextValue } from "../../setup/userContext";
 setDefaultTimeout(20_000);
 
 const usePetSpeciesEditForm = petSpecies.usePetSpeciesEditForm;
+const RuleEditor = AiProfileEdit.default;
 const defaults = {
   potentialMode: "FIXED" as const,
   potentialValue: 1,
@@ -45,6 +49,7 @@ const defaults = {
   includeDefaultRules: true,
   effects: [],
 };
+let layout: ReturnType<typeof installLayoutObserver>;
 let queryClient: QueryClient;
 let role: UserRole;
 let species: RouterOutputs["petSpecies"]["getAll"];
@@ -56,6 +61,7 @@ let requested: string[];
 let push: ReturnType<typeof vi.fn>;
 
 beforeEach(() => {
+  layout = installLayoutObserver();
   installBrowserGlobals({ resizeObserver: true, scrollIntoView: true });
   queryClient = new QueryClient({
     defaultOptions: { queries: { retry: false }, mutations: { retry: false } },
@@ -94,12 +100,17 @@ beforeEach(() => {
   update = vi.fn((input: RouterInputs["petSpecies"]["update"]) => {
     species = species.map((entry) =>
       entry.id === input.id
-        ? { ...entry, ...PetSpeciesValidator.parse(input.data) }
+        ? // Stored as JSON, like in the database.
+          {
+            ...entry,
+            ...JSON.parse(JSON.stringify(PetSpeciesValidator.parse(input.data))),
+          }
         : entry,
     );
     return { success: true, message: "Companion species updated." };
   });
   Object.assign(vi.spyOn(client, "api" as never), {
+    ai: testApi.ai,
     petSpecies: testApi.petSpecies,
     gameAsset: testApi.gameAsset,
     jutsu: testApi.jutsu,
@@ -125,17 +136,19 @@ beforeEach(() => {
       </div>
     ),
   );
-  vi.spyOn(AiProfileEdit, "default").mockImplementation(({ configuration }) => (
+  vi.spyOn(AiProfileEdit, "default").mockImplementation((props) => (
     <button
       type="button"
+      data-action-types={props.availableActionTypes?.join(",")}
+      data-action-effects={props.availableActionEffects?.join(",")}
       onClick={() =>
-        configuration?.onSave({
+        props.configuration?.onSave({
           includeDefaultRules: false,
           rules: [{ conditions: [], action: ActionEndTurn.parse({}) }],
         })
       }
     >
-      Save Profile
+      {props.configuration?.saveLabel ?? "Save rules"}
     </button>
   ));
   vi.spyOn(EditContent, "EffectFormWrapper").mockImplementation(({ availableTags }) => (
@@ -153,6 +166,7 @@ afterEach(async () => {
   await flushRadixFocus();
   queryClient.clear();
   vi.restoreAllMocks();
+  layout.restore();
   restoreBrowserGlobals();
 });
 
@@ -276,7 +290,14 @@ it("preserves a rejected create draft and allows correcting and retrying it", as
   expect(create).toHaveBeenCalledTimes(2);
 });
 
-it("keeps a pending creation open and preserves its draft after a transport failure", async () => {
+it.each([
+  [
+    "Connection lost. Please retry.",
+    "Could not confirm the save. Check your connection and try again.",
+  ],
+  [SESSION_EXPIRED_MESSAGE, SESSION_EXPIRED_MESSAGE],
+  [client.SIGN_IN_REQUIRED_MUTATION_MESSAGE, client.SIGN_IN_REQUIRED_MUTATION_MESSAGE],
+])("keeps a pending creation open and its draft after %s", async (cause, message) => {
   let rejectSave!: (error: Error) => void;
   create.mockImplementationOnce(
     () =>
@@ -303,10 +324,8 @@ it("keeps a pending creation open and preserves its draft after a transport fail
       "fieldset",
     )?.disabled,
   ).toBe(true);
-  await act(async () => rejectSave(new Error("Connection lost. Please retry.")));
-  expect((await view.findByRole("alert")).textContent).toBe(
-    "Connection lost. Please retry.",
-  );
+  await act(async () => rejectSave(new Error(cause)));
+  expect((await view.findByRole("alert")).textContent).toBe(message);
   expect(
     (view.getByRole("textbox", { name: "Species name" }) as HTMLInputElement).value,
   ).toBe("Fennec fox");
@@ -476,6 +495,18 @@ it("preserves per-tag targets while editing a tag and removing an earlier tag", 
   ]);
 });
 
+it("names the AI tab's save after creating a new species", async () => {
+  const view = await mount();
+  fireEvent.click(await view.findByRole("button", { name: "New species" }));
+  fireEvent.mouseDown(view.getByRole("tab", { name: "AI" }), {
+    button: 0,
+    ctrlKey: false,
+  });
+  expect(view.getAllByRole("button", { name: "Create species" })).toHaveLength(1);
+  expect(view.queryByRole("button", { name: "Save to Database" })).toBeNull();
+  expect(view.queryByRole("button", { name: "Save rules" })).toBeNull();
+});
+
 it("persists authored AI defaults through the shared controlled profile editor", async () => {
   const view = await mount(true);
   await view.findByRole("textbox", { name: "Species name" });
@@ -483,12 +514,137 @@ it("persists authored AI defaults through the shared controlled profile editor",
     button: 0,
     ctrlKey: false,
   });
-  fireEvent.click(view.getByRole("button", { name: "Save Profile" }));
+  // The editor's save is the tab's only one and is named after saving the species.
+  expect(view.getAllByRole("button", { name: "Save to Database" })).toHaveLength(1);
+  expect(view.queryByRole("button", { name: "Save rules" })).toBeNull();
+  // Species rules offer only what a companion can do.
+  const editor = view.getByRole("button", { name: "Save to Database" });
+  expect(editor.dataset.actionTypes).toBe(PET_AI_ACTION_TYPES.join(","));
+  expect(editor.dataset.actionEffects).toBe(PET_AI_EFFECT_TYPES.join(","));
+  fireEvent.click(view.getByRole("button", { name: "Save to Database" }));
   await waitFor(() => expect(update).toHaveBeenCalledTimes(1));
   expect(update.mock.calls[0]?.[0].data).toMatchObject({
     includeDefaultRules: false,
     aiRules: [{ conditions: [], action: ActionEndTurn.parse({}) }],
   });
+});
+
+/** The AI tab of the fox with the real rule editor and one added rule. */
+const editRules = async () => {
+  vi.spyOn(AiProfileEdit, "default").mockImplementation(RuleEditor);
+  const view = await mount(true);
+  await view.findByRole("textbox", { name: "Species name" });
+  fireEvent.mouseDown(view.getByRole("tab", { name: "AI" }), { button: 0 });
+  fireEvent.click(view.getByRole("button", { name: "Add rule" }));
+  expect(view.getByText(/of 20 rules/)).toBeTruthy();
+  return view;
+};
+const saveSpecies = (view: ReturnType<typeof render>) =>
+  fireEvent.click(view.getByRole("button", { name: "Save to Database" }));
+
+it("keeps refused AI rules unsaved, and drops them for good once discarded", async () => {
+  update.mockImplementationOnce(() => ({ success: false, message: "Name is taken" }));
+  const view = await editRules();
+  saveSpecies(view);
+  expect((await view.findAllByText("Name is taken")).length).toBeGreaterThan(0);
+  expect(view.getByRole("button", { name: /Rule 1:/ })).toBeTruthy();
+  fireEvent.click(view.getByRole("button", { name: "Discard" }));
+  expect(view.queryByRole("button", { name: "Discard" })).toBeNull();
+  expect(view.queryByText("Name is taken")).toBeNull();
+  expect(editor.form.getValues("aiRules")).toEqual([]);
+});
+
+it("says beside the AI rules when another field stops the save", async () => {
+  const view = await editRules();
+  act(() => editor.form.setValue("name", "", { shouldDirty: true }));
+  saveSpecies(view);
+  expect(
+    (await view.findAllByText(/Correct the fields listed at the top/)).length,
+  ).toBeGreaterThan(0);
+  expect(update).not.toHaveBeenCalled();
+  expect(view.getByRole("button", { name: "Discard" })).toBeTruthy();
+  act(() =>
+    editor.form.setValue("name", "Fox", { shouldDirty: true, shouldValidate: true }),
+  );
+  await waitFor(() =>
+    expect(view.queryByText(/Correct the fields listed at the top/)).toBeNull(),
+  );
+});
+
+it("keeps rules edited after a refused save out of a save from another tab", async () => {
+  update.mockImplementationOnce(() => ({ success: false, message: "Name is taken" }));
+  const view = await editRules();
+  saveSpecies(view);
+  await view.findAllByText("Name is taken");
+  await waitFor(() => expect(editor.isSaving).toBe(false));
+  fireEvent.click(view.getByRole("button", { name: "Add rule" }));
+  act(() => editor.form.setValue("name", "Fennec", { shouldDirty: true }));
+  fireEvent.mouseDown(view.getByRole("tab", { name: "General" }), { button: 0 });
+  saveSpecies(view);
+  await waitFor(() => expect(update).toHaveBeenCalledTimes(2));
+  expect(update.mock.calls[1]?.[0].data).toMatchObject({ name: "Fennec", aiRules: [] });
+  await waitFor(() => expect(editor.isSaving).toBe(false));
+  fireEvent.mouseDown(view.getByRole("tab", { name: "AI" }), { button: 0 });
+  expect(view.getByRole("button", { name: /Rule 2:/ })).toBeTruthy();
+  expect(view.getByRole("button", { name: "Discard" })).toBeTruthy();
+  saveSpecies(view);
+  // The receipt says so once the rules are stored.
+  await view.findAllByText("Companion species updated.");
+  expect(update.mock.calls[2]?.[0].data.aiRules).toHaveLength(7);
+  // A later edit outdates it.
+  act(() => editor.form.setValue("name", "Fox", { shouldDirty: true }));
+  await waitFor(() =>
+    expect(view.queryByText("Companion species updated.")).toBeNull(),
+  );
+});
+
+it("replaces stored AI rules that are no longer allowed", async () => {
+  species[0] = {
+    ...species[0]!,
+    aiRules: [
+      { conditions: [{ type: "round" }], action: { type: "gone" } },
+    ] as unknown as (typeof species)[number]["aiRules"],
+  };
+  await mount(true);
+  await waitFor(() => expect(editor?.form.getValues("name")).toBe("Fox"));
+  await act(() => editor.save());
+  expect(update).not.toHaveBeenCalled();
+  await act(() => editor.save({ aiRules: [], includeDefaultRules: true }));
+  await waitFor(() => expect(update).toHaveBeenCalledTimes(1));
+  expect(update.mock.calls[0]?.[0].data.aiRules).toEqual([]);
+});
+
+it("creates no species from another tab while its AI rules are unsaved", async () => {
+  vi.spyOn(AiProfileEdit, "default").mockImplementation(RuleEditor);
+  const view = await mount();
+  fireEvent.click(await view.findByRole("button", { name: "New species" }));
+  fireEvent.mouseDown(view.getByRole("tab", { name: "AI" }), { button: 0 });
+  fireEvent.click(view.getByRole("button", { name: "Add rule" }));
+  fireEvent.mouseDown(view.getByRole("tab", { name: "General" }), { button: 0 });
+  fireEvent.click(view.getByRole("button", { name: "Create species" }));
+  await view.findAllByText(/The AI tab has unsaved rules/);
+  expect(create).not.toHaveBeenCalled();
+  fireEvent.mouseDown(view.getByRole("tab", { name: "AI" }), { button: 0 });
+  fireEvent.click(view.getByRole("button", { name: "Discard" }));
+  expect(view.queryByText(/The AI tab has unsaved rules/)).toBeNull();
+});
+
+it("keeps unsaved AI rules while other tabs change and save", async () => {
+  const view = await editRules();
+  act(() => editor.form.setValue("rarity", "EPIC", { shouldDirty: true }));
+  expect(view.getByRole("button", { name: "Discard" })).toBeTruthy();
+  fireEvent.mouseDown(view.getByRole("tab", { name: "General" }), { button: 0 });
+  saveSpecies(view);
+  await waitFor(() => expect(update).toHaveBeenCalledTimes(1));
+  fireEvent.mouseDown(view.getByRole("tab", { name: "AI" }), { button: 0 });
+  await waitFor(() => expect(editor.isSaving).toBe(false));
+  expect(view.getByRole("button", { name: "Discard" })).toBeTruthy();
+  saveSpecies(view);
+  await waitFor(() => expect(update).toHaveBeenCalledTimes(2));
+  expect(update.mock.calls[1]?.[0].data.aiRules).toHaveLength(6);
+  await waitFor(() =>
+    expect(view.queryByRole("button", { name: "Discard" })).toBeNull(),
+  );
 });
 
 it("offers a working retry when the catalogue cannot load", async () => {
@@ -502,6 +658,63 @@ it("offers a working retry when the catalogue cannot load", async () => {
   await view.findByText("Fox");
   expect(view.queryByRole("alert")).toBeNull();
 });
+
+it("keeps an unsaved species when a reload fails", async () => {
+  const view = await mount(true);
+  const name = () =>
+    view.getByRole("textbox", { name: "Species name" }) as HTMLInputElement;
+  await view.findByRole("textbox", { name: "Species name" });
+  fireEvent.change(name(), { target: { value: "Snow fox" } });
+  failQuery = true;
+  await reload();
+  expect(view.queryByText(/Could not load/)).toBeNull();
+  expect(name().value).toBe("Snow fox");
+});
+
+it("does not put old AI rules back after a save whose reload failed", async () => {
+  species[0] = {
+    ...species[0]!,
+    aiRules: [{ conditions: [], action: ActionEndTurn.parse({}) }],
+  };
+  await mount(true);
+  await waitFor(() => expect(editor?.form.getValues("name")).toBe("Fox"));
+  failQuery = true;
+  await act(() => editor.save({ aiRules: [], includeDefaultRules: false }));
+  await waitFor(() => expect(update).toHaveBeenCalledTimes(1));
+  await reload();
+  // The rule editor starts from the saved rules too, so Discard returns to those.
+  expect(editor.aiProfile).toEqual({ rules: [], includeDefaultRules: false });
+  act(() => editor.form.setValue("name", "Snow fox", { shouldDirty: true }));
+  await act(() => editor.save());
+  await waitFor(() => expect(update).toHaveBeenCalledTimes(2));
+  expect(update.mock.calls[1]?.[0].data).toMatchObject({
+    name: "Snow fox",
+    aiRules: [],
+    includeDefaultRules: false,
+  });
+});
+
+it("keeps rules added after a save whose reload failed once a reload works", async () => {
+  const view = await editRules();
+  failQuery = true;
+  saveSpecies(view);
+  await waitFor(() => expect(update).toHaveBeenCalledTimes(1));
+  await waitFor(() => expect(editor.isSaving).toBe(false));
+  expect(view.queryByRole("button", { name: "Discard" })).toBeNull();
+  const rules = view.getAllByRole("button", { name: /^Rule \d+:/ }).length;
+  fireEvent.click(view.getByRole("button", { name: "Add rule" }));
+  failQuery = false;
+  await reload();
+  expect(view.getByRole("button", { name: "Discard" })).toBeTruthy();
+  expect(view.getAllByRole("button", { name: /^Rule \d+:/ })).toHaveLength(rules + 1);
+});
+
+/** Reload everything and wait until the page has drawn the result. */
+const reload = () =>
+  act(async () => {
+    await queryClient.invalidateQueries();
+    await new Promise((resolve) => setTimeout(resolve));
+  });
 
 /** Select a named tier through the shared editor and dismiss its options. */
 const selectPotential = async (
