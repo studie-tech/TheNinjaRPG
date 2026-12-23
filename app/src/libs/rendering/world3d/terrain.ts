@@ -58,7 +58,10 @@ export const worldTerrainHeight = (tile: TerrainHex) =>
  * One colour mesh per solid/water pass, with only exposed cliff faces. Triangle ownership
  * preserves exact elevated-hex picking without per-tile objects or a second hit-test plane.
  */
-export const buildWorldTerrain = (grid: Grid<TerrainHex>) => {
+export const buildWorldTerrain = (
+  grid: Grid<TerrainHex>,
+  roads?: ReadonlySet<string>,
+) => {
   const tiles = grid.toArray();
   const winter = isWinterLandscape(tiles),
     snow = BUILTIN_TERRAINS_BY_KEY.get("snow");
@@ -100,6 +103,7 @@ export const buildWorldTerrain = (grid: Grid<TerrainHex>) => {
       key: palette.key,
       water: spec.isWater,
       frozen: !!tile.frozen,
+      road: winter && !!roads?.has(`${tile.col},${tile.row}`),
       top: worldTerrainHeight(tile),
       colour,
     };
@@ -225,7 +229,9 @@ export const buildWorldTerrain = (grid: Grid<TerrainHex>) => {
         tile.hasStructure &&
         !surface.water &&
         surface.key !== "ice" &&
-        (neighbour?.water || neighbour?.key === "ice")
+        (neighbour?.water || neighbour?.key === "ice") &&
+        // A lane joining these adjacent hexes needs an opening in the raised coping.
+        !(surface.road && neighbour.road)
       )
         quay.push({ a, b, centre: center, y: top, water: neighbour.water });
       const bottom = neighbour?.top ?? -2.2;
@@ -493,6 +499,7 @@ type Surface = {
   key: string;
   water: boolean;
   frozen: boolean;
+  road: boolean;
   colour: LinearColor;
 };
 type Point = { x: number; z: number; ground?: LinearColor };
