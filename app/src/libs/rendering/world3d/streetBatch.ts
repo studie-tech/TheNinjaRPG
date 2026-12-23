@@ -45,14 +45,18 @@ export const createStreetBatch = (
       const start = triangles.length;
       const wall: Wall = (dx, dz, plane, dye) => (colour, a, b, c, d, wrap) => {
         const cloth = colour === dye && !!d;
+        // Fit four metres along a wall and 0.9 m of rise into the masonry band.
+        const span = wrap === "stone" ? Math.hypot(b[0] - a[0], b[2] - a[2]) : 0;
         const vertex = ([x, y, z]: Point, u: number, v: number) => {
           point
             .set(dz * x + dx * (plane + z), y, -dx * x + dz * (plane + z))
             .applyMatrix4(transform);
           positions.push(point.x, point.y, point.z);
           colours.push(...colour);
-          // Disjoint vertical UV bands share a draw across lanterns, crates and fabric.
-          if (wrap === "crate") ink.push(u * 255, 65 + v * 62);
+          // Disjoint vertical UV bands share a draw across lanterns, crates, stone and fabric.
+          if (wrap === "crate") ink.push(u * 255, 97 + v * 30);
+          else if (wrap === "stone")
+            ink.push(Math.round(u * span * 63), 66 + Math.round(y * 32));
           else if (wrap === "hem") ink.push(u * 255, 1 + v * 30);
           else if (wrap !== undefined)
             ink.push(Math.round((255 * (wrap + u)) / 6), 129 + v * 126);
@@ -130,8 +134,8 @@ export const createStreetBatch = (
           shine *= 1.0-0.88*max(ring,seal);
           diffuseColor.rgb *= mix(vec3(0.43,0.09,0.07),vec3(1.0),shine);
           totalEmissiveRadiance += mix(vec3(0.17,0.015,0.01),vec3(1.85,0.68,0.13),shine)*streetLight;
-        }else if(vStreetFabric.y>0.25){
-          vec2 uv = vec2(vStreetFabric.x,(vStreetFabric.y*255.0-65.0)/62.0);
+        }else if(vStreetFabric.y>0.375){
+          vec2 uv = vec2(vStreetFabric.x,(vStreetFabric.y*255.0-97.0)/30.0);
           vec2 sides = abs(uv-0.5);
           float width = clamp(max(fwidth(uv.x),fwidth(uv.y))*0.5,0.008,0.08);
           float split = abs(fract(uv.y*4.0+0.5)-0.5)*0.25;
@@ -141,6 +145,18 @@ export const createStreetBatch = (
           vec2 nail = sides-0.44;
           float stud = 1.0-smoothstep(0.016,0.024+width,length(nail));
           diffuseColor.rgb *= mix(plank,1.85,brace)*(1.0-0.94*stud)*(0.55+0.45*uv.y);
+        }else if(vStreetFabric.y>0.25){
+          // Match the foundation courses. Average out fine joints at grazing angles.
+          vec2 block = (vStreetFabric*255.0-vec2(0.0,66.0))/vec2(63.0*0.54,32.0*0.18);
+          float aa = max(0.01,0.58*fwidth(block.y));
+          float detail = 1.0-smoothstep(0.22,0.64,aa);
+          block.x += floor(block.y)*0.5;
+          vec2 edge = abs(fract(block)-0.5);
+          float joint = max(edge.y,edge.x*0.95);
+          float seam = smoothstep(0.44-aa,0.49+aa,joint);
+          float tone = fract(dot(floor(block),vec2(0.63,0.37)));
+          float bevel = smoothstep(0.28,0.45,edge.y);
+          diffuseColor.rgb *= mix(1.0,0.83+0.20*tone+0.18*bevel-0.44*seam,detail);
         }else if(vStreetFabric.y>0.0){
           float pleat = sin(vStreetFabric.x*17.0+vStreetFabric.y*6.8);
           float hem = 1.0-smoothstep(0.004,0.016,abs(min(vStreetFabric.x,1.0-vStreetFabric.x)-0.051));
@@ -191,6 +207,6 @@ export type Face = (
   b: Point,
   c: Point,
   d?: Point,
-  wrap?: number | "crate" | "hem",
+  wrap?: number | "crate" | "stone" | "hem",
 ) => void;
 type Wall = (dx: number, dz: number, plane: number, dye?: RGB) => Face;

@@ -290,7 +290,14 @@ it("keeps architectural supports at distant zoom and hides them with their rotat
         [1.7, 0.64, 3.62],
       ],
     ],
-    ["/auctionhouse", 4.13, [[2.54, 0.7, 3.48]]],
+    [
+      "/auctionhouse",
+      4.13,
+      [
+        [2.54, 0.77, 3.48],
+        [3.42, 0.77, 3.96],
+      ],
+    ],
     ["/auctionhouse", 5.43, []],
   ] as const) {
     const group = new Group(),

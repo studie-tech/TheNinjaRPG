@@ -279,13 +279,38 @@ const footings = (
           const x = 3.1 + 0.48 * i,
             z = 3.71 - 0.23 * i,
             y = 1.876 + 0.206 * i;
+          const slate: RGB = [47, 49, 48];
           front(
-            [47, 49, 48],
+            slate,
             [x - 0.235, 0.78, z],
             [x + 0.235, 0.78, z],
             [x + 0.235, y, z],
             [x - 0.235, y, z],
           );
+          // Continue the face along the six facets of the arch.
+          for (let j = 0; j < 6; j++) {
+            const rim = (angle: number): Point => [
+              x + 0.235 * Math.cos(angle),
+              y + 0.235 * Math.sin(angle),
+              z,
+            ];
+            front(
+              slate,
+              [x, y, z],
+              rim((j * Math.PI) / 6),
+              rim(((j + 1) * Math.PI) / 6),
+            );
+          }
+          const crest = (r: number, depth: number, color: RGB) =>
+            front(
+              color,
+              [x, y - r, depth],
+              [x + r * 0.7, y, depth],
+              [x, y + r, depth],
+              [x - r * 0.7, y, depth],
+            );
+          crest(0.165, z + 0.005, gold);
+          crest(0.13, z + 0.01, [20, 23, 26]);
         }
         plinth(front, -2.7, 2.9, 3.7, 0.67, 0.72);
       }
@@ -300,7 +325,7 @@ const footings = (
       if (at(4.18)) {
         plinth(front, -2.67, 2.85, 3.64, 0.53, 0.64);
         plinth(right, -0.5, 3.55, 5.18, 1.62, 0.71);
-      } else if (at(4.13)) pair(2.54, 2.8, 4.05, 0.98, 0.7);
+      } else if (at(4.13)) pair(2.54, 2.8, 4.05, 0.98, 0.77);
       break;
     case "/blackmarket":
       if (at(3.83)) {
@@ -360,12 +385,20 @@ const plinth = (
 ) => {
   const rear = back - 0.015;
   const course = (tone: RGB, w: number, z: number, y: number, high: number) => {
+    const wrap = y < 0 && high > 0.1 ? "stone" : undefined;
     const a = x - w,
       b = x + w;
-    face(tone, [a, y, z], [b, y, z], [b, high, z], [a, high, z]);
-    face(tone, [b, y, rear], [a, y, rear], [a, high, rear], [b, high, rear]);
+    face(tone, [a, y, z], [b, y, z], [b, high, z], [a, high, z], wrap);
+    face(tone, [b, y, rear], [a, y, rear], [a, high, rear], [b, high, rear], wrap);
     for (const edge of [a, b])
-      face(tone, [edge, y, rear], [edge, y, z], [edge, high, z], [edge, high, rear]);
+      face(
+        tone,
+        [edge, y, rear],
+        [edge, y, z],
+        [edge, high, z],
+        [edge, high, rear],
+        wrap,
+      );
   };
   const lip = Math.max(-0.02, top - 0.09);
   if (lip > 0) course([40, 42, 44], half - 0.04, front - 0.035, -0.02, lip);
