@@ -115,6 +115,7 @@ export const createWorldTravelScene = async (options: TravelSceneOptions) => {
   const motion = matchMedia("(prefers-reduced-motion: reduce)");
   const view = new Frustum(),
     viewMatrix = new Matrix4(),
+    finalViewMatrix = new Matrix4(),
     sphere = new Sphere(),
     projectionPoint = new Vector3(),
     focusPoint = new Vector3(),
@@ -129,7 +130,8 @@ export const createWorldTravelScene = async (options: TravelSceneOptions) => {
     paused = false,
     generation = 0,
     last = 0,
-    lastSync = -Infinity;
+    lastHover = -Infinity,
+    hoverPending = false;
   let unsubscribeFrame: (() => void) | undefined,
     presentedAt = -Infinity,
     rate = Number(game.detail.frameRate),
@@ -140,7 +142,7 @@ export const createWorldTravelScene = async (options: TravelSceneOptions) => {
     hovered: TravelPick | undefined;
   let routeKey = "",
     pointer: { clientX: number; clientY: number; pointerType: string } | undefined;
-  let actorHover: string | null = null;
+  let actorHover: string | null | undefined;
   const groundPoint = (sector: number, x: number, y: number) => {
     const entry = sectors.get(sector),
       tile = entry?.model.grid.getHex({ col: x, row: y });
@@ -424,9 +426,9 @@ export const createWorldTravelScene = async (options: TravelSceneOptions) => {
       pointer?.pointerType ?? null,
     );
     const key = hovered?.actor?.key ?? null;
-    if (key !== actorHover) {
+    if (pointer && key !== actorHover) {
       actorHover = key;
-      options.onActorHover(key, pointer?.pointerType ?? null);
+      options.onActorHover(key, pointer.pointerType);
     }
     game.canvas.style.cursor =
       hovered?.actor || hovered?.structureId || hovered?.locationId
@@ -476,8 +478,10 @@ export const createWorldTravelScene = async (options: TravelSceneOptions) => {
       unsubscribeFrame = undefined;
       return;
     }
-    // Input wakes idle maps at gameplay speed, including pointer events on each refresh.
-    const requestedRate = dirty ? Number(game.detail.frameRate) : rate;
+    const hoverDue = now - lastHover >= 100;
+    // A still map can wait for the trailing pointer pick without presenting extra frames.
+    if (!dirty && !rate && !hoverDue) return;
+    const requestedRate = dirty || !rate ? Number(game.detail.frameRate) : rate;
     if (now - presentedAt < renderingFrames.minimumInterval(requestedRate)) return;
     dirty = false;
     const startedAt = performance.now();
@@ -559,8 +563,9 @@ export const createWorldTravelScene = async (options: TravelSceneOptions) => {
             showAmbient: effects.wildlife,
           });
         }
-        if (actorsChanged || switchedView || now - lastSync >= 100) {
-          lastSync = now;
+        if (actorsChanged || switchedView || hoverDue) {
+          lastHover = now;
+          hoverPending = false;
           if (chase && driving && pointer) pointerLeave();
           else updateHover();
           setRoute(snapshot);
@@ -725,11 +730,19 @@ export const createWorldTravelScene = async (options: TravelSceneOptions) => {
           : ambientMotion
             ? AMBIENT_FRAME_RATE
             : 0;
+      // A snap can finish after actor culling. Run one more pass with the final view.
+      if (!rate && chase) {
+        finalViewMatrix.multiplyMatrices(
+          camera.projectionMatrix,
+          camera.matrixWorldInverse,
+        );
+        if (!finalViewMatrix.equals(viewMatrix)) rate = Number(game.detail.frameRate);
+      }
       game.renderNow({ now, startedAt, rate });
       // Entrances follow the same cutaways as the visible camera pass.
       reportAnchors();
       presentedAt = now;
-      if (!rate) {
+      if (!rate && !(entry && hoverPending)) {
         unsubscribeFrame?.();
         unsubscribeFrame = undefined;
       }
@@ -1006,6 +1019,7 @@ export const createWorldTravelScene = async (options: TravelSceneOptions) => {
     if (!down.size) suppressTap = false;
   };
   const pointerMove = (event: PointerEvent) => {
+    hoverPending = true;
     pointer = {
       clientX: event.clientX,
       clientY: event.clientY,
@@ -1023,7 +1037,9 @@ export const createWorldTravelScene = async (options: TravelSceneOptions) => {
   };
   const pointerLeave = () => {
     pointer = undefined;
-    actorHover = null;
+    hoverPending = false;
+    // Crossing into the action buttons keeps selection until the next canvas pick.
+    actorHover = undefined;
     options.onHover(null, null, null);
     options.onActorHover(null, null);
   };
