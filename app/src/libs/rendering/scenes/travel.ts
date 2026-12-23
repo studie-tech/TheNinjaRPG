@@ -4,7 +4,6 @@ import type { MapAnchor, MapAnchors } from "@/libs/mapAnchors";
 import type {
   TravelActorHit,
   TravelActorsSnapshot,
-  TravelMotionStep,
 } from "@/libs/rendering/travelPlacements";
 import type { CharacterModelSources } from "@/libs/rendering/world3d/modelProfile";
 import type { WorldWeather } from "@/libs/rendering/worldWeatherState";
@@ -74,7 +73,6 @@ export type TravelSnapshot = Omit<TravelActorsSnapshot, "grid"> & {
   routeTarget?: { sector: number; x: number; y: number } | null;
   /** Ungated world-clock brightness; ambient and contact-shadow consumers apply their own preference. */
   brightness: number;
-  motionSteps?: ReadonlyMap<string, TravelMotionStep>;
   /** Server-corrected cycle clock; null disables cycle-dependent directional lighting. */
   lightDate?: Date | null;
   /** Local visual override; the server-corrected live clock supplies regional weather otherwise. */

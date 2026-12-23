@@ -9,7 +9,6 @@ import type { TerrainHex } from "@/libs/hexgrid";
 import { passesBracketFilter } from "@/libs/profile";
 import { getActiveObjectives } from "@/libs/quest";
 import { hasRequiredRank } from "@/libs/rank";
-import type { WorldMotionDirection } from "@/libs/rendering/sectorSprites";
 import { standingOffset } from "@/libs/rendering/terrainElevation";
 import type { SectorUser } from "@/libs/sector-map/world-types";
 import type { UserWithRelations } from "@/routers/profile";
@@ -62,33 +61,26 @@ export const travelActorPlacements = (
     const tile = snapshot.grid.getHex({ col: first.longitude, row: first.latitude });
     if (!tile) continue;
     const awake = tileUsers.filter((user) => user.status === "AWAKE");
-    const selected = snapshot.characterKeys;
-    const shown = selected
-      ? awake.filter((user) => selected.has(travelActorKey(user)))
-      : awake;
     // Fights on the creator's tile are trials: a pin there would cover their attack control,
     // and the Colosseum already lists them.
     const hostsTrial = awake.some((user) => user.username === CREATOR_USERNAME);
-    const battles = new Map<string, SectorUser[]>();
-    for (const user of tileUsers)
-      if (!hostsTrial && user.status === "BATTLE" && user.battleId) {
-        const fighters = battles.get(user.battleId) ?? [];
-        fighters.push(user);
-        battles.set(user.battleId, fighters);
-      }
+    const battleIds = new Set<string>();
+    if (!hostsTrial)
+      for (const user of tileUsers)
+        if (user.status === "BATTLE" && user.battleId) battleIds.add(user.battleId);
     const offsets = new Map<string, TravelActorPlacement["offset"]>();
-    for (const user of shown) {
+    for (const user of awake) {
       const key = travelActorKey(user);
       const saved = previous.get(key);
       if (saved?.tile === tile) offsets.set(key, saved.offset);
     }
-    for (const battleId of battles.keys()) {
+    for (const battleId of battleIds) {
       const key = `battle:${battleId}`;
       const saved = previous.get(key);
       if (saved?.tile === tile) offsets.set(key, saved.offset);
     }
     // Stable identity order keeps a cold layout independent of presence response ordering.
-    for (const user of [...shown].sort(
+    for (const user of [...awake].sort(
       (a, b) =>
         Number(b.userId === snapshot.viewer?.userId) -
           Number(a.userId === snapshot.viewer?.userId) ||
@@ -98,7 +90,7 @@ export const travelActorPlacements = (
       if (!offsets.has(key))
         offsets.set(key, scatterPosition(key, tile, snapshot.grid, offsets));
     }
-    shown.forEach((user) => {
+    awake.forEach((user) => {
       const appearanceUser =
         !user.isMasked && user.userId === snapshot.viewer?.userId
           ? { ...user, spriteAppearance: resolveSpriteAppearance(snapshot.viewer) }
@@ -110,23 +102,12 @@ export const travelActorPlacements = (
         offset: offsets.get(travelActorKey(user)) ?? { x: 0, y: 0 },
       });
     });
-    for (const [battleId, fighters] of [...battles].sort(([a], [b]) =>
-      a.localeCompare(b),
-    )) {
+    for (const battleId of [...battleIds].sort((a, b) => a.localeCompare(b))) {
       const key = `battle:${battleId}`;
-      const saved = previous.get(key);
       const offset =
-        saved?.tile === tile
-          ? saved.offset
-          : scatterPosition(key, tile, snapshot.grid, offsets);
+        offsets.get(key) ?? scatterPosition(key, tile, snapshot.grid, offsets);
       offsets.set(key, offset);
-      recipes.push({
-        key,
-        battleId,
-        tile,
-        fighters,
-        offset,
-      });
+      recipes.push({ key, battleId, tile, offset });
     }
   }
   if (snapshot.viewer)
@@ -258,8 +239,6 @@ export type TravelActorsSnapshot = {
   friendlyAttack: boolean;
   wars?: Parameters<typeof canShowMapAttack>[3];
   unmarkedObjectiveIds: ReadonlySet<string | undefined>;
-  /** Limits individual artwork only; encounters use the complete user list. */
-  characterKeys?: ReadonlySet<string>;
   /** Published movement edges already supply interpolation; they need no second path search. */
   motionSteps?: ReadonlyMap<string, TravelMotionStep>;
   /** Ambient overworld AIs (wildlife) follow the Wildlife visual effect. */
@@ -283,7 +262,6 @@ export type TravelActorPlacement = {
   offset: { x: number; y: number };
   user?: SectorUser;
   battleId?: string;
-  fighters?: SectorUser[];
   questId?: string;
   objective?: { image: string; task: string };
 };
@@ -292,6 +270,4 @@ export type TravelMotionStep = {
   from: { sector: number; x: number; y: number };
   to: { sector: number; x: number; y: number };
   startedAt: number;
-  direction: WorldMotionDirection;
-  facing: 1 | -1;
 };

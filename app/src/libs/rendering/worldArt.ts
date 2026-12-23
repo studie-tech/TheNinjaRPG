@@ -1,6 +1,4 @@
 import type { CombatBiome } from "@/drizzle/constants";
-import type { TerrainHex } from "@/libs/hexgrid";
-import type { WorldMotionDirection } from "@/libs/rendering/sectorSprites";
 import {
   DECORATION_ASSETS_BY_KEY,
   type DecorationAsset,
@@ -46,18 +44,6 @@ export const WOODLAND_DECORATIONS: DecorationAsset[] = (
 
 const woodlandByKey = new Map(WOODLAND_DECORATIONS.map((asset) => [asset.key, asset]));
 
-/** A whole journey's dominant heading keeps alternating hex steps from flipping the pose. */
-export const worldMotionHeading = (
-  from: Pick<TerrainHex, "center">,
-  to: Pick<TerrainHex, "center">,
-): { direction: WorldMotionDirection; facing: 1 | -1 } => {
-  const dx = from.center.x - to.center.x,
-    dy = from.center.y - to.center.y;
-  return {
-    direction: Math.abs(dx) >= Math.abs(dy) ? "horizontal" : dy > 0 ? "north" : "south",
-    facing: dx < 0 ? -1 : 1,
-  };
-};
 /** Small foliage and climate silhouettes use the same pixel scale as the woodland canopy. */
 export const BIOME_DECORATIONS: DecorationAsset[] = (
   [

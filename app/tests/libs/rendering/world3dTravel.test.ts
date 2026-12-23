@@ -412,8 +412,6 @@ it("previews the next route once the viewer finishes the last step", async () =>
         from: { sector: 724, x: 3, y: 4 },
         to: f.state.routeTarget,
         startedAt: 1000,
-        direction: "horizontal" as const,
-        facing: 1 as const,
       },
     ],
   ]);
