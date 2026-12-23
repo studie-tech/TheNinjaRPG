@@ -19,7 +19,8 @@ let status: {
   count: number;
   earned: number;
 };
-const statusQuery = vi.fn(() => ({ data: status }));
+let statusError: Error | undefined;
+const statusQuery = vi.fn(() => ({ data: status, error: statusError }));
 beforeEach(() => {
   user = { username: "Kira", role: "USER", rank: "CHUNIN" };
   status = { enabled: true, inQueue: false, count: 2, earned: 19 };
@@ -27,6 +28,7 @@ beforeEach(() => {
     () => ({ data: user, prepareUserUpdate: vi.fn(), updateUser: vi.fn() }) as never,
   );
   refusedLeave = undefined;
+  statusError = undefined;
   isJoining = false;
   const mutation = (
     mutate: () => void,
@@ -101,7 +103,7 @@ it("times the wait beside the announced search status", () => {
   expect(screen.queryByText("VS")).toBeNull();
   // The ticking time must stay out of the live region.
   expect(announced()).toBe("Finding an opponent");
-  expect(screen.getByText("You are the only one in the queue")).toBeDefined();
+  expect(screen.getByText("1 player in the queue")).toBeDefined();
 });
 
 it("starts the wait at zero when the device clock runs behind the server", () => {
@@ -145,6 +147,25 @@ it("hands keyboard focus to the button that replaces the one just used", () => {
   );
 });
 
+it("still hands focus over when the status read after joining fails first", () => {
+  const view = render(<QuickPvpMode />);
+  const enter = screen.getByRole("button", { name: "Find quick match" });
+  enter.focus();
+  fireEvent.click(enter);
+  isJoining = true;
+  view.rerender(<QuickPvpMode />);
+  isJoining = false;
+  statusError = new Error("offline");
+  view.rerender(<QuickPvpMode />);
+  expect(screen.getByRole("button", { name: "Retry loading Quick PvP" })).toBeDefined();
+  statusError = undefined;
+  status = { ...status, inQueue: true, queuedAt: new Date() };
+  view.rerender(<QuickPvpMode />);
+  expect(document.activeElement).toBe(
+    screen.getByRole("button", { name: "Leave queue" }),
+  );
+});
+
 it("leaves focus alone when the queue changes without this player acting", () => {
   const view = render(<QuickPvpMode />);
   expect(document.activeElement).toBe(document.body);
@@ -154,13 +175,11 @@ it("leaves focus alone when the queue changes without this player acting", () =>
 });
 
 it("keeps leaving closed while a join settles and shows why an exit was refused", () => {
-  // An expired entry stays with its player after the population stops counting it.
-  status = { ...status, inQueue: true, count: 0 };
+  status = { ...status, inQueue: true };
   isJoining = true;
   const view = render(<QuickPvpMode />);
   const button = () => screen.getByRole("button", { name: "Leave queue" });
   expect(button().hasAttribute("disabled")).toBe(true);
-  expect(screen.getByText("You are the only one in the queue")).toBeDefined();
   isJoining = false;
   refusedLeave = { success: false, message: "Queue changed. Checking your battle." };
   view.rerender(<QuickPvpMode />);

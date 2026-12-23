@@ -42,12 +42,14 @@ export function QuickPvpMode() {
   const actionRef = useRef<HTMLButtonElement>(null);
   const hasActed = useRef(false);
   // Joining and leaving swap the button, so hand keyboard focus to the one that replaced it.
+  const isActionShown = !error && !!data && !!user;
   useEffect(() => {
-    if (isPending || !hasActed.current) return;
+    // A failed status read shows no action yet, so wait for the one that comes back.
+    if (isPending || !isActionShown || !hasActed.current) return;
     hasActed.current = false;
     if (document.activeElement === document.body)
       actionRef.current?.focus({ preventScroll: true });
-  }, [isPending]);
+  }, [isPending, isActionShown]);
   if (error)
     return (
       <Button variant="outline" className="min-h-[44px]" onClick={() => void refetch()}>
@@ -256,13 +258,11 @@ function Reward({ label, silver }: { label: string; silver: number }) {
 
 /** Why the queue cannot be joined, or how many players are in it. */
 const describeQueue = (
-  queue: { enabled: boolean; inQueue: boolean; count: number },
+  queue: { enabled: boolean; count: number },
   isEligible: boolean,
 ) => {
   if (!isEligible) return "Requires Chunin or higher";
   if (!queue.enabled) return "The queue is closed right now";
   if (queue.count > 1) return `${queue.count} players in the queue`;
-  // The count skips an entry that has expired but not left the queue yet.
-  if (queue.inQueue) return "You are the only one in the queue";
   return queue.count === 1 ? "1 player in the queue" : "The queue is empty";
 };
