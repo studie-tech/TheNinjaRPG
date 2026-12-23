@@ -1131,7 +1131,6 @@ const renderThenMove = async (
     sector: actor.sector,
     bracketFilter: null,
     showUsers: true,
-    friendlyAttack: false,
     unmarkedObjectiveIds: new Set(locations.map((location) => location.objectiveId)),
   });
   expect(recipes.filter((recipe) => recipe.questId)).toEqual([]);

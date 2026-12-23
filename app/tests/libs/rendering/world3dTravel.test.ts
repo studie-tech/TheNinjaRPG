@@ -90,7 +90,6 @@ const fixture = () => {
     users: [],
     bracketFilter: null,
     showUsers: true,
-    friendlyAttack: false,
     unmarkedObjectiveIds: new Set(),
     window: [entry()],
     nav: null,

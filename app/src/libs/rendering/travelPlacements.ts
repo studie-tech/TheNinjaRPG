@@ -207,7 +207,7 @@ export const travelActionAvailability = (
   viewer: NonNullable<UserWithRelations>,
   target: SectorUser,
   friendlyAttack: boolean,
-  wars: TravelActorsSnapshot["wars"],
+  wars: Parameters<typeof canShowMapAttack>[3],
 ) => {
   const other =
     target.userId !== viewer.userId && !target.isNpc && !target.isVillageDuty;
@@ -235,8 +235,6 @@ export type TravelActorsSnapshot = {
   /** Shared scouting selection; null shows all. Viewer, NPCs and duty copies bypass it. */
   bracketFilter: readonly number[] | null;
   showUsers: boolean;
-  friendlyAttack: boolean;
-  wars?: Parameters<typeof canShowMapAttack>[3];
   unmarkedObjectiveIds: ReadonlySet<string | undefined>;
   /** Published movement edges already supply interpolation; they need no second path search. */
   motionSteps?: ReadonlyMap<string, TravelMotionStep>;

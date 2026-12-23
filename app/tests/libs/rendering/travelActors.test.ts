@@ -58,7 +58,6 @@ const recipes = (users: SectorUser[], patch: Partial<TravelActorsSnapshot> = {})
     sector: 724,
     bracketFilter: null,
     showUsers: true,
-    friendlyAttack: false,
     unmarkedObjectiveIds: new Set(),
     ...patch,
   });
@@ -319,7 +318,6 @@ describe("travel actor snapshots", () => {
         sector: 724,
         bracketFilter: null,
         showUsers: true,
-        friendlyAttack: false,
         unmarkedObjectiveIds: new Set(),
       },
       previous,
@@ -339,7 +337,6 @@ describe("travel actor snapshots", () => {
         sector: 724,
         bracketFilter: null,
         showUsers: true,
-        friendlyAttack: false,
         unmarkedObjectiveIds: new Set(),
       },
       previous,
