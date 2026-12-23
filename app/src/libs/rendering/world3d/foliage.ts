@@ -307,7 +307,7 @@ const paintGroundPlant = (
     }
     if (!shader.uniforms.worldWindBase) return;
     shader.vertexShader = `attribute vec2 grassBlade;
-      uniform bool worldHigh;
+      uniform bool worldHigh, worldGroundContacts;
       varying vec3 vBlade;
       ${shader.vertexShader}`.replace(
       "#include <begin_vertex>",
@@ -323,7 +323,17 @@ const paintGroundPlant = (
       transformed.y += .29*arch*shoulder*position.y;
       float curl = fract(sunTip+dot(position.xz,vec2(3.41,2.52)));
       vBlade = vec3(grassBlade, mix(sunTip,curl,.52*grassBlade.y));
-      transformed.y -= .136*curl*grassBlade.y*grassBlade.y*position.y;`,
+      transformed.y -= .136*curl*grassBlade.y*grassBlade.y*position.y;
+      // Press the tips away from the traveller without moving blade roots.
+      if (worldViewTarget.w > 0. && worldGroundContacts && worldWind.y > 0. && closePlant > 0.) {
+        mat4 plant = modelMatrix * instanceMatrix;
+        vec3 away = (plant * vec4(transformed, 1.)).xyz - worldViewTarget.xyz;
+        float press = (1. - smoothstep(.13, .57, length(away.xz))) * grassBlade.y * closePlant;
+        vec2 push = away.xz * press * .72;
+        transformed.x += dot(plant[0].xz, push) / max(.001, dot(plant[0].xz, plant[0].xz));
+        transformed.z += dot(plant[2].xz, push) / max(.001, dot(plant[2].xz, plant[2].xz));
+        transformed.y -= .55 * press * (position.y - worldWindBase.y);
+      }`,
     );
     shader.uniforms.worldHigh = grain.worldHigh;
     shader.uniforms.worldGroundContacts = grain.worldGroundContacts;

@@ -38,6 +38,7 @@ import {
 } from "@/libs/rendering/world3d/terrain";
 import { createWorldTerrainMesh } from "@/libs/rendering/world3d/terrainMesh";
 import { createWorldTravelScene } from "@/libs/rendering/world3d/travel";
+import * as actors from "@/libs/rendering/world3d/travelActors";
 import * as field from "@/libs/rendering/world3d/travelRig";
 import { createTreeTrunks } from "@/libs/rendering/world3d/treeTrunks";
 import { buildWindowNav } from "@/libs/sector-map/navigation";
@@ -247,6 +248,33 @@ const stillMap = () => {
   }));
   return f;
 };
+
+it("chooses tracks at the sole and keeps ripples off ice, bridges and raised banks", async () => {
+  const f = fixture();
+  const create = vi.spyOn(actors, "createWorldTravelActors");
+  const scene = await createWorldTravelScene(f.options);
+  const surface = create.mock.calls[0]![0].trackSurface!;
+  const { model, grid } = scene.sectors.get(724)!;
+  const tile = grid.getHex({ col: 4, row: 4 })!;
+  const p = worldGroundPoint(tile, tile.width);
+  model.container.position.x += 90;
+  const read = (y = worldGroundHeight(tile)) => surface(724, p.x + 90, y, p.z);
+  tile.spec = BUILTIN_TERRAINS_BY_KEY.get("ocean")!;
+  tile.frozen = false;
+  expect(read()).toBe("ocean");
+  expect(read(0)).toBeUndefined();
+  tile.frozen = true;
+  expect(read()).toBe("ice");
+  tile.frozen = false;
+  const deck = vi.spyOn(model.roads, "heightAt").mockReturnValue(-0.04);
+  expect(read()).toBeUndefined();
+  deck.mockRestore();
+  for (const key of ["ground", "dessert", "snow", "ice"] as const) {
+    tile.spec = BUILTIN_TERRAINS_BY_KEY.get(key)!;
+    tile.battleBiome = tile.spec.battleBiome;
+    expect(read()).toBe(key);
+  }
+});
 
 it("shows actors in the reset chase view before a still map sleeps", async () => {
   const f = stillMap();

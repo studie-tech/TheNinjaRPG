@@ -53,6 +53,7 @@ import { createSectorSky } from "@/libs/rendering/world3d/sky";
 import { createSprintLines } from "@/libs/rendering/world3d/sprintLines";
 import { structureProjectionHeight } from "@/libs/rendering/world3d/structures";
 import {
+  sectorGroundPoint,
   WORLD_HEX_RADIUS,
   worldGroundHeight,
   worldGroundPoint,
@@ -208,6 +209,31 @@ export const createWorldTravelScene = async (options: TravelSceneOptions) => {
       pixelsPerMetre(point, upright) * game.modelPixelRatio,
     modelCeiling: () => game.detail.models,
     footContacts: () => game.detail.contacts === "on",
+    trackSurface: (sector, x, y, z) => {
+      // Resolve the planted foot, which can be across the bank from the body.
+      const model = sectors.get(sector)?.model;
+      if (!model) return;
+      const origin = model.container.position;
+      const local = { x: x - origin.x, z: z - origin.z };
+      const tile = model.grid.pointToHex(
+        sectorGroundPoint(local, model.grid.hexPrototype.width),
+        {
+          allowOutside: false,
+        },
+      );
+      if (
+        !tile?.spec ||
+        Math.abs(worldGroundHeight(tile) + origin.y - y) > 0.002 ||
+        model.roads.heightAt(local.x, local.z) !== undefined
+      )
+        return;
+      if (tile.spec.isWater) return tile.frozen ? "ice" : "ocean";
+      if (tile.battleBiome === "ocean" && model.structures.climate === "winter")
+        return "snow";
+      const key = tile.spec.key;
+      if (key === "ground" || key === "snow" || key === "dessert" || key === "ice")
+        return key;
+    },
     zoomingOut: () => chase?.zoomingOut() ?? false,
     approachPixelsPerMetre: (point) =>
       (chase?.approachPixelsPerMetre(point, viewportHeight) ?? 0) *

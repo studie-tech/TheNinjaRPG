@@ -58,6 +58,10 @@ import {
   worldGroundPoint,
 } from "@/libs/rendering/world3d/terrain";
 import {
+  createTravelTracks,
+  type TrackSurface,
+} from "@/libs/rendering/world3d/travelTracks";
+import {
   type Footing,
   insideTravelCell,
   type SectorFooting,
@@ -78,6 +82,7 @@ export const createWorldTravelActors = (options: {
   sources?: CharacterModelSources;
   signal: AbortSignal;
   footContacts?: () => boolean;
+  trackSurface?: TrackSurface;
   modelCeiling?: () => CharacterModelDetail;
   zoomingOut?: () => boolean;
   approachPixelsPerMetre?: (point: { x: number; y: number; z: number }) => number;
@@ -108,6 +113,7 @@ export const createWorldTravelActors = (options: {
   const records = new Map<string, Actor>();
   const rig = characterRig();
   const contacts = createGroundContacts(container);
+  let tracks: ReturnType<typeof createTravelTracks> | undefined;
   const geometry = new BoxGeometry(0.65, 1.9, 0.65);
   const material = new MeshBasicMaterial({ visible: false });
   let markerGeometry: OctahedronGeometry | undefined;
@@ -152,6 +158,7 @@ export const createWorldTravelActors = (options: {
     for (const record of records.values()) release(record);
     records.clear();
     contacts.dispose();
+    tracks?.dispose();
     markerGeometry?.dispose();
     markerMaterial?.dispose();
     geometry.dispose();
@@ -400,6 +407,7 @@ export const createWorldTravelActors = (options: {
         fieldMap: NormalizedSectorMap | undefined,
         group: Actor["roam"];
       const ceiling = options.modelCeiling?.();
+      let showTracks = false;
       const showFeet = ceiling === "full" && options.footContacts?.();
       contacts.begin(records.size + (showFeet ? 2 : 0));
       const viewer =
@@ -832,9 +840,23 @@ export const createWorldTravelActors = (options: {
               record.toes ??= ["LeftToeBase", "RightToeBase"].map((name) =>
                 model.root.getObjectByName(name),
               );
-              for (const toe of record.toes)
-                if (toe?.parent)
-                  contacts.foot(toe, toe.parent, y, record.root.scale.y, height);
+              showTracks = !!snapshot.thirdPerson && !reducedMotion;
+              if (showTracks && walking && options.trackSurface)
+                tracks ??= createTravelTracks(container, options.trackSurface);
+              for (const [side, toe] of record.toes.entries()) {
+                if (!toe?.parent) continue;
+                const scale = record.root.scale.y;
+                const contact = contacts.foot(toe, toe.parent, y, scale, height);
+                if (showTracks)
+                  tracks?.foot(
+                    side,
+                    walking ? contact : undefined,
+                    sector,
+                    y,
+                    scale,
+                    now,
+                  );
+              }
             }
           }
         }
@@ -842,6 +864,7 @@ export const createWorldTravelActors = (options: {
         fullRate ||= walking && near && !ambient;
       }
       contacts.finish();
+      tracks?.update(now, showTracks);
       return fullRate;
     },
     /** Cheap fixed-volume picks avoid testing every skinned triangle on pointer movement. */
