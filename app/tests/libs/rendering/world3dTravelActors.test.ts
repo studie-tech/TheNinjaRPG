@@ -135,7 +135,6 @@ const fixture = (
     } as unknown as TravelActorsSnapshot["viewer"],
     showUsers: true,
     bracketFilter: null,
-    friendlyAttack: false,
     unmarkedObjectiveIds: new Set<string>(),
   } satisfies TravelActorsSnapshot;
   actors.sync(snapshot);

@@ -759,7 +759,7 @@ const SectorScene = (props: SectorProps & { centerEntry: SectorWindowEntry }) =>
   const onDocumentKeyDown = (event: KeyboardEvent) => {
     if (
       !isActiveRef.current ||
-      travelSnapshot.current?.thirdPerson ||
+      travelSnapshot.current.thirdPerson ||
       isTravelKeyBlocked(event)
     )
       return;
@@ -2609,31 +2609,20 @@ const SectorScene = (props: SectorProps & { centerEntry: SectorWindowEntry }) =>
       })),
     [sectorWindow.sectors, dungeonStructures, dungeonSector],
   );
-  const travelSnapshot = useRef<TravelSnapshot | null>(null);
-  travelSnapshot.current = {
+  const inputs = {
     thirdPerson,
-    actorRevision: actorRevisionRef.current,
-    sector: sectorRef.current,
-    viewer: userData,
-    users: usersRef.current,
-    col: animatedPositionRef.current?.x ?? userData?.longitude ?? 0,
-    row: animatedPositionRef.current?.y ?? userData?.latitude ?? 0,
     window: travelWindow,
     showUsers: showActive,
     bracketFilter: storedBrackets,
-    friendlyAttack: allyAttack,
-    wars: warData,
     unmarkedObjectiveIds,
-    nav: windowNavRef.current,
-    enabled: !props.showSorrounding && canAttemptAwakeAction(userData),
-    brightness: 1,
-    lightDate: null,
     decorations: mergedDecorations,
     terrains: mergedTerrains,
     libraryVersion,
     locations: questLocations,
     mapAssets: sectorWindow.mapAssets,
   };
+  const travelSnapshot = useRef(inputs);
+  travelSnapshot.current = inputs;
   const sources = useCharacterModelSources();
   const travel = useGameScene(
     "travel",
@@ -2660,13 +2649,11 @@ const SectorScene = (props: SectorProps & { centerEntry: SectorWindowEntry }) =>
         },
         anchors: mapAnchors,
         getSnapshot: () => {
-          const snapshot = travelSnapshot.current;
-          if (!snapshot) throw new Error("Travel snapshot unavailable");
           const lightDate =
             lightingPreviewRef.current ??
             new Date(Date.now() - timeDiffRef.current - (skyRef.current?.shiftMs ?? 0));
           return {
-            ...snapshot,
+            ...travelSnapshot.current,
             travelling: movePendingRef.current || walkAnimatingRef.current,
             actorRevision: actorRevisionRef.current,
             motionSteps: motionStepsRef.current,

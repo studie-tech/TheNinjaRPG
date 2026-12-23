@@ -22,7 +22,10 @@ export const TravelCharacterActions = ({
   onClose,
 }: {
   user: SectorUser;
-  snapshot: Pick<TravelActorsSnapshot, "viewer" | "users" | "friendlyAttack" | "wars">;
+  snapshot: Pick<TravelActorsSnapshot, "viewer" | "users"> & {
+    friendlyAttack: boolean;
+    wars?: Parameters<typeof travelActionAvailability>[3];
+  };
   getBounds: () => DOMRect | null;
   boundary: HTMLElement | null;
   onAction: (kind: "attack" | "heal" | "info") => void;
