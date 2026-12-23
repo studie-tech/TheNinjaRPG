@@ -17,6 +17,7 @@ import {
   type WebGLRenderer,
 } from "three";
 import { instanceWorldModel } from "@/libs/rendering/world3d/modelInstances";
+import { acquirePlant } from "@/libs/rendering/world3d/plantGeometry";
 import { createWorldShadowBounds } from "@/libs/rendering/world3d/shadowBounds";
 import { createWorldWind3d } from "@/libs/rendering/world3d/wind";
 
@@ -354,5 +355,43 @@ it("picks through the cutaway tree alone and keeps physical probes on both stems
     owner.dispose();
     geometry.dispose();
     material.dispose();
+  }
+});
+
+it("cuts away overhanging pine branches even when the trunk is behind the player", async () => {
+  const pine = acquirePlant("tree.snow.pine-test", 6.4935, true)!;
+  const { scene } = await pine.resource;
+  const owner = instanceWorldModel(
+    scene,
+    [
+      new Matrix4().makeTranslation(0.6, 0, -0.05),
+      new Matrix4().makeTranslation(0, 0, -4),
+    ],
+    8,
+    0.018,
+    true,
+  );
+  try {
+    owner.container.updateMatrixWorld(true);
+    const camera = new OrthographicCamera();
+    camera.position.set(0, 2.3, 5);
+    camera.updateMatrixWorld(true);
+    const target = new Vector3(0, 1.25, 0);
+    camera.userData.travelTarget = target;
+    const distance = target.distanceTo(camera.position);
+    const ray = new Raycaster(
+      camera.position,
+      target.clone().sub(camera.position).normalize(),
+    );
+    const hits = () =>
+      ray.intersectObject(owner.container, true).map((hit) => hit.distance);
+    const full = hits();
+    expect(full[0]).toBeLessThan(distance);
+    expect(full.at(-1)).toBeGreaterThan(distance);
+    ray.camera = camera;
+    expect(hits()).toEqual(full.filter((d) => d > distance));
+  } finally {
+    owner.dispose();
+    pine.release();
   }
 });

@@ -216,15 +216,6 @@ export const createTerrainField = (
   };
 };
 
-/**
- * Exact key of a corner sample. Corners average the integer shore distances and frost of at
- * most three tiles, so depth and frost are whole multiples of these steps.
- */
-export const waterSampleKey = (sample: WaterSample) =>
-  String.fromCharCode(
-    97 + Math.round(sample.depth * SHORE_REACH * 6) * 7 + Math.round(sample.frozen * 6),
-  );
-
 /** Records each tile's terrace and whether its stock water is frozen over. */
 export const applyTerrainField = (
   grid: Grid<TerrainHex>,
@@ -236,11 +227,11 @@ export const applyTerrainField = (
     tile.terrace = water
       ? Math.min(-1, field.level(tile))
       : Math.max(0, field.level(tile));
-    tile.frozen =
-      water &&
-      tile.corners.reduce((sum, point) => sum + field.sample(point).frozen, 0) /
-        tile.corners.length >=
-        0.5;
+    if (water) {
+      const corners = tile.corners;
+      const frost = corners.reduce((sum, point) => sum + field.sample(point).frozen, 0);
+      tile.frozen = frost / corners.length >= 0.5;
+    } else tile.frozen = false;
   }
 };
 
