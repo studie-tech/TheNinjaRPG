@@ -54,7 +54,8 @@ export const TravelStick = ({
         </span>
       </button>
       <span className="hidden rounded-md bg-black/60 px-3 py-1 text-xs text-white md:block">
-        WASD move · Shift sprint · Space jump ×2 · Drag or Q/E turn · Scroll zoom
+        WASD move · Shift sprint · Space jump ×2 · Left-drag or Q/E turn · Click to move
+        when zoomed out
       </span>
       {jump && (
         <button

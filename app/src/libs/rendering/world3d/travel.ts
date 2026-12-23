@@ -145,6 +145,7 @@ export const createWorldTravelScene = async (options: TravelSceneOptions) => {
     depthWrite: false,
   });
   const route = new Line(new BufferGeometry(), lineMaterial);
+  route.visible = false;
   const compass = createTravelCompass();
   const lines = createSprintLines();
   game.scene.add(route, compass.group, lines.mesh);
@@ -520,7 +521,10 @@ export const createWorldTravelScene = async (options: TravelSceneOptions) => {
     }
   };
   const rayBounds = new Box3();
-  const pick = (event: { clientX: number; clientY: number }): TravelPick => {
+  const pick = (
+    event: { clientX: number; clientY: number },
+    ground: boolean,
+  ): TravelPick => {
     const ray = game.rayAt(event);
     const proxies = actors.proxies();
     for (const proxy of proxies) proxy.updateWorldMatrix(true, false);
@@ -544,9 +548,12 @@ export const createWorldTravelScene = async (options: TravelSceneOptions) => {
     });
     const hits = ray.intersectObjects([...proxies, ...roots], true);
     let tile: TravelPick["tile"] = null;
-    const terrainHit = hits.find(
-      (hit) => hit.object.name === "world-terrain" || hit.object.name === "world-water",
-    );
+    const terrainHit = ground
+      ? hits.find(
+          (hit) =>
+            hit.object.name === "world-terrain" || hit.object.name === "world-water",
+        )
+      : undefined;
     for (let node = terrainHit?.object; node; node = node.parent ?? undefined) {
       const sector = node.userData.sector as number | undefined;
       if (sector === undefined) continue;
@@ -583,7 +590,10 @@ export const createWorldTravelScene = async (options: TravelSceneOptions) => {
     return { tile, actor, structureId, locationId };
   };
   const updateHover = (canPick: boolean) => {
-    hovered = pointer && canPick ? pick(pointer) : undefined;
+    hovered =
+      pointer && canPick && !suppressTap
+        ? pick(pointer, !chase || chase.clickToMove())
+        : undefined;
     options.onHover(
       hovered?.structureId ?? null,
       hovered?.locationId ?? null,
@@ -594,10 +604,7 @@ export const createWorldTravelScene = async (options: TravelSceneOptions) => {
       actorHover = key;
       options.onActorHover(key, pointer.pointerType);
     }
-    game.canvas.style.cursor =
-      hovered?.actor || hovered?.structureId || hovered?.locationId
-        ? "pointer"
-        : "default";
+    updateCursor();
   };
   const setRoute = (snapshot: TravelSnapshot) => {
     // The walker retains its destination at arrival, when hover can preview a new route.
@@ -696,7 +703,7 @@ export const createWorldTravelScene = async (options: TravelSceneOptions) => {
         game.setPerspective(chase.camera);
         game.canvas.setAttribute(
           "aria-label",
-          "Third-person travel. Drag to look around, scroll or pinch for an overhead view, use WASD or tap to move, hold Shift to sprint and press Space once or twice to jump.",
+          "Third-person travel. Left-drag to look around. Use WASD or the stick to move, Shift to sprint, and Space to jump or double jump. Zoom out to click a destination. Touch users can tap to move at any zoom.",
         );
         manualCamera = false;
       } else if (!snapshot.thirdPerson && chase) {
@@ -1241,29 +1248,55 @@ export const createWorldTravelScene = async (options: TravelSceneOptions) => {
     currentSceneryReady = windowRequest;
     return windowRequest;
   };
-  const down = new Map<number, { x: number; y: number }>();
+  const down = new Map<number, { x: number; y: number; look: boolean }>();
+  const mouseLook = (event: PointerEvent) =>
+    event.pointerType === "mouse" && !!chase && !chase.clickToMove();
+  const updateCursor = () => {
+    game.canvas.style.cursor =
+      down.size && chase
+        ? "grabbing"
+        : hovered?.actor || hovered?.structureId || hovered?.locationId
+          ? "pointer"
+          : chase && !chase.clickToMove()
+            ? "grab"
+            : "default";
+  };
   // Once a pan or pinch starts, returning to the origin must not select a tile.
-  const tapRadius = 6;
+  const tapRadius = (look: boolean) => (look ? 2 : 6);
   let suppressTap = false;
   const pointerDown = (event: PointerEvent) => {
     if (event.pointerType !== "touch" && event.button !== 0) return;
-    down.set(event.pointerId, { x: event.clientX, y: event.clientY });
+    down.set(event.pointerId, {
+      x: event.clientX,
+      y: event.clientY,
+      look: mouseLook(event),
+    });
+    updateCursor();
     if (down.size > 1) suppressTap = true;
   };
-  const pointerUp = (event: PointerEvent) => {
+  const pointerEnd = (event: PointerEvent) => {
     const start = down.get(event.pointerId);
     down.delete(event.pointerId);
     if (
       start &&
+      event.type === "pointerup" &&
       !suppressTap &&
-      Math.hypot(event.clientX - start.x, event.clientY - start.y) < tapRadius &&
+      Math.hypot(event.clientX - start.x, event.clientY - start.y) <
+        tapRadius(start.look) &&
       options.getSnapshot().enabled
     ) {
-      const hit = pick(event);
+      // An interaction can still target a character, doorway or quest. Never
+      // fall through to its ground tile if either end was a camera gesture.
+      const hit = pick(event, !start.look && !mouseLook(event));
       options.onActorHover(hit.actor?.key ?? null, event.pointerType);
       options.onTap(hit);
     }
-    if (!down.size) suppressTap = false;
+    if (!down.size && suppressTap) {
+      suppressTap = false;
+      lastHover = -Infinity;
+      wake();
+    }
+    updateCursor();
   };
   const pointerMove = (event: PointerEvent) => {
     pointer = {
@@ -1274,7 +1307,8 @@ export const createWorldTravelScene = async (options: TravelSceneOptions) => {
     const start = down.get(event.pointerId);
     if (
       start &&
-      Math.hypot(event.clientX - start.x, event.clientY - start.y) >= tapRadius
+      Math.hypot(event.clientX - start.x, event.clientY - start.y) >=
+        tapRadius(start.look)
     ) {
       suppressTap = true;
       manualCamera = true;
@@ -1293,10 +1327,6 @@ export const createWorldTravelScene = async (options: TravelSceneOptions) => {
     actorHover = undefined;
     options.onHover(null, null, null);
     options.onActorHover(null, null);
-  };
-  const pointerCancel = (event: PointerEvent) => {
-    down.delete(event.pointerId);
-    if (!down.size) suppressTap = false;
   };
   const changed = () => {
     if (displayedZoom !== game.camera.zoom) {
@@ -1347,17 +1377,21 @@ export const createWorldTravelScene = async (options: TravelSceneOptions) => {
     event.preventDefault();
     if (!event.repeat) walker.key(key);
   };
+  // The first drag can focus the canvas while WASD is already held.
+  const focusIn = (event: FocusEvent) => {
+    if (event.target !== game.canvas) walker.stop();
+  };
   document.addEventListener("keydown", drive, true);
   window.addEventListener("keyup", walker.release);
   window.addEventListener("blur", walker.stop);
   document.addEventListener("visibilitychange", walker.stop);
-  document.addEventListener("focusin", walker.stop);
+  document.addEventListener("focusin", focusIn);
   game.controls.addEventListener("change", changed);
   game.canvas.addEventListener("pointerdown", pointerDown);
-  game.canvas.addEventListener("pointerup", pointerUp);
+  game.canvas.addEventListener("pointerup", pointerEnd);
   game.canvas.addEventListener("pointermove", pointerMove);
   game.canvas.addEventListener("pointerleave", pointerLeave);
-  game.canvas.addEventListener("pointercancel", pointerCancel);
+  game.canvas.addEventListener("pointercancel", pointerEnd);
   document.addEventListener("visibilitychange", wake);
   motion.addEventListener("change", wake);
   const stopAnchors = options.anchors?.onWanted(wake);
@@ -1419,7 +1453,7 @@ export const createWorldTravelScene = async (options: TravelSceneOptions) => {
     window.removeEventListener("keyup", walker.release);
     window.removeEventListener("blur", walker.stop);
     document.removeEventListener("visibilitychange", walker.stop);
-    document.removeEventListener("focusin", walker.stop);
+    document.removeEventListener("focusin", focusIn);
     chase?.dispose();
     compass.dispose();
     lines.dispose();
@@ -1437,10 +1471,10 @@ export const createWorldTravelScene = async (options: TravelSceneOptions) => {
     document.removeEventListener("visibilitychange", wake);
     motion.removeEventListener("change", wake);
     game.canvas.removeEventListener("pointerdown", pointerDown);
-    game.canvas.removeEventListener("pointerup", pointerUp);
+    game.canvas.removeEventListener("pointerup", pointerEnd);
     game.canvas.removeEventListener("pointermove", pointerMove);
     game.canvas.removeEventListener("pointerleave", pointerLeave);
-    game.canvas.removeEventListener("pointercancel", pointerCancel);
+    game.canvas.removeEventListener("pointercancel", pointerEnd);
     options.signal.removeEventListener("abort", dispose);
     game.dispose();
   };
