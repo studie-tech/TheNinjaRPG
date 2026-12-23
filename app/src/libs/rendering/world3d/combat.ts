@@ -1109,7 +1109,6 @@ export const createWorldCombatScene = async (options: CombatSceneOptions) => {
             data.grid,
             owner.signal,
             Infinity,
-            true,
           );
           if (owner.signal.aborted) {
             scenery.dispose();

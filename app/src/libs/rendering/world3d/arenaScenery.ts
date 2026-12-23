@@ -13,8 +13,8 @@ export const createArenaScenery = async (
   const plants = plan.scenery.filter((item) => !item.id.startsWith("block:"));
   const solids = plan.scenery.filter((item) => item.id.startsWith("block:"));
   const [ambient, cover] = await Promise.allSettled([
-    createWorldScenery(plants, plan.grid, signal, 16, true),
-    solids.length ? createWorldScenery(solids, plan.grid, signal, 16, true) : undefined,
+    createWorldScenery(plants, plan.grid, signal),
+    solids.length ? createWorldScenery(solids, plan.grid, signal) : undefined,
   ]);
   const container = new Group();
   const dispose = () => {

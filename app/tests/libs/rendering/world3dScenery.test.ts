@@ -107,8 +107,6 @@ describe("physical scenery layout", () => {
         [sprite],
         grid,
         new AbortController().signal,
-        16,
-        true,
       );
       try {
         const draws: Mesh[] = [];
@@ -149,7 +147,6 @@ describe("physical scenery layout", () => {
         grid,
         new AbortController().signal,
         16,
-        true,
         {
           sector: 226,
           shade,
@@ -412,21 +409,14 @@ it("rotates the ground footprint of a scaled stone cluster around its offset bas
   }));
   const shade = createFoundationShade([], new Vector3())!;
   const contact = vi.spyOn(shade, "addContact");
-  const scenery = await createWorldScenery(
-    [],
-    grid,
-    new AbortController().signal,
-    16,
-    true,
-    {
-      sector: 226,
-      shade,
-      roads: getVillageRoadLayout(grid, new Set()),
-      sites: [],
-      walls: new Set(),
-      anchors: [],
-    },
-  );
+  const scenery = await createWorldScenery([], grid, new AbortController().signal, 16, {
+    sector: 226,
+    shade,
+    roads: getVillageRoadLayout(grid, new Set()),
+    sites: [],
+    walls: new Set(),
+    anchors: [],
+  });
   expect(scenery.missingAssets).toBe(0);
   expect(contact).toHaveBeenCalledTimes(1);
   const [x, z, yaw, rx, rz] = contact.mock.calls[0]!;

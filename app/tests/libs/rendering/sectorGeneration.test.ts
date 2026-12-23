@@ -26,8 +26,9 @@ const library: WindowRequest["library"] = {
 };
 
 /** A wild sector; odd sectors have a coast whose seabed the window's field shapes. */
-const source = (sector: number) => ({
+const source = (sector: number, revision: number) => ({
   sector,
+  sourceKey: `${sector}:${revision}`,
   map: sectorMap(
     12,
     12,
@@ -43,15 +44,13 @@ const source = (sector: number) => ({
 
 /** A row of sectors centred on the second; source keys change with `revision`. */
 const windowRequest = (sectors: number[], revision = 0): WindowRequest => ({
-  key: JSON.stringify([sectors, revision]),
   logicalWidth: 1024,
   lightLayout: false,
   library,
   entries: sectors.map((sector, index) => ({
     dx: index - 1,
     dy: 0,
-    sourceKey: `${sector}:${revision}`,
-    source: source(sector),
+    source: source(sector, revision),
   })),
 });
 
@@ -285,8 +284,24 @@ describe("sector generation worker", () => {
       { library: true, sources: [10, 11, 12] },
       { library: false, sources: [13] },
     ]);
-    // Changed sources are sent again.
-    await generator.window(windowRequest([11, 12, 13], 1));
+    expect(await generator.window(crossed)).toEqual(local.window(crossed));
+    const repeat = posted.at(-1);
+    expect(repeat?.type === "window" && repeat.request).toStrictEqual({
+      logicalWidth: crossed.logicalWidth,
+      lightLayout: crossed.lightLayout,
+      library: undefined,
+      entries: [
+        { sector: 11, dx: -1, dy: 0 },
+        { sector: 12, dx: 0, dy: 0 },
+        { sector: 13, dx: 1, dy: 0 },
+      ],
+    });
+    // A changed source invalidates the field even with the same sectors and offsets.
+    const revised = windowRequest([11, 12, 13], 1);
+    revised.entries[0]!.source.map = sectorMap(12, 12, () => ({}), { sector: 11 });
+    const updated = await generator.window(revised);
+    expect(updated.get(11)).not.toBe(local.window(crossed).get(11));
+    expect(updated).toEqual(createSectorGeneration().window(revised));
     expect(posted.at(-1)).toMatchObject({ type: "window" });
     const last = posted.at(-1);
     expect(
