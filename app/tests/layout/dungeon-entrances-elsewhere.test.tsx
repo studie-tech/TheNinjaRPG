@@ -26,12 +26,12 @@ const entry = (
   rewards: { money: 0, experience: 0, tokens: 0, prestige: 0, drops: [] },
 });
 
-const mockCatalogue = (data: ReturnType<typeof entry>[]) =>
+const mockCatalogue = (data: ReturnType<typeof entry>[], dataUpdatedAt = 0) =>
   Object.assign(vi.spyOn(client, "api" as never), {
     coop: {
       dungeon: {
         getCatalogue: {
-          useQuery: () => ({ data, isPending: false, isError: false }),
+          useQuery: () => ({ data, dataUpdatedAt, isPending: false, isError: false }),
         },
       },
     },
@@ -68,4 +68,17 @@ it("points to the manual when no other dungeon is open", () => {
   );
   expect(view.getByText(/no other dungeons are open right now/)).toBeTruthy();
   expect(view.queryByRole("heading", { level: 3 })).toBeNull();
+});
+
+it("drops an entrance that closed before the catalogue response arrived", () => {
+  const closesAt = Date.now() + 60_000;
+  mockCatalogue(
+    [entry("Bear Cave", 1460, 10, new Date(closesAt).toISOString())],
+    closesAt + 1_000,
+  );
+  const view = render(
+    <DungeonEntrancesElsewhere sector={42} level={20} timeDiff={0} />,
+  );
+  expect(view.queryByText("Bear Cave")).toBeNull();
+  expect(view.getByText(/no other dungeons are open right now/)).toBeTruthy();
 });

@@ -877,7 +877,8 @@ export const DungeonEntrancesElsewhere = (props: {
     () => setNow(Date.now()),
     props.timeDiff,
   );
-  const serverNow = now - props.timeDiff;
+  // A response can arrive after an entrance closed; its arrival time catches that.
+  const serverNow = Math.max(now, catalogue.dataUpdatedAt ?? 0) - props.timeDiff;
   const entries = (catalogue.data ?? [])
     .filter(
       (entry) =>
