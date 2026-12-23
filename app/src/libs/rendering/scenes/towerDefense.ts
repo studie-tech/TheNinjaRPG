@@ -370,7 +370,7 @@ export const createTowerDefenseScene = async (options: {
       )
         cueHero("spellcast", now);
     };
-    const meterIds = new Set<string>();
+    let meterIds = new Set<number>();
     game.canvas.addEventListener("pointerdown", onPointer);
     wake = startMinigameFrames({
       game,
@@ -427,7 +427,7 @@ export const createTowerDefenseScene = async (options: {
         heroX += (state.hero.x - heroX) * (snap ? 1 : smoothing);
         heroY += (state.hero.y - heroY) * (snap ? 1 : smoothing);
         heroRoot.position.copy(world.point(heroX, heroY));
-        crowd.sync(state, delta, now, reduced);
+        const liveIds = crowd.sync(state, delta, now, reduced);
         const frameTick = state.tick + Math.min(1, view.pending / TD_TICK_SECONDS);
         ghosts?.render(
           state,
@@ -541,17 +541,12 @@ export const createTowerDefenseScene = async (options: {
           },
           pixelsPerMetre * game.modelPixelRatio,
         );
-        const fighters: CombatMeterFighter[] = [],
-          liveIds = new Set(state.enemies.map((enemy) => String(enemy.id)));
-        for (const id of meterIds)
-          if (!liveIds.has(id)) {
-            meters.remove(id);
-            meterIds.delete(id);
-          }
+        for (const id of meterIds) if (!liveIds.has(id)) meters.remove(String(id));
+        meterIds = liveIds;
+        const fighters: CombatMeterFighter[] = [];
         for (const enemy of state.enemies) {
           const id = String(enemy.id),
             at = crowd.records.get(enemy.id) ?? enemy;
-          meterIds.add(id);
           meters.set(id, {
             health: enemy.hp / enemy.maxHp,
             ...(enemy.maxShield > 0 ? { chakra: enemy.shield / enemy.maxShield } : {}),

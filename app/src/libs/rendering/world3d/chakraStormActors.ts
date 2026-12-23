@@ -155,6 +155,7 @@ export const createChakraStormActors = async (
           fallen--;
         }
       }
+      return live;
     },
     /** Full-clip bounds cull offscreen figures before instance submission; offscreen pointers retain their records. */
     render: (

@@ -105,12 +105,12 @@ export const createChakraStormScene = async (options: {
     warm = new Color(),
     stage = CS_STAGE_INFO[options.stage],
     dusk = new Color(stage.dusk),
-    sounds = new Map<string, number>(),
-    meterIds = new Set<string>();
+    sounds = new Map<string, number>();
   const silhouette = createCharacterOcclusion(heroRoot);
   heroRoot.scale.setScalar(1.5);
   game.scene.add(heroRoot, effects.container, meters.container, silhouette.container);
-  let wake = () => {},
+  let meterIds = new Set<number>(),
+    wake = () => {},
     overAt: number | undefined,
     width = 1,
     height = 1,
@@ -318,7 +318,7 @@ export const createChakraStormScene = async (options: {
           heroPixels = 2.7 * modelPixels;
         heroDetail = characterModelDetail(heroPixels, heroDetail, game.detail.models);
         player.setDetail(heroDetail, heroPixels);
-        crowd.sync(state, delta, now);
+        const liveIds = crowd.sync(state, delta, now);
         numbers.animate(now, reduced, pixelsPerMetre, game.camera);
         let count = 0;
         for (const event of state.events) {
@@ -419,22 +419,13 @@ export const createChakraStormScene = async (options: {
           pixelsPerMetre * game.modelPixelRatio,
           game.camera,
         );
-        const fighters: CombatMeterFighter[] = [],
-          liveIds = new Set(
-            state.enemies
-              .filter((enemy) => enemy.hp > 0)
-              .map((enemy) => String(enemy.id)),
-          );
-        for (const id of meterIds)
-          if (!liveIds.has(id)) {
-            meters.remove(id);
-            meterIds.delete(id);
-          }
+        for (const id of meterIds) if (!liveIds.has(id)) meters.remove(String(id));
+        meterIds = liveIds;
+        const fighters: CombatMeterFighter[] = [];
         for (const enemy of state.enemies)
           if (enemy.hp > 0) {
             const id = String(enemy.id),
               at = crowd.records.get(enemy.id) ?? enemy;
-            meterIds.add(id);
             meters.set(id, { health: enemy.hp / enemy.maxHp });
             fighters.push({
               id,
