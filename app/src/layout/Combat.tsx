@@ -138,10 +138,6 @@ const Combat: React.FC<CombatProps> = (props) => {
 
   // Light layout preference state
   const [lightLayout] = useLocalStorage<boolean>(LIGHT_LAYOUT_STORAGE_KEY, false);
-  const [storedZoom, setStoredZoom] = useLocalStorage<number | null>(
-    "combatZoom",
-    null,
-  );
 
   // References which shouldn't update
   const isPageActive = usePageActive();
@@ -409,8 +405,7 @@ const Combat: React.FC<CombatProps> = (props) => {
         signal,
         onError,
         lightLayout,
-        initialZoom: storedZoom,
-        onZoom: setStoredZoom,
+        initialZoom: null,
         anchors: fieldAnchors,
         getSnapshot: () => {
           const snapshot = sceneSnapshot.current;

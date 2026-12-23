@@ -16,12 +16,18 @@ import {
   applyTerrainField,
   createTerrainField,
 } from "@/libs/rendering/terrainElevation";
+import published from "@/libs/rendering/world3d/scenery.json";
+import {
+  isWorldTree,
+  worldSceneryLayout,
+} from "@/libs/rendering/world3d/sceneryLayout";
 import {
   buildWorldTerrain,
   WORLD_HEX_RADIUS,
   WORLD_WATER_DROP,
   worldGroundCorners,
   worldGroundHeight,
+  worldGroundPoint,
 } from "@/libs/rendering/world3d/terrain";
 import { createWorldTerrainMesh } from "@/libs/rendering/world3d/terrainMesh";
 
@@ -59,6 +65,72 @@ export const prepareWorldCombatTerrain = (
     terrain: buildWorldTerrain(field.grid),
     scenery: field.scenery,
   };
+};
+
+/** Resolve scenery before the first pose so late model loads never move a fighter.
+ * Keep the logical tile, range checks and target overlays at their original coordinates. */
+export const prepareCombatScenery = (
+  data: Pick<ReturnType<typeof prepareWorldCombatTerrain>, "grid" | "scenery">,
+  eye: { x: number; z: number },
+) => {
+  const layout = worldSceneryLayout(data.scenery, data.grid, published);
+  const obstacles = [];
+  const length = Math.hypot(eye.x, eye.z);
+  const forwardX = eye.x / length,
+    forwardZ = eye.z / length;
+  const maxOffset = WORLD_HEX_RADIUS * 0.55;
+  for (const [id, { definition, matrices }] of layout.groups) {
+    const tree = isWorldTree(id);
+    if (!tree && !id.startsWith("rock.") && !id.startsWith("cactus.")) continue;
+    for (const { elements: m } of matrices) {
+      const height = definition.displayHeight * Math.hypot(m[0], m[2]);
+      // Leave space for a wide fighting stance and the root flare or stone cluster.
+      const radius = tree ? 0.95 + height * 0.12 : 0.8 + Math.min(1, height * 0.6);
+      obstacles.push({ x: m[12], z: m[14], radius, tree });
+    }
+  }
+  const positions = new Map<TerrainHex, { x: number; z: number }>();
+  if (obstacles.length)
+    for (const tile of data.grid) {
+      const centre = worldGroundPoint(tile, tile.width);
+      const nearby = obstacles.filter(
+        (o) => Math.hypot(o.x - centre.x, o.z - centre.z) < o.radius + maxOffset,
+      );
+      if (!nearby.length) continue;
+      const clearance = (x: number, z: number) => {
+        let gap = Infinity;
+        for (const o of nearby) {
+          const dx = o.x - x,
+            dz = o.z - z;
+          // A foreground tree can cover the head even when the feet clear its
+          // roots. Measure to the sight line for trees and to the base for rocks.
+          const along = o.tree ? Math.max(0, dx * forwardX + dz * forwardZ) : 0;
+          gap = Math.min(
+            gap,
+            Math.hypot(dx - along * forwardX, dz - along * forwardZ) - o.radius,
+          );
+        }
+        return gap;
+      };
+      let best = clearance(centre.x, centre.z);
+      if (best >= 0) continue;
+      // Search from the centre out. Even in a dense grove the feet and selection
+      // ring stay inside the hex, with the largest clearance available.
+      for (const radius of [maxOffset / 2, maxOffset]) {
+        for (let i = 0; i < 12; i++) {
+          const angle = (i * Math.PI) / 6;
+          const x = centre.x + Math.sin(angle) * radius,
+            z = centre.z + Math.cos(angle) * radius;
+          const gap = clearance(x, z);
+          if (gap > best) {
+            best = gap;
+            positions.set(tile, { x, z });
+          }
+        }
+        if (best >= 0) break;
+      }
+    }
+  return { layout, positions };
 };
 
 /** Own terrain picking and bounded highlight passes without copying or recolouring the terrain buffers. */

@@ -43,8 +43,16 @@ export const prepareCombatField = (
       !lightLayout &&
       description &&
       (!isCombatTile(tile, battle) || description.small)
-    )
+    ) {
+      // Anchor upright props on the far side of their hex, leaving the foreground
+      // for fighters. The sprite baseline depends on image height, not root position.
+      if (!description.small)
+        description.groundPoint = {
+          x: tile.x + (description.x - tile.x) * 0.7,
+          y: tile.y + tile.height * 0.28,
+        };
       scenery.push(description);
+    }
   }
   return { grid, scenery: scenery.sort((a, b) => b.groundY - a.groundY) };
 };

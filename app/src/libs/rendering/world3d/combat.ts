@@ -3,6 +3,7 @@ import { Box3, Color, FogExp2, Mesh, MOUSE, TOUCH, Vector3 } from "three";
 import { ID_SFX_MOVE } from "@/drizzle/constants";
 import { actionPointsAfterAction, calcActiveUser } from "@/libs/combat/actions";
 import { COMBAT_SECONDS } from "@/libs/combat/constants";
+import { stillInBattle } from "@/libs/combat/inBattle";
 import { combatHits, type HitSeverity } from "@/libs/combat/playback";
 import { getTurnControl } from "@/libs/combat/turn";
 import { getWorldCycleBrightness } from "@/libs/dayNight";
@@ -36,6 +37,7 @@ import { createWorldCombatFeedback } from "@/libs/rendering/world3d/combatFeedba
 import { createWorldCombatPresentation } from "@/libs/rendering/world3d/combatPresentation";
 import {
   createWorldCombatTerrain,
+  prepareCombatScenery,
   prepareWorldCombatTerrain,
 } from "@/libs/rendering/world3d/combatTerrain";
 import { createWorldCombatTransformation } from "@/libs/rendering/world3d/combatTransformation";
@@ -44,8 +46,12 @@ import {
   outdoorSunlight,
 } from "@/libs/rendering/world3d/outdoorLight";
 import { createWorldScene } from "@/libs/rendering/world3d/scene";
-import { createWorldScenery, sceneryRange } from "@/libs/rendering/world3d/scenery";
-import { worldGroundHeight, worldGroundPoint } from "@/libs/rendering/world3d/terrain";
+import { instanceWorldScenery, sceneryRange } from "@/libs/rendering/world3d/scenery";
+import {
+  WORLD_HEX_RADIUS,
+  worldGroundHeight,
+  worldGroundPoint,
+} from "@/libs/rendering/world3d/terrain";
 import { createWorldWeather3d } from "@/libs/rendering/world3d/weather";
 import { getWorldWeather } from "@/libs/rendering/worldWeatherState";
 
@@ -126,7 +132,11 @@ export const createWorldCombatScene = async (options: CombatSceneOptions) => {
       if (snapshot.active && snapshot.sound && sound?.url)
         options.play(sound.url, snapshot.volume * gain);
     };
+    const live = options.initialZoom === null;
+    const opening = live ? formationAngle(initial, data.grid) : new Vector3(0, 40, 35);
+    const { layout, positions } = prepareCombatScenery(data, opening);
     const actors = createWorldCombatActors({
+      positions,
       camera: game.camera,
       modelCeiling: () => game.detail.models,
       modelPixelRatio: () => game.modelPixelRatio,
@@ -163,12 +173,10 @@ export const createWorldCombatScene = async (options: CombatSceneOptions) => {
       feedback.container,
     );
     const bounds = new Box3().setFromObject(terrain.container);
-    game.fit(bounds, new Vector3(0, 40, 35));
-    let autoFrame = options.initialZoom === null;
-    game.camera.zoom = Math.max(
-      MIN_COMBAT_ZOOM,
-      Math.min(3, options.initialZoom ?? 1.5),
-    );
+    game.fit(bounds, opening);
+    let autoFrame = live,
+      framed = false;
+    game.camera.zoom = Math.max(MIN_COMBAT_ZOOM, Math.min(3, options.initialZoom ?? 1));
     game.camera.updateProjectionMatrix();
     const fieldCentre = game.controls.target.clone();
     const background = getBackgroundColor(initial.battle.background).color;
@@ -211,7 +219,7 @@ export const createWorldCombatScene = async (options: CombatSceneOptions) => {
     game.controls.touches.TWO = TOUCH.DOLLY_PAN;
     game.controls.screenSpacePanning = false;
     game.controls.minZoom = Math.min(1, game.camera.zoom);
-    game.controls.maxZoom = 3;
+    game.controls.maxZoom = live ? 5 : 3;
     game.canvas.setAttribute(
       "aria-label",
       initial.recordedVersion !== undefined
@@ -244,7 +252,7 @@ export const createWorldCombatScene = async (options: CombatSceneOptions) => {
       options.mount.style.position = priorPosition;
     };
     const labels = new Map<TerrainHex, HTMLSpanElement>();
-    let scenery: Awaited<ReturnType<typeof createWorldScenery>> | undefined;
+    let scenery: Awaited<ReturnType<typeof instanceWorldScenery>> | undefined;
     let sceneryReady: Promise<void> = Promise.resolve();
     game.setBeforeRender((camera, shadow) => {
       scenery?.updateCulling(
@@ -262,8 +270,7 @@ export const createWorldCombatScene = async (options: CombatSceneOptions) => {
     let hoverKey = "",
       highlightInputs: unknown[] = [],
       desiredCursor: "pointer" | "default" = "default";
-    let publishedZoom = game.camera.zoom,
-      zoomTimer: ReturnType<typeof setTimeout> | undefined;
+    let publishedZoom = game.camera.zoom;
     let followed = "";
     const announcementOccupants: { top: number; bottom: number }[] = [];
     const shake = new Vector3(),
@@ -282,7 +289,11 @@ export const createWorldCombatScene = async (options: CombatSceneOptions) => {
       };
     };
     // Use the standing positions so lunges, recoil and camera shake never steer the view.
-    const frameFormation = (destination: Vector3, snapshot: CombatSceneSnapshot) => {
+    const frameFormation = (
+      destination: Vector3,
+      snapshot: CombatSceneSnapshot,
+      blend: number,
+    ) => {
       const { camera } = game;
       if (!viewport.height || !viewport.width) return;
       right.setFromMatrixColumn(camera.matrixWorld, 0);
@@ -297,16 +308,27 @@ export const createWorldCombatScene = async (options: CombatSceneOptions) => {
         const foot = actor.root.position,
           x = foot.dot(right),
           y = foot.dot(up);
-        const crown =
-          actor.head.dot(up) -
-          actor.art.position.x * up.x -
-          actor.art.position.z * up.z;
+        const crown = actor.head.dot(up) - actor.art.position.dot(up);
         minX = Math.min(minX, x - radius);
         maxX = Math.max(maxX, x + radius);
         minY = Math.min(minY, y - radius);
         maxY = Math.max(maxY, crown, y + radius);
       }
       if (!Number.isFinite(minX)) return;
+      // A lesson may mark an empty retreat hex outside the current formation.
+      if (options.anchors)
+        for (const { anchor } of options.anchors.wanted().values()) {
+          if (anchor.kind !== "tile") continue;
+          const tile = data.grid.getHex({ col: anchor.x, row: anchor.y });
+          if (!tile) continue;
+          const centre = point(tile);
+          const x = centre.dot(right),
+            y = centre.dot(up);
+          minX = Math.min(minX, x - WORLD_HEX_RADIUS);
+          maxX = Math.max(maxX, x + WORLD_HEX_RADIUS);
+          minY = Math.min(minY, y - WORLD_HEX_RADIUS);
+          maxY = Math.max(maxY, y + WORLD_HEX_RADIUS);
+        }
       // Reserve the action controls and a stack of meters, including on narrow screens.
       const upper = Math.min(
         0.33,
@@ -318,33 +340,29 @@ export const createWorldCombatScene = async (options: CombatSceneOptions) => {
       );
       const width = camera.right - camera.left,
         height = camera.top - camera.bottom;
-      // Only widen the view. A knockout or a step back toward the centre must not zoom it in.
-      const zoom = Math.max(
-        MIN_COMBAT_ZOOM,
-        Math.min(
-          camera.zoom,
-          width / (maxX - minX),
-          (height * (1 - upper - lower)) / (maxY - minY),
-        ),
+      // Fit in camera axes, leaving room to select a neighbouring hex. Zoom out
+      // immediately for arrivals and ease in as the formation closes.
+      const fit = Math.min(
+        game.controls.maxZoom,
+        (width * 0.94) / (maxX - minX + 1.6),
+        (height * (1 - upper - lower)) / (maxY - minY + 1.2),
       );
-      if (zoom < camera.zoom) {
+      const zoom =
+        fit > camera.zoom + 0.002 ? camera.zoom + (fit - camera.zoom) * blend : fit;
+      if (Math.abs(zoom - camera.zoom) > 0.00001) {
         game.controls.minZoom = Math.min(game.controls.minZoom, zoom);
         camera.zoom = publishedZoom = zoom;
         camera.updateProjectionMatrix();
         publishCamera();
       }
-      // Move only as far as necessary, keeping the board centre when everybody fits.
-      const dx = fitAxis(
-        destination.dot(right),
-        maxX - width / (2 * zoom),
-        minX + width / (2 * zoom),
-      );
-      const dy = fitAxis(
-        destination.dot(up),
-        maxY - ((0.5 - upper) * height) / zoom,
-        minY + ((0.5 - lower) * height) / zoom,
-      );
+      const dx = (minX + maxX) / 2 - destination.dot(right);
+      const dy =
+        (minY + maxY) / 2 +
+        ((upper - lower) * height) / (2 * zoom) -
+        destination.dot(up);
       destination.addScaledVector(right, dx).addScaledVector(up, dy);
+      framed = true;
+      return fit - zoom > 0.002;
     };
     let occupied = 0;
     const reserve = (top: number, bottom: number) => {
@@ -738,9 +756,15 @@ export const createWorldCombatScene = async (options: CombatSceneOptions) => {
           manualCamera = false;
       }
       let following = false;
-      if (!manualCamera && !options.focus) {
+      if (
+        !manualCamera &&
+        !options.focus &&
+        (!live || (autoFrame && !snapshot.settled))
+      ) {
         const target =
-          game.camera.zoom > 1.5 && subject ? actors.position(subjectId) : undefined;
+          !autoFrame && game.camera.zoom > 1.5 && subject
+            ? actors.position(subjectId)
+            : undefined;
         const destination = (target ?? fieldCentre).clone();
         // Replay targets use the log's logical grid. Project the same hex on the rendered terrain.
         const aim = target && snapshot.replayActorId && snapshot.targetTiles?.[0];
@@ -754,12 +778,15 @@ export const createWorldCombatScene = async (options: CombatSceneOptions) => {
         }
         destination.x = Math.max(bounds.min.x, Math.min(bounds.max.x, destination.x));
         destination.z = Math.max(bounds.min.z, Math.min(bounds.max.z, destination.z));
-        if (autoFrame) frameFormation(destination, snapshot);
+        // The first presented frame, paused recordings and seeks have no lead-in.
+        const blend =
+          !reduced && !seek && snapshot.active && (!autoFrame || framed)
+            ? -Math.expm1(-8 * delta)
+            : 1;
+        if (autoFrame) following = !!frameFormation(destination, snapshot, blend);
         const shift = destination.sub(game.controls.target);
-        following = shift.lengthSq() > 0.000001;
-        // A paused recording draws just once for a zoom change.
-        if (!reduced && !seek && snapshot.active)
-          shift.multiplyScalar(-Math.expm1(-8 * delta));
+        following ||= shift.lengthSq() > 0.000001;
+        shift.multiplyScalar(blend);
         game.controls.target.add(shift);
         game.camera.position.add(shift);
       }
@@ -902,8 +929,6 @@ export const createWorldCombatScene = async (options: CombatSceneOptions) => {
       if (publishedZoom !== game.camera.zoom) {
         autoFrame = false;
         publishedZoom = game.camera.zoom;
-        if (zoomTimer) clearTimeout(zoomTimer);
-        zoomTimer = setTimeout(() => options.onZoom(publishedZoom), 300);
         publishCamera();
       }
       wake();
@@ -926,12 +951,13 @@ export const createWorldCombatScene = async (options: CombatSceneOptions) => {
     const resetCamera = () => {
       if (disposed) return;
       shake.set(0, 0, 0);
-      game.fit(bounds, new Vector3(0, 40, 35));
+      game.fit(bounds, opening);
       game.camera.zoom = game.controls.minZoom;
       game.camera.updateProjectionMatrix();
       manualCamera = false;
       changed();
-      autoFrame = options.initialZoom === null;
+      autoFrame = live;
+      framed = false;
     };
     const pointerDown = (event: PointerEvent) => {
       if (event.pointerType !== "touch" && event.button !== 0) return;
@@ -1066,7 +1092,6 @@ export const createWorldCombatScene = async (options: CombatSceneOptions) => {
       unsubscribeFrame?.();
       unsubscribeAnchors?.();
       clearInterval(timer);
-      if (zoomTimer) clearTimeout(zoomTimer);
       owner.abort();
       game.dispose();
       terrain.dispose();
@@ -1104,12 +1129,7 @@ export const createWorldCombatScene = async (options: CombatSceneOptions) => {
       sceneryReady = first
         .then(async () => {
           owner.signal.throwIfAborted();
-          scenery = await createWorldScenery(
-            data.scenery,
-            data.grid,
-            owner.signal,
-            Infinity,
-          );
+          scenery = await instanceWorldScenery(layout, data.grid, owner.signal);
           if (owner.signal.aborted) {
             scenery.dispose();
             return;
@@ -1191,9 +1211,37 @@ export const createWorldCombatScene = async (options: CombatSceneOptions) => {
 
 const SEVERITY: Record<HitSeverity, number> = { light: 0, heavy: 1, crushing: 2 };
 
+/** Look across the formation instead of lining up the fighters behind one another.
+ * Choose the diagonal once so moving or summoning a fighter never spins the board. */
+const formationAngle = (
+  snapshot: CombatSceneSnapshot,
+  grid: ReturnType<typeof prepareWorldCombatTerrain>["grid"],
+) => {
+  const centre = new Vector3();
+  const feet = [];
+  for (const user of snapshot.battle.usersState) {
+    if (user.hidden || user.leftBattle || !stillInBattle(user)) continue;
+    const tile = grid.getHex({ col: user.longitude, row: user.latitude });
+    if (!tile) continue;
+    const foot = worldGroundPoint(tile, tile.width);
+    feet.push(foot);
+    centre.x += foot.x;
+    centre.z += foot.z;
+  }
+  centre.divideScalar(feet.length || 1);
+  // The axis with greater spread gets more screen width. The sign of
+  // the covariance tells which diagonal puts the fighters side by side.
+  let covariance = 0,
+    spread = 0;
+  for (const foot of feet) {
+    const dx = foot.x - centre.x,
+      dz = foot.z - centre.z;
+    covariance += dx * dz;
+    spread += dx * dx - dz * dz;
+  }
+  const sign = covariance < 0 ? 1 : -1;
+  return spread < 0 ? new Vector3(sign * 39, 38, 23) : new Vector3(sign * 23, 38, 39);
+};
+
 // A compact board can have controls covering a third of its height.
 const MIN_COMBAT_ZOOM = 0.75;
-
-// If the entire span cannot fit, share the overflow between both ends.
-const fitAxis = (centre: number, min: number, max: number) =>
-  (min > max ? (min + max) / 2 : Math.max(min, Math.min(max, centre))) - centre;
