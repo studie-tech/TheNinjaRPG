@@ -3,13 +3,11 @@ import {
   Box3,
   BoxGeometry,
   Group,
-  type Material,
   Matrix4,
   Mesh,
   MeshStandardMaterial,
   PerspectiveCamera,
   Raycaster,
-  ShaderLib,
   Vector3,
 } from "three";
 import { createFoundationShade } from "@/libs/rendering/world3d/foundationShade";
@@ -19,6 +17,7 @@ import {
   readStoneStairs,
 } from "@/libs/rendering/world3d/streetFittings";
 import structures from "@/libs/rendering/world3d/structures.json";
+import { compile } from "../../setup/standardShader";
 
 const panes = (front = false) =>
   [-1.3, 1.3].map((z) => ({
@@ -63,15 +62,7 @@ it("batches street fittings at their rotated host walls and follows each cutaway
   const mesh = group.children[0];
   if (!(mesh instanceof Mesh)) throw new Error("Missing fittings");
   expect(mesh.castShadow).toBe(false);
-  const shader = {
-    vertexShader: ShaderLib.standard.vertexShader,
-    fragmentShader: ShaderLib.standard.fragmentShader,
-    uniforms: {} as Record<string, { value: unknown }>,
-  };
-  mesh.material.onBeforeCompile(
-    shader as Parameters<Material["onBeforeCompile"]>[0],
-    {} as never,
-  );
+  const shader = compile(mesh.material);
   expect(shader.uniforms.streetLight).toBe(light);
   expect(shader.fragmentShader).toContain("worldCloudLight()");
   const geometry = mesh.geometry,
@@ -229,12 +220,7 @@ it("lights a shore lantern and its snowy footprint from the same street batch", 
   let panes = 0;
   for (let i = 0; i < uv.count; i++) if (uv.getY(i) > 0.5) panes++;
   expect(panes).toBe(16);
-  const shader = {
-    vertexShader: ShaderLib.standard.vertexShader,
-    fragmentShader: ShaderLib.standard.fragmentShader,
-    uniforms: {} as Record<string, unknown>,
-  };
-  mesh.material.onBeforeCompile(shader, {});
+  const shader = compile(mesh.material);
   expect(shader.uniforms.streetLight).toBe(shade.light);
   const { width, height, data } = shade.texture.image;
   if (!data) throw new Error("Missing winter ground light");

@@ -1,13 +1,5 @@
 import { afterEach, expect, it, vi } from "bun:test";
-import {
-  BoxGeometry,
-  Group,
-  Mesh,
-  MeshStandardMaterial,
-  Scene,
-  ShaderLib,
-  Texture,
-} from "three";
+import { BoxGeometry, Group, Mesh, MeshStandardMaterial, Scene, Texture } from "three";
 import {
   configureWorldCloudMaterials,
   createWorldCloudShadows3d,
@@ -15,6 +7,7 @@ import {
 import * as textures from "@/libs/rendering/world3d/modelTextures";
 import { worldSunlight } from "@/libs/rendering/worldSunlight";
 import { deferred } from "../../setup/deferred";
+import { compile } from "../../setup/standardShader";
 
 const cleanups: (() => void)[] = [];
 afterEach(() => {
@@ -70,15 +63,7 @@ const receiver = () => {
     source.dispose();
     geometry.dispose();
   });
-  const shader = {
-    vertexShader: ShaderLib.standard.vertexShader,
-    fragmentShader: ShaderLib.standard.fragmentShader,
-    uniforms: {} as Record<string, { value: any }>,
-  };
-  mesh.material.onBeforeCompile(
-    shader as Parameters<typeof mesh.material.onBeforeCompile>[0],
-    {} as never,
-  );
+  const shader = compile(mesh.material);
   const render = (scene: Scene) =>
     mesh.material.onBeforeRender({} as never, scene, {} as never, geometry, mesh, root);
   return { source, mesh, shader, render };

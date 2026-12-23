@@ -10,7 +10,6 @@ import {
   MeshStandardMaterial,
   OrthographicCamera,
   PerspectiveCamera,
-  ShaderLib,
 } from "three";
 import {
   instanceWorldModel,
@@ -18,6 +17,7 @@ import {
   WORLD_MODEL_SHADOW_LAYER,
 } from "@/libs/rendering/world3d/modelInstances";
 import { createWallDetail } from "@/libs/rendering/world3d/wallDetail";
+import { compile } from "../../setup/standardShader";
 
 it.each(["panel", "pier"] as const)(
   "keeps %s connectors, picking bounds and shadows while reducing distant detail",
@@ -78,15 +78,7 @@ it.each(["panel", "pier"] as const)(
         throw new Error("Missing wall finish");
       const finish = colour.material;
       expect(finish).not.toBe(material);
-      const shader = {
-        vertexShader: ShaderLib.standard.vertexShader,
-        fragmentShader: ShaderLib.standard.fragmentShader,
-        uniforms: {} as Record<string, { value: unknown }>,
-      };
-      finish.onBeforeCompile(
-        shader as Parameters<MeshStandardMaterial["onBeforeCompile"]>[0],
-        {} as never,
-      );
+      const shader = compile(finish);
       expect(shader.uniforms.wallPier?.value).toBe(kind === "pier");
       expect(shader.uniforms.wallWinter?.value).toBe(winter);
       expect(shader.uniforms.worldTerrainSurface?.value).toBeNull();
