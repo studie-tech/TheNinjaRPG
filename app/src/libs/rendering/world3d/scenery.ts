@@ -44,7 +44,6 @@ export const createWorldScenery = async (
   signal: AbortSignal,
   /** Compact battlefields can share one batch; travel retains cells for independent distance culling. */
   cellSize = 16,
-  compact = false,
   dressing?: SectorDressing,
   sectorPosition?: Vector3,
 ) => {
@@ -73,9 +72,7 @@ export const createWorldScenery = async (
     const winter = climate === "winter";
     const layout = worldSceneryLayout(descriptions, grid, published, dressing);
     const shelter =
-      compact && dressing && !winter
-        ? createVergeShelter(grid, layout.groups)
-        : undefined;
+      dressing && !winter ? createVergeShelter(grid, layout.groups) : undefined;
     if (layout.cargo.length)
       cargo = createStreetCargo(container, layout.cargo, dressing?.shade);
     const missing = await Promise.all(
@@ -96,11 +93,11 @@ export const createWorldScenery = async (
             matrices,
             cellSize,
             definition.wind,
-            compact,
+            true,
             cover && prominent ? "prominent" : cover,
-            compact && definition.wind ? plant?.distant?.() : undefined,
-            compact && !locationId ? scenerySilhouette(id, source.scene) : undefined,
-            compact && !locationId && plant && dressing && !winter
+            definition.wind ? plant?.distant?.() : undefined,
+            !locationId ? scenerySilhouette(id, source.scene) : undefined,
+            !locationId && plant && dressing && !winter
               ? createUndergrowth(id, grid, dressing, sceneryRange("dense"), shelter)
               : undefined,
           );

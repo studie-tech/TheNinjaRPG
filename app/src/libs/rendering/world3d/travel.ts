@@ -823,24 +823,20 @@ export const createWorldTravelScene = async (options: TravelSceneOptions) => {
         const locations = snapshot.locations.filter(
           (location) => location.sector === entry.sector,
         );
+        const sourceKey = travelSectorKey(
+          entry,
+          snapshot.libraryVersion,
+          options.lightLayout,
+          locations,
+          wallPlans.get(entry.sector)?.foundationKeys,
+        );
         return {
           dx: entry.dx,
           dy: entry.dy,
-          sourceKey: travelSectorKey(
-            entry,
-            snapshot.libraryVersion,
-            options.lightLayout,
-            locations,
-            wallPlans.get(entry.sector)?.foundationKeys,
-          ),
-          source: { ...entry, locations },
+          source: { ...entry, locations, sourceKey },
         };
       });
-      const key = JSON.stringify(
-        sources.map((e) => [e.source.sector, e.dx, e.dy, e.sourceKey]),
-      );
       const windowTiles = await generator.window({
-        key,
         logicalWidth: 1024,
         lightLayout: options.lightLayout,
         library: {
@@ -880,7 +876,7 @@ export const createWorldTravelScene = async (options: TravelSceneOptions) => {
           tiles = windowTiles.get(data.sector);
         if (tiles === undefined)
           throw new Error(`Sector ${data.sector} is not part of the requested window`);
-        const revision = `${source.sourceKey}:${tiles}`;
+        const revision = `${data.sourceKey}:${tiles}`;
         const position = new Vector3(
           anchor.x + source.dx * center.map.width * WORLD_HEX_RADIUS * 1.5,
           0,
@@ -896,7 +892,6 @@ export const createWorldTravelScene = async (options: TravelSceneOptions) => {
         pending.add(controller);
         const model = await createWorldSector({
           signal: controller.signal,
-          compactScenery: true,
           lightLayout: options.lightLayout,
           tiles,
           globalTileType: data.globalTileType,

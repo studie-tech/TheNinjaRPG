@@ -116,20 +116,20 @@ export const createSectorWorkerTransport = (
     isAvailable: () => !isBroken,
     window: async (request: WindowRequest) => {
       const sendLibrary = sentLibrary !== request.library.version;
-      const entries = request.entries.map(({ source, ...entry }) => ({
-        ...entry,
-        sector: source.sector,
-        source: sentSources.get(source.sector) === entry.sourceKey ? undefined : source,
-      }));
+      const sources = new Map<number, string>();
+      const entries = request.entries.map(({ source, dx, dy }) => {
+        const { sector, sourceKey } = source;
+        sources.set(sector, sourceKey);
+        return sentSources.get(sector) === sourceKey
+          ? { sector, dx, dy }
+          : { sector, dx, dy, source };
+      });
       sentLibrary = request.library.version;
-      sentSources = new Map(
-        request.entries.map((entry) => [entry.source.sector, entry.sourceKey]),
-      );
+      sentSources = sources;
       try {
         return await post<Map<number, string>>({
           type: "window",
           request: {
-            key: request.key,
             logicalWidth: request.logicalWidth,
             lightLayout: request.lightLayout,
             library: sendLibrary ? request.library : undefined,

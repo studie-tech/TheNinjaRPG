@@ -24,7 +24,7 @@ export const createWorldSectorPreview = async (options: {
   };
   options.signal.addEventListener("abort", dispose, { once: true });
   try {
-    sector = await createWorldSector({ ...options, compactScenery: true });
+    sector = await createWorldSector(options);
     options.signal.throwIfAborted();
     game.scene.add(sector.container);
     game.setBeforeRender((camera, shadow) => {

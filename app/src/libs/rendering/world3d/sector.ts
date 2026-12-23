@@ -31,8 +31,6 @@ export const createWorldSector = async (options: {
   tiles?: string;
   wallPlan?: VillageWallPlan | null;
   lightLayout?: boolean;
-  /** Compact the same visible scenery cells into one native instance draw per source part. */
-  compactScenery?: boolean;
 }) => {
   options.signal.throwIfAborted();
   const container = new Group();
@@ -105,8 +103,7 @@ export const createWorldSector = async (options: {
         descriptions,
         grid,
         options.signal,
-        options.compactScenery ? 8 : 16,
-        options.compactScenery,
+        8,
         options.lightLayout
           ? undefined
           : {

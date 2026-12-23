@@ -33,12 +33,20 @@ export const createSectorGeneration = () => {
   return {
     /** Each sector's encoded tile values double as its terrain revision. */
     window: (request: WindowRequest) => {
-      let results = windows.get(request.key);
+      const key = JSON.stringify(
+        request.entries.map(({ source, dx, dy }) => [
+          source.sector,
+          dx,
+          dy,
+          source.sourceKey,
+        ]),
+      );
+      let results = windows.get(key);
       if (!results) {
         const generated = createGenerationWindow(request, fieldGrids);
         fieldGrids = generated.fieldGrids;
         results = generated.results;
-        windows.set(request.key, results);
+        windows.set(key, results);
         while (windows.size > RETAINED_WINDOWS) {
           const oldest = windows.keys().next().value;
           if (oldest === undefined) break;
@@ -135,7 +143,7 @@ const createGenerationWindow = (request: WindowRequest, previous: FieldGrids) =>
     const relief = sectorRelief(source.sector, source.map.width, source.map.height);
     const retained = previous.get(source.sector);
     const grid =
-      retained?.sourceKey === entry.sourceKey
+      retained?.sourceKey === source.sourceKey
         ? retained.grid
         : prepareSectorGrid(
             request.logicalWidth,
@@ -147,7 +155,7 @@ const createGenerationWindow = (request: WindowRequest, previous: FieldGrids) =>
             source.villageType,
             wallPlans.get(source.sector) ?? null,
           ).grid;
-    fieldGrids.set(source.sector, { sourceKey: entry.sourceKey, grid });
+    fieldGrids.set(source.sector, { sourceKey: source.sourceKey, grid });
     const footprints = objectFootprints(grid, source.map.objects);
     for (const tile of grid) {
       const unified = nav.toUnified(entry.dx, entry.dy, tile.col, tile.row);
@@ -210,6 +218,7 @@ const RETAINED_WINDOWS = 2;
 /** Everything a sector's generated content depends on besides its window neighbours. */
 export type SectorSource = {
   sector: number;
+  sourceKey: string;
   map: NormalizedSectorMap;
   structures: VillageStructure[];
   villageType: string | null;
@@ -223,17 +232,14 @@ export type SectorLibrary = {
   terrains: Map<string, TerrainSpec>;
 };
 
-/** A sector's place in the window; `sourceKey` changes whenever its source does. */
+/** A sector's offset can change while the worker retains its source. */
 export type WindowSourceEntry = {
   dx: number;
   dy: number;
-  sourceKey: string;
   source: SectorSource;
 };
 
 export type WindowRequest = {
-  /** Identity of the window's sectors, offsets and sources; equal keys share one field. */
-  key: string;
   logicalWidth: number;
   lightLayout: boolean;
   library: SectorLibrary;
