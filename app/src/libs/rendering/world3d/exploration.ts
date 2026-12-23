@@ -13,6 +13,7 @@ import {
   Vector3,
 } from "three";
 import { OrbitControls } from "three/addons/controls/OrbitControls.js";
+import { SECTOR_WALK_STEP_MS } from "@/drizzle/constants";
 import type {
   TravelSceneOptions,
   TravelSnapshot,
@@ -26,9 +27,12 @@ import {
   type SectorFooting,
   sameTravelCell,
   type TravelCell,
+  WORLD_HEX_RADIUS,
 } from "@/libs/sector-map/footing";
 
-const speed = 3.6;
+const walkSpeed = 3.6;
+// Match the centre-to-centre distance covered by a single routed hex step.
+const sprintSpeed = (Math.sqrt(3) * WORLD_HEX_RADIUS * 1000) / SECTOR_WALK_STEP_MS;
 
 /** Keep input, tile handoff and precise stopping points independent of camera projection. */
 export const createSectorWalker = (
@@ -46,6 +50,7 @@ export const createSectorWalker = (
     | {
         from: SectorFooting;
         landing: SectorFooting;
+        steps: number;
         requestedAt?: number;
       }
     | undefined;
@@ -181,11 +186,9 @@ export const createSectorWalker = (
       const length = Math.hypot(dx, dz);
       // The first frame after idle establishes the clock. Keep the input for a timed stride.
       if (delta === 0 && length > 0) return true;
-      const pace = keys.has("shift") && !goal ? 5.15 : speed;
+      const pace = goal || keys.has("shift") ? sprintSpeed : walkSpeed;
       const stride = pace * delta;
-      const scale = length
-        ? Math.min(1, stride / (goal ? length : Math.max(1, length)))
-        : 0;
+      const scale = length ? stride / Math.max(goal ? stride : 1, length) : 0;
       // Lose momentum before pushing off in the opposite direction. A tap still
       // lands exactly on its destination, including after a long frame.
       const reversing = velocity.x * dx + velocity.z * dz < 0;
@@ -199,7 +202,7 @@ export const createSectorWalker = (
           const magnitude = Math.max(0.03, Math.hypot(velocity.x, velocity.z));
           ease = Math.min(
             1,
-            Math.max(-Math.expm1(-21 * delta), (14 * delta) / magnitude),
+            Math.max(-Math.expm1(-32 * delta), (14 * delta) / magnitude),
           );
         }
       }
@@ -209,10 +212,10 @@ export const createSectorWalker = (
       if (Math.hypot(velocity.x, velocity.z) < 0.03) velocity.x = velocity.z = 0;
       let moving = !!(velocity.x || velocity.z);
       if (moving && delta > 0) {
-        let point = {
-          x: current.x + velocity.x * delta,
-          z: current.z + velocity.z * delta,
-        };
+        let point =
+          goal && length <= stride
+            ? { x: goal.x, z: goal.z }
+            : { x: current.x + velocity.x * delta, z: current.z + velocity.z * delta };
         if (blocked?.(current, point)) {
           // Slide along a facade while keeping the player outside it.
           const alongX = { x: point.x, z: current.z };
@@ -223,11 +226,11 @@ export const createSectorWalker = (
           else point = current;
         }
         const outside = !insideTravelCell(point);
-        // A short diagonal can reach the next edge before the previous mutation
-        // settles. Predict at most one adjacent cell and serialize its request.
+        // A sprint can cover several cells during a single round trip. Coalesce
+        // only unsent steps, keeping a bounded prediction and one request in flight.
         const landing =
           outside &&
-          !crossing &&
+          (!crossing || (crossing.requestedAt === undefined && crossing.steps < 3)) &&
           nav &&
           options.onStep &&
           (!travelling || (enteredOnFoot && followingMarker))
@@ -235,7 +238,8 @@ export const createSectorWalker = (
             : undefined;
         if (landing && (!travelling || landing.sector === sector)) {
           crossing = {
-            from: current,
+            from: crossing?.from ?? current,
+            steps: (crossing?.steps ?? 0) + 1,
             landing,
             requestedAt: travelling ? undefined : now,
           };
@@ -328,6 +332,7 @@ export const createChaseCamera = (
   let clearance = Infinity,
     lift = 0,
     desiredLift = 0,
+    rush = 0,
     reach = orbit.getDistance(),
     distance = Infinity,
     previous = 0,
@@ -336,6 +341,7 @@ export const createChaseCamera = (
     camera,
     target: orbit.target,
     yaw: () => orbit.getAzimuthalAngle(),
+    sprintIntensity: () => rush,
     // A substantial change in radius can carry the camera through a whole detail tier.
     zoomingOut: () => orbit.getDistance() > reach * 1.25,
     // Bound the final distance by going via the orbit target. Only actors close
@@ -366,13 +372,16 @@ export const createChaseCamera = (
       now: number,
       obstacles: () => Object3D[],
       reducedMotion = false,
+      speed = 0,
     ) => {
       const aspect = canvas.clientWidth / Math.max(1, canvas.clientHeight) || 1;
       direction.subVectors(boom.position, orbit.target);
       const dt = Math.min(0.1, Math.max(0, now - previous) / 1000);
       const snap =
         reducedMotion || !previous || orbit.target.distanceToSquared(foot) > 20;
-      const blend = snap ? 1 : -Math.expm1(-23 * dt);
+      // At full pace the walking follow delay can put a sideways sprint off screen.
+      const sprint = MathUtils.smoothstep(speed, walkSpeed * 1.5, sprintSpeed * 0.8);
+      const blend = snap ? 1 : -Math.expm1(-(23 + 40 * sprint) * dt);
       orbit.target.x += (foot.x - orbit.target.x) * blend;
       orbit.target.z += (foot.z - orbit.target.z) * blend;
       orbit.target.y +=
@@ -392,10 +401,18 @@ export const createChaseCamera = (
       // The same orbit opens into a high, flatter view. Keep the player at the
       // centre and use the same heading for picking and walking at every scale.
       const overhead = MathUtils.smoothstep(reach, streetRadius, 32);
-      const fov = streetFov - 17 * overhead;
+      // Use requested zoom, so a wall pushing the camera in cannot trigger a burst.
+      const close = 1 - MathUtils.smoothstep(reach, streetRadius, 12);
+      const target = sprint * close;
+      rush =
+        reducedMotion || !close
+          ? 0
+          : MathUtils.damp(rush, target, target > rush ? 14 : 9, dt);
+      if (rush < 0.001) rush = 0;
+      const fov = streetFov - 17 * overhead + 6 * rush;
       const length = reach * (1 + 0.35 * overhead);
       const near = 0.06 + overhead;
-      if (camera.aspect !== aspect || camera.fov !== fov) {
+      if (camera.aspect !== aspect || camera.fov !== fov || camera.near !== near) {
         camera.aspect = aspect;
         camera.fov = fov;
         camera.near = near;
@@ -496,7 +513,11 @@ export const createChaseCamera = (
       camera.lookAt(orbit.target);
       camera.updateMatrixWorld(true);
       return (
-        lift !== desiredLift || following || distance < available || reach !== requested
+        lift !== desiredLift ||
+        following ||
+        distance < available ||
+        reach !== requested ||
+        rush > 0
       );
     },
     dispose: () => {

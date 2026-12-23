@@ -1137,9 +1137,8 @@ const SectorScene = (props: SectorProps & { centerEntry: SectorWindowEntry }) =>
   ) => {
     const last = path.at(-1);
     if (!userData || !last) return;
-    // The local walker already covered the distance to the edge. Hand off
-    // the tile immediately and let steering consume the remaining stride.
-    if (enteredOnFoot && path.length === 2) {
+    // Local steering already walked every edge of a predicted arrival.
+    if (enteredOnFoot) {
       if (mountedRef.current && canAttemptAwakeAction(userRef.current))
         placeOwnMarker(last, sectorRef.current, location);
       return;
@@ -1679,7 +1678,9 @@ const SectorScene = (props: SectorProps & { centerEntry: SectorWindowEntry }) =>
       });
       const path =
         input.sector === sectorRef.current && originRef.current && targetHex
-          ? pathFinderRef.current?.getShortestPath(originRef.current, targetHex)
+          ? input.arrival
+            ? [targetHex]
+            : pathFinderRef.current?.getShortestPath(originRef.current, targetHex)
           : undefined;
       // Returning the promise inside the context lets the request start now.
       // Awaiting it here would put the animation in front of the network call.

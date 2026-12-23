@@ -412,6 +412,8 @@ export const createWorldTravelActors = (options: {
         const user = placement.user;
         const step = user && motionSteps?.get(user.userId);
         const own = !!user && user.userId === snapshot.viewer?.userId;
+        // The controlled avatar needs a stride even when decorative motion is paused.
+        const animateTravel = !reducedMotion || (own && !!snapshot.thirdPerson);
         // A tile change and a presence refresh can land on adjacent frames.
         // Read both the centre and the offset from the same local sample.
         const local = own && !step ? viewer : undefined;
@@ -459,12 +461,13 @@ export const createWorldTravelActors = (options: {
         let x = base.x + offset.x,
           y = base.y,
           z = base.z + offset.z;
+        const localStride = own && !!precise && !!record.placed && animateTravel;
         let walking = false;
         if (step) {
           const from = options.point(step.from.sector, step.from.x, step.from.y);
           const to = options.point(step.to.sector, step.to.x, step.to.y);
           if (from && to) {
-            const progress = reducedMotion
+            const progress = !animateTravel
               ? 1
               : Math.max(0, Math.min(1, (now - step.startedAt) / SECTOR_WALK_STEP_MS));
             if (record.edge?.startedAt !== step.startedAt) {
@@ -480,7 +483,13 @@ export const createWorldTravelActors = (options: {
             x = record.edge.x + dx * progress;
             y = from.y + (to.y - from.y) * progress;
             z = record.edge.z + dz * progress;
-            walking = progress < 1;
+            // The final sample can land before the route publishes its next edge.
+            // Keep the stride through that frame if the viewer still travelled.
+            walking =
+              progress < 1 ||
+              (localStride &&
+                Math.hypot(x - record.root.position.x, z - record.root.position.z) >
+                  0.0001);
             if (walking && Math.hypot(dx, dz) > 0.001) record.yaw = Math.atan2(dx, dz);
           }
         }
@@ -498,7 +507,7 @@ export const createWorldTravelActors = (options: {
             if (share === 1) record.steppingAside = false;
             x = previous.x + dx * share;
             z = previous.z + dz * share;
-            walking = !reducedMotion;
+            walking = animateTravel;
             const pivot = local ? options.turnTarget?.() : undefined;
             record.yaw = pivot ?? Math.atan2(dx, dz);
           }
@@ -649,11 +658,11 @@ export const createWorldTravelActors = (options: {
           record.stride = travelStride(0);
           record.speed = 0;
         }
-        if (walking && (record.moving || controlled)) {
+        if (walking && (record.moving || localStride)) {
           const previous = record.root.position;
           const distance = Math.hypot(x - previous.x, z - previous.z);
           // Limit cadence on fast pursuits and clock corrections without delaying arrival.
-          if (body && delta > 0) {
+          if ((body || own) && delta > 0) {
             // Filter gait changes while keeping foot plants tied to distance.
             const speed = distance / (record.root.scale.y * delta);
             // Carry the run through the low-speed instant of a pivot.
@@ -667,7 +676,7 @@ export const createWorldTravelActors = (options: {
               pivot && speed < record.speed ? 6 : 24,
               delta,
             );
-            record.stride = travelStride(record.speed);
+            if (body) record.stride = travelStride(record.speed);
           }
           record.gait += characterWalkCycles(
             distance,
@@ -779,7 +788,7 @@ export const createWorldTravelActors = (options: {
                 walking
                   ? model.render(
                       "walk",
-                      reducedMotion ? 0 : record.gait * model.duration("walk"),
+                      record.gait * model.duration("walk"),
                       true,
                       record.stride,
                     )

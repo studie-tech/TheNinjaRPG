@@ -50,6 +50,7 @@ import {
   placeTravelSector,
 } from "@/libs/rendering/world3d/sectorVisibility";
 import { createSectorSky } from "@/libs/rendering/world3d/sky";
+import { createSprintLines } from "@/libs/rendering/world3d/sprintLines";
 import { structureProjectionHeight } from "@/libs/rendering/world3d/structures";
 import {
   WORLD_HEX_RADIUS,
@@ -129,7 +130,8 @@ export const createWorldTravelScene = async (options: TravelSceneOptions) => {
   });
   const route = new Line(new BufferGeometry(), lineMaterial);
   const compass = createTravelCompass();
-  game.scene.add(route, compass.group);
+  const lines = createSprintLines();
+  game.scene.add(route, compass.group, lines.mesh);
   let disposed = false,
     paused = false,
     generation = 0,
@@ -586,7 +588,13 @@ export const createWorldTravelScene = async (options: TravelSceneOptions) => {
       if (own && chase) {
         if (!initialBase)
           cameraMoving =
-            chase.follow(own, now, cameraObstacles, reduced) || switchedView;
+            chase.follow(
+              own,
+              now,
+              cameraObstacles,
+              reduced,
+              snapshot.enabled ? viewer?.speed : 0,
+            ) || switchedView;
         if (switchedView && viewer) viewer.yaw = chase.yaw() + Math.PI;
       } else if (own && !manualCamera) {
         const target = focus
@@ -604,6 +612,7 @@ export const createWorldTravelScene = async (options: TravelSceneOptions) => {
         game.controls.target.add(shift);
         game.controls.update();
       }
+      lines.update(now, chase?.sprintIntensity() ?? 0);
       if (viewer && chase)
         compass.update(
           viewer.root.position,
@@ -1164,6 +1173,7 @@ export const createWorldTravelScene = async (options: TravelSceneOptions) => {
     document.removeEventListener("focusin", walker.stop);
     chase?.dispose();
     compass.dispose();
+    lines.dispose();
     actors.dispose();
     weather.dispose();
     markerGeometry.dispose();

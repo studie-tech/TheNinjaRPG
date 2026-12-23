@@ -657,7 +657,7 @@ it("hands local steering across the boundary immediately and animates only real 
   ) as Handler;
   const from = { col: 2, row: 3 },
     to = { col: 2, row: 4 };
-  await walk([from, to], "street", true);
+  await walk([to], "street", true);
   expect(placeOwnMarker).toHaveBeenCalledTimes(1);
   expect(placeOwnMarker).toHaveBeenCalledWith(to, 1, "street");
   expect(publishMotionStep).not.toHaveBeenCalled();
