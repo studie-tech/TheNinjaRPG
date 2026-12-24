@@ -27,6 +27,7 @@ import {
 import { createCharacterModelMotion } from "@/libs/rendering/world3d/characterMotion";
 import { createCharacterOcclusion } from "@/libs/rendering/world3d/characterOcclusion";
 import {
+  bindIdlePivot,
   characterWalkCycles,
   createTravelPose,
   createTravelTurn,
@@ -342,6 +343,8 @@ export const createSilentBladeScene = async (options: {
             guard.kind === "captain" ? 1.2 : 1,
             "combat",
           );
+        a.turn = createTravelTurn();
+        if (a.motion.finishPoseBlend) a.pivot = bindIdlePivot(a.motion.root);
         actors.set(index + 1, a);
       }),
     ];
@@ -639,12 +642,29 @@ export const createSilentBladeScene = async (options: {
             travelPixelsPerMetre(camera, modelHeight, a.root.position, true),
           );
           if (guard.state !== "down") shadow(a);
-          if (guard.state !== "down")
-            a.root.rotation.y =
-              Math.atan2(guard.fx, -guard.fy) +
-              (guard.id === state.hero.takedown?.id ? guardTurn : 0);
+          a.pivot?.restore();
+          const before = a.root.rotation.y;
+          // Ease patrol ticks within one sight sample. A takedown owns both
+          // actors' exact headings from contact until the defender falls.
           const down = guard.state === "down",
             stunned = state.tick < guard.stunUntil;
+          const scanning =
+            live &&
+            !reduced &&
+            !moving &&
+            !stunned &&
+            (guard.state === "calm" || guard.state === "search");
+          if (!down)
+            a.turn?.(
+              a.root,
+              Math.atan2(guard.fx, -guard.fy) +
+                (guard.id === state.hero.takedown?.id ? guardTurn : 0),
+              now,
+              !scanning,
+              SB_TICK_SECONDS * 1000,
+              0,
+            );
+          if (!scanning) a.sweep = undefined;
           const biteLength = SB_BITE.everySeconds * 0.8,
             biting =
               guard.kind === "hound" && !stunned && now - a.biteAt < biteLength * 1000;
@@ -702,6 +722,26 @@ export const createSilentBladeScene = async (options: {
               reduced ? 0 : now / 1000,
               true,
             );
+            if (scanning && a.pivot) {
+              // Sentries receive only the current heading. Estimate the next
+              // foot plant from the arc already swept during this pair of steps.
+              const yaw = a.root.rotation.y;
+              if (!a.sweep && Math.abs(yaw - before) > 0.001)
+                a.sweep = { start: now, from: before };
+              if (a.sweep) {
+                const phase = (now - a.sweep.start) / 560;
+                const change = yaw - a.sweep.from;
+                const arc = Math.atan2(Math.sin(change), Math.cos(change));
+                if (phase >= 1) a.sweep = undefined;
+                else if (Math.abs(arc) > 0.02) {
+                  const stride =
+                    Math.sign(arc) *
+                    Math.min(1.15, Math.abs(arc) / Math.max(phase, 0.3));
+                  a.pivot.apply(stride, phase, arc);
+                  guardModel.finishPoseBlend?.();
+                }
+              }
+            }
           }
         }
         blade.update(state.kunai, ahead, now, reduced, world.point);
@@ -1104,7 +1144,10 @@ type Actor = {
   motion: Pick<
     Awaited<ReturnType<typeof createCharacterModelMotion>>,
     "root" | "duration" | "dispose" | "humanBody" | "strideLengths"
-  > & { render: CombatRender };
+  > & { render: CombatRender; finishPoseBlend?: () => void };
+  turn?: ReturnType<typeof createTravelTurn>;
+  pivot?: ReturnType<typeof bindIdlePivot>;
+  sweep?: { start: number; from: number };
   x: number;
   y: number;
   cloak?: boolean;

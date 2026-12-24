@@ -134,6 +134,27 @@ describe("Silent Blade engine", () => {
     expect(applySbAction(state, ["move", 2])).toBe(false);
   });
 
+  it("sweeps through a reverse glance in small steps without leaving the patrol stop", () => {
+    const state = createSbRun({
+      level: { kind: "contract", region: "horizon", index: 0 },
+      training: sbNoTraining(),
+    });
+    const guard = state.guards.find((g) => g.kind === "watchman")!;
+    const { x, y } = guard;
+    guard.fx = -1;
+    guard.fy = 0;
+    guard.scan = 0;
+    guard.waitUntil = guard.scanUntil = 100;
+    for (let i = 0; i < 80; i++) {
+      const { fx, fy } = guard;
+      stepSb(state);
+      expect(guard.fx * fx + guard.fy * fy).toBeGreaterThan(0.995);
+      expect(Math.hypot(guard.fx, guard.fy)).toBeCloseTo(1);
+    }
+    expect(guard.fx).toBeGreaterThan(0.99);
+    expect(guard).toMatchObject({ x, y });
+  });
+
   it("identifies the biting hound so another nearby animal does not play its attack", () => {
     const state = createSbRun({
       level: { kind: "contract", region: "mei", index: SB_CONTRACTS - 1 },

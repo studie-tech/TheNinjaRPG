@@ -51,7 +51,7 @@ import {
 import type { SbRunResult } from "@/libs/silentBlade/progress";
 
 /** Bumped whenever a change would replay an existing log differently. */
-export const SB_SIM_VERSION = 2;
+export const SB_SIM_VERSION = 3;
 /** A run that has not ended by now ends as a failure, so no log runs forever. */
 export const SB_MAX_SECONDS = 600;
 
@@ -752,13 +752,12 @@ const turnToward = (guard: SbGuard, x: number, y: number, share: number) => {
   if (length < 1e-6) return true;
   const tx = x / length,
     ty = y / length;
-  let fx = guard.fx,
-    fy = guard.fy;
-  // Facing straight away, it first turns a quarter so the blend never passes through zero.
+  const { fx, fy } = guard;
+  // Near opposite headings a linear blend stalls. Step along the shorter arc,
+  // breaking an exact tie counterclockwise so every replay takes the same side.
   if (fx * tx + fy * ty < -0.9) {
-    const turned = fx;
-    fx = -fy;
-    fy = turned;
+    turnBy(guard, fx * ty - fy * tx < 0 ? -share : share);
+    return false;
   }
   const bx = fx + (tx - fx) * share,
     by = fy + (ty - fy) * share;
@@ -768,7 +767,7 @@ const turnToward = (guard: SbGuard, x: number, y: number, share: number) => {
   return guard.fx * tx + guard.fy * ty > 0.995;
 };
 
-/** Turn the outlaw counterclockwise by `share` of a quarter turn. */
+/** Advance along the tangent, then normalise to keep the sight direction unit length. */
 const turnBy = (guard: SbGuard, share: number) => {
   const bx = guard.fx - guard.fy * share,
     by = guard.fy + guard.fx * share;
