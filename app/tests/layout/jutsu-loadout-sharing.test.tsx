@@ -493,7 +493,7 @@ describe("copying another loadout", () => {
     await choose();
     await waitFor(() =>
       expect(view.getByRole("alert").textContent).toContain(
-        "changed on another device",
+        "active loadout has changed",
       ),
     );
     expect(view.queryByRole("region", { name: "After" })).toBeNull();
