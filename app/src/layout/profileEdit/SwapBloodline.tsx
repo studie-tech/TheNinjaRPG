@@ -1,6 +1,6 @@
 "use client";
 
-import { Gem, History } from "lucide-react";
+import { Clock, Coins, Gem, History } from "lucide-react";
 import type React from "react";
 import { useState } from "react";
 import { api } from "@/app/_trpc/client";
@@ -22,6 +22,7 @@ import Loader from "@/layout/Loader";
 import { RepPurchaseConfirmModal } from "@/layout/RepPurchaseConfirmModal";
 import {
   type DiamondSwapExclusion,
+  describeBloodlineSwapCost,
   getDiamondRestoreBloodlineId,
   getDiamondSwapExclusion,
   getFreeBloodlineSwaps,
@@ -68,6 +69,7 @@ export const SwapBloodline: React.FC = () => {
   // State
   const {
     data: userData,
+    timeDiff,
     prepareUserUpdate,
     updateUser,
   } = useRequiredUserDataSelector((u) => ({
@@ -201,6 +203,11 @@ export const SwapBloodline: React.FC = () => {
     ? swappableHistory.filter((line) => getDiamondSwapExclusion(line, userData))
     : swappableHistory;
   const historyInDiamond = swappableHistory.length - historyLines.length;
+  // When the next history swap opens; the server re-checks it on every swap.
+  const availableAt =
+    swapInfo?.availableAt && new Date(swapInfo.availableAt) > new Date()
+      ? new Date(swapInfo.availableAt)
+      : null;
   const historyCost = isStaffMember(userData)
     ? "free for staff"
     : isFreeSwap
@@ -296,6 +303,52 @@ export const SwapBloodline: React.FC = () => {
             ? `Diamond swaps only reach released ${DIAMOND_RANK_RANGE} rank bloodlines open to your village, so H and S rank bloodlines are never in the list above. You can still swap back to any bloodline you have owned: it ${historyCost} and waits ${BLOODLINE_SWAP_COOLDOWN_HOURS} hours after any bloodline change.`
             : `Swap back to any bloodline you have owned: it ${historyCost} and waits ${BLOODLINE_SWAP_COOLDOWN_HOURS} hours after any bloodline change.`}
         </p>
+        {swapInfo && (
+          <dl
+            aria-label="Your next history swap"
+            className="grid grid-cols-[repeat(auto-fit,minmax(14rem,1fr))] gap-2 text-sm"
+          >
+            <div
+              className={cn(
+                "flex items-center gap-2 rounded-md border px-3 py-2",
+                availableAt
+                  ? "border-amber-500/60 bg-amber-50 dark:bg-amber-950/30"
+                  : "border-emerald-500/60 bg-emerald-50 dark:bg-emerald-950/30",
+              )}
+            >
+              <Clock className="h-4 w-4 shrink-0" aria-hidden />
+              <dt className="text-muted-foreground">Next swap</dt>
+              <dd
+                className={cn(
+                  "ml-auto text-right font-semibold",
+                  availableAt
+                    ? "text-amber-800 dark:text-amber-300"
+                    : "text-emerald-700 dark:text-emerald-300",
+                )}
+              >
+                {availableAt ? (
+                  <>
+                    in{" "}
+                    <Countdown
+                      targetDate={availableAt}
+                      timeDiff={timeDiff}
+                      onFinish={() => void utils.bloodline.getSwapInfo.invalidate()}
+                    />
+                  </>
+                ) : (
+                  "Available now"
+                )}
+              </dd>
+            </div>
+            <div className="flex items-center gap-2 rounded-md border px-3 py-2">
+              <Coins className="h-4 w-4 shrink-0" aria-hidden />
+              <dt className="text-muted-foreground">Cost</dt>
+              <dd className="ml-auto text-right font-semibold first-letter:uppercase">
+                {describeBloodlineSwapCost(swapInfo)}
+              </dd>
+            </div>
+          </dl>
+        )}
         {/* Free Swap Timer */}
         {hasFreeSwapEligibility &&
           swapInfo &&

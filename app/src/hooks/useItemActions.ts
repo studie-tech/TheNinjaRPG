@@ -329,16 +329,39 @@ export const useConsumeItem = ({
       if (packReveal && onPackReveal) {
         onPackReveal(packReveal);
       } else if (data.success && "rewards" in data && data.rewards) {
-        showRewardToast(
-          data.notifications ?? [],
-          data.rewards,
-          data.message,
-          false,
-          undefined,
-          undefined,
-          data.cacheRewards,
-          data.petRewards,
-        );
+        // A bloodline reward only joins the history: refresh the swap list and tell the
+        // player when and at what cost they can swap to it, without holding up the profile.
+        const { rewards } = data;
+        if (rewards.reward_bloodlines.length > 0) {
+          void utils.bloodline.getUserHistoricBloodlines.invalidate();
+          void utils.bloodline.getSwapInfo
+            .fetch(undefined, { staleTime: 0 })
+            .catch(() => undefined)
+            .then((bloodlineSwap) =>
+              showRewardToast(
+                data.notifications ?? [],
+                rewards,
+                data.message,
+                false,
+                undefined,
+                undefined,
+                data.cacheRewards,
+                data.petRewards,
+                bloodlineSwap,
+              ),
+            );
+        } else {
+          showRewardToast(
+            data.notifications ?? [],
+            rewards,
+            data.message,
+            false,
+            undefined,
+            undefined,
+            data.cacheRewards,
+            data.petRewards,
+          );
+        }
       } else {
         let message = data.message || "Consume failed";
         if ("notifications" in data && data.notifications) {

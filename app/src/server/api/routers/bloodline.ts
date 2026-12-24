@@ -27,6 +27,7 @@ import {
 import {
   filterRollableBloodlines,
   getBloodlineSwapAllowance,
+  getBloodlineSwapAvailableAt,
   getPityRolls,
   hasDiamondBloodlineSwaps,
   isDiamondSwapBloodline,
@@ -325,28 +326,40 @@ export const bloodlineRouter = createTRPCRouter({
     })
     .query(async ({ ctx }) => {
       // Query
-      const [{ user }, recentSwaps] = await Promise.all([
+      const [{ user }, recentSwaps, lastChange] = await Promise.all([
         fetchUpdatedUser({
           client: ctx.drizzle,
           userId: ctx.userId,
         }),
         fetchMonthlyBloodlineSwaps(ctx.drizzle, ctx.userId),
+        findActionLogForSwapBloodline(ctx.drizzle, ctx),
       ]);
       // Guard
       if (!user)
         return {
           isFree: false,
+          isStaffFree: false,
+          federalStatus: "NONE" as const,
           freeSwapsUsed: 0,
           freeSwapsRemaining: 0,
           recentSwaps: [],
+          availableAt: null,
         };
       // Derived
-      const { isFree, freeSwapsUsed, freeSwapsRemaining } = getBloodlineSwapAllowance(
-        user,
-        recentSwaps.length,
-      );
+      const { isFree, isStaffFree, federalStatus, freeSwapsUsed, freeSwapsRemaining } =
+        getBloodlineSwapAllowance(user, recentSwaps.length);
+      // History swaps wait BLOODLINE_SWAP_COOLDOWN_HOURS after any bloodline change
+      const availableAt = getBloodlineSwapAvailableAt(lastChange?.createdAt);
       // Return
-      return { isFree, freeSwapsUsed, freeSwapsRemaining, recentSwaps };
+      return {
+        isFree,
+        isStaffFree,
+        federalStatus,
+        freeSwapsUsed,
+        freeSwapsRemaining,
+        recentSwaps,
+        availableAt,
+      };
     }),
   // Bloodlines a Diamond supporter may switch to without owning them
   getDiamondSwapBloodlines: protectedProcedure
