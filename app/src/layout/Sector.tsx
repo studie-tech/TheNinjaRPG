@@ -52,7 +52,10 @@ import Image from "@/layout/Image";
 import Link from "@/layout/Link";
 import Loader from "@/layout/Loader";
 import { QuestUpdateModal } from "@/layout/Logbook";
-import { MapLocationActions } from "@/layout/MapLocationActions";
+import {
+  MapLocationActions,
+  useMapLocationSelection,
+} from "@/layout/MapLocationActions";
 import Modal from "@/layout/Modal";
 import { MapAnchored } from "@/layout/map/MapAnchored";
 import { MapSpeech, type SpeechAvoid } from "@/layout/map/MapSpeech";
@@ -743,18 +746,18 @@ const SectorScene = (props: SectorProps & { centerEntry: SectorWindowEntry }) =>
       ]),
     [questLocations, lessonDialogIds],
   );
-  const [hoveredLocationId, setHoveredLocationId] = useState<string | null>(null);
-  const hoveredLocationIdRef = useRef<string | null>(null);
   const [inspectLocationId, setInspectLocationId] = useState<string | null>(null);
   const inspectTriggerRef = useRef<HTMLButtonElement>(null);
   const locationGroups = useMemo(
     () => groupMapLocations(questLocations.filter((l) => l.sector === sector)),
     [questLocations, sector],
   );
-  const hoveredLocation = questLocations.find(
-    (l) => l.id === hoveredLocationId && l.sector === sector,
-  );
   const [arrivedLocations, setArrivedLocations] = useState<MapLocation[]>([]);
+  const locationSelection = useMapLocationSelection(
+    sector,
+    questLocations,
+    arrivedLocations,
+  );
   const arrivedLocationsRef = useRef(arrivedLocations);
 
   useEffect(() => {
@@ -2538,6 +2541,7 @@ const SectorScene = (props: SectorProps & { centerEntry: SectorWindowEntry }) =>
   });
   const onTravelTap = (hit: TravelPick) => {
     if (isMapClickSuppressed()) return;
+    locationSelection.select(null);
     const { actor, tile, locationId, structureId } = hit;
     if (actor?.type === "avatar" && !actor.npcPlacementId) {
       const target = usersRef.current.find(
@@ -2620,10 +2624,7 @@ const SectorScene = (props: SectorProps & { centerEntry: SectorWindowEntry }) =>
         return;
       }
     }
-    if (typeof locationId === "string") {
-      hoveredLocationIdRef.current = locationId;
-      setHoveredLocationId(locationId);
-    }
+    if (locationId) locationSelection.select(locationId);
   };
   const takeStep = (next: SectorFooting) =>
     selectTravelTile(next.sector, next.col, next.row);
@@ -2782,10 +2783,7 @@ const SectorScene = (props: SectorProps & { centerEntry: SectorWindowEntry }) =>
             (structureId || pointerType !== null)
           )
             buildingSelection.pointAt(structureId);
-          if (locationId !== hoveredLocationIdRef.current) {
-            hoveredLocationIdRef.current = locationId;
-            setHoveredLocationId(locationId);
-          }
+          locationSelection.onHover(locationId, pointerType);
         },
       });
     },
@@ -3135,7 +3133,7 @@ const SectorScene = (props: SectorProps & { centerEntry: SectorWindowEntry }) =>
       >
         <MapLocationActions
           arrived={arrivedLocations}
-          hovered={hoveredLocation}
+          hovered={locationSelection.location}
           onInspect={(location, trigger) => {
             inspectTriggerRef.current = trigger;
             setInspectLocationId(location.id);
