@@ -90,6 +90,37 @@ export const characterPartSkin = (geometry: BufferGeometry) => {
     : ([primary] as const);
 };
 
+/** All weighted joints must decode the same source space. Only the renderer has the actor's rest pose. */
+export const characterPartBindTransform = (
+  source: Skeleton,
+  inverse: Matrix4,
+  weighted: ReadonlySet<number> | ReadonlyMap<number, number>,
+  target?: Skeleton,
+) => {
+  const identity = new Matrix4();
+  let decode: Matrix4 | undefined;
+  for (const [joint, targetIndex] of weighted.entries()) {
+    const bone = source.bones[joint],
+      sourceBind = source.boneInverses[joint];
+    if (!bone || !sourceBind) throw new Error("Character part bind data is missing");
+    const rest = new Matrix4().multiplyMatrices(inverse, bone.matrixWorld);
+    if (target) {
+      const bind = target.boneInverses[targetIndex];
+      if (!bind) throw new Error("Character part bind data is missing");
+      if (!nearMatrix(rest.clone().multiply(bind), identity))
+        throw new Error("Character part does not match the canonical rest pose");
+    }
+    const matrix = rest.multiply(sourceBind);
+    if (decode && !nearMatrix(decode, matrix))
+      throw new Error("Character part bind transforms are inconsistent");
+    decode = matrix;
+  }
+  const determinant = decode?.determinant() ?? 0;
+  if (!decode || !Number.isFinite(determinant) || determinant <= 0)
+    throw new Error("Character part needs a valid oriented bind transform");
+  return decode;
+};
+
 /**
  * Decode a rest-posed part into actor-local bind space and remap its joint indices.
  * A shared canonical rig can then animate separately downloaded outfit pieces.
@@ -130,24 +161,7 @@ export const characterPartGeometry = (
   };
   const indices = remap(primary);
   const extraIndices = additional && remap(additional);
-  const identity = new Matrix4();
-  let decode: Matrix4 | undefined;
-  for (const [joint, target] of used) {
-    const bone = source.skeleton.bones[joint],
-      sourceBind = source.skeleton.boneInverses[joint],
-      targetBind = skeleton.boneInverses[target];
-    if (!bone || !sourceBind || !targetBind)
-      throw new Error("Character part bind data is missing");
-    const rest = new Matrix4().multiplyMatrices(inverse, bone.matrixWorld);
-    if (!nearMatrix(rest.clone().multiply(targetBind), identity))
-      throw new Error("Character part does not match the canonical rest pose");
-    const matrix = rest.multiply(sourceBind);
-    if (decode && !nearMatrix(decode, matrix))
-      throw new Error("Character part bind transforms are inconsistent");
-    decode = matrix;
-  }
-  if (!decode || !Number.isFinite(decode.determinant()) || decode.determinant() <= 0)
-    throw new Error("Character part needs a valid oriented bind transform");
+  const decode = characterPartBindTransform(source.skeleton, inverse, used, skeleton);
   const geometry = source.geometry.clone();
   try {
     packCharacterPartLabels(geometry);

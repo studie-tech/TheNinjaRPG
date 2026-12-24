@@ -469,6 +469,32 @@ it("rejects template joints outside the scene cloned for the character", async (
   );
 });
 
+it("requires a common bind transform across weighted joints of a selected skin", async () => {
+  const f = customBodyResources(),
+    piece = f.model.variants.male.main[0]!,
+    { data, binary } = zonedModelParts([0, 0, 0], "root", 0, undefined, {
+      hands: true,
+      primaryJoints: new Uint16Array([0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0]),
+    });
+  data.nodes[1]!.scale = [2, 2, 2];
+  data.nodes[3]!.translation = [1, 0, 0];
+  piece.media = f.resource("consistent-bind", glb(data, binary));
+  await expect(validateCharacterModelResources(f.model, null)).resolves.toBeDefined();
+  data.nodes[2]!.translation = [1, 0, 0];
+  piece.media = f.resource("inconsistent-bind", glb(data, binary));
+  await expect(validateCharacterModelResources(f.model, null)).rejects.toThrow(
+    "bind transforms are inconsistent",
+  );
+});
+
+it("rejects a reflected bind transform even on a single weighted joint", async () => {
+  const { data, binary } = zonedModelParts([0, 0, 0]);
+  data.nodes[1]!.scale = [-1, 1, 1];
+  await expect(validateGeometry("reflected-bind", glb(data, binary))).rejects.toThrow(
+    "oriented bind transform",
+  );
+});
+
 it("checks selected skin influences against the body template", async () => {
   const f = customBodyResources(),
     piece = f.model.variants.male.main[0]!;
@@ -687,6 +713,36 @@ it("rejects equipment motion channels outside their declared body rig", async ()
   const f = equipmentResources({ target: "unbound" });
   await expect(validateCharacterModelResources(f.equipment, null)).rejects.toThrow(
     "unique body joints",
+  );
+});
+
+it("requires stowed sockets and skin weights to bind to the body even with a motion rig", async () => {
+  const f = equipmentResources(),
+    male = f.equipment.variants.male,
+    { data, binary } = zonedModelParts([0, 0, 0], "root", 0, undefined, {
+      hands: true,
+    });
+  data.nodes.push({ name: "custom_socket" });
+  data.scenes[0]!.nodes.push(4);
+  data.skins[0]!.joints.push(4);
+  male.motionSets!.main.rig.media = f.resource("extra-socket", glb(data, binary));
+  const worn = (bone: string) => ({
+    ...male.main[0]!,
+    attachments: [{ node: "Outfit", bone, dropOnDefeat: false }],
+  });
+  male.stowed = { animations: ["walk"], main: [worn("root")], offhand: [worn("root")] };
+  const saved = await validateCharacterModelResources(f.equipment, null);
+  male.stowed.main = [worn("custom_socket")];
+  await expect(validateCharacterModelResources(f.equipment, saved)).rejects.toThrow(
+    "attachment joints",
+  );
+  delete male.stowed;
+  male.main.push({
+    ...f.model.variants.male.main[0]!,
+    media: f.resource("extra-weight", zonedModel([0, 0, 0], "custom_socket")),
+  });
+  await expect(validateCharacterModelResources(f.equipment, saved)).rejects.toThrow(
+    "unavailable joint",
   );
 });
 
