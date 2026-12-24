@@ -355,6 +355,7 @@ const SectorScene = (props: SectorProps & { centerEntry: SectorWindowEntry }) =>
   const motionStepsRef = useRef(new Map<string, TravelMotionStep>());
   /** Unique walk ownership survives cancellation while an earlier callback is still awaiting sleep. */
   const remoteWalksRef = useRef(new Map<string, symbol>());
+  const [arrivalRevision, setArrivalRevision] = useState(0);
   /** Announced players missing from the snapshot; a burst resolves through one narrow read. */
   const arrivalsRef = useRef({
     wanted: new Map<string, PendingArrival>(),
@@ -1115,19 +1116,25 @@ const SectorScene = (props: SectorProps & { centerEntry: SectorWindowEntry }) =>
         return;
       }
       const liveUsers = new Map(usersRef.current.map((user) => [user.userId, user]));
+      const previous = utils.travel.getSectorData.getData({ sector })?.users;
       const applied = await addArrivals(snapshot, arrived, liveUsers);
       // The cache can settle before React installs the roster. Keep only accepted
       // arrivals pending until that effect can deliver their latest footing.
       const cached = utils.travel.getSectorData.getData({ sector });
+      let reusedRow = false;
       for (const { userId } of arrived) {
         const row = cached?.users.find((user) => user.userId === userId);
         const pending = requested.get(userId);
         if (!row || !pending) continue;
-        if (applied && arrivals.wanted.get(userId) === pending)
+        if (applied && arrivals.wanted.get(userId) === pending) {
           arrivals.staged.set(row, pending);
+          reusedRow ||= previous?.some((user) => user === row) ?? false;
+        }
         requested.delete(userId);
       }
       clearRequested();
+      // A same-tile return can reuse the cached row without notifying the roster or stop effects.
+      if (reusedRow) setArrivalRevision((revision) => revision + 1);
     } catch {
       clearRequested();
       reloadSectorPresence();
@@ -2559,7 +2566,7 @@ const SectorScene = (props: SectorProps & { centerEntry: SectorWindowEntry }) =>
         queued.delete(user.userId);
       }
     }
-  }, [fetchedUsers]);
+  }, [fetchedUsers, arrivalRevision]);
 
   // Update information whenever we fetch new user data
   useEffect(() => {
@@ -2895,7 +2902,7 @@ const SectorScene = (props: SectorProps & { centerEntry: SectorWindowEntry }) =>
       }
       footings.delete(id);
     }
-  }, [fetchedUsers, travel.isReady]);
+  }, [fetchedUsers, arrivalRevision, travel.isReady]);
   // The tutorial's scenes, staged around the player.
   const storyScene = useStoryScene({
     step: props.isActive && profile?.status === "AWAKE" ? currentStep : undefined,
