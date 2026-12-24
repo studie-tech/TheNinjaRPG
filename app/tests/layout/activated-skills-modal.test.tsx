@@ -256,6 +256,21 @@ it("keeps the skills, explains a rejected reset and reads the price again", asyn
   ).toBeTruthy();
 });
 
+it("shows that another session already reset the skills after a refusal", async () => {
+  let isResetElsewhere = false;
+  const view = mount([owned("Vampire", 1, 1, utility)], {
+    resetResult: { success: false, message: "Your free reset has already been used." },
+    isResetElsewhere: () => isResetElsewhere,
+    onReset: () => {
+      isResetElsewhere = true;
+    },
+  });
+  await openOverview(view, 1);
+  await confirmReset(view);
+  expect(await view.findByText(/You have no activated skills/)).toBeTruthy();
+  expect(view.queryByRole("button", { name: /^Reset Skills/ })).toBeNull();
+});
+
 it("shows a completed reset whose response was lost", async () => {
   const view = mount([owned("Vampire", 1, 1, utility)], { isResponseLost: true });
   await openOverview(view, 1);

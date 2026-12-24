@@ -41,6 +41,22 @@ const invoke = async (name: "purchase" | "refund" | "reset", input?: unknown) =>
   return callerForDatabase(bloodrightRouter, userId, db)[name](input as never);
 };
 const read = () => requireUser(userId);
+/** Give the player one activated skill, which a skill reset needs. */
+const learnSkill = async () => {
+  const db = await getTestDatabase();
+  await db.delete(userSkill).where(eq(userSkill.userId, userId));
+  await db
+    .insert(userSkill)
+    .values({ id: "reset-skill", userId, skillId: "root", activated: true });
+};
+/** The profile a skill reset reads, with the player's activated skills. */
+const readWithSkills = async () => ({
+  ...(await read()),
+  userSkills: await (await getTestDatabase()).query.userSkill.findMany({
+    where: eq(userSkill.userId, userId),
+    with: { skill: true },
+  }),
+});
 const tier = (id: string, tier = 1, requiredSkillIds: string[] = []) => ({
   id,
   name: id,
@@ -122,7 +138,7 @@ describeWithDatabase("Bloodright economy on MySQL", () => {
         tier("fifth"),
         tier("sixth"),
       ]);
-    stubProfile("fetchUpdatedUser", async () => ({ user: await read() }));
+    stubProfile("fetchUpdatedUser", async () => ({ user: await readWithSkills() }));
   });
   afterEach(() => {
     resetServerModuleStubs();
@@ -499,6 +515,7 @@ describeWithDatabase("Bloodright economy on MySQL", () => {
     expect((await invoke("reset")).success).toBe(true);
     expect((await read()).reputationPoints).toBe(100);
     const db = await getTestDatabase();
+    await learnSkill();
     expect(
       (await callerForDatabase(skillTreeRouter, userId, db).resetSkillPoints()).success,
     ).toBe(true);
@@ -511,13 +528,11 @@ describeWithDatabase("Bloodright economy on MySQL", () => {
       .update(userData)
       .set({ curEnergy: 999 })
       .where(eq(userData.userId, userId));
-    await db
-      .insert(userSkill)
-      .values({ id: "reset-skill", userId, skillId: "root", activated: true });
+    await learnSkill();
     let reads = 0;
     stubProfile("fetchUpdatedUser", async () => {
       reads++;
-      return { user: await read(), requiresUserRefresh: false };
+      return { user: await readWithSkills(), requiresUserRefresh: false };
     });
     const result = await callerForDatabase(
       skillTreeRouter,
@@ -537,6 +552,7 @@ describeWithDatabase("Bloodright economy on MySQL", () => {
       await db.query.userSkill.findMany({ where: eq(userSkill.userId, userId) }),
     ).toEqual([]);
     expect(reads).toBe(1);
+    await learnSkill();
     const paid = await callerForDatabase(
       skillTreeRouter,
       userId,
@@ -550,8 +566,9 @@ describeWithDatabase("Bloodright economy on MySQL", () => {
   });
   it("keeps the reset refresh when fetching the user settled other progress", async () => {
     const db = await getTestDatabase();
+    await learnSkill();
     stubProfile("fetchUpdatedUser", async () => ({
-      user: await read(),
+      user: await readWithSkills(),
       requiresUserRefresh: true,
     }));
     const result = await callerForDatabase(
@@ -611,11 +628,13 @@ describeWithDatabase("Bloodright economy on MySQL", () => {
       .update(userData)
       .set({ role: "OWNER", staffAccount: true })
       .where(eq(userData.userId, userId));
-    for (let i = 0; i < 2; i++)
+    for (let i = 0; i < 2; i++) {
+      await learnSkill();
       expect(
         (await callerForDatabase(skillTreeRouter, userId, db).resetSkillPoints())
           .success,
       ).toBe(true);
+    }
     expect((await read()).reputationPoints).toBe(100);
     expect((await read()).monthlySkillResets.count).toBe(0);
   });

@@ -559,6 +559,9 @@ export const skillTreeRouter = createTRPCRouter({
       const { user } = updatedUser;
       // Guard
       if (!user) return errorResponse("User not found");
+      // Another session may have reset them already; never spend a reset on nothing
+      if (!user.userSkills?.length)
+        return errorResponse("You have no activated skills to reset");
 
       // Determine if this reset is free: always for staff, otherwise within the monthly
       // SKILL_TREE_RESET_FREE allowance every federal status has
