@@ -18,7 +18,6 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { useCharacterDesigns } from "@/hooks/characterModels";
-import { CharacterAnimationCoverage } from "@/layout/CharacterAnimationCoverage";
 import { CharacterColorSwatches } from "@/layout/CharacterColorSwatches";
 import { CharacterDesignBrowser } from "@/layout/CharacterDesignBrowser";
 import { CharacterPreview, characterAnimationLabels } from "@/layout/CharacterPreview";
@@ -371,12 +370,9 @@ export const CharacterEquipmentFields = <
                   </div>
                 </details>
               )}
-              <CharacterAnimationCoverage
-                config={selectedDesign}
-                body={body}
-                color={visual.color}
-                materialColors={visual.materialColors}
-              />
+              <p className="text-muted-foreground text-xs">
+                Uses the shared character rig. Preview each motion to check the fit.
+              </p>
             </>
           )}
         </div>

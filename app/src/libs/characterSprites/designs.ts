@@ -1,15 +1,9 @@
-import { resolveCharacterVariantSheets } from "@/libs/characterSprites/catalog";
 import { characterDyeMask } from "@/libs/characterSprites/dyeMasks";
 import type { CharacterConfig } from "@/validators/characterAsset";
 import { characterBodyParts } from "@/validators/characterAsset";
 import type { CharacterModelDesign } from "@/validators/characterModel";
-import type {
-  CharacterBody,
-  CharacterMaterial,
-  CharacterMaterialColors,
-} from "@/validators/characterSprites";
+import type { CharacterBody, CharacterMaterial } from "@/validators/characterSprites";
 import {
-  characterAnimationNames,
   characterDyeRegions,
   characterDyeZones,
   characterMaterials,
@@ -104,33 +98,6 @@ export const characterMaterialLabel = (
     channel as "secondary" | "leather" | "gem"
   ] ||
     channel.charAt(0).toUpperCase() + channel.slice(1));
-
-/** Display authored poses separately from the renderer's neutral-pose substitutions. */
-export const characterDesignCoverage = (
-  config: CharacterConfig,
-  body: CharacterBody,
-  color = config.defaultColor,
-  eyes = config.defaultEyes,
-  materialColors?: CharacterMaterialColors,
-) => {
-  const sheets =
-    resolveCharacterVariantSheets(
-      (palette, selectedEyes) => config.variants[`${body}/${palette}/${selectedEyes}`],
-      config,
-      { color, eyes, materialColors },
-    ) ?? [];
-  const components = [...new Set(sheets.map((sheet) => sheet.component))];
-  return characterAnimationNames.map((animation) => ({
-    animation,
-    supplied:
-      components.length > 0 &&
-      components.every((component) =>
-        sheets.some(
-          (sheet) => sheet.component === component && !!sheet.layout.clips[animation],
-        ),
-      ),
-  }));
-};
 
 /** Offer cloth zones only when both builds carry depth masks and the design owns those body sections. */
 export const characterDesignDyeZones = (config: CharacterDesignConfig) =>
