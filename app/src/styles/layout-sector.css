@@ -145,6 +145,14 @@ html[data-game-layout="sector"] {
 .sector-travel [data-sector-corner-actions] {
   bottom: var(--sector-corner-bottom);
 }
+/* On a short landscape screen, put the stack beside Jump and Chat so the
+   minimap stays in the lower corner and its options can open above it. */
+@media (any-pointer: coarse) and (orientation: landscape) and (max-height: 480px) {
+  .sector-travel [data-map-root]:has([data-sector-touch-controls]) [data-sector-corner-actions] {
+    --actions-bottom: 1rem;
+    right: 6rem;
+  }
+}
 .sector-game:has(.sector-chat-launcher.left-4 .sector-tool) [data-sector-touch-controls] {
   bottom: var(--sector-corner-bottom);
   /* The north marker extends half its diameter beyond the stick's rim. */
