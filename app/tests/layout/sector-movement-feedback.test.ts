@@ -610,6 +610,7 @@ it("confirms intermediate tiles without rewinding a newer offset", () => {
   expect(test.remote.get("walker")).toEqual(point);
   test.broadcast({ ...remotePosition(0), sector: 2, movedAt: 275 });
   expect(test.remote.has("walker")).toBe(false);
+  expect(test.scope.arrivalsRef.current.earlyFootings.get("walker")).toEqual(point);
 });
 
 it("keeps a returning player when the outbound departure arrives late", async () => {
