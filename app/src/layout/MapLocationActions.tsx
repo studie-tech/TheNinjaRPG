@@ -97,7 +97,7 @@ export const useMapLocationSelection = (
   }, [selection, location, arrived]);
   return {
     location,
-    select: (id: string | null) => setSelection(id ? { id, pinned: true } : null),
+    pinLocation: (id: string | null) => setSelection(id ? { id, pinned: true } : null),
     onHover: (id: string | null, pointerType: string | null) => {
       if (pointerType === "touch") return;
       setSelection((current) => {

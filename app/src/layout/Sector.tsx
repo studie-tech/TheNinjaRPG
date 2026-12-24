@@ -2571,7 +2571,7 @@ const SectorScene = (props: SectorProps & { centerEntry: SectorWindowEntry }) =>
   });
   const onTravelTap = (hit: TravelPick) => {
     if (isMapClickSuppressed()) return;
-    locationSelection.select(null);
+    locationSelection.pinLocation(null);
     const { actor, tile, locationId, structureId } = hit;
     if (actor?.type === "avatar" && !actor.npcPlacementId) {
       const target = usersRef.current.find(
@@ -2654,7 +2654,7 @@ const SectorScene = (props: SectorProps & { centerEntry: SectorWindowEntry }) =>
         return;
       }
     }
-    if (locationId) locationSelection.select(locationId);
+    if (locationId) locationSelection.pinLocation(locationId);
   };
   const takeStep = (next: SectorFooting) =>
     selectTravelTile(next.sector, next.col, next.row);
