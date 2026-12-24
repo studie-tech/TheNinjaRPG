@@ -5,7 +5,6 @@ import {
   AI_PROFILE_MAX_RULES,
   ItemSlots,
   NPC_AI_PROFILE_MAX_RULES,
-  TRANSFORMATION_ACTION,
 } from "@/drizzle/constants";
 import type { AiTransformation } from "@/drizzle/schema";
 import { resolveItemSprite } from "@/libs/characterSprites/appearance";
@@ -285,15 +284,12 @@ export const aiRouter = createTRPCRouter({
         forms: chain.flatMap(({ aiId, arrival }) => {
           const ai = ais.find((row) => row.userId === aiId);
           if (!ai) return [];
-          const actions = ai.spriteAnimationBindings.map((row) => row.actionKey);
           return [
             {
               userId: ai.userId,
               username: ai.username,
               avatar: ai.avatar,
               announce: arrival?.announce,
-              hasIdle: actions.includes("idle"),
-              hasArrivalClip: actions.includes(TRANSFORMATION_ACTION),
               jutsuCount: ai.jutsus.length,
             },
           ];

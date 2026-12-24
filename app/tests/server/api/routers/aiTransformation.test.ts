@@ -95,7 +95,10 @@ describeWithDatabase("AI boss transformations", () => {
     await save("boss-two", "boss-three");
 
     const caller = await callerFor(aiRouter, EDITOR);
-    const fromMiddle = await caller.getBossFight({ aiId: "boss-two" });
+    const { result: fromMiddle, statements } = await recordQueries(() =>
+      caller.getBossFight({ aiId: "boss-two" }),
+    );
+    expect(statements.join(" ")).not.toContain("AiSpriteAnimation");
     expect(fromMiddle.forms.map((form) => form.userId)).toEqual([
       "boss-one",
       "boss-two",
@@ -104,8 +107,6 @@ describeWithDatabase("AI boss transformations", () => {
     expect(fromMiddle.transformation?.nextAiId).toBe("boss-three");
     expect(fromMiddle.forms[1]).toMatchObject({
       announce: "RISEN",
-      hasArrivalClip: false,
-      hasIdle: false,
       jutsuCount: 0,
     });
     const client = await getTestDatabase();
