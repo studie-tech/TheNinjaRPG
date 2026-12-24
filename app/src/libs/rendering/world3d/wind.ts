@@ -44,6 +44,7 @@ export const createWorldWind3d = (options: {
     isMoving: () => {
       if (disposed || state.motion.y <= 0) return false;
       for (const mesh of state.users) {
+        if (mesh.count === 0) continue;
         let object: Object3D | null = mesh;
         while (object?.visible && object !== options.scene) object = object.parent;
         if (object === options.scene && object.visible) return true;

@@ -12,7 +12,7 @@ import {
 } from "three";
 import type { GLTF } from "three/addons/loaders/GLTFLoader.js";
 import type { HomeFurniture } from "@/libs/home";
-import { getHomeOverviewCamera } from "@/libs/homeProperty";
+import { getHomeOverviewCamera, moveHomeCamera } from "@/libs/homeProperty";
 import { createHomeScene, type NativeHomeState } from "@/libs/rendering/world3d/home";
 import type { NativeHomeFurniture } from "@/libs/rendering/world3d/homeFurniture";
 import {
@@ -273,7 +273,16 @@ it("retains furniture and contact shadows through camera and lighting updates", 
     expect(game.renderNow).toHaveBeenCalledTimes(2);
     expect(onLayout).toHaveBeenCalledTimes(2);
     expect(onLayout.mock.calls.at(-1)?.[0].size).toBe(2);
-    home.update({ ...state });
+    const clamped = moveHomeCamera(
+      state.camera,
+      "NONE",
+      { left: 0, top: 0, width: 640, height: 480 },
+      { x: 100, y: 100 },
+      { x: 120, y: 110 },
+    );
+    home.setCamera(clamped);
+    expect(game.renderNow).toHaveBeenCalledTimes(2);
+    home.update({ ...state, camera: { ...clamped } });
     expect(game.renderNow).toHaveBeenCalledTimes(2);
     const map = () =>
       (garden.mock.results.at(-1)!.value as ReturnType<typeof gardens.createHomeGarden>)
