@@ -2758,6 +2758,8 @@ const SectorScene = (props: SectorProps & { centerEntry: SectorWindowEntry }) =>
         onStep: (next) => travelCallbacks.current.onStep(next),
         onDoor: (id) => travelCallbacks.current.onDoor(id),
         onFooting: (point) => {
+          const user = userRef.current;
+          if (!user || isUserCurrentlyStealthed(user, timeDiffRef.current)) return;
           // A dropped cosmetic sample is superseded by the next step or presence refresh.
           void shareFooting(point).catch(() => undefined);
         },

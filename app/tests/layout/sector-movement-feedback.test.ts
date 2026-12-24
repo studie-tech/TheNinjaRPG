@@ -2,9 +2,11 @@ import { afterEach, beforeEach, expect, it, vi } from "bun:test";
 import { readFileSync } from "node:fs";
 import * as toastUi from "@/components/ui/use-toast";
 import { getSectorPresenceUpdate } from "@/deltas/travel";
+import { STEALTH_SENSORY_DEFAULT } from "@/drizzle/constants";
 import { showActionReadinessToast } from "@/libs/actionFeedback";
 import { AUTO_WAKE_MESSAGE } from "@/libs/actionReadiness";
 import { type FootingEvent, insideTravelCell } from "@/libs/sector-map/footing";
+import { calcStealthDuration, isUserCurrentlyStealthed } from "@/libs/stealth";
 import * as toast from "@/libs/toast";
 import { actualShowMutationToast } from "../setup/preload";
 
@@ -245,6 +247,30 @@ it.each([true, false])(
     expect(test.scope.refreshMovementPosition).toHaveBeenCalledTimes(hasData ? 0 : 1);
   },
 );
+
+it("skips cosmetic footing until stealth expires on the server clock", () => {
+  const point = { sector: 1, col: 2, row: 2, x: 0, z: 0 };
+  const shareFooting = vi.fn(async () => {});
+  const timeDiffRef = { current: 0 };
+  const user = {
+    stealthActive: true,
+    stealthActivatedAt: new Date(),
+    stealth: STEALTH_SENSORY_DEFAULT,
+  };
+  const userRef = { current: user as typeof user | undefined };
+  const onFooting = evaluate(
+    `return ({${block("        onFooting: (point)", "        onTap: (hit)")}}).onFooting;`,
+    { shareFooting, userRef, timeDiffRef, isUserCurrentlyStealthed },
+  ) as (sample: typeof point) => void;
+  onFooting(point);
+  expect(shareFooting).not.toHaveBeenCalled();
+  timeDiffRef.current = -calcStealthDuration(user.stealth) * 1000;
+  onFooting(point);
+  expect(shareFooting).toHaveBeenCalledWith(point);
+  userRef.current = undefined;
+  onFooting(point);
+  expect(shareFooting).toHaveBeenCalledTimes(1);
+});
 
 /** Remote walks use straight paths and optionally controlled step completion. */
 const walkScope = (
