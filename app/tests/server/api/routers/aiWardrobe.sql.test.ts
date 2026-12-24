@@ -25,10 +25,12 @@ import { aiRouter } from "@/server/api/routers/ai";
 import { itemRouter } from "@/server/api/routers/item";
 import { profileRouter } from "@/server/api/routers/profile";
 import { invalidateOverworldSectorPlacements } from "@/server/utils/caches/overworldSectorPlacements";
-import { insertItems, insertUsers } from "../../../setup/factories";
+import { insertItems, insertUserItems, insertUsers } from "../../../setup/factories";
 import { publishedCharacterSpriteAssets } from "../../../setup/publishedCharacterSprites";
+import { beforeStatements } from "../../../setup/statements";
 import {
   callerFor,
+  callerForDatabase,
   describeWithDatabase,
   getTestDatabase,
   resetTables,
@@ -189,6 +191,44 @@ describeWithDatabase("Staff AI wardrobe", () => {
       role: "TARGET",
     });
   };
+  it("protects a wardrobe-only item even if the AI equips it during deletion", async () => {
+    const db = await getTestDatabase();
+    const editor = await callerFor(aiRouter, "editor");
+    const items = await callerFor(itemRouter, "editor");
+    const request = { id: input.choice.itemId };
+    const raced = callerForDatabase(
+      itemRouter,
+      "editor",
+      beforeStatements(db, item, [() => editor.saveWardrobe(input)], {
+        operations: ["delete"],
+      }),
+    );
+    expect(await raced.delete(request)).toMatchObject({
+      success: false,
+      message: expect.stringContaining("Delete incomplete"),
+    });
+    expect(await items.getDeleteImpact(request)).toMatchObject({
+      inUse: true,
+      ownerCount: 0,
+      quantity: 0,
+      wardrobeAis: [{ id, name: "Shipwright" }],
+    });
+    expect(await items.delete(request)).toMatchObject({
+      success: false,
+      message: expect.stringContaining("Shipwright"),
+    });
+    expect(await db.select().from(userCosmeticSlot)).toEqual([
+      { userId: id, slot: input.slot, ...input.choice },
+    ]);
+  });
+  it("outdates an AI proposal when its drop is deleted without a wardrobe override", async () => {
+    const db = await getTestDatabase();
+    await insertUserItems([{ userId: id, itemId: "wrong", dropChancePerc: 25 }]);
+    await proposeOutfit((await loadActor()).version);
+    const items = await callerFor(itemRouter, "editor");
+    expect((await items.delete({ id: "wrong", force: true })).success).toBe(true);
+    expect((await db.query.contentProposal.findFirst())?.status).toBe("OUTDATED");
+  });
   it.each(["item", "variant"])(
     "outdates an AI proposal immediately when its wardrobe %s is deleted",
     async (target) => {

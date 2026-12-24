@@ -1,5 +1,6 @@
 import { createHash } from "node:crypto";
 import { actionReadinessSqlSet } from "@/queries/actionReadiness";
+import { listAiCosmeticUsers } from "@/queries/cosmetic";
 import { revisionSql } from "@/queries/definitionRevisions";
 import type {
   ActionReadiness,
@@ -691,7 +692,7 @@ export const selectItemForDelete = (
  * rows are removed.
  */
 export const deleteItemForDelete = (
-  client: Pick<DrizzleClient, "delete" | "select">,
+  client: DrizzleClient,
   input: { id: string; force?: boolean },
   evolutionChildGuard: ReturnType<typeof selectItemForDelete>,
 ) =>
@@ -737,6 +738,7 @@ export const deleteItemForDelete = (
                 .from(userCosmetic)
                 .where(eq(userCosmetic.itemId, input.id)),
             ),
+            notExists(listAiCosmeticUsers(client, { itemId: input.id })),
             notExists(
               client
                 .select({ one: sql`1` })
@@ -867,6 +869,16 @@ export const listItemOwnersForDelete = (
     .groupBy(holdings.userId, userData.isAi)
     .orderBy(asc(holdings.userId));
 };
+
+/** AI review versions include wardrobe overrides, equipment and drops. */
+export const listAffectedAisForItemDelete = (client: DrizzleClient, itemId: string) =>
+  listAiCosmeticUsers(client, { itemId }).union(
+    client
+      .select({ id: userData.userId, name: userData.username })
+      .from(userItem)
+      .innerJoin(userData, eq(userData.userId, userItem.userId))
+      .where(and(eq(userData.isAi, true), eq(userItem.itemId, itemId))),
+  );
 
 /** List quests whose content (objectives, entry items and rewards) still names the item ID. */
 export const listQuestReferencesForDelete = (
