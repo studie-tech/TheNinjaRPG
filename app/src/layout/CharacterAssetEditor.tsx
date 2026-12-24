@@ -106,15 +106,15 @@ export function CharacterAssetEditor({
     onBusyChange(prepare.isPending);
     return () => onBusyChange(false);
   }, [prepare.isPending, onBusyChange]);
+  // A refetch can replace the form values while the preview still shows this draft.
+  useEffect(() => {
+    if (draft && reference && needsPrepare) clearPreparedModel(form);
+  }, [draft, reference, needsPrepare, form]);
   const change = (next: CharacterModelProfile) => {
     setDraft({ model: next });
     setReady(false);
     setError(null);
-    form.setValue("characterConfig", null, { shouldDirty: true });
-    form.setValue("characterManifest", null, {
-      shouldDirty: true,
-      shouldValidate: true,
-    });
+    clearPreparedModel(form);
   };
   const metadata = (patch: Partial<CharacterModelProfile["metadata"]>) => {
     if (model) change({ ...model, metadata: { ...model.metadata, ...patch } });
@@ -446,3 +446,13 @@ function Choices<T extends string>({
 }
 const title = (value: string) =>
   value.replace(/-/g, " ").replace(/\b\w/g, (letter) => letter.toUpperCase());
+
+function clearPreparedModel(
+  form: UseFormReturn<ZodGameAssetInput, unknown, ZodGameAssetType>,
+) {
+  form.setValue("characterConfig", null, { shouldDirty: true });
+  form.setValue("characterManifest", null, {
+    shouldDirty: true,
+    shouldValidate: true,
+  });
+}

@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, expect, it, vi } from "bun:test";
+import { zodResolver } from "@hookform/resolvers/zod";
 import {
   act,
   cleanup,
@@ -64,20 +65,25 @@ afterEach(() => {
   restoreBrowserGlobals();
 });
 const setup = () => {
-  const { result } = renderHook(() =>
-    useForm<ZodGameAssetInput, unknown, ZodGameAssetType>({
-      defaultValues: {
-        name: "Shirt",
-        type: "CHARACTER",
-        characterConfig: null,
-        characterManifest: null,
-        image: "https://uploadthing.b-cdn.net/f/native-poster",
-        frames: 1,
-        speed: 1,
-        licenseDetails: "",
-        onInitialBattleField: false,
-      },
-    }),
+  const asset: ZodGameAssetInput = {
+    name: "Shirt",
+    type: "CHARACTER",
+    characterConfig: null,
+    characterManifest: null,
+    image: "https://uploadthing.b-cdn.net/f/native-poster",
+    frames: 1,
+    speed: 1,
+    licenseDetails: "",
+    onInitialBattleField: false,
+  };
+  const { result, rerender } = renderHook(
+    (values: ZodGameAssetInput) =>
+      useForm<ZodGameAssetInput, unknown, ZodGameAssetType>({
+        defaultValues: asset,
+        values,
+        resolver: zodResolver(gameAssetValidator),
+      }),
+    { initialProps: asset },
   );
   const view = render(
     <CharacterAssetEditor
@@ -88,7 +94,7 @@ const setup = () => {
       onBusyChange={() => {}}
     />,
   );
-  return { view, form: result.current };
+  return { view, form: result.current, refetch: rerender };
 };
 it("previews native metadata on either body and publishes it before the asset can be saved", async () => {
   const { view, form } = setup();
@@ -133,22 +139,31 @@ it("previews native metadata on either body and publishes it before the asset ca
   expect(gameAssetValidator.safeParse(form.getValues()).success).toBe(true);
   expect(source.metadata.materialLabels).toBeUndefined();
 });
-it("requires preparation again when a form reset replaces the prepared manifest", async () => {
-  const { view, form } = setup();
+it("blocks saving a different manifest returned by a same-asset refetch", async () => {
+  const { view, form, refetch } = setup();
   const prepare = view.getByRole("button", {
     name: "Prepare changes",
   }) as HTMLButtonElement;
   await act(async () => fireEvent.click(prepare));
   const values = form.getValues();
-  act(() => form.reset(values));
+  refetch(values);
   expect(prepare.disabled).toBe(true);
-  act(() =>
-    form.reset({
+  await act(async () =>
+    refetch({
       ...values,
       characterManifest: { ...values.characterManifest!, sha256: "a".repeat(64) },
     }),
   );
   expect(prepare.disabled).toBe(false);
+  const save = vi.fn();
+  await act(async () => form.handleSubmit(save)());
+  expect(save).not.toHaveBeenCalled();
+  await act(async () => fireEvent.click(prepare));
+  await act(async () => form.handleSubmit(save)());
+  expect(save).toHaveBeenCalledWith(
+    expect.objectContaining({ characterManifest: values.characterManifest }),
+    undefined,
+  );
 });
 it("imports bounded native definitions and retains the draft when publication is rejected", async () => {
   const { view, form } = setup();
