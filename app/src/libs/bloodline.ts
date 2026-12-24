@@ -166,7 +166,7 @@ export type BloodlineSwapStatus = {
 export const describeBloodlineSwapCost = (
   status: Pick<BloodlineSwapStatus, "isFree" | "isStaffFree" | "federalStatus">,
 ) => {
-  if (status.isStaffFree) return "free for staff";
+  if (status.isStaffFree) return "free as staff";
   if (status.isFree) {
     const tier =
       status.federalStatus.charAt(0) + status.federalStatus.slice(1).toLowerCase();

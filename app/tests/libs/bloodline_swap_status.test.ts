@@ -37,7 +37,7 @@ describe("describeBloodlineSwap", () => {
   it("names the cost: staff, supporter swap or reputation", () => {
     expect(
       describeBloodlineSwapCost({ ...paid, isFree: true, isStaffFree: true }),
-    ).toBe("free for staff");
+    ).toBe("free as staff");
     expect(
       describeBloodlineSwapCost({ ...paid, isFree: true, federalStatus: "GOLD" }),
     ).toBe("free with your Gold support");
