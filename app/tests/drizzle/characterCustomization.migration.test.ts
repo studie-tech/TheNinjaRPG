@@ -113,7 +113,7 @@ describeWithDatabase("adult character customization migration", () => {
     )!.characterConfig;
     expect(characterDesignColors(config)).toContain(visual.color);
     expect(characterDesignColors(config, ["male", "female"], "metal")).toContain(
-      visual.materialColors?.metal,
+      "white",
     );
     expect(config.materialPalette!.white).not.toEqual(config.materialPalette!.gold);
   }, 30_000);
