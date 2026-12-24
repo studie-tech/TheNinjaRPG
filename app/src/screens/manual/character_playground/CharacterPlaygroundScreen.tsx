@@ -90,7 +90,7 @@ function CharacterPlayground({ userId }: { userId: string }) {
   useEffect(() => storeRecipe(recipe), [recipe, storeRecipe]);
   const [selected, setSelected] = useState("hair");
   const [stackPieces, setStackPieces] = useState(false);
-  const [playing, setPlaying] = useState(true);
+  const [autoPlay, setAutoPlay] = useState(true);
   const [time, setTime] = useState(0);
   const [clip, setClip] = useState<{
     animation: Recipe["animation"];
@@ -98,6 +98,15 @@ function CharacterPlayground({ userId }: { userId: string }) {
   }>();
   const duration = clip?.animation === recipe.animation ? clip.duration : 0;
   const [origin, setOrigin] = useState(0);
+  const isFall = recipe.animation === "die";
+  // Hold the final pose without disabling autoplay for the next motion.
+  const playing = autoPlay && !(isFall && duration > 0 && time >= duration);
+  useEffect(() => {
+    if (!playing || !isFall || !duration) return;
+    const remaining = origin + duration * 1000 - performance.now();
+    const timer = setTimeout(() => setTime(duration), remaining);
+    return () => clearTimeout(timer);
+  }, [playing, isFall, duration, origin]);
   const [backdrop, setBackdrop] = useState("neutral");
   const [sharing, setSharing] = useState(false);
   const [recipeText, setRecipeText] = useState("");
@@ -246,18 +255,14 @@ function CharacterPlayground({ userId }: { userId: string }) {
     if (playing) {
       const elapsed = Math.max(0, performance.now() - origin) / 1000;
       setTime(
-        duration > 0
-          ? recipe.animation === "die"
-            ? Math.min(elapsed, duration)
-            : elapsed % duration
-          : 0,
+        duration > 0 ? (isFall ? Math.min(elapsed, duration) : elapsed % duration) : 0,
       );
-      setPlaying(false);
+      setAutoPlay(false);
     } else {
-      const resume = recipe.animation === "die" && time >= duration ? 0 : time;
+      const resume = isFall && time >= duration ? 0 : time;
       setTime(resume);
       setOrigin(performance.now() - resume * 1000);
-      setPlaying(true);
+      setAutoPlay(true);
     }
   };
   const serialized = JSON.stringify(recipe, null, 2);
@@ -410,7 +415,10 @@ function CharacterPlayground({ userId }: { userId: string }) {
                   onAnimationDuration={(seconds) => {
                     // Start when the selected motion loads. Outfit edits keep its clock.
                     if (duration === seconds) return;
-                    if (!duration) setOrigin(performance.now());
+                    if (!duration) {
+                      if (autoPlay) setTime(0);
+                      setOrigin(performance.now());
+                    }
                     setClip({ animation: recipe.animation, duration: seconds });
                   }}
                   allowHeadZoom
@@ -510,7 +518,7 @@ function CharacterPlayground({ userId }: { userId: string }) {
                         disabled={!duration}
                         className="w-full accent-primary"
                         onChange={(event) => {
-                          setPlaying(false);
+                          setAutoPlay(false);
                           setTime(Number(event.target.value));
                         }}
                       />

@@ -18,6 +18,7 @@ beforeEach(() => installBrowserGlobals());
 
 afterEach(() => {
   cleanup();
+  vi.useRealTimers();
   vi.restoreAllMocks();
   localStorage.removeItem("character-playground:staff-preview");
   localStorage.removeItem("character-playground:another-staff-preview");
@@ -100,6 +101,7 @@ it("inspects native motion and retains each staff character’s look across remo
 });
 
 it("starts a restored Fall when its clip arrives and retains playback through edits", () => {
+  vi.useFakeTimers();
   let now = 1000;
   vi.spyOn(performance, "now").mockImplementation(() => now);
   setupPlayground();
@@ -132,6 +134,15 @@ it("starts a restored Fall when its clip arrives and retains playback through ed
   now = 6500;
   fireEvent.click(view.getByRole("button", { name: "Pause animation" }));
   expect(read()).toMatchObject({ playing: false, time: 0.5 });
+  now = 9000;
+  act(() => vi.advanceTimersByTime(2500));
+  expect(read().time).toBe(0.5);
+  fireEvent.click(view.getByRole("button", { name: "Play animation" }));
+  now += 737;
+  act(() => vi.advanceTimersByTime(737));
+  expect(read()).toMatchObject({ playing: false, time: 1.237 });
+  fireEvent.click(view.getByRole("button", { name: "Play animation" }));
+  expect(read()).toMatchObject({ playing: true, time: 0, origin: now });
 });
 
 function setupPlayground() {

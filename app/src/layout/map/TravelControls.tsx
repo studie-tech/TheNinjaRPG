@@ -36,6 +36,7 @@ export const TravelStick = ({
     >
       <button
         type="button"
+        data-travel-stick=""
         aria-label="Drag to walk"
         className="pointer-events-auto grid size-24 touch-none place-items-center rounded-full border border-white/50 bg-black/30 shadow-md select-none"
         onPointerDown={(event) => {
