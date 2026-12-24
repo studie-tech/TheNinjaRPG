@@ -322,12 +322,21 @@ export const createHomeScene = async (options: {
     refresh();
     return {
       dispose,
+      refresh,
       /** Apply confirmed or draft placements without another database read or renderer allocation. */
       update: (next: NativeHomeState) => {
         if (disposed || !furniture) return;
         // Camera gestures and lighting changes leave world-space placements intact.
         const layoutChanged =
           next.placements !== state.placements || next.furniture !== state.furniture;
+        // React commits the same camera already presented during the gesture.
+        if (
+          !layoutChanged &&
+          next.camera === state.camera &&
+          next.styles === state.styles &&
+          next.biome === state.biome
+        )
+          return;
         state = next;
         const surface = STRUCTURE_GROUND_TERRAIN[state.biome];
         const terrainChanged = terrain !== surface;

@@ -82,7 +82,7 @@ export const HomeScene = ({
   isRefreshingFurniture = false,
   furnitureError,
   onSave,
-  styles = [],
+  styles = EMPTY_STYLES,
   isVisiting = false,
 }: HomeSceneProps) => {
   const { frame } = getGameLayout(useActiveLayout());
@@ -1387,6 +1387,7 @@ const FurnitureImage = ({
 
 const EMPTY_LAYOUT: HomePlacement[] = [];
 const EMPTY_FURNITURE: HomeFurniture[] = [];
+const EMPTY_STYLES: HomeRoomStyle[] = [];
 
 /** Keyboard users retain precise movement without a second visible movement toolbar. */
 const FURNITURE_DIRECTIONS = [

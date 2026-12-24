@@ -122,6 +122,7 @@ it("shares a loaded furniture design across owned copies and retains shadows aft
     }));
   furniture.sync({ furniture: copies, placements });
   await Promise.resolve();
+  await Promise.resolve();
   expect(acquire).toHaveBeenCalledTimes(1);
   expect(furniture.bounds.size).toBe(2);
   expect(furniture.contacts.map(({ outdoor }) => outdoor)).toEqual([false, true]);
@@ -204,6 +205,7 @@ it("distinguishes pending native media from explicit failure and unmapped artwor
   pending.reject(new Error("Media unavailable"));
   await Promise.resolve();
   await Promise.resolve();
+  await Promise.resolve();
   expect(furniture.bounds.size).toBe(0);
   expect(furniture.contacts).toHaveLength(0);
   expect([...furniture.fallbackIds].sort()).toEqual(["custom", "owned-bed"]);
@@ -214,6 +216,7 @@ it("distinguishes pending native media from explicit failure and unmapped artwor
 });
 
 it("retains furniture and contact shadows through camera and lighting updates", async () => {
+  let onChange = () => {};
   const owner = new AbortController(),
     onLayout = vi.fn(),
     getTimeDiff = vi.fn(() => 0),
@@ -227,7 +230,9 @@ it("retains furniture and contact shadows through camera and lighting updates", 
       detail: worldDetails("auto", {}),
       visualEffects: { ...DEFAULT_VISUAL_EFFECTS },
       setShadows: vi.fn(),
-      setOnChange: vi.fn(),
+      setOnChange: (callback: () => void) => {
+        onChange = callback;
+      },
       isActive: () => true,
       renderNow: vi.fn(),
       dispose: vi.fn(),
@@ -243,20 +248,33 @@ it("retains furniture and contact shadows through camera and lighting updates", 
     camera: getHomeOverviewCamera("NONE"),
     biome: "ground",
     styles: [],
-    furniture: [piece],
-    placements: [{ id: piece.id, x: 25, y: 50, rotation: 0 }],
+    furniture: [piece, { ...piece, id: "second", itemId: "second-design" }],
+    placements: [
+      { id: piece.id, x: 25, y: 50, rotation: 0 },
+      { id: "second", x: 55, y: 50, rotation: 0 },
+    ],
   };
   try {
     const home = await createHomeScene({
       mount: document.createElement("div"),
       signal: owner.signal,
       homeType: "NONE",
-      models: { ...homeModels, furniture: definitions },
+      models: {
+        ...homeModels,
+        furniture: { ...definitions, "second-design": definition },
+      },
       state,
       getTimeDiff,
       onLayout,
       onError: vi.fn(),
     });
+    await Promise.resolve();
+    // The property and one batch of warm designs each publish a single layout.
+    expect(game.renderNow).toHaveBeenCalledTimes(2);
+    expect(onLayout).toHaveBeenCalledTimes(2);
+    expect(onLayout.mock.calls.at(-1)?.[0].size).toBe(2);
+    home.update({ ...state });
+    expect(game.renderNow).toHaveBeenCalledTimes(2);
     const map = () =>
       (garden.mock.results.at(-1)!.value as ReturnType<typeof gardens.createHomeGarden>)
         .map;
@@ -271,6 +289,7 @@ it("retains furniture and contact shadows through camera and lighting updates", 
     const camera = { ...state.camera, x: -7 };
     home.setCamera(camera);
     home.update({ ...state, camera });
+    expect(game.renderNow).toHaveBeenCalledTimes(3);
     const zoom = game.camera.zoom;
     const zoomed = { ...state, camera: { ...camera, scale: camera.scale * 1.2 } };
     home.update(zoomed);
@@ -278,7 +297,7 @@ it("retains furniture and contact shadows through camera and lighting updates", 
     getTimeDiff.mockClear();
     game.renderNow.mockClear();
     game.visualEffects.sunlight = false;
-    home.update(zoomed);
+    onChange();
     expect(game.renderNow).toHaveBeenCalledTimes(1);
     expect(getTimeDiff).toHaveBeenCalled();
     expect(game.lighting.sun.intensity).toBe(0);

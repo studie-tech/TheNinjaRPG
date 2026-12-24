@@ -4,7 +4,6 @@ import type { Ref } from "react";
 import { useEffect, useImperativeHandle, useRef } from "react";
 import type { HomeType } from "@/drizzle/constants";
 import { useGameScene } from "@/hooks/game-scene";
-import { useVisualEffects } from "@/hooks/visual-effects";
 import type { HomeCamera } from "@/libs/homeProperty";
 import type { HomeVisibleBounds, NativeHomeState } from "@/libs/rendering/world3d/home";
 import { useUserInfo } from "@/utils/UserContext";
@@ -19,7 +18,6 @@ export const HomeCanvas = ({
 }: HomeCanvasProps) => {
   const mount = useRef<HTMLDivElement>(null);
   const { timeDiff } = useUserInfo();
-  const { visualEffects } = useVisualEffects();
   const current = useRef({ state, timeDiff, onLayout, onStatus });
   useEffect(() => {
     current.current = { state, timeDiff, onLayout, onStatus };
@@ -30,7 +28,7 @@ export const HomeCanvas = ({
     async (element, signal, onError) => {
       const [{ createHomeScene }, { homeModels }] = await loadHomeRenderer();
       signal.throwIfAborted();
-      const instance = await createHomeScene({
+      return createHomeScene({
         mount: element,
         signal,
         homeType,
@@ -41,8 +39,6 @@ export const HomeCanvas = ({
           current.current.onLayout(bounds, fallbackIds),
         onError,
       });
-      if (!signal.aborted) instance.update(current.current.state);
-      return instance;
     },
     homeType,
   );
@@ -51,7 +47,10 @@ export const HomeCanvas = ({
   }));
   useEffect(() => {
     scene.current?.update(state);
-  }, [scene, state, isReady, timeDiff, visualEffects]);
+  }, [scene, state, isReady]);
+  useEffect(() => {
+    scene.current?.refresh();
+  }, [scene, timeDiff]);
   useEffect(() => {
     current.current.onStatus({ isReady, hasError: error });
     if (!isReady) current.current.onLayout(new Map(), new Set());

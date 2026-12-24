@@ -80,6 +80,24 @@ const models = createLeaseCache({
   maxConcurrentLoads: 4,
 });
 
+/** Cached model leases settle together. Rebuild the scene once for the whole batch. */
+export const batchModelUpdates = (
+  update: () => void,
+  onError: (error: unknown) => void,
+) => {
+  let queued = false;
+  return () => {
+    if (queued) return;
+    queued = true;
+    void Promise.resolve()
+      .then(() => {
+        queued = false;
+        update();
+      })
+      .catch(onError);
+  };
+};
+
 /** Share immutable decoded models; consumers clone instances and retain a lease while using them. */
 export const acquireModelMedia = (reference: ModelMediaReference) => {
   const lease = models.acquire(

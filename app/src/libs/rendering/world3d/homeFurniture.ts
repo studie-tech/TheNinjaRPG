@@ -12,7 +12,10 @@ import {
 } from "@/libs/rendering/world3d/homeLayout";
 import { createWorldModelInstances } from "@/libs/rendering/world3d/modelInstances";
 import type { ModelMediaReference } from "@/libs/rendering/world3d/modelMedia";
-import { acquireModelMedia } from "@/libs/rendering/world3d/modelMedia";
+import {
+  acquireModelMedia,
+  batchModelUpdates,
+} from "@/libs/rendering/world3d/modelMedia";
 import { bundledMediaKey, transformImageUrl } from "@/utils/image";
 import type { HomePlacement } from "@/validators/home";
 
@@ -140,6 +143,11 @@ export const createHomeFurnitureModels = (
       pool.commit();
     }
   };
+  const invalidate = batchModelUpdates(() => {
+    if (disposed) return;
+    render();
+    options.invalidate();
+  }, options.onError);
   const sync = (next: typeof current) => {
     if (disposed) return;
     current = next;
@@ -174,22 +182,20 @@ export const createHomeFurnitureModels = (
           entry.pool = createWorldModelInstances(source.scene, 1);
           entry.failed = false;
           container.add(entry.pool.container);
-          render();
-          options.invalidate();
+          invalidate();
         })
         .catch((error: unknown) => {
           if (disposed || entry.released || entries.get(id) !== entry) return;
           release(entry);
           entry.failed = true;
           entry.retryAt = Date.now() + 30000;
-          render();
           options.onError(error);
           clearTimeout(retry);
           retry = setTimeout(() => {
             retry = undefined;
             sync(current);
           }, 30000);
-          options.invalidate();
+          invalidate();
         });
     }
     render();

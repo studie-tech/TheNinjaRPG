@@ -5,6 +5,7 @@ import { FARM_SOIL_HEIGHT, farmPlotPosition } from "@/libs/rendering/scenes/farm
 import { createWorldModelInstances } from "@/libs/rendering/world3d/modelInstances";
 import {
   acquireModelMedia,
+  batchModelUpdates,
   type ModelMediaReference,
 } from "@/libs/rendering/world3d/modelMedia";
 import type { FarmPlotState } from "@/validators/farming";
@@ -41,6 +42,9 @@ export const createFarmCrops = (
     for (const stage of entry.stages) stage.pool.dispose();
     entry.stages.length = 0;
   };
+  const invalidate = batchModelUpdates(() => {
+    if (!disposed) options.invalidate();
+  }, options.onError);
   const scheduleRetry = () => {
     if (retry !== undefined) clearTimeout(retry);
     const next = Math.min(
@@ -129,7 +133,7 @@ export const createFarmCrops = (
               entry.stages.push({ pool, slots });
               container.add(pool.container);
             }
-            options.invalidate();
+            invalidate();
           })
           .catch((error: unknown) => {
             if (disposed || entry.released || entries.get(id) !== entry) return;
@@ -137,7 +141,7 @@ export const createFarmCrops = (
             entry.retryAt = Date.now() + 30_000;
             options.onError(error);
             scheduleRetry();
-            options.invalidate();
+            invalidate();
           });
       }
       scheduleRetry();
