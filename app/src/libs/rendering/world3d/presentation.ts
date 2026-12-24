@@ -1,6 +1,8 @@
 import {
   BufferGeometry,
   type Camera,
+  DepthStencilFormat,
+  DepthTexture,
   Float32BufferAttribute,
   HalfFloatType,
   MathUtils,
@@ -8,7 +10,9 @@ import {
   OrthographicCamera,
   type Scene,
   ShaderMaterial,
+  UnsignedInt248Type,
   Vector2,
+  Vector3,
   type WebGLRenderer,
   WebGLRenderTarget,
 } from "three";
@@ -34,6 +38,7 @@ export const createWorldPresentation = (renderer: WebGLRenderer) => {
       camera: Camera,
       settings?: Presentation,
       sunIntensity = 0,
+      contacts = false,
     ) => {
       const bloom = settings?.bloom === "on",
         grade = settings?.grading === "cinematic",
@@ -57,13 +62,26 @@ export const createWorldPresentation = (renderer: WebGLRenderer) => {
         renderer.render(scene, camera);
         return;
       }
-      if (buffers && (buffers.samples !== samples || buffers.bloom !== bloom))
+      if (
+        buffers &&
+        (buffers.samples !== samples ||
+          buffers.bloom !== bloom ||
+          buffers.contacts !== contacts)
+      )
         dispose();
-      buffers ??= createBuffers(samples, bloom);
+      buffers ??= createBuffers(samples, bloom, contacts);
       const previous = renderer.getRenderTarget();
       try {
         buffers.resize(size.x, size.y);
         buffers.grading.value = grade;
+        if (contacts) {
+          const projection = camera.projectionMatrix.elements;
+          buffers.lens.value.set(
+            projection[10],
+            projection[14],
+            projection[5] * size.y * 0.5,
+          );
+        }
         // The outdoor key also lights moonlit scenes. Only direct sun spills into shade.
         buffers.daylight.value = bloom ? MathUtils.smoothstep(sunIntensity, 1.5, 4) : 0;
         renderer.setRenderTarget(buffers.source);
@@ -89,10 +107,46 @@ const availableSamples = (gl: WebGLRenderingContext | WebGL2RenderingContext) =>
   return [4, 2].find((n) => colour.includes(n) && depth.includes(n)) ?? 0;
 };
 
-const createBuffers = (samples: number, bloom: boolean) => {
+// A pair of opposite depth slopes cancels on a plane, even at grazing angles.
+// A short radius catches trim and soles, a wider one grounds posts and steps.
+// Reject gaps between unrelated objects and fade subpixel details in the overview.
+const contactShader = `
+  uniform sampler2D sceneDepth;
+  uniform vec3 lens;
+  float metres(vec2 uv) {
+    return lens.y / (texture2D(sceneDepth, uv).x * 2. - 1. + lens.x);
+  }
+  float horizon(float dz, float radius) {
+    return dz * inversesqrt(dz*dz + radius*radius) * (1.-smoothstep(.22,.62,abs(dz)));
+  }
+  float cavity(float z, vec2 delta, float radius) {
+    float a = horizon(z - metres(coord + delta),radius);
+    float b = horizon(z - metres(coord - delta),radius);
+    return max(0.,a + b - .08);
+  }
+  float contactShade() {
+    float z = metres(coord);
+    float scale = lens.z / z;
+    if (scale < 9.) return 1.;
+    vec2 pixel = 1. / vec2(textureSize(sceneDepth,0));
+    float inner = clamp(floor(.052*scale+.5),1.,6.);
+    float outer = clamp(floor(.121*scale+.5),2.,14.);
+    float near = inner / scale;
+    float far = outer * 1.4142 / scale;
+    float fine = cavity(z,vec2(inner*pixel.x,0.),near) + cavity(z,vec2(0.,inner*pixel.y),near);
+    float broad = cavity(z,pixel*outer,far) + cavity(z,vec2(pixel.x,-pixel.y)*outer,far);
+    return 1. - smoothstep(9.,24.,scale) * min(.51, .19*fine + .12*broad);
+  }
+`;
+
+const createBuffers = (samples: number, bloom: boolean, contacts: boolean) => {
+  const lens = { value: new Vector3() };
+  const depthTexture = contacts ? new DepthTexture(1, 1, UnsignedInt248Type) : null;
+  if (depthTexture) depthTexture.format = DepthStencilFormat;
   const source = new WebGLRenderTarget(1, 1, {
     type: HalfFloatType,
     stencilBuffer: true,
+    depthTexture,
     samples,
   });
   const reduced = () =>
@@ -112,6 +166,8 @@ const createBuffers = (samples: number, bloom: boolean) => {
       uniforms: {
         frame: { value: input.texture },
         halo: { value: glow?.texture ?? null },
+        lens,
+        sceneDepth: { value: depthTexture },
         grading,
         daylight,
       },
@@ -132,7 +188,10 @@ const createBuffers = (samples: number, bloom: boolean) => {
     });
   const compositeBloom = `
         vec4 glow = texture2D(halo,coord);
-        base += 0.326 * glow.rgb;
+        // Warm paper scatters farther than neutral highlights. Preserve
+        // the core and add the wider penumbra only where the scene is dim.
+        float lantern = smoothstep(.03,.46,glow.r - glow.b) * (1. - daylight);
+        base += glow.rgb * (.326 + .24 * lantern);
         if (daylight > 0.) {
           // Limit the spill to open shade so deep folds and bright surfaces stay intact.
           float shade = clamp(5. * dot(base,vec3(.2126,.7152,.0722)) - .15,0.,1.);
@@ -143,8 +202,10 @@ const createBuffers = (samples: number, bloom: boolean) => {
     material: pass(
       source,
       `
+      ${contacts ? contactShader : ""}
       void main(){
         vec3 base = texture2D(frame,coord).rgb;
+        ${contacts ? "base *= contactShade();" : ""}
         ${bloom ? compositeBloom : ""}
         if (grading) {
           // A gentle contrast curve separates lit planes from open shade.
@@ -195,7 +256,7 @@ const createBuffers = (samples: number, bloom: boolean) => {
               `
       void main() {
         // A bilinear tap spans a pair of neighbouring highlight texels.
-        vec2 texel = 1. / vec2(textureSize(frame,0));
+        vec2 texel = mix(1.27,1.,daylight) / vec2(textureSize(frame,0));
         vec4 sum = vec4(0.);
         for (int i=0; i<4; i++) {
           for (int j=0; j<4; j++) {
@@ -216,6 +277,8 @@ const createBuffers = (samples: number, bloom: boolean) => {
   triangle.frustumCulled = false;
   return {
     source,
+    contacts,
+    lens,
     grading,
     daylight,
     bloom,

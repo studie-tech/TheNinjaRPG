@@ -310,6 +310,8 @@ export const iceLight = `
           float depth = (1.0 - iceFrost) * (1.0 - fresnel);
           reflected *= 1.0 - vec3(0.84,0.18,0.07) * depth;
           reflected += sky * (0.43 * grazing * max(0.0, iceTilt));
+          // Light scattered below the cracks gives deep blue ice a cyan core.
+          reflected += depth * vec3(0.004,0.032,0.042) * min(irradiance,vec3(1.0));
         }
         // Green-blue light scatters back through the shallow layers.
         float transmission = smoothstep(0.06,0.28,diffuseColor.g) * (1.0 - fresnel);
@@ -341,6 +343,9 @@ export const iceLight = `
           warm *= smoothstep(0.005, 0.12, mirror.g - mirror.b);
           warm += 0.62 * sheet * warm * (1.0 - warm);
           warm *= reflection.a;
+          // Dark foreground silhouettes displace the blue subsurface light.
+          // Leave sky and frosted margins diffuse.
+          strength += 0.55 * reflection.a * sheet * (1.0 - clouds) * (1.0 - scatter);
           mirror *= 1.0 + vec3(0.13,0.39,0.21) * warm * sheet;
         }
         mirror *= mix(vec3(0.48, 0.76, 0.94), vec3(1.17, 0.92, 0.66) * glint, warm);

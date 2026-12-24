@@ -193,12 +193,18 @@ export const createWorldWeather3d = (options: {
               camera.position.distanceTo(target) / 34,
             )
           : 1;
-      // Separate overlapping tree lines in daylight. Let rain and dust take
-      // over the haze and ease it out as the camera rises to the map view.
+      // Separate tree lines by day and distant rooftops by night. Ease the
+      // haze out during storms and as the camera rises to the map view.
+      const daylightMist =
+        quality !== "high" || !mistClimate
+          ? 0
+          : mistClimate === "arid"
+            ? 0.00052
+            : 0.00485;
+      const nightMist = quality === "high" ? 0.0105 : 0.0078;
       const mist =
-        enabled && mistClimate && quality === "high" && "fov" in camera
-          ? (mistClimate === "arid" ? 0.00052 : 0.00485) *
-            sun.day *
+        enabled && quality !== "low" && "fov" in camera
+          ? (daylightMist * sun.day + nightMist * (1 - sun.day)) *
             (cloudy ? 1 : 1 - strength) *
             Math.max(0, 2 - heightFade)
           : 0;

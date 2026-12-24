@@ -116,6 +116,7 @@ export const createWorldStructures = async (
   >();
   const materials = new Set<Material>();
   const textures = new Set<Texture>();
+  const litWindows: Vector3[] = [];
   const windowLight = shade?.light ?? { value: 0 };
   const batches = createStructureBatches(container, windowLight, {
     winter,
@@ -399,7 +400,7 @@ export const createWorldStructures = async (
               const room = (pane.tone + paint) % 1;
               const energy =
                 MathUtils.smoothstep(room, 0.015, 0.32) * (0.65 + 0.35 * room);
-              if (energy > 0)
+              if (energy > 0) {
                 shade.addWindow(
                   point.copy(pane.point).applyMatrix4(instance.matrix),
                   energy,
@@ -407,6 +408,10 @@ export const createWorldStructures = async (
                   pane.width,
                   winter,
                 );
+                // Set the source behind the glass so the reveal does not light itself.
+                if (energy > 0.48)
+                  litWindows.push(point.clone().addScaledVector(outward, -0.5));
+              }
             }
           }
           fittings?.add(foundation, definition.route, instance.matrix, panes);
@@ -484,6 +489,7 @@ export const createWorldStructures = async (
 
     return {
       container,
+      litWindows,
       climate,
       /** Limit the camera in each rotated building's frame, independent of render detail. */
       cameraLimit: (target: Vector3, eye: Vector3) => {

@@ -17,7 +17,7 @@ export const createGroundContacts = (container: Group, renderOrder = 0) => {
     new Float32Array(shape.getAttribute("position").count * 4),
     4,
   );
-  colours.setXYZW(0, 0.014, 0.01, 0.024, 0.46);
+  colours.setXYZW(0, 0.014, 0.01, 0.024, 0.62);
   shape.setAttribute("color", colours);
   const material = new MeshBasicMaterial({
     transparent: true,

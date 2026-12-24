@@ -185,7 +185,9 @@ export const configureWorldTerrainSurface = (
             ${roads ? "" : "foundation.g *= mix(0.14 + 0.46 * snow, 1.0, smoothstep(0.0, 0.36, vBank.x));"}
             vec3 bounce = min(vec3(1.0), 0.285 + 1.24 * diffuseColor.rgb);
             vec3 paper = mix(vec3(0.51,0.167,0.028), vec3(0.88,0.34,0.04), snow);
-            totalEmissiveRadiance += paper * bounce * foundation.g * foundationLight;
+            // Objects at the base of a wall interrupt the reflected light.
+            float contact = worldGroundContacts ? 1.0 - 0.86 * foundation.r : 1.0;
+            totalEmissiveRadiance += paper * bounce * foundation.g * foundationLight * contact * 1.48;
           }
         }`
            : ""
@@ -406,7 +408,7 @@ const groundContact = (roads: boolean | "winter", ice: boolean) => {
       #if defined(USE_SHADOWMAP) && NUM_DIR_LIGHT_SHADOWS > 0
         if (worldHigh && worldSurfaceClose && receiveShadow && !isOrthographic) {
           float day = smoothstep(1.1,4.0,directionalLights[0].color.r);
-          float reach = day * (1.0 - smoothstep(15.0,38.0,vViewPosition.z));
+          float reach = mix(0.78,1.0,day) * (1.0 - smoothstep(15.0,38.0,vViewPosition.z));
           if (reach > 0.0) {
             // Trace a short distance toward the sun through the filtered root field.
             // Keep the offset inside a tuft so its penumbra stays attached.

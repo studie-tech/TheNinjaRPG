@@ -283,3 +283,29 @@ it("hands off the second local light at zero intensity across a sector seam", ()
   owner.abort();
   expect(scene.children).toHaveLength(0);
 });
+
+it("shares the street lights with nearby windows and restores lamp range outside the doorway", () => {
+  const scene = new Scene();
+  const update = createVillagePointLights(scene, new AbortController().signal);
+  const container = new Group();
+  container.position.x = 10;
+  const model = {
+    container,
+    scenery: { lanterns: [new Vector3(4, 1, 0)] },
+    structures: { litWindows: [new Vector3(0, 1, 0)] },
+  };
+  const door = new Vector3(10, 1, 1);
+  update([{ model }], door, 1, true);
+  const lights = scene.children.filter((node) => node instanceof PointLight);
+  expect(lights).toHaveLength(2);
+  const window = lights[0]!,
+    lamp = lights[1]!;
+  expect(window.position.x).toBe(10);
+  expect(window.intensity).toBeGreaterThan(0);
+  expect(window.distance).toBeLessThan(lamp.distance);
+  const reach = lamp.distance;
+  update([{ model }], door, 1, false);
+  expect(window.position.x).toBe(14);
+  expect(window.distance).toBe(reach);
+  expect(lamp.intensity).toBe(0);
+});

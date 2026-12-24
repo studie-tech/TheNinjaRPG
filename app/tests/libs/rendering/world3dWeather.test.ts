@@ -119,11 +119,13 @@ it("separates tree rows without accumulating haze or fogging the overview", () =
   expect(measure("high", "arid")).toBe(dust);
   expect(measure("high")).toBe(clear);
   for (const climate of ["temperate", "arid"] as const) {
-    expect(measure("high", climate, 0)).toBe(clear);
+    expect(measure("high", climate, 0)).toBeGreaterThan(measure("high", climate));
+    expect(measure("low", climate, 0)).toBe(clear);
     expect(measure("low", climate)).toBe(clear);
     expect(measure("balanced", climate)).toBe(clear);
   }
   camera.position.set(0, 60, 25);
+  expect(measure("high", "temperate", 0)).toBe(measure("low", "temperate", 0));
   expect(measure("high", "temperate")).toBe(measure("low"));
   expect(measure("high", "arid")).toBe(measure("low"));
   expect(f.weather.container.children).toHaveLength(0);

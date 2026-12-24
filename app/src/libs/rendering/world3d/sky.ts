@@ -189,7 +189,7 @@ export const createSectorSky = (scene: Scene, signal: AbortSignal) => {
         colour+=winterGlow*vec3(1.46,.391,.052)*(1.-smoothstep(.121,.179,y));
       }
       colour+=dawn*twilight*(.64+.36*dotSun);
-      colour+=vec3(.21,.054,.072)*max(0.,1.-daylight*1.8)*sunset;
+      colour+=vec3(.063,.036,.086)*max(0.,1.-daylight*1.8)*sunset;
       if(daylight<.95 && y>.1){
         vec2 st=ray.xz/(y+.40)*185.;
         colour+=vec3(.9,.91,1.)*step(.979,hash(floor(st)))*(1.-smoothstep(.0,.255,length(fract(st)-.5)))*(1.-daylight);
@@ -420,6 +420,9 @@ export const createSectorSky = (scene: Scene, signal: AbortSignal) => {
           float edge=1.-smoothstep(.0,.001+.008*seam,fall);
           vec3 warm=mix(vec3(1.05,1.,1.),vec3(1.35,.96,.63),arid);
           peak*=mix(vec3(1.),mix(vec3(.42,.55,.82),warm,flankLight),clearAir*(1.-groundMist));
+          // Moonlit ribs stand out above the colder haze between ridges.
+          float moon=(1.-daylight)*(1.-haze)*(1.-groundMist);
+          peak+=vec3(.21,.36,.57)*moon*flankLight*(edge+.53*snow*drifts);
           peak+=vec3(.42,.265,.11)*(upland+winter*.47)*flankLight*(edge+.25*snow*(1.-arid));
           veil*=1.-clearAir*(.61+.17*arid)*(1.-groundMist);
           // Reflection from the desert floor warms the bases of cliffs
@@ -492,7 +495,7 @@ export const createSectorSky = (scene: Scene, signal: AbortSignal) => {
     { once: true },
   );
   const day = new Color("#91b2ec"),
-    night = new Color("#6679b1"),
+    night = new Color("#586ca6"),
     dusk = new Color("#ffa097"),
     overcast = new Color(),
     sand = new Color("#ffd0a1"),

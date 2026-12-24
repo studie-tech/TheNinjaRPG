@@ -116,3 +116,19 @@ it("grades or smooths the scene without allocating highlight passes", () => {
   expect(f.targets[2]?.samples).toBe(4);
   f.dispose();
 });
+
+it("uses the scene depth for contact shading without adding a pass and releases it on disable", () => {
+  const f = fixture();
+  const settings = { bloom: "off", grading: "cinematic", antialias: "off" } as const;
+  f.render(f.scene, f.view, settings, 0, true);
+  expect(f.targets).toHaveLength(2);
+  const source = f.targets[0]!;
+  expect(source.depthTexture).toBeTruthy();
+  const dispose = vi.spyOn(source, "dispose");
+  f.render(f.scene, f.view, settings, 0, true);
+  expect(f.targets[2]).toBe(source);
+  f.render(f.scene, f.view, settings, 0, false);
+  expect(dispose).toHaveBeenCalledTimes(1);
+  expect(f.targets[4]?.depthTexture).toBeFalsy();
+  f.dispose();
+});
