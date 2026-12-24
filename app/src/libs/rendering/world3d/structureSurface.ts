@@ -56,7 +56,7 @@ export const configureStructureSurface = (
     },
   };
   material.customProgramCacheKey = () =>
-    `${key}/world-structure-surface-v8/${glass}/${masonry}/${!!shade}`;
+    `${key}/world-structure-surface-v9/${glass}/${masonry}/${!!shade}`;
   material.onBeforeCompile = (shader, renderer) => {
     before.call(material, shader, renderer);
     Object.assign(shader.uniforms, uniforms);
@@ -129,13 +129,15 @@ const windowSpill = `
     float bounce = (0.32 + 0.68*smoothstep(-0.2,0.96,heightAboveBase)) *
                    (1.0-smoothstep(1.48,2.8,heightAboveBase));
     // Dark timber takes less reflected light than the neighbouring plaster.
-    float response = 0.21 + 0.79*smoothstep(0.018,0.22,surface.g);
+    float response = 0.12 + 0.88*smoothstep(0.018,0.22,surface.g);
+    // Let mortar, pigment and shaded recesses interrupt the wash of light.
+    response *= clamp((0.045 + diffuseColor.g)/(0.045 + surface.g),0.42,1.14);
     // Snow sends amber light back up to the sill, fading toward the eaves.
     float snow = finish.x * (1.0 - smoothstep(0.52,1.96,heightAboveBase));
     vec3 paper = mix(vec3(0.43,0.113,0.016),vec3(0.73,0.26,0.024),snow);
     // Focus reflected light near the pane that casts it.
     paper *= mix(1.0,0.64+1.24*smoothstep(0.15,0.80,spill),winterWall);
-    totalEmissiveRadiance += paper*spill*bounce*response*structureLight;
+    totalEmissiveRadiance += paper*spill*bounce*response*structureLight*1.35;
   }
 `;
 
@@ -235,9 +237,25 @@ const facade = `
     vec2 grain = timber ? wall * vec2(1.7,0.24) : wall / 1.24;
     float pores = texture2D(worldTerrainSurface,grain).r - 0.43;
     diffuseColor.rgb *= 1.0 + weathering*0.56 + pores*(timber ? 1.16 : 0.55);
+    // Wood fibres follow the posts. Break up long highlights with the
+    // same grain that colours the plaster, without another texture fetch.
+    float relief = pores + 0.35 * weathering;
     if (timber) {
-      diffuseColor.rgb *= vec3(1.13,1.04,0.95);
-      roughnessFactor = 0.76;
+      float fibres = wall.x * 75.0 + 2.7 * weathering + 1.1 * pores + 1.35 * sin(wall.x * 21.0 + weathering);
+      float ring = sin(fibres) * (1.0 - smoothstep(0.7,2.4,fwidth(fibres)));
+      diffuseColor.rgb *= vec3(1.23,1.06,0.92) * (1.0 + 0.10 * ring);
+      roughnessFactor = clamp(0.64 - 0.53 * pores + 0.06 * ring,0.45,0.82);
+      relief += 0.06 * ring;
+    }
+    if (worldHigh && abs(n.y) < 0.3) {
+      // Convert the filtered height field to a view-space surface gradient.
+      // Fade before the grain collapses to a pixel in the distance.
+      vec3 dx = dFdx(-vViewPosition), dy = dFdy(-vViewPosition);
+      vec3 u = cross(dy,normal), v = cross(normal,dx);
+      float det = dot(dx,u);
+      float depth = mix(0.009,0.019,stone) * (1.0 - smoothstep(8.0,24.0,vViewPosition.z));
+      vec3 slope = (dFdx(relief)*u + dFdy(relief)*v) * depth * sign(det) / max(abs(det),0.000001);
+      normal = normalize(normal - slope * inversesqrt(1.0 + 10.0 * dot(slope,slope)));
     }
     if (stone > 0.0) {
       diffuseColor.rgb *= mix(vec3(1.0),vec3(0.84,0.92,1.05),stone);

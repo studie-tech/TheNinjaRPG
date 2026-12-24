@@ -269,7 +269,8 @@ export const createWorldScene = (options: {
           viewCamera instanceof PerspectiveCamera && surface === "travel"
             ? quality.detail
             : undefined,
-          quality.mode === "high" ? sun.intensity : 0,
+          quality.mode === "high" ? sun.intensity * sun.color.r : 0,
+          quality.mode === "high" && quality.detail.contacts === "on",
         );
       } finally {
         scene.matrixWorldAutoUpdate = updatesWorld;

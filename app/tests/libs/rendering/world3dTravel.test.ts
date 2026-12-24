@@ -150,6 +150,7 @@ const fixture = () => {
     setPerspective: vi.fn(),
     setPaused: vi.fn(),
     modelPixelRatio: 1,
+    quality: "auto",
     detail: worldDetails("auto", {}),
     visualEffects: readVisualEffects(),
     lighting: { sun: new DirectionalLight(), ambient: new HemisphereLight() },
@@ -1230,7 +1231,7 @@ it("keeps the light travelling east to west and fills shade when direct sun fade
   scene.dispose();
 });
 
-it("restores daytime shadow variants after night without recreating the world", async () => {
+it("keeps moon shadows on Auto and honours the shadow switch without recreating the world", async () => {
   const f = fixture();
   const scene = await createWorldTravelScene(f.options);
   f.advance(1000);
@@ -1238,7 +1239,12 @@ it("restores daytime shadow variants after night without recreating the world", 
   f.state.lightDate = new Date(WORLD_DAY_SECONDS * 1000 * 1.5);
   scene.recenter();
   f.advance(2000);
+  expect(f.game.setShadows).toHaveBeenLastCalledWith(true);
+  f.game.visualEffects.shadows = false;
+  scene.recenter();
+  f.advance(2500);
   expect(f.game.setShadows).toHaveBeenLastCalledWith(false);
+  f.game.visualEffects.shadows = true;
   f.state.lightDate = null;
   scene.recenter();
   f.advance(3000);

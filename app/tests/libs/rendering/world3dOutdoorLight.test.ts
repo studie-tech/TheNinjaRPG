@@ -63,6 +63,7 @@ it("separates daylight from open shade and clears the tint at night or without s
       sky: ambient.color.getHex(),
       ground: ambient.groundColor.getHex(),
       key: sun.intensity,
+      fill: ambient.intensity,
       blue: sun.intensity * sun.color.b,
     };
   };
@@ -77,7 +78,12 @@ it("separates daylight from open shade and clears the tint at night or without s
   expect(sample("arid", 1, 1, "balanced")).toEqual(low);
   expect(sand.key).toBeGreaterThan(low.key);
   expect(sand.blue).toBeCloseTo(low.blue);
-  expect(sample("arid", 0)).toEqual(sample("arid", 0, 1, "low"));
+  const moon = sample("arid", 0);
+  const simple = sample("arid", 0, 1, "low");
+  expect(moon.key).toBeGreaterThan(simple.key);
+  expect(moon.fill).toBeLessThan(simple.fill);
+  game.visualEffects.shadows = false;
+  expect(sample("arid", 0)).toEqual(simple);
   expect(sample("winter", 1, 0)).toEqual(sample("winter", 1, 0, "low"));
   game.visualEffects.sunlight = false;
   expect(sample("arid").key).toBe(0);

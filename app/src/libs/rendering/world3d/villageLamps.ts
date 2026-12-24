@@ -116,10 +116,15 @@ export const createVillagePointLights = (scene: Scene, signal: AbortSignal) => {
   );
   return (
     sectors: Iterable<{
-      model: { container: Group; scenery: { lanterns: readonly Vector3[] } };
+      model: {
+        container: Group;
+        scenery: { lanterns: readonly Vector3[] };
+        structures?: { litWindows: readonly Vector3[] };
+      };
     }>,
     target: Vector3,
     night: number,
+    windows = false,
   ) => {
     for (const light of lights) light.visible = night > 0;
     if (!night) return;
@@ -128,10 +133,16 @@ export const createVillagePointLights = (scene: Scene, signal: AbortSignal) => {
     let near = 100,
       far = 100,
       next = 100;
-    for (const { model } of sectors) {
-      for (const local of model.scenery.lanterns) {
-        point.copy(local).add(model.container.position);
-        const d = point.distanceToSquared(target);
+    // Windows share the two existing lamp slots. Weight their shorter throw
+    // in the distance metric so street lamps take over out in the square.
+    const consider = (
+      positions: readonly Vector3[],
+      origin: Vector3,
+      pane: boolean,
+    ) => {
+      for (const local of positions) {
+        point.copy(local).add(origin);
+        const d = point.distanceToSquared(target) * (pane ? 4 : 1);
         if (d >= far) {
           next = Math.min(next, d);
           continue;
@@ -140,13 +151,21 @@ export const createVillagePointLights = (scene: Scene, signal: AbortSignal) => {
         if (d < near) {
           second.position.copy(first.position);
           far = near;
+          second.distance = first.distance;
           first.position.copy(point);
+          first.distance = pane ? 3.8 : 6;
           near = d;
         } else {
           second.position.copy(point);
+          second.distance = pane ? 3.8 : 6;
           far = d;
         }
       }
+    };
+    for (const { model } of sectors) {
+      consider(model.scenery.lanterns, model.container.position, false);
+      if (windows && model.structures)
+        consider(model.structures.litWindows, model.container.position, true);
     }
     // Fade the last dynamic contribution over a metre as a competing
     // lamp draws level. Paper emission and static pools remain continuous.

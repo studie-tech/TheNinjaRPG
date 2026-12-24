@@ -352,9 +352,21 @@ const clothBounce = `
       // Moonlight grazes the raised edges of dark fabric. The sky fill
       // follows the normal even when the direct light falls behind a roof.
       float dusk = (1.-day)*cloth;
-      outgoingLight += dusk * (sky * (.014 + .026*form + .021*facingSky)
-          + tint * rim * (.018 + .052*toward*sunlit));
-      outgoingLight += tint * (.032 * day * cloth * rim * toward * sunlit);
+      outgoingLight += dusk * (sky * (.014 + .026*form + .021*facingSky) + tint * rim * .018);
+      float glint = mix(.051 + .128*cloth, .032*cloth, day);
+      outgoingLight += tint * glint * rim * toward * sunlit;
+      #if NUM_POINT_LIGHTS > 0
+        // Let nearby lanterns wrap a little around the grazing edges of
+        // cloth. A backlit sleeve can catch the light even in a dark dye.
+        vec3 spill = vec3(0.);
+        for (int i=0; i<NUM_POINT_LIGHTS; i++) {
+          vec3 ray = pointLights[i].position + vViewPosition;
+          float d2 = dot(ray,ray);
+          float wrap = smoothstep(-.68,.37,dot(normal,ray)*inversesqrt(d2+.001));
+          spill += pointLights[i].color * wrap * max(0.,1.-d2/12.) / (2.+d2);
+        }
+        outgoingLight += min(spill,vec3(1.6)) * (.012 + .126*rim);
+      #endif
     }
   #endif
 `;

@@ -14,6 +14,7 @@ const daylight = new Color("#b5d4fb"),
   lowSun = new Color("#ffb26a"),
   snowBounce = new Color("#9eaada"),
   sandBounce = new Color("#d3976d"),
+  clearMoon = new Color("#b0d7ff"),
   moonKey = new Color("#a8caff"),
   noonBounce = new Color("#7d7367"),
   nightBounce = new Color("#596497");
@@ -92,14 +93,21 @@ export const lightOutdoorScene = (
     if (climate === "arid") sun.color.g *= 1 + 0.12 * clear * golden;
     else ambient.color.g *= 1 - clear * (climate === "winter" ? 0.14 : 0.07);
   }
+  // A cool directional key models the moon. Trade sky fill for it only
+  // where it casts shadows, preserving readable paths on simpler presets.
+  const moonShadows =
+    game.quality === "high" || (climate !== undefined && game.quality !== "low");
+  const shadows = effects.shadows && effects.sunlight;
+  if (moonShadows && shadows && dark > 0) {
+    const moon = dark * dark * weather.sun;
+    ambient.intensity *= 1 - 0.36 * moon;
+    sun.intensity += 1.21 * moon;
+    sun.color.lerp(clearMoon, moon);
+  }
   sun.target.position.copy(target);
   sun.position
     .set(direction.x, direction.z, -direction.y)
     .multiplyScalar(45)
     .add(target);
-  game.setShadows(
-    effects.shadows &&
-      effects.sunlight &&
-      (direction.day > 0.02 || game.quality === "high"),
-  );
+  game.setShadows(shadows && (direction.day > 0.02 || moonShadows));
 };

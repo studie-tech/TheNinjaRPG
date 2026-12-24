@@ -1014,6 +1014,7 @@ export const createWorldTravelScene = async (options: TravelSceneOptions) => {
         sectors.values(),
         target,
         chase && game.quality !== "low" ? windowLight : 0,
+        game.detail.materials === "detailed",
       );
       const ambientMotion =
         weather.isMoving() ||
