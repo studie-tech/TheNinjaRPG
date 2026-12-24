@@ -382,6 +382,7 @@ export const updateBattle = async (
     if (battleOver) {
       // Only the terminal version claimant pays the copy's owner, even after an hourly roster rotation.
       const dutyReward = villageDutyVictory(newBattle);
+      const releasedTeammates: BattleUserState[] = [];
       await Promise.all([
         ...(dutyReward ? [creditVillageDutyVictory(client, dutyReward)] : []),
         ...(user && other
@@ -433,7 +434,9 @@ export const updateBattle = async (
             );
             // Raid deletion prevents teammates from polling their own settlement.
             // The battle claim and guarded release exclude stale or prior claims.
-            if (raidBossDefeated && released.rowsAffected > 0) {
+            if (!released.rowsAffected) return;
+            releasedTeammates.push(teammate);
+            if (raidBossDefeated) {
               // Result calculation marks departure; preserve the cleanup snapshot.
               const teammateResult = calcBattleResult(
                 structuredClone(newBattle),
@@ -466,12 +469,13 @@ export const updateBattle = async (
         pusher &&
         (raidBossDefeated || territoryGuardianEnded || caravanSideDefeated)
       ) {
-        humanTeammates
-          .filter((u) => u.userId !== userId && !u.fledBattle)
+        releasedTeammates
+          .filter((u) => !u.fledBattle)
           .forEach((teammate) => {
             if (needsHospital(teammate)) return;
             void updateUserOnMap(pusher, teammate.sector, {
               ...teammate,
+              stealthActive: false,
               longitude: teammate.originalLongitude,
               latitude: teammate.originalLatitude,
               // Escorts leave their caravan's fight back in its queue, as leaveCombatStatus writes.
@@ -1965,11 +1969,15 @@ export const updateUser = async (
       });
     }
     // Update map status
-    if (result.curHealth > 0 || SPARRING_BATTLE_TYPES.includes(curBattle.battleType)) {
+    if (
+      userSettlementCommitted &&
+      (result.curHealth > 0 || SPARRING_BATTLE_TYPES.includes(curBattle.battleType))
+    ) {
       // The database writes remain parallel; office presence follows the guarded succession result.
       const didTransferKageSeat = await kageSettlement;
       void updateUserOnMap(pusher, user.sector, {
         ...user,
+        stealthActive: false,
         // A skipped transfer cannot validate the frozen office; canonical profile recovery owns it.
         ...(didTransferKageSeat === false ? { isElder: undefined } : {}),
         longitude: user.originalLongitude,
