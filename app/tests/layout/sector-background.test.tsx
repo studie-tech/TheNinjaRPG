@@ -12,7 +12,12 @@ import { useVillageDutyPursuit } from "@/hooks/useVillageDuty";
 import { useTravelCharacterSelection } from "@/layout/TravelCharacterActions";
 import { hasLiveMinigameProtection } from "@/libs/minigame";
 import { isAloneOnTile, travelActorKey } from "@/libs/rendering/travelPlacements";
-import { type FootingEvent, insideTravelCell } from "@/libs/sector-map/footing";
+import {
+  type FootingEvent,
+  insideTravelCell,
+  sameTravelCell,
+  type TravelCell,
+} from "@/libs/sector-map/footing";
 import type { SectorUser } from "@/libs/sector-map/world-types";
 import {
   isSectorPresenceStatus,
@@ -191,6 +196,8 @@ const setup = (
             presence?: ReturnType<typeof getSectorPresenceUpdate>;
           }
         >(),
+        lastMove: new Map<string, TravelCell & { at: number }>(),
+        earlyFootings: new Map<string, FootingEvent>(),
         footings: new Map<string, FootingEvent>(),
         queued: new Set<string>(),
         timer: undefined as ReturnType<typeof setTimeout> | undefined,
@@ -216,10 +223,15 @@ const setup = (
       }) as RouterOutputs["travel"]["getSectorData"];
       const usersRef = useRef<SectorUser[]>([]);
       const actorRevisionRef = useRef(0);
+      const remoteWalksRef = useRef(new Map<string, symbol>());
       const { updateUsersList: updateRemote, cancelArrival } = presenceMerge({
         userRef: { current: { userId: "actor" } },
         userData: { userId: "actor" },
         usersRef,
+        remoteWalksRef,
+        gridRef: { current: undefined },
+        findHex: () => undefined,
+        pathFinderRef: { current: undefined },
         sectorRef,
         actorRevisionRef,
         isActiveRef: { current: props.isActive },
@@ -261,9 +273,11 @@ const setup = (
         usersRef,
         arrivalsRef,
         insideTravelCell,
+        SECTOR_ARRIVAL_BATCH_LIMIT,
+        sameTravelCell,
         actorRevisionRef,
         publishSurroundings: () => {},
-        remoteWalksRef: { current: new Map() },
+        remoteWalksRef,
         pusher: {},
         props,
         utils,
@@ -527,6 +541,73 @@ it("defers unknown hidden presence and resolves visible arrivals without a secto
     "third",
   ]);
 });
+
+it("bounds unannounced stops without reading players and clears them on departure", async () => {
+  const test = setup(true);
+  await settle();
+  const point = { sector: 3, col: 2, row: 2, at: 300, x: 1, z: 0 };
+  for (let i = 0; i <= SECTOR_ARRIVAL_BATCH_LIMIT; i++)
+    test.footing({ ...point, userId: String(i) });
+  await advance(SECTOR_ARRIVAL_BATCH_MS);
+  const { earlyFootings } = test.result.current.arrivals;
+  expect(earlyFootings.size).toBe(SECTOR_ARRIVAL_BATCH_LIMIT);
+  expect(earlyFootings.has("0")).toBe(false);
+  expect(test.calls("travel.getSectorUsers")).toBe(0);
+  expect(test.receiveFooting).not.toHaveBeenCalled();
+  test.broadcast({ userId: "1", sector: 4, movedAt: 350 });
+  expect(earlyFootings.has("1")).toBe(false);
+  test.rerender({ isActive: true, sector: 4 });
+  expect(earlyFootings.size).toBe(0);
+  await settle();
+});
+
+it.each(["scene", "roster", "crossing", "intermediate"])(
+  "keeps a stop that beats its tile broadcast across %s updates",
+  async (scenario) => {
+    const player = {
+      userId: "walker",
+      sector: 3,
+      status: "AWAKE",
+      longitude: 1,
+      latitude: 2,
+    };
+    const destination = { ...player, longitude: 2 };
+    const crossing = scenario === "crossing";
+    const test = setup(true, false, async ([userId]) => [
+      { ...(crossing ? destination : player), userId },
+    ]);
+    await settle();
+    if (!crossing) {
+      test.broadcast({ ...player, movedAt: 100 });
+      await advance(SECTOR_ARRIVAL_BATCH_MS);
+    }
+    if (scenario !== "roster") test.setSceneReady(false);
+    const stop = { userId: "walker", sector: 3, col: 2, row: 2, at: 300, x: 1, z: 0 };
+    test.footing(stop);
+    test.footing({ ...stop, at: 250, x: 0.3 });
+    if (scenario === "roster") {
+      test.broadcast({ ...player, userId: "another", movedAt: 150 });
+      await advance(SECTOR_ARRIVAL_BATCH_MS);
+    }
+    if (scenario === "intermediate")
+      test.broadcast({ ...player, longitude: 3, movedAt: 150 });
+    test.setSceneReady(true);
+    expect(test.receiveFooting).not.toHaveBeenCalled();
+    if (crossing) {
+      expect(test.calls("travel.getSectorUsers")).toBe(0);
+      expect(test.result.current.usersRef.current).toEqual([]);
+    }
+    test.broadcast({
+      ...destination,
+      movedAt: 200,
+      ...(!crossing && { arrival: { x: -1, z: 0 } }),
+    });
+    if (crossing) await advance(SECTOR_ARRIVAL_BATCH_MS);
+    expect(test.result.current.usersRef.current[0]).toMatchObject(destination);
+    expect(test.receiveFooting).toHaveBeenCalledTimes(1);
+    expect(test.receiveFooting).toHaveBeenCalledWith(stop);
+  },
+);
 
 it.each(["arrival", "stop", "departure"])(
   "waits for the scene after installing an authenticated arrival (%s)",

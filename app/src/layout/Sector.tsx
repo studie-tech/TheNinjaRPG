@@ -134,6 +134,8 @@ import {
   type MapMovement,
   type SectorFooting,
   type SharedFooting,
+  sameTravelCell,
+  type TravelCell,
 } from "@/libs/sector-map/footing";
 import { buildWindowNav } from "@/libs/sector-map/navigation";
 import type { WithUnpackedMap } from "@/libs/sector-map/packing";
@@ -358,6 +360,8 @@ const SectorScene = (props: SectorProps & { centerEntry: SectorWindowEntry }) =>
       string,
       { presence?: ReturnType<typeof getSectorPresenceUpdate> }
     >(),
+    lastMove: new Map<string, TravelCell & { at: number }>(),
+    earlyFootings: new Map<string, FootingEvent>(),
     footings: new Map<string, FootingEvent>(),
     queued: new Set<string>(),
     timer: undefined as ReturnType<typeof setTimeout> | undefined,
@@ -376,6 +380,8 @@ const SectorScene = (props: SectorProps & { centerEntry: SectorWindowEntry }) =>
     arrivals.timer = undefined;
     arrivals.queued.clear();
     arrivals.wanted.clear();
+    arrivals.lastMove.clear();
+    arrivals.earlyFootings.clear();
     arrivals.footings.clear();
   }, [sector]);
   const routeTargetRef = useRef<TravelSnapshot["routeTarget"]>(
@@ -1144,6 +1150,7 @@ const SectorScene = (props: SectorProps & { centerEntry: SectorWindowEntry }) =>
   const cancelArrival = (userId: string) => {
     arrivalsRef.current.wanted.delete(userId);
     arrivalsRef.current.queued.delete(userId);
+    arrivalsRef.current.earlyFootings.delete(userId);
     arrivalsRef.current.footings.delete(userId);
   };
 
@@ -2126,51 +2133,65 @@ const SectorScene = (props: SectorProps & { centerEntry: SectorWindowEntry }) =>
     if (pusher) {
       // Confirmed moves can arrive out of order, even while the scene is loading.
       // Keep their server times through departures. Cosmetic footing only orders offsets.
-      const lastMoveAt = new Map<string, number>();
-      const receiveFooting = (point: FootingEvent) => {
-        const { wanted, footings } = arrivalsRef.current;
-        if (!wanted.has(point.userId)) {
-          // A position packet cannot reveal or create an actor.
-          const player = usersRef.current.find(
-            (u) => !u.isNpc && u.userId === point.userId,
-          );
-          if (player?.status !== "AWAKE") return;
-          if (
-            travel.scene.current &&
-            (remoteWalksRef.current.has(point.userId) ||
-              (player.longitude === point.col && player.latitude === point.row))
-          ) {
-            if ((footings.get(point.userId)?.at ?? Infinity) <= point.at)
-              footings.delete(point.userId);
+      const { lastMove, wanted, earlyFootings, footings } = arrivalsRef.current;
+      // Only a matching tile or move can authorize an offset. Wait for the
+      // authenticated row and scene independently of socket delivery order.
+      const receiveFooting = (
+        point: FootingEvent,
+        player = usersRef.current.find((u) => u.userId === point.userId),
+      ) => {
+        const id = point.userId;
+        if ((footings.get(id)?.at ?? -Infinity) >= point.at) return;
+        if (!wanted.has(id)) {
+          if (player?.status !== "AWAKE" || player.isNpc) return;
+          if (travel.scene.current) {
+            footings.delete(id);
             return travel.scene.current.receiveFooting(point);
           }
         }
-        // A stop can precede its tile broadcast, authenticated row or scene.
-        if ((footings.get(point.userId)?.at ?? -Infinity) < point.at)
-          footings.set(point.userId, point);
+        footings.set(id, point);
       };
       return subscribeSharedChannel(pusher, props.sector.toString(), {
         footing: (data: FootingEvent) => {
+          const id = data.userId;
+          const move = lastMove.get(id);
           if (
             data.sector !== props.sector ||
-            data.userId === userRef.current?.userId ||
-            data.at < (lastMoveAt.get(data.userId) ?? -Infinity) ||
+            id === userRef.current?.userId ||
+            data.at < (move?.at ?? -Infinity) ||
             !insideTravelCell(data)
           )
             return;
-          receiveFooting(data);
+          const player = usersRef.current.find((u) => u.userId === id);
+          if (player && (player.isNpc || player.status !== "AWAKE")) return;
+          if (
+            wanted.has(id) || remoteWalksRef.current.has(id)
+              ? move && sameTravelCell(move, data)
+              : player?.longitude === data.col && player.latitude === data.row
+          )
+            return receiveFooting(data, player);
+
+          // A stop may beat even the first arrival. Keep at most one batch
+          // awaiting tile broadcasts without requesting or revealing any user.
+          if ((earlyFootings.get(id)?.at ?? -Infinity) >= data.at) return;
+          earlyFootings.delete(id);
+          earlyFootings.set(id, data);
+          if (earlyFootings.size > SECTOR_ARRIVAL_BATCH_LIMIT) {
+            const oldest = earlyFootings.keys().next().value;
+            if (oldest !== undefined) earlyFootings.delete(oldest);
+          }
         },
         event: ({ movedAt, arrival, ...data }: UserData & MapMovement) => {
           if (data.userId && data.userId !== userRef.current?.userId) {
-            if (movedAt !== undefined) {
-              if ((lastMoveAt.get(data.userId) ?? -Infinity) >= movedAt) return;
-              lastMoveAt.set(data.userId, movedAt);
-            }
             const cell = {
               sector: data.sector,
               col: data.longitude,
               row: data.latitude,
             };
+            if (movedAt !== undefined) {
+              if ((lastMove.get(data.userId)?.at ?? -Infinity) >= movedAt) return;
+              lastMove.set(data.userId, { ...cell, at: movedAt });
+            }
             travel.scene.current?.forgetFooting(data.userId, cell, movedAt);
             // A broadcast with another sector means the user left this one
             if (data.sector !== props.sector) {
@@ -2185,26 +2206,20 @@ const SectorScene = (props: SectorProps & { centerEntry: SectorWindowEntry }) =>
             }
             // Register a missing player before handling the same move's offset.
             void updateUsersList(data, !isActiveRef.current);
-            const { footings } = arrivalsRef.current;
-            const stop = footings.get(data.userId);
-            if (stop) {
-              if (
-                data.status !== "AWAKE" ||
-                movedAt === undefined ||
-                stop.at <= movedAt
-              )
-                footings.delete(data.userId);
-              else if (stop.col === cell.col && stop.row === cell.row)
-                return receiveFooting(stop);
+            if (data.status !== "AWAKE" || movedAt === undefined) {
+              earlyFootings.delete(data.userId);
+              footings.delete(data.userId);
+              return;
             }
-            if (
-              movedAt !== undefined &&
-              arrival &&
-              data.status === "AWAKE" &&
-              insideTravelCell(arrival)
-            ) {
+            if ((footings.get(data.userId)?.at ?? Infinity) <= movedAt)
+              footings.delete(data.userId);
+            const stop = earlyFootings.get(data.userId);
+            if (stop && (stop.at <= movedAt || sameTravelCell(stop, cell))) {
+              earlyFootings.delete(data.userId);
+              if (stop.at > movedAt) return receiveFooting(stop);
+            }
+            if (arrival && insideTravelCell(arrival))
               receiveFooting({ ...arrival, ...cell, at: movedAt, userId: data.userId });
-            }
           }
         },
         // Events published while the socket was away are lost; reread the snapshot unless it
