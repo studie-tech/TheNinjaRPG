@@ -67,7 +67,9 @@ export default function BountyBoard({ userData }: BountyBoardProps) {
   const actionFeedback = useMutationFeedback();
   const { updateUser, prepareUserUpdate } = useRequiredUserInfo();
   const [bountyStatus, setBountyStatus] = useState<BountyStatus | "all">("OPEN");
-  const boardFilter = { limit: 20, status: bountyStatus };
+  const isStaff = canSeeHiddenBountyInfo(getContentRole(userData));
+  // A status picked before the staff filter was hidden must not keep narrowing the board.
+  const boardFilter = { limit: 20, status: isStaff ? bountyStatus : ("OPEN" as const) };
   const { prepareBoardUpdate, updateBoard } = useBountyBoardCacheUpdate(boardFilter);
   /** Capture the profile and the shown board filter before sending an action. */
   const prepareUpdates = () => ({
@@ -77,7 +79,6 @@ export default function BountyBoard({ userData }: BountyBoardProps) {
   const [addingMoneyTo, setAddingMoneyTo] = useState<string | null>(null);
   const [addMoneyAmount, setAddMoneyAmount] = useState<number>(0);
   const [lastElement, setLastElement] = useState<HTMLDivElement | null>(null);
-  const isStaff = canSeeHiddenBountyInfo(getContentRole(userData));
 
   const form = useForm<
     z.input<typeof createBountySchema>,

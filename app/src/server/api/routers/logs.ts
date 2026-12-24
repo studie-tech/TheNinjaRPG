@@ -43,9 +43,9 @@ export const logsRouter = createTRPCRouter({
           : null,
       ]);
       // Get entries
-      // Clan logs open on the clan page; every other log is read in the manual.
-      const authorRole =
-        user && input.logtype === "clan" ? getContentRole(user) : user?.role;
+      // The clan page asks for one clan's logs; the manual lists them for every clan.
+      const isClanPage = input.logtype === "clan" && !!input.relatedId;
+      const authorRole = user && isClanPage ? getContentRole(user) : user?.role;
       const canSeeAuthors = !!authorRole && canSeeSecretData(authorRole);
       const rows = await listActionLogForGetContentChanges(
         ctx.drizzle,
