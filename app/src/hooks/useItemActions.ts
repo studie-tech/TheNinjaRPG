@@ -310,6 +310,7 @@ export const useConsumeItem = ({
   // Selecting the id alone keeps the travel map from rendering on every move.
   const {
     data: userId,
+    timeDiff,
     prepareUserUpdate,
     updateUser,
     refreshUser,
@@ -337,7 +338,7 @@ export const useConsumeItem = ({
           void utils.bloodline.getSwapInfo
             .fetch(undefined, { staleTime: 0 })
             .catch(() => undefined)
-            .then((bloodlineSwap) =>
+            .then((swap) =>
               showRewardToast(
                 data.notifications ?? [],
                 rewards,
@@ -347,7 +348,13 @@ export const useConsumeItem = ({
                 undefined,
                 data.cacheRewards,
                 data.petRewards,
-                bloodlineSwap,
+                // The toast reads the deadline on the browser clock.
+                swap && {
+                  ...swap,
+                  availableAt:
+                    swap.availableAt &&
+                    new Date(new Date(swap.availableAt).getTime() + timeDiff),
+                },
               ),
             );
         } else {

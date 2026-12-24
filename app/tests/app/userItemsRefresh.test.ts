@@ -423,6 +423,7 @@ describe("inventory pages", () => {
         "updateUser",
         "prepareConsumptionUpdate",
         "updateConsumption",
+        "timeDiff",
         `return (${callbacks});`,
       )(
         utils,
@@ -436,6 +437,7 @@ describe("inventory pages", () => {
         vi.fn(async () => undefined),
         prepareConsumptionUpdate,
         consumptionController(utils),
+        60_000,
       ) as {
         onMutate: (variables: { userItemId: string }) => unknown;
         onSuccess: (
@@ -457,7 +459,11 @@ describe("inventory pages", () => {
       await waitFor(() => expect(rewardToast).toHaveBeenCalledTimes(1));
       expect(historyInvalidate).toHaveBeenCalledTimes(1);
       expect(fetchSwapInfo).toHaveBeenCalledTimes(1);
-      expect(rewardToast.mock.calls[0]?.[8]).toBe(swapInfo);
+      // The server deadline is shifted onto the browser clock for the toast.
+      expect(rewardToast.mock.calls[0]?.[8]).toEqual({
+        ...swapInfo,
+        availableAt: new Date("2026-12-29T08:01:00Z"),
+      });
     });
   }
 
