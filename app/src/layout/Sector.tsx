@@ -356,10 +356,8 @@ const SectorScene = (props: SectorProps & { centerEntry: SectorWindowEntry }) =>
   const remoteWalksRef = useRef(new Map<string, symbol>());
   /** Announced players missing from the snapshot; a burst resolves through one narrow read. */
   const arrivalsRef = useRef({
-    wanted: new Map<
-      string,
-      { presence?: ReturnType<typeof getSectorPresenceUpdate> }
-    >(),
+    wanted: new Map<string, PendingArrival>(),
+    staged: new WeakMap<object, PendingArrival>(),
     lastMove: new Map<string, TravelCell & { at: number }>(),
     earlyFootings: new Map<string, FootingEvent>(),
     footings: new Map<string, FootingEvent>(),
@@ -380,6 +378,7 @@ const SectorScene = (props: SectorProps & { centerEntry: SectorWindowEntry }) =>
     arrivals.timer = undefined;
     arrivals.queued.clear();
     arrivals.wanted.clear();
+    arrivals.staged = new WeakMap();
     arrivals.lastMove.clear();
     arrivals.earlyFootings.clear();
     arrivals.footings.clear();
@@ -1105,22 +1104,27 @@ const SectorScene = (props: SectorProps & { centerEntry: SectorWindowEntry }) =>
       // during the read; identity and disguise fields remain server-formatted.
       const arrived = users.flatMap((user) => {
         const pending = requested.get(user.userId);
-        return pending && arrivals.wanted.get(user.userId) === pending
-          ? [{ ...user, ...pending.presence }]
-          : [];
+        if (!pending || arrivals.wanted.get(user.userId) !== pending) return [];
+        const row = { ...user, ...pending.presence };
+        pending.presence = undefined;
+        return [row];
       });
       if (!mountedRef.current || sectorRef.current !== sector) {
         clearRequested();
         return;
       }
       const liveUsers = new Map(usersRef.current.map((user) => [user.userId, user]));
-      await addArrivals(snapshot, arrived, liveUsers);
+      const applied = await addArrivals(snapshot, arrived, liveUsers);
       // The cache can settle before React installs the roster. Keep only accepted
       // arrivals pending until that effect can deliver their latest footing.
       const cached = utils.travel.getSectorData.getData({ sector });
       for (const { userId } of arrived) {
-        if (cached?.users.some((user) => user.userId === userId))
-          requested.delete(userId);
+        const row = cached?.users.find((user) => user.userId === userId);
+        const pending = requested.get(userId);
+        if (!row || !pending) continue;
+        if (applied && arrivals.wanted.get(userId) === pending)
+          arrivals.staged.set(row, pending);
+        requested.delete(userId);
       }
       clearRequested();
     } catch {
@@ -2506,9 +2510,15 @@ const SectorScene = (props: SectorProps & { centerEntry: SectorWindowEntry }) =>
   // Update the state containing sorrounding users on first load
   useEffect(() => {
     if (userData) {
+      const { wanted, queued, staged } = arrivalsRef.current;
       const enrichedData =
         fetchedUsers
-          ?.map((user) => {
+          ?.flatMap((row) => {
+            // Only replay broadcasts for this exact authenticated row and visit.
+            const pending = staged.get(row);
+            if (pending && pending !== wanted.get(row.userId)) return [];
+            staged.delete(row);
+            const user = pending?.presence ? { ...row, ...pending.presence } : row;
             const allianceStatus =
               ("warRelationship" in user ? user.warRelationship : undefined) ??
               getAllyStatus(userData?.village, user.villageId);
@@ -2535,7 +2545,6 @@ const SectorScene = (props: SectorProps & { centerEntry: SectorWindowEntry }) =>
             }
           : user,
       );
-      const { wanted, queued } = arrivalsRef.current;
       for (const user of usersRef.current) {
         wanted.delete(user.userId);
         queued.delete(user.userId);
@@ -3481,6 +3490,8 @@ const OBJECTIVE_PIN = { width: 1.5, height: 1.75 };
 /** Whether a lesson asks the player to tap their objective's marker on the map. */
 const marksObjective = (step: { elementIds?: readonly string[] } | undefined) =>
   !!step?.elementIds?.includes(TUTORIAL_OBJECTIVE_MARKER_ID);
+
+type PendingArrival = { presence?: ReturnType<typeof getSectorPresenceUpdate> };
 
 type SectorWindowEntry = WithUnpackedMap<
   RouterOutputs["worldMap"]["getPackedSectorWindow"]["sectors"][number]
