@@ -296,11 +296,11 @@ export const findAiForClone = (client: DrizzleClient, userId: string) =>
         },
         with: spriteUserRelations.items.with,
       },
-      cosmeticSlots: true,
+      cosmeticSlots: cosmeticSlotRelation,
     },
   });
 
-type WardrobeSlot = typeof userCosmeticSlot.$inferInsert;
+export type WardrobeSlot = typeof userCosmeticSlot.$inferInsert;
 
 /** Only save an override while the item and its selected variant still exist. */
 const selectWardrobeSlot = ({

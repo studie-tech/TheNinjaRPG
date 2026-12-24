@@ -27,14 +27,9 @@ export const resolveNpcEquipment = (
   const layers = Object.values(
     resolveNpcInventory(template.items, outfit?.equipmentSlots),
   );
-  for (const { slot, item, variant } of template.cosmeticSlots ?? []) {
-    const position = ItemSlots.find((value) => value === slot);
-    if (!item || !position || !isCompatibleEquipSlot(position, item.slot)) continue;
-    const original = npcEquipmentLayer(base, position);
-    if (!original) continue;
-    const visual = resolveItemSprite(item, variant);
-    if (visual.profile === "NONE") continue;
-    layers.push(npcCosmeticLayer(position, original, visual));
+  for (const saved of template.cosmeticSlots ?? []) {
+    const layer = resolveNpcCosmetic(base, saved);
+    if (layer) layers.push(layer);
   }
   if (!layers.length) return;
   const appearance = withSpriteEquipment(base, layers);
@@ -46,6 +41,20 @@ export const resolveNpcEquipment = (
   )
     return;
   return appearance;
+};
+
+/** A stale override leaves the fitted inventory visible. */
+export const resolveNpcCosmetic = (
+  base: SpriteAppearance,
+  { slot, item, variant }: NonNullable<SpriteUser["cosmeticSlots"]>[number],
+) => {
+  const position = ItemSlots.find((value) => value === slot);
+  if (!item || !position || !isCompatibleEquipSlot(position, item.slot)) return;
+  const original = npcEquipmentLayer(base, position);
+  if (!original) return;
+  const visual = resolveItemSprite(item, variant);
+  if (visual.profile === "NONE") return;
+  return npcCosmeticLayer(position, original, visual);
 };
 
 /** Only inventory fitted to the portrait contributes a visual. Other gear is mechanical. */

@@ -293,7 +293,7 @@ describeWithDatabase("Staff AI wardrobe", () => {
     expect((await editor.saveWardrobe(clear)).success).toBe(true);
     expect((await loadActor()).version).toBe(before.version);
   });
-  it("clones the fitted variant as an override without activating armor or changing loot", async () => {
+  it("clones the fitted variant over a stale override without activating armor or changing loot", async () => {
     const db = await getTestDatabase();
     const userId = "smith";
     await insertUsers([
@@ -314,6 +314,7 @@ describeWithDatabase("Staff AI wardrobe", () => {
         characterProfile: "sash",
         characterColor: "brown",
       },
+      { id: "stale", name: "Old belt", slot: "WAIST", characterProfile: "NONE" },
     ]);
     await db.insert(itemVariant).values({
       id: "dye",
@@ -333,7 +334,10 @@ describeWithDatabase("Staff AI wardrobe", () => {
       },
       { userId, itemId: "coat", equipped: "CHEST" },
     ]);
-    await db.insert(userCosmeticSlot).values({ userId, slot: "FEET", itemId: "wrong" });
+    await db.insert(userCosmeticSlot).values([
+      { userId, slot: "FEET", itemId: "wrong" },
+      { userId, slot: "WAIST", itemId: "stale" },
+    ]);
     const original = resolveNpcEquipment((await findAiWardrobe(db, userId))!);
     expect(original?.layers.find((layer) => layer.slot === "WAIST")?.color).toBe(
       "blue",
