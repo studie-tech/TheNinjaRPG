@@ -1,7 +1,7 @@
 import { memo, useEffect, useRef } from "react";
 import type { TdSfx } from "@/drizzle/constants";
 import { useGameScene } from "@/hooks/game-scene";
-import Loader from "@/layout/Loader";
+import { ArenaLoader } from "@/layout/Loader";
 import WebGlError from "@/layout/WebGLError";
 import {
   createTowerDefenseScene,
@@ -51,11 +51,7 @@ const TowerDefenseArenaInner = (props: TowerDefenseArenaProps) => {
         props.fill ? "h-full" : "aspect-[5/4] max-h-[70vh] min-h-[320px]",
       )}
     >
-      {!isReady && (
-        <div className="absolute inset-0 flex items-center justify-center bg-black/70 text-white">
-          <Loader explanation="Preparing battlefield..." />
-        </div>
-      )}
+      {!isReady && <ArenaLoader />}
     </div>
   );
 };

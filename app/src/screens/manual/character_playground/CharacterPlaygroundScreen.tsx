@@ -92,8 +92,12 @@ function CharacterPlayground({ userId }: { userId: string }) {
   const [stackPieces, setStackPieces] = useState(false);
   const [playing, setPlaying] = useState(true);
   const [time, setTime] = useState(0);
-  const [duration, setDuration] = useState(0);
-  const [origin, setOrigin] = useState(() => performance.now());
+  const [clip, setClip] = useState<{
+    animation: Recipe["animation"];
+    duration: number;
+  }>();
+  const duration = clip?.animation === recipe.animation ? clip.duration : 0;
+  const [origin, setOrigin] = useState(0);
   const [backdrop, setBackdrop] = useState("neutral");
   const [sharing, setSharing] = useState(false);
   const [recipeText, setRecipeText] = useState("");
@@ -143,7 +147,7 @@ function CharacterPlayground({ userId }: { userId: string }) {
   const inspection = useMemo(
     () => ({
       direction: recipe.direction,
-      playing,
+      playing: playing && duration > 0,
       time: Math.min(time, duration),
       origin,
     }),
@@ -403,7 +407,12 @@ function CharacterPlayground({ userId }: { userId: string }) {
                   appearance={appearance}
                   animation={recipe.animation}
                   inspection={inspection}
-                  onAnimationDuration={setDuration}
+                  onAnimationDuration={(seconds) => {
+                    // Start when the selected motion loads. Outfit edits keep its clock.
+                    if (duration === seconds) return;
+                    if (!duration) setOrigin(performance.now());
+                    setClip({ animation: recipe.animation, duration: seconds });
+                  }}
                   allowHeadZoom
                   className={cn("w-full max-w-64", background)}
                   label="Your character"

@@ -2,6 +2,7 @@ import { memo, useEffect, useRef } from "react";
 import type { CsSfx } from "@/drizzle/constants";
 import { useCharacterModelSources } from "@/hooks/characterModels";
 import { useGameScene } from "@/hooks/game-scene";
+import { ArenaLoader } from "@/layout/Loader";
 import WebGlError from "@/layout/WebGLError";
 import type { CsStage } from "@/libs/chakraStorm/content";
 import {
@@ -46,7 +47,9 @@ const ChakraStormArenaInner = (props: ChakraStormArenaProps) => {
     <div
       ref={mount}
       className="absolute inset-0 touch-none overflow-hidden select-none [&>canvas]:absolute [&>canvas]:inset-0"
-    />
+    >
+      {!isReady && <ArenaLoader />}
+    </div>
   );
 };
 
