@@ -4634,6 +4634,8 @@ export const initiateBattle = async (
                 }),
                 updateUserOnMap(pusher, user.sector, {
                   ...user,
+                  stealthActive:
+                    user.stealthActive && !stealthBreakUserIds.includes(user.userId),
                   status: "BATTLE",
                   battleId,
                 }),
