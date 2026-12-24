@@ -31,8 +31,6 @@ export const EquipmentPreview = ({
       </Button>
     </PopoverTrigger>
     <PopoverContent
-      align={label ? "center" : "start"}
-      side={label ? "bottom" : "right"}
       collisionPadding={8}
       className="max-h-[var(--radix-popover-content-available-height)] w-88 max-w-[calc(100vw-1rem)] overflow-y-auto p-3"
       aria-label={label ?? "Equipped appearance"}
