@@ -1,5 +1,4 @@
 import { zodResolver } from "@hookform/resolvers/zod";
-import { useState } from "react";
 import { useForm, useWatch } from "react-hook-form";
 import { api, type RouterInputs } from "@/app/_trpc/client";
 import { GameAssetTypes } from "@/drizzle/constants";
@@ -38,8 +37,6 @@ export const useGameAssetPages = (
  */
 export const useAssetEditForm = (asset: GameAsset, refetch: () => Promise<unknown>) => {
   const saveFeedback = useMutationFeedback();
-  // Retain failure feedback until resubmission; editing a draft must not erase a new error.
-  const [saveError, setSaveError] = useState<string | null>(null);
   const utils = api.useUtils();
   const invalidateCharacterCatalog = useCharacterCatalogInvalidation();
 
@@ -61,8 +58,8 @@ export const useAssetEditForm = (asset: GameAsset, refetch: () => Promise<unknow
     api.gameAsset.update.useMutation({
       onSuccess: async (data, variables) => {
         saveFeedback.report(data, "Saved");
-        if (data.success) form.reset(form.getValues());
         if (data.success) {
+          form.reset(form.getValues());
           await Promise.all([
             refetch(),
             ...(asset.type === "CHARACTER" || variables.data.type === "CHARACTER"
@@ -74,40 +71,34 @@ export const useAssetEditForm = (asset: GameAsset, refetch: () => Promise<unknow
             utils.gameAsset.getNameTags.invalidate(),
             utils.misc.getAllGameAssetNames.invalidate(),
           ]);
-        } else {
-          setSaveError(data.message);
         }
       },
-      onError: (error) => setSaveError(error.message),
+      onError: (error) =>
+        saveFeedback.report({ success: false, message: error.message }),
     });
 
   // Form submission
-  const handleAssetSubmit = form.handleSubmit(
-    async (data: ZodGameAssetType) => {
-      setSaveError(null);
-      const next = {
-        ...asset,
-        ...data,
-        ...(data.type === "CHARACTER" ? { licenseDetails: "", url: "" } : {}),
-      };
-      await submitContent(asset, next, (newAsset) =>
-        updateAsset({
-          id: asset.id,
-          expectedManifestSha256: asset.characterManifest?.sha256 ?? null,
-          data: {
-            ...newAsset,
-            characterManifest:
-              newAsset.characterManifest?.format === "model"
-                ? { ...newAsset.characterManifest, format: "model" }
-                : null,
-          },
-        }),
-      );
-    },
-    (_errors) => {
-      setSaveError(null);
-    },
-  );
+  const handleAssetSubmit = form.handleSubmit(async (data: ZodGameAssetType) => {
+    saveFeedback.clear();
+    const next = {
+      ...asset,
+      ...data,
+      ...(data.type === "CHARACTER" ? { licenseDetails: "", url: "" } : {}),
+    };
+    await submitContent(asset, next, (newAsset) =>
+      updateAsset({
+        id: asset.id,
+        expectedManifestSha256: asset.characterManifest?.sha256 ?? null,
+        data: {
+          ...newAsset,
+          characterManifest:
+            newAsset.characterManifest?.format === "model"
+              ? { ...newAsset.characterManifest, format: "model" }
+              : null,
+        },
+      }),
+    );
+  }, saveFeedback.clear);
 
   // Subscribe to media/type changes without react-hook-form's compiler-incompatible watch.
   const [imageUrl, soundUrl, type] = useWatch({
@@ -193,6 +184,5 @@ export const useAssetEditForm = (asset: GameAsset, refetch: () => Promise<unknow
         : formData,
     handleAssetSubmit,
     isUpdating,
-    saveError,
   };
 };
