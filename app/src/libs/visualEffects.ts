@@ -29,6 +29,12 @@ export const DEFAULT_VISUAL_EFFECTS: VisualEffects = {
   wildlife: true,
 };
 
+/** Keep playback controls and renderers on the same device motion preferences. */
+export const canPlaySpriteAnimations = (
+  effects: VisualEffects,
+  reducedMotion: boolean,
+) => effects.spriteAnimations && !reducedMotion;
+
 /**
  * Materialize missing split choices from saved groups; explicit split preferences win.
  * New devices and malformed values default on. Persisting each split prevents later
