@@ -964,20 +964,30 @@ const SectorScene = (props: SectorProps & { centerEntry: SectorWindowEntry }) =>
             );
           }
         }
+        // A public event may move a masked player but cannot replace their identity or art.
+        const presence =
+          data.userId === userRef.current?.userId
+            ? data
+            : {
+                ...getSectorPresenceUpdate(data),
+                ...(data.stealthActive !== undefined && {
+                  stealthActive: data.stealthActive,
+                }),
+              };
+        const mergePresence = (before: SectorUser, tile?: TerrainHex) => ({
+          ...before,
+          ...presence,
+          allianceStatus,
+          experience: data.experience ?? before.experience,
+          rank: data.rank ?? before.rank,
+          ...(tile && { longitude: tile.col, latitude: tile.row }),
+        });
         // An authoritative arrival can be unreachable on foot, for example after a jump.
         if (!path?.length) {
           // User exists - instant movement, which also ends any walk in progress
           if (remoteWalksRef.current.delete(data.userId))
             motionStepsRef.current.delete(data.userId);
-          usersRef.current[idx] = {
-            ...usersRef.current[idx],
-            ...(data.userId === userRef.current?.userId
-              ? data
-              : getSectorPresenceUpdate(data)),
-            allianceStatus,
-            experience: data.experience ?? usersRef.current[idx].experience,
-            rank: data.rank ?? usersRef.current[idx].rank,
-          };
+          usersRef.current[idx] = mergePresence(usersRef.current[idx]);
         } else {
           const walks = remoteWalksRef.current;
           const walk = Symbol();
@@ -1004,18 +1014,7 @@ const SectorScene = (props: SectorProps & { centerEntry: SectorWindowEntry }) =>
               { sector: data.sector, x: before.longitude, y: before.latitude },
               { sector: data.sector, x: tile.col, y: tile.row },
             );
-            usersRef.current[index] = {
-              ...before,
-              ...data,
-              avatar: before.avatar,
-              avatarLight: before.avatarLight,
-              username: before.username,
-              experience: data.experience ?? before.experience,
-              rank: data.rank ?? before.rank,
-              allianceStatus,
-              longitude: tile.col,
-              latitude: tile.row,
-            };
+            usersRef.current[index] = mergePresence(before, tile);
             actorRevisionRef.current++;
             await sleep(motion?.vault?.duration ?? SECTOR_WALK_STEP_MS);
             if (motion && motionStepsRef.current.get(data.userId) === motion)

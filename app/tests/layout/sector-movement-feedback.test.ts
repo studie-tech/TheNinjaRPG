@@ -452,6 +452,40 @@ const remotePosition = (longitude: number, latitude = 0) => ({
   latitude,
 });
 
+it.each([true, false])(
+  "keeps a masked player's identity during movement (active %s)",
+  async (active) => {
+    const player = {
+      ...remotePosition(0),
+      username: "ANBU",
+      avatar: "mask",
+      avatarLight: "mask-light",
+      spriteAppearance: { layers: [{ profile: "uniform" }] },
+      isMasked: true,
+      experience: 100,
+      rank: "JONIN",
+      stealthActive: true,
+    };
+    const test = walkScope([player], true);
+    test.scope.isActiveRef.current = active;
+    test.broadcast({
+      ...remotePosition(2),
+      username: "Hidden name",
+      avatar: "face",
+      avatarLight: "face-light",
+      spriteAppearance: { layers: [{ profile: "personal" }] },
+      isMasked: false,
+      stealthActive: false,
+    });
+    while (test.sleepers.length) await test.releaseStep();
+    expect(test.scope.usersRef.current[0]).toMatchObject({
+      ...player,
+      longitude: 2,
+      stealthActive: false,
+    });
+  },
+);
+
 it("refines only an existing awake remote actor on the published tile", () => {
   const player = { ...remotePosition(2), status: "AWAKE" };
   const test = walkScope([player]);

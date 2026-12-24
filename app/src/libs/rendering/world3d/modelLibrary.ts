@@ -6,7 +6,10 @@ import {
 } from "@/libs/rendering/world3d/modelProfile";
 import type { CharacterManifestReference } from "@/validators/characterManifest";
 import type { CharacterModelProfile } from "@/validators/characterModel";
-import { characterModelLibraryValidator } from "@/validators/characterModel";
+import {
+  characterModelLibraryValidator,
+  hasCharacterHandAttachment,
+} from "@/validators/characterModel";
 
 /** Validate native discovery against the scene publication before offering palettes or equipment. */
 export const readCharacterModelLibrary = async (signal: AbortSignal) => {
@@ -68,11 +71,7 @@ export const characterModelDesign = (profile: CharacterModelProfile) => {
     ),
     surfaces: presentation.surfaces,
     thumbnails: presentation.thumbnails,
-    held: ["male", "female"].every((body) =>
-      profile.variants[body as "male" | "female"].main.some((part) =>
-        part.attachments.some(({ bone }) => bone === "hand_r" || bone === "hand_l"),
-      ),
-    ),
+    held: Object.values(profile.variants).every(hasCharacterHandAttachment),
   };
 };
 

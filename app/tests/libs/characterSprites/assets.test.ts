@@ -4,18 +4,21 @@ import { resolveSpriteAppearance } from "@/libs/characterSprites/appearance";
 import { characterAtlasResources } from "@/libs/characterSprites/atlases";
 import { characterFrame, spriteLayerSheets } from "@/libs/characterSprites/catalog";
 import { characterAtlasFrame } from "@/libs/characterSprites/frames";
-import { characterArtworkFingerprint } from "@/libs/characterSprites/media";
 import { isBunnyCdnUrl } from "@/utils/image";
 import { characterAnimationNames } from "@/validators/characterSprites";
-import { characterAssets, characterCatalog } from "../../setup/characterSprites";
+import {
+  characterArtworkFingerprint,
+  characterAssets,
+  characterCatalog,
+} from "../../setup/characterSprites";
 
 // Publication verifies CDN bytes; these checks validate the complete bundled manifest offline.
 describe("published character artwork", () => {
-  it("binds preview and map density manifests to the exact gameplay definition", async () => {
+  it("binds preview and map density manifests to the exact gameplay definition", () => {
     for (const asset of characterAssets) {
       const preview = asset.characterConfig.preview;
       expect(preview).toBeDefined();
-      const source = await characterArtworkFingerprint(characterCatalog, asset.id);
+      const source = characterArtworkFingerprint(characterCatalog, asset.id);
       expect(preview?.source).toBe(source);
       expect(asset.characterConfig.map?.source).toBe(source);
       expect(Object.keys(asset.characterConfig.map?.tiers ?? {}).sort()).toEqual([
