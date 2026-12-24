@@ -11,6 +11,7 @@ import {
 import { decodeCharacterManifest } from "@/libs/characterSprites/manifest";
 import { chunkArray } from "@/utils/array";
 import { canonicalJson } from "@/utils/canonicalJson";
+import type { CharacterBody, SpriteLayer } from "@/validators/characterSprites";
 import index from "../../drizzle/data/characterSprites/index.json";
 import { publishedCharacterSpriteAssets } from "./publishedCharacterSprites";
 
@@ -85,4 +86,13 @@ export const characterArtworkFingerprint = (
     variants: expandCharacterDesignVariants(catalog, profile),
   });
   return createHash("sha256").update(source).digest("hex");
+};
+
+/** Require an exact published variant for a saved appearance layer. */
+export const publishedLayerSheets = (body: CharacterBody, layer: SpriteLayer) => {
+  const { profile, color, eyes } = layer;
+  const key = `${profile}/${body}/${color}/${eyes ?? characterCatalog.designs[profile]?.defaultEyes}`;
+  const sheets = characterCatalog.entries[key];
+  if (!sheets?.length) throw new Error(`Missing published variant ${key}`);
+  return sheets;
 };

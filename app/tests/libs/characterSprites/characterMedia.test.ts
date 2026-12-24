@@ -3,7 +3,7 @@ import { deflateSync, inflateSync } from "node:zlib";
 import { characterAtlasResources } from "@/libs/characterSprites/atlases";
 import {
   buildCharacterCatalog,
-  spriteLayerSheets,
+  expandCharacterDesignVariants,
 } from "@/libs/characterSprites/catalog";
 import { shadeCharacterMedia } from "@/libs/characterSprites/characterMedia";
 import { decodeCharacterMedia } from "@/libs/characterSprites/characterMediaDecode";
@@ -291,17 +291,7 @@ it("preserves the shared container and independent skin ramps through catalog tr
       buildCharacterCatalog([{ id: "body", characterConfig: config }]),
     ),
   );
-  for (const body of ["male", "female"] as const)
-    for (const mode of ["all", "travel"] as const) {
-      const layer = { profile: "body", color: "black" },
-        appearance = { version: 1 as const, body, layers: [layer] };
-      const selected = spriteLayerSheets(catalog, appearance, layer, mode)[0]!;
-      expect(selected.image).toBe(image);
-      expect(selected.depth).toBe(image);
-      expect(selected.intensityTint).toEqual([0, 0, 1]);
-      expect(selected.offhand?.intensityTint).toEqual([0, 0, 1]);
-      expect(selected.fourTone).toEqual(material);
-    }
+  expect(expandCharacterDesignVariants(catalog, "body")).toEqual(config.variants);
   expect(characterAtlasResources(config)).toHaveLength(1);
   expect(
     characterConfigValidator.safeParse({

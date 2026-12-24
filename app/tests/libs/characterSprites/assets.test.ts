@@ -2,7 +2,6 @@ import { describe, expect, it } from "bun:test";
 import { existsSync } from "node:fs";
 import { resolveSpriteAppearance } from "@/libs/characterSprites/appearance";
 import { characterAtlasResources } from "@/libs/characterSprites/atlases";
-import { spriteLayerSheets } from "@/libs/characterSprites/catalog";
 import { characterAtlasFrame } from "@/libs/characterSprites/frames";
 import { isBunnyCdnUrl } from "@/utils/image";
 import { characterAnimationNames } from "@/validators/characterSprites";
@@ -10,6 +9,7 @@ import {
   characterArtworkFingerprint,
   characterAssets,
   characterCatalog,
+  publishedLayerSheets,
 } from "../../setup/characterSprites";
 
 // Publication verifies CDN bytes; these checks validate the complete bundled manifest offline.
@@ -134,12 +134,10 @@ describe("published character artwork", () => {
       });
       const resources = new Map<string, number>();
       for (const layer of appearance.layers) {
-        const travelSheets = spriteLayerSheets(
-          characterCatalog,
-          appearance,
-          layer,
-          "travel",
+        const travelSheets = publishedLayerSheets(body, layer).flatMap(
+          (sheet) => sheet.travel ?? [],
         );
+        expect(travelSheets.length).toBeGreaterThan(0);
         for (const travel of travelSheets) {
           const layout = characterCatalog.layouts[travel.layout]!;
           expect(Object.keys(layout.clips).sort()).toEqual(["idle", "stand", "walk"]);
@@ -161,11 +159,9 @@ describe("published character artwork", () => {
           resources.set(travel.depth!, width * height * 4);
         }
       }
-      const attack = spriteLayerSheets(
-        characterCatalog,
-        appearance,
-        appearance.layers[0]!,
-      ).find((sheet) => characterCatalog.layouts[sheet.layout]!.clips.slash)!;
+      const attack = publishedLayerSheets(body, appearance.layers[0]!).find(
+        (sheet) => characterCatalog.layouts[sheet.layout]!.clips.slash,
+      )!;
       expect(attack).toBeDefined();
       expect(
         [...resources.values()].reduce((sum, bytes) => sum + bytes, 0),

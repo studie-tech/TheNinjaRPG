@@ -1,4 +1,3 @@
-import { characterDyeMask } from "@/libs/characterSprites/dyeMasks";
 import type {
   CharacterAssetSheet,
   CharacterConfig,
@@ -10,12 +9,6 @@ import type {
   SpriteAppearance,
   SpriteLayer,
 } from "@/validators/characterSprites";
-import {
-  characterDyeRegions,
-  characterDyeZones,
-  characterMaterials,
-} from "@/validators/characterSprites";
-
 /** A layer's full poses and its optional movement-only atlas share the same visual selection. */
 export type CharacterSheet = {
   image: string;
@@ -23,8 +16,6 @@ export type CharacterSheet = {
   fourTone?: CharacterAssetSheet["fourTone"];
   depth?: string;
   bodyRegions?: boolean;
-  /** Runtime-only cloth selection; source geometry and shared atlases stay immutable. */
-  dyeRegions?: readonly number[];
   palette?: number;
   z: number;
   layout: number;
@@ -36,8 +27,6 @@ export type CharacterSheet = {
 };
 /** A scene owns one resolved database snapshot, keeping all its actors on the same artwork. */
 export type CharacterCatalog = {
-  /** Scene-local hydration loads definitions only when a visible character uses them. */
-  ensureProfiles?: (profiles: readonly string[]) => Promise<void>;
   entries: Record<string, CharacterSheet[]>;
   layouts: CharacterLayout[];
   palettes?: NonNullable<CharacterAssetSheet["palette"]>[];
@@ -319,171 +308,4 @@ export const expandCharacterDesignVariants = (
       .filter(([key]) => key.startsWith(`${id}/`))
       .map(([key, sheets]) => [key.slice(id.length + 1), sheets.map(expand)]),
   );
-};
-
-/** Missing colours resolve to the design's authored default palette. */
-export const spriteLayerSheets = (
-  characterCatalog: CharacterCatalog,
-  appearance: SpriteAppearance,
-  layer: SpriteLayer,
-  mode: "all" | "travel" = "all",
-): CharacterSheet[] => {
-  const design = characterCatalog.designs[layer.profile];
-  const sheets = resolveCharacterVariantSheets(
-    (color, eyes) =>
-      characterCatalog.entries[`${layer.profile}/${appearance.body}/${color}/${eyes}`],
-    design,
-    layer,
-  );
-  if (!sheets)
-    throw new Error(
-      `Sprite selection is unavailable: ${layer.profile}/${appearance.body}/${layer.color}/${layer.eyes ?? design?.defaultEyes ?? "blue"}`,
-    );
-  const selected =
-    mode === "travel"
-      ? sheets.flatMap((sheet) =>
-          sheet.travel
-            ? [
-                {
-                  ...sheet.travel,
-                  ...(sheet.part ? { part: sheet.part } : {}),
-                  ...(sheet.material ? { material: sheet.material } : {}),
-                  ...(sheet.component ? { component: sheet.component } : {}),
-                  ...(sheet.dyeRegions ? { dyeRegions: sheet.dyeRegions } : {}),
-                },
-              ]
-            : [],
-        )
-      : sheets;
-  const characterPalette = {
-    skin:
-      (
-        appearance.layers.find(
-          (entry) => characterCatalog.designs[entry.profile]?.category === "body",
-        ) ??
-        appearance.layers.find(
-          (entry) => characterCatalog.designs[entry.profile]?.category === "head",
-        )
-      )?.color ?? "light",
-    hair:
-      appearance.layers.find((entry) =>
-        ["hair", "beard"].includes(
-          characterCatalog.designs[entry.profile]?.category ?? "",
-        ),
-      )?.color ?? "black",
-    eyes:
-      appearance.layers.find(
-        (entry) => characterCatalog.designs[entry.profile]?.category === "head",
-      )?.eyes ?? "blue",
-  };
-  const resolvePalette = (sheet: CharacterSheet): CharacterSheet => {
-    const palette =
-      sheet.palette !== undefined
-        ? characterCatalog.palettes?.[sheet.palette]
-        : undefined;
-    return {
-      ...sheet,
-      image: palette?.images[characterPalette[palette.channel]] ?? sheet.image,
-      ...(palette?.intensityTints?.[characterPalette[palette.channel]]
-        ? { intensityTint: palette.intensityTints[characterPalette[palette.channel]] }
-        : {}),
-      ...(sheet.offhand ? { offhand: resolvePalette(sheet.offhand) } : {}),
-    };
-  };
-  return selected.map(resolvePalette);
-};
-
-/** Resolve base and material palettes together, retaining the eyes of the selected base. */
-export const resolveCharacterVariantSheets = <
-  T extends Pick<CharacterSheet, "part" | "material" | "bodyRegions"> & DyeAtlas,
->(
-  sheetsFor: (color: string, eyes: string) => T[] | undefined,
-  defaults:
-    | Pick<CharacterConfig, "defaultColor" | "defaultEyes" | "materialPalette">
-    | undefined,
-  selection: Pick<SpriteLayer, "color" | "eyes" | "materialColors">,
-): (T & { dyeRegions?: readonly number[] })[] | undefined => {
-  const defaultEyes = defaults?.defaultEyes ?? "blue";
-  const eyes = selection.eyes ?? defaultEyes;
-  const color = selection.color === "blonde" ? "yellow" : selection.color;
-  const requested = sheetsFor(color, eyes);
-  const base = requested ?? sheetsFor(defaults?.defaultColor ?? "gray", defaultEyes);
-  const baseEyes = requested ? eyes : defaultEyes;
-  // Resolve only the small colour table; each atlas still shades in one pixel pass.
-  const dyeAtlas = (atlas: DyeAtlas, clothColor?: string): DyeAtlas => {
-    if (!defaults?.materialPalette || (!clothColor && !selection.materialColors))
-      return atlas;
-    const fourTone = atlas.fourTone;
-    const tints = { ...fourTone?.tints };
-    for (const code of new Set(characterDyeMask(fourTone?.channels))) {
-      const channel = characterMaterials[Number(code) - 1];
-      if (!channel) continue;
-      const color =
-        (channel === "cloth" && clothColor) || selection.materialColors?.[channel];
-      const tint = color && defaults?.materialPalette?.[color];
-      if (tint) tints[channel] = tint;
-    }
-    return {
-      ...atlas,
-      ...(fourTone?.channels && Object.keys(tints).length
-        ? { fourTone: { ...fourTone, tints } }
-        : {}),
-      ...(atlas.offhand ? { offhand: dyeAtlas(atlas.offhand, clothColor) } : {}),
-      ...(atlas.travel ? { travel: dyeAtlas(atlas.travel, clothColor) } : {}),
-    };
-  };
-  return base?.flatMap((sheet) => {
-    const paletteSheet = (color: string) =>
-      sheetsFor(color, baseEyes)?.find(
-        (candidate) =>
-          candidate.part === sheet.part && candidate.material === sheet.material,
-      );
-    const materialColor = sheet.material && selection.materialColors?.[sheet.material];
-    const mapped = !!sheet.fourTone?.channels;
-    const selected = mapped
-      ? { ...sheet, ...dyeAtlas(sheet) }
-      : (materialColor && sheet.part && paletteSheet(materialColor)) || sheet;
-    if (sheet.material !== "cloth" || !sheet.bodyRegions || !sheet.part)
-      return [selected];
-    // Region masks split only cloth: exposed skin and fixed details keep their own palettes.
-    const palettes = new Map<string, { sheet: T; regions: number[] }>();
-    for (const zone of characterDyeZones) {
-      const color = selection.materialColors?.[zone];
-      if (mapped && color === selection.materialColors?.cloth) continue;
-      const candidate =
-        color &&
-        (mapped
-          ? defaults?.materialPalette?.[color] && {
-              ...sheet,
-              ...dyeAtlas(sheet, color),
-            }
-          : paletteSheet(color));
-      if (!color || !candidate || candidate === selected) continue;
-      const group = palettes.get(color) ?? { sheet: candidate, regions: [] };
-      group.regions.push(...characterDyeRegions[zone]);
-      palettes.set(color, group);
-    }
-    const zones = [...palettes.values()].map(({ sheet, regions }) => ({
-      ...sheet,
-      dyeRegions: regions,
-    }));
-    if (!zones.length) return [selected];
-    const dyed = new Set<number>(zones.flatMap((zone) => [...zone.dyeRegions]));
-    return [
-      {
-        ...selected,
-        dyeRegions: Array.from({ length: 16 }, (_, i) => i).filter(
-          (region) => !dyed.has(region),
-        ),
-      },
-      ...zones,
-    ];
-  });
-};
-
-/** Atlas geometry is opaque to dye selection, which also serves editable and packed layouts. */
-type DyeAtlas = {
-  fourTone?: CharacterAssetSheet["fourTone"];
-  travel?: DyeAtlas;
-  offhand?: DyeAtlas;
 };

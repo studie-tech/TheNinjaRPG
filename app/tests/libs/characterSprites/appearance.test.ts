@@ -6,11 +6,7 @@ import {
   resolveSpriteEquipment,
   withSpriteEquipment,
 } from "@/libs/characterSprites/appearance";
-import {
-  buildCharacterCatalog,
-  spriteLayerSheets,
-  visibleSpriteLayers,
-} from "@/libs/characterSprites/catalog";
+import { visibleSpriteLayers } from "@/libs/characterSprites/catalog";
 import {
   characterDesignColors,
   characterDesignEyes,
@@ -24,9 +20,12 @@ import { readFittedAppearance } from "@/libs/rendering/world3d/fittedAppearance"
 import { readCharacterModelLibrary } from "@/libs/rendering/world3d/modelLibrary";
 import { worldNpcAppearances } from "@/libs/rendering/world3d/npcAppearances";
 import { characterConfigValidator } from "@/validators/characterAsset";
-import { characterColors } from "@/validators/characterSprites";
 import { attributes, colors, skin_colors } from "@/validators/register";
-import { characterAssets, characterCatalog } from "../../setup/characterSprites";
+import {
+  characterAssets,
+  characterCatalog,
+  publishedLayerSheets,
+} from "../../setup/characterSprites";
 import { customCharacterConfig } from "../../setup/customCharacters";
 
 describe("character appearances", () => {
@@ -39,44 +38,16 @@ describe("character appearances", () => {
     expect(resolveSpriteAppearance({ gender }).body).toBe(body);
   });
 
-  it("selects every imported hairstyle, outfit and equipment design for the chosen gender while retaining dye and attachment choices", () => {
-    for (const asset of characterAssets) {
-      const config = asset.characterConfig;
-      for (const gender of ["Male", "Female"]) {
-        const base = resolveSpriteAppearance({
-          gender,
-          attributes: ["Long Braids", "Red hair"],
+  it("bundles depth for every imported design on both bodies", () => {
+    for (const { id, characterConfig } of characterAssets)
+      for (const body of ["male", "female"] as const) {
+        const sheets = publishedLayerSheets(body, {
+          profile: id,
+          color: characterConfig.defaultColor,
+          eyes: characterConfig.defaultEyes,
         });
-        const look = {
-          ...base,
-          layers: [
-            {
-              profile: asset.id,
-              slot: "equipment",
-              color: config.defaultColor,
-              eyes: config.defaultEyes,
-              materialColors: { cloth: config.defaultColor },
-              mirror: true,
-            },
-          ],
-        };
-        const selected = spriteLayerSheets(
-          characterCatalog,
-          look,
-          look.layers[0]!,
-          "all",
-        );
-        expect(selected.length).toBeGreaterThan(0);
-        expect(selected.every((sheet) => !!sheet.depth)).toBe(true);
-        const authored =
-          characterCatalog.entries[
-            `${asset.id}/${look.body}/${config.defaultColor}/${config.defaultEyes}`
-          ];
-        expect(authored).toBeDefined();
-        expect(look.layers[0]!.materialColors).toEqual({ cloth: config.defaultColor });
-        expect(look.layers[0]!.mirror).toBe(true);
+        expect(sheets.every((sheet) => !!sheet.depth)).toBe(true);
       }
-    }
   });
   it("keeps natural features saved while enclosed headwear hides incompatible hair and beards", () => {
     const natural = resolveSpriteAppearance({
@@ -148,52 +119,30 @@ describe("character appearances", () => {
     },
   );
 
-  it.each([
-    { eyes: "black", defaultEyes: "blue", expectedEyes: "black" },
-    { eyes: undefined, defaultEyes: "black", expectedEyes: "black" },
-    { eyes: "blue", defaultEyes: "black", expectedEyes: "blue" },
-  ])(
-    "resolves equipment eyes $eyes with saved default $defaultEyes",
-    ({ eyes, defaultEyes, expectedEyes }) => {
-      const config = customCharacterConfig("shirt");
-      config.defaultEyes = defaultEyes;
-      for (const body of ["male", "female"])
-        for (const color of ["gray", "red"])
-          config.variants[`${body}/${color}/black`] =
-            config.variants[`${body}/black/blue`]!;
-      const catalog = buildCharacterCatalog([
-        { id: "shirt", characterConfig: characterConfigValidator.parse(config) },
-      ]);
-      for (const body of ["male", "female"] as const)
-        for (const color of ["gray", "red"]) {
-          const appearance = { version: 1 as const, body, layers: [] };
-          const layer = { profile: "shirt", color, eyes };
-          const expected = config.variants[`${body}/${color}/${expectedEyes}`]![0]!;
-          expect(spriteLayerSheets(catalog, appearance, layer)[0]!.image).toBe(
-            expected.image,
-          );
-          expect(
-            spriteLayerSheets(catalog, appearance, layer, "travel")[0]!.image,
-          ).toBe(expected.travel!.image);
-        }
-    },
-  );
+  it("offers authored eye variants alongside the saved default", () => {
+    const config = customCharacterConfig("shirt");
+    config.defaultEyes = "black";
+    for (const body of ["male", "female"])
+      for (const color of ["gray", "red"])
+        config.variants[`${body}/${color}/black`] =
+          config.variants[`${body}/black/blue`]!;
+    const parsed = characterConfigValidator.parse(config);
+    for (const body of ["male", "female"] as const)
+      for (const color of ["gray", "red"])
+        expect(characterDesignEyes(parsed, body, color).sort()).toEqual([
+          "black",
+          "blue",
+        ]);
+  });
 
-  it("bundles every silhouette and palette offered by the equipment editors", () => {
-    for (const profile of Object.keys(characterCatalog.designs).filter((id) =>
-      ["equipment", "headgear", "accessory"].includes(
-        characterCatalog.designs[id]!.category,
-      ),
-    )) {
-      if (profile === "AUTO" || profile === "NONE") continue;
-      for (const body of ["male", "female"] as const)
-        for (const color of characterColors)
+  it("bundles every palette offered by the equipment editors", () => {
+    for (const { id, characterConfig } of characterAssets) {
+      if (!["equipment", "headgear", "accessory"].includes(characterConfig.category))
+        continue;
+      for (const color of characterDesignColors(characterConfig))
+        for (const body of ["male", "female"] as const)
           expect(
-            spriteLayerSheets(
-              characterCatalog,
-              { version: 1, body, layers: [] },
-              { profile, color },
-            ).length,
+            publishedLayerSheets(body, { profile: id, color }).length,
           ).toBeGreaterThan(0);
     }
   });
@@ -283,7 +232,7 @@ describe("character appearances", () => {
               // Retained sheet fixtures cover published 2D designs; native-only styles have no atlas.
               if (characterCatalog.designs[layer.profile])
                 expect(
-                  spriteLayerSheets(characterCatalog, appearance, layer).length,
+                  publishedLayerSheets(appearance.body, layer).length,
                 ).toBeGreaterThan(0);
               if (
                 layer.profile.startsWith("hair-") ||
@@ -464,9 +413,7 @@ describe("character appearances", () => {
         ),
       ).toBe(false);
       for (const layer of appearance.layers)
-        expect(
-          spriteLayerSheets(characterCatalog, appearance, layer).length,
-        ).toBeGreaterThan(0);
+        expect(publishedLayerSheets(appearance.body, layer).length).toBeGreaterThan(0);
     }
   });
 });
