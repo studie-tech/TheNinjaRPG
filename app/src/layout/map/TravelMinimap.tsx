@@ -64,11 +64,7 @@ export function TravelMinimap({
     ? `following ${tracked.quest}`
     : `${count} quest ${count === 1 ? "objective" : "objectives"}`;
   return (
-    <aside
-      data-map-hud=""
-      aria-label="Local navigation"
-      className="absolute top-3 left-3 z-10"
-    >
+    <aside aria-label="Local navigation" className="pointer-events-auto pb-2">
       {collapsed ? (
         <Button
           type="button"
@@ -107,8 +103,8 @@ export function TravelMinimap({
             </button>
           </PopoverTrigger>
           <PopoverContent
-            align="start"
-            side="bottom"
+            align="end"
+            side="top"
             collisionPadding={10}
             sideOffset={10}
             aria-label="Minimap options"

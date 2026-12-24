@@ -3109,23 +3109,7 @@ const SectorScene = (props: SectorProps & { centerEntry: SectorWindowEntry }) =>
             </div>
           </div>
         )}
-        {props.onOpenWorldMap ? (
-          props.isActive &&
-          profile &&
-          travel.isReady &&
-          travel.scene.current &&
-          !props.showSorrounding && (
-            <TravelMinimap
-              key={profile.userId}
-              userId={profile.userId}
-              sector={sector}
-              goals={minimapGoals}
-              onOpenWorldMap={props.onOpenWorldMap}
-              guide={storyScene.target ? currentStep?.title : undefined}
-              attach={travel.scene.current.setMinimap}
-            />
-          )
-        ) : (
+        {!props.onOpenWorldMap && (
           <aside
             aria-label="Map compass and neighboring sectors"
             data-map-hud=""
@@ -3249,7 +3233,7 @@ const SectorScene = (props: SectorProps & { centerEntry: SectorWindowEntry }) =>
           }}
         />
       )}
-      {/* Stack location, dungeon and raid cards without overlap. */}
+      {/* Keep location, raid and dungeon actions above the minimap. */}
       <div
         data-sector-corner-actions
         data-map-hud=""
@@ -3316,6 +3300,22 @@ const SectorScene = (props: SectorProps & { centerEntry: SectorWindowEntry }) =>
             </div>
           </div>
         )}
+        {props.onOpenWorldMap &&
+          props.isActive &&
+          profile &&
+          travel.isReady &&
+          travel.scene.current &&
+          !props.showSorrounding && (
+            <TravelMinimap
+              key={profile.userId}
+              userId={profile.userId}
+              sector={sector}
+              goals={minimapGoals}
+              onOpenWorldMap={props.onOpenWorldMap}
+              guide={storyScene.target ? currentStep?.title : undefined}
+              attach={travel.scene.current.setMinimap}
+            />
+          )}
       </div>
       {showRaidModal && userData && (
         <Modal isOpen={showRaidModal} setIsOpen={setShowRaidModal} title="Sector Raid">
