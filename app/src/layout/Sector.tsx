@@ -374,7 +374,9 @@ const SectorScene = (props: SectorProps & { centerEntry: SectorWindowEntry }) =>
   const sectorRef = useRef(sector);
   useEffect(() => {
     sectorRef.current = sector;
-    // Pending arrivals belong to one visit; retire them before subscribing to the next sector.
+    // Remote walks belong to one visit. The viewer's own step can cross the border.
+    for (const id of remoteWalksRef.current.keys()) motionStepsRef.current.delete(id);
+    remoteWalksRef.current.clear();
     const arrivals = arrivalsRef.current;
     clearTimeout(arrivals.timer);
     arrivals.timer = undefined;
@@ -943,14 +945,7 @@ const SectorScene = (props: SectorProps & { centerEntry: SectorWindowEntry }) =>
       // Only filter if it's not the current user (user should always see themselves)
       // Uses isUserCurrentlyStealthed to check expiry, mirroring server-side logic
       if (isUserCurrentlyStealthed(data) && data.userId !== userData?.userId) {
-        // Remove from local users list if they went stealth
-        cancelArrival(data.userId);
-        const idx = usersRef.current.findIndex((u) => u.userId === data.userId);
-        if (idx !== -1) {
-          usersRef.current.splice(idx, 1);
-          actorRevisionRef.current++;
-          if (!skipStateUpdate) publishSurroundings();
-        }
+        removeRemoteUser(data.userId, skipStateUpdate);
         return;
       }
 
@@ -1182,6 +1177,19 @@ const SectorScene = (props: SectorProps & { centerEntry: SectorWindowEntry }) =>
     arrivals.wanted.set(data.userId, {});
     arrivals.queued.add(data.userId);
     arrivals.timer ??= setTimeout(() => void flushArrivals(), SECTOR_ARRIVAL_BATCH_MS);
+  };
+
+  /** A returning player can reappear before a pending vault finishes. */
+  const removeRemoteUser = (userId: string, skipStateUpdate = false) => {
+    cancelArrival(userId);
+    remoteWalksRef.current.delete(userId);
+    motionStepsRef.current.delete(userId);
+    const idx = usersRef.current.findIndex((u) => u.userId === userId);
+    if (idx !== -1) {
+      usersRef.current.splice(idx, 1);
+      actorRevisionRef.current++;
+      if (!skipStateUpdate) publishSurroundings();
+    }
   };
 
   /** Forget a pending arrival for a player who left or hid. */
@@ -2253,18 +2261,12 @@ const SectorScene = (props: SectorProps & { centerEntry: SectorWindowEntry }) =>
                 footings.get(data.userId),
                 removed,
               ];
-              cancelArrival(data.userId);
+              removeRemoteUser(data.userId);
               if (movedAt !== undefined && !data.stealthActive) {
                 for (const stop of stops) {
                   if (stop && stop.sector === props.sector && stop.at > movedAt)
                     keepEarlyFooting(earlyFootings, stop);
                 }
-              }
-              const idx = usersRef.current.findIndex((u) => u.userId === data.userId);
-              if (idx !== -1) {
-                usersRef.current.splice(idx, 1);
-                actorRevisionRef.current++;
-                publishSurroundings();
               }
               return;
             }

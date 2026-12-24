@@ -67,7 +67,7 @@ const updateEnd = source.indexOf("  /** Stand the own marker", updateStart);
 if (updateStart < 0 || updateEnd < 0) throw new Error("Missing presence merge");
 const presenceMerge = new Function(
   "scope",
-  `with (scope) { ${transpiler.transformSync(source.slice(updateStart, updateEnd))}; return { updateUsersList, cancelArrival }; }`,
+  `with (scope) { ${transpiler.transformSync(source.slice(updateStart, updateEnd))}; return { updateUsersList, cancelArrival, removeRemoteUser }; }`,
 );
 const visitStart = source.indexOf(
   "  useEffect(() => {\n    sectorRef.current = sector;",
@@ -218,7 +218,16 @@ const setup = (
         timer: undefined as ReturnType<typeof setTimeout> | undefined,
       });
       const sectorRef = useRef(props.sector);
-      bindSectorVisit({ useEffect, sector: props.sector, sectorRef, arrivalsRef });
+      const remoteWalksRef = useRef(new Map<string, symbol>());
+      const motionStepsRef = useRef(new Map<string, unknown>());
+      bindSectorVisit({
+        useEffect,
+        sector: props.sector,
+        sectorRef,
+        arrivalsRef,
+        remoteWalksRef,
+        motionStepsRef,
+      });
       const { prepareSectorUpdate, isSectorFetching, addArrivals } =
         useSectorCacheUpdate(props.sector);
       if (observeParent)
@@ -238,12 +247,16 @@ const setup = (
       }) as RouterOutputs["travel"]["getSectorData"];
       const usersRef = useRef<SectorUser[]>([]);
       const actorRevisionRef = useRef(0);
-      const remoteWalksRef = useRef(new Map<string, symbol>());
-      const { updateUsersList: updateRemote, cancelArrival } = presenceMerge({
+      const {
+        updateUsersList: updateRemote,
+        cancelArrival,
+        removeRemoteUser,
+      } = presenceMerge({
         userRef: { current: { userId: "actor" } },
         userData: { userId: "actor" },
         usersRef,
         remoteWalksRef,
+        motionStepsRef,
         gridRef: { current: undefined },
         findHex: () => undefined,
         pathFinderRef: { current: undefined },
@@ -269,6 +282,7 @@ const setup = (
       }) as {
         updateUsersList: (data: unknown) => Promise<void>;
         cancelArrival: (userId: string) => void;
+        removeRemoteUser: (userId: string) => void;
       };
       bindRoster({
         useEffect,
@@ -308,7 +322,7 @@ const setup = (
         isActiveRef: { current: props.isActive },
         userRef: { current: { userId: "actor" } },
         updateUsersList: updateRemote,
-        cancelArrival,
+        removeRemoteUser,
         SECTOR_SNAPSHOT_FRESH_MS,
         subscribeSharedChannel: (
           _pusher: unknown,
@@ -323,6 +337,8 @@ const setup = (
         updateRemote,
         cancelArrival,
         arrivals: arrivalsRef.current,
+        remoteWalks: remoteWalksRef.current,
+        motionSteps: motionStepsRef.current,
         usersRef,
         actorRevisionRef,
       };
@@ -1184,6 +1200,19 @@ it.each([
     ]);
   },
 );
+
+it("retires remote walks while the viewer crosses a sector border", async () => {
+  const test = setup(true);
+  await settle();
+  const { motionSteps, remoteWalks } = test.result.current;
+  remoteWalks.set("walker", Symbol());
+  motionSteps.set("walker", {});
+  motionSteps.set("actor", {});
+  test.rerender({ isActive: true, sector: 4 });
+  await settle();
+  expect(remoteWalks.size).toBe(0);
+  expect([...motionSteps.keys()]).toEqual(["actor"]);
+});
 
 it("retires a queued old-sector timer before accepting destination arrivals", async () => {
   const test = setup(true);

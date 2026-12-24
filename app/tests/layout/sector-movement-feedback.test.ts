@@ -348,10 +348,10 @@ const walkScope = (
     publishSurroundings: () => undefined,
     utils: { travel: { getSectorData: { invalidate: vi.fn(async () => {}) } } },
   };
-  const { updateUsersList, cancelArrival } = evaluate(
-    `${block("  const updateUsersList = async (", "\n\n  /** Stand the own marker")}\nreturn { updateUsersList, cancelArrival };`,
+  const { updateUsersList, removeRemoteUser } = evaluate(
+    `${block("  const updateUsersList = async (", "\n\n  /** Stand the own marker")}\nreturn { updateUsersList, removeRemoteUser };`,
     scope,
-  ) as { updateUsersList: (data: unknown) => Promise<void>; cancelArrival: unknown };
+  ) as { updateUsersList: (data: unknown) => Promise<void>; removeRemoteUser: unknown };
   scope.publishMotionStep.mockImplementation(
     evaluate(
       `${block("  const publishMotionStep = (", "\n\n  /** Copy the live user list")}\nreturn publishMotionStep;`,
@@ -381,7 +381,7 @@ const walkScope = (
       keepEarlyFooting,
       pusher: {},
       updateUsersList,
-      cancelArrival,
+      removeRemoteUser,
       useEffect: (effect: () => void) => effect(),
       subscribeSharedChannel: (
         _pusher: unknown,
@@ -850,6 +850,31 @@ it("does not reuse cancelled walk ownership when a scene reactivates before an o
   expect(test.scope.remoteWalksRef.current.size).toBe(0);
   expect(test.scope.motionStepsRef.current.size).toBe(0);
 });
+
+it.each(["stealth", "departure"])(
+  "keeps the returning player's tile when a walk resumes after %s",
+  async (kind) => {
+    const test = walkScope([remotePosition(0)], true);
+    const { scope } = test;
+    test.broadcast(timedArrival(2, 100));
+    expect(scope.usersRef.current[0]?.longitude).toBe(1);
+    scope.isUserCurrentlyStealthed = () => kind === "stealth";
+    test.broadcast({
+      ...timedArrival(2, 200),
+      sector: kind === "departure" ? 2 : 1,
+      stealthActive: kind === "stealth",
+    });
+    expect(scope.usersRef.current).toHaveLength(0);
+    expect(scope.remoteWalksRef.current.has("walker")).toBe(false);
+    expect(scope.motionStepsRef.current.has("walker")).toBe(false);
+    expect(scope.arrivalsRef.current.lastMove.get("walker")?.at).toBe(200);
+    // An authenticated roster can restore this player before the vault lands.
+    scope.usersRef.current.push(remotePosition(0));
+    await test.releaseStep();
+    expect(scope.usersRef.current[0]?.longitude).toBe(0);
+    expect(scope.sleep).toHaveBeenCalledTimes(1);
+  },
+);
 
 it.each(["stealth", "departure"])(
   "removes a hidden %s broadcast without animating or refetching",
