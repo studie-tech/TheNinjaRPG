@@ -25,6 +25,7 @@ export const travelDefaultZoom = (width: number) =>
 
 export type TravelSceneOptions = {
   sources?: CharacterModelSources;
+  canPickMaskedPlayer: (userId: string) => boolean;
   onActorHover: (key: string | null, pointerType: string | null) => void;
   mount: HTMLElement;
   signal: AbortSignal;

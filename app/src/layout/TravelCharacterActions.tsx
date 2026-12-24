@@ -166,6 +166,17 @@ export const getTravelCharacterActions = (
   };
 };
 
+/** A masked player can only take a map hit when the live roster offers an action. */
+export const canPickMaskedPlayer = (
+  userId: string,
+  snapshot: CharacterActionSnapshot,
+) => {
+  const target = snapshot.users.find((user) => user.userId === userId);
+  if (!target) return false;
+  const actions = getTravelCharacterActions(target, snapshot);
+  return actions.attack || actions.heal || actions.info || actions.scout;
+};
+
 type CharacterActionSnapshot = Pick<TravelActorsSnapshot, "viewer" | "users"> & {
   friendlyAttack: boolean;
   wars?: Parameters<typeof travelActionAvailability>[3];

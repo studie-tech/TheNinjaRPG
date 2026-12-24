@@ -611,7 +611,13 @@ export const createWorldTravelScene = async (options: TravelSceneOptions) => {
       ];
     });
     const hits = ray.intersectObjects([...proxies, ...roots], true);
-    const first = hits[0]?.object;
+    // Check the roster only for a masked player under the pointer. The next hit may be an entrance or objective.
+    const first = hits.find(({ object }) => {
+      const key = object.userData.actorKey;
+      if (!key) return true;
+      const user = actors.records.get(key)?.placement.user;
+      return !user?.isMasked || user.isNpc || options.canPickMaskedPlayer(user.userId);
+    })?.object;
     const actor = first ? actors.hit(first) : null;
     let structureId: string | null = null,
       locationId: string | null = null;
