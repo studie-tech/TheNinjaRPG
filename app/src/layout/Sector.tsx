@@ -2248,12 +2248,14 @@ const SectorScene = (props: SectorProps & { centerEntry: SectorWindowEntry }) =>
               if ((lastMove.get(data.userId)?.at ?? -Infinity) >= movedAt) return;
               lastMove.set(data.userId, { ...cell, at: movedAt });
             }
+            // Socket events carry the stealth flag without the roster's expiry data.
+            const canKeepFooting = data.status === "AWAKE" && !data.stealthActive;
             const removed = travel.scene.current?.forgetFooting(
               data.userId,
-              cell,
+              canKeepFooting ? cell : undefined,
               movedAt,
             );
-            if (data.sector !== props.sector) {
+            if (data.sector !== props.sector || data.stealthActive) {
               // A stop after a return can beat both crossings, even on the same tile.
               // Retire the old visit and require a matching row or move to replay it.
               const stops = [
@@ -2272,7 +2274,7 @@ const SectorScene = (props: SectorProps & { centerEntry: SectorWindowEntry }) =>
             }
             // Register a missing player before handling the same move's offset.
             void updateUsersList(data, !isActiveRef.current);
-            if (data.status !== "AWAKE" || data.stealthActive) {
+            if (!canKeepFooting) {
               earlyFootings.delete(data.userId);
               footings.delete(data.userId);
               return;

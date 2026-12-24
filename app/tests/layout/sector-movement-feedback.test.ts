@@ -342,7 +342,7 @@ const walkScope = (
         ),
     ),
     SECTOR_WALK_STEP_MS: 100,
-    isUserCurrentlyStealthed: () => false,
+    isUserCurrentlyStealthed,
     mapAttackRelation: () => "NEUTRAL",
     warData: undefined,
     publishSurroundings: () => undefined,
@@ -534,25 +534,73 @@ it("refines only an existing awake remote actor on the published tile", () => {
   expect(test.scope.publishMotionStep).not.toHaveBeenCalled();
 });
 
+const rooftopStop = {
+  userId: "walker",
+  sector: 1,
+  col: 1,
+  row: 0,
+  x: 1,
+  z: 0,
+  at: 300,
+  jump: { y: 6 },
+};
+
 it("accepts a rooftop stop immediately after a same-tile heal on the initial roster", () => {
   const player = { ...remotePosition(1), status: "AWAKE", curHealth: 20 };
   const test = walkScope([player], true);
-  const stop = {
-    userId: "walker",
-    sector: 1,
-    col: 1,
-    row: 0,
-    x: 1,
-    z: 0,
-    at: 300,
-    jump: { y: 6 },
-  };
   test.heal(40);
-  test.footing(stop);
-  expect(test.remote.get("walker")).toMatchObject(stop);
+  test.footing(rooftopStop);
+  expect(test.remote.get("walker")).toMatchObject(rooftopStop);
   expect(test.scope.usersRef.current[0]).toMatchObject({ curHealth: 40 });
   expect(test.scope.pathFinderRef.current.getShortestPath).not.toHaveBeenCalled();
 });
+
+it("keeps a loaded player visible when their stealth has expired", async () => {
+  const player = { ...remotePosition(1), status: "AWAKE" };
+  const test = walkScope([player]);
+  await test.updateUsersList({
+    ...player,
+    stealthActive: true,
+    stealthActivatedAt: new Date(0),
+    stealth: STEALTH_SENSORY_DEFAULT,
+  });
+  expect(test.scope.usersRef.current[0]).toMatchObject(player);
+});
+
+it.each(["stealth", "battle"])(
+  "discards rooftop footing across same-tile %s broadcasts",
+  async (kind) => {
+    const player = {
+      ...remotePosition(1),
+      status: "AWAKE",
+      level: 50,
+      rank: "JONIN",
+      experience: 100,
+      location: null,
+    } as const;
+    const test = walkScope([player]);
+    const pusher = new Pusher("app", "key", "secret", "");
+    const sent = vi.spyOn(pusher, "trigger").mockResolvedValue(undefined);
+    await updateUserOnMap(pusher, 1, {
+      ...player,
+      status: kind === "battle" ? "BATTLE" : "AWAKE",
+      stealthActive: kind === "stealth",
+    });
+    await updateUserOnMap(pusher, 1, player);
+    test.footing(rooftopStop);
+    expect(test.remote.get("walker")).toMatchObject(rooftopStop);
+    test.broadcast(sent.mock.calls[0]![2]);
+    expect(test.remote.has("walker")).toBe(false);
+    if (kind === "stealth") {
+      expect(test.scope.usersRef.current).toHaveLength(0);
+      // A fresh authenticated roster can restore the player before the reveal arrives.
+      test.scope.usersRef.current.push(player);
+    }
+    test.broadcast(sent.mock.calls[1]![2]);
+    expect(test.scope.usersRef.current[0]).toMatchObject({ status: "AWAKE" });
+    expect(test.remote.has("walker")).toBe(false);
+  },
+);
 
 it("animates toward the published edge without storing a visual arrival on user data", () => {
   const test = walkScope([remotePosition(0)], true);
@@ -858,7 +906,6 @@ it.each(["stealth", "departure"])(
     const { scope } = test;
     test.broadcast(timedArrival(2, 100));
     expect(scope.usersRef.current[0]?.longitude).toBe(1);
-    scope.isUserCurrentlyStealthed = () => kind === "stealth";
     test.broadcast({
       ...timedArrival(2, 200),
       sector: kind === "departure" ? 2 : 1,
@@ -881,8 +928,11 @@ it.each(["stealth", "departure"])(
   (kind) => {
     const test = walkScope([remotePosition(0)], true);
     test.scope.isActiveRef.current = false;
-    test.scope.isUserCurrentlyStealthed = () => kind === "stealth";
-    test.broadcast({ ...remotePosition(10), sector: kind === "departure" ? 2 : 1 });
+    test.broadcast({
+      ...remotePosition(10),
+      sector: kind === "departure" ? 2 : 1,
+      stealthActive: kind === "stealth",
+    });
     test.heal(80);
     expect(test.scope.arrivalsRef.current.wanted.size).toBe(0);
     expect(test.scope.usersRef.current).toHaveLength(0);
