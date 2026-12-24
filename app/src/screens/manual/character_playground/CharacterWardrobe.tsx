@@ -9,7 +9,7 @@ import { CharacterColorSwatches } from "@/layout/CharacterColorSwatches";
 import { CharacterThumbnail } from "@/layout/CharacterThumbnail";
 import {
   characterDesignColors,
-  characterDesignDyeZones,
+  characterDesignDyeChannels,
   characterDesignEyes,
   characterMaterialLabel,
   characterDesignName as wardrobeName,
@@ -18,7 +18,6 @@ import { characterWardrobeCategory } from "@/libs/characterSprites/playground";
 import { cn } from "@/libs/shadui";
 import type { CharacterModelDesign } from "@/validators/characterModel";
 import type { CharacterPlaygroundRecipe } from "@/validators/characterPlayground";
-import { characterMaterials } from "@/validators/characterSprites";
 
 type Design = {
   id: string;
@@ -351,13 +350,7 @@ function WardrobeColors({
 }) {
   const palettes = characterDesignColors(config, [body]);
   const eyes = characterDesignEyes(config, body, layer.color);
-  const zones = characterDesignDyeZones(config);
-  const channels = [
-    ...characterMaterials.filter(
-      (material) => characterDesignColors(config, [body], material).length > 0,
-    ),
-    ...zones,
-  ];
+  const channels = characterDesignDyeChannels(config, [body]);
   const skin = ["body", "head"].includes(config.category);
   return (
     <div className="mt-3 space-y-3">
@@ -391,30 +384,18 @@ function WardrobeColors({
         <details>
           <summary className="cursor-pointer text-sm">Individual colors</summary>
           <div className="mt-3 space-y-3">
-            {channels.map((channel) => (
+            {channels.map(({ channel, colors, isMaterial }) => (
               <CharacterColorSwatches
                 key={channel}
                 label={
-                  config.materialLabels?.[
-                    channel as (typeof characterMaterials)[number]
-                  ] ??
-                  channelLabels[channel] ??
-                  characterMaterialLabel(config, channel)
+                  channel === "cloth"
+                    ? (config.materialLabels?.cloth ?? "Fabric")
+                    : characterMaterialLabel(config, channel)
                 }
                 value={layer.materialColors?.[channel] ?? "AUTO"}
                 palette={config.materialPalette}
-                values={[
-                  "AUTO",
-                  ...characterDesignColors(
-                    config,
-                    [body],
-                    characterMaterials.includes(
-                      channel as (typeof characterMaterials)[number],
-                    )
-                      ? (channel as (typeof characterMaterials)[number])
-                      : undefined,
-                  ),
-                ]}
+                values={["AUTO", ...colors]}
+                automaticLabel={isMaterial ? undefined : "Match cloth color"}
                 onChange={(color) =>
                   onChange({
                     materialColors: {
@@ -454,14 +435,4 @@ const wardrobeSections: Record<string, [string, string][]> = {
     ["headwear", "Headwear"],
     ["accessories", "Accessories"],
   ],
-};
-const channelLabels: Record<string, string> = {
-  cloth: "Fabric",
-  metal: "Metal",
-  wood: "Wood",
-  trim: "Trim",
-  top: "Top",
-  trousers: "Trousers",
-  wraps: "Wraps",
-  footwear: "Footwear",
 };

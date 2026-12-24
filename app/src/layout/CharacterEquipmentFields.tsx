@@ -28,7 +28,7 @@ import {
 } from "@/libs/characterSprites/appearance";
 import {
   characterDesignColors,
-  characterDesignDyeZones,
+  characterDesignDyeChannels,
   characterDesignName,
   characterMaterialLabel,
 } from "@/libs/characterSprites/designs";
@@ -37,10 +37,7 @@ import type {
   CharacterAnimationName,
   CharacterBody,
 } from "@/validators/characterSprites";
-import {
-  characterMaterials,
-  characterPreviewAnimationNames,
-} from "@/validators/characterSprites";
+import { characterPreviewAnimationNames } from "@/validators/characterSprites";
 
 /** Preview item and variant drafts with explicit inheritance, shared wardrobe controls and the game resolver. */
 export const CharacterEquipmentFields = <
@@ -88,16 +85,7 @@ export const CharacterEquipmentFields = <
   const selectedAsset = designs.data?.find((design) => design.id === visual.profile);
   const selectedDesign = selectedAsset?.characterConfig;
   const availableColors = selectedDesign ? characterDesignColors(selectedDesign) : [];
-  const channels = selectedDesign
-    ? [
-        ...characterMaterials.filter(
-          (material) =>
-            characterDesignColors(selectedDesign, ["male", "female"], material).length >
-            0,
-        ),
-        ...characterDesignDyeZones(selectedDesign),
-      ]
-    : [];
+  const channels = selectedDesign ? characterDesignDyeChannels(selectedDesign) : [];
 
   return (
     <div className={cn("@container min-w-0", className)}>
@@ -309,7 +297,7 @@ export const CharacterEquipmentFields = <
                       : "Dye materials and clothing zones separately. Unset zones follow the equipment colour."}
                   </p>
                   <div className="mt-3 space-y-3">
-                    {channels.map((channel) => (
+                    {channels.map(({ channel, colors, isMaterial }) => (
                       <Controller
                         key={channel}
                         control={control}
@@ -319,23 +307,14 @@ export const CharacterEquipmentFields = <
                             string,
                             string | null
                           >;
-                          const isMaterial = characterMaterials.includes(
-                            channel as (typeof characterMaterials)[number],
-                          );
-                          const palettes = characterDesignColors(
-                            selectedDesign,
-                            ["male", "female"],
-                            isMaterial
-                              ? (channel as (typeof characterMaterials)[number])
-                              : "cloth",
-                          );
+                          const savedColor = values[channel];
                           return (
                             <div className="space-y-1">
                               <CharacterColorSwatches
                                 label={`${characterMaterialLabel(selectedDesign, channel)} colour`}
                                 palette={selectedDesign.materialPalette}
-                                value={values[channel] ?? "AUTO"}
-                                values={["AUTO", ...palettes]}
+                                value={savedColor ?? "AUTO"}
+                                values={["AUTO", ...colors]}
                                 automaticLabel={
                                   variant
                                     ? isMaterial
@@ -352,16 +331,15 @@ export const CharacterEquipmentFields = <
                                   })
                                 }
                               />
-                              {values[channel] &&
-                                !palettes.includes(values[channel]!) && (
-                                  <p
-                                    role="status"
-                                    className="text-muted-foreground text-xs"
-                                  >
-                                    Saved colour "{values[channel]}" is unavailable.
-                                    Choose a colour or restore inheritance.
-                                  </p>
-                                )}
+                              {savedColor && !colors.includes(savedColor) && (
+                                <p
+                                  role="status"
+                                  className="text-muted-foreground text-xs"
+                                >
+                                  Saved colour "{savedColor}" is unavailable. Choose a
+                                  colour or restore inheritance.
+                                </p>
+                              )}
                             </div>
                           );
                         }}
