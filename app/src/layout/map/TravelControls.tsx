@@ -31,6 +31,7 @@ export const TravelStick = ({
   return (
     <div
       data-map-hud=""
+      data-sector-touch-controls={jump ? "" : undefined}
       className="pointer-events-none absolute inset-x-4 bottom-4 z-10 flex items-end gap-3"
     >
       <button
