@@ -155,6 +155,7 @@ export const createWorldScene = (options: {
     height = 400,
     width = Math.max(1, options.width ?? options.mount.clientWidth);
   let onChange = () => {};
+  let needsRedraw = false;
   let restoreVisibility: (() => void) | undefined;
   let beforeRender = (
     _camera: typeof viewCamera,
@@ -204,6 +205,7 @@ export const createWorldScene = (options: {
   canvas.addEventListener("webglcontextlost", contextLost);
   canvas.addEventListener("webglcontextrestored", contextRestored);
   const render = (frame?: WorldFrameSample) => {
+    needsRedraw = false;
     pending?.();
     pending = undefined;
     // Explicit, unpaced editor captures also render when detached from the document.
@@ -304,8 +306,11 @@ export const createWorldScene = (options: {
       pending?.();
       pending = undefined;
     }
-    invalidate();
+    // Let a waking controller subscribe before the fallback so its frame can cancel it.
+    // Home and farm redraw synchronously and need no fallback.
+    needsRedraw = true;
     onChange();
+    if (needsRedraw) invalidate();
   };
   const renderSize = new Vector2();
   const quality = createRendererQuality({

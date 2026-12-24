@@ -4,7 +4,7 @@ import { renderingFrames } from "@/libs/rendering/frameLoop";
 import { sessionRenderQuality } from "@/libs/rendering/renderQuality";
 import * as diagnostics from "@/libs/rendering/telemetry";
 import * as environments from "@/libs/rendering/world3d/environment";
-import { createWorldScene } from "@/libs/rendering/world3d/scene";
+import { createWorldScene, startMinigameFrames } from "@/libs/rendering/world3d/scene";
 import {
   setRenderQuality,
   setVisualEffect,
@@ -138,6 +138,7 @@ const fixture = (
   return {
     game,
     renderer,
+    signal: owner.signal,
     environment,
     releaseEnvironment,
     gpu,
@@ -416,6 +417,45 @@ it("measures continuous presentation rather than manual captures and reuses the 
   for (let i = 300; i < 600; i++)
     f.game.renderNow({ now: i * 50, startedAt: performance.now(), rate: 60 });
   expect(f.gpu.getPixelRatio()).toBe(2);
+});
+
+it("presents one paced frame when playback resumes after pausing or leaving the viewport", () => {
+  const { game, callbacks, gpu, intersect, signal, onError } = fixture(
+    undefined,
+    "tower-defense",
+  );
+  startMinigameFrames({
+    game,
+    signal,
+    motion: matchMedia("(prefers-reduced-motion: reduce)"),
+    onError,
+    frameRate: () => 60,
+    render: game.renderNow,
+  });
+  const present = (now: number) => {
+    gpu.render.mockClear();
+    for (const callback of [...callbacks]) {
+      if (callbacks.has(callback)) callback(now);
+    }
+    return gpu.render.mock.calls.length;
+  };
+  game.setPaused(true);
+  game.setPaused(false);
+  const resumed = present(100);
+  const running = present(120);
+  intersect(false);
+  intersect(true);
+  expect([resumed, running, present(140)]).toEqual([1, 1, 1]);
+  expect(onError).not.toHaveBeenCalled();
+});
+
+it("skips the fallback redraw when a room refreshes synchronously", () => {
+  const { game, callbacks, gpu } = fixture(undefined, "home");
+  game.setOnChange(game.renderNow);
+  game.setPaused(true);
+  game.setPaused(false);
+  expect(gpu.render).toHaveBeenCalledTimes(1);
+  expect(callbacks.size).toBe(0);
 });
 
 it("suspends hidden and paused playback while retaining explicit editor captures and releasing subscriptions", () => {
