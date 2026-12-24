@@ -1,5 +1,6 @@
 import animationReferences from "@/drizzle/data/characterModels/animations.json";
 import indexReference from "@/drizzle/data/characterModels/index.json";
+import libraryReference from "@/drizzle/data/characterModels/library.json";
 import locomotion from "@/drizzle/data/characterModels/locomotion.json";
 import environment from "@/drizzle/data/worldEnvironment.json";
 import { resolveSpriteAppearance } from "@/libs/characterSprites/appearance";
@@ -9,7 +10,15 @@ import {
   characterModelMotionPlan,
 } from "@/libs/rendering/world3d/characterAppearance";
 import glyphs from "@/libs/rendering/world3d/combatGlyphs.json";
+import archery from "@/libs/rendering/world3d/fittedArchery.json";
+import attachments from "@/libs/rendering/world3d/fittedAttachments.json";
+import blades from "@/libs/rendering/world3d/fittedBlades.json";
+import casters from "@/libs/rendering/world3d/fittedCasters.json";
+import clothing from "@/libs/rendering/world3d/fittedClothing.json";
+import falls from "@/libs/rendering/world3d/fittedFalls.json";
 import { fittedModelReferences } from "@/libs/rendering/world3d/fittedModelReferences";
+import movement from "@/libs/rendering/world3d/fittedMovement.json";
+import starThrows from "@/libs/rendering/world3d/fittedStarThrows.json";
 import { decodeCharacterModelProfile } from "@/libs/rendering/world3d/modelProfile";
 import scenery from "@/libs/rendering/world3d/scenery.json";
 import terrainSurface from "@/libs/rendering/world3d/terrainSurface.json";
@@ -24,6 +33,7 @@ export const collectShurikenSiegeMedia = async (read = readCharacterMediaJson) =
   const signal = new AbortController().signal,
     media = new Set<string>([
       indexReference.url,
+      libraryReference.url,
       glyphs.media.url,
       environment.url,
       terrainSurface.url,
@@ -96,8 +106,61 @@ export const collectShurikenSiegeMedia = async (read = readCharacterMediaJson) =
       }
     }),
   );
+  for (const reference of siegeFittedMedia()) add(reference);
   for (const reference of Object.values(models)) add(reference);
   // Seeded arenas may roll any scenery variant; archive all native prop definitions instead of guessing from sample seeds.
   for (const definition of Object.values(scenery.models)) add(definition.media);
   return media;
 };
+
+// The default hero and six raiders use a fixed subset of the fitted wardrobe.
+// Keep the catalogue layouts above for the renderer's fallback and decoys.
+const siegeFittedMedia = () => [
+  movement.male.travel,
+  movement.female.travel,
+  casters.male,
+  casters.female,
+  blades.male,
+  blades.female,
+  falls.male,
+  falls.female,
+  starThrows.male,
+  archery.female,
+  ...(["full", "medium", "distant"] as const).flatMap((detail) => {
+    const { male, female } = clothing[detail];
+    return [
+      male.base,
+      male.shirt,
+      male.pants,
+      male.sandals,
+      male.hair["hair-short"],
+      male.boots,
+      male.variants.legarmour,
+      male.legarmour,
+      male.chainmail,
+      male.armarmour,
+      male.cloak,
+      female.base,
+      female.pants,
+      female.boots,
+      female["shirt-sleeveless"],
+      female.hair["hair-ponytail"],
+      female.leather,
+      female.hair["hair-braid"],
+      female.variants.legarmour,
+      female.sandals,
+      female.robe,
+      female["hooded-cloak"],
+      attachments.shuriken.media[detail],
+      attachments.dagger.media[detail],
+      attachments.kerchief.media[detail],
+      attachments.helmet.media[detail],
+      attachments.sword.media[detail],
+      attachments.shield.media[detail],
+      attachments.hood.media[detail],
+      attachments.staff.media[detail],
+      attachments["helmet-horned"].media[detail],
+      attachments.axe.media[detail],
+    ];
+  }),
+];
