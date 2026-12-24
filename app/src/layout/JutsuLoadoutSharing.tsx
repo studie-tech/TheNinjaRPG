@@ -58,9 +58,10 @@ export const JutsuLoadoutSharing = (props: SharingControls) => {
     onMutate: prepareUserUpdate,
     onSuccess: (result, _variables, revision) =>
       result.success ? updateUser(result, { revision }) : undefined,
-    onSettled: (_result, error) => {
-      if (!error) return;
-      // A lost response may follow a saved replacement. Do not hold the dialog for the reads.
+    onSettled: (result, error) => {
+      if (!error && result?.success) return;
+      // A lost response may follow a saved replacement, and a refusal means the loadouts
+      // changed elsewhere. Do not hold the dialog for the reads.
       void utils.jutsu.getLoadouts.invalidate();
       void utils.jutsu.getUserJutsus.invalidate();
       void utils.profile.getUser.invalidate();
@@ -78,8 +79,9 @@ export const JutsuLoadoutSharing = (props: SharingControls) => {
       loadError={loadouts.error?.message}
       onPreview={async (input) => {
         const result = await preview.mutateAsync(input);
-        if (props.mode === "copy" && result.success && !result.preview.isActive) {
-          // Another device selected a different loadout; show that one as the destination.
+        const seemsActive = input.loadoutId === user?.jutsuLoadout;
+        if (result.success && result.preview.isActive !== seemsActive) {
+          // Another session selected a different loadout; show which one is active now.
           void utils.profile.getUser.invalidate();
           void utils.jutsu.getLoadouts.invalidate();
         }
@@ -160,7 +162,7 @@ export const JutsuLoadoutSharingDialog = (props: SharingProps) => {
         const result = await props.onPreview(input);
         if (!result.success) rejectDraft(result.message);
         else if (isCopy && !result.preview.isActive)
-          rejectDraft("Your active loadout was changed on another device.");
+          rejectDraft("Your active loadout has changed.");
         else setPreview(result.preview);
       }
     } catch (cause) {

@@ -271,6 +271,14 @@ export function MyJutsuScreen() {
 
   const freeTransferResetTime = getFreeTransferResetTime();
 
+  /** Another session may have edited the loadouts or learned a jutsu since this page loaded. */
+  const openSharing = (mode: JutsuLoadoutSharingMode) => {
+    setIsActionsOpen(false);
+    void utils.jutsu.getLoadouts.invalidate();
+    void utils.jutsu.getUserJutsus.invalidate();
+    setSharingMode(mode);
+  };
+
   const onSettled = () => {
     setIsOpen(false);
     setUserJutsu(undefined);
@@ -618,10 +626,7 @@ export function MyJutsuScreen() {
                       variant="ghost"
                       className="w-full justify-start gap-2"
                       onClick={() => {
-                        setIsActionsOpen(false);
-                        // Another device may have edited the loadouts offered as sources.
-                        void utils.jutsu.getLoadouts.invalidate();
-                        setSharingMode("copy");
+                        openSharing("copy");
                       }}
                     >
                       <Copy className="h-5 w-5" aria-hidden /> Copy from loadout
@@ -631,8 +636,7 @@ export function MyJutsuScreen() {
                     variant="ghost"
                     className="w-full justify-start gap-2"
                     onClick={() => {
-                      setIsActionsOpen(false);
-                      setSharingMode("export");
+                      openSharing("export");
                     }}
                   >
                     <Download className="h-5 w-5" aria-hidden /> Export loadout
@@ -641,8 +645,7 @@ export function MyJutsuScreen() {
                     variant="ghost"
                     className="w-full justify-start gap-2"
                     onClick={() => {
-                      setIsActionsOpen(false);
-                      setSharingMode("import");
+                      openSharing("import");
                     }}
                   >
                     <Upload className="h-5 w-5" aria-hidden /> Import loadout
