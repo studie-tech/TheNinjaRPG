@@ -509,11 +509,12 @@ export const createSectorSky = (scene: Scene, signal: AbortSignal) => {
     weather: WorldWeather | undefined,
     seconds: number,
     quality: RenderQuality,
-    grid?: Iterable<TerrainHex>,
+    grid?: Iterable<TerrainHex> | ReturnType<typeof landscapeClimate>,
   ) => {
     sky.visible = !!camera;
     if (!camera) return;
-    if (grid && grid !== previous) {
+    if (typeof grid === "string") climate = grid;
+    else if (grid && grid !== previous) {
       climate = landscapeClimate(grid);
       previous = grid;
     }

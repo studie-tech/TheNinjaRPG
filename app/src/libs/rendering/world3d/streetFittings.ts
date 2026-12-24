@@ -558,7 +558,7 @@ const standard = (
   }
 };
 
-const lantern = (face: Face, x: number, y: number, r: number) => {
+export const lantern = (face: Face, x: number, y: number, r: number) => {
   face(
     timber,
     [x - 0.115, y - 0.19, -0.078],

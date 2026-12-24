@@ -55,6 +55,7 @@ export const acquirePlant = (id: string, height: number, winter: boolean) => {
   );
   if (id.startsWith("cactus.")) paintCactus(mesh.material);
   return {
+    mesh,
     resource: Promise.resolve({ scene: mesh }),
     distant:
       pine || cedar
@@ -284,7 +285,8 @@ const berryGeometry = () => {
 
 /** Several rosettes overlap at ground level. Folding each blade about
  * its midrib gives the cluster depth even with material detail disabled. */
-const shrub = (profile: string) => {
+/** Shared low, folded leaves for wild and cultivated borders. */
+export const shrub = (profile: string) => {
   const random = alea(profile);
   const { point, branch, indices, finish } = plantBuilder();
   const dry = profile === "camp.bush-desert",

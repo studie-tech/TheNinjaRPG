@@ -266,7 +266,8 @@ export const createWorldScene = (options: {
         presentation.render(
           scene,
           viewCamera,
-          viewCamera instanceof PerspectiveCamera && surface === "travel"
+          viewCamera instanceof PerspectiveCamera &&
+            (surface === "travel" || surface === "home")
             ? quality.detail
             : undefined,
           quality.mode === "high" ? sun.intensity * sun.color.r : 0,
@@ -318,7 +319,8 @@ export const createWorldScene = (options: {
     surface,
     telemetry,
     isScene,
-    adaptWorldDetail: surface === "travel" || surface === "combat",
+    adaptWorldDetail:
+      surface === "travel" || surface === "combat" || surface === "home",
     renderer: {
       get width() {
         return renderer.getSize(renderSize).x;

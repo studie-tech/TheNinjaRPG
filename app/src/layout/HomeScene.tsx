@@ -3,7 +3,10 @@
 import {
   BedDouble,
   ChefHat,
+  Footprints,
+  Map as MapIcon,
   Maximize,
+  Minimize,
   Minus,
   Package,
   Plus,
@@ -25,10 +28,12 @@ import {
   type HomeType,
   type UserStatus,
 } from "@/drizzle/constants";
-import type { HomeCanvasHandle } from "@/layout/HomeCanvas";
+import { useFullscreenStage } from "@/hooks/useFullscreenStage";
+import type { HomeCanvasHandle, HomeCanvasStatus } from "@/layout/HomeCanvas";
 import { HomeCanvas } from "@/layout/HomeCanvas";
 import { HomePropertyBackdrop } from "@/layout/HomePropertyBackdrop";
 import Image from "@/layout/Image";
+import { TravelStick } from "@/layout/map/TravelControls";
 import { SleepStatus } from "@/layout/SleepStatus";
 import { getGameLayout } from "@/libs/gameLayouts";
 import {
@@ -90,9 +95,36 @@ export const HomeScene = ({
   const canToggleSleep = sleepStatus === "AWAKE" || isAsleep;
   // Keep SVG clip paths unique across rendered scene instances.
   const floorClipId = useId();
-  const sceneRef = useRef<HTMLFieldSetElement>(null);
+  const {
+    setStageElement,
+    element: stage,
+    isFullscreen,
+    toggle,
+    exit,
+  } = useFullscreenStage<HTMLFieldSetElement>();
+  const actions = useRef<HTMLFieldSetElement>(null);
   const nativeRef = useRef<HomeCanvasHandle>(null);
-  const [nativeStatus, setNativeStatus] = useState({ isReady: false, hasError: false });
+  const [nativeStatus, setNativeStatus] = useState<HomeCanvasStatus>({
+    isReady: false,
+    hasError: false,
+  });
+  const [overview, setOverview] = useState(false);
+  const walking = !!nativeStatus.walking && !isDecorating && !isAsleep;
+  useEffect(() => {
+    if (!walking) exit();
+  }, [walking, exit]);
+  // Use the same disabled state and dialog return-focus target as the action row.
+  const activatePiece = (id: string) => {
+    if (isVisiting || !walking) return;
+    const action = furnitureById.get(id)?.action;
+    if (!action) return;
+    const button = actions.current?.querySelector<HTMLButtonElement>(
+      `[data-home-action="${action}"]`,
+    );
+    if (!button || button.disabled) return;
+    exit();
+    button.click();
+  };
   const [nativeBounds, setNativeBounds] = useState<
     ReadonlyMap<string, HomeVisibleBounds>
   >(new Map());
@@ -190,8 +222,8 @@ export const HomeScene = ({
     setActiveRoom("main");
   }, [homeType]);
   useEffect(() => {
-    const scene = sceneRef.current;
-    if (!scene) return;
+    const scene = stage;
+    if (!scene || walking) return;
     const wheel = (event: WheelEvent) => {
       event.preventDefault();
       const rect = scene.getBoundingClientRect();
@@ -210,7 +242,7 @@ export const HomeScene = ({
     // A non-passive listener keeps wheel zoom from scrolling the surrounding page.
     scene.addEventListener("wheel", wheel, { passive: false });
     return () => scene.removeEventListener("wheel", wheel);
-  }, [homeType]);
+  }, [stage, walking]);
   const [failedHomeType, setFailedHomeType] = useState<HomeType | null>(null);
   const [draft, setDraft] = useState<HomeDraft | null>(null);
   const [selectedId, setSelectedId] = useState<string | null>(null);
@@ -367,7 +399,7 @@ export const HomeScene = ({
     // Tall art can cover the armory; selecting it must not count as a storage drop.
     if (!drag || Math.hypot(clientX - drag.clientX, clientY - drag.clientY) < 4)
       return null;
-    const scene = sceneRef.current?.getBoundingClientRect();
+    const scene = stage?.getBoundingClientRect();
     if (!scene?.width || !scene.height) return null;
     const x = (((clientX - scene.left) / scene.width) * 100 - camera.x) / camera.scale;
     const y = (((clientY - scene.top) / scene.height) * 100 - camera.y) / camera.scale;
@@ -506,17 +538,22 @@ export const HomeScene = ({
   return (
     <div className="space-y-3">
       <fieldset
-        ref={sceneRef}
+        ref={setStageElement}
         aria-label="Home scene"
-        style={{ aspectRatio: HOME_ART_PLANS[homeType].aspectRatio }}
+        style={{
+          aspectRatio: isFullscreen ? undefined : HOME_ART_PLANS[homeType].aspectRatio,
+        }}
         // biome-ignore lint/a11y/noNoninteractiveTabindex: The scene supports keyboard camera panning.
         tabIndex={0}
         className={cn(
-          "relative w-full overflow-hidden rounded-lg border border-stone-700/40 bg-[#24211c] shadow-md",
+          "w-full overflow-hidden bg-[#24211c]",
+          isFullscreen
+            ? "fixed inset-0 z-[100] h-dvh w-screen"
+            : "relative rounded-lg border border-stone-700/40 shadow-md",
           "touch-none outline-none focus-visible:ring-2 focus-visible:ring-primary",
         )}
         onKeyDown={(event) => {
-          if (event.target !== event.currentTarget) return;
+          if (walking || event.target !== event.currentTarget) return;
           const direction = FURNITURE_DIRECTIONS.find(({ key }) => key === event.key);
           if (!direction) return;
           event.preventDefault();
@@ -532,6 +569,7 @@ export const HomeScene = ({
           );
         }}
         onPointerDownCapture={(event) => {
+          if (walking) return;
           if (
             event.button !== 0 ||
             (event.target as HTMLElement).closest("[data-home-controls]")
@@ -567,8 +605,7 @@ export const HomeScene = ({
         }}
         onPointerMove={(event) => {
           const previous = cameraPointers.current.get(event.pointerId);
-          const rect =
-            cameraGesture.current?.rect ?? sceneRef.current?.getBoundingClientRect();
+          const rect = cameraGesture.current?.rect ?? stage?.getBoundingClientRect();
           if (!previous || !rect || !(rect.width > 0 && rect.height > 0)) return;
           const others = [...cameraPointers.current.entries()].filter(
             ([id]) => id !== event.pointerId,
@@ -617,6 +654,9 @@ export const HomeScene = ({
           ref={nativeRef}
           homeType={homeType}
           state={nativeState}
+          explore={!isDecorating && !isAsleep && !overview}
+          onActivate={activatePiece}
+          onFallback={() => setOverview(true)}
           onLayout={updateNativeBounds}
           onStatus={setNativeStatus}
         />
@@ -629,6 +669,7 @@ export const HomeScene = ({
         <div
           ref={cameraLayerRef}
           className="absolute inset-0 origin-top-left"
+          hidden={walking}
           data-home-camera
           style={{ transform: homeCameraTransform(camera) }}
         >
@@ -811,7 +852,7 @@ export const HomeScene = ({
                 }}
                 onPointerMove={(event) => {
                   const drag = dragRef.current;
-                  const scene = sceneRef.current?.getBoundingClientRect();
+                  const scene = stage?.getBoundingClientRect();
                   if (
                     isMovementDisabled ||
                     hasPinched.current ||
@@ -984,72 +1025,128 @@ export const HomeScene = ({
               </fieldset>
             );
           })()}
-        <fieldset
-          aria-label="Property navigation"
-          data-home-controls
-          // Bottom-left stays clear of the starter fixtures (the garden that opens the farm sits
-          // bottom-right); flip to the top when a selected piece's action row needs the bottom.
-          className={cn(
-            "absolute left-2 z-[10000] flex items-center gap-1 rounded-md bg-slate-950/85 p-1 shadow-md",
-            selectedScreenBounds && selectedScreenBounds.top > 50
-              ? "top-2"
-              : "bottom-2",
+        {walking && (
+          <TravelStick
+            steer={(direction) => nativeRef.current?.steer(direction)}
+            hint="WASD move · Shift run · Drag or Q/E turn · Scroll to zoom"
+          />
+        )}
+        {!isDecorating &&
+          !isAsleep &&
+          nativeStatus.isReady &&
+          (walking || overview) && (
+            <div data-home-controls className="absolute top-2 right-2 z-20 flex gap-1">
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                className="gap-1 shadow-md"
+                onClick={() => {
+                  exit();
+                  setOverview(walking);
+                }}
+              >
+                {walking ? (
+                  <>
+                    <MapIcon className="size-4" />
+                    Floor plan
+                  </>
+                ) : (
+                  <>
+                    <Footprints className="size-4" />
+                    Walk around
+                  </>
+                )}
+              </Button>
+              {walking && (
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  className="shadow-md"
+                  aria-label={isFullscreen ? "Exit fullscreen" : "Enter fullscreen"}
+                  onClick={toggle}
+                >
+                  {isFullscreen ? (
+                    <Minimize className="size-4" />
+                  ) : (
+                    <Maximize className="size-4" />
+                  )}
+                </Button>
+              )}
+            </div>
           )}
-        >
-          <Button
-            variant="outline"
-            size="icon"
-            className="h-8 w-8"
-            aria-label="Zoom out"
-            onClick={() =>
-              setCamera((current) =>
-                zoomHomeCameraTo(current, current.scale / 1.2, homeType, {
-                  x: 50,
-                  y: 50,
-                }),
-              )
-            }
+        {!walking && (
+          <fieldset
+            aria-label="Property navigation"
+            data-home-controls
+            // Bottom-left stays clear of the starter fixtures (the garden that opens the farm sits
+            // bottom-right); flip to the top when a selected piece's action row needs the bottom.
+            className={cn(
+              "absolute left-2 z-[10000] flex items-center gap-1 rounded-md bg-slate-950/85 p-1 shadow-md",
+              selectedScreenBounds && selectedScreenBounds.top > 50
+                ? "top-2"
+                : "bottom-2",
+            )}
           >
-            <Minus className="h-3.5 w-3.5" aria-hidden />
-          </Button>
-          <output
-            aria-label="Camera zoom"
-            className="min-w-10 text-center text-white text-xs tabular-nums"
-          >
-            {Math.round((camera.scale / getHomeOverviewCamera(homeType).scale) * 100)}%
-          </output>
-          <Button
-            variant="outline"
-            size="icon"
-            className="h-8 w-8"
-            aria-label="Zoom in"
-            onClick={() =>
-              setCamera((current) =>
-                zoomHomeCameraTo(current, current.scale * 1.2, homeType, {
-                  x: 50,
-                  y: 50,
-                }),
-              )
-            }
-          >
-            <Plus className="h-3.5 w-3.5" aria-hidden />
-          </Button>
-          <Button
-            variant="outline"
-            size="icon"
-            className="h-8 w-8"
-            aria-label="Reset view"
-            hoverText="Reset view"
-            onClick={() => setCamera(getHomeOverviewCamera(homeType))}
-          >
-            <Maximize className="h-3.5 w-3.5" aria-hidden />
-          </Button>
-        </fieldset>
+            <Button
+              variant="outline"
+              size="icon"
+              className="h-8 w-8"
+              aria-label="Zoom out"
+              onClick={() =>
+                setCamera((current) =>
+                  zoomHomeCameraTo(current, current.scale / 1.2, homeType, {
+                    x: 50,
+                    y: 50,
+                  }),
+                )
+              }
+            >
+              <Minus className="h-3.5 w-3.5" aria-hidden />
+            </Button>
+            <output
+              aria-label="Camera zoom"
+              className="min-w-10 text-center text-white text-xs tabular-nums"
+            >
+              {Math.round((camera.scale / getHomeOverviewCamera(homeType).scale) * 100)}
+              %
+            </output>
+            <Button
+              variant="outline"
+              size="icon"
+              className="h-8 w-8"
+              aria-label="Zoom in"
+              onClick={() =>
+                setCamera((current) =>
+                  zoomHomeCameraTo(current, current.scale * 1.2, homeType, {
+                    x: 50,
+                    y: 50,
+                  }),
+                )
+              }
+            >
+              <Plus className="h-3.5 w-3.5" aria-hidden />
+            </Button>
+            <Button
+              variant="outline"
+              size="icon"
+              className="h-8 w-8"
+              aria-label="Reset view"
+              hoverText="Reset view"
+              onClick={() => setCamera(getHomeOverviewCamera(homeType))}
+            >
+              <Maximize className="h-3.5 w-3.5" aria-hidden />
+            </Button>
+          </fieldset>
+        )}
       </fieldset>
-      <p className="px-3 text-muted-foreground text-xs">
-        Drag empty space to pan. Pinch or scroll to zoom. Use arrow keys to pan.
-        {isEditing && " Select a room to change its finishes."}
-      </p>
+      {!walking && (
+        <p className="px-3 text-muted-foreground text-xs">
+          Drag empty space to pan. Pinch or scroll to zoom. Use arrow keys to pan.
+          {isEditing && " Select a room to change its finishes."}
+        </p>
+      )}
       {isEditing && (
         <div className="mx-3 space-y-3 rounded-lg border bg-muted/40 p-3">
           <div className="flex flex-wrap items-center gap-3">
@@ -1272,6 +1369,7 @@ export const HomeScene = ({
       )}
       {!isEditing && !isVisiting && (
         <HomeActions
+          ref={actions}
           sleepLabel={sleepLabel}
           isGuest={isGuest}
           sleepDisabled={!canToggleSleep || isTogglingSleep}
@@ -1287,6 +1385,7 @@ export const HomeScene = ({
 
 /** Owner game actions, shown while not decorating. */
 const HomeActions = ({
+  ref,
   sleepLabel,
   isGuest,
   sleepDisabled,
@@ -1297,16 +1396,27 @@ const HomeActions = ({
 }: Pick<
   HomeSceneProps,
   "isGuest" | "onSleep" | "onStorage" | "onKitchen" | "onFarm"
-> & { sleepLabel: string; sleepDisabled: boolean }) => (
+> & {
+  ref: React.Ref<HTMLFieldSetElement>;
+  sleepLabel: string;
+  sleepDisabled: boolean;
+}) => (
   <fieldset
+    ref={ref}
     aria-label="Home actions"
     className="grid grid-cols-2 gap-2 px-3 pb-3 sm:grid-cols-4"
   >
-    <Button onClick={onSleep} disabled={sleepDisabled} className="h-11 px-2">
+    <Button
+      data-home-action="sleep"
+      onClick={onSleep}
+      disabled={sleepDisabled}
+      className="h-11 px-2"
+    >
       <BedDouble className="mr-2 h-4 w-4" aria-hidden />
       {sleepLabel}
     </Button>
     <Button
+      data-home-action="storage"
       onClick={(event) => onStorage(event.currentTarget)}
       disabled={isGuest}
       className="h-11 px-2"
@@ -1314,11 +1424,19 @@ const HomeActions = ({
       <Package className="mr-2 h-4 w-4" aria-hidden />
       Home storage
     </Button>
-    <Button onClick={(event) => onKitchen(event.currentTarget)} className="h-11 px-2">
+    <Button
+      data-home-action="kitchen"
+      onClick={(event) => onKitchen(event.currentTarget)}
+      className="h-11 px-2"
+    >
       <ChefHat className="mr-2 h-4 w-4" aria-hidden />
       Kitchen
     </Button>
-    <Button onClick={(event) => onFarm(event.currentTarget)} className="h-11 px-2">
+    <Button
+      data-home-action="farm"
+      onClick={(event) => onFarm(event.currentTarget)}
+      className="h-11 px-2"
+    >
       <Sprout className="mr-2 h-4 w-4" aria-hidden />
       Farm
     </Button>

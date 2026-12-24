@@ -5,12 +5,14 @@ import type { Footing } from "@/libs/sector-map/footing";
 /** Capture one pointer for continuous movement and clear steering when the gesture ends. */
 export const TravelStick = ({
   northRef,
+  hint,
   steer,
   jump,
 }: {
   northRef?: (marker: HTMLSpanElement | null) => void;
   steer: (input: Footing) => void;
   jump?: () => void;
+  hint?: string;
 }) => {
   const activePointer = useRef<number | null>(null);
   const update = (event: PointerEvent<HTMLButtonElement>) => {
@@ -81,8 +83,8 @@ export const TravelStick = ({
         )}
       </button>
       <span className="hidden rounded-md bg-black/60 px-3 py-1 text-xs text-white md:block">
-        WASD move · Shift sprint · Space jump ×2 · Left-drag or Q/E turn · Click to move
-        when zoomed out
+        {hint ??
+          "WASD move · Shift sprint · Space jump ×2 · Left-drag or Q/E turn · Click to move when zoomed out"}
       </span>
       {jump && (
         <button

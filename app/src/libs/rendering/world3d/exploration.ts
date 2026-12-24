@@ -391,6 +391,8 @@ export const createChaseCamera = (
   yaw: number,
   wake: () => void,
   cameraLimit?: (target: Vector3, eye: Vector3) => number,
+  // Home plans can represent a larger estate in the same model-space footprint.
+  { scale = 1, maxDistance = 116 } = {},
 ) => {
   const streetFov = 49;
   const streetRadius = 6;
@@ -402,7 +404,7 @@ export const createChaseCamera = (
   camera.userData.travelTarget = orbit.target;
   orbit.enablePan = false;
   orbit.minDistance = 2.4;
-  orbit.maxDistance = 116;
+  orbit.maxDistance = maxDistance;
   orbit.zoomSpeed = 1.8;
   orbit.minPolarAngle = 0.36;
   orbit.maxPolarAngle = Math.PI * 0.49;
@@ -465,7 +467,7 @@ export const createChaseCamera = (
     follow: (
       foot: { x: number; y: number; z: number },
       now: number,
-      obstacles: (target: Vector3, reach: number) => Object3D[],
+      obstacles: ((target: Vector3, reach: number) => Object3D[]) | undefined,
       reducedMotion = false,
       speed = 0,
       liftAboveGround = 0,
@@ -476,7 +478,7 @@ export const createChaseCamera = (
       // Keep the map steady over a vault at tactical zoom. Up close, track
       // vertical motion quickly so the character stays in frame on descent.
       const focusY =
-        foot.y + 1.25 - liftAboveGround * MathUtils.smoothstep(reach, 9, 29);
+        foot.y + 1.25 * scale - liftAboveGround * MathUtils.smoothstep(reach, 9, 29);
       const snap =
         reducedMotion ||
         !previous ||
@@ -516,8 +518,8 @@ export const createChaseCamera = (
           : MathUtils.damp(rush, target, target > rush ? 14 : 9, dt);
       if (rush < 0.001) rush = 0;
       const fov = streetFov - 17 * overhead + 6 * rush;
-      const length = reach * (1 + 0.35 * overhead);
-      const near = 0.06 + overhead;
+      const length = reach * (1 + 0.35 * overhead) * scale;
+      const near = (0.06 + overhead) * scale;
       if (camera.aspect !== aspect || camera.fov !== fov || camera.near !== near) {
         camera.aspect = aspect;
         camera.fov = fov;
@@ -535,7 +537,7 @@ export const createChaseCamera = (
         orbit.getAzimuthalAngle(),
       );
       const overlook = MathUtils.smoothstep(reach, 7, 17);
-      if (overlook === 1) {
+      if (overlook === 1 || !obstacles) {
         clearance = Infinity;
         desiredLift = 0;
         checked = -Infinity;
@@ -630,7 +632,10 @@ export const createChaseCamera = (
           : Math.min(availableRoom, room + elapsed * 1.8);
       if (room < 1) {
         direction.multiplyScalar(room);
-        const framing = Math.min(distance, 3.35 + Math.max(0, distance - streetRadius));
+        const framing = Math.min(
+          distance,
+          3.35 * scale + Math.max(0, distance - streetRadius * scale),
+        );
         // Start rising before the player would fill the frame. The gradual
         // change in pitch avoids a jolt when the orbit grazes a corner.
         const lateral = Math.hypot(direction.x, direction.z);

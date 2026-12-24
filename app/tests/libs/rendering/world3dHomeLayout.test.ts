@@ -16,6 +16,7 @@ import {
   homeWorldPoint,
 } from "@/libs/rendering/world3d/homeLayout";
 import { homeModels } from "@/libs/rendering/world3d/homeModels";
+import { homeBarriers } from "@/libs/rendering/world3d/homeWalk";
 import { furnitureDataSchema } from "@/validators/itemFurniture";
 import nativeFootprint from "../../queries/fixtures/nativeHomeFurnitureFootprintPublication.json";
 
@@ -254,3 +255,21 @@ it.each(HomeTypes)(
     }
   },
 );
+
+it("keeps the path open at an offset apartment entrance while blocking the shoji, walls and lanterns", () => {
+  const room = new Box3(new Vector3(-6.17, 0.11, -6.38), new Vector3(0.57, 1.81, 0.18));
+  const barriers = homeBarriers(
+    new Map([["main", room]]),
+    { lanterns: [new Vector3(1, 0.67, 3)], trunks: [] },
+    "ONE_BED_APARTMENT",
+  );
+  const blocked = (x: number, z: number) =>
+    barriers.some((box) => box.containsPoint(new Vector3(x, 0.3, z)));
+  expect(blocked(0, 0.18)).toBe(false);
+  expect(blocked(-2.8, 0.18)).toBe(false);
+  expect(blocked(0.43, 0.18)).toBe(true);
+  expect(blocked(-5.65, 0.18)).toBe(true);
+  expect(blocked(-2.8, -6.3)).toBe(true);
+  expect(blocked(0.49, -3)).toBe(true);
+  expect(blocked(1, 3)).toBe(true);
+});

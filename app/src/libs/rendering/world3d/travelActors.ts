@@ -220,39 +220,13 @@ export const createWorldTravelActors = (options: {
       const appearance = user && resolveWorldActorAppearance(user);
       if (appearance) {
         pending.detail = record.detail;
-        let model: TravelActorModel | undefined;
-        if (hasFittedBody(appearance) && !user?.isMasked) {
-          try {
-            const [{ createTravelRig }, { readFittedAppearance }] = await Promise.all([
-              import("@/libs/rendering/world3d/travelRig"),
-              import("@/libs/rendering/world3d/fittedAppearance"),
-            ]);
-            const look = await readFittedAppearance(
-              appearance,
-              signal,
-              options.sources,
-            );
-            if (look)
-              model = await createTravelRig(look, signal, {
-                detail: pending.detail ?? "full",
-                height,
-                invalidate,
-                onError: (error) =>
-                  reportRendererFailure(error, { surface: "travel", phase: "init" }),
-              });
-          } catch (error) {
-            if (signal.aborted) return;
-            reportRendererFailure(error, { surface: "travel", phase: "init" });
-          }
-        }
-        model ??= await createCharacterModelMotion({
+        const model = await loadTravelModel({
           appearance,
           height,
-          travel: true,
-          animation: "idle",
-          detail: pending.detail,
           signal,
+          detail: pending.detail,
           sources: options.sources,
+          masked: user?.isMasked,
           invalidate,
           onError: (error) =>
             reportRendererFailure(error, { surface: "travel", phase: "init" }),
@@ -1160,6 +1134,36 @@ type Actor = {
     offsets?: ReturnType<typeof herdOffsets>;
     snapped?: WanderLeg["from"];
   };
+};
+
+/** Use the equipped travel rig when available, retaining published motion for other looks. */
+export const loadTravelModel = async (
+  options: Omit<
+    Parameters<typeof createCharacterModelMotion>[0],
+    "animation" | "travel"
+  > & { masked?: boolean },
+): Promise<TravelActorModel> => {
+  const { appearance, signal, sources, height, detail, invalidate, onError } = options;
+  if (hasFittedBody(appearance) && !options.masked) {
+    try {
+      const [{ createTravelRig }, { readFittedAppearance }] = await Promise.all([
+        import("@/libs/rendering/world3d/travelRig"),
+        import("@/libs/rendering/world3d/fittedAppearance"),
+      ]);
+      const look = await readFittedAppearance(appearance, signal, sources);
+      if (look)
+        return await createTravelRig(look, signal, {
+          detail: detail ?? "full",
+          height: height ?? 0,
+          invalidate,
+          onError,
+        });
+    } catch (error) {
+      signal.throwIfAborted();
+      onError(error);
+    }
+  }
+  return createCharacterModelMotion({ ...options, animation: "idle", travel: true });
 };
 
 export type TravelActorModel = Pick<
