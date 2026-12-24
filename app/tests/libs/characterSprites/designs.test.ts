@@ -7,10 +7,7 @@ import {
   buildCharacterCatalog,
   spriteLayerSheets,
 } from "@/libs/characterSprites/catalog";
-import {
-  characterDesignColors,
-  characterDesignCoverage,
-} from "@/libs/characterSprites/designs";
+import { characterDesignColors } from "@/libs/characterSprites/designs";
 import { customCharacterConfig } from "../../setup/customCharacters";
 
 const layeredDesign = () => {
@@ -22,7 +19,6 @@ const layeredDesign = () => {
       { ...sheet, part: "fabric", material: "cloth" },
       {
         ...sheet,
-        layout: structuredClone(sheet.layout),
         image: `${sheet.image}trim`,
         part: "trim",
         material: "trim",
@@ -109,7 +105,7 @@ it("keeps an authored palette untinted while changing an individual material on 
   }
 });
 
-it("offers only palettes available for both builds and identifies held animation fallbacks", () => {
+it("offers only palettes available for both builds", () => {
   const config = layeredDesign();
   delete config.variants["female/red/blue"];
   expect(characterDesignColors(config)).not.toContain("red");
@@ -120,37 +116,12 @@ it("offers only palettes available for both builds and identifies held animation
   expect(characterDesignColors(config, ["male", "female"], "trim")).not.toContain(
     "gold",
   );
-  const sheet = config.variants["male/gray/blue"]![0]!;
-  const onlyWalk = {
-    ...config,
-    variants: {
-      ...config.variants,
-      "male/gray/blue": [
-        {
-          ...sheet,
-          layout: {
-            ...sheet.layout,
-            clips: { stand: sheet.layout.clips.stand!, walk: sheet.layout.clips.walk! },
-          },
-        },
-      ],
-    },
-  };
-  expect(
-    characterDesignCoverage(onlyWalk, "male").find(
-      (pose) => pose.animation === "spellcast",
-    )?.supplied,
-  ).toBe(false);
 });
 
 it("checks the material palettes rendered after base-eye fallback and retains exact requested eyes", () => {
   const config = layeredDesign();
   config.defaultColor = "blue";
   for (const body of ["male", "female"] as const) {
-    for (const sheet of config.variants[`${body}/gold/blue`]!) {
-      sheet.component = sheet.part;
-      delete sheet.layout.clips.idle;
-    }
     const catalog = buildCharacterCatalog([{ id: "coat", characterConfig: config }]);
     const appearance = { version: 1 as const, body, layers: [] };
     const layer = {
@@ -163,16 +134,6 @@ it("checks the material palettes rendered after base-eye fallback and retains ex
     expect(fallback.map((sheet) => sheet.image)).toEqual(
       config.variants[`${body}/gold/blue`]!.map((sheet) => sheet.image),
     );
-    expect(
-      characterDesignCoverage(config, body, "gray", "blue").find(
-        (pose) => pose.animation === "idle",
-      )?.supplied,
-    ).toBe(true);
-    expect(
-      characterDesignCoverage(config, body, "gray", "green", layer.materialColors).find(
-        (pose) => pose.animation === "idle",
-      )?.supplied,
-    ).toBe(false);
     expect(
       spriteLayerSheets(catalog, appearance, layer, "travel").map(
         (sheet) => sheet.image,
@@ -194,23 +155,20 @@ it("checks the material palettes rendered after base-eye fallback and retains ex
   }
 });
 
-it("keeps outfit components separate when checking both full and movement breathing poses", () => {
+it("keeps outfit components separate on full and movement sheets", () => {
   const config = layeredDesign();
   for (const sheets of Object.values(config.variants)) {
     sheets[0]!.component = "coat";
     sheets[1]!.component = "trim";
-    delete sheets[1]!.layout.clips.idle;
   }
   const catalog = buildCharacterCatalog([{ id: "outfit", characterConfig: config }]);
-  expect(
-    characterDesignCoverage(config, "female").find((pose) => pose.animation === "idle")
-      ?.supplied,
-  ).toBe(false);
-  const movement = spriteLayerSheets(
-    catalog,
-    { version: 1, body: "female", layers: [] },
-    { profile: "outfit", color: "gray" },
-    "travel",
-  );
-  expect(movement.map((sheet) => sheet.component)).toEqual(["coat", "trim"]);
+  for (const mode of ["all", "travel"] as const) {
+    const sheets = spriteLayerSheets(
+      catalog,
+      { version: 1, body: "female", layers: [] },
+      { profile: "outfit", color: "gray" },
+      mode,
+    );
+    expect(sheets.map((sheet) => sheet.component)).toEqual(["coat", "trim"]);
+  }
 });
