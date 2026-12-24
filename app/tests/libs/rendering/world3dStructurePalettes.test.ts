@@ -487,6 +487,9 @@ it("switches each window grid with its timber detail and shares the fitted glass
 
 it("constrains the camera at a rotated facade without losing picking or roof contact", async () => {
   const source = model();
+  // A higher ridge behind the eave must not block a jump onto the near side.
+  source.scene.children[1]!.scale.set(0.25, 1, 0.25);
+  source.scene.children[1]!.position.set(0, 1, -0.2);
   vi.spyOn(media, "acquireModelMedia").mockReturnValue({
     resource: fakeModel(source.scene),
     release: vi.fn(),
@@ -517,7 +520,14 @@ it("constrains the camera at a rotated facade without losing picking or roof con
     expect(result.roofHeight({ x: 13, z: 4 })).toBeGreaterThan(3);
     expect(result.blocksStep({ x: 11, z: 4 }, { x: 15, z: 4 })).toBeTrue();
     expect(result.blocksStep({ x: 11, z: 4 }, { x: 15, z: 4 }, 10)).toBeFalse();
-    expect(result.blocksStep({ x: 14, z: 4 }, { x: 13.75, z: 4 })).toBeTrue();
+    const from = { x: 14, z: 4 },
+      lip = { x: 13.75, z: 4 };
+    const eave = result.roofHeight({ x: 13.45, z: 4 })!;
+    expect(result.roofHeight(lip)).toBeCloseTo(eave);
+    expect(result.blocksStep(from, lip)).toBeTrue();
+    expect(result.blocksStep(from, lip, eave - 1)).toBeTrue();
+    expect(result.blocksStep(from, lip, eave)).toBeFalse();
+    expect(result.blocksStep(lip, { x: 12.8, z: 4 }, eave)).toBeTrue();
   }
   result.dispose();
   source.geometry.dispose();

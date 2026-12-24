@@ -20,7 +20,10 @@ it("allows one extra impulse, lands on a roof and falls when its support ends", 
   expect(jump.feet()).toBeCloseTo(12.16, 1);
   for (let i = 0; i < 6; i++) jump.advance(0.1, 0, 8);
   expect(jump.advance(0.1, 0, 8)).toEqual({ y: 8, pose: undefined });
-  expect(jump.advance(0.1, 0).y).toBeLessThan(8);
+  const drop = jump.advance(0.1, 0, 5);
+  expect(drop.y).toBeLessThan(8);
+  expect(drop.y).toBeGreaterThan(5);
+  expect(drop.pose).toBeDefined();
   for (let i = 0; i < 5; i++) jump.advance(0.1, 0);
   expect(jump.feet()).toBeUndefined();
   jump.request();
@@ -40,10 +43,13 @@ it("leaves a gate open but catches its posts and rotated wall panels across a fu
   const origin = { x: 10, z: 20 };
   const throughGate = (x: number) => obstacle({ x, z: 18 }, { x, z: 22 }, origin);
   expect(throughGate(10)).toBeUndefined();
+  expect(obstacle(origin, origin, origin)).toBe(throughGate(8));
   expect(throughGate(8)).toBeGreaterThan(5);
   expect(throughGate(12)).toBeGreaterThan(5);
   const top = obstacle({ x: 14, z: 20 }, { x: 18, z: 20 }, origin);
   expect(top).toBeCloseTo(4.643);
+  const lip = { x: 15.55, z: 20 };
+  expect(obstacle(lip, lip, { ...origin, y: 1 })).toBeCloseTo(5.643);
   expect(obstacle({ x: 16, z: 20 }, { x: 16, z: 20 }, origin)).toBe(top);
   expect(obstacle({ x: 14, z: 22 }, { x: 18, z: 22 }, origin)).toBeUndefined();
   expect(vaultProgress(0.2)).toBe(0);

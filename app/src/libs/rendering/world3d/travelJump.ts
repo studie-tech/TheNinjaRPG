@@ -49,6 +49,7 @@ export const createTravelJump = () => {
       airborne = raised = requested = pending = false;
       jumps = speed = 0;
     },
+    grounded: () => !requested && !airborne && !raised,
     feet: () => (airborne || raised ? y : undefined),
     advance: (delta: number, ground: number, support?: number) => {
       // A downward ray also sees overhangs above a jump. Land only from above.
@@ -57,7 +58,7 @@ export const createTravelJump = () => {
           ? Math.max(ground, support)
           : ground;
       if (!airborne) {
-        if (raised && y - floor > 0.6 && floor === ground) {
+        if (raised && y - floor > 0.6) {
           airborne = true;
           pending = true;
         } else y = floor;

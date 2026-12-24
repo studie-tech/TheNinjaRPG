@@ -265,7 +265,7 @@ export const createWorldTravelScene = async (options: TravelSceneOptions) => {
     (from, to) => blocked(from, to, leap.feet()),
     standingOffset,
     (from, to) => {
-      if (!options.onDoor || leap.feet() !== undefined) return false;
+      if (!options.onDoor || !leap.grounded()) return false;
       const base = groundPoint(from.sector, from.col, from.row);
       if (!base) return false;
       const id = sectors

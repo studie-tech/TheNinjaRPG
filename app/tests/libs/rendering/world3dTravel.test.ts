@@ -41,6 +41,7 @@ import { createWorldTravelScene } from "@/libs/rendering/world3d/travel";
 import * as actors from "@/libs/rendering/world3d/travelActors";
 import * as field from "@/libs/rendering/world3d/travelRig";
 import { createTreeTrunks } from "@/libs/rendering/world3d/treeTrunks";
+import { wallObstacles } from "@/libs/rendering/world3d/wallLayout";
 import { buildWindowNav } from "@/libs/sector-map/navigation";
 import { BUILTIN_TERRAINS_BY_KEY } from "@/libs/sector-map/terrains";
 import { readVisualEffects, worldDetails } from "@/libs/visualEffects";
@@ -503,35 +504,81 @@ it("reserves close mouse gestures for looking while retaining touch and zoomed-o
   scene.dispose();
 });
 
-it("keeps walking over a tree after a double jump clears its crown", async () => {
+it.each(["tree", "panel", "pier", "gate", "tower"] as const)(
+  "resumes held movement as soon as a jump clears a %s",
+  async (kind) => {
+    const f = stillMap();
+    f.state.thirdPerson = true;
+    f.state.users = [
+      { userId: "self", longitude: 4, latitude: 4, status: "AWAKE" },
+    ] as TravelSnapshot["users"];
+    const scene = await createWorldTravelScene(f.options);
+    const model = scene.sectors.get(724)!.model;
+    const tile = model.grid.getHex({ col: 4, row: 4 })!;
+    const { x, z } = worldGroundPoint(tile, tile.width);
+    const y = worldGroundHeight(tile);
+    if (kind === "tree") {
+      model.scenery.trunks.add([new Matrix4().makeTranslation(x, y, z - 0.8)], 12);
+    } else {
+      const layout = {
+        panel: [],
+        gate: [],
+        pier: [],
+        tower: [],
+        footing: [],
+        [kind]: [
+          {
+            x: kind === "gate" ? x + 2 : x,
+            y,
+            z: z - { panel: 0.55, pier: 0.64, gate: 0.67, tower: 0.85 }[kind],
+            span: 4,
+            angle: 0,
+            scaleY: kind === "gate" ? 1.52 : kind === "tower" ? 1.78 : 2.05,
+          },
+        ],
+      };
+      model.walls.obstacle = wallObstacles(layout);
+    }
+    f.advance(1000);
+    scene.walker.key("w");
+    const advance = (start: number, end: number) => {
+      for (let t = start; t <= end; t += 20) f.advance(t);
+    };
+    advance(1020, 1200);
+    const stopped = scene.walker.point()!.z;
+    expect(stopped).toBeGreaterThan(-0.2);
+    scene.jump();
+    advance(1220, 1620);
+    if (kind === "tower" || kind === "tree") {
+      expect(scene.walker.point()!.z).toBeGreaterThan(-0.1);
+      scene.jump();
+    } else expect(scene.walker.point()!.z).toBeLessThan(stopped);
+    advance(1640, 2600);
+    expect(f.options.onError).not.toHaveBeenCalled();
+    expect(scene.walker.point()!.z).toBeLessThan(-1.5);
+    scene.dispose();
+  },
+);
+
+it("keeps a jump into a doorway from opening it and cancelling movement", async () => {
   const f = stillMap();
   f.state.thirdPerson = true;
   f.state.users = [
     { userId: "self", longitude: 4, latitude: 4, status: "AWAKE" },
   ] as TravelSnapshot["users"];
-  const scene = await createWorldTravelScene(f.options);
-  const model = scene.sectors.get(724)!.model;
-  const tile = model.grid.getHex({ col: 4, row: 4 })!;
-  const { x, z } = worldGroundPoint(tile, tile.width);
-  model.scenery.trunks.add(
-    [new Matrix4().makeTranslation(x, worldGroundHeight(tile), z - 0.8)],
-    12,
+  const onDoor = vi.fn(() => true);
+  const scene = await createWorldTravelScene({ ...f.options, onDoor });
+  const { structures } = scene.sectors.get(724)!.model;
+  vi.spyOn(structures, "doorAt").mockReturnValue("academy");
+  vi.spyOn(structures, "blocksStep").mockImplementation(
+    (_from, _to, feet) => feet === undefined || feet < 4,
   );
   f.advance(1000);
   scene.walker.key("w");
-  const advance = (start: number, end: number) => {
-    for (let t = start; t <= end; t += 20) f.advance(t);
-  };
-  advance(1020, 1200);
-  const stopped = scene.walker.point()!.z;
-  expect(stopped).toBeGreaterThan(-0.2);
   scene.jump();
-  advance(1220, 1620);
-  expect(scene.walker.point()!.z).toBeCloseTo(stopped);
-  scene.jump();
-  advance(1640, 2600);
-  expect(f.options.onError).not.toHaveBeenCalled();
-  expect(scene.walker.point()!.z).toBeLessThan(-1.5);
+  for (let t = 1020; t <= 1500; t += 20) f.advance(t);
+  expect(onDoor).not.toHaveBeenCalled();
+  expect(scene.walker.point()!.z).toBeLessThan(-0.5);
   scene.dispose();
 });
 
