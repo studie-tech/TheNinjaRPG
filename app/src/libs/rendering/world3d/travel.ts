@@ -1607,7 +1607,8 @@ export const createWorldTravelScene = async (options: TravelSceneOptions) => {
         event.userId,
         jump ? { ...point, jump: { ...jump, receivedAt: performance.now() } } : point,
       );
-      wake();
+      // Filtered players keep their latest offset for the next roster sync.
+      if (actors.records.has(`user:${event.userId}`)) wake();
     },
     forgetFooting: (id: string, sector: number, col: number, row: number) => {
       const current = remote.get(id);

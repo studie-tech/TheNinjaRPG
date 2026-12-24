@@ -203,7 +203,10 @@ export const travelRouter = createTRPCRouter({
     )
     .mutation(async ({ ctx, input }) => {
       const user = await findFootingOwner(ctx.drizzle, ctx.userId, input);
-      if (!user || isUserCurrentlyStealthed(user)) return;
+      if (!user) return;
+      if (Number(user.hasIsolatedPyramid) !== 0)
+        return errorResponse(ISOLATED_PYRAMID_MESSAGE);
+      if (Number(user.ownsCell) !== 1 || isUserCurrentlyStealthed(user)) return;
       const event = { ...input, userId: ctx.userId, at: Date.now() };
       after(() => pusher.trigger(input.sector.toString(), "footing", event));
     }),

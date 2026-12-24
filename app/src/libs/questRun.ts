@@ -159,6 +159,7 @@ export const formatQuestEntryCost = (
 /** These handlers check isolation with their opening reads, before any side effects. */
 export const SELF_GUARDED_PYRAMID_PROCEDURES = [
   "travel.moveInSector",
+  "travel.shareFooting",
   "quests.checkLocationQuest",
   "home.toggleSleep",
   "train.startTraining",
