@@ -176,6 +176,7 @@ export const createWorldSector = async (
       grid,
       sites,
       terrain: world,
+      streets: roadLayout.segments,
       roads: paths,
       structures,
       walls,

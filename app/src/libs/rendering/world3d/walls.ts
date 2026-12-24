@@ -73,6 +73,7 @@ export const createWorldVillageWalls = async (
     );
     return {
       container,
+      panels: layout?.panel,
       obstacle: layout ? wallObstacles(layout) : undefined,
       updateCulling: (camera: Camera, shadow: Camera, casters?: Frustum) => {
         const near = wallDetailRadius(camera, true);

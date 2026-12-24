@@ -9,10 +9,7 @@ import {
 } from "react";
 import { api } from "@/app/_trpc/client";
 import { Button } from "@/components/ui/button";
-import {
-  MAP_WAR_TORN_BATTLEGROUND_SECTOR,
-  TUTORIAL_STARTER_QUEST_ID,
-} from "@/drizzle/constants";
+import { MAP_WAR_TORN_BATTLEGROUND_SECTOR } from "@/drizzle/constants";
 import type { Village } from "@/drizzle/schema";
 import { useGameScene } from "@/hooks/game-scene";
 import { useLocalStorage } from "@/hooks/localstorage";
@@ -28,7 +25,7 @@ import {
 } from "@/libs/rendering/scenes/globe";
 import type { GlobalMapData } from "@/libs/sector-map/world-types";
 import { calcGlobalTravelTime } from "@/libs/travel";
-import { TUTORIAL_LAYOUT_EVENT, toObjectiveIds } from "@/libs/tutorial";
+import { TUTORIAL_LAYOUT_EVENT, tutorialTravelDestination } from "@/libs/tutorial";
 import { getReadableVillageHexColor } from "@/utils/color";
 import { selectUserWithoutPosition, useUserDataSelector } from "@/utils/UserContext";
 import type { GlobeJourney } from "@/validators/travel";
@@ -81,28 +78,9 @@ const GlobalMap: React.FC<MapProps> = (props) => {
     { enabled: showOwnership },
   );
   const isTravelStep = currentStep?.advanceOn === "travelArrive";
-  // A lesson's trip names where its objective is answered, which a dialog objective
-  // cannot place on the map itself.
-  const destinationSector =
-    isTravelStep && typeof currentStep.relatedValue === "number"
-      ? currentStep.relatedValue
-      : null;
-  const destinationObjective = isTravelStep ? currentStep.objectiveId : undefined;
-  // Only objectives still to do on the player's chosen path are marked, so a quest that
-  // visits several sectors points at where the player still has to go.
   const questGoals = useMemo(
-    () =>
-      getGlobeQuestGoals(
-        userData,
-        destinationSector !== null && destinationObjective
-          ? {
-              questId: TUTORIAL_STARTER_QUEST_ID,
-              objectiveIds: toObjectiveIds(destinationObjective),
-              sector: destinationSector,
-            }
-          : null,
-      ),
-    [userData, destinationSector, destinationObjective],
+    () => getGlobeQuestGoals(userData, tutorialTravelDestination(currentStep)),
+    [userData, currentStep],
   );
   const questSectors = useMemo(
     () => questGoals.map((goal) => goal.sector),
@@ -348,10 +326,7 @@ const SectorCard: React.FC<{
         </span>
       )}
       {here.map((goal) => (
-        <span
-          key={`${goal.quest}-${goal.goal}`}
-          className="flex flex-col border-l-2 border-amber-400 pl-2"
-        >
+        <span key={goal.id} className="flex flex-col border-l-2 border-amber-400 pl-2">
           <span className="text-sm font-semibold text-amber-300">{goal.quest}</span>
           <span className="text-xs">{goal.goal}</span>
           {goal.details && (

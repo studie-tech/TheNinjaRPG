@@ -261,7 +261,14 @@ export function TravelView({
           target={targetPosition}
           showSorrounding={showSorrounding}
           showActive={showOtherUsers}
-          showCompass={!immersive}
+          onOpenWorldMap={
+            immersive
+              ? (sector) => {
+                  if (!tutorialRunning && sector !== undefined) setFocusSector(sector);
+                  setActiveTab(globalLink);
+                }
+              : undefined
+          }
           isActive={!!showSector && isInteractive}
           autoAttackMode={autoAttackMode}
           cameraFocusRevision={cameraFocusRevision}
@@ -293,6 +300,10 @@ export function TravelView({
     villages,
     hasUser,
     setShowSorrounding,
+    setActiveTab,
+    setFocusSector,
+    tutorialRunning,
+    globalLink,
     immersive,
   ]);
 

@@ -103,6 +103,13 @@ export const publicQuestLocations = (
   });
 };
 
+/** Exclude unresolved location sentinels while keeping real tiles on either axis. */
+const isMapCoordinate = (value: number | undefined): value is number =>
+  value !== undefined &&
+  Number.isInteger(value) &&
+  value >= 0 &&
+  value < SECTOR_MAP_MAX_DIMENSION;
+
 /**
  * Pair the active target with its artwork provider, which can be a completed predecessor.
  * Missing or concealed coordinates never produce a landmark.
@@ -122,11 +129,8 @@ const objectiveMapLocation = (
     !presentation.structureAssetId ||
     objective.sector === undefined ||
     !isValidSectorId(objective.sector) ||
-    ![objective.longitude, objective.latitude].every(
-      (v) => typeof v === "number" && Number.isInteger(v) && v >= 0,
-    ) ||
-    (objective.longitude ?? Infinity) >= SECTOR_MAP_MAX_DIMENSION ||
-    (objective.latitude ?? Infinity) >= SECTOR_MAP_MAX_DIMENSION
+    !isMapCoordinate(objective.longitude) ||
+    !isMapCoordinate(objective.latitude)
   )
     return null;
   return {
@@ -137,8 +141,8 @@ const objectiveMapLocation = (
       ? { npcPlacementId: objective.overworldPlacementId }
       : {}),
     sector: objective.sector,
-    longitude: objective.longitude as number,
-    latitude: objective.latitude as number,
+    longitude: objective.longitude,
+    latitude: objective.latitude,
     name: presentation.locationName || "Quest location",
     description: presentation.locationDescription || "",
     assetId: presentation.structureAssetId,
@@ -269,6 +273,7 @@ export const getGlobeQuestGoals = (
     | null
     | undefined,
   destination?: GlobeQuestDestination | null,
+  placements?: readonly MapPlacement[],
 ): GlobeQuestGoal[] =>
   user?.userQuests.flatMap((entry) => {
     if (entry.completed || entry.endAt || !entry.quest) return [];
@@ -281,23 +286,43 @@ export const getGlobeQuestGoals = (
       const isDestination =
         destination?.questId === entry.questId &&
         destination.objectiveIds.includes(objective.id);
-      // The tracker rolls a sector even for a dialog objective (where the player stood
-      // when it opened), so a destination naming the objective outranks it.
+      if (
+        ("hideLocation" in objective && objective.hideLocation) ||
+        (objective.task === "dialog" && !isDestination)
+      )
+        return [];
+      // A travel lesson names the destination of a dialog, not the tile where it opened.
+      // Moving NPCs have a sector bearing but no precise pin until their placement loads.
+      const placement = objective.overworldPlacementId
+        ? placements?.find((p) => p.npcPlacementId === objective.overworldPlacementId)
+        : undefined;
       const sector = isDestination
         ? destination.sector
-        : (goal?.sector ?? ("sector" in objective ? objective.sector : undefined));
-      return sector &&
-        !("hideLocation" in objective && objective.hideLocation) &&
-        (objective.task !== "dialog" || isDestination)
-        ? [
-            {
-              sector,
-              quest: quest.name,
-              goal: getObjectiveImage(objective).title,
-              details: stripHtmlPreview(objective.description),
-            },
-          ]
-        : [];
+        : (placement?.sector ?? goal?.sector ?? objective.sector);
+      // Location-free objectives can carry the default 0/0/0 coordinates.
+      if (
+        sector === undefined ||
+        !isValidSectorId(sector) ||
+        (!sector && !placement && !isDestination && goal?.sector === undefined)
+      )
+        return [];
+      const col = placement?.longitude ?? goal?.longitude ?? objective.longitude;
+      const row = placement?.latitude ?? goal?.latitude ?? objective.latitude;
+      const hasTile =
+        !isDestination &&
+        (!objective.overworldPlacementId || placement) &&
+        isMapCoordinate(col) &&
+        isMapCoordinate(row);
+      return [
+        {
+          id: questLocationId(entry.questId, objective.id),
+          sector,
+          tile: hasTile ? { col, row } : undefined,
+          quest: quest.name,
+          goal: getObjectiveImage(objective).title,
+          details: stripHtmlPreview(objective.description),
+        },
+      ];
     });
   }) ?? [];
 
@@ -333,6 +358,8 @@ export type GlobeQuestDestination = {
 
 /** One quest goal pinned on the globe, with its hover-card text. */
 export type GlobeQuestGoal = {
+  id: string;
+  tile?: { col: number; row: number };
   sector: number;
   quest: string;
   goal: string;
