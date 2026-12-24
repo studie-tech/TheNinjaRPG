@@ -14,6 +14,7 @@ import {
 import { resolveSpriteAppearance } from "@/libs/characterSprites/appearance";
 import * as animations from "@/libs/rendering/world3d/characterAnimation";
 import * as appearances from "@/libs/rendering/world3d/characterAppearance";
+import { configureCharacterCloth } from "@/libs/rendering/world3d/characterCloth";
 import { configureCharacterEquipment } from "@/libs/rendering/world3d/characterEquipment";
 import * as flames from "@/libs/rendering/world3d/characterFlames";
 import {
@@ -324,6 +325,42 @@ it("keeps animation time and a visible fallback while a new geometry tier loads"
   actor.dispose();
   expect(lower.dispose).toHaveBeenCalledTimes(1);
   expect(original.dispose).toHaveBeenCalledTimes(1);
+});
+
+it("keeps prepared walking cloth on the requested tier after zooming while idle", async () => {
+  const f = fixture();
+  f.load.mockImplementation(async (_, animation, _signal, options) => {
+    const result = model(animation, options?.detail ?? "full"),
+      cape = new Bone();
+    cape.name = "cloth_cape_tail";
+    cape.userData.characterCloth = { length: 0.6, collideWithBody: true };
+    result.root.add(cape);
+    cleanups.push(configureCharacterCloth(result.root, [cape]));
+    return {
+      ...result,
+      animationSources: {
+        motions: nativeCharacterAnimations(),
+        cloth: [],
+        movement: { body: "male" as const, left: false, right: false, clips: [] },
+      },
+    };
+  });
+  const actor = await createCharacterModelMotion({
+    ...f.options,
+    animation: "idle",
+    travel: true,
+  });
+  await actor.prepare("walk");
+  actor.setDetail("distant");
+  await actor.prepare("idle");
+  expect(actor.render("idle", 0.1)).toBe(true);
+  expect(actor.currentDetail()).toBe("distant");
+  expect(actor.render("walk", 0.2)).toBe(true);
+  expect(actor.currentDetail()).toBe("distant");
+  expect(actor.render("walk", 0.3, true, travelStride(4.425))).toBe(true);
+  expect(actor.currentDetail()).toBe("distant");
+  expect(f.load).toHaveBeenCalledTimes(2);
+  expect(f.options.onError).not.toHaveBeenCalled();
 });
 
 it("keeps the queued grip ahead of a detail upgrade for the waiting pose", async () => {

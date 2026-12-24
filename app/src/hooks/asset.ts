@@ -93,6 +93,7 @@ export const useAssetEditForm = (asset: GameAsset, refetch: () => Promise<unknow
       await submitContent(asset, next, (newAsset) =>
         updateAsset({
           id: asset.id,
+          expectedManifestSha256: asset.characterManifest?.sha256 ?? null,
           data: {
             ...newAsset,
             characterManifest:

@@ -312,10 +312,10 @@ export const listGameAssetForGetSceneAssets = (
     where: inArray(gameAsset.id, input.assetIds),
   });
 
-/** A sheet or media edit must not erase a model published during validation. */
+/** Guard model saves against the editor's baseline and keep sheet edits from erasing models. */
 export const updateGameAssetForUpdate = (
   client: Pick<DrizzleClient, "update">,
-  input: { data: ZodGameAssetType },
+  input: { data: ZodGameAssetType; expectedManifestSha256?: string | null },
   entry: { id: string },
 ) =>
   client
@@ -330,7 +330,7 @@ export const updateGameAssetForUpdate = (
       and(
         eq(gameAsset.id, entry.id),
         input.data.characterManifest
-          ? undefined
+          ? sql`JSON_UNQUOTE(JSON_EXTRACT(${gameAsset.characterManifest}, '$.sha256')) <=> ${input.expectedManifestSha256 ?? null}`
           : sql`JSON_EXTRACT(${gameAsset.characterManifest}, '$.format') IS NULL`,
       ),
     );
