@@ -168,31 +168,55 @@ describe("openingModelMediaUrls", () => {
     async (gender, equipment) => {
       const starter = resolveSpriteAppearance({ gender });
       if (equipment) starter.layers.push({ ...equipment, color: "black" });
-      const sources = async () =>
-        Object.fromEntries(
-          starter.layers.map(({ profile }) => {
-            const entry = fitted[profile as keyof typeof fitted];
-            return [
-              profile,
-              characterManifestReferenceValidator.parse({
-                ...entry.manifest,
-                sha256: entry.source,
-              }),
-            ];
-          }),
-        );
+      const references = Object.fromEntries(
+        starter.layers.map(({ profile }) => {
+          const entry = fitted[profile as keyof typeof fitted];
+          return [
+            profile,
+            characterManifestReferenceValidator.parse({
+              ...entry.manifest,
+              sha256: entry.source,
+            }),
+          ] as const;
+        }),
+      );
       const acquire = vi
         .spyOn(profiles, "acquireCharacterModelProfile")
         .mockImplementation(() => {
           throw new Error("Unexpected catalogue request");
         });
       const prefetch = vi.spyOn(images, "prefetchMedia").mockResolvedValue();
-      await preloadCombatCharacter(starter, sources);
+      const index = vi.spyOn(profiles, "readCharacterModelIndex").mockResolvedValue({
+        version: 1,
+        format: "model",
+        revision: "c".repeat(64),
+        profiles: Object.fromEntries(
+          Object.entries(references).map(([id, manifest]) => [
+            id,
+            { name: id, image: manifest.url, hidden: false, manifest },
+          ]),
+        ),
+      });
+      await preloadCombatCharacter(starter, async () => references);
+      expect(index).not.toHaveBeenCalled();
       expect(acquire).not.toHaveBeenCalled();
       expect(prefetch).toHaveBeenCalledTimes(1);
       expect(prefetch).toHaveBeenCalledWith({
         textures: [movement[starter.body].travel.url, casters[starter.body].url],
       });
+
+      // A sprite-only directory uses the same outfit until a design is removed.
+      const directory = Object.fromEntries(
+        Object.keys(references).map((id) => [id, null]),
+      );
+      await preloadCombatCharacter(starter, async () => directory);
+      expect(index).toHaveBeenCalledTimes(1);
+      expect(prefetch.mock.calls[1]).toEqual(prefetch.mock.calls[0]);
+      const { shirt: _shirt, ...withoutShirt } = directory;
+      await expect(
+        preloadCombatCharacter(starter, async () => withoutShirt),
+      ).rejects.toThrow("unavailable: shirt");
+      expect(prefetch).toHaveBeenCalledTimes(2);
     },
   );
 

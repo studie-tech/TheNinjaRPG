@@ -24,6 +24,7 @@ import { IMG_AVATAR_DEFAULT } from "@/drizzle/constants";
 import {
   actionLog,
   contentTag,
+  type GameAsset,
   gameAsset,
   gameAssetTag,
   item,
@@ -65,7 +66,7 @@ export const listCharacterAssets = (
     ),
   });
 
-/** Discover the character library without transferring its variant and atlas definitions. */
+/** List every design for saved appearances, but transfer only native model references. */
 export const selectCharacterLibrary = (
   client: Pick<DrizzleClient, "select">,
   profiles?: readonly string[],
@@ -75,7 +76,9 @@ export const selectCharacterLibrary = (
       id: gameAsset.id,
       name: gameAsset.name,
       hidden: gameAsset.hidden,
-      characterManifest: gameAsset.characterManifest,
+      characterManifest: sql<GameAsset["characterManifest"]>`CASE
+        WHEN JSON_UNQUOTE(JSON_EXTRACT(${gameAsset.characterManifest}, '$.format')) = 'model'
+        THEN ${gameAsset.characterManifest} END`,
     })
     .from(gameAsset)
     .where(
