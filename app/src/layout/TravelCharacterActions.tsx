@@ -13,6 +13,9 @@ import {
 } from "@/libs/rendering/travelPlacements";
 import type { SectorUser } from "@/libs/sector-map/world-types";
 
+const actionGap = 4;
+const actionPadding = 8;
+
 /** Keyboard-accessible character actions follow the selected figure through camera movement. */
 export const TravelCharacterActions = ({
   user,
@@ -29,16 +32,25 @@ export const TravelCharacterActions = ({
   onAction: (kind: "attack" | "heal" | "info", fromKeyboard: boolean) => void;
   onClose: () => void;
 }) => {
+  const contentRef = useRef<HTMLDivElement>(null);
   const anchor = useMemo(
     () => ({
       current: {
-        getBoundingClientRect: () =>
-          getBounds() ?? DOMRect.fromRect({ x: -10000, y: -10000 }),
+        getBoundingClientRect: () => {
+          const bounds = getBounds();
+          if (!bounds) return DOMRect.fromRect({ x: -10000, y: -10000 });
+          if (!boundary || !contentRef.current) return bounds;
+          return travelActionAnchor(
+            bounds,
+            boundary.getBoundingClientRect(),
+            contentRef.current.offsetWidth,
+            document.documentElement.clientWidth,
+          );
+        },
       },
     }),
-    [getBounds],
+    [getBounds, boundary],
   );
-  const contentRef = useRef<HTMLDivElement>(null);
   const returnFocusToMap = useCallback(() => {
     boundary?.querySelector("canvas")?.focus({ preventScroll: true });
   }, [boundary]);
@@ -108,9 +120,9 @@ export const TravelCharacterActions = ({
         aria-label={`${name} actions`}
         side="right"
         align="start"
-        sideOffset={4}
+        sideOffset={actionGap}
         collisionBoundary={boundary}
-        collisionPadding={8}
+        collisionPadding={actionPadding}
         hideWhenDetached
         updatePositionStrategy="always"
         onOpenAutoFocus={(event) => event.preventDefault()}
@@ -142,6 +154,28 @@ export const TravelCharacterActions = ({
       </PopoverContent>
     </Popover>
   );
+};
+
+/** Radix can flip sides and shift vertically, but a close figure can fill both sides. */
+export const travelActionAnchor = (
+  bounds: DOMRect,
+  map: DOMRect,
+  actionWidth: number,
+  viewportWidth: number,
+) => {
+  const left = Math.max(0, map.left);
+  const right = Math.min(viewportWidth, map.right);
+  const space = actionWidth + actionGap + actionPadding;
+  if (
+    bounds.left >= right ||
+    bounds.right <= left ||
+    bounds.left - left >= space ||
+    right - bounds.right >= space
+  )
+    return bounds;
+
+  // Move the right edge inward just enough for the row, preserving vertical detachment.
+  return new DOMRect(right - space, bounds.top, 0, bounds.height);
 };
 
 /** A tap holds actions across empty map space until dismissal or another figure takes focus. */

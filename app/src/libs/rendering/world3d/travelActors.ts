@@ -1,6 +1,7 @@
 import alea from "alea";
 import {
   BoxGeometry,
+  CapsuleGeometry,
   Group,
   MathUtils,
   Matrix4,
@@ -133,7 +134,11 @@ export const createWorldTravelActors = (options: {
   const records = new Map<string, Actor>();
   const contacts = createGroundContacts(container);
   let tracks: ReturnType<typeof createTravelTracks> | undefined;
-  const geometry = new BoxGeometry(0.65, 1.9, 0.65);
+  // Rounded shoulders let taps beside a close character reach figures behind it.
+  const characterGeometry = new CapsuleGeometry(0.325, 1.25, 2, 8);
+  // Three can reject rays outside the box before testing the capsule triangles.
+  characterGeometry.computeBoundingBox();
+  const markerProxyGeometry = new BoxGeometry(0.65, 1.9, 0.65);
   const material = new MeshBasicMaterial({ visible: false });
   let markerGeometry: OctahedronGeometry | undefined;
   let markerMaterial: MeshLambertMaterial | undefined;
@@ -180,7 +185,8 @@ export const createWorldTravelActors = (options: {
     tracks?.dispose();
     markerGeometry?.dispose();
     markerMaterial?.dispose();
-    geometry.dispose();
+    characterGeometry.dispose();
+    markerProxyGeometry.dispose();
     material.dispose();
     container.removeFromParent();
     options.signal.removeEventListener("abort", dispose);
@@ -391,7 +397,10 @@ export const createWorldTravelActors = (options: {
         }
         if (record) release(record);
         const root = new Group();
-        const proxy = new Mesh(geometry, material);
+        const proxy = new Mesh(
+          placement.user ? characterGeometry : markerProxyGeometry,
+          material,
+        );
         proxy.position.y = 0.95;
         proxy.userData.actorKey = placement.key;
         root.add(proxy);

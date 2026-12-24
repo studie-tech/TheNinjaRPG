@@ -6,6 +6,7 @@ import {
   canPickMaskedPlayer,
   getTravelCharacterActions,
   TravelCharacterActions,
+  travelActionAnchor,
   useTravelCharacterSelection,
 } from "@/layout/TravelCharacterActions";
 import type { TravelActorsSnapshot } from "@/libs/rendering/travelPlacements";
@@ -157,6 +158,26 @@ it("returns focus to the canvas only when the action that disappears had focus",
   expect(input.onClose).not.toHaveBeenCalled();
   fireEvent.keyDown(canvas, { key: "Tab" });
   expect(document.activeElement).toBe(attack);
+});
+
+it("fits action rows on the visible map when a close figure fills both sides", () => {
+  const map = new DOMRect(11, 140, 368, 566);
+  const close = new DOMRect(35.5, 426, 318.5, 747);
+  for (const width of [44, 138]) {
+    for (const viewport of [390, 350]) {
+      const anchor = travelActionAnchor(close, map, width, viewport);
+      expect(anchor.right + 4 + width).toBeLessThanOrEqual(
+        Math.min(map.right, viewport) - 8,
+      );
+      expect(anchor.right).toBeGreaterThan(map.left);
+      expect(anchor.top).toBe(close.top);
+      expect(anchor.height).toBe(close.height);
+    }
+  }
+  for (const x of [-90, 12, 309, 400]) {
+    const actor = new DOMRect(x, 200, 64, 96);
+    expect(travelActionAnchor(actor, map, 138, 390)).toBe(actor);
+  }
 });
 
 it("keeps actions visible when the figure crosses the top-right map edge", async () => {

@@ -10,10 +10,12 @@ import {
   Mesh,
   MeshBasicMaterial,
   NotEqualStencilFunc,
+  PerspectiveCamera,
   Raycaster,
   ReplaceStencilOp,
   Skeleton,
   Sprite,
+  Vector2,
   Vector3,
 } from "three";
 import { SECTOR_WALK_STEP_MS } from "@/drizzle/constants";
@@ -747,6 +749,38 @@ it("reuses distant idle transforms until the next sample, turn or change of foot
   expect(transforms).toHaveBeenCalledTimes(2);
   f.actors.container.updateMatrixWorld(true);
   expect(transforms).toHaveBeenCalledTimes(3);
+});
+
+it("picks a visible character beside a close figure's head", async () => {
+  const f = fixture();
+  f.actors.sync({
+    ...f.snapshot,
+    users: [
+      ...f.snapshot.users,
+      { ...f.snapshot.users[0]!, userId: "left", longitude: 3 },
+    ],
+  });
+  f.visible("near");
+  f.update(1000);
+  await settle();
+  const front = f.actors.records.get("user:other")!;
+  const left = f.actors.records.get("user:left")!;
+  front.root.position.set(0, 0, Math.sqrt(12));
+  left.root.position.set(-Math.sqrt(3) / 2, 0, 0.5);
+  const proxies = f.actors.proxies();
+  for (const proxy of proxies) proxy.updateWorldMatrix(true, false);
+  const camera = new PerspectiveCamera(49, 368 / 566);
+  camera.position.set(0, 2.3, 5);
+  camera.lookAt(0, 1.25, 0);
+  camera.updateMatrixWorld();
+  const pick = (x: number, y: number) => {
+    const ray = new Raycaster();
+    ray.setFromCamera(new Vector2((x - 195) / 184, (423 - y) / 283), camera);
+    return ray.intersectObjects(proxies)[0]?.object;
+  };
+  expect(pick(83, 440)).toBe(left.proxy);
+  expect(pick(83, 500)).toBe(left.proxy);
+  expect(pick(195, 530)).toBe(front.proxy);
 });
 
 it("lets taps pass through masked patrols while keeping unmasked guards and masked players selectable", async () => {
