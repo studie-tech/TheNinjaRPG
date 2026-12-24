@@ -720,7 +720,7 @@ it("retains foreground poses while a background batch loads, then shares its mot
     ...full,
     root: new Group(),
     dispose: vi.fn(),
-    matchesDetail: (tier: string) => tier === "medium",
+    matchesDetail: (tier: string) => tier === "distant",
   };
   const load = vi
     .spyOn(appearances, "loadCharacterModelAppearance")
@@ -730,12 +730,13 @@ it("retains foreground poses while a background batch loads, then shares its mot
     release: vi.fn(),
   });
   const primary = vi.fn(),
-    background = vi.fn();
+    background = vi.fn(),
+    commitBackground = vi.fn();
   vi.spyOn(crowds, "createCharacterCrowd").mockImplementation((model) => ({
     container: new Group(),
     begin: vi.fn(),
     add: model.root === full.root ? primary : background,
-    commit: vi.fn(),
+    commit: model.root === full.root ? vi.fn() : commitBackground,
     dispose: vi.fn(),
   }));
   const owner = new AbortController();
@@ -746,7 +747,7 @@ it("retains foreground poses while a background batch loads, then shares its mot
   );
   try {
     load.mockResolvedValueOnce(lower as never);
-    const pending = pool.setBackgroundDetail(0, "medium");
+    const pending = pool.setBackgroundDetail(0, "distant");
     const submit = (far: boolean) =>
       pool.add(0, new Matrix4(), "walk", 0.4, true, { background: far });
     submit(true);
@@ -757,13 +758,15 @@ it("retains foreground poses while a background batch loads, then shares its mot
     expect(primary).toHaveBeenCalledTimes(2);
     expect(background).toHaveBeenCalledTimes(1);
     expect(acquire).toHaveBeenCalledTimes(1);
+    pool.commit(new Float32Array([92.5]));
+    expect(commitBackground).toHaveBeenCalledWith(92.5, undefined);
     await pool.setBackgroundDetail(0);
     expect(lower.dispose).toHaveBeenCalledTimes(1);
     submit(true);
     expect(primary).toHaveBeenCalledTimes(3);
     const late = { ...lower, dispose: vi.fn() };
     load.mockResolvedValueOnce(late as never);
-    const loading = pool.setBackgroundDetail(0, "medium");
+    const loading = pool.setBackgroundDetail(0, "distant");
     await pool.setBackgroundDetail(0);
     await loading;
     expect(late.dispose).toHaveBeenCalledTimes(1);

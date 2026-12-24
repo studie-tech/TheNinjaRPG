@@ -352,6 +352,7 @@ export const createCharacterMotionCrowds = async (
       if (!detail) return Promise.resolve();
       family.background = families.length;
       families.push({
+        lookIndex: family.lookIndex,
         appearance: family.appearance,
         animations: family.animations,
         weapon: family.weapon,
@@ -378,6 +379,7 @@ export const createCharacterMotionCrowds = async (
         const first = names[0];
         if (!first) throw new Error("A character crowd needs a motion");
         const family: Family = {
+          lookIndex: index,
           appearance: look.appearance,
           animations: names,
           weapon: raiderWeapon(look.appearance, motions),
@@ -448,15 +450,15 @@ export const createCharacterMotionCrowds = async (
         );
       },
       commit: (heights?: Float32Array, prepare?: "silhouette") => {
-        for (let i = 0; i < families.length; i++) {
-          const family = families[i];
-          const geometry = family?.geometry;
+        for (const family of families) {
+          const geometry = family.geometry;
           if (!geometry) continue;
-          // Use the resident tier while a family replacement is in flight.
-          const height = family?.weapon
-            ? fittedSilhouetteHeight(geometry.detail, heights?.[i] ?? Infinity)
+          // Both batches share a projected height but use their own resident tier.
+          const projected = heights?.[family.lookIndex];
+          const height = family.weapon
+            ? fittedSilhouetteHeight(geometry.detail, projected ?? Infinity)
             : geometry.detail === "distant"
-              ? heights?.[i]
+              ? projected
               : undefined;
           for (const crowd of geometry.crowds) crowd.commit(height, prepare);
         }
@@ -480,6 +482,7 @@ type Geometry = {
 // A fallen raider occupies a presentation slot for the same interval on either rig.
 const raiderFallSeconds = 1.467;
 type Family = {
+  lookIndex: number;
   weapon: ReturnType<typeof raiderWeapon>;
   walkRate?: number;
   appearance: SpriteAppearance;
