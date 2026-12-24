@@ -155,6 +155,13 @@ export const createWorldTravelScene = async (options: TravelSceneOptions) => {
   const route = new Line(new BufferGeometry(), lineMaterial);
   route.visible = false;
   const compass = createTravelCompass();
+  let northMarker: HTMLSpanElement | null = null;
+  let northYaw: number | undefined;
+  const placeNorth = () => {
+    if (!northMarker || northYaw === undefined) return;
+    northMarker.style.setProperty("--north", `${northYaw}rad`);
+    northMarker.style.visibility = "visible";
+  };
   const lines = createSprintLines();
   game.scene.add(route, compass.group, lines.mesh);
   let disposed = false,
@@ -883,6 +890,12 @@ export const createWorldTravelScene = async (options: TravelSceneOptions) => {
         game.controls.target.add(shift);
         game.controls.update();
       }
+      // Movement uses the final orbit heading, including an automatic turn on entry.
+      const yaw = chase?.yaw();
+      if (northYaw !== yaw) {
+        northYaw = yaw;
+        placeNorth();
+      }
       lines.update(now, chase?.sprintIntensity() ?? 0);
       if (viewer && chase)
         compass.update(
@@ -1589,6 +1602,10 @@ export const createWorldTravelScene = async (options: TravelSceneOptions) => {
   return {
     dispose,
     sectors,
+    setNorthMarker: (marker: HTMLSpanElement | null) => {
+      northMarker = marker;
+      placeNorth();
+    },
     walker,
     jump,
     vault,

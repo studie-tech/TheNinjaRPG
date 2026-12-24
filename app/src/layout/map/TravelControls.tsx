@@ -4,9 +4,11 @@ import type { Footing } from "@/libs/sector-map/footing";
 
 /** Capture one pointer for continuous movement and clear steering when the gesture ends. */
 export const TravelStick = ({
+  northRef,
   steer,
   jump,
 }: {
+  northRef?: (marker: HTMLSpanElement | null) => void;
   steer: (input: Footing) => void;
   jump?: () => void;
 }) => {
@@ -38,7 +40,7 @@ export const TravelStick = ({
         type="button"
         data-travel-stick=""
         aria-label="Drag to walk"
-        className="pointer-events-auto grid size-24 touch-none place-items-center rounded-full border border-white/50 bg-black/30 shadow-md select-none"
+        className="pointer-events-auto relative grid size-24 touch-none place-items-center rounded-full border border-white/50 bg-black/30 shadow-md select-none"
         onPointerDown={(event) => {
           // The camera or jump button may already have the primary touch.
           if (activePointer.current !== null) return;
@@ -63,6 +65,20 @@ export const TravelStick = ({
         >
           <Navigation className="size-5 -rotate-45" />
         </span>
+        {northRef && (
+          <span
+            ref={northRef}
+            aria-hidden="true"
+            className="pointer-events-none invisible absolute top-1/2 left-1/2 grid size-6 -translate-x-1/2 -translate-y-1/2 place-items-center rounded-full border border-amber-200/70 bg-black/80 text-sm font-bold text-amber-200"
+            style={{
+              // Orbit the stick rim while keeping the letter upright.
+              transform:
+                "rotate(var(--north)) translateY(-200%) rotate(calc(-1 * var(--north)))",
+            }}
+          >
+            N
+          </span>
+        )}
       </button>
       <span className="hidden rounded-md bg-black/60 px-3 py-1 text-xs text-white md:block">
         WASD move · Shift sprint · Space jump ×2 · Left-drag or Q/E turn · Click to move

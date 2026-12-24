@@ -277,6 +277,49 @@ it("chooses tracks at the sole and keeps ripples off ice, bridges and raised ban
   }
 });
 
+it("keeps north on the stick aligned with steering at street and overhead zoom", async () => {
+  const f = stillMap();
+  f.state.thirdPerson = true;
+  const scene = await createWorldTravelScene(f.options);
+  // A wall behind the player forces an automatic turn before the first frame.
+  const { grid, model } = scene.sectors.get(724)!;
+  const tile = grid.getHex({ col: 4, row: 4 })!;
+  const { x, z } = worldGroundPoint(tile, tile.width);
+  const wall = new Mesh(new BoxGeometry(1.6, 8, 0.3), new MeshBasicMaterial());
+  wall.position.set(x, worldGroundHeight(tile), z + 2);
+  model.walls.container.add(wall);
+  wall.updateMatrixWorld(true);
+  const marker = document.createElement("span");
+  scene.setNorthMarker(marker);
+  const angle = () => Number.parseFloat(marker.style.getPropertyValue("--north"));
+  expect(marker.style.visibility).toBe("");
+  f.advance(1000);
+  expect(marker.style.visibility).toBe("visible");
+  expect(angle()).toBeCloseTo(Math.PI / 3);
+  const walkNorth = (time: number) => {
+    const start = scene.walker.point()!.z;
+    scene.walker.steer({ x: Math.sin(angle()), z: -Math.cos(angle()) });
+    f.advance(time);
+    expect(scene.walker.point()!.x).toBeCloseTo(0);
+    expect(scene.walker.point()!.z).toBeLessThan(start);
+    scene.walker.stop();
+  };
+  walkNorth(1100);
+  for (let i = 0; i < 5; i++)
+    f.game.canvas.dispatchEvent(new WheelEvent("wheel", { deltaY: 850 }));
+  scene.walker.key("e");
+  f.advance(1200);
+  scene.walker.stop();
+  expect(angle()).toBeLessThan(Math.PI / 3);
+  walkNorth(1300);
+  const replacement = document.createElement("span");
+  scene.setNorthMarker(replacement);
+  expect(replacement.style.getPropertyValue("--north")).toBe(
+    marker.style.getPropertyValue("--north"),
+  );
+  scene.dispose();
+});
+
 it("refreshes actor visibility after turning the chase camera before a still map sleeps", async () => {
   const f = stillMap();
   f.state.thirdPerson = true;
