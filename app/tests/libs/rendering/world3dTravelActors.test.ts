@@ -1866,6 +1866,33 @@ it("clears a wall mid-stride and lands on the destination at the published time"
   f.actors.dispose();
 });
 
+it.each([true, false])(
+  "projects offscreen remote jumps at idle cadence until visible, reduced motion %s",
+  (reduced) => {
+    const jump = { y: 0, speed: 28, receivedAt: 1000 };
+    const f = fixture(false, undefined, () => ({
+      sector: 724,
+      col: 2,
+      row: 2,
+      x: 0,
+      z: 0,
+      jump,
+    }));
+    const actor = f.actors.records.get("user:other")!;
+    const update = (ms: number) => f.actors.update(ms, 0.05, reduced);
+    expect(update(1200)).toBeFalse();
+    expect(actor.root.visible).toBeFalse();
+    expect(actor.root.position.y).toBeGreaterThan(0);
+    f.visible("near");
+    expect(update(1300)).toBeTrue();
+    expect(actor.root.visible).toBeTrue();
+    expect(actor.root.position.y).toBeCloseTo(5.34);
+    expect(update(1900)).toBeFalse();
+    expect(actor.root.position.y).toBe(0);
+    f.actors.dispose();
+  },
+);
+
 it("plays remote jumps on the animation clock through a move and lands without another packet", () => {
   const foot = { sector: 724, col: 2, row: 2, x: 0, z: 0 };
   const jump = { y: 4, speed: 14, second: true, receivedAt: 1000 };

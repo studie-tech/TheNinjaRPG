@@ -726,7 +726,6 @@ export const createWorldTravelActors = (options: {
           air = flight.pose;
           if (air) record.lift = Math.max(0, y - ground);
         }
-        if (air) fullRate = true;
         // Smooth a single terrace or shoreline step without easing teleports.
         if (walkingOnFoot && !air && !reducedMotion && delta > 0) {
           const previous = record.root.position;
@@ -783,6 +782,7 @@ export const createWorldTravelActors = (options: {
         const near = options.near(centre, 4);
         const retained = own || options.near(centre, 10);
         record.root.visible = near;
+        if (air && (own || near)) fullRate = true;
         if (retained) record.lastNear = now;
         if (!retained && now - record.lastNear > 5000) unload(record);
         if (!near) record.poseFrame = undefined;
