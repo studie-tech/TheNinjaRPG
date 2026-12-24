@@ -552,6 +552,7 @@ function CharacterPlayground({ userId }: { userId: string }) {
             <CharacterWardrobe
               designs={designs.data}
               recipe={recipe}
+              coveredSlots={coveredSlots}
               selected={selected}
               onSelect={setSelected}
               onWear={(design, hand) =>
