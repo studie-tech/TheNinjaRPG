@@ -8,7 +8,7 @@ import {
   aiTransformation,
   gameAsset,
   item,
-  type itemVariant,
+  itemVariant,
   jutsu,
   jutsuLoadout,
   quest,
@@ -280,17 +280,22 @@ export const listAiWardrobeItems = (client: DrizzleClient, itemId?: string) =>
     orderBy: asc(item.name),
   });
 
-/** Staff wardrobe changes write only the visual override, never inventory or drops. */
+/** Only save an override while the item and its selected variant still exist. */
 export const saveAiWardrobeSlot = (
   client: DrizzleClient,
-  selection: typeof userCosmeticSlot.$inferInsert,
+  { userId, slot, itemId, variantId = null }: typeof userCosmeticSlot.$inferInsert,
 ) =>
   client
     .insert(userCosmeticSlot)
-    .values(selection)
-    .onDuplicateKeyUpdate({
-      set: { itemId: selection.itemId, variantId: selection.variantId },
-    });
+    .select(sql`
+      SELECT ${userId}, ${slot}, ${item.id}, ${variantId}
+      FROM ${item}
+      WHERE ${item.id} = ${itemId}
+      AND (${variantId} IS NULL OR EXISTS (
+        SELECT 1 FROM ${itemVariant}
+        WHERE ${itemVariant.id} = ${variantId} AND ${itemVariant.itemId} = ${item.id}
+      ))`)
+    .onDuplicateKeyUpdate({ set: { itemId, variantId } });
 
 /** Give a cloned humanoid its own editable copy of the visual slots. */
 export const copyAiWardrobe = (client: DrizzleClient, source: string, target: string) =>

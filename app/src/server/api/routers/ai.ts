@@ -384,9 +384,17 @@ export const aiRouter = createTRPCRouter({
       if (choice?.itemId === saved?.itemId && choice?.variantId === saved?.variantId)
         return errorResponse("Choose a different appearance.");
       // Like other reversible appearance edits, simultaneous saves to one slot are last-write-wins.
-      if (choice)
-        await saveAiWardrobeSlot(ctx.drizzle, { userId: id, slot, ...choice });
-      else await clearCosmeticSlot(ctx.drizzle, id, slot);
+      if (choice) {
+        const result = await saveAiWardrobeSlot(ctx.drizzle, {
+          userId: id,
+          slot,
+          ...choice,
+        });
+        if (!result.rowsAffected)
+          return errorResponse(
+            "The outfit changed. Refresh the wardrobe and try again.",
+          );
+      } else await clearCosmeticSlot(ctx.drizzle, id, slot);
       await Promise.all([
         touchAnimationAi(ctx.drizzle, id),
         insertSpriteAnimationLog(ctx.drizzle, {
