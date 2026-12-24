@@ -261,18 +261,26 @@ describeWithDatabase("content-log search privacy", () => {
         playsAsPlayer: true,
       },
     ]);
-    await insertLog(["Changed the fund"], { id: "one", tableName: "clan" });
+    await insertLog(["Changed the fund"], {
+      id: "one",
+      tableName: "clan",
+      relatedId: "clan-id",
+    });
     await insertLog(["Changed the image"], {
       id: "two",
       tableName: "clan",
+      relatedId: "clan-id",
       userId: "player-author",
     });
+    const clanLogs = { logtype: "clan", username: "Kakashi", limit: 10 } as const;
     const authored = async (userId: string) =>
-      (await query({ logtype: "clan", username: "Kakashi", limit: 10 }, userId)).data
-        .length;
+      (await query({ ...clanLogs, relatedId: "clan-id" }, userId)).data.length;
     expect(await authored("moderator")).toBe(1);
     // The filter is ignored, as it is for a player, so it cannot reveal who wrote what.
     expect(await authored("as-player")).toBe(2);
     expect(await authored("player-author")).toBe(2);
+    // The manual lists every clan's logs and keeps the staff member's real permissions.
+    const manual = await query(clanLogs, "as-player");
+    expect(manual.data.map((entry) => entry.changes)).toEqual([["Changed the fund"]]);
   });
 });
