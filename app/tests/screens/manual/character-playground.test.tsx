@@ -2,10 +2,13 @@ import { afterEach, beforeEach, expect, it, vi } from "bun:test";
 import { act, cleanup, fireEvent, render, waitFor } from "@testing-library/react";
 import { useEffect } from "react";
 import * as designs from "@/hooks/characterModels";
+import * as media from "@/hooks/useMediaQuery";
 import * as access from "@/hooks/useRequireRole";
+import * as effects from "@/hooks/visual-effects";
 import * as preview from "@/layout/CharacterPreview";
 import * as content from "@/layout/ContentBox";
 import { defaultCharacterPlaygroundRecipe } from "@/libs/characterSprites/playground";
+import { DEFAULT_VISUAL_EFFECTS } from "@/libs/visualEffects";
 import { CharacterPlaygroundScreen } from "@/screens/manual/character_playground/CharacterPlaygroundScreen";
 import {
   installBrowserGlobals,
@@ -144,6 +147,38 @@ it("starts a restored Fall when its clip arrives and retains playback through ed
   fireEvent.click(view.getByRole("button", { name: "Play animation" }));
   expect(read()).toMatchObject({ playing: true, time: 0, origin: now });
 });
+
+it.each(["reduced motion", "disabled animations"])(
+  "keeps Fall still and allows scrubbing with %s",
+  (preference) => {
+    vi.useFakeTimers();
+    setupPlayground();
+    localStorage.setItem(
+      "character-playground:staff-preview",
+      JSON.stringify({ ...defaultCharacterPlaygroundRecipe(), animation: "die" }),
+    );
+    vi.spyOn(media, "useMediaQuery").mockReturnValue(preference === "reduced motion");
+    vi.spyOn(effects, "useVisualEffects").mockReturnValue({
+      visualEffects: {
+        ...DEFAULT_VISUAL_EFFECTS,
+        spriteAnimations: preference !== "disabled animations",
+      },
+      setVisualEffect: vi.fn(),
+    });
+    const view = render(<CharacterPlaygroundScreen />);
+    const read = () =>
+      JSON.parse(view.getByTestId("native-inspection").textContent ?? "").inspection;
+    expect(
+      view.getByRole("button", { name: "Play animation" }).hasAttribute("disabled"),
+    ).toBe(true);
+    act(() => vi.advanceTimersByTime(2500));
+    expect(read()).toMatchObject({ playing: false, time: 0 });
+    fireEvent.change(view.getByLabelText("Animation position"), {
+      target: { value: "0.73" },
+    });
+    expect(read()).toMatchObject({ playing: false, time: 0.73 });
+  },
+);
 
 function setupPlayground() {
   vi.spyOn(access, "useRequireRole").mockReturnValue({

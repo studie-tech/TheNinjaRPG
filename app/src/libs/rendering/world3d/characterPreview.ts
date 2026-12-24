@@ -24,6 +24,7 @@ import { sampleCharacterEyes } from "@/libs/rendering/world3d/characterShading";
 import type { CharacterModelSources } from "@/libs/rendering/world3d/modelProfile";
 import { createWorldScene } from "@/libs/rendering/world3d/scene";
 import { createWorldShadowBounds } from "@/libs/rendering/world3d/shadowBounds";
+import { canPlaySpriteAnimations } from "@/libs/visualEffects";
 import type {
   CharacterModelDetail,
   CharacterModelProfile,
@@ -99,8 +100,7 @@ export const createCharacterModelPreviewScene = async (options: {
     const startedAt = performance.now();
     try {
       const playing =
-        effects.spriteAnimations &&
-        !motion.matches &&
+        canPlaySpriteAnimations(effects, motion.matches) &&
         shown.animation !== "stand" &&
         (inspection !== undefined || settleTimer === undefined) &&
         (!inspection || inspection.playing);
@@ -337,7 +337,8 @@ export const createCharacterModelPreviewScene = async (options: {
         candidate = undefined;
         if (!changingDetail) elapsed = 0;
         invalidate();
-        return { duration: actor.clip.duration };
+        // Standing borrows the first idle pose, with no timeline of its own.
+        return { duration: animation === "stand" ? 0 : actor.clip.duration };
       } catch (error) {
         candidate?.dispose();
         if (controller.signal.aborted) continue;

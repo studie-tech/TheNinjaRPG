@@ -145,6 +145,16 @@ it("reports native duration and seeks arbitrary times and facings without downlo
   expect(f.errors).not.toHaveBeenCalled();
 });
 
+it("reports Standing as a still pose even when the underlying clip has a duration", async () => {
+  const f = await fixture();
+  const result = await f.scene.show({ version: 1, body: "male", layers: [] }, "stand");
+  expect(result?.duration).toBe(0);
+  f.scene.setInspection({ direction: 2, playing: true, time: 0, origin: 0 });
+  f.tick(500);
+  expect(f.actor.root.position.x).toBe(0);
+  expect(f.frames.size).toBe(0);
+});
+
 it("frames shared 30 Hz keys once and preserves an off-grid release", async () => {
   const f = await fixture();
   const times = Array.from({ length: 67 }, (_, i) => i / 30);

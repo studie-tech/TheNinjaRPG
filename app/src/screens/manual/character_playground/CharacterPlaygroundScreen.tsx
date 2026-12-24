@@ -31,7 +31,9 @@ import {
 import { Textarea } from "@/components/ui/textarea";
 import { useCharacterDesigns } from "@/hooks/characterModels";
 import { useLocalStorage } from "@/hooks/localstorage";
+import { useMediaQuery } from "@/hooks/useMediaQuery";
 import { useRequireRole } from "@/hooks/useRequireRole";
+import { useVisualEffects } from "@/hooks/visual-effects";
 import { CharacterPreview, characterAnimationLabels } from "@/layout/CharacterPreview";
 import ContentBox from "@/layout/ContentBox";
 import Loader from "@/layout/Loader";
@@ -50,6 +52,7 @@ import {
   wearCharacterDesign,
 } from "@/libs/characterSprites/playground";
 import { cn } from "@/libs/shadui";
+import { canPlaySpriteAnimations } from "@/libs/visualEffects";
 import { CharacterWardrobe } from "@/screens/manual/character_playground/CharacterWardrobe";
 import { moveItem } from "@/utils/array";
 import { downloadBlob } from "@/utils/dom";
@@ -99,10 +102,18 @@ function CharacterPlayground({ userId }: { userId: string }) {
   const duration = clip?.animation === recipe.animation ? clip.duration : 0;
   const [origin, setOrigin] = useState(0);
   const isFall = recipe.animation === "die";
+  const { visualEffects } = useVisualEffects();
+  const reducedMotion = useMediaQuery("(prefers-reduced-motion: reduce)");
+  const motionEnabled = canPlaySpriteAnimations(visualEffects, reducedMotion);
+  const canPlay = motionEnabled && duration > 0;
   // Hold the final pose without disabling autoplay for the next motion.
-  const playing = autoPlay && !(isFall && duration > 0 && time >= duration);
+  const playing = canPlay && autoPlay && !(isFall && time >= duration);
   useEffect(() => {
-    if (!playing || !isFall || !duration) return;
+    // Re-enabling motion must not count time spent still toward a fall.
+    if (!motionEnabled) setAutoPlay(false);
+  }, [motionEnabled]);
+  useEffect(() => {
+    if (!playing || !isFall) return;
     const remaining = origin + duration * 1000 - performance.now();
     const timer = setTimeout(() => setTime(duration), remaining);
     return () => clearTimeout(timer);
@@ -156,7 +167,7 @@ function CharacterPlayground({ userId }: { userId: string }) {
   const inspection = useMemo(
     () => ({
       direction: recipe.direction,
-      playing: playing && duration > 0,
+      playing,
       time: Math.min(time, duration),
       origin,
     }),
@@ -414,7 +425,8 @@ function CharacterPlayground({ userId }: { userId: string }) {
                   inspection={inspection}
                   onAnimationDuration={(seconds) => {
                     // Start when the selected motion loads. Outfit edits keep its clock.
-                    if (duration === seconds) return;
+                    if (clip?.animation === recipe.animation && duration === seconds)
+                      return;
                     if (!duration) {
                       if (autoPlay) setTime(0);
                       setOrigin(performance.now());
@@ -465,7 +477,7 @@ function CharacterPlayground({ userId }: { userId: string }) {
                         size="icon"
                         aria-label={playing ? "Pause animation" : "Play animation"}
                         aria-pressed={!playing}
-                        disabled={!duration}
+                        disabled={!canPlay}
                         onClick={togglePlayback}
                       >
                         {playing ? (
@@ -527,6 +539,7 @@ function CharacterPlayground({ userId }: { userId: string }) {
                         size="sm"
                         variant="outline"
                         className="w-full"
+                        disabled={!duration}
                         onClick={restart}
                       >
                         Restart animation
