@@ -89,10 +89,13 @@ const rosterEnd = source.indexOf(
   "  // Update information whenever we fetch",
   rosterStart,
 );
-if (rosterStart < 0 || rosterEnd < 0) throw new Error("Missing sector roster binding");
+const replayStart = source.indexOf("  // A stop is sent only once.");
+const replayEnd = source.indexOf("  // The tutorial's scenes", replayStart);
+if (rosterStart < 0 || rosterEnd < 0 || replayStart < 0 || replayEnd < 0)
+  throw new Error("Missing sector roster binding");
 const bindRoster = new Function(
   "scope",
-  `with (scope) { ${transpiler.transformSync(source.slice(rosterStart, rosterEnd))} }`,
+  `with (scope) { ${transpiler.transformSync(source.slice(rosterStart, rosterEnd) + source.slice(replayStart, replayEnd))} }`,
 );
 const clients: QueryClient[] = [];
 let now: number;
@@ -145,7 +148,8 @@ const setup = (
     isFailing = false;
   let channel: Record<string, (data?: unknown) => void> = {};
   const receiveFooting = vi.fn((_point: FootingEvent) => {});
-  const travel = { scene: { current: { receiveFooting, forgetFooting: vi.fn() } } };
+  const scene = { receiveFooting, forgetFooting: vi.fn() };
+  const travel = { scene: { current: scene as typeof scene | null }, isReady: true };
   const read = vi.fn((path: string, input?: unknown) => {
     if (path === "travel.getSectorData" && isFailing)
       throw new Error("Sector read failed");
@@ -187,6 +191,7 @@ const setup = (
             presence?: ReturnType<typeof getSectorPresenceUpdate>;
           }
         >(),
+        footings: new Map<string, FootingEvent>(),
         queued: new Set<string>(),
         timer: undefined as ReturnType<typeof setTimeout> | undefined,
       });
@@ -256,6 +261,9 @@ const setup = (
         usersRef,
         arrivalsRef,
         insideTravelCell,
+        actorRevisionRef,
+        publishSurroundings: () => {},
+        remoteWalksRef: { current: new Map() },
         pusher: {},
         props,
         utils,
@@ -287,6 +295,11 @@ const setup = (
     ...view,
     queryClient,
     receiveFooting,
+    setSceneReady: (ready: boolean) => {
+      travel.scene.current = ready ? scene : null;
+      travel.isReady = ready;
+      view.rerender({ isActive, sector: 3 });
+    },
     broadcast: (event: unknown) => channel.event?.(event),
     footing: (point: FootingEvent) => channel.footing?.(point),
     read,
@@ -515,6 +528,52 @@ it("defers unknown hidden presence and resolves visible arrivals without a secto
   ]);
 });
 
+it.each(["arrival", "stop", "departure"])(
+  "waits for the scene after installing an authenticated arrival (%s)",
+  async (scenario) => {
+    const player = {
+      userId: "arrival",
+      sector: 3,
+      status: "AWAKE",
+      longitude: 1,
+      latitude: 2,
+    };
+    const test = setup(true, false, async () => [player]);
+    test.setSceneReady(false);
+    await settle();
+    const point = {
+      userId: player.userId,
+      sector: 3,
+      col: 1,
+      row: 2,
+      at: 400,
+      x: 1,
+      z: 0,
+    };
+    test.broadcast({ ...player, movedAt: 400, arrival: { x: 1, z: 0 } });
+    await advance(SECTOR_ARRIVAL_BATCH_MS);
+    expect(test.result.current.usersRef.current[0]).toMatchObject(player);
+    expect(test.result.current.arrivals.wanted.size).toBe(0);
+    const stop = { ...point, at: 500, x: 0.3 };
+    if (scenario === "stop") {
+      test.footing(stop);
+      test.footing(point);
+    }
+    if (scenario === "departure")
+      test.broadcast({ ...player, sector: 4, movedAt: 600 });
+    expect(test.receiveFooting).not.toHaveBeenCalled();
+    test.setSceneReady(true);
+    expect(test.result.current.arrivals.footings.size).toBe(0);
+    if (scenario === "departure") expect(test.receiveFooting).not.toHaveBeenCalled();
+    else {
+      expect(test.receiveFooting).toHaveBeenCalledTimes(1);
+      expect(test.receiveFooting).toHaveBeenCalledWith(
+        scenario === "stop" ? stop : point,
+      );
+    }
+  },
+);
+
 it.each(["batch", "read", "step", "mismatch", "battle", "departure", "failure"])(
   "delivers a newcomer's latest footing only after the matching roster row is installed (%s)",
   async (scenario) => {
@@ -571,6 +630,7 @@ it.each(["batch", "read", "step", "mismatch", "battle", "departure", "failure"])
       ]);
     await settle();
     expect(test.result.current.arrivals.wanted.size).toBe(0);
+    expect(test.result.current.arrivals.footings.size).toBe(0);
     if (scenario === "batch" || scenario === "read" || scenario === "step") {
       expect(installed).toMatchObject(destination);
       expect(test.receiveFooting).toHaveBeenCalledTimes(1);
