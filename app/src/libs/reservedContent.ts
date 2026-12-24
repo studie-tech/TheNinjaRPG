@@ -169,6 +169,26 @@ export const reservedContentDeletionError = (
     ? "Cannot delete reserved content: game code depends on this ID. Remove its code references and reservation before deleting it."
     : null;
 
+/** Shared portraits and their clones lose the whole outfit without this chest design. */
+export const reservedNpcGarmentError = (
+  itemId: string,
+  slot: string,
+  profile: string | null,
+  variantId?: string,
+): string | null => {
+  const portrait = sharedNpcPortraits.find((entry) => entry.itemId === itemId);
+  if (!portrait) return null;
+  if (
+    variantId !== undefined &&
+    (!portrait.variantId ||
+      collator.compare(portrait.variantId, variantId.trimEnd()) !== 0)
+  )
+    return null;
+  return slot === "CHEST" && profile === portrait.profile
+    ? null
+    : `This garment identifies an NPC. Keep the CHEST slot and the ${portrait.profile} design.`;
+};
+
 /**
  * Explain why a reserved quest's placement change is rejected: a story chapter whose
  * type, visibility or prerequisite changes can strand every player on it. Callers gate

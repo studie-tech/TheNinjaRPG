@@ -74,6 +74,7 @@ import {
   userItem,
 } from "@/drizzle/schema";
 import { filterRollableBloodlines } from "@/libs/bloodline";
+import { resolveItemSprite } from "@/libs/characterSprites/appearance";
 import { characterSelectionError } from "@/libs/characterSprites/equipment";
 import { findLoadoutHotkeyConflict } from "@/libs/combat/hotkeys";
 import { hasAppearAnimation } from "@/libs/combat/util";
@@ -188,7 +189,10 @@ import {
   getRepairKits,
   needsInventoryRepair,
 } from "@/libs/repair";
-import { reservedContentDeletionError } from "@/libs/reservedContent";
+import {
+  reservedContentDeletionError,
+  reservedNpcGarmentError,
+} from "@/libs/reservedContent";
 import { collapseRewards } from "@/libs/rewards";
 import { filterRollableSageModes } from "@/libs/sageMode";
 import {
@@ -1049,6 +1053,12 @@ export const itemRouter = createTRPCRouter({
         );
         if (pityProblem) return errorResponse(pityProblem);
       }
+      const garmentError = reservedNpcGarmentError(
+        entry.id,
+        input.data.slot,
+        input.data.characterProfile,
+      );
+      if (garmentError) return errorResponse(garmentError);
       const movesToHand = input.data.slot === "HAND" && entry.slot !== "HAND";
       const spriteError = characterSelectionError(
         input.data.characterProfile,
@@ -1695,6 +1705,15 @@ export const itemRouter = createTRPCRouter({
       if (user.isBanned) return errorResponse("You are banned");
       if (!canChangeContent(user.role)) return errorResponse("Not allowed");
       if (!parentItem) return errorResponse("Item not found");
+      if (input.variant.id) {
+        const garmentError = reservedNpcGarmentError(
+          parentItem.id,
+          parentItem.slot,
+          resolveItemSprite(parentItem, input.variant).profile,
+          input.variant.id,
+        );
+        if (garmentError) return errorResponse(garmentError);
+      }
       const spriteError = characterSelectionError(
         input.variant.characterProfile,
         existing.find((variant) => variant.id === input.variant.id)?.characterProfile,

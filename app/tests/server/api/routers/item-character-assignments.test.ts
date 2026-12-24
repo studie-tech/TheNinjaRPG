@@ -92,6 +92,63 @@ describeWithDatabase("staff character item assignments", () => {
 
   afterEach(() => vi.restoreAllMocks());
 
+  it("keeps the identifying tunic and allows its variant to inherit the design and change dyes", async () => {
+    const database = await getTestDatabase();
+    const api = callerForDatabase(itemRouter, "character-staff", database);
+    const itemId = "outfit-frayed-tunic";
+    await insertItems([
+      {
+        id: itemId,
+        name: "Frayed Tunic",
+        slot: "CHEST",
+        itemType: "COSMETIC",
+        characterProfile: "ragged-wrap-tunic",
+      },
+    ]);
+    const row = await fetchItemWithCraftingRequirements(database, itemId);
+    const rejected = {
+      success: false,
+      message: expect.stringContaining("identifies an NPC"),
+    };
+    expect(
+      await api.update({
+        id: itemId,
+        changeNote: "Remove the appearance from this tunic",
+        data: ItemValidator.parse({
+          ...row,
+          target: "SELF",
+          method: "SINGLE",
+          characterProfile: "NONE",
+        }),
+      }),
+    ).toMatchObject(rejected);
+    const variant = {
+      id: "outfit-frayed-tunic-duskworn",
+      name: "Duskworn",
+      image: "https://example.com/duskworn.png",
+      costType: "MONEY",
+      cost: 10,
+      order: 1,
+    } as const;
+    await database.insert(itemVariant).values({ ...variant, itemId });
+    const save = (characterProfile: string | null) =>
+      api.upsertItemVariant({
+        itemId,
+        variant: ItemVariantValidator.parse({
+          ...variant,
+          characterProfile,
+          characterColor: "red",
+        }),
+      });
+    expect(await save(designId)).toMatchObject(rejected);
+    expect(await save(null)).toMatchObject({ success: true });
+    expect(
+      await database.query.itemVariant.findFirst({
+        where: eq(itemVariant.id, variant.id),
+      }),
+    ).toMatchObject({ characterProfile: null, characterColor: "red" });
+  });
+
   it.each(assignmentKinds)(
     "rejects %s when its selected design is deleted before the write",
     async (kind) => {
