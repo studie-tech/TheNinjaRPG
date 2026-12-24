@@ -3205,6 +3205,7 @@ const SectorScene = (props: SectorProps & { centerEntry: SectorWindowEntry }) =>
         {weatherControls}
         {thirdPerson && travel.isReady && !props.showSorrounding && (
           <TravelStick
+            northRef={travel.scene.current?.setNorthMarker}
             steer={(input) => travel.scene.current?.walker.steer(input)}
             jump={() => travel.scene.current?.jump()}
           />
