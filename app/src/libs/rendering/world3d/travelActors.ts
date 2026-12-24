@@ -50,6 +50,7 @@ import {
   createTravelSteering,
   createTravelTurn,
   type StrideLengths,
+  sprintSweep,
   type TravelStride,
   travelStride,
 } from "@/libs/rendering/world3d/characterWalk";
@@ -393,6 +394,7 @@ export const createWorldTravelActors = (options: {
           moving: false,
           gait: 0,
           speed: 0,
+          sweep: 0,
           stride: travelStride(0),
           idlePhase,
           pose: createTravelPose(),
@@ -764,6 +766,13 @@ export const createWorldTravelActors = (options: {
                 record.model?.strideLengths,
               );
         }
+        // Idle and takeoff crossfade from the last visible pose. Give extended
+        // arms time to return even when a collision stops movement instantly.
+        const extended = record.sweep > 0.4;
+        record.sweep =
+          walking && !air && !reducedMotion && record.model?.groundPose
+            ? sprintSweep(record.sweep, record.speed, delta)
+            : 0;
         record.root.position.set(x, y, z);
         const centre = { x, y: y + 1, z };
 
@@ -867,6 +876,13 @@ export const createWorldTravelActors = (options: {
           ) {
             record.poseFrame = frame;
             record.idleWorld = undefined;
+            let blendMs: number | undefined;
+            if (air) blendMs = extended ? 165 : 85;
+            else if (!walking && extended) blendMs = 235;
+            // Show a full stride pose before a short player edge ends.
+            else if (step && walking && !script && !wander)
+              blendMs = SECTOR_WALK_STEP_MS / 2;
+            else if (controlled) blendMs = walking ? 115 : 170;
             const blending = record.pose(
               model.root,
               air && !reducedMotion ? "air" : walking,
@@ -887,7 +903,9 @@ export const createWorldTravelActors = (options: {
                         "walk",
                         record.gait * model.duration("walk"),
                         true,
-                        record.stride,
+                        record.sweep
+                          ? { ...record.stride, sweep: record.sweep }
+                          : record.stride,
                       )
                     : model.render(
                         "idle",
@@ -896,16 +914,7 @@ export const createWorldTravelActors = (options: {
                           : now / 1000 + record.idlePhase * model.duration("idle"),
                       );
               },
-              // Show a full stride pose before a short player edge ends.
-              air
-                ? 85
-                : step && walking && !script && !wander
-                  ? SECTOR_WALK_STEP_MS / 2
-                  : controlled
-                    ? walking
-                      ? 115
-                      : 170
-                    : undefined,
+              blendMs,
             );
             const turn = record.idleTurn;
             if (turn && model.groundPose && height > 48 && !air) {
@@ -1137,6 +1146,7 @@ type Actor = {
   moving: boolean;
   gait: number;
   speed: number;
+  sweep: number;
   lift?: number;
   stride: TravelStride;
   steering?: ReturnType<typeof createTravelSteering>;

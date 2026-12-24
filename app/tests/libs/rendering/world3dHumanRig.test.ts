@@ -19,6 +19,7 @@ import {
 } from "@/libs/rendering/world3d/characterWalk";
 import { retargetHumanMotion } from "@/libs/rendering/world3d/humanMotion";
 import { fitHumanRig, humanPelvisHeight } from "@/libs/rendering/world3d/humanRig";
+import { bindSprintSweep } from "@/libs/rendering/world3d/travelRig";
 
 it.each(["female", "male"] as const)(
   "fits %s bones, sleeves and soles in one bind space",
@@ -260,4 +261,31 @@ it("banks into a reversal without snapping the hips or accumulating a head tilt"
   steering.restore();
   steering.apply(root, -Math.PI + 0.12, 0, dt);
   expect(spine.rotation.x).toBeLessThan(0);
+});
+
+it("leads the sprint with the chest and restores the exact underlying stride", () => {
+  const spine = new Bone(),
+    arm = new Bone(),
+    hand = new Bone(),
+    foot = new Bone();
+  spine.name = "Spine";
+  arm.name = "LeftArm";
+  hand.name = "LeftHand";
+  foot.name = "LeftFoot";
+  arm.rotateX(-0.2);
+  hand.rotateY(0.35);
+  foot.rotateX(-0.4);
+  const bones = [spine, arm, hand, foot];
+  const initial = bones.map((bone) => bone.quaternion.toArray());
+  const sprint = bindSprintSweep(new Skeleton(bones), false);
+  sprint.apply(0.2);
+  expect(spine.rotation.x).toBeGreaterThan(0);
+  expect(hand.quaternion.toArray()).toEqual(initial[2]!);
+  sprint.restore();
+  sprint.apply(1);
+  expect(arm.rotation.x).toBeGreaterThan(0);
+  expect(hand.quaternion.toArray()).not.toEqual(initial[2]!);
+  expect(foot.quaternion.toArray()).toEqual(initial[3]!);
+  sprint.restore();
+  expect(bones.map((bone) => bone.quaternion.toArray())).toEqual(initial);
 });
