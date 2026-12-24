@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "bun:test";
-import { act, cleanup, fireEvent, render } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, renderHook } from "@testing-library/react";
 import { directionIndex, useChakraStormSteering } from "@/hooks/useChakraStormSteering";
 
 const EAST = directionIndex(1, 0);
@@ -8,12 +8,14 @@ const NORTH = directionIndex(0, 1);
 /** The playfield's joystick layer, which leaves while a level-up draft is open. */
 const Field = (props: {
   steering: boolean;
+  orbit?: boolean;
   setMove: (direction: number) => void;
   setPaused?: (paused: boolean) => void;
 }) => {
   const { stickView, handlers } = useChakraStormSteering({
     playing: true,
     steering: props.steering,
+    orbit: props.orbit,
     paused: false,
     setMove: props.setMove,
     setPaused: props.setPaused ?? (() => {}),
@@ -32,6 +34,7 @@ const Field = (props: {
 const pointer = (pointerId: number, clientX: number, clientY: number) => ({
   pointerId,
   pointerType: "touch",
+  isPrimary: pointerId === 1,
   button: 0,
   clientX,
   clientY,
@@ -117,6 +120,41 @@ describe("Chakra Storm steering", () => {
     });
     return captured;
   };
+
+  it("redirects held keys with the camera and clears the turn on blur", () => {
+    const { result } = renderHook(() =>
+      useChakraStormSteering({
+        playing: true,
+        steering: true,
+        paused: false,
+        orbit: true,
+        setMove,
+        setPaused: vi.fn(),
+      }),
+    );
+    fireEvent.keyDown(window, { key: "w" });
+    expect(setMove).toHaveBeenLastCalledWith(NORTH);
+    act(() => result.current.alignMovement(-Math.PI / 2));
+    expect(setMove).toHaveBeenLastCalledWith(EAST);
+    fireEvent.keyUp(window, { key: "w" });
+    fireEvent.keyDown(window, { key: "q" });
+    expect(result.current.getTurn()).toBe(-1);
+    fireEvent.blur(window);
+    expect(result.current.getTurn()).toBe(0);
+  });
+
+  it("stops a walking gesture when two fingers take over the camera", () => {
+    const view = render(<Field steering orbit setMove={setMove} />);
+    const field = view.getByTestId("field");
+    mockCapture(field);
+    drag(field, 1, 60, 0);
+    expect(setMove).toHaveBeenLastCalledWith(EAST);
+    drag(field, 2, 0, -60);
+    expect(view.queryByTestId("stick")).toBeNull();
+    expect(setMove).toHaveBeenLastCalledWith(-1);
+    fireEvent.pointerMove(field, pointer(1, 185, 100));
+    expect(setMove).toHaveBeenLastCalledWith(-1);
+  });
 
   it("keeps a live drag when a second finger touches the field", () => {
     const view = render(<Field steering setMove={setMove} />);

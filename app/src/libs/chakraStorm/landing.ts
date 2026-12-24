@@ -28,7 +28,7 @@ export const CS_LANDING_FAQ = [
   },
   {
     question: "How do I play?",
-    answer: `Walk with WASD, the arrow keys or by dragging anywhere on the field. Your jutsu cast themselves at the hostiles closing in. Fallen raiders drop chakra orbs, and every level lets you choose one of three jutsu or passive arts. Hold out for ${MINUTES} minutes until your village's reinforcements arrive, and they bring your scouting report home.`,
+    answer: `Walk with WASD, the arrow keys or by dragging anywhere on the field. Right-drag or use Q and E to turn the camera, and scroll to zoom. On touchscreens, drag with two fingers to turn or pinch to zoom. Your jutsu cast themselves at the hostiles closing in. Fallen raiders drop chakra orbs, and every level lets you choose one of three jutsu or passive arts. Hold out for ${MINUTES} minutes until your village's reinforcements arrive, and they bring your scouting report home.`,
   },
   {
     question: "What are awakenings?",

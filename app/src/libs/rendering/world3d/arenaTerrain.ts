@@ -16,6 +16,7 @@ import {
   createTerrainField,
   type TerrainCell,
 } from "@/libs/rendering/terrainElevation";
+import { getVillageRoadLayout } from "@/libs/rendering/villageLandscape";
 import { createArenaScenery } from "@/libs/rendering/world3d/arenaScenery";
 import type { SectorDressing } from "@/libs/rendering/world3d/sectorDressing";
 import {
@@ -161,6 +162,26 @@ export const prepareWorldArenaTerrain = (
         height(x, y) + above,
         -y * (options.unit ?? 1.5),
       ),
+  };
+};
+
+/** Apply the sector's woodland, ground cover and contact shading outside the playable clearing. */
+export const arenaDressing = (
+  field: ReturnType<typeof prepareWorldArenaTerrain>,
+  sector: number,
+  clear: (x: number, y: number) => boolean,
+): SectorDressing => {
+  const anchors = [];
+  for (const tile of field.grid) {
+    const { x, y } = field.simulationPoint(tile);
+    if (clear(x, y)) anchors.push({ x: tile.col, y: tile.row });
+  }
+  return {
+    sector,
+    sites: [],
+    roads: getVillageRoadLayout(field.grid, new Set()),
+    walls: new Set(),
+    anchors,
   };
 };
 

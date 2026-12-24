@@ -215,15 +215,15 @@ export const createChakraStormEffects = () => {
       );
       pool.disc(
         point(hero.x, hero.y, 0.05, at),
-        1.35,
-        now < auraUntil ? auraColor : 0xffffff,
-        0.8,
+        2.1,
+        now < auraUntil ? auraColor : 0x88f5ff,
+        0.95,
       );
       pool.disc(
         point(hero.x, hero.y, 0.04, at),
-        now < auraUntil ? 4.5 : 3.3,
-        now < auraUntil ? auraColor : 0x6fd3ff,
-        0.14,
+        now < auraUntil ? 4.5 : 2.45,
+        now < auraUntil ? auraColor : 0x102140,
+        now < auraUntil ? 0.14 : 0.42,
         false,
       );
       for (const field of state.fields) {
