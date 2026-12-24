@@ -339,6 +339,8 @@ const setup = (
       view.rerender({ isActive, sector: 3 });
     },
     broadcast: (event: unknown) => channel.event?.(event),
+    heal: (userId: string, curHealth: number, maxHealth: number) =>
+      channel.health?.({ userId, curHealth, maxHealth }),
     footing: (point: FootingEvent) => channel.footing?.(point),
     read,
     calls: (path: string) => read.mock.calls.filter(([value]) => value === path).length,
@@ -628,7 +630,7 @@ it.each(["scene", "roster"])(
       jump: { y: 6 },
     };
     test.footing(stop);
-    test.broadcast({ ...player, curHealth: 90 });
+    test.heal(player.userId, 90, 100);
     expect(test.receiveFooting).not.toHaveBeenCalled();
     if (loading === "scene") {
       expect(test.result.current.usersRef.current[0]?.curHealth).toBe(90);
@@ -1034,13 +1036,12 @@ it.each([
         latitude: 3,
         username: "Unmasked name",
         avatar: "unmasked.webp",
-        curHealth: 100,
-        maxHealth: 120,
         level: 51,
         experience: 200,
         rank: "JONIN",
       }),
     );
+    test.heal("arrival", 100, 120);
     // Movement broadcasts can omit health; they must retain the heal received during the read.
     await act(async () =>
       test.result.current.updateRemote({

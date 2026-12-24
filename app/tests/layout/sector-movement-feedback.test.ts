@@ -359,6 +359,7 @@ const walkScope = (
     ),
   );
   let onEvent = (_data: unknown) => {};
+  let onHealth = (_data: unknown) => {};
   let onFooting = (_data: FootingEvent) => {};
   const remote = new Map<string, FootingEvent>();
   const scene = evaluate(
@@ -385,9 +386,14 @@ const walkScope = (
       subscribeSharedChannel: (
         _pusher: unknown,
         _sector: string,
-        handlers: { event: typeof onEvent; footing: typeof onFooting },
+        handlers: {
+          event: typeof onEvent;
+          footing: typeof onFooting;
+          health: typeof onHealth;
+        },
       ) => {
         onEvent = handlers.event;
+        onHealth = handlers.health;
         onFooting = handlers.footing;
       },
     },
@@ -395,13 +401,15 @@ const walkScope = (
   const releaseStep = async () => {
     expect(sleepers.length).toBeGreaterThan(0);
     sleepers.shift()!();
-    // Let the walk and its nested instant merge finish their promise continuations.
+    // Let the walk finish its promise continuations.
     for (let i = 0; i < 5; i++) await Promise.resolve();
   };
   return {
     scope,
     updateUsersList,
     broadcast: (data: unknown) => onEvent(data),
+    heal: (curHealth: number) =>
+      onHealth({ userId: "walker", curHealth, maxHealth: 100 }),
     footing: (data: FootingEvent) => onFooting(data),
     scene,
     remote,
@@ -539,7 +547,7 @@ it("accepts a rooftop stop immediately after a same-tile heal on the initial ros
     at: 300,
     jump: { y: 6 },
   };
-  test.broadcast({ ...player, curHealth: 40 });
+  test.heal(40);
   test.footing(stop);
   expect(test.remote.get("walker")).toMatchObject(stop);
   expect(test.scope.usersRef.current[0]).toMatchObject({ curHealth: 40 });
@@ -573,27 +581,42 @@ const timedArrival = (col: number, at: number) => ({
   arrival: { x: 0.1, z: 0 },
 });
 
-it("keeps an early rooftop stop through a heal on the tile the player is leaving", async () => {
-  const player = { ...remotePosition(1), status: "AWAKE", curHealth: 20 };
-  const test = walkScope([player], true);
-  const stop = {
-    userId: "walker",
-    sector: 1,
-    col: 2,
-    row: 0,
-    x: 1,
-    z: 0,
-    at: 300,
-    jump: { y: 6 },
-  };
-  test.footing(stop);
-  test.broadcast({ ...player, curHealth: 80 });
-  expect(test.remote.size).toBe(0);
-  test.broadcast(timedArrival(2, 200));
-  await test.releaseStep();
-  expect(test.scope.usersRef.current[0]).toMatchObject({ longitude: 2, curHealth: 80 });
-  expect(test.remote.get("walker")).toMatchObject(stop);
-});
+it.each(["before", "during", "after"])(
+  "keeps the rooftop stop and health when a heal arrives %s a walk",
+  async (timing) => {
+    const player = { ...remotePosition(0), status: "AWAKE", curHealth: 20 };
+    const test = walkScope([player], true);
+    const stop = {
+      userId: "walker",
+      sector: 1,
+      col: 2,
+      row: 0,
+      x: 1,
+      z: 0,
+      at: 300,
+      jump: { y: 6 },
+    };
+    if (timing === "before") {
+      test.footing(stop);
+      test.heal(80);
+      expect(test.remote.size).toBe(0);
+      test.broadcast(timedArrival(2, 200));
+    } else {
+      test.broadcast({ ...timedArrival(2, 200), curHealth: 20 });
+      test.footing(stop);
+    }
+    if (timing === "during") test.heal(80);
+    await test.releaseStep();
+    await test.releaseStep();
+    if (timing === "after") test.heal(80);
+    expect(test.scope.usersRef.current[0]).toMatchObject({
+      longitude: 2,
+      curHealth: 80,
+    });
+    expect(test.remote.get("walker")).toMatchObject(stop);
+    expect(test.scope.publishMotionStep).toHaveBeenCalledTimes(2);
+  },
+);
 
 it.each([true, false])(
   "keeps the final stop of a stationary player regardless of delivery order (stop first %s)",
@@ -835,6 +858,8 @@ it.each(["stealth", "departure"])(
     test.scope.isActiveRef.current = false;
     test.scope.isUserCurrentlyStealthed = () => kind === "stealth";
     test.broadcast({ ...remotePosition(10), sector: kind === "departure" ? 2 : 1 });
+    test.heal(80);
+    expect(test.scope.arrivalsRef.current.wanted.size).toBe(0);
     expect(test.scope.usersRef.current).toHaveLength(0);
     expect(test.scope.pathFinderRef.current.getShortestPath).not.toHaveBeenCalled();
     expect(test.scope.sleep).not.toHaveBeenCalled();

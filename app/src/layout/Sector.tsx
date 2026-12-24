@@ -991,20 +991,24 @@ const SectorScene = (props: SectorProps & { centerEntry: SectorWindowEntry }) =>
                   stealthActive: data.stealthActive,
                 }),
               };
-        const mergePresence = (before: SectorUser, tile?: TerrainHex) => ({
-          ...before,
+        // Merge presence once. Later steps only move the live row so a heal
+        // during the walk survives even when the move included older health.
+        usersRef.current[idx] = {
+          ...current,
           ...presence,
           allianceStatus,
-          experience: data.experience ?? before.experience,
-          rank: data.rank ?? before.rank,
-          ...(tile && { longitude: tile.col, latitude: tile.row }),
-        });
+          experience: data.experience ?? current.experience,
+          rank: data.rank ?? current.rank,
+          ...(path?.length && {
+            longitude: current.longitude,
+            latitude: current.latitude,
+          }),
+        };
         // An authoritative arrival can be unreachable on foot, for example after a jump.
         if (!path?.length) {
           // User exists - instant movement, which also ends any walk in progress
           if (remoteWalksRef.current.delete(data.userId))
             motionStepsRef.current.delete(data.userId);
-          usersRef.current[idx] = mergePresence(current);
         } else {
           const walks = remoteWalksRef.current;
           const walk = Symbol();
@@ -1017,7 +1021,11 @@ const SectorScene = (props: SectorProps & { centerEntry: SectorWindowEntry }) =>
             if (!before || walks.get(data.userId) !== walk) break;
             if (!isActiveRef.current) {
               // A retained scene keeps the destination without animating hidden tiles.
-              await updateUsersList(data, true, true);
+              usersRef.current[index] = {
+                ...before,
+                longitude: data.longitude,
+                latitude: data.latitude,
+              };
               break;
             }
             if (
@@ -1031,7 +1039,11 @@ const SectorScene = (props: SectorProps & { centerEntry: SectorWindowEntry }) =>
               { sector: data.sector, x: before.longitude, y: before.latitude },
               { sector: data.sector, x: tile.col, y: tile.row },
             );
-            usersRef.current[index] = mergePresence(before, tile);
+            usersRef.current[index] = {
+              ...before,
+              longitude: tile.col,
+              latitude: tile.row,
+            };
             actorRevisionRef.current++;
             await sleep(motion?.vault?.duration ?? SECTOR_WALK_STEP_MS);
             if (motion && motionStepsRef.current.get(data.userId) === motion)
@@ -2199,6 +2211,24 @@ const SectorScene = (props: SectorProps & { centerEntry: SectorWindowEntry }) =>
 
           keepEarlyFooting(earlyFootings, data);
         },
+        health: ({
+          userId,
+          curHealth,
+          maxHealth,
+        }: Pick<UserData, "userId" | "curHealth" | "maxHealth">) => {
+          if (userId === userRef.current?.userId) return;
+          const pending = wanted.get(userId);
+          if (pending) {
+            pending.presence = { ...pending.presence, curHealth, maxHealth };
+            return;
+          }
+          const index = usersRef.current.findIndex((u) => u.userId === userId);
+          const user = usersRef.current[index];
+          if (!user || user.isNpc) return;
+          usersRef.current[index] = { ...user, curHealth, maxHealth };
+          actorRevisionRef.current++;
+          publishSurroundings();
+        },
         event: ({ movedAt, arrival, ...data }: UserData & MapMovement) => {
           if (data.userId && data.userId !== userRef.current?.userId) {
             const cell = {
@@ -2246,7 +2276,6 @@ const SectorScene = (props: SectorProps & { centerEntry: SectorWindowEntry }) =>
               return;
             }
             if (movedAt === undefined) {
-              // An untimed heal can precede the move that confirms an early stop.
               const stop = footings.get(data.userId);
               if (stop && !sameTravelCell(stop, cell)) footings.delete(data.userId);
               return;
