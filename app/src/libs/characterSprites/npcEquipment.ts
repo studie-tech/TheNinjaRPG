@@ -24,18 +24,9 @@ export const resolveNpcEquipment = (
   const source = resolveNpcBase(template);
   if (!source) return;
   const { base, outfit } = source;
-  // Combat gear may be mechanical only. Only slots fitted to this portrait follow
-  // inventory. Apply valid cosmetics last so stale choices leave worn gear visible.
-  const worn = outfit?.equipmentSlots?.length
-    ? template.items?.filter(({ equipped, item }) =>
-        outfit.equipmentSlots?.some(
-          (slot) => slot === equipped && isCompatibleEquipSlot(slot, item?.slot),
-        ),
-      )
-    : undefined;
-  const layers: SpriteLayer[] = worn?.length
-    ? Object.values(resolveSpriteEquipment(worn))
-    : [];
+  const layers = Object.values(
+    resolveNpcInventory(template.items, outfit?.equipmentSlots),
+  );
   for (const { slot, item, variant } of template.cosmeticSlots ?? []) {
     const position = ItemSlots.find((value) => value === slot);
     if (!item || !position || !isCompatibleEquipSlot(position, item.slot)) continue;
@@ -55,6 +46,21 @@ export const resolveNpcEquipment = (
   )
     return;
   return appearance;
+};
+
+/** Only inventory fitted to the portrait contributes a visual. Other gear is mechanical. */
+export const resolveNpcInventory = (
+  items: SpriteUser["items"],
+  slots?: ItemSlot[],
+): Record<string, SpriteLayer> => {
+  if (!items?.length || !slots?.length) return {};
+  return resolveSpriteEquipment(
+    items.filter(({ equipped, item }) =>
+      slots.some(
+        (slot) => slot === equipped && isCompatibleEquipSlot(slot, item?.slot),
+      ),
+    ),
+  );
 };
 
 /** Capture a portrait-only grip at initiation so basic strikes and replays use the visible weapon. */
