@@ -197,7 +197,7 @@ const fixture = () => {
   const options = {
     mount: document.createElement("div"),
     signal: controller.signal,
-    getSnapshot: () => state,
+    getSnapshot: () => ({ ...state }),
     onError: vi.fn(),
     onTap: vi.fn(),
     onHover: vi.fn(),
@@ -644,6 +644,28 @@ it("does not wait forever for optional artwork after cancellation", async () => 
   held.resolve([]);
   expect(f.options.mount.childElementCount).toBe(0);
 });
+
+it.each([false, true])(
+  "reuses actors and highlights while asset names are unresolved (failed %s)",
+  async (failed) => {
+    const f = fixture();
+    const plan = vi.spyOn(highlights, "combatHighlightPlan");
+    f.state.battle.extraState.textureAssets = ["missing"];
+    f.state.assetsFailed = failed;
+    const pending = createWorldCombatScene(f.options);
+    for (let ms = 100; ms <= 300; ms += 100) f.advance(ms);
+    expect(f.actor.update).toHaveBeenCalledTimes(3);
+    expect(f.actor.sync).toHaveBeenCalledTimes(1);
+    expect(plan).toHaveBeenCalledTimes(1);
+    expect(f.effect.sync).not.toHaveBeenCalled();
+    f.state.assetsFailed = false;
+    f.state.requestedIds = new Set(["missing"]);
+    f.advance(400);
+    const field = await pending;
+    expect(f.effect.sync).toHaveBeenCalledTimes(1);
+    field.dispose();
+  },
+);
 
 it("waits for the initial asset-name lookup, including missing assets confirmed without a changed asset array", async () => {
   const f = fixture();

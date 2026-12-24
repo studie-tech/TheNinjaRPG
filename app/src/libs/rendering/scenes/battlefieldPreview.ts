@@ -305,10 +305,11 @@ export const createBattlefieldPreview = async (
     if (!options.playbackClock && ended && clockMs >= restartAt) begin();
     return clockMs;
   };
+  const actions: CombatSceneSnapshot["actions"] = [];
   const getSnapshot = (): CombatSceneSnapshot => ({
     battle,
     userId: casterId,
-    actions: [],
+    actions,
     timeDiff: 0,
     assets,
     requestedIds,

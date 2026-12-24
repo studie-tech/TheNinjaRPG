@@ -84,6 +84,13 @@ const pattern = {
   randomCount: 1,
 };
 
+it("reuses targeting inputs across unchanged preview frames", async () => {
+  const create = vi.spyOn(combat, "createWorldCombatScene");
+  await preview({ effects: [], targetAvatar: null, assets: [] });
+  const { getSnapshot } = create.mock.lastCall![0];
+  expect(getSnapshot().actions).toBe(getSnapshot().actions);
+});
+
 it("uses facing modular characters and projected bounds for detached preview captures", async () => {
   const result = await preview({ effects: [], targetAvatar: null, assets: [] });
   const users = frames.at(-1)!.battle.usersState;

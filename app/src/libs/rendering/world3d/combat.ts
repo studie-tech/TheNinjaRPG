@@ -670,7 +670,6 @@ export const createWorldCombatScene = async (options: CombatSceneOptions) => {
       const view = { ...snapshot, battle: shown };
       if (
         dirty ||
-        !effectsKnown ||
         !previous ||
         shown !== previous.battle ||
         snapshot.revision !== previous.revision ||
