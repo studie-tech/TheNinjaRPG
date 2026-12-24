@@ -49,6 +49,15 @@ it.each(["mouse", "touch"])(
   },
 );
 
+it("reserves the action stack clearance only while Jump is available", () => {
+  const view = render(<TravelStick steer={vi.fn()} />);
+  const controls = "[data-sector-touch-controls]";
+  expect(view.container.querySelector(controls)).toBeNull();
+  view.rerender(<TravelStick steer={vi.fn()} jump={vi.fn()} />);
+  const jump = view.getByRole("button", { name: "Jump or double jump" });
+  expect(jump.closest(controls)).not.toBeNull();
+});
+
 it("accepts a second finger for jumping while steering", () => {
   const jump = vi.fn();
   const view = render(<TravelStick steer={vi.fn()} jump={jump} />);

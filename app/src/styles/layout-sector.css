@@ -112,6 +112,8 @@ html[data-game-layout="sector"] {
     env(safe-area-inset-left);
 }
 .sector-travel {
+  /* The 44px Chat launcher can occupy either bottom corner. */
+  --sector-corner-bottom: calc(44px + 2rem);
   display: flex;
   height: 100%;
   min-height: 0;
@@ -140,9 +142,8 @@ html[data-game-layout="sector"] {
   min-height: 0;
   overflow: hidden;
 }
-/* Keep both corner action stacks above the 44px Chat launcher on either side. */
 .sector-travel [data-sector-corner-actions] {
-  bottom: calc(44px + 2rem);
+  bottom: var(--sector-corner-bottom);
 }
 /* Every sector wrapper must inherit height so the observed scene mount follows it. */
 .sector-travel [data-travel-viewport] div:has(#tutorial-travel-sector),
