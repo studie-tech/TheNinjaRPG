@@ -233,7 +233,7 @@ export const createCharacterModelMotion = async (options: {
       controller.signal,
       { sources: options.sources, detail: pending.detail, height },
     )
-      .then((model) => {
+      .then(async (model) => {
         if (disposed || controller.signal.aborted) {
           model.dispose();
           return;
@@ -242,8 +242,21 @@ export const createCharacterModelMotion = async (options: {
         // for the new mesh before it can replace the visible actor.
         const next = entry(model, pending.detail);
         try {
-          for (const [name, record] of clips) {
-            if (record.clip) bindClip(next, name, record.clip);
+          // A clip may finish loading while another garment trajectory is baking.
+          for (;;) {
+            const motions: AnimationClip[] = [];
+            for (const [name, record] of clips) {
+              if (!record.clip || next.clips.has(name)) continue;
+              bindClip(next, name, record.clip);
+              const clip = next.clips.get(name);
+              if (!clip) continue;
+              motions.push(clip);
+              if (name === "walk") motions.push(...next.strides.values());
+            }
+            if (!motions.some((clip) => !isCharacterClothReady(model.root, clip)))
+              break;
+            await prepareCharacterCloth(model.root, motions);
+            controller.signal.throwIfAborted();
           }
         } catch (error) {
           releaseModel(next);

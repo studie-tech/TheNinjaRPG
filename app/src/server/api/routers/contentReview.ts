@@ -518,6 +518,18 @@ export const contentReviewRouter = createTRPCRouter({
         );
       const undone: typeof changes = [];
       let current: (typeof changes)[number] | undefined;
+      const revertedPayload = (
+        entity: ContentEntity,
+        change: (typeof changes)[number],
+      ) => ({
+        ...entity.payload,
+        ...Object.fromEntries(
+          Object.keys(change.applied ?? {}).map((field) => [
+            field,
+            change.before[field] ?? null,
+          ]),
+        ),
+      });
       // Put the applied values back on what was already reverted, then the APPLIED
       // status, and return the suggestions the reverted writes outdated to the queue.
       const restore = async (reverted: typeof changes) => {
@@ -535,6 +547,7 @@ export const contentReviewRouter = createTRPCRouter({
               ctx,
               change.entityType,
               entity.id,
+              revertedPayload(entity, change),
               entity.payload,
               `Restore reviewed suggestion after a failed revert: ${proposal.title}`,
             ),
@@ -566,15 +579,8 @@ export const contentReviewRouter = createTRPCRouter({
                   ctx,
                   change.entityType,
                   entity.id,
-                  {
-                    ...entity.payload,
-                    ...Object.fromEntries(
-                      Object.keys(change.applied ?? {}).map((field) => [
-                        field,
-                        change.before[field] ?? null,
-                      ]),
-                    ),
-                  },
+                  entity.payload,
+                  revertedPayload(entity, change),
                   `Revert reviewed suggestion: ${proposal.title}`,
                 );
           if (!outcome.success) {
@@ -776,14 +782,13 @@ const applyProposal = async (
     for (const plan of plans) {
       current = plan;
       const type = plan.change.entityType;
-      // The payload was read before the claim, so an editor save landing in between is
-      // overwritten, as two editor saves overwrite each other. The ActionLog keeps both, and
-      // the freshness check above has already refused anything edited earlier.
+      // Preserve the read snapshot separately from the draft for guarded updates.
       const outcome: Outcome & { id?: string } = plan.entity
         ? await updateEntity(
             ctx,
             type,
             plan.entity.id,
+            plan.entity.payload,
             {
               ...plan.entity.payload,
               ...plan.editable,
@@ -854,7 +859,11 @@ const rollback = async (
   ctx: CallerContext & { userId: string },
   proposalId: string,
   done: {
-    plan: { change: { entityType: ContentProposalEntityType }; entity?: ContentEntity };
+    plan: {
+      change: { entityType: ContentProposalEntityType };
+      entity?: ContentEntity;
+      editable: Record<string, unknown>;
+    };
     entityId: string;
   }[],
   assets: (typeof gameAsset.$inferInsert)[],
@@ -868,6 +877,7 @@ const rollback = async (
             ctx,
             type,
             entityId,
+            plan.editable,
             plan.entity.payload,
             `Restore content after failed suggestion ${proposalId}`,
           )
@@ -918,6 +928,7 @@ const updateEntity = (
   ctx: CallerContext,
   type: ContentProposalEntityType,
   id: string,
+  baseline: Record<string, unknown>,
   data: Record<string, unknown>,
   publicNote: string,
 ): Promise<Outcome> => {
@@ -955,9 +966,12 @@ const updateEntity = (
         .createCaller(ctx)
         .update({ id, data: data as z.input<typeof TitleValidator> });
     case "GAME_ASSET":
-      return gameAssetRouter
-        .createCaller(ctx)
-        .update({ id, data: data as z.input<typeof gameAssetValidator> });
+      return gameAssetRouter.createCaller(ctx).update({
+        id,
+        expectedManifestSha256:
+          (baseline as typeof gameAsset.$inferSelect).characterManifest?.sha256 ?? null,
+        data: data as z.input<typeof gameAssetValidator>,
+      });
     case "AI":
       return profileRouter
         .createCaller(ctx)
@@ -1020,6 +1034,7 @@ const createEntity = async (
     ctx,
     type,
     id,
+    entity.payload,
     {
       ...entity.payload,
       ...editable,

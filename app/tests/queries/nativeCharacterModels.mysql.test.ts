@@ -95,6 +95,7 @@ describeWithDatabase("native character model persistence", () => {
     expect((await caller.get({ id: "shirt" })).characterConfig).toBeNull();
     const result = await caller.update({
       id: "shirt",
+      expectedManifestSha256: asset.characterManifest.sha256,
       data: { ...asset, characterConfig: undefined, characterManifest: next },
     });
     expect(result.success, result.message).toBe(true);
@@ -106,6 +107,34 @@ describeWithDatabase("native character model persistence", () => {
     expect(row?.image).toBe(source.presentation!.poster);
     expect((await selectCharacterLibrary(db))[0]?.characterManifest).toEqual(next);
   });
+  it.each(["before", "during"] as const)(
+    "rejects a stale rename when a different model is published %s validation",
+    async (timing) => {
+      const db = await getTestDatabase(),
+        next = reference(revised, "native-revised");
+      const publish = () =>
+        db
+          .update(gameAsset)
+          .set({ characterManifest: next })
+          .where(eq(gameAsset.id, asset.id));
+      if (timing === "before") await publish();
+      const client =
+        timing === "before" ? db : beforeStatements(db, gameAsset, [publish]);
+      const caller = callerForDatabase(gameAssetRouter, staff, client);
+      const result = await caller.update({
+        id: asset.id,
+        expectedManifestSha256: asset.characterManifest.sha256,
+        data: { ...asset, name: "Renamed shirt" },
+      });
+      expect(result.success).toBe(false);
+      expect(result.message).toContain("Reload");
+      expect(await caller.get({ id: asset.id })).toMatchObject({
+        name: asset.name,
+        characterManifest: next,
+      });
+      expect(await db.query.actionLog.findFirst()).toBeUndefined();
+    },
+  );
   it.each(["before", "during"] as const)(
     "rejects a sheet edit when a model is saved %s validation",
     async (timing) => {
@@ -149,6 +178,7 @@ describeWithDatabase("native character model persistence", () => {
       caller = callerForDatabase(gameAssetRouter, staff, db);
     const result = await caller.update({
       id: "shirt",
+      expectedManifestSha256: asset.characterManifest.sha256,
       data: {
         ...asset,
         characterManifest: {
@@ -178,6 +208,7 @@ describeWithDatabase("native character model persistence", () => {
     });
     const result = await caller.update({
       id: "shirt",
+      expectedManifestSha256: asset.characterManifest.sha256,
       data: { ...asset, characterManifest: manifest },
     });
     expect(result.success).toBe(false);

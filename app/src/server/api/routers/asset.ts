@@ -285,7 +285,14 @@ export const gameAssetRouter = createTRPCRouter({
         : result;
     }),
   update: protectedProcedure
-    .input(z.object({ id: z.string(), data: gameAssetValidator }))
+    .input(
+      z.object({
+        id: z.string(),
+        data: gameAssetValidator,
+        expectedManifestSha256:
+          characterManifestReferenceValidator.shape.sha256.nullish(),
+      }),
+    )
     .output(baseServerResponse)
     .mutation(async ({ ctx, input }) => {
       const [user, storedEntry] = await Promise.all([
@@ -296,6 +303,12 @@ export const gameAssetRouter = createTRPCRouter({
         return errorResponse(`Not allowed to edit gameAsset`);
       }
       const native = input.data.characterManifest;
+      const changed = "The asset changed. Reload it before saving again.";
+      if (
+        native &&
+        input.expectedManifestSha256 !== (storedEntry.characterManifest?.sha256 ?? null)
+      )
+        return errorResponse(changed);
       const entry = native ? storedEntry : await resolveCharacterAsset(storedEntry);
       if (entry.type === "CHARACTER" && input.data.type !== "CHARACTER")
         return errorResponse("Character designs must remain character assets.");
@@ -367,8 +380,7 @@ export const gameAssetRouter = createTRPCRouter({
         ...input.data,
       });
       const updated = await updateGameAssetForUpdate(ctx.drizzle, input, entry);
-      if (!updated.rowsAffected)
-        return errorResponse("The asset changed. Reload it before saving again.");
+      if (!updated.rowsAffected) return errorResponse(changed);
       // Earlier snapshots cannot prove eligibility after overlapping staff writes.
       const writes = await Promise.allSettled([
         entry.type === "CHARACTER" || input.data.type === "CHARACTER"

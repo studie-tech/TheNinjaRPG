@@ -155,11 +155,17 @@ describe("asset editor save recovery", () => {
     );
     await act(async () => {
       result.current.form.setValue("name", "Edited shirt");
+      result.current.form.setValue("characterManifest", {
+        ...character.characterManifest,
+        sha256: "b".repeat(64),
+      });
       await result.current.handleAssetSubmit();
     });
     expect(save).toHaveBeenCalledWith(
       expect.objectContaining({
+        expectedManifestSha256: character.characterManifest.sha256,
         data: expect.objectContaining({
+          characterManifest: expect.objectContaining({ sha256: "b".repeat(64) }),
           type: "CHARACTER",
           licenseDetails: "",
           url: "",
