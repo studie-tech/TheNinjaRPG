@@ -749,6 +749,33 @@ it("reuses distant idle transforms until the next sample, turn or change of foot
   expect(transforms).toHaveBeenCalledTimes(3);
 });
 
+it("lets taps pass through masked patrols while keeping unmasked guards and masked players selectable", async () => {
+  const f = fixture();
+  const guard = { ...f.snapshot.users[0]!, isVillageDuty: true };
+  const masked = {
+    ...f.snapshot.users[0]!,
+    isMasked: true,
+    spriteAppearance: anonymousSpriteAppearance(true),
+  };
+  f.actors.sync({
+    ...f.snapshot,
+    users: [
+      guard,
+      { ...masked, userId: "player", longitude: 4 },
+      { ...masked, userId: "patrol", longitude: 6, isVillageDuty: true },
+    ],
+  });
+  f.visible("near");
+  f.update(1000);
+  await settle();
+  const patrol = f.actors.records.get("user:patrol")!;
+  expect(patrol.model).toBeDefined();
+  expect(patrol.root.visible).toBe(true);
+  expect(f.pickAt(patrol.proxy)).toBeUndefined();
+  for (const key of ["user:other", "user:player"])
+    expect(f.pickAt(f.actors.records.get(key)!.proxy)?.key).toBe(key);
+});
+
 it("picks an objective through the viewer standing on its tile", async () => {
   const f = fixture(true);
   vi.spyOn(billboards, "loadWorldBillboard").mockImplementation(async () => ({

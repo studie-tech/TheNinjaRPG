@@ -968,7 +968,8 @@ export const createWorldTravelActors = (options: {
         .filter(
           (record) =>
             record.root.visible &&
-            // The viewer has no self actions and can stand directly over an objective.
+            // The viewer and masked patrols have no actions. Keep the ground and objectives beneath them tappable.
+            !(record.placement.user?.isVillageDuty && record.placement.user.isMasked) &&
             (!snapshot?.viewer ||
               record.placement.user?.userId !== snapshot.viewer.userId) &&
             (record.model || record.fallback || record.marker),
