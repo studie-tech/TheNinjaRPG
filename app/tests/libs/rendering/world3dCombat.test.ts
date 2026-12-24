@@ -13,6 +13,7 @@ import {
   Scene,
   Vector3,
 } from "three";
+import { OrbitControls } from "three/addons/controls/OrbitControls.js";
 import { createMapAnchors } from "@/libs/mapAnchors";
 import * as highlights from "@/libs/rendering/combatHighlights";
 import { AMBIENT_FRAME_RATE, renderingFrames } from "@/libs/rendering/frameLoop";
@@ -511,6 +512,59 @@ it.each([
     }
   },
 );
+
+it("keeps live pans on the rotated battlefield and recentres when the viewport fits", async () => {
+  const f = fixture();
+  const { camera, canvas } = f.game;
+  const orbit = new OrbitControls(camera);
+  Object.defineProperties(canvas, {
+    clientWidth: { value: 400 },
+    clientHeight: { value: 300 },
+  });
+  orbit.domElement = canvas;
+  orbit.target = f.game.controls.target;
+  Object.assign(f.game, { controls: orbit });
+  const field = await createWorldCombatScene({ ...f.options, initialZoom: null });
+  try {
+    f.advance(100);
+    const centre = orbit.target.clone();
+    const eye = camera.position.clone().sub(centre);
+    const pan = (ms: number) => {
+      canvas.dispatchEvent(new MouseEvent("pointerdown", { clientX: 10 }));
+      canvas.dispatchEvent(new MouseEvent("pointermove", { clientX: 350 }));
+      orbit.pan(340, 0);
+      canvas.dispatchEvent(new MouseEvent("pointerup", { clientX: 350 }));
+      f.advance(ms);
+    };
+    pan(200);
+    pan(300);
+    expect(centre.clone().project(camera).x).toBeCloseTo(0);
+    field.zoomBy(4);
+    pan(400);
+    pan(500);
+    const bounds = f.game.fit.mock.calls[0]![0];
+    const edge = bounds.clone().applyMatrix4(camera.matrixWorldInverse);
+    expect(edge.min.x).toBeCloseTo(camera.left / camera.zoom);
+    expect(camera.position.clone().sub(orbit.target).distanceTo(eye)).toBeLessThan(
+      0.001,
+    );
+    orbit.pan(1000, 1000);
+    f.advance(600);
+    expect(bounds.distanceToPoint(orbit.target)).toBeLessThan(0.001);
+    camera.left = -80;
+    camera.right = 80;
+    camera.updateProjectionMatrix();
+    field.refresh();
+    f.advance(700);
+    expect(centre.clone().project(camera).x).toBeCloseTo(0);
+    field.zoomBy(0.25);
+    f.advance(800);
+    expect(orbit.target.distanceTo(centre)).toBeLessThan(0.001);
+  } finally {
+    field.dispose();
+    orbit.dispose();
+  }
+});
 
 it("reports native camera limits, clamps toolbar zoom and restores the fitted battlefield", async () => {
   const f = fixture(),
