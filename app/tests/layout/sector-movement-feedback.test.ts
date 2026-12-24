@@ -544,6 +544,40 @@ const timedArrival = (col: number, at: number) => ({
   arrival: { x: 0.1, z: 0 },
 });
 
+it.each([true, false])(
+  "keeps the final stop of a stationary player regardless of delivery order (stop first %s)",
+  (stopFirst) => {
+    const player = { ...remotePosition(1), status: "AWAKE" };
+    const test = walkScope([player], true);
+    const stop = { userId: "walker", sector: 1, col: 2, row: 0, x: 1, z: 0, at: 300 };
+    if (stopFirst) {
+      test.footing(stop);
+      test.footing({ ...stop, at: 250, x: 0 });
+      expect(test.remote.size).toBe(0);
+      expect(test.scope.usersRef.current).toEqual([player]);
+      expect(test.scope.publishMotionStep).not.toHaveBeenCalled();
+    }
+    test.broadcast({ ...timedArrival(2, 200), arrival: { x: -1, z: 0 } });
+    if (!stopFirst) test.footing(stop);
+    expect(test.scope.usersRef.current[0]).toMatchObject(remotePosition(2));
+    expect(test.remote.get("walker")).toEqual(stop);
+    expect(test.scope.arrivalsRef.current.footings.size).toBe(0);
+  },
+);
+
+it("does not apply an unmatched stop to another move or a later visit", () => {
+  const player = { ...remotePosition(1), status: "AWAKE" };
+  const test = walkScope([player], true);
+  const stop = { userId: "walker", sector: 1, col: 2, row: 0, x: 1, z: 0, at: 300 };
+  test.footing(stop);
+  test.broadcast(timedArrival(3, 200));
+  expect(test.remote.get("walker")).toMatchObject({ col: 3, at: 200 });
+  test.broadcast(timedArrival(2, 400));
+  test.footing({ ...stop, col: 3 });
+  expect(test.remote.get("walker")).toMatchObject({ col: 2, at: 400 });
+  expect(test.scope.arrivalsRef.current.footings.size).toBe(0);
+});
+
 it("ignores late tile changes before replacing a remote walk or its footing", async () => {
   const test = walkScope([remotePosition(0)], true);
   test.broadcast(timedArrival(3, 200));

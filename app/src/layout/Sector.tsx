@@ -2134,16 +2134,18 @@ const SectorScene = (props: SectorProps & { centerEntry: SectorWindowEntry }) =>
           const player = usersRef.current.find(
             (u) => !u.isNpc && u.userId === point.userId,
           );
+          if (player?.status !== "AWAKE") return;
           if (
-            player?.status !== "AWAKE" ||
-            (!remoteWalksRef.current.has(point.userId) &&
-              (player.longitude !== point.col || player.latitude !== point.row))
-          )
-            return;
-          if (travel.scene.current && !footings.has(point.userId))
+            travel.scene.current &&
+            (remoteWalksRef.current.has(point.userId) ||
+              (player.longitude === point.col && player.latitude === point.row))
+          ) {
+            if ((footings.get(point.userId)?.at ?? Infinity) <= point.at)
+              footings.delete(point.userId);
             return travel.scene.current.receiveFooting(point);
+          }
         }
-        // The authenticated row and the scene may finish loading in either order.
+        // A stop can precede its tile broadcast, authenticated row or scene.
         if ((footings.get(point.userId)?.at ?? -Infinity) < point.at)
           footings.set(point.userId, point);
       };
@@ -2152,6 +2154,7 @@ const SectorScene = (props: SectorProps & { centerEntry: SectorWindowEntry }) =>
           if (
             data.sector !== props.sector ||
             data.userId === userRef.current?.userId ||
+            data.at < (lastMoveAt.get(data.userId) ?? -Infinity) ||
             !insideTravelCell(data)
           )
             return;
@@ -2182,6 +2185,18 @@ const SectorScene = (props: SectorProps & { centerEntry: SectorWindowEntry }) =>
             }
             // Register a missing player before handling the same move's offset.
             void updateUsersList(data, !isActiveRef.current);
+            const { footings } = arrivalsRef.current;
+            const stop = footings.get(data.userId);
+            if (stop) {
+              if (
+                data.status !== "AWAKE" ||
+                movedAt === undefined ||
+                stop.at <= movedAt
+              )
+                footings.delete(data.userId);
+              else if (stop.col === cell.col && stop.row === cell.row)
+                return receiveFooting(stop);
+            }
             if (
               movedAt !== undefined &&
               arrival &&
