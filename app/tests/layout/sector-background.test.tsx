@@ -602,6 +602,43 @@ it.each([false, true])(
   },
 );
 
+it.each(["scene", "roster"])(
+  "keeps a rooftop stop through a same-tile heal while loading the %s",
+  async (loading) => {
+    const player = {
+      userId: "walker",
+      sector: 3,
+      status: "AWAKE",
+      longitude: 2,
+      latitude: 2,
+    };
+    const test = setup(true, false, undefined, [player]);
+    if (loading === "scene") {
+      test.setSceneReady(false);
+      await settle();
+    }
+    const stop = {
+      userId: "walker",
+      sector: 3,
+      col: 2,
+      row: 2,
+      at: 300,
+      x: 1,
+      z: 0,
+      jump: { y: 6 },
+    };
+    test.footing(stop);
+    test.broadcast({ ...player, curHealth: 90 });
+    expect(test.receiveFooting).not.toHaveBeenCalled();
+    if (loading === "scene") {
+      expect(test.result.current.usersRef.current[0]?.curHealth).toBe(90);
+      test.setSceneReady(true);
+    } else await settle();
+    expect(test.receiveFooting).toHaveBeenCalledTimes(1);
+    expect(test.receiveFooting).toHaveBeenCalledWith(stop);
+  },
+);
+
 it.each(["arrival", "stop", "battle", "superseded"])(
   "waits for the matching tile when a move beats the first snapshot (%s)",
   async (scenario) => {

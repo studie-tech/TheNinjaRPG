@@ -2236,9 +2236,17 @@ const SectorScene = (props: SectorProps & { centerEntry: SectorWindowEntry }) =>
             }
             // Register a missing player before handling the same move's offset.
             void updateUsersList(data, !isActiveRef.current);
-            if (data.status !== "AWAKE" || movedAt === undefined) {
+            if (data.status !== "AWAKE" || data.stealthActive) {
               earlyFootings.delete(data.userId);
               footings.delete(data.userId);
+              return;
+            }
+            if (movedAt === undefined) {
+              // A same-tile presence update, such as a heal, preserves the last stop.
+              for (const queue of [earlyFootings, footings]) {
+                const stop = queue.get(data.userId);
+                if (stop && !sameTravelCell(stop, cell)) queue.delete(data.userId);
+              }
               return;
             }
             if ((footings.get(data.userId)?.at ?? Infinity) <= movedAt)
