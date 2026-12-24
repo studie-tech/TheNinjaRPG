@@ -51,7 +51,7 @@ import {
 import type { SbRunResult } from "@/libs/silentBlade/progress";
 
 /** Bumped whenever a change would replay an existing log differently. */
-export const SB_SIM_VERSION = 1;
+export const SB_SIM_VERSION = 2;
 /** A run that has not ended by now ends as a failure, so no log runs forever. */
 export const SB_MAX_SECONDS = 600;
 

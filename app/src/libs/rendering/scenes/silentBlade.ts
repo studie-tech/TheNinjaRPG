@@ -1,4 +1,13 @@
-import { Box3, Color, Group, type Material, Mesh, type Object3D, Vector3 } from "three";
+import {
+  Box3,
+  Color,
+  FogExp2,
+  Group,
+  type Material,
+  Mesh,
+  type Object3D,
+  Vector3,
+} from "three";
 import type { SbSfx } from "@/drizzle/constants";
 import { resolveSpriteAppearance } from "@/libs/characterSprites/appearance";
 import { MAX_FRAME_RATE, waitingFrameRate } from "@/libs/rendering/frameLoop";
@@ -16,18 +25,26 @@ import {
   projectedHumanScale,
 } from "@/libs/rendering/world3d/characterDetail";
 import { createCharacterModelMotion } from "@/libs/rendering/world3d/characterMotion";
+import { createCharacterOcclusion } from "@/libs/rendering/world3d/characterOcclusion";
 import {
   characterWalkCycles,
   createTravelPose,
+  createTravelTurn,
   travelStride,
 } from "@/libs/rendering/world3d/characterWalk";
+import {
+  createChaseCamera,
+  travelPixelsPerMetre,
+} from "@/libs/rendering/world3d/exploration";
 import {
   loadFittedCombatMotion,
   primaryBlade,
 } from "@/libs/rendering/world3d/fittedCombatLoader";
 import type { CombatRender } from "@/libs/rendering/world3d/fittedCombatMotion";
 import { kickContact } from "@/libs/rendering/world3d/fittedLowKick";
+import { createGroundContacts } from "@/libs/rendering/world3d/groundContacts";
 import type { CharacterModelSources } from "@/libs/rendering/world3d/modelProfile";
+import { lightOutdoorScene } from "@/libs/rendering/world3d/outdoorLight";
 import { createWorldScene, startMinigameFrames } from "@/libs/rendering/world3d/scene";
 import {
   createWorldSilentBladeCamp,
@@ -38,6 +55,7 @@ import { createSilentBladeEffects } from "@/libs/rendering/world3d/silentBladeEf
 import { createSilentBladeHound } from "@/libs/rendering/world3d/silentBladeHound";
 import { createSilentBladeOverlay } from "@/libs/rendering/world3d/silentBladeOverlay";
 import { createSilentBladeProjectiles } from "@/libs/rendering/world3d/silentBladeProjectiles";
+import { createSectorSky } from "@/libs/rendering/world3d/sky";
 import { createWorldWeather3d } from "@/libs/rendering/world3d/weather";
 import {
   SB_BITE,
@@ -46,7 +64,7 @@ import {
   SB_TICK_SECONDS,
 } from "@/libs/silentBlade/content";
 import { type SbLevelRef, sbLevel } from "@/libs/silentBlade/level";
-import { SB_DIRECTIONS } from "@/libs/silentBlade/nav";
+import { blockExtents, SB_DIRECTIONS } from "@/libs/silentBlade/nav";
 import {
   type SbEvent,
   type SbState,
@@ -63,6 +81,7 @@ export interface SilentBladeSceneView {
   pending: number;
   /** The first step leaves the camp overview and starts the run's clock. */
   started: boolean;
+  turn?: number;
 }
 
 const VIEW_UNITS = 12.5;
@@ -78,7 +97,7 @@ export const createSilentBladeScene = async (options: {
   onError: (error: unknown) => void;
   level: SbLevelRef;
   appearance?: SpriteAppearance;
-  onFrame: (delta: number) => void;
+  onFrame: (delta: number, yaw: number) => void;
   playSound?: (cue: SbSfx, volume: number) => void;
   getView: () => SilentBladeSceneView;
 }) => {
@@ -89,12 +108,13 @@ export const createSilentBladeScene = async (options: {
     ...options,
     signal,
     surface: "silent-blade",
+    stencil: true,
     height: () => Math.max(1, options.mount.clientHeight),
   });
   game.controls.enabled = false;
   game.canvas.setAttribute(
     "aria-label",
-    "Silent Blade camp. Move with arrow keys, WASD or the camp joystick.",
+    "Silent Blade camp. Move with arrows, WASD or drag. Right-drag or Q and E to turn. Scroll or pinch to zoom.",
   );
   const level = sbLevel(options.level),
     region = SB_REGION_INFO[level.region],
@@ -134,11 +154,9 @@ export const createSilentBladeScene = async (options: {
     flashStrength = 0;
   const sounds = new Map<string, number>(),
     viewTarget = new Vector3(),
-    target = new Vector3(),
     cameraOffset = new Vector3(0, 30, 18),
     actorProjection = projectedHumanScale(cameraOffset.z / cameraOffset.length());
-  let units = 0,
-    overviewWidth = 0,
+  let overviewWidth = 0,
     overviewHeight = 0,
     overview: { units: number; target: Vector3 } | undefined;
   const weather = createWorldWeather3d({
@@ -334,6 +352,33 @@ export const createSilentBladeScene = async (options: {
     const world = camp,
       player = hero,
       blade = projectile;
+    const orbit = createChaseCamera(game.canvas, 0, () => wake(), world.cameraLimit, {
+      joystick: true,
+      maxDistance: 32,
+    });
+    signal.addEventListener("abort", orbit.dispose, { once: true });
+    const contacts = createGroundContacts(world.container),
+      turnHero = createTravelTurn();
+    let striking = false;
+    signal.addEventListener("abort", contacts.dispose, { once: true });
+    const silhouette = createCharacterOcclusion(player.root);
+    game.scene.add(silhouette.container);
+    signal.addEventListener("abort", silhouette.dispose, { once: true });
+    const sky = createSectorSky(game.scene, signal),
+      fog = new FogExp2(0x91b2ec, 0.026),
+      daylight = { sun: 0.74, ambient: 1 },
+      climate =
+        region.biome === "snow"
+          ? "winter"
+          : region.biome === "dessert"
+            ? "arid"
+            : "temperate";
+    let camera: typeof game.camera | typeof orbit.camera = game.camera;
+    const shadow = (actor: Actor) => {
+      const { position, scale } = actor.root;
+      if (game.detail.contacts === "on")
+        contacts.add(position.x, position.y, position.z, scale.y);
+    };
     const cue = (event: SbEvent, now: number) => {
       const sound = eventSound(event);
       if (sound && options.playSound) {
@@ -363,7 +408,19 @@ export const createSilentBladeScene = async (options: {
       }
     };
     const screen = (x: number, y: number, above = 0) => {
-      const p = world.point(x, y, above).project(game.camera);
+      const p = world.point(x, y, above).project(camera);
+      // A point behind the eye projects backwards. Keep its edge arrow on the
+      // correct side of the player and its label outside the viewport.
+      if (p.z > 1 || p.z < -1) {
+        const yaw = orbit.yaw(),
+          dx = x - player.x,
+          dy = y - player.y;
+        return p.set(
+          width / 2 + (dx * Math.cos(yaw) + dy * Math.sin(yaw)) * height,
+          height / 2 + Math.max(1, dx * Math.sin(yaw) - dy * Math.cos(yaw)) * height,
+          2,
+        );
+      }
       return p.set(((p.x + 1) * width) / 2, ((1 - p.y) * height) / 2, p.z);
     };
     let width = 1,
@@ -386,10 +443,12 @@ export const createSilentBladeScene = async (options: {
           include(p.x, p.y, 2.8);
         }
       for (const p of level.pouches) include(p.x, p.y, 0.8);
-      for (const b of level.blocks)
-        if (b.kind === "hut")
-          for (const x of [b.x - b.hw, b.x + b.hw])
-            for (const y of [b.y - b.hh, b.y + b.hh]) include(x, y, 3);
+      for (const b of level.blocks) {
+        if (b.kind !== "hut") continue;
+        const extent = blockExtents(b);
+        for (const x of [b.x - extent.x, b.x + extent.x])
+          for (const y of [b.y - extent.y, b.y + extent.y]) include(x, y, 3);
+      }
       const size = box.getSize(new Vector3()),
         centre = box.getCenter(new Vector3()),
         hud = 56 + (level.deadline === null ? 0 : 20),
@@ -421,7 +480,9 @@ export const createSilentBladeScene = async (options: {
       render: (frame, delta, stop) => {
         const { now } = frame;
         presented = now;
-        options.onFrame(delta);
+        const input = options.getView();
+        if (input.started && input.turn) orbit.rotate(input.turn, delta);
+        options.onFrame(delta, orbit.yaw());
         const view = options.getView(),
           state = view.state;
         const rect = game.canvas.getBoundingClientRect();
@@ -436,18 +497,6 @@ export const createSilentBladeScene = async (options: {
         state.events.length = 0;
         const live = view.started && !state.over,
           ahead = live ? Math.min(1, view.pending / SB_TICK_SECONDS) : 0;
-        if (width !== overviewWidth || height !== overviewHeight || !overview) {
-          overviewWidth = width;
-          overviewHeight = height;
-          overview = makeOverview();
-        }
-        const targetUnits = view.started ? VIEW_UNITS : overview.units;
-        const ease = units === 0 ? 1 : 1 - Math.exp(-delta * (view.started ? 8 : 3));
-        units += (targetUnits - units) * ease;
-        const span = units * SILENT_BLADE_UNIT;
-        const pixels =
-          (Math.min(width, height) * game.modelPixelRatio * actorProjection) / span;
-        updateDetail(player, pixels);
         const next = live ? sbHeroDestination(state) : undefined,
           dx = next ? next.x - state.hero.x : 0,
           dy = next ? next.y - state.hero.y : 0,
@@ -466,9 +515,60 @@ export const createSilentBladeScene = async (options: {
         player.x = x;
         player.y = y;
         player.root.position.copy(world.point(player.x, player.y));
+        if (view.started) {
+          if (camera !== orbit.camera) {
+            camera = orbit.camera;
+            game.setPerspective(camera);
+            game.scene.fog = fog;
+          }
+          orbit.setEnabled(live);
+          orbit.follow(player.root.position, now, undefined, reduced);
+          viewTarget.copy(orbit.target);
+          fog.density = Math.min(0.026, 0.32 / camera.position.distanceTo(viewTarget));
+        } else {
+          if (width !== overviewWidth || height !== overviewHeight || !overview) {
+            overviewWidth = width;
+            overviewHeight = height;
+            overview = makeOverview();
+          }
+          const span = overview.units * SILENT_BLADE_UNIT;
+          viewTarget.copy(overview.target);
+          game.camera.left = (-span * Math.max(1, width / height)) / 2;
+          game.camera.right = -game.camera.left;
+          game.camera.top = (span * Math.max(1, height / width)) / 2;
+          game.camera.bottom = -game.camera.top;
+          game.camera.zoom = 1;
+          game.camera.position.copy(viewTarget).add(cameraOffset);
+          game.camera.lookAt(viewTarget);
+          game.camera.updateProjectionMatrix();
+          game.camera.updateMatrixWorld(true);
+        }
+        game.controls.target.copy(viewTarget);
+        sky(
+          view.started ? orbit.camera : undefined,
+          sun,
+          undefined,
+          reduced ? 0 : now / 1000,
+          game.detail.sky === "simple" ? "low" : game.quality,
+          climate,
+        );
+        const modelHeight = height * game.modelPixelRatio;
+        updateDetail(
+          player,
+          travelPixelsPerMetre(camera, modelHeight, player.root.position, true),
+        );
         const direction = SB_DIRECTIONS[state.hero.facing];
-        if (direction) player.root.rotation.y = Math.atan2(direction.x, -direction.y);
         const grab = sbTakedownProgress(state, ahead);
+        // The strike and its release must face the simulation's victim and exit headings exactly.
+        if (direction)
+          turnHero(
+            player.root,
+            Math.atan2(direction.x, -direction.y),
+            now,
+            reduced || striking || !!state.hero.takedown,
+            115,
+          );
+        striking = !!state.hero.takedown;
         if (state.over) overAt ??= now;
         else overAt = undefined;
         // The last takedown can start a guard's fall on the winning tick.
@@ -520,19 +620,25 @@ export const createSilentBladeScene = async (options: {
           const ready = player.strike && player.strike.weapon !== "dagger";
           model.render(ready ? "combat" : "idle", reduced ? 0 : now / 1000, true);
         }
+        contacts.begin(actors.size + 1);
+        shadow(player);
         const hidden = sbHeroHidden(state);
         ghostActor(player, hidden);
         const smoothing = 1 - Math.exp(-Math.min(0.1, delta) * 18);
         for (const guard of state.guards) {
           const a = actors.get(guard.id);
           if (!a) continue;
-          updateDetail(a, pixels);
           const dx = guard.x - a.x,
             dy = guard.y - a.y,
             moving = Math.abs(dx) + Math.abs(dy) > 0.006;
           a.x += dx * smoothing;
           a.y += dy * smoothing;
           a.root.position.copy(world.point(a.x, a.y));
+          updateDetail(
+            a,
+            travelPixelsPerMetre(camera, modelHeight, a.root.position, true),
+          );
+          if (guard.state !== "down") shadow(a);
           if (guard.state !== "down")
             a.root.rotation.y =
               Math.atan2(guard.fx, -guard.fy) +
@@ -601,32 +707,13 @@ export const createSilentBladeScene = async (options: {
         blade.update(state.kunai, ahead, now, reduced, world.point);
         world.syncPouches(state.pouches);
         cones.update(state, actors, world.point);
-        target.copy(
-          view.started ? world.point(player.x, player.y, 0.8) : overview.target,
+        const pixelsPerMetre = travelPixelsPerMetre(
+          camera,
+          height,
+          player.root.position,
         );
-        if (view.started) {
-          const halfWidth =
-              (targetUnits * SILENT_BLADE_UNIT * Math.max(1, width / height)) / 2,
-            halfDepth =
-              (targetUnits * SILENT_BLADE_UNIT * Math.max(1, height / width)) /
-              2 /
-              0.857;
-          // The generated ground apron keeps the infiltrator in view near camp edges on tall phones.
-          const room = (level.half + 7) * SILENT_BLADE_UNIT;
-          target.x = clampRoom(target.x, room - halfWidth);
-          target.z = clampRoom(target.z, room - halfDepth);
-        }
-        viewTarget.lerp(target, ease);
-        game.camera.left = (-span * Math.max(1, width / height)) / 2;
-        game.camera.right = -game.camera.left;
-        game.camera.top = (span * Math.max(1, height / width)) / 2;
-        game.camera.bottom = -game.camera.top;
-        game.camera.zoom = 1;
-        game.camera.position.copy(viewTarget).add(cameraOffset);
-        game.controls.target.copy(viewTarget);
-        game.camera.lookAt(viewTarget);
-        game.camera.updateProjectionMatrix();
-        game.camera.updateMatrixWorld(true);
+        contacts.finish();
+        silhouette.render();
         world.setLocalLights(game.visualEffects.localLights);
         weather.update({
           frame: { now, delta, reducedMotion: motion.matches },
@@ -635,23 +722,18 @@ export const createSilentBladeScene = async (options: {
           quality: game.quality,
           breezy: game.visualEffects.wind,
           shadows: game.visualEffects.shadows && game.visualEffects.sunlight,
-          camera: game.camera,
+          camera,
           target: viewTarget,
           sun,
           brightness: 1,
-          pixelsPerMetre: Math.min(width, height) / span,
+          pixelsPerMetre,
         });
-        game.lighting.sun.target.position.copy(viewTarget);
-        game.lighting.sun.position
-          .copy(viewTarget)
-          .add(new Vector3(sun.x * 35, sun.z * 35, -sun.y * 35));
-        game.lighting.sun.intensity = game.visualEffects.sunlight ? 3 : 0;
-        game.lighting.ambient.intensity = 1.6;
-        game.setShadows(game.visualEffects.shadows && game.visualEffects.sunlight);
-        effects.update(state, now, game.camera, world.point, reduced);
+        lightOutdoorScene(game, viewTarget, sun, daylight, undefined, climate);
+        effects.update(state, now, camera, world.point, reduced);
         overlay.render({
           state,
           started: view.started,
+          tactical: !view.started || pixelsPerMetre * 1.8 < 60,
           now,
           reduced,
           width,
@@ -996,9 +1078,6 @@ const ghostActor = (actor: Actor, hidden: boolean) => {
   });
   actor.ghost = hidden;
 };
-
-const clampRoom = (value: number, limit: number) =>
-  limit <= 0 ? 0 : Math.max(-limit, Math.min(limit, value));
 
 // A legal step gives the infiltrator a stable speed even between ticks.
 // Patrols use the distance their smoothed positions actually covered.

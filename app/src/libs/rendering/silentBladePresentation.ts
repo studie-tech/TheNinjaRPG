@@ -2,7 +2,13 @@ import { ItemSlots, type SbSfx } from "@/drizzle/constants";
 import { primaryBlade } from "@/libs/rendering/world3d/fittedCombatLoader";
 import type { SbRegion } from "@/libs/silentBlade/content";
 import type { SbLevel } from "@/libs/silentBlade/level";
-import { SB_ROUND_SIGHT, type SbBlock, type SbCircle } from "@/libs/silentBlade/nav";
+import {
+  nearBlock,
+  SB_ROUND_SIGHT,
+  type SbBlock,
+  type SbCircle,
+  sbBoxEntry,
+} from "@/libs/silentBlade/nav";
 import { SB_SMOKE_SIGHT, type SbEvent } from "@/libs/silentBlade/sim";
 import type { SpriteAppearance, SpriteLayer } from "@/validators/characterSprites";
 
@@ -33,29 +39,6 @@ export const silentBladeRayReach = (
     const t = -b - Math.sqrt(disc);
     if (t >= 0 && t < reach) reach = t;
   };
-  // Slab tests on scalars: this runs for every ray of every cone each frame.
-  const box = (block: SbBlock, hw: number, hh: number) => {
-    let low = 0,
-      high = reach;
-    let hit = true;
-    if (Math.abs(dx) < 1e-9) {
-      if (ox < block.x - hw || ox > block.x + hw) hit = false;
-    } else {
-      const t1 = (block.x - hw - ox) / dx,
-        t2 = (block.x + hw - ox) / dx;
-      low = Math.max(low, Math.min(t1, t2));
-      high = Math.min(high, Math.max(t1, t2));
-    }
-    if (Math.abs(dy) < 1e-9) {
-      if (oy < block.y - hh || oy > block.y + hh) hit = false;
-    } else {
-      const t1 = (block.y - hh - oy) / dy,
-        t2 = (block.y + hh - oy) / dy;
-      low = Math.max(low, Math.min(t1, t2));
-      high = Math.min(high, Math.max(t1, t2));
-    }
-    if (hit && low <= high && low < reach) reach = low;
-  };
   for (const block of blocks) {
     if (block.round) {
       circle(
@@ -65,13 +48,17 @@ export const silentBladeRayReach = (
       );
     } else if (bodyRadius) {
       // A body sweeping a box travels around rounded corners.
-      box(block, block.hw + bodyRadius, block.hh);
-      box(block, block.hw, block.hh + bodyRadius);
-      for (const x of [block.x - block.hw, block.x + block.hw]) {
-        circle(x, block.y - block.hh, bodyRadius);
-        circle(x, block.y + block.hh, bodyRadius);
-      }
-    } else box(block, block.hw, block.hh);
+      reach = Math.min(
+        reach,
+        sbBoxEntry(block, ox, oy, dx, dy, block.hw + bodyRadius, block.hh),
+        sbBoxEntry(block, ox, oy, dx, dy, block.hw, block.hh + bodyRadius),
+      );
+      const c = block.axis?.x ?? 1,
+        s = block.axis?.y ?? 0;
+      for (const u of [-block.hw, block.hw])
+        for (const v of [-block.hh, block.hh])
+          circle(block.x + c * u - s * v, block.y + s * u + c * v, bodyRadius);
+    } else reach = Math.min(reach, sbBoxEntry(block, ox, oy, dx, dy));
   }
   for (const area of circles)
     circle(area.x, area.y, bodyRadius ? area.radius : area.radius * SB_SMOKE_SIGHT);
@@ -426,11 +413,7 @@ export const silentBladeOpenSpot = (level: SbLevel, random: () => number) => {
     const x = (random() * 2 - 1) * level.half * 0.5,
       y = (random() * 2 - 1) * level.half * 0.5;
     const clear =
-      level.blocks.every(
-        (block) =>
-          Math.abs(block.x - x) > block.hw + 0.9 ||
-          Math.abs(block.y - y) > block.hh + 0.9,
-      ) &&
+      level.blocks.every((block) => !nearBlock(block, x, y, 0.9)) &&
       [...level.bushes, ...level.ponds].every(
         (circle) =>
           (circle.x - x) * (circle.x - x) + (circle.y - y) * (circle.y - y) >

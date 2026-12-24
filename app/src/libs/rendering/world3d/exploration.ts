@@ -11,6 +11,7 @@ import {
   Raycaster,
   Shape,
   ShapeGeometry,
+  TOUCH,
   Vector3,
 } from "three";
 import { OrbitControls } from "three/addons/controls/OrbitControls.js";
@@ -392,18 +393,24 @@ export const createChaseCamera = (
   wake: () => void,
   cameraLimit?: (target: Vector3, eye: Vector3) => number,
   // Home plans can represent a larger estate in the same model-space footprint.
-  { scale = 1, maxDistance = 116 } = {},
+  { scale = 1, maxDistance = 116, joystick = false } = {},
 ) => {
   const streetFov = 49;
   const streetRadius = 6;
   const streetHeight = 2 * Math.tan((streetFov * Math.PI) / 360);
   const camera = new PerspectiveCamera(streetFov, 1, 0.06, 380);
   const boom = new PerspectiveCamera();
-  boom.position.set(5 * Math.sin(yaw), 1.05, 5 * Math.cos(yaw));
+  const radius = joystick ? 7 : 5;
+  boom.position.set(
+    radius * Math.sin(yaw),
+    joystick ? 2.65 : 1.05,
+    radius * Math.cos(yaw),
+  );
   const orbit = new OrbitControls(boom, canvas);
   camera.userData.travelTarget = orbit.target;
   orbit.enablePan = false;
-  orbit.minDistance = 2.4;
+  // Keep the infiltrator's feet and the edge of a nearby sight cone in frame.
+  orbit.minDistance = joystick ? 3.8 : 2.4;
   orbit.maxDistance = maxDistance;
   orbit.zoomSpeed = 1.8;
   orbit.minPolarAngle = 0.36;
@@ -414,7 +421,14 @@ export const createChaseCamera = (
   const prepareDrag = (event: PointerEvent) => {
     orbit.mouseButtons.LEFT = event.shiftKey ? MOUSE.PAN : MOUSE.ROTATE;
   };
-  canvas.addEventListener("pointerdown", prepareDrag, true);
+  if (joystick) {
+    // Single-pointer drags steer on a minigame field.
+    orbit.mouseButtons.LEFT = null;
+    orbit.mouseButtons.RIGHT = MOUSE.ROTATE;
+    orbit.touches.ONE = null;
+    orbit.touches.TWO = TOUCH.DOLLY_ROTATE;
+    orbit.enabled = false;
+  } else canvas.addEventListener("pointerdown", prepareDrag, true);
   let clickToMove = false;
   const changed = () => {
     // At ten metres the player occupies about a fifth of the view. Use
@@ -442,6 +456,9 @@ export const createChaseCamera = (
   return {
     camera,
     target: orbit.target,
+    setEnabled: (enabled: boolean) => {
+      orbit.enabled = enabled;
+    },
     yaw: () => orbit.getAzimuthalAngle(),
     clickToMove: () => clickToMove,
     sprintIntensity: () => rush,

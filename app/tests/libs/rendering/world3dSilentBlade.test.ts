@@ -31,7 +31,14 @@ import { worldGroundPoint } from "@/libs/rendering/world3d/terrain";
 import { createTreeTrunks } from "@/libs/rendering/world3d/treeTrunks";
 import { SB_CONTRACTS, SB_REGIONS, sbNoTraining } from "@/libs/silentBlade/content";
 import { sbLevel } from "@/libs/silentBlade/level";
-import { SB_DIRECTIONS, type SbBlock } from "@/libs/silentBlade/nav";
+import {
+  blockExtents,
+  nearBlock,
+  resolveBlocks,
+  SB_DIRECTIONS,
+  type SbBlock,
+  segmentHitsBlock,
+} from "@/libs/silentBlade/nav";
 import { createSbRun } from "@/libs/silentBlade/sim";
 
 afterEach(() => vi.restoreAllMocks());
@@ -85,8 +92,9 @@ describe("Silent Blade physical camp", () => {
           const size = fitted.getSize(new Vector3()),
             centre = fitted.getCenter(new Vector3()),
             at = plan.point(block.x, block.y);
-          expect(size.x).toBeCloseTo(block.hw * 2 * SILENT_BLADE_UNIT, 6);
-          expect(size.z).toBeCloseTo(block.hh * 2 * SILENT_BLADE_UNIT, 6);
+          const extent = blockExtents(block);
+          expect(size.x).toBeCloseTo(extent.x * 2 * SILENT_BLADE_UNIT, 6);
+          expect(size.z).toBeCloseTo(extent.y * 2 * SILENT_BLADE_UNIT, 6);
           expect(fitted.min.y).toBeCloseTo(at.y, 6);
           expect(centre.x).toBeCloseTo(at.x, 6);
           expect(centre.z).toBeCloseTo(at.z, 6);
@@ -94,13 +102,34 @@ describe("Silent Blade physical camp", () => {
         const fire = silentBladeOpenSpot(level, alea(level.key));
         if (fire)
           for (const b of level.blocks)
-            expect(
-              Math.abs(b.x - fire.x) > b.hw + 0.9 ||
-                Math.abs(b.y - fire.y) > b.hh + 0.9,
-            ).toBe(true);
+            expect(nearBlock(b, fire.x, fire.y, 0.9)).toBeFalse();
       }
     },
   );
+  it("aligns a diagonal facade with walking, patrol sight and the visible cone", () => {
+    const axis = { x: 0.8, y: 0.6 },
+      block: SbBlock = { kind: "hut", x: 1, y: 2, hw: 2, hh: 0.5, round: false, axis };
+    // The local east face lies beyond the north edge of an unturned hut.
+    const source = new Box3(new Vector3(-1, 0, -1), new Vector3(1, 1, 1));
+    const transform = campModelPlacement(
+      source,
+      { ...block, width: 4, depth: 1 },
+      { point },
+    );
+    const face = new Vector3(1, 0, 0).applyMatrix4(transform);
+    expect(face.x).toBeCloseTo(2.6 * SILENT_BLADE_UNIT);
+    expect(face.z).toBeCloseTo(-3.2 * SILENT_BLADE_UNIT);
+    expect(nearBlock(block, 2.6, 3.2, 0.2)).toBeTrue();
+    expect(segmentHitsBlock(1.7, 3.4, 3.5, 3.4, block)).toBeTrue();
+    expect(segmentHitsBlock(-1, 2, -0.5, 2, block)).toBeFalse();
+    expect(silentBladeRayReach([block], [], 3.4, 3.8, -0.8, -0.6, 5)).toBeCloseTo(1);
+    expect(silentBladeRayReach([block], [], 3.4, 3.8, -0.8, -0.6, 5, 0.2)).toBeCloseTo(
+      0.8,
+    );
+    const resolved = resolveBlocks([block], 10, 2.6, 3.2, 0.2);
+    expect(resolved.x).toBeCloseTo(2.76);
+    expect(resolved.y).toBeCloseTo(3.32);
+  });
   it("switches the campfire lighting independently of the loot and obstacle models", async () => {
     const source = new Group(),
       geometry = new BoxGeometry(),
