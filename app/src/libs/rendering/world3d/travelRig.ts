@@ -46,17 +46,18 @@ export const createTravelRig = async (
   );
   const { scene } = fitted;
   const mixer = new AnimationMixer(scene);
+  const root = new Group();
   let disposed = false;
   const dispose = () => {
     if (disposed) return;
     disposed = true;
     mixer.stopAllAction();
     mixer.uncacheRoot(scene);
+    root.removeFromParent();
     fitted.dispose();
   };
   try {
     signal.throwIfAborted();
-    const root = new Group();
     root.add(scene);
     scene.scale.setScalar(fittedHeight(body));
     const skin = scene.getObjectByName("Body");
