@@ -1268,13 +1268,7 @@ const renderJutsuRelations = (
 const renderBossFightStatus = (aiId: string, boss?: AiBossFight) => {
   if (!boss || boss.forms.length < 2) return null;
   const position = boss.forms.findIndex((form) => form.userId === aiId) + 1;
-  const missing = boss.forms.flatMap((form, index) => [
-    ...(form.jutsuCount === 0 ? [`${form.username} has no jutsu`] : []),
-    ...(form.hasIdle ? [] : [`${form.username} has no Idle sprite`]),
-    ...(index > 0 && !form.hasArrivalClip
-      ? [`${form.username} has no Boss arrival sprite, so it arrives without a morph`]
-      : []),
-  ]);
+  const missingJutsu = boss.forms.filter((form) => form.jutsuCount === 0);
   return (
     <div className="space-y-2">
       <h4 className="font-medium text-foreground">This boss</h4>
@@ -1284,12 +1278,12 @@ const renderBossFightStatus = (aiId: string, boss?: AiBossFight) => {
           {position > 1 && " Content should use the first form, not this one."}
         </p>
       </div>
-      {missing.length > 0 ? (
+      {missingJutsu.length > 0 ? (
         <Alert className="border-yellow-300 bg-yellow-50">
           <AlertDescription>
             <ul className="list-disc space-y-1 pl-4 text-sm">
-              {missing.map((entry) => (
-                <li key={entry}>{entry}</li>
+              {missingJutsu.map((form) => (
+                <li key={form.userId}>{form.username} has no jutsu</li>
               ))}
             </ul>
           </AlertDescription>
@@ -1316,10 +1310,6 @@ const renderBossFightGuide = () => (
         form. Set its banner, battle log line, intensity and colours.
       </li>
       <li>
-        On every form except the first, bind a Boss arrival sprite under Sprite
-        Animations: a clip that morphs the previous form into this one.
-      </li>
-      <li>
         Use only the first form in your content. It must be the only enemy, in a quest,
         arena, hunt, encounter, map NPC or a dungeon wave.
       </li>
@@ -1329,6 +1319,11 @@ const renderBossFightGuide = () => (
       <li>
         Up to {BOSS_FIGHT_MAX_FORMS} forms. Raids, wars, events and fights with allies
         or several enemies ignore transformations.
+      </li>
+      <li>
+        Each transformation has a default build-up time. To change it, assign a Boss
+        arrival sheet under Sprite animations on the incoming form. The 3D effect uses
+        only the sheet’s duration.
       </li>
       <li>Save the highest intensity for the final form, so each arrival escalates.</li>
       <li>

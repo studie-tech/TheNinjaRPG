@@ -52,10 +52,7 @@ export const listAiForBossFight = (client: DrizzleClient, userIds: string[]) =>
   client.query.userData.findMany({
     where: and(inArray(userData.userId, userIds), eq(userData.isAi, true)),
     columns: { userId: true, username: true, avatar: true },
-    with: {
-      spriteAnimationBindings: { columns: { actionKey: true } },
-      jutsus: { columns: { jutsuId: true } },
-    },
+    with: { jutsus: { columns: { jutsuId: true } } },
   });
 
 /**
