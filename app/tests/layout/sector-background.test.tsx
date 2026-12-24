@@ -619,26 +619,36 @@ it.each(["arrival", "stop", "battle", "superseded"])(
   },
 );
 
-it("keeps a returning player's stop that beats both crossings and the first snapshot", async () => {
-  const player = {
-    userId: "walker",
-    sector: 3,
-    status: "AWAKE",
-    longitude: 2,
-    latitude: 2,
-  };
-  const test = setup(true, false, undefined, [player]);
-  const stop = { userId: "walker", sector: 3, col: 2, row: 2, at: 300, x: 1, z: 0 };
-  test.footing(stop);
-  test.broadcast({ ...player, sector: 4, movedAt: 100 });
-  test.broadcast({ ...player, movedAt: 200 });
-  expect(test.receiveFooting).not.toHaveBeenCalled();
-  await settle();
-  expect(test.receiveFooting).toHaveBeenCalledTimes(1);
-  expect(test.receiveFooting).toHaveBeenCalledWith(stop);
-  await advance(SECTOR_ARRIVAL_BATCH_MS);
-  expect(test.calls("travel.getSectorUsers")).toBe(0);
-});
+it.each(["snapshot", "scene"])(
+  "keeps a returning player's stop that beats both crossings while loading the %s",
+  async (loading) => {
+    const player = {
+      userId: "walker",
+      sector: 3,
+      status: "AWAKE",
+      longitude: 2,
+      latitude: 2,
+    };
+    const initial = loading === "scene" ? { ...player, longitude: 1 } : player;
+    const test = setup(true, false, async () => [player], [initial]);
+    if (loading === "scene") {
+      test.setSceneReady(false);
+      await settle();
+      test.broadcast({ ...player, movedAt: 50 });
+    }
+    const stop = { userId: "walker", sector: 3, col: 2, row: 2, at: 300, x: 1, z: 0 };
+    test.footing(stop);
+    test.broadcast({ ...player, sector: 4, movedAt: 100 });
+    test.broadcast({ ...player, movedAt: 200 });
+    expect(test.receiveFooting).not.toHaveBeenCalled();
+    await settle();
+    await advance(SECTOR_ARRIVAL_BATCH_MS);
+    if (loading === "scene") test.setSceneReady(true);
+    expect(test.receiveFooting).toHaveBeenCalledTimes(1);
+    expect(test.receiveFooting).toHaveBeenCalledWith(stop);
+    expect(test.calls("travel.getSectorUsers")).toBe(loading === "scene" ? 1 : 0);
+  },
+);
 
 it("bounds unannounced stops without reading players and clears them on departure", async () => {
   const test = setup(true);

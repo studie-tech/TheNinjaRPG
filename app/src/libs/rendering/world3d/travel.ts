@@ -110,7 +110,7 @@ export const createWorldTravelScene = async (options: TravelSceneOptions) => {
   game.scene.matrixAutoUpdate = false;
   const visibility = createSectorVisibility();
   let viewportHeight = 1;
-  const remote = new Map<string, TravelFooting & { at: number }>();
+  const remote = new Map<string, TravelFooting & FootingEvent>();
   let chase: ReturnType<typeof createChaseCamera> | undefined;
   const screenCamera = () => chase?.camera ?? game.camera;
   const pixelsPerMetre = (
@@ -1600,7 +1600,7 @@ export const createWorldTravelScene = async (options: TravelSceneOptions) => {
       const { jump, ...point } = event;
       remote.set(
         event.userId,
-        jump ? { ...point, jump: { ...jump, receivedAt: performance.now() } } : point,
+        jump ? { ...point, jump: { receivedAt: performance.now(), ...jump } } : point,
       );
       // Filtered players keep their latest offset for the next roster sync.
       if (actors.records.has(`user:${event.userId}`)) wake();
@@ -1616,6 +1616,7 @@ export const createWorldTravelScene = async (options: TravelSceneOptions) => {
       )
         return;
       remote.delete(id);
+      return current;
     },
     updateWindow: requestWindowUpdate,
     setPaused: (value: boolean) => {
