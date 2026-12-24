@@ -50,23 +50,37 @@ import type { DrizzleClient } from "@/server/db";
 import { getUtcDayWindowStart, secondsFromNow } from "@/utils/time";
 
 /**
+ * Order rows by `sortOrder` in memory. Nested relational `orderBy` makes MySQL sort whole
+ * change rows, and one change's `before`/`after`/`applied` JSON can exceed the sort buffer
+ * ("Out of sort memory", errno 1038), so the related rows are fetched unordered.
+ */
+const bySortOrder = <T extends { sortOrder: number }>(rows: T[]) =>
+  rows.sort((a, b) => a.sortOrder - b.sortOrder);
+
+/**
  * A suggestion with its changes and media in submission order, its basis, and the author's
  * and reviewer's usernames; undefined when it does not exist.
  */
-export const fetchProposal = async (client: DrizzleClient, id: string) =>
-  client.query.contentProposal.findFirst({
+export const fetchProposal = async (client: DrizzleClient, id: string) => {
+  const proposal = await client.query.contentProposal.findFirst({
     where: eq(contentProposal.id, id),
     with: {
-      changes: { orderBy: (table, { asc }) => [asc(table.sortOrder)] },
+      changes: true,
       basis: true,
-      media: { orderBy: (table, { asc }) => [asc(table.sortOrder)] },
+      media: true,
       createdBy: { columns: { username: true } },
       reviewedBy: { columns: { username: true } },
     },
   });
+  if (proposal) {
+    bySortOrder(proposal.changes);
+    bySortOrder(proposal.media);
+  }
+  return proposal;
+};
 
 /** Build the `contentProposal` listing for `getQueue`, including predicates on `status`, `category`, `source`. */
-export const listContentProposalForGetQueue = (
+export const listContentProposalForGetQueue = async (
   client: Pick<DrizzleClient, "query" | "select">,
   input: {
     status: ContentProposalStatus;
@@ -78,8 +92,8 @@ export const listContentProposalForGetQueue = (
   canReview: false | true,
   ctx: { userId: string },
   offset: number,
-) =>
-  client.query.contentProposal.findMany({
+) => {
+  const rows = await client.query.contentProposal.findMany({
     where: and(
       eq(contentProposal.status, input.status),
       input.category ? eq(contentProposal.category, input.category) : undefined,
@@ -96,7 +110,7 @@ export const listContentProposalForGetQueue = (
       canReview ? undefined : eq(contentProposal.createdByUserId, ctx.userId),
     ),
     with: {
-      changes: { orderBy: (table, { asc }) => [asc(table.sortOrder)] },
+      changes: true,
       basis: true,
       createdBy: { columns: { username: true } },
       reviewedBy: { columns: { username: true } },
@@ -108,6 +122,9 @@ export const listContentProposalForGetQueue = (
     offset,
     limit: input.limit + 1,
   });
+  for (const row of rows) bySortOrder(row.changes);
+  return rows;
+};
 
 /** Build the `contentProposal` selection for `getCounts`, using the configured predicates. */
 export const selectContentProposalForGetCounts = (
