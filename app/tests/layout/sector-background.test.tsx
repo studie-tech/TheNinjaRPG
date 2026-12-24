@@ -28,6 +28,7 @@ import {
   SECTOR_POLL_RETRY_MS,
   SECTOR_SNAPSHOT_FRESH_MS,
 } from "@/libs/travel";
+import { shareUserCache } from "@/utils/userCacheSharing";
 import { deferred } from "../setup/deferred";
 import { fakeTrpcClient, TrpcTestProviders, testApi } from "../setup/trpc";
 import { mockUserContextValue } from "../setup/userContext";
@@ -179,7 +180,9 @@ const setup = (
     throw new Error(`Unexpected query ${path}`);
   });
   const queryClient = new QueryClient({
-    defaultOptions: { queries: { retry: false, staleTime: Infinity } },
+    defaultOptions: {
+      queries: { retry: false, staleTime: Infinity, structuralSharing: shareUserCache },
+    },
   });
   clients.push(queryClient);
   const trpcClient = fakeTrpcClient(read);
@@ -191,6 +194,7 @@ const setup = (
   const view = renderHook(
     (props: { isActive: boolean; sector: number }) => {
       const utils = testApi.useUtils();
+      const [arrivalRevision, setArrivalRevision] = useState(0);
       const arrivalsRef = useRef({
         wanted: new Map<
           string,
@@ -246,6 +250,7 @@ const setup = (
         props,
         mountedRef: { current: true },
         arrivalsRef,
+        setArrivalRevision,
         prepareSectorUpdate,
         isSectorFetching,
         addArrivals,
@@ -264,6 +269,7 @@ const setup = (
         actorRevisionRef,
         sectorRef,
         fetchedUsers: data?.users,
+        arrivalRevision,
         getAllyStatus: () => "NEUTRAL",
         setSorrounding: () => {},
         arrivalsRef,
@@ -649,6 +655,34 @@ it.each(["snapshot", "scene"])(
     expect(test.calls("travel.getSectorUsers")).toBe(loading === "scene" ? 1 : 0);
   },
 );
+
+it("reinstalls a player returning to an unchanged cached tile before their next move", async () => {
+  const player = {
+    userId: "walker",
+    sector: 3,
+    status: "AWAKE",
+    longitude: 1,
+    latitude: 2,
+    updatedAt: new Date(now),
+  };
+  const test = setup(true, false, async () => [structuredClone(player)], [player]);
+  await settle();
+  const users = test.result.current.data.users;
+  test.broadcast({ ...player, sector: 4, movedAt: 100 });
+  expect(test.result.current.usersRef.current).toEqual([]);
+  test.broadcast({ ...player, movedAt: 200 });
+  const stop = { userId: "walker", sector: 3, col: 1, row: 2, at: 300, x: 1, z: 0 };
+  test.footing(stop);
+  await advance(SECTOR_ARRIVAL_BATCH_MS);
+  expect(test.result.current.data.users).toBe(users);
+  expect(test.result.current.arrivals.wanted.size).toBe(0);
+  expect(test.receiveFooting).toHaveBeenCalledWith(stop);
+  test.broadcast({ ...player, longitude: 2, movedAt: 400 });
+  await advance(SECTOR_ARRIVAL_BATCH_MS);
+  expect(test.result.current.usersRef.current[0]?.longitude).toBe(2);
+  expect(test.calls("travel.getSectorUsers")).toBe(1);
+  expect(test.calls("travel.getSectorData")).toBe(1);
+});
 
 it("bounds unannounced stops without reading players and clears them on departure", async () => {
   const test = setup(true);
