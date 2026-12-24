@@ -349,7 +349,7 @@ const walkScope = (
   const remote = new Map<string, FootingEvent>();
   const scene = evaluate(
     `return ({${block("    receiveFooting:", "    updateWindow:", travelSource)}});`,
-    { remote, wake: vi.fn() },
+    { remote, wake: vi.fn(), actors: { records: new Map() } },
   ) as { receiveFooting: (data: FootingEvent) => void };
   vi.spyOn(scene, "receiveFooting");
   evaluate(

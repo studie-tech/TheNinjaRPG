@@ -310,6 +310,35 @@ it("refreshes actor visibility after turning the chase camera before a still map
   scene.dispose();
 });
 
+it("keeps a still map asleep for hidden players and wakes for visible footing", async () => {
+  const f = stillMap();
+  f.state.users = [
+    { userId: "other", longitude: 5, latitude: 4, status: "AWAKE" },
+  ] as TravelSnapshot["users"];
+  f.state.showUsers = false;
+  const create = vi.spyOn(actors, "createWorldTravelActors");
+  const scene = await createWorldTravelScene(f.options);
+  f.advance(1000);
+  f.advance(1100);
+  f.game.renderNow.mockClear();
+  const point = { userId: "other", sector: 724, col: 5, row: 4, x: 1, z: 0, at: 1 };
+  scene.receiveFooting(point);
+  f.advance(1200);
+  expect(f.game.renderNow).not.toHaveBeenCalled();
+  expect(create.mock.calls[0]![0].footing!("other")).toEqual(point);
+
+  f.state.showUsers = true;
+  scene.recenter();
+  f.advance(1300);
+  f.advance(1400);
+  f.game.renderNow.mockClear();
+  scene.receiveFooting({ ...point, x: 0, at: 2 });
+  f.advance(1500);
+  expect(f.game.renderNow).toHaveBeenCalledTimes(1);
+  expect(f.options.onError).not.toHaveBeenCalled();
+  scene.dispose();
+});
+
 it("presents a late billboard in a single travel frame on a sleeping map", async () => {
   const f = stillMap();
   f.state.users = [

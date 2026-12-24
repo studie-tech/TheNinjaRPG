@@ -2380,11 +2380,11 @@ const alertCountsSql = (
 };
 
 /**
- * `fetchIsolatedPyramid` as a profile column: whether persisted history holds an open
+ * `fetchIsolatedPyramid` as a player column: whether persisted history holds an open
  * isolated run, including runs whose quest is hidden or whose tracker was discarded.
  * Relational extras return the raw 0 or 1, as a number or a string.
  */
-const isolatedPyramidSql = (userIdColumn: AnyMySqlColumn) =>
+export const isolatedPyramidSql = (userIdColumn: AnyMySqlColumn) =>
   sql<number | string>`EXISTS (SELECT 1 FROM QuestHistory isolated_run
     WHERE isolated_run.userId = ${outerColumn(userIdColumn)}
       AND isolated_run.isolated = TRUE

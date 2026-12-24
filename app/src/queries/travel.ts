@@ -32,7 +32,7 @@ import { questAvailabilityUserColumns } from "@/libs/quest/availability";
 import { SECTOR_BATTLE_STALE_SECONDS, SECTOR_PRESENCE_STATUSES } from "@/libs/travel";
 import { npcEquipmentRelations, spriteUserRelations } from "@/queries/characterSprites";
 import { hasMinigameProtection } from "@/queries/minigame";
-import { structureRevisionRelation } from "@/queries/profile";
+import { isolatedPyramidSql, structureRevisionRelation } from "@/queries/profile";
 import type { questRevisionRelation } from "@/queries/questRevisions";
 import { fetchSector } from "@/queries/village";
 import { listVillageDutyPatrols } from "@/queries/villageDuty";
@@ -537,7 +537,7 @@ export const findUserForGlobalTravelFinish = (
     },
   });
 
-/** Only an awake player still occupying the reported cell may publish a visual offset. */
+/** Return isolation even when the reported tile is stale or the player is in combat. */
 export const findFootingOwner = (
   client: DrizzleClient,
   userId: string,
@@ -545,12 +545,15 @@ export const findFootingOwner = (
 ) =>
   client.query.userData.findFirst({
     columns: { stealth: true, stealthActive: true, stealthActivatedAt: true },
-    where: and(
-      eq(userData.userId, userId),
-      eq(userData.status, "AWAKE"),
-      isNull(userData.battleId),
-      eq(userData.sector, cell.sector),
-      eq(userData.longitude, cell.col),
-      eq(userData.latitude, cell.row),
-    ),
+    where: eq(userData.userId, userId),
+    extras: (table) => ({
+      hasIsolatedPyramid: isolatedPyramidSql(table.userId).as("hasIsolatedPyramid"),
+      ownsCell: sql<number | string>`${and(
+        eq(table.status, "AWAKE"),
+        isNull(table.battleId),
+        eq(table.sector, cell.sector),
+        eq(table.longitude, cell.col),
+        eq(table.latitude, cell.row),
+      )}`.as("ownsCell"),
+    }),
   });
