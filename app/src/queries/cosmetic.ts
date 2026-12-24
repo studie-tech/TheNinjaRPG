@@ -124,6 +124,25 @@ export const clearCosmeticSlot = (
   client
     .delete(userCosmeticSlot)
     .where(and(eq(userCosmeticSlot.userId, userId), eq(userCosmeticSlot.slot, slot)));
+
+/** Capture the AI review targets before deleting or resetting their wardrobe slots. */
+export const listAiCosmeticUsers = (
+  client: DrizzleClient,
+  target: { itemId: string } | { variantId: string },
+) =>
+  client
+    .selectDistinct({ userId: userData.userId })
+    .from(userCosmeticSlot)
+    .innerJoin(userData, eq(userData.userId, userCosmeticSlot.userId))
+    .where(
+      and(
+        eq(userData.isAi, true),
+        "itemId" in target
+          ? eq(userCosmeticSlot.itemId, target.itemId)
+          : eq(userCosmeticSlot.variantId, target.variantId),
+      ),
+    );
+
 /** Remove wardrobe references after staff deletes their source definition. */
 export const deleteItemCosmetics = (client: DrizzleClient, itemId: string) =>
   Promise.all([

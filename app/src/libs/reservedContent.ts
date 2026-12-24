@@ -104,6 +104,7 @@ export const RESERVED_CONTENT_IDS: Readonly<
       "armarmour",
       "belt",
       // Fixed Tower Defense and Silent Blade outfits also use these designs directly.
+      "shuriken",
       "shirt-sleeveless",
       "chainmail",
       "helmet",

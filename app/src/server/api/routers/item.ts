@@ -210,7 +210,11 @@ import {
 import { updateUserForActionReadiness } from "@/queries/actionReadiness";
 import { fetchItemBloodlineRolls, fetchRollableBloodlines } from "@/queries/bloodline";
 import { findCharacterDesignForSelection } from "@/queries/characterSprites";
-import { clearCosmeticVariant, deleteItemCosmetics } from "@/queries/cosmetic";
+import {
+  clearCosmeticVariant,
+  deleteItemCosmetics,
+  listAiCosmeticUsers,
+} from "@/queries/cosmetic";
 import { attemptFortify, findFortifyEvolutions } from "@/queries/fortify";
 import { listHuntingHabitats } from "@/queries/hunting";
 import type { UserItemMergeBucketRow } from "@/queries/item";
@@ -910,9 +914,10 @@ export const itemRouter = createTRPCRouter({
       }
       // Variant saves require a live parent; load variant and owner cleanup lists together
       // once the parent is gone.
-      const [variants, owners] = await Promise.all([
+      const [variants, owners, wardrobeAis] = await Promise.all([
         listItemVariantForDelete(ctx.drizzle, input),
         listItemOwnersForDelete(ctx.drizzle, input),
+        listAiCosmeticUsers(ctx.drizzle, { itemId: input.id }),
       ]);
       if (variants.length > 0) {
         await deleteUserItemVariantForDelete(ctx.drizzle, variants);
@@ -928,19 +933,23 @@ export const itemRouter = createTRPCRouter({
           owners,
         );
       }
+      const reason = deletedReason("ITEM", entry?.name ?? input.id, user.username);
       await Promise.all([
         deleteItemCosmetics(ctx.drizzle, input.id),
         deleteRecipesForItem(ctx.drizzle, input.id),
         deleteUserItemForDelete(ctx.drizzle, input),
         deleteUserItemImbuementForDelete(ctx.drizzle, input),
+        outdateProposalsFor(ctx.drizzle, "ITEM", [input.id], reason),
+      ]);
+      await Promise.all([
+        invalidateOverworldSectorPlacements(),
         outdateProposalsFor(
           ctx.drizzle,
-          "ITEM",
-          [input.id],
-          deletedReason("ITEM", entry?.name ?? input.id, user.username),
+          "AI",
+          wardrobeAis.map(({ userId }) => userId),
+          reason,
         ),
       ]);
-      await invalidateOverworldSectorPlacements();
       const removed = owners.reduce((sum, owner) => sum + owner.quantity, 0);
       return {
         success: true,
@@ -1803,17 +1812,29 @@ export const itemRouter = createTRPCRouter({
         updateUserItemForDeleteItemVariant(ctx.drizzle, input),
       ]);
       // Step 2: delete the variant row itself (after FK dependents are cleared)
-      await deleteItemVariantById(ctx.drizzle, input.variantId);
+      const [wardrobeAis] = await Promise.all([
+        listAiCosmeticUsers(ctx.drizzle, input),
+        deleteItemVariantById(ctx.drizzle, input.variantId),
+      ]);
       await clearCosmeticVariant(ctx.drizzle, input.variantId);
-      await invalidateOverworldSectorPlacements();
-      if (variant?.item) {
-        await outdateProposalsFor(
+      const reason = variant?.item
+        ? editedReason("ITEM", variant.item.name, user.username)
+        : `Variant ${input.variantId} was deleted by ${user.username}`;
+      await Promise.all([
+        invalidateOverworldSectorPlacements(),
+        outdateProposalsFor(
           ctx.drizzle,
           "ITEM",
-          [variant.item.id],
-          editedReason("ITEM", variant.item.name, user.username),
-        );
-      }
+          variant?.item ? [variant.item.id] : [],
+          reason,
+        ),
+        outdateProposalsFor(
+          ctx.drizzle,
+          "AI",
+          wardrobeAis.map(({ userId }) => userId),
+          reason,
+        ),
+      ]);
       return { success: true, message: "Variant deleted" };
     }),
   // Purchase a variant with in-game currency

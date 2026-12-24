@@ -22,6 +22,7 @@ import { contentVersion } from "@/libs/contentReview/version";
 import * as profiles from "@/libs/rendering/world3d/modelProfile";
 import { findAiWardrobe } from "@/queries/ai";
 import { aiRouter } from "@/server/api/routers/ai";
+import { itemRouter } from "@/server/api/routers/item";
 import { profileRouter } from "@/server/api/routers/profile";
 import { invalidateOverworldSectorPlacements } from "@/server/utils/caches/overworldSectorPlacements";
 import { insertItems, insertUsers } from "../../../setup/factories";
@@ -165,13 +166,14 @@ describeWithDatabase("Staff AI wardrobe", () => {
     const reset = await editor.saveWardrobe(clear);
     expect(applyAiWardrobeUpdate(saved, clear, reset.wardrobeUpdate!)).toEqual(data!);
   });
-  it("outdates proposals based on the outfit and restores the original version on reset", async () => {
+  const loadActor = async () => {
     const db = await getTestDatabase();
-    const editor = await callerFor(aiRouter, "editor");
-    const load = async () =>
-      (await loadEntities(db, [{ entityType: "AI", entityId: id }])).get(`AI:${id}`)!;
-    const before = await load();
-    expect(before.version).toBe(contentVersion(before.editable));
+    return (await loadEntities(db, [{ entityType: "AI", entityId: id }])).get(
+      `AI:${id}`,
+    )!;
+  };
+  const proposeOutfit = async (version: string) => {
+    const db = await getTestDatabase();
     await db.insert(contentProposal).values({
       id: "outfit",
       title: "Review the shipwright's portrait",
@@ -183,12 +185,35 @@ describeWithDatabase("Staff AI wardrobe", () => {
       proposalId: "outfit",
       entityType: "AI",
       entityId: id,
-      version: before.version,
+      version,
       role: "TARGET",
     });
+  };
+  it.each(["item", "variant"])(
+    "outdates an AI proposal immediately when its wardrobe %s is deleted",
+    async (target) => {
+      const db = await getTestDatabase();
+      const editor = await callerFor(aiRouter, "editor");
+      const items = await callerFor(itemRouter, "editor");
+      expect((await editor.saveWardrobe(input)).success).toBe(true);
+      await proposeOutfit((await loadActor()).version);
+      const result =
+        target === "variant"
+          ? await items.deleteItemVariant({ variantId: input.choice.variantId })
+          : await items.delete({ id: input.choice.itemId, force: true });
+      expect(result.success).toBe(true);
+      expect((await db.query.contentProposal.findFirst())?.status).toBe("OUTDATED");
+    },
+  );
+  it("outdates proposals based on the outfit and restores the original version on reset", async () => {
+    const db = await getTestDatabase();
+    const editor = await callerFor(aiRouter, "editor");
+    const before = await loadActor();
+    expect(before.version).toBe(contentVersion(before.editable));
+    await proposeOutfit(before.version);
     expect((await editor.saveWardrobe(input)).success).toBe(true);
     expect((await db.query.contentProposal.findFirst())?.status).toBe("OUTDATED");
-    expect((await load()).version).toBe(
+    expect((await loadActor()).version).toBe(
       contentVersion({
         ...before.editable,
         cosmeticSlots: [{ slot: input.slot, ...input.choice }],
@@ -196,7 +221,7 @@ describeWithDatabase("Staff AI wardrobe", () => {
     );
     const clear = { ...input, expected: input.choice, choice: null };
     expect((await editor.saveWardrobe(clear)).success).toBe(true);
-    expect((await load()).version).toBe(before.version);
+    expect((await loadActor()).version).toBe(before.version);
   });
   it("previews, clones and resets a hidden costume without granting items, currency or unlocks", async () => {
     const db = await getTestDatabase();
