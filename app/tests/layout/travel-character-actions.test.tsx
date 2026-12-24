@@ -18,6 +18,7 @@ import {
 beforeEach(() => installBrowserGlobals({ resizeObserver: true }));
 afterEach(async () => {
   cleanup();
+  vi.useRealTimers();
   await flushRadixFocus();
   restoreBrowserGlobals();
 });
@@ -114,23 +115,42 @@ it("keeps village protectors informational even when other players share their t
   expect(view.queryByRole("button", { name: /Attack|Heal/ })).toBeNull();
 });
 
+it("keeps hover actions reachable across empty space and dismisses them back on the map", () => {
+  vi.useFakeTimers();
+  const { result } = renderHook(useTravelCharacterSelection, { initialProps: 1 });
+  const { onHover } = result.current;
+  act(() => onHover("user:other", "mouse"));
+  act(() => onHover(null, "mouse"));
+  act(() => vi.advanceTimersByTime(150));
+  expect(result.current.key).toBe("user:other");
+  act(() => onHover(null, null));
+  act(() => vi.advanceTimersByTime(500));
+  expect(result.current.key).toBe("user:other");
+
+  act(() => onHover(null, "mouse"));
+  act(() => onHover("user:second", "mouse"));
+  act(() => vi.advanceTimersByTime(500));
+  expect(result.current.key).toBe("user:second");
+  act(() => onHover(null, "mouse"));
+  act(() => vi.advanceTimersByTime(500));
+  expect(result.current.key).toBeUndefined();
+});
+
 it("keeps a tapped character selected across the gap to its actions", () => {
+  vi.useFakeTimers();
   const { result, rerender } = renderHook(useTravelCharacterSelection, {
     initialProps: 1,
   });
   const { onHover, selectActor } = result.current;
-  act(() => onHover("user:other", "mouse"));
-  expect(result.current.key).toBe("user:other");
-  act(() => onHover(null, "mouse"));
-  expect(result.current.key).toBeUndefined();
-
   act(() => selectActor("user:other"));
   act(() => onHover("user:other", "mouse"));
   act(() => onHover(null, "mouse"));
+  act(() => vi.advanceTimersByTime(500));
   expect(result.current.key).toBe("user:other");
   act(() => onHover("user:second", "mouse"));
   expect(result.current.key).toBe("user:second");
   act(() => onHover(null, "mouse"));
+  act(() => selectActor(null));
   expect(result.current.key).toBeUndefined();
 
   act(() => selectActor("user:other"));

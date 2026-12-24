@@ -1,7 +1,7 @@
 "use client";
 
 import { HeartPlus, Info, Swords } from "lucide-react";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Popover, PopoverAnchor, PopoverContent } from "@/components/ui/popover";
 import { CREATOR_USERNAME } from "@/drizzle/constants";
@@ -107,18 +107,37 @@ export const useTravelCharacterSelection = (sector: number) => {
   const [selection, setSelection] = useState<{ key: string; pinned: boolean } | null>(
     null,
   );
-  useEffect(() => setSelection(null), [sector]);
+  const dismissTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const cancelDismiss = () => {
+    if (dismissTimer.current !== null) clearTimeout(dismissTimer.current);
+    dismissTimer.current = null;
+  };
+  const dismissHover = () =>
+    setSelection((current) => (current?.pinned ? current : null));
+  useEffect(() => {
+    setSelection(null);
+    return cancelDismiss;
+  }, [sector]);
   return {
     key: selection?.key,
-    selectActor: (key: string | null) =>
-      setSelection(key ? { key, pinned: true } : null),
+    selectActor: (key: string | null) => {
+      cancelDismiss();
+      setSelection(key ? { key, pinned: true } : null);
+    },
     onHover: (key: string | null, pointerType: string | null) => {
+      cancelDismiss();
       // Leaving the canvas can mean entering the action buttons.
       if (pointerType === null) return;
-      setSelection((current) => {
-        if (key === current?.key || (!key && current?.pinned)) return current;
-        return key ? { key, pinned: false } : null;
-      });
+      if (key) {
+        setSelection((current) =>
+          current?.key === key ? current : { key, pinned: false },
+        );
+      } else if (pointerType === "mouse") {
+        // The pointer can cross empty map space between the figure and its buttons.
+        dismissTimer.current = setTimeout(dismissHover, 250);
+      } else {
+        dismissHover();
+      }
     },
   };
 };
