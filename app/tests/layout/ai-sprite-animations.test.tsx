@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, expect, it, vi } from "bun:test";
 import { cleanup, fireEvent, render, waitFor } from "@testing-library/react";
 import * as client from "@/app/_trpc/client";
+import { TRANSFORMATION_ACTION } from "@/drizzle/constants";
 import { AiSpriteAnimations } from "@/layout/AiSpriteAnimations";
 import * as ContentBox from "@/layout/ContentBox";
 import * as uploadthing from "@/utils/uploadthing";
@@ -41,6 +42,7 @@ const config = {
   username: "Bandit",
   actions: [
     { key: "idle", name: "Idle", group: "Default" },
+    { key: TRANSFORMATION_ACTION, name: "Boss arrival", group: "Default" },
     { key: "basic:basicAttack", name: "Basic Attack", group: "Basic" },
   ],
   assignments: [{ actionKey: "idle", animationId: animation.id }],
@@ -154,6 +156,21 @@ it("previews inherited idle and clears only the selected action after Apply", ()
     actionKey: "idle",
     animationId: null,
   });
+});
+
+it("shows default boss timing without an idle preview when a sheet is missing or removed", () => {
+  const view = render(<AiSpriteAnimations userId="ai" />);
+  const arrival = view.getByRole("button", { name: /Boss arrival/ });
+  expect(arrival.textContent).toContain("Default timing");
+  expect(arrival.querySelector("img")).toBeNull();
+  fireEvent.click(arrival);
+  expect(view.queryByRole("img", { name: "Idle sheet" })).toBeNull();
+  fireEvent.click(view.getByRole("button", { name: "Move sheet" }));
+  expect(view.getByRole("img", { name: "Move sheet" })).toBeTruthy();
+  fireEvent.click(view.getByRole("button", { name: "Remove sheet" }));
+  expect(view.getByText("Uses default timing.")).toBeTruthy();
+  expect(view.queryByText(/· uses Idle/)).toBeNull();
+  expect(assign).not.toHaveBeenCalled();
 });
 
 it("starts from this AI's sheets and can widen to the whole library", () => {

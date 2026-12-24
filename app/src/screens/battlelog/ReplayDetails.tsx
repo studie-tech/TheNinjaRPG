@@ -16,14 +16,23 @@ export const ReplayDetails = ({
   outcomes,
   isFinished,
   isFullscreen,
+  scrollWithTabs,
 }: {
   battle: ReturnedBattle;
   outcomes?: ReplayFighterOutcomes;
   isFinished: boolean;
   isFullscreen: boolean;
+  scrollWithTabs: boolean;
 }) => {
   const [detailView, setDetailView] = useState("Fighters");
   const Panel = isFullscreen ? TabsContent : "section";
+  // A fixed tab strip can consume nearly all the available height on short phones.
+  const panelClassName = cn(
+    isFullscreen && "@container",
+    isFullscreen &&
+      !scrollWithTabs &&
+      "min-h-0 flex-1 overflow-y-auto overscroll-contain",
+  );
   return (
     <Tabs
       value={detailView === "Fighters" ? "fighters" : "next-round"}
@@ -32,8 +41,12 @@ export const ReplayDetails = ({
       }
       className={cn(
         isFullscreen
-          ? "@container/details flex min-h-0 min-w-0 flex-col overflow-hidden rounded-md border p-2"
+          ? "@container/details min-h-0 min-w-0 rounded-md border p-2"
           : "contents",
+        isFullscreen &&
+          (scrollWithTabs
+            ? "overflow-y-auto overscroll-contain"
+            : "flex flex-col overflow-hidden"),
       )}
     >
       {isFullscreen && (
@@ -55,10 +68,7 @@ export const ReplayDetails = ({
         tabIndex={isFullscreen ? 0 : undefined}
         aria-label="Fighter details"
         hidden={isFullscreen && detailView !== "Fighters"}
-        className={cn(
-          isFullscreen &&
-            "@container min-h-0 flex-1 overflow-y-auto overscroll-contain",
-        )}
+        className={panelClassName}
       >
         <ReplayFighters
           battle={battle}
@@ -78,10 +88,7 @@ export const ReplayDetails = ({
         tabIndex={isFullscreen ? 0 : undefined}
         aria-label="Pending effects"
         hidden={isFullscreen && detailView !== "Next round"}
-        className={cn(
-          isFullscreen &&
-            "@container min-h-0 flex-1 overflow-y-auto overscroll-contain",
-        )}
+        className={panelClassName}
       >
         <ReplayNextRound battle={battle} isFinished={isFinished} />
       </Panel>
