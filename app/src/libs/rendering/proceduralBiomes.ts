@@ -20,6 +20,7 @@ const decorationArt = (key: string, biome?: CombatBiome) => {
   const art = resolveWorldDecoration(asset, biome);
   return {
     filepath: art.filepath,
+    rock: key.startsWith("rock."),
     frame: art.frame,
     shadow: art.shadow,
     shadowCaster:
@@ -117,6 +118,7 @@ type AssetType = {
   posVariation?: number;
   windAffected?: boolean;
   small?: true;
+  rock?: boolean;
   randomRotation?: boolean;
 };
 
@@ -328,7 +330,10 @@ export const proceduralDecoration = (
             : OCEAN_ASSET_PROPS;
   // Sample each score once: random comparator calls depend on the browser's sort algorithm.
   const selected = choices
-    .filter((choice) => rand < choice.chance && (!smallOnly || choice.small))
+    .filter(
+      (choice) =>
+        rand < choice.chance && (!smallOnly || (choice.small && !choice.rock)),
+    )
     .map((choice) => ({
       choice,
       score: Math.abs(choice.scale / 2 - hex.assetStrength + prng() / 10),

@@ -1,7 +1,7 @@
 import alea from "alea";
 import { fieldObstacleDescription } from "@/libs/rendering/proceduralBiomes";
-import { getVillageRoadLayout } from "@/libs/rendering/villageLandscape";
 import {
+  arenaDressing,
   createWorldArenaTerrain,
   prepareWorldArenaTerrain,
 } from "@/libs/rendering/world3d/arenaTerrain";
@@ -23,16 +23,6 @@ export const prepareWorldTowerDefenseTerrain = (seed: string) => {
     ponds: [],
     blocks: [],
   });
-  // Dry patches roll boulders as small desert props. Only keep low meadow
-  // cover in the clearing so enemies never pass through those rocks.
-  const scenery = field.scenery.filter((entry) => {
-    const point = { x: entry.x, y: entry.groundY };
-    const { x, y } = field.simulationPoint(point);
-    return (
-      Math.hypot(x, y) > TD_SPAWN_RADIUS + 1 ||
-      field.grid.pointToHex(point, { allowOutside: false })?.spec?.key === "ground"
-    );
-  });
   const random = alea(seed);
   // Leave more room on the near side where crowns project over approaching raiders.
   const count = 58;
@@ -45,7 +35,7 @@ export const prepareWorldTowerDefenseTerrain = (seed: string) => {
     const p = field.terrainPoint(Math.cos(angle) * radius, y * radius);
     const tile = field.grid.pointToHex(p, { allowOutside: false });
     if (!tile || tile.spec?.isWater) continue;
-    scenery.push(
+    field.scenery.push(
       fieldObstacleDescription(
         rock ? "rock" : "tree",
         "ground",
@@ -57,22 +47,13 @@ export const prepareWorldTowerDefenseTerrain = (seed: string) => {
       ),
     );
   }
-  const anchors = [];
-  for (const tile of field.grid) {
-    const { x, y } = field.simulationPoint(tile);
-    if (Math.hypot(x, y) < TD_SPAWN_RADIUS + (y < 0 ? 6 : 3))
-      anchors.push({ x: tile.col, y: tile.row });
-  }
   return {
     ...field,
-    scenery,
-    dressing: {
-      sector: Math.floor(random() * 0xffffffff),
-      sites: [],
-      roads: getVillageRoadLayout(field.grid, new Set()),
-      walls: new Set<string>(),
-      anchors,
-    },
+    dressing: arenaDressing(
+      field,
+      Math.floor(random() * 0xffffffff),
+      (x, y) => Math.hypot(x, y) < TD_SPAWN_RADIUS + (y < 0 ? 6 : 3),
+    ),
   };
 };
 

@@ -1,6 +1,22 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "bun:test";
-import { Color, Group, OrthographicCamera, Scene, Vector3 } from "three";
-import { CS_HERO, CS_TICK_SECONDS, CS_WADE_SPEED } from "@/libs/chakraStorm/content";
+import {
+  DirectionalLight,
+  Group,
+  HemisphereLight,
+  OrthographicCamera,
+  Plane,
+  Raycaster,
+  Scene,
+  Vector2,
+  Vector3,
+} from "three";
+import { OrbitControls } from "three/addons/controls/OrbitControls.js";
+import {
+  CS_ARENA_HALF,
+  CS_HERO,
+  CS_TICK_SECONDS,
+  CS_WADE_SPEED,
+} from "@/libs/chakraStorm/content";
 import { createCsRun, stepCs } from "@/libs/chakraStorm/sim";
 import { resolveSpriteAppearance } from "@/libs/characterSprites/appearance";
 import {
@@ -43,7 +59,7 @@ const fixture = () => {
     canvas = document.createElement("canvas"),
     owner = new AbortController(),
     state = createCsRun("native"),
-    view = { state, pending: 0 },
+    view = { state, pending: 0, turn: 0 },
     callbacks = new Set<(now: number) => void>();
   document.body.append(mount);
   mount.append(canvas);
@@ -65,20 +81,16 @@ const fixture = () => {
   let active = true,
     paused = false,
     wake = () => {};
+  const camera = new OrthographicCamera(-1, 1, 1, -1, 0.1, 400);
+  const controls = new OrbitControls(camera, canvas);
+  controls.listenToKeyEvents(canvas);
+  cleanups.push(() => controls.dispose());
   const game = {
     scene: new Scene(),
-    camera: new OrthographicCamera(),
+    camera,
     canvas,
-    controls: { enabled: true, target: new Vector3() },
-    lighting: {
-      sun: {
-        color: new Color(),
-        position: new Vector3(),
-        target: { position: new Vector3() },
-        intensity: 1,
-      },
-      ambient: { intensity: 1 },
-    },
+    controls,
+    lighting: { sun: new DirectionalLight(), ambient: new HemisphereLight() },
     modelPixelRatio: 1,
     detail: worldDetails("auto", {}),
     visualEffects: { ...DEFAULT_VISUAL_EFFECTS },
@@ -178,6 +190,68 @@ const fixture = () => {
 };
 
 describe("native Chakra Storm controller", () => {
+  it("orbits a moving hero and selects detail for the actual zoom and pitch", async () => {
+    const f = fixture();
+    const scene = await createChakraStormScene(f.options);
+    cleanups.push(scene.dispose);
+    const { controls, camera } = f.game;
+    f.frame(100);
+    const distant = f.hero.setDetail.mock.calls.at(-1)?.[1];
+    controls.rotateLeft(-Math.PI / 2);
+    controls.rotateUp(-0.2);
+    camera.zoom = 2.5;
+    f.state.hero.x = 17;
+    f.state.hero.y = -17;
+    f.frame(200);
+    expect(f.options.onFrame.mock.calls.at(-1)?.[1]).toBeCloseTo(Math.PI / 2);
+    const p = new Vector3(17 * 1.5, 1.1, 17 * 1.5).project(camera);
+    expect(p.x).toBeCloseTo(0);
+    expect(p.y).toBeCloseTo(0);
+    expect(f.hero.setDetail.mock.calls.at(-1)?.[1]).toBeGreaterThan(distant * 2.5);
+    f.view.turn = 1;
+    f.frame(250);
+    expect(controls.getAzimuthalAngle()).toBeLessThan(Math.PI / 2);
+    expect(camera.zoom).toBeCloseTo(2.5);
+    scene.setPaused(true);
+    expect(controls.enabled).toBe(false);
+    scene.setPaused(false);
+    expect(controls.enabled).toBe(true);
+  });
+
+  it.each([
+    [390, 844],
+    [1680, 700],
+  ])(
+    "keeps the terrain under a wide corner orbit at %i by %i",
+    async (width, height) => {
+      const f = fixture();
+      const scene = await createChakraStormScene(f.options);
+      cleanups.push(scene.dispose);
+      const { controls, camera, canvas } = f.game;
+      Object.assign(canvas.getBoundingClientRect(), { width, height });
+      f.state.hero.x = CS_ARENA_HALF;
+      f.state.hero.y = CS_ARENA_HALF;
+      camera.zoom = controls.minZoom;
+      controls.rotateUp(-1);
+      const edge =
+        (CS_ARENA_HALF + terrain.CHAKRA_STORM_MARGIN) * terrain.CHAKRA_STORM_UNIT;
+      for (let i = 0; i < 8; i++) {
+        controls.rotateLeft(Math.PI / 4);
+        f.frame(100 + i * 50);
+        const ray = new Raycaster();
+        for (const x of [-1, 1])
+          for (const y of [-1, 1]) {
+            ray.setFromCamera(new Vector2(x, y), camera);
+            const point = ray.ray.intersectPlane(
+              new Plane(new Vector3(0, 1, 0)),
+              new Vector3(),
+            )!;
+            expect(Math.max(Math.abs(point.x), Math.abs(point.z))).toBeLessThan(edge);
+          }
+      }
+    },
+  );
+
   it("uses one fitted hero through travel, casts, hits, detail changes and defeat", async () => {
     const f = fixture();
     const appearance = resolveSpriteAppearance({ gender: "Female" });
@@ -199,11 +273,13 @@ describe("native Chakra Storm controller", () => {
     expect(create.mock.calls[0]?.[0].look).toBe(look);
     expect(create.mock.calls[0]?.[0].cues.has("die")).toBe(true);
     const rect = f.game.canvas.getBoundingClientRect();
-    rect.width = 1200;
-    rect.height = 1200;
+    rect.width = 1440;
+    rect.height = 1440;
     f.frame(100);
-    const projection = (1 + (2 * 18) / Math.hypot(30, 18)) / 3;
-    expect(f.hero.setDetail.mock.calls.at(-1)?.[1]).toBeCloseTo(144 * projection);
+    const projection = (1 + (2 * 26) / Math.hypot(30, 26)) / 3;
+    expect(f.hero.setDetail.mock.calls.at(-1)?.[1]).toBeCloseTo(
+      ((2.7 * 1440) / 29.25) * projection,
+    );
     expect(f.hero.setDetail.mock.calls.at(-1)?.[0]).toBe("medium");
     rect.width = 320;
     rect.height = 240;
@@ -218,14 +294,16 @@ describe("native Chakra Storm controller", () => {
     f.state.won = false;
     f.frame(500);
     expect(f.hero.render.mock.calls.map(([cue]) => cue)).toEqual([
-      "combat",
+      "idle",
       "walk",
       "spellcast",
       "hurt",
       "die",
     ]);
     expect(f.hero.setDetail.mock.calls.at(-1)?.[0]).toBe("distant");
-    expect(f.hero.setDetail.mock.calls.at(-1)?.[1]).toBeCloseTo(28.8 * projection);
+    expect(f.hero.setDetail.mock.calls.at(-1)?.[1]).toBeCloseTo(
+      ((2.7 * 240) / 29.25) * projection,
+    );
     expect(create).toHaveBeenCalledTimes(1);
     expect(motion.createCharacterModelMotion).not.toHaveBeenCalled();
   });
@@ -387,6 +465,27 @@ describe("native Chakra Storm controller", () => {
     expect(f.callbacks.size).toBe(0);
   });
 
+  it("turns into guard when a threat enters casting range and relaxes when it falls", async () => {
+    const f = fixture();
+    const scene = await createChakraStormScene(f.options);
+    cleanups.push(scene.dispose);
+    f.frame(100);
+    expect(f.hero.render.mock.calls.at(-1)?.[0]).toBe("idle");
+    for (let i = 0; i < 30 && !f.state.enemies.length; i++) stepCs(f.state);
+    const enemy = f.state.enemies[0]!;
+    f.state.enemies = [enemy];
+    enemy.x = 2;
+    enemy.y = 0;
+    f.state.events.length = 0;
+    f.frame(150);
+    f.frame(315);
+    expect(f.hero.render.mock.calls.at(-1)?.[0]).toBe("combat");
+    expect(f.hero.root.parent?.rotation.y).toBeCloseTo(Math.PI / 2);
+    enemy.hp = 0;
+    f.frame(400);
+    expect(f.hero.render.mock.calls.at(-1)?.[0]).toBe("idle");
+  });
+
   it("follows the wading tick and stops at cover without stepping in place", async () => {
     const f = fixture(),
       scene = await createChakraStormScene(f.options);
@@ -405,7 +504,7 @@ describe("native Chakra Storm controller", () => {
     hero.y = obstacle.y;
     f.frame(150);
     expect(f.hero.root.parent?.position.x).toBeCloseTo(hero.x * 1.5);
-    expect(f.hero.render.mock.calls.at(-1)?.[0]).toBe("combat");
+    expect(f.hero.render.mock.calls.at(-1)?.[0]).toBe("idle");
   });
 
   it("matches the hero stride to dry running and wading even across tick boundaries", async () => {
@@ -469,7 +568,7 @@ describe("native Chakra Storm controller", () => {
     expect(f.callbacks.size).toBe(0);
     f.activate(true);
     f.frame(1000);
-    expect(f.options.onFrame).toHaveBeenLastCalledWith(0);
+    expect(f.options.onFrame).toHaveBeenLastCalledWith(0, 0);
   });
 
   it.each([false, true])(
@@ -498,7 +597,7 @@ describe("native Chakra Storm controller", () => {
       f.state.draft = null;
       instance.setPaused(false);
       f.frame(4500);
-      expect(f.options.onFrame).toHaveBeenLastCalledWith(0);
+      expect(f.options.onFrame).toHaveBeenLastCalledWith(0, 0);
       expect(f.game.renderNow.mock.calls.at(-1)?.[0].rate).toBe(MAX_FRAME_RATE);
     },
   );

@@ -1,8 +1,9 @@
-import { Color, Group, Vector3 } from "three";
+import { Color, Group, TOUCH, Vector3 } from "three";
 import type { CsSfx } from "@/drizzle/constants";
 import {
-  CS_ARENA_HALF,
+  CS_SPAWN_DISTANCE,
   CS_STAGE_INFO,
+  CS_TARGET_RANGE,
   CS_TICK_SECONDS,
   type CsStage,
 } from "@/libs/chakraStorm/content";
@@ -24,6 +25,7 @@ import { createChakraStormModels } from "@/libs/rendering/world3d/chakraStormMod
 import models from "@/libs/rendering/world3d/chakraStormModels.json";
 import { createChakraStormOverlay } from "@/libs/rendering/world3d/chakraStormOverlay";
 import {
+  CHAKRA_STORM_MARGIN,
   createChakraStormTerrain,
   CHAKRA_STORM_UNIT as UNIT,
 } from "@/libs/rendering/world3d/chakraStormTerrain";
@@ -35,6 +37,8 @@ import { createCharacterModelMotion } from "@/libs/rendering/world3d/characterMo
 import { createCharacterOcclusion } from "@/libs/rendering/world3d/characterOcclusion";
 import {
   characterWalkCycles,
+  createTravelPose,
+  createTravelTurn,
   travelStride,
 } from "@/libs/rendering/world3d/characterWalk";
 import { createWorldCombatFeedback } from "@/libs/rendering/world3d/combatFeedback";
@@ -47,7 +51,9 @@ import {
   loadFittedCombatMotion,
   unarmedGuard,
 } from "@/libs/rendering/world3d/fittedCombatLoader";
+import { configureMapControls } from "@/libs/rendering/world3d/mapControls";
 import type { CharacterModelSources } from "@/libs/rendering/world3d/modelProfile";
+import { lightOutdoorScene } from "@/libs/rendering/world3d/outdoorLight";
 import { createWorldScene, startMinigameFrames } from "@/libs/rendering/world3d/scene";
 import { createWorldWeather3d } from "@/libs/rendering/world3d/weather";
 import type {
@@ -62,7 +68,19 @@ export interface ChakraStormSceneView {
   state: CsState | null;
   /** Real seconds simulated past the current tick. */
   pending: number;
+  /** Keyboard rotation about the hero, independent of the recorded move. */
+  turn?: number;
 }
+
+// Show approaching enemies on the long side of a 4:3 field. Limit the
+// ground diagonal so a corner orbit cannot expose the edge of the terrain.
+const fieldSpan = 1.5 * CS_SPAWN_DISTANCE * UNIT;
+const fieldWidth = (aspect: number, polar: number, zoom: number) =>
+  Math.min(
+    fieldSpan * Math.max(1, aspect),
+    (2 * (CHAKRA_STORM_MARGIN - 3) * UNIT * zoom) /
+      Math.hypot(1, 1 / (aspect * Math.cos(polar))),
+  );
 
 /** Present scouting with native terrain, modular raiders, physical pickups and metric attack telegraphs. */
 export const createChakraStormScene = async (options: {
@@ -73,7 +91,7 @@ export const createChakraStormScene = async (options: {
   seed: string;
   stage: CsStage;
   appearance?: SpriteAppearance;
-  onFrame: (delta: number) => void;
+  onFrame: (delta: number, yaw: number) => void;
   playSound?: (cue: CsSfx, volume: number) => void;
   getView: () => ChakraStormSceneView;
 }) => {
@@ -87,23 +105,41 @@ export const createChakraStormScene = async (options: {
       stencil: true,
       height: () => Math.max(1, options.mount.clientHeight),
     });
-  game.controls.enabled = false;
+  const { controls, camera } = game;
+  configureMapControls(controls);
+  controls.stopListenToKeyEvents();
+  controls.enablePan = false;
+  controls.mouseButtons.LEFT = null;
+  controls.touches.ONE = null;
+  controls.touches.TWO = TOUCH.DOLLY_ROTATE;
+  controls.rotateSpeed = 0.61;
+  controls.zoomSpeed = 1.8;
+  controls.minPolarAngle = 0.28;
+  controls.maxPolarAngle = 1.04;
+  controls.minZoom = 0.82;
+  controls.maxZoom = 3;
+  camera.position.set(0, 30, 26);
+  controls.update();
   game.scene.fog = null;
   game.canvas.setAttribute(
     "aria-label",
-    "Chakra Storm battlefield. Move with arrow keys, WASD or the battlefield joystick.",
+    "Chakra Storm battlefield. Move with arrows, WASD or drag. Right-drag or Q and E to turn. Scroll or pinch to zoom.",
   );
   const motion = matchMedia("(prefers-reduced-motion: reduce)"),
     effects = createChakraStormEffects(),
     meters = createWorldCombatMeters(),
     heroRoot = new Group(),
-    target = new Vector3(),
-    cameraOffset = new Vector3(0, 30, 18),
-    actorProjection = projectedHumanScale(cameraOffset.z / cameraOffset.length()),
-    sunOffset = new Vector3(),
+    target = controls.target,
+    cameraOffset = new Vector3(),
     background = new Color(),
-    warm = new Color(),
     stage = CS_STAGE_INFO[options.stage],
+    climate =
+      stage.biome === "snow"
+        ? "winter"
+        : stage.biome === "dessert"
+          ? "arid"
+          : "temperate",
+    daylight = { sun: 0.74, ambient: 1 },
     dusk = new Color(stage.dusk),
     sounds = new Map<string, number>();
   const silhouette = createCharacterOcclusion(heroRoot);
@@ -129,7 +165,11 @@ export const createChakraStormScene = async (options: {
   let terrain: Awaited<ReturnType<typeof createChakraStormTerrain>> | undefined,
     actors: Awaited<ReturnType<typeof createChakraStormActors>> | undefined,
     props: Awaited<ReturnType<typeof createChakraStormModels>> | undefined,
-    hero: Awaited<ReturnType<typeof createCharacterModelMotion>> | undefined,
+    hero:
+      | (Awaited<ReturnType<typeof createCharacterModelMotion>> & {
+          finishPoseBlend?: () => void;
+        })
+      | undefined,
     overlay: ReturnType<typeof createChakraStormOverlay> | undefined,
     feedback: ReturnType<typeof createWorldCombatFeedback> | undefined,
     weather: ReturnType<typeof createWorldWeather3d> | undefined;
@@ -171,7 +211,12 @@ export const createChakraStormScene = async (options: {
     });
     const initialWidth = Math.max(1, game.canvas.clientWidth),
       initialHeight = Math.max(1, game.canvas.clientHeight),
-      initialSpan = 15 * UNIT * Math.max(1, initialWidth / initialHeight),
+      initialSpan = fieldWidth(
+        initialWidth / initialHeight,
+        controls.getPolarAngle(),
+        camera.zoom,
+      ),
+      actorProjection = projectedHumanScale(Math.sin(controls.getPolarAngle())),
       initialPixels =
         (2.7 * initialWidth * game.modelPixelRatio * actorProjection) / initialSpan,
       initialDetail = characterModelDetail(
@@ -228,6 +273,8 @@ export const createChakraStormScene = async (options: {
       crowd = actors,
       equipment = props,
       player = hero,
+      turnHero = createTravelTurn(),
+      pose = createTravelPose(),
       hud = overlay,
       numbers = feedback,
       sky = weather;
@@ -248,7 +295,9 @@ export const createChakraStormScene = async (options: {
       },
       render: (frame, delta, stop) => {
         const { now } = frame;
-        options.onFrame(delta);
+        const turn = options.getView().turn;
+        if (turn) controls.rotateLeft(turn * delta * 2.2);
+        options.onFrame(delta, controls.getAzimuthalAngle());
         const view = options.getView(),
           state = view.state,
           rect = game.canvas.getBoundingClientRect();
@@ -291,29 +340,23 @@ export const createChakraStormScene = async (options: {
           ((csInPond(state, heroX, heroY) ? -0.32 : 0) - heroSink) *
           (1 - Math.exp(-delta * 12));
         heroRoot.position.copy(world.point(heroX, heroY, heroSink));
-        const facing = CS_DIRECTIONS[state.hero.facing];
-        if (facing) heroRoot.rotation.y = Math.atan2(facing.x, -facing.y);
-        const spanX = 15 * UNIT * Math.max(1, width / height),
-          spanY = 15 * UNIT * Math.max(1, height / width),
-          reach = (CS_ARENA_HALF + 8) * UNIT,
-          clamp = (value: number, limit: number) =>
-            limit <= 0 ? 0 : Math.max(-limit, Math.min(limit, value));
-        target.set(
-          clamp(heroX * UNIT, reach - spanX / 2),
-          1.1,
-          clamp(-heroY * UNIT, reach - spanY / 2 / 0.857),
-        );
-        game.camera.left = -spanX / 2;
-        game.camera.right = spanX / 2;
-        game.camera.top = spanY / 2;
-        game.camera.bottom = -spanY / 2;
-        game.camera.zoom = 1;
-        game.camera.position.copy(target).add(cameraOffset);
-        game.camera.lookAt(target);
-        game.controls.target.copy(target);
-        game.camera.updateProjectionMatrix();
-        game.camera.updateMatrixWorld(true);
-        const pixelsPerMetre = width / spanX,
+
+        // Translate both ends of the orbit together, preserving the player's
+        // heading, elevation and zoom while following the interpolated feet.
+        cameraOffset.subVectors(camera.position, target);
+        target.set(heroX * UNIT, 1.1, -heroY * UNIT);
+        camera.position.copy(target).add(cameraOffset);
+        const polar = controls.getPolarAngle();
+        const aspect = width / height;
+        const spanX = fieldWidth(aspect, polar, camera.zoom);
+        camera.right = spanX / 2;
+        camera.left = -camera.right;
+        camera.top = camera.right / aspect;
+        camera.bottom = -camera.top;
+        camera.updateProjectionMatrix();
+        camera.updateMatrixWorld(true);
+        const pixelsPerMetre = (width * camera.zoom) / spanX,
+          actorProjection = projectedHumanScale(Math.sin(polar)),
           modelPixels = pixelsPerMetre * game.modelPixelRatio * actorProjection,
           heroPixels = 2.7 * modelPixels;
         heroDetail = characterModelDetail(heroPixels, heroDetail, game.detail.models);
@@ -377,7 +420,38 @@ export const createChakraStormScene = async (options: {
         }
         if (state.over) overAt ??= now;
         else overAt = undefined;
-        const cued = now < heroCueUntil,
+        for (const id of meterIds) if (!liveIds.has(id)) meters.remove(String(id));
+        meterIds = liveIds;
+        const fighters: CombatMeterFighter[] = [];
+        let closest = CS_TARGET_RANGE ** 2,
+          heading: number | undefined;
+        for (const enemy of state.enemies)
+          if (enemy.hp > 0) {
+            const id = String(enemy.id),
+              at = crowd.records.get(enemy.id) ?? enemy;
+            if (!walking && !state.over) {
+              const x = at.x - heroX,
+                y = at.y - heroY,
+                distance = x * x + y * y;
+              if (distance < closest) {
+                closest = distance;
+                heading = Math.atan2(x, -y);
+              }
+            }
+            meters.set(id, { health: enemy.hp / enemy.maxHp });
+            fighters.push({
+              id,
+              head: world.point(at.x, at.y, (3 * enemy.radius) / 0.4),
+              visible: true,
+              show: enemy.elite || enemy.kind === "boss" || enemy.hp < enemy.maxHp,
+            });
+          }
+        // A stationary caster guards the nearest threat. Movement always owns the facing.
+        const facing = CS_DIRECTIONS[state.hero.facing];
+        if (walking && facing) heading = Math.atan2(facing.x, -facing.y);
+        turnHero(heroRoot, heading ?? heroRoot.rotation.y, now, reduced, 135);
+        const guard = heading === undefined ? "idle" : "combat",
+          cued = now < heroCueUntil,
           animation: CharacterAnimationName =
             state.over && !state.won
               ? "die"
@@ -387,23 +461,26 @@ export const createChakraStormScene = async (options: {
                   ? "walk"
                   : cued
                     ? heroCue
-                    : "combat";
-        player.render(
-          animation,
-          reduced
-            ? animation === "die"
-              ? player.duration("die")
-              : 0
-            : animation === "die"
-              ? (now - (overAt ?? now)) / 1000
-              : animation === "walk"
-                ? gait * player.duration("walk")
-                : cued
-                  ? (now - heroCueAt) / 1000
-                  : now / 1000,
-          animation === "walk" || animation === "combat",
-          animation === "walk" ? stride : undefined,
+                    : guard;
+        const blending = pose(player.root, animation, now, reduced, () =>
+          player.render(
+            animation,
+            reduced
+              ? animation === "die"
+                ? player.duration("die")
+                : 0
+              : animation === "die"
+                ? (now - (overAt ?? now)) / 1000
+                : animation === "walk"
+                  ? gait * player.duration("walk")
+                  : cued
+                    ? (now - heroCueAt) / 1000
+                    : now / 1000,
+            animation === "walk" || animation === "combat" || animation === "idle",
+            animation === "walk" ? stride : undefined,
+          ),
         );
+        if (blending) player.finishPoseBlend?.();
         silhouette.render();
         crowd.render(state, now, reduced, world.point, game.camera, modelPixels);
         equipment.render(
@@ -419,21 +496,6 @@ export const createChakraStormScene = async (options: {
           pixelsPerMetre * game.modelPixelRatio,
           game.camera,
         );
-        for (const id of meterIds) if (!liveIds.has(id)) meters.remove(String(id));
-        meterIds = liveIds;
-        const fighters: CombatMeterFighter[] = [];
-        for (const enemy of state.enemies)
-          if (enemy.hp > 0) {
-            const id = String(enemy.id),
-              at = crowd.records.get(enemy.id) ?? enemy;
-            meters.set(id, { health: enemy.hp / enemy.maxHp });
-            fighters.push({
-              id,
-              head: world.point(at.x, at.y, (3 * enemy.radius) / 0.4),
-              visible: true,
-              show: enemy.elite || enemy.kind === "boss" || enemy.hp < enemy.maxHp,
-            });
-          }
         meters.render(fighters, game.camera, pixelsPerMetre, delta * 1000, reduced);
         const sun = game.visualEffects.dayNight
           ? chakraStormSun(stage.sun, csSeconds(state), !!stage.endless)
@@ -447,15 +509,8 @@ export const createChakraStormScene = async (options: {
         );
         background.multiplyScalar(sun.day);
         game.scene.background = background;
-        warm.setHex(0xfff0ce).lerp(dusk, sun.warmth * 0.35);
-        game.lighting.sun.color.copy(warm);
-        game.lighting.sun.target.position.copy(target);
-        game.lighting.sun.position
-          .copy(target)
-          .add(sunOffset.set(sun.x * 35, sun.z * 35, -sun.y * 35));
-        game.lighting.sun.intensity = game.visualEffects.sunlight ? 2.8 * sun.day : 0;
-        game.lighting.ambient.intensity = 1.6 * sun.day;
-        game.setShadows(game.visualEffects.shadows && game.visualEffects.sunlight);
+        lightOutdoorScene(game, target, sun, daylight, undefined, climate);
+        game.lighting.sun.color.lerp(dusk, sun.warmth * 0.35);
         sky.update({
           frame: { now, delta, reducedMotion: reduced },
           weather: { kind: "clear", intensity: 0 },
@@ -500,14 +555,20 @@ export const createChakraStormScene = async (options: {
         }
       },
     });
-    return { dispose, setPaused: game.setPaused };
+    return {
+      dispose,
+      setPaused: (paused: boolean) => {
+        controls.enabled = !paused;
+        game.setPaused(paused);
+      },
+    };
   } catch (error) {
     dispose();
     throw error;
   }
 };
 
-const heroActions = ["walk", "spellcast", "hurt", "die"] as const;
+const heroActions = ["idle", "walk", "spellcast", "hurt", "die"] as const;
 
 // Pick the skeleton once, before the first tick. Every item must fit both the
 // casting stance and the final fall, including attachments worn on the belt.

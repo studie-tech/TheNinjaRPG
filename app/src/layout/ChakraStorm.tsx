@@ -31,7 +31,7 @@ const ChakraStormArenaInner = (props: ChakraStormArenaProps) => {
         seed: props.runId,
         stage: props.stage,
         appearance: props.appearance,
-        onFrame: (delta) => latest.current.onFrame(delta),
+        onFrame: (delta, yaw) => latest.current.onFrame(delta, yaw),
         playSound: (cue, volume) => latest.current.playSound(cue, volume),
         getView: () => latest.current.getView(),
       }),
@@ -59,7 +59,7 @@ interface ChakraStormArenaProps {
   runId: string;
   stage: CsStage;
   appearance: SpriteAppearance;
-  onFrame: (delta: number) => void;
+  onFrame: (delta: number, yaw: number) => void;
   playSound: (cue: CsSfx, volume: number) => void;
   getView: () => ChakraStormSceneView;
   /** The run is paused: the canvas holds its last frame. */

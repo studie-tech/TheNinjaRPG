@@ -14,7 +14,7 @@ export const CS_TICK_SECONDS = 1 / CS_TPS;
 export const CS_RUN_SECONDS = 15 * 60;
 /** Half the side of the square battlefield, in units; the hero stays inside it. */
 export const CS_ARENA_HALF = 18;
-/** Raiders appear this far from the hero, just beyond the camera's view. */
+/** Raider approach radius in simulation units, independent of the player's zoom. */
 export const CS_SPAWN_DISTANCE = 13;
 /** Most raiders alive at once; spawns wait while the field is this crowded. */
 export const CS_MAX_ENEMIES = 300;

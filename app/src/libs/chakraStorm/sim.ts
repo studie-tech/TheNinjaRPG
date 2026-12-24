@@ -760,7 +760,7 @@ const spawnEnemy = (
   const info = CS_ENEMIES[kind];
   const stage = CS_STAGE_INFO[state.config.stage];
   const { hero } = state;
-  // Just beyond the camera, on the battlefield: try a few directions before clamping.
+  // Try several points on the approach circle before clamping to the battlefield.
   let x = 0,
     y = 0;
   for (let attempt = 0; attempt < 6; attempt++) {
