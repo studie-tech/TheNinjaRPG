@@ -60,9 +60,11 @@ it("dispatches explicit profile, healing and attack actions without selecting th
     ["Heal Ninja", "heal"],
     ["Attack Ninja", "attack"],
   ]) {
-    fireEvent.click(view.getByRole("button", { name: label }));
-    expect(input.onAction).toHaveBeenLastCalledWith(kind);
+    fireEvent.click(view.getByRole("button", { name: label }), { detail: 1 });
+    expect(input.onAction).toHaveBeenLastCalledWith(kind, false);
   }
+  fireEvent.click(view.getByRole("button", { name: "Profile Ninja" }), { detail: 0 });
+  expect(input.onAction).toHaveBeenLastCalledWith("info", true);
   expect(view.getByRole("group", { name: "Ninja actions" })).toBeTruthy();
 });
 
@@ -125,6 +127,36 @@ it("returns focus to the canvas when another player moves under the pointer", as
   expect(input.onAction).toHaveBeenCalledWith("attack", "second");
   await act(flushRadixFocus);
   expect(document.activeElement).toBe(nextAttack);
+});
+
+it("returns focus to the canvas only when the action that disappears had focus", () => {
+  const input = props();
+  const map = render(<canvas tabIndex={0} />);
+  const canvas = map.container.querySelector("canvas")!;
+  const actions = (curHealth: number) => {
+    const user = { ...target, curHealth };
+    return (
+      <TravelCharacterActions
+        {...input}
+        boundary={map.container}
+        user={user}
+        snapshot={{ ...input.snapshot, users: [user] }}
+      />
+    );
+  };
+  const view = render(actions(80));
+  const attack = view.getByRole("button", { name: "Attack Ninja" });
+  attack.focus();
+  view.rerender(actions(100));
+  expect(document.activeElement).toBe(attack);
+
+  view.rerender(actions(80));
+  view.getByRole("button", { name: "Heal Ninja" }).focus();
+  view.rerender(actions(100));
+  expect(document.activeElement).toBe(canvas);
+  expect(input.onClose).not.toHaveBeenCalled();
+  fireEvent.keyDown(canvas, { key: "Tab" });
+  expect(document.activeElement).toBe(attack);
 });
 
 it("keeps actions visible when the figure crosses the top-right map edge", async () => {
