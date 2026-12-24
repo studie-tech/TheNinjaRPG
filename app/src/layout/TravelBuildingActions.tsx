@@ -82,10 +82,14 @@ export const TravelBuildingActions = ({
     if (servicesOpen) return;
     const dismiss = (event: Event) => {
       const target = event.target;
-      // The map owns its taps and pans. The service menu owns its dismissal.
+      // Tab crosses sibling map controls before the door. Only the canvas owns taps and pans.
+      const region =
+        event.type === "focusin"
+          ? (boundary?.closest("[data-map-root]") ?? boundary)
+          : boundary;
       if (
         target instanceof Node &&
-        !boundary?.contains(target) &&
+        !region?.contains(target) &&
         !contentRef.current?.contains(target)
       )
         onClose();

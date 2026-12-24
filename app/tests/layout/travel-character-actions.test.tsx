@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, expect, it, vi } from "bun:test";
 import { act, cleanup, fireEvent, render, renderHook } from "@testing-library/react";
 import { CREATOR_USERNAME } from "@/drizzle/constants";
+import { TravelStick } from "@/layout/map/TravelControls";
 import {
   canPickMaskedPlayer,
   getTravelCharacterActions,
@@ -63,6 +64,31 @@ it("dispatches explicit profile, healing and attack actions without selecting th
     expect(input.onAction).toHaveBeenLastCalledWith(kind);
   }
   expect(view.getByRole("group", { name: "Ninja actions" })).toBeTruthy();
+});
+
+it("tabs from the canvas to the portalled actions without taking focus on hover", () => {
+  const input = props();
+  const boundary = document.createElement("div");
+  const canvas = document.createElement("canvas");
+  canvas.tabIndex = 0;
+  boundary.append(canvas);
+  const view = render(
+    <div data-map-root="">
+      <div ref={(slot) => slot?.append(boundary)} />
+      <TravelStick steer={vi.fn()} />
+    </div>,
+  );
+  canvas.focus();
+  render(<TravelCharacterActions {...input} boundary={boundary} />);
+  expect(document.activeElement).toBe(canvas);
+  expect(fireEvent.keyDown(canvas, { key: "Tab", shiftKey: true })).toBe(true);
+  expect(fireEvent.keyDown(canvas, { key: "Tab" })).toBe(false);
+  const attack = view.getByRole("button", { name: "Attack Ninja" });
+  expect(document.activeElement).toBe(attack);
+  expect(input.onClose).not.toHaveBeenCalled();
+  fireEvent.keyDown(attack, { key: "Escape" });
+  expect(input.onClose).toHaveBeenCalledTimes(1);
+  expect(document.activeElement).toBe(canvas);
 });
 
 it("keeps actions visible when the figure crosses the top-right map edge", async () => {

@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, expect, it, vi } from "bun:test";
-import { cleanup, fireEvent, render } from "@testing-library/react";
+import { act, cleanup, fireEvent, render } from "@testing-library/react";
 import type { VillageStructure } from "@/drizzle/schema";
+import { TravelStick } from "@/layout/map/TravelControls";
 import {
   createBuildingSelection,
   TravelBuildingActions,
@@ -196,6 +197,47 @@ it("positions a single control through zoom, clipping, loss of visibility and un
   expect(view.getByRole("group")).toBe(action);
   view.unmount();
   expect(anchors.wanted().size).toBe(0);
+});
+
+it("keeps a nearby door reachable through sibling map controls until focus leaves the map", () => {
+  const selection = createBuildingSelection();
+  selection.approach(shop.id);
+  const onEnter = vi.fn();
+  const boundary = document.createElement("div");
+  const canvas = document.createElement("canvas");
+  canvas.tabIndex = 0;
+  boundary.append(canvas);
+  const view = render(
+    <>
+      <div data-map-root="">
+        <div ref={(slot) => slot?.append(boundary)} />
+        <button type="button">Weather</button>
+        <TravelStick steer={vi.fn()} />
+        <TravelBuildingControl
+          selection={selection}
+          structures={[shop]}
+          sector={296}
+          anchors={building().anchors}
+          boundary={boundary}
+          onEnter={onEnter}
+          onClose={vi.fn()}
+          onGoTo={vi.fn()}
+          openingServiceId={null}
+        />
+      </div>
+      <button type="button">Outside</button>
+    </>,
+  );
+  canvas.focus();
+  for (const name of ["Weather", "Drag to walk", "Enter Item shop"]) {
+    const button = view.getByRole("button", { name });
+    act(() => button.focus());
+    expect(document.activeElement).toBe(button);
+  }
+  fireEvent.click(document.activeElement!);
+  expect(onEnter).toHaveBeenCalledWith(shop);
+  act(() => view.getByRole("button", { name: "Outside" }).focus());
+  expect(view.queryByRole("button", { name: "Enter Item shop" })).toBeNull();
 });
 
 it("leaves camera drags to the map and dismisses on outside presses", () => {
