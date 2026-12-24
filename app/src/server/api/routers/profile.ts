@@ -84,6 +84,7 @@ import type { SpriteUser } from "@/libs/characterSprites/appearance";
 import { characterFeatureProfile } from "@/libs/characterSprites/features";
 import {
   resolveNpcBase,
+  resolveNpcCosmetic,
   resolveNpcInventory,
   sharedNpcPortrait,
 } from "@/libs/characterSprites/npcEquipment";
@@ -186,7 +187,7 @@ import {
   getNoJutsuEquippedNotifications,
   getUserFactionNotifications,
 } from "@/libs/userNotifications";
-import { copyAiWardrobe, findAiForClone } from "@/queries/ai";
+import { copyAiWardrobe, findAiForClone, type WardrobeSlot } from "@/queries/ai";
 import { fetchSquad } from "@/queries/anbu";
 import { selectCharacterLibrary } from "@/queries/asset";
 import { incrementUserBank } from "@/queries/bank";
@@ -1599,14 +1600,10 @@ export const profileRouter = createTRPCRouter({
       }
 
       // Capture fitted gear as cosmetics. Equipping the clone's items would enable combat effects.
-      const fitted = resolveNpcInventory(
-        itemData,
-        resolveNpcBase(aiData)?.outfit?.equipmentSlots,
-      );
+      const portrait = resolveNpcBase(source);
+      const fitted = resolveNpcInventory(itemData, portrait?.outfit?.equipmentSlots);
       const cloneId = nanoid();
-      const wardrobe = new Map(
-        cosmeticSlots.map((row) => [row.slot, { ...row, userId: cloneId }]),
-      );
+      const wardrobe = new Map<WardrobeSlot["slot"], WardrobeSlot>();
       for (const owned of itemData) {
         const slot = owned.equipped;
         if (!fitted[owned.id] || wardrobe.has(slot)) continue;
@@ -1616,6 +1613,12 @@ export const profileRouter = createTRPCRouter({
           itemId: owned.itemId,
           variantId: owned.activeVariant ? owned.activeVariantId : null,
         });
+      }
+      for (const saved of cosmeticSlots) {
+        const { slot, itemId, variantId } = saved;
+        if (wardrobe.has(slot) && portrait && !resolveNpcCosmetic(portrait.base, saved))
+          continue;
+        wardrobe.set(slot, { userId: cloneId, slot, itemId, variantId });
       }
       const identity = sharedNpcPortrait(aiData);
       if (identity) {
