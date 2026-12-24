@@ -47,7 +47,8 @@ describe("reserved content", () => {
     }
   });
 
-  it("protects the fixed outfits in Tower Defense and Silent Blade", () => {
+  it("protects Tower Defense hero ammunition and fixed minigame outfits", () => {
+    expect(reservedContentDeletionError("asset", "shuriken")).toBeString();
     const outfits = [
       ...towerDefenseEnemyLooks().map(({ appearance }) => appearance),
       ...SB_REGIONS.flatMap((region) => {
