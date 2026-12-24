@@ -966,13 +966,13 @@ export const createWorldTravelActors = (options: {
     proxies: () =>
       [...records.values()]
         .filter(
-          (record) =>
-            record.root.visible &&
-            // The viewer and masked patrols have no actions. Keep the ground and objectives beneath them tappable.
-            !(record.placement.user?.isVillageDuty && record.placement.user.isMasked) &&
-            (!snapshot?.viewer ||
-              record.placement.user?.userId !== snapshot.viewer.userId) &&
-            (record.model || record.fallback || record.marker),
+          ({ root, placement: { user }, model, fallback, marker }) =>
+            root.visible &&
+            // Story figures handle their own taps even when their interaction defaults to AMBIENT.
+            (user?.npcInteractionType !== "AMBIENT" || user.isStoryActor) &&
+            !(user?.isVillageDuty && user.isMasked) &&
+            (!snapshot?.viewer || user?.userId !== snapshot.viewer.userId) &&
+            (model || fallback || marker),
         )
         .map((record) => record.proxy),
     hit: (object: Object3D): TravelActorHit | null => {
