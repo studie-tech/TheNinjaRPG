@@ -196,6 +196,7 @@ const setup = (
             presence?: ReturnType<typeof getSectorPresenceUpdate>;
           }
         >(),
+        staged: new WeakMap(),
         lastMove: new Map<string, TravelCell & { at: number }>(),
         earlyFootings: new Map<string, FootingEvent>(),
         footings: new Map<string, FootingEvent>(),
@@ -652,6 +653,56 @@ it.each(["arrival", "stop", "departure"])(
         scenario === "stop" ? stop : point,
       );
     }
+  },
+);
+
+it.each([false, true])(
+  "handles movement after caching an arrival but before installing its row (departure: %s)",
+  async (departure) => {
+    const player = {
+      userId: "arrival",
+      sector: 3,
+      status: "AWAKE",
+      longitude: 1,
+      latitude: 2,
+      username: "ANBU",
+    };
+    const test = setup(true, false, async () => [player]);
+    await settle();
+    test.broadcast({ ...player, movedAt: 100 });
+    // Resolve the read, leaving the query observer's notification queued.
+    await act(async () => {
+      vi.advanceTimersByTime(SECTOR_ARRIVAL_BATCH_MS);
+    });
+    expect(test.queryClient.getQueriesData({}).map(([, data]) => data)).toContainEqual(
+      expect.objectContaining({ users: [player] }),
+    );
+    expect(test.result.current.usersRef.current).toEqual([]);
+    test.broadcast({ ...player, username: "Unmasked", longitude: 2, movedAt: 200 });
+    test.broadcast({ ...player, movedAt: 150 });
+    const stop = {
+      userId: player.userId,
+      sector: 3,
+      col: 2,
+      row: 2,
+      at: 300,
+      x: 1,
+      z: 0,
+    };
+    test.footing(stop);
+    if (departure) test.broadcast({ ...player, sector: 4, movedAt: 400 });
+    await settle();
+    if (departure) {
+      expect(test.result.current.usersRef.current).toEqual([]);
+      expect(test.receiveFooting).not.toHaveBeenCalled();
+      return;
+    }
+    expect(test.result.current.usersRef.current[0]).toMatchObject({
+      ...player,
+      longitude: 2,
+    });
+    expect(test.receiveFooting).toHaveBeenCalledTimes(1);
+    expect(test.receiveFooting).toHaveBeenCalledWith(stop);
   },
 );
 
