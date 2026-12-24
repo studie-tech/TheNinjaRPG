@@ -12,6 +12,7 @@ import {
   flushRadixFocus,
   installBrowserGlobals,
   restoreBrowserGlobals,
+  swapProperty,
 } from "../setup/browserGlobals";
 
 beforeEach(() => installBrowserGlobals({ resizeObserver: true }));
@@ -60,6 +61,26 @@ it("dispatches explicit profile, healing and attack actions without selecting th
     expect(input.onAction).toHaveBeenLastCalledWith(kind);
   }
   expect(view.getByRole("group", { name: "Ninja actions" })).toBeTruthy();
+});
+
+it("keeps actions visible when the figure crosses the top-right map edge", async () => {
+  const boundary = document.documentElement;
+  const restoreWidth = swapProperty(boundary, "clientWidth", 640);
+  const restoreHeight = swapProperty(boundary, "clientHeight", 480);
+  try {
+    const view = render(
+      <TravelCharacterActions
+        {...props()}
+        boundary={boundary}
+        getBounds={() => new DOMRect(600, -20, 64, 96)}
+      />,
+    );
+    await act(flushRadixFocus);
+    expect(view.getByRole("button", { name: "Attack Ninja" })).toBeTruthy();
+  } finally {
+    restoreWidth();
+    restoreHeight();
+  }
 });
 
 it("keeps masked names and profile links out of the action controls", () => {

@@ -959,17 +959,22 @@ export const createWorldCombatScene = async (options: CombatSceneOptions) => {
       autoFrame = live;
       framed = false;
     };
+    const updatePointer = (event: PointerEvent) => {
+      pointer = multi ? undefined : { clientX: event.clientX, clientY: event.clientY };
+      wake();
+    };
     const pointerDown = (event: PointerEvent) => {
       if (event.pointerType !== "touch" && event.button !== 0) return;
       pointers.set(event.pointerId, { x: event.clientX, y: event.clientY });
       if (pointers.size > 1) multi = true;
+      // A stationary touch can open inspection without ever sending a move.
+      updatePointer(event);
     };
     const pointerMove = (event: PointerEvent) => {
-      pointer = { clientX: event.clientX, clientY: event.clientY };
       for (const start of pointers.values())
         if (Math.hypot(event.clientX - start.x, event.clientY - start.y) > 6)
           dragging = manualCamera = true;
-      wake();
+      updatePointer(event);
     };
     const pointerUp = (event: PointerEvent) => {
       const start = pointers.get(event.pointerId);

@@ -31,12 +31,8 @@ export const TravelCharacterActions = ({
   const anchor = useMemo(
     () => ({
       current: {
-        getBoundingClientRect: () => {
-          const bounds = getBounds();
-          return bounds
-            ? DOMRect.fromRect({ x: bounds.right, y: bounds.top, width: 1, height: 1 })
-            : DOMRect.fromRect({ x: -10000, y: -10000 });
-        },
+        getBoundingClientRect: () =>
+          getBounds() ?? DOMRect.fromRect({ x: -10000, y: -10000 }),
       },
     }),
     [getBounds],
