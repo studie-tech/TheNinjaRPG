@@ -619,6 +619,27 @@ it.each(["arrival", "stop", "battle", "superseded"])(
   },
 );
 
+it("keeps a returning player's stop that beats both crossings and the first snapshot", async () => {
+  const player = {
+    userId: "walker",
+    sector: 3,
+    status: "AWAKE",
+    longitude: 2,
+    latitude: 2,
+  };
+  const test = setup(true, false, undefined, [player]);
+  const stop = { userId: "walker", sector: 3, col: 2, row: 2, at: 300, x: 1, z: 0 };
+  test.footing(stop);
+  test.broadcast({ ...player, sector: 4, movedAt: 100 });
+  test.broadcast({ ...player, movedAt: 200 });
+  expect(test.receiveFooting).not.toHaveBeenCalled();
+  await settle();
+  expect(test.receiveFooting).toHaveBeenCalledTimes(1);
+  expect(test.receiveFooting).toHaveBeenCalledWith(stop);
+  await advance(SECTOR_ARRIVAL_BATCH_MS);
+  expect(test.calls("travel.getSectorUsers")).toBe(0);
+});
+
 it("bounds unannounced stops without reading players and clears them on departure", async () => {
   const test = setup(true);
   await settle();
@@ -633,6 +654,10 @@ it("bounds unannounced stops without reading players and clears them on departur
   expect(test.receiveFooting).not.toHaveBeenCalled();
   test.broadcast({ userId: "1", sector: 4, movedAt: 350 });
   expect(earlyFootings.has("1")).toBe(false);
+  test.broadcast({ userId: "2", sector: 4 });
+  expect(earlyFootings.has("2")).toBe(false);
+  test.broadcast({ userId: "3", sector: 4, movedAt: 100, stealthActive: true });
+  expect(earlyFootings.has("3")).toBe(false);
   test.rerender({ isActive: true, sector: 4 });
   expect(earlyFootings.size).toBe(0);
   await settle();

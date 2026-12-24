@@ -1152,11 +1152,15 @@ const SectorScene = (props: SectorProps & { centerEntry: SectorWindowEntry }) =>
   };
 
   /** Forget a pending arrival for a player who left or hid. */
-  const cancelArrival = (userId: string) => {
-    arrivalsRef.current.wanted.delete(userId);
-    arrivalsRef.current.queued.delete(userId);
-    arrivalsRef.current.earlyFootings.delete(userId);
-    arrivalsRef.current.footings.delete(userId);
+  const cancelArrival = (userId: string, departedAt?: number) => {
+    const { wanted, queued, footings, earlyFootings } = arrivalsRef.current;
+    wanted.delete(userId);
+    queued.delete(userId);
+    footings.delete(userId);
+    // A stop after a return can reach this sector before either crossing.
+    const stop = earlyFootings.get(userId);
+    if (stop && (departedAt === undefined || stop.at <= departedAt))
+      earlyFootings.delete(userId);
   };
 
   /** Stand the own marker on a tile instantly; state publishes when the walk settles. */
@@ -2192,7 +2196,7 @@ const SectorScene = (props: SectorProps & { centerEntry: SectorWindowEntry }) =>
             travel.scene.current?.forgetFooting(data.userId, cell, movedAt);
             // A broadcast with another sector means the user left this one
             if (data.sector !== props.sector) {
-              cancelArrival(data.userId);
+              cancelArrival(data.userId, data.stealthActive ? undefined : movedAt);
               const idx = usersRef.current.findIndex((u) => u.userId === data.userId);
               if (idx !== -1) {
                 usersRef.current.splice(idx, 1);
