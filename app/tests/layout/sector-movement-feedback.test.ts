@@ -613,6 +613,32 @@ it("confirms intermediate tiles without rewinding a newer offset", () => {
   expect(test.scope.arrivalsRef.current.earlyFootings.get("walker")).toEqual(point);
 });
 
+it.each([50, 400])(
+  "orders rooftop stops when a same-tile return beats the outbound move (stop at %i)",
+  (at) => {
+    const player = { ...remotePosition(1), status: "AWAKE" };
+    const test = walkScope([player], true);
+    const stop = {
+      userId: "walker",
+      sector: 1,
+      col: 1,
+      row: 0,
+      x: 1.2,
+      z: 0,
+      at,
+      jump: { y: 6 },
+    };
+    test.footing(stop);
+    test.broadcast(player);
+    expect(test.remote.get("walker")).toMatchObject(stop);
+    test.broadcast({ ...player, movedAt: 300 });
+    test.broadcast(timedArrival(2, 200));
+    expect(test.scope.usersRef.current[0]).toMatchObject(player);
+    if (at > 300) expect(test.remote.get("walker")).toMatchObject(stop);
+    else expect(test.remote.has("walker")).toBe(false);
+  },
+);
+
 it("keeps a returning player when the outbound departure arrives late", async () => {
   const test = walkScope([remotePosition(0)]);
   test.scope.isActiveRef.current = false;

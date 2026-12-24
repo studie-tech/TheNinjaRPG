@@ -1607,7 +1607,9 @@ export const createWorldTravelScene = async (options: TravelSceneOptions) => {
     },
     forgetFooting: (id: string, cell: TravelCell, movedAt?: number) => {
       const current = remote.get(id);
-      if (!current || sameTravelCell(current, cell)) return;
+      if (!current) return;
+      // A timed return to the same tile can arrive before the outbound move.
+      if (movedAt === undefined && sameTravelCell(current, cell)) return;
       // A stop can reach us before intermediate tiles of the same walk.
       if (
         cell.sector === current.sector &&
