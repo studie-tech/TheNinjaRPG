@@ -22,10 +22,7 @@ export const TravelCharacterActions = ({
   onClose,
 }: {
   user: SectorUser;
-  snapshot: Pick<TravelActorsSnapshot, "viewer" | "users"> & {
-    friendlyAttack: boolean;
-    wars?: Parameters<typeof travelActionAvailability>[3];
-  };
+  snapshot: CharacterActionSnapshot;
   getBounds: () => DOMRect | null;
   boundary: HTMLElement | null;
   onAction: (kind: "attack" | "heal" | "info") => void;
@@ -44,29 +41,21 @@ export const TravelCharacterActions = ({
     }),
     [getBounds],
   );
-  const viewer = snapshot.viewer;
-  if (!viewer || user.userId === viewer.userId || user.isNpc) return null;
-  const actions = travelActionAvailability(
-    viewer,
-    user,
-    snapshot.friendlyAttack,
-    snapshot.wars,
-  );
-  const alone = isAloneOnTile(snapshot.users, user, viewer.userId);
+  const actions = getTravelCharacterActions(user, snapshot);
   const choices = (
     [
       {
         kind: "attack",
         label: "Attack",
         icon: Swords,
-        shown: actions.attack && (alone || user.username === CREATOR_USERNAME),
+        shown: actions.attack,
       },
-      { kind: "heal", label: "Heal", icon: HeartPlus, shown: actions.heal && alone },
+      { kind: "heal", label: "Heal", icon: HeartPlus, shown: actions.heal },
       {
         kind: "info",
         label: "Profile",
         icon: Info,
-        shown: actions.info && (alone || user.isVillageDuty),
+        shown: actions.info,
       },
     ] as const
   ).filter((choice) => choice.shown);
@@ -136,4 +125,33 @@ export const useTravelCharacterSelection = (sector: number) => {
       });
     },
   };
+};
+
+/** Crowded tiles use Scouting on tap unless a figure has its own action. */
+export const getTravelCharacterActions = (
+  user: SectorUser,
+  snapshot: CharacterActionSnapshot,
+) => {
+  const viewer = snapshot.viewer;
+  if (!viewer || user.userId === viewer.userId || user.isNpc)
+    return { attack: false, heal: false, info: false, scout: false };
+  const actions = travelActionAvailability(
+    viewer,
+    user,
+    snapshot.friendlyAttack,
+    snapshot.wars,
+  );
+  const alone = isAloneOnTile(snapshot.users, user, viewer.userId);
+  const attack = actions.attack && (alone || user.username === CREATOR_USERNAME);
+  return {
+    attack,
+    heal: actions.heal && alone,
+    info: actions.info && (alone || !!user.isVillageDuty),
+    scout: !alone && !user.isVillageDuty && !attack && user.status === "AWAKE",
+  };
+};
+
+type CharacterActionSnapshot = Pick<TravelActorsSnapshot, "viewer" | "users"> & {
+  friendlyAttack: boolean;
+  wars?: Parameters<typeof travelActionAvailability>[3];
 };

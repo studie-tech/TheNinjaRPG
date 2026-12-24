@@ -61,3 +61,33 @@ it("accepts a second finger for jumping while steering", () => {
   fireEvent.click(button, { detail: 1 });
   expect(jump).toHaveBeenCalledTimes(1);
 });
+
+it("steers with a second thumb and ignores unrelated touches until capture ends", () => {
+  const steer = vi.fn();
+  const view = render(<TravelStick steer={steer} jump={vi.fn()} />);
+  const stick = view.getByRole("button", { name: "Drag to walk" });
+  stick.getBoundingClientRect = () => new DOMRect(0, 0, 100, 100);
+  stick.setPointerCapture = vi.fn();
+  // Touches implicitly capture their target even when the stick ignores them.
+  stick.hasPointerCapture = () => true;
+  const thumb = {
+    pointerType: "touch",
+    isPrimary: false,
+    pointerId: 2,
+    clientX: 50,
+    clientY: 0,
+  };
+  const other = { ...thumb, pointerId: 3, clientY: 100 };
+  fireEvent.pointerDown(stick, thumb);
+  expect(steer).toHaveBeenLastCalledWith({ x: 0, z: -1 });
+  fireEvent.pointerDown(stick, other);
+  fireEvent.pointerMove(stick, other);
+  fireEvent.lostPointerCapture(stick, other);
+  expect(steer).toHaveBeenCalledTimes(1);
+  fireEvent.pointerMove(stick, { ...thumb, clientY: 100 });
+  expect(steer).toHaveBeenLastCalledWith({ x: 0, z: 1 });
+  fireEvent.lostPointerCapture(stick, thumb);
+  expect(steer).toHaveBeenLastCalledWith({ x: 0, z: 0 });
+  fireEvent.pointerDown(stick, other);
+  expect(steer).toHaveBeenLastCalledWith({ x: 0, z: 1 });
+});
