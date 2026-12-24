@@ -93,16 +93,16 @@ const mount = (
     isResetElsewhere?: () => boolean;
     getResetInfo?: () => Promise<typeof freeReset>;
     resetGate?: Promise<void>;
-    onReset?: () => void;
+    onReset?: (input: unknown) => void;
   } = {},
 ) => {
   let isReset = false;
-  const trpcClient = fakeTrpcClient(async (path) => {
+  const trpcClient = fakeTrpcClient(async (path, input) => {
     const active =
       isReset || isResetElsewhere() ? [] : skills.filter((entry) => entry.activated);
     if (path === "skillTree.getResetInfo") return getResetInfo();
     if (path === "skillTree.resetSkillPoints") {
-      onReset();
+      onReset(input);
       await resetGate;
       isReset = resetResult.success;
       if (isResponseLost) throw new Error("connection lost");
@@ -236,16 +236,20 @@ it("keeps the skills, explains a rejected reset and reads the price again", asyn
   reputationPoints = 30;
   let isFree = true;
   const message = "Your reset allowance or reputation balance changed.";
+  const sent: unknown[] = [];
   const view = mount([owned("Vampire", 1, 1, utility)], {
     resetResult: { success: false, message },
     getResetInfo: async () => (isFree ? freeReset : noFreeReset),
-    onReset: () => {
+    onReset: (input) => {
+      sent.push(input);
       isFree = false;
     },
   });
   const { dialog } = await openOverview(view, 1);
   await confirmReset(view);
   expect((await view.findByRole("alert")).textContent).toBe(message);
+  // The server refuses to charge for a reset the player confirmed as free.
+  expect(sent).toEqual([{ expectFree: true }]);
   expect(within(dialog).getByText("About Vampire")).toBeTruthy();
   expect(
     await view.findByRole("button", { name: "Reset Skills for 30 Reps" }),

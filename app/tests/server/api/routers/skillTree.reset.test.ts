@@ -1,6 +1,6 @@
 import { beforeEach, expect, it } from "bun:test";
 import { eq } from "drizzle-orm";
-import { actionLog, userData, userSkill } from "@/drizzle/schema";
+import { actionLog, skillTree, userData, userSkill } from "@/drizzle/schema";
 import { skillTreeRouter } from "@/server/api/routers/skillTree";
 import { insertUsers } from "../../../setup/factories";
 import {
@@ -12,16 +12,14 @@ import {
 
 const userId = "skill-resetter";
 
-const reset = async () =>
-  callerForDatabase(
-    skillTreeRouter,
-    userId,
-    await getTestDatabase(),
-  ).resetSkillPoints();
+const reset = async (input?: { expectFree: boolean }) =>
+  callerForDatabase(skillTreeRouter, userId, await getTestDatabase()).resetSkillPoints(
+    input,
+  );
 
 describeWithDatabase("skill point reset messages", () => {
   beforeEach(async () => {
-    await resetTables(actionLog, userSkill, userData);
+    await resetTables(actionLog, userSkill, skillTree, userData);
   });
 
   it("names no supporter tier for the reset every account gets", async () => {
@@ -52,5 +50,26 @@ describeWithDatabase("skill point reset messages", () => {
     ]);
     await reset();
     expect((await reset()).message).toBe("Skill points reset!");
+  });
+
+  it("charges nothing when the free reset the player confirmed is spent", async () => {
+    await insertUsers([
+      { userId, username: "Resetter", federalStatus: "NONE", reputationPoints: 100 },
+    ]);
+    expect((await reset({ expectFree: true })).success).toBe(true);
+    const db = await getTestDatabase();
+    await db
+      .insert(skillTree)
+      .values({ id: "skill", name: "Skill", image: "", description: "", effects: [] });
+    await db.insert(userSkill).values({ id: "kept", userId, skillId: "skill" });
+
+    const refused = await reset({ expectFree: true });
+    expect(refused.success).toBe(false);
+    expect(refused.message).toContain("already been used");
+    const [user] = await db.select().from(userData).where(eq(userData.userId, userId));
+    expect(user?.reputationPoints).toBe(100);
+    expect(await db.select().from(userSkill)).toHaveLength(1);
+
+    expect((await reset({ expectFree: false })).message).toBe("Skill points reset!");
   });
 });

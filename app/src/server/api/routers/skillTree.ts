@@ -88,6 +88,9 @@ import {
 } from "@/validators/skillTree";
 import { userDeltaResponseSchema } from "@/validators/userCache";
 
+/** What the player confirmed, so a reset shown as free is never charged. */
+const resetSkillPointsSchema = z.object({ expectFree: z.boolean() }).optional();
+
 const skillTreeFolderSchema = z.object({
   name: z.string().min(1).max(191),
   image: z.string().max(512).optional(),
@@ -545,8 +548,9 @@ export const skillTreeRouter = createTRPCRouter({
   // Reset user's skill points (clear all skills and refund points)
   resetSkillPoints: protectedProcedure
     .meta({ mcp: { description: "Reset user's skill tree" } })
+    .input(resetSkillPointsSchema)
     .output(userDeltaResponseSchema)
-    .mutation(async ({ ctx }) => {
+    .mutation(async ({ ctx, input }) => {
       // Fetch user data
       const updatedUser = await fetchUpdatedUser({
         client: ctx.drizzle,
@@ -571,6 +575,13 @@ export const skillTreeRouter = createTRPCRouter({
         freeResetsUsed,
         isStaffFreeReset,
       );
+
+      // Guard: another session may have spent the free reset the player confirmed
+      if (input?.expectFree && !isFreeReset) {
+        return errorResponse(
+          "Your free reset has already been used. Nothing was reset or charged.",
+        );
+      }
 
       // Guard: if not free, ensure user can afford
       if (!isFreeReset && user.reputationPoints < COST_SKILL_RESET) {
