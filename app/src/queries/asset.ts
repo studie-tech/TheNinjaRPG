@@ -31,8 +31,6 @@ import {
 } from "@/drizzle/schema";
 import type { DrizzleClient } from "@/server/db";
 import type { ZodGameAssetType } from "@/validators/asset";
-import type { CharacterConfig } from "@/validators/characterAsset";
-import type { CharacterManifestReference } from "@/validators/characterManifest";
 
 /** Build the listing of released assets placed on new battlefields. */
 export const selectBattlefieldAssets = (client: Pick<DrizzleClient, "query">) =>
@@ -336,29 +334,6 @@ export const selectCharacterSeedIdentities = (
     .select({ id: gameAsset.id, type: gameAsset.type })
     .from(gameAsset)
     .where(inArray(gameAsset.id, ids));
-
-/** Compact only an exact published design; concurrent or staff-authored changes remain inline. */
-export const compactCharacterAsset = (
-  client: Pick<DrizzleClient, "update">,
-  id: string,
-  configuration: CharacterConfig,
-  manifest: CharacterManifestReference,
-) =>
-  client
-    .update(gameAsset)
-    .set({
-      characterConfig: null,
-      characterManifest: manifest,
-      licenseDetails: "",
-      url: "",
-    })
-    .where(
-      and(
-        eq(gameAsset.id, id),
-        eq(gameAsset.type, "CHARACTER"),
-        sql`JSON_REMOVE(${gameAsset.characterConfig}, '$.attributions', '$.sourceUrl', '$.upstream') = CAST(${JSON.stringify(configuration)} AS JSON)`,
-      ),
-    );
 
 /** Build the `actionLog` insert for `update`. */
 export const insertActionLogForUpdate = (

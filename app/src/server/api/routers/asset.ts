@@ -311,12 +311,11 @@ export const gameAssetRouter = createTRPCRouter({
         if (input.data.characterConfig)
           return errorResponse("Native designs cannot include sprite sheet settings.");
         try {
-          const model = await readCharacterModelDefinition(entry.id, native);
+          const [model, previous] = await Promise.all([
+            readCharacterModelDefinition(entry.id, native),
+            readCharacterModelDefinition(entry.id, entry.characterManifest),
+          ]);
           if (!model) return errorResponse("The native model is unavailable.");
-          const previous = await readCharacterModelDefinition(
-            entry.id,
-            entry.characterManifest,
-          );
           const verified = await validateCharacterModelResources(model, previous);
           if (
             canonicalJson(verified.presentation.surfaces) !==
