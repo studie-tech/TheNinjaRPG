@@ -213,7 +213,7 @@ export const ResetSkillsButton: React.FC<ResetSkillsButtonProps> = ({
       }
       onAccept={(e) => {
         e.preventDefault();
-        resetSkills();
+        resetSkills({ expectFree: Boolean(isFree) });
       }}
     >
       This will reset all your skill tree investments and refund all spent skill points
