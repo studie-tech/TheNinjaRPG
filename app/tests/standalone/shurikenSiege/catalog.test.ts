@@ -15,12 +15,6 @@ import * as models from "@/libs/rendering/world3d/modelMedia";
 import terrainSurface from "@/libs/rendering/world3d/terrainSurface.json";
 import { towerDefenseEnemyLooks } from "@/libs/rendering/world3d/towerDefenseActors";
 import { collectShurikenSiegeMedia } from "@/standalone/shurikenSiege/media";
-import {
-  bundledMediaKey,
-  serveBundledMedia,
-  textureImageUrl,
-  transformImageUrl,
-} from "@/utils/image";
 import type { CharacterModelProfile } from "@/validators/characterModel";
 import type { CharacterAnimationName } from "@/validators/characterSprites";
 import { packCharacterMedia } from "../../setup/characterMedia";
@@ -158,15 +152,9 @@ it("rejects an incomplete native dependency graph instead of shipping a partiall
   );
 });
 
-it("serves every fitted hero and raider model from the portal at each detail level", async () => {
-  const media = await collectShurikenSiegeMedia(fixture().read);
-  const bundled = new Map(
-    [...media].map((url, i) => [
-      bundledMediaKey(transformImageUrl(url)),
-      `assets/${i}`,
-    ]),
-  );
-  const missing: string[] = [];
+it("archives every fitted hero and raider model and texture at each detail level", async () => {
+  const f = fixture(),
+    media = await collectShurikenSiegeMedia(f.read);
   vi.spyOn(fitted, "readFittedAppearance").mockImplementation(
     async (look, _, _sources, belt) =>
       fitted.completeFittedAppearance(
@@ -174,11 +162,8 @@ it("serves every fitted hero and raider model from the portal at each detail lev
         {
           designs: {
             "hooded-cloak": {
-              category: "equipment",
+              ...f.profiles.get("hooded-cloak")!.metadata,
               replacementSlots: ["hair", "bandana"],
-              replacesBodyParts: [],
-              defaultColor: "black",
-              defaultEyes: "brown",
             },
           },
         },
@@ -223,15 +208,9 @@ it("serves every fitted hero and raider model from the portal at each detail lev
       }
     }
   }
-  serveBundledMedia(bundled, (url) => missing.push(url));
-  try {
-    textureImageUrl(libraryReference.url, 0);
-    for (const [ref] of acquire.mock.calls) {
-      textureImageUrl(ref.url, 0);
-      for (const texture of ref.textures ?? []) textureImageUrl(texture.url, 0);
-    }
-    expect(missing).toEqual([]);
-  } finally {
-    serveBundledMedia(null);
+  expect(media.has(libraryReference.url)).toBe(true);
+  for (const [ref] of acquire.mock.calls) {
+    expect(media.has(ref.url)).toBe(true);
+    for (const texture of ref.textures ?? []) expect(media.has(texture.url)).toBe(true);
   }
 });
