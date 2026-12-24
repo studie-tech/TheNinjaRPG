@@ -77,7 +77,7 @@ it("keeps a tapped entrance through touch release and mouse travel to the card",
       useMapLocationSelection(sector, [tower, hut], arrived),
     { initialProps: { sector: tower.sector, arrived: [] as MapLocation[] } },
   );
-  const { select, onHover } = result.current;
+  const { pinLocation, onHover } = result.current;
   act(() => onHover(tower.id, "touch"));
   expect(result.current.location).toBeUndefined();
   act(() => onHover(tower.id, "mouse"));
@@ -85,23 +85,23 @@ it("keeps a tapped entrance through touch release and mouse travel to the card",
   act(() => onHover(null, "mouse"));
   expect(result.current.location).toBeUndefined();
 
-  act(() => select(tower.id));
+  act(() => pinLocation(tower.id));
   act(() => onHover(null, null));
   act(() => onHover(null, null));
   expect(result.current.location).toBe(tower);
   act(() => onHover(hut.id, "mouse"));
   act(() => onHover(null, "mouse"));
   expect(result.current.location).toBe(tower);
-  act(() => select(null));
+  act(() => pinLocation(null));
   expect(result.current.location).toBeUndefined();
 
-  act(() => select(tower.id));
-  act(() => select(hut.id));
+  act(() => pinLocation(tower.id));
+  act(() => pinLocation(hut.id));
   expect(result.current.location).toBe(hut);
   rerender({ sector: tower.sector, arrived: [hut] });
   rerender({ sector: tower.sector, arrived: [] });
   expect(result.current.location).toBeUndefined();
-  act(() => select(tower.id));
+  act(() => pinLocation(tower.id));
   rerender({ sector: tower.sector + 1, arrived: [] });
   rerender({ sector: tower.sector, arrived: [] });
   expect(result.current.location).toBeUndefined();
