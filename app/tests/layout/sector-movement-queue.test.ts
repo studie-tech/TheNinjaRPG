@@ -310,6 +310,22 @@ it("clears a completed crossing when there is no later destination", async () =>
   expect(test.scope.routeTargetRef.current).toBeNull();
 });
 
+it("anchors a confirmed steering stride without replaying the mapped entry walk", async () => {
+  const test = setup();
+  const isLanding = vi.fn(() => true);
+  Object.assign(test.scope.travel.scene, {
+    current: { walker: { isLanding }, recenter: vi.fn() },
+  });
+  await test.applyCrossing({ ...landed, entryLatitude: 4 }, {}, test.requested);
+  expect(isLanding).toHaveBeenCalledWith({ sector: 2, col: 3, row: 5 });
+  expect(test.scope.reAnchorToSector).toHaveBeenCalledWith(2, 3, 5);
+  expect(test.scope.animateWalk).not.toHaveBeenCalled();
+  expect(test.scope.runQuestTriggers).toHaveBeenCalledWith(
+    expect.objectContaining(landed),
+    true,
+  );
+});
+
 it("preserves a queued route through a server-driven crossing", async () => {
   const test = setup();
   const latest = { sector: 1, x: 20, y: 7 };

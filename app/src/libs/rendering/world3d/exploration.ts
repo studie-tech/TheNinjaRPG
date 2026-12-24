@@ -32,6 +32,24 @@ import {
   type TravelCell,
   WORLD_HEX_RADIUS,
 } from "@/libs/sector-map/footing";
+import type { WindowNav } from "@/libs/sector-map/navigation";
+
+/** A crossing must start on the correct edge along every axis it traverses. */
+const sharesExit = (
+  nav: WindowNav | null,
+  marker: TravelCell,
+  edge: TravelCell,
+  landing: TravelCell,
+) => {
+  const from = nav?.offsetOf(marker.sector);
+  const to = nav?.offsetOf(landing.sector);
+  return (
+    from &&
+    to &&
+    (from.dx === to.dx || marker.col === edge.col) &&
+    (from.dy === to.dy || marker.row === edge.row)
+  );
+};
 
 const walkSpeed = 3.6;
 // Leave room for a pair of impulses inside the 60 samples per minute budget.
@@ -132,6 +150,8 @@ export const createSectorWalker = (
       wake();
     },
     point: () => current,
+    isLanding: (cell: TravelCell) =>
+      !!crossing && sameTravelCell(crossing.landing, cell),
     isMoving: () => !!(crossing || velocity.x || velocity.z),
     turnTarget: () => turnTarget,
     arrival: (sector: number, col: number, row: number) => {
@@ -181,10 +201,33 @@ export const createSectorWalker = (
       const target = snapshot.routeTarget;
       const followingMarker =
         target?.sector === sector && target.x === col && target.y === row;
+      const entry =
+        crossing && crossing.from.sector !== crossing.landing.sector
+          ? crossing.landing
+          : undefined;
+      const followingEntry =
+        entry &&
+        travelling &&
+        target?.sector === entry.sector &&
+        target.x === entry.col &&
+        target.y === entry.row;
+      // The entry can already be queued behind the last local write. Preserve
+      // that entry and let the same prediction budget cover both waits.
+      const entering = entry && (crossing?.requestedAt === undefined || followingEntry);
       if (crossing) {
         const { from, landing, requestedAt } = crossing;
+        // A diagonal corner is one stride, but the server crosses east/west first.
+        const intermediate =
+          followingEntry &&
+          sector !== from.sector &&
+          sector !== landing.sector &&
+          nav?.offsetOf(sector);
+        const between =
+          intermediate &&
+          intermediate.dx === nav?.offsetOf(landing.sector)?.dx &&
+          intermediate.dy === nav?.offsetOf(from.sector)?.dy;
         if (
-          !sameTravelCell(from, marker) ||
+          (!sameTravelCell(from, marker) && !between) ||
           (requestedAt === undefined &&
             (!followingMarker || !snapshot.enabled || !snapshot.thirdPerson)) ||
           (requestedAt !== undefined && !travelling && now - requestedAt >= 300)
@@ -193,13 +236,6 @@ export const createSectorWalker = (
           current = sameTravelCell(from, marker) ? from : undefined;
           crossing = undefined;
           dirtySince = undefined;
-        } else if (
-          requestedAt === undefined &&
-          !travelling &&
-          (now >= nextSprintStep || !keys.has("shift") || (!velocity.x && !velocity.z))
-        ) {
-          crossing.requestedAt = now;
-          sendStep(landing, now);
         }
       }
       if (!current || (!crossing && !sameTravelCell(current, marker))) {
@@ -224,7 +260,7 @@ export const createSectorWalker = (
         : back * Math.cos(yaw) - right * Math.sin(yaw);
       const length = Math.hypot(dx, dz);
       // The first frame after idle establishes the clock. Keep the input for a timed stride.
-      if (delta === 0 && length > 0) return true;
+      if (delta === 0 && length > 0 && !crossing) return true;
       const pace = goal || keys.has("shift") ? sprintSpeed : walkSpeed;
       const stride = pace * delta;
       const scale = length ? stride / Math.max(goal ? stride : 1, length) : 0;
@@ -286,25 +322,18 @@ export const createSectorWalker = (
         const outside = !insideTravelCell(point);
         // A sprint can cover several cells during a single round trip. Coalesce
         // only unsent steps, keeping a bounded prediction and one request in flight.
-        const border = crossing?.landing.sector !== sector ? crossing : undefined;
-        const entering =
-          border &&
-          travelling &&
-          target?.sector === border.landing.sector &&
-          target.x === border.landing.col &&
-          target.y === border.landing.row;
+        const border = entry ? crossing : undefined;
         const landing =
           outside &&
           (!crossing ||
             (crossing.steps < 3 && (crossing.requestedAt === undefined || entering))) &&
-          // Only the border entry itself already has a request. Replacing
-          // any later prediction would skip the tile we are leaving.
+          // The entry is always submitted. Further tiles must be safe to batch.
           (!crossing ||
-            (entering && crossing.steps === 1) ||
-            options.canBatchStep?.(cell) !== false) &&
+            (entering && sameTravelCell(cell, crossing.landing)) ||
+            options.canBatchStep?.(cell, border?.landing ?? marker) !== false) &&
           nav &&
           options.onStep &&
-          (!travelling || entering || (enteredOnFoot && followingMarker))
+          (!travelling || (border && entering) || (enteredOnFoot && followingMarker))
             ? adjacentFooting(nav, cell, point)
             : undefined;
         if (landing && entering && border && landing.sector === cell.sector) {
@@ -312,34 +341,36 @@ export const createSectorWalker = (
           // beyond it. Never predict a second sector change.
           border.steps++;
           current = landing;
-        } else if (landing && !border && (landing.sector === sector || !crossing)) {
-          // Predict a border only from the actual edge marker. Its write
-          // waits for the preceding tile to be confirmed like any other step.
-          // Only hold back a second ordinary sprint step for batching.
+        } else if (
+          landing &&
+          !border &&
+          (landing.sector === sector ||
+            !crossing ||
+            sharesExit(nav, marker, cell, landing))
+        ) {
+          // A queued stride along this same edge can ride with the crossing.
+          // Reaching a new edge still requires its own confirmed position.
           const batch =
             !crossing &&
             followingMarker &&
             landing.sector === sector &&
             keys.has("shift") &&
             now < nextSprintStep &&
-            options.canBatchStep?.(landing);
+            options.canBatchStep?.(landing, marker);
           if (!batch) nextSprintStep = 0;
-          const defer = travelling || batch;
           crossing = {
             from: crossing?.from ?? current,
             steps: (crossing?.steps ?? 0) + 1,
             landing,
-            requestedAt: defer ? undefined : now,
           };
           current = landing;
           dirtySince = undefined;
-          if (!defer) sendStep(landing, now);
         } else {
-          const next = outside ? clipFooting(point) : point;
+          const next = outside ? clipFooting(point, current) : point;
           if (Math.hypot(next.x - current.x, next.z - current.z) > 0.00001) {
             current = { ...cell, ...next };
             dirtySince ??= now;
-          } else {
+          } else if (!(outside && crossing && steering)) {
             // A wall or a closed edge can stop even held input. Let the scene rest.
             velocity.x = velocity.z = 0;
             moving = false;
@@ -349,6 +380,17 @@ export const createSectorWalker = (
       if (goal && (length <= stride || !moving || !destination)) {
         destination = undefined;
         velocity.x = velocity.z = 0;
+      }
+      // Include this frame's stride before flushing a queued step. A reply
+      // between frames must not turn the send frame into a stop at the edge.
+      if (
+        crossing &&
+        crossing.requestedAt === undefined &&
+        !travelling &&
+        (now >= nextSprintStep || !keys.has("shift") || !moving)
+      ) {
+        crossing.requestedAt = now;
+        sendStep(crossing.landing, now);
       }
       shareFooting(snapshot, now, moving);
       return moving || !!crossing;

@@ -1520,9 +1520,16 @@ const SectorScene = (props: SectorProps & { centerEntry: SectorWindowEntry }) =>
     const hasQueuedTarget = routeTargetRef.current !== requestTarget;
     if (!hasQueuedTarget) pendingCrossRef.current = null;
     sectorRef.current = data.sector;
+    // A diagonal stride may land one row away from the mapped entry. Replaying
+    // that leg as a click route would pull the moving camera back to the border.
+    const onFoot = travel.scene.current?.walker.isLanding({
+      sector: data.sector,
+      col: data.longitude,
+      row: data.latitude,
+    });
     const entry = {
-      x: data.entryLongitude ?? data.longitude,
-      y: data.entryLatitude ?? data.latitude,
+      x: onFoot ? data.longitude : (data.entryLongitude ?? data.longitude),
+      y: onFoot ? data.latitude : (data.entryLatitude ?? data.latitude),
     };
     // A rendered destination keeps walking in its frame, with no scene rebuild.
     const anchored = reAnchorToSector(data.sector, entry.x, entry.y);
@@ -2873,7 +2880,7 @@ const SectorScene = (props: SectorProps & { centerEntry: SectorWindowEntry }) =>
             brightness: getWorldCycleBrightness(lightDate),
           };
         },
-        canBatchStep: ({ sector, col, row }) => {
+        canBatchStep: ({ sector, col, row }, origin) => {
           const user = userRef.current;
           const map = sectorWindowRef.current.sectors.find(
             (s) => s.sector === sector,
@@ -2881,8 +2888,8 @@ const SectorScene = (props: SectorProps & { centerEntry: SectorWindowEntry }) =>
           if (
             !user ||
             !map ||
-            (user.longitude !== col && (col === 0 || col === map.width - 1)) ||
-            (user.latitude !== row && (row === 0 || row === map.height - 1)) ||
+            (origin.col !== col && (col === 0 || col === map.width - 1)) ||
+            (origin.row !== row && (row === 0 || row === map.height - 1)) ||
             travelSnapshot.current.autoAttackMode ||
             buildingEntryRef.current ||
             !["wilderness", "water", "road"].includes(
