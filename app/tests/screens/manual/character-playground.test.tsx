@@ -99,6 +99,41 @@ it("inspects native motion and retains each staff character’s look across remo
   localStorage.removeItem("character-playground:another-staff-preview");
 });
 
+it("starts a restored Fall when its clip arrives and retains playback through edits", () => {
+  let now = 1000;
+  vi.spyOn(performance, "now").mockImplementation(() => now);
+  setupPlayground();
+  localStorage.setItem(
+    "character-playground:staff-preview",
+    JSON.stringify({ ...defaultCharacterPlaygroundRecipe(), animation: "die" }),
+  );
+  vi.spyOn(preview, "CharacterPreview").mockImplementation(
+    ({ inspection, onAnimationDuration }) => (
+      <button
+        type="button"
+        aria-label="Load clip"
+        onClick={() => onAnimationDuration?.(1.237)}
+      >
+        {JSON.stringify(inspection)}
+      </button>
+    ),
+  );
+  const view = render(<CharacterPlaygroundScreen />);
+  const scene = view.getByRole("button", { name: "Load clip" });
+  const read = () => JSON.parse(scene.textContent!);
+  expect(read().playing).toBe(false);
+  now = 6000;
+  fireEvent.click(scene);
+  expect(read()).toMatchObject({ playing: true, origin: 6000 });
+  now = 6200;
+  fireEvent.click(view.getByRole("button", { name: "Female" }));
+  fireEvent.click(scene);
+  expect(read().origin).toBe(6000);
+  now = 6500;
+  fireEvent.click(view.getByRole("button", { name: "Pause animation" }));
+  expect(read()).toMatchObject({ playing: false, time: 0.5 });
+});
+
 function setupPlayground() {
   vi.spyOn(access, "useRequireRole").mockReturnValue({
     hasAccess: true,

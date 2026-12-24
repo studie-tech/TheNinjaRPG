@@ -28,4 +28,11 @@ const Loader: React.FC<LoaderProps> = (props) => {
   );
 };
 
+/** Stay above the canvases appended while the arena loads its scenery and characters. */
+export const ArenaLoader = () => (
+  <div className="absolute inset-0 z-[1] flex items-center justify-center bg-black/70 text-white">
+    <Loader explanation="Preparing battlefield..." />
+  </div>
+);
+
 export default Loader;
