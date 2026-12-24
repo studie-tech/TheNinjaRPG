@@ -234,6 +234,27 @@ describeWithDatabase("bulk item equipment", () => {
     });
   });
 
+  it("trades the hands of two worn weapons in one request", async () => {
+    await insertItems([
+      { id: "left", name: "Left", itemType: "WEAPON", slot: "HAND", maxEquips: 1 },
+      { id: "right", name: "Right", itemType: "WEAPON", slot: "HAND", maxEquips: 1 },
+    ]);
+    await insertUserItems([
+      { id: "worn-left", userId, itemId: "left", equipped: "HAND_1" },
+      { id: "worn-right", userId, itemId: "right", equipped: "HAND_2" },
+    ]);
+    const api = await callerFor(itemRouter, userId);
+    const moved = await api.toggleEquip({ userItemId: "worn-left", slot: "HAND_2" });
+    expect(byId(moved.equipmentChanges)).toEqual([
+      { id: "worn-left", equipped: "HAND_2", beforeEquipped: "HAND_1" },
+      { id: "worn-right", equipped: "HAND_1", beforeEquipped: "HAND_2" },
+    ]);
+    expect(await slots()).toMatchObject({
+      "worn-left": "HAND_2",
+      "worn-right": "HAND_1",
+    });
+  });
+
   it("does not equip a hidden item", async () => {
     await insertUserItems([{ id: "spare-cape", userId, itemId: "cape" }]);
     const api = await callerFor(itemRouter, userId);

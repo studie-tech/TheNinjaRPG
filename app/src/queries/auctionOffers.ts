@@ -295,8 +295,15 @@ export const updateUserItemForMoveOfferItem = (
             userId: recipientId,
             isInAuction: reserve,
             activeVariantId: recipientId === row.userId ? row.activeVariantId : null,
+            // A star is the seller's own; a buyer receives the stack unstarred.
             ...(recipientId !== row.userId
-              ? { homeX: null, homeY: null, homeRotation: 0, receivedAt: new Date() }
+              ? {
+                  homeX: null,
+                  homeY: null,
+                  homeRotation: 0,
+                  receivedAt: new Date(),
+                  isFavorite: false,
+                }
               : {}),
             updatedAt: new Date(),
           },
@@ -364,6 +371,7 @@ export const insertUserItemForMoveOfferItem = (
     quantity,
     isInAuction: reserve,
     activeVariantId: recipientId === row.userId ? row.activeVariantId : null,
+    isFavorite: recipientId === row.userId ? snapshot.isFavorite : false,
     homeX: null,
     homeY: null,
     homeRotation: 0,

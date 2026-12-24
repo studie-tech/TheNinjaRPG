@@ -67,26 +67,70 @@ it("renders 15 labelled slots in reading order", () => {
     el.getAttribute("data-slot"),
   );
   expect(order).toEqual([
-    "KEYSTONE",
     "HEAD",
-    "THROWN",
-    "ITEM_1",
     "CHEST",
-    "ITEM_2",
-    "HAND_1",
     "WAIST",
-    "HAND_2",
-    "ITEM_3",
     "LEGS",
+    "FEET",
+    "HAND_1",
+    "HAND_2",
+    "THROWN",
+    "KEYSTONE",
+    "ITEM_1",
+    "ITEM_2",
+    "ITEM_3",
     "ITEM_4",
     "ITEM_5",
-    "FEET",
     "ITEM_6",
   ]);
+
   expect(
-    screen.getByRole("button", { name: "Hand: Shadowsteel Katana" }),
+    screen.getByRole("button", { name: "Hand 1: Shadowsteel Katana" }),
   ).toBeDefined();
   expect(screen.getByRole("button", { name: "Head slot, empty" })).toBeDefined();
+});
+
+it.each(["doll", "board"] as const)(
+  "outlines and names the missing item of every empty slot in the %s",
+  (layout) => {
+    renderFigure({ layout, userItems: [] });
+    const slots = [...document.querySelectorAll<HTMLElement>("[data-slot]")];
+    expect(slots).toHaveLength(15);
+    for (const slot of slots) {
+      expect(slot.getAttribute("aria-label")).toMatch(/ slot, empty$/);
+      const outline = slot.querySelector("[data-slot-outline]");
+      expect(outline?.getAttribute("data-slot-outline")).toBe(slot.dataset.slot!);
+      // A shape of its own, not an empty drawing.
+      expect(outline?.childElementCount).toBeGreaterThan(0);
+    }
+    // Names in view: the nine beside the character, the pouch's inside its slots.
+    for (const name of ["Head", "Waist", "Hand 2", "Keystone", "Pouch 1", "Pouch 6"])
+      expect(screen.getByText(name)).toBeDefined();
+  },
+);
+
+it("keeps the live character while its layout changes", () => {
+  const character = <output>Live character</output>;
+  const props = {
+    userItems: items,
+    activeSlot: undefined,
+    dropTargets: undefined,
+    masteryWarning: () => undefined,
+    onSlotClick: vi.fn(),
+    onDropItem: vi.fn(),
+    character,
+  };
+  const view = render(<EquipmentFigure {...props} layout="doll" />);
+  const live = screen.getByText("Live character");
+  view.rerender(<EquipmentFigure {...props} layout="board" />);
+  expect(screen.getByText("Live character") === live).toBe(true);
+});
+
+it("shows the nine named slots alone in the strip, without the pouch", () => {
+  renderFigure({ layout: "strip" });
+  expect(document.querySelectorAll("[data-slot]")).toHaveLength(9);
+  expect(screen.getByText("Hand 2")).toBeDefined();
+  expect(screen.queryByRole("region", { name: "Battle pouch" })).toBeNull();
 });
 
 it("opens a slot on click, filled or empty", () => {
@@ -108,7 +152,7 @@ it("names equipped variant art and its slot with the displayed variant name", ()
     },
   } as UserItemWithRelations;
   renderFigure({ userItems: [sword] });
-  expect(screen.getByRole("button", { name: "Hand: Blue Katana" })).toBeDefined();
+  expect(screen.getByRole("button", { name: "Hand 1: Blue Katana" })).toBeDefined();
   expect(screen.getByText("Blue Katana art")).toBeDefined();
 });
 
@@ -158,10 +202,25 @@ it("drop calls onDropItem with the slot", () => {
   expect(onDropItem.mock.calls).toEqual([["Raijin Tanto", "HAND_2"]]);
 });
 
-it("does not offer equipped gear as a drag source", () => {
-  renderFigure();
-  expect(slotOf("HAND_1").getAttribute("draggable")).not.toBe("true");
-});
+it.each(["doll", "board", "rail"] as const)(
+  "offers worn items as drag sources in the %s only where the page takes them",
+  (layout) => {
+    const view = renderFigure({ layout });
+    expect(slotOf("HAND_1").getAttribute("draggable")).not.toBe("true");
+    view.unmount();
+    const onDragItem = vi.fn();
+    renderFigure({ layout, onDragItem });
+    expect(slotOf("HAND_1").getAttribute("draggable")).toBe("true");
+    expect(slotOf("HEAD").getAttribute("draggable")).not.toBe("true");
+    const setData = vi.fn();
+    fireEvent.dragStart(slotOf("HAND_1"), {
+      dataTransfer: { setData, effectAllowed: "" },
+    });
+    expect(setData).toHaveBeenCalledWith(USER_ITEM_DRAG_TYPE, "Shadowsteel Katana");
+    fireEvent.dragEnd(slotOf("HAND_1"));
+    expect(onDragItem.mock.calls).toEqual([[items[0]], [null]]);
+  },
+);
 
 it("shows stack size, level and wear the way the mockup does", () => {
   const shuriken = worn("Storm Shuriken", "THROWN", {
@@ -184,7 +243,7 @@ it("shows stack size, level and wear the way the mockup does", () => {
     },
   });
   renderFigure({ userItems: [...items, shuriken, sandals] });
-  expect(slotOf("THROWN").textContent).toContain("×24");
+  expect(slotOf("THROWN").textContent).toContain("24");
   // Worn below half: an orange mark and a bottom bar at its share.
   expect(screen.getByTitle("Durability 40%: repair soon")).toBeDefined();
   expect(
@@ -193,11 +252,50 @@ it("shows stack size, level and wear the way the mockup does", () => {
   expect(slotOf("HAND_1").textContent).toContain("Lv 1");
 });
 
-it("draws equipped art inside the slot's padding instead of over its border", () => {
-  renderFigure();
-  // ContentImage positions its art against the nearest relative box; padding on that box would not inset it.
-  const frame = screen.getByText("Shadowsteel Katana art").parentElement!;
-  expect(frame.className).toContain("relative");
-  expect(frame.className).not.toMatch(/(^|\s)p-\d/);
-  expect(frame.parentElement!.className).toContain("p-1");
+it("shows the wear of a stack, which battles wear down too", () => {
+  const stack = worn("Storm Shuriken", "THROWN", { quantity: 24, durability: 10 });
+  renderFigure({ userItems: [stack] });
+  const slot = slotOf("THROWN");
+  expect(slot.querySelector<HTMLElement>("[data-durability]")?.style.width).toBe("20%");
+  expect(slot.getAttribute("aria-label")).toContain("durability 20%");
+});
+
+it("shows the pouch alone in the strip's place and can leave it off the board", () => {
+  const view = renderFigure({ layout: "pouch" });
+  const slots = () =>
+    [...document.querySelectorAll<HTMLElement>("[data-slot]")].map(
+      (slot) => slot.dataset.slot,
+    );
+  expect(slots()).toHaveLength(6);
+  expect(slots().every((slot) => slot?.startsWith("ITEM_"))).toBe(true);
+  view.unmount();
+  renderFigure({ layout: "board", hasPouch: false });
+  expect(slots()).toHaveLength(9);
+});
+
+it("marks the slot the open card fills among those that fit", () => {
+  renderFigure({ fitSlots: ["HAND_1", "HAND_2"], targetSlot: "HAND_2" });
+  expect(slotOf("HAND_2").getAttribute("aria-current")).toBe("true");
+  expect(slotOf("HAND_2").className).toContain("ring-[3px]");
+  expect(slotOf("HAND_1").getAttribute("aria-current")).toBeNull();
+  expect(slotOf("HAND_1").className).toContain("ring-green-600/60");
+});
+
+it("marks a cosmetic saved while its slot has no gear to show it over", () => {
+  const fox = { name: "Fox Ears", image: null, rarity: "RARE" as const };
+  const look = {
+    slots: ["HEAD", "HAND_1"] as ItemSlot[],
+    cosmeticFor: () => fox,
+    isLoaded: true,
+    below: null,
+  };
+  renderFigure({ look });
+  expect(slotOf("HEAD").getAttribute("aria-label")).toBe(
+    "Head: Fox Ears, cosmetic saved, no gear worn",
+  );
+  expect(slotOf("HEAD").textContent).toContain("Saved");
+  expect(slotOf("HAND_1").getAttribute("aria-label")).toBe(
+    "Hand 1: Fox Ears, cosmetic over Shadowsteel Katana",
+  );
+  expect(slotOf("HAND_1").textContent).not.toContain("Saved");
 });

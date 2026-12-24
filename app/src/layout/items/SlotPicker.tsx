@@ -1,193 +1,354 @@
 "use client";
 
-import { X } from "lucide-react";
+import { ArrowRight, X } from "lucide-react";
+import type { ReactNode } from "react";
 import { Button } from "@/components/ui/button";
 import type { ItemSlot } from "@/drizzle/constants";
 import type { UserItemWithRelations, UserItemWithVariants } from "@/drizzle/schema";
-import ContentImage from "@/layout/ContentImage";
+import DurabilityBar from "@/layout/DurabilityBar";
+import { CHOSEN, SHEET_HEAD } from "@/layout/items/controls";
 import { EQUIPMENT_LAYOUT } from "@/layout/items/EquipmentFigure";
-import { rarityLabel, rarityTextClass } from "@/layout/items/ItemCard";
-import { applyActiveVariant } from "@/libs/item";
+import { ART_LABEL, FavoriteMark, ItemArt, NEW_TAG } from "@/layout/items/ItemCard";
+import { StatTone } from "@/layout/items/StatTone";
+import {
+  applyActiveVariant,
+  finishedImbuementItems,
+  showsItemLevelBadge,
+} from "@/libs/item";
+import type { ComparedStat } from "@/libs/itemStats";
+import {
+  compareUserItems,
+  isEquipment,
+  itemKindWord,
+  shortDifferences,
+  shownEffectRows,
+} from "@/libs/itemStats";
 import { rankSlotCandidates, slotName } from "@/libs/itemsPage";
 import { cn } from "@/libs/shadui";
 
 /**
- * Choose gear for one slot: what is worn there now, then every item that fits, rarest and
- * least worn first. Items the server would refuse stay listed, last, with the reason.
+ * Change what one slot holds: the item worn there now, then every item that fits, favorites
+ * and the rarest first, each with what it would change about the worn one and its Equip
+ * button. Tapping an item opens its card; while that stands beside the list, `openedId`
+ * marks its row. Items the server would refuse stay listed, last, with the reason. It draws
+ * no frame of its own, so a sheet or a panel can hold it.
  */
 export function SlotPicker({
   slot,
   userItems,
   getBlockedReason,
+  isNew,
   onEquip,
   onUnequip,
   onInspect,
-  onShowInBackpack,
+  openedId,
   onClose,
   isPending = false,
 }: SlotPickerProps) {
-  const label =
-    EQUIPMENT_LAYOUT.find((entry) => entry.slot === slot)?.label ?? slotName(slot);
+  const label = placeName(slot);
   const current = userItems.find((ui) => ui.equipped === slot);
   const candidates = rankSlotCandidates(userItems, slot, getBlockedReason);
-  const title = `${label} slot`;
 
   return (
     <section
-      aria-label={title}
+      aria-label={`Change ${label}`}
       aria-busy={isPending}
-      className="flex flex-col gap-3"
-      onKeyDown={(event) => {
-        // Escape inside a dialog opened from here belongs to that dialog.
-        if (
-          event.key === "Escape" &&
-          !event.defaultPrevented &&
-          event.currentTarget.contains(event.target as Node)
-        ) {
-          onClose();
-        }
-      }}
+      className="flex flex-col"
     >
-      <div className="flex items-start gap-2">
-        <div className="flex-1">
-          <h2 className="font-bold text-foreground text-xl">{title}</h2>
-          <p className="text-muted-foreground text-xs">
-            {candidates.length === 1 ? "1 item fits" : `${candidates.length} items fit`}
-          </p>
-        </div>
+      <div className={cn("flex min-h-[32px] items-center gap-[8px]", SHEET_HEAD)}>
+        <h2 className="text-scaled-18/22 font-bold">
+          <span className="sr-only">Change</span> {label}
+        </h2>
+        <span className="text-muted-foreground text-scaled-13">
+          {candidates.length === 1 ? "1 item fits" : `${candidates.length} items fit`}
+        </span>
         <Button
           variant="ghost"
           size="icon"
-          aria-label="Close slot picker"
+          className="-mr-[8px] ml-auto h-[32px] w-[32px] pointer-coarse:-my-[6px] pointer-coarse:-mr-[12px] pointer-coarse:h-[44px] pointer-coarse:w-[44px]"
+          aria-label="Close Change item"
           onClick={onClose}
-          className="h-9 w-9"
         >
-          <X className="h-5 w-5" />
+          <X className="h-[18px] w-[18px]" aria-hidden />
         </Button>
       </div>
 
       {current && (
         <section
-          aria-label="Equipped now"
-          className="flex flex-col gap-2 rounded-lg border-2 border-primary/50 bg-primary/5 p-2"
+          aria-label="Wearing now"
+          className="bg-muted -mx-[8px] mt-[8px] rounded-[12px] px-[8px]"
         >
-          <div className="flex items-center gap-2">
-            <ItemArt userItem={current} />
-            <div className="min-w-0 flex-1">
-              <p className="font-semibold text-muted-foreground text-[11px] uppercase tracking-wide">
-                Equipped now
-              </p>
-              <p className="truncate font-bold text-sm">
-                {applyActiveVariant(current).name}
-              </p>
-              <p className={cn("text-xs", rarityTextClass[current.item.rarity])}>
-                {rarityLabel[current.item.rarity]}
-                {wearText(current)}
-              </p>
-            </div>
-          </div>
-          <div className="flex gap-2">
-            <Button
-              variant="outline"
-              size="sm"
-              className="flex-1"
-              disabled={isPending}
-              onClick={() => onUnequip(current.id, slot)}
-            >
-              Unequip
-            </Button>
-            <Button
-              variant="outline"
-              size="sm"
-              className="flex-1"
-              onClick={() => onInspect(current.id)}
-            >
-              Inspect
-            </Button>
-          </div>
+          <PickerRow
+            userItem={current}
+            onInspect={onInspect}
+            isOpened={current.id === openedId}
+            action={
+              <Button
+                variant="outline"
+                className={ROW_BUTTON}
+                disabled={isPending}
+                onClick={() => onUnequip(current.id, slot)}
+              >
+                Unequip
+              </Button>
+            }
+          >
+            <span className="text-muted-foreground">
+              Wearing now, {itemKindWord(current.item).toLowerCase()}
+            </span>
+            <OwnEffects userItem={current} />
+            <Imbuements userItem={current} />
+          </PickerRow>
         </section>
       )}
 
       {candidates.length > 0 ? (
-        <ul aria-label="Items that fit" className="flex flex-col gap-2">
-          {candidates.map(({ userItem, equippedIn, blockedReason }) => (
-            <li
-              key={userItem.id}
-              data-item-name={userItem.item.name}
-              className="flex items-center gap-2 rounded-lg border bg-card p-2"
-            >
-              <button
-                type="button"
-                aria-label={`Details of ${applyActiveVariant(userItem).name}`}
-                onClick={() => onInspect(userItem.id)}
-                className="flex min-w-0 flex-1 items-center gap-2 rounded-md text-left hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring"
+        <ul aria-label="Items that fit" className="mt-[4px] flex flex-col">
+          {candidates.map(({ userItem, equippedIn, blockedReason }) => {
+            const name = applyActiveVariant(userItem).name;
+            // A weapon in the other hand trades places with the one worn here.
+            const isSwap =
+              !!equippedIn &&
+              equippedIn.startsWith("HAND_") &&
+              slot.startsWith("HAND_");
+            // Gear says what it changes; a potion or bomb, and anything for an empty
+            // slot, says what it does.
+            const isCompared = !!current && !isSwap && isEquipment(userItem.item);
+            return (
+              <li
+                key={userItem.id}
+                data-item-name={userItem.item.name}
+                className="border-input border-t first:border-t-0"
               >
-                <ItemArt userItem={userItem} />
-                <span className="min-w-0 flex-1">
-                  <span className="block truncate font-bold text-sm">
-                    {applyActiveVariant(userItem).name}
-                  </span>
-                  <span
-                    className={cn(
-                      "block text-xs",
-                      rarityTextClass[userItem.item.rarity],
-                    )}
-                  >
-                    {rarityLabel[userItem.item.rarity]}
-                    {wearText(userItem)}
-                    {equippedIn && ` · Equipped in ${slotName(equippedIn)}`}
-                  </span>
+                <PickerRow
+                  userItem={userItem}
+                  onInspect={onInspect}
+                  isOpened={userItem.id === openedId}
+                  isNew={isNew?.(userItem)}
+                  kind={itemKindWord(userItem.item)}
+                  action={
+                    <Button
+                      variant="outline"
+                      className={ROW_BUTTON}
+                      aria-label={`Equip ${name}`}
+                      disabled={!!blockedReason || isPending}
+                      onClick={() => onEquip(userItem.id, slot)}
+                    >
+                      {equippedIn ? "Move here" : "Equip"}
+                    </Button>
+                  }
+                >
+                  {equippedIn && (
+                    <span className="text-muted-foreground">
+                      Worn in {placeName(equippedIn)}
+                    </span>
+                  )}
+                  {isSwap ? (
+                    <span>{current ? "Swaps the two hands" : `Moves to ${label}`}</span>
+                  ) : isCompared ? (
+                    <Differences stats={compareUserItems(userItem, current)} />
+                  ) : (
+                    <OwnEffects userItem={userItem} />
+                  )}
+                  {!isSwap && <Imbuements userItem={userItem} />}
                   {blockedReason && (
-                    <span className="block font-semibold text-destructive text-xs">
+                    <span className="text-destructive font-semibold dark:text-red-400">
                       {blockedReason}
                     </span>
                   )}
-                </span>
-              </button>
-              <Button
-                size="sm"
-                aria-label={`Equip ${applyActiveVariant(userItem).name}`}
-                disabled={!!blockedReason || isPending}
-                onClick={() => onEquip(userItem.id, slot)}
-              >
-                Equip
-              </Button>
-            </li>
-          ))}
+                </PickerRow>
+              </li>
+            );
+          })}
         </ul>
       ) : (
-        <p className="py-4 text-center text-muted-foreground text-sm">
+        <p className="text-muted-foreground text-scaled-13/18 py-[16px] text-center">
           Nothing in your bags fits this slot
         </p>
       )}
-
-      <Button variant="outline" onClick={onShowInBackpack}>
-        Show Backpack
-      </Button>
     </section>
   );
 }
 
-/** Displays the active variant art with the item rarity. */
-function ItemArt({ userItem }: { userItem: UserItemWithRelations }) {
-  const look = applyActiveVariant(userItem as UserItemWithVariants);
+/** One item: its art, name and lines, which open its card, and its button. */
+function PickerRow({
+  userItem,
+  kind,
+  isNew = false,
+  isOpened,
+  onInspect,
+  action,
+  children,
+}: {
+  userItem: UserItemWithRelations;
+  /** The item's kind, beside its name. */
+  kind?: string;
+  isNew?: boolean;
+  /** Its card is open. */
+  isOpened: boolean;
+  onInspect: (userItemId: string) => void;
+  action: ReactNode;
+  children: ReactNode;
+}) {
+  const { name } = applyActiveVariant(userItem);
   return (
-    <span className="relative h-11 w-11 shrink-0">
-      <ContentImage
-        image={look.image}
-        alt={look.name}
-        rarity={userItem.item.rarity}
-        className="h-11 w-11"
-      />
-    </span>
+    <div
+      className={cn(
+        // The mark reaches past the row, whose text keeps its column.
+        "-mx-[8px] flex items-center gap-[10px] rounded-[12px] px-[8px]",
+        isOpened && CHOSEN,
+      )}
+    >
+      <button
+        type="button"
+        data-picker-item={userItem.id}
+        aria-label={`Details of ${name}`}
+        aria-current={isOpened ? "true" : undefined}
+        onClick={() => onInspect(userItem.id)}
+        className="hover:bg-foreground/[0.04] focus-visible:ring-ring flex min-w-0 flex-1 cursor-pointer items-center gap-[12px] rounded-[10px] py-[8px] text-left outline-none focus-visible:ring-2"
+      >
+        <PickerArt userItem={userItem} />
+        <span className="text-scaled-12/15 flex min-w-0 flex-1 flex-col">
+          <span className="flex flex-wrap items-center gap-x-[6px]">
+            <span className="text-scaled-13.5/17 font-bold wrap-break-word">
+              {name}
+            </span>
+            {userItem.isFavorite && <FavoriteMark />}
+            {isNew && (
+              <span className="text-scaled-11/16 rounded-[6px] bg-orange-600 px-[5px] font-bold text-white">
+                {NEW_TAG}
+              </span>
+            )}
+            {kind && <span className="text-muted-foreground">{kind}</span>}
+          </span>
+          {children}
+        </span>
+      </button>
+      {action}
+    </div>
   );
 }
 
-/** Adds a remaining-durability label only for items that can wear. */
-const wearText = (userItem: UserItemWithRelations) =>
-  userItem.item.maxDurability > 0
-    ? ` · durability ${Math.round((userItem.durability / userItem.item.maxDurability) * 100)}%`
-    : "";
+/** What an item changes about the worn one, up to three lines and how many are left. */
+function Differences({ stats }: { stats: ComparedStat[] }) {
+  const { shown, more } = shortDifferences(stats);
+  if (shown.length === 0)
+    return <span className="text-muted-foreground">The same stats</span>;
+  return (
+    <>
+      {shown.map((stat) => (
+        <span key={stat.key}>
+          {stat.change === "changed" ? (
+            <>
+              {stat.label} <span className="text-muted-foreground">{stat.worn}</span>
+              <ArrowRight
+                className="mx-[3px] inline h-[11px] w-[11px] align-[-1px]"
+                aria-hidden
+              />
+              <span className="sr-only"> to </span>
+              <StatTone tone={stat.tone}>{stat.value}</StatTone>
+            </>
+          ) : (
+            <StatTone tone={stat.tone}>{changeText(stat)}</StatTone>
+          )}
+        </span>
+      ))}
+      {more > 0 && (
+        <span className="text-muted-foreground">
+          {more === 1 ? "1 more change" : `${more} more changes`}
+        </span>
+      )}
+    </>
+  );
+}
+
+/** What an item does by itself, up to three lines and how many are left. */
+function OwnEffects({ userItem }: { userItem: UserItemWithRelations }) {
+  const rows = shownEffectRows(userItem);
+  const more = rows.length - MAX_EFFECT_LINES;
+  return (
+    <>
+      {rows.slice(0, MAX_EFFECT_LINES).map((row) => (
+        <span key={row.key}>{statText(row.stat, row.value)}</span>
+      ))}
+      {more > 0 && (
+        <span className="text-muted-foreground">
+          {more === 1 ? "1 more effect" : `${more} more effects`}
+        </span>
+      )}
+    </>
+  );
+}
+
+/** The crystals in an item; battles skip those of one that no longer allows them. */
+function Imbuements({ userItem }: { userItem: UserItemWithRelations }) {
+  if (!userItem.item.canBeImbued) return null;
+  return finishedImbuementItems(userItem).map(({ name }, index) => (
+    // Two crystals of one kind can sit in the same item.
+    <span key={`${name}-${index}`} className="text-muted-foreground">
+      Imbued with {name}
+    </span>
+  ));
+}
+
+/** The item's art with its level or stack size, and its wear along the bottom edge. */
+function PickerArt({ userItem }: { userItem: UserItemWithRelations }) {
+  const look = applyActiveVariant(userItem as UserItemWithVariants);
+  const { item } = userItem;
+  return (
+    <ItemArt
+      image={look.image}
+      alt={look.name}
+      rarity={item.rarity}
+      className="h-[60px] w-[60px] rounded-[12px]"
+    >
+      {showsItemLevelBadge(item) && (
+        <span className={cn(ART_LABEL, "bottom-[7px] left-[6px]")}>
+          Lv {userItem.level}
+        </span>
+      )}
+      {userItem.quantity > 1 && (
+        <span className={cn(ART_LABEL, "right-[6px] bottom-[7px]")}>
+          ×{userItem.quantity}
+        </span>
+      )}
+      {item.maxDurability > 0 && userItem.durability < item.maxDurability && (
+        <span className="absolute inset-x-0 bottom-0 z-10 h-[4px] bg-black/50">
+          <DurabilityBar
+            currentDurability={userItem.durability}
+            maxDurability={item.maxDurability}
+            position="bottom"
+            size="strip"
+          />
+        </span>
+      )}
+    </ItemArt>
+  );
+}
+
+const MAX_EFFECT_LINES = 3;
+
+const ROW_BUTTON =
+  "h-[40px] shrink-0 rounded-[12px] border-input bg-card px-[14px] font-bold text-scaled-13 pointer-coarse:h-[44px]";
+
+/** "Hand 1", "Pouch 3": a slot as the equipment figure names it. */
+export const placeName = (slot: ItemSlot) =>
+  EQUIPMENT_LAYOUT.find((entry) => entry.slot === slot)?.label ?? slotName(slot);
+
+/** "Damage 27 Fire"; an effect without an amount is only named. */
+const statText = (label: string, value: string | null) =>
+  !value || value === "Yes" ? label : `${label} ${value}`;
+
+/**
+ * An effect only one of the two items has: "Loses pool cost +60%", "Adds afterburn 15%". A
+ * gained one whose amount is itself a change says enough alone: "Damage taken −5%".
+ */
+const changeText = ({ change, label, value, worn }: ComparedStat) => {
+  if (change === "gained" && /^[+−-]/.test(value ?? "")) return statText(label, value);
+  return `${change === "gained" ? "Adds" : "Loses"} ${statText(lowerFirst(label), value ?? worn)}`;
+};
+
+const lowerFirst = (text: string) => text.charAt(0).toLowerCase() + text.slice(1);
 
 interface SlotPickerProps {
   slot: ItemSlot;
@@ -195,10 +356,13 @@ interface SlotPickerProps {
   userItems: UserItemWithRelations[];
   /** Why the server would refuse to equip an item here, if it would. */
   getBlockedReason: (userItem: UserItemWithRelations, slot: ItemSlot) => string | null;
+  /** Marks items received since the last visit. */
+  isNew?: (userItem: UserItemWithRelations) => boolean;
   onEquip: (userItemId: string, slot: ItemSlot) => void;
   onUnequip: (userItemId: string, slot: ItemSlot) => void;
   onInspect: (userItemId: string) => void;
-  onShowInBackpack: () => void;
+  /** The item whose card is open beside the list. */
+  openedId?: string;
   onClose: () => void;
   /** An equip or unequip is saving; the buttons wait for it. */
   isPending?: boolean;

@@ -349,7 +349,7 @@ export const ExpressTrialsScreen: React.FC<{
             items={[
               `The experience the trials pay, enough for level ${GENIN_EXAM_LEVEL}`,
               "Sonic Slash, learned and equipped",
-              `${EXPRESS_TRIALS_SHURIKEN} shuriken in a free item slot`,
+              `${EXPRESS_TRIALS_SHURIKEN} shuriken in a free pouch slot`,
             ]}
           />
           <ExpressList

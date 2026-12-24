@@ -260,6 +260,7 @@ export const inertUserItemColumns = (userId: string, at: Date) => ({
   homeRoom: "main" as const,
   craftingFinishedAt: null,
   isInAuction: false,
+  isFavorite: false,
 });
 
 /**

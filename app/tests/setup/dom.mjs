@@ -9,6 +9,17 @@ const dom = new JSDOM("<!doctype html><html><body></body></html>", {
   pretendToBeVisual: true,
 });
 
+// Browsers stamp events on the clock of performance.now(); jsdom stamps them with the date.
+const eventPrototype = dom.window.Event.prototype;
+const stampedAt = Object.getOwnPropertyDescriptor(eventPrototype, "timeStamp").get;
+Object.defineProperty(eventPrototype, "timeStamp", {
+  configurable: true,
+  enumerable: true,
+  get() {
+    return stampedAt.call(this) - performance.timeOrigin;
+  },
+});
+
 Object.defineProperties(globalThis, {
   window: { configurable: true, value: dom.window },
   document: { configurable: true, value: dom.window.document },

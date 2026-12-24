@@ -9,12 +9,14 @@ const durabilityBarVariants = cva(
       position: {
         "top-right": "top-1 right-1",
         "top-left": "top-1 left-1",
+        // Along the bottom edge of the art, under its corner badges.
+        bottom: "inset-x-0 bottom-0",
       },
       size: {
-        // Fits h-11 item art with equal top and bottom insets.
-        small: "h-9 w-1.5",
         medium: "h-12 w-1.5",
         large: "h-16 w-2",
+        // A thin horizontal strip that fills from the left.
+        strip: "h-[4px] rounded-none border-0 bg-black/25",
       },
     },
     defaultVariants: {
@@ -31,7 +33,7 @@ interface DurabilityBarProps extends VariantProps<typeof durabilityBarVariants> 
   maxDurability: number;
 }
 
-/** Vertical durability fill, clamped to its range and sized to the surrounding art. */
+/** Durability fill, clamped to its range: a vertical bar on the art, or a strip along its bottom edge. */
 export const DurabilityBar: React.FC<DurabilityBarProps> = ({
   currentDurability,
   maxDurability,
@@ -40,6 +42,7 @@ export const DurabilityBar: React.FC<DurabilityBarProps> = ({
 }) => {
   if (maxDurability <= 0) return null;
 
+  const isStrip = size === "strip";
   // Calculate durability percentage
   const durabilityPercentage = Math.max(
     0,
@@ -54,14 +57,18 @@ export const DurabilityBar: React.FC<DurabilityBarProps> = ({
   };
 
   return (
-    <div className={durabilityBarVariants({ position, size })}>
+    <div className={cn(durabilityBarVariants({ position, size }))}>
       <div
-        className={cn("w-full rounded-sm transition-all duration-300", getColor())}
-        style={{
-          height: `${durabilityPercentage}%`,
-          position: "absolute",
-          bottom: 0,
-        }}
+        className={cn(
+          "w-full rounded-sm transition-all duration-300",
+          isStrip && "rounded-none",
+          getColor(),
+        )}
+        style={
+          isStrip
+            ? { width: `${durabilityPercentage}%`, height: "100%" }
+            : { height: `${durabilityPercentage}%`, position: "absolute", bottom: 0 }
+        }
       />
     </div>
   );

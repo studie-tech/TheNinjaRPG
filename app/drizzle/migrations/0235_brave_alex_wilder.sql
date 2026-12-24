@@ -1,0 +1,1 @@
+ALTER TABLE `UserItem` ADD `isFavorite` boolean DEFAULT false NOT NULL;

@@ -47,7 +47,6 @@ import {
   getInventoryBucketCapacity,
   getInventoryBucketFullMessage,
   getItemStackMergeBucketKey,
-  isDropOnlyItem,
   isEquippableUserItem,
   isImbuing,
   isUnsellableCard,
@@ -1046,7 +1045,7 @@ describe("COSMETIC item type", () => {
     expect(cosmeticSlotsForItem({ itemType: "COSMETIC", slot: "NONE" })).toEqual([]);
     expect(
       canEquipAdditional(info({ itemType: "COSMETIC", slot: "HAND" }), []),
-    ).toContain("Cosmetic tab");
+    ).toContain("Look on the Items page");
     expect(showsItemLevelBadge({ itemType: "COSMETIC", slot: "HAND" })).toBe(false);
   });
 });
@@ -1541,14 +1540,5 @@ describe("card sale values", () => {
     expect(
       isUnsellableCard(item({ id: "kessen-pack-paper", itemType: "CONSUMABLE" })),
     ).toBe(false);
-  });
-
-  it("sells cards for ryo even when no shop lists them", () => {
-    expect(
-      isDropOnlyItem({ itemType: "CARD", isEventItem: false, inShop: false }),
-    ).toBe(false);
-    expect(
-      isDropOnlyItem({ itemType: "CONSUMABLE", isEventItem: false, inShop: false }),
-    ).toBe(true);
   });
 });

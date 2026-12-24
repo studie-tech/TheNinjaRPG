@@ -62,6 +62,28 @@ it("renames the selected loadout from the pencil beside the dropdown", () => {
   expect(screen.queryByRole("textbox")).toBeNull();
 });
 
+it("renames in the selection's own place, with a check where the pencil was", () => {
+  const { rename } = renderDropdown({ renamable: true });
+  const pencil = screen.getByRole("button", { name: "Rename Loadout 2" });
+  const row = pencil.parentElement;
+  act(() => fireEvent.click(pencil));
+  const input = screen.getByRole("textbox", { name: "Rename Loadout 2" });
+  expect(screen.queryByRole("combobox")).toBeNull();
+  const check = screen.getByRole("button", { name: "Save name" });
+  expect(check === pencil).toBe(true);
+  expect([...(row?.children ?? [])]).toEqual([input, check]);
+  act(() => {
+    fireEvent.change(input, { target: { value: "Arena" } });
+  });
+  // Pressing leaves the field alone, so the check is still there for the click.
+  expect(fireEvent.mouseDown(check)).toBe(false);
+  expect(screen.getByRole("textbox") === input).toBe(true);
+  act(() => fireEvent.click(check));
+  expect(rename.mock.calls).toEqual([[{ id: "l2", name: "Arena" }]]);
+  expect(screen.getByRole("combobox")).toBeDefined();
+  expect(document.activeElement?.getAttribute("aria-label")).toBe("Rename Loadout 2");
+});
+
 it("keeps the name when the rename is cancelled with Escape", () => {
   const { rename } = renderDropdown({ renamable: true });
   act(() => {

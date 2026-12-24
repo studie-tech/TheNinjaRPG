@@ -597,6 +597,19 @@ export const getHomeStorageMergedInventory = <
 };
 
 /**
+ * Star or unstar a stack, as the player asked or as the server saved it; a stack missing
+ * from the loaded rows asks for a read.
+ */
+export const getFavoriteInventory = <T extends Pick<UserItem, "id" | "isFavorite">>(
+  rows: T[],
+  userItemId: string,
+  isFavorite: boolean,
+): T[] | undefined =>
+  rows.some((row) => row.id === userItemId)
+    ? rows.map((row) => (row.id === userItemId ? { ...row, isFavorite } : row))
+    : undefined;
+
+/**
  * Point the stack at its confirmed variant, keeping each view's variant relation in step;
  * a stack missing from the loaded rows asks for a read.
  */
@@ -642,7 +655,7 @@ export const getSaleUserUpdate = (ryo: number) => ({ userDelta: { money: ryo } }
 /** Describe committed stack writes using a matching loaded baseline for every target. */
 export const getInventoryQuantityChanges = (
   before: Pick<UserItem, "id" | "itemId" | "quantity">[],
-  after: { id: string; quantity: number; receivedAt?: Date }[],
+  after: { id: string; quantity: number; receivedAt?: Date; isFavorite?: boolean }[],
   updatedAt?: Date,
 ): InventoryQuantityChange[] =>
   after.map((row) => {
@@ -654,6 +667,7 @@ export const getInventoryQuantityChanges = (
       quantity: row.quantity,
       ...(updatedAt ? { updatedAt } : {}),
       ...(row.receivedAt ? { receivedAt: row.receivedAt } : {}),
+      ...(row.isFavorite ? { isFavorite: true } : {}),
     };
   });
 
@@ -677,6 +691,26 @@ export const withMergeReceipts = <T extends { id: string; quantity: number }>(
       ? { ...target, receivedAt: new Date(donated) }
       : target;
   });
+};
+
+/**
+ * Star every stack left that shares units with a starred one, so none of the player's
+ * favorite ends up in a plain stack. The stacks sharing units are those whose quantity the
+ * merge changes; without a starred one among them the targets stay as they are. Targets align
+ * with `rows` by index.
+ */
+export const withMergeStar = <T extends { quantity: number }>(
+  rows: Pick<UserItem, "quantity" | "isFavorite">[],
+  targets: T[],
+): (T & { isFavorite?: boolean })[] => {
+  const isShared = (index: number) =>
+    rows[index]?.quantity !== targets[index]?.quantity;
+  if (!rows.some((row, index) => row.isFavorite && isShared(index))) return targets;
+  return targets.map((target, index) =>
+    target.quantity > 0 && isShared(index) && !rows[index]?.isFavorite
+      ? { ...target, isFavorite: true }
+      : target,
+  );
 };
 
 /**
@@ -713,6 +747,7 @@ export const getInventoryQuantities = <
             quantity: change.quantity,
             ...(change.updatedAt ? { updatedAt: change.updatedAt } : {}),
             ...(change.receivedAt ? { receivedAt: change.receivedAt } : {}),
+            ...(change.isFavorite ? { isFavorite: true } : {}),
           },
         ]
       : [];

@@ -727,7 +727,7 @@ describe("combat result screen", () => {
         "Return to Map",
         ...(spent
           ? [
-              "Quick heal: equip a healing potion in an item slot before your fight to heal here.",
+              "Quick heal: equip a healing potion in your battle pouch before your fight to heal here.",
             ]
           : []),
       ]);

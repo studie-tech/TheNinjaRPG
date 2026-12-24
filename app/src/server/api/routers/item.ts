@@ -37,6 +37,7 @@ import {
   getUnequippedEquipmentChanges,
   getUnequippedUserUpdate,
   withMergeReceipts,
+  withMergeStar,
 } from "@/deltas/item";
 import { getUserProgressionUpdate } from "@/deltas/profile";
 import {
@@ -120,6 +121,7 @@ import {
   getInventoryBucketFullMessage,
   getItemStackMergeBucketKey,
   isCompatibleEquipSlot,
+  isHandSwap,
   isImbuing,
   isUnsellableCard,
   nonCombatConsume,
@@ -342,6 +344,7 @@ import {
   updateUserItemForRestoreOriginalQuantities,
   updateUserItemForSelectItemLoadout,
   updateUserItemForSelectVariant,
+  updateUserItemForSetFavorite,
   updateUserItemForSplitItemStack,
   updateUserItemForSplitItemStack2,
   updateUserItemForToggleEquipItem,
@@ -1878,6 +1881,27 @@ export const itemRouter = createTRPCRouter({
           variantCost: variant.cost,
           variantCostType: variant.costType,
         }),
+      };
+    }),
+  setFavorite: protectedProcedure
+    .meta({
+      mcp: { description: "Mark or unmark one of your item stacks as a favorite" },
+    })
+    .input(z.object({ userItemId: z.string(), isFavorite: z.boolean() }))
+    .output(baseServerResponse)
+    .mutation(async ({ ctx, input }) => {
+      const ui = await fetchUserItemWithVariants(
+        ctx.drizzle,
+        ctx.userId,
+        input.userItemId,
+      );
+      if (!ui || ui.quantity <= 0) return errorResponse("Item not found");
+      // The flag only orders the player's own list and keeps stacks out of ticking by rarity,
+      // so a race with a sale or merge costs at most a stale star until the next inventory read.
+      await updateUserItemForSetFavorite(ctx.drizzle, input, ctx);
+      return {
+        success: true,
+        message: input.isFavorite ? "Added to favorites" : "Removed from favorites",
       };
     }),
   // Set the active variant on a user item (null to clear)
@@ -4071,6 +4095,7 @@ export const itemRouter = createTRPCRouter({
         activeVariantId: null,
         fortification: null,
         dropChancePerc: 0,
+        isFavorite: false,
       };
       // The stacks a stackable purchase joins come from the inventory read above; their
       // guarded top-ups refuse any stack that changed since. The inventory read leaves out
@@ -4791,8 +4816,13 @@ export const toggleEquipItem = async (
   if (useritem.storedAtHome) return errorResponse("Fetch at home first");
   const doEquip = slot ? useritem.equipped !== slot : useritem.equipped === "NONE";
 
+  // A weapon that changes hands trades places with the one there: what is worn stays the
+  // same, so no limit or requirement can newly fail.
+  const previousSlot = useritem.equipped;
+  const isHandMove = doEquip && !!slot && isHandSwap(previousSlot, slot);
+
   // Only check requirements when equipping (not when unequipping)
-  if (doEquip) {
+  if (doEquip && !isHandMove) {
     if (useritem.item.itemType === "MEAL")
       return errorResponse("Meals can be eaten from inventory and cannot be equipped");
     if (!hasRequiredSkill(useritem.item, user)) {
@@ -4824,13 +4854,13 @@ export const toggleEquipItem = async (
     (ui) => ui.itemId === info.id && ui.equipped !== "NONE",
   );
   const instancesEquipped = instances.length;
-  if (doEquip && instancesEquipped >= info.maxEquips) {
+  if (doEquip && !isHandMove && instancesEquipped >= info.maxEquips) {
     return errorResponse(
       `No more than ${info.maxEquips} instances. Already have ${instancesEquipped} equipped.`,
     );
   }
   // Category limits (bloodline / hand armor / accessory) shared with loadout + buyItem
-  if (doEquip) {
+  if (doEquip && !isHandMove) {
     const categoryError = canEquipAdditional(
       info,
       newUserItems
@@ -4853,7 +4883,7 @@ export const toggleEquipItem = async (
   // We need to have a slot
   if (doEquip && !newEquipSlot) return errorResponse("No slot found");
   // Gated on the gear worn after the swap, so the item it displaces unlocks nothing
-  if (doEquip && newEquipSlot) {
+  if (doEquip && !isHandMove && newEquipSlot) {
     const missingMastery = gearMissingMastery(useritem, {
       ...user,
       items: user.items.filter((ui) => ui.equipped !== newEquipSlot),
@@ -4866,7 +4896,7 @@ export const toggleEquipItem = async (
   }
   // Response info
   let message = "";
-  const changedIds = [useritem.id];
+  const changes = [useritem];
   // Mutate
   if (doEquip && newEquipSlot) {
     const userItemInSlot = newUserItems.find(
@@ -4875,8 +4905,8 @@ export const toggleEquipItem = async (
     // Optimistic update
     useritem.equipped = newEquipSlot;
     if (userItemInSlot) {
-      userItemInSlot.equipped = "NONE";
-      changedIds.push(userItemInSlot.id);
+      userItemInSlot.equipped = isHandMove ? previousSlot : "NONE";
+      changes.push(userItemInSlot);
     }
     message = `Equipped ${info.name}`;
   } else {
@@ -4888,8 +4918,8 @@ export const toggleEquipItem = async (
     success: true,
     message,
     // Swap both rows together so hunting cannot preload two items in the same slot.
-    write: updateUserItemForToggleEquipItem(client, useritem, changedIds, user),
-    expectedRowsAffected: changedIds.length,
+    write: updateUserItemForToggleEquipItem(client, changes, user),
+    expectedRowsAffected: changes.length,
     newUserItems,
   };
 };
@@ -5226,8 +5256,8 @@ async function executeMergeStacksForItemBucket(
     return { success: true, didMerge: false, message: "", inventoryChanges: [] };
   }
 
-  // Keep the strongest ownership progression when consolidating consumables. Gear
-  // buckets already share a level, so their deterministic ID ordering stays intact.
+  // Keep the strongest ownership progression when consolidating consumables. Gear buckets
+  // already share a level, so their deterministic ID ordering stays intact.
   const sortedItems = [...bucketItems].sort(
     (a, b) => b.level - a.level || a.id.localeCompare(b.id),
   );
@@ -5249,12 +5279,15 @@ async function executeMergeStacksForItemBucket(
   const conflictMessage = `Failed to merge stacks of ${itemName} — inventory changed, please try again`;
 
   const claimedAt = new Date();
-  const publishTargets = withMergeReceipts(
+  const publishTargets = withMergeStar(
     sortedItems,
-    sortedItems.map((item, index) => ({
-      id: item.id,
-      quantity: index < targetStacks ? targetQuantityForKeepIndex(index) : 0,
-    })),
+    withMergeReceipts(
+      sortedItems,
+      sortedItems.map((item, index) => ({
+        id: item.id,
+        quantity: index < targetStacks ? targetQuantityForKeepIndex(index) : 0,
+      })),
+    ),
   );
   // Admission can change status after the endpoint's initial read. Both phases
   // must stop at combat entry; restoring our claims preserves the original stacks.

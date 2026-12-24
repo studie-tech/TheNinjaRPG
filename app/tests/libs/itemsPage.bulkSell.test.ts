@@ -1,12 +1,13 @@
 import { describe, expect, it } from "bun:test";
-import { KESSEN_FIRST_BUNDLE_ITEM_ID } from "@/drizzle/constants";
+import { KESSEN_FIRST_BUNDLE_ITEM_ID, MAX_BULK_SELL_ITEMS } from "@/drizzle/constants";
 import type { UserItemWithRelations } from "@/drizzle/schema";
 import { UNSELLABLE_CARD_REASON } from "@/libs/item";
+import { toggleTickGroup } from "@/libs/itemSelection";
 import {
   bulkSellBlockReason,
   bulkSellMessage,
   bulkSellTotals,
-  toggleRarityPick,
+  bulkSellVerb,
   warnedItems,
 } from "@/libs/itemsPage";
 import { DEFAULT_CARD_DATA } from "@/validators/itemCard";
@@ -43,6 +44,10 @@ const row = (
 const user = { anbuId: null } as never;
 
 describe("bulkSellBlockReason", () => {
+  it("lets a favorite ticked by hand sell", () => {
+    expect(bulkSellBlockReason(row("a", { isFavorite: true }), 0, NOW)).toBeNull();
+  });
+
   it("blocks equipped, home, auction, crafting and unaffordable farm seeds", () => {
     expect(bulkSellBlockReason(row("a"), 0, NOW)).toBeNull();
     expect(bulkSellBlockReason(row("a", { equipped: "HAND_1" }), 0, NOW)).toBe(
@@ -75,7 +80,7 @@ describe("unsellable Kessen goods", () => {
   const card = (id: string, cardData: Partial<typeof DEFAULT_CARD_DATA>) =>
     row(id, {}, { itemType: "CARD", cardData: { ...DEFAULT_CARD_DATA, ...cardData } });
 
-  it("blocks leaders, Forbidden variants and the First Bundle, also from rarity picks", () => {
+  it("blocks leaders, Forbidden variants and the First Bundle, also from Select all", () => {
     const leader = card("leader", { kind: "LEADER", row: null });
     const forbidden = card("forbidden", {
       variant: "FORBIDDEN",
@@ -93,26 +98,14 @@ describe("unsellable Kessen goods", () => {
     expect(bulkSellBlockReason(deckCard, 0, NOW)).toBeNull();
     const sellable = (ui: UserItemWithRelations) => bulkSellBlockReason(ui, 0, NOW);
     expect(
-      toggleRarityPick([leader, forbidden, bundle, deckCard], "COMMON", [], sellable),
+      toggleTickGroup(
+        [leader, forbidden, bundle, deckCard],
+        [],
+        sellable,
+        "ALL",
+        MAX_BULK_SELL_ITEMS,
+      ),
     ).toEqual(["deck-card"]);
-  });
-});
-
-describe("toggleRarityPick", () => {
-  it("adds sellable shown items of a rarity and a second press removes them", () => {
-    const shown = [
-      row("c1"),
-      row("c2"),
-      row("blocked", { isInAuction: true }),
-      row("r1", {}, { rarity: "RARE" }),
-    ];
-    const sellable = (ui: UserItemWithRelations) => bulkSellBlockReason(ui, 0, NOW);
-    const first = toggleRarityPick(shown, "COMMON", ["r1", "elsewhere"], sellable);
-    expect(first.sort()).toEqual(["c1", "c2", "elsewhere", "r1"]);
-    expect(toggleRarityPick(shown, "COMMON", first, sellable).sort()).toEqual([
-      "elsewhere",
-      "r1",
-    ]);
   });
 });
 
@@ -180,5 +173,13 @@ describe("bulkSellMessage", () => {
     ).toBe(
       "Nothing was sold. 2 stayed: Blade is in auction; Seed needs 50 farm coins to buy back.",
     );
+  });
+});
+
+describe("bulkSellVerb", () => {
+  it("says drop only when a stack brings nothing", () => {
+    expect(bulkSellVerb({ sellCount: 2, dropCount: 0 })).toBe("Sell");
+    expect(bulkSellVerb({ sellCount: 2, dropCount: 1 })).toBe("Sell or drop");
+    expect(bulkSellVerb({ sellCount: 0, dropCount: 1 })).toBe("Drop");
   });
 });

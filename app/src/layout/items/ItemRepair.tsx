@@ -1,15 +1,14 @@
 "use client";
 
-import { CircleDollarSign, Wrench } from "lucide-react";
+import { Wrench } from "lucide-react";
 import type React from "react";
-import { Button } from "@/components/ui/button";
 import type { UserItemWithRelations } from "@/drizzle/schema";
 import Confirm from "@/layout/Confirm";
 import ContentImage from "@/layout/ContentImage";
+import { CardActionButton, type CardActionLook } from "@/layout/items/CardAction";
 import Modal from "@/layout/Modal";
 import { calcItemRepairCost } from "@/libs/item";
 import type { RepairKit } from "@/libs/repair";
-import type { UserWithRelations } from "@/routers/profile";
 
 /** Lets players choose a repair kit with a durability preview and pending-state guard. */
 export function RepairItemSelectionModal({
@@ -25,6 +24,7 @@ export function RepairItemSelectionModal({
   return (
     <Modal
       title="Select Repair Item"
+      guardsSecondPress
       isOpen={isOpen}
       setIsOpen={setIsOpen}
       isValid={false}
@@ -102,71 +102,56 @@ export function RepairItemSelectionModal({
   );
 }
 
-/** Offers repair-kit selection and crafter ryo repair with cost and affordability checks. */
-export function ItemDurabilityRepairActions({
+/** Crafters repair with ryo: names the cost and asks before paying it. */
+export function RyoRepair({
   useritem,
-  userData,
-  repairItemsCount,
-  onOpenRepairModal,
-  onRepairWithRyo,
-  isRepairingWithRyo = false,
-}: ItemDurabilityRepairActionsProps) {
-  if (
-    useritem.item.itemType === "FURNITURE" ||
-    useritem.durability >= useritem.item.maxDurability ||
-    useritem.item.maxDurability <= 0
-  ) {
-    return null;
-  }
-
-  const isCrafter = userData.occupation === "CRAFTING";
-  const ryoRepairCost = calcItemRepairCost(useritem);
-  const canAffordItemRyoRepair = userData.money >= ryoRepairCost;
-
+  money,
+  disabled,
+  isRow,
+  onRepair,
+}: RyoRepairProps) {
+  const cost = calcItemRepairCost(useritem);
+  const canAfford = money >= cost;
   return (
-    <>
-      <Button
-        variant="outline"
-        onClick={onOpenRepairModal}
-        disabled={repairItemsCount === 0}
-      >
-        <Wrench className="mr-2 h-5 w-5" />
-        Use Repair Item
-      </Button>
-      {isCrafter && (
-        <Confirm
-          title="Repair with Ryo"
-          proceed_label={
-            canAffordItemRyoRepair && !isRepairingWithRyo
-              ? `Repair for ${ryoRepairCost.toLocaleString()} ryo`
-              : null
-          }
-          isValid={canAffordItemRyoRepair && !isRepairingWithRyo}
-          button={
-            <Button variant="outline" disabled={isRepairingWithRyo}>
-              <CircleDollarSign className="mr-2 h-5 w-5" />
-              Repair with Ryo
-            </Button>
-          }
-          onAccept={(e) => {
-            e.preventDefault();
-            onRepairWithRyo(useritem.id);
-          }}
-        >
-          <p>
-            Repair <strong>{useritem.item.name}</strong> for{" "}
-            <strong>{ryoRepairCost.toLocaleString()} ryo</strong>?
-            {!canAffordItemRyoRepair && (
-              <span className="mt-2 block text-red-600">
-                You only have {userData.money.toLocaleString()} ryo.
-              </span>
-            )}
-          </p>
-        </Confirm>
-      )}
-    </>
+    <Confirm
+      title="Repair with Ryo"
+      guardsSecondPress
+      proceed_label={canAfford ? `Repair for ${cost.toLocaleString()} ryo` : null}
+      isValid={canAfford}
+      disabled={disabled}
+      triggerAsChild
+      button={
+        <CardActionButton
+          icon={Wrench}
+          label="Repair"
+          hint={`Costs ${cost.toLocaleString()} ryo`}
+          isRow={isRow}
+          data-card-action="repair"
+        />
+      }
+      onAccept={(e) => {
+        e.preventDefault();
+        onRepair(useritem.id);
+      }}
+    >
+      <p>
+        Repair <strong>{useritem.item.name}</strong> for{" "}
+        <strong>{cost.toLocaleString()} ryo</strong>?
+        {!canAfford && (
+          <span className="text-destructive mt-[8px] block dark:text-red-400">
+            You only have {money.toLocaleString()} ryo.
+          </span>
+        )}
+      </p>
+    </Confirm>
   );
 }
+
+/** Whether an item has lost durability a kit or a crafter can restore. */
+export const isRepairable = (userItem: UserItemWithRelations) =>
+  userItem.item.itemType !== "FURNITURE" &&
+  userItem.item.maxDurability > 0 &&
+  userItem.durability < userItem.item.maxDurability;
 
 type SetIsOpenType = React.Dispatch<React.SetStateAction<boolean>>;
 
@@ -179,11 +164,9 @@ interface RepairItemModalProps {
   isPending?: boolean;
 }
 
-interface ItemDurabilityRepairActionsProps {
+interface RyoRepairProps extends CardActionLook {
   useritem: UserItemWithRelations;
-  userData: NonNullable<UserWithRelations>;
-  repairItemsCount: number;
-  onOpenRepairModal: () => void;
-  onRepairWithRyo: (userItemId: string) => void;
-  isRepairingWithRyo?: boolean;
+  money: number;
+  disabled?: boolean;
+  onRepair: (userItemId: string) => void;
 }

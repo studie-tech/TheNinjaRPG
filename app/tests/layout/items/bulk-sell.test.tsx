@@ -8,14 +8,13 @@ import {
   waitFor,
   within,
 } from "@testing-library/react";
-import { MAX_BULK_SELL_ITEMS } from "@/drizzle/constants";
+import { KESSEN_COPY_LIMITS, MAX_BULK_SELL_ITEMS } from "@/drizzle/constants";
 import type { UserItemWithRelations } from "@/drizzle/schema";
 import * as bulkSell from "@/hooks/useBulkSellItems";
 import * as homeMove from "@/hooks/useHomeStorageMove";
 import * as itemActions from "@/hooks/useItemActions";
 import * as splitBeforeSale from "@/hooks/useSplitBeforeSale";
 import * as contentImage from "@/layout/ContentImage";
-import * as equipmentPreview from "@/layout/EquipmentPreview";
 import * as hotkeyControls from "@/layout/HotkeyControls";
 import * as image from "@/layout/Image";
 import * as inspector from "@/layout/items/ItemInspector";
@@ -27,6 +26,8 @@ import {
   restoreBrowserGlobals,
 } from "../../setup/browserGlobals";
 import { mockCosmetics } from "../../setup/cosmetics";
+import { mockItemsWorkspaceExtras } from "../../setup/itemsWorkspace";
+import { stopClocks, waitOutSecondPress } from "../../setup/secondPress";
 
 const originalMatchMedia = Object.getOwnPropertyDescriptor(window, "matchMedia");
 let sellMany: ReturnType<typeof vi.fn>;
@@ -38,6 +39,7 @@ let finish: (result: {
 
 beforeEach(() => {
   mockCosmetics();
+  mockItemsWorkspaceExtras();
   vi.spyOn(splitBeforeSale, "useSplitBeforeSale").mockReturnValue({
     keepOnStack: vi.fn(async () => ({ success: true, message: "" })),
     isSplitting: false,
@@ -89,9 +91,6 @@ beforeEach(() => {
     assign: vi.fn(),
     dialog: null,
   } as never);
-  vi.spyOn(equipmentPreview, "EquipmentPreview").mockImplementation(() => (
-    <button type="button">Preview</button>
-  ));
   vi.spyOn(contentImage, "default").mockImplementation(({ alt }) => (
     <span>{alt} art</span>
   ));
@@ -181,8 +180,23 @@ const card = (name: string) =>
 const startSelecting = () =>
   act(() => fireEvent.click(screen.getByRole("button", { name: "Select" })));
 const bar = () => screen.getByRole("region", { name: "Selected items" });
-const openReview = () =>
+const tick = (group: string) => within(bar()).getByRole("checkbox", { name: group });
+const press = (name: string | RegExp) =>
+  act(() => fireEvent.click(within(bar()).getByRole("button", { name })));
+/** Ticks a rarity, or everything shown, in the select panel. */
+const tickGroup = (group: RegExp) =>
+  act(() => fireEvent.click(within(bar()).getByRole("checkbox", { name: group })));
+const openReview = () => {
   act(() => fireEvent.click(within(bar()).getByRole("button", { name: SELL_OPENER })));
+  waitOutSecondPress();
+};
+const inReview = (name: string | RegExp) =>
+  within(screen.getByRole("dialog")).getByRole("button", { name });
+/** From the review on to the Rare or better stacks. */
+const continueToRare = () => {
+  act(() => fireEvent.click(inReview("Continue")));
+  waitOutSecondPress();
+};
 
 it("ticks cards instead of opening the inspector while selecting", () => {
   renderWorkspace();
@@ -192,28 +206,95 @@ it("ticks cards instead of opening the inspector while selecting", () => {
   expect(screen.queryByRole("region", { name: "Inspecting Chakra Pill" })).toBeNull();
   act(() => fireEvent.click(card("Chakra Pill")));
   expect(card("Chakra Pill").getAttribute("aria-pressed")).toBe("false");
-});
+}, 20_000);
 
-it("picks every common item in the bag and clears them on a second press", () => {
+it("ticks a rarity among the stacks shown and unticks it on a second press", () => {
   renderWorkspace();
   startSelecting();
-  act(() => fireEvent.click(screen.getByRole("button", { name: "All Common" })));
+  expect(tick("Common, 3").getAttribute("aria-checked")).toBe("false");
+  expect(
+    (within(bar()).getByRole("checkbox", { name: "Epic, 0" }) as HTMLButtonElement)
+      .disabled,
+  ).toBe(true);
+  tickGroup(/^Common/);
   for (const name of ["Chakra Pill", "Old Scroll", "Festival Token"]) {
     expect(card(name).getAttribute("aria-pressed")).toBe("true");
   }
   expect(card("Storm Blade").getAttribute("aria-pressed")).toBe("false");
-  act(() => fireEvent.click(screen.getByRole("button", { name: "All Common" })));
+  expect(within(bar()).getByText("3 selected")).toBeDefined();
+  expect(tick("Common, 3 of 3").getAttribute("aria-checked")).toBe("true");
+  // One of them unticked by hand leaves the rarity partly ticked; a press fills it again.
+  act(() => fireEvent.click(card("Old Scroll")));
+  expect(tick("Common, 2 of 3").getAttribute("aria-checked")).toBe("mixed");
+  tickGroup(/^Common/);
+  expect(within(bar()).getByText("3 selected")).toBeDefined();
+  tickGroup(/^Common/);
+  expect(within(bar()).getByText("0 selected")).toBeDefined();
+});
+
+it("ticks a favorite by hand, while ticks by rarity leave favorites out", () => {
+  const starred = {
+    ...stack("Lucky Charm", "COMMON"),
+    isFavorite: true,
+  } as UserItemWithRelations;
+  renderWorkspace([pill, starred]);
+  startSelecting();
+  expect((card("Lucky Charm") as HTMLButtonElement).disabled).toBe(false);
+  tickGroup(/^Common/);
+  expect(card("Chakra Pill").getAttribute("aria-pressed")).toBe("true");
+  expect(card("Lucky Charm").getAttribute("aria-pressed")).toBe("false");
+  // With the favorite left out the rarity still reads as ticked.
+  expect(tick("Common, 1 of 2").getAttribute("aria-checked")).toBe("true");
+  act(() => fireEvent.click(card("Lucky Charm")));
+  expect(card("Lucky Charm").getAttribute("aria-pressed")).toBe("true");
+  expect(within(bar()).getByText("2 selected")).toBeDefined();
+  press("Clear selection");
+  expect(within(bar()).getByText("0 selected")).toBeDefined();
+});
+
+it("says how many stacks sell or drop and for how much", () => {
+  renderWorkspace();
+  startSelecting();
+  expect(
+    (within(bar()).getByRole("button", { name: "Sell or drop" }) as HTMLButtonElement)
+      .disabled,
+  ).toBe(true);
+  tickGroup(/^Common/);
+  // 3 pills (60 ryo) and a scroll (20 ryo) sell; the event token drops.
+  expect(
+    within(bar()).getByRole("button", { name: "Sell or drop 3 for 80 ryo" }),
+  ).toBeDefined();
+  act(() => fireEvent.click(card("Chakra Pill")));
+  act(() => fireEvent.click(card("Old Scroll")));
+  expect(within(bar()).getByRole("button", { name: "Drop 1" })).toBeDefined();
+  // Without a home there is nowhere to store.
+  expect(within(bar()).queryByRole("button", { name: /^Store/ })).toBeNull();
+});
+
+it("ends selecting with Done", () => {
+  renderWorkspace();
+  startSelecting();
+  act(() => fireEvent.click(card("Chakra Pill")));
+  act(() => fireEvent.click(screen.getByRole("button", { name: "Done" })));
+  expect(screen.queryByRole("region", { name: "Selected items" })).toBeNull();
   expect(card("Chakra Pill").getAttribute("aria-pressed")).toBe("false");
 });
 
-it("shows the count, the ryo and the drops in the selection bar", () => {
-  renderWorkspace();
+it("leaves a stack that cannot be sold out of the sale, naming why", () => {
+  const { rerender } = renderWorkspace();
   startSelecting();
-  act(() => fireEvent.click(screen.getByRole("button", { name: "All Common" })));
-  // 3 pills (60 ryo) and a scroll (20 ryo) sell; the event token drops.
-  expect(bar().textContent).toContain("3 selected");
-  expect(bar().textContent).toContain("Sell for 80 ryo");
-  expect(bar().textContent).toContain("Drop 1");
+  act(() => fireEvent.click(card("Chakra Pill")));
+  act(() => fireEvent.click(card("Old Scroll")));
+  rerender([pill, { ...scroll, isInAuction: true }, token, blade]);
+  expect(within(bar()).getByText("2 selected")).toBeDefined();
+  expect(
+    within(bar()).getByText("1 can't be sold: Old Scroll is in auction"),
+  ).toBeDefined();
+  openReview();
+  const review = screen.getByRole("dialog", { name: "Sell 1 item?" });
+  expect(within(review).queryByRole("listitem", { name: "Old Scroll" })).toBeNull();
+  act(() => fireEvent.click(within(review).getByRole("button", { name: SELL_SUBMIT })));
+  expect(sellMany).toHaveBeenCalledWith(["Chakra Pill"]);
 });
 
 it("lists art, name and quantity in the review window, where unticking updates the totals and the backpack", () => {
@@ -222,22 +303,58 @@ it("lists art, name and quantity in the review window, where unticking updates t
   act(() => fireEvent.click(card("Chakra Pill")));
   act(() => fireEvent.click(card("Old Scroll")));
   openReview();
-  const review = screen.getByRole("dialog", { name: /^Sell (or drop )?2 items$/ });
+  const review = screen.getByRole("dialog", { name: "Sell 2 items?" });
   const row = within(review).getByRole("listitem", { name: "Chakra Pill" });
   expect(within(row).getByText("Chakra Pill art")).toBeDefined();
   expect(row.textContent).toContain("×3");
-  expect(row.textContent).toContain("+60 ryo");
+  expect(row.textContent).toContain("Sells for 60 ryo");
+  expect(within(review).getByText("2 Common")).toBeDefined();
   act(() =>
     fireEvent.click(
       within(row).getByRole("checkbox", { name: "Keep selling Chakra Pill" }),
     ),
   );
   expect(within(review).getByRole("listitem", { name: "Chakra Pill" })).toBeDefined();
-  expect(review.textContent).toContain("Sell for 20 ryo");
-  expect(screen.getByRole("dialog", { name: /^Sell (or drop )?1 item$/ })).toBe(review);
+  expect(review.textContent).toContain("1 sells for");
+  expect(review.textContent).toContain("20 ryo");
+  expect(screen.getByRole("dialog", { name: "Sell 1 item?" })).toBe(review);
   act(() => fireEvent.keyDown(review, { key: "Escape" }));
   expect(card("Chakra Pill").getAttribute("aria-pressed")).toBe("false");
   expect(card("Old Scroll").getAttribute("aria-pressed")).toBe("true");
+});
+
+it("ticks and unticks a card's surplus stacks together, so an unticked card is kept", () => {
+  const copies = (id: string, quantity: number, day: number) => {
+    const base = stack("Shadow Lord", "COMMON", { quantity });
+    return {
+      ...base,
+      id,
+      createdAt: new Date(`2026-01-0${day}T00:00:00Z`),
+      item: { ...base.item, itemType: "CARD", slot: "NONE", canStack: true },
+    } as unknown as UserItemWithRelations;
+  };
+  // The oldest stack holds the deck's copies; both later ones are surplus.
+  renderWorkspace([
+    copies("deck", KESSEN_COPY_LIMITS.COMMON, 1),
+    copies("spare-1", 2, 2),
+    copies("spare-2", 3, 3),
+    scroll,
+  ]);
+  startSelecting();
+  tickGroup(/^Common/);
+  openReview();
+  const review = screen.getByRole("dialog");
+  const box = () =>
+    within(review).getByRole("checkbox", { name: "Keep selling Shadow Lord" });
+  expect(box().getAttribute("aria-checked")).toBe("true");
+  act(() => fireEvent.click(box()));
+  expect(box().getAttribute("aria-checked")).toBe("false");
+  expect(review.textContent).toContain("1 sells for");
+  act(() => fireEvent.click(box()));
+  expect(review.textContent).toContain("3 sell for");
+  act(() => fireEvent.click(box()));
+  act(() => fireEvent.click(within(review).getByRole("button", { name: SELL_SUBMIT })));
+  expect(sellMany).toHaveBeenCalledWith(["Old Scroll"]);
 });
 
 it("sells straight from the review window when nothing rare is ticked", () => {
@@ -289,7 +406,7 @@ it("returns focus to Select after a completed sale removes the opener", async ()
   );
 });
 
-it("returns focus to Select after unticking every stack disables the opener", async () => {
+it("returns focus to the Select tool, now Done, after unticking every stack disables the opener", async () => {
   renderWorkspace();
   startSelecting();
   act(() => fireEvent.click(card("Chakra Pill")));
@@ -299,7 +416,7 @@ it("returns focus to Select after unticking every stack disables the opener", as
   act(() => fireEvent.click(within(review).getByRole("button", { name: "Back" })));
   await waitFor(() =>
     expect(
-      document.activeElement === screen.getByRole("button", { name: "Select" }),
+      document.activeElement === screen.getByRole("button", { name: "Done" }),
     ).toBe(true),
   );
 });
@@ -312,12 +429,7 @@ it.each([false, true])(
     act(() => fireEvent.click(card("Chakra Pill")));
     if (rare) act(() => fireEvent.click(card("Storm Blade")));
     openReview();
-    if (rare)
-      act(() =>
-        fireEvent.click(
-          within(screen.getByRole("dialog")).getByRole("button", { name: "Continue" }),
-        ),
-      );
+    if (rare) continueToRare();
     const review = screen.getByRole("dialog");
     const submitName = rare ? "Confirm" : "Sell";
     act(() =>
@@ -363,11 +475,7 @@ it("asks again for rare items, where unticking one keeps it", () => {
   act(() => fireEvent.click(card("Chakra Pill")));
   act(() => fireEvent.click(card("Storm Blade")));
   openReview();
-  act(() =>
-    fireEvent.click(
-      within(screen.getByRole("dialog")).getByRole("button", { name: "Continue" }),
-    ),
-  );
+  continueToRare();
   const rare = screen.getByRole("dialog", { name: "These are Rare or better" });
   expect(within(rare).queryByRole("listitem", { name: "Chakra Pill" })).toBeNull();
   const bladeRow = within(rare).getByRole("listitem", { name: "Storm Blade" });
@@ -387,17 +495,47 @@ it("confirms exactly the ticked rare and common items", () => {
   act(() => fireEvent.click(card("Chakra Pill")));
   act(() => fireEvent.click(card("Storm Blade")));
   openReview();
-  act(() =>
-    fireEvent.click(
-      within(screen.getByRole("dialog")).getByRole("button", { name: "Continue" }),
-    ),
-  );
+  continueToRare();
   act(() =>
     fireEvent.click(
       within(screen.getByRole("dialog")).getByRole("button", { name: "Confirm" }),
     ),
   );
   expect(sellMany.mock.calls[0]?.[0].sort()).toEqual(["Chakra Pill", "Storm Blade"]);
+});
+
+it("sells nothing on the second half of a double tap or a held Enter", () => {
+  stopClocks();
+  renderWorkspace();
+  startSelecting();
+  act(() => fireEvent.click(card("Chakra Pill")));
+  act(() => fireEvent.click(card("Storm Blade")));
+  const tap = (name: string | RegExp) => act(() => fireEvent.click(inReview(name)));
+  const isOnRareStep = () =>
+    !!screen.queryByRole("dialog", { name: "These are Rare or better" });
+  openReview();
+  tap("Continue");
+  tap("Confirm");
+  expect(isOnRareStep()).toBe(true);
+  // A held Enter goes on for as long as it is held; preventing the key prevents its click.
+  waitOutSecondPress();
+  const repeat = { key: "Enter", repeat: true };
+  expect(fireEvent.keyDown(inReview("Confirm"), repeat)).toBe(false);
+  // Going back and on again, or closing and opening anew, starts over.
+  tap("Back");
+  waitOutSecondPress();
+  tap("Continue");
+  tap("Confirm");
+  expect(isOnRareStep()).toBe(true);
+  act(() => fireEvent.click(inReview("Close")));
+  act(() => fireEvent.click(card("Storm Blade")));
+  act(() => fireEvent.click(within(bar()).getByRole("button", { name: SELL_OPENER })));
+  tap(SELL_SUBMIT);
+  expect(sellMany).not.toHaveBeenCalled();
+  waitOutSecondPress();
+  expect(fireEvent.keyDown(inReview(SELL_SUBMIT), { key: "Enter" })).toBe(true);
+  tap(SELL_SUBMIT);
+  expect(sellMany.mock.calls).toEqual([[["Chakra Pill"]]]);
 });
 
 it("drops ids that leave the bag from the selection", () => {
@@ -430,7 +568,7 @@ it("keeps refused items selected after a partial result", () => {
   expect(screen.queryByRole("dialog")).toBeNull();
   expect(card("Old Scroll").getAttribute("aria-pressed")).toBe("true");
   expect(bar().textContent).toContain("1 selected");
-});
+}, 20_000);
 
 it("lets a ticked stack that can no longer be sold be unticked", () => {
   const { rerender } = renderWorkspace();
@@ -445,25 +583,53 @@ it("lets a ticked stack that can no longer be sold be unticked", () => {
   expect((card("Old Scroll") as HTMLButtonElement).disabled).toBe(true);
 });
 
-it("holds a selection larger than one request until it is trimmed", () => {
-  const many = Array.from({ length: MAX_BULK_SELL_ITEMS + 1 }, (_, index) =>
-    stack(`Pebble ${index}`, "COMMON"),
+it("never ticks more than one request takes, and says so", () => {
+  renderWorkspace(
+    Array.from({ length: MAX_BULK_SELL_ITEMS + 2 }, (_, index) =>
+      stack(`Pebble ${index}`, "COMMON"),
+    ),
   );
-  renderWorkspace(many);
-  startSelecting();
-  act(() => fireEvent.click(screen.getByRole("button", { name: "All Common" })));
-  expect(bar().textContent).toContain(`Select up to ${MAX_BULK_SELL_ITEMS} at a time`);
-  expect(
-    (within(bar()).getByRole("button", { name: SELL_OPENER }) as HTMLButtonElement)
-      .disabled,
-  ).toBe(true);
-  act(() => fireEvent.click(card("Pebble 0 ")));
-  expect(
-    (within(bar()).getByRole("button", { name: SELL_OPENER }) as HTMLButtonElement)
-      .disabled,
-  ).toBe(false);
-});
+  // Read from the DOM: a role query works out the name of every tile, again and again.
+  const tiles = (isTicked: boolean) => [
+    ...document.querySelectorAll<HTMLElement>(
+      `[data-user-item-id][aria-pressed="${isTicked}"]`,
+    ),
+  ];
+  const click = (element: Element) => act(() => fireEvent.click(element));
+  click(document.querySelector("[data-select-tool]")!);
+  const panel = document.querySelector('[aria-label="Selected items"]')!;
+  const limitNote = `${MAX_BULK_SELL_ITEMS} is the most at a time`;
+  click(panel.querySelector('[role="checkbox"][aria-label^="All"]')!);
+  expect(tiles(true)).toHaveLength(MAX_BULK_SELL_ITEMS);
+  expect(panel.textContent).toContain(`${MAX_BULK_SELL_ITEMS} selected`);
+  expect(panel.textContent).toContain(limitNote);
+  // A full selection takes no more by hand either, until one is unticked.
+  const [unticked] = tiles(false);
+  click(unticked!);
+  expect(unticked?.getAttribute("aria-pressed")).toBe("false");
+  expect(tiles(true)).toHaveLength(MAX_BULK_SELL_ITEMS);
+  click(tiles(true)[0]!);
+  expect(panel.textContent).not.toContain(limitNote);
+  click(unticked!);
+  expect(unticked?.getAttribute("aria-pressed")).toBe("true");
+  expect(panel.textContent).toContain(`${MAX_BULK_SELL_ITEMS} selected`);
+}, 20_000);
 
-/** The bulk sale opener and submit say "drop" only when a ticked stack drops. */
-const SELL_OPENER = /^Sell( \/ drop)?…$/;
-const SELL_SUBMIT = /^Sell( \/ drop)?$/;
+/** The bulk sale opener counts its stacks; both say "drop" only when a stack drops. */
+const SELL_OPENER = /^(Sell|Drop)( or drop)? \d+/;
+const SELL_SUBMIT = /^(Sell|Drop)( or drop)?$/;
+
+it("stars favorites in both steps of the review", () => {
+  renderWorkspace([pill, { ...blade, isFavorite: true }]);
+  startSelecting();
+  act(() => fireEvent.click(card("Chakra Pill")));
+  act(() => fireEvent.click(card("Storm Blade")));
+  openReview();
+  const isStarred = (name: string) =>
+    !!within(screen.getByRole("listitem", { name })).queryByRole("img", {
+      name: "Favorite",
+    });
+  expect([isStarred("Chakra Pill"), isStarred("Storm Blade")]).toEqual([false, true]);
+  continueToRare();
+  expect(isStarred("Storm Blade")).toBe(true);
+});

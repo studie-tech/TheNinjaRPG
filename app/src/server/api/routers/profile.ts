@@ -817,6 +817,7 @@ export const profileRouter = createTRPCRouter({
               activeVariantId: null,
               fortification: null,
               dropChancePerc: 0,
+              isFavorite: false,
             }
           : undefined;
       // The skipped trials end by handing out the Road to Genin; hand it out here instead.

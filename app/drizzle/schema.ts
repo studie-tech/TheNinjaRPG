@@ -4074,6 +4074,8 @@ export const userItem = mysqlTable(
     activeVariantId: varchar("activeVariantId", { length: 191 }),
     fortification: json("fortification").$type<NonNullable<Fortification>>(),
     dropChancePerc: smallint("dropChancePerc", { unsigned: true }).default(0).notNull(),
+    // Favorites list first, and ticking stacks by rarity leaves them out.
+    isFavorite: boolean("isFavorite").default(false).notNull(),
   },
   (table) => {
     return {

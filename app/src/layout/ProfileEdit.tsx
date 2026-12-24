@@ -160,7 +160,7 @@ export function ProfileEdit() {
           keywords: "hair skin eyes beard sprite body clothing outfit",
           icon: SlidersHorizontal,
           notice:
-            "Choose natural features and starter clothing. Body shape follows your gender. Removable accessories are in your inventory’s Cosmetic tab.",
+            "Choose natural features and starter clothing. Body shape follows your gender. Removable accessories are under Look on the Items page.",
           content: <AttributeChange />,
         },
       ],
