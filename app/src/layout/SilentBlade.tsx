@@ -30,7 +30,7 @@ const SilentBladeArenaInner = (props: SilentBladeArenaProps) => {
         onError,
         level: props.level,
         appearance: props.appearance,
-        onFrame: (delta) => latest.current.onFrame(delta),
+        onFrame: (delta, yaw) => latest.current.onFrame(delta, yaw),
         playSound: (cue, volume) => latest.current.playSound(cue, volume),
         getView: () => latest.current.getView(),
       }),
@@ -59,7 +59,7 @@ interface SilentBladeArenaProps {
   runId: string;
   level: SbLevelRef;
   appearance: SpriteAppearance;
-  onFrame: (delta: number) => void;
+  onFrame: (delta: number, yaw: number) => void;
   playSound: (cue: SbSfx, volume: number) => void;
   getView: () => SilentBladeSceneView;
   /** The run is paused: the canvas holds its last frame. */

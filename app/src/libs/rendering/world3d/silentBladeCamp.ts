@@ -1,15 +1,19 @@
 import alea from "alea";
 import { Box3, Group, Matrix4, PointLight, Vector3 } from "three";
 import { silentBladeOpenSpot } from "@/libs/rendering/silentBladePresentation";
-import { createArenaScenery } from "@/libs/rendering/world3d/arenaScenery";
-import { prepareWorldArenaTerrain } from "@/libs/rendering/world3d/arenaTerrain";
+import {
+  arenaDressing,
+  createWorldArenaTerrain,
+  prepareWorldArenaTerrain,
+} from "@/libs/rendering/world3d/arenaTerrain";
+import { createCameraSightLine } from "@/libs/rendering/world3d/cameraSightLine";
 import { instanceWorldModel } from "@/libs/rendering/world3d/modelInstances";
 import { acquireModelMedia } from "@/libs/rendering/world3d/modelMedia";
 import published from "@/libs/rendering/world3d/scenery.json";
 import type { WorldSceneryCatalog } from "@/libs/rendering/world3d/sceneryLayout";
-import { createWorldTerrainMesh } from "@/libs/rendering/world3d/terrainMesh";
 import { SB_REGION_INFO } from "@/libs/silentBlade/content";
 import type { SbLevel } from "@/libs/silentBlade/level";
+import type { SbBlock } from "@/libs/silentBlade/nav";
 
 /** Simulation distances are isotropic metres; compressed map-pixel Y never becomes an actor coordinate. */
 export const SILENT_BLADE_UNIT = 1.5;
@@ -19,6 +23,8 @@ export const prepareSilentBladeCamp = (level: SbLevel) =>
   prepareWorldArenaTerrain({
     biome: SB_REGION_INFO[level.region].biome,
     half: level.half,
+    unitsPerHex: 2,
+    margin: 28,
     seed: `silentBlade:${level.key}`,
     ponds: level.ponds,
     blocks: level.blocks,
@@ -32,13 +38,19 @@ export const createWorldSilentBladeCamp = async (
 ) => {
   signal.throwIfAborted();
   const plan = prepareSilentBladeCamp(level),
-    container = new Group(),
-    ground = new Group();
-  ground.scale.setScalar(plan.scale);
-  ground.position.copy(plan.offset);
-  container.add(ground);
-  const terrain = createWorldTerrainMesh(plan.data);
-  ground.add(terrain.container);
+    container = new Group();
+  const sight = createCameraSightLine();
+  const cover = level.blocks.map((block) => {
+    const w = block.hw * SILENT_BLADE_UNIT,
+      d = block.hh * SILENT_BLADE_UNIT;
+    const h = block.kind === "hut" ? 3 : block.kind === "tree" ? 4 : 1.45;
+    return {
+      frame: new Matrix4()
+        .makeRotationY(campYaw(block))
+        .setPosition(plan.point(block.x, block.y)),
+      bounds: new Box3(new Vector3(-w, 0, -d), new Vector3(w, h, d)),
+    };
+  });
   const catalogue: WorldSceneryCatalog = published;
   const leases: ReturnType<typeof acquireModelMedia>[] = [],
     batches: ReturnType<typeof instanceWorldModel>[] = [];
@@ -61,22 +73,24 @@ export const createWorldSilentBladeCamp = async (
   for (const block of level.blocks) {
     if (block.kind === "hut") {
       add(`hut-${style}-${block.hw >= block.hh ? "wide" : "tall"}`, {
-        x: block.x,
-        y: block.y,
+        ...block,
         width: block.hw * 2,
         depth: block.hh * 2,
         height: 3,
       });
-      if (random() < 0.7)
+      if (random() < 0.7) {
+        const { x: c, y: s } = block.axis ?? { x: 1, y: 0 };
+        const u = (block.x * c + block.y * s > 0 ? -1 : 1) * (block.hw + 0.35),
+          v = -block.hh + 0.1;
         add("lantern-post", {
-          x: block.x + (block.x > 0 ? -1 : 1) * (block.hw + 0.35),
-          y: block.y - block.hh + 0.1,
+          x: block.x + c * u - s * v,
+          y: block.y + s * u + c * v,
           height: 2,
         });
+      }
     } else if (block.kind === "crate")
       add(block.hw > 0.6 ? "crates-wide" : "crate", {
-        x: block.x,
-        y: block.y,
+        ...block,
         width: block.hw * 2,
         depth: block.hh * 2,
       });
@@ -91,7 +105,7 @@ export const createWorldSilentBladeCamp = async (
   const fire = silentBladeOpenSpot(level, random);
   if (fire) add("campfire", { ...fire, height: 0.65 });
   requests.set("pouch", []);
-  let scenery: Awaited<ReturnType<typeof createArenaScenery>> | undefined;
+  let terrain: Awaited<ReturnType<typeof createWorldArenaTerrain>> | undefined;
   let pouchSource:
     | Awaited<ReturnType<typeof acquireModelMedia>["resource"]>
     | undefined;
@@ -102,8 +116,7 @@ export const createWorldSilentBladeCamp = async (
     if (disposed) return;
     disposed = true;
     pouches?.dispose();
-    terrain.dispose();
-    scenery?.dispose();
+    terrain?.dispose();
     for (const batch of batches) batch.dispose();
     for (const lease of leases) lease.release();
     container.removeFromParent();
@@ -112,11 +125,20 @@ export const createWorldSilentBladeCamp = async (
   signal.addEventListener("abort", dispose, { once: true });
   try {
     const results = await Promise.allSettled([
-      createArenaScenery(plan, signal).then((model) => {
-        scenery = model;
-        // Missing cover would leave an invisible obstacle that still blocks bodies and sight.
-        if (model.missingAssets) throw new Error("Camp scenery is unavailable");
-        ground.add(model.container);
+      createWorldArenaTerrain(
+        () => ({
+          ...plan,
+          dressing: arenaDressing(
+            plan,
+            Math.floor(alea(level.key)() * 0xffffffff),
+            (x, y) => Math.max(Math.abs(x), Math.abs(y)) < level.half + 2,
+          ),
+        }),
+        signal,
+        "Camp",
+      ).then((model) => {
+        terrain = model;
+        container.add(model.container);
       }),
       ...[...requests].map(async ([id, placements]) => {
         const definition = catalogue.models[`camp.${id}`];
@@ -142,7 +164,7 @@ export const createWorldSilentBladeCamp = async (
     ]);
     signal.throwIfAborted();
     for (const result of results) if (result.status === "rejected") throw result.reason;
-    if (!scenery) throw new Error("Camp scenery is unavailable");
+    if (!terrain) throw new Error("Camp scenery is unavailable");
     const light = fire ? new PointLight(0xffb04c, 1.5, 5, 2) : undefined;
     if (fire && light) {
       light.position.copy(plan.point(fire.x, fire.y, 0.6));
@@ -152,8 +174,13 @@ export const createWorldSilentBladeCamp = async (
       ...plan,
       container,
       dispose,
-      missingAssets: scenery.missingAssets,
-      updateCulling: scenery.updateCulling,
+      updateCulling: terrain.updateCulling,
+      cameraLimit(target: Vector3, eye: Vector3) {
+        let limit = 1;
+        for (const { frame, bounds } of cover)
+          limit = Math.min(limit, sight(target, eye, frame, bounds));
+        return limit;
+      },
       setLocalLights(enabled: boolean) {
         if (light) light.visible = enabled;
       },
@@ -191,16 +218,21 @@ export const campModelPlacement = (
   const sz = p.depth ? (p.depth * SILENT_BLADE_UNIT) / size.z : sx;
   const sy = p.height ? p.height / size.y : Math.min(sx, sz);
   const point = plan.point(p.x, p.y);
+  // Centre before turning so off-centre source pivots cannot shift cover.
   return new Matrix4()
-    .makeScale(sx, sy, sz)
-    .setPosition(
-      point.x - centre.x * sx,
-      point.y - bounds.min.y * sy,
-      point.z - centre.z * sz,
+    .makeRotationY(campYaw(p))
+    .setPosition(point)
+    .multiply(
+      new Matrix4()
+        .makeScale(sx, sy, sz)
+        .setPosition(-centre.x * sx, -bounds.min.y * sy, -centre.z * sz),
     );
 };
 
+const campYaw = ({ axis }: Placement) => (axis ? Math.atan2(axis.y, axis.x) : 0);
+
 type Placement = {
+  axis?: SbBlock["axis"];
   x: number;
   y: number;
   width?: number;

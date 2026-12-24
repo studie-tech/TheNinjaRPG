@@ -3,7 +3,9 @@ import {
   Bone,
   DirectionalLight,
   Group,
+  HemisphereLight,
   OrthographicCamera,
+  type PerspectiveCamera,
   Scene,
   Vector3,
 } from "three";
@@ -12,6 +14,7 @@ import { renderingFrames } from "@/libs/rendering/frameLoop";
 import { createSilentBladeScene } from "@/libs/rendering/scenes/silentBlade";
 import * as presentation from "@/libs/rendering/silentBladePresentation";
 import * as motion from "@/libs/rendering/world3d/characterMotion";
+import { travelPixelsPerMetre } from "@/libs/rendering/world3d/exploration";
 import * as fitted from "@/libs/rendering/world3d/fittedCombatLoader";
 import { prepareAmbushKnife } from "@/libs/rendering/world3d/fittedGuard";
 import type { FittedLook } from "@/libs/rendering/world3d/fittedLook";
@@ -64,17 +67,23 @@ const mountCamp = async (
     state.level.guards[0]!.kind = "hound";
   }
   vi.spyOn(levels, "sbLevel").mockReturnValue(state.level);
-  const view = { state, started: true, pending: SB_TICK_SECONDS / 2 };
+  const view = { state, started: true, pending: SB_TICK_SECONDS / 2, turn: 0 };
   const visualEffects = { ...DEFAULT_VISUAL_EFFECTS, spriteAnimations: true };
+  const canvas = document.createElement("canvas");
+  Object.defineProperties(canvas, {
+    clientWidth: { value: 800 },
+    clientHeight: { value: 600 },
+  });
+  vi.spyOn(canvas, "getBoundingClientRect").mockReturnValue(
+    new window.DOMRect(0, 0, 800, 600),
+  );
   const game = {
     scene: new Scene(),
     camera: new OrthographicCamera(),
-    canvas: {
-      setAttribute: vi.fn(),
-      getBoundingClientRect: () => ({ width: 800, height: 600 }),
-    },
+    canvas,
+    setPerspective: vi.fn((_camera: PerspectiveCamera) => {}),
     controls: { target: new Vector3() },
-    lighting: { sun: new DirectionalLight(), ambient: { intensity: 1 } },
+    lighting: { sun: new DirectionalLight(), ambient: new HemisphereLight() },
     modelPixelRatio: 1,
     detail: worldDetails("auto", {}),
     visualEffects,
@@ -159,6 +168,7 @@ const mountCamp = async (
   vi.spyOn(motion, "createCharacterModelMotion")
     .mockResolvedValueOnce((blade ? guard : player) as never)
     .mockResolvedValue(guard as never);
+  const onFrame = vi.fn();
   const scene = await createSilentBladeScene({
     level,
     appearance: blade
@@ -181,11 +191,12 @@ const mountCamp = async (
       throw error;
     },
     getView: () => view,
-    onFrame: vi.fn(),
+    onFrame,
   });
   return {
     scene,
     game,
+    onFrame,
     finishPoseBlend,
     player,
     guard,
@@ -734,12 +745,6 @@ it("prepares the player strike and the guard alert stance only for the actor usi
     expect(guard.prepare).not.toHaveBeenCalledWith("slash");
     frame(100);
     frame(200);
-    for (const actor of [player, guard]) {
-      const projection = (1 + (2 * 18) / Math.hypot(30, 18)) / 3;
-      const height =
-        ((actor.root.parent?.scale.y ?? 0) * 1.8 * 600 * projection) / (12.5 * 1.5);
-      expect(actor.setDetail.mock.calls.at(-1)?.[1]).toBeCloseTo(height);
-    }
     for (const name of ["walk", "hurt", "die"]) {
       expect(player.prepare).toHaveBeenCalledWith(name);
       expect(guard.prepare).toHaveBeenCalledWith(name);
@@ -754,18 +759,48 @@ it("sizes player and sentries from the current camera on the first frame and thr
   try {
     view.started = false;
     game.modelPixelRatio = 0.5;
-    const projection = (1 + (2 * 18) / Math.hypot(30, 18)) / 3;
     for (const now of [100, 200, 300, 400]) {
       frame(now);
+      const camera = game.setPerspective.mock.lastCall?.[0] ?? game.camera;
+      expect(camera === game.camera).toBe(!view.started);
       for (const actor of [player, guard]) {
-        const height = (actor.root.parent?.scale.y ?? 0) * 1.8 * projection;
-        const pixels =
-          (600 * game.modelPixelRatio) / (game.camera.top - game.camera.bottom);
-        expect(actor.setDetail.mock.calls.at(-1)?.[1]).toBeCloseTo(height * pixels);
+        const root = actor.root.parent!;
+        const pixels = travelPixelsPerMetre(
+          camera,
+          600 * game.modelPixelRatio,
+          root.position,
+          true,
+        );
+        expect(actor.setDetail.mock.calls.at(-1)?.[1]).toBeCloseTo(
+          root.scale.y * 1.8 * pixels,
+        );
       }
       view.started = true;
       if (now === 300) game.modelPixelRatio = 1;
     }
+  } finally {
+    scene.dispose();
+  }
+});
+
+it("turns the active camera and steering together without moving a stationary hero", async () => {
+  const { scene, game, frame, view, state, onFrame } = await mountCamp();
+  try {
+    const { x, y } = state.hero;
+    frame(100);
+    const camera = game.setPerspective.mock.lastCall?.[0];
+    if (!camera) throw new Error("Missing chase camera");
+    const start = camera.position.clone();
+    view.turn = 1;
+    frame(150);
+    const yaw = onFrame.mock.lastCall?.[1];
+    expect(Math.abs(yaw)).toBeGreaterThan(0);
+    expect(camera.position.distanceTo(start)).toBeGreaterThan(0.1);
+    expect(Math.atan2(camera.position.x - x, camera.position.z + y)).toBeCloseTo(
+      yaw,
+      6,
+    );
+    expect(state.hero).toMatchObject({ x, y });
   } finally {
     scene.dispose();
   }

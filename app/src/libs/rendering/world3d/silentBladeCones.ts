@@ -104,7 +104,7 @@ export const createSilentBladeCones = (guards: number) => {
           heading = Math.atan2(guard.fy, guard.fx);
         blocks.length = 0;
         for (const b of state.level.blocks) {
-          const reach = range + Math.max(b.hw, b.hh);
+          const reach = range + b.hw + b.hh;
           if (Math.abs(b.x - view.x) <= reach && Math.abs(b.y - view.y) <= reach)
             blocks.push(b);
         }

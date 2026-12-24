@@ -65,13 +65,27 @@ export const SilentBladePlayfield = (props: {
   const playing = run.phase === "playing" && hud;
 
   const steering = Boolean(playing && !run.paused);
-  const { stickView, handlers: stickHandlers } = useChakraStormSteering({
+  const {
+    stickView,
+    handlers: stickHandlers,
+    alignMovement,
+    getTurn,
+  } = useChakraStormSteering({
+    orbit: true,
     playing: run.phase === "playing",
     steering,
     paused: run.paused,
     setMove,
     setPaused,
   });
+
+  const onFrame = useCallback(
+    (delta: number, yaw: number) => {
+      alignMovement(yaw);
+      advance(delta);
+    },
+    [alignMovement, advance],
+  );
 
   // The renderer asks for this every frame, so it refills one object.
   const view = useRef<SilentBladeSceneView>({
@@ -84,8 +98,9 @@ export const SilentBladePlayfield = (props: {
     view.current.state = current?.state ?? null;
     view.current.pending = current?.pending ?? 0;
     view.current.started = current?.started ?? false;
+    view.current.turn = steering ? getTurn() : 0;
     return view.current;
-  }, [getSession]);
+  }, [getSession, steering, getTurn]);
 
   const {
     setStageElement,
@@ -144,23 +159,23 @@ export const SilentBladePlayfield = (props: {
                 : "aspect-[4/5] max-h-[78vh] min-h-[340px] w-full @xl:aspect-[16/10]",
             )}
           >
-            {run.runId && hud && (
-              <Arena
-                runId={run.runId}
-                level={hud.config.level}
-                appearance={props.appearance}
-                onFrame={advance}
-                playSound={props.playSound}
-                getView={getView}
-                paused={run.paused}
-              />
-            )}
-            {/* The whole camp is the joystick. */}
-            {steering && (
-              <div className="absolute inset-0 z-[5] touch-none" {...stickHandlers}>
-                {stickView && <MiniGameJoystick {...stickView} />}
-              </div>
-            )}
+            <div
+              className="absolute inset-0 touch-none"
+              {...(steering ? stickHandlers : {})}
+            >
+              {run.runId && hud && (
+                <Arena
+                  runId={run.runId}
+                  level={hud.config.level}
+                  appearance={props.appearance}
+                  onFrame={onFrame}
+                  playSound={props.playSound}
+                  getView={getView}
+                  paused={run.paused}
+                />
+              )}
+              {steering && stickView && <MiniGameJoystick {...stickView} />}
+            </div>
             {playing && hud.started && (
               <SilentBladeOverlay
                 hud={hud}

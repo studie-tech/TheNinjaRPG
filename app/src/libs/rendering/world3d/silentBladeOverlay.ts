@@ -25,6 +25,7 @@ export const createSilentBladeOverlay = (mount: HTMLElement) => {
     render: (o: {
       state: SbState;
       started: boolean;
+      tactical: boolean;
       now: number;
       reduced: boolean;
       width: number;
@@ -45,18 +46,21 @@ export const createSilentBladeOverlay = (mount: HTMLElement) => {
         ctx.stroke();
       };
       const hero = o.projectActor(null);
-      ring(hero.x, hero.y, o.hidden ? "#a5e5ff" : "#e8fbff", 13);
+      if (o.tactical || o.hidden)
+        ring(hero.x, hero.y, o.hidden ? "#a5e5ff" : "#e8fbff", 13);
       if (!o.started) {
         const top = o.projectActor(null, 2.1);
         label("YOU", top.x, top.y - 8, "#7fe0ff", 20);
         label("▼", top.x, top.y + 8, "#7fe0ff", 15);
       }
+      // Targets under the timer need the same directional cue as those beyond the screen.
+      const hudBottom = 54 + (o.state.level.deadline === null ? 0 : 20);
       const placed: { x: number; y: number }[] = [];
       const pointer = (p: Vector3, color: string, size: number) => {
-        if (p.x >= 8 && p.x <= width - 8 && p.y >= 0 && p.y <= height) return;
+        if (p.x >= 8 && p.x <= width - 8 && p.y >= hudBottom && p.y <= height) return;
         const dx = p.x - width / 2,
           dy = p.y - height / 2,
-          top = 76 + (o.state.level.deadline === null ? 0 : 20),
+          top = hudBottom + 22,
           left = 22,
           right = width - 22,
           bottom = height - 26;
@@ -111,6 +115,10 @@ export const createSilentBladeOverlay = (mount: HTMLElement) => {
           stunned = o.state.tick < guard.stunUntil;
         const wary = guard.state === "suspicious" || guard.state === "search",
           alert = guard.state === "alert";
+        if (o.started && at.y < hudBottom) {
+          if (guard.target || alert) pointer(at, "#ff4d4d", width >= 640 ? 16 : 13);
+          continue;
+        }
         if (stunned || wary || alert) {
           label(
             stunned ? "~" : alert ? "!" : "?",
@@ -135,19 +143,22 @@ export const createSilentBladeOverlay = (mount: HTMLElement) => {
           label("◆", at.x, at.y, "#ff4d4d", 18);
         }
         if (guard.target) {
-          const foot = o.projectActor(guard.id);
-          ring(foot.x, foot.y, "#ff5959", 12);
+          if (o.tactical) {
+            const foot = o.projectActor(guard.id);
+            ring(foot.x, foot.y, "#ff5959", 12);
+          }
           if (o.started) pointer(at, "#ff4d4d", width >= 640 ? 16 : 13);
         }
       }
       for (const pouch of o.state.pouches) {
         const at = o.project(pouch.x, pouch.y, 0.4);
+        if (o.started) pointer(at, "#f5b301", 9);
+        if (o.started && at.y < hudBottom) continue;
         ctx.beginPath();
         ctx.arc(at.x, at.y, 9, 0, Math.PI * 2);
         ctx.strokeStyle = "#ffd36b";
         ctx.lineWidth = 2;
         ctx.stroke();
-        if (o.started) pointer(at, "#f5b301", 9);
       }
       for (let i = pickups.length - 1; i >= 0; i--) {
         const p = pickups[i];
