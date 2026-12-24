@@ -37,6 +37,28 @@ export const TravelCharacterActions = ({
     }),
     [getBounds],
   );
+  const contentRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    // The portal is outside the map's tab order. Hover must leave movement on the canvas.
+    const tabToActions = (event: KeyboardEvent) => {
+      if (
+        event.key !== "Tab" ||
+        event.defaultPrevented ||
+        event.shiftKey ||
+        event.ctrlKey ||
+        event.metaKey ||
+        event.altKey ||
+        !(event.target instanceof HTMLCanvasElement)
+      )
+        return;
+      const first = contentRef.current?.querySelector("button");
+      if (!first || getComputedStyle(first).visibility === "hidden") return;
+      first.focus({ preventScroll: true });
+      if (document.activeElement === first) event.preventDefault();
+    };
+    boundary?.addEventListener("keydown", tabToActions);
+    return () => boundary?.removeEventListener("keydown", tabToActions);
+  }, [boundary]);
   const actions = getTravelCharacterActions(user, snapshot);
   const choices = (
     [
@@ -66,6 +88,7 @@ export const TravelCharacterActions = ({
     >
       <PopoverAnchor virtualRef={anchor} />
       <PopoverContent
+        ref={contentRef}
         role="group"
         aria-label={`${name} actions`}
         side="right"
@@ -77,7 +100,11 @@ export const TravelCharacterActions = ({
         updatePositionStrategy="always"
         onOpenAutoFocus={(event) => event.preventDefault()}
         onCloseAutoFocus={(event) => event.preventDefault()}
-        onPointerDownOutside={(event) => {
+        onEscapeKeyDown={() => {
+          if (contentRef.current?.contains(document.activeElement))
+            boundary?.querySelector("canvas")?.focus({ preventScroll: true });
+        }}
+        onInteractOutside={(event) => {
           if (event.target instanceof Node && boundary?.contains(event.target))
             event.preventDefault();
         }}
