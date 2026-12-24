@@ -932,8 +932,10 @@ export const liveKickPlan = (
     return { cues: star ? starActions : fighterActions, kick, star };
 };
 
-// Revalidate the grip without rebuilding the rig when the opposing
-// formation changes. A replay plan can be shared across seeks.
+/**
+ * Revalidate the grip without rebuilding the rig when the opposing formation
+ * changes. A replay plan can be shared across seeks.
+ */
 export const nextLiveFighter = (
   user: ReturnedUserState,
   plan: FighterPlan,
@@ -1052,8 +1054,10 @@ const withKit = (user: ReturnedUserState, plan: FighterPlan) =>
     ? { ...user, spriteAppearance: plan.star.appearance }
     : user;
 
-// Only change between two independently supported grips. Recheck the
-// opponent on every draw and keep a sword block in the sword hand.
+/**
+ * Only change between two independently supported grips. Recheck the opponent on
+ * every draw and keep a sword block in the sword hand.
+ */
 export const liveGripChange = (
   user: ReturnedUserState,
   current: FighterPlan,
@@ -1113,8 +1117,10 @@ export const liveGripChange = (
   }
 };
 
-// During windup the action already belongs to the new turn while the
-// health and version still belong to the previous snapshot.
+/**
+ * During windup the action already belongs to the new turn while the health and
+ * version still belong to the previous snapshot.
+ */
 export const replayGrip = (
   plan: FighterPlan,
   user: ReturnedUserState,
@@ -1238,8 +1244,10 @@ const creatureCuts = new Map<
   }
 >(creatureBlades.map((row) => [row.outfit, row]));
 
-// A creature's attacking surface and its resting guard can lie on different
-// sides of its body. The return is sampled against the armed guard's cycle.
+/**
+ * A creature's attacking surface and its resting guard can lie on different sides
+ * of its body. The return is sampled against the armed guard's cycle.
+ */
 export const fittedCreatureCounter = (
   user: ReturnedUserState,
   body: SpriteAppearance["body"],
@@ -1967,8 +1975,10 @@ export const usesCreatureCuts = (plan?: FighterPlan) => {
   return true;
 };
 
-// A blade can reach a creature outside the arc of a jab. Only start this
-// exchange with a measured cut against every opponent.
+/**
+ * A blade can reach a creature outside the arc of a jab. Only start this exchange
+ * with a measured cut against every opponent.
+ */
 export const liveCreatureBladePlan = (
   user: ReturnedUserState,
   users: readonly ReturnedUserState[],

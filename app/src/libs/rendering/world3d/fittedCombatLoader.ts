@@ -19,7 +19,7 @@ import type {
   SpriteAppearance,
 } from "@/validators/characterSprites";
 
-// These locks fall across the upper arm as it comes back towards the chest.
+/** These locks fall across the upper arm as it comes back towards the chest. */
 export const clearsRaisedArm = (hair: { profile: string } | undefined | null) =>
   !hair ||
   ![
@@ -78,8 +78,10 @@ export type OutsideSwing = (typeof outsideSwings)[number];
 export const isOutsideSwing = (profile?: string): profile is OutsideSwing =>
   outsideSwings.some((p) => p === profile);
 
-// Only these drawn grips clear the incoming arm throughout the high guard.
-// A stowed weapon leaves both hands free.
+/**
+ * Only these drawn grips clear the incoming arm throughout the high guard. A stowed
+ * weapon leaves both hands free.
+ */
 export const canBraceJab = (profile?: string) =>
   !profile ||
   profile === "sword" ||
@@ -113,7 +115,7 @@ const shiftLoneGrip = (
     !spare &&
     (hair === "hairstyle-ebae4419ab" || hair === "hairstyle-d9e536d1a4"));
 
-// A long shaft or curved sheath needs the outside strap even without a throw.
+/** A long shaft or curved sheath needs the outside strap even without a throw. */
 export const crossesGuardStraps = (
   body: SpriteAppearance["body"],
   items?: readonly FittedAttachment[],
@@ -179,8 +181,10 @@ export const swapGuardStraps = (
     return item;
   });
 
-// The split skirt leaves room at the waist for a throwing knife even
-// when a replay ends before its release. Other knives stay on the back.
+/**
+ * The split skirt leaves room at the waist for a throwing knife even when a replay
+ * ends before its release. Other knives stay on the back.
+ */
 export const canBeltDagger = ({ body, layers }: SpriteAppearance) =>
   body === "male" ||
   (layers.some(({ slot, profile }) => slot === "THROWN" && profile === "dagger") &&
@@ -195,7 +199,7 @@ export const canBeltDagger = ({ body, layers }: SpriteAppearance) =>
 
 export const kunaiProfile = "weapon-c8b41947d7";
 
-// Keep the coil off the blocking hip and the hook on the shoulder.
+/** Keep the coil off the blocking hip and the hook on the shoulder. */
 export const clearsGuardStraps = (
   body: SpriteAppearance["body"],
   right?: string,
@@ -260,7 +264,9 @@ const shirtKatana = {
   HAND_1: "katana",
 };
 
-// Sleeves and hand-held gear can reach past the torso before its own surface does.
+/**
+ * Sleeves and hand-held gear can reach past the torso before its own surface does.
+ */
 export const unarmedGuard = (
   { body, layers }: SpriteAppearance,
   role: "defender" | "attacker" | "bladeTarget" | "stowed" | "volley" = "defender",
@@ -768,8 +774,10 @@ export const wearsGuardArmour = (
       (parts.includes("sleeved-segmented-cuirass") &&
         parts.includes("field-shoulder-guards"));
 
-// Patrols carry one drawn weapon without attacking. Their grip and fall
-// depend on the head and torso layers around it.
+/**
+ * Patrols carry one drawn weapon without attacking. Their grip and fall depend on
+ * the head and torso layers around it.
+ */
 export const patrolWeapon = (appearance: SpriteAppearance) => {
   const { body, layers } = appearance;
   if (!hasFittedBody(appearance)) return;
@@ -1930,9 +1938,11 @@ const jabGuardCut = (
   return { ...turn, distance: male ? 1.08 : 1.01, lateral: male ? 0.08 : 0.1 };
 };
 
-// A drawn field guard presents the shoulder and face earlier than a
-// free hand. Approach along the outside edge and withdraw before the
-// returning weapon meets the other fighter's leading arm.
+/**
+ * A drawn field guard presents the shoulder and face earlier than a free hand.
+ * Approach along the outside edge and withdraw before the returning weapon meets
+ * the other fighter's leading arm.
+ */
 export const encounterCut = (
   attacker: SpriteAppearance,
   guard: SpriteAppearance,

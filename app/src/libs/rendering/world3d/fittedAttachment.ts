@@ -1549,8 +1549,10 @@ export const fittedAttachmentMesh = (
   };
 };
 
-// Pivot about the palm as the grip passes the brow or the walking thigh.
-// Sample from the fixed mount so rewind and detail changes cannot accumulate turn.
+/**
+ * Pivot about the palm as the grip passes the brow or the walking thigh. Sample
+ * from the fixed mount so rewind and detail changes cannot accumulate turn.
+ */
 export const bindCastGrip = (
   mesh: Mesh,
   body: CharacterBody,
