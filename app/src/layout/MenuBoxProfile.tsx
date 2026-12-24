@@ -392,7 +392,7 @@ export const StatusLink: React.FC<{
     case "AWAKE":
     case "ASLEEP":
       return (
-        <span className="inline-flex items-stretch gap-2 align-middle">
+        <span className="inline-flex items-stretch gap-2 align-middle pointer-coarse:gap-4">
           <SleepToggle status={status} />
           <HomeShortcut />
         </span>
