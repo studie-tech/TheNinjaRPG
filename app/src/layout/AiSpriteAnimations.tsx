@@ -9,7 +9,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { NumberInput } from "@/components/ui/number-input";
-import { SPRITE_ANIMATION_LIMITS } from "@/drizzle/constants";
+import { SPRITE_ANIMATION_LIMITS, TRANSFORMATION_ACTION } from "@/drizzle/constants";
 import ContentBox from "@/layout/ContentBox";
 import Link from "@/layout/Link";
 import { SpriteSheetPicker } from "@/layout/SpriteSheetPicker";
@@ -86,7 +86,13 @@ export const AiSpriteAnimations = ({ userId }: { userId: string }) => {
   const idle = sheetFor("idle");
   const selection = candidate === undefined ? saved : (candidate ?? undefined);
   const hasChanges = selection?.id !== saved?.id;
-  const preview = selection ?? (actionKey !== "idle" ? idle : undefined);
+  // Boss arrivals use the assigned duration or default timing, never the idle loop.
+  const fallbackFor = (key: string) => {
+    if (key === TRANSFORMATION_ACTION) return { label: "Default timing" };
+    if (key === "idle") return { label: "Character image" };
+    return { label: "Uses Idle", sheet: idle };
+  };
+  const preview = selection ?? fallbackFor(actionKey).sheet;
   const studioHref = `/manual/sprite_studio?ai=${encodeURIComponent(userId)}&action=${encodeURIComponent(actionKey)}`;
 
   return (
@@ -119,7 +125,8 @@ export const AiSpriteAnimations = ({ userId }: { userId: string }) => {
                   <ul className="space-y-1">
                     {actions.map((action) => {
                       const sheet = sheetFor(action.key);
-                      const shown = sheet ?? (action.key === "idle" ? undefined : idle);
+                      const fallback = fallbackFor(action.key);
+                      const shown = sheet ?? fallback.sheet;
                       return (
                         <li key={action.key}>
                           <button
@@ -143,11 +150,7 @@ export const AiSpriteAnimations = ({ userId }: { userId: string }) => {
                                 {action.name}
                               </span>
                               <span className="block truncate text-muted-foreground text-xs">
-                                {sheet
-                                  ? sheet.name
-                                  : action.key === "idle"
-                                    ? "Character image"
-                                    : "Uses Idle"}
+                                {sheet?.name ?? fallback.label}
                               </span>
                             </span>
                           </button>
@@ -163,14 +166,16 @@ export const AiSpriteAnimations = ({ userId }: { userId: string }) => {
                 <SpriteAnimationPreview key={preview.id} animation={preview} />
               ) : (
                 <p className="flex aspect-square items-center justify-center rounded-md border bg-muted p-3 text-center text-muted-foreground text-sm">
-                  Uses the current character image.
+                  {actionKey === TRANSFORMATION_ACTION
+                    ? "Uses default timing."
+                    : "Uses the current character image."}
                 </p>
               )}
               {preview && (
                 <p className="mt-2 text-muted-foreground text-xs">
                   {preview.frameCount} frames · {preview.fps} fps · faces{" "}
                   {preview.facing}
-                  {!selection && actionKey !== "idle" && " · uses Idle"}
+                  {!selection && " · uses Idle"}
                 </p>
               )}
               <div className="mt-2 flex flex-wrap gap-2">

@@ -58,7 +58,11 @@ export const BattleReplayPlayer = ({
   } = replay;
   // At least 1600px and a landscape aspect leave readable rails around the height-fitted map.
   const wideScreen = useMediaQuery("(min-width: 1600px) and (min-aspect-ratio: 3/2)");
+  const shortLandscape = useMediaQuery(
+    "(orientation: landscape) and (max-height: 600px)",
+  );
   const hasSidePanels = isFullscreen && wideScreen;
+  const compact = isFullscreen && shortLandscape && !hasSidePanels;
   const { fetchNextPage } = query;
   const [index, setIndex] = useState(0);
   const [presentedIndex, setPresentedIndex] = useState(0);
@@ -282,14 +286,17 @@ export const BattleReplayPlayer = ({
           } as CSSProperties
         }
       >
-        {/* Wide landscapes center a height-fitted field between two readable fighter rails. */}
+        {/* On short landscapes the field needs the full stage height for camera controls and
+            announcements. The remaining 45% holds playback above the scrollable details. */}
         <div
           className={cn(
             hasSidePanels
               ? "grid h-full min-h-0 grid-cols-[minmax(0,1fr)_minmax(0,60%)_minmax(0,1fr)] supports-[width:1cqw]:grid-cols-[minmax(0,1fr)_minmax(0,min(60cqw,calc((100cqh_-_7rem)/var(--replay-field-ratio))))_minmax(0,1fr)] grid-rows-[minmax(0,1fr)] gap-3"
-              : isFullscreen
-                ? "grid h-full min-h-0 grid-rows-[minmax(0,60%)_minmax(0,1fr)] supports-[width:1cqw]:grid-rows-[minmax(0,min(calc(100cqw*var(--replay-field-ratio)_+_7rem),60cqh))_minmax(0,1fr)] not-supports-[width:1cqw]:min-[720px]:landscape:grid-cols-[minmax(0,62%)_minmax(0,1fr)] not-supports-[width:1cqw]:min-[720px]:landscape:grid-rows-[minmax(0,1fr)] gap-2 @min-[60rem]/replay:landscape:grid-cols-[minmax(0,min(62cqw,calc(100cqh/var(--replay-field-ratio))))_minmax(0,1fr)] @min-[60rem]/replay:landscape:grid-rows-[minmax(0,1fr)]"
-                : "contents",
+              : compact
+                ? "grid h-full min-h-0 grid-cols-[minmax(0,55%)_minmax(0,1fr)] grid-rows-[auto_minmax(0,1fr)] gap-2"
+                : isFullscreen
+                  ? "grid h-full min-h-0 grid-rows-[minmax(0,60%)_minmax(0,1fr)] supports-[width:1cqw]:grid-rows-[minmax(0,min(calc(100cqw*var(--replay-field-ratio)_+_7rem),60cqh))_minmax(0,1fr)] not-supports-[width:1cqw]:min-[720px]:landscape:grid-cols-[minmax(0,62%)_minmax(0,1fr)] not-supports-[width:1cqw]:min-[720px]:landscape:grid-rows-[minmax(0,1fr)] gap-2 @min-[60rem]/replay:landscape:grid-cols-[minmax(0,min(62cqw,calc(100cqh/var(--replay-field-ratio))))_minmax(0,1fr)] @min-[60rem]/replay:landscape:grid-rows-[minmax(0,1fr)]"
+                  : "contents",
           )}
         >
           {hasSidePanels && (
@@ -304,7 +311,9 @@ export const BattleReplayPlayer = ({
           <div
             key="battlefield"
             className={cn(
-              isFullscreen ? "flex min-h-0 min-w-0 flex-col gap-2" : "contents",
+              isFullscreen && !compact
+                ? "flex min-h-0 min-w-0 flex-col gap-2"
+                : "contents",
             )}
           >
             <div
@@ -312,6 +321,7 @@ export const BattleReplayPlayer = ({
                 isFullscreen
                   ? "bg-muted/30 [container-type:size] flex min-h-0 flex-1 items-center justify-center overflow-hidden rounded-md"
                   : "contents",
+                compact && "row-span-2 min-w-0",
               )}
             >
               <div
@@ -388,7 +398,7 @@ export const BattleReplayPlayer = ({
                     <PopoverContent
                       align="end"
                       aria-label="Playback options"
-                      className="w-64 p-2"
+                      className="max-h-[var(--radix-popover-content-available-height)] w-64 overflow-y-auto overscroll-contain p-2"
                     >
                       <div className="flex gap-1">
                         <Button
@@ -469,7 +479,13 @@ export const BattleReplayPlayer = ({
                     </PopoverContent>
                   </Popover>
                 </div>
-                <div className="flex min-h-8 min-w-0 shrink-0 items-center justify-between gap-2 text-sm">
+                <div
+                  className={
+                    compact && complete && !isCatchUpVisible
+                      ? "sr-only"
+                      : "flex min-h-8 min-w-0 shrink-0 items-center justify-between gap-2 text-sm"
+                  }
+                >
                   <span
                     className="min-w-0 truncate tabular-nums"
                     title={
@@ -569,6 +585,7 @@ export const BattleReplayPlayer = ({
               outcomes={outcomes}
               isFinished={complete && visiblePosition === last}
               isFullscreen={isFullscreen}
+              scrollWithTabs={compact}
             />
           )}
         </div>
