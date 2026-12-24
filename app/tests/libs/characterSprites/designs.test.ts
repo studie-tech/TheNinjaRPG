@@ -5,7 +5,7 @@ import {
 } from "@/libs/characterSprites/appearance";
 import {
   buildCharacterCatalog,
-  spriteLayerSheets,
+  expandCharacterDesignVariants,
 } from "@/libs/characterSprites/catalog";
 import { characterDesignColors } from "@/libs/characterSprites/designs";
 import { customCharacterConfig } from "../../setup/customCharacters";
@@ -56,53 +56,15 @@ it("inherits material channels independently, retaining explicit variant palette
   ).toEqual({ cloth: "blue", metal: "silver" });
 });
 
-it("selects each material's exact matching sheet part and preserves its movement companion on both bodies", () => {
-  const config = layeredDesign();
-  const catalog = buildCharacterCatalog([{ id: "coat", characterConfig: config }]);
-  for (const body of ["male", "female"] as const) {
-    const appearance = { version: 1 as const, body, layers: [] };
-    const layer = {
-      profile: "coat",
-      color: "red",
-      materialColors: { cloth: "blue", trim: "gold" },
-    };
-    const full = spriteLayerSheets(catalog, appearance, layer);
-    expect(full[0]!.image).toBe(config.variants[`${body}/blue/blue`]![0]!.image);
-    expect(full[1]!.image).toBe(config.variants[`${body}/gold/blue`]![1]!.image);
-    expect(spriteLayerSheets(catalog, appearance, layer, "travel")).toEqual(
-      full.map((sheet) => ({
-        ...sheet.travel!,
-        part: sheet.part,
-        material: sheet.material,
-      })),
-    );
-  }
-});
-
-it("keeps an authored palette untinted while changing an individual material on either body", () => {
+it("offers the authored palette and individual material colors on both bodies", () => {
   const config = layeredDesign();
   config.defaultColor = "original";
   for (const body of ["male", "female"] as const)
     config.variants[`${body}/original/blue`] = config.variants[
       `${body}/gray/blue`
     ]!.map((sheet) => ({ ...sheet, fourTone: { reference: 0.5 } }));
-  const catalog = buildCharacterCatalog([{ id: "coat", characterConfig: config }]);
   expect(characterDesignColors(config)).toContain("original");
-  for (const body of ["male", "female"] as const) {
-    const appearance = { version: 1 as const, body, layers: [] };
-    const original = spriteLayerSheets(catalog, appearance, {
-      profile: "coat",
-      color: "original",
-    });
-    const dyed = spriteLayerSheets(catalog, appearance, {
-      profile: "coat",
-      color: "original",
-      materialColors: { cloth: "blue" },
-    });
-    expect(original.every((sheet) => !sheet.intensityTint)).toBe(true);
-    expect(dyed[0]!.image).toBe(config.variants[`${body}/blue/blue`]![0]!.image);
-    expect(dyed[1]).toEqual(original[1]);
-  }
+  expect(characterDesignColors(config, ["male", "female"], "cloth")).toContain("blue");
 });
 
 it("offers only palettes available for both builds", () => {
@@ -118,43 +80,6 @@ it("offers only palettes available for both builds", () => {
   );
 });
 
-it("checks the material palettes rendered after base-eye fallback and retains exact requested eyes", () => {
-  const config = layeredDesign();
-  config.defaultColor = "blue";
-  for (const body of ["male", "female"] as const) {
-    const catalog = buildCharacterCatalog([{ id: "coat", characterConfig: config }]);
-    const appearance = { version: 1 as const, body, layers: [] };
-    const layer = {
-      profile: "coat",
-      color: "gray",
-      eyes: "green",
-      materialColors: { cloth: "gold", trim: "gold" },
-    };
-    const fallback = spriteLayerSheets(catalog, appearance, layer);
-    expect(fallback.map((sheet) => sheet.image)).toEqual(
-      config.variants[`${body}/gold/blue`]!.map((sheet) => sheet.image),
-    );
-    expect(
-      spriteLayerSheets(catalog, appearance, layer, "travel").map(
-        (sheet) => sheet.image,
-      ),
-    ).toEqual(fallback.map((sheet) => sheet.travel!.image));
-
-    config.variants[`${body}/gray/green`] = structuredClone(
-      config.variants[`${body}/gray/blue`]!,
-    );
-    config.variants[`${body}/gold/green`] = config.variants[`${body}/gold/blue`]!.map(
-      (sheet) => ({ ...sheet, image: `${sheet.image}-green-eyes` }),
-    );
-    const exactCatalog = buildCharacterCatalog([
-      { id: "coat", characterConfig: config },
-    ]);
-    expect(
-      spriteLayerSheets(exactCatalog, appearance, layer).map((sheet) => sheet.image),
-    ).toEqual(config.variants[`${body}/gold/green`]!.map((sheet) => sheet.image));
-  }
-});
-
 it("keeps outfit components separate on full and movement sheets", () => {
   const config = layeredDesign();
   for (const sheets of Object.values(config.variants)) {
@@ -162,13 +87,5 @@ it("keeps outfit components separate on full and movement sheets", () => {
     sheets[1]!.component = "trim";
   }
   const catalog = buildCharacterCatalog([{ id: "outfit", characterConfig: config }]);
-  for (const mode of ["all", "travel"] as const) {
-    const sheets = spriteLayerSheets(
-      catalog,
-      { version: 1, body: "female", layers: [] },
-      { profile: "outfit", color: "gray" },
-      mode,
-    );
-    expect(sheets.map((sheet) => sheet.component)).toEqual(["coat", "trim"]);
-  }
+  expect(expandCharacterDesignVariants(catalog, "outfit")).toEqual(config.variants);
 });

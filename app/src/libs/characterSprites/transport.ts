@@ -22,10 +22,7 @@ type PackedSheet = Omit<
 };
 
 /** Shared tables keep complete character libraries below function response limits. */
-export type PackedCharacterCatalog = Omit<
-  CharacterCatalog,
-  "entries" | "palettes" | "ensureProfiles"
-> & {
+export type PackedCharacterCatalog = Omit<CharacterCatalog, "entries" | "palettes"> & {
   version: 1 | 2;
   entries: Record<string, number[]>;
   palettes: {

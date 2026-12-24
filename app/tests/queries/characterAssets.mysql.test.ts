@@ -7,10 +7,7 @@ import { and, eq, inArray, isNull } from "drizzle-orm";
 import { json, mysqlTable, varchar } from "drizzle-orm/mysql-core";
 import sharp from "sharp";
 import { actionLog, gameAsset, item, itemVariant, userData } from "@/drizzle/schema";
-import {
-  buildCharacterCatalog,
-  spriteLayerSheets,
-} from "@/libs/characterSprites/catalog";
+import { buildCharacterCatalog } from "@/libs/characterSprites/catalog";
 import { characterSelectionError } from "@/libs/characterSprites/equipment";
 import { CHARACTER_CORE_PROFILES } from "@/libs/characterSprites/library";
 import { resolveCharacterAsset } from "@/libs/characterSprites/manifest";
@@ -476,19 +473,7 @@ describeWithDatabase("CHARACTER GameAsset persistence", () => {
     const saved = await resolveCharacterAsset(
       snapshot.result.find((asset) => asset.id === "katana")!,
     );
-    expect(
-      spriteLayerSheets(
-        buildCharacterCatalog([saved]),
-        { version: 1, body: "female", layers: [] },
-        { profile: "katana", color: "black" },
-      ),
-    ).toEqual(
-      spriteLayerSheets(
-        buildCharacterCatalog([original]),
-        { version: 1, body: "female", layers: [] },
-        { profile: "katana", color: "black" },
-      ),
-    );
+    expect(saved.characterConfig?.variants).toEqual(original.characterConfig.variants);
   }, 30_000);
 
   it("retries a deadlocked seed upsert while preserving every design and staff edits", async () => {

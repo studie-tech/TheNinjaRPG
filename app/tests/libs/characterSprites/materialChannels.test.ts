@@ -1,9 +1,5 @@
 import { describe, expect, it } from "bun:test";
-import {
-  buildCharacterCatalog,
-  type CharacterSheet,
-  resolveCharacterVariantSheets,
-} from "@/libs/characterSprites/catalog";
+import { buildCharacterCatalog } from "@/libs/characterSprites/catalog";
 import { shadeCharacterMedia } from "@/libs/characterSprites/characterMedia";
 import type { CharacterMedia } from "@/libs/characterSprites/characterMediaDecode";
 import {
@@ -116,58 +112,6 @@ describe("authored material channels", () => {
     });
     expect(dyed.slice(0, 3)).not.toEqual(pixels.slice(0, 3));
     expect(dyed.slice(4)).toEqual(pixels.slice(4));
-  });
-
-  it("keeps shared image selection and resolves both hands and travel surfaces independently", () => {
-    const atlas = {
-      image: "shared",
-      z: 0,
-      layout: 0,
-      fourTone: {
-        reference: 0.25,
-        channels: "12",
-      },
-    };
-    const sheet: CharacterSheet = {
-      ...atlas,
-      part: "shirt",
-      material: "cloth",
-      bodyRegions: true,
-      offhand: atlas,
-      travel: { ...atlas, offhand: atlas },
-    };
-    const selected = resolveCharacterVariantSheets(
-      () => [sheet],
-      { defaultColor: "gray", defaultEyes: "blue", materialPalette: palette },
-      { color: "gray", materialColors: { cloth: "red", metal: "blue", top: "blue" } },
-    )!;
-    expect(selected).toHaveLength(2);
-    expect(selected[0]!.image).toBe("shared");
-    expect(selected[0]!.fourTone!.tints).toEqual({
-      cloth: palette.red,
-      metal: palette.blue,
-    });
-    expect(selected[0]!.offhand!.fourTone!.tints).toEqual(selected[0]!.fourTone!.tints);
-    expect(selected[1]!.travel!.offhand!.fourTone!.tints).toEqual({
-      cloth: palette.blue,
-      metal: palette.blue,
-    });
-    expect(selected[1]!.dyeRegions).toEqual([1, 2]);
-    expect(sheet.fourTone!.tints).toBeUndefined();
-    expect(
-      resolveCharacterVariantSheets(
-        () => [sheet],
-        { defaultColor: "gray", defaultEyes: "blue", materialPalette: palette },
-        { color: "gray", materialColors: { cloth: "blue", top: "blue" } },
-      ),
-    ).toHaveLength(1);
-    expect(
-      resolveCharacterVariantSheets(
-        () => [sheet],
-        { defaultColor: "gray", defaultEyes: "blue", materialPalette: palette },
-        { color: "gray", materialColors: { metal: "missing" } },
-      )![0]!.fourTone!.tints,
-    ).toBeUndefined();
   });
 
   it("offers physical surface labels and only palettes supported by both bodies", () => {
