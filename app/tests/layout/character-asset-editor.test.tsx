@@ -133,6 +133,23 @@ it("previews native metadata on either body and publishes it before the asset ca
   expect(gameAssetValidator.safeParse(form.getValues()).success).toBe(true);
   expect(source.metadata.materialLabels).toBeUndefined();
 });
+it("requires preparation again when a form reset replaces the prepared manifest", async () => {
+  const { view, form } = setup();
+  const prepare = view.getByRole("button", {
+    name: "Prepare changes",
+  }) as HTMLButtonElement;
+  await act(async () => fireEvent.click(prepare));
+  const values = form.getValues();
+  act(() => form.reset(values));
+  expect(prepare.disabled).toBe(true);
+  act(() =>
+    form.reset({
+      ...values,
+      characterManifest: { ...values.characterManifest!, sha256: "a".repeat(64) },
+    }),
+  );
+  expect(prepare.disabled).toBe(false);
+});
 it("imports bounded native definitions and retains the draft when publication is rejected", async () => {
   const { view, form } = setup();
   fireEvent.click(view.getByText("Model definition"));

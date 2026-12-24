@@ -449,6 +449,17 @@ it("loads an equipped walk portrait on the same fitted rig with the device cap",
   expect(f.load).not.toHaveBeenCalled();
 });
 
+it("keeps bow and crossbow previews on the requested native motion", async () => {
+  const f = await fixture();
+  const portrait = vi.spyOn(fitted, "loadFittedPortrait").mockResolvedValue(undefined);
+  const look = resolveSpriteAppearance({ gender: "Male" });
+  for (const motion of ["shoot", "crossbow"] as const) {
+    await f.scene.show(look, motion);
+    expect(f.load.mock.lastCall?.[1]).toBe(motion);
+  }
+  expect(portrait).not.toHaveBeenCalled();
+});
+
 it.each([
   ["combat", "Unarmed"],
   ["punch", "Punch"],

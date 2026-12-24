@@ -61,9 +61,11 @@ export function CharacterAssetEditor({
 }) {
   const reference = useWatch({ control: form.control, name: "characterManifest" });
   const { errors } = useFormState({ control: form.control, name: "characterManifest" });
-  const [draft, setDraft] = useState<CharacterModelProfile | null>(null);
+  const [draft, setDraft] = useState<{
+    model: CharacterModelProfile;
+    preparedSha256?: string;
+  } | null>(null);
   const source = useCharacterModelProfile(id, reference, !draft);
-  const [prepared, setPrepared] = useState<string | null>(null);
   const [body, setBody] = useState<CharacterBody>("male");
   const [hand, setHand] = useState("right");
   const [animation, setAnimation] = useState<CharacterAnimationName>("idle");
@@ -71,11 +73,15 @@ export function CharacterAssetEditor({
   const [error, setError] = useState<string | null>(null);
   const [ready, setReady] = useState(false);
   const prepare = api.gameAsset.prepareCharacterModel.useMutation();
-  const model = draft ?? source.data;
+  const model = draft?.model ?? source.data;
   const design = model?.presentation ? characterModelDesign(model) : undefined;
-  const serialized = model ? JSON.stringify(model) : "";
   const needsPrepare =
-    reference?.format !== "model" || (!!draft && serialized !== prepared);
+    reference?.format !== "model" ||
+    (!!draft && draft.preparedSha256 !== reference.sha256);
+  const modelDefinition = useMemo(
+    () => (model ? JSON.stringify(model, null, 2) : ""),
+    [model],
+  );
   const models = useMemo(
     () => (model ? new Map([[id, model]]) : undefined),
     [id, model],
@@ -101,7 +107,7 @@ export function CharacterAssetEditor({
     return () => onBusyChange(false);
   }, [prepare.isPending, onBusyChange]);
   const change = (next: CharacterModelProfile) => {
-    setDraft(next);
+    setDraft({ model: next });
     setReady(false);
     setError(null);
     form.setValue("characterConfig", null, { shouldDirty: true });
@@ -122,8 +128,7 @@ export function CharacterAssetEditor({
         setError(result.message);
         return;
       }
-      setDraft(result.model);
-      setPrepared(JSON.stringify(result.model));
+      setDraft({ model: result.model, preparedSha256: result.manifest.sha256 });
       form.setValue("characterConfig", null, { shouldDirty: true });
       form.setValue(
         "characterManifest",
@@ -367,7 +372,7 @@ export function CharacterAssetEditor({
             aria-label="Native model definition"
             className="min-h-48 font-mono text-xs"
             maxLength={512 * 1024}
-            value={definition ?? (model ? JSON.stringify(model, null, 2) : "")}
+            value={definition ?? modelDefinition}
             onChange={(event) => setDefinition(event.target.value)}
           />
           <Button

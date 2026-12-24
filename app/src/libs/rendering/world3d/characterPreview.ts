@@ -30,10 +30,11 @@ import type {
   CharacterModelProfile,
 } from "@/validators/characterModel";
 import type { CharacterPreviewInspection } from "@/validators/characterPlayground";
-import type {
-  CharacterAnimationName,
-  CharacterDirection,
-  SpriteAppearance,
+import {
+  type CharacterAnimationName,
+  type CharacterDirection,
+  characterAnimationNames,
+  type SpriteAppearance,
 } from "@/validators/characterSprites";
 
 type PreviewActor = Pick<
@@ -236,18 +237,9 @@ export const createCharacterModelPreviewScene = async (options: {
         let actor: PreviewActor | undefined;
         if (
           !profiles?.size &&
-          (animation === "stand" ||
-            animation === "idle" ||
-            animation === "walk" ||
-            animation === "combat" ||
-            animation === "die" ||
-            animation === "punch" ||
-            animation === "block" ||
-            animation === "spellcast" ||
-            animation === "slash" ||
-            animation === "thrust" ||
-            animation === "throw" ||
-            animation === "hurt") &&
+          animation !== "shoot" &&
+          animation !== "crossbow" &&
+          characterAnimationNames.includes(animation) &&
           hasFittedBody(appearance)
         ) {
           try {
