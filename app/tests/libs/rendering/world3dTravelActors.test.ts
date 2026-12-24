@@ -2094,3 +2094,38 @@ it("plays remote jumps on the animation clock through a move and lands without a
   expect(actor.root.position.y).toBe(0);
   f.actors.dispose();
 });
+
+it("eases the sprint on sustained travel and releases it on braking, stopping or reduced motion", async () => {
+  const point = { sector: 724, col: 2, row: 2, x: 0, z: 0 };
+  const f = fixture(true, undefined, () => point);
+  f.actors.sync({ ...f.snapshot, thirdPerson: true });
+  f.visible("near");
+  f.update(0);
+  await settle();
+  const model = f.actors.records.get("user:viewer")!.model!;
+  model.groundPose = () => {};
+  model.humanBody = "male";
+  const render = vi.spyOn(model, "render");
+  let time = 0;
+  const advance = (speed: number, reduced = false) => {
+    point.x += speed * 0.02;
+    time += 20;
+    f.actors.update(time, 0.02, reduced);
+    return render.mock.lastCall?.[3]?.sweep ?? 0;
+  };
+  expect(advance(3.6)).toBe(0);
+  for (let i = 0; i < 10; i++) advance(18);
+  const partial = advance(18);
+  expect(partial).toBeGreaterThan(0);
+  expect(partial).toBeLessThan(1);
+  for (let i = 0; i < 15; i++) advance(18);
+  expect(advance(18)).toBe(1);
+  for (let i = 0; i < 6; i++) advance(3.6);
+  const braking = advance(3.6);
+  expect(braking).toBeLessThan(1);
+  const resumed = advance(18);
+  expect(resumed).toBeGreaterThan(braking);
+  expect(resumed).toBeLessThan(1);
+  expect(advance(0)).toBe(0);
+  expect(advance(18, true)).toBe(0);
+});

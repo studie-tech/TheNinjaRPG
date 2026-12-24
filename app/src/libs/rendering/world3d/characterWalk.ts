@@ -12,6 +12,7 @@ export type StrideLengths = Record<TravelGait, number>;
 export const MAX_STRIDE_CYCLES_PER_SECOND = 2.4;
 export type TravelStride = {
   gait: TravelGait;
+  sweep?: number;
   blend?: { gait: TravelGait; weight: number };
 };
 
@@ -34,6 +35,13 @@ export const travelStride = (speed: number): TravelStride => {
       blend: { gait: "sprint", weight: MathUtils.smoothstep(speed, 3.85, 5) },
     };
   return sprint;
+};
+
+/** Let the arms trail acceleration by about one stride. Reversing the input
+ * continues from the displayed reach, even during a short burst of speed. */
+export const sprintSweep = (reach: number, speed: number, seconds: number) => {
+  const target = MathUtils.smoothstep(speed, 5, 12);
+  return reach + MathUtils.clamp(target - reach, -seconds / 0.32, seconds / 0.46);
 };
 
 /** Blending joint rotations can extend the supporting leg. The correction

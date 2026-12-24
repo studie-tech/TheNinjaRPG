@@ -1,15 +1,20 @@
 import {
   AnimationMixer,
+  Euler,
   Group,
   MathUtils,
   Mesh,
   Quaternion,
+  type Skeleton,
   SkinnedMesh,
   Vector3,
 } from "three";
 import { bindTravelShadow } from "@/libs/rendering/world3d/characterSilhouette";
 import { fittedHeight } from "@/libs/rendering/world3d/fittedAppearance";
-import { fittedSoleHeight } from "@/libs/rendering/world3d/fittedClothing";
+import {
+  fittedSoleHeight,
+  wearsFittedCloak,
+} from "@/libs/rendering/world3d/fittedClothing";
 import { createFittedLook, type FittedLook } from "@/libs/rendering/world3d/fittedLook";
 import type { TravelActorModel } from "@/libs/rendering/world3d/travelActors";
 import type { CharacterModelDetail } from "@/validators/characterModel";
@@ -97,6 +102,7 @@ export const createTravelRig = async (
         ((cycles + fittedStridePhase[key] + 1) % 1) * current.getClip().duration;
       current.setEffectiveWeight(weight);
     };
+    let sprint: ReturnType<typeof bindSprintSweep> | undefined;
     const point = new Vector3();
     // Blend a compact aerial pose over the stride. Keep a copy of the exact mixer
     // output so a held sample or a landing cannot accumulate joint rotations.
@@ -130,6 +136,7 @@ export const createTravelRig = async (
           for (const joint of joints) joint.bone.quaternion.copy(joint.base);
           folded = false;
         }
+        sprint?.restore();
         for (const a of actions) a.setEffectiveWeight(0);
         if (name === "walk") {
           const cycles = seconds / movement.walk.getClip().duration;
@@ -142,6 +149,10 @@ export const createTravelRig = async (
           idle.setEffectiveWeight(1);
         }
         mixer.update(0);
+        if (stride?.sweep) {
+          sprint ??= bindSprintSweep(skin.skeleton, wearsFittedCloak(look.parts));
+          sprint.apply(stride.sweep);
+        }
         fitted.sampleGarment(
           seconds /
             (name === "walk"
@@ -182,4 +193,72 @@ export const createTravelRig = async (
     dispose();
     throw error;
   }
+};
+
+/** The chest leads, then the elbows open and the hands follow. Keep a little
+ * of the source stride in each shoulder and wrist for alternating follow-through. */
+export const bindSprintSweep = (skeleton: Skeleton, cloak: boolean) => {
+  const joints: {
+    rotation: Quaternion;
+    base: Quaternion;
+    target: Quaternion;
+    weight: number;
+    delay: number;
+  }[] = [];
+  const aim = (
+    name: string,
+    pitch: number,
+    yaw: number,
+    roll: number,
+    weight: number,
+    delay = 0,
+  ) => {
+    const bone = skeleton.getBoneByName(name);
+    if (!bone) return;
+    const d = MathUtils.DEG2RAD;
+    joints.push({
+      rotation: bone.quaternion,
+      base: new Quaternion(),
+      target: new Quaternion().setFromEuler(new Euler(pitch * d, yaw * d, roll * d)),
+      weight,
+      delay,
+    });
+  };
+  // Soften the counter-rotation of the original pumping arms and keep the gaze level.
+  aim("Spine", 35, -2, 0, 0.91);
+  aim("Spine1", 16, -1, 0, 0.87);
+  aim("Spine2", 8, 0, 0, 0.86);
+  aim("Neck", -26, 0, 0, 0.9);
+  aim("Head", -32, 0, 0, 0.9);
+  for (const side of ["Left", "Right"]) {
+    const sign = side === "Left" ? 1 : -1;
+    aim(`${side}Shoulder`, 0, 6 * sign, -3 * sign, 0.75);
+    // Give the trailing hem room between the elbows.
+    aim(`${side}Arm`, cloak ? 14 : 25, -9 * sign, (cloak ? 14 : 4) * sign, 0.84, 0.06);
+    aim(`${side}ForeArm`, 6, 27 * sign, -7 * sign, 0.96, 0.14);
+    aim(`${side}Hand`, 9, 6 * sign, 6 * sign, 0.87, 0.22);
+    aim(`${side}HandThumb1`, 14, 0, 9 * sign, 0.95, 0.22);
+    for (const finger of ["Index", "Middle", "Ring", "Pinky"]) {
+      for (let i = 1; i <= 3; i++)
+        aim(`${side}Hand${finger}${i}`, 0, 0, (i === 1 ? 8 : 11) * sign, 0.94, 0.22);
+    }
+  }
+  let applied = false;
+  return {
+    restore() {
+      if (!applied) return;
+      for (const joint of joints) joint.rotation.copy(joint.base);
+      applied = false;
+    },
+    apply(reach: number) {
+      for (const { rotation, base, target, weight, delay } of joints) {
+        base.copy(rotation);
+        rotation.slerp(
+          target,
+          weight * MathUtils.smoothstep(reach, delay, 0.78 + delay),
+        );
+      }
+      applied = true;
+    },
+  };
 };
