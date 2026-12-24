@@ -76,7 +76,15 @@ export const JutsuLoadoutSharing = (props: SharingControls) => {
       artError={props.mode === "export" ? undefined : userJutsus.error?.message}
       isLoading={loadouts.isPending}
       loadError={loadouts.error?.message}
-      onPreview={(input) => preview.mutateAsync(input)}
+      onPreview={async (input) => {
+        const result = await preview.mutateAsync(input);
+        if (props.mode === "copy" && result.success && !result.preview.isActive) {
+          // Another device selected a different loadout; show that one as the destination.
+          void utils.profile.getUser.invalidate();
+          void utils.jutsu.getLoadouts.invalidate();
+        }
+        return result;
+      }}
       onReplace={(input) => replace.mutateAsync(input)}
       onImported={async () => {
         await Promise.all([
@@ -150,8 +158,10 @@ export const JutsuLoadoutSharingDialog = (props: SharingProps) => {
         onClose();
       } else {
         const result = await props.onPreview(input);
-        if (result.success) setPreview(result.preview);
-        else rejectDraft(result.message);
+        if (!result.success) rejectDraft(result.message);
+        else if (isCopy && !result.preview.isActive)
+          rejectDraft("Your active loadout was changed on another device.");
+        else setPreview(result.preview);
       }
     } catch (cause) {
       rejectDraft(
@@ -469,12 +479,13 @@ const summarizeChange = ({ before, jutsuIds, entries }: ImportPreview) => {
 
 export type JutsuLoadoutSharingMode = "export" | "import" | "copy";
 /**
- * Server-derived preview, the saved order it replaces and the fingerprint required to
- * confirm that exact result.
+ * Server-derived preview, the saved order it replaces, whether that loadout is active and
+ * the fingerprint required to confirm that exact result.
  */
 type ImportPreview = ReturnType<typeof computeJutsuLoadoutPreview> & {
   token: string;
   before: string[];
+  isActive: boolean;
 };
 /** Destination ID plus untrusted share text, pasted or taken from the copied loadout. */
 type ImportInput = { loadoutId: string; text: string };
