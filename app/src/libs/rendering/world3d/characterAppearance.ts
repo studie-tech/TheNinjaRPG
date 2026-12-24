@@ -358,10 +358,7 @@ export const loadCharacterModelAppearance = async (
           right: fittedRightGrip || !!rightCarry || grips.length > 0,
         }
       : undefined;
-    const outfit = {
-      movement,
-      motions: motions ?? motionReferences[appearance.body],
-      cloth: additions,
+    const adjustments = {
       ...(drapes.length ? { drapes } : {}),
       ...(grips.length ? { grips } : {}),
       ...(contacts.length ? { contacts } : {}),
@@ -382,25 +379,17 @@ export const loadCharacterModelAppearance = async (
         ? { gloveClearance, jacketGloves, sash: sash || wideWaist }
         : {}),
     };
+    const outfit = {
+      movement,
+      motions: motions ?? motionReferences[appearance.body],
+      cloth: additions,
+      ...adjustments,
+    };
     const composed = clips.map((clip) => composeCharacterOutfitMotion(clip, outfit));
     const [primary] = composed;
     if (!primary) throw new Error("Missing requested character motion");
     const animationSources: CharacterModelMotionSources | undefined =
-      movement ||
-      additions.length ||
-      grips.length ||
-      contacts.length ||
-      drapes.length ||
-      raisedJewelry ||
-      armClearance ||
-      fittedRightGrip ||
-      fittedLeftGrip ||
-      leftCarry ||
-      rightCarry ||
-      shieldArm ||
-      wideIdle ||
-      walkClearance ||
-      gloveClearance
+      movement || additions.length || Object.keys(adjustments).length
         ? outfit
         : motions;
     actor = createCharacterModel(
