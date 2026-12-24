@@ -105,9 +105,7 @@ export const createWorldTravelScene = async (options: TravelSceneOptions) => {
     surface: "travel",
     height: () =>
       options.mount.closest<HTMLElement>("[data-travel-viewport]")?.clientHeight ||
-      (options.mount.closest('[data-world-expanded="true"]')
-        ? window.innerHeight
-        : travelViewportHeight(options.mount, 300, 640, { hasRowBelow: true })),
+      travelViewportHeight(options.mount, 300, 640, { hasRowBelow: true }),
   });
   // Keep the scene root still so updating actors does not dirty every static sector transform.
   game.scene.matrixAutoUpdate = false;
@@ -1658,7 +1656,6 @@ export const createWorldTravelScene = async (options: TravelSceneOptions) => {
         unsubscribeFrame = undefined;
       } else wake();
     },
-    fit: game.resize,
     recenter: () => {
       manualCamera = false;
       wake();

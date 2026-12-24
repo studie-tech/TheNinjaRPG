@@ -2,18 +2,10 @@
 
 import { getMutationKey } from "@trpc/react-query";
 import type { Grid } from "honeycomb-grid";
-import { useAtomValue, useSetAtom } from "jotai";
-import { Minimize2, Swords, UserRound } from "lucide-react";
+import { useAtomValue } from "jotai";
+import { Swords, UserRound } from "lucide-react";
 import type React from "react";
-import {
-  useCallback,
-  useEffect,
-  useLayoutEffect,
-  useMemo,
-  useRef,
-  useState,
-} from "react";
-import { createPortal } from "react-dom";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import type { RouterInputs, RouterOutputs } from "@/app/_trpc/client";
 import { api } from "@/app/_trpc/client";
 import { Button } from "@/components/ui/button";
@@ -80,7 +72,6 @@ import { showActionReadinessToast } from "@/libs/actionFeedback";
 import { canAttemptAwakeAction } from "@/libs/actionReadiness";
 import { resolveSpriteAppearance } from "@/libs/characterSprites/appearance";
 import { getWorldCycleBrightness } from "@/libs/dayNight";
-import { expandedWorldAtom } from "@/libs/expandedWorld";
 import type { TerrainHex } from "@/libs/hexgrid";
 import { findHex, oddQHexDistance, PathCalculator } from "@/libs/hexgrid";
 import { LIGHT_LAYOUT_STORAGE_KEY } from "@/libs/layoutPreference";
@@ -207,55 +198,7 @@ const SectorScene = (props: SectorProps & { centerEntry: SectorWindowEntry }) =>
   isActiveRef.current = props.isActive;
   const sectorMap = centerEntry.map;
   const { setPosition } = props;
-  const { isWorldExpanded, setWorldExpanded } = props;
-  // The renderer's host outlives the in-page and expanded layouts, so the scene moves between them.
   const mountRef = useRef<HTMLDivElement | null>(null);
-  const setExpandedWorld = useSetAtom(expandedWorldAtom);
-  useEffect(() => {
-    setExpandedWorld(isWorldExpanded);
-    return () => setExpandedWorld(false);
-  }, [isWorldExpanded, setExpandedWorld]);
-  useEffect(() => {
-    if (!isWorldExpanded) return;
-    const returnFocus =
-      document.activeElement instanceof HTMLElement ? document.activeElement : null;
-    // Space belongs to the map's jump control until the player tabs to a button.
-    const map = mountRef.current?.querySelector("canvas") ?? mountRef.current;
-    const overflow = document.body.style.overflow;
-    document.body.style.overflow = "hidden";
-    const page = document.querySelector<HTMLElement>("body > [data-world-page]");
-    const height = page?.style.height ?? "";
-    if (page) {
-      // The world is portalled to body. Preserve the covered page's scroll extent while suspending its paint.
-      page.style.height = `${Math.max(page.offsetHeight, page.scrollHeight)}px`;
-      page.setAttribute("data-world-covered", "true");
-    }
-    map?.focus({ preventScroll: true });
-    const onEscape = (event: KeyboardEvent) => {
-      if (
-        event.key === "Escape" &&
-        !event.defaultPrevented &&
-        !document.querySelector('[role="dialog"][data-state="open"]')
-      )
-        setWorldExpanded(false);
-    };
-    document.addEventListener("keydown", onEscape);
-    return () => {
-      document.body.style.overflow = overflow;
-      if (page) {
-        page.removeAttribute("data-world-covered");
-        page.style.height = height;
-      }
-      document.removeEventListener("keydown", onEscape);
-      // Do not steal focus from a dialog or navigation target that took it during dismissal.
-      if (
-        returnFocus?.isConnected &&
-        (document.activeElement === document.body || document.activeElement === map)
-      )
-        returnFocus.focus({ preventScroll: true });
-    };
-  }, [isWorldExpanded, setWorldExpanded]);
-
   // Light layout preference state
   const [lightLayout] = useLocalStorage<boolean>(LIGHT_LAYOUT_STORAGE_KEY, false);
 
@@ -3011,21 +2954,11 @@ const SectorScene = (props: SectorProps & { centerEntry: SectorWindowEntry }) =>
         ]
       : []),
   ];
-  const attachSceneHost = useCallback((slot: HTMLDivElement | null) => {
-    if (!slot) return;
-    mountRef.current ??= document.createElement("div");
-    mountRef.current.tabIndex = -1;
-    slot.appendChild(mountRef.current);
-  }, []);
   useEffect(() => {
     // An accepted entry walk finishes visibly behind its dialog; map input stays disabled.
     travel.scene.current?.setPaused(!props.isActive && !isWalkingToBuilding);
   }, [props.isActive, isWalkingToBuilding, travel.isReady]);
 
-  // The expanded layout fills the viewport's height, which a same-width move does not report.
-  useEffect(() => {
-    if (travel.isReady) travel.scene.current?.fit();
-  }, [isWorldExpanded, travel.isReady]);
   const [showWorldLoader, setShowWorldLoader] = useState(false);
   useEffect(() => {
     if (travel.isReady || travel.error) {
@@ -3091,18 +3024,6 @@ const SectorScene = (props: SectorProps & { centerEntry: SectorWindowEntry }) =>
           onPreviewWeatherChange={setWeatherPreview}
         />
       )}
-      {isWorldExpanded && (
-        <Button
-          type="button"
-          size="icon"
-          variant="outline"
-          className="bg-background/90"
-          aria-label="Exit expanded world"
-          onClick={() => setWorldExpanded(false)}
-        >
-          <Minimize2 className="h-4 w-4" />
-        </Button>
-      )}
     </div>
   );
   const actionActorKey = characterSelection.key;
@@ -3111,17 +3032,13 @@ const SectorScene = (props: SectorProps & { centerEntry: SectorWindowEntry }) =>
   );
   // A building's card would cover what a story scene or a lesson's target shows on the map.
   const isMapHeldByScene = !!cameraFocus || openSectorZoomedIn;
-  const content = (
-    <div
-      data-world-expanded={isWorldExpanded ? "true" : undefined}
-      data-map-root=""
-      data-spotlight-scene=""
-      className={isWorldExpanded ? "fixed inset-0 z-50 bg-[#263c36]" : "relative"}
-    >
+  return (
+    <div data-map-root="" data-spotlight-scene="" className="relative">
       <div className="relative">
         <div
           id="tutorial-travel-sector"
-          ref={attachSceneHost}
+          ref={mountRef}
+          tabIndex={-1}
           aria-busy={!travel.isReady && !travel.error}
           className={!travel.isReady && !travel.error ? "min-h-60" : undefined}
         ></div>
@@ -3422,7 +3339,8 @@ const SectorScene = (props: SectorProps & { centerEntry: SectorWindowEntry }) =>
           onClose={() => setLogbookModalQuestId(null)}
         />
       )}
-      {targetUser &&
+      {props.isActive &&
+        targetUser &&
         (isAttacking || storyScene.isAttacking || userData?.status === "BATTLE") && (
           <div className="absolute top-0 right-0 bottom-0 left-0 z-30 m-auto flex flex-col justify-center bg-black">
             <div className="m-auto text-center text-white">
@@ -3538,8 +3456,6 @@ const SectorScene = (props: SectorProps & { centerEntry: SectorWindowEntry }) =>
       )}
     </div>
   );
-  // Escape the shell's stacking context while keeping Radix dialogs above the world.
-  return isWorldExpanded ? createPortal(content, document.body) : content;
 };
 
 export default Sector;
@@ -3621,10 +3537,8 @@ interface SectorProps {
   /** Retain the scene between tabs without initiating hidden player actions. */
   isActive: boolean;
   autoAttackMode: boolean;
-  isWorldExpanded: boolean;
   /** Re-selecting the player tab resumes camera follow without remounting the scene. */
   cameraFocusRevision: number;
-  setWorldExpanded: React.Dispatch<React.SetStateAction<boolean>>;
   setShowSorrounding: React.Dispatch<React.SetStateAction<boolean>>;
   setPosition: (position: SectorPoint | null) => void;
   /** A building entry replaces queued combat and automatic-travel destinations. */

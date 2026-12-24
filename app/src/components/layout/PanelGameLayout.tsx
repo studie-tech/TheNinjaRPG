@@ -51,7 +51,7 @@ export function PanelGameLayout(props: GameLayoutRenderProps) {
   const isGuidedTutorial = isTutorialActive(userData);
 
   return (
-    <div data-world-page className="tnr-theme-game" data-layout-variant={props.variant}>
+    <div className="tnr-theme-game" data-layout-variant={props.variant}>
       {/* The primary nav's Chat button is the launcher; this bubble only appears while
           the battle focus view covers that nav (see .theme-focus-chat). */}
       <div

@@ -273,7 +273,9 @@ it("keeps tutorial controls outside a building reachable while the map is inert"
     </>,
   );
   expect(view.getByRole("button", { name: "Tutorial next" })).toBeTruthy();
-  expect(view.getByText("Map paused").parentElement?.hasAttribute("inert")).toBe(true);
+  const map = view.getByText("Map paused").parentElement;
+  expect(map?.hasAttribute("inert")).toBe(true);
+  expect(map?.classList.contains("isolate")).toBe(true);
 });
 
 it("returns a direct desktop building visit to the persistent map navigation", async () => {

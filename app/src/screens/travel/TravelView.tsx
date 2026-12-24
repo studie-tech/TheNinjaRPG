@@ -11,7 +11,6 @@ import {
   Map as MapIcon,
   MapPinned,
   MapPinSearch,
-  Maximize2,
   Search,
   Swords,
   UserRoundSearch,
@@ -109,8 +108,6 @@ export function TravelView({
     setActiveTab,
     focusSector,
     setFocusSector,
-    isWorldExpanded,
-    setWorldExpanded,
     cameraFocusRevision,
     setCameraFocusRevision,
     isArrivalRejected,
@@ -267,9 +264,7 @@ export function TravelView({
           showCompass={!immersive}
           isActive={!!showSector && isInteractive}
           autoAttackMode={autoAttackMode}
-          isWorldExpanded={isWorldExpanded && !!showSector}
           cameraFocusRevision={cameraFocusRevision}
-          setWorldExpanded={setWorldExpanded}
           setShowSorrounding={setShowSorrounding}
           setPosition={setScenePosition}
           onBuildingEntry={() => {
@@ -292,13 +287,11 @@ export function TravelView({
     showSorrounding,
     showOtherUsers,
     autoAttackMode,
-    isWorldExpanded,
     showSector,
     isInteractive,
     cameraFocusRevision,
     villages,
     hasUser,
-    setWorldExpanded,
     setShowSorrounding,
     immersive,
   ]);
@@ -729,22 +722,6 @@ export function TravelView({
       priority: 8,
       node: !immersive && isSectorTools && !tutorialRunning && (
         <CaravanControlsTrigger className={toolClassName} />
-      ),
-    },
-    {
-      key: "expand",
-      priority: 4,
-      node: !immersive && isSectorTools && (
-        <button
-          type="button"
-          aria-label="Expand world"
-          aria-expanded={isWorldExpanded}
-          disabled={!showSector || !SectorComponent}
-          className={toolClassName}
-          onClick={() => setWorldExpanded(true)}
-        >
-          <Maximize2 className="h-7 w-7" aria-hidden />
-        </button>
       ),
     },
   ];

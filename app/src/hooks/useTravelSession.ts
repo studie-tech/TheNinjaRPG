@@ -90,7 +90,6 @@ export function useTravelSession(isInteractive = true) {
 
   const [activeTab, setActiveTab] = useState<string>("");
   const [focusSector, setFocusSector] = useState<number | null>(null);
-  const [isWorldExpanded, setWorldExpanded] = useState(false);
   const [cameraFocusRevision, setCameraFocusRevision] = useState(0);
   // A rejected arrival leaves the finished countdown in place with a manual retry.
   const [isArrivalRejected, setIsArrivalRejected] = useState(false);
@@ -494,7 +493,6 @@ export function useTravelSession(isInteractive = true) {
         // Sector writes arrival coordinates only from UserContext, and a
         // leftover target could overwrite them once the start mutation lands.
         setTargetPosition(null);
-        setWorldExpanded(false);
         if (!userData) return;
         const previous = {
           userId: userData.userId,
@@ -889,8 +887,6 @@ export function useTravelSession(isInteractive = true) {
     setActiveTab,
     focusSector,
     setFocusSector,
-    isWorldExpanded,
-    setWorldExpanded,
     cameraFocusRevision,
     setCameraFocusRevision,
     isArrivalRejected,

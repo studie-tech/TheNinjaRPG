@@ -19,7 +19,9 @@ import { PixelGameLayout } from "@/components/layout/PixelGameLayout";
 import * as LayoutSidebars from "@/components/layout/shared/LayoutSidebars";
 import type { GameLayoutRenderProps } from "@/components/layout/shared/layoutTypes";
 import { layoutVariantClasses } from "@/components/layout/shared/layoutVariants";
+import * as mobileNav from "@/components/layout/shared/MobileGameNav";
 import { useCombatPreferences } from "@/hooks/combat";
+import * as gameLayout from "@/hooks/useGameLayout";
 import * as iframeMute from "@/hooks/useIframeMute";
 import * as Footer from "@/layout/Footer";
 import { GameSettingsPanel } from "@/layout/GameSettings";
@@ -240,6 +242,24 @@ describe("sidebar sides in flex layouts", () => {
     setSwapped(true);
     expect(getComputedStyle(row).flexDirection).toBe("row-reverse");
   });
+});
+
+it("offers the hand seal shortcut only after character creation", () => {
+  mockFrameChrome();
+  const selectLayout = vi.fn();
+  vi.spyOn(mobileNav, "MobileGameNav").mockReturnValue(null);
+  vi.spyOn(gameLayout, "useSelectGameLayout").mockReturnValue(selectLayout);
+  const props = renderProps("default");
+  const view = render(<ClassicGameLayout {...props} />);
+  const name = "Switch to World Centric";
+  expect(view.queryByRole("button", { name })).toBeNull();
+  const userData = {
+    userId: "player",
+    status: "AWAKE",
+  } as GameLayoutRenderProps["userData"];
+  view.rerender(<ClassicGameLayout {...props} userData={userData} />);
+  fireEvent.click(view.getByRole("button", { name }));
+  expect(selectLayout).toHaveBeenCalledWith("sector");
 });
 
 describe("Classic light layout", () => {

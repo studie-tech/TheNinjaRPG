@@ -753,7 +753,7 @@ it.each([false, true])(
       expect(box?.nextElementSibling === null).toBe(true);
     } else {
       expect(view.queryByRole("button", { name: "Map controls" })).toBeNull();
-      expect(view.getByRole("button", { name: "Expand world" })).toBeTruthy();
+      expect(view.queryByRole("button", { name: "Expand world" })).toBeNull();
       loadouts = box?.nextElementSibling;
     }
     expect(

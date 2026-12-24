@@ -156,8 +156,6 @@ html[data-game-layout="sector"] {
 .sector-travel [data-travel-viewport] div:has(#tutorial-travel-sector),
 .sector-travel [data-travel-viewport] > div:has(#tutorial-global-map),
 .sector-travel #tutorial-travel-sector,
-.sector-travel #tutorial-travel-sector > div,
-.sector-travel #tutorial-travel-sector > div > div,
 .sector-travel #tutorial-global-map {
   height: 100%;
 }

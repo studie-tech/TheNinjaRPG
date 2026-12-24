@@ -220,12 +220,10 @@ describe("travel session ownership", () => {
     await ready(test);
     act(() => {
       test.result.current.setTargetPosition({ x: 1, y: 1 });
-      test.result.current.setWorldExpanded(true);
     });
     act(() => test.result.current.handleGlobalMove(2));
     await waitFor(() => expect(test.result.current.isStartingTravel).toBe(true));
     expect(test.result.current.targetPosition).toBeNull();
-    expect(test.result.current.isWorldExpanded).toBe(false);
     expect(user).toMatchObject({
       sector: 1,
       longitude: 0,

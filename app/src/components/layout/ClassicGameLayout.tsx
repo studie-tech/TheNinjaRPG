@@ -20,6 +20,7 @@ import {
   IMG_LOGO_SHORT,
 } from "@/drizzle/constants";
 import { useActivityDock } from "@/hooks/useActivityDock";
+import { useSelectGameLayout } from "@/hooks/useGameLayout";
 import { useMediaQuery } from "@/hooks/useMediaQuery";
 import Footer from "@/layout/Footer";
 import Image from "@/layout/Image";
@@ -77,7 +78,7 @@ export const ClassicGameLayout: React.FC<GameLayoutRenderProps> = ({
   // Signed-in players go straight to their profile; "/" would only forward them there.
   const logoHref = isSignedInLayout ? "/profile" : "/";
   return (
-    <div data-world-page className="absolute top-0 bottom-0 w-full md:relative">
+    <div className="absolute top-0 bottom-0 w-full md:relative">
       <FloatingHelpButton
         hasCharacter={!!userData}
         swapSides={swapSides}
@@ -190,15 +191,25 @@ export const ClassicGameLayout: React.FC<GameLayoutRenderProps> = ({
             </div>
           </div>
         )}
-        <Image
-          className="relative top-[-120px] left-[50%] z-10 hidden translate-x-[-50%] select-none md:block"
+        <div
+          className={cn(
+            "absolute top-[47px] left-1/2 z-20 w-[52px] -translate-x-1/2 select-none md:relative md:top-[-120px] md:w-[127px]",
+            lightLayout && "md:invisible",
+          )}
           data-compact-hide
-          src={imageset.handsign}
-          width={127}
-          height={112}
-          alt="handsign"
-          loading="lazy"
-        />
+        >
+          {isSignedInLayout && userData ? (
+            <WorldLayoutButton src={imageset.handsign} />
+          ) : (
+            <Image
+              className="hidden md:block"
+              src={imageset.handsign}
+              width={127}
+              height={112}
+              alt=""
+            />
+          )}
+        </div>
         <div
           className="mt-[70px] h-[15px] w-full shrink-0 bg-fill bg-repeat-x md:hidden"
           data-compact-hide
@@ -409,6 +420,33 @@ export const ClassicGameLayout: React.FC<GameLayoutRenderProps> = ({
         </div>
       </div>
     </div>
+  );
+};
+
+/** The hand seal opens the same saved layout as the settings picker. */
+const WorldLayoutButton = ({ src }: { src: string }) => {
+  const selectLayout = useSelectGameLayout();
+  return (
+    <button
+      type="button"
+      aria-label="Switch to World Centric"
+      className="group relative block w-full cursor-pointer rounded-full focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-amber-300 motion-safe:transition-transform motion-safe:hover:scale-105 motion-safe:focus-visible:scale-105 motion-safe:active:scale-95"
+      onClick={() => selectLayout("sector")}
+    >
+      <Image
+        className="world-hand-seal w-full group-hover:brightness-125 group-focus-visible:brightness-125"
+        src={src}
+        width={127}
+        height={112}
+        alt=""
+      />
+      <span
+        aria-hidden="true"
+        className="pointer-events-none absolute top-full left-1/2 -translate-x-1/2 rounded-md border border-amber-400/80 bg-amber-950 px-3 py-1 text-sm font-bold whitespace-nowrap text-amber-100 opacity-0 shadow-md group-hover:opacity-100 group-focus-visible:opacity-100 motion-safe:transition-opacity"
+      >
+        Switch to World Centric
+      </span>
+    </button>
   );
 };
 

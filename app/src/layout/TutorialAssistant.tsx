@@ -3504,7 +3504,7 @@ type PageView = {
   bottom: number;
 };
 
-/** The document, or the page the Sector layout hosts over its map. */
+/** The document, or the page World Centric hosts over its map. */
 const getPageView = (element: Element): PageView => {
   const hosted = element.closest(HOSTED_PAGE_SELECTOR);
   const rect = hosted?.getBoundingClientRect();
