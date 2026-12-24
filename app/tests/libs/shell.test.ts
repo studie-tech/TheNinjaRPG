@@ -210,7 +210,7 @@ describe("chooseShell", () => {
         ).variant.layout,
       ).toBe("pixel");
       expect(chooseShell(request({ userId: "player" }), setting).variant.layout).toBe(
-        "default",
+        "sector",
       );
       expect(
         chooseShell(
@@ -224,8 +224,16 @@ describe("chooseShell", () => {
     },
   );
 
-  it("gives a signed-in player without a preference the default layout", () => {
-    expect(chooseShell(request({ userId: "user_1" })).variant.layout).toBe("default");
+  it("starts signed-in players in World Centric and respects a saved Management Centric choice", () => {
+    expect(chooseShell(request({ userId: "user_1" })).variant.layout).toBe("sector");
+    expect(
+      chooseShell(
+        request({
+          userId: "user_1",
+          cookies: { [LAYOUT_PREFERENCE_COOKIE]: "default" },
+        }),
+      ).variant.layout,
+    ).toBe("default");
   });
 
   it("reads the signed-in frame from Clerk's client marker, not from the token", () => {

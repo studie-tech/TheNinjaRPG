@@ -138,7 +138,7 @@ const clientHasSession = (cookies: ReadonlyMap<string, string>) => {
  * The variant a request is served, and any experiment assignment drawn for it.
  *
  * Layout preferences apply both in game and on public pages. Visitors without a choice
- * receive the site's welcome default; signed-in players without a choice receive Classic.
+ * receive the site's welcome default; signed-in players without a choice receive World Centric.
  * Crawlers always receive the default. A person whose browser string happens to match the
  * crawler pattern is told apart by their session cookies. A signed-out visitor arriving on
  * the landing page without a wallpaper experiment assignment is given one
@@ -156,7 +156,7 @@ export const chooseShell = (
   }
   const preference = toGameLayoutId(request.cookies.get(LAYOUT_PREFERENCE_COOKIE));
   const layout =
-    preference ?? (!hasSession ? getWelcomeLayout(welcomeLayout) : "default");
+    preference ?? (hasSession ? "sector" : getWelcomeLayout(welcomeLayout));
   const assigned: ShellChoice["assigned"] = {};
   const isLandingVisit =
     !hasSession &&

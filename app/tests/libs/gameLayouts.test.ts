@@ -11,12 +11,12 @@ import {
 import { storedValueToLayout } from "@/libs/layoutPreference";
 
 describe("unified game layout identity", () => {
-  it("normalizes saved Sector Layout preferences to its canonical identity", () => {
+  it("normalizes saved World Centric preferences to its canonical identity", () => {
     expect(toGameLayoutId("experimental")).toBe("sector");
     expect(storedValueToLayout("experimental")).toBe("sector");
     expect(storedValueToLayout('"experimental"')).toBe("sector");
     expect(GAME_LAYOUTS.find((layout) => layout.id === "sector")?.name).toBe(
-      "Sector Layout",
+      "World Centric",
     );
   });
 

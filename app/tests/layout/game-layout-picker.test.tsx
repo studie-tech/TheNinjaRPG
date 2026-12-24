@@ -62,7 +62,7 @@ const openPicker = async (layout: GameLayoutId = "default") => {
   fireEvent.keyDown(view.getByRole("combobox", { name: "Game layout" }), {
     key: "ArrowDown",
   });
-  await view.findByRole("option", { name: "Classic" });
+  await view.findByRole("option", { name: "Management Centric" });
   return { ...view, onLayoutChange };
 };
 
@@ -129,8 +129,26 @@ describe("game layout picker", () => {
       isClerkLoaded: true,
       isSignedIn: true,
       userId: "player",
-      data: { userId: "player" },
+      data: { userId: "player", tutorialOn: false },
       allowed: true,
+    },
+    {
+      label: "guided tutorial",
+      isClerkLoaded: true,
+      isSignedIn: true,
+      userId: "player",
+      data: { userId: "player", tutorialOn: true, tutorialStep: 2 },
+      allowed: true,
+      keepPage: true,
+    },
+    {
+      label: "battle",
+      isClerkLoaded: true,
+      isSignedIn: true,
+      userId: "player",
+      data: { userId: "player", tutorialOn: false, status: "BATTLE" },
+      allowed: true,
+      keepPage: true,
     },
     {
       label: "no character",
@@ -166,7 +184,7 @@ describe("game layout picker", () => {
     },
   ])(
     "admits sector selection only for a signed-in character: $label",
-    async ({ allowed, ...session }) => {
+    async ({ allowed, keepPage, ...session }) => {
       const router = getRouter();
       router.replace.mockClear();
       mockUserContextValue(session);
@@ -181,7 +199,8 @@ describe("game layout picker", () => {
       const view = render(<SelectExperiment />);
       fireEvent.click(view.getByRole("button", { name: "Try sector" }));
       if (allowed) {
-        expect(router.replace).toHaveBeenCalledWith("/travel");
+        if (keepPage) expect(router.replace).not.toHaveBeenCalled();
+        else expect(router.replace).toHaveBeenCalledWith("/travel");
         expect(document.cookie).toContain(`${LAYOUT_PREFERENCE_COOKIE}=sector`);
       } else {
         expect(router.replace).not.toHaveBeenCalled();
@@ -199,20 +218,20 @@ describe("game layout picker", () => {
       status: "success",
     });
     const view = await openPicker();
-    expect(view.queryByRole("option", { name: "Sector Layout" })).toBeNull();
-    expect(view.getByRole("option", { name: "Classic" })).toBeTruthy();
+    expect(view.queryByRole("option", { name: "World Centric" })).toBeNull();
+    expect(view.getByRole("option", { name: "Management Centric" })).toBeTruthy();
   });
 
-  it("offers the layouts including the opt-in experiment in one selector", async () => {
+  it("lists Management Centric and World Centric first in the layout selector", async () => {
     const view = await openPicker();
     expect(view.getAllByRole("listbox")).toHaveLength(1);
     expect(view.getAllByRole("option").map((option) => option.textContent)).toEqual([
-      "Classic",
+      "Management Centric",
+      "World Centric",
       "Pixel",
       "Eclipse Observatory",
       "Obsidian Council",
       "Sakura Courtyard",
-      "Sector Layout",
     ]);
   });
 

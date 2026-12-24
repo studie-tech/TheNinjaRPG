@@ -170,7 +170,6 @@ export function SectorGameLayout(props: GameLayoutRenderProps) {
   return (
     <TravelNavigationContext value={travelNavigation}>
       <div
-        data-world-page
         className="sector-game sector-game-map"
         data-player-menu-open={leftSideBarOpen || undefined}
         data-game-menu-open={rightSideBarOpen || undefined}
@@ -227,7 +226,7 @@ export function SectorGameLayout(props: GameLayoutRenderProps) {
   );
 }
 
-/** Load the sector frame only for an explicit layout selection. */
+/** Load the world frame once the signed-in character is available. */
 export const SectorGame = (props: GameFrameProps) => (
   <GameLayout renderer={SectorGameLayout} {...props} />
 );

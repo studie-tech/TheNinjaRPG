@@ -13,6 +13,7 @@ import {
   LAYOUT_PREFERENCE_COOKIE,
   persistLayoutPreferenceCookie,
 } from "@/libs/layoutPreference";
+import { isTutorialActive } from "@/libs/tutorialStatus";
 import { useChangeLayout } from "@/utils/LayoutContext";
 import { safeLocalStorageGetItem, safeLocalStorageSetItem } from "@/utils/storage";
 import { useUserDataSelector } from "@/utils/UserContext";
@@ -59,6 +60,10 @@ export const useAvailableGameLayouts = () => {
 export const useSelectGameLayout = () => {
   const changeLayout = useChangeLayout();
   const canUseSectorLayout = useCanUseSectorLayout();
+  // The world can host the current lesson or battle without interrupting it.
+  const { data: keepPage } = useUserDataSelector(
+    (user) => isTutorialActive(user) || user.status === "BATTLE",
+  );
   const router = useNavigationRouter();
   return useCallback(
     (layout: GameLayoutId) => {
@@ -67,8 +72,8 @@ export const useSelectGameLayout = () => {
       persistLayoutPreferenceCookie(layout);
       changeLayout(layout);
       router.refresh();
-      if (layout === "sector") router.replace("/travel");
+      if (layout === "sector" && !keepPage) router.replace("/travel");
     },
-    [changeLayout, router, canUseSectorLayout],
+    [changeLayout, router, canUseSectorLayout, keepPage],
   );
 };

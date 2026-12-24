@@ -10,11 +10,11 @@ import { bunnyImageUrl } from "@/utils/image";
 export const GAME_LAYOUTS = [
   {
     id: "default",
-    name: "Classic",
+    name: "Management Centric",
     art: IMG_LAYOUT_CLASSIC_PREVIEW,
-    audience: "Players who enjoy the traditional village setting",
+    audience: "Players who like to keep their stats and menus in view",
     rationale:
-      "Seasonal landscapes, illustrated scrolls and familiar navigation put the village at the center of the game.",
+      "Manage equipment, training and village affairs from a central scroll with your character and game menus alongside.",
     composition:
       "Illustrated masthead with player and world sidebars around the main content scroll.",
     tone: "light",
@@ -27,6 +27,26 @@ export const GAME_LAYOUTS = [
     welcomeTitle: "Your ninja journey begins here.",
     welcomeIntro:
       "Create your character and explore Seichi with a community of shinobi.",
+  },
+  {
+    id: "sector",
+    name: "World Centric",
+    art: IMG_FRONTPAGE_SCREENSHOT_SECTOR,
+    audience: "Players who like to explore on foot",
+    rationale:
+      "Explore Seichi in third person. Open your gear, quests and other screens over the map, then close them to keep moving.",
+    composition:
+      "A full-height map with sliding sidebars, centered bottom shortcuts and game screens in dialogs.",
+    tone: "light",
+    frame: "sector",
+    publicFrame: "page",
+    welcome: "illustrated",
+    sidebarBreakpoint: null,
+    supportsColorMode: true,
+    visualLanguage: "Sector exploration",
+    welcomeTitle: "Your next adventure is out there.",
+    welcomeIntro:
+      "Explore Seichi, train your shinobi and find your place in the village.",
   },
   {
     id: "pixel",
@@ -107,26 +127,6 @@ export const GAME_LAYOUTS = [
     welcomeIntro:
       "Some journeys are remembered for their battles. Others, for the people along the way. Make friends, join a village, and write a character story of your own.",
   },
-  {
-    id: "sector",
-    name: "Sector Layout",
-    art: IMG_FRONTPAGE_SCREENSHOT_SECTOR,
-    audience: "Players using the sector as their main game interface",
-    rationale:
-      "Put your shinobi's world at the center of the game, with a full-screen sector map, character controls and game menus.",
-    composition:
-      "A full-height map with sliding sidebars, centered bottom shortcuts and game screens in dialogs.",
-    tone: "light",
-    frame: "sector",
-    publicFrame: "page",
-    welcome: "illustrated",
-    sidebarBreakpoint: null,
-    supportsColorMode: true,
-    visualLanguage: "Sector exploration",
-    welcomeTitle: "Your next adventure is out there.",
-    welcomeIntro:
-      "Explore Seichi, train your shinobi and find your place in the village.",
-  },
 ] as const;
 
 export type GameLayout = (typeof GAME_LAYOUTS)[number];
@@ -160,6 +160,6 @@ export const getGameLayoutScript = (id: GameLayoutId) => {
   return `(function(){var dark=${layout.tone === "dark"};${layout.supportsColorMode ? 'try{dark=localStorage.getItem("theme")==="dark"}catch(e){}' : ""}document.documentElement.setAttribute("${GAME_LAYOUT_ATTRIBUTE}","${layout.id}");document.documentElement.setAttribute("${GAME_LAYOUT_FRAME_ATTRIBUTE}","${layout.frame}");document.documentElement.classList.toggle("dark",dark)})()`;
 };
 
-/** Prerender a character-only preference with Classic until its account is confirmed. */
+/** Prerender a character-only preference with the management frame until its account is confirmed. */
 export const getInitialGameLayout = (id: GameLayoutId): GameLayoutId =>
   id === "sector" ? DEFAULT_GAME_LAYOUT : id;

@@ -48,7 +48,8 @@ export function SectorTravelHost({
 
   return (
     <div className="sector-travel-host">
-      <div className="h-full" inert={isScreenOpen}>
+      {/* Keep map overlays below the page, including the combat transition. */}
+      <div className="isolate h-full" inert={isScreenOpen}>
         <TravelScreen immersive isInteractive={!isScreenOpen} />
       </div>
       <div className="sector-screen-layer" data-sector-screen-layer>
