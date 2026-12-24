@@ -465,14 +465,17 @@ export const createWorldCombatScene = async (options: CombatSceneOptions) => {
         body && (!obstacle || body.distance <= obstacle.distance + 0.01)
           ? actors.hit(body.object)
           : null;
-      // The occupied outer hexes remain targets even where the model leaves clear ground.
+      // Preserve the aimed hex within a fighter's footprint. Its center can be out of range.
       const occupant =
         tile &&
-        !body &&
+        (!body || actor) &&
         hoveredCombatant(presented.battle.usersState, tile.col, tile.row);
       return {
         tile,
-        actor: actor ?? (tile && occupant ? { userId: occupant.userId, tile } : null),
+        actor:
+          tile && occupant && (!actor || actor.userId === occupant.userId)
+            ? { userId: occupant.userId, tile }
+            : actor,
         effect: effects.hit(ray.ray),
       };
     };
