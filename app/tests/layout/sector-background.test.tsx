@@ -684,6 +684,40 @@ it("reinstalls a player returning to an unchanged cached tile before their next 
   expect(test.calls("travel.getSectorData")).toBe(1);
 });
 
+it.each([false, true])(
+  "settles a same-tile return when a poll overtakes the lookup (recovery fails: %s)",
+  async (fail) => {
+    const player = {
+      userId: "walker",
+      sector: 3,
+      status: "AWAKE",
+      longitude: 1,
+      latitude: 2,
+    };
+    const lookup = deferred<unknown[]>();
+    const test = setup(true, false, () => lookup.promise, [player]);
+    await settle();
+    await advance(SECTOR_POLL_MS - 2 * SECTOR_ARRIVAL_BATCH_MS);
+    test.broadcast({ ...player, sector: 4, movedAt: 100 });
+    test.broadcast({ ...player, movedAt: 200 });
+    await advance(SECTOR_ARRIVAL_BATCH_MS);
+    expect(test.calls("travel.getSectorUsers")).toBe(1);
+    await advance(SECTOR_ARRIVAL_BATCH_MS);
+    expect(test.calls("travel.getSectorData")).toBe(2);
+    test.fail(fail);
+    lookup.resolve([structuredClone(player)]);
+    await settle();
+    expect(test.calls("travel.getSectorData")).toBe(3);
+    expect(test.result.current.arrivals.wanted.size).toBe(0);
+    if (fail) {
+      expect(test.result.current.usersRef.current).toEqual([]);
+      return;
+    }
+    test.broadcast({ ...player, longitude: 2, movedAt: 300 });
+    expect(test.result.current.usersRef.current[0]?.longitude).toBe(2);
+  },
+);
+
 it("bounds unannounced stops without reading players and clears them on departure", async () => {
   const test = setup(true);
   await settle();
