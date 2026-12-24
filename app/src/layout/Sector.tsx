@@ -1118,6 +1118,14 @@ const SectorScene = (props: SectorProps & { centerEntry: SectorWindowEntry }) =>
       const liveUsers = new Map(usersRef.current.map((user) => [user.userId, user]));
       const previous = utils.travel.getSectorData.getData({ sector })?.users;
       const applied = await addArrivals(snapshot, arrived, liveUsers);
+      // A poll can force a full reread instead of a patch. A failed reread still
+      // exposes the old cached row, so only accept a settled snapshot for this visit.
+      if (
+        !mountedRef.current ||
+        sectorRef.current !== sector ||
+        (!applied && prepareSectorUpdate().query.revision === undefined)
+      )
+        return clearRequested();
       // The cache can settle before React installs the roster. Keep only accepted
       // arrivals pending until that effect can deliver their latest footing.
       const cached = utils.travel.getSectorData.getData({ sector });
@@ -1125,11 +1133,9 @@ const SectorScene = (props: SectorProps & { centerEntry: SectorWindowEntry }) =>
       for (const { userId } of arrived) {
         const row = cached?.users.find((user) => user.userId === userId);
         const pending = requested.get(userId);
-        if (!row || !pending) continue;
-        if (applied && arrivals.wanted.get(userId) === pending) {
-          arrivals.staged.set(row, pending);
-          reusedRow ||= previous?.some((user) => user === row) ?? false;
-        }
+        if (!row || !pending || arrivals.wanted.get(userId) !== pending) continue;
+        arrivals.staged.set(row, pending);
+        reusedRow ||= previous?.some((user) => user === row) ?? false;
         requested.delete(userId);
       }
       clearRequested();
