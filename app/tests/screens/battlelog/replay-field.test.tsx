@@ -27,6 +27,7 @@ const instances: {
   zoomBy: ReturnType<typeof vi.fn>;
   resetCamera: ReturnType<typeof vi.fn>;
 }[] = [];
+const measurements = new WeakMap<Element, () => void>();
 let queryClient: QueryClient;
 const audio = {
   audioEnabled: false,
@@ -36,7 +37,15 @@ const audio = {
 };
 
 beforeEach(() => {
-  installBrowserGlobals({ resizeObserver: true });
+  installBrowserGlobals({
+    resizeObserver: class {
+      constructor(private measure: () => void) {}
+      observe(element: Element) {
+        measurements.set(element, this.measure);
+      }
+      disconnect() {}
+    },
+  });
   instances.length = 0;
   audio.setMusicEnabled.mockClear();
   audio.setSfxEnabled.mockClear();
@@ -251,6 +260,28 @@ it("renders settled originals at their recorded health without altering the raw 
   expect(settled.usersState.map((user) => user.leftBattle)).toEqual([true, true]);
   expect(instances).toHaveLength(1);
   expect(view.container.querySelector("canvas")).toBe(instance.canvas);
+});
+
+it("keeps replay announcements clear of the camera as the gauge spacing changes", async () => {
+  const { view } = setup(() => [first]);
+  const camera = await view.findByRole("group", { name: "Battlefield camera" });
+  expect(camera.hasAttribute("data-map-hud")).toBe(true);
+  const row = camera.parentElement!;
+  const instance = instances[0]!;
+  await waitFor(() => expect(instance.options.getSnapshot().assets).toEqual([first]));
+  instance.seek.mockClear();
+  row.style.bottom = "7.8px";
+  let height = 76;
+  Object.defineProperty(row, "offsetHeight", { get: () => height });
+  act(measurements.get(row)!);
+  expect(instance.options.getSnapshot().presentationBottomInset).toBeCloseTo(91.6);
+  instance.refresh.mockClear();
+  height = 45;
+  act(measurements.get(row)!);
+  expect(instance.options.getSnapshot().presentationBottomInset).toBeCloseTo(60.6);
+  expect(instance.refresh).toHaveBeenCalled();
+  expect(instance.seek).not.toHaveBeenCalled();
+  expect(instances).toHaveLength(1);
 });
 
 it("offers read-only camera gestures and bounded zoom controls without restarting playback", async () => {
