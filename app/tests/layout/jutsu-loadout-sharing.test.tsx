@@ -27,6 +27,7 @@ type Props = Omit<
 const preview = {
   token: "a".repeat(64),
   before: ["old"],
+  isActive: true,
   jutsuIds: ["strike"],
   entries: [
     {
@@ -281,6 +282,18 @@ describe("jutsu loadout sharing dialogs", () => {
     ).toBe(true);
   });
 
+  it("imports into a loadout that is not active", async () => {
+    const { view, props, pasteAndPreview } = setup({
+      onPreview: async () => ({
+        success: true,
+        preview: { ...preview, isActive: false },
+      }),
+    });
+    await pasteAndPreview();
+    fireEvent.click(view.getByRole("button", { name: "Replace loadout" }));
+    await waitFor(() => expect(props.onImported).toHaveBeenCalledTimes(1));
+  });
+
   it("disables replacement for an empty usable result", async () => {
     const { view } = setup({
       onPreview: async () => ({
@@ -468,6 +481,24 @@ describe("copying another loadout", () => {
     expect((source as HTMLButtonElement).disabled).toBe(true);
     expect(view.getByRole("dialog").textContent).not.toContain("jutsu in PVP");
     expect(props.onPreview).not.toHaveBeenCalled();
+  });
+
+  it("replaces nothing when another device changed the active loadout", async () => {
+    const { view, props, choose, copyButton } = openCopy({
+      onPreview: async () => ({
+        success: true,
+        preview: { ...preview, isActive: false },
+      }),
+    });
+    await choose();
+    await waitFor(() =>
+      expect(view.getByRole("alert").textContent).toContain(
+        "changed on another device",
+      ),
+    );
+    expect(view.queryByRole("region", { name: "After" })).toBeNull();
+    expect(copyButton().disabled).toBe(true);
+    expect(props.onReplace).not.toHaveBeenCalled();
   });
 
   it("copies into the first loadout before one has been selected", async () => {
