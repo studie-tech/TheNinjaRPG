@@ -19,6 +19,7 @@ import {
   Vector3,
   type WebGLRenderer,
 } from "three";
+import { OrbitControls } from "three/addons/controls/OrbitControls.js";
 import { WORLD_DAY_SECONDS } from "@/drizzle/constants";
 import { resolveSpriteAppearance } from "@/libs/characterSprites/appearance";
 import { createHexGrid } from "@/libs/hexgrid";
@@ -1731,6 +1732,35 @@ it("keeps a pan distinct from a tap even when it ends where it began", async () 
   send("pointerup", 400);
   expect(f.options.onTap).toHaveBeenCalledTimes(1);
   scene.dispose();
+});
+
+it("keeps a guided map panned by the keyboard until recentered", async () => {
+  const f = stillMap();
+  const { camera, canvas, controls } = f.game;
+  Object.defineProperties(canvas, {
+    clientWidth: { value: 800 },
+    clientHeight: { value: 600 },
+  });
+  const orbit = new OrbitControls(camera, canvas);
+  orbit.target = controls.target;
+  orbit.listenToKeyEvents(canvas);
+  Object.assign(f.game, { controls: orbit });
+  const scene = await createWorldTravelScene(f.options);
+  try {
+    f.advance(1000);
+    const centre = orbit.target.clone();
+    canvas.dispatchEvent(new KeyboardEvent("keydown", { code: "ArrowRight" }));
+    const panned = orbit.target.clone();
+    expect(panned.distanceTo(centre)).toBeGreaterThan(0.1);
+    f.advance(1100);
+    expect(orbit.target.distanceTo(panned)).toBeLessThan(0.001);
+    scene.recenter();
+    f.advance(1200);
+    expect(orbit.target.distanceTo(centre)).toBeLessThan(0.001);
+  } finally {
+    scene.dispose();
+    orbit.dispose();
+  }
 });
 
 it("retains camera follow after small finger movement and resumes it after a pan", async () => {

@@ -558,6 +558,48 @@ it("keeps a paused replay panned by the keyboard until a seek", async () => {
   }
 });
 
+it.each(["shiftKey", "ctrlKey", "metaKey"] as const)(
+  "keeps a right-drag with %s within a paused replay's bounds",
+  async (modifier) => {
+    const f = orbitFixture();
+    const { orbit, canvas } = f;
+    f.state.recordedVersion = 2;
+    f.state.active = false;
+    f.state.battle.width = 12;
+    canvas.setPointerCapture = vi.fn();
+    canvas.releasePointerCapture = vi.fn();
+    document.body.append(canvas);
+    orbit.connect(canvas);
+    const field = await createWorldCombatScene({ ...f.options, initialZoom: 1.25 });
+    try {
+      f.advance(100);
+      const centre = orbit.target.clone();
+      const drag = (type: string, clientX: number) =>
+        canvas.dispatchEvent(
+          new MouseEvent(type, { bubbles: true, clientX, button: 2, [modifier]: true }),
+        );
+      drag("pointerdown", 10);
+      drag("pointermove", 350);
+      drag("pointerup", 350);
+      expect(orbit.target.x).toBeLessThan(centre.x);
+      f.advance(200);
+      const bounds = f.game.fit.mock.calls[0]![0];
+      const edge = bounds.clone().applyMatrix4(f.camera.matrixWorldInverse);
+      expect(edge.min.x).toBeCloseTo(f.camera.left / f.camera.zoom);
+      expect(orbit.target.x).toBeLessThan(centre.x);
+      f.state.active = true;
+      f.state.settled = true;
+      drag("pointerdown", 10);
+      drag("pointerup", 10);
+      expect(f.options.onTap).not.toHaveBeenCalled();
+    } finally {
+      field.dispose();
+      orbit.dispose();
+      canvas.remove();
+    }
+  },
+);
+
 it("keeps live pans on the rotated battlefield and recentres when the viewport fits", async () => {
   const f = orbitFixture();
   const { camera, canvas, orbit } = f;
