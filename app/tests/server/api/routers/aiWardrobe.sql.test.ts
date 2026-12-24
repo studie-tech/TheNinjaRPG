@@ -4,6 +4,9 @@ import { applyAiWardrobeUpdate } from "@/deltas/ai";
 import { IMG_AVATAR_DEFAULT } from "@/drizzle/constants";
 import {
   actionLog,
+  aiSpriteAnimation,
+  contentProposal,
+  contentProposalBasis,
   gameAsset,
   item,
   itemVariant,
@@ -14,6 +17,8 @@ import {
   userItemVariant,
 } from "@/drizzle/schema";
 import { resolveNpcEquipment } from "@/libs/characterSprites/npcEquipment";
+import { loadEntities } from "@/libs/contentReview/entities";
+import { contentVersion } from "@/libs/contentReview/version";
 import * as profiles from "@/libs/rendering/world3d/modelProfile";
 import { findAiWardrobe } from "@/queries/ai";
 import { aiRouter } from "@/server/api/routers/ai";
@@ -40,6 +45,9 @@ describeWithDatabase("Staff AI wardrobe", () => {
   beforeEach(async () => {
     await resetTables(
       actionLog,
+      aiSpriteAnimation,
+      contentProposal,
+      contentProposalBasis,
       gameAsset,
       userCosmetic,
       userCosmeticSlot,
@@ -156,6 +164,39 @@ describeWithDatabase("Staff AI wardrobe", () => {
     const clear = { ...equip, expected: choice, choice: null };
     const reset = await editor.saveWardrobe(clear);
     expect(applyAiWardrobeUpdate(saved, clear, reset.wardrobeUpdate!)).toEqual(data!);
+  });
+  it("outdates proposals based on the outfit and restores the original version on reset", async () => {
+    const db = await getTestDatabase();
+    const editor = await callerFor(aiRouter, "editor");
+    const load = async () =>
+      (await loadEntities(db, [{ entityType: "AI", entityId: id }])).get(`AI:${id}`)!;
+    const before = await load();
+    expect(before.version).toBe(contentVersion(before.editable));
+    await db.insert(contentProposal).values({
+      id: "outfit",
+      title: "Review the shipwright's portrait",
+      rationale: "Match the portrait to the outfit.",
+      category: "VISUAL",
+      source: "STAFF",
+    });
+    await db.insert(contentProposalBasis).values({
+      proposalId: "outfit",
+      entityType: "AI",
+      entityId: id,
+      version: before.version,
+      role: "TARGET",
+    });
+    expect((await editor.saveWardrobe(input)).success).toBe(true);
+    expect((await db.query.contentProposal.findFirst())?.status).toBe("OUTDATED");
+    expect((await load()).version).toBe(
+      contentVersion({
+        ...before.editable,
+        cosmeticSlots: [{ slot: input.slot, ...input.choice }],
+      }),
+    );
+    const clear = { ...input, expected: input.choice, choice: null };
+    expect((await editor.saveWardrobe(clear)).success).toBe(true);
+    expect((await load()).version).toBe(before.version);
   });
   it("previews, clones and resets a hidden costume without granting items, currency or unlocks", async () => {
     const db = await getTestDatabase();

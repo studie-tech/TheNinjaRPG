@@ -25,13 +25,12 @@ export const resolveNpcEquipment = (
   if (!source) return;
   const { base, outfit } = source;
   // Combat gear may be mechanical only. Only slots fitted to this portrait follow
-  // inventory, and saved cosmetics take priority even when a slot is unoccupied.
+  // inventory. Apply valid cosmetics last so stale choices leave worn gear visible.
   const worn = outfit?.equipmentSlots?.length
-    ? template.items?.filter(
-        ({ equipped, item }) =>
-          outfit.equipmentSlots?.some(
-            (slot) => slot === equipped && isCompatibleEquipSlot(slot, item?.slot),
-          ) && !template.cosmeticSlots?.some((entry) => entry.slot === equipped),
+    ? template.items?.filter(({ equipped, item }) =>
+        outfit.equipmentSlots?.some(
+          (slot) => slot === equipped && isCompatibleEquipSlot(slot, item?.slot),
+        ),
       )
     : undefined;
   const layers: SpriteLayer[] = worn?.length
