@@ -132,6 +132,18 @@ it("keeps compact colour and shadow pools on the same wind clock and releases th
     const bounds = createWorldShadowBounds()(f.scene);
     for (const cell of f.meshes.filter((mesh) => !mesh.visible))
       expect(bounds.containsBox(cell.boundingBox!)).toBe(true);
+    const cull = (x: number) => {
+      f.camera.position.set(x, 8, 10);
+      f.camera.updateMatrixWorld(true);
+      f.batch.updateCulling(f.camera, f.camera);
+    };
+    cull(100);
+    expect([colour.count, shadow.count]).toEqual([0, 0]);
+    f.update(3000);
+    expect(f.wind.isMoving()).toBe(false);
+    cull(4);
+    expect([colour.count, shadow.count]).toEqual([1, 1]);
+    expect(f.wind.isMoving()).toBe(true);
     f.batch.dispose();
     expect(f.wind.isMoving()).toBe(false);
   } finally {

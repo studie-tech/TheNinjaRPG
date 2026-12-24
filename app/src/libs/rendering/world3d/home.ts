@@ -137,6 +137,10 @@ export const createHomeScene = async (options: {
       });
     return undefined;
   };
+  const matchesCamera = (camera: HomeCamera) =>
+    camera.x === state.camera.x &&
+    camera.y === state.camera.y &&
+    camera.scale === state.camera.scale;
   const refresh = () => {
     if (disposed) return;
     clearTimeout(wake);
@@ -332,7 +336,7 @@ export const createHomeScene = async (options: {
         // React commits the same camera already presented during the gesture.
         if (
           !layoutChanged &&
-          next.camera === state.camera &&
+          matchesCamera(next.camera) &&
           next.styles === state.styles &&
           next.biome === state.biome
         )
@@ -356,6 +360,7 @@ export const createHomeScene = async (options: {
       },
       /** Pointer gestures update the retained native camera without a React render per movement. */
       setCamera: (camera: HomeCamera) => {
+        if (matchesCamera(camera)) return;
         state = { ...state, camera };
         refresh();
       },
