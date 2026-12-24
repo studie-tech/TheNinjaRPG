@@ -289,6 +289,7 @@ it("updates a pinned player's actions as another player enters and leaves the ti
       healTargetUser: null,
     });
     const { updateUsersList } = presenceMerge({
+      getSectorPresenceUpdate,
       usersRef,
       publishSurroundings,
       userRef: { current: { userId: "actor" } },
