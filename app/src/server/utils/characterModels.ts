@@ -199,6 +199,8 @@ export const validateCharacterModelResources = async (
       joints: Set<string>;
     }
   >();
+  const sharedJoints = (a: Set<string>, b: Set<string>) =>
+    new Set([...a].filter((joint) => b.has(joint)));
   const registerRig = (template: ModelVariant, animations: ModelBody["animations"]) => {
     const rig = new Set(surfaces.get(canonicalJson(template))?.templateJoints);
     if (!rig.size) throw new Error("A character body needs a bound skeleton.");
@@ -208,9 +210,7 @@ export const validateCharacterModelResources = async (
       motions.set(key, {
         name,
         media,
-        joints: held
-          ? new Set([...held.joints].filter((joint) => rig.has(joint)))
-          : rig,
+        joints: held ? sharedJoints(held.joints, rig) : rig,
       });
     }
     return rig;
@@ -248,7 +248,10 @@ export const validateCharacterModelResources = async (
     )
       throw new Error("The character rig must preserve all standard body joints.");
     const rows = handVariants.flatMap(({ poses, rig, animations }) => {
-      const joints = rig ? registerRig(rig, animations) : bodyJoints;
+      // A hand's motion set can supply clips, but the actor's body still owns the skeleton.
+      const joints = rig
+        ? sharedJoints(bodyJoints, registerRig(rig, animations))
+        : bodyJoints;
       return poses.flat().map((row) => ({ row, joints }));
     });
     for (const { row, joints } of rows) {
@@ -784,7 +787,7 @@ const inspectCharacterModelSurfaces = async (
 ) => {
   const [
     { createModelLoader },
-    { characterPartSkin, packCharacterPartLabels },
+    { characterPartBindTransform, characterPartSkin, packCharacterPartLabels },
     { Mesh, SkinnedMesh, MeshStandardMaterial },
     { readCharacterClothSettings },
     { readCharacterClothMotions },
@@ -851,6 +854,8 @@ const inspectCharacterModelSurfaces = async (
       for (const part of target.parts)
         if (part.skinned) nodes.get(part.node)?.traverse((node) => selected.add(node));
     }
+    loaded.scene.updateMatrixWorld(true);
+    const inverse = loaded.scene.matrixWorld.clone().invert();
     loaded.scene.traverse((node) => {
       active.add(node);
       if (node.userData.characterCloth) readCharacterClothSettings(node);
@@ -883,7 +888,7 @@ const inspectCharacterModelSurfaces = async (
           if (!parent) throw new Error("Cloth needs a parent on the character rig.");
           requiredJoints.add(parent.name);
         }
-      let hasWeightedJoint = false;
+      const weighted = new Set<number>();
       const flameOrigins = node.geometry.getAttribute("_flame_origin"),
         flameHeights = node.geometry.getAttribute("_flame_height");
       if (
@@ -902,11 +907,12 @@ const inspectCharacterModelSurfaces = async (
             if (!Number.isFinite(weight) || weight < 0)
               throw new Error("Model skin weights must be finite and nonnegative.");
             if (!weight) continue;
-            const bone = bones?.[joints.getComponent(i, component)];
+            const joint = joints.getComponent(i, component);
+            const bone = bones?.[joint];
             if (!bone) throw new Error("Character part uses an unavailable joint.");
             if (isSelected && !bone.userData.characterCloth)
               requiredJoints.add(bone.name);
-            hasWeightedJoint = true;
+            weighted.add(joint);
           }
         if (flameOrigins && flameHeights)
           characterFlameValidator.parse({
@@ -923,10 +929,12 @@ const inspectCharacterModelSurfaces = async (
         const zone = region?.getX(i) ?? 0;
         if (code === 1 && zone) regions.add(zone);
       }
-      if (bones && !hasWeightedJoint)
+      if (bones && !weighted.size)
         throw new Error(
           "Character parts need a weighted joint for the bind transform.",
         );
+      if (isSelected && node instanceof SkinnedMesh)
+        characterPartBindTransform(node.skeleton, inverse, weighted);
     });
     // SkeletonUtils.clone can only remap bones descended from the cloned scene.
     if (template?.bones.some((bone) => !active.has(bone)))
