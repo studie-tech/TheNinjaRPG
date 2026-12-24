@@ -62,12 +62,13 @@ describe("reserved content", () => {
         expect(reservedContentDeletionError("asset", profile), profile).toBeString();
   });
 
-  it("keeps the models and identifying clothing used by NPC portraits", () => {
+  it("keeps the identities, models and clothing used by NPC portraits", () => {
     const designs = new Set(RESERVED_CONTENT_IDS.asset);
     for (const { appearance } of [...npcPortraitOutfits, ...sharedNpcPortraits])
       for (const { profile } of appearance.layers)
         expect(designs.has(profile), profile).toBe(true);
-    for (const { itemId, profile } of sharedNpcPortraits) {
+    for (const { userId, itemId, profile } of sharedNpcPortraits) {
+      expect(reservedContentDeletionError("ai", userId)).toBeString();
       expect(reservedContentDeletionError("item", itemId)).toBeString();
       expect(reservedContentDeletionError("asset", profile)).toBeString();
     }
