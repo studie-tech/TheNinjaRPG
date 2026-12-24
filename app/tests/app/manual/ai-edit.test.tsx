@@ -178,9 +178,15 @@ describe("manual AI editing", () => {
   it("requests only the selected AI outfit when the editor opens the wardrobe", async () => {
     const view = await mount();
     const input = { id: ai.userId };
-    expect(getWardrobe).toHaveBeenLastCalledWith(input, { enabled: false });
+    expect(getWardrobe).toHaveBeenLastCalledWith(input, {
+      enabled: false,
+      staleTime: 0,
+    });
     fireEvent.click(view.getByRole("button", { name: "View outfit" }));
-    expect(getWardrobe).toHaveBeenLastCalledWith(input, { enabled: true });
+    expect(getWardrobe).toHaveBeenLastCalledWith(input, {
+      enabled: true,
+      staleTime: 0,
+    });
     expect(view.getByText(/This portrait has no editable outfit/)).toBeDefined();
     expect(save).not.toHaveBeenCalled();
   });
