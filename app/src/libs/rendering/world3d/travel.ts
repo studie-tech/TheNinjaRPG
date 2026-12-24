@@ -9,10 +9,8 @@ import {
   Matrix4,
   Mesh,
   MeshStandardMaterial,
-  MOUSE,
   Raycaster,
   Sphere,
-  TOUCH,
   Vector2,
   Vector3,
 } from "three";
@@ -39,6 +37,11 @@ import {
   createTravelCompass,
   travelPixelsPerMetre,
 } from "@/libs/rendering/world3d/exploration";
+import {
+  configureMapControls,
+  isMapPanKey,
+  mapPointerStart,
+} from "@/libs/rendering/world3d/mapControls";
 import {
   lightOutdoorScene,
   outdoorSunlight,
@@ -1371,7 +1374,10 @@ export const createWorldTravelScene = async (options: TravelSceneOptions) => {
     currentSceneryReady = windowRequest;
     return windowRequest;
   };
-  const down = new Map<number, { x: number; y: number; look: boolean }>();
+  const down = new Map<
+    number,
+    { x: number; y: number; look: boolean; canTap: boolean }
+  >();
   const mouseLook = (event: PointerEvent) =>
     event.pointerType === "mouse" && !!chase && !chase.clickToMove();
   const updateCursor = () => {
@@ -1388,12 +1394,9 @@ export const createWorldTravelScene = async (options: TravelSceneOptions) => {
   const tapRadius = (look: boolean) => (look ? 2 : 6);
   let suppressTap = false;
   const pointerDown = (event: PointerEvent) => {
-    if (event.pointerType !== "touch" && event.button !== 0) return;
-    down.set(event.pointerId, {
-      x: event.clientX,
-      y: event.clientY,
-      look: mouseLook(event),
-    });
+    const start = mapPointerStart(game.controls, event);
+    if (!start) return;
+    down.set(event.pointerId, { ...start, look: mouseLook(event) });
     updateCursor();
     if (down.size > 1) suppressTap = true;
   };
@@ -1401,7 +1404,7 @@ export const createWorldTravelScene = async (options: TravelSceneOptions) => {
     const start = down.get(event.pointerId);
     down.delete(event.pointerId);
     if (
-      start &&
+      start?.canTap &&
       event.type === "pointerup" &&
       !suppressTap &&
       Math.hypot(event.clientX - start.x, event.clientY - start.y) <
@@ -1462,16 +1465,15 @@ export const createWorldTravelScene = async (options: TravelSceneOptions) => {
   let preferredZoom = options.initialZoom;
   let displayedZoom = preferredZoom;
   let zoomTimer: ReturnType<typeof setTimeout> | undefined;
-  game.controls.mouseButtons.LEFT = MOUSE.PAN;
-  game.controls.mouseButtons.RIGHT = MOUSE.ROTATE;
-  game.controls.touches.ONE = TOUCH.PAN;
-  game.controls.touches.TWO = TOUCH.DOLLY_PAN;
-  game.controls.screenSpacePanning = false;
+  configureMapControls(game.controls);
   game.controls.minZoom = 0.8;
   game.controls.maxZoom = TRAVEL_MAX_ZOOM;
   const mapLabel =
     "Three-dimensional world map. Drag to pan, right-drag to rotate; scroll or pinch to zoom.";
   game.canvas.setAttribute("aria-label", mapLabel);
+  const keyDown = (event: KeyboardEvent) => {
+    if (isMapPanKey(game.controls, event)) manualCamera = true;
+  };
   const drive = (event: KeyboardEvent) => {
     if (
       !chase ||
@@ -1505,6 +1507,7 @@ export const createWorldTravelScene = async (options: TravelSceneOptions) => {
   document.addEventListener("visibilitychange", walker.stop);
   document.addEventListener("focusin", focusIn);
   game.controls.addEventListener("change", changed);
+  game.canvas.addEventListener("keydown", keyDown);
   game.canvas.addEventListener("pointerdown", pointerDown);
   game.canvas.addEventListener("pointerup", pointerEnd);
   game.canvas.addEventListener("pointermove", pointerMove);
@@ -1588,6 +1591,7 @@ export const createWorldTravelScene = async (options: TravelSceneOptions) => {
     game.controls.removeEventListener("change", changed);
     document.removeEventListener("visibilitychange", wake);
     motion.removeEventListener("change", wake);
+    game.canvas.removeEventListener("keydown", keyDown);
     game.canvas.removeEventListener("pointerdown", pointerDown);
     game.canvas.removeEventListener("pointerup", pointerEnd);
     game.canvas.removeEventListener("pointermove", pointerMove);

@@ -1,5 +1,5 @@
 import alea from "alea";
-import { Box3, Color, FogExp2, MathUtils, Mesh, MOUSE, TOUCH, Vector3 } from "three";
+import { Box3, Color, FogExp2, MathUtils, Mesh, Vector3 } from "three";
 import { ID_SFX_MOVE } from "@/drizzle/constants";
 import { actionPointsAfterAction, calcActiveUser } from "@/libs/combat/actions";
 import { COMBAT_SECONDS } from "@/libs/combat/constants";
@@ -41,6 +41,11 @@ import {
   prepareWorldCombatTerrain,
 } from "@/libs/rendering/world3d/combatTerrain";
 import { createWorldCombatTransformation } from "@/libs/rendering/world3d/combatTransformation";
+import {
+  configureMapControls,
+  isMapPanKey,
+  mapPointerStart,
+} from "@/libs/rendering/world3d/mapControls";
 import {
   lightOutdoorScene,
   outdoorSunlight,
@@ -213,11 +218,7 @@ export const createWorldCombatScene = async (options: CombatSceneOptions) => {
       }
     }
     game.controls.enabled = options.interactive !== false;
-    game.controls.mouseButtons.LEFT = MOUSE.PAN;
-    game.controls.mouseButtons.RIGHT = MOUSE.ROTATE;
-    game.controls.touches.ONE = TOUCH.PAN;
-    game.controls.touches.TWO = TOUCH.DOLLY_PAN;
-    game.controls.screenSpacePanning = false;
+    configureMapControls(game.controls);
     game.controls.minZoom = Math.min(1, game.camera.zoom);
     game.controls.maxZoom = live ? 5 : 3;
     game.canvas.setAttribute(
@@ -263,7 +264,7 @@ export const createWorldCombatScene = async (options: CombatSceneOptions) => {
       );
     });
     let pointer: { clientX: number; clientY: number } | undefined;
-    const pointers = new Map<number, { x: number; y: number }>();
+    const pointers = new Map<number, { x: number; y: number; canTap: boolean }>();
     let multi = false,
       dragging = false,
       manualCamera = false;
@@ -991,24 +992,16 @@ export const createWorldCombatScene = async (options: CombatSceneOptions) => {
       framed = false;
     };
     const keyDown = (event: KeyboardEvent) => {
-      // OrbitControls uses Ctrl, Meta and Shift with the arrow keys to rotate.
-      if (
-        game.controls.enabled &&
-        game.controls.enablePan &&
-        !event.ctrlKey &&
-        !event.metaKey &&
-        !event.shiftKey &&
-        Object.values(game.controls.keys).includes(event.code)
-      )
-        manualCamera = true;
+      if (isMapPanKey(game.controls, event)) manualCamera = true;
     };
     const updatePointer = (event: PointerEvent) => {
       pointer = multi ? undefined : { clientX: event.clientX, clientY: event.clientY };
       wake();
     };
     const pointerDown = (event: PointerEvent) => {
-      if (event.pointerType !== "touch" && event.button !== 0) return;
-      pointers.set(event.pointerId, { x: event.clientX, y: event.clientY });
+      const start = mapPointerStart(game.controls, event);
+      if (!start) return;
+      pointers.set(event.pointerId, start);
       if (pointers.size > 1) multi = true;
       // A stationary touch can open inspection without ever sending a move.
       updatePointer(event);
@@ -1023,7 +1016,7 @@ export const createWorldCombatScene = async (options: CombatSceneOptions) => {
       const start = pointers.get(event.pointerId);
       pointers.delete(event.pointerId);
       if (
-        start &&
+        start?.canTap &&
         Math.hypot(event.clientX - start.x, event.clientY - start.y) < 6 &&
         !multi &&
         !dragging &&
