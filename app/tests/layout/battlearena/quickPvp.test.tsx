@@ -20,15 +20,30 @@ let status: {
   earned: number;
 };
 let statusError: Error | undefined;
-const statusQuery = vi.fn(() => ({ data: status, error: statusError }));
+let refusedJoin: { success: boolean; message: string } | undefined;
+/** Device clock minus server clock. */
+let timeDiff: number;
+const statusQuery = vi.fn(() => ({
+  data: status,
+  error: statusError,
+  refetch: vi.fn(),
+}));
 beforeEach(() => {
   user = { username: "Kira", role: "USER", rank: "CHUNIN" };
   status = { enabled: true, inQueue: false, count: 2, earned: 19 };
   mockUserContextValue(
-    () => ({ data: user, prepareUserUpdate: vi.fn(), updateUser: vi.fn() }) as never,
+    () =>
+      ({
+        data: user,
+        timeDiff,
+        prepareUserUpdate: vi.fn(),
+        updateUser: vi.fn(),
+      }) as never,
   );
   refusedLeave = undefined;
   statusError = undefined;
+  refusedJoin = undefined;
+  timeDiff = 0;
   isJoining = false;
   const mutation = (
     mutate: () => void,
@@ -39,7 +54,10 @@ beforeEach(() => {
     useUtils: () => ({}),
     quickPvp: {
       status: { useQuery: statusQuery },
-      join: mutation(join, resetJoin, () => ({ isPending: isJoining })),
+      join: mutation(join, resetJoin, () => ({
+        isPending: isJoining,
+        data: refusedJoin,
+      })),
       leave: mutation(leave, resetLeave, () => ({
         isPending: false,
         data: refusedLeave,
@@ -104,6 +122,47 @@ it("times the wait beside the announced search status", () => {
   // The ticking time must stay out of the live region.
   expect(announced()).toBe("Finding an opponent");
   expect(screen.getByText("1 player in the queue")).toBeDefined();
+});
+
+it.each([-180_000, 180_000])(
+  "times the wait on the server's clock (offset %i ms)",
+  (offset) => {
+    timeDiff = offset;
+    const serverNow = Date.now() - offset;
+    status = { ...status, inQueue: true, queuedAt: new Date(serverNow - 65_500) };
+    render(<QuickPvpMode />);
+    expect(screen.getByText("1:05")).toBeDefined();
+  },
+);
+
+it("drops a refused join once the player turns out to be queued", () => {
+  refusedJoin = { success: false, message: "You are queued for battle." };
+  const view = render(<QuickPvpMode />);
+  expect(screen.getByRole("alert").textContent).toBe(refusedJoin.message);
+  status = { ...status, inQueue: true, queuedAt: new Date() };
+  view.rerender(<QuickPvpMode />);
+  expect(screen.queryByRole("alert")).toBeNull();
+});
+
+it("announces that staff closed the queue", () => {
+  status = { ...status, inQueue: true, queuedAt: new Date() };
+  const view = render(<QuickPvpMode />);
+  status = { ...status, enabled: false, inQueue: false, queuedAt: undefined };
+  view.rerender(<QuickPvpMode />);
+  expect(screen.getByRole("status").textContent).toBe("Queue closed");
+});
+
+it("hands focus on from the retry button", () => {
+  statusError = new Error("offline");
+  const view = render(<QuickPvpMode />);
+  const retry = screen.getByRole("button", { name: "Retry loading Quick PvP" });
+  retry.focus();
+  fireEvent.click(retry);
+  statusError = undefined;
+  view.rerender(<QuickPvpMode />);
+  expect(document.activeElement).toBe(
+    screen.getByRole("button", { name: "Find quick match" }),
+  );
 });
 
 it("starts the wait at zero when the device clock runs behind the server", () => {
