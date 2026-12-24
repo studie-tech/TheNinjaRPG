@@ -87,6 +87,14 @@ export const useSkillReset = ({ enabled = true }: { enabled?: boolean } = {}) =>
     staleTime: 0,
   });
   const reads = [allowance, ownedSkills];
+  // An unconfirmed or refused reset means the player saw outdated skills, price or balance.
+  const readAgain = () =>
+    Promise.all([
+      utils.skillTree.getUserSkills.invalidate(),
+      utils.skillTree.getFolderStats.invalidate(),
+      utils.skillTree.getResetInfo.invalidate(),
+      utils.profile.getUser.invalidate(),
+    ]);
 
   // Mutations
   const { mutate: resetSkills, isPending } = api.skillTree.resetSkillPoints.useMutation(
@@ -95,8 +103,7 @@ export const useSkillReset = ({ enabled = true }: { enabled?: boolean } = {}) =>
       onSuccess: async (data, _input, revision) => {
         actionFeedback.report(data);
         if (!data.success) {
-          // The allowance shown here may be what the server rejected.
-          await utils.skillTree.getResetInfo.invalidate();
+          await readAgain();
           return;
         }
         await Promise.all([
@@ -109,13 +116,7 @@ export const useSkillReset = ({ enabled = true }: { enabled?: boolean } = {}) =>
       // A lost response may hide a completed reset, so read its effects before offering
       // another one.
       onSettled: async (_data, error) => {
-        if (!error) return;
-        await Promise.all([
-          utils.skillTree.getUserSkills.invalidate(),
-          utils.skillTree.getFolderStats.invalidate(),
-          utils.skillTree.getResetInfo.invalidate(),
-          utils.profile.getUser.invalidate(),
-        ]);
+        if (error) await readAgain();
       },
     },
   );
@@ -123,6 +124,8 @@ export const useSkillReset = ({ enabled = true }: { enabled?: boolean } = {}) =>
   return {
     userData,
     resetInfo: allowance.data,
+    /** Whether a reset would refund anything; the server refuses it otherwise. */
+    hasSkills: !!ownedSkills.data?.activatedSkillCount,
     /**
      * Whether the price and skills shown are current; outdated ones could charge for a free
      * label or for a reset that already happened. A read paused offline is not idle.
@@ -132,7 +135,11 @@ export const useSkillReset = ({ enabled = true }: { enabled?: boolean } = {}) =>
     retryReads: () => {
       for (const read of reads) if (read.isError) void read.refetch();
     },
-    resetSkills,
+    resetSkills: (input: { expectFree: boolean }) => {
+      // An earlier outcome must not describe this attempt.
+      actionFeedback.clear();
+      resetSkills(input);
+    },
     isPending,
     feedback: actionFeedback.feedback,
     clearFeedback: actionFeedback.clear,
@@ -170,7 +177,7 @@ export const ResetSkillsButton: React.FC<ResetSkillsButtonProps> = ({
   className,
   variant = "default",
 }) => {
-  const { userData, resetInfo, isCurrent, isReadError, resetSkills, isPending } =
+  const { userData, resetInfo, hasSkills, isCurrent, isReadError, isPending } =
     skillReset;
 
   // Only show if we have userData
@@ -180,7 +187,7 @@ export const ResetSkillsButton: React.FC<ResetSkillsButtonProps> = ({
   const isFree = resetInfo?.isFree;
   const canAffordPaid = userData.reputationPoints >= COST_SKILL_RESET;
   const canAfford = Boolean(isFree) || canAffordPaid;
-  const canReset = isCurrent && canAfford && !isPending;
+  const canReset = isCurrent && hasSkills && canAfford && !isPending;
 
   return (
     <Confirm
@@ -192,12 +199,14 @@ export const ResetSkillsButton: React.FC<ResetSkillsButtonProps> = ({
           type="submit"
           className={className}
           disabled={!canReset}
-          variant={isCurrent && !canAfford ? "destructive" : variant}
+          variant={isCurrent && hasSkills && !canAfford ? "destructive" : variant}
         >
           {isReadError ? (
             "Reset Skills"
           ) : isPending || !isCurrent ? (
             <Loader size={5} />
+          ) : !hasSkills ? (
+            "No Activated Skills to Reset"
           ) : isFree ? (
             `Reset Skills (${freeResetNote(
               isStaffMember(userData),
@@ -213,7 +222,7 @@ export const ResetSkillsButton: React.FC<ResetSkillsButtonProps> = ({
       }
       onAccept={(e) => {
         e.preventDefault();
-        resetSkills({ expectFree: Boolean(isFree) });
+        skillReset.resetSkills({ expectFree: Boolean(isFree) });
       }}
     >
       This will reset all your skill tree investments and refund all spent skill points
