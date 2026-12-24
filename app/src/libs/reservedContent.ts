@@ -59,6 +59,7 @@ export const RESERVED_CONTENT_IDS: Readonly<
     BLACKSTEEL_DOUBLE_AI_ID,
     BLACKSTEEL_COURIER_AI_ID,
     ARRIVAL_PUP_AI_ID,
+    ...sharedNpcPortraits.map(({ userId }) => userId),
   ],
   asset: [
     ...new Set([

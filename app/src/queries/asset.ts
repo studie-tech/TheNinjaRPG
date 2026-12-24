@@ -312,7 +312,7 @@ export const listGameAssetForGetSceneAssets = (
     where: inArray(gameAsset.id, input.assetIds),
   });
 
-/** Build the `gameAsset` update for `update`, using predicates on `id`. */
+/** A sheet or media edit must not erase a model published during validation. */
 export const updateGameAssetForUpdate = (
   client: Pick<DrizzleClient, "update">,
   input: { data: ZodGameAssetType },
@@ -326,7 +326,14 @@ export const updateGameAssetForUpdate = (
       ...(input.data.characterManifest ? { characterConfig: null } : {}),
       updatedAt: new Date(),
     })
-    .where(eq(gameAsset.id, entry.id));
+    .where(
+      and(
+        eq(gameAsset.id, entry.id),
+        input.data.characterManifest
+          ? undefined
+          : sql`JSON_EXTRACT(${gameAsset.characterManifest}, '$.format') IS NULL`,
+      ),
+    );
 
 /** Check bundled identities without reading expanded design configurations during startup. */
 export const selectCharacterSeedIdentities = (

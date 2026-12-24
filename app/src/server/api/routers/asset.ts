@@ -299,6 +299,10 @@ export const gameAssetRouter = createTRPCRouter({
       const entry = native ? storedEntry : await resolveCharacterAsset(storedEntry);
       if (entry.type === "CHARACTER" && input.data.type !== "CHARACTER")
         return errorResponse("Character designs must remain character assets.");
+      if (!native && entry.characterManifest?.format === "model")
+        return errorResponse(
+          "A native character model cannot be replaced with sprite sheets.",
+        );
       if (input.data.type === "CHARACTER" && entry.id.length > 32)
         return errorResponse(
           "Character design IDs must be at most 32 characters. Create a new character asset instead.",
@@ -362,19 +366,15 @@ export const gameAssetRouter = createTRPCRouter({
         createdAt: entry.createdAt,
         ...input.data,
       });
-      // Update database
+      const updated = await updateGameAssetForUpdate(ctx.drizzle, input, entry);
+      if (!updated.rowsAffected)
+        return errorResponse("The asset changed. Reload it before saving again.");
+      // Earlier snapshots cannot prove eligibility after overlapping staff writes.
       const writes = await Promise.allSettled([
-        updateGameAssetForUpdate(ctx.drizzle, input, entry).then(async () => {
-          // Earlier snapshots cannot prove eligibility after overlapping staff writes.
-          const caches = await Promise.allSettled([
-            entry.type === "CHARACTER" || input.data.type === "CHARACTER"
-              ? invalidateCharacterSceneCatalog()
-              : null,
-            invalidateBattlefieldAssets(),
-          ]);
-          const failed = caches.find((result) => result.status === "rejected");
-          if (failed) throw failed.reason;
-        }),
+        entry.type === "CHARACTER" || input.data.type === "CHARACTER"
+          ? invalidateCharacterSceneCatalog()
+          : null,
+        invalidateBattlefieldAssets(),
         insertActionLogForUpdate(ctx.drizzle, ctx, diff, entry),
       ]);
       const failed = writes.find((result) => result.status === "rejected");

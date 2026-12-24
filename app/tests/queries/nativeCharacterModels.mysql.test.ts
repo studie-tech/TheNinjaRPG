@@ -22,6 +22,7 @@ import { customCharacterConfig } from "../setup/customCharacters";
 import { insertUsers } from "../setup/factories";
 import { nativeCharacterModel } from "../setup/nativeCharacterModel";
 import { rateLimitResponse } from "../setup/rateLimit";
+import { beforeStatements } from "../setup/statements";
 import {
   callerForDatabase,
   describeWithDatabase,
@@ -105,6 +106,44 @@ describeWithDatabase("native character model persistence", () => {
     expect(row?.image).toBe(source.presentation!.poster);
     expect((await selectCharacterLibrary(db))[0]?.characterManifest).toEqual(next);
   });
+  it.each(["before", "during"] as const)(
+    "rejects a sheet edit when a model is saved %s validation",
+    async (timing) => {
+      const db = await getTestDatabase();
+      const characterConfig = customCharacterConfig("shirt");
+      if (timing === "during")
+        await db
+          .update(gameAsset)
+          .set({ characterConfig, characterManifest: null })
+          .where(eq(gameAsset.id, asset.id));
+      const client =
+        timing === "before"
+          ? db
+          : beforeStatements(db, gameAsset, [
+              () =>
+                db
+                  .update(gameAsset)
+                  .set({
+                    characterConfig: null,
+                    characterManifest: asset.characterManifest,
+                  })
+                  .where(eq(gameAsset.id, asset.id)),
+            ]);
+      const caller = callerForDatabase(gameAssetRouter, staff, client);
+      const result = await caller.update({
+        id: asset.id,
+        data: { ...asset, characterConfig, characterManifest: null },
+      });
+      expect(result.success).toBe(false);
+      expect(result.message).toContain(
+        timing === "before" ? "native character model" : "Reload",
+      );
+      expect((await caller.get({ id: asset.id })).characterManifest).toEqual(
+        asset.characterManifest,
+      );
+      expect(await db.query.actionLog.findFirst()).toBeUndefined();
+    },
+  );
   it("rejects a mismatched native digest before changing the saved design", async () => {
     const db = await getTestDatabase(),
       caller = callerForDatabase(gameAssetRouter, staff, db);
