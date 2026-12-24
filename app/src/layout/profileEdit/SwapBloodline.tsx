@@ -203,9 +203,11 @@ export const SwapBloodline: React.FC = () => {
     ? swappableHistory.filter((line) => getDiamondSwapExclusion(line, userData))
     : swappableHistory;
   const historyInDiamond = swappableHistory.length - historyLines.length;
-  // When the next history swap opens; the server re-checks it on every swap.
+  // When the next history swap opens; the server re-checks it on every swap. The
+  // deadline is server time, so compare it on the server clock like Countdown does.
   const availableAt =
-    swapInfo?.availableAt && new Date(swapInfo.availableAt) > new Date()
+    swapInfo?.availableAt &&
+    new Date(swapInfo.availableAt).getTime() + timeDiff > Date.now()
       ? new Date(swapInfo.availableAt)
       : null;
   const historyCost = isStaffMember(userData)
