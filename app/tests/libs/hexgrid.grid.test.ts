@@ -8,7 +8,6 @@ import {
   oddQHexDistance,
   oddQLineStep,
   stackedHexWidths,
-  tileKeysNear,
 } from "@/libs/hexgrid";
 
 describe("createHexGrid", () => {
@@ -81,17 +80,5 @@ describe("oddQLineStep", () => {
         expect(oddQHexDistance(away.col, away.row, to.col, to.row)).toBe(gap + 3);
       }
     }
-  });
-});
-
-describe("tileKeysNear", () => {
-  it("collects positions and their neighbors, skipping tiles off the grid", () => {
-    const grid = createHexGrid(20, 5, 5);
-    const keys = tileKeysNear(grid, [
-      { col: 2, row: 2 },
-      { col: 9, row: 9 },
-    ]);
-    expect(keys.size).toBe(7);
-    expect(keys.has("2,2")).toBe(true);
   });
 });

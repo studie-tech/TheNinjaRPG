@@ -150,23 +150,6 @@ export const stackedHexWidths = (columns: number) =>
 export const hexGridHeightRatio = (columns: number, rows: number) =>
   ((rows + 2) * HEX_ASPECT_RATIO) / stackedHexWidths(columns);
 
-/** Keys of the given tiles and their direct neighbors. */
-export const tileKeysNear = (
-  grid: Grid<TerrainHex>,
-  positions: { col: number; row: number }[],
-) => {
-  const keys = new Set<string>();
-  for (const position of positions) {
-    const tile = grid.getHex(position);
-    if (!tile) continue;
-    keys.add(`${tile.col},${tile.row}`);
-    for (const neighbor of grid.traverse(ring({ radius: 1, center: tile }))) {
-      keys.add(`${neighbor.col},${neighbor.row}`);
-    }
-  }
-  return keys;
-};
-
 /** Cube coordinates of a flat-top odd-q offset position, as honeycomb-grid lays them out. */
 export const oddQToCube = (col: number, row: number) => {
   const z = row - Math.floor((col - (col & 1)) / 2);

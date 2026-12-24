@@ -16,11 +16,7 @@ import { CHARACTER_CORE_PROFILES } from "@/libs/characterSprites/library";
 import { resolveCharacterAsset } from "@/libs/characterSprites/manifest";
 import { unpackCharacterDesigns } from "@/libs/characterSprites/transport";
 import { UPLOADTHING_HOST } from "@/libs/uploadthing";
-import {
-  compactCharacterAsset,
-  deleteUnreferencedCharacterAsset,
-  listCharacterAssets,
-} from "@/queries/asset";
+import { deleteUnreferencedCharacterAsset, listCharacterAssets } from "@/queries/asset";
 import { findCharacterDesignForSelection } from "@/queries/characterSprites";
 import { gameAssetRouter } from "@/routers/asset";
 import * as characterSceneCatalog from "@/server/utils/caches/characterSceneCatalog";
@@ -494,82 +490,6 @@ describeWithDatabase("CHARACTER GameAsset persistence", () => {
       ),
     );
   }, 30_000);
-
-  it("compacts matching configurations atomically and preserves a staff edit made before the write", async () => {
-    const database = await getTestDatabase();
-    const config = customCharacterConfig("shirt");
-    const legacy = {
-      ...config,
-      attributions: [],
-      sourceUrl: "https://example.com/retired-credit",
-      upstream: [],
-    };
-    const reference = bundledAssets.find(
-      (asset) => asset.id === "shirt",
-    )!.characterManifest;
-    await database.insert(gameAsset).values(
-      ["compact-match", "compact-edit"].map((id) => ({
-        id,
-        name: id,
-        type: "CHARACTER" as const,
-        image: "https://example.com/poster.png",
-        hidden: true,
-        characterConfig: legacy,
-        url: "https://example.com/retired-credit",
-        licenseDetails: "Retired licence",
-      })),
-    );
-    const matched = await recordQueries(() =>
-      compactCharacterAsset(database, "compact-match", config, reference),
-    );
-    expect(matched.statements).toHaveLength(1);
-    expect(matched.result.rowsAffected).toBe(1);
-    const compacted = await database.query.gameAsset.findFirst({
-      where: eq(gameAsset.id, "compact-match"),
-    });
-    expect(compacted).toMatchObject({
-      name: "compact-match",
-      image: "https://example.com/poster.png",
-      hidden: true,
-      characterConfig: null,
-      characterManifest: reference,
-      url: "",
-      licenseDetails: "",
-    });
-    expect(
-      (await compactCharacterAsset(database, "compact-match", config, reference))
-        .rowsAffected,
-    ).toBe(0);
-    expect(
-      await database.query.gameAsset.findFirst({
-        where: eq(gameAsset.id, "compact-match"),
-      }),
-    ).toEqual(compacted);
-    const edited: CharacterConfig = { ...config, replacementSlots: ["legs"] };
-    const interleaved = beforeStatements(database, gameAsset, [
-      async () => {
-        await database
-          .update(gameAsset)
-          .set({ characterConfig: edited })
-          .where(eq(gameAsset.id, "compact-edit"));
-      },
-    ]);
-    expect(
-      (await compactCharacterAsset(interleaved, "compact-edit", config, reference))
-        .rowsAffected,
-    ).toBe(0);
-    expect(
-      await database.query.gameAsset.findFirst({
-        where: eq(gameAsset.id, "compact-edit"),
-      }),
-    ).toMatchObject({
-      name: "compact-edit",
-      characterConfig: edited,
-      characterManifest: null,
-      url: "https://example.com/retired-credit",
-      licenseDetails: "Retired licence",
-    });
-  });
 
   it("retries a deadlocked seed upsert while preserving every design and staff edits", async () => {
     const database = await getTestDatabase();

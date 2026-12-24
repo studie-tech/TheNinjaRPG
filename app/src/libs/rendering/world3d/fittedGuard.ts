@@ -1065,6 +1065,16 @@ const matchesLayers = (
   );
 };
 
+const matchesCarrier = (
+  fit: CarrierFit,
+  { body, parts, hair }: FittedWardrobe,
+  items: readonly FittedAttachment[],
+) =>
+  body === fit.body &&
+  (hair?.profile ?? null) === fit.hair &&
+  parts.length === fit.parts.length &&
+  matchesLayers(fit, parts, items);
+
 /** Collars, long locks and the scarf tails share space with back-mounted tools. */
 export const fittedOutfitVariant = (
   wardrobe: FittedWardrobe,
@@ -2933,7 +2943,8 @@ const campKnifeKits = {
   ]),
 };
 
-const fitsCampKnife = ({ body, parts, hair, attachments: items = [] }: FittedLook) => {
+const fitsCampKnife = (look: FittedLook) => {
+  const { body, parts, hair, attachments: items = [] } = look;
   const key = kitKey(items);
   // Tails, robe hems and tall ears need the same clearance as a throwing guard.
   if (
@@ -2943,13 +2954,7 @@ const fitsCampKnife = ({ body, parts, hair, attachments: items = [] }: FittedLoo
     parts.includes("robe")
   ) {
     const fit = volleyFits.get(key === foxKnife ? foxBow : key);
-    return (
-      !!fit &&
-      fit.body === body &&
-      fit.hair === (hair?.profile ?? null) &&
-      parts.length === fit.parts.length &&
-      matchesLayers(fit, parts, items)
-    );
+    return !!fit && matchesCarrier(fit, look, items);
   }
   const fit = campKnifeKits[body].get(key);
   if (!fit || !parts.includes(fit.coat)) return false;
@@ -3184,30 +3189,24 @@ const mountCombatOutfit = (
 
 /** Only use layers with measured clearance and floor contacts at each detail. */
 export const fitsCombatOutfit = (
-  { body, parts, hair, beard, attachments }: Omit<FittedLook, "dyes">,
+  look: Omit<FittedLook, "dyes">,
   motion: CombatCarry = "combat",
 ) => {
+  const { body, parts, hair, beard } = look;
+  let { attachments } = look;
   if (attachments?.some(({ profile }) => profile === "streamered-leaf-spear"))
     return (
       motion === "drawn" &&
-      body === spearGuard.body &&
-      !hair &&
       !beard &&
-      parts.length === spearGuard.parts.length &&
       kitKey(attachments) === watchSpear &&
-      matchesLayers(spearGuard, parts, attachments)
+      matchesCarrier(spearGuard, look, attachments)
     );
   if (motion === "drawn" && attachments && !beard) {
     const items = attachments;
     const equipped = kitKey(items);
     if (
       drawnCarriers.some(
-        ([key, fit]) =>
-          equipped === key &&
-          body === fit.body &&
-          (hair?.profile ?? null) === fit.hair &&
-          parts.length === fit.parts.length &&
-          matchesLayers(fit, parts, items),
+        ([key, fit]) => equipped === key && matchesCarrier(fit, look, items),
       ) &&
       items.every((item) =>
         item.profile === "crown" ? item.fit === "hood" : !("fit" in item && item.fit),
@@ -3243,32 +3242,22 @@ export const fitsCombatOutfit = (
           (drawnField && body === "male" && parts.includes("tide-regalia")
             ? "tide-beard"
             : undefined) &&
-        body === fit.body &&
-        (hair?.profile ?? null) === fit.hair &&
-        parts.length === fit.parts.length &&
-        matchesLayers(fit, parts, items),
+        matchesCarrier(fit, look, items),
     );
   }
   // The headband and wrapped face fit this collar with both hands free.
   if (parts.includes("tunic-aad010a02b"))
     return (
       motion === "combat" &&
-      body === examGuard.body &&
-      hair?.profile === examGuard.hair &&
       !beard &&
-      parts.length === examGuard.parts.length &&
       attachments?.length === examGuard.head.length &&
-      matchesLayers(examGuard, parts, attachments)
+      matchesCarrier(examGuard, look, attachments)
     );
   if ((motion === "throw" || motion === "combat") && attachments && !beard) {
     const items = attachments;
     const equipped = kitKey(items);
     const matches = ([gear, fit]: [string, CarrierFit]) =>
-      equipped === gear &&
-      body === fit.body &&
-      (hair?.profile ?? null) === fit.hair &&
-      parts.length === fit.parts.length &&
-      matchesLayers(fit, parts, items);
+      equipped === gear && matchesCarrier(fit, look, items);
     if (
       bowGuards.some(matches) &&
       items.every(
@@ -3337,10 +3326,7 @@ export const fitsCombatOutfit = (
         return (
           !!fit &&
           !beard &&
-          body === fit.body &&
-          (hair?.profile ?? null) === fit.hair &&
-          parts.length === fit.parts.length &&
-          matchesLayers(fit, parts, attachments) &&
+          matchesCarrier(fit, look, attachments) &&
           attachments.every((part) =>
             part.profile === "crown"
               ? part.fit === (cloak ? "hood" : "ordinary")
