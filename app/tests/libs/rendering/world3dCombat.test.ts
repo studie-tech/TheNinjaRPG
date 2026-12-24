@@ -1084,6 +1084,55 @@ it("targets and inspects a large AI from an occupied outer hex", async () => {
   expect(f.options.onHover).toHaveBeenLastCalledWith(null);
 });
 
+it("keeps the aimed hex when a fighter's body overlaps its own outer tile", async () => {
+  const f = fixture();
+  const attacker = f.state.battle.usersState[0]!;
+  attacker.longitude = 4;
+  attacker.latitude = 4;
+  const target = f.state.battle.usersState[1]!;
+  target.isAi = true;
+  target.battleFootprintRadius = 1;
+  const field = await createWorldCombatScene(f.options);
+  const center = field.grid.getHex({ col: 4, row: 2 })!;
+  const at = worldGroundPoint(center, center.width);
+  const proxy = new Mesh(new BoxGeometry(0.75, 2, 0.75), new MeshBasicMaterial());
+  proxy.scale.setScalar(4.5);
+  proxy.position.set(at.x, worldGroundHeight(center) + 4.5, at.z);
+  cleanups.push(() => {
+    proxy.geometry.dispose();
+    proxy.material.dispose();
+  });
+  vi.spyOn(f.actor, "proxies").mockReturnValue([proxy] as never);
+  const hit = vi
+    .spyOn(f.actor, "hit")
+    .mockReturnValue({ userId: "target", tile: center } as never);
+  // Both rays hit the boss, but only its near edge belongs to it. The next hex holds the attacker.
+  for (const row of [3, 4]) {
+    const tile = field.grid.getHex({ col: 4, row })!;
+    const ground = worldGroundPoint(tile, tile.width);
+    const offset = new Vector3(0, 40, 35);
+    const origin = new Vector3(ground.x, worldGroundHeight(tile), ground.z).add(offset);
+    f.game.rayAt.mockReturnValue(new Raycaster(origin, offset.negate().normalize()));
+    f.game.canvas.dispatchEvent(
+      new MouseEvent("pointermove", { clientX: 5, clientY: row }),
+    );
+    f.advance(row * 100);
+    expect(hit).toHaveBeenCalledWith(proxy);
+    const aimed = row === 3 ? tile : center;
+    const hover = expect.objectContaining({
+      tileKey: `4,${aimed.row}`,
+      userId: "target",
+    });
+    expect(f.options.onHover).toHaveBeenLastCalledWith(hover);
+    for (const type of ["pointerdown", "pointerup"])
+      f.game.canvas.dispatchEvent(
+        new MouseEvent(type, { button: 0, clientX: 5, clientY: row }),
+      );
+    expect(f.options.onTap).toHaveBeenLastCalledWith(aimed, hover);
+    hit.mockClear();
+  }
+});
+
 it("inspects a stationary touch after the hold delay and clears it on a pinch", async () => {
   const f = fixture();
   f.state.inspect = false;
