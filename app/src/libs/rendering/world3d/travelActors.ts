@@ -44,6 +44,7 @@ import { createCharacterModelMotion } from "@/libs/rendering/world3d/characterMo
 import { createCharacterOcclusion } from "@/libs/rendering/world3d/characterOcclusion";
 import { hasFittedBody } from "@/libs/rendering/world3d/characterRig";
 import {
+  bindIdlePivot,
   characterWalkCycles,
   createTravelPose,
   createTravelSteering,
@@ -91,6 +92,8 @@ export type TravelFooting = SectorFooting & {
 // ANBU keep their interaction permissions even when the viewer sees only their uniform.
 const anbuUniform = canonicalJson(anonymousSpriteAppearance(true));
 const frozenIdleFrame = -1;
+const idleTurnMs = 640;
+const nextIdleTurn = (now: number) => now + 5000 + Math.random() * 6000;
 
 /** Retain independently posed 3D actors through presence and movement updates; only appearance edits rebuild geometry. */
 export const createWorldTravelActors = (options: {
@@ -158,6 +161,7 @@ export const createWorldTravelActors = (options: {
       record.pose = createTravelPose();
       record.poseFrame = undefined;
       record.turn = createTravelTurn();
+      record.pivot = undefined;
       record.steering = undefined;
     }
     record.marker?.removeFromParent();
@@ -394,8 +398,12 @@ export const createWorldTravelActors = (options: {
           pose: createTravelPose(),
           turn: createTravelTurn(),
           lastNear: 0,
-          yaw: animal ? idlePhase * 2 * Math.PI : 0,
-          turnAt: performance.now() + 3000 + Math.random() * 4000,
+          // A crowd arriving in the same snapshot should not all face south.
+          yaw:
+            animal || (placement.user && placement.user.userId !== next.viewer?.userId)
+              ? idlePhase * 2 * Math.PI
+              : 0,
+          turnAt: nextIdleTurn(performance.now()),
         };
         configureActorTransforms(record);
         root.scale.setScalar(scale);
@@ -677,18 +685,23 @@ export const createWorldTravelActors = (options: {
               : characterModelYaw(script.facing ?? 2);
           }
         }
-        if (
-          !animal &&
-          !precise &&
-          !script &&
-          !walking &&
-          !reducedMotion &&
-          now >= record.turnAt
-        ) {
-          record.yaw += ((Math.random() < 0.5 ? -1 : 1) * Math.PI) / 3;
-          record.turnAt = now + 3000 + Math.random() * 4000;
+        // A look around is local to the pose. Never advance travel, footprints
+        // or a scripted facing, and let an arriving move interrupt the step.
+        if (!user || animal || precise || script || walking || reducedMotion || step) {
+          record.idleTurn = undefined;
+          if (walking) record.turnAt = now + 5000 + record.idlePhase * 6000;
+        } else if (now >= record.turnAt) {
+          const arc = (Math.random() < 0.5 ? -1 : 1) * (0.63 + Math.random() * 0.43);
+          record.idleTurn = { arc, start: now, from: record.yaw };
+          record.turnAt = nextIdleTurn(now);
         }
-        if (walking) record.turnAt = now + 3000;
+        const pivot = record.idleTurn;
+        if (pivot) {
+          record.yaw =
+            pivot.from +
+            pivot.arc * MathUtils.smoothstep(now - pivot.start, 0, idleTurnMs);
+          if (now - pivot.start >= idleTurnMs) record.idleTurn = undefined;
+        }
         y = options.surface?.(x, z, y) ?? y;
         const ground = y;
         const flight = local
@@ -802,7 +815,7 @@ export const createWorldTravelActors = (options: {
             record.model.root,
             record.yaw,
             now,
-            reducedMotion || !near || !!record.steering,
+            reducedMotion || !near || !!record.steering || !!pivot,
             animal ? WILDLIFE_TURN_MS : undefined,
             // A herd follows a fixed heading per stretch, so even small turns can ease.
             animal ? 0 : undefined,
@@ -814,7 +827,7 @@ export const createWorldTravelActors = (options: {
             walking = true;
           }
           record.steering = undefined;
-          fullRate ||= turning && !ambient;
+          fullRate ||= (turning || (!!record.idleTurn && near)) && !ambient;
         }
         if (record.occlusion) record.occlusion.container.visible = own && near;
         if (near && record.model) {
@@ -859,8 +872,9 @@ export const createWorldTravelActors = (options: {
               air && !reducedMotion ? "air" : walking,
               now,
               reducedMotion,
-              () =>
-                air && !reducedMotion && model.groundPose
+              () => {
+                record.pivot?.restore();
+                return air && !reducedMotion && model.groundPose
                   ? // Follow the airborne part of a stride from push-off to the leading foot plant.
                     model.render(
                       "walk",
@@ -880,7 +894,8 @@ export const createWorldTravelActors = (options: {
                         reducedMotion
                           ? 0
                           : now / 1000 + record.idlePhase * model.duration("idle"),
-                      ),
+                      );
+              },
               // Show a full stride pose before a short player edge ends.
               air
                 ? 85
@@ -892,7 +907,15 @@ export const createWorldTravelActors = (options: {
                       : 170
                     : undefined,
             );
-            model.groundPose?.(blending, reducedMotion ? undefined : air);
+            const turn = record.idleTurn;
+            if (turn && model.groundPose && height > 48 && !air) {
+              record.pivot ??= bindIdlePivot(model.root);
+              record.pivot?.apply(turn.arc, (now - turn.start) / idleTurnMs);
+            }
+            model.groundPose?.(
+              blending || (!!turn && !!record.pivot),
+              reducedMotion ? undefined : air,
+            );
             if (blending) {
               record.poseFrame = undefined;
               fullRate ||= !ambient;
@@ -1126,6 +1149,8 @@ type Actor = {
   retry?: ReturnType<typeof scheduleActorRetry>;
   yaw: number;
   turnAt: number;
+  idleTurn?: { start: number; arc: number; from: number };
+  pivot?: ReturnType<typeof bindIdlePivot>;
   roam?: {
     map: NormalizedSectorMap;
     config: WanderConfig & { wildOnly: boolean };

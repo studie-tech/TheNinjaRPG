@@ -102,6 +102,92 @@ export const createTravelTurn = () => {
   };
 };
 
+/** Step around the stationary actor's centre. The leading foot opens into
+ * the turn, then the trailing foot catches up while the first bears weight.
+ * Restore the mixer sample before the next frame, including interrupted turns.
+ */
+export const bindIdlePivot = (root: Object3D) => {
+  const head = root.getObjectByName("Head");
+  const hips = root.getObjectByName("Hips");
+  if (!hips || !head) return;
+  const legs = ["Left", "Right"].flatMap((side) => {
+    const foot = hips.getObjectByName(`${side}Foot`);
+    const knee = foot?.parent,
+      thigh = knee?.parent;
+    if (!foot || !knee || !thigh || thigh.parent !== hips) return [];
+    return [{ foot, knee, thigh }];
+  });
+  if (legs.length !== 2) return;
+  const joints = [
+    head,
+    ...legs.flatMap(({ thigh, knee, foot }) => [thigh, knee, foot]),
+  ].map((bone) => ({ bone, base: new Quaternion() }));
+  const axis = new Vector3(),
+    origin = new Vector3(),
+    ankle = new Vector3(),
+    target = new Vector3();
+  const turn = new Quaternion(),
+    sole = new Quaternion(),
+    correction = new Quaternion();
+  let active = false;
+  return {
+    restore() {
+      if (!active) return;
+      for (const { bone, base } of joints) bone.quaternion.copy(base);
+      active = false;
+    },
+    apply(
+      arc: number,
+      phase: number,
+      bodyAngle = arc * MathUtils.smoothstep(phase, 0, 1),
+    ) {
+      if (phase <= 0 || phase >= 1) return;
+      for (const { bone, base } of joints) base.copy(bone.quaternion);
+      active = true;
+      const strength = Math.min(1, Math.abs(arc) / 0.85);
+      head.rotateY(arc * 0.24 * Math.sin(Math.PI * phase));
+      // Work in hip space. Only rotations change, so limb lengths, equipment
+      // sockets and the actor's collision centre stay fixed.
+      axis.set(0, 1, 0).applyQuaternion(turn.copy(hips.quaternion).invert());
+      origin.copy(hips.position).applyQuaternion(turn);
+      const lead = arc > 0 ? 0 : 1;
+      for (const [index, { thigh, knee, foot }] of legs.entries()) {
+        const first = index === lead;
+        const t = MathUtils.clamp(phase * 2 - (first ? 0 : 1), 0, 1);
+        const lift = strength * Math.sin(Math.PI * t) ** 2;
+        const angle = arc * MathUtils.smoothstep(t, 0, 1) - bodyAngle;
+        turn.setFromAxisAngle(axis, angle);
+        const upper = thigh.quaternion,
+          lower = knee.quaternion;
+        // Hold the support ankle in place as the hips turn. Flex the other
+        // knee and aim the shortened leg along the arc without tipping the shoe.
+        target
+          .copy(foot.position)
+          .applyQuaternion(lower)
+          .add(knee.position)
+          .applyQuaternion(upper)
+          .add(thigh.position)
+          .add(origin)
+          .applyQuaternion(turn)
+          .sub(origin)
+          .sub(thigh.position);
+        sole.copy(turn).multiply(upper).multiply(lower).multiply(foot.quaternion);
+        upper.premultiply(turn);
+        knee.rotateX(0.42 * lift);
+        ankle
+          .copy(foot.position)
+          .applyQuaternion(lower)
+          .add(knee.position)
+          .applyQuaternion(upper);
+        upper.premultiply(
+          correction.setFromUnitVectors(ankle.normalize(), target.normalize()),
+        );
+        foot.quaternion.copy(upper).multiply(lower).invert().multiply(sole);
+      }
+    },
+  };
+};
+
 /** Steer the local rig from displayed velocity. Keep the feet on the ground while
  * the upper body banks and looks into the turn. Additive angles never enter the mixer. */
 export const createTravelSteering = () => {

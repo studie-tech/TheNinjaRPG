@@ -32,6 +32,7 @@ import * as animations from "@/libs/rendering/world3d/characterAnimation";
 import * as appearances from "@/libs/rendering/world3d/characterAppearance";
 import * as rigs from "@/libs/rendering/world3d/characterRig";
 import {
+  bindIdlePivot,
   createTravelPose,
   createTravelTurn,
 } from "@/libs/rendering/world3d/characterWalk";
@@ -1026,6 +1027,74 @@ it("uses scripted story waypoints, terrain height and fixed dialogue facing inde
   expect(record.moving).toBe(false);
 });
 
+it("steps into an idle turn without moving the placement or advancing the travel gait", async () => {
+  const f = fixture();
+  f.visible("near");
+  f.update(500);
+  await settle();
+  const record = f.actors.records.get("user:other")!;
+  record.turnAt = 1000;
+  f.update(950);
+  const position = record.root.position.clone(),
+    yaw = record.yaw,
+    model = record.model!;
+  f.update(1000);
+  expect(model.root.rotation.y).toBeCloseTo(yaw);
+  f.update(1320);
+  const halfway = model.root.rotation.y - yaw;
+  expect(Math.abs(halfway)).toBeGreaterThan(0.25);
+  f.update(1640);
+  expect(model.root.rotation.y - yaw).toBeCloseTo(halfway * 2);
+  expect(record.root.position.equals(position)).toBeTrue();
+  expect(record.gait).toBe(0);
+  expect(record.moving).toBeFalse();
+  record.turnAt = 1800;
+  f.actors.update(2000, 0.016, true);
+  expect(model.root.rotation.y - yaw).toBeCloseTo(halfway * 2);
+});
+
+it.each([-1, 1])("plants one foot at a time during a stationary turn (%i)", (sign) => {
+  const root = new Group(),
+    hips = new Bone(),
+    head = new Bone();
+  hips.name = "Hips";
+  head.name = "Head";
+  root.add(hips);
+  hips.add(head);
+  const feet = ["Left", "Right"].map((side, i) => {
+    const thigh = new Bone(),
+      knee = new Bone(),
+      foot = new Bone();
+    hips.add(thigh);
+    thigh.add(knee);
+    knee.add(foot);
+    thigh.position.x = i === 0 ? 0.09 : -0.09;
+    knee.position.y = foot.position.y = -0.42;
+    foot.name = `${side}Foot`;
+    return foot;
+  });
+  const pivot = bindIdlePivot(root)!;
+  const lead = feet[sign > 0 ? 0 : 1]!,
+    follow = feet[sign > 0 ? 1 : 0]!;
+  const start = follow.getWorldPosition(new Vector3());
+  const sample = (phase: number) => {
+    pivot.restore();
+    root.rotation.y = sign * phase * phase * (3 - 2 * phase);
+    pivot.apply(sign, phase);
+  };
+  sample(0.25);
+  expect(lead.getWorldPosition(new Vector3()).y).toBeGreaterThan(start.y + 0.015);
+  expect(follow.getWorldPosition(new Vector3()).distanceTo(start)).toBeLessThan(0.002);
+  expect(sign * head.rotation.y).toBeGreaterThan(0);
+  sample(0.75);
+  expect(follow.getWorldPosition(new Vector3()).y).toBeGreaterThan(start.y + 0.015);
+  const planted = lead.getWorldPosition(new Vector3());
+  sample(1);
+  expect(lead.getWorldPosition(new Vector3()).distanceTo(planted)).toBeLessThan(0.002);
+  expect(head.rotation.y).toBeCloseTo(0);
+  for (const foot of feet) expect(foot.parent!.rotation.x).toBeCloseTo(0);
+});
+
 it("turns across the angle seam and redirects from the displayed pose", () => {
   const root = new Group();
   const turn = createTravelTurn();
@@ -1052,9 +1121,11 @@ it.each([true, false])(
     f.visible("near");
     f.update(900);
     await settle();
-    f.update(950);
     const id = own ? "viewer" : "other";
     const record = f.actors.records.get(`user:${id}`)!;
+    // Start due south to measure a right-angle turn onto this eastbound edge.
+    record.yaw = 0;
+    f.update(950);
     const render = vi.spyOn(record.model!, "render");
     const contact = vi.fn((_blending: boolean) => {});
     record.model!.groundPose = contact;

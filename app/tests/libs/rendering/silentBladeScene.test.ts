@@ -726,6 +726,30 @@ it.each(["dagger", "unsupported"] as const)(
   },
 );
 
+it("eases a stationary sentry between sight samples without moving their feet off post", async () => {
+  const { scene, guard, state, frame } = await mountCamp(true);
+  try {
+    const target = state.guards[0]!;
+    target.state = "calm";
+    target.fx = 0;
+    target.fy = -1;
+    frame(100);
+    const sentry = guard.root.parent!;
+    const post = sentry.position.clone();
+    const tick = SB_TICK_SECONDS * 1000;
+    target.fx = Math.sin(0.08);
+    target.fy = -Math.cos(0.08);
+    frame(100 + tick);
+    frame(100 + 1.5 * tick);
+    expect(sentry.rotation.y).toBeCloseTo(0.04);
+    frame(100 + 2 * tick);
+    expect(sentry.rotation.y).toBeCloseTo(0.08);
+    expect(sentry.position).toEqual(post);
+  } finally {
+    scene.dispose();
+  }
+});
+
 it("prepares the player strike and the guard alert stance only for the actor using them", async () => {
   const { scene, player, guard, frame } = await mountCamp(true);
   try {
