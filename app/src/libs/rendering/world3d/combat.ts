@@ -1,5 +1,5 @@
 import alea from "alea";
-import { Box3, Color, FogExp2, Mesh, MOUSE, TOUCH, Vector3 } from "three";
+import { Box3, Color, FogExp2, MathUtils, Mesh, MOUSE, TOUCH, Vector3 } from "three";
 import { ID_SFX_MOVE } from "@/drizzle/constants";
 import { actionPointsAfterAction, calcActiveUser } from "@/libs/combat/actions";
 import { COMBAT_SECONDS } from "@/libs/combat/constants";
@@ -276,6 +276,37 @@ export const createWorldCombatScene = async (options: CombatSceneOptions) => {
     const shake = new Vector3(),
       right = new Vector3(),
       up = new Vector3();
+    const projectedBounds = new Box3();
+    const halfField = bounds.getSize(new Vector3()).multiplyScalar(0.5);
+    const pan = new Vector3();
+    const clampPan = () => {
+      const { camera, controls } = game;
+      const { min, max } = projectedBounds
+        .copy(bounds)
+        .applyMatrix4(camera.matrixWorldInverse);
+      const limitX = Math.max(
+        0,
+        (max.x - min.x - (camera.right - camera.left) / camera.zoom) / 2,
+      );
+      const limitY = Math.max(
+        0,
+        (max.y - min.y - (camera.top - camera.bottom) / camera.zoom) / 2,
+      );
+      pan.subVectors(controls.target, fieldCentre);
+      const x = MathUtils.clamp(pan.dot(right), -limitX, limitX);
+      const y = MathUtils.clamp(pan.dot(up), -limitY, limitY);
+      // OrbitControls pans on the ground. Recover its horizontal pivot from the
+      // two screen axes so repeated vertical drags cannot creep along the view ray.
+      pan.crossVectors(camera.up, right);
+      pan.multiplyScalar(y / pan.dot(up)).addScaledVector(right, x);
+      // A rotated battlefield leaves empty corners in its projected bounding box.
+      pan.divideScalar(
+        Math.max(1, Math.abs(pan.x) / halfField.x, Math.abs(pan.z) / halfField.z),
+      );
+      pan.add(fieldCentre).sub(controls.target);
+      controls.target.add(pan);
+      camera.position.add(pan);
+    };
     let viewport = game.canvas.getBoundingClientRect();
     const project = (at: Vector3) => {
       // Detached staff captures have no layout box; their explicit output size is still authoritative.
@@ -794,6 +825,7 @@ export const createWorldCombatScene = async (options: CombatSceneOptions) => {
       game.camera.updateMatrixWorld(true);
       right.setFromMatrixColumn(game.camera.matrixWorld, 0);
       up.setFromMatrixColumn(game.camera.matrixWorld, 1);
+      if (!options.focus && (manualCamera || (live && !autoFrame))) clampPan();
       shake
         .copy(right)
         .multiplyScalar(feedback.shake.x + transformation.shake.x)
