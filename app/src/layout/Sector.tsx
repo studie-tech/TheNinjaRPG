@@ -958,12 +958,16 @@ const SectorScene = (props: SectorProps & { centerEntry: SectorWindowEntry }) =>
         usersRef.current.find((u) => u.userId === data.userId)?.allianceStatus ??
         mapAttackRelation(userData, data, warData);
       const idx = usersRef.current.findIndex((u) => u.userId === data.userId);
-      if (idx !== -1 && usersRef.current[idx]) {
+      const current = usersRef.current[idx];
+      if (current) {
         let path: TerrainHex[] | undefined;
-        if (!instantMove) {
+        if (
+          !instantMove &&
+          (current.longitude !== data.longitude || current.latitude !== data.latitude)
+        ) {
           const currentHex = findHex(gridRef.current, {
-            x: usersRef.current[idx]?.longitude ?? 0,
-            y: usersRef.current[idx]?.latitude ?? 0,
+            x: current.longitude,
+            y: current.latitude,
           });
           const targetHex = findHex(gridRef.current, {
             x: data.longitude,
@@ -1000,7 +1004,7 @@ const SectorScene = (props: SectorProps & { centerEntry: SectorWindowEntry }) =>
           // User exists - instant movement, which also ends any walk in progress
           if (remoteWalksRef.current.delete(data.userId))
             motionStepsRef.current.delete(data.userId);
-          usersRef.current[idx] = mergePresence(usersRef.current[idx]);
+          usersRef.current[idx] = mergePresence(current);
         } else {
           const walks = remoteWalksRef.current;
           const walk = Symbol();

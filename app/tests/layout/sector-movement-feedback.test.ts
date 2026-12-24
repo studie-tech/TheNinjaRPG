@@ -320,7 +320,7 @@ const walkScope = (
             from: { col: number; row: number },
             to: { col: number; row: number },
           ): (typeof from)[] | undefined => {
-            const path = [];
+            const path = [from];
             for (
               let col = from.col, row = from.row;
               col !== to.col || row !== to.row;
@@ -524,6 +524,26 @@ it("refines only an existing awake remote actor on the published tile", () => {
   expect(test.scene.receiveFooting).toHaveBeenCalledWith(event);
   expect(test.scope.usersRef.current).toEqual([player]);
   expect(test.scope.publishMotionStep).not.toHaveBeenCalled();
+});
+
+it("accepts a rooftop stop immediately after a same-tile heal on the initial roster", () => {
+  const player = { ...remotePosition(1), status: "AWAKE", curHealth: 20 };
+  const test = walkScope([player], true);
+  const stop = {
+    userId: "walker",
+    sector: 1,
+    col: 1,
+    row: 0,
+    x: 1,
+    z: 0,
+    at: 300,
+    jump: { y: 6 },
+  };
+  test.broadcast({ ...player, curHealth: 40 });
+  test.footing(stop);
+  expect(test.remote.get("walker")).toMatchObject(stop);
+  expect(test.scope.usersRef.current[0]).toMatchObject({ curHealth: 40 });
+  expect(test.scope.pathFinderRef.current.getShortestPath).not.toHaveBeenCalled();
 });
 
 it("animates toward the published edge without storing a visual arrival on user data", () => {
