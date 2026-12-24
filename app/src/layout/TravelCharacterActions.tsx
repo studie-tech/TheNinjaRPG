@@ -26,7 +26,7 @@ export const TravelCharacterActions = ({
   snapshot: CharacterActionSnapshot;
   getBounds: () => DOMRect | null;
   boundary: HTMLElement | null;
-  onAction: (kind: "attack" | "heal" | "info") => void;
+  onAction: (kind: "attack" | "heal" | "info", fromKeyboard: boolean) => void;
   onClose: () => void;
 }) => {
   const anchor = useMemo(
@@ -40,14 +40,15 @@ export const TravelCharacterActions = ({
   );
   const contentRef = useRef<HTMLDivElement>(null);
   const returnFocusToMap = useCallback(() => {
-    if (contentRef.current?.contains(document.activeElement))
-      boundary?.querySelector("canvas")?.focus({ preventScroll: true });
+    boundary?.querySelector("canvas")?.focus({ preventScroll: true });
   }, [boundary]);
-  const setContentRef = useCallback(
-    (content: HTMLDivElement | null) => {
-      // A different player can move under a stationary pointer while Attack has focus.
-      if (!content) returnFocusToMap();
-      contentRef.current = content;
+  const actionRef = useCallback(
+    (button: HTMLButtonElement | null) => {
+      if (!button) return;
+      // A roster update can remove one action (such as Heal) or replace the player.
+      return () => {
+        if (document.activeElement === button) returnFocusToMap();
+      };
     },
     [returnFocusToMap],
   );
@@ -102,7 +103,7 @@ export const TravelCharacterActions = ({
     >
       <PopoverAnchor virtualRef={anchor} />
       <PopoverContent
-        ref={setContentRef}
+        ref={contentRef}
         role="group"
         aria-label={`${name} actions`}
         side="right"
@@ -114,7 +115,9 @@ export const TravelCharacterActions = ({
         updatePositionStrategy="always"
         onOpenAutoFocus={(event) => event.preventDefault()}
         onCloseAutoFocus={(event) => event.preventDefault()}
-        onEscapeKeyDown={returnFocusToMap}
+        onEscapeKeyDown={() => {
+          if (contentRef.current?.contains(document.activeElement)) returnFocusToMap();
+        }}
         onInteractOutside={(event) => {
           if (event.target instanceof Node && boundary?.contains(event.target))
             event.preventDefault();
@@ -124,12 +127,13 @@ export const TravelCharacterActions = ({
         {choices.map(({ kind, label, icon: Icon }) => (
           <Button
             key={kind}
+            ref={actionRef}
             type="button"
             variant="outline"
             size="icon"
             aria-label={`${label} ${name}`}
             title={`${label} ${name}`}
-            onClick={() => onAction(kind)}
+            onClick={(event) => onAction(kind, event.detail === 0)}
             className="size-[44px] rounded-full border-2 shadow-md [&>svg]:size-5"
           >
             <Icon aria-hidden />

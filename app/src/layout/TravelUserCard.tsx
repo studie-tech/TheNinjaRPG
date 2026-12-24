@@ -28,8 +28,11 @@ export const TravelUserCard: React.FC<{
   user: SectorUser;
   /** Client coordinates of the tap that opened the card; read once per mount. */
   anchor: { x: number; y: number };
+  fromKeyboard: boolean;
   onClose: () => void;
-}> = ({ user, anchor, onClose }) => {
+}> = ({ user, anchor, fromKeyboard, onClose }) => {
+  const profileLink = useRef<HTMLAnchorElement>(null);
+  const returnFocus = useRef<HTMLCanvasElement>(null);
   const { data: villages } = api.village.getAll.useQuery(undefined);
   // Fixed for this mount; callers key the card by tap so a new tap re-anchors it.
   const anchorRef = useRef({
@@ -46,8 +49,18 @@ export const TravelUserCard: React.FC<{
         side="top"
         sideOffset={12}
         collisionPadding={12}
-        // A map tap opened it: focusing the HP tooltip trigger would ring the bar.
-        onOpenAutoFocus={(event) => event.preventDefault()}
+        onOpenAutoFocus={(event) => {
+          // Skip the HP tooltip trigger and leave pointer users on the map.
+          event.preventDefault();
+          if (!fromKeyboard) return;
+          if (document.activeElement instanceof HTMLCanvasElement)
+            returnFocus.current = document.activeElement;
+          profileLink.current?.focus({ preventScroll: true });
+        }}
+        onCloseAutoFocus={() => {
+          if (document.activeElement === document.body)
+            returnFocus.current?.focus({ preventScroll: true });
+        }}
         className="w-64 p-3"
         aria-label={`${user.username} profile summary`}
       >
@@ -105,7 +118,10 @@ export const TravelUserCard: React.FC<{
           </p>
         </div>
         <Button asChild size="sm" className="mt-3 w-full">
-          <Link href={`/userid/${user.villageDutyUserId ?? user.userId}`}>
+          <Link
+            ref={profileLink}
+            href={`/userid/${user.villageDutyUserId ?? user.userId}`}
+          >
             View full profile
             <ChevronRight className="h-4 w-4" />
           </Link>

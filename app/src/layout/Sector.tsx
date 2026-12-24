@@ -267,6 +267,7 @@ const SectorScene = (props: SectorProps & { centerEntry: SectorWindowEntry }) =>
     user: SectorUser;
     anchor: { x: number; y: number };
     openedAt: number;
+    fromKeyboard: boolean;
   } | null>(null);
   const characterSelection = useTravelCharacterSelection(sector);
   const [sorrounding, setSorrounding] = useState<SectorUser[]>([]);
@@ -3238,7 +3239,7 @@ const SectorScene = (props: SectorProps & { centerEntry: SectorWindowEntry }) =>
           boundary={mountRef.current}
           getBounds={() => travel.scene.current?.actorBounds(actionActorKey) ?? null}
           onClose={() => characterSelection.selectActor(null)}
-          onAction={(type) => {
+          onAction={(type, fromKeyboard) => {
             if (isMapClickSuppressed()) return;
             characterSelection.selectActor(null);
             buildingSelection.dismiss();
@@ -3251,6 +3252,7 @@ const SectorScene = (props: SectorProps & { centerEntry: SectorWindowEntry }) =>
               const bounds = travel.scene.current?.actorBounds(actionActorKey);
               setProfileCard({
                 user: target,
+                fromKeyboard,
                 anchor: {
                   x: bounds ? bounds.x + bounds.width / 2 : 0,
                   y: bounds?.top ?? 0,
@@ -3450,6 +3452,7 @@ const SectorScene = (props: SectorProps & { centerEntry: SectorWindowEntry }) =>
           key={profileCard.openedAt}
           user={profileCard.user}
           anchor={profileCard.anchor}
+          fromKeyboard={profileCard.fromKeyboard}
           onClose={() =>
             setProfileCard((current) => (current === profileCard ? null : current))
           }
