@@ -41,7 +41,7 @@ import { characterModelYaw } from "@/libs/rendering/world3d/characterAnimation";
 import { characterModelDetail } from "@/libs/rendering/world3d/characterDetail";
 import { createCharacterModelMotion } from "@/libs/rendering/world3d/characterMotion";
 import { createCharacterOcclusion } from "@/libs/rendering/world3d/characterOcclusion";
-import { characterRig, hasFittedBody } from "@/libs/rendering/world3d/characterRig";
+import { hasFittedBody } from "@/libs/rendering/world3d/characterRig";
 import {
   characterWalkCycles,
   createTravelPose,
@@ -131,7 +131,6 @@ export const createWorldTravelActors = (options: {
   // held pose to recompute its joint transforms on camera-only frames.
   container.matrixAutoUpdate = false;
   const records = new Map<string, Actor>();
-  const rig = characterRig();
   const contacts = createGroundContacts(container);
   let tracks: ReturnType<typeof createTravelTracks> | undefined;
   const geometry = new BoxGeometry(0.65, 1.9, 0.65);
@@ -216,27 +215,20 @@ export const createWorldTravelActors = (options: {
       if (appearance) {
         pending.detail = record.detail;
         let model: TravelActorModel | undefined;
-        if (
-          rig &&
-          (rig === "field"
-            ? hasFittedBody(appearance)
-            : user?.userId === snapshot?.viewer?.userId) &&
-          !user?.isMasked
-        ) {
+        if (hasFittedBody(appearance) && !user?.isMasked) {
           try {
-            const { createTravelRig } = await import(
-              "@/libs/rendering/world3d/travelRig"
+            const [{ createTravelRig }, { readFittedAppearance }] = await Promise.all([
+              import("@/libs/rendering/world3d/travelRig"),
+              import("@/libs/rendering/world3d/fittedAppearance"),
+            ]);
+            const look = await readFittedAppearance(
+              appearance,
+              signal,
+              options.sources,
             );
-            const look =
-              rig === "field"
-                ? await (
-                    await import("@/libs/rendering/world3d/fittedAppearance")
-                  ).readFittedAppearance(appearance, signal, options.sources)
-                : {};
             if (look)
-              model = await createTravelRig(rig, signal, {
-                ...look,
-                detail: pending.detail,
+              model = await createTravelRig(look, signal, {
+                detail: pending.detail ?? "full",
                 height,
                 invalidate,
                 onError: (error) =>

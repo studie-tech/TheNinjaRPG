@@ -1,8 +1,4 @@
-import {
-  characterRig,
-  hasCombatBase,
-  hasFittedBody,
-} from "@/libs/rendering/world3d/characterRig";
+import { hasCombatBase, hasFittedBody } from "@/libs/rendering/world3d/characterRig";
 import type { FittedAttachment } from "@/libs/rendering/world3d/fittedAttachment";
 import type { createFittedCombatMotion } from "@/libs/rendering/world3d/fittedCombatMotion";
 import { fitEquipment } from "@/libs/rendering/world3d/fittedEquipment";
@@ -3120,36 +3116,35 @@ export const loadFittedCombatMotion = async ({
   const guard =
     !setup.patrol && (!raider || (raider === "Dagger" && appearance.body === "male"));
   if (
-    characterRig() !== "field" ||
-    (guard &&
-      !ambushKnife &&
-      !hasCombatBase(appearance, carry !== "drawn") &&
-      !(
-        carry === "combat" &&
-        appearance.layers.some(
-          ({ slot, profile }) =>
-            slot === "CHEST" &&
-            (isGuardRobe(profile) ||
-              (appearance.body === "male"
-                ? isFieldGuardCoat(profile) ||
-                  profile === "sleeved-segmented-cuirass" ||
-                  profile === "ragged-wrap-tunic" ||
-                  profile === "cooper-regalia" ||
-                  profile === "linen-wrappings" ||
-                  profile === "cinder-mail" ||
-                  profile === "single-shoulder-wrap" ||
-                  profile === "tunic-499b33e637" ||
-                  profile === "leather-work-apron"
-                : profile === "long-sleeved-field-wrap" ||
-                  profile === "sleeved-segmented-cuirass" ||
-                  profile === "long-sleeved-field-coat" ||
-                  (profile === "robe" &&
-                    appearance.layers.some(
-                      ({ profile }) => profile === "plain-travel-cloak",
-                    )))),
-        )
-      ) &&
-      !(carry === "drawn" && primaryBlade(appearance, "battle", true)))
+    guard &&
+    !ambushKnife &&
+    !hasCombatBase(appearance, carry !== "drawn") &&
+    !(
+      carry === "combat" &&
+      appearance.layers.some(
+        ({ slot, profile }) =>
+          slot === "CHEST" &&
+          (isGuardRobe(profile) ||
+            (appearance.body === "male"
+              ? isFieldGuardCoat(profile) ||
+                profile === "sleeved-segmented-cuirass" ||
+                profile === "ragged-wrap-tunic" ||
+                profile === "cooper-regalia" ||
+                profile === "linen-wrappings" ||
+                profile === "cinder-mail" ||
+                profile === "single-shoulder-wrap" ||
+                profile === "tunic-499b33e637" ||
+                profile === "leather-work-apron"
+              : profile === "long-sleeved-field-wrap" ||
+                profile === "sleeved-segmented-cuirass" ||
+                profile === "long-sleeved-field-coat" ||
+                (profile === "robe" &&
+                  appearance.layers.some(
+                    ({ profile }) => profile === "plain-travel-cloak",
+                  )))),
+      )
+    ) &&
+    !(carry === "drawn" && primaryBlade(appearance, "battle", true))
   )
     return;
   try {

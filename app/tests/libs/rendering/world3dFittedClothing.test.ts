@@ -14,7 +14,6 @@ import {
   SphereGeometry,
   Vector3,
 } from "three";
-import { characterRig } from "@/libs/rendering/world3d/characterRig";
 import { createCharacterSilhouette } from "@/libs/rendering/world3d/characterSilhouette";
 import {
   completeFittedAppearance,
@@ -2382,15 +2381,6 @@ it("uses the skinned mask's own hair after replacing the face and hairstyle", ()
     expect(look?.hair).toEqual({ profile, color });
     expect(look?.attachments).toEqual([]);
   }
-});
-
-it("defaults travel and portraits to fitted models and allows local comparisons", () => {
-  expect(characterRig()).toBe("field");
-  expect(characterRig("")).toBe("field");
-  expect(characterRig("?rig=field")).toBe("field");
-  expect(characterRig("?sector=296&rig=catalogue")).toBeNull();
-  expect(characterRig("?rig=male")).toBe("male");
-  expect(characterRig("?rig=female")).toBe("female");
 });
 
 it("keeps the mask and band independent outside the enclosed mechanical suit", () => {
