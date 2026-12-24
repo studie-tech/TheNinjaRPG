@@ -273,10 +273,14 @@ export const isTravelKeyBlocked = (event: KeyboardEvent): boolean => {
   if (event.defaultPrevented || event.ctrlKey || event.metaKey || event.altKey)
     return true;
   const target = event.target;
-  return (
-    target instanceof Element &&
-    !!target.closest(
-      "input, textarea, select, [contenteditable]:not([contenteditable='false']), dialog, [role='dialog'], [role='alertdialog'], [role='combobox'], [role='listbox'], [role='menu']",
-    )
+  if (!(target instanceof Element)) return false;
+  // The steering pad keeps focus after dragging but has no Space action of its own.
+  if (
+    event.key === " " &&
+    target.closest("button:not([data-travel-stick]),a,[role=button]")
+  )
+    return true;
+  return !!target.closest(
+    "input, textarea, select, [contenteditable]:not([contenteditable='false']), dialog, [role='dialog'], [role='alertdialog'], [role='combobox'], [role='listbox'], [role='menu']",
   );
 };

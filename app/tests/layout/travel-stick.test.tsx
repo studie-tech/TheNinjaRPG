@@ -2,6 +2,7 @@ import { afterEach, expect, it, vi } from "bun:test";
 import { cleanup, fireEvent, render } from "@testing-library/react";
 import { TravelStick } from "@/layout/map/TravelControls";
 import { createSectorWalker } from "@/libs/rendering/world3d/exploration";
+import { isTravelKeyBlocked } from "@/libs/travel";
 
 afterEach(cleanup);
 
@@ -43,7 +44,12 @@ it.each(["mouse", "touch"])(
     const position = walker.point()!.z;
     expect(position).toBeLessThan(0);
 
+    const blocksJump = () =>
+      isTravelKeyBlocked({ key: " ", target: document.activeElement } as KeyboardEvent);
+    expect(document.activeElement).toBe(stick);
+    expect(blocksJump()).toBe(false);
     view.getByRole("button", { name: "Menu" }).focus();
+    expect(blocksJump()).toBe(true);
     walker.update(snapshot, 200, 0.1, 0);
     expect(walker.point()!.z).toBe(position);
   },

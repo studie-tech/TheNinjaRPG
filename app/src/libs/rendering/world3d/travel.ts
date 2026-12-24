@@ -1464,11 +1464,6 @@ export const createWorldTravelScene = async (options: TravelSceneOptions) => {
       return;
     const key = event.key.toLowerCase();
     if (key === " ") {
-      if (
-        event.target instanceof Element &&
-        event.target.closest("button,a,[role=button]")
-      )
-        return;
       event.preventDefault();
       if (!event.repeat) jump();
       return;
