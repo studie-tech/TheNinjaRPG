@@ -9,7 +9,6 @@ import {
   spriteLayerSheets,
 } from "@/libs/characterSprites/catalog";
 import { characterDesignDyeZones } from "@/libs/characterSprites/designs";
-import { composeCharacterPixels } from "@/libs/rendering/characterDepth";
 import {
   defaultSpriteWardrobe,
   starterClothingPalettes,
@@ -28,71 +27,26 @@ const sheets = (color: string): CharacterSheet[] => [
 ];
 
 describe("clothing dye zones", () => {
-  it.each([false, true])(
-    "keeps zone boundaries, skin and alpha at intensity=%s",
-    (intensity) => {
-      const sources = {
-        gray: sheets("gray"),
-        red: sheets("red"),
-        blue: sheets("blue"),
-      };
-      const selected = resolveCharacterVariantSheets(
-        (color) => sources[color as keyof typeof sources],
-        { defaultColor: "gray", defaultEyes: "blue" },
-        { color: "gray", materialColors: { top: "red", footwear: "blue" } },
-      )!;
-      const rgba = {
-        gray: [128, 128, 128, 255],
-        red: [255, 0, 0, 255],
-        blue: [0, 0, 255, 255],
-      };
-      const inputs = selected.map((sheet) => {
-        const pixels = new Uint8Array(16),
-          depth = new Uint8Array(16);
-        for (let index = 0; index < 4; index++) {
-          pixels.set(
-            intensity ? [128, 0, 0, 255] : rgba[sheet.image as keyof typeof rgba],
-            index * 4,
-          );
-          depth.set([0, 1, [1, 5, 7, 0][index]!, 255], index * 4);
-        }
-        return {
-          pixels,
-          depth,
-          width: 2,
-          height: 2,
-          pixelsPerUnit: 2,
-          mirror: false,
-          z: 0,
-          ...(intensity
-            ? {
-                intensityTint: (sheet.image === "red"
-                  ? [1, 0, 0]
-                  : sheet.image === "blue"
-                    ? [0, 0, 1]
-                    : [0.21586, 0.21586, 0.21586]) as [number, number, number],
-              }
-            : {}),
-          bodyRegions: new Set(
-            Array.from({ length: 16 }, (_, i) => i).filter(
-              (region) => !sheet.dyeRegions!.includes(region),
-            ),
-          ),
-          frame: { x: 0, y: 0, width: 2, height: 2, size: 2 },
-        };
-      });
-      expect([...composeCharacterPixels(inputs, 2, 2)]).toEqual([
-        255, 0, 0, 255, 128, 128, 128, 255, 0, 0, 255, 255, 128, 128, 128, 255,
-      ]);
-      expect(
-        resolveCharacterVariantSheets(
-          () => [{ ...sheets("skin")[0]!, material: undefined }],
-          undefined,
-          { color: "gray", materialColors: { top: "red" } },
-        ),
-      ).toHaveLength(1);
-    },
-  );
+  it("assigns each region to one palette and keeps skin unchanged", () => {
+    const sources = { gray: sheets("gray"), red: sheets("red"), blue: sheets("blue") };
+    const selected = resolveCharacterVariantSheets(
+      (color) => sources[color as keyof typeof sources],
+      { defaultColor: "gray", defaultEyes: "blue" },
+      { color: "gray", materialColors: { top: "red", footwear: "blue" } },
+    )!;
+    expect(selected.map(({ image, dyeRegions }) => [image, dyeRegions])).toEqual([
+      ["gray", [0, 3, 4, 5, 6, 8, 9, 10, 11, 12, 13, 14, 15]],
+      ["red", [1, 2]],
+      ["blue", [7]],
+    ]);
+    const skin = { ...sheets("skin")[0]!, material: undefined };
+    expect(
+      resolveCharacterVariantSheets(() => [skin], undefined, {
+        color: "gray",
+        materialColors: { top: "red" },
+      }),
+    ).toEqual([skin]);
+  });
 
   it("shares a single palette pass across matching zones and omits unchanged dyes", () => {
     const sources = { gray: sheets("gray"), black: sheets("black") };

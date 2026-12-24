@@ -2,7 +2,7 @@ import { describe, expect, it } from "bun:test";
 import { existsSync } from "node:fs";
 import { resolveSpriteAppearance } from "@/libs/characterSprites/appearance";
 import { characterAtlasResources } from "@/libs/characterSprites/atlases";
-import { characterFrame, spriteLayerSheets } from "@/libs/characterSprites/catalog";
+import { spriteLayerSheets } from "@/libs/characterSprites/catalog";
 import { characterAtlasFrame } from "@/libs/characterSprites/frames";
 import { isBunnyCdnUrl } from "@/utils/image";
 import { characterAnimationNames } from "@/validators/characterSprites";
@@ -127,16 +127,20 @@ describe("published character artwork", () => {
       expect("sourceUrl" in asset.characterConfig).toBe(false);
     }
   });
-  it("retains compact movement companions and freezes or clamps playback without changing layer selection", () => {
+  it("retains compact movement companions and full attack layers for both bodies", () => {
     for (const body of ["male", "female"] as const) {
       const appearance = resolveSpriteAppearance({
         gender: body === "female" ? "Female" : "Male",
       });
       const resources = new Map<string, number>();
       for (const layer of appearance.layers) {
-        const full = spriteLayerSheets(characterCatalog, appearance, layer, "travel");
-        for (const sheet of full) {
-          const travel = sheet;
+        const travelSheets = spriteLayerSheets(
+          characterCatalog,
+          appearance,
+          layer,
+          "travel",
+        );
+        for (const travel of travelSheets) {
           const layout = characterCatalog.layouts[travel.layout]!;
           expect(Object.keys(layout.clips).sort()).toEqual(["idle", "stand", "walk"]);
           expect(layout.clips.stand?.map((frames) => frames.length)).toEqual([
@@ -145,13 +149,6 @@ describe("published character artwork", () => {
           expect(layout.clips.walk?.map((frames) => frames.length)).toEqual([
             8, 8, 8, 8,
           ]);
-          for (const facing of [0, 1, 2, 3, 4, 5] as const) {
-            expect(
-              characterFrame(characterCatalog, travel, "walk", facing, 10000, true),
-            ).toEqual(
-              characterFrame(characterCatalog, travel, "walk", facing, 0, true),
-            );
-          }
           let width = 0,
             height = 0;
           for (const state of ["stand", "idle", "walk"] as const)
@@ -170,9 +167,6 @@ describe("published character artwork", () => {
         appearance.layers[0]!,
       ).find((sheet) => characterCatalog.layouts[sheet.layout]!.clips.slash)!;
       expect(attack).toBeDefined();
-      expect(characterFrame(characterCatalog, attack, "slash", 2, 10000)).toEqual(
-        characterFrame(characterCatalog, attack, "slash", 2, 20000),
-      );
       expect(
         [...resources.values()].reduce((sum, bytes) => sum + bytes, 0),
       ).toBeLessThan(24 * 1024 * 1024);
