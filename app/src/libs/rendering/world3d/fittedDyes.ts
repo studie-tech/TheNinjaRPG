@@ -264,8 +264,10 @@ export const fittedSwatch = (key?: string | null): Swatch | undefined => {
   return [rgb >>> 16, (rgb >>> 8) & 255, rgb & 255];
 };
 
-// A dye name belongs to one design. Resolve its linear colour before combining garments
-// so e.g. two different trims called gold can coexist on the same actor.
+/**
+ * A dye name belongs to one design. Resolve its linear colour before combining
+ * garments so e.g. two different trims called gold can coexist on the same actor.
+ */
 export const fittedMaterialColors = (
   layer: SpriteLayer,
   palette?: Record<string, readonly number[]>,

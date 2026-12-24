@@ -98,7 +98,7 @@ export const createVillageLamps = (container: Group) => {
   };
 };
 
-// Limit local light evaluation to nearby lamps, independent of village size.
+/** Limit local light evaluation to nearby lamps, independent of village size. */
 export const createVillagePointLights = (scene: Scene, signal: AbortSignal) => {
   const lights = [new PointLight(0xffb35d, 0, 6, 2), new PointLight(0xffb35d, 0, 6, 2)];
   const point = new Vector3();

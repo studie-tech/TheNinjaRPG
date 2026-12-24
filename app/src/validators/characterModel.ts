@@ -313,6 +313,7 @@ const body = z.object({
     .optional(),
 });
 
+/** Check whether the main model mounts any equipment on either hand. */
 export const hasCharacterHandAttachment = ({ main }: z.infer<typeof body>) =>
   main.some((piece) =>
     piece.attachments.some(({ bone }) => bone === "hand_r" || bone === "hand_l"),

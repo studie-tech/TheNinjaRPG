@@ -20,7 +20,7 @@ export const hasFittedBody = (appearance: SpriteAppearance) =>
       (layer.profile === "body" || layer.profile === "shadow-body"),
   );
 
-// Costumes may supply trousers. Floor contacts require a fitted shoe.
+/** Costumes may supply trousers. Floor contacts require a fitted shoe. */
 export const hasCombatBase = (appearance: SpriteAppearance, stowed = false) =>
   hasFittedBody(appearance) &&
   appearance.layers.some(

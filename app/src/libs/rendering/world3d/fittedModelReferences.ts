@@ -157,8 +157,10 @@ const beltCuts = new Map<string, "robe" | "skirt" | "jacket" | "plate">([
   ["plate", "plate"],
 ]);
 
-// Fit the belt to the outer waistband first, then the top under a chest panel.
-// Map priority keeps the choice independent of dressing order.
+/**
+ * Fit the belt to the outer waistband first, then the top under a chest panel. Map
+ * priority keeps the choice independent of dressing order.
+ */
 export const beltCutFor = (layers: SpriteAppearance["layers"]) => {
   for (const [profile, cut] of beltCuts) {
     const layer = layers.find((piece) => piece.profile === profile);
@@ -788,7 +790,7 @@ const fitOver = (outer: string, reference: unknown, ...inner: string[]) => {
   for (const id of inner) shapes.set(id, shape);
   pairedFits.set(outer, shapes);
 };
-// These shells leave different amounts of room above the shoulders.
+/** These shells leave different amounts of room above the shoulders. */
 export const hoodFoldFor = (
   reference?: CharacterManifestReference,
 ): "shoulders" | "tail" | "low" | undefined => {
@@ -3424,8 +3426,10 @@ const starterAccessories = (layers: SpriteAppearance["layers"], anchor: string) 
       slot !== "head" && profile !== anchor && !starterLayers.has(profile),
   );
 
-// Keep the waist and neckline cuts local to a single pair. Full outfits
-// and layered accessories have their own fitted variants.
+/**
+ * Keep the waist and neckline cuts local to a single pair. Full outfits and layered
+ * accessories have their own fitted variants.
+ */
 export const starterPairFit = ({ body, layers }: SpriteAppearance) => {
   const anchor = layers.find(
     ({ slot, profile }) =>

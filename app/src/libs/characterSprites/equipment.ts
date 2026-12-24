@@ -28,8 +28,10 @@ for (const [id, entry] of Object.entries(fitted)) {
     rigidSlots.set(id, entry.starterSlots);
 }
 
-// These garments are skinned to both arms. The inventory mirror flag describes
-// the second slot and does not change the fitted geometry.
+/**
+ * These garments are skinned to both arms. The inventory mirror flag describes the
+ * second slot and does not change the fitted geometry.
+ */
 export const armGarment = (profile: string) =>
   profile === "armarmour" || profile === "gloves";
 

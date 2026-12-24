@@ -106,6 +106,7 @@ export const createSectorWorkerHandler = () => {
 // Two consecutive letters per integer terrace, starting at the deepest seabed.
 // A grid without a terrain field has no terraces or ice.
 const FIRST_TERRACE = "A".charCodeAt(0);
+/** Represent a flat sector with one neutral tile code per hex. */
 export const flatSectorTiles = (size: number) => "-".repeat(size);
 
 /** Copies generated tile values onto a grid prepared from the same sources. */

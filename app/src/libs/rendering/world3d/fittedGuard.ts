@@ -972,8 +972,10 @@ export const gatherVolleyHair = (
   (hair?.profile === "hairstyle-0f0698794a" ||
     hair?.profile === "hairstyle-fc1d81d2e1");
 
-// Only these cuts can sweep behind the collar without trapping their ends
-// under the shoulder blades on landing.
+/**
+ * Only these cuts can sweep behind the collar without trapping their ends under the
+ * shoulder blades on landing.
+ */
 export const canTuckVolleyHair = ({
   body,
   hair,
@@ -1302,8 +1304,10 @@ const hookCuts = {
   },
 };
 
-// A guarded throw uses the same mounts and release as a volley. Check
-// the additional space needed for the block, jab and shoulder recoil.
+/**
+ * A guarded throw uses the same mounts and release as a volley. Check the
+ * additional space needed for the block, jab and shoulder recoil.
+ */
 export const canGuardKunai = ({
   body,
   parts,
@@ -3024,7 +3028,7 @@ const fitsStandardKnife = (
   return true;
 };
 
-// Keep the camp knife in hand and the original weapons on their straps.
+/** Keep the camp knife in hand and the original weapons on their straps. */
 export const prepareAmbushKnife = (look: FittedLook): FittedLook | undefined => {
   const { body, attachments: carried = [] } = look;
   const longSpear =
@@ -3112,8 +3116,10 @@ const ambushParts = new Set<FittedPart>([
 
 type CombatCarry = "combat" | "throw" | "drawn" | "volley";
 
-// A replay may end before the first throw. Keep the same hair and straps
-// as the live guard without loading an unused throw clip.
+/**
+ * A replay may end before the first throw. Keep the same hair and straps as the
+ * live guard without loading an unused throw clip.
+ */
 export const prepareCombatOutfit = (
   look: FittedLook,
   carry: CombatCarry,
