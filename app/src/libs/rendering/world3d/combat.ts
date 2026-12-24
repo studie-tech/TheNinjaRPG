@@ -990,6 +990,18 @@ export const createWorldCombatScene = async (options: CombatSceneOptions) => {
       autoFrame = live;
       framed = false;
     };
+    const keyDown = (event: KeyboardEvent) => {
+      // OrbitControls uses Ctrl, Meta and Shift with the arrow keys to rotate.
+      if (
+        game.controls.enabled &&
+        game.controls.enablePan &&
+        !event.ctrlKey &&
+        !event.metaKey &&
+        !event.shiftKey &&
+        Object.values(game.controls.keys).includes(event.code)
+      )
+        manualCamera = true;
+    };
     const updatePointer = (event: PointerEvent) => {
       pointer = multi ? undefined : { clientX: event.clientX, clientY: event.clientY };
       wake();
@@ -1110,6 +1122,7 @@ export const createWorldCombatScene = async (options: CombatSceneOptions) => {
       }
     }, 100);
     game.controls.addEventListener("change", changed);
+    game.canvas.addEventListener("keydown", keyDown);
     for (const [name, handler] of [
       ["pointerdown", pointerDown],
       ["pointermove", pointerMove],
@@ -1137,6 +1150,7 @@ export const createWorldCombatScene = async (options: CombatSceneOptions) => {
       if (ownsPosition && options.mount.style.position === "relative")
         options.mount.style.position = priorPosition;
       game.controls.removeEventListener("change", changed);
+      game.canvas.removeEventListener("keydown", keyDown);
       for (const [name, handler] of [
         ["pointerdown", pointerDown],
         ["pointermove", pointerMove],

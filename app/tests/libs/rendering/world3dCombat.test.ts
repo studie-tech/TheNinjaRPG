@@ -513,7 +513,7 @@ it.each([
   },
 );
 
-it("keeps live pans on the rotated battlefield and recentres when the viewport fits", async () => {
+const orbitFixture = () => {
   const f = fixture();
   const { camera, canvas } = f.game;
   const orbit = new OrbitControls(camera);
@@ -524,6 +524,43 @@ it("keeps live pans on the rotated battlefield and recentres when the viewport f
   orbit.domElement = canvas;
   orbit.target = f.game.controls.target;
   Object.assign(f.game, { controls: orbit });
+  orbit.listenToKeyEvents(canvas);
+  return { ...f, orbit, camera, canvas };
+};
+
+it("keeps a paused replay panned by the keyboard until a seek", async () => {
+  const f = orbitFixture();
+  const { orbit, canvas } = f;
+  f.state.recordedVersion = 2;
+  f.state.active = false;
+  f.state.battle.width = 12;
+  const field = await createWorldCombatScene({ ...f.options, initialZoom: 1.25 });
+  try {
+    f.advance(100);
+    const centre = orbit.target.clone();
+    canvas.dispatchEvent(new KeyboardEvent("keydown", { code: "ArrowRight" }));
+    const panned = orbit.target.clone();
+    expect(panned.x).toBeGreaterThan(centre.x);
+    f.advance(200);
+    expect(orbit.target.x).toBeCloseTo(panned.x);
+    orbit.keyPanSpeed = 1000;
+    canvas.dispatchEvent(new KeyboardEvent("keydown", { code: "ArrowRight" }));
+    f.advance(300);
+    const bounds = f.game.fit.mock.calls[0]![0];
+    const edge = bounds.clone().applyMatrix4(f.camera.matrixWorldInverse);
+    expect(edge.max.x).toBeCloseTo(f.camera.right / f.camera.zoom);
+    field.seek();
+    f.advance(400);
+    expect(orbit.target.x).toBeCloseTo(centre.x);
+  } finally {
+    field.dispose();
+    orbit.dispose();
+  }
+});
+
+it("keeps live pans on the rotated battlefield and recentres when the viewport fits", async () => {
+  const f = orbitFixture();
+  const { camera, canvas, orbit } = f;
   const field = await createWorldCombatScene({ ...f.options, initialZoom: null });
   try {
     f.advance(100);
