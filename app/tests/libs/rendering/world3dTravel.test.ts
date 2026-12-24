@@ -551,7 +551,7 @@ it.each([false, true])(
   },
 );
 
-it("picks a location instead of the ground behind it on a street-level touch", async () => {
+it("picks a location through a wall opening and keeps ground routes behind solid panels", async () => {
   const f = stillMap();
   f.state.thirdPerson = true;
   f.state.window[0]!.map = sectorMap(12, 12, undefined, { sector: 724 });
@@ -593,13 +593,32 @@ it("picks a location instead of the ground behind it on a street-level touch", a
       );
     return f.options.onTap.mock.lastCall?.[0];
   };
+  // A solid panel blocks the marker but still allows a route over the wall.
+  const panel = new Mesh(new BoxGeometry(2.5, 6, 0.3), new MeshBasicMaterial());
+  const wall = instanceWorldModel(
+    panel,
+    [new Matrix4(), new Matrix4().makeTranslation(4, 0, 0)],
+    12,
+    undefined,
+    true,
+  );
+  scene.sectors.get(724)!.model.walls.container.add(wall.container);
+  wall.container.position
+    .copy(camera.position)
+    .lerp(marker.getWorldPosition(new Vector3()), 0.6);
+  wall.container.updateMatrixWorld(true);
+  const ground = { locationId: null, tile: { sector: 724, hex: { col: 5, row: 7 } } };
+  expect(tap()).toMatchObject(ground);
+  // Aim through the opening between panels in the same instance cell.
+  wall.container.position.x -= 2;
+  wall.container.updateMatrixWorld(true);
   expect(tap()).toMatchObject({ locationId: "quest:lookout", tile: null });
+  wall.dispose();
+  panel.geometry.dispose();
+  panel.material.dispose();
   // After crossing the sector boundary the same marker no longer owns the tap.
   f.state.sector = 725;
-  expect(tap()).toMatchObject({
-    locationId: null,
-    tile: { sector: 724, hex: { col: 5, row: 7 } },
-  });
+  expect(tap()).toMatchObject(ground);
   scene.dispose();
 });
 

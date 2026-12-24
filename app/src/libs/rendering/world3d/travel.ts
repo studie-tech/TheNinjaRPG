@@ -607,6 +607,7 @@ export const createWorldTravelScene = async (options: TravelSceneOptions) => {
         model.terrain.container,
         model.structures.container,
         model.scenery.container,
+        model.walls.container,
         markers,
       ];
     });
