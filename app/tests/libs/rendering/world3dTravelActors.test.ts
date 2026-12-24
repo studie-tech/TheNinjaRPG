@@ -69,7 +69,7 @@ const fixture = (
   footing?: Parameters<typeof createWorldTravelActors>[0]["footing"],
   useField = false,
 ) => {
-  if (!useField) vi.spyOn(rigs, "characterRig").mockReturnValue(null);
+  if (!useField) vi.spyOn(rigs, "hasFittedBody").mockReturnValue(false);
   const controller = new AbortController();
   cleanups.push(() => controller.abort());
   let visibility = "outside",
@@ -377,9 +377,12 @@ it.each([true, false])(
     f.visible("near");
     f.update(1000);
     await settle();
-    expect(create.mock.lastCall?.[0]).toBe("field");
-    expect(create.mock.lastCall?.[2]).toMatchObject({
+    expect(create.mock.lastCall?.[0]).toMatchObject({
       body: "female",
+      hair: null,
+      parts: [],
+    });
+    expect(create.mock.lastCall?.[2]).toMatchObject({
       detail: "distant",
       height: expect.closeTo(21.6),
     });
@@ -394,6 +397,19 @@ it.each([true, false])(
     expect(create).toHaveBeenCalledTimes(1);
   },
 );
+
+it("uses the catalogue appearance when a fitted design is unavailable", async () => {
+  const f = fixture(false, undefined, undefined, true);
+  const resolve = vi.spyOn(fitted, "readFittedAppearance").mockResolvedValue(undefined);
+  const create = vi.spyOn(field, "createTravelRig");
+  f.visible("near");
+  f.update(1000);
+  await settle();
+  expect(resolve).toHaveBeenCalledTimes(1);
+  expect(create).not.toHaveBeenCalled();
+  expect(f.load.mock.calls[0]?.[0]).toEqual(f.snapshot.users[0]?.spriteAppearance);
+  expect(f.actors.records.get("user:other")?.model).toBeDefined();
+});
 
 it("staggered idle phases follow placement identity across scene loads", async () => {
   const phases = async () => {

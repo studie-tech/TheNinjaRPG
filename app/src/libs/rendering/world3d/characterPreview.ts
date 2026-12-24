@@ -19,7 +19,7 @@ import { loadCharacterModelAppearance } from "@/libs/rendering/world3d/character
 import { characterModelDetail } from "@/libs/rendering/world3d/characterDetail";
 import { sampleCharacterEquipment } from "@/libs/rendering/world3d/characterEquipment";
 import { sampleCharacterFlames } from "@/libs/rendering/world3d/characterFlames";
-import { characterRig, hasFittedBody } from "@/libs/rendering/world3d/characterRig";
+import { hasFittedBody } from "@/libs/rendering/world3d/characterRig";
 import { sampleCharacterEyes } from "@/libs/rendering/world3d/characterShading";
 import type { CharacterModelSources } from "@/libs/rendering/world3d/modelProfile";
 import { createWorldScene } from "@/libs/rendering/world3d/scene";
@@ -248,8 +248,7 @@ export const createCharacterModelPreviewScene = async (options: {
             animation === "thrust" ||
             animation === "throw" ||
             animation === "hurt") &&
-          hasFittedBody(appearance) &&
-          characterRig() === "field"
+          hasFittedBody(appearance)
         ) {
           try {
             const { loadFittedPortrait } = await import(

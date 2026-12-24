@@ -1,41 +1,18 @@
 import {
   AnimationMixer,
   Group,
-  type Material,
   MathUtils,
   Mesh,
   Quaternion,
   SkinnedMesh,
   Vector3,
 } from "three";
-import { clone } from "three/addons/utils/SkeletonUtils.js";
 import { bindTravelShadow } from "@/libs/rendering/world3d/characterSilhouette";
 import { fittedHeight } from "@/libs/rendering/world3d/fittedAppearance";
-import {
-  fittedSoleHeight,
-  starterParts,
-} from "@/libs/rendering/world3d/fittedClothing";
-import { defaultFittedHair } from "@/libs/rendering/world3d/fittedHair";
+import { fittedSoleHeight } from "@/libs/rendering/world3d/fittedClothing";
 import { createFittedLook, type FittedLook } from "@/libs/rendering/world3d/fittedLook";
-import { acquireModelMedia } from "@/libs/rendering/world3d/modelMedia";
 import type { TravelActorModel } from "@/libs/rendering/world3d/travelActors";
 import type { CharacterModelDetail } from "@/validators/characterModel";
-import type { CharacterBody } from "@/validators/characterSprites";
-
-const rigs = {
-  male: {
-    url: "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJzaYsjtemvaQu94EYJs8HpxVzofny6iPtbgCZ",
-    sha256: "5ffe4d94b58edc3ec5dd4a1af77817b9360c17d7677e000f867627d7b8fdcd45",
-    bytes: 948760,
-    decodedBytes: 1224492,
-  },
-  female: {
-    url: "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJ5qpSmrI797jl4ubX8xrRqTZasyMp2WA5eLGU",
-    sha256: "4e688bf6b8dcd365eee3d06a62e3214590636486814a5be79267f156ee2b607a",
-    bytes: 1296057,
-    decodedBytes: 1638724,
-  },
-};
 
 // Metres travelled by a planted sole during one complete cycle of each clip.
 export const fittedStrideLengths = {
@@ -48,68 +25,43 @@ export const fittedStridePhase = { walk: 0.034, jog: 0.013, sprint: -0.008 };
 
 /** A complete animated body for a visible traveller. Keep the equipped appearance intact. */
 export const createTravelRig = async (
-  rig: CharacterBody | "field",
+  look: FittedLook,
   signal: AbortSignal,
-  options?: Partial<FittedLook> & {
-    detail?: CharacterModelDetail;
-    height?: number;
+  options: {
+    detail: CharacterModelDetail;
+    height: number;
     invalidate: () => void;
     onError: (error: unknown) => void;
   },
 ): Promise<TravelActorModel> => {
   signal.throwIfAborted();
-  const body = rig === "field" ? (options?.body ?? "male") : rig;
-  const lease = rig === "field" ? undefined : acquireModelMedia(rigs[rig]);
-  let fitted: Awaited<ReturnType<typeof createFittedLook>> | undefined;
-  const materials: Material[] = [];
+  const { body } = look;
+  const fitted = await createFittedLook(
+    { ...look, baseMotion: "travel", travelSilhouette: true },
+    options.detail,
+    signal,
+    options.invalidate,
+    options.onError,
+    options.height,
+  );
+  const { scene } = fitted;
+  const mixer = new AnimationMixer(scene);
   let disposed = false;
-  let releasePose: (() => void) | undefined;
   const dispose = () => {
     if (disposed) return;
     disposed = true;
-    releasePose?.();
-    for (const material of materials) material.dispose();
-    fitted?.dispose();
-    lease?.release();
+    mixer.stopAllAction();
+    mixer.uncacheRoot(scene);
+    fitted.dispose();
   };
   try {
-    if (!lease) {
-      fitted = await createFittedLook(
-        {
-          body,
-          baseMotion: "travel",
-          travelSilhouette: true,
-          face: options?.face,
-          parts: options?.parts ?? starterParts,
-          hair: options?.hair === undefined ? defaultFittedHair(body) : options.hair,
-          dyes: options?.dyes ?? {},
-          attachments: options?.attachments,
-          beard: options?.beard,
-          marks: options?.marks,
-        },
-        options?.detail ?? "full",
-        signal,
-        options?.invalidate ?? (() => {}),
-        options?.onError ?? (() => {}),
-        options?.height,
-      );
-    }
-    const asset = fitted ?? (await lease?.resource);
-    if (!asset) throw new Error("Missing travel rig");
     signal.throwIfAborted();
     const root = new Group();
-    const scene = fitted?.scene ?? clone(asset.scene);
     root.add(scene);
     scene.scale.setScalar(fittedHeight(body));
     const skin = scene.getObjectByName("Body");
     if (!(skin instanceof SkinnedMesh)) throw new Error("Missing travel skeleton");
-    if (fitted) bindTravelShadow(skin);
-    const mixer = new AnimationMixer(scene);
-    releasePose = () => {
-      mixer.stopAllAction();
-      mixer.uncacheRoot(scene);
-      if (!fitted) skin.skeleton.dispose();
-    };
+    bindTravelShadow(skin);
     const soles: unknown = skin.userData.soleSamples;
     if (
       !Array.isArray(soles) ||
@@ -123,16 +75,11 @@ export const createTravelRig = async (
     scene.traverse((part) => {
       if (!(part instanceof Mesh)) return;
       part.frustumCulled = false;
-      if (!fitted || part instanceof SkinnedMesh) part.castShadow = true;
+      if (part instanceof SkinnedMesh) part.castShadow = true;
       part.receiveShadow = true;
-      // Occlusion rendering changes the stencil state of this instance.
-      if (fitted) return;
-      const material: Material = part.material.clone();
-      part.material = material;
-      materials.push(material);
     });
     const action = (name: string) => {
-      const clip = asset.animations.find((c) => c.name === name);
+      const clip = fitted.animations.find((c) => c.name === name);
       if (!clip?.duration) throw new Error(`Missing travel motion ${name}`);
       return mixer.clipAction(clip).setEffectiveWeight(0).play();
     };
@@ -172,7 +119,7 @@ export const createTravelRig = async (
       humanBody: body,
       strideLengths: fittedStrideLengths[body],
       dispose,
-      setDetail: (detail, height) => fitted?.setDetail(detail, height),
+      setDetail: fitted.setDetail,
       prepare: async () => {},
       readyFor: (name) => !disposed && (name === "idle" || name === "walk"),
       duration: (name) => (name === "walk" ? movement.walk : idle).getClip().duration,
@@ -194,7 +141,7 @@ export const createTravelRig = async (
           idle.setEffectiveWeight(1);
         }
         mixer.update(0);
-        fitted?.sampleGarment(
+        fitted.sampleGarment(
           seconds /
             (name === "walk"
               ? movement.walk.getClip().duration
@@ -214,9 +161,9 @@ export const createTravelRig = async (
           }
           folded = true;
         }
-        if (blending || air) fitted?.sampleGarment();
+        if (blending || air) fitted.sampleGarment();
         // Test the final blended sole. A positive gap is part of the flight phase.
-        const contacts = fitted ? (skin.userData.soleSamples as number[]) : soles;
+        const contacts = skin.userData.soleSamples as number[];
         const low = fittedSoleHeight(skin, contacts, point, scene);
         root.position.y = -Math.min(0, low) * scene.scale.y;
         // Turn about the hips on the second impulse. The parent owns heading,

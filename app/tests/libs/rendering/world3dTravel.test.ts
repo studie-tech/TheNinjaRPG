@@ -1653,7 +1653,7 @@ it.each(["distant", "medium", "full"] as const)(
       parts: [],
     });
     const load = vi.spyOn(field, "createTravelRig").mockImplementation(
-      (_rig, signal) =>
+      (_look, signal) =>
         new Promise<never>((_, reject) =>
           signal.addEventListener("abort", () => reject(signal.reason), {
             once: true,
@@ -1666,7 +1666,7 @@ it.each(["distant", "medium", "full"] as const)(
     f.advance(1090);
     await new Promise((resolve) => setTimeout(resolve, 0));
     expect(f.options.onError).not.toHaveBeenCalled();
-    expect(load.mock.calls.map(([, , opt]) => opt?.detail)).toEqual([tier]);
+    expect(load.mock.calls.map(([, , opt]) => opt.detail)).toEqual([tier]);
     scene.dispose();
   },
 );

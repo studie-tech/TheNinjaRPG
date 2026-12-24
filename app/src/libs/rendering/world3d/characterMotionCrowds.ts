@@ -17,7 +17,6 @@ import {
   createCharacterCrowd,
 } from "@/libs/rendering/world3d/characterCrowd";
 import { createCharacterPoseTextures } from "@/libs/rendering/world3d/characterPoseAtlas";
-import { characterRig } from "@/libs/rendering/world3d/characterRig";
 import {
   fittedSilhouetteHeight,
   prepareNativeCrowdSilhouettes,
@@ -381,10 +380,7 @@ export const createCharacterMotionCrowds = async (
         const family: Family = {
           appearance: look.appearance,
           animations: names,
-          weapon:
-            characterRig() === "field"
-              ? raiderWeapon(look.appearance, motions)
-              : undefined,
+          weapon: raiderWeapon(look.appearance, motions),
           clips: new Map(),
           contacts: new Map(),
           layouts: new Map(),
