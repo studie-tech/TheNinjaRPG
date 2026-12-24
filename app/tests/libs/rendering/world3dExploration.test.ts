@@ -471,6 +471,88 @@ it("coalesces predicted sprint steps while waiting for one in-flight request", (
   expect(walker.arrival(1, 4, 4)).toBeDefined();
 });
 
+it("holds an off-centre stride on its line when a hex cannot be entered", () => {
+  const start = { x: 0.6, z: -0.5 };
+  const end = { x: 2, z: -0.5 };
+  const edge = clipFooting(end, start);
+  expect(edge.z).toBe(start.z);
+  expect(edge.x).toBeGreaterThan(start.x);
+  expect(insideTravelCell(edge)).toBeTrue();
+  expect(clipFooting(end, edge).x).toBeCloseTo(edge.x, 8);
+});
+
+it("keeps the diagonal stride through the intermediate sector of a corner", () => {
+  const onStep = vi.fn();
+  const walker = createSectorWalker({ onStep }, vi.fn());
+  const start = {
+    ...snapshot,
+    col: 7,
+    row: 7,
+    nav: buildWindowNav(
+      [
+        { sector: 1, dx: 0, dy: 0, map },
+        { sector: 2, dx: 1, dy: 0, map },
+        { sector: 3, dx: 1, dy: 1, map },
+      ],
+      40,
+    )!,
+  };
+  walker.key("w");
+  walker.key("shift");
+  walker.update(start, 100, 0.1, -Math.PI / 3);
+  const entry = { sector: 3, col: 0, row: 0 };
+  expect(walker.isLanding(entry)).toBeTrue();
+  const intermediate = {
+    ...start,
+    sector: 2,
+    col: 0,
+    travelling: true,
+    routeTarget: { sector: 3, x: 0, y: 0 },
+  };
+  walker.update(intermediate, 116, 0.016, -Math.PI / 3);
+  expect(walker.point()).toMatchObject(entry);
+  expect(walker.point()!.x).toBeCloseTo(0.48);
+  walker.update(
+    { ...intermediate, ...entry, travelling: false },
+    132,
+    0.016,
+    -Math.PI / 3,
+  );
+  expect(walker.point()!.x).toBeCloseTo(0.96);
+  expect(onStep).toHaveBeenCalledTimes(1);
+});
+
+it("carries a queued sprint along an edge into its crossing without a batching pause", () => {
+  const onStep = vi.fn();
+  const walker = createSectorWalker({ onStep, canBatchStep: () => true }, vi.fn());
+  walker.key("w");
+  walker.key("shift");
+  walker.update({ ...snapshot, col: 7 }, 100, 0.1, 0);
+  const edge = { ...snapshot, col: 7, row: 5, routeTarget: { sector: 1, x: 7, y: 5 } };
+  walker.update(edge, 200, 0.1, 0);
+  expect(onStep).toHaveBeenCalledTimes(1);
+  walker.update(edge, 300, 0.1, -Math.PI / 3);
+  expect(onStep.mock.calls.map(([p]) => [p.sector, p.col, p.row])).toEqual([
+    [1, 7, 5],
+    [2, 0, 7],
+  ]);
+});
+
+it("includes the stride on the frame when the previous reply frees the queue", () => {
+  const onStep = vi.fn();
+  const walker = createSectorWalker({ onStep, canBatchStep: () => true }, vi.fn());
+  walker.key("w");
+  walker.key("shift");
+  walker.update({ ...snapshot, row: 0 }, 100, 0.1, 0);
+  const marker = { ...snapshot, row: 1, routeTarget: { sector: 1, x: 4, y: 1 } };
+  walker.update({ ...marker, travelling: true }, 200, 0.1, 0);
+  expect(onStep).toHaveBeenCalledTimes(1);
+  walker.update(marker, 300, 0.1, 0);
+  expect(walker.point()!.row).toBe(3);
+  expect(walker.point()!.z).toBeCloseTo(0);
+  expect(onStep.mock.calls.map(([p]) => p.row)).toEqual([1, 3]);
+});
+
 it("keeps a required sprint arrival while the preceding step is in flight", () => {
   const onStep = vi.fn();
   const walker = createSectorWalker(

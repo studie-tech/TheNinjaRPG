@@ -28,8 +28,26 @@ const extent = ({ x, z }: Footing) =>
 /** Test a local offset against all six sides of the movement hex. */
 export const insideTravelCell = (point: Footing) => extent(point) <= halfHeight;
 
-/** Keep the heading while pulling boundary points just inside the hex. */
-export const clipFooting = (point: Footing): Footing => {
+/** Stop a stride at the first side it hits, without sliding towards a vertex. */
+export const clipFooting = (point: Footing, from?: Footing): Footing => {
+  if (from) {
+    // Each pair of parallel sides bounds the projection on its unit normal.
+    const limit = (start: number, end: number) =>
+      Math.abs(end) > halfHeight
+        ? (Math.sign(end) * (halfHeight - 0.001) - start) / (end - start)
+        : 1;
+    const a = from.x * Math.sqrt(3);
+    const b = point.x * Math.sqrt(3);
+    const t = Math.max(
+      0,
+      Math.min(
+        limit(from.z, point.z),
+        limit((a + from.z) / 2, (b + point.z) / 2),
+        limit((a - from.z) / 2, (b - point.z) / 2),
+      ),
+    );
+    return { x: from.x + (point.x - from.x) * t, z: from.z + (point.z - from.z) * t };
+  }
   const scale = Math.min(1, (halfHeight - 0.001) / extent(point));
   return { x: point.x * scale, z: point.z * scale };
 };
