@@ -929,6 +929,44 @@ it("targets and inspects a large AI from an occupied outer hex", async () => {
   expect(f.options.onHover).toHaveBeenLastCalledWith(null);
 });
 
+it("inspects a stationary touch after the hold delay and clears it on a pinch", async () => {
+  const f = fixture();
+  f.state.inspect = false;
+  const field = await createWorldCombatScene(f.options);
+  const tile = field.grid.getHex({ col: 4, row: 2 })!;
+  const ground = worldGroundPoint(tile, tile.width);
+  f.game.rayAt.mockReturnValue(
+    new Raycaster(
+      new Vector3(ground.x, worldGroundHeight(tile) + 10, ground.z),
+      new Vector3(0, -1, 0),
+    ),
+  );
+  const touch = (type: string, pointerId: number) =>
+    f.game.canvas.dispatchEvent(
+      Object.assign(new MouseEvent(type, { clientX: 120, clientY: 90 }), {
+        pointerId,
+        pointerType: "touch",
+      }),
+    );
+  touch("pointerdown", 1);
+  f.advance(100);
+  expect(f.options.onHover).not.toHaveBeenCalled();
+  f.state.inspect = true;
+  f.advance(500);
+  expect(f.options.onHover).toHaveBeenLastCalledWith({
+    tileKey: "4,2",
+    userId: "target",
+    position: { x: 120, y: 90 },
+  });
+  touch("pointerdown", 2);
+  touch("pointermove", 2);
+  f.advance(600);
+  expect(f.options.onHover).toHaveBeenLastCalledWith(null);
+  touch("pointerup", 2);
+  touch("pointerup", 1);
+  expect(f.options.onTap).not.toHaveBeenCalled();
+});
+
 it("clears inspection and lets a tap anywhere skip the final replay", async () => {
   const f = fixture();
   const field = await createWorldCombatScene(f.options);
