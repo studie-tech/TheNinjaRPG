@@ -356,7 +356,7 @@ const SectorScene = (props: SectorProps & { centerEntry: SectorWindowEntry }) =>
   const arrivalsRef = useRef({
     wanted: new Map<
       string,
-      { presence?: ReturnType<typeof getSectorPresenceUpdate> }
+      { presence?: ReturnType<typeof getSectorPresenceUpdate>; footing?: FootingEvent }
     >(),
     queued: new Set<string>(),
     timer: undefined as ReturnType<typeof setTimeout> | undefined,
@@ -1103,10 +1103,20 @@ const SectorScene = (props: SectorProps & { centerEntry: SectorWindowEntry }) =>
           ? [{ ...user, ...pending.presence }]
           : [];
       });
-      clearRequested();
-      if (!mountedRef.current || sectorRef.current !== sector) return;
+      if (!mountedRef.current || sectorRef.current !== sector) {
+        clearRequested();
+        return;
+      }
       const liveUsers = new Map(usersRef.current.map((user) => [user.userId, user]));
       await addArrivals(snapshot, arrived, liveUsers);
+      // The cache can settle before React installs the roster. Keep only accepted
+      // arrivals pending until that effect can deliver their latest footing.
+      const cached = utils.travel.getSectorData.getData({ sector });
+      for (const { userId } of arrived) {
+        if (cached?.users.some((user) => user.userId === userId))
+          requested.delete(userId);
+      }
+      clearRequested();
     } catch {
       clearRequested();
       reloadSectorPresence();
@@ -2116,6 +2126,12 @@ const SectorScene = (props: SectorProps & { centerEntry: SectorWindowEntry }) =>
       // Confirmed moves can arrive out of order, even while the scene is loading.
       // Keep their server times through departures. Cosmetic footing only orders offsets.
       const lastMoveAt = new Map<string, number>();
+      const bufferArrivalFooting = (point: FootingEvent) => {
+        const pending = arrivalsRef.current.wanted.get(point.userId);
+        if (!pending) return false;
+        if (!pending.footing || pending.footing.at < point.at) pending.footing = point;
+        return true;
+      };
       return subscribeSharedChannel(pusher, props.sector.toString(), {
         footing: (data: FootingEvent) => {
           if (
@@ -2124,6 +2140,7 @@ const SectorScene = (props: SectorProps & { centerEntry: SectorWindowEntry }) =>
             !insideTravelCell(data)
           )
             return;
+          if (bufferArrivalFooting(data)) return;
           // Only refine an existing player's marker. A position packet cannot reveal or create an actor.
           const player = usersRef.current.find(
             (u) => !u.isNpc && u.userId === data.userId,
@@ -2158,19 +2175,18 @@ const SectorScene = (props: SectorProps & { centerEntry: SectorWindowEntry }) =>
               }
               return;
             }
+            // Register a missing player before handling the same move's offset.
+            void updateUsersList(data, !isActiveRef.current);
             if (
               movedAt !== undefined &&
               arrival &&
               data.status === "AWAKE" &&
               insideTravelCell(arrival)
-            )
-              travel.scene.current?.receiveFooting({
-                ...arrival,
-                ...cell,
-                at: movedAt,
-                userId: data.userId,
-              });
-            void updateUsersList(data, !isActiveRef.current);
+            ) {
+              const point = { ...arrival, ...cell, at: movedAt, userId: data.userId };
+              if (!bufferArrivalFooting(point))
+                travel.scene.current?.receiveFooting(point);
+            }
           }
         },
         // Events published while the socket was away are lost; reread the snapshot unless it
@@ -2486,6 +2502,21 @@ const SectorScene = (props: SectorProps & { centerEntry: SectorWindowEntry }) =>
             }
           : user,
       );
+      for (const user of usersRef.current) {
+        const pending = arrivalsRef.current.wanted.get(user.userId);
+        if (!pending) continue;
+        cancelArrival(user.userId);
+        const point = pending.footing;
+        if (
+          point &&
+          !user.isNpc &&
+          user.status === "AWAKE" &&
+          user.sector === point.sector &&
+          user.longitude === point.col &&
+          user.latitude === point.row
+        )
+          travel.scene.current?.receiveFooting(point);
+      }
     }
   }, [fetchedUsers]);
 
