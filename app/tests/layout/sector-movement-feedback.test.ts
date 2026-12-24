@@ -573,6 +573,28 @@ const timedArrival = (col: number, at: number) => ({
   arrival: { x: 0.1, z: 0 },
 });
 
+it("keeps an early rooftop stop through a heal on the tile the player is leaving", async () => {
+  const player = { ...remotePosition(1), status: "AWAKE", curHealth: 20 };
+  const test = walkScope([player], true);
+  const stop = {
+    userId: "walker",
+    sector: 1,
+    col: 2,
+    row: 0,
+    x: 1,
+    z: 0,
+    at: 300,
+    jump: { y: 6 },
+  };
+  test.footing(stop);
+  test.broadcast({ ...player, curHealth: 80 });
+  expect(test.remote.size).toBe(0);
+  test.broadcast(timedArrival(2, 200));
+  await test.releaseStep();
+  expect(test.scope.usersRef.current[0]).toMatchObject({ longitude: 2, curHealth: 80 });
+  expect(test.remote.get("walker")).toMatchObject(stop);
+});
+
 it.each([true, false])(
   "keeps the final stop of a stationary player regardless of delivery order (stop first %s)",
   (stopFirst) => {

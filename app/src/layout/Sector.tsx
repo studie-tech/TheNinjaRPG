@@ -2246,11 +2246,9 @@ const SectorScene = (props: SectorProps & { centerEntry: SectorWindowEntry }) =>
               return;
             }
             if (movedAt === undefined) {
-              // A same-tile presence update, such as a heal, preserves the last stop.
-              for (const queue of [earlyFootings, footings]) {
-                const stop = queue.get(data.userId);
-                if (stop && !sameTravelCell(stop, cell)) queue.delete(data.userId);
-              }
+              // An untimed heal can precede the move that confirms an early stop.
+              const stop = footings.get(data.userId);
+              if (stop && !sameTravelCell(stop, cell)) footings.delete(data.userId);
               return;
             }
             if ((footings.get(data.userId)?.at ?? Infinity) <= movedAt)
