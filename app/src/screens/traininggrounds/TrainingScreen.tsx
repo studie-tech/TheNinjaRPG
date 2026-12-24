@@ -122,6 +122,7 @@ import Loader from "@/layout/Loader";
 import { MasteryTrainingQueue } from "@/layout/MasteryTrainingQueue";
 import Modal from "@/layout/Modal";
 import NavTabs from "@/layout/NavTabs";
+import { usePageArt } from "@/layout/PageArt";
 import { LazyPublicUser } from "@/layout/publicUser/LazyPublicUser";
 import QuestPicker from "@/layout/QuestPicker";
 import { TimedQueue } from "@/layout/TimedQueue";
@@ -868,8 +869,11 @@ const StatsTraining: React.FC<
     isChanging;
 
   // Convenience definitions
-  const trainItemClassName = "hover:opacity-50 hover:cursor-pointer relative";
-  const iconClassName = "w-5 h-5 absolute top-1 right-1 text-blue-500";
+  const showArt = usePageArt();
+  const trainItemClassName = showArt
+    ? "hover:opacity-50 hover:cursor-pointer relative"
+    : "mx-1 my-1 flex min-h-16 cursor-pointer flex-col items-center justify-center rounded-lg border bg-card p-2 hover:bg-accent";
+  const iconClassName = cn("size-5 text-blue-500", showArt && "absolute top-1 right-1");
 
   const masteryEntries = getMasteryQueue(userData, kind);
   const selectedMasterySpeed =
@@ -1177,17 +1181,25 @@ const StatsTraining: React.FC<
                           overCap ? "opacity-50 grayscale" : "",
                         )}
                       >
-                        <Image
-                          src={getTrainingImage(stat)}
-                          alt={label}
-                          width={256}
-                          height={256}
-                        />
+                        {showArt && (
+                          <Image
+                            src={getTrainingImage(stat)}
+                            alt={label}
+                            width={256}
+                            height={256}
+                          />
+                        )}
                         {icon}
                         {label}
                       </div>
                       {overCap && (
-                        <UserRoundCheck className="absolute top-[50%] left-[50%] h-10 w-10 translate-x-[-50%] translate-y-[-50%] text-slate-100 hover:cursor-pointer" />
+                        <UserRoundCheck
+                          className={
+                            showArt
+                              ? "absolute top-[50%] left-[50%] h-10 w-10 translate-x-[-50%] translate-y-[-50%] text-slate-100 hover:cursor-pointer"
+                              : "absolute top-2 right-2 size-4"
+                          }
+                        />
                       )}
                       {isStarting && trainingVariables?.stat === stat && (
                         <span className="absolute inset-0 flex items-center justify-center">
@@ -1344,12 +1356,14 @@ const StatsTraining: React.FC<
                           overCap ? "opacity-50 grayscale" : "",
                         )}
                       >
-                        <Image
-                          src={getTrainingImage(stat)}
-                          alt={label}
-                          width={256}
-                          height={256}
-                        />
+                        {showArt && (
+                          <Image
+                            src={getTrainingImage(stat)}
+                            alt={label}
+                            width={256}
+                            height={256}
+                          />
+                        )}
                         <Medal className={iconClassName} />
                         {label}
                         <div className="font-normal text-xs">
@@ -1363,7 +1377,13 @@ const StatsTraining: React.FC<
                         </div>
                       </div>
                       {overCap && (
-                        <UserRoundCheck className="absolute top-[50%] left-[50%] h-10 w-10 translate-x-[-50%] translate-y-[-50%] text-slate-100 hover:cursor-pointer" />
+                        <UserRoundCheck
+                          className={
+                            showArt
+                              ? "absolute top-[50%] left-[50%] h-10 w-10 translate-x-[-50%] translate-y-[-50%] text-slate-100 hover:cursor-pointer"
+                              : "absolute top-2 right-2 size-4"
+                          }
+                        />
                       )}
                     </button>
                   );

@@ -13,6 +13,7 @@ import { SB_REGION_IMAGE_URLS } from "@/drizzle/constants";
 import Image from "@/layout/Image";
 import Link from "@/layout/Link";
 import { Reward } from "@/layout/Objective";
+import { PageArt } from "@/layout/PageArt";
 import {
   ChallengeElsewhere,
   ChallengeGone,
@@ -58,13 +59,15 @@ export const SilentBladeChallenge = (props: {
   return (
     <div className="@container space-y-4 p-3">
       <div className="flex flex-col gap-3 @lg:flex-row">
-        <Image
-          src={SB_REGION_IMAGE_URLS[objective.region]}
-          alt={region.name}
-          width={320}
-          height={180}
-          className="aspect-video w-full rounded-lg object-cover @lg:w-64"
-        />
+        <PageArt>
+          <Image
+            src={SB_REGION_IMAGE_URLS[objective.region]}
+            alt={region.name}
+            width={320}
+            height={180}
+            className="aspect-video w-full rounded-lg object-cover @lg:w-64"
+          />
+        </PageArt>
         <div className="flex-1">
           <p className="text-muted-foreground text-sm">Quest: {quest.name}</p>
           {objective.description && (

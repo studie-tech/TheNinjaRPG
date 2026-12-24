@@ -8,6 +8,7 @@ import {
 } from "@/drizzle/constants";
 import { ImageLinkGrid } from "@/layout/ImageLinkGrid";
 import Link from "@/layout/Link";
+import { PageArt } from "@/layout/PageArt";
 import { useUserDataSelector } from "@/utils/UserContext";
 
 /**
@@ -23,12 +24,14 @@ export const MinigameGrid = ({ priority }: { priority?: boolean }) => {
           href="/minigames/shinobi-struggle"
           className="flex min-w-0 flex-col items-center"
         >
-          <span
-            className="grid aspect-square w-[125px] max-w-full place-items-center rounded-2xl border-2 border-amber-300 bg-slate-900 text-6xl text-amber-200 hover:opacity-50"
-            aria-hidden="true"
-          >
-            忍
-          </span>
+          <PageArt>
+            <span
+              className="grid aspect-square w-[125px] max-w-full place-items-center rounded-2xl border-2 border-amber-300 bg-slate-900 text-6xl text-amber-200 hover:opacity-50"
+              aria-hidden="true"
+            >
+              忍
+            </span>
+          </PageArt>
           <p className="wrap-break-word w-full">Shinobi Struggle</p>
         </Link>
       )}

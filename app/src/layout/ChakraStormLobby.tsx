@@ -37,6 +37,7 @@ import {
   MINIGAME_START_BUTTON_CLASS,
   MiniGameStartCard,
 } from "@/layout/MiniGameStartCard";
+import { PageArt } from "@/layout/PageArt";
 import {
   CS_DAILY_SECONDS,
   CS_JUTSU,
@@ -278,17 +279,19 @@ const StageCard = (props: {
         props.className,
       )}
     >
-      <div className="relative h-28 w-full overflow-hidden">
-        <Image
-          src={CS_STAGE_IMAGE_URLS[props.id]}
-          alt=""
-          width={480}
-          height={320}
-          className={cn(
-            "h-full w-full object-cover transition-transform duration-500 group-hover:scale-105",
-            !open && "brightness-75 grayscale",
-          )}
-        />
+      <div className="relative h-28 w-full overflow-hidden bg-slate-800">
+        <PageArt>
+          <Image
+            src={CS_STAGE_IMAGE_URLS[props.id]}
+            alt=""
+            width={480}
+            height={320}
+            className={cn(
+              "h-full w-full object-cover transition-transform duration-500 group-hover:scale-105",
+              !open && "brightness-75 grayscale",
+            )}
+          />
+        </PageArt>
         <span className="absolute inset-0 bg-gradient-to-t from-black/85 via-black/20 to-transparent" />
         <span className="absolute right-2 bottom-1.5 left-2 text-white">
           <span className="block text-sm font-semibold text-white/80">
@@ -421,14 +424,16 @@ const UndercoverCard = (props: {
         aria-pressed={props.selected}
         className="group flex flex-1 flex-col text-left focus-visible:ring-2 focus-visible:ring-amber-400 focus-visible:outline-none"
       >
-        <div className="relative h-28 w-full overflow-hidden">
-          <Image
-            src={CS_STAGE_IMAGE_URLS[id]}
-            alt=""
-            width={480}
-            height={320}
-            className="h-full w-full object-cover transition-transform duration-500 group-hover:scale-105"
-          />
+        <div className="relative h-28 w-full overflow-hidden bg-slate-800">
+          <PageArt>
+            <Image
+              src={CS_STAGE_IMAGE_URLS[id]}
+              alt=""
+              width={480}
+              height={320}
+              className="h-full w-full object-cover transition-transform duration-500 group-hover:scale-105"
+            />
+          </PageArt>
           <span className="absolute inset-0 bg-gradient-to-t from-black/85 via-black/20 to-transparent" />
           <span className="absolute top-1.5 right-1.5 rounded-full bg-violet-600 px-2 py-0.5 text-sm font-semibold text-white">
             Endless

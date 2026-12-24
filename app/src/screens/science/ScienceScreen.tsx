@@ -7,8 +7,8 @@ import { IMG_BUILDING_SCIENCEBUILDING } from "@/drizzle/constants";
 import { CurrentBloodline, PurchaseBloodline, RollBloodline } from "@/layout/Bloodline";
 import { BloodlineStatistics } from "@/layout/BloodlineStatistics";
 import ContentBox from "@/layout/ContentBox";
-import Image from "@/layout/Image";
 import Loader from "@/layout/Loader";
+import { PageBanner } from "@/layout/PageArt";
 import { CurrentSageMode } from "@/layout/SageMode";
 import { useRequireInVillage } from "@/utils/UserContext";
 
@@ -53,14 +53,7 @@ export function ScienceScreen() {
           />
         }
       >
-        <Image
-          alt="welcome"
-          src={IMG_BUILDING_SCIENCEBUILDING}
-          width={512}
-          height={195}
-          className="w-full"
-          priority={true}
-        />
+        <PageBanner src={IMG_BUILDING_SCIENCEBUILDING} alt="welcome" />
         <p className="p-3">
           Greetings ninja, and welcome to the Science Building of Wake Island. I am
           Yashagoro Sensei, here in our esteemed institution, we are dedicated to

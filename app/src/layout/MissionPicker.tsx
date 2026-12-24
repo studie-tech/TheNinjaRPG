@@ -14,6 +14,7 @@ import {
 } from "@/components/ui/alert-dialog";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import Image from "@/layout/Image";
+import { usePageArt } from "@/layout/PageArt";
 import { cn } from "@/libs/shadui";
 
 interface MissionPickerProps {
@@ -50,6 +51,7 @@ export const MissionPicker: React.FC<MissionPickerProps> = ({
   interactionDisabled = false,
   pendingMissionId = null,
 }) => {
+  const showArt = usePageArt();
   const [isPopoverOpen, setIsPopoverOpen] = useState(false);
   const [selectedMissionId, setSelectedMissionId] = useState<string | null>(null);
 
@@ -68,23 +70,39 @@ export const MissionPicker: React.FC<MissionPickerProps> = ({
           aria-busy={pendingMissionId ? true : undefined}
           className={cn(
             "disabled:cursor-not-allowed disabled:opacity-60",
+            !showArt && MISSION_TEXT_TILE_CLASSES,
             disabled || interactionDisabled ? "grayscale filter" : MISSION_TILE_CLASSES,
           )}
         >
-          <Image
-            alt=""
-            className={MISSION_TILE_IMAGE_CLASSES}
-            src={setting.image}
-            width={256}
-            height={256}
-          />
+          {showArt && (
+            <Image
+              alt=""
+              className={MISSION_TILE_IMAGE_CLASSES}
+              src={setting.image}
+              width={256}
+              height={256}
+            />
+          )}
           <p className="font-bold">{setting.name}</p>
-          <p>[Select out of {missions.length} available]</p>
+          <p>
+            {showArt ? (
+              `[Select out of ${missions.length} available]`
+            ) : (
+              <>
+                {missions.length} available{missions.length > 0 && " · choose"}
+              </>
+            )}
+          </p>
         </button>
       </PopoverTrigger>
       <PopoverContent>
         {(missions.length === 0 || disabled) && emptyContent}
-        <div className="grid grid-cols-3 gap-2">
+        <div
+          className={cn(
+            "grid gap-2",
+            showArt ? "grid-cols-3" : "max-h-[50dvh] overflow-y-auto p-1",
+          )}
+        >
           {missions.map((mission) => {
             const isStartingMission = pendingMissionId === mission.id;
             const isMissionDisabled =
@@ -104,18 +122,23 @@ export const MissionPicker: React.FC<MissionPickerProps> = ({
                     disabled={isMissionDisabled}
                     className={cn(
                       MISSION_TILE_CLASSES,
+                      !showArt && MISSION_TEXT_TILE_CLASSES,
                       "disabled:cursor-not-allowed disabled:opacity-50 disabled:hover:scale-100 disabled:hover:ring-0",
                     )}
                   >
                     <div className="flex flex-col items-center justify-center">
-                      <Image
-                        alt=""
-                        className={cn("rounded-lg", MISSION_TILE_IMAGE_CLASSES)}
-                        src={mission.image || setting.image}
-                        width={128}
-                        height={128}
-                      />
-                      <p className="text-center font-bold text-xs">{mission.name}</p>
+                      {showArt && (
+                        <Image
+                          alt=""
+                          className={cn("rounded-lg", MISSION_TILE_IMAGE_CLASSES)}
+                          src={mission.image || setting.image}
+                          width={128}
+                          height={128}
+                        />
+                      )}
+                      <p className={cn("text-center font-bold", showArt && "text-xs")}>
+                        {mission.name}
+                      </p>
                       {additionalContent?.(mission)}
                     </div>
                   </button>
@@ -179,6 +202,10 @@ export const MissionPicker: React.FC<MissionPickerProps> = ({
 };
 
 export default MissionPicker;
+
+/** Give text-only missions a visible hit area, including unavailable ranks. */
+export const MISSION_TEXT_TILE_CLASSES =
+  "min-h-12 rounded-lg border bg-card p-3 enabled:hover:bg-accent";
 
 /** Hover and focus affordance shared by Mission Hall and mission picker tiles. */
 export const MISSION_TILE_CLASSES =

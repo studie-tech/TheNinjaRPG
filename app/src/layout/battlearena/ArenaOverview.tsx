@@ -18,6 +18,7 @@ import { useAutoCombatSetting } from "@/hooks/combat";
 import { useLoadoutNames } from "@/hooks/useLoadoutNames";
 import { BattleSetupControls } from "@/layout/battlearena/BattleSetupPanel";
 import Image from "@/layout/Image";
+import { PageArt } from "@/layout/PageArt";
 import { type ArenaMode, rankedProgress, sparExamProgress } from "@/libs/battleArena";
 import { cn } from "@/libs/shadui";
 import { isTutorialActive } from "@/libs/tutorialStatus";
@@ -249,22 +250,24 @@ function ModeCard({
         card.wide && "@min-[600px]:flex-row",
       )}
     >
-      <div
-        aria-hidden
-        className={cn(
-          "bg-muted relative shrink-0 overflow-hidden rounded-lg",
-          "h-14 w-14 @min-[600px]:h-20 @min-[600px]:w-full",
-          card.wide && "@min-[600px]:h-auto @min-[600px]:w-56",
-        )}
-      >
-        <Image
-          src={card.image}
-          alt=""
-          width={512}
-          height={342}
-          className="absolute inset-0 h-full w-full object-cover"
-        />
-      </div>
+      <PageArt>
+        <div
+          aria-hidden
+          className={cn(
+            "bg-muted relative shrink-0 overflow-hidden rounded-lg",
+            "h-14 w-14 @min-[600px]:h-20 @min-[600px]:w-full",
+            card.wide && "@min-[600px]:h-auto @min-[600px]:w-56",
+          )}
+        >
+          <Image
+            src={card.image}
+            alt=""
+            width={512}
+            height={342}
+            className="absolute inset-0 h-full w-full object-cover"
+          />
+        </div>
+      </PageArt>
       <div className="flex min-w-0 flex-1 flex-col gap-0.5 @min-[600px]:gap-1">
         <h2 className="text-base font-bold @min-[600px]:text-lg">{card.title}</h2>
         <p className="text-muted-foreground @min-[600px]:text-foreground text-xs @min-[600px]:text-sm">

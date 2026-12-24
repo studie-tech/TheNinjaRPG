@@ -31,6 +31,7 @@ import {
   MINIGAME_START_BUTTON_CLASS,
   MiniGameStartCard,
 } from "@/layout/MiniGameStartCard";
+import { PageArt } from "@/layout/PageArt";
 import { SEAL_GLYPHS, SEAL_HOTKEYS } from "@/layout/TowerDefenseHud";
 import { TowerDefenseLanding } from "@/layout/TowerDefenseLanding";
 import { cn } from "@/libs/shadui";
@@ -351,16 +352,18 @@ const Journey = ({ bestWave }: { bestWave: number }) => {
                       className="absolute inset-0"
                       style={{ background: stageGradient(stage.sky, stage.ground) }}
                     />
-                    <Image
-                      src={TD_STAGE_IMAGE_URLS[stage.name]}
-                      alt=""
-                      width={320}
-                      height={213}
-                      className={cn(
-                        "absolute inset-0 h-full w-full object-cover",
-                        !reached && "brightness-75 saturate-[.35]",
-                      )}
-                    />
+                    <PageArt>
+                      <Image
+                        src={TD_STAGE_IMAGE_URLS[stage.name]}
+                        alt=""
+                        width={320}
+                        height={213}
+                        className={cn(
+                          "absolute inset-0 h-full w-full object-cover",
+                          !reached && "brightness-75 saturate-[.35]",
+                        )}
+                      />
+                    </PageArt>
                     <span className="absolute inset-0 bg-gradient-to-t from-black/75 via-black/10 to-transparent" />
                     {!reached && (
                       <Lock className="absolute top-1 right-1 h-3.5 w-3.5 drop-shadow" />

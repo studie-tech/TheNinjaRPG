@@ -1,5 +1,6 @@
 import type { ReactNode } from "react";
 import Image from "@/layout/Image";
+import { PageArt } from "@/layout/PageArt";
 
 /**
  * A signed-in player's way into a minigame run: a painting of where it plays, what it is,
@@ -24,13 +25,15 @@ export const MiniGameStartCard = (props: {
   >
     {/* Painting, text and button share a row from about 400px of card (34rem). */}
     <div className="flex flex-col gap-3 @[34rem]:flex-row @[34rem]:items-center">
-      <Image
-        src={props.image}
-        alt=""
-        width={480}
-        height={320}
-        className="h-24 w-full rounded-lg object-cover @[34rem]:h-20 @[34rem]:w-32"
-      />
+      <PageArt>
+        <Image
+          src={props.image}
+          alt=""
+          width={480}
+          height={320}
+          className="h-24 w-full rounded-lg object-cover @[34rem]:h-20 @[34rem]:w-32"
+        />
+      </PageArt>
       <div className="min-w-0 flex-1">
         <p className="text-muted-foreground text-sm font-semibold">{props.eyebrow}</p>
         <p className="text-xl leading-tight font-black">{props.title}</p>

@@ -1073,6 +1073,7 @@ const InTheGame: React.FC<{
             <>
               <div className="overflow-hidden rounded-lg border">
                 <QuestDialogScene
+                  preview
                   background={questScene.background}
                   characters={questScene.characters}
                   description={questScene.description}

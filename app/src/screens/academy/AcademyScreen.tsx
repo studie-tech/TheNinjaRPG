@@ -14,7 +14,7 @@ import {
   defineFilteringSchema,
   useContentFiltering,
 } from "@/layout/ContentFiltering";
-import Image from "@/layout/Image";
+import { PageBanner } from "@/layout/PageArt";
 import QuestPicker from "@/layout/QuestPicker";
 import { eliteJoninExamBlockMessage } from "@/libs/profile";
 import {
@@ -90,14 +90,7 @@ export function AcademyScreen() {
           defaultBackHref="/village"
           padding={false}
         >
-          <Image
-            alt="academy-image"
-            src={IMG_BUILDING_ACADEMY}
-            width={512}
-            height={195}
-            className="w-full"
-            priority={true}
-          />
+          <PageBanner src={IMG_BUILDING_ACADEMY} alt="academy-image" />
           {hasCompletedMilestones ? (
             <p className="p-3">
               You have reached the maximum level of {MAX_PLAYER_LEVEL}.

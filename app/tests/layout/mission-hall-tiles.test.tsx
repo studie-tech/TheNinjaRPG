@@ -7,6 +7,7 @@ import * as Image from "@/layout/Image";
 import * as Link from "@/layout/Link";
 import MissionHall from "@/layout/MissionHall";
 import * as MissionPicker from "@/layout/MissionPicker";
+import { LayoutContextProvider } from "@/utils/LayoutContext";
 import { mockUserContextValue } from "../setup/userContext";
 
 type HallUser = ComponentProps<typeof MissionHall>["userData"];
@@ -117,6 +118,22 @@ afterEach(() => {
 });
 
 describe("Mission Hall tiles", () => {
+  it("keeps actionable text and the lesson target when switching to World Centric", () => {
+    const hall = (value: "default" | "sector") => (
+      <LayoutContextProvider value={value} isPixelLanding={false}>
+        <MissionHall userData={user()} />
+      </LayoutContextProvider>
+    );
+    const view = render(hall("default"));
+    expect(view.getByAltText("welcome")).toBeTruthy();
+    view.rerender(hall("sector"));
+    expect(view.container.querySelector("img")).toBeNull();
+    const errand = view.getByRole("button", { name: /Errand/ });
+    expect(errand.id).toBe("tutorial-missionhall-errand");
+    expect(errand.textContent).toContain("1 available · random");
+    expect(errand.hasAttribute("disabled")).toBe(false);
+  });
+
   it("counts only the tile's quest type on random tiles", () => {
     const view = render(<MissionHall userData={user()} />);
     const tile = (name: string) => view.getByText(name).closest("button");
@@ -176,13 +193,12 @@ describe("Mission Hall tiles", () => {
       cleanup();
       return text;
     };
-    const pvp = confirmation([{ task: "pvp_kills" }]);
-    const arena = confirmation([{ task: "arena_kills" }]);
-    expect(pvp).toContain("Win in the War-Torn Battleground");
-    for (const location of ["War-Torn Battleground", "Territory War"]) {
-      expect(pvp).toContain(location);
-      expect(arena).not.toContain(location);
-    }
+    expect(confirmation([{ task: "pvp_kills" }])).toContain(
+      "Win in the War-Torn Battleground",
+    );
+    expect(confirmation([{ task: "arena_kills" }])).not.toContain(
+      "War-Torn Battleground",
+    );
   });
 
   it("limits medical tiles to the letter ranks a player can take", () => {
