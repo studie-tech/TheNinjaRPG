@@ -2,7 +2,7 @@ import { afterEach, beforeEach, expect, it, vi } from "bun:test";
 import { readFileSync } from "node:fs";
 import { focusManager, onlineManager, QueryClient } from "@tanstack/react-query";
 import { act, cleanup, renderHook } from "@testing-library/react";
-import { type PropsWithChildren, useEffect, useRef, useState } from "react";
+import { type PropsWithChildren, useEffect, useMemo, useRef, useState } from "react";
 import type { RouterOutputs } from "@/app/_trpc/client";
 import * as client from "@/app/_trpc/client";
 import { getSectorPresenceUpdate } from "@/deltas/travel";
@@ -89,6 +89,7 @@ const bindSectorChannel = new Function(
   "scope",
   `with (scope) { ${transpiler.transformSync(source.slice(channelStart, channelEnd))} }`,
 );
+const fetchedStart = source.indexOf("  const fetchedUsers = useMemo(");
 const rosterStart = source.indexOf(
   "  // Update the state containing sorrounding users",
 );
@@ -98,11 +99,17 @@ const rosterEnd = source.indexOf(
 );
 const replayStart = source.indexOf("  // A stop is sent only once.");
 const replayEnd = source.indexOf("  // The tutorial's scenes", replayStart);
-if (rosterStart < 0 || rosterEnd < 0 || replayStart < 0 || replayEnd < 0)
+if (
+  fetchedStart < 0 ||
+  rosterStart < 0 ||
+  rosterEnd < 0 ||
+  replayStart < 0 ||
+  replayEnd < 0
+)
   throw new Error("Missing sector roster binding");
 const bindRoster = new Function(
   "scope",
-  `with (scope) { ${transpiler.transformSync(source.slice(rosterStart, rosterEnd) + source.slice(replayStart, replayEnd))} }`,
+  `with (scope) { ${transpiler.transformSync(source.slice(fetchedStart, dungeonStart) + source.slice(rosterStart, rosterEnd) + source.slice(replayStart, replayEnd))} }`,
 );
 const clients: QueryClient[] = [];
 let now: number;
@@ -163,7 +170,7 @@ const setup = (
       throw new Error("Sector read failed");
     if (path === "travel.getSectorData")
       return {
-        users: [...snapshotUsers],
+        users: structuredClone(snapshotUsers),
         protectors: [],
         patrolThreat: true,
         patrolRevision: generation,
@@ -191,6 +198,7 @@ const setup = (
       {children}
     </TrpcTestProviders>
   );
+  const profile = { userId: "actor", status: "AWAKE" };
   const view = renderHook(
     (props: { isActive: boolean; sector: number }) => {
       const utils = testApi.useUtils();
@@ -219,7 +227,7 @@ const setup = (
         api: testApi,
         props,
         sector: props.sector,
-        profile: { userId: "actor", status: "AWAKE" },
+        profile,
         userData: { sector: props.sector },
         timeDiff: 0,
         useVillageDutyPursuit,
@@ -268,7 +276,12 @@ const setup = (
         usersRef,
         actorRevisionRef,
         sectorRef,
-        fetchedUsers: data?.users,
+        useMemo,
+        data,
+        profile,
+        sector: props.sector,
+        userRef: { current: { ...profile, sector: props.sector } },
+        animatedPositionRef: { current: null },
         arrivalRevision,
         getAllyStatus: () => "NEUTRAL",
         setSorrounding: () => {},
@@ -684,9 +697,9 @@ it("reinstalls a player returning to an unchanged cached tile before their next 
   expect(test.calls("travel.getSectorData")).toBe(1);
 });
 
-it.each([false, true])(
-  "settles a same-tile return when a poll overtakes the lookup (recovery fails: %s)",
-  async (fail) => {
+it.each(["unchanged", "reordered", "failed"])(
+  "settles a same-tile return when a poll overtakes the lookup (%s recovery)",
+  async (recovery) => {
     const player = {
       userId: "walker",
       sector: 3,
@@ -695,7 +708,8 @@ it.each([false, true])(
       latitude: 2,
     };
     const lookup = deferred<unknown[]>();
-    const test = setup(true, false, () => lookup.promise, [player]);
+    const rows = [{ ...player, userId: "actor" }, player];
+    const test = setup(true, false, () => lookup.promise, rows);
     await settle();
     await advance(SECTOR_POLL_MS - 2 * SECTOR_ARRIVAL_BATCH_MS);
     test.broadcast({ ...player, sector: 4, movedAt: 100 });
@@ -704,15 +718,17 @@ it.each([false, true])(
     expect(test.calls("travel.getSectorUsers")).toBe(1);
     await advance(SECTOR_ARRIVAL_BATCH_MS);
     expect(test.calls("travel.getSectorData")).toBe(2);
-    test.fail(fail);
+    // Arrival patches append newcomers, while a fresh snapshot puts the viewer last.
+    if (recovery === "reordered") rows.reverse();
+    test.fail(recovery === "failed");
     lookup.resolve([structuredClone(player)]);
     await settle();
     expect(test.calls("travel.getSectorData")).toBe(3);
     expect(test.result.current.arrivals.wanted.size).toBe(0);
-    if (fail) {
-      expect(test.result.current.usersRef.current).toEqual([]);
-      return;
-    }
+    expect(test.result.current.usersRef.current.map((user) => user.userId)).toEqual(
+      recovery === "failed" ? ["actor"] : ["walker", "actor"],
+    );
+    if (recovery === "failed") return;
     test.broadcast({ ...player, longitude: 2, movedAt: 300 });
     expect(test.result.current.usersRef.current[0]?.longitude).toBe(2);
   },

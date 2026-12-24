@@ -534,7 +534,11 @@ const SectorScene = (props: SectorProps & { centerEntry: SectorWindowEntry }) =>
         return {
           ...data,
           viewer,
-          users: data.users?.filter((user) => user.userId !== profile?.userId),
+          // Structural sharing compares array slots. Preserve cache indices so a
+          // reordered snapshot keeps the exact rows used to stage arrivals.
+          users: data.users?.map((user) =>
+            user.userId === profile?.userId ? null : user,
+          ),
         };
       },
       // Only the visible sector polls, and sooner after a failed read.
@@ -584,7 +588,7 @@ const SectorScene = (props: SectorProps & { centerEntry: SectorWindowEntry }) =>
           ]
         : [];
     return [
-      ...data.users,
+      ...data.users.filter((user) => user !== null),
       ...(data.overworldAis ?? []),
       ...(data.protectors ?? []),
       ...viewer,
