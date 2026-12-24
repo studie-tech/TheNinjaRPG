@@ -5,10 +5,12 @@ import { join } from "node:path";
 import { gunzipSync } from "node:zlib";
 import {
   buildCharacterCatalog,
+  type CharacterCatalog,
   expandCharacterDesignVariants,
 } from "@/libs/characterSprites/catalog";
 import { decodeCharacterManifest } from "@/libs/characterSprites/manifest";
 import { chunkArray } from "@/utils/array";
+import { canonicalJson } from "@/utils/canonicalJson";
 import index from "../../drizzle/data/characterSprites/index.json";
 import { publishedCharacterSpriteAssets } from "./publishedCharacterSprites";
 
@@ -70,4 +72,17 @@ export const characterSource = {
       { name, image, hidden, ...characterConfig },
     ]),
   ),
+};
+
+/** Bind density variants to gameplay artwork independent of transport table and object-key order. */
+export const characterArtworkFingerprint = (
+  catalog: CharacterCatalog,
+  profile: string,
+) => {
+  const { preview: _preview, map: _map, ...metadata } = catalog.designs[profile]!;
+  const source = canonicalJson({
+    metadata,
+    variants: expandCharacterDesignVariants(catalog, profile),
+  });
+  return createHash("sha256").update(source).digest("hex");
 };

@@ -31,8 +31,11 @@ it("offers torso-mounted equipment without hand controls", () => {
   const back = characterModelDesign(model);
   expect(back.held).toBe(false);
   expect(characterWardrobeCategory(back)).toBe("accessories");
-  for (const body of ["male", "female"] as const)
-    model.variants[body].main[0]!.attachments[0]!.bone = "hand_r";
+  model.variants.male.main[0]!.attachments[0]!.bone = "hand_r";
+  const socket = model.variants.female.main[0]!.attachments[0]!;
+  socket.bone = "hand1";
+  expect(characterModelDesign(model).held).toBe(false);
+  socket.bone = "hand_l";
   expect(characterModelDesign(model).held).toBe(true);
 });
 

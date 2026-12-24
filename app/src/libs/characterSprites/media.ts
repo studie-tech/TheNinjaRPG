@@ -1,51 +1,15 @@
 import {
-  type CharacterCatalog,
-  expandCharacterDesignVariants,
-} from "@/libs/characterSprites/catalog";
-import {
   decompressWorldMedia,
   readWorldMediaResource,
   type WorldMediaReference,
 } from "@/libs/rendering/world3d/mediaResource";
-import { canonicalJson } from "@/utils/canonicalJson";
 import { withAbortTimeout } from "@/utils/http";
 import { CHARACTER_CONFIG_MAX_BYTES } from "@/validators/characterAsset";
 
-const fingerprints = new WeakMap<CharacterCatalog, Map<string, Promise<string>>>();
 const downloads = new Map<
   string,
   { controller: AbortController; promise: Promise<unknown>; readers: number }
 >();
-/** Bind density variants to the exact gameplay artwork, independent of transport table and object-key order. */
-export const characterArtworkFingerprint = (
-  catalog: CharacterCatalog,
-  profile: string,
-) => {
-  let held = fingerprints.get(catalog);
-  if (!held) {
-    held = new Map();
-    fingerprints.set(catalog, held);
-  }
-  let value = held.get(profile);
-  if (!value) {
-    const { preview: _preview, map: _map, ...metadata } = catalog.designs[profile]!;
-    const source = canonicalJson({
-      metadata,
-      variants: expandCharacterDesignVariants(catalog, profile),
-    });
-    value = crypto.subtle
-      .digest("SHA-256", new TextEncoder().encode(source))
-      .then((hash) =>
-        Array.from(new Uint8Array(hash), (byte) =>
-          byte.toString(16).padStart(2, "0"),
-        ).join(""),
-      );
-    held.set(profile, value);
-    const cache = held;
-    void value.catch(() => cache.delete(profile));
-  }
-  return value;
-};
 
 const downloadJson = (reference: WorldMediaReference, signal: AbortSignal) =>
   withAbortTimeout(

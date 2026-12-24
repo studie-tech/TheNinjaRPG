@@ -312,6 +312,12 @@ const body = z.object({
     .object({ main: equipmentMotion, offhand: equipmentMotion.optional() })
     .optional(),
 });
+
+export const hasCharacterHandAttachment = ({ main }: z.infer<typeof body>) =>
+  main.some((piece) =>
+    piece.attachments.some(({ bone }) => bone === "hand_r" || bone === "hand_l"),
+  );
+
 const {
   category,
   replacementSlots,
@@ -389,28 +395,22 @@ export const characterModelProfileValidator = z
   .refine(
     (model) =>
       Object.values(model.variants).every(
-        ({ main, offhand, stowed }) =>
-          !stowed ||
+        (body) =>
+          !body.stowed ||
           (model.metadata.category === "equipment" &&
-            !!stowed.offhand === !!offhand?.length &&
-            main.some((piece) =>
-              piece.attachments.some(
-                ({ bone }) => bone === "hand_r" || bone === "hand_l",
-              ),
-            )),
+            !!body.stowed.offhand === !!body.offhand?.length &&
+            hasCharacterHandAttachment(body)),
       ),
     "Stowed poses require equipment with matching physical hand variants.",
   )
   .refine(
     (model) =>
       Object.values(model.variants).every(
-        ({ main, offhand, motionSets }) =>
-          !motionSets ||
+        (body) =>
+          !body.motionSets ||
           (model.metadata.category === "equipment" &&
-            main.some((part) =>
-              part.attachments.some(({ bone }) => ["hand_r", "hand_l"].includes(bone)),
-            ) &&
-            !!motionSets.offhand === !!offhand?.length),
+            !!body.motionSets.offhand === !!body.offhand?.length &&
+            hasCharacterHandAttachment(body)),
       ),
     "Equipment motion sets must match the design's physical hand variants.",
   );
