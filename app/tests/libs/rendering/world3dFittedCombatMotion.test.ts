@@ -50,6 +50,7 @@ import {
 } from "@/libs/rendering/world3d/fittedStow";
 import { createWorldShadowBounds } from "@/libs/rendering/world3d/shadowBounds";
 import {
+  createTravelRig,
   fittedStrideLengths,
   fittedStridePhase,
 } from "@/libs/rendering/world3d/travelRig";
@@ -104,6 +105,24 @@ const fixture = () => {
   };
   return { model, hips, load, controller, options };
 };
+
+it("detaches a retired travel rig from its reusable actor group", async () => {
+  const { model, options } = fixture();
+  const skin = new SkinnedMesh();
+  skin.name = "Body";
+  skin.geometry.setAttribute("position", new Float32BufferAttribute([0, 0, 0], 3));
+  skin.userData.soleSamples = [0];
+  model.scene.add(skin);
+  const actor = new Group();
+  const rig = await createTravelRig(options.look, options.signal, {
+    ...options,
+    height: 100,
+  });
+  actor.add(rig.root);
+  rig.dispose();
+  expect(actor.children).toHaveLength(0);
+  expect(model.dispose).toHaveBeenCalledTimes(1);
+});
 
 it("transfers one rig to the next grip and retires only its previous controller", async () => {
   const { model, options, controller, load } = fixture();
