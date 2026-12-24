@@ -1,4 +1,5 @@
 import {
+  AnimationClip,
   Euler,
   MathUtils,
   Matrix4,
@@ -416,6 +417,25 @@ const loadFittedLook = async (
     )
       throw new Error("Missing character surfaces");
     const animations = moves.flatMap((move) => move.animations);
+    // These outfits need extra room between the hands and thighs. The
+    // alternate idles share the same body tracks, with a different arm fit.
+    if (baseMotion === "travel" && body === "male") {
+      const stance = slots.includes("cooper-regalia")
+        ? "IdleArmour"
+        : attachments?.some(
+              ({ profile }) =>
+                profile === "flame-fists" || profile === "single-hand-flames",
+            )
+          ? "IdleFlames"
+          : undefined;
+      if (stance) {
+        const idle = animations.findIndex((clip) => clip.name === "Idle");
+        const fit = animations.find((clip) => clip.name === stance);
+        // Keep the shared clips immutable when two actors wear different gear.
+        if (idle >= 0 && fit)
+          animations[idle] = new AnimationClip("Idle", fit.duration, fit.tracks);
+      }
+    }
     const draw = animations.some((clip) => clip.name === "Draw");
     const maleDraw = body === "male" && draw;
     const femaleDraw =
