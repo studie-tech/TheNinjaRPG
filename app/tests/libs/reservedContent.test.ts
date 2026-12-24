@@ -17,6 +17,7 @@ import { towerDefenseEnemyLooks } from "@/libs/rendering/world3d/towerDefenseAct
 import {
   RESERVED_CONTENT_IDS,
   reservedContentDeletionError,
+  reservedNpcGarmentError,
   reservedQuestPlacementError,
 } from "@/libs/reservedContent";
 import { SB_REGIONS } from "@/libs/silentBlade/content";
@@ -73,6 +74,23 @@ describe("reserved content", () => {
     expect(reservedContentDeletionError("asset", "IRON-RESONATOR ")).toBeString();
     expect(reservedContentDeletionError("item", "iron-resonator")).toBeNull();
     expect(reservedContentDeletionError("item", "foundry-work-apron-copy")).toBeNull();
+  });
+
+  it("reserves only the chest designs and variant that identify shared portraits", () => {
+    for (const { itemId, profile } of sharedNpcPortraits) {
+      expect(reservedNpcGarmentError(itemId, "CHEST", profile)).toBeNull();
+      expect(reservedNpcGarmentError(itemId, "LEGS", profile)).toBeString();
+      for (const replacement of ["AUTO", "NONE", null, "shirt"])
+        expect(reservedNpcGarmentError(itemId, "CHEST", replacement)).toBeString();
+      expect(reservedNpcGarmentError(itemId, "CHEST", "shirt", "other")).toBeNull();
+    }
+    const tunic = "outfit-frayed-tunic";
+    const dye = "outfit-frayed-tunic-duskworn";
+    expect(
+      reservedNpcGarmentError(tunic, "CHEST", "ragged-wrap-tunic", dye),
+    ).toBeNull();
+    for (const id of [dye, dye.toUpperCase(), `${dye} `])
+      expect(reservedNpcGarmentError(tunic, "CHEST", "shirt", id)).toBeString();
   });
 
   it("keeps tutorial and Sage Mode jutsu reserved", () => {
