@@ -12,6 +12,7 @@ import { useVillageDutyPursuit } from "@/hooks/useVillageDuty";
 import { useTravelCharacterSelection } from "@/layout/TravelCharacterActions";
 import { hasLiveMinigameProtection } from "@/libs/minigame";
 import { isAloneOnTile, travelActorKey } from "@/libs/rendering/travelPlacements";
+import { type FootingEvent, insideTravelCell } from "@/libs/sector-map/footing";
 import type { SectorUser } from "@/libs/sector-map/world-types";
 import {
   isSectorPresenceStatus,
@@ -81,6 +82,18 @@ const bindSectorChannel = new Function(
   "scope",
   `with (scope) { ${transpiler.transformSync(source.slice(channelStart, channelEnd))} }`,
 );
+const rosterStart = source.indexOf(
+  "  // Update the state containing sorrounding users",
+);
+const rosterEnd = source.indexOf(
+  "  // Update information whenever we fetch",
+  rosterStart,
+);
+if (rosterStart < 0 || rosterEnd < 0) throw new Error("Missing sector roster binding");
+const bindRoster = new Function(
+  "scope",
+  `with (scope) { ${transpiler.transformSync(source.slice(rosterStart, rosterEnd))} }`,
+);
 const clients: QueryClient[] = [];
 let now: number;
 beforeEach(() => {
@@ -131,6 +144,8 @@ const setup = (
   let generation = 0,
     isFailing = false;
   let channel: Record<string, (data?: unknown) => void> = {};
+  const receiveFooting = vi.fn((_point: FootingEvent) => {});
+  const travel = { scene: { current: { receiveFooting, forgetFooting: vi.fn() } } };
   const read = vi.fn((path: string, input?: unknown) => {
     if (path === "travel.getSectorData" && isFailing)
       throw new Error("Sector read failed");
@@ -194,12 +209,14 @@ const setup = (
         SECTOR_POLL_MS,
         SECTOR_POLL_RETRY_MS,
       }) as RouterOutputs["travel"]["getSectorData"];
+      const usersRef = useRef<SectorUser[]>([]);
+      const actorRevisionRef = useRef(0);
       const { updateUsersList: updateRemote, cancelArrival } = presenceMerge({
         userRef: { current: { userId: "actor" } },
         userData: { userId: "actor" },
-        usersRef: { current: [] },
+        usersRef,
         sectorRef,
-        actorRevisionRef: { current: 0 },
+        actorRevisionRef,
         isActiveRef: { current: props.isActive },
         isUserCurrentlyStealthed: () => false,
         mapAttackRelation: () => "NEUTRAL",
@@ -220,8 +237,25 @@ const setup = (
         updateUsersList: (data: unknown) => Promise<void>;
         cancelArrival: (userId: string) => void;
       };
+      bindRoster({
+        useEffect,
+        userData: { userId: "actor" },
+        usersRef,
+        actorRevisionRef,
+        sectorRef,
+        fetchedUsers: data?.users,
+        getAllyStatus: () => "NEUTRAL",
+        setSorrounding: () => {},
+        arrivalsRef,
+        cancelArrival,
+        travel,
+      });
       bindSectorChannel({
         useEffect,
+        travel,
+        usersRef,
+        arrivalsRef,
+        insideTravelCell,
         pusher: {},
         props,
         utils,
@@ -238,13 +272,23 @@ const setup = (
           channel = handlers;
         },
       });
-      return { data, updateRemote, cancelArrival, arrivals: arrivalsRef.current };
+      return {
+        data,
+        updateRemote,
+        cancelArrival,
+        arrivals: arrivalsRef.current,
+        usersRef,
+        actorRevisionRef,
+      };
     },
     { wrapper, initialProps: { isActive, sector: 3 } },
   );
   return {
     ...view,
     queryClient,
+    receiveFooting,
+    broadcast: (event: unknown) => channel.event?.(event),
+    footing: (point: FootingEvent) => channel.footing?.(point),
     read,
     calls: (path: string) => read.mock.calls.filter(([value]) => value === path).length,
     change: () => {
@@ -470,6 +514,72 @@ it("defers unknown hidden presence and resolves visible arrivals without a secto
     "third",
   ]);
 });
+
+it.each(["batch", "read", "step", "mismatch", "battle", "departure", "failure"])(
+  "delivers a newcomer's latest footing only after the matching roster row is installed (%s)",
+  async (scenario) => {
+    const pending = deferred<unknown[]>();
+    const test = setup(true, false, () => pending.promise);
+    await settle();
+    const player = {
+      userId: "arrival",
+      sector: 3,
+      status: "AWAKE",
+      longitude: 1,
+      latitude: 2,
+    };
+    const steps = scenario === "step" || scenario === "read";
+    const destination = { ...player, longitude: steps ? 2 : 1 };
+    const stop = {
+      userId: player.userId,
+      sector: 3,
+      col: destination.longitude,
+      row: 2,
+      at: 300,
+      x: 1,
+      z: 0,
+    };
+    const revision = test.result.current.actorRevisionRef.current;
+    let installed: SectorUser | undefined;
+    test.receiveFooting.mockImplementation(() => {
+      installed = test.result.current.usersRef.current[0];
+    });
+    test.broadcast({ ...player, movedAt: 100 });
+    if (scenario === "batch") test.footing(stop);
+    await advance(SECTOR_ARRIVAL_BATCH_MS);
+    expect(test.calls("travel.getSectorUsers")).toBe(1);
+    if (steps)
+      test.broadcast({ ...destination, movedAt: 200, arrival: { x: 0.5, z: 0 } });
+    if (scenario !== "batch" && scenario !== "step") {
+      test.footing(stop);
+      test.footing({ ...stop, at: 250, x: 0.3 });
+    }
+    await advance(16);
+    expect(test.result.current.actorRevisionRef.current).toBeGreaterThan(revision);
+    expect(test.result.current.usersRef.current).toEqual([]);
+    expect(test.receiveFooting).not.toHaveBeenCalled();
+    if (scenario === "departure")
+      test.broadcast({ ...player, sector: 4, movedAt: 400 });
+    if (scenario === "failure") pending.reject(new Error("Arrival read failed"));
+    else
+      pending.resolve([
+        {
+          ...player,
+          longitude: scenario === "mismatch" ? 2 : 1,
+          status: scenario === "battle" ? "BATTLE" : "AWAKE",
+        },
+      ]);
+    await settle();
+    expect(test.result.current.arrivals.wanted.size).toBe(0);
+    if (scenario === "batch" || scenario === "read" || scenario === "step") {
+      expect(installed).toMatchObject(destination);
+      expect(test.receiveFooting).toHaveBeenCalledTimes(1);
+      expect(test.receiveFooting).toHaveBeenCalledWith(
+        scenario === "step" ? { ...stop, at: 200, x: 0.5 } : stop,
+      );
+    } else expect(test.receiveFooting).not.toHaveBeenCalled();
+  },
+);
 
 it.each([
   { status: "BATTLE", battleId: "new-battle" },

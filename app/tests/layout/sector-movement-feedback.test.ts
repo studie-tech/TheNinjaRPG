@@ -297,7 +297,7 @@ const walkScope = (
     sectorRef: { current: 1 },
     actorRevisionRef: { current: 0 },
     remoteWalksRef: { current: new Map<string, symbol>() },
-    arrivalsRef: { current: { wanted: new Set<string>(), queued: new Set<string>() } },
+    arrivalsRef: { current: { wanted: new Map(), queued: new Set<string>() } },
     motionStepsRef: { current: new Map() },
     gridRef: { current: {} },
     findHex: (_grid: unknown, { x, y }: { x: number; y: number }) => ({
