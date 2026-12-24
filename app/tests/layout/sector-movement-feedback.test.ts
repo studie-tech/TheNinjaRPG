@@ -15,15 +15,19 @@ const source = readFileSync(
   new URL("../../src/layout/Sector.tsx", import.meta.url),
   "utf8",
 );
+const travelSource = readFileSync(
+  new URL("../../src/libs/rendering/world3d/travel.ts", import.meta.url),
+  "utf8",
+);
 const transpiler = new (require("bun").Transpiler)({ loader: "ts" }) as {
   transformSync(source: string): string;
 };
-const block = (startMarker: string, endMarker: string) => {
-  const start = source.indexOf(startMarker);
-  const end = source.indexOf(endMarker, start);
+const block = (startMarker: string, endMarker: string, sourceText = source) => {
+  const start = sourceText.indexOf(startMarker);
+  const end = sourceText.indexOf(endMarker, start);
   if (start < 0 || end < 0)
     throw new Error(`Missing movement callback: ${startMarker}`);
-  return source.slice(start, end);
+  return sourceText.slice(start, end);
 };
 const evaluate = (code: string, scope: object) =>
   new Function("scope", `with (scope) { ${transpiler.transformSync(code)} }`)(scope);
@@ -342,7 +346,12 @@ const walkScope = (
   );
   let onEvent = (_data: unknown) => {};
   let onFooting = (_data: FootingEvent) => {};
-  const scene = { receiveFooting: vi.fn(), forgetFooting: vi.fn() };
+  const remote = new Map<string, FootingEvent>();
+  const scene = evaluate(
+    `return ({${block("    receiveFooting:", "    updateWindow:", travelSource)}});`,
+    { remote, wake: vi.fn() },
+  ) as { receiveFooting: (data: FootingEvent) => void };
+  vi.spyOn(scene, "receiveFooting");
   evaluate(
     block(
       "  // Listen to websocket events for this sector",
@@ -379,6 +388,7 @@ const walkScope = (
     broadcast: (data: unknown) => onEvent(data),
     footing: (data: FootingEvent) => onFooting(data),
     scene,
+    remote,
     releaseStep,
     sleepers,
   };
@@ -483,6 +493,52 @@ it("animates toward the published edge without storing a visual arrival on user 
     row: 0,
   });
   expect(test.scope.usersRef.current[0]).not.toHaveProperty("arrival");
+});
+
+const timedArrival = (col: number, at: number) => ({
+  ...remotePosition(col),
+  status: "AWAKE",
+  arrival: { x: 0.1, z: 0, at },
+});
+
+it("ignores late tile changes before replacing a remote walk or its footing", async () => {
+  const test = walkScope([remotePosition(0)], true);
+  test.broadcast(timedArrival(3, 200));
+  test.broadcast(timedArrival(2, 100));
+  expect(test.scope.pathFinderRef.current.getShortestPath).toHaveBeenCalledTimes(1);
+  while (test.sleepers.length) await test.releaseStep();
+  expect(test.scope.usersRef.current[0]).toMatchObject(remotePosition(3));
+  expect(test.remote.get("walker")).toMatchObject({ col: 3, at: 200 });
+});
+
+it("confirms a tile reached during a walk without rewinding a newer offset", () => {
+  const test = walkScope([remotePosition(0)], true);
+  test.broadcast(timedArrival(3, 100));
+  const point = { userId: "walker", sector: 1, col: 4, row: 0, x: 1, z: 0, at: 300 };
+  test.footing(point);
+  test.scope.isActiveRef.current = false;
+  test.broadcast(timedArrival(4, 200));
+  expect(test.scope.usersRef.current[0]).toMatchObject(remotePosition(4));
+  expect(test.remote.get("walker")).toEqual(point);
+});
+
+it("orders timed departures while allowing untimed moves and status updates", () => {
+  const test = walkScope([remotePosition(0)]);
+  test.scope.isActiveRef.current = false;
+  test.broadcast(timedArrival(3, 200));
+  test.broadcast({ ...timedArrival(2, 100), sector: 2 });
+  expect(test.scope.usersRef.current[0]).toMatchObject(remotePosition(3));
+  test.broadcast({ ...remotePosition(4), status: "BATTLE" });
+  test.broadcast(timedArrival(3, 150));
+  expect(test.scope.usersRef.current[0]).toMatchObject({
+    longitude: 4,
+    status: "BATTLE",
+  });
+  expect(test.remote.has("walker")).toBe(false);
+  test.broadcast({ ...timedArrival(5, 400), sector: 2 });
+  test.broadcast(timedArrival(3, 300));
+  expect(test.scope.usersRef.current).toEqual([]);
+  expect(test.remote.has("walker")).toBe(false);
 });
 
 it("merges hidden broadcasts without paths or timers and animates after reactivation", async () => {

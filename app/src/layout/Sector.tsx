@@ -2109,6 +2109,9 @@ const SectorScene = (props: SectorProps & { centerEntry: SectorWindowEntry }) =>
   // Listen to websocket events for this sector
   useEffect(() => {
     if (pusher) {
+      // Confirmed moves can arrive out of order, even while the scene is loading.
+      // Keep their server times through departures. Cosmetic footing only orders offsets.
+      const lastArrivalAt = new Map<string, number>();
       return subscribeSharedChannel(pusher, props.sector.toString(), {
         footing: (data: FootingEvent) => {
           if (
@@ -2133,6 +2136,10 @@ const SectorScene = (props: SectorProps & { centerEntry: SectorWindowEntry }) =>
           ...data
         }: UserData & { arrival?: Pick<FootingEvent, "x" | "z" | "jump" | "at"> }) => {
           if (data.userId && data.userId !== userRef.current?.userId) {
+            if (arrival) {
+              if ((lastArrivalAt.get(data.userId) ?? -Infinity) >= arrival.at) return;
+              lastArrivalAt.set(data.userId, arrival.at);
+            }
             travel.scene.current?.forgetFooting(
               data.userId,
               data.sector,
