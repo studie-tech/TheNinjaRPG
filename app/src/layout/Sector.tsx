@@ -356,8 +356,9 @@ const SectorScene = (props: SectorProps & { centerEntry: SectorWindowEntry }) =>
   const arrivalsRef = useRef({
     wanted: new Map<
       string,
-      { presence?: ReturnType<typeof getSectorPresenceUpdate>; footing?: FootingEvent }
+      { presence?: ReturnType<typeof getSectorPresenceUpdate> }
     >(),
+    footings: new Map<string, FootingEvent>(),
     queued: new Set<string>(),
     timer: undefined as ReturnType<typeof setTimeout> | undefined,
   });
@@ -375,6 +376,7 @@ const SectorScene = (props: SectorProps & { centerEntry: SectorWindowEntry }) =>
     arrivals.timer = undefined;
     arrivals.queued.clear();
     arrivals.wanted.clear();
+    arrivals.footings.clear();
   }, [sector]);
   const routeTargetRef = useRef<TravelSnapshot["routeTarget"]>(
     target ? { sector, ...target } : null,
@@ -1054,8 +1056,7 @@ const SectorScene = (props: SectorProps & { centerEntry: SectorWindowEntry }) =>
     const sector = sectorRef.current;
     if (!isActiveRef.current || sector !== props.sector) {
       // A hidden or crossing scene reads its snapshot when it is shown.
-      arrivals.queued.clear();
-      arrivals.wanted.clear();
+      for (const id of arrivals.wanted.keys()) cancelArrival(id);
       return reloadSectorPresence();
     }
     // An unfinished snapshot read may predate the arrivals; resolve them after it settles.
@@ -1079,7 +1080,7 @@ const SectorScene = (props: SectorProps & { centerEntry: SectorWindowEntry }) =>
     if (userIds.length === 0) return;
     const snapshot = prepareSectorUpdate();
     if (snapshot.query.revision === undefined) {
-      for (const userId of userIds) arrivals.wanted.delete(userId);
+      for (const userId of userIds) cancelArrival(userId);
       return reloadSectorPresence();
     }
     // Entry identity distinguishes a return from an earlier arrival whose read is pending.
@@ -1089,7 +1090,7 @@ const SectorScene = (props: SectorProps & { centerEntry: SectorWindowEntry }) =>
     }
     const clearRequested = () => {
       for (const [id, pending] of requested) {
-        if (arrivals.wanted.get(id) === pending) arrivals.wanted.delete(id);
+        if (arrivals.wanted.get(id) === pending) cancelArrival(id);
       }
     };
     try {
@@ -1143,6 +1144,7 @@ const SectorScene = (props: SectorProps & { centerEntry: SectorWindowEntry }) =>
   const cancelArrival = (userId: string) => {
     arrivalsRef.current.wanted.delete(userId);
     arrivalsRef.current.queued.delete(userId);
+    arrivalsRef.current.footings.delete(userId);
   };
 
   /** Stand the own marker on a tile instantly; state publishes when the walk settles. */
@@ -2125,11 +2127,25 @@ const SectorScene = (props: SectorProps & { centerEntry: SectorWindowEntry }) =>
       // Confirmed moves can arrive out of order, even while the scene is loading.
       // Keep their server times through departures. Cosmetic footing only orders offsets.
       const lastMoveAt = new Map<string, number>();
-      const bufferArrivalFooting = (point: FootingEvent) => {
-        const pending = arrivalsRef.current.wanted.get(point.userId);
-        if (!pending) return false;
-        if (!pending.footing || pending.footing.at < point.at) pending.footing = point;
-        return true;
+      const receiveFooting = (point: FootingEvent) => {
+        const { wanted, footings } = arrivalsRef.current;
+        if (!wanted.has(point.userId)) {
+          // A position packet cannot reveal or create an actor.
+          const player = usersRef.current.find(
+            (u) => !u.isNpc && u.userId === point.userId,
+          );
+          if (
+            player?.status !== "AWAKE" ||
+            (!remoteWalksRef.current.has(point.userId) &&
+              (player.longitude !== point.col || player.latitude !== point.row))
+          )
+            return;
+          if (travel.scene.current && !footings.has(point.userId))
+            return travel.scene.current.receiveFooting(point);
+        }
+        // The authenticated row and the scene may finish loading in either order.
+        if ((footings.get(point.userId)?.at ?? -Infinity) < point.at)
+          footings.set(point.userId, point);
       };
       return subscribeSharedChannel(pusher, props.sector.toString(), {
         footing: (data: FootingEvent) => {
@@ -2139,17 +2155,7 @@ const SectorScene = (props: SectorProps & { centerEntry: SectorWindowEntry }) =>
             !insideTravelCell(data)
           )
             return;
-          if (bufferArrivalFooting(data)) return;
-          // Only refine an existing player's marker. A position packet cannot reveal or create an actor.
-          const player = usersRef.current.find(
-            (u) => !u.isNpc && u.userId === data.userId,
-          );
-          if (
-            player?.status === "AWAKE" &&
-            (remoteWalksRef.current.has(data.userId) ||
-              (player.longitude === data.col && player.latitude === data.row))
-          )
-            travel.scene.current?.receiveFooting(data);
+          receiveFooting(data);
         },
         event: ({ movedAt, arrival, ...data }: UserData & MapMovement) => {
           if (data.userId && data.userId !== userRef.current?.userId) {
@@ -2182,9 +2188,7 @@ const SectorScene = (props: SectorProps & { centerEntry: SectorWindowEntry }) =>
               data.status === "AWAKE" &&
               insideTravelCell(arrival)
             ) {
-              const point = { ...arrival, ...cell, at: movedAt, userId: data.userId };
-              if (!bufferArrivalFooting(point))
-                travel.scene.current?.receiveFooting(point);
+              receiveFooting({ ...arrival, ...cell, at: movedAt, userId: data.userId });
             }
           }
         },
@@ -2501,20 +2505,10 @@ const SectorScene = (props: SectorProps & { centerEntry: SectorWindowEntry }) =>
             }
           : user,
       );
+      const { wanted, queued } = arrivalsRef.current;
       for (const user of usersRef.current) {
-        const pending = arrivalsRef.current.wanted.get(user.userId);
-        if (!pending) continue;
-        cancelArrival(user.userId);
-        const point = pending.footing;
-        if (
-          point &&
-          !user.isNpc &&
-          user.status === "AWAKE" &&
-          user.sector === point.sector &&
-          user.longitude === point.col &&
-          user.latitude === point.row
-        )
-          travel.scene.current?.receiveFooting(point);
+        wanted.delete(user.userId);
+        queued.delete(user.userId);
       }
     }
   }, [fetchedUsers]);
@@ -2819,6 +2813,27 @@ const SectorScene = (props: SectorProps & { centerEntry: SectorWindowEntry }) =>
     },
     lightLayout,
   );
+  // A stop is sent only once. Recheck the live row before replaying it on scene startup.
+  useEffect(() => {
+    const { wanted, footings } = arrivalsRef.current;
+    if (!footings.size) return;
+    const users = new Map(usersRef.current.map((user) => [user.userId, user]));
+    for (const [id, point] of footings) {
+      if (wanted.has(id)) continue;
+      const user = users.get(id);
+      if (
+        user?.status === "AWAKE" &&
+        !user.isNpc &&
+        user.sector === point.sector &&
+        user.longitude === point.col &&
+        user.latitude === point.row
+      ) {
+        if (!travel.scene.current) continue;
+        travel.scene.current.receiveFooting(point);
+      }
+      footings.delete(id);
+    }
+  }, [fetchedUsers, travel.isReady]);
   // The tutorial's scenes, staged around the player.
   const storyScene = useStoryScene({
     step: props.isActive && profile?.status === "AWAKE" ? currentStep : undefined,
