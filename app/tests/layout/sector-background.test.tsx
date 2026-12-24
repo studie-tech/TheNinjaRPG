@@ -21,6 +21,7 @@ import {
 import type { SectorUser } from "@/libs/sector-map/world-types";
 import {
   isSectorPresenceStatus,
+  keepEarlyFooting,
   SECTOR_ARRIVAL_BATCH_LIMIT,
   SECTOR_ARRIVAL_BATCH_MS,
   SECTOR_POLL_MS,
@@ -161,7 +162,7 @@ const setup = (
       throw new Error("Sector read failed");
     if (path === "travel.getSectorData")
       return {
-        users: snapshotUsers,
+        users: [...snapshotUsers],
         protectors: [],
         patrolThreat: true,
         patrolRevision: generation,
@@ -267,6 +268,8 @@ const setup = (
         setSorrounding: () => {},
         arrivalsRef,
         cancelArrival,
+        keepEarlyFooting,
+        sameTravelCell,
         travel,
       });
       bindSectorChannel({
@@ -275,7 +278,7 @@ const setup = (
         usersRef,
         arrivalsRef,
         insideTravelCell,
-        SECTOR_ARRIVAL_BATCH_LIMIT,
+        keepEarlyFooting,
         sameTravelCell,
         actorRevisionRef,
         publishSurroundings: () => {},
@@ -576,6 +579,42 @@ it.each([false, true])(
     expect(test.receiveFooting).toHaveBeenCalledTimes(1);
     expect(test.receiveFooting).toHaveBeenCalledWith(stop);
     expect(footings.size).toBe(0);
+    expect(test.calls("travel.getSectorUsers")).toBe(0);
+  },
+);
+
+it.each(["arrival", "stop", "battle", "superseded"])(
+  "waits for the matching tile when a move beats the first snapshot (%s)",
+  async (scenario) => {
+    const player = {
+      userId: "walker",
+      sector: 3,
+      status: "AWAKE",
+      longitude: 1,
+      latitude: 2,
+      username: "ANBU",
+    };
+    const initial = scenario === "battle" ? { ...player, status: "BATTLE" } : player;
+    const rows = [initial];
+    const test = setup(true, false, undefined, rows);
+    const destination = { ...player, longitude: 2 };
+    const stop = { userId: "walker", sector: 3, col: 2, row: 2, at: 300, x: 1, z: 0 };
+    const arrival = { x: 0.5, z: 0 };
+    test.broadcast({ ...destination, username: "Unmasked", movedAt: 200, arrival });
+    if (scenario !== "arrival") test.footing(stop);
+    await settle();
+    expect(test.result.current.usersRef.current[0]).toMatchObject(initial);
+    expect(test.receiveFooting).not.toHaveBeenCalled();
+    if (scenario === "superseded") test.broadcast({ ...player, movedAt: 400 });
+    rows[0] = destination;
+    await advance(SECTOR_POLL_MS);
+    expect(test.result.current.usersRef.current[0]).toMatchObject(destination);
+    if (scenario === "stop" || scenario === "arrival") {
+      expect(test.receiveFooting).toHaveBeenCalledTimes(1);
+      expect(test.receiveFooting).toHaveBeenCalledWith(
+        scenario === "stop" ? stop : { ...stop, ...arrival, at: 200 },
+      );
+    } else expect(test.receiveFooting).not.toHaveBeenCalled();
     expect(test.calls("travel.getSectorUsers")).toBe(0);
   },
 );

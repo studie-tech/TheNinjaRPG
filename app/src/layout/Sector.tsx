@@ -156,6 +156,7 @@ import { showMutationToast } from "@/libs/toast";
 import {
   isSectorPresenceStatus,
   isTravelKeyBlocked,
+  keepEarlyFooting,
   reportableQuestNotifications,
   SECTOR_ARRIVAL_BATCH_LIMIT,
   SECTOR_ARRIVAL_BATCH_MS,
@@ -2175,15 +2176,7 @@ const SectorScene = (props: SectorProps & { centerEntry: SectorWindowEntry }) =>
           )
             return receiveFooting(data, player);
 
-          // Keep at most one batch awaiting a tile broadcast or snapshot
-          // without requesting or revealing any user.
-          if ((earlyFootings.get(id)?.at ?? -Infinity) >= data.at) return;
-          earlyFootings.delete(id);
-          earlyFootings.set(id, data);
-          if (earlyFootings.size > SECTOR_ARRIVAL_BATCH_LIMIT) {
-            const oldest = earlyFootings.keys().next().value;
-            if (oldest !== undefined) earlyFootings.delete(oldest);
-          }
+          keepEarlyFooting(earlyFootings, data);
         },
         event: ({ movedAt, arrival, ...data }: UserData & MapMovement) => {
           if (data.userId && data.userId !== userRef.current?.userId) {
@@ -2854,30 +2847,35 @@ const SectorScene = (props: SectorProps & { centerEntry: SectorWindowEntry }) =>
   );
   // A stop is sent only once. Recheck the live row before replaying it on scene startup.
   useEffect(() => {
-    const { wanted, earlyFootings, footings } = arrivalsRef.current;
+    const { wanted, lastMove, earlyFootings, footings } = arrivalsRef.current;
     if (!footings.size && !earlyFootings.size) return;
     const users = new Map(usersRef.current.map((user) => [user.userId, user]));
     const matchesPlayer = (point: FootingEvent) => {
       const user = users.get(point.userId);
-      return (
-        user?.status === "AWAKE" &&
-        !user.isNpc &&
-        user.sector === point.sector &&
-        user.longitude === point.col &&
-        user.latitude === point.row
-      );
+      return user?.status === "AWAKE" && !user.isNpc && user.sector === point.sector;
+    };
+    const matchesTile = (point: FootingEvent) => {
+      const user = users.get(point.userId);
+      return user?.longitude === point.col && user.latitude === point.row;
     };
     // A stop within the same tile can precede the snapshot with no move to follow.
     for (const [id, stop] of earlyFootings) {
-      if (wanted.has(id) || !matchesPlayer(stop)) continue;
+      if (wanted.has(id) || !matchesPlayer(stop) || !matchesTile(stop)) continue;
       earlyFootings.delete(id);
       if ((footings.get(id)?.at ?? -Infinity) < stop.at) footings.set(id, stop);
     }
     for (const [id, point] of footings) {
       if (wanted.has(id)) continue;
       if (matchesPlayer(point)) {
-        if (!travel.scene.current) continue;
-        travel.scene.current.receiveFooting(point);
+        if (matchesTile(point)) {
+          if (!travel.scene.current) continue;
+          travel.scene.current.receiveFooting(point);
+        } else {
+          // A snapshot in flight can still show the tile before the confirmed move.
+          const move = lastMove.get(id);
+          if (move && point.at >= move.at && sameTravelCell(move, point))
+            keepEarlyFooting(earlyFootings, point);
+        }
       }
       footings.delete(id);
     }

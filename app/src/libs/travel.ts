@@ -6,6 +6,7 @@ import {
 import { actionStatusMessage } from "@/libs/actionReadiness";
 import { COMBAT_LOBBY_SECONDS, COMBAT_SECONDS } from "@/libs/combat/constants";
 import { isQuestComplete } from "@/libs/objectives";
+import type { FootingEvent } from "@/libs/sector-map/footing";
 import type { NormalizedSectorMap } from "@/libs/sector-map/types";
 import {
   chebyshevDistance,
@@ -221,6 +222,21 @@ export const SECTOR_PRESENCE_STATUSES = ["AWAKE", "BATTLE"] as const;
 
 /** Most players one sector arrival read resolves. */
 export const SECTOR_ARRIVAL_BATCH_LIMIT = 50;
+
+/** Keep one batch of the latest stops awaiting a matching tile broadcast or snapshot. */
+export const keepEarlyFooting = (
+  stops: Map<string, FootingEvent>,
+  point: FootingEvent,
+) => {
+  const id = point.userId;
+  if ((stops.get(id)?.at ?? -Infinity) >= point.at) return;
+  stops.delete(id);
+  stops.set(id, point);
+  if (stops.size > SECTOR_ARRIVAL_BATCH_LIMIT) {
+    const oldest = stops.keys().next().value;
+    if (oldest !== undefined) stops.delete(oldest);
+  }
+};
 
 /** How long a viewer gathers a burst of sector arrivals into one read. */
 export const SECTOR_ARRIVAL_BATCH_MS = 250;

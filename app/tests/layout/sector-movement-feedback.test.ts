@@ -13,7 +13,7 @@ import {
 } from "@/libs/sector-map/footing";
 import { calcStealthDuration, isUserCurrentlyStealthed } from "@/libs/stealth";
 import * as toast from "@/libs/toast";
-import { SECTOR_ARRIVAL_BATCH_LIMIT } from "@/libs/travel";
+import { keepEarlyFooting } from "@/libs/travel";
 import { actualShowMutationToast } from "../setup/preload";
 
 // Exercise movement callbacks without mounting their WebGL scene, as in combat-completion-cache.test.ts.
@@ -377,7 +377,7 @@ const walkScope = (
       travel: { scene: { current: scene } },
       insideTravelCell,
       sameTravelCell,
-      SECTOR_ARRIVAL_BATCH_LIMIT,
+      keepEarlyFooting,
       pusher: {},
       updateUsersList,
       cancelArrival,
