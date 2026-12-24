@@ -2693,7 +2693,6 @@ const SectorScene = (props: SectorProps & { centerEntry: SectorWindowEntry }) =>
       return;
     }
     characterSelection.selectActor(null);
-    const hitLocation = questLocations.find((location) => location.id === locationId);
     if (structureId) {
       const structure = structures.find((entry) => entry.id === structureId);
       buildingSelection.pointAt(structure?.id ?? null, true);
@@ -2736,27 +2735,19 @@ const SectorScene = (props: SectorProps & { centerEntry: SectorWindowEntry }) =>
       if (handleNpcTileInteraction(actor.npcPlacementId, actor.npcCopy)) return;
     }
 
-    if (tile) {
+    if (locationId) {
+      locationSelection.pinLocation(locationId);
+    } else if (tile) {
       const { sector: clickedSector, hex, offset } = tile;
-      // Only the entrance selects the location. Transparent artwork leaves nearby tiles walkable.
-      const isEntrance =
-        hitLocation?.sector === clickedSector &&
-        clickedSector === sectorRef.current &&
-        hitLocation.longitude === hex.col &&
-        hitLocation.latitude === hex.row;
-      if (!isEntrance) {
-        if (thirdPerson && offset && !hex.blocked)
-          travel.scene.current?.walker.aim({
-            sector: clickedSector,
-            col: hex.col,
-            row: hex.row,
-            ...offset,
-          });
-        selectTravelTile(clickedSector, hex.col, hex.row);
-        return;
-      }
+      if (thirdPerson && offset && !hex.blocked)
+        travel.scene.current?.walker.aim({
+          sector: clickedSector,
+          col: hex.col,
+          row: hex.row,
+          ...offset,
+        });
+      selectTravelTile(clickedSector, hex.col, hex.row);
     }
-    if (locationId) locationSelection.pinLocation(locationId);
   };
   const takeStep = (next: SectorFooting) =>
     selectTravelTile(next.sector, next.col, next.row);

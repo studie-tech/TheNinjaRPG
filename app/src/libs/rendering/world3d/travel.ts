@@ -611,29 +611,6 @@ export const createWorldTravelScene = async (options: TravelSceneOptions) => {
       ];
     });
     const hits = ray.intersectObjects([...proxies, ...roots], true);
-    let tile: TravelPick["tile"] = null;
-    const terrainHit = ground
-      ? hits.find(
-          (hit) =>
-            hit.object.name === "world-terrain" || hit.object.name === "world-water",
-        )
-      : undefined;
-    for (let node = terrainHit?.object; node; node = node.parent ?? undefined) {
-      const sector = node.userData.sector as number | undefined;
-      if (sector === undefined) continue;
-      const hex = sectors.get(sector)?.model.terrain.tileAtHit(terrainHit);
-      const centre = hex && groundPoint(sector, hex.col, hex.row);
-      if (hex && centre && terrainHit)
-        tile = {
-          sector,
-          hex,
-          offset: clipFooting({
-            x: terrainHit.point.x - centre.x,
-            z: terrainHit.point.z - centre.z,
-          }),
-        };
-      break;
-    }
     const first = hits[0]?.object;
     const actor = first ? actors.hit(first) : null;
     let structureId: string | null = null,
@@ -650,6 +627,28 @@ export const createWorldTravelScene = async (options: TravelSceneOptions) => {
         structureId = locationId = null;
         break;
       }
+    }
+    // At street level the ground behind a solid local entrance can be several tiles away.
+    if (!ground || locationId) return { tile: null, actor, structureId, locationId };
+    let tile: TravelPick["tile"] = null;
+    const terrainHit = hits.find(
+      (hit) => hit.object.name === "world-terrain" || hit.object.name === "world-water",
+    );
+    for (let node = terrainHit?.object; node; node = node.parent ?? undefined) {
+      const sector = node.userData.sector as number | undefined;
+      if (sector === undefined) continue;
+      const hex = sectors.get(sector)?.model.terrain.tileAtHit(terrainHit);
+      const centre = hex && groundPoint(sector, hex.col, hex.row);
+      if (hex && centre && terrainHit)
+        tile = {
+          sector,
+          hex,
+          offset: clipFooting({
+            x: terrainHit.point.x - centre.x,
+            z: terrainHit.point.z - centre.z,
+          }),
+        };
+      break;
     }
     return { tile, actor, structureId, locationId };
   };

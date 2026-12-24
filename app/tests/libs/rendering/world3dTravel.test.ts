@@ -11,6 +11,7 @@ import {
   MeshBasicMaterial,
   MeshStandardMaterial,
   OrthographicCamera,
+  type PerspectiveCamera,
   Raycaster,
   Scene,
   Sprite,
@@ -511,6 +512,58 @@ it.each([false, true])(
     scene.dispose();
   },
 );
+
+it("picks a location instead of the ground behind it on a street-level touch", async () => {
+  const f = stillMap();
+  f.state.thirdPerson = true;
+  f.state.window[0]!.map = sectorMap(12, 12, undefined, { sector: 724 });
+  f.state.nav = buildWindowNav(f.state.window, 40);
+  f.state.locations = [
+    {
+      id: "quest:lookout",
+      sector: 724,
+      longitude: 5,
+      latitude: 6,
+      name: "Lookout",
+      description: "",
+      assetId: "lookout",
+      scale: 1,
+    },
+  ];
+  const { canvas } = f.game;
+  Object.defineProperties(canvas, {
+    clientWidth: { value: 390 },
+    clientHeight: { value: 660 },
+  });
+  canvas.setPointerCapture = vi.fn();
+  canvas.releasePointerCapture = vi.fn();
+  const scene = await createWorldTravelScene(f.options);
+  f.advance(1000);
+  const camera = f.game.setPerspective.mock.lastCall![0] as PerspectiveCamera;
+  const marker = scene.sectors.get(724)!.markers.children[0]!;
+  const point = marker.getWorldPosition(new Vector3()).project(camera);
+  expect(
+    Math.max(Math.abs(point.x), Math.abs(point.y), Math.abs(point.z)),
+  ).toBeLessThan(1);
+  const ray = new Raycaster();
+  ray.setFromCamera(new Vector2(point.x, point.y), camera);
+  f.game.rayAt.mockReturnValue(ray);
+  const tap = () => {
+    for (const type of ["pointerdown", "pointerup"])
+      canvas.dispatchEvent(
+        Object.assign(new MouseEvent(type), { pointerId: 1, pointerType: "touch" }),
+      );
+    return f.options.onTap.mock.lastCall?.[0];
+  };
+  expect(tap()).toMatchObject({ locationId: "quest:lookout", tile: null });
+  // After crossing the sector boundary the same marker no longer owns the tap.
+  f.state.sector = 725;
+  expect(tap()).toMatchObject({
+    locationId: null,
+    tile: { sector: 724, hex: { col: 5, row: 7 } },
+  });
+  scene.dispose();
+});
 
 it("reserves close mouse gestures for looking while retaining touch and zoomed-out routes", async () => {
   const f = stillMap();
