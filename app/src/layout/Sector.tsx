@@ -52,6 +52,7 @@ import Modal from "@/layout/Modal";
 import { MapAnchored } from "@/layout/map/MapAnchored";
 import { MapSpeech, type SpeechAvoid } from "@/layout/map/MapSpeech";
 import { TravelStick } from "@/layout/map/TravelControls";
+import { TravelMinimap } from "@/layout/map/TravelMinimap";
 import { NpcDialogModal } from "@/layout/NpcDialogModal";
 import RaidBrowser from "@/layout/RaidBrowser";
 import { useOpenRewardChoice } from "@/layout/RewardChoice";
@@ -77,6 +78,7 @@ import { findHex, oddQHexDistance, PathCalculator } from "@/libs/hexgrid";
 import { LIGHT_LAYOUT_STORAGE_KEY } from "@/libs/layoutPreference";
 import { createMapAnchors, type MapAnchor, TILE_HEX_BOX } from "@/libs/mapAnchors";
 import {
+  getGlobeQuestGoals,
   getMapContentRefresh,
   getQuestMapLocations,
   groupMapLocations,
@@ -163,6 +165,7 @@ import {
   isTutorialCaptureStep,
   TUTORIAL_MAP_POINTER_CLEARANCE_PX,
   TUTORIAL_OBJECTIVE_MARKER_ID,
+  tutorialTravelDestination,
 } from "@/libs/tutorial";
 import { isTutorialActive } from "@/libs/tutorialStatus";
 import { getAllyStatus, isAutoAttackTarget, mapAttackRelation } from "@/utils/alliance";
@@ -652,6 +655,18 @@ const SectorScene = (props: SectorProps & { centerEntry: SectorWindowEntry }) =>
   const userSector = userData?.sector;
   const userRole = userData?.role;
   const playsAsPlayer = userData?.playsAsPlayer ?? false;
+  const hasMinimap = !!props.onOpenWorldMap;
+  const minimapGoals = useMemo(
+    () =>
+      hasMinimap && userQuests
+        ? getGlobeQuestGoals(
+            { userQuests, questData: questData ?? null },
+            tutorialTravelDestination(currentStep),
+            data?.questPlacements,
+          )
+        : [],
+    [hasMinimap, userQuests, questData, currentStep, data?.questPlacements],
+  );
   const questLocations = useMemo<MapLocation[]>(
     () => [
       ...(userQuests && userSector !== undefined && userRole
@@ -3094,7 +3109,23 @@ const SectorScene = (props: SectorProps & { centerEntry: SectorWindowEntry }) =>
             </div>
           </div>
         )}
-        {props.showCompass !== false && (
+        {props.onOpenWorldMap ? (
+          props.isActive &&
+          profile &&
+          travel.isReady &&
+          travel.scene.current &&
+          !props.showSorrounding && (
+            <TravelMinimap
+              key={profile.userId}
+              userId={profile.userId}
+              sector={sector}
+              goals={minimapGoals}
+              onOpenWorldMap={props.onOpenWorldMap}
+              guide={storyScene.target ? currentStep?.title : undefined}
+              attach={travel.scene.current.setMinimap}
+            />
+          )
+        ) : (
           <aside
             aria-label="Map compass and neighboring sectors"
             data-map-hud=""
@@ -3526,8 +3557,8 @@ export interface SectorWindowData {
 }
 
 interface SectorProps {
-  /** Hosts can omit the map HUD when their navigation already identifies the sector. */
-  showCompass?: boolean;
+  /** World Centric opens the globe directly from the local map. */
+  onOpenWorldMap?: (sector?: number) => void;
   sector: number;
   tile: GlobalTile;
   sectorWindow: SectorWindowData;

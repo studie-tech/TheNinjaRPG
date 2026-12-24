@@ -43,6 +43,10 @@ import {
   mapPointerStart,
 } from "@/libs/rendering/world3d/mapControls";
 import {
+  createTravelMinimap,
+  type MinimapView,
+} from "@/libs/rendering/world3d/minimap";
+import {
   lightOutdoorScene,
   outdoorSunlight,
   villageLightLevel,
@@ -129,6 +133,7 @@ export const createWorldTravelScene = async (options: TravelSceneOptions) => {
       reportRendererFailure(error, { surface: "travel", phase: "init" }),
   });
   const sectors = new Map<number, Sector>();
+  const minimap = createTravelMinimap(sectors);
   const grounds = new Map<
     number,
     { key: string; ground: ReturnType<typeof prepareWorldSectorGround> }
@@ -903,6 +908,13 @@ export const createWorldTravelScene = async (options: TravelSceneOptions) => {
         northYaw = yaw;
         placeNorth();
       }
+      if (own)
+        minimap.draw(
+          own,
+          yaw ?? game.controls.getAzimuthalAngle(),
+          snapshot.sector,
+          focus?.foot,
+        );
       lines.update(now, chase?.sprintIntensity() ?? 0);
       if (viewer && chase)
         compass.update(
@@ -1297,6 +1309,7 @@ export const createWorldTravelScene = async (options: TravelSceneOptions) => {
           markers.add(marker);
         }
         game.scene.add(model.container, markers);
+        minimap.invalidate();
         sectors.set(data.sector, {
           key: revision,
           biome: getBiomeFromTileType(data.globalTileType ?? 1),
@@ -1611,6 +1624,10 @@ export const createWorldTravelScene = async (options: TravelSceneOptions) => {
   return {
     dispose,
     sectors,
+    setMinimap: (view: MinimapView | null) => {
+      minimap.attach(view);
+      if (view) wake();
+    },
     setNorthMarker: (marker: HTMLSpanElement | null) => {
       northMarker = marker;
       placeNorth();

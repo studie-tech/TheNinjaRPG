@@ -31,6 +31,7 @@ export const arcPastTrunk = (tree: SprintTrunk, stride: number, direction: numbe
 export const createTreeTrunks = (offset: Vector3) => {
   const trunks: { x: number; z: number; radius: number; top: number }[] = [];
   return {
+    positions: trunks as readonly Footing[],
     add: (poses: Matrix4[], displayHeight: number) => {
       for (const { elements: m } of poses) {
         const height = displayHeight * Math.hypot(m[0], m[2]);

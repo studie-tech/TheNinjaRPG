@@ -236,6 +236,50 @@ describe("globe quest goals", () => {
     );
     expect(goals.map((goal) => goal.sector)).toEqual([1400]);
   });
+  it("keeps a rolled tile on either axis and ignores concealed or placeholder coordinates", () => {
+    const rolled = user([{ ...arrival, longitude: 0, latitude: 7 }]);
+    expect(getGlobeQuestGoals(rolled)[0]?.tile).toEqual({ col: 0, row: 7 });
+    expect(
+      getGlobeQuestGoals(user([{ ...arrival, latitude: 1337 }]))[0]?.tile,
+    ).toBeUndefined();
+    const snapshot = (fields: Partial<typeof move>) =>
+      user([], {
+        userQuests: [
+          {
+            questId: "q1",
+            quest: { ...quest, content: { objectives: [{ ...move, ...fields }] } },
+            completed: 0,
+            endAt: null,
+          },
+        ],
+        questData: null,
+      });
+    expect(getGlobeQuestGoals(snapshot({ hideLocation: true }))).toEqual([]);
+    expect(
+      getGlobeQuestGoals(snapshot({ sector: 0, longitude: 0, latitude: 0 })),
+    ).toEqual([]);
+  });
+  it("marks a bound NPC at its live location and never pins its stale tile", () => {
+    const actor = user([arrival], {
+      userQuests: [
+        {
+          questId: "q1",
+          quest: {
+            ...quest,
+            content: { objectives: [{ ...move, overworldPlacementId: "merchant" }] },
+          },
+          completed: 0,
+          endAt: null,
+        },
+      ],
+    });
+    expect(getGlobeQuestGoals(actor)[0]?.tile).toBeUndefined();
+    expect(
+      getGlobeQuestGoals(actor, null, [
+        { npcPlacementId: "merchant", sector: 301, longitude: 8, latitude: 0 },
+      ])[0],
+    ).toMatchObject({ sector: 301, tile: { col: 8, row: 0 } });
+  });
   it("marks nothing for done objectives or finished quests", () => {
     expect(
       getGlobeQuestGoals(

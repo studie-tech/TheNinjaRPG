@@ -40,6 +40,24 @@ export const TutorialTriggers = [
 ] as const;
 export type TutorialTrigger = (typeof TutorialTriggers)[number];
 
+/** A travel lesson can locate a dialog that has no authored destination of its own. */
+export const tutorialTravelDestination = (
+  step?: {
+    advanceOn?: TutorialTrigger;
+    relatedValue?: number | string;
+    objectiveId?: TutorialObjectiveRef;
+  } | null,
+) =>
+  step?.advanceOn === "travelArrive" &&
+  typeof step.relatedValue === "number" &&
+  step.objectiveId
+    ? {
+        questId: TUTORIAL_STARTER_QUEST_ID,
+        objectiveIds: toObjectiveIds(step.objectiveId),
+        sector: step.relatedValue,
+      }
+    : null;
+
 /** Step that has the player take their first steps on the sector map, over to Lemu. */
 export const TUTORIAL_ARRIVAL_STEP_ID = "arrival-welcome";
 
