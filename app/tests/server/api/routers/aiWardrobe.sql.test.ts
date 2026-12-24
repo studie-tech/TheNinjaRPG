@@ -191,6 +191,36 @@ describeWithDatabase("Staff AI wardrobe", () => {
       role: "TARGET",
     });
   };
+  it.each(["item", "variant"])(
+    "rejects a wardrobe save if the selected %s is deleted before the write",
+    async (target) => {
+      const db = await getTestDatabase();
+      const items = await callerFor(itemRouter, "editor");
+      const choice = {
+        ...input.choice,
+        variantId: target === "variant" ? input.choice.variantId : null,
+      };
+      const editor = callerForDatabase(
+        aiRouter,
+        "editor",
+        beforeStatements(db, userCosmeticSlot, [
+          async () => {
+            const deleted = choice.variantId
+              ? await items.deleteItemVariant({ variantId: choice.variantId })
+              : await items.delete({ id: choice.itemId });
+            expect(deleted.success).toBe(true);
+          },
+        ]),
+      );
+      const result = await editor.saveWardrobe({ ...input, choice });
+      expect(result.success).toBe(false);
+      expect(result.wardrobeUpdate).toBeUndefined();
+      expect(await db.select().from(userCosmeticSlot)).toEqual([]);
+      expect(
+        await db.select().from(actionLog).where(eq(actionLog.relatedId, id)),
+      ).toEqual([]);
+    },
+  );
   it("protects a wardrobe-only item even if the AI equips it during deletion", async () => {
     const db = await getTestDatabase();
     const editor = await callerFor(aiRouter, "editor");
