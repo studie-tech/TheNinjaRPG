@@ -32,6 +32,7 @@ type Layer = CharacterPlaygroundRecipe["layers"][number];
 export function CharacterWardrobe({
   designs,
   recipe,
+  coveredSlots,
   selected,
   onSelect,
   onWear,
@@ -40,6 +41,7 @@ export function CharacterWardrobe({
 }: {
   designs: Design[];
   recipe: CharacterPlaygroundRecipe;
+  coveredSlots: readonly string[];
   selected: string;
   onSelect: (slot: string) => void;
   onWear: (design: Design, hand: "left" | "right") => void;
@@ -67,26 +69,10 @@ export function CharacterWardrobe({
       (category !== "weapons" || !!layer.mirror === (hand === "left"))
     );
   });
-  const categoryLayers = ["tops", "bottoms", "footwear", "outfits", "arms"].includes(
-    category,
-  )
-    ? allCategoryLayers.filter(
-        (layer) =>
-          !recipe.layers.some(
-            (other) =>
-              other.enabled &&
-              other.slot !== layer.slot &&
-              configsReplace(other.profile, layer.slot),
-          ),
-      )
-    : allCategoryLayers;
-  function configsReplace(profile: string, slot: string) {
-    return designs
-      .find((design) => design.id === profile)
-      ?.characterConfig.replacementSlots.includes(
-        slot as CharacterModelDesign["replacementSlots"][number],
-      );
-  }
+  const categoryLayers =
+    section === "clothing"
+      ? allCategoryLayers.filter((layer) => !coveredSlots.includes(layer.slot))
+      : allCategoryLayers;
   const active =
     categoryLayers.find((layer) => layer.slot === selected) ?? categoryLayers.at(-1);
   const activeDesign = designs.find((design) => design.id === active?.profile);
@@ -213,18 +199,12 @@ export function CharacterWardrobe({
                 </button>
               </p>
             )}
-            {active &&
-              recipe.layers.some(
-                (layer) =>
-                  layer.enabled &&
-                  layer.slot !== active.slot &&
-                  configsReplace(layer.profile, active.slot),
-              ) && (
-                <p className="mt-2 text-muted-foreground text-xs">
-                  Covered by your outfit or headwear. Remove that piece to see this
-                  choice.
-                </p>
-              )}
+            {active && coveredSlots.includes(active.slot) && (
+              <p className="text-muted-foreground mt-2 text-xs">
+                Covered by your outfit or headwear. Remove that piece to see this
+                choice.
+              </p>
+            )}
           </div>
           <div className="relative">
             <Search

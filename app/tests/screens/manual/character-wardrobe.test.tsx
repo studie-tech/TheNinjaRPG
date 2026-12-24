@@ -8,7 +8,10 @@ afterEach(() => {
   cleanup();
   vi.restoreAllMocks();
 });
-const setup = (recipe = defaultCharacterPlaygroundRecipe()) => {
+const setup = (
+  recipe = defaultCharacterPlaygroundRecipe(),
+  coveredSlots: string[] = [],
+) => {
   const onWear = vi.fn();
   const onPatch = vi.fn();
   const onRemove = vi.fn();
@@ -17,6 +20,7 @@ const setup = (recipe = defaultCharacterPlaygroundRecipe()) => {
     <CharacterWardrobe
       designs={nativeCharacterLibrary()}
       recipe={recipe}
+      coveredSlots={coveredSlots}
       selected="hair"
       onSelect={onSelect}
       onWear={onWear}
@@ -103,4 +107,37 @@ it("selects a worn piece without equipping it again and resetting its dyes", () 
   fireEvent.click(view.getByRole("button", { name: "Wear Legarmour" }));
   expect(onSelect).toHaveBeenCalledWith("greaves");
   expect(onWear).not.toHaveBeenCalled();
+});
+
+it("wears a starter shirt when another top covers both it and its duplicate", () => {
+  const recipe = defaultCharacterPlaygroundRecipe();
+  recipe.layers.push(
+    { slot: "wardrobe-tops", profile: "leather", color: "original", enabled: true },
+    { slot: "extra-a", profile: "shirt", color: "blue", enabled: true },
+  );
+  const { view, onWear, onSelect } = setup(recipe, ["shirt", "extra-a"]);
+  fireEvent.mouseDown(view.getByRole("tab", { name: "Clothing" }), {
+    button: 0,
+    ctrlKey: false,
+  });
+  const shirt = view.getByRole("button", { name: "Wear Shirt" });
+  expect(shirt.getAttribute("aria-pressed")).toBe("false");
+  fireEvent.click(shirt);
+  expect(onWear.mock.calls[0]?.[0].id).toBe("shirt");
+  expect(onSelect).not.toHaveBeenCalled();
+});
+
+it("keeps a disabled top available to show again while the starter shirt is covered", () => {
+  const recipe = defaultCharacterPlaygroundRecipe();
+  recipe.layers.push(
+    { slot: "wardrobe-tops", profile: "leather", color: "original", enabled: true },
+    { slot: "extra-a", profile: "shirt", color: "blue", enabled: false },
+  );
+  const { view, onPatch } = setup(recipe, ["shirt"]);
+  fireEvent.mouseDown(view.getByRole("tab", { name: "Clothing" }), {
+    button: 0,
+    ctrlKey: false,
+  });
+  fireEvent.click(view.getByRole("button", { name: "Show it" }));
+  expect(onPatch).toHaveBeenCalledWith("extra-a", { enabled: true });
 });
