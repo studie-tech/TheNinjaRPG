@@ -1,4 +1,5 @@
 import { afterEach, expect, it, vi } from "bun:test";
+import { STEALTH_SENSORY_DEFAULT } from "@/drizzle/constants";
 import { Pusher, updateUserOnMap } from "@/libs/pusher";
 
 afterEach(() => vi.restoreAllMocks());
@@ -101,4 +102,41 @@ it("carries the exact landing only on the destination channel", async () => {
   expect(destination).toMatchObject({ movedAt: 400, arrival });
   expect(origin.movedAt).toBe(400);
   expect(origin).not.toHaveProperty("arrival");
+});
+
+it("publishes an arrival after stealth expires and preserves explicit hides", async () => {
+  const bodies = sentBodies();
+  const pusher = new Pusher("app", "key", "secret", "");
+  const player = {
+    userId: "walker",
+    sector: 7,
+    longitude: 1,
+    latitude: 2,
+    location: null,
+    level: 50,
+    experience: 100,
+    rank: "JONIN",
+    status: "AWAKE",
+    stealthActive: true,
+  } as const;
+  const arrival = {
+    ...player,
+    movedAt: 400,
+    stealth: STEALTH_SENSORY_DEFAULT,
+    stealthActivatedAt: new Date(0),
+  };
+  await updateUserOnMap(pusher, 7, arrival);
+  await updateUserOnMap(pusher, 7, player);
+  await updateUserOnMap(pusher, 7, {
+    ...arrival,
+    stealthActivatedAt: new Date().toISOString(),
+  });
+  const [visible, hidden, active] = bodies().map((body) =>
+    JSON.parse(String(body.data)),
+  );
+  expect(visible).toMatchObject({ movedAt: 400, stealthActive: false });
+  expect(visible).not.toHaveProperty("stealthActivatedAt");
+  expect(visible).not.toHaveProperty("stealth");
+  expect(hidden.stealthActive).toBe(true);
+  expect(active.stealthActive).toBe(true);
 });

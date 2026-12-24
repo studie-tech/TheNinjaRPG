@@ -2,6 +2,7 @@ import crypto from "node:crypto";
 import type { UserRank, UserStatus } from "@/drizzle/constants";
 import { env } from "@/env/server.mjs";
 import type { MapMovement } from "@/libs/sector-map/footing";
+import { isUserCurrentlyStealthed } from "@/libs/stealth";
 import { chunkArray } from "@/utils/array";
 
 /** Pusher and Soketi accept at most this many channels in one event request. */
@@ -151,8 +152,16 @@ export const updateUserOnMap = async (
     isElder?: boolean;
     status: UserStatus;
     stealthActive?: boolean;
+    stealthActivatedAt?: Date | string | null;
+    stealth?: number;
   },
 ) => {
+  const { stealthActive = false, stealth } = user;
+  // Battle snapshots store dates as JSON strings.
+  const stealthActivatedAt =
+    typeof user.stealthActivatedAt === "string"
+      ? new Date(user.stealthActivatedAt)
+      : user.stealthActivatedAt;
   await pusher.trigger(sector.toString(), "event", {
     ...(user.movedAt !== undefined ? { movedAt: user.movedAt } : {}),
     ...(user.arrival && sector === user.sector ? { arrival: user.arrival } : {}),
@@ -168,7 +177,11 @@ export const updateUserOnMap = async (
     experience: user.experience,
     rank: user.rank,
     ...(user.isElder !== undefined ? { isElder: user.isElder } : {}),
-    stealthActive: user?.stealthActive ?? false,
+    // Stored flags can outlive stealth. Explicit hide and reveal events omit expiry data.
+    stealthActive:
+      stealthActivatedAt !== undefined && stealth !== undefined
+        ? isUserCurrentlyStealthed({ stealthActive, stealthActivatedAt, stealth })
+        : stealthActive,
     ...(user.curHealth ? { curHealth: user.curHealth } : {}),
     ...(user.maxHealth ? { maxHealth: user.maxHealth } : {}),
   });
