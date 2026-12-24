@@ -121,6 +121,30 @@ export const characterDesignDyeZones = (config: CharacterDesignConfig) =>
           ),
       );
 
+/** Cloth zones override the fabric dye and accept only colours from its palette. */
+export const characterDesignDyeChannels = (
+  config: CharacterDesignConfig,
+  bodies?: readonly CharacterBody[],
+) => {
+  const materials = characterMaterials
+    .map((channel) => ({
+      channel,
+      colors: characterDesignColors(config, bodies, channel),
+      isMaterial: true,
+    }))
+    .filter(({ colors }) => colors.length > 0);
+  const cloth = materials.find(({ channel }) => channel === "cloth");
+  if (!cloth) return materials;
+  return [
+    ...materials,
+    ...characterDesignDyeZones(config).map((channel) => ({
+      channel,
+      colors: cloth.colors,
+      isMaterial: false,
+    })),
+  ];
+};
+
 /** Eyes come from native identity palettes or the explicitly authored sheet variants. */
 export const characterDesignEyes = (
   config: CharacterDesignConfig,

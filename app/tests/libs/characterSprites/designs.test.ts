@@ -7,8 +7,12 @@ import {
   buildCharacterCatalog,
   expandCharacterDesignVariants,
 } from "@/libs/characterSprites/catalog";
-import { characterDesignColors } from "@/libs/characterSprites/designs";
+import {
+  characterDesignColors,
+  characterDesignDyeChannels,
+} from "@/libs/characterSprites/designs";
 import { customCharacterConfig } from "../../setup/customCharacters";
+import { nativeCharacterDesign } from "../../setup/nativeCharacterDesign";
 
 const layeredDesign = () => {
   const source = customCharacterConfig("shirt");
@@ -65,6 +69,21 @@ it("offers the authored palette and individual material colors on both bodies", 
     ]!.map((sheet) => ({ ...sheet, fourTone: { reference: 0.5 } }));
   expect(characterDesignColors(config)).toContain("original");
   expect(characterDesignColors(config, ["male", "female"], "cloth")).toContain("blue");
+});
+
+it("keeps the original main colour separate from cloth dyes for each preview body", () => {
+  const config = nativeCharacterDesign();
+  expect(characterDesignColors(config)).toContain("original");
+  const shared = characterDesignDyeChannels(config);
+  const male = characterDesignDyeChannels(config, ["male"]);
+  expect(shared.map(({ channel }) => channel)).toEqual(["cloth", "top"]);
+  expect(male.map(({ channel }) => channel)).toEqual(["cloth", "trim", "top"]);
+  for (const channels of [shared, male]) {
+    expect(channels.find(({ channel }) => channel === "top")?.colors).toEqual([
+      "blue",
+      "red",
+    ]);
+  }
 });
 
 it("offers only palettes available for both builds", () => {
