@@ -130,34 +130,12 @@ export const loadCharacterModelAppearance = async (
   try {
     const sources = await options.sources?.();
     signal.throwIfAborted();
-    const listed = sources
-      ? resolveCharacterFeatures(
-          saved,
-          (id) => options.profiles?.has(id) || Object.hasOwn(sources, id),
-        )
-      : saved;
-    const needsBaseline = (id: string) =>
-      !options.profiles?.has(id) && (!sources || sources[id] === null);
-    const baseline =
-      needsBaseline("body") ||
-      listed.layers.some(({ profile }) => needsBaseline(profile))
-        ? await readCharacterModelIndex()
-        : undefined;
+    const { appearance, ids, publishedReference } = await resolveCharacterModelSources(
+      saved,
+      sources,
+      options.profiles,
+    );
     signal.throwIfAborted();
-    const publishedReference = (id: string) =>
-      sources && !Object.hasOwn(sources, id)
-        ? undefined
-        : (sources?.[id] ?? baseline?.profiles[id]?.manifest);
-    const available = (id: string) =>
-      options.profiles?.has(id) || !!publishedReference(id);
-    const appearance = baseline
-      ? resolveCharacterFeatures(listed, available, (id) => sources?.[id] === null)
-      : listed;
-    const ids = [
-      ...new Set(["body", ...appearance.layers.map((layer) => layer.profile)]),
-    ];
-    const missing = ids.find((id) => !available(id));
-    if (missing) throw new Error(`Character model is unavailable: ${missing}`);
     const outfitFit = options.profiles?.size
       ? await resolveFittedDesignPreview(
           appearance,
@@ -502,6 +480,40 @@ export const loadCharacterModelAppearance = async (
     dispose();
     throw error;
   }
+};
+
+/** Resolve listed designs against the native baseline without reviving removed IDs. */
+export const resolveCharacterModelSources = async (
+  saved: SpriteAppearance,
+  sources?: Awaited<ReturnType<CharacterModelSources>>,
+  profiles?: ReadonlyMap<string, CharacterModelProfile>,
+) => {
+  const listed = sources
+    ? resolveCharacterFeatures(
+        saved,
+        (id) => profiles?.has(id) || Object.hasOwn(sources, id),
+      )
+    : saved;
+  const needsBaseline = (id: string) =>
+    !profiles?.has(id) && (!sources || sources[id] === null);
+  const baseline =
+    needsBaseline("body") || listed.layers.some(({ profile }) => needsBaseline(profile))
+      ? await readCharacterModelIndex()
+      : undefined;
+  const publishedReference = (id: string) =>
+    sources && !Object.hasOwn(sources, id)
+      ? undefined
+      : (sources?.[id] ?? baseline?.profiles[id]?.manifest);
+  const available = (id: string) => profiles?.has(id) || !!publishedReference(id);
+  const appearance = baseline
+    ? resolveCharacterFeatures(listed, available, (id) => sources?.[id] === null)
+    : listed;
+  const ids = [
+    ...new Set(["body", ...appearance.layers.map((layer) => layer.profile)]),
+  ];
+  const missing = ids.find((id) => !available(id));
+  if (missing) throw new Error(`Character model is unavailable: ${missing}`);
+  return { appearance, ids, publishedReference };
 };
 
 /** Resolve coverage, physical hands and identity/material selections before downloading geometry. */

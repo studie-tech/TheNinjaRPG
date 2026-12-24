@@ -3,6 +3,7 @@ import locomotion from "@/drizzle/data/characterModels/locomotion.json";
 import {
   characterModelAppearancePlan,
   characterModelMotionPlan,
+  resolveCharacterModelSources,
 } from "@/libs/rendering/world3d/characterAppearance";
 import { hasCombatBase } from "@/libs/rendering/world3d/characterRig";
 import casters from "@/libs/rendering/world3d/fittedCasters.json";
@@ -54,11 +55,14 @@ export const openingModelMediaUrls = (
 
 /** Warm one outfit through shared definitions and bounded low-priority HTTP reads, without creating an actor. */
 export const preloadCombatCharacter = async (
-  appearance: SpriteAppearance,
+  saved: SpriteAppearance,
   sources: CharacterModelSources,
 ) => {
-  const references = await sources();
-  const lookup = (id: string) => references[id];
+  const {
+    appearance,
+    ids: required,
+    publishedReference: lookup,
+  } = await resolveCharacterModelSources(saved, await sources());
   // Field fighters share both motion banks across stowed and drawn grips.
   // Leave the grip and its action clips to the encounter.
   if (hasCombatBase(appearance, true) && fittedModelReferences(appearance, lookup)) {
@@ -67,15 +71,13 @@ export const preloadCombatCharacter = async (
   }
   const outfit = await resolveWornOutfit(appearance, lookup);
   const fitted = outfit?.references;
-  const ids = fitted
-    ? [...fitted.keys()]
-    : [...new Set(["body", ...appearance.layers.map((layer) => layer.profile)])];
+  const ids = fitted ? [...fitted.keys()] : required;
   const releases: (() => void)[] = [];
   try {
     const definitions = new Map(
       await Promise.all(
         ids.map(async (id) => {
-          const reference = fitted?.get(id) ?? references[id];
+          const reference = fitted?.get(id) ?? lookup(id);
           if (reference?.format !== "model")
             throw new Error("Combat character model is unavailable");
           const lease = acquireCharacterModelProfile(id, reference);

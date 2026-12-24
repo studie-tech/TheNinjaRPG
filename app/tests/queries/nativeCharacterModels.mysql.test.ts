@@ -255,6 +255,9 @@ describeWithDatabase("native character catalog migration", () => {
     const actual = await db.query.gameAsset.findMany(),
       byId = new Map(actual.map((row) => [row.id, row]));
     expect(byId.get(sheetId)).toEqual(sheet);
+    expect(await selectCharacterLibrary(db, [sheetId])).toEqual([
+      expect.objectContaining({ id: sheetId, characterManifest: null }),
+    ]);
     for (const [index, { id, next, sourceImage, poster }] of designs.entries()) {
       const row = byId.get(id);
       const savedDesign = sourceRows[index]!;
