@@ -1,5 +1,5 @@
 import { ChevronsUp, Navigation } from "lucide-react";
-import type { PointerEvent } from "react";
+import { type PointerEvent, useRef } from "react";
 import type { Footing } from "@/libs/sector-map/footing";
 
 /** Capture one pointer for continuous movement and clear steering when the gesture ends. */
@@ -10,9 +10,14 @@ export const TravelStick = ({
   steer: (input: Footing) => void;
   jump?: () => void;
 }) => {
+  const activePointer = useRef<number | null>(null);
   const update = (event: PointerEvent<HTMLButtonElement>) => {
     const pad = event.currentTarget;
-    if (!pad.hasPointerCapture(event.pointerId)) return;
+    if (
+      event.pointerId !== activePointer.current ||
+      !pad.hasPointerCapture(event.pointerId)
+    )
+      return;
     const box = pad.getBoundingClientRect();
     const x = (event.clientX - box.left) / box.width - 0.5,
       z = (event.clientY - box.top) / box.height - 0.5;
@@ -33,14 +38,18 @@ export const TravelStick = ({
         aria-label="Drag to walk"
         className="pointer-events-auto grid size-24 touch-none place-items-center rounded-full border border-white/50 bg-black/30 shadow-md select-none"
         onPointerDown={(event) => {
-          if (!event.isPrimary) return;
+          // The camera or jump button may already have the primary touch.
+          if (activePointer.current !== null) return;
           // The scene stops movement on focusin, so focus before steering.
           event.currentTarget.focus({ preventScroll: true });
           event.currentTarget.setPointerCapture(event.pointerId);
+          activePointer.current = event.pointerId;
           update(event);
         }}
         onPointerMove={update}
         onLostPointerCapture={(event) => {
+          if (event.pointerId !== activePointer.current) return;
+          activePointer.current = null;
           event.currentTarget.style.removeProperty("--stick-x");
           event.currentTarget.style.removeProperty("--stick-y");
           steer({ x: 0, z: 0 });

@@ -1,6 +1,8 @@
 import { afterEach, beforeEach, expect, it, vi } from "bun:test";
 import { act, cleanup, fireEvent, render, renderHook } from "@testing-library/react";
+import { CREATOR_USERNAME } from "@/drizzle/constants";
 import {
+  getTravelCharacterActions,
   TravelCharacterActions,
   useTravelCharacterSelection,
 } from "@/layout/TravelCharacterActions";
@@ -118,4 +120,28 @@ it("keeps a tapped character selected across the gap to its actions", () => {
   act(() => selectActor("user:other"));
   rerender(2);
   expect(result.current.key).toBeUndefined();
+});
+
+it("offers Scouting for crowds without exposing direct actions or overriding special figures", () => {
+  const input = props();
+  const snapshot = {
+    ...input.snapshot,
+    users: [target, { ...target, userId: "another" }],
+  };
+  expect(getTravelCharacterActions(target, input.snapshot).scout).toBe(false);
+  expect(getTravelCharacterActions(target, snapshot)).toEqual({
+    attack: false,
+    heal: false,
+    info: false,
+    scout: true,
+  });
+  expect(
+    getTravelCharacterActions({ ...target, username: CREATOR_USERNAME }, snapshot)
+      .scout,
+  ).toBe(false);
+  expect(
+    getTravelCharacterActions({ ...target, isVillageDuty: true }, snapshot).scout,
+  ).toBe(false);
+  const view = render(<TravelCharacterActions {...input} snapshot={snapshot} />);
+  expect(view.queryByRole("group")).toBeNull();
 });

@@ -74,11 +74,7 @@ const setup = () => {
       scope.sectorRef.current = data.sector;
       scope.originRef.current = { col: data.longitude, row: data.latitude };
     }),
-    setTarget: vi.fn((point: { x: number; y: number } | null) => {
-      scope.routeTargetRef.current = point
-        ? { sector: scope.sectorRef.current, ...point }
-        : null;
-    }),
+    setTarget: vi.fn(),
     setPosition: vi.fn(),
     commitMovePosition: vi.fn(async () => {}),
     updateUsersList: vi.fn(),
@@ -103,6 +99,12 @@ const setup = () => {
     move: vi.fn(),
     moveAcrossBorder: vi.fn(),
   };
+  scope.setTarget.mockImplementation(
+    evaluate(
+      `${block("  const setTarget =", "  const pendingNpcInteractRef =")}\nreturn setTarget;`,
+      scope,
+    ),
+  );
   const reconcileCrossing = evaluate(
     `${block("  const reconcileCrossing = async (", "  const [isMoving, setMoving]")}\nreturn reconcileCrossing;`,
     scope,
@@ -167,6 +169,29 @@ const setup = () => {
     controller,
   };
 };
+
+it("replaces a queued crossing when a local action selects a new destination", () => {
+  const { scope, continueMovement } = setup();
+  const route = evaluate(
+    `${block("  const routeTowardWorldTarget =", "  const { mutate: rob")}\nreturn routeTowardWorldTarget;`,
+    {
+      ...scope,
+      sectorMapEdgeCell: () => 5,
+      findNearestWalkableEdgeTile: () => ({ x: 25, y: 5 }),
+    },
+  );
+  const destination = { sector: 2, x: 3, y: 7 };
+  route(destination, scope.originRef.current, scope.sectorMap, 1, 0);
+  expect(scope.pendingCrossRef.current).toBe("east");
+  expect(scope.pendingWorldTargetRef.current).toBe(destination);
+  scope.setTarget({ x: 7, y: 6 });
+  expect(scope.pendingCrossRef.current).toBeNull();
+  expect(scope.pendingWorldTargetRef.current).toBeNull();
+  scope.movePendingRef.current = false;
+  scope.originRef.current = { col: 7, row: 6 };
+  continueMovement();
+  expect(scope.moveAcrossBorder).not.toHaveBeenCalled();
+});
 
 const bank = {
   id: "bank",

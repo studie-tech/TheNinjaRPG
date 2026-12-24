@@ -66,6 +66,7 @@ import {
   TravelBuildingControl,
 } from "@/layout/TravelBuildingActions";
 import {
+  getTravelCharacterActions,
   TravelCharacterActions,
   useTravelCharacterSelection,
 } from "@/layout/TravelCharacterActions";
@@ -199,7 +200,8 @@ const SectorScene = (props: SectorProps & { centerEntry: SectorWindowEntry }) =>
   const sectorMap = centerEntry.map;
   const { setPosition } = props;
   const { isWorldExpanded, setWorldExpanded } = props;
-  const expandedExitRef = useRef<HTMLButtonElement>(null);
+  // The renderer's host outlives the in-page and expanded layouts, so the scene moves between them.
+  const mountRef = useRef<HTMLDivElement | null>(null);
   const setExpandedWorld = useSetAtom(expandedWorldAtom);
   useEffect(() => {
     setExpandedWorld(isWorldExpanded);
@@ -209,7 +211,8 @@ const SectorScene = (props: SectorProps & { centerEntry: SectorWindowEntry }) =>
     if (!isWorldExpanded) return;
     const returnFocus =
       document.activeElement instanceof HTMLElement ? document.activeElement : null;
-    const exit = expandedExitRef.current;
+    // Space belongs to the map's jump control until the player tabs to a button.
+    const map = mountRef.current?.querySelector("canvas") ?? mountRef.current;
     const overflow = document.body.style.overflow;
     document.body.style.overflow = "hidden";
     const page = document.querySelector<HTMLElement>("body > [data-world-page]");
@@ -219,7 +222,7 @@ const SectorScene = (props: SectorProps & { centerEntry: SectorWindowEntry }) =>
       page.style.height = `${Math.max(page.offsetHeight, page.scrollHeight)}px`;
       page.setAttribute("data-world-covered", "true");
     }
-    exit?.focus({ preventScroll: true });
+    map?.focus({ preventScroll: true });
     const onEscape = (event: KeyboardEvent) => {
       if (
         event.key === "Escape" &&
@@ -239,7 +242,7 @@ const SectorScene = (props: SectorProps & { centerEntry: SectorWindowEntry }) =>
       // Do not steal focus from a dialog or navigation target that took it during dismissal.
       if (
         returnFocus?.isConnected &&
-        (document.activeElement === document.body || document.activeElement === exit)
+        (document.activeElement === document.body || document.activeElement === map)
       )
         returnFocus.focus({ preventScroll: true });
     };
@@ -304,8 +307,6 @@ const SectorScene = (props: SectorProps & { centerEntry: SectorWindowEntry }) =>
 
   // References which shouldn't update
   const originRef = useRef<TerrainHex | undefined>(undefined);
-  // The renderer's host outlives the in-page and expanded layouts, so the scene moves between them.
-  const mountRef = useRef<HTMLDivElement | null>(null);
   // What overlays over the map hold on to: markers, glows and speech.
   const [mapAnchors] = useState(createMapAnchors);
   const onStoryTapRef = useRef<StorySceneTap>(() => null);
@@ -375,7 +376,16 @@ const SectorScene = (props: SectorProps & { centerEntry: SectorWindowEntry }) =>
     target ? { sector, ...target } : null,
   );
   /** Qualify a selected tile before crossings advance the sector ahead of React's props. */
-  const setTarget = (point: SectorPoint | null) => {
+  const setTarget = (
+    point: SectorPoint | null,
+    crossing?: {
+      direction: SectorMapEdge;
+      destination: NonNullable<TravelSnapshot["routeTarget"]>;
+    },
+  ) => {
+    // A crossing belongs only to its border leg. Any local destination replaces the whole route.
+    pendingCrossRef.current = crossing?.direction ?? null;
+    pendingWorldTargetRef.current = crossing?.destination ?? null;
     const entry = buildingEntryRef.current;
     if (
       entry &&
@@ -813,8 +823,6 @@ const SectorScene = (props: SectorProps & { centerEntry: SectorWindowEntry }) =>
   /** Keyboard and pointer destinations share the same pending crossing and walk queue. */
   const selectTravelTile = (destination: number, x: number, y: number) => {
     if (destination === sectorRef.current) {
-      pendingCrossRef.current = null;
-      pendingWorldTargetRef.current = null;
       setTarget({ x, y });
       return;
     }
@@ -1494,7 +1502,6 @@ const SectorScene = (props: SectorProps & { centerEntry: SectorWindowEntry }) =>
           targetEntry.dy - landedEntry.dy,
         );
       } else {
-        pendingWorldTargetRef.current = null;
         setTarget(null);
       }
     } else if (!hasQueuedTarget) {
@@ -1649,8 +1656,6 @@ const SectorScene = (props: SectorProps & { centerEntry: SectorWindowEntry }) =>
   ) => {
     // Drop the failed request, but retain any destination selected while it was pending.
     if (routeTargetRef.current === requestTarget) {
-      pendingCrossRef.current = null;
-      pendingWorldTargetRef.current = null;
       setTarget(null);
     }
     await utils.profile.getUser.invalidate();
@@ -1762,13 +1767,7 @@ const SectorScene = (props: SectorProps & { centerEntry: SectorWindowEntry }) =>
       }
       if (data.longitude !== input.longitude || data.latitude !== input.latitude) {
         await walk;
-        if (mountedRef.current) {
-          if (routeTargetRef.current === context?.target) {
-            pendingCrossRef.current = null;
-            pendingWorldTargetRef.current = null;
-          }
-          await reconcileCrossing(res, mutation, context?.target);
-        }
+        if (mountedRef.current) await reconcileCrossing(res, mutation, context?.target);
         return;
       }
       const entry = buildingEntryRef.current;
@@ -1870,8 +1869,6 @@ const SectorScene = (props: SectorProps & { centerEntry: SectorWindowEntry }) =>
       );
       if (!path) {
         setTarget(null);
-        pendingCrossRef.current = null;
-        pendingWorldTargetRef.current = null;
         buildingEntryRef.current = null;
         setOpeningServiceId(null);
         showMutationToast({
@@ -1906,8 +1903,6 @@ const SectorScene = (props: SectorProps & { centerEntry: SectorWindowEntry }) =>
       return;
     }
     props.onBuildingEntry();
-    pendingCrossRef.current = null;
-    pendingWorldTargetRef.current = null;
     if (
       !movePendingRef.current &&
       originRef.current?.col === service.longitude &&
@@ -1943,8 +1938,6 @@ const SectorScene = (props: SectorProps & { centerEntry: SectorWindowEntry }) =>
     relDy: number,
   ) => {
     if (relDx === 0 && relDy === 0) {
-      pendingCrossRef.current = null;
-      pendingWorldTargetRef.current = null;
       setTarget({ x: worldTarget.x, y: worldTarget.y });
       return;
     }
@@ -1957,11 +1950,9 @@ const SectorScene = (props: SectorProps & { centerEntry: SectorWindowEntry }) =>
       sectorMapEdgeCell(currentMap, primary, along),
     );
     if (!edge) return;
-    pendingWorldTargetRef.current = worldTarget;
     // Even an already-reached edge goes through the movement effect, so a
     // click during an optimistic walk cannot issue an overlapping crossing.
-    pendingCrossRef.current = primary;
-    setTarget(edge);
+    setTarget(edge, { direction: primary, destination: worldTarget });
   };
 
   const { mutate: rob, isPending: isRobbing } = api.travel.robPlayer.useMutation({
@@ -2530,10 +2521,29 @@ const SectorScene = (props: SectorProps & { centerEntry: SectorWindowEntry }) =>
 
   const isMapClickSuppressed = () =>
     showSorroundingRef.current || performance.now() < ignoreMapClicksUntilRef.current;
+  const characterActionSnapshot = () => ({
+    viewer: userData,
+    users: usersRef.current,
+    friendlyAttack: allyAttack,
+    wars: warData,
+  });
   const onTravelTap = (hit: TravelPick) => {
     if (isMapClickSuppressed()) return;
     const { actor, tile, locationId, structureId } = hit;
     if (actor?.type === "avatar" && !actor.npcPlacementId) {
+      const target = usersRef.current.find(
+        (user) => travelActorKey(user) === actor.key,
+      );
+      if (
+        target &&
+        showActive &&
+        userData?.status === "AWAKE" &&
+        getTravelCharacterActions(target, characterActionSnapshot()).scout
+      ) {
+        characterSelection.selectActor(null);
+        props.setShowSorrounding(true);
+        return;
+      }
       characterSelection.selectActor(actor.key);
       return;
     }
@@ -2821,6 +2831,7 @@ const SectorScene = (props: SectorProps & { centerEntry: SectorWindowEntry }) =>
   const attachSceneHost = useCallback((slot: HTMLDivElement | null) => {
     if (!slot) return;
     mountRef.current ??= document.createElement("div");
+    mountRef.current.tabIndex = -1;
     slot.appendChild(mountRef.current);
   }, []);
   useEffect(() => {
@@ -2903,7 +2914,6 @@ const SectorScene = (props: SectorProps & { centerEntry: SectorWindowEntry }) =>
           size="icon"
           variant="outline"
           className="bg-background/90"
-          ref={expandedExitRef}
           aria-label="Exit expanded world"
           onClick={() => setWorldExpanded(false)}
         >
@@ -3048,12 +3058,7 @@ const SectorScene = (props: SectorProps & { centerEntry: SectorWindowEntry }) =>
       {props.isActive && actionActor && userData && actionActorKey && (
         <TravelCharacterActions
           user={actionActor}
-          snapshot={{
-            viewer: userData,
-            users: usersRef.current,
-            friendlyAttack: allyAttack,
-            wars: warData,
-          }}
+          snapshot={characterActionSnapshot()}
           boundary={mountRef.current}
           getBounds={() => travel.scene.current?.actorBounds(actionActorKey) ?? null}
           onClose={() => characterSelection.selectActor(null)}
