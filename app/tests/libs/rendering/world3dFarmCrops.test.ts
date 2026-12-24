@@ -26,13 +26,13 @@ const reference = {
 };
 const plot = (slotIndex = 0, stage = 4) =>
   ({ slotIndex, seedItemId: "seed", growthStage: stage }) as FarmPlotState;
-const source = () => {
+const source = (species = "apple") => {
   const scene = new Group(),
     geometry = new BoxGeometry(0.7, 0.3, 0.7),
     material = new MeshStandardMaterial();
   for (let n = 1; n <= 4; n++) {
     const stage = new Group();
-    stage.name = `apple-stage-${n}`;
+    stage.name = `${species}-stage-${n}`;
     const mesh = new Mesh(geometry, material);
     mesh.position.y = 0.4;
     stage.add(mesh);
@@ -56,7 +56,10 @@ const fixture = () => {
     invalidate = vi.fn(),
     onError = vi.fn(),
     crops = createFarmCrops(
-      { seeds: { seed: "apple" }, models: { apple: reference } },
+      {
+        seeds: { seed: "apple", other: "corn" },
+        models: { apple: reference, corn: reference },
+      },
       { signal: owner.signal, invalidate, onError },
     );
   cleanups.push(() => owner.abort());
@@ -64,6 +67,23 @@ const fixture = () => {
 };
 
 describe("native farm crop lifecycle and picking", () => {
+  it("invalidates once when several planted species are already cached", async () => {
+    vi.spyOn(media, "acquireModelMedia")
+      .mockReturnValueOnce({
+        resource: Promise.resolve(source().gltf),
+        release: vi.fn(),
+      })
+      .mockReturnValueOnce({
+        resource: Promise.resolve(source("corn").gltf),
+        release: vi.fn(),
+      });
+    const { crops, invalidate } = fixture(),
+      plots = [plot(), { ...plot(1), seedItemId: "other" }];
+    crops.sync(plots);
+    await flush();
+    expect(plots.map(crops.status)).toEqual(["ready", "ready"]);
+    expect(invalidate).toHaveBeenCalledTimes(1);
+  });
   it("leases one planted species, retains authored stages and picks moved beds after instance buffers grow", async () => {
     const { gltf, geometry } = source(),
       release = vi.fn(),
