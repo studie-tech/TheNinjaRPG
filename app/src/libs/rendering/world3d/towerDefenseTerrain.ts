@@ -1,72 +1,77 @@
-import { Vector3 } from "three";
-import { HEX_ASPECT_RATIO } from "@/drizzle/constants";
-import { prepareTowerDefenseField } from "@/libs/rendering/scenes/towerDefenseTerrain";
-import { terrainFrost } from "@/libs/rendering/terrainData";
+import alea from "alea";
+import { fieldObstacleDescription } from "@/libs/rendering/proceduralBiomes";
+import { getVillageRoadLayout } from "@/libs/rendering/villageLandscape";
 import {
-  applyTerrainField,
-  createTerrainField,
-} from "@/libs/rendering/terrainElevation";
-import { createWorldArenaTerrain } from "@/libs/rendering/world3d/arenaTerrain";
-import {
-  buildWorldTerrain,
-  WORLD_HEX_RADIUS,
-  worldGroundHeight,
-  worldGroundPoint,
-} from "@/libs/rendering/world3d/terrain";
+  createWorldArenaTerrain,
+  prepareWorldArenaTerrain,
+} from "@/libs/rendering/world3d/arenaTerrain";
+import { WORLD_HEX_RADIUS } from "@/libs/rendering/world3d/terrain";
 import { TD_SPAWN_RADIUS } from "@/libs/towerDefense/balance";
 
 /** Metres per continuous simulation unit, shared by every range, movement and targeting pass. */
 export const TOWER_DEFENSE_UNIT = 1.5;
 
-/** Prepare equilateral hexes with a level fighting field and a raised, unplayable surrounding landscape. */
+/** Clear the full approach circle and frame it with a seeded woodland edge. */
 export const prepareWorldTowerDefenseTerrain = (seed: string) => {
-  const field = prepareTowerDefenseField(seed, 39, 18, "ground", {
-    half: 16,
+  const field = prepareWorldArenaTerrain({
+    biome: "ground",
+    half: TD_SPAWN_RADIUS + 5,
+    margin: 22,
+    unitsPerHex: (2 * WORLD_HEX_RADIUS) / TOWER_DEFENSE_UNIT,
+    unit: TOWER_DEFENSE_UNIT,
+    seed,
     ponds: [],
+    blocks: [],
   });
-  const middle = field.grid.getHex({ col: 19, row: 19 });
-  if (!middle) throw new Error("Tower defense has no arena ground");
-  const nativeCentre = worldGroundPoint(middle, middle.width),
-    scale = TOWER_DEFENSE_UNIT / (2 * WORLD_HEX_RADIUS),
-    yUnit = (middle.width * HEX_ASPECT_RATIO * 2) / Math.sqrt(3),
-    cells = new Map(
-      [...field.grid].map((tile) => {
-        const { spec } = tile;
-        if (!spec) throw new Error("Tower defense ground material is unavailable");
-        return [
-          tile,
-          {
-            isWater: spec.isWater,
-            frost: terrainFrost(spec.key),
-            relief: tile.level * 2 - 1,
-            flat:
-              Math.abs(tile.x - middle.x) / middle.width < TD_SPAWN_RADIUS + 1.5 &&
-              Math.abs(tile.y - middle.y) / yUnit < TD_SPAWN_RADIUS + 1.5,
-          },
-        ] as const;
-      }),
+  // Dry patches roll boulders as small desert props. Only keep low meadow
+  // cover in the clearing so enemies never pass through those rocks.
+  const scenery = field.scenery.filter((entry) => {
+    const point = { x: entry.x, y: entry.groundY };
+    const { x, y } = field.simulationPoint(point);
+    return (
+      Math.hypot(x, y) > TD_SPAWN_RADIUS + 1 ||
+      field.grid.pointToHex(point, { allowOutside: false })?.spec?.key === "ground"
     );
-  applyTerrainField(
-    field.grid,
-    createTerrainField(field.grid, cells),
-    (tile) => !!tile.spec?.isWater,
-  );
+  });
+  const random = alea(seed);
+  // Leave more room on the near side where crowns project over approaching raiders.
+  const count = 58;
+  for (let i = 0; i < count; i++) {
+    const angle = ((i + random() * 0.8) * 2 * Math.PI) / count;
+    const y = Math.sin(angle);
+    const rock = random() < 0.24;
+    const radius =
+      TD_SPAWN_RADIUS + (rock ? 1 : 1.65 + Math.max(0, -y) * 3.8) + random() * 3.4;
+    const p = field.terrainPoint(Math.cos(angle) * radius, y * radius);
+    const tile = field.grid.pointToHex(p, { allowOutside: false });
+    if (!tile || tile.spec?.isWater) continue;
+    scenery.push(
+      fieldObstacleDescription(
+        rock ? "rock" : "tree",
+        "ground",
+        random(),
+        p.x,
+        p.y,
+        tile.height,
+        `grove:${i}`,
+      ),
+    );
+  }
+  const anchors = [];
+  for (const tile of field.grid) {
+    const { x, y } = field.simulationPoint(tile);
+    if (Math.hypot(x, y) < TD_SPAWN_RADIUS + (y < 0 ? 6 : 3))
+      anchors.push({ x: tile.col, y: tile.row });
+  }
   return {
     ...field,
-    data: buildWorldTerrain(field.grid),
-    scale,
-    offset: new Vector3(-nativeCentre.x * scale, 0, -nativeCentre.z * scale),
-    /** Actor centres and ray-plane picks use isotropic simulation coordinates, independent of painted pixel Y. */
-    point: (x: number, y: number, above = 0, target = new Vector3()) => {
-      const tile = field.grid.pointToHex(
-        { x: middle.x + x * middle.width, y: middle.y + y * yUnit },
-        { allowOutside: false },
-      );
-      return target.set(
-        x * TOWER_DEFENSE_UNIT,
-        (tile ? worldGroundHeight(tile) * scale : 0) + above,
-        -y * TOWER_DEFENSE_UNIT,
-      );
+    scenery,
+    dressing: {
+      sector: Math.floor(random() * 0xffffffff),
+      sites: [],
+      roads: getVillageRoadLayout(field.grid, new Set()),
+      walls: new Set<string>(),
+      anchors,
     },
   };
 };

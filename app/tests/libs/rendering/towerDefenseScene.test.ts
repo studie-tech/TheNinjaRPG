@@ -3,9 +3,10 @@ import {
   AnimationClip,
   Bone,
   BoxGeometry,
-  Color,
+  DirectionalLight,
   DoubleSide,
   Group,
+  HemisphereLight,
   type Matrix4,
   Mesh,
   MeshBasicMaterial,
@@ -39,6 +40,7 @@ import * as actors from "@/libs/rendering/world3d/towerDefenseActors";
 import * as models from "@/libs/rendering/world3d/towerDefenseModels";
 import * as overlays from "@/libs/rendering/world3d/towerDefenseOverlay";
 import * as terrain from "@/libs/rendering/world3d/towerDefenseTerrain";
+import { TD_SPAWN_RADIUS } from "@/libs/towerDefense/balance";
 import { applyAction, createRun, stepRun } from "@/libs/towerDefense/sim";
 import { DEFAULT_VISUAL_EFFECTS, worldDetails } from "@/libs/visualEffects";
 import { installMatchMedia } from "../../setup/browserGlobals";
@@ -67,6 +69,11 @@ const cloneBatch = () => {
   };
 };
 const settle = () => new Promise((resolve) => setTimeout(resolve, 0));
+
+/** Project the visible body length and shoulder depth into the fitted viewport. */
+const heroPixels = (camera: OrthographicCamera, width: number) =>
+  ((0.9 + (1.8 * camera.position.z) / camera.position.length()) * width) /
+  (camera.right - camera.left);
 
 const fixture = (width = 800, height = 600, hasClones = true) => {
   const mount = document.createElement("div"),
@@ -117,8 +124,8 @@ const fixture = (width = 800, height = 600, hasClones = true) => {
     canvas,
     controls: { enabled: true, target: new Vector3() },
     lighting: {
-      sun: { color: new Color(), position: new Vector3(), intensity: 1 },
-      ambient: { intensity: 1 },
+      sun: new DirectionalLight(),
+      ambient: new HemisphereLight(),
     },
     modelPixelRatio: 1,
     detail: worldDetails("auto", {}),
@@ -363,7 +370,7 @@ describe("native tower defence controller", () => {
     expect(calls[7]?.[5]).toBe(calls[0]?.[5]);
   });
 
-  it("winds up while charged, follows through across quick shots and gives reactions priority", async () => {
+  it("guards while charged, winds up as the next shot approaches, follows through across quick shots and gives reactions priority", async () => {
     const f = fixture(800, 600, false);
     const finishPoseBlend = vi.fn();
     const wrist = new Bone();
@@ -388,7 +395,7 @@ describe("native tower defence controller", () => {
     expect(setup?.cues.has("throw")).toBe(true);
     expect(motion.createCharacterModelMotion).not.toHaveBeenCalled();
     f.frame(100);
-    expect(render).toHaveBeenLastCalledWith("combat", 0.1, true);
+    expect(render).toHaveBeenLastCalledWith("idle", 0.1, true);
     applyAction(f.state, [0, "call"]);
     for (let i = 0; i < 60 && !f.state.enemies.length; i++) stepRun(f.state);
     expect(f.state.enemies.length).toBeGreaterThan(0);
@@ -399,7 +406,14 @@ describe("native tower defence controller", () => {
     }
     f.state.hero.shotAcc = 1;
     f.frame(200);
-    expect(render).toHaveBeenLastCalledWith("throw", 0.8 - 1 / 60, false);
+    expect(render).toHaveBeenLastCalledWith("combat", 0.2, true);
+    for (const remaining of [0.15, 0.1]) {
+      f.state.hero.shotAcc = 1 - remaining * f.state.stats.rate;
+      f.frame(500 - remaining * 1000);
+      expect(render.mock.calls.at(-1)?.[0]).toBe("throw");
+      expect(render.mock.calls.at(-1)?.[1]).toBeCloseTo(0.8 - remaining);
+    }
+    f.state.hero.shotAcc = 1;
     const shot = {
       type: "throw",
       from: "hero",
@@ -417,7 +431,7 @@ describe("native tower defence controller", () => {
     }
     expect(f.props.launch).toHaveBeenCalledTimes(3);
     f.frame(800);
-    expect(render).toHaveBeenLastCalledWith("throw", 0.8 - 1 / 60, false);
+    expect(render).toHaveBeenLastCalledWith("combat", 0.8, true);
     f.state.events.push(shot);
     f.frame(1100);
     expect(render).toHaveBeenLastCalledWith("throw", 0.8, false);
@@ -505,10 +519,10 @@ describe("native tower defence controller", () => {
       } as never);
       const scene = await createTowerDefenseScene(f.options);
       cleanups.push(scene.dispose);
+      f.frame(100);
       if (name === "Shuriken") expect(f.props.equipKnife).not.toHaveBeenCalled();
       else
-        expect(f.props.equipKnife).toHaveBeenCalledWith(item, new Vector3(0, 30, 18));
-      f.frame(100);
+        expect(f.props.equipKnife).toHaveBeenCalledWith(item, f.game.camera.position);
       expect(f.props.render.mock.calls[0]?.[6]).toBeGreaterThan(0);
       item.geometry.dispose();
       item.material.dispose();
@@ -630,22 +644,28 @@ describe("native tower defence controller", () => {
     for (const call of f.clone.add.mock.calls) expect(call[2]).toBe(0);
   });
 
-  it("frames the furthest siege archer and eases back to standard range", async () => {
-    const f = fixture(1080, 810);
-    f.state.eras = ["siege"];
+  it.each([
+    [1080, 810],
+    [390, 680],
+    [1440, 640],
+  ])("frames every approach in a %i by %i arena", async (width, height) => {
+    const f = fixture(width, height);
     const instance = await createTowerDefenseScene(f.options);
     cleanups.push(instance.dispose);
     f.frame(100);
-    const head = new Vector3(0, 3.1, -8.5 * 1.5);
-    expect(head.clone().project(f.game.camera).y).toBeLessThan(1);
-    const first = f.hero.setDetail.mock.calls.at(-1)?.[1];
-    f.state.eras = ["calm"];
-    f.frame(200);
-    const next = f.hero.setDetail.mock.calls.at(-1)?.[1];
-    expect(next).toBeGreaterThan(first);
-    for (let time = 300; time <= 2000; time += 100) f.frame(time);
-    expect(f.hero.setDetail.mock.calls.at(-1)?.[1]).toBeGreaterThan(next);
-    expect(f.game.camera.top).toBeCloseTo(11.25);
+    const radius = TD_SPAWN_RADIUS * terrain.TOWER_DEFENSE_UNIT;
+    for (let i = 0; i < 32; i++) {
+      const angle = (i * Math.PI) / 16;
+      for (const y of [0, 3.1]) {
+        const p = new Vector3(
+          radius * Math.cos(angle),
+          y,
+          radius * Math.sin(angle),
+        ).project(f.game.camera);
+        expect(Math.abs(p.x)).toBeLessThan(0.95);
+        expect(Math.abs(p.y)).toBeLessThan(0.9);
+      }
+    }
   });
 
   it("shares the hero's small-screen silhouette budget with every clone", async () => {
@@ -654,7 +674,7 @@ describe("native tower defence controller", () => {
     cleanups.push(instance.dispose);
     f.state.clonesUntil = f.state.tick + 5;
     f.frame(100);
-    const pixels = ((0.9 + (1.8 * 18) / Math.hypot(30, 18)) * 300) / 28.5;
+    const pixels = heroPixels(f.game.camera, 300);
     expect(pixels).toBeLessThan(20);
     expect(f.hero.setDetail.mock.calls.at(-1)?.[1]).toBeCloseTo(pixels);
     expect(f.clone.commit.mock.calls[0]?.[0]).toBeCloseTo(pixels);
@@ -690,7 +710,7 @@ describe("native tower defence controller", () => {
     f.frame(100);
     expect(f.hero.setDetail).toHaveBeenLastCalledWith("medium", expect.any(Number));
     expect(f.hero.setDetail.mock.calls.at(-1)?.[1]).toBeCloseTo(
-      72 + (144 * 18) / Math.hypot(30, 18),
+      heroPixels(f.game.camera, 2400),
     );
     expect(f.load.mock.calls[1]?.[3]?.detail).toBe("medium");
     expect(f.clone.add).toHaveBeenCalledTimes(6);

@@ -424,7 +424,12 @@ export const createWorldTowerDefenseEffects = () => {
         view.mode === "blink" ? 0x9fd8ff : 0xffffff,
         view.mode === "blink" ? 0.7 : 0.12,
       );
-      disc(state.hero.x, state.hero.y, state.stats.range, 0x8ab4ff, 0.25);
+      disc(state.hero.x, state.hero.y, state.stats.range, 0x8acbff, 0.34);
+      // Mark the defender's footing even when several raiders close in at once.
+      if (state.hero.hp > 0) {
+        disc(state.hero.x, state.hero.y, 0.83, 0x102140, 0.42, false);
+        disc(state.hero.x, state.hero.y, 0.72, 0x88f5ff, 0.95);
+      }
       if (view.reticle)
         disc(
           view.reticle.x,

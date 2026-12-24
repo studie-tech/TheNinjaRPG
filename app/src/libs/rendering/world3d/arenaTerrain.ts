@@ -9,7 +9,6 @@ import {
   getProceduralTerrain,
   proceduralDecoration,
 } from "@/libs/rendering/proceduralBiomes";
-import { arenaFieldLevel } from "@/libs/rendering/scenes/towerDefenseTerrain";
 import type { WorldSpriteDescription } from "@/libs/rendering/sectorSprites";
 import { terrainFrost } from "@/libs/rendering/terrainData";
 import {
@@ -18,6 +17,7 @@ import {
   type TerrainCell,
 } from "@/libs/rendering/terrainElevation";
 import { createArenaScenery } from "@/libs/rendering/world3d/arenaScenery";
+import type { SectorDressing } from "@/libs/rendering/world3d/sectorDressing";
 import {
   buildWorldTerrain,
   WORLD_HEX_RADIUS,
@@ -26,18 +26,57 @@ import {
 } from "@/libs/rendering/world3d/terrain";
 import { createWorldTerrainMesh } from "@/libs/rendering/world3d/terrainMesh";
 
-/** Lay out a regular physical field from simulation ponds and solid obstacles, retaining a raised landscape apron. */
-export const prepareWorldArenaTerrain = (options: {
-  biome: CombatBiome;
+/** What a simulation fixes on its battlefield, in arena units. */
+interface ArenaField {
+  /** Half the side of the battlefield the simulation plays on. */
   half: number;
-  seed: string;
   ponds: readonly { x: number; y: number; radius: number }[];
-  blocks: readonly { x: number; y: number; kind: string }[];
-  margin?: number;
-  unit?: number;
-}) => {
+}
+
+/**
+ * A tile's level on a simulated battlefield: ponds sink to the biome's water hexes,
+ * deepest at their middle, and the rest of the battlefield rises clear of any water the
+ * noise made.
+ */
+const arenaFieldLevel = (
+  field: ArenaField,
+  biome: CombatBiome,
+  level: number,
+  at: { x: number; y: number },
+) => {
+  for (const pond of field.ponds) {
+    const dx = at.x - pond.x,
+      dy = at.y - pond.y;
+    const share = Math.sqrt(dx * dx + dy * dy) / pond.radius;
+    if (share >= 1) continue;
+    // The biome's own bands: deep water to a shallow rim in the lowlands, an oasis with
+    // a damp shore in the desert, and lakes under ice in the snow.
+    if (biome === "dessert") return share < 0.65 ? 0.02 : 0.07;
+    if (biome === "snow" || biome === "ice") return share < 0.5 ? 0.07 : 0.15;
+    return share < 0.4 ? 0.02 : share < 0.75 ? 0.07 : 0.12;
+  }
+  const inside = Math.max(Math.abs(at.x), Math.abs(at.y)) <= field.half + 0.5;
+  if (!inside) return level;
+  const dry =
+    biome === "dessert" ? 0.12 : biome === "snow" || biome === "ice" ? 0.3 : 0.22;
+  return Math.max(dry, level);
+};
+
+/** Lay out a regular physical field from simulation ponds and solid obstacles, retaining a raised landscape apron. */
+export const prepareWorldArenaTerrain = (
+  options: ArenaField & {
+    biome: CombatBiome;
+    seed: string;
+    /** Space terrain and scenery at sector scale independently of the simulation's movement units. */
+    unitsPerHex?: number;
+    blocks: readonly { x: number; y: number; kind: string }[];
+    margin?: number;
+    unit?: number;
+  },
+) => {
   const biome = options.biome,
-    reach = options.half + (options.margin ?? 8);
+    unitsPerHex = options.unitsPerHex ?? 1,
+    reach = (options.half + (options.margin ?? 8)) / unitsPerHex;
   const columns = Math.ceil((2 * reach) / 0.75),
     rows = Math.ceil((2 * reach) / (Math.sqrt(3) / 2));
   const grid = createHexGrid(100, columns, rows, { x: 0, y: 0 });
@@ -46,10 +85,10 @@ export const prepareWorldArenaTerrain = (options: {
     row: Math.floor(rows / 2),
   });
   if (!middle) throw new Error("The arena has no ground");
-  const width = middle.width,
+  const width = middle.width / unitsPerHex,
     yUnit = (width * HEX_ASPECT_RATIO * 2) / Math.sqrt(3);
-  const nativeCentre = worldGroundPoint(middle, width),
-    scale = (options.unit ?? 1.5) / (2 * WORLD_HEX_RADIUS);
+  const nativeCentre = worldGroundPoint(middle, middle.width),
+    scale = ((options.unit ?? 1.5) * unitsPerHex) / (2 * WORLD_HEX_RADIUS);
   const terrainPoint = (x: number, y: number) => ({
     x: middle.x + x * width,
     y: middle.y + y * yUnit,
@@ -130,7 +169,7 @@ export const createWorldArenaTerrain = async (
   prepare: () => Pick<
     ReturnType<typeof prepareWorldArenaTerrain>,
     "grid" | "scenery" | "data" | "scale" | "offset" | "point"
-  >,
+  > & { dressing?: SectorDressing },
   signal: AbortSignal,
   label: string,
 ) => {
@@ -138,7 +177,11 @@ export const createWorldArenaTerrain = async (
   const plan = prepare(),
     container = new Group(),
     ground = new Group(),
-    terrain = createWorldTerrainMesh(plan.data);
+    terrain = createWorldTerrainMesh(
+      plan.data,
+      [],
+      plan.dressing ? plan.offset : undefined,
+    );
   ground.scale.setScalar(plan.scale);
   ground.position.copy(plan.offset);
   ground.add(terrain.container);
@@ -155,7 +198,11 @@ export const createWorldArenaTerrain = async (
   };
   signal.addEventListener("abort", dispose, { once: true });
   try {
-    scenery = await createArenaScenery(plan, signal);
+    scenery = await createArenaScenery(
+      plan,
+      signal,
+      plan.dressing && { ...plan.dressing, shade: terrain.shade },
+    );
     if (disposed) scenery.dispose();
     signal.throwIfAborted();
     if (scenery.missingAssets) throw new Error(`${label} scenery is unavailable`);

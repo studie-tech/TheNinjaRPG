@@ -42,6 +42,10 @@ import {
 } from "@/libs/rendering/world3d/fittedCombatLoader";
 import type { FittedWalkSource } from "@/libs/rendering/world3d/fittedWalkCrowd";
 import type { CharacterModelSources } from "@/libs/rendering/world3d/modelProfile";
+import {
+  lightOutdoorScene,
+  outdoorSunlight,
+} from "@/libs/rendering/world3d/outdoorLight";
 import { createWorldScene, startMinigameFrames } from "@/libs/rendering/world3d/scene";
 import { createTowerDefenseActors } from "@/libs/rendering/world3d/towerDefenseActors";
 import { createWorldTowerDefenseEffects } from "@/libs/rendering/world3d/towerDefenseEffects";
@@ -55,7 +59,7 @@ import {
   createWorldTowerDefenseTerrain,
   TOWER_DEFENSE_UNIT,
 } from "@/libs/rendering/world3d/towerDefenseTerrain";
-import { TD_TICK_SECONDS } from "@/libs/towerDefense/balance";
+import { TD_SPAWN_RADIUS, TD_TICK_SECONDS } from "@/libs/towerDefense/balance";
 import { tdStageForWave } from "@/libs/towerDefense/content";
 import {
   type TdEvent,
@@ -70,15 +74,15 @@ import type {
 
 export { towerDefenseEventSound as eventSound } from "@/libs/rendering/towerDefensePresentation";
 
-// Siege archers can stop 8.5 units north of the centre. Leave room
-// above their feet for the projected head, bow and health meter.
-const arenaSpan = (state: TdState | null) =>
-  state?.eras.includes("siege") ? 26.5 : 22.5;
-const arenaHeight = 30;
-const arenaDepth = 18;
-const actorProjection = projectedHumanScale(
-  arenaDepth / Math.hypot(arenaHeight, arenaDepth),
-);
+const cameraOffset = new Vector3(0, 30, 34);
+const sunlight = outdoorSunlight(null, true);
+const morning = { sun: 0.74, ambient: 1 };
+// Fit the projected approach circle, allowing room for heads, health bars and the HUD.
+const diameter = 2 * TD_SPAWN_RADIUS * TOWER_DEFENSE_UNIT;
+const arenaSpan = (diameter * cameraOffset.y) / cameraOffset.length() + 10;
+const arenaWidth = (width: number, height: number) =>
+  Math.max(diameter + 6, (arenaSpan * width) / height);
+const actorProjection = projectedHumanScale(cameraOffset.z / cameraOffset.length());
 
 /** Live state reaches the arena without scheduling a React render. */
 export interface TowerDefenseSceneView {
@@ -217,10 +221,9 @@ export const createTowerDefenseScene = async (options: {
       unit: 1.2,
     });
     game.scene.add(feedback.container);
-    let verticalSpan = arenaSpan(options.getView().state);
     const initialWidth = Math.max(1, game.canvas.clientWidth),
       initialHeight = Math.max(1, game.canvas.clientHeight),
-      initialSpan = Math.max(28.5, (verticalSpan * initialWidth) / initialHeight),
+      initialSpan = arenaWidth(initialWidth, initialHeight),
       initialPixels =
         (2.7 * initialWidth * game.modelPixelRatio * actorProjection) / initialSpan,
       initialDetail = characterModelDetail(
@@ -302,7 +305,7 @@ export const createTowerDefenseScene = async (options: {
     if (volley) {
       const item = equippedProjectile(player.root);
       if (item && (item.name === "Kunai" || item.name === "ThrownDagger"))
-        equipment.equipKnife(item, new Vector3(0, arenaHeight, arenaDepth));
+        equipment.equipKnife(item, cameraOffset);
     }
     groundPlane.constant = -world.point(0, 0).y;
     const cueHero = (name: CharacterAnimationName, now: number) => {
@@ -392,18 +395,13 @@ export const createTowerDefenseScene = async (options: {
         width = Math.max(1, rect.width);
         height = Math.max(1, rect.height);
         const reduced = motion.matches || !game.visualEffects.spriteAnimations;
-        const span = arenaSpan(state);
-        verticalSpan =
-          !delta || reduced
-            ? span
-            : span + (verticalSpan - span) * Math.exp(-delta * 6);
-        const spanX = Math.max(28.5, (verticalSpan * width) / height),
+        const spanX = arenaWidth(width, height),
           spanY = (spanX * height) / width;
         game.camera.left = -spanX / 2;
         game.camera.right = spanX / 2;
         game.camera.top = spanY / 2;
         game.camera.bottom = -spanY / 2;
-        game.camera.position.set(0, arenaHeight, arenaDepth);
+        game.camera.position.copy(cameraOffset);
         game.camera.lookAt(0, 0, 0);
         game.controls.target.set(0, 0, 0);
         game.camera.zoom = 1;
@@ -444,11 +442,17 @@ export const createTowerDefenseScene = async (options: {
         if (state.over) overAt ??= now;
         else overAt = undefined;
         const aim = now - lastHeroThrow > 1200;
-        const drawing =
-          volley && !reduced && !state.over && !state.offer && now >= heroCueUntil;
-        const recovering = now - lastHeroThrow < volleyInterval;
+        // A full charge can wait indefinitely. Wind up only as a shot comes due.
+        const untilShot = (1 - state.hero.shotAcc) / state.stats.rate - view.pending;
         const charging =
-          drawing && !recovering && 1 - state.hero.shotAcc <= 0.45 * state.stats.rate;
+          volley &&
+          !reduced &&
+          !state.over &&
+          !state.offer &&
+          now >= heroCueUntil &&
+          now - lastHeroThrow >= volleyInterval &&
+          untilShot > 0 &&
+          untilShot <= 0.2;
         let closest = Infinity;
         if (aim || charging) {
           for (const enemy of state.enemies) {
@@ -460,9 +464,9 @@ export const createTowerDefenseScene = async (options: {
             }
           }
         }
-        let animation: CharacterAnimationName = "combat",
-          seconds = now / 1000,
-          ready = false;
+        let animation: CharacterAnimationName =
+            volley && !state.enemies.length ? "idle" : "combat",
+          seconds = now / 1000;
         if (state.over && !state.won) {
           animation = "die";
           seconds = reduced ? player.duration("die") : (now - (overAt ?? now)) / 1000;
@@ -470,25 +474,24 @@ export const createTowerDefenseScene = async (options: {
           animation = heroCue;
           seconds = (now - heroCueAt) / 1000;
           if (animation === "throw" && volley) seconds += volley.release;
-        } else if (
-          drawing &&
-          (recovering || (charging && closest < (state.stats.range + 1) ** 2))
-        ) {
-          // A charged star waits for a target. Hold the frame just before
-          // release so even a one-tick flight can start at the visible hand.
-          ready = true;
+        } else if (charging && closest < state.stats.range ** 2) {
           animation = "throw";
-          seconds = volley.release - 1 / 60;
+          seconds = Math.max(0, volley.release - untilShot);
         }
         if (reduced && animation !== "die")
           seconds = animation === "throw" && volley ? volley.release : 0;
         const blending = pose(
           player.root,
-          ready ? "ready" : animation,
+          animation,
           now,
           reduced || !volley,
-          () => player.render(animation, seconds, animation === "combat"),
-          ready ? 220 : animation === "throw" ? 80 : 140,
+          () =>
+            player.render(
+              animation,
+              seconds,
+              animation === "combat" || animation === "idle",
+            ),
+          animation === "throw" ? 80 : 140,
         );
         if (blending) volley?.finishPoseBlend();
         // An offscreen raider may still cast a shadow into the arena.
@@ -565,11 +568,15 @@ export const createTowerDefenseScene = async (options: {
         background.setHex(dream ? 0x8b0f2e : stage.sky);
         game.scene.background = background;
         tint.setHex(stage.ground);
-        game.lighting.sun.color.copy(tint);
-        game.lighting.sun.position.set(20, 34, 20);
-        game.lighting.sun.intensity = game.visualEffects.sunlight ? 2.8 : 0;
-        game.lighting.ambient.intensity = 1.7;
-        game.setShadows(shadows);
+        lightOutdoorScene(
+          game,
+          game.controls.target,
+          sunlight,
+          morning,
+          undefined,
+          "temperate",
+        );
+        game.lighting.sun.color.multiply(tint);
         const flash = effects.render(
           state,
           view,
