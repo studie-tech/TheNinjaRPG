@@ -457,6 +457,30 @@ it("coalesces predicted sprint steps while waiting for one in-flight request", (
   expect(walker.arrival(1, 4, 4)).toBeDefined();
 });
 
+it("keeps a required sprint arrival while the preceding step is in flight", () => {
+  const onStep = vi.fn();
+  const walker = createSectorWalker(
+    { onStep, canBatchStep: (cell) => cell.row !== 2 },
+    vi.fn(),
+  );
+  walker.key("w");
+  walker.key("shift");
+  const pending = {
+    ...snapshot,
+    row: 1,
+    routeTarget: { sector: 1, x: 4, y: 1 },
+  };
+  for (let frame = 1; frame <= 24; frame++) {
+    const marker = onStep.mock.calls.length
+      ? { ...pending, travelling: true }
+      : { ...snapshot, row: 0 };
+    walker.update(marker, frame * 16, 0.016, 0);
+  }
+  expect(onStep).toHaveBeenCalledTimes(1);
+  walker.update(pending, 400, 0.016, 0);
+  expect(onStep.mock.calls.map(([p]) => p.row)).toEqual([1, 2]);
+});
+
 it("combines ordinary sprint steps and sends a stop or required arrival immediately", () => {
   const onStep = vi.fn();
   const walker = createSectorWalker(
@@ -485,11 +509,21 @@ it("combines ordinary sprint steps and sends a stop or required arrival immediat
   expect(onStep.mock.calls.map(([p]) => p.row)).toEqual([1, 3, 4, 5]);
 });
 
-it.each([true, false])(
-  "keeps a bounded stride through a delayed border check, accepted %s",
-  (accepted) => {
+it.each([
+  { accepted: true, required: false },
+  { accepted: true, required: true },
+  { accepted: false, required: false },
+])(
+  "keeps bounded sprint predictions through a delayed border check %j",
+  ({ accepted, required }) => {
     const onStep = vi.fn();
-    const walker = createSectorWalker({ onStep }, vi.fn());
+    const walker = createSectorWalker(
+      {
+        onStep,
+        canBatchStep: (cell) => cell.row !== 0 && (!required || cell.row !== 1),
+      },
+      vi.fn(),
+    );
     const start = {
       ...snapshot,
       row: 7,
@@ -515,7 +549,7 @@ it.each([true, false])(
       walker.update({ ...start, travelling: true, routeTarget }, frame * 100, 0.1, 0);
     expect(onStep).toHaveBeenCalledTimes(1);
     expect(onStep.mock.calls[0]![0]).toMatchObject({ sector: 2, row: 0 });
-    expect(walker.point()).toMatchObject({ sector: 2, row: 2 });
+    expect(walker.point()).toMatchObject({ sector: 2, row: required ? 1 : 2 });
     walker.stop();
     walker.update(
       accepted ? { ...start, sector: 2, row: 0, routeTarget } : start,
@@ -525,7 +559,10 @@ it.each([true, false])(
     );
     if (accepted) {
       expect(onStep).toHaveBeenCalledTimes(2);
-      expect(onStep.mock.calls[1]![0]).toMatchObject({ sector: 2, row: 2 });
+      expect(onStep.mock.calls[1]![0]).toMatchObject({
+        sector: 2,
+        row: required ? 1 : 2,
+      });
     } else {
       expect(onStep).toHaveBeenCalledTimes(1);
       expect(walker.point()).toMatchObject({ sector: 1, row: 7 });

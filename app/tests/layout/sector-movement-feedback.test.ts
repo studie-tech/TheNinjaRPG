@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, expect, it, vi } from "bun:test";
 import { readFileSync } from "node:fs";
 import * as toastUi from "@/components/ui/use-toast";
+import { getSectorPresenceUpdate } from "@/deltas/travel";
 import { showActionReadinessToast } from "@/libs/actionFeedback";
 import { AUTO_WAKE_MESSAGE } from "@/libs/actionReadiness";
 import { type FootingEvent, insideTravelCell } from "@/libs/sector-map/footing";
@@ -252,6 +253,7 @@ const walkScope = (
 ) => {
   const sleepers: (() => void)[] = [];
   const scope = {
+    getSectorPresenceUpdate,
     travel: { scene: { current: null } },
     isActiveRef: { current: true },
     userRef: { current: { userId: "self" } },
@@ -270,7 +272,10 @@ const walkScope = (
     pathFinderRef: {
       current: {
         getShortestPath: vi.fn(
-          (from: { col: number; row: number }, to: { col: number; row: number }) => {
+          (
+            from: { col: number; row: number },
+            to: { col: number; row: number },
+          ): (typeof from)[] | undefined => {
             const path = [];
             for (
               let col = from.col, row = from.row;
@@ -477,6 +482,30 @@ it("merges hidden broadcasts without paths or timers and animates after reactiva
   expect(test.scope.publishMotionStep).toHaveBeenCalledTimes(2);
   expect(test.scope.remoteWalksRef.current.size).toBe(0);
   expect(test.scope.motionStepsRef.current.size).toBe(0);
+});
+
+it("keeps a remote arrival without a ground route when an older walk resumes", async () => {
+  const identity = { username: "Masked", avatar: "mask", avatarLight: "mask-light" };
+  const player = { ...remotePosition(0), ...identity };
+  const test = walkScope([player], true);
+  const oldWalk = test.updateUsersList(remotePosition(10));
+  test.scope.pathFinderRef.current.getShortestPath.mockReturnValueOnce(undefined);
+  test.broadcast({
+    ...remotePosition(3),
+    username: "Other",
+    avatar: "other",
+    avatarLight: "light",
+  });
+  expect(test.scope.usersRef.current[0]).toMatchObject({
+    ...remotePosition(3),
+    ...identity,
+  });
+  expect(test.scope.remoteWalksRef.current.size).toBe(0);
+  expect(test.scope.motionStepsRef.current.size).toBe(0);
+  await test.releaseStep();
+  await oldWalk;
+  expect(test.scope.usersRef.current[0]?.longitude).toBe(3);
+  expect(test.scope.sleep).toHaveBeenCalledTimes(1);
 });
 
 it("settles a walk that becomes hidden after its pending step without scheduling more tiles", async () => {

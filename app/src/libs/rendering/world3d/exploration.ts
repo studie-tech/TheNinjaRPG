@@ -171,7 +171,7 @@ export const createSectorWalker = (
           nextSprintStep = 0;
         }
         // A delayed border acknowledgement can trail the camera by up to
-        // two more tiles. Submit only the last one from the accepted entry.
+        // two more tiles. Submit the pending landing from the accepted entry.
         crossing =
           across && current && !sameTravelCell(current, arrived)
             ? { from: arrived, landing: current, steps: crossing.steps - 1 }
@@ -296,6 +296,11 @@ export const createSectorWalker = (
           outside &&
           (!crossing ||
             (crossing.steps < 3 && (crossing.requestedAt === undefined || entering))) &&
+          // Only the border entry itself already has a request. Replacing
+          // any later prediction would skip the tile we are leaving.
+          (!crossing ||
+            (entering && crossing.steps === 1) ||
+            options.canBatchStep?.(cell) !== false) &&
           nav &&
           options.onStep &&
           (!travelling || entering || (enteredOnFoot && followingMarker))

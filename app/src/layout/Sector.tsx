@@ -934,19 +934,8 @@ const SectorScene = (props: SectorProps & { centerEntry: SectorWindowEntry }) =>
         mapAttackRelation(userData, data, warData);
       const idx = usersRef.current.findIndex((u) => u.userId === data.userId);
       if (idx !== -1 && usersRef.current[idx]) {
-        if (instantMove) {
-          // User exists - instant movement, which also ends any walk in progress
-          if (remoteWalksRef.current.delete(data.userId))
-            motionStepsRef.current.delete(data.userId);
-          usersRef.current[idx] = {
-            ...usersRef.current[idx],
-            ...data,
-            allianceStatus,
-            experience: data.experience ?? usersRef.current[idx].experience,
-            rank: data.rank ?? usersRef.current[idx].rank,
-          };
-        } else {
-          // User exists - animate movement
+        let path: TerrainHex[] | undefined;
+        if (!instantMove) {
           const currentHex = findHex(gridRef.current, {
             x: usersRef.current[idx]?.longitude ?? 0,
             y: usersRef.current[idx]?.latitude ?? 0,
@@ -956,59 +945,71 @@ const SectorScene = (props: SectorProps & { centerEntry: SectorWindowEntry }) =>
             y: data.latitude,
           });
           if (pathFinderRef.current && currentHex && targetHex) {
-            const path = pathFinderRef.current.getShortestPath(
+            path = pathFinderRef.current.getShortestPath(
               currentHex,
               targetHex,
               travel.scene.current?.routeFilter(data.sector, false),
             );
-            if (path) {
-              const walks = remoteWalksRef.current;
-              const walk = Symbol();
-              walks.set(data.userId, walk);
-              for (const tile of path) {
-                // The list changes while a walk sleeps: others leave and arrive, and a newer
-                // move or this user's departure ends the walk.
-                const index = usersRef.current.findIndex(
-                  (u) => u.userId === data.userId,
-                );
-                const before = usersRef.current[index];
-                if (!before || walks.get(data.userId) !== walk) break;
-                if (!isActiveRef.current) {
-                  // A retained scene keeps the destination without animating hidden tiles.
-                  await updateUsersList(data, true, true);
-                  break;
-                }
-                if (
-                  path.length > 1 &&
-                  tile.col === before.longitude &&
-                  tile.row === before.latitude
-                )
-                  continue;
-                const motion = publishMotionStep(
-                  data.userId,
-                  { sector: data.sector, x: before.longitude, y: before.latitude },
-                  { sector: data.sector, x: tile.col, y: tile.row },
-                );
-                usersRef.current[index] = {
-                  ...before,
-                  ...data,
-                  avatar: before.avatar,
-                  avatarLight: before.avatarLight,
-                  username: before.username,
-                  experience: data.experience ?? before.experience,
-                  rank: data.rank ?? before.rank,
-                  allianceStatus,
-                  longitude: tile.col,
-                  latitude: tile.row,
-                };
-                actorRevisionRef.current++;
-                await sleep(motion?.vault?.duration ?? SECTOR_WALK_STEP_MS);
-                if (motion && motionStepsRef.current.get(data.userId) === motion)
-                  motionStepsRef.current.delete(data.userId);
-              }
-              if (walks.get(data.userId) === walk) walks.delete(data.userId);
-            }
           }
+        }
+        // An authoritative arrival can be unreachable on foot, for example after a jump.
+        if (!path?.length) {
+          // User exists - instant movement, which also ends any walk in progress
+          if (remoteWalksRef.current.delete(data.userId))
+            motionStepsRef.current.delete(data.userId);
+          usersRef.current[idx] = {
+            ...usersRef.current[idx],
+            ...(data.userId === userRef.current?.userId
+              ? data
+              : getSectorPresenceUpdate(data)),
+            allianceStatus,
+            experience: data.experience ?? usersRef.current[idx].experience,
+            rank: data.rank ?? usersRef.current[idx].rank,
+          };
+        } else {
+          const walks = remoteWalksRef.current;
+          const walk = Symbol();
+          walks.set(data.userId, walk);
+          for (const tile of path) {
+            // The list changes while a walk sleeps: others leave and arrive, and a newer
+            // move or this user's departure ends the walk.
+            const index = usersRef.current.findIndex((u) => u.userId === data.userId);
+            const before = usersRef.current[index];
+            if (!before || walks.get(data.userId) !== walk) break;
+            if (!isActiveRef.current) {
+              // A retained scene keeps the destination without animating hidden tiles.
+              await updateUsersList(data, true, true);
+              break;
+            }
+            if (
+              path.length > 1 &&
+              tile.col === before.longitude &&
+              tile.row === before.latitude
+            )
+              continue;
+            const motion = publishMotionStep(
+              data.userId,
+              { sector: data.sector, x: before.longitude, y: before.latitude },
+              { sector: data.sector, x: tile.col, y: tile.row },
+            );
+            usersRef.current[index] = {
+              ...before,
+              ...data,
+              avatar: before.avatar,
+              avatarLight: before.avatarLight,
+              username: before.username,
+              experience: data.experience ?? before.experience,
+              rank: data.rank ?? before.rank,
+              allianceStatus,
+              longitude: tile.col,
+              latitude: tile.row,
+            };
+            actorRevisionRef.current++;
+            await sleep(motion?.vault?.duration ?? SECTOR_WALK_STEP_MS);
+            if (motion && motionStepsRef.current.get(data.userId) === motion)
+              motionStepsRef.current.delete(data.userId);
+          }
+          if (walks.get(data.userId) === walk) walks.delete(data.userId);
         }
       } else if (data.userId !== userRef.current?.userId) {
         // New identities come from the authenticated, masked sector reads. The viewer's
