@@ -1,5 +1,4 @@
 import { characterDyeMask } from "@/libs/characterSprites/dyeMasks";
-import { characterAtlasFrame } from "@/libs/characterSprites/frames";
 import type {
   CharacterAssetSheet,
   CharacterConfig,
@@ -7,8 +6,6 @@ import type {
 } from "@/validators/characterAsset";
 import { characterBodyParts } from "@/validators/characterAsset";
 import type {
-  CharacterAnimationName,
-  CharacterDirection,
   CharacterMaterial,
   SpriteAppearance,
   SpriteLayer,
@@ -18,12 +15,6 @@ import {
   characterDyeZones,
   characterMaterials,
 } from "@/validators/characterSprites";
-
-/** Authored attack columns share one clock across weapons, bodies and clothing. */
-export const CHARACTER_ATTACK_FRAME_MS = 80;
-
-/** Authored idle holds are sampled together across every visible layer of an actor. */
-export const CHARACTER_IDLE_FRAME_MS = 200;
 
 /** A layer's full poses and its optional movement-only atlas share the same visual selection. */
 export type CharacterSheet = {
@@ -495,51 +486,4 @@ type DyeAtlas = {
   fourTone?: CharacterAssetSheet["fourTone"];
   travel?: DyeAtlas;
   offhand?: DyeAtlas;
-};
-
-/** Authored pose duration shared by sampling and retained actor updates. */
-const characterFrameDuration = (
-  state: CharacterAnimationName,
-  layout?: CharacterLayout,
-) =>
-  layout?.frameMs?.[state] ??
-  (state === "walk"
-    ? 180
-    : state === "idle" || state === "combat"
-      ? CHARACTER_IDLE_FRAME_MS
-      : CHARACTER_ATTACK_FRAME_MS);
-
-/**
- * Sample elapsed milliseconds: resting/walking cycles loop, attacks clamp, and reduced motion holds the first pose.
- * Missing clips use the neutral held pose; scene code owns cue expiry.
- */
-export const characterFrame = (
-  characterCatalog: CharacterCatalog,
-  sheet: CharacterSheet,
-  state: CharacterAnimationName,
-  direction: CharacterDirection,
-  elapsed: number,
-  reducedMotion = false,
-) => {
-  const layout = characterCatalog.layouts[sheet.layout];
-  if (!layout) throw new Error("Missing sprite layout");
-  const facing = layout.facings?.[direction];
-  const row = facing?.row ?? (direction === 4 ? 1 : direction === 5 ? 3 : direction);
-  const animation = ([state, "stand", "idle", "walk"] as const).find(
-    (name) => layout.clips[name]?.[row]?.length,
-  );
-  const frames = animation ? layout.clips[animation]?.[row] : undefined;
-  if (!frames?.length) return null;
-  const duration = characterFrameDuration(state, layout);
-  const step = reducedMotion ? 0 : Math.floor(Math.max(0, elapsed) / duration);
-  const index =
-    state === "idle" || state === "combat" || state === "walk"
-      ? step % frames.length
-      : Math.min(step, frames.length - 1);
-  const frame = frames[index] ?? frames[0];
-  if (frame === undefined) return null;
-  return {
-    ...characterAtlasFrame(layout, animation ?? state, frame),
-    ...(facing?.mirror ? { mirror: true } : {}),
-  };
 };
