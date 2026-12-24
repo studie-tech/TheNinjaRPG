@@ -276,6 +276,7 @@ import {
   insertUserItems,
   insertUserItemVariantForPurchaseVariant,
   kessenGoodsCondition,
+  listAffectedAisForItemDelete,
   listItemEffectReferencesForDelete,
   listItemForDelete,
   listItemForGetAll,
@@ -906,7 +907,7 @@ export const itemRouter = createTRPCRouter({
           return errorResponse(
             input.force
               ? "Delete incomplete — an evolution or variant now requires this item. Remove the reference and retry."
-              : "Delete incomplete — a player, quest, item effect, evolution or variant now uses this item. Review its impact and retry.",
+              : "Delete incomplete — a player, AI wardrobe, quest, item effect, evolution or variant now uses this item. Review its impact and retry.",
           );
         }
         // Record the deletion before retryable cleanup loses the item's metadata.
@@ -914,10 +915,10 @@ export const itemRouter = createTRPCRouter({
       }
       // Variant saves require a live parent; load variant and owner cleanup lists together
       // once the parent is gone.
-      const [variants, owners, wardrobeAis] = await Promise.all([
+      const [variants, owners, affectedAis] = await Promise.all([
         listItemVariantForDelete(ctx.drizzle, input),
         listItemOwnersForDelete(ctx.drizzle, input),
-        listAiCosmeticUsers(ctx.drizzle, { itemId: input.id }),
+        listAffectedAisForItemDelete(ctx.drizzle, input.id),
       ]);
       if (variants.length > 0) {
         await deleteUserItemVariantForDelete(ctx.drizzle, variants);
@@ -946,7 +947,7 @@ export const itemRouter = createTRPCRouter({
         outdateProposalsFor(
           ctx.drizzle,
           "AI",
-          wardrobeAis.map(({ userId }) => userId),
+          affectedAis.map(({ id }) => id),
           reason,
         ),
       ]);
@@ -1831,7 +1832,7 @@ export const itemRouter = createTRPCRouter({
         outdateProposalsFor(
           ctx.drizzle,
           "AI",
-          wardrobeAis.map(({ userId }) => userId),
+          wardrobeAis.map(({ id }) => id),
           reason,
         ),
       ]);
@@ -4427,10 +4428,11 @@ export const recordOwnedDeleteActionLogs = async (
 
 /** Read everything that still depends on an item: owner totals and content references. */
 const fetchItemDeleteImpact = async (client: DrizzleClient, input: { id: string }) => {
-  const [[ownerSummary], quests, items] = await Promise.all([
+  const [[ownerSummary], quests, items, wardrobeAis] = await Promise.all([
     summarizeItemOwnersForDelete(client, input),
     listQuestReferencesForDelete(client, input),
     listItemEffectReferencesForDelete(client, input),
+    listAiCosmeticUsers(client, { itemId: input.id }),
   ]);
   const ownerCount = ownerSummary?.ownerCount ?? 0;
   const learnedRecipeCount = ownerSummary?.learnedRecipeCount ?? 0;
@@ -4440,8 +4442,13 @@ const fetchItemDeleteImpact = async (client: DrizzleClient, input: { id: string 
     quantity: ownerSummary?.quantity ?? 0,
     quests,
     items,
+    wardrobeAis,
     inUse:
-      ownerCount > 0 || learnedRecipeCount > 0 || quests.length > 0 || items.length > 0,
+      ownerCount > 0 ||
+      learnedRecipeCount > 0 ||
+      quests.length > 0 ||
+      items.length > 0 ||
+      wardrobeAis.length > 0,
   };
 };
 
@@ -4456,6 +4463,8 @@ const describeItemDeleteImpact = (
       `${plural(impact.ownerCount, "player")} ${impact.ownerCount === 1 ? "owns" : "own"} it (${impact.quantity} in total)`,
     impact.learnedRecipeCount > 0 &&
       `${plural(impact.learnedRecipeCount, "player")} ${impact.learnedRecipeCount === 1 ? "has" : "have"} learned its recipe`,
+    impact.wardrobeAis.length > 0 &&
+      `${plural(impact.wardrobeAis.length, "AI wardrobe")} ${impact.wardrobeAis.length === 1 ? "uses" : "use"} it (${impact.wardrobeAis.map((ai) => ai.name).join(", ")})`,
     impact.quests.length > 0 &&
       `${plural(impact.quests.length, "quest")} ${impact.quests.length === 1 ? "references" : "reference"} it (${impact.quests.map((q) => q.name).join(", ")})`,
     impact.items.length > 0 &&

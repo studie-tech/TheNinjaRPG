@@ -763,6 +763,7 @@ describe("staff item selector refreshes", () => {
   );
 
   const unusedItemImpact = {
+    wardrobeAis: [],
     ownerCount: 0,
     learnedRecipeCount: 0,
     quantity: 0,
@@ -854,7 +855,9 @@ describe("staff item selector refreshes", () => {
       const { view, refetch, refetchImpact } = renderManualItems(unusedItemImpact, {
         deleteItem,
       });
-      expect(view.getByText(/no quest or item references it/)).toBeTruthy();
+      expect(
+        view.getByText(/no AI wardrobe, quest or item references it/),
+      ).toBeTruthy();
       fireEvent.click(view.getByRole("button", { name: "Delete item" }));
       await waitFor(() => expect(deleteItem).toHaveBeenCalledTimes(1));
       expect(deleteItem).toHaveBeenCalledWith(
@@ -872,6 +875,22 @@ describe("staff item selector refreshes", () => {
       expect(catalogueInvalidations.getAllNames).toHaveBeenCalledTimes(success ? 1 : 0);
     },
   );
+
+  it("requires confirmation for an item used only in an AI wardrobe", () => {
+    const { view } = renderManualItems({
+      ...unusedItemImpact,
+      wardrobeAis: [{ id: "actor", name: "Shipwright" }],
+      inUse: true,
+    });
+    expect(view.getByText(/Used in 1 AI wardrobe/)).toBeTruthy();
+    expect(view.getByText(/Shipwright/)).toBeTruthy();
+    const proceed = view.getByRole("button", { name: "Delete anyway" });
+    expect(proceed.hasAttribute("disabled")).toBe(true);
+    fireEvent.change(view.getByLabelText("Delete anyway"), {
+      target: { value: data.name },
+    });
+    expect(proceed.hasAttribute("disabled")).toBe(false);
+  });
 
   it("warns staff and requires confirmation when only a learned recipe remains", () => {
     const { view } = renderManualItems({
@@ -899,6 +918,7 @@ describe("staff item selector refreshes", () => {
     );
     const { view, refetch } = renderManualItems(
       {
+        wardrobeAis: [],
         ownerCount: 3,
         learnedRecipeCount: 0,
         quantity: 5,
@@ -971,6 +991,7 @@ describe("staff item selector refreshes", () => {
 
   it("caps long reference lists and resets expanded state when the dialog closes", () => {
     const { view } = renderManualItems({
+      wardrobeAis: [],
       ownerCount: 0,
       learnedRecipeCount: 0,
       quantity: 0,
@@ -1006,6 +1027,7 @@ describe("staff item selector refreshes", () => {
   it("tailors the hide recommendation when the item is already hidden", () => {
     const { view } = renderManualItems(
       {
+        wardrobeAis: [],
         ownerCount: 1,
         learnedRecipeCount: 0,
         quantity: 2,
