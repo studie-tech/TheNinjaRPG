@@ -28,6 +28,57 @@ import { characterMaterials } from "@/validators/characterSprites";
 type ModelBody = CharacterModelProfile["variants"]["male"];
 type ModelVariant = ModelBody["main"][number];
 
+// Both standard bodies expose these joints at every detail level. Keeping the contract
+// on the publisher lets equipment bind without fetching the body for every edit.
+const standardBodyJoints = new Set([
+  "root",
+  "ik_foot_root",
+  "ik_hand_root",
+  "ik_hand_gun",
+  "pelvis",
+  "hipAttachBack",
+  "hipAttachFront",
+  "spine_01",
+  "spine_02",
+  "spine_03",
+  "backAttach",
+  "neck_01",
+  "head",
+  "faceAttach",
+  "headAttach",
+  "jaw",
+  "fox_tail_root",
+  "fox_tail_mid",
+  "fox_tail_tip",
+  ...[
+    "ik_foot",
+    "ik_hand",
+    "hipAttach",
+    "clavicle",
+    "shoulderAttach",
+    "upperarm",
+    "lowerarm",
+    "elbowAttach",
+    "hand",
+    "prop",
+    "lowerarm_twist_01",
+    "upperarm_twist_01",
+    "eye",
+    "eyeLight",
+    "thigh",
+    "calf",
+    "calf_twist_01",
+    "foot",
+    "ball",
+    "kneeAttach",
+    "thigh_twist_01",
+    "armor_shoulder",
+    ...["index", "middle", "pinky", "ring", "thumb"].flatMap((finger) =>
+      [1, 2, 3].map((segment) => `${finger}_0${segment}`),
+    ),
+  ].flatMap((name) => [`${name}_l`, `${name}_r`]),
+]);
+
 /** Validate changed geometry and derive actual surface controls before a definition can be published or saved. */
 export const validateCharacterModelResources = async (
   input: CharacterModelProfile,
@@ -188,19 +239,26 @@ export const validateCharacterModelResources = async (
     }
     const template =
       source.animations || model.profile === "body" ? source.main[0] : undefined;
-    const bodyJoints = template && registerRig(template, source.animations);
+    const bodyJoints = template
+      ? registerRig(template, source.animations)
+      : standardBodyJoints;
+    if (
+      model.profile === "body" &&
+      [...standardBodyJoints].some((name) => !bodyJoints.has(name))
+    )
+      throw new Error("The character rig must preserve all standard body joints.");
     const rows = handVariants.flatMap(({ poses, rig, animations }) => {
       const joints = rig ? registerRig(rig, animations) : bodyJoints;
       return poses.flat().map((row) => ({ row, joints }));
     });
     for (const { row, joints } of rows) {
-      if (joints && row.attachments.some(({ bone }) => !joints.has(bone)))
+      if (row.attachments.some(({ bone }) => !joints.has(bone)))
         throw new Error("The character rig is missing required attachment joints.");
       const expected = surfaces.get(canonicalJson(row));
       for (const variant of levels(row)) {
         const { cloth, contact, requiredJoints } =
           surfaces.get(canonicalJson(variant)) ?? {};
-        if (joints && requiredJoints?.some((name) => !joints.has(name)))
+        if (requiredJoints?.some((name) => !joints.has(name)))
           throw new Error("Character part uses an unavailable joint on the body rig.");
         if (
           contact &&
@@ -511,6 +569,13 @@ export const validateCharacterModelDocument = (
         primitive.indices === undefined ? undefined : accessors[primitive.indices];
       if (primitive.indices !== undefined && !indices)
         throw new Error("The model references missing triangle indices.");
+      if (
+        indices &&
+        (indices.type !== "SCALAR" ||
+          indices.normalized ||
+          ![5121, 5123, 5125].includes(indices.componentType ?? -1))
+      )
+        throw new Error("Triangle indices must be unsigned scalar integers.");
       if (Object.values(primitive.attributes).some((index) => !accessors[index]))
         throw new Error("The model references missing vertex attributes.");
       const corners = indices?.count ?? count;
@@ -802,6 +867,11 @@ const inspectCharacterModelSurfaces = async (
         channel = node.geometry.getAttribute("_dye_channel"),
         region = node.geometry.getAttribute("_dye_region"),
         natural = node.geometry.getAttribute("_body_region");
+      const indices = node.geometry.index;
+      if (indices)
+        for (let i = 0; i < indices.count; i++)
+          if (indices.getX(i) >= position.count)
+            throw new Error("A character triangle references a missing vertex.");
       const skin = bones ? characterPartSkin(node.geometry) : [];
       const isSelected = selected.has(node);
       // The runtime grafts every cloth chain in a selected skin, including unweighted controls.

@@ -479,6 +479,55 @@ it("checks selected skin influences against the body template", async () => {
   );
 });
 
+it.each(["main", "offhand"] as const)(
+  "checks held and stowed %s sockets against the standard body without fetching a rig",
+  async (hand) => {
+    const { equipment, read } = equipmentResources();
+    for (const body of Object.values(equipment.variants)) delete body.motionSets;
+    const female = equipment.variants.female;
+    const worn = (bone: string) => ({
+      ...female.main[0]!,
+      attachments: [{ node: "Outfit", bone, dropOnDefeat: false }],
+    });
+    female.stowed = {
+      animations: ["punch"],
+      main: [worn("backAttach")],
+      offhand: [worn("hipAttach_l")],
+    };
+    const saved = await validateCharacterModelResources(equipment, null);
+    expect(
+      read.mock.calls.every(([url]) => String(url).endsWith("custom-weapon")),
+    ).toBe(true);
+    female.stowed[hand]![0]!.attachments[0]!.bone = "backTypo";
+    await expect(validateCharacterModelResources(equipment, saved)).rejects.toThrow(
+      "attachment joints",
+    );
+    delete female.stowed;
+    female[hand]![0]!.attachments[0]!.bone = "hand_typo";
+    await expect(validateCharacterModelResources(equipment, saved)).rejects.toThrow(
+      "attachment joints",
+    );
+  },
+);
+
+it("checks weighted garment joints against the standard body", async () => {
+  await expect(
+    validateGeometry("glove", zonedModel([1, 1, 1], "index_03_r")),
+  ).resolves.toBeDefined();
+  vi.restoreAllMocks();
+  await expect(
+    validateGeometry("bad-glove", zonedModel([1, 1, 1], "index_04_r")),
+  ).rejects.toThrow("unavailable joint");
+});
+
+it("keeps the standard body compatible with published equipment", async () => {
+  const { model } = customBodyResources();
+  model.profile = "body";
+  await expect(validateCharacterModelResources(model, null)).rejects.toThrow(
+    "standard body joints",
+  );
+});
+
 it("checks rigid pieces against the custom body rig", async () => {
   const f = equipmentResources();
   const socket = f.equipment.variants.male.main[0]!;
@@ -1137,6 +1186,59 @@ it("rejects cycles and repeated children even outside the selected mesh", () => 
     "repeated children",
   );
 });
+it("checks decoded triangle indices against vertex counts at every detail level", async () => {
+  const { resource } = modelResources(),
+    model = nativeCharacterModel();
+  const indexed = (last: number) => {
+    const { data, binary } = zonedModelParts([1, 1, 1]);
+    const indices = new Uint16Array([0, 1, last]);
+    const bytes = new Uint8Array(binary.length + indices.byteLength);
+    bytes.set(binary);
+    bytes.set(new Uint8Array(indices.buffer), binary.length);
+    data.buffers[0]!.byteLength = bytes.length;
+    Object.assign(data.meshes[0]!.primitives[0]!, { indices: data.accessors.length });
+    data.accessors.push({
+      bufferView: data.bufferViews.length,
+      count: 3,
+      componentType: 5123,
+      type: "SCALAR",
+    });
+    data.bufferViews.push({
+      buffer: 0,
+      byteOffset: binary.length,
+      byteLength: indices.byteLength,
+    });
+    return resource(`triangle-${last}`, glb(data, bytes));
+  };
+  const full = indexed(2);
+  for (const body of Object.values(model.variants)) body.main[0]!.media = full;
+  const saved = await validateCharacterModelResources(model, null);
+  const piece = model.variants.male.main[0]!;
+  piece.detail = { distant: indexed(3) };
+  await expect(validateCharacterModelResources(model, saved)).rejects.toThrow(
+    "missing vertex",
+  );
+  delete piece.detail;
+  piece.media = indexed(42);
+  await expect(validateCharacterModelResources(model, saved)).rejects.toThrow(
+    "missing vertex",
+  );
+});
+
+it.each([
+  { type: "VEC3", componentType: 5123 },
+  { type: "SCALAR", componentType: 5122 },
+  { type: "SCALAR", componentType: 5126 },
+  { type: "SCALAR", componentType: 5123, normalized: true },
+])("rejects invalid triangle index layout %j", (layout) => {
+  const data = document();
+  Object.assign(data.meshes[0]!.primitives[0]!, { indices: 1 });
+  data.accessors.push({ count: 3, ...layout });
+  expect(() => validateCharacterModelDocument(glb(data), variant)).toThrow(
+    "unsigned scalar",
+  );
+});
+
 it("bounds triangle counts, validates attributes and requires dye labels on coloured meshes", () => {
   const base = document();
   base.accessors[0]!.count = 300001;
@@ -1310,7 +1412,7 @@ it("inspects every detail resource and rejects lost dyes, rigs or body coverage"
   model.variants.female.main[0]!.detail!.distant = reference(
     "wrong-rig",
     [2, 2, 2],
-    "missing-root",
+    "pelvis",
   );
   await expect(validateCharacterModelResources(model, null)).rejects.toThrow(
     "preserve the source rig",
