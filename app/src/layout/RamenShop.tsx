@@ -13,6 +13,7 @@ import BanInfo from "@/layout/BanInfo";
 import ContentBox from "@/layout/ContentBox";
 import Image from "@/layout/Image";
 import Loader from "@/layout/Loader";
+import { PageBanner, usePageArt } from "@/layout/PageArt";
 import { showMutationToast } from "@/libs/toast";
 import type { UserWithRelations } from "@/routers/profile";
 import type { RamenOption } from "@/utils/ramen";
@@ -80,12 +81,11 @@ export const RamenMenu = ({ showImage }: RamenMenuProps) => {
   return (
     <>
       {showImage && (
-        <Image
-          alt="Ramen shop"
+        <PageBanner
           src={IMG_RAMEN_WELCOME}
-          width={512}
+          alt="Ramen shop"
           height={221}
-          className="w-full"
+          priority={false}
         />
       )}
       {purchaseError && (
@@ -151,6 +151,7 @@ interface MenuEntryProps {
 const MenuEntry: React.FC<MenuEntryProps> = (props) => {
   // Destructure
   const { title, entry, image, userData, isPending, onPurchase } = props;
+  const showArt = usePageArt();
 
   // Get current village
   const { data: sectorVillage } = api.travel.getVillageInSector.useQuery(
@@ -177,18 +178,20 @@ const MenuEntry: React.FC<MenuEntryProps> = (props) => {
   return (
     <button
       type="button"
-      className={`text-center ${isUnavailable ? "cursor-not-allowed" : "hover:cursor-pointer"}`}
+      className={`text-center ${showArt ? "" : "bg-card enabled:hover:bg-accent mx-1 rounded-lg border p-2 not-italic"} ${isUnavailable ? "cursor-not-allowed" : "hover:cursor-pointer"}`}
       disabled={isPending || isUnavailable}
       onClick={onPurchase}
       aria-describedby={`ramen-${entry}-availability`}
     >
-      <Image
-        alt={title}
-        src={image}
-        width={256}
-        height={256}
-        className={isUnavailable ? "opacity-50 grayscale" : "hover:opacity-30"}
-      />
+      {showArt && (
+        <Image
+          alt={title}
+          src={image}
+          width={256}
+          height={256}
+          className={isUnavailable ? "opacity-50 grayscale" : "hover:opacity-30"}
+        />
+      )}
       <p>{title}</p>
       <p className="text-success">+{healPerc.toFixed()}% SP/CP</p>
       <p className="text-destructive">-{formatAmount(cost)} ryo</p>

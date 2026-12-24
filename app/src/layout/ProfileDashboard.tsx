@@ -58,6 +58,7 @@ import LevelUpBtn from "@/layout/LevelUpBtn";
 import Link from "@/layout/Link";
 import Loader from "@/layout/Loader";
 import { LogbookActive } from "@/layout/Logbook";
+import { PageArt } from "@/layout/PageArt";
 import { QueryError } from "@/layout/QueryError";
 import { PendingRewardChoices } from "@/layout/RewardChoice";
 import { academyQuestIdsAtom } from "@/libs/academyLessons";
@@ -1351,26 +1352,28 @@ function ContentCard({
     <Card
       className={cn("group flex flex-row overflow-hidden", !isCompact && "sm:flex-col")}
     >
-      <div
-        className={cn(
-          "bg-muted relative m-3 mr-0 aspect-square w-24 shrink-0 self-start overflow-hidden rounded-md",
-          !isCompact && "sm:m-0 sm:aspect-[4/3] sm:w-full sm:rounded-none",
-        )}
-      >
-        {entry.image ? (
-          <Image
-            src={entry.image}
-            alt=""
-            width={640}
-            height={480}
-            className="absolute inset-0 h-full w-full object-cover object-center"
-          />
-        ) : (
-          <div className="flex h-full items-center justify-center">
-            <BookOpen className="h-6 w-6 text-muted-foreground sm:h-10 sm:w-10" />
-          </div>
-        )}
-      </div>
+      <PageArt>
+        <div
+          className={cn(
+            "bg-muted relative m-3 mr-0 aspect-square w-24 shrink-0 self-start overflow-hidden rounded-md",
+            !isCompact && "sm:m-0 sm:aspect-[4/3] sm:w-full sm:rounded-none",
+          )}
+        >
+          {entry.image ? (
+            <Image
+              src={entry.image}
+              alt=""
+              width={640}
+              height={480}
+              className="absolute inset-0 h-full w-full object-cover object-center"
+            />
+          ) : (
+            <div className="flex h-full items-center justify-center">
+              <BookOpen className="h-6 w-6 text-muted-foreground sm:h-10 sm:w-10" />
+            </div>
+          )}
+        </div>
+      </PageArt>
       <div className="flex min-w-0 flex-1 flex-col">
         <CardHeader className={cn("p-3 pb-1", !isCompact && "sm:p-6 sm:pb-2")}>
           <div className="flex h-6 items-center gap-2 overflow-hidden">

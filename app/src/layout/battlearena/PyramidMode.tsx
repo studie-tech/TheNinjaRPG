@@ -10,6 +10,7 @@ import Confirm from "@/layout/Confirm";
 import Image from "@/layout/Image";
 import Loader from "@/layout/Loader";
 import { LogbookEntry } from "@/layout/Logbook";
+import { PageArt } from "@/layout/PageArt";
 import { QuestTeams } from "@/layout/QuestTeams";
 import { orderTowers, type TowerState, towerState } from "@/libs/battleArena";
 import { getRewardArray } from "@/libs/objectives";
@@ -200,17 +201,19 @@ export function PyramidMode() {
                   state.kind === "climbing" && "border-amber-500",
                 )}
               >
-                <div className="relative h-28 w-full shrink-0 overflow-hidden rounded-lg bg-gradient-to-br from-amber-700 to-amber-950 @min-[600px]:h-28 @min-[600px]:w-28">
-                  {tower.image && (
-                    <Image
-                      alt=""
-                      src={tower.image}
-                      fill
-                      sizes="112px"
-                      className="object-cover"
-                    />
-                  )}
-                </div>
+                <PageArt>
+                  <div className="relative h-28 w-full shrink-0 overflow-hidden rounded-lg bg-gradient-to-br from-amber-700 to-amber-950 @min-[600px]:h-28 @min-[600px]:w-28">
+                    {tower.image && (
+                      <Image
+                        alt=""
+                        src={tower.image}
+                        fill
+                        sizes="112px"
+                        className="object-cover"
+                      />
+                    )}
+                  </div>
+                </PageArt>
                 <div className="flex min-w-0 flex-1 flex-col gap-1.5">
                   <TowerHeading name={tower.name} state={state} />
                   {tower.description && (
@@ -344,17 +347,19 @@ export function PyramidMode() {
                 key={tower.id}
                 className="bg-muted/40 flex items-center gap-3 rounded-xl border p-2"
               >
-                <div className="relative h-14 w-14 shrink-0 overflow-hidden rounded-lg bg-gradient-to-br from-slate-500 to-slate-800">
-                  {tower.image && (
-                    <Image
-                      alt=""
-                      src={tower.image}
-                      fill
-                      sizes="56px"
-                      className="object-cover"
-                    />
-                  )}
-                </div>
+                <PageArt>
+                  <div className="relative h-14 w-14 shrink-0 overflow-hidden rounded-lg bg-gradient-to-br from-slate-500 to-slate-800">
+                    {tower.image && (
+                      <Image
+                        alt=""
+                        src={tower.image}
+                        fill
+                        sizes="56px"
+                        className="object-cover"
+                      />
+                    )}
+                  </div>
+                </PageArt>
                 <div className="min-w-0 flex-1 text-sm">
                   <p className="flex items-center gap-1.5 font-semibold">
                     <Lock className="h-3.5 w-3.5 shrink-0" aria-hidden />

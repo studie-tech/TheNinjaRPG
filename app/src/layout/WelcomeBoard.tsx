@@ -14,6 +14,7 @@ import {
 import type { SplashAnnouncement } from "@/drizzle/schema";
 import Image from "@/layout/Image";
 import Link from "@/layout/Link";
+import { usePageArt } from "@/layout/PageArt";
 
 /** Illustrated announcement panels follow editorial priority in a responsive reading order. */
 export function WelcomeBoard({
@@ -23,6 +24,7 @@ export function WelcomeBoard({
   announcements: readonly AnnouncementCard[];
   onNavigate?: () => void;
 }) {
+  const showArt = usePageArt();
   return (
     <div className="splash-board">
       <div className="splash-stories">
@@ -40,7 +42,7 @@ export function WelcomeBoard({
                 <span>{entry.name}</span>
               </h3>
               <div
-                className={`splash-story-body ${entry.image ? "" : "splash-story-without-art"}`}
+                className={`splash-story-body ${showArt && entry.image ? "" : "splash-story-without-art"}`}
               >
                 <div className="splash-story-copy">
                   <p>{entry.description}</p>
@@ -53,7 +55,7 @@ export function WelcomeBoard({
                     <ArrowUpRight aria-hidden="true" />
                   </Link>
                 </div>
-                {entry.image && (
+                {showArt && entry.image && (
                   <div className="splash-story-art">
                     <Image
                       src={entry.image}

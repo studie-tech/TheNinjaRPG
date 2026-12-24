@@ -32,9 +32,11 @@ import Image from "@/layout/Image";
 import Loader from "@/layout/Loader";
 import { LogbookEntry } from "@/layout/Logbook";
 import MissionPicker, {
+  MISSION_TEXT_TILE_CLASSES,
   MISSION_TILE_CLASSES,
   MISSION_TILE_IMAGE_CLASSES,
 } from "@/layout/MissionPicker";
+import { PageBanner, usePageArt } from "@/layout/PageArt";
 import { PvpWinLocations } from "@/layout/PvpWinLocations";
 import { actionPrerequisiteUser } from "@/libs/actionReadiness";
 import { acceptsQuickPvp } from "@/libs/quest";
@@ -63,6 +65,7 @@ interface MissionHallProps {
 export default function MissionHall({ userData }: MissionHallProps) {
   const { prepareQuestStartUpdate, updateQuestStart } = useQuestStartCacheUpdate();
   const { prepareUserUpdate, updateUser } = useUserInfo();
+  const showArt = usePageArt();
   const activeContext = `${userData.userId}:${userData.sector}`;
   const activeUserIdRef = useRef(userData.userId);
   activeUserIdRef.current = userData.userId;
@@ -214,14 +217,7 @@ export default function MissionHall({ userData }: MissionHallProps) {
     <>
       {!currentQuest && (
         <>
-          <Image
-            alt="welcome"
-            src={IMG_BUILDING_MISSIONHALL}
-            width={512}
-            height={195}
-            className="w-full"
-            priority={true}
-          />
+          <PageBanner src={IMG_BUILDING_MISSIONHALL} alt="welcome" />
           <p className="p-3 text-center font-bold">
             Missions are special assignments that advance the game&apos;s narrative.
             They can only be started here at the Mission Hall.
@@ -278,7 +274,12 @@ export default function MissionHall({ userData }: MissionHallProps) {
         </div>
       )}
       {!currentQuest && !isPending && (
-        <div className="grid grid-cols-3 gap-4 p-3 text-center italic">
+        <div
+          className={cn(
+            "grid p-3 text-center",
+            showArt ? "grid-cols-3 gap-4 italic" : "grid-cols-2 gap-2 sm:grid-cols-3",
+          )}
+        >
           {getMissionHallSettings(userData.isOutlaw).map((setting) => {
             const { filtered, rankInfo } = filterMissionHallQuests(
               regularMissions,
@@ -423,21 +424,24 @@ export default function MissionHall({ userData }: MissionHallProps) {
                         disabled={grayScale || isSpecificStartBlocked}
                         className={cn(
                           "disabled:cursor-not-allowed disabled:opacity-60",
+                          !showArt && MISSION_TEXT_TILE_CLASSES,
                           grayScale || isSpecificStartBlocked
                             ? "grayscale filter"
                             : MISSION_TILE_CLASSES,
                         )}
                       >
-                        <Image
-                          alt=""
-                          className={MISSION_TILE_IMAGE_CLASSES}
-                          src={setting.image}
-                          width={256}
-                          height={256}
-                        />
+                        {showArt && (
+                          <Image
+                            alt=""
+                            className={MISSION_TILE_IMAGE_CLASSES}
+                            src={setting.image}
+                            width={256}
+                            height={256}
+                          />
+                        )}
                         <p className="font-bold">{setting.name}</p>
                         <p className="flex flex-col">
-                          {count} available · random
+                          {count} available{(showArt || count > 0) && " · random"}
                           {rankInfo && (
                             <span className="text-yellow-500"> {rankInfo}</span>
                           )}

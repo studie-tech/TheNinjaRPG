@@ -16,6 +16,7 @@ import ContentBox from "@/layout/ContentBox";
 import Image from "@/layout/Image";
 import Link from "@/layout/Link";
 import NavTabs from "@/layout/NavTabs";
+import { PageArt } from "@/layout/PageArt";
 import { showMutationToast } from "@/libs/toast";
 import type { GuideSummary } from "@/queries/guide";
 import { groupBy } from "@/utils/grouping";
@@ -121,13 +122,15 @@ export const GuideHub: React.FC<GuideHubProps> = ({ articles }) => {
             href={`/guide/${featured.slug}`}
             className="group mt-4 flex items-center gap-3 rounded-lg border p-3 transition-colors hover:border-orange-500 hover:bg-orange-500/5"
           >
-            <Image
-              src={featured.image || IMG_MANUAL_COMBAT}
-              alt={featured.title}
-              width={320}
-              height={160}
-              className="h-[88px] w-36 shrink-0 rounded-md border object-cover"
-            />
+            <PageArt>
+              <Image
+                src={featured.image || IMG_MANUAL_COMBAT}
+                alt={featured.title}
+                width={320}
+                height={160}
+                className="h-[88px] w-36 shrink-0 rounded-md border object-cover"
+              />
+            </PageArt>
             <div className="min-w-0">
               <p className="font-bold text-xs uppercase tracking-wide text-muted-foreground">
                 Start here
@@ -194,7 +197,9 @@ export const GuideHubSkeleton: React.FC = () => (
         />
       </fieldset>
       <div className="mt-4 flex items-center gap-3 rounded-lg border p-3">
-        <Skeleton className="h-[88px] w-36 shrink-0" />
+        <PageArt>
+          <Skeleton className="h-[88px] w-36 shrink-0" />
+        </PageArt>
         <div className="flex min-w-0 grow flex-col gap-2">
           <Skeleton className="h-3 w-20" />
           <Skeleton className="h-4 w-1/2" />
@@ -221,7 +226,9 @@ export const GuideHubSkeleton: React.FC = () => (
               className="flex gap-3 rounded-lg border p-3"
               aria-hidden="true"
             >
-              <Skeleton className="h-20 w-32 shrink-0" />
+              <PageArt>
+                <Skeleton className="h-20 w-32 shrink-0" />
+              </PageArt>
               <div className="flex min-w-0 grow flex-col gap-2">
                 <Skeleton className="h-4 w-3/4" />
                 <Skeleton className="h-3 w-full" />
@@ -253,13 +260,15 @@ const GuideCard: React.FC<{ article: GuideSummary; isStaff: boolean }> = ({
   return (
     <div className="flex gap-3 rounded-lg border p-3">
       <Link href={`/guide/${article.slug}`} className="flex min-w-0 grow gap-3">
-        <Image
-          src={article.image || IMG_MANUAL_COMBAT}
-          alt={article.title}
-          width={256}
-          height={128}
-          className="h-20 w-32 shrink-0 rounded-md border object-cover"
-        />
+        <PageArt>
+          <Image
+            src={article.image || IMG_MANUAL_COMBAT}
+            alt={article.title}
+            width={256}
+            height={128}
+            className="h-20 w-32 shrink-0 rounded-md border object-cover"
+          />
+        </PageArt>
         <div className="min-w-0">
           <p className="font-bold leading-tight">{article.title}</p>
           {article.excerpt && (

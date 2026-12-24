@@ -16,6 +16,7 @@ import type { SplashAnnouncement } from "@/drizzle/schema";
 import { ChunkErrorBoundary } from "@/layout/ChunkErrorBoundary";
 import Image from "@/layout/Image";
 import Loader from "@/layout/Loader";
+import { PageArt } from "@/layout/PageArt";
 import { WelcomeBoard } from "@/layout/WelcomeBoard";
 
 export const loadActivityStreakPanel = () => import("@/layout/ActivityStreakPanel");
@@ -49,15 +50,17 @@ export function WelcomeDialog({
       >
         <div className="splash-dialog-scroll">
           <DialogHeader className="splash-masthead">
-            <Image
-              src={IMG_WELCOME_DISPATCH}
-              alt=""
-              width={1200}
-              height={240}
-              sizes="(max-width: 600px) 100vw, 1120px"
-              loading="eager"
-              className="splash-masthead-art"
-            />
+            <PageArt>
+              <Image
+                src={IMG_WELCOME_DISPATCH}
+                alt=""
+                width={1200}
+                height={240}
+                sizes="(max-width: 600px) 100vw, 1120px"
+                loading="eager"
+                className="splash-masthead-art"
+              />
+            </PageArt>
             <div className="splash-masthead-title">
               <span className="splash-brand">TheNinja-RPG</span>
               <DialogTitle className="splash-title">

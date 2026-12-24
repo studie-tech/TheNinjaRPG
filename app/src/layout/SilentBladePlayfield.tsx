@@ -16,6 +16,7 @@ import { useFullscreenStage } from "@/hooks/useFullscreenStage";
 import type { SilentBladeHud, SilentBladeRun } from "@/hooks/useSilentBladeRun";
 import Image from "@/layout/Image";
 import { MiniGameJoystick } from "@/layout/MiniGameJoystick";
+import { PageArt } from "@/layout/PageArt";
 import type { SilentBladeArena } from "@/layout/SilentBlade";
 import {
   SB_GUARD_ICONS,
@@ -261,14 +262,16 @@ const SilentBladeIntel = (props: {
     <div className={cn("@container", props.className)}>
       <div className={cn("bg-card space-y-2 rounded-lg border p-2", "text-sm")}>
         {props.roomy && (
-          <div className="relative h-20 overflow-hidden rounded-md">
-            <Image
-              src={SB_REGION_IMAGE_URLS[hud.region]}
-              alt=""
-              width={480}
-              height={320}
-              className="h-full w-full object-cover"
-            />
+          <div className="relative h-20 overflow-hidden rounded-md bg-slate-800">
+            <PageArt>
+              <Image
+                src={SB_REGION_IMAGE_URLS[hud.region]}
+                alt=""
+                width={480}
+                height={320}
+                className="h-full w-full object-cover"
+              />
+            </PageArt>
             <span className="absolute inset-0 bg-gradient-to-t from-black/85 to-transparent" />
             <span className="absolute right-2 bottom-1.5 left-2 text-white">
               <span className="block text-sm font-semibold text-white/80">
