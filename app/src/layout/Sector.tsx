@@ -69,6 +69,7 @@ import {
   TravelBuildingControl,
 } from "@/layout/TravelBuildingActions";
 import {
+  canPickMaskedPlayer,
   getTravelCharacterActions,
   TravelCharacterActions,
   useTravelCharacterSelection,
@@ -2756,12 +2757,14 @@ const SectorScene = (props: SectorProps & { centerEntry: SectorWindowEntry }) =>
     !buildingEntryRef.current &&
     buildingSelection.walkInto(id, structures, enterBuilding);
   const travelCallbacks = useRef({
+    characterActionSnapshot,
     onStep: takeStep,
     onDoor,
     onTap: onTravelTap,
     onReady: () => {},
   });
   travelCallbacks.current = {
+    characterActionSnapshot,
     onStep: takeStep,
     onDoor,
     onTap: onTravelTap,
@@ -2823,6 +2826,11 @@ const SectorScene = (props: SectorProps & { centerEntry: SectorWindowEntry }) =>
       return createWorldTravelScene({
         sources,
         onActorHover: characterSelection.onHover,
+        canPickMaskedPlayer: (userId) =>
+          canPickMaskedPlayer(
+            userId,
+            travelCallbacks.current.characterActionSnapshot(),
+          ),
         mount,
         signal,
         onError,

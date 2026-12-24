@@ -2,6 +2,7 @@ import { afterEach, beforeEach, expect, it, vi } from "bun:test";
 import { act, cleanup, fireEvent, render, renderHook } from "@testing-library/react";
 import { CREATOR_USERNAME } from "@/drizzle/constants";
 import {
+  canPickMaskedPlayer,
   getTravelCharacterActions,
   TravelCharacterActions,
   useTravelCharacterSelection,
@@ -94,6 +95,25 @@ it("keeps masked names and profile links out of the action controls", () => {
   expect(view.queryByRole("button", { name: /Profile/ })).toBeNull();
   expect(view.getByRole("button", { name: "Attack Ninja" })).toBeTruthy();
   expect(view.queryByText("HiddenAccountName")).toBeNull();
+});
+
+it("only picks masked players with an available action in the live roster", () => {
+  const ally = {
+    ...target,
+    isMasked: true,
+    username: "Mercenary",
+    curHealth: target.maxHealth,
+    warRelationship: "ALLY" as const,
+  };
+  const canPick = (users: SectorUser[], friendlyAttack = false) =>
+    canPickMaskedPlayer(ally.userId, { ...props().snapshot, users, friendlyAttack });
+  expect(canPick([ally])).toBe(false);
+  expect(canPick([])).toBe(false);
+  expect(canPick([ally], true)).toBe(true);
+  expect(canPick([{ ...ally, isBanned: true }], true)).toBe(false);
+  expect(canPick([{ ...ally, curHealth: 80 }])).toBe(true);
+  expect(canPick([{ ...ally, warRelationship: "ENEMY" }])).toBe(true);
+  expect(canPick([ally, { ...target, userId: "another" }])).toBe(true);
 });
 
 it("keeps village protectors informational even when other players share their tile", () => {

@@ -188,6 +188,7 @@ const fixture = () => {
     onTap: vi.fn(),
     onHover: vi.fn(),
     onActorHover: vi.fn(),
+    canPickMaskedPlayer: vi.fn((_userId: string) => false),
     onZoom: vi.fn(),
     initialZoom: 2.4,
   };
@@ -433,6 +434,42 @@ it("presents a still map only for hover picks and picks the last move before sle
   scene.dispose();
 });
 
+it("picks through a masked player to the entrance below until an action becomes available", async () => {
+  const f = stillMap();
+  f.state.users = [
+    { userId: "other", longitude: 5, latitude: 4, status: "AWAKE", isMasked: true },
+  ] as TravelSnapshot["users"];
+  const scene = await createWorldTravelScene(f.options);
+  f.game.camera.lookAt(f.game.controls.target);
+  f.advance(1000);
+  await Promise.resolve();
+  f.advance(1200);
+  const proxy = f.game.scene
+    .getObjectsByProperty("isMesh", true)
+    .find((mesh) => mesh.userData.actorKey === "user:other")!;
+  const entrance = new Group();
+  entrance.userData.structureId = "hospital";
+  const ray = new Raycaster();
+  vi.spyOn(ray, "intersectObjects").mockReturnValue([
+    { object: proxy, distance: 1, point: new Vector3() },
+    { object: entrance, distance: 2, point: new Vector3() },
+  ]);
+  f.game.rayAt.mockReturnValue(ray);
+  const tap = () => {
+    for (const type of ["pointerdown", "pointerup"])
+      f.game.canvas.dispatchEvent(
+        Object.assign(new MouseEvent(type), { pointerId: 1, pointerType: "touch" }),
+      );
+    return f.options.onTap.mock.lastCall?.[0];
+  };
+  expect(f.options.canPickMaskedPlayer).not.toHaveBeenCalled();
+  expect(tap()).toMatchObject({ actor: null, structureId: "hospital" });
+  expect(f.options.canPickMaskedPlayer).toHaveBeenCalledWith("other");
+  f.options.canPickMaskedPlayer.mockReturnValue(true);
+  expect(tap()).toMatchObject({ actor: { key: "user:other" }, structureId: null });
+  scene.dispose();
+});
+
 it("tracks swapped players and camera movement under a stationary pointer before sleeping", async () => {
   const f = stillMap();
   const players = (first: number, second: number) =>
@@ -466,6 +503,7 @@ it("tracks swapped players and camera movement under a stationary pointer before
   scene.recenter();
   f.advance(1400);
   expect(f.options.onActorHover).toHaveBeenLastCalledWith("user:second", "mouse");
+  expect(f.options.canPickMaskedPlayer).not.toHaveBeenCalled();
 
   f.game.camera.position.x -= 6;
   scene.recenter();
