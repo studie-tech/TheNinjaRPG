@@ -40,16 +40,17 @@ export const prepareHomeGround = (
       broad=texture2D(worldTerrainSurface,p*.105).r-.5;
       grain=texture2D(worldTerrainSurface,p*.718).r-.5;
     }
-    float grit=grain*.24+broad*.48;
+    float grit=grain*.52+broad*.8;
     ${
       paving
-        ? "diffuseColor.rgb*=1.0+grit*.64;"
+        ? "diffuseColor.rgb*=1.0+grit*.94;"
         : `
     float walk=(1.-smoothstep(.5,1.42,abs(p.x)+broad*.6))*smoothstep(-.4,.15,p.y);
     float plant=smoothstep(.03,.93,cover.b+grit*.75);
     vec3 gravel=mix(vec3(.39,.30,.185),vec3(.39,.266,.147),sand);
     vec3 moss=mix(vec3(.094,.16,.063),vec3(.208,.19,.076),sand);
-    vec3 base=mix(diffuseColor.rgb,gravel,.8*walk);
+    vec3 meadow=mix(vec3(.045,.126,.041),vec3(.37,.45,.096),smoothstep(-.19,.25,grit));
+    vec3 base=mix(mix(meadow,diffuseColor.rgb,sand),gravel,.8*walk);
     base=mix(base,moss,plant);
     base=mix(base,mix(vec3(.59,.72,.865),vec3(.39,.519,.66),walk*.51+plant*.41),snow);
     float edge=smoothstep(6.6,10.3,length(p*vec2(.91,1.01)));

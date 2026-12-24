@@ -12,13 +12,8 @@ import {
 } from "@/libs/rendering/world3d/terrainSurface";
 import type { WorldDetails } from "@/libs/visualEffects";
 
-/** The back wall and floor share an opening mask, so light falls below the
- * actual timber frames without an extra lamp or transparent plane per room. */
-export const prepareHomeLighting = (
-  surfaces: readonly HomeSurface[],
-  timber: readonly MeshStandardMaterial[],
-  map?: { value: DataTexture },
-) => {
+/** Match entrances, collision and lighting to the measured plaster, including the open camp. */
+export const homeRoomBounds = (surfaces: readonly HomeSurface[]) => {
   const rooms = new Map<string, Box3>();
   for (const { room, mesh, kind } of surfaces) {
     if (kind === "wall" && room) rooms.set(room, new Box3().setFromObject(mesh));
@@ -29,6 +24,17 @@ export const prepareHomeLighting = (
       "main",
       new Box3(new Vector3(-3.77, 0.11, -6.01), new Vector3(3.57, 1.81, -1.315)),
     );
+  return rooms;
+};
+
+/** The back wall and floor share an opening mask, so light falls below the
+ * actual timber frames without an extra lamp or transparent plane per room. */
+export const prepareHomeLighting = (
+  surfaces: readonly HomeSurface[],
+  timber: readonly MeshStandardMaterial[],
+  map?: { value: DataTexture },
+) => {
+  const rooms = homeRoomBounds(surfaces);
   const light = { value: new Vector4() };
   for (const material of timber) {
     const key = material.customProgramCacheKey(),
@@ -53,7 +59,10 @@ ${shader.fragmentShader}`.replace(
          if (diffuseColor.r > 0.65) {
            vec3 paper = mix(vec3(0.039,0.094,0.204),vec3(0.53,0.81,1.0),roomLight.x);
            totalEmissiveRadiance += mix(paper,vec3(1.46,0.61,0.135),roomLight.y);
-           diffuseColor.rgb *= 0.14;
+           vec2 mullion = abs(fract(vTimber.xy*vec2(4.5,4.9))-.5);
+           float bar = smoothstep(.40,.485,max(mullion.x,mullion.y))*roomLight.z;
+           totalEmissiveRadiance *= 1.-.91*bar;
+           diffuseColor.rgb *= 0.14*(1.-.74*bar);
          }else if(vTimber.y>.9 && diffuseColor.b>diffuseColor.r){
            float seam=abs(fract(vTimber.x*4.2)-.5);
            float ridge=(1.-smoothstep(.02,.14,seam))*roomLight.z;
@@ -116,7 +125,9 @@ ${shader.fragmentShader}`.replace(
                if(worldTerrainDetail>.5){
                  vec2 grainUV=${kind === "wall" ? "vec2(property.x+property.z,property.y)*.65" : "property.xz*vec2(.31,2.38)"};
                  float fibre=texture2D(worldTerrainSurface,grainUV).r-.5;
-                 diffuseColor.rgb*=1.+fibre*.28;
+                 diffuseColor.rgb*=1.+fibre*.88;
+                 float streak=texture2D(worldTerrainSurface,grainUV*vec2(.45,3.8)).r-.45;
+                 diffuseColor.rgb*=1.+streak*.45;
                }
                ${kind === "wall" ? reveal : boards}
              }`,
@@ -146,14 +157,17 @@ const reveal = `
 
 const boards = `
   #ifndef USE_MAP
-    diffuseColor.rgb*=vec3(.88,.738,.626);
+    float board=fract(sin(floor(property.z*3.1)+floor(property.x/2.)*47.)*173.5);
+    diffuseColor.rgb*=vec3(.84,.59,.42)*(.91+.15*board);
   #endif
-  totalEmissiveRadiance+=diffuseColor.rgb*(.18+.23*roomDay);
+  totalEmissiveRadiance+=diffuseColor.rgb*(.085+.08*roomDay);
+  vec2 pane=(vRoom.xz+vec2(.11*vRoom.z,0.))*roomSize.xz*vec2(4.5,3.1);
+  vec2 bars=smoothstep(vec2(.03),vec2(.14+.24*max(0.,vRoom.z)),abs(fract(pane)-.5));
   float reveal = 1.0 - smoothstep(0.0,0.56,vRoom.z);
   float offset = abs(abs(vRoom.x + vRoom.z * 0.11)-0.22);
   float sunlight = 1.0 - smoothstep(0.06,0.13+vRoom.z*0.16,offset);
-  vec3 glow = mix(vec3(0.092,0.108,0.126)*roomDay, vec3(0.21,0.069,0.014), roomWarmth);
-  totalEmissiveRadiance += glow * sunlight * reveal;
+  vec3 glow = mix(vec3(.41,.235,.098)*roomDay, vec3(0.39,0.124,0.022), roomWarmth);
+  totalEmissiveRadiance += glow * sunlight * reveal * (.16+.84*bars.x*bars.y);
 `;
 
 type HomeSurface = {

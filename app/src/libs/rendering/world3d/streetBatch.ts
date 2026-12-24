@@ -57,6 +57,7 @@ export const createStreetBatch = (
           if (wrap === "crate") ink.push(u * 255, 97 + v * 30);
           else if (wrap === "stone")
             ink.push(Math.round(u * span * 63), 66 + Math.round(y * 32));
+          else if (wrap === "paper") ink.push(8 + v * 247, 0);
           else if (wrap === "hem") ink.push(u * 255, 1 + v * 30);
           else if (wrap !== undefined)
             ink.push(Math.round((255 * (wrap + u)) / 6), 129 + v * 126);
@@ -162,6 +163,9 @@ export const createStreetBatch = (
           float hem = 1.0-smoothstep(0.004,0.016,abs(min(vStreetFabric.x,1.0-vStreetFabric.x)-0.051));
           if (vStreetFabric.y<0.125) hem=max(hem,smoothstep(0.093,0.107,vStreetFabric.y));
           diffuseColor.rgb=mix(diffuseColor.rgb,vec3(0.75,0.43,0.16),hem*0.84)*(1.02+0.185*pleat);
+        }else if(vStreetFabric.x>0.){
+          float glow = 1.-abs(vStreetFabric.x-.48);
+          totalEmissiveRadiance+=vec3(1.48,.57,.11)*streetLight*glow;
         }`,
           );
       };
@@ -207,6 +211,6 @@ export type Face = (
   b: Point,
   c: Point,
   d?: Point,
-  wrap?: number | "crate" | "stone" | "hem",
+  wrap?: number | "crate" | "stone" | "hem" | "paper",
 ) => void;
 type Wall = (dx: number, dz: number, plane: number, dye?: RGB) => Face;

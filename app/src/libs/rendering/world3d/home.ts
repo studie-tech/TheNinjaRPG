@@ -28,12 +28,17 @@ import {
   HOME_WORLD_WIDTH,
   homeWorldCamera,
 } from "@/libs/rendering/world3d/homeLayout";
-import { prepareHomeLighting } from "@/libs/rendering/world3d/homeLighting";
+import {
+  homeRoomBounds,
+  prepareHomeLighting,
+} from "@/libs/rendering/world3d/homeLighting";
+import type { createHomeWalk, HomeVisitor } from "@/libs/rendering/world3d/homeWalk";
 import type { ModelMediaReference } from "@/libs/rendering/world3d/modelMedia";
 import { acquireModelMedia } from "@/libs/rendering/world3d/modelMedia";
 import {
   lightOutdoorScene,
   outdoorSunlight,
+  villageLightLevel,
 } from "@/libs/rendering/world3d/outdoorLight";
 import { createWorldScene } from "@/libs/rendering/world3d/scene";
 import { STRUCTURE_GROUND_TERRAIN } from "@/libs/sector-map/terrains";
@@ -60,7 +65,7 @@ export const createHomeScene = async (options: {
   const game = createWorldScene({
     ...options,
     surface: "home",
-    height: (width) => width / plan.aspectRatio,
+    height: (width) => options.mount.clientHeight || width / plan.aspectRatio,
   });
   game.controls.enabled = false;
   game.canvas.tabIndex = -1;
@@ -88,6 +93,7 @@ export const createHomeScene = async (options: {
   let garden = createHomeGarden(options.homeType, terrain);
   const gardenMap = { value: garden.map };
   game.scene.add(garden.mesh);
+  let walk: Awaited<ReturnType<typeof createHomeWalk>> | undefined;
   let state = options.state,
     disposed = false,
     furniture: ReturnType<typeof createHomeFurnitureModels> | undefined,
@@ -100,6 +106,7 @@ export const createHomeScene = async (options: {
     if (disposed) return;
     disposed = true;
     clearTimeout(wake);
+    walk?.dispose();
     furniture?.dispose();
     garden.dispose();
     propertyRoot?.removeFromParent();
@@ -193,24 +200,36 @@ export const createHomeScene = async (options: {
       ? new Date(Date.now() - options.getTimeDiff())
       : null;
     const sun = outdoorSunlight(date);
-    lightOutdoorScene(game, game.controls.target, sun);
+    lightOutdoorScene(
+      game,
+      game.controls.target,
+      sun,
+      undefined,
+      undefined,
+      walk?.climate,
+    );
     // The open dollhouse keeps the same sun azimuth as the sector. A higher
     // fill angle keeps the cutaway walls from darkening an entire room.
     const { sun: key } = game.lighting;
-    key.position.y = Math.max(key.position.y, game.controls.target.y + 34);
-    key.shadow.radius = 2.2;
+    if (!walk) key.position.y = Math.max(key.position.y, game.controls.target.y + 34);
+    key.shadow.radius = walk ? 1.25 : 2.2;
     // Warm indoor bounce keeps shelves and furniture legible without a light per room.
     const night = 1 - sun.day;
-    const warmth = game.visualEffects.localLights ? night : 0;
+    const warmth = game.visualEffects.localLights
+      ? walk
+        ? villageLightLevel(sun, walk.climate)
+        : night
+      : 0;
     const { ambient } = game.lighting;
-    ambient.color.lerp(interiorFill, 0.32 * warmth);
+    ambient.color.lerp(interiorFill, (walk ? 0.12 : 0.32) * warmth);
     ambient.groundColor.lerp(woodBounce, 0.65 * warmth);
-    ambient.intensity += 0.22 * night + 0.19 * warmth;
+    if (!walk) ambient.intensity += 0.22 * night + 0.19 * warmth;
     const main = state.styles.find(({ room }) => room === "main");
     garden.update(warmth, game.detail, HOME_WALL_PAINTS[main?.paint ?? "ivory"]);
     for (const light of yardLights) light(terrain, warmth);
     roomLight?.(game.visualEffects.sunlight ? sun.day : 0, warmth, game.detail);
-    game.renderNow();
+    if (walk) walk.update(sun, warmth);
+    else game.renderNow();
     if (date) {
       const { phaseDuration, phaseOffset } = getWorldCyclePosition(date);
       const transition =
@@ -327,6 +346,45 @@ export const createHomeScene = async (options: {
     return {
       dispose,
       refresh,
+      /** Walking borrows the live property and releases only the visitor and controls on exit. */
+      explore: async (visitor: HomeVisitor, signal: AbortSignal) => {
+        const { createHomeWalk } = await import("@/libs/rendering/world3d/homeWalk");
+        signal.throwIfAborted();
+        if (!furniture || !propertyRoot || disposed) return;
+        const tour = await createHomeWalk({
+          game,
+          visitor,
+          signal,
+          homeType: options.homeType,
+          property,
+          propertyRoot,
+          garden,
+          furniture,
+          terrain,
+          rooms: homeRoomBounds(surfaces),
+        });
+        if (signal.aborted || disposed) {
+          tour.dispose();
+          return;
+        }
+        walk = tour;
+        signal.addEventListener(
+          "abort",
+          () => {
+            if (walk !== tour) return;
+            walk = undefined;
+            tour.dispose();
+            if (!disposed) {
+              game.setOnChange(refresh);
+              refresh();
+            }
+          },
+          { once: true },
+        );
+        game.setOnChange(refresh);
+        refresh();
+        return tour;
+      },
       /** Apply confirmed or draft placements without another database read or renderer allocation. */
       update: (next: NativeHomeState) => {
         if (disposed || !furniture) return;

@@ -12,7 +12,6 @@ import {
   Matrix4,
   Mesh,
   MeshStandardMaterial,
-  OctahedronGeometry,
   Uint8BufferAttribute,
   Vector3,
 } from "three";
@@ -20,6 +19,11 @@ import { mergeVertices } from "three/addons/utils/BufferGeometryUtils.js";
 import type { HomeType } from "@/drizzle/constants";
 import { HOME_ART_PLANS } from "@/libs/homeRoomGeometry";
 import { homeWorldPoint } from "@/libs/rendering/world3d/homeLayout";
+import { createVergeFlowers, shrub } from "@/libs/rendering/world3d/plantGeometry";
+import {
+  bindWorldGrain,
+  worldGrainUniforms,
+} from "@/libs/rendering/world3d/terrainSurface";
 import type { WorldDetails } from "@/libs/visualEffects";
 
 // Lighting is stored in property coordinates. Red is soft contact, green
@@ -68,7 +72,6 @@ export const createHomeGarden = (type: HomeType, terrain: string) => {
   sourceRock.deleteAttribute("normal");
   const cube = new BoxGeometry(),
     rock = mergeVertices(sourceRock),
-    petals = new OctahedronGeometry(),
     post = new CylinderGeometry(0.72, 1, 1, 7);
   sourceRock.dispose();
   const matrix = new Matrix4(),
@@ -87,6 +90,7 @@ export const createHomeGarden = (type: HomeType, terrain: string) => {
     heat = 0,
   ) => {
     const source = shape.getAttribute("position"),
+      pigment = shape.getAttribute("color"),
       base = positions.length / 3;
     matrix
       .makeRotationY(turn)
@@ -96,6 +100,8 @@ export const createHomeGarden = (type: HomeType, terrain: string) => {
     for (let i = 0; i < source.count; i++) {
       point.fromBufferAttribute(source, i).applyMatrix4(matrix);
       positions.push(point.x, point.y, point.z);
+
+      if (pigment) color.fromBufferAttribute(pigment, i);
       const variation = shape === rock ? 0.82 + 0.21 * source.getY(i) : 1;
       colors.push(
         Math.round(color.r * variation * 255),
@@ -120,7 +126,10 @@ export const createHomeGarden = (type: HomeType, terrain: string) => {
     tint: number,
     heat = 0,
   ) => add(cube, x, y, z, w, h, d, tint, 0, heat);
+  const lanterns: Vector3[] = [];
+  const trunks: Vector3[] = [];
   const lantern = (x: number, z: number) => {
+    lanterns.push(new Vector3(x, 0.67, z));
     box(x, 0.08, z, 0.51, 0.19, 0.51, 0x645d54);
     box(x, 0.27, z, 0.27, 0.25, 0.27, wood);
     box(x, 0.43, z, 0.47, 0.09, 0.47, blue);
@@ -128,9 +137,10 @@ export const createHomeGarden = (type: HomeType, terrain: string) => {
     for (const a of [-1, 1])
       for (const b of [-1, 1])
         box(x + 0.18 * a, 0.67, z + 0.18 * b, 0.045, 0.45, 0.045, wood);
+    for (const y of [0.54, 0.79]) box(x, y, z, 0.358, 0.022, 0.358, wood);
     box(x, 0.92, z, 0.59, 0.09, 0.59, blue);
     box(x, 1, z, 0.41, 0.09, 0.41, snow ? 0xe0edfa : 0x455975);
-    box(x, 1.08, z, 0.14, 0.12, 0.14, bronze);
+    add(post, x, 1.08, z, 0.102, 0.14, 0.102, bronze);
     stamp(0, x, z, 0.81, 0.81, 202);
     stamp(1, x, z, 2.1, 2.1, 255);
   };
@@ -154,14 +164,15 @@ export const createHomeGarden = (type: HomeType, terrain: string) => {
   };
   const flowers: { x: number; z: number; r: number }[] = [];
   const hedge = (x: number, z: number, r: number, tone: number) => {
-    if (r > 0.5) flowers.push({ x, z, r });
-    add(rock, x, 0.31 * r, z, r, 0.61 * r, 0.83 * r, tone, random() * 6);
+    flowers.push({ x, z, r });
+    add(rock, x, 0.2 * r, z, r * 0.8, 0.39 * r, 0.69 * r, tone, random() * 6);
     if (snow)
-      add(rock, x, 0.71 * r, z, 0.9 * r, 0.32 * r, 0.74 * r, 0xdfeaff, random() * 6);
+      add(rock, x, 0.49 * r, z, 0.78 * r, 0.26 * r, 0.63 * r, 0xdfeaff, random() * 6);
     stamp(0, x, z, 1.45 * r, 1.32 * r, 145);
     stamp(2, x, z, 2.64 * r, 2.58 * r, 255);
   };
   const pine = (x: number, z: number, s: number, red: boolean) => {
+    trunks.push(new Vector3(x, 0, z));
     const bark = 0x533627;
     add(post, x, 0.79 * s, z, 0.16 * s, 1.65 * s, 0.16 * s, bark);
     for (let j = 0; j < 9; j++) {
@@ -401,25 +412,22 @@ export const createHomeGarden = (type: HomeType, terrain: string) => {
       z = front * (0.25 + 0.68 * random());
     scatter(side * (0.72 + random() * 0.28), z, 0.12 + 0.17 * random());
   }
+  const leaves = shrub(
+    snow ? "camp.bush-snow" : sand ? "camp.bush-desert" : "camp.bush-ground",
+  );
+  const blooms = createVergeFlowers();
+  for (const { x, z, r } of flowers) {
+    add(leaves, x, 0.015, z, r * 1.17, r * 1.55, r * 1.17, 0xffffff, x);
+  }
+  leaves.dispose();
   const regular = indices.length;
   for (const { x, z, r } of flowers) {
-    for (let i = 0; i < 4; i++) {
-      const angle = i * 2.39 + z;
-      add(
-        petals,
-        x + Math.sin(angle) * r * 0.48,
-        r * (snow ? 0.93 : 0.69),
-        z + Math.cos(angle) * r * 0.43,
-        0.105,
-        0.094,
-        0.1,
-        i % 3 ? 0xdf4931 : 0xffe6a1,
-        angle,
-      );
-    }
+    // Stagger the flower heads along the outer leaves, above the snow cap.
+    const size = r * (1.17 + 0.28 * Math.sin(z * 3));
+    add(blooms, x, r * (snow ? 0.48 : 0.35), z, size, size, size, 0xffffff, z);
   }
+  blooms.dispose();
   cube.dispose();
-  petals.dispose();
   rock.dispose();
   post.dispose();
   const dense = indices.length;
@@ -435,16 +443,34 @@ export const createHomeGarden = (type: HomeType, terrain: string) => {
   // Alpha tags the paper lanterns and dyeable canvas in this opaque batch.
   const light = { value: 0 },
     canvas = { value: new Color() };
+  const grain = bindWorldGrain(material);
   material.onBeforeCompile = (shader) => {
+    Object.assign(shader.uniforms, grain);
+    shader.vertexShader =
+      "varying vec3 yardPoint;\n" +
+      shader.vertexShader.replace(
+        "#include <begin_vertex>",
+        "#include <begin_vertex>\n yardPoint=position;",
+      );
     shader.uniforms.homeLamp = light;
     shader.uniforms.homeCanvas = canvas;
     shader.fragmentShader =
-      "uniform float homeLamp; uniform vec3 homeCanvas;\n" +
+      worldGrainUniforms +
+      "varying vec3 yardPoint; uniform float homeLamp; uniform vec3 homeCanvas;\n" +
       shader.fragmentShader.replace(
         "#include <color_fragment>",
         `#include <color_fragment>
-    if(diffuseColor.a>.75)totalEmissiveRadiance+=vec3(2.4,1.02,0.27)*homeLamp;
+    if(diffuseColor.a>.75){
+      float glow=1.-smoothstep(.0,.225,abs(yardPoint.y-.67));
+      totalEmissiveRadiance+=vec3(2.8,.99,0.18)*homeLamp*(.47+.85*glow);
+    }
     else if(diffuseColor.a>.25)diffuseColor.rgb=homeCanvas;
+    if(worldSurfaceClose&&worldTerrainDetail>.5){
+      vec2 uv=yardPoint.xz+yardPoint.y*vec2(.6,1.);
+      float fibre=texture2D(worldTerrainSurface,uv*1.31).r-.43;
+      diffuseColor.rgb*=1.+1.06*fibre;
+      if(diffuseColor.a<.2)diffuseColor.rgb*=.53+.47*smoothstep(-.04,.61,yardPoint.y);
+    }
     diffuseColor.a=1.0;`,
       );
   };
@@ -458,6 +484,9 @@ export const createHomeGarden = (type: HomeType, terrain: string) => {
   return {
     mesh,
     map,
+    front,
+    lanterns,
+    trunks,
     contacts: (supports: readonly { bounds: Box3; outdoor: boolean }[]) => {
       pixels.set(base);
       for (const { bounds, outdoor } of supports) {

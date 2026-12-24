@@ -196,6 +196,46 @@ describe("Home scene", () => {
     vi.clearAllMocks();
   });
 
+  it("walks with the equipped character and reserves the floor plan for editing", () => {
+    const canvas = vi
+      .spyOn(NativeHome, "HomeCanvas")
+      .mockImplementation(({ explore, onStatus }) => {
+        useEffect(
+          () => onStatus({ isReady: true, hasError: false, walking: explore }),
+          [explore, onStatus],
+        );
+        return <div />;
+      });
+    const view = render(<HomeScene {...props} canDecorate isGuest />);
+    const walk = () => canvas.mock.calls.at(-1)![0];
+    const click = (name: string) => fireEvent.click(view.getByRole("button", { name }));
+    expect(walk().explore).toBe(true);
+    const layout = walk().state.placements;
+    act(() => {
+      walk().onActivate("owned-kitchen");
+      walk().onActivate("owned-armory");
+    });
+    expect(props.onKitchen).toHaveBeenCalledWith(
+      view.getByRole("button", { name: "Kitchen" }),
+    );
+    expect(props.onStorage).not.toHaveBeenCalled();
+    click("Floor plan");
+    expect(walk().explore).toBe(false);
+    click("Walk around");
+    expect(walk().explore).toBe(true);
+    expect(walk().state.placements).toBe(layout);
+    click("Decorate");
+    expect(walk().explore).toBe(false);
+    click("Cancel");
+    expect(walk().explore).toBe(true);
+    act(() => walk().onFallback());
+    expect(walk().explore).toBe(false);
+    click("Walk around");
+    expect(walk().explore).toBe(true);
+    view.rerender(<HomeScene {...props} sleepStatus="ASLEEP" />);
+    expect(walk().explore).toBe(false);
+  });
+
   it("reuses the recovered placements while zooming a furnished home", () => {
     const canvas = vi.spyOn(NativeHome, "HomeCanvas").mockImplementation(() => <div />);
     const view = render(<HomeScene {...props} />);

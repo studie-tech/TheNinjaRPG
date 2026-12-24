@@ -289,6 +289,20 @@ it("keeps left drag rotating with and without the sprint modifier", () => {
   chase.dispose();
 });
 
+it("frames a visitor against a room wall at each end of the home scale range", () => {
+  for (const scale of [0.4, 0.82]) {
+    const canvas = document.createElement("canvas");
+    const chase = createChaseCamera(canvas, 0, vi.fn(), () => 0.06, {
+      scale,
+      maxDistance: 24,
+    });
+    chase.follow({ x: 0, y: 0.11, z: 1 }, 100, undefined, true);
+    expect(chase.target.y).toBeCloseTo(0.11 + 1.25 * scale);
+    expect(chase.camera.position.distanceTo(chase.target)).toBeGreaterThan(3 * scale);
+    chase.dispose();
+  }
+});
+
 it("keeps map clicks stable across small zoom reversals and camera obstruction", () => {
   const canvas = document.createElement("canvas");
   const chase = createChaseCamera(canvas, 0, vi.fn(), () => 0.1);
