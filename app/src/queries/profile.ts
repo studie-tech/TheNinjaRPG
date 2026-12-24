@@ -44,7 +44,7 @@ import {
   UserRoles,
   VOTE_REWARD_REPUTATION,
 } from "@/drizzle/constants";
-import type { Quest } from "@/drizzle/schema";
+import type { Quest, UserItem } from "@/drizzle/schema";
 import {
   abEvent,
   actionLog,
@@ -1110,7 +1110,7 @@ export const insertUserJutsuForCloneAi = (
 /** Build the `userItem` insert for `cloneAi`. */
 export const insertUserItemForCloneAi = (
   client: Pick<DrizzleClient, "insert">,
-  itemData: import("@/drizzle/schema").UserItem[],
+  itemData: Pick<UserItem, "itemId" | "quantity">[],
   aiData: { userId: string },
 ) =>
   client.insert(userItem).values(

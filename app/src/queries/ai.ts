@@ -280,33 +280,54 @@ export const listAiWardrobeItems = (client: DrizzleClient, itemId?: string) =>
     orderBy: asc(item.name),
   });
 
+/** A clone needs every inventory row, including those outside the portrait's fitted slots. */
+export const findAiForClone = (client: DrizzleClient, userId: string) =>
+  client.query.userData.findFirst({
+    where: eq(userData.userId, userId),
+    with: {
+      items: {
+        columns: {
+          ...spriteUserRelations.items.columns,
+          itemId: true,
+          activeVariantId: true,
+          isInAuction: true,
+          storedAtHome: true,
+          craftingFinishedAt: true,
+        },
+        with: spriteUserRelations.items.with,
+      },
+      cosmeticSlots: true,
+    },
+  });
+
+type WardrobeSlot = typeof userCosmeticSlot.$inferInsert;
+
 /** Only save an override while the item and its selected variant still exist. */
-export const saveAiWardrobeSlot = (
-  client: DrizzleClient,
-  { userId, slot, itemId, variantId = null }: typeof userCosmeticSlot.$inferInsert,
-) =>
-  client
-    .insert(userCosmeticSlot)
-    .select(sql`
+const selectWardrobeSlot = ({
+  userId,
+  slot,
+  itemId,
+  variantId = null,
+}: WardrobeSlot) => sql`
       SELECT ${userId}, ${slot}, ${item.id}, ${variantId}
       FROM ${item}
       WHERE ${item.id} = ${itemId}
       AND (${variantId} IS NULL OR EXISTS (
         SELECT 1 FROM ${itemVariant}
         WHERE ${itemVariant.id} = ${variantId} AND ${itemVariant.itemId} = ${item.id}
-      ))`)
-    .onDuplicateKeyUpdate({ set: { itemId, variantId } });
+      ))`;
+
+/** Insert or replace the visual in a single fitted slot. */
+export const saveAiWardrobeSlot = (client: DrizzleClient, slot: WardrobeSlot) =>
+  client
+    .insert(userCosmeticSlot)
+    .select(selectWardrobeSlot(slot))
+    .onDuplicateKeyUpdate({
+      set: { itemId: slot.itemId, variantId: slot.variantId ?? null },
+    });
 
 /** Give a cloned humanoid its own editable copy of the visual slots. */
-export const copyAiWardrobe = (client: DrizzleClient, source: string, target: string) =>
-  client.insert(userCosmeticSlot).select(
-    client
-      .select({
-        userId: sql<string>`${target}`.as("userId"),
-        slot: userCosmeticSlot.slot,
-        itemId: userCosmeticSlot.itemId,
-        variantId: userCosmeticSlot.variantId,
-      })
-      .from(userCosmeticSlot)
-      .where(eq(userCosmeticSlot.userId, source)),
-  );
+export const copyAiWardrobe = (client: DrizzleClient, slots: WardrobeSlot[]) =>
+  client
+    .insert(userCosmeticSlot)
+    .select(sql.join(slots.map(selectWardrobeSlot), sql` UNION ALL `));

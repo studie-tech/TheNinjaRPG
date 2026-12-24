@@ -293,6 +293,81 @@ describeWithDatabase("Staff AI wardrobe", () => {
     expect((await editor.saveWardrobe(clear)).success).toBe(true);
     expect((await loadActor()).version).toBe(before.version);
   });
+  it("clones the fitted variant as an override without activating armor or changing loot", async () => {
+    const db = await getTestDatabase();
+    const userId = "smith";
+    await insertUsers([
+      {
+        userId,
+        isAi: true,
+        username: "Smith",
+        avatar:
+          "https://bbenpyo9uu.ufs.sh/f/0tzd8oDeiVIz5ShLwG3k4sAT0ftkQShaR5EpVFJWLueXM6co",
+      },
+    ]);
+    await insertItems([
+      {
+        id: "sash",
+        name: "Sash",
+        slot: "WAIST",
+        itemType: "ARMOR",
+        characterProfile: "sash",
+        characterColor: "brown",
+      },
+    ]);
+    await db.insert(itemVariant).values({
+      id: "dye",
+      itemId: "sash",
+      name: "Blue sash",
+      image: "dye.png",
+      costType: "MONEY",
+      characterColor: "blue",
+    });
+    await insertUserItems([
+      {
+        userId,
+        itemId: "sash",
+        equipped: "WAIST",
+        activeVariantId: "dye",
+        dropChancePerc: 25,
+      },
+      { userId, itemId: "coat", equipped: "CHEST" },
+    ]);
+    await db.insert(userCosmeticSlot).values({ userId, slot: "FEET", itemId: "wrong" });
+    const original = resolveNpcEquipment((await findAiWardrobe(db, userId))!);
+    expect(original?.layers.find((layer) => layer.slot === "WAIST")?.color).toBe(
+      "blue",
+    );
+    const profile = await callerFor(profileRouter, "editor");
+    const clone = await profile.cloneAi({ id: userId });
+    expect(clone.success).toBe(true);
+    expect(resolveNpcEquipment((await findAiWardrobe(db, clone.message))!)).toEqual(
+      original,
+    );
+    const slots = await db
+      .select()
+      .from(userCosmeticSlot)
+      .where(eq(userCosmeticSlot.userId, clone.message));
+    expect(slots).toHaveLength(2);
+    expect(slots).toEqual(
+      expect.arrayContaining([
+        { userId: clone.message, slot: "FEET", itemId: "wrong", variantId: null },
+        { userId: clone.message, slot: "WAIST", itemId: "sash", variantId: "dye" },
+      ]),
+    );
+    const inventory = await db
+      .select()
+      .from(userItem)
+      .where(eq(userItem.userId, clone.message));
+    expect(inventory).toHaveLength(2);
+    for (const row of inventory) {
+      expect(row).toMatchObject({
+        equipped: "NONE",
+        activeVariantId: null,
+        dropChancePerc: 0,
+      });
+    }
+  });
   it("previews, clones and resets a hidden costume without granting items, currency or unlocks", async () => {
     const db = await getTestDatabase();
     const editor = await callerFor(aiRouter, "editor");
