@@ -259,7 +259,8 @@ export const useAiEditForm = (
 /** Keep the staff preview tied to the AI whose visual slot was edited. */
 export const useAiWardrobe = (id: string, enabled: boolean) => {
   const feedback = useMutationFeedback();
-  const wardrobe = api.ai.getWardrobe.useQuery({ id }, { enabled });
+  // Item and variant edits can change the choices without changing this AI.
+  const wardrobe = api.ai.getWardrobe.useQuery({ id }, { enabled, staleTime: 0 });
   const cache = useQueryCacheUpdate<RouterOutputs["ai"]["getWardrobe"]>(
     getQueryKey(api.ai.getWardrobe, { id }, "query"),
   );
