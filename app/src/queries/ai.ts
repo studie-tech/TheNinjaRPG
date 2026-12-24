@@ -302,32 +302,34 @@ export const findAiForClone = (client: DrizzleClient, userId: string) =>
 
 export type WardrobeSlot = typeof userCosmeticSlot.$inferInsert;
 
-/** Only save an override while the item and its selected variant still exist. */
-const selectWardrobeSlot = ({
-  userId,
-  slot,
-  itemId,
-  variantId = null,
-}: WardrobeSlot) => sql`
-      SELECT ${userId}, ${slot}, ${item.id}, ${variantId}
+/** Clones inherit the parent design if a dye disappears. Saves require the exact choice. */
+const selectWardrobeSlot = (
+  { userId, slot, itemId, variantId = null }: WardrobeSlot,
+  mode: "save" | "clone",
+) => {
+  const join = mode === "save" && variantId !== null ? sql`INNER JOIN` : sql`LEFT JOIN`;
+  return sql`
+      SELECT ${userId}, ${slot}, ${item.id}, ${itemVariant.id}
       FROM ${item}
-      WHERE ${item.id} = ${itemId}
-      AND (${variantId} IS NULL OR EXISTS (
-        SELECT 1 FROM ${itemVariant}
-        WHERE ${itemVariant.id} = ${variantId} AND ${itemVariant.itemId} = ${item.id}
-      ))`;
+      ${join} ${itemVariant}
+        ON ${itemVariant.id} = ${variantId} AND ${itemVariant.itemId} = ${item.id}
+      WHERE ${item.id} = ${itemId}`;
+};
 
 /** Insert or replace the visual in a single fitted slot. */
 export const saveAiWardrobeSlot = (client: DrizzleClient, slot: WardrobeSlot) =>
   client
     .insert(userCosmeticSlot)
-    .select(selectWardrobeSlot(slot))
+    .select(selectWardrobeSlot(slot, "save"))
     .onDuplicateKeyUpdate({
       set: { itemId: slot.itemId, variantId: slot.variantId ?? null },
     });
 
 /** Give a cloned humanoid its own editable copy of the visual slots. */
 export const copyAiWardrobe = (client: DrizzleClient, slots: WardrobeSlot[]) =>
-  client
-    .insert(userCosmeticSlot)
-    .select(sql.join(slots.map(selectWardrobeSlot), sql` UNION ALL `));
+  client.insert(userCosmeticSlot).select(
+    sql.join(
+      slots.map((slot) => selectWardrobeSlot(slot, "clone")),
+      sql` UNION ALL `,
+    ),
+  );

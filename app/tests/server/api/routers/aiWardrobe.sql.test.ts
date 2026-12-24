@@ -424,6 +424,7 @@ describeWithDatabase("Staff AI wardrobe", () => {
       IMG_AVATAR_DEFAULT,
       "foundry-work-apron",
       "leather-work-apron",
+      null,
     ],
     [
       "nqL-uL-Z_7I0iuowlpBDx",
@@ -431,10 +432,11 @@ describeWithDatabase("Staff AI wardrobe", () => {
       "https://ui0arpl8sm.ufs.sh/f/thumbnail-7UNXyc4Fbhrk6jVM6G_ge.png",
       "outfit-frayed-tunic",
       "ragged-wrap-tunic",
+      "outfit-frayed-tunic-duskworn",
     ],
   ] as const)(
     "preserves the shared portrait and locked anchor for copies of %s",
-    async (userId, image, thumbnail, itemId, characterProfile) => {
+    async (userId, image, thumbnail, itemId, characterProfile, variantId) => {
       const db = await getTestDatabase();
       const editor = await callerFor(aiRouter, "editor");
       const profile = await callerFor(profileRouter, "editor");
@@ -457,7 +459,10 @@ describeWithDatabase("Staff AI wardrobe", () => {
           characterProfile,
         },
       ]);
-      await db.insert(userCosmeticSlot).values({ userId, itemId, slot: "CHEST" });
+      // A deleted dye can still be referenced until the cosmetic slots are cleared.
+      await db
+        .insert(userCosmeticSlot)
+        .values({ userId, itemId, slot: "CHEST", variantId });
       const original = await editor.getWardrobe({ id: userId });
       expect(original?.appearance.layers.find((x) => x.slot === "CHEST")?.profile).toBe(
         characterProfile,
@@ -478,6 +483,7 @@ describeWithDatabase("Staff AI wardrobe", () => {
         ).success,
       ).toBe(false);
       const actor = (await findAiWardrobe(db, clone.message))!;
+      expect(actor.cosmeticSlots).toMatchObject([{ itemId, variantId: null }]);
       expect(resolveNpcEquipment({ ...actor, isAi: false })).toBeUndefined();
       expect(resolveNpcEquipment({ ...actor, avatarLight: "other" })).toBeUndefined();
       expect(resolveNpcEquipment({ ...actor, cosmeticSlots: [] })).toBeUndefined();
