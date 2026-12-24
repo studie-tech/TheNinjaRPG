@@ -70,6 +70,11 @@ import {
 } from "@/libs/rendering/world3d/travelActors";
 import { createTravelJump } from "@/libs/rendering/world3d/travelJump";
 import {
+  arcPastTrunk,
+  type SprintTrunk,
+  sprintLookAhead,
+} from "@/libs/rendering/world3d/treeTrunks";
+import {
   createVillagePointLights,
   setVillageLampLight,
 } from "@/libs/rendering/world3d/villageLamps";
@@ -259,6 +264,51 @@ export const createWorldTravelScene = async (options: TravelSceneOptions) => {
         model.structures.standingOffset(ground),
       );
   };
+  // Bend only this stride. The held heading stays independent of
+  // the turn, so the runner straightens out as soon as the trunk is clear.
+  const steerSprint = (from: SectorFooting, to: Footing) => {
+    const base = groundPoint(from.sector, from.col, from.row);
+    const stride = Math.hypot(to.x - from.x, to.z - from.z);
+    if (!base || !stride) return to;
+    const dx = (to.x - from.x) / stride,
+      dz = (to.z - from.z) / stride;
+    const start = { x: base.x + from.x, z: base.z + from.z };
+    const end = {
+      x: start.x + dx * sprintLookAhead,
+      z: start.z + dz * sprintLookAhead,
+    };
+    let tree: SprintTrunk | undefined;
+    for (const entry of sectors.values()) {
+      if (overlaps(entry, start, end))
+        tree = entry.model.scenery.trunks.sprintTrunk(start, dx, dz, tree);
+    }
+    if (!tree) return to;
+    const preferred = tree.side > 0 ? -1 : 1;
+    for (const direction of [preferred, -preferred]) {
+      // Check the gap alongside the trunk before committing to that side.
+      const offset = tree.side + direction * tree.clearance;
+      const x = start.x + dx * tree.ahead - dz * offset;
+      const z = start.z + dz * tree.ahead + dx * offset;
+      const a = { x: x - dx * tree.radius, z: z - dz * tree.radius };
+      const b = { x: x + dx * tree.radius, z: z + dz * tree.radius };
+      if (solid(a, b) || wallTop(a, b) !== undefined) {
+        if (Math.abs(tree.side) >= tree.radius) return to;
+        continue;
+      }
+      const angle = arcPastTrunk(tree, stride, direction);
+      // Starting against bark can require a sideways step. Limit it to
+      // the gap even when the first frame after idle covers a full tile.
+      const sine = Math.sin(angle);
+      const distance = Math.min(stride, Math.abs(offset / sine));
+      const forward = Math.cos(angle) * distance,
+        across = sine * distance;
+      return {
+        x: from.x + dx * forward - dz * across,
+        z: from.z + dz * forward + dx * across,
+      };
+    }
+    return to;
+  };
   const walker = createSectorWalker(
     options,
     wake,
@@ -277,6 +327,7 @@ export const createWorldTravelScene = async (options: TravelSceneOptions) => {
       return !!id && options.onDoor(id);
     },
     leap,
+    steerSprint,
   );
   const waypoint = (cell: TravelCell, start?: SectorFooting) => {
     const base = groundPoint(cell.sector, cell.col, cell.row);

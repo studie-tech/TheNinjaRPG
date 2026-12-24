@@ -2,6 +2,30 @@ import { MathUtils, type Matrix4, type Vector3 } from "three";
 import { clipFooting, type Footing } from "@/libs/sector-map/footing";
 
 const playerRadius = 0.22;
+// About 170 ms of steering at full sprint, with room for a shoulder past the bark.
+export const sprintLookAhead = 6;
+const shoulderRoom = 0.12;
+export type SprintTrunk = {
+  ahead: number;
+  side: number;
+  radius: number;
+  clearance: number;
+};
+
+/** Ease the remaining lateral distance to zero at the trunk. For a late
+ * start or a long frame, the tangent keeps the entire stride clear of bark. */
+export const arcPastTrunk = (tree: SprintTrunk, stride: number, direction: number) => {
+  const { ahead, side, radius } = tree;
+  const remaining = MathUtils.smoothstep(ahead, 0, sprintLookAhead);
+  const next = MathUtils.smoothstep(ahead - stride, 0, sprintLookAhead);
+  const across = (tree.clearance + direction * side) * (1 - next / remaining);
+  let angle = Math.atan2(across, stride);
+  if (ahead <= stride + radius) {
+    const tangent = Math.asin(Math.min(1, (radius + 0.001) / Math.hypot(ahead, side)));
+    angle = Math.max(angle, tangent + Math.atan2(direction * side, ahead));
+  }
+  return direction * Math.min(angle, Math.PI / 2);
+};
 
 /** Sector roots translate without rotating. Keep feet clear of trunks without visiting foliage triangles. */
 export const createTreeTrunks = (offset: Vector3) => {
@@ -59,6 +83,22 @@ export const createTreeTrunks = (offset: Vector3) => {
           top = Math.max(top ?? -Infinity, tree.top + offset.y);
       }
       return top;
+    },
+    /** Project onto the runner's heading so an off-centre approach favours the nearer side. */
+    sprintTrunk: (from: Footing, dx: number, dz: number, nearest?: SprintTrunk) => {
+      const x = from.x - offset.x,
+        z = from.z - offset.z;
+      for (const tree of trunks) {
+        const tx = tree.x - x,
+          tz = tree.z - z;
+        const ahead = tx * dx + tz * dz;
+        if (ahead <= 0 || ahead >= (nearest?.ahead ?? sprintLookAhead)) continue;
+        const side = tz * dx - tx * dz;
+        const radius = tree.radius + playerRadius;
+        const clearance = radius + shoulderRoom;
+        if (Math.abs(side) < clearance) nearest = { ahead, side, radius, clearance };
+      }
+      return nearest;
     },
     blocksStep: (from: Footing, to: Footing, feet?: number) => {
       const dx = to.x - from.x,
