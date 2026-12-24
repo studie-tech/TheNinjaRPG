@@ -68,6 +68,7 @@ it.each([true, false, undefined])(
     const presence = JSON.parse(String(bodies()[0]?.data));
     if (isElder === undefined) expect(presence).not.toHaveProperty("isElder");
     else expect(presence.isElder).toBe(isElder);
+    expect(presence).not.toHaveProperty("movedAt");
     expect(presence).not.toHaveProperty("username");
     expect(presence).not.toHaveProperty("avatar");
   },
@@ -79,7 +80,6 @@ it("carries the exact landing only on the destination channel", async () => {
   const arrival = {
     x: -1.42,
     z: 0.65,
-    at: 400,
     jump: { y: 4, speed: 10, second: true },
   };
   const player = {
@@ -92,10 +92,13 @@ it("carries the exact landing only on the destination channel", async () => {
     experience: 100,
     rank: "JONIN" as const,
     status: "AWAKE" as const,
+    movedAt: 400,
     arrival,
   };
   await updateUserOnMap(pusher, 7, player);
   await updateUserOnMap(pusher, 6, player);
-  expect(JSON.parse(String(bodies()[0]?.data)).arrival).toEqual(arrival);
-  expect(JSON.parse(String(bodies()[1]?.data))).not.toHaveProperty("arrival");
+  const [destination, origin] = bodies().map((body) => JSON.parse(String(body.data)));
+  expect(destination).toMatchObject({ movedAt: 400, arrival });
+  expect(origin.movedAt).toBe(400);
+  expect(origin).not.toHaveProperty("arrival");
 });
