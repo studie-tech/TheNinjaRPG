@@ -1,7 +1,7 @@
 import crypto from "node:crypto";
 import type { UserRank, UserStatus } from "@/drizzle/constants";
 import { env } from "@/env/server.mjs";
-import type { FootingEvent } from "@/libs/sector-map/footing";
+import type { MapMovement } from "@/libs/sector-map/footing";
 import { chunkArray } from "@/utils/array";
 
 /** Pusher and Soketi accept at most this many channels in one event request. */
@@ -135,7 +135,7 @@ export const authorizePrivateChannel = (socketId: string, channelName: string) =
 export const updateUserOnMap = async (
   pusher: PusherClient,
   sector: number,
-  user: {
+  user: MapMovement & {
     userId: string;
     sector: number;
     longitude: number;
@@ -151,10 +151,10 @@ export const updateUserOnMap = async (
     isElder?: boolean;
     status: UserStatus;
     stealthActive?: boolean;
-    arrival?: Pick<FootingEvent, "x" | "z" | "jump" | "at">;
   },
 ) => {
   await pusher.trigger(sector.toString(), "event", {
+    ...(user.movedAt !== undefined ? { movedAt: user.movedAt } : {}),
     ...(user.arrival && sector === user.sector ? { arrival: user.arrival } : {}),
     userId: user.userId,
     longitude: user.longitude,

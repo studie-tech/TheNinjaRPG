@@ -5,7 +5,12 @@ import { getSectorPresenceUpdate } from "@/deltas/travel";
 import { STEALTH_SENSORY_DEFAULT } from "@/drizzle/constants";
 import { showActionReadinessToast } from "@/libs/actionFeedback";
 import { AUTO_WAKE_MESSAGE } from "@/libs/actionReadiness";
-import { type FootingEvent, insideTravelCell } from "@/libs/sector-map/footing";
+import { Pusher, updateUserOnMap } from "@/libs/pusher";
+import {
+  type FootingEvent,
+  insideTravelCell,
+  sameTravelCell,
+} from "@/libs/sector-map/footing";
 import { calcStealthDuration, isUserCurrentlyStealthed } from "@/libs/stealth";
 import * as toast from "@/libs/toast";
 import { actualShowMutationToast } from "../setup/preload";
@@ -349,7 +354,7 @@ const walkScope = (
   const remote = new Map<string, FootingEvent>();
   const scene = evaluate(
     `return ({${block("    receiveFooting:", "    updateWindow:", travelSource)}});`,
-    { remote, wake: vi.fn(), actors: { records: new Map() } },
+    { remote, sameTravelCell, wake: vi.fn(), actors: { records: new Map() } },
   ) as { receiveFooting: (data: FootingEvent) => void };
   vi.spyOn(scene, "receiveFooting");
   evaluate(
@@ -481,24 +486,26 @@ it("animates toward the published edge without storing a visual arrival on user 
   const arrival = {
     x: -1.45,
     z: 0.72,
-    at: 400,
     jump: { y: 4, speed: 10, second: true },
   };
-  test.broadcast({ ...remotePosition(1), status: "AWAKE", arrival });
+  test.broadcast({ ...remotePosition(1), status: "AWAKE", movedAt: 400, arrival });
   expect(test.scene.receiveFooting).toHaveBeenCalledWith({
     ...arrival,
+    at: 400,
     userId: "walker",
     sector: 1,
     col: 1,
     row: 0,
   });
   expect(test.scope.usersRef.current[0]).not.toHaveProperty("arrival");
+  expect(test.scope.usersRef.current[0]).not.toHaveProperty("movedAt");
 });
 
 const timedArrival = (col: number, at: number) => ({
   ...remotePosition(col),
   status: "AWAKE",
-  arrival: { x: 0.1, z: 0, at },
+  movedAt: at,
+  arrival: { x: 0.1, z: 0 },
 });
 
 it("ignores late tile changes before replacing a remote walk or its footing", async () => {
@@ -511,15 +518,44 @@ it("ignores late tile changes before replacing a remote walk or its footing", as
   expect(test.remote.get("walker")).toMatchObject({ col: 3, at: 200 });
 });
 
-it("confirms a tile reached during a walk without rewinding a newer offset", () => {
+it("confirms intermediate tiles without rewinding a newer offset", () => {
   const test = walkScope([remotePosition(0)], true);
   test.broadcast(timedArrival(3, 100));
-  const point = { userId: "walker", sector: 1, col: 4, row: 0, x: 1, z: 0, at: 300 };
+  const point = { userId: "walker", sector: 1, col: 5, row: 0, x: 1, z: 0, at: 300 };
   test.footing(point);
   test.scope.isActiveRef.current = false;
   test.broadcast(timedArrival(4, 200));
   expect(test.scope.usersRef.current[0]).toMatchObject(remotePosition(4));
+  test.broadcast(timedArrival(5, 250));
+  expect(test.scope.usersRef.current[0]).toMatchObject(remotePosition(5));
   expect(test.remote.get("walker")).toEqual(point);
+  test.broadcast({ ...remotePosition(0), sector: 2, movedAt: 275 });
+  expect(test.remote.has("walker")).toBe(false);
+});
+
+it("keeps a returning player when the outbound departure arrives late", async () => {
+  const test = walkScope([remotePosition(0)]);
+  test.scope.isActiveRef.current = false;
+  const pusher = new Pusher("app", "key", "secret", "");
+  const sent = vi.spyOn(pusher, "trigger").mockResolvedValue(undefined);
+  const player = {
+    ...remotePosition(3),
+    status: "AWAKE",
+    level: 50,
+    rank: "JONIN",
+    experience: 100,
+    location: null,
+  } as const;
+  await updateUserOnMap(pusher, 1, {
+    ...player,
+    sector: 2,
+    movedAt: 100,
+    arrival: { x: 1, z: 0 },
+  });
+  await updateUserOnMap(pusher, 1, { ...player, movedAt: 200 });
+  test.broadcast(sent.mock.calls[1]![2]);
+  test.broadcast(sent.mock.calls[0]![2]);
+  expect(test.scope.usersRef.current[0]).toMatchObject(remotePosition(3));
 });
 
 it("orders timed departures while allowing untimed moves and status updates", () => {

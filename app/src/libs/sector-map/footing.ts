@@ -11,6 +11,11 @@ export type SectorFooting = TravelCell & Footing;
 export type JumpSample = { y: number; speed?: number; second?: boolean };
 export type SharedFooting = SectorFooting & { jump?: JumpSample };
 export type FootingEvent = SharedFooting & { userId: string; at: number };
+/** A move has one server time across both channels. Only its destination sees the offset. */
+export type MapMovement = {
+  movedAt?: number;
+  arrival?: Pick<SharedFooting, "x" | "z" | "jump">;
+};
 
 /** Compare persisted positions independently of movement within the hex. */
 export const sameTravelCell = (a: TravelCell, b: TravelCell) =>

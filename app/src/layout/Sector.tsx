@@ -128,6 +128,7 @@ import { mergeDecorationAssets } from "@/libs/sector-map/decorations";
 import {
   type FootingEvent,
   insideTravelCell,
+  type MapMovement,
   type SectorFooting,
   type SharedFooting,
 } from "@/libs/sector-map/footing";
@@ -2111,7 +2112,7 @@ const SectorScene = (props: SectorProps & { centerEntry: SectorWindowEntry }) =>
     if (pusher) {
       // Confirmed moves can arrive out of order, even while the scene is loading.
       // Keep their server times through departures. Cosmetic footing only orders offsets.
-      const lastArrivalAt = new Map<string, number>();
+      const lastMoveAt = new Map<string, number>();
       return subscribeSharedChannel(pusher, props.sector.toString(), {
         footing: (data: FootingEvent) => {
           if (
@@ -2131,21 +2132,18 @@ const SectorScene = (props: SectorProps & { centerEntry: SectorWindowEntry }) =>
           )
             travel.scene.current?.receiveFooting(data);
         },
-        event: ({
-          arrival,
-          ...data
-        }: UserData & { arrival?: Pick<FootingEvent, "x" | "z" | "jump" | "at"> }) => {
+        event: ({ movedAt, arrival, ...data }: UserData & MapMovement) => {
           if (data.userId && data.userId !== userRef.current?.userId) {
-            if (arrival) {
-              if ((lastArrivalAt.get(data.userId) ?? -Infinity) >= arrival.at) return;
-              lastArrivalAt.set(data.userId, arrival.at);
+            if (movedAt !== undefined) {
+              if ((lastMoveAt.get(data.userId) ?? -Infinity) >= movedAt) return;
+              lastMoveAt.set(data.userId, movedAt);
             }
-            travel.scene.current?.forgetFooting(
-              data.userId,
-              data.sector,
-              data.longitude,
-              data.latitude,
-            );
+            const cell = {
+              sector: data.sector,
+              col: data.longitude,
+              row: data.latitude,
+            };
+            travel.scene.current?.forgetFooting(data.userId, cell, movedAt);
             // A broadcast with another sector means the user left this one
             if (data.sector !== props.sector) {
               cancelArrival(data.userId);
@@ -2157,12 +2155,16 @@ const SectorScene = (props: SectorProps & { centerEntry: SectorWindowEntry }) =>
               }
               return;
             }
-            if (arrival && data.status === "AWAKE" && insideTravelCell(arrival))
+            if (
+              movedAt !== undefined &&
+              arrival &&
+              data.status === "AWAKE" &&
+              insideTravelCell(arrival)
+            )
               travel.scene.current?.receiveFooting({
                 ...arrival,
-                sector: data.sector,
-                col: data.longitude,
-                row: data.latitude,
+                ...cell,
+                at: movedAt,
                 userId: data.userId,
               });
             void updateUsersList(data, !isActiveRef.current);

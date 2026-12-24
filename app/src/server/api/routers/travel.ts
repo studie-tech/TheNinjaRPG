@@ -850,9 +850,10 @@ export const travelRouter = createTRPCRouter({
         // too, so the departing player stops being drawn there instead of lingering
         // until the next poll.
         if (!isUserCurrentlyStealthed(user)) {
-          after(() => updateUserOnMap(pusher, input.sector, user));
+          const broadcast = { ...user, movedAt: Date.now() };
+          after(() => updateUserOnMap(pusher, input.sector, broadcast));
           if (departureSector !== input.sector) {
-            after(() => updateUserOnMap(pusher, departureSector, user));
+            after(() => updateUserOnMap(pusher, departureSector, broadcast));
           }
         }
         return actionReadinessResponse(
@@ -1011,8 +1012,10 @@ export const travelRouter = createTRPCRouter({
         return errorResponse("Your travel state changed. Please try again");
       user.status = "AWAKE";
       user.travelFinishAt = null;
-      if (!isUserCurrentlyStealthed(user))
-        after(() => updateUserOnMap(pusher, user.sector, user));
+      if (!isUserCurrentlyStealthed(user)) {
+        const broadcast = claim.success ? { ...user, movedAt: Date.now() } : user;
+        after(() => updateUserOnMap(pusher, user.sector, broadcast));
+      }
       return {
         success: true,
         message:
@@ -1275,6 +1278,7 @@ export const travelRouter = createTRPCRouter({
       const user = moveUser;
       // Check if move was successful
       if (result.rowsAffected === 1) {
+        const movedAt = Date.now();
         // A committed village move advances the same finite patrol used by idle travel checks.
         if (sectorVillage && user.villageId !== sectorVillage.id) {
           const encounter = await prepareVillageDutyEncounter({
@@ -1341,7 +1345,7 @@ export const travelRouter = createTRPCRouter({
         if (!isUserCurrentlyStealthed(user)) {
           const broadcast = {
             ...output,
-            arrival: input.arrival && { ...input.arrival, at: Date.now() },
+            movedAt,
             experience: user.experience,
             rank: user.rank,
             isElder: user.isElder,

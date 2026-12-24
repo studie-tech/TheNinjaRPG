@@ -1610,13 +1610,17 @@ export const createWorldTravelScene = async (options: TravelSceneOptions) => {
       // Filtered players keep their latest offset for the next roster sync.
       if (actors.records.has(`user:${event.userId}`)) wake();
     },
-    forgetFooting: (id: string, sector: number, col: number, row: number) => {
+    forgetFooting: (id: string, cell: TravelCell, movedAt?: number) => {
       const current = remote.get(id);
+      if (!current || sameTravelCell(current, cell)) return;
+      // A stop can reach us before intermediate tiles of the same walk.
       if (
-        current &&
-        (sector !== current.sector || col !== current.col || row !== current.row)
+        cell.sector === current.sector &&
+        movedAt !== undefined &&
+        current.at > movedAt
       )
-        remote.delete(id);
+        return;
+      remote.delete(id);
     },
     updateWindow: requestWindowUpdate,
     setPaused: (value: boolean) => {
