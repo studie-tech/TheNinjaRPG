@@ -128,6 +128,7 @@ export const wallObstacles = (layout: ReturnType<typeof worldWallLayout>) => {
     halfX: number;
     halfZ: number;
     top: number;
+    overhead: boolean;
   })[] = [];
   for (const kind of ["panel", "pier", "tower", "gate"] as const) {
     for (const part of layout[kind]) {
@@ -144,47 +145,52 @@ export const wallObstacles = (layout: ReturnType<typeof worldWallLayout>) => {
       const halfZ = kind === "panel" ? 0.23 : kind === "gate" ? 0.35 : halfX;
       const height =
         { panel: 2.265, pier: 2.32, tower: 4, gate: 3.71 }[kind] * part.scaleY;
-      for (const end of kind === "gate" ? [-0.5, 0.5] : [0]) {
+      for (const end of kind === "gate" ? [-0.5, 0, 0.5] : [0]) {
+        const overhead = kind === "gate" && end === 0;
         boxes.push({
           x: part.x + end * part.span * c,
           z: part.z - end * part.span * s,
           c,
           s,
-          halfX,
-          halfZ,
+          overhead,
+          halfX: (overhead ? part.span / 2 : halfX) + 0.24,
+          halfZ: halfZ + 0.24,
           top: part.y + height,
         });
       }
     }
   }
-  return (from: Footing, to: Footing, origin: Footing) => {
+  return (from: Footing, to: Footing, origin: Footing & { y?: number }) => {
     const x = from.x - origin.x,
       z = from.z - origin.z;
     const dx = to.x - from.x,
       dz = to.z - from.z;
+    const standing = dx === 0 && dz === 0;
     let top: number | undefined;
     for (const box of boxes) {
+      // The gate roof supports a landing while the passage below stays open.
+      if (box.overhead && !standing) continue;
       const u = x - box.x,
         v = z - box.z;
-      const range = box.halfX + box.halfZ + 0.3;
+      const range = box.halfX + box.halfZ;
       if (Math.abs(u) > range + Math.abs(dx) || Math.abs(v) > range + Math.abs(dz))
         continue;
       const a = u * box.c - v * box.s,
         b = u * box.s + v * box.c;
       if (
-        dx === 0 && dz === 0
-          ? Math.abs(a) <= box.halfX + 0.15 && Math.abs(b) <= box.halfZ + 0.15
+        standing
+          ? Math.abs(a) <= box.halfX && Math.abs(b) <= box.halfZ
           : crossesBox(
               a,
               b,
               a + dx * box.c - dz * box.s,
               b + dx * box.s + dz * box.c,
-              box.halfX + 0.24,
-              box.halfZ + 0.24,
+              box.halfX,
+              box.halfZ,
             )
       )
         top = Math.max(top ?? -Infinity, box.top);
     }
-    return top;
+    return top === undefined ? undefined : top + (origin.y ?? 0);
   };
 };

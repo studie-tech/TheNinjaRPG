@@ -71,6 +71,12 @@ const structureView = (detailed: boolean) => ({
   fittings: true,
 });
 
+const insideFootprint = (box: Box3, point: Footing) =>
+  point.x >= box.min.x &&
+  point.x <= box.max.x &&
+  point.z >= box.min.z &&
+  point.z <= box.max.z;
+
 /** Load shared buildings, regional palettes and fitted details in parallel without duplicating base geometry. */
 export const createWorldStructures = async (
   sites: readonly StructureSite[],
@@ -431,15 +437,12 @@ export const createWorldStructures = async (
     const roofHeight = (point: Footing) => {
       let roof: number | undefined;
       for (const site of foundations) {
-        const { instance, visibleBounds: box, contact } = site;
+        const { instance, bounds, visibleBounds: box, contact } = site;
         instance.worldToLocal(local.set(point.x, 0, point.z));
-        if (
-          local.x < box.min.x ||
-          local.x > box.max.x ||
-          local.z < box.min.z ||
-          local.z > box.max.z
-        )
-          continue;
+        if (!insideFootprint(bounds, local)) continue;
+        // A foot can reach the eave from the same clearance band that blocks a step.
+        local.x = MathUtils.clamp(local.x, box.min.x, box.max.x);
+        local.z = MathUtils.clamp(local.z, box.min.z, box.max.z);
         // The collision mesh is static. Reuse the last contact while standing still.
         if (contact?.x !== local.x || contact.z !== local.z) {
           const { x, z } = local;
@@ -582,10 +585,13 @@ export const createWorldStructures = async (
           )
             continue;
           if (feet === undefined) return true;
-          const ridge = instance.localToWorld(local.set(0, visibleBounds.max.y, 0)).y;
+          const ridge = instance.localToWorld(start.set(0, visibleBounds.max.y, 0)).y;
           if (feet >= ridge) continue;
+          // A stride spanning the building must clear the ridge. Within its
+          // footprint only the roof directly ahead can obstruct a jump.
+          if (!insideFootprint(bounds, local)) return true;
           const roof = roofHeight(to);
-          if (roof === undefined || roof > feet + 0.55) return true;
+          if (roof !== undefined && roof > feet + 0.55) return true;
         }
         return false;
       },
