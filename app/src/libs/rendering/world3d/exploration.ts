@@ -46,6 +46,7 @@ export const createSectorWalker = (
   standingOffset?: (cell: TravelCell) => Footing | undefined,
   walkIntoDoor?: (from: SectorFooting, to: Footing) => boolean,
   leap?: ReturnType<typeof createTravelJump>,
+  steerSprint?: (from: SectorFooting, to: Footing) => Footing,
 ) => {
   const keys = new Set<string>();
   const velocity = { x: 0, z: 0 };
@@ -253,6 +254,14 @@ export const createSectorWalker = (
           goal && length <= stride
             ? { x: goal.x, z: goal.z }
             : { x: current.x + velocity.x * delta, z: current.z + velocity.z * delta };
+        if (
+          steerSprint &&
+          steering &&
+          keys.has("shift") &&
+          !reversing &&
+          leap?.grounded()
+        )
+          point = steerSprint(current, point);
         if (blocked?.(current, point)) {
           // Only deliberate input can enter, never a path probe, braking or a slide.
           if (

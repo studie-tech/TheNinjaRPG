@@ -504,6 +504,79 @@ it("reserves close mouse gestures for looking while retaining touch and zoomed-o
   scene.dispose();
 });
 
+it.each([16, 50, 100])(
+  "arcs a held sprint through staggered trees at %i ms per frame",
+  async (frame) => {
+    const f = stillMap();
+    f.state.thirdPerson = true;
+    f.state.window[0]!.map = sectorMap(12, 12, undefined, { sector: 724 });
+    f.state.nav = buildWindowNav(f.state.window, 40);
+    const scene = await createWorldTravelScene({
+      ...f.options,
+      onStep: ({ col, row }) => {
+        f.state.col = col;
+        f.state.row = row;
+      },
+    });
+    const { grid, model } = scene.sectors.get(724)!;
+    const tile = grid.getHex({ col: 4, row: 4 })!;
+    const start = worldGroundPoint(tile, tile.width);
+    const trees = model.scenery.trunks;
+    // A second trunk closes the right gap. The next one sits on the new heading.
+    trees.add(
+      [
+        new Matrix4().makeTranslation(start.x, 0, start.z - 6),
+        new Matrix4().makeTranslation(start.x + 0.94, 0, start.z - 6),
+        new Matrix4().makeTranslation(start.x - 0.55, 0, start.z - 9),
+      ],
+      7,
+    );
+    f.advance(1000);
+    scene.walker.key("w");
+    scene.walker.key("shift");
+    let previous = start;
+    for (let t = frame; t <= 500; t += frame) {
+      f.advance(1000 + t);
+      const step = scene.walker.point()!;
+      const hex = grid.getHex(step)!;
+      const origin = worldGroundPoint(hex, hex.width);
+      const point = { x: origin.x + step.x, z: origin.z + step.z };
+      expect(trees.blocksStep(previous, point)).toBeFalse();
+      expect(point.z).toBeLessThan(previous.z);
+      if (t === 2 * frame && frame === 16) {
+        expect(point.x).toBeLessThan(start.x);
+        expect(point.x).toBeGreaterThan(start.x - 0.01);
+      }
+      if (previous.z < start.z - 10) expect(point.x).toBeCloseTo(previous.x);
+      previous = point;
+    }
+    expect(previous.z).toBeLessThan(start.z - 12);
+    expect(previous.x).toBeLessThan(start.x - 1);
+    expect(f.options.onError).not.toHaveBeenCalled();
+    scene.dispose();
+  },
+);
+
+it("walks up to bark and rounds it when sprint begins without releasing forward", async () => {
+  const f = stillMap();
+  f.state.thirdPerson = true;
+  const scene = await createWorldTravelScene(f.options);
+  const { grid, model } = scene.sectors.get(724)!;
+  const tile = grid.getHex({ col: 4, row: 4 })!;
+  const { x, z } = worldGroundPoint(tile, tile.width);
+  model.scenery.trunks.add([new Matrix4().makeTranslation(x, 0, z - 0.8)], 7);
+  f.advance(1000);
+  scene.walker.key("w");
+  for (let t = 1020; t <= 1400; t += 20) f.advance(t);
+  expect(scene.walker.point()!.x).toBe(0);
+  expect(scene.walker.point()!.z).toBeGreaterThan(-0.31);
+  scene.walker.key("shift");
+  for (let t = 1420; t <= 1520 && scene.walker.point()!.z > -1.3; t += 20) f.advance(t);
+  expect(Math.abs(scene.walker.point()!.x)).toBeGreaterThan(0.5);
+  expect(scene.walker.point()!.z).toBeLessThan(-1.3);
+  scene.dispose();
+});
+
 it.each(["tree", "panel", "pier", "gate", "tower"] as const)(
   "resumes held movement as soon as a jump clears a %s",
   async (kind) => {
