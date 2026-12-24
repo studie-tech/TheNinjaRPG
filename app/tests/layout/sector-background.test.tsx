@@ -148,6 +148,7 @@ const setup = (
   isActive: boolean,
   observeParent = false,
   arrivalRead?: (userIds: string[]) => Promise<unknown[]>,
+  snapshotUsers: unknown[] = [],
 ) => {
   let generation = 0,
     isFailing = false;
@@ -160,7 +161,7 @@ const setup = (
       throw new Error("Sector read failed");
     if (path === "travel.getSectorData")
       return {
-        users: [],
+        users: snapshotUsers,
         protectors: [],
         patrolThreat: true,
         patrolRevision: generation,
@@ -542,6 +543,42 @@ it("defers unknown hidden presence and resolves visible arrivals without a secto
     "third",
   ]);
 });
+
+it.each([false, true])(
+  "replays a same-tile stop received before the first snapshot (scene ready: %s)",
+  async (ready) => {
+    const player = {
+      userId: "walker",
+      sector: 3,
+      status: "AWAKE",
+      longitude: 2,
+      latitude: 2,
+    };
+    const test = setup(true, false, undefined, [
+      player,
+      { ...player, userId: "elsewhere", longitude: 1 },
+      { ...player, userId: "npc", isNpc: true },
+      { ...player, userId: "busy", status: "BATTLE" },
+    ]);
+    if (!ready) test.setSceneReady(false);
+    const stop = { userId: "walker", sector: 3, col: 2, row: 2, at: 300, x: 1, z: 0 };
+    for (const userId of ["walker", "elsewhere", "npc", "busy", "unknown"])
+      test.footing({ ...stop, userId });
+    expect(test.receiveFooting).not.toHaveBeenCalled();
+    await settle();
+    const { earlyFootings, footings } = test.result.current.arrivals;
+    expect([...earlyFootings.keys()]).toEqual(["elsewhere", "npc", "busy", "unknown"]);
+    if (!ready) {
+      expect(footings.get("walker")).toEqual(stop);
+      expect(test.receiveFooting).not.toHaveBeenCalled();
+      test.setSceneReady(true);
+    }
+    expect(test.receiveFooting).toHaveBeenCalledTimes(1);
+    expect(test.receiveFooting).toHaveBeenCalledWith(stop);
+    expect(footings.size).toBe(0);
+    expect(test.calls("travel.getSectorUsers")).toBe(0);
+  },
+);
 
 it("bounds unannounced stops without reading players and clears them on departure", async () => {
   const test = setup(true);

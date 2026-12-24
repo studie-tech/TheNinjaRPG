@@ -2175,8 +2175,8 @@ const SectorScene = (props: SectorProps & { centerEntry: SectorWindowEntry }) =>
           )
             return receiveFooting(data, player);
 
-          // A stop may beat even the first arrival. Keep at most one batch
-          // awaiting tile broadcasts without requesting or revealing any user.
+          // Keep at most one batch awaiting a tile broadcast or snapshot
+          // without requesting or revealing any user.
           if ((earlyFootings.get(id)?.at ?? -Infinity) >= data.at) return;
           earlyFootings.delete(id);
           earlyFootings.set(id, data);
@@ -2854,19 +2854,28 @@ const SectorScene = (props: SectorProps & { centerEntry: SectorWindowEntry }) =>
   );
   // A stop is sent only once. Recheck the live row before replaying it on scene startup.
   useEffect(() => {
-    const { wanted, footings } = arrivalsRef.current;
-    if (!footings.size) return;
+    const { wanted, earlyFootings, footings } = arrivalsRef.current;
+    if (!footings.size && !earlyFootings.size) return;
     const users = new Map(usersRef.current.map((user) => [user.userId, user]));
-    for (const [id, point] of footings) {
-      if (wanted.has(id)) continue;
-      const user = users.get(id);
-      if (
+    const matchesPlayer = (point: FootingEvent) => {
+      const user = users.get(point.userId);
+      return (
         user?.status === "AWAKE" &&
         !user.isNpc &&
         user.sector === point.sector &&
         user.longitude === point.col &&
         user.latitude === point.row
-      ) {
+      );
+    };
+    // A stop within the same tile can precede the snapshot with no move to follow.
+    for (const [id, stop] of earlyFootings) {
+      if (wanted.has(id) || !matchesPlayer(stop)) continue;
+      earlyFootings.delete(id);
+      if ((footings.get(id)?.at ?? -Infinity) < stop.at) footings.set(id, stop);
+    }
+    for (const [id, point] of footings) {
+      if (wanted.has(id)) continue;
+      if (matchesPlayer(point)) {
         if (!travel.scene.current) continue;
         travel.scene.current.receiveFooting(point);
       }
