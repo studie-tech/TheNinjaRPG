@@ -4,7 +4,7 @@ import { api, type RouterOutputs } from "@/app/_trpc/client";
 import type { UserItem } from "@/drizzle/schema";
 import { useKessenCardMoves } from "@/hooks/kessen/useKessenHubCache";
 import { useQueryCacheUpdate } from "@/hooks/useQueryCacheUpdate";
-import type { QueryCacheUpdate } from "@/utils/queryCache";
+import { type QueryCacheUpdate, updateQueryCache } from "@/utils/queryCache";
 
 /** Preserve each view's row extensions; undefined requests authoritative reconciliation. */
 type InventoryUpdate = <T extends UserItem>(rows: T[]) => T[] | undefined;
@@ -58,6 +58,24 @@ export const useInventoryCacheUpdate = () => {
       variants.updateCache(updates.variants, snapshot.variants),
     ]);
   };
+  /**
+   * Patch both views before a mutation is confirmed, or undo such a patch. A view that is
+   * loading or cannot take the patch is read again.
+   */
+  const patchInventory = async (update: InventoryUpdate) => {
+    await Promise.all([
+      updateQueryCache<RouterOutputs["item"]["getUserItems"]>(
+        client,
+        inventoryKey,
+        update,
+      ),
+      updateQueryCache<RouterOutputs["item"]["getUserItemsWithVariants"]>(
+        client,
+        variantsKey,
+        update,
+      ),
+    ]);
+  };
   /** Recover both views, optionally exposing active refetch failures to retrying controllers. */
   const invalidateInventory = (options?: InvalidateOptions) =>
     invalidateInventoryViews(utils, options);
@@ -75,6 +93,7 @@ export const useInventoryCacheUpdate = () => {
   return {
     prepareInventoryUpdate,
     updateInventory,
+    patchInventory,
     updateInventoryViews,
     invalidateInventory,
     cachedItemTypes,

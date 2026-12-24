@@ -19,7 +19,7 @@ beforeEach(() => {
     data: { role: "USER" },
   } as never);
   vi.spyOn(battleHotkeys, "useBattleHotkeys").mockReturnValue({
-    byAction: { sword: "q" },
+    byAction: { fireball: "q" },
     hasItemLoadout: true,
     hasJutsuLoadout: true,
     setHotkey: vi.fn(),
@@ -55,12 +55,7 @@ it("starts a new capture without the previous session's assignment error", async
       clearAssignmentError: () => setAssignmentError(undefined),
     } as never;
   });
-  render(
-    <LoadoutHotkeysPanel
-      kind="jutsu"
-      actions={[{ id: "fireball", name: "Fireball" }]}
-    />,
-  );
+  render(<LoadoutHotkeysPanel actions={[{ id: "fireball", name: "Fireball" }]} />);
   fireEvent.click(screen.getByRole("button", { name: "Set hotkey for Fireball" }));
   fireEvent.keyDown(window, { key: "k" });
   expect(screen.getByRole("alert").textContent).toContain("Loadouts are not ready");
@@ -75,19 +70,21 @@ it("starts a new capture without the previous session's assignment error", async
 it("puts each key directly before its action's name", () => {
   render(
     <LoadoutHotkeysPanel
-      kind="item"
       actions={[
-        { id: "sword", name: "Chakra Sword" },
-        { id: "bite", name: "Widow's Bite" },
+        { id: "fireball", name: "Fireball" },
+        { id: "gale", name: "Gale Palm" },
       ]}
     />,
   );
   const rows = screen.getAllByRole("listitem");
-  expect(rows.map((row) => row.textContent)).toEqual(["QChakra Sword", "Widow's Bite"]);
+  expect(rows.slice(0, 2).map((row) => row.textContent)).toEqual([
+    "QFireball",
+    "Gale Palm",
+  ]);
   // An unset key draws a centred plus icon rather than a text glyph.
   expect(rows[1]?.querySelector("button svg")).not.toBeNull();
   expect(rows[0]?.parentElement?.className).toContain("grid");
   expect(rows[0]?.firstElementChild?.getAttribute("aria-label")).toBe(
-    "Chakra Sword: hotkey Q",
+    "Fireball: hotkey Q",
   );
 });

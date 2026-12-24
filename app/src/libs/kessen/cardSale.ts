@@ -1,6 +1,6 @@
 import { KESSEN_COPY_LIMITS } from "@/drizzle/constants";
 import type { Item, UserItemWithRelations } from "@/drizzle/schema";
-import { isDropOnlyItem, isUnsellableCard } from "@/libs/item";
+import { isUnsellableCard } from "@/libs/item";
 import { isKessenPackId } from "@/libs/kessen/packs";
 
 /**
@@ -113,7 +113,7 @@ export const cardSaleBlockReason = (sale: CardSale | null): string | null => {
  */
 export const isEarnedKessenPack = (
   item: Pick<Item, "id" | "itemType" | "isEventItem" | "inShop">,
-) => isKessenPackId(item.id) && isDropOnlyItem(item);
+) => isKessenPackId(item.id) && (item.isEventItem || !item.inShop);
 
 /** Why an earned pack cannot be ticked for a bulk sale, as a phrase after its name. */
 export const EARNED_PACK_BLOCK_REASON = "is an earned pack; open it instead";
@@ -181,6 +181,21 @@ export const hasOtherStack = (
       !row.isInAuction &&
       row.equipped === "NONE",
   );
+
+/**
+ * Whether a carried stack can be merged with others from the Items page: card stacks stay
+ * apart once their surplus is separated, and packs merge only with another stack.
+ */
+export const canMergeStacks = (
+  userItem: Pick<UserItemWithRelations, "id" | "itemId" | "storedAtHome"> & {
+    item: Pick<Item, "id" | "itemType" | "canStack">;
+  },
+  allUserItems: Parameters<typeof hasOtherStack>[1],
+) =>
+  !userItem.storedAtHome &&
+  userItem.item.canStack &&
+  userItem.item.itemType !== "CARD" &&
+  (!isKessenPackId(userItem.item.id) || hasOtherStack(userItem, allUserItems));
 
 /** "1 surplus copy", "3 surplus copies". */
 export const surplusCopiesLabel = (copies: number) =>

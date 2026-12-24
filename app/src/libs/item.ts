@@ -257,18 +257,21 @@ export const getInventoryBucketCapacity = (
 /**
  * The message for a full inventory bucket. Listings, trade offers and unfinished crafts use
  * backpack slots without showing in the backpack, so the message names the slots they hold.
+ * `label` is the bag's name where the page shows it under one of its own.
  */
 export const getInventoryBucketFullMessage = (
   bucket: InventoryBucket,
   held: { auction: number; crafting: number } = { auction: 0, crafting: 0 },
+  label?: string,
 ): string => {
-  const full = {
+  const messages = {
     cooking: "Cooking inventory is full",
     materials: "Materials inventory is full",
     event: "Event item inventory is full",
     cards: "Card collection is full",
     normal: "Inventory is full",
-  }[bucket];
+  };
+  const full = label ? `${label} is full` : messages[bucket];
   const holders = [
     {
       count: held.auction,
@@ -644,7 +647,7 @@ export const canEquipAdditional = (
   equippedItems: EquippedConstraintState[],
 ): string | null => {
   if (candidate.itemType === "COSMETIC")
-    return "Unlock this appearance with Make Cosmetic and select it in the Cosmetic tab";
+    return "Unlock this appearance with Make Cosmetic, then choose it under Look on the Items page";
   if (candidate.itemType === "MEAL") return "Meals cannot be equipped";
   if (candidate.itemType === "FURNITURE") {
     return "Furniture belongs in your home and cannot be equipped";
@@ -726,6 +729,10 @@ export const cosmeticSlotsForItem = (
   item.itemType === "MEAL" || item.itemType === "FURNITURE" || item.itemType === "CARD"
     ? []
     : compatibleEquipSlots(item.slot);
+
+/** Whether equipping into `to` moves a weapon over from the other hand. */
+export const isHandSwap = (from: ItemSlot, to: ItemSlot) =>
+  from !== to && from.startsWith("HAND_") && to.startsWith("HAND_");
 
 /** Last compatible slot nothing occupies; purchases and manual equips fill from the back. */
 export const findFreeEquipSlot = (
@@ -1017,11 +1024,6 @@ export const isUnsellableCard = (
   item.id === KESSEN_FIRST_BUNDLE_ITEM_ID ||
   (item.itemType === "CARD" &&
     (item.cardData?.kind === "LEADER" || item.cardData?.variant === "FORBIDDEN"));
-
-/** Whether the sell flow drops an item for nothing; cards sell by rarity outside shops too. */
-export const isDropOnlyItem = (
-  item: Pick<Item, "itemType" | "isEventItem" | "inShop">,
-) => item.itemType !== "CARD" && (item.isEventItem || !item.inShop);
 
 /** Why `isUnsellableCard` goods cannot be sold, as a phrase after the item name. */
 export const UNSELLABLE_CARD_REASON =

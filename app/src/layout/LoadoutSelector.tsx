@@ -1,8 +1,8 @@
 "use client";
 
-import { ChevronDown, Pencil } from "lucide-react";
+import { Check, ChevronDown, Pencil } from "lucide-react";
 import type React from "react";
-import { useId, useState } from "react";
+import { useId, useRef, useState } from "react";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import {
   Select,
@@ -13,7 +13,9 @@ import {
 } from "@/components/ui/select";
 import { LOADOUT_NAME_MAX_LENGTH } from "@/drizzle/constants";
 import type { UserData } from "@/drizzle/schema";
+import { useEscapeKey } from "@/hooks/useEscapeKey";
 import Loader from "@/layout/Loader";
+import { cn } from "@/libs/shadui";
 import { useUserDataSelector } from "@/utils/UserContext";
 
 interface LoadoutData {
@@ -101,10 +103,16 @@ const LoadoutSelector = <T extends LoadoutData>(
   };
 
   if (variant === "dropdown") {
-    const selectedIndex = data?.findIndex((loadout) => loadout.id === selectedId) ?? -1;
-    const selected = selectedIndex >= 0 ? data?.[selectedIndex] : undefined;
+    const isLarge = props.size === "large";
+    const options = (data ?? []).slice(0, maxLoadouts);
+    const selectedIndex = options.findIndex((loadout) => loadout.id === selectedId);
+    const selected = options[selectedIndex];
     const selectedName = selected ? getDisplayName(selected, selectedIndex) : undefined;
     const canRename = props.renamable && renameMutation && selected && selectedName;
+    const isRenaming = canRename && editingId === selected.id;
+    const controlClass = isLarge
+      ? `${LARGE_CONTROL} bg-card min-w-0 px-[12px] font-semibold`
+      : "h-8 w-full min-w-[8rem] rounded-md";
     return (
       <div className="min-w-0 flex-1">
         {props.label && (
@@ -112,49 +120,74 @@ const LoadoutSelector = <T extends LoadoutData>(
             {props.label}
           </p>
         )}
-        {canRename && editingId === selected.id ? (
-          <RenameInput
-            name={selectedName}
-            defaultValue={selected.name ?? ""}
-            className="h-8"
-            onSubmit={(value) => submitRename(selected.id, value, selected.name)}
-          />
-        ) : (
-          <div className="flex items-center gap-2">
+        <div className={`flex items-center ${isLarge ? "gap-[4px]" : "gap-2"}`}>
+          {isRenaming ? (
+            <RenameInput
+              name={selectedName}
+              defaultValue={selected.name ?? ""}
+              // The select's own box, so the row keeps its measures.
+              className={cn(
+                controlClass,
+                "border-input focus-visible:ring-ring outline-none focus-visible:ring-2 focus-visible:ring-inset",
+                isLarge &&
+                  "pointer-coarse:text-[max(16px,calc(16px*var(--font-scale)))]",
+              )}
+              onSubmit={(value) => submitRename(selected.id, value, selected.name)}
+            />
+          ) : (
             <Select
               value={selectedId ?? undefined}
               onValueChange={handleSelect}
               disabled={isPending || props.disabled}
             >
               <SelectTrigger
-                className="h-8 w-full min-w-[8rem]"
+                className={cn(controlClass, isLarge && "cursor-pointer")}
+                aria-label={props.label ? undefined : "Loadout"}
                 aria-describedby={props.describedBy}
                 aria-labelledby={props.label ? labelId : undefined}
               >
                 <SelectValue placeholder="Select loadout" />
               </SelectTrigger>
               <SelectContent>
-                {data?.map((loadout, index) => (
-                  <SelectItem key={loadout.id} value={loadout.id}>
+                {options.map((loadout, index) => (
+                  <SelectItem
+                    key={loadout.id}
+                    value={loadout.id}
+                    className={
+                      isLarge ? "text-scaled-13 pointer-coarse:min-h-[44px]" : ""
+                    }
+                  >
                     {getDisplayName(loadout, index)}
                   </SelectItem>
                 ))}
               </SelectContent>
             </Select>
-            {canRename && (
-              <button
-                type="button"
-                className="flex h-9 w-9 shrink-0 items-center justify-center rounded-md text-muted-foreground hover:bg-muted hover:text-foreground disabled:opacity-50"
-                aria-label={`Rename ${selectedName}`}
-                title="Rename loadout"
-                disabled={renameMutation.isPending}
-                onClick={() => setEditingId(selected.id)}
-              >
+          )}
+          {canRename && (
+            // One button for both, so it keeps the focus when saving turns it back.
+            <button
+              type="button"
+              className={`${isLarge ? "h-[36px] w-[36px] cursor-pointer pointer-coarse:h-[44px] pointer-coarse:w-[44px]" : "h-9 w-9"} ${isRenaming ? "text-foreground" : "text-muted-foreground"} hover:bg-muted hover:text-foreground flex shrink-0 items-center justify-center rounded-md disabled:opacity-50`}
+              aria-label={isRenaming ? "Save name" : `Rename ${selectedName}`}
+              title={isRenaming ? "Save name" : "Rename loadout"}
+              disabled={renameMutation.isPending}
+              // Pressing must not blur the field, which would save and turn the check back
+              // into the pencil under the pointer.
+              onMouseDown={(event) => isRenaming && event.preventDefault()}
+              onClick={(event) => {
+                // Taking the focus blurs the field, and leaving the field saves.
+                if (isRenaming) event.currentTarget.focus();
+                else setEditingId(selected.id);
+              }}
+            >
+              {isRenaming ? (
+                <Check className="h-4 w-4" />
+              ) : (
                 <Pencil className="h-4 w-4" />
-              </button>
-            )}
-          </div>
-        )}
+              )}
+            </button>
+          )}
+        </div>
       </div>
     );
   }
@@ -282,6 +315,10 @@ const LoadoutSelector = <T extends LoadoutData>(
 
 export default LoadoutSelector;
 
+/** The large dropdown and its rename field: a page's own button height, 44px on touch. */
+const LARGE_CONTROL =
+  "h-[36px] w-full rounded-[10px] text-scaled-13 pointer-coarse:h-[44px]";
+
 /** Inline name field: Enter or leaving the field saves, Escape keeps the old name. */
 function RenameInput({
   name,
@@ -294,39 +331,43 @@ function RenameInput({
   className?: string;
   onSubmit: (value: string) => void;
 }) {
+  const inputRef = useRef<HTMLInputElement>(null);
+  useEscapeKey(() => {
+    const input = inputRef.current;
+    if (!input || document.activeElement !== input) return false;
+    // Cleared first, so the commit on blur does nothing.
+    input.value = "";
+    input.blur();
+    return true;
+  });
   return (
     <input
+      ref={inputRef}
       // biome-ignore lint/a11y/noAutofocus: Inline rename input must focus immediately on edit activation for usability
       autoFocus
       aria-label={`Rename ${name}`}
       placeholder={name}
       defaultValue={defaultValue}
       maxLength={LOADOUT_NAME_MAX_LENGTH}
-      className={`w-full rounded border bg-background px-2 py-1 text-sm ${className ?? ""}`}
+      className={cn("bg-background w-full rounded border px-2 py-1 text-sm", className)}
       onBlur={(e) => onSubmit(e.target.value)}
       onKeyDown={(e) => {
-        // Commit on Enter via the single onBlur path (no double
-        // submit); Escape clears first so the blur-commit no-ops.
+        // Commit on Enter via the single onBlur path (no double submit).
         if (e.key === "Enter") e.currentTarget.blur();
-        if (e.key === "Escape") {
-          e.preventDefault();
-          e.stopPropagation();
-          e.currentTarget.value = "";
-          e.currentTarget.blur();
-        }
       }}
     />
   );
 }
 
 export interface LoadoutSelectorDisplayProps {
+  /** "small" shrinks the sheet chip; "large" gives the dropdown a full button's height. */
   size?: "small" | "large";
   label?: string;
   /** "sheet" uses a chip; "menu" a full-width touch target; "dropdown" a compact select. */
   variant?: "sheet" | "menu" | "dropdown";
   /** Sheet chip sized for a toolbar: icon instead of "Change", shorter name on mobile */
   compact?: boolean;
-  /** Dropdown only: a pencil beside it renames the selected loadout */
+  /** Dropdown only: a pencil beside it renames the selected loadout in its place */
   renamable?: boolean;
   onSelectOverride?: (loadoutId: string, displayName: string) => void;
   selectedOverrideId?: string | null;

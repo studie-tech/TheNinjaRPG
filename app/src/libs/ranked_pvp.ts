@@ -217,7 +217,7 @@ export const validateItemLoadout = (items: Item[]) => {
   if (cosmetic)
     return {
       check: false,
-      message: `${cosmetic.name} must be selected in the Cosmetic tab`,
+      message: `${cosmetic.name} is a cosmetic: choose it under Look on the Items page instead`,
     };
   const furnitureItem = items.find((item) => item.itemType === "FURNITURE");
   if (furnitureItem) {

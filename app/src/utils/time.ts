@@ -346,6 +346,17 @@ export const formatHoursMinutes = (totalSeconds: number): string => {
   return minutes ? `${hours}h ${minutes}m` : `${hours}h`;
 };
 
+/** Exact length without rounding, leaving out units of zero: "1h 33m 20s", "2h", "45s". */
+export const formatExactLength = (totalSeconds: number): string => {
+  const parts = [
+    [Math.floor(totalSeconds / HOUR_S), "h"],
+    [Math.floor((totalSeconds % HOUR_S) / MINUTE_S), "m"],
+    [totalSeconds % MINUTE_S, "s"],
+  ] as const;
+  const shown = parts.filter(([count]) => count > 0);
+  return shown.map(([count, unit]) => `${count}${unit}`).join(" ") || "0s";
+};
+
 /** Compact length that counts days from one day up ("3d 4h"), else as `formatHoursMinutes`. */
 export const formatDaysHours = (totalSeconds: number): string => {
   if (totalSeconds < DAY_S) return formatHoursMinutes(totalSeconds);

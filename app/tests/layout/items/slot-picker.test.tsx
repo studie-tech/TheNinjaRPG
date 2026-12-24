@@ -57,7 +57,6 @@ const renderPicker = (props: Partial<Parameters<typeof SlotPicker>[0]> = {}) => 
     onEquip: vi.fn(),
     onUnequip: vi.fn(),
     onInspect: vi.fn(),
-    onShowInBackpack: vi.fn(),
     onClose: vi.fn(),
   };
   const view = render(
@@ -79,18 +78,52 @@ const rowNames = () =>
     .getAllByRole("listitem")
     .map((row) => row.getAttribute("data-item-name"));
 
-it("lists candidates in rarity then durability order", () => {
+it("lists backpack candidates by rarity and durability, then the other hand's weapon", () => {
   renderPicker();
-  expect(screen.getByRole("heading", { name: "Hand slot" })).toBeDefined();
-  expect(screen.getByText("5 items fit")).toBeDefined();
+  expect(screen.getByRole("heading", { name: "Change Hand 1" })).toBeDefined();
   expect(rowNames()).toEqual([
     "Raijin Tanto",
     "Twin Fang Blade",
-    "Off Hand Kunai",
     "Oak Staff",
+    "Off Hand Kunai",
     "Storm Halberd",
   ]);
-  expect(screen.getByText(/Equipped in Hand 2/)).toBeDefined();
+  expect(screen.getByText("5 items fit")).toBeDefined();
+  expect(screen.getByText("Worn in Hand 2")).toBeDefined();
+  expect(screen.getByRole("button", { name: "Equip Off Hand Kunai" }).textContent).toBe(
+    "Move here",
+  );
+  expect(screen.getByRole("button", { name: "Equip Raijin Tanto" }).textContent).toBe(
+    "Equip",
+  );
+});
+
+it("names finished imbuements, which its comparison counts", () => {
+  const imbued = (id: string, canBeImbued: boolean, equipped?: ItemSlot) => {
+    const ui = gear(id, "EPIC", 50, equipped);
+    return {
+      ...ui,
+      item: { ...ui.item, canBeImbued, effects: [] },
+      imbuements: [
+        { craftingFinishedAt: null, item: { name: `${id} Crystal`, effects: [] } },
+      ],
+    } as unknown as UserItemWithRelations;
+  };
+  renderPicker({
+    userItems: [
+      imbued("Worn Blade", true, "HAND_1"),
+      imbued("Ember Blade", true),
+      imbued("Plain Blade", false),
+      imbued("Other Blade", true, "HAND_2"),
+    ],
+  });
+  expect(screen.getByText("Imbued with Worn Blade Crystal")).toBeDefined();
+  expect(screen.getByText("Imbued with Ember Blade Crystal")).toBeDefined();
+  // Battles skip the imbuements of an item that no longer allows them.
+  expect(screen.queryByText("Imbued with Plain Blade Crystal")).toBeNull();
+  // Both hands keep what they have when they swap, so nothing is counted.
+  expect(screen.getByText("Swaps the two hands")).toBeDefined();
+  expect(screen.queryByText("Imbued with Other Blade Crystal")).toBeNull();
 });
 
 it("disables blocked rows with the mastery reason", () => {
@@ -119,12 +152,22 @@ it("opens a fitting item's details from its row", () => {
   expect(onEquip).not.toHaveBeenCalled();
 });
 
+it("marks the row whose card is open", () => {
+  renderPicker({ openedId: "Raijin Tanto" });
+  const marked = document.querySelectorAll("[aria-current]");
+  expect([...marked].map((row) => row.getAttribute("aria-label"))).toEqual([
+    "Details of Raijin Tanto",
+  ]);
+});
+
 it("unequips and inspects the current item", () => {
   const { onUnequip, onInspect } = renderPicker();
-  const current = screen.getByRole("region", { name: "Equipped now" });
+  const current = screen.getByRole("region", { name: "Wearing now" });
   expect(within(current).getByText("Shadowsteel Katana")).toBeDefined();
   fireEvent.click(within(current).getByRole("button", { name: "Unequip" }));
-  fireEvent.click(within(current).getByRole("button", { name: "Inspect" }));
+  fireEvent.click(
+    within(current).getByRole("button", { name: "Details of Shadowsteel Katana" }),
+  );
   expect(onUnequip).toHaveBeenCalledWith("Shadowsteel Katana", "HAND_1");
   expect(onInspect).toHaveBeenCalledWith("Shadowsteel Katana");
 });
@@ -145,7 +188,7 @@ it("labels current and candidate gear with their active variant names while equi
     },
   })) as UserItemWithRelations[];
   const { onEquip } = renderPicker({ userItems: variantItems });
-  const current = screen.getByRole("region", { name: "Equipped now" });
+  const current = screen.getByRole("region", { name: "Wearing now" });
   expect(within(current).getByText("Blue Katana")).toBeDefined();
   expect(within(current).getByText("Blue Katana art")).toBeDefined();
   expect(screen.getByText("Blue Staff")).toBeDefined();
@@ -159,23 +202,20 @@ it("shows an empty slot without an equipped card", () => {
     slot: "HAND_2",
     userItems: items.filter((ui) => ui.id !== "Off Hand Kunai"),
   });
-  expect(screen.queryByRole("region", { name: "Equipped now" })).toBeNull();
+  expect(screen.queryByRole("region", { name: "Wearing now" })).toBeNull();
 });
 
-it("says when nothing fits and offers the backpack", () => {
-  const { onShowInBackpack } = renderPicker({ slot: "HEAD" });
+it("says when nothing fits", () => {
+  renderPicker({ slot: "HEAD" });
+  expect(screen.getByRole("heading", { name: "Change Head" })).toBeDefined();
   expect(screen.getByText("Nothing in your bags fits this slot")).toBeDefined();
-  fireEvent.click(screen.getByRole("button", { name: "Show Backpack" }));
-  expect(onShowInBackpack).toHaveBeenCalledTimes(1);
+  expect(screen.queryByRole("list", { name: "Items that fit" })).toBeNull();
 });
 
-it("closes on Escape and the close button", () => {
+it("closes from its close button", () => {
   const { onClose } = renderPicker();
-  fireEvent.keyDown(screen.getByRole("region", { name: "Hand slot" }), {
-    key: "Escape",
-  });
-  fireEvent.click(screen.getByRole("button", { name: "Close slot picker" }));
-  expect(onClose).toHaveBeenCalledTimes(2);
+  fireEvent.click(screen.getByRole("button", { name: "Close Change item" }));
+  expect(onClose).toHaveBeenCalledTimes(1);
 });
 
 it("disables equip and unequip while a change is saving", () => {
@@ -188,13 +228,104 @@ it("disables equip and unequip while a change is saving", () => {
     (screen.getByRole("button", { name: "Unequip" }) as HTMLButtonElement).disabled,
   ).toBe(true);
   expect(
-    screen.getByRole("region", { name: "Hand slot" }).getAttribute("aria-busy"),
+    screen.getByRole("region", { name: "Change Hand 1" }).getAttribute("aria-busy"),
   ).toBe("true");
 });
 
 it("keeps each row's art inside its box", () => {
   renderPicker();
   // Item art positions itself absolutely; its box must be the containing block.
-  const art = screen.getByText("Raijin Tanto art").parentElement;
-  expect(art?.className).toContain("relative");
+  const art = screen.getByText("Raijin Tanto art").closest(".relative");
+  expect(art?.className).toContain("h-[60px]");
+});
+
+const effect = (type: string, power: number, calculation = "percentage") => ({
+  type,
+  power,
+  powerPerLevel: 0,
+  calculation,
+});
+
+const withEffects = (userItem: UserItemWithRelations, effects: unknown[]) =>
+  ({ ...userItem, item: { ...userItem.item, effects } }) as UserItemWithRelations;
+
+const rowText = (name: string) =>
+  screen.getByRole("button", { name: `Details of ${name}` }).textContent;
+
+it("names each item's changes and how they turn out, losses included", () => {
+  renderPicker({
+    userItems: [
+      withEffects(items[0]!, [
+        effect("damage", 25, "formula"),
+        effect("increasepoolcost", 60),
+      ]),
+      withEffects(items[2]!, [
+        effect("damage", 27, "formula"),
+        effect("afterburn", 15),
+        effect("lifesteal", 10),
+        effect("absorb", 10),
+      ]),
+    ],
+  });
+  expect(rowText("Shadowsteel Katana")).toContain("Wearing now, weapon");
+  expect(rowText("Shadowsteel Katana")).toContain("Damage 25");
+  const text = rowText("Twin Fang Blade");
+  expect(text).toContain("Damage 25 to ▲better: 27");
+  expect(text).toContain("Adds afterburn 15%");
+  expect(text).toContain("Loses pool cost +60%");
+  expect(text).toContain("2 more changes");
+});
+
+it("names a gained change by itself, a lost one by its loss", () => {
+  const reduction = { ...effect("decreasedamagetaken", 5), rounds: 10 };
+  renderPicker({
+    userItems: [
+      items[0]!,
+      withEffects(items[2]!, [reduction, effect("afterburn", 15)]),
+    ],
+  });
+  const text = rowText("Twin Fang Blade");
+  expect(text).toContain("Damage taken −5%, 10 rounds");
+  expect(text).not.toContain("Adds damage taken");
+  expect(text).toContain("Adds afterburn 15%");
+});
+
+it("says what items do for an empty slot and marks new ones and favorites", () => {
+  const blade = {
+    ...withEffects(items[2]!, [effect("damage", 27, "formula")]),
+    isFavorite: true,
+  } as UserItemWithRelations;
+  renderPicker({ userItems: [blade], isNew: () => true });
+  expect(screen.getByText("1 item fits")).toBeDefined();
+  expect(rowText("Twin Fang Blade")).toContain("Damage 27");
+  expect(screen.getByRole("img", { name: "Favorite" })).toBeDefined();
+  expect(screen.getByText("New")).toBeDefined();
+});
+
+it("lists the potions a pouch slot takes with what they do", () => {
+  const potion = (id: string, equipped: ItemSlot, power: number) => {
+    const base = gear(id, "RARE", 50, equipped);
+    return {
+      ...base,
+      quantity: 8,
+      item: {
+        ...base.item,
+        itemType: "CONSUMABLE",
+        slot: "ITEM",
+        maxDurability: 0,
+        effects: [effect("heal", power)],
+      },
+    } as unknown as UserItemWithRelations;
+  };
+  const { onEquip } = renderPicker({
+    slot: "ITEM_3",
+    userItems: [
+      potion("Small Potion", "ITEM_3", 20),
+      potion("Full Potion", "NONE", 50),
+    ],
+  });
+  expect(screen.getByRole("heading", { name: "Change Pouch 3" })).toBeDefined();
+  expect(rowText("Full Potion")).toContain("Heal 50%");
+  fireEvent.click(screen.getByRole("button", { name: "Equip Full Potion" }));
+  expect(onEquip).toHaveBeenCalledWith("Full Potion", "ITEM_3");
 });

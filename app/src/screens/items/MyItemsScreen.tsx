@@ -1,6 +1,6 @@
 "use client";
 
-import { CircleFadingArrowUp, Loader2 } from "lucide-react";
+import { Loader2 } from "lucide-react";
 import { useRef, useState } from "react";
 import { api } from "@/app/_trpc/client";
 import { Button } from "@/components/ui/button";
@@ -12,19 +12,16 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
-import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import {
-  COST_EXTRA_ITEM_SLOT,
-  HomeTypeDetails,
-  NonActionItemTypes,
-} from "@/drizzle/constants";
+import { COST_EXTRA_ITEM_SLOT, HomeTypeDetails } from "@/drizzle/constants";
+import type { UserItemWithRelations } from "@/drizzle/schema";
 import { useItemsLastVisit } from "@/hooks/useItemsLastVisit";
 import { useRefreshAt } from "@/hooks/useRefreshAt";
+import { useSecondPressGuard } from "@/hooks/useSecondPressGuard";
 import ContentBox from "@/layout/ContentBox";
-import { LoadoutHotkeysPanel } from "@/layout/HotkeyControls";
-import { BagCapacity, BagTabs } from "@/layout/items/BagTabs";
-import { CosmeticWorkspace } from "@/layout/items/CosmeticWorkspace";
-import { ItemsToolbar } from "@/layout/items/ItemsToolbar";
+import { BagTabs } from "@/layout/items/BagTabs";
+import { GearActions } from "@/layout/items/GearActions";
+import { ItemShortcutsButton } from "@/layout/items/ItemShortcuts";
+import { ItemsMenu } from "@/layout/items/ItemsMenu";
 import { type ItemsPlace, ItemsWorkspace } from "@/layout/items/ItemsWorkspace";
 import Loader from "@/layout/Loader";
 import {
@@ -34,6 +31,8 @@ import {
   getHomeStorageBucketCapacity,
   getInventoryBucket,
   getInventoryBucketCapacity,
+  type HomeStorageBucket,
+  type InventoryBucket,
   isEquippableUserItem,
 } from "@/libs/item";
 import {
@@ -41,6 +40,9 @@ import {
   homeStorageBlockReason,
   homeStorageMoveBlockReason,
   isInBag,
+  overLimitNote,
+  planBulkHomeStorageMove,
+  storageTotal,
   unlistedBagStacksNote,
 } from "@/libs/itemsPage";
 import { showMutationToast } from "@/libs/toast";
@@ -60,6 +62,7 @@ export function MyItemsScreen() {
   const [homeTab, setHomeTab] = useState("all");
   const [isBuyItemSlotOpen, setIsBuyItemSlotOpen] = useState(false);
   const buyItemSlotInFlight = useRef(false);
+  const secondPressGuard = useSecondPressGuard(isBuyItemSlotOpen);
 
   // tRPC utils
   const utils = api.useUtils();
@@ -132,19 +135,10 @@ export function MyItemsScreen() {
     },
   );
   // "Items" lists every bag but cards. When Gear is the only one holding anything, the
-  // two would list the same stacks, so Gear is not offered separately.
+  // two would list the same stacks, so one button stands for both, with Gear's limit.
   const itemsBags = bags.filter((bag) => isInBag(bag.value, "all"));
   const isGearAllItems = itemsBags.every((bag) => bag.value === "normal" || !bag.count);
   const shownTab = isGearAllItems && activeTab === "normal" ? "all" : activeTab;
-  // "Items" shows the figure of its bag closest to the limit; Gear when all are empty.
-  const capacityBag =
-    shownTab === "all"
-      ? itemsBags.reduce<(typeof bags)[number] | undefined>(
-          (fullest, bag) =>
-            !fullest || bagFill(bag) > bagFill(fullest) ? bag : fullest,
-          itemsBags.find((bag) => bag.value === "normal"),
-        )
-      : bags.find((bag) => bag.value === shownTab);
   // Name the counted stacks the list leaves out, so the count matches what players see.
   const unlistedNote = unlistedBagStacksNote(
     countUnlistedBagStacks(
@@ -154,8 +148,9 @@ export function MyItemsScreen() {
     ),
   );
 
-  // Home storage sits beside the backpack while the player can reach it. Furniture stays
-  // with the home's decorating.
+  // Home storage can be looked at anywhere, but only while the player can reach it does it
+  // stand in for the backpack as the list to select from. Furniture stays with the home's
+  // decorating.
   const isHomeShown = !!userData && !homeStorageBlockReason(userData);
   const shownPlace: ItemsPlace = isHomeShown ? place : "backpack";
   const homeStorage = userData ? HomeTypeDetails[userData.homeType].storage : 0;
@@ -169,7 +164,37 @@ export function MyItemsScreen() {
     const max = getHomeStorageBucketCapacity(value, homeStorage);
     return { value, count, max, over: count > max };
   });
-  const selectedHomeBag = homeBags.find((bag) => bag.value === homeTab);
+  const homeTotal = storageTotal(homeBags);
+  // Said in full, as a red number alone does not explain what stops working.
+  const bagLimitNote = overLimitNote(
+    bags.filter((bag) => isInBag(bag.value, shownTab)),
+    BAG_LABELS,
+    (isOne) =>
+      `you cannot buy items for ${isOne ? "it" : "them"} or bring any there from your home`,
+  );
+  const homeLimitNote = overLimitNote(
+    homeBags.filter((bag) => homeTab === "all" || bag.value === homeTab),
+    HOME_BUCKET_LABELS,
+    () => "you cannot store more there",
+  );
+  /** The bucket or bag a stack would move into, with how full it is. */
+  const destinationOf = (userItem: UserItemWithRelations, toHome: boolean) => {
+    if (toHome) {
+      const bucket = getHomeStorageBucket(userItem.item);
+      const part = homeBags.find((bag) => bag.value === bucket);
+      return (
+        part && {
+          label: HOME_BUCKET_LABELS[part.value],
+          used: part.count,
+          max: part.max,
+        }
+      );
+    }
+    const bucket = getInventoryBucket(userItem.item);
+    const part = bags.find((bag) => bag.value === bucket);
+    return part && { label: BAG_LABELS[bucket], used: part.count, max: part.max };
+  };
+  const carriedTotal = storageTotal(itemsBags);
   /** Why a stack cannot move to or from home storage now, using the server's own rules. */
   const homeMoveBlockReason = (userItemId: string, toHome: boolean) =>
     userData && userItems
@@ -179,8 +204,22 @@ export function MyItemsScreen() {
           toHome,
           user: userData,
           homeStorage,
+          bagLabels: BAG_LABELS,
         })
       : null;
+  /** The stacks of a bulk move that have room now, and why the others stay. */
+  const planHomeMove = (userItemIds: string[], toHome: boolean, limit: number) =>
+    userData && userItems
+      ? planBulkHomeStorageMove({
+          rows: userItems,
+          userItemIds,
+          toHome,
+          user: userData,
+          homeStorage,
+          bagLabels: BAG_LABELS,
+          limit,
+        })
+      : { userItemIds: [], staying: [] };
 
   // Loaders
   if (!userData) return <Loader explanation="Loading userdata" />;
@@ -192,135 +231,116 @@ export function MyItemsScreen() {
   return (
     <>
       <ContentBox title="Items" defaultBackHref="/profile" padding={false}>
-        <Tabs defaultValue="inventory">
-          <div className="p-3 pb-0">
-            <TabsList aria-label="Inventory view">
-              <TabsTrigger value="inventory">Inventory</TabsTrigger>
-              <TabsTrigger value="cosmetic">Cosmetic</TabsTrigger>
-            </TabsList>
-          </div>
-          <TabsContent value="cosmetic">
-            <CosmeticWorkspace user={{ ...userData, items: userItems ?? [] }} />
-          </TabsContent>
-          <TabsContent value="inventory">
-            <ItemsToolbar userData={userData} userItems={userItems} />
-            {/* Wait for the updated equipment state before accepting another action. A refresh
+        <div className="bg-muted/40 flex flex-col gap-3 p-3">
+          {/* Wait for the updated equipment state before accepting another action. A refresh
             shows as a small overlay so the grid keeps its place. */}
-            <div inert={isFetching} aria-busy={isFetching} className="relative">
-              {isFetching && (
-                <div
-                  role="status"
-                  className="absolute top-2 right-2 z-10 flex items-center gap-1 rounded-md border bg-card/90 px-2 py-1 text-xs shadow-sm"
-                >
-                  <Loader2 aria-hidden className="h-3 w-3 animate-spin" />
-                  Refreshing items
-                </div>
+          <div inert={isFetching} aria-busy={isFetching} className="relative">
+            {isFetching && (
+              <div
+                role="status"
+                className="bg-card/90 absolute top-2 right-2 z-10 flex items-center gap-1 rounded-md border px-2 py-1 text-xs shadow-sm"
+              >
+                <Loader2 aria-hidden className="h-3 w-3 animate-spin" />
+                Refreshing items
+              </div>
+            )}
+            <ItemsWorkspace
+              userData={userData}
+              userItems={availableItems ?? []}
+              lastVisit={lastVisit}
+              bag={shownPlace === "home" ? `home:${homeTab}` : shownTab}
+              bagUsage={carriedTotal}
+              home={
+                userData
+                  ? {
+                      unreachableReason: homeStorageBlockReason(userData),
+                      place: shownPlace,
+                      onPlaceChange: setPlace,
+                      items: storedItems.filter(
+                        (ui) =>
+                          homeTab === "all" ||
+                          getHomeStorageBucket(ui.item) === homeTab,
+                      ),
+                      count: storedItems.length,
+                      capacity: homeTotal.max,
+                      isOver: homeTotal.over,
+                      blockReason: (userItemId: string, toHome: boolean) =>
+                        homeStorageBlockReason(userData) ??
+                        homeMoveBlockReason(userItemId, toHome),
+                      planMove: planHomeMove,
+                      destinationOf,
+                      note: homeLimitNote,
+                      bagTabs: (
+                        <BagTabs
+                          bags={[
+                            {
+                              value: "all",
+                              count: storedItems.length,
+                              max: homeTotal.max,
+                              over: homeTotal.over,
+                            },
+                            ...homeBags,
+                          ]}
+                          active={homeTab}
+                          onChange={setHomeTab}
+                          storageKey="homeStorageSelection"
+                          noun="storage"
+                        />
+                      ),
+                    }
+                  : undefined
+              }
+              bagTabs={
+                <BagTabs
+                  bags={[
+                    ...(isGearAllItems
+                      ? []
+                      : [
+                          {
+                            value: "all",
+                            count: itemsBags.reduce((sum, bag) => sum + bag.count, 0),
+                          },
+                        ]),
+                    ...bags.map((bag) =>
+                      isGearAllItems && bag.value === "normal"
+                        ? { ...bag, value: "all", only: bag.value }
+                        : bag,
+                    ),
+                  ]}
+                  active={shownTab}
+                  onChange={setActiveTab}
+                />
+              }
+              backpackNote={[bagLimitNote, unlistedNote].filter(Boolean).join(" ")}
+              renderGearActions={(gearPlace, toggle) => (
+                <GearActions
+                  userData={userData}
+                  userItems={userItems}
+                  place={gearPlace}
+                  toggle={toggle}
+                />
               )}
-              <ItemsWorkspace
-                userData={userData}
-                userItems={availableItems ?? []}
-                lastVisit={lastVisit}
-                bag={shownPlace === "home" ? `home:${homeTab}` : shownTab}
-                home={
-                  isHomeShown
-                    ? {
-                        place: shownPlace,
-                        onPlaceChange: setPlace,
-                        items: storedItems.filter(
-                          (ui) =>
-                            homeTab === "all" ||
-                            getHomeStorageBucket(ui.item) === homeTab,
-                        ),
-                        count: storedItems.length,
-                        blockReason: homeMoveBlockReason,
-                        status: selectedHomeBag && (
-                          <BagCapacity
-                            used={selectedHomeBag.count}
-                            max={selectedHomeBag.max}
-                          />
-                        ),
-                        bagTabs: (
-                          <BagTabs
-                            bags={[
-                              { value: "all", count: storedItems.length },
-                              ...homeBags,
-                            ]}
-                            active={homeTab}
-                            onChange={setHomeTab}
-                            storageKey="homeStorageSelection"
-                          />
-                        ),
-                      }
-                    : undefined
-                }
-                backpackStatus={
-                  <div className="flex items-center gap-1">
-                    {capacityBag && (
-                      <BagCapacity
-                        used={capacityBag.count}
-                        max={capacityBag.max}
-                        bag={
-                          shownTab === "all" && !isGearAllItems
-                            ? capacityBag.value
-                            : undefined
-                        }
-                      />
-                    )}
-                    {/* Purchased slots extend the Gear bag only. */}
-                    {capacityBag?.value === "normal" && (
-                      <Button
-                        variant="ghost"
-                        size="icon"
-                        className="h-9 w-9"
-                        aria-label="Buy an extra Gear bag slot"
-                        hoverText="Buy an extra Gear bag slot"
-                        aria-busy={isBuyingItemSlot}
-                        disabled={isBuyingItemSlot}
-                        loading={isBuyingItemSlot}
-                        onClick={() => setIsBuyItemSlotOpen(true)}
-                      >
-                        <CircleFadingArrowUp className="h-5 w-5" />
-                      </Button>
-                    )}
-                  </div>
-                }
-                bagTabs={
-                  <>
-                    <BagTabs
-                      bags={[
-                        {
-                          value: "all",
-                          count: bags.reduce(
-                            (sum, bag) =>
-                              sum + (isInBag(bag.value, "all") ? bag.count : 0),
-                            0,
-                          ),
-                        },
-                        ...bags.filter(
-                          (bag) => !isGearAllItems || bag.value !== "normal",
-                        ),
-                      ]}
-                      active={shownTab}
-                      onChange={setActiveTab}
-                    />
-                    {unlistedNote && (
-                      <p className="text-muted-foreground mt-1 text-xs">
-                        {unlistedNote}
-                      </p>
-                    )}
-                  </>
-                }
-                bagItems={
-                  availableItems?.filter(
-                    (ui) =>
-                      ui.equipped === "NONE" &&
-                      isInBag(getInventoryBucket(ui.item), shownTab),
-                  ) ?? []
-                }
-              />
-            </div>
-          </TabsContent>
-        </Tabs>
+              renderMenu={(mode) => (
+                <>
+                  <ItemShortcutsButton />
+                  <ItemsMenu
+                    userItems={userItems}
+                    mode={mode}
+                    onBuyItemSlot={() => setIsBuyItemSlotOpen(true)}
+                    isBuyingItemSlot={isBuyingItemSlot}
+                  />
+                </>
+              )}
+              bagItems={
+                availableItems?.filter(
+                  (ui) =>
+                    ui.equipped === "NONE" &&
+                    isInBag(getInventoryBucket(ui.item), shownTab),
+                ) ?? []
+              }
+            />
+          </div>
+        </div>
       </ContentBox>
       <Dialog
         open={isBuyItemSlotOpen}
@@ -362,6 +382,7 @@ export function MyItemsScreen() {
               disabled={!canAfford || isBuyingItemSlot}
               aria-busy={isBuyingItemSlot}
               loading={isBuyingItemSlot}
+              {...secondPressGuard}
               onClick={() => {
                 if (!canAfford || buyItemSlotInFlight.current) return;
                 buyItemSlotInFlight.current = true;
@@ -384,41 +405,22 @@ export function MyItemsScreen() {
           </DialogFooter>
         </DialogContent>
       </Dialog>
-      {userItems && activeTab !== "cards" && (
-        // Keep hotkey setup out of the way without a mouse or trackpad; the card
-        // collection has no battle keys.
-        <div className="not-any-pointer-fine:hidden">
-          <ContentBox
-            title="Battle Hotkeys"
-            subtitle="Keys for your equipped items"
-            initialBreak={true}
-          >
-            <LoadoutHotkeysPanel
-              kind="item"
-              actions={userItems
-                .filter(
-                  (ui) =>
-                    ui.equipped !== "NONE" &&
-                    ui.quantity > 0 &&
-                    !NonActionItemTypes.includes(ui.item.itemType),
-                )
-                .map((ui) => ({
-                  id: ui.itemId,
-                  name: ui.item.name,
-                  hidden: ui.item.hidden,
-                }))
-                .filter(
-                  (action, index, list) =>
-                    list.findIndex((other) => other.id === action.id) === index,
-                )}
-            />
-          </ContentBox>
-        </div>
-      )}
     </>
   );
 }
 
-/** How full a bag is, from 0 for empty. */
-const bagFill = (bag: { count: number; max: number }) =>
-  bag.count / Math.max(1, bag.max);
+/** Home storage buckets as players name them. */
+const HOME_BUCKET_LABELS: Record<Exclude<HomeStorageBucket, "furniture">, string> = {
+  normal: "Main storage",
+  materials: "Materials storage",
+  cooking: "Cooking storage",
+};
+
+/** Carried bags as players name them. */
+const BAG_LABELS: Record<InventoryBucket, string> = {
+  normal: "Gear bag",
+  event: "Event bag",
+  materials: "Materials bag",
+  cooking: "Cooking bag",
+  cards: "Card collection",
+};

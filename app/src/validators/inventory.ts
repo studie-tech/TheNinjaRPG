@@ -9,6 +9,8 @@ export const inventoryQuantityChangeSchema = z.object({
   updatedAt: z.date().optional(),
   /** A new receipt time, given when the stack took in units from others. */
   receivedAt: z.date().optional(),
+  /** Given when the stack took over the star of one that merged into it. */
+  isFavorite: z.boolean().optional(),
 });
 
 export type InventoryQuantityChange = z.infer<typeof inventoryQuantityChangeSchema>;

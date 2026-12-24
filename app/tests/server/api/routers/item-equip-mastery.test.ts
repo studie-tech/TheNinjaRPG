@@ -87,7 +87,7 @@ describe("toggleEquipItem mastery gate", () => {
     cosmetic.item.itemType = "COSMETIC";
     const result = await equip([cosmetic], "cosmetic", 100);
     expect(result.success).toBe(false);
-    expect(result.message).toContain("Cosmetic tab");
+    expect(result.message).toContain("Look on the Items page");
   });
 
   it("refuses gear whose mastery requirement is unmet", async () => {
@@ -151,6 +151,26 @@ describe("toggleEquipItem slot choice", () => {
       success: false,
       message: "This item does not fit that slot",
     });
+  });
+
+  it("exchanges the hands in one write, whatever a new equip would need", async () => {
+    const weapon = (id: string, equipped: string) => {
+      const row = chestArmor(id, { equipped, required: 500 });
+      row.item = { ...row.item, slot: "HAND", itemType: "WEAPON" };
+      return row;
+    };
+    const result = await equip(
+      [weapon("left", "HAND_1"), weapon("right", "HAND_2")],
+      "left",
+      100,
+      "HAND_2",
+    );
+    expect(result).toMatchObject({ success: true, expectedRowsAffected: 2 });
+    const rows = "newUserItems" in result ? result.newUserItems : [];
+    expect(rows.map((row) => [row.id, row.equipped])).toEqual([
+      ["left", "HAND_2"],
+      ["right", "HAND_1"],
+    ]);
   });
 
   it("unequips into any requested slot it already occupies", async () => {

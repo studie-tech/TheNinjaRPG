@@ -419,3 +419,59 @@ it("holds the inspected frame when sprite animation is disabled", async () => {
   expect(setAnimating).toHaveBeenLastCalledWith(true);
   expect(createActor).toHaveBeenCalledTimes(1);
 });
+
+describe("bare character preview", () => {
+  const renderBare = async () => {
+    const view = render(<CharacterPreview user={{}} bare="large" className="w-20" />);
+    const button = view.getByRole("button", {
+      name: "Turn character",
+    }) as HTMLButtonElement;
+    await waitFor(() => expect(button.disabled).toBe(false));
+    const facing = () => {
+      update({ now: 100, delta: 0, reducedMotion: true });
+      return draw.mock.lastCall?.[2];
+    };
+    return { view, button, facing, figure: view.getByRole("img").parentElement! };
+  };
+
+  it("turns with its button and the arrow keys, both ways", async () => {
+    const { button, facing } = await renderBare();
+    expect(facing()).toBe(2);
+    fireEvent.click(button);
+    const next = facing();
+    expect(next).not.toBe(2);
+    fireEvent.keyDown(button, { key: "ArrowRight" });
+    const further = facing();
+    fireEvent.keyDown(button, { key: "ArrowLeft" });
+    expect(facing()).not.toBe(further);
+    fireEvent.keyDown(button, { key: "ArrowUp" });
+    fireEvent.keyDown(button, { key: "ArrowRight" });
+    expect(facing()).toBe(further);
+    // Touch devices keep it for keyboards and screen readers only.
+    expect(button.className).toContain("not-any-pointer-fine:sr-only");
+  });
+
+  it("turns one facing per step of a sideways drag and stops with it", async () => {
+    const { figure, facing } = await renderBare();
+    const pointer = (type: "Down" | "Move" | "Up", clientX: number) =>
+      fireEvent[`pointer${type}`](figure, { pointerId: 1, button: 0, clientX });
+    expect(figure.className).toContain("touch-pan-y");
+    pointer("Move", 100);
+    expect(facing()).toBe(2);
+    pointer("Down", 100);
+    pointer("Move", 110);
+    expect(facing()).toBe(2);
+    pointer("Move", 125);
+    const turned = facing();
+    expect(turned).not.toBe(2);
+    // Back over the same way turns back.
+    pointer("Move", 98);
+    expect(facing()).toBe(2);
+    // Six steps are a full turn.
+    pointer("Move", 98 + 6 * 24 + 5);
+    expect(facing()).toBe(2);
+    pointer("Up", 250);
+    pointer("Move", 400);
+    expect(facing()).toBe(2);
+  });
+});

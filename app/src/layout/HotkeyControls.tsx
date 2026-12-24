@@ -148,51 +148,40 @@ export function HotkeyChip({
   );
 }
 
-/**
- * Battle keys for the active loadout: the basic actions plus the given equipped
- * jutsu or items. Used on the jutsu and items pages where loadouts are built.
- */
+/** Battle keys for the active jutsu loadout: the given equipped jutsu, then basic actions. */
 export function LoadoutHotkeysPanel({
-  kind,
   actions,
 }: {
-  kind: HotkeyKind;
   actions: { id: string; name: string; hidden?: boolean }[];
 }) {
   const { data: userData } = useUserDataSelector((u) => ({
     role: u.role,
     playsAsPlayer: u.playsAsPlayer,
   }));
-  // Match the battle and inventory grids, which hide hidden content from players.
+  // Match the battle and jutsu grids, which hide hidden content from players.
   const canSeeHidden = !!userData && canChangeContent(getContentRole(userData));
   const rows: HotkeyTarget[] = [
     ...actions
       .filter((action) => !action.hidden || canSeeHidden)
-      .map((action) => ({ id: action.id, name: action.name, kind })),
-    ...(kind === "jutsu"
-      ? BASIC_HOTKEY_ACTIONS.map((action) => ({
-          id: action.id,
-          name: action.name,
-          kind,
-        }))
-      : []),
+      .map(({ id, name }) => ({ id, name, kind: "jutsu" as const })),
+    ...BASIC_HOTKEY_ACTIONS.map(({ id, name }) => ({
+      id,
+      name,
+      kind: "jutsu" as const,
+    })),
   ];
   const names = Object.fromEntries(rows.map((row) => [row.id, row.name]));
   const { hotkeys, assign, dialog } = useHotkeyAssignment(names);
-  const hasLoadout =
-    kind === "jutsu" ? hotkeys.hasJutsuLoadout : hotkeys.hasItemLoadout;
 
   return (
     <section aria-label="Battle hotkeys" className="space-y-2">
       <p className="text-muted-foreground text-sm">
-        Keys are saved with the selected {kind} loadout. You can also right-click an
-        equipped {kind === "jutsu" ? "jutsu" : "item"} above, or an action in battle. A
-        key used by any item loadout is reserved across jutsu loadouts, and vice versa.
+        Keys are saved with the selected jutsu loadout. You can also right-click an
+        equipped jutsu above, or an action in battle. A key used by any item loadout is
+        reserved across jutsu loadouts, and vice versa.
       </p>
-      {!hasLoadout ? (
+      {!hotkeys.hasJutsuLoadout ? (
         <p className="text-sm">Select a loadout to set its hotkeys.</p>
-      ) : rows.length === 0 ? (
-        <p className="text-sm">Equip items to give them hotkeys.</p>
       ) : (
         <ul className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,14rem),1fr))] gap-x-6 gap-y-3">
           {rows.map((row) => (

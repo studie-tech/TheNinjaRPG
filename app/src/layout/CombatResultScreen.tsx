@@ -355,9 +355,9 @@ export const CombatResultScreen: React.FC<CombatResultScreenProps> = (props) => 
             )}
           {showsPreparedHealingHint(result, preparedHealingStacks) && (
             <p className="col-span-full text-sm text-balance text-white/70">
-              Quick heal: equip a healing potion in an{" "}
+              Quick heal: equip a healing potion in your{" "}
               <Link href="/items" className="underline hover:text-white">
-                item slot
+                battle pouch
               </Link>{" "}
               before your fight to heal here.
             </p>

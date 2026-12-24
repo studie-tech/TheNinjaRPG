@@ -214,10 +214,14 @@ export const createCharacterPreviewScene = async (options: {
       inspection = next;
       game.invalidate();
     },
-    /** Turn through the six hex facings without reloading the appearance. */
-    rotate: () => {
+    /**
+     * Turn through the six hex facings without reloading the appearance: one step on, or
+     * `steps` at once, backwards when negative.
+     */
+    rotate: (steps = 1) => {
       const order = [2, 3, 5, 0, 4, 1] as const;
-      direction = order[(order.indexOf(direction) + 1) % order.length] ?? 2;
+      const next = (order.indexOf(direction) + steps) % order.length;
+      direction = order[(next + order.length) % order.length] ?? 2;
       motionHold.hold();
       game.invalidate();
     },

@@ -11,10 +11,12 @@ import {
   applyActiveVariant,
   byItemName,
   calcItemSellingPrice,
+  canEquipAdditional,
   cosmeticSlotsForItem,
   countInventoryBucketSlots,
   countInventorySlots,
   countsTowardInventoryStorage,
+  findFreeEquipSlot,
   getEquipBlockReason,
   getHomeStorageBucket,
   getHomeStorageBucketCapacity,
@@ -28,7 +30,7 @@ import {
   UNSELLABLE_CARD_REASON,
 } from "@/libs/item";
 import { needsInventoryRepair } from "@/libs/repair";
-import { capitalizeFirstLetter } from "@/utils/string";
+import { capitalizeFirstLetter, formatConjunctionList } from "@/utils/string";
 import type { ProfileVillageStructure } from "@/utils/village";
 
 /** Supported backpack sort choices and their player-facing labels. */
@@ -93,11 +95,15 @@ const comparators: Record<BackpackSort, (a: SortableItem, b: SortableItem) => nu
     },
   };
 
-/** A sorted copy of the backpack; the input keeps its order. */
+/** A sorted copy of the backpack, favorites first; the input keeps its order. */
 export const sortBackpack = <T extends SortableItem>(
   items: T[],
   sort: BackpackSort,
-): T[] => [...items].sort(comparators[sort]);
+): T[] =>
+  [...items].sort(
+    (a, b) =>
+      Number(!!b.isFavorite) - Number(!!a.isFavorite) || comparators[sort](a, b),
+  );
 
 /**
  * Whether a stack received items after the player's last visit to the Items page, in server
@@ -106,10 +112,14 @@ export const sortBackpack = <T extends SortableItem>(
 export const isNewItem = (receivedAt: Date, lastVisit: Date | null) =>
   !!lastVisit && receivedAt > lastVisit;
 
-/** Backpack items matching the displayed or base name and the selected chip. */
+/**
+ * Backpack items matching the displayed or base name and the selected chip. `isNew` tells
+ * the New chip which stacks arrived since the last visit.
+ */
 export const filterBackpack = <T extends UserItemWithRelations>(
   items: T[],
   filter: BackpackFilter,
+  isNew: (userItem: T) => boolean = () => false,
 ): T[] => {
   const query = filter.query.trim().toLowerCase();
   return items.filter(
@@ -120,21 +130,35 @@ export const filterBackpack = <T extends UserItemWithRelations>(
       (filter.type === "ALL" ||
         (filter.type === "NEEDS_REPAIR"
           ? needsInventoryRepair(ui)
-          : ui.item.itemType === filter.type)),
+          : filter.type === "FAVORITES"
+            ? !!ui.isFavorite
+            : filter.type === "NEW"
+              ? isNew(ui)
+              : ui.item.itemType === filter.type)),
   );
 };
 
-/** One chip per item type present, plus "Needs repair" when anything is worn. */
-export const backpackFilterChips = (
-  items: UserItemWithRelations[],
+/**
+ * One chip per item type present, after Favorites and New when the bag holds any, plus
+ * "Needs repair" when anything is worn.
+ */
+export const backpackFilterChips = <T extends UserItemWithRelations>(
+  items: T[],
+  isNew: (userItem: T) => boolean = () => false,
 ): { value: BackpackFilter["type"]; label: string; count: number }[] => {
   const types = ItemTypes.flatMap((type) => {
     const count = items.filter((ui) => ui.item.itemType === type).length;
     return count > 0 ? [{ value: type, label: TYPE_LABELS[type], count }] : [];
   });
   const worn = items.filter(needsInventoryRepair).length;
+  const favorites = items.filter((ui) => ui.isFavorite).length;
+  const fresh = items.filter(isNew).length;
   return [
     { value: "ALL", label: "All", count: items.length },
+    ...(favorites > 0
+      ? [{ value: "FAVORITES" as const, label: "Favorites", count: favorites }]
+      : []),
+    ...(fresh > 0 ? [{ value: "NEW" as const, label: "New", count: fresh }] : []),
     ...types,
     ...(worn > 0
       ? [{ value: "NEEDS_REPAIR" as const, label: "Needs repair", count: worn }]
@@ -142,17 +166,45 @@ export const backpackFilterChips = (
   ];
 };
 
+/** Whether an item's rarity is among the picked ones; none picked lets everything through. */
+export const hasRarity =
+  (rarities: ItemRarity[]) => (entry: { item: { rarity: ItemRarity } }) =>
+    rarities.length === 0 || rarities.includes(entry.item.rarity);
+
+/** Picks a rarity, or takes it back. */
+export const toggleRarity = (rarities: ItemRarity[], rarity: ItemRarity) =>
+  rarities.includes(rarity)
+    ? rarities.filter((entry) => entry !== rarity)
+    : [...rarities, rarity];
+
+/** Every rarity with how many of the items have it, for the filter and select panels. */
+export const rarityCounts = (items: { item: { rarity: ItemRarity } }[]) =>
+  ItemRarities.map((rarity) => ({
+    rarity,
+    count: items.filter((entry) => entry.item.rarity === rarity).length,
+  }));
+
 /** Whether a backpack bag tab lists `bucket`; "All" leaves the card collection to its own tab. */
 export const isInBag = (bucket: InventoryBucket, bag: string) =>
   bag === "all" ? bucket !== "cards" : bucket === bag;
 
-/** Slots available for ordinary equipment; dedicated cosmetics use the wardrobe. */
-export const fittingSlots = (item: Pick<Item, "slot" | "itemType">): ItemSlot[] =>
-  item.itemType === "COSMETIC" ? [] : cosmeticSlotsForItem(item);
+/**
+ * Slots available for ordinary equipment; dedicated cosmetics use the wardrobe. An item that
+ * is never equipped fits none, but where it is worn in a hand it can still change hands.
+ */
+export const fittingSlots = (
+  item: Pick<Item, "slot" | "itemType" | "maxEquips">,
+  equipped: ItemSlot = "NONE",
+): ItemSlot[] =>
+  item.itemType === "COSMETIC" ||
+  (item.maxEquips === 0 && !equipped.startsWith("HAND_"))
+    ? []
+    : cosmeticSlotsForItem(item);
 
 /**
- * Backpack and worn items that fit `slot`, other than the one already in it: equippable
- * first, rarest and least worn on top; items the server would refuse come last.
+ * Backpack and worn items that fit `slot`, other than the one already in it: favorites
+ * first, then the rest of the backpack rarest and least worn on top, then gear worn in
+ * another slot (a move); items the server would refuse come last.
  */
 export const rankSlotCandidates = <T extends UserItemWithRelations>(
   items: T[],
@@ -160,7 +212,9 @@ export const rankSlotCandidates = <T extends UserItemWithRelations>(
   getBlockedReason: (userItem: T, slot: ItemSlot) => string | null,
 ): SlotCandidate<T>[] =>
   items
-    .filter((ui) => ui.equipped !== slot && fittingSlots(ui.item).includes(slot))
+    .filter(
+      (ui) => ui.equipped !== slot && fittingSlots(ui.item, ui.equipped).includes(slot),
+    )
     .map((ui) => ({
       userItem: ui,
       equippedIn: ui.equipped === "NONE" ? null : ui.equipped,
@@ -169,6 +223,8 @@ export const rankSlotCandidates = <T extends UserItemWithRelations>(
     .sort(
       (a, b) =>
         Number(!!a.blockedReason) - Number(!!b.blockedReason) ||
+        Number(!!a.equippedIn) - Number(!!b.equippedIn) ||
+        Number(!!b.userItem.isFavorite) - Number(!!a.userItem.isFavorite) ||
         byRarityThenDurability(a.userItem, b.userItem),
     );
 
@@ -177,25 +233,48 @@ export const dropTargetsFor = <T extends UserItemWithRelations>(
   userItem: T,
   getBlockedReason: (userItem: T, slot: ItemSlot) => string | null,
 ): ItemSlot[] =>
-  fittingSlots(userItem.item).filter(
+  fittingSlots(userItem.item, userItem.equipped).filter(
     (slot) => slot !== userItem.equipped && !getBlockedReason(userItem, slot),
   );
 
-/** "Hand 2", "Item 3", "Head": a slot as players read it. */
+/**
+ * The slot an item's card fills: the one picked, else the first hand, or a free place in
+ * the pouch and its last one when it is full. Other gear has a single slot.
+ */
+export const cardTargetSlot = (
+  item: Pick<Item, "slot" | "itemType" | "maxEquips">,
+  carried: { equipped: ItemSlot }[],
+  picked?: ItemSlot,
+): ItemSlot | undefined => {
+  const fits = fittingSlots(item);
+  if (picked && fits.includes(picked)) return picked;
+  return isPouchOnly(fits)
+    ? (findFreeEquipSlot(item.slot, carried) ?? fits.at(-1))
+    : fits[0];
+};
+
+/** Whether these slots, at least one, all belong to the battle pouch. */
+export const isPouchOnly = (slots: ItemSlot[]) =>
+  slots.length > 0 && slots.every((slot) => slot.startsWith("ITEM_"));
+
+/** "Hand 2", "Pouch 3", "Head": a slot as players read it, on the figure and elsewhere. */
 export const slotName = (slot: ItemSlot) => {
   const [kind = slot, index] = slot.split("_");
-  const name = capitalizeFirstLetter(kind);
+  const name = kind === "ITEM" ? "Pouch" : capitalizeFirstLetter(kind);
   return index ? `${name} ${index}` : name;
 };
 
 /**
- * Why the server would refuse to equip this item anywhere: every equipped copy, this one
- * included, counts toward the item's equip limit, so worn gear cannot move slots directly.
+ * Why the server would refuse to equip this item anywhere: some items allow no equipped
+ * copy, and else every equipped one, this one included, counts toward the item's equip
+ * limit, so worn gear cannot move to another slot directly. Weapons changing hands are
+ * not equipped anew and need no such check.
  */
 export const equipLimitReason = <T extends UserItemWithRelations>(
   userItem: T,
   allItems: T[],
 ): string | null => {
+  if (userItem.item.maxEquips === 0) return "Cannot be equipped";
   const equipped = allItems.filter(
     (ui) => ui.itemId === userItem.itemId && ui.equipped !== "NONE",
   );
@@ -205,6 +284,26 @@ export const equipLimitReason = <T extends UserItemWithRelations>(
   const [first] = equipped;
   return first ? `Already equipped in ${slotName(first.equipped)}` : null;
 };
+
+/**
+ * Why the server would refuse another item of this kind beside the gear worn now: one
+ * accessory, one item with a bloodline requirement and one armor in the hands. What the
+ * item would replace counts too, so that is unequipped first.
+ */
+export const equipCategoryReason = <T extends UserItemWithRelations>(
+  { id, item }: T,
+  allItems: T[],
+): string | null =>
+  canEquipAdditional(
+    item,
+    allItems
+      .filter((ui) => ui.equipped !== "NONE" && ui.id !== id)
+      .map((ui) => ({
+        slot: ui.equipped,
+        itemType: ui.item.itemType,
+        bloodlineId: ui.item.bloodlineId,
+      })),
+  );
 
 /** Orders the backpack can be shown in. */
 export type BackpackSort =
@@ -218,7 +317,7 @@ export type BackpackSort =
 /** What the backpack shows: a name search plus one type chip. */
 export type BackpackFilter = {
   query: string;
-  type: ItemType | "ALL" | "NEEDS_REPAIR";
+  type: ItemType | "ALL" | "NEEDS_REPAIR" | "FAVORITES" | "NEW";
 };
 
 /** A backpack item that fits a slot, with where it is worn and why it cannot be. */
@@ -231,12 +330,13 @@ export type SlotCandidate<T> = {
 type SortableItem = Pick<
   UserItemWithRelations,
   "durability" | "createdAt" | "activeVariantId" | "item"
->;
+> & { isFavorite?: boolean };
 
 /**
  * Why a stack cannot be sold or dropped in bulk, as a phrase after its name ("is in
  * auction"), or null when it can. Farm market seeds stay while the player could not buy one
- * back, as with a single drop.
+ * back, as with a single drop. A favorite sells when the player ticks it by hand; ticking
+ * by rarity leaves favorites out.
  */
 export const bulkSellBlockReason = (
   userItem: Pick<
@@ -267,25 +367,6 @@ export const bulkSellBlockReason = (
   return null;
 };
 
-/**
- * Select every shown stack of one rarity that `blockReason` allows, or deselect them when
- * all are already selected. Stacks outside `shown` keep their selection.
- */
-export const toggleRarityPick = (
-  shown: UserItemWithRelations[],
-  rarity: ItemRarity,
-  selected: string[],
-  blockReason: (userItem: UserItemWithRelations) => string | null,
-): string[] => {
-  const ids = shown
-    .filter((ui) => ui.item.rarity === rarity && blockReason(ui) === null)
-    .map((ui) => ui.id);
-  const allPicked = ids.length > 0 && ids.every((id) => selected.includes(id));
-  return allPicked
-    ? selected.filter((id) => !ids.includes(id))
-    : [...selected, ...ids.filter((id) => !selected.includes(id))];
-};
-
 /** Ryo a bulk sell pays and how many stacks sell or drop; a stack worth 0 ryo is dropped. */
 export const bulkSellTotals = (
   items: UserItemWithRelations[],
@@ -302,6 +383,13 @@ export const bulkSellTotals = (
   }
   return totals;
 };
+
+/** What a bulk sell does with its stacks: some sell, and those worth nothing are dropped. */
+export const bulkSellVerb = ({
+  sellCount,
+  dropCount,
+}: Pick<ReturnType<typeof bulkSellTotals>, "sellCount" | "dropCount">) =>
+  dropCount === 0 ? "Sell" : sellCount === 0 ? "Drop" : "Sell or drop";
 
 /** Stacks rare enough that a bulk sell names them again before they go. */
 export const warnedItems = (items: UserItemWithRelations[]) =>
@@ -374,6 +462,7 @@ type HomeStorageRow = InventorySlotRow & {
  * Split the requested stacks into those that move between backpack and home storage and
  * those that stay, in request order. Accepted stacks reserve their destination capacity;
  * recovered listings can share backpack slots. Furniture is managed from the home.
+ * `bagLabels` names a full bag as the page does.
  */
 export const planHomeStorageMove = <T extends HomeStorageRow>({
   rows,
@@ -381,12 +470,14 @@ export const planHomeStorageMove = <T extends HomeStorageRow>({
   toHome,
   user,
   homeStorage,
+  bagLabels,
 }: {
   rows: T[];
   userItemIds: string[];
   toHome: boolean;
   user: UserData;
   homeStorage: number;
+  bagLabels?: Record<InventoryBucket, string>;
 }) => {
   const moving: T[] = [];
   const refused: { userItemId: string; name: string; reason: string }[] = [];
@@ -432,7 +523,7 @@ export const planHomeStorageMove = <T extends HomeStorageRow>({
         ) {
           // Accepted withdrawals already occupy bag slots in this batch's projected inventory.
           const held = countHeldInventorySlots(projectedRows, bucket);
-          return `does not fit: ${getInventoryBucketFullMessage(bucket, held)}`;
+          return `does not fit: ${getInventoryBucketFullMessage(bucket, held, bagLabels?.[bucket])}`;
         }
       }
       return null;
@@ -458,6 +549,36 @@ export const homeStorageMoveBlockReason = <T extends HomeStorageRow>({
   const reason = planHomeStorageMove({ ...plan, userItemIds: [userItemId] }).refused[0]
     ?.reason;
   return reason ? reason.charAt(0).toUpperCase() + reason.slice(1) : null;
+};
+
+/**
+ * The stacks of a bulk move that fit, in request order and at most `limit` of them, so
+ * "Take out all" or "Store all materials" moves what has room instead of being refused.
+ */
+export const planBulkHomeStorageMove = <T extends HomeStorageRow>({
+  limit,
+  ...plan
+}: Parameters<typeof planHomeStorageMove<T>>[0] & { limit: number }) => {
+  const { moving, refused } = planHomeStorageMove(plan);
+  return {
+    userItemIds: moving.slice(0, limit).map((ui) => ui.id),
+    // Stacks that stay where they are, with why in plain words ("Gear bag is full").
+    staying: [
+      ...refused.map((entry) => ({
+        userItemId: entry.userItemId,
+        reason: plainReason(entry.reason),
+      })),
+      ...moving
+        .slice(limit)
+        .map((ui) => ({ userItemId: ui.id, reason: `Up to ${limit} at a time` })),
+    ],
+  };
+};
+
+/** A refusal as a short sentence: "does not fit: Gear bag is full" reads "Gear bag is full". */
+const plainReason = (reason: string) => {
+  const text = reason.replace(/^does not fit: /, "");
+  return text.charAt(0).toUpperCase() + text.slice(1);
 };
 
 /** Summarize moved stacks and group matching refusals to keep batch feedback compact. */
@@ -523,3 +644,32 @@ export const unlistedBagStacksNote = ({
   ].filter((part) => part !== null);
   return parts.length > 0 ? `Also using space: ${parts.join(", ")}.` : null;
 };
+
+/**
+ * "Gear bag is 2 over the limit. Until it is back under it, ...", for the bags that are over
+ * theirs; null when none is. Each bag has its own limit, so `consequence` speaks of the one
+ * bag or the several.
+ */
+export const overLimitNote = <T extends string>(
+  bags: { value: T; count: number; max: number; over: boolean }[],
+  labels: Record<T, string>,
+  consequence: (isOne: boolean) => string,
+) => {
+  const over = bags.filter((bag) => bag.over);
+  if (over.length === 0) return null;
+  const isOne = over.length === 1;
+  const names = over.map((bag) => `${labels[bag.value]} is ${bag.count - bag.max}`);
+  return `${formatConjunctionList(names)} over the limit. Until ${isOne ? "it is" : "they are"} back under it, ${consequence(isOne)}.`;
+};
+
+/**
+ * Slots used and available across storage parts (bag buckets or home buckets), each with
+ * its own limit: the total counts against the sum, and is over only while a part is.
+ */
+export const storageTotal = (
+  parts: { count: number; max: number; over?: boolean }[],
+) => ({
+  used: parts.reduce((sum, part) => sum + part.count, 0),
+  max: parts.reduce((sum, part) => sum + part.max, 0),
+  over: parts.some((part) => part.over ?? part.count > part.max),
+});

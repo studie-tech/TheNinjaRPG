@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, expect, it, setSystemTime } from "bun:test";
+import { afterEach, beforeEach, expect, it, setSystemTime, vi } from "bun:test";
 import { eq } from "drizzle-orm";
 import { getInventoryQuantities } from "@/deltas/item";
 import { HOSPITAL_BASE_HEAL_SECONDS } from "@/drizzle/constants";
@@ -7,6 +7,7 @@ import { AUTO_CHECKOUT_MESSAGE, AUTO_WAKE_MESSAGE } from "@/libs/actionReadiness
 import { itemRouter } from "@/server/api/routers/item";
 import { deferred } from "../../../setup/deferred";
 import { insertItems, insertUserItems, insertUsers } from "../../../setup/factories";
+import { stubRateLimitTransport } from "../../../setup/rateLimit";
 import { beforeStatements } from "../../../setup/statements";
 import {
   callerFor,
@@ -25,7 +26,10 @@ describeWithDatabase("consumable merges across ownership levels", () => {
       { id: "weapon", itemType: "WEAPON", canStack: true, stackSize: 10 },
     ]);
   });
-  afterEach(() => setSystemTime());
+  afterEach(() => {
+    vi.restoreAllMocks();
+    setSystemTime();
+  });
 
   it.each([false, true])(
     "retains the highest-level keeper and stack cap (home: %s)",
@@ -98,6 +102,63 @@ describeWithDatabase("consumable merges across ownership levels", () => {
       ]);
     },
   );
+
+  it.each([3, 9])(
+    "keeps the strongest progression and the star when merging %s starred units",
+    async (quantity) => {
+      const shared = { userId: "merge-user", itemId: "consumable" };
+      await insertUserItems([
+        { ...shared, id: "a-starred", quantity, level: 1, isFavorite: true },
+        { ...shared, id: "z-high", quantity: 3, level: 15, experience: 91 },
+      ]);
+      const database = await getTestDatabase();
+      const read = () =>
+        database.select().from(userItem).where(eq(userItem.userId, "merge-user"));
+      const before = await read();
+      const api = await callerFor(itemRouter, "merge-user");
+      const result = await api.mergeStacks({ itemId: "consumable" });
+      expect(result.success).toBe(true);
+      const rows = await read();
+      // With both stacks left, both hold units of the starred one.
+      expect(
+        rows.map(({ id, level, experience, isFavorite }) => [
+          id,
+          level,
+          experience,
+          isFavorite,
+        ]),
+      ).toEqual(
+        quantity === 3
+          ? [["z-high", 15, 91, true]]
+          : [
+              ["a-starred", 1, 0, true],
+              ["z-high", 15, 91, true],
+            ],
+      );
+      expect(getInventoryQuantities(before, result.inventoryChanges)).toEqual(rows);
+    },
+  );
+
+  it("stars only the player's own stacks, and both halves of a split", async () => {
+    stubRateLimitTransport();
+    await insertUserItems([
+      { id: "own", userId: "merge-user", itemId: "consumable", quantity: 4 },
+      { id: "other", userId: "someone", itemId: "consumable", quantity: 4 },
+    ]);
+    const api = await callerFor(itemRouter, "merge-user");
+    const starred = async (id: string) =>
+      (await api.setFavorite({ userItemId: id, isFavorite: true })).success;
+    expect([await starred("own"), await starred("other")]).toEqual([true, false]);
+    await api.splitStack({ userItemId: "own", quantityToKeep: 1 });
+    const rows = await (await getTestDatabase()).select().from(userItem);
+    expect(
+      rows.map((row) => [row.userId, row.quantity, row.isFavorite]).sort(),
+    ).toEqual([
+      ["merge-user", 1, true],
+      ["merge-user", 3, true],
+      ["someone", 4, false],
+    ]);
+  });
 
   it("withholds no-op merge metadata after recovering a stale claim", async () => {
     await insertUserItems([
@@ -496,7 +557,7 @@ describeWithDatabase("consumable merges across ownership levels", () => {
     ]);
   });
 
-  it("restores receipt times with quantities when a publish falls short", async () => {
+  it("restores receipt times and stars with quantities when a publish falls short", async () => {
     const oldest = new Date("2026-01-01T00:00:00Z");
     const newest = new Date("2026-02-01T00:00:00Z");
     await insertUserItems([
@@ -513,6 +574,7 @@ describeWithDatabase("consumable merges across ownership levels", () => {
         itemId: "consumable",
         quantity: 3,
         receivedAt: newest,
+        isFavorite: true,
       },
     ]);
     const database = await getTestDatabase();
@@ -534,7 +596,11 @@ describeWithDatabase("consumable merges across ownership levels", () => {
       ).success,
     ).toBe(false);
     const [kept] = await database.select().from(userItem).where(eq(userItem.id, "a"));
-    expect([kept?.quantity, kept?.receivedAt]).toEqual([3, oldest]);
+    expect([kept?.quantity, kept?.receivedAt, kept?.isFavorite]).toEqual([
+      3,
+      oldest,
+      false,
+    ]);
   });
 
   it("merges a stack above the stack size when the total exactly fills the rows", async () => {
