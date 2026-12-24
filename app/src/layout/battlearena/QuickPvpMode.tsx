@@ -50,9 +50,14 @@ export function QuickPvpMode() {
     if (document.activeElement === document.body)
       actionRef.current?.focus({ preventScroll: true });
   }, [isPending, isActionShown]);
+  const retry = () => {
+    // The retry button goes away once the status loads.
+    hasActed.current = true;
+    void refetch();
+  };
   if (error)
     return (
-      <Button variant="outline" className="min-h-[44px]" onClick={() => void refetch()}>
+      <Button variant="outline" className="min-h-[44px]" onClick={retry}>
         Retry loading Quick PvP
       </Button>
     );
@@ -60,7 +65,10 @@ export function QuickPvpMode() {
   const isEligible = hasRequiredRank(user.rank, QUICK_PVP_REQUIRED_RANK);
   const [action, otherAction] = data.inQueue ? [leave, join] : [join, leave];
   // A refused exit usually means the entry is gone, which has already switched the action.
-  const refusal = [join.data, leave.data].find((result) => result && !result.success);
+  // A refused join no longer applies once the player is queued, for example from a phone.
+  const refusal = [data.inQueue ? undefined : join.data, leave.data].find(
+    (result) => result && !result.success,
+  );
   const act = () => {
     hasActed.current = true;
     // Only the last attempt's refusal is shown.
@@ -106,7 +114,9 @@ export function QuickPvpMode() {
             )}
             {/* The timer stays outside, or screen readers would announce every second. */}
             <span role="status" className="text-sm font-semibold">
-              {data.inQueue && "Finding an opponent"}
+              {data.inQueue
+                ? "Finding an opponent"
+                : !data.enabled && <span className="sr-only">Queue closed</span>}
             </span>
           </div>
           <Fighter name="Opponent">
