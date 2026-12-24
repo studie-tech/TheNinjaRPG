@@ -1,33 +1,45 @@
 import { describe, expect, it } from "bun:test";
-import { prepareTowerDefenseField } from "@/libs/rendering/scenes/towerDefenseTerrain";
+import published from "@/libs/rendering/world3d/scenery.json";
+import {
+  isWorldTree,
+  worldSceneryLayout,
+} from "@/libs/rendering/world3d/sceneryLayout";
+import {
+  prepareWorldTowerDefenseTerrain,
+  TOWER_DEFENSE_UNIT,
+} from "@/libs/rendering/world3d/towerDefenseTerrain";
+import { TD_SPAWN_RADIUS } from "@/libs/towerDefense/balance";
 
 describe("tower defense terrain", () => {
-  const size = 29;
-  const seeds = ["a", "b", "c", "d", "e", "f"];
-
-  it("keeps ground detail near the density of published sector maps", () => {
-    let small = 0;
-    for (const seed of seeds)
-      small += prepareTowerDefenseField(seed, size).scenery.filter(
-        (entry) => entry.small,
-      ).length;
-    // Sector maps hold about one grass tuft or pebble per five tiles.
-    const perTile = small / (seeds.length * size * size);
-    expect(perTile).toBeGreaterThan(0.1);
-    expect(perTile).toBeLessThan(0.3);
-  });
-
-  it("leaves the hero's zone free of anything tall", () => {
-    const terrain = prepareTowerDefenseField("zone", size);
-    const tall = terrain.scenery.filter((entry) => !entry.small);
-    expect(tall.length).toBeGreaterThan(0);
-    // Hex rows sit three quarters of a hex apart, so the zone's nine rows reach past six units.
-    for (const entry of tall)
-      expect(
-        Math.max(
-          Math.abs(entry.x - terrain.center.x),
-          Math.abs(entry.groundY - terrain.center.y),
-        ),
-      ).toBeGreaterThan(6 * terrain.unitPx);
-  });
+  it.each(["a", "b", "c", "d", "e", "f"])(
+    "frames an open fighting circle with sector ground cover for seed %s",
+    (seed) => {
+      const field = prepareWorldTowerDefenseTerrain(seed);
+      const { groups, missingAssets } = worldSceneryLayout(
+        field.scenery,
+        field.grid,
+        published,
+        field.dressing,
+      );
+      expect(missingAssets).toBe(0);
+      const quadrants = new Set<number>();
+      for (const [id, group] of groups) {
+        if (!isWorldTree(id) && !id.startsWith("rock.")) continue;
+        for (const { elements: m } of group.matrices) {
+          const x = m[12] * field.scale + field.offset.x,
+            z = m[14] * field.scale + field.offset.z;
+          const radius = Math.hypot(x, z) / TOWER_DEFENSE_UNIT;
+          expect(radius, id).toBeGreaterThan(TD_SPAWN_RADIUS);
+          if (isWorldTree(id) && radius < TD_SPAWN_RADIUS + 7)
+            quadrants.add(Math.floor((Math.atan2(z, x) * 2) / Math.PI));
+        }
+      }
+      expect(quadrants.size).toBe(4);
+      // Sector maps hold about one grass tuft or pebble per five tiles.
+      const perTile =
+        field.scenery.filter((entry) => entry.small).length / field.grid.size;
+      expect(perTile).toBeGreaterThan(0.1);
+      expect(perTile).toBeLessThan(0.3);
+    },
+  );
 });
