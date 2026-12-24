@@ -73,6 +73,7 @@ export default function BattleReplayField({
   const lightLayout = useLightLayout();
   const mount = useRef<HTMLDivElement>(null);
   const { controlRef, inset: topInset } = useBattlefieldInset("top");
+  const { controlRef: cameraRef, inset: bottomInset } = useBattlefieldInset("bottom");
   const presented = useRef(onPresent);
   const snapshot = useRef<CombatSceneSnapshot | null>(null);
   const invalidatePending = useRef<(() => void) | null>(null);
@@ -114,6 +115,7 @@ export default function BattleReplayField({
     snapshot.current = {
       battle: fieldBattle,
       presentationTopInset: topInset,
+      presentationBottomInset: bottomInset || undefined,
       recordedVersion: actionEntry?.battleVersion,
       recordedPrevious,
       completedFighters,
@@ -164,7 +166,6 @@ export default function BattleReplayField({
             ...snapshot.current,
             sound: sound.current,
             volume: savedSfxVolume(),
-            presentationBottomInset: 64,
           };
         },
         onInvalidateReady: (invalidate) => {
@@ -202,6 +203,7 @@ export default function BattleReplayField({
     battle,
     animate,
     topInset,
+    bottomInset,
     loadedAssets,
     assets.isError,
     scene.isReady,
@@ -270,60 +272,64 @@ export default function BattleReplayField({
         />
       )}
       {scene.isReady && (
-        <fieldset
-          aria-label="Battlefield camera"
-          title="Scroll or pinch to zoom. Drag to pan."
-          className={cn(
-            "bg-background/95 absolute right-2 z-10 flex items-center overflow-hidden rounded-md border shadow-sm",
-            config.resourceBarsVisibility === "on"
-              ? "bottom-10"
-              : config.resourceBarsVisibility === "mobile-only"
-                ? "bottom-10 md:bottom-2"
-                : "bottom-2",
-          )}
+        // Include the responsive clearance above the gauges in the observed height.
+        <div
+          ref={cameraRef}
+          className="pointer-events-none absolute right-2 bottom-2 z-10 flex"
         >
-          <Button
-            type="button"
-            variant="ghost"
-            size="icon"
-            className="size-11 rounded-none focus-visible:ring-inset"
-            aria-label="Zoom out"
-            title="Zoom out"
-            disabled={!camera || camera.zoom <= camera.minimumZoom}
-            onClick={() => scene.scene.current?.zoomBy(1 / 1.25)}
+          <fieldset
+            data-map-hud
+            aria-label="Battlefield camera"
+            title="Scroll or pinch to zoom. Drag to pan."
+            className={cn(
+              "bg-background/95 pointer-events-auto flex items-center overflow-hidden rounded-md border shadow-sm",
+              config.resourceBarsVisibility !== "off" && "mb-8",
+              config.resourceBarsVisibility === "mobile-only" && "md:mb-0",
+            )}
           >
-            <ZoomOut aria-hidden className="size-5" />
-          </Button>
-          <output
-            aria-label="Battlefield zoom"
-            className="min-w-12 text-center text-xs tabular-nums"
-          >
-            {Math.round(camera ? (camera.zoom / camera.minimumZoom) * 100 : 100)}%
-          </output>
-          <Button
-            type="button"
-            variant="ghost"
-            size="icon"
-            className="size-11 rounded-none focus-visible:ring-inset"
-            aria-label="Zoom in"
-            title="Zoom in"
-            disabled={!camera || camera.zoom >= camera.maximumZoom}
-            onClick={() => scene.scene.current?.zoomBy(1.25)}
-          >
-            <ZoomIn aria-hidden className="size-5" />
-          </Button>
-          <Button
-            type="button"
-            variant="ghost"
-            size="icon"
-            className="size-11 rounded-none border-l focus-visible:ring-inset"
-            aria-label="Fit battlefield"
-            title="Fit battlefield"
-            onClick={() => scene.scene.current?.resetCamera()}
-          >
-            <Maximize aria-hidden className="size-5" />
-          </Button>
-        </fieldset>
+            <Button
+              type="button"
+              variant="ghost"
+              size="icon"
+              className="size-11 rounded-none focus-visible:ring-inset"
+              aria-label="Zoom out"
+              title="Zoom out"
+              disabled={!camera || camera.zoom <= camera.minimumZoom}
+              onClick={() => scene.scene.current?.zoomBy(1 / 1.25)}
+            >
+              <ZoomOut aria-hidden className="size-5" />
+            </Button>
+            <output
+              aria-label="Battlefield zoom"
+              className="min-w-12 text-center text-xs tabular-nums"
+            >
+              {Math.round(camera ? (camera.zoom / camera.minimumZoom) * 100 : 100)}%
+            </output>
+            <Button
+              type="button"
+              variant="ghost"
+              size="icon"
+              className="size-11 rounded-none focus-visible:ring-inset"
+              aria-label="Zoom in"
+              title="Zoom in"
+              disabled={!camera || camera.zoom >= camera.maximumZoom}
+              onClick={() => scene.scene.current?.zoomBy(1.25)}
+            >
+              <ZoomIn aria-hidden className="size-5" />
+            </Button>
+            <Button
+              type="button"
+              variant="ghost"
+              size="icon"
+              className="size-11 rounded-none border-l focus-visible:ring-inset"
+              aria-label="Fit battlefield"
+              title="Fit battlefield"
+              onClick={() => scene.scene.current?.resetCamera()}
+            >
+              <Maximize aria-hidden className="size-5" />
+            </Button>
+          </fieldset>
+        </div>
       )}
       {assets.isError ? (
         <div role="alert" className="p-3">
