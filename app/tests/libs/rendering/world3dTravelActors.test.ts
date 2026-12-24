@@ -776,6 +776,31 @@ it("lets taps pass through masked patrols while keeping unmasked guards and mask
     expect(f.pickAt(f.actors.records.get(key)!.proxy)?.key).toBe(key);
 });
 
+it("picks a story figure through ambient wildlife until the animal becomes hostile", async () => {
+  const f = fixture();
+  const animal = f.snapshot.users[0]!;
+  animal.isNpc = true;
+  animal.npcInteractionType = "AMBIENT";
+  animal.npcPlacementId = "herd";
+  const story = {
+    ...animal,
+    latitude: 3,
+    isStoryActor: true,
+    npcPlacementId: "story-guide",
+  };
+  const snapshot = { ...f.snapshot, users: [animal, story] };
+  f.actors.sync(snapshot);
+  f.visible("near");
+  f.update(1000);
+  await settle();
+  const front = f.actors.records.get("npc:herd:0:0")!;
+  expect(front.model).toBeDefined();
+  expect(f.pickAt(front.proxy)?.npcPlacementId).toBe("story-guide");
+  animal.npcInteractionType = "HOSTILE";
+  f.actors.sync(snapshot);
+  expect(f.pickAt(front.proxy)?.npcPlacementId).toBe("herd");
+});
+
 it("picks an objective through the viewer standing on its tile", async () => {
   const f = fixture(true);
   vi.spyOn(billboards, "loadWorldBillboard").mockImplementation(async () => ({
