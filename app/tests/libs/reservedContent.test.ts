@@ -11,12 +11,15 @@ import {
   TUTORIAL_JUTSU_ID,
 } from "@/drizzle/constants";
 import { sharedNpcPortraits } from "@/libs/characterSprites/sharedNpcPortraits";
+import { silentBladeOutlawLooks } from "@/libs/rendering/silentBladePresentation";
 import { npcPortraitOutfits } from "@/libs/rendering/world3d/actorAppearance";
+import { towerDefenseEnemyLooks } from "@/libs/rendering/world3d/towerDefenseActors";
 import {
   RESERVED_CONTENT_IDS,
   reservedContentDeletionError,
   reservedQuestPlacementError,
 } from "@/libs/reservedContent";
+import { SB_REGIONS } from "@/libs/silentBlade/content";
 import { deleteUser } from "@/server/utils/accountDeletion/deleteUserData";
 
 describe("reserved content", () => {
@@ -42,6 +45,19 @@ describe("reserved content", () => {
     for (const id of [...Object.values(TD_SFX), ...Object.values(CS_SFX)]) {
       expect(reservedContentDeletionError("asset", id)).toContain("reserved content");
     }
+  });
+
+  it("protects the fixed outfits in Tower Defense and Silent Blade", () => {
+    const outfits = [
+      ...towerDefenseEnemyLooks().map(({ appearance }) => appearance),
+      ...SB_REGIONS.flatMap((region) => {
+        const { crew, captain } = silentBladeOutlawLooks(region);
+        return [...crew, captain];
+      }),
+    ];
+    for (const { layers } of outfits)
+      for (const { profile } of layers)
+        expect(reservedContentDeletionError("asset", profile), profile).toBeString();
   });
 
   it("keeps the models and identifying clothing used by NPC portraits", () => {

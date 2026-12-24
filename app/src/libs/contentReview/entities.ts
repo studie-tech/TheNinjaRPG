@@ -81,16 +81,15 @@ export const draftName = (fields: Record<string, unknown>) => {
 const toEntity = (type: ContentProposalEntityType, loaded: Loaded): ContentEntity => {
   const payload = normalizeEditable(type, loaded.payload);
   const editable = pick(payload, ENTITY_CONFIG[type].editableKeys);
-  // Animation assignments are edited separately but still invalidate AI proposals.
-  // Empty bindings retain the editable-only version; clearing overrides restores it.
-  const assignments = loaded.payload.spriteAnimationAssignments;
-  const versioned =
-    type === "AI" && Array.isArray(assignments) && assignments.length > 0
-      ? {
-          ...editable,
-          spriteAnimationAssignments: assignments,
-        }
-      : editable;
+  // Separately edited AI bindings invalidate proposals. Clearing all bindings
+  // restores the version based on editable fields alone.
+  const versioned = { ...editable };
+  if (type === "AI") {
+    for (const key of ["spriteAnimationAssignments", "cosmeticSlots"]) {
+      const entries = loaded.payload[key];
+      if (Array.isArray(entries) && entries.length) versioned[key] = entries;
+    }
+  }
   return { ...loaded, payload, type, editable, version: contentVersion(versioned) };
 };
 
@@ -339,6 +338,7 @@ export const ENTITY_CONFIG: Record<ContentProposalEntityType, EntityConfig> = {
         payload: {
           ...row,
           // Database row order must not change an otherwise identical review version.
+          cosmeticSlots: row.cosmeticSlots.sort((a, b) => a.slot.localeCompare(b.slot)),
           spriteAnimationAssignments: spriteAnimationBindings
             .map(({ actionKey, animationId }) => ({ actionKey, animationId }))
             .sort((a, b) => a.actionKey.localeCompare(b.actionKey)),
@@ -361,9 +361,9 @@ export const ENTITY_CONFIG: Record<ContentProposalEntityType, EntityConfig> = {
 };
 
 /**
- * A content row as the review system sees it. `payload` is exactly what the entity's update
- * procedure receives from the manual editor; `editable` is the part suggestions may change,
- * which is also what the version is computed over.
+ * A content row as the review system sees it. The editor uses `payload` for updates.
+ * The version covers the fields suggestions may change (`editable`) and, for AI,
+ * any separately assigned animations and wardrobe overrides.
  */
 export type ContentEntity = {
   type: ContentProposalEntityType;

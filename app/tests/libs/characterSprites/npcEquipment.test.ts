@@ -163,6 +163,15 @@ it("allows only fitted inventory slots and gives staff cosmetics priority", () =
   expect(worn?.layers.find((l) => l.slot === "CHEST")?.profile).toBe(
     "leather-work-apron",
   );
+  for (const item of [
+    null,
+    { slot: "HEAD", characterProfile: "helmet" },
+    { slot: "WAIST", characterProfile: "NONE" },
+  ]) {
+    expect(
+      resolveNpcEquipment({ ...actor, cosmeticSlots: [{ slot: "WAIST", item }] }),
+    ).toEqual(worn);
+  }
   const cosmetic = resolveNpcEquipment({
     ...actor,
     cosmeticSlots: [

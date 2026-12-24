@@ -103,6 +103,20 @@ export const RESERVED_CONTENT_IDS: Readonly<
       "gloves",
       "armarmour",
       "belt",
+      // Fixed Tower Defense and Silent Blade outfits also use these designs directly.
+      "shirt-sleeveless",
+      "chainmail",
+      "helmet",
+      "hair-braid",
+      "bow",
+      "club",
+      "wide-hat",
+      "saber",
+      "spear",
+      "crossbow",
+      "scimitar",
+      "whip",
+      "rapier",
       // Portraits can render a design directly, without a matching item row.
       ...[...npcPortraitOutfits, ...sharedNpcPortraits].flatMap(({ appearance }) =>
         appearance.layers.map((layer) => layer.profile),
