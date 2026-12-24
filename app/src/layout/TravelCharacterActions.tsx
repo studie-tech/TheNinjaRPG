@@ -1,7 +1,7 @@
 "use client";
 
 import { HeartPlus, Info, Swords } from "lucide-react";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Popover, PopoverAnchor, PopoverContent } from "@/components/ui/popover";
 import { CREATOR_USERNAME } from "@/drizzle/constants";
@@ -9,6 +9,7 @@ import {
   isAloneOnTile,
   type TravelActorsSnapshot,
   travelActionAvailability,
+  travelActorKey,
 } from "@/libs/rendering/travelPlacements";
 import type { SectorUser } from "@/libs/sector-map/world-types";
 
@@ -38,6 +39,18 @@ export const TravelCharacterActions = ({
     [getBounds],
   );
   const contentRef = useRef<HTMLDivElement>(null);
+  const returnFocusToMap = useCallback(() => {
+    if (contentRef.current?.contains(document.activeElement))
+      boundary?.querySelector("canvas")?.focus({ preventScroll: true });
+  }, [boundary]);
+  const setContentRef = useCallback(
+    (content: HTMLDivElement | null) => {
+      // A different player can move under a stationary pointer while Attack has focus.
+      if (!content) returnFocusToMap();
+      contentRef.current = content;
+    },
+    [returnFocusToMap],
+  );
   useEffect(() => {
     // The portal is outside the map's tab order. Hover must leave movement on the canvas.
     const tabToActions = (event: KeyboardEvent) => {
@@ -81,6 +94,7 @@ export const TravelCharacterActions = ({
   const name = user.isMasked ? "Ninja" : user.username;
   return (
     <Popover
+      key={travelActorKey(user)}
       open
       onOpenChange={(open) => {
         if (!open) onClose();
@@ -88,7 +102,7 @@ export const TravelCharacterActions = ({
     >
       <PopoverAnchor virtualRef={anchor} />
       <PopoverContent
-        ref={contentRef}
+        ref={setContentRef}
         role="group"
         aria-label={`${name} actions`}
         side="right"
@@ -100,10 +114,7 @@ export const TravelCharacterActions = ({
         updatePositionStrategy="always"
         onOpenAutoFocus={(event) => event.preventDefault()}
         onCloseAutoFocus={(event) => event.preventDefault()}
-        onEscapeKeyDown={() => {
-          if (contentRef.current?.contains(document.activeElement))
-            boundary?.querySelector("canvas")?.focus({ preventScroll: true });
-        }}
+        onEscapeKeyDown={returnFocusToMap}
         onInteractOutside={(event) => {
           if (event.target instanceof Node && boundary?.contains(event.target))
             event.preventDefault();

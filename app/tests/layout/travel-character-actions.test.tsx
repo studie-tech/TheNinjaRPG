@@ -91,6 +91,42 @@ it("tabs from the canvas to the portalled actions without taking focus on hover"
   expect(document.activeElement).toBe(canvas);
 });
 
+it("returns focus to the canvas when another player moves under the pointer", async () => {
+  const input = props();
+  const map = render(<canvas tabIndex={0} />);
+  const canvas = map.container.querySelector("canvas")!;
+  const actions = (user: SectorUser) => (
+    <TravelCharacterActions
+      {...input}
+      boundary={map.container}
+      user={user}
+      snapshot={{ ...input.snapshot, users: [user] }}
+      onAction={(kind) => input.onAction(kind, user.userId)}
+    />
+  );
+  canvas.focus();
+  const view = render(actions(target));
+  fireEvent.keyDown(canvas, { key: "Tab" });
+  const attack = view.getByRole("button", { name: "Attack Ninja" });
+  expect(document.activeElement).toBe(attack);
+
+  view.rerender(actions({ ...target, longitude: 6 }));
+  expect(document.activeElement).toBe(attack);
+  view.rerender(actions({ ...target, userId: "second", username: "Second" }));
+  expect(document.activeElement).toBe(canvas);
+  expect(input.onClose).not.toHaveBeenCalled();
+  expect(attack.isConnected).toBe(false);
+  expect(input.onAction).not.toHaveBeenCalled();
+
+  fireEvent.keyDown(canvas, { key: "Tab" });
+  const nextAttack = view.getByRole("button", { name: "Attack Second" });
+  expect(document.activeElement).toBe(nextAttack);
+  fireEvent.click(nextAttack);
+  expect(input.onAction).toHaveBeenCalledWith("attack", "second");
+  await act(flushRadixFocus);
+  expect(document.activeElement).toBe(nextAttack);
+});
+
 it("keeps actions visible when the figure crosses the top-right map edge", async () => {
   const boundary = document.documentElement;
   const restoreWidth = swapProperty(boundary, "clientWidth", 640);
