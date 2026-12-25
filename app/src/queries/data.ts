@@ -30,6 +30,7 @@ import {
   type BattleType,
   BLACKSTEEL_CHAPTERS,
   type QuestType,
+  type RecruitmentCohort,
   TUTORIAL_GENIN_EXAM_QUEST_ID,
   TUTORIAL_STEPS_COUNT,
 } from "@/drizzle/constants";
@@ -143,6 +144,7 @@ export const selectVisitorLogForGetRecruitmentMainMetrics2 = (
       username: userData.username,
       tutorialStep: userData.tutorialStep,
       tutorialOn: userData.tutorialOn,
+      playedBefore: userData.playedBefore,
       userAgent: visitorLog.userAgent,
     })
     .from(visitorLog)
@@ -153,7 +155,6 @@ export const selectVisitorLogForGetRecruitmentMainMetrics2 = (
       and(
         ...visitorWhere,
         eq(userData.isAi, false),
-        eq(userData.playedBefore, false),
         lt(userData.tutorialStep, 100),
         gte(userData.createdAt, visitorLog.createdAt),
         ...(input.utmSource ? [eq(referralSource.source, input.utmSource)] : []),
@@ -164,6 +165,7 @@ export const selectVisitorLogForGetRecruitmentMainMetrics2 = (
 export const selectVisitorLogForGetRecruitmentMainMetrics3 = (
   client: Pick<DrizzleClient, "select">,
   visitorWhere: import("@/utils/typeutils").QueryCondition[],
+  cohort: RecruitmentCohort,
 ) =>
   client
     .select({
@@ -178,7 +180,7 @@ export const selectVisitorLogForGetRecruitmentMainMetrics3 = (
       and(
         ...visitorWhere,
         eq(userData.isAi, false),
-        eq(userData.playedBefore, false),
+        ...recruitmentCohortConditions(cohort),
         gte(userData.createdAt, visitorLog.createdAt),
         ne(userData.rank, "STUDENT"),
       ),
@@ -188,6 +190,7 @@ export const selectVisitorLogForGetRecruitmentMainMetrics3 = (
 export const selectVisitorLogForGetRecruitmentMainMetrics4 = (
   client: Pick<DrizzleClient, "select">,
   visitorWhere: import("@/utils/typeutils").QueryCondition[],
+  cohort: RecruitmentCohort,
 ) =>
   client
     .select({
@@ -202,7 +205,7 @@ export const selectVisitorLogForGetRecruitmentMainMetrics4 = (
       and(
         ...visitorWhere,
         eq(userData.isAi, false),
-        eq(userData.playedBefore, false),
+        ...recruitmentCohortConditions(cohort),
         gte(userData.createdAt, visitorLog.createdAt),
         ne(userData.rank, "STUDENT"),
         ne(userData.rank, "GENIN"),
@@ -216,6 +219,7 @@ export const selectVisitorLogForGetRecruitmentMainMetrics4 = (
 export const selectVisitorLogForGetRecruitmentMainMetrics5 = (
   client: Pick<DrizzleClient, "select">,
   visitorWhere: import("@/utils/typeutils").QueryCondition[],
+  cohort: RecruitmentCohort,
 ) =>
   client
     .select({
@@ -229,7 +233,7 @@ export const selectVisitorLogForGetRecruitmentMainMetrics5 = (
       and(
         ...visitorWhere,
         eq(userData.isAi, false),
-        eq(userData.playedBefore, false),
+        ...recruitmentCohortConditions(cohort),
         gte(userData.createdAt, visitorLog.createdAt),
         gt(userData.pvpFights, 0),
       ),
@@ -242,6 +246,7 @@ export const selectVisitorLogForGetRecruitmentMainMetrics5 = (
 export const selectVisitorLogForGetRecruitmentMainMetrics6 = (
   client: Pick<DrizzleClient, "select">,
   visitorWhere: import("@/utils/typeutils").QueryCondition[],
+  cohort: RecruitmentCohort,
 ) =>
   client
     .select({
@@ -255,7 +260,7 @@ export const selectVisitorLogForGetRecruitmentMainMetrics6 = (
       and(
         ...visitorWhere,
         eq(userData.isAi, false),
-        eq(userData.playedBefore, false),
+        ...recruitmentCohortConditions(cohort),
         gte(userData.createdAt, visitorLog.createdAt),
         gte(userData.tutorialStep, TUTORIAL_STEPS_COUNT),
         lt(userData.tutorialStep, 100),
@@ -359,6 +364,7 @@ export const selectVisitorLogForGeninPath = (
   client: Pick<DrizzleClient, "select">,
   visitorWhere: QueryCondition[],
   input: { utmSource?: undefined | string },
+  cohort: RecruitmentCohort,
 ) =>
   client
     .select({
@@ -395,7 +401,7 @@ export const selectVisitorLogForGeninPath = (
       and(
         ...visitorWhere,
         eq(userData.isAi, false),
-        eq(userData.playedBefore, false),
+        ...recruitmentCohortConditions(cohort),
         gte(userData.createdAt, visitorLog.createdAt),
         gte(userData.tutorialStep, TUTORIAL_STEPS_COUNT),
         lt(userData.tutorialStep, 100),
@@ -435,6 +441,7 @@ export const selectQuestHistoryForGetRecruitmentMainMetrics2 = (
     includeTierTutorialDisabled?: undefined | false | true;
     utmSource?: undefined | string;
   },
+  cohort: RecruitmentCohort,
 ) =>
   client
     .select({
@@ -451,7 +458,7 @@ export const selectQuestHistoryForGetRecruitmentMainMetrics2 = (
       and(
         ...visitorWhere,
         eq(userData.isAi, false),
-        eq(userData.playedBefore, false),
+        ...recruitmentCohortConditions(cohort),
         lt(userData.tutorialStep, 100),
         gte(userData.createdAt, visitorLog.createdAt),
         gte(userData.tutorialStep, TUTORIAL_STEPS_COUNT),
@@ -472,6 +479,7 @@ export const selectQuestHistoryForStoryChapters = (
   client: Pick<DrizzleClient, "selectDistinct">,
   visitorWhere: QueryCondition[],
   input: { utmSource?: undefined | string },
+  cohort: RecruitmentCohort,
 ) =>
   client
     .selectDistinct({
@@ -489,7 +497,7 @@ export const selectQuestHistoryForStoryChapters = (
       and(
         ...visitorWhere,
         eq(userData.isAi, false),
-        eq(userData.playedBefore, false),
+        ...recruitmentCohortConditions(cohort),
         gte(userData.createdAt, visitorLog.createdAt),
         gte(userData.tutorialStep, TUTORIAL_STEPS_COUNT),
         lt(userData.tutorialStep, 100),
@@ -621,6 +629,10 @@ export const recruitmentUserConditions = (input: {
   eq(userData.isAi, false),
   ...dateRangeConditions(userData.createdAt, input),
 ];
+
+/** Limit a recruitment query to new or returning players, as declared at registration. */
+const recruitmentCohortConditions = (cohort: RecruitmentCohort): QueryCondition[] =>
+  cohort === "all" ? [] : [eq(userData.playedBefore, cohort === "returning")];
 
 /** The Dynamic cohort: players with neither a referral row nor a recruiter. */
 export const isDynamicSignup = (client: Pick<DrizzleClient, "select">) =>
