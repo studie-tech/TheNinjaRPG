@@ -179,7 +179,8 @@ import {
 import { isTutorialActive } from "@/libs/tutorialStatus";
 import { TravelNavigationContext } from "@/screens/travel/TravelNavigationContext";
 import { getAllyStatus, isAutoAttackTarget, mapAttackRelation } from "@/utils/alliance";
-import { getContentRole, isStaffRole } from "@/utils/permissions";
+import { useActiveLayout } from "@/utils/LayoutContext";
+import { isStaffRole } from "@/utils/permissions";
 import { sleep } from "@/utils/time";
 import {
   blockingPopupOpenAtom,
@@ -208,6 +209,7 @@ const Sector = (props: SectorProps) => {
 const SectorScene = (props: SectorProps & { centerEntry: SectorWindowEntry }) => {
   const { sector, sectorWindow, target, showActive, autoAttackMode, centerEntry } =
     props;
+  const isWorldHud = useActiveLayout() === "sector";
   const isActiveRef = useRef(props.isActive);
   isActiveRef.current = props.isActive;
   const sectorMap = centerEntry.map;
@@ -3077,7 +3079,7 @@ const SectorScene = (props: SectorProps & { centerEntry: SectorWindowEntry }) =>
       {/* The tutorial's map has a sky of its own, which the world's clock would contradict. */}
       {!isTutorialActive(profile) && (
         <DayNightIndicator
-          className="bg-background/90 rounded-lg border px-3 py-2 shadow-md backdrop-blur-sm"
+          isWorldHud={isWorldHud}
           previewDate={lightingPreviewDate}
           onPreviewDateChange={setLightingPreviewDate}
           previewWeather={weatherPreview}

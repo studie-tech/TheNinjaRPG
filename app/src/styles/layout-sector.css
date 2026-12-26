@@ -795,8 +795,38 @@ html[data-game-layout="sector"] {
   min-height: 22px;
   width: 100%;
 }
+.world-clock {
+  display: flex;
+  align-items: center;
+  min-height: 44px;
+  padding-inline: 9px;
+  gap: 9px;
+  font-size: 11px;
+  line-height: 1.35;
+  white-space: nowrap;
+  color: #c9d5e6;
+}
+.world-clock strong {
+  font-size: 13px;
+  color: #fff5e0;
+}
+.world-clock svg {
+  color: #efd099;
+  width: 21px;
+  height: 21px;
+}
+.world-clock svg:last-child {
+  border-left: 1px solid #cfa86f5c;
+  padding-left: 9px;
+  width: 25px;
+  height: 24px;
+}
+.world-preview input[type="range"] {
+  background: hsl(var(--secondary));
+  accent-color: #efd099;
+}
 .sector-travel [data-sector-weather] {
-  top: 1rem;
+  top: max(0.5rem, env(safe-area-inset-top));
   right: auto;
   left: 50%;
   transform: translateX(-50%);
@@ -824,6 +854,32 @@ html[data-game-layout="sector"] {
   .player-status-rank,
   .world-warning {
     display: none;
+  }
+}
+/* Allow room for the player panel and shortcuts on either side of the clock. */
+@media (max-width: 880px) {
+  .sector-travel [data-sector-weather] {
+    top: var(--sector-header-height);
+  }
+  .world-clock {
+    min-height: 28px;
+    gap: 7px;
+  }
+  .world-clock > span {
+    display: flex;
+    align-items: baseline;
+    gap: 7px;
+  }
+  .world-clock svg {
+    width: 17px;
+    height: 17px;
+  }
+  .world-clock svg:last-child {
+    width: 23px;
+    height: 18px;
+  }
+  button > .world-clock {
+    min-height: 38px;
   }
 }
 @media (max-width: 767px) {
@@ -867,9 +923,6 @@ html[data-game-layout="sector"] {
   }
   .player-status-name {
     font-size: 12px;
-  }
-  .sector-travel [data-sector-weather] {
-    top: var(--sector-header-height);
   }
   .world-tools :is(.sector-nav-control, [data-content-box-actions] > button),
   .world-tools > button {
