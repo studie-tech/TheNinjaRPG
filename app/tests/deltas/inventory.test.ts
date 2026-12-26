@@ -183,6 +183,18 @@ describe("inventory reconciliation", () => {
     ).toBeUndefined();
   });
 
+  it("refreshes worn artwork when a carried copy selects the same variant", () => {
+    const old = { id: "wave", itemId: "blade", characterColor: "red" } as ItemVariant;
+    const saved = { ...old, characterColor: "blue" } as ItemVariant;
+    const worn = { id: "worn", activeVariantId: old.id, activeVariant: old };
+    const spare = { id: "spare", activeVariantId: null, activeVariant: null };
+    const inventory = getSelectedVariantInventory([worn, spare], spare.id, saved);
+    const patch = getSelectedVariantUserPatch([worn], spare.id, saved, false);
+    expect(inventory?.map((row) => row.activeVariant)).toEqual([saved, saved]);
+    expect(patch).toEqual({ items: [{ ...worn, activeVariant: saved }] });
+    expect(getSelectedVariantUserPatch([worn], spare.id, null, false)).toEqual({});
+  });
+
   it("credits a bulk sell's summed ryo", () => {
     expect(getSaleUserUpdate(1_250)).toEqual({ userDelta: { money: 1_250 } });
   });
