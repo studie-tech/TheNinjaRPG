@@ -15,7 +15,7 @@ import {
   Vector3,
 } from "three";
 import { OrbitControls } from "three/addons/controls/OrbitControls.js";
-import { SECTOR_WALK_STEP_MS } from "@/drizzle/constants";
+import { SECTOR_WALK_STEP_MS, SECTOR_WIDTH } from "@/drizzle/constants";
 import type {
   TravelSceneOptions,
   TravelSnapshot,
@@ -77,9 +77,8 @@ export const createSectorWalker = (
     | {
         from: SectorFooting;
         landing: SectorFooting;
-        // A server crossing must start on its exit tile. Keep both writes
-        // ordered even when the runner is already beyond the entry.
-        queuedEntry?: SectorFooting;
+        // Preserve location changes, patrol checks and border legs in order.
+        queued: SectorFooting[];
         steps: number;
         requestedAt?: number;
       }
@@ -192,35 +191,31 @@ export const createSectorWalker = (
         const arrived = crossing.landing;
         const across = crossing.from.sector !== sector;
         if (across) dirtySince = now;
-        if (across || crossing.queuedEntry) nextSprintStep = 0;
-        const next = crossing.queuedEntry ?? (across ? current : undefined);
-        crossing =
-          next && !sameTravelCell(next, arrived)
-            ? { from: arrived, landing: next, steps: crossing.steps - 1 }
-            : undefined;
+        const { queued, steps } = crossing;
+        let next = queued.shift();
+        while (next && sameTravelCell(next, arrived)) next = queued.shift();
+        if (across || next) nextSprintStep = 0;
+        crossing = next
+          ? { from: arrived, landing: next, steps: steps - 1, queued }
+          : undefined;
       }
       const target = snapshot.routeTarget;
       const followingMarker =
         target?.sector === sector && target.x === col && target.y === row;
-      const entry =
-        crossing?.queuedEntry ??
-        (crossing && crossing.from.sector !== crossing.landing.sector
-          ? crossing.landing
-          : undefined);
-      const followingEntry =
-        entry &&
+      // A sent step can be in flight before its local marker advances.
+      // Only predict through a request made by this walker for this landing.
+      const followingLanding =
+        crossing?.requestedAt !== undefined &&
         travelling &&
-        target?.sector === entry.sector &&
-        target.x === entry.col &&
-        target.y === entry.row;
-      // The entry can already be queued behind the last local write. Preserve
-      // that entry and let the same prediction budget cover both waits.
-      const entering = entry && (crossing?.requestedAt === undefined || followingEntry);
+        target?.sector === crossing.landing.sector &&
+        target.x === crossing.landing.col &&
+        target.y === crossing.landing.row;
       if (crossing) {
         const { from, landing, requestedAt } = crossing;
         // A diagonal corner is one stride, but the server crosses east/west first.
         const intermediate =
-          followingEntry &&
+          followingLanding &&
+          from.sector !== landing.sector &&
           sector !== from.sector &&
           sector !== landing.sector &&
           nav?.offsetOf(sector);
@@ -322,64 +317,52 @@ export const createSectorWalker = (
           else point = current;
         }
         const outside = !insideTravelCell(point);
-        // A sprint can run ahead on known ground up to the next required
-        // arrival. Never predict a second sector admission or skip its exit.
-        const border = entry ? crossing : undefined;
+        // A slow connection can leave several required arrivals behind the
+        // runner. Bound the backlog to one sector and one pending admission.
         const sprint = keys.has("shift") && !!options.canBatchStep;
         const landing =
           outside &&
           (!crossing ||
             ((crossing.steps < 3 || sprint) &&
-              (crossing.requestedAt === undefined || entering))) &&
+              (crossing.requestedAt === undefined || followingLanding))) &&
           nav &&
           options.onStep &&
-          (!travelling || (border && entering) || (enteredOnFoot && followingMarker))
+          (!travelling || followingLanding || (enteredOnFoot && followingMarker))
             ? adjacentFooting(nav, cell, point)
             : undefined;
-        const canPass =
+        if (
           landing &&
-          (!crossing ||
-            (entering && sameTravelCell(cell, entry)) ||
-            options.canBatchStep?.(cell, entry ?? marker) !== false);
-        const needsExit =
-          landing &&
-          crossing &&
-          !border &&
-          landing.sector !== sector &&
-          (!canPass || !sharesExit(nav, marker, cell, landing));
-        if (crossing && needsExit && sprint && options.canBatchStep?.(cell, cell)) {
-          // Preserve the exit instead of coalescing it with the next sector.
-          crossing.queuedEntry = landing;
-          crossing.steps++;
-          nextSprintStep = 0;
-          current = landing;
-        } else if (
-          landing &&
-          canPass &&
-          entering &&
-          border &&
-          landing.sector === cell.sector
+          (cell.sector === sector || landing.sector === cell.sector) &&
+          (!crossing || crossing.queued.length < SECTOR_WIDTH)
         ) {
-          // Keep the requested entry for reconciliation, even when sprinting
-          // beyond it. Never predict a second sector change.
-          border.steps++;
-          current = landing;
-        } else if (landing && canPass && !border && !needsExit) {
-          // A queued stride along this same edge can ride with the crossing.
-          // Reaching a new edge still requires its own confirmed position.
-          const batch =
-            !crossing &&
-            followingMarker &&
-            landing.sector === sector &&
-            keys.has("shift") &&
-            now < nextSprintStep &&
-            options.canBatchStep?.(landing, marker);
-          if (!batch) nextSprintStep = 0;
-          crossing = {
-            from: crossing?.from ?? current,
-            steps: (crossing?.steps ?? 0) + 1,
-            landing,
-          };
+          if (!crossing) {
+            const batch =
+              followingMarker &&
+              landing.sector === sector &&
+              keys.has("shift") &&
+              now < nextSprintStep &&
+              options.canBatchStep?.(landing, marker);
+            if (!batch) nextSprintStep = 0;
+            crossing = { from: current, steps: 1, landing, queued: [] };
+          } else {
+            // Only the unsent tail can be combined. Evaluate it from the last
+            // retained waypoint, since a village street may change zones repeatedly.
+            const { queued } = crossing;
+            const origin =
+              queued.at(-2) ?? (queued.length ? crossing.landing : crossing.from);
+            const replace =
+              (queued.length || crossing.requestedAt === undefined) &&
+              origin.sector === cell.sector &&
+              (landing.sector === cell.sector ||
+                sharesExit(nav, origin, cell, landing)) &&
+              options.canBatchStep?.(cell, origin, sprint ? landing : undefined) !==
+                false;
+            if (!replace) queued.push(landing);
+            else if (queued.length) queued[queued.length - 1] = landing;
+            else crossing.landing = landing;
+            crossing.steps++;
+            nextSprintStep = 0;
+          }
           current = landing;
           dirtySince = undefined;
         } else {

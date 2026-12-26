@@ -284,12 +284,13 @@ export const calcIsInVillage = (
   sectorMap: Pick<NormalizedSectorMap, "tiles">,
 ) => getSectorTile(sectorMap, position)?.zone === "village";
 
-/** Only intermediate tiles with no border, location change or village patrol can be skipped. */
+/** Keep border, location and patrol checks unless a home street is already behind the runner. */
 export const canBatchTravelTile = (
   map: NormalizedSectorMap,
   cell: TravelCell,
   origin: TravelCell,
   homeSector: number | undefined,
+  next?: TravelCell,
 ) => {
   const { col, row } = cell;
   if (
@@ -299,9 +300,21 @@ export const canBatchTravelTile = (
   )
     return false;
   const zone = getSectorTile(map, { x: col, y: row })?.zone;
-  const fromVillage = calcIsInVillage({ x: origin.col, y: origin.row }, map);
-  if (zone === "village") return fromVillage && cell.sector === homeSector;
-  return !fromVillage && (zone === "wilderness" || zone === "water" || zone === "road");
+  const from = getSectorTile(map, { x: origin.col, y: origin.row })?.zone;
+  // Roads weave in and out of the home village. Only coalesce a transition
+  // once the next stride exists. Stopping still commits the exact location.
+  if (
+    cell.sector === homeSector &&
+    next?.sector === homeSector &&
+    ((from === "road" && zone === "village") || (from === "village" && zone === "road"))
+  ) {
+    const to = getSectorTile(map, { x: next.col, y: next.row })?.zone;
+    return to === "road" || to === "village";
+  }
+  if (zone === "village") return from === "village" && cell.sector === homeSector;
+  return (
+    from !== "village" && (zone === "wilderness" || zone === "water" || zone === "road")
+  );
 };
 
 /** Leave typing, control typeahead, dialogs and browser shortcuts to their own handlers. */
