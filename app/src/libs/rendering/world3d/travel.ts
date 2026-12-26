@@ -181,6 +181,7 @@ export const createWorldTravelScene = async (options: TravelSceneOptions) => {
     rate = Number(game.detail.frameRate),
     dirty = true;
   let viewerId: string | undefined;
+  let previewSector: number | undefined;
   let manualCamera = false,
     actorSignature: unknown[] = [],
     hovered: TravelPick | undefined;
@@ -812,6 +813,19 @@ export const createWorldTravelScene = async (options: TravelSceneOptions) => {
       if (!chase || routing) leap.reset();
       const driving =
         entry && walker.update(snapshot, now, delta, chase?.yaw() ?? 0, routing);
+      const local = chase && !routing ? walker.point() : undefined;
+      const preview =
+        local && local.sector !== snapshot.sector && sectors.has(local.sector)
+          ? local.sector
+          : undefined;
+      if (preview !== previewSector) {
+        previewSector = preview;
+        options.onWindowPreview?.(
+          preview === undefined
+            ? undefined
+            : { from: snapshot.sector, sector: preview },
+        );
+      }
       // The first actor pass already selects detail and culls against this camera.
       // Start on the viewer's footing before requesting any models.
       const initialFoot = switchedView && chase ? walker.point() : undefined;
@@ -1631,6 +1645,7 @@ export const createWorldTravelScene = async (options: TravelSceneOptions) => {
     if (disposed) return;
     disposed = true;
     generation++;
+    if (previewSector !== undefined) options.onWindowPreview?.(undefined);
     unsubscribeFrame?.();
     unsubscribeFrame = undefined;
     clearInterval(snapshotTimer);

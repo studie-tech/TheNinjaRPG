@@ -258,17 +258,30 @@ export function useTravelSession(isInteractive = true) {
     setStoreTick((tick) => tick + 1);
   }, [bootWindow, userData?.sector]);
 
+  const [preview, setPreview] = useState<{ from: number; sector: number }>();
   const warmingWindows = useRef<Set<number> | null>(null);
   // Assemble the visible window from the store; fall back to a bootstrap fetch
   // when the store cannot serve the sector yet
   useEffect(() => {
-    const sector = userData?.sector;
-    if (sector === undefined) return;
+    const confirmed = userData?.sector;
+    if (confirmed === undefined) return;
     const store = sectorStoreRef.current;
-    const layout = windowLayoutsRef.current.get(sector);
-    const ready =
-      !!layout && layout.every((e) => store.has(e.sector)) && !!store.get(sector);
-    if (!layout || !ready) {
+    // Shift only the view. Keep the confirmed sector in the same grid for
+    // targeting and rollback, and never fetch a speculative bootstrap.
+    const readyLayout = (sector: number) => {
+      const layout = windowLayoutsRef.current.get(sector);
+      return store.get(sector) && layout?.every((e) => store.has(e.sector))
+        ? layout
+        : undefined;
+    };
+    if (preview && preview.from !== confirmed) setPreview(undefined);
+    const ahead = preview?.from === confirmed ? readyLayout(preview.sector) : undefined;
+    const sector =
+      preview && ahead?.some((e) => e.sector === confirmed)
+        ? preview.sector
+        : confirmed;
+    const layout = sector === confirmed ? readyLayout(confirmed) : ahead;
+    if (!layout) {
       // The ring already includes this entire adjacent window. Keep displaying
       // the shared sectors until it settles instead of downloading them twice.
       if (store.get(sector) && warmingWindows.current?.has(sector)) return;
@@ -290,13 +303,15 @@ export function useTravelSession(isInteractive = true) {
         return data ? [{ ...data, dx: e.dx, dy: e.dy }] : [];
       }),
     });
-  }, [userData?.sector, storeTick, assembled?.center]);
+  }, [userData?.sector, storeTick, assembled?.center, preview]);
 
   // Warm the surrounding ring: ONE request for exactly the sectors of the
   // adjacent windows the store does not yet hold, so the next border crossing
   // assembles instantly. Skipped entirely when everything is already warm.
   const ringCenterRef = useRef<number | null>(null);
   useEffect(() => {
+    // A predicted crossing gives the next ring a head start while the
+    // confirmed sector remains present as a neighbour for rollback.
     if (!assembled) return;
     const center = assembled.center;
     if (ringCenterRef.current === center) return;
@@ -354,7 +369,12 @@ export function useTravelSession(isInteractive = true) {
   // The window object handed to the Sector scene (entries + session libraries)
   const sectorWindow = useMemo(() => {
     if (!assembled || !mapAssets || !mapTerrains) return undefined;
-    return { mapAssets, mapTerrains, sectors: assembled.sectors };
+    return {
+      mapAssets,
+      mapTerrains,
+      sectors: assembled.sectors,
+      onWindowPreview: setPreview,
+    };
   }, [assembled, mapAssets, mapTerrains]);
   const currentSectorMap = sectorWindow?.sectors.find(
     (entry) => entry.sector === userData?.sector,

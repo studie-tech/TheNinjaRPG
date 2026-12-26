@@ -366,6 +366,19 @@ describe("travel session ownership", () => {
         };
       });
       await ready(test);
+      const preview = test.result.current.sectorWindow!.onWindowPreview;
+      const center = () =>
+        test.result.current.sectorWindow?.sectors.find((s) => !s.dx && !s.dy)?.sector;
+      act(() => preview({ from: 10, sector: 11 }));
+      await waitFor(() => expect(center()).toBe(11));
+      expect(test.result.current.currentSectorMap?.sector).toBe(10);
+      expect(test.read).toHaveBeenCalledWith(
+        "worldMap.getPackedSectorEntries",
+        expect.objectContaining({ center: 11 }),
+      );
+      act(() => preview(undefined));
+      await waitFor(() => expect(center()).toBe(10));
+      act(() => preview({ from: 10, sector: 11 }));
       for (const sector of [11, 12]) {
         user = { ...user!, sector };
         test.rerender();
