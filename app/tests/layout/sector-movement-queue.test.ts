@@ -1,10 +1,12 @@
 import { expect, it, vi } from "bun:test";
 import { readFileSync } from "node:fs";
 import { renderHook } from "@testing-library/react";
-import { useEffect } from "react";
+import { useEffect, useMemo } from "react";
 import type { VillageStructure } from "@/drizzle/schema";
 import { useSectorRoute } from "@/hooks/useSectorRoute";
+import { createBuildingSelection } from "@/layout/TravelBuildingActions";
 import { sectorMapEdgeOffset } from "@/libs/sector-map/crossing";
+import { canAccessStructure } from "@/utils/village";
 import { deferred } from "../setup/deferred";
 
 // Exercise the scene's movement controller without WebGL, as in sector-movement-feedback.test.ts.
@@ -54,6 +56,7 @@ const setup = () => {
     crossingSectorRef: { current: null as number | null },
     pendingCrossRef: { current: null as string | null },
     pendingWorldTargetRef: { current: null as Destination | null },
+    sector: 1,
     sectorRef: { current: 1 },
     originRef: { current: { col: 25, row: 5 } },
     animatedPositionRef: { current: { x: 25, y: 5 } },
@@ -208,6 +211,60 @@ const bank = {
   latitude: 6,
 } as VillageStructure;
 
+it("ignores an entrance from the previous sector while the profile catches up", () => {
+  const { scope, enterBuilding } = setup();
+  scope.sectorRef.current = 2;
+  enterBuilding(bank);
+  expect(scope.setTarget).not.toHaveBeenCalled();
+  expect(scope.buildingEntryRef.current).toBeNull();
+});
+
+it.each([
+  ["ENEMY", 1, false],
+  ["NEUTRAL", 1, false],
+  ["ALLY", 0, false],
+  ["ALLY", 1, true],
+] as const)(
+  "checks steering entry for %s with ally access %i",
+  (status, allyAccess, allowed) => {
+    const { scope } = setup();
+    const enterBuilding = vi.fn();
+    const service = { ...bank, hasPage: 1, allyAccess };
+    const shrine = { ...service, id: "shrine", route: "/shrine", longitude: 5 };
+    const villageStructures = [service];
+    const sectorVillage = {
+      sector: 1,
+      id: "host",
+      structures: villageStructures,
+      relationshipA: [{ villageIdA: "guest", villageIdB: "host", status }],
+      relationshipB: [],
+    };
+    const { result } = renderHook(
+      () =>
+        evaluate(
+          `${block("  const { sectorVillage } = useSectorVillage(", "  const travelCallbacks =")}
+return onDoor;`,
+          {
+            ...scope,
+            profile: { sector: 1, villageId: "guest", village: { sector: 2 } },
+            enterBuilding,
+            isMapHeldByScene: false,
+            useSectorVillage: () => ({ sectorVillage }),
+            villageStructures,
+            structures: [...villageStructures, shrine],
+            useMemo,
+            canAccessStructure,
+            buildingSelection: createBuildingSelection(),
+          },
+        ) as (id: string) => boolean,
+    );
+    expect(result.current(service.id)).toBe(allowed);
+    expect(enterBuilding).toHaveBeenCalledTimes(allowed ? 1 : 0);
+    expect(result.current(shrine.id)).toBeTrue();
+    expect(enterBuilding).toHaveBeenLastCalledWith(shrine);
+  },
+);
+
 it("queues entry behind an existing move and keeps the route closed until confirmation", () => {
   const test = setup();
   test.enterBuilding(bank);
@@ -338,7 +395,7 @@ it("rebinds an already loaded neighbour once when an awake profile changes secto
   const onReady = vi.fn(scope.continueMovement);
   const effect = block(
     "  useEffect(() => {\n    if (!props.isActive || !travel.isReady",
-    "  // Bind the grid",
+    "  const navigation = useContext(TravelNavigationContext);",
   );
   const { rerender, unmount } = renderHook(
     (sector: number) =>

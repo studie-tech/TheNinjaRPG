@@ -24,6 +24,7 @@ import {
   IMG_AVATAR_DEFAULT,
   SECTOR_WALK_STEP_MS,
   STRUCTURE_ADJACENTS,
+  type StructureRoute,
   WAR_SHRINE_IMAGE_BY_BIOME,
 } from "@/drizzle/constants";
 import type { UserData, VillageStructure } from "@/drizzle/schema";
@@ -44,6 +45,7 @@ import { useSceneMutation } from "@/hooks/useSceneMutation";
 import { useSectorCacheUpdate } from "@/hooks/useSectorCacheUpdate";
 import { useSectorRoute } from "@/hooks/useSectorRoute";
 import { useSectorStructures } from "@/hooks/useSectorStructures";
+import { useSectorVillage } from "@/hooks/useSectorVillage";
 import { type StorySceneTap, useStoryScene } from "@/hooks/useStoryScene";
 import type { SectorWindowData } from "@/hooks/useTravelWindow";
 import { useTutorialSky } from "@/hooks/useTutorialSky";
@@ -188,7 +190,7 @@ import {
   useRequiredUserDataSelector,
   useUserDataRef,
 } from "@/utils/UserContext";
-import { villageDirectory } from "@/utils/village";
+import { canAccessStructure, villageDirectory } from "@/utils/village";
 import type { MapContentEvent, MapLocation } from "@/validators/mapLocation";
 
 /**
@@ -505,14 +507,6 @@ const Sector = (props: SectorProps) => {
     data?.villageRevision,
     props.isActive,
   );
-  const navigation = useContext(TravelNavigationContext);
-  const setBuildings = navigation?.setBuildings;
-  const ownSector = userData?.village?.sector === sector;
-  useEffect(() => {
-    if (!setBuildings || !villageStructures || props.isTraveling) return;
-    setBuildings(villageDirectory(villageStructures, ownSector));
-    return () => setBuildings(undefined);
-  }, [setBuildings, villageStructures, ownSector, props.isTraveling]);
 
   /** Combines player records and overworld AIs for the shared sector-user rendering path. */
   const fetchedUsers = useMemo(() => {
@@ -1234,8 +1228,8 @@ const Sector = (props: SectorProps) => {
   const enterSector = (destination: number) => {
     if (sectorRef.current === destination) return;
     sectorRef.current = destination;
-    if (userRef.current?.sector === destination)
-      setArrivalRevision((revision) => revision + 1);
+    // Either the profile or the animation can arrive first. Recheck the directory on both.
+    setArrivalRevision((revision) => revision + 1);
   };
 
   /** Reuse a loaded sector for navigation and refresh the scene at the new origin. */
@@ -1926,7 +1920,12 @@ const Sector = (props: SectorProps) => {
 
   /** One entry action queues the walk and opens its page once the server confirms arrival. */
   const enterBuilding = (service: VillageStructure) => {
-    if (buildingEntryRef.current || !isActiveRef.current) return;
+    if (
+      sectorRef.current !== sector ||
+      buildingEntryRef.current ||
+      !isActiveRef.current
+    )
+      return;
     if (!canAttemptAwakeAction(userRef.current)) {
       showMutationToast({
         success: false,
@@ -2719,10 +2718,30 @@ const Sector = (props: SectorProps) => {
   };
   const takeStep = (next: SectorFooting) =>
     selectTravelTile(next.sector, next.col, next.row);
+  const { sectorVillage } = useSectorVillage(
+    villageStructures?.length && !profile?.isOutlaw && profile?.sector === sector
+      ? profile
+      : undefined,
+  );
+  // Keep closed buildings as walking targets without offering their services at a shared door.
+  const entrances = useMemo(
+    () =>
+      structures.map((structure) =>
+        !villageStructures?.includes(structure) ||
+        profile?.isOutlaw ||
+        (profile &&
+          sectorVillage?.sector === sector &&
+          canAccessStructure(profile, structure.route as StructureRoute, sectorVillage))
+          ? structure
+          : { ...structure, hasPage: 0, route: "" },
+      ),
+    [structures, villageStructures, profile, sectorVillage, sector],
+  );
   const onDoor = (id: string) =>
+    sectorRef.current === sector &&
     !isMapHeldByScene &&
     !buildingEntryRef.current &&
-    buildingSelection.walkInto(id, structures, enterBuilding);
+    buildingSelection.walkInto(id, entrances, enterBuilding);
   const travelCallbacks = useRef({
     characterActionSnapshot,
     onStep: takeStep,
@@ -2976,6 +2995,30 @@ const Sector = (props: SectorProps) => {
     return () => document.removeEventListener("keydown", onDocumentKeyDown);
   }, [travel.isReady, profile?.status, props.isActive, sector]);
 
+  const navigation = useContext(TravelNavigationContext);
+  const setBuildings = navigation?.setBuildings;
+  const ownSector = userData?.village?.sector === sector;
+  useLayoutEffect(() => {
+    if (
+      !setBuildings ||
+      !villageStructures ||
+      props.isTraveling ||
+      travel.error ||
+      sectorRef.current !== sector
+    )
+      return;
+    setBuildings(villageDirectory(villageStructures, ownSector));
+    return () => setBuildings(undefined);
+  }, [
+    setBuildings,
+    villageStructures,
+    ownSector,
+    props.isTraveling,
+    travel.error,
+    sector,
+    arrivalRevision,
+  ]);
+
   // Bind the grid in onReady above before consuming a visit queued while the map was paused.
   const visit = useEffectEvent((id: string) => {
     navigation?.setDestination(null);
@@ -2991,10 +3034,31 @@ const Sector = (props: SectorProps) => {
     enterBuilding(service);
   });
   const destination = navigation?.destination;
+  const setDestination = navigation?.setDestination;
   useEffect(() => {
-    if (destination && props.isActive && travel.isReady && navigation?.buildings)
+    if (travel.error) {
+      if (destination) setDestination?.(null);
+      if (buildingEntryRef.current) requestTargetRef.current(null);
+      return;
+    }
+    if (
+      destination &&
+      props.isActive &&
+      travel.isReady &&
+      navigation?.buildings &&
+      sectorRef.current === sector
+    )
       visit(destination);
-  }, [destination, props.isActive, travel.isReady, navigation?.buildings]);
+  }, [
+    destination,
+    setDestination,
+    props.isActive,
+    travel.isReady,
+    travel.error,
+    navigation?.buildings,
+    sector,
+    arrivalRevision,
+  ]);
 
   // Keep the pathfinder and scene on one generation of the streamed window.
   // Predictions never change the map used for server actions or tutorial steps.
@@ -3066,7 +3130,15 @@ const Sector = (props: SectorProps) => {
   return (
     <div data-map-root="" data-spotlight-scene="" className="relative">
       <div className="relative">
+        {travel.error && (
+          <div className="flex h-full flex-col overflow-y-auto pt-[var(--sector-header-height,0px)] pb-[var(--sector-bottom-nav-space,0px)] text-center">
+            <div className="my-auto">
+              <WebGlError />
+            </div>
+          </div>
+        )}
         <div
+          hidden={travel.error}
           id="tutorial-travel-sector"
           ref={mountRef}
           tabIndex={-1}
@@ -3170,7 +3242,6 @@ const Sector = (props: SectorProps) => {
           />
         )}
       </div>
-      {travel.error && <WebGlError />}
       {inspectedLocations && (
         <Modal
           title={inspectedLocations[0]?.name ?? "Location"}
@@ -3238,15 +3309,16 @@ const Sector = (props: SectorProps) => {
       {props.isActive && !isMapHeldByScene && (
         <TravelBuildingControl
           selection={buildingSelection}
-          structures={structures}
+          structures={entrances}
           onEnter={enterBuilding}
           openingServiceId={openingServiceId}
           anchors={mapAnchors}
           sector={sector}
           boundary={mountRef.current}
-          onGoTo={(structure) =>
-            setTarget({ x: structure.longitude, y: structure.latitude })
-          }
+          onGoTo={(structure) => {
+            if (sectorRef.current === sector)
+              setTarget({ x: structure.longitude, y: structure.latitude });
+          }}
           onClose={() => {
             buildingEntryRef.current = null;
             setOpeningServiceId(null);

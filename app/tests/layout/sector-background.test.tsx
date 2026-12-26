@@ -2,7 +2,15 @@ import { afterEach, beforeEach, expect, it, vi } from "bun:test";
 import { readFileSync } from "node:fs";
 import { focusManager, onlineManager, QueryClient } from "@tanstack/react-query";
 import { act, cleanup, renderHook } from "@testing-library/react";
-import { type PropsWithChildren, useEffect, useMemo, useRef, useState } from "react";
+import {
+  type PropsWithChildren,
+  useEffect,
+  useEffectEvent,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import type { RouterOutputs } from "@/app/_trpc/client";
 import * as client from "@/app/_trpc/client";
 import { getSectorPresenceUpdate } from "@/deltas/travel";
@@ -93,9 +101,15 @@ const bindSectorChannel = new Function(
   `with (scope) { ${transpiler.transformSync(source.slice(channelStart, channelEnd))} }`,
 );
 const fetchedStart = source.indexOf("  const fetchedUsers = useMemo(");
+const buildingsStart = source.indexOf(
+  "  const navigation = useContext(TravelNavigationContext);",
+);
+const buildingsEnd = source.indexOf("  // Keep the pathfinder", buildingsStart);
+if (buildingsStart < 0 || buildingsEnd < 0)
+  throw new Error("Missing building visit binding");
 const bindBuildings = new Function(
   "scope",
-  `with (scope) { ${transpiler.transformSync(source.slice(end, fetchedStart))} }`,
+  `with (scope) { ${transpiler.transformSync(source.slice(end, fetchedStart) + source.slice(buildingsStart, buildingsEnd))} }`,
 );
 const rosterStart = source.indexOf(
   "  // Update the state containing sorrounding users",
@@ -456,6 +470,11 @@ it("updates a pinned player's actions as another player enters and leaves the ti
 
 it("withdraws building walks in transit and republishes cached services on arrival", () => {
   const setBuildings = vi.fn();
+  const setDestination = vi.fn();
+  const enterBuilding = vi.fn();
+  const requestTargetRef = { current: vi.fn() };
+  const buildingEntryRef = { current: null as object | null };
+  const sectorRef = { current: 4 };
   const origin = [
     { id: "shop", hasPage: 1, showInVillagePage: true, allyAccess: true },
   ];
@@ -463,16 +482,41 @@ it("withdraws building walks in transit and republishes cached services on arriv
     { id: "bank", hasPage: 1, showInVillagePage: true, allyAccess: false },
   ];
   const view = renderHook(
-    ({ isTraveling, sector }) =>
+    ({
+      isTraveling,
+      sector,
+      arrivalRevision = 0,
+      error = false,
+      visit = false,
+    }: {
+      isTraveling: boolean;
+      sector: number;
+      arrivalRevision?: number;
+      error?: boolean;
+      visit?: boolean;
+    }) =>
       bindBuildings({
-        props: { isActive: false, isTraveling },
+        props: { isActive: visit, isTraveling },
         sector,
+        sectorRef,
+        arrivalRevision,
+        travel: { error, isReady: !error },
+        enterBuilding,
+        requestTargetRef,
+        buildingEntryRef,
         userData: { village: { sector: 3 } },
         data: { villageRevision: "v1" },
         useSectorStructures: () => (sector === 3 ? destination : origin),
         TravelNavigationContext: {},
-        useContext: () => ({ setBuildings }),
+        useContext: () => ({
+          setBuildings,
+          setDestination,
+          buildings: destination,
+          destination: visit ? "bank" : null,
+        }),
         useEffect,
+        useLayoutEffect,
+        useEffectEvent,
         villageDirectory,
       }),
     { initialProps: { isTraveling: false, sector: 4 } },
@@ -482,8 +526,22 @@ it("withdraws building walks in transit and republishes cached services on arriv
   expect(setBuildings).toHaveBeenLastCalledWith(undefined);
   view.rerender({ isTraveling: true, sector: 3 });
   expect(setBuildings).toHaveBeenLastCalledWith(undefined);
-  view.rerender({ isTraveling: false, sector: 3 });
+  // Profile reaches the new village while the marker is still walking in the old one.
+  const arrived = { isTraveling: false, sector: 3, visit: true };
+  view.rerender(arrived);
+  expect(setBuildings).toHaveBeenLastCalledWith(undefined);
+  expect(enterBuilding).not.toHaveBeenCalled();
+  sectorRef.current = 3;
+  view.rerender({ ...arrived, arrivalRevision: 1 });
   expect(setBuildings).toHaveBeenLastCalledWith(destination);
+  expect(enterBuilding).toHaveBeenCalledWith(destination[0]);
+  setDestination.mockClear();
+  buildingEntryRef.current = { service: destination[0] };
+  view.rerender({ ...arrived, arrivalRevision: 1, error: true });
+  expect(setBuildings).toHaveBeenLastCalledWith(undefined);
+  expect(setDestination).toHaveBeenCalledWith(null);
+  expect(requestTargetRef.current).toHaveBeenCalledWith(null);
+  expect(enterBuilding).toHaveBeenCalledTimes(1);
 });
 
 it("applies an early destination roster when the animated marker lands", async () => {
