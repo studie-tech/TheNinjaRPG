@@ -132,14 +132,30 @@ html[data-game-layout="sector"] {
   min-height: 0;
   overflow: hidden;
 }
+.sector-travel [data-globe-owner] {
+  top: var(--sector-header-height);
+}
+.sector-travel [data-globe-controls],
 .sector-travel [data-sector-corner-actions] {
   bottom: var(--sector-corner-bottom);
+}
+/* In landscape, place the controls beside either chat corner to leave the globe clear. */
+@media (max-height: 480px) and (min-width: 480px) {
+  .sector-travel [data-globe-controls] {
+    bottom: var(--sector-bottom-nav-space);
+    margin-inline: calc(44px + 2rem);
+    flex-direction: row;
+  }
 }
 /* Let scenery extend under the dock while keeping touch targets above it. */
 .sector-travel [data-sector-touch-controls] {
   bottom: calc(var(--sector-bottom-nav-space) + 1rem);
 }
 @media (any-pointer: coarse) {
+  .sector-travel [data-globe-controls] button {
+    min-width: 44px;
+    min-height: 44px;
+  }
   .sector-travel [data-sector-touch-controls] {
     bottom: var(--sector-corner-bottom);
   }

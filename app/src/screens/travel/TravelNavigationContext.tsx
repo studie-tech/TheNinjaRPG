@@ -6,14 +6,16 @@ import { useNavigationRouter } from "@/hooks/navigation";
 import { usePublicPathname } from "@/utils/routing";
 
 /** The retained sector owns movement and publishes its current, accessible services to the HUD. */
-export function useTravelNavigation() {
+export function useTravelNavigation(canVisitVillage: boolean) {
   const pathname = usePublicPathname();
   const router = useNavigationRouter();
   const [controls, setControls] = useState<HTMLElement | null>(null);
   const [view, setView] = useState<HTMLElement | null>(null);
   const [minimapGlobe, setMinimapGlobe] = useState<HTMLSpanElement | null>(null);
   const [returnToSector, setReturnToSector] = useState<() => void>();
-  const [buildings, setBuildings] = useState<VillageStructure[]>();
+  const [localBuildings, setBuildings] = useState<VillageStructure[]>();
+  // A building can welcome allies even when the player is neutral or hostile.
+  const buildings = canVisitVillage ? localBuildings : undefined;
   const [destination, setDestination] = useState<string | null>(null);
   return useMemo(
     () => ({

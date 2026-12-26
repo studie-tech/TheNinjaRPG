@@ -245,7 +245,7 @@ it("exposes global tools directly and retains the guided Global tab", () => {
 
 it("keeps labeled map actions behind World Centric's own bottom-menu trigger", () => {
   function Fixture() {
-    const nav = useTravelNavigation();
+    const nav = useTravelNavigation(false);
     return (
       <TravelNavigationContext value={nav}>
         <div ref={nav.setControls} />

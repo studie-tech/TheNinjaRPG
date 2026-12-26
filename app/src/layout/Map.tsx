@@ -186,7 +186,11 @@ const GlobalMap: React.FC<MapProps> = (props) => {
           />
         )}
       {error && <WebGlError />}
-      <div className="pointer-events-none absolute top-0 left-0 m-5 text-white [text-shadow:0_1px_2px_rgb(0_0_0)]">
+      <div
+        data-map-hud
+        data-globe-owner
+        className="pointer-events-none absolute top-0 left-0 m-5 text-white [text-shadow:0_1px_2px_rgb(0_0_0)]"
+      >
         <ul>
           {showOwnership && (
             <OwnerCard
@@ -214,7 +218,11 @@ const GlobalMap: React.FC<MapProps> = (props) => {
           explanation={actionExplanation}
         />
       )}
-      <div className="absolute bottom-0 left-0 m-3 flex flex-col gap-2">
+      <div
+        data-map-hud
+        data-globe-controls
+        className="absolute bottom-0 left-0 m-3 flex flex-col gap-2"
+      >
         {LAYER_TOGGLES.filter(
           (toggle) => toggle.key !== "quests" || props.userLocation,
         ).map(({ key, label, Icon }) => (
@@ -233,7 +241,11 @@ const GlobalMap: React.FC<MapProps> = (props) => {
           </Button>
         ))}
       </div>
-      <div className="absolute right-0 bottom-0 m-3 flex flex-col gap-2">
+      <div
+        data-map-hud
+        data-globe-controls
+        className="absolute right-0 bottom-0 m-3 flex flex-col gap-2"
+      >
         <Button
           type="button"
           variant="secondary"

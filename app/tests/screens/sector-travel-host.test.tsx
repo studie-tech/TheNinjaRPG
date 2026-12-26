@@ -525,18 +525,21 @@ describe("responsive sector menus", () => {
     expect(input.onRightSideBarOpenChange).toHaveBeenCalledWith(true);
   });
 
-  it("routes mapped services through travel and keeps off-map and management links direct", () => {
+  it("only lists and walks to available village services and keeps off-map links direct", () => {
     const push = vi.fn();
     vi.spyOn(navigation, "useNavigationRouter").mockReturnValue({ push } as never);
     vi.spyOn(routing, "usePublicPathname").mockReturnValue("/village");
     const local = {
       id: "bank",
+      name: "Local bank",
+      allyAccess: 1,
       route: "/bank",
       longitude: 3,
       latitude: 20,
     } as VillageStructure;
     const store = {
       id: "store",
+      name: "Warehouse",
       route: "/warehouse",
       longitude: -1,
       latitude: -1,
@@ -564,12 +567,28 @@ describe("responsive sector menus", () => {
       );
     }
     vi.spyOn(travelHost, "SectorTravelHost").mockImplementation(Services);
-    const view = render(<SectorGameLayout {...props()} />);
+    const input = props();
+    const view = render(<SectorGameLayout {...input} location={undefined} />);
+    expect(view.getByText("/bank")).toBeTruthy();
+    fireEvent.click(view.getByRole("button", { name: "Bank visit" }));
+    expect(push).not.toHaveBeenCalled();
+    view.rerender(
+      <SectorGameLayout {...input} rightSideBarOpen location={undefined} />,
+    );
+    fireEvent.change(view.getByRole("searchbox", { name: "Search menu" }), {
+      target: { value: "bank" },
+    });
+    expect(view.getByText("No results")).toBeTruthy();
+    view.rerender(<SectorGameLayout {...input} rightSideBarOpen />);
+    expect(view.getByRole("link", { name: "Local bank" })).toBeTruthy();
+    view.rerender(<SectorGameLayout {...input} />);
     expect(view.getByText("/warehouse")).toBeTruthy();
     expect(view.getByText("Remote /bank")).toBeTruthy();
     fireEvent.click(view.getByRole("button", { name: "Bank visit" }));
     expect(push).toHaveBeenCalledWith("/travel");
     expect(view.getByRole("status").textContent).toBe("bank");
+    view.rerender(<SectorGameLayout {...input} location={undefined} />);
+    expect(view.getByText("/bank")).toBeTruthy();
     view.rerender(<Services />);
     expect(view.getByText("/bank")).toBeTruthy();
   });

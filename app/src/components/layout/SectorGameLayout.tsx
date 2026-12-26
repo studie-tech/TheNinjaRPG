@@ -71,7 +71,7 @@ export function SectorGameLayout(props: GameLayoutRenderProps) {
   const { swapSides } = useActivityDock();
   const selectLayout = useSelectGameLayout();
   const isGuidedTutorial = isTutorialActive(userData);
-  const travelNavigation = useTravelNavigation();
+  const travelNavigation = useTravelNavigation(!!location);
 
   const warning = props.shownNotifications.find((n) => n.color === "red");
   const playerMenu = (
