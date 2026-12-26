@@ -19,7 +19,7 @@ import {
 } from "lucide-react";
 import dynamic from "next/dynamic";
 import type { ReactNode } from "react";
-import { Fragment, useContext, useEffect, useMemo, useRef } from "react";
+import { Fragment, useCallback, useContext, useEffect, useMemo, useRef } from "react";
 import { createPortal } from "react-dom";
 import { Button } from "@/components/ui/button";
 import { Form } from "@/components/ui/form";
@@ -182,6 +182,19 @@ export function TravelView({
     globeFocusSector,
     showSector,
   } = session;
+  const canReturnToSector = isInteractive && isGlobal && !isTraveling && !!sectorLink;
+  const returnToSector = useCallback(() => {
+    setActiveTab(sectorLink);
+    setCameraFocusRevision((previous) => previous + 1);
+  }, [sectorLink, setActiveTab, setCameraFocusRevision]);
+  const setReturnToSector = navigation?.setReturnToSector;
+  useEffect(() => {
+    // Guided lessons need the Village link as their spotlight target.
+    if (!setReturnToSector || !canReturnToSector || tutorialRunning) return;
+    setReturnToSector(() => returnToSector);
+    return () => setReturnToSector(undefined);
+  }, [setReturnToSector, canReturnToSector, tutorialRunning, returnToSector]);
+
   const destination = navigation?.destination;
   const setDestination = navigation?.setDestination;
   useEffect(() => {
@@ -817,11 +830,8 @@ export function TravelView({
             className="sector-nav-control"
             aria-label={isGlobal ? "Show sector map" : "Show global map"}
             title={isGlobal ? "Show sector map" : "Show global map"}
-            disabled={!isInteractive || (isGlobal && (isTraveling || !sectorLink))}
-            onClick={() => {
-              setActiveTab(isGlobal ? sectorLink : globalLink);
-              if (isGlobal) setCameraFocusRevision((previous) => previous + 1);
-            }}
+            disabled={isGlobal ? !canReturnToSector : !isInteractive}
+            onClick={isGlobal ? returnToSector : () => setActiveTab(globalLink)}
           >
             {isGlobal ? <MapIcon aria-hidden /> : <Globe aria-hidden />}
           </button>,

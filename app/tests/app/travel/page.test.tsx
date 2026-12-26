@@ -6,6 +6,7 @@ import * as navigation from "next/navigation";
 import type { ReactNode } from "react";
 import * as client from "@/app/_trpc/client";
 import TravelPage from "@/app/[shell]/travel/page";
+import { SectorDock } from "@/components/layout/SectorDock";
 import type { UserUpdate, UserUpdateOptions } from "@/deltas/profile";
 import * as gameScene from "@/hooks/game-scene";
 import * as map from "@/hooks/map";
@@ -21,6 +22,7 @@ import * as ItemLoadoutSelector from "@/layout/ItemLoadoutSelector";
 import * as JutsuLoadoutSelector from "@/layout/JutsuLoadoutSelector";
 import * as TravelPosition from "@/layout/TravelPositionLabel";
 import { confirmedTravelHrefAtom } from "@/libs/confirmedTravel";
+import { DEFAULT_MOBILE_NAV_CONFIG } from "@/libs/mobileNavConfig";
 import {
   TravelNavigationContext,
   useTravelNavigation,
@@ -66,7 +68,7 @@ const RealContentBox = ContentBox.default;
 beforeEach(() => {
   mutation.mutate.mockClear();
   mutation.isPending = false;
-  installBrowserGlobals();
+  installBrowserGlobals({ resizeObserver: true });
   vi.spyOn(gameScene, "useGameScene").mockReturnValue({
     scene: { current: null },
     error: false,
@@ -268,6 +270,7 @@ it("switches the retained tutorial map from the bottom bar and pauses its contro
   const toggle = view.getByRole("button", { name: "Show global map" });
   fireEvent.click(toggle);
   expect(view.getByRole("button", { name: "Show sector map" })).toBe(toggle);
+  expect(view.getByRole("link", { name: "Village" }).id).toBe("tutorial-village");
   fireEvent.click(toggle);
   expect(view.getByRole("button", { name: "Show global map" })).toBe(toggle);
   expect(view.getByRole("button", { name: "Map controls" })).toBe(menu);
@@ -280,6 +283,23 @@ it("switches the retained tutorial map from the bottom bar and pauses its contro
   expect(mutation.mutate).not.toHaveBeenCalled();
 });
 
+it("returns from the globe with the center shortcut and restores Village without moving", () => {
+  const view = render(
+    <TravelNavigationHarness>
+      <TravelScreen immersive />
+    </TravelNavigationHarness>,
+  );
+  const globe = view.getByRole("button", { name: "Show global map" });
+  fireEvent.click(globe);
+  expect(view.queryByRole("link", { name: "Village" })).toBeNull();
+  fireEvent.click(view.getByRole("button", { name: "Sector" }));
+  expect(view.getByRole("link", { name: "Village" }).id).toBe("tutorial-village");
+  fireEvent.click(globe);
+  fireEvent.keyDown(document.body, { key: "v" });
+  expect(view.getByRole("button", { name: "Show global map" })).toBe(globe);
+  expect(mutation.mutate).not.toHaveBeenCalled();
+});
+
 it("keeps the global view during an active journey", () => {
   actor.status = "TRAVEL";
   actor.travelFinishAt = new Date(Date.now() + 60_000);
@@ -288,6 +308,7 @@ it("keeps the global view during an active journey", () => {
       <TravelScreen immersive />
     </TravelNavigationHarness>,
   );
+  expect(view.queryByRole("button", { name: "Sector" })).toBeNull();
   expect(
     view.getByRole("button", { name: "Show sector map" }).hasAttribute("disabled"),
   ).toBe(true);
@@ -794,8 +815,14 @@ function TravelNavigationHarness({ children }: { children: ReactNode }) {
   return (
     <TravelNavigationContext value={value}>
       <div>{children}</div>
-      <div ref={value.setControls} />
-      <div ref={value.setView} />
+      <SectorDock
+        userData={actor}
+        location={{ id: "tutorial-village", name: "Horizon", href: "/village" }}
+        mobileNavConfig={DEFAULT_MOBILE_NAV_CONFIG}
+        onRightSideBarOpenChange={vi.fn()}
+        leftSideBarOpen={false}
+        rightSideBarOpen={false}
+      />
     </TravelNavigationContext>
   );
 }

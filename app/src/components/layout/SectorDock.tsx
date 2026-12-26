@@ -5,6 +5,7 @@ import {
   CircleDotDashed,
   Landmark,
   LayoutGrid,
+  Map as MapIcon,
   SlidersHorizontal,
 } from "lucide-react";
 import { useContext, useEffect, useRef, useState } from "react";
@@ -40,7 +41,16 @@ export function SectorDock({
   userData,
   leftSideBarOpen,
   rightSideBarOpen,
-}: GameLayoutRenderProps) {
+}: Pick<
+  GameLayoutRenderProps,
+  | "mobileNavConfig"
+  | "location"
+  | "systems"
+  | "onRightSideBarOpenChange"
+  | "userData"
+  | "leftSideBarOpen"
+  | "rightSideBarOpen"
+>) {
   const travel = useContext(TravelNavigationContext);
   const buildingLink = useBuildingLink();
   const pathname = usePublicPathname();
@@ -145,7 +155,17 @@ export function SectorDock({
         <nav className="world-pins world-glass" aria-label="Shortcuts">
           {slots.slice(0, 4).map(shortcut)}
           <div data-nav-center data-key="v">
-            {location ? (
+            {travel?.returnToSector ? (
+              <button
+                type="button"
+                className="world-gate"
+                title="Return to sector (V)"
+                onClick={travel.returnToSector}
+              >
+                <MapIcon aria-hidden />
+                Sector
+              </button>
+            ) : location ? (
               <Link
                 id={location.id}
                 href="/village"
