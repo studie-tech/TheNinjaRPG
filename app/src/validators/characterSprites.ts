@@ -81,8 +81,6 @@ export const characterAnimationNames = [
   "die",
 ] as const;
 export type CharacterAnimationName = (typeof characterAnimationNames)[number];
-/** Explicit previews expose every supported motion without substituting action families. */
-export const characterPreviewAnimationNames = characterAnimationNames;
 /** North, lower-left, south, lower-right, upper-left and upper-right facings. */
 export type CharacterDirection = 0 | 1 | 2 | 3 | 4 | 5;
 /** A visual layer; slot replaces base clothing and mirror flips off-hand equipment. */

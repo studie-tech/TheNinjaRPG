@@ -42,7 +42,7 @@ import {
 import {
   type CharacterAnimationName,
   type CharacterBody,
-  characterPreviewAnimationNames,
+  characterAnimationNames,
 } from "@/validators/characterSprites";
 
 /** Edit a native design in context, prepare verified CDN resources, then save through the asset form. */
@@ -218,7 +218,7 @@ export function CharacterAssetEditor({
                 <SelectValue />
               </SelectTrigger>
               <SelectContent>
-                {characterPreviewAnimationNames.map((value) => (
+                {characterAnimationNames.map((value) => (
                   <SelectItem key={value} value={value}>
                     {characterAnimationLabels[value]}
                   </SelectItem>

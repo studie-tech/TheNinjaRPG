@@ -59,7 +59,7 @@ import { downloadBlob } from "@/utils/dom";
 import { canChangeContent } from "@/utils/permissions";
 import type { CharacterPlaygroundRecipe } from "@/validators/characterPlayground";
 import { characterPlaygroundRecipeValidator } from "@/validators/characterPlayground";
-import { characterPreviewAnimationNames } from "@/validators/characterSprites";
+import { characterAnimationNames } from "@/validators/characterSprites";
 
 type Recipe = CharacterPlaygroundRecipe;
 
@@ -441,7 +441,7 @@ function CharacterPlayground({ userId }: { userId: string }) {
                   <Choice
                     label="Animation"
                     value={recipe.animation}
-                    options={characterPreviewAnimationNames.map((animation) => [
+                    options={characterAnimationNames.map((animation) => [
                       animation,
                       characterAnimationLabels[animation],
                     ])}

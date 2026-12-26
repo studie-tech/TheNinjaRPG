@@ -104,7 +104,7 @@ export const createHomeFurnitureModels = (
       if (!pool || !definition || entry.released) continue;
       const placements = current.placements.flatMap((placement) => {
         const piece = furniture.get(placement.id);
-        return piece && nativeHomeFurniture(piece, definitions) === definition
+        return piece?.itemId === id && !fallbackIds.has(piece.id)
           ? [{ piece, placement }]
           : [];
       });

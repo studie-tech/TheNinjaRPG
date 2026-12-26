@@ -1,9 +1,5 @@
 import { expect, it } from "bun:test";
 import { spriteActionAnimation } from "@/libs/characterSprites/actions";
-import {
-  characterAnimationNames,
-  characterPreviewAnimationNames,
-} from "@/validators/characterSprites";
 
 it("selects attack families from combat semantics and the captured equipment appearance", () => {
   const action = { id: "weapon", type: "item", effects: [] };
@@ -43,11 +39,6 @@ it("selects attack families from combat semantics and the captured equipment app
       data: { statClassification: "Ninjutsu" },
     }),
   ).toBe("spellcast");
-});
-
-it("offers every native motion as an explicit preview choice", () => {
-  expect(characterPreviewAnimationNames).toEqual(characterAnimationNames);
-  expect(characterPreviewAnimationNames).toContain("thrust");
 });
 
 it("restricts weapon sweeps to basic strikes with a melee grip", () => {

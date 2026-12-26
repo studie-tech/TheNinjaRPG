@@ -1,4 +1,28 @@
 import type { HomeModels } from "@/libs/rendering/world3d/home";
+import type { NativeHomeFurniture } from "@/libs/rendering/world3d/homeFurniture";
+
+const sofa: NativeHomeFurniture = {
+  media: {
+    url: "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJvYIazbEmSnXwslYEpV1yOeNL8gMtqhjPdf36",
+    sha256: "9709656bde90a8e75bff77840990f7a4e0a230348a6ea96e28f8d89ba23c2885",
+    bytes: 12083,
+    decodedBytes: 25024,
+  },
+  bounds: {
+    min: [-1.0149999856948853, 0.000010668970677585321, -0.4074930480806209],
+    max: [1.0149999856948853, 0.8299893143400219, 0.4074930480806209],
+  },
+  image: "https://ui0arpl8sm.ufs.sh/f/NsMtBQC8wrCGRqCK2Dqi8.webp",
+  views: {
+    "90": "https://ui0arpl8sm.ufs.sh/f/ql9FxRnK8hfXhqCpg4YFI.png",
+    "180": "https://ui0arpl8sm.ufs.sh/f/fEnlzxAzePLzlC2xhdtUK.png",
+    "270": "https://ui0arpl8sm.ufs.sh/f/sEFLzLrkVWigXqjbhGLvJ.png",
+  },
+  support: {
+    min: [-0.9974983733378835, -0.4074930480806209],
+    max: [0.9974983733378835, 0.4074930480806209],
+  },
+};
 
 /** Immutable native property and furniture resources. */
 export const homeModels: HomeModels = {
@@ -201,28 +225,7 @@ export const homeModels: HomeModels = {
         max: [0.3600036769846877, 0.3600036769846877],
       },
     },
-    "home-sofa": {
-      media: {
-        url: "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJvYIazbEmSnXwslYEpV1yOeNL8gMtqhjPdf36",
-        sha256: "9709656bde90a8e75bff77840990f7a4e0a230348a6ea96e28f8d89ba23c2885",
-        bytes: 12083,
-        decodedBytes: 25024,
-      },
-      bounds: {
-        min: [-1.0149999856948853, 0.000010668970677585321, -0.4074930480806209],
-        max: [1.0149999856948853, 0.8299893143400219, 0.4074930480806209],
-      },
-      image: "https://ui0arpl8sm.ufs.sh/f/NsMtBQC8wrCGRqCK2Dqi8.webp",
-      views: {
-        "90": "https://ui0arpl8sm.ufs.sh/f/ql9FxRnK8hfXhqCpg4YFI.png",
-        "180": "https://ui0arpl8sm.ufs.sh/f/fEnlzxAzePLzlC2xhdtUK.png",
-        "270": "https://ui0arpl8sm.ufs.sh/f/sEFLzLrkVWigXqjbhGLvJ.png",
-      },
-      support: {
-        min: [-0.9974983733378835, -0.4074930480806209],
-        max: [0.9974983733378835, 0.4074930480806209],
-      },
-    },
+    "home-sofa": sofa,
     "home-screen": {
       media: {
         url: "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJdzdKuVP62PI3ciLaYzgVX8FopBADxSrGmvQl",
@@ -333,28 +336,7 @@ export const homeModels: HomeModels = {
         max: [0.6500024689223061, 0.31000306365212893],
       },
     },
-    O80MDQzDsXLkajJVPx8V_: {
-      media: {
-        url: "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJvYIazbEmSnXwslYEpV1yOeNL8gMtqhjPdf36",
-        sha256: "9709656bde90a8e75bff77840990f7a4e0a230348a6ea96e28f8d89ba23c2885",
-        bytes: 12083,
-        decodedBytes: 25024,
-      },
-      bounds: {
-        min: [-1.0149999856948853, 0.000010668970677585321, -0.4074930480806209],
-        max: [1.0149999856948853, 0.8299893143400219, 0.4074930480806209],
-      },
-      image: "https://ui0arpl8sm.ufs.sh/f/NsMtBQC8wrCGRqCK2Dqi8.webp",
-      views: {
-        "90": "https://ui0arpl8sm.ufs.sh/f/ql9FxRnK8hfXhqCpg4YFI.png",
-        "180": "https://ui0arpl8sm.ufs.sh/f/fEnlzxAzePLzlC2xhdtUK.png",
-        "270": "https://ui0arpl8sm.ufs.sh/f/sEFLzLrkVWigXqjbhGLvJ.png",
-      },
-      support: {
-        min: [-0.9974983733378835, -0.4074930480806209],
-        max: [0.9974983733378835, 0.4074930480806209],
-      },
-    },
+    O80MDQzDsXLkajJVPx8V_: sofa,
     "fJ70Qja34mW8AkOLDN-Bd": {
       media: {
         url: "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJGKlHsQRfoVrha0LP4mAS5KM7wtiZbUNXJxdC",

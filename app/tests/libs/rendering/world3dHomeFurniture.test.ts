@@ -291,6 +291,8 @@ it("retains furniture and contact shadows through camera and lighting updates", 
       "isInstancedMesh",
       true,
     ) as InstancedMesh;
+    // Two item IDs share a definition, but each pool draws only its own placement.
+    expect(mesh.count).toBe(1);
     const initial = map(),
       contacts = initial.version,
       matrices = mesh.instanceMatrix.version;

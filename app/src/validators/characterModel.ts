@@ -445,4 +445,3 @@ export const characterModelLibraryValidator = z.object({
   modelRevision: z.string().regex(/^[a-f0-9]{64}$/),
   designs: z.record(z.string().min(1).max(32), characterModelDesignValidator),
 });
-export type CharacterModelLibrary = z.infer<typeof characterModelLibraryValidator>;
