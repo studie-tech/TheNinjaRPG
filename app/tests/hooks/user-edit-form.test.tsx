@@ -1,11 +1,10 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "bun:test";
-import { cleanup, renderHook } from "@testing-library/react";
+import { act, cleanup, renderHook } from "@testing-library/react";
 import * as client from "@/app/_trpc/client";
 import { UserRanks } from "@/drizzle/constants";
-import { useUserEditForm } from "@/hooks/profile";
-import type { UpdateUserSchema } from "@/validators/user";
+import { type EditUserProfile, useUserEditForm } from "@/hooks/profile";
 
-const user: UpdateUserSchema = {
+const user: EditUserProfile = {
   username: "Kakashi",
   bloodlineId: "sharingan",
   bloodlineReskinId: null,
@@ -15,6 +14,7 @@ const user: UpdateUserSchema = {
   rank: "JONIN",
   jutsus: [],
   items: [],
+  expectedItems: [],
   reason: "",
 };
 const names = (prefix: string) => [
@@ -67,6 +67,206 @@ afterEach(() => {
 });
 
 describe("useUserEditForm form entries", () => {
+  it("preserves saved profile edits and omits stale items after a skipped removal and a grant", async () => {
+    const message = "Skipped the item removal because the inventory changed";
+    const saved = { success: true, message: "Saved" };
+    let response: client.RouterOutputs["profile"]["updateUser"] = {
+      success: true,
+      skippedItemRemovals: 1,
+      message,
+    };
+    const invalidateItems = vi.fn();
+    type Submission = client.RouterInputs["profile"]["updateUser"];
+    const submissions: Submission[] = [];
+    Object.assign(client.api, {
+      useUtils: () => ({
+        item: { getPublicUserItems: { invalidate: invalidateItems } },
+        profile: { getPublicUser: { invalidate: vi.fn() } },
+        jutsu: { getPublicUserJutsus: { invalidate: vi.fn() } },
+      }),
+      profile: {
+        updateUser: {
+          useMutation: ({
+            onSuccess,
+          }: {
+            onSuccess: (data: typeof response, submitted: Submission) => void;
+          }) => ({
+            mutate: (submitted: Submission) => {
+              submissions.push(submitted);
+              onSuccess(response, submitted);
+            },
+            isPending: false,
+          }),
+        },
+      },
+    });
+    const expectedItems = [
+      { id: "stack-1", itemId: "item-1", quantity: 7 },
+      { id: "stack-2", itemId: "removed", quantity: 1 },
+    ];
+    const target = {
+      ...user,
+      items: ["item-1", "removed"],
+      expectedItems,
+      rankedLp: 23,
+    };
+    const { result, rerender } = renderHook(
+      (profile: EditUserProfile) =>
+        useUserEditForm("user-1", profile, {
+          canEditItems: true,
+          canEditRank: true,
+          canEditRankedLp: true,
+        }),
+      { initialProps: target },
+    );
+    await act(async () => {
+      result.current.form.setValue("items", ["item-2"]);
+      result.current.form.setValue("rankedLp", 144);
+      result.current.form.setValue("reason", "Replace an incorrect reward");
+      await result.current.handleUserSubmit();
+    });
+    expect(invalidateItems).toHaveBeenCalledWith({ userId: "user-1" });
+    expect(result.current.saveFeedback?.message).toBe(message);
+    expect(result.current.form.getValues("items")).toEqual(target.items);
+    expect(result.current.form.getValues("reason")).toBe("");
+    response = saved;
+    // A failed refresh leaves the reviewed list in place after a partial removal.
+    await act(async () => {
+      result.current.form.setValue("rank", "CHUNIN");
+      result.current.form.setValue("reason", "Correct the player's rank");
+      await result.current.handleUserSubmit();
+    });
+    expect(invalidateItems).toHaveBeenCalledTimes(1);
+    expect(result.current.form.getValues("reason")).toBe("");
+    response = { success: false, message: "The inventory changed" };
+    await act(async () => {
+      result.current.form.setValue("items", [...target.items, "new-grant"]);
+      result.current.form.setValue("reason", "Grant a separate reward");
+      await result.current.handleUserSubmit();
+    });
+    expect(invalidateItems).toHaveBeenCalledTimes(2);
+    const refreshed = expectedItems.map((stack) => ({ ...stack, quantity: 8 }));
+    rerender({ ...target, expectedItems: refreshed });
+    expect(submissions).toHaveLength(3);
+    expect(result.current.form.getValues("items")).toEqual(target.items);
+    expect(result.current.form.getValues("reason")).toBe("Grant a separate reward");
+    response = saved;
+    await act(async () => {
+      result.current.form.setValue("items", []);
+      result.current.form.setValue("reason", "Clear the reviewed inventory");
+      await result.current.handleUserSubmit();
+    });
+    expect(
+      submissions.map(({ data, expectedItems }) => [data.items, expectedItems]),
+    ).toEqual([
+      [["item-2"], expectedItems],
+      [undefined, undefined],
+      [[...target.items, "new-grant"], expectedItems],
+      [[], refreshed],
+    ]);
+    expect(invalidateItems).toHaveBeenCalledTimes(3);
+    expect(submissions[1]?.data).toMatchObject({ rank: "CHUNIN", rankedLp: 144 });
+
+    // The clear succeeded but the profile still shows the old stacks.
+    await act(async () => {
+      result.current.form.setValue("rankedLp", 201);
+      result.current.form.setValue("reason", "Correct the player's points");
+      await result.current.handleUserSubmit();
+    });
+    expect(submissions[4]?.data.rankedLp).toBe(201);
+    expect(submissions[4]?.data.items).toBeUndefined();
+    expect(submissions[4]?.expectedItems).toBeUndefined();
+    await act(async () => {
+      result.current.form.setValue("reason", "No further changes");
+      await result.current.handleUserSubmit();
+    });
+    expect(submissions).toHaveLength(5);
+
+    // Reverting the selection is an explicit edit and still needs the reviewed stacks.
+    response = { success: false, message: "The inventory changed" };
+    await act(async () => {
+      result.current.form.setValue("items", target.items);
+      result.current.form.setValue("reason", "Restore the previous rewards");
+      await result.current.handleUserSubmit();
+    });
+    expect(submissions[5]?.data.items).toEqual(target.items);
+    expect(submissions[5]?.expectedItems).toEqual(refreshed);
+  });
+
+  it("resets just a pending removal when a refresh changes only the stack size", () => {
+    const { result, rerender } = renderHook(
+      ({ quantity, rankedLp }) =>
+        useUserEditForm(
+          "user-1",
+          {
+            ...user,
+            items: ["item-1"],
+            expectedItems: [{ id: "stack-1", itemId: "item-1", quantity }],
+            rankedLp,
+          },
+          { canEditItems: true, canEditRankedLp: true },
+        ),
+      { initialProps: { quantity: 7, rankedLp: 23 } },
+    );
+    const reason = "Correct the player's points and inventory";
+    act(() => {
+      const { setValue } = result.current.form;
+      setValue("items", [], { shouldDirty: true });
+      setValue("rankedLp", 144, { shouldDirty: true });
+      setValue("reason", reason, { shouldDirty: true });
+    });
+    rerender({ quantity: 7, rankedLp: 23 });
+    expect(result.current.form.getValues("items")).toEqual([]);
+    rerender({ quantity: 8, rankedLp: 23 });
+    expect(result.current.form.getValues()).toMatchObject({
+      items: ["item-1"],
+      rankedLp: 144,
+      reason,
+    });
+    expect(result.current.form.getFieldState("items").isDirty).toBe(false);
+    expect(result.current.form.getFieldState("rankedLp").isDirty).toBe(true);
+
+    // A concurrent profile edit still replaces the outdated draft.
+    rerender({ quantity: 9, rankedLp: 42 });
+    expect(result.current.form.getValues("rankedLp")).toBe(42);
+    expect(result.current.form.getFieldState("rankedLp").isDirty).toBe(false);
+  });
+
+  it("keeps the reason without saving when a stack refresh cancels the only edit", async () => {
+    const mutate = vi.fn();
+    Object.assign(client.api.profile.updateUser, {
+      useMutation: () => ({ mutate, isPending: false }),
+    });
+    const { result, rerender } = renderHook(
+      (quantity: number) =>
+        useUserEditForm(
+          "user-1",
+          {
+            ...user,
+            items: ["item-1"],
+            expectedItems: [{ id: "stack-1", itemId: "item-1", quantity }],
+          },
+          { canEditItems: true },
+        ),
+      { initialProps: 7 },
+    );
+    const reason = "Remove an incorrect reward";
+    act(() => {
+      result.current.form.setValue("items", [], { shouldDirty: true });
+      result.current.form.setValue("reason", reason, { shouldDirty: true });
+    });
+    rerender(8);
+    await act(async () => {
+      await result.current.handleUserSubmit();
+    });
+    expect(mutate).not.toHaveBeenCalled();
+    expect(result.current.saveFeedback?.message).toBe("No unsaved changes");
+    expect(result.current.form.getValues()).toMatchObject({
+      items: ["item-1"],
+      reason,
+    });
+  });
+
   it("lists every permitted field in order with its options", () => {
     const { result } = renderHook(() =>
       useUserEditForm("user-1", user, {

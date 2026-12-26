@@ -6,6 +6,7 @@ import {
   bloodline,
   bloodlineRolls,
   item,
+  itemHistory,
   sageMode,
   sageModeRolls,
   userData,
@@ -35,8 +36,10 @@ const consumable = {
 /** Stored effects are raw JSON, so these reach the router without the tag defaults. */
 const stored = (effect: Record<string, unknown>) => effect as never;
 
-const consumeWith = async (effects: unknown[]) => {
-  await insertItems([{ id: "consumable", ...consumable, effects: effects as never }]);
+const consumeWith = async (effects: unknown[], trackHistory = false) => {
+  await insertItems([
+    { id: "consumable", ...consumable, trackHistory, effects: effects as never },
+  ]);
   await insertUserItems([{ id: "carried", userId, itemId: "consumable", quantity: 1 }]);
   const api = await callerFor(itemRouter, userId);
   return api.consume({ userItemId: "carried" });
@@ -59,6 +62,7 @@ describeWithDatabase("item.consume effect planning", () => {
       sageMode,
       userItem,
       item,
+      itemHistory,
       userData,
     );
     await insertUsers([
@@ -390,15 +394,28 @@ describeWithDatabase("item.consume effect planning", () => {
 
     it("records a failed roll against the goal rank", async () => {
       await insertBloodlines("A");
-      const result = await consumeWith([
-        RollRandomBloodline.parse({ rank: "A", power: 0 }),
-      ]);
+      const result = await consumeWith(
+        [RollRandomBloodline.parse({ rank: "A", power: 0 })],
+        true,
+      );
       expect(result.notifications).toEqual([
         "You rolled for a new bloodline, but none was found. ",
       ]);
       expect((await savedUser()).bloodlineId).toBeNull();
       const rolls = await (await getTestDatabase()).select().from(bloodlineRolls);
       expect(rolls).toMatchObject([{ goal: "A", bloodlineId: null }]);
+      const api = await callerFor(itemRouter, userId);
+      expect((await api.consume({ userItemId: "carried" })).success).toBe(false);
+      expect(await (await getTestDatabase()).select().from(itemHistory)).toMatchObject([
+        {
+          userId,
+          itemId: "consumable",
+          kind: "CONSUME",
+          quantity: 1,
+          detail: result.notifications?.[0],
+          referenceId: "carried",
+        },
+      ]);
     });
   });
 

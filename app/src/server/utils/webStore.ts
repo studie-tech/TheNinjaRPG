@@ -23,6 +23,7 @@ import {
 } from "@/queries/paypal";
 import type { DrizzleClient } from "@/server/db";
 import { queryInTransaction } from "@/server/utils/concurrency";
+import { type ItemHistoryEntry, recordItemHistory } from "@/server/utils/itemHistory";
 import { retryOnDeadlock } from "@/server/utils/mysqlErrors";
 import { reputationAllowanceUsed } from "@/server/utils/purchases/allowance";
 import { isDeletedStoreUserId } from "@/server/utils/purchases/storeIdentity";
@@ -146,9 +147,20 @@ export const deliverStoreOrder = async (
     ? await listItemForDeliverStoreOrder(client, contents)
     : [];
   const grants: (typeof userItem.$inferInsert)[] = [];
+  const history: ItemHistoryEntry[] = [];
   for (const reward of contents.items) {
     const definition = items.find((i) => i.id === reward.id);
     if (!definition) throw new Error(STORE_DELIVERY_ERRORS.itemUnavailable);
+    // The internal order links all delivered units without copying payment details.
+    if (definition.trackHistory)
+      history.push({
+        userId: order.recipientId,
+        itemId: reward.id,
+        quantity: reward.quantity,
+        kind: "PURCHASE",
+        referenceId: order.id,
+        detail: "Web store",
+      });
     const stacks = splitIntoStacks(reward.quantity, getEffectiveStackSize(definition));
     for (const quantity of stacks)
       grants.push({
@@ -184,6 +196,7 @@ export const deliverStoreOrder = async (
           throw new Error(STORE_DELIVERY_ERRORS.recipientUnavailable);
       }
       if (grants.length) await insertUserItems(tx, grants);
+      if (history.length) await recordItemHistory(tx, history, true);
       await insertPaypalTransactionForDeliverStoreOrder(tx, order, input, contents);
       return {
         success: true,

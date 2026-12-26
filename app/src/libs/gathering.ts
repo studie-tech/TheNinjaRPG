@@ -9,6 +9,7 @@ import {
   type RankDropCandidate,
   rollRankItemDrops,
 } from "@/libs/occupationRank";
+import type { RewardItemRoll } from "@/libs/rewards";
 
 /**
  * Get the gathering rank based on the experience
@@ -32,6 +33,7 @@ export const getGatheringRankProgress = (experience: number) =>
  * @param items - Candidate materials, optionally restricted by validIds.
  * @param validIds - An empty list allows all candidate materials.
  * @param bonusQuantity - Extra units per successful material; does not change its drop chance.
+ * @param rolls - Tracked material rolls for reward history.
  * @returns One entry per awarded unit, used by inventory grants and gathering progress.
  */
 export const getGatheringItemDrops = (
@@ -39,10 +41,12 @@ export const getGatheringItemDrops = (
   items: RankDropCandidate[],
   validIds: string[] = [],
   bonusQuantity = 0,
+  rolls?: RewardItemRoll[],
 ) =>
   rollRankItemDrops(
     GATHERING_ITEM_DROP_CHANCES[getGatheringRank(experience)],
     items,
     validIds,
     bonusQuantity,
+    rolls,
   );

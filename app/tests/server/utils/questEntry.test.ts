@@ -1,6 +1,14 @@
 import { beforeEach, expect, it } from "bun:test";
 import { and, eq, sql } from "drizzle-orm";
-import { item, quest, questHistory, userData, userItem } from "@/drizzle/schema";
+import {
+  item,
+  itemHistory,
+  quest,
+  questHistory,
+  userData,
+  userItem,
+} from "@/drizzle/schema";
+import { listCarriedQuestItems } from "@/queries/quests";
 import {
   commitQuestEntryBattle,
   getQuestEntryCharges,
@@ -21,7 +29,7 @@ import {
 
 describeWithDatabase("quest entry receipts", () => {
   beforeEach(async () => {
-    await resetTables(quest, questHistory, userData, userItem, item);
+    await resetTables(quest, questHistory, userData, userItem, itemHistory, item);
     await insertUsers([{ userId: "hero", status: "AWAKE" }, { userId: "other" }]);
     await insertQuests([
       {
@@ -46,7 +54,7 @@ describeWithDatabase("quest entry receipts", () => {
         isolated: true,
       },
     ]);
-    await insertItems([{ id: "ticket" }]);
+    await insertItems([{ id: "ticket", trackHistory: true }]);
     await insertUserItems([
       { id: "a", userId: "hero", itemId: "ticket", quantity: 2 },
       { id: "b", userId: "hero", itemId: "ticket", quantity: 3 },
@@ -60,7 +68,7 @@ describeWithDatabase("quest entry receipts", () => {
         where: eq(questHistory.id, "run"),
         with: { quest: true },
       }),
-      client.query.userItem.findMany({ where: eq(userItem.userId, "hero") }),
+      listCarriedQuestItems(client, "hero", ["ticket"]),
     ]);
     if (!attempt) throw new Error("Missing run fixture");
     return { client, attempt, items, role: "USER" as const };
@@ -74,10 +82,25 @@ describeWithDatabase("quest entry receipts", () => {
   const didClaim = (result: { rowsAffected: number }) => result.rowsAffected === 1;
 
   it("retains each allocated stack's item identity and original quantity", async () => {
+    await insertItems([{ id: "other", name: "Other", trackHistory: true }]);
+    await insertUserItems([{ id: "c", userId: "hero", itemId: "other", quantity: 1 }]);
     const { attempt, items } = await snapshot();
+    expect(items.map((row) => row.id).sort()).toEqual(["a", "b"]);
     expect(getQuestEntryCharges(attempt, items)).toEqual([
-      { id: "a", itemId: "ticket", quantity: 2, expectedQuantity: 2 },
-      { id: "b", itemId: "ticket", quantity: 1, expectedQuantity: 3 },
+      {
+        id: "a",
+        itemId: "ticket",
+        quantity: 2,
+        expectedQuantity: 2,
+        trackHistory: true,
+      },
+      {
+        id: "b",
+        itemId: "ticket",
+        quantity: 1,
+        expectedQuantity: 3,
+        trackHistory: true,
+      },
     ]);
   });
 
@@ -91,6 +114,14 @@ describeWithDatabase("quest entry receipts", () => {
       (await info.client.query.userItem.findMany()).map((r) => [r.id, r.quantity]),
     ).toEqual([["b", 2]]);
     expect((await info.client.query.questHistory.findFirst())?.entryPaid).toBe(true);
+    expect(
+      await info.client.query.itemHistory.findMany({
+        orderBy: itemHistory.referenceId,
+      }),
+    ).toMatchObject([
+      { questId: "pyramid", referenceId: "a", quantity: 2 },
+      { questId: "pyramid", referenceId: "b", quantity: 1 },
+    ]);
   });
   it("rolls back items and receipt if battle creation rejects or throws", async () => {
     const info = await snapshot();
@@ -115,6 +146,7 @@ describeWithDatabase("quest entry receipts", () => {
     expect(
       (await info.client.query.userItem.findMany()).map((r) => r.quantity).sort(),
     ).toEqual([2, 3]);
+    expect(await info.client.query.itemHistory.findMany()).toEqual([]);
     expect((await info.client.query.questHistory.findFirst())?.entryPaid).toBe(false);
   });
   it("retains the receipt for another floor, and requires tickets for a new attempt", async () => {
@@ -196,6 +228,7 @@ describeWithDatabase("quest entry receipts", () => {
       expect(
         (await commitQuestEntryBattle({ ...info, createBattle, didClaim })).success,
       ).toBe(false);
+      expect(await info.client.query.itemHistory.findMany()).toEqual([]);
       expect((await info.client.query.questHistory.findFirst())?.entryPaid).toBe(false);
       expect(
         (

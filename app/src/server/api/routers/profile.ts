@@ -197,6 +197,7 @@ import { fetchKageReplacement } from "@/queries/kage";
 import {
   BOOTSTRAP_QUEST_TYPES,
   countUsersActiveInLastDay,
+  deleteReviewedUserItems,
   deleteUserAttributeForDeleteAttribute,
   deleteUserBlackListForToggleBlacklistEntry,
   deleteUserItemForApplyUserContentChanges,
@@ -340,6 +341,7 @@ import { scheduleDiscordSync } from "@/server/utils/discord/sync";
 import { expireDungeonRun } from "@/server/utils/dungeon";
 import { setEmptyStringsToNulls } from "@/server/utils/emptyStrings";
 import { hashIp } from "@/server/utils/ipHash";
+import { type ItemHistoryEntry, recordItemHistory } from "@/server/utils/itemHistory";
 import {
   elementalSnapshotConditions,
   masteryGainUpdates,
@@ -387,7 +389,7 @@ import {
   settleDueTimedQueues,
   settleJutsuTrainingQueue,
 } from "@/server/utils/userQueue";
-import { getRandomElement } from "@/utils/array";
+import { chunkArray, getRandomElement } from "@/utils/array";
 import { calculateContentDiff } from "@/utils/diff";
 import {
   canAwardExperience,
@@ -1671,13 +1673,21 @@ export const profileRouter = createTRPCRouter({
     .meta({
       mcp: { description: "Update user profile data (content editors)" },
     })
-    .input(z.object({ id: z.string(), data: updateUserSchema }))
-    .output(baseServerResponse)
+    .input(
+      z.object({
+        id: z.string(),
+        data: updateUserSchema,
+        expectedItems: z
+          .array(z.object({ id: z.string(), itemId: z.string(), quantity: z.int() }))
+          .optional(),
+      }),
+    )
+    .output(baseServerResponse.extend({ skippedItemRemovals: z.number().optional() }))
     .mutation(async ({ ctx, input }) => {
       // Queries
       const [user, target, village, sageExists] = await Promise.all([
         fetchUser(ctx.drizzle, ctx.userId),
-        findUserDataForUpdateUser(ctx.drizzle, input),
+        findUserDataForUpdateUser(ctx.drizzle, input, input.data.items !== undefined),
         fetchVillage(ctx.drizzle, input.data?.villageId || VILLAGE_SYNDICATE_ID),
         input.data.sageModeId
           ? findSageModeForUpdateUser(ctx.drizzle, {
@@ -1694,13 +1704,6 @@ export const profileRouter = createTRPCRouter({
       if (isRestrictedToSelf(user.role, user.userId, target.userId)) {
         return errorResponse("You can only edit your own profile");
       }
-
-      // Prepare jutsu & item id arrays for permission checks and later DB update
-      const oldJutsuIds = target.jutsus.map((j) => j.jutsuId);
-      // Omitted ownership lists leave inventory untouched; an explicit [] clears it.
-      const newJutsuIds = input.data.jutsus ?? oldJutsuIds;
-      const oldItemIds = target.items.map((i) => i.itemId);
-      const newItemIds = input.data.items ?? oldItemIds;
 
       // Guard attribute-by-attribute permissions
       const usernameChanged = input.data.username !== target.username;
@@ -1761,17 +1764,40 @@ export const profileRouter = createTRPCRouter({
         return errorResponse("Not allowed to change ranked LP");
       }
 
-      // Check permissions for jutsus/items before performing updates
-      const jutsuChanged =
-        newJutsuIds.slice().sort().join(",") !== oldJutsuIds.slice().sort().join(",");
-      if (jutsuChanged && !canEditJutsus(user.role)) {
+      const jutsus = compareContentIds(
+        target.jutsus.map((row) => row.jutsuId),
+        input.data.jutsus,
+      );
+      if (jutsus.changed && !canEditJutsus(user.role)) {
         return errorResponse("Not allowed to modify jutsus");
       }
 
-      const itemChanged =
-        newItemIds.slice().sort().join(",") !== oldItemIds.slice().sort().join(",");
-      if (itemChanged && !canEditItems(user.role)) {
+      const items = compareContentIds(
+        target.items.map((row) => row.itemId),
+        input.data.items,
+      );
+      if (items.changed && !canEditItems(user.role)) {
         return errorResponse("Not allowed to modify items");
+      }
+      if (items.changed && !input.expectedItems) {
+        return errorResponse(
+          "Reload the page and review the items before editing inventory.",
+        );
+      }
+      // A replacement or top-up can leave the catalog IDs unchanged.
+      if (input.data.items && input.expectedItems) {
+        const reviewed = new Map(input.expectedItems.map((row) => [row.id, row]));
+        if (
+          input.expectedItems.length !== target.items.length ||
+          target.items.some(({ id, itemId, quantity }) => {
+            const row = reviewed.get(id);
+            return row?.itemId !== itemId || row.quantity !== quantity;
+          })
+        ) {
+          return errorResponse(
+            "The inventory changed. Review the current items and try again.",
+          );
+        }
       }
 
       // Role-change permissions (availableRoles) still apply below
@@ -1804,22 +1830,20 @@ export const profileRouter = createTRPCRouter({
       // reject the reason before any jutsu/item changes are applied.
       const contentChanges = await computeUserContentChanges({
         client: ctx.drizzle,
-        oldJutsuIds,
-        newJutsuIds,
-        oldItemIds,
-        newItemIds,
+        jutsus,
+        items,
       });
       // Calculate diff
       delete input.data.jutsus;
       delete input.data.items;
-      const diff = calculateContentDiff(
+      const fieldChanges = calculateContentDiff(
         Object.fromEntries(
           Object.entries(target).filter(([k]) => Object.keys(input.data).includes(k)),
         ),
         input.data,
-      )
-        .concat(contentChanges.jutsuChanges)
-        .concat(contentChanges.itemChanges);
+      );
+      const profileDiff = fieldChanges.concat(contentChanges.jutsuChanges);
+      const diff = profileDiff.concat(contentChanges.itemChanges);
       // AI moderation of reason
       const aiCheck = await validateUserUpdateReason(
         diff.join(". "),
@@ -1855,18 +1879,63 @@ export const profileRouter = createTRPCRouter({
             "The character's village or office eligibility changed. Reload and try again",
           );
       }
-      await Promise.all([
-        ...(!guardEligibility ? [profileUpdate] : []),
+      const removalCount = contentChanges.deletedItemIds.length;
+      const logChanges = (changes: string[]) =>
+        insertActionLogForUpdateUser2(ctx.drizzle, ctx, changes, target, input);
+      const [content, profile, audit] = await Promise.allSettled([
         applyUserContentChanges({
+          ...contentChanges,
+          // AI loadouts still require the reviewed stack guards and staff action log.
+          trackedIds: target.isAi ? [] : contentChanges.trackedIds,
           client: ctx.drizzle,
           userId: target.userId,
-          deletedJutsuIds: contentChanges.deletedJutsuIds,
-          deletedItemIds: contentChanges.deletedItemIds,
-          insertedJutsuIds: contentChanges.insertedJutsuIds,
-          insertedItemIds: contentChanges.insertedItemIds,
+          editor: {
+            userId: ctx.userId,
+            items: target.items,
+            reason: input.data.reason,
+          },
         }),
-        insertActionLogForUpdateUser2(ctx.drizzle, ctx, diff, target, input),
+        guardEligibility ? undefined : profileUpdate,
+        removalCount ? undefined : logChanges(diff),
       ]);
+      if (content.status === "rejected") throw content.reason;
+      if (audit.status === "rejected") throw audit.reason;
+      const { removedCount, grantedItemIds } = content.value;
+      const failure =
+        content.value.failure ?? (profile.status === "rejected" ? profile : undefined);
+      if (failure) {
+        // Independent writes may have committed. Only log confirmed outcomes.
+        if (removalCount) {
+          const confirmed = [
+            `Update failed. Confirmed removal of ${removedCount} of ${removalCount} reviewed stacks.`,
+          ];
+          if (
+            guardEligibility ||
+            (profile.status === "fulfilled" && profile.value?.rowsAffected)
+          )
+            confirmed.push(...fieldChanges);
+          if (grantedItemIds.length)
+            confirmed.push(`Granted items: ${grantedItemIds.join(", ")}`);
+          await logChanges(confirmed).catch((error) => {
+            Sentry.captureException(error, { tags: { source: "updateUser" } });
+          });
+        }
+        throw failure.reason;
+      }
+      const skippedItemRemovals = removalCount - removedCount;
+      const notice =
+        removalCount === 1
+          ? "Skipped the item removal because the inventory changed"
+          : `Skipped ${skippedItemRemovals} of ${removalCount} item removals because the inventory changed`;
+      if (removalCount) {
+        // A bulk delete reports only a count, so a partial result cannot identify removed stacks.
+        if (skippedItemRemovals) {
+          profileDiff.push(notice);
+          if (grantedItemIds.length)
+            profileDiff.push(`Granted items: ${grantedItemIds.join(", ")}`);
+        }
+        await logChanges(skippedItemRemovals ? profileDiff : diff);
+      }
       if (target.isAi) await invalidateOverworldSectorPlacements();
       if (rankChanged && target.recruiterId) {
         await awardRecruitRankMilestonesSafely({
@@ -1878,6 +1947,13 @@ export const profileRouter = createTRPCRouter({
       }
       if (usernameChanged || villageChanged || elderChanged)
         scheduleDiscordSync(ctx.drizzle, target.userId);
+      if (skippedItemRemovals) {
+        return {
+          success: true,
+          skippedItemRemovals,
+          message: `${notice}. Other changes were saved. Review the current inventory.`,
+        };
+      }
       return { success: true, message: `Data updated: ${diff.join(". ")}` };
     }),
   // Update a AI
@@ -2874,66 +2950,67 @@ export const updateNindo = async (
   return { success: true, message: "Content updated" };
 };
 
-/**
- * Compute human-readable jutsu/item diffs and the id sets to delete/insert.
- * Read-only, so callers can run moderation or other guards on the diff before
- * applying any content changes.
- */
-export const computeUserContentChanges = async (props: {
-  client: DrizzleClient;
-  oldJutsuIds: string[];
-  newJutsuIds: string[];
-  oldItemIds: string[];
-  newItemIds: string[];
-}) => {
-  const { client } = props;
-
-  // The diff is positional (deep-object-diff walks array indices), so compare
-  // and render in a canonical order — without mutating the caller's arrays.
-  const oldJutsuIds = props.oldJutsuIds.slice().sort();
-  const newJutsuIds = props.newJutsuIds.slice().sort();
-  const oldItemIds = props.oldItemIds.slice().sort();
-  const newItemIds = props.newItemIds.slice().sort();
-
+/** Permissions and positional audit diffs share one ordering, including duplicate IDs. */
+const compareContentIds = (current: string[], requested?: string[]) => {
+  // Omission preserves ownership, while an explicit [] clears it.
+  if (!requested) return { oldIds: current, newIds: current, changed: false };
+  const oldIds = current.slice().sort();
+  const newIds = requested.slice().sort();
   const changed =
-    oldJutsuIds.join(",") !== newJutsuIds.join(",") ||
-    oldItemIds.join(",") !== newItemIds.join(",");
+    oldIds.length !== newIds.length || oldIds.some((id, i) => id !== newIds[i]);
+  return { oldIds, newIds, changed };
+};
 
-  // difference arrays
-  let jutsuChanges: string[] = [];
-  let itemChanges: string[] = [];
+/** Resolve names only for edited lists so moderation can review the diff before writes. */
+const computeUserContentChanges = async (props: {
+  client: DrizzleClient;
+  jutsus: ReturnType<typeof compareContentIds>;
+  items: ReturnType<typeof compareContentIds>;
+}) => {
+  const { client, jutsus, items } = props;
+  const [jutsuData, itemData] = await Promise.all([
+    jutsus.changed
+      ? listJutsuForComputeUserContentChanges(client, jutsus.oldIds, jutsus.newIds)
+      : undefined,
+    items.changed
+      ? listItemForComputeUserContentChanges(client, items.oldIds, items.newIds)
+      : undefined,
+  ]);
 
-  // Resolve names for the diff shown to users & the action log
-  if (changed) {
-    const [jutsuData, itemData] = await Promise.all([
-      listJutsuForComputeUserContentChanges(client, oldJutsuIds, newJutsuIds),
-      listItemForComputeUserContentChanges(client, oldItemIds, newItemIds),
-    ]);
-    jutsuChanges = calculateContentDiff(
-      { jutsus: oldJutsuIds.map((id) => jutsuData.find((j) => j.id === id)?.name) },
-      { jutsus: newJutsuIds.map((id) => jutsuData.find((j) => j.id === id)?.name) },
-    );
-    itemChanges = calculateContentDiff(
-      { items: oldItemIds.map((id) => itemData.find((j) => j.id === id)?.name) },
-      { items: newItemIds.map((id) => itemData.find((j) => j.id === id)?.name) },
-    );
-  }
-
+  const diff = (
+    field: "items" | "jutsus",
+    { oldIds, newIds }: ReturnType<typeof compareContentIds>,
+    catalog?: { id: string; name: string }[],
+  ) => {
+    if (!catalog) return { changes: [], deleted: [], inserted: [] };
+    const names = new Map(catalog.map((row) => [row.id, row.name]));
+    return {
+      changes: calculateContentDiff(
+        { [field]: oldIds.map((id) => names.get(id)) },
+        { [field]: newIds.map((id) => names.get(id)) },
+      ),
+      deleted: oldIds.filter((id) => !newIds.includes(id)),
+      inserted: newIds.filter((id) => !oldIds.includes(id)),
+    };
+  };
+  const jutsuDiff = diff("jutsus", jutsus, jutsuData);
+  const itemDiff = diff("items", items, itemData);
   return {
-    jutsuChanges,
-    itemChanges,
-    deletedJutsuIds: changed
-      ? oldJutsuIds.filter((id) => !newJutsuIds.includes(id))
-      : [],
-    deletedItemIds: changed ? oldItemIds.filter((id) => !newItemIds.includes(id)) : [],
-    insertedJutsuIds: changed
-      ? newJutsuIds.filter((id) => !oldJutsuIds.includes(id))
-      : [],
-    insertedItemIds: changed ? newItemIds.filter((id) => !oldItemIds.includes(id)) : [],
+    jutsuChanges: jutsuDiff.changes,
+    itemChanges: itemDiff.changes,
+    trackedIds: itemData?.filter((row) => row.trackHistory).map((row) => row.id) ?? [],
+    deletedJutsuIds: jutsuDiff.deleted,
+    deletedItemIds: itemDiff.deleted,
+    insertedJutsuIds: jutsuDiff.inserted,
+    insertedItemIds: itemDiff.inserted,
   };
 };
 
-/** Apply the delete/insert sets produced by computeUserContentChanges. */
+/**
+ * Apply the additions and removals from `computeUserContentChanges`. For staff edits,
+ * log confirmed changes to tracked items even if another write fails.
+ * Return the first write failure alongside confirmed changes for the staff audit.
+ */
 export const applyUserContentChanges = async (props: {
   client: DrizzleClient;
   userId: string;
@@ -2941,6 +3018,13 @@ export const applyUserContentChanges = async (props: {
   deletedItemIds: string[];
   insertedJutsuIds: string[];
   insertedItemIds: string[];
+  trackedIds: string[];
+  /** Public profile edits supply the reviewed inventory for guarded removals. */
+  editor?: {
+    userId: string;
+    items: Pick<UserItem, "id" | "itemId" | "quantity">[];
+    reason: string;
+  };
 }) => {
   const {
     client,
@@ -2949,22 +3033,70 @@ export const applyUserContentChanges = async (props: {
     deletedItemIds,
     insertedJutsuIds,
     insertedItemIds,
+    trackedIds,
+    editor,
   } = props;
-  await Promise.all([
-    ...(deletedJutsuIds.length > 0
-      ? [deleteUserJutsuForApplyUserContentChanges(client, userId, deletedJutsuIds)]
-      : []),
-    ...(deletedItemIds.length > 0
-      ? [deleteUserItemForApplyUserContentChanges(client, userId, deletedItemIds)]
-      : []),
-    // Use onDuplicateKeyUpdate to handle race conditions
-    ...(insertedJutsuIds.length > 0
-      ? [insertUserJutsuForApplyUserContentChanges(client, insertedJutsuIds, userId)]
-      : []),
-    ...(insertedItemIds.length > 0
-      ? [insertUserItemForApplyUserContentChanges(client, insertedItemIds, userId)]
-      : []),
+  const removed =
+    editor?.items.filter((row) => deletedItemIds.includes(row.itemId)) ?? [];
+  const tracked = removed.filter((row) => trackedIds.includes(row.itemId));
+  const untracked = removed.filter((row) => !trackedIds.includes(row.itemId));
+  const staff = { userId, otherUserId: editor?.userId, detail: editor?.reason };
+  const history: ItemHistoryEntry[] = [];
+  let removedCount = 0;
+  const removeReviewed = async (rows: typeof removed) => {
+    const result = await deleteReviewedUserItems(client, userId, rows);
+    removedCount += result.rowsAffected;
+    return result;
+  };
+  // Each tracked stack needs its own affected-row count when edits overlap.
+  const removeTracked = async (row: (typeof tracked)[number]) => {
+    const result = await removeReviewed([row]);
+    if (result.rowsAffected === 1 && row.quantity) {
+      history.push({
+        ...staff,
+        itemId: row.itemId,
+        referenceId: row.id,
+        kind: "DELETE",
+        quantity: Math.abs(row.quantity),
+      });
+    }
+  };
+  // An editor can clear the entire inventory. Start the first batch with the other writes.
+  const [firstBatch = [], ...remainingBatches] = chunkArray(tracked, 10);
+  const writes = await Promise.allSettled([
+    insertedItemIds.length
+      ? insertUserItemForApplyUserContentChanges(client, insertedItemIds, userId)
+      : undefined,
+    deletedJutsuIds.length
+      ? deleteUserJutsuForApplyUserContentChanges(client, userId, deletedJutsuIds)
+      : undefined,
+    insertedJutsuIds.length
+      ? insertUserJutsuForApplyUserContentChanges(client, insertedJutsuIds, userId)
+      : undefined,
+    !editor && deletedItemIds.length
+      ? deleteUserItemForApplyUserContentChanges(client, userId, deletedItemIds)
+      : undefined,
+    untracked.length ? removeReviewed(untracked) : undefined,
+    ...firstBatch.map(removeTracked),
   ]);
+  for (const batch of remainingBatches) {
+    writes.push(...(await Promise.allSettled(batch.map(removeTracked))));
+  }
+  const [inserted] = writes;
+  const grantedItemIds =
+    inserted.status === "fulfilled" &&
+    inserted.value?.rowsAffected === insertedItemIds.length
+      ? insertedItemIds
+      : [];
+  if (editor && grantedItemIds.length) {
+    for (const itemId of trackedIds) {
+      const quantity = insertedItemIds.filter((id) => id === itemId).length;
+      if (quantity) history.push({ ...staff, itemId, kind: "STAFF_GRANT", quantity });
+    }
+  }
+  if (history.length) await recordItemHistory(client, history);
+  const failure = writes.find((result) => result.status === "rejected");
+  return { removedCount, grantedItemIds, failure };
 };
 
 export const updateUserContent = async (props: {
@@ -2975,16 +3107,14 @@ export const updateUserContent = async (props: {
   oldItemIds: string[];
   newItemIds: string[];
 }) => {
-  const { client, userId, ...idSets } = props;
-  const changes = await computeUserContentChanges({ client, ...idSets });
-  await applyUserContentChanges({
+  const { client, userId } = props;
+  const changes = await computeUserContentChanges({
     client,
-    userId,
-    deletedJutsuIds: changes.deletedJutsuIds,
-    deletedItemIds: changes.deletedItemIds,
-    insertedJutsuIds: changes.insertedJutsuIds,
-    insertedItemIds: changes.insertedItemIds,
+    jutsus: compareContentIds(props.oldJutsuIds, props.newJutsuIds),
+    items: compareContentIds(props.oldItemIds, props.newItemIds),
   });
+  const { failure } = await applyUserContentChanges({ ...changes, client, userId });
+  if (failure) throw failure.reason;
   return { jutsuChanges: changes.jutsuChanges, itemChanges: changes.itemChanges };
 };
 

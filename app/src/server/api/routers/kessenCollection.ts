@@ -204,7 +204,9 @@ export const kessenCollectionRouter = createTRPCRouter({
             }
           : null;
       await Promise.all([
-        grantUserItems(ctx.drizzle, ctx.userId, granted),
+        grantUserItems(ctx.drizzle, ctx.userId, granted, {
+          historyReason: "Kessen starter",
+        }),
         deck
           ? insertKessenDeck(ctx.drizzle, {
               ...deck,

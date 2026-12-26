@@ -362,7 +362,7 @@ it("replacements receive undelivered quest items once and shared delivery remove
     true,
   );
   expect(first.consequences.filter((c) => c.type === "add_item")).toEqual([
-    { type: "add_item", ids: ["scroll"] },
+    { type: "add_item", questId: quest.id, ids: ["scroll"] },
   ]);
   user.questData = [projectPartyTracker(party, first.trackers[0])];
   expect(
@@ -470,7 +470,7 @@ it("retains the undelivered quantity when two shared collections reuse an item b
       );
       expect(
         result.consequences.filter((consequence) => consequence.type === "add_item"),
-      ).toEqual([{ type: "add_item", ids: ["scroll"] }]);
+      ).toEqual([{ type: "add_item", questId: quest.id, ids: ["scroll"] }]);
       expect(
         result.trackers[0]?.goals
           .filter((goal) => goal.done)
@@ -583,6 +583,7 @@ for (const consecutive of [false, true])
         ).toEqual(
           Array.from({ length: applied ? 2 : 1 }, () => ({
             type: "remove_item",
+            questId: quest.id,
             ids: ["scroll"],
           })),
         );
@@ -707,7 +708,7 @@ it("collects a location item once when reward checking emits both any and collec
   });
   expect(
     getReward(user, quest.id).consequences.filter((c) => c.type === "add_item"),
-  ).toEqual([{ type: "add_item", ids: ["scroll"] }]);
+  ).toEqual([{ type: "add_item", questId: quest.id, ids: ["scroll"] }]);
 });
 
 for (const task of ["collect_item", "deliver_item"] as const) {

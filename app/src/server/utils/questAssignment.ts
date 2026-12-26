@@ -33,12 +33,12 @@ import {
 import { availableQuestLetterRanks } from "@/libs/rank";
 import { getUserRegenerationGain } from "@/libs/regeneration";
 import {
-  fetchQuestEntryInventory,
   type fetchUserQuestByQuestId,
   findOverworldAiPlacementQuestForAssignQuestToUser,
   findQuestHistoryForUpsertQuestEntry,
   insertQuestHistoryForUpsertQuestEntries,
   insertQuestHistoryForUpsertQuestEntry,
+  listCarriedQuestItems,
   listItemForAssignQuestToUser,
   selectQuestForFetchUncompletedQuests,
   selectQuestHistoryForWhere,
@@ -267,16 +267,19 @@ export const assignQuestToUser = async (args: {
   // player without the items never holds a run they cannot fight. Re-entering an attempt
   // that is still open keeps its receipt; a fresh or restarted attempt pays again.
   let entryCharges: NonNullable<ReturnType<typeof getQuestEntryCharges>> = [];
-  const entryRequirements = getQuestEntryRequirements(questData.content);
+  const reopensPaidAttempt =
+    prevAttempt?.entryPaid && prevAttempt.completed === 0 && prevAttempt.endAt === null;
+  const entryRequirements = reopensPaidAttempt
+    ? []
+    : getQuestEntryRequirements(questData.content);
   if (entryRequirements.length > 0) {
-    const reopensPaidAttempt =
-      !!prevAttempt &&
-      prevAttempt.completed === 0 &&
-      prevAttempt.endAt === null &&
-      prevAttempt.entryPaid;
     const charges = getQuestEntryCharges(
-      { entryPaid: reopensPaidAttempt, quest: questData },
-      await fetchQuestEntryInventory(client, user.userId),
+      { entryPaid: false, quest: questData },
+      await listCarriedQuestItems(
+        client,
+        user.userId,
+        entryRequirements.map(({ itemId }) => itemId),
+      ),
     );
     if (!charges) {
       const names = await listItemForAssignQuestToUser(client, entryRequirements);

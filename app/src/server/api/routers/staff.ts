@@ -20,6 +20,7 @@ import {
   huntingProgress,
   huntingReceipt,
   huntingSession,
+  itemHistory,
   kessenDeck,
   kessenMatch,
   kessenNpcProgress,
@@ -56,6 +57,7 @@ import { deleteBattleById } from "@/queries/combat";
 import { renameCosmetics } from "@/queries/cosmetic";
 import { renameCraftingServices } from "@/queries/craftingServices";
 import { findHuntingSessionForUser } from "@/queries/hunting";
+import { changeItemHistoryCounterparty } from "@/queries/itemHistory";
 import { renameParentalContact } from "@/queries/parentalControls";
 import {
   deleteUserAttributes,
@@ -947,6 +949,7 @@ export const staffRouter = createTRPCRouter({
           silentBladeClaimReceipt,
           warehouseDepositLedger,
           warehouseLog,
+          itemHistory,
           warehouseMember,
           caravanDiscovery,
           kessenDeck,
@@ -955,6 +958,7 @@ export const staffRouter = createTRPCRouter({
           kessenNpcProgress,
           kessenRankedQueue,
         ].map((table) => updateTableForUpdateUserId(ctx.drizzle, table, input)),
+        changeItemHistoryCounterparty(ctx.drizzle, input.userId, input.newUserId),
         ...renameCaravanUser(ctx.drizzle, input),
         updateKessenMatchForUpdateUserId(ctx.drizzle, input),
         updateStaffApplicationForUpdateUserId(ctx.drizzle, input),

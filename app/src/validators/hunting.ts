@@ -98,6 +98,7 @@ export type HuntingBattleState = {
     itemId: string;
     canStack: boolean;
     stackSize: number;
+    trackHistory: boolean;
     stackId: string | null;
     quantity: number | null;
   }[];

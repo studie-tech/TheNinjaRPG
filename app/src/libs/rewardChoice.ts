@@ -4,7 +4,7 @@ import {
   canPromoteMastery,
   type MasteryProgressionSource,
 } from "@/libs/masteryProgression";
-import { collapseRewards } from "@/libs/rewards";
+import { collapseRewards, type RewardItemRoll, rollRewardItem } from "@/libs/rewards";
 import { canAwardReputation } from "@/utils/permissions";
 import type { QuestContentType } from "@/validators/objectives";
 import { QuestReward, type QuestRewardType } from "@/validators/rewardPackages";
@@ -85,10 +85,11 @@ export const rollRewardChoiceItemDrops = <
 >(
   reward: T,
   random: () => number = Math.random,
+  rolls?: RewardItemRoll[],
 ): T => ({
   ...reward,
   reward_items: (reward.reward_items ?? [])
-    .filter((entry) => random() * 100 < (entry.number ?? 100))
+    .filter((entry) => rollRewardItem(entry, random, rolls, "OFFER"))
     .map((entry) => ({ ...entry, number: 100 })),
 });
 

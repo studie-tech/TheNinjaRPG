@@ -109,7 +109,7 @@ import {
   validateRewardPicks,
   verifyRewardChoiceForSave,
 } from "@/libs/rewardChoice";
-import { collapseRewards } from "@/libs/rewards";
+import { collapseRewards, type RewardItemRoll } from "@/libs/rewards";
 import { callDiscordContent } from "@/libs/socials";
 import { listAiUserIds } from "@/queries/ai";
 import {
@@ -1651,29 +1651,16 @@ export const questsRouter = createTRPCRouter({
       if (villageBlock) return errorResponse(villageBlock);
 
       // Figure out if any finished quests & get rewards
-      const {
-        rewards,
-        trackers,
-        userQuest,
-        resolved,
-        notifications,
-        consequences,
-        rewardChoice,
-      } = getReward(user, input.questId, input.nextObjectiveId, settings);
+      const reward = getReward(user, input.questId, input.nextObjectiveId, settings);
+      const { resolved, userQuest } = reward;
 
       // Share completion claims and reward effects with overworld objective interactions.
       const claim = await commitQuestObjectiveRewards({
         client: ctx.drizzle,
         userId: ctx.userId,
         user,
-        rewards,
-        trackers,
-        userQuest,
-        resolved,
-        notifications,
-        consequences,
+        ...reward,
         existingHistory: questHistoryPrefetch ?? null,
-        rewardChoice,
         readiness,
         requiresDiscoveryRefresh: requiresUserRefresh,
         ...(resolved && isolatedRun?.questId === input.questId
@@ -1834,7 +1821,15 @@ export const questsRouter = createTRPCRouter({
         return errorResponse("This reward choice was already claimed");
       }
       const questName = history.quest?.name ?? "quest";
-      const rewards = postProcessRewards(rewardFromChoiceCards(picks.cards));
+      const itemRolls: RewardItemRoll[] = [];
+      const rewards = postProcessRewards(pickedRewards, undefined, itemRolls);
+      // Package entries retain their identity and roll on claim. Direct picks already rolled at offer time.
+      const packageItems = new Set(
+        picks.cards.flatMap((card) => card.rewards?.reward_items ?? []),
+      );
+      for (const item of itemRolls) {
+        if (!packageItems.has(item.entry)) item.roll = null;
+      }
       // Nothing on the offer can be granted any more: clearing it unblocks the next completion.
       if (picks.cards.length === 0) {
         return {
@@ -1864,6 +1859,10 @@ export const questsRouter = createTRPCRouter({
         user,
         rewards,
         reason: "QUEST",
+        itemRolls,
+        itemRewardKind: "GRANT",
+        questId: input.questId,
+        referenceId: offer.data.id,
         persistQuestData: false,
       });
       nameGrantedRewards(rewards, granted);

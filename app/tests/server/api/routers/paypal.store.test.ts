@@ -3,6 +3,7 @@ import { DrizzleQueryError, eq } from "drizzle-orm";
 import {
   actionLog,
   item,
+  itemHistory,
   paypalTransaction,
   quest,
   questHistory,
@@ -180,6 +181,7 @@ describeWithDatabase("web store payments", () => {
       recruitmentRewards,
       userItem,
       item,
+      itemHistory,
       userData,
       actionLog,
       storeUserIdAlias,
@@ -758,6 +760,7 @@ describeWithDatabase("web store payments", () => {
   it("delivers the saved snapshot once under concurrent capture retries", async () => {
     const order = await reserve();
     const db = await getTestDatabase();
+    await db.update(item).set({ trackHistory: true }).where(eq(item.id, "store-item"));
     await db.insert(webStoreBundle).values({
       id: "edited",
       ...offer,
@@ -775,6 +778,15 @@ describeWithDatabase("web store payments", () => {
     expect(await db.query.paypalTransaction.findMany()).toHaveLength(1);
     const items = await db.query.userItem.findMany();
     expect(items.map((item) => item.quantity).sort()).toEqual([1, 3, 3]);
+    expect(await db.query.itemHistory.findMany()).toMatchObject([
+      {
+        userId: "recipient",
+        kind: "PURCHASE",
+        itemId: "store-item",
+        quantity: 7,
+        referenceId: order.id,
+      },
+    ]);
     expect((await db.query.webStoreOrder.findFirst())?.grantedAt).not.toBeNull();
   });
   it("rejects changed amount, currency and invoice without consuming the receipt", async () => {

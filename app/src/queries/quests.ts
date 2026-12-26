@@ -1036,22 +1036,23 @@ export const selectVillageForUpdateRewards = (
     .from(village)
     .where(eq(village.name, rewards.reward_village_membership));
 
-/** Build the `item` selection for `updateRewards`, using predicates on `canBeHunted`. */
-export const selectItemForUpdateRewards = (client: Pick<DrizzleClient, "select">) =>
+/** Select materials eligible for the player's hunting or gathering reward roll. */
+export const selectMaterialsForUpdateRewards = (
+  client: Pick<DrizzleClient, "select">,
+  eligibility: "canBeHunted" | "canBeGathered",
+) =>
   client
-    .select({ id: item.id, name: item.name, rarity: item.rarity })
+    .select({
+      id: item.id,
+      name: item.name,
+      trackHistory: item.trackHistory,
+      rarity: item.rarity,
+    })
     .from(item)
-    .where(eq(item.canBeHunted, true));
-
-/** Build the `item` selection for `updateRewards`, using predicates on `canBeGathered`. */
-export const selectItemForUpdateRewards2 = (client: Pick<DrizzleClient, "select">) =>
-  client
-    .select({ id: item.id, name: item.name, rarity: item.rarity })
-    .from(item)
-    .where(eq(item.canBeGathered, true));
+    .where(eq(item[eligibility], true));
 
 /** Build the `item` selection for `updateRewards`, using predicates on `id`. */
-export const selectItemForUpdateRewards3 = (
+export const selectItemForUpdateRewards = (
   client: Pick<DrizzleClient, "select">,
   uniqueItemIds: string[],
 ) =>
@@ -1059,6 +1060,7 @@ export const selectItemForUpdateRewards3 = (
     .select({
       id: item.id,
       name: item.name,
+      trackHistory: item.trackHistory,
       rarity: item.rarity,
       canStack: item.canStack,
       stackSize: item.stackSize,
@@ -1908,20 +1910,6 @@ export const selectQuestHistoryForWhere2 = (
     );
 
 /**
- * Build the `userItem` listing for `handleQuestConsequences`, selecting only `id`, `itemId`,
- * `quantity` and `equipped`, for the carried stacks of the given items.
- */
-export const listUserItemForHandleQuestConsequences = (
-  client: Pick<DrizzleClient, "query">,
-  user: { userId: string },
-  itemIds: string[],
-) =>
-  client.query.userItem.findMany({
-    where: and(carriedUserItemWhere(user.userId), inArray(userItem.itemId, itemIds)),
-    columns: { id: true, itemId: true, quantity: true, equipped: true },
-  });
-
-/**
  * Build the `userItem` decrement for `deliverQuestItems`: from the quantity it was read at when
  * given, otherwise from whatever the stack holds, leaving at least one unit.
  */
@@ -1929,6 +1917,7 @@ export const updateUserItemForDeliverQuestItems = (
   client: Pick<DrizzleClient, "update">,
   userId: string,
   userItemId: string,
+  itemId: string,
   take: number,
   readQuantity?: number,
 ) =>
@@ -1938,6 +1927,7 @@ export const updateUserItemForDeliverQuestItems = (
     .where(
       and(
         eq(userItem.id, userItemId),
+        eq(userItem.itemId, itemId),
         eq(userItem.userId, userId),
         readQuantity === undefined
           ? gt(userItem.quantity, take)
@@ -1953,6 +1943,7 @@ export const deleteUserItemForDeliverQuestItems = (
   client: Pick<DrizzleClient, "delete">,
   userId: string,
   userItemId: string,
+  itemId: string,
   take: number,
 ) =>
   client
@@ -1960,6 +1951,7 @@ export const deleteUserItemForDeliverQuestItems = (
     .where(
       and(
         eq(userItem.id, userItemId),
+        eq(userItem.itemId, itemId),
         eq(userItem.userId, userId),
         eq(userItem.quantity, take),
         eq(userItem.storedAtHome, false),
@@ -2455,9 +2447,24 @@ export const selectQuestHistoryForQuestAttemptIsActive = (
   where: SQL<unknown> | undefined,
 ) => client.select({ one: sql`1` }).from(questHistory).where(where);
 
-/** Inventory that can pay a quest entry: carried, not listed, and not still being crafted. */
-export const fetchQuestEntryInventory = (client: DrizzleClient, userId: string) =>
-  client.query.userItem.findMany({ where: carriedUserItemWhere(userId) });
+/** Load only the carried stacks needed for a quest entry cost or delivery. */
+export const listCarriedQuestItems = (
+  client: Pick<DrizzleClient, "query">,
+  userId: string,
+  itemIds: string[],
+) =>
+  client.query.userItem.findMany({
+    where: and(carriedUserItemWhere(userId), inArray(userItem.itemId, itemIds)),
+    columns: {
+      id: true,
+      itemId: true,
+      quantity: true,
+      equipped: true,
+      storedAtHome: true,
+      isInAuction: true,
+    },
+    with: { item: { columns: { trackHistory: true } } },
+  });
 
 /** Stacks a user has in hand, the definition behind quest entry costs and deliveries. */
 const carriedUserItemWhere = (userId: string) =>

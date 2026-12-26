@@ -25,7 +25,7 @@ import {
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { ITEM_LEVEL_CAP } from "@/drizzle/constants";
 import type { Jutsu } from "@/drizzle/schema";
-import { useUserEditForm } from "@/hooks/profile";
+import { type EditUserProfile, useUserEditForm } from "@/hooks/profile";
 import { useSingleFlight } from "@/hooks/useSingleFlight";
 import { ActionSelector } from "@/layout/CombatActions";
 import { EditContent } from "@/layout/EditContent";
@@ -143,7 +143,7 @@ export const EditUserComponent: React.FC<EditUserComponentProps> = ({
 
   // Mutations
   // Form handling – pass permissions so queries are conditionally executed inside hook
-  const { saveFeedback, form, formData, userJutsus, handleUserSubmit } =
+  const { saveFeedback, isSaving, form, formData, userJutsus, handleUserSubmit } =
     useUserEditForm(userId, profile, {
       canEditUsername: perms.canEditUsername,
       canEditBloodline: perms.canEditBloodline,
@@ -475,15 +475,18 @@ export const EditUserComponent: React.FC<EditUserComponentProps> = ({
     }
   }, [selectedUserItem, itemLevelForm]);
 
+  // A Main Data save can remove the last stack while Items Specifics is open.
+  if (showActive === "items" && !hasItems) setShowActive("userData");
+
   // Cases where we don't render anything
   if (!currentUser) return null;
   if (!canEditSomething) return null;
 
   return (
     <Tabs
-      defaultValue={showActive}
+      value={showActive}
       className="flex flex-col items-center justify-center"
-      onValueChange={(value) => setShowActive(value)}
+      onValueChange={setShowActive}
     >
       <TabsList className="mt-3 text-center">
         <TabsTrigger value="userData">Main Data</TabsTrigger>
@@ -494,6 +497,7 @@ export const EditUserComponent: React.FC<EditUserComponentProps> = ({
       <TabsContent value="userData">
         <EditContent
           feedback={saveFeedback}
+          submitLoading={isSaving}
           schema={updateUserSchema}
           form={form as unknown as UseFormReturn<UpdateUserSchema>}
           formData={formData}
@@ -1109,7 +1113,7 @@ const questRecordStatus = (quest: Pick<EditableUserQuest, "completed" | "endAt">
 interface EditUserComponentProps {
   userId: string;
   targetIsAi: boolean;
-  profile: UpdateUserSchema;
+  profile: EditUserProfile;
   onUserQuestDeletionPendingChange?: (isPending: boolean) => void;
 }
 

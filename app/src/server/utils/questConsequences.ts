@@ -47,7 +47,7 @@ import {
   isManagedQuestRun,
 } from "@/libs/questRun";
 import { getUserRegenerationGain } from "@/libs/regeneration";
-import { collapseRewards } from "@/libs/rewards";
+import { collapseRewards, type RewardItemRoll } from "@/libs/rewards";
 import { villageMissionCompletionEvents } from "@/libs/villageMission";
 import { nextSnapshotSql } from "@/queries/concurrency";
 import { reduceActiveFarmPlotTimers } from "@/queries/farming";
@@ -61,8 +61,8 @@ import {
   findUserUpdatedAt,
   insertBankTransfersForCommitQuestObjectiveRewards,
   insertQuestHistoryForCommitQuestObjectiveRewards,
+  listCarriedQuestItems,
   listQuestsByIds,
-  listUserItemForHandleQuestConsequences,
   revertQuestCompletionAfterFailedClaim,
   selectQuestHistoryForWhere2,
   updateQuestHistoryForCommitQuestObjectiveRewards,
@@ -77,6 +77,7 @@ import type { ActionReadiness } from "@/server/utils/actionReadiness";
 import { fetchPvpExperienceAverage } from "@/server/utils/caches/pvpExperienceAverage";
 import { claimUserSnapshot } from "@/server/utils/concurrency";
 import { grantUserItems } from "@/server/utils/itemGrants";
+import { type ItemHistoryEntry, recordItemHistory } from "@/server/utils/itemHistory";
 import { retryOnDeadlock } from "@/server/utils/mysqlErrors";
 import {
   insertNextQuest,
@@ -140,6 +141,7 @@ export const commitQuestObjectiveRewards = async (info: {
    * refuses to overwrite an unpicked offer, so a completion and its offer land together.
    */
   rewardChoice?: PendingRewardChoice | null;
+  itemRolls?: RewardItemRoll[];
   /**
    * Extra userData columns for updateRewards to fold into its single UPDATE on the claim path.
    * Only applied when this commit actually reaches the reward payout (i.e. the completion CAS
@@ -562,6 +564,9 @@ export const commitQuestObjectiveRewards = async (info: {
     questCounterField,
     questFinishedAt: farmRewardAt,
     reason: "QUEST",
+    itemRolls: info.itemRolls,
+    questId: userQuest?.questId,
+    referenceId: rewardChoice?.id,
     // Opt in to the herbs_gathered tracker: this is the gathering-claim path and `user`
     // here is the fully-hydrated row (with quest relations).
     questUser: user,
@@ -758,28 +763,32 @@ export const handleQuestConsequences = async (
   // Items removed
   const removed = consequences.filter((c) => c.type === "remove_item");
   // Each delivery takes one unit per distinct item ID, including missed receipts.
-  const removedItemCounts = new Map<string, number>();
+  const deliveryQuests = new Map<string, (string | undefined)[]>();
   for (const consequence of removed) {
     for (const id of new Set(consequence.ids)) {
-      removedItemCounts.set(id, (removedItemCounts.get(id) ?? 0) + 1);
+      const quests = deliveryQuests.get(id) ?? [];
+      quests.push(consequence.questId);
+      deliveryQuests.set(id, quests);
     }
   }
   // Deliveries take from the carried stacks of the delivered items as they are now, backpack
   // stacks first; an equipped copy goes only when the backpack lacks enough.
   const ownedItems = (
-    removedItemCounts.size > 0
-      ? await listUserItemForHandleQuestConsequences(client, user, [
-          ...removedItemCounts.keys(),
-        ])
+    deliveryQuests.size > 0
+      ? await listCarriedQuestItems(client, user.userId, [...deliveryQuests.keys()])
       : []
   ).sort((a, b) => Number(a.equipped !== "NONE") - Number(b.equipped !== "NONE"));
-  const deliveries = [...removedItemCounts].flatMap(([id, count]) => {
-    let remaining = count;
+  const deliveries = [...deliveryQuests].flatMap(([itemId, quests]) => {
+    let offset = 0;
     return ownedItems.flatMap((row) => {
-      const take =
-        row.itemId === id ? Math.min(Math.max(0, row.quantity), remaining) : 0;
-      remaining -= take;
-      return take > 0 ? [{ id: row.id, quantity: row.quantity, take }] : [];
+      if (row.itemId !== itemId || row.quantity <= 0 || offset >= quests.length)
+        return [];
+      const take = Math.min(row.quantity, quests.length - offset);
+      const questIds = row.item?.trackHistory
+        ? quests.slice(offset, offset + take)
+        : [];
+      offset += take;
+      return [{ id: row.id, quantity: row.quantity, take, itemId, questIds }];
     });
   });
   // Opponents to attack
@@ -946,7 +955,9 @@ const executeClaimedQuestConsequences = async ({
   let battleUserUpdate: Pick<UserDeltaResponse, "userPatch" | "userDelta"> | undefined;
   let questActivity: UserRecoveryActivity | undefined;
   let battleActivity: UserRecoveryActivity | undefined;
-  const collectedItems = collected.flatMap(({ ids }) => ids);
+  const collectedItems = collected.flatMap(({ ids, questId }) =>
+    ids.map((itemId) => ({ itemId, quantity: 1, questId })),
+  );
   const endedQuestIds = [...new Set(failConsequences.flatMap((c) => c.ids))];
   const failedRewardsByQuest =
     failConsequences.length > 0
@@ -976,13 +987,11 @@ const executeClaimedQuestConsequences = async ({
                     [questId],
                     user,
                   );
-                return result.rowsAffected > 0 ? reward : undefined;
+                return result.rowsAffected > 0 ? { questId, reward } : undefined;
               }),
             ),
           ]);
-          return closedRewards.filter(
-            (reward): reward is ObjectiveRewardType => reward !== undefined,
-          );
+          return closedRewards.filter((entry) => entry !== undefined);
         })()
       : undefined;
   // Ending a run frees its Pyramid slot before a replacement can claim it. Completed
@@ -999,15 +1008,38 @@ const executeClaimedQuestConsequences = async ({
             return { failRewardsGranted: false, failRewardItemsGranted: false };
           }
           const combined =
-            closedRewards.length === 1 ? firstReward : collapseRewards(closedRewards);
+            closedRewards.length === 1
+              ? firstReward.reward
+              : collapseRewards(closedRewards.map(({ reward }) => reward));
           if (!hasReward(combined)) {
             return { failRewardsGranted: false, failRewardItemsGranted: false };
           }
-          const failedObjectiveRewards = postProcessRewards(combined, user);
+          const itemRolls: RewardItemRoll[] = [];
+          const failedObjectiveRewards = postProcessRewards(combined, user, itemRolls);
+          // Aggregation preserves each entry object, including when several quests fail at once.
+          for (const roll of itemRolls) {
+            roll.questId = closedRewards.find(({ reward }) =>
+              reward.reward_items.includes(roll.entry),
+            )?.questId;
+          }
           const granted = await updateRewards({
             client,
             user,
+            // Rank drops roll once per material across all eligible quests.
+            getMaterialQuestId: (itemId) => {
+              const sources = closedRewards.filter(({ reward }) => {
+                const ids =
+                  user.occupation === "HUNTER" && reward.reward_hunter_items
+                    ? reward.reward_hunter_items_ids
+                    : user.occupation === "GATHERING" && reward.reward_gathering_items
+                      ? reward.reward_gathering_items_ids
+                      : undefined;
+                return ids && (!ids.length || ids.includes(itemId));
+              });
+              return sources.length === 1 ? sources[0]?.questId : undefined;
+            },
             rewards: failedObjectiveRewards,
+            itemRolls,
             reason: "QUEST",
             persistQuestData: false,
           });
@@ -1110,12 +1142,10 @@ const executeClaimedQuestConsequences = async ({
         })()
       : undefined,
     collectedItems.length > 0
-      ? grantUserItems(
-          client,
-          user.userId,
-          collectedItems.map((itemId) => ({ itemId, quantity: 1 })),
-          { excludeUserItemIds: deliveries.map(({ id }) => id) },
-        )
+      ? grantUserItems(client, user.userId, collectedItems, {
+          excludeUserItemIds: deliveries.map(({ id }) => id),
+          historyReason: "Quest collection",
+        })
       : undefined,
     itemRemoval,
     opponent
@@ -1189,38 +1219,59 @@ const executeClaimedQuestConsequences = async ({
 };
 
 /**
- * Take each delivery's units from its stack, from the quantity it was read at: a stack that
- * keeps units is decremented, one that runs out is deleted. A stack that changed since gives
- * the units from what it holds now, by a relative decrement that keeps units a concurrent
- * grant added or a deletion when exactly the delivered units remain. The guards skip rows held
- * by an active merge, listed, stored or owned by a battle. Resolves whether every delivery
- * matched its read, which the inventory projection assumes; otherwise the client refetches.
+ * Debit the requested item only while the same stack is still available. If just the
+ * quantity changed, preserve concurrent grants by decrementing the current quantity
+ * or deleting the stack when exactly the delivered units remain. The client can project
+ * the inventory only when every delivery matched its original read.
  */
 const deliverQuestItems = async (
   client: DrizzleClient,
   userId: string,
   deliveries: QuestItemDelivery[],
 ) => {
-  const results = await Promise.all(
-    deliveries.map(async ({ id, quantity, take }) => {
+  const history: ItemHistoryEntry[] = [];
+  const results = await Promise.allSettled(
+    deliveries.map(async ({ id, quantity, take, itemId, questIds }) => {
       const removal = () =>
-        deleteUserItemForDeliverQuestItems(client, userId, id, take);
-      const exact =
-        take < quantity
-          ? await updateUserItemForDeliverQuestItems(client, userId, id, take, quantity)
-          : await removal();
-      if (exact.rowsAffected === 1) return true;
-      const decremented = await updateUserItemForDeliverQuestItems(
-        client,
-        userId,
-        id,
-        take,
-      );
-      if (decremented.rowsAffected !== 1 && take < quantity) await removal();
-      return false;
+        deleteUserItemForDeliverQuestItems(client, userId, id, itemId, take);
+      const decrement = (readQuantity?: number) =>
+        updateUserItemForDeliverQuestItems(
+          client,
+          userId,
+          id,
+          itemId,
+          take,
+          readQuantity,
+        );
+      const exact = take < quantity ? await decrement(quantity) : await removal();
+      if (exact.rowsAffected !== 1) {
+        const decremented = await decrement();
+        if (
+          decremented.rowsAffected !== 1 &&
+          (take >= quantity || (await removal()).rowsAffected !== 1)
+        )
+          return false;
+      }
+      // A fallback debit is real even when the stale quantity requires inventory reconciliation.
+      for (const questId of questIds) {
+        history.push({
+          userId,
+          itemId,
+          questId,
+          referenceId: id,
+          kind: "CONSUME",
+          quantity: 1,
+          detail: "Quest delivery",
+        });
+      }
+      return exact.rowsAffected === 1;
     }),
   );
-  return results.every(Boolean);
+  if (history.length) await recordItemHistory(client, history);
+  // Sibling debits commit independently. Keep their history even when one fails.
+  const failure = results.find((result) => result.status === "rejected");
+  if (failure) throw failure.reason;
+  return results.every((result) => result.status === "fulfilled" && result.value);
 };
 
 /** Tier quest bootstrap plus achievement log; tasks are independent and run together. */
@@ -1263,7 +1314,13 @@ export const petTaskContentCondition = (task: PetTask, role: UserRole) =>
   )})`;
 
 /** Units a quest delivery takes from one stack, with the quantity it was read at. */
-type QuestItemDelivery = { id: string; quantity: number; take: number };
+type QuestItemDelivery = {
+  id: string;
+  quantity: number;
+  take: number;
+  itemId: string;
+  questIds: (string | undefined)[];
+};
 
 type UserQuestFromGetReward = ReturnType<typeof getReward>["userQuest"];
 

@@ -254,6 +254,23 @@ export const WAR_PARTICIPANT_SECS = 7200; // 2 hours
 /** Days a war kill row is kept after its kill, regardless of the war's state. */
 export const WAR_KILL_RETENTION_DAYS = 30;
 
+/** Retain only opt-in item movements and quest rolls for staff investigations. */
+export const ITEM_HISTORY_DAYS = 90;
+export const ITEM_HISTORY_KINDS = [
+  "ROLL_MISS",
+  "OFFER",
+  "GRANT",
+  "REWARD",
+  "CONSUME",
+  "AUCTION",
+  "TRADE",
+  "SALE",
+  "DELETE",
+  "PURCHASE",
+  "ADJUST",
+  "STAFF_GRANT",
+] as const;
+
 export const CoreVillages = [
   "Shirohana",
   "Tsukimori",

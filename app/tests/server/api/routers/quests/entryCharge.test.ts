@@ -6,6 +6,7 @@ import {
   battle,
   battleHistory,
   item,
+  itemHistory,
   quest,
   questHistory,
   userData,
@@ -48,6 +49,7 @@ describeWithDatabase("quest entry items are paid at the start of a run", () => {
       questHistory,
       quest,
       userItem,
+      itemHistory,
       item,
       villageStructure,
       war,
@@ -128,6 +130,10 @@ describeWithDatabase("quest entry items are paid at the start of a run", () => {
   });
 
   it("charges once at the start and never again at the first battle", async () => {
+    await (await getTestDatabase())
+      .update(item)
+      .set({ trackHistory: true })
+      .where(eq(item.id, "ticket"));
     await insertUserItems([
       { id: "a", userId: "hero", itemId: "ticket", quantity: 2 },
       { id: "b", userId: "hero", itemId: "ticket", quantity: 5 },
@@ -143,6 +149,18 @@ describeWithDatabase("quest entry items are paid at the start of a run", () => {
       await client.query.userItem.findMany({ orderBy: userItem.id }),
     ).toMatchObject([{ id: "b", quantity: 4 }]);
 
+    const entry = {
+      userId: "hero",
+      itemId: "ticket",
+      questId: "pyramid",
+      kind: "CONSUME",
+    };
+    expect(
+      await client.query.itemHistory.findMany({ orderBy: itemHistory.referenceId }),
+    ).toMatchObject([
+      { ...entry, referenceId: "a", quantity: 2 },
+      { ...entry, referenceId: "b", quantity: 1 },
+    ]);
     const battleResult = await initiateBattle(
       {
         client,
@@ -159,6 +177,7 @@ describeWithDatabase("quest entry items are paid at the start of a run", () => {
       { id: "b", quantity: 4 },
     ]);
     expect((await client.query.questHistory.findFirst())?.entryPaid).toBe(true);
+    expect(await client.query.itemHistory.findMany()).toHaveLength(2);
   });
 
   it.each([
@@ -259,6 +278,7 @@ describeWithDatabase("quest entry items are paid at the start of a run", () => {
       expect(await client.query.userItem.findMany()).toMatchObject([
         { id: "a", quantity: ticketed && !changed ? 1 : 3 },
       ]);
+      expect(await client.query.itemHistory.findMany()).toEqual([]);
       if (changed) {
         expect(result.message).toContain("activity");
         expect(result.actionNotice).toBeUndefined();
