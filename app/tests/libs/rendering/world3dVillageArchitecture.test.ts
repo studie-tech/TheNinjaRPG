@@ -2,6 +2,7 @@ import { expect, it } from "bun:test";
 import { Box3, Group, Mesh, Raycaster, Vector3 } from "three";
 import {
   fitVillageRoof,
+  horizonIslets,
   villageArchitecture,
 } from "@/libs/rendering/world3d/villageArchitecture";
 import { WORLD_LANDMARKS } from "@/libs/sector-map/landmarks";
@@ -31,10 +32,24 @@ it("keeps local roof contact and culling bounds aligned after rotating a village
     const origin = house.localToWorld(new Vector3(0.35, box.max.y + 1, 0.16));
     const hit = new Raycaster(origin, new Vector3(0, -1, 0)).intersectObject(house)[0];
     if (!hit) throw new Error(name);
-    const point = house.worldToLocal(hit.point);
+    const point = house.worldToLocal(hit.point.clone());
     expect(point.y).toBeGreaterThan(7.1);
     expect(box.containsPoint(point)).toBeTrue();
-    roof?.dispose();
+    if (!roof) throw new Error(name);
+    const close = mesh.geometry.drawRange.count;
+    roof.updateDetail(() => 12);
+    const distant = mesh.geometry.drawRange.count;
+    expect(distant).toBeLessThan(close / 2);
+    const landing = new Raycaster(origin, new Vector3(0, -1, 0)).intersectObject(
+      house,
+    )[0];
+    expect(landing?.point.y).toBeCloseTo(hit.point.y, 5);
+    expect(mesh.geometry.drawRange.count).toBe(distant);
+    roof.updateDetail(() => 21);
+    expect(mesh.geometry.drawRange.count).toBe(distant);
+    roof.updateDetail(() => 40);
+    expect(mesh.geometry.drawRange.count).toBe(close);
+    roof.dispose();
     expect(house.children).toHaveLength(0);
     expect(
       fitVillageRoof(house, "/shrine", box, district, { value: 0 }),
@@ -42,4 +57,26 @@ it("keeps local roof contact and culling bounds aligned after rotating a village
   }
   expect(profiles.size).toBe(9);
   expect(villageArchitecture(0)).toBeUndefined();
+});
+
+it("reduces the floating outposts independently in the sector's world frame", () => {
+  const village = villageArchitecture(301);
+  if (!village) throw new Error("Missing Horizon");
+  const sector = new Group();
+  sector.position.x = 100;
+  sector.updateMatrixWorld();
+  const sky = horizonIslets(sector, village, { value: 1 });
+  expect(sector.children).toHaveLength(1);
+  const mesh = sector.children[0];
+  if (!(mesh instanceof Mesh)) throw new Error("Missing outposts");
+  const close = mesh.geometry.drawRange.count;
+  sky.updateDetail((point) => (point.x < 130 ? 40 : 8));
+  const mixed = mesh.geometry.drawRange.count;
+  sky.updateDetail(() => 8);
+  const far = mesh.geometry.drawRange.count;
+  expect(far).toBeLessThan(mixed);
+  expect(mixed).toBeLessThan(close);
+  expect(far / 3).toBeLessThan(1000);
+  sky.dispose();
+  expect(sector.children).toHaveLength(0);
 });

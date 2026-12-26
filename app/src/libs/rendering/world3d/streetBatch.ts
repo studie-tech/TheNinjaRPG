@@ -13,6 +13,10 @@ import {
   Vector3,
 } from "three";
 import { configureWorldCloudMaterials } from "@/libs/rendering/world3d/cloudShadows";
+import {
+  configureVillageSurface,
+  villageBands,
+} from "@/libs/rendering/world3d/villageSurface";
 
 /** A single material and visibility index per district. Keep vertices
  * shared inside quads, with hard edges and a compact face normal. */
@@ -20,7 +24,10 @@ export const createStreetBatch = (
   container: Group,
   name: string,
   light: { value: number } = { value: 0 },
+  kind: "street" | "roof" | "islets" = "street",
 ) => {
+  const landmark = kind !== "street";
+  const solid = kind === "roof";
   const positions: number[] = [],
     colours: number[] = [],
     ink: number[] = [],
@@ -54,12 +61,18 @@ export const createStreetBatch = (
           positions.push(point.x, point.y, point.z);
           colours.push(...colour);
           // Disjoint vertical UV bands share a draw across lanterns, crates, stone and fabric.
-          if (wrap === "crate") ink.push(u * 255, 97 + v * 30);
+          if (landmark) {
+            const band =
+              typeof wrap === "string" && wrap !== "stone" && wrap !== "crate"
+                ? villageBands[wrap]
+                : villageBands.wood;
+            ink.push(u * 255, band * 16 + 1 + 13 * v);
+          } else if (wrap === "crate") ink.push(u * 255, 97 + v * 30);
           else if (wrap === "stone")
             ink.push(Math.round(u * span * 63), 66 + Math.round(y * 32));
           else if (wrap === "paper") ink.push(8 + v * 247, 0);
           else if (wrap === "hem") ink.push(u * 255, 1 + v * 30);
-          else if (wrap !== undefined)
+          else if (typeof wrap === "number")
             ink.push(Math.round((255 * (wrap + u)) / 6), 129 + v * 126);
           else if (cloth) ink.push(u * 255, 33 + v * 30);
           else ink.push(0, 0);
@@ -78,7 +91,7 @@ export const createStreetBatch = (
       const end = triangles.length;
       if (end > start) ranges.push({ start, end, show, visible: true });
     },
-    prepare: (solid = false) => {
+    prepare: () => {
       if (!positions.length) return;
       const geometry = new BufferGeometry();
       geometry.setAttribute("position", new Float32BufferAttribute(positions, 3));
@@ -89,7 +102,9 @@ export const createStreetBatch = (
           ? new Uint32Array(triangles)
           : new Uint16Array(triangles);
       geometry.setIndex(
-        new BufferAttribute(source.slice(), 1).setUsage(DynamicDrawUsage),
+        new BufferAttribute(solid ? source : source.slice(), 1).setUsage(
+          DynamicDrawUsage,
+        ),
       );
       geometry.computeVertexNormals();
       const normal = geometry.getAttribute("normal");
@@ -109,20 +124,39 @@ export const createStreetBatch = (
       });
       batch = new Mesh(geometry, material);
       batch.name = name;
-      if (solid) batch.castShadow = true;
-      else batch.raycast = () => {};
+      if (solid) {
+        batch.castShadow = true;
+        // The first range holds the complete, walkable roof even when a
+        // smaller skyline is drawn. Ray queries need no buffer uploads.
+        const mesh = batch;
+        const raycast = mesh.raycast;
+        mesh.raycast = (ray, hits) => {
+          const start = geometry.drawRange.start,
+            count = geometry.drawRange.count;
+          geometry.drawRange.start = 0;
+          geometry.drawRange.count = ranges[0]?.end ?? count;
+          try {
+            raycast.call(mesh, ray, hits);
+          } finally {
+            geometry.drawRange.start = start;
+            geometry.drawRange.count = count;
+          }
+        };
+      } else batch.raycast = () => {};
       batch.receiveShadow = true;
-      material.onBeforeCompile = (shader) => {
-        shader.uniforms.streetLight = light;
-        shader.vertexShader =
-          `varying vec2 vStreetFabric;\n${shader.vertexShader}`.replace(
-            "#include <begin_vertex>",
-            "#include <begin_vertex>\nvStreetFabric=uv;",
-          );
-        shader.fragmentShader =
-          `varying vec2 vStreetFabric; uniform float streetLight;\n${shader.fragmentShader}`.replace(
-            "#include <emissivemap_fragment>",
-            `#include <emissivemap_fragment>
+      if (landmark) configureVillageSurface(material, light);
+      else
+        material.onBeforeCompile = (shader) => {
+          shader.uniforms.streetLight = light;
+          shader.vertexShader =
+            `varying vec2 vStreetFabric;\n${shader.vertexShader}`.replace(
+              "#include <begin_vertex>",
+              "#include <begin_vertex>\nvStreetFabric=uv;",
+            );
+          shader.fragmentShader =
+            `varying vec2 vStreetFabric; uniform float streetLight;\n${shader.fragmentShader}`.replace(
+              "#include <emissivemap_fragment>",
+              `#include <emissivemap_fragment>
         if (vStreetFabric.y>0.5){
           float paperY = (vStreetFabric.y * 255.0 - 129.0) / 126.0;
           float width = max(0.004,fwidth(paperY));
@@ -168,8 +202,8 @@ export const createStreetBatch = (
           float glow = 1.-abs(vStreetFabric.x-.48);
           totalEmissiveRadiance+=vec3(1.48,.57,.11)*streetLight*glow;
         }`,
-          );
-      };
+            );
+        };
       release = configureWorldCloudMaterials(batch);
       container.add(batch);
       return batch;
@@ -185,6 +219,12 @@ export const createStreetBatch = (
         }
       }
       if (!changed) return;
+      if (solid) {
+        // A single walkable landmark packs both levels contiguously.
+        const level = ranges.find((part) => part.visible);
+        if (level) batch.geometry.setDrawRange(level.start, level.end - level.start);
+        return;
+      }
       const index = batch.geometry.index;
       let n = 0;
       for (const part of ranges)
@@ -213,6 +253,6 @@ export type Face = (
   b: Point,
   c: Point,
   d?: Point,
-  wrap?: number | "crate" | "stone" | "hem" | "paper",
+  wrap?: number | "crate" | "stone" | keyof typeof villageBands,
 ) => void;
 type Wall = (dx: number, dz: number, plane: number, dye?: RGB) => Face;

@@ -6,7 +6,10 @@ import {
   type RGB,
 } from "@/libs/rendering/world3d/streetBatch";
 import type { WindowLight } from "@/libs/rendering/world3d/structureWindows";
-import { villagePortal } from "@/libs/rendering/world3d/villageArchitecture";
+import {
+  villagePortal,
+  villagePortalLights,
+} from "@/libs/rendering/world3d/villageArchitecture";
 
 /** The street fixtures hang from measured window planes. A single sector
  * index follows the host buildings' visibility, without covering the road. */
@@ -23,6 +26,16 @@ export const createStreetFittings = (
     add: (site: Frontage, route: string, transform: Matrix4, panes: WindowLight[]) => {
       // Keep structural masonry with the building even when street decor fades.
       const steps = site.stairs;
+      const gate =
+        portals &&
+        [
+          "/academy",
+          "/townhall",
+          "/adminbuilding",
+          "/auctionhouse",
+          "/historybuilding",
+          "/pets",
+        ].includes(route);
       if (steps)
         batch.add(
           transform,
@@ -31,17 +44,7 @@ export const createStreetFittings = (
             const front = wall(0, 1, 0);
             if (route === "/colosseum") risers(front, steps, 0.14, 0.28, 0.06);
             else risers(front, steps);
-            if (
-              portals &&
-              [
-                "/academy",
-                "/townhall",
-                "/adminbuilding",
-                "/auctionhouse",
-                "/historybuilding",
-                "/pets",
-              ].includes(route)
-            )
+            if (gate)
               villagePortal(front, steps.x, steps.y, steps.z - 0.16, steps.half);
             footings(front, wall(1, 0, 0), route, steps, site.visibleBounds);
           },
@@ -54,6 +57,14 @@ export const createStreetFittings = (
           return view.fittings;
         },
         (wall) => {
+          if (steps && gate)
+            villagePortalLights(
+              wall(0, 1, 0),
+              steps.x,
+              steps.y,
+              steps.z - 0.16,
+              steps.half,
+            );
           const stall = [
             "/itemshop",
             "/ramenshop",

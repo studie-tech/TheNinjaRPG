@@ -604,6 +604,7 @@ export const createWorldStructures = async (
         }
         windowLight.value = interiorLight;
         for (const update of details) update(pixelsPerMetre, eye, reflection);
+        if (!reflection) for (const roof of roofs) roof.updateDetail(pixelsPerMetre);
         batches.update();
         fittings?.update();
       },
