@@ -92,6 +92,8 @@ export const createWorldSector = async (
     ground?: ReturnType<typeof prepareWorldSectorGround>;
     border?: TerrainBorder;
     lightLayout?: boolean;
+    /** Present the ground while independent decoration assets stream in. */
+    onTerrainReady?: (root: Group) => void;
     /** Share the main thread with the moving camera during window streaming. */
     yieldToFrame?: () => Promise<void>;
   },
@@ -116,6 +118,7 @@ export const createWorldSector = async (
     const world = createWorldTerrainMesh(terrain, sites, container.position);
     owners.push(world);
     container.add(world.container);
+    options.onTerrainReady?.(container);
     if (options.yieldToFrame) await options.yieldToFrame();
     const descriptions = sectorSpriteDescriptions({
       map: data.map,

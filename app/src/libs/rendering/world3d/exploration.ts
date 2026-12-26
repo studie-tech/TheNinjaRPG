@@ -21,6 +21,7 @@ import type {
   TravelSnapshot,
 } from "@/libs/rendering/scenes/travel";
 import { projectedHumanScale } from "@/libs/rendering/world3d/characterDetail";
+import { WORLD_WATER_DROP } from "@/libs/rendering/world3d/terrain";
 import type { createTravelJump } from "@/libs/rendering/world3d/travelJump";
 import {
   adjacentFooting,
@@ -450,10 +451,25 @@ export const createChaseCamera = (
   wake: () => void,
   cameraLimit?: (target: Vector3, eye: Vector3) => number,
   // Home plans can represent a larger estate in the same model-space footprint.
-  { scale = 1, maxDistance = 116, joystick = false } = {},
+  {
+    scale = 1,
+    maxDistance = 116,
+    joystick = false,
+    groundRadius,
+  }: {
+    scale?: number;
+    maxDistance?: number;
+    joystick?: boolean;
+    /** Stable overview radius, or current coverage at the given focus while streaming. */
+    groundRadius?: (target?: Vector3) => number;
+  } = {},
 ) => {
   const streetFov = 49;
   const streetRadius = 6;
+  const mapPitch = Math.atan2(40, 35);
+  const mapFov = 32;
+  const mapScale = 1.35;
+  const mapReach = 32;
   const streetHeight = 2 * Math.tan((streetFov * Math.PI) / 360);
   const camera = new PerspectiveCamera(streetFov, 1, 0.06, 380);
   const boom = new PerspectiveCamera();
@@ -505,6 +521,8 @@ export const createChaseCamera = (
     lift = 0,
     desiredLift = 0,
     rush = 0,
+    corner = 0,
+    zoomLimit = maxDistance,
     reach = orbit.getDistance(),
     distance = Infinity,
     room = 1,
@@ -520,7 +538,7 @@ export const createChaseCamera = (
     clickToMove: () => clickToMove,
     sprintIntensity: () => rush,
     // A substantial change in radius can carry the camera through a whole detail tier.
-    zoomingOut: () => orbit.getDistance() > reach * 1.25,
+    zoomingOut: () => Math.min(orbit.getDistance(), zoomLimit) > reach * 1.25,
     // Bound the final distance by going via the orbit target. Only actors close
     // enough for a full silhouette at any heading can skip a temporary upgrade.
     approachPixelsPerMetre: (
@@ -574,7 +592,34 @@ export const createChaseCamera = (
           Math.abs(orbit.target.z - foot.z) >
         0.001;
       boom.position.copy(orbit.target).add(direction);
-      const requested = direction.length();
+      if (groundRadius) {
+        // Project the far corner of the overview onto the lowest ground plane.
+        // Its radius covers every yaw, including diagonal views on wide screens.
+        if (!previous || camera.aspect !== aspect) {
+          const slope = Math.tan(MathUtils.degToRad(mapFov / 2));
+          corner =
+            (slope * Math.hypot(aspect, 1 / Math.sin(mapPitch))) /
+            (1 - slope / Math.tan(mapPitch));
+          orbit.maxDistance = MathUtils.clamp(
+            groundRadius() / corner / mapScale,
+            mapReach,
+            maxDistance,
+          );
+          direction.clampLength(0, orbit.maxDistance);
+          boom.position.copy(orbit.target).add(direction);
+        }
+        // Keep the requested zoom while new ground arrives, then ease back out.
+        const height = orbit.target.y + WORLD_WATER_DROP;
+        const radius =
+          Math.min(groundRadius(), groundRadius(orbit.target)) -
+          height / Math.tan(mapPitch);
+        zoomLimit = MathUtils.clamp(
+          (radius / corner - height / Math.sin(mapPitch)) / mapScale,
+          mapReach,
+          maxDistance,
+        );
+      }
+      const requested = Math.min(direction.length(), zoomLimit);
       const elapsed = Math.max(0, now - previous) / 1000;
       reach =
         reducedMotion || Math.abs(requested - reach) < 0.01
@@ -582,7 +627,8 @@ export const createChaseCamera = (
           : MathUtils.damp(reach, requested, 15, elapsed);
       // The same orbit opens into a high, flatter view. Keep the player at the
       // centre and use the same heading for picking and walking at every scale.
-      const overhead = MathUtils.smoothstep(reach, streetRadius, 32);
+      reach = Math.min(reach, zoomLimit);
+      const overhead = MathUtils.smoothstep(reach, streetRadius, mapReach);
       // Use requested zoom, so a wall pushing the camera in cannot trigger a burst.
       const close = 1 - MathUtils.smoothstep(reach, streetRadius, 12);
       const target = sprint * close;
@@ -591,8 +637,8 @@ export const createChaseCamera = (
           ? 0
           : MathUtils.damp(rush, target, target > rush ? 14 : 9, dt);
       if (rush < 0.001) rush = 0;
-      const fov = streetFov - 17 * overhead + 6 * rush;
-      const length = reach * (1 + 0.35 * overhead) * scale;
+      const fov = MathUtils.lerp(streetFov, mapFov, overhead) + 6 * rush;
+      const length = reach * MathUtils.lerp(1, mapScale, overhead) * scale;
       const near = (0.06 + overhead) * scale;
       if (camera.aspect !== aspect || camera.fov !== fov || camera.near !== near) {
         camera.aspect = aspect;
@@ -602,7 +648,7 @@ export const createChaseCamera = (
       }
       const pitch = MathUtils.lerp(
         Math.PI / 2 - orbit.getPolarAngle(),
-        Math.atan2(40, 35),
+        mapPitch,
         overhead,
       );
       direction.setFromSphericalCoords(

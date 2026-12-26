@@ -1362,6 +1362,34 @@ it("opens the current sector before neighbours finish and coalesces their update
   scene.dispose();
 });
 
+it("presents neighbouring ground and continues streaming past slow scenery", async () => {
+  const f = fixture();
+  f.state.window.push(entry(725, 1, 0), entry(652, 0, 1));
+  const scene = await createWorldTravelScene(f.options);
+  const plants = emptyScenery();
+  const hold = deferred<typeof plants>();
+  const other = deferred();
+  const original = scenery.createWorldScenery;
+  vi.spyOn(scenery, "createWorldScenery")
+    .mockReturnValueOnce(hold.promise)
+    .mockImplementationOnce(async (...args) => {
+      other.resolve();
+      return original(...args);
+    });
+  const ready = scene.updateWindow();
+  await other.promise;
+  const terrain = () =>
+    f.game.scene.children.filter((root) => root.getObjectByName("world-terrain"));
+  const visible = terrain();
+  expect(visible).toHaveLength(3);
+  expect(scene.sectors.size).toBeLessThan(3);
+  hold.resolve(plants);
+  await ready;
+  expect(scene.sectors.size).toBe(3);
+  expect(terrain().every((root) => visible.includes(root))).toBe(true);
+  scene.dispose();
+});
+
 it("loads terrain across the closest edges first even before a crossing recentres", async () => {
   const f = fixture();
   f.state.window.push(

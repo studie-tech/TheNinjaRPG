@@ -134,6 +134,7 @@ export const createWorldTravelScene = async (options: TravelSceneOptions) => {
   });
   const sectors = new Map<number, Sector>();
   const minimap = createTravelMinimap(sectors);
+  let groundRadius = (_target?: Vector3) => Infinity;
   const grounds = new Map<
     number,
     { key: string; ground: ReturnType<typeof prepareWorldSectorGround> }
@@ -790,6 +791,7 @@ export const createWorldTravelScene = async (options: TravelSceneOptions) => {
           game.controls.getAzimuthalAngle(),
           wake,
           cameraLimit,
+          { groundRadius: (target) => groundRadius(target) },
         );
         game.setPerspective(chase.camera);
         game.canvas.setAttribute(
@@ -1228,7 +1230,58 @@ export const createWorldTravelScene = async (options: TravelSceneOptions) => {
       const byOffset = new Map(
         layouts.map(({ dx, dy, ground }) => [getSectorTileKey(dx, dy), ground]),
       );
-      for (const source of layouts) {
+      const spanX = width * WORLD_HEX_RADIUS * 1.5;
+      const spanZ = height * Math.sqrt(3) * WORLD_HEX_RADIUS;
+      // Track real ground independently of prop readiness. Include unpublished
+      // neighbours and the lag between a border crossing and its new window.
+      const gaps = new Map<string, Box3>();
+      const first = byOffset
+        .get(getSectorTileKey(0, 0))
+        ?.grid.getHex({ col: 0, row: 0 });
+      if (!first) throw new Error("Missing central terrain in the travel window");
+      const origin = worldGroundPoint(first, first.width);
+      const left = anchor.x + origin.x - 0.75 * WORLD_HEX_RADIUS;
+      const south = anchor.z + origin.z + (Math.sqrt(3) * WORLD_HEX_RADIUS) / 4;
+      for (let dx = -1; dx <= 1; dx++) {
+        for (let dy = -1; dy <= 1; dy++) {
+          const x = left + dx * spanX,
+            z = south - dy * spanZ;
+          gaps.set(
+            getSectorTileKey(dx, dy),
+            new Box3(
+              new Vector3(x, -Infinity, z - spanZ),
+              new Vector3(x + spanX, Infinity, z),
+            ),
+          );
+        }
+      }
+      groundRadius = (target) => {
+        // One neighbouring sector at every heading keeps the zoom steady
+        // through a crossing. Leave room for the zigzag hex perimeter.
+        if (!target) return Math.min(spanX, spanZ) - WORLD_HEX_RADIUS;
+        let radius = Math.min(
+          target.x - left + spanX,
+          left + 2 * spanX - target.x,
+          south + spanZ - target.z,
+          target.z - south + 2 * spanZ,
+        );
+        for (const gap of gaps.values())
+          radius = Math.min(radius, gap.distanceToPoint(target));
+        return radius - WORLD_HEX_RADIUS;
+      };
+      // Share a single main-thread budget across concurrent builds. Network
+      // waits in one sector must never hold up another sector's terrain.
+      let work = Promise.resolve();
+      const yieldToFrame = () => {
+        work = work.then(async () => {
+          if (disposed || token !== generation || performance.now() - slice < 5) return;
+          await new Promise<void>((resolve) => setTimeout(resolve, 0));
+          slice = performance.now();
+        });
+        return work;
+      };
+      const batch = initial ? layouts.slice(0, 1) : layouts;
+      const install = async (source: (typeof batch)[number]) => {
         if (disposed || token !== generation) return;
         const data = source.source;
         const seam = worldTerrainBorder(source.ground, width, height, (dx, dy) =>
@@ -1236,33 +1289,36 @@ export const createWorldTravelScene = async (options: TravelSceneOptions) => {
         );
         const revision = `${source.key}:${seam.revision}`;
         const position = new Vector3(
-          anchor.x + source.dx * center.map.width * WORLD_HEX_RADIUS * 1.5,
+          anchor.x + source.dx * spanX,
           0,
-          anchor.z - source.dy * center.map.height * Math.sqrt(3) * WORLD_HEX_RADIUS,
+          anchor.z - source.dy * spanZ,
         );
         const previous = sectors.get(data.sector);
+        const offset = getSectorTileKey(source.dx, source.dy);
+        if (previous) gaps.delete(offset);
         if (previous?.key === revision) {
           placeTravelSector(previous.model.container, position, previous.bounds);
           previous.markers.position.copy(position);
-          continue;
+          return;
         }
         const controller = new AbortController();
         pending.add(controller);
-        // A warm model cache resolves in microtasks. Give input and rendering
-        // a turn between expensive terrain, decoration and instancing passes.
-        let started = performance.now();
-        const yieldToFrame = async () => {
-          if (performance.now() - started < 5) return;
-          await new Promise<void>((resolve) => {
-            if (typeof requestIdleCallback === "function")
-              requestIdleCallback(() => resolve(), { timeout: 34 });
-            else setTimeout(resolve, 8);
-          });
-          controller.signal.throwIfAborted();
-          started = performance.now();
-        };
         const model = await createWorldSector({
-          yieldToFrame: initial ? undefined : yieldToFrame,
+          yieldToFrame: initial
+            ? undefined
+            : async () => {
+                await yieldToFrame();
+                controller.signal.throwIfAborted();
+              },
+          onTerrainReady:
+            previous || initial
+              ? undefined
+              : (root) => {
+                  root.position.copy(position);
+                  game.scene.add(root);
+                  gaps.delete(offset);
+                  wake();
+                },
           signal: controller.signal,
           lightLayout: options.lightLayout,
           ...source.input,
@@ -1277,6 +1333,9 @@ export const createWorldTravelScene = async (options: TravelSceneOptions) => {
         previous?.controller.abort();
         previous?.model.dispose();
         previous?.markers.removeFromParent();
+        gaps.delete(offset);
+        // Freeze culling and shadow bounds in sector-local coordinates.
+        model.container.position.set(0, 0, 0);
         const bounds = placeTravelSector(model.container, position);
         model.container.userData.sector = data.sector;
         const markers = new Group();
@@ -1309,7 +1368,8 @@ export const createWorldTravelScene = async (options: TravelSceneOptions) => {
           marker.userData.locationId = location.id;
           markers.add(marker);
         }
-        game.scene.add(model.container, markers);
+        if (!model.container.parent) game.scene.add(model.container);
+        game.scene.add(markers);
         minimap.invalidate();
         sectors.set(data.sector, {
           key: revision,
@@ -1346,10 +1406,9 @@ export const createWorldTravelScene = async (options: TravelSceneOptions) => {
         if (initial) {
           // The current sector is usable before independent neighbours finish loading.
           void requestWindowUpdate().catch(options.onError);
-          return;
         }
-        await new Promise<void>((resolve) => setTimeout(resolve, 0));
-      }
+      };
+      await Promise.all(batch.map(install));
     } catch (error) {
       if (!disposed && token === generation) throw error;
     }
