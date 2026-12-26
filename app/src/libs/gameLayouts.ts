@@ -37,7 +37,7 @@ export const GAME_LAYOUTS = [
       "Explore Seichi in third person. Open your gear, quests and other screens over the map, then close them to keep moving.",
     composition:
       "A full-height map with sliding sidebars, centered bottom shortcuts and game screens in dialogs.",
-    tone: "light",
+    tone: "dark",
     frame: "sector",
     publicFrame: "page",
     welcome: "illustrated",
@@ -157,7 +157,7 @@ export const getWelcomeLayout = (
 /** The proxy chose the document's layout; set its design before hydration without changing shells. */
 export const getGameLayoutScript = (id: GameLayoutId) => {
   const layout = getGameLayout(id);
-  return `(function(){var dark=${layout.tone === "dark"};${layout.supportsColorMode ? 'try{dark=localStorage.getItem("theme")==="dark"}catch(e){}' : ""}document.documentElement.setAttribute("${GAME_LAYOUT_ATTRIBUTE}","${layout.id}");document.documentElement.setAttribute("${GAME_LAYOUT_FRAME_ATTRIBUTE}","${layout.frame}");document.documentElement.classList.toggle("dark",dark)})()`;
+  return `(function(){var dark=${layout.tone === "dark"};${layout.supportsColorMode ? 'try{var theme=localStorage.getItem("theme");if(theme==="light"||theme==="dark")dark=theme==="dark"}catch(e){}' : ""}document.documentElement.setAttribute("${GAME_LAYOUT_ATTRIBUTE}","${layout.id}");document.documentElement.setAttribute("${GAME_LAYOUT_FRAME_ATTRIBUTE}","${layout.frame}");document.documentElement.classList.toggle("dark",dark)})()`;
 };
 
 /** Prerender a character-only preference with the management frame until its account is confirmed. */

@@ -191,49 +191,136 @@ html[data-game-layout="sector"] {
   max-height: 22dvh;
   overflow-y: auto;
 }
-/* Page dialogs share the sector's coordinate space; the HUD and navigation stay outside it. */
+/* Keep the map mounted beneath route-backed pages. */
 .sector-travel-host {
   position: relative;
   height: 100%;
   min-height: 0;
 }
 .sector-screen-layer {
-  position: absolute;
-  inset: var(--sector-header-height) 0 var(--sector-bottom-nav-space);
+  position: fixed;
+  inset: 0;
   z-index: 20;
-  contain: layout paint;
   pointer-events: none;
 }
+/* Dim the whole world, but only dismiss from the space between the menus. */
+.sector-screen-layer:has(.sector-screen-backdrop) {
+  background: rgb(3 9 19 / 55%);
+}
+.sector-game:has(.sector-screen-backdrop) :is(.sector-header, .world-dock) {
+  z-index: 19;
+}
+.sector-screen-backdrop,
 .sector-screen-viewport {
   position: absolute;
-  inset: 0;
-  contain: layout paint;
-  /* Screens size full-height scenes from the room the dialog can take. */
-  container-type: size;
-  pointer-events: none;
+  inset: var(--sector-header-height) env(safe-area-inset-right)
+    var(--sector-bottom-nav-space) env(safe-area-inset-left);
 }
+.sector-screen-viewport {
+  /* Size full-height scenes to the available space without clipping the close button. */
+  contain: layout;
+  container-type: size;
+}
+.sector-screen-backdrop,
 .sector-screen-viewport > * {
   pointer-events: auto;
 }
-.sector-screen-backdrop {
-  position: absolute;
-  pointer-events: auto;
-  inset: 0;
-  background: rgb(0 0 0 / 0.6);
+.sector-screen-layer :is([role="dialog"], [role="alertdialog"]) {
+  max-height: calc(100% - 1rem - var(--corner-room, 0px));
 }
-.sector-screen-layer [role="dialog"]:not(.sector-screen-dialog),
-.sector-screen-layer [role="alertdialog"] {
-  max-height: calc(100% - 1rem);
-}
-.sector-screen-dialog {
-  max-height: calc(100% - 1rem);
-  grid-template-columns: minmax(0, 1fr);
+.sector-screen-frame {
+  display: flex;
+  flex-direction: column;
   width: calc(100% - 1rem);
   max-width: 72rem;
-  padding: 2.5rem 1rem 1rem;
+  padding: 0;
+  overflow: visible;
+  border: 1px solid #cfa86fb0;
+  border-radius: 12px;
+  color: hsl(var(--foreground));
+  background-image: linear-gradient(160deg, hsl(var(--card)), transparent 22rem);
+  box-shadow: 0 12px 40px #0006;
+}
+.sector-screen-dialog {
+  isolation: isolate;
+  overflow: auto;
+  overscroll-behavior: contain;
+  border-radius: inherit;
+  padding: 1rem;
+}
+.sector-screen-dialog [data-content-box-inner].border-double {
+  border: 1px solid hsl(var(--border));
+  border-radius: 8px;
+}
+.sector-screen-dialog
+  :is([data-content-box-header] :is(h1, h2), button.active.border-primary) {
+  color: hsl(var(--primary));
+}
+:is(.sector-screen-viewport, .sector-drawer) {
+  &::-webkit-scrollbar,
+  & ::-webkit-scrollbar {
+    width: 7px;
+    height: 7px;
+  }
+  &::-webkit-scrollbar-thumb,
+  & ::-webkit-scrollbar-thumb {
+    background-color: hsl(var(--primary) / 55%);
+  }
+  @supports not selector(::-webkit-scrollbar) {
+    &,
+    & * {
+      scrollbar-width: thin;
+      scrollbar-color: hsl(var(--primary) / 55%) transparent;
+    }
+  }
+}
+.sector-screen-close {
+  position: absolute;
+  top: -18px;
+  right: -18px;
+  display: grid;
+  place-items: center;
+  width: 34px;
+  height: 34px;
+  border-radius: 50%;
+  border: 1px solid #e6bf80;
+  color: #ffe2aa;
+  background: linear-gradient(#2c405b, #101c2e);
+  box-shadow:
+    0 2px 6px #0008,
+    inset 0 0 0 2px #121d30;
+  cursor: pointer;
+}
+/* Keep a 44px hit area around the smaller visible seal. */
+.sector-screen-close::after {
+  content: "";
+  position: absolute;
+  inset: -6px;
+}
+.sector-screen-close svg {
+  width: 18px;
+  height: 18px;
+}
+.sector-screen-close:hover,
+.sector-screen-close:focus-visible {
+  background: #394e67;
+  color: white;
+  outline: 2px solid #ffe2aa;
+  outline-offset: 1px;
+}
+/* When the frame fills its column, float the seal above the first row. */
+@container (max-width: 76rem) {
+  .sector-screen-frame {
+    --corner-room: 0.5rem;
+    top: 1rem;
+  }
+  .sector-screen-close {
+    top: -26px;
+    right: -2px;
+  }
 }
 /* An open lesson stands over the foot of the page; its end scrolls clear of it. */
-.sector-screen-dialog[data-guided-tutorial] {
+.sector-screen-frame[data-guided-tutorial] .sector-screen-dialog {
   padding-bottom: calc(1rem + var(--activity-dock-space, 0px));
 }
 @media (max-width: 480px) {
@@ -250,7 +337,7 @@ html[data-game-layout="sector"] {
   padding-block: 0.5rem;
 }
 .sector-screen-dialog .kessen-match {
-  --km-room: calc(100cqh - 2rem - 2px);
+  --km-room: calc(100cqh - 2rem - 2px - var(--corner-room, 0px));
 }
 /* On phones the Chat launcher stands over the dialog's bottom corner; the table's action
    bar leaves it that corner. */
@@ -308,7 +395,7 @@ html[data-game-layout="sector"] {
 
 /* A wide screen gives the open lesson a column of its own beside the page. */
 @media (min-width: 1200px) {
-  .sector-screen-dialog[data-guided-tutorial] {
+  .sector-screen-frame[data-guided-tutorial] .sector-screen-dialog {
     padding-bottom: 1rem;
   }
   body:has([data-dock-side="left"] #tutorial-assistant-panel)
@@ -325,7 +412,7 @@ html[data-game-layout="sector"] {
 
 /* A collapsed lesson or its Quests tab still needs to open above a screen.
    Nested confirmations keep the shared dialog layer above that dock. */
-.sector-screen-dialog[data-guided-tutorial] {
+.sector-screen-frame[data-guided-tutorial] {
   z-index: 30;
 }
 

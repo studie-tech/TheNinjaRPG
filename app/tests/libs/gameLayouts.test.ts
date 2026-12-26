@@ -79,6 +79,7 @@ describe("layout before first paint", () => {
   it.each(["default", "sector"] as const)(
     "honors %s saved color mode without changing layout identity",
     (id) => {
+      expect(run(id, () => "light").dark).toBe(false);
       expect(run(id, () => "dark")).toEqual({
         id,
         frame: id === "default" ? "classic" : "sector",
