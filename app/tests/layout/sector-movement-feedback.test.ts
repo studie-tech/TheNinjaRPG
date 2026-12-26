@@ -1,5 +1,4 @@
 import { afterEach, beforeEach, expect, it, vi } from "bun:test";
-import { readFileSync } from "node:fs";
 import * as toastUi from "@/components/ui/use-toast";
 import { getSectorPresenceUpdate } from "@/deltas/travel";
 import { STEALTH_SENSORY_DEFAULT } from "@/drizzle/constants";
@@ -15,19 +14,12 @@ import { calcStealthDuration, isUserCurrentlyStealthed } from "@/libs/stealth";
 import * as toast from "@/libs/toast";
 import { keepEarlyFooting } from "@/libs/travel";
 import { actualShowMutationToast } from "../setup/preload";
+import { readSource, runInScope, sliceCall } from "../setup/sourceSlice";
 
 // Exercise movement callbacks without mounting their WebGL scene, as in combat-completion-cache.test.ts.
-const source = readFileSync(
-  new URL("../../src/layout/Sector.tsx", import.meta.url),
-  "utf8",
-);
-const travelSource = readFileSync(
-  new URL("../../src/libs/rendering/world3d/travel.ts", import.meta.url),
-  "utf8",
-);
-const transpiler = new (require("bun").Transpiler)({ loader: "ts" }) as {
-  transformSync(source: string): string;
-};
+const source = readSource("layout/Sector.tsx");
+const travelSource = readSource("libs/rendering/world3d/travel.ts");
+const channelEffect = sliceCall(source, /useEffect\(\(\)\s*=>\s*\{\s*if \(pusher\)/);
 const block = (startMarker: string, endMarker: string, sourceText = source) => {
   const start = sourceText.indexOf(startMarker);
   const end = sourceText.indexOf(endMarker, start);
@@ -35,8 +27,6 @@ const block = (startMarker: string, endMarker: string, sourceText = source) => {
     throw new Error(`Missing movement callback: ${startMarker}`);
   return sourceText.slice(start, end);
 };
-const evaluate = (code: string, scope: object) =>
-  new Function("scope", `with (scope) { ${transpiler.transformSync(code)} }`)(scope);
 type CallbackOptions = { onSuccess: (...args: unknown[]) => Promise<void> };
 type CrossingHandler = (...args: unknown[]) => Promise<void>;
 
@@ -77,7 +67,7 @@ const setup = () => {
     autoAttackMode: false,
     refreshWalkingSector: vi.fn(),
   };
-  const commitMovePosition = evaluate(
+  const commitMovePosition = runInScope(
     `${block("  const commitMovePosition = async (", "\n\n  /** Restore every movement")}\nreturn commitMovePosition;`,
     {
       userRef: scope.userRef,
@@ -89,20 +79,20 @@ const setup = () => {
         ),
     },
   ) as CrossingHandler;
-  const reconcileCrossing = evaluate(
+  const reconcileCrossing = runInScope(
     `${block("  const reconcileCrossing = async (", "  const [isMoving, setMoving]")}\nreturn reconcileCrossing;`,
     { ...scope, commitMovePosition },
   ) as CrossingHandler;
   const handlers = { ...scope, commitMovePosition, reconcileCrossing };
-  const executeMove = evaluate(
+  const executeMove = runInScope(
     `${block("  const executeMove = useSceneMutation({", "\n\n  const move =")}\nreturn executeMove;`,
     handlers,
   ) as CallbackOptions;
-  const moveStep = evaluate(
+  const moveStep = runInScope(
     `${block("  const moveStepAsync = useSceneMutation({", "\n\n  /**\n   * Assemble")}\nreturn moveStepAsync;`,
     handlers,
   ) as CallbackOptions;
-  const handleCrossing = evaluate(
+  const handleCrossing = runInScope(
     `${block("  const handleCrossing = async (", "\n\n  /** Restore every movement")}\nreturn handleCrossing;`,
     handlers,
   ) as CrossingHandler;
@@ -149,7 +139,7 @@ it("keeps the viewer's own marker when its profile still records the previous se
     publishSurroundings: () => undefined,
     utils: { travel: { getSectorData: { invalidate } } },
   };
-  const updateUsersList = evaluate(
+  const updateUsersList = runInScope(
     `${block("  const updateUsersList = async (", "\n\n  /** Stand the own marker")}\nreturn updateUsersList;`,
     scope,
   ) as (data: unknown) => Promise<void>;
@@ -307,7 +297,7 @@ it("skips cosmetic footing until stealth expires on the server clock", () => {
     stealth: STEALTH_SENSORY_DEFAULT,
   };
   const userRef = { current: user as typeof user | undefined };
-  const onFooting = evaluate(
+  const onFooting = runInScope(
     `return ({${block("        onFooting: (point)", "        onTap: (hit)")}}).onFooting;`,
     { shareFooting, userRef, timeDiffRef, isUserCurrentlyStealthed },
   ) as (sample: typeof point) => void;
@@ -387,12 +377,12 @@ const walkScope = (
     publishSurroundings: () => undefined,
     utils: { travel: { getSectorData: { invalidate: vi.fn(async () => {}) } } },
   };
-  const { updateUsersList, removeRemoteUser } = evaluate(
+  const { updateUsersList, removeRemoteUser } = runInScope(
     `${block("  const updateUsersList = async (", "\n\n  /** Stand the own marker")}\nreturn { updateUsersList, removeRemoteUser };`,
     scope,
   ) as { updateUsersList: (data: unknown) => Promise<void>; removeRemoteUser: unknown };
   scope.publishMotionStep.mockImplementation(
-    evaluate(
+    runInScope(
       `${block("  const publishMotionStep = (", "\n\n  /** Copy the live user list")}\nreturn publishMotionStep;`,
       scope,
     ),
@@ -401,42 +391,36 @@ const walkScope = (
   let onHealth = (_data: unknown) => {};
   let onFooting = (_data: FootingEvent) => {};
   const remote = new Map<string, FootingEvent>();
-  const scene = evaluate(
+  const scene = runInScope(
     `return ({${block("    receiveFooting:", "    updateWindow:", travelSource)}});`,
     { remote, sameTravelCell, wake: vi.fn(), actors: { records: new Map() } },
   ) as { receiveFooting: (data: FootingEvent) => void };
   vi.spyOn(scene, "receiveFooting");
-  evaluate(
-    block(
-      "  // Listen to websocket events for this sector",
-      "  useEffect(() => {\n    const wasOpen",
-    ),
-    {
-      ...scope,
-      props: { sector: 1 },
-      travel: { scene: { current: scene } },
-      insideTravelCell,
-      sameTravelCell,
-      keepEarlyFooting,
-      pusher: {},
-      updateUsersList,
-      removeRemoteUser,
-      useEffect: (effect: () => void) => effect(),
-      subscribeSharedChannel: (
-        _pusher: unknown,
-        _sector: string,
-        handlers: {
-          event: typeof onEvent;
-          footing: typeof onFooting;
-          health: typeof onHealth;
-        },
-      ) => {
-        onEvent = handlers.event;
-        onHealth = handlers.health;
-        onFooting = handlers.footing;
+  runInScope(channelEffect, {
+    ...scope,
+    props: { sector: 1 },
+    travel: { scene: { current: scene } },
+    insideTravelCell,
+    sameTravelCell,
+    keepEarlyFooting,
+    pusher: {},
+    updateUsersList,
+    removeRemoteUser,
+    useEffect: (effect: () => void) => effect(),
+    subscribeSharedChannel: (
+      _pusher: unknown,
+      _sector: string,
+      handlers: {
+        event: typeof onEvent;
+        footing: typeof onFooting;
+        health: typeof onHealth;
       },
+    ) => {
+      onEvent = handlers.event;
+      onHealth = handlers.health;
+      onFooting = handlers.footing;
     },
-  );
+  });
   const releaseStep = async () => {
     expect(sleepers.length).toBeGreaterThan(0);
     sleepers.shift()!();

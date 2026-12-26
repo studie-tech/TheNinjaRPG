@@ -1,5 +1,4 @@
 import { expect, it, vi } from "bun:test";
-import { readFileSync } from "node:fs";
 import { renderHook } from "@testing-library/react";
 import { useEffect, useMemo } from "react";
 import type { VillageStructure } from "@/drizzle/schema";
@@ -8,23 +7,16 @@ import { createBuildingSelection } from "@/layout/TravelBuildingActions";
 import { sectorMapEdgeOffset } from "@/libs/sector-map/crossing";
 import { canAccessStructure } from "@/utils/village";
 import { deferred } from "../setup/deferred";
+import { readSource, runInScope, sliceCall } from "../setup/sourceSlice";
 
 // Exercise the scene's movement controller without WebGL, as in sector-movement-feedback.test.ts.
-const source = readFileSync(
-  new URL("../../src/layout/Sector.tsx", import.meta.url),
-  "utf8",
-);
-const transpiler = new (require("bun").Transpiler)({ loader: "ts" }) as {
-  transformSync(source: string): string;
-};
+const source = readSource("layout/Sector.tsx");
 const block = (startMarker: string, endMarker: string) => {
   const start = source.indexOf(startMarker);
   const end = source.indexOf(endMarker, start);
   if (start < 0 || end < 0) throw new Error(`Missing movement code: ${startMarker}`);
   return source.slice(start, end);
 };
-const evaluate = (code: string, scope: object) =>
-  new Function("scope", `with (scope) { ${transpiler.transformSync(code)} }`)(scope);
 type Destination = { sector: number; x: number; y: number };
 type Position = {
   sector: number;
@@ -111,36 +103,36 @@ const setup = () => {
     moveAcrossBorder: vi.fn(),
   };
   scope.setTarget.mockImplementation(
-    evaluate(
+    runInScope(
       `${block("  const setTarget =", "  const pendingNpcInteractRef =")}\nreturn setTarget;`,
       scope,
     ),
   );
-  const reconcileCrossing = evaluate(
+  const reconcileCrossing = runInScope(
     `${block("  const reconcileCrossing = async (", "  const [isMoving, setMoving]")}\nreturn reconcileCrossing;`,
     scope,
   ) as Handler;
-  const applyCrossing = evaluate(
+  const applyCrossing = runInScope(
     `${block("  const applyCrossing = async (", "\n\n  /**\n   * Resolve a border crossing")}\nreturn applyCrossing;`,
     scope,
   ) as Handler;
-  const runJourneySegment = evaluate(
+  const runJourneySegment = runInScope(
     `${block("  const beginCrossing =", "\n\n  /**")}\n${block("  const runJourneySegment = async (", "\n\n  // Crossing steps")}\nreturn runJourneySegment;`,
     scope,
   ) as Handler;
-  const handleCrossing = evaluate(
+  const handleCrossing = runInScope(
     `${block("  const handleCrossing = async (", "\n\n  /**\n   * Record a committed move")}\nreturn handleCrossing;`,
     { ...scope, reconcileCrossing, applyCrossing },
   ) as Handler;
-  const continueMovement = evaluate(
+  const continueMovement = runInScope(
     `${block("  function continueMovement()", "\n  // Parent commands")}\nreturn continueMovement;`,
     scope,
   ) as () => void;
-  const enterBuilding = evaluate(
+  const enterBuilding = runInScope(
     `${block("  const enterBuilding = (", "\n\n  /** Step one tile")}\nreturn enterBuilding;`,
     scope,
   ) as (service: VillageStructure) => void;
-  const controller = evaluate(
+  const controller = runInScope(
     `${block("  const executeMove = useSceneMutation({", "\n\n  const move =")}\nreturn executeMove;`,
     {
       ...scope,
@@ -183,7 +175,7 @@ const setup = () => {
 
 it("replaces a queued crossing when a local action selects a new destination", () => {
   const { scope, continueMovement } = setup();
-  const route = evaluate(
+  const route = runInScope(
     `${block("  const routeTowardWorldTarget =", "  const { mutate: rob")}\nreturn routeTowardWorldTarget;`,
     {
       ...scope,
@@ -242,7 +234,7 @@ it.each([
     };
     const { result } = renderHook(
       () =>
-        evaluate(
+        runInScope(
           `${block("  const { sectorVillage } = useSectorVillage(", "  const travelCallbacks =")}
 return onDoor;`,
           {
@@ -394,13 +386,13 @@ it("anchors a confirmed steering stride without replaying the mapped entry walk"
 it("rebinds an already loaded neighbour once when an awake profile changes sector", () => {
   const { scope } = setup();
   const onReady = vi.fn(scope.continueMovement);
-  const effect = block(
-    "  useEffect(() => {\n    if (!props.isActive || !travel.isReady",
-    "  const navigation = useContext(TravelNavigationContext);",
+  const effect = sliceCall(
+    source,
+    /useEffect\(\(\)\s*=>\s*\{\s*if \(!props\.isActive \|\| !travel\.isReady/,
   );
   const { rerender, unmount } = renderHook(
     (sector: number) =>
-      evaluate(effect, {
+      runInScope(effect, {
         ...scope,
         sector,
         useEffect,
@@ -438,7 +430,7 @@ it.each([0, 3])(
       current: { sectors: new Map([[2, { grid }]]), recenter: vi.fn() },
     });
     Object.assign(scope.pathFinderRef.current, { grid });
-    const onReady = evaluate(
+    const onReady = runInScope(
       `${block("  travelCallbacks.current = {", "\n  const travelWindow =")}\nreturn travelCallbacks.current.onReady;`,
       {
         ...scope,
@@ -615,7 +607,7 @@ it("leaves an admitted globe destination in control when a local walk wakes", as
     requested,
   );
   scope.isActiveRef.current = false;
-  const onChange = evaluate(
+  const onChange = runInScope(
     block("  const userRef = useUserDataRef(", "  const positionChangedRef =") +
       "\nreturn userRef;",
     {
@@ -686,7 +678,7 @@ it("sends the latest same-sector click after the pending request and walk finish
     reconcileCrossing: test.reconcileCrossing,
     applyCrossing: test.applyCrossing,
   };
-  const controller = evaluate(
+  const controller = runInScope(
     `${block("  const executeMove = useSceneMutation({", "\n\n  const move =")}\nreturn executeMove;`,
     scope,
   ) as {
@@ -724,7 +716,7 @@ it("reserves a border move and its destination before asynchronous mutation guar
   test.scope.movePendingRef.current = false;
   test.scope.moveTargetRef.current = null;
   const executeMove = vi.fn(async () => {});
-  const move = evaluate(
+  const move = runInScope(
     `${block("  const move = (input:", "\n\n  /** Step one tile")}\nreturn move;`,
     { ...test.scope, executeMove },
   ) as (input: object) => void;
@@ -741,7 +733,7 @@ it.each(["before refresh", "during refresh"])(
     const test = setup();
     const refreshed = deferred<void>();
     const latest = { sector: 2, x: 8, y: 9 };
-    const refreshMovementPosition = evaluate(
+    const refreshMovementPosition = runInScope(
       `${block("  const refreshMovementPosition = async (", "\n\n  /** Commit the server result")}\nreturn refreshMovementPosition;`,
       {
         ...test.scope,
@@ -784,7 +776,7 @@ it.each(["before refresh", "during refresh"])(
 
 it("clears a failed destination without retrying it automatically", async () => {
   const test = setup();
-  const refreshMovementPosition = evaluate(
+  const refreshMovementPosition = runInScope(
     `${block("  const refreshMovementPosition = async (", "\n\n  /** Commit the server result")}\nreturn refreshMovementPosition;`,
     {
       ...test.scope,
@@ -818,7 +810,7 @@ it.each(["none", "before animation", "during animation", "during refresh"])(
     const crossingResponse = deferred<object>();
     const latest = { sector: 2, x: 8, y: 9 };
     const serverPosition = { sector: 1, longitude: 25, latitude: 5, location: "Field" };
-    const refreshMovementPosition = evaluate(
+    const refreshMovementPosition = runInScope(
       `${block("  const refreshMovementPosition = async (", "\n\n  /** Commit the server result")}\nreturn refreshMovementPosition;`,
       {
         ...test.scope,
@@ -905,7 +897,7 @@ it("hands local steering across the boundary immediately and animates only real 
   const placeOwnMarker = vi.fn();
   const publishMotionStep = vi.fn();
   const sleep = vi.fn(async () => {});
-  const walk = evaluate(
+  const walk = runInScope(
     block("  const animateWalk = async (", "  const reAnchorToSector =") +
       "\nreturn animateWalk;",
     {

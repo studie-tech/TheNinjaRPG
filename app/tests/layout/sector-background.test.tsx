@@ -1,5 +1,4 @@
 import { afterEach, beforeEach, expect, it, vi } from "bun:test";
-import { readFileSync } from "node:fs";
 import { focusManager, onlineManager, QueryClient } from "@tanstack/react-query";
 import { act, cleanup, renderHook } from "@testing-library/react";
 import {
@@ -41,14 +40,12 @@ import {
 import { shareUserCache } from "@/utils/userCacheSharing";
 import { villageDirectory } from "@/utils/village";
 import { deferred } from "../setup/deferred";
+import { readSource, sliceCall } from "../setup/sourceSlice";
 import { fakeTrpcClient, TrpcTestProviders, testApi } from "../setup/trpc";
 import { mockUserContextValue } from "../setup/userContext";
 
 // Exercise the production query and pursuit bindings without mounting the WebGL scene.
-const source = readFileSync(
-  new URL("../../src/layout/Sector.tsx", import.meta.url),
-  "utf8",
-);
+const source = readSource("layout/Sector.tsx");
 const transpiler = new (require("bun").Transpiler)({ loader: "ts" }) as {
   transformSync(source: string): string;
 };
@@ -91,48 +88,33 @@ const bindSectorVisit = new Function(
   "scope",
   `with (scope) { ${transpiler.transformSync(source.slice(visitStart, visitEnd))} }`,
 );
-const channelStart = source.indexOf("  // Listen to websocket events for this sector");
-const channelEnd = source.indexOf(
-  "  useEffect(() => {\n    const wasOpen",
-  channelStart,
-);
-if (channelStart < 0 || channelEnd < 0)
-  throw new Error("Missing sector channel binding");
+const channelEffect = sliceCall(source, /useEffect\(\(\)\s*=>\s*\{\s*if \(pusher\)/);
 const bindSectorChannel = new Function(
   "scope",
-  `with (scope) { ${transpiler.transformSync(source.slice(channelStart, channelEnd))} }`,
+  `with (scope) { ${transpiler.transformSync(channelEffect)} }`,
 );
 const fetchedStart = source.indexOf("  const fetchedUsers = useMemo(");
 const buildingsStart = source.indexOf(
   "  const navigation = useContext(TravelNavigationContext);",
 );
 const buildingsEnd = source.indexOf("  // Keep the pathfinder", buildingsStart);
-if (buildingsStart < 0 || buildingsEnd < 0)
+if (fetchedStart < 0 || buildingsStart < 0 || buildingsEnd < 0)
   throw new Error("Missing building visit binding");
 const bindBuildings = new Function(
   "scope",
   `with (scope) { ${transpiler.transformSync(source.slice(end, fetchedStart) + source.slice(buildingsStart, buildingsEnd))} }`,
 );
-const rosterStart = source.indexOf(
-  "  // Update the state containing sorrounding users",
+const rosterEffect = sliceCall(
+  source,
+  /useEffect\(\(\)\s*=>\s*\{\s*const arrivals = arrivalsRef\.current/,
 );
-const rosterEnd = source.indexOf(
-  "  // Update information whenever we fetch",
-  rosterStart,
+const replayEffect = sliceCall(
+  source,
+  /useEffect\(\(\)\s*=>\s*\{\s*const \{ wanted, lastMove, earlyFootings/,
 );
-const replayStart = source.indexOf("  // A stop is sent only once.");
-const replayEnd = source.indexOf("  // The tutorial's scenes", replayStart);
-if (
-  fetchedStart < 0 ||
-  rosterStart < 0 ||
-  rosterEnd < 0 ||
-  replayStart < 0 ||
-  replayEnd < 0
-)
-  throw new Error("Missing sector roster binding");
 const bindRoster = new Function(
   "scope",
-  `with (scope) { ${transpiler.transformSync(source.slice(fetchedStart, dungeonStart) + source.slice(rosterStart, rosterEnd) + source.slice(replayStart, replayEnd))} }`,
+  `with (scope) { ${transpiler.transformSync(source.slice(fetchedStart, dungeonStart) + rosterEffect + replayEffect)} }`,
 );
 const clients: QueryClient[] = [];
 let now: number;
