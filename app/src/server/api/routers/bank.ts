@@ -3,7 +3,11 @@ import { getBankTransferUserUpdate, getTransferRyoUserUpdate } from "@/deltas/ba
 import { withOnboardingQuestPatch } from "@/deltas/quests";
 import { RYO_CAP } from "@/drizzle/constants";
 
-import { bankAccessBlockMessage, clampToRyoCap } from "@/libs/bank";
+import {
+  bankAccessBlockMessage,
+  bankTransferTradeBanMessage,
+  clampToRyoCap,
+} from "@/libs/bank";
 import {
   executeBankTransfer,
   fetchBankAccount,
@@ -69,6 +73,8 @@ export const bankRouter = createTRPCRouter({
       if (user.bank < value) return errorResponse("Not enough money in bank");
       const block = bankAccessBlockMessage(user);
       if (block) return errorResponse(block);
+      const tradeBlock = bankTransferTradeBanMessage(user, target);
+      if (tradeBlock) return errorResponse(tradeBlock);
       // Update
       const result = await executeBankTransfer(
         ctx.drizzle,
@@ -78,7 +84,7 @@ export const bankRouter = createTRPCRouter({
       );
       if (result.rowsAffected === 0) {
         return errorResponse(
-          "Not enough money in bank, or the recipient's bank is full; please try again",
+          "Not enough money in bank, the recipient's bank is full, or trading access changed; please try again",
         );
       }
       await insertBankTransfersForTransfer(ctx.drizzle, ctx, input, value);

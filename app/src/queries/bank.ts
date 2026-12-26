@@ -36,6 +36,7 @@ export const fetchBankAccount = async (client: DrizzleClient, userId: string) =>
       money: true,
       bank: true,
       isBanned: true,
+      isTradeBanned: true,
       status: true,
       questData: true,
     },
@@ -54,8 +55,9 @@ const sender = alias(userData, "sender");
 
 /**
  * Move `value` from the sender's bank to the receiver's as one statement. The sender's
- * balance and the receiver's room under RYO_CAP are both guarded in the WHERE, so a lost
- * race on either account moves nothing. Callers must check `rowsAffected`.
+ * balance, the receiver's room under RYO_CAP and that neither side is trade banned are all
+ * guarded in the WHERE, so a lost race on either account moves nothing. Callers must check
+ * `rowsAffected`.
  */
 export const executeBankTransfer = (
   client: Pick<DrizzleClient, "execute">,
@@ -71,6 +73,8 @@ export const executeBankTransfer = (
     WHERE ${and(
       eq(sender.userId, senderId),
       ne(receiver.userId, sender.userId),
+      eq(sender.isTradeBanned, false),
+      eq(receiver.isTradeBanned, false),
       gte(sender.bank, value),
       lte(receiver.bank, RYO_CAP - value),
     )}

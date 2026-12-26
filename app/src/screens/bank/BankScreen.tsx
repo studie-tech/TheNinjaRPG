@@ -2,6 +2,7 @@
 
 import { zodResolver } from "@hookform/resolvers/zod";
 import {
+  Ban,
   ChevronsLeft,
   ChevronsRight,
   Coins,
@@ -14,6 +15,7 @@ import { useState } from "react";
 import type { UseFormReturn } from "react-hook-form";
 import { useForm } from "react-hook-form";
 import { api, type RouterOutputs } from "@/app/_trpc/client";
+import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -38,6 +40,7 @@ import ContentBox from "@/layout/ContentBox";
 import { FormErrorSummary } from "@/layout/FormErrorSummary";
 import GraphBankLedger from "@/layout/GraphBankLedger";
 import Image from "@/layout/Image";
+import Link from "@/layout/Link";
 import Loader from "@/layout/Loader";
 import Modal from "@/layout/Modal";
 import { SystemIntroBanner } from "@/layout/SystemIntroBanner";
@@ -308,29 +311,47 @@ export function BankScreen() {
         initialBreak={true}
         padding={false}
       >
-        <div className="w-full px-4 py-4">
-          <UserSearchSelect
-            useFormMethods={userSearchMethods}
-            label="Search for receiver"
-            showYourself={false}
-            inline={true}
-            showAi={false}
-            maxUsers={maxUsers}
-          />
-          <AmountForm
-            form={toUserForm}
-            onSubmit={onTransfer}
-            disabled={isTransacting}
-            pending={l3}
-            id="amount-to-user"
-            placeholder="Amount to transfer"
-            max={bank}
-            label="Send"
-            showLabel={true}
-            icon={<Send className="h-5 w-5" />}
-            className="mt-2"
-          />
-        </div>
+        {userData.isTradeBanned ? (
+          <div className="w-full px-4 py-4">
+            <Alert variant="destructive">
+              <Ban aria-hidden="true" />
+              <AlertTitle>You are banned from trading</AlertTitle>
+              <AlertDescription>
+                <p>
+                  Trade-banned players cannot send ryo to other players. You can still
+                  deposit and withdraw your own ryo.{" "}
+                  <Link href="/reports" className="text-primary underline">
+                    See your reports
+                  </Link>
+                </p>
+              </AlertDescription>
+            </Alert>
+          </div>
+        ) : (
+          <div className="w-full px-4 py-4">
+            <UserSearchSelect
+              useFormMethods={userSearchMethods}
+              label="Search for receiver"
+              showYourself={false}
+              inline={true}
+              showAi={false}
+              maxUsers={maxUsers}
+            />
+            <AmountForm
+              form={toUserForm}
+              onSubmit={onTransfer}
+              disabled={isTransacting}
+              pending={l3}
+              id="amount-to-user"
+              placeholder="Amount to transfer"
+              max={bank}
+              label="Send"
+              showLabel={true}
+              icon={<Send className="h-5 w-5" />}
+              className="mt-2"
+            />
+          </div>
+        )}
         <Modal
           id="bank-transfer-confirm"
           title="Confirm transfer"

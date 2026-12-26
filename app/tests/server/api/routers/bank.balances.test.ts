@@ -22,6 +22,7 @@ describe("fetchBankAccount", () => {
       money: 900,
       bank: 1100,
       isBanned: false,
+      isTradeBanned: false,
       status: "AWAKE" as const,
       questData: null,
     };
@@ -35,6 +36,7 @@ describe("fetchBankAccount", () => {
         money: true,
         bank: true,
         isBanned: true,
+        isTradeBanned: true,
         status: true,
       },
     });
@@ -90,7 +92,10 @@ describe("bank amount validation", () => {
 
 const caller = (userId: string) => callerFor(bankRouter, userId);
 
-const seedUsers = async (patch: Record<string, unknown> = {}) => {
+const seedUsers = async (
+  patch: Record<string, unknown> = {},
+  targetPatch: Record<string, unknown> = {},
+) => {
   await insertUsers([
     {
       userId: "bank-user",
@@ -99,7 +104,13 @@ const seedUsers = async (patch: Record<string, unknown> = {}) => {
       bank: 2000,
       ...patch,
     } as never,
-    { userId: "bank-target", username: "BankTarget", money: 0, bank: 300 } as never,
+    {
+      userId: "bank-target",
+      username: "BankTarget",
+      money: 0,
+      bank: 300,
+      ...targetPatch,
+    } as never,
   ]);
 };
 
@@ -226,6 +237,59 @@ describeWithDatabase("bank toBank/toPocket/transfer return committed deltas", ()
     expect(await readBalances("bank-target")).toEqual({ money: 0, bank: 300 });
     expect(await database.select().from(bankTransfers)).toEqual([]);
   });
+
+  it.each([
+    ["sender", { isTradeBanned: true }, {}, "You are banned from trading"],
+    ["receiver", {}, { isTradeBanned: true }, "The receiver is banned from trading"],
+  ] as const)(
+    "rejects a transfer when the %s is trade banned",
+    async (_side, patch, targetPatch, message) => {
+      await seedUsers(patch, targetPatch);
+      const result = await (await caller("bank-user")).transfer({
+        amount: 500,
+        targetId: "bank-target",
+      });
+      expect(result.success).toBe(false);
+      expect(result.message).toBe(message);
+      expect(result.userDelta).toBeUndefined();
+      expect(await readBalances()).toEqual({ money: 1000, bank: 2000 });
+      expect(await readBalances("bank-target")).toEqual({ money: 0, bank: 300 });
+      const database = await getTestDatabase();
+      expect(await database.select().from(bankTransfers)).toEqual([]);
+    },
+  );
+
+  it("still lets a trade-banned player deposit and withdraw their own ryo", async () => {
+    await seedUsers({ isTradeBanned: true });
+    const deposit = await (await caller("bank-user")).toBank({ amount: 100 });
+    expect(deposit.success).toBe(true);
+    const withdraw = await (await caller("bank-user")).toPocket({ amount: 50 });
+    expect(withdraw.success).toBe(true);
+    expect(await readBalances()).toEqual({ money: 950, bank: 2050 });
+  });
+
+  for (const userId of ["bank-user", "bank-target"]) {
+    it(`moves nothing when ${userId} is trade banned after the transfer's read`, async () => {
+      await seedUsers();
+      const database = await getTestDatabase();
+      const tradeBan = async () => {
+        await database
+          .update(userData)
+          .set({ isTradeBanned: true })
+          .where(eq(userData.userId, userId));
+      };
+      const racing = beforeStatements(database, userData, [tradeBan], {
+        operations: ["execute"],
+      });
+      const stale = callerForDatabase(bankRouter, "bank-user", racing);
+      const result = await stale.transfer({ amount: 500, targetId: "bank-target" });
+      expect(result.success).toBe(false);
+      expect(result.userDelta).toBeUndefined();
+      expect(await readBalances()).toEqual({ money: 1000, bank: 2000 });
+      expect(await readBalances("bank-target")).toEqual({ money: 0, bank: 300 });
+      expect(await database.select().from(bankTransfers)).toEqual([]);
+    });
+  }
 
   /** Fill a bank on the same connection, between the caller's read and write. */
   const fill = async (userId: string, bank: number) => {

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "bun:test";
 import { RYO_CAP } from "@/drizzle/constants";
-import { clampToRyoCap } from "@/libs/bank";
+import { bankTransferTradeBanMessage, clampToRyoCap } from "@/libs/bank";
 
 describe("clampToRyoCap", () => {
   it("keeps an amount that fits under the cap", () => {
@@ -15,5 +15,29 @@ describe("clampToRyoCap", () => {
   it("reports a full balance", () => {
     expect(clampToRyoCap(RYO_CAP, 1)).toBeNull();
     expect(clampToRyoCap(RYO_CAP + 5, 1)).toBeNull();
+  });
+});
+
+describe("bankTransferTradeBanMessage", () => {
+  const clear = { isTradeBanned: false };
+  const banned = { isTradeBanned: true };
+
+  it("allows a transfer between players who may trade", () => {
+    expect(bankTransferTradeBanMessage(clear, clear)).toBeNull();
+  });
+
+  it("blocks a trade-banned sender", () => {
+    expect(bankTransferTradeBanMessage(banned, clear)).toBe(
+      "You are banned from trading",
+    );
+    expect(bankTransferTradeBanMessage(banned, banned)).toBe(
+      "You are banned from trading",
+    );
+  });
+
+  it("blocks a trade-banned receiver", () => {
+    expect(bankTransferTradeBanMessage(clear, banned)).toBe(
+      "The receiver is banned from trading",
+    );
   });
 });
