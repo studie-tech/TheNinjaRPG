@@ -1,6 +1,7 @@
 import type React from "react";
 import { useEffect, useRef, useState } from "react";
 import { getTimeLeftStr } from "@/utils/time";
+import { useUserInfo } from "@/utils/UserContext";
 
 interface CountdownProps {
   targetDate: Date;
@@ -108,16 +109,17 @@ export default Countdown;
 
 /**
  * Timer gradually going up
- * @param createdAt - The date the timer was created
+ * @param createdAt - The date the timer was created, in server time
  * @returns The timer component
  */
 export const QueueTimer = ({ createdAt }: { createdAt: Date }) => {
+  const { timeDiff } = useUserInfo();
   const [queueTime, setQueueTime] = useState("0:00");
 
   useEffect(() => {
     const updateTimer = () => {
-      const now = new Date();
-      const diff = now.getTime() - new Date(createdAt).getTime();
+      // The measured offset is approximate, so a new entry can still seem to lie ahead.
+      const diff = Math.max(0, Date.now() - timeDiff - new Date(createdAt).getTime());
       const minutes = Math.floor(diff / 60000);
       const seconds = Math.floor((diff % 60000) / 1000);
       setQueueTime(`${minutes}:${seconds.toString().padStart(2, "0")}`);
@@ -127,7 +129,7 @@ export const QueueTimer = ({ createdAt }: { createdAt: Date }) => {
     const interval = setInterval(updateTimer, 1000);
 
     return () => clearInterval(interval);
-  }, [createdAt]);
+  }, [createdAt, timeDiff]);
 
   return <span className="font-mono">{queueTime}</span>;
 };
