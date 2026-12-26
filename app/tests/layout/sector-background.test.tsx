@@ -481,20 +481,15 @@ it("withdraws building walks in transit and republishes cached services on arriv
   const destination = [
     { id: "bank", hasPage: 1, showInVillagePage: true, allyAccess: false },
   ];
+  const initialProps: {
+    isTraveling: boolean;
+    sector: number;
+    arrivalRevision?: number;
+    error?: boolean;
+    visit?: boolean;
+  } = { isTraveling: false, sector: 4 };
   const view = renderHook(
-    ({
-      isTraveling,
-      sector,
-      arrivalRevision = 0,
-      error = false,
-      visit = false,
-    }: {
-      isTraveling: boolean;
-      sector: number;
-      arrivalRevision?: number;
-      error?: boolean;
-      visit?: boolean;
-    }) =>
+    ({ isTraveling, sector, arrivalRevision = 0, error = false, visit = false }) =>
       bindBuildings({
         props: { isActive: visit, isTraveling },
         sector,
@@ -519,7 +514,7 @@ it("withdraws building walks in transit and republishes cached services on arriv
         useEffectEvent,
         villageDirectory,
       }),
-    { initialProps: { isTraveling: false, sector: 4 } },
+    { initialProps },
   );
   expect(setBuildings).toHaveBeenLastCalledWith(origin);
   view.rerender({ isTraveling: true, sector: 4 });
