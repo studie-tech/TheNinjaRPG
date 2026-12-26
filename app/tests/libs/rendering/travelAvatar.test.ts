@@ -1,6 +1,6 @@
 import { describe, expect, it } from "bun:test";
 import { IMG_AVATAR_DEFAULT } from "@/drizzle/constants";
-import { travelAvatar } from "@/libs/rendering/scenes/travelActors";
+import { travelAvatar } from "@/libs/rendering/travelPlacements";
 
 describe("travelAvatar", () => {
   it("renders an NPC's full avatar even when avatarLight is a placeholder thumbnail", () => {

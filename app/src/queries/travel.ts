@@ -30,9 +30,9 @@ import {
 } from "@/drizzle/schema";
 import { questAvailabilityUserColumns } from "@/libs/quest/availability";
 import { SECTOR_BATTLE_STALE_SECONDS, SECTOR_PRESENCE_STATUSES } from "@/libs/travel";
-import { spriteUserRelations } from "@/queries/characterSprites";
+import { npcEquipmentRelations, spriteUserRelations } from "@/queries/characterSprites";
 import { hasMinigameProtection } from "@/queries/minigame";
-import { structureRevisionRelation } from "@/queries/profile";
+import { isolatedPyramidSql, structureRevisionRelation } from "@/queries/profile";
 import type { questRevisionRelation } from "@/queries/questRevisions";
 import { fetchSector } from "@/queries/village";
 import { listVillageDutyPatrols } from "@/queries/villageDuty";
@@ -209,20 +209,15 @@ export const insertActionLogForRobPlayer = (
     relatedImage: user.avatarLight,
   });
 
-/** Build the listing of AIs with their idle/move sheets for the Academy Trials' map scenes. */
+/** List AI portraits and outfit inputs for the Academy Trials' map scenes. */
 export const listStoryCast = (
   client: Pick<DrizzleClient, "query">,
   aiIds: readonly string[],
 ) =>
   client.query.userData.findMany({
     where: and(eq(userData.isAi, true), inArray(userData.userId, [...aiIds])),
-    columns: { userId: true, avatar: true },
-    with: {
-      spriteAnimationBindings: {
-        where: (binding) => inArray(binding.actionKey, ["idle", "move"]),
-        with: { animation: true },
-      },
-    },
+    columns: { userId: true, avatar: true, avatarLight: true, spriteWardrobe: true },
+    with: npcEquipmentRelations,
   });
 
 /**
@@ -540,4 +535,25 @@ export const findUserForGlobalTravelFinish = (
         with: { item: true, imbuements: { with: { item: true } } },
       },
     },
+  });
+
+/** Return isolation even when the reported tile is stale or the player is in combat. */
+export const findFootingOwner = (
+  client: DrizzleClient,
+  userId: string,
+  cell: { sector: number; col: number; row: number },
+) =>
+  client.query.userData.findFirst({
+    columns: { stealth: true, stealthActive: true, stealthActivatedAt: true },
+    where: eq(userData.userId, userId),
+    extras: (table) => ({
+      hasIsolatedPyramid: isolatedPyramidSql(table.userId).as("hasIsolatedPyramid"),
+      ownsCell: sql<number | string>`${and(
+        eq(table.status, "AWAKE"),
+        isNull(table.battleId),
+        eq(table.sector, cell.sector),
+        eq(table.longitude, cell.col),
+        eq(table.latitude, cell.row),
+      )}`.as("ownsCell"),
+    }),
   });

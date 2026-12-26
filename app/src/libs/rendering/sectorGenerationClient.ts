@@ -1,15 +1,23 @@
+import { Matrix4 } from "three";
 import { buildGlobeClimate } from "@/libs/rendering/globeClimate";
 import {
   createSectorGeneration,
+  flatSectorTiles,
+  type GeneratedSurface,
+  type GeneratedWindow,
   type GlobeClimateRequest,
-  type SectorGenerationResult,
-  type SectorRequest,
   type SectorWorkerReply,
   type SectorWorkerRequest,
-  type TerrainResultKey,
-  type WindowRequest,
+  type TerrainMeshRequest,
+  type TerrainWindowRequest,
 } from "@/libs/rendering/sectorGeneration";
 import { reportRendererFailure } from "@/libs/rendering/telemetry";
+import {
+  buildWorldTerrain,
+  type TerrainBorder,
+  type WorldTerrainData,
+} from "@/libs/rendering/world3d/terrain";
+import { planVillageWallWindow } from "@/libs/sector-map/village-walls";
 
 /**
  * Sector generation for one travel scene, and the globe's climate field. In the browser it runs in a worker shared by every
@@ -22,32 +30,81 @@ export const createSectorGenerator = (
   transport: SectorWorkerTransport | null = sharedTransport(),
 ): SectorGenerator => {
   let local: ReturnType<typeof createSectorGeneration> | null = null;
-  let lastWindow: WindowRequest | null = null;
-  const inProcess = () => {
-    local ??= createSectorGeneration();
-    return local;
-  };
   return {
     window: async (request) => {
-      lastWindow = request;
+      if (request.lightLayout)
+        return {
+          wallPlans: planVillageWallWindow(
+            request.entries.map(({ source, dx, dy }) => ({ ...source, dx, dy })),
+          ),
+          tiles: new Map(
+            request.entries.map(({ source: { sector, map } }) => [
+              sector,
+              flatSectorTiles(map.width * map.height),
+            ]),
+          ),
+        };
       if (transport?.isAvailable())
         try {
           return await transport.window(request);
         } catch (error) {
           if (!(error instanceof WorkerUnavailableError)) throw error;
         }
-      return inProcess().window(request);
+      local ??= createSectorGeneration();
+      return local.window(request);
     },
-    sector: async (request) => {
-      if (transport?.isAvailable())
-        try {
-          return await transport.sector(request);
-        } catch (error) {
-          if (!(error instanceof WorkerUnavailableError)) throw error;
-        }
-      // A worker lost after building the window's field leaves it behind; build it here.
-      if (lastWindow?.key === request.window) inProcess().window(lastWindow);
-      return inProcess().sector(request);
+    terrain: async (grid, roads, border, scenery) => {
+      if (transport?.isAvailable()) {
+        const tiles = grid.toArray();
+        const first = tiles[0];
+        if (first)
+          try {
+            const geometry = await transport.terrain({
+              width: first.width,
+              origin: first.origin,
+              roads,
+              border,
+              scenery,
+              cells: tiles.map(
+                ({
+                  col,
+                  row,
+                  spec,
+                  level,
+                  terrace,
+                  terraceRise,
+                  frozen,
+                  hasStructure,
+                  battleBiome,
+                  zone,
+                  blocked,
+                }) => ({
+                  col,
+                  row,
+                  spec,
+                  level,
+                  terrace,
+                  terraceRise,
+                  frozen,
+                  hasStructure,
+                  battleBiome,
+                  zone,
+                  blocked,
+                }),
+              ),
+            });
+            // Structured cloning retains the doubles but strips Matrix4 methods.
+            if (geometry.scenery)
+              for (const group of geometry.scenery.groups.values())
+                group.matrices = group.matrices.map((matrix) =>
+                  new Matrix4().fromArray(matrix.elements),
+                );
+            return { ...geometry, tiles };
+          } catch (error) {
+            if (!(error instanceof WorkerUnavailableError)) throw error;
+          }
+      }
+      return buildWorldTerrain(grid, roads, border);
     },
     globe: async (request) => {
       if (transport?.isAvailable())
@@ -133,24 +190,23 @@ export const createSectorWorkerTransport = (
 
   return {
     isAvailable: () => !isBroken,
-    window: async (request: WindowRequest) => {
+    window: async (request: TerrainWindowRequest) => {
       const sendLibrary = sentLibrary !== request.library.version;
-      const entries = request.entries.map(({ source, ...entry }) => ({
-        ...entry,
-        sector: source.sector,
-        source: sentSources.get(source.sector) === entry.sourceKey ? undefined : source,
-      }));
+      const sources = new Map<number, string>();
+      const entries = request.entries.map(({ source, dx, dy }) => {
+        const { sector, sourceKey } = source;
+        sources.set(sector, sourceKey);
+        return sentSources.get(sector) === sourceKey
+          ? { sector, dx, dy }
+          : { sector, dx, dy, source };
+      });
       sentLibrary = request.library.version;
-      sentSources = new Map(
-        request.entries.map((entry) => [entry.source.sector, entry.sourceKey]),
-      );
+      sentSources = sources;
       try {
-        return await post<Map<number, TerrainResultKey>>({
+        return await post<GeneratedWindow>({
           type: "window",
           request: {
-            key: request.key,
             logicalWidth: request.logicalWidth,
-            lightLayout: request.lightLayout,
             library: sendLibrary ? request.library : undefined,
             entries,
           },
@@ -162,8 +218,8 @@ export const createSectorWorkerTransport = (
         throw error;
       }
     },
-    sector: (request: SectorRequest) =>
-      post<SectorGenerationResult>({ type: "sector", request }),
+    terrain: (request: TerrainMeshRequest) =>
+      post<GeneratedSurface>({ type: "terrain", request }),
     globe: (request: GlobeClimateRequest) =>
       post<Uint8Array>({ type: "globe", request }),
   };
@@ -194,9 +250,16 @@ let shared: SectorWorkerTransport | null | undefined;
 /** Marks a request the worker never answered, which in-process generation then serves. */
 class WorkerUnavailableError extends Error {}
 
+export type WindowRequest = TerrainWindowRequest & { lightLayout: boolean };
+
 export type SectorGenerator = {
-  window: (request: WindowRequest) => Promise<Map<number, TerrainResultKey>>;
-  sector: (request: SectorRequest) => Promise<SectorGenerationResult>;
+  terrain: (
+    grid: Parameters<typeof buildWorldTerrain>[0],
+    roads: ReadonlySet<string>,
+    border: TerrainBorder,
+    scenery?: TerrainMeshRequest["scenery"],
+  ) => Promise<WorldTerrainData & Pick<GeneratedSurface, "scenery" | "roads">>;
+  window: (request: WindowRequest) => Promise<GeneratedWindow>;
   globe: (request: GlobeClimateRequest) => Promise<Uint8Array>;
 };
 

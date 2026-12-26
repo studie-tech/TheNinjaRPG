@@ -29,10 +29,7 @@ import {
   type WorldMaterial,
   worldMaterialFrame,
 } from "@/libs/rendering/worldMaterials";
-import {
-  resolveWorldStructure,
-  WORLD_STRUCTURE_ART,
-} from "@/libs/rendering/worldStructures";
+import { WORLD_STRUCTURE_ART } from "@/libs/rendering/worldStructures";
 import { worldSunlight } from "@/libs/rendering/worldSunlight";
 import { createSunShadows } from "@/libs/rendering/worldSunShadows";
 import { DECORATION_ASSETS } from "@/libs/sector-map/decorations";
@@ -795,7 +792,8 @@ describe("world material loading", () => {
     const image = "/world-art/biome-scenery.webp";
     const rect = worldAssetSource(image)!.frames[1]!;
     const fixture = loadingFixture(() => new Response("", { status: 404 }));
-    const material = acquireWorldMaterial(image, "column"),
+    // A distinct rendition keeps this 4×4 fixture out of the full atlas lease.
+    const material = acquireWorldMaterial(image, "column", 4),
       surfaces = acquireWorldSurfaceFrame(image, {
         x: rect[0]!,
         y: rect[1]!,

@@ -51,8 +51,8 @@ export function ManualAiCompletenessScreen() {
       padding={false}
     >
       <p className="p-3">
-        AIs with actions that have no sprite animation of their own. Those actions play
-        the idle animation, and an AI without an idle animation shows its static image.
+        These actions have no sheet assigned in the library. Characters on 3D maps and
+        battlefields use their own motion regardless of sheet coverage.
       </p>
       {!userData ? (
         <Loader explanation="Loading user" />

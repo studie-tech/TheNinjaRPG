@@ -42,8 +42,8 @@ import { useBountyBoardCacheUpdate } from "@/hooks/useBountyBoardCacheUpdate";
 import { useMutationFeedback } from "@/hooks/useMutationFeedback";
 import { FeedbackAlert } from "@/layout/FeedbackAlert";
 import { FormErrorSummary } from "@/layout/FormErrorSummary";
-import Image from "@/layout/Image";
 import Loader from "@/layout/Loader";
+import { PageBanner } from "@/layout/PageArt";
 import type { ColumnDefinitionType } from "@/layout/Table";
 import Table from "@/layout/Table";
 import UserSearchSelect from "@/layout/UserSearchSelect";
@@ -261,14 +261,7 @@ export default function BountyBoard({ userData }: BountyBoardProps) {
   return (
     <div>
       {actionFeedback.feedback && <FeedbackAlert feedback={actionFeedback.feedback} />}
-      <Image
-        alt="welcome"
-        src={IMG_BUILDING_MISSIONHALL}
-        width={512}
-        height={195}
-        className="w-full"
-        priority={true}
-      />
+      <PageBanner src={IMG_BUILDING_MISSIONHALL} alt="welcome" />
       <p className="px-3 pt-2 text-center font-bold">
         Bounties are a way to earn Ryo by killing other players, or put targets on
         players you want taken down a notch.

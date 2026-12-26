@@ -47,6 +47,8 @@ export class TerrainHex extends Hex {
   frozen?: boolean;
   /** Integer terrain step from the terrain field: land rises 0..3, stock seabeds sink -1..-5 */
   terrace?: number;
+  /** Height of a single land step in world units on a combat board. */
+  terraceRise?: number;
   // A hex never moves once created, so its derived geometry is computed once. Honeycomb
   // otherwise rebuilds these points on every access, which dominates sector builds.
   #corners?: Point[];
@@ -147,23 +149,6 @@ export const stackedHexWidths = (columns: number) =>
 /** Height to width ratio of a hex map, including its two border rows. */
 export const hexGridHeightRatio = (columns: number, rows: number) =>
   ((rows + 2) * HEX_ASPECT_RATIO) / stackedHexWidths(columns);
-
-/** Keys of the given tiles and their direct neighbors. */
-export const tileKeysNear = (
-  grid: Grid<TerrainHex>,
-  positions: { col: number; row: number }[],
-) => {
-  const keys = new Set<string>();
-  for (const position of positions) {
-    const tile = grid.getHex(position);
-    if (!tile) continue;
-    keys.add(`${tile.col},${tile.row}`);
-    for (const neighbor of grid.traverse(ring({ radius: 1, center: tile }))) {
-      keys.add(`${neighbor.col},${neighbor.row}`);
-    }
-  }
-  return keys;
-};
 
 /** Cube coordinates of a flat-top odd-q offset position, as honeycomb-grid lays them out. */
 export const oddQToCube = (col: number, row: number) => {
@@ -334,10 +319,15 @@ export class PathCalculator {
    * cache assumes tile blocked/cost state does not change within this
    * calculator's lifetime.
    */
-  getShortestPath = (origin: TerrainHex, target: TerrainHex) => {
+  getShortestPath = (
+    origin: TerrainHex,
+    target: TerrainHex,
+    // Dynamic scenery depends on the loaded scene and the starting offset.
+    canTraverse?: (from: TerrainHex, to: TerrainHex) => boolean,
+  ) => {
     if (origin.blocked || target.blocked) return undefined;
     const key = `${origin.col},${origin.row},${target.col},${target.row}`;
-    if (this.cache.has(key)) {
+    if (!canTraverse && this.cache.has(key)) {
       return this.cache.get(key);
     }
     const shortestPath = findShortestPath({
@@ -355,9 +345,10 @@ export class PathCalculator {
         }
         return tiles;
       },
+      canTraverse,
       stepCost: (from, to) => to.cost + from.cost,
     });
-    this.cache.set(key, shortestPath);
+    if (!canTraverse) this.cache.set(key, shortestPath);
     return shortestPath;
   };
 }
@@ -379,12 +370,14 @@ const findShortestPath = ({
   estimate,
   neighbors,
   stepCost,
+  canTraverse,
 }: {
   start: TerrainHex;
   goal: TerrainHex;
   estimate: (tile: TerrainHex) => number;
   neighbors: (tile: TerrainHex) => TerrainHex[];
   stepCost: (from: TerrainHex, to: TerrainHex) => number;
+  canTraverse?: (from: TerrainHex, to: TerrainHex) => boolean;
 }) => {
   const cheapestTo = new Map<TerrainHex, number>([[start, 0]]);
   const cameFrom = new Map<TerrainHex, TerrainHex>();
@@ -446,6 +439,8 @@ const findShortestPath = ({
     for (const next of neighbors(current)) {
       const candidate = costToCurrent + stepCost(current, next);
       if (candidate < (cheapestTo.get(next) ?? Number.POSITIVE_INFINITY)) {
+        // Scene collision checks are only needed for edges that can improve the route.
+        if (canTraverse && !canTraverse(current, next)) continue;
         cheapestTo.set(next, candidate);
         cameFrom.set(next, current);
         frontier.push({ tile: next, score: candidate + estimate(next) });

@@ -36,7 +36,12 @@ import {
 } from "@/libs/tutorial";
 import { isTutorialActive } from "@/libs/tutorialStatus";
 import { TUTORIAL_STEPS, type TutorialStepConfig } from "@/libs/tutorialSteps";
-import { getTutorialWay, type TutorialWay } from "@/libs/tutorialWay";
+import {
+  getTutorialWay,
+  type TutorialWay,
+  WORLD_VILLAGE_ACTION,
+} from "@/libs/tutorialWay";
+import { useActiveLayout } from "@/utils/LayoutContext";
 import { usePublicPathname } from "@/utils/routing";
 import {
   combatActionIdAtom,
@@ -85,6 +90,7 @@ export const useTutorialStep = () => {
     hasUnassignedExperience: (user.earnedExperience ?? 0) > 0,
   }));
   const pathname = usePublicPathname();
+  const isWorldCentric = useActiveLayout() === "sector";
 
   // Derived
   const savedStepNumber = userData?.tutorialStep || 0;
@@ -271,6 +277,7 @@ export const useTutorialStep = () => {
       wayPage
         ? getTutorialWay({
             page: wayPage,
+            isWorldCentric,
             arrivesAt,
             pathname,
             sector,
@@ -283,6 +290,7 @@ export const useTutorialStep = () => {
         : undefined,
     [
       wayPage,
+      isWorldCentric,
       arrivesAt,
       pathname,
       sector,
@@ -296,7 +304,12 @@ export const useTutorialStep = () => {
   // static one while the player is fighting a guided battle.
   const currentStep = useMemo(() => {
     if (!staticStep) return staticStep;
-    if (pathname !== "/combat") return way ? getWayStep(staticStep, way) : staticStep;
+    if (pathname !== "/combat") {
+      if (way) return getWayStep(staticStep, way);
+      if (isWorldCentric && staticStep.elementIds?.includes("tutorial-village"))
+        return { ...staticStep, action: WORLD_VILLAGE_ACTION, requiresGameMenu: false };
+      return staticStep;
+    }
     const isBattleStep = !!staticStep.onCombatWin || !!staticStep.onCombatLoss;
     // After a guided fight the step has already moved on; point at the way back, with
     // the step's own words for what waits there. A reward the result screen hands out
@@ -379,6 +392,7 @@ export const useTutorialStep = () => {
     );
   }, [
     staticStep,
+    isWorldCentric,
     way,
     pathname,
     inBattle,

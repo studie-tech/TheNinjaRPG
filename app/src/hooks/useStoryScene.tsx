@@ -10,7 +10,7 @@ import { StoryAnswers } from "@/layout/StoryAnswers";
 import type { MapAnchor } from "@/libs/mapAnchors";
 import type { MapSpeechLine } from "@/libs/mapSpeech";
 import { isWanderTile } from "@/libs/overworldWander";
-import type { TravelScene } from "@/libs/rendering/scenes/travel";
+import type { createWorldTravelScene } from "@/libs/rendering/world3d/travel";
 import type { NormalizedSectorMap } from "@/libs/sector-map/types";
 import { getSectorTile } from "@/libs/sector-map/validation";
 import type { SectorUser } from "@/libs/sector-map/world-types";
@@ -277,9 +277,12 @@ export const useStoryScene = (info: {
 
   // The frame loop asks for the merged list every frame; it is rebuilt only when the
   // players or the figures on the map change.
-  const merged = useRef<{ users: SectorUser[]; key: string; result: SectorUser[] }>(
-    undefined,
-  );
+  const merged = useRef<{
+    users: SectorUser[];
+    key: string;
+    art: typeof art;
+    result: SectorUser[];
+  }>(undefined);
   const withCast = (users: SectorUser[]): SectorUser[] => {
     if (!scene) return users;
     const elapsed = infoRef.current.getNow() - scene.startAt;
@@ -300,9 +303,10 @@ export const useStoryScene = (info: {
       )
       .join("|")}`;
     const previous = merged.current;
-    if (previous?.users === users && previous.key === key) return previous.result;
-    merged.current = { users, key, result: [...users, ...cast] };
-    if (previous?.key !== key) infoRef.current.onCastChange();
+    const castChanged = previous?.key !== key || previous.art !== art;
+    if (!castChanged && previous.users === users) return previous.result;
+    merged.current = { users, key, art, result: [...users, ...cast] };
+    if (castChanged) infoRef.current.onCastChange();
     return merged.current.result;
   };
   const withCastRef = useRef(withCast);
@@ -357,7 +361,10 @@ export const useStoryScene = (info: {
 };
 
 /** What the scene asks of the rendered map. */
-type StoryScenery = Pick<TravelScene, "sceneryReady" | "isTileCovered">;
+type StoryScenery = Pick<
+  Awaited<ReturnType<typeof createWorldTravelScene>>,
+  "sceneryReady" | "isTileCovered"
+>;
 
 /** Long enough after a tap on the map for the click that follows a touch to have come. */
 const TAP_SETTLE_MS = 100;

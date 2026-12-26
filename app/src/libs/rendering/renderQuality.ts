@@ -40,6 +40,7 @@ export const baseRenderResolution = ({
 }) => {
   const display = Math.min(devicePixelRatio || 1, MAX_RENDER_RESOLUTION);
   if (quality === "high") return display;
+  if (quality === "balanced") return Math.min(display, 1.5);
   if (quality === "low") return Math.min(display, 1);
   const budget = isTouch ? AUTO_PIXEL_BUDGET.touch : AUTO_PIXEL_BUDGET.desktop;
   const fitted = Math.floor(Math.sqrt(budget / Math.max(1, width * height)) * 4) / 4;
@@ -56,6 +57,7 @@ export const renderQualityLevels = (
   effects: VisualEffects,
   kept: ReadonlySet<VisualEffect>,
   resolutionFloor = 1,
+  detailSteps: ReadonlySet<AdaptiveDetail> = new Set(),
 ): QualityLevel[] => {
   const levels: QualityLevel[] = [{ resolution: base, disabled: [] }];
   let resolution = base;
@@ -64,12 +66,29 @@ export const renderQualityLevels = (
     resolution = step;
     levels.push({ resolution, disabled: [] });
   }
-  const disabled: VisualEffect[] = [];
+  const disabled: VisualEffect[] = [],
+    reduced: AdaptiveDetail[] = [];
+  // Test reductions independently. A rejected shadow step must not also
+  // switch the active body or trigger an unrelated media request.
+  const append = () =>
+    levels.push({
+      resolution,
+      disabled: [...disabled],
+      ...(reduced.length ? { reduced: [...reduced] } : {}),
+    });
+  const reduce = (target: AdaptiveDetail) => {
+    if (!detailSteps.has(target)) return;
+    reduced.push(target);
+    append();
+  };
   for (const effect of ADAPTIVE_EFFECTS) {
-    if (!effects[effect] || kept.has(effect)) continue;
-    disabled.push(effect);
-    levels.push({ resolution, disabled: [...disabled] });
+    if (effects[effect] && !kept.has(effect)) {
+      disabled.push(effect);
+      append();
+    }
+    if (effect === "shadows") reduce("environment");
   }
+  reduce("models");
   return levels;
 };
 
@@ -87,7 +106,9 @@ export const matchingQualityLevel = (
     if (
       level &&
       level.resolution >= previous.resolution &&
-      level.disabled.every((effect) => previous.disabled.includes(effect))
+      level.disabled.every((effect) => previous.disabled.includes(effect)) &&
+      (!level.reduced ||
+        level.reduced.every((target) => previous.reduced?.includes(target)))
     )
       return index;
   }
@@ -130,7 +151,8 @@ export const initialRenderQualityLevel = (
  * rate with headroom. A step down that does not cut the slow percentile by a tenth is undone
  * and reported as rejected, so the caller can drop it from the ladder and try the next kind
  * of step. A step up followed by a slowdown doubles the wait for the next one, so a device
- * on the edge of a level settles instead of oscillating.
+ * on the edge of a level settles instead of oscillating. On a 3D view, two failed
+ * returns at the same workload suspend that upgrade until the scene gets lighter.
  */
 export const createRenderQualityGovernor = (initial: GovernorState) => {
   const ratios = new Uint16Array(RATIO_BUCKETS);
@@ -138,6 +160,7 @@ export const createRenderQualityGovernor = (initial: GovernorState) => {
   let maxLevel = level;
   let pending = WARMUP_MS;
   let elapsed = 0,
+    triangles = 0,
     samples = 0,
     fullRate = 0,
     slowWindows = 0,
@@ -145,16 +168,32 @@ export const createRenderQualityGovernor = (initial: GovernorState) => {
     windowsSinceRaise = Number.POSITIVE_INFINITY;
   /** The slow percentile that caused the last step down, until the next window verifies it. */
   let loweredFrom: number | null = null;
+  let raisedAt = 0;
+  let failedRaise: { level: number; triangles: number; held: boolean } | undefined;
 
   const restart = (settle: number) => {
     ratios.fill(0);
     // An interruption during warm-up keeps the rest of the warm-up.
     pending = Math.max(pending, settle);
-    elapsed = samples = fullRate = 0;
+    elapsed = samples = fullRate = triangles = 0;
   };
   const change = (next: number) => {
-    if (next > level && windowsSinceRaise <= REGRESSION_WINDOWS)
+    if (next > level && windowsSinceRaise <= REGRESSION_WINDOWS) {
       patience = Math.min(MAX_HEALTHY_WINDOWS, patience * 2);
+      if (raisedAt > 0) {
+        failedRaise = {
+          level: next,
+          triangles: raisedAt,
+          held:
+            failedRaise?.level === next &&
+            raisedAt >= failedRaise.triangles * LIGHTER_SCENE_RATIO,
+        };
+      }
+    } else if (next > level) {
+      // A new period of overload can end with genuine recovery at the
+      // same view, for example after thermal throttling clears.
+      failedRaise = undefined;
+    }
     const step = next > level ? "lowered" : "raised";
     windowsSinceRaise = next < level ? 0 : Number.POSITIVE_INFINITY;
     level = next;
@@ -179,6 +218,8 @@ export const createRenderQualityGovernor = (initial: GovernorState) => {
       const next = Math.max(0, Math.min(maxLevel, value));
       if (next === level && !isInterrupted) return;
       level = next;
+      windowsSinceRaise = Number.POSITIVE_INFINITY;
+      failedRaise = undefined;
       loweredFrom = null;
       slowWindows = healthyWindows = 0;
       restart(SETTLE_MS);
@@ -191,19 +232,26 @@ export const createRenderQualityGovernor = (initial: GovernorState) => {
       interval: number,
       expected: number,
       isFullRate: boolean,
+      submittedTriangles = 0,
     ): QualityStep | null {
       if (interval <= 0 || expected <= 0 || interval > MAX_SAMPLE_MS) return null;
       if (pending > 0) {
         pending -= interval;
         return null;
       }
-      ratios[Math.min(RATIO_BUCKETS - 1, Math.round((interval / expected) * 16))]!++;
+      const bucket = Math.min(
+        RATIO_BUCKETS - 1,
+        Math.round((interval / expected) * 16),
+      );
+      ratios[bucket] = (ratios[bucket] ?? 0) + 1;
       samples++;
+      triangles += submittedTriangles;
       if (isFullRate) fullRate++;
       elapsed += interval;
       if (elapsed < WINDOW_MS || samples < WINDOW_FRAMES) return null;
       const ratio = ratioPercentile(ratios, samples, 0.75);
       const isFull = fullRate >= samples * 0.75;
+      const workload = triangles / samples;
       restart(0);
       windowsSinceRaise++;
       const steppedFrom = loweredFrom;
@@ -227,7 +275,21 @@ export const createRenderQualityGovernor = (initial: GovernorState) => {
       }
       slowWindows = 0;
       if (ratio <= HEALTHY_RATIO && isFull && level > 0) {
-        if (++healthyWindows >= patience) return change(level - 1);
+        // At the display limit a healthy interval alone cannot tell us whether
+        // a rejected promotion is now affordable. Compare two-second averages
+        // at the same level so a brief culling change cannot unlock it.
+        if (
+          failedRaise?.held &&
+          failedRaise.level === level &&
+          workload >= failedRaise.triangles * LIGHTER_SCENE_RATIO
+        ) {
+          healthyWindows = 0;
+          return null;
+        }
+        if (++healthyWindows >= patience) {
+          raisedAt = workload;
+          return change(level - 1);
+        }
         return null;
       }
       healthyWindows = 0;
@@ -244,6 +306,7 @@ export const sessionRenderQuality = new Map<
     patience: number;
     resolutionFloor: number;
     ineffectiveEffects: readonly VisualEffect[];
+    ineffectiveDetails?: readonly AdaptiveDetail[];
     /** Device settings the rejections were measured under; any change discards them. */
     settings: string;
   }
@@ -259,11 +322,19 @@ export const publishRenderQualityStatus = (
 ) => {
   const previous = statuses.get(owner);
   if (
+    previous?.isDetailReduced === status?.isDetailReduced &&
+    previous?.isModelReduced === status?.isModelReduced &&
     previous?.isResolutionReduced === status?.isResolutionReduced &&
     previous?.disabled.join() === status?.disabled.join()
   )
     return;
-  if (status && (status.isResolutionReduced || status.disabled.length))
+  if (
+    status &&
+    (status.isDetailReduced ||
+      status.isModelReduced ||
+      status.isResolutionReduced ||
+      status.disabled.length)
+  )
     statuses.set(owner, status);
   else if (!statuses.delete(owner)) return;
   for (const listener of statusListeners) listener();
@@ -272,13 +343,19 @@ export const publishRenderQualityStatus = (
 /** Union of every scene's current reductions. */
 export const readRenderQualityStatus = (): QualityStatus => {
   const disabled = new Set<VisualEffect>();
-  let isResolutionReduced = false;
+  let isResolutionReduced = false,
+    isModelReduced = false,
+    isDetailReduced = false;
   for (const status of statuses.values()) {
     isResolutionReduced ||= status.isResolutionReduced;
+    isDetailReduced ||= status.isDetailReduced;
+    isModelReduced ||= status.isModelReduced;
     for (const effect of status.disabled) disabled.add(effect);
   }
   return {
     isResolutionReduced,
+    isDetailReduced,
+    isModelReduced,
     disabled: ADAPTIVE_EFFECTS.filter((effect) => disabled.has(effect)),
   };
 };
@@ -323,13 +400,21 @@ const USEFUL_STEP_RATIO = 0.9;
 const MAX_HEALTHY_WINDOWS = 60;
 /** A slowdown this many windows after a step up counts as that step failing. */
 const REGRESSION_WINDOWS = 5;
+const LIGHTER_SCENE_RATIO = 0.75;
 
 /** Renderer density and session-disabled effects at one quality level. */
-export type QualityLevel = { resolution: number; disabled: readonly VisualEffect[] };
+export type QualityLevel = {
+  resolution: number;
+  disabled: readonly VisualEffect[];
+  reduced?: readonly AdaptiveDetail[];
+};
+export type AdaptiveDetail = "environment" | "models";
 type GovernorState = { level: number; patience: number };
 /** Rejected: a step down that did not speed frames up and was undone. */
 type QualityStep = "lowered" | "raised" | "rejected";
 type QualityStatus = {
   isResolutionReduced: boolean;
+  isDetailReduced: boolean;
+  isModelReduced: boolean;
   disabled: readonly VisualEffect[];
 };

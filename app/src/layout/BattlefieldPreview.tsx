@@ -16,6 +16,7 @@ import {
   type CombatBiome,
   type ContentProposalEntityType,
 } from "@/drizzle/constants";
+import { useCharacterModelSources } from "@/hooks/characterModels";
 import {
   type BattlefieldViewport,
   battlefieldSceneOf,
@@ -45,6 +46,7 @@ interface BattlefieldPreviewProps {
  */
 export const BattlefieldPreview: React.FC<BattlefieldPreviewProps> = (props) => {
   const { entityType, entityId, fields, sounds } = props;
+  const sources = useCharacterModelSources();
   const mountRef = useRef<HTMLDivElement>(null);
   const previewRef = useRef<FieldPreview | null>(null);
   // Muted until asked: the field loops, and a desk full of suggestions should stay quiet.
@@ -76,6 +78,7 @@ export const BattlefieldPreview: React.FC<BattlefieldPreviewProps> = (props) => 
     let observer: IntersectionObserver | null = null;
     setIsUnsupported(false);
     void createBattlefieldPreview({
+      sources,
       signal: controller.signal,
       scene: JSON.parse(signature),
       assets: assets ?? [],
@@ -118,7 +121,7 @@ export const BattlefieldPreview: React.FC<BattlefieldPreviewProps> = (props) => 
       if (previewRef.current === preview) previewRef.current = null;
       preview?.dispose();
     };
-  }, [signature, soundSignature, isReady, assets, viewport, background, zoom]);
+  }, [signature, soundSignature, isReady, assets, viewport, background, zoom, sources]);
 
   if (!scene) {
     return <p className="text-xs opacity-70">Draws nothing on the battlefield.</p>;

@@ -74,7 +74,8 @@ import {
   userItem,
 } from "@/drizzle/schema";
 import { filterRollableBloodlines } from "@/libs/bloodline";
-import { characterSelectionError } from "@/libs/characterSprites/appearance";
+import { resolveItemSprite } from "@/libs/characterSprites/appearance";
+import { characterSelectionError } from "@/libs/characterSprites/equipment";
 import { findLoadoutHotkeyConflict } from "@/libs/combat/hotkeys";
 import { hasAppearAnimation } from "@/libs/combat/util";
 import {
@@ -188,7 +189,10 @@ import {
   getRepairKits,
   needsInventoryRepair,
 } from "@/libs/repair";
-import { reservedContentDeletionError } from "@/libs/reservedContent";
+import {
+  reservedContentDeletionError,
+  reservedNpcGarmentError,
+} from "@/libs/reservedContent";
 import { collapseRewards } from "@/libs/rewards";
 import { filterRollableSageModes } from "@/libs/sageMode";
 import {
@@ -210,7 +214,11 @@ import {
 import { updateUserForActionReadiness } from "@/queries/actionReadiness";
 import { fetchItemBloodlineRolls, fetchRollableBloodlines } from "@/queries/bloodline";
 import { findCharacterDesignForSelection } from "@/queries/characterSprites";
-import { clearCosmeticVariant, deleteItemCosmetics } from "@/queries/cosmetic";
+import {
+  clearCosmeticVariant,
+  deleteItemCosmetics,
+  listAiCosmeticUsers,
+} from "@/queries/cosmetic";
 import { attemptFortify, findFortifyEvolutions } from "@/queries/fortify";
 import { listHuntingHabitats } from "@/queries/hunting";
 import type { UserItemMergeBucketRow } from "@/queries/item";
@@ -272,6 +280,7 @@ import {
   insertUserItems,
   insertUserItemVariantForPurchaseVariant,
   kessenGoodsCondition,
+  listAffectedAisForItemDelete,
   listItemEffectReferencesForDelete,
   listItemForDelete,
   listItemForGetAll,
@@ -286,7 +295,7 @@ import {
   listItemVariantForGetItemVariants,
   listItemVariantForUpsertItemVariant,
   listItemVariantRequiringItemForDelete,
-  listItemVariantRequiringItemForUpdate,
+  listItemVariantsForUpdate,
   listPetSpeciesForFetchRewardPetSpecies,
   listPurchaseCounters,
   listQuestForGetItemRelations,
@@ -398,6 +407,7 @@ import {
   readCacheReceipt,
 } from "@/server/utils/cacheConsumption";
 import { itemDefinitions } from "@/server/utils/caches/itemDefinitions";
+import { invalidateOverworldSectorPlacements } from "@/server/utils/caches/overworldSectorPlacements";
 import {
   consumeUserItemAtomically,
   MERGE_STACK_CLAIM_TIMEOUT_MS,
@@ -901,7 +911,7 @@ export const itemRouter = createTRPCRouter({
           return errorResponse(
             input.force
               ? "Delete incomplete — an evolution or variant now requires this item. Remove the reference and retry."
-              : "Delete incomplete — a player, quest, item effect, evolution or variant now uses this item. Review its impact and retry.",
+              : "Delete incomplete — a player, AI wardrobe, quest, item effect, evolution or variant now uses this item. Review its impact and retry.",
           );
         }
         // Record the deletion before retryable cleanup loses the item's metadata.
@@ -909,9 +919,10 @@ export const itemRouter = createTRPCRouter({
       }
       // Variant saves require a live parent; load variant and owner cleanup lists together
       // once the parent is gone.
-      const [variants, owners] = await Promise.all([
+      const [variants, owners, affectedAis] = await Promise.all([
         listItemVariantForDelete(ctx.drizzle, input),
         listItemOwnersForDelete(ctx.drizzle, input),
+        listAffectedAisForItemDelete(ctx.drizzle, input.id),
       ]);
       if (variants.length > 0) {
         await deleteUserItemVariantForDelete(ctx.drizzle, variants);
@@ -927,16 +938,21 @@ export const itemRouter = createTRPCRouter({
           owners,
         );
       }
+      const reason = deletedReason("ITEM", entry?.name ?? input.id, user.username);
       await Promise.all([
         deleteItemCosmetics(ctx.drizzle, input.id),
         deleteRecipesForItem(ctx.drizzle, input.id),
         deleteUserItemForDelete(ctx.drizzle, input),
         deleteUserItemImbuementForDelete(ctx.drizzle, input),
+        outdateProposalsFor(ctx.drizzle, "ITEM", [input.id], reason),
+      ]);
+      await Promise.all([
+        invalidateOverworldSectorPlacements(),
         outdateProposalsFor(
           ctx.drizzle,
-          "ITEM",
-          [input.id],
-          deletedReason("ITEM", entry?.name ?? input.id, user.username),
+          "AI",
+          affectedAis.map(({ id }) => id),
+          reason,
         ),
       ]);
       const removed = owners.reduce((sum, owner) => sum + owner.quantity, 0);
@@ -975,7 +991,7 @@ export const itemRouter = createTRPCRouter({
         titleError,
         characterDesign,
         warehouseVillage,
-        requiredByVariants,
+        affectedVariants,
         cardRows,
         recipes,
       ] = await Promise.all([
@@ -1007,7 +1023,7 @@ export const itemRouter = createTRPCRouter({
         input.data.villageId
           ? findWarehouseVillage(ctx.drizzle, input.data.villageId)
           : Promise.resolve(undefined),
-        listItemVariantRequiringItemForUpdate(ctx.drizzle, input),
+        listItemVariantsForUpdate(ctx.drizzle, input),
         isKessenPackId(input.id) &&
         input.data.effects.filter(isWeightedCacheEffect).length > 1
           ? listKessenCards(ctx.drizzle)
@@ -1037,12 +1053,32 @@ export const itemRouter = createTRPCRouter({
         );
         if (pityProblem) return errorResponse(pityProblem);
       }
+      const garmentError = reservedNpcGarmentError(
+        entry.id,
+        input.data.slot,
+        input.data.characterProfile,
+      );
+      if (garmentError) return errorResponse(garmentError);
+      const movesToHand = input.data.slot === "HAND" && entry.slot !== "HAND";
       const spriteError = characterSelectionError(
         input.data.characterProfile,
-        entry.characterProfile,
+        movesToHand ? null : entry.characterProfile,
         characterDesign,
+        input.data.slot,
       );
       if (spriteError) return errorResponse(spriteError);
+      if (movesToHand) {
+        for (const variant of affectedVariants) {
+          if (variant.itemId !== entry.id) continue;
+          const error = characterSelectionError(
+            variant.characterProfile,
+            null,
+            variant.design,
+            input.data.slot,
+          );
+          if (error) return errorResponse(`${variant.name}: ${error}`);
+        }
+      }
       if (entry.id === TUTORIAL_ITEM_ID && input?.data?.hidden)
         return errorResponse("Cannot hide tutorial item");
       if (input.data.villageId && !warehouseVillage)
@@ -1068,8 +1104,9 @@ export const itemRouter = createTRPCRouter({
       // Only refuse unlocks this save takes away: a token that already cannot unlock a
       // variant stays editable. A variant bound to it mid-save can slip through, which
       // staff undo by restoring the effect.
-      const lostVariants = requiredByVariants.filter(
+      const lostVariants = affectedVariants.filter(
         (variant) =>
+          variant.requiresItem &&
           canUnlockVariant(entry.effects, variant.id) &&
           !canUnlockVariant(input.data.effects, variant.id),
       );
@@ -1185,6 +1222,7 @@ export const itemRouter = createTRPCRouter({
         [entry.id],
         editedReason("ITEM", entry.name, user.username),
       );
+      await invalidateOverworldSectorPlacements();
       await callDiscordContent(user.username, entry.name, diff, entry.image);
       return { success: true, message: `Data updated: ${diff.join(". ")}` };
     }),
@@ -1667,10 +1705,20 @@ export const itemRouter = createTRPCRouter({
       if (user.isBanned) return errorResponse("You are banned");
       if (!canChangeContent(user.role)) return errorResponse("Not allowed");
       if (!parentItem) return errorResponse("Item not found");
+      if (input.variant.id) {
+        const garmentError = reservedNpcGarmentError(
+          parentItem.id,
+          parentItem.slot,
+          resolveItemSprite(parentItem, input.variant).profile,
+          input.variant.id,
+        );
+        if (garmentError) return errorResponse(garmentError);
+      }
       const spriteError = characterSelectionError(
         input.variant.characterProfile,
         existing.find((variant) => variant.id === input.variant.id)?.characterProfile,
         characterDesign,
+        parentItem.slot,
       );
       if (spriteError) return errorResponse(spriteError);
       if (input.variant.requiredItemId && !requiredItem)
@@ -1759,6 +1807,7 @@ export const itemRouter = createTRPCRouter({
         [parentItem.id],
         editedReason("ITEM", parentItem.name, user.username),
       );
+      await invalidateOverworldSectorPlacements();
       return { success: true, message: "Variant saved" };
     }),
   // Admin: delete a variant
@@ -1783,16 +1832,29 @@ export const itemRouter = createTRPCRouter({
         updateUserItemForDeleteItemVariant(ctx.drizzle, input),
       ]);
       // Step 2: delete the variant row itself (after FK dependents are cleared)
-      await deleteItemVariantById(ctx.drizzle, input.variantId);
+      const [wardrobeAis] = await Promise.all([
+        listAiCosmeticUsers(ctx.drizzle, input),
+        deleteItemVariantById(ctx.drizzle, input.variantId),
+      ]);
       await clearCosmeticVariant(ctx.drizzle, input.variantId);
-      if (variant?.item) {
-        await outdateProposalsFor(
+      const reason = variant?.item
+        ? editedReason("ITEM", variant.item.name, user.username)
+        : `Variant ${input.variantId} was deleted by ${user.username}`;
+      await Promise.all([
+        invalidateOverworldSectorPlacements(),
+        outdateProposalsFor(
           ctx.drizzle,
           "ITEM",
-          [variant.item.id],
-          editedReason("ITEM", variant.item.name, user.username),
-        );
-      }
+          variant?.item ? [variant.item.id] : [],
+          reason,
+        ),
+        outdateProposalsFor(
+          ctx.drizzle,
+          "AI",
+          wardrobeAis.map(({ id }) => id),
+          reason,
+        ),
+      ]);
       return { success: true, message: "Variant deleted" };
     }),
   // Purchase a variant with in-game currency
@@ -4385,10 +4447,11 @@ export const recordOwnedDeleteActionLogs = async (
 
 /** Read everything that still depends on an item: owner totals and content references. */
 const fetchItemDeleteImpact = async (client: DrizzleClient, input: { id: string }) => {
-  const [[ownerSummary], quests, items] = await Promise.all([
+  const [[ownerSummary], quests, items, wardrobeAis] = await Promise.all([
     summarizeItemOwnersForDelete(client, input),
     listQuestReferencesForDelete(client, input),
     listItemEffectReferencesForDelete(client, input),
+    listAiCosmeticUsers(client, { itemId: input.id }),
   ]);
   const ownerCount = ownerSummary?.ownerCount ?? 0;
   const learnedRecipeCount = ownerSummary?.learnedRecipeCount ?? 0;
@@ -4398,8 +4461,13 @@ const fetchItemDeleteImpact = async (client: DrizzleClient, input: { id: string 
     quantity: ownerSummary?.quantity ?? 0,
     quests,
     items,
+    wardrobeAis,
     inUse:
-      ownerCount > 0 || learnedRecipeCount > 0 || quests.length > 0 || items.length > 0,
+      ownerCount > 0 ||
+      learnedRecipeCount > 0 ||
+      quests.length > 0 ||
+      items.length > 0 ||
+      wardrobeAis.length > 0,
   };
 };
 
@@ -4414,6 +4482,8 @@ const describeItemDeleteImpact = (
       `${plural(impact.ownerCount, "player")} ${impact.ownerCount === 1 ? "owns" : "own"} it (${impact.quantity} in total)`,
     impact.learnedRecipeCount > 0 &&
       `${plural(impact.learnedRecipeCount, "player")} ${impact.learnedRecipeCount === 1 ? "has" : "have"} learned its recipe`,
+    impact.wardrobeAis.length > 0 &&
+      `${plural(impact.wardrobeAis.length, "AI wardrobe")} ${impact.wardrobeAis.length === 1 ? "uses" : "use"} it (${impact.wardrobeAis.map((ai) => ai.name).join(", ")})`,
     impact.quests.length > 0 &&
       `${plural(impact.quests.length, "quest")} ${impact.quests.length === 1 ? "references" : "reference"} it (${impact.quests.map((q) => q.name).join(", ")})`,
     impact.items.length > 0 &&

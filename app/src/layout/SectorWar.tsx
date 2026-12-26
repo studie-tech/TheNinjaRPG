@@ -12,6 +12,7 @@ import { useAdminEndWar } from "@/hooks/useWarActions";
 import Confirm from "@/layout/Confirm";
 import Image from "@/layout/Image";
 import Modal from "@/layout/Modal";
+import { PageArt } from "@/layout/PageArt";
 import StatusBar from "@/layout/StatusBar";
 import { showMutationToast } from "@/libs/toast";
 import { isFactionVillage } from "@/libs/war";
@@ -82,13 +83,15 @@ export const SectorWar: React.FC<{
               </Button>
             )}
           </div>
-          <Image
-            src={WAR_SHRINE_IMAGE}
-            alt="War Shrine"
-            width={200}
-            height={200}
-            className={war.defenderShrineHp <= 0 ? "opacity-50 grayscale" : ""}
-          />
+          <PageArt>
+            <Image
+              src={WAR_SHRINE_IMAGE}
+              alt="War Shrine"
+              width={200}
+              height={200}
+              className={war.defenderShrineHp <= 0 ? "opacity-50 grayscale" : ""}
+            />
+          </PageArt>
           <div className="w-full max-w-md space-y-2">
             <div>
               <p className="font-medium text-sm">Shrine - Sector {war.sector}</p>

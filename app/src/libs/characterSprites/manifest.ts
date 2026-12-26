@@ -1,7 +1,6 @@
 import {
   type CharacterCatalog,
   expandCharacterDesignVariants,
-  mergeCharacterCatalogs,
 } from "@/libs/characterSprites/catalog";
 import { readCharacterMediaJson } from "@/libs/characterSprites/media";
 import {
@@ -36,25 +35,23 @@ export const readCharacterManifest = (
   const key = `${id}:${reference.url}:${reference.sha256}:${reference.bytes}:${reference.category}`;
   const previous = loaded.get(key);
   if (previous) return previous.value;
-  const value = readCharacterMediaJson(
-    reference.url,
-    new AbortController().signal,
-    reference,
-  ).then((raw) => {
-    const result = decodeCharacterManifest(id, reference, raw);
-    const entry = loaded.get(key);
-    // A replaced request must not charge the new owner's retained bytes.
-    if (entry?.value === value) {
-      entry.bytes = new TextEncoder().encode(JSON.stringify(raw)).length;
-      heldBytes += entry.bytes;
-      while (heldBytes > MAX_BYTES || loaded.size > 128) {
-        const oldest = loaded.keys().next().value!;
-        heldBytes -= loaded.get(oldest)!.bytes;
-        loaded.delete(oldest);
+  const value = readCharacterMediaJson(reference, new AbortController().signal).then(
+    (raw) => {
+      const result = decodeCharacterManifest(id, reference, raw);
+      const entry = loaded.get(key);
+      // A replaced request must not charge the new owner's retained bytes.
+      if (entry?.value === value) {
+        entry.bytes = new TextEncoder().encode(JSON.stringify(raw)).length;
+        heldBytes += entry.bytes;
+        while (heldBytes > MAX_BYTES || loaded.size > 128) {
+          const oldest = loaded.keys().next().value!;
+          heldBytes -= loaded.get(oldest)!.bytes;
+          loaded.delete(oldest);
+        }
       }
-    }
-    return result;
-  });
+      return result;
+    },
+  );
   loaded.set(key, { value, bytes: 0 });
   void value.catch(() => {
     if (loaded.get(key)?.value === value) loaded.delete(key);
@@ -108,25 +105,6 @@ export const decodeCharacterManifest = (
   return { metadata: parsed.metadata, catalog };
 };
 
-/** Resolve only published designs referenced by a scene; artwork bytes stay on the media CDN. */
-const scenes = new WeakMap<CharacterSceneSources, Promise<CharacterCatalog>>();
-export const loadCharacterSceneSources = (
-  sources: CharacterSceneSources,
-): Promise<CharacterCatalog> => {
-  const previous = scenes.get(sources);
-  if (previous) return previous;
-  const value = Promise.all(
-    sources.manifests.map(
-      async ({ id, manifest }) => (await readCharacterManifest(id, manifest)).catalog,
-    ),
-  ).then((manifests) =>
-    mergeCharacterCatalogs([unpackCharacterCatalog(sources.catalog), ...manifests]),
-  );
-  scenes.set(sources, value);
-  void value.catch(() => scenes.delete(sources));
-  return value;
-};
-
 /** Expand one selected design only when an editor or validation flow needs editable variants. */
 export const resolveCharacterAsset = async <
   T extends {
@@ -137,7 +115,12 @@ export const resolveCharacterAsset = async <
 >(
   asset: T,
 ): Promise<T> => {
-  if (!asset.characterManifest || asset.characterConfig) return asset;
+  if (
+    !asset.characterManifest ||
+    asset.characterManifest.format === "model" ||
+    asset.characterConfig
+  )
+    return asset;
   const { metadata, catalog } = await readCharacterManifest(
     asset.id,
     asset.characterManifest,

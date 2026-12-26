@@ -485,7 +485,7 @@ export const TUTORIAL_STEPS: TutorialStepConfig[] = [
     chapter: "academy",
     title: "To the academy",
     wayLead:
-      "The masked one will be back, and we'll make sure you're ready. Your training begins at the academy, here in Horizon. The <b>location menu</b> always opens the place you stand in.",
+      "The masked one will be back, and we'll make sure you're ready. Your training begins at the academy, here in Horizon.",
     description:
       "Every building in Horizon has its use. Yours today is the <b>academy</b>.",
     action: "Tap Academy.",
@@ -513,7 +513,7 @@ export const TUTORIAL_STEPS: TutorialStepConfig[] = [
     chapter: "academy",
     title: "Training Grounds",
     wayLead:
-      "Courage got you through one fight. Skill will get you through the rest. The training grounds are back through the <b>location menu</b>.",
+      "Courage got you through one fight. Skill will get you through the rest. Head back to the village for the <b>training grounds</b>.",
     description:
       "Shinobi grow a little every day, and the <b>training grounds</b> are where it happens.",
     action: "Tap Training Grounds.",
@@ -888,7 +888,7 @@ export const TUTORIAL_STEPS: TutorialStepConfig[] = [
     chapter: "bond",
     title: "Wake Island",
     description:
-      "Wake Island! Smell that sea air? Its buildings open from the location menu, just like at home.",
+      "Wake Island! Smell that sea air? You can explore its buildings just like at home.",
     action: "Tap Wake Island in the location menu.",
     elementIds: ["tutorial-village"],
     page: TUTORIAL_ANY_PAGE,

@@ -13,6 +13,7 @@ import * as Image from "@/layout/Image";
 import * as RamenShop from "@/layout/RamenShop";
 import * as toast from "@/libs/toast";
 import type { UserWithRelations } from "@/server/api/routers/profile";
+import { LayoutContextProvider } from "@/utils/LayoutContext";
 import * as routing from "@/utils/routing";
 import * as UserContext from "@/utils/UserContext";
 import {
@@ -156,6 +157,19 @@ describe("ramen menu", () => {
     expect(bowl.disabled).toBe(true);
     fireEvent.click(bowl);
     expect(purchase).not.toHaveBeenCalled();
+  });
+
+  it("orders by bowl name in World Centric without loading the shop or bowl art", async () => {
+    const view = render(
+      <LayoutContextProvider value="sector" isPixelLanding={false}>
+        <RamenShop.default showImage />
+      </LayoutContextProvider>,
+    );
+    expect(view.container.querySelector("img")).toBeNull();
+    const bowl = view.getByRole("button", { name: /Small Bowl/ });
+    expect(bowl.closest("#tutorial-ramen-menu")).toBeTruthy();
+    await act(async () => fireEvent.click(bowl));
+    expect(purchase).toHaveBeenCalledWith({ ramen: "small" });
   });
 
   it("retains the public ramen shop's welcome image and shared menu", async () => {

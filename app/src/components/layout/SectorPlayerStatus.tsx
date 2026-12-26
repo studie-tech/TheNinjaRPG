@@ -1,6 +1,6 @@
 "use client";
 
-import { Clock } from "lucide-react";
+import { ChevronDown, Clock } from "lucide-react";
 import { useRef, useState } from "react";
 import {
   Dialog,
@@ -30,6 +30,7 @@ import { useUserDataSelector } from "@/utils/UserContext";
 
 /** Live character shortcuts with detailed resources and timers available on demand. */
 export function SectorPlayerStatus({ hasLocation }: { hasLocation: boolean }) {
+  const [expanded, setExpanded] = useState(false);
   const [detailsOpen, setDetailsOpen] = useState(false);
   const resources = useRef<HTMLFieldSetElement>(null);
   const detailsFocus = useRef<string | null>(null);
@@ -82,17 +83,6 @@ export function SectorPlayerStatus({ hasLocation }: { hasLocation: boolean }) {
               <span data-player-summary-label>Status:</span>
               <StatusLink status={identity.status} />
             </span>
-            {identity.village && (
-              <Link
-                href="/village"
-                className="player-status-village"
-                aria-label={identity.village}
-                title={identity.village}
-              >
-                <span data-player-summary-label>Village:</span>
-                {identity.village}
-              </Link>
-            )}
           </div>
         </div>
         <fieldset
@@ -103,19 +93,42 @@ export function SectorPlayerStatus({ hasLocation }: { hasLocation: boolean }) {
           <ProfilePools compact onInspect={inspectResources} />
           <ProfileLevel compact onInspect={inspectResources} />
         </fieldset>
-        <SectorCombatStats />
+        <div className="player-status-shortcuts">
+          <ProfileMoney hasLocation={hasLocation} compact />
+          <button
+            type="button"
+            className="player-status-expand"
+            aria-label="Character shortcuts"
+            aria-expanded={expanded}
+            onClick={() => setExpanded(!expanded)}
+          >
+            <ChevronDown size={16} />
+          </button>
+        </div>
         <section
-          className="player-status-shortcuts"
+          hidden={!expanded}
+          className="player-status-more world-glass"
           aria-label="Character shortcuts"
           onFocusCapture={(event) =>
             event.target.scrollIntoView({ block: "nearest", inline: "nearest" })
           }
         >
-          <ProfileMoney hasLocation={hasLocation} compact />
+          {identity.village && (
+            <Link
+              href="/village"
+              className="player-status-village"
+              aria-label={identity.village}
+              title={identity.village}
+            >
+              <span data-player-summary-label>Village:</span>
+              {identity.village}
+            </Link>
+          )}
           <ProfileDailyActivities compact />
           <ProfileReputation compact />
           <ProfileTimers compact />
           <ProfileBracket compact />
+          <SectorCombatStats />
           <span
             role="timer"
             aria-live="off"

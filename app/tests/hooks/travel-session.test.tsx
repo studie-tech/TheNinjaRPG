@@ -4,7 +4,6 @@ import { act, cleanup, renderHook, waitFor } from "@testing-library/react";
 import type { PropsWithChildren } from "react";
 import * as client from "@/app/_trpc/client";
 import { MAP_WAKE_ISLAND_SECTOR } from "@/drizzle/constants";
-import * as character from "@/hooks/characterSprites";
 import * as map from "@/hooks/map";
 import * as navigation from "@/hooks/navigation";
 import * as tutorial from "@/hooks/tutorial";
@@ -68,7 +67,6 @@ beforeEach(() => {
   }));
   vi.spyOn(userContext, "useUserDataRef").mockImplementation(() => ({ current: user }));
   vi.spyOn(map, "useMap").mockReturnValue({ globe, mapError: false });
-  vi.spyOn(character, "useCharacterCatalogLoader").mockReturnValue(vi.fn());
   vi.spyOn(tutorial, "useTutorialStep").mockImplementation(
     () => ({ currentStep, completeTutorialAction }) as never,
   );
@@ -222,12 +220,10 @@ describe("travel session ownership", () => {
     await ready(test);
     act(() => {
       test.result.current.setTargetPosition({ x: 1, y: 1 });
-      test.result.current.setWorldExpanded(true);
     });
     act(() => test.result.current.handleGlobalMove(2));
     await waitFor(() => expect(test.result.current.isStartingTravel).toBe(true));
     expect(test.result.current.targetPosition).toBeNull();
-    expect(test.result.current.isWorldExpanded).toBe(false);
     expect(user).toMatchObject({
       sector: 1,
       longitude: 0,
@@ -279,6 +275,67 @@ describe("travel session ownership", () => {
     expect(refreshUser).toHaveBeenCalledTimes(2);
   });
 
+  it.each(["preview", "confirmed", "offline"])(
+    "shares an in-flight ring at a crossing and falls back on failure (%s)",
+    async (crossing) => {
+      const ring = deferred();
+      const layout = (center: number) => ({
+        center,
+        entries: [center - 1, center, center + 1].filter(Boolean).map((sector) => ({
+          sector,
+          dx: sector - center,
+          dy: 0,
+        })),
+      });
+      const entry = (sector: number) => ({
+        sector,
+        map: packSectorMap(sectorMap(3, 3, undefined, { sector })),
+      });
+      const test = setup(undefined, async (path, input) => {
+        if (path === "worldMap.getPackedSectorWindow") {
+          const { sector: center } = input as { sector: number };
+          return {
+            center,
+            windowLayouts: [layout(center), layout(center + 1)],
+            sectors: layout(center).entries.map((e) => ({ ...e, ...entry(e.sector) })),
+          };
+        }
+        const { center } = input as { center: number };
+        if (center === 1) await ring.promise;
+        return {
+          windowLayouts: [layout(center), layout(center + 1)],
+          entries: [entry(center + 2)],
+          missingSectors: [],
+        };
+      });
+      await ready(test);
+      const boots = () =>
+        test.read.mock.calls.filter(
+          ([path]) => path === "worldMap.getPackedSectorWindow",
+        );
+      if (crossing === "preview") {
+        act(() =>
+          test.result.current.sectorWindow!.stream.onWindowPreview({
+            from: 1,
+            sector: 2,
+          }),
+        );
+      } else {
+        user = { ...user!, sector: 2 };
+        test.rerender();
+      }
+      expect(boots()).toHaveLength(1);
+      if (crossing !== "offline") ring.resolve();
+      else ring.reject(new Error("offline"));
+      await waitFor(() =>
+        expect(
+          test.result.current.sectorWindow?.stream.read().map((s) => s.sector),
+        ).toEqual([1, 2, 3]),
+      );
+      expect(boots()).toHaveLength(crossing === "offline" ? 2 : 1);
+    },
+  );
+
   it.each([true, false])(
     "reassembles a cached bootstrap after walking beyond its ring, neighbor published: %s",
     async (neighborPublished) => {
@@ -318,6 +375,23 @@ describe("travel session ownership", () => {
         };
       });
       await ready(test);
+      const preview = test.result.current.sectorWindow!.stream.onWindowPreview;
+      const center = () =>
+        test.result.current.sectorWindow?.stream.read().find((s) => !s.dx && !s.dy)
+          ?.sector;
+      await waitFor(() => expect(test.result.current.hasOpenedSector).toBeTrue());
+      const session = test.result.current;
+      act(() => preview({ from: 10, sector: 11 }));
+      await waitFor(() => expect(center()).toBe(11));
+      expect(test.result.current).toBe(session);
+      expect(test.result.current.currentSectorMap?.sector).toBe(10);
+      expect(test.read).toHaveBeenCalledWith(
+        "worldMap.getPackedSectorEntries",
+        expect.objectContaining({ center: 11 }),
+      );
+      act(() => preview(undefined));
+      await waitFor(() => expect(center()).toBe(10));
+      act(() => preview({ from: 10, sector: 11 }));
       for (const sector of [11, 12]) {
         user = { ...user!, sector };
         test.rerender();
@@ -337,9 +411,9 @@ describe("travel session ownership", () => {
           ([path]) => path === "worldMap.getPackedSectorWindow",
         ),
       ).toHaveLength(1);
-      expect(test.result.current.sectorWindow?.sectors.map((s) => s.sector)).toEqual(
-        neighborPublished ? [9, 10, 11] : [10, 11],
-      );
+      expect(
+        test.result.current.sectorWindow?.stream.read().map((s) => s.sector),
+      ).toEqual(neighborPublished ? [9, 10, 11] : [10, 11]);
     },
   );
 

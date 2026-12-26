@@ -2,12 +2,12 @@ import { afterEach, beforeEach, expect, it, vi } from "bun:test";
 import { QueryClient, QueryObserver } from "@tanstack/react-query";
 import { act, cleanup, fireEvent, render, renderHook } from "@testing-library/react";
 import { getDefaultStore } from "jotai";
-import * as dynamic from "next/dynamic";
 import * as navigation from "next/navigation";
-import { type ReactNode, useMemo, useState } from "react";
+import type { ReactNode } from "react";
 import * as client from "@/app/_trpc/client";
+import TravelPage from "@/app/[shell]/travel/page";
 import type { UserUpdate, UserUpdateOptions } from "@/deltas/profile";
-import * as character from "@/hooks/characterSprites";
+import * as gameScene from "@/hooks/game-scene";
 import * as map from "@/hooks/map";
 import * as tutorial from "@/hooks/tutorial";
 import { useGameMenu } from "@/hooks/useGameMenu";
@@ -21,7 +21,12 @@ import * as ItemLoadoutSelector from "@/layout/ItemLoadoutSelector";
 import * as JutsuLoadoutSelector from "@/layout/JutsuLoadoutSelector";
 import * as TravelPosition from "@/layout/TravelPositionLabel";
 import { confirmedTravelHrefAtom } from "@/libs/confirmedTravel";
-import { TravelNavigationContext } from "@/screens/travel/TravelNavigationContext";
+import {
+  TravelNavigationContext,
+  useTravelNavigation,
+} from "@/screens/travel/TravelNavigationContext";
+import { TravelScreen } from "@/screens/travel/TravelScreen";
+import { TravelView } from "@/screens/travel/TravelView";
 import type { UserWithRelations } from "@/server/api/routers/profile";
 import * as UserContext from "@/utils/UserContext";
 import { prepareUserUpdate, updateUserCache } from "@/utils/userCache";
@@ -32,25 +37,6 @@ import {
   restoreBrowserGlobals,
 } from "../../setup/browserGlobals";
 
-const sensoryCapture = vi.spyOn(client, "api" as never);
-// The imported controls retain this procedure, so delegate to each test's current hook.
-const sensoryEndpoint = {
-  useMutation: (options: unknown) =>
-    client.api.stealth.useSensory.useMutation(
-      options as Parameters<typeof client.api.stealth.useSensory.useMutation>[0],
-    ),
-};
-Object.assign(sensoryCapture, {
-  stealth: {
-    useSensory: sensoryEndpoint,
-  },
-});
-const dynamicSpy = vi.spyOn(dynamic, "default").mockReturnValue((() => null) as never);
-const { default: TravelPage } = await import("@/app/[shell]/travel/page");
-const { TravelScreen } = await import("@/screens/travel/TravelScreen");
-const { TravelView } = await import("@/screens/travel/TravelView");
-dynamicSpy.mockRestore();
-sensoryCapture.mockRestore();
 let actor: NonNullable<UserWithRelations>;
 const query = { data: undefined, isLoading: false, isFetching: false };
 const mutation = { mutate: vi.fn(), mutateAsync: vi.fn(), isPending: false };
@@ -81,6 +67,11 @@ beforeEach(() => {
   mutation.mutate.mockClear();
   mutation.isPending = false;
   installBrowserGlobals();
+  vi.spyOn(gameScene, "useGameScene").mockReturnValue({
+    scene: { current: null },
+    error: false,
+    isReady: false,
+  });
   actor = {
     userId: "actor",
     status: "AWAKE",
@@ -135,7 +126,6 @@ beforeEach(() => {
     globe: { tiles: {} },
     mapError: undefined,
   } as never);
-  vi.spyOn(character, "useCharacterCatalogLoader").mockReturnValue(vi.fn() as never);
   vi.spyOn(assetLibrary, "useMapAssetLibrary").mockReturnValue(query as never);
   vi.spyOn(sectorCache, "useSectorCacheUpdate").mockReturnValue({
     prepareSectorUpdate: () => 1,
@@ -389,11 +379,6 @@ for (const procedure of ["activateStealth", "useSensory"] as const)
           },
         ),
       });
-      if (procedure === "useSensory")
-        vi.spyOn(sensoryEndpoint, "useMutation").mockImplementation((options) => {
-          callbacks = options as typeof callbacks;
-          return mutation as never;
-        });
       try {
         render(<TravelPage />);
         await act(async () => {
@@ -771,7 +756,7 @@ it.each([false, true])(
       expect(box?.nextElementSibling === null).toBe(true);
     } else {
       expect(view.queryByRole("button", { name: "Map controls" })).toBeNull();
-      expect(view.getByRole("button", { name: "Expand world" })).toBeTruthy();
+      expect(view.queryByRole("button", { name: "Expand world" })).toBeNull();
       loadouts = box?.nextElementSibling;
     }
     expect(
@@ -799,14 +784,12 @@ it.each([false, true])(
 
 /** Render the same retained footer slots supplied by the sector frame. */
 function TravelNavigationHarness({ children }: { children: ReactNode }) {
-  const [controls, setControls] = useState<HTMLDivElement | null>(null);
-  const [view, setView] = useState<HTMLDivElement | null>(null);
-  const value = useMemo(() => ({ controls, view }), [controls, view]);
+  const value = useTravelNavigation();
   return (
     <TravelNavigationContext value={value}>
       <div>{children}</div>
-      <div ref={setControls} />
-      <div ref={setView} />
+      <div ref={value.setControls} />
+      <div ref={value.setView} />
     </TravelNavigationContext>
   );
 }

@@ -92,7 +92,7 @@ function SingleEditAsset({
       router.replace(returnTo);
     }
   };
-  const { saveFeedback, form, formData, handleAssetSubmit, isUpdating, saveError } =
+  const { saveFeedback, form, formData, handleAssetSubmit, isUpdating } =
     useAssetEditForm(asset, refetch);
   const [isPreparing, setIsPreparing] = useState(false);
   const [playing, setPlaying] = useState(false);
@@ -162,7 +162,6 @@ function SingleEditAsset({
                   : "Upload, replace or generate the artwork for this asset."}
             </p>
             <EditContent
-              feedback={saveFeedback}
               schema={gameAssetValidator}
               form={sharedForm}
               formData={mediaFields}
@@ -230,13 +229,7 @@ function SingleEditAsset({
             relationId={asset.id}
             allowImageUpload={canSave}
             onAccept={handleAssetSubmit}
-          >
-            {saveError && (
-              <p role="alert" className="text-destructive col-span-full text-sm">
-                {saveError}
-              </p>
-            )}
-          </EditContent>
+          />
           <p className="text-muted-foreground mt-3 text-xs">
             Folder names use letters and numbers; leave empty for Unfiled. Hidden assets
             remain in the library and are marked hidden for game content.

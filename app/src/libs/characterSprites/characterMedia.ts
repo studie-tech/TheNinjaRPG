@@ -1,14 +1,6 @@
-import { decodeCharacterMediaOffThread } from "@/libs/characterSprites/characterMediaClient";
-import {
-  type CharacterMedia,
-  MAX_CHARACTER_MEDIA_BYTES,
-} from "@/libs/characterSprites/characterMediaDecode";
+import type { CharacterMedia } from "@/libs/characterSprites/characterMediaDecode";
 import { characterDyeMask } from "@/libs/characterSprites/dyeMasks";
-import { createLeaseCache } from "@/libs/rendering/leaseCache";
-import { withAbortTimeout } from "@/utils/http";
-import { textureImageUrl } from "@/utils/image";
 import type { CharacterAssetSheet } from "@/validators/characterAsset";
-import { characterMediaUrlValidator } from "@/validators/characterAsset";
 import { characterMaterials } from "@/validators/characterSprites";
 
 /** Apply dye ramps to immutable shade IDs without downloading another image or tinting fixed details. */
@@ -40,14 +32,7 @@ export const shadeCharacterMedia = (
       linear(source.albedo[index * 3 + channel]!),
     );
     const reference = (surface && material.references?.[surface]) ?? material.reference;
-    const factor = Math.max(
-      0.45,
-      Math.min(
-        1.45,
-        (base[0]! * 0.2126 + base[1]! * 0.7152 + base[2]! * 0.0722) /
-          Math.max(0.01, reference),
-      ),
-    );
+    const factor = characterDyeIntensity(base, reference);
     for (let band = 0; band < bands; band++) {
       const t = band / 3,
         offset = (1 + index * bands + band) * 4;
@@ -83,73 +68,17 @@ export const shadeCharacterMedia = (
   return pixels;
 };
 
-/**
- * Idle bytes each character art cache keeps once its scene closes: 16 MB per GB of memory
- * the device reports (4 GB when the browser does not say), between 16 and 128 MB. A dressed
- * figure is about six layers of roughly 5 MB decoded and 4 MB shaded, so the player's own
- * figure and the last ones seen come back on the next map visit without being decoded again.
- */
-export const CHARACTER_ART_IDLE_BUDGET =
-  Math.min(
-    8,
-    Math.max(
-      1,
-      (typeof navigator === "undefined"
-        ? undefined
-        : (navigator as { deviceMemory?: number }).deviceMemory) ?? 4,
-    ),
-  ) *
-  16 *
-  1024 *
-  1024;
-
-const media = createLeaseCache<CharacterMedia>({
-  load: (key) =>
-    withAbortTimeout(async (signal) => {
-      const [url, painted] = JSON.parse(key) as [string, boolean];
-      characterMediaUrlValidator.parse(url);
-      const response = await fetch(textureImageUrl(url, 0), {
-        signal,
-        redirect: "error",
-      });
-      if (response.status !== 200 || !response.body)
-        throw new Error("Could not load character artwork");
-      const reader = response.body.getReader(),
-        chunks: Uint8Array[] = [];
-      let size = 0;
-      try {
-        while (true) {
-          const { value, done } = await reader.read();
-          if (done) break;
-          size += value.byteLength;
-          if (size > MAX_CHARACTER_MEDIA_BYTES)
-            throw new Error("Character artwork is too large");
-          chunks.push(value);
-        }
-      } finally {
-        await reader.cancel();
-      }
-      const bytes = new Uint8Array(size);
-      let offset = 0;
-      for (const chunk of chunks) {
-        bytes.set(chunk, offset);
-        offset += chunk.length;
-      }
-      const source = await decodeCharacterMediaOffThread(bytes);
-      // Painted layers use draw order; do not retain their unused placeholder depth buffer.
-      return painted ? { ...source, depth: new Uint8Array(0) } : source;
-    }, 30_000),
-  unload: () => Promise.resolve(),
-  bytes: (source) =>
-    source.depth.byteLength + source.indexes.byteLength + source.albedo.byteLength,
-  idleBudget: CHARACTER_ART_IDLE_BUDGET,
-  // Outfit changes share this queue so compressed and expanded buffers cannot peak for every layer at once.
-  maxConcurrentLoads: 2,
-});
-
-/** Scene and thumbnail leases share immutable downloads and decoded depth across every dye. */
-export const acquireCharacterMedia = (url: string, painted = false) =>
-  media.acquire(JSON.stringify([url, painted]));
+/** Preserve source material contrast when a sprite palette or model texture receives a dye. */
+export const characterDyeIntensity = (
+  linearRgb: readonly number[],
+  reference: number,
+  original = false,
+) => {
+  const [red = 0, green = 0, blue = 0] = linearRgb;
+  const ratio =
+    (red * 0.2126 + green * 0.7152 + blue * 0.0722) / Math.max(0.01, reference);
+  return original ? ratio : Math.max(0.45, Math.min(1.45, ratio));
+};
 
 const linear = (byte: number) => {
   const v = byte / 255;

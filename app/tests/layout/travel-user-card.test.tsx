@@ -56,14 +56,20 @@ const user = (patch: Partial<SectorUser> = {}): SectorUser =>
     ...patch,
   }) as SectorUser;
 
-const mount = (target: SectorUser, onClose = vi.fn()) => {
+const mount = (target: SectorUser, fromKeyboard = false) => {
+  const onClose = vi.fn();
   const trpcClient = fakeTrpcClient(async (path) => {
     requests.push(path);
     return [{ id: "leaf", name: "Akikaze", hexColor: "#123456" }];
   });
   const view = render(
     <TrpcTestProviders client={trpcClient} queryClient={queryClient}>
-      <TravelUserCard user={target} anchor={{ x: 200, y: 200 }} onClose={onClose} />
+      <TravelUserCard
+        fromKeyboard={fromKeyboard}
+        user={target}
+        anchor={{ x: 200, y: 200 }}
+        onClose={onClose}
+      />
     </TrpcTestProviders>,
   );
   return { ...view, onClose };
@@ -108,4 +114,18 @@ it("leaves focus outside the card, so the HP tooltip trigger is not ringed, and 
   expect(view.getByRole("dialog").contains(document.activeElement)).toBe(false);
   fireEvent.keyDown(view.getByRole("dialog"), { key: "Escape" });
   expect(view.onClose).toHaveBeenCalledTimes(1);
+});
+
+it("focuses the full profile link for keyboard users and returns to the map after Escape", async () => {
+  const map = render(<canvas tabIndex={0} />);
+  const canvas = map.container.querySelector("canvas")!;
+  canvas.focus();
+  const view = mount(user(), true);
+  const link = view.getByRole("link", { name: /View full profile/ });
+  expect(document.activeElement).toBe(link);
+  fireEvent.keyDown(link, { key: "Escape" });
+  expect(view.onClose).toHaveBeenCalledTimes(1);
+  view.unmount();
+  await flushRadixFocus();
+  expect(document.activeElement).toBe(canvas);
 });

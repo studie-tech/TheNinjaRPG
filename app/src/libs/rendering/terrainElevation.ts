@@ -68,6 +68,7 @@ export type TerrainField = {
 export const createTerrainField = (
   grid: Grid<TerrainHex>,
   cells: ReadonlyMap<TerrainHex, TerrainCell>,
+  options?: { singleStep?: boolean },
 ): TerrainField => {
   // Every flood and the smoothing pass walk the same neighbours, so each ring is found once.
   // Neighbours come from an axial index of the field's own tiles, never from grid lookups.
@@ -167,6 +168,20 @@ export const createTerrainField = (
     else if (level < lowest) smoothed.set(tile, Math.min(lowest, caps.get(tile) ?? 0));
   }
   for (const [tile, level] of smoothed) levels.set(tile, level);
+  // A combatant can step directly between any two neighbouring cells.
+  // Limit the rise outwards from each lower band, including newly lowered
+  // neighbours in the next pass. Coast and seabed levels stay unchanged.
+  if (options?.singleStep) {
+    for (let level = 0; level < MAX_LAND_TERRACE - 1; level++) {
+      for (const tile of land) {
+        if (levels.get(tile) !== level) continue;
+        for (const neighbour of around(tile)) {
+          if ((levels.get(neighbour) ?? 0) > level + 1)
+            levels.set(neighbour, level + 1);
+        }
+      }
+    }
+  }
   const vertices = new Map<number, { depth: number; frozen: number; count: number }>();
   for (const tile of cells.keys()) {
     const value = offshore.get(tile);
@@ -201,15 +216,6 @@ export const createTerrainField = (
   };
 };
 
-/**
- * Exact key of a corner sample. Corners average the integer shore distances and frost of at
- * most three tiles, so depth and frost are whole multiples of these steps.
- */
-export const waterSampleKey = (sample: WaterSample) =>
-  String.fromCharCode(
-    97 + Math.round(sample.depth * SHORE_REACH * 6) * 7 + Math.round(sample.frozen * 6),
-  );
-
 /** Records each tile's terrace and whether its stock water is frozen over. */
 export const applyTerrainField = (
   grid: Grid<TerrainHex>,
@@ -221,11 +227,11 @@ export const applyTerrainField = (
     tile.terrace = water
       ? Math.min(-1, field.level(tile))
       : Math.max(0, field.level(tile));
-    tile.frozen =
-      water &&
-      tile.corners.reduce((sum, point) => sum + field.sample(point).frozen, 0) /
-        tile.corners.length >=
-        0.5;
+    if (water) {
+      const corners = tile.corners;
+      const frost = corners.reduce((sum, point) => sum + field.sample(point).frozen, 0);
+      tile.frozen = frost / corners.length >= 0.5;
+    } else tile.frozen = false;
   }
 };
 

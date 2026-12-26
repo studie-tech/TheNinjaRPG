@@ -320,7 +320,7 @@ export const SmokeButton = (props: { count: number; onSmoke: () => void }) => {
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
       if (event.repeat || event.ctrlKey || event.metaKey || event.altKey) return;
-      if (event.key === " " || event.key.toLowerCase() === "e") {
+      if (event.key === " ") {
         event.preventDefault();
         onSmoke();
       }
@@ -372,10 +372,18 @@ export const SilentBladeBriefing = (props: { hud: SilentBladeHud }) => {
       )}
       <p className="mt-2 text-lg font-black text-amber-200">
         <span className="[@media(pointer:coarse)]:hidden">
-          Press WASD or an arrow key, or drag, to begin
+          WASD, arrows or drag to begin
+          <br />
+          <span className="text-sm font-semibold text-white/85">
+            Right-drag or Q/E to turn · Scroll to zoom
+          </span>
         </span>
         <span className="hidden [@media(pointer:coarse)]:inline">
-          Drag anywhere to begin
+          Drag to begin
+          <br />
+          <span className="text-sm font-semibold text-white/85">
+            Two fingers to turn or pinch to zoom
+          </span>
         </span>
       </p>
     </div>

@@ -1,5 +1,6 @@
 "use client";
 
+import { useEffect, useState } from "react";
 import { Button } from "@/components/ui/button";
 import type { MapLocation } from "@/validators/mapLocation";
 
@@ -72,4 +73,37 @@ export const MapLocationActions = ({
       ))}
     </div>
   );
+};
+
+/** Keep the destination selected on touch release and across the gap to its “Go to” button. */
+export const useMapLocationSelection = (
+  sector: number,
+  locations: MapLocation[],
+  arrived: MapLocation[],
+) => {
+  const [selection, setSelection] = useState<{ id: string; pinned: boolean } | null>(
+    null,
+  );
+  const location = locations.find(
+    (entry) => entry.id === selection?.id && entry.sector === sector,
+  );
+  useEffect(() => setSelection(null), [sector]);
+  useEffect(() => {
+    if (
+      selection?.pinned &&
+      (!location || arrived.some((entry) => entry.id === selection.id))
+    )
+      setSelection(null);
+  }, [selection, location, arrived]);
+  return {
+    location,
+    pinLocation: (id: string | null) => setSelection(id ? { id, pinned: true } : null),
+    onHover: (id: string | null, pointerType: string | null) => {
+      if (pointerType === "touch") return;
+      setSelection((current) => {
+        if (current?.pinned || current?.id === id) return current;
+        return id ? { id, pinned: false } : null;
+      });
+    },
+  };
 };

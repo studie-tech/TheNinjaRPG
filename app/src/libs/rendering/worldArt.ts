@@ -1,10 +1,7 @@
 import type { CombatBiome } from "@/drizzle/constants";
-import type { TerrainHex } from "@/libs/hexgrid";
-import type { WorldMotionDirection } from "@/libs/rendering/sectorSprites";
 import {
   DECORATION_ASSETS_BY_KEY,
   type DecorationAsset,
-  TRAINING_DUMMY_ASSET,
 } from "@/libs/sector-map/decorations";
 import { BUILTIN_TERRAINS_BY_KEY, type TerrainSpec } from "@/libs/sector-map/terrains";
 import { isBunnyCdnUrl, transformImageUrl } from "@/utils/image";
@@ -47,34 +44,6 @@ export const WOODLAND_DECORATIONS: DecorationAsset[] = (
 
 const woodlandByKey = new Map(WOODLAND_DECORATIONS.map((asset) => [asset.key, asset]));
 
-/** Only the bundled Academy target receives pixel artwork; authored AI replacements keep their dimensions. */
-export const resolveWorldAiArtwork = (image: string) => {
-  const source = transformImageUrl(image);
-  if (
-    !isBunnyCdnUrl(source) ||
-    !new URL(source).pathname.endsWith(
-      "/ai-sprite-20261018-ICXb49Z0Jle3GyJ-rosTi-main-5ef5c0a7c909.webp",
-    )
-  )
-    return undefined;
-  return {
-    image: TRAINING_DUMMY_ASSET.filepath,
-    height: TRAINING_DUMMY_ASSET.renderScale,
-  };
-};
-
-/** A whole journey's dominant heading keeps alternating hex steps from flipping the pose. */
-export const worldMotionHeading = (
-  from: Pick<TerrainHex, "center">,
-  to: Pick<TerrainHex, "center">,
-): { direction: WorldMotionDirection; facing: 1 | -1 } => {
-  const dx = from.center.x - to.center.x,
-    dy = from.center.y - to.center.y;
-  return {
-    direction: Math.abs(dx) >= Math.abs(dy) ? "horizontal" : dy > 0 ? "north" : "south",
-    facing: dx < 0 ? -1 : 1,
-  };
-};
 /** Small foliage and climate silhouettes use the same pixel scale as the woodland canopy. */
 export const BIOME_DECORATIONS: DecorationAsset[] = (
   [

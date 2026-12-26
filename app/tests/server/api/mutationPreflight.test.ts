@@ -18,6 +18,7 @@ import { fetchUpdatedUser } from "@/server/api/routers/profile";
 import { questsRouter } from "@/server/api/routers/quests";
 import { trainRouter } from "@/server/api/routers/train";
 import { travelRouter } from "@/server/api/routers/travel";
+import { createTRPCRouter } from "@/server/api/trpc";
 import type { DrizzleClient } from "@/server/db";
 import { deferred } from "../../setup/deferred";
 import { resetServerModuleStubs } from "../../setup/serverModules";
@@ -62,6 +63,13 @@ describe("self-guarded Pyramid mutations", () => {
         );
         expect(body.indexOf("if (isolated)")).toBeLessThan(
           body.indexOf("hasEnergyQueue("),
+        );
+      } else if (path === "travel.shareFooting") {
+        expect(body).toContain("findFootingOwner(ctx.drizzle, ctx.userId, input)");
+        expect(body).toContain("user.hasIsolatedPyramid");
+        expect(body).toContain("errorResponse(ISOLATED_PYRAMID_MESSAGE)");
+        expect(body.indexOf("errorResponse(ISOLATED_PYRAMID_MESSAGE)")).toBeLessThan(
+          body.indexOf("after("),
         );
       } else {
         expect(body).toContain("rejectIsolatedPyramid: true");
@@ -271,7 +279,7 @@ describe("self-guarded Pyramid mutations", () => {
   );
 });
 
-describe("combat deferred rate limit", () => {
+describe("mutation and query rate limits", () => {
   const unexpectedDatabaseAccess = () =>
     vi.fn(() => {
       throw new Error("Unexpected rate-limit database access");
@@ -297,6 +305,39 @@ describe("combat deferred rate limit", () => {
       );
     });
   };
+
+  // The isolation middleware matches the fully qualified procedure path.
+  const router = createTRPCRouter({ travel: travelRouter });
+  const footing = { sector: 612, col: 5, row: 6, x: 0, z: 0 };
+  it("rejects rate-limited footing before reading the player or their history", async () => {
+    mockLimiter(async () => [-1, 60]);
+    const unexpected = unexpectedDatabaseAccess();
+    const api = caller(router, {
+      query: {
+        questHistory: { findFirst: unexpected },
+        userData: { findFirst: unexpected },
+      },
+    });
+    await expect(api.travel.shareFooting(footing)).rejects.toMatchObject({
+      code: "TOO_MANY_REQUESTS",
+    });
+    expect(unexpected).not.toHaveBeenCalled();
+  });
+
+  it("checks footing isolation in the owner's read before publishing", async () => {
+    mockLimiter(async () => [59, 60]);
+    const read = vi.fn(async () => ({ hasIsolatedPyramid: "1", ownsCell: 1 }));
+    const history = unexpectedDatabaseAccess();
+    const api = caller(router, {
+      query: { userData: { findFirst: read }, questHistory: { findFirst: history } },
+    });
+    expect(await api.travel.shareFooting(footing)).toEqual({
+      success: false,
+      message: ISOLATED_PYRAMID_MESSAGE,
+    });
+    expect(read).toHaveBeenCalledTimes(1);
+    expect(history).not.toHaveBeenCalled();
+  });
 
   it("starts the first battle read while Redis is pending and awaits both", async () => {
     const limiter = deferred<number[]>();

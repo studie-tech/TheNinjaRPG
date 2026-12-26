@@ -1,5 +1,6 @@
 import { createHash } from "node:crypto";
 import { actionReadinessSqlSet } from "@/queries/actionReadiness";
+import { listAiCosmeticUsers } from "@/queries/cosmetic";
 import { revisionSql } from "@/queries/definitionRevisions";
 import type {
   ActionReadiness,
@@ -53,6 +54,7 @@ import {
   actionLog,
   bloodlineRolls,
   craftingRequirement,
+  gameAsset,
   huntingSession,
   type Item,
   type ItemSlot,
@@ -574,19 +576,45 @@ export const listItemVariantRequiringItemForDelete = (
     columns: { name: true },
   });
 
-/** List the variants of live items that require this item as their unlock token. */
-export const listItemVariantRequiringItemForUpdate = (
+/** Check unlock dependencies and the item's own designs when it moves into a hand. */
+export const listItemVariantsForUpdate = (
   client: Pick<DrizzleClient, "select">,
-  input: { id: string },
-) =>
-  client
+  input: { id: string; data: { slot: string } },
+) => {
+  const requiresItem = eq(itemVariant.requiredItemId, input.id);
+  const movesToHand =
+    input.data.slot === "HAND"
+      ? and(
+          eq(itemVariant.itemId, input.id),
+          ne(item.slot, "HAND"),
+          isNotNull(itemVariant.characterProfile),
+        )
+      : undefined;
+  return client
     .select({
       id: itemVariant.id,
       name: sql<string>`concat(${item.name}, ": ", ${itemVariant.name})`,
+      requiresItem: requiresItem.mapWith(Number),
+      itemId: itemVariant.itemId,
+      characterProfile: itemVariant.characterProfile,
+      design: {
+        id: gameAsset.id,
+        type: gameAsset.type,
+        hidden: gameAsset.hidden,
+        characterConfig: gameAsset.characterConfig,
+        characterManifest: gameAsset.characterManifest,
+      },
     })
     .from(itemVariant)
     .innerJoin(item, eq(item.id, itemVariant.itemId))
-    .where(eq(itemVariant.requiredItemId, input.id));
+    .leftJoin(
+      gameAsset,
+      movesToHand
+        ? and(movesToHand, eq(gameAsset.id, itemVariant.characterProfile))
+        : sql`false`,
+    )
+    .where(or(requiresItem, movesToHand));
+};
 
 /**
  * Build the `huntingSession` lookup for `delete`, selecting only `userId`, using
@@ -663,7 +691,7 @@ export const selectItemForDelete = (
  * rows are removed.
  */
 export const deleteItemForDelete = (
-  client: Pick<DrizzleClient, "delete" | "select">,
+  client: DrizzleClient,
   input: { id: string; force?: boolean },
   evolutionChildGuard: ReturnType<typeof selectItemForDelete>,
 ) =>
@@ -709,6 +737,7 @@ export const deleteItemForDelete = (
                 .from(userCosmetic)
                 .where(eq(userCosmetic.itemId, input.id)),
             ),
+            notExists(listAiCosmeticUsers(client, { itemId: input.id })),
             notExists(
               client
                 .select({ one: sql`1` })
@@ -837,6 +866,16 @@ export const listItemOwnersForDelete = (
     .groupBy(holdings.userId)
     .orderBy(asc(holdings.userId));
 };
+
+/** AI review versions include wardrobe overrides, equipment and drops. */
+export const listAffectedAisForItemDelete = (client: DrizzleClient, itemId: string) =>
+  listAiCosmeticUsers(client, { itemId }).union(
+    client
+      .select({ id: userData.userId, name: userData.username })
+      .from(userItem)
+      .innerJoin(userData, eq(userData.userId, userItem.userId))
+      .where(and(eq(userData.isAi, true), eq(userItem.itemId, itemId))),
+  );
 
 /** List quests whose content (objectives, entry items and rewards) still names the item ID. */
 export const listQuestReferencesForDelete = (
@@ -1345,7 +1384,14 @@ export const findItemForUpsertItemVariant = (
 ) =>
   client.query.item.findFirst({
     where: eq(item.id, input.itemId),
-    columns: { id: true, name: true, itemType: true, effects: true },
+    columns: {
+      id: true,
+      name: true,
+      itemType: true,
+      effects: true,
+      slot: true,
+      characterProfile: true,
+    },
   });
 
 /** Update a variant only while its parent, required unlock item and explicit character design exist. */

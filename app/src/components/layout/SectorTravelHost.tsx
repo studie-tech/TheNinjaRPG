@@ -1,10 +1,12 @@
 "use client";
 
+import { X } from "lucide-react";
 import dynamic from "next/dynamic";
 import type { ReactNode } from "react";
 import { useCallback, useEffect, useRef, useState } from "react";
 import {
   Dialog,
+  DialogClose,
   DialogContent,
   DialogDescription,
   DialogTitle,
@@ -48,11 +50,12 @@ export function SectorTravelHost({
 
   return (
     <div className="sector-travel-host">
-      <div className="h-full" inert={isScreenOpen}>
+      {/* Keep map overlays below the page, including the combat transition. */}
+      <div className="isolate h-full" inert={isScreenOpen}>
         <TravelScreen immersive isInteractive={!isScreenOpen} />
       </div>
       <div className="sector-screen-layer" data-sector-screen-layer>
-        {/* Radix omits its backdrop for non-modal roots; shade only the sector. */}
+        {/* The page dims the world while leaving its navigation interactive. */}
         {isScreenOpen && (
           <div
             className="sector-screen-backdrop"
@@ -76,8 +79,8 @@ export function SectorTravelHost({
             }}
           >
             <DialogContent
-              ref={contentRef}
-              className="sector-screen-dialog top-2 translate-y-0"
+              showCloseButton={false}
+              className="sector-screen-frame top-2 translate-y-0"
               data-guided-tutorial={isGuidedTutorial || undefined}
               onOpenAutoFocus={() => {
                 returnFocus.current =
@@ -109,9 +112,14 @@ export function SectorTravelHost({
               <DialogDescription className="sr-only">
                 Close to return to the sector map.
               </DialogDescription>
-              <ScreenNavigationProvider onBack={closeScreen}>
-                {isScreenOpen ? children : null}
-              </ScreenNavigationProvider>
+              <div ref={contentRef} className="sector-screen-dialog">
+                <ScreenNavigationProvider onBack={closeScreen}>
+                  {isScreenOpen ? children : null}
+                </ScreenNavigationProvider>
+              </div>
+              <DialogClose className="sector-screen-close" aria-label="Close">
+                <X aria-hidden="true" />
+              </DialogClose>
             </DialogContent>
           </Dialog>
         )}

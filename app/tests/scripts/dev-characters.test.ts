@@ -1,14 +1,14 @@
 import { afterEach, expect, it, vi } from "bun:test";
 import type { GameAsset } from "@/drizzle/schema";
 import type { DrizzleClient } from "@/server/db";
-import { characterSeedAssets } from "../../drizzle/data/characterSprites/seed";
+import { characterModelSeedAssets } from "../../drizzle/data/characterModels/seed";
 import {
   isLocalCharacterDatabase,
   prepareDevCharacter,
 } from "../../scripts/dev-characters";
 import { characterAssets } from "../setup/characterSprites";
 
-const bundledAssets = characterSeedAssets();
+const bundledAssets = await characterModelSeedAssets();
 type ReadinessAsset = Pick<GameAsset, "id" | "characterConfig" | "characterManifest">;
 
 const environment = {
@@ -92,7 +92,7 @@ it.each(["NODE_ENV", "VERCEL", "VERCEL_ENV"])(
   },
 );
 
-it("checks complete manifest references without downloading or expanding the catalog", async () => {
+it("checks native references without loading model geometry or textures", async () => {
   const download = vi
     .spyOn(globalThis, "fetch")
     .mockRejectedValue(new Error("Unexpected catalog download"));
@@ -109,11 +109,30 @@ it("checks complete manifest references without downloading or expanding the cat
     expectedDesigns: bundledAssets.length,
     missing: [],
     invalid: [],
+    differingManifests: [],
   });
   expect(db.read).toHaveBeenCalledTimes(1);
   expect(db.write).not.toHaveBeenCalled();
   expect(download).not.toHaveBeenCalled();
 }, 30_000);
+
+it("identifies local artwork differences without blocking startup or replacing edits", async () => {
+  const rows = structuredClone(bundledAssets);
+  rows.find((asset) => asset.id === "body")!.characterManifest.sha256 = "a".repeat(64);
+  const db = clientFor(rows);
+  const report = await prepareDevCharacter({
+    databaseUrl: local,
+    readOnly: true,
+    client: db.client,
+  });
+  expect(report).toMatchObject({
+    status: "ready",
+    differingManifests: ["body"],
+    invalid: [],
+  });
+  expect(report.message).toContain("differ");
+  expect(db.write).not.toHaveBeenCalled();
+});
 
 it("reports missing designs and the preparation command without seeding in doctor mode", async () => {
   const db = clientFor(bundledAssets.filter((asset) => asset.id !== "body"));
@@ -126,6 +145,7 @@ it("reports missing designs and the preparation command without seeding in docto
     status: "incomplete",
     designs: bundledAssets.length - 1,
     missing: ["body"],
+    differingManifests: [],
   });
   expect(report.message).toContain("make dev-prepare");
   expect(db.write).not.toHaveBeenCalled();
@@ -153,6 +173,7 @@ it("reports invalid existing artwork rather than replacing it", async () => {
 it("reports malformed manifest references without downloading their source", async () => {
   const rows = structuredClone(bundledAssets);
   rows.find((asset) => asset.id === "body")!.characterManifest.bytes = 0;
+  rows.find((asset) => asset.id === "body")!.characterManifest.sha256 = "invalid";
   const db = clientFor(rows);
   const download = vi
     .spyOn(globalThis, "fetch")
@@ -181,4 +202,20 @@ it("reports database/schema failures without printing credentials, SQL or artwor
   expect(report.status).toBe("unavailable");
   expect(report.message).toContain("schema migrations");
   expect(JSON.stringify(report)).not.toMatch(/private|password|secret|SELECT/);
+});
+
+it("reports sheet-era references as incomplete without replacing staff data", async () => {
+  const rows: ReadinessAsset[] = structuredClone(bundledAssets);
+  const body = rows.find((row) => row.id === "body")!;
+  if (!body.characterManifest)
+    throw new Error("Native body fixture requires a reference");
+  delete body.characterManifest.format;
+  const db = clientFor(rows);
+  const result = await prepareDevCharacter({
+    databaseUrl: local,
+    readOnly: true,
+    client: db.client,
+  });
+  expect(result).toMatchObject({ status: "incomplete", invalid: ["body"] });
+  expect(db.write).not.toHaveBeenCalled();
 });

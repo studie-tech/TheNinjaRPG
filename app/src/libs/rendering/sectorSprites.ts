@@ -1,5 +1,5 @@
 import { type Grid, ring } from "honeycomb-grid";
-import { type AvatarFacing, IMG_SECTOR_USER_MARKER } from "@/drizzle/constants";
+import { IMG_SECTOR_USER_MARKER } from "@/drizzle/constants";
 import type { MapAsset, VillageStructure } from "@/drizzle/schema";
 import type { TerrainHex } from "@/libs/hexgrid";
 import { groupMapLocations } from "@/libs/mapLocations";
@@ -40,6 +40,7 @@ import {
   getVillageWallDecorationClearanceKeys,
   getVillageWallFoundationKeys,
   selectVillageWallTowerVertices,
+  VILLAGE_WALL_CORNERS,
   type VillageWallPlan,
 } from "@/libs/sector-map/village-walls";
 import { aleaUint32 } from "@/utils/math";
@@ -54,11 +55,15 @@ export const sectorSpriteDescriptions = (options: {
   wall: VillageWallPlan | null;
   lightLayout: boolean;
   roads?: ReadonlySet<string>;
+  roadLayout?: ReturnType<typeof getVillageRoadLayout>;
   locations?: MapLocation[];
-  mapAssets?: Pick<MapAsset, "id" | "imageUrl" | "renderScale">[];
+  mapAssets?: (Pick<MapAsset, "id" | "imageUrl" | "renderScale"> &
+    Partial<Pick<MapAsset, "key">>)[];
 }) => {
   const { grid, map, decorations, structures, wall, lightLayout } = options;
-  const roadLayout = options.roads ? getVillageRoadLayout(grid, options.roads) : null;
+  const roadLayout =
+    options.roadLayout ??
+    (options.roads ? getVillageRoadLayout(grid, options.roads) : null);
   const sprites: WorldSpriteDescription[] = [];
   const groundDetails: WorldSpriteDescription[] = [];
   const theme = VILLAGE_ART[map.sector];
@@ -129,13 +134,27 @@ export const sectorSpriteDescriptions = (options: {
             x: tile.x + (center.x - tile.x) * 0.6,
             y: tile.y + (center.y - tile.y) * 0.6,
           });
+        const contact =
+          center && (object.offsetX || object.offsetY)
+            ? grid.pointToHex({
+                x:
+                  tile.x +
+                  (center.x - tile.x) * 0.6 +
+                  tile.width * (object.offsetX ?? 0),
+                y: tile.y + (center.y - tile.y) * 0.6 + h * (object.offsetY ?? 0),
+              })
+            : target;
+        // The patch anchor and its authored offset contact both stay clear and dry.
         if (
           center &&
-          target &&
-          !target.spec?.isWater &&
-          !target.hasStructure &&
-          !options.roads?.has(`${target.col},${target.row}`) &&
-          !clearance.has(`${target.col},${target.row}`)
+          [target, contact].every(
+            (point) =>
+              point &&
+              !point.spec?.isWater &&
+              !point.hasStructure &&
+              !options.roads?.has(`${point.col},${point.row}`) &&
+              !clearance.has(`${point.col},${point.row}`),
+          )
         ) {
           x += (center.x - tile.x) * 0.6;
           y += (center.y - tile.y) * 0.6;
@@ -156,6 +175,10 @@ export const sectorSpriteDescriptions = (options: {
       sprites.push({
         id: object.id,
         kind: "decoration",
+        groundPoint: {
+          x: x + tile.width * (object.offsetX ?? 0),
+          y: y + h * (object.offsetY ?? 0),
+        },
         image: asset.filepath,
         frame: asset.frame,
         shadow: asset.shadow,
@@ -343,12 +366,24 @@ export const sectorSpriteDescriptions = (options: {
     const asset = options.mapAssets?.find(
       (candidate) => candidate.id === location.assetId,
     );
-    if (asset)
+    if (asset) {
+      const registered = asset.key && decorations.get(asset.key);
+      const artwork = registered
+        ? resolveWorldDecoration(
+            { ...registered, filepath: asset.imageUrl },
+            tile.spec?.battleBiome,
+          )
+        : undefined;
       sprites.push({
         id: `location:${location.id}`,
         kind: "questStructure",
-        image: asset.imageUrl,
-        size: tile.height * asset.renderScale * location.scale,
+        image: artwork?.filepath ?? asset.imageUrl,
+        frame: artwork?.frame,
+        size:
+          tile.height *
+          asset.renderScale *
+          location.scale *
+          (artwork?.heightScale ?? 1),
         preserveAspect: true,
         x: tile.x,
         y: tile.y + tile.height / 10,
@@ -357,6 +392,7 @@ export const sectorSpriteDescriptions = (options: {
         rendition: 512,
         locationId: location.id,
       });
+    }
     sprites.push({
       id: `location-pin:${location.id}`,
       kind: "questStructure",
@@ -700,7 +736,14 @@ const groundMarginDescriptions = (
       sector + 79,
     );
     const contact = water ?? wall ?? building;
-    if (seed % 5 === 0 || (!contact && patch % 5 === 0 && seed % 3 !== 0)) continue;
+    // A single clump can dress an open cell. Reserve larger beds for the
+    // feet of terraces and the margins of paths and buildings.
+    const open = !contact && !foundations.size && palette !== WORLD_UNDERSTORY.snow;
+    const rise =
+      open && neighbors.some((near) => (near.terrace ?? 0) > (tile.terrace ?? 0));
+    const sparse = patch % 5 === 0;
+    if (seed % 5 === 0 || (!open && !contact && sparse && seed % 3 !== 0)) continue;
+    const single = open && !rise && (sparse || (seed >>> 7) % 8 < 5);
     const groundPalette =
       palette === WORLD_UNDERSTORY.ground
         ? (water
@@ -724,8 +767,8 @@ const groundMarginDescriptions = (
       y: contact
         ? tile.y + (contact.y - tile.y) * 0.3 - tile.height * 0.1
         : tile.y + tile.height * (((seed >>> 16) % 9) / 16 - 0.25),
-      count: contact ? 3 + (seed % 2) : 2 + (seed % 2),
-      rank: seed / 0xffffffff - (contact ? 0.05 : 0),
+      count: open ? (single ? 1 : 3) : (contact ? 3 : 2) + (seed % 2),
+      rank: seed / 0xffffffff - (rise ? 0.4 : contact ? 0.05 : 0),
     });
   }
   // Rank whole patches across the sector before the budget, so grid iteration cannot strip the far margin bare.
@@ -758,14 +801,9 @@ const groundDetailCluster = (options: {
   const heading = ((seed % 360) * Math.PI) / 180;
   return Array.from({ length: count }, (_, index) => {
     const value = aleaUint32(seed, index, 113);
-    const choices =
-      index % 3 < 2
-        ? foliage.length
-          ? foliage
-          : palette
-        : ground.length
-          ? ground
-          : palette;
+    const plant = count === 1 ? value % 7 !== 0 : index % 3 < 2;
+    const pool = plant ? foliage : ground;
+    const choices = pool.length ? pool : palette;
     const asset = choices[value % choices.length];
     if (!asset) throw new Error("Ground detail clusters require an atlas palette");
     const along = index
@@ -821,7 +859,7 @@ const villageWallDescriptions = (grid: Grid<TerrainHex>, plan: VillageWallPlan) 
   const verticesById = new Map(plan.vertices.map((vertex) => [vertex.id, vertex]));
   for (const edge of plan.edges) {
     const tile = grid.getHex({ col: edge.tile.x, row: edge.tile.y });
-    const corners = WALL_CORNERS[edge.direction];
+    const corners = VILLAGE_WALL_CORNERS[edge.direction];
     if (!tile || !corners) continue;
     for (const [index, corner] of corners.entries()) {
       const point = tile.corners[corner];
@@ -862,7 +900,7 @@ const villageWallDescriptions = (grid: Grid<TerrainHex>, plan: VillageWallPlan) 
   const jambs = new Map<string, { x: number; y: number }>();
   for (const [edgeIndex, edge] of plan.edges.entries()) {
     const tile = grid.getHex({ col: edge.tile.x, row: edge.tile.y });
-    const corners = WALL_CORNERS[edge.direction];
+    const corners = VILLAGE_WALL_CORNERS[edge.direction];
     if (!tile || !corners) continue;
     const span = gateSpans.get(edgeIndex);
     const roofedGate = !!span && !steepEdges.has(edgeIndex);
@@ -961,26 +999,11 @@ export const decorationShadowShape = (key: string): WorldShadowShape =>
         ? "building"
         : "column";
 
-const WALL_CORNERS = [
-  [2, 3],
-  [5, 0],
-  [3, 4],
-  [1, 2],
-  [4, 5],
-  [0, 1],
-] as const;
-
 /**
  * Placement/dimensions use Y-up world units; size is height and groundY orders depth.
  * Anchors are image fractions; rotation/wind phase are radians. rendition is a CDN pixel width.
  */
 export type WorldSpriteDescription = {
-  /** Optional layered art; image remains the portrait fallback if its atlases fail to load. */
-  character?: import("@/validators/characterSprites").SpriteAppearance;
-  /** Sector actors use movement-only atlases; combat needs the full authored poses. */
-  characterMode?: "all" | "travel" | "combat";
-  /** Painted character height chosen from the map's physical screen footprint. */
-  characterDetail?: 32 | 64 | 128;
   id: string;
   kind: string;
   image: string;
@@ -988,10 +1011,6 @@ export type WorldSpriteDescription = {
   worldMaterial?: { material: string; surfaces: string };
   /** Pixel rectangle in a shared atlas; the scene owns only the texture view. */
   frame?: { x: number; y: number; width: number; height: number };
-  /** Artwork looped from the scene clock in place of the still image, e.g. an idle pose. */
-  loop?: WorldLoop;
-  /** Artwork looped in place of `loop` while its owner walks, mirrored to their heading. */
-  walk?: WorldLoop;
   /** Movement-only artwork shares the scene clock and returns to the original texture when stopped. */
   motion?: {
     clip: AnimationClip;
@@ -1000,8 +1019,6 @@ export type WorldSpriteDescription = {
   };
   /** Contact-shadow depth in sprite-height units; absent for artwork with baked grounding. */
   shadow?: number;
-  /** Map players use a shared ground mask instead of projected or baked shadow materials. */
-  contactShadowOnly?: boolean;
   /** Opt-in shadow casting/occlusion profile; unmasked artwork receives light independently. */
   shadowCaster?: WorldShadowShape;
   /** Ground light-pool diameter in sprite-height units; strength follows the world cycle. */
@@ -1020,6 +1037,8 @@ export type WorldSpriteDescription = {
   y: number;
   size: number;
   groundY: number;
+  /** Authored ground contact before image-anchor lift; physical models retain map offsets without sprite-height bias. */
+  groundPoint?: { x: number; y: number };
   width?: number;
   anchorX?: number;
   anchorY?: number;
@@ -1043,11 +1062,3 @@ export type WorldSpriteDescription = {
 };
 
 export type WorldMotionDirection = "horizontal" | "north" | "south";
-
-/** A looping sheet and the way its art faces, so it can be mirrored to a heading. */
-export type WorldLoop = {
-  clip: AnimationClip;
-  facing: AvatarFacing;
-  /** Shifts this sprite's loop clock, so neighbours sharing a sheet play out of step. */
-  offsetMs?: number;
-};

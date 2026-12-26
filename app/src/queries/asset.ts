@@ -24,6 +24,7 @@ import { IMG_AVATAR_DEFAULT } from "@/drizzle/constants";
 import {
   actionLog,
   contentTag,
+  type GameAsset,
   gameAsset,
   gameAssetTag,
   item,
@@ -31,8 +32,6 @@ import {
 } from "@/drizzle/schema";
 import type { DrizzleClient } from "@/server/db";
 import type { ZodGameAssetType } from "@/validators/asset";
-import type { CharacterConfig } from "@/validators/characterAsset";
-import type { CharacterManifestReference } from "@/validators/characterManifest";
 
 /** Build the listing of released assets placed on new battlefields. */
 export const selectBattlefieldAssets = (client: Pick<DrizzleClient, "query">) =>
@@ -67,13 +66,20 @@ export const listCharacterAssets = (
     ),
   });
 
-/** Discover the character library without transferring its variant and atlas definitions. */
+/** List every design for saved appearances, but transfer only native model references. */
 export const selectCharacterLibrary = (
   client: Pick<DrizzleClient, "select">,
   profiles?: readonly string[],
 ) =>
   client
-    .select({ id: gameAsset.id, name: gameAsset.name, hidden: gameAsset.hidden })
+    .select({
+      id: gameAsset.id,
+      name: gameAsset.name,
+      hidden: gameAsset.hidden,
+      characterManifest: sql<GameAsset["characterManifest"]>`CASE
+        WHEN JSON_UNQUOTE(JSON_EXTRACT(${gameAsset.characterManifest}, '$.format')) = 'model'
+        THEN ${gameAsset.characterManifest} END`,
+    })
     .from(gameAsset)
     .where(
       and(
@@ -139,13 +145,13 @@ export const selectCharacterSceneDefinitions = (
     );
 
 /** Insert immutable catalog seeds without overwriting staff-authored changes. */
-export const insertCharacterSeedAsset = (
+export const insertCharacterSeedAssets = (
   client: Pick<DrizzleClient, "insert">,
-  asset: typeof gameAsset.$inferInsert,
+  assets: (typeof gameAsset.$inferInsert)[],
 ) =>
   client
     .insert(gameAsset)
-    .values(asset)
+    .values(assets)
     .onDuplicateKeyUpdate({ set: { id: sql`${gameAsset.id}` } });
 
 /**
@@ -227,11 +233,11 @@ export const selectGameAssetForGetAllFolders = (
     .orderBy(gameAsset.folder);
 
 /**
- * Page small asset IDs without putting large character definitions in MySQL's sort buffer.
+ * Page asset metadata without putting expanded character definitions in MySQL's sort buffer.
  * `folder` matches substrings; `exactFolder` also accepts an empty Unfiled folder.
  * Callers can opt into animations and request an extra row for pagination lookahead.
  */
-export const selectGameAssetIdsForGetAll = (
+export const selectGameAssetForGetAll = (
   client: Pick<DrizzleClient, "select">,
   input: {
     name?: undefined | string;
@@ -247,7 +253,10 @@ export const selectGameAssetIdsForGetAll = (
   skip: number,
 ) =>
   client
-    .select({ id: gameAsset.id })
+    .select({
+      ...getTableColumns(gameAsset),
+      characterConfig: sql<null>`null`,
+    })
     .from(gameAsset)
     .where(
       and(
@@ -294,12 +303,6 @@ export const selectGameAssetIdsForGetAll = (
     .limit(limit)
     .offset(skip);
 
-/** Load a selected page without sorting JSON payloads; callers restore the ID page's order. */
-export const selectGameAssetPageRows = (
-  client: Pick<DrizzleClient, "select">,
-  ids: string[],
-) => client.select().from(gameAsset).where(inArray(gameAsset.id, ids));
-
 /** Build the `gameAsset` listing for `getSceneAssets`, using predicates on `id`. */
 export const listGameAssetForGetSceneAssets = (
   client: Pick<DrizzleClient, "query">,
@@ -309,16 +312,28 @@ export const listGameAssetForGetSceneAssets = (
     where: inArray(gameAsset.id, input.assetIds),
   });
 
-/** Build the `gameAsset` update for `update`, using predicates on `id`. */
+/** Guard model saves against the editor's baseline and keep sheet edits from erasing models. */
 export const updateGameAssetForUpdate = (
   client: Pick<DrizzleClient, "update">,
-  input: { data: ZodGameAssetType },
+  input: { data: ZodGameAssetType; expectedManifestSha256?: string | null },
   entry: { id: string },
 ) =>
   client
     .update(gameAsset)
-    .set({ ...input.data, characterManifest: null, updatedAt: new Date() })
-    .where(eq(gameAsset.id, entry.id));
+    .set({
+      ...input.data,
+      characterManifest: input.data.characterManifest ?? null,
+      ...(input.data.characterManifest ? { characterConfig: null } : {}),
+      updatedAt: new Date(),
+    })
+    .where(
+      and(
+        eq(gameAsset.id, entry.id),
+        input.data.characterManifest
+          ? sql`JSON_UNQUOTE(JSON_EXTRACT(${gameAsset.characterManifest}, '$.sha256')) <=> ${input.expectedManifestSha256 ?? null}`
+          : sql`JSON_EXTRACT(${gameAsset.characterManifest}, '$.format') IS NULL`,
+      ),
+    );
 
 /** Check bundled identities without reading expanded design configurations during startup. */
 export const selectCharacterSeedIdentities = (
@@ -329,29 +344,6 @@ export const selectCharacterSeedIdentities = (
     .select({ id: gameAsset.id, type: gameAsset.type })
     .from(gameAsset)
     .where(inArray(gameAsset.id, ids));
-
-/** Compact only an exact published design; concurrent or staff-authored changes remain inline. */
-export const compactCharacterAsset = (
-  client: Pick<DrizzleClient, "update">,
-  id: string,
-  configuration: CharacterConfig,
-  manifest: CharacterManifestReference,
-) =>
-  client
-    .update(gameAsset)
-    .set({
-      characterConfig: null,
-      characterManifest: manifest,
-      licenseDetails: "",
-      url: "",
-    })
-    .where(
-      and(
-        eq(gameAsset.id, id),
-        eq(gameAsset.type, "CHARACTER"),
-        sql`JSON_REMOVE(${gameAsset.characterConfig}, '$.attributions', '$.sourceUrl', '$.upstream') = CAST(${JSON.stringify(configuration)} AS JSON)`,
-      ),
-    );
 
 /** Build the `actionLog` insert for `update`. */
 export const insertActionLogForUpdate = (

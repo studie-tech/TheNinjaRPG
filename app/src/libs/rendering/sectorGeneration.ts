@@ -1,152 +1,81 @@
 import alea from "alea";
 import type { Grid } from "honeycomb-grid";
-import type { MapAsset, VillageStructure } from "@/drizzle/schema";
-import type { TerrainHex } from "@/libs/hexgrid";
+import type { VillageStructure } from "@/drizzle/schema";
+import { createHexGrid, type TerrainHex } from "@/libs/hexgrid";
 import { buildGlobeClimate } from "@/libs/rendering/globeClimate";
-import { buildSectorTerrainData } from "@/libs/rendering/sectorData";
+import { sectorSpriteDescriptions } from "@/libs/rendering/sectorSprites";
+import { createLocalWaterField, sectorFieldCell } from "@/libs/rendering/terrainData";
 import {
-  sectorSpriteDescriptions,
-  type WorldSpriteDescription,
-} from "@/libs/rendering/sectorSprites";
-import { type HexTerrainData, sectorFieldCell } from "@/libs/rendering/terrainData";
-import {
+  applyTerrainField,
   createTerrainField,
-  liftSpritesToTerrain,
+  MAX_SEABED_DEPTH,
   objectFootprints,
   sectorRelief,
   type TerrainCell,
   type TerrainField,
-  waterSampleKey,
 } from "@/libs/rendering/terrainElevation";
-import { planVillageLandscape } from "@/libs/rendering/villageLandscape";
-import type { DecorationAsset } from "@/libs/sector-map/decorations";
+import { getVillageRoadLayout } from "@/libs/rendering/villageLandscape";
+import { buildWorldRoadBuffers } from "@/libs/rendering/world3d/roadLayout";
+import published from "@/libs/rendering/world3d/scenery.json";
+import { worldSceneryLayout } from "@/libs/rendering/world3d/sceneryLayout";
+import {
+  planWorldSettlement,
+  type StructureSite,
+} from "@/libs/rendering/world3d/structureLayout";
+import {
+  buildWorldTerrain,
+  type TerrainBorder,
+  type WorldTerrainData,
+} from "@/libs/rendering/world3d/terrain";
+import { hasWorldWaterDepth } from "@/libs/rendering/worldArt";
 import { buildWindowNav, type WindowNav } from "@/libs/sector-map/navigation";
 import { prepareSectorGrid } from "@/libs/sector-map/sector-grid";
 import type { TerrainSpec } from "@/libs/sector-map/terrains";
 import type { NormalizedSectorMap } from "@/libs/sector-map/types";
-import { planVillageWallWindow } from "@/libs/sector-map/village-walls";
+import { getSectorTile } from "@/libs/sector-map/validation";
+import {
+  getVillageWallDecorationClearanceKeys,
+  planVillageWallWindow,
+} from "@/libs/sector-map/village-walls";
 import type { MapLocation } from "@/validators/mapLocation";
 
 /**
- * Sector generation for the travel window: the terrain field across the window, each
- * sector's scenery descriptions and its terrain mesh data. It reads plain inputs and returns
- * structured-cloneable results, so it runs in a worker (`sectorGeneration.worker.ts`) as well
- * as in process. The caller builds its own sector grids from the same inputs and records the
- * tile values generation derives with `applySectorTiles`.
+ * Builds the travel window's shared terrain field and the tile values each scene
+ * applies to its own grid. The same generator runs in a worker or in process.
  */
 export const createSectorGeneration = () => {
-  const windows = new Map<string, GenerationWindow>();
-  const builds = new Map<number, SectorBuildState>();
+  const windows = new Map<string, GeneratedWindow>();
   /** Field grids of the latest window; a crossing keeps those of the sectors it retains. */
-  let fieldGrids = new Map<number, { sourceKey: string; grid: Grid<TerrainHex> }>();
-
-  const sectorBuild = (
-    state: GenerationWindow,
-    entry: WindowSourceEntry,
-    artKey: string,
-  ): SectorGenerationResult => {
-    const { source } = entry;
-    const { library, lightLayout } = state.request;
-    const prng = alea(source.sector + 1);
-    const { grid, villageWallPlan: wall } = prepareSectorGrid(
-      state.request.logicalWidth,
-      prng,
-      source.globalTileType,
-      source.structures,
-      source.map,
-      library.terrains,
-      source.villageType,
-      state.wallPlans.get(source.sector) ?? null,
-    );
-    const roads = planVillageLandscape(grid, source.structures, wall);
-    const descriptions = sectorSpriteDescriptions({
-      map: source.map,
-      grid,
-      structures: source.structures,
-      decorations: library.decorations,
-      wall,
-      lightLayout,
-      locations: source.locations,
-      mapAssets: library.mapAssets,
-      roads,
-    });
-    // An edge-only rebuild replays the water phases from the generator's state here.
-    const seed = prng.exportState();
-    const data = buildSectorTerrainData(grid, prng, lightLayout, {
-      sector: source.sector,
-      sprites: descriptions,
-      wall,
-      roads,
-      field: sectorField(state, entry, grid),
-    });
-    liftSpritesToTerrain(descriptions, grid);
-    builds.delete(source.sector);
-    builds.set(source.sector, {
-      sourceKey: entry.sourceKey,
-      artKey,
-      grid,
-      roads,
-      wall,
-      seed,
-      descriptions,
-    });
-    while (builds.size > RETAINED_BUILDS) {
-      const oldest = builds.keys().next().value;
-      if (oldest === undefined) break;
-      builds.delete(oldest);
-    }
-    return { descriptions, data, tiles: recordSectorTiles(grid) };
-  };
+  let fieldGrids: FieldGrids = new Map();
 
   return {
-    /**
-     * Registers the window's sources and builds its terrain field, returning what the field
-     * gives each sector. Without a field (light layout) no sector has a result.
-     */
-    window: (request: WindowRequest) => {
-      let state = windows.get(request.key);
-      if (!state) {
-        state = createGenerationWindow(request, fieldGrids);
-        fieldGrids = state.fieldGrids;
-        windows.set(request.key, state);
+    /** Each sector's encoded tile values double as its terrain revision. */
+    window: (request: TerrainWindowRequest) => {
+      const key = JSON.stringify(
+        request.entries.map(({ source, dx, dy }) => [
+          source.sector,
+          dx,
+          dy,
+          source.sourceKey,
+        ]),
+      );
+      let results = windows.get(key);
+      if (!results) {
+        const generated = createGenerationWindow(request, fieldGrids);
+        fieldGrids = generated.fieldGrids;
+        results = {
+          tiles: generated.results,
+          wallPlans: generated.wallPlans,
+          settlements: generated.settlements,
+        };
+        windows.set(key, results);
         while (windows.size > RETAINED_WINDOWS) {
           const oldest = windows.keys().next().value;
           if (oldest === undefined) break;
           windows.delete(oldest);
         }
       }
-      return state.results;
-    },
-    /**
-     * A sector's terrain data and the tile values it derives. Scenery descriptions are
-     * generated too unless `edgeOnly` asks for new terrain under scenery that is still
-     * current, which only the sector's own terraces and sources decide.
-     */
-    sector: (request: SectorRequest): SectorGenerationResult => {
-      const state = windows.get(request.window);
-      const entry = state?.entries.get(request.sector);
-      if (!state || !entry)
-        throw new Error(`Sector ${request.sector} is not part of the requested window`);
-      const build = builds.get(request.sector);
-      const field = state.field && sectorField(state, entry, build?.grid);
-      if (
-        !request.edgeOnly ||
-        !build ||
-        !field ||
-        build.artKey !== request.artKey ||
-        build.sourceKey !== entry.sourceKey
-      )
-        return sectorBuild(state, entry, request.artKey);
-      const prng = alea(request.sector + 1);
-      prng.importState(build.seed);
-      const data = buildSectorTerrainData(build.grid, prng, state.request.lightLayout, {
-        sector: request.sector,
-        sprites: build.descriptions,
-        wall: build.wall,
-        roads: build.roads,
-        field,
-      });
-      return { data, tiles: recordSectorTiles(build.grid) };
+      return { ...results, tiles: new Map(results.tiles) };
     },
   };
 };
@@ -160,34 +89,95 @@ export const createSectorWorkerHandler = () => {
   const generation = createSectorGeneration();
   let library: SectorLibrary | null = null;
   let sources = new Map<number, SectorSource>();
-  return (
+  let walls: GeneratedWindow["wallPlans"] | undefined;
+  return async (
     message: SectorWorkerRequest,
-  ): { reply: SectorWorkerReply; transfer: ArrayBuffer[] } => {
+  ): Promise<{ reply: SectorWorkerReply; transfer: ArrayBuffer[] }> => {
     try {
+      if (message.type === "terrain") {
+        // Recreate only the geometry getters. Foundation heights, roads and
+        // neighbouring samples already include the final village layout.
+        const { width, origin, cells, roads, border } = message.request;
+        const grid = createHexGrid(width, 0, 0, origin);
+        grid.setHexes(
+          cells.map(({ col, row, ...surface }) =>
+            Object.assign(grid.createHex({ col, row }), surface),
+          ),
+        );
+        const { tiles: _tiles, ...buffers } = buildWorldTerrain(grid, roads, border);
+        const result: GeneratedSurface = buffers;
+        const { scenery } = message.request;
+        const source = scenery && sources.get(scenery.sector);
+        const wall = scenery && walls?.get(scenery.sector);
+        // Other travel scenes can replace the worker's window between requests.
+        // Leave placement to the requesting scene when its inputs are no longer resident.
+        if (
+          scenery &&
+          source &&
+          library?.decorations &&
+          groundedSectorKey(source.sourceKey, wall?.foundationKeys) === scenery.key
+        ) {
+          for (const tile of grid)
+            tile.authored = getSectorTile(source.map, { x: tile.col, y: tile.row });
+          const roadLayout = getVillageRoadLayout(grid, roads);
+          const descriptions = sectorSpriteDescriptions({
+            map: source.map,
+            grid,
+            decorations: library.decorations,
+            structures: source.structures,
+            wall: wall ?? null,
+            lightLayout: false,
+            roads,
+            roadLayout,
+            locations: source.locations,
+            mapAssets: library.mapAssets,
+          });
+          if (roads.size || scenery.sites.length)
+            result.roads = await buildWorldRoadBuffers(grid, roads, source.sector, {
+              layout: roadLayout,
+              entrances: scenery.sites.map((site) => site.point),
+            });
+          result.scenery = worldSceneryLayout(descriptions, grid, published, {
+            sector: source.sector,
+            sites: scenery.sites,
+            roads: roadLayout,
+            walls: wall ? getVillageWallDecorationClearanceKeys(wall) : new Set(),
+            anchors: source.map.anchors,
+          });
+        }
+        const transfer = [
+          ...Object.values(result.solid),
+          ...Object.values(result.water),
+        ].map((a) => a.buffer);
+        if (result.roads) {
+          const { positions, indices, colours, paving } = result.roads;
+          transfer.push(
+            positions.buffer,
+            indices.buffer,
+            colours.buffer,
+            paving.buffer,
+          );
+        }
+        return { reply: { id: message.id, result }, transfer };
+      }
       if (message.type === "globe") {
         const result = buildGlobeClimate(message.request.protectedSectors);
         return { reply: { id: message.id, result }, transfer: [result.buffer] };
       }
-      if (message.type === "window") {
-        const { request } = message;
-        if (request.library) library = request.library;
-        if (!library) throw new Error("Sector library was never sent");
-        const window = new Map<number, SectorSource>();
-        const entries = request.entries.map(({ source, ...entry }) => {
-          const known = source ?? sources.get(entry.sector);
-          if (!known) throw new Error(`Sector ${entry.sector} source was never sent`);
-          window.set(entry.sector, known);
-          return { ...entry, source: known };
-        });
-        sources = window;
-        const result = generation.window({ ...request, library, entries });
-        return { reply: { id: message.id, result }, transfer: [] };
-      }
-      const result = generation.sector(message.request);
-      return {
-        reply: { id: message.id, result },
-        transfer: sectorResultTransfers(result),
-      };
+      const { request } = message;
+      if (request.library) library = request.library;
+      if (!library) throw new Error("Sector library was never sent");
+      const window = new Map<number, SectorSource>();
+      const entries = request.entries.map(({ source, ...entry }) => {
+        const known = source ?? sources.get(entry.sector);
+        if (!known) throw new Error(`Sector ${entry.sector} source was never sent`);
+        window.set(entry.sector, known);
+        return { ...entry, source: known };
+      });
+      sources = window;
+      const result = generation.window({ ...request, library, entries });
+      walls = result.wallPlans;
+      return { reply: { id: message.id, result }, transfer: [] };
     } catch (error) {
       return {
         reply: {
@@ -203,66 +193,35 @@ export const createSectorWorkerHandler = () => {
   };
 };
 
-/** Records the tile values generation derives, in grid order, for `applySectorTiles`. */
-export const recordSectorTiles = (grid: Grid<TerrainHex>): SectorTileResults => {
-  const tiles: SectorTileResults = { asset: [], cost: [], terrace: [], frozen: [] };
-  for (const tile of grid) {
-    tiles.asset.push(tile.asset);
-    tiles.cost.push(tile.cost);
-    tiles.terrace.push(tile.terrace);
-    tiles.frozen.push(tile.frozen);
-  }
-  return tiles;
-};
+// Two consecutive letters per integer terrace, starting at the deepest seabed.
+// A grid without a terrain field has no terraces or ice.
+const FIRST_TERRACE = "A".charCodeAt(0);
+/** Represent a flat sector with one neutral tile code per hex. */
+export const flatSectorTiles = (size: number) => "-".repeat(size);
 
 /** Copies generated tile values onto a grid prepared from the same sources. */
-export const applySectorTiles = (grid: Grid<TerrainHex>, tiles: SectorTileResults) => {
+export const applySectorTiles = (grid: Grid<TerrainHex>, tiles: string) => {
   let index = 0;
   for (const tile of grid) {
-    tile.asset = tiles.asset[index];
-    tile.cost = tiles.cost[index] ?? tile.cost;
-    tile.terrace = tiles.terrace[index];
-    tile.frozen = tiles.frozen[index];
-    index++;
+    tile.asset = tile.spec?.key;
+    const value = tiles.charCodeAt(index++) - FIRST_TERRACE;
+    tile.terrace = value < 0 ? undefined : Math.floor(value / 2) - MAX_SEABED_DEPTH;
+    tile.frozen = value >= 0 && value % 2 === 1;
   }
-};
-
-/** Buffers of a result's vertex streams, which a worker hands over instead of copying. */
-export const sectorResultTransfers = (result: SectorGenerationResult) => {
-  const buffers = new Set<ArrayBuffer>();
-  const collect = (value: unknown) => {
-    if (ArrayBuffer.isView(value) && value.buffer instanceof ArrayBuffer)
-      buffers.add(value.buffer);
-  };
-  const { data } = result;
-  for (const segment of data.segments)
-    for (const value of Object.values(segment)) collect(value);
-  collect(data.surface);
-  collect(data.surfaceColors);
-  collect(data.boundary);
-  return [...buffers];
 };
 
 const createGenerationWindow = (
-  request: WindowRequest,
-  previous: GenerationWindow["fieldGrids"],
-): GenerationWindow => {
-  const entries = new Map(request.entries.map((entry) => [entry.source.sector, entry]));
+  request: TerrainWindowRequest,
+  previous: FieldGrids,
+) => {
+  const results = new Map<number, string>();
+  const fieldGrids: FieldGrids = new Map();
+  const settlements = new Map<number, Settlement>();
   const placed = request.entries.map((entry) => ({ ...entry.source, ...entry }));
   const wallPlans = planVillageWallWindow(placed);
-  const state: GenerationWindow = {
-    request,
-    entries,
-    wallPlans,
-    nav: null,
-    field: null,
-    results: new Map(),
-    fieldGrids: new Map(),
-  };
   // One terrain field spans the same aligned grid as travel, without changing its navigation.
-  if (request.lightLayout) return state;
   const nav = request.nav ?? buildWindowNav(placed, 10);
-  if (!nav) return state;
+  if (!nav) return { results, fieldGrids, wallPlans, settlements };
   const cells = new Map<TerrainHex, TerrainCell>();
   for (const entry of request.entries) {
     const { source } = entry;
@@ -270,8 +229,10 @@ const createGenerationWindow = (
     const settled = !!source.villageType;
     const relief = sectorRelief(source.sector, source.map.width, source.map.height);
     const retained = previous.get(source.sector);
+    const plan = wallPlans.get(source.sector) ?? null;
+    const sourceKey = groundedSectorKey(source.sourceKey, plan?.foundationKeys);
     const grid =
-      retained?.sourceKey === entry.sourceKey
+      retained?.sourceKey === sourceKey
         ? retained.grid
         : prepareSectorGrid(
             request.logicalWidth,
@@ -281,9 +242,9 @@ const createGenerationWindow = (
             source.map,
             request.library.terrains,
             source.villageType,
-            wallPlans.get(source.sector) ?? null,
+            plan,
           ).grid;
-    state.fieldGrids.set(source.sector, { sourceKey: entry.sourceKey, grid });
+    fieldGrids.set(source.sector, { sourceKey, grid });
     const footprints = objectFootprints(grid, source.map.objects);
     for (const tile of grid) {
       const unified = nav.toUnified(entry.dx, entry.dy, tile.col, tile.row);
@@ -292,36 +253,63 @@ const createGenerationWindow = (
     }
   }
   const field = createTerrainField(nav.pathFinder.grid, cells);
-  Object.assign(state, { nav, field });
   for (const entry of request.entries) {
-    const origin = nav.toUnified(entry.dx, entry.dy, 0, 0);
-    if (origin)
-      state.results.set(
-        entry.source.sector,
-        terrainResultKey(nav.pathFinder.grid, cells, field, origin, entry.source.map),
-      );
+    const { sector } = entry.source;
+    const current = fieldGrids.get(sector);
+    if (!current) continue;
+    const { grid } = current;
+    const local = sectorField(nav, field, entry, grid) ?? createLocalWaterField(grid);
+    if (!local) {
+      results.set(sector, flatSectorTiles(grid.size));
+      continue;
+    }
+    applyTerrainField(grid, local, (tile) => hasWorldWaterDepth(tile.spec));
+    let tiles = "";
+    for (const tile of grid) {
+      const level = (tile.terrace ?? 0) + MAX_SEABED_DEPTH;
+      tiles += String.fromCharCode(FIRST_TERRACE + 2 * level + Number(tile.frozen));
+    }
+    results.set(sector, tiles);
+    // Route the settlement on the same field used for its height samples.
+    // Neighbouring terrain can change the best facing even for a retained map.
+    if (entry.source.structures.length || wallPlans.get(sector)) {
+      const retained = previous.get(sector);
+      const layout =
+        retained?.sourceKey === current.sourceKey &&
+        retained.tiles === tiles &&
+        retained.layout
+          ? retained.layout
+          : planWorldSettlement(
+              grid,
+              entry.source.structures,
+              entry.source.map,
+              wallPlans.get(sector) ?? null,
+            );
+      current.tiles = tiles;
+      current.layout = layout;
+      settlements.set(sector, layout);
+    }
   }
-  return state;
+  return { results, fieldGrids, wallPlans, settlements };
 };
 
 /** The window's terrain field seen from one sector, whose local points map onto the window grid. */
 const sectorField = (
-  state: GenerationWindow,
+  nav: WindowNav,
+  field: TerrainField,
   entry: WindowSourceEntry,
-  grid: Grid<TerrainHex> | undefined,
+  grid: Grid<TerrainHex>,
 ): TerrainField | undefined => {
-  const { nav, field } = state;
   const { dx, dy } = entry;
-  const unifiedOrigin = nav?.toUnified(dx, dy, 0, 0),
-    localOrigin = grid?.getHex({ col: 0, row: 0 });
-  if (!nav || !field || !unifiedOrigin || !localOrigin) return undefined;
+  const unifiedOrigin = nav.toUnified(dx, dy, 0, 0),
+    localOrigin = grid.getHex({ col: 0, row: 0 });
+  if (!unifiedOrigin || !localOrigin) return undefined;
+  // Read the hex coordinate getters once per sector, outside the water corner loop.
+  const { x, y, width, height } = unifiedOrigin;
+  const { x: localX, y: localY, width: localWidth, height: localHeight } = localOrigin;
   const toWindow = (point: { x: number; y: number }) => ({
-    x:
-      unifiedOrigin.x +
-      ((point.x - localOrigin.x) * unifiedOrigin.width) / localOrigin.width,
-    y:
-      unifiedOrigin.y +
-      ((point.y - localOrigin.y) * unifiedOrigin.height) / localOrigin.height,
+    x: x + ((point.x - localX) * width) / localWidth,
+    y: y + ((point.y - localY) * height) / localHeight,
   });
   return {
     level: (tile) => {
@@ -333,52 +321,13 @@ const sectorField = (
   };
 };
 
-/**
- * What the terrain field gives one sector: its tiles' terraces, its water's ice and shore
- * samples, and the terraces just across its borders that its edge walls drop to. Window
- * changes that leave these alone keep the sector's terrain and artwork.
- */
-const terrainResultKey = (
-  grid: Grid<TerrainHex>,
-  cells: ReadonlyMap<TerrainHex, TerrainCell>,
-  field: TerrainField,
-  origin: TerrainHex,
-  map: Pick<NormalizedSectorMap, "width" | "height">,
-): TerrainResultKey => {
-  let inside = "",
-    edge = "";
-  for (let row = origin.row - 1; row <= origin.row + map.height; row++) {
-    for (let col = origin.col - 1; col <= origin.col + map.width; col++) {
-      const isInside =
-        col >= origin.col &&
-        col < origin.col + map.width &&
-        row >= origin.row &&
-        row < origin.row + map.height;
-      const tile = grid.getHex({ col, row });
-      const cell = tile && cells.get(tile);
-      let part = " ";
-      if (tile && cell) {
-        part = String.fromCharCode(76 + field.level(tile));
-        if (isInside && cell.isWater)
-          for (const corner of tile.corners)
-            part += waterSampleKey(field.sample(corner));
-      }
-      if (isInside) inside += part;
-      else edge += part;
-    }
-    inside += "/";
-  }
-  return { inside, edge };
-};
-
-/** Fields of the current window and the one a stale request may still name. */
+/** Keep the previous window's tile values for return crossings. */
 const RETAINED_WINDOWS = 2;
-/** Two windows of sectors keep their scenery inputs for edge-only terrain rebuilds. */
-const RETAINED_BUILDS = 18;
 
 /** Everything a sector's generated content depends on besides its window neighbours. */
 export type SectorSource = {
   sector: number;
+  sourceKey: string;
   map: NormalizedSectorMap;
   structures: VillageStructure[];
   villageType: string | null;
@@ -386,27 +335,23 @@ export type SectorSource = {
   locations: MapLocation[];
 };
 
-/** Content libraries shared by every sector; `version` changes whenever their content does. */
+/** Shared terrain definitions are resent whenever the library version changes. */
 export type SectorLibrary = {
   version: string;
   terrains: Map<string, TerrainSpec>;
-  decorations: Map<string, DecorationAsset>;
-  mapAssets: Pick<MapAsset, "id" | "imageUrl" | "renderScale">[];
+  decorations?: Parameters<typeof sectorSpriteDescriptions>[0]["decorations"];
+  mapAssets?: Parameters<typeof sectorSpriteDescriptions>[0]["mapAssets"];
 };
 
-/** A sector's place in the window; `sourceKey` changes whenever its source does. */
+/** A sector's offset can change while the worker retains its source. */
 export type WindowSourceEntry = {
   dx: number;
   dy: number;
-  sourceKey: string;
   source: SectorSource;
 };
 
-export type WindowRequest = {
-  /** Identity of the window's sectors, offsets and sources; equal keys share one field. */
-  key: string;
+export type TerrainWindowRequest = {
   logicalWidth: number;
-  lightLayout: boolean;
   library: SectorLibrary;
   entries: WindowSourceEntry[];
   /** Navigation already built for these entries, shared when generation runs in process. */
@@ -416,34 +361,11 @@ export type WindowRequest = {
 /** The globe climate field (`globeClimate.ts`) for the map's protected land sectors. */
 export type GlobeClimateRequest = { protectedSectors: number[] };
 
-export type SectorRequest = {
-  /** Key of the window request whose field the sector's terrain stands on. */
-  window: string;
-  sector: number;
-  /** The sector's sources and own terraces: what its scenery depends on. */
-  artKey: string;
-  edgeOnly: boolean;
-};
-
-export type TerrainResultKey = { inside: string; edge: string };
-
-/** Tile values generation derives, in grid order. */
-export type SectorTileResults = {
-  asset: (string | undefined)[];
-  cost: number[];
-  terrace: (number | undefined)[];
-  frozen: (boolean | undefined)[];
-};
-
-export type SectorGenerationResult = {
-  /** Present whenever scenery was generated; an edge-only rebuild keeps the caller's artwork. */
-  descriptions?: WorldSpriteDescription[];
-  data: HexTerrainData;
-  tiles: SectorTileResults;
-};
-
 /** A window request whose sources and library may be omitted when the worker holds them. */
-export type WorkerWindowRequest = Omit<WindowRequest, "library" | "entries" | "nav"> & {
+export type WorkerWindowRequest = Omit<
+  TerrainWindowRequest,
+  "library" | "entries" | "nav"
+> & {
   library?: SectorLibrary;
   entries: (Omit<WindowSourceEntry, "source"> & {
     sector: number;
@@ -451,35 +373,61 @@ export type WorkerWindowRequest = Omit<WindowRequest, "library" | "entries" | "n
   })[];
 };
 
+/** Geometry inputs only. The client keeps its original hexes for hit testing. */
+export type TerrainMeshRequest = {
+  width: number;
+  origin: TerrainHex["origin"];
+  cells: Pick<
+    TerrainHex,
+    | "col"
+    | "row"
+    | "spec"
+    | "level"
+    | "terrace"
+    | "terraceRise"
+    | "frozen"
+    | "hasStructure"
+    | "battleBiome"
+    | "zone"
+    | "blocked"
+  >[];
+  roads: ReadonlySet<string>;
+  border: TerrainBorder;
+  scenery?: { sector: number; key: string; sites: StructureSite[] };
+};
+
+export type GeneratedSurface = Omit<WorldTerrainData, "tiles"> & {
+  scenery?: ReturnType<typeof worldSceneryLayout>;
+  roads?: Awaited<ReturnType<typeof buildWorldRoadBuffers>>;
+};
 export type SectorWorkerRequest =
+  | { id: number; type: "terrain"; request: TerrainMeshRequest }
   | { id: number; type: "window"; request: WorkerWindowRequest }
-  | { id: number; type: "sector"; request: SectorRequest }
   | { id: number; type: "globe"; request: GlobeClimateRequest };
+
+/** A neighbouring wall can change a retained sector without a map revision. */
+export const groundedSectorKey = (
+  sourceKey: string,
+  foundations?: ReadonlySet<string>,
+) =>
+  foundations?.size ? sourceKey + JSON.stringify([...foundations].sort()) : sourceKey;
+
+/** Render and terrain generation must share the same cross-border foundations. */
+export type GeneratedWindow = {
+  settlements?: Map<number, Settlement>;
+  tiles: Map<number, string>;
+  wallPlans: ReturnType<typeof planVillageWallWindow>;
+};
 
 export type SectorWorkerReply =
   | {
       id: number;
-      result: Map<number, TerrainResultKey> | SectorGenerationResult | Uint8Array;
+      result: GeneratedWindow | Uint8Array | GeneratedSurface;
     }
   | { id: number; error: { message: string; stack?: string } };
 
-type GenerationWindow = {
-  request: WindowRequest;
-  entries: Map<number, WindowSourceEntry>;
-  wallPlans: ReturnType<typeof planVillageWallWindow>;
-  nav: WindowNav | null;
-  field: TerrainField | null;
-  results: Map<number, TerrainResultKey>;
-  fieldGrids: Map<number, { sourceKey: string; grid: Grid<TerrainHex> }>;
-};
-
-type SectorBuildState = {
-  sourceKey: string;
-  artKey: string;
-  grid: Grid<TerrainHex>;
-  roads: ReturnType<typeof planVillageLandscape>;
-  wall: ReturnType<typeof prepareSectorGrid>["villageWallPlan"];
-  /** The sector generator's state where terrain building starts consuming it. */
-  seed: ReturnType<ReturnType<typeof alea>["exportState"]>;
-  descriptions: WorldSpriteDescription[];
-};
+type Settlement = ReturnType<typeof planWorldSettlement>;
+type FieldGrids = Map<
+  number,
+  { sourceKey: string; grid: Grid<TerrainHex>; tiles?: string; layout?: Settlement }
+>;

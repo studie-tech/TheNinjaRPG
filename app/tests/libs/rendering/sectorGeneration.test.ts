@@ -4,31 +4,44 @@ import {
   applySectorTiles,
   createSectorGeneration,
   createSectorWorkerHandler,
-  recordSectorTiles,
+  type GeneratedWindow,
   type SectorWorkerReply,
   type SectorWorkerRequest,
-  sectorResultTransfers,
-  type WindowRequest,
 } from "@/libs/rendering/sectorGeneration";
 import {
   createSectorGenerator,
   createSectorWorkerTransport,
   type SectorWorkerLike,
+  type WindowRequest,
 } from "@/libs/rendering/sectorGenerationClient";
+import { sectorSpriteDescriptions } from "@/libs/rendering/sectorSprites";
+import { getVillageRoadLayout } from "@/libs/rendering/villageLandscape";
+import { buildWorldRoadBuffers } from "@/libs/rendering/world3d/roadLayout";
+import published from "@/libs/rendering/world3d/scenery.json";
+import { worldSceneryLayout } from "@/libs/rendering/world3d/sceneryLayout";
+import { planWorldSettlement } from "@/libs/rendering/world3d/structureLayout";
+import kit from "@/libs/rendering/world3d/structures.json";
+import {
+  buildWorldTerrain,
+  worldTerrainBorder,
+} from "@/libs/rendering/world3d/terrain";
 import { prepareSectorGrid } from "@/libs/sector-map/sector-grid";
+import { createGenericStructure } from "@/libs/sector-map/structures";
 import { BUILTIN_TERRAINS_BY_KEY } from "@/libs/sector-map/terrains";
 import { sectorMap } from "../../setup/sectorMap";
 
 const library: WindowRequest["library"] = {
   version: "library-1",
-  terrains: new Map([["ocean", BUILTIN_TERRAINS_BY_KEY.get("ocean")!]]),
-  decorations: new Map(),
-  mapAssets: [],
+  terrains: new Map([
+    ["ocean", BUILTIN_TERRAINS_BY_KEY.get("ocean")!],
+    ["ice", BUILTIN_TERRAINS_BY_KEY.get("ice")!],
+  ]),
 };
 
 /** A wild sector; odd sectors have a coast whose seabed the window's field shapes. */
-const source = (sector: number) => ({
+const source = (sector: number, revision: number) => ({
   sector,
+  sourceKey: `${sector}:${revision}`,
   map: sectorMap(
     12,
     12,
@@ -44,24 +57,38 @@ const source = (sector: number) => ({
 
 /** A row of sectors centred on the second; source keys change with `revision`. */
 const windowRequest = (sectors: number[], revision = 0): WindowRequest => ({
-  key: JSON.stringify([sectors, revision]),
   logicalWidth: 1024,
   lightLayout: false,
   library,
   entries: sectors.map((sector, index) => ({
     dx: index - 1,
     dy: 0,
-    sourceKey: `${sector}:${revision}`,
-    source: source(sector),
+    source: source(sector, revision),
   })),
 });
 
-const sectorRequest = (window: WindowRequest, sector: number, edgeOnly = false) => ({
-  window: window.key,
-  sector,
-  artKey: `${sector}:art`,
-  edgeOnly,
-});
+const preparedGrid = (window: WindowRequest) => {
+  const { source } = window.entries.find((entry) => entry.source.sector === 11)!;
+  return prepareSectorGrid(
+    window.logicalWidth,
+    alea(source.sector + 1),
+    source.globalTileType,
+    source.structures,
+    source.map,
+    window.library.terrains,
+    source.villageType,
+  ).grid;
+};
+
+const decoded = (window: WindowRequest, { tiles: results }: GeneratedWindow) => {
+  const grid = preparedGrid(window);
+  applySectorTiles(grid, results.get(11)!);
+  const tiles = grid.toArray();
+  return {
+    terrace: tiles.map((tile) => tile.terrace),
+    frozen: tiles.map((tile) => tile.frozen),
+  };
+};
 
 /** Runs the worker's handler behind real structured cloning, as a page's worker would. */
 const workerFixture = (options: { fails?: boolean } = {}) => {
@@ -75,12 +102,12 @@ const workerFixture = (options: { fails?: boolean } = {}) => {
     postMessage: (message) => {
       const copy = structuredClone(message);
       posted.push(copy);
-      queueMicrotask(() => {
+      queueMicrotask(async () => {
         if (options.fails) {
           worker.onerror?.({ message: "boom", preventDefault: () => {} } as ErrorEvent);
           return;
         }
-        const { reply, transfer } = handle(copy);
+        const { reply, transfer } = await handle(copy);
         worker.onmessage?.({
           data: structuredClone(reply, { transfer }),
         } as MessageEvent<SectorWorkerReply>);
@@ -91,76 +118,267 @@ const workerFixture = (options: { fails?: boolean } = {}) => {
 };
 
 describe("sector generation", () => {
+  it("transfers the same coast, border and foundation geometry while retaining picking identity", async () => {
+    const { worker, posted } = workerFixture();
+    const generator = createSectorGenerator(
+      createSectorWorkerTransport(() => worker, vi.fn()),
+    );
+    const window = windowRequest([10, 11, 12]);
+    const grid = preparedGrid(window);
+    applySectorTiles(grid, (await generator.window(window)).tiles.get(11)!);
+    const tile = grid.getHex({ col: 1, row: 2 })!;
+    tile.hasStructure = true;
+    tile.terrace = 2;
+    const roads = new Set(["1,2"]);
+    const ground = { grid, roads, winter: false };
+    const { border } = worldTerrainBorder(ground, 12, 12, () => ground);
+    expect(border.size).toBeGreaterThan(0);
+    const actual = await generator.terrain(grid, roads, border);
+    expect(posted.at(-1)?.type).toBe("terrain");
+    expect(actual).toEqual(buildWorldTerrain(grid, roads, border));
+    expect(actual.tiles.find((t) => t.col === 1 && t.row === 2)).toBe(tile);
+  });
+
+  it("keeps every scenery transform and ignores a replaced worker source", async () => {
+    const { worker } = workerFixture();
+    const generator = createSectorGenerator(
+      createSectorWorkerTransport(() => worker, vi.fn()),
+    );
+    const window = windowRequest([10, 11, 12]);
+    const entry = window.entries[1]!.source;
+    const decorations = new Map();
+    window.library = { ...library, decorations };
+    const grid = preparedGrid(window);
+    applySectorTiles(grid, (await generator.window(window)).tiles.get(11)!);
+    const roads = new Set(["1,2", "1,3"]);
+    const request = { sector: 11, key: entry.sourceKey, sites: [] };
+    const layout = getVillageRoadLayout(grid, roads);
+    const descriptions = sectorSpriteDescriptions({
+      grid,
+      roads,
+      map: entry.map,
+      decorations,
+      structures: [],
+      wall: null,
+      lightLayout: false,
+    });
+    const direct = worldSceneryLayout(descriptions, grid, published, {
+      sector: 11,
+      sites: [],
+      roads: layout,
+      walls: new Set(),
+      anchors: entry.map.anchors,
+    });
+    expect(direct.groups.size).toBeGreaterThan(0);
+    const surface = await generator.terrain(grid, roads, new Map(), request);
+    expect(surface.scenery).toEqual(direct);
+    expect(surface.roads).toEqual(await buildWorldRoadBuffers(grid, roads, 11));
+    for (const group of surface.scenery!.groups.values())
+      expect(group.matrices[0]!.clone().elements).toEqual(group.matrices[0]!.elements);
+    await generator.window(windowRequest([10, 11, 12], 1));
+    expect(
+      (await generator.terrain(grid, roads, new Map(), request)).scenery,
+    ).toBeUndefined();
+  });
+
+  it("orients village entrances and routes streets on the same field as the live grid", async () => {
+    const { worker } = workerFixture();
+    const generator = createSectorGenerator(
+      createSectorWorkerTransport(() => worker, vi.fn()),
+    );
+    const window = windowRequest([10, 11, 12]);
+    const village = window.entries[1]!.source;
+    village.villageType = "Village";
+    const academy = kit.structures["akikaze/academy"];
+    village.structures = [2, 8].map((longitude) =>
+      createGenericStructure({
+        name: "Academy",
+        image: academy.sourceImage,
+        route: academy.route,
+        longitude,
+        latitude: 5,
+      }),
+    );
+    const result = await generator.window(window);
+    const grid = preparedGrid(window);
+    applySectorTiles(grid, result.tiles.get(11)!);
+    const plan = result.settlements?.get(11);
+    expect(plan?.sites).toHaveLength(2);
+    expect(plan?.roads.size).toBeGreaterThan(0);
+    expect(plan).toEqual(
+      planWorldSettlement(
+        grid,
+        village.structures,
+        village.map,
+        result.wallPlans.get(11) ?? null,
+      ),
+    );
+    const crossed = windowRequest([11, 12, 13]);
+    crossed.entries[0]!.source = village;
+    expect((await generator.window(crossed)).settlements?.get(11)).toEqual(
+      createSectorGeneration().window(crossed).settlements?.get(11),
+    );
+  });
+
   it("records tile values a grid prepared elsewhere takes on", () => {
     const generation = createSectorGeneration();
     const window = windowRequest([10, 11, 12]);
-    generation.window(window);
-    const result = generation.sector(sectorRequest(window, 11));
-    const { grid } = prepareSectorGrid(
-      1024,
-      alea(12),
-      1,
-      [],
-      source(11).map,
-      library.terrains,
-      null,
-      null,
-    );
-    expect(recordSectorTiles(grid)).not.toEqual(result.tiles);
-    applySectorTiles(grid, result.tiles);
-    expect(recordSectorTiles(grid)).toEqual(result.tiles);
+    window.entries[1]!.source.map.tiles[0]!.walkCost = 4;
+    const tiles = generation.window(window).tiles.get(11)!;
+    const grid = preparedGrid(window);
+    expect(tiles).toHaveLength(grid.size);
+    applySectorTiles(grid, tiles);
     // The coast's seabed comes from the window's field, which the caller never builds.
     expect(grid.getHex({ col: 11, row: 6 })!.terrace).toBeLessThan(0);
     expect(grid.getHex({ col: 2, row: 6 })!.asset).toBe("ground");
+    expect(grid.getHex({ col: 0, row: 0 })!.cost).toBe(5);
   });
 
-  it("rebuilds only the terrain under retained scenery, replaying the same water", () => {
-    const generation = createSectorGeneration();
-    const window = windowRequest([10, 11, 12]);
-    generation.window(window);
-    const full = generation.sector(sectorRequest(window, 11));
-    const edge = generation.sector(sectorRequest(window, 11, true));
-    expect(full.descriptions?.length).toBeGreaterThan(0);
-    expect(edge.descriptions).toBeUndefined();
-    expect(edge.data).toEqual(full.data);
-    expect(edge.tiles).toEqual(full.tiles);
-    // Scenery built for other terraces is generated again rather than reused.
-    const rebuilt = generation.sector({
-      ...sectorRequest(window, 11, true),
-      artKey: "new",
+  for (const terrain of ["ground", "ocean", "coast"] as const)
+    it(`keeps an unchanged ${terrain} sector's revision across a crossing`, () => {
+      const generation = createSectorGeneration();
+      const before = windowRequest([10, 11, 12]);
+      const after = windowRequest([11, 12, 13]);
+      for (const { source } of [...before.entries, ...after.entries]) {
+        if (terrain === "coast") source.villageType = "Village";
+        source.map = sectorMap(
+          26,
+          26,
+          (x) => {
+            if (terrain !== "coast") return { terrain, battleBiome: terrain };
+            return source.sector === 11 && x === 0
+              ? { terrain: "ocean", battleBiome: "ocean" }
+              : {};
+          },
+          { sector: source.sector },
+        );
+      }
+      const original = generation.window(before);
+      const crossed = generation.window(after);
+      expect(crossed.tiles.get(11)).toBe(original.tiles.get(11));
+      expect(decoded(after, crossed)).toEqual(decoded(before, original));
     });
-    expect(rebuilt.descriptions).toEqual(full.descriptions);
+
+  it("changes the revision when the coast thaws at the same depth", () => {
+    const generation = createSectorGeneration();
+    const ice = windowRequest([10, 11, 12]);
+    const thaw = windowRequest([10, 11, 14]);
+    ice.entries[2]!.source.map = sectorMap(12, 12, () => ({ terrain: "ice" }), {
+      sector: 12,
+    });
+    const frozen = generation.window(ice);
+    const thawed = generation.window(thaw);
+    expect(thawed.tiles.get(11)).not.toBe(frozen.tiles.get(11));
+    const before = decoded(ice, frozen);
+    const after = decoded(thaw, thawed);
+    expect(after.terrace).toEqual(before.terrace);
+    expect(before.frozen).toContain(true);
+    expect(after.frozen).not.toContain(true);
   });
 
-  it("names a request's window and refuses sectors outside it", () => {
+  it("keeps in-process tile results independent of the retained window", () => {
     const generation = createSectorGeneration();
     const window = windowRequest([10, 11, 12]);
-    expect(() => generation.sector(sectorRequest(window, 11))).toThrow();
-    generation.window(window);
-    expect(() => generation.sector(sectorRequest(window, 13))).toThrow();
+    const results = generation.window(window);
+    expect(results.tiles.has(13)).toBe(false);
+    const original = decoded(window, results);
+    results.tiles.clear();
+    expect(decoded(window, generation.window(window))).toEqual(original);
   });
 
-  it("hands every vertex stream over without copying", () => {
+  it("leaves a retained dry sector without terraces outside the aligned window", () => {
+    const generation = createSectorGeneration();
+    const aligned = windowRequest([10, 11, 12]);
+    aligned.entries[1]!.source.map = sectorMap(12, 12);
+    const original = decoded(aligned, generation.window(aligned));
+    expect(original.terrace).not.toContain(undefined);
+    const outside = windowRequest([11, 12, 13]);
+    outside.entries[0]!.source.map = aligned.entries[1]!.source.map;
+    outside.entries[0]!.dx = -2;
+    const tiles = decoded(outside, generation.window(outside));
+    expect(tiles.terrace).toEqual(Array(12 * 12).fill(undefined));
+    expect(tiles.frozen).toEqual(Array(12 * 12).fill(false));
+  });
+
+  it("keeps local seabed and ice for a sector outside the aligned window", () => {
     const generation = createSectorGeneration();
     const window = windowRequest([10, 11, 12]);
-    generation.window(window);
-    const result = generation.sector(sectorRequest(window, 11));
-    const streams = [
-      ...result.data.segments.flatMap((segment) =>
-        Object.values(segment).filter((value) => ArrayBuffer.isView(value)),
-      ),
-      result.data.surface,
-      result.data.surfaceColors,
-      result.data.boundary,
-    ];
-    const transfers = sectorResultTransfers(result);
-    expect(transfers).toHaveLength(streams.length);
-    const expected = structuredClone(result);
-    expect(structuredClone(result, { transfer: transfers })).toEqual(expected);
+    const entry = window.entries[1]!;
+    entry.dx = 2;
+    entry.source.map = sectorMap(
+      12,
+      12,
+      (x) => ({
+        terrain: x === 11 ? "ice" : x >= 7 ? "ocean" : "ground",
+      }),
+      { sector: 11 },
+    );
+    const tiles = decoded(window, generation.window(window));
+    const coast = 6 * 12 + 7;
+    expect(tiles.terrace.slice(coast, coast + 5)).toEqual([-1, -2, -2, -1, 0]);
+    expect(tiles.frozen.slice(coast, coast + 5)).toEqual([
+      false,
+      false,
+      true,
+      true,
+      false,
+    ]);
   });
 });
 
 describe("sector generation worker", () => {
+  it("returns all tile values in one request per window, including return crossings", async () => {
+    const { worker, posted } = workerFixture();
+    const generator = createSectorGenerator(
+      createSectorWorkerTransport(() => worker, vi.fn()),
+    );
+    const first = windowRequest([10, 11, 12]);
+    first.entries[2]!.source.map = sectorMap(
+      12,
+      12,
+      () => ({ terrain: "ice", battleBiome: "ice" }),
+      { sector: 12 },
+    );
+    const crossed = windowRequest([8, 10, 11]);
+    const original = decoded(first, await generator.window(first));
+    const shore = 6 * 12 + 11;
+    expect(original.terrace[shore]).toBe(-1);
+    expect(original.frozen[shore]).toBe(true);
+    // Dropping the eastern ice shelf deepens and thaws the retained sector's water.
+    const changed = decoded(crossed, await generator.window(crossed));
+    expect(changed.frozen).not.toContain(true);
+    expect(changed.terrace[shore]).toBe(-4);
+    expect(decoded(first, await generator.window(first))).toEqual(original);
+    expect(posted.map((message) => message.type)).toEqual([
+      "window",
+      "window",
+      "window",
+    ]);
+  });
+
+  it("returns flat tiles for the light layout without starting the worker", async () => {
+    const { worker, posted } = workerFixture();
+    const start = vi.fn(() => worker);
+    const generator = createSectorGenerator(
+      createSectorWorkerTransport(start, vi.fn()),
+    );
+    const window = { ...windowRequest([10, 11, 12]), lightLayout: true };
+    const { tiles: results } = await generator.window(window);
+    expect(start).not.toHaveBeenCalled();
+    expect(posted).toHaveLength(0);
+    for (const { source } of window.entries)
+      expect(results.get(source.sector)).toHaveLength(source.map.tiles.length);
+    const grid = preparedGrid(window);
+    applySectorTiles(grid, results.get(11)!);
+    expect(grid.toArray().map((tile) => tile.asset)).toEqual(
+      window.entries[1]!.source.map.tiles.map((tile) => tile.terrain),
+    );
+    for (const tile of grid) {
+      expect(tile.frozen).toBe(false);
+      expect(tile.terrace).toBeUndefined();
+    }
+  });
+
   it("matches in-process results while sending each source only once", async () => {
     const { worker, posted } = workerFixture();
     const start = vi.fn(() => worker);
@@ -170,16 +388,9 @@ describe("sector generation worker", () => {
     const local = createSectorGeneration();
     const first = windowRequest([10, 11, 12]);
     expect(await generator.window(first)).toEqual(local.window(first));
-    local.window(first);
-    expect(await generator.sector(sectorRequest(first, 11))).toEqual(
-      local.sector(sectorRequest(first, 11)),
-    );
     // A crossing brings one sector into the window; the rest are already held.
     const crossed = windowRequest([11, 12, 13]);
     expect(await generator.window(crossed)).toEqual(local.window(crossed));
-    expect(await generator.sector(sectorRequest(crossed, 13))).toEqual(
-      local.sector(sectorRequest(crossed, 13)),
-    );
     const sent = posted.flatMap((message) =>
       message.type === "window"
         ? [
@@ -196,8 +407,23 @@ describe("sector generation worker", () => {
       { library: true, sources: [10, 11, 12] },
       { library: false, sources: [13] },
     ]);
-    // Changed sources are sent again.
-    await generator.window(windowRequest([11, 12, 13], 1));
+    expect(await generator.window(crossed)).toEqual(local.window(crossed));
+    const repeat = posted.at(-1);
+    expect(repeat?.type === "window" && repeat.request).toStrictEqual({
+      logicalWidth: crossed.logicalWidth,
+      library: undefined,
+      entries: [
+        { sector: 11, dx: -1, dy: 0 },
+        { sector: 12, dx: 0, dy: 0 },
+        { sector: 13, dx: 1, dy: 0 },
+      ],
+    });
+    // A changed source invalidates the field even with the same sectors and offsets.
+    const revised = windowRequest([11, 12, 13], 1);
+    revised.entries[0]!.source.map = sectorMap(12, 12, () => ({}), { sector: 11 });
+    const updated = await generator.window(revised);
+    expect(updated.tiles.get(11)).not.toBe(local.window(crossed).tiles.get(11));
+    expect(updated).toEqual(createSectorGeneration().window(revised));
     expect(posted.at(-1)).toMatchObject({ type: "window" });
     const last = posted.at(-1);
     expect(
@@ -212,9 +438,17 @@ describe("sector generation worker", () => {
     const transport = createSectorWorkerTransport(() => worker, onFailure);
     const generator = createSectorGenerator(transport);
     const window = windowRequest([10, 11, 12]);
-    await generator.window(window);
-    await expect(generator.sector(sectorRequest(window, 99))).rejects.toThrow(
-      "not part of the requested window",
+    const post = worker.postMessage;
+    worker.postMessage = (message) => {
+      if (message.type === "window") message.request.entries[0]!.source = undefined;
+      post(message);
+    };
+    await expect(generator.window(window)).rejects.toThrow(
+      "Sector 10 source was never sent",
+    );
+    worker.postMessage = post;
+    expect(await generator.window(window)).toEqual(
+      createSectorGeneration().window(window),
     );
     expect(transport.isAvailable()).toBe(true);
     expect(onFailure).not.toHaveBeenCalled();
@@ -230,25 +464,23 @@ describe("sector generation worker", () => {
     const local = createSectorGeneration();
     const window = windowRequest([10, 11, 12]);
     expect(await generator.window(window)).toEqual(local.window(window));
-    expect(await generator.sector(sectorRequest(window, 12))).toEqual(
-      local.sector(sectorRequest(window, 12)),
-    );
+    const crossed = windowRequest([11, 12, 13]);
+    expect(await generator.window(crossed)).toEqual(local.window(crossed));
     expect(onFailure).toHaveBeenCalledTimes(1);
     expect(worker.terminate).toHaveBeenCalledTimes(1);
     expect(start).toHaveBeenCalledTimes(1);
   });
 
-  it("builds the window's field in process when the worker stops after building it", async () => {
+  it("keeps delivered tiles usable if the worker stops before a crossing", async () => {
     const { worker } = workerFixture();
     const transport = createSectorWorkerTransport(() => worker, vi.fn());
     const generator = createSectorGenerator(transport);
     const window = windowRequest([10, 11, 12]);
-    await generator.window(window);
+    const results = await generator.window(window);
     worker.onerror?.({ message: "lost", preventDefault: () => {} } as ErrorEvent);
     const local = createSectorGeneration();
-    local.window(window);
-    expect(await generator.sector(sectorRequest(window, 11))).toEqual(
-      local.sector(sectorRequest(window, 11)),
-    );
+    expect(decoded(window, results)).toEqual(decoded(window, local.window(window)));
+    const crossed = windowRequest([11, 12, 13]);
+    expect(await generator.window(crossed)).toEqual(local.window(crossed));
   });
 });

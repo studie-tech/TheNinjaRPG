@@ -8,6 +8,7 @@ import type * as TutorialHooks from "@/hooks/tutorial";
 import { getFightPointer } from "@/hooks/tutorialFightNudge";
 import { getTutorialFightNudge } from "@/libs/tutorial";
 import type * as TutorialSteps from "@/libs/tutorialSteps";
+import * as LayoutContext from "@/utils/LayoutContext";
 import * as routing from "@/utils/routing";
 import * as UserContext from "@/utils/UserContext";
 import {
@@ -573,6 +574,17 @@ describe("useTutorialStep on the way to a step's page", () => {
     unmount();
     return { currentStep, stepNumber, arrivedStep };
   };
+
+  it("guides World Centric players to the dock at home and on Wake Island", () => {
+    vi.spyOn(LayoutContext, "useActiveLayout").mockReturnValue("sector");
+    for (const id of ["academy-building", "bond-open-village"]) {
+      expect(at(id, "/travel").currentStep).toMatchObject({
+        action: "Tap Village on the bottom bar.",
+        requiresGameMenu: false,
+        elementIds: ["tutorial-village"],
+      });
+    }
+  });
 
   it("points at the next control and keeps the lesson's own words for its page", () => {
     const lesson = TUTORIAL_STEPS.find((step) => step.id === "combat-claim-reward")!;

@@ -5,16 +5,20 @@ import { join } from "node:path";
 import { gunzipSync } from "node:zlib";
 import {
   buildCharacterCatalog,
+  type CharacterCatalog,
   expandCharacterDesignVariants,
 } from "@/libs/characterSprites/catalog";
 import { decodeCharacterManifest } from "@/libs/characterSprites/manifest";
 import { chunkArray } from "@/utils/array";
+import { canonicalJson } from "@/utils/canonicalJson";
+import type { CharacterBody, SpriteLayer } from "@/validators/characterSprites";
 import index from "../../drizzle/data/characterSprites/index.json";
-import { characterSeedAssets } from "../../drizzle/data/characterSprites/seed";
+import { publishedCharacterSpriteAssets } from "./publishedCharacterSprites";
 
 const cache = join(homedir(), ".cache", "tnr", "character-manifests");
 await mkdir(cache, { recursive: true });
-const assets: ReturnType<typeof characterSeedAssets>[number][] = characterSeedAssets();
+const assets: ReturnType<typeof publishedCharacterSpriteAssets>[number][] =
+  publishedCharacterSpriteAssets();
 const definitions = new Map<string, ReturnType<typeof decodeCharacterManifest>>();
 for (const batch of chunkArray(assets, 12)) {
   await Promise.all(
@@ -69,4 +73,26 @@ export const characterSource = {
       { name, image, hidden, ...characterConfig },
     ]),
   ),
+};
+
+/** Bind density variants to gameplay artwork independent of transport table and object-key order. */
+export const characterArtworkFingerprint = (
+  catalog: CharacterCatalog,
+  profile: string,
+) => {
+  const { preview: _preview, map: _map, ...metadata } = catalog.designs[profile]!;
+  const source = canonicalJson({
+    metadata,
+    variants: expandCharacterDesignVariants(catalog, profile),
+  });
+  return createHash("sha256").update(source).digest("hex");
+};
+
+/** Require an exact published variant for a saved appearance layer. */
+export const publishedLayerSheets = (body: CharacterBody, layer: SpriteLayer) => {
+  const { profile, color, eyes } = layer;
+  const key = `${profile}/${body}/${color}/${eyes ?? characterCatalog.designs[profile]?.defaultEyes}`;
+  const sheets = characterCatalog.entries[key];
+  if (!sheets?.length) throw new Error(`Missing published variant ${key}`);
+  return sheets;
 };

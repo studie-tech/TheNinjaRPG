@@ -1,6 +1,8 @@
 import { expect, it, vi } from "bun:test";
 import { readFileSync } from "node:fs";
 import { hasLiveMinigameProtection } from "@/libs/minigame";
+import { buildWindowNav } from "@/libs/sector-map/navigation";
+import type { NormalizedSectorMap } from "@/libs/sector-map/types";
 
 // Exercise the ANBU auto-attack without mounting its WebGL scene, as in sector-movement-feedback.test.ts.
 const source = readFileSync(
@@ -93,23 +95,73 @@ it.each([
   expect(test.scope.setTarget).not.toHaveBeenCalled();
 });
 
-it("ignores sector movement keys while hidden and accepts them when visible again", () => {
+it("only steps by hex on a visible guided map, including at a sector border", () => {
+  const map = {
+    width: 6,
+    height: 6,
+    tiles: Array.from({ length: 36 }, (_, i) => ({
+      x: i % 6,
+      y: Math.floor(i / 6),
+      walkCost: 1,
+    })),
+  } as NormalizedSectorMap;
+  const sectors = [
+    { sector: 10, dx: 0, dy: 0, map },
+    { sector: 11, dx: 1, dy: 0, map },
+    { sector: 12, dx: 0, dy: 1, map },
+  ];
   const scope = {
+    sectorRef: { current: 10 },
+    windowNavRef: { current: buildWindowNav(sectors, 10) },
+    stream: { read: () => sectors },
+    routeTowardWorldTarget: vi.fn(),
+    pendingCrossRef: { current: null },
+    pendingWorldTargetRef: { current: null },
     isActiveRef: { current: false },
+    travelSnapshot: { current: { thirdPerson: false } },
     isTravelKeyBlocked: () => false,
-    originRef: { current: { col: 5, row: 5 } },
+    originRef: { current: { col: 5, row: 4 } },
     pathFinderRef: { current: {} },
     setTarget: vi.fn(),
   };
   const onKeyDown = evaluate(
-    `${block("  const onDocumentKeyDown =", "  const { mutate: checkQuest")}\nreturn onDocumentKeyDown;`,
+    `${block("  const onDocumentKeyDown =", "  const checkQuest =")}\nreturn onDocumentKeyDown;`,
     scope,
   ) as (event: { key: string }) => void;
   for (const key of ["w", "s", "q", "e", "a", "d"]) onKeyDown({ key });
   expect(scope.setTarget).not.toHaveBeenCalled();
   scope.isActiveRef.current = true;
+  // An offscreen or temporarily disabled camera leaves these keys unconsumed.
+  scope.travelSnapshot.current.thirdPerson = true;
+  for (const key of ["q", "e", "w", "s", "a", "d"]) onKeyDown({ key });
+  expect(scope.setTarget).not.toHaveBeenCalled();
+  expect(scope.routeTowardWorldTarget).not.toHaveBeenCalled();
+  scope.travelSnapshot.current.thirdPerson = false;
   onKeyDown({ key: "w" });
-  expect(scope.setTarget).toHaveBeenCalledWith({ x: 5, y: 6 });
+  expect(scope.setTarget).toHaveBeenCalledWith({ x: 5, y: 5 });
+  expect(scope.routeTowardWorldTarget).not.toHaveBeenCalled();
+  onKeyDown({ key: "e" });
+  expect(scope.routeTowardWorldTarget).toHaveBeenLastCalledWith(
+    { sector: 11, x: 0, y: 5 },
+    { col: 5, row: 4 },
+    map,
+    1,
+    0,
+  );
+  // A second step can arrive before the window is centered on the landing sector.
+  scope.sectorRef.current = 11;
+  scope.originRef.current = { col: 0, row: 5 };
+  onKeyDown({ key: "a" });
+  expect(scope.routeTowardWorldTarget).toHaveBeenLastCalledWith(
+    { sector: 10, x: 5, y: 4 },
+    { col: 0, row: 5 },
+    map,
+    -1,
+    0,
+  );
+  onKeyDown({ key: "w" });
+  expect(scope.routeTowardWorldTarget).toHaveBeenCalledTimes(2);
+  expect(scope.setTarget).toHaveBeenCalledTimes(1);
 });
 
 it("defers an arrival prompt until the retained sector is visible", () => {

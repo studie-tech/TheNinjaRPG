@@ -9,7 +9,7 @@ import {
   Share2,
   Undo2,
 } from "lucide-react";
-import { useId, useMemo, useState } from "react";
+import { useEffect, useId, useMemo, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import {
@@ -19,6 +19,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
+import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import {
   Select,
@@ -28,27 +29,36 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { Textarea } from "@/components/ui/textarea";
-import { useCharacterDesigns } from "@/hooks/characterSprites";
+import { useCharacterDesigns } from "@/hooks/characterModels";
+import { useLocalStorage } from "@/hooks/localstorage";
+import { useMediaQuery } from "@/hooks/useMediaQuery";
 import { useRequireRole } from "@/hooks/useRequireRole";
+import { useVisualEffects } from "@/hooks/visual-effects";
 import { CharacterPreview, characterAnimationLabels } from "@/layout/CharacterPreview";
 import ContentBox from "@/layout/ContentBox";
 import Loader from "@/layout/Loader";
-import { buildCharacterCatalog } from "@/libs/characterSprites/catalog";
-import { characterDesignName as wardrobeName } from "@/libs/characterSprites/designs";
+import { visibleSpriteLayers } from "@/libs/characterSprites/catalog";
 import {
+  type CharacterDesignConfig,
+  characterDesignColors,
+  characterDesignName as wardrobeName,
+} from "@/libs/characterSprites/designs";
+import {
+  changePlaygroundBody,
   characterPlaygroundAppearance,
-  characterPlaygroundCoverage,
+  characterRecipeByteLimit,
   defaultCharacterPlaygroundRecipe,
   parseCharacterPlaygroundRecipe,
   wearCharacterDesign,
 } from "@/libs/characterSprites/playground";
 import { cn } from "@/libs/shadui";
+import { canPlaySpriteAnimations } from "@/libs/visualEffects";
 import { CharacterWardrobe } from "@/screens/manual/character_playground/CharacterWardrobe";
 import { moveItem } from "@/utils/array";
 import { downloadBlob } from "@/utils/dom";
 import { canChangeContent } from "@/utils/permissions";
-import type { CharacterConfig } from "@/validators/characterAsset";
 import type { CharacterPlaygroundRecipe } from "@/validators/characterPlayground";
+import { characterPlaygroundRecipeValidator } from "@/validators/characterPlayground";
 import { characterPreviewAnimationNames } from "@/validators/characterSprites";
 
 type Recipe = CharacterPlaygroundRecipe;
@@ -58,54 +68,110 @@ export function CharacterPlaygroundScreen() {
   const { hasAccess, userData } = useRequireRole(canChangeContent);
   if (!userData || !hasAccess)
     return <Loader explanation="Checking character playground access" />;
-  return <CharacterPlayground key={userData.userId} />;
+  return <CharacterPlayground key={userData.userId} userId={userData.userId} />;
 }
 
-function CharacterPlayground() {
+function CharacterPlayground({ userId }: { userId: string }) {
   const designs = useCharacterDesigns();
+  const [storedRecipe, storeRecipe] = useLocalStorage<Recipe>(
+    `character-playground:${userId}`,
+    defaultCharacterPlaygroundRecipe(),
+  );
   const [draft, setDraft] = useState<{
     recipe: Recipe;
     past: Recipe[];
     future: Recipe[];
-  }>(() => ({ recipe: defaultCharacterPlaygroundRecipe(), past: [], future: [] }));
+  }>(() => ({
+    recipe:
+      characterPlaygroundRecipeValidator.safeParse(storedRecipe).data ??
+      defaultCharacterPlaygroundRecipe(),
+    past: [],
+    future: [],
+  }));
   const { recipe } = draft;
+  // Shell changes can remount this screen; retain the bounded look, not its playback clock or undo history.
+  useEffect(() => storeRecipe(recipe), [recipe, storeRecipe]);
   const [selected, setSelected] = useState("hair");
   const [stackPieces, setStackPieces] = useState(false);
-  const [playing, setPlaying] = useState(true);
-  const [frame, setFrame] = useState(0);
+  const [autoPlay, setAutoPlay] = useState(true);
+  const [time, setTime] = useState(0);
+  const [clip, setClip] = useState<{
+    animation: Recipe["animation"];
+    duration: number;
+  }>();
+  const duration = clip?.animation === recipe.animation ? clip.duration : 0;
   const [origin, setOrigin] = useState(0);
+  const isFall = recipe.animation === "die";
+  const { visualEffects } = useVisualEffects();
+  const reducedMotion = useMediaQuery("(prefers-reduced-motion: reduce)");
+  const motionEnabled = canPlaySpriteAnimations(visualEffects, reducedMotion);
+  const canPlay = motionEnabled && duration > 0;
+  // Hold the final pose without disabling autoplay for the next motion.
+  const playing = canPlay && autoPlay && !(isFall && time >= duration);
+  useEffect(() => {
+    // Re-enabling motion must not count time spent still toward a fall.
+    if (!motionEnabled) setAutoPlay(false);
+  }, [motionEnabled]);
+  useEffect(() => {
+    if (!playing || !isFall) return;
+    const remaining = origin + duration * 1000 - performance.now();
+    const timer = setTimeout(() => setTime(duration), remaining);
+    return () => clearTimeout(timer);
+  }, [playing, isFall, duration, origin]);
   const [backdrop, setBackdrop] = useState("neutral");
-  const [resolution, setResolution] = useState<"preview" | "gameplay">("preview");
   const [sharing, setSharing] = useState(false);
   const [recipeText, setRecipeText] = useState("");
   const [message, setMessage] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const catalog = useMemo(
-    () => buildCharacterCatalog(designs.data ?? []),
-    [designs.data],
-  );
+  const recipeInput = useRef<HTMLInputElement>(null);
+  const [recipeFile, setRecipeFile] = useState<File | null>(null);
+  useEffect(() => {
+    if (!recipeFile) return;
+    let cancelled = false;
+    void recipeFile.text().then(
+      (text) => {
+        if (cancelled) return;
+        if (!text.trim()) {
+          if (recipeInput.current) recipeInput.current.value = "";
+          setError("The file is empty. Choose a saved JSON look.");
+        }
+        setRecipeText(text);
+        setRecipeFile(null);
+      },
+      () => {
+        if (cancelled) return;
+        if (recipeInput.current) recipeInput.current.value = "";
+        setError("Could not read the file. Choose another file or paste the JSON.");
+        setRecipeFile(null);
+      },
+    );
+    return () => {
+      cancelled = true;
+    };
+  }, [recipeFile]);
   const configs = useMemo(
     () =>
       new Map(
-        (designs.data ?? []).flatMap((design) =>
-          design.characterConfig ? [[design.id, design.characterConfig] as const] : [],
-        ),
+        (designs.data ?? []).map(({ id, characterConfig }) => [id, characterConfig]),
       ),
     [designs.data],
   );
+  const catalog = useMemo(() => ({ designs: Object.fromEntries(configs) }), [configs]);
   const appearance = useMemo(() => characterPlaygroundAppearance(recipe), [recipe]);
-  const coverage = useMemo(
-    () => characterPlaygroundCoverage(catalog, recipe),
-    [catalog, recipe],
-  );
+  const coveredSlots = useMemo(() => {
+    const visible = new Set(visibleSpriteLayers(catalog, appearance));
+    return appearance.layers
+      .filter((layer) => !visible.has(layer))
+      .map((layer) => layer.slot!);
+  }, [catalog, appearance]);
   const inspection = useMemo(
     () => ({
       direction: recipe.direction,
       playing,
-      frame: Math.min(frame, coverage.frames - 1),
+      time: Math.min(time, duration),
       origin,
     }),
-    [recipe.direction, playing, frame, coverage.frames, origin],
+    [recipe.direction, playing, time, duration, origin],
   );
   const update = (change: Recipe | ((current: Recipe) => Recipe)) => {
     setDraft((current) => {
@@ -141,15 +207,24 @@ function CharacterPlayground() {
     update((current) => ({
       ...current,
       layers: current.layers.map((layer) => {
-        if (layer.slot === slot) return { ...layer, ...change };
+        if (layer.slot === slot)
+          return {
+            ...layer,
+            ...change,
+            // Merge channel deltas against current state so rapid edits retain other dyes.
+            ...(change.materialColors && {
+              materialColors: { ...layer.materialColors, ...change.materialColors },
+            }),
+          };
         // Face and body use one skin tone, including embedded skin on garments.
         if (
           change.color &&
           ["body", "head"].includes(slot) &&
           ["body", "head"].includes(layer.slot) &&
-          configs.get(layer.profile)?.variants[
-            `${current.body}/${change.color}/${layer.eyes ?? configs.get(layer.profile)?.defaultEyes}`
-          ]
+          configs.has(layer.profile) &&
+          characterDesignColors(configs.get(layer.profile)!, [current.body]).includes(
+            change.color,
+          )
         )
           return { ...layer, color: change.color };
         return layer;
@@ -162,7 +237,7 @@ function CharacterPlayground() {
         : { ...current, layers: current.layers.filter((layer) => layer.slot !== slot) },
     );
   const wear = (
-    design: { id: string; characterConfig: CharacterConfig },
+    design: { id: string; characterConfig: CharacterDesignConfig },
     hand: "left" | "right",
     extraSlot?: string,
   ) => {
@@ -175,32 +250,36 @@ function CharacterPlayground() {
     setSelected(next.layers.at(-1)!.slot);
   };
   const restart = () => {
-    setFrame(0);
+    setTime(0);
     setOrigin(performance.now());
   };
   const rotate = (offset: number) => {
-    const index = facings.findIndex(([value]) => value === recipe.direction);
-    update({
-      ...recipe,
-      direction: facings[(index + offset + facings.length) % facings.length]![0],
+    update((current) => {
+      const index = facings.findIndex(([value]) => value === current.direction);
+      return {
+        ...current,
+        direction: facings[(index + offset + facings.length) % facings.length]![0],
+      };
     });
   };
   const togglePlayback = () => {
     if (playing) {
-      setFrame(
-        Math.floor(Math.max(0, performance.now() - origin) / coverage.frameMs) %
-          coverage.frames,
+      const elapsed = Math.max(0, performance.now() - origin) / 1000;
+      setTime(
+        duration > 0 ? (isFall ? Math.min(elapsed, duration) : elapsed % duration) : 0,
       );
-      setPlaying(false);
+      setAutoPlay(false);
     } else {
-      setOrigin(performance.now() - frame * coverage.frameMs);
-      setPlaying(true);
+      const resume = isFall && time >= duration ? 0 : time;
+      setTime(resume);
+      setOrigin(performance.now() - resume * 1000);
+      setAutoPlay(true);
     }
   };
   const serialized = JSON.stringify(recipe, null, 2);
   const applyRecipe = () => {
     try {
-      const imported = parseCharacterPlaygroundRecipe(recipeText, catalog);
+      const imported = parseCharacterPlaygroundRecipe(recipeText, configs);
       update(imported);
       setSelected(imported.layers[0]!.slot);
       restart();
@@ -208,7 +287,13 @@ function CharacterPlayground() {
       setMessage("Look imported");
       setSharing(false);
     } catch (cause) {
-      setError(cause instanceof Error ? cause.message : "Could not load this look.");
+      setError(
+        cause instanceof SyntaxError
+          ? "This file or pasted text is not valid JSON. Use an exported character look."
+          : cause instanceof Error
+            ? cause.message
+            : "Could not load this look.",
+      );
     }
   };
   const active = recipe.layers.find((layer) => layer.slot === selected);
@@ -226,9 +311,13 @@ function CharacterPlayground() {
       defaultBackHref="/manual"
     >
       {designs.isPending && <Loader explanation="Loading character wardrobe" />}
-      {designs.error && (
+      {(designs.error || designs.unavailable > 0) && (
         <div role="alert" className="space-y-2 text-destructive">
-          <p>Could not load the character library.</p>
+          <p>
+            {designs.error
+              ? "Could not load the character library."
+              : "Some wardrobe designs are unavailable."}
+          </p>
           <Button variant="outline" onClick={() => void designs.refetch()}>
             Retry library
           </Button>
@@ -320,7 +409,9 @@ function CharacterPlayground() {
                     size="sm"
                     variant={recipe.body === body ? "default" : "outline"}
                     aria-pressed={recipe.body === body}
-                    onClick={() => update({ ...recipe, body })}
+                    onClick={() =>
+                      update((current) => changePlaygroundBody(current, body))
+                    }
                   >
                     {body === "male" ? "Male" : "Female"}
                   </Button>
@@ -329,14 +420,22 @@ function CharacterPlayground() {
               <div className="grid grid-cols-[minmax(0,1fr)_minmax(0,1fr)] items-center gap-3 @[480px]:grid-cols-1">
                 <CharacterPreview
                   user={{}}
-                  catalog={catalog}
                   appearance={appearance}
                   animation={recipe.animation}
                   inspection={inspection}
-                  resolution={resolution}
+                  onAnimationDuration={(seconds) => {
+                    // Start when the selected motion loads. Outfit edits keep its clock.
+                    if (clip?.animation === recipe.animation && duration === seconds)
+                      return;
+                    if (!duration) {
+                      if (autoPlay) setTime(0);
+                      setOrigin(performance.now());
+                    }
+                    setClip({ animation: recipe.animation, duration: seconds });
+                  }}
                   allowHeadZoom
                   className={cn("w-full max-w-64", background)}
-                  label={resolution === "preview" ? "Your character" : "In-game size"}
+                  label="Your character"
                 />
                 <div className="min-w-0 space-y-3">
                   <Choice
@@ -347,10 +446,10 @@ function CharacterPlayground() {
                       characterAnimationLabels[animation],
                     ])}
                     onChange={(animation) => {
-                      update({
-                        ...recipe,
+                      update((current) => ({
+                        ...current,
                         animation: animation as Recipe["animation"],
-                      });
+                      }));
                       restart();
                     }}
                   />
@@ -378,6 +477,7 @@ function CharacterPlayground() {
                         size="icon"
                         aria-label={playing ? "Pause animation" : "Play animation"}
                         aria-pressed={!playing}
+                        disabled={!canPlay}
                         onClick={togglePlayback}
                       >
                         {playing ? (
@@ -413,31 +513,25 @@ function CharacterPlayground() {
                         ]}
                         onChange={setBackdrop}
                       />
-                      <Choice
-                        label="Detail"
-                        value={resolution}
-                        options={[
-                          ["preview", "256px preview"],
-                          ["gameplay", "128px gameplay"],
-                        ]}
-                        onChange={(value) => setResolution(value as typeof resolution)}
-                      />
-                      <Label htmlFor="playground-frame">
+                      <Label htmlFor="playground-time">
                         {playing
-                          ? "Inspect frame"
-                          : `Frame ${Math.min(frame + 1, coverage.frames)} of ${coverage.frames}`}
+                          ? "Inspect animation"
+                          : `${Math.min(time, duration).toFixed(2)} / ${duration.toFixed(2)} seconds`}
                       </Label>
                       <input
-                        id="playground-frame"
-                        aria-label="Animation frame"
+                        id="playground-time"
+                        aria-label="Animation position"
+                        aria-valuetext={`${Math.min(time, duration).toFixed(2)} of ${duration.toFixed(2)} seconds`}
                         type="range"
                         min={0}
-                        max={coverage.frames - 1}
-                        value={Math.min(frame, coverage.frames - 1)}
+                        max={duration}
+                        step={0.01}
+                        value={Math.min(time, duration)}
+                        disabled={!duration}
                         className="w-full accent-primary"
                         onChange={(event) => {
-                          setPlaying(false);
-                          setFrame(Number(event.target.value));
+                          setAutoPlay(false);
+                          setTime(Number(event.target.value));
                         }}
                       />
                       <Button
@@ -445,6 +539,7 @@ function CharacterPlayground() {
                         size="sm"
                         variant="outline"
                         className="w-full"
+                        disabled={!duration}
                         onClick={restart}
                       >
                         Restart animation
@@ -453,18 +548,11 @@ function CharacterPlayground() {
                   </details>
                 </div>
               </div>
-              {(coverage.missingDesigns.length > 0 ||
-                coverage.missingAnimations.length > 0) && (
-                <p role="status" className="mt-3 text-xs">
-                  {coverage.missingDesigns.length
-                    ? "Some pieces have no artwork for this character. Try another design."
-                    : "Some pieces use a still pose for this animation."}
-                </p>
-              )}
             </aside>
             <CharacterWardrobe
               designs={designs.data}
               recipe={recipe}
+              coveredSlots={coveredSlots}
               selected={selected}
               onSelect={setSelected}
               onWear={(design, hand) =>
@@ -605,14 +693,20 @@ function CharacterPlayground() {
             )}
             <p className="mt-3 text-muted-foreground text-xs">
               {designs.data.length} library designs.{" "}
-              {coverage.coveredSlots.length
-                ? `Covered base parts: ${coverage.coveredSlots.join(", ")}.`
+              {coveredSlots.length
+                ? `Covered base parts: ${coveredSlots.join(", ")}.`
                 : ""}
             </p>
           </details>
         </div>
       )}
-      <Dialog open={sharing} onOpenChange={setSharing}>
+      <Dialog
+        open={sharing}
+        onOpenChange={(open) => {
+          setSharing(open);
+          if (!open) setRecipeFile(null);
+        }}
+      >
         <DialogContent className="md:max-w-lg">
           <DialogHeader>
             <DialogTitle>Share this look</DialogTitle>
@@ -656,21 +750,49 @@ function CharacterPlayground() {
           <details>
             <summary className="cursor-pointer text-sm">Import a saved look</summary>
             <div className="mt-3 space-y-2">
-              <Label htmlFor="character-recipe">Paste a character recipe</Label>
+              <Label htmlFor="recipe-file">Open a JSON look</Label>
+              <Input
+                ref={recipeInput}
+                id="recipe-file"
+                type="file"
+                accept="application/json,.json"
+                onChange={(event) => {
+                  const file = event.currentTarget.files?.[0];
+                  if (!file) return;
+                  setRecipeText("");
+                  setMessage(null);
+                  if (file.size > characterRecipeByteLimit) {
+                    event.currentTarget.value = "";
+                    setRecipeFile(null);
+                    setError("Character recipes must be at most 64 KB.");
+                    return;
+                  }
+                  setError(null);
+                  setRecipeFile(file);
+                }}
+              />
+              <Label htmlFor="character-recipe">
+                Paste or review a character recipe
+              </Label>
               <Textarea
                 id="character-recipe"
                 className="min-h-32 font-mono text-xs"
                 placeholder="Paste the exported JSON"
-                maxLength={65536}
+                maxLength={characterRecipeByteLimit}
+                disabled={!!recipeFile}
                 value={recipeText}
-                onChange={(event) => setRecipeText(event.target.value)}
+                onChange={(event) => {
+                  if (recipeInput.current) recipeInput.current.value = "";
+                  setRecipeText(event.target.value);
+                  setError(null);
+                }}
               />
               <Button
                 type="button"
-                disabled={!designs.data || !recipeText.trim()}
+                disabled={!!recipeFile || !designs.data || !recipeText.trim()}
                 onClick={applyRecipe}
               >
-                Load look
+                {recipeFile ? "Reading file…" : "Load look"}
               </Button>
             </div>
           </details>

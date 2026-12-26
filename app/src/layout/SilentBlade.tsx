@@ -1,7 +1,8 @@
 import { memo, useEffect, useRef } from "react";
 import type { SbSfx } from "@/drizzle/constants";
-import { useCharacterCatalogLoader } from "@/hooks/characterSprites";
+import { useCharacterModelSources } from "@/hooks/characterModels";
 import { useGameScene } from "@/hooks/game-scene";
+import { ArenaLoader } from "@/layout/Loader";
 import WebGlError from "@/layout/WebGLError";
 import {
   createSilentBladeScene,
@@ -17,19 +18,19 @@ const SilentBladeArenaInner = (props: SilentBladeArenaProps) => {
   useEffect(() => {
     latest.current = props;
   });
-  const loadCharacterCatalog = useCharacterCatalogLoader();
+  const sources = useCharacterModelSources();
   const { scene, error, isReady } = useGameScene(
     "silent-blade",
     mount,
     async (element, signal, onError) =>
       createSilentBladeScene({
+        sources,
         mount: element,
         signal,
         onError,
         level: props.level,
-        characterCatalog: await loadCharacterCatalog().catch(() => undefined),
         appearance: props.appearance,
-        onFrame: (delta) => latest.current.onFrame(delta),
+        onFrame: (delta, yaw) => latest.current.onFrame(delta, yaw),
         playSound: (cue, volume) => latest.current.playSound(cue, volume),
         getView: () => latest.current.getView(),
       }),
@@ -45,7 +46,9 @@ const SilentBladeArenaInner = (props: SilentBladeArenaProps) => {
     <div
       ref={mount}
       className="absolute inset-0 touch-none overflow-hidden select-none [&>canvas]:absolute [&>canvas]:inset-0"
-    />
+    >
+      {!isReady && <ArenaLoader />}
+    </div>
   );
 };
 
@@ -56,7 +59,7 @@ interface SilentBladeArenaProps {
   runId: string;
   level: SbLevelRef;
   appearance: SpriteAppearance;
-  onFrame: (delta: number) => void;
+  onFrame: (delta: number, yaw: number) => void;
   playSound: (cue: SbSfx, volume: number) => void;
   getView: () => SilentBladeSceneView;
   /** The run is paused: the canvas holds its last frame. */

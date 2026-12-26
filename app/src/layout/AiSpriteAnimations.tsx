@@ -9,7 +9,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { NumberInput } from "@/components/ui/number-input";
-import { SPRITE_ANIMATION_LIMITS } from "@/drizzle/constants";
+import { SPRITE_ANIMATION_LIMITS, TRANSFORMATION_ACTION } from "@/drizzle/constants";
 import ContentBox from "@/layout/ContentBox";
 import Link from "@/layout/Link";
 import { SpriteSheetPicker } from "@/layout/SpriteSheetPicker";
@@ -86,15 +86,26 @@ export const AiSpriteAnimations = ({ userId }: { userId: string }) => {
   const idle = sheetFor("idle");
   const selection = candidate === undefined ? saved : (candidate ?? undefined);
   const hasChanges = selection?.id !== saved?.id;
-  const preview = selection ?? (actionKey !== "idle" ? idle : undefined);
+  // Boss arrivals use the assigned duration or default timing, never the idle loop.
+  const fallbackFor = (key: string) => {
+    if (key === TRANSFORMATION_ACTION) return { label: "Default timing" };
+    if (key === "idle") return { label: "Character image" };
+    return { label: "Uses Idle", sheet: idle };
+  };
+  const preview = selection ?? fallbackFor(actionKey).sheet;
   const studioHref = `/manual/sprite_studio?ai=${encodeURIComponent(userId)}&action=${encodeURIComponent(actionKey)}`;
 
   return (
     <ContentBox
       title="Sprite animations"
-      subtitle="Choose the sheet each action plays in new battles"
+      subtitle="Assign library sheets to AI actions"
       initialBreak
     >
+      <p className="text-muted-foreground mb-3 text-sm">
+        These assignments organize the sheet library. Characters on 3D maps and
+        battlefields use their own motion and never display these sheets. Boss arrival
+        uses only the sheet’s duration to time the effect.
+      </p>
       {config.isPending && <p>Loading animation assignments…</p>}
       {config.error && (
         <div role="alert">
@@ -114,7 +125,8 @@ export const AiSpriteAnimations = ({ userId }: { userId: string }) => {
                   <ul className="space-y-1">
                     {actions.map((action) => {
                       const sheet = sheetFor(action.key);
-                      const shown = sheet ?? (action.key === "idle" ? undefined : idle);
+                      const fallback = fallbackFor(action.key);
+                      const shown = sheet ?? fallback.sheet;
                       return (
                         <li key={action.key}>
                           <button
@@ -138,11 +150,7 @@ export const AiSpriteAnimations = ({ userId }: { userId: string }) => {
                                 {action.name}
                               </span>
                               <span className="block truncate text-muted-foreground text-xs">
-                                {sheet
-                                  ? sheet.name
-                                  : action.key === "idle"
-                                    ? "Character image"
-                                    : "Uses Idle"}
+                                {sheet?.name ?? fallback.label}
                               </span>
                             </span>
                           </button>
@@ -158,14 +166,16 @@ export const AiSpriteAnimations = ({ userId }: { userId: string }) => {
                 <SpriteAnimationPreview key={preview.id} animation={preview} />
               ) : (
                 <p className="flex aspect-square items-center justify-center rounded-md border bg-muted p-3 text-center text-muted-foreground text-sm">
-                  Uses the current character image.
+                  {actionKey === TRANSFORMATION_ACTION
+                    ? "Uses default timing."
+                    : "Uses the current character image."}
                 </p>
               )}
               {preview && (
                 <p className="mt-2 text-muted-foreground text-xs">
                   {preview.frameCount} frames · {preview.fps} fps · faces{" "}
                   {preview.facing}
-                  {!selection && actionKey !== "idle" && " · uses Idle"}
+                  {!selection && " · uses Idle"}
                 </p>
               )}
               <div className="mt-2 flex flex-wrap gap-2">
@@ -272,8 +282,8 @@ export const AiSpriteAnimations = ({ userId }: { userId: string }) => {
         {revisionName && (
           <p className="mt-3 text-sm">
             Change the sheet, grid, timing or facing, then save a new version. Preview
-            and Apply it to the chosen action. Other assignments and battles already in
-            progress keep their existing version.
+            and apply it to the chosen action. Other assignments keep their existing
+            version.
           </p>
         )}
         <p className="my-3 text-muted-foreground text-sm">
@@ -281,7 +291,7 @@ export const AiSpriteAnimations = ({ userId }: { userId: string }) => {
           top to bottom. Use at most {SPRITE_ANIMATION_LIMITS.frames} frames,{" "}
           {SPRITE_ANIMATION_LIMITS.cells} cells and {SPRITE_ANIMATION_LIMITS.seconds}{" "}
           seconds per loop. Upload one sheet at any resolution; saving prepares the 128-
-          and 256-pixel versions battles use. Keep transparency and frame padding
+          and 256-pixel versions for the library. Keep transparency and frame padding
           consistent throughout the loop; the first frame establishes the feet position.
           Upload replacements as new files so browsers can cache each version
           independently. New sheets stay in the library when assignments change.

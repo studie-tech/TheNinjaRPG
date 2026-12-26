@@ -1,7 +1,11 @@
 import { describe, expect, it, vi } from "bun:test";
 import { type SQL, sql } from "drizzle-orm";
 import { MySqlDialect } from "drizzle-orm/mysql-core";
+import { BLACKSTEEL_PROCTOR_AI_ID } from "@/drizzle/constants";
 import { type UserData, village as villageTable } from "@/drizzle/schema";
+import { resolveNpcEquipment } from "@/libs/characterSprites/npcEquipment";
+import { sharedNpcPortraits } from "@/libs/characterSprites/sharedNpcPortraits";
+import { resolveWorldActorAppearance } from "@/libs/rendering/world3d/actorAppearance";
 import { travelRouter } from "@/server/api/routers/travel";
 import { invalidateOverworldSectorPlacements } from "@/server/utils/caches/overworldSectorPlacements";
 import { buildSectorWindowLayout } from "@/server/utils/sectorMap";
@@ -11,6 +15,7 @@ import {
   QuestTracker,
 } from "@/validators/objectives";
 import { deferred } from "../../../../setup/deferred";
+import { stubRateLimitTransport } from "../../../../setup/rateLimit";
 
 const SECTOR = 500;
 const STALE_SECTOR = 10;
@@ -137,7 +142,107 @@ const makeCaller = (
   };
 };
 
+const avatarLight =
+  "https://ui0arpl8sm.ufs.sh/f/ai-sprite-20261019-v3-Tpmvt0DPZnIoGM7LFNruG-thumbnail-b6b3f4d1f36b.png";
+const proctor = {
+  isAi: true,
+  avatar: "",
+  avatarLight,
+  cosmeticSlots: [
+    {
+      slot: "HEAD",
+      item: {
+        slot: "HEAD",
+        characterProfile: "headband",
+        characterColor: "black" as const,
+        characterMaterialColors: { secondary: "silver", cloth: "black" } as const,
+      },
+    },
+  ],
+};
+
+it("publishes only the story cast's portrait and distinct outfit", async () => {
+  const findMany = vi.fn(async () => [
+    { userId: "default", ...proctor },
+    { userId: "courier", avatar: "/courier.png", avatarLight: "/light.png" },
+    {
+      userId: BLACKSTEEL_PROCTOR_AI_ID,
+      avatar: null,
+      avatarLight,
+      spriteWardrobe: null,
+      items: [],
+      cosmeticSlots: [
+        {
+          slot: "CHEST",
+          item: {
+            id: "private",
+            slot: "CHEST",
+            characterProfile: "tunic-aad010a02b",
+            characterColor: "black",
+          },
+          variant: { characterColor: "red" },
+        },
+      ],
+    },
+  ]);
+  const caller = travelRouter.createCaller({
+    userId: "viewer",
+    drizzle: { query: { userData: { findMany } } },
+  } as never);
+  const limiter = stubRateLimitTransport();
+  const cast = await caller.getStoryCast().finally(() => limiter.mockRestore());
+  expect(cast).toEqual({
+    default: { avatar: avatarLight },
+    courier: { avatar: "/courier.png" },
+    [BLACKSTEEL_PROCTOR_AI_ID]: {
+      avatar: avatarLight,
+      spriteAppearance: expect.objectContaining({
+        layers: expect.arrayContaining([
+          expect.objectContaining({ slot: "CHEST", color: "red" }),
+        ]),
+      }),
+    },
+  });
+  expect(JSON.stringify(cast)).not.toContain("private");
+  expect(findMany).toHaveBeenCalledWith({
+    where: expect.anything(),
+    columns: { userId: true, avatar: true, avatarLight: true, spriteWardrobe: true },
+    with: { cosmeticSlots: expect.anything(), items: expect.anything() },
+  });
+});
+
 describe("travel.getSectorData query scheduling", () => {
+  it("omits reproducible outfits from sector NPCs and preserves shared portrait overrides", async () => {
+    const npc = placement(SECTOR);
+    const shared = sharedNpcPortraits[0];
+    const keeper = {
+      ...npc.aiTemplate!,
+      userId: shared.userId,
+      avatar: shared.avatar,
+      avatarLight: shared.avatarLight,
+      cosmeticSlots: [
+        {
+          slot: "CHEST",
+          item: { id: shared.itemId, slot: "CHEST", characterProfile: shared.profile },
+        },
+      ],
+    };
+    const test = makeCaller({
+      placements: [
+        { ...npc, aiTemplate: { ...npc.aiTemplate!, ...proctor } },
+        { ...npc, id: "shared", aiTemplate: keeper },
+      ],
+    });
+    const { overworldAis } = await test.caller.getSectorData({ sector: SECTOR });
+    const [mapped, identified] = overworldAis;
+    expect(mapped).not.toHaveProperty("spriteAppearance");
+    const appearance = resolveNpcEquipment(proctor);
+    expect(appearance).toBeDefined();
+    expect(resolveWorldActorAppearance(mapped!)).toEqual(appearance);
+    expect(identified?.spriteAppearance).toEqual(resolveNpcEquipment(keeper));
+    expect(identified?.spriteAppearance).toBeDefined();
+  });
+
   it.each(["snapshot", "arrivals"] as const)(
     "projects cosmetic appearance without publishing its source rows for %s",
     async (view) => {
@@ -417,6 +522,9 @@ describe("travel.getSectorData query scheduling", () => {
     await test.caller.getSectorData({ sector: SECTOR });
     await test.caller.getSectorData({ sector: SECTOR });
     expect(test.reads.placements).toHaveBeenCalledTimes(1);
+    expect(test.reads.placements.mock.calls[0]?.[0]).not.toHaveProperty(
+      "with.aiTemplate.with.spriteAnimationBindings",
+    );
     await invalidateOverworldSectorPlacements();
     const result = await test.caller.getSectorData({ sector: SECTOR });
     expect(test.reads.placements).toHaveBeenCalledTimes(2);

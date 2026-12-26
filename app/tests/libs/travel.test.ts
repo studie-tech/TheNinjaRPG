@@ -2,6 +2,7 @@ import { describe, expect, it } from "bun:test";
 import { actionStatusMessage } from "@/libs/actionReadiness";
 import { COMBAT_SECONDS } from "@/libs/combat/constants";
 import {
+  canBatchTravelTile,
   describeGlobalTravelTime,
   filterLiveSectorBattleUsers,
   findGlobalTravelDestination,
@@ -18,6 +19,27 @@ const makeMap = (width: number, height: number, blocked: Set<string> = new Set()
   sectorMap(width, height, (x, y) =>
     blocked.has(`${x},${y}`) ? { walkCost: 0, blocked: true } : {},
   );
+
+it("batches home streets but preserves village entry, exit, patrols and special tiles", () => {
+  const map = sectorMap(8, 8, (x) => ({
+    zone: x === 5 ? "structure" : x < 4 ? "village" : "road",
+  }));
+  const home = { sector: 1, col: 2, row: 3 };
+  const street = { ...home, col: 3 };
+  const road = { ...home, col: 4 };
+  expect(canBatchTravelTile(map, street, home, 1)).toBeTrue();
+  expect(canBatchTravelTile(map, street, home, 2)).toBeFalse();
+  expect(canBatchTravelTile(map, street, road, 1)).toBeFalse();
+  expect(canBatchTravelTile(map, road, street, 1)).toBeFalse();
+  expect(canBatchTravelTile(map, road, street, 1, home)).toBeTrue();
+  expect(canBatchTravelTile(map, street, road, 1, home)).toBeTrue();
+  expect(canBatchTravelTile(map, street, road, 2, home)).toBeFalse();
+  expect(canBatchTravelTile(map, road, street, 1, { ...road, col: 5 })).toBeFalse();
+  expect(canBatchTravelTile(map, road, street, 1, { ...home, sector: 2 })).toBeFalse();
+  expect(canBatchTravelTile(map, { ...home, col: 0 }, home, 1)).toBeFalse();
+  expect(canBatchTravelTile(map, { ...road, col: 5 }, road, 1)).toBeFalse();
+  expect(canBatchTravelTile(map, { ...road, row: 4 }, road, 2)).toBeTrue();
+});
 
 describe("confirmed globe journey", () => {
   const stored = {
@@ -188,6 +210,30 @@ describe("isTravelKeyBlocked", () => {
     expect(isTravelKeyBlocked(press(document.createElement("textarea")))).toBe(true);
     expect(isTravelKeyBlocked(press(document.createElement("input")))).toBe(true);
   });
+
+  it("leaves typeahead to the select trigger and its portalled options", () => {
+    const trigger = document.createElement("button");
+    trigger.setAttribute("role", "combobox");
+    const list = document.createElement("div");
+    list.setAttribute("role", "listbox");
+    const option = document.createElement("div");
+    option.setAttribute("role", "option");
+    list.append(option);
+
+    expect(isTravelKeyBlocked(press(trigger, { key: "d" }))).toBe(true);
+    expect(isTravelKeyBlocked(press(option, { key: "d" }))).toBe(true);
+  });
+
+  it.each(["dialog", "alertdialog", "listbox", "menu"])(
+    "ignores keys from controls inside role=%s",
+    (role) => {
+      const overlay = document.createElement("div");
+      overlay.setAttribute("role", role);
+      const control = document.createElement("button");
+      overlay.append(control);
+      expect(isTravelKeyBlocked(press(control))).toBe(true);
+    },
+  );
 
   it("ignores browser shortcuts and keys another handler already used", () => {
     expect(isTravelKeyBlocked(press(document.body, { ctrlKey: true }))).toBe(true);

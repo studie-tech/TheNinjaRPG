@@ -8,8 +8,12 @@ import * as logbook from "@/layout/Logbook";
 import { getSpotlightPanel } from "@/layout/tutorial/Spotlight";
 import type { CombatResult, ReturnedBattle } from "@/libs/combat/types";
 import { STARTER_QUEST_OBJECTIVES, TUTORIAL_FIGHT_CLAIM_ID } from "@/libs/tutorial";
-import { TUTORIAL_STEPS } from "@/libs/tutorialSteps";
+import type * as TutorialSteps from "@/libs/tutorialSteps";
 import { mockUserContextValue } from "../setup/userContext";
+
+// Assistant suites install a synthetic lesson; this screen needs the authored reward step.
+const realStepsPath = "../../src/libs/tutorialSteps.tsx?real";
+const { TUTORIAL_STEPS } = (await import(realStepsPath)) as typeof TutorialSteps;
 
 const originalInnerHeight = window.innerHeight;
 const originalInnerWidth = window.innerWidth;

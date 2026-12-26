@@ -33,6 +33,7 @@ import NavTabs from "@/layout/NavTabs";
 import OccupationCrafting from "@/layout/OccupationCrafting";
 import OccupationGathering from "@/layout/OccupationGathering";
 import OccupationHunter from "@/layout/OccupationHunter";
+import { PageArt } from "@/layout/PageArt";
 import { ProfessionTask } from "@/layout/ProfessionTask";
 import { SupplyRequest } from "@/layout/SupplyRequest";
 import { SystemIntroBanner } from "@/layout/SystemIntroBanner";
@@ -288,13 +289,15 @@ function OccupationTools({
           <div className="flex flex-col gap-3 @lg:flex-row @lg:items-center">
             <div className="flex min-w-0 flex-1 items-center gap-3">
               {occupationInfo && (
-                <Image
-                  src={occupationInfo.image}
-                  alt=""
-                  width={56}
-                  height={56}
-                  className="h-14 w-14 shrink-0 rounded-lg border"
-                />
+                <PageArt>
+                  <Image
+                    src={occupationInfo.image}
+                    alt=""
+                    width={56}
+                    height={56}
+                    className="h-14 w-14 shrink-0 rounded-lg border"
+                  />
+                </PageArt>
               )}
               <div className="min-w-0">
                 <h3 className="text-lg leading-tight font-semibold">
@@ -389,15 +392,17 @@ const OccupationSelector: React.FC<OccupationSelectorProps> = ({
                 className={`flex-1 ${isDisabled || isPending ? "cursor-not-allowed" : "cursor-pointer"}`}
                 onClick={() => onOccupationSelect(occupation.type)}
               >
-                <div className="mb-4 flex justify-center">
-                  <Image
-                    src={occupation.image}
-                    alt={occupation.name}
-                    width={128}
-                    height={128}
-                    className="rounded-lg"
-                  />
-                </div>
+                <PageArt>
+                  <div className="mb-4 flex justify-center">
+                    <Image
+                      src={occupation.image}
+                      alt={occupation.name}
+                      width={128}
+                      height={128}
+                      className="rounded-lg"
+                    />
+                  </div>
+                </PageArt>
                 <h3 className="mb-2 text-xl font-semibold">{occupation.name}</h3>
                 <p className="text-muted-foreground mb-4 text-sm">
                   {occupation.description}

@@ -32,6 +32,7 @@ import {
   ObjectiveTravelContext,
   Reward,
 } from "@/layout/Objective";
+import { usePageArt } from "@/layout/PageArt";
 import Post from "@/layout/Post";
 import { QuestTeams } from "@/layout/QuestTeams";
 import { PendingRewardChoices, useOpenRewardChoice } from "@/layout/RewardChoice";
@@ -406,6 +407,8 @@ interface LogbookEntryProps {
 }
 
 interface QuestDialogSceneProps {
+  /** Content reviewers need to inspect the submitted scene in any layout. */
+  preview?: boolean;
   background: string;
   characters: string[];
   description?: string | null;
@@ -414,7 +417,17 @@ interface QuestDialogSceneProps {
 /**
  * Renders the shared quest-dialog scene used by Logbook and overworld NPC dialogs.
  */
-export const QuestDialogScene: React.FC<QuestDialogSceneProps> = ({
+export const QuestDialogScene: React.FC<QuestDialogSceneProps> = (props) => {
+  const showArt = usePageArt();
+  if (showArt || props.preview) return <IllustratedQuestScene {...props} />;
+  return props.description ? (
+    <div data-reading-text className="px-3">
+      {parseHtml(props.description)}
+    </div>
+  ) : null;
+};
+
+const IllustratedQuestScene: React.FC<QuestDialogSceneProps> = ({
   background,
   characters,
   description,
@@ -496,6 +509,7 @@ export const LogbookEntry: React.FC<LogbookEntryProps> = (props) => {
     tutorialStep: u.tutorialStep,
   }));
   const { userQuest, tracker, hideTitle, showScene } = props;
+  const showArt = usePageArt();
   const quest = userQuest.quest;
   const tierOrDaily = ["tier", "daily"].includes(quest.questType);
   const missionOrCrime = ["mission", "crime"].includes(quest.questType);
@@ -631,7 +645,7 @@ export const LogbookEntry: React.FC<LogbookEntryProps> = (props) => {
   // Query to fetch the assets
   const { data: gameAssets } = api.gameAsset.getSceneAssets.useQuery(
     { assetIds },
-    { enabled: assetIds.length > 0 },
+    { enabled: !!showScene && showArt && assetIds.length > 0 },
   );
 
   // Defaults for the scene
@@ -748,6 +762,7 @@ export const LogbookEntry: React.FC<LogbookEntryProps> = (props) => {
     });
   };
 
+  const showAbandonControl = !isAbandoned && !props.compact && !!questStartedAt;
   const objectiveCards = (include: (index: number) => boolean) =>
     quest.content.objectives?.some((_, index) => include(index)) && (
       <div
@@ -828,11 +843,16 @@ export const LogbookEntry: React.FC<LogbookEntryProps> = (props) => {
 
   return (
     <Post
-      className={`${tierOrDaily ? "" : "col-span-2"} ${showScene ? "px-0 py-0" : "px-3"}`}
+      className={cn(
+        !tierOrDaily && "col-span-2",
+        showScene ? "p-0" : "px-3",
+        // The abandon control sits over an illustration, but needs space beside dialogue.
+        showScene && !showArt && showAbandonControl && "py-3 pr-14",
+      )}
       options={
         <div className="ml-3">
           <div className="mt-2 flex flex-row items-center">
-            {!isAbandoned && !props.compact && !!questStartedAt && abandonBlocked && (
+            {showAbandonControl && abandonBlocked && (
               // Explain the missing abandon button instead of leaving players to look for it.
               <Popover>
                 <PopoverTrigger asChild>
@@ -852,7 +872,7 @@ export const LogbookEntry: React.FC<LogbookEntryProps> = (props) => {
                 </PopoverContent>
               </Popover>
             )}
-            {!isAbandoned && !props.compact && !!questStartedAt && !abandonBlocked && (
+            {showAbandonControl && !abandonBlocked && (
               <Button
                 type="button"
                 size="icon"

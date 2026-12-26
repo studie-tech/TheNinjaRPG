@@ -4,6 +4,7 @@ import { useEffect, useId, useLayoutEffect, useRef } from "react";
 import {
   type AnchoredBox,
   anchoredRect,
+  buildingEntrance,
   isOnCanvas,
   type MapAnchor,
   type MapAnchors,
@@ -29,7 +30,7 @@ export const MapAnchored = ({
 }: {
   anchors: MapAnchors;
   anchor: MapAnchor | null;
-  box: AnchoredBox;
+  box: AnchoredBox | "entrance";
   id?: string;
   className?: string;
   /** Marks the box as a map hex, so a tutorial spotlight on it rings the hex. */
@@ -53,22 +54,37 @@ export const MapAnchored = ({
   const pinWidth = pin?.width;
   const pinHeight = pin?.height;
   const isFigure = !!pin?.isFigure;
+  const entrance = box === "entrance";
+  const { width, height, isOnTile } = entrance ? { width: 0, height: 0 } : box;
   useEffect(() => {
     const element = ref.current;
     const place = (point: Parameters<Parameters<MapAnchors["follow"]>[2]>[0]) => {
       if (!element) return;
+      if (entrance) {
+        const door = point && buildingEntrance(point);
+        element.style.display = door ? "" : "none";
+        if (!door) return;
+        element.style.transform = `translate3d(${door.x}px, ${door.y}px, 0) translate(-50%, -50%)`;
+        element.style.setProperty("--building-action-size", `${door.size}px`);
+        element.style.setProperty("--building-touch-size", `${door.touch}px`);
+        return;
+      }
       const shown = !!point && isOnCanvas(point);
       element.style.display = shown ? "" : "none";
       if (shown) {
-        const rect = anchoredRect(point, {
-          width: box.width,
-          height: box.height,
-          isOnTile: box.isOnTile,
-        });
+        const rect = anchoredRect(point, { width, height, isOnTile });
         element.style.left = `${rect.left}px`;
         element.style.top = `${rect.top}px`;
         element.style.width = `${rect.width}px`;
         element.style.height = `${rect.height}px`;
+        if (isOnTile && point.polygon && rect.width > 0 && rect.height > 0)
+          element.dataset.spotlightPolygon = point.polygon
+            .map(
+              ({ x, y }) =>
+                `${((x - rect.left) / rect.width).toFixed(4)},${((y - rect.top) / rect.height).toFixed(4)}`,
+            )
+            .join(" ");
+        else delete element.dataset.spotlightPolygon;
         if (pinWidth && pinHeight) {
           const width = point.tile * pinWidth;
           const height = point.tile * pinHeight;
@@ -92,9 +108,10 @@ export const MapAnchored = ({
     anchors,
     anchorKey,
     followId,
-    box.width,
-    box.height,
-    box.isOnTile,
+    entrance,
+    width,
+    height,
+    isOnTile,
     pinWidth,
     pinHeight,
     isFigure,
@@ -104,8 +121,8 @@ export const MapAnchored = ({
       ref={ref}
       id={id}
       data-spotlight-shape={shape}
-      // What it holds is decoration; an empty box has nothing to hide from readers.
-      aria-hidden={children ? "true" : undefined}
+      data-map-hud={entrance ? "" : undefined}
+      aria-hidden={children && !entrance ? "true" : undefined}
       className={cn("pointer-events-none absolute", className)}
       style={{ display: "none" }}
     >

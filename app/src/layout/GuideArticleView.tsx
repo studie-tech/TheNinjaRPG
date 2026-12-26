@@ -6,6 +6,7 @@ import type { GuideArticle } from "@/drizzle/schema";
 import ContentBox from "@/layout/ContentBox";
 import Image from "@/layout/Image";
 import Link from "@/layout/Link";
+import { PageArt } from "@/layout/PageArt";
 import { prepareGuideHtml } from "@/libs/guide/html";
 import { parseHtml } from "@/utils/parse";
 import { canChangeContent } from "@/utils/permissions";
@@ -66,15 +67,17 @@ export const GuideArticleView: React.FC<GuideArticleViewProps> = ({
           </time>
         </p>
         {article.image && (
-          <Image
-            src={article.image}
-            alt={article.title}
-            width={768}
-            height={384}
-            loading="eager"
-            fetchPriority="high"
-            className="mb-4 max-h-72 w-full rounded-md object-cover"
-          />
+          <PageArt>
+            <Image
+              src={article.image}
+              alt={article.title}
+              width={768}
+              height={384}
+              loading="eager"
+              fetchPriority="high"
+              className="mb-4 max-h-72 w-full rounded-md object-cover"
+            />
+          </PageArt>
         )}
         {headings.length > 1 && (
           // Collapsible contents leave the full guide width available to reference tables.
@@ -188,7 +191,9 @@ const GuideNavCard: React.FC<{
         isNext ? "sm:flex-row-reverse sm:text-right" : ""
       }`}
     >
-      <GuideThumb src={article.image} alt={article.title} />
+      <PageArt>
+        <GuideThumb src={article.image} alt={article.title} />
+      </PageArt>
       <div className="min-w-0 grow">
         {direction && (
           <p className="flex items-center gap-1 font-bold text-muted-foreground text-xs uppercase tracking-wide">

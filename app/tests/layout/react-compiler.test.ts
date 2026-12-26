@@ -61,6 +61,8 @@ const targets = [
     ],
   ],
   ["layout/Countdown.tsx", ["Countdown"]],
+  ["layout/HomeCanvas.tsx", ["HomeCanvas"]],
+  ["layout/HomeScene.tsx", ["HomeScene"]],
   ["screens/battlelog/BattleLogScreen.tsx", ["BattleLogScreen"]],
   ["layout/LowerRightHelpBtn.tsx", ["LowerRightHelpBtn"]],
   [
@@ -271,11 +273,9 @@ describe("React Compiler runtime", () => {
       "utf8",
     );
     const start = source.indexOf("export const StealthControls:");
-    const end = source.indexOf("\n// Alias the procedure", start);
     expect(start).toBeGreaterThan(-1);
-    expect(end).toBeGreaterThan(start);
     const { code, compiled } = compile(
-      source.slice(start, end).replace("export const", "const"),
+      source.slice(start).replace("export const", "const"),
       "travel.tsx",
     );
     expect(compiled).toContain("StealthControls");
@@ -323,9 +323,9 @@ describe("React Compiler runtime", () => {
         stealth: {
           activateStealth: mutation(activate),
           deactivateStealth: mutation(deactivate),
+          useSensory: mutation(),
         },
       },
-      activateSensory: mutation(),
       useLiveCountdown,
       getStealthStatus,
       getRemainingSensoryCooldown,

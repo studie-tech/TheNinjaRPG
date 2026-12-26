@@ -35,6 +35,7 @@ import { alignBattle } from "@/libs/combat/turn";
 import type { CompleteBattle } from "@/libs/combat/types";
 import { getPreparedHealingStacks } from "@/libs/itemHealing";
 import { Pusher, type PusherClient } from "@/libs/pusher";
+import * as stealth from "@/libs/stealth";
 import { fetchBattle, updateUserDataForFinishBattle } from "@/queries/combat";
 import { combatRouter, initiateBattle } from "@/server/api/routers/combat";
 import type { UserWithRelations } from "@/server/api/routers/profile";
@@ -1311,6 +1312,52 @@ describeWithDatabase("CAS combat settlement", () => {
       expect(await storedBattle(database)).toBeUndefined();
     },
   );
+
+  it("publishes the committed stealth state on admission and settlement", async () => {
+    const database = await getTestDatabase();
+    await database.update(userData).set({
+      status: "AWAKE",
+      battleId: null,
+      rank: "JONIN",
+      isOutlaw: true,
+      stealthActive: true,
+      stealthActivatedAt: new Date(),
+    });
+    await insertDefaultAiProfile();
+    vi.spyOn(stealth, "rollStealthKeep").mockReturnValue(true);
+    const events = vi.spyOn(Pusher.prototype, "trigger").mockResolvedValue(undefined);
+    const started = await initiateBattle(
+      { client: database, userIds: ["winner"], targetIds: ["loser"] },
+      "COMBAT",
+    );
+    expect(started.success, started.message).toBe(true);
+    for (const {
+      userId,
+      sector,
+      stealthActive,
+    } of await database.query.userData.findMany()) {
+      expect(stealthActive).toBe(userId === "winner");
+      expect(events).toHaveBeenCalledWith(
+        String(sector),
+        "event",
+        expect.objectContaining({ userId, status: "BATTLE", stealthActive }),
+      );
+    }
+    const snapshot = await storedBattle(database);
+    const defender = snapshot?.usersState.find((user) => user.userId === "loser");
+    if (!snapshot || !defender) throw new Error("Missing defender in stored battle");
+    defender.curHealth = 0;
+    await settle(snapshot);
+    expect(trigger).toHaveBeenCalledWith(
+      expect.any(String),
+      "event",
+      expect.objectContaining({
+        userId: "winner",
+        status: "AWAKE",
+        stealthActive: false,
+      }),
+    );
+  });
 
   it("preserves equipped PvE-only heals as private result references in open-world combat", async () => {
     const database = await getTestDatabase();

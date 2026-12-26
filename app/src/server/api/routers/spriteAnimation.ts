@@ -20,7 +20,6 @@ import {
   touchAnimationAi,
 } from "@/queries/spriteAnimation";
 import { createTRPCRouter, errorResponse, protectedProcedure } from "@/server/api/trpc";
-import { invalidateOverworldSectorPlacements } from "@/server/utils/caches/overworldSectorPlacements";
 import { offsetPage } from "@/server/utils/pagination";
 import { prepareSpriteSheetUrls } from "@/server/utils/spriteSheets";
 import { canChangeContent } from "@/utils/permissions";
@@ -30,7 +29,7 @@ import {
   spriteAnimationSchema,
 } from "@/validators/spriteAnimation";
 
-/** Staff-managed immutable sheets and reversible AI bindings, used by new battles. */
+/** Staff-managed immutable sheets and reversible AI bindings. */
 export const spriteAnimationRouter = createTRPCRouter({
   /** Load the AI's available actions with its bindings and the sheets they point at. */
   getAiConfig: protectedProcedure
@@ -190,7 +189,6 @@ export const spriteAnimationRouter = createTRPCRouter({
           ],
         }),
       ]);
-      await invalidateOverworldSectorPlacements();
       await outdateProposalsFor(
         ctx.drizzle,
         "AI",
@@ -199,7 +197,7 @@ export const spriteAnimationRouter = createTRPCRouter({
       );
       return {
         success: true,
-        message: "Animation assignment saved; new battles use the updated selection",
+        message: "Library assignment saved. The character’s 3D motion is unchanged.",
       };
     }),
 });

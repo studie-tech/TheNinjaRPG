@@ -51,7 +51,7 @@ import {
 import type { SbRunResult } from "@/libs/silentBlade/progress";
 
 /** Bumped whenever a change would replay an existing log differently. */
-export const SB_SIM_VERSION = 1;
+export const SB_SIM_VERSION = 3;
 /** A run that has not ended by now ends as a failure, so no log runs forever. */
 export const SB_MAX_SECONDS = 600;
 
@@ -146,7 +146,7 @@ export type SbEvent =
   | { type: "body" }
   | { type: "noise"; x: number; y: number; radius: number; kind: "splash" | "takedown" }
   | { type: "throw" }
-  | { type: "bite" }
+  | { type: "bite"; id: number }
   | { type: "hurt" }
   | { type: "deflect"; x: number; y: number }
   | { type: "smoke"; x: number; y: number; radius: number }
@@ -195,6 +195,18 @@ export interface SbState {
 }
 
 const ticks = (seconds: number) => Math.max(1, Math.round(seconds * SB_TPS));
+const takedownTicks = ticks(SB_HERO.takedownSeconds);
+
+/** The grab starts before the simulation increments its tick. Both actors
+ * share this phase even when the renderer receives several ticks at once. */
+export const sbTakedownProgress = (
+  { hero, tick }: Pick<SbState, "hero" | "tick">,
+  ahead: number,
+) => {
+  if (!hero.takedown) return;
+  const start = hero.takedown.until - takedownTicks + 1;
+  return Math.max(0, Math.min(1, (tick - start + ahead) / takedownTicks));
+};
 
 /** A new run of a contract: the infiltrator at the camp's edge, every outlaw at its post. */
 export const createSbRun = (config: SbRunConfig): SbState => {
@@ -381,11 +393,24 @@ export const sbEndTick = (state: Pick<SbState, "level">) =>
 export const sbHeroHidden = (state: Pick<SbState, "hero" | "level">) =>
   state.hero.inBush && standing(state) && !state.level.modifiers.includes("thinBrush");
 
-/** The infiltrator's walking distance per tick. */
-export const sbHeroStep = (state: SbState) =>
-  (SB_HERO.speed *
-    (1 + SB_TRAINING_EFFECT.swiftness * state.config.training.swiftness)) /
-  SB_TPS;
+/** The next legal position, shared by simulation ticks and between-tick rendering. */
+export const sbHeroDestination = ({ hero, level, config }: SbState) => {
+  const direction = SB_DIRECTIONS[hero.move];
+  if (!direction || hero.takedown) return;
+  const wading = level.ponds.some((pond) => inCircle(pond, hero.x, hero.y));
+  const speed =
+    ((SB_HERO.speed * (1 + SB_TRAINING_EFFECT.swiftness * config.training.swiftness)) /
+      SB_TPS) *
+    (wading ? SB_WADE_SPEED : 1);
+  const next = resolveBlocks(
+    level.blocks,
+    level.half,
+    hero.x + direction.x * speed,
+    hero.y + direction.y * speed,
+    SB_HERO.radius,
+  );
+  return { ...next, wading };
+};
 
 /** How far from body to body an unaware outlaw can be taken down. */
 const sbReach = (state: SbState) =>
@@ -393,21 +418,12 @@ const sbReach = (state: SbState) =>
 
 const moveHero = (state: SbState) => {
   const { hero, level } = state;
-  const direction = SB_DIRECTIONS[hero.move];
   const wasInBush = hero.inBush;
-  if (direction && !hero.takedown) {
-    const wading = level.ponds.some((pond) => inCircle(pond, hero.x, hero.y));
-    const speed = sbHeroStep(state) * (wading ? SB_WADE_SPEED : 1);
-    const next = resolveBlocks(
-      level.blocks,
-      level.half,
-      hero.x + direction.x * speed,
-      hero.y + direction.y * speed,
-      SB_HERO.radius,
-    );
+  const next = sbHeroDestination(state);
+  if (next) {
     hero.x = next.x;
     hero.y = next.y;
-    if (wading && state.tick >= hero.splashAt) {
+    if (next.wading && state.tick >= hero.splashAt) {
       hero.splashAt = state.tick + ticks(SB_SPLASH_SECONDS);
       makeNoise(state, hero.x, hero.y, SB_SPLASH_RADIUS, "splash");
     }
@@ -649,7 +665,7 @@ const chase = (state: SbState, guard: SbGuard) => {
     else turnToward(guard, dx, dy, 0.3);
     if (distance <= SB_BITE.reach && tick >= guard.attackAt) {
       guard.attackAt = tick + ticks(SB_BITE.everySeconds);
-      state.events.push({ type: "bite" });
+      state.events.push({ type: "bite", id: guard.id });
       hurtHero(state);
     }
     return;
@@ -736,13 +752,12 @@ const turnToward = (guard: SbGuard, x: number, y: number, share: number) => {
   if (length < 1e-6) return true;
   const tx = x / length,
     ty = y / length;
-  let fx = guard.fx,
-    fy = guard.fy;
-  // Facing straight away, it first turns a quarter so the blend never passes through zero.
+  const { fx, fy } = guard;
+  // Near opposite headings a linear blend stalls. Step along the shorter arc,
+  // breaking an exact tie counterclockwise so every replay takes the same side.
   if (fx * tx + fy * ty < -0.9) {
-    const turned = fx;
-    fx = -fy;
-    fy = turned;
+    turnBy(guard, fx * ty - fy * tx < 0 ? -share : share);
+    return false;
   }
   const bx = fx + (tx - fx) * share,
     by = fy + (ty - fy) * share;
@@ -752,7 +767,7 @@ const turnToward = (guard: SbGuard, x: number, y: number, share: number) => {
   return guard.fx * tx + guard.fy * ty > 0.995;
 };
 
-/** Turn the outlaw counterclockwise by `share` of a quarter turn. */
+/** Advance along the tangent, then normalise to keep the sight direction unit length. */
 const turnBy = (guard: SbGuard, share: number) => {
   const bx = guard.fx - guard.fy * share,
     by = guard.fy + guard.fx * share;
@@ -853,7 +868,7 @@ const startTakedown = (state: SbState) => {
   if (!best) return;
   best.state = "grabbed";
   best.path = [];
-  hero.takedown = { id: best.id, until: state.tick + ticks(SB_HERO.takedownSeconds) };
+  hero.takedown = { id: best.id, until: state.tick + takedownTicks };
   const dx = best.x - hero.x,
     dy = best.y - hero.y;
   if (dx !== 0 || dy !== 0) hero.facing = nearestDirection(dx, dy);
@@ -865,6 +880,8 @@ const finishTakedown = (state: SbState) => {
   if (!hero.takedown || state.tick < hero.takedown.until) return;
   const guard = state.guards.find((entry) => entry.id === hero.takedown?.id);
   hero.takedown = null;
+  // A held direction does not send another move when control returns.
+  if (hero.move >= 0) hero.facing = hero.move;
   if (!guard) return;
   guard.state = "down";
   guard.suspicion = 0;

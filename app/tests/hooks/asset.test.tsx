@@ -38,7 +38,7 @@ const invalidate = vi.fn(async () => undefined);
 
 beforeEach(() => {
   vi.spyOn(characterHooks, "useCharacterCatalogInvalidation").mockReturnValue(
-    async () => [undefined, undefined, undefined, undefined],
+    async () => undefined,
   );
   save.mockReset();
   save.mockResolvedValue({ success: true, message: "Saved" });
@@ -88,25 +88,30 @@ afterEach(() => {
 
 describe("asset editor save recovery", () => {
   it("retains edits and a visible rejection until a successful retry refreshes the library", async () => {
-    save.mockResolvedValueOnce({
+    const rejection = {
       success: false,
-      message: "Your content role changed. Try again.",
-    });
+      message: "The asset changed. Reload it before saving again.",
+    };
+    save.mockResolvedValueOnce(rejection);
     const { result } = renderHook(() => useAssetEditForm(asset, refetch));
     await act(async () => {
       result.current.form.setValue("name", "Edited forest");
       await result.current.handleAssetSubmit();
     });
-    expect(result.current.saveError).toBe("Your content role changed. Try again.");
+    expect(result.current.saveFeedback).toEqual(rejection);
     expect(result.current.form.getValues("name")).toBe("Edited forest");
     expect(result.current.isUpdating).toBe(false);
     expect(refetch).not.toHaveBeenCalled();
     expect(invalidate).not.toHaveBeenCalled();
+    act(() => {
+      result.current.form.setValue("name", "Another edit", { shouldDirty: true });
+    });
+    expect(result.current.saveFeedback).toEqual(rejection);
     await act(async () => {
       result.current.form.setValue("name", "");
       await result.current.handleAssetSubmit();
     });
-    expect(result.current.saveError).toBeNull();
+    expect(result.current.saveFeedback).toBeNull();
     expect(save).toHaveBeenCalledTimes(1);
     await act(async () => {
       result.current.form.setValue("name", "Edited forest again");
@@ -114,7 +119,7 @@ describe("asset editor save recovery", () => {
     await act(async () => {
       await result.current.handleAssetSubmit();
     });
-    expect(result.current.saveError).toBeNull();
+    expect(result.current.saveFeedback).toEqual({ success: true, message: "Saved" });
     expect(save).toHaveBeenCalledTimes(2);
     expect(refetch).toHaveBeenCalledTimes(1);
     expect(invalidate).toHaveBeenCalledTimes(5);
@@ -127,29 +132,48 @@ describe("asset editor save recovery", () => {
       result.current.form.setValue("folder", "NewScenes");
       await result.current.handleAssetSubmit();
     });
-    expect(result.current.saveError).toBe("Network unavailable. Try again.");
+    expect(result.current.saveFeedback).toEqual({
+      success: false,
+      message: "Network unavailable. Try again.",
+    });
     expect(result.current.form.getValues("folder")).toBe("NewScenes");
     expect(result.current.isUpdating).toBe(false);
     await act(async () => {
       await result.current.handleAssetSubmit();
     });
-    expect(result.current.saveError).toBeNull();
+    expect(result.current.saveFeedback).toEqual({ success: true, message: "Saved" });
     expect(save).toHaveBeenCalledTimes(2);
   });
 
   it("omits character licence controls and clears stale credit fields when saving", async () => {
-    const character = { ...asset, type: "CHARACTER" as const };
+    const character = {
+      ...asset,
+      type: "CHARACTER" as const,
+      characterManifest: {
+        format: "model" as const,
+        url: "https://uploadthing.b-cdn.net/f/model",
+        sha256: "a".repeat(64),
+        bytes: 100,
+        category: "equipment" as const,
+      },
+    };
     const { result } = renderHook(() => useAssetEditForm(character, refetch));
     expect(result.current.formData.some((field) => field.id === "licenseDetails")).toBe(
       false,
     );
     await act(async () => {
       result.current.form.setValue("name", "Edited shirt");
+      result.current.form.setValue("characterManifest", {
+        ...character.characterManifest,
+        sha256: "b".repeat(64),
+      });
       await result.current.handleAssetSubmit();
     });
     expect(save).toHaveBeenCalledWith(
       expect.objectContaining({
+        expectedManifestSha256: character.characterManifest.sha256,
         data: expect.objectContaining({
+          characterManifest: expect.objectContaining({ sha256: "b".repeat(64) }),
           type: "CHARACTER",
           licenseDetails: "",
           url: "",

@@ -31,7 +31,7 @@ import { getMainNavbarLinks, type NavBarDropdownLink } from "@/libs/menus";
 import { cn } from "@/libs/shadui";
 import type { UserWithRelations } from "@/routers/profile";
 import { createModuleLoader } from "@/utils/async";
-import { useUserData, useUserDataSelector } from "@/utils/UserContext";
+import { useUserDataSelector } from "@/utils/UserContext";
 import { CollapsibleNotifications } from "./LayoutNotifications";
 import { layoutVariantClasses } from "./layoutVariants";
 
@@ -535,19 +535,13 @@ const RightSideBar: React.FC<RightSideBarProps> = ({
           })}
         </div>
       </div>
-      {location && (
+      {variant !== "sector" && location && (
         <div data-spotlight-panel="">
-          <SideBannerTitle break={variant !== "sector"}>
-            {variant === "sector" ? "Location" : "Location Menu"}
-          </SideBannerTitle>
+          <SideBannerTitle break>Location Menu</SideBannerTitle>
           <div className={inBattle && location.requireAwake ? "opacity-30" : ""}>
             <Link
               href={inBattle && location.requireAwake ? "/combat" : location.href}
-              className={
-                variant === "sector"
-                  ? "sector-location-link"
-                  : "flex flex-row justify-center text-center"
-              }
+              className="flex flex-row justify-center text-center"
               id={location.id}
             >
               {location.icon}

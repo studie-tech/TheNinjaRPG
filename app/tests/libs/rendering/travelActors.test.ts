@@ -1,12 +1,12 @@
 import { describe, expect, it } from "bun:test";
-import { CREATOR_USERNAME, IMG_SECTOR_VS_ICON } from "@/drizzle/constants";
+import { CREATOR_USERNAME } from "@/drizzle/constants";
 import { resolveSpriteAppearance } from "@/libs/characterSprites/appearance";
 import {
   isAloneOnTile,
   type TravelActorsSnapshot,
   travelActionAvailability,
-  travelActorRecipes,
-} from "@/libs/rendering/scenes/travelActors";
+  travelActorPlacements,
+} from "@/libs/rendering/travelPlacements";
 import type { SectorUser } from "@/libs/sector-map/world-types";
 import type { UserWithRelations } from "@/routers/profile";
 
@@ -51,14 +51,13 @@ const viewer = {
   rank: "JONIN",
 } as unknown as NonNullable<UserWithRelations>;
 const recipes = (users: SectorUser[], patch: Partial<TravelActorsSnapshot> = {}) =>
-  travelActorRecipes({
+  travelActorPlacements({
     grid,
     users,
     viewer,
     sector: 724,
     bracketFilter: null,
     showUsers: true,
-    friendlyAttack: false,
     unmarkedObjectiveIds: new Set(),
     ...patch,
   });
@@ -74,8 +73,6 @@ describe("travel actor snapshots", () => {
     });
     const result = recipes([protector], { bracketFilter: [8] });
     expect(result).toHaveLength(1);
-    expect(result[0]?.parts.map((part) => part.kind)).not.toContain("attack");
-    expect(result[0]?.parts.map((part) => part.kind)).not.toContain("heal");
     expect(travelActionAvailability(viewer, protector, true, [])).toEqual({
       attack: false,
       heal: false,
@@ -120,7 +117,13 @@ describe("travel actor snapshots", () => {
     (npcInteractionType) => {
       const result = recipes(
         [
-          player({ isNpc: true, npcPlacementId: "one", npcInteractionType }),
+          player({
+            isNpc: true,
+            npcPlacementId: "one",
+            npcInteractionType,
+            spriteAppearance: resolveSpriteAppearance({}),
+            npcScale: 0.75,
+          }),
           player({ isNpc: true, npcPlacementId: "two", npcInteractionType }),
         ],
         { bracketFilter: [8] },
@@ -129,28 +132,9 @@ describe("travel actor snapshots", () => {
         "npc:one:0:0",
         "npc:two:0:0",
       ]);
-      expect(result[0]?.parts.map((part) => part.kind)).toEqual([
-        "avatar",
-        npcInteractionType === "HOSTILE" ? "attack" : "talk",
-      ]);
-      expect(result[0]?.parts[0]).toMatchObject({
-        image: "avatar.webp",
-        rendition: 256,
-      });
     },
   );
-  it("animates ambient NPC sheets with shadows, leaves roaming members on their anchors and follows the Wildlife setting", () => {
-    const sheet = (id: string) => ({
-      id,
-      name: id,
-      url: `https://uploadthing.b-cdn.net/f/${id}`,
-      smallUrl: `https://uploadthing.b-cdn.net/f/${id}-small`,
-      columns: 8,
-      rows: 2,
-      frameCount: 16,
-      fps: 12.5,
-      facing: "left" as const,
-    });
+  it("keeps roaming members on their anchors and follows the Wildlife setting", () => {
     const deer = (member: number) =>
       player({
         userId: "deer",
@@ -166,7 +150,6 @@ describe("travel actor snapshots", () => {
           radius: 5,
           wildOnly: true,
         },
-        npcSheets: { idle: sheet("idle"), move: sheet("move") },
       });
     const result = recipes([deer(0), deer(1), deer(2)]);
     expect(result.map((recipe) => recipe.key)).toEqual([
@@ -177,28 +160,6 @@ describe("travel actor snapshots", () => {
     expect(
       result.every((recipe) => recipe.offset.x === 0 && recipe.offset.y === 0),
     ).toBe(true);
-    const parts = result[0]!.parts;
-    expect(parts.map((part) => part.kind)).toEqual(["avatar"]);
-    expect(parts[0]).toMatchObject({
-      shadow: expect.any(Number),
-      size: 10 * 1.3 * 0.5,
-    });
-    // Wildlife casts shadows but carries no night light pool.
-    expect(parts[0]).not.toHaveProperty("light");
-    // Members sharing a sheet idle out of step.
-    const loops = result.map((recipe) => recipe.parts[0]?.loop);
-    expect(new Set(loops.map((loop) => loop?.offsetMs)).size).toBe(3);
-    expect(
-      new Set(loops.map((loop) => loop?.clip.frameDurationMs)).size,
-    ).toBeGreaterThan(1);
-    expect(parts[0]?.loop).toMatchObject({
-      facing: "left",
-      clip: { images: ["https://uploadthing.b-cdn.net/f/idle"] },
-    });
-    expect(parts[0]?.walk).toMatchObject({
-      facing: "left",
-      clip: { images: ["https://uploadthing.b-cdn.net/f/move"] },
-    });
     expect(
       recipes([deer(0), player()], { showAmbient: false }).map((recipe) => recipe.key),
     ).toEqual(["user:other"]);
@@ -217,49 +178,15 @@ describe("travel actor snapshots", () => {
       bracketFilter: [],
     });
     expect(shown.map((recipe) => recipe.key)).toEqual(["npc:story-double:0:0"]);
-    expect(shown[0]?.parts.map((part) => part.kind)).toEqual(["avatar"]);
-    // Unlike wildlife, a figure the story is about is lit at night.
-    expect(shown[0]?.parts[0]).toHaveProperty("light");
-    const hostile = recipes([{ ...story, npcInteractionType: "HOSTILE" }]);
-    expect(hostile[0]?.parts.map((part) => part.kind)).toEqual(["avatar", "attack"]);
   });
-  it("omits restricted attack actions while preserving healing and profile details", () => {
-    expect(
-      recipes([player({ rank: "STUDENT" })])[0]?.parts.map((part) => part.kind),
-    ).toEqual(["marker", "marker", "avatar", "heal", "info"]);
-  });
-  it("tucks player controls in around a character sprite, clear of a wider portrait", () => {
-    const controls = (patch: Partial<SectorUser>) =>
-      Object.fromEntries(
-        recipes([player(patch)])[0]!
-          .parts.filter((part) => ["attack", "heal", "info"].includes(part.kind))
-          .map((part) => [
-            part.kind,
-            [Math.round(part.x * 5) / 100, Math.round(part.y * 10) / 100],
-          ]),
-      );
-    const portrait = controls({}),
-      sprite = controls({ spriteAppearance: { body: "male", layers: [] } as never });
-    expect(portrait).toEqual({ attack: [0.9, 1.4], heal: [1, 0.5], info: [0.1, 1.4] });
-    expect(sprite).toEqual({
-      attack: [0.79, 1.2],
-      heal: [0.8, 0.5],
-      info: [0.22, 1.2],
-    });
-    for (const kind of ["attack", "heal", "info"] as const)
-      expect(Math.abs(sprite[kind]![0]! - 0.5)).toBeLessThan(
-        Math.abs(portrait[kind]![0]! - 0.5),
-      );
-  });
-  it("preserves solo PvE battle pins and adds a second portrait when available", () => {
-    const solo = recipes([player({ status: "BATTLE", battleId: "battle" })]);
-    const pair = recipes([
-      player({ status: "BATTLE", battleId: "battle" }),
-      player({ userId: "foe", status: "BATTLE", battleId: "battle" }),
-    ]);
-    expect(solo[0]?.battleId).toBe("battle");
-    expect(solo[0]?.parts.some((part) => part.image === IMG_SECTOR_VS_ICON)).toBe(true);
-    expect(pair[0]?.parts.length).toBe((solo[0]?.parts.length ?? 0) + 1);
+  it("places one pin per battle whether one or both fighters are visible", () => {
+    const fighter = player({ status: "BATTLE", battleId: "fight" });
+    const foe = player({ userId: "foe", status: "BATTLE", battleId: "fight" });
+    for (const users of [[fighter], [fighter, foe]]) {
+      const pins = recipes(users);
+      expect(pins).toHaveLength(1);
+      expect(pins[0]).toMatchObject({ key: "battle:fight", battleId: "fight" });
+    }
   });
   it("keeps the creator's tile clear of battle pins so challengers can always reach them", () => {
     const creator = player({
@@ -274,7 +201,6 @@ describe("travel actor snapshots", () => {
     });
     const result = recipes([creator, challenger]);
     expect(result.map((recipe) => recipe.key)).toEqual(["user:creator"]);
-    expect(result[0]?.parts.some((part) => part.kind === "attack")).toBe(true);
   });
   it("refreshes the viewer's complete outfit from the profile while leaving masked and other actors authoritative", () => {
     const before = resolveSpriteAppearance({ gender: "Male" });
@@ -329,9 +255,10 @@ describe("travel actor snapshots", () => {
       status: "BATTLE",
       battleId: "own",
     });
-    expect(
-      recipes([fighting, challenger]).filter((recipe) => recipe.battleId).length,
-    ).toBe(2);
+    expect(recipes([fighting, challenger]).map((recipe) => recipe.battleId)).toEqual([
+      "fight",
+      "own",
+    ]);
   });
   it("counts only awake players, not fighters or NPCs, when judging a tile alone", () => {
     const target = player();
@@ -377,9 +304,10 @@ describe("travel actor snapshots", () => {
     const users = Array.from({ length: 5 }, (_, index) =>
       player({ userId: `crowd-${index}` }),
     );
+    users.push(player({ userId: "fighter", status: "BATTLE", battleId: "fight" }));
     const initial = recipes(users);
     const previous = new Map(initial.map((recipe) => [recipe.key, recipe]));
-    const next = travelActorRecipes(
+    const next = travelActorPlacements(
       {
         grid,
         users: [
@@ -390,28 +318,18 @@ describe("travel actor snapshots", () => {
         sector: 724,
         bracketFilter: null,
         showUsers: true,
-        friendlyAttack: false,
         unmarkedObjectiveIds: new Set(),
       },
-      undefined,
       previous,
     );
-    for (const recipe of next.filter(
-      (recipe) => previous.has(recipe.key) && recipe.user,
-    ))
+    for (const recipe of next.filter((recipe) => previous.has(recipe.key)))
       expect(recipe.offset).toEqual(previous.get(recipe.key)!.offset);
     expect(
       recipes([...users].reverse())
-        .filter((recipe) => recipe.user)
         .map((recipe) => [recipe.key, recipe.offset])
         .sort(),
-    ).toEqual(
-      initial
-        .filter((recipe) => recipe.user)
-        .map((recipe) => [recipe.key, recipe.offset])
-        .sort(),
-    );
-    const remaining = travelActorRecipes(
+    ).toEqual(initial.map((recipe) => [recipe.key, recipe.offset]).sort());
+    const remaining = travelActorPlacements(
       {
         grid,
         users: [users[3]!],
@@ -419,10 +337,8 @@ describe("travel actor snapshots", () => {
         sector: 724,
         bracketFilter: null,
         showUsers: true,
-        friendlyAttack: false,
         unmarkedObjectiveIds: new Set(),
       },
-      undefined,
       previous,
     );
     expect(remaining[0]!.offset).toEqual(previous.get("user:crowd-3")!.offset);

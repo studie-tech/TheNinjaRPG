@@ -1,14 +1,22 @@
 import { nanoid } from "nanoid";
 import { z } from "zod";
-import { getToggleAiProfileUserUpdate } from "@/deltas/ai";
+import { getAiWardrobeUpdate, getToggleAiProfileUserUpdate } from "@/deltas/ai";
 import {
   AI_PROFILE_MAX_RULES,
+  ItemSlots,
   NPC_AI_PROFILE_MAX_RULES,
-  TRANSFORMATION_ACTION,
 } from "@/drizzle/constants";
 import type { AiTransformation } from "@/drizzle/schema";
+import { resolveItemSprite } from "@/libs/characterSprites/appearance";
+import {
+  npcEquipmentLayer,
+  resolveNpcBase,
+  resolveNpcEquipment,
+} from "@/libs/characterSprites/npcEquipment";
 import { bossChainIssue, bossFormsFrom } from "@/libs/combat/bossFight";
 import { editedReason, outdateProposalsFor } from "@/libs/contentReview/outdate";
+import { cosmeticSlotsForItem } from "@/libs/item";
+import { readCharacterModelIndex } from "@/libs/rendering/world3d/modelProfile";
 import {
   deleteAiTransformation,
   executeRowsForToggleAiProfile,
@@ -16,18 +24,22 @@ import {
   fetchAiProfileById,
   fetchAiProfileForUpdate,
   fetchUnlinkedAiProfileByUserId,
+  findAiWardrobe,
   insertAiProfileForToggleAiProfile,
   listAiForBossFight,
   listAiTransformations,
+  listAiWardrobeItems,
   listItemForUpdateAiProfile,
   listJutsuForUpdateAiProfile,
   listQuestForGetAiRelations,
   saveAiTransformation,
+  saveAiWardrobeSlot,
   setUserAiProfile,
   updateAiProfileForUpdateAiProfile,
   updateUserDataForToggleAiProfile,
   upsertAiProfileForToggleAiProfile,
 } from "@/queries/ai";
+import { clearCosmeticSlot } from "@/queries/cosmetic";
 import { fetchContentViewerRole, fetchUser } from "@/queries/profile";
 import {
   fetchAnimationAiName,
@@ -43,6 +55,7 @@ import {
   serverError,
 } from "@/server/api/trpc";
 import type { DrizzleClient } from "@/server/db";
+import { invalidateOverworldSectorPlacements } from "@/server/utils/caches/overworldSectorPlacements";
 import {
   canChangeContent,
   canChangeDefaultAiProfile,
@@ -55,6 +68,45 @@ import {
 } from "@/validators/ai";
 import { idSchema } from "@/validators/misc";
 import { userDeltaResponseSchema } from "@/validators/userCache";
+
+const wardrobeChoice = z
+  .object({
+    itemId: z.string().min(1).max(191),
+    variantId: z.string().min(1).max(191).nullable(),
+  })
+  .nullable();
+
+const wardrobeChoices = async (client: DrizzleClient, itemId?: string) => {
+  const items = await listAiWardrobeItems(client, itemId);
+  const choices = items.flatMap((item) => {
+    const slots = cosmeticSlotsForItem(item);
+    if (!slots.length) return [];
+    return [null, ...item.variants].flatMap((variant) => {
+      const visual = resolveItemSprite(item, variant);
+      const source = variant?.characterProfile === visual.profile ? variant : item;
+      if (visual.profile === "NONE" || !source.modelSource) return [];
+      return [
+        {
+          modelSource: source.modelSource,
+          slots,
+          itemId: item.id,
+          variantId: variant?.id ?? null,
+          label: variant ? `${item.name} · ${variant.name}` : item.name,
+          visual,
+        },
+      ];
+    });
+  });
+  const baseline = choices.some((entry) => entry.modelSource === "baseline")
+    ? await readCharacterModelIndex()
+    : undefined;
+  return choices.flatMap(({ modelSource, ...choice }) =>
+    modelSource === "model" ||
+    (baseline && Object.hasOwn(baseline.profiles, choice.visual.profile))
+      ? [choice]
+      : [],
+  );
+};
 
 export const aiRouter = createTRPCRouter({
   getAiProfile: protectedProcedure
@@ -232,19 +284,139 @@ export const aiRouter = createTRPCRouter({
         forms: chain.flatMap(({ aiId, arrival }) => {
           const ai = ais.find((row) => row.userId === aiId);
           if (!ai) return [];
-          const actions = ai.spriteAnimationBindings.map((row) => row.actionKey);
           return [
             {
               userId: ai.userId,
               username: ai.username,
               avatar: ai.avatar,
               announce: arrival?.announce,
-              hasIdle: actions.includes("idle"),
-              hasArrivalClip: actions.includes(TRANSFORMATION_ACTION),
               jutsuCount: ai.jutsus.length,
             },
           ];
         }),
+      };
+    }),
+  /** Only explicitly fitted slots on a registered humanoid accept visual overrides. */
+  getWardrobe: protectedProcedure.input(idSchema).query(async ({ ctx, input }) => {
+    const [user, ai] = await Promise.all([
+      fetchUser(ctx.drizzle, ctx.userId),
+      findAiWardrobe(ctx.drizzle, input.id),
+    ]);
+    if (user.isBanned || !canChangeContent(user.role))
+      throw serverError("UNAUTHORIZED", "Content editor access required");
+    if (!ai) return null;
+    const source = resolveNpcBase(ai);
+    if (!source) return null;
+    const { base, outfit } = source;
+    const defaults = resolveNpcEquipment({ ...ai, cosmeticSlots: [] }) ?? base;
+    const slots = ItemSlots.flatMap((slot) => {
+      const layer = npcEquipmentLayer(defaults, slot);
+      if (!layer || slot === "NONE" || (!outfit && slot === "CHEST")) return [];
+      const current = ai.cosmeticSlots.find((x) => x.slot === slot);
+      return [
+        {
+          slot,
+          layer,
+          saved: current
+            ? { itemId: current.itemId, variantId: current.variantId }
+            : null,
+        },
+      ];
+    });
+    if (!slots.length) return null;
+    // Only confirmed editors of a fitted character need the equipment catalogue.
+    const choices = await wardrobeChoices(ctx.drizzle);
+    return {
+      id: ai.userId,
+      appearance: resolveNpcEquipment(ai) ?? base,
+      slots,
+      choices: choices.filter((x) => slots.some((s) => x.slots.includes(s.slot))),
+    };
+  }),
+  saveWardrobe: protectedProcedure
+    .input(
+      z.object({
+        id: idSchema.shape.id,
+        slot: z.enum(ItemSlots),
+        choice: wardrobeChoice,
+        expected: wardrobeChoice,
+      }),
+    )
+    .output(
+      baseServerResponse.extend({
+        wardrobeUpdate: z.custom<ReturnType<typeof getAiWardrobeUpdate>>().optional(),
+      }),
+    )
+    .mutation(async ({ ctx, input }) => {
+      const { id, slot, choice, expected } = input;
+      const [user, ai, choices] = await Promise.all([
+        fetchUser(ctx.drizzle, ctx.userId),
+        findAiWardrobe(ctx.drizzle, id),
+        choice ? wardrobeChoices(ctx.drizzle, choice.itemId) : [],
+      ]);
+      if (user.isBanned || !canChangeContent(user.role))
+        return errorResponse("Content editor access required");
+      if (!ai) return errorResponse("AI not found");
+      const source = resolveNpcBase(ai);
+      const original = source && npcEquipmentLayer(source.base, slot);
+      if (!original || (!source.outfit && slot === "CHEST") || slot === "NONE")
+        return errorResponse("This AI has no fitted equipment in that slot.");
+      const saved = ai.cosmeticSlots.find((x) => x.slot === slot);
+      if (
+        saved?.itemId !== expected?.itemId ||
+        saved?.variantId !== expected?.variantId
+      )
+        return errorResponse(
+          "The outfit changed. Check the current selection before saving.",
+        );
+      const next = choices.find(
+        (x) =>
+          x.itemId === choice?.itemId &&
+          x.variantId === choice.variantId &&
+          x.slots.includes(slot),
+      );
+      if (choice && !next)
+        return errorResponse("Choose an appearance that fits this slot.");
+      if (choice?.itemId === saved?.itemId && choice?.variantId === saved?.variantId)
+        return errorResponse("Choose a different appearance.");
+      // Like other reversible appearance edits, simultaneous saves to one slot are last-write-wins.
+      if (choice) {
+        const result = await saveAiWardrobeSlot(ctx.drizzle, {
+          userId: id,
+          slot,
+          ...choice,
+        });
+        if (!result.rowsAffected)
+          return errorResponse(
+            "The outfit changed. Refresh the wardrobe and try again.",
+          );
+      } else await clearCosmeticSlot(ctx.drizzle, id, slot);
+      await Promise.all([
+        touchAnimationAi(ctx.drizzle, id),
+        insertSpriteAnimationLog(ctx.drizzle, {
+          id: nanoid(),
+          userId: ctx.userId,
+          tableName: "ai",
+          relatedId: id,
+          relatedMsg: `Wardrobe · ${ai.username}`,
+          changes: [`${slot} · ${next?.label ?? "Default outfit"}`],
+        }),
+        invalidateOverworldSectorPlacements(),
+      ]);
+      await outdateProposalsFor(
+        ctx.drizzle,
+        "AI",
+        [id],
+        editedReason("AI", ai.username, user.username),
+      );
+      const defaults = !choice && resolveNpcEquipment({ ...ai, cosmeticSlots: [] });
+      const layer = defaults
+        ? (npcEquipmentLayer(defaults, slot) ?? original)
+        : original;
+      return {
+        success: true,
+        message: "Outfit saved",
+        wardrobeUpdate: getAiWardrobeUpdate(slot, layer, next),
       };
     }),
   /** Save or clear what an AI becomes when it falls, keeping every chain finite. */

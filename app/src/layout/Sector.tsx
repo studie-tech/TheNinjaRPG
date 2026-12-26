@@ -2,18 +2,18 @@
 
 import { getMutationKey } from "@trpc/react-query";
 import type { Grid } from "honeycomb-grid";
-import { useAtomValue, useSetAtom } from "jotai";
-import { Minimize2, Swords } from "lucide-react";
+import { useAtomValue } from "jotai";
+import { Swords, UserRound } from "lucide-react";
 import type React from "react";
 import {
-  useCallback,
+  useContext,
   useEffect,
+  useEffectEvent,
   useLayoutEffect,
   useMemo,
   useRef,
   useState,
 } from "react";
-import { createPortal } from "react-dom";
 import type { RouterInputs, RouterOutputs } from "@/app/_trpc/client";
 import { api } from "@/app/_trpc/client";
 import { Button } from "@/components/ui/button";
@@ -28,19 +28,23 @@ import {
 } from "@/drizzle/constants";
 import type { UserData, VillageStructure } from "@/drizzle/schema";
 import { AUTO_ATTACK_SETTINGS, readAutoAttackSetting } from "@/hooks/autoAttack";
+import { useCharacterModelSources } from "@/hooks/characterModels";
 import { useCombatEntry } from "@/hooks/combatEntry";
 import { useGameScene } from "@/hooks/game-scene";
 import { useLocalStorage } from "@/hooks/localstorage";
 import { useNavigationRouter } from "@/hooks/navigation";
 import { useTutorialStep } from "@/hooks/tutorial";
+import { useDebouncedCallback } from "@/hooks/useDebouncedCallback";
 import { useDungeonAvailability } from "@/hooks/useDungeonAvailability";
 import { useFirstBattlePreload } from "@/hooks/useFirstBattlePreload";
 import { useInventoryCacheUpdate } from "@/hooks/useInventoryCacheUpdate";
+import { useMediaQuery } from "@/hooks/useMediaQuery";
 import { usePublicQuestLocations } from "@/hooks/usePublicQuestLocations";
 import { useSceneMutation } from "@/hooks/useSceneMutation";
 import { useSectorCacheUpdate } from "@/hooks/useSectorCacheUpdate";
 import { useSectorStructures } from "@/hooks/useSectorStructures";
 import { type StorySceneTap, useStoryScene } from "@/hooks/useStoryScene";
+import type { SectorWindowData } from "@/hooks/useTravelWindow";
 import { useTutorialSky } from "@/hooks/useTutorialSky";
 import { useVillageDutyPursuit } from "@/hooks/useVillageDuty";
 import AvatarImage from "@/layout/Avatar";
@@ -50,28 +54,41 @@ import Image from "@/layout/Image";
 import Link from "@/layout/Link";
 import Loader from "@/layout/Loader";
 import { QuestUpdateModal } from "@/layout/Logbook";
-import { MapLocationActions } from "@/layout/MapLocationActions";
+import {
+  MapLocationActions,
+  useMapLocationSelection,
+} from "@/layout/MapLocationActions";
 import Modal from "@/layout/Modal";
 import { MapAnchored } from "@/layout/map/MapAnchored";
 import { MapSpeech, type SpeechAvoid } from "@/layout/map/MapSpeech";
+import { TravelStick } from "@/layout/map/TravelControls";
+import { TravelMinimap } from "@/layout/map/TravelMinimap";
 import { NpcDialogModal } from "@/layout/NpcDialogModal";
 import RaidBrowser from "@/layout/RaidBrowser";
 import { useOpenRewardChoice } from "@/layout/RewardChoice";
 import { SurroundingUsers } from "@/layout/SurroundingUsers";
-import { TravelBuildingActions } from "@/layout/TravelBuildingActions";
+import {
+  createBuildingSelection,
+  TravelBuildingControl,
+} from "@/layout/TravelBuildingActions";
+import {
+  canPickMaskedPlayer,
+  getTravelCharacterActions,
+  TravelCharacterActions,
+  useTravelCharacterSelection,
+} from "@/layout/TravelCharacterActions";
 import { TravelUserCard } from "@/layout/TravelUserCard";
 import WebGlError from "@/layout/WebGLError";
 import { showActionReadinessToast } from "@/libs/actionFeedback";
 import { canAttemptAwakeAction } from "@/libs/actionReadiness";
 import { resolveSpriteAppearance } from "@/libs/characterSprites/appearance";
-import type { CharacterCatalog } from "@/libs/characterSprites/catalog";
 import { getWorldCycleBrightness } from "@/libs/dayNight";
-import { expandedWorldAtom } from "@/libs/expandedWorld";
 import type { TerrainHex } from "@/libs/hexgrid";
 import { findHex, oddQHexDistance, PathCalculator } from "@/libs/hexgrid";
 import { LIGHT_LAYOUT_STORAGE_KEY } from "@/libs/layoutPreference";
 import { createMapAnchors, type MapAnchor, TILE_HEX_BOX } from "@/libs/mapAnchors";
 import {
+  getGlobeQuestGoals,
   getMapContentRefresh,
   getQuestMapLocations,
   groupMapLocations,
@@ -95,18 +112,17 @@ import {
 } from "@/libs/quest";
 import { findConsecutiveQuestId } from "@/libs/questRun";
 import {
-  createTravelScene,
-  TRAVEL_MAX_ZOOM,
+  TRAVEL_GUIDED_ZOOM,
   type TravelPick,
   type TravelSnapshot,
-  travelLightingMode,
+  travelDefaultZoom,
 } from "@/libs/rendering/scenes/travel";
 import {
   type TravelMotionStep,
+  travelActorKey,
   travelAvatar,
-} from "@/libs/rendering/scenes/travelActors";
-import { worldMotionHeading } from "@/libs/rendering/worldArt";
-import type { WorldWeather } from "@/libs/rendering/worldWeather";
+} from "@/libs/rendering/travelPlacements";
+import type { WorldWeather } from "@/libs/rendering/worldWeatherState";
 import {
   beyondSectorMapEdge,
   findNearestWalkableEdgeTile,
@@ -116,8 +132,16 @@ import {
   sectorMapEdgeOffset,
 } from "@/libs/sector-map/crossing";
 import { mergeDecorationAssets } from "@/libs/sector-map/decorations";
+import {
+  type FootingEvent,
+  insideTravelCell,
+  type MapMovement,
+  type SectorFooting,
+  type SharedFooting,
+  sameTravelCell,
+  type TravelCell,
+} from "@/libs/sector-map/footing";
 import { buildWindowNav } from "@/libs/sector-map/navigation";
-import type { WithUnpackedMap } from "@/libs/sector-map/packing";
 import { createGenericStructure, withSectorShrine } from "@/libs/sector-map/structures";
 import { mergeTerrainSpecs } from "@/libs/sector-map/terrains";
 import type { NormalizedSectorMap } from "@/libs/sector-map/types";
@@ -132,8 +156,10 @@ import { isUserCurrentlyStealthed } from "@/libs/stealth";
 import { isStoryPlacementId } from "@/libs/storyActors";
 import { showMutationToast } from "@/libs/toast";
 import {
+  canBatchTravelTile,
   isSectorPresenceStatus,
   isTravelKeyBlocked,
+  keepEarlyFooting,
   reportableQuestNotifications,
   SECTOR_ARRIVAL_BATCH_LIMIT,
   SECTOR_ARRIVAL_BATCH_MS,
@@ -146,10 +172,14 @@ import {
   getMapConversationObjectiveIds,
   isTutorialArrivalStep,
   isTutorialCaptureStep,
+  TUTORIAL_MAP_POINTER_CLEARANCE_PX,
   TUTORIAL_OBJECTIVE_MARKER_ID,
+  tutorialTravelDestination,
 } from "@/libs/tutorial";
 import { isTutorialActive } from "@/libs/tutorialStatus";
+import { TravelNavigationContext } from "@/screens/travel/TravelNavigationContext";
 import { getAllyStatus, isAutoAttackTarget, mapAttackRelation } from "@/utils/alliance";
+import { useActiveLayout } from "@/utils/LayoutContext";
 import { isStaffRole } from "@/utils/permissions";
 import { sleep } from "@/utils/time";
 import {
@@ -158,6 +188,7 @@ import {
   useRequiredUserDataSelector,
   useUserDataRef,
 } from "@/utils/UserContext";
+import { villageDirectory } from "@/utils/village";
 import type { MapContentEvent, MapLocation } from "@/validators/mapLocation";
 
 /**
@@ -167,68 +198,13 @@ import type { MapContentEvent, MapLocation } from "@/validators/mapLocation";
  * window changes patch the live scene in place instead of rebuilding it.
  */
 const Sector = (props: SectorProps) => {
-  const centerEntry = props.sectorWindow.sectors.find(
-    (entry) => entry.sector === props.sector,
-  );
-  if (!centerEntry) throw new Error(`Sector ${props.sector} missing from window`);
-  return <SectorScene {...props} centerEntry={centerEntry} />;
-};
-
-/** Own the travel renderer while reconciling live movement with the visible sector window. */
-const SectorScene = (props: SectorProps & { centerEntry: SectorWindowEntry }) => {
-  const { sector, sectorWindow, target, showActive, autoAttackMode, centerEntry } =
-    props;
+  const { sector, sectorWindow, target, showActive, autoAttackMode } = props;
+  const { stream, currentSectorMap: sectorMap } = sectorWindow;
+  const isWorldHud = useActiveLayout() === "sector";
   const isActiveRef = useRef(props.isActive);
   isActiveRef.current = props.isActive;
-  const sectorMap = centerEntry.map;
   const { setPosition } = props;
-  const { isWorldExpanded, setWorldExpanded } = props;
-  const expandedExitRef = useRef<HTMLButtonElement>(null);
-  const setExpandedWorld = useSetAtom(expandedWorldAtom);
-  useEffect(() => {
-    setExpandedWorld(isWorldExpanded);
-    return () => setExpandedWorld(false);
-  }, [isWorldExpanded, setExpandedWorld]);
-  useEffect(() => {
-    if (!isWorldExpanded) return;
-    const returnFocus =
-      document.activeElement instanceof HTMLElement ? document.activeElement : null;
-    const exit = expandedExitRef.current;
-    const overflow = document.body.style.overflow;
-    document.body.style.overflow = "hidden";
-    const page = document.querySelector<HTMLElement>("body > [data-world-page]");
-    const height = page?.style.height ?? "";
-    if (page) {
-      // The world is portalled to body. Preserve the covered page's scroll extent while suspending its paint.
-      page.style.height = `${Math.max(page.offsetHeight, page.scrollHeight)}px`;
-      page.setAttribute("data-world-covered", "true");
-    }
-    exit?.focus({ preventScroll: true });
-    const onEscape = (event: KeyboardEvent) => {
-      if (
-        event.key === "Escape" &&
-        !event.defaultPrevented &&
-        !document.querySelector('[role="dialog"][data-state="open"]')
-      )
-        setWorldExpanded(false);
-    };
-    document.addEventListener("keydown", onEscape);
-    return () => {
-      document.body.style.overflow = overflow;
-      if (page) {
-        page.removeAttribute("data-world-covered");
-        page.style.height = height;
-      }
-      document.removeEventListener("keydown", onEscape);
-      // Do not steal focus from a dialog or navigation target that took it during dismissal.
-      if (
-        returnFocus?.isConnected &&
-        (document.activeElement === document.body || document.activeElement === exit)
-      )
-        returnFocus.focus({ preventScroll: true });
-    };
-  }, [isWorldExpanded, setWorldExpanded]);
-
+  const mountRef = useRef<HTMLDivElement | null>(null);
   // Light layout preference state
   const [lightLayout] = useLocalStorage<boolean>(LIGHT_LAYOUT_STORAGE_KEY, false);
 
@@ -240,11 +216,16 @@ const SectorScene = (props: SectorProps & { centerEntry: SectorWindowEntry }) =>
     user: SectorUser;
     anchor: { x: number; y: number };
     openedAt: number;
+    fromKeyboard: boolean;
   } | null>(null);
+  const characterSelection = useTravelCharacterSelection(sector);
   const [sorrounding, setSorrounding] = useState<SectorUser[]>([]);
   const publishSurroundingsRef = useRef(false);
   publishSurroundingsRef.current =
-    props.showSorrounding || autoAttackMode || !!healTargetUser;
+    props.showSorrounding ||
+    autoAttackMode ||
+    !!healTargetUser ||
+    !!characterSelection.key;
   const [allyAttack, setAllyAttack] = useLocalStorage<boolean>("friendlyAttack", false);
   const [storedBrackets, setStoredBrackets] = useLocalStorage<number[] | null>(
     "scoutingBrackets",
@@ -254,9 +235,9 @@ const SectorScene = (props: SectorProps & { centerEntry: SectorWindowEntry }) =>
     "scoutingExcludeAllies",
     true,
   );
-  const [storedZoom, setStoredZoom] = useLocalStorage<number>(
+  const [storedZoom, setStoredZoom] = useLocalStorage<number | null>(
     "sectorZoom",
-    TRAVEL_MAX_ZOOM,
+    null,
   );
   const liveZoomRef = useRef<number | null>(null);
   const cameraFocusRef = useRef<MapAnchor | null>(null);
@@ -268,23 +249,13 @@ const SectorScene = (props: SectorProps & { centerEntry: SectorWindowEntry }) =>
   const { currentStep, completeTutorialAction } = useTutorialStep();
   const openSectorZoomedIn =
     isTutorialCaptureStep(currentStep) || isTutorialArrivalStep(currentStep);
-  const [currentStructure, setCurrentStructure] = useState<VillageStructure | null>(
-    null,
-  );
-  const currentStructureRef = useRef<VillageStructure | null>(null);
-  // Structure under the pointer (sticky while interacting with the panel so
-  // the pointer can leave the canvas to use its action without clearing).
-  const [hoveredStructure, setHoveredStructure] = useState<VillageStructure | null>(
-    null,
-  );
-  const [dismissedStructureId, setDismissedStructureId] = useState<string | null>(null);
+  const [buildingSelection] = useState(createBuildingSelection);
   const [openingServiceId, setOpeningServiceId] = useState<string | null>(null);
   const [isWalkingToBuilding, setWalkingToBuilding] = useState(false);
   const buildingEntryRef = useRef<{
     service: VillageStructure;
     sector: number;
   } | null>(null);
-  useEffect(() => setDismissedStructureId(null), [currentStructure?.id]);
   const [logbookModalQuestId, setLogbookModalQuestId] = useState<string | null>(null);
   const [showRaidModal, setShowRaidModal] = useState<boolean>(false);
   const [npcDialog, setNpcDialog] = useState<NpcDialog | null>(null);
@@ -294,8 +265,6 @@ const SectorScene = (props: SectorProps & { centerEntry: SectorWindowEntry }) =>
 
   // References which shouldn't update
   const originRef = useRef<TerrainHex | undefined>(undefined);
-  // The renderer's host outlives the in-page and expanded layouts, so the scene moves between them.
-  const mountRef = useRef<HTMLDivElement | null>(null);
   // What overlays over the map hold on to: markers, glows and speech.
   const [mapAnchors] = useState(createMapAnchors);
   const onStoryTapRef = useRef<StorySceneTap>(() => null);
@@ -305,39 +274,18 @@ const SectorScene = (props: SectorProps & { centerEntry: SectorWindowEntry }) =>
   const actorRevisionRef = useRef(0);
   // Server-clock offset for the render loop, which must not re-subscribe when it changes.
   const timeDiffRef = useRef(0);
-  const showUsersRef = useRef<boolean>(showActive);
   const showSorroundingRef = useRef<boolean>(props.showSorrounding);
   const ignoreMapClicksUntilRef = useRef<number>(0);
-  const hoveredStructureIdRef = useRef<string | null>(null);
   useEffect(() => {
-    hoveredStructureIdRef.current = null;
-    setHoveredStructure(null);
+    buildingSelection.reset();
     buildingEntryRef.current = null;
     setOpeningServiceId(null);
-  }, [sector]);
-  const structuresRef = useRef<VillageStructure[]>([]);
+  }, [sector, buildingSelection]);
   const userRef = useUserDataRef(() => positionChangedRef.current());
   const positionChangedRef = useRef(() => {});
   const lastAutoAttackTimeRef = useRef<number | null>(null);
-  // Mirror the attack-pending flag into a ref so the render loop's click guard
-  // can read it without the flag being a scene-build effect dependency (which
-  // would tear down and rebuild the whole 3x3 world on every attack).
-  const isAttackingRef = useRef<boolean>(false);
-  // Same for the NPC-interaction flag: the click guard reads it from a ref so a
-  // pending interaction never rebuilds the world.
-  const isInteractingRef = useRef<boolean>(false);
   const pendingCrossRef = useRef<SectorMapEdge | null>(null);
-  // One logical grid over the whole 3x3 window, so paths and hover highlights
-  // cross sector borders as if the world were a single map
-  // Account/quest refreshes leave map topology unchanged. Scene readiness must not rebuild this grid.
-  const windowNav = useMemo(
-    () => buildWindowNav(sectorWindow.sectors, 10),
-    [sectorWindow.sectors],
-  );
-  const windowNavRef = useRef(windowNav);
-  windowNavRef.current = windowNav;
-  // Incremented whenever a completed crossing changes the window center, so
-  // stale async window patches cannot win a race against the latest crossing.
+  const windowNavRef = useRef<ReturnType<typeof buildWindowNav>>(null);
   // The character's live tile during walk animations; authoritative for
   // scene rebuilds that land mid-walk (userData only updates on completion)
   const animatedPositionRef = useRef<{ x: number; y: number } | null>(null);
@@ -348,12 +296,14 @@ const SectorScene = (props: SectorProps & { centerEntry: SectorWindowEntry }) =>
   const motionStepsRef = useRef(new Map<string, TravelMotionStep>());
   /** Unique walk ownership survives cancellation while an earlier callback is still awaiting sleep. */
   const remoteWalksRef = useRef(new Map<string, symbol>());
+  const [arrivalRevision, setArrivalRevision] = useState(0);
   /** Announced players missing from the snapshot; a burst resolves through one narrow read. */
   const arrivalsRef = useRef({
-    wanted: new Map<
-      string,
-      { presence?: ReturnType<typeof getSectorPresenceUpdate> }
-    >(),
+    wanted: new Map<string, PendingArrival>(),
+    staged: new WeakMap<object, PendingArrival>(),
+    lastMove: new Map<string, TravelCell & { at: number }>(),
+    earlyFootings: new Map<string, FootingEvent>(),
+    footings: new Map<string, FootingEvent>(),
     queued: new Set<string>(),
     timer: undefined as ReturnType<typeof setTimeout> | undefined,
   });
@@ -365,18 +315,33 @@ const SectorScene = (props: SectorProps & { centerEntry: SectorWindowEntry }) =>
   const sectorRef = useRef(sector);
   useEffect(() => {
     sectorRef.current = sector;
-    // Pending arrivals belong to one visit; retire them before subscribing to the next sector.
+    // Remote walks belong to one visit. The viewer's own step can cross the border.
+    for (const id of remoteWalksRef.current.keys()) motionStepsRef.current.delete(id);
+    remoteWalksRef.current.clear();
     const arrivals = arrivalsRef.current;
     clearTimeout(arrivals.timer);
     arrivals.timer = undefined;
     arrivals.queued.clear();
     arrivals.wanted.clear();
+    arrivals.staged = new WeakMap();
+    arrivals.lastMove.clear();
+    arrivals.earlyFootings.clear();
+    arrivals.footings.clear();
   }, [sector]);
   const routeTargetRef = useRef<TravelSnapshot["routeTarget"]>(
     target ? { sector, ...target } : null,
   );
   /** Qualify a selected tile before crossings advance the sector ahead of React's props. */
-  const setTarget = (point: SectorPoint | null) => {
+  const setTarget = (
+    point: SectorPoint | null,
+    crossing?: {
+      direction: SectorMapEdge;
+      destination: NonNullable<TravelSnapshot["routeTarget"]>;
+    },
+  ) => {
+    // A crossing belongs only to its border leg. Any local destination replaces the whole route.
+    pendingCrossRef.current = crossing?.direction ?? null;
+    pendingWorldTargetRef.current = crossing?.destination ?? null;
     const entry = buildingEntryRef.current;
     if (
       entry &&
@@ -406,14 +371,7 @@ const SectorScene = (props: SectorProps & { centerEntry: SectorWindowEntry }) =>
       Date.now() - timeDiffRef.current,
       wanderSpotsRef.current,
     );
-  // Mirror of `npcDialog` for the long-lived scene click closure, so a new NPC interaction can't
-  // overwrite `pendingNpcInteractRef` (and mis-target the open dialog's next branch click) while a
-  // dialog is up. Continuing the current dialog uses `interactNpc` directly, so it stays unblocked.
-  const npcDialogRef = useRef(npcDialog);
   const lastPromptedPlacementIdRef = useRef<string | null>(null);
-  // Latest window data for imperative journey/scene code: click handlers and
-  // crossings outlive the render that created them
-  const sectorWindowRef = useRef(sectorWindow);
   // The terrain + decoration registries are window-level (identical for all 9
   // sectors), so merge the built-ins with the window's DB libraries ONCE per
   // window change rather than rebuilding a fresh Map inside every per-sector
@@ -434,7 +392,6 @@ const SectorScene = (props: SectorProps & { centerEntry: SectorWindowEntry }) =>
   );
   // tRPC utility
   const utils = api.useUtils();
-  const loadCharacterCatalog = props.loadCharacterCatalog;
   const openRewardChoice = useOpenRewardChoice();
 
   // Data from db
@@ -446,8 +403,35 @@ const SectorScene = (props: SectorProps & { centerEntry: SectorWindowEntry }) =>
     prepareUserUpdate,
   } = useRequiredUserDataSelector(selectUserWithoutPosition);
   const userData = profile ? userRef.current : undefined;
+  // Guided lessons frame the speaker and the next required tile together.
+  const thirdPerson = !isTutorialActive(profile);
+  const shareFooting = useSceneMutation({
+    mutationKey: getMutationKey(api.travel.shareFooting),
+    mutationFn: (point: SharedFooting) =>
+      utils.client.travel.shareFooting.mutate(point),
+    meta: { handlesTransportError: true },
+    retry: false,
+  });
   const { prepareSectorUpdate, updateSector, isSectorFetching, addArrivals } =
     useSectorCacheUpdate(props.sector);
+  // Slow frames can outlast the debounce between sprint steps. Reconcile
+  // uncertain presence at rest, leaving sector entry and polling independent.
+  const refreshWalkingSector = useDebouncedCallback(
+    (sector: number | undefined): void => {
+      if (
+        sector === undefined ||
+        !mountedRef.current ||
+        userRef.current?.sector !== sector
+      )
+        return;
+      if (movePendingRef.current || travel.scene.current?.walker.isMoving()) {
+        refreshWalkingSector(sector);
+        return;
+      }
+      void utils.travel.getSectorData.invalidate({ sector });
+    },
+    500,
+  );
   const { prepareInventoryUpdate, updateInventory, invalidateInventory } =
     useInventoryCacheUpdate();
   const appearanceSignature = useMemo(
@@ -490,7 +474,11 @@ const SectorScene = (props: SectorProps & { centerEntry: SectorWindowEntry }) =>
         return {
           ...data,
           viewer,
-          users: data.users?.filter((user) => user.userId !== profile?.userId),
+          // Structural sharing compares array slots. Preserve cache indices so a
+          // reordered snapshot keeps the exact rows used to stage arrivals.
+          users: data.users?.map((user) =>
+            user.userId === profile?.userId ? null : user,
+          ),
         };
       },
       // Only the visible sector polls, and sooner after a failed read.
@@ -523,6 +511,15 @@ const SectorScene = (props: SectorProps & { centerEntry: SectorWindowEntry }) =>
     data?.villageRevision,
     props.isActive,
   );
+  const navigation = useContext(TravelNavigationContext);
+  const setBuildings = navigation?.setBuildings;
+  const ownSector = userData?.village?.sector === sector;
+  useEffect(() => {
+    if (!setBuildings || !villageStructures) return;
+    setBuildings(villageDirectory(villageStructures, ownSector));
+    return () => setBuildings(undefined);
+  }, [setBuildings, villageStructures, ownSector]);
+
   /** Combines player records and overworld AIs for the shared sector-user rendering path. */
   const fetchedUsers = useMemo(() => {
     if (data?.users === undefined) return undefined;
@@ -540,7 +537,7 @@ const SectorScene = (props: SectorProps & { centerEntry: SectorWindowEntry }) =>
           ]
         : [];
     return [
-      ...data.users,
+      ...data.users.filter((user) => user !== null),
       ...(data.overworldAis ?? []),
       ...(data.protectors ?? []),
       ...viewer,
@@ -599,7 +596,6 @@ const SectorScene = (props: SectorProps & { centerEntry: SectorWindowEntry }) =>
       ),
     [villageStructures, sectorMap, props.tile.t, dungeonStructures],
   );
-  structuresRef.current = structures;
 
   // Query for raids in this sector (only when user is in this sector)
   const { data: sectorRaidsData } = api.raids.getAvailableRaids.useQuery(
@@ -658,6 +654,21 @@ const SectorScene = (props: SectorProps & { centerEntry: SectorWindowEntry }) =>
   const userSector = userData?.sector;
   const userRole = userData?.role;
   const playsAsPlayer = userData?.playsAsPlayer ?? false;
+  const hasMinimap = !!props.onOpenWorldMap;
+  const hasTouchInput = useMediaQuery("(any-pointer: coarse)");
+  // The stick doubles as a compass in layouts without a minimap.
+  const showTravelStick = thirdPerson && (hasTouchInput || !hasMinimap);
+  const minimapGoals = useMemo(
+    () =>
+      hasMinimap && userQuests
+        ? getGlobeQuestGoals(
+            { userQuests, questData: questData ?? null },
+            tutorialTravelDestination(currentStep),
+            data?.questPlacements,
+          )
+        : [],
+    [hasMinimap, userQuests, questData, currentStep, data?.questPlacements],
+  );
   const questLocations = useMemo<MapLocation[]>(
     () => [
       ...(userQuests && userSector !== undefined && userRole
@@ -697,8 +708,6 @@ const SectorScene = (props: SectorProps & { centerEntry: SectorWindowEntry }) =>
       data?.questPlacements,
     ],
   );
-  const questLocationsRef = useRef(questLocations);
-  questLocationsRef.current = questLocations;
   // Objectives the map shows without a marker: those a structure stands for, and a
   // lesson's conversation on the map.
   // The travel scene reconciles its actors when this set's identity changes.
@@ -714,18 +723,18 @@ const SectorScene = (props: SectorProps & { centerEntry: SectorWindowEntry }) =>
       ]),
     [questLocations, lessonDialogIds],
   );
-  const [hoveredLocationId, setHoveredLocationId] = useState<string | null>(null);
-  const hoveredLocationIdRef = useRef<string | null>(null);
   const [inspectLocationId, setInspectLocationId] = useState<string | null>(null);
   const inspectTriggerRef = useRef<HTMLButtonElement>(null);
   const locationGroups = useMemo(
     () => groupMapLocations(questLocations.filter((l) => l.sector === sector)),
     [questLocations, sector],
   );
-  const hoveredLocation = questLocations.find(
-    (l) => l.id === hoveredLocationId && l.sector === sector,
-  );
   const [arrivedLocations, setArrivedLocations] = useState<MapLocation[]>([]);
+  const locationSelection = useMapLocationSelection(
+    sector,
+    questLocations,
+    arrivedLocations,
+  );
   const arrivedLocationsRef = useRef(arrivedLocations);
 
   useEffect(() => {
@@ -742,39 +751,79 @@ const SectorScene = (props: SectorProps & { centerEntry: SectorWindowEntry }) =>
   // Router for forwarding
   const router = useNavigationRouter();
 
-  // Movement based on ASDQWE keys
+  // Only the guided map steps by hex, even when the third-person camera ignores a key.
   const onDocumentKeyDown = (event: KeyboardEvent) => {
-    if (!isActiveRef.current || isTravelKeyBlocked(event)) return;
+    if (
+      !isActiveRef.current ||
+      travelSnapshot.current.thirdPerson ||
+      isTravelKeyBlocked(event)
+    )
+      return;
     if (originRef.current && pathFinderRef.current) {
       const x = originRef.current.col;
       const y = originRef.current.row;
+      const step = (point: SectorPoint) => {
+        // A step past an edge belongs to a neighbouring sector. Use the live
+        // window offset because the camera can still be following a crossing.
+        const nav = windowNavRef.current;
+        const offset = nav?.offsetOf(sectorRef.current);
+        if (!nav || !offset) return;
+        const tile = nav.toUnified(offset.dx, offset.dy, point.x, point.y);
+        if (!tile || tile.blocked) return;
+        const local = nav.fromUnified(tile);
+        const destination = nav.sectorAt(local.dx, local.dy);
+        if (destination !== undefined)
+          selectTravelTile(destination, local.col, local.row);
+      };
       switch (event.key) {
         // Up & Down
         case "w":
-          setTarget({ x: x, y: y + 1 });
+          step({ x: x, y: y + 1 });
           break;
         case "s":
-          setTarget({ x: x, y: y - 1 });
+          step({ x: x, y: y - 1 });
           break;
         // High left & right
         case "q":
-          setTarget({ x: x - 1, y: x % 2 === 0 ? y : y + 1 });
+          step({ x: x - 1, y: x % 2 === 0 ? y : y + 1 });
           break;
         case "e":
-          setTarget({ x: x + 1, y: x % 2 === 0 ? y : y + 1 });
+          step({ x: x + 1, y: x % 2 === 0 ? y : y + 1 });
           break;
         // Low left & right
         case "a":
-          setTarget({ x: x - 1, y: x % 2 === 0 ? y - 1 : y });
+          step({ x: x - 1, y: x % 2 === 0 ? y - 1 : y });
           break;
         case "d":
-          setTarget({ x: x + 1, y: x % 2 === 0 ? y - 1 : y });
+          step({ x: x + 1, y: x % 2 === 0 ? y - 1 : y });
           break;
       }
     }
   };
 
-  const { mutate: checkQuest } = api.quests.checkLocationQuest.useMutation({
+  /** Keyboard and pointer destinations share the same pending crossing and walk queue. */
+  const selectTravelTile = (destination: number, x: number, y: number) => {
+    if (destination === sectorRef.current) {
+      setTarget({ x, y });
+      return;
+    }
+    const sectors = stream.read();
+    const current = sectors.find((entry) => entry.sector === sectorRef.current);
+    const target = sectors.find((entry) => entry.sector === destination);
+    const origin = originRef.current;
+    if (!current || !target || !origin) return;
+    routeTowardWorldTarget(
+      { sector: destination, x, y },
+      { col: origin.col, row: origin.row },
+      current.map,
+      target.dx - current.dx,
+      target.dy - current.dy,
+    );
+  };
+
+  const checkQuest = useSceneMutation({
+    mutationKey: getMutationKey(api.quests.checkLocationQuest),
+    mutationFn: () => utils.client.quests.checkLocationQuest.mutate(),
     onMutate: () => ({
       userRevision: prepareUserUpdate(),
       inventory: prepareInventoryUpdate(),
@@ -826,10 +875,14 @@ const SectorScene = (props: SectorProps & { centerEntry: SectorWindowEntry }) =>
     userId: string,
     from: TravelMotionStep["from"],
     to: TravelMotionStep["to"],
-    heading: ReturnType<typeof worldMotionHeading>,
   ) => {
     if (from.sector === to.sector && from.x === to.x && from.y === to.y) return null;
-    const step = { from, to, ...heading, startedAt: performance.now() };
+    const vault = travel.scene.current?.vault(
+      from,
+      to,
+      userId === userRef.current?.userId,
+    );
+    const step = { from, to, startedAt: performance.now(), vault };
     motionStepsRef.current.set(userId, step);
     return step;
   };
@@ -856,14 +909,7 @@ const SectorScene = (props: SectorProps & { centerEntry: SectorWindowEntry }) =>
       // Only filter if it's not the current user (user should always see themselves)
       // Uses isUserCurrentlyStealthed to check expiry, mirroring server-side logic
       if (isUserCurrentlyStealthed(data) && data.userId !== userData?.userId) {
-        // Remove from local users list if they went stealth
-        cancelArrival(data.userId);
-        const idx = usersRef.current.findIndex((u) => u.userId === data.userId);
-        if (idx !== -1) {
-          usersRef.current.splice(idx, 1);
-          actorRevisionRef.current++;
-          if (!skipStateUpdate) publishSurroundings();
-        }
+        removeRemoteUser(data.userId, skipStateUpdate);
         return;
       }
 
@@ -871,74 +917,98 @@ const SectorScene = (props: SectorProps & { centerEntry: SectorWindowEntry }) =>
         usersRef.current.find((u) => u.userId === data.userId)?.allianceStatus ??
         mapAttackRelation(userData, data, warData);
       const idx = usersRef.current.findIndex((u) => u.userId === data.userId);
-      if (idx !== -1 && usersRef.current[idx]) {
-        if (instantMove) {
-          // User exists - instant movement, which also ends any walk in progress
-          if (remoteWalksRef.current.delete(data.userId))
-            motionStepsRef.current.delete(data.userId);
-          usersRef.current[idx] = {
-            ...usersRef.current[idx],
-            ...data,
-            allianceStatus,
-            experience: data.experience ?? usersRef.current[idx].experience,
-            rank: data.rank ?? usersRef.current[idx].rank,
-          };
-        } else {
-          // User exists - animate movement
+      const current = usersRef.current[idx];
+      if (current) {
+        let path: TerrainHex[] | undefined;
+        if (
+          !instantMove &&
+          (current.longitude !== data.longitude || current.latitude !== data.latitude)
+        ) {
           const currentHex = findHex(gridRef.current, {
-            x: usersRef.current[idx]?.longitude ?? 0,
-            y: usersRef.current[idx]?.latitude ?? 0,
+            x: current.longitude,
+            y: current.latitude,
           });
           const targetHex = findHex(gridRef.current, {
             x: data.longitude,
             y: data.latitude,
           });
           if (pathFinderRef.current && currentHex && targetHex) {
-            const path = pathFinderRef.current.getShortestPath(currentHex, targetHex);
-            if (path) {
-              const heading = worldMotionHeading(currentHex, targetHex);
-              const walks = remoteWalksRef.current;
-              const walk = Symbol();
-              walks.set(data.userId, walk);
-              for (const tile of path) {
-                // The list changes while a walk sleeps: others leave and arrive, and a newer
-                // move or this user's departure ends the walk.
-                const index = usersRef.current.findIndex(
-                  (u) => u.userId === data.userId,
-                );
-                const before = usersRef.current[index];
-                if (!before || walks.get(data.userId) !== walk) break;
-                if (!isActiveRef.current) {
-                  // A retained scene keeps the destination without animating hidden tiles.
-                  await updateUsersList(data, true, true);
-                  break;
-                }
-                const motion = publishMotionStep(
-                  data.userId,
-                  { sector: data.sector, x: before.longitude, y: before.latitude },
-                  { sector: data.sector, x: tile.col, y: tile.row },
-                  heading,
-                );
-                usersRef.current[index] = {
-                  ...before,
-                  ...data,
-                  avatar: before.avatar,
-                  avatarLight: before.avatarLight,
-                  username: before.username,
-                  experience: data.experience ?? before.experience,
-                  rank: data.rank ?? before.rank,
-                  allianceStatus,
-                  longitude: tile.col,
-                  latitude: tile.row,
-                };
-                actorRevisionRef.current++;
-                await sleep(SECTOR_WALK_STEP_MS);
-                if (motion && motionStepsRef.current.get(data.userId) === motion)
-                  motionStepsRef.current.delete(data.userId);
-              }
-              if (walks.get(data.userId) === walk) walks.delete(data.userId);
-            }
+            path = pathFinderRef.current.getShortestPath(
+              currentHex,
+              targetHex,
+              travel.scene.current?.routeFilter(data.sector, false),
+            );
           }
+        }
+        // A public event may move a masked player but cannot replace their identity or art.
+        const presence =
+          data.userId === userRef.current?.userId
+            ? data
+            : {
+                ...getSectorPresenceUpdate(data),
+                ...(data.stealthActive !== undefined && {
+                  stealthActive: data.stealthActive,
+                }),
+              };
+        // Merge presence once. Later steps only move the live row so a heal
+        // during the walk survives even when the move included older health.
+        usersRef.current[idx] = {
+          ...current,
+          ...presence,
+          allianceStatus,
+          experience: data.experience ?? current.experience,
+          rank: data.rank ?? current.rank,
+          ...(path?.length && {
+            longitude: current.longitude,
+            latitude: current.latitude,
+          }),
+        };
+        // An authoritative arrival can be unreachable on foot, for example after a jump.
+        if (!path?.length) {
+          // User exists - instant movement, which also ends any walk in progress
+          if (remoteWalksRef.current.delete(data.userId))
+            motionStepsRef.current.delete(data.userId);
+        } else {
+          const walks = remoteWalksRef.current;
+          const walk = Symbol();
+          walks.set(data.userId, walk);
+          for (const tile of path) {
+            // The list changes while a walk sleeps: others leave and arrive, and a newer
+            // move or this user's departure ends the walk.
+            const index = usersRef.current.findIndex((u) => u.userId === data.userId);
+            const before = usersRef.current[index];
+            if (!before || walks.get(data.userId) !== walk) break;
+            if (!isActiveRef.current) {
+              // A retained scene keeps the destination without animating hidden tiles.
+              usersRef.current[index] = {
+                ...before,
+                longitude: data.longitude,
+                latitude: data.latitude,
+              };
+              break;
+            }
+            if (
+              path.length > 1 &&
+              tile.col === before.longitude &&
+              tile.row === before.latitude
+            )
+              continue;
+            const motion = publishMotionStep(
+              data.userId,
+              { sector: data.sector, x: before.longitude, y: before.latitude },
+              { sector: data.sector, x: tile.col, y: tile.row },
+            );
+            usersRef.current[index] = {
+              ...before,
+              longitude: tile.col,
+              latitude: tile.row,
+            };
+            actorRevisionRef.current++;
+            await sleep(motion?.vault?.duration ?? SECTOR_WALK_STEP_MS);
+            if (motion && motionStepsRef.current.get(data.userId) === motion)
+              motionStepsRef.current.delete(data.userId);
+          }
+          if (walks.get(data.userId) === walk) walks.delete(data.userId);
         }
       } else if (data.userId !== userRef.current?.userId) {
         // New identities come from the authenticated, masked sector reads. The viewer's
@@ -972,8 +1042,7 @@ const SectorScene = (props: SectorProps & { centerEntry: SectorWindowEntry }) =>
     const sector = sectorRef.current;
     if (!isActiveRef.current || sector !== props.sector) {
       // A hidden or crossing scene reads its snapshot when it is shown.
-      arrivals.queued.clear();
-      arrivals.wanted.clear();
+      for (const id of arrivals.wanted.keys()) cancelArrival(id);
       return reloadSectorPresence();
     }
     // An unfinished snapshot read may predate the arrivals; resolve them after it settles.
@@ -997,7 +1066,7 @@ const SectorScene = (props: SectorProps & { centerEntry: SectorWindowEntry }) =>
     if (userIds.length === 0) return;
     const snapshot = prepareSectorUpdate();
     if (snapshot.query.revision === undefined) {
-      for (const userId of userIds) arrivals.wanted.delete(userId);
+      for (const userId of userIds) cancelArrival(userId);
       return reloadSectorPresence();
     }
     // Entry identity distinguishes a return from an earlier arrival whose read is pending.
@@ -1007,7 +1076,7 @@ const SectorScene = (props: SectorProps & { centerEntry: SectorWindowEntry }) =>
     }
     const clearRequested = () => {
       for (const [id, pending] of requested) {
-        if (arrivals.wanted.get(id) === pending) arrivals.wanted.delete(id);
+        if (arrivals.wanted.get(id) === pending) cancelArrival(id);
       }
     };
     try {
@@ -1016,14 +1085,41 @@ const SectorScene = (props: SectorProps & { centerEntry: SectorWindowEntry }) =>
       // during the read; identity and disguise fields remain server-formatted.
       const arrived = users.flatMap((user) => {
         const pending = requested.get(user.userId);
-        return pending && arrivals.wanted.get(user.userId) === pending
-          ? [{ ...user, ...pending.presence }]
-          : [];
+        if (!pending || arrivals.wanted.get(user.userId) !== pending) return [];
+        const row = { ...user, ...pending.presence };
+        pending.presence = undefined;
+        return [row];
       });
-      clearRequested();
-      if (!mountedRef.current || sectorRef.current !== sector) return;
+      if (!mountedRef.current || sectorRef.current !== sector) {
+        clearRequested();
+        return;
+      }
       const liveUsers = new Map(usersRef.current.map((user) => [user.userId, user]));
-      await addArrivals(snapshot, arrived, liveUsers);
+      const previous = utils.travel.getSectorData.getData({ sector })?.users;
+      const applied = await addArrivals(snapshot, arrived, liveUsers);
+      // A poll can force a full reread instead of a patch. A failed reread still
+      // exposes the old cached row, so only accept a settled snapshot for this visit.
+      if (
+        !mountedRef.current ||
+        sectorRef.current !== sector ||
+        (!applied && prepareSectorUpdate().query.revision === undefined)
+      )
+        return clearRequested();
+      // The cache can settle before React installs the roster. Keep only accepted
+      // arrivals pending until that effect can deliver their latest footing.
+      const cached = utils.travel.getSectorData.getData({ sector });
+      let reusedRow = false;
+      for (const { userId } of arrived) {
+        const row = cached?.users.find((user) => user.userId === userId);
+        const pending = requested.get(userId);
+        if (!row || !pending || arrivals.wanted.get(userId) !== pending) continue;
+        arrivals.staged.set(row, pending);
+        reusedRow ||= previous?.some((user) => user === row) ?? false;
+        requested.delete(userId);
+      }
+      clearRequested();
+      // A same-tile return can reuse the cached row without notifying the roster or stop effects.
+      if (reusedRow) setArrivalRevision((revision) => revision + 1);
     } catch {
       clearRequested();
       reloadSectorPresence();
@@ -1047,10 +1143,25 @@ const SectorScene = (props: SectorProps & { centerEntry: SectorWindowEntry }) =>
     arrivals.timer ??= setTimeout(() => void flushArrivals(), SECTOR_ARRIVAL_BATCH_MS);
   };
 
+  /** A returning player can reappear before a pending vault finishes. */
+  const removeRemoteUser = (userId: string, skipStateUpdate = false) => {
+    cancelArrival(userId);
+    remoteWalksRef.current.delete(userId);
+    motionStepsRef.current.delete(userId);
+    const idx = usersRef.current.findIndex((u) => u.userId === userId);
+    if (idx !== -1) {
+      usersRef.current.splice(idx, 1);
+      actorRevisionRef.current++;
+      if (!skipStateUpdate) publishSurroundings();
+    }
+  };
+
   /** Forget a pending arrival for a player who left or hid. */
   const cancelArrival = (userId: string) => {
     arrivalsRef.current.wanted.delete(userId);
     arrivalsRef.current.queued.delete(userId);
+    arrivalsRef.current.earlyFootings.delete(userId);
+    arrivalsRef.current.footings.delete(userId);
   };
 
   /** Stand the own marker on a tile instantly; state publishes when the walk settles. */
@@ -1086,62 +1197,56 @@ const SectorScene = (props: SectorProps & { centerEntry: SectorWindowEntry }) =>
       data,
     );
     for (const questId of dialogQuestIds) setLogbookModalQuestId(questId);
-    if (shouldCheckQuest || forceCheck) checkQuest();
+    // The global mutation handler reports transport failures. Arrival does not wait on quest UI.
+    if (shouldCheckQuest || forceCheck) void checkQuest().catch(() => undefined);
   };
 
   /** Animate the marker tile-by-tile along a path, keeping the camera on it */
   const animateWalk = async (
     path: NonNullable<ReturnType<PathCalculator["getShortestPath"]>>,
     location: string,
+    enteredOnFoot = false,
   ) => {
-    const first = path[0],
-      last = path.at(-1);
-    if (!userData || !first || !last) return;
+    const last = path.at(-1);
+    if (!userData || !last) return;
+    // Local steering already walked every edge of a predicted arrival.
+    if (enteredOnFoot) {
+      if (mountedRef.current && canAttemptAwakeAction(userRef.current))
+        placeOwnMarker(last, sectorRef.current, location);
+      return;
+    }
     walkAnimatingRef.current = true;
-    const heading = worldMotionHeading(first, last);
     for (const tile of path) {
       if (!mountedRef.current || !canAttemptAwakeAction(userRef.current)) break;
       const before = animatedPositionRef.current ?? {
         x: userData.longitude,
         y: userData.latitude,
       };
+      if (before.x === tile.col && before.y === tile.row) continue;
       const motion = publishMotionStep(
         userData.userId,
         { sector: sectorRef.current, ...before },
         { sector: sectorRef.current, x: tile.col, y: tile.row },
-        heading,
       );
       placeOwnMarker(tile, sectorRef.current, location);
-      await sleep(SECTOR_WALK_STEP_MS);
+      await sleep(motion?.vault?.duration ?? SECTOR_WALK_STEP_MS);
       if (motion && motionStepsRef.current.get(userData.userId) === motion)
         motionStepsRef.current.delete(userData.userId);
     }
     walkAnimatingRef.current = false;
   };
 
-  /**
-   * Re-anchor the character into an already-rendered window sector (no server
-   * round trip): re-point the grid/pathfinder and the marker layer,
-   * follow the camera, background and hover-highlight into it.
-   */
+  /** Reuse a loaded sector for navigation and refresh the scene at the new origin. */
   const reAnchorToSector = (sector: number, col: number, row: number): boolean => {
     const registry = travel.scene.current;
-    const wrapper = registry?.sectors.get(sector);
     const grid = registry?.sectors.get(sector)?.grid;
-    if (!wrapper || !grid) return false;
+    if (!registry || !grid) return false;
     sectorRef.current = sector;
     gridRef.current = grid;
     pathFinderRef.current = new PathCalculator(grid);
     originRef.current = grid.getHex({ col, row });
     animatedPositionRef.current = { x: col, y: row };
-    // The hover path follows the character into the new sector; any tiles
-    // lit in the old window (across all sectors) are cleared so a stale
-    // window offset can't leave an orphaned highlight behind
-    clearAllHighlights();
-    const map = sectorWindowRef.current.sectors.find(
-      (candidate) => candidate.sector === sector,
-    )?.map;
-    if (map) registry?.setBackground(map);
+    registry.reAnchor();
     return true;
   };
 
@@ -1155,12 +1260,8 @@ const SectorScene = (props: SectorProps & { centerEntry: SectorWindowEntry }) =>
     location: string,
   ) => {
     const nav = windowNavRef.current;
-    const first = unifiedPath[0],
-      last = unifiedPath.at(-1);
-    if (!userData || !nav || !first || !last) return;
+    if (!userData || !nav || !unifiedPath.length) return;
     walkAnimatingRef.current = true;
-    const heading = worldMotionHeading(first, last);
-    // Keep the origin for heading, but only animate tiles ahead of the actor.
     for (const unifiedTile of unifiedPath.slice(1)) {
       if (!mountedRef.current || !canAttemptAwakeAction(userRef.current)) break;
       const before = {
@@ -1178,14 +1279,13 @@ const SectorScene = (props: SectorProps & { centerEntry: SectorWindowEntry }) =>
       }
       const hex = gridRef.current?.getHex({ col: local.col, row: local.row });
       if (!hex) continue;
-      const motion = publishMotionStep(
-        userData.userId,
-        before,
-        { sector, x: local.col, y: local.row },
-        heading,
-      );
+      const motion = publishMotionStep(userData.userId, before, {
+        sector,
+        x: local.col,
+        y: local.row,
+      });
       placeOwnMarker(hex, sector, location);
-      await sleep(SECTOR_WALK_STEP_MS);
+      await sleep(motion?.vault?.duration ?? SECTOR_WALK_STEP_MS);
       if (motion && motionStepsRef.current.get(userData.userId) === motion)
         motionStepsRef.current.delete(userData.userId);
     }
@@ -1302,6 +1402,7 @@ const SectorScene = (props: SectorProps & { centerEntry: SectorWindowEntry }) =>
   ) => ({
     curLongitude: from.x,
     curLatitude: from.y,
+    arrival: travel.scene.current?.walker.arrival(sectorId, dest.x, dest.y),
     longitude: dest.x,
     latitude: dest.y,
     sector: sectorId,
@@ -1347,13 +1448,11 @@ const SectorScene = (props: SectorProps & { centerEntry: SectorWindowEntry }) =>
   ): SectorPoint | null => {
     const pending = pendingWorldTargetRef.current;
     if (!pending) return null;
-    const window = sectorWindowRef.current;
-    const current = window.sectors.find(
-      (candidate) => candidate.sector === sectorRef.current,
-    );
+    const sectors = stream.read();
+    const current = sectors.find((candidate) => candidate.sector === sectorRef.current);
     if (!current) return null;
     const { dx, dy } = sectorMapEdgeOffset(direction);
-    const adjacent = window.sectors.find(
+    const adjacent = sectors.find(
       (candidate) =>
         candidate.dx === current.dx + dx && candidate.dy === current.dy + dy,
     );
@@ -1382,9 +1481,16 @@ const SectorScene = (props: SectorProps & { centerEntry: SectorWindowEntry }) =>
     const hasQueuedTarget = routeTargetRef.current !== requestTarget;
     if (!hasQueuedTarget) pendingCrossRef.current = null;
     sectorRef.current = data.sector;
+    // A diagonal stride may land one row away from the mapped entry. Replaying
+    // that leg as a click route would pull the moving camera back to the border.
+    const onFoot = travel.scene.current?.walker.isLanding({
+      sector: data.sector,
+      col: data.longitude,
+      row: data.latitude,
+    });
     const entry = {
-      x: data.entryLongitude ?? data.longitude,
-      y: data.entryLatitude ?? data.latitude,
+      x: onFoot ? data.longitude : (data.entryLongitude ?? data.longitude),
+      y: onFoot ? data.latitude : (data.entryLatitude ?? data.latitude),
     };
     // A rendered destination keeps walking in its frame, with no scene rebuild.
     const anchored = reAnchorToSector(data.sector, entry.x, entry.y);
@@ -1418,12 +1524,12 @@ const SectorScene = (props: SectorProps & { centerEntry: SectorWindowEntry }) =>
       // Continue toward the clicked tile; offsets are recomputed relative
       // to the sector just landed in, so diagonal targets take their
       // second hop instead of stopping here
-      const landedEntry = sectorWindowRef.current.sectors.find(
-        (candidate) => candidate.sector === data.sector,
-      );
-      const targetEntry = sectorWindowRef.current.sectors.find(
-        (candidate) => candidate.sector === pendingTarget.sector,
-      );
+      const landedEntry = stream
+        .read()
+        .find((candidate) => candidate.sector === data.sector);
+      const targetEntry = stream
+        .read()
+        .find((candidate) => candidate.sector === pendingTarget.sector);
       const landedMap = landedEntry?.map;
       if (landedEntry && targetEntry && landedMap) {
         routeTowardWorldTarget(
@@ -1434,7 +1540,6 @@ const SectorScene = (props: SectorProps & { centerEntry: SectorWindowEntry }) =>
           targetEntry.dy - landedEntry.dy,
         );
       } else {
-        pendingWorldTargetRef.current = null;
         setTarget(null);
       }
     } else if (!hasQueuedTarget) {
@@ -1457,7 +1562,11 @@ const SectorScene = (props: SectorProps & { centerEntry: SectorWindowEntry }) =>
         y: data.latitude,
       });
       const path = finalHex
-        ? pathFinderRef.current?.getShortestPath(originRef.current, finalHex)
+        ? pathFinderRef.current?.getShortestPath(
+            originRef.current,
+            finalHex,
+            travel.scene.current?.routeFilter(sectorRef.current),
+          )
         : undefined;
       if (path) {
         await animateWalk(path, data.location);
@@ -1500,7 +1609,13 @@ const SectorScene = (props: SectorProps & { centerEntry: SectorWindowEntry }) =>
         ? nav.toUnified(destOffset.dx, destOffset.dy, crossDest.x, crossDest.y)
         : undefined;
       const navPath =
-        startU && goalU ? nav.pathFinder.getShortestPath(startU, goalU) : undefined;
+        startU && goalU
+          ? nav.pathFinder.getShortestPath(
+              startU,
+              goalU,
+              travel.scene.current?.routeFilter(nav),
+            )
+          : undefined;
       if (navPath && navPath.length > 1) {
         if (requestTarget && routeTargetRef.current === requestTarget) {
           // Advancing the route keeps its selection identity so transport recovery owns it too.
@@ -1579,8 +1694,6 @@ const SectorScene = (props: SectorProps & { centerEntry: SectorWindowEntry }) =>
   ) => {
     // Drop the failed request, but retain any destination selected while it was pending.
     if (routeTargetRef.current === requestTarget) {
-      pendingCrossRef.current = null;
-      pendingWorldTargetRef.current = null;
       setTarget(null);
     }
     await utils.profile.getUser.invalidate();
@@ -1625,8 +1738,6 @@ const SectorScene = (props: SectorProps & { centerEntry: SectorWindowEntry }) =>
     }
   };
 
-  const clearAllHighlights = () => travel.scene.current?.clearHighlights();
-
   const [isMoving, setMoving] = useState(false);
   const movementUiPending = useRef(false);
   const autoAttackRef = useRef(() => {});
@@ -1639,24 +1750,30 @@ const SectorScene = (props: SectorProps & { centerEntry: SectorWindowEntry }) =>
   };
   const executeMove = useSceneMutation({
     mutationKey: getMutationKey(api.travel.moveInSector),
-    mutationFn: (input: RouterInputs["travel"]["moveInSector"]) =>
+    mutationFn: ({
+      path: _path,
+      ...input
+    }: RouterInputs["travel"]["moveInSector"] & { path?: TerrainHex[] }) =>
       utils.client.travel.moveInSector.mutate(input),
     onMutate: (input) => {
       movePendingRef.current = true;
       publishMovementStatus(true);
-      document.body.style.cursor = "wait";
+      if (!input.arrival) document.body.style.cursor = "wait";
       const targetHex = gridRef.current?.getHex({
         col: input.longitude,
         row: input.latitude,
       });
       const path =
         input.sector === sectorRef.current && originRef.current && targetHex
-          ? pathFinderRef.current?.getShortestPath(originRef.current, targetHex)
+          ? input.arrival
+            ? [targetHex]
+            : (input.path ??
+              pathFinderRef.current?.getShortestPath(originRef.current, targetHex))
           : undefined;
       // Returning the promise inside the context lets the request start now.
       // Awaiting it here would put the animation in front of the network call.
       const walk = path
-        ? animateWalk(path, userRef.current?.location ?? "")
+        ? animateWalk(path, userRef.current?.location ?? "", !!input.arrival)
         : Promise.resolve();
       void walk.catch(() => undefined);
       return {
@@ -1688,13 +1805,7 @@ const SectorScene = (props: SectorProps & { centerEntry: SectorWindowEntry }) =>
       }
       if (data.longitude !== input.longitude || data.latitude !== input.latitude) {
         await walk;
-        if (mountedRef.current) {
-          if (routeTargetRef.current === context?.target) {
-            pendingCrossRef.current = null;
-            pendingWorldTargetRef.current = null;
-          }
-          await reconcileCrossing(res, mutation, context?.target);
-        }
+        if (mountedRef.current) await reconcileCrossing(res, mutation, context?.target);
         return;
       }
       const entry = buildingEntryRef.current;
@@ -1729,7 +1840,10 @@ const SectorScene = (props: SectorProps & { centerEntry: SectorWindowEntry }) =>
       );
       // Crossings retain their destination read; ordinary movement keeps this exact key current.
       if (userRef.current?.sector === input.sector && context?.sector) {
-        await updateSector(true, context.sector);
+        const walking = !!input.arrival && !autoAttackMode && !context.entryCommitted;
+        const applied = await updateSector(true, context.sector, !walking);
+        // A later successful patch supersedes any queued recovery for a stale snapshot.
+        if (walking) refreshWalkingSector(applied ? undefined : input.sector);
       }
     },
     onError: async (_error, _input, context) => {
@@ -1743,7 +1857,7 @@ const SectorScene = (props: SectorProps & { centerEntry: SectorWindowEntry }) =>
     },
     // React Query stays pending until animation, reconciliation and any
     // crossing finish, preserving the ANBU auto-attack and movement gates.
-    onSettled: async (_data, _error, _input, context) => {
+    onSettled: async (_data, _error, input, context) => {
       walkAnimatingRef.current = false;
       movePendingRef.current = false;
       if (mountedRef.current) {
@@ -1761,7 +1875,7 @@ const SectorScene = (props: SectorProps & { centerEntry: SectorWindowEntry }) =>
         setWalkingToBuilding(false);
         if (!buildingEntryRef.current) setOpeningServiceId(null);
         publishMovementStatus(false);
-        document.body.style.cursor = "default";
+        if (!input?.arrival) document.body.style.cursor = "default";
         continueMovement();
         if (!isEntryAtDestination) autoAttackRef.current();
         if (!movePendingRef.current) void completeTutorialAction("sectorWalk");
@@ -1774,6 +1888,35 @@ const SectorScene = (props: SectorProps & { centerEntry: SectorWindowEntry }) =>
   });
 
   const move = (input: Parameters<typeof executeMove>[0]) => {
+    const scene = travel.scene.current;
+    const target = gridRef.current?.getHex({
+      col: input.longitude,
+      row: input.latitude,
+    });
+    if (
+      scene &&
+      !input.arrival &&
+      target &&
+      originRef.current &&
+      pathFinderRef.current
+    ) {
+      const path = pathFinderRef.current.getShortestPath(
+        originRef.current,
+        target,
+        scene.routeFilter(sectorRef.current),
+      );
+      if (!path) {
+        setTarget(null);
+        buildingEntryRef.current = null;
+        setOpeningServiceId(null);
+        showMutationToast({
+          success: false,
+          message: "No clear route there. Try another approach.",
+        });
+        return;
+      }
+      input = { ...input, path };
+    }
     // Global mutation guards may yield before onMutate; reserve the move and its selected route now.
     movePendingRef.current = true;
     moveTargetRef.current = routeTargetRef.current;
@@ -1798,8 +1941,6 @@ const SectorScene = (props: SectorProps & { centerEntry: SectorWindowEntry }) =>
       return;
     }
     props.onBuildingEntry();
-    pendingCrossRef.current = null;
-    pendingWorldTargetRef.current = null;
     if (
       !movePendingRef.current &&
       originRef.current?.col === service.longitude &&
@@ -1835,8 +1976,6 @@ const SectorScene = (props: SectorProps & { centerEntry: SectorWindowEntry }) =>
     relDy: number,
   ) => {
     if (relDx === 0 && relDy === 0) {
-      pendingCrossRef.current = null;
-      pendingWorldTargetRef.current = null;
       setTarget({ x: worldTarget.x, y: worldTarget.y });
       return;
     }
@@ -1849,11 +1988,9 @@ const SectorScene = (props: SectorProps & { centerEntry: SectorWindowEntry }) =>
       sectorMapEdgeCell(currentMap, primary, along),
     );
     if (!edge) return;
-    pendingWorldTargetRef.current = worldTarget;
     // Even an already-reached edge goes through the movement effect, so a
     // click during an optimistic walk cannot issue an overlapping crossing.
-    pendingCrossRef.current = primary;
-    setTarget(edge);
+    setTarget(edge, { direction: primary, destination: worldTarget });
   };
 
   const { mutate: rob, isPending: isRobbing } = api.travel.robPlayer.useMutation({
@@ -1952,15 +2089,8 @@ const SectorScene = (props: SectorProps & { centerEntry: SectorWindowEntry }) =>
    * Records the placement version so subsequent dialog requests target the same NPC instance.
    */
   const interactWithNpc = (npc: SectorUser): boolean => {
-    // Read through refs: the scene's click handler closes over this callback for the lifetime of the
-    // build, so state values would go stale. Skip while a dialog is open so its pending-interaction
-    // ref isn't overwritten before the player finishes (or closes) that dialog.
-    if (
-      movePendingRef.current ||
-      isInteractingRef.current ||
-      !npc.npcPlacementId ||
-      npcDialogRef.current
-    )
+    // A new interaction must not replace the placement an open dialog's choices target.
+    if (movePendingRef.current || isInteracting || !npc.npcPlacementId || npcDialog)
       return false;
     pendingNpcInteractRef.current = {
       placementId: npc.npcPlacementId,
@@ -1975,16 +2105,8 @@ const SectorScene = (props: SectorProps & { centerEntry: SectorWindowEntry }) =>
     return true;
   };
 
-  /**
-   * Handles an overworld NPC sprite click by interacting when adjacent or routing toward the NPC.
-   * Returns whether the placement still resolves to a live NPC, allowing an attack-icon caller
-   * to fall through to the normal player-interaction path when its sprite is stale.
-   */
-  const handleNpcTileInteraction = (
-    placementId: string | undefined,
-    copy = 0,
-  ): boolean => {
-    if (!placementId) return false;
+  /** Interact with an NPC in reach or walk toward its nearest group member. */
+  const handleNpcTileInteraction = (placementId: string, copy = 0): boolean => {
     const origin = originRef.current;
     // A roaming group is addressed through whichever member is closest to the player.
     const members = liveNpcs().filter(
@@ -1996,9 +2118,7 @@ const SectorScene = (props: SectorProps & { centerEntry: SectorWindowEntry }) =>
         : Number.POSITIVE_INFINITY;
     const npc = members.sort((a, b) => distance(a) - distance(b))[0];
     if (!npc) {
-      // Sprite is stale (placement despawned between scene build and click): refresh the sector so
-      // the ghost sprite disappears, and report not-consumed so the caller isn't left with silent
-      // no-op feedback.
+      // Refresh a despawned placement and let the tap reach the tile beneath it.
       void utils.travel.getSectorData.invalidate();
       return false;
     }
@@ -2027,21 +2147,122 @@ const SectorScene = (props: SectorProps & { centerEntry: SectorWindowEntry }) =>
   // Listen to websocket events for this sector
   useEffect(() => {
     if (pusher) {
+      // Confirmed moves can arrive out of order, even while the scene is loading.
+      // Keep their server times through departures. Cosmetic footing only orders offsets.
+      const { lastMove, wanted, earlyFootings, footings } = arrivalsRef.current;
+      // Only a matching tile or move can authorize an offset. Wait for the
+      // authenticated row and scene independently of socket delivery order.
+      const receiveFooting = (
+        point: FootingEvent,
+        player = usersRef.current.find((u) => u.userId === point.userId),
+      ) => {
+        const id = point.userId;
+        if ((footings.get(id)?.at ?? -Infinity) >= point.at) return;
+        if (!wanted.has(id)) {
+          if (player?.status !== "AWAKE" || player.isNpc) return;
+          if (travel.scene.current) {
+            footings.delete(id);
+            return travel.scene.current.receiveFooting(point);
+          }
+        }
+        footings.set(id, point);
+      };
       return subscribeSharedChannel(pusher, props.sector.toString(), {
-        event: (data: UserData) => {
+        footing: (data: FootingEvent) => {
+          const id = data.userId;
+          const move = lastMove.get(id);
+          if (
+            data.sector !== props.sector ||
+            id === userRef.current?.userId ||
+            data.at < (move?.at ?? -Infinity) ||
+            !insideTravelCell(data)
+          )
+            return;
+          const player = usersRef.current.find((u) => u.userId === id);
+          if (player && (player.isNpc || player.status !== "AWAKE")) return;
+          if (
+            wanted.has(id) || remoteWalksRef.current.has(id)
+              ? move && sameTravelCell(move, data)
+              : player?.longitude === data.col && player.latitude === data.row
+          )
+            return receiveFooting(data, player);
+
+          keepEarlyFooting(earlyFootings, data);
+        },
+        health: ({
+          userId,
+          curHealth,
+          maxHealth,
+        }: Pick<UserData, "userId" | "curHealth" | "maxHealth">) => {
+          if (userId === userRef.current?.userId) return;
+          const pending = wanted.get(userId);
+          if (pending) {
+            pending.presence = { ...pending.presence, curHealth, maxHealth };
+            return;
+          }
+          const index = usersRef.current.findIndex((u) => u.userId === userId);
+          const user = usersRef.current[index];
+          if (!user || user.isNpc) return;
+          usersRef.current[index] = { ...user, curHealth, maxHealth };
+          actorRevisionRef.current++;
+          publishSurroundings();
+        },
+        event: ({ movedAt, arrival, ...data }: UserData & MapMovement) => {
           if (data.userId && data.userId !== userRef.current?.userId) {
-            // A broadcast with another sector means the user left this one
-            if (data.sector !== props.sector) {
-              cancelArrival(data.userId);
-              const idx = usersRef.current.findIndex((u) => u.userId === data.userId);
-              if (idx !== -1) {
-                usersRef.current.splice(idx, 1);
-                actorRevisionRef.current++;
-                publishSurroundings();
+            const cell = {
+              sector: data.sector,
+              col: data.longitude,
+              row: data.latitude,
+            };
+            if (movedAt !== undefined) {
+              if ((lastMove.get(data.userId)?.at ?? -Infinity) >= movedAt) return;
+              lastMove.set(data.userId, { ...cell, at: movedAt });
+            }
+            // Socket events carry the stealth flag without the roster's expiry data.
+            const canKeepFooting = data.status === "AWAKE" && !data.stealthActive;
+            const removed = travel.scene.current?.forgetFooting(
+              data.userId,
+              canKeepFooting ? cell : undefined,
+              movedAt,
+            );
+            if (data.sector !== props.sector || data.stealthActive) {
+              // A stop after a return can beat both crossings, even on the same tile.
+              // Retire the old visit and require a matching row or move to replay it.
+              const stops = [
+                earlyFootings.get(data.userId),
+                footings.get(data.userId),
+                removed,
+              ];
+              removeRemoteUser(data.userId);
+              if (movedAt !== undefined && !data.stealthActive) {
+                for (const stop of stops) {
+                  if (stop && stop.sector === props.sector && stop.at > movedAt)
+                    keepEarlyFooting(earlyFootings, stop);
+                }
               }
               return;
             }
+            // Register a missing player before handling the same move's offset.
             void updateUsersList(data, !isActiveRef.current);
+            if (!canKeepFooting) {
+              earlyFootings.delete(data.userId);
+              footings.delete(data.userId);
+              return;
+            }
+            if (movedAt === undefined) {
+              const stop = footings.get(data.userId);
+              if (stop && !sameTravelCell(stop, cell)) footings.delete(data.userId);
+              return;
+            }
+            if ((footings.get(data.userId)?.at ?? Infinity) <= movedAt)
+              footings.delete(data.userId);
+            const stop = earlyFootings.get(data.userId);
+            if (stop && (stop.at <= movedAt || sameTravelCell(stop, cell))) {
+              earlyFootings.delete(data.userId);
+              if (stop.at > movedAt) return receiveFooting(stop);
+            }
+            if (arrival && insideTravelCell(arrival))
+              receiveFooting({ ...arrival, ...cell, at: movedAt, userId: data.userId });
           }
         },
         // Events published while the socket was away are lost; reread the snapshot unless it
@@ -2059,10 +2280,6 @@ const SectorScene = (props: SectorProps & { centerEntry: SectorWindowEntry }) =>
       });
     }
   }, [pusher, props.sector, utils]);
-
-  useEffect(() => {
-    showUsersRef.current = showActive;
-  }, [showActive]);
 
   // The canvas click listener lives in the long-lived scene effect, so it
   // reads this from a ref. After the menu closes, keep ignoring clicks long
@@ -2088,18 +2305,6 @@ const SectorScene = (props: SectorProps & { centerEntry: SectorWindowEntry }) =>
     );
     return () => window.clearTimeout(timeout);
   }, [props.showSorrounding]);
-
-  useEffect(() => {
-    isAttackingRef.current = isAttacking;
-  }, [isAttacking]);
-
-  useEffect(() => {
-    isInteractingRef.current = isInteracting;
-  }, [isInteracting]);
-
-  useEffect(() => {
-    npcDialogRef.current = npcDialog;
-  }, [npcDialog]);
 
   /** Refresh arrival UI only when the player's actionable surroundings actually change. */
   const updatePositionActions = () => {
@@ -2292,13 +2497,9 @@ const SectorScene = (props: SectorProps & { centerEntry: SectorWindowEntry }) =>
     }
     if (destination.sector !== sectorRef.current) {
       const worldTarget = pendingWorldTargetRef.current ?? destination;
-      const window = sectorWindowRef.current;
-      const current = window.sectors.find(
-        (entry) => entry.sector === sectorRef.current,
-      );
-      const target = window.sectors.find(
-        (entry) => entry.sector === worldTarget.sector,
-      );
+      const sectors = stream.read();
+      const current = sectors.find((entry) => entry.sector === sectorRef.current);
+      const target = sectors.find((entry) => entry.sector === worldTarget.sector);
       if (current && target)
         routeTowardWorldTarget(
           worldTarget,
@@ -2326,8 +2527,6 @@ const SectorScene = (props: SectorProps & { centerEntry: SectorWindowEntry }) =>
       return;
     }
     if (healTargetUser) setHealTargetUser(null);
-    movePendingRef.current = true;
-    document.body.style.cursor = "wait";
     move(
       buildStepPayload(
         { x: originRef.current.col, y: originRef.current.row },
@@ -2346,9 +2545,15 @@ const SectorScene = (props: SectorProps & { centerEntry: SectorWindowEntry }) =>
   // Update the state containing sorrounding users on first load
   useEffect(() => {
     if (userData) {
+      const { wanted, queued, staged } = arrivalsRef.current;
       const enrichedData =
         fetchedUsers
-          ?.map((user) => {
+          ?.flatMap((row) => {
+            // Only replay broadcasts for this exact authenticated row and visit.
+            const pending = staged.get(row);
+            if (pending && pending !== wanted.get(row.userId)) return [];
+            staged.delete(row);
+            const user = pending?.presence ? { ...row, ...pending.presence } : row;
             const allianceStatus =
               ("warRelationship" in user ? user.warRelationship : undefined) ??
               getAllyStatus(userData?.village, user.villageId);
@@ -2375,8 +2580,12 @@ const SectorScene = (props: SectorProps & { centerEntry: SectorWindowEntry }) =>
             }
           : user,
       );
+      for (const user of usersRef.current) {
+        wanted.delete(user.userId);
+        queued.delete(user.userId);
+      }
     }
-  }, [fetchedUsers]);
+  }, [fetchedUsers, arrivalRevision]);
 
   // Update information whenever we fetch new user data
   useEffect(() => {
@@ -2402,212 +2611,127 @@ const SectorScene = (props: SectorProps & { centerEntry: SectorWindowEntry }) =>
 
   const updateCurrentStructure = () => {
     const userData = userRef.current;
-    if (!userData) return;
-    const structure = structures.find((s) =>
-      STRUCTURE_ADJACENTS.some(
-        ({ dCol, dRow }) =>
-          s.longitude === userData.longitude + dCol &&
-          s.latitude === userData.latitude + dRow,
-      ),
-    );
-    if (currentStructureRef.current !== (structure ?? null)) {
-      currentStructureRef.current = structure ?? null;
-      setCurrentStructure(structure ?? null);
+    if (!userData || userData.sector !== sector) {
+      buildingSelection.approach(null);
+      return;
     }
+    const structure =
+      structures.find(
+        (s) => s.longitude === userData.longitude && s.latitude === userData.latitude,
+      ) ??
+      structures.find((s) =>
+        STRUCTURE_ADJACENTS.some(
+          ({ dCol, dRow }) =>
+            s.longitude === userData.longitude + dCol &&
+            s.latitude === userData.latitude + dRow,
+        ),
+      );
+    buildingSelection.approach(structure?.id ?? null);
   };
 
-  const onTravelTap = (hit: TravelPick, client: { x: number; y: number }) => {
-    if (
-      showSorroundingRef.current ||
-      performance.now() < ignoreMapClicksUntilRef.current
-    )
+  const isMapClickSuppressed = () =>
+    showSorroundingRef.current || performance.now() < ignoreMapClicksUntilRef.current;
+  const characterActionSnapshot = () => ({
+    viewer: userData,
+    users: usersRef.current,
+    friendlyAttack: allyAttack,
+    wars: warData,
+  });
+  const onTravelTap = (hit: TravelPick) => {
+    if (isMapClickSuppressed()) return;
+    locationSelection.pinLocation(null);
+    const { actor, tile, locationId, structureId } = hit;
+    if (actor?.type === "avatar" && !actor.npcPlacementId) {
+      const target = usersRef.current.find(
+        (user) => travelActorKey(user) === actor.key,
+      );
+      if (
+        target &&
+        showActive &&
+        userData?.status === "AWAKE" &&
+        getTravelCharacterActions(target, characterActionSnapshot()).scout
+      ) {
+        characterSelection.selectActor(null);
+        props.setShowSorrounding(true);
+        return;
+      }
+      characterSelection.selectActor(actor.key);
       return;
-    const { locationId, structureId } = hit;
-    const hitLocation = questLocationsRef.current.find(
-      (location) => location.id === locationId,
-    );
+    }
+    characterSelection.selectActor(null);
     if (structureId) {
-      const structure =
-        structuresRef.current.find((entry) => entry.id === structureId) ?? null;
-      hoveredStructureIdRef.current = structureId;
-      setDismissedStructureId(null);
-      setHoveredStructure(structure);
+      const structure = structures.find((entry) => entry.id === structureId);
+      buildingSelection.pointAt(structure?.id ?? null, true);
       // A building tap selects its entrance; clicking a roof must not walk onto the ground behind it.
-      if (structure && !hit.actor && !locationId) return;
+      if (structure && !actor && !locationId) return;
+    } else {
+      buildingSelection.dismiss();
     }
-    if (!structureId) {
-      hoveredStructureIdRef.current = null;
-      setHoveredStructure(null);
-      setDismissedStructureId(currentStructureRef.current?.id ?? null);
+
+    // Unhandled story taps and despawned NPCs leave the ground beneath them tappable.
+    if (actor?.npcPlacementId && isStoryPlacementId(actor.npcPlacementId)) {
+      const tap = onStoryTapRef.current(actor.npcPlacementId);
+      if (tap?.attacked) setTargetUser(tap.attacked);
+      if (tap) return;
+    } else if (actor?.type === "questMarker") {
+      const { longitude: x, latitude: y, questId } = actor;
+      if (!findHex(gridRef.current, { x, y })) {
+        showMutationToast({
+          id: "sector-missing-tile",
+          success: false,
+          message: "That location is outside the map",
+        });
+        return;
+      }
+      // Tapping the current tile's marker reopens the quest update shown on arrival.
+      const position = animatedPositionRef.current ?? {
+        x: userRef.current?.longitude,
+        y: userRef.current?.latitude,
+      };
+      if (questId && position.x === x && position.y === y) {
+        setLogbookModalQuestId(questId);
+        return;
+      }
+      selectTravelTile(sectorRef.current, x, y);
+      return;
+    } else if (actor?.type === "battleMarker" && actor.battleId) {
+      void router.push(`/battlelog/${actor.battleId}`);
+      return;
+    } else if (showActive && actor?.type === "avatar" && actor.npcPlacementId) {
+      if (handleNpcTileInteraction(actor.npcPlacementId, actor.npcCopy)) return;
     }
-    const candidates: {
-      type: string;
-      tile?: TerrainHex;
-      sector?: number;
-      longitude?: number;
-      latitude?: number;
-      npcPlacementId?: string;
-      npcCopy?: number;
-      userId?: string;
-      battleId?: string;
-      questId?: string;
-    }[] = [];
-    if (hit.actor) candidates.push(hit.actor);
-    if (hit.tile)
-      candidates.push({ type: "tile", tile: hit.tile.hex, sector: hit.tile.sector });
-    const canSelectLocation = candidates.every((i) => {
-      // A story figure is no placement: its scene says what tapping it does, and one with
-      // nothing to do leaves the ground behind it to tap.
-      if (i.npcPlacementId && isStoryPlacementId(i.npcPlacementId)) {
-        const tap = onStoryTapRef.current(i.npcPlacementId);
-        if (tap?.attacked) setTargetUser(tap.attacked);
-        return !tap;
-      }
-      const questMarker = i.type === "questMarker" ? i : null;
-      if (questMarker?.type === "questMarker") {
-        const x = questMarker.longitude as number;
-        const y = questMarker.latitude as number;
-        const target = findHex(gridRef.current, { x, y });
-        if (!target) {
-          showMutationToast({
-            id: "sector-missing-tile",
-            success: false,
-            message: "That location is outside the map",
-          });
-          return false;
-        }
-        // On the marker's own tile its quest has nothing left to walk to: the tap shows
-        // the quest update again, as arriving there did.
-        const position = animatedPositionRef.current ?? {
-          x: userRef.current?.longitude,
-          y: userRef.current?.latitude,
-        };
-        if (questMarker.questId && position.x === x && position.y === y) {
-          setLogbookModalQuestId(questMarker.questId);
-          return false;
-        }
-        pendingCrossRef.current = null;
-        pendingWorldTargetRef.current = null;
-        setTarget({ x, y });
-        return false;
-      }
-      if (i.type === "tile") {
-        const target = i.tile;
-        if (!target) return true;
-        const clickedSector = i.sector as number;
-        // Select only the entrance tile; transparent artwork over nearby tiles must allow walking.
-        if (
-          hitLocation?.sector === clickedSector &&
-          clickedSector === sectorRef.current &&
-          hitLocation.longitude === target.col &&
-          hitLocation.latitude === target.row
-        )
-          return true;
-        if (clickedSector === sectorRef.current) {
-          pendingCrossRef.current = null;
-          pendingWorldTargetRef.current = null;
-          setTarget({ x: target.col, y: target.row });
-          return false;
-        }
-        // A tile in a neighboring sector: walk to the border, step
-        // across, and keep going (multi-hop for diagonal targets).
-        // Offsets come from the live window, relative to the sector
-        // the character currently stands in
-        const liveWindow = sectorWindowRef.current;
-        const currentEntry = liveWindow.sectors.find(
-          (candidate) => candidate.sector === sectorRef.current,
-        );
-        const targetEntry = liveWindow.sectors.find(
-          (candidate) => candidate.sector === clickedSector,
-        );
-        const origin = originRef.current;
-        if (!currentEntry || !targetEntry || !origin) return false;
-        routeTowardWorldTarget(
-          { sector: clickedSector, x: target.col, y: target.row },
-          { col: origin.col, row: origin.row },
-          currentEntry.map,
-          targetEntry.dx - currentEntry.dx,
-          targetEntry.dy - currentEntry.dy,
-        );
-        return false;
-      } else if (showUsersRef.current && i.type === "avatar" && i.npcPlacementId) {
-        // An NPC's body is a click target like its interaction icon;
-        // without this, the click would fall through the sprite onto
-        // the tile visually behind the NPC and walk the player there.
-        if (
-          handleNpcTileInteraction(i.npcPlacementId as string | undefined, i.npcCopy)
-        ) {
-          return false;
-        }
-        return true;
-      } else if (showUsersRef.current && i.type === "talk") {
-        if (
-          handleNpcTileInteraction(i.npcPlacementId as string | undefined, i.npcCopy)
-        ) {
-          return false;
-        }
-        // Stale sprite (placement despawned): keep the tile clickable
-        return true;
-      } else if (showUsersRef.current && i.type === "attack") {
-        const npcPlacementId = i.npcPlacementId as string | undefined;
-        if (npcPlacementId) {
-          if (handleNpcTileInteraction(npcPlacementId, i.npcCopy)) {
-            return false;
-          }
-          // Stale NPC sprite: fall through to the tile rather than
-          // re-targeting whatever user shares the template's userId
-          return true;
-        }
-        const target = usersRef.current?.find((u) => u.userId === i.userId);
-        if (target) {
-          if (
-            target.longitude === originRef.current?.col &&
-            target.latitude === originRef.current?.row &&
-            !isAttackingRef.current &&
-            !movePendingRef.current
-          ) {
-            document.body.style.cursor = "wait";
-            setTargetUser(target);
-            attackSectorUser(target);
-          } else {
-            setTarget({ x: target.longitude, y: target.latitude });
-          }
-        }
-        return false;
-      } else if (showUsersRef.current && i.type === "heal") {
-        const target = usersRef.current?.find((u) => u.userId === i.userId);
-        if (target) {
-          if (
-            target.longitude === originRef.current?.col &&
-            target.latitude === originRef.current?.row &&
-            !movePendingRef.current
-          ) {
-            setHealTargetUser(target);
-          } else {
-            setTarget({ x: target.longitude, y: target.latitude });
-          }
-        }
-        return false;
-      } else if (showUsersRef.current && i.type === "info") {
-        const target = usersRef.current?.find((u) => u.userId === i.userId);
-        if (target)
-          setProfileCard({ user: target, anchor: client, openedAt: performance.now() });
-        return false;
-      } else if (showUsersRef.current && i.type === "marker") {
-        return true;
-      } else if (i.type === "battleMarker" && i.battleId) {
-        void router.push(`/battlelog/${i.battleId}`);
-        return false;
-      }
-      return true;
-    });
-    if (canSelectLocation && typeof locationId === "string") {
-      hoveredLocationIdRef.current = locationId;
-      setHoveredLocationId(locationId);
+
+    if (locationId) {
+      locationSelection.pinLocation(locationId);
+    } else if (tile) {
+      const { sector: clickedSector, hex, offset } = tile;
+      if (thirdPerson && offset && !hex.blocked)
+        travel.scene.current?.walker.aim({
+          sector: clickedSector,
+          col: hex.col,
+          row: hex.row,
+          ...offset,
+        });
+      selectTravelTile(clickedSector, hex.col, hex.row);
     }
   };
-  const travelCallbacks = useRef({ onTap: onTravelTap, onReady: () => {} });
+  const takeStep = (next: SectorFooting) =>
+    selectTravelTile(next.sector, next.col, next.row);
+  const onDoor = (id: string) =>
+    !isMapHeldByScene &&
+    !buildingEntryRef.current &&
+    buildingSelection.walkInto(id, structures, enterBuilding);
+  const travelCallbacks = useRef({
+    characterActionSnapshot,
+    onStep: takeStep,
+    onDoor,
+    onTap: onTravelTap,
+    onReady: () => {},
+  });
   travelCallbacks.current = {
+    characterActionSnapshot,
+    onStep: takeStep,
+    onDoor,
     onTap: onTravelTap,
     onReady: () => {
       const entry = travel.scene.current?.sectors.get(sectorRef.current);
@@ -2623,74 +2747,58 @@ const SectorScene = (props: SectorProps & { centerEntry: SectorWindowEntry }) =>
       continueMovement();
     },
   };
-  // The scene caches village navigation per structure list and redraws a still map when the
-  // window's identity changes, so the projection keeps its identity until its inputs change.
-  const dungeonSector = sectorRef.current;
-  const travelWindow = useMemo(
-    () =>
-      sectorWindow.sectors.map((entry) => ({
-        ...entry,
-        structures: withSectorShrine(
-          [
-            ...entry.structures,
-            ...(entry.sector === dungeonSector ? dungeonStructures : []),
-          ],
-          entry.map,
-          entry.globalTileType,
-        ),
-      })),
-    [sectorWindow.sectors, dungeonStructures, dungeonSector],
-  );
-  const travelSnapshot = useRef<TravelSnapshot | null>(null);
-  travelSnapshot.current = {
-    actorRevision: actorRevisionRef.current,
-    sector: sectorRef.current,
-    viewer: userData,
-    users: usersRef.current,
-    col: animatedPositionRef.current?.x ?? userData?.longitude ?? 0,
-    row: animatedPositionRef.current?.y ?? userData?.latitude ?? 0,
-    window: travelWindow,
+  const travelWindow = useRef<TravelSnapshot["window"]>([]);
+  const inputs = {
+    thirdPerson,
+    autoAttackMode,
     showUsers: showActive,
     bracketFilter: storedBrackets,
-    friendlyAttack: allyAttack,
-    wars: warData,
     unmarkedObjectiveIds,
-    nav: windowNavRef.current,
-    enabled: !props.showSorrounding && canAttemptAwakeAction(userData),
-    brightness: 1,
-    lightDate: null,
     decorations: mergedDecorations,
     terrains: mergedTerrains,
     libraryVersion,
     locations: questLocations,
     mapAssets: sectorWindow.mapAssets,
   };
+  const travelSnapshot = useRef(inputs);
+  travelSnapshot.current = inputs;
+  const sources = useCharacterModelSources();
   const travel = useGameScene(
     "travel",
     mountRef,
-    async (mount, signal, onError) =>
-      createTravelScene({
-        // Keep one artwork snapshot for this scene; later scene loads pick up saved edits.
-        characterCatalog: await loadCharacterCatalog(),
+    async (mount, signal, onError) => {
+      const { createWorldTravelScene } = await import(
+        "@/libs/rendering/world3d/travel"
+      );
+      return createWorldTravelScene({
+        sources,
+        onActorHover: characterSelection.onHover,
+        canPickMaskedPlayer: (userId) =>
+          canPickMaskedPlayer(
+            userId,
+            travelCallbacks.current.characterActionSnapshot(),
+          ),
         mount,
         signal,
         onError,
         lightLayout,
         initialZoom:
-          liveZoomRef.current ?? (openSectorZoomedIn ? TRAVEL_MAX_ZOOM : storedZoom),
+          liveZoomRef.current ??
+          (openSectorZoomedIn
+            ? TRAVEL_GUIDED_ZOOM
+            : (storedZoom ?? travelDefaultZoom(mount.clientWidth))),
         onZoom: (zoom) => {
           liveZoomRef.current = zoom;
           setStoredZoom(zoom);
         },
         anchors: mapAnchors,
         getSnapshot: () => {
-          const snapshot = travelSnapshot.current;
-          if (!snapshot) throw new Error("Travel snapshot unavailable");
           const lightDate =
             lightingPreviewRef.current ??
             new Date(Date.now() - timeDiffRef.current - (skyRef.current?.shiftMs ?? 0));
           return {
-            ...snapshot,
+            ...travelSnapshot.current,
+            travelling: movePendingRef.current || walkAnimatingRef.current,
             actorRevision: actorRevisionRef.current,
             motionSteps: motionStepsRef.current,
             routeTarget: pendingWorldTargetRef.current ?? routeTargetRef.current,
@@ -2700,48 +2808,102 @@ const SectorScene = (props: SectorProps & { centerEntry: SectorWindowEntry }) =>
             cameraFocus: cameraFocusRef.current,
             col: animatedPositionRef.current?.x ?? userRef.current?.longitude ?? 0,
             row: animatedPositionRef.current?.y ?? userRef.current?.latitude ?? 0,
+            window: travelWindow.current,
             nav: windowNavRef.current,
             enabled:
               isActiveRef.current &&
               canAttemptAwakeAction(userRef.current) &&
-              !showSorroundingRef.current &&
-              performance.now() >= ignoreMapClicksUntilRef.current,
+              !isMapClickSuppressed(),
             lightDate,
             weather: weatherPreviewRef.current ?? skyRef.current?.weather,
             weatherTime: Date.now() - timeDiffRef.current,
             brightness: getWorldCycleBrightness(lightDate),
           };
         },
-        onTap: (hit, client) => travelCallbacks.current.onTap(hit, client),
+        canBatchStep: (cell, origin, next) => {
+          const { sector, col, row } = cell;
+          const user = userRef.current;
+          const map = stream.read().find((s) => s.sector === sector)?.map;
+          if (
+            !user ||
+            !map ||
+            travelSnapshot.current.autoAttackMode ||
+            buildingEntryRef.current ||
+            !canBatchTravelTile(map, cell, origin, user.village?.sector, next)
+          )
+            return false;
+          const { shouldCheckQuest, dialogQuestIds } = getArrivalQuestTriggers(user, {
+            sector,
+            longitude: col,
+            latitude: row,
+          });
+          return !shouldCheckQuest && !dialogQuestIds.length;
+        },
+        onWindowPreview: stream.onWindowPreview,
+        onStep: (next) => travelCallbacks.current.onStep(next),
+        onDoor: (id) => travelCallbacks.current.onDoor(id),
+        onFooting: (point) => {
+          const user = userRef.current;
+          if (!user || isUserCurrentlyStealthed(user, timeDiffRef.current)) return;
+          // A dropped cosmetic sample is superseded by the next step or presence refresh.
+          void shareFooting(point).catch(() => undefined);
+        },
+        onTap: (hit) => travelCallbacks.current.onTap(hit),
         onReady: () => travelCallbacks.current.onReady(),
         onHover: (structureId, locationId, pointerType) => {
-          // Touch keeps its tapped building selected; mouse hover dismisses over empty map space.
+          // Touch selects by tap. Leaving the canvas can mean entering the building control.
           if (
             pointerType !== "touch" &&
             !buildingEntryRef.current &&
-            (structureId || pointerType !== null) &&
-            structureId !== hoveredStructureIdRef.current
-          ) {
-            hoveredStructureIdRef.current = structureId;
-            setDismissedStructureId(null);
-            setHoveredStructure(
-              structuresRef.current.find((structure) => structure.id === structureId) ??
-                null,
-            );
-          }
-          if (locationId !== hoveredLocationIdRef.current) {
-            hoveredLocationIdRef.current = locationId;
-            setHoveredLocationId(locationId);
-          }
+            (structureId || pointerType !== null)
+          )
+            buildingSelection.pointAt(structureId);
+          locationSelection.onHover(locationId, pointerType);
         },
-      }),
-    `${lightLayout}:${travelLightingMode(sector)}`,
+      });
+    },
+    lightLayout,
   );
+  // A stop is sent only once. Recheck the live row before replaying it on scene startup.
+  useEffect(() => {
+    const { wanted, lastMove, earlyFootings, footings } = arrivalsRef.current;
+    if (!footings.size && !earlyFootings.size) return;
+    const users = new Map(usersRef.current.map((user) => [user.userId, user]));
+    const matchesPlayer = (point: FootingEvent) => {
+      const user = users.get(point.userId);
+      return user?.status === "AWAKE" && !user.isNpc && user.sector === point.sector;
+    };
+    const matchesTile = (point: FootingEvent) => {
+      const user = users.get(point.userId);
+      return user?.longitude === point.col && user.latitude === point.row;
+    };
+    // A stop within the same tile can precede the snapshot with no move to follow.
+    for (const [id, stop] of earlyFootings) {
+      if (wanted.has(id) || !matchesPlayer(stop) || !matchesTile(stop)) continue;
+      earlyFootings.delete(id);
+      if ((footings.get(id)?.at ?? -Infinity) < stop.at) footings.set(id, stop);
+    }
+    for (const [id, point] of footings) {
+      if (wanted.has(id)) continue;
+      if (matchesPlayer(point)) {
+        if (matchesTile(point)) {
+          if (!travel.scene.current) continue;
+          travel.scene.current.receiveFooting(point);
+        } else {
+          // A snapshot in flight can still show the tile before the confirmed move.
+          const move = lastMove.get(id);
+          if (move && point.at >= move.at && sameTravelCell(move, point))
+            keepEarlyFooting(earlyFootings, point);
+        }
+      }
+      footings.delete(id);
+    }
+  }, [fetchedUsers, arrivalRevision, travel.isReady]);
   // The tutorial's scenes, staged around the player.
   const storyScene = useStoryScene({
     step: props.isActive && profile?.status === "AWAKE" ? currentStep : undefined,
     sector,
-    map: travelWindow.find((entry) => entry.sector === sector)?.map,
+    map: sectorMap,
     getPosition: () =>
       animatedPositionRef.current ??
       (userRef.current && {
@@ -2754,11 +2916,11 @@ const SectorScene = (props: SectorProps & { centerEntry: SectorWindowEntry }) =>
       actorRevisionRef.current++;
     },
   });
-  // The camera keeps whoever speaks in a scene in view with the player, or else what the
-  // scene or lesson asks them to tap, so a narrow map at full zoom still shows it.
+  // Keep the next map action in view with the player; a speaker leads the camera
+  // while a scene has no action to take. This keeps touch targets clear of narrow edges.
   const cameraFocus =
-    storyScene.lines.at(-1)?.anchor ??
     storyScene.target ??
+    storyScene.lines.at(-1)?.anchor ??
     (marksObjective(props.isActive ? currentStep : undefined)
       ? OBJECTIVE_ANCHOR
       : null);
@@ -2775,22 +2937,21 @@ const SectorScene = (props: SectorProps & { centerEntry: SectorWindowEntry }) =>
     ...(userData
       ? [{ anchor: { kind: "actor" as const, key: `user:${userData.userId}` } }]
       : []),
-    ...(storyScene.target ? [{ anchor: storyScene.target, box: storyTargetBox }] : []),
+    ...(storyScene.target
+      ? [
+          {
+            anchor: storyScene.target,
+            box: storyTargetBox,
+            clearanceBelow: TUTORIAL_MAP_POINTER_CLEARANCE_PX,
+          },
+        ]
+      : []),
   ];
-  const attachSceneHost = useCallback((slot: HTMLDivElement | null) => {
-    if (!slot) return;
-    mountRef.current ??= document.createElement("div");
-    slot.appendChild(mountRef.current);
-  }, []);
   useEffect(() => {
     // An accepted entry walk finishes visibly behind its dialog; map input stays disabled.
     travel.scene.current?.setPaused(!props.isActive && !isWalkingToBuilding);
   }, [props.isActive, isWalkingToBuilding, travel.isReady]);
 
-  // The expanded layout fills the viewport's height, which a same-width move does not report.
-  useEffect(() => {
-    if (travel.isReady) travel.scene.current?.fit();
-  }, [isWorldExpanded, travel.isReady]);
   const [showWorldLoader, setShowWorldLoader] = useState(false);
   useEffect(() => {
     if (travel.isReady || travel.error) {
@@ -2804,7 +2965,7 @@ const SectorScene = (props: SectorProps & { centerEntry: SectorWindowEntry }) =>
   // Invalidate the paused destination on arrival so character tracking can resume.
   useEffect(() => {
     if (travel.isReady) travel.scene.current?.recenter();
-  }, [travel.isReady, props.cameraFocusRevision, profile?.status]);
+  }, [travel.isReady, props.cameraFocusRevision, profile?.status, thirdPerson]);
   useEffect(() => {
     if (!props.isActive || !travel.isReady || !canAttemptAwakeAction(profile)) return;
     travelCallbacks.current.onReady();
@@ -2812,13 +2973,57 @@ const SectorScene = (props: SectorProps & { centerEntry: SectorWindowEntry }) =>
     document.addEventListener("keydown", onDocumentKeyDown);
     return () => document.removeEventListener("keydown", onDocumentKeyDown);
   }, [travel.isReady, profile?.status, props.isActive]);
+
+  // Bind the grid in onReady above before consuming a visit queued while the map was paused.
+  const visit = useEffectEvent((id: string) => {
+    navigation?.setDestination(null);
+    const service = villageStructures?.find((s) => s.id === id);
+    if (!service || !navigation?.buildings?.some((s) => s.id === id)) {
+      showMutationToast({
+        success: false,
+        message: "This building is no longer available here.",
+      });
+      return;
+    }
+    if (buildingEntryRef.current) setTarget(null);
+    enterBuilding(service);
+  });
+  const destination = navigation?.destination;
   useEffect(() => {
-    sectorWindowRef.current = sectorWindow;
+    if (destination && props.isActive && travel.isReady && navigation?.buildings)
+      visit(destination);
+  }, [destination, props.isActive, travel.isReady, navigation?.buildings]);
+
+  // Keep the pathfinder and scene on one generation of the streamed window.
+  // Predictions never change the map used for server actions or tutorial steps.
+  useLayoutEffect(() => {
+    const sync = () => {
+      const entries = stream.read();
+      windowNavRef.current = buildWindowNav(entries, 10);
+      travelWindow.current = entries.map((entry) => ({
+        ...entry,
+        structures: withSectorShrine(
+          [...entry.structures, ...(entry.sector === sector ? dungeonStructures : [])],
+          entry.map,
+          entry.globalTileType,
+        ),
+      }));
+    };
+    sync();
+    return stream.subscribe(sync);
+  }, [stream, sector, dungeonStructures]);
+
+  // Subscribe after synchronising navigation so the scene always reads a coherent snapshot.
+  useEffect(() => {
     if (!travel.isReady) return;
-    void travel.scene.current
-      ?.updateWindow()
-      .catch((error: unknown) => console.error("Travel window unavailable", error));
-  }, [sectorWindow, dungeonStructures, questLocations, travel.isReady]);
+    const refresh = () => {
+      void travel.scene.current
+        ?.updateWindow()
+        .catch((error: unknown) => console.error("Travel window unavailable", error));
+    };
+    refresh();
+    return stream.subscribe(refresh);
+  }, [stream, sectorWindow, dungeonStructures, questLocations, travel.isReady]);
 
   // Arrival-modal CTA. `interactWithOverworldAi` dispatches on an actionable bound objective
   // (dialog / defeat / deliver) before falling back to a mission grant, so the prompt names the
@@ -2849,50 +3054,28 @@ const SectorScene = (props: SectorProps & { centerEntry: SectorWindowEntry }) =>
       {/* The tutorial's map has a sky of its own, which the world's clock would contradict. */}
       {!isTutorialActive(profile) && (
         <DayNightIndicator
-          className="bg-background/90 rounded-lg border px-3 py-2 shadow-md backdrop-blur-sm"
+          isWorldHud={isWorldHud}
           previewDate={lightingPreviewDate}
           onPreviewDateChange={setLightingPreviewDate}
           previewWeather={weatherPreview}
           onPreviewWeatherChange={setWeatherPreview}
         />
       )}
-      {isWorldExpanded && (
-        <Button
-          type="button"
-          size="icon"
-          variant="outline"
-          className="bg-background/90"
-          ref={expandedExitRef}
-          aria-label="Exit expanded world"
-          onClick={() => setWorldExpanded(false)}
-        >
-          <Minimize2 className="h-4 w-4" />
-        </Button>
-      )}
     </div>
   );
-  const actionStructure = hoveredStructure ?? currentStructure;
-  // A building's card would cover what a story scene or a lesson's target shows on the map.
-  const isMapHeldByScene =
-    !!storyScene.target || storyScene.lines.length > 0 || openSectorZoomedIn;
-  const actionServices = structures.filter(
-    (service) =>
-      (service.hasPage || service.id === currentStructure?.id) &&
-      service.route &&
-      service.longitude === actionStructure?.longitude &&
-      service.latitude === actionStructure?.latitude,
+  const actionActorKey = characterSelection.key;
+  const actionActor = usersRef.current.find(
+    (user) => travelActorKey(user) === actionActorKey,
   );
-  const content = (
-    <div
-      data-world-expanded={isWorldExpanded ? "true" : undefined}
-      data-map-root=""
-      data-spotlight-scene=""
-      className={isWorldExpanded ? "fixed inset-0 z-50 bg-[#263c36]" : "relative"}
-    >
+  // A building's card would cover what a story scene or a lesson's target shows on the map.
+  const isMapHeldByScene = !!cameraFocus || openSectorZoomedIn;
+  return (
+    <div data-map-root="" data-spotlight-scene="" className="relative">
       <div className="relative">
         <div
           id="tutorial-travel-sector"
-          ref={attachSceneHost}
+          ref={mountRef}
+          tabIndex={-1}
           aria-busy={!travel.isReady && !travel.error}
           className={!travel.isReady && !travel.error ? "min-h-60" : undefined}
         ></div>
@@ -2948,7 +3131,7 @@ const SectorScene = (props: SectorProps & { centerEntry: SectorWindowEntry }) =>
             </div>
           </div>
         )}
-        {props.showCompass !== false && (
+        {!props.onOpenWorldMap && (
           <aside
             aria-label="Map compass and neighboring sectors"
             data-map-hud=""
@@ -2981,6 +3164,13 @@ const SectorScene = (props: SectorProps & { centerEntry: SectorWindowEntry }) =>
           </aside>
         )}
         {weatherControls}
+        {showTravelStick && travel.isReady && !props.showSorrounding && (
+          <TravelStick
+            northRef={travel.scene.current?.setNorthMarker}
+            steer={(input) => travel.scene.current?.walker.steer(input)}
+            jump={() => travel.scene.current?.jump()}
+          />
+        )}
       </div>
       {travel.error && <WebGlError />}
       {inspectedLocations && (
@@ -3003,35 +3193,69 @@ const SectorScene = (props: SectorProps & { centerEntry: SectorWindowEntry }) =>
           ))}
         </Modal>
       )}
-      {props.isActive &&
-        !isMapHeldByScene &&
-        actionStructure &&
-        actionStructure.id !== dismissedStructureId && (
-          <TravelBuildingActions
-            key={actionStructure.id}
-            structure={actionStructure}
-            services={actionServices}
-            onEnter={enterBuilding}
-            openingServiceId={openingServiceId}
-            getBounds={() =>
-              travel.scene.current?.structureBounds(actionStructure.id) ?? null
+      {props.isActive && actionActor && userData && actionActorKey && (
+        <TravelCharacterActions
+          user={actionActor}
+          snapshot={characterActionSnapshot()}
+          boundary={mountRef.current}
+          getBounds={() => travel.scene.current?.actorBounds(actionActorKey) ?? null}
+          onClose={() => characterSelection.selectActor(null)}
+          onAction={(type, fromKeyboard) => {
+            if (isMapClickSuppressed()) return;
+            characterSelection.selectActor(null);
+            buildingSelection.dismiss();
+            if (!showActive) return;
+            const target = usersRef.current.find(
+              (user) => user.userId === actionActor.userId,
+            );
+            if (!target) return;
+            if (type === "info") {
+              const bounds = travel.scene.current?.actorBounds(actionActorKey);
+              setProfileCard({
+                user: target,
+                fromKeyboard,
+                anchor: {
+                  x: bounds ? bounds.x + bounds.width / 2 : 0,
+                  y: bounds?.top ?? 0,
+                },
+                openedAt: performance.now(),
+              });
+            } else if (
+              target.longitude !== originRef.current?.col ||
+              target.latitude !== originRef.current?.row ||
+              movePendingRef.current ||
+              (type === "attack" && isAttacking)
+            ) {
+              setTarget({ x: target.longitude, y: target.latitude });
+            } else if (type === "heal") {
+              setHealTargetUser(target);
+            } else {
+              document.body.style.cursor = "wait";
+              setTargetUser(target);
+              attackSectorUser(target);
             }
-            boundary={mountRef.current}
-            onGoTo={() =>
-              setTarget({
-                x: actionStructure.longitude,
-                y: actionStructure.latitude,
-              })
-            }
-            onClose={() => {
-              buildingEntryRef.current = null;
-              setOpeningServiceId(null);
-              hoveredStructureIdRef.current = null;
-              setDismissedStructureId(actionStructure.id);
-            }}
-          />
-        )}
-      {/* Stack location, dungeon and raid cards without overlap. */}
+          }}
+        />
+      )}
+      {props.isActive && !isMapHeldByScene && (
+        <TravelBuildingControl
+          selection={buildingSelection}
+          structures={structures}
+          onEnter={enterBuilding}
+          openingServiceId={openingServiceId}
+          anchors={mapAnchors}
+          sector={sector}
+          boundary={mountRef.current}
+          onGoTo={(structure) =>
+            setTarget({ x: structure.longitude, y: structure.latitude })
+          }
+          onClose={() => {
+            buildingEntryRef.current = null;
+            setOpeningServiceId(null);
+          }}
+        />
+      )}
+      {/* Keep location, raid and dungeon actions above the minimap. */}
       <div
         data-sector-corner-actions
         data-map-hud=""
@@ -3039,7 +3263,7 @@ const SectorScene = (props: SectorProps & { centerEntry: SectorWindowEntry }) =>
       >
         <MapLocationActions
           arrived={arrivedLocations}
-          hovered={hoveredLocation}
+          hovered={locationSelection.location}
           onInspect={(location, trigger) => {
             inspectTriggerRef.current = trigger;
             setInspectLocationId(location.id);
@@ -3098,6 +3322,22 @@ const SectorScene = (props: SectorProps & { centerEntry: SectorWindowEntry }) =>
             </div>
           </div>
         )}
+        {props.onOpenWorldMap &&
+          props.isActive &&
+          profile &&
+          travel.isReady &&
+          travel.scene.current &&
+          !props.showSorrounding && (
+            <TravelMinimap
+              key={profile.userId}
+              userId={profile.userId}
+              sector={sector}
+              goals={minimapGoals}
+              onOpenWorldMap={props.onOpenWorldMap}
+              guide={storyScene.target ? currentStep?.title : undefined}
+              attach={travel.scene.current.setMinimap}
+            />
+          )}
       </div>
       {showRaidModal && userData && (
         <Modal isOpen={showRaidModal} setIsOpen={setShowRaidModal} title="Sector Raid">
@@ -3152,7 +3392,8 @@ const SectorScene = (props: SectorProps & { centerEntry: SectorWindowEntry }) =>
           onClose={() => setLogbookModalQuestId(null)}
         />
       )}
-      {targetUser &&
+      {props.isActive &&
+        targetUser &&
         (isAttacking || storyScene.isAttacking || userData?.status === "BATTLE") && (
           <div className="absolute top-0 right-0 bottom-0 left-0 z-30 m-auto flex flex-col justify-center bg-black">
             <div className="m-auto text-center text-white">
@@ -3189,6 +3430,7 @@ const SectorScene = (props: SectorProps & { centerEntry: SectorWindowEntry }) =>
           key={profileCard.openedAt}
           user={profileCard.user}
           anchor={profileCard.anchor}
+          fromKeyboard={profileCard.fromKeyboard}
           onClose={() =>
             setProfileCard((current) => (current === profileCard ? null : current))
           }
@@ -3205,12 +3447,7 @@ const SectorScene = (props: SectorProps & { centerEntry: SectorWindowEntry }) =>
           title={arrivalNpc.username}
         >
           <div className="flex flex-col items-center gap-4 p-2">
-            {/* biome-ignore lint/performance/noImgElement: dynamic CDN avatar, variable intrinsic size */}
-            <img
-              src={travelAvatar(arrivalNpc)}
-              alt={arrivalNpc.username}
-              className="h-28 w-28 rounded-md object-contain"
-            />
+            <NpcArrivalPortrait npc={arrivalNpc} />
             <p className="text-center text-sm">{arrivalCta?.question}</p>
             <div className="flex w-full gap-2">
               <Button
@@ -3272,11 +3509,33 @@ const SectorScene = (props: SectorProps & { centerEntry: SectorWindowEntry }) =>
       )}
     </div>
   );
-  // Escape the shell's stacking context while keeping Radix dialogs above the world.
-  return isWorldExpanded ? createPortal(content, document.body) : content;
 };
 
 export default Sector;
+
+/** Limit the fallback to the failed URL so a different arrival portrait can load. */
+export const NpcArrivalPortrait = ({ npc }: { npc: SectorUser }) => {
+  const [failedAvatar, setFailedAvatar] = useState<string | null>(null);
+  const avatar = travelAvatar(npc);
+  if (avatar === failedAvatar)
+    return (
+      <UserRound
+        role="img"
+        aria-label={`${npc.username} avatar unavailable`}
+        className="bg-muted text-muted-foreground size-28 rounded-md p-6"
+      />
+    );
+  return (
+    // biome-ignore lint/performance/noImgElement: dynamic CDN avatar, variable intrinsic size
+    <img
+      key={avatar}
+      src={avatar}
+      alt={npc.username}
+      className="size-28 rounded-md object-contain"
+      onError={() => setFailedAvatar(avatar)}
+    />
+  );
+};
 
 /**
  * Mobile browsers synthesize a click on whatever sits under a dialog after the
@@ -3294,33 +3553,15 @@ const OBJECTIVE_PIN = { width: 1.5, height: 1.75 };
 const marksObjective = (step: { elementIds?: readonly string[] } | undefined) =>
   !!step?.elementIds?.includes(TUTORIAL_OBJECTIVE_MARKER_ID);
 
-type SectorWindowEntry = WithUnpackedMap<
-  RouterOutputs["worldMap"]["getPackedSectorWindow"]["sectors"][number]
->;
+type PendingArrival = { presence?: ReturnType<typeof getSectorPresenceUpdate> };
 
 type NpcDialog = NonNullable<
   RouterOutputs["overworldAi"]["interactWithOverworldAi"]["dialog"]
 >;
 
-/**
- * The assembled window the travel page passes in: the 3x3 sector entries
- * (assembled client-side from per-sector data so crossings need no refetch)
- * plus the session-cached asset/terrain libraries from mapAsset.getAll and
- * mapTerrain.getAll.
- */
-export interface SectorWindowData {
-  mapAssets: Omit<
-    RouterOutputs["mapAsset"]["getAll"][number],
-    "createdAt" | "updatedAt"
-  >[];
-  mapTerrains: RouterOutputs["mapTerrain"]["getAll"];
-  sectors: SectorWindowEntry[];
-}
-
 interface SectorProps {
-  /** Hosts can omit the map HUD when their navigation already identifies the sector. */
-  showCompass?: boolean;
-  loadCharacterCatalog: () => Promise<CharacterCatalog>;
+  /** World Centric opens the globe directly from the local map. */
+  onOpenWorldMap?: (sector?: number) => void;
   sector: number;
   tile: GlobalTile;
   sectorWindow: SectorWindowData;
@@ -3330,10 +3571,8 @@ interface SectorProps {
   /** Retain the scene between tabs without initiating hidden player actions. */
   isActive: boolean;
   autoAttackMode: boolean;
-  isWorldExpanded: boolean;
   /** Re-selecting the player tab resumes camera follow without remounting the scene. */
   cameraFocusRevision: number;
-  setWorldExpanded: React.Dispatch<React.SetStateAction<boolean>>;
   setShowSorrounding: React.Dispatch<React.SetStateAction<boolean>>;
   setPosition: (position: SectorPoint | null) => void;
   /** A building entry replaces queued combat and automatic-travel destinations. */

@@ -19,6 +19,7 @@ import {
   userItem,
   userJutsu,
 } from "@/drizzle/schema";
+import { sharedNpcPortraits } from "@/libs/characterSprites/sharedNpcPortraits";
 import { Pusher } from "@/libs/pusher";
 import { RESERVED_CONTENT_IDS } from "@/libs/reservedContent";
 import * as socials from "@/libs/socials";
@@ -153,6 +154,43 @@ describeWithDatabase("reserved content deletion guards", () => {
         id: `${TUTORIAL_ITEM_ID.toUpperCase()} `,
       }),
     ).toMatchObject({ success: false, message: expect.stringContaining("reserved") });
+  });
+
+  it("keeps a shared NPC's model and identifying item even without an equipment link", async () => {
+    const database = await getTestDatabase();
+    const [{ profile, itemId }] = sharedNpcPortraits;
+    await database
+      .update(gameAsset)
+      .set({ type: "CHARACTER" })
+      .where(eq(gameAsset.id, profile));
+    const copy = `${profile}-copy`;
+    await database.insert(gameAsset).values({
+      id: copy,
+      name: "Unused model copy",
+      image: IMG_AVATAR_DEFAULT,
+      url: IMG_AVATAR_DEFAULT,
+      type: "CHARACTER",
+    });
+
+    const guarded = forbidWrites(database);
+    const reserved = {
+      success: false,
+      message: expect.stringContaining("reserved content"),
+    };
+    expect(
+      await callerForDatabase(gameAssetRouter, staffId, guarded).delete({
+        id: profile,
+      }),
+    ).toEqual(reserved);
+    expect(
+      await callerForDatabase(itemRouter, staffId, guarded).delete({
+        id: itemId,
+        force: true,
+      }),
+    ).toEqual(reserved);
+    expect(
+      await callerForDatabase(gameAssetRouter, staffId, database).delete({ id: copy }),
+    ).toMatchObject({ success: true });
   });
 
   it("allows ordinary staff-created definitions to be deleted", async () => {

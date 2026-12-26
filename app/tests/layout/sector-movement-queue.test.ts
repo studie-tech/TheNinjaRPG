@@ -31,6 +31,7 @@ type Handler = (...args: unknown[]) => Promise<void>;
 const setup = () => {
   const requested: Destination = { sector: 1, x: 25, y: 5 };
   const scope = {
+    travel: { scene: { current: null } },
     userData: { userId: "self" },
     userRef: { current: { status: "AWAKE", location: "" } },
     mountedRef: { current: true },
@@ -50,14 +51,12 @@ const setup = () => {
     pendingWorldTargetRef: { current: null as Destination | null },
     sectorRef: { current: 1 },
     originRef: { current: { col: 25, row: 5 } },
-    sectorWindowRef: {
-      current: {
-        sectors: [
-          { sector: 1, dx: 0, dy: 0, map: {} },
-          { sector: 2, dx: 1, dy: 0, map: {} },
-          { sector: 3, dx: 1, dy: 1, map: {} },
-        ],
-      },
+    stream: {
+      read: () => [
+        { sector: 1, dx: 0, dy: 0, map: {} },
+        { sector: 2, dx: 1, dy: 0, map: {} },
+        { sector: 3, dx: 1, dy: 1, map: {} },
+      ],
     },
     gridRef: {
       current: {
@@ -73,11 +72,7 @@ const setup = () => {
       scope.sectorRef.current = data.sector;
       scope.originRef.current = { col: data.longitude, row: data.latitude };
     }),
-    setTarget: vi.fn((point: { x: number; y: number } | null) => {
-      scope.routeTargetRef.current = point
-        ? { sector: scope.sectorRef.current, ...point }
-        : null;
-    }),
+    setTarget: vi.fn(),
     setPosition: vi.fn(),
     commitMovePosition: vi.fn(async () => {}),
     updateUsersList: vi.fn(),
@@ -102,8 +97,14 @@ const setup = () => {
     move: vi.fn(),
     moveAcrossBorder: vi.fn(),
   };
+  scope.setTarget.mockImplementation(
+    evaluate(
+      `${block("  const setTarget =", "  const pendingNpcInteractRef =")}\nreturn setTarget;`,
+      scope,
+    ),
+  );
   const reconcileCrossing = evaluate(
-    `${block("  const reconcileCrossing = async (", "  const clearAllHighlights")}\nreturn reconcileCrossing;`,
+    `${block("  const reconcileCrossing = async (", "  const [isMoving, setMoving]")}\nreturn reconcileCrossing;`,
     scope,
   ) as Handler;
   const applyCrossing = evaluate(
@@ -166,6 +167,29 @@ const setup = () => {
     controller,
   };
 };
+
+it("replaces a queued crossing when a local action selects a new destination", () => {
+  const { scope, continueMovement } = setup();
+  const route = evaluate(
+    `${block("  const routeTowardWorldTarget =", "  const { mutate: rob")}\nreturn routeTowardWorldTarget;`,
+    {
+      ...scope,
+      sectorMapEdgeCell: () => 5,
+      findNearestWalkableEdgeTile: () => ({ x: 25, y: 5 }),
+    },
+  );
+  const destination = { sector: 2, x: 3, y: 7 };
+  route(destination, scope.originRef.current, scope.sectorMap, 1, 0);
+  expect(scope.pendingCrossRef.current).toBe("east");
+  expect(scope.pendingWorldTargetRef.current).toBe(destination);
+  scope.setTarget({ x: 7, y: 6 });
+  expect(scope.pendingCrossRef.current).toBeNull();
+  expect(scope.pendingWorldTargetRef.current).toBeNull();
+  scope.movePendingRef.current = false;
+  scope.originRef.current = { col: 7, row: 6 };
+  continueMovement();
+  expect(scope.moveAcrossBorder).not.toHaveBeenCalled();
+});
 
 const bank = {
   id: "bank",
@@ -282,6 +306,22 @@ it("clears a completed crossing when there is no later destination", async () =>
   const test = setup();
   await test.reconcileCrossing({ success: true, data: landed }, {}, test.requested);
   expect(test.scope.routeTargetRef.current).toBeNull();
+});
+
+it("anchors a confirmed steering stride without replaying the mapped entry walk", async () => {
+  const test = setup();
+  const isLanding = vi.fn(() => true);
+  Object.assign(test.scope.travel.scene, {
+    current: { walker: { isLanding }, recenter: vi.fn() },
+  });
+  await test.applyCrossing({ ...landed, entryLatitude: 4 }, {}, test.requested);
+  expect(isLanding).toHaveBeenCalledWith({ sector: 2, col: 3, row: 5 });
+  expect(test.scope.reAnchorToSector).toHaveBeenCalledWith(2, 3, 5);
+  expect(test.scope.animateWalk).not.toHaveBeenCalled();
+  expect(test.scope.runQuestTriggers).toHaveBeenCalledWith(
+    expect.objectContaining(landed),
+    true,
+  );
 });
 
 it("preserves a queued route through a server-driven crossing", async () => {
@@ -636,3 +676,34 @@ it.each(["none", "before animation", "during animation", "during refresh"])(
     }
   },
 );
+
+it("hands local steering across the boundary immediately and animates only real path edges", async () => {
+  const { scope } = setup();
+  const placeOwnMarker = vi.fn();
+  const publishMotionStep = vi.fn();
+  const sleep = vi.fn(async () => {});
+  const walk = evaluate(
+    block("  const animateWalk = async (", "  const reAnchorToSector =") +
+      "\nreturn animateWalk;",
+    {
+      ...scope,
+      placeOwnMarker,
+      publishMotionStep,
+      sleep,
+      animatedPositionRef: { current: { x: 2, y: 3 } },
+      motionStepsRef: { current: new Map() },
+      SECTOR_WALK_STEP_MS: 100,
+    },
+  ) as Handler;
+  const from = { col: 2, row: 3 },
+    to = { col: 2, row: 4 };
+  await walk([to], "street", true);
+  expect(placeOwnMarker).toHaveBeenCalledTimes(1);
+  expect(placeOwnMarker).toHaveBeenCalledWith(to, 1, "street");
+  expect(publishMotionStep).not.toHaveBeenCalled();
+  expect(sleep).not.toHaveBeenCalled();
+  await walk([from, to], "street");
+  expect(placeOwnMarker).toHaveBeenCalledTimes(2);
+  expect(publishMotionStep).toHaveBeenCalledTimes(1);
+  expect(sleep).toHaveBeenCalledTimes(1);
+});

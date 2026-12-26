@@ -4,9 +4,10 @@ import * as client from "@/app/_trpc/client";
 import type { VillageAlliance } from "@/drizzle/schema";
 import * as Image from "@/layout/Image";
 import * as modal from "@/layout/Modal";
+import { NpcArrivalPortrait } from "@/layout/Sector";
 import { SurroundingUsers } from "@/layout/SurroundingUsers";
 import type { TerrainHex } from "@/libs/hexgrid";
-import { travelActionAvailability } from "@/libs/rendering/scenes/travelActors";
+import { travelActionAvailability } from "@/libs/rendering/travelPlacements";
 import type { SectorUser } from "@/libs/sector-map/world-types";
 import type { UserWithRelations } from "@/routers/profile";
 
@@ -225,4 +226,24 @@ it("closes scouting during travel and restores it after arrival", () => {
     view.getByRole("dialog", { name: "Scouting. Your position: [13, 13]" }),
   ).toBeDefined();
   expect(props.setIsOpen).not.toHaveBeenCalled();
+});
+
+it("uses a local icon for a failed NPC portrait and loads the next portrait", () => {
+  const npc = {
+    username: "Rabid Puppy",
+    isNpc: true,
+    avatar: "https://uploadthing.b-cdn.net/f/puppy",
+  } as SectorUser;
+  const view = render(<NpcArrivalPortrait npc={npc} />);
+  fireEvent.error(view.getByRole("img", { name: npc.username }));
+  expect(view.container.querySelector("img")).toBeNull();
+  expect(
+    view.getByRole("img", { name: "Rabid Puppy avatar unavailable" }),
+  ).toBeDefined();
+
+  const avatar = "https://uploadthing.b-cdn.net/f/puppy-replacement";
+  view.rerender(<NpcArrivalPortrait npc={{ ...npc, avatar }} />);
+  expect(view.getByRole("img", { name: npc.username }).getAttribute("src")).toBe(
+    avatar,
+  );
 });

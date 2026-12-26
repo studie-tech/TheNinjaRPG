@@ -6,7 +6,7 @@ import { useCallback, useRef } from "react";
  * useMutation subscribes to every status transition; scenes keep motion state in refs instead.
  * Cache defaults and global auth/session guards still run before optimistic callbacks.
  */
-export const useSceneMutation = <TData, TVariables, TContext = unknown>(
+export const useSceneMutation = <TData, TVariables = void, TContext = unknown>(
   options: MutationOptions<TData, Error, TVariables, TContext>,
 ) => {
   const client = useQueryClient();

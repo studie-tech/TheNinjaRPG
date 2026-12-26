@@ -46,6 +46,7 @@ import Image from "@/layout/Image";
 import Loader from "@/layout/Loader";
 import Modal from "@/layout/Modal";
 import { ObjectiveWarPanel } from "@/layout/ObjectiveWarPanel";
+import { PageArt } from "@/layout/PageArt";
 import { QueryError } from "@/layout/QueryError";
 import StatusBar from "@/layout/StatusBar";
 import type { ColumnDefinitionType } from "@/layout/Table";
@@ -869,14 +870,16 @@ const WarSideShrine: React.FC<{
           total={shrineMaxHp}
         />
       </div>
-      <div className="relative aspect-square w-full max-w-[160px]">
-        <Image
-          src={WAR_SHRINE_IMAGE}
-          alt={`${village.name} Shrine`}
-          fill
-          className={`object-contain ${isCaptured ? "opacity-50 grayscale" : ""}`}
-        />
-      </div>
+      <PageArt>
+        <div className="relative aspect-square w-full max-w-[160px]">
+          <Image
+            src={WAR_SHRINE_IMAGE}
+            alt={`${village.name} Shrine`}
+            fill
+            className={`object-contain ${isCaptured ? "opacity-50 grayscale" : ""}`}
+          />
+        </div>
+      </PageArt>
     </div>
   );
 };

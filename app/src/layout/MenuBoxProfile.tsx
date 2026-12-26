@@ -60,6 +60,7 @@ import { calcCovertTrainingFinishAt } from "@/libs/stealth";
 import { regenerationBuffs } from "@/libs/titles";
 import { masteryTrainingEndsAt } from "@/libs/train";
 import type { UserWithRelations } from "@/routers/profile";
+import { useBuildingLink } from "@/screens/travel/TravelNavigationContext";
 import { formatClockTime, getGameTime } from "@/utils/time";
 import {
   combatPresentedBattleAtom,
@@ -147,17 +148,24 @@ const MenuBoxProfile: React.FC<MenuBoxProfileProps> = ({ presentation = "full" }
 
 export default MenuBoxProfile;
 
+/** Pools and effects follow the field. Energy recovery and result healing use live state. */
+const useProfileBattle = () => {
+  const live = useAtomValue(userBattleAtom);
+  const presented = useAtomValue(combatPresentedBattleAtom);
+  return { live, battle: presented && presented.id === live?.id ? presented : live };
+};
+
 /** Health, chakra, stamina and energy, with combat values while the player fights. */
 export const ProfilePools: React.FC<{ compact?: boolean; onInspect?: () => void }> = ({
   compact = false,
   onInspect,
 }) => {
   const { data: userData, timeDiff } = useUserDataSelector(selectPools);
-  const battle = useAtomValue(userBattleAtom);
+  const { live, battle } = useProfileBattle();
   const liveResult = useAtomValue(combatResultHealingAtom);
   const usesLiveResultPools =
     liveResult?.status === "current" &&
-    liveResult.battleId === battle?.id &&
+    liveResult.battleId === live?.id &&
     liveResult.userId === userData?.userId &&
     userData.status === "AWAKE" &&
     !userData.battleId;
@@ -201,8 +209,8 @@ export const ProfilePools: React.FC<{ compact?: boolean; onInspect?: () => void 
           onInspect={onInspect}
           tooltip="Energy continues recovering during combat and is credited when you leave."
           combatRegenerationPeriods={
-            userData?.status === "BATTLE" && battle?.id === userData.battleId
-              ? (battle.extraState.energyRegenerationPeriods?.[userData.userId] ?? [])
+            userData?.status === "BATTLE" && live?.id === userData.battleId
+              ? (live.extraState.energyRegenerationPeriods?.[userData.userId] ?? [])
               : undefined
           }
           timedBuffs={poolRegenerationBuffs}
@@ -210,8 +218,8 @@ export const ProfilePools: React.FC<{ compact?: boolean; onInspect?: () => void 
           showText
           lastRegenAt={userData?.regenAt}
           regen={
-            userData?.status === "BATTLE" && battle?.id === userData.battleId
-              ? (battle?.extraState.energyRegeneration?.[userData.userId] ??
+            userData?.status === "BATTLE" && live?.id === userData.battleId
+              ? (live.extraState.energyRegeneration?.[userData.userId] ??
                 userData.regeneration)
               : passiveRegeneration
           }
@@ -397,9 +405,7 @@ export const StatusLink: React.FC<{
 /** Effects active on the player in the current battle. */
 const ProfileBattleEffects: React.FC = () => {
   const { data: userId } = useUserDataSelector(selectUserId);
-  const liveBattle = useAtomValue(userBattleAtom);
-  const presented = useAtomValue(combatPresentedBattleAtom);
-  const battle = presented && presented.id === liveBattle?.id ? presented : liveBattle;
+  const { battle } = useProfileBattle();
   const battleUser = battle?.usersState.find((u) => u.userId === userId);
   if (!battle || !battleUser) return null;
   return (
@@ -415,6 +421,7 @@ export const ProfileMoney: React.FC<{ hasLocation: boolean; compact?: boolean }>
   hasLocation,
   compact = false,
 }) => {
+  const buildingLink = useBuildingLink();
   const { data: money } = useUserDataSelector(selectMoney);
   return (
     <TooltipProvider delayDuration={50}>
@@ -422,7 +429,7 @@ export const ProfileMoney: React.FC<{ hasLocation: boolean; compact?: boolean }>
         <TooltipTrigger asChild>
           <Link
             aria-label={`Money on hand: ${money?.toLocaleString() ?? "Loading"}`}
-            href={hasLocation ? "/bank" : "/profile"}
+            {...buildingLink(hasLocation ? "/bank" : "/profile")}
             className="w-full hover:text-orange-500"
           >
             <div className="flex flex-row items-center">
@@ -813,18 +820,25 @@ const SidebarLinkRow: React.FC<{
   tooltip: string;
   label?: string;
   children: React.ReactNode;
-}> = ({ href, tooltip, label = tooltip, children }) => (
-  <TooltipProvider delayDuration={50}>
-    <Tooltip>
-      <TooltipTrigger asChild>
-        <Link href={href} aria-label={label} className="w-full hover:text-orange-500">
-          <div className="flex flex-row items-center">{children}</div>
-        </Link>
-      </TooltipTrigger>
-      <TooltipContent>{tooltip}</TooltipContent>
-    </Tooltip>
-  </TooltipProvider>
-);
+}> = ({ href, tooltip, label = tooltip, children }) => {
+  const buildingLink = useBuildingLink();
+  return (
+    <TooltipProvider delayDuration={50}>
+      <Tooltip>
+        <TooltipTrigger asChild>
+          <Link
+            {...buildingLink(href)}
+            aria-label={label}
+            className="w-full hover:text-orange-500"
+          >
+            <div className="flex flex-row items-center">{children}</div>
+          </Link>
+        </TooltipTrigger>
+        <TooltipContent>{tooltip}</TooltipContent>
+      </Tooltip>
+    </TooltipProvider>
+  );
+};
 
 /** A live text node keeps UTC clock ticks outside the surrounding React tree. */
 export const GameClock: React.FC = () => {

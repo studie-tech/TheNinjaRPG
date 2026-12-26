@@ -1750,6 +1750,8 @@ describeWithDatabase("kessen router", () => {
   });
 
   it("lets one round complete a quest duel after the day's lost matches", async () => {
+    // Reseeding fixes the shuffle, but the loaner deck itself depends on the UTC day.
+    setSystemTime(new Date("2026-12-17T12:00:00Z"));
     await assignTableChallenge({
       npcKey: "lemu",
       tier: "GENIN",

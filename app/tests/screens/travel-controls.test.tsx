@@ -11,7 +11,10 @@ import * as jutsuLoadout from "@/layout/JutsuLoadoutSelector";
 import * as position from "@/layout/TravelPositionLabel";
 import * as war from "@/layout/WarFieldActions";
 import type { UserWithRelations } from "@/routers/profile";
-import { TravelNavigationContext } from "@/screens/travel/TravelNavigationContext";
+import {
+  TravelNavigationContext,
+  useTravelNavigation,
+} from "@/screens/travel/TravelNavigationContext";
 import { TravelView } from "@/screens/travel/TravelView";
 import {
   flushRadixFocus,
@@ -63,6 +66,7 @@ beforeEach(() => {
     push: vi.fn(),
   } as never);
   vi.spyOn(hunting, "HuntingArrival").mockReturnValue(null);
+  vi.spyOn(position, "TravelSectorLabel").mockReturnValue(<>Sector 1</>);
   vi.spyOn(position, "TravelPositionLabel").mockReturnValue(<span>0, 0</span>);
   vi.spyOn(jutsuLoadout, "default").mockReturnValue(null);
   vi.spyOn(itemLoadout, "default").mockReturnValue(null);
@@ -205,22 +209,21 @@ it("exposes global tools directly and retains the guided Global tab", () => {
   expect(setActiveTab).toHaveBeenCalledWith("Global");
 });
 
-it("keeps labeled map actions behind the sector layout's own bottom-menu trigger", () => {
-  const controls = document.createElement("div");
-  document.body.append(controls);
-  try {
-    const view = render(
-      <TravelNavigationContext value={{ controls, view: null }}>
+it("keeps labeled map actions behind World Centric's own bottom-menu trigger", () => {
+  function Fixture() {
+    const nav = useTravelNavigation();
+    return (
+      <TravelNavigationContext value={nav}>
+        <div ref={nav.setControls} />
         <TravelFixture immersive />
-      </TravelNavigationContext>,
+      </TravelNavigationContext>
     );
-    expect(view.queryByRole("button", { name: "Scan sector" })).toBeNull();
-    fireEvent.click(view.getByRole("button", { name: "Map controls" }));
-    expect(view.getByRole("button", { name: "Scan sector" })).toBeTruthy();
-    expect(view.getByText("Sensory scan")).toBeTruthy();
-    expect(view.getByRole("button", { name: "Activate stealth" })).toBeTruthy();
-    expect(view.getByText("Scout surrounding sectors")).toBeTruthy();
-  } finally {
-    controls.remove();
   }
+  const view = render(<Fixture />);
+  expect(view.queryByRole("button", { name: "Scan sector" })).toBeNull();
+  fireEvent.click(view.getByRole("button", { name: "Map controls" }));
+  expect(view.getByRole("button", { name: "Scan sector" })).toBeTruthy();
+  expect(view.getByText("Sensory scan")).toBeTruthy();
+  expect(view.getByRole("button", { name: "Activate stealth" })).toBeTruthy();
+  expect(view.getByText("Scout surrounding sectors")).toBeTruthy();
 });

@@ -1,5 +1,6 @@
 "use client";
 
+import { PageArt } from "@/layout/PageArt";
 import { KESSEN_FACTION_NAMES } from "@/libs/kessen/packs";
 import "../kessen.css";
 import "./hub.css";
@@ -36,20 +37,22 @@ export const HallHeader = ({
   actions?: React.ReactNode;
 }) => (
   <header className="kh-lobby bg-card flex flex-col gap-3 rounded-xl border-2 border-amber-500/70 p-3 @[34rem]:flex-row @[34rem]:items-center">
-    <div
-      className="h-24 w-full shrink-0 overflow-hidden rounded-lg @[34rem]:h-20 @[34rem]:w-32"
-      aria-hidden
-    >
-      <Image
-        src={KESSEN_IMAGES.hallHero}
-        alt=""
-        width={1024}
-        height={683}
-        priority
-        draggable={false}
-        className="h-full w-full object-cover"
-      />
-    </div>
+    <PageArt>
+      <div
+        className="h-24 w-full shrink-0 overflow-hidden rounded-lg @[34rem]:h-20 @[34rem]:w-32"
+        aria-hidden
+      >
+        <Image
+          src={KESSEN_IMAGES.hallHero}
+          alt=""
+          width={1024}
+          height={683}
+          priority
+          draggable={false}
+          className="h-full w-full object-cover"
+        />
+      </div>
+    </PageArt>
     <div className="min-w-0 flex-1">
       <p className="text-muted-foreground text-sm font-semibold">
         The Card Hall of Wake Island

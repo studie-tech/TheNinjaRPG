@@ -8,6 +8,7 @@ import {
   type TerrainSpec,
 } from "@/libs/sector-map/terrains";
 import type { NormalizedSectorMap } from "@/libs/sector-map/types";
+import { getNeighborCoordinates } from "@/libs/sector-map/validation";
 import {
   getVillageWallFoundationKeys,
   planVillageWalls,
@@ -54,6 +55,16 @@ export const prepareSectorGrid = (
   const structureTileKeys = new Set<string>();
   for (const s of allStructures) {
     structureTileKeys.add(`${s.longitude},${s.latitude}`);
+    // A wayside shrine only needs the entrance and its six immediate neighbours.
+    if (s.route === "/shrine") {
+      for (const { x, y } of getNeighborCoordinates({
+        x: s.longitude,
+        y: s.latitude,
+      })) {
+        structureTileKeys.add(`${x},${y}`);
+      }
+      continue;
+    }
     for (const { dCol, dRow } of STRUCTURE_ADJACENTS) {
       structureTileKeys.add(`${s.longitude + dCol},${s.latitude + dRow}`);
     }
@@ -70,7 +81,8 @@ export const prepareSectorGrid = (
   const grid = createHexGrid(hexsize, sectorWidth, sectorHeight, {
     x: -hexsize * 0.5,
     y: -hexsize * 0.5,
-  }).map((tile) => {
+  });
+  for (const tile of grid) {
     const tileKey = `${tile.col},${tile.row}`;
     const authoredTile = authoredTiles.get(tileKey);
     // Noise drives which of the terrain's shades a tile gets
@@ -120,8 +132,7 @@ export const prepareSectorGrid = (
         tile.blocked = false;
       }
     }
-    return tile;
-  });
+  }
 
   return { grid, hexsize, baseBiome, villageWallPlan };
 };

@@ -1555,7 +1555,8 @@ describe("physical world lighting", () => {
         .spyOn(HTMLCanvasElement.prototype, "getContext")
         .mockImplementation(((kind: string) =>
           kind === "2d" ? canvasContext : null) as HTMLCanvasElement["getContext"]);
-      const tile = { col: 1, row: 1, x: 40, y: 40, width: 20, height: 20 };
+      // Keep the rock above the screen-space cutoff for detailed ground lighting.
+      const tile = { col: 1, row: 1, x: 10, y: 10, width: 80, height: 80 };
       try {
         const descriptions = sectorSpriteDescriptions({
           grid: { getHex: () => tile } as never,

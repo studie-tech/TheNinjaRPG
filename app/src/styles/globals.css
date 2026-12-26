@@ -1211,14 +1211,34 @@ html[data-reading-palette] .tnr-pixel-game [data-content-box] :where(h1, h2, h3,
   }
 }
 
-/* The portalled world covers the game page; timers and animated artwork need no background paint. */
-[data-world-page][data-world-covered="true"] {
-  content-visibility: hidden;
+@media (prefers-reduced-motion: no-preference) {
+  .world-hand-seal {
+    animation: hand-seal-glow 2.4s ease-in-out 0.6s 2;
+  }
 }
 
-[data-world-page][data-world-covered="true"],
-[data-world-page][data-world-covered="true"] * {
-  animation-play-state: paused !important;
+@keyframes hand-seal-glow {
+  50% {
+    filter: drop-shadow(0 0 7px #ffc14a) brightness(1.2);
+  }
+}
+
+/* The Jump button occupies 4rem on touch screens. Keep the action stack a further
+   1rem above it. */
+@media (any-pointer: coarse) {
+  [data-sector-touch-controls] {
+    bottom: var(--sector-corner-bottom, 1rem);
+  }
+  [data-map-root]:has([data-sector-touch-controls]) [data-sector-corner-actions] {
+    --actions-bottom: calc(var(--sector-corner-bottom, 1rem) + 5rem);
+    bottom: var(--actions-bottom);
+    max-height: calc(100% - var(--actions-bottom) - 1rem);
+    overflow-y: auto;
+    /* Scroll the stack on short screens without collapsing the location card. */
+    & > * {
+      flex-shrink: 0;
+    }
+  }
 }
 
 /*

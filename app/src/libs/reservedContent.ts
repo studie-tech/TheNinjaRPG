@@ -36,7 +36,9 @@ import {
   TUTORIAL_STARTER_QUEST_ID,
   VILLAGE_PROTECTOR_AI_ID,
 } from "@/drizzle/constants";
+import { sharedNpcPortraits } from "@/libs/characterSprites/sharedNpcPortraits";
 import { KESSEN_RESERVED_ITEM_IDS } from "@/libs/kessen/reservedContent";
+import { npcPortraitOutfits } from "@/libs/rendering/world3d/actorAppearance";
 
 /**
  * Content referenced by game code, grouped by the table that owns the ID. Add code
@@ -57,48 +59,72 @@ export const RESERVED_CONTENT_IDS: Readonly<
     BLACKSTEEL_DOUBLE_AI_ID,
     BLACKSTEEL_COURIER_AI_ID,
     ARRIVAL_PUP_AI_ID,
+    ...sharedNpcPortraits.map(({ userId }) => userId),
   ],
   asset: [
-    ID_ANIMATION_SMOKE,
-    ID_ANIMATION_HIT,
-    ID_ANIMATION_HEAL,
-    ID_SFX_SMOKE,
-    ID_SFX_HIT,
-    ID_SFX_HEAL,
-    ID_SFX_MOVE,
-    ID_SFX_CLEANSE,
-    ID_SFX_CLEAR,
-    ID_SFX_TRANSFORMATION_SURGE,
-    ID_SFX_TRANSFORMATION_BURST,
-    ...Object.values(TD_SFX),
-    ...Object.values(CS_SFX),
-    // Character creation and masked identities select these character designs by ID.
-    "body",
-    "head-hard",
-    "head-soft",
-    "head-sharp",
-    "hair-short",
-    "hair-long",
-    "beard-long",
-    "beard-full",
-    "beard-stubble",
-    "shirt",
-    "pants",
-    "sandals",
-    "hood",
-    "mask",
-    "glasses",
-    "piercing",
-    "bandana",
-    "tattoo",
-    "scar",
-    // Worn by Lemu on the map, in the opening of the Academy Trials.
-    "leather",
-    "leggings",
-    "boots",
-    "gloves",
-    "armarmour",
-    "belt",
+    ...new Set([
+      ID_ANIMATION_SMOKE,
+      ID_ANIMATION_HIT,
+      ID_ANIMATION_HEAL,
+      ID_SFX_SMOKE,
+      ID_SFX_HIT,
+      ID_SFX_HEAL,
+      ID_SFX_MOVE,
+      ID_SFX_CLEANSE,
+      ID_SFX_CLEAR,
+      ID_SFX_TRANSFORMATION_SURGE,
+      ID_SFX_TRANSFORMATION_BURST,
+      ...Object.values(TD_SFX),
+      ...Object.values(CS_SFX),
+      // Character creation and masked identities select these character designs by ID.
+      "body",
+      "head-hard",
+      "head-soft",
+      "head-sharp",
+      "hair-short",
+      "hair-long",
+      "beard-long",
+      "beard-full",
+      "beard-stubble",
+      "shirt",
+      "pants",
+      "sandals",
+      "hood",
+      "mask",
+      "glasses",
+      "piercing",
+      "bandana",
+      "tattoo",
+      "scar",
+      // Story encounters and the opening of the Academy Trials.
+      "tactical-cuirass",
+      "leather",
+      "leggings",
+      "boots",
+      "gloves",
+      "armarmour",
+      "belt",
+      // Fixed Tower Defense and Silent Blade outfits also use these designs directly.
+      "shuriken",
+      "shirt-sleeveless",
+      "chainmail",
+      "helmet",
+      "hair-braid",
+      "bow",
+      "club",
+      "wide-hat",
+      "saber",
+      "spear",
+      "crossbow",
+      "scimitar",
+      "whip",
+      "rapier",
+      // Portraits can render a design directly, without a matching item row.
+      ...[...npcPortraitOutfits, ...sharedNpcPortraits].flatMap(({ appearance }) =>
+        appearance.layers.map((layer) => layer.profile),
+      ),
+      ...sharedNpcPortraits.map(({ profile }) => profile),
+    ]),
   ],
   badge: [],
   bloodline: [HEAVENLY_SONATA_BLOODLINE_ID, BLUE_BLADE_EYES_BLOODLINE_ID],
@@ -109,6 +135,7 @@ export const RESERVED_CONTENT_IDS: Readonly<
     TUTORIAL_ITEM_ID,
     ...HOME_FURNITURE_STARTERS.map(({ itemId }) => itemId),
     ...KESSEN_RESERVED_ITEM_IDS,
+    ...sharedNpcPortraits.map(({ itemId }) => itemId),
   ],
   item_variant: [],
   jutsu: [TUTORIAL_JUTSU_ID, SAGE_MODE_ACTIVATION_JUTSU_ID],
@@ -142,6 +169,26 @@ export const reservedContentDeletionError = (
   isReservedContent(type, id)
     ? "Cannot delete reserved content: game code depends on this ID. Remove its code references and reservation before deleting it."
     : null;
+
+/** Shared portraits and their clones lose the whole outfit without this chest design. */
+export const reservedNpcGarmentError = (
+  itemId: string,
+  slot: string,
+  profile: string | null,
+  variantId?: string,
+): string | null => {
+  const portrait = sharedNpcPortraits.find((entry) => entry.itemId === itemId);
+  if (!portrait) return null;
+  if (
+    variantId !== undefined &&
+    (!portrait.variantId ||
+      collator.compare(portrait.variantId, variantId.trimEnd()) !== 0)
+  )
+    return null;
+  return slot === "CHEST" && profile === portrait.profile
+    ? null
+    : `This garment identifies an NPC. Keep the CHEST slot and the ${portrait.profile} design.`;
+};
 
 /**
  * Explain why a reserved quest's placement change is rejected: a story chapter whose

@@ -19,7 +19,9 @@ import { PixelGameLayout } from "@/components/layout/PixelGameLayout";
 import * as LayoutSidebars from "@/components/layout/shared/LayoutSidebars";
 import type { GameLayoutRenderProps } from "@/components/layout/shared/layoutTypes";
 import { layoutVariantClasses } from "@/components/layout/shared/layoutVariants";
+import * as mobileNav from "@/components/layout/shared/MobileGameNav";
 import { useCombatPreferences } from "@/hooks/combat";
+import * as gameLayout from "@/hooks/useGameLayout";
 import * as iframeMute from "@/hooks/useIframeMute";
 import * as Footer from "@/layout/Footer";
 import { GameSettingsPanel } from "@/layout/GameSettings";
@@ -242,6 +244,24 @@ describe("sidebar sides in flex layouts", () => {
   });
 });
 
+it("offers the hand seal shortcut only after character creation", () => {
+  mockFrameChrome();
+  const selectLayout = vi.fn();
+  vi.spyOn(mobileNav, "MobileGameNav").mockReturnValue(null);
+  vi.spyOn(gameLayout, "useSelectGameLayout").mockReturnValue(selectLayout);
+  const props = renderProps("default");
+  const view = render(<ClassicGameLayout {...props} />);
+  const name = "Switch to World Centric";
+  expect(view.queryByRole("button", { name })).toBeNull();
+  const userData = {
+    userId: "player",
+    status: "AWAKE",
+  } as GameLayoutRenderProps["userData"];
+  view.rerender(<ClassicGameLayout {...props} userData={userData} />);
+  fireEvent.click(view.getByRole("button", { name }));
+  expect(selectLayout).toHaveBeenCalledWith("sector");
+});
+
 describe("Classic light layout", () => {
   it.each([false, true])(
     "keeps one set of account and settings buttons when the banner is hidden (%p)",
@@ -331,7 +351,7 @@ describe("game settings categories", () => {
     });
     const lighting = view.getByRole("switch", { name: "Day/night colors" });
     const shadows = view.getByRole("switch", { name: "Shadows" });
-    const animations = view.getByRole("switch", { name: "Sprite animations" });
+    const animations = view.getByRole("switch", { name: "Animations" });
     fireEvent.click(shadows);
     fireEvent.click(animations);
     fireEvent.click(lighting);
@@ -362,7 +382,7 @@ describe("game settings categories", () => {
     });
     const sharedShadows = view.getByRole("switch", { name: "Shadows" });
     fireEvent.click(sharedShadows);
-    fireEvent.click(view.getByRole("switch", { name: "Sprite animations" }));
+    fireEvent.click(view.getByRole("switch", { name: "Animations" }));
     fireEvent.click(view.getByRole("button", { name: "Open combat settings" }));
     let dialog = within(view.getByRole("dialog", { name: "Combat settings" }));
     expect(
@@ -377,9 +397,7 @@ describe("game settings categories", () => {
       dialog.getByRole("switch", { name: "Shadows" }).getAttribute("aria-checked"),
     ).toBe("false");
     expect(
-      dialog
-        .getByRole("switch", { name: "Sprite animations" })
-        .getAttribute("aria-checked"),
+      dialog.getByRole("switch", { name: "Animations" }).getAttribute("aria-checked"),
     ).toBe("false");
     fireEvent.click(dialog.getByRole("switch", { name: "Day/night colors" }));
     expect(sharedShadows.hasAttribute("disabled")).toBe(false);

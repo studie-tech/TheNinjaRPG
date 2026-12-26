@@ -15,8 +15,8 @@ import {
   HEAL_PERCENTAGES,
   HealPercentageButtons,
 } from "@/layout/HealPercentageButtons";
-import Image from "@/layout/Image";
 import Loader from "@/layout/Loader";
+import { PageBanner } from "@/layout/PageArt";
 import StatusBar from "@/layout/StatusBar";
 import Table, { type ColumnDefinitionType } from "@/layout/Table";
 import { WarTornRevival } from "@/layout/WarTornRevival";
@@ -107,14 +107,7 @@ export function HospitalScreen() {
       defaultBackHref="/village"
       padding={false}
     >
-      <Image
-        alt="hospital-image"
-        src={IMG_BUILDING_HOSPITAL}
-        width={512}
-        height={195}
-        className="w-full"
-        priority={true}
-      />
+      <PageBanner src={IMG_BUILDING_HOSPITAL} alt="hospital-image" />
       <WarTornRevival revival={revival} />
       {!isPending && isHospitalized && userData && healFinishAt && (
         <div className="p-3">

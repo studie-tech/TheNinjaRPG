@@ -95,6 +95,8 @@ export const StealthControls: React.FC<{
       },
     });
 
+  // Alias the procedure so its action name is not interpreted as a React hook.
+  const { useSensory: activateSensory } = api.stealth;
   const { mutate: scanSensory, isPending: isScanningSensory } =
     activateSensory.useMutation({
       onMutate: prepareUserUpdate,
@@ -235,6 +237,3 @@ export const StealthControls: React.FC<{
     </>
   );
 };
-
-// Alias the procedure so its action name is not interpreted as a React hook.
-const activateSensory = api.stealth.useSensory;

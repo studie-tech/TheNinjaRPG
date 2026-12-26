@@ -1,6 +1,9 @@
 import { afterEach, expect, it, vi } from "bun:test";
-import { cleanup, fireEvent, render } from "@testing-library/react";
-import { MapLocationActions } from "@/layout/MapLocationActions";
+import { act, cleanup, fireEvent, render, renderHook } from "@testing-library/react";
+import {
+  MapLocationActions,
+  useMapLocationSelection,
+} from "@/layout/MapLocationActions";
 import type { MapLocation } from "@/validators/mapLocation";
 
 afterEach(cleanup);
@@ -65,4 +68,41 @@ it("keeps bound NPC progress in the NPC interaction flow", () => {
   expect(view.queryByRole("button", { name: /^Quest$/ })).toBeNull();
   expect(view.getByText("Speak with the NPC here to continue.")).toBeTruthy();
   expect(onQuest).not.toHaveBeenCalled();
+});
+
+it("keeps a tapped entrance through touch release and mouse travel to the card", () => {
+  const hut = { ...tower, id: "hut", longitude: 9 };
+  const { result, rerender } = renderHook(
+    ({ sector, arrived }: { sector: number; arrived: MapLocation[] }) =>
+      useMapLocationSelection(sector, [tower, hut], arrived),
+    { initialProps: { sector: tower.sector, arrived: [] as MapLocation[] } },
+  );
+  const { pinLocation, onHover } = result.current;
+  act(() => onHover(tower.id, "touch"));
+  expect(result.current.location).toBeUndefined();
+  act(() => onHover(tower.id, "mouse"));
+  expect(result.current.location).toBe(tower);
+  act(() => onHover(null, "mouse"));
+  expect(result.current.location).toBeUndefined();
+
+  act(() => pinLocation(tower.id));
+  act(() => onHover(null, null));
+  act(() => onHover(null, null));
+  expect(result.current.location).toBe(tower);
+  act(() => onHover(hut.id, "mouse"));
+  act(() => onHover(null, "mouse"));
+  expect(result.current.location).toBe(tower);
+  act(() => pinLocation(null));
+  expect(result.current.location).toBeUndefined();
+
+  act(() => pinLocation(tower.id));
+  act(() => pinLocation(hut.id));
+  expect(result.current.location).toBe(hut);
+  rerender({ sector: tower.sector, arrived: [hut] });
+  rerender({ sector: tower.sector, arrived: [] });
+  expect(result.current.location).toBeUndefined();
+  act(() => pinLocation(tower.id));
+  rerender({ sector: tower.sector + 1, arrived: [] });
+  rerender({ sector: tower.sector, arrived: [] });
+  expect(result.current.location).toBeUndefined();
 });

@@ -23,6 +23,7 @@ import { getServerPusher, updateUserOnMap } from "@/libs/pusher";
 import { filterQuestTrackersForDbPersist, getNewTrackers } from "@/libs/quest";
 import { hasRequiredRank } from "@/libs/rank";
 import { getUserRegenerationGain } from "@/libs/regeneration";
+import { isUserCurrentlyStealthed } from "@/libs/stealth";
 import { getTerritoryWarBoost } from "@/libs/territoryWar";
 import {
   executeResultForUserHeal,
@@ -282,7 +283,16 @@ export const hospitalRouter = createTRPCRouter({
         : pools.includes("Health")
           ? Math.min(t.curHealth + toHeal, t.maxHealth)
           : t.curHealth;
-      after(() => updateUserOnMap(pusher, t.sector, { ...t, curHealth: healedHealth }));
+      // The recipient may have moved before this broadcast reaches the sector.
+      if (!isUserCurrentlyStealthed(t)) {
+        after(() =>
+          pusher.trigger(t.sector.toString(), "health", {
+            userId: t.userId,
+            curHealth: healedHealth,
+            maxHealth: t.maxHealth,
+          }),
+        );
+      }
       return actionReadinessResponse(
         {
           success: true,

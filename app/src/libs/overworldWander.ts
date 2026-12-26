@@ -19,6 +19,9 @@ const WANDER_REST_MS = 6000;
 const PATROL_REST_MS = 800;
 /** Members of a group set off up to this long after their leader. */
 const WANDER_FOLLOW_MS = 900;
+/** Time to pivot in place before taking the first step or leaving a bend. */
+export const WILDLIFE_TURN_MS = 950;
+const MAX_MEMBER_PACE = 1.15;
 /** Members keep within this many hexes of their leader's spot. */
 const MEMBER_SPREAD = [0.45, 0.9] as const;
 
@@ -159,9 +162,17 @@ export type WanderConfig = {
   radius: number;
   /** From {@link wanderSpots}; computed once per anchor. */
   spots: readonly WanderTile[];
+  /** Ambient wildlife times each hex to its scaled walk cycle. */
+  stepMs?: number;
   /** Village-only protectors follow a continuous circuit with brief destination pauses. */
   villageOnly?: boolean;
 };
+
+// Allow the slowest follower (1.15 times the leader's walk) to finish even
+// on a full-diameter crossing. Interactive NPCs keep their longer rest window.
+const wanderCycleMs = ({ radius, stepMs }: WanderConfig) =>
+  WANDER_REST_MS +
+  2 * Math.max(1, radius) * (stepMs ? stepMs * MAX_MEMBER_PACE : WANDER_STEP_MS * 2);
 
 /** Which wander cycle the clock is in, and how far into it. Cheap enough for every frame. */
 export const wanderClock = (config: WanderConfig, timeMs: number) => {
@@ -183,7 +194,7 @@ export const wanderClock = (config: WanderConfig, timeMs: number) => {
       into: within - (low ? (route.ends[low - 1] as number) : 0),
     };
   }
-  const cycleMs = WANDER_REST_MS + 2 * Math.max(1, config.radius) * WANDER_STEP_MS * 2;
+  const cycleMs = wanderCycleMs(config);
   const shifted = timeMs + (base % cycleMs);
   const cycle = Math.floor(shifted / cycleMs);
   return { cycle, into: shifted - cycle * cycleMs };
@@ -204,9 +215,9 @@ export const wanderLeg = (
     const { legs } = patrolCircuit(config);
     return legs[((cycle % legs.length) + legs.length) % legs.length] as WanderLeg;
   }
-  const { anchor, radius, spots } = config;
+  const { anchor, spots, stepMs } = config;
   const base = seedHash(config.seed);
-  const cycleMs = WANDER_REST_MS + 2 * Math.max(1, radius) * WANDER_STEP_MS * 2;
+  const cycleMs = wanderCycleMs(config);
   const from = spotFor(spots, base, cycle - 1),
     to = spotFor(spots, base, cycle);
   const via = clearLine(spots, from, to) ? null : anchor;
@@ -214,13 +225,23 @@ export const wanderLeg = (
     ? oddQHexDistance(from.x, from.y, via.x, via.y) +
       oddQHexDistance(via.x, via.y, to.x, to.y)
     : oddQHexDistance(from.x, from.y, to.x, to.y);
-  const walkMs = steps * WANDER_STEP_MS;
-  const slack = Math.max(0, cycleMs - walkMs - WANDER_FOLLOW_MS - WANDER_REST_MS);
+  // Followers can change their footing even when the leader stays on the same tile.
+  const walkMs = stepMs
+    ? Math.max(steps, member ? 0.6 : 0) * stepMs
+    : steps * WANDER_STEP_MS;
+  const slack = Math.max(
+    0,
+    cycleMs -
+      walkMs * (stepMs ? MAX_MEMBER_PACE : 1) -
+      WANDER_FOLLOW_MS -
+      WANDER_REST_MS,
+  );
   return {
     from,
     to,
     via,
     departAt:
+      (stepMs ? WILDLIFE_TURN_MS : 0) +
       unit(mix(base, cycle, 7)) * slack +
       (member
         ? 250 + unit(mix(base, cycle, member + 11)) * (WANDER_FOLLOW_MS - 250)
@@ -375,7 +396,7 @@ const memberOffset = (base: number, cycle: number, member: number) => {
 
 /** Followers walk a little slower or faster, so a herd strings out on the way. */
 const memberPace = (base: number, member: number) =>
-  member ? 0.9 + unit(mix(base, member, 71)) * 0.25 : 1;
+  member ? 0.9 + unit(mix(base, member, 71)) * (MAX_MEMBER_PACE - 0.9) : 1;
 
 const seedHashes = new Map<string, number>();
 /** {@link hashString} of a seed, remembered since renderers ask for it every frame. */

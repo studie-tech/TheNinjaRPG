@@ -81,6 +81,12 @@ import { getReskinnedBloodline } from "@/libs/bloodline";
 import type { SpriteUser } from "@/libs/characterSprites/appearance";
 import { characterFeatureProfile } from "@/libs/characterSprites/features";
 import {
+  resolveNpcBase,
+  resolveNpcCosmetic,
+  resolveNpcInventory,
+  sharedNpcPortrait,
+} from "@/libs/characterSprites/npcEquipment";
+import {
   deletedReason,
   editedReason,
   outdateProposalsFor,
@@ -179,6 +185,7 @@ import {
   getNoJutsuEquippedNotifications,
   getUserFactionNotifications,
 } from "@/libs/userNotifications";
+import { copyAiWardrobe, findAiForClone, type WardrobeSlot } from "@/queries/ai";
 import { fetchSquad } from "@/queries/anbu";
 import { selectCharacterLibrary } from "@/queries/asset";
 import { incrementUserBank } from "@/queries/bank";
@@ -264,7 +271,6 @@ import {
   listUserDataForGetAllAiNames,
   listUserDataForGetStrongestUsers,
   listUserDataForSearchUsers,
-  listUserItemsByUserId,
   listUserJutsuByUserId,
   listUserPetForGetPetImageGenerationForStaff,
   selectQuestForFetchQuestBootstrap,
@@ -1559,22 +1565,23 @@ export const profileRouter = createTRPCRouter({
     .output(baseServerResponse)
     .mutation(async ({ ctx, input }) => {
       // Fetch
-      const [user, aiData, jutsuData, itemData, nindoData, animationBindings] =
-        await Promise.all([
+      const [user, source, jutsuData, nindoData, animationBindings] = await Promise.all(
+        [
           fetchUser(ctx.drizzle, ctx.userId),
-          findUserById(ctx.drizzle, input.id),
+          findAiForClone(ctx.drizzle, input.id),
           listUserJutsuByUserId(ctx.drizzle, input.id),
-          listUserItemsByUserId(ctx.drizzle, input.id),
           findUserNindoByUserId(ctx.drizzle, input.id),
           listAiSpriteAnimationBindings(ctx.drizzle, input.id),
-        ]);
+        ],
+      );
       // Guard
       if (user.isBanned)
         return errorResponse("You are banned and cannot perform this action");
-      if (!aiData) return errorResponse("AI not found");
-      if (!aiData.isAi) return errorResponse("Not an AI");
+      if (!source) return errorResponse("AI not found");
+      if (!source.isAi) return errorResponse("Not an AI");
       if (!canChangeContent(user.role)) return errorResponse("Not allowed");
 
+      const { items: itemData, cosmeticSlots, ...aiData } = source;
       // Pick a free name: "<name> - copy", then "<name> - copy 2", ...
       const candidates = cloneAiUsernameCandidates(aiData.username);
       const taken = await listTakenUsernamesForCloneAi(ctx.drizzle, candidates);
@@ -1585,8 +1592,35 @@ export const profileRouter = createTRPCRouter({
         );
       }
 
-      // Create new AI with copied data
-      aiData.userId = nanoid();
+      // Capture fitted gear as cosmetics. Equipping the clone's items would enable combat effects.
+      const portrait = resolveNpcBase(source);
+      const fitted = resolveNpcInventory(itemData, portrait?.outfit?.equipmentSlots);
+      const cloneId = nanoid();
+      const wardrobe = new Map<WardrobeSlot["slot"], WardrobeSlot>();
+      for (const owned of itemData) {
+        const slot = owned.equipped;
+        if (!fitted[owned.id] || wardrobe.has(slot)) continue;
+        wardrobe.set(slot, {
+          userId: cloneId,
+          slot,
+          itemId: owned.itemId,
+          variantId: owned.activeVariant ? owned.activeVariantId : null,
+        });
+      }
+      for (const saved of cosmeticSlots) {
+        const { slot, itemId, variantId } = saved;
+        if (wardrobe.has(slot) && portrait && !resolveNpcCosmetic(portrait.base, saved))
+          continue;
+        wardrobe.set(slot, { userId: cloneId, slot, itemId, variantId });
+      }
+      const identity = sharedNpcPortrait(aiData);
+      if (identity) {
+        aiData.spriteWardrobe = {
+          ...(aiData.spriteWardrobe ?? defaultSpriteWardrobe),
+          npcBase: identity.key,
+        };
+      }
+      aiData.userId = cloneId;
       aiData.username = username;
       aiData.createdAt = new Date();
       aiData.updatedAt = new Date();
@@ -1602,6 +1636,7 @@ export const profileRouter = createTRPCRouter({
         throw error;
       }
       await Promise.all([
+        ...(wardrobe.size ? [copyAiWardrobe(ctx.drizzle, [...wardrobe.values()])] : []),
         // Clone the bindings, retaining the same immutable sheets in the shared library.
         ...(animationBindings.length
           ? [

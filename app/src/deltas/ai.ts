@@ -1,3 +1,12 @@
+import type { RouterInputs, RouterOutputs } from "@/app/_trpc/client";
+import type { ItemSlot } from "@/drizzle/constants";
+import {
+  npcCosmeticLayer,
+  type resolveItemSprite,
+  withSpriteEquipment,
+} from "@/libs/characterSprites/appearance";
+import type { SpriteLayer } from "@/validators/characterSprites";
+
 /** Point the player's profile at the AI rules their active jutsu loadout now fights with. */
 export const getToggleAiProfileUserUpdate = (
   jutsuLoadout: string,
@@ -27,3 +36,43 @@ export const getToggledAiLoadouts = <
         }
       : loadout,
   );
+
+/** Report just the confirmed equipment selection and its fitted visual layer. */
+export const getAiWardrobeUpdate = (
+  slot: ItemSlot,
+  original: SpriteLayer,
+  choice?: {
+    itemId: string;
+    variantId: string | null;
+    visual: ReturnType<typeof resolveItemSprite>;
+  },
+) => ({
+  slot,
+  saved: choice ? { itemId: choice.itemId, variantId: choice.variantId } : null,
+  layer: npcCosmeticLayer(slot, original, choice?.visual),
+});
+
+/** Patch only the edited slot when the cached outfit still matches the editor's draft. */
+export const applyAiWardrobeUpdate = (
+  current: RouterOutputs["ai"]["getWardrobe"],
+  input: RouterInputs["ai"]["saveWardrobe"],
+  update: ReturnType<typeof getAiWardrobeUpdate>,
+) => {
+  const target = current?.slots.find((entry) => entry.slot === input.slot);
+  if (
+    current?.id !== input.id ||
+    !target ||
+    target.saved?.itemId !== input.expected?.itemId ||
+    target.saved?.variantId !== input.expected?.variantId ||
+    update.slot !== target.slot ||
+    update.layer.slot !== target.layer.slot
+  )
+    return;
+  return {
+    ...current,
+    appearance: withSpriteEquipment(current.appearance, [update.layer]),
+    slots: current.slots.map((entry) =>
+      entry === target ? { ...entry, saved: update.saved } : entry,
+    ),
+  };
+};

@@ -14,12 +14,14 @@ import {
 import { useDayNightCycle } from "@/hooks/day-night-cycle";
 import Countdown from "@/layout/Countdown";
 import { getWorldCyclePosition, getWorldCycleState } from "@/libs/dayNight";
-import type { WorldWeather } from "@/libs/rendering/worldWeather";
+import type { WorldWeather } from "@/libs/rendering/worldWeatherState";
 import { isStaffRole } from "@/utils/permissions";
+import { formatClockTime } from "@/utils/time";
 import { useUserDataSelector } from "@/utils/UserContext";
 
 type DayNightIndicatorProps = {
   className?: string;
+  isWorldHud?: boolean;
   previewDate?: Date | null;
   onPreviewDateChange?: (date: Date | null) => void;
   previewWeather?: WorldWeather | null;
@@ -29,6 +31,7 @@ type DayNightIndicatorProps = {
 /** Shows live world time, with local staff controls for the owning map's lighting and weather. */
 export const DayNightIndicator = memo(function DayNightIndicator({
   className,
+  isWorldHud = false,
   previewDate = null,
   onPreviewDateChange,
   previewWeather = null,
@@ -56,42 +59,59 @@ export const DayNightIndicator = memo(function DayNightIndicator({
       1440,
   );
   const clock = `${String(Math.floor(minutes / 60)).padStart(2, "0")}:${String(minutes % 60).padStart(2, "0")}`;
-  const indicator = (
+  const PhaseIcon = cycle.phase === "day" ? Sun : Moon;
+  const phase = cycle.phase === "day" ? "Day" : "Night";
+  const details =
+    selectedDate || selectedWeather ? (
+      <>
+        Preview ·{" "}
+        {selectedDate ? clock : selectedWeather && WEATHER_LABELS[selectedWeather.kind]}
+      </>
+    ) : (
+      <>
+        {cycle.phase === "day" ? "Night" : "Day"} in{" "}
+        <Countdown
+          targetDate={cycle.nextPhaseAt}
+          timeDiff={timeDiff}
+          format={isWorldHud ? formatClockTime : undefined}
+        />
+      </>
+    );
+  const indicator = isWorldHud ? (
+    <span className="world-clock">
+      <PhaseIcon aria-hidden />
+      <span>
+        <strong>{phase}</strong>
+        <span className="block tabular-nums">{details}</span>
+      </span>
+      {canPreview && <SlidersHorizontal aria-hidden />}
+    </span>
+  ) : (
     <>
       <span className="flex items-center gap-2 text-sm font-medium">
-        {cycle.phase === "day" ? (
-          <Sun className="h-4 w-4 text-amber-700 dark:text-amber-400" />
-        ) : (
-          <Moon className="h-4 w-4 text-indigo-600 dark:text-indigo-300" />
-        )}
-        {cycle.phase === "day" ? "Day" : "Night"}
+        <PhaseIcon
+          className={
+            cycle.phase === "day"
+              ? "h-4 w-4 text-amber-700 dark:text-amber-400"
+              : "h-4 w-4 text-indigo-600 dark:text-indigo-300"
+          }
+        />
+        {phase}
         {canPreview && (
           <SlidersHorizontal className="text-muted-foreground ml-auto h-3 w-3" />
         )}
       </span>
-      <span className="text-muted-foreground block text-xs">
-        {selectedDate || selectedWeather ? (
-          <>
-            Preview ·{" "}
-            {selectedDate
-              ? clock
-              : selectedWeather && WEATHER_LABELS[selectedWeather.kind]}
-          </>
-        ) : (
-          <>
-            {cycle.phase === "day" ? "Night" : "Day"} in{" "}
-            <Countdown targetDate={cycle.nextPhaseAt} timeDiff={timeDiff} />
-          </>
-        )}
-      </span>
+      <span className="text-muted-foreground block text-xs">{details}</span>
     </>
   );
-
+  const previewClass = isWorldHud ? "world-preview world-glass" : "";
   return (
     <div
       className={
-        className ??
-        "bg-background/90 rounded-lg border px-3 py-2 shadow-md backdrop-blur-sm"
+        isWorldHud
+          ? "world-glass p-[3px]"
+          : (className ??
+            "bg-background/90 rounded-lg border px-3 py-2 shadow-md backdrop-blur-sm")
       }
     >
       {canPreview ? (
@@ -100,12 +120,20 @@ export const DayNightIndicator = memo(function DayNightIndicator({
             <button
               type="button"
               aria-label="Preview map lighting and weather"
-              className="focus-visible:ring-ring block w-full cursor-pointer rounded-sm text-left outline-hidden focus-visible:ring-2"
+              className={
+                isWorldHud
+                  ? "block w-full cursor-pointer rounded-lg text-left focus-visible:outline-2 focus-visible:outline-[#efd099]"
+                  : "focus-visible:ring-ring block w-full cursor-pointer rounded-sm text-left outline-hidden focus-visible:ring-2"
+              }
             >
               {indicator}
             </button>
           </PopoverTrigger>
-          <PopoverContent align="end" sideOffset={8} className="z-[60] w-64 p-3">
+          <PopoverContent
+            align={isWorldHud ? "center" : "end"}
+            sideOffset={8}
+            className={`z-[60] w-64 p-3 ${previewClass}`}
+          >
             <div className="mb-3 flex items-center justify-between gap-3">
               <span className="text-sm font-medium">World preview</span>
               <Button
@@ -175,7 +203,7 @@ export const DayNightIndicator = memo(function DayNightIndicator({
                     <SelectTrigger id={weatherId} className="h-8 w-36 px-2 text-xs">
                       <SelectValue />
                     </SelectTrigger>
-                    <SelectContent className="z-[70]">
+                    <SelectContent className={`z-[70] ${previewClass}`}>
                       <SelectItem value="auto">Regional</SelectItem>
                       {Object.entries(WEATHER_LABELS).map(([value, label]) => (
                         <SelectItem key={value} value={value}>

@@ -300,6 +300,17 @@ describeWithDatabase("hospital self-healing", () => {
     );
   });
 
+  it("keeps a stealthed healer off the sector channel", async () => {
+    await insertLegendaryHealer({
+      stealthActive: true,
+      stealthActivatedAt: new Date(),
+    });
+    const api = await callerFor(hospitalRouter, USER_ID);
+    const result = await api.userHeal({ userId: USER_ID, healPercentage: 100 });
+    expect(result.success).toBe(true);
+    expect(trigger).not.toHaveBeenCalled();
+  });
+
   it("allows only one of two concurrent self-heals from the same snapshot", async () => {
     await insertLegendaryHealer();
     const api = await callerFor(hospitalRouter, USER_ID);
@@ -649,12 +660,11 @@ describeWithDatabase("hospital healing another user", () => {
       "event",
       expect.objectContaining({ type: "userMessage" }),
     );
-    // The map receives the healed state, not the pre-heal snapshot.
-    expect(trigger).toHaveBeenCalledWith(
-      expect.any(String),
-      "event",
-      expect.objectContaining({ userId: TARGET_ID, curHealth: 1000 }),
-    );
+    expect(trigger).toHaveBeenCalledWith(target!.sector.toString(), "health", {
+      userId: TARGET_ID,
+      curHealth: 1000,
+      maxHealth: 1000,
+    });
   });
 
   it("settles a hospitalized target's Energy before resetting its recovery clock", async () => {

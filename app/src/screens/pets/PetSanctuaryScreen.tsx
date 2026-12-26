@@ -6,8 +6,8 @@ import {
   PET_SANCTUARY_NAME,
 } from "@/drizzle/constants";
 import ContentBox from "@/layout/ContentBox";
-import Image from "@/layout/Image";
 import Loader from "@/layout/Loader";
+import { PageBanner } from "@/layout/PageArt";
 import { PetAcquisition } from "@/layout/PetAcquisition";
 import { SystemIntroBanner } from "@/layout/SystemIntroBanner";
 import { useRequireInVillage } from "@/utils/UserContext";
@@ -27,13 +27,11 @@ export function PetSanctuaryScreen() {
         defaultBackHref="/village"
       >
         <SystemIntroBanner system="pets" className="m-3" />
-        <Image
+        <PageBanner
           src={IMG_BUILDING_PET_SANCTUARY}
           alt="The Bondkeeper Sanctuary beneath Wake Island's cedars"
           width={1536}
           height={572}
-          className="w-full"
-          priority
         />
         <details className="p-3 text-sm">
           <summary className="cursor-pointer font-semibold">

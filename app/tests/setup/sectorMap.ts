@@ -1,4 +1,5 @@
 import { SECTOR_MAP_VERSION } from "@/drizzle/constants";
+import type { TravelActorsSnapshot } from "@/libs/rendering/travelPlacements";
 import type {
   NormalizedSectorMap,
   NormalizedSectorTile,
@@ -43,3 +44,29 @@ export const sectorMap = (
   metadata: { importedAt: "2026-01-01T00:00:00.000Z", source: "tiled" },
   ...overrides,
 });
+
+/** A viewer with an unfinished rescue objective on the specified sector tile. */
+export const viewerWithRescueQuest = (
+  { viewer, sector }: Pick<TravelActorsSnapshot, "viewer" | "sector">,
+  longitude: number,
+  latitude: number,
+) => {
+  const objective = {
+    id: "ridge",
+    task: "move_to_location",
+    sector,
+    longitude,
+    latitude,
+    image: "https://uploadthing.b-cdn.net/f/ridge.webp",
+  };
+  const quest = {
+    id: "rescue",
+    consecutiveObjectives: false,
+    content: { objectives: [objective] },
+  };
+  return {
+    ...viewer,
+    userQuests: [{ quest }],
+    questData: [{ id: quest.id, goals: [{ id: objective.id, done: false }] }],
+  } as TravelActorsSnapshot["viewer"];
+};

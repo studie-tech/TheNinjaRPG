@@ -12,6 +12,9 @@ import { WORLD_LANDMARKS } from "@/libs/sector-map/landmarks";
 import { isTutorialActive } from "@/libs/tutorialStatus";
 import type { QuestTrackerType } from "@/validators/objectives";
 
+/** Vertical room reserved for the tutorial's hand beside a highlighted control, in CSS pixels. */
+export const TUTORIAL_MAP_POINTER_CLEARANCE_PX = 64;
+
 /**
  * Game actions a tutorial step can wait for. Pages report the action through
  * `completeTutorialAction`, and the step whose `advanceOn` matches moves on, so
@@ -36,6 +39,24 @@ export const TutorialTriggers = [
   "combatAction",
 ] as const;
 export type TutorialTrigger = (typeof TutorialTriggers)[number];
+
+/** A travel lesson can locate a dialog that has no authored destination of its own. */
+export const tutorialTravelDestination = (
+  step?: {
+    advanceOn?: TutorialTrigger;
+    relatedValue?: number | string;
+    objectiveId?: TutorialObjectiveRef;
+  } | null,
+) =>
+  step?.advanceOn === "travelArrive" &&
+  typeof step.relatedValue === "number" &&
+  step.objectiveId
+    ? {
+        questId: TUTORIAL_STARTER_QUEST_ID,
+        objectiveIds: toObjectiveIds(step.objectiveId),
+        sector: step.relatedValue,
+      }
+    : null;
 
 /** Step that has the player take their first steps on the sector map, over to Lemu. */
 export const TUTORIAL_ARRIVAL_STEP_ID = "arrival-welcome";

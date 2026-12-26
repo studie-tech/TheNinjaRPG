@@ -20,7 +20,6 @@ import {
   ChakraStormPaused,
   ChakraStormResults,
 } from "@/layout/ChakraStormHud";
-import Loader from "@/layout/Loader";
 import { MiniGameJoystick } from "@/layout/MiniGameJoystick";
 import type { CsStage } from "@/libs/chakraStorm/content";
 import type { ChakraStormSceneView } from "@/libs/rendering/scenes/chakraStorm";
@@ -37,8 +36,6 @@ export const ChakraStormPlayfield = (props: {
   run: ReturnType<typeof useChakraStormRun>;
   Arena: ComponentType<ArenaProps>;
   appearance: ArenaProps["appearance"];
-  /** Enemy artwork, undefined while it loads. */
-  roster: ArenaProps["roster"] | undefined;
   sfxOn: boolean;
   onSound?: (enabled: boolean) => void;
   playSound: ArenaProps["playSound"];
@@ -54,10 +51,15 @@ export const ChakraStormPlayfield = (props: {
   const hud = run.hud;
   const playing = run.phase === "playing" && hud;
 
-  // Walking: held keys, or a drag that acts as a joystick wherever it starts. The
-  // joystick layer leaves while a draft is open, which ends a drag in progress.
-  const steering = Boolean(playing && !hud.draft);
-  const { stickView, handlers: stickHandlers } = useChakraStormSteering({
+  // Interrupt a drag while the pause menu or an art choice owns the field.
+  const steering = Boolean(playing && !hud.draft && !run.paused);
+  const {
+    stickView,
+    handlers: stickHandlers,
+    alignMovement,
+    getTurn,
+  } = useChakraStormSteering({
+    orbit: true,
     playing: run.phase === "playing",
     steering,
     paused: run.paused,
@@ -65,14 +67,23 @@ export const ChakraStormPlayfield = (props: {
     setPaused,
   });
 
+  const onFrame = useCallback(
+    (delta: number, yaw: number) => {
+      alignMovement(yaw);
+      advance(delta);
+    },
+    [alignMovement, advance],
+  );
+
   // The renderer asks for this every frame, so it refills one object.
   const view = useRef<ChakraStormSceneView>({ state: null, pending: 0 });
   const getView = useCallback((): ChakraStormSceneView => {
     const current = getSession();
     view.current.state = current?.state ?? null;
+    view.current.turn = steering ? getTurn() : 0;
     view.current.pending = current?.pending ?? 0;
     return view.current;
-  }, [getSession]);
+  }, [getSession, steering, getTurn]);
   const { playSound } = props;
   // Milestones the simulation has no event for carry their own fanfare.
   const { announcement } = run;
@@ -141,30 +152,23 @@ export const ChakraStormPlayfield = (props: {
                 : "aspect-[4/5] max-h-[78vh] min-h-[340px] w-full @xl:aspect-[4/3]",
             )}
           >
-            {!props.roster ? (
-              <div className="flex h-full items-center justify-center">
-                <Loader explanation="Preparing the field..." />
-              </div>
-            ) : (
-              run.runId && (
+            <div
+              className="absolute inset-0 touch-none"
+              {...(steering ? stickHandlers : {})}
+            >
+              {run.runId && (
                 <Arena
                   runId={run.runId}
                   stage={hud?.config.stage ?? "horizon"}
                   appearance={props.appearance}
-                  roster={props.roster}
-                  onFrame={advance}
+                  onFrame={onFrame}
                   playSound={props.playSound}
                   getView={getView}
                   paused={run.paused}
                 />
-              )
-            )}
-            {/* The whole field is the joystick. */}
-            {steering && (
-              <div className="absolute inset-0 z-[5] touch-none" {...stickHandlers}>
-                {stickView && <MiniGameJoystick {...stickView} />}
-              </div>
-            )}
+              )}
+              {steering && stickView && <MiniGameJoystick {...stickView} />}
+            </div>
             {playing && (
               <ChakraStormOverlay
                 hud={hud}
@@ -181,8 +185,13 @@ export const ChakraStormPlayfield = (props: {
             )}
             {playing && hud.tick < 100 && !stickView && (
               <p className="pointer-events-none absolute inset-x-0 bottom-3 z-10 text-center text-base font-semibold text-white [text-shadow:0_1px_3px_rgba(0,0,0,0.9)]">
-                Move with WASD or the arrow keys, or drag anywhere. Your jutsu cast
-                themselves.
+                <span className="pointer-coarse:hidden">
+                  WASD, arrows or drag to move · Right-drag or Q/E to turn · Scroll to
+                  zoom
+                </span>
+                <span className="pointer-fine:hidden">
+                  Drag to move · Two fingers to turn · Pinch to zoom
+                </span>
               </p>
             )}
             {playing && (

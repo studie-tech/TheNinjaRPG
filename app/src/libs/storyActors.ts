@@ -1,6 +1,5 @@
 import type { OverworldInteractionType } from "@/drizzle/constants";
 import type { NpcWalk, SectorUser } from "@/libs/sector-map/world-types";
-import type { CharacterAnimation } from "@/libs/spriteAnimations";
 import type { SpriteAppearance } from "@/validators/characterSprites";
 
 /** What a figure of a story scene looks like, where it stands and what the player can do to it. */
@@ -17,7 +16,6 @@ export type StoryActor = {
   /** A layered character, or an AI's artwork. */
   appearance?: SpriteAppearance;
   avatar?: string | null;
-  sheets?: SectorUser["npcSheets"];
   scale?: number;
 };
 
@@ -52,7 +50,6 @@ export const storyActorUser = (actor: StoryActor): SectorUser => ({
   npcPlacementId: storyPlacementId(actor.id),
   npcInteractionType: actor.interaction ?? "AMBIENT",
   npcWalk: actor.walk,
-  ...(actor.sheets ? { npcSheets: actor.sheets } : {}),
   ...(actor.appearance ? { spriteAppearance: actor.appearance } : {}),
   ...(actor.scale === undefined ? {} : { npcScale: actor.scale }),
 });
@@ -70,7 +67,7 @@ export const storyActorKey = (id: string) => `npc:${storyPlacementId(id)}:0:0`;
 /** The artwork of an AI a figure wears on the map. */
 export type StoryActorArt = {
   avatar: string | null;
-  sheets?: { idle?: CharacterAnimation; move?: CharacterAnimation };
+  spriteAppearance?: SpriteAppearance;
 };
 
 const STORY_PREFIX = "story-";

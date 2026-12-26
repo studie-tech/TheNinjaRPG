@@ -2,22 +2,34 @@ import { afterEach, beforeEach, expect, it, vi } from "bun:test";
 import { readFileSync } from "node:fs";
 import { focusManager, onlineManager, QueryClient } from "@tanstack/react-query";
 import { act, cleanup, renderHook } from "@testing-library/react";
-import { type PropsWithChildren, useEffect, useRef } from "react";
+import { type PropsWithChildren, useEffect, useMemo, useRef, useState } from "react";
 import type { RouterOutputs } from "@/app/_trpc/client";
 import * as client from "@/app/_trpc/client";
 import { getSectorPresenceUpdate } from "@/deltas/travel";
 import { useDungeonAvailability } from "@/hooks/useDungeonAvailability";
 import { useSectorCacheUpdate } from "@/hooks/useSectorCacheUpdate";
 import { useVillageDutyPursuit } from "@/hooks/useVillageDuty";
+import { useTravelCharacterSelection } from "@/layout/TravelCharacterActions";
+import { TravelSectorLabel } from "@/layout/TravelPositionLabel";
 import { hasLiveMinigameProtection } from "@/libs/minigame";
+import { isAloneOnTile, travelActorKey } from "@/libs/rendering/travelPlacements";
+import {
+  type FootingEvent,
+  insideTravelCell,
+  sameTravelCell,
+  type TravelCell,
+} from "@/libs/sector-map/footing";
+import type { SectorUser } from "@/libs/sector-map/world-types";
 import {
   isSectorPresenceStatus,
+  keepEarlyFooting,
   SECTOR_ARRIVAL_BATCH_LIMIT,
   SECTOR_ARRIVAL_BATCH_MS,
   SECTOR_POLL_MS,
   SECTOR_POLL_RETRY_MS,
   SECTOR_SNAPSHOT_FRESH_MS,
 } from "@/libs/travel";
+import { shareUserCache } from "@/utils/userCacheSharing";
 import { deferred } from "../setup/deferred";
 import { fakeTrpcClient, TrpcTestProviders, testApi } from "../setup/trpc";
 import { mockUserContextValue } from "../setup/userContext";
@@ -40,23 +52,12 @@ const readSector = new Function(
   "scope",
   `with (scope) { ${transpiler.transformSync(source.slice(start, end) + source.slice(dungeonStart, dungeonEnd))}; return data; }`,
 );
-const parentSource = readFileSync(
-  new URL("../../src/hooks/useTravelSession.ts", import.meta.url),
-  "utf8",
-);
-const parentStart = parentSource.indexOf("  const { data: sectorVillageName }");
-const parentEnd = parentSource.indexOf("  const { data: mapAssets }", parentStart);
-if (parentStart < 0 || parentEnd < 0) throw new Error("Missing parent sector query");
-const readParent = new Function(
-  "scope",
-  `with (scope) { ${transpiler.transformSync(parentSource.slice(parentStart, parentEnd))} }`,
-);
 const updateStart = source.indexOf("  const updateUsersList = async (");
 const updateEnd = source.indexOf("  /** Stand the own marker", updateStart);
 if (updateStart < 0 || updateEnd < 0) throw new Error("Missing presence merge");
 const presenceMerge = new Function(
   "scope",
-  `with (scope) { ${transpiler.transformSync(source.slice(updateStart, updateEnd))}; return { updateUsersList, cancelArrival }; }`,
+  `with (scope) { ${transpiler.transformSync(source.slice(updateStart, updateEnd))}; return { updateUsersList, cancelArrival, removeRemoteUser }; }`,
 );
 const visitStart = source.indexOf(
   "  useEffect(() => {\n    sectorRef.current = sector;",
@@ -69,7 +70,7 @@ const bindSectorVisit = new Function(
 );
 const channelStart = source.indexOf("  // Listen to websocket events for this sector");
 const channelEnd = source.indexOf(
-  "  useEffect(() => {\n    showUsersRef",
+  "  useEffect(() => {\n    const wasOpen",
   channelStart,
 );
 if (channelStart < 0 || channelEnd < 0)
@@ -77,6 +78,28 @@ if (channelStart < 0 || channelEnd < 0)
 const bindSectorChannel = new Function(
   "scope",
   `with (scope) { ${transpiler.transformSync(source.slice(channelStart, channelEnd))} }`,
+);
+const fetchedStart = source.indexOf("  const fetchedUsers = useMemo(");
+const rosterStart = source.indexOf(
+  "  // Update the state containing sorrounding users",
+);
+const rosterEnd = source.indexOf(
+  "  // Update information whenever we fetch",
+  rosterStart,
+);
+const replayStart = source.indexOf("  // A stop is sent only once.");
+const replayEnd = source.indexOf("  // The tutorial's scenes", replayStart);
+if (
+  fetchedStart < 0 ||
+  rosterStart < 0 ||
+  rosterEnd < 0 ||
+  replayStart < 0 ||
+  replayEnd < 0
+)
+  throw new Error("Missing sector roster binding");
+const bindRoster = new Function(
+  "scope",
+  `with (scope) { ${transpiler.transformSync(source.slice(fetchedStart, dungeonStart) + source.slice(rosterStart, rosterEnd) + source.slice(replayStart, replayEnd))} }`,
 );
 const clients: QueryClient[] = [];
 let now: number;
@@ -124,16 +147,21 @@ const setup = (
   isActive: boolean,
   observeParent = false,
   arrivalRead?: (userIds: string[]) => Promise<unknown[]>,
+  snapshotUsers: unknown[] = [],
 ) => {
   let generation = 0,
     isFailing = false;
   let channel: Record<string, (data?: unknown) => void> = {};
+  const receiveFooting = vi.fn((_point: FootingEvent) => {});
+  const scene = { receiveFooting, forgetFooting: vi.fn() };
+  const travel = { scene: { current: scene as typeof scene | null }, isReady: true };
   const read = vi.fn((path: string, input?: unknown) => {
     if (path === "travel.getSectorData" && isFailing)
       throw new Error("Sector read failed");
     if (path === "travel.getSectorData")
       return {
-        users: [],
+        sectorData: { village: { name: "Horizon" } },
+        users: structuredClone(snapshotUsers),
         protectors: [],
         patrolThreat: true,
         patrolRevision: generation,
@@ -150,18 +178,23 @@ const setup = (
     throw new Error(`Unexpected query ${path}`);
   });
   const queryClient = new QueryClient({
-    defaultOptions: { queries: { retry: false, staleTime: Infinity } },
+    defaultOptions: {
+      queries: { retry: false, staleTime: Infinity, structuralSharing: shareUserCache },
+    },
   });
   clients.push(queryClient);
   const trpcClient = fakeTrpcClient(read);
   const wrapper = ({ children }: PropsWithChildren) => (
     <TrpcTestProviders client={trpcClient} queryClient={queryClient}>
+      {observeParent && <TravelSectorLabel sector={3} />}
       {children}
     </TrpcTestProviders>
   );
+  const profile = { userId: "actor", status: "AWAKE" };
   const view = renderHook(
     (props: { isActive: boolean; sector: number }) => {
       const utils = testApi.useUtils();
+      const [arrivalRevision, setArrivalRevision] = useState(0);
       const arrivalsRef = useRef({
         wanted: new Map<
           string,
@@ -169,20 +202,31 @@ const setup = (
             presence?: ReturnType<typeof getSectorPresenceUpdate>;
           }
         >(),
+        staged: new WeakMap(),
+        lastMove: new Map<string, TravelCell & { at: number }>(),
+        earlyFootings: new Map<string, FootingEvent>(),
+        footings: new Map<string, FootingEvent>(),
         queued: new Set<string>(),
         timer: undefined as ReturnType<typeof setTimeout> | undefined,
       });
       const sectorRef = useRef(props.sector);
-      bindSectorVisit({ useEffect, sector: props.sector, sectorRef, arrivalsRef });
+      const remoteWalksRef = useRef(new Map<string, symbol>());
+      const motionStepsRef = useRef(new Map<string, unknown>());
+      bindSectorVisit({
+        useEffect,
+        sector: props.sector,
+        sectorRef,
+        arrivalsRef,
+        remoteWalksRef,
+        motionStepsRef,
+      });
       const { prepareSectorUpdate, isSectorFetching, addArrivals } =
         useSectorCacheUpdate(props.sector);
-      if (observeParent)
-        readParent({ api: testApi, userData: { sector: props.sector } });
       const data = readSector({
         api: testApi,
         props,
         sector: props.sector,
-        profile: { userId: "actor", status: "AWAKE" },
+        profile,
         userData: { sector: props.sector },
         timeDiff: 0,
         useVillageDutyPursuit,
@@ -191,12 +235,23 @@ const setup = (
         SECTOR_POLL_MS,
         SECTOR_POLL_RETRY_MS,
       }) as RouterOutputs["travel"]["getSectorData"];
-      const { updateUsersList: updateRemote, cancelArrival } = presenceMerge({
+      const usersRef = useRef<SectorUser[]>([]);
+      const actorRevisionRef = useRef(0);
+      const {
+        updateUsersList: updateRemote,
+        cancelArrival,
+        removeRemoteUser,
+      } = presenceMerge({
         userRef: { current: { userId: "actor" } },
         userData: { userId: "actor" },
-        usersRef: { current: [] },
+        usersRef,
+        remoteWalksRef,
+        motionStepsRef,
+        gridRef: { current: undefined },
+        findHex: () => undefined,
+        pathFinderRef: { current: undefined },
         sectorRef,
-        actorRevisionRef: { current: 0 },
+        actorRevisionRef,
         isActiveRef: { current: props.isActive },
         isUserCurrentlyStealthed: () => false,
         mapAttackRelation: () => "NEUTRAL",
@@ -206,6 +261,7 @@ const setup = (
         props,
         mountedRef: { current: true },
         arrivalsRef,
+        setArrivalRevision,
         prepareSectorUpdate,
         isSectorFetching,
         addArrivals,
@@ -216,16 +272,47 @@ const setup = (
       }) as {
         updateUsersList: (data: unknown) => Promise<void>;
         cancelArrival: (userId: string) => void;
+        removeRemoteUser: (userId: string) => void;
       };
+      bindRoster({
+        useEffect,
+        userData: { userId: "actor" },
+        usersRef,
+        actorRevisionRef,
+        sectorRef,
+        useMemo,
+        data,
+        profile,
+        sector: props.sector,
+        userRef: { current: { ...profile, sector: props.sector } },
+        animatedPositionRef: { current: null },
+        arrivalRevision,
+        getAllyStatus: () => "NEUTRAL",
+        setSorrounding: () => {},
+        arrivalsRef,
+        cancelArrival,
+        keepEarlyFooting,
+        sameTravelCell,
+        travel,
+      });
       bindSectorChannel({
         useEffect,
+        travel,
+        usersRef,
+        arrivalsRef,
+        insideTravelCell,
+        keepEarlyFooting,
+        sameTravelCell,
+        actorRevisionRef,
+        publishSurroundings: () => {},
+        remoteWalksRef,
         pusher: {},
         props,
         utils,
         isActiveRef: { current: props.isActive },
         userRef: { current: { userId: "actor" } },
         updateUsersList: updateRemote,
-        cancelArrival,
+        removeRemoteUser,
         SECTOR_SNAPSHOT_FRESH_MS,
         subscribeSharedChannel: (
           _pusher: unknown,
@@ -235,13 +322,32 @@ const setup = (
           channel = handlers;
         },
       });
-      return { data, updateRemote, cancelArrival, arrivals: arrivalsRef.current };
+      return {
+        data,
+        updateRemote,
+        cancelArrival,
+        arrivals: arrivalsRef.current,
+        remoteWalks: remoteWalksRef.current,
+        motionSteps: motionStepsRef.current,
+        usersRef,
+        actorRevisionRef,
+      };
     },
     { wrapper, initialProps: { isActive, sector: 3 } },
   );
   return {
     ...view,
     queryClient,
+    receiveFooting,
+    setSceneReady: (ready: boolean) => {
+      travel.scene.current = ready ? scene : null;
+      travel.isReady = ready;
+      view.rerender({ isActive, sector: 3 });
+    },
+    broadcast: (event: unknown) => channel.event?.(event),
+    heal: (userId: string, curHealth: number, maxHealth: number) =>
+      channel.health?.({ userId, curHealth, maxHealth }),
+    footing: (point: FootingEvent) => channel.footing?.(point),
     read,
     calls: (path: string) => read.mock.calls.filter(([value]) => value === path).length,
     change: () => {
@@ -256,6 +362,65 @@ const setup = (
     },
   };
 };
+
+it("updates a pinned player's actions as another player enters and leaves the tile", async () => {
+  const start = source.indexOf("  const [sorrounding, setSorrounding]");
+  const end = source.indexOf("  const [allyAttack,", start);
+  const publish = source.indexOf("  const publishSurroundings = () =>");
+  const bindPresence = new Function(
+    "scope",
+    `with (scope) { ${transpiler.transformSync(source.slice(start, end) + source.slice(publish, updateStart))}; return publishSurroundings; }`,
+  );
+  const target = {
+    userId: "target",
+    status: "AWAKE",
+    sector: 3,
+    longitude: 5,
+    latitude: 5,
+  } as SectorUser;
+  const other = { ...target, userId: "other", longitude: 6 };
+  const usersRef = { current: [target, other] };
+  const { result } = renderHook(() => {
+    const characterSelection = useTravelCharacterSelection(3);
+    const publishSurroundings = bindPresence({
+      useRef,
+      useState,
+      usersRef,
+      characterSelection,
+      props: { showSorrounding: false },
+      autoAttackMode: false,
+      healTargetUser: null,
+    });
+    const { updateUsersList } = presenceMerge({
+      getSectorPresenceUpdate,
+      usersRef,
+      publishSurroundings,
+      userRef: { current: { userId: "actor" } },
+      sectorRef: { current: 3 },
+      actorRevisionRef: { current: 0 },
+      remoteWalksRef: { current: new Map() },
+      isUserCurrentlyStealthed: () => false,
+      mapAttackRelation: () => "NEUTRAL",
+      userData: { userId: "actor" },
+      warData: undefined,
+    }) as { updateUsersList: (user: SectorUser, instant: boolean) => Promise<void> };
+    return {
+      updateUsersList,
+      selectActor: characterSelection.selectActor,
+      showActions:
+        characterSelection.key === travelActorKey(target) &&
+        isAloneOnTile(usersRef.current, target, "actor"),
+    };
+  });
+  // The socket keeps its original callback while the selection changes.
+  const { selectActor, updateUsersList } = result.current;
+  act(() => selectActor(travelActorKey(target)));
+  expect(result.current.showActions).toBe(true);
+  await act(() => updateUsersList({ ...other, longitude: 5 }, true));
+  expect(result.current.showActions).toBe(false);
+  await act(() => updateUsersList(other, true));
+  expect(result.current.showActions).toBe(true);
+});
 
 it("prepares hidden destinations once and sleeps through intervals, invalidations, focus and reconnect", async () => {
   const test = setup(false);
@@ -345,6 +510,7 @@ it("polls a failed visible sector sooner until a read succeeds", async () => {
 it("defers unknown hidden presence and resolves visible arrivals without a sector reread", async () => {
   const test = setup(false, true);
   await settle();
+  expect(document.body.textContent).toContain("Sector 3 (Horizon)");
   expect(test.calls("travel.getSectorData")).toBe(1);
   await act(async () => {
     await test.result.current.updateRemote({
@@ -409,6 +575,445 @@ it("defers unknown hidden presence and resolves visible arrivals without a secto
   ]);
 });
 
+it.each([false, true])(
+  "replays a same-tile stop received before the first snapshot (scene ready: %s)",
+  async (ready) => {
+    const player = {
+      userId: "walker",
+      sector: 3,
+      status: "AWAKE",
+      longitude: 2,
+      latitude: 2,
+    };
+    const test = setup(true, false, undefined, [
+      player,
+      { ...player, userId: "elsewhere", longitude: 1 },
+      { ...player, userId: "npc", isNpc: true },
+      { ...player, userId: "busy", status: "BATTLE" },
+    ]);
+    if (!ready) test.setSceneReady(false);
+    const stop = { userId: "walker", sector: 3, col: 2, row: 2, at: 300, x: 1, z: 0 };
+    for (const userId of ["walker", "elsewhere", "npc", "busy", "unknown"])
+      test.footing({ ...stop, userId });
+    expect(test.receiveFooting).not.toHaveBeenCalled();
+    await settle();
+    const { earlyFootings, footings } = test.result.current.arrivals;
+    expect([...earlyFootings.keys()]).toEqual(["elsewhere", "npc", "busy", "unknown"]);
+    if (!ready) {
+      expect(footings.get("walker")).toEqual(stop);
+      expect(test.receiveFooting).not.toHaveBeenCalled();
+      test.setSceneReady(true);
+    }
+    expect(test.receiveFooting).toHaveBeenCalledTimes(1);
+    expect(test.receiveFooting).toHaveBeenCalledWith(stop);
+    expect(footings.size).toBe(0);
+    expect(test.calls("travel.getSectorUsers")).toBe(0);
+  },
+);
+
+it.each(["scene", "roster"])(
+  "keeps a rooftop stop through a same-tile heal while loading the %s",
+  async (loading) => {
+    const player = {
+      userId: "walker",
+      sector: 3,
+      status: "AWAKE",
+      longitude: 2,
+      latitude: 2,
+    };
+    const test = setup(true, false, undefined, [player]);
+    if (loading === "scene") {
+      test.setSceneReady(false);
+      await settle();
+    }
+    const stop = {
+      userId: "walker",
+      sector: 3,
+      col: 2,
+      row: 2,
+      at: 300,
+      x: 1,
+      z: 0,
+      jump: { y: 6 },
+    };
+    test.footing(stop);
+    test.heal(player.userId, 90, 100);
+    expect(test.receiveFooting).not.toHaveBeenCalled();
+    if (loading === "scene") {
+      expect(test.result.current.usersRef.current[0]?.curHealth).toBe(90);
+      test.setSceneReady(true);
+    } else await settle();
+    expect(test.receiveFooting).toHaveBeenCalledTimes(1);
+    expect(test.receiveFooting).toHaveBeenCalledWith(stop);
+  },
+);
+
+it.each(["arrival", "stop", "battle", "superseded"])(
+  "waits for the matching tile when a move beats the first snapshot (%s)",
+  async (scenario) => {
+    const player = {
+      userId: "walker",
+      sector: 3,
+      status: "AWAKE",
+      longitude: 1,
+      latitude: 2,
+      username: "ANBU",
+    };
+    const initial = scenario === "battle" ? { ...player, status: "BATTLE" } : player;
+    const rows = [initial];
+    const test = setup(true, false, undefined, rows);
+    const destination = { ...player, longitude: 2 };
+    const stop = { userId: "walker", sector: 3, col: 2, row: 2, at: 300, x: 1, z: 0 };
+    const arrival = { x: 0.5, z: 0 };
+    test.broadcast({ ...destination, username: "Unmasked", movedAt: 200, arrival });
+    if (scenario !== "arrival") test.footing(stop);
+    await settle();
+    expect(test.result.current.usersRef.current[0]).toMatchObject(initial);
+    expect(test.receiveFooting).not.toHaveBeenCalled();
+    if (scenario === "superseded") test.broadcast({ ...player, movedAt: 400 });
+    rows[0] = destination;
+    await advance(SECTOR_POLL_MS);
+    expect(test.result.current.usersRef.current[0]).toMatchObject(destination);
+    if (scenario === "stop" || scenario === "arrival") {
+      expect(test.receiveFooting).toHaveBeenCalledTimes(1);
+      expect(test.receiveFooting).toHaveBeenCalledWith(
+        scenario === "stop" ? stop : { ...stop, ...arrival, at: 200 },
+      );
+    } else expect(test.receiveFooting).not.toHaveBeenCalled();
+    expect(test.calls("travel.getSectorUsers")).toBe(0);
+  },
+);
+
+it.each(["snapshot", "scene"])(
+  "keeps a returning player's stop that beats both crossings while loading the %s",
+  async (loading) => {
+    const player = {
+      userId: "walker",
+      sector: 3,
+      status: "AWAKE",
+      longitude: 2,
+      latitude: 2,
+    };
+    const initial = loading === "scene" ? { ...player, longitude: 1 } : player;
+    const test = setup(true, false, async () => [player], [initial]);
+    if (loading === "scene") {
+      test.setSceneReady(false);
+      await settle();
+      test.broadcast({ ...player, movedAt: 50 });
+    }
+    const stop = { userId: "walker", sector: 3, col: 2, row: 2, at: 300, x: 1, z: 0 };
+    test.footing(stop);
+    test.broadcast({ ...player, sector: 4, movedAt: 100 });
+    test.broadcast({ ...player, movedAt: 200 });
+    expect(test.receiveFooting).not.toHaveBeenCalled();
+    await settle();
+    await advance(SECTOR_ARRIVAL_BATCH_MS);
+    if (loading === "scene") test.setSceneReady(true);
+    expect(test.receiveFooting).toHaveBeenCalledTimes(1);
+    expect(test.receiveFooting).toHaveBeenCalledWith(stop);
+    expect(test.calls("travel.getSectorUsers")).toBe(loading === "scene" ? 1 : 0);
+  },
+);
+
+it("reinstalls a player returning to an unchanged cached tile before their next move", async () => {
+  const player = {
+    userId: "walker",
+    sector: 3,
+    status: "AWAKE",
+    longitude: 1,
+    latitude: 2,
+    updatedAt: new Date(now),
+  };
+  const test = setup(true, false, async () => [structuredClone(player)], [player]);
+  await settle();
+  const users = test.result.current.data.users;
+  test.broadcast({ ...player, sector: 4, movedAt: 100 });
+  expect(test.result.current.usersRef.current).toEqual([]);
+  test.broadcast({ ...player, movedAt: 200 });
+  const stop = { userId: "walker", sector: 3, col: 1, row: 2, at: 300, x: 1, z: 0 };
+  test.footing(stop);
+  await advance(SECTOR_ARRIVAL_BATCH_MS);
+  expect(test.result.current.data.users).toBe(users);
+  expect(test.result.current.arrivals.wanted.size).toBe(0);
+  expect(test.receiveFooting).toHaveBeenCalledWith(stop);
+  test.broadcast({ ...player, longitude: 2, movedAt: 400 });
+  await advance(SECTOR_ARRIVAL_BATCH_MS);
+  expect(test.result.current.usersRef.current[0]?.longitude).toBe(2);
+  expect(test.calls("travel.getSectorUsers")).toBe(1);
+  expect(test.calls("travel.getSectorData")).toBe(1);
+});
+
+it.each(["unchanged", "reordered", "failed"])(
+  "settles a same-tile return when a poll overtakes the lookup (%s recovery)",
+  async (recovery) => {
+    const player = {
+      userId: "walker",
+      sector: 3,
+      status: "AWAKE",
+      longitude: 1,
+      latitude: 2,
+    };
+    const lookup = deferred<unknown[]>();
+    const rows = [{ ...player, userId: "actor" }, player];
+    const test = setup(true, false, () => lookup.promise, rows);
+    await settle();
+    await advance(SECTOR_POLL_MS - 2 * SECTOR_ARRIVAL_BATCH_MS);
+    test.broadcast({ ...player, sector: 4, movedAt: 100 });
+    test.broadcast({ ...player, movedAt: 200 });
+    await advance(SECTOR_ARRIVAL_BATCH_MS);
+    expect(test.calls("travel.getSectorUsers")).toBe(1);
+    await advance(SECTOR_ARRIVAL_BATCH_MS);
+    expect(test.calls("travel.getSectorData")).toBe(2);
+    // Arrival patches append newcomers, while a fresh snapshot puts the viewer last.
+    if (recovery === "reordered") rows.reverse();
+    test.fail(recovery === "failed");
+    lookup.resolve([structuredClone(player)]);
+    await settle();
+    expect(test.calls("travel.getSectorData")).toBe(3);
+    expect(test.result.current.arrivals.wanted.size).toBe(0);
+    expect(test.result.current.usersRef.current.map((user) => user.userId)).toEqual(
+      recovery === "failed" ? ["actor"] : ["walker", "actor"],
+    );
+    if (recovery === "failed") return;
+    test.broadcast({ ...player, longitude: 2, movedAt: 300 });
+    expect(test.result.current.usersRef.current[0]?.longitude).toBe(2);
+  },
+);
+
+it("bounds unannounced stops without reading players and clears them on departure", async () => {
+  const test = setup(true);
+  await settle();
+  const point = { sector: 3, col: 2, row: 2, at: 300, x: 1, z: 0 };
+  for (let i = 0; i <= SECTOR_ARRIVAL_BATCH_LIMIT; i++)
+    test.footing({ ...point, userId: String(i) });
+  await advance(SECTOR_ARRIVAL_BATCH_MS);
+  const { earlyFootings } = test.result.current.arrivals;
+  expect(earlyFootings.size).toBe(SECTOR_ARRIVAL_BATCH_LIMIT);
+  expect(earlyFootings.has("0")).toBe(false);
+  expect(test.calls("travel.getSectorUsers")).toBe(0);
+  expect(test.receiveFooting).not.toHaveBeenCalled();
+  test.broadcast({ userId: "1", sector: 4, movedAt: 350 });
+  expect(earlyFootings.has("1")).toBe(false);
+  test.broadcast({ userId: "2", sector: 4 });
+  expect(earlyFootings.has("2")).toBe(false);
+  test.broadcast({ userId: "3", sector: 4, movedAt: 100, stealthActive: true });
+  expect(earlyFootings.has("3")).toBe(false);
+  test.rerender({ isActive: true, sector: 4 });
+  expect(earlyFootings.size).toBe(0);
+  await settle();
+});
+
+it.each(["scene", "roster", "crossing", "intermediate"])(
+  "keeps a stop that beats its tile broadcast across %s updates",
+  async (scenario) => {
+    const player = {
+      userId: "walker",
+      sector: 3,
+      status: "AWAKE",
+      longitude: 1,
+      latitude: 2,
+    };
+    const destination = { ...player, longitude: 2 };
+    const crossing = scenario === "crossing";
+    const test = setup(true, false, async ([userId]) => [
+      { ...(crossing ? destination : player), userId },
+    ]);
+    await settle();
+    if (!crossing) {
+      test.broadcast({ ...player, movedAt: 100 });
+      await advance(SECTOR_ARRIVAL_BATCH_MS);
+    }
+    if (scenario !== "roster") test.setSceneReady(false);
+    const stop = { userId: "walker", sector: 3, col: 2, row: 2, at: 300, x: 1, z: 0 };
+    test.footing(stop);
+    test.footing({ ...stop, at: 250, x: 0.3 });
+    if (scenario === "roster") {
+      test.broadcast({ ...player, userId: "another", movedAt: 150 });
+      await advance(SECTOR_ARRIVAL_BATCH_MS);
+    }
+    if (scenario === "intermediate")
+      test.broadcast({ ...player, longitude: 3, movedAt: 150 });
+    test.setSceneReady(true);
+    expect(test.receiveFooting).not.toHaveBeenCalled();
+    if (crossing) {
+      expect(test.calls("travel.getSectorUsers")).toBe(0);
+      expect(test.result.current.usersRef.current).toEqual([]);
+    }
+    test.broadcast({
+      ...destination,
+      movedAt: 200,
+      ...(!crossing && { arrival: { x: -1, z: 0 } }),
+    });
+    if (crossing) await advance(SECTOR_ARRIVAL_BATCH_MS);
+    expect(test.result.current.usersRef.current[0]).toMatchObject(destination);
+    expect(test.receiveFooting).toHaveBeenCalledTimes(1);
+    expect(test.receiveFooting).toHaveBeenCalledWith(stop);
+  },
+);
+
+it.each(["arrival", "stop", "departure"])(
+  "waits for the scene after installing an authenticated arrival (%s)",
+  async (scenario) => {
+    const player = {
+      userId: "arrival",
+      sector: 3,
+      status: "AWAKE",
+      longitude: 1,
+      latitude: 2,
+    };
+    const test = setup(true, false, async () => [player]);
+    test.setSceneReady(false);
+    await settle();
+    const point = {
+      userId: player.userId,
+      sector: 3,
+      col: 1,
+      row: 2,
+      at: 400,
+      x: 1,
+      z: 0,
+    };
+    test.broadcast({ ...player, movedAt: 400, arrival: { x: 1, z: 0 } });
+    await advance(SECTOR_ARRIVAL_BATCH_MS);
+    expect(test.result.current.usersRef.current[0]).toMatchObject(player);
+    expect(test.result.current.arrivals.wanted.size).toBe(0);
+    const stop = { ...point, at: 500, x: 0.3 };
+    if (scenario === "stop") {
+      test.footing(stop);
+      test.footing(point);
+    }
+    if (scenario === "departure")
+      test.broadcast({ ...player, sector: 4, movedAt: 600 });
+    expect(test.receiveFooting).not.toHaveBeenCalled();
+    test.setSceneReady(true);
+    expect(test.result.current.arrivals.footings.size).toBe(0);
+    if (scenario === "departure") expect(test.receiveFooting).not.toHaveBeenCalled();
+    else {
+      expect(test.receiveFooting).toHaveBeenCalledTimes(1);
+      expect(test.receiveFooting).toHaveBeenCalledWith(
+        scenario === "stop" ? stop : point,
+      );
+    }
+  },
+);
+
+it.each([false, true])(
+  "handles movement after caching an arrival but before installing its row (departure: %s)",
+  async (departure) => {
+    const player = {
+      userId: "arrival",
+      sector: 3,
+      status: "AWAKE",
+      longitude: 1,
+      latitude: 2,
+      username: "ANBU",
+    };
+    const test = setup(true, false, async () => [player]);
+    await settle();
+    test.broadcast({ ...player, movedAt: 100 });
+    // Resolve the read, leaving the query observer's notification queued.
+    await act(async () => {
+      vi.advanceTimersByTime(SECTOR_ARRIVAL_BATCH_MS);
+    });
+    expect(test.queryClient.getQueriesData({}).map(([, data]) => data)).toContainEqual(
+      expect.objectContaining({ users: [player] }),
+    );
+    expect(test.result.current.usersRef.current).toEqual([]);
+    test.broadcast({ ...player, username: "Unmasked", longitude: 2, movedAt: 200 });
+    test.broadcast({ ...player, movedAt: 150 });
+    const stop = {
+      userId: player.userId,
+      sector: 3,
+      col: 2,
+      row: 2,
+      at: 300,
+      x: 1,
+      z: 0,
+    };
+    test.footing(stop);
+    if (departure) test.broadcast({ ...player, sector: 4, movedAt: 400 });
+    await settle();
+    if (departure) {
+      expect(test.result.current.usersRef.current).toEqual([]);
+      expect(test.receiveFooting).not.toHaveBeenCalled();
+      return;
+    }
+    expect(test.result.current.usersRef.current[0]).toMatchObject({
+      ...player,
+      longitude: 2,
+    });
+    expect(test.receiveFooting).toHaveBeenCalledTimes(1);
+    expect(test.receiveFooting).toHaveBeenCalledWith(stop);
+  },
+);
+
+it.each(["batch", "read", "step", "mismatch", "battle", "departure", "failure"])(
+  "delivers a newcomer's latest footing only after the matching roster row is installed (%s)",
+  async (scenario) => {
+    const pending = deferred<unknown[]>();
+    const test = setup(true, false, () => pending.promise);
+    await settle();
+    const player = {
+      userId: "arrival",
+      sector: 3,
+      status: "AWAKE",
+      longitude: 1,
+      latitude: 2,
+    };
+    const steps = scenario === "step" || scenario === "read";
+    const destination = { ...player, longitude: steps ? 2 : 1 };
+    const stop = {
+      userId: player.userId,
+      sector: 3,
+      col: destination.longitude,
+      row: 2,
+      at: 300,
+      x: 1,
+      z: 0,
+    };
+    const revision = test.result.current.actorRevisionRef.current;
+    let installed: SectorUser | undefined;
+    test.receiveFooting.mockImplementation(() => {
+      installed = test.result.current.usersRef.current[0];
+    });
+    test.broadcast({ ...player, movedAt: 100 });
+    if (scenario === "batch") test.footing(stop);
+    await advance(SECTOR_ARRIVAL_BATCH_MS);
+    expect(test.calls("travel.getSectorUsers")).toBe(1);
+    if (steps)
+      test.broadcast({ ...destination, movedAt: 200, arrival: { x: 0.5, z: 0 } });
+    if (scenario !== "batch" && scenario !== "step") {
+      test.footing(stop);
+      test.footing({ ...stop, at: 250, x: 0.3 });
+    }
+    await advance(16);
+    expect(test.result.current.actorRevisionRef.current).toBeGreaterThan(revision);
+    expect(test.result.current.usersRef.current).toEqual([]);
+    expect(test.receiveFooting).not.toHaveBeenCalled();
+    if (scenario === "departure")
+      test.broadcast({ ...player, sector: 4, movedAt: 400 });
+    if (scenario === "failure") pending.reject(new Error("Arrival read failed"));
+    else
+      pending.resolve([
+        {
+          ...player,
+          longitude: scenario === "mismatch" ? 2 : 1,
+          status: scenario === "battle" ? "BATTLE" : "AWAKE",
+        },
+      ]);
+    await settle();
+    expect(test.result.current.arrivals.wanted.size).toBe(0);
+    expect(test.result.current.arrivals.footings.size).toBe(0);
+    if (scenario === "batch" || scenario === "read" || scenario === "step") {
+      expect(installed).toMatchObject(destination);
+      expect(test.receiveFooting).toHaveBeenCalledTimes(1);
+      expect(test.receiveFooting).toHaveBeenCalledWith(
+        scenario === "step" ? { ...stop, at: 200, x: 0.5 } : stop,
+      );
+    } else expect(test.receiveFooting).not.toHaveBeenCalled();
+  },
+);
+
 it.each([
   { status: "BATTLE", battleId: "new-battle" },
   { status: "AWAKE", battleId: null },
@@ -438,13 +1043,12 @@ it.each([
         latitude: 3,
         username: "Unmasked name",
         avatar: "unmasked.webp",
-        curHealth: 100,
-        maxHealth: 120,
         level: 51,
         experience: 200,
         rank: "JONIN",
       }),
     );
+    test.heal("arrival", 100, 120);
     // Movement broadcasts can omit health; they must retain the heal received during the read.
     await act(async () =>
       test.result.current.updateRemote({
@@ -587,6 +1191,19 @@ it.each([
     ]);
   },
 );
+
+it("retires remote walks while the viewer crosses a sector border", async () => {
+  const test = setup(true);
+  await settle();
+  const { motionSteps, remoteWalks } = test.result.current;
+  remoteWalks.set("walker", Symbol());
+  motionSteps.set("walker", {});
+  motionSteps.set("actor", {});
+  test.rerender({ isActive: true, sector: 4 });
+  await settle();
+  expect(remoteWalks.size).toBe(0);
+  expect([...motionSteps.keys()]).toEqual(["actor"]);
+});
 
 it("retires a queued old-sector timer before accepting destination arrivals", async () => {
   const test = setup(true);

@@ -26,7 +26,7 @@ import {
   anonymousSpriteAppearance,
   resolveSpriteAppearance,
 } from "@/libs/characterSprites/appearance";
-import { isCreator } from "@/libs/combat/creatorTrial";
+import { resolveNpcEquipment } from "@/libs/characterSprites/npcEquipment";
 import { getQuestMapLocations } from "@/libs/mapLocations";
 import { isQuestComplete } from "@/libs/objectives";
 import {
@@ -59,13 +59,13 @@ import {
   isOnSectorMapEdge,
   type SectorMapEdge,
 } from "@/libs/sector-map/crossing";
+import { insideTravelCell } from "@/libs/sector-map/footing";
 import {
   findNearestWalkableCoordinate,
   isReachableCoordinate,
   isWalkableCoordinate,
 } from "@/libs/sector-map/validation";
 import type { GlobalMapData } from "@/libs/sector-map/world-types";
-import { snapshotSpriteAnimations } from "@/libs/spriteAnimations";
 import { isUserCurrentlyStealthed } from "@/libs/stealth";
 import { getTimedRegenerationGain, type TimedBuff } from "@/libs/timedBuffs";
 import { regenerationBuffs } from "@/libs/titles";
@@ -91,6 +91,7 @@ import { questRevisionRelation } from "@/queries/questRevisions";
 import { fetchIsolatedPyramid } from "@/queries/quests";
 import {
   fetchSectorWindowData,
+  findFootingOwner,
   findSectorVillage,
   findSectorVillageRevisions,
   findUserDataForGetSectorData,
@@ -174,7 +175,41 @@ import { userDeltaResponseSchema } from "@/validators/userCache";
 
 const pusher = getServerPusher();
 
+// Only visual position is shared. Tile ownership and movement stay server-authoritative.
+const footingSchema = z.object({
+  x: z.number(),
+  z: z.number(),
+  jump: z
+    .object({
+      y: z.number().min(-1).max(64),
+      speed: z.number().min(-100).max(30).optional(),
+      second: z.boolean().optional(),
+    })
+    .optional(),
+});
+
 export const travelRouter = createTRPCRouter({
+  /** Cosmetic movement has no persistent state and cannot advance travel or quests. */
+  shareFooting: protectedProcedure
+    .use(ratelimitMiddleware)
+    .input(
+      footingSchema
+        .extend({
+          sector: sectorIdSchema,
+          col: z.int().nonnegative(),
+          row: z.int().nonnegative(),
+        })
+        .refine(insideTravelCell),
+    )
+    .mutation(async ({ ctx, input }) => {
+      const user = await findFootingOwner(ctx.drizzle, ctx.userId, input);
+      if (!user) return;
+      if (Number(user.hasIsolatedPyramid) !== 0)
+        return errorResponse(ISOLATED_PYRAMID_MESSAGE);
+      if (Number(user.ownsCell) !== 1 || isUserCurrentlyStealthed(user)) return;
+      const event = { ...input, userId: ctx.userId, at: Date.now() };
+      after(() => pusher.trigger(input.sector.toString(), "footing", event));
+    }),
   // Map artwork of the figures in the Academy Trials' opening scene
   getStoryCast: cdnCachedProcedure
     .meta({ mcp: { description: "Get artwork of the Academy Trials' map scenes" } })
@@ -186,10 +221,17 @@ export const travelRouter = createTRPCRouter({
         BLACKSTEEL_PROCTOR_AI_ID,
       ]);
       return Object.fromEntries(
-        cast.map(({ userId, avatar, spriteAnimationBindings }) => [
-          userId,
-          { avatar, sheets: snapshotSpriteAnimations(spriteAnimationBindings) },
-        ]),
+        cast.map((actor) => {
+          const avatar = actor.avatar || actor.avatarLight;
+          const spriteAppearance = resolveNpcEquipment(
+            { ...actor, isAi: true },
+            { omitPortrait: true },
+          );
+          return [
+            actor.userId,
+            spriteAppearance ? { avatar, spriteAppearance } : { avatar },
+          ] as const;
+        }),
       );
     }),
   // Rob another player
@@ -562,7 +604,7 @@ export const travelRouter = createTRPCRouter({
         if (!isPlacementShownToViewer(p, viewerSees)) return [];
         const template = {
           ...p.aiTemplate,
-          sheets: snapshotSpriteAnimations(p.aiTemplate.spriteAnimationBindings),
+          spriteAppearance: resolveNpcEquipment(p.aiTemplate, { omitPortrait: true }),
         };
         // Without the map, only a placement's stored first copy can be placed safely; a biome
         // placement's stored spot is only a sample, so it shows nothing.
@@ -808,9 +850,10 @@ export const travelRouter = createTRPCRouter({
         // too, so the departing player stops being drawn there instead of lingering
         // until the next poll.
         if (!isUserCurrentlyStealthed(user)) {
-          after(() => updateUserOnMap(pusher, input.sector, user));
+          const broadcast = { ...user, movedAt: Date.now() };
+          after(() => updateUserOnMap(pusher, input.sector, broadcast));
           if (departureSector !== input.sector) {
-            after(() => updateUserOnMap(pusher, departureSector, user));
+            after(() => updateUserOnMap(pusher, departureSector, broadcast));
           }
         }
         return actionReadinessResponse(
@@ -969,8 +1012,10 @@ export const travelRouter = createTRPCRouter({
         return errorResponse("Your travel state changed. Please try again");
       user.status = "AWAKE";
       user.travelFinishAt = null;
-      if (!isUserCurrentlyStealthed(user))
-        after(() => updateUserOnMap(pusher, user.sector, user));
+      if (!isUserCurrentlyStealthed(user)) {
+        const broadcast = claim.success ? { ...user, movedAt: Date.now() } : user;
+        after(() => updateUserOnMap(pusher, user.sector, broadcast));
+      }
       return {
         success: true,
         message:
@@ -1015,6 +1060,7 @@ export const travelRouter = createTRPCRouter({
       z.object({
         curLongitude: z.int(),
         curLatitude: z.int(),
+        arrival: footingSchema.refine(insideTravelCell).optional(),
         longitude: z.int().min(-1),
         latitude: z.int().min(-1),
         destLongitude: z.int().min(0).nullish(),
@@ -1232,6 +1278,7 @@ export const travelRouter = createTRPCRouter({
       const user = moveUser;
       // Check if move was successful
       if (result.rowsAffected === 1) {
+        const movedAt = Date.now();
         // A committed village move advances the same finite patrol used by idle travel checks.
         if (sectorVillage && user.villageId !== sectorVillage.id) {
           const encounter = await prepareVillageDutyEncounter({
@@ -1298,6 +1345,7 @@ export const travelRouter = createTRPCRouter({
         if (!isUserCurrentlyStealthed(user)) {
           const broadcast = {
             ...output,
+            movedAt,
             experience: user.experience,
             rank: user.rank,
             isElder: user.isElder,

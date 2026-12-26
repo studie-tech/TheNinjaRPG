@@ -139,3 +139,28 @@ it("marks a figure standing on a ringed hex, and drops the mark once nothing sta
   frame(anchors, { objective: point() });
   expect(box.dataset.spotlightPin).toBeUndefined();
 });
+
+it("leaves room for guidance extending below a map target", () => {
+  const anchors = createMapAnchors();
+  const view = render(
+    <MapSpeech
+      anchors={anchors}
+      lines={[line("a", "lemu")]}
+      avoid={[
+        {
+          anchor: { kind: "tile", sector: 1, x: 2, y: 3 },
+          box: { width: 2, height: 1, isOnTile: true },
+          clearanceBelow: 100,
+        },
+      ]}
+    />,
+  );
+  const bubble = view.container.querySelector<HTMLElement>("[data-map-speech-line=a]")!;
+  Object.defineProperty(bubble, "offsetWidth", { value: 160 });
+  Object.defineProperty(bubble, "offsetHeight", { value: 60 });
+  frame(anchors, {
+    lemu: point({ foot: 400, top: 360 }),
+    tile: point({ foot: 280, top: 240 }),
+  });
+  expect(bubble.dataset.speechSide).not.toBe("above");
+});

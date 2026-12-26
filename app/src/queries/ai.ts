@@ -1,9 +1,22 @@
 /**
  * Database access for ai; authorization and transaction scopes stay in callers.
  */
-import { and, eq, isNull, or } from "drizzle-orm";
+import { and, asc, eq, inArray, isNull, ne, or, sql } from "drizzle-orm";
 import type { z } from "zod";
-import { aiProfile, aiTransformation, jutsuLoadout } from "@/drizzle/schema";
+import {
+  aiProfile,
+  aiTransformation,
+  gameAsset,
+  item,
+  itemVariant,
+  jutsu,
+  jutsuLoadout,
+  quest,
+  userCosmeticSlot,
+  userData,
+} from "@/drizzle/schema";
+import { spriteUserRelations } from "@/queries/characterSprites";
+import { cosmeticSlotRelation } from "@/queries/cosmetic";
 import type { DrizzleClient } from "@/server/db";
 import type { AiTransformationInput, updateAiProfileSchema } from "@/validators/ai";
 
@@ -39,10 +52,7 @@ export const listAiForBossFight = (client: DrizzleClient, userIds: string[]) =>
   client.query.userData.findMany({
     where: and(inArray(userData.userId, userIds), eq(userData.isAi, true)),
     columns: { userId: true, username: true, avatar: true },
-    with: {
-      spriteAnimationBindings: { columns: { actionKey: true } },
-      jutsus: { columns: { jutsuId: true } },
-    },
+    with: { jutsus: { columns: { jutsuId: true } } },
   });
 
 /**
@@ -130,9 +140,6 @@ export const executeRowsForToggleAiProfile = (
     WHERE ${userData.userId} = ${userId} AND ${userData.jutsuLoadout} = ${loadoutId}
   `,
   );
-
-import { inArray, sql } from "drizzle-orm";
-import { item, jutsu, quest, userData } from "@/drizzle/schema";
 
 /** Build the `jutsu` listing for `updateAiProfile`, using predicates on `id`. */
 export const listJutsuForUpdateAiProfile = (
@@ -223,3 +230,103 @@ export const listAiUserIds = (client: Pick<DrizzleClient, "query">, aiIds: strin
     where: and(inArray(userData.userId, aiIds), eq(userData.isAi, true)),
     columns: { userId: true },
   });
+
+/** Match the wardrobe preview to the actor's current combat and sector equipment. */
+export const findAiWardrobe = (client: DrizzleClient, aiId: string) =>
+  client.query.userData.findFirst({
+    where: and(eq(userData.userId, aiId), eq(userData.isAi, true)),
+    columns: {
+      userId: true,
+      isAi: true,
+      avatar: true,
+      avatarLight: true,
+      spriteWardrobe: true,
+      username: true,
+    },
+    with: { items: spriteUserRelations.items, cosmeticSlots: cosmeticSlotRelation },
+  });
+
+const visualColumns = {
+  id: true,
+  name: true,
+  characterProfile: true,
+  characterColor: true,
+  characterMaterialColors: true,
+} as const;
+
+// Read the directory status in the same statement for both items and variants.
+// The outer characterProfile belongs to the item or variant, never GameAsset.
+const wardrobeModel = (table: {
+  characterProfile: typeof item.characterProfile | typeof itemVariant.characterProfile;
+}) => ({
+  modelSource: sql<"model" | "baseline" | null>`(
+    SELECT IF(JSON_UNQUOTE(JSON_EXTRACT(design.characterManifest, '$.format')) = 'model', 'model', 'baseline')
+    FROM ${gameAsset} design
+    WHERE design.id = BINARY ${table.characterProfile} AND design.type = 'CHARACTER'
+    AND (design.characterManifest IS NOT NULL OR design.characterConfig IS NOT NULL)
+  )`.as("modelSource"),
+});
+
+/** Hidden costume definitions are available to staff alongside ordinary equipment. */
+export const listAiWardrobeItems = (client: DrizzleClient, itemId?: string) =>
+  client.query.item.findMany({
+    where: and(ne(item.slot, "NONE"), itemId ? eq(item.id, itemId) : undefined),
+    columns: { ...visualColumns, slot: true, itemType: true },
+    extras: wardrobeModel,
+    with: { variants: { columns: visualColumns, extras: wardrobeModel } },
+    orderBy: asc(item.name),
+  });
+
+/** A clone needs every inventory row, including those outside the portrait's fitted slots. */
+export const findAiForClone = (client: DrizzleClient, userId: string) =>
+  client.query.userData.findFirst({
+    where: eq(userData.userId, userId),
+    with: {
+      items: {
+        columns: {
+          ...spriteUserRelations.items.columns,
+          itemId: true,
+          activeVariantId: true,
+          isInAuction: true,
+          storedAtHome: true,
+          craftingFinishedAt: true,
+        },
+        with: spriteUserRelations.items.with,
+      },
+      cosmeticSlots: cosmeticSlotRelation,
+    },
+  });
+
+export type WardrobeSlot = typeof userCosmeticSlot.$inferInsert;
+
+/** Clones inherit the parent design if a dye disappears. Saves require the exact choice. */
+const selectWardrobeSlot = (
+  { userId, slot, itemId, variantId = null }: WardrobeSlot,
+  mode: "save" | "clone",
+) => {
+  const join = mode === "save" && variantId !== null ? sql`INNER JOIN` : sql`LEFT JOIN`;
+  return sql`
+      SELECT ${userId}, ${slot}, ${item.id}, ${itemVariant.id}
+      FROM ${item}
+      ${join} ${itemVariant}
+        ON ${itemVariant.id} = ${variantId} AND ${itemVariant.itemId} = ${item.id}
+      WHERE ${item.id} = ${itemId}`;
+};
+
+/** Insert or replace the visual in a single fitted slot. */
+export const saveAiWardrobeSlot = (client: DrizzleClient, slot: WardrobeSlot) =>
+  client
+    .insert(userCosmeticSlot)
+    .select(selectWardrobeSlot(slot, "save"))
+    .onDuplicateKeyUpdate({
+      set: { itemId: slot.itemId, variantId: slot.variantId ?? null },
+    });
+
+/** Give a cloned humanoid its own editable copy of the visual slots. */
+export const copyAiWardrobe = (client: DrizzleClient, slots: WardrobeSlot[]) =>
+  client.insert(userCosmeticSlot).select(
+    sql.join(
+      slots.map((slot) => selectWardrobeSlot(slot, "clone")),
+      sql` UNION ALL `,
+    ),
+  );

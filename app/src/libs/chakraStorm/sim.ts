@@ -537,20 +537,26 @@ export const csHeroStep = (state: CsState) =>
       CS_TRAINING_EFFECT.swiftness * state.config.training.swiftness)) /
   CS_TPS;
 
-const moveHero = (state: CsState) => {
+/** Share the legal destination with between-tick rendering, including pond speed and cover. */
+export const csHeroDestination = (state: CsState) => {
   const { hero } = state;
   const direction = CS_DIRECTIONS[hero.move];
   if (!direction) return;
   const speed =
     csHeroStep(state) * (csInPond(state, hero.x, hero.y) ? CS_WADE_SPEED : 1);
-  const next = resolveObstacles(
+  return resolveObstacles(
     state,
     clampArena(hero.x + direction.x * speed),
     clampArena(hero.y + direction.y * speed),
     CS_HERO.radius * 0.8,
   );
-  hero.x = next.x;
-  hero.y = next.y;
+};
+
+const moveHero = (state: CsState) => {
+  const next = csHeroDestination(state);
+  if (!next) return;
+  state.hero.x = next.x;
+  state.hero.y = next.y;
 };
 
 /** Whether a point stands in one of the field's ponds. */
@@ -754,7 +760,7 @@ const spawnEnemy = (
   const info = CS_ENEMIES[kind];
   const stage = CS_STAGE_INFO[state.config.stage];
   const { hero } = state;
-  // Just beyond the camera, on the battlefield: try a few directions before clamping.
+  // Try several points on the approach circle before clamping to the battlefield.
   let x = 0,
     y = 0;
   for (let attempt = 0; attempt < 6; attempt++) {

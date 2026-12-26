@@ -11,7 +11,6 @@ import {
   Map as MapIcon,
   MapPinned,
   MapPinSearch,
-  Maximize2,
   Search,
   Swords,
   UserRoundSearch,
@@ -64,7 +63,7 @@ import MapError from "@/layout/MapError";
 import Modal from "@/layout/Modal";
 import NavTabs from "@/layout/NavTabs";
 import { TravelArrivalStatus } from "@/layout/TravelArrivalStatus";
-import { TravelPositionLabel } from "@/layout/TravelPositionLabel";
+import { TravelPositionLabel, TravelSectorLabel } from "@/layout/TravelPositionLabel";
 import { StealthControls } from "@/layout/travel/StealthControls";
 import { mapIconToolClassName, mapToolClassName } from "@/layout/travel/styles";
 import { WarFieldActions } from "@/layout/WarFieldActions";
@@ -109,8 +108,6 @@ export function TravelView({
     setActiveTab,
     focusSector,
     setFocusSector,
-    isWorldExpanded,
-    setWorldExpanded,
     cameraFocusRevision,
     setCameraFocusRevision,
     isArrivalRejected,
@@ -137,14 +134,12 @@ export function TravelView({
     admissionRecovery,
     travelState,
     retryAdmission,
-    loadCharacterCatalog,
     setScenePosition,
     pins,
     savePins,
     tutorialRunning,
     showOtherUsers,
     villageData,
-    sectorVillageName,
     sectorWindow,
     currentSectorMap,
     villages,
@@ -187,6 +182,21 @@ export function TravelView({
     globeFocusSector,
     showSector,
   } = session;
+  const destination = navigation?.destination;
+  const setDestination = navigation?.setDestination;
+  useEffect(() => {
+    if (!destination || !isInteractive) return;
+    if (isTraveling || !sectorLink) setDestination?.(null);
+    else if (isGlobal) setActiveTab(sectorLink);
+  }, [
+    destination,
+    isInteractive,
+    isTraveling,
+    isGlobal,
+    sectorLink,
+    setActiveTab,
+    setDestination,
+  ]);
   const hasUser = !!userData;
   // A requested trip starts as its confirmation's Travel does. A trip the control that
   // named it already confirmed starts at once unless the player cannot set out.
@@ -259,19 +269,23 @@ export function TravelView({
       sectorWindow &&
       currentSectorMap && (
         <Sector
-          loadCharacterCatalog={loadCharacterCatalog}
           tile={currentTile}
           sector={currentSector}
           sectorWindow={sectorWindow}
           target={targetPosition}
           showSorrounding={showSorrounding}
           showActive={showOtherUsers}
-          showCompass={!immersive}
+          onOpenWorldMap={
+            immersive
+              ? (sector) => {
+                  if (!tutorialRunning && sector !== undefined) setFocusSector(sector);
+                  setActiveTab(globalLink);
+                }
+              : undefined
+          }
           isActive={!!showSector && isInteractive}
           autoAttackMode={autoAttackMode}
-          isWorldExpanded={isWorldExpanded && !!showSector}
           cameraFocusRevision={cameraFocusRevision}
-          setWorldExpanded={setWorldExpanded}
           setShowSorrounding={setShowSorrounding}
           setPosition={setScenePosition}
           onBuildingEntry={() => {
@@ -282,7 +296,6 @@ export function TravelView({
       )
     );
   }, [
-    loadCharacterCatalog,
     currentTile,
     currentSector,
     currentSectorMap,
@@ -295,14 +308,16 @@ export function TravelView({
     showSorrounding,
     showOtherUsers,
     autoAttackMode,
-    isWorldExpanded,
     showSector,
     isInteractive,
     cameraFocusRevision,
     villages,
     hasUser,
-    setWorldExpanded,
     setShowSorrounding,
+    setActiveTab,
+    setFocusSector,
+    tutorialRunning,
+    globalLink,
     immersive,
   ]);
 
@@ -323,9 +338,11 @@ export function TravelView({
   const hasActiveRejoinBan =
     !!rejoinBanEndsAt && rejoinBanEndsAt.getTime() > Date.now() - timeDiff;
   const subtitle =
-    hasCurrentSector && userData && !isGlobal
-      ? `Sector ${currentSector} ${sectorVillageName ? `(${sectorVillageName})` : ""}`
-      : "The world of Seichi";
+    currentSector !== undefined && !isGlobal ? (
+      <TravelSectorLabel sector={currentSector} />
+    ) : (
+      "The world of Seichi"
+    );
   const consumableItems = userItems?.filter(
     (i) =>
       nonCombatConsume(i.item, userData) &&
@@ -734,22 +751,6 @@ export function TravelView({
         <CaravanControlsTrigger className={toolClassName} />
       ),
     },
-    {
-      key: "expand",
-      priority: 4,
-      node: !immersive && isSectorTools && (
-        <button
-          type="button"
-          aria-label="Expand world"
-          aria-expanded={isWorldExpanded}
-          disabled={!showSector || !SectorComponent}
-          className={toolClassName}
-          onClick={() => setWorldExpanded(true)}
-        >
-          <Maximize2 className="h-7 w-7" aria-hidden />
-        </button>
-      ),
-    },
   ];
 
   const mapTabs = (
@@ -792,9 +793,7 @@ export function TravelView({
         navigation?.controls &&
         createPortal(
           <div className="w-full" inert={!isInteractive}>
-            <TravelMapControls menuAtEnd={navigation.menuAtEnd}>
-              {mapControls}
-            </TravelMapControls>
+            <TravelMapControls>{mapControls}</TravelMapControls>
           </div>,
           navigation.controls,
         )}
@@ -1078,13 +1077,7 @@ export function TravelView({
 }
 
 /** Anchor the retained travel controls above the bottom navigation. */
-function TravelMapControls({
-  children,
-  menuAtEnd,
-}: {
-  children: ReactNode;
-  menuAtEnd?: boolean;
-}) {
+function TravelMapControls({ children }: { children: ReactNode }) {
   const headerRef = useRef<HTMLDivElement>(null);
   const titleRef = useRef<HTMLDivElement>(null);
   return (
@@ -1095,7 +1088,7 @@ function TravelMapControls({
         label="Travel"
         collapsedLabel="Map controls"
         iconOnly
-        align={menuAtEnd ? "end" : "start"}
+        align="start"
         collapsedIcon={<MapPinSearch className="size-6" aria-hidden />}
       >
         {children}

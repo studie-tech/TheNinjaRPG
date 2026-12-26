@@ -15,6 +15,7 @@ import * as Modal from "@/layout/Modal";
 import { confirmedTravelHrefAtom } from "@/libs/confirmedTravel";
 import { STARTER_QUEST_OBJECTIVES } from "@/libs/tutorial";
 import * as tutorialSteps from "@/libs/tutorialSteps";
+import { LayoutContextProvider } from "@/utils/LayoutContext";
 import { testRouter } from "../setup/router";
 import { mockUserContextValue } from "../setup/userContext";
 
@@ -642,4 +643,18 @@ describe("quest update travel", () => {
       "/travel?sector=177&longitude=7&latitude=9",
     );
   });
+});
+
+it("keeps dialogue readable over the world without a second illustrated scene", () => {
+  const view = render(
+    <LayoutContextProvider value="sector" isPixelLanding={false}>
+      <logbook.QuestDialogScene
+        background="/scene.png"
+        characters={["/scout.png"]}
+        description="Meet the <b>scout</b>."
+      />
+    </LayoutContextProvider>,
+  );
+  expect(view.container.textContent).toContain("Meet the scout.");
+  expect(view.container.querySelector("img")).toBeNull();
 });

@@ -190,6 +190,20 @@ describe("village landscape", () => {
     expect(grove.segments.map((segment) => segment.colors)).not.toEqual(
       plain.segments.map((segment) => segment.colors),
     );
+    const lifted = buildSectorTerrainData(grid, alea(1), false, {
+      ...options,
+      sprites: [
+        {
+          ...tree,
+          groundPoint: { x: tile.x, y: tile.y },
+          y: tile.y + tile.height,
+          groundY: tile.y + tile.height,
+        },
+      ],
+    });
+    expect(lifted.segments.map((segment) => segment.colors)).toEqual(
+      grove.segments.map((segment) => segment.colors),
+    );
     expect(grove.surface).toEqual(plain.surface);
     expect(grove.faceOffsets).toEqual(plain.faceOffsets);
     expect(grid.toArray().map((tile) => [tile.cost, tile.blocked, tile.spec])).toEqual(
@@ -600,6 +614,15 @@ describe("village landscape", () => {
       before,
     );
   });
+  it("does not route a bridge to an isolated road marker on ice", () => {
+    const { grid } = town();
+    const ice = grid.getHex({ col: 7, row: 3 })!;
+    ice.spec = mergeTerrainSpecs([]).get("ice");
+    ice.zone = "road";
+    grid.getHex({ col: 0, row: 3 })!.zone = "road";
+    expect(planVillageLandscape(grid, [], null)).toEqual(new Set(["0,3"]));
+  });
+
   it("connects sparse trailheads through a roadside landmark", () => {
     const { grid, structures } = town();
     grid.getHex({ col: 0, row: 2 })!.zone = "road";

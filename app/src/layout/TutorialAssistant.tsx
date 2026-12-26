@@ -3328,7 +3328,8 @@ const hasOpenModalDialog = () =>
     (dialog) => !dialog.closest(NON_MODAL_DIALOG_SELECTOR),
   );
 
-const NON_MODAL_DIALOG_SELECTOR = `[data-radix-popper-content-wrapper], [data-sector-sidebar], ${HOSTED_PAGE_SELECTOR}`;
+const NON_MODAL_DIALOG_SELECTOR =
+  "[data-radix-popper-content-wrapper], [data-sector-sidebar], .sector-screen-frame";
 
 /** Follows dialogs mounting and unmounting, as portals under the body or the sector's page. */
 const subscribeToDialogs = (onChange: () => void) => {
@@ -3504,7 +3505,7 @@ type PageView = {
   bottom: number;
 };
 
-/** The document, or the page the Sector layout hosts over its map. */
+/** The document, or the page World Centric hosts over its map. */
 const getPageView = (element: Element): PageView => {
   const hosted = element.closest(HOSTED_PAGE_SELECTOR);
   const rect = hosted?.getBoundingClientRect();

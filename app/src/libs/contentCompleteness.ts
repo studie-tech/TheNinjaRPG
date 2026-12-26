@@ -1,4 +1,5 @@
 import { NonBattleItemTypes } from "@/drizzle/constants";
+import type { GameAsset } from "@/drizzle/schema";
 import type { ZodAllTags } from "@/validators/combat";
 
 /** Item-level battle exclusion; such items need no effects or effect assets. */
@@ -22,9 +23,33 @@ export const hasEffectGraphics = (effects: ZodAllTags[]) =>
       e.staticAssetPath,
   );
 
-/** Whether any effect has a sound configured. */
-export const hasEffectSfx = (effects: ZodAllTags[]) =>
-  effects.some((e) => e.appearSfx || e.disappearSfx);
+/** Index playable sounds in the visible asset list once for the whole table. */
+export const effectSfxIds = (
+  assets: readonly Pick<GameAsset, "id" | "type" | "url">[] | undefined,
+) => {
+  if (!assets) return undefined;
+  const ids = new Set<string>();
+  for (const asset of assets) {
+    if (asset.type === "SFX" && asset.url.trim()) ids.add(asset.id);
+  }
+  return ids;
+};
+
+/** Require one sound overall and resolve every configured cue once the list loads. */
+export const hasEffectSfx = (
+  effects: ZodAllTags[],
+  available: ReadonlySet<string> | undefined,
+) => {
+  let configured = false;
+  for (const effect of effects) {
+    for (const id of [effect.appearSfx, effect.disappearSfx]) {
+      if (!id) continue;
+      if (available && !available.has(id)) return false;
+      configured = true;
+    }
+  }
+  return configured;
+};
 
 /** Whether any effect references a visual asset id missing from `assetIds`. */
 export const hasInvalidEffectAssets = (

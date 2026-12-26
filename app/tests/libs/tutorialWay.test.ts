@@ -29,6 +29,15 @@ describe("getTutorialWay", () => {
     expect(way("/academy", { pathname: "/academy" })).toBeUndefined();
   });
 
+  it("points directly at the World Centric dock for village buildings", () => {
+    expect(way("/academy", { isWorldCentric: true })).toMatchObject({
+      elementIds: ["tutorial-village"],
+      action: "Tap Village on the bottom bar.",
+      isInGameMenu: false,
+      href: "/village",
+    });
+  });
+
   it("leads story objectives to village buildings and main-menu pages", () => {
     expect(way("/missionhall", { pathname: "/village" })).toMatchObject({
       elementIds: ["tutorial-missionhall"],

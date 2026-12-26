@@ -10,7 +10,9 @@ import {
 import * as questFight from "@/hooks/useQuestFight";
 import * as storyOffer from "@/hooks/useStoryOffer";
 import { storyScenePlayingAtom, useStoryScene } from "@/hooks/useStoryScene";
-import { storyPlacementId } from "@/libs/storyActors";
+import { anonymousSpriteAppearance } from "@/libs/characterSprites/appearance";
+import type { SectorUser } from "@/libs/sector-map/world-types";
+import { type StoryActorArt, storyPlacementId } from "@/libs/storyActors";
 import { TUTORIAL_AMBUSH_STEP_ID } from "@/libs/tutorial";
 import { TUTORIAL_STEPS } from "@/libs/tutorialSteps";
 import { sectorMap } from "../setup/sectorMap";
@@ -23,6 +25,7 @@ const art = Object.fromEntries(
     { avatar: `${id}.webp` },
   ]),
 );
+let castArt: Record<string, StoryActorArt>;
 const scenery = { sceneryReady: async () => undefined, isTileCovered: () => false };
 const start = vi.fn();
 let now = 1_000_000;
@@ -30,9 +33,10 @@ let now = 1_000_000;
 beforeEach(() => {
   vi.useFakeTimers();
   start.mockClear();
+  castArt = art;
   Object.assign(vi.spyOn(client, "api" as never), {
     travel: {
-      getStoryCast: { useQuery: () => ({ data: art, isPending: false }) },
+      getStoryCast: { useQuery: () => ({ data: castArt, isPending: false }) },
     },
   });
   vi.spyOn(questFight, "useQuestFight").mockReturnValue({ isPending: false, start });
@@ -100,6 +104,31 @@ it("gives the double its attack control the moment it appears, while the hunter 
 
   expect(view.result.current.onStoryTap(doubleId)?.attacked?.userId).toBe(doubleId);
   expect(start).toHaveBeenCalledTimes(1);
+});
+
+it("refreshes the on-map outfit without restarting a scene or replacing its players", async () => {
+  const view = await stage();
+  const players: SectorUser[] = [];
+  const first = view.result.current.withCast(players);
+  expect(view.result.current.withCast(players)).toBe(first);
+  const spriteAppearance = anonymousSpriteAppearance();
+  castArt = {
+    ...art,
+    [BLACKSTEEL_COURIER_AI_ID]: {
+      avatar: `${BLACKSTEEL_COURIER_AI_ID}.webp`,
+      spriteAppearance,
+    },
+  };
+  view.rerender();
+  const refreshed = view.result.current.withCast(players);
+  const courier = refreshed.find(
+    (actor) => actor.userId === storyPlacementId("courier"),
+  );
+  expect(courier?.spriteAppearance).toBe(spriteAppearance);
+  expect(courier?.npcWalk).toBe(
+    first.find((actor) => actor.userId === courier?.userId)?.npcWalk,
+  );
+  expect(view.result.current.withCast(players)).toBe(refreshed);
 });
 
 it("leaves every figure without a control until the double appears", async () => {

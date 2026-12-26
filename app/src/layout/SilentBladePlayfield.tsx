@@ -16,6 +16,7 @@ import { useFullscreenStage } from "@/hooks/useFullscreenStage";
 import type { SilentBladeHud, SilentBladeRun } from "@/hooks/useSilentBladeRun";
 import Image from "@/layout/Image";
 import { MiniGameJoystick } from "@/layout/MiniGameJoystick";
+import { PageArt } from "@/layout/PageArt";
 import type { SilentBladeArena } from "@/layout/SilentBlade";
 import {
   SB_GUARD_ICONS,
@@ -65,13 +66,27 @@ export const SilentBladePlayfield = (props: {
   const playing = run.phase === "playing" && hud;
 
   const steering = Boolean(playing && !run.paused);
-  const { stickView, handlers: stickHandlers } = useChakraStormSteering({
+  const {
+    stickView,
+    handlers: stickHandlers,
+    alignMovement,
+    getTurn,
+  } = useChakraStormSteering({
+    orbit: true,
     playing: run.phase === "playing",
     steering,
     paused: run.paused,
     setMove,
     setPaused,
   });
+
+  const onFrame = useCallback(
+    (delta: number, yaw: number) => {
+      alignMovement(yaw);
+      advance(delta);
+    },
+    [alignMovement, advance],
+  );
 
   // The renderer asks for this every frame, so it refills one object.
   const view = useRef<SilentBladeSceneView>({
@@ -84,8 +99,9 @@ export const SilentBladePlayfield = (props: {
     view.current.state = current?.state ?? null;
     view.current.pending = current?.pending ?? 0;
     view.current.started = current?.started ?? false;
+    view.current.turn = steering ? getTurn() : 0;
     return view.current;
-  }, [getSession]);
+  }, [getSession, steering, getTurn]);
 
   const {
     setStageElement,
@@ -144,23 +160,23 @@ export const SilentBladePlayfield = (props: {
                 : "aspect-[4/5] max-h-[78vh] min-h-[340px] w-full @xl:aspect-[16/10]",
             )}
           >
-            {run.runId && hud && (
-              <Arena
-                runId={run.runId}
-                level={hud.config.level}
-                appearance={props.appearance}
-                onFrame={advance}
-                playSound={props.playSound}
-                getView={getView}
-                paused={run.paused}
-              />
-            )}
-            {/* The whole camp is the joystick. */}
-            {steering && (
-              <div className="absolute inset-0 z-[5] touch-none" {...stickHandlers}>
-                {stickView && <MiniGameJoystick {...stickView} />}
-              </div>
-            )}
+            <div
+              className="absolute inset-0 touch-none"
+              {...(steering ? stickHandlers : {})}
+            >
+              {run.runId && hud && (
+                <Arena
+                  runId={run.runId}
+                  level={hud.config.level}
+                  appearance={props.appearance}
+                  onFrame={onFrame}
+                  playSound={props.playSound}
+                  getView={getView}
+                  paused={run.paused}
+                />
+              )}
+              {steering && stickView && <MiniGameJoystick {...stickView} />}
+            </div>
             {playing && hud.started && (
               <SilentBladeOverlay
                 hud={hud}
@@ -246,14 +262,16 @@ const SilentBladeIntel = (props: {
     <div className={cn("@container", props.className)}>
       <div className={cn("bg-card space-y-2 rounded-lg border p-2", "text-sm")}>
         {props.roomy && (
-          <div className="relative h-20 overflow-hidden rounded-md">
-            <Image
-              src={SB_REGION_IMAGE_URLS[hud.region]}
-              alt=""
-              width={480}
-              height={320}
-              className="h-full w-full object-cover"
-            />
+          <div className="relative h-20 overflow-hidden rounded-md bg-slate-800">
+            <PageArt>
+              <Image
+                src={SB_REGION_IMAGE_URLS[hud.region]}
+                alt=""
+                width={480}
+                height={320}
+                className="h-full w-full object-cover"
+              />
+            </PageArt>
             <span className="absolute inset-0 bg-gradient-to-t from-black/85 to-transparent" />
             <span className="absolute right-2 bottom-1.5 left-2 text-white">
               <span className="block text-sm font-semibold text-white/80">

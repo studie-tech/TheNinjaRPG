@@ -1,13 +1,15 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "bun:test";
 import { act, cleanup, fireEvent, render, waitFor } from "@testing-library/react";
 import * as dynamic from "next/dynamic";
-import { createRef, useEffect, useState } from "react";
+import { createRef, useContext, useEffect, useState } from "react";
 import * as playerStatus from "@/components/layout/SectorPlayerStatus";
 import type { GameLayoutRenderProps } from "@/components/layout/shared/layoutTypes";
 import { layoutVariantClasses } from "@/components/layout/shared/layoutVariants";
 import * as compass from "@/components/layout/shared/TravelCompass";
 import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
+import type { VillageStructure } from "@/drizzle/schema";
 import * as navigation from "@/hooks/navigation";
+import * as gameLayout from "@/hooks/useGameLayout";
 import * as media from "@/hooks/useMediaQuery";
 import * as help from "@/layout/LowerRightHelpBtn";
 import * as queueNotice from "@/layout/QueueNotice";
@@ -15,6 +17,10 @@ import { PUBLIC_PAGE_ROUTES } from "@/libs/browserRouteTelemetry";
 import { getGameLayout } from "@/libs/gameLayouts";
 import { DEFAULT_MOBILE_NAV_CONFIG } from "@/libs/mobileNavConfig";
 import { useScreenNavigation } from "@/screens/ScreenNavigationContext";
+import {
+  TravelNavigationContext,
+  useBuildingLink,
+} from "@/screens/travel/TravelNavigationContext";
 import * as routing from "@/utils/routing";
 import {
   flushRadixFocus,
@@ -154,7 +160,9 @@ it("resets dialog scroll for a new route while retaining the map", () => {
     </SectorTravelHost>,
   );
   const dialog = view.getByRole("dialog");
-  dialog.scrollTop = 400;
+  const page = view.getByText("Auctions").closest(".sector-screen-dialog")!;
+  expect(page.contains(view.getByRole("button", { name: "Close" }))).toBe(false);
+  page.scrollTop = 400;
   pathname = "/forum";
   view.rerender(
     <SectorTravelHost isGuidedTutorial={false}>
@@ -162,7 +170,8 @@ it("resets dialog scroll for a new route while retaining the map", () => {
     </SectorTravelHost>,
   );
   expect(view.getByRole("dialog")).toBe(dialog);
-  expect(dialog.scrollTop).toBe(0);
+  expect(view.getByText("Forum").closest(".sector-screen-dialog")).toBe(page);
+  expect(page.scrollTop).toBe(0);
   expect(starts).toBe(1);
 });
 
@@ -233,6 +242,9 @@ it("returns direct building visits to travel through their header and Escape", a
   fireEvent.click(view.getByRole("button", { name: "Leave building" }));
   expect(replace).toHaveBeenCalledWith("/travel", { scroll: false });
   replace.mockClear();
+  fireEvent.click(view.getByRole("button", { name: "Close" }));
+  expect(replace).toHaveBeenCalledWith("/travel", { scroll: false });
+  replace.mockClear();
   fireEvent.keyDown(document.activeElement!, { key: "Escape" });
   expect(replace).toHaveBeenCalledWith("/travel", { scroll: false });
 });
@@ -273,7 +285,9 @@ it("keeps tutorial controls outside a building reachable while the map is inert"
     </>,
   );
   expect(view.getByRole("button", { name: "Tutorial next" })).toBeTruthy();
-  expect(view.getByText("Map paused").parentElement?.hasAttribute("inert")).toBe(true);
+  const map = view.getByText("Map paused").parentElement;
+  expect(map?.hasAttribute("inert")).toBe(true);
+  expect(map?.classList.contains("isolate")).toBe(true);
 });
 
 it("returns a direct desktop building visit to the persistent map navigation", async () => {
@@ -313,7 +327,7 @@ describe("responsive sector menus", () => {
     navbarMenuItems: [],
     shownNotifications: [],
     gameMenuNotificationCount: 0,
-    location: { name: "Horizon", href: "/village" },
+    location: { id: "tutorial-village", name: "Horizon", href: "/village" },
     leftSideBarOpen: false,
     onLeftSideBarOpenChange: vi.fn(),
     rightSideBarOpen: false,
@@ -323,8 +337,8 @@ describe("responsive sector menus", () => {
     signedInIcons: <button type="button">Account</button>,
     leftSideBar: <p>Player statistics</p>,
     rightSideBar: (
-      <a id="tutorial-village" href="/village">
-        Horizon Village
+      <a id="tutorial-profile" href="/profile">
+        Profile
       </a>
     ),
     leftSideBarMainMenu: <button type="button">Account controls</button>,
@@ -393,6 +407,14 @@ describe("responsive sector menus", () => {
     },
   );
 
+  it("switches to Management Centric directly from the world header", () => {
+    const selectLayout = vi.fn();
+    vi.spyOn(gameLayout, "useSelectGameLayout").mockReturnValue(selectLayout);
+    const view = render(<SectorGameLayout {...props()} />);
+    fireEvent.click(view.getByRole("button", { name: "Switch to Management Centric" }));
+    expect(selectLayout).toHaveBeenCalledWith("default");
+  });
+
   it("uses top-bar sidebar toggles and bottom Activity navigation on desktop", () => {
     isDesktop = true;
     const input = props();
@@ -422,8 +444,8 @@ describe("responsive sector menus", () => {
       const game = view.getByRole("button", { name: "Open game menu" });
       expect(player.closest("header")).toBeTruthy();
       expect(game.closest("header")).toBeTruthy();
-      expect(player.querySelector(".sector-menu-label")?.textContent).toBe("Player");
-      expect(game.querySelector(".sector-menu-label")?.textContent).toBe("Game");
+      expect(player.querySelector(".sector-menu-label")?.textContent).toBe("Account");
+      expect(game.querySelector(".sector-menu-label")?.textContent).toBe("Menu");
       view.rerender(<SectorGameLayout {...input} leftSideBarOpen />);
       await act(async () => flushRadixFocus());
       expect(player.hidden).toBe(true);
@@ -474,14 +496,73 @@ describe("responsive sector menus", () => {
     expect(view.getByRole("link", { name: "Item Shop" }).getAttribute("href")).toBe(
       "/itemshop",
     );
-    expect(view.getByRole("link", { name: "Village" }).getAttribute("href")).toBe(
-      "/village",
-    );
+    const village = view.getByRole("link", { name: "Village" });
+    expect(village.getAttribute("href")).toBe("/village");
+    expect(village.id).toBe("tutorial-village");
     expect(view.queryByRole("button", { name: "Destination compass" })).toBeNull();
     expect(view.getByRole("button", { name: "Activity" })).toBeTruthy();
     expect(view.queryByRole("complementary", { name: "Game menu" })).toBeNull();
     expect(view.queryByText("Player statistics")).toBeNull();
   });
+  it("shares customized shortcuts with the wheel and leaves typing alone", async () => {
+    const input = props();
+    input.mobileNavConfig = { left: ["bank"], right: ["itemshop", "items", "tavern"] };
+    const view = render(
+      <>
+        <input aria-label="Message" />
+        <SectorGameLayout {...input} />
+      </>,
+    );
+    fireEvent.keyDown(view.getByRole("textbox"), { key: "r" });
+    expect(view.queryByRole("dialog")).toBeNull();
+    fireEvent.keyDown(document.body, { key: "r" });
+    const wheel = await view.findByRole("dialog", { name: "Shortcut wheel" });
+    expect(wheel.querySelector('a[aria-label="Bank"]')?.getAttribute("href")).toBe(
+      "/bank",
+    );
+    expect(wheel.querySelectorAll("[data-key]")).toHaveLength(8);
+    fireEvent.click(view.getByRole("button", { name: "Menu" }));
+    expect(input.onRightSideBarOpenChange).toHaveBeenCalledWith(true);
+  });
+
+  it("routes mapped services through travel and keeps off-map and management links direct", () => {
+    const push = vi.fn();
+    vi.spyOn(navigation, "useNavigationRouter").mockReturnValue({ push } as never);
+    vi.spyOn(routing, "usePublicPathname").mockReturnValue("/village");
+    function Services() {
+      const travel = useContext(TravelNavigationContext);
+      const buildingLink = useBuildingLink();
+      const bank = buildingLink("/bank", {
+        id: "bank",
+        longitude: 3,
+        latitude: 20,
+      } as VillageStructure);
+      const warehouse = buildingLink("/warehouse", {
+        id: "store",
+        longitude: -1,
+        latitude: -1,
+      } as VillageStructure);
+      return (
+        <>
+          <button type="button" onClick={bank.onNavigate}>
+            Bank visit
+          </button>
+          <output>{travel?.destination}</output>
+          <span>{warehouse.onNavigate ? "walk" : warehouse.href}</span>
+          <span>{bank.onNavigate ? "walk" : bank.href}</span>
+        </>
+      );
+    }
+    vi.spyOn(travelHost, "SectorTravelHost").mockImplementation(Services);
+    const view = render(<SectorGameLayout {...props()} />);
+    expect(view.getByText("/warehouse")).toBeTruthy();
+    fireEvent.click(view.getByRole("button", { name: "Bank visit" }));
+    expect(push).toHaveBeenCalledWith("/travel");
+    expect(view.getByRole("status").textContent).toBe("bank");
+    view.rerender(<Services />);
+    expect(view.getByText("/bank")).toBeTruthy();
+  });
+
   it("shows the compass outside a village while keeping Activity reachable", () => {
     const input = props();
     input.location = undefined;
@@ -495,7 +576,7 @@ describe("responsive sector menus", () => {
     const view = render(<SectorGameLayout {...input} />);
     expect(view.getByRole("dialog", { name: "Game menu" })).toBeTruthy();
     expect(
-      input.rightSideBarRef.current?.querySelector("#tutorial-village"),
+      input.rightSideBarRef.current?.querySelector("#tutorial-profile"),
     ).toBeTruthy();
     isDesktop = true;
     view.rerender(<SectorGameLayout {...input} />);
@@ -503,9 +584,9 @@ describe("responsive sector menus", () => {
       await flushRadixFocus();
     });
     expect(view.getByRole("dialog", { name: "Game menu" })).toBeTruthy();
-    expect(document.querySelectorAll("#tutorial-village")).toHaveLength(1);
+    expect(document.querySelectorAll("#tutorial-profile")).toHaveLength(1);
     expect(
-      input.rightSideBarRef.current?.querySelector("#tutorial-village"),
+      input.rightSideBarRef.current?.querySelector("#tutorial-profile"),
     ).toBeTruthy();
   });
   it("lets desktop map interactions keep the open nonmodal sidebar", async () => {
@@ -526,7 +607,7 @@ describe("responsive sector menus", () => {
     fireEvent.click(surface);
     expect(input.onRightSideBarOpenChange).not.toHaveBeenCalled();
     expect(
-      input.rightSideBarRef.current?.querySelector("#tutorial-village"),
+      input.rightSideBarRef.current?.querySelector("#tutorial-profile"),
     ).toBeTruthy();
   });
 });

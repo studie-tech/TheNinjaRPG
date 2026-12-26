@@ -9,8 +9,8 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { FANCY_FORUM_THREADS_PER_PAGE } from "@/drizzle/constants";
 import ContentBox from "@/layout/ContentBox";
 import { EmptyState } from "@/layout/EmptyState";
-import Image from "@/layout/Image";
 import Link from "@/layout/Link";
+import { PageBanner } from "@/layout/PageArt";
 import type { InfiniteThreads } from "@/libs/forum";
 import { useInfinitePagination } from "@/libs/pagination";
 import { parseHtml } from "@/utils/parse";
@@ -79,16 +79,7 @@ export const FancyForumThreads: React.FC<FancyForumThreadsProps> = (props) => {
         )
       }
     >
-      {props.image && (
-        <Image
-          alt="threads-image"
-          src={props.image}
-          width={512}
-          height={195}
-          className="w-full"
-          priority={true}
-        />
-      )}
+      {props.image && <PageBanner src={props.image} alt="threads-image" />}
       <div className="grid grid-cols-1">
         {allThreads.length === 0 ? (
           <EmptyState
@@ -148,16 +139,7 @@ export const FancyForumThreadsSkeleton: React.FC<
     defaultBackHref={props.defaultBackHref}
     padding={false}
   >
-    {props.image && (
-      <Image
-        alt="threads-image"
-        src={props.image}
-        width={512}
-        height={195}
-        className="w-full"
-        priority={true}
-      />
-    )}
+    {props.image && <PageBanner src={props.image} alt="threads-image" />}
     <div className="grid grid-cols-1" role="status" aria-label="Loading threads">
       {THREAD_SKELETONS.map((key) => (
         <div

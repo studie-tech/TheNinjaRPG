@@ -27,6 +27,7 @@ import {
   MINIGAME_START_BUTTON_CLASS,
   MiniGameStartCard,
 } from "@/layout/MiniGameStartCard";
+import { PageArt } from "@/layout/PageArt";
 import {
   formatSbClock,
   SB_GUARD_ICONS,
@@ -509,17 +510,19 @@ const RegionCard = (props: {
       )}
     >
       {/* The painting fills what a locked region beside an open one leaves free. */}
-      <div className="relative min-h-24 w-full flex-1 overflow-hidden">
-        <Image
-          src={SB_REGION_IMAGE_URLS[props.region]}
-          alt=""
-          width={480}
-          height={320}
-          className={cn(
-            "absolute inset-0 h-full w-full object-cover",
-            !open && "brightness-75 grayscale",
-          )}
-        />
+      <div className="relative min-h-24 w-full flex-1 overflow-hidden bg-slate-800">
+        <PageArt>
+          <Image
+            src={SB_REGION_IMAGE_URLS[props.region]}
+            alt=""
+            width={480}
+            height={320}
+            className={cn(
+              "absolute inset-0 h-full w-full object-cover",
+              !open && "brightness-75 grayscale",
+            )}
+          />
+        </PageArt>
         <span className="absolute inset-0 bg-gradient-to-t from-black/85 via-black/30 to-transparent" />
         <span className="absolute right-2 bottom-1.5 left-2 text-white">
           <span className="block text-sm font-semibold text-white/80">

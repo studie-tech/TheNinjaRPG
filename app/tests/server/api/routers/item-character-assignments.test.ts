@@ -27,6 +27,7 @@ import {
   resetTables,
 } from "../../../setup/testDatabase";
 
+const designId = "assignment-design";
 const assignmentKinds = ["item", "variant-insert", "variant-update"] as const;
 type AssignmentKind = (typeof assignmentKinds)[number];
 
@@ -47,7 +48,11 @@ describeWithDatabase("staff character item assignments", () => {
     const database = await getTestDatabase();
     await database
       .insert(gameAsset)
-      .values(characterAssets.filter((asset) => asset.id === "katana"));
+      .values(
+        characterAssets
+          .filter((asset) => asset.id === "katana")
+          .map((asset) => ({ ...asset, id: designId })),
+      );
     await invalidateCharacterSceneCatalog();
     await insertUsers([{ userId: "character-staff", role: "CODER" }]);
     await insertItems([
@@ -87,6 +92,63 @@ describeWithDatabase("staff character item assignments", () => {
 
   afterEach(() => vi.restoreAllMocks());
 
+  it("keeps the identifying tunic and allows its variant to inherit the design and change dyes", async () => {
+    const database = await getTestDatabase();
+    const api = callerForDatabase(itemRouter, "character-staff", database);
+    const itemId = "outfit-frayed-tunic";
+    await insertItems([
+      {
+        id: itemId,
+        name: "Frayed Tunic",
+        slot: "CHEST",
+        itemType: "COSMETIC",
+        characterProfile: "ragged-wrap-tunic",
+      },
+    ]);
+    const row = await fetchItemWithCraftingRequirements(database, itemId);
+    const rejected = {
+      success: false,
+      message: expect.stringContaining("identifies an NPC"),
+    };
+    expect(
+      await api.update({
+        id: itemId,
+        changeNote: "Remove the appearance from this tunic",
+        data: ItemValidator.parse({
+          ...row,
+          target: "SELF",
+          method: "SINGLE",
+          characterProfile: "NONE",
+        }),
+      }),
+    ).toMatchObject(rejected);
+    const variant = {
+      id: "outfit-frayed-tunic-duskworn",
+      name: "Duskworn",
+      image: "https://example.com/duskworn.png",
+      costType: "MONEY",
+      cost: 10,
+      order: 1,
+    } as const;
+    await database.insert(itemVariant).values({ ...variant, itemId });
+    const save = (characterProfile: string | null) =>
+      api.upsertItemVariant({
+        itemId,
+        variant: ItemVariantValidator.parse({
+          ...variant,
+          characterProfile,
+          characterColor: "red",
+        }),
+      });
+    expect(await save(designId)).toMatchObject(rejected);
+    expect(await save(null)).toMatchObject({ success: true });
+    expect(
+      await database.query.itemVariant.findFirst({
+        where: eq(itemVariant.id, variant.id),
+      }),
+    ).toMatchObject({ characterProfile: null, characterColor: "red" });
+  });
+
   it.each(assignmentKinds)(
     "rejects %s when its selected design is deleted before the write",
     async (kind) => {
@@ -104,19 +166,19 @@ describeWithDatabase("staff character item assignments", () => {
         kind === "item" ? item : itemVariant,
         [
           async () => {
-            expect(await assets.delete({ id: "katana" })).toMatchObject({
+            expect(await assets.delete({ id: designId })).toMatchObject({
               success: true,
             });
           },
         ],
       );
 
-      const response = await saveAppearance(interleaved, kind, "katana");
+      const response = await saveAppearance(interleaved, kind, designId);
       expect(response.success).toBe(false);
       expect(response.message).toContain("character design");
       expect(response.message.toLowerCase()).toContain("refresh and try again");
       expect(
-        await database.query.gameAsset.findFirst({ where: eq(gameAsset.id, "katana") }),
+        await database.query.gameAsset.findFirst({ where: eq(gameAsset.id, designId) }),
       ).toBeUndefined();
       expect(
         await database.select().from(item).where(eq(item.id, "character-coat")),
@@ -127,7 +189,7 @@ describeWithDatabase("staff character item assignments", () => {
       // The successful asset deletion is logged; the rejected assignment has no success log.
       expect(
         await database.select({ relatedId: actionLog.relatedId }).from(actionLog),
-      ).toEqual([{ relatedId: "katana" }]);
+      ).toEqual([{ relatedId: designId }]);
     },
   );
 
@@ -135,20 +197,23 @@ describeWithDatabase("staff character item assignments", () => {
     "saves %s with an existing design and prevents its deletion",
     async (kind) => {
       const database = await getTestDatabase();
-      const response = await saveAppearance(database, kind, "katana");
+      const response = await saveAppearance(database, kind, designId);
       expect(response.success, response.message).toBe(true);
       expect(await savedAppearance(database, kind)).toMatchObject({
-        characterProfile: "katana",
+        characterProfile: designId,
         characterColor: "red",
         name: "Edited appearance",
       });
       expect(
         await callerForDatabase(gameAssetRouter, "character-staff", database).delete({
-          id: "katana",
+          id: designId,
         }),
-      ).toMatchObject({ success: false });
+      ).toMatchObject({
+        success: false,
+        message: expect.stringContaining("used by an item or variant"),
+      });
       if (kind !== "variant-insert") {
-        const repeated = await saveAppearance(database, kind, "katana");
+        const repeated = await saveAppearance(database, kind, designId);
         expect(repeated.success, repeated.message).toBe(true);
       }
     },
@@ -177,11 +242,60 @@ describeWithDatabase("staff character item assignments", () => {
       await database
         .update(gameAsset)
         .set({ hidden: true })
-        .where(eq(gameAsset.id, "katana"));
-      expect(await saveAppearance(database, kind, "katana")).toMatchObject({
+        .where(eq(gameAsset.id, designId));
+      expect(await saveAppearance(database, kind, designId)).toMatchObject({
         success: false,
         message: "Choose a visible character design.",
       });
+    },
+  );
+
+  it.each([
+    ["great-katana", false, "either hand"],
+    ["elemental-staff", false, "either hand"],
+    ["katana", true, "visible"],
+  ] as const)(
+    "checks variant %s when moving its item into a hand",
+    async (profile, hidden, reason) => {
+      const database = await getTestDatabase();
+      await database
+        .update(gameAsset)
+        .set({ id: profile, hidden })
+        .where(eq(gameAsset.id, designId));
+      await database
+        .update(itemVariant)
+        .set({ characterProfile: profile })
+        .where(eq(itemVariant.id, "character-variant"));
+
+      const result = await saveAppearance(database, "item", null, "HAND");
+      expect(result.success).toBe(false);
+      expect(result.message).toContain("Original variant");
+      expect(result.message).toContain(reason);
+      expect(await savedAppearance(database, "item")).toMatchObject({ slot: "CHEST" });
+
+      await database
+        .update(item)
+        .set({ slot: "HAND" })
+        .where(eq(item.id, "character-coat"));
+      const edit = await saveAppearance(database, "item", null);
+      expect(edit.success, edit.message).toBe(true);
+    },
+  );
+
+  it.each([null, "AUTO", "NONE", "katana"])(
+    "allows variant %s when moving its item into a hand",
+    async (profile) => {
+      const database = await getTestDatabase();
+      await database
+        .update(gameAsset)
+        .set({ id: "katana", hidden: false })
+        .where(eq(gameAsset.id, designId));
+      await database
+        .update(itemVariant)
+        .set({ characterProfile: profile })
+        .where(eq(itemVariant.id, "character-variant"));
+      const result = await saveAppearance(database, "item", null, "HAND");
+      expect(result.success, result.message).toBe(true);
     },
   );
 
@@ -192,22 +306,22 @@ describeWithDatabase("staff character item assignments", () => {
       await database
         .update(gameAsset)
         .set({ hidden: true })
-        .where(eq(gameAsset.id, "katana"));
+        .where(eq(gameAsset.id, designId));
       if (kind === "item") {
         await database
           .update(item)
-          .set({ characterProfile: "katana" })
+          .set({ characterProfile: designId })
           .where(eq(item.id, "character-coat"));
       } else {
         await database
           .update(itemVariant)
-          .set({ characterProfile: "katana" })
+          .set({ characterProfile: designId })
           .where(eq(itemVariant.id, "character-variant"));
       }
-      const response = await saveAppearance(database, kind, "katana");
+      const response = await saveAppearance(database, kind, designId);
       expect(response.success, response.message).toBe(true);
       expect(await savedAppearance(database, kind)).toMatchObject({
-        characterProfile: "katana",
+        characterProfile: designId,
         characterColor: "red",
       });
     },
@@ -218,6 +332,7 @@ const saveAppearance = async (
   database: DrizzleClient,
   kind: AssignmentKind,
   profile: string | null,
+  slot?: "HAND",
 ) => {
   const api = callerForDatabase(itemRouter, "character-staff", database);
   if (kind === "item") {
@@ -228,6 +343,7 @@ const saveAppearance = async (
       id: row.id,
       data: ItemValidator.parse({
         ...row,
+        slot: slot ?? row.slot,
         name: "Edited appearance",
         hidden: true,
         target: "SELF",

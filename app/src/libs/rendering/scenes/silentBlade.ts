@@ -1,1539 +1,1165 @@
-import alea from "alea";
-import { Container, Graphics, RenderLayer, Sprite, Text, Texture } from "pixi.js";
 import {
-  SB_PROP_ART,
-  type SbPropArtName,
-  type SbSfx,
-  TD_SHURIKEN_IMAGE_URL,
-} from "@/drizzle/constants";
-import type { CharacterCatalog } from "@/libs/characterSprites/catalog";
-import { characterFacing } from "@/libs/characterSprites/catalog";
-import { CHARACTER_FOOT_Y } from "@/libs/rendering/characterFrame";
+  Box3,
+  Color,
+  FogExp2,
+  Group,
+  type Material,
+  Mesh,
+  type Object3D,
+  Vector3,
+} from "three";
+import type { SbSfx } from "@/drizzle/constants";
+import { resolveSpriteAppearance } from "@/libs/characterSprites/appearance";
 import { MAX_FRAME_RATE, waitingFrameRate } from "@/libs/rendering/frameLoop";
 import {
-  createLayeredCharacter,
-  type LayeredCharacter,
-} from "@/libs/rendering/primitives/character";
+  eventSound,
+  silentBladeInfiltrator,
+  silentBladeOutlawLooks,
+  silentBladeRayReach,
+  silentBladeSun,
+} from "@/libs/rendering/silentBladePresentation";
+import { reportRendererFailure } from "@/libs/rendering/telemetry";
+import { bindArenaScenery } from "@/libs/rendering/world3d/arenaScenery";
 import {
-  createGlowTexture,
-  createSoftShadowTexture,
-  createVignetteTexture,
-} from "@/libs/rendering/primitives/shadow";
-import { createWorldSprites } from "@/libs/rendering/primitives/sprites";
-import { createHexTerrain } from "@/libs/rendering/primitives/terrain";
-import { createProjectedWorldLighting } from "@/libs/rendering/projectedWorldLighting";
-import { createGameRenderer } from "@/libs/rendering/runtime";
-import { createTowerDefenseFx } from "@/libs/rendering/scenes/towerDefenseFx";
-import { prepareTowerDefenseTerrain } from "@/libs/rendering/scenes/towerDefenseTerrain";
-import { createRenderScope } from "@/libs/rendering/scope";
-import type { WorldSpriteDescription } from "@/libs/rendering/sectorSprites";
+  characterModelDetail,
+  projectedHumanScale,
+} from "@/libs/rendering/world3d/characterDetail";
+import { createCharacterModelMotion } from "@/libs/rendering/world3d/characterMotion";
+import { createCharacterOcclusion } from "@/libs/rendering/world3d/characterOcclusion";
 import {
+  bindIdlePivot,
+  characterWalkCycles,
+  createTravelPose,
+  createTravelTurn,
+  travelStride,
+} from "@/libs/rendering/world3d/characterWalk";
+import {
+  createChaseCamera,
+  travelPixelsPerMetre,
+} from "@/libs/rendering/world3d/exploration";
+import {
+  loadFittedCombatMotion,
+  primaryBlade,
+} from "@/libs/rendering/world3d/fittedCombatLoader";
+import type { CombatRender } from "@/libs/rendering/world3d/fittedCombatMotion";
+import { kickContact } from "@/libs/rendering/world3d/fittedLowKick";
+import { createGroundContacts } from "@/libs/rendering/world3d/groundContacts";
+import type { CharacterModelSources } from "@/libs/rendering/world3d/modelProfile";
+import { lightOutdoorScene } from "@/libs/rendering/world3d/outdoorLight";
+import { createWorldScene, startMinigameFrames } from "@/libs/rendering/world3d/scene";
+import {
+  createWorldSilentBladeCamp,
+  SILENT_BLADE_UNIT,
+} from "@/libs/rendering/world3d/silentBladeCamp";
+import { createSilentBladeCones } from "@/libs/rendering/world3d/silentBladeCones";
+import { createSilentBladeEffects } from "@/libs/rendering/world3d/silentBladeEffects";
+import { createSilentBladeHound } from "@/libs/rendering/world3d/silentBladeHound";
+import { createSilentBladeOverlay } from "@/libs/rendering/world3d/silentBladeOverlay";
+import { createSilentBladeProjectiles } from "@/libs/rendering/world3d/silentBladeProjectiles";
+import { createSectorSky } from "@/libs/rendering/world3d/sky";
+import { createWorldWeather3d } from "@/libs/rendering/world3d/weather";
+import {
+  SB_BITE,
+  SB_HERO,
   SB_REGION_INFO,
   SB_TICK_SECONDS,
-  type SbRegion,
 } from "@/libs/silentBlade/content";
-import { type SbLevel, type SbLevelRef, sbLevel } from "@/libs/silentBlade/level";
+import { type SbLevelRef, sbLevel } from "@/libs/silentBlade/level";
+import { blockExtents, SB_DIRECTIONS } from "@/libs/silentBlade/nav";
 import {
-  inCircle,
-  SB_DIRECTIONS,
-  SB_ROUND_SIGHT,
-  type SbBlock,
-  type SbCircle,
-} from "@/libs/silentBlade/nav";
-import {
-  SB_SMOKE_SIGHT,
   type SbEvent,
-  type SbGuard,
   type SbState,
+  sbHeroDestination,
   sbHeroHidden,
-  sbHeroStep,
-  sbVision,
+  sbTakedownProgress,
 } from "@/libs/silentBlade/sim";
-import type {
-  CharacterAnimationName,
-  CharacterDirection,
-  SpriteAppearance,
-  SpriteLayer,
-} from "@/validators/characterSprites";
+import type { CharacterModelDetail } from "@/validators/characterModel";
+import type { SpriteAppearance } from "@/validators/characterSprites";
 
-/** What the scene reads from the live run every frame, without re-rendering React. */
+/** Live simulation state reaches the scene without scheduling a React render. */
 export interface SilentBladeSceneView {
   state: SbState | null;
-  /** Real seconds simulated past `state.tick`, for smooth motion between ticks. */
   pending: number;
-  /** Whether the contract has begun; before the first step the camera shows the camp. */
+  /** The first step leaves the camp overview and starts the run's clock. */
   started: boolean;
+  turn?: number;
 }
 
-/** Units the camera shows across the shorter of its two spans while playing. */
 const VIEW_UNITS = 12.5;
+const SETTLE_MS = 2500;
+// Median backward paw travel per run cycle during ground contact.
+const HOUND_STRIDE_METRES = 1.95;
 
-const HERO_SCALE = 1.45;
-const GUARD_SCALE = 1.45;
-const CAPTAIN_SCALE = 1.75;
-/** How long the field keeps animating after the run ends, for its closing effects. */
-const GAME_OVER_SETTLE_MS = 2_500;
-/** Screen-edge pointers: how far in from the edge they sit, in CSS pixels. */
-const POINTER_INSET = 22;
-/**
- * What the HUD covers, in CSS pixels: the band along the top holding the hearts, the
- * buttons and the centred plate, and the smoke button's corner.
- */
-const HUD_BAND = 56;
-/** The HUD plate's extra line counting down to dawn, under the dawn deadline. */
-const DAWN_LINE = 20;
-const SMOKE_CORNER = 96;
-/** Share of the field's height above the briefing, which the camp overview fills. */
-const OVERVIEW_FIELD = 0.64;
-/** Rays a vision cone is traced with. */
-const CONE_RAYS = 44;
-
-/** Cone colours by how much an outlaw has noticed. */
-const CONE_CALM = 0xffe27a;
-/** A calm cone's outline, darker so it reads on sand and snow too. */
-const CONE_CALM_EDGE = 0xb07a10;
-const CONE_WARY = 0xffa53b;
-const CONE_ALERT = 0xff1a1a;
-
-/**
- * Renders a Silent Blade contract from the deterministic simulation: the camp on the
- * region's hex terrain, the outlaws and the cones they see along, the infiltrator, kunai,
- * smoke and pouches. Before the contract begins the camera shows the whole camp; once it
- * begins it follows the infiltrator. `onFrame` advances the run and `getView` exposes it.
- */
+/** Render the deterministic stealth run with physical hex ground, cover and independently posed modular figures. */
 export const createSilentBladeScene = async (options: {
   mount: HTMLElement;
   signal: AbortSignal;
+  sources?: CharacterModelSources;
   onError: (error: unknown) => void;
   level: SbLevelRef;
-  characterCatalog?: CharacterCatalog;
   appearance?: SpriteAppearance;
-  onFrame: (delta: number) => void;
-  /** Play a game sound effect; the caller applies the player's sound settings. */
+  onFrame: (delta: number, yaw: number) => void;
   playSound?: (cue: SbSfx, volume: number) => void;
   getView: () => SilentBladeSceneView;
 }) => {
-  const level = sbLevel(options.level);
-  const region = SB_REGION_INFO[level.region];
-  const game = await createGameRenderer({
-    characterCatalog: options.characterCatalog,
+  options.signal.throwIfAborted();
+  const owner = new AbortController(),
+    signal = owner.signal;
+  const game = createWorldScene({
+    ...options,
+    signal,
     surface: "silent-blade",
-    mount: options.mount,
-    signal: options.signal,
-    onError: options.onError,
-    background: 0x0b0d16,
+    stencil: true,
     height: () => Math.max(1, options.mount.clientHeight),
   });
+  game.controls.enabled = false;
+  game.canvas.setAttribute(
+    "aria-label",
+    "Silent Blade camp. Move with arrows, WASD or drag. Right-drag or Q and E to turn. Scroll or pinch to zoom.",
+  );
+  const level = sbLevel(options.level),
+    region = SB_REGION_INFO[level.region],
+    looks = silentBladeOutlawLooks(level.region);
+  game.scene.background = new Color(
+    region.biome === "snow"
+      ? "#d3dce2"
+      : region.biome === "dessert"
+        ? "#d6c6a5"
+        : "#a7b493",
+  );
+  game.scene.fog = null;
+  const sun = silentBladeSun(region.sun),
+    motion = matchMedia("(prefers-reduced-motion: reduce)");
+  const actors = new Map<number, Actor>();
+  const cones = createSilentBladeCones(level.guards.length),
+    effects = createSilentBladeEffects();
+  let overlay: ReturnType<typeof createSilentBladeOverlay>;
   try {
-    const scope = createRenderScope(game);
-    const camera = new Container();
-    const world = new Container({ isRenderGroup: true });
-    const terrainLayer = new Container();
-    const cones = new Graphics();
-    const groundFx = new Graphics();
-    const pickupGlowLayer = new Container({ label: "silent-blade-pickup-glows" });
-    const actorLayer = new Container({ label: "silent-blade-actors" });
-    const sceneryGround = new RenderLayer();
-    const depthLayer = new RenderLayer({ sortableChildren: true });
-    const unlitLayer = new RenderLayer();
-    const smokeLayer = new Container({ label: "silent-blade-smoke" });
-    const projectileLayer = new Container();
-    const overlay = new Container({ label: "silent-blade-overlay" });
-    const fx = createTowerDefenseFx();
-    game.own(fx.dispose);
-    world.addChild(
-      terrainLayer,
-      cones,
-      groundFx,
-      pickupGlowLayer,
-      actorLayer,
-      depthLayer,
-      unlitLayer,
-      smokeLayer,
-      projectileLayer,
-      fx.container,
-      overlay,
-    );
-    camera.addChild(world);
-    const sky = new Graphics();
-    const vignetteTexture = createVignetteTexture(80, 0.42);
-    const vignette = new Sprite(vignetteTexture);
-    game.own(() => vignetteTexture.destroy(true));
-    const screenFlash = new Graphics();
-    const pointers = new Graphics();
-    game.stage.addChild(camera, sky, vignette, screenFlash, pointers);
-
-    // Terrain: the region's biome, one hex per unit. Trees and rocks are the terrain's own
-    // scenery, drawn exactly where the simulation collides with them; huts, crates, bushes
-    // and the camp's lanterns join the same lit scenery.
-    const half = level.half;
-    const terrain = prepareTowerDefenseTerrain(
-      `silentBlade:${level.key}`,
-      Math.ceil(2 * half + 30),
-      { units: half + 0.5 },
-      region.biome,
-      {
-        half,
-        ponds: level.ponds,
-        obstacles: level.blocks
-          .filter((block) => block.kind === "tree" || block.kind === "rock")
-          .map((block) => ({
-            x: block.x,
-            y: block.y,
-            kind: block.kind === "tree" ? ("tree" as const) : ("rock" as const),
-          })),
-      },
-    );
-    const { unitPx, center } = terrain;
-    const scenery = [...terrain.scenery, ...campScenery(level, center, unitPx)].sort(
-      (a, b) => b.groundY - a.groundY,
-    );
-    const lighting = createProjectedWorldLighting(game, terrainLayer);
-    // Every artwork load starts now, so a cold start waits on one round trip, not five.
-    const looks = outlawLooks(level.region);
-    const propArt = Promise.all([
-      game.assets.texture(TD_SHURIKEN_IMAGE_URL, 64).catch(() => Texture.WHITE),
-      game.assets.texture(SB_PROP_ART.pouch.url, 128).catch(() => null),
-    ]);
-    const heroBody =
-      options.appearance && game.characterCatalog
-        ? createLayeredCharacter(game, options.appearance, "all").catch(() => null)
-        : null;
-    const houndLoad = level.guards.some((guard) => guard.kind === "hound")
-      ? Promise.all(
-          (["hound-stand", "hound-run1", "hound-run2"] as const).map((name) =>
-            game.assets.texture(SB_PROP_ART[name].url, 160).catch(() => null),
-          ),
-        )
-      : [null, null, null];
-    const guardBodies = level.guards.map((guard, index) => {
-      const look =
-        guard.kind === "captain"
-          ? looks.captain
-          : looks.crew[index % looks.crew.length];
-      return guard.kind !== "hound" && game.characterCatalog && look
-        ? createLayeredCharacter(game, look, "all").catch(() => null)
-        : null;
-    });
-    const [[kunaiTexture, pouchTexture], hero, houndArt, bodies, hexes, sprites] =
-      await Promise.all([
-        propArt,
-        heroBody,
-        houndLoad,
-        Promise.all(guardBodies),
-        createHexTerrain(scope, terrain.terrain),
-        createWorldSprites(scope, scenery, lighting),
-      ]);
-    if (game.isDisposed())
-      throw new DOMException("Silent Blade cancelled", "AbortError");
-    lighting.container.addChild(hexes.container, sprites.container, sceneryGround);
-    game.own(lighting.registerTerrain(hexes.container, terrain.terrain));
-    terrainLayer.addChild(lighting.container);
-    terrainLayer.scale.set(1 / unitPx);
-    terrainLayer.position.set(-center.x / unitPx, -center.y / unitPx);
-    sprites.attachLayers({ ground: sceneryGround, world: depthLayer, ui: unlitLayer });
-    const depthOf = (y: number) => -(y * unitPx + center.y);
-
-    const contactTexture = createSoftShadowTexture();
-    const glow = createGlowTexture();
-    game.own(() => {
-      contactTexture.destroy(true);
-      glow.destroy(true);
-    });
-    const contact = (width: number) => {
-      const sprite = new Sprite(contactTexture);
-      sprite.anchor.set(0.5);
-      sprite.width = width;
-      sprite.height = width * 0.36;
-      return sprite;
-    };
-
-    // The infiltrator, with a soft ring that picks it out of the camp.
-    const heroRoot = new Container();
-    const heroRing = new Graphics()
-      .ellipse(0, 0, 0.5, 0.21)
-      .stroke({ color: 0xe8fbff, alpha: 0.85, width: 0.05 });
-    const youBeacon = new Graphics();
-    const youLabel = new Text({
-      text: "YOU\n▼",
-      style: {
-        align: "center",
-        lineHeight: 44,
-        fontFamily: "Arial Black, Arial, sans-serif",
-        fontSize: 48,
-        fontWeight: "900",
-        fill: 0x7fe0ff,
-        stroke: { color: 0x04121a, width: 8 },
-      },
-    });
-    youLabel.anchor.set(0.5, 1);
-    youLabel.scale.set(0.011, -0.011);
-    heroRoot.addChild(contact(0.95), heroRing, youBeacon, youLabel);
-    // In smoke a second, whiter ring is drawn above the cloud so the infiltrator stays found.
-    const smokeRing = new Graphics()
-      .ellipse(0, 0, 0.52, 0.22)
-      .stroke({ color: 0xffffff, alpha: 0.95, width: 0.08 });
-    smokeRing.visible = false;
-    overlay.addChild(smokeRing);
-    actorLayer.addChild(heroRoot);
-    depthLayer.attach(heroRoot);
-    if (hero) {
-      hero.sprite.scale.set(HERO_SCALE, -HERO_SCALE);
-      hero.sprite.position.set(0, CHARACTER_FOOT_Y * HERO_SCALE);
-      heroRoot.addChild(hero.sprite);
-    } else
-      heroRoot.addChild(
-        new Graphics()
-          .circle(0, 0.45, 0.35)
-          .fill(0x1b1f33)
-          .stroke({ color: 0xffffff, width: 0.05 }),
-      );
-    let heroAnimation: CharacterAnimationName = "idle",
-      heroAnimationUntil = 0,
-      heroDirection: CharacterDirection = 0,
-      heroRestart = false,
-      hurtUntil = 0;
-    const cueHero = (animation: CharacterAnimationName, now: number) => {
-      heroAnimation = animation;
-      heroAnimationUntil = now + (hero?.durations[animation] ?? 400);
-      heroRestart = true;
-    };
-
-    // Outlaws: dressed by region and kind, each with its cone, mark and alarm sign.
-    // Hounds: a standing pose and two gallop frames, mirrored to their heading.
-    const views = new Map<number, GuardView>();
-    const initial = options.getView().state;
-    if (initial)
-      for (const [index, guard] of initial.guards.entries()) {
-        const root = new Container();
-        const markRing = new Graphics()
-          .ellipse(0, 0, 0.62, 0.26)
-          .stroke({ color: 0xff4d4d, alpha: 0.9, width: 0.06 });
-        root.addChild(contact(guard.kind === "hound" ? 0.8 : 0.95));
-        if (guard.target) root.addChild(markRing);
-        const hound = guard.kind === "hound" ? new Sprite(Texture.EMPTY) : null;
-        if (hound) {
-          hound.anchor.set(0.5, 1);
-          root.addChild(hound);
-        }
-        const body = hound ? null : (bodies[index] ?? null);
-        if (body) {
-          const scale = guard.kind === "captain" ? CAPTAIN_SCALE : GUARD_SCALE;
-          body.sprite.scale.set(scale, -scale);
-          body.sprite.position.set(0, CHARACTER_FOOT_Y * scale);
-          root.addChild(body.sprite);
-        } else if (!hound)
-          root.addChild(
-            new Graphics()
-              .circle(0, 0.45, 0.35)
-              .fill(guard.target ? 0x7a2b2b : 0x4a3b2b)
-              .stroke({ color: 0x000000, width: 0.05 }),
-          );
-        const sign = new Text({
-          text: "?",
-          style: {
-            fontFamily: "Arial Black, Arial, sans-serif",
-            fontSize: 64,
-            fontWeight: "900",
-            fill: 0xffd36b,
-            stroke: { color: 0x1a0d00, width: 10 },
+    overlay = createSilentBladeOverlay(options.mount);
+  } catch (error) {
+    cones.dispose();
+    effects.dispose();
+    game.dispose();
+    throw error;
+  }
+  game.scene.add(cones.container, effects.container);
+  let camp: Awaited<ReturnType<typeof createWorldSilentBladeCamp>> | undefined;
+  let projectile: Awaited<ReturnType<typeof createSilentBladeProjectiles>> | undefined;
+  let wake = () => {};
+  let hero: Actor | undefined,
+    presented = -Infinity,
+    overAt: number | undefined;
+  let hurtAt = -Infinity,
+    flashAt = -Infinity,
+    flashDuration = 0,
+    flashStrength = 0;
+  const sounds = new Map<string, number>(),
+    viewTarget = new Vector3(),
+    cameraOffset = new Vector3(0, 30, 18),
+    actorProjection = projectedHumanScale(cameraOffset.z / cameraOffset.length());
+  let overviewWidth = 0,
+    overviewHeight = 0,
+    overview: { units: number; target: Vector3 } | undefined;
+  const weather = createWorldWeather3d({
+    scene: game.scene,
+    signal,
+    invalidate: () => wake(),
+  });
+  const dispose = () => {
+    if (signal.aborted) return;
+    owner.abort();
+    hero?.motion.dispose();
+    for (const actor of actors.values()) {
+      actor.motion.dispose();
+    }
+    projectile?.dispose();
+    camp?.dispose();
+    cones.dispose();
+    effects.dispose();
+    overlay.dispose();
+    weather.dispose();
+    game.dispose();
+    options.signal.removeEventListener("abort", dispose);
+  };
+  options.signal.addEventListener("abort", dispose, { once: true });
+  const updateDetail = (current: Actor, pixelsPerMetre: number) => {
+    if (!current.setDetail) return;
+    const pixels = current.root.scale.y * 1.8 * pixelsPerMetre;
+    current.detail = characterModelDetail(pixels, current.detail, game.detail.models);
+    current.setDetail(current.detail, pixels);
+  };
+  const initialPixels =
+    (Math.min(options.mount.clientWidth, options.mount.clientHeight) *
+      game.modelPixelRatio *
+      actorProjection) /
+    ((options.getView().started ? VIEW_UNITS : Math.max(VIEW_UNITS, level.half * 2)) *
+      SILENT_BLADE_UNIT);
+  const blendFighter = (
+    fighter: NonNullable<Awaited<ReturnType<typeof loadFittedCombatMotion>>>,
+  ): Actor["motion"] => {
+    const pose = createTravelPose();
+    return {
+      ...fighter,
+      render(name, seconds, loop, stride, ...path) {
+        let ready = false;
+        const blending = pose(
+          fighter.root,
+          name,
+          presented,
+          motion.matches || !game.visualEffects.spriteAnimations,
+          () => {
+            ready = fighter.render(name, seconds, loop, stride, ...path);
+            return ready;
           },
-        });
-        sign.anchor.set(0.5, 1);
-        sign.scale.set(0.011, -0.011);
-        sign.visible = false;
-        const meter = new Graphics();
-        const marker = new Graphics();
-        root.addChild(meter, sign, marker);
-        actorLayer.addChild(root);
-        depthLayer.attach(root);
-        views.set(guard.id, {
-          root,
-          body,
-          hound,
-          sign,
-          meter,
-          marker,
-          markRing: guard.target ? markRing : null,
-          x: guard.x,
-          y: guard.y,
-          direction: characterFacing(guard.fx, guard.fy),
-          downAt: 0,
-          bodyDone: false,
-        });
-      }
-
-    // Kunai and smoke, pooled across frames.
-    const kunaiSprites = new Map<number, Sprite>();
-    const spareKunai: Sprite[] = [];
-    const smokeSprites = new Map<number, SmokePuff[]>();
-    const pouchViews = new Map<number, { item: Sprite | null; glow: Sprite }>();
-
-    let viewScale = 1;
-    let width = 1,
-      height = 1;
-    const resize = (nextWidth: number, nextHeight: number) => {
-      width = nextWidth;
-      height = nextHeight;
-      sky.clear().rect(0, 0, width, height).fill(0xffffff);
-      screenFlash.clear().rect(0, 0, width, height).fill(0xffffff);
-      screenFlash.alpha = 0;
-      vignette.width = width;
-      vignette.height = height;
+          name === "walk" || name === "slash" ? 90 : 220,
+        );
+        if (blending) fighter.finishPoseBlend();
+        return ready;
+      },
     };
-    game.setResize(resize);
-
-    // Each event kind keeps its own gap, so a busy moment stays a rhythm.
-    const lastSound = new Map<string, number>();
-    const handleEvent = (event: SbEvent, now: number) => {
-      const cue = eventSound(event);
-      if (cue && options.playSound) {
-        const [name, volume, gapMs] = cue;
-        if (now - (lastSound.get(name) ?? Number.NEGATIVE_INFINITY) >= gapMs) {
-          lastSound.set(name, now);
+  };
+  const actor = async (
+    appearance: SpriteAppearance,
+    x: number,
+    y: number,
+    scale: number,
+    action: "slash" | "combat",
+  ): Promise<Actor> => {
+    const root = new Group();
+    root.scale.setScalar(scale);
+    const height = scale * 1.8 * initialPixels;
+    const detail = characterModelDetail(height, undefined, game.detail.models);
+    const setup = {
+      sources: options.sources,
+      detail,
+      appearance,
+      signal,
+      invalidate: () => wake(),
+      onError: (error: unknown) =>
+        reportRendererFailure(error, { surface: "silent-blade", phase: "init" }),
+    };
+    // A patrol needs the grip but never uses the player's strike.
+    const armed = action === "slash" ? silentBladeInfiltrator(appearance) : appearance;
+    let drawn = action === "slash" ? primaryBlade(armed, "ambush") : undefined;
+    const combat = {
+      ...setup,
+      height,
+      patrol: action === "combat",
+      lowStrike:
+        action === "slash" && level.guards.some(({ kind }) => kind === "hound"),
+      cues: new Set(["idle", "walk", "combat", action, "hurt", "die"] as const),
+    };
+    let fitted =
+      drawn || combat.patrol
+        ? await loadFittedCombatMotion({ ...combat, appearance: armed })
+        : undefined;
+    if (!fitted && action === "slash" && options.appearance && !signal.aborted) {
+      fitted = await loadFittedCombatMotion({ ...combat, ambushKnife: true });
+      if (fitted) drawn = "dagger";
+    }
+    signal.throwIfAborted();
+    const model =
+      fitted ??
+      (await createCharacterModelMotion({ ...setup, animation: "idle", travel: true }));
+    signal.throwIfAborted();
+    root.add(model.root);
+    game.scene.add(root);
+    for (const name of ["walk", action, "hurt", "die"] as const)
+      void model.prepare(name).catch((error: unknown) => {
+        if (!signal.aborted)
+          reportRendererFailure(error, { surface: "silent-blade", phase: "init" });
+      });
+    const contact = action === "slash" ? fitted?.contact("slash") : undefined;
+    return {
+      root,
+      cloak: appearance.layers.some(({ profile }) => profile === "hooded-cloak"),
+      motion: fitted ? blendFighter(fitted) : model,
+      strike:
+        drawn && contact !== undefined && fitted?.bladeDistance
+          ? {
+              weapon: drawn,
+              seconds: contact * fitted.duration("slash"),
+            }
+          : undefined,
+      detail,
+      setDetail: model.setDetail,
+      x,
+      y,
+      downAt: 0,
+      biteAt: -Infinity,
+      gait: 0,
+      patrolSpeed: 0,
+      materials: new WeakMap(),
+      ghost: false,
+    };
+  };
+  try {
+    const pending = [
+      createWorldSilentBladeCamp(level, signal).then((model) => {
+        camp = model;
+        bindArenaScenery(game, model);
+        game.scene.add(model.container);
+      }),
+      actor(
+        options.appearance ?? resolveSpriteAppearance({ gender: "Male" }),
+        level.start.x,
+        level.start.y,
+        1.12,
+        "slash",
+      ).then((a) => {
+        hero = a;
+      }),
+      createSilentBladeProjectiles(level, signal).then((p) => {
+        projectile = p;
+        game.scene.add(p.container);
+      }),
+      ...level.guards.map(async (guard, index) => {
+        let a: Actor;
+        if (guard.kind === "hound") {
+          const model = await createSilentBladeHound(signal);
+          signal.throwIfAborted();
+          const root = new Group();
+          root.add(model.root);
+          game.scene.add(root);
+          a = {
+            root,
+            motion: model,
+            x: guard.x,
+            y: guard.y,
+            downAt: 0,
+            biteAt: -Infinity,
+            gait: index * 0.17,
+            patrolSpeed: 0,
+            materials: new WeakMap(),
+            ghost: false,
+          };
+        } else
+          a = await actor(
+            guard.kind === "captain"
+              ? looks.captain
+              : (looks.crew[index % looks.crew.length] ?? looks.captain),
+            guard.x,
+            guard.y,
+            guard.kind === "captain" ? 1.2 : 1,
+            "combat",
+          );
+        a.turn = createTravelTurn();
+        if (a.motion.finishPoseBlend) a.pivot = bindIdlePivot(a.motion.root);
+        actors.set(index + 1, a);
+      }),
+    ];
+    const results = await Promise.allSettled(pending);
+    signal.throwIfAborted();
+    for (const result of results) if (result.status === "rejected") throw result.reason;
+    if (!camp || !hero || !projectile) throw new Error("The camp is unavailable");
+    const world = camp,
+      player = hero,
+      blade = projectile;
+    const orbit = createChaseCamera(game.canvas, 0, () => wake(), world.cameraLimit, {
+      joystick: true,
+      maxDistance: 32,
+    });
+    signal.addEventListener("abort", orbit.dispose, { once: true });
+    const contacts = createGroundContacts(world.container),
+      turnHero = createTravelTurn();
+    let striking = false;
+    signal.addEventListener("abort", contacts.dispose, { once: true });
+    const silhouette = createCharacterOcclusion(player.root);
+    game.scene.add(silhouette.container);
+    signal.addEventListener("abort", silhouette.dispose, { once: true });
+    const sky = createSectorSky(game.scene, signal),
+      fog = new FogExp2(0x91b2ec, 0.026),
+      daylight = { sun: 0.74, ambient: 1 },
+      climate =
+        region.biome === "snow"
+          ? "winter"
+          : region.biome === "dessert"
+            ? "arid"
+            : "temperate";
+    let camera: typeof game.camera | typeof orbit.camera = game.camera;
+    const shadow = (actor: Actor) => {
+      const { position, scale } = actor.root;
+      if (game.detail.contacts === "on")
+        contacts.add(position.x, position.y, position.z, scale.y);
+    };
+    const cue = (event: SbEvent, now: number) => {
+      const sound = eventSound(event);
+      if (sound && options.playSound) {
+        const [name, volume, gap] = sound;
+        if (now - (sounds.get(name) ?? -Infinity) >= gap) {
+          sounds.set(name, now);
           options.playSound(name, volume);
         }
       }
-      switch (event.type) {
-        case "strike":
-          cueHero("slash", now);
-          break;
-        case "takedown": {
-          const view = views.get(event.id);
-          if (view) view.downAt = now;
-          fx.burst(event.x, event.y + 0.5, {
-            color: event.target ? 0xff4d4d : 0xd9d9d9,
-            count: event.target ? 18 : 10,
-            speed: 2.4,
-            size: 0.3,
-            life: 0.45,
-          });
-          fx.ring(event.x, event.y, {
-            to: 0.9,
-            color: 0xffffff,
-            life: 0.35,
-            width: 0.06,
-          });
-          if (event.target) fx.shake(0.12, 0.18);
-          break;
-        }
-        case "noise":
-          fx.ring(event.x, event.y, {
-            to: event.radius,
-            color: event.kind === "splash" ? 0x8fd3ff : 0xfff1b8,
-            fill: 0.05,
-            life: 0.7,
-            width: 0.05,
-          });
-          break;
-        case "alert":
-          fx.flash(0xff2a2a, 0.12, 0.25);
-          break;
-        case "hurt":
-          hurtUntil = now + 240;
-          fx.flash(0xff2a2a, 0.28, 0.3);
-          fx.shake(0.14, 0.18);
-          cueHero("hurt", now);
-          break;
-        case "deflect":
-          fx.burst(event.x, event.y, {
-            color: 0xffe9a8,
-            count: 5,
-            speed: 2,
-            size: 0.18,
-            life: 0.25,
-          });
-          break;
-        case "smoke":
-          fx.burst(event.x, event.y + 0.4, {
-            color: 0xc9c9d6,
-            count: 26,
-            speed: event.radius * 1.4,
-            size: 0.7,
-            life: 0.8,
-          });
-          break;
-        case "substitute":
-          fx.burst(event.x, event.y + 0.5, {
-            color: 0xd9b27a,
-            count: 16,
-            speed: 2.5,
-            size: 0.35,
-            life: 0.5,
-          });
-          fx.burst(event.x, event.y + 0.5, {
-            color: 0xe6e6f0,
-            count: 20,
-            speed: 1.8,
-            size: 0.6,
-            life: 0.7,
-          });
-          break;
-        case "pouch":
-          fx.burst(event.x, event.y + 0.3, {
-            color: 0xffd36b,
-            count: 12,
-            speed: 2,
-            size: 0.25,
-            life: 0.5,
-          });
-          fx.ryo(event.x, event.y + 1, event.value, "marks");
-          break;
-        case "over":
-          if (event.won) fx.flash(0xfff3c4, 0.35, 0.9);
-          else fx.flash(0x000000, 0.5, 1.2);
-          break;
-        case "suspect":
-        case "body":
-        case "bite":
-        case "throw":
-        case "bush":
-          break;
+      effects.event(event, now);
+      overlay.event(event, now);
+      if (event.type === "hurt") hurtAt = now;
+      if (event.type === "strike") hurtAt = -Infinity;
+      if (event.type === "takedown") {
+        const a = actors.get(event.id);
+        if (a) a.downAt = now;
+      }
+      if (event.type === "bite") {
+        const a = actors.get(event.id);
+        if (a) a.biteAt = now;
+      }
+      if (event.type === "alert" || event.type === "hurt" || event.type === "over") {
+        flashAt = now;
+        flashDuration = event.type === "over" ? 900 : 300;
+        flashStrength =
+          event.type === "alert" ? 0.12 : event.type === "hurt" ? 0.28 : 0.35;
       }
     };
-
-    let overSince: number | null = null;
-    let heroX = level.start.x,
-      heroY = level.start.y;
-    // The camera eases from the camp overview to the infiltrator.
-    let cameraX = 0,
-      cameraY = 0,
-      cameraUnits = 0;
-    const lightView = { minX: 0, maxX: 0, minY: 0, maxY: 0 };
-    const sun = sunFor(region.sun);
-    game.setUpdate((frame) => {
-      options.onFrame(frame.delta);
-      const view = options.getView();
-      const state = view.state;
-      const now = frame.now;
-      const reduced = frame.reducedMotion || !game.visualEffects.spriteAnimations;
-      if (!state) {
-        game.setAnimating(true);
-        return;
-      }
-      for (const event of state.events) handleEvent(event, now);
-      state.events.length = 0;
-      const live = view.started && !state.over;
-      const ahead = live ? Math.min(1, view.pending / SB_TICK_SECONDS) : 0;
-      const smoothing = 1 - Math.exp(-Math.min(0.1, frame.delta) * 18);
-
-      // Infiltrator: where the simulation has it, carried along its walk between ticks.
-      const { hero: runner } = state;
-      const walking = runner.takedown ? undefined : SB_DIRECTIONS[runner.move];
-      const step = walking ? sbHeroStep(state) * ahead : 0;
-      heroX = runner.x + (walking?.x ?? 0) * step;
-      heroY = runner.y + (walking?.y ?? 0) * step;
-      heroRoot.position.set(heroX, heroY);
-      heroRoot.zIndex = depthOf(heroY);
-      const facing = SB_DIRECTIONS[runner.facing];
-      if (facing) heroDirection = characterFacing(facing.x, facing.y, heroDirection);
-      const cued = now <= heroAnimationUntil;
-      if (state.over && !state.won) heroAnimation = "hurt";
-      else if (!cued) heroAnimation = walking && live ? "walk" : "idle";
-      hero?.render(
-        reduced ? { ...frame, reducedMotion: true } : frame,
-        heroAnimation,
-        heroDirection,
-        heroRestart,
-      );
-      heroRestart = false;
-      // Hidden in a bush and still, the infiltrator fades into the leaves; it still draws
-      // over them, ghosted, so the player never loses their own character.
-      const hidden = sbHeroHidden(state);
-      if (runner.inBush) heroRoot.zIndex = Number.MAX_SAFE_INTEGER;
-      // Only the body fades; its ring stays bright, so it is found even in smoke.
-      if (hero) hero.sprite.alpha = hidden ? 0.55 : 1;
-      if (hero)
-        hero.sprite.tint = now < hurtUntil ? 0xff8080 : hidden ? 0x9aa6c8 : 0xffffff;
-      heroRing.tint = hidden ? 0x8fd3ff : 0xffffff;
-      heroRing.alpha = 0.9;
-      smokeRing.visible = state.smokes.some((cloud) => inCircle(cloud, heroX, heroY));
-      smokeRing.position.set(heroX, heroY);
-      // Before the first step a beacon shows where the infiltrator waits.
-      youBeacon.visible = youLabel.visible = !view.started;
-      if (!view.started) {
-        const beat = reduced ? 0.5 : (now / 900) % 1;
-        youBeacon
-          .clear()
-          .ellipse(0, 0, 0.6 + beat * 1.4, (0.6 + beat * 1.4) * 0.42)
-          .stroke({ color: 0x7fe0ff, alpha: 0.9 * (1 - beat), width: 0.08 });
-        youLabel.position.set(0, 1.45 + (reduced ? 0 : Math.sin(now / 300) * 0.05));
-      }
-
-      // Outlaws and their cones
-      cones.clear();
-      for (const guard of state.guards) {
-        const guardView = views.get(guard.id);
-        if (!guardView) continue;
-        guardView.x += (guard.x - guardView.x) * smoothing;
-        guardView.y += (guard.y - guardView.y) * smoothing;
-        guardView.root.position.set(guardView.x, guardView.y);
-        guardView.root.zIndex = depthOf(guardView.y);
-        drawGuard(guardView, guard, state, now, reduced, frame);
-        if (guard.state !== "down" && guard.state !== "grabbed")
-          drawCone(cones, guard, guardView, state, now, reduced);
-      }
-
-      drawKunai(state, ahead, now);
-      drawSmoke(state, now, reduced);
-      drawPouches(state, now, reduced);
-
-      // Camera: the whole camp before the contract begins, then the infiltrator.
-      const overview = frameOverview(level, width, height);
-      const targetUnits = view.started
-        ? VIEW_UNITS
-        : Math.min(
-            overview.units,
-            // Never so wide that the view runs past the terrain's edge.
-            (2 * terrain.reach.y * Math.min(width, height)) / Math.max(1, height),
-            (2 * terrain.reach.x * Math.min(width, height)) / Math.max(1, width),
-          );
-      const targetX = view.started ? heroX : overview.x,
-        targetY = view.started
-          ? heroY + 0.5
-          : overview.y +
-            ((Math.max(1, height) * (OVERVIEW_FIELD - 1)) / 2 + HUD_BAND / 2) /
-              (Math.max(1, Math.min(width, height)) / targetUnits);
-      if (cameraUnits === 0) {
-        cameraUnits = targetUnits;
-        cameraX = targetX;
-        cameraY = targetY;
-      } else {
-        const ease = 1 - Math.exp(-Math.min(0.1, frame.delta) * (view.started ? 6 : 3));
-        cameraUnits += (targetUnits - cameraUnits) * ease;
-        cameraX +=
-          (targetX - cameraX) * (view.started ? Math.max(ease, smoothing) : ease);
-        cameraY +=
-          (targetY - cameraY) * (view.started ? Math.max(ease, smoothing) : ease);
-      }
-      viewScale = Math.min(width, height) / cameraUnits;
-      world.scale.set(viewScale, -viewScale);
-      const halfWidth = width / 2 / viewScale,
-        halfHeight = height / 2 / viewScale;
-      // Playing, the camera keeps to the camp and a little of the woods around it, and the
-      // camp's top edge stops below the HUD band; the overview may show more woods so the
-      // camp clears the briefing.
-      const roomX = view.started
-          ? Math.min(terrain.reach.x, half + 1.5)
-          : terrain.reach.x,
-        roomY = view.started ? Math.min(terrain.reach.y, half + 1.5) : terrain.reach.y,
-        hudRoom = view.started ? hudBand(state) / viewScale : 0,
-        // The overview may lower the camera past the woods' edge by the strip the
-        // briefing covers, so a deep camp still clears it.
-        briefingRoom = view.started
-          ? 0
-          : ((1 - OVERVIEW_FIELD) * Math.max(1, height)) / viewScale;
-      const clampedX = clampTo(cameraX, roomX - halfWidth),
-        clampedY = Math.max(
-          -Math.max(0, roomY - halfHeight) - briefingRoom,
-          Math.min(Math.max(0, roomY - halfHeight + hudRoom), cameraY),
+    const screen = (x: number, y: number, above = 0) => {
+      const p = world.point(x, y, above).project(camera);
+      // A point behind the eye projects backwards. Keep its edge arrow on the
+      // correct side of the player and its label outside the viewport.
+      if (p.z > 1 || p.z < -1) {
+        const yaw = orbit.yaw(),
+          dx = x - player.x,
+          dy = y - player.y;
+        return p.set(
+          width / 2 + (dx * Math.cos(yaw) + dy * Math.sin(yaw)) * height,
+          height / 2 + Math.max(1, dx * Math.sin(yaw) - dy * Math.cos(yaw)) * height,
+          2,
         );
-
-      lightView.minX = center.x + (clampedX - halfWidth - 2) * unitPx;
-      lightView.maxX = center.x + (clampedX + halfWidth + 2) * unitPx;
-      lightView.minY = center.y + (clampedY - halfHeight - 2) * unitPx;
-      lightView.maxY = center.y + (clampedY + halfHeight + 2) * unitPx;
-      sprites.setViewport(lightView, unitPx);
-      lighting.update(sun, lightView);
-
-      const shake = fx.update(frame, reduced);
-      camera.position.set(
-        width / 2 - (clampedX - shake.offsetX) * viewScale,
-        height / 2 + (clampedY + shake.offsetY) * viewScale,
-      );
-      sky.blendMode = "multiply";
-      sky.tint = region.dusk;
-      sky.alpha = sun.warmth * 0.18;
-      screenFlash.tint = shake.overlay?.color ?? 0xffffff;
-      screenFlash.alpha = shake.overlay?.alpha ?? 0;
-      pointers.clear();
-      if (view.started) drawPointers(state, clampedX, clampedY, now);
-
-      // Before the contract begins nothing moves in the camp but its ambient motion.
-      if (state.over) overSince ??= now;
-      else overSince = null;
-      game.setAnimating(
-        overSince === null || now - overSince < GAME_OVER_SETTLE_MS,
-        view.started || state.over
-          ? MAX_FRAME_RATE
-          : waitingFrameRate(frame.reducedMotion),
-      );
-    });
-
-    /** An outlaw's body, facing, alarm sign, suspicion meter and target mark. */
-    const drawGuard = (
-      view: GuardView,
-      guard: SbGuard,
-      state: SbState,
-      now: number,
-      reduced: boolean,
-      frame: Parameters<NonNullable<LayeredCharacter["render"]>>[0],
-    ) => {
-      const down = guard.state === "down";
-      const grabbed = guard.state === "grabbed";
-      const stunned = state.tick < guard.stunUntil;
-      const moving =
-        !down &&
-        !grabbed &&
-        !stunned &&
-        (Math.abs(guard.x - view.x) > 0.01 || Math.abs(guard.y - view.y) > 0.01);
-      if (!down) view.direction = characterFacing(guard.fx, guard.fy, view.direction);
-      if (view.body) {
-        if (down) {
-          // Fallen: the hurt pose plays once and holds its last frame.
-          if (!view.bodyDone) {
-            view.body.render(frame, "hurt", view.direction, view.downAt === now);
-            if (now - view.downAt > (view.body.durations.hurt ?? 600) - 40)
-              view.bodyDone = true;
-          }
-          view.body.sprite.tint = 0x9a8f86;
-        } else {
-          const animation: CharacterAnimationName = grabbed
-            ? "hurt"
-            : moving
-              ? "walk"
-              : guard.state === "alert"
-                ? "combat"
-                : "idle";
-          view.body.render(
-            reduced ? { ...frame, reducedMotion: true } : frame,
-            animation,
-            view.direction,
-          );
-          view.body.sprite.tint = stunned ? 0xa8b4c8 : 0xffffff;
-        }
-      } else if (view.hound) {
-        const [stand, runA, runB] = houndArt;
-        const running = moving && !reduced;
-        const texture =
-          (running ? (Math.floor(now / 110) % 2 === 0 ? runA : runB) : stand) ?? stand;
-        view.hound.visible = !!texture;
-        if (texture) {
-          const width = 1.25;
-          const facing = guard.fx < 0 ? -1 : 1;
-          view.hound.texture = texture;
-          view.hound.scale.set(
-            (width / Math.max(1, texture.width)) * facing,
-            (-width / Math.max(1, texture.width)) * (down ? 0.5 : 1),
-          );
-          view.hound.position.set(0, 0);
-        }
-        view.hound.tint = down ? 0x7a7068 : stunned ? 0xa8b4c8 : 0xffffff;
       }
-      view.root.alpha = down ? Math.max(0.55, 1 - (now - view.downAt) / 1500) : 1;
-      if (view.markRing) {
-        view.markRing.visible = !down;
-        const pulse = reduced ? 0.5 : 0.5 + Math.sin(now / 220) * 0.5;
-        view.markRing.alpha = 0.55 + pulse * 0.4;
-        view.markRing.scale.set(1 + pulse * 0.08);
-      }
-      // A red mark floats over each target still standing.
-      view.marker.clear();
-      const signing =
-        !down &&
-        !grabbed &&
-        (guard.state === "suspicious" ||
-          guard.state === "search" ||
-          guard.state === "alert" ||
-          stunned);
-      if (guard.target && !down && !signing) {
-        const top = markerHeight(guard);
-        const bob = reduced ? 0 : Math.sin(now / 260 + guard.id) * 0.06;
-        const y = top + bob;
-        view.marker
-          .poly([0, y - 0.16, 0.13, y, 0, y + 0.16, -0.13, y])
-          .fill({ color: 0xff4d4d })
-          .stroke({ color: 0x2a0000, width: 0.04 });
-      }
-      // The alarm sign: "?" while it wonders, "!" once it raises the alarm.
-      const wary =
-        !down && !grabbed && (guard.state === "suspicious" || guard.state === "search");
-      const alarmed = !down && !grabbed && guard.state === "alert";
-      view.sign.visible = wary || alarmed || stunned;
-      // The sign floats above the target mark; its ring fills with suspicion.
-      const signBase = markerHeight(guard);
-      if (view.sign.visible) {
-        view.sign.text = stunned ? "~" : alarmed ? "!" : "?";
-        view.sign.style.fill = alarmed ? 0xff4d4d : stunned ? 0xb8c4ff : 0xffd36b;
-        view.sign.position.set(0, signBase);
-      }
-      view.meter.clear();
-      if (wary && guard.suspicion > 0.02) {
-        const cy = signBase + 0.36,
-          radius = 0.46;
-        const start = Math.PI / 2;
-        const end = start - Math.PI * 2 * Math.min(1, guard.suspicion);
-        view.meter
-          .circle(0, cy, radius)
-          .fill({ color: 0x000000, alpha: 0.35 })
-          .stroke({ color: 0x000000, alpha: 0.45, width: 0.09 })
-          .moveTo(Math.cos(start) * radius, cy + Math.sin(start) * radius)
-          .arc(0, cy, radius, start, end, true)
-          .stroke({ color: guard.suspicion > 0.6 ? CONE_WARY : 0xffd36b, width: 0.09 });
-      }
+      return p.set(((p.x + 1) * width) / 2, ((1 - p.y) * height) / 2, p.z);
     };
-
-    const coneBlocks: SbBlock[] = [];
-    /** A cone of sight traced against the camp's blocks and smoke, coloured by alarm. */
-    const drawCone = (
-      graphics: Graphics,
-      guard: SbGuard,
-      view: GuardView,
-      state: SbState,
-      now: number,
-      reduced: boolean,
-    ) => {
-      const alert = guard.state === "alert";
-      const stunned = state.tick < guard.stunUntil;
-      const { range, cosHalf } = sbVision(state, guard);
-      const half = Math.acos(Math.max(-1, Math.min(1, cosHalf)));
-      const heading = Math.atan2(guard.fy, guard.fx);
-      const ox = view.x,
-        oy = view.y + 0.15;
-      // Only blocks within the cone's range can stop one of its rays.
-      coneBlocks.length = 0;
-      for (const block of level.blocks) {
-        const extent = range + Math.max(block.hw, block.hh);
-        if (Math.abs(block.x - ox) <= extent && Math.abs(block.y - oy) <= extent)
-          coneBlocks.push(block);
-      }
-      const points: number[] = [ox, oy];
-      for (let ray = 0; ray <= CONE_RAYS; ray++) {
-        const angle = heading - half + (2 * half * ray) / CONE_RAYS;
-        const dx = Math.cos(angle),
-          dy = Math.sin(angle);
-        const reach = rayReach(coneBlocks, state.smokes, ox, oy, dx, dy, range);
-        points.push(ox + dx * reach, oy + dy * reach);
-      }
-      const color = alert
-        ? CONE_ALERT
-        : guard.state === "suspicious" || guard.state === "search"
-          ? CONE_WARY
-          : CONE_CALM;
-      const flicker = reduced ? 0 : Math.sin(now / 140 + guard.id) * 0.02;
-      const pulse = reduced ? 0.5 : 0.5 + Math.sin(now / 110) * 0.5;
-      graphics
-        .poly(points)
-        .fill({
-          color,
-          alpha: (stunned ? 0.06 : alert ? 0.22 + pulse * 0.06 : 0.24) + flicker,
-        })
-        .stroke({
-          color: alert ? 0xff1f1f : color === CONE_CALM ? CONE_CALM_EDGE : color,
-          alpha: stunned ? 0.2 : alert ? 0.95 : 0.75,
-          width: alert ? 0.06 : 0.045,
-        });
-      // While it stares, a line runs from its eyes to what it is staring at.
-      if (!alert && guard.lastSeen === state.tick && guard.suspicion > 0.02)
-        graphics
-          .moveTo(ox, oy + 0.9)
-          .lineTo(state.hero.x, state.hero.y + 0.7)
-          .stroke({
-            color: CONE_WARY,
-            alpha: 0.35 + guard.suspicion * 0.5,
-            width: 0.06,
-          });
-      // Suspicion fills the cone from the outlaw outward.
-      if (!alert && guard.suspicion > 0.02) {
-        const share = Math.min(1, guard.suspicion);
-        const inner: number[] = [ox, oy];
-        for (let index = 2; index < points.length; index += 2) {
-          const px = points[index] ?? ox,
-            py = points[index + 1] ?? oy;
-          inner.push(ox + (px - ox) * share, oy + (py - oy) * share);
-        }
-        graphics.poly(inner).fill({ color: CONE_WARY, alpha: 0.28 });
-      }
-    };
-
-    const drawKunai = (state: SbState, ahead: number, now: number) => {
-      const flying = new Set<number>();
-      for (const kunai of state.kunai) {
-        flying.add(kunai.id);
-        let sprite = kunaiSprites.get(kunai.id);
-        if (!sprite) {
-          sprite =
-            spareKunai.pop() ?? new Sprite({ texture: kunaiTexture, anchor: 0.5 });
-          sprite.width = sprite.height = 0.45;
-          projectileLayer.addChild(sprite);
-          kunaiSprites.set(kunai.id, sprite);
-        }
-        sprite.position.set(
-          kunai.x + kunai.vx * ahead,
-          kunai.y + 0.5 + kunai.vy * ahead,
+    let width = 1,
+      height = 1;
+    const makeOverview = () => {
+      game.camera.position.copy(cameraOffset);
+      game.camera.lookAt(0, 0, 0);
+      game.camera.updateMatrixWorld(true);
+      const box = new Box3();
+      const include = (x: number, y: number, h: number) => {
+        box.expandByPoint(
+          world.point(x, y, h).applyMatrix4(game.camera.matrixWorldInverse),
         );
-        sprite.rotation = now / 45;
-      }
-      for (const [id, sprite] of kunaiSprites)
-        if (!flying.has(id)) {
-          sprite.removeFromParent();
-          kunaiSprites.delete(id);
-          spareKunai.push(sprite);
-        }
-    };
-
-    /** Smoke clouds: overlapping soft puffs that drift and thin out as the cloud ends. */
-    const drawSmoke = (state: SbState, now: number, reduced: boolean) => {
-      const alive = new Set<number>();
-      for (const cloud of state.smokes) {
-        alive.add(cloud.id);
-        let puffs = smokeSprites.get(cloud.id);
-        if (!puffs) {
-          const random = alea(`smoke:${cloud.id}`);
-          puffs = Array.from({ length: 9 }, () => {
-            const sprite = new Sprite(glow);
-            sprite.anchor.set(0.5);
-            sprite.tint = 0x7d8290;
-            smokeLayer.addChild(sprite);
-            return {
-              sprite,
-              sx: (random() * 2 - 1) * 0.8,
-              sy: (random() * 2 - 1) * 0.8,
-              phase: random(),
-            };
-          });
-          smokeSprites.set(cloud.id, puffs);
-        }
-        const left = (cloud.until - state.tick) * SB_TICK_SECONDS;
-        const fade = Math.min(1, left / 0.8);
-        for (const { sprite, sx, sy, phase } of puffs) {
-          const drift = reduced ? 0 : Math.sin(now / 700 + phase * 6) * 0.15;
-          sprite.position.set(
-            cloud.x + sx * cloud.radius + drift,
-            cloud.y + 0.6 + sy * cloud.radius * 0.7,
-          );
-          sprite.width = sprite.height = cloud.radius * (1.4 + phase * 0.6);
-          sprite.alpha = 0.62 * fade;
-        }
-      }
-      for (const [id, puffs] of smokeSprites)
-        if (!alive.has(id)) {
-          for (const puff of puffs) puff.sprite.destroy();
-          smokeSprites.delete(id);
-        }
-    };
-
-    const drawPouches = (state: SbState, now: number, reduced: boolean) => {
-      const lying = new Set<number>();
-      for (const pouch of state.pouches) {
-        lying.add(pouch.id);
-        let view = pouchViews.get(pouch.id);
-        if (!view) {
-          const glowSprite = new Sprite(glow);
-          glowSprite.anchor.set(0.5);
-          glowSprite.blendMode = "add";
-          glowSprite.tint = 0xffd36b;
-          pickupGlowLayer.addChild(glowSprite);
-          let item: Sprite | null = null;
-          if (pouchTexture) {
-            item = new Sprite(pouchTexture);
-            item.anchor.set(0.5, 1);
-            const size = 0.62;
-            item.scale.set(size / pouchTexture.width, -size / pouchTexture.height);
-            actorLayer.addChild(item);
-            depthLayer.attach(item);
-          }
-          view = { item, glow: glowSprite };
-          pouchViews.set(pouch.id, view);
-        }
-        const bob = reduced ? 0 : Math.sin(now / 300 + pouch.id) * 0.05;
-        view.glow.position.set(pouch.x, pouch.y + 0.3);
-        const pulse = reduced ? 0.5 : 0.5 + Math.sin(now / 240 + pouch.id) * 0.5;
-        view.glow.width = view.glow.height = 1.1 + pulse * 0.25;
-        view.glow.alpha = 0.45 + pulse * 0.2;
-        if (view.item) {
-          view.item.position.set(pouch.x, pouch.y + 0.05 + bob);
-          // Above the scenery, so no canopy ever hides a pouch.
-          view.item.zIndex = Number.MAX_SAFE_INTEGER - 1;
-        }
-      }
-      for (const [id, view] of pouchViews)
-        if (!lying.has(id)) {
-          view.glow.destroy();
-          view.item?.destroy();
-          pouchViews.delete(id);
-        }
-    };
-
-    /** Arrows on the screen's edge toward targets and pouches outside the view. */
-    const drawPointers = (state: SbState, camX: number, camY: number, now: number) => {
-      const placed: { x: number; y: number }[] = [];
-      // Larger on a wide desktop stage, where the field is drawn bigger.
-      const grow = width >= 640 ? 1.3 : 1;
-      const point = (x: number, y: number, color: number, size: number) => {
-        const sx = width / 2 + (x - camX) * viewScale,
-          sy = height / 2 - (y - camY) * viewScale;
-        if (sx >= 0 && sx <= width && sy >= 0 && sy <= height) return;
-        const dx = sx - width / 2,
-          dy = sy - height / 2;
-        // The pointers ride the edge of the field below the HUD and clear of the smoke button.
-        const left = POINTER_INSET,
-          right = width - POINTER_INSET,
-          top = hudBand(state) + size,
-          bottom = height - POINTER_INSET - 4;
-        const scale = Math.min(
-          (dx > 0 ? right - width / 2 : width / 2 - left) / Math.max(1, Math.abs(dx)),
-          (dy > 0 ? bottom - height / 2 : height / 2 - top) / Math.max(1, Math.abs(dy)),
-        );
-        let px = width / 2 + dx * scale,
-          py = height / 2 + dy * scale;
-        if (px > width - SMOKE_CORNER && py > height - SMOKE_CORNER) {
-          if (Math.abs(dx) > Math.abs(dy)) py = height - SMOKE_CORNER;
-          else px = width - SMOKE_CORNER;
-        }
-        // Pointers that would overlap slide apart along the edge they ride.
-        const alongTop = py <= top + size || py >= bottom - size;
-        for (let tries = 0; tries < 6; tries++) {
-          const clash = placed.some(
-            (other) =>
-              Math.abs(other.x - px) < size * 2.2 &&
-              Math.abs(other.y - py) < size * 2.2,
-          );
-          if (!clash) break;
-          if (alongTop) px += px < width / 2 ? size * 2.4 : -size * 2.4;
-          else py += py < height / 2 ? size * 2.4 : -size * 2.4;
-        }
-        placed.push({ x: px, y: py });
-        const length = Math.hypot(dx, dy) || 1;
-        const ux = dx / length,
-          uy = dy / length;
-        const tip = size * (1 + Math.sin(now / 160) * 0.12);
-        pointers
-          .poly([
-            px + ux * tip,
-            py + uy * tip,
-            px - uy * tip * 0.55 - ux * tip * 0.8,
-            py + ux * tip * 0.55 - uy * tip * 0.8,
-            // A notch in the back makes it a chevron that reads as a direction.
-            px - ux * tip * 0.35,
-            py - uy * tip * 0.35,
-            px + uy * tip * 0.55 - ux * tip * 0.8,
-            py - ux * tip * 0.55 - uy * tip * 0.8,
-          ])
-          .fill({ color, alpha: 0.95 })
-          .stroke({ color: 0xffffff, alpha: 0.9, width: 2.5 });
       };
-      for (const guard of state.guards)
-        if (guard.target && guard.state !== "down")
-          point(guard.x, guard.y + 1, 0xff4d4d, 13 * grow);
-      for (const pouch of state.pouches) {
-        point(pouch.x, pouch.y, 0xf5b301, 9 * grow);
+      include(level.start.x, level.start.y, 0);
+      include(level.start.x, level.start.y, 2.7);
+      for (const guard of level.guards)
+        for (const p of [guard, ...guard.route]) {
+          include(p.x, p.y, 0);
+          include(p.x, p.y, 2.8);
+        }
+      for (const p of level.pouches) include(p.x, p.y, 0.8);
+      for (const b of level.blocks) {
+        if (b.kind !== "hut") continue;
+        const extent = blockExtents(b);
+        for (const x of [b.x - extent.x, b.x + extent.x])
+          for (const y of [b.y - extent.y, b.y + extent.y]) include(x, y, 3);
       }
+      const size = box.getSize(new Vector3()),
+        centre = box.getCenter(new Vector3()),
+        hud = 56 + (level.deadline === null ? 0 : 20),
+        bottom = height * 0.64;
+      const ppm = Math.max(
+        0.01,
+        Math.min((width - 28) / (size.x + 2), (bottom - hud) / (size.y + 2)),
+      );
+      const up = new Vector3(0, 1, 0).applyQuaternion(game.camera.quaternion),
+        right = new Vector3(1, 0, 0).applyQuaternion(game.camera.quaternion);
+      return {
+        units: Math.max(VIEW_UNITS, Math.min(width, height) / ppm / SILENT_BLADE_UNIT),
+        target: right
+          .multiplyScalar(centre.x)
+          .addScaledVector(up, centre.y + ((hud + bottom) / 2 - height / 2) / ppm),
+      };
     };
-
-    return {
-      dispose: game.dispose,
-      /** A paused run keeps its last frame on screen and draws nothing until it resumes. */
-      setPaused: game.setPaused,
-    };
+    wake = startMinigameFrames({
+      game,
+      signal,
+      motion,
+      onError: options.onError,
+      frameRate: () => {
+        const initial = options.getView();
+        return initial.started || initial.state?.over
+          ? MAX_FRAME_RATE
+          : waitingFrameRate(motion.matches || !game.visualEffects.spriteAnimations);
+      },
+      render: (frame, delta, stop) => {
+        const { now } = frame;
+        presented = now;
+        const input = options.getView();
+        if (input.started && input.turn) orbit.rotate(input.turn, delta);
+        options.onFrame(delta, orbit.yaw());
+        const view = options.getView(),
+          state = view.state;
+        const rect = game.canvas.getBoundingClientRect();
+        width = Math.max(1, rect.width);
+        height = Math.max(1, rect.height);
+        if (!state) {
+          game.renderNow(frame);
+          return;
+        }
+        const reduced = motion.matches || !game.visualEffects.spriteAnimations;
+        for (const event of state.events) cue(event, now);
+        state.events.length = 0;
+        const live = view.started && !state.over,
+          ahead = live ? Math.min(1, view.pending / SB_TICK_SECONDS) : 0;
+        const next = live ? sbHeroDestination(state) : undefined,
+          dx = next ? next.x - state.hero.x : 0,
+          dy = next ? next.y - state.hero.y : 0,
+          walking = dx * dx + dy * dy > 1e-10;
+        const x = state.hero.x + dx * ahead,
+          y = state.hero.y + dy * ahead;
+        const stride =
+          walking && !reduced
+            ? advanceGait(
+                player,
+                Math.hypot(x - player.x, y - player.y),
+                Math.hypot(dx, dy) / SB_TICK_SECONDS,
+                delta,
+              )
+            : undefined;
+        player.x = x;
+        player.y = y;
+        player.root.position.copy(world.point(player.x, player.y));
+        if (view.started) {
+          if (camera !== orbit.camera) {
+            camera = orbit.camera;
+            game.setPerspective(camera);
+            game.scene.fog = fog;
+          }
+          orbit.setEnabled(live);
+          orbit.follow(player.root.position, now, undefined, reduced);
+          viewTarget.copy(orbit.target);
+          fog.density = Math.min(0.026, 0.32 / camera.position.distanceTo(viewTarget));
+        } else {
+          if (width !== overviewWidth || height !== overviewHeight || !overview) {
+            overviewWidth = width;
+            overviewHeight = height;
+            overview = makeOverview();
+          }
+          const span = overview.units * SILENT_BLADE_UNIT;
+          viewTarget.copy(overview.target);
+          game.camera.left = (-span * Math.max(1, width / height)) / 2;
+          game.camera.right = -game.camera.left;
+          game.camera.top = (span * Math.max(1, height / width)) / 2;
+          game.camera.bottom = -game.camera.top;
+          game.camera.zoom = 1;
+          game.camera.position.copy(viewTarget).add(cameraOffset);
+          game.camera.lookAt(viewTarget);
+          game.camera.updateProjectionMatrix();
+          game.camera.updateMatrixWorld(true);
+        }
+        game.controls.target.copy(viewTarget);
+        sky(
+          view.started ? orbit.camera : undefined,
+          sun,
+          undefined,
+          reduced ? 0 : now / 1000,
+          game.detail.sky === "simple" ? "low" : game.quality,
+          climate,
+        );
+        const modelHeight = height * game.modelPixelRatio;
+        updateDetail(
+          player,
+          travelPixelsPerMetre(camera, modelHeight, player.root.position, true),
+        );
+        const direction = SB_DIRECTIONS[state.hero.facing];
+        const grab = sbTakedownProgress(state, ahead);
+        // The strike and its release must face the simulation's victim and exit headings exactly.
+        if (direction)
+          turnHero(
+            player.root,
+            Math.atan2(direction.x, -direction.y),
+            now,
+            reduced || striking || !!state.hero.takedown,
+            115,
+          );
+        striking = !!state.hero.takedown;
+        if (state.over) overAt ??= now;
+        else overAt = undefined;
+        // The last takedown can start a guard's fall on the winning tick.
+        // Settle only after every visible fall reaches its final pose.
+        let settleAt = overAt === undefined ? Infinity : overAt + SETTLE_MS;
+        let guardTurn = 0;
+        const model = player.motion;
+        if (state.over && !state.won) {
+          if (!reduced && overAt !== undefined)
+            settleAt = Math.max(settleAt, overAt + model.duration("die") * 1000);
+          model.render(
+            "die",
+            reduced ? model.duration("die") : (now - (overAt ?? now)) / 1000,
+            false,
+          );
+        } else if (grab !== undefined) {
+          const strike = player.strike;
+          if (strike && !reduced) {
+            // Centre the first cut on the grab. The full combo includes a second
+            // attack and a long recovery after control returns to the player.
+            const step = bladeStep(player, state, grab, strike, actors);
+            if (step) {
+              player.root.position.copy(world.point(step.x, step.y));
+              guardTurn = step.turn;
+            }
+            const offset = (grab - 0.5) * 0.8;
+            if (step?.hound)
+              model.render(
+                "slash",
+                kickContact + offset,
+                false,
+                undefined,
+                standingKick,
+              );
+            else model.render("slash", strike.seconds + offset, false);
+          } else
+            model.render("slash", reduced ? 0 : grab * model.duration("slash"), false);
+        } else if (now - hurtAt < model.duration("hurt") * 1000) {
+          model.render("hurt", reduced ? 0 : (now - hurtAt) / 1000, false);
+        } else if (walking) {
+          model.render(
+            "walk",
+            reduced ? 0 : player.gait * model.duration("walk"),
+            true,
+            stride,
+          );
+        } else {
+          // A lowered swing grip would sweep the thigh as the fighter recoils.
+          const ready = player.strike && player.strike.weapon !== "dagger";
+          model.render(ready ? "combat" : "idle", reduced ? 0 : now / 1000, true);
+        }
+        contacts.begin(actors.size + 1);
+        shadow(player);
+        const hidden = sbHeroHidden(state);
+        ghostActor(player, hidden);
+        const smoothing = 1 - Math.exp(-Math.min(0.1, delta) * 18);
+        for (const guard of state.guards) {
+          const a = actors.get(guard.id);
+          if (!a) continue;
+          const dx = guard.x - a.x,
+            dy = guard.y - a.y,
+            moving = Math.abs(dx) + Math.abs(dy) > 0.006;
+          a.x += dx * smoothing;
+          a.y += dy * smoothing;
+          a.root.position.copy(world.point(a.x, a.y));
+          updateDetail(
+            a,
+            travelPixelsPerMetre(camera, modelHeight, a.root.position, true),
+          );
+          if (guard.state !== "down") shadow(a);
+          a.pivot?.restore();
+          const before = a.root.rotation.y;
+          // Ease patrol ticks within one sight sample. A takedown owns both
+          // actors' exact headings from contact until the defender falls.
+          const down = guard.state === "down",
+            stunned = state.tick < guard.stunUntil;
+          const scanning =
+            live &&
+            !reduced &&
+            !moving &&
+            !stunned &&
+            (guard.state === "calm" || guard.state === "search");
+          if (!down)
+            a.turn?.(
+              a.root,
+              Math.atan2(guard.fx, -guard.fy) +
+                (guard.id === state.hero.takedown?.id ? guardTurn : 0),
+              now,
+              !scanning,
+              SB_TICK_SECONDS * 1000,
+              0,
+            );
+          if (!scanning) a.sweep = undefined;
+          const biteLength = SB_BITE.everySeconds * 0.8,
+            biting =
+              guard.kind === "hound" && !stunned && now - a.biteAt < biteLength * 1000;
+          const guardModel = a.motion;
+          if (down) {
+            if (!reduced && overAt !== undefined)
+              settleAt = Math.max(
+                settleAt,
+                a.downAt + guardModel.duration("die") * 1000,
+              );
+            guardModel.render(
+              "die",
+              reduced ? guardModel.duration("die") : Math.max(0, now - a.downAt) / 1000,
+              false,
+            );
+          } else if (guard.state === "grabbed") {
+            guardModel.render(
+              "hurt",
+              reduced ? 0 : (grab ?? 0) * guardModel.duration("hurt"),
+              false,
+            );
+          } else if (biting) {
+            guardModel.render(
+              "slash",
+              reduced
+                ? 0
+                : ((now - a.biteAt) / 1000 / biteLength) * guardModel.duration("slash"),
+              false,
+            );
+          } else if (moving && !stunned) {
+            const distance = Math.hypot(dx, dy) * smoothing;
+            if (guard.kind === "hound") {
+              a.gait += (distance * SILENT_BLADE_UNIT) / HOUND_STRIDE_METRES;
+              guardModel.render(
+                "walk",
+                reduced ? 0 : a.gait * guardModel.duration("walk"),
+                true,
+              );
+            } else {
+              // Filter the speed ripple between patrol ticks, but advance the feet by the exact displacement.
+              const speed = delta > 0 ? distance / delta : 0;
+              a.patrolSpeed += (speed - a.patrolSpeed) * (1 - Math.exp(-delta * 9));
+              const step = advanceGait(a, distance, a.patrolSpeed, delta);
+              guardModel.render(
+                "walk",
+                reduced ? 0 : a.gait * guardModel.duration("walk"),
+                true,
+                step,
+              );
+            }
+          } else {
+            a.patrolSpeed = 0;
+            guardModel.render(
+              guard.state === "alert" ? "combat" : "idle",
+              reduced ? 0 : now / 1000,
+              true,
+            );
+            if (scanning && a.pivot) {
+              // Sentries receive only the current heading. Estimate the next
+              // foot plant from the arc already swept during this pair of steps.
+              const yaw = a.root.rotation.y;
+              if (!a.sweep && Math.abs(yaw - before) > 0.001)
+                a.sweep = { start: now, from: before };
+              if (a.sweep) {
+                const phase = (now - a.sweep.start) / 560;
+                const change = yaw - a.sweep.from;
+                const arc = Math.atan2(Math.sin(change), Math.cos(change));
+                if (phase >= 1) a.sweep = undefined;
+                else if (Math.abs(arc) > 0.02) {
+                  const stride =
+                    Math.sign(arc) *
+                    Math.min(1.15, Math.abs(arc) / Math.max(phase, 0.3));
+                  a.pivot.apply(stride, phase, arc);
+                  guardModel.finishPoseBlend?.();
+                }
+              }
+            }
+          }
+        }
+        blade.update(state.kunai, ahead, now, reduced, world.point);
+        world.syncPouches(state.pouches);
+        cones.update(state, actors, world.point);
+        const pixelsPerMetre = travelPixelsPerMetre(
+          camera,
+          height,
+          player.root.position,
+        );
+        contacts.finish();
+        silhouette.render();
+        world.setLocalLights(game.visualEffects.localLights);
+        weather.update({
+          frame: { now, delta, reducedMotion: motion.matches },
+          weather: { kind: "clear", intensity: 0 },
+          enabled: game.visualEffects.weather,
+          quality: game.quality,
+          breezy: game.visualEffects.wind,
+          shadows: game.visualEffects.shadows && game.visualEffects.sunlight,
+          camera,
+          target: viewTarget,
+          sun,
+          brightness: 1,
+          pixelsPerMetre,
+        });
+        lightOutdoorScene(game, viewTarget, sun, daylight, undefined, climate);
+        effects.update(state, now, camera, world.point, reduced);
+        overlay.render({
+          state,
+          started: view.started,
+          tactical: !view.started || pixelsPerMetre * 1.8 < 60,
+          now,
+          reduced,
+          width,
+          height,
+          project: screen,
+          projectActor: (id, above = 0) => {
+            const actor = id === null ? player : actors.get(id);
+            return screen(actor?.x ?? state.hero.x, actor?.y ?? state.hero.y, above);
+          },
+          hidden,
+          flash: Math.max(0, 1 - (now - flashAt) / flashDuration) * flashStrength,
+          won: state.over && state.won,
+        });
+        game.renderNow(frame);
+        if (now >= settleAt) {
+          stop();
+        }
+      },
+    });
+    return { dispose, setPaused: game.setPaused };
   } catch (error) {
-    game.dispose();
+    dispose();
     throw error;
   }
 };
 
-/** How high above an outlaw's feet its marks float: just over its head. */
-const markerHeight = (guard: Pick<SbGuard, "kind">) =>
-  guard.kind === "captain" ? 1.55 : guard.kind === "hound" ? 0.95 : 1.3;
+// A guard rolls a shoulder into the cut. Use the nearest measured stance,
+// since interpolating across a raised forearm can put the grip inside it.
+// Each row holds the guard's facing relative to the attack (degrees from
+// behind), male and female root gaps (mm), then blade aim and optional
+// follow-through (radians). Captains have a larger reach than patrols.
+const daggerStances = {
+  male: {
+    patrol: [
+      [0, 1285, 1230, 0.12],
+      [30, 1235, 1170, 0.18],
+      [60, 1095, 1035, 0.06],
+      [90, 1085, 1020, 0.03],
+      [120, 1110, 1020, 0.03],
+      [141, 1065, 955, 0.12],
+      [180, 1120, 1095, -0.03],
+      [210, 1185, 1115, 0.03],
+      [240, 1185, 1110, 0.03],
+      [270, 1205, 1115, 0.03],
+      [300, 1250, 1160, 0.03],
+      [330, 1285, 1225, 0.03],
+    ],
+    captain: [
+      [0, 1285, 1210, 0.09, -0.15],
+      [30, 1240, 1170, 0.03, -0.06],
+      [60, 1240, 1150, 0.12, 0.09],
+      [90, 1330, 1200, 0.03, 0.12],
+      [120, 1545, 1430, -0.06],
+      [150, 1810, 1605, 0.03],
+      [180, 1170, 1120, 0],
+      [210, 1200, 1125, 0.03],
+      [240, 1245, 1140, 0.03],
+      [270, 1315, 1205, 0.03],
+      [279, 1355, 1230, 0.03],
+      [321, 1390, 1340, 0.09, -0.15],
+      [333, 1370, 1305, 0.21],
+    ],
+  },
+  female: {
+    patrol: [
+      [0, 1080, 1045, 0.03],
+      [30, 1100, 1040, 0.03],
+      [60, 1110, 1040, 0.03],
+      [90, 1120, 1050, 0.03],
+      [120, 1125, 1060, 0.03],
+      [150, 1145, 1070, 0.03],
+      [180, 1170, 1100, 0.03],
+      [210, 1160, 1115, 0.03],
+      [240, 1135, 1090, 0.03],
+      [270, 1120, 1075, 0.03],
+      [300, 1105, 1070, 0.03],
+      [330, 1090, 1065, 0.03],
+    ],
+    captain: [
+      [0, 1230, 1145, 0.15, 0.24],
+      [30, 1330, 1225, 0.18, 0.27],
+      [66, 1280, 1210, 0, -0.18],
+      [90, 1260, 1185, 0.18],
+      [120, 1255, 1180, 0.15],
+      [141, 1205, 1130, 0.18, 0.21],
+      [159, 1470, 1425, -0.15, 0.03],
+      [180, 1495, 1445, 0.06, 0.21],
+      [225, 1060, 1050, -0.15],
+      [240, 1115, 1085, -0.12],
+      [270, 1170, 1090, 0.03],
+      [303, 1235, 1190, 0.03],
+      [330, 1265, 1200, 0.03],
+    ],
+  },
+} as const;
 
-interface GuardView {
-  root: Container;
-  body: LayeredCharacter | null;
-  hound: Sprite | null;
-  sign: Text;
-  meter: Graphics;
-  marker: Graphics;
-  markRing: Graphics | null;
-  x: number;
-  y: number;
-  direction: CharacterDirection;
-  downAt: number;
-  bodyDone: boolean;
-}
+// Swing from outside the guard's raised forearm. Each row gives the guard
+// heading, sword or katana reach on both bodies, axe reach on both bodies
+// (all in millimetres, male first), aim in radians, and an optional male axe
+// aim when the shorter edge would pass behind the captain's shoulder.
+const slashStances = {
+  male: {
+    patrol: [
+      [0, 1435, 1365, 1285, 1195, -0.08],
+      [30, 1385, 1300, 1200, 1140, 0.0],
+      [60, 1300, 1210, 1155, 1110, 0.0],
+      [90, 1215, 1190, 1225, 1135, 0.0],
+      [120, 1370, 1455, 1325, 1205, 0.08],
+      [150, 1550, 1640, 1490, 1325, 0.0],
+      [195, 1045, 1205, 1450, 1535, 0.08],
+      [240, 1105, 1105, 1085, 1080, 0.0],
+      [270, 1190, 1180, 1140, 1115, 0.0],
+      [285, 1240, 1230, 1185, 1145, 0.0],
+      [330, 1380, 1345, 1280, 1200, 0.08],
+    ],
+    captain: [
+      [0, 1465, 1410, 1370, 1335, 0.0],
+      [30, 1435, 1350, 1265, 1210, 0.0],
+      [60, 1385, 1335, 1285, 1230, 0.0],
+      [75, 1370, 1325, 1280, 1265, 0.0],
+      [105, 1320, 1250, 1180, 1190, 0.16, 0.06],
+      [150, 1740, 1260, 1180, 1145, -0.08],
+      [180, 1750, 1210, 1175, 1125, 0.08],
+      [225, 1275, 1230, 1180, 1145, 0.0],
+      [240, 1270, 1255, 1195, 1155, 0.0],
+      [270, 1315, 1330, 1300, 1230, 0.0],
+      [285, 1355, 1375, 1415, 1405, 0.08],
+      [345, 1480, 1435, 1570, 1515, 0.0],
+    ],
+  },
+  female: {
+    patrol: [
+      [0, 1115, 1185, 1095, 1140, 0.16],
+      [45, 1090, 1165, 1140, 1145, 0.16],
+      [60, 1120, 1200, 1185, 1155, -0.08],
+      [90, 1115, 1185, 1155, 1130, -0.08],
+      [105, 1110, 1175, 1130, 1120, -0.08],
+      [150, 1145, 1190, 1145, 1330, -0.24],
+      [180, 1115, 1225, 1165, 1425, -0.16],
+      [210, 1095, 1180, 1145, 1085, -0.16],
+      [240, 1045, 1115, 1070, 950, 0.08],
+      [270, 1075, 1140, 1080, 960, 0.08],
+      [300, 1100, 1175, 1100, 1000, 0.08],
+      [330, 1105, 1175, 1110, 1080, 0.16],
+    ],
+    captain: [
+      [0, 1465, 1470, 1425, 1420, -0.08],
+      [30, 1490, 1460, 1445, 1400, 0.08],
+      [60, 1490, 1460, 1430, 1395, 0.0],
+      [90, 1385, 1365, 1355, 1265, 0.08],
+      [120, 1315, 1370, 1290, 1100, -0.08],
+      [135, 1385, 1390, 1240, 1015, 0.08],
+      [165, 1590, 1560, 1370, 1020, -0.16],
+      [225, 1250, 1345, 1150, 920, 0.0],
+      [240, 1195, 1285, 1190, 990, 0.0],
+      [270, 1090, 1155, 1175, 1030, 0.16],
+      [315, 1305, 1320, 1290, 1215, 0.0],
+    ],
+  },
+} as const;
 
-/** How far a ray from (ox, oy) along unit (dx, dy) travels before a block or smoke stops it. */
-const rayReach = (
-  blocks: readonly SbBlock[],
-  smokes: readonly SbCircle[],
-  ox: number,
-  oy: number,
+// Without a mantle the same cut reaches the upper back later in the swing.
+const openBack = [
+  [0, 1420, 1400, 1290, 1240, -0.08],
+  [30, 1395, 1345, 1260, 1220, 0.0],
+  [45, 1380, 1350, 1275, 1220, 0.0],
+  [90, 1320, 1370, 1230, 1140, 0.16],
+  [120, 1305, 1370, 1290, 1100, -0.08],
+  [135, 1385, 1390, 1240, 1020, 0.08],
+  [165, 1590, 1560, 1370, 1020, -0.16],
+  [225, 1250, 1340, 1155, 985, 0.0],
+  [240, 1195, 1310, 1260, 1085, -0.16],
+  [285, 1120, 1185, 1230, 1185, 0.16],
+  [300, 1225, 1280, 1295, 1245, 0.0],
+  [330, 1330, 1330, 1300, 1215, 0.08],
+] as const;
+
+// A standing kick reaches the hound's flank below a sword swing. Keep the
+// guard slightly closed to clear a belt knife, then tuck the leg back
+// before the player returns to the simulation position.
+const standingKick = (seconds: number) => ({
+  x: 0,
+  z: 0,
+  yaw: 0,
+  step: undefined,
+  guardWeight:
+    0.1 + 0.75 * Math.min(1, Math.max(0, (seconds - kickContact - 0.12) / 0.28)),
+});
+
+// Heading and root spacing to the hound's body in mm, excluding ears and tail.
+const houndStances = [
+  [0, 1705, 1550],
+  [30, 1720, 1690],
+  [60, 1605, 1535],
+  [90, 1605, 1475],
+  [120, 1670, 1525],
+  [150, 1915, 1775],
+  [180, 1935, 1795],
+  [210, 1745, 1675],
+  [240, 1545, 1475],
+  [270, 1535, 1420],
+  [300, 1630, 1450],
+  [330, 1775, 1650],
+] as const;
+
+// Only the rendered footwork closes the gap. Keep the camera, detection
+// and the next legal step at the simulation position.
+const bladeStep = (
+  player: Actor,
+  state: SbState,
+  grab: number,
+  { weapon }: NonNullable<Actor["strike"]>,
+  actors: ReadonlyMap<number, Actor>,
+) => {
+  const victim = state.guards.find((g) => g.id === state.hero.takedown?.id);
+  if (!victim) return;
+  const dx = victim.x - player.x;
+  const dy = victim.y - player.y;
+  const distance = Math.hypot(dx, dy);
+  if (!distance) return;
+  const hound = victim.kind === "hound";
+  let bias = 0;
+  let gap = distance * SILENT_BLADE_UNIT;
+  const facing = victim.fx * dx + victim.fy * dy;
+  const side = victim.fy * dx - victim.fx * dy;
+  const angle = Math.atan2(side, facing) * (180 / Math.PI);
+  const guard = actors.get(victim.id);
+  const body = guard?.motion.humanBody ?? "male";
+  const role = victim.kind === "captain" ? "captain" : "patrol";
+  const female = player.motion.humanBody === "female";
+  const stances = hound
+    ? houndStances
+    : weapon === "dagger"
+      ? daggerStances[body][role]
+      : body === "female" && role === "captain" && !guard?.cloak
+        ? openBack
+        : slashStances[body][role];
+  let nearest = 180;
+  for (const row of stances) {
+    const delta = ((row[0] - angle + 540) % 360) - 180;
+    if (Math.abs(delta) >= Math.abs(nearest)) continue;
+    nearest = delta;
+    if (row.length === 3) {
+      gap = (female ? row[2] : row[1]) / 1000;
+      bias = female ? -0.26 : -0.29;
+    } else if (row.length === 6 || row.length === 7) {
+      const [, swordMale, swordFemale, axeMale, axeFemale, aim, axeAim = aim] = row;
+      const spacing =
+        weapon === "axe"
+          ? female
+            ? axeFemale
+            : axeMale
+          : female
+            ? swordFemale
+            : swordMale;
+      gap = spacing / 1000;
+      bias = weapon === "axe" && !female ? axeAim : aim;
+    } else {
+      const [, maleGap, femaleGap, aim, finish = aim] = row;
+      const follow = Math.max(0, Math.min(1, (grab - 0.25) * 2));
+      gap = (female ? femaleGap : maleGap) / 1000;
+      bias = aim + (finish - aim) * follow;
+    }
+  }
+  const turn = nearest * (Math.PI / 180) * Math.min(1, grab * 6);
+  // At close quarters the same step makes room for the grip.
+  const u = Math.min(1, Math.min(grab, 1 - grab) / 0.25);
+  const amount = u * u * (3 - 2 * u);
+  player.root.rotation.y = Math.atan2(dx, -dy) - bias;
+  const advance = distance - gap / SILENT_BLADE_UNIT;
+  const ux = (Math.sign(advance) * dx) / distance;
+  const uy = (Math.sign(advance) * dy) / distance;
+  const travel = stepReach(state, player, ux, uy, Math.abs(advance));
+  return {
+    turn,
+    hound,
+    x: player.x + ux * travel * amount,
+    y: player.y + uy * travel * amount,
+  };
+};
+
+// Sweep the full step before easing it. Resolving its endpoint alone can
+// change the line of the blade or put the player on the far side of cover.
+const stepReach = (
+  { level }: SbState,
+  { x, y }: Pick<Actor, "x" | "y">,
   dx: number,
   dy: number,
-  range: number,
+  distance: number,
 ) => {
-  let reach = range;
-  const circle = (cx: number, cy: number, radius: number) => {
-    const fx = ox - cx,
-      fy = oy - cy;
-    const b = fx * dx + fy * dy;
-    const c = fx * fx + fy * fy - radius * radius;
-    const disc = b * b - c;
-    if (disc < 0) return;
-    const t = -b - Math.sqrt(disc);
-    if (t >= 0 && t < reach) reach = t;
-  };
-  // Slab tests on scalars: this runs for every ray of every cone each frame.
-  for (const block of blocks) {
-    if (block.round) {
-      circle(block.x, block.y, block.hw * SB_ROUND_SIGHT);
-      continue;
-    }
-    let low = 0,
-      high = reach;
-    let hit = true;
-    if (Math.abs(dx) < 1e-9) {
-      if (ox < block.x - block.hw || ox > block.x + block.hw) hit = false;
-    } else {
-      const t1 = (block.x - block.hw - ox) / dx,
-        t2 = (block.x + block.hw - ox) / dx;
-      low = Math.max(low, Math.min(t1, t2));
-      high = Math.min(high, Math.max(t1, t2));
-    }
-    if (Math.abs(dy) < 1e-9) {
-      if (oy < block.y - block.hh || oy > block.y + block.hh) hit = false;
-    } else {
-      const t1 = (block.y - block.hh - oy) / dy,
-        t2 = (block.y + block.hh - oy) / dy;
-      low = Math.max(low, Math.min(t1, t2));
-      high = Math.min(high, Math.max(t1, t2));
-    }
-    if (hit && low <= high && low < reach) reach = low;
-  }
-  for (const cloud of smokes) circle(cloud.x, cloud.y, cloud.radius * SB_SMOKE_SIGHT);
-  return Math.max(0, reach);
+  const edge = level.half - SB_HERO.radius;
+  const limit = Math.min(
+    distance,
+    dx ? (edge - Math.sign(dx) * x) / Math.abs(dx) : Infinity,
+    dy ? (edge - Math.sign(dy) * y) / Math.abs(dy) : Infinity,
+  );
+  // Allow travel away from an already touching wall, stopping just short on entry.
+  const reach = silentBladeRayReach(
+    level.blocks,
+    level.ponds,
+    x,
+    y,
+    dx,
+    dy,
+    limit,
+    SB_HERO.radius - 1e-8,
+  );
+  return reach < distance ? Math.max(0, reach - 1e-7) : distance;
 };
 
-/**
- * Huts, crates, bushes and the camp's lanterns and fires as lit world scenery. Each sits
- * on its footprint's front edge, so the infiltrator walks behind a hut and out of view.
- */
-const campScenery = (
-  level: SbLevel,
-  center: { x: number; y: number },
-  unitPx: number,
-): WorldSpriteDescription[] => {
-  const style = propStyle(level);
-  const descriptions: WorldSpriteDescription[] = [];
-  const random = alea(`silentBlade:decor:${level.key}`);
-  const add = (
-    id: string,
-    art: SbPropArtName,
-    x: number,
-    footY: number,
-    widthUnits: number,
-    extra: Partial<WorldSpriteDescription> = {},
-  ) => {
-    const entry = SB_PROP_ART[art];
-    const widthPx = widthUnits * unitPx;
-    const size = (widthPx * entry.height) / entry.width;
-    const groundY = center.y + footY * unitPx;
-    descriptions.push({
-      id,
-      kind: "decoration",
-      image: entry.url,
-      x: center.x + x * unitPx,
-      y: groundY + size / 2,
-      groundY,
-      size,
-      preserveAspect: true,
-      rendition: 256,
-      shadow: 0.12,
-      wind: null,
-      rotation: 0,
-      small: false,
-      ...extra,
-    });
-  };
-  level.blocks.forEach((block, index) => {
-    if (block.kind === "hut") {
-      const wide = block.hw >= block.hh;
-      add(
-        `hut:${index}`,
-        `hut-${style}-${wide ? "wide" : "tall"}`,
-        block.x,
-        block.y - block.hh,
-        block.hw * 2.25,
-        {
-          shadowCaster: "building",
-        },
-      );
-      // A lantern by most huts, on the side away from the camp's middle.
-      if (random() < 0.7) {
-        const side = block.x > 0 ? -1 : 1;
-        add(
-          `lantern:${index}`,
-          "lantern-post",
-          block.x + side * (block.hw + 0.35),
-          block.y - block.hh + 0.1,
-          0.55,
-          {
-            light: 1.6,
-          },
-        );
+/** Hidden figures remain identifiable through their cover; source materials and other actors stay untouched. */
+const ghostActor = (actor: Actor, hidden: boolean) => {
+  const current = actor.motion.root.children[0];
+  if (actor.ghost === hidden && actor.appearanceRoot === current) return;
+  actor.appearanceRoot = current;
+  actor.root.traverse((object) => {
+    if (!(object instanceof Mesh) || !object.visible) return;
+    for (const material of Array.isArray(object.material)
+      ? object.material
+      : [object.material]) {
+      if (!("opacity" in material)) continue;
+      let original = actor.materials.get(material);
+      if (!original) {
+        original = {
+          transparent: material.transparent,
+          depthWrite: material.depthWrite,
+          depthTest: material.depthTest,
+          opacity: material.opacity,
+        };
+        actor.materials.set(material, original);
       }
-    } else if (block.kind === "crate")
-      add(
-        `crate:${index}`,
-        block.hw > 0.6 ? "crates-wide" : "crate",
-        block.x,
-        block.y - block.hh,
-        block.hw * 2.2,
-      );
+      const transparent = hidden || original.transparent;
+      if (material.transparent !== transparent) {
+        material.transparent = transparent;
+        material.needsUpdate = true;
+      }
+      material.opacity = hidden ? original.opacity * 0.55 : original.opacity;
+      material.depthWrite = hidden ? false : original.depthWrite;
+      material.depthTest = hidden ? false : original.depthTest;
+    }
+    object.renderOrder = hidden ? 40 : 0;
   });
-  for (const [index, bush] of level.bushes.entries())
-    add(
-      `bush:${index}`,
-      `bush-${style}`,
-      bush.x,
-      bush.y - bush.radius * 0.85,
-      bush.radius * 2.5,
-      {
-        wind: index * 0.7,
-      },
-    );
-
-  // A camp fire in the most open spot near the middle.
-  const fire = openSpot(level, random);
-  if (fire)
-    add("campfire", "campfire", fire.x, fire.y, 0.9, { light: 3, shadow: 0.05 });
-  return descriptions;
+  actor.ghost = hidden;
 };
 
-const propStyle = (level: SbLevel): "ground" | "desert" | "snow" => {
-  const biome = SB_REGION_INFO[level.region].biome;
-  return biome === "dessert" ? "desert" : biome === "snow" ? "snow" : "ground";
+// A legal step gives the infiltrator a stable speed even between ticks.
+// Patrols use the distance their smoothed positions actually covered.
+const advanceGait = (actor: Actor, distance: number, speed: number, delta: number) => {
+  const scale = actor.root.scale.x;
+  const stride = actor.motion.strideLengths
+    ? travelStride((speed * SILENT_BLADE_UNIT) / scale)
+    : undefined;
+  actor.gait += characterWalkCycles(
+    distance * SILENT_BLADE_UNIT,
+    scale,
+    delta,
+    actor.motion.humanBody,
+    stride,
+    actor.motion.strideLengths,
+  );
+  return stride;
 };
 
-/** A spot clear of blocks, bushes, ponds and patrol stops, near the camp's middle. */
-const openSpot = (level: SbLevel, random: () => number) => {
-  for (let attempt = 0; attempt < 40; attempt++) {
-    const x = (random() * 2 - 1) * level.half * 0.5,
-      y = (random() * 2 - 1) * level.half * 0.5;
-    const clear =
-      level.blocks.every(
-        (block) =>
-          Math.abs(block.x - x) > block.hw + 0.9 ||
-          Math.abs(block.y - y) > block.hh + 0.9,
-      ) &&
-      [...level.bushes, ...level.ponds].every(
-        (circle) =>
-          (circle.x - x) * (circle.x - x) + (circle.y - y) * (circle.y - y) >
-          (circle.radius + 0.8) * (circle.radius + 0.8),
-      ) &&
-      level.guards.every((guard) =>
-        guard.route.every(
-          (stop) => (stop.x - x) * (stop.x - x) + (stop.y - y) * (stop.y - y) > 1.2,
-        ),
-      ) &&
-      (level.start.x - x) * (level.start.x - x) +
-        (level.start.y - y) * (level.start.y - y) >
-        9;
-    if (clear) return { x, y };
-  }
-  return null;
+type Actor = {
+  root: Group;
+  detail?: CharacterModelDetail;
+  setDetail?: (detail: CharacterModelDetail, pixels: number) => void;
+  motion: Pick<
+    Awaited<ReturnType<typeof createCharacterModelMotion>>,
+    "root" | "duration" | "dispose" | "humanBody" | "strideLengths"
+  > & { render: CombatRender; finishPoseBlend?: () => void };
+  turn?: ReturnType<typeof createTravelTurn>;
+  pivot?: ReturnType<typeof bindIdlePivot>;
+  sweep?: { start: number; from: number };
+  x: number;
+  y: number;
+  cloak?: boolean;
+  strike?: { seconds: number; weapon: string };
+  downAt: number;
+  biteAt: number;
+  gait: number;
+  patrolSpeed: number;
+  materials: WeakMap<
+    Material,
+    { transparent: boolean; depthWrite: boolean; depthTest: boolean; opacity: number }
+  >;
+  ghost: boolean;
+  appearanceRoot?: Object3D;
 };
-
-/** How each region's outlaws dress: a crew of a few looks, and their captain. */
-const outlawLooks = (region: SbRegion) => {
-  const look = (
-    body: "male" | "female",
-    skin: string,
-    layers: [profile: string, color: string, slot?: string][],
-  ): SpriteAppearance => ({
-    version: 1,
-    body,
-    layers: [
-      { profile: "body", color: skin },
-      {
-        profile: body === "female" ? "head-soft" : "head-hard",
-        color: skin,
-        eyes: "brown",
-      },
-      ...layers.map(
-        ([profile, color, slot]): SpriteLayer => ({
-          profile,
-          color,
-          ...(slot ? { slot } : {}),
-        }),
-      ),
-    ],
-  });
-  const crews: Record<
-    SbRegion,
-    { crew: SpriteAppearance[]; captain: SpriteAppearance }
-  > = {
-    horizon: {
-      crew: [
-        look("male", "light", [
-          ["shirt", "brown"],
-          ["pants", "brown"],
-          ["boots", "brown"],
-          ["kerchief", "red"],
-          ["hair-messy", "brown"],
-          ["club", "brown", "HAND"],
-        ]),
-        look("female", "olive", [
-          ["shirt", "white"],
-          ["pants", "gray"],
-          ["sandals", "brown"],
-          ["bandana", "red"],
-          ["hair-ponytail", "black"],
-          ["dagger", "silver", "HAND"],
-        ]),
-        look("male", "olive", [
-          ["shirt-sleeveless", "gray"],
-          ["pants", "brown"],
-          ["sandals", "brown"],
-          ["wide-hat", "yellow"],
-          ["axe", "brown", "HAND"],
-        ]),
-      ],
-      captain: look("male", "light", [
-        ["leather", "brown"],
-        ["pants", "black"],
-        ["boots", "black"],
-        ["cloak", "red"],
-        ["beard-full", "gray"],
-        ["hair-short", "gray"],
-        ["saber", "silver", "HAND"],
-      ]),
-    },
-    akasumi: {
-      crew: [
-        look("male", "light", [
-          ["robe", "green"],
-          ["sandals", "brown"],
-          ["hood-sack", "brown"],
-          ["dagger", "silver", "HAND"],
-        ]),
-        look("female", "light", [
-          ["shirt", "green"],
-          ["pants", "brown"],
-          ["sandals", "brown"],
-          ["hood", "green"],
-          ["sickle", "silver", "HAND"],
-        ]),
-        look("male", "olive", [
-          ["shirt", "brown"],
-          ["pants", "green"],
-          ["boots", "brown"],
-          ["kerchief", "green"],
-          ["hair-topknot", "black"],
-          ["staff", "brown", "HAND"],
-        ]),
-      ],
-      captain: look("female", "light", [
-        ["robe", "purple"],
-        ["sandals", "black"],
-        ["hooded-cloak", "black"],
-        ["hair-long", "white"],
-        ["fan", "red", "HAND"],
-      ]),
-    },
-    akikaze: {
-      crew: [
-        look("male", "olive", [
-          ["leather", "brown"],
-          ["pants", "brown"],
-          ["boots", "brown"],
-          ["helmet", "gray"],
-          ["spear", "brown", "HAND"],
-        ]),
-        look("male", "light", [
-          ["shirt", "orange"],
-          ["pants", "brown"],
-          ["boots", "brown"],
-          ["headband-tied", "orange"],
-          ["hair-short", "brown"],
-          ["hammer", "brown", "HAND"],
-        ]),
-        look("female", "olive", [
-          ["leather", "brown"],
-          ["pants", "gray"],
-          ["boots", "brown"],
-          ["kerchief", "orange"],
-          ["hair-braid", "brown"],
-          ["crossbow", "brown", "HAND"],
-        ]),
-      ],
-      captain: look("male", "olive", [
-        ["chainmail", "gray"],
-        ["legarmour", "gray"],
-        ["boots", "black"],
-        ["helmet-horned", "gray"],
-        ["beard-long", "black"],
-        ["axe", "silver", "HAND"],
-      ]),
-    },
-    hyorin: {
-      crew: [
-        look("male", "light", [
-          ["cloak", "white"],
-          ["pants", "gray"],
-          ["boots", "brown"],
-          ["hood", "white"],
-          ["spear", "brown", "HAND"],
-        ]),
-        look("female", "light", [
-          ["shirt", "blue"],
-          ["pants", "gray"],
-          ["boots", "brown"],
-          ["wide-hat", "white"],
-          ["hair-long", "black"],
-          ["crossbow", "brown", "HAND"],
-        ]),
-        look("male", "light", [
-          ["leather", "gray"],
-          ["pants", "gray"],
-          ["boots", "black"],
-          ["scarf", "blue"],
-          ["hair-short", "black"],
-          ["sword", "silver", "HAND"],
-        ]),
-      ],
-      captain: look("female", "light", [
-        ["plate", "silver"],
-        ["legarmour", "silver"],
-        ["boots", "black"],
-        ["hooded-cloak", "white"],
-        ["hair-long", "white"],
-        ["katana", "silver", "HAND"],
-      ]),
-    },
-    mei: {
-      crew: [
-        look("male", "black", [
-          ["robe", "purple"],
-          ["sandals", "brown"],
-          ["kerchief", "purple"],
-          ["hair-short", "black"],
-          ["scimitar", "silver", "HAND"],
-        ]),
-        look("female", "olive", [
-          ["shirt", "black"],
-          ["pants", "purple"],
-          ["sandals", "brown"],
-          ["mask", "black"],
-          ["hair-ponytail", "black"],
-          ["dagger", "gold", "HAND"],
-        ]),
-        look("male", "olive", [
-          ["leather", "black"],
-          ["pants", "black"],
-          ["boots", "black"],
-          ["wide-hat", "black"],
-          ["whip", "brown", "HAND"],
-        ]),
-      ],
-      captain: look("female", "black", [
-        ["robe", "gold"],
-        ["sash", "red"],
-        ["sandals", "gold"],
-        ["hair-long", "black"],
-        ["necklace", "gold"],
-        ["rapier", "gold", "HAND"],
-      ]),
-    },
-  };
-  return crews[region];
-};
-
-/** The sun for a region's hour, from 0 at sunrise to 1 at sunset: always daylight. */
-const sunFor = (progress: number) => {
-  const angle = Math.PI * Math.max(0.08, Math.min(0.92, progress));
-  const x = Math.cos(angle),
-    y = -Math.sin(angle) * 0.65,
-    z = 0.28 + Math.sin(angle) * 0.8;
-  const length = Math.hypot(x, y, z);
-  return {
-    x: x / length,
-    y: y / length,
-    z: z / length,
-    day: 1,
-    night: 0,
-    warmth: Math.max(0, 1 - Math.min(progress, 1 - progress) / 0.22),
-  };
-};
-
-/**
- * The camera that shows the whole camp, every outlaw with its marks, the pouches and the
- * waiting infiltrator, inside the field above the briefing and below the HUD band: the
- * world point at that area's centre and the view's units across its shorter side.
- */
-const frameOverview = (level: SbLevel, width: number, height: number) => {
-  let minX = level.start.x - 0.8,
-    maxX = level.start.x + 0.8,
-    minY = level.start.y - 0.5,
-    maxY = level.start.y + 2.2;
-  const include = (x: number, y: number, below: number, above: number) => {
-    minX = Math.min(minX, x - 0.8);
-    maxX = Math.max(maxX, x + 0.8);
-    minY = Math.min(minY, y - below);
-    maxY = Math.max(maxY, y + above);
-  };
-  for (const guard of level.guards)
-    for (const point of [guard, ...guard.route])
-      include(point.x, point.y, 0.5, markerHeight(guard) + 0.6);
-  for (const pouch of level.pouches) include(pouch.x, pouch.y, 0.4, 0.6);
-  const w = Math.max(1, width),
-    h = Math.max(1, height);
-  const fieldHeight = Math.max(1, h * OVERVIEW_FIELD - HUD_BAND);
-  const scale = Math.min(w / (maxX - minX + 1), fieldHeight / (maxY - minY + 1));
-  return {
-    x: (minX + maxX) / 2,
-    y: (minY + maxY) / 2,
-    units: Math.max(VIEW_UNITS, Math.min(w, h) / scale),
-  };
-};
-
-/** Clamp to ±limit, or to the centre when the view is wider than the room for it. */
-const clampTo = (value: number, limit: number) =>
-  limit <= 0 ? 0 : Math.max(-limit, Math.min(limit, value));
-
-/** The sound an event makes: cue, volume and the least gap between two of its kind. */
-export const eventSound = (event: SbEvent): [SbSfx, number, number] | null => {
-  switch (event.type) {
-    case "strike":
-      return ["slash", 0.5, 60];
-    case "takedown":
-      return ["thud", event.target ? 0.55 : 0.4, 80];
-    case "suspect":
-      return ["suspect", 0.25, 350];
-    case "alert":
-      return ["alert", 0.5, 300];
-    case "body":
-      return ["suspect", 0.35, 300];
-    case "noise":
-      return event.kind === "splash" ? ["splash", 0.18, 380] : null;
-    case "throw":
-      return ["throw", 0.35, 120];
-    case "bite":
-      return ["growl", 0.4, 400];
-    case "hurt":
-      return ["hurt", 0.5, 150];
-    case "deflect":
-      return ["clash", 0.25, 120];
-    case "smoke":
-      return ["smoke", 0.55, 100];
-    case "substitute":
-      return ["log", 0.6, 100];
-    case "pouch":
-      return ["coin", 0.45, 80];
-    case "bush":
-      return ["rustle", 0.22, 450];
-    case "over":
-      return event.won ? ["chime", 0.6, 0] : ["whoosh", 0.4, 0];
-  }
-};
-
-/** The HUD band over a run's camp, taller when the plate counts down to dawn. */
-const hudBand = (state: SbState) =>
-  HUD_BAND + (state.level.deadline === null ? 0 : DAWN_LINE);
-
-/** A smoke puff and where in its cloud it drifts. */
-interface SmokePuff {
-  sprite: Sprite;
-  sx: number;
-  sy: number;
-  phase: number;
-}

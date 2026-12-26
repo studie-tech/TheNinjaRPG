@@ -1,10 +1,15 @@
 import { z } from "zod";
 import { GameAssetTypes } from "@/drizzle/constants";
 import { characterConfigValidator } from "@/validators/characterAsset";
+import { characterManifestReferenceValidator } from "@/validators/characterManifest";
 
 /** Asset edit payload shared by content forms and server mutation validation. */
 const gameAssetFields = z.object({
   characterConfig: characterConfigValidator.nullable().optional(),
+  characterManifest: characterManifestReferenceValidator
+    .extend({ format: z.literal("model") })
+    .nullable()
+    .optional(),
   name: z.string().min(1).max(191),
   image: z.url(),
   frames: z.coerce.number().int().min(1).max(100),
@@ -30,7 +35,15 @@ export const gameAssetCreationValidator = gameAssetFields.pick({
 
 /** Character designs omit credit metadata; other media retain their licence requirements. */
 export const gameAssetValidator = gameAssetFields.superRefine((asset, ctx) => {
-  if (asset.type === "CHARACTER") return;
+  if (asset.type === "CHARACTER") {
+    if (!asset.characterConfig && !asset.characterManifest)
+      ctx.addIssue({
+        code: "custom",
+        path: ["characterManifest"],
+        message: "Prepare a native model before saving this design.",
+      });
+    return;
+  }
   if (!asset.licenseDetails)
     ctx.addIssue({
       code: "custom",

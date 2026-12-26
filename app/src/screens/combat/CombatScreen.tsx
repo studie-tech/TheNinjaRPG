@@ -13,7 +13,6 @@ import {
   BATTLE_ARENA_HEAL_COST,
   ManualStartBattleTypes,
 } from "@/drizzle/constants";
-import { useCharacterCatalogLoader } from "@/hooks/characterSprites";
 import {
   type CombatLayoutComponentId,
   useAutoCombatSetting,
@@ -24,6 +23,7 @@ import { useLocalStorage } from "@/hooks/localstorage";
 import { useNavigationRouter as useRouter } from "@/hooks/navigation";
 import { useTutorialStep } from "@/hooks/tutorial";
 import { useBattleCacheUpdate } from "@/hooks/useBattleCacheUpdate";
+import { useBattlefieldInset } from "@/hooks/useBattlefieldInset";
 import { useBattleHotkeys } from "@/hooks/useBattleHotkeys";
 import ActionTimer from "@/layout/ActionTimer";
 import { AutoCombatBadge, AutoCombatControl } from "@/layout/AutoCombatControl";
@@ -133,12 +133,6 @@ export function CombatScreen() {
     if (userData?.battleId) setLastBattleId(userData.battleId);
   }, [userData?.battleId]);
   const requestedBattleId = userData?.battleId ?? lastBattleId;
-  // The battlefield reuses the catalog travel already holds, refreshing it for later scenes;
-  // a cold cache loads it alongside the battle rather than after it.
-  const loadCharacterCatalog = useCharacterCatalogLoader({
-    revalidateInBackground: true,
-    preload: !!requestedBattleId,
-  });
   const { data, isLoading, isSuccess, isError, isFetching, refetch } =
     api.combat.getBattle.useQuery(
       { battleId: requestedBattleId },
@@ -223,9 +217,11 @@ export function CombatScreen() {
     jutsuLoadoutId: sessionBattleUser?.jutsuLoadout,
     itemLoadoutId: sessionBattleUser?.itemLoadout,
   });
+  const { controlRef, inset: topInset } = useBattlefieldInset("top");
   const isAutoCombatActive = !!sessionBattleUser?.isAutoCombat;
+  // Waves sort by initiative. Only the opening form is listed for arena rematches.
   const arenaOpponentId = battle?.usersState.find(
-    (u) => u.userId !== userId && !u.isSummon && u.isAi,
+    (u) => u.userId !== userId && !u.isSummon && u.isAi && !u.transformation,
   )?.controllerId;
   const needsArenaHealing =
     !!userData &&
@@ -520,6 +516,7 @@ export function CombatScreen() {
   const combat = battleState && controlledActorId && (
     <Combat
       ref={combatRef}
+      presentationTopInset={topInset}
       battleState={battleState}
       action={actions.find((a) => getActionSelectionId(a) === actionId)}
       userId={controlledActorId}
@@ -527,7 +524,6 @@ export function CombatScreen() {
       config={config}
       endTurnKey={hotkeys.byAction.wait}
       arenaActions={arenaActions}
-      loadCharacterCatalog={loadCharacterCatalog}
     />
   );
 
@@ -741,7 +737,12 @@ export function CombatScreen() {
       >
         {!isBattleLoading && combat}
         {!isBattleLoading && !resultShown && battle && isAutoCombatActive && (
-          <div id="battle-ai-control" className="absolute top-2 left-2 z-20">
+          <div
+            ref={controlRef}
+            id="battle-ai-control"
+            data-map-hud
+            className="absolute top-2 left-2 z-20"
+          >
             <AutoCombatBadge
               isPending={isTogglingAutoCombat}
               onDisable={
@@ -758,6 +759,7 @@ export function CombatScreen() {
   }, [
     isBattleLoading,
     combat,
+    controlRef,
     resultShown,
     battle,
     isAutoCombatActive,

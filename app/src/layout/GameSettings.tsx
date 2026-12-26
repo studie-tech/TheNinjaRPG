@@ -19,7 +19,11 @@ import { useLocalStorage } from "@/hooks/localstorage";
 import { useActivityDock } from "@/hooks/useActivityDock";
 import { useSelectGameLayout } from "@/hooks/useGameLayout";
 import { useIframeMute } from "@/hooks/useIframeMute";
-import { useRenderQuality, useVisualEffects } from "@/hooks/visual-effects";
+import {
+  useRenderQuality,
+  useVisualEffects,
+  useWorldDetails,
+} from "@/hooks/visual-effects";
 import { GameLayoutPicker } from "@/layout/GameLayoutPicker";
 import { useGlobalAudio } from "@/layout/GlobalAudioProvider";
 import Link from "@/layout/Link";
@@ -34,7 +38,12 @@ import { showMutationToast } from "@/libs/toast";
 import {
   RENDER_QUALITIES,
   type RenderQuality,
+  setWorldDetail,
   type VisualEffect,
+  WORLD_DETAIL_OPTIONS,
+  type WorldDetailKey,
+  type WorldDetails,
+  worldDetails,
 } from "@/libs/visualEffects";
 import type { UserWithRelations } from "@/routers/profile";
 import { useActiveLayout } from "@/utils/LayoutContext";
@@ -372,7 +381,9 @@ const GameSettingsContent: React.FC<GameSettingsProps> = ({
 /** Graphics controls share one device preference across game and combat settings. */
 export const VisualEffectsSettings = () => {
   const { visualEffects, setVisualEffect } = useVisualEffects();
-  const { status } = useRenderQuality();
+  const settings = useRenderQuality();
+  const { status } = settings;
+  const values = useWorldDetails();
   // A switch shows what visible scenes draw; switching an effect Auto lowered on makes it a choice.
   const isLowered = (effect: VisualEffect) => status.disabled.includes(effect);
   const explain = (effect: VisualEffect, description: string) =>
@@ -382,7 +393,8 @@ export const VisualEffectsSettings = () => {
   return (
     <div className="space-y-3">
       <div className="divide-border/50 divide-y">
-        <RenderQualitySetting />
+        <RenderQualitySetting {...settings} values={values} />
+        <WorldDetailSettings {...settings} values={values} />
         <SettingsToggle
           label="Sunlight"
           description="Directional light from the sun"
@@ -432,26 +444,35 @@ export const VisualEffectsSettings = () => {
           onCheckedChange={(enabled) => setVisualEffect("wildlife", enabled)}
         />
         <SettingsToggle
-          label="Sprite animations"
-          description="Animated characters, scenery and effects"
+          label="Animations"
+          description="Idle poses, other characters, scenery and speed effects"
           checked={visualEffects.spriteAnimations}
           onCheckedChange={(enabled) => setVisualEffect("spriteAnimations", enabled)}
         />
       </div>
       <p className="text-muted-foreground text-xs">
-        Shared across the game; saved on this device.
+        Graphics settings are saved on this device.
       </p>
     </div>
   );
 };
 
 /** Device quality preference, with what auto is lowering on visible scenes right now. */
-const RenderQualitySetting = () => {
-  const { quality, status, setRenderQuality } = useRenderQuality();
+const RenderQualitySetting = ({
+  quality,
+  status,
+  setRenderQuality,
+  values,
+}: GraphicsSettings) => {
   const id = useId();
   const reductions = [
     status.isResolutionReduced ? "resolution" : null,
     ...status.disabled.map((effect) => QUALITY_EFFECT_NAMES[effect] ?? effect),
+    status.isModelReduced && !values.models ? "character detail" : null,
+    status.isDetailReduced && !values.scenery ? "scenery" : null,
+    status.isDetailReduced && !values.materials ? "materials" : null,
+    status.isDetailReduced && !values.contacts ? "contact shading" : null,
+    status.isDetailReduced && !values.sky ? "sky" : null,
   ].filter((reduction) => reduction !== null);
   return (
     <div className="flex min-h-11 items-center justify-between gap-4 py-2">
@@ -493,6 +514,128 @@ const RenderQualitySetting = () => {
         </SelectContent>
       </Select>
     </div>
+  );
+};
+
+const DETAIL_LABELS: Record<WorldDetailKey, string> = {
+  frameRate: "Frame rate target",
+  models: "Character detail",
+  resolution: "Resolution limit",
+  scenery: "Scenery density",
+  materials: "Surface detail",
+  reflections: "Ice reflections",
+  bloom: "Light bloom",
+  antialias: "Anti-aliasing",
+  grading: "Colour grading",
+  contacts: "Ground shadows and tracks",
+  sky: "Sky detail",
+};
+const DETAIL_NAMES: Record<WorldDetails[WorldDetailKey], string> = {
+  "30": "30 fps",
+  "60": "60 fps",
+  "120": "120 fps",
+  distant: "Distant",
+  medium: "Medium",
+  full: "Full",
+  half: "0.5×",
+  threeQuarter: "0.75×",
+  standard: "1×",
+  sharp: "1.5×",
+  native: "2×",
+  sparse: "Sparse",
+  normal: "Normal",
+  dense: "Dense",
+  simple: "Simple",
+  detailed: "Detailed",
+  off: "Off",
+  planar: "Mirrored",
+  msaa: "Up to 4×",
+  neutral: "Neutral",
+  cinematic: "Cinematic",
+  on: "On",
+};
+
+type GraphicsSettings = ReturnType<typeof useRenderQuality> & {
+  values: ReturnType<typeof useWorldDetails>;
+};
+
+const WorldDetailSettings = ({
+  quality,
+  status,
+  setRenderQuality,
+  values,
+}: GraphicsSettings) => {
+  const defaults = worldDetails(
+    quality,
+    {},
+    status.isDetailReduced,
+    status.isModelReduced,
+  );
+  const id = useId();
+  const keys = Object.keys(DETAIL_LABELS) as WorldDetailKey[];
+  return (
+    <details className="py-2">
+      <summary className="cursor-pointer text-sm">Advanced graphics</summary>
+      <p className="text-muted-foreground mt-1 text-xs">
+        Preset follows graphics quality. Custom values stay fixed.
+      </p>
+      <details className="mt-1 text-xs">
+        <summary className="cursor-pointer">Graphics tips and limits</summary>
+        <div className="text-muted-foreground mt-1 space-y-1">
+          <p>
+            For travel and battles, try 30 fps to save power or 120 fps for smoother
+            motion on a high-refresh display.
+          </p>
+          <p>Distant uses the simplest character model even up close.</p>
+          <p>
+            In third person, bloom, colour grading and anti-aliasing require device
+            support. Anti-aliasing also turns off above 2.4 million pixels.
+          </p>
+          <p>
+            Reopen battles, minigames, your home or farm to apply anti-aliasing changes.
+          </p>
+        </div>
+      </details>
+      {keys.map((key) => (
+        <div key={key} className="flex items-center justify-between gap-2 py-1">
+          <label htmlFor={id + key} className="text-sm">
+            {DETAIL_LABELS[key]}
+          </label>
+          <Select
+            value={values[key] ?? "preset"}
+            onValueChange={(value) => setWorldDetail(key, value)}
+          >
+            <SelectTrigger id={id + key} className="w-44">
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value="preset">
+                {quality === "auto" && key === "resolution"
+                  ? "Preset (Auto)"
+                  : `Preset (${DETAIL_NAMES[defaults[key]]})`}
+              </SelectItem>
+              {WORLD_DETAIL_OPTIONS[key].map((value) => (
+                <SelectItem key={value} value={value}>
+                  {DETAIL_NAMES[value]}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+        </div>
+      ))}
+      <Button
+        type="button"
+        size="sm"
+        variant="outline"
+        className="mt-2"
+        onClick={() => {
+          for (const key of keys) if (values[key]) setWorldDetail(key, "preset");
+          setRenderQuality("auto");
+        }}
+      >
+        Reset detail to Auto
+      </Button>
+    </details>
   );
 };
 
@@ -653,7 +796,7 @@ export const GameSettingsPopover: React.FC<GameSettingsProps> = ({
       </PopoverTrigger>
       <PopoverContent
         aria-label="Game settings"
-        className="max-h-[80dvh] w-[min(24rem,calc(100vw-2rem))] overflow-y-auto"
+        className="max-h-[min(80dvh,var(--radix-popover-content-available-height))] w-[min(24rem,calc(100vw-2rem))] overflow-y-auto"
         sideOffset={8}
       >
         {section === "audio" && <p className="text-base font-semibold">Audio</p>}
@@ -688,11 +831,19 @@ const RENDER_QUALITY_OPTIONS: Record<
     description:
       "Keeps frames smooth by lowering resolution, then any shadows, local lights or weather you have not switched yourself",
   },
+  balanced: {
+    name: "Balanced",
+    description: "Up to 1.5× resolution with full nearby models and moderate scenery",
+  },
   high: {
     name: "High",
-    description: "Full display resolution; effects follow the switches below",
+    description: "Up to 2× resolution, dense scenery and detailed skies",
   },
-  low: { name: "Low", description: "Standard resolution for slower devices" },
+  low: {
+    name: "Low",
+    description:
+      "Standard resolution, lighter models, simple surfaces and sparse scenery",
+  },
 };
 
 const QUALITY_EFFECT_NAMES: Partial<Record<VisualEffect, string>> = {

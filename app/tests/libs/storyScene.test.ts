@@ -5,8 +5,10 @@ import {
   BLACKSTEEL_DOUBLE_AI_ID,
   BLACKSTEEL_PROCTOR_AI_ID,
 } from "@/drizzle/constants";
+import { anonymousSpriteAppearance } from "@/libs/characterSprites/appearance";
 import { oddQHexDistance } from "@/libs/hexgrid";
-import { travelActorKey } from "@/libs/rendering/scenes/travelActors";
+import { travelActorKey } from "@/libs/rendering/travelPlacements";
+import { reservedContentDeletionError } from "@/libs/reservedContent";
 import { getNeighborCoordinates } from "@/libs/sector-map/validation";
 import { isStoryPlacementId } from "@/libs/storyActors";
 import {
@@ -190,6 +192,17 @@ describe("storySceneActors", () => {
     expect(isStoryPlacementId("placement-1")).toBe(false);
   });
 
+  it("protects the designs worn by Lemu during the Academy opening", () => {
+    const lemu = storySceneActors(scene, 60_000, {}, 301).find(
+      (actor) => actor.userId === "story-lemu",
+    );
+    const layers = lemu?.spriteAppearance?.layers ?? [];
+    expect(layers.length).toBeGreaterThan(0);
+    for (const layer of layers) {
+      expect(reservedContentDeletionError("asset", layer.profile)).toBeString();
+    }
+  });
+
   it("leaves out a figure whose artwork did not load", () => {
     const actors = storySceneActors(scene, 60_000, {}, 301);
     expect(actors.map((actor) => actor.userId)).toEqual(["story-lemu"]);
@@ -277,10 +290,11 @@ describe("planStoryMeeting", () => {
   it("gives the figure to talk to its control and leaves the rest as scenery", () => {
     const scene = meet();
     if (!scene) throw new Error("expected a scene");
+    const spriteAppearance = anonymousSpriteAppearance();
     const actors = storySceneActors(
       scene,
       0,
-      { [BLACKSTEEL_PROCTOR_AI_ID]: { avatar: "proctor.webp" } },
+      { [BLACKSTEEL_PROCTOR_AI_ID]: { avatar: "proctor.webp", spriteAppearance } },
       222,
       { proctor: "FRIENDLY" },
     );
@@ -289,6 +303,10 @@ describe("planStoryMeeting", () => {
     ).toEqual([
       ["Proctor", "FRIENDLY"],
       ["Proctor's clone", "AMBIENT"],
+    ]);
+    expect(actors.map((actor) => actor.spriteAppearance)).toEqual([
+      spriteAppearance,
+      spriteAppearance,
     ]);
   });
 });

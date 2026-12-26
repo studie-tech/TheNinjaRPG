@@ -28,19 +28,14 @@ import { usePublicPathname } from "@/utils/routing";
 import { useUserDataSelector, useUserInfo } from "@/utils/UserContext";
 
 /** Build game navigation from the current player state, public route and notifications. */
-export const useGameMenu = () => {
+export const useGameMenu = (includeLocation = true) => {
   const { data: userData } = useUserDataSelector((user) => ({
-    sector: user.sector,
-    villageId: user.villageId,
-    village: user.village,
-    isOutlaw: user.isOutlaw,
     status: user.status,
     autoWakeUp: user.autoWakeUp,
     chatMuted: user.chatMuted,
     mutedConversationIds: user.mutedConversationIds,
     unmutedTavernIds: user.unmutedTavernIds,
   }));
-  const pathname = usePublicPathname();
   const { notifications } = useUserInfo();
 
   // Extract inbox notifications
@@ -170,9 +165,26 @@ export const useGameMenu = () => {
     autoWakeUp,
   ]);
 
+  const location = useGameLocation(includeLocation ? "building" : "off");
+  return { systems, location };
+};
+
+/** The world HUD only needs village access. Management menus also link the building underfoot. */
+export const useGameLocation = (mode: "village" | "building" | "off") => {
+  const pathname = usePublicPathname();
+  const { data: userData } = useUserDataSelector((user) =>
+    mode !== "off"
+      ? {
+          sector: user.sector,
+          villageId: user.villageId,
+          village: user.village,
+          isOutlaw: user.isOutlaw,
+        }
+      : null,
+  );
   const { sectorVillage: sector } = useSectorVillage(userData);
 
-  const ownSector = userData?.sector === userData?.village?.sector;
+  const ownSector = !!userData && userData.sector === userData.village?.sector;
   const isAllied =
     !!sector &&
     findVillageUserRelationship(sector, userData?.villageId)?.status === "ALLY";
@@ -182,7 +194,7 @@ export const useGameMenu = () => {
       !!sector &&
       (ownSector || isAllied || user.isOutlaw || sector.type === "SAFEZONE"),
     structureId:
-      pathname === "/travel" && (ownSector || isAllied)
+      mode === "building" && pathname === "/travel" && (ownSector || isAllied)
         ? sector?.structures?.find(
             (entry) =>
               entry.longitude === user.longitude && entry.latitude === user.latitude,
@@ -194,7 +206,7 @@ export const useGameMenu = () => {
     (entry) => entry.id === arrival?.structureId,
   );
   // Coordinates choose the model; unchanged village/structure content retains the menu subtree.
-  const location = useMemo<NavBarDropdownLink | undefined>(() => {
+  return useMemo<NavBarDropdownLink | undefined>(() => {
     if (!canVisit || !sector) return undefined;
     const name = structure?.name || sector.mapName || sector.name;
     return {
@@ -218,6 +230,4 @@ export const useGameMenu = () => {
       ),
     };
   }, [canVisit, structure, sector]);
-
-  return { systems, location };
 };

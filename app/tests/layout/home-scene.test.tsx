@@ -7,7 +7,12 @@ import {
   waitFor,
   within,
 } from "@testing-library/react";
-import { type ComponentProps, type ImgHTMLAttributes, useState } from "react";
+import {
+  type ComponentProps,
+  type ImgHTMLAttributes,
+  useEffect,
+  useState,
+} from "react";
 import {
   HOME_FLOOR_TILES,
   HOME_FURNITURE_MAX_PLACEMENTS,
@@ -17,6 +22,7 @@ import {
   HomeTypes,
   IMG_HOME_PROPERTIES,
 } from "@/drizzle/constants";
+import * as NativeHome from "@/layout/HomeCanvas";
 import { HomeScene as ResidenceScene } from "@/layout/HomeScene";
 import * as Image from "@/layout/Image";
 import {
@@ -163,6 +169,10 @@ const centeredEssentialsLayout = [
 
 beforeEach(() => {
   installBrowserGlobals();
+  vi.spyOn(NativeHome, "HomeCanvas").mockImplementation(({ onStatus }) => {
+    useEffect(() => onStatus({ isReady: false, hasError: true }), []);
+    return <div data-native-error />;
+  });
   // The image stub exposes art failures without relying on a browser image loader.
   vi.spyOn(Image, "default").mockImplementation((({
     src,
@@ -184,6 +194,202 @@ afterEach(() => {
 describe("Home scene", () => {
   beforeEach(() => {
     vi.clearAllMocks();
+  });
+
+  it("walks with the equipped character and reserves the floor plan for editing", () => {
+    const canvas = vi
+      .spyOn(NativeHome, "HomeCanvas")
+      .mockImplementation(({ explore, onStatus }) => {
+        useEffect(
+          () => onStatus({ isReady: true, hasError: false, walking: explore }),
+          [explore, onStatus],
+        );
+        return <div />;
+      });
+    const view = render(<HomeScene {...props} canDecorate isGuest />);
+    const walk = () => canvas.mock.calls.at(-1)![0];
+    const click = (name: string) => fireEvent.click(view.getByRole("button", { name }));
+    expect(walk().explore).toBe(true);
+    const layout = walk().state.placements;
+    act(() => {
+      walk().onActivate("owned-kitchen");
+      walk().onActivate("owned-armory");
+    });
+    expect(props.onKitchen).toHaveBeenCalledWith(
+      view.getByRole("button", { name: "Kitchen" }),
+    );
+    expect(props.onStorage).not.toHaveBeenCalled();
+    click("Floor plan");
+    expect(walk().explore).toBe(false);
+    click("Walk around");
+    expect(walk().explore).toBe(true);
+    expect(walk().state.placements).toBe(layout);
+    click("Decorate");
+    expect(walk().explore).toBe(false);
+    click("Cancel");
+    expect(walk().explore).toBe(true);
+    act(() => walk().onFallback());
+    expect(walk().explore).toBe(false);
+    click("Walk around");
+    expect(walk().explore).toBe(true);
+    view.rerender(<HomeScene {...props} sleepStatus="ASLEEP" />);
+    expect(walk().explore).toBe(false);
+  });
+
+  it("reuses the recovered placements while zooming a furnished home", () => {
+    const canvas = vi.spyOn(NativeHome, "HomeCanvas").mockImplementation(() => <div />);
+    const view = render(<HomeScene {...props} />);
+    const state = () => canvas.mock.calls.at(-1)![0].state;
+    const before = state();
+    fireEvent.click(view.getByRole("button", { name: "Zoom in" }));
+    expect(state().camera.scale).toBeGreaterThan(before.camera.scale);
+    expect(state().placements).toBe(before.placements);
+  });
+
+  it("keeps controls available while the scene loads", () => {
+    vi.spyOn(NativeHome, "HomeCanvas").mockImplementation(() => (
+      <div data-native-loading />
+    ));
+    const view = render(<HomeScene {...props} />),
+      scene = view.getByRole("group", { name: "Home scene" });
+    expect(view.getByText("Loading home…")).toBeDefined();
+    expect(scene.querySelectorAll("img")).toHaveLength(0);
+    fireEvent.click(view.getByRole("button", { name: "Bed: Go to sleep" }));
+    expect(props.onSleep).toHaveBeenCalledTimes(1);
+  });
+
+  it("loads item artwork only for a failed or unmapped native piece and clears it on recovery", () => {
+    let updateLayout: ComponentProps<typeof NativeHome.HomeCanvas>["onLayout"] =
+      () => {};
+    vi.spyOn(NativeHome, "HomeCanvas").mockImplementation(({ onLayout, onStatus }) => {
+      updateLayout = onLayout;
+      useEffect(() => onStatus({ isReady: true, hasError: false }), []);
+      return <div data-native-home />;
+    });
+    const view = render(
+        <HomeScene
+          {...props}
+          furniture={[starterFurniture[0]!]}
+          layout={props.layout.slice(0, 1)}
+        />,
+      ),
+      scene = view.getByRole("group", { name: "Home scene" });
+    expect(view.getByText("Loading furniture…")).toBeDefined();
+    expect(scene.querySelectorAll("img")).toHaveLength(0);
+    act(() => updateLayout(new Map(), new Set(["owned-bed"])));
+    expect(view.queryByText("Loading furniture…")).toBeNull();
+    expect(scene.querySelectorAll("img")).toHaveLength(1);
+    expect(view.queryByAltText("Tent interior and garden")).toBeNull();
+    fireEvent.click(view.getByRole("button", { name: "Bed: Go to sleep" }));
+    expect(props.onSleep).toHaveBeenCalledTimes(1);
+    act(() =>
+      updateLayout(
+        new Map([["owned-bed", { x: 70, y: 40, width: 20, height: 15 }]]),
+        new Set(),
+      ),
+    );
+    expect(scene.querySelectorAll("img")).toHaveLength(0);
+    expect(view.queryByText("Loading furniture…")).toBeNull();
+  });
+
+  it("attaches native furniture controls to projected geometry while saving room coordinates", async () => {
+    vi.spyOn(NativeHome, "HomeCanvas").mockImplementation(({ onLayout, onStatus }) => {
+      useEffect(() => {
+        onLayout(
+          new Map([["owned-bed", { x: 70, y: 40, width: 20, height: 15 }]]),
+          new Set(),
+        );
+        onStatus({ isReady: true, hasError: false });
+      }, []);
+      return <div data-native-home />;
+    });
+    const onSave = vi.fn().mockResolvedValue(true);
+    const view = render(
+      <HomeScene
+        {...props}
+        furniture={essentialFurniture}
+        layout={centeredEssentialsLayout}
+        canDecorate
+        onSave={onSave}
+      />,
+    );
+    expect(view.queryByAltText("Tent interior and garden")).toBeNull();
+    fireEvent.click(view.getByRole("button", { name: "Decorate" }));
+    const bed = view.getByRole("button", { name: "Move Bed" });
+    expect(bed.style.left).toBe("70%");
+    expect(bed.style.top).toBe("40%");
+    expect(bed.style.width).toBe("20%");
+    expect(bed.querySelector("img")).toBeNull();
+    fireEvent.keyDown(bed, { key: "ArrowRight" });
+    fireEvent.click(view.getByRole("button", { name: "Save layout" }));
+    await waitFor(() => expect(onSave).toHaveBeenCalledTimes(1));
+    expect(
+      onSave.mock.calls[0]?.[0].placements.find(
+        (p: HomePlacement) => p.id === "owned-bed",
+      ),
+    ).toMatchObject({ x: 52, y: 50, rotation: 0 });
+  });
+
+  it("keeps native decorations named for screen readers outside the editor", () => {
+    vi.spyOn(NativeHome, "HomeCanvas").mockImplementation(({ onLayout, onStatus }) => {
+      useEffect(() => {
+        onLayout(
+          new Map([["owned-bed", { x: 70, y: 40, width: 20, height: 15 }]]),
+          new Set(),
+        );
+        onStatus({ isReady: true, hasError: false });
+      }, []);
+      return <div data-native-home />;
+    });
+    const view = render(
+      <HomeScene
+        {...props}
+        furniture={[{ ...starterFurniture[0]!, action: null }]}
+        layout={props.layout.slice(0, 1)}
+      />,
+    );
+    expect(view.getByRole("img", { name: "Bed" }).querySelector("img")).toBeNull();
+  });
+
+  it("clears a temporary painting failure once the native property is ready", () => {
+    let updateStatus: ComponentProps<typeof NativeHome.HomeCanvas>["onStatus"] =
+      () => {};
+    vi.spyOn(NativeHome, "HomeCanvas").mockImplementation(({ onStatus }) => {
+      updateStatus = onStatus;
+      useEffect(() => onStatus({ isReady: false, hasError: true }), []);
+      return <div data-native-home />;
+    });
+    const view = render(<HomeScene {...props} />);
+    fireEvent.error(view.getByAltText("Tent interior and garden"));
+    expect(
+      view.getByText(
+        "Home artwork is unavailable. Your furniture and text controls still work.",
+      ),
+    ).toBeDefined();
+    act(() => updateStatus({ isReady: true, hasError: false }));
+    expect(
+      view.queryByText(
+        "Home artwork is unavailable. Your furniture and text controls still work.",
+      ),
+    ).toBeNull();
+    expect(view.getByRole("button", { name: "Bed: Go to sleep" })).toBeDefined();
+  });
+
+  it("keeps furniture and decoration usable when the native renderer fails", () => {
+    vi.spyOn(NativeHome, "HomeCanvas").mockImplementation(({ onStatus }) => {
+      useEffect(() => onStatus({ isReady: false, hasError: true }), []);
+      return <div data-native-error />;
+    });
+    const view = render(<HomeScene {...props} canDecorate />);
+    expect(
+      view.getByText(
+        "The 3D home is unavailable. Furniture and decoration controls still work.",
+      ),
+    ).toBeDefined();
+    fireEvent.click(view.getByRole("button", { name: "Bed: Go to sleep" }));
+    expect(props.onSleep).toHaveBeenCalledTimes(1);
+    fireEvent.click(view.getByRole("button", { name: "Decorate" }));
+    expect(view.getByRole("button", { name: "Move Bed" })).toBeDefined();
   });
 
   it.each([...HomeTypes])(
@@ -718,7 +924,7 @@ describe("Home scene", () => {
     fireEvent.click(view.getByRole("button", { name: "Bed: Please wait…" }));
     fireEvent.click(view.getByRole("button", { name: "Please wait…" }));
     expect(props.onSleep).not.toHaveBeenCalled();
-    expect(view.container.querySelector('p[role="status"]')!.textContent).toContain(
+    expect(view.getByText(/Changing sleep status/).textContent).toContain(
       "Changing sleep status",
     );
     expect(badge.closest('[role="status"]')?.getAttribute("aria-live")).toBe("off");

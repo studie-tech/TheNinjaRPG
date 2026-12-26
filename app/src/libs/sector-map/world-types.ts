@@ -4,7 +4,6 @@ import type {
   UserRank,
   UserStatus,
 } from "@/drizzle/constants";
-import type { CharacterAnimation } from "@/libs/spriteAnimations";
 import type { VillageDutyPatrol } from "@/libs/villageDuty";
 import type { CharacterDirection } from "@/validators/characterSprites";
 
@@ -130,6 +129,4 @@ export interface SectorUser {
   isStoryActor?: boolean;
   /** Drawn height relative to the default NPC height. */
   npcScale?: number;
-  /** Walk and idle sheets that replace the NPC's still artwork on the map. */
-  npcSheets?: { idle?: CharacterAnimation; move?: CharacterAnimation };
 }
