@@ -342,7 +342,7 @@ function CharacterProfile() {
               (+{userData.pvpBoost?.totalPercent ?? 0}%) <Info className="h-4 w-4" />
             </button>
             {topPlayers && (
-              <TooltipProvider delayDuration={50}>
+              <TooltipProvider>
                 <div className="flex flex-row items-center gap-1">
                   <p>PvP Rank: {getRankedRank(userData.rankedLp, topPlayers)}</p>
                   <Tooltip>

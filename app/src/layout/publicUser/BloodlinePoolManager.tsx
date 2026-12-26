@@ -62,7 +62,7 @@ export const BloodlinePoolManager: React.FC<BloodlinePoolManagerProps> = ({
 
   return (
     <>
-      <TooltipProvider delayDuration={50}>
+      <TooltipProvider>
         <Tooltip>
           <TooltipTrigger asChild>
             <button

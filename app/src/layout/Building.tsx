@@ -233,7 +233,7 @@ const UpgradeButton = ({
   return (
     <div className="inline-flex shrink-0 items-center">
       {(data?.villageData.structureMaintenanceDue ?? 0) > 0 && canLevel && (
-        <TooltipProvider delayDuration={50}>
+        <TooltipProvider>
           <Tooltip>
             <TooltipTrigger asChild>
               <Link

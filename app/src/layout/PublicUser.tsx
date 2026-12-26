@@ -783,7 +783,7 @@ const PublicUserComponent: React.FC<PublicUserComponentProps> = (props) => {
                   source={{ userId: profile.userId, username: profile.username }}
                   cloneUserId={userData.userId}
                 />
-                <TooltipProvider delayDuration={50}>
+                <TooltipProvider>
                   <Tooltip>
                     <TooltipTrigger asChild>
                       <span className="inline-flex">
@@ -801,7 +801,7 @@ const PublicUserComponent: React.FC<PublicUserComponentProps> = (props) => {
               </>
             )}
             {userData && !profile.isAi && (
-              <TooltipProvider delayDuration={50}>
+              <TooltipProvider>
                 <Tooltip>
                   <TooltipTrigger asChild>
                     <Link
@@ -822,7 +822,7 @@ const PublicUserComponent: React.FC<PublicUserComponentProps> = (props) => {
               !userData.isSilenced && (
                 <NewConversationPrompt
                   newButton={
-                    <TooltipProvider delayDuration={50}>
+                    <TooltipProvider>
                       <Tooltip>
                         <TooltipTrigger asChild>
                           <MessageCircle className="h-6 w-6 cursor-pointer hover:text-orange-500" />
@@ -836,7 +836,7 @@ const PublicUserComponent: React.FC<PublicUserComponentProps> = (props) => {
               )}
             {userData && userData.role !== "USER" && (
               <>
-                <TooltipProvider delayDuration={50}>
+                <TooltipProvider>
                   <Tooltip>
                     <TooltipTrigger asChild>
                       <button
@@ -883,7 +883,7 @@ const PublicUserComponent: React.FC<PublicUserComponentProps> = (props) => {
                 proceed_label="Award points"
                 proceed_loading_label="Awarding"
                 button={
-                  <TooltipProvider delayDuration={50}>
+                  <TooltipProvider>
                     <Tooltip>
                       <TooltipTrigger asChild>
                         <span
@@ -1049,7 +1049,7 @@ const PublicUserComponent: React.FC<PublicUserComponentProps> = (props) => {
 
             {userData && canAwardExperience(userData) && (
               <>
-                <TooltipProvider delayDuration={50}>
+                <TooltipProvider>
                   <Tooltip>
                     <TooltipTrigger asChild>
                       <button
@@ -1165,7 +1165,7 @@ const PublicUserComponent: React.FC<PublicUserComponentProps> = (props) => {
                 }}
                 system="user_profile"
                 button={
-                  <TooltipProvider delayDuration={50}>
+                  <TooltipProvider>
                     <Tooltip>
                       <TooltipTrigger asChild>
                         <Flag className="h-6 w-6 cursor-pointer hover:text-orange-500" />
@@ -1179,7 +1179,7 @@ const PublicUserComponent: React.FC<PublicUserComponentProps> = (props) => {
             {userData && canUnstuckVillage(userData.role) ? (
               <>
                 {committedForceAwakeUserId !== profile.userId && (
-                  <TooltipProvider delayDuration={50}>
+                  <TooltipProvider>
                     <Tooltip>
                       <TooltipTrigger asChild>
                         <button
@@ -1204,7 +1204,7 @@ const PublicUserComponent: React.FC<PublicUserComponentProps> = (props) => {
                     </Tooltip>
                   </TooltipProvider>
                 )}
-                <TooltipProvider delayDuration={50}>
+                <TooltipProvider>
                   <Tooltip>
                     <TooltipTrigger asChild>
                       <span className="inline-flex">
@@ -1329,7 +1329,7 @@ const PublicUserComponent: React.FC<PublicUserComponentProps> = (props) => {
                   />
                 </GlowingBorder>
                 {canChange && !profile.isAi && (
-                  <TooltipProvider delayDuration={50}>
+                  <TooltipProvider>
                     <Tooltip>
                       <TooltipTrigger asChild>
                         <button
@@ -1474,7 +1474,7 @@ const PublicUserComponent: React.FC<PublicUserComponentProps> = (props) => {
                 topRightContent={
                   <div className="flex flex-row gap-1">
                     {canChange && nindo && !suppressStaleClearedNindo && (
-                      <TooltipProvider delayDuration={50}>
+                      <TooltipProvider>
                         <Tooltip>
                           <TooltipTrigger asChild>
                             <button

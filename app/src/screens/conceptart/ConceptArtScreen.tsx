@@ -315,7 +315,7 @@ export function ConceptArtScreen() {
             </SelectContent>
           </Select>
           {userData && conceptArtCreateRestriction && (
-            <TooltipProvider delayDuration={50}>
+            <TooltipProvider>
               <Tooltip>
                 <TooltipTrigger asChild>
                   <span className="inline-flex">
