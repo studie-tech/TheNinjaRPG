@@ -573,7 +573,7 @@ export const createWorldStructures = async (
         reflection = false,
         camera?: Camera,
       ) => {
-        if (camera && foundations.length)
+        if (camera && (foundations.length || roofs.length))
           projection.multiplyMatrices(
             camera.projectionMatrix,
             camera.matrixWorldInverse,
@@ -604,7 +604,16 @@ export const createWorldStructures = async (
         }
         windowLight.value = interiorLight;
         for (const update of details) update(pixelsPerMetre, eye, reflection);
-        if (!reflection) for (const roof of roofs) roof.updateDetail(pixelsPerMetre);
+        if (!reflection && roofs.length) {
+          const view = camera
+            ? frustum.setFromProjectionMatrix(
+                projection,
+                camera.coordinateSystem,
+                camera.reversedDepth,
+              )
+            : undefined;
+          for (const roof of roofs) roof.updateDetail(pixelsPerMetre, view);
+        }
         batches.update();
         fittings?.update();
       },
