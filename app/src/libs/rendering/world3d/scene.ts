@@ -5,6 +5,7 @@ import {
   DirectionalLight,
   FogExp2,
   Frustum,
+  type Group,
   HemisphereLight,
   OrthographicCamera,
   PCFShadowMap,
@@ -439,6 +440,8 @@ export const createWorldScene = (options: {
     canvas,
     camera,
     controls,
+    prepareSector: (root: Group, signal: AbortSignal, busy: () => boolean) =>
+      presentation.prepare(scene, viewCamera, root, signal, busy),
     setPerspective: (view?: PerspectiveCamera) => {
       viewCamera = view ?? camera;
       viewCamera.layers.enable(WORLD_MODEL_RENDER_LAYER);

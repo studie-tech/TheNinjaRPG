@@ -13,6 +13,7 @@ import {
   Vector3,
 } from "three";
 import { configureWorldCloudMaterials } from "@/libs/rendering/world3d/cloudShadows";
+import { affineBounds } from "@/libs/rendering/world3d/shadowBounds";
 import { createWorldWindMaterials } from "@/libs/rendering/world3d/wind";
 
 /** Compact render passes stay separate from source cells used by default-layer ray picking. */
@@ -264,8 +265,6 @@ export const instanceWorldModel = (
             mesh.instanceMatrix.needsUpdate = true;
             mesh.castShadow = shadow;
             mesh.receiveShadow = !shadow;
-            mesh.computeBoundingBox();
-            mesh.computeBoundingSphere();
             wind?.apply(source, local, mesh);
             // Keep the shadow-fitting volume identical to the original independently padded cells.
             mesh.boundingBox = parts.reduce(
@@ -520,10 +519,9 @@ export const instanceWorldModel = (
           (!frustum.intersectsBox(cluster) ||
             (!picks &&
               Number.isFinite(horizon) &&
-              worldCover
-                .copy(cluster)
-                .applyMatrix4(container.matrixWorld)
-                .distanceToPoint(camera.position) >
+              affineBounds(cluster, container.matrixWorld, worldCover).distanceToPoint(
+                camera.position,
+              ) >
                 horizon + pool.margin))
         ) {
           pool.selected.fill(false);
@@ -669,7 +667,7 @@ export const instanceWorldModel = (
                 casters &&
                 item.caster &&
                 !casters.intersectsBox(
-                  worldCover.copy(item.caster).applyMatrix4(container.matrixWorld),
+                  affineBounds(item.caster, container.matrixWorld, worldCover),
                 )
               )
                 item.hidden = true;

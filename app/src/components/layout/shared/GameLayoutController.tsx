@@ -90,7 +90,7 @@ const GameLayoutController: React.FC<GameLayoutControllerProps> = ({
   const isPageActive = usePageActive();
   const isDesktop = useMediaQuery(SIDEBAR_COLUMNS_SHOWN_QUERY);
   const keepSidebarsOpen = variant === "sector" && isDesktop;
-  const { systems, location } = useGameMenu();
+  const { systems, location } = useGameMenu(variant !== "sector");
   const [leftSideBarOpen, setLeftSideBarOpen] = useState(false);
   const [rightSideBarOpen, setRightSideBarOpen] = useState(false);
   const rightSideBarRef = React.useRef<HTMLDivElement | null>(null);

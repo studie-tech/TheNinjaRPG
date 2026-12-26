@@ -1301,7 +1301,7 @@ export const createWorldTravelScene = async (options: TravelSceneOptions) => {
         const seam = worldTerrainBorder(source.ground, width, height, (dx, dy) =>
           byOffset.get(getSectorTileKey(source.dx + dx, source.dy + dy)),
         );
-        const revision = `${source.key}:${seam.revision}`;
+
         const position = new Vector3(
           anchor.x + source.dx * spanX,
           0,
@@ -1310,9 +1310,24 @@ export const createWorldTravelScene = async (options: TravelSceneOptions) => {
         const previous = sectors.get(data.sector);
         const offset = getSectorTileKey(source.dx, source.dy);
         if (previous) gaps.delete(offset);
-        if (previous?.key === revision) {
+        if (previous?.key === source.key && previous.seam === seam.revision) {
           placeTravelSector(previous.model.container, position, previous.bounds);
           previous.markers.position.copy(position);
+          return;
+        }
+        // Transfer finished vertex buffers before allocating any scene resources.
+        const terrain = await generator.terrain(
+          source.ground.grid,
+          source.ground.roads,
+          seam.border,
+        );
+        if (disposed || token !== generation) return;
+        if (previous?.key === source.key) {
+          previous.model.replaceSurface(terrain);
+          previous.seam = seam.revision;
+          previous.bounds = placeTravelSector(previous.model.container, position);
+          previous.markers.position.copy(position);
+          game.invalidate();
           return;
         }
         const controller = new AbortController();
@@ -1337,7 +1352,7 @@ export const createWorldTravelScene = async (options: TravelSceneOptions) => {
           lightLayout: options.lightLayout,
           ...source.input,
           ground: source.ground,
-          border: seam.border,
+          terrain,
         }).finally(() => pending.delete(controller));
         if (disposed || token !== generation) {
           controller.abort();
@@ -1349,7 +1364,6 @@ export const createWorldTravelScene = async (options: TravelSceneOptions) => {
         previous?.markers.removeFromParent();
         gaps.delete(offset);
         // Freeze culling and shadow bounds in sector-local coordinates.
-        model.container.position.set(0, 0, 0);
         const bounds = placeTravelSector(model.container, position);
         model.container.userData.sector = data.sector;
         const markers = new Group();
@@ -1385,8 +1399,15 @@ export const createWorldTravelScene = async (options: TravelSceneOptions) => {
         if (!model.container.parent) game.scene.add(model.container);
         game.scene.add(markers);
         minimap.invalidate();
+        if (game.quality === "high")
+          game.prepareSector(
+            model.container,
+            controller.signal,
+            () => rate > AMBIENT_FRAME_RATE,
+          );
         sectors.set(data.sector, {
-          key: revision,
+          key: source.key,
+          seam: seam.revision,
           biome: getBiomeFromTileType(data.globalTileType ?? 1),
           model,
           bounds,
@@ -1799,6 +1820,7 @@ type Sector = {
   biome: ReturnType<typeof getBiomeFromTileType>;
   bounds: Box3;
   key: string;
+  seam: string;
   model: Awaited<ReturnType<typeof createWorldSector>>;
   grid: Awaited<ReturnType<typeof createWorldSector>>["grid"];
   markers: Group;

@@ -13,6 +13,10 @@ import {
   type SectorWorkerLike,
   type WindowRequest,
 } from "@/libs/rendering/sectorGenerationClient";
+import {
+  buildWorldTerrain,
+  worldTerrainBorder,
+} from "@/libs/rendering/world3d/terrain";
 import { prepareSectorGrid } from "@/libs/sector-map/sector-grid";
 import { BUILTIN_TERRAINS_BY_KEY } from "@/libs/sector-map/terrains";
 import { sectorMap } from "../../setup/sectorMap";
@@ -105,6 +109,27 @@ const workerFixture = (options: { fails?: boolean } = {}) => {
 };
 
 describe("sector generation", () => {
+  it("transfers the same coast, border and foundation geometry while retaining picking identity", async () => {
+    const { worker, posted } = workerFixture();
+    const generator = createSectorGenerator(
+      createSectorWorkerTransport(() => worker, vi.fn()),
+    );
+    const window = windowRequest([10, 11, 12]);
+    const grid = preparedGrid(window);
+    applySectorTiles(grid, (await generator.window(window)).get(11)!);
+    const tile = grid.getHex({ col: 1, row: 2 })!;
+    tile.hasStructure = true;
+    tile.terrace = 2;
+    const roads = new Set(["1,2"]);
+    const ground = { grid, roads, winter: false };
+    const { border } = worldTerrainBorder(ground, 12, 12, () => ground);
+    expect(border.size).toBeGreaterThan(0);
+    const actual = await generator.terrain(grid, roads, border);
+    expect(posted.at(-1)?.type).toBe("terrain");
+    expect(actual).toEqual(buildWorldTerrain(grid, roads, border));
+    expect(actual.tiles.find((t) => t.col === 1 && t.row === 2)).toBe(tile);
+  });
+
   it("records tile values a grid prepared elsewhere takes on", () => {
     const generation = createSectorGeneration();
     const window = windowRequest([10, 11, 12]);

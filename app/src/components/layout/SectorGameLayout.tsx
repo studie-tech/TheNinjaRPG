@@ -8,7 +8,7 @@ import {
   PanelRightClose,
   PanelsTopLeft,
 } from "lucide-react";
-import { Suspense } from "react";
+import { memo, Suspense } from "react";
 import {
   Sheet,
   SheetClose,
@@ -19,6 +19,7 @@ import {
 } from "@/components/ui/sheet";
 import { useActivityDock } from "@/hooks/useActivityDock";
 import { useSelectGameLayout } from "@/hooks/useGameLayout";
+import { useGameLocation } from "@/hooks/useGameMenu";
 import { useMediaQuery } from "@/hooks/useMediaQuery";
 import Footer from "@/layout/Footer";
 import Link from "@/layout/Link";
@@ -257,7 +258,14 @@ export function SectorGameLayout(props: GameLayoutRenderProps) {
   );
 }
 
+// Keep the shell out of sector query notifications until its village button changes.
+const WorldFrame = memo(SectorGameLayout);
+function SectorLocation(props: GameLayoutRenderProps) {
+  const location = useGameLocation("village");
+  return <WorldFrame {...props} location={location} />;
+}
+
 /** Load the world frame once the signed-in character is available. */
 export const SectorGame = (props: GameFrameProps) => (
-  <GameLayout renderer={SectorGameLayout} {...props} />
+  <GameLayout renderer={SectorLocation} {...props} />
 );

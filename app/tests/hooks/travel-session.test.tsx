@@ -275,13 +275,13 @@ describe("travel session ownership", () => {
     expect(refreshUser).toHaveBeenCalledTimes(2);
   });
 
-  it.each([true, false])(
-    "shares an in-flight ring at a crossing and falls back on failure, success: %s",
-    async (success) => {
+  it.each(["preview", "confirmed", "offline"])(
+    "shares an in-flight ring at a crossing and falls back on failure (%s)",
+    async (crossing) => {
       const ring = deferred();
       const layout = (center: number) => ({
         center,
-        entries: [center, center + 1].map((sector) => ({
+        entries: [center - 1, center, center + 1].filter(Boolean).map((sector) => ({
           sector,
           dx: sector - center,
           dy: 0,
@@ -313,17 +313,23 @@ describe("travel session ownership", () => {
         test.read.mock.calls.filter(
           ([path]) => path === "worldMap.getPackedSectorWindow",
         );
-      user = { ...user!, sector: 2 };
-      test.rerender();
+      if (crossing === "preview") {
+        act(() =>
+          test.result.current.sectorWindow!.onWindowPreview({ from: 1, sector: 2 }),
+        );
+      } else {
+        user = { ...user!, sector: 2 };
+        test.rerender();
+      }
       expect(boots()).toHaveLength(1);
-      if (success) ring.resolve();
+      if (crossing !== "offline") ring.resolve();
       else ring.reject(new Error("offline"));
       await waitFor(() =>
         expect(test.result.current.sectorWindow?.sectors.map((s) => s.sector)).toEqual([
-          2, 3,
+          1, 2, 3,
         ]),
       );
-      expect(boots()).toHaveLength(success ? 1 : 2);
+      expect(boots()).toHaveLength(crossing === "offline" ? 2 : 1);
     },
   );
 

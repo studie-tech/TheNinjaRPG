@@ -4,6 +4,7 @@ import { zodResolver } from "@hookform/resolvers/zod";
 import {
   useCallback,
   useEffect,
+  useEffectEvent,
   useLayoutEffect,
   useMemo,
   useRef,
@@ -305,6 +306,14 @@ export function useTravelSession(isInteractive = true) {
     });
   }, [userData?.sector, storeTick, assembled?.center, preview]);
 
+  // Unseen maps only fill the store. A crossing started during the request
+  // needs assembly on success, or a bootstrap on failure.
+  const wakePendingCrossing = useEffectEvent(() => {
+    const confirmed = userData?.sector;
+    const target = preview && preview.from === confirmed ? preview.sector : confirmed;
+    if (target !== assembled?.center) setStoreTick((tick) => tick + 1);
+  });
+
   // Warm the surrounding ring: ONE request for exactly the sectors of the
   // adjacent windows the store does not yet hold, so the next border crossing
   // assembles instantly. Skipped entirely when everything is already warm.
@@ -361,8 +370,7 @@ export function useTravelSession(isInteractive = true) {
       .finally(() => {
         if (warmingWindows.current !== warming) return;
         warmingWindows.current = null;
-        // Re-run assembly on failure too so a waiting crossing can bootstrap.
-        setStoreTick((tick) => tick + 1);
+        wakePendingCrossing();
       });
   }, [assembled, utils]);
 

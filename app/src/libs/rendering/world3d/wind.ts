@@ -179,6 +179,8 @@ export const createWorldWindMaterials = (bounds: Box3, ratio: number) => {
         shadow.apply(this, args);
         bind();
       };
+      // Compact passes inherit the cells’ padded bounds after binding the material.
+      if (!mesh.boundingBox && !mesh.boundingSphere) return;
       let reach = 0;
       const placement = new Matrix4(),
         base = new Vector3(),

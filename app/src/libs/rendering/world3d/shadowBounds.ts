@@ -166,11 +166,13 @@ const measureSector = createWorldShadowBounds();
 /** Capture the complete rigid sector at the origin, before per-view instance
  * compaction. Only its root moves when travel recentres the sector window. */
 export const retainSectorShadowBounds = (sector: Object3D) => {
-  rigidSectors.set(sector, measureSector(sector).clone());
+  // A seam can refresh while camera culling has hidden some of the original casters.
+  const bounds = rigidSectors.get(sector) ?? new Box3();
+  rigidSectors.set(sector, bounds.union(measureSector(sector)));
 };
 
 /** Evaluate affine box extrema directly instead of transforming all eight corners per part or bone. */
-const affineBounds = (box: Box3, matrix: Matrix4, target: Box3) => {
+export const affineBounds = (box: Box3, matrix: Matrix4, target: Box3) => {
   const e = matrix.elements;
   if (e[3] !== 0 || e[7] !== 0 || e[11] !== 0 || e[15] !== 1)
     return target.copy(box).applyMatrix4(matrix);

@@ -1,7 +1,7 @@
 import alea from "alea";
 import type { Grid } from "honeycomb-grid";
 import type { VillageStructure } from "@/drizzle/schema";
-import type { TerrainHex } from "@/libs/hexgrid";
+import { createHexGrid, type TerrainHex } from "@/libs/hexgrid";
 import { buildGlobeClimate } from "@/libs/rendering/globeClimate";
 import { createLocalWaterField, sectorFieldCell } from "@/libs/rendering/terrainData";
 import {
@@ -13,6 +13,11 @@ import {
   type TerrainCell,
   type TerrainField,
 } from "@/libs/rendering/terrainElevation";
+import {
+  buildWorldTerrain,
+  type TerrainBorder,
+  type WorldTerrainData,
+} from "@/libs/rendering/world3d/terrain";
 import { hasWorldWaterDepth } from "@/libs/rendering/worldArt";
 import { buildWindowNav, type WindowNav } from "@/libs/sector-map/navigation";
 import { prepareSectorGrid } from "@/libs/sector-map/sector-grid";
@@ -71,6 +76,23 @@ export const createSectorWorkerHandler = () => {
     message: SectorWorkerRequest,
   ): { reply: SectorWorkerReply; transfer: ArrayBuffer[] } => {
     try {
+      if (message.type === "terrain") {
+        // Recreate only the geometry getters. Foundation heights, roads and
+        // neighbouring samples already include the final village layout.
+        const { width, origin, cells, roads, border } = message.request;
+        const grid = createHexGrid(width, 0, 0, origin);
+        grid.setHexes(
+          cells.map(({ col, row, ...surface }) =>
+            Object.assign(grid.createHex({ col, row }), surface),
+          ),
+        );
+        const { tiles: _tiles, ...result } = buildWorldTerrain(grid, roads, border);
+        const transfer = [
+          ...Object.values(result.solid),
+          ...Object.values(result.water),
+        ].map((a) => a.buffer);
+        return { reply: { id: message.id, result }, transfer };
+      }
       if (message.type === "globe") {
         const result = buildGlobeClimate(message.request.protectedSectors);
         return { reply: { id: message.id, result }, transfer: [result.buffer] };
@@ -258,14 +280,34 @@ export type WorkerWindowRequest = Omit<
   })[];
 };
 
+/** Geometry inputs only. The client keeps its original hexes for hit testing. */
+export type TerrainMeshRequest = {
+  width: number;
+  origin: TerrainHex["origin"];
+  cells: Pick<
+    TerrainHex,
+    | "col"
+    | "row"
+    | "spec"
+    | "level"
+    | "terrace"
+    | "terraceRise"
+    | "frozen"
+    | "hasStructure"
+    | "battleBiome"
+  >[];
+  roads: ReadonlySet<string>;
+  border: TerrainBorder;
+};
 export type SectorWorkerRequest =
+  | { id: number; type: "terrain"; request: TerrainMeshRequest }
   | { id: number; type: "window"; request: WorkerWindowRequest }
   | { id: number; type: "globe"; request: GlobeClimateRequest };
 
 export type SectorWorkerReply =
   | {
       id: number;
-      result: Map<number, string> | Uint8Array;
+      result: Map<number, string> | Uint8Array | Omit<WorldTerrainData, "tiles">;
     }
   | { id: number; error: { message: string; stack?: string } };
 

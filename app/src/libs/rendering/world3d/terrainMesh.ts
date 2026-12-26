@@ -37,6 +37,7 @@ export const createWorldTerrainMesh = (
   data: WorldTerrainData,
   sites: readonly StructureSite[] = [],
   sectorOrigin?: Vector3,
+  shade = createFoundationShade(sites, sectorOrigin),
 ) => {
   const container = new Group();
   const solid = terrainMesh(data.solid, false),
@@ -46,7 +47,6 @@ export const createWorldTerrainMesh = (
     "transition",
     new BufferAttribute(data.solid.transition, 4, true),
   );
-  const shade = createFoundationShade(sites, sectorOrigin);
   const solidIce = attachIce(
     solid,
     data.solid,
@@ -101,10 +101,10 @@ export const createWorldTerrainMesh = (
       container.updateWorldMatrix(true, true);
       return tileAtHit(ray.intersectObjects([solid, water], false)[0]);
     },
-    dispose: () => {
+    dispose: (releaseShade = true) => {
       if (disposed) return;
       disposed = true;
-      shade?.texture.dispose();
+      if (releaseShade) shade?.texture.dispose();
       quay?.geometry.dispose();
       releaseWater?.();
       releaseLighting();
@@ -334,6 +334,14 @@ const trimTerrainDraws = (mesh: Mesh) => {
   geometry.addEventListener("dispose", () => depth.dispose());
 };
 
+// Only the ground of a travel sector can contain reflective hexes. Other scenes
+// may nest their terrain anywhere and use the ordinary visible traversal.
+const sectorSurfaces = new WeakMap<Object3D, Group>();
+export const attachSectorSurface = (sector: Group, surface: Group) => {
+  sectorSurfaces.set(sector, surface);
+  sector.add(surface);
+};
+
 const iceByMesh = new WeakMap<Object3D, WorldTerrainData["ice"]>();
 
 // A tile-local XZ pair plus a shore bit mask keeps the centre of even a
@@ -385,7 +393,7 @@ export const visibleWorldIce = (scene: Scene, camera: Camera) => {
   // conservatively downweights the edges of a perspective view.
   const scale = (1.5 * Math.sqrt(3) * Math.abs(lens[0] * lens[5])) / 4;
   coverage.clear();
-  scene.traverseVisible((object) => {
+  const visit = (object: Object3D) => {
     const cells = iceByMesh.get(object);
     if (!cells || !camera.layers.test(object.layers)) return;
     const radius = WORLD_HEX_RADIUS * object.matrixWorld.getMaxScaleOnAxis();
@@ -410,7 +418,11 @@ export const visibleWorldIce = (scene: Scene, camera: Camera) => {
         (coverage.get(centre.y) ?? 0) + area * fraction * projection,
       );
     }
-  });
+  };
+  if (scene.visible)
+    for (const root of scene.children) {
+      if (root.visible) (sectorSurfaces.get(root) ?? root).traverseVisible(visit);
+    }
   let height = 0,
     best = 0;
   for (const [y, weight] of coverage)
