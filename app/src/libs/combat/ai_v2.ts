@@ -25,9 +25,16 @@ import {
   type BattleReplayAction,
   captureBattleReplayAction,
 } from "@/libs/combat/replay";
-import { hasLiveSummon, isSummonActionCastable } from "@/libs/combat/summon";
+import {
+  hasLiveSummon,
+  isClone,
+  isSummonActionCastable,
+  summonActionBlockedReason,
+  summonController,
+} from "@/libs/combat/summon";
 import type {
   ActionEffect,
+  BattleUserState,
   CombatAction,
   CompleteBattle,
   GroundEffect,
@@ -40,6 +47,7 @@ import {
   getBarriersBetween,
   getEffectiveCurPool,
   getEffectiveMaxPool,
+  isUserImmobilized,
 } from "@/libs/combat/util";
 import type { Point2D, TerrainHex, UserLocation } from "@/libs/hexgrid";
 import { findHex, PathCalculator } from "@/libs/hexgrid";
@@ -185,9 +193,17 @@ export const performAIaction = (
       if (puppetActionBlockedReason(action, user, nextBattle)) return false;
       return true;
     });
-    // Player profiles may not move or summon through jutsu, items or effect searches.
+    // A patrol copy and a clone have ids of their own but fight by the player's rules.
+    let ruleOwner: BattleUserState | null = user;
+    while (ruleOwner && isClone(ruleOwner)) {
+      ruleOwner = summonController(ruleOwner, nextBattle.usersState);
+    }
+    const hasPlayerRules =
+      !!ruleOwner?.userId.includes("user_") || !!ruleOwner?.isVillageDutyCopy;
+    // In a player's rules, effect searches and random picks never move or summon: those
+    // need a chosen tile, so they are left to rules that name the action.
     const allActions = affordableActions.filter((action) => {
-      if (isUser && action.id !== "move") {
+      if (hasPlayerRules && action.id !== "move") {
         if (
           action.effects.some((e) => "type" in e && e.type === "move") ||
           action.effects.some((e) => "type" in e && e.type === "summon")
@@ -200,6 +216,22 @@ export const performAIaction = (
     const canActWith = (action: CombatAction) =>
       actionPointsAfterAction(user, nextBattle, action).canAct;
     const availActions = allActions.filter(canActWith);
+    // Rules that name a jutsu, item or combo step may move and summon. A player's rules
+    // pass over a summon that is already out and a movement item while immobilised, so
+    // neither is paid for without effect.
+    const isImmobilized = isUserImmobilized(user.userId, nextBattle.usersEffects);
+    // A creature is a second fighter, so a player's rules never summon in a title fight.
+    const isTitleFight = nextBattle.battleType === "KAGE_PVP";
+    const namedActions = affordableActions.filter(
+      (action) =>
+        canActWith(action) &&
+        !(
+          hasPlayerRules &&
+          (summonActionBlockedReason(action, user, nextBattle.usersState) ||
+            (isTitleFight && action.effects.some((e) => e.type === "summon")) ||
+            (isImmobilized && action.effects.some((e) => e.type === "move")))
+        ),
+    );
     // A use_basic_action rule names one allow-listed basic action, so a player's
     // own rule may pick Replacement Technique, which every human can use too.
     const availBasicActions = affordableActions.filter(
@@ -362,7 +394,7 @@ export const performAIaction = (
       (!!activePuppet ||
         user.isAutoCombat ||
         user.basicAttackJutsuId ||
-        allActions?.find((a) => !nonEffectActions.includes(a.id)))
+        affordableActions.find((a) => !nonEffectActions.includes(a.id)))
     ) {
       aiProfile.rules.push({
         conditions: [],
@@ -612,13 +644,13 @@ export const performAIaction = (
           }
         } else if (rule.action.type === "use_specific_jutsu") {
           nextAction = aimAction(
-            availActions.find(
+            namedActions.find(
               (a) => "jutsuId" in rule.action && a.id === rule.action.jutsuId,
             ),
           );
         } else if (rule.action.type === "use_specific_item") {
           nextAction = aimAction(
-            availActions.find(
+            namedActions.find(
               (a) => "itemId" in rule.action && a.id === rule.action.itemId,
             ),
           );
@@ -654,7 +686,7 @@ export const performAIaction = (
           const userActions = user.usedActions.map((a) => a.id);
           const nextId = getNextComboId(rule.action.comboIds, userActions);
           if (nextId) {
-            nextAction = aimAction(availActions.find((a) => a.id === nextId));
+            nextAction = aimAction(namedActions.find((a) => a.id === nextId));
           }
         } else if (rule.action.type === "end_turn") {
           // An auto-combat human about to idle on drained pools meditates back

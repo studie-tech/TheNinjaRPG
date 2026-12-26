@@ -19,8 +19,6 @@ import {
   insertAiProfileForToggleAiProfile,
   listAiForBossFight,
   listAiTransformations,
-  listItemForUpdateAiProfile,
-  listJutsuForUpdateAiProfile,
   listQuestForGetAiRelations,
   saveAiTransformation,
   setUserAiProfile,
@@ -112,21 +110,6 @@ export const aiRouter = createTRPCRouter({
             : AI_PROFILE_MAX_RULES;
         if (input.rules.length > maxRules) {
           return errorResponse(`Maximum of ${maxRules} rules allowed`);
-        }
-      }
-      if (profile.userId === user.userId) {
-        const [jutsus, items] = await Promise.all([
-          listJutsuForUpdateAiProfile(ctx.drizzle, input),
-          listItemForUpdateAiProfile(ctx.drizzle, input),
-        ]);
-        const effects = [...jutsus, ...items].flatMap((e) => e.effects);
-        const hasMove = effects.some((e) => "type" in e && e.type === "move");
-        const hasSummon = effects.some((e) => "type" in e && e.type === "summon");
-        if (hasMove) {
-          return errorResponse("Items/jutsu with move effects are not allowed");
-        }
-        if (hasSummon) {
-          return errorResponse("Items/jutsu with summon effects are not allowed");
         }
       }
       // Update

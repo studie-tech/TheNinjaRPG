@@ -2961,6 +2961,8 @@ export const summon = (
         newAi.isPiloted = wantsPilot;
         // AI exhibition rules also control summons that would normally accept player actions.
         if (battle.extraState?.tournamentAiOnly) newAi.isAutoCombat = true;
+        // A piloted summon follows its master: on auto combat nobody is at the controls.
+        if (wantsPilot && user.isAutoCombat) newAi.isAutoCombat = true;
         // Remember which creature this is: controllerId is about to be rebound
         // to the summoner, so this is the only surviving link to the template.
         newAi.summonSourceId = effect.aiId;
