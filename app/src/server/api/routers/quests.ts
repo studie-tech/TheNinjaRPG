@@ -882,6 +882,9 @@ export const questsRouter = createTRPCRouter({
     .output(baseServerResponse)
     .mutation(async ({ ctx, input }) => {
       setEmptyStringsToNulls(input.data, quest);
+      // tierLevel is unique and only meaningful for tier quests; anything else stores NULL
+      // so a stray 0 can never block creating or copying other quests.
+      if (input.data.questType !== "tier") input.data.tierLevel = null;
       // Query
       const [
         user,
@@ -1136,6 +1139,10 @@ export const questsRouter = createTRPCRouter({
       questData.name = `${questData.name} - copy`;
       questData.createdAt = new Date();
       questData.updatedAt = new Date();
+      // tierLevel is unique: a copy never inherits it. A copied tier quest starts hidden
+      // until an editor gives it its own tier level.
+      if (questData.questType === "tier") questData.hidden = true;
+      questData.tierLevel = null;
       // Server-side enforcement: zero out reward_reputation when cloning if user lacks permission
       if (!canAwardReputation(user.role)) {
         questData.content.reward.reward_reputation = 0;
