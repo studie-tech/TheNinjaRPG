@@ -64,8 +64,9 @@ export function SectorPlayerStatus({
     };
     // Radix listens on document capture for the route dialog behind these controls.
     const dismissShortcuts = (event: KeyboardEvent) => {
-      if (event.key !== "Escape" || event.defaultPrevented || !isInside(event.target))
-        return;
+      if (event.key !== "Escape" || event.defaultPrevented) return;
+      // Clicking a stat heading leaves the shortcuts open with focus on the body.
+      if (event.target !== document.body && !isInside(event.target)) return;
       event.preventDefault();
       event.stopPropagation();
       setExpanded(false);

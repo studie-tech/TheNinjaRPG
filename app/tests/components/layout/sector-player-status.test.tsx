@@ -277,6 +277,16 @@ it("dismisses character shortcuts before the open game screen on Escape", () => 
   expect(changeScreen).not.toHaveBeenCalled();
   expect(button.getAttribute("aria-expanded")).toBe("false");
   expect(document.activeElement).toBe(button);
+
+  fireEvent.click(button);
+  fireEvent.pointerDown(view.getByRole("heading", { name: "Combat stats" }));
+  act(() => button.blur());
+  expect(document.activeElement).toBe(document.body);
+  fireEvent.keyDown(document.body, { key: "Escape" });
+  expect(changeScreen).not.toHaveBeenCalled();
+  expect(button.getAttribute("aria-expanded")).toBe("false");
+  expect(document.activeElement).toBe(button);
+
   fireEvent.keyDown(button, { key: "Escape" });
   expect(changeScreen).toHaveBeenCalledWith(false);
 });
