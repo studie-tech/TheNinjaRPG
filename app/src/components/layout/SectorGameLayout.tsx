@@ -6,6 +6,7 @@ import {
   MessageCircle,
   PanelLeftClose,
   PanelRightClose,
+  PanelsTopLeft,
 } from "lucide-react";
 import { Suspense } from "react";
 import {
@@ -17,6 +18,7 @@ import {
   SheetTrigger,
 } from "@/components/ui/sheet";
 import { useActivityDock } from "@/hooks/useActivityDock";
+import { useSelectGameLayout } from "@/hooks/useGameLayout";
 import { useMediaQuery } from "@/hooks/useMediaQuery";
 import Footer from "@/layout/Footer";
 import Link from "@/layout/Link";
@@ -66,6 +68,7 @@ export function SectorGameLayout(props: GameLayoutRenderProps) {
 
   const isDesktop = useMediaQuery(SIDEBAR_COLUMNS_SHOWN_QUERY);
   const { swapSides } = useActivityDock();
+  const selectLayout = useSelectGameLayout();
   const isGuidedTutorial = isTutorialActive(userData);
   const travelNavigation = useTravelNavigation();
 
@@ -213,6 +216,18 @@ export function SectorGameLayout(props: GameLayoutRenderProps) {
                   )}
                 </Link>
               ))}
+            {userData && (
+              <button
+                type="button"
+                className="sector-tool"
+                aria-label="Switch to Management Centric"
+                title="Switch to Management Centric"
+                onClick={() => selectLayout("default")}
+              >
+                <PanelsTopLeft aria-hidden="true" />
+                <span>Manage</span>
+              </button>
+            )}
             <div hidden={leftSideBarOpen}>{playerMenu}</div>
             <div hidden={rightSideBarOpen}>{gameMenu}</div>
           </div>
