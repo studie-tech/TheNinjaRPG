@@ -336,7 +336,7 @@ it.each(["bank", "profile"])("keeps focus on Shortcut 8 when assigning %s", (val
   const slot = view.getByLabelText("Shortcut 8");
   slot.focus();
   fireEvent.change(slot, { target: { value } });
-  const updated = view.getByLabelText<HTMLSelectElement>("Shortcut 8");
+  const updated = view.getByLabelText("Shortcut 8") as HTMLSelectElement;
   expect(document.activeElement === updated).toBe(true);
   expect(updated.value).toBe(value);
 });
