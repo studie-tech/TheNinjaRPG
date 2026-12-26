@@ -38,6 +38,7 @@ import { useDebouncedCallback } from "@/hooks/useDebouncedCallback";
 import { useDungeonAvailability } from "@/hooks/useDungeonAvailability";
 import { useFirstBattlePreload } from "@/hooks/useFirstBattlePreload";
 import { useInventoryCacheUpdate } from "@/hooks/useInventoryCacheUpdate";
+import { useMediaQuery } from "@/hooks/useMediaQuery";
 import { usePublicQuestLocations } from "@/hooks/usePublicQuestLocations";
 import { useSceneMutation } from "@/hooks/useSceneMutation";
 import { useSectorCacheUpdate } from "@/hooks/useSectorCacheUpdate";
@@ -675,6 +676,9 @@ const SectorScene = (props: SectorProps & { centerEntry: SectorWindowEntry }) =>
   const userRole = userData?.role;
   const playsAsPlayer = userData?.playsAsPlayer ?? false;
   const hasMinimap = !!props.onOpenWorldMap;
+  const hasTouchInput = useMediaQuery("(any-pointer: coarse)");
+  // The stick doubles as a compass in layouts without a minimap.
+  const showTravelStick = thirdPerson && (hasTouchInput || !hasMinimap);
   const minimapGoals = useMemo(
     () =>
       hasMinimap && userQuests
@@ -3181,7 +3185,7 @@ const SectorScene = (props: SectorProps & { centerEntry: SectorWindowEntry }) =>
           </aside>
         )}
         {weatherControls}
-        {thirdPerson && travel.isReady && !props.showSorrounding && (
+        {showTravelStick && travel.isReady && !props.showSorrounding && (
           <TravelStick
             northRef={travel.scene.current?.setNorthMarker}
             steer={(input) => travel.scene.current?.walker.steer(input)}
