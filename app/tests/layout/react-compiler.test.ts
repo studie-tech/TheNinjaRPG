@@ -215,7 +215,7 @@ const compilerExceptions = [
   "layout/SearchSelect.tsx#SearchSelect",
   "layout/SeasonForm.tsx#SeasonForm",
   "layout/SeasonManager.tsx#SeasonManager",
-  "layout/Sector.tsx#SectorScene",
+  "layout/Sector.tsx#Sector",
   "layout/SectorPreview.tsx#SectorPreview",
   "layout/ShrineHall.tsx#BoostTemplateGrid",
   "layout/StrengthWeaknesses.tsx#GraphsTab",
