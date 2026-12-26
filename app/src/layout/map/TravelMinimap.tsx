@@ -64,7 +64,11 @@ export function TravelMinimap({
     ? `following ${tracked.quest}`
     : `${count} quest ${count === 1 ? "objective" : "objectives"}`;
   return (
-    <aside aria-label="Local navigation" className="pointer-events-auto pb-2">
+    <aside
+      aria-label="Local navigation"
+      data-travel-minimap={collapsed ? "collapsed" : "expanded"}
+      className="pointer-events-auto"
+    >
       {collapsed ? (
         <Button
           type="button"
@@ -83,7 +87,7 @@ export function TravelMinimap({
               type="button"
               aria-label={`Minimap, sector ${sector}, ${objectiveLabel}`}
               title="View objectives and map options"
-              className="relative block size-[clamp(106px,18vmin,164px)] cursor-pointer rounded-full border border-amber-950 bg-gradient-to-b from-amber-100 via-amber-600 to-amber-100 p-[3px] shadow-lg ring-1 ring-black/40 hover:brightness-110 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-amber-200"
+              className="relative block size-(--sector-minimap-size) cursor-pointer rounded-full border border-amber-950 bg-gradient-to-b from-amber-100 via-amber-600 to-amber-100 p-[3px] shadow-lg ring-1 ring-black/40 hover:brightness-110 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-amber-200"
             >
               <canvas
                 ref={canvasRef}
@@ -91,7 +95,7 @@ export function TravelMinimap({
                 height={320}
                 className="size-full rounded-full border-2 border-amber-950 bg-slate-800"
               />
-              <span className="absolute -bottom-2 left-1/2 flex -translate-x-1/2 items-center gap-1 rounded-full border border-[#d9ac67] bg-[#32231b] px-3 py-0.5 text-xs font-bold text-amber-50 tabular-nums shadow">
+              <span className="absolute bottom-0 left-1/2 flex -translate-x-1/2 items-center gap-1 rounded-full border border-[#d9ac67] bg-[#32231b] px-3 py-0.5 text-xs font-bold text-amber-50 tabular-nums shadow">
                 {count > 0 && (
                   <Diamond
                     aria-hidden
