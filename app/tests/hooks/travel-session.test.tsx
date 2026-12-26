@@ -276,6 +276,58 @@ describe("travel session ownership", () => {
   });
 
   it.each([true, false])(
+    "shares an in-flight ring at a crossing and falls back on failure, success: %s",
+    async (success) => {
+      const ring = deferred();
+      const layout = (center: number) => ({
+        center,
+        entries: [center, center + 1].map((sector) => ({
+          sector,
+          dx: sector - center,
+          dy: 0,
+        })),
+      });
+      const entry = (sector: number) => ({
+        sector,
+        map: packSectorMap(sectorMap(3, 3, undefined, { sector })),
+      });
+      const test = setup(undefined, async (path, input) => {
+        if (path === "worldMap.getPackedSectorWindow") {
+          const { sector: center } = input as { sector: number };
+          return {
+            center,
+            windowLayouts: [layout(center), layout(center + 1)],
+            sectors: layout(center).entries.map((e) => ({ ...e, ...entry(e.sector) })),
+          };
+        }
+        const { center } = input as { center: number };
+        if (center === 1) await ring.promise;
+        return {
+          windowLayouts: [layout(center), layout(center + 1)],
+          entries: [entry(center + 2)],
+          missingSectors: [],
+        };
+      });
+      await ready(test);
+      const boots = () =>
+        test.read.mock.calls.filter(
+          ([path]) => path === "worldMap.getPackedSectorWindow",
+        );
+      user = { ...user!, sector: 2 };
+      test.rerender();
+      expect(boots()).toHaveLength(1);
+      if (success) ring.resolve();
+      else ring.reject(new Error("offline"));
+      await waitFor(() =>
+        expect(test.result.current.sectorWindow?.sectors.map((s) => s.sector)).toEqual([
+          2, 3,
+        ]),
+      );
+      expect(boots()).toHaveLength(success ? 1 : 2);
+    },
+  );
+
+  it.each([true, false])(
     "reassembles a cached bootstrap after walking beyond its ring, neighbor published: %s",
     async (neighborPublished) => {
       user = { ...user!, sector: 10 };

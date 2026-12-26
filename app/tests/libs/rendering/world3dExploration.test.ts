@@ -14,7 +14,7 @@ import {
   createTravelCompass,
   travelPixelsPerMetre,
 } from "@/libs/rendering/world3d/exploration";
-import { worldGroundPoint } from "@/libs/rendering/world3d/terrain";
+import { WORLD_WATER_DROP, worldGroundPoint } from "@/libs/rendering/world3d/terrain";
 import { createTravelJump } from "@/libs/rendering/world3d/travelJump";
 import {
   adjacentFooting,
@@ -347,6 +347,57 @@ it("predicts a conservative actor size only while approaching street view", () =
         chase.camera.position.distanceTo(chase.target) *
         Math.tan((chase.camera.fov * Math.PI) / 360)),
   );
+  chase.dispose();
+});
+
+it("keeps the overview corners on streamed ground through rotation, resize and delayed terrain", () => {
+  const canvas = document.createElement("canvas");
+  let width = 1440;
+  Object.defineProperties(canvas, {
+    clientWidth: { get: () => width },
+    clientHeight: { value: 810 },
+  });
+  let available = 76;
+  const chase = createChaseCamera(canvas, 0, vi.fn(), undefined, {
+    groundRadius: (target) => (target ? available : 76),
+  });
+  const foot = { x: 43, y: 1, z: -13 };
+  chase.follow(foot, 1, undefined);
+  const wheel = (deltaY: number) =>
+    canvas.dispatchEvent(new WheelEvent("wheel", { deltaY, cancelable: true }));
+  wheel(5000);
+  const range = () => chase.camera.position.distanceTo(chase.target);
+  const check = () => {
+    chase.follow(foot, 300, undefined, true);
+    const eye = chase.camera.position;
+    for (const x of [-1, 1])
+      for (const y of [-1, 1]) {
+        const ray = new Vector3(x, y, 0.5).unproject(chase.camera).sub(eye);
+        const point = eye
+          .clone()
+          .addScaledVector(ray, (-WORLD_WATER_DROP - eye.y) / ray.y);
+        expect(Math.hypot(point.x - foot.x, point.z - foot.z)).toBeLessThanOrEqual(
+          available,
+        );
+      }
+  };
+  check();
+  const full = range();
+  expect(full).toBeGreaterThan(70);
+  chase.rotate(1, 0.42);
+  available = 53;
+  check();
+  expect(range()).toBeLessThan(full);
+  available = 76;
+  check();
+  expect(range()).toBeCloseTo(full);
+  width = 2080;
+  check();
+  const wide = range();
+  expect(wide).toBeLessThan(full);
+  wheel(-100);
+  check();
+  expect(range()).toBeLessThan(wide);
   chase.dispose();
 });
 

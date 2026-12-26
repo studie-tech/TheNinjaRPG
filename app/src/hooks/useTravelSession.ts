@@ -258,6 +258,7 @@ export function useTravelSession(isInteractive = true) {
     setStoreTick((tick) => tick + 1);
   }, [bootWindow, userData?.sector]);
 
+  const warmingWindows = useRef<Set<number> | null>(null);
   // Assemble the visible window from the store; fall back to a bootstrap fetch
   // when the store cannot serve the sector yet
   useEffect(() => {
@@ -268,6 +269,9 @@ export function useTravelSession(isInteractive = true) {
     const ready =
       !!layout && layout.every((e) => store.has(e.sector)) && !!store.get(sector);
     if (!layout || !ready) {
+      // The ring already includes this entire adjacent window. Keep displaying
+      // the shared sectors until it settles instead of downloading them twice.
+      if (store.get(sector) && warmingWindows.current?.has(sector)) return;
       setBootSector(sector);
       return;
     }
@@ -314,10 +318,14 @@ export function useTravelSession(isInteractive = true) {
     }
     const missingLayout = cardinals.some((c) => !layouts.has(c));
     const missingSector = [...union].some((s) => !store.has(s));
+    warmingWindows.current = null;
     if (!missingLayout && !missingSector) return;
+    const warming = new Set(cardinals);
+    warmingWindows.current = warming;
     void utils.worldMap.getPackedSectorEntries
       .fetch({ center, known: [...store.keys()] })
       .then((ring) => {
+        if (warmingWindows.current !== warming) return;
         for (const layout of ring.windowLayouts) {
           windowLayoutsRef.current.set(layout.center, layout.entries);
         }
@@ -331,12 +339,15 @@ export function useTravelSession(isInteractive = true) {
             sectorStoreRef.current.set(sector, null);
           }
         }
-        setStoreTick((tick) => tick + 1);
       })
       .catch(() => {
-        // Allow the warm-up to retry on the next assembly instead of leaving
-        // the ring cold until the player crosses into another sector
-        ringCenterRef.current = null;
+        if (warmingWindows.current === warming) ringCenterRef.current = null;
+      })
+      .finally(() => {
+        if (warmingWindows.current !== warming) return;
+        warmingWindows.current = null;
+        // Re-run assembly on failure too so a waiting crossing can bootstrap.
+        setStoreTick((tick) => tick + 1);
       });
   }, [assembled, utils]);
 
