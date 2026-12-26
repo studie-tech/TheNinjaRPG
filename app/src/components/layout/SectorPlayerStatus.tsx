@@ -1,7 +1,7 @@
 "use client";
 
 import { ChevronDown, Clock } from "lucide-react";
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import {
   Dialog,
   DialogContent,
@@ -25,16 +25,21 @@ import {
 import { modalScrollableBodyClassName, modalViewportClassName } from "@/layout/Modal";
 import { getMasteryRank } from "@/libs/masteryProgression";
 import { withCappedStats } from "@/libs/profile";
+import { usePublicPathname } from "@/utils/routing";
 import { capitalizeFirstLetter } from "@/utils/string";
 import { useUserDataSelector } from "@/utils/UserContext";
 
 /** Live character shortcuts with detailed resources and timers available on demand. */
 export function SectorPlayerStatus({ hasLocation }: { hasLocation: boolean }) {
+  const pathname = usePublicPathname();
   const [expanded, setExpanded] = useState(false);
   const [detailsOpen, setDetailsOpen] = useState(false);
   const resources = useRef<HTMLFieldSetElement>(null);
   const detailsFocus = useRef<string | null>(null);
   const detailsTitle = useRef<HTMLHeadingElement>(null);
+  useEffect(() => {
+    setExpanded(false);
+  }, [pathname]);
   const inspectResources = () => {
     detailsFocus.current =
       document.activeElement?.getAttribute("data-resource") ?? null;
@@ -109,6 +114,11 @@ export function SectorPlayerStatus({ hasLocation }: { hasLocation: boolean }) {
           hidden={!expanded}
           className="player-status-more world-glass"
           aria-label="Character shortcuts"
+          onClickCapture={(event) => {
+            // A building link can start a walk without changing the route.
+            if (event.target instanceof Element && event.target.closest("a[href]"))
+              setExpanded(false);
+          }}
           onFocusCapture={(event) =>
             event.target.scrollIntoView({ block: "nearest", inline: "nearest" })
           }

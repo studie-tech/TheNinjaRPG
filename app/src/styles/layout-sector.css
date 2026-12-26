@@ -329,7 +329,9 @@ button.minimap-control:hover,
 .sector-screen-layer:has(.sector-screen-backdrop) {
   background: rgb(3 9 19 / 55%);
 }
-.sector-game:has(.sector-screen-backdrop) :is(.sector-header, .world-dock) {
+/* Expanded shortcuts extend into the page and must stay above its backdrop. */
+.sector-game:has(.sector-screen-backdrop)
+  :is(.sector-header:not(:has(.player-status-expand[aria-expanded="true"])), .world-dock) {
   z-index: 19;
 }
 .sector-screen-backdrop,

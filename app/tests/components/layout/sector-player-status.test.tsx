@@ -17,6 +17,7 @@ import {
 } from "@/drizzle/constants";
 import * as sleep from "@/hooks/sleep";
 import * as Avatar from "@/layout/Avatar";
+import * as routing from "@/utils/routing";
 import * as userContext from "@/utils/UserContext";
 import {
   flushRadixFocus,
@@ -234,6 +235,23 @@ it("keeps profile, status, village, balances and daily destinations accessible",
     view.getByRole("link", { name: "Money on hand: 1,200" }).getAttribute("href"),
   ).toBe("/profile");
   expect(view.queryByRole("link", { name: /^Daily missions/ })).toBeNull();
+});
+
+it("closes character shortcuts on link activation and external navigation", () => {
+  const path = vi.spyOn(routing, "usePublicPathname").mockReturnValue("/missionhall");
+  const view = render(<SectorPlayerStatus hasLocation />);
+  const button = view.getByRole("button", { name: "Character shortcuts" });
+  fireEvent.click(button);
+  const daily = view.getByRole("link", { name: /^Daily missions/ });
+  daily.addEventListener("click", (event) => event.preventDefault());
+  fireEvent.click(daily);
+  expect(button.getAttribute("aria-expanded")).toBe("false");
+
+  fireEvent.click(button);
+  expect(button.getAttribute("aria-expanded")).toBe("true");
+  path.mockReturnValue("/items");
+  view.rerender(<SectorPlayerStatus hasLocation />);
+  expect(button.getAttribute("aria-expanded")).toBe("false");
 });
 
 it("shortens HUD balances while retaining their exact accessible values", () => {
