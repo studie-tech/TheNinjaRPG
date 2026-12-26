@@ -1035,7 +1035,15 @@ export const HomeScene = ({
           !isAsleep &&
           nativeStatus.isReady &&
           (walking || overview) && (
-            <div data-home-controls className="absolute top-2 right-2 z-20 flex gap-1">
+            <div
+              data-home-controls
+              className={cn(
+                "absolute z-20 flex gap-1",
+                isFullscreen
+                  ? "top-[max(0.5rem,env(safe-area-inset-top))] right-[max(0.5rem,env(safe-area-inset-right))]"
+                  : "top-2 right-2",
+              )}
+            >
               <Button
                 type="button"
                 variant="outline"

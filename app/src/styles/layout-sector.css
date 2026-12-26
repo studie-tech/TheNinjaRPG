@@ -384,6 +384,22 @@ button.minimap-control:hover,
   background-image: linear-gradient(160deg, hsl(var(--card)), transparent 22rem);
   box-shadow: 0 12px 40px #0006;
 }
+/* Without native fullscreen the stage must be fixed to the browser viewport.
+   Both layout containment and the dialog's centering translation would offset it. */
+.sector-screen-layer:has([data-fullscreen-stage]:not(:fullscreen)) {
+  z-index: 100;
+  & .sector-screen-viewport {
+    contain: none;
+    container-type: normal;
+  }
+  & .sector-screen-frame {
+    translate: none;
+    transform: none;
+  }
+  & .sector-screen-close {
+    display: none;
+  }
+}
 .sector-screen-dialog {
   isolation: isolate;
   overflow: auto;

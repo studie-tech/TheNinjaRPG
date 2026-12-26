@@ -13,6 +13,7 @@ import {
 } from "@/components/ui/dialog";
 import { PortalContainerContext } from "@/components/ui/portal-container";
 import { useNavigationRouter } from "@/hooks/navigation";
+import { dismissFullscreenStageOnEscape } from "@/hooks/useFullscreenStage";
 import Loader from "@/layout/Loader";
 import { ScreenNavigationProvider } from "@/screens/ScreenNavigationContext";
 import { usePublicPathname } from "@/utils/routing";
@@ -98,6 +99,9 @@ export function SectorTravelHost({
                     );
                 target?.focus({ preventScroll: true });
               }}
+              onEscapeKeyDown={(event) =>
+                dismissFullscreenStageOnEscape(event, contentRef.current)
+              }
               onInteractOutside={(event) => {
                 // Navigation and tutorial controls stay usable without dismissing the page first.
                 if (

@@ -10,6 +10,7 @@ import * as compass from "@/components/layout/shared/TravelCompass";
 import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
 import type { VillageStructure } from "@/drizzle/schema";
 import * as navigation from "@/hooks/navigation";
+import { useFullscreenStage } from "@/hooks/useFullscreenStage";
 import * as gameLayout from "@/hooks/useGameLayout";
 import * as media from "@/hooks/useMediaQuery";
 import { ContentBoxHeaderActions } from "@/layout/ContentBoxHeaderActions";
@@ -214,6 +215,46 @@ it("keeps page and nested dialogs inside the sector while navigation remains rea
   await act(async () => flushRadixFocus());
   expect(replace).not.toHaveBeenCalled();
   expect(view.getByRole("dialog", { name: "Game screen" })).toBe(page);
+});
+
+it("leaves a nested dialog, fallback fullscreen and the page on separate Escapes", async () => {
+  pathname = "/home";
+  function Stage() {
+    const { setStageElement, isFullscreen, toggle } = useFullscreenStage();
+    return (
+      <div ref={setStageElement}>
+        <button type="button" onClick={toggle}>
+          {isFullscreen ? "Exit fullscreen" : "Enter fullscreen"}
+        </button>
+        <Building />
+      </div>
+    );
+  }
+  const view = render(
+    <SectorTravelHost isGuidedTutorial={false}>
+      <Stage />
+    </SectorTravelHost>,
+  );
+  await act(async () => flushRadixFocus());
+  fireEvent.click(view.getByText("Enter fullscreen"));
+  expect(
+    view.getByText("Exit fullscreen").closest("[data-fullscreen-stage]"),
+  ).toBeTruthy();
+  fireEvent.click(view.getByText("Transfer"));
+  await act(async () => flushRadixFocus());
+  fireEvent.keyDown(document.activeElement!, { key: "Escape" });
+  await act(async () => flushRadixFocus());
+  expect(view.queryByText("Confirm transfer")).toBeNull();
+  expect(view.getByText("Exit fullscreen")).toBeTruthy();
+  expect(replace).not.toHaveBeenCalled();
+
+  fireEvent.keyDown(document.activeElement!, { key: "Escape" });
+  expect(
+    view.getByText("Enter fullscreen").closest("[data-fullscreen-stage]"),
+  ).toBeNull();
+  expect(replace).not.toHaveBeenCalled();
+  fireEvent.keyDown(document.activeElement!, { key: "Escape" });
+  expect(replace).toHaveBeenCalledWith("/travel", { scroll: false });
 });
 
 it("dismisses a page from the sector backdrop", async () => {
