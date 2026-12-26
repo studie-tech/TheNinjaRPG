@@ -18,6 +18,8 @@ describe("getEffectiveColorTheme", () => {
 
   it("uses the saved theme on color-mode layouts", () => {
     expect(getEffectiveColorTheme("default")).toBe("light");
+    expect(getEffectiveColorTheme("sector")).toBe("dark");
+    localStorage.setItem("theme", "light");
     expect(getEffectiveColorTheme("sector")).toBe("light");
     localStorage.setItem("theme", "dark");
     expect(getEffectiveColorTheme("default")).toBe("dark");

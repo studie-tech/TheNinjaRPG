@@ -116,7 +116,46 @@ html[data-game-layout="20-eclipse-observatory"]
   display: block;
 }
 
-/* The sector frame uses the same semantic palette as Classic, including dark mode. */
+/* World pages share the HUD's warm metal accents and layered blue surfaces. */
+html[data-game-layout="sector"]:not([data-reading-palette], [data-reading-contrast]) {
+  --background: 213 28% 94%;
+  --foreground: 215 42% 17%;
+  --card: 42 46% 98%;
+  --card-foreground: var(--foreground);
+  --popover: var(--card);
+  --popover-foreground: var(--foreground);
+  --poppopover: var(--background);
+  --poppopover-foreground: var(--foreground);
+  --primary: 28 68% 31%;
+  --primary-foreground: 40 100% 97%;
+  --secondary: 213 27% 86%;
+  --secondary-foreground: var(--foreground);
+  --muted: var(--secondary);
+  --muted-foreground: 214 20% 35%;
+  --accent: 36 59% 86%;
+  --accent-foreground: var(--foreground);
+  --border: 213 18% 74%;
+  --input: 214 17% 61%;
+  --ring: var(--primary);
+  color-scheme: light;
+}
+html.dark[data-game-layout="sector"]:not(
+  [data-reading-palette],
+  [data-reading-contrast]
+) {
+  --background: 215 44% 12%;
+  --foreground: 40 72% 94%;
+  --card: 214 37% 17%;
+  --popover: 214 36% 20%;
+  --primary: 38 76% 76%;
+  --primary-foreground: 216 50% 12%;
+  --secondary: 213 30% 25%;
+  --muted-foreground: 213 22% 78%;
+  --accent: 213 28% 31%;
+  --border: 213 22% 32%;
+  --input: 213 22% 45%;
+  color-scheme: dark;
+}
 html[data-game-layout="sector"] {
   --theme-bg: hsl(var(--background));
   --theme-surface: hsl(var(--card));

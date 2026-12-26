@@ -160,7 +160,9 @@ it("resets dialog scroll for a new route while retaining the map", () => {
     </SectorTravelHost>,
   );
   const dialog = view.getByRole("dialog");
-  dialog.scrollTop = 400;
+  const page = view.getByText("Auctions").closest(".sector-screen-dialog")!;
+  expect(page.contains(view.getByRole("button", { name: "Close" }))).toBe(false);
+  page.scrollTop = 400;
   pathname = "/forum";
   view.rerender(
     <SectorTravelHost isGuidedTutorial={false}>
@@ -168,7 +170,8 @@ it("resets dialog scroll for a new route while retaining the map", () => {
     </SectorTravelHost>,
   );
   expect(view.getByRole("dialog")).toBe(dialog);
-  expect(dialog.scrollTop).toBe(0);
+  expect(view.getByText("Forum").closest(".sector-screen-dialog")).toBe(page);
+  expect(page.scrollTop).toBe(0);
   expect(starts).toBe(1);
 });
 
@@ -237,6 +240,9 @@ it("returns direct building visits to travel through their header and Escape", a
   );
   expect(view.getByRole("dialog", { name: "Game screen" })).toBeTruthy();
   fireEvent.click(view.getByRole("button", { name: "Leave building" }));
+  expect(replace).toHaveBeenCalledWith("/travel", { scroll: false });
+  replace.mockClear();
+  fireEvent.click(view.getByRole("button", { name: "Close" }));
   expect(replace).toHaveBeenCalledWith("/travel", { scroll: false });
   replace.mockClear();
   fireEvent.keyDown(document.activeElement!, { key: "Escape" });

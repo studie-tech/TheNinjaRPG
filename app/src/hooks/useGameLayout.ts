@@ -13,9 +13,10 @@ import {
   LAYOUT_PREFERENCE_COOKIE,
   persistLayoutPreferenceCookie,
 } from "@/libs/layoutPreference";
+import { getEffectiveColorTheme } from "@/libs/themePreference";
 import { isTutorialActive } from "@/libs/tutorialStatus";
 import { useChangeLayout } from "@/utils/LayoutContext";
-import { safeLocalStorageGetItem, safeLocalStorageSetItem } from "@/utils/storage";
+import { safeLocalStorageSetItem } from "@/utils/storage";
 import { useUserDataSelector } from "@/utils/UserContext";
 
 export const applyGameLayout = (id: GameLayoutId) => {
@@ -24,9 +25,7 @@ export const applyGameLayout = (id: GameLayoutId) => {
   document.documentElement.setAttribute(GAME_LAYOUT_FRAME_ATTRIBUTE, layout.frame);
   document.documentElement.classList.toggle(
     "dark",
-    layout.supportsColorMode
-      ? safeLocalStorageGetItem("theme") === "dark"
-      : layout.tone === "dark",
+    getEffectiveColorTheme(id) === "dark",
   );
 };
 
