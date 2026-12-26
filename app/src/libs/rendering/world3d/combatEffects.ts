@@ -12,6 +12,8 @@ import {
   type CombatEffectSnapshot,
   planCombatEffects,
 } from "@/libs/rendering/combatEffectPlan";
+import { type CombatArt, resolveCombatArt } from "@/libs/rendering/world3d/combatArt";
+import { createCombatArts } from "@/libs/rendering/world3d/combatArts";
 import { createWorldCombatMeters } from "@/libs/rendering/world3d/combatMeters";
 import { createWorldEffectClip } from "@/libs/rendering/world3d/effectClip";
 import { createWorldEffectDecal } from "@/libs/rendering/world3d/effectDecal";
@@ -41,6 +43,7 @@ export const createWorldCombatEffects = (options: {
   options.signal.throwIfAborted();
   const container = new Group(),
     sprites = createWorldEffectSprites(),
+    arts = createCombatArts(),
     meters = createWorldCombatMeters(),
     records = new Map<string, EffectRecord>(),
     volleys = new Map<string, EffectRecord[]>(),
@@ -49,7 +52,7 @@ export const createWorldCombatEffects = (options: {
     screenTo = new Vector3(),
     presented = new Vector3();
   const barriers: NonNullable<EffectRecord["meter"]>[] = [];
-  container.add(sprites.container, meters.container);
+  container.add(sprites.container, meters.container, arts.container);
   let snapshot: CombatEffectSnapshot | undefined,
     assets = new Map<string, CombatEffectSnapshot["assets"][number]>(),
     queued: { url: string; volume: number }[] = [],
@@ -75,6 +78,7 @@ export const createWorldCombatEffects = (options: {
     records.clear();
     volleys.clear();
     sprites.dispose();
+    arts.dispose();
     meters.dispose();
     queued = [];
     flushAt = null;
@@ -173,6 +177,17 @@ export const createWorldCombatEffects = (options: {
         const surface = effect.groundStyle === "SURFACE";
         const addClip = async (id: string | undefined, loop: boolean) => {
           const asset = plan.assets.get(id ?? "");
+          // Some effects store the built-in cue name directly instead of an asset ID.
+          const name = asset?.name ?? (id === "hit" || id === "smoke" ? id : undefined);
+          if (name) {
+            if (name === "Blank Animation") return;
+            const art = resolveCombatArt(name, effect.animationScale);
+            if (art) {
+              if (loop) current.loop = art;
+              else current.impact = art;
+              return;
+            }
+          }
           if (!asset) return;
           const size = HEX_DEPTH * (effect.animationScale ?? 1);
           const clip = await createWorldEffectClip(sprites, asset, {
@@ -217,15 +232,23 @@ export const createWorldCombatEffects = (options: {
           if (caster && from && asset)
             loads.push(
               (async () => {
-                const clip = await createWorldEffectClip(sprites, asset, {
-                  size: HEX_DEPTH * 0.65 * (effect.projectileScale ?? 1),
-                  loop: true,
-                  fitContent: true,
-                  signal,
-                });
-                clip.sprite.userData.effectId = effect.id;
-                root.add(clip.sprite);
+                const art = asset.name
+                  ? resolveCombatArt(asset.name, effect.projectileScale, true)
+                  : undefined;
+                const clip = art
+                  ? undefined
+                  : await createWorldEffectClip(sprites, asset, {
+                      size: HEX_DEPTH * 0.65 * (effect.projectileScale ?? 1),
+                      loop: true,
+                      fitContent: true,
+                      signal,
+                    });
+                if (clip) {
+                  clip.sprite.userData.effectId = effect.id;
+                  root.add(clip.sprite);
+                }
                 current.projectile = {
+                  art,
                   clip,
                   from: point(from).add(PROJECTILE_OFFSET),
                   to: origin.clone().add(PROJECTILE_OFFSET),
@@ -302,6 +325,7 @@ export const createWorldCombatEffects = (options: {
       }
       if (initial) {
         record.suppressArrival = true;
+        record.impact = undefined;
         record.events.length = 0;
         record.clips = record.clips.filter((clip) => {
           if (clip.loop) return true;
@@ -362,6 +386,7 @@ export const createWorldCombatEffects = (options: {
       camera.updateWorldMatrix(true, false);
       cameraRight.setFromMatrixColumn(camera.matrixWorld, 0);
       barriers.length = 0;
+      arts.begin();
       // Playback applies one health change for the cast. Let every loaded
       // projectile reach its own endpoint on that frame, even after cold loads.
       for (const members of volleys.values()) {
@@ -393,25 +418,69 @@ export const createWorldCombatEffects = (options: {
         record.events.length = 0;
         root.visible = ground.visible = record.displayed && !record.depleted;
         if (record.projectile && record.volley) {
-          const { clip, to } = record.projectile;
+          const { clip, art, to } = record.projectile;
           const from = record.volley.origin ?? record.projectile.from;
           const duration = record.volley.duration;
           const elapsed = now - record.startedAt,
             progress = reducedMotion ? 1 : Math.max(0, Math.min(1, elapsed / duration));
-          clip.renderAt(elapsed, reducedMotion);
-          clip.sprite.position.copy(
-            presented.copy(from).lerp(to, progress).sub(root.position),
-          );
-          screenFrom.copy(from).project(camera);
-          screenTo.copy(to).project(camera);
-          const projection = camera.projectionMatrix.elements;
-          const aspect = Math.abs((projection[5] ?? 1) / (projection[0] || 1));
-          clip.sprite.angle = Math.atan2(
-            screenTo.y - screenFrom.y,
-            (screenTo.x - screenFrom.x) * aspect,
-          );
-          clip.sprite.visible = progress < 1 && !reducedMotion;
-          if (root.visible && clip.sprite.visible) playing = true;
+          if (art && root.visible && progress < 1) {
+            arts.draw(camera, art, progress, from, to, "flight");
+            playing = true;
+          }
+          if (clip) {
+            clip.renderAt(elapsed, reducedMotion);
+            clip.sprite.position.copy(
+              presented.copy(from).lerp(to, progress).sub(root.position),
+            );
+            screenFrom.copy(from).project(camera);
+            screenTo.copy(to).project(camera);
+            const projection = camera.projectionMatrix.elements;
+            const aspect = Math.abs((projection[5] ?? 1) / (projection[0] || 1));
+            clip.sprite.angle = Math.atan2(
+              screenTo.y - screenFrom.y,
+              (screenTo.x - screenFrom.x) * aspect,
+            );
+            clip.sprite.visible = progress < 1 && !reducedMotion;
+            if (root.visible && clip.sprite.visible) playing = true;
+          }
+        }
+        if (record.impact || record.loop) {
+          const elapsed = (now - record.startedAt) / 1000;
+          const surface = record.effect.groundStyle === "SURFACE";
+          const at = surface ? ground.position : root.position;
+          const opacity = surface ? record.effect.groundOpacity : 1;
+          if (record.impact) {
+            const release = record.effect.soundOrigin?.phase === "disappear";
+            if (reducedMotion || elapsed >= (release ? 0.63 : 1.55))
+              record.impact = undefined;
+            else if (root.visible) {
+              const from = options.position(record.effect.creatorId) ?? at;
+              arts.draw(
+                camera,
+                record.impact,
+                elapsed,
+                from,
+                at,
+                release ? "release" : "impact",
+                surface,
+                opacity,
+              );
+              playing = true;
+            }
+          }
+          if (record.loop && root.visible) {
+            arts.draw(
+              camera,
+              record.loop,
+              reducedMotion ? 0 : elapsed,
+              at,
+              at,
+              "loop",
+              surface,
+              opacity,
+            );
+            if (!reducedMotion) loopFrameRate = Math.max(loopFrameRate, 20);
+          }
         }
         let retained = 0;
         for (const clip of record.clips) {
@@ -460,13 +529,31 @@ export const createWorldCombatEffects = (options: {
         }
       }
       meters.render(barriers, camera, input.pixelsPerMetre, 0, true);
+      arts.flush();
       sprites.draw(camera);
     },
     hit: (ray: Ray) => {
       const node = sprites.hit(ray),
         id = node?.userData.effectId;
       const record = typeof id === "string" ? records.get(id) : undefined;
-      return record?.displayed && !record.depleted ? { id, tile: record.tile } : null;
+      if (record?.displayed && !record.depleted) return { id, tile: record.tile };
+      // Procedural loops have no picking quad. Keep the barrier meter accessible.
+      let nearest = Infinity,
+        hit = null;
+      for (const [id, entry] of records) {
+        if (!entry.loop || !entry.displayed || entry.depleted) continue;
+        presented.copy(entry.root.position);
+        if (entry.effect.groundStyle !== "SURFACE") presented.y += entry.loop.scale;
+        const distance = ray.origin.distanceToSquared(presented);
+        if (
+          distance < nearest &&
+          ray.distanceSqToPoint(presented) < (1.2 * entry.loop.scale) ** 2
+        ) {
+          nearest = distance;
+          hit = { id, tile: entry.tile };
+        }
+      }
+      return hit;
     },
     /** Missing artwork settles flights, so an unavailable optional image cannot stall the battle. */
     projectilesArrived: (now: number) => {
@@ -519,5 +606,13 @@ type EffectRecord = {
   meter?: { id: string; head: Vector3; visible: boolean; show: boolean };
   outerEdges?: boolean[];
   decal?: Awaited<ReturnType<typeof createWorldEffectDecal>>;
-  projectile?: { clip: Clip; from: Vector3; to: Vector3; duration: number };
+  impact?: CombatArt;
+  loop?: CombatArt;
+  projectile?: {
+    art?: CombatArt;
+    clip?: Clip;
+    from: Vector3;
+    to: Vector3;
+    duration: number;
+  };
 };

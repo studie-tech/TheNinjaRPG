@@ -4,6 +4,7 @@ import {
   InstancedMesh,
   type Object3D,
   OrthographicCamera,
+  Ray,
   Vector3,
 } from "three";
 import type { GameAsset } from "@/drizzle/schema";
@@ -13,7 +14,7 @@ import { createHexGrid } from "@/libs/hexgrid";
 import { planCombatEffects } from "@/libs/rendering/combatEffectPlan";
 import { createWorldCombatEffects } from "@/libs/rendering/world3d/combatEffects";
 import * as atlases from "@/libs/rendering/world3d/effectAtlas";
-import { worldGroundHeight } from "@/libs/rendering/world3d/terrain";
+import { worldGroundHeight, worldGroundPoint } from "@/libs/rendering/world3d/terrain";
 import { makeBattleUser, makeCompleteBattle } from "../../setup/combat";
 import { deferred } from "../../setup/deferred";
 
@@ -498,4 +499,64 @@ it("suppresses a retained arrival when initial synchronization overtakes its pen
   expect(f.nodes()).toHaveLength(0);
   expect(f.play).not.toHaveBeenCalled();
   expect(f.release).toHaveBeenCalledTimes(1);
+});
+
+it("runs mapped shots from the release anchor to the shared impact clock without atlas loads", async () => {
+  const f = fixture();
+  const shot = f.shot("steel", 3);
+  const from = new Vector3(1, 2, 3);
+  f.projectileOrigin.mockReturnValue(from);
+  f.snapshot.battle.groundEffects = [shot];
+  const asset = f.snapshot.assets[0];
+  if (!asset) throw Error("Missing test asset");
+  asset.name = "Four-point steel shuriken";
+  await f.effects.sync(f.snapshot);
+  f.animate(100);
+  const mesh = f.effects.container.getObjectByName("combat-arts");
+  expect(mesh?.visible).toBe(true);
+  expect(f.effects.projectilesArrived(529)).toBe(false);
+  f.animate(530);
+  expect(f.effects.projectilesArrived(530)).toBe(true);
+  expect(mesh?.visible).toBe(false);
+  f.snapshot.battle.groundEffects = [
+    {
+      ...shot,
+      projectileOnly: false,
+      staticAnimation: "",
+      appearAnimation: "animation",
+    },
+  ];
+  asset.name = "slash_large_white";
+  await f.effects.sync(f.snapshot);
+  f.animate(531);
+  f.animate(650);
+  expect(mesh?.visible).toBe(true);
+  f.animate(2300);
+  expect(mesh?.visible).toBe(false);
+  expect(f.load).not.toHaveBeenCalled();
+});
+
+it("retains a pickable procedural ward on seek and suppresses arrival bursts and audio", async () => {
+  const f = fixture();
+  Object.assign(f.snapshot.assets[0] ?? {}, { name: "bubble_large_blue_loop" });
+  f.effect.appearAnimation = "hit";
+  await f.effects.sync(f.snapshot, true);
+  f.animate(0, false, true);
+  expect(f.effects.container.getObjectByName("combat-arts")?.visible).toBe(true);
+  expect(f.effects.isPlaying()).toBe(false);
+  expect(f.effects.clipFrameRate()).toBe(0);
+  expect(f.play).not.toHaveBeenCalled();
+  expect(f.load).not.toHaveBeenCalled();
+  const tile = f.grid.getHex({ col: 3, row: 1 });
+  if (!tile) throw Error("Missing test tile");
+  const point = worldGroundPoint(tile, tile.width);
+  const ray = new Ray(new Vector3(point.x, 20, point.z), new Vector3(0, -1, 0));
+  expect(f.effects.hit(ray)?.id).toBe("field");
+  f.animate(100);
+  expect(f.effects.clipFrameRate()).toBeGreaterThan(0);
+  f.effect.power = 0;
+  await f.effects.sync(f.snapshot);
+  f.animate(200);
+  expect(f.effects.hit(ray)).toBeNull();
+  expect(f.effects.container.getObjectByName("combat-arts")?.visible).toBe(false);
 });
