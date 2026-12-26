@@ -231,6 +231,7 @@ const setup = (
       const utils = testApi.useUtils();
       const [arrivalRevision, setArrivalRevision] = useState(0);
       const arrivalsRef = useRef({
+        sector: props.sector,
         wanted: new Map<
           string,
           {
@@ -252,7 +253,6 @@ const setup = (
       const motionStepsRef = useRef(new Map<string, unknown>());
       bindSectorVisit({
         useEffect,
-        sectorRef,
         sector: props.sector,
         arrivalsRef,
         remoteWalksRef,
@@ -549,6 +549,27 @@ it("withdraws building walks in transit and republishes cached services on arriv
   expect(setDestination).toHaveBeenCalledWith(null);
   expect(requestTargetRef.current).toHaveBeenCalledWith(null);
   expect(enterBuilding).toHaveBeenCalledTimes(1);
+});
+
+it("keeps broadcasts during the first roster read when the marker crosses first", async () => {
+  const rows = [{ userId: "actor", sector: 3, curHealth: 100 }];
+  const test = setup(true, false, undefined, rows);
+  await settle();
+  const { usersRef, snapMovementPosition } = test.result.current;
+  act(() => snapMovementPosition({ sector: 4, longitude: 0, latitude: 7 }));
+  rows.splice(
+    0,
+    1,
+    { userId: "patient", sector: 4, curHealth: 10 },
+    { userId: "leaving", sector: 4, curHealth: 100 },
+  );
+  test.rerender({ isActive: true, sector: 4 });
+  test.heal("patient", 90, 100);
+  test.broadcast({ userId: "leaving", sector: 5, movedAt: 123 });
+  await settle();
+  expect(usersRef.current).toEqual([
+    expect.objectContaining({ userId: "patient", curHealth: 90 }),
+  ]);
 });
 
 it.each(["pending", "cached"])("lands with a %s roster", async (timing) => {

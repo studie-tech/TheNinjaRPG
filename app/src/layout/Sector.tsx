@@ -312,6 +312,7 @@ const Sector = (props: SectorProps) => {
   const [arrivalRevision, setArrivalRevision] = useState(0);
   /** Announced players missing from the snapshot; a burst resolves through one narrow read. */
   const arrivalsRef = useRef({
+    sector,
     wanted: new Map<string, PendingArrival>(),
     staged: new WeakMap<object, PendingArrival>(),
     // A null entry cancels the first snapshot row even if a new visit is already queued.
@@ -335,7 +336,9 @@ const Sector = (props: SectorProps) => {
     arrivals.queued.clear();
     arrivals.wanted.clear();
     arrivals.staged = new WeakMap();
-    arrivals.loading = sectorRef.current !== sector ? new Map() : undefined;
+    // The marker can already be in the destination when its roster starts loading.
+    arrivals.loading = arrivals.sector !== sector ? new Map() : undefined;
+    arrivals.sector = sector;
     arrivals.lastMove.clear();
     arrivals.earlyFootings.clear();
     arrivals.footings.clear();
