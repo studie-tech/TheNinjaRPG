@@ -145,7 +145,6 @@ import type { WithUnpackedMap } from "@/libs/sector-map/packing";
 import { createGenericStructure, withSectorShrine } from "@/libs/sector-map/structures";
 import { mergeTerrainSpecs } from "@/libs/sector-map/terrains";
 import type { NormalizedSectorMap } from "@/libs/sector-map/types";
-import { getSectorTile } from "@/libs/sector-map/validation";
 import { sectorGridNeighbors } from "@/libs/sector-map/world-grid";
 import type {
   GlobalTile,
@@ -157,6 +156,7 @@ import { isUserCurrentlyStealthed } from "@/libs/stealth";
 import { isStoryPlacementId } from "@/libs/storyActors";
 import { showMutationToast } from "@/libs/toast";
 import {
+  canBatchTravelTile,
   isSectorPresenceStatus,
   isTravelKeyBlocked,
   keepEarlyFooting,
@@ -2863,7 +2863,8 @@ const SectorScene = (props: SectorProps & { centerEntry: SectorWindowEntry }) =>
             brightness: getWorldCycleBrightness(lightDate),
           };
         },
-        canBatchStep: ({ sector, col, row }, origin) => {
+        canBatchStep: (cell, origin) => {
+          const { sector, col, row } = cell;
           const user = userRef.current;
           const map = sectorWindowRef.current.sectors.find(
             (s) => s.sector === sector,
@@ -2871,13 +2872,9 @@ const SectorScene = (props: SectorProps & { centerEntry: SectorWindowEntry }) =>
           if (
             !user ||
             !map ||
-            (origin.col !== col && (col === 0 || col === map.width - 1)) ||
-            (origin.row !== row && (row === 0 || row === map.height - 1)) ||
             travelSnapshot.current.autoAttackMode ||
             buildingEntryRef.current ||
-            !["wilderness", "water", "road"].includes(
-              getSectorTile(map, { x: col, y: row })?.zone ?? "",
-            )
+            !canBatchTravelTile(map, cell, origin, user.village?.sector)
           )
             return false;
           const { shouldCheckQuest, dialogQuestIds } = getArrivalQuestTriggers(user, {

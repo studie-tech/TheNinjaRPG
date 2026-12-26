@@ -33,6 +33,7 @@ import {
   WORLD_HEX_RADIUS,
 } from "@/libs/sector-map/footing";
 import type { WindowNav } from "@/libs/sector-map/navigation";
+import { chebyshevDistance } from "@/libs/sector-map/validation";
 
 /** A crossing must start on the correct edge along every axis it traverses. */
 const sharesExit = (
@@ -52,6 +53,9 @@ const sharesExit = (
 };
 
 const walkSpeed = 3.6;
+// Cover up to one second of latency on validated local ground. A border still
+// needs admission before the player can run more than two tiles past it.
+const sprintLookahead = Math.ceil(1000 / SECTOR_WALK_STEP_MS);
 // Leave room for a pair of impulses inside the 60 samples per minute budget.
 const shareInterval = 1050;
 // Match the centre-to-centre distance covered by a single routed hex step.
@@ -323,10 +327,12 @@ export const createSectorWalker = (
         // A sprint can cover several cells during a single round trip. Coalesce
         // only unsent steps, keeping a bounded prediction and one request in flight.
         const border = entry ? crossing : undefined;
-        const landing =
+        const localSprint = !border && keys.has("shift") && !!options.canBatchStep;
+        let landing =
           outside &&
           (!crossing ||
-            (crossing.steps < 3 && (crossing.requestedAt === undefined || entering))) &&
+            ((crossing.steps < 3 || localSprint) &&
+              (crossing.requestedAt === undefined || entering))) &&
           // The entry is always submitted. Further tiles must be safe to batch.
           (!crossing ||
             (entering && sameTravelCell(cell, crossing.landing)) ||
@@ -336,6 +342,15 @@ export const createSectorWalker = (
           (!travelling || (border && entering) || (enteredOnFoot && followingMarker))
             ? adjacentFooting(nav, cell, point)
             : undefined;
+        // Skimming a hex corner can cross two edges in one stride. Bound
+        // divergence from the submitted marker, allowing turns back towards it.
+        if (
+          localSprint &&
+          landing?.sector === sector &&
+          chebyshevDistance({ x: col, y: row }, { x: landing.col, y: landing.row }) >
+            sprintLookahead
+        )
+          landing = undefined;
         if (landing && entering && border && landing.sector === cell.sector) {
           // Keep the requested entry for reconciliation, even when sprinting
           // beyond it. Never predict a second sector change.
