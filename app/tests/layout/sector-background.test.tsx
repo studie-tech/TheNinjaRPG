@@ -8,6 +8,7 @@ import * as client from "@/app/_trpc/client";
 import { getSectorPresenceUpdate } from "@/deltas/travel";
 import { useDungeonAvailability } from "@/hooks/useDungeonAvailability";
 import { useSectorCacheUpdate } from "@/hooks/useSectorCacheUpdate";
+import { useSectorRoute } from "@/hooks/useSectorRoute";
 import { useVillageDutyPursuit } from "@/hooks/useVillageDuty";
 import { useTravelCharacterSelection } from "@/layout/TravelCharacterActions";
 import { TravelSectorLabel } from "@/layout/TravelPositionLabel";
@@ -30,6 +31,7 @@ import {
   SECTOR_SNAPSHOT_FRESH_MS,
 } from "@/libs/travel";
 import { shareUserCache } from "@/utils/userCacheSharing";
+import { villageDirectory } from "@/utils/village";
 import { deferred } from "../setup/deferred";
 import { fakeTrpcClient, TrpcTestProviders, testApi } from "../setup/trpc";
 import { mockUserContextValue } from "../setup/userContext";
@@ -60,9 +62,10 @@ const presenceMerge = new Function(
   `with (scope) { ${transpiler.transformSync(source.slice(updateStart, updateEnd))}; return { updateUsersList, cancelArrival, removeRemoteUser }; }`,
 );
 const visitStart = source.indexOf(
-  "  useEffect(() => {\n    sectorRef.current = sector;",
+  "  useEffect(() => {",
+  source.indexOf("  const mountedRef = useRef(true);"),
 );
-const visitEnd = source.indexOf("  const routeTargetRef =", visitStart);
+const visitEnd = source.indexOf("  const setTarget = (", visitStart);
 if (visitStart < 0 || visitEnd < 0) throw new Error("Missing sector visit binding");
 const bindSectorVisit = new Function(
   "scope",
@@ -80,6 +83,10 @@ const bindSectorChannel = new Function(
   `with (scope) { ${transpiler.transformSync(source.slice(channelStart, channelEnd))} }`,
 );
 const fetchedStart = source.indexOf("  const fetchedUsers = useMemo(");
+const bindBuildings = new Function(
+  "scope",
+  `with (scope) { ${transpiler.transformSync(source.slice(end, fetchedStart))} }`,
+);
 const rosterStart = source.indexOf(
   "  // Update the state containing sorrounding users",
 );
@@ -209,13 +216,12 @@ const setup = (
         queued: new Set<string>(),
         timer: undefined as ReturnType<typeof setTimeout> | undefined,
       });
-      const sectorRef = useRef(props.sector);
+      const { sectorRef } = useSectorRoute(props.sector, null);
       const remoteWalksRef = useRef(new Map<string, symbol>());
       const motionStepsRef = useRef(new Map<string, unknown>());
       bindSectorVisit({
         useEffect,
         sector: props.sector,
-        sectorRef,
         arrivalsRef,
         remoteWalksRef,
         motionStepsRef,
@@ -420,6 +426,38 @@ it("updates a pinned player's actions as another player enters and leaves the ti
   expect(result.current.showActions).toBe(false);
   await act(() => updateUsersList(other, true));
   expect(result.current.showActions).toBe(true);
+});
+
+it("withdraws building walks in transit and republishes cached services on arrival", () => {
+  const setBuildings = vi.fn();
+  const origin = [
+    { id: "shop", hasPage: 1, showInVillagePage: true, allyAccess: true },
+  ];
+  const destination = [
+    { id: "bank", hasPage: 1, showInVillagePage: true, allyAccess: false },
+  ];
+  const view = renderHook(
+    ({ isTraveling, sector }) =>
+      bindBuildings({
+        props: { isActive: false, isTraveling },
+        sector,
+        userData: { village: { sector: 3 } },
+        data: { villageRevision: "v1" },
+        useSectorStructures: () => (sector === 3 ? destination : origin),
+        TravelNavigationContext: {},
+        useContext: () => ({ setBuildings }),
+        useEffect,
+        villageDirectory,
+      }),
+    { initialProps: { isTraveling: false, sector: 4 } },
+  );
+  expect(setBuildings).toHaveBeenLastCalledWith(origin);
+  view.rerender({ isTraveling: true, sector: 4 });
+  expect(setBuildings).toHaveBeenLastCalledWith(undefined);
+  view.rerender({ isTraveling: true, sector: 3 });
+  expect(setBuildings).toHaveBeenLastCalledWith(undefined);
+  view.rerender({ isTraveling: false, sector: 3 });
+  expect(setBuildings).toHaveBeenLastCalledWith(destination);
 });
 
 it("prepares hidden destinations once and sleeps through intervals, invalidations, focus and reconnect", async () => {

@@ -297,6 +297,7 @@ export function TravelView({
               : undefined
           }
           isActive={!!showSector && isInteractive}
+          isTraveling={isTraveling}
           autoAttackMode={autoAttackMode}
           cameraFocusRevision={cameraFocusRevision}
           setShowSorrounding={setShowSorrounding}
@@ -322,6 +323,7 @@ export function TravelView({
     showOtherUsers,
     autoAttackMode,
     showSector,
+    isTraveling,
     isInteractive,
     cameraFocusRevision,
     villages,

@@ -508,10 +508,10 @@ const Sector = (props: SectorProps) => {
   const setBuildings = navigation?.setBuildings;
   const ownSector = userData?.village?.sector === sector;
   useEffect(() => {
-    if (!setBuildings || !villageStructures) return;
+    if (!setBuildings || !villageStructures || props.isTraveling) return;
     setBuildings(villageDirectory(villageStructures, ownSector));
     return () => setBuildings(undefined);
-  }, [setBuildings, villageStructures, ownSector]);
+  }, [setBuildings, villageStructures, ownSector, props.isTraveling]);
 
   /** Combines player records and overworld AIs for the shared sector-user rendering path. */
   const fetchedUsers = useMemo(() => {
@@ -3564,6 +3564,8 @@ interface SectorProps {
   showActive: boolean;
   /** Retain the scene between tabs without initiating hidden player actions. */
   isActive: boolean;
+  /** Keep the destination's services off the dock until the journey ends. */
+  isTraveling: boolean;
   autoAttackMode: boolean;
   /** Re-selecting the player tab resumes camera follow without remounting the scene. */
   cameraFocusRevision: number;
