@@ -42,6 +42,7 @@ import { useMediaQuery } from "@/hooks/useMediaQuery";
 import { usePublicQuestLocations } from "@/hooks/usePublicQuestLocations";
 import { useSceneMutation } from "@/hooks/useSceneMutation";
 import { useSectorCacheUpdate } from "@/hooks/useSectorCacheUpdate";
+import { useSectorRoute } from "@/hooks/useSectorRoute";
 import { useSectorStructures } from "@/hooks/useSectorStructures";
 import { type StorySceneTap, useStoryScene } from "@/hooks/useStoryScene";
 import type { SectorWindowData } from "@/hooks/useTravelWindow";
@@ -262,7 +263,14 @@ const Sector = (props: SectorProps) => {
   const isBlockingPopupOpen = useAtomValue(blockingPopupOpenAtom);
 
   // References which shouldn't update
-  const originRef = useRef<TerrainHex | undefined>(undefined);
+  const {
+    sectorRef,
+    originRef,
+    animatedPositionRef,
+    routeTargetRef,
+    pendingCrossRef,
+    pendingWorldTargetRef,
+  } = useSectorRoute(sector, target);
   // What overlays over the map hold on to: markers, glows and speech.
   const [mapAnchors] = useState(createMapAnchors);
   const onStoryTapRef = useRef<StorySceneTap>(() => null);
@@ -282,14 +290,7 @@ const Sector = (props: SectorProps) => {
   const userRef = useUserDataRef(() => positionChangedRef.current());
   const positionChangedRef = useRef(() => {});
   const lastAutoAttackTimeRef = useRef<number | null>(null);
-  const pendingCrossRef = useRef<SectorMapEdge | null>(null);
   const windowNavRef = useRef<ReturnType<typeof buildWindowNav>>(null);
-  // The character's live tile during walk animations; authoritative for
-  // scene rebuilds that land mid-walk (userData only updates on completion)
-  const animatedPositionRef = useRef<{ x: number; y: number } | null>(null);
-  const pendingWorldTargetRef = useRef<{ sector: number; x: number; y: number } | null>(
-    null,
-  );
   const walkAnimatingRef = useRef(false);
   const motionStepsRef = useRef(new Map<string, TravelMotionStep>());
   /** Unique walk ownership survives cancellation while an earlier callback is still awaiting sleep. */
@@ -308,11 +309,7 @@ const Sector = (props: SectorProps) => {
   const movePendingRef = useRef(false);
   const moveTargetRef = useRef<TravelSnapshot["routeTarget"]>(null);
   const mountedRef = useRef(true);
-  // Client-authoritative sector id: updated imperatively the moment a
-  // crossing commits (the prop lags a render behind), synced on prop change
-  const sectorRef = useRef(sector);
   useEffect(() => {
-    sectorRef.current = sector;
     // Remote walks belong to one visit. The viewer's own step can cross the border.
     for (const id of remoteWalksRef.current.keys()) motionStepsRef.current.delete(id);
     remoteWalksRef.current.clear();
@@ -326,9 +323,6 @@ const Sector = (props: SectorProps) => {
     arrivals.earlyFootings.clear();
     arrivals.footings.clear();
   }, [sector]);
-  const routeTargetRef = useRef<TravelSnapshot["routeTarget"]>(
-    target ? { sector, ...target } : null,
-  );
   /** Qualify a selected tile before crossings advance the sector ahead of React's props. */
   const setTarget = (
     point: SectorPoint | null,
