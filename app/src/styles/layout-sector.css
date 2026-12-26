@@ -922,10 +922,6 @@ html[data-game-layout="sector"] {
 .sector-drawer.world-glass input[type="search"] {
   background: #0e1929;
 }
-.sector-drawer.world-glass .sector-location-link img {
-  width: 32px;
-  height: 32px;
-}
 @media (min-width: 768px) {
   .sector-drawer[data-sector-sidebar="game"]
     :is(.theme-menu-grid, .sector-account-actions) {
@@ -1037,29 +1033,6 @@ html[data-game-layout="sector"] {
   line-height: 1.5;
   opacity: 0.8;
 }
-.sector-location-link {
-  display: block;
-  margin-top: 0.5rem;
-  border: 1px solid var(--theme-line);
-  border-radius: 0.5rem;
-  padding: 0.5rem;
-}
-.sector-location-link > div {
-  display: flex;
-  align-items: center;
-  gap: 0.75rem;
-  text-align: left;
-}
-.sector-location-link img {
-  width: 48px;
-  height: 48px;
-  flex: none;
-  object-fit: contain;
-}
-.sector-location-link span {
-  min-width: 0;
-  font-size: 11px;
-}
 .sector-account-actions {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -1084,8 +1057,7 @@ html[data-game-layout="sector"] {
   font-size: 11px;
 }
 .sector-account-action:hover,
-.sector-clerk-trigger:hover,
-.sector-location-link:hover {
+.sector-clerk-trigger:hover {
   background: var(--theme-bg);
 }
 .sector-account-action:focus-visible {
