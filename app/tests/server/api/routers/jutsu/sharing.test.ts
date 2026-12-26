@@ -94,7 +94,12 @@ const setup = () => {
   type Result = {
     success: boolean;
     message: string;
-    preview?: { token: string; jutsuIds: string[] };
+    preview?: {
+      token: string;
+      jutsuIds: string[];
+      before: string[];
+      isActive: boolean;
+    };
   };
   /** Invoke the actual procedure with this fixture's user and database. */
   const call = (
@@ -130,8 +135,24 @@ describe("ordinary jutsu loadout sharing endpoints", () => {
     const test = setup();
     const result = await test.call("previewJutsuLoadout", test.input);
     expect(result.preview?.jutsuIds).toEqual(["b", "a"]);
+    expect(result.preview?.before).toEqual(["old"]);
     expect(test.execute).not.toHaveBeenCalled();
   });
+
+  it.each([
+    ["active", true],
+    ["inactive", false],
+  ])(
+    "tells whether the %s destination is the active loadout",
+    async (loadoutId, isActive) => {
+      const test = setup();
+      const result = await test.call("previewJutsuLoadout", {
+        ...test.input,
+        loadoutId,
+      });
+      expect(result.preview?.isActive).toBe(isActive);
+    },
+  );
 
   it("rejects malformed text as a recoverable outcome", async () => {
     const test = setup();
