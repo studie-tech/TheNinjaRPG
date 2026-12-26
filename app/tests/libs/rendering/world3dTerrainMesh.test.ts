@@ -1,6 +1,8 @@
 import { describe, expect, it, vi } from "bun:test";
 import {
+  Frustum,
   Group,
+  Matrix4,
   Mesh,
   OrthographicCamera,
   Raycaster,
@@ -40,6 +42,35 @@ describe("3D terrain ownership", () => {
       expect(neighbour.tileAtHit(hit)).toBeNull();
       neighbour.dispose();
     }
+    world.dispose();
+  });
+
+  it("rejects a flat lake below the mirror plane after sector recentering", () => {
+    const field = createHexGrid(40, 16, 16, { x: 0, y: 0 }).map((tile) => {
+      tile.spec = BUILTIN_TERRAINS_BY_KEY.get("ocean");
+      tile.terrace = -3;
+      tile.level = 0.5;
+      return tile;
+    });
+    const world = createWorldTerrainMesh(buildWorldTerrain(field));
+    const water = world.container.getObjectByName("world-water");
+    if (!(water instanceof Mesh)) throw Error("Missing lake");
+    world.container.position.set(12, -2, 7);
+    world.container.updateMatrixWorld();
+    const camera = new OrthographicCamera(-100, 100, 100, 0, 0.1, 200);
+    camera.position.z = 100;
+    camera.updateMatrixWorld();
+    const view = new Frustum().setFromProjectionMatrix(
+      new Matrix4().multiplyMatrices(
+        camera.projectionMatrix,
+        camera.matrixWorldInverse,
+      ),
+    );
+    expect(view.intersectsObject(water)).toBeTrue();
+    expect(water.intersectsFrustum(view)).toBeFalse();
+    world.container.position.y = 2;
+    world.container.updateMatrixWorld();
+    expect(water.intersectsFrustum(view)).toBeTrue();
     world.dispose();
   });
 

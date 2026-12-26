@@ -52,6 +52,41 @@ const setHidden = (item: Visibility, view: number, hidden: boolean) => {
   item.hiddenViews = hidden ? item.hiddenViews | view : item.hiddenViews & ~view;
 };
 
+/** Static siblings share a local coordinate system. Prepare both sets of
+ * planes once per sector pass, including the reflected eye for mirror LOD. */
+export const createInstanceView = () => {
+  const inverse = new Matrix4();
+  const view = {
+    world: new Matrix4(),
+    colourProjection: new Matrix4(),
+    shadowProjection: new Matrix4(),
+    colourFrustum: new Frustum(),
+    shadowFrustum: new Frustum(),
+    localEye: new Vector3(),
+    scale: 1,
+    inverseScale: 1,
+    update: (camera: Camera, shadow: Camera, world: Matrix4) => {
+      view.world.copy(world);
+      view.scale = world.getMaxScaleOnAxis();
+      view.colourProjection
+        .multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse)
+        .multiply(world);
+      view.colourFrustum.setFromProjectionMatrix(view.colourProjection);
+      if (camera.userData.worldReflection !== true) {
+        view.shadowProjection
+          .multiplyMatrices(shadow.projectionMatrix, shadow.matrixWorldInverse)
+          .multiply(world);
+        view.shadowFrustum.setFromProjectionMatrix(view.shadowProjection);
+      }
+      if ("fov" in camera) {
+        view.localEye.copy(camera.position).applyMatrix4(inverse.copy(world).invert());
+        view.inverseScale = inverse.getMaxScaleOnAxis();
+      }
+    },
+  };
+  return view;
+};
+
 /** Batch static copies with shared source resources; finite ground cells let the camera cull distant copies independently. */
 export const instanceWorldModel = (
   template: Object3D,
@@ -73,9 +108,7 @@ export const instanceWorldModel = (
   const container = new Group();
   const meshes: InstancedMesh[] = [];
   const worldCover = new Box3(),
-    worldCentre = new Vector3(),
-    localEye = new Vector3(),
-    toLocal = new Matrix4();
+    worldCentre = new Vector3();
   const pools: {
     mesh: InstancedMesh;
     cells: InstancedMesh[];
@@ -321,10 +354,7 @@ export const instanceWorldModel = (
   const previousView = hasLevels || groundCover || rigid ? new Matrix4() : undefined;
   const previousCasters = coverBounds ? new Frustum() : undefined;
   let restricted = false;
-  const colourFrustum = new Frustum(),
-    shadowFrustum = new Frustum();
-  const colourProjection = new Matrix4(),
-    shadowProjection = new Matrix4();
+  let localView: ReturnType<typeof createInstanceView> | undefined;
   let disposed = false;
   return {
     container,
@@ -337,26 +367,25 @@ export const instanceWorldModel = (
       casters?: Frustum,
       // Preserve nearby placements that select a shared detail level for the batch.
       keepNear = 0,
+      shared?: ReturnType<typeof createInstanceView>,
     ) => {
       if (disposed || !pools.length) return;
-      previousView?.copy(colourProjection);
-      colourProjection
-        .multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse)
-        .multiply(container.matrixWorld);
+      let viewData = shared;
+      if (!viewData?.world.equals(container.matrixWorld)) {
+        viewData = localView ??= createInstanceView();
+        viewData.update(camera, shadowCamera, container.matrixWorld);
+      }
+      const {
+        colourProjection,
+        shadowProjection,
+        colourFrustum,
+        shadowFrustum,
+        localEye,
+      } = viewData;
       const moved = previousView && !previousView.equals(colourProjection);
-      shadowProjection
-        .multiplyMatrices(
-          shadowCamera.projectionMatrix,
-          shadowCamera.matrixWorldInverse,
-        )
-        .multiply(container.matrixWorld);
+      previousView?.copy(colourProjection);
       const perspective = "fov" in camera;
-      if (coverBounds && perspective && (groundCover || hasLevels || keepNear))
-        localEye
-          .copy(camera.position)
-          .applyMatrix4(toLocal.copy(container.matrixWorld).invert());
-      const retain =
-        perspective && keepNear > 0 ? keepNear * toLocal.getMaxScaleOnAxis() : 0;
+      const retain = perspective && keepNear > 0 ? keepNear * viewData.inverseScale : 0;
       // The density uses the active render target, including the planar reflection.
       // Reflections use a shorter distance budget and reuse the main shadow map.
       const mirror = camera.userData.worldReflection === true;
@@ -375,7 +404,7 @@ export const instanceWorldModel = (
       let band = levels?.get(camera);
       const screenScale =
         pixelHeight * Math.abs(camera.projectionMatrix.elements[5]) * 0.5;
-      const density = screenScale * container.matrixWorld.getMaxScaleOnAxis();
+      const density = screenScale * viewData.scale;
       // The clip-space w coordinate is the eye-space depth, so off-axis props
       // retain their size. An object crossing the eye plane stays fully detailed.
       const m = colourProjection.elements;
@@ -432,9 +461,6 @@ export const instanceWorldModel = (
       }
       const coverPixels =
         coverDiameter > 0 && !perspective ? coverDiameter * density : Infinity;
-      // All detail levels in a batch use the same local planes for each pass.
-      let colourReady = false,
-        shadowReady = false;
       for (const pool of pools) {
         if (pool.shadow && mirror) continue;
         const patch = !pool.shadow && !mirror ? undergrowth?.patch : undefined;
@@ -499,11 +525,6 @@ export const instanceWorldModel = (
         pool.density = density;
         pool.projection.copy(projection);
         const frustum = pool.shadow ? shadowFrustum : colourFrustum;
-        if (!(pool.shadow ? shadowReady : colourReady)) {
-          frustum.setFromProjectionMatrix(projection);
-          if (pool.shadow) shadowReady = true;
-          else colourReady = true;
-        }
         const rank = !pool.shadow && !pool.primary ? picks : undefined;
         if (rank) {
           for (const slot of rank) {

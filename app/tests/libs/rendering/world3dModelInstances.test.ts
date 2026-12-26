@@ -17,6 +17,7 @@ import {
 } from "three";
 import { createFoundationShade } from "@/libs/rendering/world3d/foundationShade";
 import {
+  createInstanceView,
   instanceWorldModel,
   WORLD_MODEL_RENDER_LAYER,
   WORLD_MODEL_SHADOW_LAYER,
@@ -66,6 +67,32 @@ const fixture = (groundCover = false) => {
     },
   };
 };
+
+it("shares sector planes only for siblings in the same coordinate system", () => {
+  const f = fixture();
+  try {
+    const camera = f.camera(0),
+      shadow = f.camera(100);
+    const view = createInstanceView();
+    view.update(camera, shadow, f.owner.container.matrixWorld);
+    const cull = () =>
+      f.owner.updateCulling(camera, shadow, Infinity, Infinity, undefined, 0, view);
+    cull();
+    expect(f.colour.count).toBe(2);
+    expect(f.shadow.count).toBe(1);
+    f.owner.container.position.x = -100;
+    f.owner.container.updateMatrixWorld();
+    cull();
+    expect(f.colour.count).toBe(1);
+    expect(f.shadow.count).toBe(0);
+    view.update(camera, shadow, f.owner.container.matrixWorld);
+    cull();
+    expect(f.colour.count).toBe(1);
+    expect(f.shadow.count).toBe(0);
+  } finally {
+    f.dispose();
+  }
+});
 
 it("keeps independent camera and shadow cell sets and uploads only a changed set", () => {
   const f = fixture();

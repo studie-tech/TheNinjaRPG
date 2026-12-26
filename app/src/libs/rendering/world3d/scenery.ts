@@ -16,7 +16,10 @@ import {
   createUndergrowth,
   createVergeShelter,
 } from "@/libs/rendering/world3d/groundCover";
-import { instanceWorldModel } from "@/libs/rendering/world3d/modelInstances";
+import {
+  createInstanceView,
+  instanceWorldModel,
+} from "@/libs/rendering/world3d/modelInstances";
 import { acquireModelMedia } from "@/libs/rendering/world3d/modelMedia";
 import { acquirePlant } from "@/libs/rendering/world3d/plantGeometry";
 import published from "@/libs/rendering/world3d/scenery.json";
@@ -78,6 +81,7 @@ export const instanceWorldScenery = async (
   const trunks = createTreeTrunks(sectorPosition ?? container.position);
   const lights = createVillageLamps(container);
   const releases: ReturnType<typeof acquireModelMedia>["release"][] = [];
+  const instanceView = createInstanceView();
   const instances: ReturnType<typeof instanceWorldModel>[] = [];
   let cargo: ReturnType<typeof createStreetCargo> | undefined;
   let disposed = false;
@@ -217,8 +221,19 @@ export const instanceWorldScenery = async (
         casters?: Frustum,
       ) => {
         cargo?.update(camera, coverRange);
-        for (const batch of instances)
-          batch.updateCulling(camera, shadowCamera, coverRange, pixelHeight, casters);
+        if (instances.length) {
+          instanceView.update(camera, shadowCamera, container.matrixWorld);
+          for (const batch of instances)
+            batch.updateCulling(
+              camera,
+              shadowCamera,
+              coverRange,
+              pixelHeight,
+              casters,
+              0,
+              instanceView,
+            );
+        }
         lights.update(camera, pixelHeight ?? Infinity);
       },
       missingAssets:

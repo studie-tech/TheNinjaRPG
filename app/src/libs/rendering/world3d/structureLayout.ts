@@ -3,6 +3,7 @@ import { Matrix4 } from "three";
 import { type CombatBiome, WAR_SHRINE_IMAGE_BY_BIOME } from "@/drizzle/constants";
 import type { VillageStructure } from "@/drizzle/schema";
 import type { TerrainHex } from "@/libs/hexgrid";
+import { planVillageLandscape } from "@/libs/rendering/villageLandscape";
 import type { ModelMediaReference } from "@/libs/rendering/world3d/modelMedia";
 import type { ModelTextureReference } from "@/libs/rendering/world3d/modelTextures";
 import published from "@/libs/rendering/world3d/structures.json";
@@ -16,7 +17,12 @@ import {
   resolveStructureTerrainSpec,
   type TerrainSpec,
 } from "@/libs/sector-map/terrains";
+import type { NormalizedSectorMap } from "@/libs/sector-map/types";
 import { getSectorTileKey } from "@/libs/sector-map/validation";
+import {
+  getVillageWallDecorationClearanceKeys,
+  type VillageWallPlan,
+} from "@/libs/sector-map/village-walls";
 import { transformImageUrl } from "@/utils/image";
 
 export const STRUCTURE_CLEARANCE = 0.35;
@@ -33,6 +39,35 @@ const byArtwork = new Map<string, WorldStructureDefinition>(
 const dungeonEntrances = new Set(
   Object.values(WAR_SHRINE_IMAGE_BY_BIOME).map(transformImageUrl),
 );
+
+/** Route streets and orient entrances on the unmodified terrain. The resulting
+ * layout can cross the worker boundary without carrying grid or scene objects. */
+export const planWorldSettlement = (
+  grid: Grid<TerrainHex>,
+  structures: VillageStructure[],
+  map: NormalizedSectorMap,
+  villageWallPlan: VillageWallPlan | null,
+) => {
+  const roads = planVillageLandscape(grid, structures, villageWallPlan);
+  const wallsToClear = villageWallPlan
+    ? getVillageWallDecorationClearanceKeys(villageWallPlan)
+    : new Set<string>();
+  const sites = worldStructureLayout(structures, grid, {
+    roads,
+    walls: wallsToClear,
+    spawns: new Set(
+      map.anchors
+        .filter((anchor) => anchor.key.startsWith("spawn."))
+        .map((anchor) => getSectorTileKey(anchor.x, anchor.y)),
+    ),
+    gates: new Set(
+      villageWallPlan?.edges
+        .filter((edge) => edge.kind === "gate")
+        .map(({ tile }) => getSectorTileKey(tile.x, tile.y)),
+    ),
+  });
+  return { roads, wallsToClear, sites };
+};
 
 /** Preserve shared service campuses while excluding hidden and off-map structures. */
 export const worldStructureLayout = (

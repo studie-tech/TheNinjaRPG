@@ -85,7 +85,7 @@ export const createStructureBatches = (
       if (group) group.sites.push(surface);
       else groups.set(key, { material: m, sites: [surface] });
     },
-    prepare: () => {
+    prepare: async (signal: AbortSignal, yieldToFrame?: () => Promise<void>) => {
       for (const { material, sites } of groups.values()) {
         // The shell retains exposed eaves and walls. A shadow map cannot
         // resolve the interior tile seams or the paint on the near model.
@@ -111,10 +111,20 @@ export const createStructureBatches = (
         for (const { mesh, shell } of sites) {
           const source = shell ?? mesh.geometry;
           if (geometries.has(source)) continue;
+          // A dense village can finish all its model leases together. Split
+          // packing at geometry boundaries, before allocating the GPU batch.
+          if (yieldToFrame) {
+            await yieldToFrame();
+            signal.throwIfAborted();
+          }
           const compact = snow ? source : packSurface(source, glass);
           vertices += compact.getAttribute("position").count;
           indices += compact.index?.count ?? 0;
           geometries.set(source, compact);
+        }
+        if (yieldToFrame) {
+          await yieldToFrame();
+          signal.throwIfAborted();
         }
         const mesh = new BatchedMesh(sites.length, vertices, indices, material);
         mesh.name = snow ? "roof-snow" : glass ? "distant-panes" : "distant-buildings";
@@ -169,7 +179,8 @@ export const createStructureBatches = (
     },
     update: () => {
       for (const { mesh, sites, snow } of draws) {
-        let visible = false;
+        let visible = false,
+          inView = false;
         for (const [i, surface] of sites.entries()) {
           const { view } = surface.site;
           const batched =
@@ -182,8 +193,12 @@ export const createStructureBatches = (
           // Restore all casters before the next view's shadow pass.
           mesh.setVisibleAt(i, batched);
           visible ||= batched;
+          inView ||= batched && !view.offscreen;
         }
         mesh.visible = visible;
+        // A whole district can be offscreen but still cast into the street.
+        // Keep its depth draw without submitting an empty colour batch.
+        mesh.layers.set(inView ? 0 : WORLD_MODEL_SHADOW_LAYER);
       }
       // Distant sites already cast from the packed batch.
       for (const { surface, caster } of casters) caster.visible = surface.visible;
@@ -244,6 +259,10 @@ const packSurface = (source: BufferGeometry, glass: boolean) => {
     }
     result.setAttribute(name, new BufferAttribute(packed, itemSize, normalized));
   }
+  // Every packed vertex is referenced. Bound those vertices directly so
+  // BatchedMesh need not scan both index streams to recover the same bounds.
+  result.computeBoundingBox();
+  result.computeBoundingSphere();
   return result;
 };
 

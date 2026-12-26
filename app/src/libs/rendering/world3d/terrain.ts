@@ -3,6 +3,7 @@ import { HEX_ASPECT_RATIO } from "@/drizzle/constants";
 import type { TerrainHex } from "@/libs/hexgrid";
 import { type LinearColor, linearRenderColor } from "@/libs/rendering/color";
 import { LAND_STEP, SEABED_STEP } from "@/libs/rendering/terrainElevation";
+import { terrainBuffers } from "@/libs/rendering/world3d/terrainBuffers";
 import { isWinterLandscape } from "@/libs/rendering/world3d/winterLandscape";
 import { resolveWorldTerrain } from "@/libs/rendering/worldArt";
 import { WORLD_HEX_RADIUS } from "@/libs/sector-map/footing";
@@ -358,8 +359,7 @@ export const buildWorldTerrain = (
     }
   }
   return {
-    solid: { ...finish(solid), transition: new Uint8Array(transition) },
-    water: finish(water),
+    ...terrainBuffers(solid, water, new Uint8Array(transition), ice, tiles),
     ice,
     quay,
     tiles,
@@ -561,13 +561,6 @@ const triangle = (
   }
   target.tileIndices.push(tile);
 };
-const finish = (source: ReturnType<typeof buffer>) => ({
-  shore: new Uint8Array(source.shore),
-  positions: new Float32Array(source.positions),
-  colours: new Float32Array(source.colours),
-  tileIndices: new Uint32Array(source.tileIndices),
-});
-
 type IceCell = Point & { y: number; banks: number; tile: number; water: boolean };
 
 type Surface = {

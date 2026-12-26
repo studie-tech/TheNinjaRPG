@@ -287,12 +287,17 @@ it("keeps the original picking and reflection surfaces and releases the sector i
     frame(25, edgeY - 0.01, false, 5000);
     expect(first.layers.isEnabled(0)).toBeFalse();
     expect(second.layers.isEnabled(0)).toBeTrue();
+    frame(0, edgeY + 1, false, 1);
+    expect(group.visible).toBeTrue();
+    expect(group.layers.isEnabled(0)).toBeFalse();
+    expect(group.layers.isEnabled(WORLD_MODEL_SHADOW_LAYER)).toBeTrue();
     for (const [x, reflected] of [
       [0, true],
       [25, false],
       [0, false],
     ] as const) {
       frame(x, edgeY - 0.01, reflected, 1);
+      expect(group.layers.isEnabled(0)).toBeTrue();
       expect(group.getVisibleAt(0) && group.getVisibleAt(1)).toBeTrue();
       expect(shadows.every((mesh) => !mesh.visible)).toBeTrue();
       group.onBeforeRender(
