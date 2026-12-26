@@ -1655,7 +1655,11 @@ export const createWorldTravelScene = async (options: TravelSceneOptions) => {
     }
     if (!["w", "a", "s", "d", "q", "e"].includes(key)) return;
     event.preventDefault();
-    if (!event.repeat) walker.key(key);
+    if (!event.repeat) {
+      // Once steering starts, Space belongs to the map even after using a HUD button.
+      game.canvas.focus({ preventScroll: true });
+      walker.key(key);
+    }
   };
   // The first drag can focus the canvas while WASD is already held.
   const focusIn = (event: FocusEvent) => {

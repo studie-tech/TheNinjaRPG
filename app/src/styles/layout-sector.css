@@ -761,6 +761,10 @@ button.minimap-control:hover,
   border-radius: 4px;
 }
 
+.sector-header:has(.player-status-more:not([hidden])) .world-warning {
+  display: none;
+}
+
 .sector-player-status {
   display: grid;
   grid-template-columns: 52px minmax(0, 1fr) auto;

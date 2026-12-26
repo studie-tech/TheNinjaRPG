@@ -875,6 +875,39 @@ it.each([4, 15])(
   },
 );
 
+it("hands Space from a focused map button to jumping once movement starts", async () => {
+  const f = stillMap();
+  f.state.thirdPerson = true;
+  const scene = await createWorldTravelScene(f.options);
+  const canvas = f.game.canvas;
+  canvas.tabIndex = 0;
+  const button = document.createElement("button");
+  const input = document.createElement("input");
+  document.body.append(canvas, button, input);
+  const press = (key: string) =>
+    document.activeElement!.dispatchEvent(
+      new KeyboardEvent("keydown", { key, bubbles: true, cancelable: true }),
+    );
+  try {
+    f.advance(1000);
+    input.focus();
+    expect(press("w")).toBe(true);
+    expect(document.activeElement).toBe(input);
+    button.focus();
+    expect(press(" ")).toBe(true);
+    expect(press("Shift")).toBe(true);
+    expect(document.activeElement).toBe(button);
+    expect(press("w")).toBe(false);
+    expect(document.activeElement).toBe(canvas);
+    expect(press(" ")).toBe(false);
+  } finally {
+    canvas.remove();
+    button.remove();
+    input.remove();
+    scene.dispose();
+  }
+});
+
 it("continues held movement on canvas focus and stops when focus leaves the game", async () => {
   const f = stillMap();
   f.state.thirdPerson = true;
