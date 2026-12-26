@@ -43,6 +43,7 @@ import {
   type CharacterAnimationName,
   type CharacterBody,
   characterAnimationNames,
+  characterBodyStyles,
 } from "@/validators/characterSprites";
 
 /** Edit a native design in context, prepare verified CDN resources, then save through the asset form. */
@@ -169,7 +170,7 @@ export function CharacterAssetEditor({
         <div className="grid items-start gap-4 @[480px]:grid-cols-[18rem_minmax(0,1fr)]">
           <aside className="min-w-0 space-y-3 rounded border p-3 @[480px]:sticky @[480px]:top-4">
             <fieldset aria-label="Preview gender" className="grid grid-cols-2 gap-1.5">
-              {(["male", "female"] as const).map((value) => (
+              {characterBodyStyles.map((value) => (
                 <Button
                   key={value}
                   type="button"

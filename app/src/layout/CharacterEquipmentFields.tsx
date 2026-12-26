@@ -37,7 +37,10 @@ import type {
   CharacterAnimationName,
   CharacterBody,
 } from "@/validators/characterSprites";
-import { characterAnimationNames } from "@/validators/characterSprites";
+import {
+  characterAnimationNames,
+  characterBodyStyles,
+} from "@/validators/characterSprites";
 
 /** Preview item and variant drafts with explicit inheritance, shared wardrobe controls and the game resolver. */
 export const CharacterEquipmentFields = <
@@ -96,7 +99,7 @@ export const CharacterEquipmentFields = <
           aria-label="Equipment preview"
         >
           <fieldset className="grid grid-cols-2 gap-1.5" aria-label="Preview gender">
-            {(["male", "female"] as const).map((value) => (
+            {characterBodyStyles.map((value) => (
               <Button
                 key={value}
                 type="button"

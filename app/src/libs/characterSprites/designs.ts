@@ -4,6 +4,7 @@ import { characterBodyParts } from "@/validators/characterAsset";
 import type { CharacterModelDesign } from "@/validators/characterModel";
 import type { CharacterBody, CharacterMaterial } from "@/validators/characterSprites";
 import {
+  characterBodyStyles,
   characterDyeRegions,
   characterDyeZones,
   characterMaterials,
@@ -22,7 +23,7 @@ export const characterDesignName = (name: string) =>
 /** Offer palettes only when the chosen artwork provides them on every requested body. */
 export const characterDesignColors = (
   config: CharacterDesignConfig,
-  bodies: readonly CharacterBody[] = ["male", "female"],
+  bodies: readonly CharacterBody[] = characterBodyStyles,
   material?: CharacterMaterial,
 ) => {
   if ("format" in config) {
@@ -103,7 +104,7 @@ export const characterMaterialLabel = (
 export const characterDesignDyeZones = (config: CharacterDesignConfig) =>
   "format" in config
     ? characterDyeZones.filter((zone) =>
-        (["male", "female"] as const).every((body) =>
+        characterBodyStyles.every((body) =>
           characterDyeRegions[zone].some((region) =>
             config.surfaces[body].regions.includes(region),
           ),
@@ -114,7 +115,7 @@ export const characterDesignDyeZones = (config: CharacterDesignConfig) =>
           characterDyeRegions[zone].some((region) =>
             config.replacesBodyParts?.includes(characterBodyParts[region - 1]!),
           ) &&
-          (["male", "female"] as const).every((body) =>
+          characterBodyStyles.every((body) =>
             config.variants[
               `${body}/${config.defaultColor}/${config.defaultEyes}`
             ]?.some((sheet) => sheet.material === "cloth" && sheet.bodyRegions),

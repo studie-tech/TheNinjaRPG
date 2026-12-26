@@ -59,7 +59,10 @@ import { downloadBlob } from "@/utils/dom";
 import { canChangeContent } from "@/utils/permissions";
 import type { CharacterPlaygroundRecipe } from "@/validators/characterPlayground";
 import { characterPlaygroundRecipeValidator } from "@/validators/characterPlayground";
-import { characterAnimationNames } from "@/validators/characterSprites";
+import {
+  characterAnimationNames,
+  characterBodyStyles,
+} from "@/validators/characterSprites";
 
 type Recipe = CharacterPlaygroundRecipe;
 
@@ -402,7 +405,7 @@ function CharacterPlayground({ userId }: { userId: string }) {
                 className="mb-3 grid grid-cols-2 gap-2"
                 aria-label="Character gender"
               >
-                {(["male", "female"] as const).map((body) => (
+                {characterBodyStyles.map((body) => (
                   <Button
                     key={body}
                     type="button"

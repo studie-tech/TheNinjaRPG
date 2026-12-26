@@ -12,7 +12,7 @@ import {
 } from "three";
 import type { GLTF } from "three/addons/loaders/GLTFLoader.js";
 import { z } from "zod";
-import { characterAnimationNames } from "@/validators/characterSprites";
+import { characterMotionNames } from "@/validators/characterSprites";
 
 export const characterGroundNode = "character_ground_contact";
 const groundTrack = `${characterGroundNode}.position[y]`;
@@ -48,7 +48,7 @@ const contactValidator = z
   .object({
     version: z.literal(1),
     motions: z.partialRecord(
-      z.enum(characterAnimationNames.filter((name) => name !== "stand")),
+      z.enum(characterMotionNames),
       z
         .array(curveValidator)
         .min(1)

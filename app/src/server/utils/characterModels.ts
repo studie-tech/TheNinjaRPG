@@ -23,7 +23,7 @@ import {
   characterFlameValidator,
   characterModelProfileValidator,
 } from "@/validators/characterModel";
-import { characterMaterials } from "@/validators/characterSprites";
+import { characterBodyStyles, characterMaterials } from "@/validators/characterSprites";
 
 type ModelBody = CharacterModelProfile["variants"]["male"];
 type ModelVariant = ModelBody["main"][number];
@@ -114,14 +114,14 @@ export const validateCharacterModelResources = async (
     pieces(body).flatMap(levels),
   );
   const unchanged = new Set(
-    (["male", "female"] as const).filter(
+    characterBodyStyles.filter(
       (body) =>
         previous?.presentation &&
         canonicalJson(previous.variants[body]) === canonicalJson(model.variants[body]),
     ),
   );
   const changed = new Map(
-    (["male", "female"] as const)
+    characterBodyStyles
       .filter((body) => !unchanged.has(body))
       .flatMap((body) =>
         pieces(model.variants[body])
@@ -215,7 +215,7 @@ export const validateCharacterModelResources = async (
     }
     return rig;
   };
-  for (const body of ["male", "female"] as const) {
+  for (const body of characterBodyStyles) {
     if (unchanged.has(body)) {
       model.presentation.surfaces[body] = previous!.presentation!.surfaces[body];
       continue;

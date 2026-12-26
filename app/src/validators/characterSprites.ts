@@ -63,9 +63,8 @@ export const characterItemFields = z.object({
 export type CharacterEquipmentProfile = string;
 export type CharacterColor = string;
 export type CharacterBody = (typeof characterBodyStyles)[number];
-/** Shared clip names for authored layouts, renderer playback and editor choices. */
-export const characterAnimationNames = [
-  "stand",
+/** Rig motions with authored clips. Standing reuses the idle clip. */
+export const characterMotionNames = [
   "idle",
   "combat",
   "walk",
@@ -80,6 +79,8 @@ export const characterAnimationNames = [
   "block",
   "die",
 ] as const;
+/** Shared animation choices for authored layouts, renderer playback and editors. */
+export const characterAnimationNames = ["stand", ...characterMotionNames] as const;
 export type CharacterAnimationName = (typeof characterAnimationNames)[number];
 /** North, lower-left, south, lower-right, upper-left and upper-right facings. */
 export type CharacterDirection = 0 | 1 | 2 | 3 | 4 | 5;

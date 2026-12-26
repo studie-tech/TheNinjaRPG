@@ -3,12 +3,14 @@ import type { GLTF } from "three/addons/loaders/GLTFLoader.js";
 import { z } from "zod";
 import { type Drape, drapeFall } from "@/libs/rendering/world3d/characterDrape";
 import type { CharacterModelAnimations } from "@/validators/characterModel";
-import { characterAnimationNames } from "@/validators/characterSprites";
+import { characterMotionNames } from "@/validators/characterSprites";
 
-const names = characterAnimationNames.filter((name) => name !== "stand");
-const sourcesValidator = z.record(z.enum(names), z.string().regex(/^[a-f0-9]{64}$/));
+const sourcesValidator = z.record(
+  z.enum(characterMotionNames),
+  z.string().regex(/^[a-f0-9]{64}$/),
+);
 const variantsValidator = z.partialRecord(
-  z.enum(names),
+  z.enum(characterMotionNames),
   z
     .array(z.string().regex(/^[a-f0-9]{64}$/))
     .min(1)
@@ -79,7 +81,7 @@ export const readCharacterClothMotions = (model: GLTF) => {
   }
   const sources = sourcesValidator.parse(raw);
   const declared = variantsValidator.parse(rawVariants ?? {});
-  const entries = names.flatMap((name) => [
+  const entries = characterMotionNames.flatMap((name) => [
     { name, key: `cloth:${name}` },
     ...(declared[name] ?? []).map((hash) => ({
       name,
@@ -184,7 +186,9 @@ export const readCharacterClothMotions = (model: GLTF) => {
     }
   }
   const result = {
-    clips: clips.filter((clip) => names.some((name) => clip.name === `cloth:${name}`)),
+    clips: clips.filter((clip) =>
+      characterMotionNames.some((name) => clip.name === `cloth:${name}`),
+    ),
     sources,
     variants,
   };
@@ -198,7 +202,7 @@ export const validateCharacterClothMotionSources = (
   motions: CharacterModelAnimations,
 ) =>
   cloth
-    ? names.map((name) => {
+    ? characterMotionNames.map((name) => {
         const clip =
           cloth.sources[name] === motions[name].sha256
             ? cloth.clips.find((clip) => clip.name === `cloth:${name}`)

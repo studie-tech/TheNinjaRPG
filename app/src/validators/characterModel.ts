@@ -8,6 +8,7 @@ import { characterCatalogIndexValidator } from "@/validators/characterManifest";
 import {
   characterAnimationNames,
   characterMaterials,
+  characterMotionNames,
 } from "@/validators/characterSprites";
 
 /** Bounded local emitter coordinates keep authored energy effects attached to rigid equipment. */
@@ -157,11 +158,7 @@ const grip = z
           bone: z.enum(["hand_r", "hand_l"]),
           restRotation: wristRotation.optional(),
           offsets: z.partialRecord(
-            z.enum(
-              characterAnimationNames.filter(
-                (name) => name !== "die" && name !== "stand",
-              ),
-            ),
+            z.enum(characterMotionNames.filter((name) => name !== "die")),
             wristOffsets,
           ),
         })
@@ -250,7 +247,7 @@ const variant = z.object({
 
 /** Custom body motions target the rig in its first main piece, including reduced detail resources. */
 const animations = z.record(
-  z.enum(characterAnimationNames.filter((name) => name !== "stand")),
+  z.enum(characterMotionNames),
   characterModelMediaValidator.refine(
     (media) => !media.textures?.length && media.decodedBytes <= 2 * 1024 * 1024,
     "A motion must contain no textures and use at most 2 MB of decoded data.",
