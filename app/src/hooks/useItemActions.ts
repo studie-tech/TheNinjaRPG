@@ -310,6 +310,7 @@ export const useConsumeItem = ({
   // Selecting the id alone keeps the travel map from rendering on every move.
   const {
     data: userId,
+    timeDiff,
     prepareUserUpdate,
     updateUser,
     refreshUser,
@@ -329,16 +330,45 @@ export const useConsumeItem = ({
       if (packReveal && onPackReveal) {
         onPackReveal(packReveal);
       } else if (data.success && "rewards" in data && data.rewards) {
-        showRewardToast(
-          data.notifications ?? [],
-          data.rewards,
-          data.message,
-          false,
-          undefined,
-          undefined,
-          data.cacheRewards,
-          data.petRewards,
-        );
+        // A bloodline reward only joins the history: refresh the swap list and tell the
+        // player when and at what cost they can swap to it, without holding up the profile.
+        const { rewards } = data;
+        if (rewards.reward_bloodlines.length > 0) {
+          void utils.bloodline.getUserHistoricBloodlines.invalidate();
+          void utils.bloodline.getSwapInfo
+            .fetch(undefined, { staleTime: 0 })
+            .catch(() => undefined)
+            .then((swap) =>
+              showRewardToast(
+                data.notifications ?? [],
+                rewards,
+                data.message,
+                false,
+                undefined,
+                undefined,
+                data.cacheRewards,
+                data.petRewards,
+                // The toast reads the deadline on the browser clock.
+                swap && {
+                  ...swap,
+                  availableAt:
+                    swap.availableAt &&
+                    new Date(new Date(swap.availableAt).getTime() + timeDiff),
+                },
+              ),
+            );
+        } else {
+          showRewardToast(
+            data.notifications ?? [],
+            rewards,
+            data.message,
+            false,
+            undefined,
+            undefined,
+            data.cacheRewards,
+            data.petRewards,
+          );
+        }
       } else {
         let message = data.message || "Consume failed";
         if ("notifications" in data && data.notifications) {

@@ -1,6 +1,8 @@
 import type { FederalStatus, LetterRank } from "@/drizzle/constants";
 import {
+  BLOODLINE_SWAP_COOLDOWN_HOURS,
   BLOODLINE_SWAP_FREE,
+  COST_SWAP_BLOODLINE,
   DIAMOND_BLOODLINE_RANKS,
   LetterRanks,
   PITY_BLOODLINE_ROLLS,
@@ -13,6 +15,7 @@ import type {
 } from "@/drizzle/schema";
 import { getUserFederalStatus } from "@/utils/paypal";
 import { isStaffMember } from "@/utils/permissions";
+import { getTimeLeftStr } from "@/utils/time";
 
 export type BloodlineCollectionProgress = {
   rank: LetterRank;
@@ -130,6 +133,60 @@ export const getBloodlineSwapAllowance = (
     isStaffFree,
     isFree: hasFreeSwapAvailable || isStaffFree,
   };
+};
+
+/** Where a player swaps to a bloodline in their history (Profile → Edit → Swap bloodline). */
+export const BLOODLINE_SWAP_HREF =
+  "/profile?tab=edit&settings=combat&setting=bloodline";
+
+/**
+ * When the next history swap opens: BLOODLINE_SWAP_COOLDOWN_HOURS after the last
+ * bloodline change, or `null` when there was none or the wait is over.
+ */
+export const getBloodlineSwapAvailableAt = (
+  lastChange: Date | null | undefined,
+  now = new Date(),
+) => {
+  if (!lastChange) return null;
+  const at = new Date(
+    new Date(lastChange).getTime() + BLOODLINE_SWAP_COOLDOWN_HOURS * 60 * 60 * 1000,
+  );
+  return at > now ? at : null;
+};
+
+/** What a history swap needs right now, as `getSwapInfo` reports it. */
+export type BloodlineSwapStatus = {
+  availableAt: Date | null;
+  isFree: boolean;
+  isStaffFree: boolean;
+  federalStatus: FederalStatus;
+};
+
+/** The price of a history swap: free for staff, free with a supporter swap, or reputation. */
+export const describeBloodlineSwapCost = (
+  status: Pick<BloodlineSwapStatus, "isFree" | "isStaffFree" | "federalStatus">,
+) => {
+  if (status.isStaffFree) return "free as staff";
+  if (status.isFree) {
+    const tier =
+      status.federalStatus.charAt(0) + status.federalStatus.slice(1).toLowerCase();
+    return `free with your ${tier} support`;
+  }
+  return `${COST_SWAP_BLOODLINE} reputation points`;
+};
+
+/**
+ * When a history swap opens and what it costs, to follow "You can swap to it", e.g.
+ * "in 4 days, 20 hours for 50 reputation points" or "now for free with your Gold support".
+ */
+export const describeBloodlineSwap = (
+  status: BloodlineSwapStatus,
+  now = new Date(),
+) => {
+  const at = status.availableAt && new Date(status.availableAt);
+  const when =
+    at && at > now ? `in ${getTimeLeftStr(at.getTime() - now.getTime())}` : "now";
+  return `${when} for ${describeBloodlineSwapCost(status)}`;
 };
 
 /** Why a bloodline is outside Diamond swaps: its rank, unreleased, or another village's. */
