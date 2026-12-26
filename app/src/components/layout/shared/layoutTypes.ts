@@ -13,7 +13,13 @@ export type LayoutImageSet = ReturnType<typeof getImageSet>;
 export type LayoutUserData = GameSettingsUser &
   Pick<
     NonNullable<UserWithRelations>,
-    "userId" | "username" | "status" | "village" | "tutorialOn" | "tutorialStep"
+    | "userId"
+    | "username"
+    | "status"
+    | "autoWakeUp"
+    | "village"
+    | "tutorialOn"
+    | "tutorialStep"
   >;
 
 export interface GameLayoutRenderProps {

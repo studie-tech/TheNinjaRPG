@@ -1,12 +1,18 @@
 "use client";
 
 import { createContext, useContext, useMemo, useState } from "react";
-import type { VillageStructure } from "@/drizzle/schema";
+import type { UserData, VillageStructure } from "@/drizzle/schema";
 import { useNavigationRouter } from "@/hooks/navigation";
+import { canAttemptAwakeAction } from "@/libs/actionReadiness";
 import { usePublicPathname } from "@/utils/routing";
 
 /** The retained sector owns movement and publishes its current, accessible services to the HUD. */
-export function useTravelNavigation(canVisitVillage: boolean) {
+export function useTravelNavigation(
+  canVisitVillage: boolean,
+  user: Pick<UserData, "status" | "autoWakeUp"> | null | undefined,
+) {
+  const canWalk = canAttemptAwakeAction(user);
+  const isHospitalized = user?.status === "HOSPITALIZED";
   const pathname = usePublicPathname();
   const router = useNavigationRouter();
   const [controls, setControls] = useState<HTMLElement | null>(null);
@@ -31,6 +37,10 @@ export function useTravelNavigation(canVisitVillage: boolean) {
       setBuildings,
       destination,
       setDestination,
+      canWalkTo(href: string) {
+        // A hospital visit must allow manual checkout even when automatic checkout is possible.
+        return canWalk && !(isHospitalized && href === "/hospital");
+      },
       visit(id: string) {
         setDestination(id);
         if (pathname !== "/travel") router.push("/travel");
@@ -43,6 +53,8 @@ export function useTravelNavigation(canVisitVillage: boolean) {
       returnToSector,
       buildings,
       destination,
+      canWalk,
+      isHospitalized,
       pathname,
       router,
     ],
@@ -57,12 +69,12 @@ export const TravelNavigationContext = createContext<ReturnType<
 export function useBuildingLink() {
   const navigation = useContext(TravelNavigationContext);
   return (href: string, structure?: VillageStructure) => {
+    if (!navigation?.canWalkTo(href)) return { href };
     // Opposing villages can link to the same route from different buildings.
-    const building = navigation?.buildings?.find(
+    const building = navigation.buildings?.find(
       (s) => s.route === href && (!structure || s.id === structure.id),
     );
-    if (!navigation || !building || building.longitude < 0 || building.latitude < 0)
-      return { href };
+    if (!building || building.longitude < 0 || building.latitude < 0) return { href };
     return {
       href,
       onNavigate(event: { preventDefault: () => void }) {

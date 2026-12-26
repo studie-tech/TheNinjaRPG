@@ -841,7 +841,7 @@ it.each([false, true])(
 
 /** Render the same retained footer slots supplied by the sector frame. */
 function TravelNavigationHarness({ children }: { children: ReactNode }) {
-  const value = useTravelNavigation(true);
+  const value = useTravelNavigation(true, actor);
   return (
     <TravelNavigationContext value={value}>
       <div>{children}</div>

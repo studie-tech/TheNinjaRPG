@@ -321,7 +321,13 @@ describe("responsive sector menus", () => {
   const props = (): GameLayoutRenderProps => ({
     children: <p>Route content</p>,
     variant: "sector",
-    userData: { userId: "actor", tutorialOn: true, tutorialStep: 0 } as never,
+    userData: {
+      userId: "actor",
+      status: "AWAKE",
+      autoWakeUp: true,
+      tutorialOn: true,
+      tutorialStep: 0,
+    } as never,
     isSignedInLayout: true,
     isCombatPage: false,
     navbarMenuItems: [],
@@ -523,6 +529,40 @@ describe("responsive sector menus", () => {
     expect(wheel.querySelectorAll("[data-key]")).toHaveLength(8);
     fireEvent.click(view.getByRole("button", { name: "Menu" }));
     expect(input.onRightSideBarOpenChange).toHaveBeenCalledWith(true);
+  });
+
+  it("keeps recovery links direct as readiness changes with a loaded village", () => {
+    let buildingLink!: ReturnType<typeof useBuildingLink>;
+    function Services() {
+      const setBuildings = useContext(TravelNavigationContext)?.setBuildings;
+      useEffect(() => {
+        setBuildings?.(
+          ["/home", "/hospital", "/combat"].map(
+            (route) =>
+              ({ id: route, route, longitude: 3, latitude: 2 }) as VillageStructure,
+          ),
+        );
+      }, [setBuildings]);
+      buildingLink = useBuildingLink();
+      return <div aria-label="Map host" />;
+    }
+    vi.spyOn(travelHost, "SectorTravelHost").mockImplementation(Services);
+    const input = props();
+    const user = input.userData!;
+    const layout = (status: typeof user.status, autoWakeUp = true) => (
+      <SectorGameLayout {...input} userData={{ ...user, status, autoWakeUp }} />
+    );
+    const view = render(layout("AWAKE"));
+    expect(buildingLink("/home").onNavigate).toBeDefined();
+    view.rerender(layout("ASLEEP", false));
+    expect(buildingLink("/home")).toEqual({ href: "/home" });
+    view.rerender(layout("ASLEEP"));
+    expect(buildingLink("/home").onNavigate).toBeDefined();
+    view.rerender(layout("HOSPITALIZED"));
+    expect(buildingLink("/hospital")).toEqual({ href: "/hospital" });
+    expect(buildingLink("/home").onNavigate).toBeDefined();
+    view.rerender(layout("BATTLE"));
+    expect(buildingLink("/combat")).toEqual({ href: "/combat" });
   });
 
   it("only lists and walks to available village services and keeps off-map links direct", () => {

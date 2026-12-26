@@ -304,6 +304,7 @@ const GameLayoutController: React.FC<GameLayoutControllerProps> = ({
     userId: user.userId,
     username: user.username,
     status: user.status,
+    autoWakeUp: user.autoWakeUp,
     rank: user.rank,
     village: user.village,
     tutorialOn: user.tutorialOn,
