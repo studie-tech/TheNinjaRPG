@@ -117,6 +117,7 @@ export const PUBLIC_PAGE_ROUTES = [
   "/manual/recruitment",
   "/manual/review",
   "/manual/review/battlefield",
+  "/manual/review/new",
   "/manual/rewards",
   "/manual/resource_silos",
   "/manual/sageMode",

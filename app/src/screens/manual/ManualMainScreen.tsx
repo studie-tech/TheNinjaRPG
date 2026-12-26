@@ -42,6 +42,7 @@ import Link from "@/layout/Link";
 import { MinigameGrid } from "@/layout/MinigameGrid";
 import { StaffPlayerViewSwitch } from "@/layout/StaffPlayerViewSwitch";
 import {
+  canAuthorContent,
   canChangeContent,
   canControlBackups,
   canManageTournaments,
@@ -63,7 +64,7 @@ export function ManualMainScreen() {
       name: "splash",
       label: "Welcome board",
       img: IMG_MANUAL_SPLASH,
-      visible: canEditContent,
+      visible: canAuthorContent(role),
     },
     { name: "combat", label: "Combat", img: IMG_MANUAL_COMBAT },
     { name: "bloodline", label: "Bloodlines", img: IMG_MANUAL_BLOODLINE },

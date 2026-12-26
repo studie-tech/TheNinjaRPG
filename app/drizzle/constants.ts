@@ -613,6 +613,8 @@ export const UserRoles = [
   "HEAD_EVENT",
   "EVENT",
   "CODER",
+  "JR_CONTENT",
+  "JR_EVENT",
 ] as const;
 export type UserRole = (typeof UserRoles)[number];
 
@@ -642,6 +644,8 @@ export const StaffApplicationApprovalStates = ["APPROVED", "REJECTED"] as const;
 
 // Roles users are allowed to apply for
 export const StaffApplicationTargetRoles = [
+  "JR_CONTENT",
+  "JR_EVENT",
   "CONTENT",
   "BALANCE",
   "HEAD_CONTENT",

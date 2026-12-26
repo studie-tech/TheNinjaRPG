@@ -22,7 +22,10 @@ import type { ZodAllTags } from "@/validators/combat";
 
 /** Hook used when creating frontend forms for editing AIs */
 export const useAiEditForm = (
-  user: UserData & { jutsus: UserJutsu[]; items: UserItem[] },
+  user: UserData & {
+    jutsus: Pick<UserJutsu, "jutsuId">[];
+    items: Pick<UserItem, "itemId" | "dropChancePerc">[];
+  },
 ) => {
   // Process data for form
   const processedUser = {

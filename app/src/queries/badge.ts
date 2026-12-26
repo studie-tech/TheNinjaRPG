@@ -3,8 +3,8 @@
  */
 import { asc, countDistinct, desc, eq, min } from "drizzle-orm";
 import { nanoid } from "nanoid";
-import { IMG_AVATAR_DEFAULT } from "@/drizzle/constants";
 import { actionLog, badge, userBadge, userData } from "@/drizzle/schema";
+import { newBadgeValues } from "@/libs/contentReview/defaults";
 import type { DrizzleClient } from "@/server/db";
 import type { ZodBadgeType } from "@/validators/badge";
 
@@ -110,13 +110,7 @@ export const insertActionLogForUpdate = (
 export const insertBadgeForCreate = (
   client: Pick<DrizzleClient, "insert">,
   id: string,
-) =>
-  client.insert(badge).values({
-    id: id,
-    name: `New Badge - ${id}`,
-    image: IMG_AVATAR_DEFAULT,
-    description: "",
-  });
+) => client.insert(badge).values(newBadgeValues(id));
 
 /** Build the `badge` deletion for `delete`, using predicates on `id`. */
 export const deleteBadgeForDelete = (

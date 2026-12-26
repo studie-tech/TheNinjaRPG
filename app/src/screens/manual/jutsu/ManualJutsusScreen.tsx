@@ -16,6 +16,7 @@ import ItemWithEffects from "@/layout/ItemWithEffects";
 import JutsuFiltering, { getFilter, useFiltering } from "@/layout/JutsuFiltering";
 import Link from "@/layout/Link";
 import ListLoader from "@/layout/ListLoader";
+import { SuggestNewContent } from "@/layout/SuggestNewContent";
 import { useInfinitePagination } from "@/libs/pagination";
 import { canChangeContent } from "@/utils/permissions";
 import { useUserDataSelector } from "@/utils/UserContext";
@@ -108,6 +109,7 @@ export function ManualJutsusScreen() {
         initialBreak={true}
         topRightContent={
           <div className="flex flex-row items-center gap-1">
+            <SuggestNewContent type="JUTSU" />
             {userData && canChangeContent(userData.role) && (
               <>
                 <Button

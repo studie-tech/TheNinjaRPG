@@ -41,11 +41,15 @@ beforeEach(() => {
   vi.spyOn(ContentBox, "default").mockImplementation(({ children }) => (
     <div>{children}</div>
   ));
-  vi.spyOn(EditContent, "EditContent").mockImplementation(({ onAccept }) => (
-    <button type="button" onClick={(e) => onAccept?.(e)}>
-      Save to Database
-    </button>
-  ));
+  vi.spyOn(EditContent, "EditContent").mockImplementation(({ onAccept, showSubmit }) =>
+    !showSubmit ? (
+      <span>Review required</span>
+    ) : (
+      <button type="button" onClick={(e) => onAccept?.(e)}>
+        Save to Database
+      </button>
+    ),
+  );
   vi.spyOn(SuggestChange, "SuggestChange").mockImplementation(({ label }) => (
     <span>{label}</span>
   ));
@@ -73,7 +77,7 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
-it("refreshes the saved title once and offers its editors a suggestion instead", async () => {
+async function renderTitle() {
   const params = Promise.resolve({ titleid: title.id });
   let view: ReturnType<typeof render>;
   await act(async () => {
@@ -85,8 +89,24 @@ it("refreshes the saved title once and offers its editors a suggestion instead",
       </QueryClientProvider>,
     );
   });
-  expect(view!.getByText("Suggest instead")).toBeDefined();
-  fireEvent.click(view!.getByRole("button", { name: "Save to Database" }));
+  return view!;
+}
+
+it.each(["JR_CONTENT", "JR_EVENT"] as const)(
+  "offers %s a suggestion without a save action",
+  async (role) => {
+    mockUserContextValue({ data: { userId: "junior", role } } as never);
+    const view = await renderTitle();
+    expect(view.getByText("Suggest a change")).toBeDefined();
+    expect(view.queryByRole("button", { name: "Save to Database" })).toBeNull();
+    expect(save).not.toHaveBeenCalled();
+  },
+);
+
+it("refreshes the saved title once and offers its editors a suggestion instead", async () => {
+  const view = await renderTitle();
+  expect(view.getByText("Suggest instead")).toBeDefined();
+  fireEvent.click(view.getByRole("button", { name: "Save to Database" }));
   await waitFor(() => expect(save).toHaveBeenCalledTimes(1));
   const saved = { success: true, message: "Title updated" };
   await act(async () => {

@@ -24,7 +24,6 @@ import { nanoid } from "nanoid";
 import type { z } from "zod";
 import {
   COST_RESKIN_JUTSU,
-  IMG_AVATAR_DEFAULT,
   JUTSU_TRANSFER_DAYS,
   JUTSU_TRANSFER_MAX_LEVEL,
 } from "@/drizzle/constants";
@@ -45,6 +44,7 @@ import {
   userJutsu,
   userQueue,
 } from "@/drizzle/schema";
+import { newJutsuValues } from "@/libs/contentReview/defaults";
 import type { JutsuCapFlags, JutsuEquipCap } from "@/libs/jutsu";
 import { JUTSU_FREE_TRANSFER_MARKER } from "@/libs/jutsu";
 import type { getJutsuReskinMechanics } from "@/libs/jutsu/reskins";
@@ -541,22 +541,7 @@ export const insertActionLogForCreateLinkedReskin = (
 export const insertJutsuForCreate = (
   client: Pick<DrizzleClient, "insert">,
   id: string,
-) =>
-  client.insert(jutsu).values({
-    id,
-    name: `New Jutsu - ${id}`,
-    description: "New jutsu description",
-    battleDescription: "%user uses %jutsu on %target",
-    effects: [],
-    range: 1,
-    requiredRank: "STUDENT",
-    requiredLevel: 1,
-    target: "OTHER_USER",
-    jutsuType: "AI",
-    statClassification: "None",
-    elementClassification: "None",
-    image: IMG_AVATAR_DEFAULT,
-  });
+) => client.insert(jutsu).values(newJutsuValues(id));
 
 /** Build the `jutsu` insert for `clone`. */
 export const insertJutsuForClone = (

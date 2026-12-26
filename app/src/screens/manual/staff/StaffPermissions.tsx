@@ -182,6 +182,14 @@ const staffRoles = {
     description:
       "Handles initial reports, warnings and silences; cannot issue account or trade bans.",
   },
+  JR_CONTENT: {
+    name: "Junior Content",
+    description: "Designs content and submits new entries and edits for review.",
+  },
+  JR_EVENT: {
+    name: "Junior Event",
+    description: "Designs events and submits new entries and edits for review.",
+  },
   HEAD_CONTENT: {
     name: "Head Content",
     description:
@@ -344,6 +352,14 @@ const permissionGroups: PermissionGroup[] = [
         name: "Create, edit and delete game content",
         note: "Includes items, jutsu, bloodlines, quests and AI opponents. Content changes can affect everyone, even when profile editing is self-only.",
         access: allowed(permissions.canChangeContent),
+      },
+      {
+        name: "Suggest new content",
+        access: allowed(permissions.canSuggestNewContent),
+      },
+      {
+        name: "Review and approve content suggestions",
+        access: allowed(permissions.canReviewContent),
       },
       { name: "Test hidden quests", access: allowed(permissions.canPlayHiddenQuests) },
       {

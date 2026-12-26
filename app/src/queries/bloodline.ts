@@ -28,6 +28,7 @@ import {
   userItem,
   userSkill,
 } from "@/drizzle/schema";
+import { newBloodlineValues } from "@/libs/contentReview/defaults";
 import type { DrizzleClient } from "@/server/db";
 import {
   completedQuestHistoryRelation,
@@ -185,17 +186,7 @@ export const listBloodlineForGetAll = (
 export const insertBloodlineForCreate = (
   client: Pick<DrizzleClient, "insert">,
   id: string,
-) =>
-  client.insert(bloodline).values({
-    id: id,
-    name: `New Bloodline - ${id}`,
-    image: IMG_AVATAR_DEFAULT,
-    description: "New bloodline description",
-    effects: [],
-    rank: "D",
-    statClassification: "None",
-    hidden: true,
-  });
+) => client.insert(bloodline).values(newBloodlineValues(id));
 
 /** Build the `actionLog` lookup for `swapBloodline`, using predicates on `userId`, `tableName`, `relatedMsg`. */
 export const findActionLogForSwapBloodline = (

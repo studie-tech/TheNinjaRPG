@@ -11,7 +11,10 @@ import {
   contentProposalMedia,
   gameAsset,
   item,
+  jutsu,
   quest,
+  splashAnnouncement,
+  title,
   userData,
 } from "@/drizzle/schema";
 import { cleanupContentProposals } from "@/libs/contentReview/cleanup";
@@ -29,8 +32,10 @@ import { badgeRouter } from "@/server/api/routers/badge";
 import { contentReviewRouter } from "@/server/api/routers/contentReview";
 import { profileRouter } from "@/server/api/routers/profile";
 import type { AgentSubmission } from "@/validators/contentReview";
+import { InstantWinLoseObjective } from "@/validators/objectives";
 import { deferred } from "../../../setup/deferred";
 import { insertItems, insertQuests, insertUsers } from "../../../setup/factories";
+import { splashInput } from "../../../setup/splash";
 import {
   callerFor,
   describeWithDatabase,
@@ -94,6 +99,9 @@ describeWithDatabase("content review", () => {
       badge,
       bloodline,
       gameAsset,
+      jutsu,
+      title,
+      splashAnnouncement,
       item,
       quest,
       userData,
@@ -908,6 +916,179 @@ describeWithDatabase("content review", () => {
         message: "Your role cannot suggest content changes",
       });
       expect(await proposalRows()).toEqual([]);
+    },
+  );
+
+  it.each([
+    "JUTSU",
+    "ITEM",
+    "BLOODLINE",
+    "QUEST",
+    "GAME_ASSET",
+    "TITLE",
+    "AI",
+    "SPLASH",
+  ] as const)(
+    "applies a junior's %s proposal through its creation and update procedures",
+    async (entityType) => {
+      const database = await getTestDatabase();
+      await database
+        .update(userData)
+        .set({ role: "JR_CONTENT" })
+        .where(eq(userData.userId, AUTHOR));
+      const author = await callerFor(contentReviewRouter, AUTHOR);
+      const reviewer = await callerFor(contentReviewRouter, EDITOR);
+      const draft = await author.getDraft({ entityType });
+      if (entityType !== "SPLASH") expect(draft?.type).toBe(entityType);
+      const submitted = await author.create({
+        ...suggestion("New content suggestion"),
+        entityType,
+        entityId: null,
+        data:
+          entityType === "SPLASH"
+            ? splashInput()
+            : {
+                ...draft?.row,
+                name: "Trial proposal",
+                username: "TrialAuthor",
+                description: "A new proposal for testing.",
+                ...(draft?.type === "JUTSU" ? { hidden: true } : {}),
+                ...(draft?.type === "QUEST"
+                  ? {
+                      questType: "event",
+                      content: {
+                        ...draft.row.content,
+                        objectives: [
+                          InstantWinLoseObjective.parse({
+                            id: "finish",
+                            task: "win_quest",
+                          }),
+                        ],
+                      },
+                    }
+                  : {}),
+              },
+      });
+      expect(submitted).toMatchObject({ success: true });
+      const [row] = await proposalRows();
+      expect(row?.changes[0]?.entityId).toBeNull();
+      expect(await reviewer.approve({ id: row!.id })).toMatchObject({ success: true });
+      const [applied] = await proposalRows();
+      expect(applied?.status).toBe("APPLIED");
+      expect(applied?.changes[0]?.entityId).toBeTruthy();
+    },
+  );
+
+  it.each(["JR_CONTENT", "JR_EVENT"] as const)(
+    "keeps %s creations and edits pending until approved",
+    async (role) => {
+      const database = await getTestDatabase();
+      await database.update(userData).set({ role }).where(eq(userData.userId, AUTHOR));
+      const author = await callerFor(contentReviewRouter, AUTHOR);
+      const reviewer = await callerFor(contentReviewRouter, EDITOR);
+      const badges = await callerFor(badgeRouter, AUTHOR);
+      expect((await badges.create()).success).toBe(false);
+      expect((await badges.delete({ id: BADGE })).success).toBe(false);
+      const input = suggestion("Awarded for bravery in battle.");
+      expect((await badges.update({ id: BADGE, data: input.data })).success).toBe(
+        false,
+      );
+      const draft = await author.getDraft({ entityType: "BADGE" });
+      expect(draft?.type).toBe("BADGE");
+      expect(
+        (
+          await author.create({
+            ...input,
+            entityId: null,
+            data: {
+              ...draft?.row,
+              name: "Junior badge",
+              description: "A badge for junior authors.",
+            },
+          })
+        ).success,
+      ).toBe(true);
+      expect((await author.create(input)).success).toBe(true);
+      const rows = await proposalRows();
+      expect(rows).toHaveLength(2);
+      const id = rows.find((row) => row.changes[0]?.operation === "CREATE")!.id;
+      expect((await author.getCounts()).canReview).toBe(false);
+      expect((await author.approve({ id })).success).toBe(false);
+      expect((await author.bulkApprove({ ids: [id] })).success).toBe(false);
+      expect(await database.query.badge.findMany()).toHaveLength(2);
+      expect((await reviewer.approve({ id })).success).toBe(true);
+      expect(await database.query.badge.findMany()).toHaveLength(3);
+      expect(
+        (await database.query.badge.findFirst({ where: eq(badge.id, BADGE) }))
+          ?.description,
+      ).toBe("Awarded for braveyr in battle.");
+    },
+  );
+
+  it("reopens a rejected suggestion for its junior author against current fields", async () => {
+    const database = await getTestDatabase();
+    await database
+      .update(userData)
+      .set({ role: "JR_EVENT" })
+      .where(eq(userData.userId, AUTHOR));
+    const author = await callerFor(contentReviewRouter, AUTHOR);
+    const reviewer = await callerFor(contentReviewRouter, EDITOR);
+    const input = suggestion("An initial suggestion.");
+    expect((await author.create(input)).success).toBe(true);
+    const id = (await proposalRows())[0]!.id;
+    const request = { entityType: "BADGE" as const, rejectedId: id };
+    expect(await author.getDraft(request)).toBeNull();
+    expect(
+      (
+        await reviewer.reject({
+          id,
+          reason: "NOT_AN_IMPROVEMENT",
+          note: "Clarify the criteria.",
+        })
+      ).success,
+    ).toBe(true);
+    await database
+      .update(badge)
+      .set({ name: "Updated badge" })
+      .where(eq(badge.id, BADGE));
+    expect(await reviewer.getDraft(request)).toBeNull();
+    const revision = await author.getDraft(request);
+    expect(revision).toMatchObject({
+      type: "BADGE",
+      feedback: "Clarify the criteria.",
+      row: { id: BADGE, name: "Updated badge", description: "An initial suggestion." },
+    });
+    expect(
+      (
+        await author.create({
+          ...input,
+          data: { ...revision?.row, description: "A revised description." },
+        })
+      ).success,
+    ).toBe(true);
+    expect((await proposalRows()).map((row) => row.status).sort()).toEqual([
+      "PENDING",
+      "REJECTED",
+    ]);
+  });
+
+  it.each(["CONTENT", "BALANCE", "EVENT", "CODER", "MODERATOR-ADMIN"] as const)(
+    "keeps %s out of other authors' review decisions",
+    async (role) => {
+      const database = await getTestDatabase();
+      await database
+        .update(userData)
+        .set({ role })
+        .where(eq(userData.userId, MODERATOR));
+      const author = await callerFor(contentReviewRouter, AUTHOR);
+      await author.create(suggestion("Awarded for bravery in battle."));
+      const id = (await proposalRows())[0]!.id;
+      const editor = await callerFor(contentReviewRouter, MODERATOR);
+      expect((await editor.getCounts()).canReview).toBe(false);
+      expect(await editor.getProposal({ id })).toBeNull();
+      expect((await editor.approve({ id })).success).toBe(false);
+      expect((await editor.bulkApprove({ ids: [id] })).success).toBe(false);
+      expect((await proposalRows())[0]?.status).toBe("PENDING");
     },
   );
 

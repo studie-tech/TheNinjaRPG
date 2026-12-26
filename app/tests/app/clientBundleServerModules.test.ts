@@ -1,6 +1,6 @@
 import { describe, expect, it } from "bun:test";
 import { readdirSync, readFileSync } from "node:fs";
-import { dirname, join, relative } from "node:path";
+import { dirname, join, relative, sep } from "node:path";
 
 /**
  * Everything a "use client" module imports ships to the browser and runs there, so a
@@ -99,7 +99,7 @@ const findServerOnlyImports = (entries: string[], allowed?: RegExp) => {
     for (const specifier of runtimeImports(file)) {
       const target = resolveFrom(file, specifier);
       const local =
-        target?.startsWith(APP_ROOT) && !target.includes("/node_modules/")
+        target?.startsWith(APP_ROOT) && !target.includes(sep + "node_modules" + sep)
           ? target
           : undefined;
       const serverOnly = SERVER_ONLY_PACKAGES.test(specifier)

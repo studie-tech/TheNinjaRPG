@@ -29,7 +29,7 @@ import {
   serverError,
 } from "@/server/api/trpc";
 import { isMysqlDuplicateKeyError } from "@/server/utils/mysqlErrors";
-import { canChangeContent } from "@/utils/permissions";
+import { canAuthorContent, canChangeContent } from "@/utils/permissions";
 import { splashSchema } from "@/validators/splash";
 
 export const splashRouter = createTRPCRouter({
@@ -55,7 +55,7 @@ export const splashRouter = createTRPCRouter({
         fetchUser(ctx.drizzle, ctx.userId),
         listSplashEntries(ctx.drizzle),
       ]);
-      if (!canChangeContent(user.role))
+      if (!canAuthorContent(user.role))
         throw serverError("FORBIDDEN", "Only content staff can manage announcements");
       const search = input?.search?.toLowerCase();
       return search

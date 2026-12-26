@@ -10,6 +10,7 @@ import ItemWithEffects from "@/layout/ItemWithEffects";
 import Link from "@/layout/Link";
 import ListLoader from "@/layout/ListLoader";
 import QuestFiltering, { getFilter, useFiltering } from "@/layout/QuestFiltering";
+import { SuggestNewContent } from "@/layout/SuggestNewContent";
 import { useInfinitePagination } from "@/libs/pagination";
 import { canChangeContent } from "@/utils/permissions";
 import { useUserDataSelector } from "@/utils/UserContext";
@@ -122,6 +123,7 @@ export function ManualQuestsScreen() {
         initialBreak={true}
         topRightContent={
           <div className="flex flex-row gap-2">
+            <SuggestNewContent type="QUEST" />
             {userData && canChangeContent(userData.role) && (
               <div className="flex flex-row gap-2">
                 <Button

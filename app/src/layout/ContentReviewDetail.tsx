@@ -43,6 +43,7 @@ import {
   CATEGORY_LABELS,
   REJECT_REASON_LABELS,
   STATUS_LABELS,
+  suggestionHref,
 } from "@/libs/contentReview/labels";
 import {
   directMediaValue,
@@ -355,6 +356,17 @@ const ProposalReview: React.FC<ContentReviewDetailProps & { proposal: Proposal }
         </footer>
       )}
 
+      {proposal.canRevise && proposal.changes[0] && (
+        <Button asChild>
+          <Link
+            href={suggestionHref(proposal.changes[0].entityType, {
+              rejectedId: proposal.id,
+            })}
+          >
+            Revise and resubmit
+          </Link>
+        </Button>
+      )}
       {proposal.status === "REJECTED" && proposal.canReview && (
         <footer className="flex flex-wrap items-center justify-end gap-2 border-t pt-2">
           {((unreject.data && !unreject.data.success) || unreject.error) && (

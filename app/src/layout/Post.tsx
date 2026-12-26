@@ -7,6 +7,7 @@ import { cn } from "@/libs/shadui";
 import { resolveTavernColorClasses } from "@/libs/tavernColors";
 import type { UserCard } from "@/queries/userColumns";
 import { contrastingTextColor } from "@/utils/color";
+import { isJuniorContentStaff, staffRoleLabel } from "@/utils/permissions";
 import { capitalizeFirstLetter } from "@/utils/string";
 
 export interface PostProps {
@@ -99,7 +100,9 @@ const Post: React.FC<PostProps> = (props) => {
             )}
           {props.user?.role !== "USER" && (
             <span className={`${userRole} rounded-md p-1 ${roleTextColor}`}>
-              {capitalizeFirstLetter(props.user?.role)}
+              {isJuniorContentStaff(props.user.role)
+                ? staffRoleLabel(props.user.role)
+                : capitalizeFirstLetter(props.user.role)}
             </span>
           )}
           {props.user.villageName && props.user.villageHexColor && (
@@ -245,6 +248,16 @@ const ROLE_STYLES: Record<
     name: "bg-linear-to-r from-emerald-700 via-emerald-500 to-emerald-700 bg-clip-text text-transparent",
     badge: "bg-emerald-700",
     badgeText: "",
+  },
+  JR_CONTENT: {
+    name: "bg-linear-to-r from-purple-400 via-purple-300 to-purple-400 bg-clip-text text-transparent",
+    badge: "bg-purple-200",
+    badgeText: "text-black",
+  },
+  JR_EVENT: {
+    name: "bg-linear-to-r from-orange-400 via-orange-300 to-orange-400 bg-clip-text text-transparent",
+    badge: "bg-orange-200",
+    badgeText: "text-black",
   },
   HEAD_EVENT: {
     name: "bg-linear-to-r from-pink-600 via-pink-500 to-pink-600 bg-clip-text text-transparent",

@@ -13,7 +13,7 @@ import ContentBox from "@/layout/ContentBox";
 import { EditContent } from "@/layout/EditContent";
 import Loader from "@/layout/Loader";
 import { SuggestChange } from "@/layout/SuggestChange";
-import { canChangeContent } from "@/utils/permissions";
+import { canAuthorContent, canChangeContent } from "@/utils/permissions";
 import { useUserDataSelector } from "@/utils/UserContext";
 import { type TitleData, TitleValidator } from "@/validators/title";
 
@@ -21,7 +21,7 @@ import { type TitleData, TitleValidator } from "@/validators/title";
 export function TitleEditScreen({ params }: { params: { titleid: string } }) {
   const { titleid } = params;
   const { data: user } = useUserDataSelector((profile) => ({ role: profile.role }));
-  const canEdit = !!user && canChangeContent(user.role);
+  const canEdit = !!user && canAuthorContent(user.role);
   const { data, isPending, isError, refetch } = api.title.get.useQuery(
     { id: titleid },
     { enabled: canEdit },
@@ -35,11 +35,17 @@ export function TitleEditScreen({ params }: { params: { titleid: string } }) {
       </p>
     );
   if (isPending) return <Loader explanation="Loading title" />;
-  return <SingleTitleEdit title={data} />;
+  return <SingleTitleEdit title={data} canSave={canChangeContent(user.role)} />;
 }
 
 /** Edit future award bonuses without changing snapshots already collected by players. */
-const SingleTitleEdit = ({ title }: { title: Title }) => {
+export const SingleTitleEdit = ({
+  title,
+  canSave,
+}: {
+  title: Title;
+  canSave: boolean;
+}) => {
   const form = useForm<TitleData>({
     values: title,
     resolver: zodResolver(TitleValidator),
@@ -78,7 +84,8 @@ const SingleTitleEdit = ({ title }: { title: Title }) => {
         ]}
         type="title"
         relationId={title.id}
-        showSubmit
+        guardUnsavedChanges={!canSave}
+        showSubmit={canSave}
         buttonTxt="Save to Database"
         submitLoading={save.isPending}
         onAccept={form.handleSubmit((data) => save.mutate({ id: title.id, data }))}
@@ -198,10 +205,11 @@ const SingleTitleEdit = ({ title }: { title: Title }) => {
         </div>
       </EditContent>
       <SuggestChange
+        onSubmitted={canSave ? undefined : () => form.reset(form.getValues())}
         entityType="TITLE"
-        entityId={title.id}
+        entityId={title.id || null}
         getData={() => form.getValues()}
-        label="Suggest instead"
+        label={canSave ? "Suggest instead" : "Suggest a change"}
       />
     </ContentBox>
   );

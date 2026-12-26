@@ -99,6 +99,8 @@ const roleCards: Record<string, string[]> = {
   HEAD_MODERATOR: moderatorCards,
   MODERATOR: moderatorCards,
   JR_MODERATOR: moderatorCards,
+  JR_CONTENT: [...moderatorCards, "splash"],
+  JR_EVENT: [...moderatorCards, "splash"],
   HEAD_CONTENT: contentCards,
   HEAD_BALANCE: contentCards,
   CONTENT: contentCards,

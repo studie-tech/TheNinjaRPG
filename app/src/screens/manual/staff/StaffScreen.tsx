@@ -24,7 +24,11 @@ import ContentBox from "@/layout/ContentBox";
 import { FeedbackAlert } from "@/layout/FeedbackAlert";
 import Link from "@/layout/Link";
 import { cn } from "@/libs/shadui";
-import { getBanOrSilenceRestriction, isStaffRole } from "@/utils/permissions";
+import {
+  getBanOrSilenceRestriction,
+  isStaffRole,
+  staffRoleLabel,
+} from "@/utils/permissions";
 import { useUserDataSelector } from "@/utils/UserContext";
 import type { CreateApplicationSchema } from "@/validators/applications";
 import { createApplicationSchema } from "@/validators/applications";
@@ -159,7 +163,7 @@ export function StaffScreen() {
                       <SelectContent>
                         {StaffApplicationTargetRoles.map((r, i) => (
                           <SelectItem key={`${r}-${i}`} value={r}>
-                            {r.replace("_", " ")}
+                            {staffRoleLabel(r)}
                           </SelectItem>
                         ))}
                       </SelectContent>
@@ -324,6 +328,13 @@ export function StaffScreen() {
                   expectedLength={6}
                 />
               </div>
+              <div className="rounded-lg bg-purple-200 p-1 font-bold text-black">
+                Junior Content
+                <UserList
+                  users={users.filter((user) => user.role === "JR_CONTENT")}
+                  expectedLength={1}
+                />
+              </div>
             </div>
 
             {/* Column 3: Event */}
@@ -351,6 +362,13 @@ export function StaffScreen() {
                 <UserList
                   users={users.filter((user) => user.role === "EVENT")}
                   expectedLength={5}
+                />
+              </div>
+              <div className="rounded-lg bg-orange-200 p-1 font-bold text-black">
+                Junior Event
+                <UserList
+                  users={users.filter((user) => user.role === "JR_EVENT")}
+                  expectedLength={1}
                 />
               </div>
             </div>

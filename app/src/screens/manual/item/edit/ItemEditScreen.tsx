@@ -128,11 +128,13 @@ const CardFace = dynamic(
 interface SingleEditItemProps {
   /** Staff who cannot save content still get the editor, to suggest changes. */
   canSave: boolean;
-  item: Item & { craftingRequirements: CraftingRequirement[] };
+  item: Item & {
+    craftingRequirements: Pick<CraftingRequirement, "requirementItemId" | "quantity">[];
+  };
   refetch: () => Promise<unknown>;
 }
 
-const SingleEditItem: React.FC<SingleEditItemProps> = (props) => {
+export const SingleEditItem: React.FC<SingleEditItemProps> = (props) => {
   // Form handling
   const {
     saveFeedback,
@@ -268,7 +270,7 @@ const SingleEditItem: React.FC<SingleEditItemProps> = (props) => {
             >
               {(summary) => (
                 <div className="grid gap-3 @min-[560px]:grid-cols-[minmax(0,1fr)_160px]">
-                  <CardStats form={form} disabled={isUpdating || !props.canSave} />
+                  <CardStats form={form} disabled={isUpdating} />
                   <div className="order-first grid gap-2 @min-[560px]:sticky @min-[560px]:top-2 @min-[560px]:order-none @min-[560px]:self-start">
                     <div>
                       <p className="mb-1 font-semibold text-sm">Card face preview</p>
@@ -346,8 +348,9 @@ const SingleEditItem: React.FC<SingleEditItemProps> = (props) => {
         )}
         <div className="mt-2 flex justify-end">
           <SuggestChange
+            onSubmitted={props.canSave ? undefined : () => form.reset(form.getValues())}
             entityType="ITEM"
-            entityId={item.id}
+            entityId={item.id || null}
             getData={() => form.getValues()}
             label={props.canSave ? "Suggest instead" : "Suggest a change"}
           />

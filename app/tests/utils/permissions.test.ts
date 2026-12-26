@@ -8,6 +8,7 @@ import {
   canChangeContent,
   canClearReport,
   canClearReportAsStaff,
+  canCreateNews,
   canDeleteConceptArt,
   canDeletePollOptions,
   canEditSeichiSilver,
@@ -16,13 +17,17 @@ import {
   canModifyCombatSettings,
   canModifyEventGains,
   canRemoveBloodlineFromPool,
+  canReviewContent,
   canSuggestContent,
+  canSuggestNewContent,
   canViewAllApplications,
+  canViewContentDefinition,
   getApprovalGroup,
   getConversationComposeRestriction,
   getMessagingRestriction,
   isRestrictedToSelf,
   isSiteOwnerAccount,
+  isStaffRole,
   RESTRICTED_PUBLIC_TICKET_REPLY_MESSAGE,
   RESTRICTED_STAFF_CONVERSATION_MESSAGE,
   RESTRICTED_SUPPORT_TICKET_REPLY_MESSAGE,
@@ -164,6 +169,29 @@ test("seichi silver + bloodline-pool admin actions gate to their own admin role 
     expect(canRemoveBloodlineFromPool(role)).toBe(false);
   }
 });
+
+test("only department leads and senior administrators review content", () => {
+  expect(UserRoles.filter(canReviewContent)).toEqual([
+    "OWNER",
+    "CODING-ADMIN",
+    "CONTENT-ADMIN",
+    "EVENT-ADMIN",
+    "HEAD_CONTENT",
+    "HEAD_BALANCE",
+    "HEAD_EVENT",
+  ]);
+});
+test.each(["JR_EVENT", "JR_CONTENT"] as const)(
+  "%s can author content and use shared staff tools without write authority",
+  (role) => {
+    expect(isStaffRole(role)).toBe(true);
+    expect(canCreateNews(role)).toBe(true);
+    expect(canSuggestNewContent(role)).toBe(true);
+    expect(canViewContentDefinition({ hidden: true }, role)).toBe(true);
+    expect(canChangeContent(role)).toBe(false);
+    expect(canApproveApplications(role)).toBe(false);
+  },
+);
 
 test("moderation roles cannot suggest content while other staff retain access", () => {
   const denied: UserRole[] = [

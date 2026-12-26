@@ -43,6 +43,7 @@ import {
 import Link from "@/layout/Link";
 import Loader from "@/layout/Loader";
 import Modal from "@/layout/Modal";
+import { SuggestNewContent } from "@/layout/SuggestNewContent";
 import { assetSortOptions, assetTypeLabels } from "@/libs/assetLibrary";
 import { cn } from "@/libs/shadui";
 import { showMutationToast } from "@/libs/toast";
@@ -245,17 +246,20 @@ export function GameAssetLibrary() {
       noBorder
       padding={false}
       topRightContent={
-        canEdit ? (
-          <Button
-            ref={createTrigger}
-            id="create-asset"
-            className="gap-2"
-            onClick={() => setShowCreate(true)}
-          >
-            <Plus className="size-4" />
-            New asset
-          </Button>
-        ) : undefined
+        <div className="flex flex-wrap gap-2">
+          <SuggestNewContent type="GAME_ASSET" />
+          {canEdit ? (
+            <Button
+              ref={createTrigger}
+              id="create-asset"
+              className="gap-2"
+              onClick={() => setShowCreate(true)}
+            >
+              <Plus className="size-4" />
+              New asset
+            </Button>
+          ) : undefined}
+        </div>
       }
     >
       {/* biome-ignore lint/a11y/useMediaCaption: game music and sound effects have no caption track */}

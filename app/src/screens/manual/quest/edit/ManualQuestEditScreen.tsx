@@ -84,7 +84,7 @@ interface SingleEditQuestProps {
   refetch: () => Promise<unknown>;
 }
 
-const SingleEditQuest: React.FC<SingleEditQuestProps> = (props) => {
+export const SingleEditQuest: React.FC<SingleEditQuestProps> = (props) => {
   const {
     saveFeedback,
     currentValues,
@@ -281,8 +281,9 @@ const SingleEditQuest: React.FC<SingleEditQuestProps> = (props) => {
         </EditContent>
         <div className="mt-2 flex justify-end">
           <SuggestChange
+            onSubmitted={props.canSave ? undefined : () => form.reset(form.getValues())}
             entityType="QUEST"
-            entityId={props.quest.id}
+            entityId={props.quest.id || null}
             getData={getSuggestionData}
             label={props.canSave ? "Suggest instead" : "Suggest a change"}
           />

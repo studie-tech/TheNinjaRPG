@@ -11,6 +11,7 @@ import {
   toOptions,
   useContentFiltering,
 } from "@/layout/ContentFiltering";
+import { staffRoleLabel } from "@/utils/permissions";
 
 interface ApplicationsFilteringProps {
   state: ApplicationsFilteringState;
@@ -41,7 +42,10 @@ const APPLICATIONS_FILTERING_SCHEMA = defineFilteringSchema({
       defaultValue: "None",
       includeNone: true,
       emptyValues: ["None"],
-      options: toOptions(StaffApplicationTargetRoles),
+      options: StaffApplicationTargetRoles.map((role) => ({
+        label: staffRoleLabel(role),
+        value: role,
+      })),
     },
     {
       id: "onlyMine",

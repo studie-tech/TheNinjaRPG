@@ -1,3 +1,4 @@
+import { newTitleValues } from "@/libs/contentReview/defaults";
 /**
  * Database access for title; authorization and transaction scopes stay in callers.
  */
@@ -118,7 +119,7 @@ export const updateUserDataForSelect = (
 export const insertTitleForCreate = (
   client: Pick<DrizzleClient, "insert">,
   id: string,
-) => client.insert(title).values({ id, name: `New Title - ${id}` });
+) => client.insert(title).values(newTitleValues(id));
 
 /** Build the `actionLog` insert for `create`. */
 export const insertActionLogForCreate = (

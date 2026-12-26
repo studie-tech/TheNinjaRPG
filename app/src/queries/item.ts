@@ -1,4 +1,5 @@
 import { createHash } from "node:crypto";
+import { newItemValues } from "@/libs/contentReview/defaults";
 import { actionReadinessSqlSet } from "@/queries/actionReadiness";
 import { revisionSql } from "@/queries/definitionRevisions";
 import type {
@@ -41,9 +42,7 @@ import type { AnyMySqlColumn } from "drizzle-orm/mysql-core";
 import { nanoid } from "nanoid";
 import type { z } from "zod";
 import {
-  DEFAULT_ITEM_DESCRIPTION,
   DURABILITY_MAX_DEFAULT,
-  IMG_AVATAR_DEFAULT,
   KESSEN_PACK_ID_PREFIX,
   type VariantCostType,
   type VariantCurrencyField,
@@ -93,13 +92,7 @@ import {
 import { clampActionLogText } from "@/utils/actionLog";
 import { chunkArray } from "@/utils/array";
 import { getItemPurchasePeriodStart, getNextUserSnapshotAt } from "@/utils/time";
-import { MEAL_ITEM_DEFAULTS } from "@/validators/cooking";
-import { CARD_ITEM_DEFAULTS, DEFAULT_CARD_DATA } from "@/validators/itemCard";
-import {
-  DEFAULT_FURNITURE_DATA,
-  FURNITURE_ITEM_DEFAULTS,
-  type FurnitureVariantData,
-} from "@/validators/itemFurniture";
+import type { FurnitureVariantData } from "@/validators/itemFurniture";
 import type { cacheConsumptionResponseSchema } from "@/validators/weightedCache";
 
 /** Load an item definition by ID; a missing definition yields undefined. */
@@ -461,43 +454,7 @@ export const insertItemForCreate = (
   client: Pick<DrizzleClient, "insert">,
   id: string,
   input: { type: import("@/drizzle/schema").ItemType },
-) =>
-  client.insert(item).values({
-    id: id,
-    name: `New Item - ${id}`,
-    image: IMG_AVATAR_DEFAULT,
-    description: DEFAULT_ITEM_DESCRIPTION,
-    itemType: input.type,
-    rarity: "COMMON",
-    slot: "ITEM",
-    target: "CHARACTER",
-    effects: [],
-    hidden: true,
-    ...(input.type === "MEAL"
-      ? { ...MEAL_ITEM_DEFAULTS, inShop: false, canBeTraded: true }
-      : {}),
-    ...(input.type === "FURNITURE"
-      ? {
-          ...FURNITURE_ITEM_DEFAULTS,
-          furnitureData: { ...DEFAULT_FURNITURE_DATA },
-          inShop: false,
-          cost: 0,
-          repsCost: 0,
-          seichiSilverCost: 0,
-        }
-      : {}),
-    ...(input.type === "CARD"
-      ? {
-          ...CARD_ITEM_DEFAULTS,
-          cardData: { ...DEFAULT_CARD_DATA },
-          inShop: false,
-          cost: 0,
-          repsCost: 0,
-          seichiSilverCost: 0,
-          canBeTraded: false,
-        }
-      : {}),
-  });
+) => client.insert(item).values(newItemValues(id, input));
 
 /**
  * Build the catalog condition for Kessen goods (cards and card packs), which only the

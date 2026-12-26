@@ -55,6 +55,34 @@ const openModal = () => {
 };
 
 describe("SuggestChange", () => {
+  it.each(["JR_CONTENT", "JR_EVENT"] as const)(
+    "submits a new entry for %s without a live ID",
+    (role) => {
+      mockUserContextValue({ data: { role } } as never);
+      const view = render(
+        <SuggestChange
+          entityType="JUTSU"
+          entityId={null}
+          getData={() => ({ name: "Trial" })}
+        />,
+      );
+      fireEvent.click(view.getByRole("button", { name: "Suggest New Jutsu" }));
+      fireEvent.change(view.getByLabelText("Title"), {
+        target: { value: "Trial Jutsu" },
+      });
+      fireEvent.change(view.getByLabelText("Why (required)"), {
+        target: { value: "New jutsu for review" },
+      });
+      fireEvent.click(view.getByRole("button", { name: "Send for review" }));
+      expect(mutate).toHaveBeenCalledWith(
+        expect.objectContaining({
+          entityId: null,
+          entityType: "JUTSU",
+          data: { name: "Trial" },
+        }),
+      );
+    },
+  );
   it("blocks sending while the rationale is shorter than the server accepts", () => {
     const view = openModal();
     fireEvent.change(view.getByLabelText("Why (required)"), {

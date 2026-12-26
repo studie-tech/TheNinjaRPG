@@ -106,6 +106,16 @@ const roleStyles: Record<
     badge: "bg-purple-400",
     darkText: false,
   },
+  JR_CONTENT: {
+    name: gradient("purple-400", "purple-300"),
+    badge: "bg-purple-200",
+    darkText: true,
+  },
+  JR_EVENT: {
+    name: gradient("orange-400", "orange-300"),
+    badge: "bg-orange-200",
+    darkText: true,
+  },
   HEAD_EVENT: {
     name: gradient("pink-600", "pink-500"),
     badge: "bg-pink-600",
@@ -153,7 +163,13 @@ describe("post username and role styling", () => {
     vi.spyOn(Avatar, "default").mockImplementation(() => null);
     for (const role of UserRoles) {
       const view = render(<Post user={poster(role, "GOLD")}>Body</Post>);
-      const badge = view.queryByText(role.charAt(0) + role.slice(1).toLowerCase());
+      const badge = view.queryByText(
+        role === "JR_CONTENT"
+          ? "Junior Content"
+          : role === "JR_EVENT"
+            ? "Junior Event"
+            : role.charAt(0) + role.slice(1).toLowerCase(),
+      );
       if (role === "USER") {
         expect(badge).toBeNull();
       } else {

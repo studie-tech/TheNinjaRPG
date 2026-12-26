@@ -8,6 +8,8 @@ import {
   type ContentProposalEntityType,
 } from "@/drizzle/constants";
 import type { ContentProposalMedia } from "@/drizzle/schema";
+import { hasAppearAnimation } from "@/libs/combat/util";
+import { verifyQuestContentForSave } from "@/libs/quest/validation";
 import type { MediaInsert, Rows } from "@/queries/contentReview";
 import {
   deleteContentProposalBasisForReviseAgentProposal,
@@ -26,12 +28,14 @@ import {
 import type { DrizzleClient } from "@/server/db";
 import { retryOnDeadlock } from "@/server/utils/mysqlErrors";
 import { DAY_S, secondsFromNow } from "@/utils/time";
+import type { ZodItemType, ZodJutsuType } from "@/validators/combat";
 import type {
   AgentProposal,
   AgentProposalRevision,
   AgentSubmission,
   StaffCreateProposal,
 } from "@/validators/contentReview";
+import type { QuestValidator } from "@/validators/objectives";
 import {
   type ContentEntity,
   draftName,
@@ -312,6 +316,28 @@ export const createStaffProposal = async (
       reason: `The suggestion is invalid: ${firstIssue(parsed.error)}`,
     };
   }
+  // Report creation requirements before a reviewer has to attempt the live save.
+  if (!entity && input.entityType === "QUEST") {
+    const quest = parsed.data as z.output<typeof QuestValidator>;
+    const flow = verifyQuestContentForSave(
+      quest.content.objectives,
+      quest.consecutiveObjectives,
+    );
+    if (!flow.check) return { ok: false, reason: flow.message };
+  }
+  if (!entity && (input.entityType === "JUTSU" || input.entityType === "ITEM")) {
+    const entry = parsed.data as ZodJutsuType | ZodItemType;
+    const needsAnimation =
+      !("itemType" in entry) ||
+      entry.itemType === "WEAPON" ||
+      (entry.itemType === "CONSUMABLE" && !entry.preventBattleUsage);
+    if (!entry.hidden && needsAnimation && !hasAppearAnimation(entry.effects))
+      return {
+        ok: false,
+        reason:
+          "Add an effect with both an appearance animation and sound, or keep the entry hidden.",
+      };
+  }
   // Forms send "" where the database holds null and the validator stores one as the other,
   // so a field whose stored value would not change keeps its live value.
   const stored = (payload: unknown) =>
@@ -327,7 +353,9 @@ export const createStaffProposal = async (
       live && sameValue(live[field], value) ? base[field] : value,
     ]),
   );
-  const diff = changedFields(base, next);
+  // Required nullable fields must survive a create. A diff against an empty row
+  // treats null and absent as equal and drops values needed at approval.
+  const diff = entity ? changedFields(base, next) : { before: {}, after: next };
   if (Object.keys(diff.after).length === 0) {
     return { ok: false, reason: "Nothing changed compared to the live version" };
   }

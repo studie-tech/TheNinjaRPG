@@ -1,4 +1,4 @@
-import type { z } from "zod";
+import { z } from "zod";
 import type { ContentProposalEntityType, ContentType } from "@/drizzle/constants";
 import { splashEditable } from "@/libs/splash";
 import {
@@ -326,7 +326,12 @@ export const ENTITY_CONFIG: Record<ContentProposalEntityType, EntityConfig> = {
   AI: {
     contentType: "ai",
     editableKeys: AI_EDITABLE_KEYS,
-    validator: insertAiSchema,
+    // The profile validator requires an ID. Only the approval router can allocate it.
+    validator: z.preprocess(
+      (value) =>
+        typeof value === "object" && value !== null ? { userId: "", ...value } : value,
+      insertAiSchema,
+    ),
     detailHref: (id) => `/manual/ai/edit/${id}`,
     load: async (client, ids) => {
       const rows = await listUserDataForLoad(client, ids);

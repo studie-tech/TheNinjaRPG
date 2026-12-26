@@ -19,7 +19,7 @@ import {
 import type { BattleType } from "@/drizzle/constants";
 import { BattleTypes } from "@/drizzle/constants";
 import { cn } from "@/libs/shadui";
-import { canChangeContent } from "@/utils/permissions";
+import { canAuthorContent } from "@/utils/permissions";
 import { safeSessionStorageGetItem, safeSessionStorageSetItem } from "@/utils/storage";
 import { useUserDataSelector } from "@/utils/UserContext";
 
@@ -202,7 +202,7 @@ export const hiddenVisibilityField = (defaultValue?: boolean) =>
 /** `ContentFiltering` context telling content editors from players. */
 export const useContentEditContext = (): ContentEditContext => {
   const { data: userData } = useUserDataSelector((u) => ({ role: u.role }));
-  return { canEdit: Boolean(userData && canChangeContent(userData.role)) };
+  return { canEdit: Boolean(userData && canAuthorContent(userData.role)) };
 };
 
 // ---------- Derived Types ----------

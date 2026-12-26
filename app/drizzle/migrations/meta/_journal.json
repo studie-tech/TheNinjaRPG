@@ -1639,6 +1639,13 @@
       "when": 1797940639798,
       "tag": "0234_chemical_proteus",
       "breakpoints": false
+    },
+    {
+      "idx": 235,
+      "version": "5",
+      "when": 1798044578702,
+      "tag": "0235_spooky_crystal",
+      "breakpoints": false
     }
   ]
 }

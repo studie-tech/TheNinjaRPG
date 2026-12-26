@@ -6,16 +6,17 @@ import { useNavigationRouter } from "@/hooks/navigation";
 import ContentBox from "@/layout/ContentBox";
 import Link from "@/layout/Link";
 import Loader from "@/layout/Loader";
+import { SuggestNewContent } from "@/layout/SuggestNewContent";
 import { describeTitleEffect } from "@/libs/titles";
 import { showMutationToast } from "@/libs/toast";
-import { canChangeContent } from "@/utils/permissions";
+import { canAuthorContent, canChangeContent } from "@/utils/permissions";
 import { useUserDataSelector } from "@/utils/UserContext";
 
 /** Manage active and archived catalog entries without exposing private legacy player labels. */
 export function ManualTitlesScreen() {
   const router = useNavigationRouter();
   const { data: user } = useUserDataSelector((profile) => ({ role: profile.role }));
-  const canEdit = !!user && canChangeContent(user.role);
+  const canEdit = !!user && canAuthorContent(user.role);
   const { data, isPending, isError, refetch } = api.title.getAll.useQuery(undefined, {
     enabled: canEdit,
   });
@@ -38,9 +39,14 @@ export function ManualTitlesScreen() {
       subtitle="Title catalog"
       defaultBackHref="/manual"
       topRightContent={
-        <Button disabled={create.isPending} onClick={() => create.mutate()}>
-          New Title
-        </Button>
+        <>
+          <SuggestNewContent type="TITLE" />{" "}
+          {canChangeContent(user.role) && (
+            <Button disabled={create.isPending} onClick={() => create.mutate()}>
+              New Title
+            </Button>
+          )}
+        </>
       }
     >
       <p className="mb-3 text-sm">

@@ -10,6 +10,7 @@ import type { GenericObject } from "@/layout/ItemWithEffects";
 import ItemWithEffects from "@/layout/ItemWithEffects";
 import Link from "@/layout/Link";
 import ListLoader from "@/layout/ListLoader";
+import { SuggestNewContent } from "@/layout/SuggestNewContent";
 import UserFiltering, { getFilter, useFiltering } from "@/layout/UserFiltering";
 import { useInfinitePagination } from "@/libs/pagination";
 import { canChangeContent } from "@/utils/permissions";
@@ -113,6 +114,7 @@ export function ManualAIScreen() {
         initialBreak={true}
         topRightContent={
           <div className="flex flex-row items-center gap-2">
+            <SuggestNewContent type="AI" />
             {userData && canChangeContent(userData.role) && (
               <Button
                 id="create-ai"
