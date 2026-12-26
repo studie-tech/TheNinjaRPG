@@ -964,6 +964,7 @@ describeWithDatabase("native character catalog migration", () => {
       name: `Staff ${row.id}`,
       hidden: true,
       characterManifest: row.previous,
+      updatedAt: new Date("2000-01-01T00:00:00.000Z"),
     }));
     await db.insert(gameAsset).values(savedDesigns);
     const ids = modelPublications.map((row) => row.id),
@@ -976,12 +977,15 @@ describeWithDatabase("native character catalog migration", () => {
       where: inArray(gameAsset.id, ids),
       orderBy: gameAsset.id,
     });
-    for (const [index, saved] of after.entries())
+    for (const [index, saved] of after.entries()) {
+      const previous = before[index]!;
       expect(saved).toEqual({
-        ...before[index]!,
+        ...previous,
         characterManifest: modelPublications.find((row) => row.id === saved.id)!.next,
-        updatedAt: saved.updatedAt,
+        updatedAt: expect.any(Date),
       });
+      expect(saved.updatedAt.getTime()).toBeGreaterThan(previous.updatedAt.getTime());
+    }
     expect(after).toHaveLength(modelPublications.length);
     await runRawSql(migration);
     expect(

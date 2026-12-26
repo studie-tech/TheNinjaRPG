@@ -341,7 +341,6 @@ it("keeps walls and props visible, pickable and casting shadows across camera an
     const view = f.camera(-0.25),
       mirror = f.camera(-1.1),
       sun = f.camera(0);
-    view.userData.travelTarget = new Vector3(-0.25, 0, -2);
     mirror.userData.worldReflection = true;
     const ray = new Raycaster(view.position, new Vector3(0, 0, -1));
     ray.camera = view;
@@ -689,7 +688,6 @@ it("retains a foreground cactus and the sun's offscreen caster in a mixed cell",
     owner.container.updateMatrixWorld(true);
     const camera = new PerspectiveCamera(45, 1, 0.1, 125);
     camera.position.y = 1;
-    camera.userData.travelTarget = new Vector3(0, 1, -7);
     camera.updateMatrixWorld(true);
     const light = new OrthographicCamera(-45, 45, 20, -20, 0.1, 125);
     light.updateMatrixWorld(true);
@@ -700,9 +698,6 @@ it("retains a foreground cactus and the sun's offscreen caster in a mixed cell",
     owner.updateCulling(camera, light, 20, 360);
     expect(counts()).toEqual([1, 1, 1, 2]);
     expect(meshes.find((m) => !m.visible)?.count).toBe(3);
-    delete camera.userData.travelTarget;
-    owner.updateCulling(camera, light, 20, 360);
-    expect(counts()).toEqual([1, 1, 1, 2]);
     owner.updateCulling(camera, light, 20, 1300);
     expect(counts()).toEqual([2, 0, 3, 0]);
   } finally {

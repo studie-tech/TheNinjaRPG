@@ -582,13 +582,18 @@ it("limits the sector map buffer on Low and respects a pinned resolution", () =>
   expect(f.game.canvas.width).toBe(400);
 });
 
-it("keeps a paused portrait intact when the host briefly collapses", () => {
+it("preserves the portrait buffer when the host collapses during playback or pause", () => {
   const f = fixture("portrait");
   const width = f.game.canvas.width;
   const calls = f.gpu.setDrawingBufferSize.mock.calls.length;
   f.resize(0);
   expect(f.game.canvas.width).toBe(width);
   f.resize(200);
+  expect(f.gpu.setDrawingBufferSize).toHaveBeenCalledTimes(calls);
+  f.game.setPaused(true);
+  f.resize(0);
+  f.game.setPaused(false);
+  expect(f.game.canvas.width).toBe(width);
   expect(f.gpu.setDrawingBufferSize).toHaveBeenCalledTimes(calls);
   f.resize(300);
   expect(f.game.canvas.width).toBeGreaterThan(width);

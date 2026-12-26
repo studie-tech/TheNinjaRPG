@@ -117,8 +117,7 @@ const fixture = () => {
   vi.spyOn(scenes, "createWorldScene").mockReturnValue(
     game as unknown as ReturnType<typeof scenes.createWorldScene>,
   );
-  let cue = 1,
-    arrived = true;
+  let cue = 1;
   const actor = {
     records: new Map<
       string,
@@ -160,7 +159,7 @@ const fixture = () => {
     barrierHit: vi.fn<
       ReturnType<typeof effects.createWorldCombatEffects>["barrierHit"]
     >(() => undefined),
-    projectilesArrived: () => arrived,
+    projectilesArrived: () => true,
     isPlaying: () => false,
     clipFrameRate: () => 0,
     missingAssets: 0,
@@ -226,9 +225,6 @@ const fixture = () => {
     advance,
     cue: (value: number) => {
       cue = value;
-    },
-    arrived: (value: boolean) => {
-      arrived = value;
     },
   };
 };
