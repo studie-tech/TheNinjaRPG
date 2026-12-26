@@ -268,9 +268,10 @@ const Sector = (props: SectorProps) => {
     originRef,
     animatedPositionRef,
     routeTargetRef,
+    crossingSectorRef,
     pendingCrossRef,
     pendingWorldTargetRef,
-  } = useSectorRoute(sector, target);
+  } = useSectorRoute(sector, target, props.isTraveling);
   // What overlays over the map hold on to: markers, glows and speech.
   const [mapAnchors] = useState(createMapAnchors);
   const onStoryTapRef = useRef<StorySceneTap>(() => null);
@@ -1319,7 +1320,7 @@ const Sector = (props: SectorProps) => {
         isOnSectorMapEdge(sectorMap, cross, { x: data.longitude, y: data.latitude })
       ) {
         pendingCrossRef.current = null;
-        const dest = peekPendingCrossDestination(cross);
+        const dest = beginCrossing(cross);
         const pending = pendingWorldTargetRef.current;
         if (dest && pending)
           crossDest = { sector: pending.sector, x: dest.x, y: dest.y };
@@ -1430,15 +1431,11 @@ const Sector = (props: SectorProps) => {
   };
 
   /**
-   * When the clicked world target lies in the sector directly across the
-   * given border, it can ride along as the crossing's landing tile so no
-   * separate resume move is needed. The pending ref stays set until the
-   * crossing lands (applyCrossing routing clears it), keeping the journey
-   * marked active until its sector data is ready.
+   * Track the sector across this border independently of later clicks.
+   * If it holds the final destination, include that tile in the crossing
+   * request so the server can commit the rest of the walk in one move.
    */
-  const peekPendingCrossDestination = (
-    direction: SectorMapEdge,
-  ): SectorPoint | null => {
+  const beginCrossing = (direction: SectorMapEdge): SectorPoint | null => {
     const pending = pendingWorldTargetRef.current;
     if (!pending) return null;
     const sectors = stream.read();
@@ -1449,6 +1446,7 @@ const Sector = (props: SectorProps) => {
       (candidate) =>
         candidate.dx === current.dx + dx && candidate.dy === current.dy + dy,
     );
+    crossingSectorRef.current = adjacent?.sector ?? null;
     if (!adjacent || adjacent.sector !== pending.sector) return null;
     return { x: pending.x, y: pending.y };
   };
@@ -1854,6 +1852,7 @@ const Sector = (props: SectorProps) => {
     onSettled: async (_data, _error, input, context) => {
       walkAnimatingRef.current = false;
       movePendingRef.current = false;
+      crossingSectorRef.current = null;
       if (mountedRef.current) {
         const entry = buildingEntryRef.current;
         const isEntryAtDestination =
@@ -1952,7 +1951,7 @@ const Sector = (props: SectorProps) => {
   /** Step one tile beyond the border: the server resolves this as a crossing */
   const moveAcrossBorder = (direction: SectorMapEdge, from: SectorPoint) => {
     if (!userData) return;
-    const dest = peekPendingCrossDestination(direction);
+    const dest = beginCrossing(direction);
     move(buildCrossingPayload(direction, from, dest));
   };
 

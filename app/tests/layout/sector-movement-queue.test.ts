@@ -3,6 +3,8 @@ import { readFileSync } from "node:fs";
 import { renderHook } from "@testing-library/react";
 import { useEffect } from "react";
 import type { VillageStructure } from "@/drizzle/schema";
+import { useSectorRoute } from "@/hooks/useSectorRoute";
+import { sectorMapEdgeOffset } from "@/libs/sector-map/crossing";
 import { deferred } from "../setup/deferred";
 
 // Exercise the scene's movement controller without WebGL, as in sector-movement-feedback.test.ts.
@@ -49,6 +51,7 @@ const setup = () => {
     moveTargetRef: { current: requested as Destination | null },
     walkAnimatingRef: { current: false },
     routeTargetRef: { current: requested as Destination | null },
+    crossingSectorRef: { current: null as number | null },
     pendingCrossRef: { current: null as string | null },
     pendingWorldTargetRef: { current: null as Destination | null },
     sectorRef: { current: 1 },
@@ -85,7 +88,7 @@ const setup = () => {
     reAnchorToSector: vi.fn(() => true),
     animateWalk: vi.fn(async () => {}),
     animateWindowPath: vi.fn(async () => {}),
-    peekPendingCrossDestination: vi.fn(() => ({ x: 3, y: 5 })),
+    sectorMapEdgeOffset,
     buildCrossingPayload: vi.fn(),
     moveStepAsync: vi.fn(async () => ({ success: true })),
     handleCrossing: vi.fn(async () => {}),
@@ -115,7 +118,7 @@ const setup = () => {
     scope,
   ) as Handler;
   const runJourneySegment = evaluate(
-    `${block("  const runJourneySegment = async (", "\n\n  // Crossing steps")}\nreturn runJourneySegment;`,
+    `${block("  const beginCrossing =", "\n\n  /**")}\n${block("  const runJourneySegment = async (", "\n\n  // Crossing steps")}\nreturn runJourneySegment;`,
     scope,
   ) as Handler;
   const handleCrossing = evaluate(
@@ -394,6 +397,55 @@ it.each([0, 3])(
       dest: { x: 8, y: 9 },
       sector: 2,
     });
+  },
+);
+
+it.each(["original", "replacement"])(
+  "keeps the %s destination when a poll sees a crossing before the walk ends",
+  async (selection) => {
+    const { scope, requested, runJourneySegment, handleCrossing } = setup();
+    const { result, rerender, unmount } = renderHook(
+      (sector) => useSectorRoute(sector, null),
+      {
+        initialProps: 1,
+      },
+    );
+    Object.assign(scope, result.current);
+    const destination = { sector: 3, x: 4, y: 8 };
+    scope.routeTargetRef.current = requested;
+    scope.pendingCrossRef.current = "east";
+    scope.pendingWorldTargetRef.current = destination;
+    const walk = deferred<void>();
+    scope.moveStepAsync.mockImplementation(async () => ({
+      success: true,
+      data: landed,
+    }));
+    scope.handleCrossing.mockImplementation(handleCrossing);
+    const journey = runJourneySegment(
+      { ...landed, sector: 1, longitude: 25 },
+      walk.promise,
+      {},
+      requested,
+    );
+    expect(scope.moveStepAsync).toHaveBeenCalledTimes(1);
+    if (selection === "replacement") scope.setTarget({ x: 8, y: 7 });
+    rerender(2);
+    expect(scope.sectorRef.current).toBe(1);
+    walk.resolve();
+    await journey;
+    expect(scope.sectorRef.current).toBe(2);
+    if (selection === "replacement") {
+      expect(scope.routeTargetRef.current).toEqual({ sector: 1, x: 8, y: 7 });
+      expect(scope.routeTowardWorldTarget).not.toHaveBeenCalled();
+    } else
+      expect(scope.routeTowardWorldTarget).toHaveBeenCalledWith(
+        destination,
+        { col: landed.longitude, row: landed.latitude },
+        {},
+        0,
+        1,
+      );
+    unmount();
   },
 );
 
