@@ -11,7 +11,10 @@ import {
 import { HEX_ASPECT_RATIO } from "@/drizzle/constants";
 import { createHexGrid } from "@/libs/hexgrid";
 import { getVillageRoadLayout } from "@/libs/rendering/villageLandscape";
-import { buildWorldRoadLayout } from "@/libs/rendering/world3d/roadLayout";
+import {
+  buildWorldRoadBuffers,
+  buildWorldRoadLayout,
+} from "@/libs/rendering/world3d/roadLayout";
 import { createWorldRoads } from "@/libs/rendering/world3d/roads";
 import {
   WORLD_HEX_RADIUS,
@@ -131,6 +134,28 @@ describe("physical village lanes", async () => {
     expect(deck).toBeGreaterThan(0);
     expect(winter.positions.slice(0, deck)).toEqual(dry.positions.slice(0, deck));
     expect(winter.colours.slice(0, deck)).toEqual(dry.colours.slice(0, deck));
+  });
+
+  it("restores bridge support on the receiving grid after a worker transfer", async () => {
+    const source = fixture(true);
+    const buffers = structuredClone(
+      await buildWorldRoadBuffers(source.grid, source.roads, 0),
+    );
+    const { grid, roads } = fixture(true);
+    const direct = await buildWorldRoadLayout(grid, roads, 0);
+    const restored = await buildWorldRoadLayout(grid, roads, 0, { buffers });
+    const tile = grid.getHex({ col: 1, row: 0 });
+    if (!tile) throw Error("Missing bridge cell");
+    const centre = worldGroundPoint(tile, tile.width);
+    expect(restored.heightAt(centre.x, centre.z)).toBeCloseTo(-0.04, 5);
+    for (const corner of tile.corners) {
+      const point = worldGroundPoint(corner, tile.width);
+      for (let i = 0; i < 10; i++) {
+        const x = centre.x + ((point.x - centre.x) * i) / 10,
+          z = centre.z + ((point.z - centre.z) * i) / 10;
+        expect(restored.heightAt(x, z)).toBe(direct.heightAt(x, z));
+      }
+    }
   });
 
   it("places real thick planks above water and supports feet only on the crossing", async () => {

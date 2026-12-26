@@ -258,7 +258,7 @@ export type SectorGenerator = {
     roads: ReadonlySet<string>,
     border: TerrainBorder,
     scenery?: TerrainMeshRequest["scenery"],
-  ) => Promise<WorldTerrainData & Pick<GeneratedSurface, "scenery">>;
+  ) => Promise<WorldTerrainData & Pick<GeneratedSurface, "scenery" | "roads">>;
   window: (request: WindowRequest) => Promise<GeneratedWindow>;
   globe: (request: GlobeClimateRequest) => Promise<Uint8Array>;
 };

@@ -474,7 +474,9 @@ export const createWorldStructures = async (
     );
     if (yieldToFrame) await yieldToFrame();
     signal.throwIfAborted();
-    batches.prepare();
+    await batches.prepare(signal, yieldToFrame);
+    if (yieldToFrame) await yieldToFrame();
+    signal.throwIfAborted();
     fittings?.prepare();
     const local = new Vector3();
     const sight = createCameraSightLine();

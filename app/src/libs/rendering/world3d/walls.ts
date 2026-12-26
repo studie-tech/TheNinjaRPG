@@ -1,7 +1,10 @@
 import type { Grid } from "honeycomb-grid";
 import { type Camera, type Frustum, Group } from "three";
 import type { TerrainHex } from "@/libs/hexgrid";
-import { instanceWorldModel } from "@/libs/rendering/world3d/modelInstances";
+import {
+  createInstanceView,
+  instanceWorldModel,
+} from "@/libs/rendering/world3d/modelInstances";
 import { acquireModelMedia } from "@/libs/rendering/world3d/modelMedia";
 import {
   createWallDetail,
@@ -26,6 +29,7 @@ export const createWorldVillageWalls = async (
   signal.throwIfAborted();
   const container = new Group();
   const leases: ReturnType<typeof acquireModelMedia>[] = [];
+  const instanceView = createInstanceView();
   const instances: ReturnType<typeof instanceWorldModel>[] = [];
   const details: NonNullable<ReturnType<typeof createWallDetail>>[] = [];
   let disposed = false;
@@ -76,9 +80,19 @@ export const createWorldVillageWalls = async (
       panels: layout?.panel,
       obstacle: layout ? wallObstacles(layout) : undefined,
       updateCulling: (camera: Camera, shadow: Camera, casters?: Frustum) => {
+        if (!instances.length) return;
+        instanceView.update(camera, shadow, container.matrixWorld);
         const near = wallDetailRadius(camera, true);
         for (const batch of instances)
-          batch.updateCulling(camera, shadow, undefined, undefined, casters, near);
+          batch.updateCulling(
+            camera,
+            shadow,
+            undefined,
+            undefined,
+            casters,
+            near,
+            instanceView,
+          );
         for (const detail of details) detail.update(camera);
       },
       dispose,

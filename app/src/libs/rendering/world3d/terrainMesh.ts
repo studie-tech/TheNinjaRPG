@@ -15,16 +15,19 @@ import {
   Ray,
   type Raycaster,
   type Scene,
+  Sphere,
   Vector3,
 } from "three";
 import { configureWorldCloudMaterials } from "@/libs/rendering/world3d/cloudShadows";
 import { createFoundationShade } from "@/libs/rendering/world3d/foundationShade";
 import { WORLD_MODEL_SHADOW_LAYER } from "@/libs/rendering/world3d/modelInstances";
+import { affineBounds } from "@/libs/rendering/world3d/shadowBounds";
 import type { StructureSite } from "@/libs/rendering/world3d/structureLayout";
 import {
   WORLD_HEX_RADIUS,
   type WorldTerrainData,
 } from "@/libs/rendering/world3d/terrain";
+import { terrainBlockSize } from "@/libs/rendering/world3d/terrainBuffers";
 import {
   configureWorldIceMaterial,
   configureWorldTerrainSurface,
@@ -60,9 +63,7 @@ export const createWorldTerrainMesh = (
   configureWorldTerrainSurface(solid.material, { shade, ice: solidIce });
   container.add(solid, water);
   // One normalized byte per water vertex distinguishes ice without another GPU pass.
-  const live = new Uint8Array(data.water.positions.length / 3);
-  for (const [triangle, owner] of data.water.tileIndices.entries())
-    if (!data.tiles[owner]?.frozen) live.fill(255, triangle * 3, triangle * 3 + 3);
+  const { live } = data.water;
   const moving = live.some(Boolean);
   const releaseWater = moving ? configureWorldWaterMaterial(water, frozen) : undefined;
   if (frozen && !moving) configureWorldIceMaterial(water.material);
@@ -73,8 +74,8 @@ export const createWorldTerrainMesh = (
       new BufferAttribute(data.water.shore, 1, true),
     );
   }
-  trimTerrainDraws(solid);
-  trimTerrainDraws(water);
+  trimTerrainDraws(solid, data.solid);
+  trimTerrainDraws(water, data.water);
   water.visible = data.water.positions.length > 0;
   const originals = [solid.material, water.material];
   const quay = sites.length > 1 ? createWinterQuay(data.quay, sites) : undefined;
@@ -122,7 +123,11 @@ const terrainMesh = (data: WorldTerrainData["solid" | "water"], water: boolean) 
   const geometry = new BufferGeometry();
   geometry.setAttribute("position", new BufferAttribute(data.positions, 3));
   geometry.setAttribute("color", new BufferAttribute(data.colours, 3));
-  geometry.computeVertexNormals();
+  geometry.setAttribute("normal", new BufferAttribute(data.normals, 3));
+  geometry.boundingSphere = new Sphere(
+    new Vector3().fromArray(data.sphere),
+    data.sphere[3],
+  );
   const material = new MeshStandardMaterial({
     vertexColors: true,
     roughness: water ? 0.22 : 0.95,
@@ -138,80 +143,43 @@ const terrainMesh = (data: WorldTerrainData["solid" | "water"], water: boolean) 
   return mesh;
 };
 
-// Adjacent triangles in a cap fan or a cliff quad share an edge.
-// Reuse those two corners only when all attributes agree, including ice,
-// shore and palette data. The first face in each culling block stands alone.
-const sharedCorners = (geometry: BufferGeometry, stride: number) => {
-  const position = geometry.getAttribute("position").array;
-  const normal = geometry.getAttribute("normal").array;
-  const colour = geometry.getAttribute("color").array;
-  const shore = geometry.getAttribute("bank").array;
-  const transition = geometry.getAttribute("transition").array;
-  const ice = geometry.getAttribute("iceCell")?.array;
-  const back = new Uint8Array(position.length / 3);
-  const triple = (array: ArrayLike<number>, a: number, b: number) =>
-    array[a] === array[b] &&
-    array[a + 1] === array[b + 1] &&
-    array[a + 2] === array[b + 2];
-  const same = (i: number, j: number) => {
-    const a = 3 * i,
-      b = 3 * j;
-    return (
-      triple(position, a, b) &&
-      triple(normal, a, b) &&
-      triple(colour, a, b) &&
-      shore[i] === shore[j] &&
-      triple(transition, 4 * i, 4 * j) &&
-      transition[4 * i + 3] === transition[4 * j + 3] &&
-      (!ice || triple(ice, a, b))
-    );
-  };
-  for (let i = 3; i < back.length; i += 3) {
-    if (i % stride === 0) continue;
-    if (same(i, i - 3) && same(i + 1, i - 1)) {
-      back[i] = (back[i - 3] ?? 0) + 3;
-      back[i + 1] = 2;
-    } else if (same(i, i - 1) && same(i + 1, i - 2)) {
-      back[i] = 1;
-      back[i + 1] = (back[i - 2] ?? 0) + 3;
-    }
-  }
-  return back;
-};
-
 // Ordered blocks share a single draw. Keep the compact index exclusive
 // to the solid colour pass so picks retain the full terrain's face IDs.
-const trimTerrainDraws = (mesh: Mesh) => {
+const trimTerrainDraws = (mesh: Mesh, data: WorldTerrainData["solid" | "water"]) => {
   const { geometry } = mesh;
   const vertices = geometry.getAttribute("position");
-  if (vertices.count <= 128 * 3) return;
-  const compact =
-    mesh.castShadow && vertices.count < 65535
-      ? new BufferAttribute(new Uint16Array(vertices.count), 1).setUsage(
-          DynamicDrawUsage,
-        )
-      : null;
-  const stride = (compact ? 16 : 128) * 3;
-  const back = compact ? sharedCorners(geometry, stride) : undefined;
+  if (!data.blocks.length) return;
+  const back = "back" in data ? data.back : undefined;
+  const compact = back?.length
+    ? new BufferAttribute(new Uint16Array(vertices.count), 1).setUsage(DynamicDrawUsage)
+    : null;
+  const stride = terrainBlockSize(vertices.count, mesh.castShadow);
   // A close camera sees only a slice of a sector. Reject runs of adjacent
   // blocks with one conservative test, retaining the exact per-block cuts.
   const blocks: Box3[] = [],
     runs: Box3[] = [];
   const run = 16;
+  const surface = new Box3(),
+    world = new Box3();
   let bounds = new Box3();
-  const point = new Vector3();
-  for (let first = 0; first < vertices.count; first += stride) {
+  for (let i = 0; i < data.blocks.length; i += 6) {
     const box = new Box3();
-    const end = Math.min(first + stride, vertices.count);
-    for (let i = first; i < end; i++)
-      box.expandByPoint(point.fromBufferAttribute(vertices, i));
+    box.min.fromArray(data.blocks, i);
+    box.max.fromArray(data.blocks, i + 3);
     if (blocks.length % run === 0) {
       bounds = new Box3();
       runs.push(bounds);
     }
+    surface.union(box);
     blocks.push(box.expandByScalar(0.0001));
     bounds.union(box);
   }
+  // A sector-wide sphere straddles the mirror clip plane even for a flat
+  // sheet entirely below it. Reject that sheet before material submission.
+  geometry.boundingBox = surface;
+  const padded = surface.clone().expandByScalar(0.0001);
+  mesh.intersectsFrustum = (frustum) =>
+    frustum.intersectsBox(affineBounds(padded, mesh.matrixWorld, world));
   const view = new Frustum(),
     matrix = new Matrix4();
   // The same local blocks bound both picking and the chase camera's shoulder probes.
@@ -250,7 +218,7 @@ const trimTerrainDraws = (mesh: Mesh) => {
     }
   };
   const visible = (box?: Box3) => box && view.intersectsBox(box);
-  const trim = (camera: Camera, target = geometry, offsets?: number[]) => {
+  const trim = (camera: Camera, target = geometry, offsets?: Uint32Array) => {
     matrix
       .multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse)
       .multiply(mesh.matrixWorld);
@@ -289,8 +257,11 @@ const trimTerrainDraws = (mesh: Mesh) => {
     }
     let first = 0,
       end = blocks.length;
+    while (first < end && !visible(runs[first / run])) first += run;
     while (first < end && !visible(blocks[first])) first++;
-    if (first === end) return target.setDrawRange(0, 0);
+    if (first >= end) return target.setDrawRange(0, 0);
+    while (end > first + 1 && !visible(runs[Math.floor((end - 1) / run)]))
+      end = Math.floor((end - 1) / run) * run;
     while (end > first + 1 && !visible(blocks[end - 1])) end--;
     const start = offsets?.[first] ?? first * stride;
     const stop = offsets?.[end] ?? Math.min(end * stride, vertices.count);
@@ -303,32 +274,22 @@ const trimTerrainDraws = (mesh: Mesh) => {
     geometry.setIndex(compact);
     geometry.setDrawRange(0, Infinity);
   };
-  if (!mesh.castShadow) return;
-
-  // The sun and moon stay above the ground. PCF renders back faces, so
-  // horizontal upward caps never write depth. Keep every bank and cliff
-  // in source order and map the same visible blocks to their depth spans.
-  const normals = geometry.getAttribute("normal");
-  const indices: number[] = [],
-    offsets: number[] = [];
-  for (let i = 0; i < vertices.count; i += 3) {
-    if (i % stride === 0) offsets.push(indices.length);
-    if (normals.getX(i) || normals.getZ(i) || normals.getY(i) <= 0)
-      indices.push(i, i + 1, i + 2);
-  }
-  offsets.push(indices.length);
+  if (!("depth" in data)) return;
   mesh.castShadow = false;
-  if (!indices.length) return;
+  if (!data.depth.length) return;
   const depth = new BufferGeometry();
   depth.setAttribute("position", vertices);
-  depth.setIndex(indices);
+  depth.boundingBox = surface;
+  depth.boundingSphere = geometry.boundingSphere;
+  depth.setIndex(new BufferAttribute(data.depth, 1));
   const caster = new Mesh(depth, mesh.material);
+  caster.intersectsFrustum = mesh.intersectsFrustum;
   caster.name = "world-terrain-shadow";
   caster.layers.set(WORLD_MODEL_SHADOW_LAYER);
   caster.castShadow = true;
   caster.raycast = () => {};
   caster.onBeforeShadow = (_renderer, _scene, _camera, light) =>
-    trim(light, depth, offsets);
+    trim(light, depth, data.offsets);
   caster.onAfterShadow = () => depth.setDrawRange(0, Infinity);
   mesh.add(caster);
   geometry.addEventListener("dispose", () => depth.dispose());
@@ -342,7 +303,10 @@ export const attachSectorSurface = (sector: Group, surface: Group) => {
   sector.add(surface);
 };
 
-const iceByMesh = new WeakMap<Object3D, WorldTerrainData["ice"]>();
+const iceByMesh = new WeakMap<
+  Object3D,
+  { bounds: Box3; cells: WorldTerrainData["ice"] }[]
+>();
 
 // A tile-local XZ pair plus a shore bit mask keeps the centre of even a
 // single, completely enclosed frozen hex clear without subdividing it.
@@ -352,28 +316,23 @@ const attachIce = (
   cells: WorldTerrainData["ice"],
 ) => {
   if (!cells.length) return false;
-  iceByMesh.set(mesh, cells);
-  const cellByTile = new Map(cells.map((cell) => [cell.tile, cell]));
-  const coordinates = new Int8Array(data.positions.length);
-  const halfHeight = (WORLD_HEX_RADIUS * Math.sqrt(3)) / 2;
-  for (const [triangle, owner] of data.tileIndices.entries()) {
-    const cell = cellByTile.get(owner);
-    if (!cell) continue;
-    for (let i = triangle * 9; i < triangle * 9 + 9; i += 3) {
-      const x = data.positions[i],
-        z = data.positions[i + 2];
-      if (x === undefined || z === undefined) continue;
-      coordinates[i] = Math.round(((x - cell.x) * 126) / WORLD_HEX_RADIUS);
-      coordinates[i + 1] = Math.round(((z - cell.z) * 126) / halfHeight);
-      coordinates[i + 2] = 1 + cell.banks;
-    }
+  // Keep the original accumulation order. Adjacent runs let a low chase
+  // camera reject entire strips of a frozen sector with one plane test.
+  const strips = [];
+  for (let i = 0; i < cells.length; i += 32) {
+    const strip = cells.slice(i, i + 32);
+    const bounds = new Box3();
+    for (const cell of strip) bounds.expandByPoint(centre.set(cell.x, cell.y, cell.z));
+    strips.push({ bounds, cells: strip });
   }
-  mesh.geometry.setAttribute("iceCell", new BufferAttribute(coordinates, 3));
+  iceByMesh.set(mesh, strips);
+  mesh.geometry.setAttribute("iceCell", new BufferAttribute(data.coordinates, 3));
   return true;
 };
 
 const frustum = new Frustum(),
   projection = new Matrix4(),
+  stripBounds = new Box3(),
   centre = new Vector3(),
   eye = new Vector3();
 const coverage = new Map<number, number>();
@@ -394,29 +353,36 @@ export const visibleWorldIce = (scene: Scene, camera: Camera) => {
   const scale = (1.5 * Math.sqrt(3) * Math.abs(lens[0] * lens[5])) / 4;
   coverage.clear();
   const visit = (object: Object3D) => {
-    const cells = iceByMesh.get(object);
-    if (!cells || !camera.layers.test(object.layers)) return;
+    const strips = iceByMesh.get(object);
+    if (!strips || !camera.layers.test(object.layers)) return;
     const radius = WORLD_HEX_RADIUS * object.matrixWorld.getMaxScaleOnAxis();
     if (radius <= 0) return;
     const area = scale * radius * radius;
-    for (const cell of cells) {
-      centre.set(cell.x, cell.y, cell.z).applyMatrix4(object.matrixWorld);
-      const elevation = eye.y - centre.y;
-      if (elevation <= 0) continue;
-      let edge = radius;
-      for (const plane of frustum.planes) {
-        edge = Math.min(edge, plane.distanceToPoint(centre));
-        if (edge <= -radius) break;
-      }
-      if (edge <= -radius) continue;
-      const fraction = 0.5 + (0.5 * edge) / radius;
-      const projection = perspective
-        ? elevation / Math.max(radius, eye.distanceTo(centre)) ** 3
-        : Math.abs(camera.matrixWorld.elements[9]);
-      coverage.set(
-        centre.y,
-        (coverage.get(centre.y) ?? 0) + area * fraction * projection,
+    for (const strip of strips) {
+      // Expand after transforming so nonuniformly scaled hexes retain the same radius.
+      affineBounds(strip.bounds, object.matrixWorld, stripBounds).expandByScalar(
+        radius,
       );
+      if (!frustum.intersectsBox(stripBounds)) continue;
+      for (const cell of strip.cells) {
+        centre.set(cell.x, cell.y, cell.z).applyMatrix4(object.matrixWorld);
+        const elevation = eye.y - centre.y;
+        if (elevation <= 0) continue;
+        let edge = radius;
+        for (const plane of frustum.planes) {
+          edge = Math.min(edge, plane.distanceToPoint(centre));
+          if (edge <= -radius) break;
+        }
+        if (edge <= -radius) continue;
+        const fraction = 0.5 + (0.5 * edge) / radius;
+        const projection = perspective
+          ? elevation / Math.max(radius, eye.distanceTo(centre)) ** 3
+          : Math.abs(camera.matrixWorld.elements[9]);
+        coverage.set(
+          centre.y,
+          (coverage.get(centre.y) ?? 0) + area * fraction * projection,
+        );
+      }
     }
   };
   if (scene.visible)

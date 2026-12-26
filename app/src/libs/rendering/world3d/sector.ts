@@ -8,10 +8,7 @@ import {
 import { sectorSpriteDescriptions } from "@/libs/rendering/sectorSprites";
 import { createSectorTerrainField } from "@/libs/rendering/terrainData";
 import { applyTerrainField } from "@/libs/rendering/terrainElevation";
-import {
-  getVillageRoadLayout,
-  planVillageLandscape,
-} from "@/libs/rendering/villageLandscape";
+import { getVillageRoadLayout } from "@/libs/rendering/villageLandscape";
 import { createWorldRoads } from "@/libs/rendering/world3d/roads";
 import {
   createWorldScenery,
@@ -19,7 +16,7 @@ import {
 } from "@/libs/rendering/world3d/scenery";
 import {
   fitStructureFoundations,
-  worldStructureLayout,
+  planWorldSettlement,
 } from "@/libs/rendering/world3d/structureLayout";
 import { createWorldStructures } from "@/libs/rendering/world3d/structures";
 import { buildWorldTerrain } from "@/libs/rendering/world3d/terrain";
@@ -31,17 +28,14 @@ import { createWorldVillageWalls } from "@/libs/rendering/world3d/walls";
 import { isWinterLandscape } from "@/libs/rendering/world3d/winterLandscape";
 import { hasWorldWaterDepth } from "@/libs/rendering/worldArt";
 import { prepareSectorGrid } from "@/libs/sector-map/sector-grid";
-import { getSectorTileKey } from "@/libs/sector-map/validation";
-import {
-  getVillageWallDecorationClearanceKeys,
-  type VillageWallPlan,
-} from "@/libs/sector-map/village-walls";
+import type { VillageWallPlan } from "@/libs/sector-map/village-walls";
 
 type SectorGroundOptions = {
   data: SectorPreviewData;
   globalTileType?: number;
   tiles?: string;
   wallPlan?: VillageWallPlan | null;
+  settlement?: ReturnType<typeof planWorldSettlement>;
 };
 
 /** Resolve the final ground, including reclaimed shore, before any sector samples its neighbours. */
@@ -62,24 +56,9 @@ export const prepareWorldSectorGround = (options: SectorGroundOptions) => {
     applyTerrainField(grid, createSectorTerrainField(grid, data), (tile) =>
       hasWorldWaterDepth(tile.spec),
     );
-  const roads = planVillageLandscape(grid, data.structures ?? [], villageWallPlan);
-  const wallsToClear = villageWallPlan
-    ? getVillageWallDecorationClearanceKeys(villageWallPlan)
-    : new Set<string>();
-  const sites = worldStructureLayout(data.structures ?? [], grid, {
-    roads,
-    walls: wallsToClear,
-    spawns: new Set(
-      data.map.anchors
-        .filter((anchor) => anchor.key.startsWith("spawn."))
-        .map((anchor) => getSectorTileKey(anchor.x, anchor.y)),
-    ),
-    gates: new Set(
-      villageWallPlan?.edges
-        .filter((edge) => edge.kind === "gate")
-        .map(({ tile }) => getSectorTileKey(tile.x, tile.y)),
-    ),
-  });
+  const { roads, wallsToClear, sites } =
+    options.settlement ??
+    planWorldSettlement(grid, data.structures ?? [], data.map, villageWallPlan);
   fitStructureFoundations(grid, sites, baseBiome, data.terrainRegistry);
   return {
     grid,
@@ -96,7 +75,8 @@ export const createWorldSector = async (
   options: SectorGroundOptions & {
     signal: AbortSignal;
     ground?: ReturnType<typeof prepareWorldSectorGround>;
-    terrain?: ReturnType<typeof buildWorldTerrain> & Pick<GeneratedSurface, "scenery">;
+    terrain?: ReturnType<typeof buildWorldTerrain> &
+      Pick<GeneratedSurface, "scenery" | "roads">;
     lightLayout?: boolean;
     /** Present the ground while independent decoration assets stream in. */
     onTerrainReady?: (root: Group) => void;
@@ -172,6 +152,7 @@ export const createWorldSector = async (
         ? instanceWorldScenery(sceneryPlan, ...sceneryArgs)
         : createWorldScenery(sceneryPlan, ...sceneryArgs),
       createWorldRoads(grid, roads, data.sector, {
+        buffers: options.terrain?.roads,
         entrances: sites.map((site) => site.point),
         shade: world.shade,
         signal: options.signal,

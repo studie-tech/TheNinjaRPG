@@ -1175,7 +1175,11 @@ export const createWorldTravelScene = async (options: TravelSceneOptions) => {
     for (const controller of pending) controller.abort();
     pending.clear();
     try {
-      const { tiles: windowTiles, wallPlans } = await generator.window({
+      const {
+        tiles: windowTiles,
+        wallPlans,
+        settlements,
+      } = await generator.window({
         logicalWidth: 1024,
         lightLayout: options.lightLayout,
         library: {
@@ -1225,6 +1229,7 @@ export const createWorldTravelScene = async (options: TravelSceneOptions) => {
         const input = {
           tiles,
           globalTileType: data.globalTileType,
+          settlement: settlements?.get(data.sector),
           wallPlan,
           data: {
             ...data,

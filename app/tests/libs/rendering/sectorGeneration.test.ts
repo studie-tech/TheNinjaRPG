@@ -16,13 +16,17 @@ import {
 } from "@/libs/rendering/sectorGenerationClient";
 import { sectorSpriteDescriptions } from "@/libs/rendering/sectorSprites";
 import { getVillageRoadLayout } from "@/libs/rendering/villageLandscape";
+import { buildWorldRoadBuffers } from "@/libs/rendering/world3d/roadLayout";
 import published from "@/libs/rendering/world3d/scenery.json";
 import { worldSceneryLayout } from "@/libs/rendering/world3d/sceneryLayout";
+import { planWorldSettlement } from "@/libs/rendering/world3d/structureLayout";
+import kit from "@/libs/rendering/world3d/structures.json";
 import {
   buildWorldTerrain,
   worldTerrainBorder,
 } from "@/libs/rendering/world3d/terrain";
 import { prepareSectorGrid } from "@/libs/sector-map/sector-grid";
+import { createGenericStructure } from "@/libs/sector-map/structures";
 import { BUILTIN_TERRAINS_BY_KEY } from "@/libs/sector-map/terrains";
 import { sectorMap } from "../../setup/sectorMap";
 
@@ -98,12 +102,12 @@ const workerFixture = (options: { fails?: boolean } = {}) => {
     postMessage: (message) => {
       const copy = structuredClone(message);
       posted.push(copy);
-      queueMicrotask(() => {
+      queueMicrotask(async () => {
         if (options.fails) {
           worker.onerror?.({ message: "boom", preventDefault: () => {} } as ErrorEvent);
           return;
         }
-        const { reply, transfer } = handle(copy);
+        const { reply, transfer } = await handle(copy);
         worker.onmessage?.({
           data: structuredClone(reply, { transfer }),
         } as MessageEvent<SectorWorkerReply>);
@@ -168,12 +172,52 @@ describe("sector generation", () => {
     expect(direct.groups.size).toBeGreaterThan(0);
     const surface = await generator.terrain(grid, roads, new Map(), request);
     expect(surface.scenery).toEqual(direct);
+    expect(surface.roads).toEqual(await buildWorldRoadBuffers(grid, roads, 11));
     for (const group of surface.scenery!.groups.values())
       expect(group.matrices[0]!.clone().elements).toEqual(group.matrices[0]!.elements);
     await generator.window(windowRequest([10, 11, 12], 1));
     expect(
       (await generator.terrain(grid, roads, new Map(), request)).scenery,
     ).toBeUndefined();
+  });
+
+  it("orients village entrances and routes streets on the same field as the live grid", async () => {
+    const { worker } = workerFixture();
+    const generator = createSectorGenerator(
+      createSectorWorkerTransport(() => worker, vi.fn()),
+    );
+    const window = windowRequest([10, 11, 12]);
+    const village = window.entries[1]!.source;
+    village.villageType = "Village";
+    const academy = kit.structures["akikaze/academy"];
+    village.structures = [2, 8].map((longitude) =>
+      createGenericStructure({
+        name: "Academy",
+        image: academy.sourceImage,
+        route: academy.route,
+        longitude,
+        latitude: 5,
+      }),
+    );
+    const result = await generator.window(window);
+    const grid = preparedGrid(window);
+    applySectorTiles(grid, result.tiles.get(11)!);
+    const plan = result.settlements?.get(11);
+    expect(plan?.sites).toHaveLength(2);
+    expect(plan?.roads.size).toBeGreaterThan(0);
+    expect(plan).toEqual(
+      planWorldSettlement(
+        grid,
+        village.structures,
+        village.map,
+        result.wallPlans.get(11) ?? null,
+      ),
+    );
+    const crossed = windowRequest([11, 12, 13]);
+    crossed.entries[0]!.source = village;
+    expect((await generator.window(crossed)).settlements?.get(11)).toEqual(
+      createSectorGeneration().window(crossed).settlements?.get(11),
+    );
   });
 
   it("records tile values a grid prepared elsewhere takes on", () => {

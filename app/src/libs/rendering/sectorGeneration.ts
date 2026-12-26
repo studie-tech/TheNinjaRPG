@@ -15,9 +15,13 @@ import {
   type TerrainField,
 } from "@/libs/rendering/terrainElevation";
 import { getVillageRoadLayout } from "@/libs/rendering/villageLandscape";
+import { buildWorldRoadBuffers } from "@/libs/rendering/world3d/roadLayout";
 import published from "@/libs/rendering/world3d/scenery.json";
 import { worldSceneryLayout } from "@/libs/rendering/world3d/sceneryLayout";
-import type { StructureSite } from "@/libs/rendering/world3d/structureLayout";
+import {
+  planWorldSettlement,
+  type StructureSite,
+} from "@/libs/rendering/world3d/structureLayout";
 import {
   buildWorldTerrain,
   type TerrainBorder,
@@ -59,7 +63,11 @@ export const createSectorGeneration = () => {
       if (!results) {
         const generated = createGenerationWindow(request, fieldGrids);
         fieldGrids = generated.fieldGrids;
-        results = { tiles: generated.results, wallPlans: generated.wallPlans };
+        results = {
+          tiles: generated.results,
+          wallPlans: generated.wallPlans,
+          settlements: generated.settlements,
+        };
         windows.set(key, results);
         while (windows.size > RETAINED_WINDOWS) {
           const oldest = windows.keys().next().value;
@@ -67,7 +75,7 @@ export const createSectorGeneration = () => {
           windows.delete(oldest);
         }
       }
-      return { tiles: new Map(results.tiles), wallPlans: results.wallPlans };
+      return { ...results, tiles: new Map(results.tiles) };
     },
   };
 };
@@ -82,9 +90,9 @@ export const createSectorWorkerHandler = () => {
   let library: SectorLibrary | null = null;
   let sources = new Map<number, SectorSource>();
   let walls: GeneratedWindow["wallPlans"] | undefined;
-  return (
+  return async (
     message: SectorWorkerRequest,
-  ): { reply: SectorWorkerReply; transfer: ArrayBuffer[] } => {
+  ): Promise<{ reply: SectorWorkerReply; transfer: ArrayBuffer[] }> => {
     try {
       if (message.type === "terrain") {
         // Recreate only the geometry getters. Foundation heights, roads and
@@ -124,6 +132,11 @@ export const createSectorWorkerHandler = () => {
             locations: source.locations,
             mapAssets: library.mapAssets,
           });
+          if (roads.size || scenery.sites.length)
+            result.roads = await buildWorldRoadBuffers(grid, roads, source.sector, {
+              layout: roadLayout,
+              entrances: scenery.sites.map((site) => site.point),
+            });
           result.scenery = worldSceneryLayout(descriptions, grid, published, {
             sector: source.sector,
             sites: scenery.sites,
@@ -136,6 +149,15 @@ export const createSectorWorkerHandler = () => {
           ...Object.values(result.solid),
           ...Object.values(result.water),
         ].map((a) => a.buffer);
+        if (result.roads) {
+          const { positions, indices, colours, paving } = result.roads;
+          transfer.push(
+            positions.buffer,
+            indices.buffer,
+            colours.buffer,
+            paving.buffer,
+          );
+        }
         return { reply: { id: message.id, result }, transfer };
       }
       if (message.type === "globe") {
@@ -194,11 +216,12 @@ const createGenerationWindow = (
 ) => {
   const results = new Map<number, string>();
   const fieldGrids: FieldGrids = new Map();
+  const settlements = new Map<number, Settlement>();
   const placed = request.entries.map((entry) => ({ ...entry.source, ...entry }));
   const wallPlans = planVillageWallWindow(placed);
   // One terrain field spans the same aligned grid as travel, without changing its navigation.
   const nav = request.nav ?? buildWindowNav(placed, 10);
-  if (!nav) return { results, fieldGrids, wallPlans };
+  if (!nav) return { results, fieldGrids, wallPlans, settlements };
   const cells = new Map<TerrainHex, TerrainCell>();
   for (const entry of request.entries) {
     const { source } = entry;
@@ -232,8 +255,9 @@ const createGenerationWindow = (
   const field = createTerrainField(nav.pathFinder.grid, cells);
   for (const entry of request.entries) {
     const { sector } = entry.source;
-    const grid = fieldGrids.get(sector)?.grid;
-    if (!grid) continue;
+    const current = fieldGrids.get(sector);
+    if (!current) continue;
+    const { grid } = current;
     const local = sectorField(nav, field, entry, grid) ?? createLocalWaterField(grid);
     if (!local) {
       results.set(sector, flatSectorTiles(grid.size));
@@ -246,8 +270,27 @@ const createGenerationWindow = (
       tiles += String.fromCharCode(FIRST_TERRACE + 2 * level + Number(tile.frozen));
     }
     results.set(sector, tiles);
+    // Route the settlement on the same field used for its height samples.
+    // Neighbouring terrain can change the best facing even for a retained map.
+    if (entry.source.structures.length || wallPlans.get(sector)) {
+      const retained = previous.get(sector);
+      const layout =
+        retained?.sourceKey === current.sourceKey &&
+        retained.tiles === tiles &&
+        retained.layout
+          ? retained.layout
+          : planWorldSettlement(
+              grid,
+              entry.source.structures,
+              entry.source.map,
+              wallPlans.get(sector) ?? null,
+            );
+      current.tiles = tiles;
+      current.layout = layout;
+      settlements.set(sector, layout);
+    }
   }
-  return { results, fieldGrids, wallPlans };
+  return { results, fieldGrids, wallPlans, settlements };
 };
 
 /** The window's terrain field seen from one sector, whose local points map onto the window grid. */
@@ -355,6 +398,7 @@ export type TerrainMeshRequest = {
 
 export type GeneratedSurface = Omit<WorldTerrainData, "tiles"> & {
   scenery?: ReturnType<typeof worldSceneryLayout>;
+  roads?: Awaited<ReturnType<typeof buildWorldRoadBuffers>>;
 };
 export type SectorWorkerRequest =
   | { id: number; type: "terrain"; request: TerrainMeshRequest }
@@ -370,6 +414,7 @@ export const groundedSectorKey = (
 
 /** Render and terrain generation must share the same cross-border foundations. */
 export type GeneratedWindow = {
+  settlements?: Map<number, Settlement>;
   tiles: Map<number, string>;
   wallPlans: ReturnType<typeof planVillageWallWindow>;
 };
@@ -381,4 +426,8 @@ export type SectorWorkerReply =
     }
   | { id: number; error: { message: string; stack?: string } };
 
-type FieldGrids = Map<number, { sourceKey: string; grid: Grid<TerrainHex> }>;
+type Settlement = ReturnType<typeof planWorldSettlement>;
+type FieldGrids = Map<
+  number,
+  { sourceKey: string; grid: Grid<TerrainHex>; tiles?: string; layout?: Settlement }
+>;

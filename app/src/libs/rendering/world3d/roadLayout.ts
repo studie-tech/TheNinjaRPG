@@ -28,7 +28,7 @@ import { resolveWorldTerrain, VILLAGE_ART } from "@/libs/rendering/worldArt";
 import { BUILTIN_TERRAINS_BY_KEY } from "@/libs/sector-map/terrains";
 
 /** Clip narrow village lanes to their physical cells; boardwalks retain real plank edges and a walkable deck. */
-export const buildWorldRoadLayout = async (
+export const buildWorldRoadBuffers = async (
   grid: Grid<TerrainHex>,
   roads: ReadonlySet<string>,
   sector: number,
@@ -43,7 +43,7 @@ export const buildWorldRoadLayout = async (
   let slice = performance.now();
   const yieldWork = async () => {
     signal?.throwIfAborted();
-    if (performance.now() - slice >= 4) {
+    if (signal && performance.now() - slice >= 4) {
       await new Promise<void>((resolve) => setTimeout(resolve, 0));
       signal?.throwIfAborted();
       slice = performance.now();
@@ -57,9 +57,7 @@ export const buildWorldRoadLayout = async (
     positions: number[] = [],
     pathsByHeight = new Map<number, MultiPolygon>(),
     colours: number[] = [],
-    decks = new Map<TerrainHex, { triangles: Triangle[]; height: number }>(),
-    foot = new Vector3(),
-    nearFoot = new Vector3(),
+    decks: { col: number; row: number; triangles: Triangle[]; height: number }[] = [],
     width = grid.toArray()[0]?.width ?? 1,
     palette = VILLAGE_ART[sector]?.roads ?? ["#a39273", "#b3a282", "#8a795f"],
     winter = isWinterLandscape(grid),
@@ -225,7 +223,12 @@ export const buildWorldRoadLayout = async (
     if (!bridges.length) continue;
     const polygons = bridges.map(physical),
       deck = Math.max(height + 0.008, -0.04);
-    decks.set(tile, { triangles: polygons.flatMap(triangulate), height: deck });
+    decks.push({
+      col: tile.col,
+      row: tile.row,
+      triangles: polygons.flatMap(triangulate),
+      height: deck,
+    });
     // One global plank lattice keeps joints aligned when a crossing passes a hex edge.
     const axis = { x: Math.cos(cell.angle), z: Math.sin(cell.angle) },
       side = { x: -axis.z, z: axis.x },
@@ -390,6 +393,40 @@ export const buildWorldRoadLayout = async (
       paving.length > 65535 ? new Uint32Array(indices) : new Uint16Array(indices),
     positions: new Float32Array(positions),
     colours: new Float32Array(colours),
+    decks,
+  };
+};
+
+type RoadArgs = Parameters<typeof buildWorldRoadBuffers>;
+
+/** Bind transferred bridge footprints to the live grid used by the controller. */
+export const buildWorldRoadLayout = async (
+  grid: RoadArgs[0],
+  roads: RoadArgs[1],
+  sector: number,
+  options?: RoadArgs[3] & {
+    buffers?: Awaited<ReturnType<typeof buildWorldRoadBuffers>>;
+  },
+) => {
+  options?.signal?.throwIfAborted();
+  const data =
+    options?.buffers ?? (await buildWorldRoadBuffers(grid, roads, sector, options));
+  const width = grid.toArray()[0]?.width ?? 1;
+  const decks = new Map<TerrainHex, { triangles: Triangle[]; height: number }>();
+  for (const { col, row, height, triangles } of data.decks) {
+    const tile = grid.getHex({ col, row });
+    if (tile)
+      decks.set(tile, {
+        height,
+        triangles: options?.buffers
+          ? triangles.map((t) => new Triangle().copy(t))
+          : triangles,
+      });
+  }
+  const foot = new Vector3(),
+    nearFoot = new Vector3();
+  return {
+    ...data,
     /** Resolve only the deck below the exact foot point; adjacent water keeps its own surface. */
     heightAt: (x: number, z: number) => {
       if (!decks.size) return undefined;
