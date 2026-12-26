@@ -16,6 +16,7 @@ import {
 import { getStoryGuideDepth, getStoryObjectiveFocus } from "@/libs/storyObjectiveGuide";
 import { getTutorialWay } from "@/libs/tutorialWay";
 import type { UserWithRelations } from "@/routers/profile";
+import { useActiveLayout } from "@/utils/LayoutContext";
 import { usePublicPathname } from "@/utils/routing";
 import { useUserDataSelector } from "@/utils/UserContext";
 
@@ -70,6 +71,7 @@ export const useStoryGuidance = () => {
 export const useStoryObjectiveGuidance = () => {
   const { item } = useStoryGuidance();
   const pathname = usePublicPathname();
+  const isWorldCentric = useActiveLayout() === "sector";
   const { data: user } = useUserDataSelector(selectGuidedQuestUser);
   if (!user || item?.kind !== "chapterActive") return undefined;
   const focus = getStoryObjectiveFocus(user, item.questId);
@@ -93,6 +95,7 @@ export const useStoryObjectiveGuidance = () => {
         }
       : getTutorialWay({
           page: focus.guide.page,
+          isWorldCentric,
           pathname,
           sector: user.sector,
           village: user.village,

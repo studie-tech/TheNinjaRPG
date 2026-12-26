@@ -15,6 +15,7 @@ import Link from "@/layout/Link";
 import type { NavBarDropdownLink } from "@/libs/menus";
 import { getExtraShortcut, MOBILE_NAV_OPTIONS } from "@/libs/mobileNavConfig";
 import { isTravelKeyBlocked } from "@/libs/travel";
+import { isTutorialActive } from "@/libs/tutorialStatus";
 import {
   TravelNavigationContext,
   useBuildingLink,
@@ -146,13 +147,15 @@ export function SectorDock({
           <div data-nav-center data-key="v">
             {location ? (
               <Link
+                id={location.id}
                 href="/village"
                 aria-label="Village"
                 title="Village (V)"
                 data-spotlight-yields=""
                 className="world-gate"
                 onNavigate={(event) => {
-                  if (!travel?.buildings?.length) return;
+                  // Guided lessons point at building controls on the village overview.
+                  if (isTutorialActive(userData) || !travel?.buildings?.length) return;
                   event.preventDefault();
                   setPanel("village");
                 }}

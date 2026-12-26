@@ -327,7 +327,7 @@ describe("responsive sector menus", () => {
     navbarMenuItems: [],
     shownNotifications: [],
     gameMenuNotificationCount: 0,
-    location: { name: "Horizon", href: "/village" },
+    location: { id: "tutorial-village", name: "Horizon", href: "/village" },
     leftSideBarOpen: false,
     onLeftSideBarOpenChange: vi.fn(),
     rightSideBarOpen: false,
@@ -337,8 +337,8 @@ describe("responsive sector menus", () => {
     signedInIcons: <button type="button">Account</button>,
     leftSideBar: <p>Player statistics</p>,
     rightSideBar: (
-      <a id="tutorial-village" href="/village">
-        Horizon Village
+      <a id="tutorial-profile" href="/profile">
+        Profile
       </a>
     ),
     leftSideBarMainMenu: <button type="button">Account controls</button>,
@@ -496,9 +496,9 @@ describe("responsive sector menus", () => {
     expect(view.getByRole("link", { name: "Item Shop" }).getAttribute("href")).toBe(
       "/itemshop",
     );
-    expect(view.getByRole("link", { name: "Village" }).getAttribute("href")).toBe(
-      "/village",
-    );
+    const village = view.getByRole("link", { name: "Village" });
+    expect(village.getAttribute("href")).toBe("/village");
+    expect(village.id).toBe("tutorial-village");
     expect(view.queryByRole("button", { name: "Destination compass" })).toBeNull();
     expect(view.getByRole("button", { name: "Activity" })).toBeTruthy();
     expect(view.queryByRole("complementary", { name: "Game menu" })).toBeNull();
@@ -576,7 +576,7 @@ describe("responsive sector menus", () => {
     const view = render(<SectorGameLayout {...input} />);
     expect(view.getByRole("dialog", { name: "Game menu" })).toBeTruthy();
     expect(
-      input.rightSideBarRef.current?.querySelector("#tutorial-village"),
+      input.rightSideBarRef.current?.querySelector("#tutorial-profile"),
     ).toBeTruthy();
     isDesktop = true;
     view.rerender(<SectorGameLayout {...input} />);
@@ -584,9 +584,9 @@ describe("responsive sector menus", () => {
       await flushRadixFocus();
     });
     expect(view.getByRole("dialog", { name: "Game menu" })).toBeTruthy();
-    expect(document.querySelectorAll("#tutorial-village")).toHaveLength(1);
+    expect(document.querySelectorAll("#tutorial-profile")).toHaveLength(1);
     expect(
-      input.rightSideBarRef.current?.querySelector("#tutorial-village"),
+      input.rightSideBarRef.current?.querySelector("#tutorial-profile"),
     ).toBeTruthy();
   });
   it("lets desktop map interactions keep the open nonmodal sidebar", async () => {
@@ -607,7 +607,7 @@ describe("responsive sector menus", () => {
     fireEvent.click(surface);
     expect(input.onRightSideBarOpenChange).not.toHaveBeenCalled();
     expect(
-      input.rightSideBarRef.current?.querySelector("#tutorial-village"),
+      input.rightSideBarRef.current?.querySelector("#tutorial-profile"),
     ).toBeTruthy();
   });
 });

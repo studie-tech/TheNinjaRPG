@@ -1,5 +1,7 @@
 import { getTutorialStepPath, TUTORIAL_WAKE_SECTOR } from "@/libs/tutorial";
 
+export const WORLD_VILLAGE_ACTION = "Tap Village on the bottom bar.";
+
 /** The next move towards a lesson's page: the control to press, and what Lemu says of it. */
 export type TutorialWay = {
   elementIds: string[];
@@ -26,6 +28,7 @@ export const getTutorialWay = (info: {
   sector: number | undefined;
   village: { name: string; sector: number } | null | undefined;
   hasUnassignedExperience: boolean;
+  isWorldCentric?: boolean;
 }): TutorialWay | undefined => {
   const { pathname, sector, village, hasUnassignedExperience } = info;
   const path = getTutorialStepPath(info.page);
@@ -86,11 +89,13 @@ export const getTutorialWay = (info: {
     };
   return {
     elementIds: ["tutorial-village"],
-    action: `Tap ${place.name} in the location menu.`,
+    action: info.isWorldCentric
+      ? WORLD_VILLAGE_ACTION
+      : `Tap ${place.name} in the location menu.`,
     lead: building
-      ? `Next stop: the <b>${building.name}</b>. The <b>location menu</b> leads to every building around you.`
-      : "The <b>location menu</b> leads to every building around you.",
-    isInGameMenu: true,
+      ? `Next stop: the <b>${building.name}</b>.`
+      : `Let's explore the buildings in <b>${place.name}</b>.`,
+    isInGameMenu: !info.isWorldCentric,
     href: "/village",
   };
 };

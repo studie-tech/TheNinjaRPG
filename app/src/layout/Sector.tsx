@@ -2997,26 +2997,6 @@ const SectorScene = (props: SectorProps & { centerEntry: SectorWindowEntry }) =>
     travel.scene.current?.setPaused(!props.isActive && !isWalkingToBuilding);
   }, [props.isActive, isWalkingToBuilding, travel.isReady]);
 
-  // A directory link can close a page or the globe first. Wait for the live grid before starting its route.
-  const visit = useEffectEvent((id: string) => {
-    navigation?.setDestination(null);
-    const service = villageStructures?.find((s) => s.id === id);
-    if (!service || !navigation?.buildings?.some((s) => s.id === id)) {
-      showMutationToast({
-        success: false,
-        message: "This building is no longer available here.",
-      });
-      return;
-    }
-    if (buildingEntryRef.current) setTarget(null);
-    enterBuilding(service);
-  });
-  const destination = navigation?.destination;
-  useEffect(() => {
-    if (destination && props.isActive && travel.isReady && navigation?.buildings)
-      visit(destination);
-  }, [destination, props.isActive, travel.isReady, navigation?.buildings]);
-
   const [showWorldLoader, setShowWorldLoader] = useState(false);
   useEffect(() => {
     if (travel.isReady || travel.error) {
@@ -3038,6 +3018,27 @@ const SectorScene = (props: SectorProps & { centerEntry: SectorWindowEntry }) =>
     document.addEventListener("keydown", onDocumentKeyDown);
     return () => document.removeEventListener("keydown", onDocumentKeyDown);
   }, [travel.isReady, profile?.status, props.isActive]);
+
+  // Bind the grid in onReady above before consuming a visit queued while the map was paused.
+  const visit = useEffectEvent((id: string) => {
+    navigation?.setDestination(null);
+    const service = villageStructures?.find((s) => s.id === id);
+    if (!service || !navigation?.buildings?.some((s) => s.id === id)) {
+      showMutationToast({
+        success: false,
+        message: "This building is no longer available here.",
+      });
+      return;
+    }
+    if (buildingEntryRef.current) setTarget(null);
+    enterBuilding(service);
+  });
+  const destination = navigation?.destination;
+  useEffect(() => {
+    if (destination && props.isActive && travel.isReady && navigation?.buildings)
+      visit(destination);
+  }, [destination, props.isActive, travel.isReady, navigation?.buildings]);
+
   useEffect(() => {
     sectorWindowRef.current = sectorWindow;
     if (!travel.isReady) return;
