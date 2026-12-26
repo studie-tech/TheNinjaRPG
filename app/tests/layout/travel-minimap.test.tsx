@@ -53,9 +53,10 @@ const setup = (guide?: string) => {
 it("filters to the chosen objective, opens its sector and drops completed goals", () => {
   const { view, props, current, click } = setup();
   expect(current()?.goals).toEqual(props.goals);
-  click(/Minimap,/);
+  click(/Quest objectives/);
   click(/Lost cart/);
   expect(current()?.goals).toEqual([distant]);
+  expect(view.queryByRole("dialog")).toBeNull();
   click(/Show sector 203/);
   expect(props.onOpenWorldMap).toHaveBeenCalledWith(203);
   view.unmount();
@@ -68,11 +69,19 @@ it("filters to the chosen objective, opens its sector and drops completed goals"
 it("prioritizes the lesson target and detaches the dial while hidden", () => {
   const { current, click } = setup("Walk to Lemu");
   expect(current()).toMatchObject({ goals: [], guiding: true, northUp: false });
-  click(/Minimap,/);
-  click(/Camera up/);
+  click(/North up/);
   expect(current()?.northUp).toBe(true);
   click(/Hide map/);
   expect(current()).toBeNull();
   click(/Show minimap/);
   expect(current()?.northUp).toBe(true);
+});
+
+it("opens the world map directly and keeps empty objective controls off the dial", () => {
+  const { view, props, click } = setup();
+  view.rerender(<TravelMinimap {...props} goals={[]} />);
+  expect(view.queryByRole("button", { name: /Quest objectives/ })).toBeNull();
+  click(/Open world map/);
+  expect(props.onOpenWorldMap).toHaveBeenCalledWith(undefined);
+  expect(view.queryByRole("dialog")).toBeNull();
 });

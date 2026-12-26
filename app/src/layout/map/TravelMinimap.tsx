@@ -7,8 +7,7 @@ import {
   Minimize2,
   X,
 } from "lucide-react";
-import { useCallback, useState } from "react";
-import { Button } from "@/components/ui/button";
+import { useCallback } from "react";
 import {
   Popover,
   PopoverClose,
@@ -38,7 +37,6 @@ export function TravelMinimap({
 }) {
   const [collapsed, setCollapsed] = useLocalStorage("travelMinimapCollapsed", false);
   const [northUp, setNorthUp] = useLocalStorage("travelMinimapNorthUp", false);
-  const [open, setOpen] = useState(false);
   const [trackedId, setTrackedId] = useLocalStorage<string | null>(
     `travelMinimapObjective:${userId}`,
     null,
@@ -59,112 +57,130 @@ export function TravelMinimap({
     },
     [attach, goals, northUp, guide, tracked],
   );
-  const count = guide ? 1 : goals.length;
-  const objectiveLabel = tracked
-    ? `following ${tracked.quest}`
-    : `${count} quest ${count === 1 ? "objective" : "objectives"}`;
+  const worldLabel = tracked
+    ? `Show sector ${tracked.sector} on world map`
+    : "Open world map";
+  const orientationLabel = northUp ? "Switch to camera up" : "Switch to north up";
+  const sectorLabel = `Minimap, sector ${sector}`;
   return (
     <aside
       aria-label="Local navigation"
       data-travel-minimap={collapsed ? "collapsed" : "expanded"}
-      className="pointer-events-auto"
+      className="pointer-events-none"
     >
       {collapsed ? (
-        <Button
+        <button
           type="button"
+          className="minimap-control world-glass"
           aria-label="Show minimap"
-          variant="outline"
-          size="icon"
-          className="bg-background/90 size-[44px] rounded-full shadow-md"
+          title="Show minimap"
           onClick={() => setCollapsed(false)}
         >
-          <MapIcon className="size-6" />
-        </Button>
+          <MapIcon aria-hidden />
+        </button>
       ) : (
-        <Popover open={open} onOpenChange={setOpen}>
-          <PopoverTrigger asChild>
-            <button
-              type="button"
-              aria-label={`Minimap, sector ${sector}, ${objectiveLabel}`}
-              title="View objectives and map options"
-              className="relative block size-(--sector-minimap-size) cursor-pointer rounded-full border border-amber-950 bg-gradient-to-b from-amber-100 via-amber-600 to-amber-100 p-[3px] shadow-lg ring-1 ring-black/40 hover:brightness-110 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-amber-200"
-            >
-              <canvas
-                ref={canvasRef}
-                width={320}
-                height={320}
-                className="size-full rounded-full border-2 border-amber-950 bg-slate-800"
-              />
-              <span className="absolute bottom-0 left-1/2 flex -translate-x-1/2 items-center gap-1 rounded-full border border-[#d9ac67] bg-[#32231b] px-3 py-0.5 text-xs font-bold text-amber-50 tabular-nums shadow">
-                {count > 0 && (
-                  <Diamond
-                    aria-hidden
-                    className="size-3 fill-amber-300 text-amber-200"
-                  />
-                )}
-                {sector}
-              </span>
-            </button>
-          </PopoverTrigger>
-          <PopoverContent
-            align="end"
-            side="top"
-            collisionPadding={10}
-            sideOffset={10}
-            aria-label="Minimap options"
-            className="z-[70] max-h-[var(--radix-popover-content-available-height)] w-96 max-w-[calc(100vw-2rem)] overflow-y-auto p-3"
+        <div className="relative mt-[38px] size-(--sector-minimap-size)">
+          <button
+            type="button"
+            aria-label={`${worldLabel} · ${sectorLabel}`}
+            aria-description={
+              guide ??
+              "The white arrow shows your view. Gold diamonds mark nearby goals and gold arrows point to distant ones."
+            }
+            title={guide ? `${guide} · ${worldLabel}` : worldLabel}
+            onClick={() => onOpenWorldMap(tracked?.sector)}
+            className="minimap-world pointer-events-auto block size-full cursor-pointer rounded-full border border-amber-950 bg-gradient-to-b from-amber-100 via-amber-600 to-amber-100 p-[3px] shadow-lg ring-1 ring-black/40 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-amber-200"
           >
-            <div className="flex items-center justify-between">
-              <h2 className="text-base font-bold">Sector {sector}</h2>
-              <PopoverClose asChild>
-                <Button
+            <canvas
+              ref={canvasRef}
+              width={320}
+              height={320}
+              className="size-full rounded-full border-2 border-amber-950 bg-slate-800"
+            />
+            <span className="minimap-control world-glass -top-[18px] left-1/2">
+              <Globe aria-hidden />
+            </span>
+          </button>
+          <button
+            type="button"
+            className="minimap-control world-glass top-0 left-[9%]"
+            aria-label="North up"
+            aria-pressed={northUp}
+            title={orientationLabel}
+            onClick={() => setNorthUp(!northUp)}
+          >
+            <Compass aria-hidden />
+          </button>
+          <button
+            type="button"
+            className="minimap-control world-glass top-0 left-[91%]"
+            aria-label="Hide map"
+            title="Hide map"
+            onClick={() => setCollapsed(true)}
+          >
+            <Minimize2 aria-hidden />
+          </button>
+          {guide || !goals.length ? (
+            <span className="minimap-sector">
+              {guide && <Diamond aria-hidden />}
+              {sector}
+            </span>
+          ) : (
+            <Popover>
+              <PopoverTrigger asChild>
+                <button
                   type="button"
-                  variant="ghost"
-                  size="icon"
-                  aria-label="Close minimap options"
+                  className="minimap-sector"
+                  aria-label={`Quest objectives, ${tracked ? `following ${tracked.quest}` : goals.length}`}
+                  title={tracked ? `Following ${tracked.quest}` : "Quest objectives"}
                 >
-                  <X className="size-5" />
-                </Button>
-              </PopoverClose>
-            </div>
-            <p className="text-muted-foreground text-sm">
-              The white arrow shows your view. Gold diamonds mark nearby goals and gold
-              arrows point to distant ones.
-              {!guide &&
-                count > 0 &&
-                (tracked
-                  ? " Select the same quest again to show all."
-                  : " Select a quest to follow it alone.")}
-            </p>
-            {guide ? (
-              <p className="mt-2 flex items-center gap-2 font-semibold">
-                <Diamond className="size-4 fill-amber-300 text-amber-800" aria-hidden />
-                {guide}
-              </p>
-            ) : (
-              count > 0 && (
-                <ul className="mt-2 max-h-52 divide-y overflow-y-auto border-y">
+                  <Diamond aria-hidden />
+                  {sector}
+                </button>
+              </PopoverTrigger>
+              <PopoverContent
+                align="end"
+                side="top"
+                collisionPadding={10}
+                sideOffset={10}
+                aria-label="Quest objectives"
+                className="world-glass z-[70] max-h-[var(--radix-popover-content-available-height)] w-96 max-w-[calc(100vw-2rem)] overflow-y-auto p-3"
+              >
+                <div className="flex items-center justify-between">
+                  <h2 className="text-base font-bold">Quest objectives</h2>
+                  <PopoverClose
+                    aria-label="Close quest objectives"
+                    className="grid size-10 place-items-center rounded-full"
+                  >
+                    <X className="size-5" />
+                  </PopoverClose>
+                </div>
+                <p className="text-sm text-amber-100/80">
+                  {tracked
+                    ? "Select the same quest again to show all."
+                    : "Select a quest to follow it alone."}
+                </p>
+                <ul className="mt-2 max-h-52 divide-y divide-amber-100/20 overflow-y-auto">
                   {goals.map((goal) => {
                     const bearing = getSectorCompassBearing(sector, goal.sector);
                     return (
                       <li key={goal.id}>
-                        <button
-                          type="button"
-                          className="hover:bg-muted flex min-h-[44px] w-full items-center gap-2 rounded-sm p-2 text-left aria-pressed:bg-amber-500/15"
+                        <PopoverClose
+                          className="flex min-h-[44px] w-full items-center gap-2 rounded-sm p-2 text-left aria-pressed:bg-amber-500/15"
                           aria-pressed={tracked === goal}
                           onClick={() =>
                             setTrackedId(tracked === goal ? null : goal.id)
                           }
                         >
                           <Diamond
-                            className="size-4 shrink-0 fill-amber-300 text-amber-800"
+                            className="size-4 shrink-0 fill-amber-300 text-amber-100"
                             aria-hidden
                           />
                           <span className="min-w-0 flex-1">
                             <span className="block truncate font-semibold">
                               {goal.quest}
                             </span>
-                            <span className="text-muted-foreground block text-sm">
+                            <span className="block text-sm text-amber-100/80">
                               {bearing?.arrived
                                 ? "This sector"
                                 : `Sector ${goal.sector} · ${bearing?.direction}`}
@@ -175,52 +191,15 @@ export function TravelMinimap({
                             </span>
                           </span>
                           {tracked === goal && <Check aria-hidden className="size-5" />}
-                        </button>
+                        </PopoverClose>
                       </li>
                     );
                   })}
                 </ul>
-              )
-            )}
-            <div className="mt-3 flex gap-2">
-              <Button
-                className="min-h-[40px] flex-1 gap-2"
-                variant="outline"
-                type="button"
-                aria-pressed={northUp}
-                onClick={() => setNorthUp(!northUp)}
-              >
-                <Compass className="size-5" />
-                {northUp ? "North up" : "Camera up"}
-              </Button>
-              <Button
-                className="min-h-[40px] flex-1 gap-2"
-                type="button"
-                variant="outline"
-                onClick={() => {
-                  setOpen(false);
-                  setCollapsed(true);
-                }}
-              >
-                <Minimize2 className="size-5" />
-                Hide map
-              </Button>
-            </div>
-            <Button
-              type="button"
-              className="mt-2 min-h-[40px] w-full gap-2"
-              onClick={() => {
-                setOpen(false);
-                onOpenWorldMap(tracked?.sector);
-              }}
-            >
-              <Globe className="size-5" />
-              {tracked
-                ? `Show sector ${tracked.sector} on world map`
-                : "Open world map"}
-            </Button>
-          </PopoverContent>
-        </Popover>
+              </PopoverContent>
+            </Popover>
+          )}
+        </div>
       )}
     </aside>
   );
