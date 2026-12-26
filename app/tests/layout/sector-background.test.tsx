@@ -40,15 +40,12 @@ import {
 import { shareUserCache } from "@/utils/userCacheSharing";
 import { villageDirectory } from "@/utils/village";
 import { deferred } from "../setup/deferred";
-import { readSource, sliceCall } from "../setup/sourceSlice";
+import { compileInScope, readSource, sliceCall } from "../setup/sourceSlice";
 import { fakeTrpcClient, TrpcTestProviders, testApi } from "../setup/trpc";
 import { mockUserContextValue } from "../setup/userContext";
 
 // Exercise the production query and pursuit bindings without mounting the WebGL scene.
 const source = readSource("layout/Sector.tsx");
-const transpiler = new (require("bun").Transpiler)({ loader: "ts" }) as {
-  transformSync(source: string): string;
-};
 const start = source.indexOf(
   "  const { data, isPlaceholderData } = api.travel.getSectorData.useQuery(",
 );
@@ -57,16 +54,14 @@ const dungeonStart = source.indexOf("  const {\n    data: sectorDungeons,", end)
 const dungeonEnd = source.indexOf("  const dungeonStructures =", dungeonStart);
 if (start < 0 || end < 0 || dungeonStart < 0 || dungeonEnd < 0)
   throw new Error("Missing sector query bindings");
-const readSector = new Function(
-  "scope",
-  `with (scope) { ${transpiler.transformSync(source.slice(start, end) + source.slice(dungeonStart, dungeonEnd))}; return { data, isPlaceholderData }; }`,
+const readSector = compileInScope(
+  `${source.slice(start, end)}${source.slice(dungeonStart, dungeonEnd)}\nreturn { data, isPlaceholderData };`,
 );
 const updateStart = source.indexOf("  const updateUsersList = async (");
 const updateEnd = source.indexOf("  /** Stand the own marker", updateStart);
 if (updateStart < 0 || updateEnd < 0) throw new Error("Missing presence merge");
-const presenceMerge = new Function(
-  "scope",
-  `with (scope) { ${transpiler.transformSync(source.slice(updateStart, updateEnd))}; return { updateUsersList, cancelArrival, removeRemoteUser }; }`,
+const presenceMerge = compileInScope(
+  `${source.slice(updateStart, updateEnd)}\nreturn { updateUsersList, cancelArrival, removeRemoteUser };`,
 );
 const enterStart = source.indexOf("  const enterSector = (");
 const enterEnd = source.indexOf("  const reAnchorToSector =", enterStart);
@@ -74,9 +69,8 @@ const snapStart = source.indexOf("  const snapMovementPosition = (");
 const snapEnd = source.indexOf("  const refreshMovementPosition =", snapStart);
 if (enterStart < 0 || enterEnd < 0 || snapStart < 0 || snapEnd < 0)
   throw new Error("Missing movement reconciliation");
-const bindLanding = new Function(
-  "scope",
-  `with (scope) { ${transpiler.transformSync(source.slice(enterStart, enterEnd) + source.slice(snapStart, snapEnd))}; return snapMovementPosition; }`,
+const bindLanding = compileInScope(
+  `${source.slice(enterStart, enterEnd)}${source.slice(snapStart, snapEnd)}\nreturn snapMovementPosition;`,
 );
 const visitStart = source.indexOf(
   "  useEffect(() => {",
@@ -84,15 +78,9 @@ const visitStart = source.indexOf(
 );
 const visitEnd = source.indexOf("  const setTarget = (", visitStart);
 if (visitStart < 0 || visitEnd < 0) throw new Error("Missing sector visit binding");
-const bindSectorVisit = new Function(
-  "scope",
-  `with (scope) { ${transpiler.transformSync(source.slice(visitStart, visitEnd))} }`,
-);
+const bindSectorVisit = compileInScope(source.slice(visitStart, visitEnd));
 const channelEffect = sliceCall(source, /useEffect\(\(\)\s*=>\s*\{\s*if \(pusher\)/);
-const bindSectorChannel = new Function(
-  "scope",
-  `with (scope) { ${transpiler.transformSync(channelEffect)} }`,
-);
+const bindSectorChannel = compileInScope(channelEffect);
 const fetchedStart = source.indexOf("  const fetchedUsers = useMemo(");
 const buildingsStart = source.indexOf(
   "  const navigation = useContext(TravelNavigationContext);",
@@ -100,9 +88,8 @@ const buildingsStart = source.indexOf(
 const buildingsEnd = source.indexOf("  // Keep the pathfinder", buildingsStart);
 if (fetchedStart < 0 || buildingsStart < 0 || buildingsEnd < 0)
   throw new Error("Missing building visit binding");
-const bindBuildings = new Function(
-  "scope",
-  `with (scope) { ${transpiler.transformSync(source.slice(end, fetchedStart) + source.slice(buildingsStart, buildingsEnd))} }`,
+const bindBuildings = compileInScope(
+  source.slice(end, fetchedStart) + source.slice(buildingsStart, buildingsEnd),
 );
 const rosterEffect = sliceCall(
   source,
@@ -112,9 +99,8 @@ const replayEffect = sliceCall(
   source,
   /useEffect\(\(\)\s*=>\s*\{\s*const \{ wanted, lastMove, earlyFootings/,
 );
-const bindRoster = new Function(
-  "scope",
-  `with (scope) { ${transpiler.transformSync(source.slice(fetchedStart, dungeonStart) + rosterEffect + replayEffect)} }`,
+const bindRoster = compileInScope(
+  source.slice(fetchedStart, dungeonStart) + rosterEffect + replayEffect,
 );
 const clients: QueryClient[] = [];
 let now: number;
@@ -407,9 +393,8 @@ it("updates a pinned player's actions as another player enters and leaves the ti
   const start = source.indexOf("  const [sorrounding, setSorrounding]");
   const end = source.indexOf("  const [allyAttack,", start);
   const publish = source.indexOf("  const publishSurroundings = () =>");
-  const bindPresence = new Function(
-    "scope",
-    `with (scope) { ${transpiler.transformSync(source.slice(start, end) + source.slice(publish, updateStart))}; return publishSurroundings; }`,
+  const bindPresence = compileInScope(
+    `${source.slice(start, end)}${source.slice(publish, updateStart)}\nreturn publishSurroundings;`,
   );
   const target = {
     userId: "target",
