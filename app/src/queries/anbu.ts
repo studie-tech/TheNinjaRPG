@@ -66,6 +66,7 @@ export const fetchAnbuActor = async ({
       rank: true,
       isElder: true,
       role: true,
+      playsAsPlayer: true,
       isBanned: true,
       isSilenced: true,
     },

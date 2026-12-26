@@ -26,6 +26,7 @@ import {
 import { nameQuestEntryStock } from "@/libs/questRun";
 import { showMutationToast } from "@/libs/toast";
 import { getTutorialHighlightedQuestId } from "@/libs/tutorial";
+import { getContentRole } from "@/utils/permissions";
 import { useRequiredUserData } from "@/utils/UserContext";
 
 interface QuestPickerProps {
@@ -223,7 +224,12 @@ const QuestPicker: React.FC<QuestPickerProps> = (props) => {
             </AlertTitle>
             <AlertDescription className="gap-3">
               {blockingQuests.length > 0 ? (
-                <p>{blockingQuestsMessage(blockingQuests, userData?.role ?? "USER")}</p>
+                <p>
+                  {blockingQuestsMessage(
+                    blockingQuests,
+                    userData ? getContentRole(userData) : "USER",
+                  )}
+                </p>
               ) : (
                 <p>{startError.message}</p>
               )}

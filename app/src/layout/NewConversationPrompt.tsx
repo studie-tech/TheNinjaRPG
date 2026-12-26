@@ -27,7 +27,11 @@ import RichInput from "@/layout/RichInput";
 import UserSearchSelect from "@/layout/UserSearchSelect";
 import { cn } from "@/libs/shadui";
 import { showMutationToast } from "@/libs/toast";
-import { canPostAsAi, getMessagingRestriction } from "@/utils/permissions";
+import {
+  canPostAsAi,
+  getContentRole,
+  getMessagingRestriction,
+} from "@/utils/permissions";
 import { useUserPicker } from "@/utils/search";
 import { useRequiredUserDataSelector } from "@/utils/UserContext";
 import {
@@ -64,7 +68,7 @@ export const NewConversationPrompt: React.FC<NewConversationPromptProps> = (prop
 const NewConversationForm: React.FC<NewConversationPromptProps> = (props) => {
   const { data: userData } = useRequiredUserDataSelector((u) => ({
     userId: u.userId,
-    role: u.role,
+    role: getContentRole(u),
     isBanned: u.isBanned,
     isSilenced: u.isSilenced,
     level: u.level,
@@ -123,8 +127,10 @@ const NewConversationForm: React.FC<NewConversationPromptProps> = (props) => {
   });
 
   // User search for sender selection (AI posting)
-  const { methods: senderSearchMethods, user: senderUser } = useUserPicker();
+  const { methods: senderSearchMethods, user: pickedSender } = useUserPicker();
   const canPostAsAI = userData && canPostAsAi(userData.role);
+  // A sender picked before the permission went away must not be used.
+  const senderUser = canPostAsAI ? pickedSender : undefined;
   const composeRestriction = userData ? getMessagingRestriction(userData) : null;
   const restrictedLabel = composeRestriction
     ? `${composeRestriction}. You cannot start a conversation.`

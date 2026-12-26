@@ -101,11 +101,12 @@ it.each([
   { role: "USER", canViewStatistics: false },
   { role: "guest", canViewStatistics: false },
   { role: "OWNER", canViewStatistics: true },
+  { role: "OWNER", playsAsPlayer: true, canViewStatistics: false },
 ])(
-  "shows badge statistics according to the viewer's role ($role)",
-  ({ role, canViewStatistics }) => {
+  "shows badge statistics according to the viewer's role ($role, as a player: $playsAsPlayer)",
+  ({ role, playsAsPlayer = false, canViewStatistics }) => {
     mockUserContextValue({
-      data: role === "guest" ? undefined : { role },
+      data: role === "guest" ? undefined : { role, playsAsPlayer },
     } as never);
     const view = mount();
     expect(view.getByAltText("Old Badge")).toBeTruthy();

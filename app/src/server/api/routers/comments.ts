@@ -105,6 +105,7 @@ import {
   canSeeSecretData,
   canViewConversation,
   getBanOrSilenceRestriction,
+  getContentRole,
   getConversationComposeRestriction,
   getMessagingRestriction,
   isStaffRole,
@@ -156,8 +157,11 @@ export const commentsRouter = createTRPCRouter({
         report,
       );
       const nextCursor = cursorAfter(comments);
-      // If not able to see secret data, hide reporter
-      if (!canSeeSecretData(user.role)) maskStaffReportCommentAuthors(comments);
+      // If not able to see secret data, hide reporter. The case against the viewer opens on
+      // their own ban screen; every other one opens on the staff's report pages.
+      const viewerRole =
+        report.reportedUserId === ctx.userId ? getContentRole(user) : user.role;
+      if (!canSeeSecretData(viewerRole)) maskStaffReportCommentAuthors(comments);
       return {
         data: comments,
         nextCursor: nextCursor,
@@ -585,8 +589,10 @@ export const commentsRouter = createTRPCRouter({
       if (!canViewConversation(convo, ctx.userId, user.role)) {
         return errorResponse("You are not allowed to view this conversation");
       }
-      // Check if conversation is disabled (for USER role only)
-      if (!convo.isEnabled && user.role === "USER") {
+      // A disabled conversation is closed to players. Support and application threads
+      // answer to the staff role itself.
+      const postingRole = convo.isStaffAvailable ? user.role : getContentRole(user);
+      if (!convo.isEnabled && postingRole === "USER") {
         return errorResponse("This conversation is currently disabled.");
       }
       if (quotes.some((quote) => quote.conversationId !== convo.id)) {

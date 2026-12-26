@@ -22,6 +22,7 @@ import * as PostModule from "@/layout/Post";
 import * as Report from "@/layout/Report";
 import * as RichInput from "@/layout/RichInput";
 import * as Parse from "@/utils/parse";
+import * as routing from "@/utils/routing";
 import * as UserContext from "@/utils/UserContext";
 import type { MutateCommentSchema } from "@/validators/comments";
 import {
@@ -338,6 +339,20 @@ describe("match announcement", () => {
     const view = render(notice());
     expect(view.getByText("Rival")).toBeTruthy();
     expect(view.queryByRole("button", { name: "Delete comment" })).toBeNull();
+  });
+
+  it("hides a moderator's delete action in chat, but not in support, while they play as a regular player", () => {
+    mockUserContextValue({
+      data: { userId: "mod", role: "MODERATOR", playsAsPlayer: true },
+    } as never);
+    const path = vi.spyOn(routing, "usePublicPathname").mockReturnValue("/tavern");
+    const chat = render(notice());
+    expect(chat.queryByRole("button", { name: "Delete comment" })).toBeNull();
+    chat.unmount();
+    path.mockReturnValue("/support/ticket/1");
+    expect(
+      render(notice()).getByRole("button", { name: "Delete comment" }),
+    ).toBeTruthy();
   });
 });
 

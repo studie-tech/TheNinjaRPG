@@ -71,7 +71,7 @@ import { showMutationToast } from "@/libs/toast";
 import type { AnbuRouter } from "@/routers/anbu";
 import type { UserWithRelations } from "@/routers/profile";
 import type { BaseServerResponse } from "@/server/api/trpc";
-import { canEditClans } from "@/utils/permissions";
+import { canEditClans, getContentRole } from "@/utils/permissions";
 import type { ArrayElement } from "@/utils/typeutils";
 import { useRequireInVillage } from "@/utils/UserContext";
 import { readUploadResult, showUploadError } from "@/utils/uploadResult";
@@ -138,7 +138,7 @@ export function ANBUDetailsScreen(props: { params: { anbuid: string } }) {
   const isElder = sameVillage && userData.isElder;
   const isLeader = userData.userId === squad.leaderId;
   const inSquad = userData.anbuId === squadId;
-  const canStaffEdit = canEditClans(userData.role);
+  const canStaffEdit = canEditClans(getContentRole(userData));
 
   return (
     <>

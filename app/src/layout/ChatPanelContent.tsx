@@ -64,7 +64,7 @@ import {
 import { cn } from "@/libs/shadui";
 import { showMutationToast } from "@/libs/toast";
 import type { UserWithRelations } from "@/routers/profile";
-import { getBanOrSilenceRestriction } from "@/utils/permissions";
+import { getBanOrSilenceRestriction, getContentRole } from "@/utils/permissions";
 import { selectUserWithoutPosition, useUserDataSelector } from "@/utils/UserContext";
 
 /**
@@ -309,7 +309,7 @@ function TavernPane({
   }
   const tavernSwitch = fixedTavern ? (
     <span className="truncate px-[4px] text-[13px] font-semibold">{tavern} Tavern</span>
-  ) : userData.role !== "USER" ? (
+  ) : getContentRole(userData) !== "USER" ? (
     <Select value={tavern} onValueChange={setSelected}>
       <SelectTrigger className="h-[32px] w-[160px]" aria-label="Tavern">
         <SelectValue />

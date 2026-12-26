@@ -38,6 +38,7 @@ import { retryOnDeadlock } from "@/server/utils/mysqlErrors";
 import { sendPushToUsers } from "@/server/utils/push";
 import { missingUserMessage } from "@/server/utils/sentry";
 import { processMentions } from "@/utils/chat";
+import { getContentRole } from "@/utils/permissions";
 import { moderateUserText } from "@/utils/profanity";
 import type { MutateCommentSchema } from "@/validators/comments";
 
@@ -359,7 +360,12 @@ export const deferForumAlerts = (
               (b) =>
                 b.creatorUserId === actor.userId || b.targetUserId === actor.userId,
             ) &&
-            forumBoardPermissions(actor, board, boards, grants).read,
+            forumBoardPermissions(
+              { ...actor, role: getContentRole(actor) },
+              board,
+              boards,
+              grants,
+            ).read,
         )
         .map((actor) => actor.userId);
       if (!recipients.length) return;

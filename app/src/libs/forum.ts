@@ -22,7 +22,7 @@ import {
 } from "@/queries/forum";
 import type { DrizzleClient } from "@/server/db";
 import { scopedRead } from "@/server/requestScope";
-import { canCreateNews } from "@/utils/permissions";
+import { canCreateNews, getContentRole } from "@/utils/permissions";
 
 /**
  * One access snapshot shared by all forum reads and mutations, including server-rendered pages.
@@ -60,7 +60,13 @@ export const loadForumAccess = async (
       listForumGrants(client, userId),
       listForumRestrictions(client, userId),
     ]);
-    return { actor: actor ?? null, grants, restrictions };
+    // The forum is a player page: staff who play as a regular player keep only the
+    // permissions granted to them by name.
+    return {
+      actor: actor ? { ...actor, role: getContentRole(actor) } : null,
+      grants,
+      restrictions,
+    };
   });
 };
 /** Derive effective board permissions, restrictions and display order from loaded rows. */
@@ -211,8 +217,14 @@ export const fetchForumPageData = async (
       FANCY_FORUM_THREADS_PER_PAGE,
       0,
     ),
-    userData: userRow ?? null,
-    canPost: userRow ? canCreateNews(userRow.role) : null,
+    userData: userRow
+      ? {
+          userId: userRow.userId,
+          role: userRow.role,
+          unreadNews: userRow.unreadNews,
+        }
+      : null,
+    canPost: userRow ? canCreateNews(getContentRole(userRow)) : null,
   };
 };
 /**

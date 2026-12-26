@@ -103,9 +103,10 @@ export const isStaffMember = (user: Pick<UserData, "staffAccount">) => {
 };
 
 /**
- * The role that decides which unreleased content a character sees and plays: staff who
- * play as a regular player meet only released content. Content editing, moderation and
- * other staff tools keep the character's own role.
+ * The role a character plays the game with. It decides which unreleased content they meet
+ * and which staff controls and staff-only data player pages show: staff who play as a
+ * regular player count as a player there. Write permissions, the staff pages and account
+ * perks keep the character's own role.
  */
 export const getContentRole = (
   user: Pick<UserData, "role" | "playsAsPlayer">,

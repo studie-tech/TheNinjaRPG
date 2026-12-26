@@ -105,7 +105,7 @@ export const findAuctionListingViewer = (
 ) =>
   client.query.userData.findFirst({
     where: eq(userData.userId, userId),
-    columns: { role: true, level: true },
+    columns: { role: true, playsAsPlayer: true, level: true },
   });
 
 /** Relations every auction listing read loads; each query adds its own `bids`. */

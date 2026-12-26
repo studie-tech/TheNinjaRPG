@@ -20,7 +20,7 @@ import { UserInfoCell } from "@/layout/UserInfoCell";
 import { getFarmingLevel } from "@/libs/farming";
 import { useInfinitePagination } from "@/libs/pagination";
 import { getRankedRank } from "@/libs/ranked_pvp";
-import { canSeeIps } from "@/utils/permissions";
+import { canSeeIps, getContentRole } from "@/utils/permissions";
 import type { ArrayElement } from "@/utils/typeutils";
 import { useRequiredUserDataSelector } from "@/utils/UserContext";
 import type { GetPublicUsersSchema } from "@/validators/user";
@@ -28,7 +28,7 @@ import type { GetPublicUsersSchema } from "@/validators/user";
 /** Render the users screen independently of its route adapter. */
 export function UsersScreen() {
   const { data: userData, isClerkLoaded } = useRequiredUserDataSelector((profile) => ({
-    role: profile.role,
+    role: getContentRole(profile),
   }));
   const tabNames: TabName[] = [
     "Online",
@@ -44,18 +44,29 @@ export function UsersScreen() {
     "Recruiters",
     ...(userData?.role !== "USER" ? (["Dailies"] as const) : []),
   ];
-  const [activeTab, setActiveTab] = useState<TabName>("Online");
+  const [selectedTab, setSelectedTab] = useState<TabName>("Online");
+  // The staff tab closes when its viewer starts to play as a regular player.
+  const activeTab = tabNames.includes(selectedTab) ? selectedTab : "Online";
   const [lastElement, setLastElement] = useState<HTMLDivElement | null>(null);
 
   // Two-level filtering
   const state = useFiltering();
+  const { ip, ...filter } = getFilter(state);
+  const canFilterIps = !!userData && canSeeIps(userData.role);
 
   const {
     data: users,
     fetchNextPage,
     hasNextPage,
   } = api.profile.getPublicUsers.useInfiniteQuery(
-    { ...getFilter(state), limit: 30, orderBy: activeTab, isAi: false },
+    {
+      ...filter,
+      // An address typed before the field was hidden must not keep narrowing the list.
+      ip: canFilterIps && typeof ip === "string" ? ip : undefined,
+      limit: 30,
+      orderBy: activeTab,
+      isAi: false,
+    },
     {
       enabled: isClerkLoaded,
       getNextPageParam: (lastPage) => lastPage.nextCursor,
@@ -150,7 +161,7 @@ export function UsersScreen() {
         `${(user.dailyErrands / Number(hoursPassed)).toFixed(2)} per hour`,
     });
   }
-  if (userData && canSeeIps(userData.role)) {
+  if (canFilterIps) {
     columns.push({ key: "lastIp", header: "LastIP", type: "string" });
   }
 
@@ -163,9 +174,12 @@ export function UsersScreen() {
       padding={false}
       topRightContent={
         <div className="flex flex-row items-center gap-1">
-          <Select onValueChange={(value) => setActiveTab(value as TabName)}>
+          <Select
+            value={activeTab}
+            onValueChange={(value) => setSelectedTab(value as TabName)}
+          >
             <SelectTrigger>
-              <SelectValue placeholder={activeTab} />
+              <SelectValue>{activeTab}</SelectValue>
             </SelectTrigger>
             <SelectContent>
               {tabNames.map((tab, i) => (

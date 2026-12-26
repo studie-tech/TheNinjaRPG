@@ -547,6 +547,7 @@ export const findUserDataForCreateConversationComment = (
       userId: true,
       username: true,
       role: true,
+      playsAsPlayer: true,
       isBanned: true,
       isSilenced: true,
       level: true,

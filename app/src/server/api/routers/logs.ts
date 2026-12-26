@@ -15,7 +15,11 @@ import {
 } from "@/server/api/trpc";
 import { offsetPage } from "@/server/utils/pagination";
 import { REDACTED_ACTOR, redactStaffActor } from "@/utils/actionLog";
-import { canChangeContent, canSeeSecretData } from "@/utils/permissions";
+import {
+  canChangeContent,
+  canSeeSecretData,
+  getContentRole,
+} from "@/utils/permissions";
 import { extractValueFromJson } from "@/utils/regex";
 import { actionLogSchema } from "@/validators/logs";
 
@@ -39,14 +43,18 @@ export const logsRouter = createTRPCRouter({
           : null,
       ]);
       // Get entries
-      const canSeeAuthors = !!user && canSeeSecretData(user.role);
+      // The clan page asks for one clan's logs; the manual lists them for every clan.
+      const isClanPage = input.logtype === "clan" && !!input.relatedId;
+      const authorRole = user && isClanPage ? getContentRole(user) : user?.role;
+      const canSeeAuthors = !!authorRole && canSeeSecretData(authorRole);
       const rows = await listActionLogForGetContentChanges(
         ctx.drizzle,
         input,
         user,
         target,
         skip,
-        !!user && canChangeContent(user.role),
+        !!user && canChangeContent(getContentRole(user)),
+        canSeeAuthors,
       );
       // Searches already match the public text before pagination; response masking
       // removes author columns and images without changing the page's membership.

@@ -779,7 +779,7 @@ export const questsRouter = createTRPCRouter({
             : {}),
         };
       }
-      if (!canAbandonQuestType(user.role, current.questType)) {
+      if (!canAbandonQuestType(getContentRole(user), current.questType)) {
         return errorResponse(`Cannot abandon ${current.questType} quest type.`);
       }
       if (

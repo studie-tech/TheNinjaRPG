@@ -71,6 +71,7 @@ export const findForumActor = (db: Client, id: string) =>
     columns: {
       userId: true,
       role: true,
+      playsAsPlayer: true,
       isBanned: true,
       isSilenced: true,
       level: true,
@@ -880,7 +881,7 @@ export const selectDistinctUserDeviceForNotifyNewsSubscribers = (
 export const findUserDataForFetchForumPageData = (db: Client, userId: string) =>
   db.query.userData.findFirst({
     where: eq(userData.userId, userId),
-    columns: { userId: true, role: true, unreadNews: true },
+    columns: { userId: true, role: true, playsAsPlayer: true, unreadNews: true },
   });
 
 /** Find a restriction by stable ID so its existing scope is authorized before reassignment or removal. */
@@ -953,6 +954,7 @@ export const listForumNotificationActors = (
     .select({
       userId: userData.userId,
       role: userData.role,
+      playsAsPlayer: userData.playsAsPlayer,
       isBanned: userData.isBanned,
       isSilenced: userData.isSilenced,
     })

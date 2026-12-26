@@ -52,7 +52,7 @@ import {
 import type { DrizzleClient } from "@/server/db";
 import { isMysqlDuplicateKeyError } from "@/server/utils/mysqlErrors";
 import { missingUserMessage } from "@/server/utils/sentry";
-import { canSeeHiddenBountyInfo } from "@/utils/permissions";
+import { canSeeHiddenBountyInfo, getContentRole } from "@/utils/permissions";
 import { addBountyMoneySchema, createBountySchema } from "@/validators/bounty";
 import { userDeltaResponseSchema } from "@/validators/userCache";
 
@@ -105,7 +105,7 @@ export const bountyRouter = createTRPCRouter({
       ]);
       if (!currentUser) throw serverError("NOT_FOUND", missingUserMessage(ctx.userId));
 
-      const canSeeHiddenInfo = canSeeHiddenBountyInfo(currentUser.role);
+      const canSeeHiddenInfo = canSeeHiddenBountyInfo(getContentRole(currentUser));
 
       // Transform results and filter based on permissions
       const transformedResults = results

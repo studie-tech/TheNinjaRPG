@@ -78,7 +78,7 @@ import { getClanBoostCost, getClanBoostLevel } from "@/libs/clanBoost";
 import { hasRequiredRank } from "@/libs/rank";
 import { showMutationToast } from "@/libs/toast";
 import type { ClanRouter } from "@/routers/clan";
-import { canEditClans } from "@/utils/permissions";
+import { canEditClans, getContentRole } from "@/utils/permissions";
 import { useRequiredUserDataSelector, useRequiredUserInfo } from "@/utils/UserContext";
 import { readUploadResult, showUploadError } from "@/utils/uploadResult";
 import { UploadButton } from "@/utils/uploadthing";
@@ -112,7 +112,7 @@ export const ClanInfo: React.FC<ClanInfoProps> = (props) => {
     isOutlaw: u.isOutlaw,
     money: u.money,
     reputationPoints: u.reputationPoints,
-    role: u.role,
+    role: getContentRole(u),
     userId: u.userId,
     village: u.village,
   }));

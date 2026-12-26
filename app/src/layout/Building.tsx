@@ -23,7 +23,7 @@ import StatusBar from "@/layout/StatusBar";
 import { cn } from "@/libs/shadui";
 import { showMutationToast } from "@/libs/toast";
 import { isFactionVillage } from "@/libs/war";
-import { canAdministrateWars } from "@/utils/permissions";
+import { canAdministrateWars, getContentRole } from "@/utils/permissions";
 import { useRequiredUserDataSelector } from "@/utils/UserContext";
 import {
   calcBankInterest,
@@ -41,7 +41,7 @@ const Building: React.FC<BuildingProps> = (props) => {
   const { data: userData } = useRequiredUserDataSelector((u) => ({
     userId: u.userId,
     clanId: u.clanId,
-    role: u.role,
+    role: getContentRole(u),
     kageId: u.village?.kageId,
   }));
 

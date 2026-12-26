@@ -12,14 +12,14 @@ import {
 import { useQuickPvpSwitch, useQuickQueueAction } from "@/hooks/useQuickPvp";
 import Loader from "@/layout/Loader";
 import { hasRequiredRank } from "@/libs/rank";
-import { canManageQuickPvp } from "@/utils/permissions";
+import { canManageQuickPvp, getContentRole } from "@/utils/permissions";
 import { useRequiredUserDataSelector } from "@/utils/UserContext";
 
 /** Present queue entry/exit, shared Silver progress and the authorized staff availability switch. */
 export function QuickPvpMode() {
   const { data: user } = useRequiredUserDataSelector((u) => ({
     rank: u.rank,
-    role: u.role,
+    role: getContentRole(u),
   }));
   const { data, error, refetch } = api.quickPvp.status.useQuery(undefined, {
     staleTime: 15000,

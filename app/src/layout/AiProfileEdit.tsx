@@ -18,6 +18,7 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { useMutationFeedback } from "@/hooks/useMutationFeedback";
+import { useStaffRole } from "@/hooks/useStaffRole";
 import Accordion from "@/layout/Accordion";
 import Confirm from "@/layout/Confirm";
 import ContentBox from "@/layout/ContentBox";
@@ -113,7 +114,7 @@ const AiProfileEdit: React.FC<AiProfileEditProps> = (props) => {
     prepareUserUpdate,
     updateUser,
     refreshUser,
-  } = useRequiredUserDataSelector((u) => ({ role: u.role, userId: u.userId }));
+  } = useRequiredUserDataSelector((u) => ({ userId: u.userId }));
 
   // State
   const availableTabs = ["Default", "Custom"] as const;
@@ -138,7 +139,7 @@ const AiProfileEdit: React.FC<AiProfileEditProps> = (props) => {
   const isDefault = !isControlled && aiProfileId === "Default";
 
   // Check role
-  const isStaff = canChangeContent(userData?.role ?? "USER");
+  const isStaff = canChangeContent(useStaffRole() ?? "USER");
 
   // Data
   const { data: loadedProfile, isPending: isLoadingProfile } =

@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, expect, it, vi } from "bun:test";
+import { eq } from "drizzle-orm";
 import { TERR_BOT_ID } from "@/drizzle/constants";
 import { userData, userReport, userReportComment } from "@/drizzle/schema";
 import { commentsRouter } from "@/server/api/routers/comments";
@@ -71,5 +72,31 @@ describeWithDatabase("report comments by authors without a user row", () => {
     await expect(api.getReportComments({ id: "report", limit: 10 })).rejects.toThrow(
       "Report not found",
     );
+  });
+
+  it("masks staff on the case against a moderator who plays as a regular player only", async () => {
+    await insertUsers([
+      { userId: "off", username: "Off", level: 50, role: "MODERATOR" },
+      {
+        userId: "on",
+        username: "On",
+        level: 50,
+        role: "MODERATOR",
+        playsAsPlayer: true,
+      },
+    ]);
+    const db = await getTestDatabase();
+    const authorFor = async (viewer: string, reportedUserId: string) => {
+      await db
+        .update(userReport)
+        .set({ reportedUserId })
+        .where(eq(userReport.id, "report"));
+      const api = await callerFor(commentsRouter, viewer);
+      const { data } = await api.getReportComments({ id: "report", limit: 10 });
+      return data.find((comment) => comment.id === "staff-comment")?.user?.username;
+    };
+    expect(await authorFor("on", "on")).toBe("moderator");
+    expect(await authorFor("on", "player")).not.toBe("moderator");
+    expect(await authorFor("off", "off")).not.toBe("moderator");
   });
 });

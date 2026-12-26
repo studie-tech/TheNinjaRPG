@@ -26,7 +26,7 @@ import Modal from "@/layout/Modal";
 import { LazyPublicUser } from "@/layout/publicUser/LazyPublicUser";
 import { showMutationToast } from "@/libs/toast";
 import type { UserWithRelations } from "@/routers/profile";
-import { canTakeKage } from "@/utils/permissions";
+import { canTakeKage, getContentRole } from "@/utils/permissions";
 import { useRequiredUserInfo } from "@/utils/UserContext";
 import {
   createPrestigeTransferSchema,
@@ -263,7 +263,7 @@ const KageChallenge = ({ user }: { user: NonNullable<UserWithRelations> }) => {
   return (
     <>
       <KageDefense user={user} />
-      {canTakeKage(user.role) && (
+      {canTakeKage(getContentRole(user)) && (
         <ContentBox title="Staff leadership" initialBreak>
           {!isKage && (
             <div className="p-3">
