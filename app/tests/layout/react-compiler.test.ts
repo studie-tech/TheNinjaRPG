@@ -52,6 +52,7 @@ const targets = [
       "ProfileLevel",
       "ProfileStanding",
       "StatusLink",
+      "HomeShortcut",
       "ProfileBattleEffects",
       "ProfileMoney",
       "ProfileTimers",

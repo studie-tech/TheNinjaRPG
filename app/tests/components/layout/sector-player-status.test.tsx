@@ -74,6 +74,7 @@ beforeEach(() => {
   Object.assign(vi.spyOn(client, "api" as never), {
     useUtils: () => ({}),
     profile: { getSidebarTimers: { useQuery: () => ({ data: undefined }) } },
+    travel: { getVillageInSector: { useQuery: () => ({ data: undefined }) } },
     raids: { getUserRaidBuffs: { useQuery: () => ({ data: undefined }) } },
   });
 });
