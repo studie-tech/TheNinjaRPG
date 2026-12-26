@@ -39,22 +39,27 @@ import { PetProfile } from "@/layout/PetProfile";
 import * as PetTasks from "@/layout/PetTasks";
 import * as StatsDistributionForm from "@/layout/StatsDistributionForm";
 import { AUTO_WAKE_MESSAGE, actionStatusMessage } from "@/libs/actionReadiness";
+import { ACTION_LABELS, effectLabel } from "@/libs/ai/ruleText";
 import { getPetAbilityCapacity } from "@/libs/pets/abilities";
 import { getDailyPetOptions, PET_PALETTES } from "@/libs/pets/catalogue";
 import * as petGender from "@/libs/pets/gender";
 import * as toast from "@/libs/toast";
 import { PetProfileScreen as PetProfilePage } from "@/screens/profile/pet/PetProfileScreen";
+import { capitalizeFirstLetter } from "@/utils/string";
 import {
   prepareUserUpdate as captureUserUpdate,
   updateUserCache,
 } from "@/utils/userCache";
+import type { AiRuleType } from "@/validators/ai";
 import { IncreaseStatTag } from "@/validators/combat";
+import { PET_AI_ACTION_TYPES, PET_AI_EFFECT_TYPES } from "@/validators/pets";
 import type { PetTask } from "@/validators/petTasks";
 import { petJutsuFixture, petSkillFixture } from "../libs/pets/helpers/abilities";
 import { petGenerationStatus } from "../libs/pets/helpers/generation";
 import { petSpeciesFixture } from "../libs/pets/helpers/species";
 import { installBrowserGlobals, restoreBrowserGlobals } from "../setup/browserGlobals";
 import { deferred } from "../setup/deferred";
+import { installLayoutObserver } from "../setup/layoutObserver";
 import { actualShowMutationToast } from "../setup/preload";
 import { fakeTrpcClient, TrpcTestProviders, testApi } from "../setup/trpc";
 import { mockUserContextValue } from "../setup/userContext";
@@ -112,7 +117,9 @@ const updateUser = vi.fn<
   (patch: UserPatch | undefined, mutation?: UserUpdateOptions) => Promise<boolean>
 >(async () => false);
 
+let layout: ReturnType<typeof installLayoutObserver>;
 beforeEach(() => {
+  layout = installLayoutObserver();
   prepareUserUpdate.mockReset().mockReturnValue(17);
   updateUser.mockReset().mockResolvedValue(false);
   installBrowserGlobals({
@@ -316,6 +323,7 @@ beforeEach(() => {
 });
 afterEach(() => {
   cleanup();
+  layout.restore();
   queryClient.clear();
   vi.useRealTimers();
   PET_BATTLE_CONFIG.enabled = previousBattleEnabled;
@@ -1431,6 +1439,29 @@ it("keeps a rejected slot purchase open with recoverable feedback and closes aft
   expect(unlockSlot).toHaveBeenCalledTimes(2);
 });
 
+it("does not sell a second slot on old numbers after a purchase and its reload failed", async () => {
+  data = { ...data, slots: 1, permanentSlots: 1 };
+  const fail = () => {
+    throw new Error("Connection lost");
+  };
+  const view = mount();
+  const dialog = await openSlotDialog(view);
+  const pay = () =>
+    within(dialog).getByRole("button", {
+      name: "Unlock slot · 20 reputation",
+    }) as HTMLButtonElement;
+  unlockSlot.mockImplementationOnce(fail);
+  getPet.mockImplementationOnce(fail);
+  fireEvent.click(pay());
+  expect((await within(dialog).findByRole("status")).textContent).toContain(
+    "could not be refreshed",
+  );
+  expect(pay().disabled).toBe(true);
+  fireEvent.click(view.getByText("Try again", { selector: "button" }));
+  await waitFor(() => expect(pay().disabled).toBe(false));
+  expect(unlockSlot).toHaveBeenCalledTimes(1);
+});
+
 it("keeps a pending slot purchase guarded against duplicate payment or a changed currency", async () => {
   data = { ...data, slots: 1, permanentSlots: 1 };
   let completePurchase!: (result: { success: boolean; message: string }) => void;
@@ -1520,6 +1551,8 @@ it.each([false, true])(
 );
 
 it("shows focused activities and preserves an AI draft while switching tabs", async () => {
+  layout.restore();
+  layout = installLayoutObserver(() => false);
   const view = mount();
   await view.findByRole("tablist", { name: "Companion activities" });
   expect(view.getAllByRole("tabpanel")).toHaveLength(1);
@@ -1548,21 +1581,109 @@ it("shows focused activities and preserves an AI draft while switching tabs", as
     expect(view.getByRole("tabpanel", { name: "Abilities" })).toBeTruthy(),
   );
   expect(document.activeElement).toBe(view.getByRole("tab", { name: "Abilities" }));
-  expect(view.queryByRole("button", { name: "Save Profile" })).toBeNull();
+  expect(view.queryByRole("button", { name: "Save rules" })).toBeNull();
   selectTab(view, "Battle");
-  fireEvent.click(view.getByRole("button", { name: "Add Rule" }));
+  fireEvent.click(view.getByRole("button", { name: "Add rule" }));
   expect(view.getByRole("button", { name: /Rule 1:/ })).toBeTruthy();
+  // A companion's rules offer only the actions a companion can take.
+  fireEvent.keyDown(view.getByRole("combobox", { name: "Action" }), { key: "Enter" });
+  expect(view.getAllByRole("option").map((option) => option.textContent)).toEqual(
+    PET_AI_ACTION_TYPES.map((type) => ACTION_LABELS[type]),
+  );
+  fireEvent.keyDown(view.getAllByRole("option")[0]!, { key: "Escape" });
+  fireEvent.keyDown(view.getByRole("combobox", { name: "Action" }), { key: "Enter" });
+  fireEvent.keyDown(
+    view.getByRole("option", { name: "Use my strongest action with an effect" }),
+    { key: "Enter" },
+  );
+  fireEvent.keyDown(view.getByRole("combobox", { name: "Effect" }), { key: "Enter" });
+  expect(view.getAllByRole("option").map((option) => option.textContent)).toEqual(
+    PET_AI_EFFECT_TYPES.map((effect) =>
+      capitalizeFirstLetter(effectLabel(effect)),
+    ).sort((a, b) => a.localeCompare(b)),
+  );
+  fireEvent.keyDown(view.getAllByRole("option")[0]!, { key: "Escape" });
+  // The bar floats above the page as a pointer-only copy.
+  expect(document.querySelector("[data-floating-save-bar]")).toBeTruthy();
   selectTab(view, "Abilities");
+  layout.recheck();
   expect(view.queryByRole("button", { name: /Rule 1:/ })).toBeNull();
+  // The unsaved rules wait in the hidden Battle tab without a bar over Abilities.
+  expect(document.querySelector("[data-floating-save-bar]")).toBeNull();
   selectTab(view, "Battle");
-  fireEvent.click(view.getByRole("button", { name: "Save Profile" }));
-  await waitFor(() => expect(saveAi).toHaveBeenCalledTimes(1));
+  layout.recheck();
+  // A pointer user clicks the floating copy, which also shows a refusal.
+  const floating = () => document.querySelector("[data-floating-save-bar]");
+  const saveFloating = () =>
+    fireEvent.click(floating()!.querySelector("button:last-child")!, { detail: 1 });
+  saveAi.mockImplementationOnce(() => ({ success: false, message: "Too injured" }));
+  saveFloating();
+  await waitFor(() => expect(floating()?.textContent).toContain("Too injured"));
+  saveAi.mockImplementationOnce(() => {
+    throw new Error("Connection lost");
+  });
+  // The reload after a failed save fails as well; the draft has to outlive both.
+  getPet.mockImplementationOnce(() => {
+    throw new Error("Connection lost");
+  });
+  const loads = getPet.mock.calls.length;
+  saveFloating();
+  await waitFor(() => expect(getPet.mock.calls.length).toBeGreaterThan(loads));
+  await waitFor(() =>
+    expect(floating()?.textContent).toContain("Check your connection"),
+  );
+  // Until a reload works, only the rules can be saved: the rest may be out of date.
+  expect(view.getByText(/could not be refreshed/)).toBeTruthy();
+  selectTab(view, "Settings");
+  const name = view.getByRole("textbox", { name: "Companion name" });
+  expect((name as HTMLInputElement).disabled).toBe(true);
+  selectTab(view, "Battle");
+  layout.recheck();
+  saveFloating();
+  await waitFor(() => expect(saveAi).toHaveBeenCalledTimes(3));
+  await waitFor(() => expect(view.queryByText(/could not be refreshed/)).toBeNull());
+  expect(view.getByText(/of 20 rules/)).toBeTruthy();
   await waitFor(() => expect(view.getByText("Saved")).toBeTruthy());
   expect(saveAi.mock.calls[0]?.[0]).toMatchObject({
     petId: "companion",
     includeDefaultRules: false,
   });
   expect(saveAi.mock.calls[0]?.[0].rules).toHaveLength(1);
+});
+
+it("keeps rules added after a save once the companion is loaded again", async () => {
+  saveAi.mockImplementation((input: { rules: AiRuleType[] }) => {
+    const pet = data.pet!;
+    const saved = getSavedPetSettingsUpdate(
+      owner as never,
+      pet as never,
+      { aiRules: input.rules },
+      new Date(owner.updatedAt.getTime() + 1000),
+      false,
+    );
+    const { revision, updatedAt } = saved.petSettingsUpdate!;
+    // Stored as JSON, like in the database.
+    const aiRules = JSON.parse(JSON.stringify(input.rules));
+    const stored = { ...pet, aiRules, revision, updatedAt };
+    data = { ...data, pet: stored, pets: [stored] };
+    return { success: true, message: "Pet rules updated", ...saved };
+  });
+  observeProfileCache();
+  const view = mount();
+  await view.findByRole("tab", { name: "Battle" });
+  selectTab(view, "Battle");
+  fireEvent.click(view.getByRole("button", { name: "Add rule" }));
+  fireEvent.click(view.getByRole("button", { name: "Save rules" }));
+  await waitFor(() => expect(view.getByText("Saved")).toBeTruthy());
+  fireEvent.click(view.getByRole("button", { name: "Add rule" }));
+  const loads = getPet.mock.calls.length;
+  await act(async () => {
+    await queryClient.invalidateQueries();
+    await new Promise((resolve) => setTimeout(resolve));
+  });
+  expect(getPet.mock.calls.length).toBeGreaterThan(loads);
+  expect(view.getAllByRole("button", { name: /^Rule \d+:/ })).toHaveLength(2);
+  expect(view.getByRole("button", { name: "Discard" })).toBeTruthy();
 });
 
 it("associates a friendly blank-name error with the field and preserves backend rejection messages", async () => {
@@ -1770,7 +1891,10 @@ it("locks the away companion while keeping collection navigation and other compa
     (view.getByRole("switch", { name: "Join me in battle" }) as HTMLButtonElement)
       .disabled,
   ).toBe(true);
-  expect(view.queryByRole("button", { name: "Save Profile" })).toBeNull();
+  expect(view.queryByRole("button", { name: "Add rule" })).toBeNull();
+  expect(
+    (view.getByRole("button", { name: "Save rules" }) as HTMLButtonElement).disabled,
+  ).toBe(true);
   selectTab(view, "Settings");
   expect(
     (view.getByRole("textbox", { name: "Companion name" }) as HTMLInputElement)
@@ -1947,6 +2071,20 @@ it("offers one targeted sanctuary action for an empty collection", async () => {
   const action = await view.findByRole("link", { name: "Travel to Wake Island" });
   expect(action.getAttribute("href")).toBe(`/travel?sector=${MAP_WAKE_ISLAND_SECTOR}`);
   expect(view.queryByRole("link", { name: "Open sanctuary" })).toBeNull();
+});
+
+it("offers a retry when an empty collection cannot be reloaded", async () => {
+  requestedPetId = null;
+  data = { ...data, pet: null, pets: [], activePetId: null };
+  const view = mount();
+  await view.findByRole("link", { name: "Travel to Wake Island" });
+  getPet.mockImplementationOnce(() => {
+    throw new Error("Connection lost");
+  });
+  await act(() => queryClient.invalidateQueries());
+  expect(await view.findByText(/could not be refreshed/)).toBeTruthy();
+  fireEvent.click(view.getByRole("button", { name: "Try again" }));
+  await waitFor(() => expect(view.queryByText(/could not be refreshed/)).toBeNull());
 });
 
 it("keeps an orphaned task recoverable when the companion collection is empty", async () => {

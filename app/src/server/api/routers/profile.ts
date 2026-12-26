@@ -62,6 +62,7 @@ import {
   type BloodlineReskin,
   type Clan,
   type Item,
+  type Jutsu,
   type Quest,
   type SageMode,
   type UserData,
@@ -4322,6 +4323,10 @@ export type UserWithRelations =
   | undefined;
 
 export type AiWithRelations = UserData & {
-  jutsus: (UserJutsu & { jutsu: { id: string; name: string } })[];
-  items: (UserItem & { item: { id: string; name: string } })[];
+  jutsus: (UserJutsu & {
+    jutsu: Pick<Jutsu, "id" | "name" | "target" | "range" | "method">;
+  })[];
+  items: (UserItem & {
+    item: Pick<Item, "id" | "name" | "target" | "range" | "method">;
+  })[];
 };

@@ -34,7 +34,7 @@ export function PetSpeciesEditScreen(props: { params: { speciesid: string } }) {
         <p>Only Content staff can edit companion species.</p>
       ) : isPending ? (
         <Loader explanation="Loading companion species" />
-      ) : error ? (
+      ) : error && !species ? (
         <div role="alert">
           <p>Could not load this companion species. {error.message}</p>
           <Button variant="outline" className="mt-2" onClick={() => void refetch()}>

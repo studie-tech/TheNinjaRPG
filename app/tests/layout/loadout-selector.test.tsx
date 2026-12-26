@@ -23,7 +23,9 @@ afterEach(async () => {
   restoreBrowserGlobals();
 });
 
-const renderDropdown = (props: { renamable?: boolean; label?: string } = {}) => {
+const renderDropdown = (
+  props: { renamable?: boolean; label?: string; size?: "large" } = {},
+) => {
   const rename = vi.fn();
   render(
     <LoadoutSelector
@@ -79,6 +81,17 @@ it("keeps the name when the rename is cancelled with Escape", () => {
 it("offers no rename on dropdowns that do not ask for it", () => {
   renderDropdown();
   expect(screen.queryByRole("button", { name: /Rename/ })).toBeNull();
+});
+
+it("gives the large dropdown a 44px trigger and keeps the compact one", () => {
+  renderDropdown({ label: "Jutsu loadout", size: "large" });
+  const large = screen.getByRole("combobox", { name: "Jutsu loadout" });
+  expect(large.className).toContain("min-h-[44px]");
+  cleanup();
+  renderDropdown({ label: "Jutsu loadout" });
+  const compact = screen.getByRole("combobox", { name: "Jutsu loadout" });
+  expect(compact.className).toContain("h-8");
+  expect(compact.className).not.toContain("min-h-[44px]");
 });
 
 it("names the dropdown by its label", () => {

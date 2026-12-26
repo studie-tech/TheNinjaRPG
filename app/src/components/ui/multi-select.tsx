@@ -31,6 +31,8 @@ interface MultiSelectProps {
   onAddNewOption?: (newOption: OptionType) => void;
   placeholder?: string;
   disabled?: boolean;
+  /** Show the badges in the selection's own order, where that order has a meaning. */
+  isOrdered?: boolean;
 }
 
 function MultiSelect({
@@ -45,6 +47,7 @@ function MultiSelect({
   onAddNewOption,
   placeholder,
   disabled = false,
+  isOrdered = false,
 }: MultiSelectProps) {
   const [open, setOpen] = React.useState(false);
   const [newItemInput, setNewItemInput] = React.useState("");
@@ -74,9 +77,9 @@ function MultiSelect({
     options.find((option) => option.value === value)?.label ??
     getSelectedLabel?.(value);
   // Sort badges for display without changing the caller's selection order.
-  const sortedSelected = [...selected].sort(
-    (a, b) => getLabel(a)?.localeCompare(getLabel(b) ?? "") ?? 0,
-  );
+  const sortedSelected = isOrdered
+    ? selected
+    : [...selected].sort((a, b) => getLabel(a)?.localeCompare(getLabel(b) ?? "") ?? 0);
 
   return (
     <Popover

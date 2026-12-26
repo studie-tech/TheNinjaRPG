@@ -127,7 +127,11 @@ const LoadoutSelector = <T extends LoadoutData>(
               disabled={isPending || props.disabled}
             >
               <SelectTrigger
-                className="h-8 w-full min-w-[8rem]"
+                className={
+                  props.size === "large"
+                    ? "min-h-[44px] w-full min-w-[8rem]"
+                    : "h-8 w-full min-w-[8rem]"
+                }
                 aria-describedby={props.describedBy}
                 aria-labelledby={props.label ? labelId : undefined}
               >
@@ -320,6 +324,7 @@ function RenameInput({
 }
 
 export interface LoadoutSelectorDisplayProps {
+  /** "large" gives the dropdown a touch-sized trigger beside other touch-sized controls. */
   size?: "small" | "large";
   label?: string;
   /** "sheet" uses a chip; "menu" a full-width touch target; "dropdown" a compact select. */

@@ -1617,8 +1617,21 @@ export const findUserDataForGetPublicUser2 = (
       sageMode: true,
       nindo: true,
       clan: { columns: { id: true, name: true } },
-      jutsus: { with: { jutsu: { columns: { id: true, name: true } } } },
-      items: { with: { item: { columns: { id: true, name: true } } } },
+      // What a jutsu or item is used on lets the AI rules aim it when it is chosen.
+      jutsus: {
+        with: {
+          jutsu: {
+            columns: { id: true, name: true, target: true, range: true, method: true },
+          },
+        },
+      },
+      items: {
+        with: {
+          item: {
+            columns: { id: true, name: true, target: true, range: true, method: true },
+          },
+        },
+      },
       badges: { with: { badge: true } },
       activeReskin: true,
       recruitedUsers: {

@@ -21,7 +21,11 @@ import {
 } from "@/components/ui/select";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Textarea } from "@/components/ui/textarea";
-import { PET_ABILITY_SLOTS_BY_RARITY, PET_RANKS } from "@/drizzle/constants";
+import {
+  AI_PROFILE_MAX_RULES,
+  PET_ABILITY_SLOTS_BY_RARITY,
+  PET_RANKS,
+} from "@/drizzle/constants";
 import type { PetSpecies } from "@/drizzle/schema";
 import { usePetSpeciesEditForm } from "@/hooks/petSpecies";
 import AiProfileEdit from "@/layout/AiProfileEdit";
@@ -78,7 +82,7 @@ const SpeciesForm = ({
   isNew: boolean;
 }) => {
   const [tab, setTab] = useState("general");
-  const { form, formData, handleSubmit, isActive, isSaving, message, effects } = editor;
+  const { form, formData, save, isActive, isSaving, feedback, effects } = editor;
   const validEffects = effects.filter(
     (effect): effect is ZodPetSpeciesEffect => effect !== undefined,
   );
@@ -116,7 +120,7 @@ const SpeciesForm = ({
             form={contentForm}
             formData={formData}
             showSubmit={false}
-            onAccept={handleSubmit}
+            onAccept={() => save()}
             submitLoading={isSaving}
           >
             <p className="col-span-full text-muted-foreground text-sm">
@@ -155,7 +159,7 @@ const SpeciesForm = ({
             form={contentForm}
             formData={editor.loadoutFormData}
             showSubmit={false}
-            onAccept={handleSubmit}
+            onAccept={() => save()}
             submitLoading={isSaving || editor.catalogue.isPending}
           />
           {editor.catalogue.hasNextPage && (
@@ -277,30 +281,31 @@ const SpeciesForm = ({
             }}
             availableActionTypes={PET_AI_ACTION_TYPES}
             availableActionEffects={PET_AI_EFFECT_TYPES}
+            maxTotalRules={AI_PROFILE_MAX_RULES}
+            onDirtyChange={editor.onRulesDirtyChange}
             configuration={{
               profile: editor.aiProfile,
               isSaving,
-              onSave: (profile) => {
-                form.setValue("aiRules", profile.rules, { shouldDirty: true });
-                form.setValue("includeDefaultRules", profile.includeDefaultRules, {
-                  shouldDirty: true,
-                });
-                void handleSubmit();
-              },
+              feedback,
+              // The editor's save is the only one on this tab and saves the whole species.
+              saveLabel: isNew ? "Create species" : "Save to Database",
+              onSave: ({ rules, includeDefaultRules }) =>
+                void save({ aiRules: rules, includeDefaultRules }),
             }}
           />
         </TabsContent>
       </Tabs>
-      {message && (
+      {/* The AI tab shows it beside its own save. */}
+      {feedback?.success === false && tab !== "ai" && (
         <p role="alert" className="mt-3 text-destructive text-sm">
-          {message}
+          {feedback.message}
         </p>
       )}
       {tab !== "ai" && (
         <Button
           className="mt-4"
           disabled={isSaving || (!isNew && !form.formState.isDirty)}
-          onClick={() => void handleSubmit()}
+          onClick={() => void save()}
         >
           {isSaving ? "Saving" : isNew ? "Create species" : "Save to Database"}
         </Button>

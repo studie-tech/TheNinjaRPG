@@ -1,5 +1,8 @@
 import type { ReactNode } from "react";
+import { SIGN_IN_REQUIRED_MUTATION_MESSAGE } from "@/app/_trpc/client";
 import { Alert, AlertDescription } from "@/components/ui/alert";
+import { SESSION_CHANGED_MESSAGE, SESSION_EXPIRED_MESSAGE } from "@/libs/trpcSession";
+import { formatTrpcErrorMessage } from "@/utils/error";
 
 /**
  * Announces a mutation result as a status or an alert. `foreground` lifts the message to
@@ -37,3 +40,16 @@ export const FeedbackAlert = ({
 
 /** Result of a mutation, shown next to the controls that sent it. */
 export type MutationFeedback = { success: boolean; message: string };
+
+/** Refusals of the client itself, which say what the player has to do. */
+const ACCOUNT_MESSAGES: readonly string[] = [
+  SESSION_CHANGED_MESSAGE,
+  SESSION_EXPIRED_MESSAGE,
+  SIGN_IN_REQUIRED_MUTATION_MESSAGE,
+];
+
+/** Why a save failed; without an answer from the server the cause is technical. */
+export const saveErrorMessage = (error: { message: string; data?: unknown }) =>
+  error.data || ACCOUNT_MESSAGES.includes(error.message)
+    ? formatTrpcErrorMessage(error)
+    : "Could not confirm the save. Check your connection and try again.";
