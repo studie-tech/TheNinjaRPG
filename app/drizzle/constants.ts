@@ -1934,6 +1934,11 @@ export const RECRUITMENT_GOALS = {
   SIGNUP_VALUE_USD: 0.5,
 } as const;
 
+// Which signups recruitment progress follows: new players, those who registered as having
+// played before (and can skip lessons with Express Trials), or both.
+export const RecruitmentCohorts = ["new", "returning", "all"] as const;
+export type RecruitmentCohort = (typeof RecruitmentCohorts)[number];
+
 // Days without activity after which recruitment analytics count a player as stopped.
 export const RECRUITMENT_STALLED_AFTER_DAYS = 7;
 

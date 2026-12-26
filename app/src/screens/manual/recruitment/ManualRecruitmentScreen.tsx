@@ -15,12 +15,15 @@ import { Switch } from "@/components/ui/switch";
 import {
   RECRUITMENT_GOALS,
   RECRUITMENT_STALLED_AFTER_DAYS,
+  type RecruitmentCohort,
+  RecruitmentCohorts,
   type RecruitmentMetric,
   RecruitmentMetrics,
 } from "@/drizzle/constants";
 import AbTestResults from "@/layout/AbTestResults";
 import ContentBox from "@/layout/ContentBox";
 import Loader from "@/layout/Loader";
+import NavTabs from "@/layout/NavTabs";
 import RecruitmentFiltering, {
   getFilter as getRecruitmentFilter,
   useFiltering as useRecruitmentFiltering,
@@ -59,6 +62,7 @@ export function ManualRecruitmentScreen() {
   };
 
   const visitorFilterState = useVisitorFiltering();
+  const [cohort, setCohort] = React.useState<RecruitmentCohort>("new");
   const [includeTutorialDisabled, setIncludeTutorialDisabled] = React.useState(false);
   const [includeTierTutorialDisabled, setIncludeTierTutorialDisabled] =
     React.useState(false);
@@ -67,6 +71,7 @@ export function ManualRecruitmentScreen() {
     api.data.getRecruitmentMainMetrics.useQuery(
       {
         ...getVisitorFilter(visitorFilterState),
+        cohort,
         includeTutorialDisabled,
         includeTierTutorialDisabled,
       },
@@ -147,52 +152,80 @@ export function ManualRecruitmentScreen() {
               numeratorsByDevice={mainMetrics?.characterCreationsByDevice}
               denominatorsByDevice={mainMetrics?.visitorsByDevice}
             />
+            <div className="col-span-2">
+              <NavTabs
+                id="recruitment-cohort"
+                label="Players whose progress is shown"
+                remember={false}
+                current={cohort}
+                options={RecruitmentCohorts}
+                labels={Object.fromEntries(
+                  RecruitmentCohorts.map((option) => [
+                    option,
+                    mainMetrics
+                      ? `${COHORT_LABELS[option]} (${mainMetrics.cohortSizes[option]})`
+                      : COHORT_LABELS[option],
+                  ]),
+                )}
+                setValue={setCohort}
+              />
+              <p className="mt-1 text-center text-foreground-muted text-xs">
+                {COHORT_DESCRIPTIONS[cohort]}
+              </p>
+            </div>
             <RateCard
               title="Finished Tutorial"
               explanation="Loading tutorial completion"
               isFetching={isFetchingMain}
               ratePct={percentOf(
                 mainMetrics?.tutorialFinishedSignups,
-                mainMetrics?.signups,
+                mainMetrics?.cohortSignups,
               )}
               goalPct={RECRUITMENT_GOALS.TUTORIAL_RATE_PERCENT}
               counts={
                 mainMetrics &&
-                `${mainMetrics.tutorialFinishedSignups} / ${mainMetrics.signups}`
+                `${mainMetrics.tutorialFinishedSignups} / ${mainMetrics.cohortSignups}`
               }
               numeratorsByDevice={mainMetrics?.tutorialFinishedByDevice}
-              denominatorsByDevice={mainMetrics?.signupsByDevice}
+              denominatorsByDevice={mainMetrics?.cohortSignupsByDevice}
             />
             <RateCard
               title="Did PvP Fight"
               explanation="Loading PvP signups"
               isFetching={isFetchingMain}
-              ratePct={percentOf(mainMetrics?.pvpSignups, mainMetrics?.signups)}
+              ratePct={percentOf(mainMetrics?.pvpSignups, mainMetrics?.cohortSignups)}
               goalPct={RECRUITMENT_GOALS.PVP_RATE_PERCENT}
               counts={
-                mainMetrics && `${mainMetrics.pvpSignups} / ${mainMetrics.signups}`
+                mainMetrics &&
+                `${mainMetrics.pvpSignups} / ${mainMetrics.cohortSignups}`
               }
             />
             <RateCard
               title="Genin+"
               explanation="Loading Genin progress"
               isFetching={isFetchingMain}
-              ratePct={percentOf(mainMetrics?.geninPlusSignups, mainMetrics?.signups)}
+              ratePct={percentOf(
+                mainMetrics?.geninPlusSignups,
+                mainMetrics?.cohortSignups,
+              )}
               goalPct={RECRUITMENT_GOALS.GENIN_RATE_PERCENT}
               counts={
                 mainMetrics &&
-                `${mainMetrics.geninPlusSignups} / ${mainMetrics.signups} signups`
+                `${mainMetrics.geninPlusSignups} / ${mainMetrics.cohortSignups} signups`
               }
             />
             <RateCard
               title="Chunin+"
               explanation="Loading Chunin progress"
               isFetching={isFetchingMain}
-              ratePct={percentOf(mainMetrics?.chuninPlusSignups, mainMetrics?.signups)}
+              ratePct={percentOf(
+                mainMetrics?.chuninPlusSignups,
+                mainMetrics?.cohortSignups,
+              )}
               goalPct={RECRUITMENT_GOALS.CHUNIN_RATE_PERCENT}
               counts={
                 mainMetrics &&
-                `${mainMetrics.chuninPlusSignups} / ${mainMetrics.signups} signups`
+                `${mainMetrics.chuninPlusSignups} / ${mainMetrics.cohortSignups} signups`
               }
             />
 
@@ -513,11 +546,24 @@ const StoryChapterFunnel: React.FC<{ chapters: StoryChapterFunnelEntry[] }> = ({
           </div>
         ))}
         <div className="text-muted-foreground text-xs">
-          Light bar: started · dark bar: finished · excludes returning players
+          Light bar: started · dark bar: finished
         </div>
       </CardContent>
     </Card>
   );
+};
+
+const COHORT_LABELS: Record<RecruitmentCohort, string> = {
+  new: "New players",
+  returning: "Returning players",
+  all: "Everyone",
+};
+
+const COHORT_DESCRIPTIONS: Record<RecruitmentCohort, string> = {
+  new: "Progress below covers signups who had not played before. Signup rates count everyone.",
+  returning:
+    "Progress below covers signups who ticked “I've played before” and can skip lessons with Express Trials. Signup rates count everyone.",
+  all: "Progress below covers every signup.",
 };
 
 const DEVICE_ICONS = [
