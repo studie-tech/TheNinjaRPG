@@ -330,6 +330,17 @@ it.each(["Edit shortcuts", "Shortcut wheel", "R"])(
   },
 );
 
+it.each(["bank", "profile"])("keeps focus on Shortcut 8 when assigning %s", (value) => {
+  const view = render(<TravelNavigationHarness>{null}</TravelNavigationHarness>);
+  fireEvent.click(view.getByRole("button", { name: "Edit shortcuts" }));
+  const slot = view.getByLabelText("Shortcut 8");
+  slot.focus();
+  fireEvent.change(slot, { target: { value } });
+  const updated = view.getByLabelText<HTMLSelectElement>("Shortcut 8");
+  expect(document.activeElement === updated).toBe(true);
+  expect(updated.value).toBe(value);
+});
+
 it("leaves focus with the destination when the wheel opens Menu", async () => {
   const view = render(<TravelNavigationHarness>{null}</TravelNavigationHarness>);
   const opener = view.getByRole("button", { name: "Shortcut wheel" });

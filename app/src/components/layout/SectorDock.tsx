@@ -264,7 +264,7 @@ export function SectorDock({
               </p>
               <div className="world-grid">
                 {slots.map((id, i) => (
-                  <div key={id}>
+                  <div key={i + 1}>
                     {i + 1}
                     {id === "activity" ? (
                       <span>Activity</span>
