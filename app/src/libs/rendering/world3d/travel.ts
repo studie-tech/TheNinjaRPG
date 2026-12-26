@@ -1466,10 +1466,12 @@ export const createWorldTravelScene = async (options: TravelSceneOptions) => {
           markers,
           controller,
         });
-        if (data.sector === snapshot.sector) {
+        // A crossing can make a neighbour active while its scenery is loading.
+        const active = options.getSnapshot();
+        if (data.sector === active.sector) {
           if (!previous) {
             const center =
-              point(snapshot.sector, snapshot.col, snapshot.row) ??
+              point(active.sector, active.col, active.row) ??
               new Box3().setFromObject(model.container).getCenter(new Vector3());
             // Frame a walkable neighbourhood, independent of the sector's total size.
             // The same local volume gives nearby characters readable scale and sharper shadows.

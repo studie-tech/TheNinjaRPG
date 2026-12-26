@@ -1402,6 +1402,31 @@ it("opens the current sector before neighbours finish and coalesces their update
   scene.dispose();
 });
 
+it("reports readiness when a loading neighbour becomes the active sector", async () => {
+  const f = fixture();
+  f.state.window.push(entry(725, 1));
+  const hold = deferred();
+  const entered = deferred();
+  const original = sectors.createWorldSector;
+  vi.spyOn(sectors, "createWorldSector").mockImplementation(async (options) => {
+    if (options.data.sector === 725) {
+      entered.resolve();
+      await hold.promise;
+    }
+    return original(options);
+  });
+  const scene = await createWorldTravelScene(f.options);
+  const loading = scene.updateWindow();
+  await entered.promise;
+  expect(f.options.onReady).toHaveBeenCalledTimes(1);
+  f.options.getSnapshot = () => ({ ...f.state, sector: 725, col: 0, row: 5 });
+  hold.resolve();
+  await loading;
+  expect(scene.sectors.has(725)).toBe(true);
+  expect(f.options.onReady).toHaveBeenCalledTimes(2);
+  scene.dispose();
+});
+
 it("presents neighbouring ground and continues streaming past slow scenery", async () => {
   const f = fixture();
   f.state.window.push(entry(725, 1, 0), entry(652, 0, 1));

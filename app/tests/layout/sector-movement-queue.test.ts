@@ -51,6 +51,7 @@ const setup = () => {
     pendingWorldTargetRef: { current: null as Destination | null },
     sectorRef: { current: 1 },
     originRef: { current: { col: 25, row: 5 } },
+    animatedPositionRef: { current: { x: 25, y: 5 } },
     stream: {
       read: () => [
         { sector: 1, dx: 0, dy: 0, map: {} },
@@ -323,6 +324,47 @@ it("anchors a confirmed steering stride without replaying the mapped entry walk"
     true,
   );
 });
+
+it.each([0, 3])(
+  "resumes at the committed landing column %i when the destination grid arrives late",
+  async (longitude) => {
+    const test = setup();
+    const { scope } = test;
+    scope.reAnchorToSector.mockReturnValue(false);
+    scope.continueMovement.mockImplementation(test.continueMovement);
+    await test.applyCrossing(
+      { ...landed, longitude, entryLongitude: 0 },
+      {},
+      test.requested,
+    );
+    await test.controller.onSettled();
+    const grid = scope.gridRef.current;
+    Object.assign(scope.travel.scene, {
+      current: { sectors: new Map([[2, { grid }]]), recenter: vi.fn() },
+    });
+    Object.assign(scope.pathFinderRef.current, { grid });
+    const onReady = evaluate(
+      `${block("  travelCallbacks.current = {", "\n  const travelWindow =")}\nreturn travelCallbacks.current.onReady;`,
+      {
+        ...scope,
+        travelCallbacks: {},
+        characterActionSnapshot: vi.fn(),
+        takeStep: vi.fn(),
+        onDoor: vi.fn(),
+        onTravelTap: vi.fn(),
+      },
+    ) as () => void;
+    onReady();
+    expect(scope.move).not.toHaveBeenCalled();
+    expect(scope.originRef.current).toEqual({ col: longitude, row: 5 });
+    scope.setTarget({ x: 8, y: 9 });
+    expect(scope.move).toHaveBeenCalledWith({
+      from: { x: longitude, y: 5 },
+      dest: { x: 8, y: 9 },
+      sector: 2,
+    });
+  },
+);
 
 it("preserves a queued route through a server-driven crossing", async () => {
   const test = setup();

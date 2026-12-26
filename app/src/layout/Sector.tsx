@@ -1509,9 +1509,10 @@ const Sector = (props: SectorProps) => {
         true,
       );
     } else {
-      // Destination not in the rendered window (rapid multi-cross):
-      // resume when the new window arrives
+      // The grid may arrive before the profile refresh. Resume at the committed
+      // landing since the walk from the entry tile cannot play without a grid.
       originRef.current = undefined;
+      animatedPositionRef.current = { x: data.longitude, y: data.latitude };
     }
     setPosition({ x: data.longitude, y: data.latitude });
     // Route onward or re-point the target NOW: any await below yields to

@@ -55,7 +55,10 @@ export const TravelNavigationContext = createContext<ReturnType<
 export function useBuildingLink() {
   const navigation = useContext(TravelNavigationContext);
   return (href: string, structure?: VillageStructure) => {
-    const building = structure ?? navigation?.buildings?.find((s) => s.route === href);
+    // Opposing villages can link to the same route from different buildings.
+    const building = navigation?.buildings?.find(
+      (s) => s.route === href && (!structure || s.id === structure.id),
+    );
     if (!navigation || !building || building.longitude < 0 || building.latitude < 0)
       return { href };
     return {

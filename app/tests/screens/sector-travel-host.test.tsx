@@ -529,19 +529,28 @@ describe("responsive sector menus", () => {
     const push = vi.fn();
     vi.spyOn(navigation, "useNavigationRouter").mockReturnValue({ push } as never);
     vi.spyOn(routing, "usePublicPathname").mockReturnValue("/village");
+    const local = {
+      id: "bank",
+      route: "/bank",
+      longitude: 3,
+      latitude: 20,
+    } as VillageStructure;
+    const store = {
+      id: "store",
+      route: "/warehouse",
+      longitude: -1,
+      latitude: -1,
+    } as VillageStructure;
     function Services() {
       const travel = useContext(TravelNavigationContext);
+      const setBuildings = travel?.setBuildings;
+      useEffect(() => {
+        setBuildings?.([local, store]);
+      }, [setBuildings]);
       const buildingLink = useBuildingLink();
-      const bank = buildingLink("/bank", {
-        id: "bank",
-        longitude: 3,
-        latitude: 20,
-      } as VillageStructure);
-      const warehouse = buildingLink("/warehouse", {
-        id: "store",
-        longitude: -1,
-        latitude: -1,
-      } as VillageStructure);
+      const bank = buildingLink("/bank", local);
+      const remote = buildingLink("/bank", { ...local, id: "opposing-bank" });
+      const warehouse = buildingLink("/warehouse", store);
       return (
         <>
           <button type="button" onClick={bank.onNavigate}>
@@ -550,12 +559,14 @@ describe("responsive sector menus", () => {
           <output>{travel?.destination}</output>
           <span>{warehouse.onNavigate ? "walk" : warehouse.href}</span>
           <span>{bank.onNavigate ? "walk" : bank.href}</span>
+          <span>Remote {remote.onNavigate ? "walk" : remote.href}</span>
         </>
       );
     }
     vi.spyOn(travelHost, "SectorTravelHost").mockImplementation(Services);
     const view = render(<SectorGameLayout {...props()} />);
     expect(view.getByText("/warehouse")).toBeTruthy();
+    expect(view.getByText("Remote /bank")).toBeTruthy();
     fireEvent.click(view.getByRole("button", { name: "Bank visit" }));
     expect(push).toHaveBeenCalledWith("/travel");
     expect(view.getByRole("status").textContent).toBe("bank");
