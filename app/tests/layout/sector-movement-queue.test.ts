@@ -1,5 +1,7 @@
 import { expect, it, vi } from "bun:test";
 import { readFileSync } from "node:fs";
+import { renderHook } from "@testing-library/react";
+import { useEffect } from "react";
 import type { VillageStructure } from "@/drizzle/schema";
 import { deferred } from "../setup/deferred";
 
@@ -323,6 +325,35 @@ it("anchors a confirmed steering stride without replaying the mapped entry walk"
     expect.objectContaining(landed),
     true,
   );
+});
+
+it("rebinds an already loaded neighbour once when an awake profile changes sector", () => {
+  const { scope } = setup();
+  const onReady = vi.fn(scope.continueMovement);
+  const effect = block(
+    "  useEffect(() => {\n    if (!props.isActive || !travel.isReady",
+    "  // Bind the grid",
+  );
+  const { rerender, unmount } = renderHook(
+    (sector: number) =>
+      evaluate(effect, {
+        ...scope,
+        sector,
+        useEffect,
+        profile: scope.userRef.current,
+        props: { isActive: true },
+        travel: { isReady: true },
+        onDocumentKeyDown: vi.fn(),
+        travelCallbacks: { current: { onReady } },
+      }),
+    { initialProps: 1 },
+  );
+  onReady.mockClear();
+  scope.continueMovement.mockClear();
+  rerender(2);
+  expect(onReady).toHaveBeenCalledTimes(1);
+  expect(scope.continueMovement).toHaveBeenCalledTimes(1);
+  unmount();
 });
 
 it.each([0, 3])(

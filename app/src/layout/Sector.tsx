@@ -2962,11 +2962,11 @@ const Sector = (props: SectorProps) => {
   }, [travel.isReady, props.cameraFocusRevision, profile?.status, thirdPerson]);
   useEffect(() => {
     if (!props.isActive || !travel.isReady || !canAttemptAwakeAction(profile)) return;
+    // A profile refresh can land on a loaded neighbour without a scene-ready event.
     travelCallbacks.current.onReady();
-    continueMovement();
     document.addEventListener("keydown", onDocumentKeyDown);
     return () => document.removeEventListener("keydown", onDocumentKeyDown);
-  }, [travel.isReady, profile?.status, props.isActive]);
+  }, [travel.isReady, profile?.status, props.isActive, sector]);
 
   // Bind the grid in onReady above before consuming a visit queued while the map was paused.
   const visit = useEffectEvent((id: string) => {
