@@ -113,6 +113,7 @@ import { findConsecutiveQuestId } from "@/libs/questRun";
 import {
   TRAVEL_GUIDED_ZOOM,
   type TravelPick,
+  type TravelSceneOptions,
   type TravelSnapshot,
   travelDefaultZoom,
 } from "@/libs/rendering/scenes/travel";
@@ -2885,6 +2886,7 @@ const SectorScene = (props: SectorProps & { centerEntry: SectorWindowEntry }) =>
           });
           return !shouldCheckQuest && !dialogQuestIds.length;
         },
+        onWindowPreview: sectorWindow.onWindowPreview,
         onStep: (next) => travelCallbacks.current.onStep(next),
         onDoor: (id) => travelCallbacks.current.onDoor(id),
         onFooting: (point) => {
@@ -3598,6 +3600,7 @@ export interface SectorWindowData {
   >[];
   mapTerrains: RouterOutputs["mapTerrain"]["getAll"];
   sectors: SectorWindowEntry[];
+  onWindowPreview?: TravelSceneOptions["onWindowPreview"];
 }
 
 interface SectorProps {

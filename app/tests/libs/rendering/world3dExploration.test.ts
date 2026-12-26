@@ -540,7 +540,7 @@ it("keeps sprint cadence during a slow write and flushes only the last safe land
   expect(onStep.mock.calls.map(([p]) => p.row)).toEqual([1, 7]);
 });
 
-it("bounds a delayed sprint by displacement and allows an immediate reversal at the limit", () => {
+it("keeps running to the edge of loaded ground and allows an immediate reversal", () => {
   const onStep = vi.fn();
   const walker = createSectorWalker({ onStep, canBatchStep: () => true }, vi.fn());
   const start = {
@@ -557,13 +557,93 @@ it("bounds a delayed sprint by displacement and allows an immediate reversal at 
     travelling: true,
     routeTarget: { sector: 1, x: 4, y: 1 },
   };
-  for (let frame = 2; frame <= 15; frame++) walker.update(pending, frame * 100, 0.1, 0);
+  for (let frame = 2; frame <= 26; frame++) walker.update(pending, frame * 100, 0.1, 0);
   const edge = walker.point()!.row;
-  expect(edge).toBe(1 + Math.ceil(1000 / SECTOR_WALK_STEP_MS));
-  walker.update(pending, 1600, 0.1, Math.PI);
+  expect(edge).toBe(25);
+  walker.update(pending, 2700, 0.1, Math.PI);
   expect(walker.point()!.row).toBe(edge - 1);
   expect(onStep).toHaveBeenCalledTimes(1);
 });
+
+it.each(["accept", "refuse exit", "refuse entry"])(
+  "runs ahead while preserving the ordered exit and admission behind a slow write: %s",
+  (result) => {
+    const onStep = vi.fn();
+    const walker = createSectorWalker(
+      {
+        onStep,
+        canBatchStep: (cell, origin) => cell.row === origin.row || cell.row !== 7,
+      },
+      vi.fn(),
+    );
+    const start = {
+      ...snapshot,
+      row: 4,
+      nav: buildWindowNav(
+        [
+          { sector: 1, dx: 0, dy: 0, map },
+          { sector: 2, dx: 0, dy: 1, map },
+          { sector: 3, dx: 0, dy: 2, map },
+        ],
+        40,
+      )!,
+    };
+    const sent = () => onStep.mock.calls.map(([p]) => [p.sector, p.row]);
+    walker.key("w");
+    walker.key("shift");
+    walker.update(start, 100, 0.1, 0);
+    const pending = {
+      ...start,
+      row: 5,
+      travelling: true,
+      routeTarget: { sector: 1, x: 4, y: 5 },
+    };
+    for (let i = 2; i <= 5; i++) walker.update(pending, i * 100, 0.1, 0);
+    expect(walker.point()).toMatchObject({ sector: 2, row: 1 });
+    expect(sent()).toEqual([[1, 5]]);
+    walker.update({ ...pending, travelling: false }, 600, 0.1, 0);
+    expect(sent()).toEqual([
+      [1, 5],
+      [1, 7],
+    ]);
+    const edge = { ...pending, row: 7, routeTarget: { sector: 1, x: 4, y: 7 } };
+    walker.update(edge, 700, 0.1, 0);
+    expect(walker.point()).toMatchObject({ sector: 2, row: 3 });
+    if (result === "refuse exit") {
+      walker.stop();
+      walker.update({ ...pending, travelling: false, routeTarget: null }, 800, 0, 0);
+      expect(walker.point()).toMatchObject({ sector: 1, row: 5 });
+      expect(sent()).toEqual([
+        [1, 5],
+        [1, 7],
+      ]);
+      return;
+    }
+    walker.update({ ...edge, travelling: false }, 800, 0.1, 0);
+    const entering = { ...edge, routeTarget: { sector: 2, x: 4, y: 0 } };
+    for (let i = 9; i <= 13; i++) walker.update(entering, i * 100, 0.1, 0);
+    expect(walker.point()).toMatchObject({ sector: 2, row: 7 });
+    expect(sent()).toEqual([
+      [1, 5],
+      [1, 7],
+      [2, 0],
+    ]);
+    walker.stop();
+    if (result === "refuse entry") {
+      walker.update({ ...edge, travelling: false, routeTarget: null }, 1400, 0, 0);
+      expect(walker.point()).toMatchObject({ sector: 1, row: 7 });
+      expect(sent()).toHaveLength(3);
+      return;
+    }
+    walker.update({ ...entering, sector: 2, row: 0, travelling: false }, 1400, 0, 0);
+    expect(sent()).toEqual([
+      [1, 5],
+      [1, 7],
+      [2, 0],
+      [2, 7],
+    ]);
+  },
+);
 
 it("holds an off-centre stride on its line when a hex cannot be entered", () => {
   const start = { x: 0.6, z: -0.5 };
@@ -739,7 +819,7 @@ it.each([
       walker.update({ ...start, travelling: true, routeTarget }, frame * 100, 0.1, 0);
     expect(onStep).toHaveBeenCalledTimes(1);
     expect(onStep.mock.calls[0]![0]).toMatchObject({ sector: 2, row: 0 });
-    expect(walker.point()).toMatchObject({ sector: 2, row: required ? 1 : 2 });
+    expect(walker.point()).toMatchObject({ sector: 2, row: required ? 1 : 4 });
     walker.stop();
     walker.update(
       accepted ? { ...start, sector: 2, row: 0, routeTarget } : start,
@@ -751,7 +831,7 @@ it.each([
       expect(onStep).toHaveBeenCalledTimes(2);
       expect(onStep.mock.calls[1]![0]).toMatchObject({
         sector: 2,
-        row: required ? 1 : 2,
+        row: required ? 1 : 4,
       });
     } else {
       expect(onStep).toHaveBeenCalledTimes(1);

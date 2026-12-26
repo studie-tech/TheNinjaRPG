@@ -50,6 +50,8 @@ export type TravelSceneOptions = {
   canBatchStep?: (next: SectorFooting, origin: TravelCell) => boolean;
   /** Stop steering when a grounded approach opens an entrance. */
   onDoor?: (id: string) => boolean;
+  /** Follow the predicted runner with cached terrain while admission is pending. */
+  onWindowPreview?: (preview: { from: number; sector: number } | undefined) => void;
   onStep?: (next: SectorFooting) => void;
   onFooting?: (point: SharedFooting) => void;
   onZoom: (zoom: number) => void;

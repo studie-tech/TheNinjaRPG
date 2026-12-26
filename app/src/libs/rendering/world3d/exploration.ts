@@ -34,7 +34,6 @@ import {
   WORLD_HEX_RADIUS,
 } from "@/libs/sector-map/footing";
 import type { WindowNav } from "@/libs/sector-map/navigation";
-import { chebyshevDistance } from "@/libs/sector-map/validation";
 
 /** A crossing must start on the correct edge along every axis it traverses. */
 const sharesExit = (
@@ -54,9 +53,6 @@ const sharesExit = (
 };
 
 const walkSpeed = 3.6;
-// Cover up to one second of latency on validated local ground. A border still
-// needs admission before the player can run more than two tiles past it.
-const sprintLookahead = Math.ceil(1000 / SECTOR_WALK_STEP_MS);
 // Leave room for a pair of impulses inside the 60 samples per minute budget.
 const shareInterval = 1050;
 // Match the centre-to-centre distance covered by a single routed hex step.
@@ -81,6 +77,9 @@ export const createSectorWalker = (
     | {
         from: SectorFooting;
         landing: SectorFooting;
+        // A server crossing must start on its exit tile. Keep both writes
+        // ordered even when the runner is already beyond the entry.
+        queuedEntry?: SectorFooting;
         steps: number;
         requestedAt?: number;
       }
@@ -189,27 +188,25 @@ export const createSectorWalker = (
       if (!travelling) enteredOnFoot = false;
       if (crossing && sameTravelCell(crossing.landing, marker)) {
         // The local marker caught up. Keep any distance already walked past the edge.
-        enteredOnFoot = travelling === true && crossing.from.sector === sector;
+        enteredOnFoot = travelling === true;
         const arrived = crossing.landing;
         const across = crossing.from.sector !== sector;
-        if (across) {
-          dirtySince = now;
-          nextSprintStep = 0;
-        }
-        // A delayed border acknowledgement can trail the camera by up to
-        // two more tiles. Submit the pending landing from the accepted entry.
+        if (across) dirtySince = now;
+        if (across || crossing.queuedEntry) nextSprintStep = 0;
+        const next = crossing.queuedEntry ?? (across ? current : undefined);
         crossing =
-          across && current && !sameTravelCell(current, arrived)
-            ? { from: arrived, landing: current, steps: crossing.steps - 1 }
+          next && !sameTravelCell(next, arrived)
+            ? { from: arrived, landing: next, steps: crossing.steps - 1 }
             : undefined;
       }
       const target = snapshot.routeTarget;
       const followingMarker =
         target?.sector === sector && target.x === col && target.y === row;
       const entry =
-        crossing && crossing.from.sector !== crossing.landing.sector
+        crossing?.queuedEntry ??
+        (crossing && crossing.from.sector !== crossing.landing.sector
           ? crossing.landing
-          : undefined;
+          : undefined);
       const followingEntry =
         entry &&
         travelling &&
@@ -325,45 +322,49 @@ export const createSectorWalker = (
           else point = current;
         }
         const outside = !insideTravelCell(point);
-        // A sprint can cover several cells during a single round trip. Coalesce
-        // only unsent steps, keeping a bounded prediction and one request in flight.
+        // A sprint can run ahead on known ground up to the next required
+        // arrival. Never predict a second sector admission or skip its exit.
         const border = entry ? crossing : undefined;
-        const localSprint = !border && keys.has("shift") && !!options.canBatchStep;
-        let landing =
+        const sprint = keys.has("shift") && !!options.canBatchStep;
+        const landing =
           outside &&
           (!crossing ||
-            ((crossing.steps < 3 || localSprint) &&
+            ((crossing.steps < 3 || sprint) &&
               (crossing.requestedAt === undefined || entering))) &&
-          // The entry is always submitted. Further tiles must be safe to batch.
-          (!crossing ||
-            (entering && sameTravelCell(cell, crossing.landing)) ||
-            options.canBatchStep?.(cell, border?.landing ?? marker) !== false) &&
           nav &&
           options.onStep &&
           (!travelling || (border && entering) || (enteredOnFoot && followingMarker))
             ? adjacentFooting(nav, cell, point)
             : undefined;
-        // Skimming a hex corner can cross two edges in one stride. Bound
-        // divergence from the submitted marker, allowing turns back towards it.
-        if (
-          localSprint &&
-          landing?.sector === sector &&
-          chebyshevDistance({ x: col, y: row }, { x: landing.col, y: landing.row }) >
-            sprintLookahead
-        )
-          landing = undefined;
-        if (landing && entering && border && landing.sector === cell.sector) {
+        const canPass =
+          landing &&
+          (!crossing ||
+            (entering && sameTravelCell(cell, entry)) ||
+            options.canBatchStep?.(cell, entry ?? marker) !== false);
+        const needsExit =
+          landing &&
+          crossing &&
+          !border &&
+          landing.sector !== sector &&
+          (!canPass || !sharesExit(nav, marker, cell, landing));
+        if (crossing && needsExit && sprint && options.canBatchStep?.(cell, cell)) {
+          // Preserve the exit instead of coalescing it with the next sector.
+          crossing.queuedEntry = landing;
+          crossing.steps++;
+          nextSprintStep = 0;
+          current = landing;
+        } else if (
+          landing &&
+          canPass &&
+          entering &&
+          border &&
+          landing.sector === cell.sector
+        ) {
           // Keep the requested entry for reconciliation, even when sprinting
           // beyond it. Never predict a second sector change.
           border.steps++;
           current = landing;
-        } else if (
-          landing &&
-          !border &&
-          (landing.sector === sector ||
-            !crossing ||
-            sharesExit(nav, marker, cell, landing))
-        ) {
+        } else if (landing && canPass && !border && !needsExit) {
           // A queued stride along this same edge can ride with the crossing.
           // Reaching a new edge still requires its own confirmed position.
           const batch =
