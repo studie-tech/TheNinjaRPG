@@ -73,9 +73,7 @@ function createTravelWindow(
       : undefined;
   };
 
-  // Retain the current window and one crossing in each cardinal direction.
-  // A changed center takes ownership of loading. Late replies cannot replace its maps.
-  const warm = async (id: number) => {
+  const ringFor = (id: number) => {
     const neighbours = new Set(
       (layouts.get(id) ?? [])
         .filter((e) => Math.abs(e.dx) + Math.abs(e.dy) === 1)
@@ -86,13 +84,28 @@ function createTravelWindow(
         (layouts.get(key) ?? []).map((e) => e.sector),
       ),
     );
-    for (const key of entries.keys()) if (!wanted.has(key)) entries.delete(key);
+    return { neighbours, wanted };
+  };
+
+  // Keep the confirmed ring for rollback and at most one preview ring.
+  const trim = (id: number, wanted: Set<number>) => {
+    const rollback =
+      confirmed !== undefined && confirmed !== id
+        ? ringFor(confirmed).wanted
+        : undefined;
+    for (const key of entries.keys())
+      if (!wanted.has(key) && !rollback?.has(key)) entries.delete(key);
+  };
+
+  // A changed center takes ownership of loading. Late replies cannot replace its maps.
+  const warm = async (id: number) => {
+    const { neighbours, wanted } = ringFor(id);
     warming = undefined;
-    if (
-      [...neighbours].every((key) => layouts.has(key)) &&
-      [...wanted].every((key) => entries.has(key))
-    )
-      return;
+    // Until all cardinal layouts arrive, any held map could overlap the new ring.
+    if ([...neighbours].every((key) => layouts.has(key))) {
+      trim(id, wanted);
+      if ([...wanted].every((key) => entries.has(key))) return;
+    }
     warming = neighbours;
     try {
       const ring = await fetchRing(id, [...entries.keys()]);
@@ -104,6 +117,7 @@ function createTravelWindow(
           entries.set(entry.sector, unpackSectorEntry(entry));
       for (const missing of ring.missingSectors)
         if (!entries.has(missing)) entries.set(missing, null);
+      trim(id, ringFor(id).wanted);
     } catch {
       // Only a confirmed crossing requires recovery. Previews can stay in the shared grid.
     }

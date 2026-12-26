@@ -14,6 +14,10 @@ import { packSectorMap } from "@/libs/sector-map/packing";
 import type { GlobalMapData } from "@/libs/sector-map/world-types";
 import * as toast from "@/libs/toast";
 import type { UserWithRelations } from "@/routers/profile";
+import {
+  buildSectorWindowLayout,
+  getSectorNeighborIds,
+} from "@/server/utils/sectorMap";
 import * as userContext from "@/utils/UserContext";
 import { installBrowserGlobals, restoreBrowserGlobals } from "../setup/browserGlobals";
 import { deferred } from "../setup/deferred";
@@ -340,6 +344,70 @@ describe("travel session ownership", () => {
       expect(boots()).toHaveLength(crossing === "offline" ? 2 : 1);
     },
   );
+
+  it("downloads only the new edge and keeps the confirmed ring across previews", async () => {
+    user = { ...user!, sector: 500 };
+    const west = deferred();
+    const requests: [center: number, known: number, needed: number][] = [];
+    const entry = (sector: number) => ({
+      sector,
+      map: packSectorMap(sectorMap(3, 3, undefined, { sector })),
+    });
+    const layouts = (center: number) =>
+      [center, ...Object.values(getSectorNeighborIds(center))].map((id) => ({
+        center: id,
+        entries: buildSectorWindowLayout(id),
+      }));
+    const test = setup(undefined, async (path, input) => {
+      if (path === "worldMap.getPackedSectorWindow") {
+        const { sector: center } = input as { sector: number };
+        const windowLayouts = layouts(center);
+        return {
+          center,
+          windowLayouts,
+          sectors: windowLayouts[0]!.entries.map((e) => ({ ...e, ...entry(e.sector) })),
+        };
+      }
+      const { center, known } = input as { center: number; known: number[] };
+      const windowLayouts = layouts(center);
+      const ring = new Set(
+        windowLayouts.flatMap((w) => w.entries.map((e) => e.sector)),
+      );
+      const needed = [...ring].filter((id) => !known.includes(id));
+      requests.push([center, known.length, needed.length]);
+      if (center === 499) await west.promise;
+      if (center >= 600) throw new Error("offline");
+      return { center, windowLayouts, entries: needed.map(entry), missingSectors: [] };
+    });
+    await ready(test);
+    const stream = test.result.current.sectorWindow!.stream;
+    const preview = async (sector?: number) => {
+      act(() => stream.onWindowPreview(sector ? { from: 500, sector } : undefined));
+      await waitFor(() => expect(stream.read()[0]?.sector).toBe(sector ?? 500));
+    };
+    await preview(501);
+    await preview();
+    await preview(499);
+    await preview(428);
+    west.resolve();
+    await preview(572);
+    await preview();
+    expect(requests).toEqual([
+      [500, 9, 12],
+      [501, 21, 5],
+      [499, 21, 5],
+      [428, 21, 5],
+      [572, 26, 5],
+    ]);
+
+    // Distant bootstraps must not accumulate maps when every warm-up fails.
+    for (let sector = 600; sector < 680; sector += 10) {
+      user = { ...user!, sector };
+      test.rerender();
+      await ready(test);
+      expect(requests.at(-1)).toEqual([sector, 9, 12]);
+    }
+  });
 
   it.each([true, false])(
     "reassembles a cached bootstrap after walking beyond its ring, neighbor published: %s",
