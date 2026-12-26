@@ -100,6 +100,41 @@ describe("clan committed cache responses", () => {
     expect(database.query.userData.findFirst).toHaveBeenCalledTimes(1);
     expect(database.query.clan.findFirst).toHaveBeenCalledTimes(1);
   });
+
+  it("rejects a donation without cache changes when the faction has no existing reputation deposit", async () => {
+    const database = {
+      query: {
+        userData: {
+          findFirst: vi.fn().mockResolvedValue({
+            userId: "clan-cache-user",
+            clanId: "clan-cache-clan",
+            reputationPoints: 100,
+            isOutlaw: true,
+          }),
+        },
+        clan: {
+          findFirst: vi.fn().mockResolvedValue({
+            id: "clan-cache-clan",
+            repTreasury: 0,
+          }),
+        },
+      },
+      execute: vi.fn(),
+      insert: vi.fn(),
+    };
+    const caller = callerForDatabase(clanRouter, "clan-cache-user", database as never);
+    const result = await caller.clanDonate({
+      clanId: "clan-cache-clan",
+      reputationPoints: 10,
+    });
+    expect(result).toEqual({
+      success: false,
+      message:
+        "Hideouts without existing reputation deposits cannot deposit reputation points",
+    });
+    expect(database.execute).not.toHaveBeenCalled();
+    expect(database.insert).not.toHaveBeenCalled();
+  });
 });
 
 describe("clan missing bank rejection", () => {
