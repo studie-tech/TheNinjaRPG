@@ -1,7 +1,10 @@
+import { Matrix4 } from "three";
 import { buildGlobeClimate } from "@/libs/rendering/globeClimate";
 import {
   createSectorGeneration,
   flatSectorTiles,
+  type GeneratedSurface,
+  type GeneratedWindow,
   type GlobeClimateRequest,
   type SectorWorkerReply,
   type SectorWorkerRequest,
@@ -14,6 +17,7 @@ import {
   type TerrainBorder,
   type WorldTerrainData,
 } from "@/libs/rendering/world3d/terrain";
+import { planVillageWallWindow } from "@/libs/sector-map/village-walls";
 
 /**
  * Sector generation for one travel scene, and the globe's climate field. In the browser it runs in a worker shared by every
@@ -29,12 +33,17 @@ export const createSectorGenerator = (
   return {
     window: async (request) => {
       if (request.lightLayout)
-        return new Map(
-          request.entries.map(({ source: { sector, map } }) => [
-            sector,
-            flatSectorTiles(map.width * map.height),
-          ]),
-        );
+        return {
+          wallPlans: planVillageWallWindow(
+            request.entries.map(({ source, dx, dy }) => ({ ...source, dx, dy })),
+          ),
+          tiles: new Map(
+            request.entries.map(({ source: { sector, map } }) => [
+              sector,
+              flatSectorTiles(map.width * map.height),
+            ]),
+          ),
+        };
       if (transport?.isAvailable())
         try {
           return await transport.window(request);
@@ -44,7 +53,7 @@ export const createSectorGenerator = (
       local ??= createSectorGeneration();
       return local.window(request);
     },
-    terrain: async (grid, roads, border) => {
+    terrain: async (grid, roads, border, scenery) => {
       if (transport?.isAvailable()) {
         const tiles = grid.toArray();
         const first = tiles[0];
@@ -55,6 +64,7 @@ export const createSectorGenerator = (
               origin: first.origin,
               roads,
               border,
+              scenery,
               cells: tiles.map(
                 ({
                   col,
@@ -66,6 +76,8 @@ export const createSectorGenerator = (
                   frozen,
                   hasStructure,
                   battleBiome,
+                  zone,
+                  blocked,
                 }) => ({
                   col,
                   row,
@@ -76,9 +88,17 @@ export const createSectorGenerator = (
                   frozen,
                   hasStructure,
                   battleBiome,
+                  zone,
+                  blocked,
                 }),
               ),
             });
+            // Structured cloning retains the doubles but strips Matrix4 methods.
+            if (geometry.scenery)
+              for (const group of geometry.scenery.groups.values())
+                group.matrices = group.matrices.map((matrix) =>
+                  new Matrix4().fromArray(matrix.elements),
+                );
             return { ...geometry, tiles };
           } catch (error) {
             if (!(error instanceof WorkerUnavailableError)) throw error;
@@ -183,7 +203,7 @@ export const createSectorWorkerTransport = (
       sentLibrary = request.library.version;
       sentSources = sources;
       try {
-        return await post<Map<number, string>>({
+        return await post<GeneratedWindow>({
           type: "window",
           request: {
             logicalWidth: request.logicalWidth,
@@ -199,7 +219,7 @@ export const createSectorWorkerTransport = (
       }
     },
     terrain: (request: TerrainMeshRequest) =>
-      post<Omit<WorldTerrainData, "tiles">>({ type: "terrain", request }),
+      post<GeneratedSurface>({ type: "terrain", request }),
     globe: (request: GlobeClimateRequest) =>
       post<Uint8Array>({ type: "globe", request }),
   };
@@ -237,8 +257,9 @@ export type SectorGenerator = {
     grid: Parameters<typeof buildWorldTerrain>[0],
     roads: ReadonlySet<string>,
     border: TerrainBorder,
-  ) => Promise<WorldTerrainData>;
-  window: (request: WindowRequest) => Promise<Map<number, string>>;
+    scenery?: TerrainMeshRequest["scenery"],
+  ) => Promise<WorldTerrainData & Pick<GeneratedSurface, "scenery">>;
+  window: (request: WindowRequest) => Promise<GeneratedWindow>;
   globe: (request: GlobeClimateRequest) => Promise<Uint8Array>;
 };
 

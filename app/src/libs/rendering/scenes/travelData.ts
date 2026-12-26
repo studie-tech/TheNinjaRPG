@@ -16,7 +16,6 @@ export const travelSectorKey = (
   libraryVersion: string,
   lightLayout: boolean,
   locations: MapLocation[],
-  foundations?: ReadonlySet<string>,
 ) => {
   let revision = revisions.get(entry.map);
   if (!revision || revision.library !== libraryVersion) {
@@ -39,6 +38,5 @@ export const travelSectorKey = (
     ]),
     lightLayout,
     locations,
-    foundations ? [...foundations].sort() : [],
   ]);
 };

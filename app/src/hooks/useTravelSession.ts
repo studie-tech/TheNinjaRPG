@@ -4,7 +4,6 @@ import { zodResolver } from "@hookform/resolvers/zod";
 import {
   useCallback,
   useEffect,
-  useEffectEvent,
   useLayoutEffect,
   useMemo,
   useRef,
@@ -22,17 +21,16 @@ import { useLocalStorage } from "@/hooks/localstorage";
 import { useMap } from "@/hooks/map";
 import { useTutorialStep } from "@/hooks/tutorial";
 import { useConsumeItem } from "@/hooks/useItemActions";
-import { useMapAssetLibrary } from "@/hooks/useMapAssetLibrary";
 import { useSectorCacheUpdate } from "@/hooks/useSectorCacheUpdate";
+import { useTravelWindow } from "@/hooks/useTravelWindow";
 import { showActionReadinessToast } from "@/libs/actionFeedback";
 import { canAttemptAwakeAction } from "@/libs/actionReadiness";
-import { unpackSectorEntry, type WithUnpackedMap } from "@/libs/sector-map/packing";
 import {
   findNearestWalkableCoordinate,
   isReachableCoordinate,
   isWalkableCoordinate,
 } from "@/libs/sector-map/validation";
-import type { GlobalTile, SectorPoint } from "@/libs/sector-map/world-types";
+import type { SectorPoint } from "@/libs/sector-map/world-types";
 import { showMutationToast } from "@/libs/toast";
 import {
   calcGlobalTravelTime,
@@ -42,7 +40,6 @@ import {
 } from "@/libs/travel";
 import { getTutorialObjectiveSector } from "@/libs/tutorial";
 import { isTutorialActive } from "@/libs/tutorialStatus";
-import { MINUTE_S } from "@/utils/time";
 import {
   selectUserWithoutPosition,
   useRequiredUserDataSelector,
@@ -115,7 +112,6 @@ export function useTravelSession(isInteractive = true) {
   const utils = api.useUtils();
 
   // Current and target sectors & positions
-  const [currentTile, setCurrentTile] = useState<GlobalTile | null>(null);
   const [currentPosition, setCurrentPosition] = useState<SectorPoint | null>(null);
   const [targetPosition, setTargetPosition] = useState<SectorPoint | null>(null);
   const [targetSector, setTargetSector] = useState<number | null>(null);
@@ -181,212 +177,8 @@ export function useTravelSession(isInteractive = true) {
   const { data: villageData } = api.village.getAll.useQuery(undefined, {
     enabled: !!userData,
   });
-  // The visible sector observes this key on a 10s interval. Selecting only the village
-  // name keeps unrelated presence changes from re-rendering the travel page.
-  const { data: sectorVillageName } = api.travel.getSectorData.useQuery(
-    { sector: userData?.sector ?? -1 },
-    {
-      enabled: !!userData && userData.sector !== undefined,
-      select: (data) => data?.sectorData?.village?.name ?? null,
-      notifyOnChangeProps: ["data"],
-      // The visible sector scene owns presence recovery; the label must not wake a hidden one.
-      refetchOnWindowFocus: false,
-      refetchOnReconnect: false,
-    },
-  );
-  const { data: mapAssets } = useMapAssetLibrary(!!userData);
-  // Terrain definitions remain cached for the session.
-  const { data: mapTerrains } = api.mapTerrain.getAll.useQuery(undefined, {
-    enabled: !!userData,
-    staleTime: Infinity,
-    gcTime: Infinity,
-  });
-
-  // Per-sector store: each sector map (~90KB) is downloaded at most once per
-  // session; windows are assembled locally from it so a border crossing needs
-  // no blocking request. null marks a sector known to have no published map.
-  const sectorStoreRef = useRef(new Map<number, StoredSectorEntry | null>());
-  // Window layouts (aligned dx/dy topology) keyed by window-center sector
-  const windowLayoutsRef = useRef(new Map<number, WindowLayoutEntry[]>());
-  // storeTick re-runs assembly after ingests; visibleEpoch only bumps when data
-  // for the currently visible window may have changed (bootstrap refetch), so
-  // ring warm-ups do not needlessly re-patch the rendered scene
-  const [storeTick, setStoreTick] = useState(0);
-  const visibleEpochRef = useRef(0);
-  const assembledEpochRef = useRef(-1);
-  const [assembled, setAssembled] = useState<{
-    center: number;
-    sectors: WindowSectorEntry[];
-  } | null>(null);
-  // Sector needing a full bootstrap window fetch (initial load, global travel)
-  const [bootSector, setBootSector] = useState<number | null>(null);
-  // Outlives a typical battle, so returning reassembles the window without a download;
-  // older windows are released and refetched, which also picks up republished maps.
-  const { data: packedBootWindow } = api.worldMap.getPackedSectorWindow.useQuery(
-    { sector: bootSector ?? 0 },
-    { enabled: bootSector !== null, gcTime: BOOT_WINDOW_RETENTION_MS },
-  );
-  // Unpacked once per response, so a return to a cached window reuses its maps
-  const bootWindow = useMemo(
-    () =>
-      packedBootWindow && {
-        ...packedBootWindow,
-        sectors: packedBootWindow.sectors.map(unpackSectorEntry),
-      },
-    [packedBootWindow],
-  );
-
-  // Re-ingest a cached bootstrap on return; walking may have pruned its outer sectors.
-  useEffect(() => {
-    if (!bootWindow || bootWindow.center !== userData?.sector) return;
-    for (const layout of bootWindow.windowLayouts) {
-      windowLayoutsRef.current.set(layout.center, layout.entries);
-    }
-    for (const entry of bootWindow.sectors) {
-      const { dx: _dx, dy: _dy, ...data } = entry;
-      sectorStoreRef.current.set(entry.sector, data);
-    }
-    // Layout sectors absent from the response have no published map
-    const centerLayout = bootWindow.windowLayouts.find(
-      (layout) => layout.center === bootWindow.center,
-    );
-    centerLayout?.entries.forEach((entry) => {
-      if (!sectorStoreRef.current.has(entry.sector)) {
-        sectorStoreRef.current.set(entry.sector, null);
-      }
-    });
-    visibleEpochRef.current += 1;
-    setStoreTick((tick) => tick + 1);
-  }, [bootWindow, userData?.sector]);
-
-  const [preview, setPreview] = useState<{ from: number; sector: number }>();
-  const warmingWindows = useRef<Set<number> | null>(null);
-  // Assemble the visible window from the store; fall back to a bootstrap fetch
-  // when the store cannot serve the sector yet
-  useEffect(() => {
-    const confirmed = userData?.sector;
-    if (confirmed === undefined) return;
-    const store = sectorStoreRef.current;
-    // Shift only the view. Keep the confirmed sector in the same grid for
-    // targeting and rollback, and never fetch a speculative bootstrap.
-    const readyLayout = (sector: number) => {
-      const layout = windowLayoutsRef.current.get(sector);
-      return store.get(sector) && layout?.every((e) => store.has(e.sector))
-        ? layout
-        : undefined;
-    };
-    if (preview && preview.from !== confirmed) setPreview(undefined);
-    const ahead = preview?.from === confirmed ? readyLayout(preview.sector) : undefined;
-    const sector =
-      preview && ahead?.some((e) => e.sector === confirmed)
-        ? preview.sector
-        : confirmed;
-    const layout = sector === confirmed ? readyLayout(confirmed) : ahead;
-    if (!layout) {
-      // The ring already includes this entire adjacent window. Keep displaying
-      // the shared sectors until it settles instead of downloading them twice.
-      if (store.get(sector) && warmingWindows.current?.has(sector)) return;
-      setBootSector(sector);
-      return;
-    }
-    // Skip when nothing visible changed (ring ingests only add outer sectors)
-    if (
-      assembled?.center === sector &&
-      assembledEpochRef.current === visibleEpochRef.current
-    ) {
-      return;
-    }
-    assembledEpochRef.current = visibleEpochRef.current;
-    setAssembled({
-      center: sector,
-      sectors: layout.flatMap((e) => {
-        const data = store.get(e.sector);
-        return data ? [{ ...data, dx: e.dx, dy: e.dy }] : [];
-      }),
-    });
-  }, [userData?.sector, storeTick, assembled?.center, preview]);
-
-  // Unseen maps only fill the store. A crossing started during the request
-  // needs assembly on success, or a bootstrap on failure.
-  const wakePendingCrossing = useEffectEvent(() => {
-    const confirmed = userData?.sector;
-    const target = preview && preview.from === confirmed ? preview.sector : confirmed;
-    if (target !== assembled?.center) setStoreTick((tick) => tick + 1);
-  });
-
-  // Warm the surrounding ring: ONE request for exactly the sectors of the
-  // adjacent windows the store does not yet hold, so the next border crossing
-  // assembles instantly. Skipped entirely when everything is already warm.
-  const ringCenterRef = useRef<number | null>(null);
-  useEffect(() => {
-    // A predicted crossing gives the next ring a head start while the
-    // confirmed sector remains present as a neighbour for rollback.
-    if (!assembled) return;
-    const center = assembled.center;
-    if (ringCenterRef.current === center) return;
-    ringCenterRef.current = center;
-    const layouts = windowLayoutsRef.current;
-    const store = sectorStoreRef.current;
-    const cardinals = (layouts.get(center) ?? [])
-      .filter((e) => Math.abs(e.dx) + Math.abs(e.dy) === 1)
-      .map((e) => e.sector);
-    const union = new Set(
-      [center, ...cardinals].flatMap((c) =>
-        (layouts.get(c) ?? []).map((e) => e.sector),
-      ),
-    );
-    // Prune sectors no longer in or adjacent to the visible window, so the
-    // store (~90KB per map) and the `known` list below stay bounded
-    for (const key of [...store.keys()]) {
-      if (!union.has(key)) store.delete(key);
-    }
-    const missingLayout = cardinals.some((c) => !layouts.has(c));
-    const missingSector = [...union].some((s) => !store.has(s));
-    warmingWindows.current = null;
-    if (!missingLayout && !missingSector) return;
-    const warming = new Set(cardinals);
-    warmingWindows.current = warming;
-    void utils.worldMap.getPackedSectorEntries
-      .fetch({ center, known: [...store.keys()] })
-      .then((ring) => {
-        if (warmingWindows.current !== warming) return;
-        for (const layout of ring.windowLayouts) {
-          windowLayoutsRef.current.set(layout.center, layout.entries);
-        }
-        for (const entry of ring.entries) {
-          if (!sectorStoreRef.current.has(entry.sector)) {
-            sectorStoreRef.current.set(entry.sector, unpackSectorEntry(entry));
-          }
-        }
-        for (const sector of ring.missingSectors) {
-          if (!sectorStoreRef.current.has(sector)) {
-            sectorStoreRef.current.set(sector, null);
-          }
-        }
-      })
-      .catch(() => {
-        if (warmingWindows.current === warming) ringCenterRef.current = null;
-      })
-      .finally(() => {
-        if (warmingWindows.current !== warming) return;
-        warmingWindows.current = null;
-        wakePendingCrossing();
-      });
-  }, [assembled, utils]);
-
-  // The window object handed to the Sector scene (entries + session libraries)
-  const sectorWindow = useMemo(() => {
-    if (!assembled || !mapAssets || !mapTerrains) return undefined;
-    return {
-      mapAssets,
-      mapTerrains,
-      sectors: assembled.sectors,
-      onWindowPreview: setPreview,
-    };
-  }, [assembled, mapAssets, mapTerrains]);
-  const currentSectorMap = sectorWindow?.sectors.find(
-    (entry) => entry.sector === userData?.sector,
-  )?.map;
+  const sectorWindow = useTravelWindow(userData?.sector);
+  const currentSectorMap = sectorWindow?.currentSectorMap;
   // Memoized so the array reference survives a re-render, since it feeds the map scene
   const villages = useMemo(() => {
     if (!villageData) return undefined;
@@ -461,6 +253,7 @@ export function useTravelSession(isInteractive = true) {
   // Sector tab link
   const currentSector = userData?.sector;
   const hasCurrentSector = currentSector !== undefined && currentSector !== null;
+  const currentTile = hasCurrentSector ? (globe?.tiles[currentSector] ?? null) : null;
   const sectorLink = hasCurrentSector ? "You" : "";
   const globalLink = `Global`;
 
@@ -474,13 +267,6 @@ export function useTravelSession(isInteractive = true) {
     control: quickTravelForm.control,
     name: "sector",
   }) as number | undefined;
-
-  useEffect(() => {
-    if (userData && globe) {
-      const tile = globe.tiles[userData.sector];
-      if (tile) setCurrentTile(tile);
-    }
-  }, [userData?.sector, globe]);
 
   useEffect(() => {
     // Only set initial tab, don't override user's selection
@@ -958,7 +744,6 @@ export function useTravelSession(isInteractive = true) {
     tutorialRunning,
     showOtherUsers,
     villageData,
-    sectorVillageName,
     sectorWindow,
     currentSectorMap,
     villages,
@@ -1003,9 +788,6 @@ export function useTravelSession(isInteractive = true) {
   };
 }
 
-/** Bootstrap sector windows stay cached this long after travel unmounts. */
-const BOOT_WINDOW_RETENTION_MS = 30 * MINUTE_S * 1000;
-
 /** Tells a player on a lesson's trip where the lesson sends them first. */
 const showTutorialDestinationToast = (destination: string | undefined) =>
   showMutationToast({
@@ -1013,17 +795,6 @@ const showTutorialDestinationToast = (destination: string | undefined) =>
     message: `For now, travel to ${destination ?? "the marked sector"} first.`,
   });
 
-/** A stored per-sector window entry (position within a window comes from the layout) */
-type StoredSectorEntry = WithUnpackedMap<
-  RouterOutputs["worldMap"]["getPackedSectorEntries"]["entries"][number]
->;
-/** A stored entry placed in the visible window */
-type WindowSectorEntry = WithUnpackedMap<
-  RouterOutputs["worldMap"]["getPackedSectorWindow"]["sectors"][number]
->;
-/** One sector's dx/dy placement within a specific window */
-type WindowLayoutEntry =
-  RouterOutputs["worldMap"]["getPackedSectorWindow"]["windowLayouts"][number]["entries"][number];
 type ConfirmedTravelAdmission = NonNullable<
   RouterOutputs["travel"]["startGlobalMove"]["data"]
 > & { userId: string };

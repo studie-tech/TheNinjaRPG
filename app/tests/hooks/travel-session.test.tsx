@@ -315,7 +315,10 @@ describe("travel session ownership", () => {
         );
       if (crossing === "preview") {
         act(() =>
-          test.result.current.sectorWindow!.onWindowPreview({ from: 1, sector: 2 }),
+          test.result.current.sectorWindow!.stream.onWindowPreview({
+            from: 1,
+            sector: 2,
+          }),
         );
       } else {
         user = { ...user!, sector: 2 };
@@ -325,9 +328,9 @@ describe("travel session ownership", () => {
       if (crossing !== "offline") ring.resolve();
       else ring.reject(new Error("offline"));
       await waitFor(() =>
-        expect(test.result.current.sectorWindow?.sectors.map((s) => s.sector)).toEqual([
-          1, 2, 3,
-        ]),
+        expect(
+          test.result.current.sectorWindow?.stream.read().map((s) => s.sector),
+        ).toEqual([1, 2, 3]),
       );
       expect(boots()).toHaveLength(crossing === "offline" ? 2 : 1);
     },
@@ -372,11 +375,15 @@ describe("travel session ownership", () => {
         };
       });
       await ready(test);
-      const preview = test.result.current.sectorWindow!.onWindowPreview;
+      const preview = test.result.current.sectorWindow!.stream.onWindowPreview;
       const center = () =>
-        test.result.current.sectorWindow?.sectors.find((s) => !s.dx && !s.dy)?.sector;
+        test.result.current.sectorWindow?.stream.read().find((s) => !s.dx && !s.dy)
+          ?.sector;
+      await waitFor(() => expect(test.result.current.hasOpenedSector).toBeTrue());
+      const session = test.result.current;
       act(() => preview({ from: 10, sector: 11 }));
       await waitFor(() => expect(center()).toBe(11));
+      expect(test.result.current).toBe(session);
       expect(test.result.current.currentSectorMap?.sector).toBe(10);
       expect(test.read).toHaveBeenCalledWith(
         "worldMap.getPackedSectorEntries",
@@ -404,9 +411,9 @@ describe("travel session ownership", () => {
           ([path]) => path === "worldMap.getPackedSectorWindow",
         ),
       ).toHaveLength(1);
-      expect(test.result.current.sectorWindow?.sectors.map((s) => s.sector)).toEqual(
-        neighborPublished ? [9, 10, 11] : [10, 11],
-      );
+      expect(
+        test.result.current.sectorWindow?.stream.read().map((s) => s.sector),
+      ).toEqual(neighborPublished ? [9, 10, 11] : [10, 11]);
     },
   );
 

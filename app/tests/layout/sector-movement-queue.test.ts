@@ -51,14 +51,12 @@ const setup = () => {
     pendingWorldTargetRef: { current: null as Destination | null },
     sectorRef: { current: 1 },
     originRef: { current: { col: 25, row: 5 } },
-    sectorWindowRef: {
-      current: {
-        sectors: [
-          { sector: 1, dx: 0, dy: 0, map: {} },
-          { sector: 2, dx: 1, dy: 0, map: {} },
-          { sector: 3, dx: 1, dy: 1, map: {} },
-        ],
-      },
+    stream: {
+      read: () => [
+        { sector: 1, dx: 0, dy: 0, map: {} },
+        { sector: 2, dx: 1, dy: 0, map: {} },
+        { sector: 3, dx: 1, dy: 1, map: {} },
+      ],
     },
     gridRef: {
       current: {

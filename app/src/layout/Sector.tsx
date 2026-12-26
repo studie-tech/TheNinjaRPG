@@ -44,6 +44,7 @@ import { useSceneMutation } from "@/hooks/useSceneMutation";
 import { useSectorCacheUpdate } from "@/hooks/useSectorCacheUpdate";
 import { useSectorStructures } from "@/hooks/useSectorStructures";
 import { type StorySceneTap, useStoryScene } from "@/hooks/useStoryScene";
+import type { SectorWindowData } from "@/hooks/useTravelWindow";
 import { useTutorialSky } from "@/hooks/useTutorialSky";
 import { useVillageDutyPursuit } from "@/hooks/useVillageDuty";
 import AvatarImage from "@/layout/Avatar";
@@ -113,7 +114,6 @@ import { findConsecutiveQuestId } from "@/libs/questRun";
 import {
   TRAVEL_GUIDED_ZOOM,
   type TravelPick,
-  type TravelSceneOptions,
   type TravelSnapshot,
   travelDefaultZoom,
 } from "@/libs/rendering/scenes/travel";
@@ -142,7 +142,6 @@ import {
   type TravelCell,
 } from "@/libs/sector-map/footing";
 import { buildWindowNav } from "@/libs/sector-map/navigation";
-import type { WithUnpackedMap } from "@/libs/sector-map/packing";
 import { createGenericStructure, withSectorShrine } from "@/libs/sector-map/structures";
 import { mergeTerrainSpecs } from "@/libs/sector-map/terrains";
 import type { NormalizedSectorMap } from "@/libs/sector-map/types";
@@ -199,21 +198,11 @@ import type { MapContentEvent, MapLocation } from "@/validators/mapLocation";
  * window changes patch the live scene in place instead of rebuilding it.
  */
 const Sector = (props: SectorProps) => {
-  const centerEntry = props.sectorWindow.sectors.find(
-    (entry) => entry.sector === props.sector,
-  );
-  if (!centerEntry) throw new Error(`Sector ${props.sector} missing from window`);
-  return <SectorScene {...props} centerEntry={centerEntry} />;
-};
-
-/** Own the travel renderer while reconciling live movement with the visible sector window. */
-const SectorScene = (props: SectorProps & { centerEntry: SectorWindowEntry }) => {
-  const { sector, sectorWindow, target, showActive, autoAttackMode, centerEntry } =
-    props;
+  const { sector, sectorWindow, target, showActive, autoAttackMode } = props;
+  const { stream, currentSectorMap: sectorMap } = sectorWindow;
   const isWorldHud = useActiveLayout() === "sector";
   const isActiveRef = useRef(props.isActive);
   isActiveRef.current = props.isActive;
-  const sectorMap = centerEntry.map;
   const { setPosition } = props;
   const mountRef = useRef<HTMLDivElement | null>(null);
   // Light layout preference state
@@ -296,17 +285,7 @@ const SectorScene = (props: SectorProps & { centerEntry: SectorWindowEntry }) =>
   const positionChangedRef = useRef(() => {});
   const lastAutoAttackTimeRef = useRef<number | null>(null);
   const pendingCrossRef = useRef<SectorMapEdge | null>(null);
-  // One logical grid over the whole 3x3 window, so paths and hover highlights
-  // cross sector borders as if the world were a single map
-  // Account/quest refreshes leave map topology unchanged. Scene readiness must not rebuild this grid.
-  const windowNav = useMemo(
-    () => buildWindowNav(sectorWindow.sectors, 10),
-    [sectorWindow.sectors],
-  );
-  const windowNavRef = useRef(windowNav);
-  windowNavRef.current = windowNav;
-  // Incremented whenever a completed crossing changes the window center, so
-  // stale async window patches cannot win a race against the latest crossing.
+  const windowNavRef = useRef<ReturnType<typeof buildWindowNav>>(null);
   // The character's live tile during walk animations; authoritative for
   // scene rebuilds that land mid-walk (userData only updates on completion)
   const animatedPositionRef = useRef<{ x: number; y: number } | null>(null);
@@ -393,9 +372,6 @@ const SectorScene = (props: SectorProps & { centerEntry: SectorWindowEntry }) =>
       wanderSpotsRef.current,
     );
   const lastPromptedPlacementIdRef = useRef<string | null>(null);
-  // Latest window data for imperative journey/scene code: click handlers and
-  // crossings outlive the render that created them
-  const sectorWindowRef = useRef(sectorWindow);
   // The terrain + decoration registries are window-level (identical for all 9
   // sectors), so merge the built-ins with the window's DB libraries ONCE per
   // window change rather than rebuilding a fresh Map inside every per-sector
@@ -831,7 +807,7 @@ const SectorScene = (props: SectorProps & { centerEntry: SectorWindowEntry }) =>
       setTarget({ x, y });
       return;
     }
-    const { sectors } = sectorWindowRef.current;
+    const sectors = stream.read();
     const current = sectors.find((entry) => entry.sector === sectorRef.current);
     const target = sectors.find((entry) => entry.sector === destination);
     const origin = originRef.current;
@@ -845,7 +821,9 @@ const SectorScene = (props: SectorProps & { centerEntry: SectorWindowEntry }) =>
     );
   };
 
-  const { mutate: checkQuest } = api.quests.checkLocationQuest.useMutation({
+  const checkQuest = useSceneMutation({
+    mutationKey: getMutationKey(api.quests.checkLocationQuest),
+    mutationFn: () => utils.client.quests.checkLocationQuest.mutate(),
     onMutate: () => ({
       userRevision: prepareUserUpdate(),
       inventory: prepareInventoryUpdate(),
@@ -1219,7 +1197,8 @@ const SectorScene = (props: SectorProps & { centerEntry: SectorWindowEntry }) =>
       data,
     );
     for (const questId of dialogQuestIds) setLogbookModalQuestId(questId);
-    if (shouldCheckQuest || forceCheck) checkQuest();
+    // The global mutation handler reports transport failures. Arrival does not wait on quest UI.
+    if (shouldCheckQuest || forceCheck) void checkQuest().catch(() => undefined);
   };
 
   /** Animate the marker tile-by-tile along a path, keeping the camera on it */
@@ -1469,13 +1448,11 @@ const SectorScene = (props: SectorProps & { centerEntry: SectorWindowEntry }) =>
   ): SectorPoint | null => {
     const pending = pendingWorldTargetRef.current;
     if (!pending) return null;
-    const window = sectorWindowRef.current;
-    const current = window.sectors.find(
-      (candidate) => candidate.sector === sectorRef.current,
-    );
+    const sectors = stream.read();
+    const current = sectors.find((candidate) => candidate.sector === sectorRef.current);
     if (!current) return null;
     const { dx, dy } = sectorMapEdgeOffset(direction);
-    const adjacent = window.sectors.find(
+    const adjacent = sectors.find(
       (candidate) =>
         candidate.dx === current.dx + dx && candidate.dy === current.dy + dy,
     );
@@ -1547,12 +1524,12 @@ const SectorScene = (props: SectorProps & { centerEntry: SectorWindowEntry }) =>
       // Continue toward the clicked tile; offsets are recomputed relative
       // to the sector just landed in, so diagonal targets take their
       // second hop instead of stopping here
-      const landedEntry = sectorWindowRef.current.sectors.find(
-        (candidate) => candidate.sector === data.sector,
-      );
-      const targetEntry = sectorWindowRef.current.sectors.find(
-        (candidate) => candidate.sector === pendingTarget.sector,
-      );
+      const landedEntry = stream
+        .read()
+        .find((candidate) => candidate.sector === data.sector);
+      const targetEntry = stream
+        .read()
+        .find((candidate) => candidate.sector === pendingTarget.sector);
       const landedMap = landedEntry?.map;
       if (landedEntry && targetEntry && landedMap) {
         routeTowardWorldTarget(
@@ -2520,13 +2497,9 @@ const SectorScene = (props: SectorProps & { centerEntry: SectorWindowEntry }) =>
     }
     if (destination.sector !== sectorRef.current) {
       const worldTarget = pendingWorldTargetRef.current ?? destination;
-      const window = sectorWindowRef.current;
-      const current = window.sectors.find(
-        (entry) => entry.sector === sectorRef.current,
-      );
-      const target = window.sectors.find(
-        (entry) => entry.sector === worldTarget.sector,
-      );
+      const sectors = stream.read();
+      const current = sectors.find((entry) => entry.sector === sectorRef.current);
+      const target = sectors.find((entry) => entry.sector === worldTarget.sector);
       if (current && target)
         routeTowardWorldTarget(
           worldTarget,
@@ -2774,27 +2747,9 @@ const SectorScene = (props: SectorProps & { centerEntry: SectorWindowEntry }) =>
       continueMovement();
     },
   };
-  // The scene caches village navigation per structure list and redraws a still map when the
-  // window's identity changes, so the projection keeps its identity until its inputs change.
-  const dungeonSector = sectorRef.current;
-  const travelWindow = useMemo(
-    () =>
-      sectorWindow.sectors.map((entry) => ({
-        ...entry,
-        structures: withSectorShrine(
-          [
-            ...entry.structures,
-            ...(entry.sector === dungeonSector ? dungeonStructures : []),
-          ],
-          entry.map,
-          entry.globalTileType,
-        ),
-      })),
-    [sectorWindow.sectors, dungeonStructures, dungeonSector],
-  );
+  const travelWindow = useRef<TravelSnapshot["window"]>([]);
   const inputs = {
     thirdPerson,
-    window: travelWindow,
     autoAttackMode,
     showUsers: showActive,
     bracketFilter: storedBrackets,
@@ -2853,6 +2808,7 @@ const SectorScene = (props: SectorProps & { centerEntry: SectorWindowEntry }) =>
             cameraFocus: cameraFocusRef.current,
             col: animatedPositionRef.current?.x ?? userRef.current?.longitude ?? 0,
             row: animatedPositionRef.current?.y ?? userRef.current?.latitude ?? 0,
+            window: travelWindow.current,
             nav: windowNavRef.current,
             enabled:
               isActiveRef.current &&
@@ -2867,9 +2823,7 @@ const SectorScene = (props: SectorProps & { centerEntry: SectorWindowEntry }) =>
         canBatchStep: (cell, origin, next) => {
           const { sector, col, row } = cell;
           const user = userRef.current;
-          const map = sectorWindowRef.current.sectors.find(
-            (s) => s.sector === sector,
-          )?.map;
+          const map = stream.read().find((s) => s.sector === sector)?.map;
           if (
             !user ||
             !map ||
@@ -2885,7 +2839,7 @@ const SectorScene = (props: SectorProps & { centerEntry: SectorWindowEntry }) =>
           });
           return !shouldCheckQuest && !dialogQuestIds.length;
         },
-        onWindowPreview: sectorWindow.onWindowPreview,
+        onWindowPreview: stream.onWindowPreview,
         onStep: (next) => travelCallbacks.current.onStep(next),
         onDoor: (id) => travelCallbacks.current.onDoor(id),
         onFooting: (point) => {
@@ -2949,7 +2903,7 @@ const SectorScene = (props: SectorProps & { centerEntry: SectorWindowEntry }) =>
   const storyScene = useStoryScene({
     step: props.isActive && profile?.status === "AWAKE" ? currentStep : undefined,
     sector,
-    map: travelWindow.find((entry) => entry.sector === sector)?.map,
+    map: sectorMap,
     getPosition: () =>
       animatedPositionRef.current ??
       (userRef.current && {
@@ -3040,13 +2994,36 @@ const SectorScene = (props: SectorProps & { centerEntry: SectorWindowEntry }) =>
       visit(destination);
   }, [destination, props.isActive, travel.isReady, navigation?.buildings]);
 
+  // Keep the pathfinder and scene on one generation of the streamed window.
+  // Predictions never change the map used for server actions or tutorial steps.
+  useLayoutEffect(() => {
+    const sync = () => {
+      const entries = stream.read();
+      windowNavRef.current = buildWindowNav(entries, 10);
+      travelWindow.current = entries.map((entry) => ({
+        ...entry,
+        structures: withSectorShrine(
+          [...entry.structures, ...(entry.sector === sector ? dungeonStructures : [])],
+          entry.map,
+          entry.globalTileType,
+        ),
+      }));
+    };
+    sync();
+    return stream.subscribe(sync);
+  }, [stream, sector, dungeonStructures]);
+
+  // Subscribe after synchronising navigation so the scene always reads a coherent snapshot.
   useEffect(() => {
-    sectorWindowRef.current = sectorWindow;
     if (!travel.isReady) return;
-    void travel.scene.current
-      ?.updateWindow()
-      .catch((error: unknown) => console.error("Travel window unavailable", error));
-  }, [sectorWindow, dungeonStructures, questLocations, travel.isReady]);
+    const refresh = () => {
+      void travel.scene.current
+        ?.updateWindow()
+        .catch((error: unknown) => console.error("Travel window unavailable", error));
+    };
+    refresh();
+    return stream.subscribe(refresh);
+  }, [stream, sectorWindow, dungeonStructures, questLocations, travel.isReady]);
 
   // Arrival-modal CTA. `interactWithOverworldAi` dispatches on an actionable bound objective
   // (dialog / defeat / deliver) before falling back to a mission grant, so the prompt names the
@@ -3578,29 +3555,9 @@ const marksObjective = (step: { elementIds?: readonly string[] } | undefined) =>
 
 type PendingArrival = { presence?: ReturnType<typeof getSectorPresenceUpdate> };
 
-type SectorWindowEntry = WithUnpackedMap<
-  RouterOutputs["worldMap"]["getPackedSectorWindow"]["sectors"][number]
->;
-
 type NpcDialog = NonNullable<
   RouterOutputs["overworldAi"]["interactWithOverworldAi"]["dialog"]
 >;
-
-/**
- * The assembled window the travel page passes in: the 3x3 sector entries
- * (assembled client-side from per-sector data so crossings need no refetch)
- * plus the session-cached asset/terrain libraries from mapAsset.getAll and
- * mapTerrain.getAll.
- */
-export interface SectorWindowData {
-  mapAssets: Omit<
-    RouterOutputs["mapAsset"]["getAll"][number],
-    "createdAt" | "updatedAt"
-  >[];
-  mapTerrains: RouterOutputs["mapTerrain"]["getAll"];
-  sectors: SectorWindowEntry[];
-  onWindowPreview?: TravelSceneOptions["onWindowPreview"];
-}
 
 interface SectorProps {
   /** World Centric opens the globe directly from the local map. */

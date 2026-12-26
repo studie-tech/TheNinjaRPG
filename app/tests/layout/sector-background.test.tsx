@@ -10,6 +10,7 @@ import { useDungeonAvailability } from "@/hooks/useDungeonAvailability";
 import { useSectorCacheUpdate } from "@/hooks/useSectorCacheUpdate";
 import { useVillageDutyPursuit } from "@/hooks/useVillageDuty";
 import { useTravelCharacterSelection } from "@/layout/TravelCharacterActions";
+import { TravelSectorLabel } from "@/layout/TravelPositionLabel";
 import { hasLiveMinigameProtection } from "@/libs/minigame";
 import { isAloneOnTile, travelActorKey } from "@/libs/rendering/travelPlacements";
 import {
@@ -50,17 +51,6 @@ if (start < 0 || end < 0 || dungeonStart < 0 || dungeonEnd < 0)
 const readSector = new Function(
   "scope",
   `with (scope) { ${transpiler.transformSync(source.slice(start, end) + source.slice(dungeonStart, dungeonEnd))}; return data; }`,
-);
-const parentSource = readFileSync(
-  new URL("../../src/hooks/useTravelSession.ts", import.meta.url),
-  "utf8",
-);
-const parentStart = parentSource.indexOf("  const { data: sectorVillageName }");
-const parentEnd = parentSource.indexOf("  const { data: mapAssets }", parentStart);
-if (parentStart < 0 || parentEnd < 0) throw new Error("Missing parent sector query");
-const readParent = new Function(
-  "scope",
-  `with (scope) { ${transpiler.transformSync(parentSource.slice(parentStart, parentEnd))} }`,
 );
 const updateStart = source.indexOf("  const updateUsersList = async (");
 const updateEnd = source.indexOf("  /** Stand the own marker", updateStart);
@@ -170,6 +160,7 @@ const setup = (
       throw new Error("Sector read failed");
     if (path === "travel.getSectorData")
       return {
+        sectorData: { village: { name: "Horizon" } },
         users: structuredClone(snapshotUsers),
         protectors: [],
         patrolThreat: true,
@@ -195,6 +186,7 @@ const setup = (
   const trpcClient = fakeTrpcClient(read);
   const wrapper = ({ children }: PropsWithChildren) => (
     <TrpcTestProviders client={trpcClient} queryClient={queryClient}>
+      {observeParent && <TravelSectorLabel sector={3} />}
       {children}
     </TrpcTestProviders>
   );
@@ -230,8 +222,6 @@ const setup = (
       });
       const { prepareSectorUpdate, isSectorFetching, addArrivals } =
         useSectorCacheUpdate(props.sector);
-      if (observeParent)
-        readParent({ api: testApi, userData: { sector: props.sector } });
       const data = readSector({
         api: testApi,
         props,
@@ -520,6 +510,7 @@ it("polls a failed visible sector sooner until a read succeeds", async () => {
 it("defers unknown hidden presence and resolves visible arrivals without a sector reread", async () => {
   const test = setup(false, true);
   await settle();
+  expect(document.body.textContent).toContain("Sector 3 (Horizon)");
   expect(test.calls("travel.getSectorData")).toBe(1);
   await act(async () => {
     await test.result.current.updateRemote({

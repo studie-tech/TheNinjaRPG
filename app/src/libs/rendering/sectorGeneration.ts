@@ -3,6 +3,7 @@ import type { Grid } from "honeycomb-grid";
 import type { VillageStructure } from "@/drizzle/schema";
 import { createHexGrid, type TerrainHex } from "@/libs/hexgrid";
 import { buildGlobeClimate } from "@/libs/rendering/globeClimate";
+import { sectorSpriteDescriptions } from "@/libs/rendering/sectorSprites";
 import { createLocalWaterField, sectorFieldCell } from "@/libs/rendering/terrainData";
 import {
   applyTerrainField,
@@ -13,6 +14,10 @@ import {
   type TerrainCell,
   type TerrainField,
 } from "@/libs/rendering/terrainElevation";
+import { getVillageRoadLayout } from "@/libs/rendering/villageLandscape";
+import published from "@/libs/rendering/world3d/scenery.json";
+import { worldSceneryLayout } from "@/libs/rendering/world3d/sceneryLayout";
+import type { StructureSite } from "@/libs/rendering/world3d/structureLayout";
 import {
   buildWorldTerrain,
   type TerrainBorder,
@@ -23,7 +28,11 @@ import { buildWindowNav, type WindowNav } from "@/libs/sector-map/navigation";
 import { prepareSectorGrid } from "@/libs/sector-map/sector-grid";
 import type { TerrainSpec } from "@/libs/sector-map/terrains";
 import type { NormalizedSectorMap } from "@/libs/sector-map/types";
-import { planVillageWallWindow } from "@/libs/sector-map/village-walls";
+import { getSectorTile } from "@/libs/sector-map/validation";
+import {
+  getVillageWallDecorationClearanceKeys,
+  planVillageWallWindow,
+} from "@/libs/sector-map/village-walls";
 import type { MapLocation } from "@/validators/mapLocation";
 
 /**
@@ -31,7 +40,7 @@ import type { MapLocation } from "@/validators/mapLocation";
  * applies to its own grid. The same generator runs in a worker or in process.
  */
 export const createSectorGeneration = () => {
-  const windows = new Map<string, Map<number, string>>();
+  const windows = new Map<string, GeneratedWindow>();
   /** Field grids of the latest window; a crossing keeps those of the sectors it retains. */
   let fieldGrids: FieldGrids = new Map();
 
@@ -50,7 +59,7 @@ export const createSectorGeneration = () => {
       if (!results) {
         const generated = createGenerationWindow(request, fieldGrids);
         fieldGrids = generated.fieldGrids;
-        results = generated.results;
+        results = { tiles: generated.results, wallPlans: generated.wallPlans };
         windows.set(key, results);
         while (windows.size > RETAINED_WINDOWS) {
           const oldest = windows.keys().next().value;
@@ -58,7 +67,7 @@ export const createSectorGeneration = () => {
           windows.delete(oldest);
         }
       }
-      return new Map(results);
+      return { tiles: new Map(results.tiles), wallPlans: results.wallPlans };
     },
   };
 };
@@ -72,6 +81,7 @@ export const createSectorWorkerHandler = () => {
   const generation = createSectorGeneration();
   let library: SectorLibrary | null = null;
   let sources = new Map<number, SectorSource>();
+  let walls: GeneratedWindow["wallPlans"] | undefined;
   return (
     message: SectorWorkerRequest,
   ): { reply: SectorWorkerReply; transfer: ArrayBuffer[] } => {
@@ -86,7 +96,42 @@ export const createSectorWorkerHandler = () => {
             Object.assign(grid.createHex({ col, row }), surface),
           ),
         );
-        const { tiles: _tiles, ...result } = buildWorldTerrain(grid, roads, border);
+        const { tiles: _tiles, ...buffers } = buildWorldTerrain(grid, roads, border);
+        const result: GeneratedSurface = buffers;
+        const { scenery } = message.request;
+        const source = scenery && sources.get(scenery.sector);
+        const wall = scenery && walls?.get(scenery.sector);
+        // Other travel scenes can replace the worker's window between requests.
+        // Leave placement to the requesting scene when its inputs are no longer resident.
+        if (
+          scenery &&
+          source &&
+          library?.decorations &&
+          groundedSectorKey(source.sourceKey, wall?.foundationKeys) === scenery.key
+        ) {
+          for (const tile of grid)
+            tile.authored = getSectorTile(source.map, { x: tile.col, y: tile.row });
+          const roadLayout = getVillageRoadLayout(grid, roads);
+          const descriptions = sectorSpriteDescriptions({
+            map: source.map,
+            grid,
+            decorations: library.decorations,
+            structures: source.structures,
+            wall: wall ?? null,
+            lightLayout: false,
+            roads,
+            roadLayout,
+            locations: source.locations,
+            mapAssets: library.mapAssets,
+          });
+          result.scenery = worldSceneryLayout(descriptions, grid, published, {
+            sector: source.sector,
+            sites: scenery.sites,
+            roads: roadLayout,
+            walls: wall ? getVillageWallDecorationClearanceKeys(wall) : new Set(),
+            anchors: source.map.anchors,
+          });
+        }
         const transfer = [
           ...Object.values(result.solid),
           ...Object.values(result.water),
@@ -109,6 +154,7 @@ export const createSectorWorkerHandler = () => {
       });
       sources = window;
       const result = generation.window({ ...request, library, entries });
+      walls = result.wallPlans;
       return { reply: { id: message.id, result }, transfer: [] };
     } catch (error) {
       return {
@@ -152,7 +198,7 @@ const createGenerationWindow = (
   const wallPlans = planVillageWallWindow(placed);
   // One terrain field spans the same aligned grid as travel, without changing its navigation.
   const nav = request.nav ?? buildWindowNav(placed, 10);
-  if (!nav) return { results, fieldGrids };
+  if (!nav) return { results, fieldGrids, wallPlans };
   const cells = new Map<TerrainHex, TerrainCell>();
   for (const entry of request.entries) {
     const { source } = entry;
@@ -160,8 +206,10 @@ const createGenerationWindow = (
     const settled = !!source.villageType;
     const relief = sectorRelief(source.sector, source.map.width, source.map.height);
     const retained = previous.get(source.sector);
+    const plan = wallPlans.get(source.sector) ?? null;
+    const sourceKey = groundedSectorKey(source.sourceKey, plan?.foundationKeys);
     const grid =
-      retained?.sourceKey === source.sourceKey
+      retained?.sourceKey === sourceKey
         ? retained.grid
         : prepareSectorGrid(
             request.logicalWidth,
@@ -171,9 +219,9 @@ const createGenerationWindow = (
             source.map,
             request.library.terrains,
             source.villageType,
-            wallPlans.get(source.sector) ?? null,
+            plan,
           ).grid;
-    fieldGrids.set(source.sector, { sourceKey: source.sourceKey, grid });
+    fieldGrids.set(source.sector, { sourceKey, grid });
     const footprints = objectFootprints(grid, source.map.objects);
     for (const tile of grid) {
       const unified = nav.toUnified(entry.dx, entry.dy, tile.col, tile.row);
@@ -199,7 +247,7 @@ const createGenerationWindow = (
     }
     results.set(sector, tiles);
   }
-  return { results, fieldGrids };
+  return { results, fieldGrids, wallPlans };
 };
 
 /** The window's terrain field seen from one sector, whose local points map onto the window grid. */
@@ -248,6 +296,8 @@ export type SectorSource = {
 export type SectorLibrary = {
   version: string;
   terrains: Map<string, TerrainSpec>;
+  decorations?: Parameters<typeof sectorSpriteDescriptions>[0]["decorations"];
+  mapAssets?: Parameters<typeof sectorSpriteDescriptions>[0]["mapAssets"];
 };
 
 /** A sector's offset can change while the worker retains its source. */
@@ -295,19 +345,39 @@ export type TerrainMeshRequest = {
     | "frozen"
     | "hasStructure"
     | "battleBiome"
+    | "zone"
+    | "blocked"
   >[];
   roads: ReadonlySet<string>;
   border: TerrainBorder;
+  scenery?: { sector: number; key: string; sites: StructureSite[] };
+};
+
+export type GeneratedSurface = Omit<WorldTerrainData, "tiles"> & {
+  scenery?: ReturnType<typeof worldSceneryLayout>;
 };
 export type SectorWorkerRequest =
   | { id: number; type: "terrain"; request: TerrainMeshRequest }
   | { id: number; type: "window"; request: WorkerWindowRequest }
   | { id: number; type: "globe"; request: GlobeClimateRequest };
 
+/** A neighbouring wall can change a retained sector without a map revision. */
+export const groundedSectorKey = (
+  sourceKey: string,
+  foundations?: ReadonlySet<string>,
+) =>
+  foundations?.size ? sourceKey + JSON.stringify([...foundations].sort()) : sourceKey;
+
+/** Render and terrain generation must share the same cross-border foundations. */
+export type GeneratedWindow = {
+  tiles: Map<number, string>;
+  wallPlans: ReturnType<typeof planVillageWallWindow>;
+};
+
 export type SectorWorkerReply =
   | {
       id: number;
-      result: Map<number, string> | Uint8Array | Omit<WorldTerrainData, "tiles">;
+      result: GeneratedWindow | Uint8Array | GeneratedSurface;
     }
   | { id: number; error: { message: string; stack?: string } };
 

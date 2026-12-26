@@ -92,6 +92,7 @@ export const createWorldStructures = async (
   grid?: Grid<TerrainHex>,
   shade?: FoundationShade,
   sector = 0,
+  yieldToFrame?: () => Promise<void>,
 ) => {
   signal.throwIfAborted();
   const container = new Group();
@@ -195,6 +196,7 @@ export const createWorldStructures = async (
             palette?.resource.catch(() => undefined),
             Promise.allSettled(overlays.map((overlay) => overlay.resource)),
           ]);
+          if (yieldToFrame) await yieldToFrame();
           signal.throwIfAborted();
           const instance = new Group();
           instance.userData.structureId = site.structureIds[0];
@@ -470,6 +472,8 @@ export const createWorldStructures = async (
         }
       }),
     );
+    if (yieldToFrame) await yieldToFrame();
+    signal.throwIfAborted();
     batches.prepare();
     fittings?.prepare();
     const local = new Vector3();

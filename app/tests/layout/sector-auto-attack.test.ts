@@ -113,7 +113,7 @@ it("only steps by hex on a visible guided map, including at a sector border", ()
   const scope = {
     sectorRef: { current: 10 },
     windowNavRef: { current: buildWindowNav(sectors, 10) },
-    sectorWindowRef: { current: { sectors } },
+    stream: { read: () => sectors },
     routeTowardWorldTarget: vi.fn(),
     pendingCrossRef: { current: null },
     pendingWorldTargetRef: { current: null },
@@ -125,7 +125,7 @@ it("only steps by hex on a visible guided map, including at a sector border", ()
     setTarget: vi.fn(),
   };
   const onKeyDown = evaluate(
-    `${block("  const onDocumentKeyDown =", "  const { mutate: checkQuest")}\nreturn onDocumentKeyDown;`,
+    `${block("  const onDocumentKeyDown =", "  const checkQuest =")}\nreturn onDocumentKeyDown;`,
     scope,
   ) as (event: { key: string }) => void;
   for (const key of ["w", "s", "q", "e", "a", "d"]) onKeyDown({ key });

@@ -63,7 +63,7 @@ import MapError from "@/layout/MapError";
 import Modal from "@/layout/Modal";
 import NavTabs from "@/layout/NavTabs";
 import { TravelArrivalStatus } from "@/layout/TravelArrivalStatus";
-import { TravelPositionLabel } from "@/layout/TravelPositionLabel";
+import { TravelPositionLabel, TravelSectorLabel } from "@/layout/TravelPositionLabel";
 import { StealthControls } from "@/layout/travel/StealthControls";
 import { mapIconToolClassName, mapToolClassName } from "@/layout/travel/styles";
 import { WarFieldActions } from "@/layout/WarFieldActions";
@@ -140,7 +140,6 @@ export function TravelView({
     tutorialRunning,
     showOtherUsers,
     villageData,
-    sectorVillageName,
     sectorWindow,
     currentSectorMap,
     villages,
@@ -339,9 +338,11 @@ export function TravelView({
   const hasActiveRejoinBan =
     !!rejoinBanEndsAt && rejoinBanEndsAt.getTime() > Date.now() - timeDiff;
   const subtitle =
-    hasCurrentSector && userData && !isGlobal
-      ? `Sector ${currentSector} ${sectorVillageName ? `(${sectorVillageName})` : ""}`
-      : "The world of Seichi";
+    currentSector !== undefined && !isGlobal ? (
+      <TravelSectorLabel sector={currentSector} />
+    ) : (
+      "The world of Seichi"
+    );
   const consumableItems = userItems?.filter(
     (i) =>
       nonCombatConsume(i.item, userData) &&

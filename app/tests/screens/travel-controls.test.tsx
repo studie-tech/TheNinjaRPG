@@ -66,6 +66,7 @@ beforeEach(() => {
     push: vi.fn(),
   } as never);
   vi.spyOn(hunting, "HuntingArrival").mockReturnValue(null);
+  vi.spyOn(position, "TravelSectorLabel").mockReturnValue(<>Sector 1</>);
   vi.spyOn(position, "TravelPositionLabel").mockReturnValue(<span>0, 0</span>);
   vi.spyOn(jutsuLoadout, "default").mockReturnValue(null);
   vi.spyOn(itemLoadout, "default").mockReturnValue(null);
