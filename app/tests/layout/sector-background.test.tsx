@@ -332,6 +332,8 @@ const setup = (
       });
       bindSectorChannel({
         useEffect,
+        sectorRef,
+        getSectorPresenceUpdate,
         travel,
         usersRef,
         arrivalsRef,
@@ -542,17 +544,43 @@ it("withdraws building walks in transit and republishes cached services on arriv
 it("applies an early destination roster when the animated marker lands", async () => {
   const rows = [{ userId: "actor", sector: 3 }];
   const npcs: unknown[] = [];
-  const test = setup(true, false, undefined, rows, npcs);
+  const test = setup(
+    true,
+    false,
+    async (ids) => ids.map((userId) => ({ userId, sector: 4 })),
+    rows,
+    npcs,
+  );
   await settle();
   const { route, usersRef, snapMovementPosition } = test.result.current;
   route.crossingSectorRef.current = 4;
   route.animatedPositionRef.current = { x: 25, y: 7 };
-  rows.splice(0, 1, { userId: "actor", sector: 4 }, { userId: "visitor", sector: 4 });
+  rows.splice(
+    0,
+    1,
+    ...["actor", "visitor", "leaving", "hiding", "returning"].map((userId) => ({
+      userId,
+      sector: 4,
+    })),
+  );
   npcs.push({ userId: "guard", sector: 4, isNpc: true });
   test.rerender({ isActive: true, sector: 4 });
   await settle();
   expect(route.sectorRef.current).toBe(3);
   expect(usersRef.current.map((user) => user.userId)).toEqual(["actor"]);
+  test.broadcast({ userId: "leaving", sector: 5, movedAt: 123 });
+  test.broadcast({ userId: "hiding", sector: 4, stealthActive: true });
+  test.broadcast({
+    userId: "visitor",
+    sector: 4,
+    status: "AWAKE",
+    longitude: 8,
+    username: "Public",
+  });
+  test.broadcast({ userId: "joining", sector: 4, status: "AWAKE" });
+  test.broadcast({ userId: "returning", sector: 5, movedAt: 123 });
+  test.broadcast({ userId: "returning", sector: 4, movedAt: 124, status: "AWAKE" });
+  await advance(SECTOR_ARRIVAL_BATCH_MS);
   act(() => snapMovementPosition({ sector: 4, longitude: 0, latitude: 7 }));
   expect(route.sectorRef.current).toBe(4);
   expect(usersRef.current.map((user) => user.userId)).toEqual([
@@ -560,11 +588,26 @@ it("applies an early destination roster when the animated marker lands", async (
     "guard",
     "actor",
   ]);
+  expect(usersRef.current[0]?.longitude).toBe(8);
+  expect(usersRef.current[0]?.username).toBeUndefined();
   expect(usersRef.current.at(-1)).toMatchObject({
     sector: 4,
     longitude: 0,
     latitude: 7,
   });
+  await advance(SECTOR_ARRIVAL_BATCH_MS);
+  expect(usersRef.current.map((user) => user.userId)).toEqual([
+    "visitor",
+    "returning",
+    "joining",
+    "guard",
+    "actor",
+  ]);
+  expect(test.read).toHaveBeenCalledWith("travel.getSectorUsers", {
+    sector: 4,
+    userIds: ["joining", "returning"],
+  });
+  expect(test.calls("travel.getSectorUsers")).toBe(1);
   expect(test.calls("travel.getSectorData")).toBe(2);
 });
 

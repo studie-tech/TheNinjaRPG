@@ -290,7 +290,18 @@ const Sector = (props: SectorProps) => {
     buildingEntryRef.current = null;
     setOpeningServiceId(null);
   }, [sector, buildingSelection]);
-  const userRef = useUserDataRef(() => positionChangedRef.current());
+  const moveSupersededRef = useRef(false);
+  const userRef = useUserDataRef((user, previous) => {
+    // Globe travel changes status optimistically. Only admission changes sector.
+    // Keep ownership through instant arrivals, which can finish before a vault wakes.
+    if (
+      movePendingRef.current &&
+      user?.status === "TRAVEL" &&
+      user.sector !== previous?.sector
+    )
+      moveSupersededRef.current = true;
+    positionChangedRef.current();
+  });
   const positionChangedRef = useRef(() => {});
   const lastAutoAttackTimeRef = useRef<number | null>(null);
   const windowNavRef = useRef<ReturnType<typeof buildWindowNav>>(null);
@@ -901,6 +912,10 @@ const Sector = (props: SectorProps) => {
         return;
       }
 
+      // A matching ID in the source roster cannot authenticate a destination arrival.
+      if (data.userId !== userRef.current?.userId && data.sector !== sectorRef.current)
+        return requestArrival(data);
+
       const allianceStatus =
         usersRef.current.find((u) => u.userId === data.userId)?.allianceStatus ??
         mapAttackRelation(userData, data, warData);
@@ -1019,7 +1034,7 @@ const Sector = (props: SectorProps) => {
   /** Mark this sector's presence stale; a visible scene rereads its whole snapshot. */
   const reloadSectorPresence = () =>
     void utils.travel.getSectorData.invalidate(
-      { sector: sectorRef.current },
+      { sector: props.sector },
       { refetchType: isActiveRef.current ? "active" : "none" },
     );
 
@@ -1028,13 +1043,13 @@ const Sector = (props: SectorProps) => {
     const arrivals = arrivalsRef.current;
     arrivals.timer = undefined;
     const sector = sectorRef.current;
-    if (!isActiveRef.current || sector !== props.sector) {
-      // A hidden or crossing scene reads its snapshot when it is shown.
+    if (!isActiveRef.current) {
+      // A hidden scene reads its snapshot when it is shown.
       for (const id of arrivals.wanted.keys()) cancelArrival(id);
       return reloadSectorPresence();
     }
-    // An unfinished snapshot read may predate the arrivals; resolve them after it settles.
-    if (isSectorFetching()) {
+    // Merge against the destination roster only after both the walk and its read settle.
+    if (sector !== props.sector || isSectorFetching()) {
       arrivals.timer = setTimeout(() => void flushArrivals(), SECTOR_ARRIVAL_BATCH_MS);
       return;
     }
@@ -1205,7 +1220,12 @@ const Sector = (props: SectorProps) => {
     }
     walkAnimatingRef.current = true;
     for (const tile of path) {
-      if (!mountedRef.current || !canAttemptAwakeAction(userRef.current)) break;
+      if (
+        !mountedRef.current ||
+        moveSupersededRef.current ||
+        !canAttemptAwakeAction(userRef.current)
+      )
+        break;
       const before = animatedPositionRef.current ?? {
         x: userData.longitude,
         y: userData.latitude,
@@ -1259,7 +1279,12 @@ const Sector = (props: SectorProps) => {
     if (!userData || !nav || !unifiedPath.length) return;
     walkAnimatingRef.current = true;
     for (const unifiedTile of unifiedPath.slice(1)) {
-      if (!mountedRef.current || !canAttemptAwakeAction(userRef.current)) break;
+      if (
+        !mountedRef.current ||
+        moveSupersededRef.current ||
+        !canAttemptAwakeAction(userRef.current)
+      )
+        break;
       const before = {
         sector: sectorRef.current,
         ...(animatedPositionRef.current ?? {
@@ -1337,7 +1362,7 @@ const Sector = (props: SectorProps) => {
     // onMutate already started this walk; crossing requests may overlap it
     // only after the preceding move has committed.
     await walk;
-    if (!mountedRef.current) {
+    if (!mountedRef.current || moveSupersededRef.current) {
       // Finish any pre-fired crossing before onSettled refreshes the profile.
       await crossingPromise?.catch(() => undefined);
       return;
@@ -1470,7 +1495,7 @@ const Sector = (props: SectorProps) => {
     mutation: UserUpdateOptions,
     requestTarget: TravelSnapshot["routeTarget"],
   ) => {
-    if (!userData) return;
+    if (!userData || moveSupersededRef.current) return;
     const hasQueuedTarget = routeTargetRef.current !== requestTarget;
     if (!hasQueuedTarget) pendingCrossRef.current = null;
     enterSector(data.sector);
@@ -1651,6 +1676,7 @@ const Sector = (props: SectorProps) => {
     if (await updateUser(patch, mutation)) return;
     const current = userRef.current;
     if (
+      !moveSupersededRef.current &&
       current &&
       (current.sector !== position.sector ||
         current.longitude !== position.longitude ||
@@ -1706,6 +1732,7 @@ const Sector = (props: SectorProps) => {
     mutation: UserUpdateOptions,
     requestTarget: TravelSnapshot["routeTarget"],
   ) => {
+    if (moveSupersededRef.current) return;
     if (res.success && res.data) {
       const d = res.data;
       snapMovementPosition(d);
@@ -1854,6 +1881,7 @@ const Sector = (props: SectorProps) => {
     onSettled: async (_data, _error, input, context) => {
       walkAnimatingRef.current = false;
       movePendingRef.current = false;
+      moveSupersededRef.current = false;
       crossingSectorRef.current = null;
       if (mountedRef.current) {
         const entry = buildingEntryRef.current;
@@ -2149,7 +2177,15 @@ const Sector = (props: SectorProps) => {
     if (pusher) {
       // Confirmed moves can arrive out of order, even while the scene is loading.
       // Keep their server times through departures. Cosmetic footing only orders offsets.
-      const { lastMove, wanted, earlyFootings, footings } = arrivalsRef.current;
+      const { lastMove, wanted, earlyFootings, footings, staged } = arrivalsRef.current;
+      // The channel can switch ahead of the animated marker. Stage changes against
+      // the authenticated destination row until that roster becomes the live list.
+      const destinationRow = (userId: string) =>
+        sectorRef.current !== props.sector
+          ? utils.travel.getSectorData
+              .getData({ sector: props.sector })
+              ?.users.find((user) => user.userId === userId)
+          : undefined;
       // Only a matching tile or move can authorize an offset. Wait for the
       // authenticated row and scene independently of socket delivery order.
       const receiveFooting = (
@@ -2225,7 +2261,10 @@ const Sector = (props: SectorProps) => {
               canKeepFooting ? cell : undefined,
               movedAt,
             );
+            const row = destinationRow(data.userId);
             if (data.sector !== props.sector || data.stealthActive) {
+              // A cancelled arrival cannot be installed by a delayed roster effect.
+              if (row) staged.set(row, {});
               // A stop after a return can beat both crossings, even on the same tile.
               // Retire the old visit and require a matching row or move to replay it.
               const stops = [
@@ -2243,7 +2282,16 @@ const Sector = (props: SectorProps) => {
               return;
             }
             // Register a missing player before handling the same move's offset.
-            void updateUsersList(data, !isActiveRef.current);
+            const requested = wanted.get(data.userId);
+            if (row && (!staged.has(row) || staged.get(row) === requested)) {
+              const pending = requested ?? {};
+              pending.presence = {
+                ...pending.presence,
+                ...getSectorPresenceUpdate(data),
+              };
+              wanted.set(data.userId, pending);
+              staged.set(row, pending);
+            } else void updateUsersList(data, !isActiveRef.current);
             if (!canKeepFooting) {
               earlyFootings.delete(data.userId);
               footings.delete(data.userId);

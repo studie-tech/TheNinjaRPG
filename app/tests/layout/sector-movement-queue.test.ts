@@ -50,6 +50,7 @@ const setup = () => {
     router: { push: vi.fn() },
     props: { onBuildingEntry: vi.fn() },
     movePendingRef: { current: true },
+    moveSupersededRef: { current: false },
     moveTargetRef: { current: requested as Destination | null },
     walkAnimatingRef: { current: false },
     routeTargetRef: { current: requested as Destination | null },
@@ -597,6 +598,43 @@ it("pauses queued movement while the retained sector is hidden", () => {
   test.scope.isActiveRef.current = true;
   test.continueMovement();
   expect(test.scope.move).toHaveBeenCalledTimes(1);
+});
+
+it("leaves an admitted globe destination in control when a local walk wakes", async () => {
+  const { scope, requested, runJourneySegment } = setup();
+  const { result, rerender, unmount } = renderHook(
+    (sector) => useSectorRoute(sector, null, sector === 2),
+    { initialProps: 1 },
+  );
+  Object.assign(scope, result.current);
+  const walk = deferred<void>();
+  const journey = runJourneySegment(
+    { ...landed, sector: 1 },
+    walk.promise,
+    {},
+    requested,
+  );
+  scope.isActiveRef.current = false;
+  const onChange = evaluate(
+    block("  const userRef = useUserDataRef(", "  const positionChangedRef =") +
+      "\nreturn userRef;",
+    {
+      ...scope,
+      useUserDataRef: (cb: unknown) => cb,
+      positionChangedRef: { current: vi.fn() },
+    },
+  ) as (user: object, previous: object) => void;
+  onChange({ status: "TRAVEL", sector: 1 }, { status: "AWAKE", sector: 1 });
+  expect(scope.moveSupersededRef.current).toBe(false);
+  onChange({ status: "TRAVEL", sector: 2 }, { status: "TRAVEL", sector: 1 });
+  rerender(2);
+  walk.resolve();
+  await journey;
+  expect(scope.sectorRef.current).toBe(2);
+  expect(scope.snapMovementPosition).not.toHaveBeenCalled();
+  expect(scope.commitMovePosition).not.toHaveBeenCalled();
+  expect(scope.runQuestTriggers).not.toHaveBeenCalled();
+  unmount();
 });
 
 it("reconciles an in-flight move without starting a hidden border crossing", async () => {

@@ -56,6 +56,7 @@ const setup = () => {
     getMutationKey: () => ["travel", "moveInSector"],
     api: { travel: { moveInSector: {} } },
     mountedRef: { current: true },
+    moveSupersededRef: { current: false },
     buildingEntryRef: { current: null },
     windowNavRef: { current: null },
     pendingCrossRef: { current: null },
@@ -158,6 +159,18 @@ it("keeps the viewer's own marker when its profile still records the previous se
   scope.usersRef.current = [];
   await updateUsersList(viewer);
   expect(invalidate).not.toHaveBeenCalled();
+});
+
+it("does not retry a stale movement patch after globe admission", async () => {
+  const { scope, commitMovePosition } = setup();
+  const patch = commitMovePosition(
+    { sector: 1, longitude: 12, latitude: 3, location: "" },
+    { revision: 4, refetch: false },
+  );
+  scope.userRef.current = { sector: 2 };
+  scope.moveSupersededRef.current = true;
+  await patch;
+  expect(scope.updateUser).toHaveBeenCalledTimes(1);
 });
 
 it("records a committed crossing even when another mutation reconciled the profile first", async () => {
