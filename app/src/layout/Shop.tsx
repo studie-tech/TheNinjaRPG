@@ -27,6 +27,7 @@ import {
   type Dispatch,
   type ReactNode,
   type SetStateAction,
+  useEffect,
   useMemo,
   useState,
 } from "react";
@@ -54,6 +55,7 @@ import {
 import type { Item, ItemType } from "@/drizzle/schema";
 import { useKessenHubCache } from "@/hooks/kessen/useKessenHubCache";
 import { useTutorialStep } from "@/hooks/tutorial";
+import { useMediaQuery } from "@/hooks/useMediaQuery";
 import { useMutationFeedback } from "@/hooks/useMutationFeedback";
 import ContentBox from "@/layout/ContentBox";
 import ContentImage from "@/layout/ContentImage";
@@ -72,6 +74,7 @@ import Loader from "@/layout/Loader";
 import Modal from "@/layout/Modal";
 import { ShopItemPreview } from "@/layout/ShopItemPreview";
 import { UncontrolledSliderField } from "@/layout/SliderField";
+import { MobileShop } from "@/layout/shop/MobileShop";
 import { isKessenGood } from "@/libs/kessen/cardSale";
 import { KESSEN_FACTION_NAMES, kessenVillagePackFaction } from "@/libs/kessen/packs";
 import { useInfinitePagination } from "@/libs/pagination";
@@ -99,7 +102,23 @@ const CardFace = dynamic(
   { ssr: false },
 );
 
+/**
+ * Mount only the active shop layout so hidden catalogs do not issue queries. The Card
+ * Master stall has one layout of its own for every screen size.
+ */
 const Shop: React.FC<ShopProps> = (props) => {
+  const isMobile = useMediaQuery("(max-width: 599px)");
+  const [isReady, setIsReady] = useState(false);
+  useEffect(() => setIsReady(true), []);
+  if (!isReady) return <Loader explanation="Loading shop" />;
+  return isMobile && !props.cardStall ? (
+    <MobileShop {...props} />
+  ) : (
+    <DesktopShop {...props} />
+  );
+};
+
+const DesktopShop: React.FC<ShopProps> = (props) => {
   const saveFeedback = useMutationFeedback();
   const { userData, defaultType, minCost, minRepsCost, minSeichiSilverCost, catalog } =
     props;
@@ -1569,7 +1588,7 @@ interface StallAllowance {
   remaining: number | null;
 }
 
-interface ShopProps {
+export interface ShopProps {
   userData: NonNullable<UserWithRelations>;
   defaultType: ItemType;
   restrictTypes?: ItemType[];

@@ -687,6 +687,7 @@ export const ContentFiltering = <
   buttonSize,
   buttonVariant,
   triggerLabel,
+  triggerClassName,
   popoverClassName,
   disabled = false,
 }: {
@@ -698,6 +699,8 @@ export const ContentFiltering = <
   buttonVariant?: ButtonProps["variant"];
   /** Visible text beside the filter icon; omitted for an icon-only trigger. */
   triggerLabel?: string;
+  /** Extra classes for the trigger button. */
+  triggerClassName?: string;
   popoverClassName?: string;
   disabled?: boolean;
 }) => {
@@ -811,7 +814,10 @@ export const ContentFiltering = <
           id={triggerButtonId}
           size={buttonSize}
           variant={buttonVariant}
-          className={triggerLabel ? "gap-2 pointer-coarse:h-[44px]" : undefined}
+          className={cn(
+            triggerLabel && "gap-2 pointer-coarse:h-[44px]",
+            triggerClassName,
+          )}
           count={totalFilters}
           hoverText={triggerLabel ?? "Filter"}
           aria-label={triggerLabel ?? "Filter"}

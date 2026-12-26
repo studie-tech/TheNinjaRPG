@@ -71,3 +71,39 @@ export const getShopStackPrice = (
   repsCost: Math.ceil((item?.repsCost ?? 0) * stack),
   seichiSilverCost: Math.ceil((item?.seichiSilverCost ?? 0) * stack),
 });
+
+export type ShopCurrency = "ryo" | "rep" | "silver";
+export type ShopPrice = { currency: ShopCurrency; amount: number };
+
+/**
+ * What `quantity` of a shop item costs in each currency it is priced in, rounded the way the
+ * purchase charges it: ryo after the player's discounts, reputation and silver as listed.
+ */
+export const shopItemPrices = (
+  item: Pick<Item, "cost" | "repsCost" | "seichiSilverCost">,
+  ryoFactor: number,
+  quantity = 1,
+): ShopPrice[] => {
+  const { ryoCost, repsCost, seichiSilverCost } = getShopStackPrice(
+    item,
+    quantity,
+    ryoFactor,
+  );
+  return [
+    ...(item.cost > 0 ? [{ currency: "ryo" as const, amount: ryoCost }] : []),
+    ...(item.repsCost > 0 ? [{ currency: "rep" as const, amount: repsCost }] : []),
+    ...(item.seichiSilverCost > 0
+      ? [{ currency: "silver" as const, amount: seichiSilverCost }]
+      : []),
+  ];
+};
+
+/** How much of each currency the player is short of to pay these prices. */
+export const missingForPrices = (
+  prices: ShopPrice[],
+  wallet: Record<ShopCurrency, number>,
+): ShopPrice[] =>
+  prices.flatMap(({ currency, amount }) => {
+    const missing = amount - wallet[currency];
+    return missing > 0 ? [{ currency, amount: missing }] : [];
+  });

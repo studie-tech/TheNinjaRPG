@@ -8,6 +8,7 @@ import ItemShopPage from "@/app/[shell]/itemshop/page";
 import { TUTORIAL_ITEM_ID } from "@/drizzle/constants";
 import * as navigation from "@/hooks/navigation";
 import * as tutorial from "@/hooks/tutorial";
+import * as mediaQuery from "@/hooks/useMediaQuery";
 import * as preview from "@/layout/CharacterPreview";
 import * as ContentBox from "@/layout/ContentBox";
 import * as ContentImage from "@/layout/ContentImage";
@@ -112,6 +113,7 @@ const user = {
 
 beforeEach(() => {
   vi.clearAllMocks();
+  vi.spyOn(mediaQuery, "useMediaQuery").mockReturnValue(false);
   installBrowserGlobals({ resizeObserver: true, scrollIntoView: true });
   vi.spyOn(UserContext, "useRequireInVillage").mockReturnValue({
     userData: user,
