@@ -1,5 +1,5 @@
 import alea from "alea";
-import { type Box3, type Group, Matrix4, Vector3 } from "three";
+import { type Box3, type Frustum, type Group, Matrix4, Sphere, Vector3 } from "three";
 import {
   createStreetBatch,
   type Face,
@@ -117,7 +117,9 @@ const landmarkBatch = (
     kind,
   );
   const centres: { point: Vector3; near: boolean }[] = [];
-  const world = new Vector3();
+  // Enclose the tallest finial and deepest outpost, including building scale.
+  const bounds = new Sphere(new Vector3(), 12);
+  const world = bounds.center;
   return {
     add: (matrix: Matrix4, build: (face: Face, near: boolean) => void) => {
       const site = { point: new Vector3().setFromMatrixPosition(matrix), near: true };
@@ -134,13 +136,13 @@ const landmarkBatch = (
       batch.update();
       return mesh;
     },
-    updateDetail: (density: (point: Vector3) => number) => {
+    updateDetail: (density: (point: Vector3) => number, view?: Frustum) => {
       let changed = false;
       for (const site of centres) {
-        const pixels = density(
-          world.copy(site.point).applyMatrix4(container.matrixWorld),
-        );
-        const near = !Number.isFinite(pixels) || pixels >= (site.near ? 19 : 24);
+        world.copy(site.point).applyMatrix4(container.matrixWorld);
+        // Perspective density spikes as offscreen roofs cross the camera plane.
+        const pixels = view && !view.intersectsSphere(bounds) ? 0 : density(world);
+        const near = !Number.isFinite(pixels) || pixels >= (site.near ? 17 : 22);
         if (near !== site.near) {
           site.near = near;
           changed = true;
@@ -181,7 +183,7 @@ const masonry = (face: Face) => {
     x: number,
     z: number,
     n: number,
-    levels: [number, number, RGB, number?, Finish?][],
+    levels: (readonly [number, number, RGB, number?, Finish?])[],
   ) => {
     let last: Point[] = [];
     for (const [y, r, dye, lift, surface] of levels) {
@@ -212,6 +214,7 @@ const masonry = (face: Face) => {
     w: number,
     h: number,
     d: number,
+    capped = true,
   ) => {
     const rect = (t: number): [Point, Point, Point, Point] => [
       [x - w, t, z - d],
@@ -225,6 +228,7 @@ const masonry = (face: Face) => {
       const j = ([1, 2, 3, 0] as const)[i];
       face(color, low[i], low[j], high[j], high[i], finish(color));
     }
+    if (!capped) return;
     face(color, high[3], high[2], high[1], high[0]);
     face(color, ...low);
   };
@@ -245,7 +249,14 @@ const masonry = (face: Face) => {
         [x + 0.04, y, z],
         [x - 0.04, y, z],
       );
-      face(dye, [x, y - 0.8, z], [x + 1.85, y - 0.33, z], [x, y, z]);
+      face(
+        dye,
+        [x, y - 0.8, z],
+        [x + 1.8, y - 0.61, z],
+        [x + 1.85, y, z],
+        [x, y, z],
+        "hem",
+      );
       return;
     }
     beam(ink, x, y - 1.42, z, 0.03, 1.56, 0.03);
@@ -313,11 +324,12 @@ const citadel = (
       [e - 0.78, r, ink],
       [e - 0.18, r, paper],
       [e + 0.14, r * 1.3, ink],
+      ...(h > 4 ? [[e + 0.78, r * 0.78, v.roof, 0, "tile"] as const] : []),
       [tip, 0, v.roof, 0, "tile"],
     ]);
   }
   if (x >= 0) flag(x, tip + 0.84, z, v.cloth, near);
-  if (near && h > 5) {
+  if (h > 5) {
     // Hang the standard on the two broad front facets, clear of the turrets.
     for (const side of [-1, 1]) {
       const p = (u: number, t: number): Point => [
@@ -389,11 +401,18 @@ export const fitVillageRoof = (
           if (!near) {
             stack(x, 0, 8, [
               [-2.15, r * 0.85, ivory],
-              [h - 2, r * 0.85, ivory],
+              [h - 2.58, r * 0.85, ivory],
+              [h - 2, r * 0.85, v.cloth, 0, "frieze"],
               [h - 0.9, r * 0.85, ivory, 0, "lancet"],
-              [h, r, ink],
+              [h - 0.68, r * 0.84, ink],
+              [h - 0.25, r * 0.84, paper],
+              [h, r, gold],
               [h + r * 0.52, r * 1.14, roof, 0, "copper"],
-              [h + r * 1.61, 0, roof, 0, "copper"],
+              [h + r * 0.91, r * 0.96, roof, 0, "copper"],
+              [h + r * 1.2, r * 0.61, roof, 0, "copper"],
+              [h + r * 1.39, r * 0.27, v.cloth, 0, "copper"],
+              [h + r * 1.61, 0.09, gold],
+              [h + r * 1.61 + 1.3, 0, gold],
             ]);
             return;
           }
@@ -451,6 +470,49 @@ export const fitVillageRoof = (
         }
         // Open guard shelter under a canvas fly.
         const h = major ? 2.45 : 1.75;
+        for (const side of [-1, 1]) {
+          const z = side * width;
+          face(
+            lacquer,
+            [-0.48, -1.32, z],
+            [0.48, -1.32, z],
+            [0.48, 0.78, z],
+            [-0.48, 0.78, z],
+            "hem",
+          );
+          if (!near) {
+            const u = z * 0.64;
+            face(
+              ink,
+              [u - 0.024, h - 0.79, z],
+              [u + 0.024, h - 0.79, z],
+              [u + 0.024, h - 0.19, z],
+              [u - 0.024, h - 0.19, z],
+            );
+            face(
+              paper,
+              [u - 0.18, h - 1.15, z],
+              [u + 0.18, h - 1.15, z],
+              [u + 0.18, h - 0.79, z],
+              [u - 0.18, h - 0.79, z],
+              "paper",
+            );
+            face(
+              ink,
+              [-width, 0.77, z],
+              [width, 0.77, z],
+              [width, 0.87, z],
+              [-width, 0.87, z],
+            );
+            face(
+              ink,
+              [z, 0.77, -width],
+              [z, 0.77, width],
+              [z, 0.87, width],
+              [z, 0.87, -width],
+            );
+          }
+        }
         if (!near) {
           for (const x of [-width, width])
             for (const z of [-width, width])
@@ -506,14 +568,6 @@ export const fitVillageRoof = (
             [h - 0.79, 0.19, paper],
             [h - 0.71, 0.1, gold],
           ]);
-          face(
-            lacquer,
-            [-0.48, -1.32, z],
-            [0.48, -1.32, z],
-            [0.48, 0.78, z],
-            [-0.48, 0.78, z],
-            "hem",
-          );
           for (const x of [-0.78, 0, 0.78]) {
             beam(ink, x, 0.3, z, 0.053, 0.5, 0.053);
             beam(ink, z, 0.3, x, 0.053, 0.5, 0.053);
@@ -534,19 +588,18 @@ export const fitVillageRoof = (
       if (v.tower === "sail" && market) {
         beam(ink, 0, -1.7, 0, 0.062, 5.82, 0.093);
         flag(0, 4.27, 0, v.cloth, near);
-        if (near)
-          for (const side of [-1, 1]) {
-            beam(lacquer, side * 1.82, 2.27, 0, 0.088, 0.26, 0.092);
-            beam(gold, side * 1.82, 2.54, 0, 0.1, 0.07, 0.1);
-            face(
-              v.cloth,
-              [0, 1.28, 0.071],
-              [side * 1.47, 2.28, 0.071],
-              [side * 1.47, 2.34, 0.071],
-              [0, 2.34, 0.071],
-              "silk",
-            );
-          }
+        for (const side of [-1, 1]) {
+          if (near) beam(lacquer, side * 1.82, 2.27, 0, 0.088, 0.26, 0.092);
+          if (near) beam(gold, side * 1.82, 2.54, 0, 0.1, 0.07, 0.1);
+          face(
+            v.cloth,
+            [0, 1.28, 0.071],
+            [side * 1.47, 2.28, 0.071],
+            [side * 1.47, 2.34, 0.071],
+            [0, 2.34, 0.071],
+            "silk",
+          );
+        }
         beam(ink, 0, 2.4, 0, 1.84, 0.069, 0.069);
         for (const x of [-1.52, -0.79, 0.79, 1.52]) {
           const drop = Math.abs(x) > 0.95 ? 0.65 : 1.63;
@@ -596,12 +649,12 @@ export const fitVillageRoof = (
             : ink;
         const e = y + h;
         // The lantern floor has a projecting walk and an open railing.
-        beam(timber, 0, y, 0, w, h, w);
+        beam(timber, 0, y, 0, w, h, w, false);
         if (near && i === 0) {
           beam(ink, 0, e - 1.42, 0, w * 1.07, 0.15, w * 1.07);
           beam(gold, 0, e - 1.26, 0, w * 1.07, 0.058, w * 1.07);
         }
-        if (near) beam(ink, 0, e - 1.04, 0, w * 1.31, 0.13, w * 1.31);
+        beam(ink, 0, e - 1.04, 0, w * 1.31, 0.13, w * 1.31);
         for (const side of [-1, 1]) {
           const t = w * side;
           for (const axis of [0, 1]) {
@@ -610,7 +663,7 @@ export const fitVillageRoof = (
             const glass = (x: number, b: number): Point =>
               axis ? [t * 1.006, b, x] : [x, b, t * 1.006];
             // Match the plaster panels below the ridge, leaving exposed corner posts.
-            if (near && i === 0)
+            if (i === 0)
               for (const x of [-0.61, 0, 0.61]) {
                 const left = (x - 0.25) * w,
                   right = (x + 0.25) * w;
@@ -631,7 +684,6 @@ export const fitVillageRoof = (
               glass(-w * 0.86, e - 0.19),
               "screen",
             );
-            if (!near) continue;
             if (i > 0 && v.tower !== "spire") {
               face(
                 v.cloth,
@@ -643,9 +695,40 @@ export const fitVillageRoof = (
               );
             }
             const rail = t * 1.25;
+            const post = (u: number, b: number): Point =>
+              axis ? [rail, b, u] : [u, b, rail];
+            if (!near) {
+              const span = w * 1.3;
+              face(
+                timber,
+                post(-span, e - 0.6),
+                post(span, e - 0.6),
+                post(span, e - 0.52),
+                post(-span, e - 0.52),
+              );
+              const corner = axis ? -rail : rail;
+              face(
+                timber,
+                post(corner - 0.065, e - 1),
+                post(corner + 0.065, e - 1),
+                post(corner + 0.065, e - 0.52),
+                post(corner - 0.065, e - 0.52),
+              );
+              if (v.tower === "gate" || v.tower === "sail") {
+                const a = t * 1.45 * 0.96,
+                  b = axis ? -a : a;
+                face(
+                  paper,
+                  [a - 0.135, e - 0.19, b],
+                  [a + 0.135, e - 0.19, b],
+                  [a + 0.135, e + 0.25, b],
+                  [a - 0.135, e + 0.25, b],
+                  "paper",
+                );
+              }
+              continue;
+            }
             for (const x of [-w * 0.63, 0, w * 0.63]) {
-              const post = (u: number, b: number): Point =>
-                axis ? [rail, b, u] : [u, b, rail];
               face(
                 timber,
                 post(x - 0.04, e - 1),
@@ -663,7 +746,16 @@ export const fitVillageRoof = (
               0.08,
               axis ? w * 1.3 : 0.05,
             );
-            beam(timber, rail, e - 0.98, axis ? -rail : rail, 0.065, 0.51, 0.065);
+            beam(
+              timber,
+              rail,
+              e - 0.98,
+              axis ? -rail : rail,
+              0.065,
+              0.51,
+              0.065,
+              false,
+            );
           }
         }
         const r = w * (v.tower === "gallery" ? 1.6 : 1.45);
@@ -727,7 +819,7 @@ export const fitVillageRoof = (
         y = e + 0.89;
       }
       if (v.tower === "sail") flag(0, y + 1.6, 0, v.cloth, near);
-      else if (v.tower === "moon" && near) {
+      else if (v.tower === "moon") {
         // A crescent of hammered brass rests on the ridge pin.
         finial(0, y + 0.18, 0, 0.81);
         const point = (i: number, inner: boolean): Point => {
@@ -895,7 +987,16 @@ export const horizonIslets = (
       if (near) bed(-0.06, 1.04, [24, 54, 18], true);
       bed(0, 0.94, grass, true);
       bed(0, 0, grass, true);
-      if (near) {
+      if (!near) {
+        // Preserve the hanging rock silhouette with open, three-sided spurs.
+        for (let i = 0; i < 6; i++) {
+          const a = i * 2.4;
+          stack(r * 0.75 * Math.cos(a), r * 0.75 * Math.sin(a), 3, [
+            [-0.13, r * 0.24, stone],
+            [-r * (0.46 + 0.43 * random()), 0, shale, 0, "cliff"],
+          ]);
+        }
+      } else {
         for (let i = 0; i < 11; i++) {
           const a = i * 2.4,
             u = r * 0.84 * Math.cos(a),

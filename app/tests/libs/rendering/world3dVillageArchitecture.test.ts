@@ -1,5 +1,13 @@
 import { expect, it } from "bun:test";
-import { Box3, Group, Mesh, Raycaster, Vector3 } from "three";
+import {
+  Box3,
+  Frustum,
+  Group,
+  Mesh,
+  PerspectiveCamera,
+  Raycaster,
+  Vector3,
+} from "three";
 import {
   fitVillageRoof,
   horizonIslets,
@@ -77,6 +85,18 @@ it("reduces the floating outposts independently in the sector's world frame", ()
   expect(far).toBeLessThan(mixed);
   expect(mixed).toBeLessThan(close);
   expect(far / 3).toBeLessThan(1000);
+  // Turning past the camera plane must not promote a distant, invisible island.
+  const camera = new PerspectiveCamera(60, 1, 0.1, 200);
+  const view = new Frustum().setFromProjectionMatrix(camera.projectionMatrix);
+  sky.updateDetail(() => 100, view);
+  expect(mesh.geometry.drawRange.count).toBe(far);
+  camera.position.set(140, 24, 30);
+  camera.updateMatrixWorld();
+  view.setFromProjectionMatrix(
+    camera.projectionMatrix.clone().multiply(camera.matrixWorldInverse),
+  );
+  sky.updateDetail(() => 100, view);
+  expect(mesh.geometry.drawRange.count).toBe(close);
   sky.dispose();
   expect(sector.children).toHaveLength(0);
 });
