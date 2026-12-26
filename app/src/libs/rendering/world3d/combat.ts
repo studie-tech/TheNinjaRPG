@@ -450,25 +450,34 @@ export const createWorldCombatScene = async (options: CombatSceneOptions) => {
       scenery?.container.updateMatrixWorld();
       effects.container.updateMatrixWorld();
       const ray = game.rayAt(at);
-      const tile = terrain.pick(ray);
+      const terrainTile = terrain.pick(ray);
+      const cover = effects.barrierHit(ray.ray);
       const body = ray.intersectObjects(proxies, false)[0];
       const obstacle =
-        body &&
+        (body || cover) &&
         ray
           .intersectObjects(
             [terrain.container, ...(scenery ? [scenery.container] : [])],
             true,
           )
           .find((hit) => hit.object instanceof Mesh);
+      const barrier =
+        cover && (!obstacle || cover.distance <= obstacle.distance + 0.01)
+          ? cover
+          : undefined;
       // A proxy is cheap to pick, but a cliff or upright prop still hides a body behind it.
       const actor =
-        body && (!obstacle || body.distance <= obstacle.distance + 0.01)
+        body &&
+        (!barrier || body.distance <= barrier.distance) &&
+        (!obstacle || body.distance <= obstacle.distance + 0.01)
           ? actors.hit(body.object)
           : null;
+      // A tall barrier can project onto the next row. Pick the face before the floor behind it.
+      const tile = (!actor && barrier?.tile) || terrainTile;
       // Preserve the aimed hex within a fighter's footprint. Its center can be out of range.
       const occupant =
         tile &&
-        (!body || actor) &&
+        (!(body || barrier) || actor) &&
         hoveredCombatant(presented.battle.usersState, tile.col, tile.row);
       return {
         tile,
@@ -476,7 +485,7 @@ export const createWorldCombatScene = async (options: CombatSceneOptions) => {
           tile && occupant && (!actor || actor.userId === occupant.userId)
             ? { userId: occupant.userId, tile }
             : actor,
-        effect: effects.hit(ray.ray),
+        effect: !actor && barrier ? barrier : effects.hit(ray.ray),
       };
     };
     const syncEffects = createCombatEffectSync(effects.sync);

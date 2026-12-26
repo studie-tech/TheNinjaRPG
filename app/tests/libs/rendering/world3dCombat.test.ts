@@ -157,6 +157,9 @@ const fixture = () => {
     dispose: vi.fn(),
     animate: vi.fn(),
     hit: () => null,
+    barrierHit: vi.fn<
+      ReturnType<typeof effects.createWorldCombatEffects>["barrierHit"]
+    >(() => undefined),
     projectilesArrived: () => arrived,
     isPlaying: () => false,
     clipFrameRate: () => 0,
@@ -1258,4 +1261,24 @@ it("does not pick fighters through a nearer physical obstacle", async () => {
   expect(f.options.onTap).not.toHaveBeenCalled();
   geometry.dispose();
   material.dispose();
+});
+
+it("aims at the raised barrier face instead of a fighter on the floor behind it", async () => {
+  const f = fixture();
+  const field = await createWorldCombatScene(f.options);
+  const tile = field.grid.getHex({ col: 4, row: 3 })!;
+  const behind = field.grid.getHex({ col: 4, row: 2 })!;
+  const at = worldGroundPoint(behind, behind.width);
+  f.game.rayAt.mockReturnValue(
+    new Raycaster(
+      new Vector3(at.x, worldGroundHeight(behind) + 10, at.z),
+      new Vector3(0, -1, 0),
+    ),
+  );
+  f.effect.barrierHit.mockReturnValue({ tile, id: "cover", distance: 8 });
+  for (const type of ["pointerdown", "pointerup"])
+    f.game.canvas.dispatchEvent(
+      new MouseEvent(type, { button: 0, clientX: 5, clientY: 3 }),
+    );
+  expect(f.options.onTap).toHaveBeenLastCalledWith(tile, undefined);
 });

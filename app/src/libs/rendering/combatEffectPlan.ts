@@ -5,6 +5,7 @@ import type { GroundEffect, ReturnedBattle, UserEffect } from "@/libs/combat/typ
 import type { TerrainHex } from "@/libs/hexgrid";
 import { combatEffectAssetIds } from "@/libs/rendering/combatEffectAssets";
 import { groundDecalBoundaries } from "@/libs/rendering/groundDecalBoundaries";
+import { combatGroundStyle } from "./world3d/combatGroundStyle";
 
 /** Keep a replay seek silent even when its artwork metadata arrives on a later frame. */
 export const createCombatEffectSync = <T>(
@@ -135,12 +136,15 @@ export const planCombatEffects = (
     const tile = grid.getHex({ col: user.longitude, row: user.latitude });
     if (tile) displayed.push({ effect, tile });
   }
+  const assets = new Map(next.assets.map((asset) => [asset.id, asset]));
   const boundaries = groundDecalBoundaries(
     displayed.flatMap(({ effect, tile }) =>
       effect.staticAssetPath &&
       !effect.projectileOnly &&
       (effect.power === undefined || effect.power > 0) &&
-      (effect.groundStyle === "DECAL" || effect.groundStyle === "SURFACE")
+      (effect.groundStyle === "DECAL" ||
+        effect.groundStyle === "SURFACE" ||
+        combatGroundStyle(assets.get(effect.staticAssetPath)?.name ?? ""))
         ? [
             {
               id: effect.id,
@@ -165,7 +169,7 @@ export const planCombatEffects = (
     displayed,
     boundaries,
     soundEvent,
-    assets: new Map(next.assets.map((asset) => [asset.id, asset])),
+    assets,
   };
 };
 

@@ -7,6 +7,9 @@ import {
 import type { GameAsset } from "@/drizzle/schema";
 import type { GroundEffect, ReturnedBattle } from "@/libs/combat/types";
 
+import { resolveCombatArt } from "./world3d/combatArt";
+import { combatGroundStyle } from "./world3d/combatGroundStyle";
+
 /** Public effect references also identify artwork when a recording omits its loadout catalog. */
 export const combatEffectAssetIds = (effects: GroundEffect[]) => [
   ...new Set(
@@ -50,7 +53,7 @@ export const combatReplayAssetIds = (
 
 /** Texture widths consumed by a combat asset's static artwork and clip uses. */
 export const combatEffectRenditions = (
-  asset: Pick<GameAsset, "id" | "frames">,
+  asset: Pick<GameAsset, "id" | "frames" | "name">,
   effects: Partial<
     Pick<
       GroundEffect,
@@ -64,21 +67,32 @@ export const combatEffectRenditions = (
   >[],
 ) => {
   const widths = new Set<number>();
+  let referenced = false;
+  const nativeGround = combatGroundStyle(asset.name);
+  const nativeClip = asset.name === "Blank Animation" || resolveCombatArt(asset.name);
   for (const effect of effects) {
-    if (effect.staticAssetPath === asset.id)
-      widths.add(
-        effect.groundStyle === "DECAL" || effect.groundStyle === "SURFACE" ? 0 : 50,
-      );
+    if (effect.staticAssetPath === asset.id) {
+      referenced = true;
+      if (!nativeGround)
+        widths.add(
+          effect.groundStyle === "DECAL" || effect.groundStyle === "SURFACE" ? 0 : 50,
+        );
+    }
     if (
       [
         effect.staticAnimation,
         effect.appearAnimation,
         effect.disappearAnimation,
-        effect.projectileAnimation,
       ].includes(asset.id)
-    )
-      widths.add(asset.frames > 1 ? 0 : 50);
+    ) {
+      referenced = true;
+      if (!nativeClip) widths.add(asset.frames > 1 ? 0 : 50);
+    }
+    if (effect.projectileAnimation === asset.id) {
+      referenced = true;
+      if (!resolveCombatArt(asset.name, 1, true)) widths.add(asset.frames > 1 ? 0 : 50);
+    }
   }
   // Built-in cues can have no authored tag in the masked battle catalog.
-  return widths.size ? [...widths] : [asset.frames > 1 ? 0 : 50];
+  return referenced ? [...widths] : [asset.frames > 1 ? 0 : 50];
 };
