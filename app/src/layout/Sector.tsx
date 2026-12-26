@@ -546,7 +546,11 @@ const Sector = (props: SectorProps) => {
     data?.viewer,
     data?.overworldAis,
     data?.protectors,
-    profile,
+    // Reinstalling a snapshot replaces live presence. Only the viewer's identity,
+    // sector and alliances affect which rows to install and how to label them.
+    profile?.userId,
+    profile?.sector,
+    profile?.village,
     sector,
   ]);
   const warData = data?.warData;
@@ -2186,6 +2190,16 @@ const Sector = (props: SectorProps) => {
               .getData({ sector: props.sector })
               ?.users.find((user) => user.userId === userId)
           : undefined;
+      const stageDestination = (userId: string): PendingArrival | undefined => {
+        const row = destinationRow(userId);
+        if (!row) return;
+        const requested = wanted.get(userId);
+        if (staged.has(row) && staged.get(row) !== requested) return;
+        const pending = requested ?? {};
+        wanted.set(userId, pending);
+        staged.set(row, pending);
+        return pending;
+      };
       // Only a matching tile or move can authorize an offset. Wait for the
       // authenticated row and scene independently of socket delivery order.
       const receiveFooting = (
@@ -2231,11 +2245,12 @@ const Sector = (props: SectorProps) => {
           maxHealth,
         }: Pick<UserData, "userId" | "curHealth" | "maxHealth">) => {
           if (userId === userRef.current?.userId) return;
-          const pending = wanted.get(userId);
+          const pending = stageDestination(userId) ?? wanted.get(userId);
           if (pending) {
             pending.presence = { ...pending.presence, curHealth, maxHealth };
             return;
           }
+          if (sectorRef.current !== props.sector) return;
           const index = usersRef.current.findIndex((u) => u.userId === userId);
           const user = usersRef.current[index];
           if (!user || user.isNpc) return;
@@ -2261,9 +2276,9 @@ const Sector = (props: SectorProps) => {
               canKeepFooting ? cell : undefined,
               movedAt,
             );
-            const row = destinationRow(data.userId);
             if (data.sector !== props.sector || data.stealthActive) {
               // A cancelled arrival cannot be installed by a delayed roster effect.
+              const row = destinationRow(data.userId);
               if (row) staged.set(row, {});
               // A stop after a return can beat both crossings, even on the same tile.
               // Retire the old visit and require a matching row or move to replay it.
@@ -2282,15 +2297,12 @@ const Sector = (props: SectorProps) => {
               return;
             }
             // Register a missing player before handling the same move's offset.
-            const requested = wanted.get(data.userId);
-            if (row && (!staged.has(row) || staged.get(row) === requested)) {
-              const pending = requested ?? {};
+            const pending = stageDestination(data.userId);
+            if (pending) {
               pending.presence = {
                 ...pending.presence,
                 ...getSectorPresenceUpdate(data),
               };
-              wanted.set(data.userId, pending);
-              staged.set(row, pending);
             } else void updateUsersList(data, !isActiveRef.current);
             if (!canKeepFooting) {
               earlyFootings.delete(data.userId);

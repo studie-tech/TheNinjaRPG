@@ -223,7 +223,7 @@ const setup = (
       {children}
     </TrpcTestProviders>
   );
-  const profile = { userId: "actor", status: "AWAKE" };
+  let profile = { userId: "actor", status: "AWAKE", questData: { progress: 0 } };
   const view = renderHook(
     (props: { isActive: boolean; sector: number }) => {
       const utils = testApi.useUtils();
@@ -398,6 +398,9 @@ const setup = (
     footing: (point: FootingEvent) => channel.footing?.(point),
     read,
     calls: (path: string) => read.mock.calls.filter(([value]) => value === path).length,
+    advanceQuest: () => {
+      profile = { ...profile, questData: { progress: 1 } };
+    },
     change: () => {
       generation++;
     },
@@ -558,10 +561,15 @@ it("applies an early destination roster when the animated marker lands", async (
   rows.splice(
     0,
     1,
-    ...["actor", "visitor", "leaving", "hiding", "returning"].map((userId) => ({
-      userId,
-      sector: 4,
-    })),
+    ...["actor", "visitor", "patient", "leaving", "hiding", "returning"].map(
+      (userId) => ({
+        userId,
+        sector: 4,
+        longitude: 10,
+        curHealth: 10,
+        maxHealth: 100,
+      }),
+    ),
   );
   npcs.push({ userId: "guard", sector: 4, isNpc: true });
   test.rerender({ isActive: true, sector: 4 });
@@ -570,6 +578,7 @@ it("applies an early destination roster when the animated marker lands", async (
   expect(usersRef.current.map((user) => user.userId)).toEqual(["actor"]);
   test.broadcast({ userId: "leaving", sector: 5, movedAt: 123 });
   test.broadcast({ userId: "hiding", sector: 4, stealthActive: true });
+  for (const id of ["patient", "leaving", "hiding", "unknown"]) test.heal(id, 90, 100);
   test.broadcast({
     userId: "visitor",
     sector: 4,
@@ -585,6 +594,7 @@ it("applies an early destination roster when the animated marker lands", async (
   expect(route.sectorRef.current).toBe(4);
   expect(usersRef.current.map((user) => user.userId)).toEqual([
     "visitor",
+    "patient",
     "guard",
     "actor",
   ]);
@@ -595,9 +605,15 @@ it("applies an early destination roster when the animated marker lands", async (
     longitude: 0,
     latitude: 7,
   });
+  expect(usersRef.current[1]?.curHealth).toBe(90);
+  test.advanceQuest();
+  test.rerender({ isActive: true, sector: 4 });
+  expect(usersRef.current[0]?.longitude).toBe(8);
+  expect(usersRef.current[1]?.curHealth).toBe(90);
   await advance(SECTOR_ARRIVAL_BATCH_MS);
   expect(usersRef.current.map((user) => user.userId)).toEqual([
     "visitor",
+    "patient",
     "returning",
     "joining",
     "guard",
