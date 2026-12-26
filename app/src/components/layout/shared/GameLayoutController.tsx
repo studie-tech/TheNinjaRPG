@@ -390,6 +390,7 @@ const GameLayoutController: React.FC<GameLayoutControllerProps> = ({
     userData: layoutUser,
     isSignedInLayout,
     isCombatPage,
+    systems,
     navbarMenuItems,
     shownNotifications,
     gameMenuNotificationCount,

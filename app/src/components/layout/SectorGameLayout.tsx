@@ -1,13 +1,13 @@
 "use client";
 
 import {
+  CircleUserRound,
+  LayoutGrid,
   MessageCircle,
   PanelLeftClose,
-  PanelLeftOpen,
   PanelRightClose,
-  PanelRightOpen,
 } from "lucide-react";
-import { Suspense, useMemo, useState } from "react";
+import { Suspense } from "react";
 import {
   Sheet,
   SheetClose,
@@ -19,13 +19,18 @@ import {
 import { useActivityDock } from "@/hooks/useActivityDock";
 import { useMediaQuery } from "@/hooks/useMediaQuery";
 import Footer from "@/layout/Footer";
+import Link from "@/layout/Link";
 import Loader from "@/layout/Loader";
 import LowerRightHelpBtn from "@/layout/LowerRightHelpBtn";
 import { QueueNotice } from "@/layout/QueueNotice";
 import { cn } from "@/libs/shadui";
 import { isTutorialActive } from "@/libs/tutorialStatus";
-import { TravelNavigationContext } from "@/screens/travel/TravelNavigationContext";
+import {
+  TravelNavigationContext,
+  useTravelNavigation,
+} from "@/screens/travel/TravelNavigationContext";
 import { type GameFrameProps, GameLayout } from "./GameLayout";
+import { SectorDock, SectorMenu } from "./SectorDock";
 import { SectorPlayerStatus } from "./SectorPlayerStatus";
 import { SectorTravelHost } from "./SectorTravelHost";
 import { CHAT_BUTTON_LAYER, MobileSidebarStack } from "./shared/LayoutChrome";
@@ -35,8 +40,7 @@ import {
   keepSheetOpenForClerk,
   SIDEBAR_COLUMNS_SHOWN_QUERY,
 } from "./shared/layoutUtils";
-import { MobileGameNav } from "./shared/MobileGameNav";
-import { TravelCompass } from "./shared/TravelCompass";
+
 import "../../styles/layout-sector.css";
 
 /** Keep the sector behind route-backed screens, with shared player and game controls. */
@@ -54,22 +58,18 @@ export function SectorGameLayout(props: GameLayoutRenderProps) {
     rightSideBar,
     rightSideBarOpen,
     rightSideBarRef,
-    mobileNavConfig,
+
     location,
-    variantClasses,
+
     userData,
   } = props;
 
   const isDesktop = useMediaQuery(SIDEBAR_COLUMNS_SHOWN_QUERY);
   const { swapSides } = useActivityDock();
   const isGuidedTutorial = isTutorialActive(userData);
-  const [controlsTarget, setControlsTarget] = useState<HTMLDivElement | null>(null);
-  const [viewTarget, setViewTarget] = useState<HTMLDivElement | null>(null);
-  const travelNavigation = useMemo(
-    () => ({ controls: controlsTarget, view: viewTarget, menuAtEnd: !isDesktop }),
-    [controlsTarget, viewTarget, isDesktop],
-  );
+  const travelNavigation = useTravelNavigation();
 
+  const warning = props.shownNotifications.find((n) => n.color === "red");
   const playerMenu = (
     <Sheet
       open={leftSideBarOpen}
@@ -83,12 +83,12 @@ export function SectorGameLayout(props: GameLayoutRenderProps) {
         title="Player menu"
         data-sector-travel-link
       >
-        <PanelLeftOpen aria-hidden="true" />
-        <span className="sector-menu-label">Player</span>
+        <CircleUserRound aria-hidden="true" />
+        <span className="sector-menu-label">Account</span>
       </SheetTrigger>
       <SheetContent
         side="left"
-        className="sector-drawer"
+        className="sector-drawer world-glass"
         showCloseButton={false}
         data-sector-sidebar="player"
         data-reading-surface
@@ -129,8 +129,8 @@ export function SectorGameLayout(props: GameLayoutRenderProps) {
         title="Game menu"
         id="tutorial-gameBtn"
       >
-        <PanelRightOpen aria-hidden="true" />
-        <span className="sector-menu-label">Game</span>
+        <LayoutGrid aria-hidden="true" />
+        <span className="sector-menu-label">Menu</span>
         {gameMenuNotificationCount > 0 && (
           <span
             aria-hidden="true"
@@ -141,9 +141,20 @@ export function SectorGameLayout(props: GameLayoutRenderProps) {
         )}
       </SheetTrigger>
       <SheetContent
-        className="sector-drawer"
+        className="sector-drawer world-glass"
         showCloseButton={false}
         data-sector-sidebar="game"
+        onOpenAutoFocus={(event) => {
+          if (!isDesktop || isGuidedTutorial) return;
+          const search =
+            rightSideBarRef.current?.querySelector<HTMLInputElement>(
+              'input[type="search"]',
+            );
+          if (search) {
+            event.preventDefault();
+            search.focus();
+          }
+        }}
         data-reading-surface
         onInteractOutside={(event) => {
           if (isDesktop || isGuidedTutorial || isClerkElement(event.target))
@@ -160,7 +171,13 @@ export function SectorGameLayout(props: GameLayoutRenderProps) {
           {/* biome-ignore lint/a11y/useKeyWithClickEvents: Sheet owns keyboard interaction. */}
           {/* biome-ignore lint/a11y/noStaticElementInteractions: delegated navigation dismissal. */}
           <div ref={rightSideBarRef} onClick={handleRightSidebarClick}>
-            {rightSideBar}
+            <SectorMenu
+              links={[...(props.systems ?? []), ...props.navbarMenuItems]}
+              onSelect={() => onRightSideBarOpenChange(false)}
+            >
+              {rightSideBar}
+              {!isCombatPage && !leftSideBarOpen && leftSideBarMainMenu}
+            </SectorMenu>
           </div>
         </Suspense>
       </SheetContent>
@@ -178,12 +195,26 @@ export function SectorGameLayout(props: GameLayoutRenderProps) {
           Skip to game content
         </a>
         <header className="sector-header">
-          <div className="sector-header-menu" hidden={leftSideBarOpen}>
-            {playerMenu}
-          </div>
           {userData && <SectorPlayerStatus hasLocation={!!location} />}
-          <div className="sector-header-menu" hidden={rightSideBarOpen}>
-            {gameMenu}
+          {warning && !isGuidedTutorial && (
+            <Link className="world-warning" href={warning.href}>
+              {warning.name} ›
+            </Link>
+          )}
+          <div className="world-actions world-glass" data-map-hud data-spotlight-panel>
+            {props.navbarMenuItems
+              .filter((link) => ["/news", "/guide", "/minigames"].includes(link.href))
+              .map((link) => (
+                <Link key={link.href} aria-label={link.name} href={link.href}>
+                  {link.icon}
+                  <span>{link.name}</span>
+                  {!!link.notificationCount && (
+                    <b className="world-count">{link.notificationCount}</b>
+                  )}
+                </Link>
+              ))}
+            <div hidden={leftSideBarOpen}>{playerMenu}</div>
+            <div hidden={rightSideBarOpen}>{gameMenu}</div>
           </div>
         </header>
         <QueueNotice className="flex-none rounded-none border-x-0 border-t-0" />
@@ -205,22 +236,7 @@ export function SectorGameLayout(props: GameLayoutRenderProps) {
             <span className="sr-only">Chat</span>
           </LowerRightHelpBtn>
         </div>
-        {userData && (
-          <MobileGameNav
-            status={isDesktop ? undefined : userData.status}
-            mobileNavConfig={mobileNavConfig}
-            location={location}
-            yellowButtonClassName={variantClasses.yellowButton}
-            mobileNavbarButtonClassName={variantClasses.mobileNavbarButton}
-            className="sector-mobile-nav"
-            centerControl={location ? undefined : <TravelCompass />}
-            travelControls={{
-              menuAtEnd: travelNavigation.menuAtEnd,
-              menu: <div ref={setControlsTarget} className="sector-nav-map-controls" />,
-              view: <div ref={setViewTarget} className="sector-nav-view" />,
-            }}
-          />
-        )}
+        {userData && <SectorDock {...props} />}
       </div>
     </TravelNavigationContext>
   );

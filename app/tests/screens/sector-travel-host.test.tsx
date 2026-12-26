@@ -1,12 +1,13 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "bun:test";
 import { act, cleanup, fireEvent, render, waitFor } from "@testing-library/react";
 import * as dynamic from "next/dynamic";
-import { createRef, useEffect, useState } from "react";
+import { createRef, useContext, useEffect, useState } from "react";
 import * as playerStatus from "@/components/layout/SectorPlayerStatus";
 import type { GameLayoutRenderProps } from "@/components/layout/shared/layoutTypes";
 import { layoutVariantClasses } from "@/components/layout/shared/layoutVariants";
 import * as compass from "@/components/layout/shared/TravelCompass";
 import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
+import type { VillageStructure } from "@/drizzle/schema";
 import * as navigation from "@/hooks/navigation";
 import * as media from "@/hooks/useMediaQuery";
 import * as help from "@/layout/LowerRightHelpBtn";
@@ -15,6 +16,10 @@ import { PUBLIC_PAGE_ROUTES } from "@/libs/browserRouteTelemetry";
 import { getGameLayout } from "@/libs/gameLayouts";
 import { DEFAULT_MOBILE_NAV_CONFIG } from "@/libs/mobileNavConfig";
 import { useScreenNavigation } from "@/screens/ScreenNavigationContext";
+import {
+  TravelNavigationContext,
+  useBuildingLink,
+} from "@/screens/travel/TravelNavigationContext";
 import * as routing from "@/utils/routing";
 import {
   flushRadixFocus,
@@ -424,8 +429,8 @@ describe("responsive sector menus", () => {
       const game = view.getByRole("button", { name: "Open game menu" });
       expect(player.closest("header")).toBeTruthy();
       expect(game.closest("header")).toBeTruthy();
-      expect(player.querySelector(".sector-menu-label")?.textContent).toBe("Player");
-      expect(game.querySelector(".sector-menu-label")?.textContent).toBe("Game");
+      expect(player.querySelector(".sector-menu-label")?.textContent).toBe("Account");
+      expect(game.querySelector(".sector-menu-label")?.textContent).toBe("Menu");
       view.rerender(<SectorGameLayout {...input} leftSideBarOpen />);
       await act(async () => flushRadixFocus());
       expect(player.hidden).toBe(true);
@@ -484,6 +489,65 @@ describe("responsive sector menus", () => {
     expect(view.queryByRole("complementary", { name: "Game menu" })).toBeNull();
     expect(view.queryByText("Player statistics")).toBeNull();
   });
+  it("shares customized shortcuts with the wheel and leaves typing alone", async () => {
+    const input = props();
+    input.mobileNavConfig = { left: ["bank"], right: ["itemshop", "items", "tavern"] };
+    const view = render(
+      <>
+        <input aria-label="Message" />
+        <SectorGameLayout {...input} />
+      </>,
+    );
+    fireEvent.keyDown(view.getByRole("textbox"), { key: "r" });
+    expect(view.queryByRole("dialog")).toBeNull();
+    fireEvent.keyDown(document.body, { key: "r" });
+    const wheel = await view.findByRole("dialog", { name: "Shortcut wheel" });
+    expect(wheel.querySelector('a[aria-label="Bank"]')?.getAttribute("href")).toBe(
+      "/bank",
+    );
+    expect(wheel.querySelectorAll("[data-key]")).toHaveLength(8);
+    fireEvent.click(view.getByRole("button", { name: "Menu" }));
+    expect(input.onRightSideBarOpenChange).toHaveBeenCalledWith(true);
+  });
+
+  it("routes mapped services through travel and keeps off-map and management links direct", () => {
+    const push = vi.fn();
+    vi.spyOn(navigation, "useNavigationRouter").mockReturnValue({ push } as never);
+    vi.spyOn(routing, "usePublicPathname").mockReturnValue("/village");
+    function Services() {
+      const travel = useContext(TravelNavigationContext);
+      const buildingLink = useBuildingLink();
+      const bank = buildingLink("/bank", {
+        id: "bank",
+        longitude: 3,
+        latitude: 20,
+      } as VillageStructure);
+      const warehouse = buildingLink("/warehouse", {
+        id: "store",
+        longitude: -1,
+        latitude: -1,
+      } as VillageStructure);
+      return (
+        <>
+          <button type="button" onClick={bank.onNavigate}>
+            Bank visit
+          </button>
+          <output>{travel?.destination}</output>
+          <span>{warehouse.onNavigate ? "walk" : warehouse.href}</span>
+          <span>{bank.onNavigate ? "walk" : bank.href}</span>
+        </>
+      );
+    }
+    vi.spyOn(travelHost, "SectorTravelHost").mockImplementation(Services);
+    const view = render(<SectorGameLayout {...props()} />);
+    expect(view.getByText("/warehouse")).toBeTruthy();
+    fireEvent.click(view.getByRole("button", { name: "Bank visit" }));
+    expect(push).toHaveBeenCalledWith("/travel");
+    expect(view.getByRole("status").textContent).toBe("bank");
+    view.rerender(<Services />);
+    expect(view.getByText("/bank")).toBeTruthy();
+  });
+
   it("shows the compass outside a village while keeping Activity reachable", () => {
     const input = props();
     input.location = undefined;

@@ -3,7 +3,7 @@ import { QueryClient, QueryObserver } from "@tanstack/react-query";
 import { act, cleanup, fireEvent, render, renderHook } from "@testing-library/react";
 import { getDefaultStore } from "jotai";
 import * as navigation from "next/navigation";
-import { type ReactNode, useMemo, useState } from "react";
+import type { ReactNode } from "react";
 import * as client from "@/app/_trpc/client";
 import TravelPage from "@/app/[shell]/travel/page";
 import type { UserUpdate, UserUpdateOptions } from "@/deltas/profile";
@@ -21,7 +21,10 @@ import * as ItemLoadoutSelector from "@/layout/ItemLoadoutSelector";
 import * as JutsuLoadoutSelector from "@/layout/JutsuLoadoutSelector";
 import * as TravelPosition from "@/layout/TravelPositionLabel";
 import { confirmedTravelHrefAtom } from "@/libs/confirmedTravel";
-import { TravelNavigationContext } from "@/screens/travel/TravelNavigationContext";
+import {
+  TravelNavigationContext,
+  useTravelNavigation,
+} from "@/screens/travel/TravelNavigationContext";
 import { TravelScreen } from "@/screens/travel/TravelScreen";
 import { TravelView } from "@/screens/travel/TravelView";
 import type { UserWithRelations } from "@/server/api/routers/profile";
@@ -781,14 +784,12 @@ it.each([false, true])(
 
 /** Render the same retained footer slots supplied by the sector frame. */
 function TravelNavigationHarness({ children }: { children: ReactNode }) {
-  const [controls, setControls] = useState<HTMLDivElement | null>(null);
-  const [view, setView] = useState<HTMLDivElement | null>(null);
-  const value = useMemo(() => ({ controls, view }), [controls, view]);
+  const value = useTravelNavigation();
   return (
     <TravelNavigationContext value={value}>
       <div>{children}</div>
-      <div ref={setControls} />
-      <div ref={setView} />
+      <div ref={value.setControls} />
+      <div ref={value.setView} />
     </TravelNavigationContext>
   );
 }

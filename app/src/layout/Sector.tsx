@@ -5,7 +5,15 @@ import type { Grid } from "honeycomb-grid";
 import { useAtomValue } from "jotai";
 import { Swords, UserRound } from "lucide-react";
 import type React from "react";
-import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import {
+  useContext,
+  useEffect,
+  useEffectEvent,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import type { RouterInputs, RouterOutputs } from "@/app/_trpc/client";
 import { api } from "@/app/_trpc/client";
 import { Button } from "@/components/ui/button";
@@ -168,6 +176,7 @@ import {
   tutorialTravelDestination,
 } from "@/libs/tutorial";
 import { isTutorialActive } from "@/libs/tutorialStatus";
+import { TravelNavigationContext } from "@/screens/travel/TravelNavigationContext";
 import { getAllyStatus, isAutoAttackTarget, mapAttackRelation } from "@/utils/alliance";
 import { isStaffRole } from "@/utils/permissions";
 import { sleep } from "@/utils/time";
@@ -177,6 +186,7 @@ import {
   useRequiredUserDataSelector,
   useUserDataRef,
 } from "@/utils/UserContext";
+import { villageDirectory } from "@/utils/village";
 import type { MapContentEvent, MapLocation } from "@/validators/mapLocation";
 
 /**
@@ -521,6 +531,15 @@ const SectorScene = (props: SectorProps & { centerEntry: SectorWindowEntry }) =>
     data?.villageRevision,
     props.isActive,
   );
+  const navigation = useContext(TravelNavigationContext);
+  const setBuildings = navigation?.setBuildings;
+  const ownSector = userData?.village?.sector === sector;
+  useEffect(() => {
+    if (!setBuildings || !villageStructures) return;
+    setBuildings(villageDirectory(villageStructures, ownSector));
+    return () => setBuildings(undefined);
+  }, [setBuildings, villageStructures, ownSector]);
+
   /** Combines player records and overworld AIs for the shared sector-user rendering path. */
   const fetchedUsers = useMemo(() => {
     if (data?.users === undefined) return undefined;
@@ -2973,6 +2992,26 @@ const SectorScene = (props: SectorProps & { centerEntry: SectorWindowEntry }) =>
     // An accepted entry walk finishes visibly behind its dialog; map input stays disabled.
     travel.scene.current?.setPaused(!props.isActive && !isWalkingToBuilding);
   }, [props.isActive, isWalkingToBuilding, travel.isReady]);
+
+  // A directory link can close a page or the globe first. Wait for the live grid before starting its route.
+  const visit = useEffectEvent((id: string) => {
+    navigation?.setDestination(null);
+    const service = villageStructures?.find((s) => s.id === id);
+    if (!service || !navigation?.buildings?.some((s) => s.id === id)) {
+      showMutationToast({
+        success: false,
+        message: "This building is no longer available here.",
+      });
+      return;
+    }
+    if (buildingEntryRef.current) setTarget(null);
+    enterBuilding(service);
+  });
+  const destination = navigation?.destination;
+  useEffect(() => {
+    if (destination && props.isActive && travel.isReady && navigation?.buildings)
+      visit(destination);
+  }, [destination, props.isActive, travel.isReady, navigation?.buildings]);
 
   const [showWorldLoader, setShowWorldLoader] = useState(false);
   useEffect(() => {

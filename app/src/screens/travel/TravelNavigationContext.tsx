@@ -1,10 +1,54 @@
 "use client";
 
-import { createContext } from "react";
+import { createContext, useContext, useMemo, useState } from "react";
+import type { VillageStructure } from "@/drizzle/schema";
+import { useNavigationRouter } from "@/hooks/navigation";
+import { usePublicPathname } from "@/utils/routing";
 
-/** A retained travel view renders its navigation into the host's bottom-bar slots. */
-export const TravelNavigationContext = createContext<{
-  menuAtEnd?: boolean;
-  controls: HTMLElement | null;
-  view: HTMLElement | null;
-} | null>(null);
+/** The retained sector owns movement and publishes its current, accessible services to the HUD. */
+export function useTravelNavigation() {
+  const pathname = usePublicPathname();
+  const router = useNavigationRouter();
+  const [controls, setControls] = useState<HTMLElement | null>(null);
+  const [view, setView] = useState<HTMLElement | null>(null);
+  const [buildings, setBuildings] = useState<VillageStructure[]>();
+  const [destination, setDestination] = useState<string | null>(null);
+  return useMemo(
+    () => ({
+      controls,
+      view,
+      setControls,
+      setView,
+      buildings,
+      setBuildings,
+      destination,
+      setDestination,
+      visit(id: string) {
+        setDestination(id);
+        if (pathname !== "/travel") router.push("/travel");
+      },
+    }),
+    [controls, view, buildings, destination, pathname, router],
+  );
+}
+
+export const TravelNavigationContext = createContext<ReturnType<
+  typeof useTravelNavigation
+> | null>(null);
+
+/** Keep normal links, modified clicks and off-map services intact. Only the active sector can accept a walk. */
+export function useBuildingLink() {
+  const navigation = useContext(TravelNavigationContext);
+  return (href: string, structure?: VillageStructure) => {
+    const building = structure ?? navigation?.buildings?.find((s) => s.route === href);
+    if (!navigation || !building || building.longitude < 0 || building.latitude < 0)
+      return { href };
+    return {
+      href,
+      onNavigate(event: { preventDefault: () => void }) {
+        event.preventDefault();
+        navigation.visit(building.id);
+      },
+    };
+  };
+}

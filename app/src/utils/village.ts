@@ -383,3 +383,9 @@ export const sortVillageStructures = <T extends { route: string; name: string }>
     (a, b) => rank(a) - rank(b) || a.name.localeCompare(b.name),
   );
 };
+
+/** Share the village directory and its ally visibility rules with world navigation. */
+export const villageDirectory = (structures: VillageStructure[], ownSector: boolean) =>
+  structures.filter(
+    (s) => s.hasPage !== 0 && s.showInVillagePage && (ownSector || s.allyAccess),
+  );

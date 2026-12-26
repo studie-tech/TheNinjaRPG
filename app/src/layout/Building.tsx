@@ -24,6 +24,7 @@ import StatusBar from "@/layout/StatusBar";
 import { cn } from "@/libs/shadui";
 import { showMutationToast } from "@/libs/toast";
 import { isFactionVillage } from "@/libs/war";
+import { useBuildingLink } from "@/screens/travel/TravelNavigationContext";
 import { canAdministrateWars } from "@/utils/permissions";
 import { useRequiredUserDataSelector } from "@/utils/UserContext";
 import {
@@ -38,6 +39,7 @@ const Building: React.FC<BuildingProps> = (props) => {
   // Destructure
   const { structure, village, showBar, showUpgrade } = props;
   const showArt = usePageArt();
+  const buildingLink = useBuildingLink();
 
   // State
   const { data: userData } = useRequiredUserDataSelector((u) => ({
@@ -126,7 +128,7 @@ const Building: React.FC<BuildingProps> = (props) => {
         </div>
       )}
       <div className="grid min-w-0 items-center">
-        <Link href={structure.route} className="group block">
+        <Link {...buildingLink(structure.route, structure)} className="group block">
           {showArt && (
             <Image
               className={cn(
