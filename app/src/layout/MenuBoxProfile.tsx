@@ -62,6 +62,7 @@ import { calcCovertTrainingFinishAt } from "@/libs/stealth";
 import { regenerationBuffs } from "@/libs/titles";
 import { masteryTrainingEndsAt } from "@/libs/train";
 import type { UserWithRelations } from "@/routers/profile";
+import { useBuildingLink } from "@/screens/travel/TravelNavigationContext";
 import { formatClockTime, getGameTime } from "@/utils/time";
 import {
   combatPresentedBattleAtom,
@@ -447,6 +448,7 @@ export const ProfileMoney: React.FC<{ hasLocation: boolean; compact?: boolean }>
   hasLocation,
   compact = false,
 }) => {
+  const buildingLink = useBuildingLink();
   const { data: money } = useUserDataSelector(selectMoney);
   return (
     <TooltipProvider>
@@ -454,7 +456,7 @@ export const ProfileMoney: React.FC<{ hasLocation: boolean; compact?: boolean }>
         <TooltipTrigger asChild>
           <Link
             aria-label={`Money on hand: ${money?.toLocaleString() ?? "Loading"}`}
-            href={hasLocation ? "/bank" : "/profile"}
+            {...buildingLink(hasLocation ? "/bank" : "/profile")}
             className="w-full hover:text-orange-500"
           >
             <div className="flex flex-row items-center">
@@ -847,18 +849,25 @@ const SidebarLinkRow: React.FC<{
   tooltip: string;
   label?: string;
   children: React.ReactNode;
-}> = ({ href, tooltip, label = tooltip, children }) => (
-  <TooltipProvider>
-    <Tooltip>
-      <TooltipTrigger asChild>
-        <Link href={href} aria-label={label} className="w-full hover:text-orange-500">
-          <div className="flex flex-row items-center">{children}</div>
-        </Link>
-      </TooltipTrigger>
-      <TooltipContent>{tooltip}</TooltipContent>
-    </Tooltip>
-  </TooltipProvider>
-);
+}> = ({ href, tooltip, label = tooltip, children }) => {
+  const buildingLink = useBuildingLink();
+  return (
+    <TooltipProvider delayDuration={50}>
+      <Tooltip>
+        <TooltipTrigger asChild>
+          <Link
+            {...buildingLink(href)}
+            aria-label={label}
+            className="w-full hover:text-orange-500"
+          >
+            <div className="flex flex-row items-center">{children}</div>
+          </Link>
+        </TooltipTrigger>
+        <TooltipContent>{tooltip}</TooltipContent>
+      </Tooltip>
+    </TooltipProvider>
+  );
+};
 
 /** A live text node keeps UTC clock ticks outside the surrounding React tree. */
 export const GameClock: React.FC = () => {

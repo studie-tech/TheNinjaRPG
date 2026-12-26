@@ -81,6 +81,8 @@ export const TravelBuildingActions = ({
   useEffect(() => {
     if (servicesOpen) return;
     const dismiss = (event: Event) => {
+      // Closing a directory or page restores focus to its trigger during an accepted walk.
+      if (event.type === "focusin" && openingServiceId) return;
       const target = event.target;
       // Tab crosses sibling map controls before the door. Only the canvas owns taps and pans.
       const region =
@@ -109,7 +111,7 @@ export const TravelBuildingActions = ({
       document.removeEventListener("pointerdown", dismiss);
       document.removeEventListener("focusin", dismiss);
     };
-  }, [boundary, onClose, servicesOpen]);
+  }, [boundary, onClose, servicesOpen, openingServiceId]);
   const service = services[0];
   const label =
     services.length > 1

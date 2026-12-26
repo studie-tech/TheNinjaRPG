@@ -183,6 +183,21 @@ export function TravelView({
     globeFocusSector,
     showSector,
   } = session;
+  const destination = navigation?.destination;
+  const setDestination = navigation?.setDestination;
+  useEffect(() => {
+    if (!destination || !isInteractive) return;
+    if (isTraveling || !sectorLink) setDestination?.(null);
+    else if (isGlobal) setActiveTab(sectorLink);
+  }, [
+    destination,
+    isInteractive,
+    isTraveling,
+    isGlobal,
+    sectorLink,
+    setActiveTab,
+    setDestination,
+  ]);
   const hasUser = !!userData;
   // A requested trip starts as its confirmation's Travel does. A trip the control that
   // named it already confirmed starts at once unless the player cannot set out.
@@ -787,9 +802,7 @@ export function TravelView({
         navigation?.controls &&
         createPortal(
           <div className="w-full" inert={!isInteractive}>
-            <TravelMapControls menuAtEnd={navigation.menuAtEnd}>
-              {mapControls}
-            </TravelMapControls>
+            <TravelMapControls>{mapControls}</TravelMapControls>
           </div>,
           navigation.controls,
         )}
@@ -1073,13 +1086,7 @@ export function TravelView({
 }
 
 /** Anchor the retained travel controls above the bottom navigation. */
-function TravelMapControls({
-  children,
-  menuAtEnd,
-}: {
-  children: ReactNode;
-  menuAtEnd?: boolean;
-}) {
+function TravelMapControls({ children }: { children: ReactNode }) {
   const headerRef = useRef<HTMLDivElement>(null);
   const titleRef = useRef<HTMLDivElement>(null);
   return (
@@ -1090,7 +1097,7 @@ function TravelMapControls({
         label="Travel"
         collapsedLabel="Map controls"
         iconOnly
-        align={menuAtEnd ? "end" : "start"}
+        align="start"
         collapsedIcon={<MapPinSearch className="size-6" aria-hidden />}
       >
         {children}

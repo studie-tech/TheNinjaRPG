@@ -36,8 +36,8 @@ import { showMutationToast } from "@/libs/toast";
 import { isFactionVillage } from "@/libs/war";
 import { prettyNumber } from "@/utils/string";
 import { formatDateTimeShort } from "@/utils/time";
-import { useRequireInVillage } from "@/utils/UserContext";
-import type { ProfileVillageStructure } from "@/utils/village";
+import { useRequiredUserInfo, useRequireInVillage } from "@/utils/UserContext";
+import { villageDirectory } from "@/utils/village";
 
 /** Render the village screen independently of its route adapter. */
 export function VillageOverviewScreen() {
@@ -178,18 +178,7 @@ export function VillageOverviewScreen() {
     .filter((expiresAt) => expiresAt.getTime() > Date.now() - timeDiff)
     .sort((a, b) => b.getTime() - a.getTime())[0];
 
-  const shownStructures = villageData?.structures
-    .filter((s) => s.hasPage !== 0)
-    .filter((s) => s.showInVillagePage)
-    .filter((s) => ownSector || s.allyAccess);
-  const upgrade =
-    isKage && userData.villageId === villageData.id
-      ? {
-          village: villageData,
-          clanId: userData.clanId,
-          isStale: isStale || needsRefresh,
-        }
-      : undefined;
+  const shownStructures = villageDirectory(villageData.structures, ownSector);
 
   return (
     <>

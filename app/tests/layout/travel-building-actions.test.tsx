@@ -240,6 +240,30 @@ it("keeps a nearby door reachable through sibling map controls until focus leave
   expect(view.queryByRole("button", { name: "Enter Item shop" })).toBeNull();
 });
 
+it("keeps an active entry when closing the directory returns focus outside the scene", () => {
+  const onClose = vi.fn();
+  const view = render(
+    <>
+      <button type="button">Village</button>
+      <TravelBuildingActions
+        structure={shop}
+        services={[shop]}
+        sector={296}
+        anchors={building().anchors}
+        boundary={document.createElement("div")}
+        onGoTo={vi.fn()}
+        onEnter={vi.fn()}
+        openingServiceId={shop.id}
+        onClose={onClose}
+      />
+    </>,
+  );
+  act(() => view.getByRole("button", { name: "Village" }).focus());
+  expect(onClose).not.toHaveBeenCalled();
+  fireEvent.pointerDown(document.body);
+  expect(onClose).toHaveBeenCalledTimes(1);
+});
+
 it("leaves camera drags to the map and dismisses on outside presses", () => {
   const onClose = vi.fn();
   const boundary = document.createElement("div");

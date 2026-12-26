@@ -23,6 +23,7 @@ export interface GameLayoutRenderProps {
   isSignedInLayout: boolean;
   /** The battle page swaps the sidebars and hides the mobile notifications. */
   isCombatPage: boolean;
+  systems?: NavBarDropdownLink[];
   navbarMenuItems: NavBarDropdownLink[];
   shownNotifications: NavBarDropdownLink[];
   /** Active alerts and unread game-menu items, counting each notice once. */

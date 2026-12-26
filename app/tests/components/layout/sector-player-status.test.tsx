@@ -121,6 +121,7 @@ it("keeps combat readings rank-capped and mastery modifiers separate from earned
     masteryRanks: { ninjutsuMastery: "D" },
   };
   const view = render(<SectorPlayerStatus hasLocation />);
+  fireEvent.click(view.getByRole("button", { name: "Character shortcuts" }));
   const combat = within(view.getByRole("region", { name: "Combat stats" }));
   expect(
     combat.getByText(
@@ -205,6 +206,7 @@ it.each([
 
 it("keeps profile, status, village, balances and daily destinations accessible", () => {
   const view = render(<SectorPlayerStatus hasLocation />);
+  fireEvent.click(view.getByRole("button", { name: "Character shortcuts" }));
   expect(
     view.getByRole("link", { name: "Shinobi's profile" }).getAttribute("href"),
   ).toBe("/profile");
@@ -237,6 +239,7 @@ it("keeps profile, status, village, balances and daily destinations accessible",
 it("shortens HUD balances while retaining their exact accessible values", () => {
   user = { ...user, money: 1_234_567, reputationPoints: 100_000 };
   const view = render(<SectorPlayerStatus hasLocation />);
+  fireEvent.click(view.getByRole("button", { name: "Character shortcuts" }));
   expect(
     view.getByRole("link", { name: "Money on hand: 1,234,567" }).textContent,
   ).toContain("1.2M");
@@ -247,6 +250,7 @@ it("shortens HUD balances while retaining their exact accessible values", () => 
 
 it("shows the bracket and game clock alongside the other character shortcuts", () => {
   const view = render(<SectorPlayerStatus hasLocation />);
+  fireEvent.click(view.getByRole("button", { name: "Character shortcuts" }));
   const shortcuts = within(view.getByRole("region", { name: "Character shortcuts" }));
   expect(
     shortcuts.getByRole("button", { name: `PvP bracket: 0/${MAX_PVP_BRACKET}` }),
