@@ -145,12 +145,26 @@ html[data-game-layout="sector"] {
 .sector-travel [data-sector-corner-actions] {
   bottom: var(--sector-corner-bottom);
 }
-/* On a short landscape screen, put the stack beside Jump and Chat so the
-   minimap stays in the lower corner and its options can open above it. */
-@media (any-pointer: coarse) and (orientation: landscape) and (max-height: 480px) {
-  .sector-travel [data-map-root]:has([data-sector-touch-controls]) [data-sector-corner-actions] {
-    --actions-bottom: 1rem;
-    right: 6rem;
+/* The map viewport already ends at the navigation bar. Keep Chat and Jump
+   alongside the minimap so they never lift it away from that edge. */
+.sector-game:has([data-travel-minimap]) {
+  --sector-minimap-size: clamp(106px, 18vmin, 164px);
+  --sector-map-inset: 1rem;
+  --sector-controls-right: calc(var(--sector-minimap-size) + 2 * var(--sector-map-inset));
+
+  &:has([data-travel-minimap="collapsed"]) {
+    --sector-minimap-size: 44px;
+  }
+  & .sector-travel [data-sector-corner-actions] {
+    --actions-bottom: var(--sector-map-inset);
+    bottom: var(--actions-bottom);
+    right: var(--sector-map-inset);
+  }
+  & [data-sector-touch-controls] {
+    right: var(--sector-controls-right);
+  }
+  &:not(:has(.sector-screen-dialog)) .sector-chat-launcher.right-4 {
+    right: calc(env(safe-area-inset-right) + var(--sector-controls-right));
   }
 }
 .sector-game:has(.sector-chat-launcher.left-4 .sector-tool) [data-sector-touch-controls] {
