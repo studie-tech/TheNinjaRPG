@@ -66,6 +66,26 @@ it("filters to the chosen objective, opens its sector and drops completed goals"
   expect(current()?.goals).toEqual([nearby]);
 });
 
+it("keeps the clock available independently of quests and the collapsed dial", () => {
+  const { view, props, click } = setup();
+  const preview = vi.fn();
+  const clock = (
+    <button type="button" onClick={preview}>
+      World time
+    </button>
+  );
+  view.rerender(<TravelMinimap {...props} clock={clock} />);
+  click(/World time/);
+  expect(view.queryByRole("dialog")).toBeNull();
+  click(/Quest objectives/);
+  expect(view.getByRole("dialog")).toBeTruthy();
+  click(/Close quest objectives/);
+  click(/Hide map/);
+  click(/World time/);
+  expect(preview).toHaveBeenCalledTimes(2);
+  expect(props.onOpenWorldMap).not.toHaveBeenCalled();
+});
+
 it("prioritizes the lesson target and detaches the dial while hidden", () => {
   const { current, click } = setup("Walk to Lemu");
   expect(current()).toMatchObject({ goals: [], guiding: true, northUp: false });

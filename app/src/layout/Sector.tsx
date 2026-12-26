@@ -179,7 +179,6 @@ import {
 import { isTutorialActive } from "@/libs/tutorialStatus";
 import { TravelNavigationContext } from "@/screens/travel/TravelNavigationContext";
 import { getAllyStatus, isAutoAttackTarget, mapAttackRelation } from "@/utils/alliance";
-import { useActiveLayout } from "@/utils/LayoutContext";
 import { isStaffRole } from "@/utils/permissions";
 import { sleep } from "@/utils/time";
 import {
@@ -200,7 +199,6 @@ import type { MapContentEvent, MapLocation } from "@/validators/mapLocation";
 const Sector = (props: SectorProps) => {
   const { sector, sectorWindow, target, showActive, autoAttackMode } = props;
   const { stream, currentSectorMap: sectorMap } = sectorWindow;
-  const isWorldHud = useActiveLayout() === "sector";
   const isActiveRef = useRef(props.isActive);
   isActiveRef.current = props.isActive;
   const { setPosition } = props;
@@ -3046,23 +3044,15 @@ const Sector = (props: SectorProps) => {
   const arrivalCta = arrivalNpc
     ? resolveArrivalPromptCta(arrivalNpc, arrivalBound?.objective.task ?? null)
     : null;
-  const weatherControls = (
-    <div
-      data-sector-weather
-      data-map-hud=""
-      className="absolute top-3 right-3 z-10 flex items-start gap-2"
-    >
-      {/* The tutorial's map has a sky of its own, which the world's clock would contradict. */}
-      {!isTutorialActive(profile) && (
-        <DayNightIndicator
-          isWorldHud={isWorldHud}
-          previewDate={lightingPreviewDate}
-          onPreviewDateChange={setLightingPreviewDate}
-          previewWeather={weatherPreview}
-          onPreviewWeatherChange={setWeatherPreview}
-        />
-      )}
-    </div>
+  // The tutorial's map has a sky of its own.
+  const clock = !isTutorialActive(profile) && (
+    <DayNightIndicator
+      isWorldHud={hasMinimap}
+      previewDate={lightingPreviewDate}
+      onPreviewDateChange={setLightingPreviewDate}
+      previewWeather={weatherPreview}
+      onPreviewWeatherChange={setWeatherPreview}
+    />
   );
   const actionActorKey = characterSelection.key;
   const actionActor = usersRef.current.find(
@@ -3164,7 +3154,11 @@ const Sector = (props: SectorProps) => {
             </div>
           </aside>
         )}
-        {weatherControls}
+        {clock && !hasMinimap && (
+          <div data-map-hud="" className="absolute top-3 right-3 z-10">
+            {clock}
+          </div>
+        )}
         {showTravelStick && travel.isReady && !props.showSorrounding && (
           <TravelStick
             northRef={travel.scene.current?.setNorthMarker}
@@ -3323,6 +3317,9 @@ const Sector = (props: SectorProps) => {
             </div>
           </div>
         )}
+        {hasMinimap && props.showSorrounding && clock && (
+          <div className="minimap-caption world-glass">{clock}</div>
+        )}
         {props.onOpenWorldMap &&
           props.isActive &&
           profile &&
@@ -3334,6 +3331,7 @@ const Sector = (props: SectorProps) => {
               userId={profile.userId}
               sector={sector}
               goals={minimapGoals}
+              clock={clock}
               onOpenWorldMap={props.onOpenWorldMap}
               guide={storyScene.target ? currentStep?.title : undefined}
               attach={travel.scene.current.setMinimap}

@@ -7,7 +7,7 @@ import {
   Minimize2,
   X,
 } from "lucide-react";
-import { useCallback } from "react";
+import { type ReactNode, useCallback } from "react";
 import {
   Popover,
   PopoverClose,
@@ -23,6 +23,7 @@ import { getSectorCompassBearing } from "@/libs/travelCompass";
 export function TravelMinimap({
   userId,
   sector,
+  clock,
   goals,
   guide,
   attach,
@@ -30,6 +31,7 @@ export function TravelMinimap({
 }: {
   userId: string;
   sector: number;
+  clock?: ReactNode;
   goals: readonly GlobeQuestGoal[];
   guide?: string;
   attach: (view: MinimapView | null) => void;
@@ -66,7 +68,7 @@ export function TravelMinimap({
     <aside
       aria-label="Local navigation"
       data-travel-minimap={collapsed ? "collapsed" : "expanded"}
-      className="pointer-events-none"
+      className="pointer-events-none flex flex-col items-center"
     >
       {collapsed ? (
         <button
@@ -120,7 +122,11 @@ export function TravelMinimap({
           >
             <Minimize2 aria-hidden />
           </button>
-          {guide || !goals.length ? (
+        </div>
+      )}
+      {(!collapsed || clock) && (
+        <div className="minimap-caption world-glass">
+          {collapsed ? null : guide || !goals.length ? (
             <span className="minimap-sector">
               {guide && <Diamond aria-hidden />}
               {sector}
@@ -199,6 +205,7 @@ export function TravelMinimap({
               </PopoverContent>
             </Popover>
           )}
+          {clock}
         </div>
       )}
     </aside>

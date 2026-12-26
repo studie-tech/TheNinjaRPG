@@ -60,30 +60,41 @@ export const DayNightIndicator = memo(function DayNightIndicator({
   const clock = `${String(Math.floor(minutes / 60)).padStart(2, "0")}:${String(minutes % 60).padStart(2, "0")}`;
   const PhaseIcon = cycle.phase === "day" ? Sun : Moon;
   const phase = cycle.phase === "day" ? "Day" : "Night";
-  const details =
-    selectedDate || selectedWeather ? (
-      <>
-        Preview ·{" "}
-        {selectedDate ? clock : selectedWeather && WEATHER_LABELS[selectedWeather.kind]}
-      </>
-    ) : (
-      <>
-        {cycle.phase === "day" ? "Night" : "Day"} in{" "}
-        <Countdown
-          targetDate={cycle.nextPhaseAt}
-          timeDiff={timeDiff}
-          format={isWorldHud ? formatClockTime : undefined}
-        />
-      </>
-    );
+  const nextPhase = cycle.phase === "day" ? "Night" : "Day";
+  const preview = selectedDate
+    ? clock
+    : selectedWeather && WEATHER_LABELS[selectedWeather.kind];
+  const countdown = (
+    <Countdown
+      targetDate={cycle.nextPhaseAt}
+      timeDiff={timeDiff}
+      format={isWorldHud ? formatClockTime : undefined}
+    />
+  );
   const indicator = isWorldHud ? (
-    <span className="world-clock">
-      <PhaseIcon aria-hidden />
-      <span>
-        <strong>{phase}</strong>
-        <span className="block tabular-nums">{details}</span>
+    <span
+      id={`${sliderId}-phase`}
+      className="world-clock"
+      title={
+        preview
+          ? `Preview · ${preview}`
+          : `${phase} · Time until ${nextPhase.toLowerCase()}`
+      }
+    >
+      <PhaseIcon
+        aria-hidden
+        className={cycle.phase === "day" ? "text-amber-300" : "text-indigo-200"}
+      />
+      <span className="sr-only">
+        {phase} · {selectedDate ? "Preview · " : `${nextPhase} in `}
       </span>
-      {canPreview && <SlidersHorizontal aria-hidden />}
+      {selectedDate ? clock : countdown}
+      {canPreview && (
+        <SlidersHorizontal
+          aria-hidden
+          className={preview ? "text-amber-300" : "text-slate-300"}
+        />
+      )}
     </span>
   ) : (
     <>
@@ -100,7 +111,15 @@ export const DayNightIndicator = memo(function DayNightIndicator({
           <SlidersHorizontal className="text-muted-foreground ml-auto h-3 w-3" />
         )}
       </span>
-      <span className="text-muted-foreground block text-xs">{details}</span>
+      <span className="text-muted-foreground block text-xs">
+        {preview ? (
+          `Preview · ${preview}`
+        ) : (
+          <>
+            {nextPhase} in {countdown}
+          </>
+        )}
+      </span>
     </>
   );
   const previewClass = isWorldHud ? "world-preview world-glass" : "";
@@ -108,7 +127,7 @@ export const DayNightIndicator = memo(function DayNightIndicator({
     <div
       className={
         isWorldHud
-          ? "world-glass p-[3px]"
+          ? "pointer-events-auto"
           : (className ??
             "bg-background/90 rounded-lg border px-3 py-2 shadow-md backdrop-blur-sm")
       }
@@ -119,6 +138,7 @@ export const DayNightIndicator = memo(function DayNightIndicator({
             <button
               type="button"
               aria-label="Preview map lighting and weather"
+              aria-describedby={isWorldHud ? `${sliderId}-phase` : undefined}
               className={
                 isWorldHud
                   ? "block w-full cursor-pointer rounded-lg text-left focus-visible:outline-2 focus-visible:outline-[#efd099]"
@@ -129,9 +149,10 @@ export const DayNightIndicator = memo(function DayNightIndicator({
             </button>
           </PopoverTrigger>
           <PopoverContent
-            align={isWorldHud ? "center" : "end"}
+            align="end"
+            side={isWorldHud ? "top" : "bottom"}
             sideOffset={8}
-            className={`z-[60] w-64 p-3 ${previewClass}`}
+            className={`z-[70] w-64 p-3 ${previewClass}`}
           >
             <div className="mb-3 flex items-center justify-between gap-3">
               <span className="text-sm font-medium">World preview</span>
@@ -202,7 +223,7 @@ export const DayNightIndicator = memo(function DayNightIndicator({
                     <SelectTrigger id={weatherId} className="h-8 w-36 px-2 text-xs">
                       <SelectValue />
                     </SelectTrigger>
-                    <SelectContent className={`z-[70] ${previewClass}`}>
+                    <SelectContent className={`z-[80] ${previewClass}`}>
                       <SelectItem value="auto">Regional</SelectItem>
                       {Object.entries(WEATHER_LABELS).map(([value, label]) => (
                         <SelectItem key={value} value={value}>
