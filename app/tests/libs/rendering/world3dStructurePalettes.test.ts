@@ -534,3 +534,43 @@ it("constrains the camera at a rotated facade without losing picking or roof con
   source.material.dispose();
   source.texture.dispose();
 });
+
+it("batches every fitted snow triangle at street and reflection distances", async () => {
+  const source = model(),
+    detail = model();
+  detail.material.name = "settled-snow";
+  detail.material.map = null;
+  detail.scene.position.y = 2;
+  const sample = site(false);
+  const overlay = { ...reference, url: `${reference.url}-snow` };
+  vi.spyOn(media, "acquireModelMedia").mockImplementation((asset) => ({
+    resource: fakeModel(asset.url === overlay.url ? detail.scene : source.scene),
+    release: vi.fn(),
+  }));
+  const result = await createWorldStructures(
+    [{ ...sample, definition: { ...sample.definition, overlays: [overlay] } }],
+    new AbortController().signal,
+  );
+  try {
+    const batch = result.container.getObjectByName("roof-snow");
+    if (!(batch instanceof BatchedMesh)) throw new Error("Missing snow batch");
+    const parts = result.container.children[0]!.children[1]!.children as Mesh[];
+    expect(batch.instanceCount).toBe(parts.length);
+    expect(batch.geometry.index?.count).toBe(detail.geometry.index?.count);
+    for (const mirror of [false, true]) {
+      result.updateDetail(() => (mirror ? 1 : 1200), 1, new Vector3(), mirror);
+      expect(batch.visible).toBeTrue();
+      for (const [i, part] of parts.entries()) {
+        const matrix = new Matrix4();
+        batch.getMatrixAt(i, matrix);
+        expect([...matrix.elements]).toEqual(
+          part.matrixWorld.elements.map(Math.fround),
+        );
+        expect(batch.getVisibleAt(i)).toBeTrue();
+        expect(part.visible).toBeFalse();
+      }
+    }
+  } finally {
+    result.dispose();
+  }
+});

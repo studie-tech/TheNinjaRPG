@@ -16,11 +16,11 @@ import {
   worldStructureLayout,
 } from "@/libs/rendering/world3d/structureLayout";
 import { createWorldStructures } from "@/libs/rendering/world3d/structures";
+import { buildWorldTerrain } from "@/libs/rendering/world3d/terrain";
 import {
-  buildWorldTerrain,
-  type TerrainBorder,
-} from "@/libs/rendering/world3d/terrain";
-import { createWorldTerrainMesh } from "@/libs/rendering/world3d/terrainMesh";
+  attachSectorSurface,
+  createWorldTerrainMesh,
+} from "@/libs/rendering/world3d/terrainMesh";
 import { createWorldVillageWalls } from "@/libs/rendering/world3d/walls";
 import { isWinterLandscape } from "@/libs/rendering/world3d/winterLandscape";
 import { hasWorldWaterDepth } from "@/libs/rendering/worldArt";
@@ -90,7 +90,7 @@ export const createWorldSector = async (
   options: SectorGroundOptions & {
     signal: AbortSignal;
     ground?: ReturnType<typeof prepareWorldSectorGround>;
-    border?: TerrainBorder;
+    terrain?: ReturnType<typeof buildWorldTerrain>;
     lightLayout?: boolean;
     /** Present the ground while independent decoration assets stream in. */
     onTerrainReady?: (root: Group) => void;
@@ -114,10 +114,10 @@ export const createWorldSector = async (
       options.ground ?? prepareWorldSectorGround(options);
     const roadLayout = getVillageRoadLayout(grid, roads);
     if (options.yieldToFrame) await options.yieldToFrame();
-    const terrain = buildWorldTerrain(grid, roads, options.border);
-    const world = createWorldTerrainMesh(terrain, sites, container.position);
-    owners.push(world);
-    container.add(world.container);
+    const terrain = options.terrain ?? buildWorldTerrain(grid, roads);
+    let world = createWorldTerrainMesh(terrain, sites, container.position);
+    owners.push({ dispose: () => world.dispose() });
+    attachSectorSurface(container, world.container);
     options.onTerrainReady?.(container);
     if (options.yieldToFrame) await options.yieldToFrame();
     const descriptions = sectorSpriteDescriptions({
@@ -152,6 +152,7 @@ export const createWorldSector = async (
               anchors: data.map.anchors,
             },
         container.position,
+        options.yieldToFrame,
       ),
       createWorldRoads(grid, roads, data.sector, {
         entrances: sites.map((site) => site.point),
@@ -178,7 +179,22 @@ export const createWorldSector = async (
       container,
       grid,
       sites,
-      terrain: world,
+      get terrain() {
+        return world;
+      },
+      // Border samples affect the ground only. Keep the existing trees, buildings,
+      // collisions and their shared contact texture when a neighbour changes.
+      replaceSurface: (data: typeof terrain) => {
+        const next = createWorldTerrainMesh(
+          data,
+          sites,
+          container.position,
+          world.shade,
+        );
+        world.dispose(false);
+        world = next;
+        attachSectorSurface(container, world.container);
+      },
       streets: roadLayout.segments,
       roads: paths,
       structures,

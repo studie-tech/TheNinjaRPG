@@ -21,6 +21,8 @@ import {
   windowMaterial,
 } from "@/libs/rendering/world3d/structureWindows";
 
+export const snowMaterial = "settled-snow";
+
 type Surface = {
   shell?: BufferGeometry;
   height: number;
@@ -48,7 +50,12 @@ export const createStructureBatches = (
     { material: MeshStandardMaterial; sites: Surface[] }
   >();
   const casters: { surface: Mesh; caster: Mesh }[] = [];
-  const draws: { mesh: BatchedMesh; sites: Surface[]; release: () => void }[] = [];
+  const draws: {
+    mesh: BatchedMesh;
+    sites: Surface[];
+    snow: boolean;
+    release: () => void;
+  }[] = [];
   return {
     add: (surface: Surface) => {
       const { mesh, shell } = surface;
@@ -56,6 +63,7 @@ export const createStructureBatches = (
       if (
         !(m instanceof MeshStandardMaterial) ||
         (!shell &&
+          m.name !== snowMaterial &&
           (m.name !== windowMaterial || !mesh.geometry.hasAttribute("windowGrid"))) ||
         m.transparent ||
         !mesh.geometry.index ||
@@ -95,20 +103,21 @@ export const createStructureBatches = (
           casters.push({ surface: mesh, caster });
         }
         if (sites.length < 2) continue;
-        const glass = material.name === windowMaterial;
+        const glass = material.name === windowMaterial,
+          snow = material.name === snowMaterial;
         const geometries = new Map<BufferGeometry, BufferGeometry>();
         let vertices = 0,
           indices = 0;
         for (const { mesh, shell } of sites) {
           const source = shell ?? mesh.geometry;
           if (geometries.has(source)) continue;
-          const compact = packSurface(source, glass);
+          const compact = snow ? source : packSurface(source, glass);
           vertices += compact.getAttribute("position").count;
           indices += compact.index?.count ?? 0;
           geometries.set(source, compact);
         }
         const mesh = new BatchedMesh(sites.length, vertices, indices, material);
-        mesh.name = glass ? "distant-panes" : "distant-buildings";
+        mesh.name = snow ? "roof-snow" : glass ? "distant-panes" : "distant-buildings";
         mesh.sortObjects = false;
         mesh.raycast = () => {};
         mesh.castShadow = mesh.receiveShadow = true;
@@ -145,6 +154,7 @@ export const createStructureBatches = (
           material.defines = { ...material.defines, VILLAGE_BATCH: 1 };
           configureStructureSurface(material, 0, light, {
             ...district,
+            pigments: snow ? undefined : district.pigments,
             height: 1,
             paint: 0.5,
           });
@@ -152,24 +162,26 @@ export const createStructureBatches = (
             configureWindowGrid(material, { value: true }, district.pigments?.lattice);
         });
         mesh.visible = false;
-        draws.push({ mesh, sites, release });
+        draws.push({ mesh, sites, snow, release });
         container.add(mesh);
       }
       groups.clear();
     },
     update: () => {
-      for (const { mesh, sites } of draws) {
+      for (const { mesh, sites, snow } of draws) {
         let visible = false;
         for (const [i, surface] of sites.entries()) {
           const { view } = surface.site;
-          const distant = surface.shell
-            ? surface.mesh.geometry === surface.shell
-            : view.pixels < (view.batchedPanes ? 180 : 154);
-          if (!surface.shell) view.batchedPanes = distant;
-          surface.mesh.visible = !distant;
+          const batched =
+            snow ||
+            (surface.shell
+              ? surface.mesh.geometry === surface.shell
+              : view.pixels < (view.batchedPanes ? 180 : 154));
+          if (!snow && !surface.shell) view.batchedPanes = batched;
+          surface.mesh.visible = !batched;
           // Restore all casters before the next view's shadow pass.
-          mesh.setVisibleAt(i, distant);
-          visible ||= distant;
+          mesh.setVisibleAt(i, batched);
+          visible ||= batched;
         }
         mesh.visible = visible;
       }

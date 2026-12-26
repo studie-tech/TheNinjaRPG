@@ -1305,10 +1305,14 @@ it("refreshes both sides of a grass and ice seam when the neighbouring map chang
     return tint.array.some((value, i) => i % 4 === 3 && value === 255);
   };
   expect(blended(724)).toBe(false);
+  const original = scene.sectors.get(724)!.model;
+  const shade = original.terrain.shade;
   setTerrain(east, "ice");
   await scene.updateWindow();
   expect(blended(724)).toBe(true);
   expect(blended(725)).toBe(true);
+  expect(scene.sectors.get(724)!.model).toBe(original);
+  expect(original.terrain.shade).toBe(shade);
   const model = scene.sectors.get(724)!.model;
   await scene.updateWindow();
   expect(scene.sectors.get(724)!.model).toBe(model);

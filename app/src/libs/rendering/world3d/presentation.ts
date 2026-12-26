@@ -3,10 +3,14 @@ import {
   type Camera,
   DepthStencilFormat,
   DepthTexture,
+  DynamicDrawUsage,
   Float32BufferAttribute,
+  type Group,
   HalfFloatType,
+  InstancedMesh,
   MathUtils,
   Mesh,
+  MeshStandardMaterial,
   OrthographicCamera,
   type Scene,
   ShaderMaterial,
@@ -17,6 +21,7 @@ import {
   WebGLRenderTarget,
 } from "three";
 
+import { WORLD_MODEL_SHADOW_LAYER } from "@/libs/rendering/world3d/modelInstances";
 import type { WorldDetails } from "@/libs/visualEffects";
 
 type Presentation = Pick<WorldDetails, "grading" | "bloom" | "antialias">;
@@ -31,8 +36,89 @@ export const createWorldPresentation = (renderer: WebGLRenderer) => {
     buffers?.dispose();
     buffers = undefined;
   };
+  // Compile a single unseen material at a time between frames. The camera, lights
+  // and linear target must match the colour pass for Three to reuse the program.
+  const pending = new Map<Group, Mesh[]>();
+  let idle: number | undefined;
+  const prepare = (
+    scene: Scene,
+    camera: Camera,
+    root: Group,
+    signal: AbortSignal,
+    busy: () => boolean,
+  ) => {
+    if (typeof requestIdleCallback !== "function" || signal.aborted) return;
+    pending.set(root, []);
+    signal.addEventListener("abort", () => pending.delete(root), { once: true });
+    const step = (deadline: IdleDeadline) => {
+      idle = undefined;
+      if (!pending.size) return;
+      idle = requestIdleCallback(step);
+      if (busy() || deadline.timeRemaining() < 3) return;
+      for (const [sector, queue] of pending) {
+        if (!queue.length) {
+          sector.traverse((object) => {
+            if (
+              object instanceof Mesh &&
+              object.material instanceof MeshStandardMaterial &&
+              !object.children.length &&
+              !object.layers.isEnabled(WORLD_MODEL_SHADOW_LAYER) &&
+              (!(object instanceof InstancedMesh) ||
+                object.instanceMatrix.usage === DynamicDrawUsage ||
+                object.visible) &&
+              !renderer.properties.has(object.material)
+            )
+              queue.push(object);
+          });
+        }
+        while (queue.length) {
+          const mesh = queue.pop();
+          if (
+            !mesh ||
+            !(mesh.material instanceof MeshStandardMaterial) ||
+            renderer.properties.has(mesh.material)
+          )
+            continue;
+          // A border update can detach a surface before its turn.
+          let owner = mesh.parent;
+          while (owner && owner !== sector) owner = owner.parent;
+          if (!owner) continue;
+          if (!queue.length) pending.delete(sector);
+          const target = renderer.getRenderTarget();
+          try {
+            if (buffers) renderer.setRenderTarget(buffers.source);
+            mesh.material.onBeforeRender(
+              renderer,
+              scene,
+              camera,
+              mesh.geometry,
+              mesh,
+              sector,
+            );
+            const programs = renderer.info.programs,
+              count = programs?.length ?? 0;
+            renderer.compile(mesh, camera, scene);
+            // Uniform reflection is otherwise deferred until the first visible draw.
+            programs?.[count]?.getUniforms();
+          } finally {
+            renderer.setRenderTarget(target);
+          }
+          return;
+        }
+        pending.delete(sector);
+        if (deadline.timeRemaining() < 3) return;
+      }
+    };
+    idle ??= requestIdleCallback(step);
+  };
   return {
-    dispose,
+    prepare,
+    dispose: () => {
+      if (idle !== undefined) cancelIdleCallback(idle);
+      idle = undefined;
+      pending.clear();
+      dispose();
+    },
     render: (
       scene: Scene,
       camera: Camera,

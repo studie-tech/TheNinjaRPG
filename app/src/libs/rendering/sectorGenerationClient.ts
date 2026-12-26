@@ -5,9 +5,15 @@ import {
   type GlobeClimateRequest,
   type SectorWorkerReply,
   type SectorWorkerRequest,
+  type TerrainMeshRequest,
   type TerrainWindowRequest,
 } from "@/libs/rendering/sectorGeneration";
 import { reportRendererFailure } from "@/libs/rendering/telemetry";
+import {
+  buildWorldTerrain,
+  type TerrainBorder,
+  type WorldTerrainData,
+} from "@/libs/rendering/world3d/terrain";
 
 /**
  * Sector generation for one travel scene, and the globe's climate field. In the browser it runs in a worker shared by every
@@ -37,6 +43,48 @@ export const createSectorGenerator = (
         }
       local ??= createSectorGeneration();
       return local.window(request);
+    },
+    terrain: async (grid, roads, border) => {
+      if (transport?.isAvailable()) {
+        const tiles = grid.toArray();
+        const first = tiles[0];
+        if (first)
+          try {
+            const geometry = await transport.terrain({
+              width: first.width,
+              origin: first.origin,
+              roads,
+              border,
+              cells: tiles.map(
+                ({
+                  col,
+                  row,
+                  spec,
+                  level,
+                  terrace,
+                  terraceRise,
+                  frozen,
+                  hasStructure,
+                  battleBiome,
+                }) => ({
+                  col,
+                  row,
+                  spec,
+                  level,
+                  terrace,
+                  terraceRise,
+                  frozen,
+                  hasStructure,
+                  battleBiome,
+                }),
+              ),
+            });
+            return { ...geometry, tiles };
+          } catch (error) {
+            if (!(error instanceof WorkerUnavailableError)) throw error;
+          }
+      }
+      return buildWorldTerrain(grid, roads, border);
     },
     globe: async (request) => {
       if (transport?.isAvailable())
@@ -150,6 +198,8 @@ export const createSectorWorkerTransport = (
         throw error;
       }
     },
+    terrain: (request: TerrainMeshRequest) =>
+      post<Omit<WorldTerrainData, "tiles">>({ type: "terrain", request }),
     globe: (request: GlobeClimateRequest) =>
       post<Uint8Array>({ type: "globe", request }),
   };
@@ -183,6 +233,11 @@ class WorkerUnavailableError extends Error {}
 export type WindowRequest = TerrainWindowRequest & { lightLayout: boolean };
 
 export type SectorGenerator = {
+  terrain: (
+    grid: Parameters<typeof buildWorldTerrain>[0],
+    roads: ReadonlySet<string>,
+    border: TerrainBorder,
+  ) => Promise<WorldTerrainData>;
   window: (request: WindowRequest) => Promise<Map<number, string>>;
   globe: (request: GlobeClimateRequest) => Promise<Uint8Array>;
 };

@@ -1,6 +1,8 @@
 import { expect, it, vi } from "bun:test";
 import {
+  Group,
   Mesh,
+  MeshStandardMaterial,
   PerspectiveCamera,
   Scene,
   ShaderMaterial,
@@ -10,6 +12,8 @@ import {
 } from "three";
 import { createWorldPresentation } from "@/libs/rendering/world3d/presentation";
 
+import { swapProperty } from "../../setup/browserGlobals";
+
 const fixture = () => {
   const view = new PerspectiveCamera();
   const scene = new Scene();
@@ -18,7 +22,11 @@ const fixture = () => {
   const targets: WebGLRenderTarget[] = [];
   const render = vi.fn((_object: Scene | Mesh) => targets.push(current));
   const extensions = { has: vi.fn(() => true) };
+  const compile = vi.fn();
   const presentation = createWorldPresentation({
+    compile,
+    properties: new WeakMap(),
+    info: { programs: [] },
     getContext: () => ({ getInternalformatParameter: () => new Int32Array([4, 2]) }),
     getDrawingBufferSize: (target: Vector2) => target.set(1501, 801),
     getRenderTarget: () => current,
@@ -36,6 +44,7 @@ const fixture = () => {
     previous,
     current: () => current,
     ...presentation,
+    compile,
     draw: (enabled: boolean, sunIntensity?: number) =>
       presentation.render(
         scene,
@@ -131,4 +140,45 @@ it("uses the scene depth for contact shading without adding a pass and releases 
   expect(dispose).toHaveBeenCalledTimes(1);
   expect(f.targets[4]?.depthTexture).toBeFalsy();
   f.dispose();
+});
+
+it("prepares unseen sector materials only while idle and skips retired surfaces", () => {
+  const f = fixture(),
+    root = new Group(),
+    controller = new AbortController();
+  const callbacks: IdleRequestCallback[] = [];
+  const restore = swapProperty(
+    globalThis,
+    "requestIdleCallback",
+    (callback: IdleRequestCallback) => callbacks.push(callback),
+  );
+  const step = () =>
+    callbacks.shift()?.({ timeRemaining: () => 10, didTimeout: false });
+  const first = new Mesh(undefined, new MeshStandardMaterial());
+  const second = new Mesh(undefined, new MeshStandardMaterial());
+  const detached = new Mesh(undefined, new MeshStandardMaterial());
+  root.add(first, detached, second);
+  f.scene.add(root);
+  let moving = true;
+  try {
+    f.draw(true);
+    f.prepare(f.scene, f.view, root, controller.signal, () => moving);
+    step();
+    expect(f.compile).not.toHaveBeenCalled();
+    moving = false;
+    step();
+    expect(f.compile).toHaveBeenCalledTimes(1);
+    expect(f.current()).toBe(f.previous);
+    detached.removeFromParent();
+    step();
+    expect(f.compile).toHaveBeenLastCalledWith(first, f.view, f.scene);
+    f.prepare(f.scene, f.view, root, controller.signal, () => moving);
+    controller.abort();
+    step();
+    expect(f.compile).toHaveBeenCalledTimes(2);
+    expect(callbacks).toHaveLength(0);
+  } finally {
+    restore();
+    f.dispose();
+  }
 });

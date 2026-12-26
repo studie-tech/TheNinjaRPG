@@ -4,6 +4,9 @@ import { retainSectorShadowBounds } from "@/libs/rendering/world3d/shadowBounds"
 /** Sector meshes are rigid. Wind and ice move in shaders and visibility changes only draw buffers. */
 export const placeTravelSector = (root: Group, position: Vector3, bounds?: Box3) => {
   if (!bounds) {
+    const fresh = root.matrixAutoUpdate;
+    root.position.set(0, 0, 0);
+    root.updateMatrix();
     root.traverse((part) => {
       if (!part.matrixAutoUpdate) return;
       part.updateMatrix();
@@ -14,10 +17,12 @@ export const placeTravelSector = (root: Group, position: Vector3, bounds?: Box3)
     retainSectorShadowBounds(root);
     bounds = new Box3().setFromObject(root).expandByScalar(1);
     // Only recentering or a forced ancestor update can move a frozen sector.
-    const update = root.updateMatrixWorld;
-    root.updateMatrixWorld = (force) => {
-      if (force || root.matrixWorldNeedsUpdate) update.call(root, force);
-    };
+    if (fresh) {
+      const update = root.updateMatrixWorld;
+      root.updateMatrixWorld = (force) => {
+        if (force || root.matrixWorldNeedsUpdate) update.call(root, force);
+      };
+    }
   }
   if (!root.position.equals(position)) {
     root.position.copy(position);

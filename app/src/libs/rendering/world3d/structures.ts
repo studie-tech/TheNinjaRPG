@@ -27,7 +27,10 @@ import {
   createStreetFittings,
   readStoneStairs,
 } from "@/libs/rendering/world3d/streetFittings";
-import { createStructureBatches } from "@/libs/rendering/world3d/structureBatch";
+import {
+  createStructureBatches,
+  snowMaterial,
+} from "@/libs/rendering/world3d/structureBatch";
 import { createStructureShell } from "@/libs/rendering/world3d/structureDetail";
 import {
   STRUCTURE_CLEARANCE,
@@ -220,7 +223,8 @@ export const createWorldStructures = async (
           distant?.traverse((node) => {
             if (node instanceof Mesh) distantParts.push(node);
           });
-          const surfaces: Mesh[] = [];
+          const surfaces: Mesh[] = [],
+            snow: Mesh[] = [];
           const available = overlaysLoaded.flatMap((detail) =>
             detail.status === "fulfilled" ? [detail.value] : [],
           );
@@ -229,6 +233,12 @@ export const createWorldStructures = async (
             object.traverse((child) => {
               if (!(child instanceof Mesh)) return;
               if (index === 0 && distant) surfaces.push(child);
+              if (
+                index > 0 &&
+                !Array.isArray(child.material) &&
+                child.material.name === snowMaterial
+              )
+                snow.push(child);
               // Snow and other fitted details retain their own materials, independent of regional dyes.
               if (index === 0 && palette)
                 child.material = Array.isArray(child.material)
@@ -301,6 +311,7 @@ export const createWorldStructures = async (
           const paint = Math.abs(
             (site.point.x * 0.187 + site.point.z * 0.237 + sector * 0.618) % 1,
           );
+          const surface = { site: foundation, height, paint, ground: site.point.y };
           // Both scenes share vertex attributes, transforms and palette slots.
           // Only the triangle indices change. Doors and collision keep full bounds.
           if (surfaces.length && surfaces.length === distantParts.length) {
@@ -357,17 +368,9 @@ export const createWorldStructures = async (
               return [{ mesh, near, far, shell, street }];
             });
             if (pairs.length) {
-              instance.updateMatrixWorld(true);
               for (const mesh of surfaces) {
                 const shell = pairs.find((pair) => pair.mesh === mesh)?.shell;
-                batches.add({
-                  mesh,
-                  shell,
-                  site: foundation,
-                  height,
-                  paint,
-                  ground: site.point.y,
-                });
+                batches.add({ ...surface, mesh, shell });
               }
             }
             const centre = bounds.getCenter(new Vector3());
@@ -402,6 +405,10 @@ export const createWorldStructures = async (
               }
             });
           }
+          // Prepare batch transforms after extracting shells in model space.
+          if (snow.length || surfaces.length) instance.updateMatrixWorld(true);
+          // Fitted snow has a single full-resolution surface at every distance.
+          for (const mesh of snow) batches.add({ ...surface, mesh });
           lighting.push(
             configureWorldCloudMaterials(instance, (material) => {
               configureStructureSurface(material, site.point.y, windowLight, {

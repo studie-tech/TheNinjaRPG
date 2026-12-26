@@ -46,10 +46,19 @@ export const createWorldScenery = async (
   cellSize = 16,
   dressing?: SectorDressing,
   sectorPosition?: Vector3,
+  yieldToFrame?: () => Promise<void>,
 ) => {
   signal.throwIfAborted();
   const layout = worldSceneryLayout(descriptions, grid, published, dressing);
-  return instanceWorldScenery(layout, grid, signal, cellSize, dressing, sectorPosition);
+  return instanceWorldScenery(
+    layout,
+    grid,
+    signal,
+    cellSize,
+    dressing,
+    sectorPosition,
+    yieldToFrame,
+  );
 };
 
 /** Build the batches from the same placements used to choose combat footing. */
@@ -61,6 +70,7 @@ export const instanceWorldScenery = async (
   cellSize = Infinity,
   dressing?: SectorDressing,
   sectorPosition?: Vector3,
+  yieldToFrame?: () => Promise<void>,
 ) => {
   signal.throwIfAborted();
   const canopy = dressing && villageArchitecture(dressing.sector)?.canopy;
@@ -99,6 +109,8 @@ export const instanceWorldScenery = async (
         releases.push(lease.release);
         try {
           const source = await lease.resource;
+          // Cached media can resolve together. Share the window budget even on cache hits.
+          if (yieldToFrame) await yieldToFrame();
           signal.throwIfAborted();
           const cover =
             !locationId && id !== "camp.lantern-post" && definition.displayHeight < 2.1;

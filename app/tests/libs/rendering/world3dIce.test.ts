@@ -12,6 +12,7 @@ import { createHexGrid } from "@/libs/hexgrid";
 import * as textures from "@/libs/rendering/world3d/modelTextures";
 import { buildWorldTerrain, worldGroundPoint } from "@/libs/rendering/world3d/terrain";
 import {
+  attachSectorSurface,
   createWorldTerrainMesh,
   visibleWorldIce,
 } from "@/libs/rendering/world3d/terrainMesh";
@@ -112,12 +113,17 @@ it("selects visible ice in world coordinates and ignores hidden, distant or subm
     camera = new PerspectiveCamera(50, 1, 0.1, 50);
   const tile = f.data.tiles[0]!,
     centre = worldGroundPoint(tile, tile.width);
-  scene.add(f.terrain.container);
+  const sector = new Group();
+  scene.add(sector);
+  attachSectorSurface(sector, f.terrain.container);
   f.terrain.container.position.set(13, 1.5, -8);
   scene.updateMatrixWorld(true);
   camera.position.set(centre.x + 13, 5, centre.z + 1);
   camera.lookAt(centre.x + 13, 1.5, centre.z - 8);
   expect(visibleWorldIce(scene, camera)?.height).toBeCloseTo(1.5 - 0.18);
+  sector.visible = false;
+  expect(visibleWorldIce(scene, camera)).toBeUndefined();
+  sector.visible = true;
   f.terrain.container.visible = false;
   expect(visibleWorldIce(scene, camera)).toBeUndefined();
   f.terrain.container.visible = true;
