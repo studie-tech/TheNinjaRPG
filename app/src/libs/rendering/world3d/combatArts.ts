@@ -14,6 +14,7 @@ import {
 
 import { type CombatArt, combatArts } from "./combatArt";
 
+const signs = [-1, 1] as const;
 const tau = Math.PI * 2,
   { sin, cos, pow, sqrt, min, max } = Math;
 const random = (i: number) => {
@@ -339,6 +340,158 @@ export function createCombatArts() {
     }
     vertexCount = indexCount = 0;
   }
+  /** Orient a physical projectile along its trajectory in the shared cast buffer. */
+  function thrownWeapon(
+    shape: NonNullable<CombatArt["flight"]>,
+    center: V,
+    pitch: number,
+    a: number,
+    color: number,
+  ) {
+    const c = cos(pitch),
+      h = sin(pitch);
+    const point = (x: number, height = 0, z = 0) =>
+      offset(center, c * x - h * height, h * x + c * height, z);
+    if (shape === "star") {
+      const corner = (angle: number, r: number) =>
+        point(r * cos(angle), r * sin(angle) * 0.76, -r * sin(angle) * 0.65);
+
+      for (let i = 0; i < 4; i++) {
+        const angle = a + (i * tau) / 4,
+          tip = corner(angle, 0.139);
+        face(center, tip, corner(angle + tau / 4, 0.049), 0xe8faff, 1);
+        face(center, tip, corner(angle - tau / 4, 0.049), 0x293950, 1);
+      }
+    } else if (shape === "paper") {
+      const card = (x: number, b: number) => point(x, 0.062 * b, 0.042 * b * sin(a));
+      for (const side of signs) {
+        const edge = card(0.102 * side, 1);
+        face(edge, card(0.102 * side, -1), card(-0.102 * side, -1), 0xfff1d9, 1);
+        face(card(0.085 * side, 0), card(0, 0.71), card(0, -0.71), color, 1);
+      }
+    } else if (
+      shape === "stone" ||
+      shape === "shot" ||
+      shape === "beetle" ||
+      shape === "bird"
+    ) {
+      // Stagger the two belts of facets to break up the outline of tumbling rock.
+      const rock = shape === "stone",
+        shot = shape === "shot",
+        bird = shape === "bird";
+      const r = rock ? 0.248 : shot ? 0.15 : 0.083;
+      const belt = (i: number, side: number) => {
+        const k = ((i + 0.25 * side) * tau) / 6 + (rock ? a * 0.25 : 0);
+        const radius = r * (rock ? 0.84 + 0.16 * sin(3 * (i % 6) + side) : 0.87);
+        return point(side * r * (bird ? 0.94 : 0.5), radius * cos(k), radius * sin(k));
+      };
+      const coat = rock ? 0xa57452 : shot ? 0x495268 : 0xeee0c2;
+      const edge = rock ? 0x523e36 : shot ? 0x222334 : 0xac8869;
+      for (const side of signs) {
+        const pole = point(side * r * (bird ? 2.16 : 1));
+        for (let i = 0; i < 6; i++) {
+          const v = belt(i, side),
+            w = belt(i + 1, side);
+          const tint = v.y + w.y > 2 * center.y ? coat : edge;
+          face(v, w, pole, tint, 0.86);
+          face(v, w, belt(i + (side > 0 ? 1 : 0), -side), tint, 1);
+        }
+        if (!rock && !shot) {
+          const wing = point(
+            -0.094,
+            0.12 * sin(a * 1.6) + 0.06,
+            side * (bird ? 0.31 : 0.16),
+          );
+          face(wing, point(0.089, 0.043), point(-0.098, 0.024), 0xfff9dc, 1);
+          face(
+            wing,
+            point(-0.098, 0.024),
+            point(-0.14, -0.024, side * 0.13),
+            0xbe9171,
+            1,
+          );
+        }
+      }
+      if (shot) star(point(0.03, 0.095), 0.08, color, 0.85);
+    } else if (shape === "blade") {
+      for (let i = 0; i < 5; i++) {
+        const rim = (angle: number) => point(0, 0.067 * cos(angle), 0.067 * sin(angle));
+        const v = rim(a + (i * tau) / 5),
+          w = rim(a + ((i + 1) * tau) / 5);
+        face(v, w, point(0.29), i % 2 ? color : 0xe9efff, 1);
+        face(w, v, point(-0.16), i % 2 ? 0x362d42 : 0x736166, 1);
+      }
+    } else if (shape === "senbon" || shape === "arrow") {
+      const arrow = shape === "arrow",
+        l = arrow ? 0.36 : 0.145;
+      trail(
+        1,
+        (s) => point(l * (0.82 - 1.82 * s)),
+        arrow ? 0.014 : 0.013,
+        arrow ? 0x594532 : 0x263244,
+        1,
+        false,
+        0,
+      );
+      if (!arrow)
+        trail(1, (s) => point(l * (0.85 - 1.6 * s), 0.009), 0.007, color, 1, false, 0);
+      face(
+        point(l),
+        point(l * 0.8, 0.026, -0.018),
+        point(l * 0.8, -0.026, 0.018),
+        color,
+        1,
+      );
+      if (arrow)
+        for (const side of signs)
+          face(point(-l), point(-l, side * 0.046), point(-0.23), color, 1);
+    } else if (shape === "hook") {
+      trail(1, (s) => point(0.12 - 0.29 * s), 0.024, 0x29334b, 1, false, 0);
+      for (const side of signs)
+        trail(
+          6,
+          (s) =>
+            point(
+              0.015 + 0.119 * sin(s * Math.PI),
+              side * 0.068 * (1 - cos(s * Math.PI)),
+            ),
+          0.02,
+          color,
+          0.95,
+          false,
+          0,
+        );
+    } else {
+      // Split the bevel across a dark spine, leaving a wrapped grip and open pommel.
+      const tip = point(0.174),
+        heel = point(-0.064);
+      for (const side of signs) {
+        const edge = point(0.004, side * 0.052, -side * 0.036);
+        for (const bevel of signs) {
+          const ridge = point(0.004, bevel * 0.014, bevel * 0.02);
+          const tint = side > 0 ? 0x293549 : color;
+          face(heel, ridge, edge, tint, 0.76);
+          face(ridge, tip, edge, tint, 1);
+        }
+      }
+      trail(1, (s) => point(-0.052 - 0.103 * s), 0.017, 0x242034, 1, false, 0);
+      trail(1, (s) => point(-0.061 - 0.016 * s), 0.019, 0xc79962, 1, false, 0);
+      trail(
+        8,
+        (s) =>
+          point(
+            -0.178 + 0.026 * cos(s * tau),
+            0.021 * sin(s * tau),
+            -0.016 * sin(s * tau),
+          ),
+        0.008,
+        0x253650,
+        1,
+        false,
+        0,
+      );
+    }
+  }
   /** Impact and release clocks start at contact, flight uses normalized progress. */
   function draw(
     camera: Camera,
@@ -367,7 +520,7 @@ export function createCombatArts() {
     cursor = 0;
     const id = art.flight === "fire" ? "fire" : art.family,
       [baseColor, hit] = combatArts[id];
-    scale = art.scale;
+    scale = art.flight === "fire" ? art.scale * 0.62 : art.scale;
     opacity = alpha;
     paint = art.color === baseColor ? undefined : art.color;
     const floor = surface || id === "field";
@@ -492,23 +645,49 @@ export function createCombatArts() {
         if (phase !== "loop") aura(offset(tile, 0, h, 0), r, color, fade * 0.56);
       }
     } else if (id === "flight") {
-      const f = clamp((t - 0.43) / 0.46);
-      if (t >= 0.43 && f < 1) {
-        const path = (s: number) =>
-          p(
+      const f = phase === "flight" ? time : (t - 0.43) / 0.46;
+      if (f >= 0 && f < 1) {
+        const shape = art.flight ?? "bolt";
+        const energy = shape === "bolt" || shape === "arc";
+        const distance = Math.hypot(d, y);
+        const lift = min(energy ? 0.25 : 0.13, distance * 0.04);
+        const path = (s: number, lane = 0) => {
+          // The pair leaves one hand and converges on one hit, even on a short throw.
+          const arc = sin(Math.PI * s);
+          const spread = lane * arc;
+          return p(
             d * s,
-            y * s + 0.29 * sin(Math.PI * s) + (phase === "cast" ? 1.2 / scale : 0),
-            0,
+            y * s + lift * arc + spread * 0.13 + (phase === "cast" ? 1.2 / scale : 0),
+            -spread * 0.105,
           );
+        };
         const at = path(f);
-        const tail = min(f, 1.9 / max(0.01, d));
+        const tail = min(f, (energy ? 1.4 : 1.05) / max(0.01, distance));
         const a = t * 24;
-        const point = (x: number, r: number, angle = 0) =>
-          offset(at, x, r * cos(a + angle), r * sin(a + angle));
-        trail(12, (s) => path(f - tail * s), 0.061, color, 0.87);
-        aura(at, 0.58, color, 0.48);
-        light(at, color, 5);
-        if (art.flight === "arc") {
+        if (energy) {
+          trail(12, (s) => path(f - tail * s), 0.05, color, 0.8);
+          aura(at, 0.48, color, 0.44);
+          light(at, color, 4);
+        } else {
+          // A narrow streak keeps small steel readable at tactical zoom without a point light.
+          for (let lane = shape === "twin" ? -1 : 0; lane <= 1; lane += 2) {
+            const center = lane ? path(f, lane) : at;
+            const pitch = Math.atan2(
+              y + (lift + lane * 0.13) * Math.PI * cos(Math.PI * f),
+              d,
+            );
+            trail(
+              6,
+              (s) => path(f - tail * s, lane),
+              shape === "stone" ? 0.043 : 0.022,
+              color,
+              0.66,
+            );
+            aura(center, 0.18, color, 0.23);
+            thrownWeapon(shape, center, pitch, a, color);
+          }
+        }
+        if (shape === "arc") {
           for (let i = 0; i < 2; i++)
             trail(
               25,
@@ -516,8 +695,8 @@ export function createCombatArts() {
                 offset(
                   at,
                   0.29 * cos(s * 3.14 - 1.57) - 0.18 * i,
-                  (s - 0.5) * 1.3,
-                  (s - 0.5) * 1.25,
+                  (s - 0.5) * 1.04,
+                  (s - 0.5) * 1.0,
                 ),
               i ? 0.044 : 0.22,
               color,
@@ -525,29 +704,7 @@ export function createCombatArts() {
               true,
               5,
             );
-        } else if (art.flight === "star" || art.flight === "paper") {
-          const count = art.flight === "star" ? 4 : 2;
-          for (let i = 0; i < count; i++) {
-            const angle = a + (i * tau) / count;
-            const corner = (k: number, r: number) =>
-              offset(at, r * cos(k), r * sin(k) * 0.79, -r * sin(k) * 0.61);
-            const v = corner(angle, 0.43),
-              w = corner(angle + 1.57, count === 4 ? 0.135 : 0.26);
-            face(at, v, w, 0xe8faff, 1);
-            face(at, w, corner(angle + 3.14, count === 4 ? 0.045 : 0.43), color, 1);
-            if (count === 4) face(at, v, corner(angle - 1.57, 0.135), 0x526998, 1);
-          }
-        } else if (art.flight === "blade" || art.flight === "stone") {
-          const blade = art.flight === "blade";
-          for (let i = 0; i < 6; i++) {
-            const v = point(0, blade ? 0.107 : 0.29, (i * tau) / 6),
-              w = point(0, blade ? 0.107 : 0.29, ((i + 1) * tau) / 6);
-            face(v, w, point(blade ? 0.52 : 0.32, 0), i % 2 ? color : 0xe9efff, 1);
-            face(w, v, point(-0.32, 0), i % 2 ? 0x362d42 : 0x736166, 1);
-          }
-          if (blade)
-            trail(1, (s) => point(-0.24 - s * 0.34, 0), 0.052, 0xb78552, 1, false);
-        } else {
+        } else if (shape === "bolt") {
           aura(at, 0.32, color, 2);
           star(at, 0.36, color, 0.95, a);
           for (let i = 0; i < 3; i++)
@@ -727,13 +884,15 @@ export function createCombatArts() {
       if ((phase === "cast" || phase === "flight") && alpha > 0) {
         light(at, 0xff5812, alpha * 10);
         aura(at, 1.15, c, 0.74 * alpha);
+        // Limit the wake in world units without shrinking the flame as range increases.
         const tail = clamp(f * 1.72);
+        const reach = phase === "flight" ? min(1, 3.8 / max(d, 0.01)) : 1;
         for (let i = 0; i < 17; i++) {
           const k = (random(i) + t * 1.8) % 1,
             along = k * tail,
             a = i * 2.39 + along * 6;
           const q = offset(
-            path(max(0, f - along * 0.57)),
+            path(max(0, f - along * 0.57 * reach)),
             (-0.25 - 0.27 * random(i)) * tail,
             (0.19 + along * 0.41) * cos(a) + 0.21 * along,
             0.36 * sin(a),
@@ -754,7 +913,7 @@ export function createCombatArts() {
           trail(
             24,
             (s) => {
-              const k = max(0, f - s * (0.44 + random(i) * 0.26) * tail),
+              const k = max(0, f - s * (0.44 + random(i) * 0.26) * tail * reach),
                 ang = i * 2.15 + t * 11 - s * 5,
                 r = 0.16 + 0.36 * s;
               return offset(path(k), 0, r * cos(ang) + s * 0.29, r * sin(ang));
@@ -767,7 +926,12 @@ export function createCombatArts() {
           const k = (random(i) + t * 1.82) % 1,
             a = i * 2.4,
             r = 0.21 + k * 0.45;
-          const q = offset(path(max(0, f - k * 0.54)), 0, r * cos(a), r * sin(a));
+          const q = offset(
+            path(max(0, f - k * 0.54 * reach)),
+            0,
+            r * cos(a),
+            r * sin(a),
+          );
           mark(q, 0.12, 0.038, g, alpha * (1 - k), 3, 0.25);
         }
         aura(at, 0.55, g, 1.43 * alpha);

@@ -265,3 +265,16 @@ it("wears the reviewed item only on the caster, including equipment without effe
   }
   expect(battlefieldSceneOf("JUTSU", "other", item)).toBeNull();
 });
+
+it("keeps the original action on a preview flight for shared projectile artwork", async () => {
+  await preview(
+    battlefieldSceneOf("JUTSU", "paired-throw", {
+      target: "OTHER_USER",
+      effects: [{ type: "damage", projectileAnimation: "steel" }],
+    }),
+  );
+  expect(frames.at(-1)?.battle.groundEffects[0]).toMatchObject({
+    projectileOnly: true,
+    soundOrigin: { actionId: "paired-throw" },
+  });
+});

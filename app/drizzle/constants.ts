@@ -3328,6 +3328,7 @@ export const RANKED_LOADOUT_MAX_POISON_ITEMS = 1;
 export const RANKED_LOADOUT_MAX_INCREASECOST_ITEMS = 1;
 
 // Game assets
+export const ID_TWIN_KUNAI = "3v9c1SHlD2GLPF2HW1_Sc";
 export const ID_ACADEMY_BARRIER = "academy-training-barrier";
 export const ID_ACADEMY_CINDER_FIELD = "academy-cinder-field";
 export const ID_ANIMATION_SMOKE = "gkYHdSzsHu";
