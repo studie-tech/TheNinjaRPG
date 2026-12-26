@@ -9,6 +9,7 @@ import {
 } from "@testing-library/react";
 import * as client from "@/app/_trpc/client";
 import { SectorPlayerStatus } from "@/components/layout/SectorPlayerStatus";
+import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
 import {
   getCombatStatCap,
   getUserCaps,
@@ -28,7 +29,7 @@ import {
 let user: Record<string, unknown>;
 const toggle = vi.fn();
 beforeEach(() => {
-  installBrowserGlobals();
+  installBrowserGlobals({ scrollIntoView: true });
   toggle.mockClear();
   vi.spyOn(sleep, "useSleepToggle").mockReturnValue({
     toggleSleep: toggle,
@@ -254,6 +255,30 @@ it("keeps the player menu and character shortcuts mutually exclusive", () => {
   expect(button.getAttribute("aria-expanded")).toBe("true");
   view.rerender(status(true));
   expect(button.getAttribute("aria-expanded")).toBe("false");
+});
+
+it("dismisses character shortcuts before the open game screen on Escape", () => {
+  const changeScreen = vi.fn();
+  const view = render(
+    <>
+      <SectorPlayerStatus hasLocation />
+      <Dialog open modal={false} onOpenChange={changeScreen}>
+        <DialogContent onInteractOutside={(event) => event.preventDefault()}>
+          <DialogTitle>Bank</DialogTitle>
+        </DialogContent>
+      </Dialog>
+    </>,
+  );
+  const button = view.getByRole("button", { name: "Character shortcuts" });
+  fireEvent.click(button);
+  const village = view.getByRole("link", { name: "Horizon" });
+  act(() => village.focus());
+  fireEvent.keyDown(village, { key: "Escape" });
+  expect(changeScreen).not.toHaveBeenCalled();
+  expect(button.getAttribute("aria-expanded")).toBe("false");
+  expect(document.activeElement).toBe(button);
+  fireEvent.keyDown(button, { key: "Escape" });
+  expect(changeScreen).toHaveBeenCalledWith(false);
 });
 
 it("closes character shortcuts on link activation and external navigation", () => {

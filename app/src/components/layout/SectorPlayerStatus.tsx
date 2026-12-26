@@ -42,6 +42,8 @@ export function SectorPlayerStatus({
   const pathname = usePublicPathname();
   const [expanded, setExpanded] = useState(false);
   const [detailsOpen, setDetailsOpen] = useState(false);
+  const shortcutsTrigger = useRef<HTMLButtonElement>(null);
+  const shortcutsPanel = useRef<HTMLElement>(null);
   const resources = useRef<HTMLFieldSetElement>(null);
   const detailsFocus = useRef<string | null>(null);
   const detailsTitle = useRef<HTMLHeadingElement>(null);
@@ -51,6 +53,26 @@ export function SectorPlayerStatus({
   useEffect(() => {
     if (isPlayerMenuOpen) setExpanded(false);
   }, [isPlayerMenuOpen]);
+  useEffect(() => {
+    if (!expanded) return;
+    // Radix listens on document capture for the route dialog behind these controls.
+    const dismissShortcuts = (event: KeyboardEvent) => {
+      if (
+        event.key !== "Escape" ||
+        event.defaultPrevented ||
+        !(event.target instanceof Node) ||
+        (event.target !== shortcutsTrigger.current &&
+          !shortcutsPanel.current?.contains(event.target))
+      )
+        return;
+      event.preventDefault();
+      event.stopPropagation();
+      setExpanded(false);
+      shortcutsTrigger.current?.focus();
+    };
+    window.addEventListener("keydown", dismissShortcuts, true);
+    return () => window.removeEventListener("keydown", dismissShortcuts, true);
+  }, [expanded]);
   const inspectResources = () => {
     detailsFocus.current =
       document.activeElement?.getAttribute("data-resource") ?? null;
@@ -113,6 +135,7 @@ export function SectorPlayerStatus({
           <ProfileMoney hasLocation={hasLocation} compact />
           <button
             type="button"
+            ref={shortcutsTrigger}
             className="player-status-expand"
             aria-label="Character shortcuts"
             aria-expanded={expanded}
@@ -125,6 +148,7 @@ export function SectorPlayerStatus({
           </button>
         </div>
         <section
+          ref={shortcutsPanel}
           hidden={!expanded}
           className="player-status-more world-glass"
           aria-label="Character shortcuts"
