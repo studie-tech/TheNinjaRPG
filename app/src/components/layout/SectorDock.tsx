@@ -55,6 +55,7 @@ export function SectorDock({
   const buildingLink = useBuildingLink();
   const pathname = usePublicPathname();
   const dock = useRef<HTMLDivElement>(null);
+  const returnFocus = useRef<HTMLElement | null>(null);
   useBottomNavInset(dock);
   const [panel, setPanel] = useState<Panel | null>(null);
   const [saved, save] = useLocalStorage<string[]>(`world-dock-${userData?.userId}`, []);
@@ -76,9 +77,12 @@ export function SectorDock({
       ? saved
       : defaults;
   const slots = [...pins.slice(0, 3), "activity", ...pins.slice(3)];
-  const close = () => setPanel(null);
+  const closeForSelection = () => {
+    returnFocus.current = null;
+    setPanel(null);
+  };
   const openMenu = () => {
-    close();
+    closeForSelection();
     onRightSideBarOpenChange(true);
   };
   useEffect(() => {
@@ -114,7 +118,7 @@ export function SectorDock({
             {...buildingLink(system?.href ?? option.href)}
             title={`${option.name} (${index + 1})`}
             aria-label={option.name}
-            onClick={close}
+            onClick={closeForSelection}
           >
             <option.icon aria-hidden />
             <span>{option.name}</span>
@@ -123,7 +127,7 @@ export function SectorDock({
             )}
           </Link>
         ) : (
-          <ActivityDockButton label="Activity" onSelect={close} />
+          <ActivityDockButton label="Activity" onSelect={closeForSelection} />
         )}
       </div>
     );
@@ -196,17 +200,32 @@ export function SectorDock({
       <Dialog
         open={!!panel}
         onOpenChange={(open) => {
-          if (!open) close();
+          if (!open) setPanel(null);
         }}
       >
         <DialogContent
           overlayClassName="bg-black/40"
           className={panel === "wheel" ? "world-wheel" : "world-panel world-glass"}
           showCloseButton={panel !== "wheel"}
+          onOpenAutoFocus={() => {
+            // Keyboard shortcuts can open the same dialog from anywhere on the map.
+            returnFocus.current =
+              document.activeElement instanceof HTMLElement
+                ? document.activeElement
+                : null;
+          }}
+          onCloseAutoFocus={(event) => {
+            event.preventDefault();
+            if (
+              returnFocus.current?.isConnected &&
+              document.activeElement === document.body
+            )
+              returnFocus.current.focus({ preventScroll: true });
+          }}
           onKeyDown={(event) => {
             if (panel !== "wheel" || event.metaKey || event.ctrlKey || event.altKey)
               return;
-            if (event.key.toLowerCase() === "r") close();
+            if (event.key.toLowerCase() === "r") setPanel(null);
             if (/^[1-8]$/.test(event.key))
               event.currentTarget
                 .querySelector<HTMLElement>(`[data-key="${event.key}"] :is(button,a)`)
@@ -277,7 +296,7 @@ export function SectorDock({
               </button>
             </>
           )}
-          {panel === "village" && <VillageDirectory onSelect={close} />}
+          {panel === "village" && <VillageDirectory onSelect={closeForSelection} />}
         </DialogContent>
       </Dialog>
     </>

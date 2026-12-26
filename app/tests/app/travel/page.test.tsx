@@ -313,6 +313,33 @@ it("switches the retained tutorial map from the bottom bar and pauses its contro
   expect(mutation.mutate).not.toHaveBeenCalled();
 });
 
+it.each(["Edit shortcuts", "Shortcut wheel", "R"])(
+  "returns focus to the opener after cancelling %s",
+  async (name) => {
+    const view = render(<TravelNavigationHarness>{null}</TravelNavigationHarness>);
+    const opener =
+      name === "R"
+        ? view.getByRole("link", { name: "Village" })
+        : view.getByRole("button", { name });
+    opener.focus();
+    if (name === "R") fireEvent.keyDown(opener, { key: "r" });
+    else fireEvent.click(opener);
+    fireEvent.keyDown(view.getByRole("dialog"), { key: "Escape" });
+    await flushRadixFocus();
+    expect(document.activeElement === opener).toBe(true);
+  },
+);
+
+it("leaves focus with the destination when the wheel opens Menu", async () => {
+  const view = render(<TravelNavigationHarness>{null}</TravelNavigationHarness>);
+  const opener = view.getByRole("button", { name: "Shortcut wheel" });
+  opener.focus();
+  fireEvent.click(opener);
+  fireEvent.click(view.getByRole("button", { name: "Menu" }));
+  await flushRadixFocus();
+  expect(document.activeElement === opener).toBe(false);
+});
+
 it("returns from the globe with the center shortcut and restores Village without moving", () => {
   const view = render(
     <TravelNavigationHarness>

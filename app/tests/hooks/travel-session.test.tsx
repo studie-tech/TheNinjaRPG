@@ -695,6 +695,13 @@ describe("travel session ownership", () => {
     act(() => test.result.current.openWorldMap(3));
     expect(test.result.current.globeFocusSector).toBe(2);
     expect(test.result.current.globeFocusRevision).toBe(0);
+    act(() => test.result.current.setActiveTab(test.result.current.sectorLink));
+    act(() => test.result.current.openWorldMap(2));
+    expect(test.result.current.globeFocusSector).toBe(2);
+    expect(test.result.current.globeFocusRevision).toBe(1);
+    act(() => test.result.current.setFocusSector(null));
+    act(() => test.result.current.openWorldMap(2));
+    expect(test.result.current.globeFocusSector).toBe(2);
     act(() => test.result.current.handleGlobalMove(3));
     expect(announce).toHaveBeenCalledWith(expect.objectContaining({ success: false }));
     expect(test.read).not.toHaveBeenCalledWith(

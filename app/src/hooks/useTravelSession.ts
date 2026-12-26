@@ -259,18 +259,6 @@ export function useTravelSession(isInteractive = true) {
   const sectorLink = hasCurrentSector ? "You" : "";
   const globalLink = `Global`;
 
-  const openWorldMap = useCallback(
-    (sector?: number) => {
-      if (!tutorialRunning && sector !== undefined) {
-        setFocusSector(sector);
-        // A retained globe may have rotated away from the same tracked objective.
-        setGlobeFocusRevision((previous) => previous + 1);
-      }
-      setActiveTab(globalLink);
-    },
-    [tutorialRunning, globalLink],
-  );
-
   // Quick travel form
   const quickTravelForm = useForm<SectorFormInput, unknown, SectorForm>({
     mode: "all",
@@ -309,6 +297,22 @@ export function useTravelSession(isInteractive = true) {
       : tutorialObjectiveSector !== null && tutorialObjectiveSector !== userData.sector
         ? tutorialObjectiveSector
         : null;
+
+  const openWorldMap = useCallback(
+    (sector?: number) => {
+      if (
+        sector !== undefined &&
+        (!tutorialRunning || sector === tutorialFocusSector)
+      ) {
+        setFocusSector(sector);
+        // A retained globe may have rotated away from the same tracked objective.
+        setGlobeFocusRevision((previous) => previous + 1);
+      }
+      setActiveTab(globalLink);
+    },
+    [tutorialRunning, tutorialFocusSector, globalLink],
+  );
+
   const tutorialSetFocusRef = useRef<number | null>(null);
   useEffect(() => {
     if (tutorialFocusSector !== null) {
