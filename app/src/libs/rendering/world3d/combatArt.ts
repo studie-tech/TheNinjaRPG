@@ -1,3 +1,5 @@
+import { ID_TWIN_KUNAI } from "@/drizzle/constants";
+
 /** A family determines the silhouette. Pigment and scale vary independently by tag. */
 export const combatArts = {
   fire: [0xff5921, 0.89],
@@ -24,7 +26,22 @@ export type CombatArt = {
   family: ArtFamily;
   color: number;
   scale: number;
-  flight?: "blade" | "star" | "arc" | "stone" | "paper" | "bolt" | "fire";
+  flight?:
+    | "bird"
+    | "beetle"
+    | "kunai"
+    | "twin"
+    | "senbon"
+    | "hook"
+    | "arrow"
+    | "shot"
+    | "blade"
+    | "star"
+    | "arc"
+    | "stone"
+    | "paper"
+    | "bolt"
+    | "fire";
 };
 
 const pigments: [RegExp, number][] = [
@@ -73,8 +90,15 @@ const shapes: [RegExp, ArtFamily][] = [
 const flights: [RegExp, NonNullable<CombatArt["flight"]>][] = [
   [/shuriken/, "star"],
   [/arc|crescent/, "arc"],
-  [/arrow|hook|senbon|kunai|bone|shard/, "blade"],
-  [/stone|shot|clay/, "stone"],
+  [/kunai/, "kunai"],
+  [/senbon/, "senbon"],
+  [/arrow/, "arrow"],
+  [/hook/, "hook"],
+  [/bone|shard/, "blade"],
+  [/shot/, "shot"],
+  [/clay bird/, "bird"],
+  [/clay beetle/, "beetle"],
+  [/stone|clay/, "stone"],
   [/paper|card/, "paper"],
   [/fire|flame/, "fire"],
 ];
@@ -84,6 +108,7 @@ export function resolveCombatArt(
   name: string,
   scale = 1,
   projectile = false,
+  actionId?: string,
 ): CombatArt | undefined {
   const key = name.toLowerCase();
   if (!key || key === "blank animation") return;
@@ -93,6 +118,27 @@ export function resolveCombatArt(
   if (!family) return;
   const color =
     pigments.find(([pattern]) => pattern.test(key))?.[1] ?? combatArts[family][0];
+  if (projectile) {
+    const shape = flights.find(([pattern]) => pattern.test(key))?.[1] ?? "bolt";
+    // Held weapons have physical dimensions. Atlas padding must not turn a knife into a spear.
+    const magic = shape === "fire" || shape === "arc" || shape === "bolt";
+    const size =
+      magic || shape === "stone"
+        ? Math.min(
+            1.15,
+            Math.max(
+              0.55,
+              Math.sqrt(Math.max(0, scale)) * (/small/.test(key) ? 0.57 : 0.78),
+            ),
+          )
+        : Math.min(1.1, Math.max(0.85, 0.9 + 0.08 * scale));
+    return {
+      family,
+      color,
+      scale: size,
+      flight: shape === "kunai" && actionId === ID_TWIN_KUNAI ? "twin" : shape,
+    };
+  }
   // Atlas scales include transparent margins. Compress their range around a single hex.
   const size =
     family === "field"
@@ -104,8 +150,5 @@ export function resolveCombatArt(
             Math.sqrt(Math.max(0, scale)) * (/small/.test(key) ? 0.66 : 0.88),
           ),
         );
-  const art: CombatArt = { family, color, scale: size };
-  if (projectile)
-    art.flight = flights.find(([pattern]) => pattern.test(key))?.[1] ?? "bolt";
-  return art;
+  return { family, color, scale: size };
 }

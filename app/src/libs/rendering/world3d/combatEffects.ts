@@ -275,7 +275,12 @@ export const createWorldCombatEffects = (options: {
             loads.push(
               (async () => {
                 const art = asset.name
-                  ? resolveCombatArt(asset.name, effect.projectileScale, true)
+                  ? resolveCombatArt(
+                      asset.name,
+                      effect.projectileScale,
+                      true,
+                      effect.soundOrigin?.actionId ?? effect.actionId,
+                    )
                   : undefined;
                 const clip = art
                   ? undefined

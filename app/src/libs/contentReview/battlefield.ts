@@ -108,6 +108,9 @@ export const battlefieldSceneOf = (
   );
   return {
     effects,
+    ...(entityId && effects.some((e) => e.projectileAnimation)
+      ? { actionId: entityId }
+      : {}),
     targetAvatar,
     ...(equipment ? { equipment } : {}),
     assets: [],
@@ -258,6 +261,7 @@ type BattlefieldAsset = {
 
 /** Everything the battlefield preview draws for one version of an entity. */
 export type BattlefieldScene = {
+  actionId?: string;
   effects: BattlefieldEffect[];
   coordinateTargeting?: CoordinateTargeting;
   equipment?: SpriteLayer;

@@ -262,6 +262,8 @@ export const createBattlefieldPreview = async (
           tile,
           effect,
           casterId,
+          "appear",
+          content.actionId,
         ),
         projectileOnly: true,
       })),
@@ -725,6 +727,7 @@ const visualEffect = (
   visuals: Partial<Omit<BattlefieldEffect, "placement">>,
   creatorId: string,
   phase: "appear" | "disappear" = "appear",
+  actionId = "battlefield-preview",
 ): GroundEffect => ({
   ...VisualTag.parse({
     type: "visual",
@@ -744,8 +747,8 @@ const visualEffect = (
     appearSfxPrimary: visuals.appearSfxPrimary,
     disappearSfxPrimary: visuals.disappearSfxPrimary,
   }),
-  actionId: "battlefield-preview",
-  soundOrigin: { actionId: "battlefield-preview", createdRound: 0, phase },
+  actionId,
+  soundOrigin: { actionId, createdRound: 0, phase },
   id,
   createdRound: 0,
   creatorId,
