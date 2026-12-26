@@ -147,6 +147,7 @@ html[data-game-layout="sector"] {
 .sector-game:has([data-travel-minimap]) {
   --sector-minimap-size: clamp(106px, 18vmin, 164px);
   --sector-map-inset: 1rem;
+  --sector-map-bottom: calc(env(safe-area-inset-bottom) + var(--sector-map-inset));
   --sector-controls-right: calc(
     var(--sector-minimap-size) +
     2 *
@@ -157,7 +158,7 @@ html[data-game-layout="sector"] {
     --sector-minimap-size: 44px;
   }
   & .sector-travel [data-sector-corner-actions] {
-    --actions-bottom: calc(var(--sector-bottom-nav-space) + var(--sector-map-inset));
+    --actions-bottom: var(--sector-map-bottom);
     bottom: var(--actions-bottom);
     right: var(--sector-map-inset);
   }
@@ -165,6 +166,7 @@ html[data-game-layout="sector"] {
     right: var(--sector-controls-right);
   }
   &:not(:has(.sector-screen-dialog)) .sector-chat-launcher.right-4 {
+    bottom: var(--sector-map-bottom);
     right: calc(env(safe-area-inset-right) + var(--sector-controls-right));
   }
 }
@@ -713,6 +715,11 @@ html[data-game-layout="sector"] {
   transform: translateX(-50%);
 }
 @media (max-width: 1020px) {
+  /* The right-aligned dock shares the minimap's corner on smaller screens. */
+  .sector-game:has([data-travel-minimap]) {
+    --sector-map-bottom: calc(var(--sector-bottom-nav-space) + var(--sector-map-inset));
+    --sector-minimap-size: clamp(88px, 24vmin, 116px);
+  }
   .world-dock {
     justify-content: flex-end;
     padding-inline: max(8px, env(safe-area-inset-right));
