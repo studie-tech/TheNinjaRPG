@@ -1603,6 +1603,17 @@ describe("3D appearance selection", () => {
     expect(geometry.boundingBox?.min.y).toBeCloseTo(position.getY(1));
   });
 
+  it("lifts the rear brim evenly across the nape while clearing the collar", () => {
+    const { geometry, position } = positionGeometry([
+      0.23, 1.64, -0.12, 0.23, 1.67, -0.12, 0, 1.54, -0.1,
+    ]);
+    tuckCharacterHair(geometry, undefined, undefined, false, false, undefined, "brim");
+    expect(position.getY(0)).toBeCloseTo(1.64 + 0.063, 5);
+    expect(position.getY(1)).toBeCloseTo(1.67 + 0.063, 5);
+    expect(position.getY(2)).toBeCloseTo(1.54 + 0.048, 5);
+    geometry.dispose();
+  });
+
   it("lifts the wide hat’s hair only over a fitted scarf", () => {
     const hair = profile("hair-short", { category: "hair" });
     const hat = profile("wide-hat", { replacementSlots: ["hair"] });

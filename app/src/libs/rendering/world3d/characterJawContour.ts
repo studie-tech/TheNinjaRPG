@@ -239,7 +239,8 @@ export const tuckCharacterHair = (
         (1 - MathUtils.smoothstep(-z, 0.145, 0.23)) *
         MathUtils.smoothstep(y, 1.39, 1.51) *
         (1 - MathUtils.smoothstep(y, 1.56, 1.66));
-      position.setY(i, y + lift * (scarfHair === "low" ? 0.045 : 0.048));
+      const napeY = y + lift * (scarfHair === "low" ? 0.045 : 0.048);
+      position.setY(i, Math.max(position.getY(i), napeY));
       if (scarfHair === "field") {
         // Curve the lengths over the high collar while leaving the crown fixed.
         const fall =
