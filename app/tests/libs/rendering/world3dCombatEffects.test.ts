@@ -1,10 +1,14 @@
 import { afterEach, expect, it, vi } from "bun:test";
 import {
+  BufferAttribute,
   CanvasTexture,
+  InstancedBufferGeometry,
   InstancedMesh,
+  Mesh,
   type Object3D,
   OrthographicCamera,
   Ray,
+  ShaderMaterial,
   Vector3,
 } from "three";
 import type { GameAsset } from "@/drizzle/schema";
@@ -559,4 +563,69 @@ it("retains a pickable procedural ward on seek and suppresses arrival bursts and
   f.animate(200);
   expect(f.effects.hit(ray)).toBeNull();
   expect(f.effects.container.getObjectByName("combat-arts")?.visible).toBe(false);
+});
+
+it("joins unstyled fields in one batch and restores the perimeter after depletion", async () => {
+  const f = fixture();
+  f.snapshot.assets[0]!.name = "Cinder Field";
+  Object.assign(f.effect, {
+    staticAssetPath: "animation",
+    staticAnimation: "",
+    groundOpacity: 0.5,
+  });
+  f.snapshot.battle.groundEffects.push({ ...f.effect, id: "next", longitude: 4 });
+  await f.effects.sync(f.snapshot);
+  const fields = f.effects.container.getObjectByName("combat-fields");
+  if (
+    !(fields instanceof Mesh) ||
+    !(fields.geometry instanceof InstancedBufferGeometry) ||
+    !(fields.material instanceof ShaderMaterial)
+  )
+    throw Error("Missing field batch");
+  expect(fields.geometry.instanceCount).toBe(2);
+  const mask = fields.geometry.getAttribute("mask");
+  expect(mask.getX(0)).toBeLessThan(63);
+  expect(mask.getY(0)).toBe(0.5);
+  if (!(mask instanceof BufferAttribute)) throw Error("Missing edge mask");
+  const version = mask.version;
+  f.animate(400);
+  expect(fields.material.uniforms.clock!.value).toBeCloseTo(0.4);
+  f.animate(500, false, true);
+  expect(fields.material.uniforms.clock!.value).toBe(0);
+  expect(mask.version).toBe(version);
+  f.effect.power = 0;
+  await f.effects.sync(f.snapshot);
+  expect(fields.geometry.instanceCount).toBe(1);
+  expect(mask.getX(0)).toBe(63);
+  expect(f.load).not.toHaveBeenCalled();
+});
+
+it.each([
+  ["Rock_1_1", "staticAssetPath"],
+  ["Skyglass FX - Gunwale barrier (held)", "staticAnimation"],
+  ["Black thorn barricade — upright", "staticAssetPath"],
+])("picks %s on its own hex only while intact", async (name, slot) => {
+  const f = fixture();
+  f.snapshot.assets[0]!.name = name;
+  Object.assign(f.effect, {
+    type: "barrier",
+    curHealth: 100,
+    maxHealth: 100,
+    staticAnimation: "",
+    [slot]: "animation",
+  });
+  const tile = f.grid.getHex({ col: 3, row: 1 })!;
+  const at = worldGroundPoint(tile, tile.width);
+  const ray = new Ray(new Vector3(at.x, 20, at.z), new Vector3(0, -1, 0));
+  await f.effects.sync(f.snapshot);
+  f.animate(0);
+  f.effects.container.updateMatrixWorld(true);
+  const hit = f.effects.barrierHit(ray);
+  expect(hit?.id).toBe(f.effect.id);
+  expect(hit?.tile).toBe(tile);
+  expect(hit?.distance).toBeLessThan(20 - worldGroundHeight(tile));
+  f.effect.power = 0;
+  await f.effects.sync(f.snapshot);
+  expect(f.effects.barrierHit(ray)).toBeUndefined();
+  expect(f.load).not.toHaveBeenCalled();
 });

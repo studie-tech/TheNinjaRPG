@@ -24,6 +24,8 @@ import {
   worldGroundPoint,
 } from "@/libs/rendering/world3d/terrain";
 import type { BarrierTagType } from "@/validators/combat";
+import { type CombatGroundTile, createCombatGround } from "./combatGround";
+import { combatGroundStyle } from "./combatGroundStyle";
 
 const HEX_DEPTH = Math.sqrt(3) * WORLD_HEX_RADIUS;
 const PROJECTILE_OFFSET = new Vector3(0, 1.6, 0);
@@ -44,6 +46,7 @@ export const createWorldCombatEffects = (options: {
   const container = new Group(),
     sprites = createWorldEffectSprites(),
     arts = createCombatArts(),
+    fields = createCombatGround(),
     meters = createWorldCombatMeters(),
     records = new Map<string, EffectRecord>(),
     volleys = new Map<string, EffectRecord[]>(),
@@ -52,7 +55,7 @@ export const createWorldCombatEffects = (options: {
     screenTo = new Vector3(),
     presented = new Vector3();
   const barriers: NonNullable<EffectRecord["meter"]>[] = [];
-  container.add(sprites.container, meters.container, arts.container);
+  container.add(sprites.container, meters.container, arts.container, fields.container);
   let snapshot: CombatEffectSnapshot | undefined,
     assets = new Map<string, CombatEffectSnapshot["assets"][number]>(),
     queued: { url: string; volume: number }[] = [],
@@ -79,6 +82,7 @@ export const createWorldCombatEffects = (options: {
     volleys.clear();
     sprites.dispose();
     arts.dispose();
+    fields.dispose();
     meters.dispose();
     queued = [];
     flushAt = null;
@@ -111,6 +115,7 @@ export const createWorldCombatEffects = (options: {
       }
     volleys.clear();
     const pending: Promise<void>[] = [];
+    const cells: CombatGroundTile[] = [];
     for (const { effect, tile } of plan.displayed) {
       if (
         !effect.staticAssetPath &&
@@ -134,6 +139,37 @@ export const createWorldCombatEffects = (options: {
             effect.soundOrigin?.createdRound ?? effect.createdRound,
           ])
         : undefined;
+      const staticAsset = plan.assets.get(effect.staticAssetPath ?? "");
+      // Held barricades can occupy the loop slot without separate ground artwork.
+      const held =
+        !staticAsset && effect.staticAnimation
+          ? plan.assets.get(effect.staticAnimation)?.name
+          : undefined;
+      const name =
+        staticAsset?.name ??
+        (held && /gunwale barrier \(held\)/i.test(held) ? held : undefined);
+      const style =
+        !effect.projectileOnly && name ? combatGroundStyle(name) : undefined;
+      const depleted = effect.power !== undefined && effect.power <= 0;
+      if (style && !depleted)
+        cells.push({
+          id: effect.id,
+          style,
+          tile,
+          outerEdges: plan.boundaries.get(effect.id),
+          opacity: effect.groundOpacity,
+          feather: effect.groundFeather,
+        });
+      // Surface-only tiles have no independent clock, audio queue or meter to maintain.
+      if (
+        style &&
+        effect.type !== "barrier" &&
+        !effect.staticAnimation &&
+        !effect.appearAnimation &&
+        !effect.appearSfx &&
+        !effect.disappearSfx
+      )
+        continue;
       let record = records.get(effect.id);
       if (record && record.volley?.cast !== cast) {
         release(record);
@@ -145,7 +181,6 @@ export const createWorldCombatEffects = (options: {
           ground = new Group(),
           controller = new AbortController();
         root.visible = ground.visible = false;
-        sprites.container.add(root, ground);
         record = {
           root,
           ground,
@@ -183,6 +218,13 @@ export const createWorldCombatEffects = (options: {
             if (name === "Blank Animation") return;
             const art = resolveCombatArt(name, effect.animationScale);
             if (art) {
+              // The native warning already carries its own pulsing rim and glints.
+              if (
+                loop &&
+                art.family === "field" &&
+                (style === "heavy" || style === "safe" || style === "bind")
+              )
+                return;
               if (loop) current.loop = art;
               else current.impact = art;
               return;
@@ -223,7 +265,7 @@ export const createWorldCombatEffects = (options: {
           });
         };
         const loads: Promise<unknown>[] = [];
-        const staticAsset = plan.assets.get(effect.staticAssetPath ?? "");
+
         if (effect.projectileOnly) {
           const from =
             caster &&
@@ -260,7 +302,7 @@ export const createWorldCombatEffects = (options: {
               })(),
             );
         } else {
-          if (staticAsset)
+          if (staticAsset && !style)
             loads.push(
               (async () => {
                 if (
@@ -303,7 +345,8 @@ export const createWorldCombatEffects = (options: {
               })(),
             );
           if (!initial) loads.push(addClip(effect.appearAnimation, false));
-          loads.push(addClip(effect.staticAnimation, true));
+          if (effect.staticAnimation && !(held && style))
+            loads.push(addClip(effect.staticAnimation, true));
         }
         pending.push(
           Promise.allSettled(loads).then((results) => {
@@ -313,6 +356,9 @@ export const createWorldCombatEffects = (options: {
                 current.failed = true;
                 options.onError(result.reason);
               }
+            // Native fields and particles need no sprite transforms in the scene graph.
+            if (root.children.length) sprites.container.add(root);
+            if (ground.children.length) sprites.container.add(ground);
             current.ready = true;
             options.invalidate();
           }),
@@ -333,7 +379,7 @@ export const createWorldCombatEffects = (options: {
           return false;
         });
       }
-      const depleted = effect.power !== undefined && effect.power <= 0;
+
       if (depleted && !record.depleted && !initial && next.sound && effect.disappearSfx)
         record.events.push(plan.soundEvent(effect, effect.disappearSfx, "disappear"));
       record.depleted = depleted;
@@ -345,6 +391,7 @@ export const createWorldCombatEffects = (options: {
       record.ground.position.copy(point(tile));
       record.root.position.copy(record.ground.position);
     }
+    fields.sync(cells);
     // Only a retained effect can carry a launch across a refresh. A later
     // occurrence of the same action gets a fresh clock.
     for (const [cast, members] of volleys) {
@@ -387,6 +434,7 @@ export const createWorldCombatEffects = (options: {
       cameraRight.setFromMatrixColumn(camera.matrixWorld, 0);
       barriers.length = 0;
       arts.begin();
+      fields.animate(now, reducedMotion);
       // Playback applies one health change for the cast. Let every loaded
       // projectile reach its own endpoint on that frame, even after cold loads.
       for (const members of volleys.values()) {
@@ -532,6 +580,7 @@ export const createWorldCombatEffects = (options: {
       arts.flush();
       sprites.draw(camera);
     },
+    barrierHit: fields.hit,
     hit: (ray: Ray) => {
       const node = sprites.hit(ray),
         id = node?.userData.effectId;
