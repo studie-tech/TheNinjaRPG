@@ -2,23 +2,21 @@ import type {
   CharacterModelAnimations,
   CharacterModelProfile,
 } from "@/validators/characterModel";
-import { characterAnimationNames } from "@/validators/characterSprites";
+import { characterMotionNames } from "@/validators/characterSprites";
 import { nativeCharacterDesign } from "./nativeCharacterDesign";
 
 /** Complete immutable motion references for custom-rig loading and ownership regressions. */
 export const nativeCharacterAnimations = (): CharacterModelAnimations =>
   Object.fromEntries(
-    characterAnimationNames
-      .filter((name) => name !== "stand")
-      .map((name) => [
-        name,
-        {
-          url: `https://uploadthing.b-cdn.net/f/custom-motion-${name}`,
-          sha256: "e".repeat(64),
-          bytes: 100,
-          decodedBytes: 200,
-        },
-      ]),
+    characterMotionNames.map((name) => [
+      name,
+      {
+        url: `https://uploadthing.b-cdn.net/f/custom-motion-${name}`,
+        sha256: "e".repeat(64),
+        bytes: 100,
+        decodedBytes: 200,
+      },
+    ]),
   ) as CharacterModelAnimations;
 
 /** A bounded native definition for authoring and transport regressions; no artwork download is needed. */

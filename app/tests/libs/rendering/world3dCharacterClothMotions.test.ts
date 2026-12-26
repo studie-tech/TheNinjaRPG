@@ -36,7 +36,10 @@ import {
   weightDrape,
 } from "@/libs/rendering/world3d/characterDrape";
 import * as media from "@/libs/rendering/world3d/modelMedia";
-import { characterAnimationNames } from "@/validators/characterSprites";
+import {
+  characterAnimationNames,
+  characterMotionNames,
+} from "@/validators/characterSprites";
 import { nativeCharacterAnimations } from "../../setup/nativeCharacterModel";
 
 afterEach(() => vi.restoreAllMocks());
@@ -55,23 +58,21 @@ const fixture = (joint = "cloth_skirt") => {
   scene.userData.characterClothMotionSources = Object.fromEntries(
     Object.entries(motions).map(([name, reference]) => [name, reference.sha256]),
   );
-  const animations = characterAnimationNames
-    .filter((name) => name !== "stand")
-    .map(
-      (name) =>
-        new AnimationClip(`cloth:${name}`, 1, [
-          new VectorKeyframeTrack(
-            `${joint}.position`,
-            [0, 0.5, 1],
-            [0, 0, 0, 0.02, 0.01, 0.03, 0, 0, 0],
-          ),
-          new QuaternionKeyframeTrack(
-            `${joint}.quaternion`,
-            [0, 1],
-            [0, 0, 0, 1, 0, 0, 0, 1],
-          ),
-        ]),
-    );
+  const animations = characterMotionNames.map(
+    (name) =>
+      new AnimationClip(`cloth:${name}`, 1, [
+        new VectorKeyframeTrack(
+          `${joint}.position`,
+          [0, 0.5, 1],
+          [0, 0, 0, 0.02, 0.01, 0.03, 0, 0, 0],
+        ),
+        new QuaternionKeyframeTrack(
+          `${joint}.quaternion`,
+          [0, 1],
+          [0, 0, 0, 1, 0, 0, 0, 1],
+        ),
+      ]),
+  );
   return { model: { scene, animations } as unknown as GLTF, bone, motions };
 };
 

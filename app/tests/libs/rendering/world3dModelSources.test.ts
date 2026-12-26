@@ -20,7 +20,7 @@ import * as media from "@/libs/rendering/world3d/modelMedia";
 import * as profiles from "@/libs/rendering/world3d/modelProfile";
 import type { CharacterManifestReference } from "@/validators/characterManifest";
 import type { SpriteAppearance } from "@/validators/characterSprites";
-import { characterAnimationNames } from "@/validators/characterSprites";
+import { characterMotionNames } from "@/validators/characterSprites";
 import { deferred } from "../../setup/deferred";
 import {
   nativeCharacterAnimations,
@@ -328,23 +328,17 @@ it.each(["body", "equipment"] as const)(
     );
     const garment = {
       scene: root,
-      animations: characterAnimationNames
-        .filter((name) => name !== "stand")
-        .map(
-          (name) =>
-            new AnimationClip(`cloth:${name}`, 1, [
-              new VectorKeyframeTrack(
-                "cloth_shirt.position",
-                [0, 1],
-                [0, 0, 0, 0, 0, 0],
-              ),
-              new QuaternionKeyframeTrack(
-                "cloth_shirt.quaternion",
-                [0, 1],
-                [0, 0, 0, 1, 0, 0, 0, 1],
-              ),
-            ]),
-        ),
+      animations: characterMotionNames.map(
+        (name) =>
+          new AnimationClip(`cloth:${name}`, 1, [
+            new VectorKeyframeTrack("cloth_shirt.position", [0, 1], [0, 0, 0, 0, 0, 0]),
+            new QuaternionKeyframeTrack(
+              "cloth_shirt.quaternion",
+              [0, 1],
+              [0, 0, 0, 1, 0, 0, 0, 1],
+            ),
+          ]),
+      ),
       parser: {
         associations: new Map([[part, { nodes: 0 }]]),
         json: { nodes: [{ name: "Outfit" }] },

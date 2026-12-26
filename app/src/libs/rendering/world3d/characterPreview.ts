@@ -30,11 +30,10 @@ import type {
   CharacterModelProfile,
 } from "@/validators/characterModel";
 import type { CharacterPreviewInspection } from "@/validators/characterPlayground";
-import {
-  type CharacterAnimationName,
-  type CharacterDirection,
-  characterAnimationNames,
-  type SpriteAppearance,
+import type {
+  CharacterAnimationName,
+  CharacterDirection,
+  SpriteAppearance,
 } from "@/validators/characterSprites";
 
 type PreviewActor = Pick<
@@ -239,7 +238,6 @@ export const createCharacterModelPreviewScene = async (options: {
           !profiles?.size &&
           animation !== "shoot" &&
           animation !== "crossbow" &&
-          characterAnimationNames.includes(animation) &&
           hasFittedBody(appearance)
         ) {
           try {
