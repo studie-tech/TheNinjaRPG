@@ -372,6 +372,8 @@ button.minimap-control:hover,
   max-height: calc(100% - 1rem - var(--corner-room, 0px));
 }
 .sector-screen-frame {
+  /* Centering must switch immediately on both entry to and exit from fullscreen. */
+  transition-property: none;
   display: flex;
   flex-direction: column;
   width: calc(100% - 1rem);
@@ -394,7 +396,6 @@ button.minimap-control:hover,
   }
   & .sector-screen-frame {
     translate: none;
-    transform: none;
   }
   & .sector-screen-close {
     display: none;
