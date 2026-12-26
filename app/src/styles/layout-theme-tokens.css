@@ -139,6 +139,7 @@ html[data-game-layout="sector"]:not([data-reading-palette], [data-reading-contra
   --ring: var(--primary);
   color-scheme: light;
 }
+.world-preview,
 html.dark[data-game-layout="sector"]:not(
   [data-reading-palette],
   [data-reading-contrast]
