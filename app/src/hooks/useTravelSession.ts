@@ -302,7 +302,7 @@ export function useTravelSession(isInteractive = true) {
     (sector?: number) => {
       if (
         sector !== undefined &&
-        (!tutorialRunning || sector === tutorialFocusSector)
+        (tutorialFocusSector === null || sector === tutorialFocusSector)
       ) {
         setFocusSector(sector);
         // A retained globe may have rotated away from the same tracked objective.
@@ -310,7 +310,7 @@ export function useTravelSession(isInteractive = true) {
       }
       setActiveTab(globalLink);
     },
-    [tutorialRunning, tutorialFocusSector, globalLink],
+    [tutorialFocusSector, globalLink],
   );
 
   const tutorialSetFocusRef = useRef<number | null>(null);

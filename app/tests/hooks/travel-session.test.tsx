@@ -708,6 +708,18 @@ describe("travel session ownership", () => {
       "travel.startGlobalMove",
       expect.anything(),
     );
+
+    // Once the objective is local, tracking it supersedes a previous globe search.
+    user = { ...user!, sector: 2 };
+    test.rerender();
+    await ready(test);
+    act(() => test.result.current.setFocusSector(3));
+    act(() => test.result.current.setActiveTab(test.result.current.sectorLink));
+    const revision = test.result.current.globeFocusRevision;
+    act(() => test.result.current.openWorldMap(2));
+    expect(test.result.current.isGlobal).toBe(true);
+    expect(test.result.current.globeFocusSector).toBe(2);
+    expect(test.result.current.globeFocusRevision).toBe(revision + 1);
   });
 
   it("does not attach an optimistic arrival timer to instant Wake Island travel", async () => {
