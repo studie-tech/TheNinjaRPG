@@ -109,6 +109,7 @@ const fixture = (
     .spyOn(three, "WebGLRenderer")
     .mockImplementation((() => gpu) as never);
   const telemetry = {
+    measuring: true,
     quality: vi.fn(),
     frame: vi.fn(),
     dispose: vi.fn(),
@@ -390,6 +391,18 @@ it("redraws a static sector preview when its camera moves", () => {
   game.controls.update();
   for (const callback of callbacks) callback(10);
   expect(gpu.render).toHaveBeenCalledTimes(2);
+});
+
+it("excludes decorative 30 Hz frames from capped travel diagnostics", () => {
+  const f = fixture();
+  for (let i = 0; i < 5; i++)
+    f.game.renderNow({
+      now: i * 33,
+      startedAt: performance.now(),
+      rate: 30,
+      activeMotion: i >= 3,
+    });
+  expect(f.telemetry.frame).toHaveBeenCalledTimes(1);
 });
 
 it("keeps full density on a 60 Hz screen with a faster frame target", () => {

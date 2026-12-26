@@ -26,6 +26,7 @@ import {
 import { createRendererQuality } from "@/libs/rendering/rendererQuality";
 import {
   observeRenderer,
+  type RendererFrameContext,
   type RendererSurface,
   reportRendererFailure,
 } from "@/libs/rendering/telemetry";
@@ -181,10 +182,13 @@ export const createWorldScene = (options: {
   };
   // Capture the main pass before postprocessing replaces Three's counters
   // with the single fullscreen triangle. Ignore the reflection camera.
-  let submittedTriangles = 0;
+  let submittedTriangles = 0,
+    submittedCalls = 0;
   scene.onAfterRender = (activeRenderer, _scene, active) => {
-    if (active === viewCamera)
+    if (active === viewCamera) {
       submittedTriangles = activeRenderer.info.render.triangles;
+      submittedCalls = activeRenderer.info.render.calls;
+    }
   };
   const isActive = () =>
     !disposed &&
@@ -292,8 +296,20 @@ export const createWorldScene = (options: {
           frame.rate >= MAX_FRAME_RATE,
           submittedTriangles,
         );
-        if (frame.rate >= MAX_FRAME_RATE)
-          telemetry.frame(interval, performance.now() - frame.startedAt);
+        // Travel can target the same 30 Hz for play and ambient animation. Only
+        // consecutive active frames at that cap are comparable to gameplay.
+        if (
+          telemetry.measuring &&
+          (frame.rate >= MAX_FRAME_RATE ||
+            (frame.activeMotion && previous.activeMotion))
+        )
+          telemetry.frame(
+            interval,
+            performance.now() - frame.startedAt,
+            frame,
+            submittedTriangles,
+            submittedCalls,
+          );
       }
       previous = frame;
     } catch (error) {
@@ -462,6 +478,9 @@ export const createWorldScene = (options: {
       return quality.mode;
     },
     isActive,
+    get measuring() {
+      return telemetry.measuring;
+    },
     /** Scene controllers resample lighting and motion when quality or visibility changes. */
     setOnChange: (callback: () => void) => {
       onChange = callback;
@@ -563,4 +582,8 @@ export const startMinigameFrames = (options: {
 };
 
 /** Continuous presentation metadata; manual captures do not participate in pacing statistics. */
-export type WorldFrameSample = { now: number; startedAt: number; rate: number };
+export type WorldFrameSample = RendererFrameContext & {
+  activeMotion?: boolean;
+  now: number;
+  startedAt: number;
+};

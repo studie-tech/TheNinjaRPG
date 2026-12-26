@@ -199,7 +199,7 @@ export const createGameRenderer = async (options: {
     }
     const forced = dirty;
     dirty = false;
-    const startedAt = performance.now();
+    const startedAt = telemetry.measuring ? performance.now() : 0;
     try {
       const reducedMotion = motion.matches;
       animation.uniforms.uTime =
@@ -220,7 +220,8 @@ export const createGameRenderer = async (options: {
       renderer.render({ container: stage });
       presentedAt = now;
       // Slower and on-demand frames follow their own cadence; only full-rate intervals are pacing.
-      const isMeasured = continuous && frameRate >= MAX_FRAME_RATE;
+      const isMeasured =
+        continuous && frameRate >= MAX_FRAME_RATE && telemetry.measuring;
       if (isMeasured && measuredAt !== null)
         telemetry.frame(now - measuredAt, performance.now() - startedAt);
       measuredAt = isMeasured ? now : null;

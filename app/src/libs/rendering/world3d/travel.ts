@@ -793,7 +793,8 @@ export const createWorldTravelScene = async (options: TravelSceneOptions) => {
     const requestedRate = dirty || !rate ? Number(game.detail.frameRate) : rate;
     if (now - presentedAt < renderingFrames.minimumInterval(requestedRate)) return;
     dirty = false;
-    const startedAt = performance.now();
+    const measuring = game.measuring;
+    const startedAt = measuring ? performance.now() : 0;
     try {
       const snapshot = options.getSnapshot(),
         entry = sectors.get(snapshot.sector);
@@ -1073,16 +1074,17 @@ export const createWorldTravelScene = async (options: TravelSceneOptions) => {
                 record.placement.user?.npcWalk),
           ));
       // Interaction stays full-rate; slow ambient poses and weather share the decorative cadence.
-      rate =
+      const activeMotion =
         driving ||
         turn ||
         activeActors ||
         cameraMoving ||
-        (veil.mesh.visible && !reduced && now - walker.boundaryAt() < 800)
-          ? Number(game.detail.frameRate)
-          : ambientMotion
-            ? AMBIENT_FRAME_RATE
-            : 0;
+        (veil.mesh.visible && !reduced && now - walker.boundaryAt() < 800);
+      rate = activeMotion
+        ? Number(game.detail.frameRate)
+        : ambientMotion
+          ? AMBIENT_FRAME_RATE
+          : 0;
       // A snap can finish after actor culling. Run one more pass with the final view.
       if (!rate && chase) {
         finalViewMatrix.multiplyMatrices(
@@ -1100,7 +1102,20 @@ export const createWorldTravelScene = async (options: TravelSceneOptions) => {
         updateHover(snapshot.enabled && !(chase && driving));
         setRoute(snapshot);
       }
-      game.renderNow({ now, startedAt, rate });
+      game.renderNow(
+        measuring
+          ? {
+              now,
+              startedAt,
+              rate,
+              activeMotion: !!activeMotion,
+              detail: game.detail,
+              sector: snapshot.sector,
+              biome,
+              view: chase ? "third-person" : "overview",
+            }
+          : { now, startedAt, rate },
+      );
       reportAnchors();
       presentedAt = now;
       const waitingForHover = entry && pointer && !refreshHover;
