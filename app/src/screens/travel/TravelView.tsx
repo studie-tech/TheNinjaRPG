@@ -180,6 +180,8 @@ export function TravelView({
     showGlobal,
     isPreparingSector,
     globeFocusSector,
+    globeFocusRevision,
+    openWorldMap,
     showSector,
   } = session;
   const canReturnToSector = isInteractive && isGlobal && !isTraveling && !!sectorLink;
@@ -246,6 +248,7 @@ export function TravelView({
           autoRotate={false}
           isActive={!!showGlobal && isInteractive}
           focusSector={globeFocusSector}
+          focusRevision={globeFocusRevision}
           actionExplanation={
             isTraveling ? "You are traveling to your destination" : undefined
           }
@@ -263,6 +266,7 @@ export function TravelView({
     trackedBounties,
     showOwnership,
     globeFocusSector,
+    globeFocusRevision,
     isTraveling,
     globeJourney,
     showModal,
@@ -288,14 +292,7 @@ export function TravelView({
           target={targetPosition}
           showSorrounding={showSorrounding}
           showActive={showOtherUsers}
-          onOpenWorldMap={
-            immersive
-              ? (sector) => {
-                  if (!tutorialRunning && sector !== undefined) setFocusSector(sector);
-                  setActiveTab(globalLink);
-                }
-              : undefined
-          }
+          onOpenWorldMap={immersive ? openWorldMap : undefined}
           isActive={!!showSector && isInteractive}
           isTraveling={isTraveling}
           autoAttackMode={autoAttackMode}
@@ -329,10 +326,7 @@ export function TravelView({
     villages,
     hasUser,
     setShowSorrounding,
-    setActiveTab,
-    setFocusSector,
-    tutorialRunning,
-    globalLink,
+    openWorldMap,
     immersive,
   ]);
 

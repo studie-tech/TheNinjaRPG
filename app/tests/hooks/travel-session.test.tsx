@@ -201,6 +201,25 @@ describe("travel session ownership", () => {
     expect(test.read.mock.calls.every(([path]) => !path.endsWith("Move"))).toBe(true);
   });
 
+  it("re-aims the globe only when the minimap names a destination", async () => {
+    const test = setup();
+    await ready(test);
+    const { openWorldMap, setActiveTab, sectorLink, globalLink } = test.result.current;
+    act(() => openWorldMap(2));
+    expect(test.result.current.globeFocusSector).toBe(2);
+    expect(test.result.current.isGlobal).toBe(true);
+    const revision = test.result.current.globeFocusRevision;
+    act(() => setActiveTab(sectorLink));
+    act(() => setActiveTab(globalLink));
+    act(() => setActiveTab(sectorLink));
+    act(() => openWorldMap());
+    expect(test.result.current.globeFocusRevision).toBe(revision);
+    act(() => setActiveTab(sectorLink));
+    act(() => openWorldMap(2));
+    expect(test.result.current.globeFocusSector).toBe(2);
+    expect(test.result.current.globeFocusRevision).toBe(revision + 1);
+  });
+
   it("keeps hook ordering through profile loading and leaves status redirects to its host", async () => {
     const loaded = user as NonNullable<UserWithRelations>;
     user = undefined;
@@ -673,6 +692,9 @@ describe("travel session ownership", () => {
     const test = setup();
     await ready(test);
     await waitFor(() => expect(test.result.current.focusSector).toBe(2));
+    act(() => test.result.current.openWorldMap(3));
+    expect(test.result.current.globeFocusSector).toBe(2);
+    expect(test.result.current.globeFocusRevision).toBe(0);
     act(() => test.result.current.handleGlobalMove(3));
     expect(announce).toHaveBeenCalledWith(expect.objectContaining({ success: false }));
     expect(test.read).not.toHaveBeenCalledWith(

@@ -281,6 +281,33 @@ it("dismisses character shortcuts before the open game screen on Escape", () => 
   expect(changeScreen).toHaveBeenCalledWith(false);
 });
 
+it("dismisses shortcuts when focus or a touch moves outside the disclosure", () => {
+  const view = render(
+    <>
+      <SectorPlayerStatus hasLocation />
+      <button type="button">News</button>
+      <canvas onPointerDown={(event) => event.stopPropagation()} />
+    </>,
+  );
+  const button = view.getByRole("button", { name: "Character shortcuts" });
+  fireEvent.click(button);
+  const village = view.getByRole("link", { name: "Horizon" });
+  act(() => village.focus());
+  fireEvent.pointerDown(village, { pointerType: "touch" });
+  act(() => button.focus());
+  expect(button.getAttribute("aria-expanded")).toBe("true");
+  const news = view.getByRole("button", { name: "News" });
+  act(() => news.focus());
+  expect(button.getAttribute("aria-expanded")).toBe("false");
+  expect(document.activeElement).toBe(news);
+
+  fireEvent.click(button);
+  fireEvent.pointerDown(view.container.querySelector("canvas")!, {
+    pointerType: "touch",
+  });
+  expect(button.getAttribute("aria-expanded")).toBe("false");
+});
+
 it("closes character shortcuts on link activation and external navigation", () => {
   const path = vi.spyOn(routing, "usePublicPathname").mockReturnValue("/missionhall");
   const view = render(<SectorPlayerStatus hasLocation />);

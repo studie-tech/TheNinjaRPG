@@ -55,15 +55,16 @@ export function SectorPlayerStatus({
   }, [isPlayerMenuOpen]);
   useEffect(() => {
     if (!expanded) return;
+    const isInside = (target: EventTarget | null) =>
+      target instanceof Node &&
+      (shortcutsTrigger.current?.contains(target) ||
+        shortcutsPanel.current?.contains(target));
+    const dismissOutside = (event: Event) => {
+      if (!isInside(event.target)) setExpanded(false);
+    };
     // Radix listens on document capture for the route dialog behind these controls.
     const dismissShortcuts = (event: KeyboardEvent) => {
-      if (
-        event.key !== "Escape" ||
-        event.defaultPrevented ||
-        !(event.target instanceof Node) ||
-        (event.target !== shortcutsTrigger.current &&
-          !shortcutsPanel.current?.contains(event.target))
-      )
+      if (event.key !== "Escape" || event.defaultPrevented || !isInside(event.target))
         return;
       event.preventDefault();
       event.stopPropagation();
@@ -71,7 +72,13 @@ export function SectorPlayerStatus({
       shortcutsTrigger.current?.focus();
     };
     window.addEventListener("keydown", dismissShortcuts, true);
-    return () => window.removeEventListener("keydown", dismissShortcuts, true);
+    document.addEventListener("focusin", dismissOutside, true);
+    document.addEventListener("pointerdown", dismissOutside, true);
+    return () => {
+      window.removeEventListener("keydown", dismissShortcuts, true);
+      document.removeEventListener("focusin", dismissOutside, true);
+      document.removeEventListener("pointerdown", dismissOutside, true);
+    };
   }, [expanded]);
   const inspectResources = () => {
     detailsFocus.current =

@@ -318,7 +318,11 @@ export const createGlobeScene = async (options: {
       );
     };
     const updateState = (next: GlobeSceneState) => {
-      if (!next.journey && next.focusSector !== state.focusSector)
+      if (
+        !next.journey &&
+        (next.focusSector !== state.focusSector ||
+          next.focusRevision !== state.focusRevision)
+      )
         aimAt(next.focusSector);
       state = next;
       const key = state.journey
@@ -797,6 +801,7 @@ export type GlobeSceneState = {
   autoRotate: boolean;
   isTravelStep: boolean;
   focusSector?: number | null;
+  focusRevision?: number;
   questSectors: number[];
   /** Client clock minus server clock, so daylight and weather follow the server's cycle. */
   timeDiff: number;

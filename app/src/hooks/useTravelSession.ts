@@ -89,6 +89,7 @@ export function useTravelSession(isInteractive = true) {
 
   const [activeTab, setActiveTab] = useState<string>("");
   const [focusSector, setFocusSector] = useState<number | null>(null);
+  const [globeFocusRevision, setGlobeFocusRevision] = useState(0);
   const [cameraFocusRevision, setCameraFocusRevision] = useState(0);
   // A rejected arrival leaves the finished countdown in place with a manual retry.
   const [isArrivalRejected, setIsArrivalRejected] = useState(false);
@@ -257,6 +258,18 @@ export function useTravelSession(isInteractive = true) {
   const currentTile = hasCurrentSector ? (globe?.tiles[currentSector] ?? null) : null;
   const sectorLink = hasCurrentSector ? "You" : "";
   const globalLink = `Global`;
+
+  const openWorldMap = useCallback(
+    (sector?: number) => {
+      if (!tutorialRunning && sector !== undefined) {
+        setFocusSector(sector);
+        // A retained globe may have rotated away from the same tracked objective.
+        setGlobeFocusRevision((previous) => previous + 1);
+      }
+      setActiveTab(globalLink);
+    },
+    [tutorialRunning, globalLink],
+  );
 
   // Quick travel form
   const quickTravelForm = useForm<SectorFormInput, unknown, SectorForm>({
@@ -785,6 +798,8 @@ export function useTravelSession(isInteractive = true) {
     showGlobal,
     isPreparingSector,
     globeFocusSector,
+    globeFocusRevision,
+    openWorldMap,
     showSector,
   };
 }

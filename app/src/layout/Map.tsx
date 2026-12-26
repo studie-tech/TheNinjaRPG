@@ -48,6 +48,7 @@ interface MapProps {
   isActive?: boolean;
   actionExplanation?: string;
   focusSector?: number | null;
+  focusRevision?: number;
   /** Sector of a trip awaiting confirmation; the route arc keeps pointing at it. */
   routeTarget?: number | null;
   /** Confirmed journey whose marker follows the same deadline as the countdown. */
@@ -103,6 +104,7 @@ const GlobalMap: React.FC<MapProps> = (props) => {
       autoRotate: props.autoRotate ?? true,
       isTravelStep,
       focusSector: props.focusSector,
+      focusRevision: props.focusRevision,
       questSectors,
       timeDiff,
       sky,
@@ -121,6 +123,7 @@ const GlobalMap: React.FC<MapProps> = (props) => {
       props.autoRotate,
       isTravelStep,
       props.focusSector,
+      props.focusRevision,
       questSectors,
       timeDiff,
       sky,
