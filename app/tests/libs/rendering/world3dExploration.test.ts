@@ -471,6 +471,49 @@ it("coalesces predicted sprint steps while waiting for one in-flight request", (
   expect(walker.arrival(1, 4, 4)).toBeDefined();
 });
 
+it("keeps sprint cadence during a slow write and flushes only the last safe landing", () => {
+  const onStep = vi.fn();
+  const walker = createSectorWalker({ onStep, canBatchStep: () => true }, vi.fn());
+  const start = { ...snapshot, row: 0 };
+  walker.key("w");
+  walker.key("shift");
+  walker.update(start, 100, 0.1, 0);
+  const marker = { ...start, row: 1, routeTarget: { sector: 1, x: 4, y: 1 } };
+  for (let row = 2; row <= 7; row++) {
+    walker.update({ ...marker, travelling: true }, row * 100, 0.1, 0);
+    expect(walker.point()?.row).toBe(row);
+  }
+  expect(onStep).toHaveBeenCalledTimes(1);
+  walker.stop();
+  walker.update(marker, 750, 0, 0);
+  expect(onStep.mock.calls.map(([p]) => p.row)).toEqual([1, 7]);
+});
+
+it("bounds a delayed sprint by displacement and allows an immediate reversal at the limit", () => {
+  const onStep = vi.fn();
+  const walker = createSectorWalker({ onStep, canBatchStep: () => true }, vi.fn());
+  const start = {
+    ...snapshot,
+    row: 0,
+    nav: buildWindowNav([{ sector: 1, dx: 0, dy: 0, map: sectorMap(26, 26) }], 40)!,
+  };
+  walker.key("w");
+  walker.key("shift");
+  walker.update(start, 100, 0.1, 0);
+  const pending = {
+    ...start,
+    row: 1,
+    travelling: true,
+    routeTarget: { sector: 1, x: 4, y: 1 },
+  };
+  for (let frame = 2; frame <= 15; frame++) walker.update(pending, frame * 100, 0.1, 0);
+  const edge = walker.point()!.row;
+  expect(edge).toBe(1 + Math.ceil(1000 / SECTOR_WALK_STEP_MS));
+  walker.update(pending, 1600, 0.1, Math.PI);
+  expect(walker.point()!.row).toBe(edge - 1);
+  expect(onStep).toHaveBeenCalledTimes(1);
+});
+
 it("holds an off-centre stride on its line when a hex cannot be entered", () => {
   const start = { x: 0.6, z: -0.5 };
   const end = { x: 2, z: -0.5 };

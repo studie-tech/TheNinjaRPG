@@ -6,7 +6,7 @@ import {
 import { actionStatusMessage } from "@/libs/actionReadiness";
 import { COMBAT_LOBBY_SECONDS, COMBAT_SECONDS } from "@/libs/combat/constants";
 import { isQuestComplete } from "@/libs/objectives";
-import type { FootingEvent } from "@/libs/sector-map/footing";
+import type { FootingEvent, TravelCell } from "@/libs/sector-map/footing";
 import type { NormalizedSectorMap } from "@/libs/sector-map/types";
 import {
   chebyshevDistance,
@@ -283,6 +283,26 @@ export const calcIsInVillage = (
   position: SectorPoint,
   sectorMap: Pick<NormalizedSectorMap, "tiles">,
 ) => getSectorTile(sectorMap, position)?.zone === "village";
+
+/** Only intermediate tiles with no border, location change or village patrol can be skipped. */
+export const canBatchTravelTile = (
+  map: NormalizedSectorMap,
+  cell: TravelCell,
+  origin: TravelCell,
+  homeSector: number | undefined,
+) => {
+  const { col, row } = cell;
+  if (
+    cell.sector !== origin.sector ||
+    (origin.col !== col && (col === 0 || col === map.width - 1)) ||
+    (origin.row !== row && (row === 0 || row === map.height - 1))
+  )
+    return false;
+  const zone = getSectorTile(map, { x: col, y: row })?.zone;
+  const fromVillage = calcIsInVillage({ x: origin.col, y: origin.row }, map);
+  if (zone === "village") return fromVillage && cell.sector === homeSector;
+  return !fromVillage && (zone === "wilderness" || zone === "water" || zone === "road");
+};
 
 /** Leave typing, control typeahead, dialogs and browser shortcuts to their own handlers. */
 export const isTravelKeyBlocked = (event: KeyboardEvent): boolean => {

@@ -2,6 +2,7 @@ import { describe, expect, it } from "bun:test";
 import { actionStatusMessage } from "@/libs/actionReadiness";
 import { COMBAT_SECONDS } from "@/libs/combat/constants";
 import {
+  canBatchTravelTile,
   describeGlobalTravelTime,
   filterLiveSectorBattleUsers,
   findGlobalTravelDestination,
@@ -18,6 +19,22 @@ const makeMap = (width: number, height: number, blocked: Set<string> = new Set()
   sectorMap(width, height, (x, y) =>
     blocked.has(`${x},${y}`) ? { walkCost: 0, blocked: true } : {},
   );
+
+it("batches home streets but preserves village entry, exit, patrols and special tiles", () => {
+  const map = sectorMap(8, 8, (x) => ({
+    zone: x === 5 ? "structure" : x < 4 ? "village" : "road",
+  }));
+  const home = { sector: 1, col: 2, row: 3 };
+  const street = { ...home, col: 3 };
+  const road = { ...home, col: 4 };
+  expect(canBatchTravelTile(map, street, home, 1)).toBeTrue();
+  expect(canBatchTravelTile(map, street, home, 2)).toBeFalse();
+  expect(canBatchTravelTile(map, street, road, 1)).toBeFalse();
+  expect(canBatchTravelTile(map, road, street, 1)).toBeFalse();
+  expect(canBatchTravelTile(map, { ...home, col: 0 }, home, 1)).toBeFalse();
+  expect(canBatchTravelTile(map, { ...road, col: 5 }, road, 1)).toBeFalse();
+  expect(canBatchTravelTile(map, { ...road, row: 4 }, road, 2)).toBeTrue();
+});
 
 describe("confirmed globe journey", () => {
   const stored = {
