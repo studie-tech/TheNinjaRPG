@@ -1,42 +1,35 @@
 "use client";
 
-import { CircleDollarSign, Undo2, Wrench, Zap } from "lucide-react";
-import { useId, useState } from "react";
+import { CircleDollarSign, Wrench, Zap } from "lucide-react";
+import type React from "react";
 import { api } from "@/app/_trpc/client";
 import { Button } from "@/components/ui/button";
 import { getEquippedInventory } from "@/deltas/item";
 import type { UserItemWithRelations } from "@/drizzle/schema";
 import { useInventoryCacheUpdate } from "@/hooks/useInventoryCacheUpdate";
-import { useItemLoadoutCacheUpdate } from "@/hooks/useItemLoadoutCacheUpdate";
 import { useMutationFeedback } from "@/hooks/useMutationFeedback";
 import Confirm from "@/layout/Confirm";
 import { FeedbackAlert } from "@/layout/FeedbackAlert";
 import ItemLoadoutSelector from "@/layout/ItemLoadoutSelector";
-import { MergeAllStacksButton } from "@/layout/MergeAllStacksButton";
-import { countMergeableStackTypes } from "@/libs/item";
+import { MAIN_ACTION } from "@/layout/items/controls";
 import { calcRepairAllCost, calculateKitsToUse, getRepairKits } from "@/libs/repair";
 import { cn } from "@/libs/shadui";
 import { showMutationToast } from "@/libs/toast";
 import type { UserWithRelations } from "@/routers/profile";
-import { fedItemLoadouts } from "@/utils/paypal";
 import { useRequiredUserInfo } from "@/utils/UserContext";
 
 /**
- * The item loadout selector and whole-inventory actions: unequip all, merge all stacks,
- * repair all (with kits, or ryo for crafters) and auto equip, each behind its confirmation.
- * Repair all leads while gear is damaged and repairable here, otherwise auto equip. Merge
- * stacks sits beside it, at every width, while carried stacks can be merged; phones open the
- * other actions with ⋯.
+ * The worn gear's own controls: the loadout, Repair all (with kits, or ryo for crafters)
+ * and Auto equip, each action behind its confirmation. Repair all is always there: with
+ * nothing damaged it rests, and without kits its dialog says what is missing. The place
+ * decides the shape: the head of the character panel, the loadout alone over the phone's
+ * strip of slots, or everything in the page's top row beside the slot rail.
  */
-export function ItemsToolbar({ userData, userItems }: ItemsToolbarProps) {
+export function GearActions({ userData, userItems, place, toggle }: GearActionsProps) {
   const actionFeedback = useMutationFeedback();
   const { prepareUserUpdate, updateUser } = useRequiredUserInfo();
   const utils = api.useUtils();
   const { prepareInventoryUpdate, updateInventory } = useInventoryCacheUpdate();
-  const { prepareLoadoutUpdate, updateClearedLoadout } = useItemLoadoutCacheUpdate();
-  // Phones show the secondary actions on request; wider screens always show them.
-  const [showMore, setShowMore] = useState(false);
-  const moreActionsId = useId();
 
   const { mutate: autoEquipOptimal, isPending: isAutoEquipping } =
     api.item.autoEquipOptimal.useMutation({
@@ -82,43 +75,6 @@ export function ItemsToolbar({ userData, userItems }: ItemsToolbarProps) {
       },
     });
 
-  const { mutate: unequipAllItems, isPending: isUnequippingAll } =
-    api.item.unequipAllItems.useMutation({
-      onMutate: () => ({
-        user: prepareUserUpdate(),
-        inventory: prepareInventoryUpdate(),
-        loadouts: prepareLoadoutUpdate(),
-      }),
-      onSuccess: async (data, _variables, snapshot) => {
-        showMutationToast(data, { hideSuccess: true });
-        if (!data.success) {
-          // The response withholds equipment and profile changes, so both reconcile.
-          if (data.isPartiallySaved) {
-            await Promise.all([
-              updateInventory(undefined, snapshot.inventory),
-              updateUser(data, { revision: snapshot.user }),
-            ]);
-          }
-          return;
-        }
-        await Promise.all([
-          updateInventory(
-            (rows) => getEquippedInventory(rows, data.equipmentChanges),
-            snapshot.inventory,
-          ),
-          updateUser(data, { revision: snapshot.user }),
-          updateClearedLoadout(data.clearedLoadoutId, snapshot.loadouts),
-        ]);
-      },
-      onError: (error) => {
-        showMutationToast({
-          success: false,
-          message: error.message,
-          variant: "destructive",
-        });
-      },
-    });
-
   // Calculate items needing repair and which kits will be used
   const { itemsNeedingRepair, totalCost: totalRyoRepairCost } =
     calcRepairAllCost(userItems);
@@ -131,23 +87,15 @@ export function ItemsToolbar({ userData, userItems }: ItemsToolbarProps) {
   const repairKitCalculation = calculateKitsToUse(itemsNeedingRepair, repairKits);
 
   const canRepairWithKits = repairKits.length > 0 && repairKitCalculation.canRepairAll;
-  // The selector renders nothing for a single loadout; drop its label with it.
-  const hasLoadouts = fedItemLoadouts(userData) > 1;
-  const canRepairAll =
-    itemsNeedingRepair.length > 0 && (repairKits.length > 0 || isCrafter);
-  // Carried item types the merge would change; the button hides while stacks are packed.
-  // Card stacks stay apart once their surplus is separated, so they never prompt a merge.
-  const mergeableStackTypes = countMergeableStackTypes(
-    (userItems ?? []).filter((ui) => ui.item?.itemType !== "CARD"),
-    false,
-    new Date(),
-  );
+  const isNothingDamaged = itemsNeedingRepair.length === 0;
+  const isRow = place === "row";
 
   // Distinct keys keep an open confirmation from changing actions after a refresh.
   const autoEquipAction = (
     <Confirm
       key="auto-equip"
       title="Auto Equip"
+      guardsSecondPress
       proceed_label={isAutoEquipping ? undefined : "Auto equip"}
       isValid={!isAutoEquipping}
       disabled={isAutoEquipping}
@@ -155,12 +103,13 @@ export function ItemsToolbar({ userData, userItems }: ItemsToolbarProps) {
         <Button
           disabled={isAutoEquipping}
           aria-busy={isAutoEquipping}
-          variant={canRepairAll ? "outline" : "default"}
           size="sm"
-          className="gap-1.5 px-2"
+          className={cn(MAIN_ACTION, isRow && "w-[36px] px-0 pointer-coarse:w-[44px]")}
+          aria-label={isAutoEquipping ? "Equipping" : "Auto equip"}
+          hoverText={isRow ? "Auto equip" : undefined}
         >
-          <Zap className="h-4 w-4" />
-          {isAutoEquipping ? "Equipping" : "Auto equip"}
+          <Zap className="size-[16px]" aria-hidden />
+          {!isRow && (isAutoEquipping ? "Equipping" : "Auto equip")}
         </Button>
       }
       onAccept={(e) => {
@@ -173,10 +122,23 @@ export function ItemsToolbar({ userData, userItems }: ItemsToolbarProps) {
       </p>
     </Confirm>
   );
-  const repairAllAction = (
+  const repairAllAction = isNothingDamaged ? (
+    <Button
+      key="nothing-to-repair"
+      variant="outline"
+      size="sm"
+      className={cn(MAIN_ACTION, "bg-card cursor-default opacity-60")}
+      aria-disabled
+      hoverText="Nothing needs repair"
+    >
+      <Wrench className="size-[16px] shrink-0" aria-hidden />
+      Repair all
+    </Button>
+  ) : (
     <Confirm
       key="repair-all"
       title="Repair All Items"
+      guardsSecondPress
       proceed_label={
         canRepairWithKits && !isRepairAllPending ? "Repair with Kits" : null
       }
@@ -186,16 +148,22 @@ export function ItemsToolbar({ userData, userItems }: ItemsToolbarProps) {
         <Button
           disabled={isRepairAllPending}
           aria-busy={isRepairAllPending}
-          aria-label={isRepairAllPending ? "Repairing all items" : "Repair all items"}
-          hoverText="Repair all items"
-          variant="default"
+          aria-label={
+            isRepairAllPending
+              ? "Repairing all items"
+              : `Repair all ${itemsNeedingRepair.length} damaged items`
+          }
+          variant="destructive"
           size="sm"
-          className="gap-1.5"
+          className={MAIN_ACTION}
         >
-          <Wrench className="h-4 w-4" />
-          {isRepairAllPending
-            ? "Repairing"
-            : `Repair all (${itemsNeedingRepair.length})`}
+          <Wrench className="size-[16px] shrink-0" />
+          {isRepairAllPending ? "Repairing" : "Repair all"}
+          {!isRepairAllPending && (
+            <span className="text-scaled-12 leading-scaled-20 min-w-[20px] rounded-full bg-black/20 px-[6px] font-bold tabular-nums">
+              {itemsNeedingRepair.length}
+            </span>
+          )}
         </Button>
       }
       onAccept={(e) => {
@@ -263,12 +231,14 @@ export function ItemsToolbar({ userData, userItems }: ItemsToolbarProps) {
           )
         ) : (
           <p className="text-muted-foreground text-sm">
-            You don&apos;t have any repair kits. As a crafter, you can repair with ryo
-            instead.
+            You don&apos;t have any repair kits.{" "}
+            {isCrafter
+              ? "As a crafter, you can repair with ryo instead."
+              : "Carry some to repair your gear here."}
           </p>
         )}
         {isCrafter && (
-          <div className="rounded-lg border bg-muted/50 p-3 text-sm">
+          <div className="bg-muted/50 rounded-lg border p-3 text-sm">
             <p className="font-semibold">Repair with ryo</p>
             <p className="text-muted-foreground">
               Total cost:{" "}
@@ -287,77 +257,43 @@ export function ItemsToolbar({ userData, userItems }: ItemsToolbarProps) {
     </Confirm>
   );
 
+  const feedback = actionFeedback.feedback && (
+    <FeedbackAlert feedback={actionFeedback.feedback} />
+  );
+  if (isRow) {
+    return (
+      <>
+        <div className="flex min-w-[96px] flex-1">
+          <ItemLoadoutSelector variant="dropdown" size="large" />
+        </div>
+        {repairAllAction}
+        {autoEquipAction}
+        {/* On a line of its own under the row. */}
+        {feedback && <div className="order-last basis-full">{feedback}</div>}
+      </>
+    );
+  }
+  const loadout = (
+    <div className="flex min-h-[36px] shrink-0 items-center gap-[8px]">
+      <ItemLoadoutSelector
+        variant="dropdown"
+        size="large"
+        renamable={place === "panel"}
+      />
+      {toggle}
+    </div>
+  );
+  if (place === "strip") return loadout;
   return (
-    <div className="flex flex-wrap items-center gap-2 border-b bg-muted/40 px-3 py-2">
-      {actionFeedback.feedback && <FeedbackAlert feedback={actionFeedback.feedback} />}
-      {hasLoadouts && (
-        <div className="flex min-w-[12rem] flex-1 items-center gap-2">
-          <span className="font-bold text-muted-foreground text-xs uppercase tracking-wide">
-            Loadout
-          </span>
-          <div className="flex min-w-0 max-w-[16rem] flex-1">
-            <ItemLoadoutSelector variant="dropdown" renamable />
-          </div>
-        </div>
-      )}
-      <div className="ml-auto flex flex-wrap items-center gap-2">
-        {canRepairAll ? repairAllAction : autoEquipAction}
-        {mergeableStackTypes > 0 && (
-          <MergeAllStacksButton storedAtHome={false} count={mergeableStackTypes} />
-        )}
-        <Button
-          variant="outline"
-          size="sm"
-          className="sm:hidden"
-          aria-expanded={showMore}
-          aria-controls={moreActionsId}
-          aria-label="More item actions"
-          onClick={() => setShowMore((open) => !open)}
-        >
-          ⋯
-        </Button>
-        <div
-          id={moreActionsId}
-          className={cn(
-            "flex flex-wrap items-center gap-2",
-            !showMore && "max-sm:hidden",
-          )}
-        >
-          <Confirm
-            title="Unequip all items"
-            proceed_label={isUnequippingAll ? undefined : "Unequip all"}
-            isValid={!isUnequippingAll}
-            disabled={isUnequippingAll}
-            button={
-              <Button
-                disabled={isUnequippingAll}
-                aria-busy={isUnequippingAll}
-                aria-label={
-                  isUnequippingAll ? "Unequipping all items" : "Unequip all items"
-                }
-                hoverText="Unequip all items"
-                variant="outline"
-                size="sm"
-                type="button"
-                className="gap-1.5"
-              >
-                <Undo2 className="h-4 w-4" />
-                {isUnequippingAll ? "Unequipping" : "Unequip all"}
-              </Button>
-            }
-            onAccept={(e) => {
-              e.preventDefault();
-              unequipAllItems();
-            }}
-          >
-            <p>
-              Remove every equipped item from your character and clear equipment on your
-              current item loadout. Your loadout slot selection stays the same.
-            </p>
-          </Confirm>
-          {canRepairAll && autoEquipAction}
-        </div>
+    <div className="@container/actions flex shrink-0 flex-col gap-[8px]">
+      {loadout}
+      {/* Where large text leaves little room, each button is as wide as its words need, and
+          they wrap where that is still too narrow. */}
+      <div className="flex gap-[8px] [&>button]:min-w-0 [&>button]:flex-1 @max-[21rem]/actions:[&>button]:flex-auto @max-[21rem]/actions:[&>button]:px-[6px] @max-[13rem]/actions:[&>button]:leading-tight @max-[13rem]/actions:[&>button]:whitespace-normal">
+        {repairAllAction}
+        {autoEquipAction}
       </div>
+      {feedback}
     </div>
   );
 }
@@ -366,8 +302,14 @@ export function ItemsToolbar({ userData, userItems }: ItemsToolbarProps) {
 // access lets the module load where tests replace the client without this router.
 const repairAllWithKits = api.item?.useRepairAll;
 
-interface ItemsToolbarProps {
+interface GearActionsProps {
   userData: NonNullable<UserWithRelations>;
   /** Every carried item, for repair costs and kits. */
   userItems: UserItemWithRelations[] | undefined;
+  /** Where the controls stand: panel head, over the slot strip, or in the top row. */
+  place: GearActionsPlace;
+  /** Beside the loadout, the button that hides the character or brings it back. */
+  toggle?: React.ReactNode;
 }
+
+export type GearActionsPlace = "panel" | "strip" | "row";

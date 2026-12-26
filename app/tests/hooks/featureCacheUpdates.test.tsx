@@ -1,17 +1,20 @@
 import { afterEach, beforeAll, beforeEach, expect, it, vi } from "bun:test";
 import { QueryClient } from "@tanstack/react-query";
-import { act, cleanup, renderHook } from "@testing-library/react";
+import { act, cleanup, renderHook, waitFor } from "@testing-library/react";
 import { getQueryKey } from "@trpc/react-query";
 import { observable } from "@trpc/server/observable";
 import type { ReactNode } from "react";
 import * as appClient from "@/app/_trpc/client";
-import { getEquippedInventory } from "@/deltas/item";
+import { getEquippedInventory, getFavoriteInventory } from "@/deltas/item";
 import type { UserItem } from "@/drizzle/schema";
+import type { useFavoriteItem as FavoriteHook } from "@/hooks/useFavoriteItem";
 import type { useInventoryCacheUpdate as InventoryCacheHook } from "@/hooks/useInventoryCacheUpdate";
 import { useJutsuCacheUpdate } from "@/hooks/useJutsuCacheUpdate";
-import { TrpcTestProviders, testApi } from "../setup/trpc";
+import { deferred } from "../setup/deferred";
+import { fakeTrpcClient, TrpcTestProviders, testApi } from "../setup/trpc";
 
 let useInventoryCacheUpdate: typeof InventoryCacheHook;
+let useFavoriteItem: typeof FavoriteHook;
 /** Bind the real typed procedures to this suite's provider without retaining other suites' mocks. */
 const installApi = () =>
   Object.assign(vi.spyOn(appClient, "api" as never), {
@@ -23,6 +26,7 @@ const installApi = () =>
 beforeAll(async () => {
   installApi();
   ({ useInventoryCacheUpdate } = await import("@/hooks/useInventoryCacheUpdate"));
+  ({ useFavoriteItem } = await import("@/hooks/useFavoriteItem"));
   vi.restoreAllMocks();
 });
 beforeEach(() => {
@@ -106,6 +110,142 @@ it("keeps missing-projection recovery for both inventory views", async () => {
   await act(async () => view.result.current.updateInventory(undefined, snapshot));
   for (const key of keys) expect(client.getQueryState(key)?.isInvalidated).toBe(true);
 });
+
+type Stack = Pick<UserItem, "id" | "isFavorite">;
+
+/**
+ * Both inventory views on screen over a server whose reads wait in `reads` once `isSlow`,
+ * each with the rows as they were when it began, and whose stars wait in `saves`.
+ */
+const starHarness = async () => {
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  clients.push(client);
+  const server = {
+    rows: [
+      { id: "blade", isFavorite: false },
+      { id: "potion", isFavorite: false },
+    ] as Stack[],
+    isSlow: false,
+    reads: [] as ReturnType<typeof deferred<Stack[]>>[],
+    saves: [] as ReturnType<typeof deferred<{ success: boolean; message: string }>>[],
+  };
+  const trpc = fakeTrpcClient((path) => {
+    if (path === "item.setFavorite") {
+      const save = deferred<{ success: boolean; message: string }>();
+      server.saves.push(save);
+      return save.promise;
+    }
+    if (!server.isSlow) return server.rows;
+    const read = deferred<Stack[]>();
+    server.reads.push(read);
+    return read.promise;
+  });
+  const view = renderHook(
+    () => ({
+      carried: testApi.item.getUserItems.useQuery(),
+      variants: testApi.item.getUserItemsWithVariants.useQuery(),
+      favorite: useFavoriteItem(),
+      cache: useInventoryCacheUpdate(),
+    }),
+    {
+      wrapper: ({ children }: { children: ReactNode }) => (
+        <TrpcTestProviders client={trpc} queryClient={client}>
+          {children}
+        </TrpcTestProviders>
+      ),
+    },
+  );
+  const stars = () =>
+    [view.result.current.carried, view.result.current.variants].map(({ data }) =>
+      (data as Stack[] | undefined)
+        ?.filter((row) => row.isFavorite)
+        .map(({ id }) => id),
+    );
+  await waitFor(() => expect(stars()).toEqual([[], []]));
+  server.isSlow = true;
+  return { server, view, stars };
+};
+const saved = { success: true, message: "Saved" };
+
+it("patches both settled inventory views without a read, and undoes the patch", async () => {
+  const { server, view, stars } = await starHarness();
+  const patch = (isFavorite: boolean) =>
+    act(async () =>
+      view.result.current.cache.patchInventory((rows) =>
+        getFavoriteInventory(rows, "blade", isFavorite),
+      ),
+    );
+  await patch(true);
+  await waitFor(() => expect(stars()).toEqual([["blade"], ["blade"]]));
+  await patch(false);
+  await waitFor(() => expect(stars()).toEqual([[], []]));
+  expect(server.reads).toHaveLength(0);
+});
+
+it("reads both inventory views again when a patch does not know their rows", async () => {
+  const { server, view, stars } = await starHarness();
+  await act(async () => {
+    void view.result.current.cache.patchInventory((rows) =>
+      getFavoriteInventory(rows, "sold", true),
+    );
+  });
+  await waitFor(() => expect(server.reads).toHaveLength(2));
+  expect(stars()).toEqual([[], []]);
+});
+
+it("saves two stars side by side without reading the inventory", async () => {
+  const { server, view, stars } = await starHarness();
+  await act(async () => view.result.current.favorite.setFavorite("blade", true));
+  await act(async () => view.result.current.favorite.setFavorite("potion", true));
+  await waitFor(() => expect(server.saves).toHaveLength(2));
+  await act(async () => server.saves[0]?.resolve(saved));
+  await act(async () => server.saves[1]?.resolve(saved));
+  await waitFor(() =>
+    expect(stars()).toEqual([
+      ["blade", "potion"],
+      ["blade", "potion"],
+    ]),
+  );
+  expect(server.reads).toHaveLength(0);
+});
+
+it("keeps each star saving until its own answer", async () => {
+  const { server, view, stars } = await starHarness();
+  const saving = () => view.result.current.favorite.pendingIds;
+  await act(async () => view.result.current.favorite.setFavorite("blade", true));
+  await act(async () => view.result.current.favorite.setFavorite("potion", true));
+  await waitFor(() => expect(saving()).toEqual(["blade", "potion"]));
+  await act(async () => server.saves[1]?.resolve(saved));
+  await waitFor(() => expect(saving()).toEqual(["blade"]));
+  await act(async () => server.saves[0]?.resolve({ success: false, message: "No" }));
+  await waitFor(() => expect(saving()).toEqual([]));
+  expect(stars()).toEqual([["potion"], ["potion"]]);
+});
+
+it.each(["before", "after"])(
+  "keeps a saved star when a read from before the save answers %s it",
+  async (order) => {
+    const { server, view, stars } = await starHarness();
+    await act(async () => view.result.current.favorite.setFavorite("blade", true));
+    await waitFor(() => expect(server.saves).toHaveLength(1));
+    // Another action reads the inventory while the star is not saved yet.
+    const old = server.rows;
+    await act(async () => {
+      void view.result.current.cache.invalidateInventory();
+    });
+    await waitFor(() => expect(server.reads).toHaveLength(2));
+    const answer = () =>
+      act(async () => {
+        for (const read of server.reads.slice(0, 2)) read.resolve(old);
+      });
+    if (order === "before") await answer();
+    server.rows = old.map((row) => ({ ...row, isFavorite: row.id === "blade" }));
+    server.isSlow = false;
+    await act(async () => server.saves[0]?.resolve(saved));
+    if (order === "after") await answer();
+    await waitFor(() => expect(stars()).toEqual([["blade"], ["blade"]]));
+  },
+);
 
 it("reconciles the initiating jutsu filter after selection changes and marks other filters stale", async () => {
   const { client, requests, wrapper } = harness();

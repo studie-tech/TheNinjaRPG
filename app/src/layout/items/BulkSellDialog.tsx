@@ -1,30 +1,44 @@
 "use client";
 
-import { TriangleAlert } from "lucide-react";
+import { TriangleAlert, X } from "lucide-react";
 import { useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import {
   Dialog,
+  DialogClose,
   DialogContent,
   DialogDescription,
-  DialogFooter,
-  DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
 import type { UserItemWithRelations } from "@/drizzle/schema";
-import ContentImage from "@/layout/ContentImage";
-import { rarityLabel, rarityTextClass } from "@/layout/items/ItemCard";
-import { applyActiveVariant, calcItemSellingPrice, isDropOnlyItem } from "@/libs/item";
-import { bulkSellTotals, warnedItems } from "@/libs/itemsPage";
+import { useSecondPressGuard } from "@/hooks/useSecondPressGuard";
+import { WINDOW, WINDOW_BODY, WINDOW_FOOT } from "@/layout/items/controls";
+import {
+  FavoriteMark,
+  ItemArt,
+  rarityDotClass,
+  rarityLabel,
+  rarityTextClass,
+} from "@/layout/items/ItemCard";
+import { RyoAmount } from "@/layout/items/RyoAmount";
+import { applyActiveVariant, calcItemSellingPrice } from "@/libs/item";
+import {
+  bulkSellTotals,
+  bulkSellVerb,
+  rarityCounts,
+  warnedItems,
+} from "@/libs/itemsPage";
 import { surplusCopiesLabel } from "@/libs/kessen/cardSale";
 import { cn } from "@/libs/shadui";
 import type { UserWithRelations } from "@/routers/profile";
 
 /**
- * The two confirmations of a bulk sell. The review lists every selected stack with its art,
- * name, quantity and what it gives; ticks there edit the selection. When a Rare or better
- * stack is still ticked, a second step shows only those, larger, before the final Confirm.
+ * The two confirmations of a bulk sell. The review counts the ticked stacks by rarity and
+ * lists each with its art, name, quantity and what it gives; ticks there edit the
+ * selection. When a Rare or better stack is still ticked, Continue shows only those,
+ * larger, before the final Confirm; otherwise the review itself sells. Both steps show their
+ * button in one place, so a second press right after a step opened does nothing.
  */
 export function BulkSellDialog({
   items,
@@ -45,9 +59,9 @@ export function BulkSellDialog({
     rareIds ? items.filter((ui) => rareIds.includes(ui.id)) : items,
   );
   const isRareStep = rareIds !== null;
+  const secondPressGuard = useSecondPressGuard(isRareStep);
   const confirm = () => onConfirm(ticked.map((ui) => ui.id));
-  // Cards and shop goods always sell; only selections with drop-only goods say "drop".
-  const verb = items.some((ui) => isDropOnlyItem(ui.item)) ? "Sell or drop" : "Sell";
+  const verb = bulkSellVerb(totals);
   const hasCards = items.some((ui) => ui.item.itemType === "CARD");
   const noun = items.every((ui) => ui.item.itemType === "CARD") ? "card stack" : "item";
 
@@ -55,30 +69,75 @@ export function BulkSellDialog({
     <Dialog open onOpenChange={(open) => !open && !isSelling && onClose()}>
       <DialogContent
         aria-busy={isSelling}
-        closeDisabled={isSelling}
+        showCloseButton={false}
         onCloseAutoFocus={onCloseAutoFocus}
-        className="flex max-h-[85dvh] flex-col gap-3 sm:max-w-lg"
+        className={WINDOW}
+        // The window takes the focus, not its close button.
+        onOpenAutoFocus={(event) => {
+          event.preventDefault();
+          (event.currentTarget as HTMLElement | null)?.focus();
+        }}
       >
-        <DialogHeader>
-          <DialogTitle>
+        <div className="flex min-h-[32px] shrink-0 items-center gap-[8px]">
+          <DialogTitle className="text-scaled-18/22 font-bold tracking-normal">
             {isRareStep
               ? "These are Rare or better"
-              : `${verb} ${ticked.length} ${noun}${ticked.length === 1 ? "" : "s"}`}
+              : `${verb} ${ticked.length} ${noun}${ticked.length === 1 ? "" : "s"}?`}
           </DialogTitle>
-          <DialogDescription className={cn(isRareStep && "text-destructive")}>
-            {isRareStep ? (
-              <>
-                <TriangleAlert className="mr-1 inline h-4 w-4" aria-hidden />
-                They can't be bought back. Untick any you want to keep.
-              </>
-            ) : hasCards ? (
-              "Only surplus copies are sold; your deck copies stay. Untick anything you want to keep."
-            ) : (
-              "Untick anything you want to keep."
-            )}
-          </DialogDescription>
-        </DialogHeader>
-        <ul className="-mx-1 flex min-h-0 flex-col gap-1.5 overflow-y-auto px-1">
+          <DialogClose asChild>
+            <Button
+              variant="ghost"
+              size="icon"
+              aria-label="Close"
+              disabled={isSelling}
+              className="text-foreground -mr-[12px] ml-auto h-[44px] w-[44px] shrink-0 rounded-[12px]"
+            >
+              <X className="h-[20px] w-[20px]" aria-hidden />
+            </Button>
+          </DialogClose>
+        </div>
+        {!isRareStep && ticked.length > 0 && (
+          <ul
+            aria-label="By rarity"
+            className="text-scaled-13/20 flex flex-wrap gap-x-[12px] gap-y-[2px] pt-[4px] font-bold"
+          >
+            {rarityCounts(ticked)
+              .filter(({ count }) => count > 0)
+              .map(({ rarity, count }) => (
+                <li
+                  key={rarity}
+                  className={cn("flex items-center gap-[6px]", rarityTextClass[rarity])}
+                >
+                  <span
+                    aria-hidden
+                    className={cn(
+                      "h-[11px] w-[11px] rounded-[3px]",
+                      rarityDotClass[rarity],
+                    )}
+                  />
+                  {count} {rarityLabel[rarity]}
+                </li>
+              ))}
+          </ul>
+        )}
+        <DialogDescription
+          className={cn(
+            "text-scaled-13/18 shrink-0 pt-[2px] pb-[10px]",
+            isRareStep && "text-destructive font-semibold dark:text-red-400",
+          )}
+        >
+          {isRareStep ? (
+            <>
+              <TriangleAlert className="mr-1 inline h-4 w-4" aria-hidden />
+              They can't be bought back. Untick any you want to keep.
+            </>
+          ) : hasCards ? (
+            "Only surplus copies are sold; your deck copies stay. Untick anything you want to keep."
+          ) : (
+            "Untick anything you want to keep."
+          )}
+        </DialogDescription>
+        <ul className={cn(WINDOW_BODY, "relative")}>
           {rows.map((stacks) => {
             const [first] = stacks;
             if (!first) return null;
@@ -90,6 +149,7 @@ export function BulkSellDialog({
                 userItem={{
                   ...first,
                   quantity: stacks.reduce((sum, ui) => sum + ui.quantity, 0),
+                  isFavorite: stacks.some((ui) => ui.isFavorite),
                 }}
                 price={stacks.reduce(
                   (sum, ui) => sum + calcItemSellingPrice(userData, ui, structures),
@@ -109,12 +169,11 @@ export function BulkSellDialog({
             );
           })}
         </ul>
-        <p className="font-semibold text-sm" aria-live="polite">
-          {bulkSellSummary(totals)}
-        </p>
-        <DialogFooter className="gap-2 pointer-coarse:[&>button]:h-[40px] pointer-coarse:[&>button]:px-4 pointer-coarse:[&>button]:text-base">
+        <BulkSellTotals totals={totals} />
+        <div className={cn(WINDOW_FOOT, "border-t-0 pt-[4px]")}>
           <Button
             variant="outline"
+            className="bg-card"
             disabled={isSelling}
             onClick={() => (isRareStep ? setRareIds(null) : onClose())}
           >
@@ -123,6 +182,7 @@ export function BulkSellDialog({
           {!isRareStep && warned.length > 0 ? (
             <Button
               disabled={ticked.length === 0 || isSelling}
+              {...secondPressGuard}
               onClick={() => setRareIds(warned.map((ui) => ui.id))}
             >
               Continue
@@ -132,14 +192,39 @@ export function BulkSellDialog({
               variant="destructive"
               disabled={ticked.length === 0 || isSelling}
               loading={isSelling}
+              {...secondPressGuard}
               onClick={confirm}
             >
-              {isRareStep ? "Confirm" : verb === "Sell" ? "Sell" : "Sell / drop"}
+              {isRareStep ? "Confirm" : verb}
             </Button>
           )}
-        </DialogFooter>
+        </div>
       </DialogContent>
     </Dialog>
+  );
+}
+
+/** What the ticked stacks bring, and how many are dropped for nothing. */
+function BulkSellTotals({ totals }: { totals: ReturnType<typeof bulkSellTotals> }) {
+  const { sellCount, dropCount, ryo } = totals;
+  return (
+    <p
+      aria-live="polite"
+      className="border-input/50 text-scaled-13 -mx-[16px] flex min-h-[40px] shrink-0 flex-wrap items-center justify-between gap-x-[12px] border-t px-[16px]"
+    >
+      {sellCount > 0 && (
+        <span className="flex items-center gap-[5px]">
+          {sellCount} {sellCount === 1 ? "sells" : "sell"} for
+          <RyoAmount amount={ryo} isSmall className="gap-[5px]" />
+        </span>
+      )}
+      {dropCount > 0 && (
+        <span className="ml-auto">
+          {dropCount} {dropCount === 1 ? "is" : "are"} dropped
+        </span>
+      )}
+      {sellCount + dropCount === 0 && "Nothing selected"}
+    </p>
   );
 }
 
@@ -164,16 +249,10 @@ function BulkSellRow({
   return (
     // The whole row toggles the tick: the box sits in its own label so it gets a
     // finger-sized target, and the art, name and price label the same box.
-    <li
-      aria-label={look.name}
-      className={cn(
-        "flex items-stretch rounded-lg border bg-card",
-        !isTicked && "opacity-60",
-      )}
-    >
+    <li aria-label={look.name} className="border-input/50 flex items-stretch border-t">
       <label
         htmlFor={id}
-        className="flex shrink-0 cursor-pointer items-center pl-1.5 pr-1 pointer-coarse:min-w-[44px] pointer-coarse:justify-center pointer-coarse:px-0"
+        className="-ml-[6px] flex w-[40px] shrink-0 cursor-pointer items-center pl-[6px] pointer-coarse:w-[46px]"
       >
         <Checkbox
           id={id}
@@ -181,38 +260,59 @@ function BulkSellRow({
           disabled={disabled}
           onCheckedChange={onToggle}
           aria-label={`Keep selling ${look.name}`}
-          className="h-5 w-5 pointer-coarse:h-6 pointer-coarse:w-6"
+          className="bg-card dark:border-ring h-[22px] w-[22px] rounded-[6px] border-2"
         />
       </label>
       <label
         htmlFor={id}
-        className="flex min-h-[44px] min-w-0 flex-1 cursor-pointer items-center gap-2 py-1.5 pr-1.5"
+        className={cn(
+          "flex min-h-[52px] min-w-0 flex-1 cursor-pointer items-center gap-[12px] py-[5px]",
+          !isTicked && "opacity-60",
+        )}
       >
-        <span className={cn("relative shrink-0", isLarge ? "h-16 w-16" : "h-10 w-10")}>
-          <ContentImage
-            image={look.image}
-            alt={look.name}
-            rarity={userItem.item.rarity}
-            className={isLarge ? "h-16 w-16" : "h-10 w-10"}
-          />
-        </span>
+        <ItemArt
+          image={look.image}
+          alt={look.name}
+          rarity={userItem.item.rarity}
+          isShaded={false}
+          className={cn(
+            "rounded-[10px]",
+            isLarge ? "h-[64px] w-[64px]" : "h-[40px] w-[40px]",
+          )}
+        />
         <span className="min-w-0 flex-1">
-          <span className="block truncate font-semibold text-sm">{look.name}</span>
+          <span className="flex items-center gap-[6px]">
+            <span className="text-scaled-13/17 min-w-0 font-bold break-words">
+              {look.name}
+            </span>
+            {userItem.isFavorite && <FavoriteMark />}
+          </span>
           <span
             className={cn(
-              "block text-xs font-medium",
+              "text-scaled-12/15 block font-semibold",
               rarityTextClass[userItem.item.rarity],
             )}
           >
             {rarityLabel[userItem.item.rarity]}
-            {userItem.item.itemType === "CARD"
-              ? ` · ${surplusCopiesLabel(userItem.quantity)}`
-              : userItem.quantity > 1 && ` · ×${userItem.quantity}`}
+            {(userItem.item.itemType === "CARD" || userItem.quantity > 1) && (
+              <span className="text-muted-foreground ml-[4px] font-medium">
+                {userItem.item.itemType === "CARD"
+                  ? surplusCopiesLabel(userItem.quantity)
+                  : `×${userItem.quantity}`}
+              </span>
+            )}
           </span>
         </span>
-        <span className="shrink-0 font-semibold text-xs">
-          {price > 0 ? `+${price.toLocaleString()} ryo` : "Drop"}
-        </span>
+        {price > 0 ? (
+          <RyoAmount
+            amount={price}
+            label="Sells for"
+            isSmall
+            className="text-scaled-13 gap-[5px]"
+          />
+        ) : (
+          <span className="text-muted-foreground text-scaled-13 shrink-0">Drop</span>
+        )}
       </label>
     </li>
   );
@@ -241,15 +341,6 @@ const groupCardStacks = (items: UserItemWithRelations[]) => {
   }
   return rows;
 };
-
-/** "Sell for 3,400 ryo · Drop 3", leaving out the parts that do not apply. */
-export const bulkSellSummary = (totals: ReturnType<typeof bulkSellTotals>) =>
-  [
-    totals.sellCount > 0 && `Sell for ${totals.ryo.toLocaleString()} ryo`,
-    totals.dropCount > 0 && `Drop ${totals.dropCount}`,
-  ]
-    .filter(Boolean)
-    .join(" · ") || "Nothing selected";
 
 interface BulkSellDialogProps {
   /** Every stack the review opened with, ticked or not; card stacks hold only their surplus. */

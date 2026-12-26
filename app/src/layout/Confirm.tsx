@@ -26,6 +26,8 @@ interface ConfirmProps {
   isLoading?: boolean;
   keepOpenOnAccept?: boolean;
   confirmDisabled?: boolean;
+  /** Ignore the second half of a double tap, or a held Enter, on the trigger. */
+  guardsSecondPress?: boolean;
   disabled?: boolean;
   /** Classes for the trigger; `className` styles the dialog. */
   triggerClassName?: string;
@@ -120,6 +122,7 @@ export const Confirm: React.FC<ConfirmProps> = (props) => {
           keepOpenOnAccept={props.keepOpenOnAccept}
           closeWhenSettled={props.isLoading !== undefined}
           proceedDisabled={props.confirmDisabled}
+          guardsSecondPress={props.guardsSecondPress}
           onClose={props.onClose}
           footerExtra={footerExtra}
         >

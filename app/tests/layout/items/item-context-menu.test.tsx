@@ -6,6 +6,7 @@ import {
   render,
   screen,
   waitFor,
+  within,
 } from "@testing-library/react";
 import type { ItemSlot } from "@/drizzle/constants";
 import type { UserItemWithRelations } from "@/drizzle/schema";
@@ -53,7 +54,7 @@ type Fixture = {
   canStack?: boolean;
   durability?: number;
   variants?: unknown[];
-  inShop?: boolean;
+  cost?: number;
 };
 
 const userItem = ({
@@ -65,7 +66,7 @@ const userItem = ({
   canStack = false,
   durability = 50,
   variants = [],
-  inShop = true,
+  cost = 100,
 }: Fixture) =>
   ({
     id,
@@ -89,7 +90,7 @@ const userItem = ({
       variants,
       effects: [],
       isEventItem: false,
-      inShop,
+      cost,
     },
   }) as unknown as UserItemWithRelations;
 
@@ -151,12 +152,12 @@ it("offers the backpack actions an item supports", () => {
   openMenu("Healing Salve");
   expect(menuItems()).toEqual([
     "Inspect",
-    "Item 1 · swap",
-    "Item 2 · empty",
-    "Item 3 · empty",
-    "Item 4 · empty",
-    "Item 5 · empty",
-    "Item 6 · empty",
+    "Pouch 1 Replaces",
+    "Pouch 2 Empty",
+    "Pouch 3 Empty",
+    "Pouch 4 Empty",
+    "Pouch 5 Empty",
+    "Pouch 6 Empty",
     "Merge stacks",
     "Split stack…",
     "Variants…",
@@ -188,9 +189,24 @@ it("equip in a chosen slot calls equip with that slot", () => {
   const { onEquip } = renderMenu(salve);
   openMenu("Healing Salve");
   act(() => {
-    fireEvent.click(screen.getByRole("menuitem", { name: "Item 2 · empty" }));
+    fireEvent.click(screen.getByRole("menuitem", { name: "Pouch 2 Empty" }));
   });
   expect(onEquip).toHaveBeenCalledWith("Healing Salve", "ITEM_2");
+});
+
+it.each([
+  ["Favorite", "NONE", false],
+  ["Remove favorite", "NONE", true],
+  ["Favorite", "ITEM_1", false],
+] as const)("offers %s for a stack in %s", (entry, equipped, isFavorite) => {
+  const onFavorite = vi.fn();
+  const target = { ...userItem({ id: "Smoke Bomb", equipped }), isFavorite };
+  renderMenu(target, { onFavorite });
+  openMenu("Smoke Bomb");
+  act(() => {
+    fireEvent.click(screen.getByRole("menuitem", { name: entry }));
+  });
+  expect(onFavorite).toHaveBeenCalledWith(target);
 });
 
 it("disables slots the server would refuse", () => {
@@ -199,22 +215,113 @@ it("disables slots the server would refuse", () => {
   });
   openMenu("Healing Salve");
   expect(
-    screen.getByRole("menuitem", { name: /Item 3/ }).getAttribute("aria-disabled"),
+    screen.getByRole("menuitem", { name: /Pouch 3/ }).getAttribute("aria-disabled"),
   ).toBe("true");
 });
 
-it("opens the inspector for actions with their own confirmation", async () => {
+it.each([
+  ["Sell…", "sell"],
+  ["Split stack…", "split"],
+  ["Variants…", "variants"],
+])("opens the card with the dialog of %s", async (entry, action) => {
   const { onInspect } = renderMenu(salve);
   openMenu("Healing Salve");
   act(() => {
-    fireEvent.click(screen.getByRole("menuitem", { name: "Sell…" }));
+    fireEvent.click(screen.getByRole("menuitem", { name: entry }));
   });
   await waitFor(() =>
     expect(onInspect).toHaveBeenCalledWith(
       "Healing Salve",
       screen.getByRole("button", { name: "Healing Salve card" }),
+      action,
     ),
   );
+});
+
+it("opens the drop confirmation for Drop…, not just the card", async () => {
+  const relic = userItem({ id: "Old Relic", cost: 0 });
+  const { onInspect } = renderMenu(relic);
+  openMenu("Old Relic");
+  act(() => {
+    fireEvent.click(screen.getByRole("menuitem", { name: "Drop…" }));
+  });
+  await waitFor(() =>
+    expect(onInspect).toHaveBeenCalledWith(
+      "Old Relic",
+      screen.getByRole("button", { name: "Old Relic card" }),
+      "sell",
+    ),
+  );
+});
+
+it("follows home storage: move, favorite and sale, without equip or repair", () => {
+  const onMove = vi.fn();
+  const onFavorite = vi.fn();
+  const sword = userItem({
+    id: "Worn Sword",
+    itemType: "WEAPON",
+    slot: "HAND",
+    durability: 10,
+  });
+  renderMenu(sword, {
+    storage: {
+      destination: "Main storage 25/60",
+      blockReason: () => null,
+      isUnreachable: false,
+      onMove,
+    },
+    onFavorite,
+  });
+  openMenu("Worn Sword");
+  expect(menuItems()).toEqual([
+    "Inspect",
+    "Store at homeMain storage 25/60",
+    "Favorite",
+    "Sell…",
+  ]);
+  act(() => {
+    fireEvent.click(screen.getByRole("menuitem", { name: /Store at home/ }));
+  });
+  expect(onMove).toHaveBeenCalledTimes(1);
+});
+
+it("names why a stored stack cannot be taken out", () => {
+  const stored = {
+    ...userItem({ id: "Iron Ore" }),
+    storedAtHome: true,
+  } as UserItemWithRelations;
+  const blockReason = vi.fn(() => "Does not fit: Gear bag is full");
+  renderMenu(stored, {
+    storage: {
+      destination: "Gear bag 63/60",
+      blockReason,
+      isUnreachable: false,
+      onMove: vi.fn(),
+    },
+    onFavorite: vi.fn(),
+  });
+  // Every tile has a menu, so the reason is worked out only once one opens.
+  expect(blockReason).not.toHaveBeenCalled();
+  openMenu("Iron Ore");
+  const takeOut = screen.getByRole("menuitem", { name: /Take out/ });
+  expect(takeOut.getAttribute("aria-disabled")).toBe("true");
+  // The reason stays readable beside the faded move, and wraps instead of widening the menu.
+  const reason = within(takeOut).getByText("Does not fit: Gear bag is full");
+  expect(takeOut.className).toContain("data-[disabled]:opacity-100");
+  expect(reason.className).toContain("w-0 min-w-full");
+  expect(within(takeOut).getByText("Take out").className).toContain("opacity-50");
+});
+
+it("offers no sale of a stored stack while home is out of reach", () => {
+  const storage = {
+    blockReason: () => "Go home",
+    isUnreachable: true,
+    onMove: vi.fn(),
+  };
+  const stored = { ...userItem({ id: "Iron Ore" }), storedAtHome: true };
+  renderMenu(stored as UserItemWithRelations, { storage });
+  openMenu("Iron Ore");
+  expect(menuItems()).toEqual(["Inspect", "Take outGo home"]);
 });
 
 it("returns focus to its card when Escape dismisses the menu", async () => {

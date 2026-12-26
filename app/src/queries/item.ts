@@ -381,6 +381,7 @@ export type UserItemMergeBucketRow = Pick<
   | "craftingFinishedAt"
   | "dropChancePerc"
   | "receivedAt"
+  | "isFavorite"
 >;
 
 /**
@@ -1554,6 +1555,23 @@ export const insertUserItemVariantForPurchaseVariant = (
     .values({ id: nanoid(), userId: ctx.userId, variantId: input.variantId })
     .onDuplicateKeyUpdate({ set: { id: sql`id` } });
 
+/** Marks or unmarks one of the player's carried or stored stacks as a favorite. */
+export const updateUserItemForSetFavorite = (
+  client: Pick<DrizzleClient, "update">,
+  input: { userItemId: string; isFavorite: boolean },
+  ctx: { userId: string },
+) =>
+  client
+    .update(userItem)
+    .set({ isFavorite: input.isFavorite })
+    .where(
+      and(
+        eq(userItem.id, input.userItemId),
+        eq(userItem.userId, ctx.userId),
+        gt(userItem.quantity, 0),
+      ),
+    );
+
 /**
  * Build the `userItem` update for `selectVariant`, setting `activeVariantId`,
  * including predicates on `id`, `userId`, `quantity`.
@@ -2461,19 +2479,24 @@ const findUserItemsWithVariants = <
  */
 export const updateUserItemForToggleEquipItem = (
   client: Pick<DrizzleClient, "update">,
-  useritem: { id: string; equipped: import("@/drizzle/schema").ItemSlot },
-  changedIds: string[],
+  changes: { id: string; equipped: import("@/drizzle/schema").ItemSlot }[],
   user: { userId: string },
 ) =>
   client
     .update(userItem)
     .set({
-      equipped: sql`CASE WHEN ${userItem.id} = ${useritem.id} THEN ${useritem.equipped} ELSE 'NONE' END`,
+      equipped: sql`CASE ${userItem.id} ${sql.join(
+        changes.map((change) => sql`WHEN ${change.id} THEN ${change.equipped}`),
+        sql.raw(" "),
+      )} ELSE ${userItem.equipped} END`,
       updatedAt: nextSnapshotSql(userItem.updatedAt),
     })
     .where(
       and(
-        inArray(userItem.id, changedIds),
+        inArray(
+          userItem.id,
+          changes.map((change) => change.id),
+        ),
         eq(userItem.userId, user.userId),
         gt(userItem.quantity, 0),
         hasNoHuntingBattle(user.userId),
@@ -2537,11 +2560,14 @@ export const insertUserItemForSplitItemStack = (
     craftingFinishedAt: null | Date;
     dropChancePerc: number;
     receivedAt: Date;
+    isFavorite?: boolean;
   },
   quantityToSplit: number,
 ) =>
   client.insert(userItem).values({
     id: newUserItemId,
+    // Both halves of a starred stack stay starred.
+    isFavorite: currentUserItem.isFavorite ?? false,
     userId: currentUserItem.userId,
     itemId: currentUserItem.itemId,
     quantity: quantityToSplit,
@@ -2668,7 +2694,7 @@ export const selectUserDataForExecuteMergeStacksForItemBucket = (
 
 /**
  * Build the `userItem` update for `restoreOriginalQuantities`, setting `quantity` and
- * `receivedAt` back, including predicates on `userId`, `updatedAt`, `id`. It matches rows
+ * `receivedAt` and `isFavorite` back, including predicates on `userId`, `updatedAt`, `id`. It matches rows
  * still holding the claim and, given `publishTargets`, rows already at their published target.
  */
 export const updateUserItemForRestoreOriginalQuantities = (
@@ -2688,6 +2714,7 @@ export const updateUserItemForRestoreOriginalQuantities = (
         sortedItems.map((item) => ({ id: item.id, quantity: item.quantity })),
       ),
       receivedAt: userItemReceivedAtCase(sortedItems),
+      isFavorite: userItemFavoriteCase(sortedItems),
     })
     .where(
       and(
@@ -2740,11 +2767,16 @@ export const updateUserItemForExecuteMergeStacksForItemBucket = (
 
 /**
  * Build the `userItem` update for `executeMergeStacksForItemBucket`, setting `quantity` and,
- * for targets that carry one, `receivedAt`, using predicates on `quantity`.
+ * for targets that carry them, `receivedAt` and `isFavorite`, using predicates on `quantity`.
  */
 export const updateUserItemForExecuteMergeStacksForItemBucket2 = (
   client: Pick<DrizzleClient, "update">,
-  publishTargets: { id: string; quantity: number; receivedAt?: Date }[],
+  publishTargets: {
+    id: string;
+    quantity: number;
+    receivedAt?: Date;
+    isFavorite?: boolean;
+  }[],
   awakeOwner: SQL<unknown>,
   sortedItems: UserItemMergeBucketRow[],
 
@@ -2753,11 +2785,15 @@ export const updateUserItemForExecuteMergeStacksForItemBucket2 = (
   const receipts = publishTargets.flatMap((target) =>
     target.receivedAt ? [{ id: target.id, receivedAt: target.receivedAt }] : [],
   );
+  const stars = publishTargets.flatMap(({ id, isFavorite }) =>
+    isFavorite === undefined ? [] : [{ id, isFavorite }],
+  );
   return client
     .update(userItem)
     .set({
       quantity: userItemMergeQuantityCase(publishTargets),
       ...(receipts.length > 0 ? { receivedAt: userItemReceivedAtCase(receipts) } : {}),
+      ...(stars.length > 0 ? { isFavorite: userItemFavoriteCase(stars) } : {}),
     })
     .where(
       and(
@@ -2777,6 +2813,13 @@ const userItemReceivedAtCase = (rows: { id: string; receivedAt: Date }[]) =>
     rows.map((row) => sql`WHEN ${row.id} THEN ${row.receivedAt}`),
     sql.raw(" "),
   )} ELSE ${userItem.receivedAt} END`;
+
+/** Per-row stars for a merge publish or restore; other rows keep theirs. */
+const userItemFavoriteCase = (rows: { id: string; isFavorite: boolean }[]) =>
+  sql<boolean>`CASE ${userItem.id} ${sql.join(
+    rows.map((row) => sql`WHEN ${row.id} THEN ${row.isFavorite}`),
+    sql.raw(" "),
+  )} ELSE ${userItem.isFavorite} END`;
 
 /**
  * Build the `userItem` deletion for `executeMergeStacksForItemBucket`, including

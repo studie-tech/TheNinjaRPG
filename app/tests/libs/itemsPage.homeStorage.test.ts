@@ -5,7 +5,9 @@ import {
   homeStorageBlockReason,
   homeStorageMoveBlockReason,
   homeStorageMoveMessage,
+  planBulkHomeStorageMove,
   planHomeStorageMove,
+  storageTotal,
 } from "@/libs/itemsPage";
 
 const row = (
@@ -322,5 +324,103 @@ describe("homeStorageMoveBlockReason", () => {
     expect(
       homeStorageMoveBlockReason({ ...input, userItemId: "kept-0", toHome: false }),
     ).toBeNull();
+  });
+});
+
+describe("bag names", () => {
+  it("calls a full bag what the page calls it, held slots included", () => {
+    const capacity = getInventoryBucketCapacity("normal", user);
+    const rows = [
+      ...Array.from({ length: capacity }, (_, index) =>
+        row(`carried-${index}`, { isInAuction: index < 2 }),
+      ),
+      row("stored", { storedAtHome: true }),
+    ];
+    const bagLabels = {
+      normal: "Gear bag",
+      event: "Event bag",
+      materials: "Materials bag",
+      cooking: "Cooking bag",
+      cards: "Card collection",
+    };
+    const plan = { rows, toHome: false, user, homeStorage: 12, bagLabels };
+    const full =
+      "Gear bag is full (2 slots are held by auction listings or trade offers)";
+    expect(homeStorageMoveBlockReason({ ...plan, userItemId: "stored" })).toBe(
+      `Does not fit: ${full}`,
+    );
+    expect(
+      planBulkHomeStorageMove({ ...plan, userItemIds: ["stored"], limit: 10 }).staying,
+    ).toEqual([{ userItemId: "stored", reason: full }]);
+  });
+});
+
+describe("planBulkHomeStorageMove", () => {
+  it("keeps the stacks that fit together, up to the limit", () => {
+    // A 12-slot home holds 2 materials; one is stored already.
+    const rows = [
+      row("ore-stored", { storedAtHome: true }, { itemType: "MATERIAL" }),
+      row("ore-a", {}, { itemType: "MATERIAL" }),
+      row("ore-b", {}, { itemType: "MATERIAL" }),
+    ];
+    const plan = { rows, toHome: true, user, homeStorage: 12 };
+    expect(
+      planBulkHomeStorageMove({ ...plan, userItemIds: ["ore-a", "ore-b"], limit: 10 }),
+    ).toEqual({
+      userItemIds: ["ore-a"],
+      // What stays says why in plain words, for the picking bar and the tiles.
+      staying: [{ userItemId: "ore-b", reason: "Your home materials storage is full" }],
+    });
+    const carried = [row("a"), row("b"), row("c")];
+    expect(
+      planBulkHomeStorageMove({
+        ...plan,
+        rows: carried,
+        userItemIds: ["a", "b", "c"],
+        limit: 2,
+      }).userItemIds,
+    ).toEqual(["a", "b"]);
+  });
+
+  it("names why nothing moves when no stack fits", () => {
+    const rows = [
+      row("ore-stored", { storedAtHome: true }, { itemType: "MATERIAL" }),
+      row("ore-stored-2", { storedAtHome: true }, { itemType: "MATERIAL" }),
+      row("ore-a", {}, { itemType: "MATERIAL" }),
+    ];
+    expect(
+      planBulkHomeStorageMove({
+        rows,
+        userItemIds: ["ore-a"],
+        toHome: true,
+        user,
+        homeStorage: 12,
+        limit: 10,
+      }),
+    ).toEqual({
+      userItemIds: [],
+      staying: [{ userItemId: "ore-a", reason: "Your home materials storage is full" }],
+    });
+  });
+});
+
+describe("storageTotal", () => {
+  it("counts every bucket against the sum of their limits", () => {
+    expect(
+      storageTotal([
+        { count: 49, max: 60 },
+        { count: 20, max: 50 },
+        { count: 8, max: 50 },
+      ]),
+    ).toEqual({ used: 77, max: 160, over: false });
+  });
+
+  it("is over only while one bucket is over its own limit", () => {
+    expect(
+      storageTotal([
+        { count: 61, max: 60 },
+        { count: 0, max: 50 },
+      ]).over,
+    ).toBe(true);
   });
 });

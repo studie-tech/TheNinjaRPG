@@ -4,17 +4,22 @@ import type { UserItemWithRelations } from "@/drizzle/schema";
 import type { InventorySlotRow } from "@/libs/item";
 import {
   backpackFilterChips,
+  cardTargetSlot,
   countHeldInventorySlots,
   countUnlistedBagStacks,
   dropTargetsFor,
   equipLimitReason,
   filterBackpack,
   fittingSlots,
+  hasRarity,
   isInBag,
   isNewItem,
+  overLimitNote,
   rankSlotCandidates,
+  rarityCounts,
   slotName,
   sortBackpack,
+  toggleRarity,
   unlistedBagStacksNote,
 } from "@/libs/itemsPage";
 
@@ -292,6 +297,24 @@ describe("slot rules", () => {
     expect(fittingSlots({ slot: "NONE", itemType: "CARD" } as never)).toEqual([]);
   });
 
+  it("fits an item that is never equipped nowhere, while a worn one can change hands", () => {
+    const never = (slot: string, equipped: ItemSlot = "NONE") => {
+      const ui = userItem({ id: `${slot} ${equipped}`, slot, equipped });
+      return { ...ui, item: { ...ui.item, maxEquips: 0 } } as UserItemWithRelations;
+    };
+    for (const slot of ["HAND", "ITEM", "HEAD"])
+      expect(fittingSlots(never(slot).item)).toEqual([]);
+    expect(cardTargetSlot(never("ITEM").item, [])).toBeUndefined();
+    expect(fittingSlots(never("ITEM").item, "ITEM_1")).toEqual([]);
+    const worn = never("HAND", "HAND_1");
+    expect(fittingSlots(worn.item, worn.equipped)).toEqual(["HAND_1", "HAND_2"]);
+    expect(dropTargetsFor(worn, () => null)).toEqual(["HAND_2"]);
+    const listed = rankSlotCandidates([never("HAND"), worn], "HAND_2", () => null);
+    expect(listed.map((entry) => entry.userItem.id)).toEqual([worn.id]);
+    const pouch = [never("ITEM"), never("ITEM", "ITEM_1")];
+    expect(rankSlotCandidates(pouch, "ITEM_2", () => null)).toEqual([]);
+  });
+
   it("lists cards only in their own bag, not in All", () => {
     expect(isInBag("cards", "all")).toBe(false);
     expect(isInBag("cards", "cards")).toBe(true);
@@ -299,7 +322,7 @@ describe("slot rules", () => {
     expect(isInBag("normal", "cards")).toBe(false);
   });
 
-  it("ranks candidates with mastery-blocked last and marks items equipped elsewhere", () => {
+  it("ranks favorites first, moves after the backpack and mastery-blocked last", () => {
     const rows = [
       userItem({ id: "Current", rarity: "LEGENDARY", equipped: "HAND_1" }),
       userItem({
@@ -323,15 +346,20 @@ describe("slot rules", () => {
         maxDurability: 50,
       }),
       userItem({ id: "Helmet", rarity: "LEGENDARY", slot: "HEAD", itemType: "ARMOR" }),
+      {
+        ...userItem({ id: "FavoriteCommon", rarity: "COMMON" }),
+        isFavorite: true,
+      } as UserItemWithRelations,
     ];
     const candidates = rankSlotCandidates(rows, "HAND_1", (ui) =>
       ui.id === "EpicBlocked" ? "Needs 500 Taijutsu" : null,
     );
     expect(candidates.map((c) => c.userItem.id)).toEqual([
+      "FavoriteCommon",
       "Legendary40",
       "Epic60",
-      "OtherHand",
       "Common100",
+      "OtherHand",
       "EpicBlocked",
     ]);
     expect(candidates.find((c) => c.userItem.id === "OtherHand")?.equippedIn).toBe(
@@ -358,9 +386,24 @@ describe("slot rules", () => {
     ).toEqual([]);
   });
 
+  it("fills the picked slot, else the first hand or a free place in the pouch", () => {
+    const blade = userItem({ id: "Tanto" }).item;
+    expect(cardTargetSlot(blade, [])).toBe("HAND_1");
+    expect(cardTargetSlot(blade, [], "HAND_2")).toBe("HAND_2");
+    expect(cardTargetSlot(blade, [], "HEAD")).toBe("HAND_1");
+    const pill = userItem({ id: "Pill", itemType: "CONSUMABLE", slot: "ITEM" }).item;
+    expect(cardTargetSlot(pill, [{ equipped: "ITEM_6" }])).toBe("ITEM_5");
+    const full = ([1, 2, 3, 4, 5, 6] as const).map((place) => ({
+      equipped: `ITEM_${place}` as const,
+    }));
+    expect(cardTargetSlot(pill, full)).toBe("ITEM_6");
+    const ore = userItem({ id: "Ore", itemType: "MATERIAL", slot: "NONE" }).item;
+    expect(cardTargetSlot(ore, [])).toBeUndefined();
+  });
+
   it("names slots as players read them", () => {
     expect(slotName("HAND_2")).toBe("Hand 2");
-    expect(slotName("ITEM_3")).toBe("Item 3");
+    expect(slotName("ITEM_3")).toBe("Pouch 3");
     expect(slotName("HEAD")).toBe("Head");
   });
 
@@ -381,6 +424,17 @@ describe("slot rules", () => {
     expect(equipLimitReason(limitTwo[1]!, limitTwo)).toBeNull();
     const loose = limitOne(userItem({ id: "Tanto" }));
     expect(equipLimitReason(loose, [loose])).toBeNull();
+  });
+
+  it("blocks an item no copy of which can be equipped, worn or not", () => {
+    for (const equipped of ["NONE", "ITEM_1"] as const) {
+      const scroll = userItem({ id: "Scroll", slot: "ITEM", equipped });
+      const never = {
+        ...scroll,
+        item: { ...scroll.item, maxEquips: 0 },
+      } as UserItemWithRelations;
+      expect(equipLimitReason(never, [never])).toBe("Cannot be equipped");
+    }
   });
 });
 
@@ -456,6 +510,28 @@ describe("countUnlistedBagStacks", () => {
   });
 });
 
+describe("overLimitNote", () => {
+  const labels = { normal: "Gear bag", event: "Event bag" };
+  const bag = (value: "normal" | "event", count: number) => ({
+    value,
+    count,
+    max: 60,
+    over: count > 60,
+  });
+  const note = (...bags: ReturnType<typeof bag>[]) =>
+    overLimitNote(bags, labels, (isOne) => `no items for ${isOne ? "it" : "them"}`);
+
+  it("names each bag over its own limit, by how much and what that blocks", () => {
+    expect(note(bag("normal", 60), bag("event", 12))).toBeNull();
+    expect(note(bag("normal", 62), bag("event", 12))).toBe(
+      "Gear bag is 2 over the limit. Until it is back under it, no items for it.",
+    );
+    expect(note(bag("normal", 62), bag("event", 63))).toBe(
+      "Gear bag is 2 and Event bag is 3 over the limit. Until they are back under it, no items for them.",
+    );
+  });
+});
+
 describe("unlistedBagStacksNote", () => {
   it("names only the kinds present", () => {
     expect(unlistedBagStacksNote({ auction: 3, crafting: 11 })).toBe(
@@ -482,5 +558,66 @@ describe("isNewItem", () => {
 
   it("marks nothing on the first visit", () => {
     expect(isNewItem(new Date("2026-02-15T00:00:00Z"), null)).toBe(false);
+  });
+});
+
+describe("favorites", () => {
+  const starred = (fixture: Fixture) => ({ ...userItem(fixture), isFavorite: true });
+
+  it("lists favorites first, keeping the chosen order within each group", () => {
+    const rows = [
+      userItem({ id: "Axe" }),
+      starred({ id: "Zephyr" }),
+      userItem({ id: "Bow" }),
+      starred({ id: "Mace" }),
+    ];
+    expect(ids(sortBackpack(rows, "name"))).toEqual(["Mace", "Zephyr", "Axe", "Bow"]);
+  });
+
+  it("offers Favorites and New chips only when the bag holds some, and filters by them", () => {
+    const fresh = userItem({ id: "Fresh" });
+    const rows = [starred({ id: "Kept" }), fresh, userItem({ id: "Old" })];
+    const isNew = (ui: UserItemWithRelations) => ui === fresh;
+    const chips = backpackFilterChips(rows, isNew);
+    expect(chips.slice(0, 3)).toEqual([
+      { value: "ALL", label: "All", count: 3 },
+      { value: "FAVORITES", label: "Favorites", count: 1 },
+      { value: "NEW", label: "New", count: 1 },
+    ]);
+    expect(ids(filterBackpack(rows, { query: "", type: "FAVORITES" }, isNew))).toEqual([
+      "Kept",
+    ]);
+    expect(ids(filterBackpack(rows, { query: "", type: "NEW" }, isNew))).toEqual([
+      "Fresh",
+    ]);
+    expect(
+      backpackFilterChips([userItem({ id: "Plain" })]).some(
+        (chip) => chip.value === "FAVORITES" || chip.value === "NEW",
+      ),
+    ).toBe(false);
+  });
+});
+
+describe("rarity filter", () => {
+  const rows = [
+    userItem({ id: "Apple" }),
+    userItem({ id: "Belt" }),
+    userItem({ id: "Blade", rarity: "EPIC" }),
+  ];
+
+  it("shows the picked rarities, and everything while none is picked", () => {
+    expect(ids(rows.filter(hasRarity([])))).toEqual(["Apple", "Belt", "Blade"]);
+    const picked = toggleRarity(toggleRarity([], "EPIC"), "LEGENDARY");
+    expect(ids(rows.filter(hasRarity(picked)))).toEqual(["Blade"]);
+    expect(toggleRarity(picked, "EPIC")).toEqual(["LEGENDARY"]);
+  });
+
+  it("counts every rarity, those without items too", () => {
+    expect(rarityCounts(rows)).toEqual([
+      { rarity: "COMMON", count: 2 },
+      { rarity: "RARE", count: 0 },
+      { rarity: "EPIC", count: 1 },
+      { rarity: "LEGENDARY", count: 0 },
+    ]);
   });
 });

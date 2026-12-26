@@ -5,7 +5,8 @@ import type { UserItemWithRelations } from "@/drizzle/schema";
 import * as inventoryCache from "@/hooks/useInventoryCacheUpdate";
 import * as loadoutCache from "@/hooks/useItemLoadoutCacheUpdate";
 import * as itemLoadout from "@/layout/ItemLoadoutSelector";
-import type { ItemsToolbar as ItemsToolbarComponent } from "@/layout/items/ItemsToolbar";
+import type { GearActions as GearActionsComponent } from "@/layout/items/GearActions";
+import { ItemsMenu } from "@/layout/items/ItemsMenu";
 import * as mergeAll from "@/layout/MergeAllStacksButton";
 import {
   flushRadixFocus,
@@ -28,7 +29,7 @@ const mutation = (name?: string) => ({
 const updateInventory = vi.fn(async () => undefined);
 const updateUser = vi.fn(async () => undefined);
 const updateClearedLoadout = vi.fn(async () => undefined);
-let ItemsToolbar: typeof ItemsToolbarComponent;
+let GearActions: typeof GearActionsComponent;
 
 const mockClient = () =>
   Object.assign(vi.spyOn(client, "api" as never), {
@@ -42,9 +43,9 @@ const mockClient = () =>
   });
 
 beforeAll(async () => {
-  // The toolbar binds its kit repair procedure when the module loads.
+  // The component binds its kit repair procedure when the module loads.
   mockClient();
-  ({ ItemsToolbar } = await import("@/layout/items/ItemsToolbar"));
+  ({ GearActions } = await import("@/layout/items/GearActions"));
 });
 
 beforeEach(() => {
@@ -106,9 +107,10 @@ const buttons = (scope: Pick<typeof screen, "queryAllByRole">, name: string | Re
     .queryAllByRole("button", { name })
     .filter((element) => element.tagName === "BUTTON");
 
-/** The actions a phone shows only after pressing ⋯. */
+/** The actions under ⋯, opened if they are not yet. */
 const moreActions = () => {
-  const toggle = screen.getByRole("button", { name: "More item actions" });
+  const toggle = screen.getByRole("button", { name: /^More item actions/ });
+  if (toggle.getAttribute("aria-expanded") !== "true") fireEvent.click(toggle);
   const group = document.getElementById(toggle.getAttribute("aria-controls") ?? "");
   expect(group).not.toBeNull();
   return within(group!);
@@ -138,78 +140,177 @@ const kunai = (id: string, quantity: number) =>
     },
   }) as unknown as UserItemWithRelations;
 
-it("keeps merge stacks in view while carried stacks can merge", () => {
+it("offers merge stacks under more actions while carried stacks can merge", () => {
   render(
-    <ItemsToolbar
-      userData={player("NONE")}
+    <ItemsMenu
+      mode="gear"
       userItems={[sword(100), kunai("kunai-1", 3), kunai("kunai-2", 4)]}
     />,
   );
-  expect(buttons(screen, "Merge stacks")).toHaveLength(1);
-  expect(buttons(moreActions(), "Merge stacks")).toHaveLength(0);
+  expect(buttons(moreActions(), "Merge stacks")).toHaveLength(1);
+  expect(buttons(moreActions(), "Unequip all")).toHaveLength(1);
+});
+
+it("counts the items whose stacks can merge on the menu button", () => {
+  const { rerender } = render(
+    <ItemsMenu mode="gear" userItems={[kunai("kunai-1", 3), kunai("kunai-2", 4)]} />,
+  );
+  const toggle = screen.getByRole("button", {
+    name: "More item actions, stacks of 1 item can merge",
+  });
+  expect(toggle.textContent).toBe("1");
+  rerender(<ItemsMenu mode="gear" userItems={[kunai("kunai-1", 10)]} />);
+  expect(screen.getByRole("button", { name: "More item actions" }).textContent).toBe(
+    "",
+  );
 });
 
 it("hides merge stacks while every stack is packed", () => {
   render(
-    <ItemsToolbar
-      userData={player("NONE")}
+    <ItemsMenu
+      mode="gear"
       userItems={[sword(100), kunai("kunai-1", 10), kunai("kunai-2", 4)]}
     />,
   );
+  expect(buttons(moreActions(), "Merge stacks")).toHaveLength(0);
   expect(buttons(screen, "Merge stacks")).toHaveLength(0);
 });
 
-it("keeps auto equip in view while nothing needs repair", () => {
-  render(<ItemsToolbar userData={player("CRAFTING")} userItems={[sword(100)]} />);
-  expect(buttons(moreActions(), /Auto equip/)).toHaveLength(0);
-  expect(buttons(screen, /Auto equip/)).toHaveLength(1);
-  expect(buttons(screen, /Repair all/)).toHaveLength(0);
+it("keeps only bag actions under ⋯ in Home", () => {
+  render(
+    <ItemsMenu
+      mode="home"
+      userItems={[sword(40), kunai("kunai-1", 3), kunai("kunai-2", 4)]}
+      onBuyItemSlot={vi.fn()}
+    />,
+  );
+  expect(buttons(moreActions(), "Unequip all")).toHaveLength(0);
+  expect(buttons(moreActions(), "Merge stacks")).toHaveLength(1);
+  expect(buttons(moreActions(), /Buy an extra Gear bag slot/)).toHaveLength(1);
 });
 
-it("puts repair in view and auto equip under more actions when gear is damaged", () => {
-  render(<ItemsToolbar userData={player("CRAFTING")} userItems={[sword(40)]} />);
-  const [repair] = buttons(screen, "Repair all items");
-  expect(repair?.textContent).toContain("Repair all (1)");
-  expect(buttons(moreActions(), "Repair all items")).toHaveLength(0);
-  expect(buttons(moreActions(), /Auto equip/)).toHaveLength(1);
+it("has no ⋯ in Look, where nothing of it applies", () => {
+  render(
+    <ItemsMenu
+      mode="look"
+      userItems={[kunai("kunai-1", 3), kunai("kunai-2", 4)]}
+      onBuyItemSlot={vi.fn()}
+    />,
+  );
+  expect(screen.queryByRole("button")).toBeNull();
 });
 
-it("keeps auto equip in view when damaged gear cannot be repaired here", () => {
-  // Without kits only crafters repair from the toolbar.
-  render(<ItemsToolbar userData={player("NONE")} userItems={[sword(40)]} />);
-  expect(buttons(screen, /Repair all/)).toHaveLength(0);
-  expect(buttons(moreActions(), /Auto equip/)).toHaveLength(0);
-  expect(buttons(screen, /Auto equip/)).toHaveLength(1);
-});
-
-it.each([
-  { initialDurability: 100, updatedDurability: 40, action: /Auto equip/ },
-  { initialDurability: 40, updatedDurability: 100, action: /Repair all items/ },
-])(
-  "closes the $action confirmation when inventory changes the leading action",
-  ({ initialDurability, updatedDurability, action }) => {
-    const view = render(
-      <ItemsToolbar
+it.each(["panel", "row"] as const)(
+  "shows repair all with its count and auto equip in the %s",
+  (place) => {
+    render(
+      <GearActions
+        place={place}
         userData={player("CRAFTING")}
-        userItems={[sword(initialDurability)]}
+        userItems={[sword(40)]}
       />,
     );
-    fireEvent.click(buttons(screen, action)[0]!);
-    expect(screen.getByRole("dialog")).toBeDefined();
-
-    view.rerender(
-      <ItemsToolbar
-        userData={player("CRAFTING")}
-        userItems={[sword(updatedDurability)]}
-      />,
-    );
-
-    expect(screen.queryByRole("dialog")).toBeNull();
+    const repairs = buttons(screen, "Repair all 1 damaged items");
+    expect(repairs).toHaveLength(1);
+    expect(repairs[0]?.textContent).toBe("Repair all1");
+    expect(buttons(screen, "Auto equip")).toHaveLength(1);
   },
 );
 
+it("rests repair all while nothing is damaged", () => {
+  render(
+    <GearActions
+      place="panel"
+      userData={player("CRAFTING")}
+      userItems={[sword(100)]}
+    />,
+  );
+  const [repair] = buttons(screen, "Repair all");
+  expect(repair?.getAttribute("aria-disabled")).toBe("true");
+  fireEvent.click(repair!);
+  expect(screen.queryByRole("dialog")).toBeNull();
+  expect(buttons(screen, "Auto equip")).toHaveLength(1);
+});
+
+it("says what is missing when damaged gear cannot be repaired here", () => {
+  // Without kits only crafters repair from this page.
+  render(
+    <GearActions place="panel" userData={player("NONE")} userItems={[sword(40)]} />,
+  );
+  fireEvent.click(buttons(screen, /^Repair all/)[0]!);
+  const dialog = within(screen.getByRole("dialog"));
+  expect(dialog.getByText(/You don't have any repair kits/)).toBeDefined();
+  expect(dialog.queryByRole("button", { name: /^Repair with/ })).toBeNull();
+});
+
+it("heads the panel with the loadout and the toggle, and the row with the loadout", () => {
+  const props = {
+    toggle: <button type="button">Hide</button>,
+    userData: player("NONE"),
+    userItems: [],
+  };
+  const view = render(<GearActions {...props} place="panel" />);
+  expect(screen.getByText("Item loadout")).toBeDefined();
+  expect(screen.getByRole("button", { name: "Hide" })).toBeDefined();
+  view.rerender(<GearActions {...props} place="row" />);
+  expect(screen.getByText("Item loadout")).toBeDefined();
+});
+
+it("leaves the strip of slots the loadout and the toggle alone", () => {
+  render(
+    <GearActions
+      place="strip"
+      toggle={<button type="button">Show</button>}
+      userData={player("CRAFTING")}
+      userItems={[sword(40)]}
+    />,
+  );
+  expect(screen.getByText("Item loadout")).toBeDefined();
+  expect(screen.getAllByRole("button").map((button) => button.textContent)).toEqual([
+    "Show",
+  ]);
+});
+
+it("keeps an open auto equip confirmation when damage changes the repair action", () => {
+  const view = render(
+    <GearActions
+      place="panel"
+      userData={player("CRAFTING")}
+      userItems={[sword(100)]}
+    />,
+  );
+  fireEvent.click(buttons(screen, "Auto equip")[0]!);
+  expect(screen.getByRole("dialog")).toBeDefined();
+
+  view.rerender(
+    <GearActions place="panel" userData={player("CRAFTING")} userItems={[sword(40)]} />,
+  );
+
+  expect(
+    within(screen.getByRole("dialog")).getByText(/Equip the best available/),
+  ).toBeDefined();
+});
+
+it("closes the repair confirmation when inventory leaves nothing to repair", () => {
+  const view = render(
+    <GearActions place="panel" userData={player("CRAFTING")} userItems={[sword(40)]} />,
+  );
+  fireEvent.click(buttons(screen, /^Repair all/)[0]!);
+  expect(screen.getByRole("dialog")).toBeDefined();
+
+  view.rerender(
+    <GearActions
+      place="panel"
+      userData={player("CRAFTING")}
+      userItems={[sword(100)]}
+    />,
+  );
+
+  expect(screen.queryByRole("dialog")).toBeNull();
+});
+
 it("places auto-equipped gear from the confirmed slots without reading the inventory", async () => {
-  render(<ItemsToolbar userData={player("NONE")} userItems={[]} />);
+  render(<GearActions place="panel" userData={player("NONE")} userItems={[]} />);
   const options = captured.autoEquipOptimal!;
   const changes = [{ id: "boots", equipped: "FEET", beforeEquipped: "NONE" }];
   await options.onSuccess(
@@ -228,7 +329,7 @@ it("places auto-equipped gear from the confirmed slots without reading the inven
 });
 
 it("applies a confirmed unequip-all to the inventory, profile and cleared loadout", async () => {
-  render(<ItemsToolbar userData={player("NONE")} userItems={[]} />);
+  render(<ItemsMenu mode="gear" userItems={[]} />);
   const options = captured.unequipAllItems!;
   const data = {
     success: true,
@@ -243,7 +344,7 @@ it("applies a confirmed unequip-all to the inventory, profile and cleared loadou
 });
 
 it("reconciles the inventory and profile when a failed unequip-all saved some rows", async () => {
-  render(<ItemsToolbar userData={player("NONE")} userItems={[]} />);
+  render(<ItemsMenu mode="gear" userItems={[]} />);
   const options = captured.unequipAllItems!;
   const data = { success: false, message: "Inventory changed", isPartiallySaved: true };
   await options.onSuccess(data, undefined, options.onMutate());
@@ -253,7 +354,7 @@ it("reconciles the inventory and profile when a failed unequip-all saved some ro
 });
 
 it("leaves the caches alone when a failed unequip-all saved nothing", async () => {
-  render(<ItemsToolbar userData={player("NONE")} userItems={[]} />);
+  render(<ItemsMenu mode="gear" userItems={[]} />);
   const options = captured.unequipAllItems!;
   await options.onSuccess(
     { success: false, message: "Inventory changed", isPartiallySaved: false },

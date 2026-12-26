@@ -1503,7 +1503,8 @@ const SHOP_ITEM_TYPE_TAB_HINT: Record<ItemType, string> = {
   COOKING: "Cooking — ingredients and prepared foods for storage.",
   MEAL: "Meals — cooked food with a timed effect.",
   FURNITURE: "Furniture — painted props to place and arrange in your residence.",
-  COSMETIC: "Cosmetics — consume to unlock an appearance for the Cosmetic tab.",
+  COSMETIC:
+    "Cosmetics — consume to unlock an appearance, then choose it under Look on the Items page.",
   CARD: "Cards — Kessen cards for your collection and decks.",
   KEYSTONE: "Keystones — slot upgrades and build-defining modifiers.",
   CRYSTAL: "Crystals — special slot items and enhancements.",

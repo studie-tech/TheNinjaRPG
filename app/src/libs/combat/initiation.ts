@@ -263,6 +263,7 @@ export const applyForcedLoadouts = (
             fortification: owned?.fortification ?? null,
             imbuements: [],
             dropChancePerc: 0,
+            isFavorite: false,
             durability: 100,
           };
         });
@@ -473,6 +474,7 @@ export const prepareVillageDutyDefender = (
       ...item,
       id: `duty:${item.id}`,
       userId: actorId,
+      isFavorite: false,
       dropChancePerc: 0,
     })),
     ...(masked

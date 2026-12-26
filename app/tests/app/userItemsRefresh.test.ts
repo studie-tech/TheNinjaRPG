@@ -208,7 +208,7 @@ describe("inventory pages", () => {
       {
         message: "Failed to fetch",
         cache: true,
-        expected: "Could not confirm item use. Try Consume again to check the opening.",
+        expected: "Could not confirm item use. Use it again to check the opening.",
       },
       {
         message: "Failed to fetch",
@@ -220,7 +220,7 @@ describe("inventory pages", () => {
         message: "Failed to fetch",
         cache: false,
         pet: true,
-        expected: "Could not confirm item use. Try Consume again to check the opening.",
+        expected: "Could not confirm item use. Use it again to check the opening.",
       },
     ])(
       `${file} handles $message for cache: $cache without duplicating global error feedback`,

@@ -48,6 +48,7 @@ const itemSnapshot = {
   activeVariantId: null,
   fortification: null,
   dropChancePerc: 0,
+  isFavorite: false,
 } as const;
 
 describe("concurrency helpers", () => {

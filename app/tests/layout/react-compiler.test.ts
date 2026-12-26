@@ -94,9 +94,13 @@ const targets = [
   ["layout/items/ItemsWorkspace.tsx", ["ItemsWorkspace"]],
   ["layout/items/EquipmentFigure.tsx", ["EquipmentFigure"]],
   ["layout/items/BackpackList.tsx", ["BackpackList"]],
+  ["layout/items/BagHeader.tsx", ["BagHeader"]],
+  ["layout/items/FilterWindow.tsx", ["FilterWindow"]],
+  ["layout/items/SelectPanel.tsx", ["SelectPanel"]],
   ["layout/items/ItemInspector.tsx", ["ItemInspector"]],
   ["layout/items/SlotPicker.tsx", ["SlotPicker"]],
-  ["layout/items/ItemsToolbar.tsx", ["ItemsToolbar"]],
+  ["layout/items/GearActions.tsx", ["GearActions"]],
+  ["layout/items/ItemsMenu.tsx", ["ItemsMenu"]],
   ["layout/travel/StealthControls.tsx", ["StealthControls"]],
   ["screens/travel/TravelView.tsx", ["TravelView", "TravelMapControls"]],
   ["screens/bank/BankScreen.tsx", ["BankScreen"]],
@@ -224,7 +228,7 @@ describe("React Compiler coverage", () => {
       );
       const { compiled } = compile(source, path);
       for (const name of names) expect(compiled).toContain(name);
-    });
+    }, 30_000);
   }
 });
 

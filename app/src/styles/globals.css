@@ -260,6 +260,19 @@
   }
 }
 
+/*
+  Text and line height in the pixels they have at the default Text Size setting, scaled with
+  it: `text-scaled-13/18`, `leading-scaled-18`. Register new ones in `cn` (libs/shadui.ts).
+*/
+@utility text-scaled-* {
+  font-size: calc(--value(number) * 1px * var(--font-scale, 1));
+  line-height: calc(--modifier(number) * 1px * var(--font-scale, 1));
+}
+
+@utility leading-scaled-* {
+  line-height: calc(--value(number) * 1px * var(--font-scale, 1));
+}
+
 @utility container {
   margin-inline: auto;
   @media (width >= --theme(--breakpoint-sm)) {
@@ -1498,6 +1511,14 @@ html[data-combat-emphasis="both"] [data-combat-keyword] {
   text-decoration: underline;
   text-decoration-thickness: 0.1em;
   text-underline-offset: 0.15em;
+}
+
+/* The Items page pins its gear with sticky, which needs the window to be the scroller: the
+   content column clips sideways overflow here instead of scrolling it. Browsers that do not
+   take this rule keep the column's own overflow; the page reads which one it got
+   (`holdsSticky`) and then scrolls without a pinned strip. */
+[data-reading-surface]:has([data-items-page]) {
+  overflow-x: clip;
 }
 
 /* The shared mobile bar owns Activity; keep its open panel clear of the raised center. */

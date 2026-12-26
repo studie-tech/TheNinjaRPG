@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "bun:test";
-import { cleanup, fireEvent, render } from "@testing-library/react";
+import { cleanup, createEvent, fireEvent, render } from "@testing-library/react";
 import type { ReactNode } from "react";
 import * as dialogComponents from "@/components/ui/dialog";
 import { NumberInput } from "@/components/ui/number-input";
@@ -7,7 +7,13 @@ import Modal, {
   modalScrollableBodyClassName,
   modalViewportClassName,
 } from "@/layout/Modal";
+import {
+  flushRadixFocus,
+  installBrowserGlobals,
+  restoreBrowserGlobals,
+} from "../setup/browserGlobals";
 import { stubDialog } from "../setup/dialog";
+import { stampedAt, stopClocks, waitOutSecondPress } from "../setup/secondPress";
 
 let restoreDialog: () => void;
 beforeEach(() => {
@@ -231,6 +237,63 @@ describe("Modal", () => {
 
     fireEvent.keyDown(title, { key: "Enter" });
     expect(accept).toHaveBeenCalledTimes(1);
+  });
+
+  it("ignores a second press on what opened a guarded dialog, however late it is handled", async () => {
+    // The guard sits on the real dialog.
+    restoreDialog();
+    installBrowserGlobals({ resizeObserver: true });
+    const onAccept = vi.fn();
+    stopClocks();
+    const pressedBefore = performance.now();
+    const modal = (isOpen: boolean, guardsSecondPress = true) => (
+      <Modal
+        isOpen={isOpen}
+        setIsOpen={vi.fn()}
+        title="Sell"
+        proceed_label="Sell"
+        onAccept={onAccept}
+        guardsSecondPress={guardsSecondPress}
+      >
+        <input aria-label="Amount" />
+      </Modal>
+    );
+    try {
+      const { getByRole, rerender } = render(modal(false));
+      rerender(modal(true));
+      const proceed = getByRole("button", { name: "Sell" });
+      const field = getByRole("textbox", { name: "Amount" });
+      field.focus();
+      const press = () => {
+        fireEvent.click(proceed);
+        fireEvent.keyDown(field, { key: "Enter" });
+      };
+      press();
+      expect(onAccept).not.toHaveBeenCalled();
+      waitOutSecondPress();
+      // Both were pressed before the dialog stood there and waited for a slow page.
+      fireEvent(proceed, stampedAt(createEvent.click(proceed), pressedBefore));
+      fireEvent(
+        field,
+        stampedAt(createEvent.keyDown(field, { key: "Enter" }), pressedBefore),
+      );
+      // A held Enter never confirms, on the button or on the page.
+      expect(fireEvent.keyDown(proceed, { key: "Enter", repeat: true })).toBe(false);
+      fireEvent.keyDown(document.body, { key: "Enter", repeat: true });
+      expect(onAccept).not.toHaveBeenCalled();
+      press();
+      expect(onAccept).toHaveBeenCalledTimes(2);
+      // Without the prop a dialog takes the first press.
+      rerender(modal(false, false));
+      rerender(modal(true, false));
+      fireEvent.click(getByRole("button", { name: "Sell" }));
+      expect(onAccept).toHaveBeenCalledTimes(3);
+    } finally {
+      cleanup();
+      await flushRadixFocus();
+      vi.restoreAllMocks();
+      restoreBrowserGlobals();
+    }
   });
 
   it("styles Proceed as destructive for the destructive tone", () => {

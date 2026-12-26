@@ -418,6 +418,7 @@ export const occupationRouter = createTRPCRouter({
         activeVariantId: null,
         fortification: null,
         dropChancePerc: 0,
+        isFavorite: false,
       }));
       const {
         craftingRequirements: _requirements,
