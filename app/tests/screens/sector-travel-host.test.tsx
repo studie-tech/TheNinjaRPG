@@ -9,6 +9,7 @@ import * as compass from "@/components/layout/shared/TravelCompass";
 import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
 import type { VillageStructure } from "@/drizzle/schema";
 import * as navigation from "@/hooks/navigation";
+import * as gameLayout from "@/hooks/useGameLayout";
 import * as media from "@/hooks/useMediaQuery";
 import * as help from "@/layout/LowerRightHelpBtn";
 import * as queueNotice from "@/layout/QueueNotice";
@@ -399,6 +400,14 @@ describe("responsive sector menus", () => {
       expect(frame?.hasAttribute("data-game-menu-open")).toBe(false);
     },
   );
+
+  it("switches to Management Centric directly from the world header", () => {
+    const selectLayout = vi.fn();
+    vi.spyOn(gameLayout, "useSelectGameLayout").mockReturnValue(selectLayout);
+    const view = render(<SectorGameLayout {...props()} />);
+    fireEvent.click(view.getByRole("button", { name: "Switch to Management Centric" }));
+    expect(selectLayout).toHaveBeenCalledWith("default");
+  });
 
   it("uses top-bar sidebar toggles and bottom Activity navigation on desktop", () => {
     isDesktop = true;

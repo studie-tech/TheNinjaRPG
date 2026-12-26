@@ -747,7 +747,9 @@ html[data-game-layout="sector"] {
     display: none;
   }
   .world-actions .sector-tool {
-    min-width: 42px;
+    min-width: 44px;
+    padding-inline: 2px;
+    font-size: 10px;
   }
   .world-pins {
     padding-inline: 2px;
