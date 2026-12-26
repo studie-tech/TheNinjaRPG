@@ -314,6 +314,8 @@ const Sector = (props: SectorProps) => {
   const arrivalsRef = useRef({
     wanted: new Map<string, PendingArrival>(),
     staged: new WeakMap<object, PendingArrival>(),
+    // A null entry cancels the first snapshot row even if a new visit is already queued.
+    loading: undefined as Map<string, PendingArrival | null> | undefined,
     lastMove: new Map<string, TravelCell & { at: number }>(),
     earlyFootings: new Map<string, FootingEvent>(),
     footings: new Map<string, FootingEvent>(),
@@ -333,6 +335,7 @@ const Sector = (props: SectorProps) => {
     arrivals.queued.clear();
     arrivals.wanted.clear();
     arrivals.staged = new WeakMap();
+    arrivals.loading = sectorRef.current !== sector ? new Map() : undefined;
     arrivals.lastMove.clear();
     arrivals.earlyFootings.clear();
     arrivals.footings.clear();
@@ -465,13 +468,13 @@ const Sector = (props: SectorProps) => {
   lightingPreviewRef.current = canPreviewSky ? lightingPreviewDate : null;
   weatherPreviewRef.current = canPreviewSky ? weatherPreview : null;
   skyRef.current = sky;
-  const { data } = api.travel.getSectorData.useQuery(
+  const { data, isPlaceholderData } = api.travel.getSectorData.useQuery(
     { sector: sector },
     {
       // Prepare an uncached destination offscreen, then sleep until its scene is visible.
       enabled: (query) => props.isActive || query.state.data === undefined,
       placeholderData: (previous) => previous,
-      notifyOnChangeProps: ["data"],
+      notifyOnChangeProps: ["data", "isPlaceholderData"],
       // Keep own vitals/appearance and all other presence reactive; own coordinates come from the scene.
       select: (data) => {
         const own = data.users?.find((user) => user.userId === profile?.userId);
@@ -2191,6 +2194,14 @@ const Sector = (props: SectorProps) => {
               ?.users.find((user) => user.userId === userId)
           : undefined;
       const stageDestination = (userId: string): PendingArrival | undefined => {
+        const { loading } = arrivalsRef.current;
+        if (loading) {
+          const pending = loading.get(userId);
+          if (pending !== undefined) return pending ?? undefined;
+          const entry = {};
+          loading.set(userId, entry);
+          return entry;
+        }
         const row = destinationRow(userId);
         if (!row) return;
         const requested = wanted.get(userId);
@@ -2278,6 +2289,7 @@ const Sector = (props: SectorProps) => {
             );
             if (data.sector !== props.sector || data.stealthActive) {
               // A cancelled arrival cannot be installed by a delayed roster effect.
+              arrivalsRef.current.loading?.set(data.userId, null);
               const row = destinationRow(data.userId);
               if (row) staged.set(row, {});
               // A stop after a return can beat both crossings, even on the same tile.
@@ -2303,7 +2315,10 @@ const Sector = (props: SectorProps) => {
                 ...pending.presence,
                 ...getSectorPresenceUpdate(data),
               };
-            } else void updateUsersList(data, !isActiveRef.current);
+            }
+            // While loading, queue a narrow arrival in case the snapshot lacks this player.
+            if (!pending || arrivalsRef.current.loading)
+              void updateUsersList(data, !isActiveRef.current);
             if (!canKeepFooting) {
               earlyFootings.delete(data.userId);
               footings.delete(data.userId);
@@ -2604,8 +2619,21 @@ const Sector = (props: SectorProps) => {
 
   // Update the state containing sorrounding users on first load
   useEffect(() => {
+    const arrivals = arrivalsRef.current;
+    const { loading, wanted, queued, staged } = arrivals;
+    // A crossing can subscribe before the first read returns. Bind only that visit's
+    // events to the destination rows, never to the source roster shown as a placeholder.
+    if (loading && !isPlaceholderData && data?.users) {
+      for (const row of data.users) {
+        if (!row) continue;
+        const pending = loading.get(row.userId);
+        if (pending === undefined) continue;
+        if (pending) wanted.set(row.userId, pending);
+        staged.set(row, pending ?? {});
+      }
+      arrivals.loading = undefined;
+    }
     if (userData && sectorRef.current === sector) {
-      const { wanted, queued, staged } = arrivalsRef.current;
       const enrichedData =
         fetchedUsers
           ?.flatMap((row) => {
@@ -2646,7 +2674,7 @@ const Sector = (props: SectorProps) => {
         queued.delete(user.userId);
       }
     }
-  }, [fetchedUsers, arrivalRevision]);
+  }, [fetchedUsers, arrivalRevision, isPlaceholderData]);
 
   // Update information whenever we fetch new user data
   useEffect(() => {

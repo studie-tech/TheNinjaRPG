@@ -52,7 +52,9 @@ const source = readFileSync(
 const transpiler = new (require("bun").Transpiler)({ loader: "ts" }) as {
   transformSync(source: string): string;
 };
-const start = source.indexOf("  const { data } = api.travel.getSectorData.useQuery(");
+const start = source.indexOf(
+  "  const { data, isPlaceholderData } = api.travel.getSectorData.useQuery(",
+);
 const end = source.indexOf("  const villageStructures = useSectorStructures(", start);
 const dungeonStart = source.indexOf("  const {\n    data: sectorDungeons,", end);
 const dungeonEnd = source.indexOf("  const dungeonStructures =", dungeonStart);
@@ -60,7 +62,7 @@ if (start < 0 || end < 0 || dungeonStart < 0 || dungeonEnd < 0)
   throw new Error("Missing sector query bindings");
 const readSector = new Function(
   "scope",
-  `with (scope) { ${transpiler.transformSync(source.slice(start, end) + source.slice(dungeonStart, dungeonEnd))}; return data; }`,
+  `with (scope) { ${transpiler.transformSync(source.slice(start, end) + source.slice(dungeonStart, dungeonEnd))}; return { data, isPlaceholderData }; }`,
 );
 const updateStart = source.indexOf("  const updateUsersList = async (");
 const updateEnd = source.indexOf("  /** Stand the own marker", updateStart);
@@ -250,6 +252,7 @@ const setup = (
       const motionStepsRef = useRef(new Map<string, unknown>());
       bindSectorVisit({
         useEffect,
+        sectorRef,
         sector: props.sector,
         arrivalsRef,
         remoteWalksRef,
@@ -257,7 +260,7 @@ const setup = (
       });
       const { prepareSectorUpdate, isSectorFetching, addArrivals } =
         useSectorCacheUpdate(props.sector);
-      const data = readSector({
+      const { data, isPlaceholderData } = readSector({
         api: testApi,
         props,
         sector: props.sector,
@@ -269,7 +272,10 @@ const setup = (
         useDungeonAvailability,
         SECTOR_POLL_MS,
         SECTOR_POLL_RETRY_MS,
-      }) as RouterOutputs["travel"]["getSectorData"];
+      }) as {
+        data: RouterOutputs["travel"]["getSectorData"];
+        isPlaceholderData: boolean;
+      };
       const usersRef = useRef<SectorUser[]>([]);
       const actorRevisionRef = useRef(0);
       const {
@@ -317,6 +323,7 @@ const setup = (
         sectorRef,
         useMemo,
         data,
+        isPlaceholderData,
         profile,
         sector: props.sector,
         userRef,
@@ -544,7 +551,7 @@ it("withdraws building walks in transit and republishes cached services on arriv
   expect(enterBuilding).toHaveBeenCalledTimes(1);
 });
 
-it("applies an early destination roster when the animated marker lands", async () => {
+it.each(["pending", "cached"])("lands with a %s roster", async (timing) => {
   const rows = [{ userId: "actor", sector: 3 }];
   const npcs: unknown[] = [];
   const test = setup(
@@ -573,11 +580,12 @@ it("applies an early destination roster when the animated marker lands", async (
   );
   npcs.push({ userId: "guard", sector: 4, isNpc: true });
   test.rerender({ isActive: true, sector: 4 });
-  await settle();
+  expect(test.calls("travel.getSectorData")).toBe(2);
+  if (timing === "cached") await settle();
   expect(route.sectorRef.current).toBe(3);
   expect(usersRef.current.map((user) => user.userId)).toEqual(["actor"]);
   test.broadcast({ userId: "leaving", sector: 5, movedAt: 123 });
-  test.broadcast({ userId: "hiding", sector: 4, stealthActive: true });
+  test.broadcast({ userId: "hiding", sector: 4, status: "AWAKE", stealthActive: true });
   for (const id of ["patient", "leaving", "hiding", "unknown"]) test.heal(id, 90, 100);
   test.broadcast({
     userId: "visitor",
@@ -589,6 +597,7 @@ it("applies an early destination roster when the animated marker lands", async (
   test.broadcast({ userId: "joining", sector: 4, status: "AWAKE" });
   test.broadcast({ userId: "returning", sector: 5, movedAt: 123 });
   test.broadcast({ userId: "returning", sector: 4, movedAt: 124, status: "AWAKE" });
+  await settle();
   await advance(SECTOR_ARRIVAL_BATCH_MS);
   act(() => snapMovementPosition({ sector: 4, longitude: 0, latitude: 7 }));
   expect(route.sectorRef.current).toBe(4);
