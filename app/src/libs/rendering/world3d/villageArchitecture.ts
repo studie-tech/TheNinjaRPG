@@ -1,11 +1,21 @@
 import alea from "alea";
-import { type Box3, type Frustum, type Group, Matrix4, Sphere, Vector3 } from "three";
+import {
+  Box3,
+  type Frustum,
+  type Group,
+  Matrix4,
+  Ray,
+  Sphere,
+  Triangle,
+  Vector3,
+} from "three";
 import {
   createStreetBatch,
   type Face,
   type Point,
   type RGB,
 } from "@/libs/rendering/world3d/streetBatch";
+import type { Footing } from "@/libs/sector-map/footing";
 import { WORLD_LANDMARKS } from "@/libs/sector-map/landmarks";
 
 // Linear pigments, in the same byte space as the street fittings.
@@ -315,6 +325,7 @@ const citadel = (
       [tip - 0.22, 0.13, v.roof, 0, "tile"],
       [tip - 0.16, 0.16, gold],
       [tip, 0.055, gold],
+      [tip, 0, gold],
     ]);
   } else {
     stack(x, z, 8, [
@@ -914,21 +925,39 @@ export const villagePortalLights = (
   }
 };
 
-/** Horizon's airborne outposts sit well above the streets, independent of
- * the walkable buildings. All their surfaces share a single sector draw. */
+/** Horizon's outposts share a draw, but keep their detailed landing surfaces
+ * in island space while the renderer compacts individual silhouettes. */
 export const horizonIslets = (
   container: Group,
   v: Village,
   light: { value: number },
 ) => {
   const sky = landmarkBatch(container, "islets", light);
+  const normal = new Vector3();
+  const towers: Box3[] = [];
+  const islands: { x: number; y: number; z: number; r: number; tops: Triangle[] }[] =
+    [];
   for (const [x, y, z, r] of [
     [15, 21, -61, 4.6],
     [59, 24, -65, 5.8],
     [34, 27, -84, 3.6],
     [67, 21, -48, 2.6],
   ] as const) {
+    const tops: Triangle[] = [];
+    islands.push({ x, y, z, r, tops });
+    const triangle = (p: Point, q: Point, t: Point) => {
+      const top = new Triangle(new Vector3(...p), new Vector3(...q), new Vector3(...t));
+      if (top.getNormal(normal).y > 0.01) tops.push(top);
+    };
     sky.add(new Matrix4().makeTranslation(x, y, z), (face, near) => {
+      // Only the turf, terrace and towers carry weight. Leave ivy, trees and
+      // suspended rock faces out so they can't catch a player from below.
+      const surface: Face = (colour, a, b, c, d, wrap) => {
+        face(colour, a, b, c, d, wrap);
+        if (!near || wrap === "hem" || wrap === undefined) return;
+        triangle(a, b, c);
+        if (d) triangle(c, d, a);
+      };
       const { stack } = masonry(face);
       const stone: RGB = [102, 72, 57],
         shale: RGB = [59, 46, 46],
@@ -958,7 +987,7 @@ export const horizonIslets = (
           if (b && c && d && p[0] === b[0] && p[2] === b[2]) {
             face(colour, b, c, d, undefined, "cliff");
           } else if (b && c && d)
-            face(
+            (green ? surface : face)(
               colour,
               b,
               p,
@@ -1056,7 +1085,7 @@ export const horizonIslets = (
           }
         }
         // A stepped stone terrace follows the rim of the outpost.
-        stack(0, 0, 12, [
+        masonry(surface).stack(0, 0, 12, [
           [-0.26, r * 0.63, shale],
           [0.14, r * 0.66, stone, 0, "cliff"],
           [0.23, r * 0.65, ivory],
@@ -1118,10 +1147,46 @@ export const horizonIslets = (
           }
         }
       }
-      citadel(face, v, 0, -0.17, 0, r * 0.32, Math.max(2.6, r * 0.91), near);
-      if (r > 4) citadel(face, v, -r * 0.41, -0.17, r * 0.21, 0.69, 2.65, near);
+      const tower = (u: number, w: number, radius: number, height: number) => {
+        citadel(surface, v, u, -0.17, w, radius, height, near);
+        // Keep the chase camera clear of the walls without boxing in the deck.
+        if (near)
+          towers.push(
+            new Box3(
+              new Vector3(x + u - radius, y, z + w - radius),
+              new Vector3(x + u + radius, y + height, z + w + radius),
+            ),
+          );
+      };
+      tower(0, 0, r * 0.32, Math.max(2.6, r * 0.91));
+      if (r > 4) tower(-r * 0.41, r * 0.21, 0.69, 2.65);
     });
   }
   sky.prepare();
-  return sky;
+  const ray = new Ray(new Vector3(), new Vector3(0, -1, 0));
+  const local = new Vector3(),
+    hit = new Vector3();
+  return {
+    ...sky,
+    towers,
+    // Streets and roofs beneath the islands stay open. Once at rim height,
+    // the same tower faces support landings and stop a stride into the wall.
+    heightAt(point: Footing, ceiling: number) {
+      container.worldToLocal(local.set(point.x, 0, point.z));
+      for (const { x, y, z, r, tops } of islands) {
+        const dx = local.x - x,
+          dz = local.z - z;
+        if (ceiling + local.y < y - 0.25 || dx * dx + dz * dz > (r * 1.2) ** 2)
+          continue;
+        ray.origin.set(dx, 2 * r + 2, dz);
+        let height: number | undefined;
+        for (const { a, b, c } of tops) {
+          if (ray.intersectTriangle(a, b, c, true, hit))
+            height = Math.max(height ?? -Infinity, hit.y);
+        }
+        if (height !== undefined)
+          return container.localToWorld(local.set(local.x, y + height, local.z)).y;
+      }
+    },
+  };
 };

@@ -47,7 +47,7 @@ import {
   type WindowLight,
   windowMaterial,
 } from "@/libs/rendering/world3d/structureWindows";
-import { crossesBox } from "@/libs/rendering/world3d/travelJump";
+import { crossesBox, stepRise } from "@/libs/rendering/world3d/travelJump";
 import {
   fitVillageRoof,
   horizonIslets,
@@ -150,11 +150,12 @@ export const createWorldStructures = async (
           village?.tower === "gate" || village?.tower === "moon",
         )
       : undefined;
-  if (
+  const islands =
     village?.tower === "castle" &&
     sites.some((site) => site.definition?.route === "/academy")
-  )
-    roofs.push(horizonIslets(container, village, windowLight));
+      ? horizonIslets(container, village, windowLight)
+      : undefined;
+  if (islands) roofs.push(islands);
   let disposed = false;
   const dispose = () => {
     if (disposed) return;
@@ -353,20 +354,17 @@ export const createWorldStructures = async (
                 }
                 return shells.get(near) ?? near;
               };
-              if (shell) {
-                const raycast = mesh.raycast;
-                mesh.raycast = (ray, hits) => {
-                  const visible = mesh.geometry;
-                  if (visible === near || visible === far)
-                    return raycast.call(mesh, ray, hits);
-                  mesh.geometry = visible === shell ? far : near;
-                  try {
-                    raycast.call(mesh, ray, hits);
-                  } finally {
-                    mesh.geometry = visible;
-                  }
-                };
-              }
+              // Keep picking and landing on the full roof through every detail swap.
+              const raycast = mesh.raycast;
+              mesh.raycast = (ray, hits) => {
+                const visible = mesh.geometry;
+                mesh.geometry = near;
+                try {
+                  raycast.call(mesh, ray, hits);
+                } finally {
+                  mesh.geometry = visible;
+                }
+              };
               return [{ mesh, near, far, shell, street }];
             });
             if (pairs.length) {
@@ -489,29 +487,33 @@ export const createWorldStructures = async (
     const start = new Vector3();
     // Only sample triangles above an occupied footprint. Detail swaps and
     // shadow batching must not change the surface under a standing player.
-    const roofHeight = (point: Footing) => {
-      let roof: number | undefined;
+    const contactHeight = (site: (typeof foundations)[number], local: Vector3) => {
+      const { instance, visibleBounds: box, contact } = site;
+      // A foot can reach the eave from the same clearance band that blocks a step.
+      local.x = MathUtils.clamp(local.x, box.min.x, box.max.x);
+      local.z = MathUtils.clamp(local.z, box.min.z, box.max.z);
+      // The collision mesh is static. Reuse the last contact while standing still.
+      if (contact?.x !== local.x || contact.z !== local.z) {
+        const { x, z } = local;
+        local.y = box.max.y + 1;
+        roofRay.ray.origin.copy(instance.localToWorld(local));
+        instance.updateMatrixWorld(true);
+        site.contact = {
+          x,
+          z,
+          y: roofRay.intersectObject(instance, true)[0]?.point.y,
+        };
+      }
+      return site.contact?.y;
+    };
+    const roofHeight = (point: Footing, ceiling = Infinity) => {
+      const platform = islands?.heightAt(point, ceiling);
+      let roof = platform !== undefined && platform <= ceiling ? platform : undefined;
       for (const site of foundations) {
-        const { instance, bounds, visibleBounds: box, contact } = site;
-        instance.worldToLocal(local.set(point.x, 0, point.z));
-        if (!insideFootprint(bounds, local)) continue;
-        // A foot can reach the eave from the same clearance band that blocks a step.
-        local.x = MathUtils.clamp(local.x, box.min.x, box.max.x);
-        local.z = MathUtils.clamp(local.z, box.min.z, box.max.z);
-        // The collision mesh is static. Reuse the last contact while standing still.
-        if (contact?.x !== local.x || contact.z !== local.z) {
-          const { x, z } = local;
-          local.y = box.max.y + 1;
-          roofRay.ray.origin.copy(instance.localToWorld(local));
-          instance.updateMatrixWorld(true);
-          site.contact = {
-            x,
-            z,
-            y: roofRay.intersectObject(instance, true)[0]?.point.y,
-          };
-        }
-        const y = site.contact?.y;
-        if (y !== undefined) roof = Math.max(roof ?? -Infinity, y);
+        site.instance.worldToLocal(local.set(point.x, 0, point.z));
+        if (!insideFootprint(site.bounds, local)) continue;
+        const y = contactHeight(site, local);
+        if (y !== undefined && y <= ceiling) roof = Math.max(roof ?? -Infinity, y);
       }
       return roof;
     };
@@ -550,6 +552,12 @@ export const createWorldStructures = async (
             fraction,
             sight(target, eye, instance.matrixWorld, cameraBounds),
           );
+        if (islands)
+          for (const tower of islands.towers)
+            fraction = Math.min(
+              fraction,
+              sight(target, eye, container.matrixWorld, tower),
+            );
         return fraction;
       },
       /** Keep the panel fixed through detail swaps and sector re-anchoring. */
@@ -635,7 +643,18 @@ export const createWorldStructures = async (
         clipFooting(clearance(point) ?? { x: 0, z: 0 }),
       roofHeight,
       blocksStep: (from: Footing, to: Footing, feet?: number) => {
-        for (const { instance, bounds, visibleBounds } of foundations) {
+        if (feet !== undefined && islands) {
+          const top = islands.heightAt(to, feet + stepRise);
+          if (top !== undefined && top > feet + stepRise) {
+            // A jump from underneath the deck may already be inside a spire.
+            // Let the player steer out, but never enter it from the terrace.
+            const current = islands.heightAt(from, feet + stepRise);
+            if (current === undefined || current <= feet + stepRise || top > current)
+              return true;
+          }
+        }
+        for (const site of foundations) {
+          const { instance, bounds, visibleBounds } = site;
           instance.worldToLocal(start.set(from.x, 0, from.z));
           instance.worldToLocal(local.set(to.x, 0, to.z));
           const x = (bounds.min.x + bounds.max.x) / 2,
@@ -657,8 +676,8 @@ export const createWorldStructures = async (
           // A stride spanning the building must clear the ridge. Within its
           // footprint only the roof directly ahead can obstruct a jump.
           if (!insideFootprint(bounds, local)) return true;
-          const roof = roofHeight(to);
-          if (roof !== undefined && roof > feet + 0.55) return true;
+          const roof = contactHeight(site, local);
+          if (roof !== undefined && roof > feet + stepRise) return true;
         }
         return false;
       },

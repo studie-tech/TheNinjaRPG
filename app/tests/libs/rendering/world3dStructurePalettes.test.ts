@@ -574,3 +574,57 @@ it("batches every fitted snow triangle at street and reflection distances", asyn
     result.dispose();
   }
 });
+
+it("supports each Horizon terrace and turret independently of roofs on the street below", async () => {
+  const source = model();
+  vi.spyOn(media, "acquireModelMedia").mockReturnValue({
+    resource: fakeModel(source.scene),
+    release: vi.fn(),
+  });
+  const result = await createWorldStructures(
+    [{ ...site(false), point: { x: 17.4, y: 1, z: -60 } }],
+    new AbortController().signal,
+    undefined,
+    undefined,
+    301,
+  );
+  result.container.position.set(100, 2, 10);
+  result.container.updateMatrixWorld(true);
+  for (const pixels of [100, 5, 40]) {
+    result.updateDetail(() => pixels);
+    for (const [x, y, z, r] of [
+      [15, 21, -61, 4.6],
+      [59, 24, -65, 5.8],
+      [34, 27, -84, 3.6],
+      [67, 21, -48, 2.6],
+    ] as const) {
+      const centre = { x: 100 + x, z: z + 10 };
+      const deck = { ...centre, x: centre.x + r * 0.53 };
+      const lawn = { ...centre, x: centre.x + r * 0.73 };
+      const edge = { ...centre, x: centre.x + r * 1.3 };
+      const tower = result.roofHeight(centre)!;
+      const target = new Vector3(deck.x, y + 3, deck.z);
+      const eye = new Vector3(centre.x - r, y + 4, centre.z);
+      expect(result.cameraLimit(target, eye)).toBeLessThan(1);
+      expect(result.cameraLimit(target.setY(16), eye.setY(16))).toBe(1);
+      expect(tower).toBeGreaterThan(y + 6);
+      expect(result.roofHeight(deck)).toBeCloseTo(y + 2.23);
+      expect(result.roofHeight(lawn)).toBeCloseTo(y + 2, 0);
+      expect(result.roofHeight(edge)).toBeUndefined();
+      expect(result.blocksStep(lawn, deck, y + 2)).toBeFalse();
+      expect(result.blocksStep(deck, centre, y + 2.23)).toBeTrue();
+      expect(result.blocksStep(deck, centre, tower)).toBeFalse();
+      expect(result.blocksStep(deck, centre, 15)).toBeFalse();
+    }
+    const below = { x: 117.4, z: -51 };
+    const lowerRoof = result.roofHeight(below, 16)!;
+    expect(lowerRoof).toBeGreaterThan(3);
+    expect(lowerRoof).toBeLessThan(16);
+    expect(result.roofHeight(below, lowerRoof + 0.55)).toBe(lowerRoof);
+    expect(result.roofHeight(below)).toBeCloseTo(23.23);
+  }
+  result.dispose();
+  source.geometry.dispose();
+  source.material.dispose();
+  source.texture.dispose();
+});

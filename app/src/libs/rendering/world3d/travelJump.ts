@@ -2,6 +2,8 @@ import { MathUtils } from "three";
 import type { JumpSample } from "@/libs/sector-map/footing";
 
 export type AirPose = { phase: number; second: boolean };
+/** Maximum rise from one footing to the next, including sloping roof tiles. */
+export const stepRise = 0.55;
 const gravity = 68;
 const launch = Math.sqrt(2 * gravity * 6.1);
 
@@ -25,9 +27,10 @@ export const projectTravelJump = (
   return { y: Math.max(ground, y), pose: airPose(speed, !!jump.second) };
 };
 
-/** Vertical travel is transient. A second impulse can reach a roof, but only landing restores it. */
+/** Only landing restores both jumps. A fresh press against a facade can push off it. */
 export const createTravelJump = () => {
   let y = 0,
+    takeoff = 0,
     speed = 0,
     jumps = 0;
   let pending = false,
@@ -45,16 +48,21 @@ export const createTravelJump = () => {
     request: () => {
       requested = true;
     },
+    pushOffWall: () => {
+      if (requested && airborne && jumps === 2) jumps = 1;
+    },
     reset: () => {
       airborne = raised = requested = pending = false;
       jumps = speed = 0;
     },
     grounded: () => !requested && !airborne && !raised,
     feet: () => (airborne || raised ? y : undefined),
+    // Camera damping applies to the jump arc, never to the height of its roof.
+    lift: () => (airborne ? Math.max(0, y - takeoff) : undefined),
     advance: (delta: number, ground: number, support?: number) => {
       // A downward ray also sees overhangs above a jump. Land only from above.
       const floor =
-        support !== undefined && support <= y + 0.55
+        support !== undefined && support <= y + stepRise
           ? Math.max(ground, support)
           : ground;
       if (!airborne) {
@@ -62,6 +70,7 @@ export const createTravelJump = () => {
           airborne = true;
           pending = true;
         } else y = floor;
+        takeoff = y;
       }
       if (requested && jumps < 2) {
         jumps++;

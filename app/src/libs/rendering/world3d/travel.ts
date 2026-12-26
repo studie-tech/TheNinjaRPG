@@ -76,7 +76,7 @@ import {
   createWorldTravelActors,
   type TravelFooting,
 } from "@/libs/rendering/world3d/travelActors";
-import { createTravelJump } from "@/libs/rendering/world3d/travelJump";
+import { createTravelJump, stepRise } from "@/libs/rendering/world3d/travelJump";
 import {
   arcPastTrunk,
   type SprintTrunk,
@@ -251,11 +251,13 @@ export const createWorldTravelScene = async (options: TravelSceneOptions) => {
     for (const entry of sectors.values()) {
       if (!overlaps(entry, from, to)) continue;
       const { model } = entry;
-      if (
-        model.structures.blocksStep(from, to, feet) ||
-        model.scenery.trunks.blocksStep(from, to, feet)
-      )
+      if (model.structures.blocksStep(from, to, feet)) {
+        // Only a physical stride reaches the wall. Route and steering probes
+        // run without a foot height and must never grant an extra impulse.
+        if (feet !== undefined) leap.pushOffWall();
         return true;
+      }
+      if (model.scenery.trunks.blocksStep(from, to, feet)) return true;
     }
     return false;
   };
@@ -433,13 +435,18 @@ export const createWorldTravelScene = async (options: TravelSceneOptions) => {
     standingOffset,
     flight: (delta, point, ground) => {
       let support: number | undefined;
-      if (leap.feet() !== undefined) {
-        support = wallTop(point, point);
+      const feet = leap.feet();
+      if (feet !== undefined) {
+        // Filter each layer before choosing the highest reachable landing.
+        const ceiling = feet + stepRise;
+        const wall = wallTop(point, point);
+        if (wall !== undefined && wall <= ceiling) support = wall;
         for (const entry of sectors.values()) {
           if (!overlaps(entry, point, point)) continue;
           const crown = entry.model.scenery.trunks.crownHeight(point);
-          if (crown !== undefined) support = Math.max(support ?? -Infinity, crown);
-          const roof = entry.model.structures.roofHeight(point);
+          if (crown !== undefined && crown <= ceiling)
+            support = Math.max(support ?? -Infinity, crown);
+          const roof = entry.model.structures.roofHeight(point, ceiling);
           if (roof !== undefined) support = Math.max(support ?? -Infinity, roof);
         }
       }
@@ -804,7 +811,7 @@ export const createWorldTravelScene = async (options: TravelSceneOptions) => {
         game.setPerspective(chase.camera);
         game.canvas.setAttribute(
           "aria-label",
-          "Third-person travel. Left-drag to look around. Use WASD or the stick to move, Shift to sprint, and Space to jump or double jump. Zoom out to click a destination. Touch users can tap to move at any zoom.",
+          "Third-person travel. Left-drag to look around. Use WASD or the stick to move, Shift to sprint, and Space to jump. Jump again in the air or against a building to climb. Zoom out to click a destination. Touch users can tap to move at any zoom.",
         );
         manualCamera = false;
       } else if (!snapshot.thirdPerson && chase) {
@@ -906,7 +913,7 @@ export const createWorldTravelScene = async (options: TravelSceneOptions) => {
               cameraObstacles,
               reduced,
               snapshot.enabled ? viewer?.speed : 0,
-              viewer?.lift,
+              leap.lift() ?? viewer?.lift,
             ) || switchedView;
         if (switchedView && viewer) viewer.yaw = chase.yaw() + Math.PI;
       } else if (own && !manualCamera) {

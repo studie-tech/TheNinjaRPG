@@ -841,27 +841,39 @@ it.each(["tree", "panel", "pier", "gate", "tower"] as const)(
   },
 );
 
-it("keeps a jump into a doorway from opening it and cancelling movement", async () => {
-  const f = stillMap();
-  f.state.thirdPerson = true;
-  f.state.users = [
-    { userId: "self", longitude: 4, latitude: 4, status: "AWAKE" },
-  ] as TravelSnapshot["users"];
-  const onDoor = vi.fn(() => true);
-  const scene = await createWorldTravelScene({ ...f.options, onDoor });
-  const { structures } = scene.sectors.get(724)!.model;
-  vi.spyOn(structures, "doorAt").mockReturnValue("academy");
-  vi.spyOn(structures, "blocksStep").mockImplementation(
-    (_from, _to, feet) => feet === undefined || feet < 4,
-  );
-  f.advance(1000);
-  scene.walker.key("w");
-  scene.jump();
-  for (let t = 1020; t <= 1500; t += 20) f.advance(t);
-  expect(onDoor).not.toHaveBeenCalled();
-  expect(scene.walker.point()!.z).toBeLessThan(-0.5);
-  scene.dispose();
-});
+it.each([4, 15])(
+  "climbs a %dm facade without entering its door or releasing forward",
+  async (height) => {
+    const f = stillMap();
+    f.state.thirdPerson = true;
+    f.state.users = [
+      { userId: "self", longitude: 4, latitude: 4, status: "AWAKE" },
+    ] as TravelSnapshot["users"];
+    const onDoor = vi.fn(() => true);
+    const scene = await createWorldTravelScene({ ...f.options, onDoor });
+    const { structures } = scene.sectors.get(724)!.model;
+    vi.spyOn(structures, "doorAt").mockReturnValue("academy");
+    vi.spyOn(structures, "blocksStep").mockImplementation(
+      (_from, _to, feet) => feet === undefined || feet < height,
+    );
+    f.advance(1000);
+    scene.walker.key("w");
+    if (height === 15) {
+      // The free double jump peaks below the ridge. A third press needs wall contact.
+      for (let t = 1020; t <= 1800; t += 20) {
+        if (t === 1020 || t === 1420) scene.jump();
+        f.advance(t);
+      }
+      expect(scene.walker.point()!.z).toBeCloseTo(0);
+    }
+    scene.jump();
+    const start = height === 15 ? 1820 : 1020;
+    for (let t = start; t <= start + 480; t += 20) f.advance(t);
+    expect(onDoor).not.toHaveBeenCalled();
+    expect(scene.walker.point()!.z).toBeLessThan(-0.5);
+    scene.dispose();
+  },
+);
 
 it("continues held movement on canvas focus and stops when focus leaves the game", async () => {
   const f = stillMap();

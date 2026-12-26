@@ -83,3 +83,19 @@ it("projects the same airborne pose and rooftop support as the jumping player", 
   expect(jump.pending()).toBeTrue();
   expect(projectTravelJump(jump.takeSample()!, 1, 0).y).toBe(0);
 });
+
+it("can push off a tall facade and keeps the camera relative to the roof on takeoff", () => {
+  const jump = createTravelJump();
+  for (let i = 0; i < 3; i++) {
+    jump.request();
+    jump.pushOffWall();
+    for (let j = 0; j < 4; j++) jump.advance(0.1, 0);
+  }
+  expect(jump.feet()).toBeGreaterThan(18);
+  for (let i = 0; i < 5; i++) jump.advance(0.1, 0, 15);
+  expect(jump.takeSample()).toEqual({ y: 15 });
+  jump.request();
+  const next = jump.advance(0.1, 0, 15);
+  expect(next.pose?.second).toBeFalse();
+  expect(jump.lift()).toBeCloseTo(next.y - 15);
+});
