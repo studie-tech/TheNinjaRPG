@@ -457,12 +457,9 @@ it.each(["original", "replacement"])(
   "keeps the %s destination when a poll sees a crossing before the walk ends",
   async (selection) => {
     const { scope, requested, runJourneySegment, handleCrossing } = setup();
-    const { result, rerender, unmount } = renderHook(
-      (sector) => useSectorRoute(sector, null),
-      {
-        initialProps: 1,
-      },
-    );
+    const { result, rerender, unmount } = renderHook(useSectorRoute, {
+      initialProps: 1,
+    });
     Object.assign(scope, result.current);
     const destination = { sector: 3, x: 4, y: 8 };
     scope.routeTargetRef.current = requested;
@@ -595,7 +592,7 @@ it("pauses queued movement while the retained sector is hidden", () => {
 it("leaves an admitted globe destination in control when a local walk wakes", async () => {
   const { scope, requested, runJourneySegment } = setup();
   const { result, rerender, unmount } = renderHook(
-    (sector) => useSectorRoute(sector, null, sector === 2),
+    (sector) => useSectorRoute(sector, sector === 2),
     { initialProps: 1 },
   );
   Object.assign(scope, result.current);

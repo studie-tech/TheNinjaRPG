@@ -273,7 +273,7 @@ const Sector = (props: SectorProps) => {
     crossingSectorRef,
     pendingCrossRef,
     pendingWorldTargetRef,
-  } = useSectorRoute(sector, target, props.isTraveling);
+  } = useSectorRoute(sector, props.isTraveling);
   // What overlays over the map hold on to: markers, glows and speech.
   const [mapAnchors] = useState(createMapAnchors);
   const onStoryTapRef = useRef<StorySceneTap>(() => null);

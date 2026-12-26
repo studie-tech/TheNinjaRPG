@@ -72,13 +72,9 @@ if (enterStart < 0 || enterEnd < 0 || snapStart < 0 || snapEnd < 0)
 const bindLanding = compileInScope(
   `${source.slice(enterStart, enterEnd)}${source.slice(snapStart, snapEnd)}\nreturn snapMovementPosition;`,
 );
-const visitStart = source.indexOf(
-  "  useEffect(() => {",
-  source.indexOf("  const mountedRef = useRef(true);"),
+const bindSectorVisit = compileInScope(
+  sliceCall(source, /useEffect\(\(\)\s*=>\s*\{[^{}]*remoteWalksRef\.current\.keys\(/),
 );
-const visitEnd = source.indexOf("  const setTarget = (", visitStart);
-if (visitStart < 0 || visitEnd < 0) throw new Error("Missing sector visit binding");
-const bindSectorVisit = compileInScope(source.slice(visitStart, visitEnd));
 const channelEffect = sliceCall(source, /useEffect\(\(\)\s*=>\s*\{\s*if \(pusher\)/);
 const bindSectorChannel = compileInScope(channelEffect);
 const fetchedStart = source.indexOf("  const fetchedUsers = useMemo(");
@@ -213,7 +209,7 @@ const setup = (
         queued: new Set<string>(),
         timer: undefined as ReturnType<typeof setTimeout> | undefined,
       });
-      const route = useSectorRoute(props.sector, null);
+      const route = useSectorRoute(props.sector);
       const { sectorRef, animatedPositionRef } = route;
       const userRef = useRef({ ...profile, sector: props.sector });
       userRef.current = { ...profile, sector: props.sector };

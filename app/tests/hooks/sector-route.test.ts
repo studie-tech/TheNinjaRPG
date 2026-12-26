@@ -9,7 +9,7 @@ it.each([true, false])(
   "drops a walk on unrelated sector changes (globe travel: %s)",
   (isTraveling) => {
     const { result, rerender } = renderHook(
-      (sector) => useSectorRoute(sector, null, isTraveling),
+      (sector) => useSectorRoute(sector, isTraveling),
       {
         initialProps: 1,
       },
@@ -34,7 +34,7 @@ it.each([true, false])(
 );
 
 it("keeps a border landing and the next leg while the profile catches up", () => {
-  const { result, rerender } = renderHook((sector) => useSectorRoute(sector, null), {
+  const { result, rerender } = renderHook(useSectorRoute, {
     initialProps: 1,
   });
   const route = result.current;

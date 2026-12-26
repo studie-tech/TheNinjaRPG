@@ -5,18 +5,12 @@ import type { SectorMapEdge } from "@/libs/sector-map/crossing";
 import type { SectorPoint } from "@/libs/sector-map/world-types";
 
 /** Keep the live tile and queued route together while a sector scene stays mounted. */
-export function useSectorRoute(
-  sector: number,
-  target: SectorPoint | null,
-  isTraveling = false,
-) {
+export function useSectorRoute(sector: number, isTraveling = false) {
   const sectorRef = useRef(sector);
   const originRef = useRef<TerrainHex | undefined>(undefined);
   // A scene rebuilt mid-walk must resume at the animated tile until the profile catches up.
   const animatedPositionRef = useRef<SectorPoint | null>(null);
-  const routeTargetRef = useRef<TravelSnapshot["routeTarget"]>(
-    target ? { sector, ...target } : null,
-  );
+  const routeTargetRef = useRef<TravelSnapshot["routeTarget"]>(null);
   const crossingSectorRef = useRef<number | null>(null);
   const pendingCrossRef = useRef<SectorMapEdge | null>(null);
   const pendingWorldTargetRef = useRef<TravelSnapshot["routeTarget"]>(null);
