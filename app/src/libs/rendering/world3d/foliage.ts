@@ -5,14 +5,18 @@ import {
   worldGrainUniforms,
 } from "@/libs/rendering/world3d/terrainSurface";
 
-/** Tune the owned wind materials once per part, retaining the shared model. */
+/** Garden stones and wild boulders share the vertex-painted rock material. */
+export const usesBoulderMaterial = (profile: string) =>
+  profile.startsWith("rock.") || /^woodland\.(rocks|stones)-/.test(profile);
+
+/** Tune the owned materials once per part, retaining the shared model. */
 export const configureWorldFoliage = (
   root: Object3D,
   profile: string,
   winter = false,
   canopy?: [number, number, number],
 ) => {
-  const boulder = profile.startsWith("rock.");
+  const boulder = usesBoulderMaterial(profile);
   if (boulder || profile.startsWith("ground-detail.")) {
     const seen = new Set<MeshStandardMaterial>();
     // Let grass overlap boots naturally. Mark only visible blades, after

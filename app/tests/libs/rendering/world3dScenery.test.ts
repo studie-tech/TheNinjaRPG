@@ -27,6 +27,7 @@ import { createTreeTrunks } from "@/libs/rendering/world3d/treeTrunks";
 import { WORLD_ASSET_SOURCES } from "@/libs/rendering/worldAssetSources";
 import { BUILTIN_TERRAINS_BY_KEY } from "@/libs/sector-map/terrains";
 import { deferred } from "../../setup/deferred";
+import { compile } from "../../setup/standardShader";
 
 const ground = () =>
   createHexGrid(40, 4, 4, { x: 137, y: -93 }).map((tile) => {
@@ -381,6 +382,53 @@ const sourceModel = () => {
   scene.add(new Mesh(geometry, material));
   return { scene, geometry, material };
 };
+it.each(["woodland.rocks", "woodland.stones"])(
+  "binds the stone shader to %s in village gardens",
+  async (profile) => {
+    const grid = ground(),
+      tile = grid.toArray()[0]!;
+    const entry = published.sources.find((source) =>
+      source.profile.startsWith(`${profile}-`),
+    )!;
+    const sprite = description({
+      kind: "garden",
+      image: entry.image,
+      frame: entry.frame,
+      x: tile.x,
+      groundY: tile.y,
+    });
+    const source = sourceModel();
+    source.material.vertexColors = true;
+    source.geometry.setAttribute(
+      "color",
+      source.geometry.getAttribute("position").clone(),
+    );
+    vi.spyOn(media, "acquireModelMedia").mockReturnValue({
+      resource: Promise.resolve({ scene: source.scene }) as ReturnType<
+        typeof media.acquireModelMedia
+      >["resource"],
+      release: vi.fn(),
+    });
+    const scenery = await createWorldScenery(
+      [sprite],
+      grid,
+      new AbortController().signal,
+    );
+    try {
+      const mesh = scenery.container
+        .getObjectsByProperty("receiveShadow", true)
+        .find((node) => node.visible);
+      if (!(mesh instanceof Mesh)) throw Error("Missing garden stone");
+      expect(compile(mesh.material).uniforms.stoneSnow?.value).toBeFalse();
+      expect(compile(source.material).uniforms.stoneSnow).toBeUndefined();
+    } finally {
+      scenery.dispose();
+      source.geometry.dispose();
+      source.material.dispose();
+    }
+  },
+);
+
 it("rotates the ground footprint of a scaled stone cluster around its offset base", async () => {
   const grid = ground();
   const result = worldSceneryLayout([], grid, catalog());

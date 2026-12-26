@@ -503,10 +503,11 @@ export function createCombatArts() {
     surface = false,
     alpha = 1,
   ) {
-    // The most detailed single cast (the barrier shell) needs fewer than 4096 vertices.
+    // A standing ward is the largest loop: two 42-vertex trails, six quads,
+    // six 26-vertex ribs and a 130-vertex ring. The full cast shell fits in 4096.
     const reserve =
       phase === "loop" || phase === "release" || surface || art.family === "field"
-        ? 320
+        ? 394
         : 4096;
     if (!used || vertexCount > limit - reserve) {
       flush();

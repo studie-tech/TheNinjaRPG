@@ -11,7 +11,10 @@ import {
 } from "three";
 import type { TerrainHex } from "@/libs/hexgrid";
 import type { WorldSpriteDescription } from "@/libs/rendering/sectorSprites";
-import { configureWorldFoliage } from "@/libs/rendering/world3d/foliage";
+import {
+  configureWorldFoliage,
+  usesBoulderMaterial,
+} from "@/libs/rendering/world3d/foliage";
 import {
   createUndergrowth,
   createVergeShelter,
@@ -135,7 +138,7 @@ export const instanceWorldScenery = async (
           if (
             !locationId &&
             (definition.wind ||
-              id.startsWith("rock.") ||
+              usesBoulderMaterial(id) ||
               (plant && id.startsWith("ground-detail.")))
           )
             configureWorldFoliage(batch.container, id, winter, canopy);

@@ -12,14 +12,23 @@ import {
   Vector3,
 } from "three";
 import type { GameAsset } from "@/drizzle/schema";
+import { insertAction } from "@/libs/combat/actions";
+import { maskBattle } from "@/libs/combat/masking";
+import { applyEffects, expireGroundEffects } from "@/libs/combat/process";
 import { projectileTravelMs } from "@/libs/combat/projectiles";
+import { applyEnemySkillEffectsToTargets } from "@/libs/combat/skillEffects";
 import type { GroundEffect, UserEffect } from "@/libs/combat/types";
 import { createHexGrid } from "@/libs/hexgrid";
 import { planCombatEffects } from "@/libs/rendering/combatEffectPlan";
 import { createWorldCombatEffects } from "@/libs/rendering/world3d/combatEffects";
 import * as atlases from "@/libs/rendering/world3d/effectAtlas";
 import { worldGroundHeight, worldGroundPoint } from "@/libs/rendering/world3d/terrain";
-import { makeBattleUser, makeCompleteBattle } from "../../setup/combat";
+import { CloneTag, VisualTag } from "@/validators/combat";
+import {
+  makeBattleUser,
+  makeCombatAction,
+  makeCompleteBattle,
+} from "../../setup/combat";
 import { deferred } from "../../setup/deferred";
 
 const cleanups: (() => void)[] = [];
@@ -467,6 +476,99 @@ it("shares a primary cast sound across tiles but gives exposed cliff edges their
   expect(f.play).toHaveBeenCalledWith("appear.wav", 0.4);
 });
 
+it("plays each private skill once across both targets for a spectator", async () => {
+  const f = fixture();
+  const battle = makeCompleteBattle({
+    ...f.snapshot.battle,
+    createdAt: new Date(0),
+    groundEffects: [],
+    usersState: [
+      makeBattleUser("caster", {
+        direction: "left",
+        enemySkillIds: ["skill-a", "skill-b"],
+      }),
+      makeBattleUser("first", { longitude: 2 }),
+      makeBattleUser("second", { longitude: 3 }),
+    ],
+  });
+  const cue = (appearSfx: string) =>
+    VisualTag.parse({ appearSfx, appearSfxPrimary: true });
+  battle.extraState.enemySkills = {
+    "skill-a": [cue("appear")],
+    "skill-b": [cue("disappear")],
+  };
+  applyEnemySkillEffectsToTargets({
+    ...battle,
+    creators: battle.usersState,
+    targets: battle.usersState,
+    enemySkills: battle.extraState.enemySkills,
+  });
+  const masked = maskBattle(applyEffects(battle, "caster").newBattle, "spectator");
+  expect(masked.groundEffects).toHaveLength(4);
+  expect(JSON.stringify(masked)).not.toMatch(/skill-[ab]/);
+  await f.effects.sync({ ...f.snapshot, battle: masked });
+  f.animate(0);
+  expect(f.play.mock.calls).toEqual([
+    ["appear.wav", 0.4],
+    ["disappear.wav", 0.4],
+  ]);
+});
+
+it("plays one arrival and one expiry for a private cast that creates two clones", async () => {
+  const f = fixture();
+  const battle = makeCompleteBattle({
+    ...f.snapshot.battle,
+    createdAt: new Date(0),
+    groundEffects: [],
+  });
+  const action = makeCombatAction({
+    target: "EMPTY_GROUND",
+    range: 3,
+    level: 1,
+    effects: [0, 1].map(() =>
+      CloneTag.parse({
+        rounds: 3,
+        power: 50,
+        appearSfx: "appear",
+        appearSfxPrimary: true,
+        disappearSfx: "disappear",
+        disappearSfxPrimary: true,
+      }),
+    ),
+  });
+  expect(
+    insertAction({
+      battle,
+      grid: f.grid,
+      action,
+      actorId: "caster",
+      longitude: 2,
+      latitude: 0,
+    }),
+  ).toBeTrue();
+  for (const effect of battle.groundEffects) effect.fromType = "armor";
+  const { newBattle } = applyEffects(battle, "caster", action);
+  const clones = newBattle.groundEffects.filter((effect) => effect.type === "clone");
+  expect(new Set(clones.map((effect) => effect.creatorId)).size).toBe(2);
+  await f.effects.sync({ ...f.snapshot, battle: maskBattle(newBattle, "spectator") });
+  f.animate(0);
+  expect(f.play.mock.calls).toEqual([["appear.wav", 0.4]]);
+  for (const clone of clones) clone.rounds = 0;
+  expireGroundEffects(newBattle, []);
+  const masked = maskBattle(newBattle, "spectator");
+  const exits = masked.groundEffects.filter(
+    (e) => e.soundOrigin?.phase === "disappear",
+  );
+  expect(exits).toHaveLength(2);
+  expect(exits[0]?.soundOrigin?.actionId).not.toBe(action.id);
+  await f.effects.sync({ ...f.snapshot, battle: masked });
+  f.animate(1000);
+  expect(f.play.mock.calls).toEqual([
+    ["appear.wav", 0.4],
+    ["disappear.wav", 0.4],
+  ]);
+});
+
 it("keeps barrier health rows hover-only even after damage", async () => {
   const f = fixture();
   Object.assign(f.effect, {
@@ -538,6 +640,23 @@ it("runs mapped shots from the release anchor to the shared impact clock without
   f.animate(2300);
   expect(mesh?.visible).toBe(false);
   expect(f.load).not.toHaveBeenCalled();
+});
+
+it("splits standing ward loops across pages when healing effects fill the remaining space", async () => {
+  const f = fixture();
+  f.snapshot.assets[0]!.name = "Heal";
+  f.snapshot.assets.push({ ...f.snapshot.assets[0]!, id: "ward", name: "Shield" });
+  f.snapshot.battle.groundEffects = Array.from({ length: 23 }, (_, i) => ({
+    ...f.effect,
+    id: String(i),
+    longitude: i % 12,
+    latitude: Math.floor(i / 12),
+    staticAnimation: i < 3 ? "animation" : "ward",
+  }));
+  await f.effects.sync(f.snapshot, true);
+  f.animate(0);
+  const pages = f.effects.container.getObjectsByProperty("name", "combat-arts");
+  expect(pages.filter((page) => page.visible)).toHaveLength(2);
 });
 
 it("retains a pickable procedural ward on seek and suppresses arrival bursts and audio", async () => {
