@@ -1230,12 +1230,20 @@ const Sector = (props: SectorProps) => {
     walkAnimatingRef.current = false;
   };
 
+  /** A profile poll can load the destination roster before the animated border step. */
+  const enterSector = (destination: number) => {
+    if (sectorRef.current === destination) return;
+    sectorRef.current = destination;
+    if (userRef.current?.sector === destination)
+      setArrivalRevision((revision) => revision + 1);
+  };
+
   /** Reuse a loaded sector for navigation and refresh the scene at the new origin. */
   const reAnchorToSector = (sector: number, col: number, row: number): boolean => {
     const registry = travel.scene.current;
     const grid = registry?.sectors.get(sector)?.grid;
     if (!registry || !grid) return false;
-    sectorRef.current = sector;
+    enterSector(sector);
     gridRef.current = grid;
     pathFinderRef.current = new PathCalculator(grid);
     originRef.current = grid.getHex({ col, row });
@@ -1471,7 +1479,7 @@ const Sector = (props: SectorProps) => {
     if (!userData) return;
     const hasQueuedTarget = routeTargetRef.current !== requestTarget;
     if (!hasQueuedTarget) pendingCrossRef.current = null;
-    sectorRef.current = data.sector;
+    enterSector(data.sector);
     // A diagonal stride may land one row away from the mapped entry. Replaying
     // that leg as a click route would pull the moving camera back to the border.
     const onFoot = travel.scene.current?.walker.isLanding({
@@ -1668,7 +1676,7 @@ const Sector = (props: SectorProps) => {
     if (!userData || !mountedRef.current) return;
     if (data.sector !== sectorRef.current) {
       if (!reAnchorToSector(data.sector, data.longitude, data.latitude)) {
-        sectorRef.current = data.sector;
+        enterSector(data.sector);
         originRef.current = undefined;
       }
     } else {
@@ -2537,7 +2545,7 @@ const Sector = (props: SectorProps) => {
 
   // Update the state containing sorrounding users on first load
   useEffect(() => {
-    if (userData) {
+    if (userData && sectorRef.current === sector) {
       const { wanted, queued, staged } = arrivalsRef.current;
       const enrichedData =
         fetchedUsers
@@ -2568,6 +2576,7 @@ const Sector = (props: SectorProps) => {
         user.userId === userData.userId && animatedPositionRef.current
           ? {
               ...user,
+              sector: sectorRef.current,
               longitude: animatedPositionRef.current.x,
               latitude: animatedPositionRef.current.y,
             }

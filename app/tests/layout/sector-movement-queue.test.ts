@@ -85,6 +85,9 @@ const setup = () => {
     publishSurroundings: vi.fn(),
     runQuestTriggers: vi.fn(),
     routeTowardWorldTarget: vi.fn(),
+    enterSector: (sector: number) => {
+      scope.sectorRef.current = sector;
+    },
     reAnchorToSector: vi.fn(() => true),
     animateWalk: vi.fn(async () => {}),
     animateWindowPath: vi.fn(async () => {}),

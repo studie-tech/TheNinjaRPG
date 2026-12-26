@@ -61,6 +61,16 @@ const presenceMerge = new Function(
   "scope",
   `with (scope) { ${transpiler.transformSync(source.slice(updateStart, updateEnd))}; return { updateUsersList, cancelArrival, removeRemoteUser }; }`,
 );
+const enterStart = source.indexOf("  const enterSector = (");
+const enterEnd = source.indexOf("  const reAnchorToSector =", enterStart);
+const snapStart = source.indexOf("  const snapMovementPosition = (");
+const snapEnd = source.indexOf("  const refreshMovementPosition =", snapStart);
+if (enterStart < 0 || enterEnd < 0 || snapStart < 0 || snapEnd < 0)
+  throw new Error("Missing movement reconciliation");
+const bindLanding = new Function(
+  "scope",
+  `with (scope) { ${transpiler.transformSync(source.slice(enterStart, enterEnd) + source.slice(snapStart, snapEnd))}; return snapMovementPosition; }`,
+);
 const visitStart = source.indexOf(
   "  useEffect(() => {",
   source.indexOf("  const mountedRef = useRef(true);"),
@@ -155,6 +165,7 @@ const setup = (
   observeParent = false,
   arrivalRead?: (userIds: string[]) => Promise<unknown[]>,
   snapshotUsers: unknown[] = [],
+  overworldAis: unknown[] = [],
 ) => {
   let generation = 0,
     isFailing = false;
@@ -169,6 +180,7 @@ const setup = (
       return {
         sectorData: { village: { name: "Horizon" } },
         users: structuredClone(snapshotUsers),
+        overworldAis: structuredClone(overworldAis),
         protectors: [],
         patrolThreat: true,
         patrolRevision: generation,
@@ -216,7 +228,10 @@ const setup = (
         queued: new Set<string>(),
         timer: undefined as ReturnType<typeof setTimeout> | undefined,
       });
-      const { sectorRef } = useSectorRoute(props.sector, null);
+      const route = useSectorRoute(props.sector, null);
+      const { sectorRef, animatedPositionRef } = route;
+      const userRef = useRef({ ...profile, sector: props.sector });
+      userRef.current = { ...profile, sector: props.sector };
       const remoteWalksRef = useRef(new Map<string, symbol>());
       const motionStepsRef = useRef(new Map<string, unknown>());
       bindSectorVisit({
@@ -290,8 +305,8 @@ const setup = (
         data,
         profile,
         sector: props.sector,
-        userRef: { current: { ...profile, sector: props.sector } },
-        animatedPositionRef: { current: null },
+        userRef,
+        animatedPositionRef,
         arrivalRevision,
         getAllyStatus: () => "NEUTRAL",
         setSorrounding: () => {},
@@ -328,7 +343,18 @@ const setup = (
           channel = handlers;
         },
       });
+      const snapMovementPosition = bindLanding({
+        ...route,
+        mountedRef: { current: true },
+        userData: userRef.current,
+        userRef,
+        setArrivalRevision,
+        reAnchorToSector: () => false,
+        updateUsersList: updateRemote,
+      }) as (data: { sector: number; longitude: number; latitude: number }) => void;
       return {
+        route,
+        snapMovementPosition,
         data,
         updateRemote,
         cancelArrival,
@@ -458,6 +484,35 @@ it("withdraws building walks in transit and republishes cached services on arriv
   expect(setBuildings).toHaveBeenLastCalledWith(undefined);
   view.rerender({ isTraveling: false, sector: 3 });
   expect(setBuildings).toHaveBeenLastCalledWith(destination);
+});
+
+it("applies an early destination roster when the animated marker lands", async () => {
+  const rows = [{ userId: "actor", sector: 3 }];
+  const npcs: unknown[] = [];
+  const test = setup(true, false, undefined, rows, npcs);
+  await settle();
+  const { route, usersRef, snapMovementPosition } = test.result.current;
+  route.crossingSectorRef.current = 4;
+  route.animatedPositionRef.current = { x: 25, y: 7 };
+  rows.splice(0, 1, { userId: "actor", sector: 4 }, { userId: "visitor", sector: 4 });
+  npcs.push({ userId: "guard", sector: 4, isNpc: true });
+  test.rerender({ isActive: true, sector: 4 });
+  await settle();
+  expect(route.sectorRef.current).toBe(3);
+  expect(usersRef.current.map((user) => user.userId)).toEqual(["actor"]);
+  act(() => snapMovementPosition({ sector: 4, longitude: 0, latitude: 7 }));
+  expect(route.sectorRef.current).toBe(4);
+  expect(usersRef.current.map((user) => user.userId)).toEqual([
+    "visitor",
+    "guard",
+    "actor",
+  ]);
+  expect(usersRef.current.at(-1)).toMatchObject({
+    sector: 4,
+    longitude: 0,
+    latitude: 7,
+  });
+  expect(test.calls("travel.getSectorData")).toBe(2);
 });
 
 it("prepares hidden destinations once and sleeps through intervals, invalidations, focus and reconnect", async () => {
