@@ -986,6 +986,9 @@ button.minimap-control:hover,
   .world-tools > button {
     min-height: 28px;
   }
+  .world-tools:has(> .sector-nav-view:empty) > button:last-child {
+    grid-column: span 2;
+  }
   .world-tools > button:last-child {
     display: flex;
   }

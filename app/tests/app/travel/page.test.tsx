@@ -20,6 +20,7 @@ import { useTravelSession } from "@/hooks/useTravelSession";
 import * as ContentBox from "@/layout/ContentBox";
 import * as ItemLoadoutSelector from "@/layout/ItemLoadoutSelector";
 import * as JutsuLoadoutSelector from "@/layout/JutsuLoadoutSelector";
+import { TravelMinimap } from "@/layout/map/TravelMinimap";
 import * as TravelPosition from "@/layout/TravelPositionLabel";
 import { confirmedTravelHrefAtom } from "@/libs/confirmedTravel";
 import { DEFAULT_MOBILE_NAV_CONFIG } from "@/libs/mobileNavConfig";
@@ -255,6 +256,35 @@ it("keeps the standard Sector and Global tabs visible during the tutorial", () =
       .closest('[data-header-item="tabs"]')
       ?.getAttribute("data-priority"),
   ).toBe("0");
+});
+
+it("keeps a single guided globe shortcut as the minimap hides and reopens", () => {
+  const view = render(
+    <TravelNavigationHarness>
+      <TravelScreen immersive />
+      <TravelMinimap
+        userId={actor.userId}
+        sector={actor.sector}
+        goals={[]}
+        attach={vi.fn()}
+        onOpenWorldMap={vi.fn()}
+      />
+    </TravelNavigationHarness>,
+  );
+  const target = () => view.container.querySelectorAll("#tutorial-Global");
+  const dockGlobe = () => view.queryByRole("button", { name: "Show global map" });
+  expect(dockGlobe()).toBeNull();
+  expect(target()).toHaveLength(1);
+  expect(
+    view.getByRole("button", { name: /Open world map/ }).contains(target()[0]!),
+  ).toBe(true);
+  fireEvent.click(view.getByRole("button", { name: "Hide map" }));
+  expect(target()).toHaveLength(1);
+  expect(view.getByRole("button", { name: "Show global map" }).id).toBe(
+    "tutorial-Global",
+  );
+  fireEvent.click(view.getByRole("button", { name: "Show minimap" }));
+  expect(dockGlobe()).toBeNull();
 });
 
 it("switches the retained tutorial map from the bottom bar and pauses its controls with a building", async () => {

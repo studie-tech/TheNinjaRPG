@@ -811,7 +811,7 @@ export const TUTORIAL_STEPS: TutorialStepConfig[] = [
     title: "The world map",
     description:
       "I've marked the ridge on the <b>Global</b> map, which opens turned towards it. Trips take a moment: watch the timer while you travel. I'm right behind you.",
-    action: "Open the Global tab, tap the marked sector, then confirm with Travel.",
+    action: "Open the Global map, tap the marked sector, then confirm with Travel.",
     elementIds: [...globalTravelElements, "tutorial-globe-target", "tutorial-Global"],
     teachOnPage: true,
     page: "/travel",

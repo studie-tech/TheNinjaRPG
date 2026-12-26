@@ -11,6 +11,7 @@ export function useTravelNavigation() {
   const router = useNavigationRouter();
   const [controls, setControls] = useState<HTMLElement | null>(null);
   const [view, setView] = useState<HTMLElement | null>(null);
+  const [minimapGlobe, setMinimapGlobe] = useState<HTMLSpanElement | null>(null);
   const [returnToSector, setReturnToSector] = useState<() => void>();
   const [buildings, setBuildings] = useState<VillageStructure[]>();
   const [destination, setDestination] = useState<string | null>(null);
@@ -20,6 +21,8 @@ export function useTravelNavigation() {
       view,
       setControls,
       setView,
+      minimapGlobe,
+      setMinimapGlobe,
       returnToSector,
       setReturnToSector,
       buildings,
@@ -31,7 +34,16 @@ export function useTravelNavigation() {
         if (pathname !== "/travel") router.push("/travel");
       },
     }),
-    [controls, view, returnToSector, buildings, destination, pathname, router],
+    [
+      controls,
+      view,
+      minimapGlobe,
+      returnToSector,
+      buildings,
+      destination,
+      pathname,
+      router,
+    ],
   );
 }
 

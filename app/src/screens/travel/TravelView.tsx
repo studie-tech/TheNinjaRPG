@@ -820,12 +820,13 @@ export function TravelView({
           </div>,
           navigation.controls,
         )}
+      {/* Keep the dock shortcut available whenever the minimap globe is absent. */}
       {immersive &&
         navigation?.view &&
+        !navigation.minimapGlobe &&
         createPortal(
           <button
             type="button"
-            // Opens the globe here as the Global tab does in other layouts.
             id={isGlobal ? undefined : `tutorial-${globalLink}`}
             className="sector-nav-control"
             aria-label={isGlobal ? "Show sector map" : "Show global map"}

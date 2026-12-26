@@ -134,7 +134,7 @@ export function SectorDock({
       <div ref={dock} className="world-dock" data-map-hud data-spotlight-panel>
         <div className="world-tools world-glass">
           <div ref={travel?.setControls} className="sector-nav-map-controls" />
-          <div ref={travel?.setView} className="sector-nav-view" />
+          <div ref={travel?.setView} className="sector-nav-view empty:hidden" />
           <button
             type="button"
             aria-label="Shortcut wheel"

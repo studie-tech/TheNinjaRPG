@@ -7,7 +7,7 @@ import {
   Minimize2,
   X,
 } from "lucide-react";
-import { type ReactNode, useCallback } from "react";
+import { type ReactNode, useCallback, useContext } from "react";
 import {
   Popover,
   PopoverClose,
@@ -18,6 +18,7 @@ import { useLocalStorage } from "@/hooks/localstorage";
 import type { GlobeQuestGoal } from "@/libs/mapLocations";
 import type { MinimapView } from "@/libs/rendering/world3d/minimap";
 import { getSectorCompassBearing } from "@/libs/travelCompass";
+import { TravelNavigationContext } from "@/screens/travel/TravelNavigationContext";
 
 /** The scene draws into the dial directly so walking and orbiting never rerender the HUD. */
 export function TravelMinimap({
@@ -37,6 +38,7 @@ export function TravelMinimap({
   attach: (view: MinimapView | null) => void;
   onOpenWorldMap: (sector?: number) => void;
 }) {
+  const navigation = useContext(TravelNavigationContext);
   const [collapsed, setCollapsed] = useLocalStorage("travelMinimapCollapsed", false);
   const [northUp, setNorthUp] = useLocalStorage("travelMinimapNorthUp", false);
   const [trackedId, setTrackedId] = useLocalStorage<string | null>(
@@ -99,7 +101,11 @@ export function TravelMinimap({
               height={320}
               className="size-full rounded-full border-2 border-amber-950 bg-slate-800"
             />
-            <span className="minimap-control world-glass -top-[18px] left-1/2">
+            <span
+              ref={navigation?.setMinimapGlobe}
+              id="tutorial-Global"
+              className="minimap-control world-glass -top-[18px] left-1/2"
+            >
               <Globe aria-hidden />
             </span>
           </button>
