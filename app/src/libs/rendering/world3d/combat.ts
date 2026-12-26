@@ -67,16 +67,18 @@ export const createWorldCombatScene = async (options: CombatSceneOptions) => {
   options.signal.throwIfAborted();
   const owner = new AbortController();
   const initial = options.getSnapshot();
+  const fieldHeight = (width: number) =>
+    width * hexGridHeightRatio(initial.battle.width, initial.battle.height);
+  const captureWidth = options.viewport
+    ? options.viewport.width * (options.viewport.magnify ?? 1)
+    : undefined;
   const game = createWorldScene({
     ...options,
     stencil: true,
     surface: options.surface ?? "combat",
     signal: owner.signal,
-    width: options.viewport
-      ? options.viewport.width * (options.viewport.magnify ?? 1)
-      : undefined,
-    height: (width) =>
-      width * hexGridHeightRatio(initial.battle.width, initial.battle.height),
+    width: captureWidth,
+    height: fieldHeight,
   });
   let cleanup = () => {
     owner.abort();
@@ -140,6 +142,18 @@ export const createWorldCombatScene = async (options: CombatSceneOptions) => {
     const live = options.initialZoom === null;
     const opening = live ? formationAngle(initial, data.grid) : new Vector3(0, 40, 35);
     const { layout, positions } = prepareCombatScenery(data, opening);
+    // Detached previews have no layout box. Keep magnification in logical pixels
+    // so model detail accounts for the drawing buffer density only once.
+    const captureSize =
+      captureWidth === undefined
+        ? undefined
+        : { width: captureWidth, height: fieldHeight(captureWidth) };
+    const measureViewport = () => {
+      const rect = game.canvas.getBoundingClientRect();
+      return captureSize && (!rect.width || !rect.height) ? captureSize : rect;
+    };
+    const pixelsPerMetre = () =>
+      (viewport.height * game.camera.zoom) / (game.camera.top - game.camera.bottom);
     const actors = createWorldCombatActors({
       positions,
       camera: game.camera,
@@ -147,9 +161,7 @@ export const createWorldCombatScene = async (options: CombatSceneOptions) => {
       modelPixelRatio: () => game.modelPixelRatio,
       sources: options.sources,
       fittedFighters: options.fittedFighters,
-      pixelsPerMetre: () =>
-        (game.canvas.getBoundingClientRect().height * game.camera.zoom) /
-        (game.camera.top - game.camera.bottom),
+      pixelsPerMetre,
       grid: data.grid,
       signal: owner.signal,
       invalidate: wake,
@@ -308,9 +320,8 @@ export const createWorldCombatScene = async (options: CombatSceneOptions) => {
       controls.target.add(pan);
       camera.position.add(pan);
     };
-    let viewport = game.canvas.getBoundingClientRect();
+    let viewport = measureViewport();
     const project = (at: Vector3) => {
-      // Detached staff captures have no layout box; their explicit output size is still authoritative.
       const width = viewport.width || game.canvas.width;
       const height = viewport.height || game.canvas.height;
       const p = at.clone().project(game.camera);
@@ -622,7 +633,7 @@ export const createWorldCombatScene = async (options: CombatSceneOptions) => {
       let stepMs = Math.min(MAX_STEP_MS, elapsedMs);
       if (options.advance && !capture) clock = options.advance(stepMs);
       const snapshot = options.getSnapshot();
-      viewport = game.canvas.getBoundingClientRect();
+      viewport = measureViewport();
       const reduced = motion.matches || !preferences.spriteAnimations;
       const seek = seeking;
       seeking = false;
@@ -730,10 +741,7 @@ export const createWorldCombatScene = async (options: CombatSceneOptions) => {
         pointer && !dragging && !snapshot.settled ? pick(pointer) : undefined;
       const tile = picked?.actor?.tile ?? picked?.tile ?? null;
       const hoveredId = picked?.actor?.userId;
-      const scale = Math.max(
-        0.001,
-        (viewport.height * game.camera.zoom) / (game.camera.top - game.camera.bottom),
-      );
+      const scale = Math.max(0.001, pixelsPerMetre());
       if (seek || options.staticActors) actors.snap(seek);
       moving = actors.update(
         { now: clock, delta, reducedMotion: reduced, instant: skipTransition },

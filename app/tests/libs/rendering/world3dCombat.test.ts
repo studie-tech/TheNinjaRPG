@@ -14,6 +14,7 @@ import {
   Vector3,
 } from "three";
 import { OrbitControls } from "three/addons/controls/OrbitControls.js";
+import { hexGridHeightRatio } from "@/libs/hexgrid";
 import { createMapAnchors } from "@/libs/mapAnchors";
 import * as highlights from "@/libs/rendering/combatHighlights";
 import { AMBIENT_FRAME_RATE, renderingFrames } from "@/libs/rendering/frameLoop";
@@ -147,9 +148,11 @@ const fixture = () => {
     isAnimating: () => false,
     update: vi.fn((_frame: { now: number; delta: number }) => false),
   };
-  vi.spyOn(fighters, "createWorldCombatActors").mockReturnValue(
-    actor as unknown as ReturnType<typeof fighters.createWorldCombatActors>,
-  );
+  const createActors = vi
+    .spyOn(fighters, "createWorldCombatActors")
+    .mockReturnValue(
+      actor as unknown as ReturnType<typeof fighters.createWorldCombatActors>,
+    );
   const effect = {
     container: new Group(),
     sync: vi.fn(async () => {}),
@@ -219,6 +222,7 @@ const fixture = () => {
     state,
     game,
     controller,
+    createActors,
     actor,
     effect,
     numbers,
@@ -256,6 +260,49 @@ it("uses the outdoor night key and honors disabled day/night and sunlight indepe
     expect(sun.intensity).toBe(0);
     expect(ambient.intensity).toBeGreaterThan(fill);
     expect(f.game.setShadows).toHaveBeenLastCalledWith(false);
+  } finally {
+    field.dispose();
+  }
+});
+
+it("measures detached captures in magnified logical pixels until the canvas has layout", async () => {
+  const f = fixture();
+  const anchors = createMapAnchors();
+  anchors.follow("tile", { kind: "tile", sector: 0, x: 2, y: 2 }, vi.fn());
+  const { canvas, camera } = f.game;
+  const attached = canvas.getBoundingClientRect;
+  canvas.getBoundingClientRect = () => new DOMRect();
+  const width = 1000;
+  const height =
+    width * hexGridHeightRatio(f.state.battle.width, f.state.battle.height);
+  // A 2x display doubles the drawing buffer independently of sheet magnification.
+  canvas.width = width * 2;
+  canvas.height = height * 2;
+  const field = await createWorldCombatScene({
+    ...f.options,
+    viewport: { width: 500, magnify: 2 },
+    anchors,
+  });
+  try {
+    const { pixelsPerMetre } = f.createActors.mock.lastCall![0];
+    const scale = height / (camera.top - camera.bottom);
+    expect(pixelsPerMetre?.()).toBeCloseTo(scale);
+    await field.renderAt(0);
+    expect(f.actor.update).toHaveBeenLastCalledWith(
+      expect.anything(),
+      f.state.userId,
+      undefined,
+      camera,
+      scale,
+    );
+    expect(f.effect.animate.mock.lastCall![0].pixelsPerMetre).toBeCloseTo(scale);
+    expect(f.numbers.animate.mock.lastCall![4]).toMatchObject({ width, height });
+    expect(anchors.pointOf("tile")).toMatchObject({ width, height });
+
+    canvas.getBoundingClientRect = attached;
+    await field.renderAt(100);
+    expect(pixelsPerMetre?.()).toBeCloseTo(480 / (camera.top - camera.bottom));
+    expect(anchors.pointOf("tile")).toMatchObject({ width: 640, height: 480 });
   } finally {
     field.dispose();
   }
