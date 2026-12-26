@@ -237,6 +237,25 @@ it("keeps profile, status, village, balances and daily destinations accessible",
   expect(view.queryByRole("link", { name: /^Daily missions/ })).toBeNull();
 });
 
+it("keeps the player menu and character shortcuts mutually exclusive", () => {
+  const closeMenu = vi.fn();
+  const status = (open: boolean) => (
+    <SectorPlayerStatus
+      hasLocation
+      isPlayerMenuOpen={open}
+      onClosePlayerMenu={closeMenu}
+    />
+  );
+  const view = render(status(true));
+  const button = view.getByRole("button", { name: "Character shortcuts" });
+  fireEvent.click(button);
+  expect(closeMenu).toHaveBeenCalledTimes(1);
+  view.rerender(status(false));
+  expect(button.getAttribute("aria-expanded")).toBe("true");
+  view.rerender(status(true));
+  expect(button.getAttribute("aria-expanded")).toBe("false");
+});
+
 it("closes character shortcuts on link activation and external navigation", () => {
   const path = vi.spyOn(routing, "usePublicPathname").mockReturnValue("/missionhall");
   const view = render(<SectorPlayerStatus hasLocation />);

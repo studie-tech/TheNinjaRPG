@@ -96,6 +96,11 @@ export function SectorGameLayout(props: GameLayoutRenderProps) {
         showCloseButton={false}
         data-sector-sidebar="player"
         data-reading-surface
+        onCloseAutoFocus={(event) => {
+          // Opening character shortcuts transfers focus to their trigger.
+          if (document.activeElement?.closest(".player-status-expand"))
+            event.preventDefault();
+        }}
         onInteractOutside={(event) => {
           if (isDesktop) event.preventDefault();
           else keepSheetOpenForClerk(event);
@@ -199,7 +204,13 @@ export function SectorGameLayout(props: GameLayoutRenderProps) {
           Skip to game content
         </a>
         <header className="sector-header">
-          {userData && <SectorPlayerStatus hasLocation={!!location} />}
+          {userData && (
+            <SectorPlayerStatus
+              hasLocation={!!location}
+              isPlayerMenuOpen={leftSideBarOpen}
+              onClosePlayerMenu={() => onLeftSideBarOpenChange(false)}
+            />
+          )}
           {warning && !isGuidedTutorial && (
             <Link className="world-warning" href={warning.href}>
               {warning.name} ›
@@ -233,7 +244,7 @@ export function SectorGameLayout(props: GameLayoutRenderProps) {
             <div hidden={rightSideBarOpen}>{gameMenu}</div>
           </div>
         </header>
-        <QueueNotice className="flex-none rounded-none border-x-0 border-t-0" />
+        <QueueNotice className="sector-queue flex-none rounded-none border-x-0" />
 
         <main id="game-content" tabIndex={-1} className="sector-map-main">
           <SectorTravelHost isGuidedTutorial={isGuidedTutorial}>

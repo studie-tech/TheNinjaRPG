@@ -25,9 +25,13 @@ export const TravelArrivalStatus = ({
   onRetrySync?: () => void;
   isSyncing?: boolean;
 }) => (
-  <div className="pointer-events-none absolute inset-x-3 top-3 z-20 flex justify-center">
+  <div
+    data-travel-arrival
+    className="pointer-events-none absolute inset-x-3 top-3 z-20 flex justify-center"
+  >
     <div
       id="tutorial-travel-arrival"
+      data-map-hud
       className="bg-background/95 text-foreground pointer-events-auto flex w-full max-w-md flex-wrap items-center gap-x-4 gap-y-2 rounded-lg border px-4 py-3 shadow-lg backdrop-blur-sm"
     >
       <div className="flex min-w-0 flex-1 items-center gap-3" role="status">

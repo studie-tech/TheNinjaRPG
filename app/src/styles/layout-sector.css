@@ -132,6 +132,7 @@ html[data-game-layout="sector"] {
   min-height: 0;
   overflow: hidden;
 }
+.sector-travel [data-travel-arrival],
 .sector-travel [data-globe-owner] {
   top: var(--sector-header-height);
 }
@@ -325,6 +326,24 @@ button.minimap-control:hover,
   z-index: 20;
   pointer-events: none;
 }
+/* Let a wrapping queue notice take its own row below the floating header.
+   Route-backed pages share the remaining map height, including room for the close seal. */
+.sector-queue {
+  margin-top: var(--sector-header-height);
+  margin-inline: env(safe-area-inset-left) env(safe-area-inset-right);
+}
+.sector-queue + .sector-map-main {
+  --sector-header-height: 1.5rem;
+  & .sector-screen-layer {
+    position: absolute;
+    left: calc(-1 * env(safe-area-inset-left));
+    right: calc(-1 * env(safe-area-inset-right));
+  }
+}
+.sector-header:has(+ .sector-queue) .world-warning {
+  position: static;
+  align-self: center;
+}
 /* Dim the whole world, but only dismiss from the space between the menus. */
 .sector-screen-layer:has(.sector-screen-backdrop) {
   background: rgb(3 9 19 / 55%);
@@ -478,6 +497,12 @@ button.minimap-control:hover,
   html[data-game-layout="sector"] {
     /* Narrow desktops keep two readable menus and a usable center column. */
     --sector-sidebar-width: clamp(16rem, 22vw, 20rem);
+  }
+  .sector-game[data-player-menu-open] .sector-queue {
+    margin-left: calc(var(--sector-sidebar-width) + 2rem);
+  }
+  .sector-game[data-game-menu-open] .sector-queue {
+    margin-right: calc(var(--world-menu-width) + 2rem);
   }
   .sector-game[data-player-menu-open] .sector-screen-viewport {
     left: calc(var(--sector-sidebar-width) + 2rem);

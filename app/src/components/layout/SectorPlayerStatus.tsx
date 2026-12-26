@@ -30,7 +30,15 @@ import { capitalizeFirstLetter } from "@/utils/string";
 import { useUserDataSelector } from "@/utils/UserContext";
 
 /** Live character shortcuts with detailed resources and timers available on demand. */
-export function SectorPlayerStatus({ hasLocation }: { hasLocation: boolean }) {
+export function SectorPlayerStatus({
+  hasLocation,
+  isPlayerMenuOpen,
+  onClosePlayerMenu,
+}: {
+  hasLocation: boolean;
+  isPlayerMenuOpen?: boolean;
+  onClosePlayerMenu?: () => void;
+}) {
   const pathname = usePublicPathname();
   const [expanded, setExpanded] = useState(false);
   const [detailsOpen, setDetailsOpen] = useState(false);
@@ -40,6 +48,9 @@ export function SectorPlayerStatus({ hasLocation }: { hasLocation: boolean }) {
   useEffect(() => {
     setExpanded(false);
   }, [pathname]);
+  useEffect(() => {
+    if (isPlayerMenuOpen) setExpanded(false);
+  }, [isPlayerMenuOpen]);
   const inspectResources = () => {
     detailsFocus.current =
       document.activeElement?.getAttribute("data-resource") ?? null;
@@ -105,7 +116,10 @@ export function SectorPlayerStatus({ hasLocation }: { hasLocation: boolean }) {
             className="player-status-expand"
             aria-label="Character shortcuts"
             aria-expanded={expanded}
-            onClick={() => setExpanded(!expanded)}
+            onClick={() => {
+              if (isPlayerMenuOpen) onClosePlayerMenu?.();
+              setExpanded(!expanded);
+            }}
           >
             <ChevronDown size={16} />
           </button>
