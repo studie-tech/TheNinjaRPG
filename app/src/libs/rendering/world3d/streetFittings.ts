@@ -6,6 +6,7 @@ import {
   type RGB,
 } from "@/libs/rendering/world3d/streetBatch";
 import type { WindowLight } from "@/libs/rendering/world3d/structureWindows";
+import { villagePortal } from "@/libs/rendering/world3d/villageArchitecture";
 
 /** The street fixtures hang from measured window planes. A single sector
  * index follows the host buildings' visibility, without covering the road. */
@@ -14,6 +15,7 @@ export const createStreetFittings = (
   light: { value: number },
   winter: boolean,
   shade: RGB = winter ? indigo : teal,
+  portals = false,
 ) => {
   const batch = createStreetBatch(container, "village-street-fittings", light);
   return {
@@ -29,6 +31,18 @@ export const createStreetFittings = (
             const front = wall(0, 1, 0);
             if (route === "/colosseum") risers(front, steps, 0.14, 0.28, 0.06);
             else risers(front, steps);
+            if (
+              portals &&
+              [
+                "/academy",
+                "/townhall",
+                "/adminbuilding",
+                "/auctionhouse",
+                "/historybuilding",
+                "/pets",
+              ].includes(route)
+            )
+              villagePortal(front, steps.x, steps.y, steps.z - 0.16, steps.half);
             footings(front, wall(1, 0, 0), route, steps, site.visibleBounds);
           },
         );

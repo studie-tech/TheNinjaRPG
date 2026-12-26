@@ -1007,6 +1007,7 @@ export const createWorldTravelScene = async (options: TravelSceneOptions) => {
             ? "high"
             : "balanced",
         entry?.model.grid,
+        entry?.model.structures.atmosphere,
       );
       game.scene.userData.characterSunlight =
         effects.sunlight && game.detail.materials === "detailed";

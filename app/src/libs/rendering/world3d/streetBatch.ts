@@ -78,7 +78,7 @@ export const createStreetBatch = (
       const end = triangles.length;
       if (end > start) ranges.push({ start, end, show, visible: true });
     },
-    prepare: () => {
+    prepare: (solid = false) => {
       if (!positions.length) return;
       const geometry = new BufferGeometry();
       geometry.setAttribute("position", new Float32BufferAttribute(positions, 3));
@@ -109,7 +109,8 @@ export const createStreetBatch = (
       });
       batch = new Mesh(geometry, material);
       batch.name = name;
-      batch.raycast = () => {};
+      if (solid) batch.castShadow = true;
+      else batch.raycast = () => {};
       batch.receiveShadow = true;
       material.onBeforeCompile = (shader) => {
         shader.uniforms.streetLight = light;
@@ -171,6 +172,7 @@ export const createStreetBatch = (
       };
       release = configureWorldCloudMaterials(batch);
       container.add(batch);
+      return batch;
     },
     update: () => {
       if (!batch?.geometry.index || !source) return;

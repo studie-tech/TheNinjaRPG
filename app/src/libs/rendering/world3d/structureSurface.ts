@@ -46,6 +46,7 @@ export const configureStructureSurface = (
       foundationOrigin: { value: shade.origin },
       foundationBounds: { value: shade.bounds },
     }),
+    structureRoof: { value: finish.pigments?.roof ?? new Vector3() },
     structureEaves: { value: finish.pigments?.eaves ?? new Vector3(1, 1, 1) },
     structureWood: { value: finish.pigments?.timber ?? new Vector3(1, 1, 1) },
     structureStone: {
@@ -99,7 +100,7 @@ export const configureStructureSurface = (
      uniform bool worldHigh;
      uniform float structureBase;
      uniform float structureLight;
-     uniform vec3 structureFinish, structureEaves, structureWood, structureStone;
+     uniform vec3 structureFinish, structureRoof, structureEaves, structureWood, structureStone;
      ${shade ? "uniform sampler2D foundationShade; uniform vec3 foundationOrigin; uniform vec4 foundationBounds;" : ""}
      ${shader.fragmentShader}`.replace(
       "#include <emissivemap_fragment>",
@@ -175,7 +176,10 @@ const facade = `
   // Stain only the brown joinery. Preserve gilding, signs and painted plaster.
   bool timber = !roof && surface.r > 1.28 * surface.g && surface.r < 0.32 && surface.b < surface.g;
   if (timber) diffuseColor.rgb *= structureWood;
-  if (roof) diffuseColor.rgb *= structureEaves;
+  if (roof) {
+    if(structureRoof.r>0.) diffuseColor.rgb = structureRoof * (.67+min(.64, dot(surface,vec3(1.7))));
+    else diffuseColor.rgb *= structureEaves;
+  }
   float snowCap = 0.0;
   if (roof && finish.x > 0.0) {
     float elevation = heightAboveBase / max(1.0,finish.y);
@@ -323,6 +327,7 @@ const facade = `
   }`;
 
 export type StructurePigments = {
+  roof?: Vector3;
   eaves: Vector3;
   timber: Vector3;
   stone: Vector3;
