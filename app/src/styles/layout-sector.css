@@ -185,7 +185,7 @@ html[data-game-layout="sector"] {
   & [data-sector-touch-controls] {
     right: var(--sector-controls-right);
   }
-  &:not(:has(.sector-screen-dialog)) .sector-chat-launcher.right-4 {
+  &:not(:has(.sector-screen-dialog, [data-travel-actions])) .sector-chat-launcher.right-4 {
     bottom: var(--sector-map-bottom);
     right: calc(env(safe-area-inset-right) + var(--sector-controls-right));
   }
@@ -308,11 +308,36 @@ button.minimap-control:hover,
 .sector-travel #tutorial-global-map {
   height: 100%;
 }
-/* Inventory actions can grow; bound their share so the map keeps a usable viewport. */
-.sector-travel > div:not([data-content-box]) {
+/* When actions follow the map, the dock and chat sit beside or below those
+   actions. The map controls then only need their inset from the scene edge. */
+.sector-travel:has(> [data-travel-actions]) {
+  padding-bottom: var(--sector-bottom-nav-space);
+  --sector-corner-bottom: 1rem;
+  --sector-map-bottom: var(--sector-map-inset);
+
+  & [data-travel-viewport] {
+    --sector-bottom-nav-space: 0px;
+  }
+}
+.sector-travel > [data-travel-actions] {
   flex: none;
   max-height: 22dvh;
   overflow-y: auto;
+  padding-inline: 1rem;
+}
+/* A lone auto-attack notice must also clear the chat launcher above the dock. */
+.sector-travel > [data-travel-actions]:last-child {
+  min-height: calc(44px + 1rem);
+}
+.sector-game:has(.sector-chat-launcher.right-4 .sector-tool) [data-travel-actions] {
+  padding-right: calc(44px + 2.5rem);
+}
+.sector-game:has(.sector-chat-launcher.left-4 .sector-tool) [data-travel-actions] {
+  padding-left: calc(44px + 2.5rem);
+}
+/* A collapsed lesson can span the full width opposite chat. */
+body:has([data-lesson-launcher]) .sector-travel:has(> [data-travel-actions]) {
+  padding-bottom: calc(var(--sector-bottom-nav-space) + 5rem);
 }
 /* Keep the map mounted beneath route-backed pages. */
 .sector-travel-host {
@@ -634,7 +659,7 @@ button.minimap-control:hover,
   height: 19px;
   flex-shrink: 0;
 }
-.world-glass
+.world-glass:where(:not(.sector-drawer))
   :is(a, button):is(:hover, :focus-visible):not([data-content-box-actions] button),
 .world-wheel .world-slot > :is(:hover, :focus-visible) {
   background-color: #edc58029;
@@ -1061,34 +1086,35 @@ button.minimap-control:hover,
   }
 }
 
-/* Keep the same status, notification and account controls in both drawers. */
-.sector-drawer.world-glass {
+/* Reading surfaces inherit the player's palette, including hover and focus. */
+html:not([data-reading-palette], [data-reading-contrast]) .sector-drawer.world-glass {
   --theme-line: #cfa86f5c;
   --theme-text: #fff5e0;
   --theme-accent: #f0cc8f;
   --theme-bg: #29394d;
   --theme-surface: #162336;
-  --foreground: #fff5e0;
-  --background: #162336;
-  --primary: #efd099;
-  --border: #cfa86f5c;
-  --muted: #2f4055;
-  color: #fff5e0;
-}
-.sector-drawer.world-glass
-  :is(h2, [data-sidebar-title], .theme-menu-grid svg, .sector-account-actions svg) {
-  color: #efd099;
-}
-.sector-drawer.world-glass .theme-menu-grid a {
-  color: #fff5e0;
-  background: transparent;
-  border-color: transparent;
-}
-.sector-drawer.world-glass .theme-menu-grid a:hover {
-  background: #edc58029;
-}
-.sector-drawer.world-glass input[type="search"] {
-  background: #0e1929;
+  --foreground: 40 100% 94%;
+  --background: 216 42% 15%;
+  --primary: 38 73% 77%;
+  --border: 35 50% 62%;
+  --muted: 213 29% 26%;
+  color-scheme: dark;
+
+  & :is(h2, [data-sidebar-title], .theme-menu-grid svg, .sector-account-actions svg) {
+    color: #efd099;
+  }
+  & .theme-menu-grid a {
+    color: var(--theme-text);
+    background: transparent;
+    border-color: transparent;
+  }
+  & :is(a, button):is(:hover, :focus-visible) {
+    background-color: #edc58029;
+    color: #fff0bc;
+  }
+  & input[type="search"] {
+    background: #0e1929;
+  }
 }
 @media (min-width: 768px) {
   .sector-drawer[data-sector-sidebar="game"]

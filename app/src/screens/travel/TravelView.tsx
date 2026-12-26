@@ -987,17 +987,29 @@ export function TravelView({
         </div>
       )}
       {showSector && userData?.anbuId && autoAttackMode && (
-        <div className="flex w-full items-center p-1 text-sm font-semibold text-red-500">
+        <div
+          data-travel-actions={immersive ? "" : undefined}
+          className="flex w-full items-center p-1 text-sm font-semibold text-red-500"
+        >
           <Zap className="mr-1 h-4 w-4" />
           Auto-Attack: Scanning for enemies to hunt...
         </div>
       )}
       {shownConsumables && shownConsumables.length > 0 && (
-        <div className="flex flex-col" inert={isFetchingItems}>
+        <div
+          data-travel-actions={immersive ? "" : undefined}
+          className="flex flex-col"
+          inert={isFetchingItems}
+        >
           <p className="font-bold">Consumables</p>
           {isFetchingItems && <Loader explanation="Refreshing items" />}
           <ActionSelector
-            className="grid-cols-6"
+            gridClassNameOverwrite={
+              immersive
+                ? "grid auto-cols-[48px] grid-flow-col overflow-x-auto"
+                : undefined
+            }
+            className={immersive ? undefined : "grid-cols-6"}
             items={shownConsumables}
             counts={shownConsumables}
             selectedId={useritem?.id}

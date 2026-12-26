@@ -261,3 +261,25 @@ it("keeps labeled map actions behind World Centric's own bottom-menu trigger", (
   expect(view.getByRole("button", { name: "Activate stealth" })).toBeTruthy();
   expect(view.getByText("Scout surrounding sectors")).toBeTruthy();
 });
+
+it("reserves the world dock only for visible travel actions and scrolls meals in one row", () => {
+  const view = render(<TravelFixture immersive />);
+  const actions = () => view.container.querySelector("[data-travel-actions]");
+  expect(actions()).toBeNull();
+  view.rerender(
+    <TravelFixture immersive sessionOverrides={{ autoAttackMode: true }} />,
+  );
+  expect(actions()?.textContent).toContain("Scanning for enemies");
+
+  const userItems = Array.from({ length: 24 }, (_, i) => ({
+    id: `meal-${i}`,
+    item: { itemType: "MEAL", name: `Meal ${i}`, image: "/meal.png" },
+  })) as TravelSession["userItems"];
+  view.rerender(<TravelFixture immersive sessionOverrides={{ userItems }} />);
+  const strip = actions()?.querySelector(".grid-flow-col.overflow-x-auto");
+  expect(strip?.children.length).toBe(24);
+
+  view.rerender(<TravelFixture sessionOverrides={{ userItems }} />);
+  expect(actions()).toBeNull();
+  expect(view.container.querySelector(".grid-cols-6")?.children.length).toBe(24);
+});
