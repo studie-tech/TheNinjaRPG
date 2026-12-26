@@ -802,6 +802,13 @@ it("imports normalized 16-bit rotations while validating shared custom body moti
   expect(f.read).toHaveBeenCalledTimes(14);
 });
 
+it("rejects an external buffer URI in a custom body motion before publication", async () => {
+  const { model } = customBodyResources({ external: true });
+  await expect(validateCharacterModelResources(model, null)).rejects.toMatchObject({
+    issues: [{ path: ["buffers", 0, "uri"] }],
+  });
+});
+
 it.each([
   [{ name: "idle" }, "incorrect name"],
   [{ target: "another-body-joint" }, "unique body joints"],
@@ -809,7 +816,6 @@ it.each([
   [{ times: [0, 0] }, "finite ordered keyframes"],
   [{ times: [0, 31] }, "finite ordered keyframes"],
   [{ values: [0, 0, 0, Number.NaN, 1, 0] }, "finite ordered keyframes"],
-  [{ external: true }, ""],
   [
     { path: "rotation", quantized: true, values: [0, 0, 0, 1, 0, 1, 0, 1] },
     "unique body joints",

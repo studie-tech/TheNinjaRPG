@@ -125,7 +125,7 @@ const fixture = (
 
 const solidFollowerFixture = (
   options: {
-    extraWeights?: boolean;
+    weightSlot?: 1 | 8;
     flame?: boolean;
     deferSetup?: boolean;
     mixed?: boolean;
@@ -157,19 +157,19 @@ const solidFollowerFixture = (
   socket.add(bar);
   caseGeometry.translate(0, 0.85, 0);
   const count = caseGeometry.getAttribute("position").count,
+    extraWeights = options.weightSlot === 8,
+    component = extraWeights ? 3 : 0,
     indices = new Uint16BufferAttribute(new Uint16Array(count * 4), 4),
     weights = new Float32BufferAttribute(
-      Float32Array.from({ length: count * 4 }, (_, i) => (i % 4 === 0 ? 1 : 0)),
+      Float32Array.from({ length: count * 4 }, (_, i) => (i % 4 === component ? 1 : 0)),
       4,
     );
   caseGeometry.setAttribute("skinIndex", indices);
   caseGeometry.setAttribute(
     "skinWeight",
-    options.extraWeights
-      ? new Float32BufferAttribute(new Float32Array(count * 4), 4)
-      : weights,
+    extraWeights ? new Float32BufferAttribute(new Float32Array(count * 4), 4) : weights,
   );
-  if (options.extraWeights) {
+  if (extraWeights) {
     caseGeometry.setAttribute("skinIndex1", indices.clone());
     caseGeometry.setAttribute("skinWeight1", weights);
   }
@@ -334,10 +334,10 @@ const solidFollowerFixture = (
   };
 };
 
-it.each([false, true])(
-  "lands a posed solid follower using all eight influences (%s extra weights)",
-  (extraWeights) => {
-    const f = solidFollowerFixture({ extraWeights }),
+it.each([1, 8] as const)(
+  "lands a posed solid follower with its only weight in slot %i",
+  (weightSlot) => {
+    const f = solidFollowerFixture({ weightSlot }),
       placement = new Group();
     placement.position.set(3, 4, -2);
     placement.rotation.y = 0.7;
