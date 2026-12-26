@@ -99,18 +99,17 @@ export const createCharacterModelPreviewScene = async (options: {
     dirty = false;
     const startedAt = performance.now();
     try {
+      const canAnimate =
+        canPlaySpriteAnimations(effects, motion.matches) && shown.animation !== "stand";
       const playing =
-        canPlaySpriteAnimations(effects, motion.matches) &&
-        shown.animation !== "stand" &&
-        (inspection !== undefined || settleTimer === undefined) &&
-        (!inspection || inspection.playing);
+        canAnimate && (inspection ? inspection.playing : settleTimer === undefined);
       if (playing && last) elapsed += Math.min(0.1, Math.max(0, (now - last) / 1000));
       last = now;
       const time = inspection
         ? playing
           ? Math.max(0, now - (inspection.origin ?? 0)) / 1000
           : inspection.time
-        : playing
+        : canAnimate
           ? elapsed
           : 0;
       const facing = inspection?.direction ?? direction;

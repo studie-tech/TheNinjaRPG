@@ -335,6 +335,40 @@ it("holds rapid appearance edits and turns still, then resumes without continuou
   f.tick(1700);
   f.tick(1800);
   expect(f.actor.root.position.x).toBeCloseTo(0.1);
+  f.scene.rotate();
+  f.tick(1900);
+  expect(f.actor.root.position.x).toBeCloseTo(0.1);
+  expect(f.frames.size).toBe(0);
+  vi.advanceTimersByTime(300);
+  f.tick(2200);
+  expect(f.actor.root.position.x).toBeCloseTo(0.1);
+  f.tick(2300);
+  expect(f.actor.root.position.x).toBeCloseTo(0.2);
+  f.reduce();
+  f.scene.rotate();
+  f.tick(2400);
+  expect(f.actor.root.position.x).toBe(0);
+  expect(f.frames.size).toBe(0);
+  expect(f.errors).not.toHaveBeenCalled();
+});
+
+it("keeps a completed fall on its final pose throughout a turn", async () => {
+  vi.useFakeTimers();
+  const f = await fixture();
+  await f.scene.show({ version: 1, body: "male", layers: [] }, "die");
+  vi.advanceTimersByTime(300);
+  for (let now = 1000; now <= 2300; now += 100) f.tick(now);
+  expect(f.actor.root.position.x).toBeCloseTo(1.2);
+  expect(f.frames.size).toBe(0);
+  f.scene.rotate();
+  f.tick(2400);
+  expect(f.actor.root.rotation.y).toBeCloseTo(Math.PI / 3);
+  expect(f.actor.root.position.x).toBeCloseTo(1.2);
+  expect(f.frames.size).toBe(0);
+  vi.advanceTimersByTime(300);
+  f.tick(2700);
+  expect(f.actor.root.position.x).toBeCloseTo(1.2);
+  expect(f.frames.size).toBe(0);
   expect(f.errors).not.toHaveBeenCalled();
 });
 
