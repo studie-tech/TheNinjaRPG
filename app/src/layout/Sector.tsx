@@ -1347,24 +1347,21 @@ const Sector = (props: SectorProps) => {
     // and the server response is reconciled in the background - so the border
     // never stalls the animation.
     let crossingPromise: ReturnType<typeof moveStepAsync> | null = null;
-    let crossDest: { sector: number; x: number; y: number } | null = null;
+    let crossDest: TravelSnapshot["routeTarget"] = null;
+    const legEnd = { x: data.longitude, y: data.latitude };
     const cross = pendingCrossRef.current;
-    if (isActiveRef.current && cross && routeTargetRef.current === requestTarget) {
-      if (
-        isOnSectorMapEdge(sectorMap, cross, { x: data.longitude, y: data.latitude })
-      ) {
-        pendingCrossRef.current = null;
-        const dest = beginCrossing(cross);
-        const pending = pendingWorldTargetRef.current;
-        if (dest && pending)
-          crossDest = { sector: pending.sector, x: dest.x, y: dest.y };
-        crossingPromise = moveStepAsync(
-          buildCrossingPayload(cross, { x: data.longitude, y: data.latitude }, dest),
-        );
-        // Attach a rejection handler immediately; handleCrossing awaits the
-        // original promise after the walk and lets the movement error handler recover.
-        void crossingPromise.catch(() => undefined);
-      }
+    if (
+      isActiveRef.current &&
+      cross &&
+      routeTargetRef.current === requestTarget &&
+      isOnSectorMapEdge(sectorMap, cross, legEnd)
+    ) {
+      pendingCrossRef.current = null;
+      crossDest = beginCrossing(cross);
+      crossingPromise = moveStepAsync(buildCrossingPayload(cross, legEnd, crossDest));
+      // Attach a rejection handler immediately; handleCrossing awaits the
+      // original promise after the walk and lets the movement error handler recover.
+      void crossingPromise.catch(() => undefined);
     }
     // onMutate already started this walk; crossing requests may overlap it
     // only after the preceding move has committed.
@@ -1378,7 +1375,7 @@ const Sector = (props: SectorProps) => {
       await handleCrossing(
         crossingPromise,
         crossDest,
-        { x: data.longitude, y: data.latitude },
+        legEnd,
         data.location,
         mutation,
         requestTarget,
@@ -1388,7 +1385,7 @@ const Sector = (props: SectorProps) => {
     // Reconcile even when a stale client map could not animate a path.
     snapMovementPosition(data);
     // Update all state only once at the end to avoid excessive re-renders
-    setPosition({ x: data.longitude, y: data.latitude });
+    setPosition(legEnd);
     if (!isPositionCommitted)
       await commitMovePosition(
         {
@@ -1469,7 +1466,7 @@ const Sector = (props: SectorProps) => {
    * If it holds the final destination, include that tile in the crossing
    * request so the server can commit the rest of the walk in one move.
    */
-  const beginCrossing = (direction: SectorMapEdge): SectorPoint | null => {
+  const beginCrossing = (direction: SectorMapEdge) => {
     const pending = pendingWorldTargetRef.current;
     if (!pending) return null;
     const sectors = stream.read();
@@ -1481,8 +1478,7 @@ const Sector = (props: SectorProps) => {
         candidate.dx === current.dx + dx && candidate.dy === current.dy + dy,
     );
     crossingSectorRef.current = adjacent?.sector ?? null;
-    if (!adjacent || adjacent.sector !== pending.sector) return null;
-    return { x: pending.x, y: pending.y };
+    return adjacent?.sector === pending.sector ? pending : null;
   };
 
   /**
@@ -1616,7 +1612,7 @@ const Sector = (props: SectorProps) => {
    */
   const handleCrossing = async (
     crossingPromise: ReturnType<typeof moveStepAsync>,
-    crossDest: { sector: number; x: number; y: number } | null,
+    crossDest: TravelSnapshot["routeTarget"],
     edge: SectorPoint,
     location: string,
     mutation: UserUpdateOptions,
