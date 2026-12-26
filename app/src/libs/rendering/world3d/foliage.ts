@@ -1,4 +1,4 @@
-import { InstancedMesh, MeshStandardMaterial, type Object3D } from "three";
+import { InstancedMesh, MeshStandardMaterial, type Object3D, Vector3 } from "three";
 import { markCharacterForeground } from "@/libs/rendering/world3d/characterOcclusion";
 import {
   bindWorldGrain,
@@ -10,6 +10,7 @@ export const configureWorldFoliage = (
   root: Object3D,
   profile: string,
   winter = false,
+  canopy?: [number, number, number],
 ) => {
   const boulder = profile.startsWith("rock.");
   if (boulder || profile.startsWith("ground-detail.")) {
@@ -97,6 +98,9 @@ export const configureWorldFoliage = (
       key = material.customProgramCacheKey();
     const uniforms = {
       ...bindWorldGrain(material),
+      worldBlossom: {
+        value: broadleaf && canopy ? new Vector3(...canopy) : new Vector3(),
+      },
       worldNeedles: { value: needles },
       worldPalm: { value: palm },
       worldPineSnow: { value: profile.startsWith("tree.snow.pine") },
@@ -174,6 +178,7 @@ ${shader.fragmentShader}`.replace(
         uniform vec4 worldViewTarget;
         uniform bool worldNeedles;
         uniform bool worldPalm;
+        uniform vec3 worldBlossom;
         uniform bool worldPineSnow;
         uniform bool worldShrub;
         uniform bool worldBerries;
@@ -752,6 +757,11 @@ const foliage = `
       #ifdef WORLD_LEAF_EDGES
         leaves *= sprayLeaf ? 1.12 : .91;
       #endif
+      if (worldBlossom.r>0.) {
+        vec3 petals = mix(worldBlossom*vec3(.24,.14,.35),worldBlossom,sunward);
+        petals += vec3(.25,.22,.18)*smoothstep(.59,.98,sunward)*vPlantTone;
+        leaves=mix(leaves,petals,smoothstep(.04,.31,vPlantTone));
+      }
       diffuseColor.rgb = leaves * (0.88 + tips * 0.24 + leaf * 0.48);
     }
     // Soften the downward facets with a radial canopy normal. A small sky

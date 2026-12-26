@@ -27,6 +27,7 @@ export const createSectorSky = (scene: Scene, signal: AbortSignal) => {
     skyline: { value: createSkyline() },
     daylight: { value: 1 },
     reflectedSky: { value: false },
+    moonlight: { value: 0 },
     arid: { value: 0 },
     snowline: { value: 0 },
     haze: { value: 0 },
@@ -53,7 +54,7 @@ export const createSectorSky = (scene: Scene, signal: AbortSignal) => {
     uniform vec3 lightDir, horizon;
     uniform bool reflectedSky;
     uniform sampler2D skyline;
-    uniform float daylight, haze, time, quality, arid, snowline;
+    uniform float moonlight, daylight, haze, time, quality, arid, snowline;
     float hash(vec2 p){
       vec3 a=fract(vec3(p.xyx)*vec3(.1031,.1030,.0973));
       a+=dot(a,a.yzx+33.33);
@@ -193,6 +194,13 @@ export const createSectorSky = (scene: Scene, signal: AbortSignal) => {
       if(daylight<.95 && y>.1){
         vec2 st=ray.xz/(y+.40)*185.;
         colour+=vec3(.9,.91,1.)*step(.979,hash(floor(st)))*(1.-smoothstep(.0,.255,length(fract(st)-.5)))*(1.-daylight);
+      }
+      // Tsukimori's moon sits behind the cloud deck and mountain cutout.
+      if(moonlight>0. && y>.1){
+        float dist=length(ray-normalize(vec3(-.26,.267,-1.)));
+        float disk=1.-smoothstep(.068,.071,dist);
+        float maria=quality>0. && disk>0.?noise(ray.xy*88.):.5;
+        colour+=vec3(.46,.79,1.)*moonlight*(.44*exp(-dist*10.)+disk*(1.9-.81*maria));
       }
       if(y>.049 && quality>0.)colour=clouds(colour,ray,twilight,clearAir);
       colour=mix(colour,horizon,haze*(.45+.32*haze));
@@ -499,6 +507,7 @@ export const createSectorSky = (scene: Scene, signal: AbortSignal) => {
     dusk = new Color("#ffa097"),
     overcast = new Color(),
     sand = new Color("#ffd0a1"),
+    wisteria = new Color(1.16, 0.71, 1.31),
     mist = new Color("#648ba5");
   let previous: Iterable<TerrainHex> | undefined;
   let climate: ReturnType<typeof landscapeClimate> = "temperate";
@@ -510,6 +519,7 @@ export const createSectorSky = (scene: Scene, signal: AbortSignal) => {
     seconds: number,
     quality: RenderQuality,
     grid?: Iterable<TerrainHex> | ReturnType<typeof landscapeClimate>,
+    atmosphere?: "moonlight" | "wisteria",
   ) => {
     sky.visible = !!camera;
     if (!camera) return;
@@ -533,6 +543,10 @@ export const createSectorSky = (scene: Scene, signal: AbortSignal) => {
         ? Math.min(1, Math.max(0, weather.intensity))
         : 0;
     const haze = weather?.kind === "clouds" ? strength * 0.42 : strength;
+    uniforms.moonlight.value = approach(
+      uniforms.moonlight.value,
+      atmosphere === "moonlight" ? 1 - sun.day : 0,
+    );
     uniforms.daylight.value = sun.day;
     uniforms.lightDir.value.set(sun.x, sun.z, -sun.y);
     uniforms.haze.value = haze;
@@ -557,6 +571,7 @@ export const createSectorSky = (scene: Scene, signal: AbortSignal) => {
     overcast
       .set(weather?.kind === "sandstorm" ? "#d1ac78" : "#a2b3c7")
       .multiplyScalar(0.22 + 0.78 * sun.day);
+    if (atmosphere === "wisteria") skyColour.multiply(wisteria);
     skyColour.lerp(overcast, haze);
     if (scene.fog instanceof FogExp2) scene.fog.color.copy(skyColour);
   };

@@ -28,6 +28,7 @@ import { scenerySilhouette } from "@/libs/rendering/world3d/scenerySilhouettes";
 import type { SectorDressing } from "@/libs/rendering/world3d/sectorDressing";
 import { createStreetCargo } from "@/libs/rendering/world3d/streetCargo";
 import { createTreeTrunks } from "@/libs/rendering/world3d/treeTrunks";
+import { villageArchitecture } from "@/libs/rendering/world3d/villageArchitecture";
 import { createVillageLamps } from "@/libs/rendering/world3d/villageLamps";
 import { landscapeClimate } from "@/libs/rendering/world3d/winterLandscape";
 
@@ -62,6 +63,7 @@ export const instanceWorldScenery = async (
   sectorPosition?: Vector3,
 ) => {
   signal.throwIfAborted();
+  const canopy = dressing && villageArchitecture(dressing.sector)?.canopy;
   const container = new Group();
   const trunks = createTreeTrunks(sectorPosition ?? container.position);
   const lights = createVillageLamps(container);
@@ -120,7 +122,7 @@ export const instanceWorldScenery = async (
               id.startsWith("rock.") ||
               (plant && id.startsWith("ground-detail.")))
           )
-            configureWorldFoliage(batch.container, id, winter);
+            configureWorldFoliage(batch.container, id, winter, canopy);
           const trunk = isWorldTree(id) || id.startsWith("woodland.golden-tree-");
           if (
             dressing?.shade &&

@@ -45,6 +45,11 @@ import {
   windowMaterial,
 } from "@/libs/rendering/world3d/structureWindows";
 import { crossesBox } from "@/libs/rendering/world3d/travelJump";
+import {
+  fitVillageRoof,
+  horizonIslets,
+  villageArchitecture,
+} from "@/libs/rendering/world3d/villageArchitecture";
 import { landscapeClimate } from "@/libs/rendering/world3d/winterLandscape";
 import { clipFooting, type Footing } from "@/libs/sector-map/footing";
 import type { WorldDetails } from "@/libs/visualEffects";
@@ -90,6 +95,13 @@ export const createWorldStructures = async (
   const climate = grid ? landscapeClimate(grid) : "temperate";
   const winter = climate === "winter";
   const pigments = districtPigments(grid, climate, sector);
+  const village = villageArchitecture(sector);
+  if (village) {
+    pigments.roof = new Vector3(...village.roof).divideScalar(255);
+    pigments.timber.set(...village.wood);
+    pigments.cloth = village.cloth;
+  }
+  const roofs: NonNullable<ReturnType<typeof fitVillageRoof>>[] = [];
   const details: ((
     density: (point: Vector3) => number,
     eye: Vector3 | undefined,
@@ -126,14 +138,26 @@ export const createWorldStructures = async (
   const lighting: (() => void)[] = [];
   const fittings =
     grid && sites.length > 0
-      ? createStreetFittings(container, windowLight, winter, pigments.cloth)
+      ? createStreetFittings(
+          container,
+          windowLight,
+          winter,
+          pigments.cloth,
+          village?.tower === "gate" || village?.tower === "moon",
+        )
       : undefined;
+  if (
+    village?.tower === "castle" &&
+    sites.some((site) => site.definition?.route === "/academy")
+  )
+    roofs.push(horizonIslets(container, village, windowLight));
   let disposed = false;
   const dispose = () => {
     if (disposed) return;
     disposed = true;
     batches.dispose();
     for (const release of lighting) release();
+    for (const roof of roofs) roof.dispose();
     fittings?.dispose();
     container.removeFromParent();
     container.clear();
@@ -415,6 +439,19 @@ export const createWorldStructures = async (
             }
           }
           fittings?.add(foundation, definition.route, instance.matrix, panes);
+          if (village) {
+            const roof = fitVillageRoof(
+              instance,
+              definition.route,
+              visibleBounds,
+              village,
+              windowLight,
+            );
+            if (roof) {
+              roofs.push(roof);
+              cameraBounds.max.y = visibleBounds.max.y;
+            }
+          }
           foundations.push(foundation);
           container.add(instance);
           return (
@@ -489,6 +526,7 @@ export const createWorldStructures = async (
 
     return {
       container,
+      atmosphere: village?.atmosphere,
       litWindows,
       climate,
       /** Limit the camera in each rotated building's frame, independent of render detail. */
