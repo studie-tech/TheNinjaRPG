@@ -4,6 +4,7 @@ import {
   applySectorTiles,
   createSectorGeneration,
   createSectorWorkerHandler,
+  type GeneratedWindow,
   type SectorWorkerReply,
   type SectorWorkerRequest,
 } from "@/libs/rendering/sectorGeneration";
@@ -13,6 +14,10 @@ import {
   type SectorWorkerLike,
   type WindowRequest,
 } from "@/libs/rendering/sectorGenerationClient";
+import { sectorSpriteDescriptions } from "@/libs/rendering/sectorSprites";
+import { getVillageRoadLayout } from "@/libs/rendering/villageLandscape";
+import published from "@/libs/rendering/world3d/scenery.json";
+import { worldSceneryLayout } from "@/libs/rendering/world3d/sceneryLayout";
 import {
   buildWorldTerrain,
   worldTerrainBorder,
@@ -71,7 +76,7 @@ const preparedGrid = (window: WindowRequest) => {
   ).grid;
 };
 
-const decoded = (window: WindowRequest, results: Map<number, string>) => {
+const decoded = (window: WindowRequest, { tiles: results }: GeneratedWindow) => {
   const grid = preparedGrid(window);
   applySectorTiles(grid, results.get(11)!);
   const tiles = grid.toArray();
@@ -116,7 +121,7 @@ describe("sector generation", () => {
     );
     const window = windowRequest([10, 11, 12]);
     const grid = preparedGrid(window);
-    applySectorTiles(grid, (await generator.window(window)).get(11)!);
+    applySectorTiles(grid, (await generator.window(window)).tiles.get(11)!);
     const tile = grid.getHex({ col: 1, row: 2 })!;
     tile.hasStructure = true;
     tile.terrace = 2;
@@ -130,11 +135,52 @@ describe("sector generation", () => {
     expect(actual.tiles.find((t) => t.col === 1 && t.row === 2)).toBe(tile);
   });
 
+  it("keeps every scenery transform and ignores a replaced worker source", async () => {
+    const { worker } = workerFixture();
+    const generator = createSectorGenerator(
+      createSectorWorkerTransport(() => worker, vi.fn()),
+    );
+    const window = windowRequest([10, 11, 12]);
+    const entry = window.entries[1]!.source;
+    const decorations = new Map();
+    window.library = { ...library, decorations };
+    const grid = preparedGrid(window);
+    applySectorTiles(grid, (await generator.window(window)).tiles.get(11)!);
+    const roads = new Set(["1,2", "1,3"]);
+    const request = { sector: 11, key: entry.sourceKey, sites: [] };
+    const layout = getVillageRoadLayout(grid, roads);
+    const descriptions = sectorSpriteDescriptions({
+      grid,
+      roads,
+      map: entry.map,
+      decorations,
+      structures: [],
+      wall: null,
+      lightLayout: false,
+    });
+    const direct = worldSceneryLayout(descriptions, grid, published, {
+      sector: 11,
+      sites: [],
+      roads: layout,
+      walls: new Set(),
+      anchors: entry.map.anchors,
+    });
+    expect(direct.groups.size).toBeGreaterThan(0);
+    const surface = await generator.terrain(grid, roads, new Map(), request);
+    expect(surface.scenery).toEqual(direct);
+    for (const group of surface.scenery!.groups.values())
+      expect(group.matrices[0]!.clone().elements).toEqual(group.matrices[0]!.elements);
+    await generator.window(windowRequest([10, 11, 12], 1));
+    expect(
+      (await generator.terrain(grid, roads, new Map(), request)).scenery,
+    ).toBeUndefined();
+  });
+
   it("records tile values a grid prepared elsewhere takes on", () => {
     const generation = createSectorGeneration();
     const window = windowRequest([10, 11, 12]);
     window.entries[1]!.source.map.tiles[0]!.walkCost = 4;
-    const tiles = generation.window(window).get(11)!;
+    const tiles = generation.window(window).tiles.get(11)!;
     const grid = preparedGrid(window);
     expect(tiles).toHaveLength(grid.size);
     applySectorTiles(grid, tiles);
@@ -165,7 +211,7 @@ describe("sector generation", () => {
       }
       const original = generation.window(before);
       const crossed = generation.window(after);
-      expect(crossed.get(11)).toBe(original.get(11));
+      expect(crossed.tiles.get(11)).toBe(original.tiles.get(11));
       expect(decoded(after, crossed)).toEqual(decoded(before, original));
     });
 
@@ -178,7 +224,7 @@ describe("sector generation", () => {
     });
     const frozen = generation.window(ice);
     const thawed = generation.window(thaw);
-    expect(thawed.get(11)).not.toBe(frozen.get(11));
+    expect(thawed.tiles.get(11)).not.toBe(frozen.tiles.get(11));
     const before = decoded(ice, frozen);
     const after = decoded(thaw, thawed);
     expect(after.terrace).toEqual(before.terrace);
@@ -190,9 +236,9 @@ describe("sector generation", () => {
     const generation = createSectorGeneration();
     const window = windowRequest([10, 11, 12]);
     const results = generation.window(window);
-    expect(results.has(13)).toBe(false);
+    expect(results.tiles.has(13)).toBe(false);
     const original = decoded(window, results);
-    results.clear();
+    results.tiles.clear();
     expect(decoded(window, generation.window(window))).toEqual(original);
   });
 
@@ -273,7 +319,7 @@ describe("sector generation worker", () => {
       createSectorWorkerTransport(start, vi.fn()),
     );
     const window = { ...windowRequest([10, 11, 12]), lightLayout: true };
-    const results = await generator.window(window);
+    const { tiles: results } = await generator.window(window);
     expect(start).not.toHaveBeenCalled();
     expect(posted).toHaveLength(0);
     for (const { source } of window.entries)
@@ -332,7 +378,7 @@ describe("sector generation worker", () => {
     const revised = windowRequest([11, 12, 13], 1);
     revised.entries[0]!.source.map = sectorMap(12, 12, () => ({}), { sector: 11 });
     const updated = await generator.window(revised);
-    expect(updated.get(11)).not.toBe(local.window(crossed).get(11));
+    expect(updated.tiles.get(11)).not.toBe(local.window(crossed).tiles.get(11));
     expect(updated).toEqual(createSectorGeneration().window(revised));
     expect(posted.at(-1)).toMatchObject({ type: "window" });
     const last = posted.at(-1);

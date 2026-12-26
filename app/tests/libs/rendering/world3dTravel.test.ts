@@ -688,6 +688,30 @@ it("reserves close mouse gestures for looking while retaining touch and zoomed-o
   scene.dispose();
 });
 
+it("keeps an unconfirmed manual stride out of the route preview", async () => {
+  const f = stillMap();
+  f.state.thirdPerson = true;
+  f.state.window[0]!.map = sectorMap(12, 12, undefined, { sector: 724 });
+  const nav = buildWindowNav(f.state.window, 40)!;
+  f.state.nav = nav;
+  const path = vi.spyOn(nav.pathFinder, "getShortestPath");
+  const scene = await createWorldTravelScene({
+    ...f.options,
+    onStep: ({ sector, col, row }) => {
+      f.state.routeTarget = { sector, x: col, y: row };
+      f.state.travelling = true;
+    },
+  });
+  f.advance(1000);
+  scene.walker.key("w");
+  scene.walker.key("shift");
+  for (let t = 1020; t <= 1440; t += 20) f.advance(t);
+  expect(f.state.routeTarget).toBeTruthy();
+  expect(f.options.onError).not.toHaveBeenCalled();
+  expect(path).not.toHaveBeenCalled();
+  scene.dispose();
+});
+
 it.each([16, 50, 100])(
   "arcs a held sprint through staggered trees at %i ms per frame",
   async (frame) => {

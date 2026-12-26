@@ -1,6 +1,7 @@
 import { describe, expect, it } from "bun:test";
 import type { TravelWindowEntry } from "@/libs/rendering/scenes/travel";
 import { travelSectorKey } from "@/libs/rendering/scenes/travelData";
+import { groundedSectorKey } from "@/libs/rendering/sectorGeneration";
 
 const structure = {
   id: "tower",
@@ -45,8 +46,8 @@ describe("travel sector identity", () => {
     expect(key(entry, "v1", true)).not.toBe(key());
   });
   it("invalidates neighboring wall footings while retaining identical cells in any insertion order", () => {
-    const a = travelSectorKey(entry, "v1", false, [], new Set(["4,0", "5,0"]));
-    expect(travelSectorKey(entry, "v1", false, [], new Set(["5,0", "4,0"]))).toBe(a);
-    expect(travelSectorKey(entry, "v1", false, [], new Set(["6,0"]))).not.toBe(a);
+    const a = groundedSectorKey(key(), new Set(["4,0", "5,0"]));
+    expect(groundedSectorKey(key(), new Set(["5,0", "4,0"]))).toBe(a);
+    expect(groundedSectorKey(key(), new Set(["6,0"]))).not.toBe(a);
   });
 });

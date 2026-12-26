@@ -1,0 +1,188 @@
+import { useEffect, useMemo, useState, useSyncExternalStore } from "react";
+import { api, type RouterOutputs } from "@/app/_trpc/client";
+import { useMapAssetLibrary } from "@/hooks/useMapAssetLibrary";
+import type { TravelSceneOptions } from "@/libs/rendering/scenes/travel";
+import { unpackSectorEntry, type WithUnpackedMap } from "@/libs/sector-map/packing";
+import { MINUTE_S } from "@/utils/time";
+
+/** React observes the confirmed map. The scene can stream neighbouring maps independently. */
+export function useTravelWindow(sector: number | undefined) {
+  const utils = api.useUtils();
+  const { data: mapAssets } = useMapAssetLibrary(sector !== undefined);
+  const { data: mapTerrains } = api.mapTerrain.getAll.useQuery(undefined, {
+    enabled: sector !== undefined,
+    staleTime: Infinity,
+    gcTime: Infinity,
+  });
+  const [bootstrap, setBootstrap] = useState<number>();
+  const { data } = api.worldMap.getPackedSectorWindow.useQuery(
+    { sector: bootstrap ?? 0 },
+    { enabled: bootstrap !== undefined, gcTime: 30 * MINUTE_S * 1000 },
+  );
+  const boot = useMemo(
+    () =>
+      data && {
+        ...data,
+        sectors: data.sectors.map(unpackSectorEntry),
+      },
+    [data],
+  );
+  const [stream] = useState(() =>
+    createTravelWindow(
+      (center, known) => utils.worldMap.getPackedSectorEntries.fetch({ center, known }),
+      setBootstrap,
+    ),
+  );
+  useEffect(() => stream.disconnect, [stream]);
+  useEffect(() => {
+    stream.confirm(sector, boot?.center === sector ? boot : undefined);
+  }, [stream, sector, boot]);
+
+  const currentSectorMap = useSyncExternalStore(
+    stream.subscribe,
+    () => stream.read().find((entry) => entry.sector === sector)?.map,
+    () => undefined,
+  );
+  return useMemo(
+    () =>
+      currentSectorMap && mapAssets && mapTerrains
+        ? { currentSectorMap, mapAssets, mapTerrains, stream }
+        : undefined,
+    [currentSectorMap, mapAssets, mapTerrains, stream],
+  );
+}
+
+/** One bounded set of immutable sector entries per travel session. Null caches an unpublished map. */
+function createTravelWindow(
+  fetchRing: (center: number, known: number[]) => Promise<Ring>,
+  requestBootstrap: (sector: number) => void,
+) {
+  const entries = new Map<number, WithUnpackedMap<Ring["entries"][number]> | null>();
+  const layouts = new Map<number, Ring["windowLayouts"][number]["entries"]>();
+  const listeners = new Set<() => void>();
+  let visible: Boot["sectors"] = [];
+  let confirmed: number | undefined;
+  let preview: number | undefined;
+  let center: number | undefined;
+  let warming: Set<number> | undefined;
+  let previewTask: ReturnType<typeof setTimeout> | undefined;
+  const ready = (id: number) => {
+    const layout = layouts.get(id);
+    return entries.get(id) && layout?.every((e) => entries.has(e.sector))
+      ? layout
+      : undefined;
+  };
+
+  // Retain the current window and one crossing in each cardinal direction.
+  // A changed center takes ownership of loading. Late replies cannot replace its maps.
+  const warm = async (id: number) => {
+    const neighbours = new Set(
+      (layouts.get(id) ?? [])
+        .filter((e) => Math.abs(e.dx) + Math.abs(e.dy) === 1)
+        .map((e) => e.sector),
+    );
+    const wanted = new Set(
+      [id, ...neighbours].flatMap((key) =>
+        (layouts.get(key) ?? []).map((e) => e.sector),
+      ),
+    );
+    for (const key of entries.keys()) if (!wanted.has(key)) entries.delete(key);
+    warming = undefined;
+    if (
+      [...neighbours].every((key) => layouts.has(key)) &&
+      [...wanted].every((key) => entries.has(key))
+    )
+      return;
+    warming = neighbours;
+    try {
+      const ring = await fetchRing(id, [...entries.keys()]);
+      if (warming !== neighbours) return;
+      for (const layout of ring.windowLayouts)
+        layouts.set(layout.center, layout.entries);
+      for (const entry of ring.entries)
+        if (!entries.has(entry.sector))
+          entries.set(entry.sector, unpackSectorEntry(entry));
+      for (const missing of ring.missingSectors)
+        if (!entries.has(missing)) entries.set(missing, null);
+    } catch {
+      // Only a confirmed crossing requires recovery. Previews can stay in the shared grid.
+    }
+    if (warming !== neighbours) return;
+    warming = undefined;
+    assemble();
+  };
+
+  const assemble = () => {
+    if (confirmed === undefined) return;
+    // Keep the confirmed sector in view for targeting and rejected-move rollback.
+    const ahead = preview === undefined ? undefined : ready(preview);
+    const target =
+      preview !== undefined && ahead?.some((e) => e.sector === confirmed)
+        ? preview
+        : confirmed;
+    if (center === target) return;
+    const layout = target === confirmed ? ready(confirmed) : ahead;
+    if (!layout) {
+      if (!entries.get(confirmed) || !warming?.has(confirmed))
+        requestBootstrap(confirmed);
+      return;
+    }
+    center = target;
+    visible = layout.flatMap(({ sector, dx, dy }) => {
+      const entry = entries.get(sector);
+      return entry ? [{ ...entry, dx, dy }] : [];
+    });
+    for (const listener of listeners) listener();
+    void warm(target);
+  };
+
+  const onWindowPreview: NonNullable<TravelSceneOptions["onWindowPreview"]> = (
+    next,
+  ) => {
+    if (next && next.from !== confirmed) return;
+    preview = next?.sector;
+    // The animation frame only records intent. Publish the latest prediction and
+    // start prefetching after the frame, even when the player reverses quickly.
+    previewTask ??= setTimeout(() => {
+      previewTask = undefined;
+      assemble();
+    }, 0);
+  };
+  return {
+    read: () => visible,
+    subscribe: (listener: () => void) => {
+      listeners.add(listener);
+      return () => {
+        listeners.delete(listener);
+      };
+    },
+    onWindowPreview,
+    confirm: (sector: number | undefined, boot?: Boot) => {
+      if (confirmed !== sector) preview = undefined;
+      confirmed = sector;
+      if (boot) {
+        for (const layout of boot.windowLayouts)
+          layouts.set(layout.center, layout.entries);
+        for (const { dx: _dx, dy: _dy, ...entry } of boot.sectors)
+          entries.set(entry.sector, entry);
+        for (const cell of layouts.get(boot.center) ?? [])
+          if (!entries.has(cell.sector)) entries.set(cell.sector, null);
+        center = undefined;
+      }
+      assemble();
+    },
+    disconnect: () => {
+      clearTimeout(previewTask);
+      previewTask = undefined;
+      warming = undefined;
+      confirmed = center = preview = undefined;
+    },
+  };
+}
+
+type Ring = RouterOutputs["worldMap"]["getPackedSectorEntries"];
+type PackedBoot = RouterOutputs["worldMap"]["getPackedSectorWindow"];
+type Boot = Omit<PackedBoot, "sectors"> & {
+  sectors: WithUnpackedMap<PackedBoot["sectors"][number]>[];
+};
+export type SectorWindowData = NonNullable<ReturnType<typeof useTravelWindow>>;

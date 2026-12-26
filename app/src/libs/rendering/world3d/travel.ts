@@ -28,6 +28,7 @@ import {
   travelViewportHeight,
   watchTravelViewport,
 } from "@/libs/rendering/scenes/travelViewport";
+import { groundedSectorKey } from "@/libs/rendering/sectorGeneration";
 import { createSectorGenerator } from "@/libs/rendering/sectorGenerationClient";
 import { reportRendererFailure } from "@/libs/rendering/telemetry";
 import type { TravelMotionStep } from "@/libs/rendering/travelPlacements";
@@ -97,7 +98,6 @@ import {
 } from "@/libs/sector-map/footing";
 import type { WindowNav } from "@/libs/sector-map/navigation";
 import { getSectorTileKey } from "@/libs/sector-map/validation";
-import { planVillageWallWindow } from "@/libs/sector-map/village-walls";
 import { getBiomeFromTileType, isTravelKeyBlocked } from "@/libs/travel";
 import { villageDutyNavigationMap } from "@/libs/villageDuty";
 
@@ -687,8 +687,15 @@ export const createWorldTravelScene = async (options: TravelSceneOptions) => {
   const setRoute = (snapshot: TravelSnapshot) => {
     // The walker retains its destination at arrival, when hover can preview a new route.
     const selected = snapshot.routeTarget;
+    // A predicted stride is already underfoot. Computing a second route to
+    // its acknowledgement can search the whole window for a jump-only landing.
     const travelling =
       selected &&
+      !walker.isLanding({
+        sector: selected.sector,
+        col: selected.x,
+        row: selected.y,
+      }) &&
       (selected.sector !== snapshot.sector ||
         selected.x !== snapshot.col ||
         selected.y !== snapshot.row ||
@@ -1142,7 +1149,6 @@ export const createWorldTravelScene = async (options: TravelSceneOptions) => {
     const snapshot = options.getSnapshot();
     const center = snapshot.window.find((e) => e.dx === 0 && e.dy === 0);
     if (!center) return;
-    const wallPlans = planVillageWallWindow(snapshot.window);
     const sources = snapshot.window.map((entry) => {
       const locations = snapshot.locations.filter(
         (location) => location.sector === entry.sector,
@@ -1152,7 +1158,6 @@ export const createWorldTravelScene = async (options: TravelSceneOptions) => {
         snapshot.libraryVersion,
         options.lightLayout,
         locations,
-        wallPlans.get(entry.sector)?.foundationKeys,
       );
       return {
         dx: entry.dx,
@@ -1160,27 +1165,24 @@ export const createWorldTravelScene = async (options: TravelSceneOptions) => {
         source: { ...entry, locations, sourceKey },
       };
     });
-    return { snapshot, center, wallPlans, sources };
+    return { snapshot, center, sources };
   };
   const loadWindow = async (
-    {
-      snapshot,
-      center,
-      wallPlans,
-      sources,
-    }: NonNullable<ReturnType<typeof planWindow>>,
+    { snapshot, center, sources }: NonNullable<ReturnType<typeof planWindow>>,
     initial: boolean,
   ) => {
     const token = ++generation;
     for (const controller of pending) controller.abort();
     pending.clear();
     try {
-      const windowTiles = await generator.window({
+      const { tiles: windowTiles, wallPlans } = await generator.window({
         logicalWidth: 1024,
         lightLayout: options.lightLayout,
         library: {
           version: snapshot.libraryVersion,
           terrains: snapshot.terrains,
+          decorations: snapshot.decorations,
+          mapAssets: snapshot.mapAssets,
         },
         entries: sources,
         nav: snapshot.nav,
@@ -1217,11 +1219,13 @@ export const createWorldTravelScene = async (options: TravelSceneOptions) => {
           tiles = windowTiles.get(data.sector);
         if (tiles === undefined)
           throw new Error(`Sector ${data.sector} is not part of the requested window`);
-        const key = `${data.sourceKey}:${tiles}`;
+        const wallPlan = wallPlans.get(data.sector);
+        const groundKey = groundedSectorKey(data.sourceKey, wallPlan?.foundationKeys);
+        const key = `${groundKey}:${tiles}`;
         const input = {
           tiles,
           globalTileType: data.globalTileType,
-          wallPlan: wallPlans.get(data.sector),
+          wallPlan,
           data: {
             ...data,
             decorationAssets: snapshot.decorations,
@@ -1239,7 +1243,7 @@ export const createWorldTravelScene = async (options: TravelSceneOptions) => {
             slice = performance.now();
           }
         }
-        layouts.push({ ...source, input, ...layout });
+        layouts.push({ ...source, input, groundKey, ...layout });
       }
       const byOffset = new Map(
         layouts.map(({ dx, dy, ground }) => [getSectorTileKey(dx, dy), ground]),
@@ -1320,6 +1324,13 @@ export const createWorldTravelScene = async (options: TravelSceneOptions) => {
           source.ground.grid,
           source.ground.roads,
           seam.border,
+          previous?.key === source.key || options.lightLayout
+            ? undefined
+            : {
+                sector: data.sector,
+                key: source.groundKey,
+                sites: source.ground.sites,
+              },
         );
         if (disposed || token !== generation) return;
         if (previous?.key === source.key) {

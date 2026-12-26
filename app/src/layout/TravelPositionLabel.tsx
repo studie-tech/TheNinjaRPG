@@ -1,8 +1,27 @@
 "use client";
 
 import { useEffect, useRef } from "react";
+import { api } from "@/app/_trpc/client";
 import type { UserWithRelations } from "@/routers/profile";
 import { useUserDataRef } from "@/utils/UserContext";
+
+/** Only the scene fetches presence. The subtitle follows its cached village without waking a hidden map. */
+export const TravelSectorLabel = ({ sector }: { sector: number }) => {
+  const { data: name } = api.travel.getSectorData.useQuery(
+    { sector },
+    {
+      enabled: false,
+      select: (data) => data?.sectorData?.village?.name ?? null,
+      notifyOnChangeProps: ["data"],
+    },
+  );
+  return (
+    <>
+      Sector {sector}
+      {name ? ` (${name})` : ""}
+    </>
+  );
+};
 
 /**
  * Confirmed coordinates update one subtitle text node without reconciling the travel controls.

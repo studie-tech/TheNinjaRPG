@@ -1,7 +1,10 @@
 import alea from "alea";
 import { Group } from "three";
 import type { SectorPreviewData } from "@/libs/rendering/scenes/sectorPreview";
-import { applySectorTiles } from "@/libs/rendering/sectorGeneration";
+import {
+  applySectorTiles,
+  type GeneratedSurface,
+} from "@/libs/rendering/sectorGeneration";
 import { sectorSpriteDescriptions } from "@/libs/rendering/sectorSprites";
 import { createSectorTerrainField } from "@/libs/rendering/terrainData";
 import { applyTerrainField } from "@/libs/rendering/terrainElevation";
@@ -10,7 +13,10 @@ import {
   planVillageLandscape,
 } from "@/libs/rendering/villageLandscape";
 import { createWorldRoads } from "@/libs/rendering/world3d/roads";
-import { createWorldScenery } from "@/libs/rendering/world3d/scenery";
+import {
+  createWorldScenery,
+  instanceWorldScenery,
+} from "@/libs/rendering/world3d/scenery";
 import {
   fitStructureFoundations,
   worldStructureLayout,
@@ -90,7 +96,7 @@ export const createWorldSector = async (
   options: SectorGroundOptions & {
     signal: AbortSignal;
     ground?: ReturnType<typeof prepareWorldSectorGround>;
-    terrain?: ReturnType<typeof buildWorldTerrain>;
+    terrain?: ReturnType<typeof buildWorldTerrain> & Pick<GeneratedSurface, "scenery">;
     lightLayout?: boolean;
     /** Present the ground while independent decoration assets stream in. */
     onTerrainReady?: (root: Group) => void;
@@ -120,40 +126,51 @@ export const createWorldSector = async (
     attachSectorSurface(container, world.container);
     options.onTerrainReady?.(container);
     if (options.yieldToFrame) await options.yieldToFrame();
-    const descriptions = sectorSpriteDescriptions({
-      map: data.map,
-      grid,
-      decorations: data.decorationAssets,
-      structures: data.structures ?? [],
-      wall: villageWallPlan,
-      lightLayout: options.lightLayout ?? false,
-      roads,
-      roadLayout,
-      locations: data.locations,
-      mapAssets: data.mapAssets,
-    });
-    if (options.yieldToFrame) await options.yieldToFrame();
-    const results = await Promise.allSettled([
-      createWorldStructures(sites, options.signal, grid, world.shade, data.sector),
-      createWorldVillageWalls(grid, villageWallPlan, options.signal),
-      createWorldScenery(
-        descriptions,
+    const sceneryPlan =
+      options.terrain?.scenery ??
+      sectorSpriteDescriptions({
+        map: data.map,
         grid,
+        decorations: data.decorationAssets,
+        structures: data.structures ?? [],
+        wall: villageWallPlan,
+        lightLayout: options.lightLayout ?? false,
+        roads,
+        roadLayout,
+        locations: data.locations,
+        mapAssets: data.mapAssets,
+      });
+    if (options.yieldToFrame) await options.yieldToFrame();
+    const sceneryArgs = [
+      grid,
+      options.signal,
+      8,
+      options.lightLayout
+        ? undefined
+        : {
+            sector: data.sector,
+            shade: world.shade,
+            sites,
+            roads: roadLayout,
+            walls: wallsToClear,
+            anchors: data.map.anchors,
+          },
+      container.position,
+      options.yieldToFrame,
+    ] as const;
+    const results = await Promise.allSettled([
+      createWorldStructures(
+        sites,
         options.signal,
-        8,
-        options.lightLayout
-          ? undefined
-          : {
-              sector: data.sector,
-              shade: world.shade,
-              sites,
-              roads: roadLayout,
-              walls: wallsToClear,
-              anchors: data.map.anchors,
-            },
-        container.position,
+        grid,
+        world.shade,
+        data.sector,
         options.yieldToFrame,
       ),
+      createWorldVillageWalls(grid, villageWallPlan, options.signal),
+      "groups" in sceneryPlan
+        ? instanceWorldScenery(sceneryPlan, ...sceneryArgs)
+        : createWorldScenery(sceneryPlan, ...sceneryArgs),
       createWorldRoads(grid, roads, data.sector, {
         entrances: sites.map((site) => site.point),
         shade: world.shade,
