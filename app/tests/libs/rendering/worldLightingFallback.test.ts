@@ -166,7 +166,6 @@ const terrainAmbient = (root: Container): number[] => {
   }
   return [];
 };
-/** Pixi's traversal determines whether terrain would paint over a contact or light pool. */
 describe("world lighting precision fallback", () => {
   it("keeps static sector previews at noon without allocating physical lighting or loading material metadata", async () => {
     const fixture = rendererFixture();

@@ -35,6 +35,7 @@ import {
   stepRun,
   tdEnemyStep,
   tdSentryPosition,
+  tdSentryRange,
 } from "@/libs/towerDefense/sim";
 
 const cleanups: (() => void)[] = [];
@@ -808,6 +809,39 @@ it("rejects missing native equipment and releases every in-flight lease on cance
   ).rejects.toThrow("Missing native model");
   for (const release of releases) expect(release).toHaveBeenCalledTimes(1);
 });
+
+it.each(["sensor", "frost"] as const)(
+  "keeps the full %s range visible with reduced motion",
+  (type) => {
+    const effects = createWorldTowerDefenseEffects(),
+      state = createRun({ seed: type, startWave: 1, bestWave: 1, level: 1, dojo: {} }),
+      camera = new OrthographicCamera(),
+      sentry = { type, level: 2, spent: 0, readyAt: 0 },
+      at = tdSentryPosition(0),
+      center = point(at.x, at.y),
+      matrix = new Matrix4();
+    cleanups.push(effects.dispose);
+    state.stats.sentrySlots = 1;
+    state.sentries[0] = sentry;
+    for (const now of [0, 1200]) {
+      effects.render(state, { reticle: null, mode: "aim" }, now, camera, point, true);
+      const pool = effects.container.children[0]?.children[0] as InstancedMesh;
+      let found = false;
+      for (let i = 0; i < pool.count; i++) {
+        pool.getMatrixAt(i, matrix);
+        const { x, z } = new Vector3().setFromMatrixPosition(matrix);
+        if (Math.hypot(x - center.x, z - center.z) > 1e-5) continue;
+        expect(pool.geometry.getAttribute("puffRing").getX(i)).toBe(1);
+        expect(pool.geometry.getAttribute("puffAlpha").getX(i)).toBeCloseTo(0.34);
+        expect(new Vector3().setFromMatrixScale(matrix).x).toBeCloseTo(
+          tdSentryRange(sentry) * TOWER_DEFENSE_UNIT * 2,
+        );
+        found = true;
+      }
+      expect(found).toBe(true);
+    }
+  },
+);
 
 it("attaches chain lightning to the physical discharge and renders meteor warnings with finite ground transforms", () => {
   const effects = createWorldTowerDefenseEffects(),

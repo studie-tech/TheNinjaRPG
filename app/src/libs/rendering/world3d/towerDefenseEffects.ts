@@ -505,7 +505,7 @@ export const createWorldTowerDefenseEffects = () => {
             at.y,
             tdSentryRange(sentry) * phase,
             sentry.type === "sensor" ? 0xd38cff : 0x7fe7ff,
-            (1 - phase) * 0.4,
+            reduced ? 0.34 : (1 - phase) * 0.4,
           );
         }
       }

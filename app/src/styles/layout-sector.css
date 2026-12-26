@@ -21,7 +21,6 @@ html[data-game-layout="sector"] {
   display: flex;
   flex: none;
   min-height: var(--sector-header-height);
-  align-items: center;
   gap: 0.5rem;
   justify-content: space-between;
   align-items: flex-start;
