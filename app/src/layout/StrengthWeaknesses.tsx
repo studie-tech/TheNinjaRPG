@@ -1,7 +1,7 @@
 "use client";
 
 import type { Chart } from "chart.js";
-import { CircleHelp, Leaf, Lock } from "lucide-react";
+import { CircleHelp, Leaf, List, Lock } from "lucide-react";
 import type React from "react";
 import { useEffect, useRef, useState } from "react";
 import { api } from "@/app/_trpc/client";
@@ -24,6 +24,7 @@ import {
 } from "@/drizzle/constants";
 import { useSkillTreeCacheUpdate } from "@/hooks/useSkillTreeCacheUpdate";
 import { useUnspentSkillPoints } from "@/hooks/useUnspentSkillPoints";
+import { ActivatedSkillsModal } from "@/layout/ActivatedSkillsModal";
 import { Bloodright } from "@/layout/Bloodright";
 import ContentBox from "@/layout/ContentBox";
 import { CovertStatCard } from "@/layout/CovertStatCard";
@@ -533,6 +534,8 @@ export const SkillsTab: React.FC<SkillsTabProps> = ({ userData }) => {
   const [selectedFolderId, setSelectedFolderId] = useState<string | null>(null);
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [selectedEffects, setSelectedEffects] = useState<string[]>([]);
+  const [isOverviewOpen, setIsOverviewOpen] = useState(false);
+  const overviewButtonRef = useRef<HTMLButtonElement>(null);
 
   const { prepareSkillUpdate, updateSkills } = useSkillTreeCacheUpdate();
 
@@ -629,14 +632,25 @@ export const SkillsTab: React.FC<SkillsTabProps> = ({ userData }) => {
     <>
       {/* Skill Stats */}
       <div className="mb-6 grid grid-cols-3 gap-4">
-        <div className="rounded-lg border border-green-200 bg-green-50 p-4 text-center dark:border-green-800 dark:bg-green-950/30">
-          <div className="font-bold text-2xl text-green-600 dark:text-green-400">
+        <button
+          ref={overviewButtonRef}
+          type="button"
+          aria-haspopup="dialog"
+          disabled={!userSkills}
+          onClick={() => setIsOverviewOpen(true)}
+          className="relative cursor-pointer rounded-lg border border-green-200 bg-green-50 p-4 text-center transition-all duration-200 hover:border-green-500 hover:shadow-md disabled:cursor-default dark:border-green-800 dark:bg-green-950/30 dark:hover:border-green-500"
+        >
+          <List
+            aria-hidden
+            className="absolute top-2 right-2 h-4 w-4 text-green-700 dark:text-green-300"
+          />
+          <span className="block font-bold text-2xl text-green-600 dark:text-green-400">
             {activatedSkillCount}
-          </div>
-          <div className="text-green-700 text-sm dark:text-green-300">
+          </span>{" "}
+          <span className="block text-green-700 text-sm dark:text-green-300">
             Skills Activated
-          </div>
-        </div>
+          </span>
+        </button>
 
         <div className="rounded-lg border border-blue-200 bg-blue-50 p-4 text-center dark:border-blue-800 dark:bg-blue-950/30">
           <div className="font-bold text-2xl text-blue-600 dark:text-blue-400">
@@ -668,6 +682,17 @@ export const SkillsTab: React.FC<SkillsTabProps> = ({ userData }) => {
           onEffectsChange={setSelectedEffects}
         />
       </div>
+
+      {/* Activated Skills Overview */}
+      {userSkills && (
+        <ActivatedSkillsModal
+          isOpen={isOverviewOpen}
+          setIsOpen={setIsOverviewOpen}
+          userSkills={userSkills}
+          totalSkillPoints={totalSkillPoints}
+          returnFocusRef={overviewButtonRef}
+        />
+      )}
 
       {/* Folder Modal */}
       <SkillTreeFolderModal
