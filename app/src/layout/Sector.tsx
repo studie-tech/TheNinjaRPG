@@ -2864,7 +2864,7 @@ const SectorScene = (props: SectorProps & { centerEntry: SectorWindowEntry }) =>
             brightness: getWorldCycleBrightness(lightDate),
           };
         },
-        canBatchStep: (cell, origin) => {
+        canBatchStep: (cell, origin, next) => {
           const { sector, col, row } = cell;
           const user = userRef.current;
           const map = sectorWindowRef.current.sectors.find(
@@ -2875,7 +2875,7 @@ const SectorScene = (props: SectorProps & { centerEntry: SectorWindowEntry }) =>
             !map ||
             travelSnapshot.current.autoAttackMode ||
             buildingEntryRef.current ||
-            !canBatchTravelTile(map, cell, origin, user.village?.sector)
+            !canBatchTravelTile(map, cell, origin, user.village?.sector, next)
           )
             return false;
           const { shouldCheckQuest, dialogQuestIds } = getArrivalQuestTriggers(user, {

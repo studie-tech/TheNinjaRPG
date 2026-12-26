@@ -22,6 +22,7 @@ import {
   insideTravelCell,
 } from "@/libs/sector-map/footing";
 import { buildWindowNav } from "@/libs/sector-map/navigation";
+import { canBatchTravelTile } from "@/libs/travel";
 import { sectorMap } from "../../setup/sectorMap";
 
 const map = sectorMap(8, 8, () => ({}));
@@ -522,23 +523,26 @@ it("coalesces predicted sprint steps while waiting for one in-flight request", (
   expect(walker.arrival(1, 4, 4)).toBeDefined();
 });
 
-it("keeps sprint cadence during a slow write and flushes only the last safe landing", () => {
-  const onStep = vi.fn();
-  const walker = createSectorWalker({ onStep, canBatchStep: () => true }, vi.fn());
-  const start = { ...snapshot, row: 0 };
-  walker.key("w");
-  walker.key("shift");
-  walker.update(start, 100, 0.1, 0);
-  const marker = { ...start, row: 1, routeTarget: { sector: 1, x: 4, y: 1 } };
-  for (let row = 2; row <= 7; row++) {
-    walker.update({ ...marker, travelling: true }, row * 100, 0.1, 0);
-    expect(walker.point()?.row).toBe(row);
-  }
-  expect(onStep).toHaveBeenCalledTimes(1);
-  walker.stop();
-  walker.update(marker, 750, 0, 0);
-  expect(onStep.mock.calls.map(([p]) => p.row)).toEqual([1, 7]);
-});
+it.each([0, 1])(
+  "keeps sprint cadence during a slow write with the local marker at row %i",
+  (markerRow) => {
+    const onStep = vi.fn();
+    const walker = createSectorWalker({ onStep, canBatchStep: () => true }, vi.fn());
+    const start = { ...snapshot, row: 0 };
+    walker.key("w");
+    walker.key("shift");
+    walker.update(start, 100, 0.1, 0);
+    const marker = { ...start, row: 1, routeTarget: { sector: 1, x: 4, y: 1 } };
+    for (let row = 2; row <= 7; row++) {
+      walker.update({ ...marker, row: markerRow, travelling: true }, row * 100, 0.1, 0);
+      expect(walker.point()?.row).toBe(row);
+    }
+    expect(onStep).toHaveBeenCalledTimes(1);
+    walker.stop();
+    walker.update(marker, 750, 0, 0);
+    expect(onStep.mock.calls.map(([p]) => p.row)).toEqual([1, 7]);
+  },
+);
 
 it("keeps running to the edge of loaded ground and allows an immediate reversal", () => {
   const onStep = vi.fn();
@@ -751,6 +755,69 @@ it("keeps a required sprint arrival while the preceding step is in flight", () =
   expect(onStep.mock.calls.map(([p]) => p.row)).toEqual([1, 2]);
 });
 
+it.each([
+  { home: 1, expected: [1, 7] },
+  { home: 2, expected: [1, 2, 3, 4, 5, 6, 7] },
+])(
+  "keeps running through village roads during a slow write and settles every required arrival %j",
+  ({ home, expected }) => {
+    const village = sectorMap(8, 8, (_x, y) => ({
+      zone: y === 2 || y === 6 ? "road" : "village",
+    }));
+    const onStep = vi.fn();
+    const walker = createSectorWalker(
+      {
+        onStep,
+        canBatchStep: (cell, origin, next) =>
+          canBatchTravelTile(village, cell, origin, home, next),
+      },
+      vi.fn(),
+    );
+    const marker = (row: number) => ({
+      ...snapshot,
+      row,
+      routeTarget: { sector: 1, x: 4, y: row },
+    });
+    walker.key("w");
+    walker.key("shift");
+    walker.update(marker(0), 100, 0.1, 0);
+    for (let row = 2; row <= 7; row++) {
+      walker.update({ ...marker(1), travelling: true }, row * 100, 0.1, 0);
+      expect(walker.point()?.row).toBe(row);
+      expect(onStep).toHaveBeenCalledTimes(1);
+    }
+    walker.stop();
+    for (const [index, row] of expected.entries()) {
+      expect(onStep.mock.calls[index]?.[0].row).toBe(row);
+      walker.update(marker(row), 800 + index * 100, 0, 0);
+      expect(walker.point()?.row).toBe(7);
+    }
+    expect(onStep).toHaveBeenCalledTimes(expected.length);
+    expect(walker.isMoving()).toBeFalse();
+  },
+);
+
+it("discards queued village checks after a rejected arrival", () => {
+  const onStep = vi.fn();
+  const walker = createSectorWalker({ onStep, canBatchStep: () => false }, vi.fn());
+  walker.key("w");
+  walker.key("shift");
+  walker.update(snapshot, 100, 0.1, 0);
+  for (let frame = 2; frame <= 3; frame++)
+    walker.update(
+      { ...snapshot, row: 5, travelling: true, routeTarget: { sector: 1, x: 4, y: 5 } },
+      frame * 100,
+      0.1,
+      0,
+    );
+  expect(walker.point()?.row).toBe(7);
+  walker.stop();
+  walker.update(snapshot, 400, 0, 0);
+  expect(walker.point()?.row).toBe(4);
+  expect(onStep).toHaveBeenCalledTimes(1);
+  expect(walker.isMoving()).toBeFalse();
+});
+
 it("combines ordinary sprint steps and sends a stop or required arrival immediately", () => {
   const onStep = vi.fn();
   const walker = createSectorWalker(
@@ -819,7 +886,7 @@ it.each([
       walker.update({ ...start, travelling: true, routeTarget }, frame * 100, 0.1, 0);
     expect(onStep).toHaveBeenCalledTimes(1);
     expect(onStep.mock.calls[0]![0]).toMatchObject({ sector: 2, row: 0 });
-    expect(walker.point()).toMatchObject({ sector: 2, row: required ? 1 : 4 });
+    expect(walker.point()).toMatchObject({ sector: 2, row: 4 });
     walker.stop();
     walker.update(
       accepted ? { ...start, sector: 2, row: 0, routeTarget } : start,

@@ -31,6 +31,11 @@ it("batches home streets but preserves village entry, exit, patrols and special 
   expect(canBatchTravelTile(map, street, home, 2)).toBeFalse();
   expect(canBatchTravelTile(map, street, road, 1)).toBeFalse();
   expect(canBatchTravelTile(map, road, street, 1)).toBeFalse();
+  expect(canBatchTravelTile(map, road, street, 1, home)).toBeTrue();
+  expect(canBatchTravelTile(map, street, road, 1, home)).toBeTrue();
+  expect(canBatchTravelTile(map, street, road, 2, home)).toBeFalse();
+  expect(canBatchTravelTile(map, road, street, 1, { ...road, col: 5 })).toBeFalse();
+  expect(canBatchTravelTile(map, road, street, 1, { ...home, sector: 2 })).toBeFalse();
   expect(canBatchTravelTile(map, { ...home, col: 0 }, home, 1)).toBeFalse();
   expect(canBatchTravelTile(map, { ...road, col: 5 }, road, 1)).toBeFalse();
   expect(canBatchTravelTile(map, { ...road, row: 4 }, road, 2)).toBeTrue();

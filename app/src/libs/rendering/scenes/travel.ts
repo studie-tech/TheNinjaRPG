@@ -46,8 +46,12 @@ export type TravelSceneOptions = {
     locationId: string | null,
     pointerType: string | null,
   ) => void;
-  /** Whether a sprint from the current marker or pending entry can pass this tile. */
-  canBatchStep?: (next: SectorFooting, origin: TravelCell) => boolean;
+  /** Whether the runner can omit this tile between the retained origin and next stride. */
+  canBatchStep?: (
+    cell: SectorFooting,
+    origin: TravelCell,
+    next?: TravelCell,
+  ) => boolean;
   /** Stop steering when a grounded approach opens an entrance. */
   onDoor?: (id: string) => boolean;
   /** Follow the predicted runner with cached terrain while admission is pending. */
