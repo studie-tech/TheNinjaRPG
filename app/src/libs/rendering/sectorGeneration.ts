@@ -97,14 +97,19 @@ export const createSectorWorkerHandler = () => {
       if (message.type === "terrain") {
         // Recreate only the geometry getters. Foundation heights, roads and
         // neighbouring samples already include the final village layout.
-        const { width, origin, cells, roads, border } = message.request;
+        const { width, origin, cells, roads, border, cap } = message.request;
         const grid = createHexGrid(width, 0, 0, origin);
         grid.setHexes(
           cells.map(({ col, row, ...surface }) =>
             Object.assign(grid.createHex({ col, row }), surface),
           ),
         );
-        const { tiles: _tiles, ...buffers } = buildWorldTerrain(grid, roads, border);
+        const { tiles: _tiles, ...buffers } = buildWorldTerrain(
+          grid,
+          roads,
+          border,
+          cap,
+        );
         const result: GeneratedSurface = buffers;
         const { scenery } = message.request;
         const source = scenery && sources.get(scenery.sector);
@@ -393,6 +398,7 @@ export type TerrainMeshRequest = {
   >[];
   roads: ReadonlySet<string>;
   border: TerrainBorder;
+  cap?: Parameters<typeof buildWorldTerrain>[3];
   scenery?: { sector: number; key: string; sites: StructureSite[] };
 };
 

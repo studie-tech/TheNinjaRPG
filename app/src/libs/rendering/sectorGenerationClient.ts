@@ -53,7 +53,7 @@ export const createSectorGenerator = (
       local ??= createSectorGeneration();
       return local.window(request);
     },
-    terrain: async (grid, roads, border, scenery) => {
+    terrain: async (grid, roads, border, scenery, cap) => {
       if (transport?.isAvailable()) {
         const tiles = grid.toArray();
         const first = tiles[0];
@@ -64,6 +64,7 @@ export const createSectorGenerator = (
               origin: first.origin,
               roads,
               border,
+              cap,
               scenery,
               cells: tiles.map(
                 ({
@@ -104,7 +105,7 @@ export const createSectorGenerator = (
             if (!(error instanceof WorkerUnavailableError)) throw error;
           }
       }
-      return buildWorldTerrain(grid, roads, border);
+      return buildWorldTerrain(grid, roads, border, cap);
     },
     globe: async (request) => {
       if (transport?.isAvailable())
@@ -258,6 +259,7 @@ export type SectorGenerator = {
     roads: ReadonlySet<string>,
     border: TerrainBorder,
     scenery?: TerrainMeshRequest["scenery"],
+    cap?: TerrainMeshRequest["cap"],
   ) => Promise<WorldTerrainData & Pick<GeneratedSurface, "scenery" | "roads">>;
   window: (request: WindowRequest) => Promise<GeneratedWindow>;
   globe: (request: GlobeClimateRequest) => Promise<Uint8Array>;

@@ -1136,3 +1136,54 @@ it("keeps repeated stationary double jumps within the footing budget", () => {
   expect(onFooting.mock.calls.length).toBeLessThanOrEqual(60);
   expect(onFooting.mock.calls.some(([packet]) => packet.jump?.second)).toBeTrue();
 });
+
+it.each([
+  { sector: 16, row: 7, pole: 1, col: 5 },
+  { sector: 1930, row: 0, pole: -1, col: 4 },
+])(
+  "turns back once at the polar limit of sector $sector while sprint is held",
+  ({ sector, row, pole, col }) => {
+    const edge = {
+      ...snapshot,
+      sector,
+      row,
+      col,
+      nav: buildWindowNav([{ sector, dx: 0, dy: 0, map }], 40)!,
+    };
+    const onStep = vi.fn(),
+      onFooting = vi.fn();
+    const walker = createSectorWalker({ onStep, onFooting }, vi.fn());
+    walker.key("shift");
+    walker.steer({ x: 0.04, z: -pole });
+    walker.update(edge, 100, 0.1, 0);
+    expect(walker.boundaryAt()).toBe(100);
+    expect(walker.point()!.z * pole).toBeLessThan(0);
+    for (let t = 120; t <= 3000; t += 20) walker.update(edge, t, 0.02, 0);
+    expect(walker.point()!.z * pole).toBeGreaterThan(0);
+    expect(walker.boundaryAt()).toBe(100);
+    expect(walker.isMoving()).toBeFalse();
+    expect(onStep).not.toHaveBeenCalled();
+    expect(onFooting).toHaveBeenLastCalledWith(walker.point());
+    walker.steer({ x: 0, z: pole });
+    walker.update(edge, 3100, 0.1, 0);
+    expect(onStep).toHaveBeenCalledWith(
+      expect.objectContaining({ sector, row: row - pole }),
+    );
+  },
+);
+
+it("does not turn the player back while an ordinary neighbour loads", () => {
+  const sector = 100;
+  const edge = {
+    ...snapshot,
+    sector,
+    row: 7,
+    nav: buildWindowNav([{ sector, dx: 0, dy: 0, map }], 40)!,
+  };
+  const walker = createSectorWalker({ onStep: vi.fn() }, vi.fn());
+  walker.key("w");
+  walker.key("shift");
+  for (let t = 100; t < 1100; t += 100) walker.update(edge, t, 0.1, 0);
+  expect(walker.boundaryAt()).toBe(-Infinity);
+  expect(walker.point()!.z).toBeLessThan(-1.7);
+});

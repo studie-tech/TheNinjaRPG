@@ -52,6 +52,7 @@ import {
   outdoorSunlight,
   villageLightLevel,
 } from "@/libs/rendering/world3d/outdoorLight";
+import { createPolarVeil } from "@/libs/rendering/world3d/polarVeil";
 import { createWorldScene } from "@/libs/rendering/world3d/scene";
 import { sceneryRange } from "@/libs/rendering/world3d/scenery";
 import {
@@ -98,6 +99,7 @@ import {
 } from "@/libs/sector-map/footing";
 import type { WindowNav } from "@/libs/sector-map/navigation";
 import { getSectorTileKey } from "@/libs/sector-map/validation";
+import { polarDirection } from "@/libs/sector-map/world-grid";
 import { getBiomeFromTileType, isTravelKeyBlocked } from "@/libs/travel";
 import { villageDutyNavigationMap } from "@/libs/villageDuty";
 
@@ -170,7 +172,7 @@ export const createWorldTravelScene = async (options: TravelSceneOptions) => {
     northMarker.style.visibility = "visible";
   };
   const lines = createSprintLines();
-  game.scene.add(route, compass.group, lines.mesh);
+
   let disposed = false,
     paused = false,
     generation = 0,
@@ -199,6 +201,8 @@ export const createWorldTravelScene = async (options: TravelSceneOptions) => {
       z: at.z + entry.model.container.position.z,
     };
   };
+  const veil = createPolarVeil(groundPoint);
+  game.scene.add(route, compass.group, lines.mesh, veil.mesh);
   const surface = (x: number, z: number, height: number) => {
     let ground = height;
     for (const entry of sectors.values()) {
@@ -945,6 +949,7 @@ export const createWorldTravelScene = async (options: TravelSceneOptions) => {
           snapshot.sector,
           focus?.foot,
         );
+      veil.update(local, snapshot.nav?.height ?? 0, now, walker.boundaryAt(), reduced);
       lines.update(now, chase?.sprintIntensity() ?? 0);
       if (viewer && chase)
         compass.update(
@@ -1069,7 +1074,11 @@ export const createWorldTravelScene = async (options: TravelSceneOptions) => {
           ));
       // Interaction stays full-rate; slow ambient poses and weather share the decorative cadence.
       rate =
-        driving || turn || activeActors || cameraMoving
+        driving ||
+        turn ||
+        activeActors ||
+        cameraMoving ||
+        (veil.mesh.visible && !reduced && now - walker.boundaryAt() < 800)
           ? Number(game.detail.frameRate)
           : ambientMotion
             ? AMBIENT_FRAME_RATE
@@ -1265,6 +1274,7 @@ export const createWorldTravelScene = async (options: TravelSceneOptions) => {
       // Track real ground independently of prop readiness. Include unpublished
       // neighbours and the lag between a border crossing and its new window.
       const gaps = new Map<string, Box3>();
+      const pole = polarDirection(center.sector);
       const first = byOffset
         .get(getSectorTileKey(0, 0))
         ?.grid.getHex({ col: 0, row: 0 });
@@ -1274,6 +1284,7 @@ export const createWorldTravelScene = async (options: TravelSceneOptions) => {
       const south = anchor.z + origin.z + (Math.sqrt(3) * WORLD_HEX_RADIUS) / 4;
       for (let dx = -1; dx <= 1; dx++) {
         for (let dy = -1; dy <= 1; dy++) {
+          if (pole && dy === pole) continue;
           const x = left + dx * spanX,
             z = south - dy * spanZ;
           gaps.set(
@@ -1332,6 +1343,7 @@ export const createWorldTravelScene = async (options: TravelSceneOptions) => {
           return;
         }
         // Transfer finished vertex buffers before allocating any scene resources.
+        const direction = polarDirection(data.sector);
         const terrain = await generator.terrain(
           source.ground.grid,
           source.ground.roads,
@@ -1343,6 +1355,7 @@ export const createWorldTravelScene = async (options: TravelSceneOptions) => {
                 key: source.groundKey,
                 sites: source.ground.sites,
               },
+          direction ? { direction, width, height, sector: data.sector } : undefined,
         );
         if (disposed || token !== generation) return;
         if (previous?.key === source.key) {
@@ -1709,6 +1722,7 @@ export const createWorldTravelScene = async (options: TravelSceneOptions) => {
     chase?.dispose();
     compass.dispose();
     lines.dispose();
+    veil.dispose();
     actors.dispose();
     weather.dispose();
     markerGeometry.dispose();

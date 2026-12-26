@@ -52,6 +52,15 @@ export const clipFooting = (point: Footing, from?: Footing): Footing => {
   return { x: point.x * scale, z: point.z * scale };
 };
 
+/** Resolve the crossed side, including staggered columns at the polar caps. */
+export const footingStep = (cell: TravelCell, point: Footing) => {
+  const diagonal = Math.abs(point.x) * Math.sqrt(3) > Math.abs(point.z);
+  const dx = diagonal ? Math.sign(point.x) : 0;
+  const north = point.z < 0;
+  const dy = diagonal ? (cell.col & 1) - (north ? 0 : 1) : north ? 1 : -1;
+  return { dx, dy, north, diagonal };
+};
+
 /** Carry the overshoot into the adjacent cell. Reject unavailable window edges. */
 export const adjacentFooting = (
   nav: WindowNav,
@@ -60,10 +69,7 @@ export const adjacentFooting = (
 ): SectorFooting | undefined => {
   const origin = nav.offsetOf(cell.sector);
   if (!origin || insideTravelCell(point)) return;
-  const diagonal = Math.abs(point.x) * Math.sqrt(3) > Math.abs(point.z);
-  const dx = diagonal ? Math.sign(point.x) : 0;
-  const north = point.z < 0;
-  const dy = diagonal ? (cell.col & 1) - (north ? 0 : 1) : north ? 1 : -1;
+  const { dx, dy, north, diagonal } = footingStep(cell, point);
   const tile = nav.toUnified(origin.dx, origin.dy, cell.col + dx, cell.row + dy);
   if (!tile || tile.blocked) return;
   const local = nav.fromUnified(tile);

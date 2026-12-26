@@ -137,6 +137,10 @@ describe("sector generation", () => {
     expect(posted.at(-1)?.type).toBe("terrain");
     expect(actual).toEqual(buildWorldTerrain(grid, roads, border));
     expect(actual.tiles.find((t) => t.col === 1 && t.row === 2)).toBe(tile);
+    const cap = { sector: 11, direction: 1, width: 12, height: 12 };
+    const polar = await generator.terrain(grid, roads, new Map(), undefined, cap);
+    expect(polar).toEqual(buildWorldTerrain(grid, roads, new Map(), cap));
+    expect(polar.tiles).toHaveLength(grid.size);
   });
 
   it("keeps every scenery transform and ignores a replaced worker source", async () => {

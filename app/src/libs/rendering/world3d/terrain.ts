@@ -135,6 +135,7 @@ export const buildWorldTerrain = (
   grid: Grid<TerrainHex>,
   roads?: ReadonlySet<string>,
   border?: TerrainBorder,
+  cap?: { direction: number; width: number; height: number; sector: number },
 ) => {
   const tiles = grid.toArray();
   const winter = isWinterLandscape(tiles);
@@ -209,7 +210,39 @@ export const buildWorldTerrain = (
     }
     return { tile, surface, points, adjacent };
   };
-  const cells = tiles.map((tile) => visit(tile));
+  // Only actual tiles are returned to picking and navigation. The apron shares
+  // their materials and passes, including the ice reflection and shoreline masks.
+  const surfaces = cap ? [...tiles] : tiles;
+  const depth = 12;
+  if (cap) {
+    const { direction, width, height, sector } = cap;
+    const edge = direction > 0 ? height - 1 : 0;
+    for (let row = 1; row <= depth; row++) {
+      for (let col = 0; col < width; col++) {
+        const source = grid.getHex({ col, row: edge });
+        if (!source) continue;
+        const tile = grid.createHex({ col, row: edge + direction * row });
+        // Carry the actual shoreline into the cap, breaking it up into low snow drifts.
+        const x = sector * width + col;
+        const drift = Math.sin(x * 0.53 + row * 0.36) + Math.cos(x * 0.21 - row * 0.86);
+        if (row === 1 || row <= 2 + drift) {
+          tile.spec = source.spec;
+          tile.battleBiome = source.battleBiome;
+          tile.level = source.level;
+          tile.terrace = source.terrace;
+          tile.terraceRise = source.terraceRise;
+          tile.frozen = source.frozen;
+        } else {
+          const snow = row < depth - 1 && drift > 1;
+          tile.spec = BUILTIN_TERRAINS_BY_KEY.get(snow ? "snow" : "ice");
+          tile.level = 0.5;
+          tile.terrace = snow ? Math.round((drift - 1) * 2) : 0;
+        }
+        surfaces.push(tile);
+      }
+    }
+  }
+  const cells = surfaces.map((tile) => visit(tile));
   // Complete unmatched edges only. Foreign tiles never own geometry or hits.
   if (border) for (const sample of border.values()) visit(sample.tile, sample);
   const bankDistance = shoreline.length ? shoreDistance(shoreline) : undefined,
@@ -311,6 +344,23 @@ export const buildWorldTerrain = (
         !(surface.road && neighbour.road)
       )
         quay.push({ a, b, centre: center, y: top, water: neighbour.water });
+      // Beyond the last uniform row a pair of triangles per exposed edge
+      // carries the world-space ice texture all the way into atmospheric fog.
+      if (
+        cap &&
+        !neighbour &&
+        index >= surfaces.length - cap.width &&
+        (a.z + b.z - 2 * center.z) * cap.direction < -0.001 &&
+        // At a sector seam only the outer column owns the diagonal.
+        (Math.abs(a.z - b.z) < 0.001 || (tile.col & 1) === (cap.direction > 0 ? 1 : 0))
+      ) {
+        const far = -cap.direction * 360;
+        const outerA = { x: a.x, y: top, z: far };
+        const outerB = { x: b.x, y: top, z: far };
+        triangle(solid, { ...a, y: top }, outerA, { ...b, y: top }, colour, index);
+        triangle(solid, { ...b, y: top }, outerA, outerB, colour, index);
+        continue;
+      }
       const bottom = neighbour?.top ?? -2.2;
       if (top > bottom + 1e-5) {
         const edgeA = start?.edge ?? { ...a, y: top };
@@ -359,7 +409,7 @@ export const buildWorldTerrain = (
     }
   }
   return {
-    ...terrainBuffers(solid, water, new Uint8Array(transition), ice, tiles),
+    ...terrainBuffers(solid, water, new Uint8Array(transition), ice, surfaces),
     ice,
     quay,
     tiles,

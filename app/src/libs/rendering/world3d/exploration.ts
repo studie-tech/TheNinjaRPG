@@ -27,6 +27,7 @@ import {
   adjacentFooting,
   clipFooting,
   type Footing,
+  footingStep,
   insideTravelCell,
   type SectorFooting,
   sameTravelCell,
@@ -34,6 +35,7 @@ import {
   WORLD_HEX_RADIUS,
 } from "@/libs/sector-map/footing";
 import type { WindowNav } from "@/libs/sector-map/navigation";
+import { polarDirection } from "@/libs/sector-map/world-grid";
 
 /** A crossing must start on the correct edge along every axis it traverses. */
 const sharesExit = (
@@ -93,7 +95,12 @@ export const createSectorWalker = (
     options.onStep?.(landing);
   };
   let turnTarget: number | undefined;
+  let retreat: SectorFooting | undefined;
+  let heldPole = 0;
+  let boundaryAt = -Infinity;
   const stop = () => {
+    retreat = undefined;
+    heldPole = 0;
     turnTarget = undefined;
     nextSprintStep = 0;
     keys.clear();
@@ -157,6 +164,7 @@ export const createSectorWalker = (
       !!crossing && sameTravelCell(crossing.landing, cell),
     isMoving: () => !!(crossing || velocity.x || velocity.z),
     turnTarget: () => turnTarget,
+    boundaryAt: () => boundaryAt,
     arrival: (sector: number, col: number, row: number) => {
       if (!crossing || !sameTravelCell(crossing.landing, { sector, col, row })) return;
       const { x, z } = crossing.landing;
@@ -236,29 +244,40 @@ export const createSectorWalker = (
         }
       }
       if (!current || (!crossing && !sameTravelCell(current, marker))) {
+        retreat = undefined;
+        heldPole = 0;
         enteredOnFoot = false;
         current = { ...marker, x: 0, z: 0, ...standingOffset?.(marker) };
         dirtySince = undefined;
       }
-      if (!snapshot.enabled || routing) return false;
+      if (!snapshot.enabled || routing) {
+        retreat = undefined;
+        heldPole = 0;
+        return false;
+      }
       const cell = current;
       const right = Number(keys.has("d")) - Number(keys.has("a")) + stick.x;
       const back = Number(keys.has("s")) - Number(keys.has("w")) + stick.z;
       const steering = !!(right || back);
       if (steering) destination = undefined;
+      const inputX = right * Math.cos(yaw) + back * Math.sin(yaw);
+      const inputZ = back * Math.cos(yaw) - right * Math.sin(yaw);
+      // A held key must not bounce against the cap. Accept a deliberate
+      // change of heading immediately, including a turn with the stick.
+      if (destination || (steering && heldPole * inputZ >= 0)) retreat = undefined;
+      if (!steering || inputZ * heldPole >= 0) heldPole = 0;
       const goal =
-        destination && sameTravelCell(cell, destination) ? destination : undefined;
+        retreat ??
+        (destination && sameTravelCell(cell, destination) ? destination : undefined);
       if (!goal && !travelling && !snapshot.routeTarget) destination = undefined;
-      const dx = goal
-        ? goal.x - current.x
-        : right * Math.cos(yaw) + back * Math.sin(yaw);
-      const dz = goal
-        ? goal.z - current.z
-        : back * Math.cos(yaw) - right * Math.sin(yaw);
+      // Small heading errors must not turn a head-on sprint into a sideways shuffle.
+      const headOn = heldPole && Math.abs(inputX) < 0.25 * Math.abs(inputZ);
+      const dx = goal ? goal.x - current.x : headOn ? 0 : inputX;
+      const dz = goal ? goal.z - current.z : heldPole ? 0 : inputZ;
       const length = Math.hypot(dx, dz);
       // The first frame after idle establishes the clock. Keep the input for a timed stride.
       if (delta === 0 && length > 0 && !crossing) return true;
-      const pace = goal || keys.has("shift") ? sprintSpeed : walkSpeed;
+      const pace = !retreat && (goal || keys.has("shift")) ? sprintSpeed : walkSpeed;
       const stride = pace * delta;
       const scale = length ? stride / Math.max(goal ? stride : 1, length) : 0;
       // Lose momentum before pushing off in the opposite direction. A tap still
@@ -375,9 +394,29 @@ export const createSectorWalker = (
             velocity.x = velocity.z = 0;
             moving = false;
           }
+          if (outside && steering && !goal && !heldPole && nav) {
+            const pole = polarDirection(cell.sector);
+            if (
+              pole &&
+              cell.row === (pole > 0 ? nav.height - 1 : 0) &&
+              footingStep(cell, point).dy === pole
+            ) {
+              // Step back within this same admitted hex. No crossing or route
+              // mutation is needed and the normal controller shares the turn.
+              retreat = {
+                ...cell,
+                ...clipFooting({ x: next.x * 0.65, z: pole * 0.75 }),
+              };
+              heldPole = pole;
+              boundaryAt = now;
+              velocity.x = velocity.z = 0;
+              moving = true;
+            }
+          }
         }
       }
-      if (goal && (length <= stride || !moving || !destination)) {
+      if (goal && (length <= stride || !moving || (!destination && !retreat))) {
+        retreat = undefined;
         destination = undefined;
         velocity.x = velocity.z = 0;
       }

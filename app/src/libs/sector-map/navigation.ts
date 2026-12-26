@@ -17,6 +17,7 @@ export interface WindowNavEntry {
  * so the returned tiles are mapped back to (dx, dy, local col/row).
  */
 export interface WindowNav {
+  height: number;
   pathFinder: PathCalculator;
   toUnified: (
     dx: number,
@@ -86,6 +87,7 @@ export const buildWindowNav = (
     }
   }
   return {
+    height: H,
     get pathFinder() {
       if (!pathFinder) {
         grid.setHexes(Array.from({ length: costs.length }, (_, i) => tileAt(i)));

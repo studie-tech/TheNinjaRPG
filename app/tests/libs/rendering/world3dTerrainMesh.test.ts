@@ -233,3 +233,30 @@ describe("3D terrain ownership", () => {
     world.dispose();
   });
 });
+
+it.each([1, -1])(
+  "extends polar terrain through the fog without adding travel targets (%i)",
+  (direction) => {
+    const field = grid();
+    const data = buildWorldTerrain(field, undefined, undefined, {
+      sector: direction > 0 ? 16 : 1930,
+      direction,
+      width: 2,
+      height: 1,
+    });
+    const world = createWorldTerrainMesh(data);
+    expect(data.tiles).toEqual(field.toArray());
+    for (const tile of data.tiles) {
+      const p = worldGroundPoint(tile, tile.width);
+      for (const distance of [0, 3.5, 12, 60, 175]) {
+        const ray = new Raycaster(
+          new Vector3(p.x, 10, p.z - direction * distance),
+          new Vector3(0, -1, 0),
+        );
+        expect(ray.intersectObject(world.container, true).length).toBeGreaterThan(0);
+        expect(world.pick(ray)).toBe(distance ? null : tile);
+      }
+    }
+    world.dispose();
+  },
+);
