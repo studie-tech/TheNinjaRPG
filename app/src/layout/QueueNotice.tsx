@@ -79,6 +79,16 @@ const QueuedActivityNotice: React.FC<{ className?: string }> = ({ className }) =
         void utils.territoryWar.getCurrent.invalidate();
       },
     });
+  const { mutate: leaveCypher, isPending: isLeavingCypher } =
+    api.war.leaveCypherQueue.useMutation({
+      onMutate: prepareUserUpdate,
+      onSettled: recover,
+      onSuccess: (data, _variables, revision) => {
+        showMutationToast(data);
+        void updateUser(data, { revision });
+        void utils.war.getObjectiveWarInfo.invalidate();
+      },
+    });
   const { mutate: leaveRanked, isPending: isLeavingRanked } = useLeaveRankedQueue();
 
   const quick = useQuickQueueAction("leave");
@@ -90,11 +100,13 @@ const QueuedActivityNotice: React.FC<{ className?: string }> = ({ className }) =
     isLeavingShrine ||
     isLeavingClan ||
     isLeavingTerritory ||
+    isLeavingCypher ||
     quick.isPending ||
     isLeavingRanked;
   const leave = () => {
     if (activity.kind === "RAID") leaveRaid();
     if (activity.kind === "SHRINE") leaveShrine({ shrineBattleId: activity.lobbyId });
+    if (activity.kind === "CYPHER_HUNT") leaveCypher();
     if (activity.kind === "CLAN") leaveClan({ clanBattleId: activity.lobbyId });
     if (activity.kind === "TERRITORY") leaveTerritory({ teamId: activity.lobbyId });
     if (activity.kind === "QUICK") quick.mutate();

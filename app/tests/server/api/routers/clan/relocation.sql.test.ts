@@ -427,7 +427,7 @@ describeWithDatabase("Stronghold relocation", () => {
     },
   );
 
-  it.each(["direct", "ally", "destination"])(
+  it.each(["direct", "ally", "destination", "world"])(
     "blocks %s war participation",
     async (kind) => {
       const db = await getTestDatabase();
@@ -436,7 +436,7 @@ describeWithDatabase("Stronghold relocation", () => {
         attackerVillageId: kind === "direct" ? "home" : "other",
         defenderVillageId: "enemy",
         status: "ACTIVE",
-        type: "SECTOR_WAR",
+        type: kind === "world" ? "WORLD_WAR" : "SECTOR_WAR",
         sector: kind === "destination" ? 1500 : 400,
       });
       if (kind === "ally") {

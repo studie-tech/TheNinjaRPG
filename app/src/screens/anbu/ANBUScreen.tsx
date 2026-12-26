@@ -27,7 +27,7 @@ import { showMutationToast } from "@/libs/toast";
 import { useUserPicker } from "@/utils/search";
 import type { ArrayElement } from "@/utils/typeutils";
 import { useRequireInVillage } from "@/utils/UserContext";
-import { getEffectiveStructureLevel } from "@/utils/village";
+import { getAnbuSquadLimit } from "@/utils/village";
 import type { AnbuCreateSchema } from "@/validators/anbu";
 import { anbuCreateSchema } from "@/validators/anbu";
 
@@ -128,8 +128,7 @@ export function ANBUScreen() {
   // Derived
   const isKage = userData.userId === sectorVillage.kageId;
   const isElder = userData.isElder;
-  const canCreateMore =
-    allSquads && allSquads?.length < getEffectiveStructureLevel(structure);
+  const canCreateMore = allSquads && allSquads?.length < getAnbuSquadLimit(structure);
 
   return (
     <>

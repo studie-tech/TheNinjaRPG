@@ -14,7 +14,13 @@ import {
   KAGE_ANBU_DELETE_COST,
   type UserRequestState,
 } from "@/drizzle/constants";
-import { anbuSquad, clan, userData, userRequest } from "@/drizzle/schema";
+import {
+  anbuSquad,
+  clan,
+  userData,
+  userRequest,
+  villageStructure,
+} from "@/drizzle/schema";
 import { userSummaryWithLightColumns } from "@/queries/userColumns";
 import type { DrizzleClient } from "@/server/db";
 import { secondsFromNow } from "@/utils/time";
@@ -295,6 +301,25 @@ export const assignUserToAnbu = (
         eq(userData.isElder, false),
       ),
     );
+
+/** Serialize squad creation on the village's hall before counting its occupied slots. */
+export const lockAnbuHall = (
+  client: Pick<DrizzleClient, "select">,
+  villageId: string,
+) =>
+  client
+    .select({
+      level: villageStructure.level,
+      maxLevel: villageStructure.maxLevel,
+      temporaryLevelBonus: villageStructure.temporaryLevelBonus,
+      temporaryLevelCap: villageStructure.temporaryLevelCap,
+      temporaryLevelBonusExpiresAt: villageStructure.temporaryLevelBonusExpiresAt,
+    })
+    .from(villageStructure)
+    .where(
+      and(eq(villageStructure.villageId, villageId), eq(villageStructure.name, "ANBU")),
+    )
+    .for("update");
 
 /** Build the `anbuSquad` insert for `createSquad`. */
 export const insertAnbuSquadForCreateSquad = (

@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, expect, it, spyOn } from "bun:test";
+import { WAR_ESPIONAGE_TARGET } from "@/drizzle/constants";
 import {
   getObjectiveWarRole,
   settleObjectiveWarCombat,
@@ -81,9 +82,26 @@ it("records a kill and victim loss with the objective war PvP settlement", async
     ],
   });
   settlement.mockClear();
+  foe.curHealth = 100;
   foe.fledBattle = true;
   await settleObjectiveWarCombat(client, battle, { didWin: 1 } as CombatResult, hero);
-  expect(settlement).not.toHaveBeenCalled();
+  expect(settlement).toHaveBeenCalledTimes(1);
+  expect(settlement.mock.calls[0]?.[2]).toMatchObject({
+    id: "battle:hero:w",
+    userId: "hero",
+    damage: defaultWarRules.regularDamage,
+    recovery: defaultWarRules.regularRecovery,
+    kills: [
+      {
+        warId: "w",
+        killerId: "hero",
+        victimId: "foe",
+        killerVillageId: "a",
+        victimVillageId: "b",
+        sector: 100,
+      },
+    ],
+  });
 });
 
 it.each(["ARENA", "QUEST", "OVERWORLD", "SPARRING", "SHRINE_WAR"] as const)(
@@ -96,7 +114,7 @@ it.each(["ARENA", "QUEST", "OVERWORLD", "SPARRING", "SHRINE_WAR"] as const)(
   },
 );
 
-it.each(["isAi", "isSummon", "fledBattle"] as const)(
+it.each(["isAi", "isSummon"] as const)(
   "excludes PvP opponents marked %s",
   async (flag) => {
     const { hero, foe, battle, client } = fixture();
@@ -106,8 +124,11 @@ it.each(["isAi", "isSummon", "fledBattle"] as const)(
   },
 );
 
-it("does not record an extra death when the losing player settles", async () => {
+it("does not record an extra death when the losing or fleeing player settles", async () => {
   const { foe, battle, client } = fixture();
+  await settleObjectiveWarCombat(client, battle, { didWin: 0 } as CombatResult, foe);
+  foe.curHealth = 100;
+  foe.fledBattle = true;
   await settleObjectiveWarCombat(client, battle, { didWin: 0 } as CombatResult, foe);
   expect(settlement).not.toHaveBeenCalled();
 });
@@ -160,6 +181,42 @@ it("ignores an expired mercenary role while settling a different home war", asyn
   });
 });
 
+it("credits a World War shrine win by sector for a third settlement", async () => {
+  const { hero, battle, client } = fixture();
+  battle.battleType = "SHRINE_WAR";
+  hero.villageId = "c";
+  battle.extraState.wars.w = {
+    ...battle.extraState.wars.w!,
+    type: "WORLD_WAR",
+    objectiveState: null,
+    participants: ["a", "b", "c"].map((villageId) => ({
+      villageId,
+      warHealth: 1,
+      warHealthMax: 100,
+      espionage: WAR_ESPIONAGE_TARGET,
+      eliminatedAt: null,
+    })),
+    warObjectives: [
+      {
+        villageId: "b",
+        sector: hero.sector,
+        hp: 5,
+        maxHp: 100,
+        isReserve: false,
+        isTemporary: true,
+        destroyed: false,
+      },
+    ],
+  };
+  await settleObjectiveWarCombat(client, battle, { didWin: 1 } as CombatResult, hero);
+  expect(settlement).toHaveBeenCalledTimes(1);
+  expect(settlement.mock.calls[0]?.[2]).toMatchObject({
+    sideVillageId: "c",
+    objectiveSector: hero.sector,
+    shrineDamage: defaultWarRules.guardianDamage,
+  });
+});
+
 it("skips wars without objective rules or before combat opens", async () => {
   const { hero, battle, client } = fixture();
   const war = battle.extraState.wars.w as unknown as Record<string, unknown>;
@@ -203,3 +260,45 @@ it.each([true, false])(
     });
   },
 );
+
+it("awards Cypher Hunt encryption points and enemy boss healing by killer role on PvP wins and flees", async () => {
+  const { hero, foe, battle, client } = fixture();
+  const hunt = {
+    id: "w:1000",
+    warId: "w",
+    startsAt: new Date(Date.now() - 10_000),
+    endsAt: new Date(Date.now() + 3_590_000),
+  };
+  battle.extraState.cypherHunts = { w: hunt };
+
+  // Regular killer (1 pt / 1% heal)
+  await settleObjectiveWarCombat(client, battle, { didWin: 1 } as CombatResult, hero);
+  expect(settlement.mock.calls[0]?.[2]).toMatchObject({
+    cypherHuntId: "w:1000",
+    cypherProgress: 1,
+    cypherEnemyBossHealPercent: 1,
+  });
+
+  // ANBU killer against fleeing enemy participant (2 pts / 2% heal)
+  settlement.mockClear();
+  hero.anbuId = "anbu-1";
+  foe.curHealth = 100;
+  foe.fledBattle = true;
+  await settleObjectiveWarCombat(client, battle, { didWin: 1 } as CombatResult, hero);
+  expect(settlement.mock.calls[0]?.[2]).toMatchObject({
+    cypherHuntId: "w:1000",
+    cypherProgress: 2,
+    cypherEnemyBossHealPercent: 2,
+  });
+
+  // Elder killer (3 pts / 3% heal)
+  settlement.mockClear();
+  hero.anbuId = null;
+  hero.isElder = true;
+  await settleObjectiveWarCombat(client, battle, { didWin: 1 } as CombatResult, hero);
+  expect(settlement.mock.calls[0]?.[2]).toMatchObject({
+    cypherHuntId: "w:1000",
+    cypherProgress: 3,
+    cypherEnemyBossHealPercent: 3,
+  });
+});

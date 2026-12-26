@@ -43,8 +43,9 @@ import {
   HIDEOUT_COST,
   KAGE_MAX_ELDERS,
   STRONGHOLD_REESTABLISH_COST,
+  VILLAGE_SYNDICATE_ID,
 } from "@/drizzle/constants";
-import type { UserData } from "@/drizzle/schema";
+import type { UserData, Village } from "@/drizzle/schema";
 import { clan, userData, village } from "@/drizzle/schema";
 import { getClanBoostCost, getClanBoostLevel } from "@/libs/clanBoost";
 import { isElderCandidateWithoutCutoff } from "@/libs/elder";
@@ -52,6 +53,7 @@ import { getServerPusher } from "@/libs/pusher";
 import { hasEnergyQueue } from "@/libs/queue";
 import { hasRequiredRank } from "@/libs/rank";
 import { isVillageStructurePlacementAllowed } from "@/libs/sector-map/village-walls";
+import { isFactionVillage } from "@/libs/war";
 import { findHistoricalAvatarByImage } from "@/queries/avatar";
 import {
   deleteBattleQueueMemberById,
@@ -131,6 +133,7 @@ import { findMembershipUserCache } from "@/queries/socialUserCache";
 import { fetchRequests, insertRequest } from "@/queries/sparring";
 import { closeTradeRoutes } from "@/queries/tradeRoute";
 import { fetchStructures, fetchVillage, fetchVillages } from "@/queries/village";
+import { findActiveWorldWar } from "@/queries/worldWar";
 import { initiateBattle } from "@/routers/combat";
 import { updateNindo } from "@/routers/profile";
 import { fetchRequest, updateRequestState } from "@/routers/sparring";
@@ -147,6 +150,7 @@ import {
   actionReadinessResponse,
   prepareActionReadiness,
 } from "@/server/utils/actionReadiness";
+import { isTransactionClient } from "@/server/utils/battleAdmission";
 import { closeVillageTrade } from "@/server/utils/caravan";
 import { clearClanCombat, deleteClanBattle } from "@/server/utils/clanBattle";
 import { syncStrongholdMembership } from "@/server/utils/faction";
@@ -160,6 +164,7 @@ import {
   isSectorAvailableForHideout,
 } from "@/server/utils/sectorMap";
 import { missingUserMessage } from "@/server/utils/sentry";
+import { withWorldWarFreeze } from "@/server/utils/worldWarFreeze";
 import { canEditClans } from "@/utils/permissions";
 import { checkForBadWords } from "@/utils/profanity";
 import { secondsFromDate } from "@/utils/time";
@@ -196,6 +201,30 @@ const restoreStrongholdSchema = z.object({ clanId: z.string() });
 
 const pusher = getServerPusher();
 
+/** True when the clan/faction or any involved user belongs to outlaws, Syndicate, or a faction hideout/stronghold. */
+const isOutlawFaction = (
+  clanInfo:
+    | {
+        villageId?: string | null;
+        hasHideout?: boolean | null;
+        village?: Pick<Village, "type"> | null;
+      }
+    | null
+    | undefined,
+  ...users: (
+    | { isOutlaw?: boolean | null; villageId?: string | null }
+    | null
+    | undefined
+  )[]
+) =>
+  Boolean(
+    clanInfo?.hasHideout ||
+      clanInfo?.villageId === VILLAGE_SYNDICATE_ID ||
+      clanInfo?.village?.type === "OUTLAW" ||
+      (clanInfo?.village && isFactionVillage(clanInfo.village)) ||
+      users.some((u) => u?.isOutlaw || u?.villageId === VILLAGE_SYNDICATE_ID),
+  );
+
 export const clanRouter = createTRPCRouter({
   purchaseHideout: protectedProcedure
     .meta({ mcp: { description: "Purchase faction hideout" } })
@@ -203,15 +232,20 @@ export const clanRouter = createTRPCRouter({
     .output(baseServerResponse)
     .mutation(async ({ ctx, input }) => {
       // Fetch
-      const [user, fetchedClan, villages, structures] = await Promise.all([
-        fetchUser(ctx.drizzle, ctx.userId),
-        fetchClan(ctx.drizzle, input.clanId),
-        fetchVillages(ctx.drizzle),
-        fetchStructures(ctx.drizzle),
-      ]);
+      const [user, fetchedClan, villages, structures, activeWorldWar] =
+        await Promise.all([
+          fetchUser(ctx.drizzle, ctx.userId),
+          fetchClan(ctx.drizzle, input.clanId),
+          fetchVillages(ctx.drizzle),
+          fetchStructures(ctx.drizzle),
+          findActiveWorldWar(ctx.drizzle),
+        ]);
       const available = isSectorAvailableForHideout(input.sector);
       const clanVillage = fetchedClan?.village;
       // Guards
+      if (activeWorldWar) {
+        return errorResponse("You cannot purchase a hideout during a World War");
+      }
       if (!fetchedClan) return errorResponse("Faction not found");
       if (fetchedClan.bank < HIDEOUT_COST) return errorResponse("Not enough ryo");
       if (user.clanId !== input.clanId) return errorResponse("User not in clan");
@@ -238,16 +272,27 @@ export const clanRouter = createTRPCRouter({
 
       // Mutate step 1 - pay up
       const hideoutId = nanoid();
-      const result = await updateClanForPurchaseHideout(ctx.drizzle, hideoutId, input);
-      if (result.rowsAffected === 0) return errorResponse("Failed to purchase hideout");
-      // Mutate step 2 - set hideout
-      await Promise.all([
-        insertVillageStructureForPurchaseHideout(ctx.drizzle, newStructures, hideoutId),
-        updateUserDataForPurchaseHideout(ctx.drizzle, hideoutId, input),
-        insertConversationForPurchaseHideout(ctx.drizzle, fetchedClan),
-        insertSectorForPurchaseHideout(ctx.drizzle, input, hideoutId),
-        insertVillageForPurchaseHideout(ctx.drizzle, hideoutId, fetchedClan, input),
-      ]);
+      const performed = await withWorldWarFreeze(
+        ctx.drizzle,
+        fetchedClan.villageId,
+        async (db) => {
+          const result = await updateClanForPurchaseHideout(db, hideoutId, input);
+          if (result.rowsAffected === 0)
+            return errorResponse("Failed to purchase hideout");
+          // Mutate step 2 - set hideout
+          await insertVillageStructureForPurchaseHideout(db, newStructures, hideoutId);
+          await updateUserDataForPurchaseHideout(db, hideoutId, input);
+          await insertConversationForPurchaseHideout(db, fetchedClan);
+          await insertSectorForPurchaseHideout(db, input, hideoutId);
+          await insertVillageForPurchaseHideout(db, hideoutId, fetchedClan, input);
+          return true;
+        },
+      );
+      if (performed === null)
+        return errorResponse(
+          "This change is unavailable during a World War. Refresh and try again.",
+        );
+      if (performed !== true) return performed;
       return {
         success: true,
         message: "Hideout purchased successfully",
@@ -258,13 +303,17 @@ export const clanRouter = createTRPCRouter({
     .input(z.object({ clanId: z.string(), sector: z.int().nonnegative() }))
     .output(baseServerResponse)
     .mutation(async ({ ctx, input }) => {
-      const [user, faction, maps, structures, routes] = await Promise.all([
-        fetchUser(ctx.drizzle, ctx.userId),
-        fetchClan(ctx.drizzle, input.clanId),
-        fetchPublishedSectorMaps(ctx.drizzle, [input.sector], { revalidate: true }),
-        listStructuresForStrongholdRelocation(ctx.drizzle, input.clanId),
-        listRoutesForStrongholdRelocation(ctx.drizzle, input.clanId),
-      ]);
+      const [user, faction, maps, structures, routes, activeWorldWar] =
+        await Promise.all([
+          fetchUser(ctx.drizzle, ctx.userId),
+          fetchClan(ctx.drizzle, input.clanId),
+          fetchPublishedSectorMaps(ctx.drizzle, [input.sector], { revalidate: true }),
+          listStructuresForStrongholdRelocation(ctx.drizzle, input.clanId),
+          listRoutesForStrongholdRelocation(ctx.drizzle, input.clanId),
+          findActiveWorldWar(ctx.drizzle),
+        ]);
+      if (activeWorldWar)
+        return errorResponse("You cannot relocate a Stronghold during a World War");
       if (
         !faction ||
         !user.isOutlaw ||
@@ -567,14 +616,18 @@ export const clanRouter = createTRPCRouter({
     .output(userDeltaResponseSchema)
     .mutation(async ({ ctx, input }) => {
       // Fetch
-      const [user, fetchedClan] = await Promise.all([
+      const [user, fetchedClan, activeWorldWar] = await Promise.all([
         fetchUser(ctx.drizzle, ctx.userId),
         fetchClan(ctx.drizzle, input.clanId),
+        findActiveWorldWar(ctx.drizzle),
       ]);
       const groupLabel = user.isOutlaw ? "faction" : "clan";
       const locationLabel = user.isOutlaw ? "syndicate" : "village";
       // Guards
       if (!fetchedClan) return errorResponse(`${groupLabel} not found`);
+      if (activeWorldWar && isOutlawFaction(fetchedClan, user)) {
+        return errorResponse("You cannot join a faction during a World War");
+      }
       if (!fetchedClan.leaderId) return errorResponse("No leader currently");
       if (user.clanId) return errorResponse(`Already in a ${groupLabel}`);
       if (
@@ -589,7 +642,17 @@ export const clanRouter = createTRPCRouter({
         return errorResponse(`Rank must be at least ${CLAN_RANK_REQUIREMENT}`);
       }
       // Mutate
-      await insertRequest(ctx.drizzle, user.userId, fetchedClan.leaderId, "CLAN");
+      const changed = await withWorldWarFreeze(
+        ctx.drizzle,
+        isOutlawFaction(fetchedClan, user) && fetchedClan.villageId,
+        async (db) => {
+          return insertRequest(db, user.userId, fetchedClan.leaderId, "CLAN");
+        },
+      );
+      if (changed === null)
+        return errorResponse(
+          "This change is unavailable during a World War. Refresh and try again.",
+        );
       // Asking to join is the story step; the leader decides when to accept.
       const questData = await recordOnboardingTask({
         client: ctx.drizzle,
@@ -670,9 +733,10 @@ export const clanRouter = createTRPCRouter({
     .output(baseServerResponse)
     .mutation(async ({ ctx, input }) => {
       // Fetch: the caller's clan follows their own membership, so leader changes are seen
-      const [request, user] = await Promise.all([
+      const [request, user, activeWorldWar] = await Promise.all([
         findClanRequestForAcceptRequest(ctx.drizzle, input.id),
         findCallerClanForAcceptRequest(ctx.drizzle, ctx.userId),
+        findActiveWorldWar(ctx.drizzle),
       ]);
       if (!request) throw serverError("NOT_FOUND", "Request not found");
       if (!user) throw serverError("NOT_FOUND", missingUserMessage(ctx.userId));
@@ -685,6 +749,9 @@ export const clanRouter = createTRPCRouter({
       if (!user.clanId) return errorResponse(`Not in a ${groupLabel}`);
       if (!fetchedClan) return errorResponse(`${groupLabel} not found`);
       if (!requester) return errorResponse("Requester not found");
+      if (activeWorldWar && isOutlawFaction(fetchedClan, user, requester)) {
+        return errorResponse("Players cannot join a faction during a World War");
+      }
       if (Number(fetchedClan.memberCount) >= CLAN_MAX_MEMBERS)
         return errorResponse(`${groupLabel} is full`);
       if (!checkClanLeadership(user.userId, fetchedClan)) {
@@ -713,13 +780,23 @@ export const clanRouter = createTRPCRouter({
         return errorResponse(`Rank must be at least ${CLAN_RANK_REQUIREMENT}`);
       }
       // Mutate: the request, the requester and the clan's capacity change together or not at all
-      const accepted = await executeAcceptClanRequest(ctx.drizzle, {
-        requestId: request.id,
-        leaderId: fetchedClan.leaderId,
-        requesterId: requester.userId,
-        clanId: fetchedClan.id,
-        hideoutVillageId: fetchedClan.hasHideout ? fetchedClan.villageId : null,
-      });
+      const accepted = await withWorldWarFreeze(
+        ctx.drizzle,
+        isOutlawFaction(fetchedClan, user, requester) && fetchedClan.villageId,
+        async (db) => {
+          return executeAcceptClanRequest(db, {
+            requestId: request.id,
+            leaderId: fetchedClan.leaderId,
+            requesterId: requester.userId,
+            clanId: fetchedClan.id,
+            hideoutVillageId: fetchedClan.hasHideout ? fetchedClan.villageId : null,
+          });
+        },
+      );
+      if (accepted === null)
+        return errorResponse(
+          "This change is unavailable during a World War. Refresh and try again.",
+        );
       if (accepted.rowsAffected !== 2) {
         return errorResponse(
           `The request changed or the ${groupLabel} is full. Refresh and try again`,
@@ -750,6 +827,7 @@ export const clanRouter = createTRPCRouter({
         clanWithName,
         villageWithName,
         moderationResult,
+        activeWorldWar,
       ] = await Promise.all([
         fetchUser(ctx.drizzle, ctx.userId),
         fetchVillage(ctx.drizzle, input.villageId),
@@ -757,6 +835,7 @@ export const clanRouter = createTRPCRouter({
         fetchClanByName(ctx.drizzle, input.name),
         findVillageForCreateClan(ctx.drizzle, input),
         checkForBadWords(input.name),
+        findActiveWorldWar(ctx.drizzle),
       ]);
       // Derived
       const villageId = villageData?.id;
@@ -764,6 +843,12 @@ export const clanRouter = createTRPCRouter({
       const groupLabel = user.isOutlaw ? "faction" : "clan";
       const locationLabel = user.isOutlaw ? "syndicate" : "village";
       // Guards
+      if (
+        activeWorldWar &&
+        isOutlawFaction({ villageId, village: villageData }, user)
+      ) {
+        return errorResponse("You cannot create a faction during a World War");
+      }
       if (!villageData) return errorResponse(`${locationLabel} not found`);
       if (!structure) return errorResponse(`${groupLabel} hall not found`);
       if (clanWithName)
@@ -790,12 +875,24 @@ export const clanRouter = createTRPCRouter({
       if (!moderationResult.success) return moderationResult;
       // Reduce money
       const clanId = nanoid();
-      const result = await updateUserDataForCreateClan(ctx.drizzle, clanId, user);
-      if (result.rowsAffected === 0) {
-        return errorResponse(`Already in a ${groupLabel} or not enough ryo`);
-      }
-      // Mutate
-      await insertClanForCreateClan(ctx.drizzle, clanId, villageData, input, user);
+      const performed = await withWorldWarFreeze(
+        ctx.drizzle,
+        isOutlawFaction({ villageId, village: villageData }, user) && villageId,
+        async (db) => {
+          const result = await updateUserDataForCreateClan(db, clanId, user);
+          if (result.rowsAffected === 0) {
+            return errorResponse(`Already in a ${groupLabel} or not enough ryo`);
+          }
+          // Mutate
+          await insertClanForCreateClan(db, clanId, villageData, input, user);
+          return true;
+        },
+      );
+      if (performed === null)
+        return errorResponse(
+          "This change is unavailable during a World War. Refresh and try again.",
+        );
+      if (performed !== true) return performed;
       // Create
       return {
         success: true,
@@ -920,12 +1017,13 @@ export const clanRouter = createTRPCRouter({
     .output(userDeltaResponseSchema)
     .mutation(async ({ ctx, input }) => {
       // Fetch
-      const [user, fetchedClan, otherMember] = await Promise.all([
+      const [user, fetchedClan, otherMember, activeWorldWar] = await Promise.all([
         fetchUser(ctx.drizzle, ctx.userId),
         fetchClan(ctx.drizzle, input.clanId),
         input.memberId !== ctx.userId
           ? findUserById(ctx.drizzle, input.memberId)
           : undefined,
+        findActiveWorldWar(ctx.drizzle),
       ]);
       const member = input.memberId === ctx.userId ? user : otherMember;
       const groupLabel = user.isOutlaw ? "faction" : "clan";
@@ -942,6 +1040,17 @@ export const clanRouter = createTRPCRouter({
       );
       // Guards
       if (!member) return errorResponse("Member not found");
+      const isMemberToAssassinPromotion =
+        !isMemberLeader && !isMemberColeader && member.isOutlaw && !isMemberAssassin;
+      if (
+        activeWorldWar &&
+        isOutlawFaction(fetchedClan, member) &&
+        !isMemberToAssassinPromotion
+      ) {
+        return errorResponse(
+          "You cannot change faction leaders or co-leaders during a World War",
+        );
+      }
       if (member.userId === user.userId) return errorResponse("Not yourself");
       if (isMemberLeader)
         return errorResponse(`${groupLabel} leader cannot be promoted`);
@@ -1003,12 +1112,23 @@ export const clanRouter = createTRPCRouter({
         );
       }
       // Mutate
-      await Promise.all([
-        updateClanForPromoteMember(ctx.drizzle, updateData, fetchedClan),
-        ...(isMemberColeader && hadHideout
-          ? [setClanVillageKage(ctx.drizzle, input.memberId, fetchedClan.villageId)]
-          : []),
-      ]);
+      const changed = await withWorldWarFreeze(
+        ctx.drizzle,
+        isOutlawFaction(fetchedClan, member) &&
+          !isMemberToAssassinPromotion &&
+          fetchedClan.villageId,
+        async (db) => {
+          await updateClanForPromoteMember(db, updateData, fetchedClan);
+          if (isMemberColeader && hadHideout) {
+            await setClanVillageKage(db, input.memberId, fetchedClan.villageId);
+          }
+          return true;
+        },
+      );
+      if (changed === null)
+        return errorResponse(
+          "This change is unavailable during a World War. Refresh and try again.",
+        );
       // Create
       return {
         success: true,
@@ -1031,12 +1151,13 @@ export const clanRouter = createTRPCRouter({
     .output(userDeltaResponseSchema)
     .mutation(async ({ ctx, input }) => {
       // Fetch
-      const [user, clanData, otherMember] = await Promise.all([
+      const [user, clanData, otherMember, activeWorldWar] = await Promise.all([
         fetchUser(ctx.drizzle, ctx.userId),
         fetchClan(ctx.drizzle, input.clanId),
         input.memberId !== ctx.userId
           ? findUserById(ctx.drizzle, input.memberId)
           : undefined,
+        findActiveWorldWar(ctx.drizzle),
       ]);
       const member = input.memberId === ctx.userId ? user : otherMember;
       // Derived
@@ -1050,6 +1171,15 @@ export const clanRouter = createTRPCRouter({
       // Guards
       if (!clanData) return errorResponse(`${groupLabel} not found`);
       if (!member) return errorResponse("Member not found");
+      if (
+        activeWorldWar &&
+        isOutlawFaction(clanData, member) &&
+        (isMemberLeader || isMemberColeader)
+      ) {
+        return errorResponse(
+          "You cannot change faction leaders or co-leaders during a World War",
+        );
+      }
       if (!isLeader && !isColeader && !canEdit) return errorResponse(`Not allowed`);
       if (isMemberLeader)
         return errorResponse(`New ${groupLabel} leader must be promoted first`);
@@ -1067,7 +1197,17 @@ export const clanRouter = createTRPCRouter({
         ...(assasinField ? { [assasinField]: null } : {}),
       };
       // Mutate
-      await updateClanForDemoteMember(ctx.drizzle, updateData, clanData);
+      const changed = await withWorldWarFreeze(
+        ctx.drizzle,
+        isOutlawFaction(clanData, member) && isMemberColeader && clanData.villageId,
+        async (db) => {
+          return updateClanForDemoteMember(db, updateData, clanData);
+        },
+      );
+      if (changed === null)
+        return errorResponse(
+          "This change is unavailable during a World War. Refresh and try again.",
+        );
       // Create
       return {
         success: true,
@@ -1085,16 +1225,18 @@ export const clanRouter = createTRPCRouter({
     .output(userDeltaResponseSchema)
     .mutation(async ({ ctx, input }) => {
       // Fetch
-      const [user, fetchedClan, otherMember, settings] = await Promise.all([
-        input.memberId === ctx.userId
-          ? findMembershipUserCache(ctx.drizzle, ctx.userId)
-          : fetchUser(ctx.drizzle, ctx.userId),
-        fetchClan(ctx.drizzle, input.clanId),
-        input.memberId !== ctx.userId
-          ? findUserById(ctx.drizzle, input.memberId)
-          : undefined,
-        input.memberId === ctx.userId ? fetchAllGameSettings(ctx.drizzle) : undefined,
-      ]);
+      const [user, fetchedClan, otherMember, settings, activeWorldWar] =
+        await Promise.all([
+          input.memberId === ctx.userId
+            ? findMembershipUserCache(ctx.drizzle, ctx.userId)
+            : fetchUser(ctx.drizzle, ctx.userId),
+          fetchClan(ctx.drizzle, input.clanId),
+          input.memberId !== ctx.userId
+            ? findUserById(ctx.drizzle, input.memberId)
+            : undefined,
+          input.memberId === ctx.userId ? fetchAllGameSettings(ctx.drizzle) : undefined,
+          findActiveWorldWar(ctx.drizzle),
+        ]);
       const member = input.memberId === ctx.userId ? user : otherMember;
       if (!user) return errorResponse("User not found");
       // Derived
@@ -1107,6 +1249,11 @@ export const clanRouter = createTRPCRouter({
       // Guards
       if (!fetchedClan) return errorResponse(`${groupLabel} not found`);
       if (!member) return errorResponse("Member not found");
+      if (activeWorldWar && isOutlawFaction(fetchedClan, user, member)) {
+        return errorResponse(
+          "You cannot kick members from your faction during a World War",
+        );
+      }
       if (isMemberLeader && !canEdit)
         return errorResponse(`Cannot kick ${groupLabel} leader`);
       if (fetchedClan.villageId !== user.villageId)
@@ -1115,9 +1262,20 @@ export const clanRouter = createTRPCRouter({
       if (!isLeader && isMemberColeader && !canEdit)
         return errorResponse(`Only ${groupLabel} leader can kick`);
       // Mutate
-      const membership = await removeFromClan(ctx.drizzle, fetchedClan, member, [
-        `Kicked by ${user.username}`,
-      ]);
+      const protectFaction = isOutlawFaction(fetchedClan, member);
+      const membership = await withWorldWarFreeze(
+        ctx.drizzle,
+        protectFaction && fetchedClan.villageId,
+        (db) =>
+          removeFromClan(
+            db,
+            fetchedClan,
+            member,
+            [`Kicked by ${user.username}`],
+            undefined,
+            protectFaction,
+          ),
+      );
       if (membership === null)
         return errorResponse("Membership changed. Please try again.");
       // Create
@@ -1141,16 +1299,20 @@ export const clanRouter = createTRPCRouter({
     .output(userDeltaResponseSchema)
     .mutation(async ({ ctx, input }) => {
       // Fetch
-      let [user, fetchedClan, settings] = await Promise.all([
+      let [user, fetchedClan, settings, activeWorldWar] = await Promise.all([
         fetchActionUser(ctx.drizzle, ctx.userId),
         fetchClan(ctx.drizzle, input.clanId),
         fetchAllGameSettings(ctx.drizzle),
+        findActiveWorldWar(ctx.drizzle),
       ]);
       const groupLabel = user?.isOutlaw ? "faction" : "clan";
       const locationLabel = user?.isOutlaw ? "syndicate" : "village";
       // Guards
       if (!fetchedClan) return errorResponse(`${groupLabel} not found`);
       if (!user.clanId) return errorResponse(`Not in a ${groupLabel}`);
+      if (activeWorldWar && isOutlawFaction(fetchedClan, user)) {
+        return errorResponse("You cannot leave your faction during a World War");
+      }
       const readiness = prepareActionReadiness(user, settings);
       if (readiness.error) return errorResponse(readiness.error);
       user = readiness.user;
@@ -1159,12 +1321,19 @@ export const clanRouter = createTRPCRouter({
         return errorResponse(`Wrong ${locationLabel}`);
       }
       // Derived
-      const membership = await removeFromClan(
+      const protectFaction = isOutlawFaction(fetchedClan, user);
+      const membership = await withWorldWarFreeze(
         ctx.drizzle,
-        fetchedClan,
-        user,
-        [`Left ${groupLabel} on own accord`],
-        readiness,
+        protectFaction && fetchedClan.villageId,
+        (db) =>
+          removeFromClan(
+            db,
+            fetchedClan,
+            user,
+            [`Left ${groupLabel} on own accord`],
+            readiness,
+            protectFaction,
+          ),
       );
       if (membership === null)
         return errorResponse("Your status changed. Please try leaving again.");
@@ -1213,11 +1382,12 @@ export const clanRouter = createTRPCRouter({
     .output(baseServerResponse)
     .mutation(async ({ ctx, input }) => {
       // Fetch
-      let [user, clanData, village, settings] = await Promise.all([
+      let [user, clanData, village, settings, activeWorldWar] = await Promise.all([
         fetchActionUser(ctx.drizzle, ctx.userId),
         fetchClan(ctx.drizzle, input.clanId),
         fetchVillage(ctx.drizzle, input.villageId),
         fetchAllGameSettings(ctx.drizzle),
+        findActiveWorldWar(ctx.drizzle),
       ]);
       const readiness = prepareActionReadiness(user, settings);
       if (readiness.error) return errorResponse(readiness.error);
@@ -1232,6 +1402,21 @@ export const clanRouter = createTRPCRouter({
       if (!user.clanId)
         return errorResponse(`Must be within the ${groupLabel} to challenge`);
       if (!clanData) return errorResponse(`${groupLabel} not found`);
+      if (
+        activeWorldWar &&
+        isOutlawFaction(
+          {
+            villageId: clanData.villageId,
+            hasHideout: clanData.hasHideout,
+            village: clanData.village ?? village,
+          },
+          user,
+        )
+      ) {
+        return errorResponse(
+          "You cannot challenge faction leadership during a World War",
+        );
+      }
       if (user.villageId !== village.id) return errorResponse(`Wrong ${locationLabel}`);
       if (clanData.id !== user.clanId) return errorResponse(`Wrong ${groupLabel}`);
       if (!hasRequiredRank(user.rank, CLAN_RANK_REQUIREMENT)) {
@@ -1947,9 +2132,10 @@ export const clanRouter = createTRPCRouter({
     .output(baseServerResponse)
     .mutation(async ({ ctx, input }) => {
       // Fetch
-      const [user, fetchedClan] = await Promise.all([
+      const [user, fetchedClan, activeWorldWar] = await Promise.all([
         fetchUser(ctx.drizzle, ctx.userId),
         fetchClan(ctx.drizzle, input.clanId),
+        findActiveWorldWar(ctx.drizzle),
       ]);
 
       // Derived
@@ -1959,13 +2145,28 @@ export const clanRouter = createTRPCRouter({
 
       // Guards
       if (!fetchedClan) return errorResponse(`${groupLabel} not found`);
+      if (activeWorldWar && isOutlawFaction(fetchedClan)) {
+        return errorResponse(
+          "You cannot change faction leaders or co-leaders during a World War",
+        );
+      }
       if (!isLeader && !canEdit)
         return errorResponse("Only leader or staff can clear leadership");
       if (fetchedClan.villageId !== user.villageId && isLeader)
         return errorResponse(user.isOutlaw ? "!= syndicate" : "!= village");
 
       // Mutate - Clear all co-leader and assassin slots
-      await updateClanForClearLeadership(ctx.drizzle, fetchedClan);
+      const changed = await withWorldWarFreeze(
+        ctx.drizzle,
+        isOutlawFaction(fetchedClan) && fetchedClan.villageId,
+        async (db) => {
+          return updateClanForClearLeadership(db, fetchedClan);
+        },
+      );
+      if (changed === null)
+        return errorResponse(
+          "This change is unavailable during a World War. Refresh and try again.",
+        );
 
       return {
         success: true,
@@ -2024,6 +2225,7 @@ export const removeFromClan = async (
   user: UserData,
   reasons: string[],
   readiness?: ActionReadinessWrite,
+  inTransaction = false,
 ): Promise<UserCachePatch | null | undefined> => {
   // Derived
   const userId = user.userId;
@@ -2063,41 +2265,56 @@ export const removeFromClan = async (
     const saved = await updateUserDataForRemoveFromClan(client, userId, readiness);
     if (!saved.rowsAffected) return null;
   }
+  const sequential = inTransaction || isTransactionClient(client);
   const disbands =
     !otherUser && ["HIDEOUT", "STRONGHOLD"].includes(clanData.village?.type);
   const cleanup = async () => {
     // Trade ends first, so a settlement whose caravans could not be called off is not deleted.
     if (disbands) await closeVillageTrade(client, clanData.villageId);
-    await Promise.all([
-      ...(readiness?.where ? [] : [updateUserDataForRemoveFromClan(client, userId)]),
-      deleteUserRequestForRemoveFromClan(client, userId),
-      deleteBattleQueueMembersForUser(client, userId),
-      insertActionLogForRemoveFromClan(client, userId, reasons, clanData, user),
+    const writes: (() => Promise<unknown>)[] = [
+      ...(readiness?.where
+        ? []
+        : [() => updateUserDataForRemoveFromClan(client, userId)]),
+      () => deleteUserRequestForRemoveFromClan(client, userId),
+      () => deleteBattleQueueMembersForUser(client, userId),
+      () => insertActionLogForRemoveFromClan(client, userId, reasons, clanData, user),
       ...(disbands
         ? [
-            deleteVillageForRemoveFromClan(client, clanData),
-            deleteVillageStructureForRemoveFromClan(client, clanData),
-            deleteWarForRemoveFromClan(client, clanData),
-            deleteWarForRemoveFromClan2(client, clanData),
-            deleteWarAllyForRemoveFromClan(client, clanData),
-            deleteWarKillForRemoveFromClan(client, clanData),
-            deleteWarKillForRemoveFromClan2(client, clanData),
-            deleteSectorForRemoveFromClan(client, clanData),
+            () => deleteVillageForRemoveFromClan(client, clanData),
+            () => deleteVillageStructureForRemoveFromClan(client, clanData),
+            () => deleteWarForRemoveFromClan(client, clanData),
+            () => deleteWarForRemoveFromClan2(client, clanData),
+            () => deleteWarAllyForRemoveFromClan(client, clanData),
+            () => deleteWarKillForRemoveFromClan(client, clanData),
+            () => deleteWarKillForRemoveFromClan2(client, clanData),
+            () => deleteSectorForRemoveFromClan(client, clanData),
           ]
         : []),
       ...(!otherUser
         ? [
-            deleteClanForRemoveFromClan(client, clanData),
-            updateUserDataForRemoveFromClan2(client, clanData, userId),
+            () => deleteClanForRemoveFromClan(client, clanData),
+            () => updateUserDataForRemoveFromClan2(client, clanData, userId),
           ]
         : [
-            updateClanForRemoveFromClan(client, updateData, clanData),
-            updateVillageForRemoveFromClan(client, isLeader, otherUser, clanData, user),
+            () => updateClanForRemoveFromClan(client, updateData, clanData),
+            () =>
+              updateVillageForRemoveFromClan(
+                client,
+                isLeader,
+                otherUser,
+                clanData,
+                user,
+              ),
           ]),
-    ]);
+    ];
+    if (sequential) {
+      for (const write of writes) await write();
+    } else {
+      await Promise.all(writes.map((write) => write()));
+    }
     if (otherUser) await syncStrongholdMembership(client, clanData.villageId);
   };
-  if (readiness?.where) {
+  if (readiness?.where && !sequential) {
     // Cleanup follows the confirmed account claim off the response path. A delivery failure
     // can leave stale clan records for staff repair; it cannot grant currency or undo recovery.
     after(() =>

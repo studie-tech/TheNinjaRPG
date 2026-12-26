@@ -48,6 +48,8 @@ export const BOTID_PROTECTED_PROCEDURES = [
   "war.startWarMission",
   "war.completeWarMission",
   "war.attackWarCamp",
+  "war.decryptCypherHunt",
+  "war.startCypherBattle",
   "territoryWar.startBattle",
   "war.convertWarPoints",
   "quests.startQuest",
