@@ -39,7 +39,6 @@ import { SectorTravelHost } from "./SectorTravelHost";
 import { CHAT_BUTTON_LAYER, MobileSidebarStack } from "./shared/LayoutChrome";
 import type { GameLayoutRenderProps } from "./shared/layoutTypes";
 import {
-  isClerkElement,
   keepSheetOpenForClerk,
   SIDEBAR_COLUMNS_SHOWN_QUERY,
 } from "./shared/layoutUtils";
@@ -73,6 +72,15 @@ export function SectorGameLayout(props: GameLayoutRenderProps) {
   const isGuidedTutorial = isTutorialActive(userData);
   const travelNavigation = useTravelNavigation(!!location, userData);
 
+  // Desktop drawers stay open over the map, but the controls need the same space.
+  // Let Radix dismiss on pointer or focus so it leaves focus with the controls.
+  const handleDrawerOutside = (event: Pick<Event, "target" | "preventDefault">) => {
+    if (!isDesktop) return keepSheetOpenForClerk(event);
+    const isMapControl =
+      event.target instanceof Node && travelNavigation.controls?.contains(event.target);
+    if (!isMapControl) event.preventDefault();
+  };
+
   const warning = props.shownNotifications.find((n) => n.color === "red");
   const playerMenu = (
     <Sheet
@@ -101,10 +109,7 @@ export function SectorGameLayout(props: GameLayoutRenderProps) {
           if (document.activeElement?.closest(".player-status-expand"))
             event.preventDefault();
         }}
-        onInteractOutside={(event) => {
-          if (isDesktop) event.preventDefault();
-          else keepSheetOpenForClerk(event);
-        }}
+        onInteractOutside={handleDrawerOutside}
       >
         <SheetHeader className="sector-drawer-header flex-row items-center space-y-0 text-left">
           <SheetClose className="sector-drawer-close" aria-label="Close player menu">
@@ -166,8 +171,8 @@ export function SectorGameLayout(props: GameLayoutRenderProps) {
         }}
         data-reading-surface
         onInteractOutside={(event) => {
-          if (isDesktop || isGuidedTutorial || isClerkElement(event.target))
-            event.preventDefault();
+          if (!isDesktop && isGuidedTutorial) event.preventDefault();
+          else handleDrawerOutside(event);
         }}
       >
         <SheetHeader className="sector-drawer-header flex-row-reverse items-center space-y-0 text-right">

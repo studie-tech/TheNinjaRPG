@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "bun:test";
 import { act, cleanup, fireEvent, render, waitFor } from "@testing-library/react";
 import * as dynamic from "next/dynamic";
 import { createRef, useContext, useEffect, useState } from "react";
+import { createPortal } from "react-dom";
 import * as playerStatus from "@/components/layout/SectorPlayerStatus";
 import type { GameLayoutRenderProps } from "@/components/layout/shared/layoutTypes";
 import { layoutVariantClasses } from "@/components/layout/shared/layoutVariants";
@@ -11,6 +12,7 @@ import type { VillageStructure } from "@/drizzle/schema";
 import * as navigation from "@/hooks/navigation";
 import * as gameLayout from "@/hooks/useGameLayout";
 import * as media from "@/hooks/useMediaQuery";
+import { ContentBoxHeaderActions } from "@/layout/ContentBoxHeaderActions";
 import * as help from "@/layout/LowerRightHelpBtn";
 import * as queueNotice from "@/layout/QueueNotice";
 import { PUBLIC_PAGE_ROUTES } from "@/libs/browserRouteTelemetry";
@@ -658,6 +660,69 @@ describe("responsive sector menus", () => {
     expect(
       input.rightSideBarRef.current?.querySelector("#tutorial-profile"),
     ).toBeTruthy();
+  });
+  it("switches between desktop drawers and map controls without stealing focus", async () => {
+    isDesktop = true;
+    const input = props();
+    input.userData = { ...input.userData, tutorialOn: false } as never;
+    const headerRef = createRef<HTMLDivElement>();
+    const titleRef = createRef<HTMLDivElement>();
+    function MapControls() {
+      const controls = useContext(TravelNavigationContext)?.controls;
+      return controls
+        ? createPortal(
+            <ContentBoxHeaderActions
+              headerRef={headerRef}
+              titleRef={titleRef}
+              label="Travel"
+              collapsedLabel="Map controls"
+            >
+              <button type="button">Quick travel</button>
+            </ContentBoxHeaderActions>,
+            controls,
+          )
+        : null;
+    }
+    vi.spyOn(travelHost, "SectorTravelHost").mockReturnValue(<MapControls />);
+    vi.spyOn(Element.prototype, "getClientRects").mockReturnValue([
+      new window.DOMRect(0, 0, 200, 200),
+    ] as unknown as DOMRectList);
+    function Layout() {
+      const [left, setLeft] = useState(true);
+      const [right, setRight] = useState(true);
+      return (
+        <SectorGameLayout
+          {...input}
+          leftSideBarOpen={left}
+          rightSideBarOpen={right}
+          onLeftSideBarOpenChange={setLeft}
+          onRightSideBarOpenChange={setRight}
+        />
+      );
+    }
+    const view = render(<Layout />);
+    await act(async () => flushRadixFocus());
+    const trigger = view.getByRole("button", { name: "Map controls" });
+    fireEvent.pointerDown(trigger);
+    act(() => trigger.focus());
+    fireEvent.click(trigger);
+    await act(async () => flushRadixFocus());
+    expect(view.queryAllByRole("dialog")).toHaveLength(0);
+    expect(document.activeElement).toBe(trigger);
+    expect(trigger.getAttribute("aria-expanded")).toBe("true");
+    for (const key of ["m", "/"]) {
+      fireEvent.keyDown(trigger, { key });
+      expect(view.getByRole("dialog", { name: "Game menu" })).toBeTruthy();
+      expect(trigger.getAttribute("aria-expanded")).toBe("false");
+      act(() => trigger.focus());
+      await act(async () => flushRadixFocus());
+      expect(view.queryByRole("dialog")).toBeNull();
+      expect(document.activeElement).toBe(trigger);
+      fireEvent.click(trigger);
+      expect(trigger.getAttribute("aria-expanded")).toBe("true");
+    }
+    fireEvent.keyDown(trigger, { key: "Escape" });
+    expect(trigger.getAttribute("aria-expanded")).toBe("false");
   });
   it("lets desktop map interactions keep the open nonmodal sidebar", async () => {
     isDesktop = true;

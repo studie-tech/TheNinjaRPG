@@ -11,6 +11,7 @@ import {
 import { useContext, useEffect, useRef, useState } from "react";
 import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
 import { useLocalStorage } from "@/hooks/localstorage";
+import { DISMISS_HEADER_ACTIONS } from "@/hooks/useHeaderActionsFocus";
 import { ActivityDockButton } from "@/layout/ActivityDockButton";
 import Link from "@/layout/Link";
 import type { NavBarDropdownLink } from "@/libs/menus";
@@ -91,8 +92,13 @@ export function SectorDock({
       if (event.repeat || event.shiftKey || isTravelKeyBlocked(event)) return;
       const key = event.key.toLowerCase();
       if (key === "r") setPanel("wheel");
-      else if (key === "m" || key === "/") onRightSideBarOpenChange(true);
-      else if (key === "v" || /^[1-8]$/.test(key))
+      else if (key === "m" || key === "/") {
+        // Keyboard shortcuts skip the outside press that closes map controls.
+        dock.current
+          ?.querySelector('[data-content-box-actions][data-expanded="true"]')
+          ?.dispatchEvent(new Event(DISMISS_HEADER_ACTIONS));
+        onRightSideBarOpenChange(true);
+      } else if (key === "v" || /^[1-8]$/.test(key))
         dock.current
           ?.querySelector<HTMLElement>(`[data-key="${key}"] :is(button,a)`)
           ?.click();
