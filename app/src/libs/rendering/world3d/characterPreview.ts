@@ -404,9 +404,20 @@ const portraitCrownLift = (
     if (!(mesh instanceof SkinnedMesh)) return;
     const index = mesh.skeleton.bones.indexOf(head);
     if (index < 0) return;
-    const joints = mesh.geometry.getAttribute("skinIndex");
-    for (let i = 0; i < joints.count; i++) {
-      if (joints.getX(i) !== index) continue;
+    const influences = ["", "1"].flatMap((suffix) => {
+      const joints = mesh.geometry.getAttribute(`skinIndex${suffix}`);
+      const weights = mesh.geometry.getAttribute(`skinWeight${suffix}`);
+      return joints && weights ? [{ joints, weights }] : [];
+    });
+    const count = mesh.geometry.getAttribute("position").count;
+    for (let i = 0; i < count; i++) {
+      // Match the rig's head region across compact and eight-weight skins.
+      let headWeight = 0;
+      for (const { joints, weights } of influences)
+        for (let lane = 0; lane < weights.itemSize; lane++)
+          if (joints.getComponent(i, lane) === index)
+            headWeight += weights.getComponent(i, lane);
+      if (headWeight <= 0.5) continue;
       mesh.getVertexPosition(i, point).applyMatrix4(mesh.matrixWorld);
       top = Math.max(top, point.y);
     }

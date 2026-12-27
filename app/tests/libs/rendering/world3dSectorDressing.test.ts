@@ -137,9 +137,9 @@ it("mixes palms into the sandy woodland margin without changing trunk clearances
   const cedars = group("woodland.cedar", [
     shore.clone(),
     margin.clone(),
-    interior,
-    village,
-    snow,
+    interior.clone(),
+    village.clone(),
+    snow.clone(),
   ]);
   const palms = group("tree.desert.palm", [palm]);
   const groups = new Map([cedars, palms]);

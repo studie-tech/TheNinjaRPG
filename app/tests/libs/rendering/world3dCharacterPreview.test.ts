@@ -23,6 +23,7 @@ import * as appearances from "@/libs/rendering/world3d/characterAppearance";
 import { configureCharacterEquipment } from "@/libs/rendering/world3d/characterEquipment";
 import { configureCharacterFlames } from "@/libs/rendering/world3d/characterFlames";
 import { createCharacterModelPreviewScene } from "@/libs/rendering/world3d/characterPreview";
+import { configureCharacterSkinning } from "@/libs/rendering/world3d/characterSkinning";
 import * as fitted from "@/libs/rendering/world3d/fittedAppearance";
 import * as scenes from "@/libs/rendering/world3d/scene";
 import { DEFAULT_VISUAL_EFFECTS, worldDetails } from "@/libs/visualEffects";
@@ -435,23 +436,38 @@ it("keeps face framing on the head through turning and pose edits, independent o
 it("fits tall hair once and keeps face magnification stable through turns", async () => {
   const f = await fixture();
   const head = f.actor.skeleton.bones[0]!;
+  const arm = new Bone();
   const geometry = new BufferGeometry();
+  // Three hair tips with equal head weights in different slots and a higher
+  // arm vertex whose unused first slot happens to name the head.
   geometry.setAttribute(
     "position",
-    new Float32BufferAttribute([0, 2.2, 0, 0.1, 2.1, 0, -0.1, 2.1, 0], 3),
+    new Float32BufferAttribute([0, 2.2, 0, 0.1, 2.2, 0, -0.1, 2.2, 0, 0, 3, 0], 3),
   );
-  geometry.setAttribute("skinIndex", new Uint16BufferAttribute(new Uint16Array(12), 4));
+  geometry.setAttribute(
+    "skinIndex",
+    new Uint16BufferAttribute([0, 1, 1, 0, 1, 0, 0, 1], 2),
+  );
   geometry.setAttribute(
     "skinWeight",
-    new Float32BufferAttribute([1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0], 4),
+    new Float32BufferAttribute([0.8, 0.2, 0.2, 0.8, 0.2, 0, 0, 1], 2),
   );
+  geometry.setAttribute(
+    "skinIndex1",
+    new Uint16BufferAttribute(new Uint16Array(16), 4),
+  );
+  const extra = new Float32BufferAttribute(new Float32Array(16), 4);
+  extra.setW(2, 0.8);
+  geometry.setAttribute("skinWeight1", extra);
   const hair = new SkinnedMesh(geometry, new MeshBasicMaterial());
-  f.actor.root.add(hair);
+  f.actor.root.add(hair, arm);
   f.actor.root.updateMatrixWorld(true);
-  hair.bind(new Skeleton([head]));
+  hair.bind(new Skeleton([head, arm]));
+  const material = hair.material;
+  cleanups.push(configureCharacterSkinning(hair));
   cleanups.push(() => {
     geometry.dispose();
-    hair.material.dispose();
+    material.dispose();
     hair.skeleton.dispose();
   });
   const sample = vi.spyOn(hair, "getVertexPosition");
@@ -459,8 +475,8 @@ it("fits tall hair once and keeps face magnification stable through turns", asyn
   const bounds = f.game.fit.mock.lastCall?.[0];
   expect(bounds?.getSize(new Vector3()).y).toBeCloseTo(1.7 * 0.315);
   const y = bounds!.getCenter(new Vector3()).y;
-  expect(y).toBeGreaterThan(1.8);
-  expect(y).toBeLessThan(1.95);
+  expect(y).toBeCloseTo(2.2 - 1.7 * (0.215 - 0.023));
+  expect(sample.mock.calls.map(([vertex]) => vertex)).toEqual([0, 1, 2]);
   f.scene.setInspection({ direction: 3, playing: false, time: 0.6 });
   f.tick(1000);
   expect(f.game.controls.target.y).toBeCloseTo(y);
