@@ -243,66 +243,22 @@ export const createWorldSprites = async (
     (entry) => isWindSprite(entry.sprite) && entry.description.wind != null,
   );
   const groundDetails = entries.filter((entry) => entry.description.small);
-  let flatGround: Container | null = null;
   let detailZoom = Number.NaN;
-  let attached: {
-    ground?: RenderLayer;
-    world: RenderLayer;
-    ui: RenderLayer;
-    offsetY: number;
-  } | null = null;
   const contacts = entries.filter((entry) => entry.shadow);
   return {
     container,
     entries,
     missing,
     dispose,
-    /** Render layers preserve scope ownership/transforms while keeping identity pins outside physical lighting. */
-    attachLayers: (
-      layers: { ground?: RenderLayer; world: RenderLayer; ui: RenderLayer },
-      offsetY = 0,
-    ) => {
-      if (
-        attached &&
-        attached.ground === layers.ground &&
-        attached.world === layers.world &&
-        attached.ui === layers.ui &&
-        attached.offsetY === offsetY
-      )
-        return;
-      attached = { ...layers, offsetY };
+    /** Keep pins outside physical lighting while contact shadows stay beneath the depth layer. */
+    attachLayers: ({ world, ui }: { world: RenderLayer; ui: RenderLayer }) => {
       worldShadows?.invalidate();
-      if (flatGround) flatGround.zIndex = -offsetY;
-      for (const entry of entries) {
-        // Draw contact masks after terrain, before upright artwork.
-        if (entry.shadow) layers.ground?.attach(entry.shadow);
-        entry.sprite.zIndex = -(entry.groundY + offsetY);
-        // Ground cover stays below upright scenery at every zoom; screen size controls only its fade.
-        if (
-          entry.description.small &&
-          layers.ground &&
-          !entry.description.mask &&
-          !entry.description.unlit
-        ) {
-          flatGround ??= new Container({
-            isRenderGroup: container.renderable,
-            label: "flat-ground",
-          });
-          if (!flatGround.parent) container.addChild(flatGround);
-          flatGround.zIndex = -offsetY;
-          if (entry.sprite.parent !== flatGround) flatGround.addChild(entry.sprite);
-          layers.ground.attach(flatGround);
-          continue;
-        }
-        if (flatGround && entry.sprite.parent === flatGround)
-          container.addChild(entry.sprite);
-        (entry.description.mask || entry.description.unlit
-          ? layers.ui
-          : layers.world
-        ).attach(entry.sprite);
+      for (const { sprite, description, groundY } of entries) {
+        sprite.zIndex = -groundY;
+        (description.mask || description.unlit ? ui : world).attach(sprite);
       }
-      layers.world.sortRenderLayerChildren();
-      layers.ui.sortRenderLayerChildren();
+      world.sortRenderLayerChildren();
+      ui.sortRenderLayerChildren();
     },
     animate: (frame: GameFrame, zoom: number, sampledWind?: WorldWind) => {
       if (disposed) return;
@@ -325,13 +281,6 @@ export const createWorldSprites = async (
           entry.sprite.renderable = entry.sprite.alpha > 0;
           if (entry.shadow) entry.shadow.renderable = entry.sprite.renderable;
         }
-        if (flatGround && !flatGround.children.length) {
-          flatGround.destroy();
-          flatGround = null;
-        }
-        flatGround?.sortChildren();
-        attached?.ground?.sortRenderLayerChildren();
-        attached?.world.sortRenderLayerChildren();
         worldShadows?.invalidate();
       }
       if (!wind.length && !hasGpuWind) return;

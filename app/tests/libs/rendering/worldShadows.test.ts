@@ -1264,9 +1264,6 @@ describe("physical world lighting", () => {
                 ? 1
                 : 0
             ]!,
-          acquireTexture() {
-            return { resource: Promise.resolve(Texture.EMPTY), release() {} };
-          },
           dispose() {},
         }));
       let drawn: Uint8Array = new Uint8Array();

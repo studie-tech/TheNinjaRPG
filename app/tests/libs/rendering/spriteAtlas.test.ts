@@ -106,7 +106,7 @@ describe("world sprite atlas ownership", () => {
     expect(view.uvs.x0).toBe(0.5 / 8 + NEAREST_TEXTURE_UV_BIAS);
     expect(view.uvs.y2).toBe(5 / 8 + NEAREST_TEXTURE_UV_BIAS);
   });
-  it("retires one derived texture binding without releasing another scene's active lease", async () => {
+  it("keeps a shared texture active under cache pressure until both scenes dispose", async () => {
     const resource = new Texture({
       source: new BufferImageSource({
         resource: new Uint8Array(4),
@@ -122,21 +122,20 @@ describe("world sprite atlas ownership", () => {
     const path = "/world-shadows/active-lease.png",
       other = "/world-shadows/idle-pressure.png";
     try {
-      const a = first.acquireTexture(path, 0),
-        b = second.acquireTexture(path, 0);
-      await Promise.all([a.resource, b.resource]);
-      a.release();
+      await Promise.all([first.texture(path, 0), second.texture(path, 0)]);
       first.dispose();
       await pressure.texture(other, 0);
       pressure.dispose();
       await new Promise((resolve) => setTimeout(resolve, 0));
       expect(unload.mock.calls.map(([url]) => url)).not.toContain(path);
-      expect(await b.resource).toBe(resource);
+      expect(await second.texture(path, 0)).toBe(resource);
       expect(
         load.mock.calls.filter(
           ([input]) => (input as unknown as { src: string }).src === path,
         ),
       ).toHaveLength(1);
+      second.dispose();
+      expect(unload).toHaveBeenCalledWith(path);
     } finally {
       first.dispose();
       second.dispose();
@@ -145,6 +144,7 @@ describe("world sprite atlas ownership", () => {
     }
   });
   it("fades barely resolved ground cover smoothly and restores it on zoom", async () => {
+    vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockReturnValue(null);
     const game = {
       own() {},
       signal: new AbortController().signal,
@@ -160,41 +160,29 @@ describe("world sprite atlas ownership", () => {
         y: 10,
         groundY: 0,
         small: true,
+        shadow: 0.2,
         opacity: 0.8,
       },
     ]);
     cleanups.push(() => art.dispose());
-    const layers = {
-      ground: new RenderLayer(),
-      world: new RenderLayer(),
-      ui: new RenderLayer(),
-    };
+    const layers = { world: new RenderLayer(), ui: new RenderLayer() };
     art.attachLayers(layers);
-    const sprite = art.entries[0]!.sprite;
-    const owner = art.container;
+    const { sprite, shadow } = art.entries[0]!;
     const frame = { now: 0, delta: 0, reducedMotion: false };
     art.animate(frame, 0.25);
     expect(sprite.alpha).toBe(0);
     expect(sprite.renderable).toBe(false);
-    expect(sprite.parent?.parentRenderLayer).toBe(layers.ground);
-    expect(sprite.parent?.isRenderGroup).toBe(true);
-    expect(sprite.parent?.parent).toBe(owner);
+    expect(shadow?.renderable).toBe(false);
     art.animate(frame, 0.625);
     expect(sprite.alpha).toBeCloseTo(0.4);
     expect(sprite.renderable).toBe(true);
+    expect(shadow?.renderable).toBe(true);
     art.animate(frame, 1);
     expect(sprite.alpha).toBe(0.8);
-    art.attachLayers(layers, 25);
-    expect(sprite.parent?.parentRenderLayer).toBe(layers.ground);
-    expect(sprite.parent?.zIndex).toBe(-25);
-    art.container.position.set(40, -30);
-    expect(sprite.getGlobalPosition()).toMatchObject({ x: 50, y: -20 });
-    expect(sprite.parent?.parentRenderLayer).toBe(layers.ground);
-    expect(sprite.parent?.parent).toBe(owner);
-    expect(layers.ground.renderLayerChildren).toHaveLength(1);
-    art.animate(frame, 1);
-    expect(sprite.parent?.parentRenderLayer).toBe(layers.ground);
-    expect(sprite.parent?.parent).toBe(owner);
+    expect(sprite.parent).toBe(art.container);
+    expect(sprite.parentRenderLayer).toBe(layers.world);
+    expect(shadow?.parent).toBe(art.container.children[0]!);
+    expect(layers.world.renderLayerChildren).toHaveLength(1);
   });
   it("samples fractional atlas cuts at integer texels and shares foot contact between views", () => {
     const pixels = new Uint8Array(16 * 16 * 4);
@@ -248,7 +236,7 @@ describe("world sprite atlas ownership", () => {
       own() {},
       signal: new AbortController().signal,
     } as unknown as GameRenderer;
-    const descriptions = ["decoration", "garden", "structure"].map((kind, i) => ({
+    const descriptions = ["structure", "decoration", "garden"].map((kind, i) => ({
       id: kind,
       kind,
       image: "padded-scenery.png",
@@ -258,32 +246,19 @@ describe("world sprite atlas ownership", () => {
       groundY: 24,
     }));
     const art = await createWorldSprites(game, descriptions);
-    const layers = {
-      ground: new RenderLayer(),
-      world: new RenderLayer(),
-      ui: new RenderLayer(),
-    };
-    art.attachLayers(layers, 100);
-    const actor = new Container();
-    actor.zIndex = -(30 + 100);
-    layers.world.attach(actor);
-    layers.world.sortRenderLayerChildren();
+    const layers = { world: new RenderLayer(), ui: new RenderLayer() };
+    art.attachLayers(layers);
     try {
-      expect(art.entries.map((e) => e.groundY)).toEqual([36, 36, 24]);
-      expect(layers.world.renderLayerChildren.indexOf(actor)).toBeGreaterThan(
-        layers.world.renderLayerChildren.indexOf(art.entries[0]!.sprite),
-      );
-      actor.zIndex = -(40 + 100);
-      layers.world.sortRenderLayerChildren();
-      expect(layers.world.renderLayerChildren.indexOf(actor)).toBeLessThan(
-        layers.world.renderLayerChildren.indexOf(art.entries[0]!.sprite),
-      );
-      expect(art.entries[0]!.sprite.position).toMatchObject({ x: 0, y: 40 });
-      art.attachLayers(layers, -50);
-      expect(art.entries[0]!.sprite.zIndex).toBe(14);
+      expect(art.entries.map((e) => e.groundY)).toEqual([24, 36, 36]);
+      expect(layers.world.renderLayerChildren.map((sprite) => sprite.label)).toEqual([
+        "decoration",
+        "garden",
+        "structure",
+      ]);
+      expect(art.entries[1]!.sprite.position).toMatchObject({ x: 40, y: 40 });
+      expect(art.entries[1]!.sprite.zIndex).toBe(-36);
     } finally {
       art.dispose();
-      actor.destroy();
       original.destroy(true);
     }
   });
@@ -323,26 +298,21 @@ describe("world sprite atlas ownership", () => {
       maxY: 28,
     });
   });
-  it("resolves logical scenery keys to native Bunny textures for both asset lease APIs", async () => {
+  it("resolves logical scenery keys to native Bunny textures regardless of requested width", async () => {
     const load = vi.spyOn(Assets, "load").mockImplementation(async () => Texture.WHITE);
     const assets = createSceneAssets();
     cleanups.push(() => assets.dispose());
     const source = WORLD_ASSET_SOURCES["/world-art/woodland-village.webp"]!;
-    const lease = assets.acquireTexture("/world-art/woodland-village.webp", 128);
-    try {
-      await lease.resource;
-      await assets.texture(source.material, 0, "nearest");
-      expect(load).toHaveBeenCalledWith(
-        expect.objectContaining({ src: textureImageUrl(source.image, 0) }),
-      );
-      expect(load).toHaveBeenCalledWith(
-        expect.objectContaining({
-          src: `${textureImageUrl(source.material, 0)}#tnr-nearest`,
-        }),
-      );
-    } finally {
-      lease.release();
-    }
+    await assets.texture("/world-art/woodland-village.webp", 128);
+    await assets.texture(source.material, 0, "nearest");
+    expect(load).toHaveBeenCalledWith(
+      expect.objectContaining({ src: textureImageUrl(source.image, 0) }),
+    );
+    expect(load).toHaveBeenCalledWith(
+      expect.objectContaining({
+        src: `${textureImageUrl(source.material, 0)}#tnr-nearest`,
+      }),
+    );
   });
   it("routes native sources and renditions through the image CDN", async () => {
     const load = vi.spyOn(Assets, "load").mockImplementation(async () => Texture.WHITE);
@@ -472,7 +442,7 @@ describe("world sprite atlas ownership", () => {
     },
   );
 
-  it("keeps location pins outside lighting while retained sectors share painter order and ownership", async () => {
+  it("sorts location pins and unlit actions outside preview lighting while preserving sprite ownership", async () => {
     const texture = new Texture({
       source: new BufferImageSource({
         resource: new Uint8Array(16 * 16 * 4),
@@ -498,67 +468,44 @@ describe("world sprite atlas ownership", () => {
       groundY: 12,
     };
     const recipes: WorldSpriteDescription[] = [
-      { ...base, id: "location:near" },
+      { ...base, id: "location" },
       {
         ...base,
-        id: "location-pin:near",
+        id: "location-pin",
         mask: "location-layer-mask.png",
         tint: 0xffdf66,
       },
-      { ...base, id: "action", unlit: true, tint: 0x9acddd },
+      { ...base, id: "action", groundY: 20, unlit: true, tint: 0x9acddd },
     ];
-    const near = await createWorldSprites(game, recipes);
-    const far = await createWorldSprites(
-      game,
-      recipes.map((description) => ({ ...description, id: `${description.id}:far` })),
-    );
+    const art = await createWorldSprites(game, recipes);
     const world = new Container(),
       physical = new Container();
     const layers = { world: new RenderLayer(), ui: new RenderLayer() };
-    physical.addChild(layers.world);
-    world.addChild(near.container, far.container, physical, layers.ui);
+    art.attachLayers(layers);
+    physical.addChild(art.container, layers.world);
+    world.addChild(physical, layers.ui);
     cleanups.push(() => {
-      near.dispose();
-      far.dispose();
+      art.dispose();
       world.destroy({ children: true });
       texture.destroy(true);
     });
-    far.container.position.set(50, 30);
-    near.attachLayers(layers);
-    far.attachLayers(layers, 30);
     expect(layers.world.renderLayerChildren.map((sprite) => sprite.label)).toEqual([
-      "location:near:far",
-      "location:near",
+      "location",
     ]);
     expect(layers.ui.renderLayerChildren.map((sprite) => sprite.label)).toEqual([
-      "location-pin:near:far",
-      "action:far",
-      "location-pin:near",
       "action",
+      "location-pin",
     ]);
-    const pin = far.entries[1]!.sprite;
-    expect(pin.parent).toBe(far.container);
-    expect(pin.getGlobalPosition()).toMatchObject({ x: 58, y: 42 });
+    const pin = art.entries[1]!.sprite;
+    expect(pin.parent).toBe(art.container);
     expect(pin.parentRenderLayer?.parent).toBe(world);
-    far.container.position.y = -30;
-    far.attachLayers(layers, -30);
-    expect(layers.world.renderLayerChildren.map((sprite) => sprite.label)).toEqual([
-      "location:near",
-      "location:near:far",
-    ]);
-    expect(layers.ui.renderLayerChildren.at(-2)).toBe(pin);
-    expect(near.entries[0]!.sprite.tint).toBe(0xffffff);
-    expect(near.entries[1]!.sprite.tint).toBe(0xffdf66);
-    expect(near.entries[2]!.sprite.tint).toBe(0x9acddd);
-    far.dispose();
+    expect(art.entries[0]!.sprite.tint).toBe(0xffffff);
+    expect(pin.tint).toBe(0xffdf66);
+    expect(art.entries[2]!.sprite.tint).toBe(0x9acddd);
+    art.dispose();
     expect(pin.destroyed).toBe(true);
-    expect(layers.world.renderLayerChildren.map((sprite) => sprite.label)).toEqual([
-      "location:near",
-    ]);
-    expect(layers.ui.renderLayerChildren.map((sprite) => sprite.label)).toEqual([
-      "location-pin:near",
-      "action",
-    ]);
+    expect(layers.world.renderLayerChildren).toHaveLength(0);
+    expect(layers.ui.renderLayerChildren).toHaveLength(0);
   });
   it("keeps woodland cutouts in separate frames of one shared atlas", () => {
     expect(new Set(WOODLAND_DECORATIONS.map((asset) => asset.filepath)).size).toBe(1);
@@ -580,6 +527,7 @@ describe("world sprite atlas ownership", () => {
     }
   });
   it("shares a decoded source and one frame view per rectangle for the source's lifetime", async () => {
+    vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockReturnValue(null);
     const source = new BufferImageSource({
       resource: new Uint8Array(32 * 16 * 4),
       width: 32,

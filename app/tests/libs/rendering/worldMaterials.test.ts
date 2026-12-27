@@ -295,9 +295,6 @@ describe("world material loading", () => {
             if (failure === "missing") throw new Error("Missing authored material");
             return auxiliary.texture;
           },
-          acquireTexture() {
-            return { resource: Promise.resolve(Texture.EMPTY), release() {} };
-          },
           dispose,
         }));
       let drawn: Uint8Array = new Uint8Array();
@@ -420,9 +417,6 @@ describe("world material loading", () => {
       .spyOn(sceneAssets, "createSceneAssets")
       .mockImplementation(() => ({
         texture: loadTexture,
-        acquireTexture() {
-          return { resource: Promise.resolve(Texture.EMPTY), release() {} };
-        },
         dispose,
       }));
     let drawn: Uint8Array = new Uint8Array();

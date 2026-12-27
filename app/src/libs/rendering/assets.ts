@@ -89,49 +89,26 @@ export const sceneTextureUrl = (path: string, width = 50) => {
  */
 export const createSceneAssets = () => {
   const owned = new Map<string, ReturnType<typeof textures.acquire>>();
-  const leases = new Set<() => void>();
-  const textureKey = (path: string, width: number, sampling: "linear" | "nearest") => {
-    const source = sceneTextureUrl(path, width);
-    return sampling === "nearest" ? `${source.split("#")[0]}#tnr-nearest` : source;
-  };
   let disposed = false;
   return {
     /** Positive widths request a CDN rendition; zero preserves the exact native source URL. */
     texture: (path: string, width = 50, sampling: "linear" | "nearest" = "linear") => {
       if (disposed) return Promise.reject(new Error("Scene assets are disposed"));
       // Sampling is immutable for a shared source; nearest art owns a separate decoded source.
-      const url = textureKey(path, width, sampling);
+      const source = sceneTextureUrl(path, width);
+      const url =
+        sampling === "nearest" ? `${source.split("#")[0]}#tnr-nearest` : source;
       const existing = owned.get(url);
       if (existing) return existing.resource;
       const entry = textures.acquire(url);
       owned.set(url, entry);
       return entry.resource;
     },
-    /** Derived atlas views hold independent leases even when several frames share one image page. */
-    acquireTexture: (
-      path: string,
-      width = 50,
-      sampling: "linear" | "nearest" = "linear",
-    ) => {
-      if (disposed)
-        return {
-          resource: Promise.reject<Texture>(new Error("Scene assets are disposed")),
-          release: () => {},
-        };
-      const lease = textures.acquire(textureKey(path, width, sampling));
-      const release = () => {
-        lease.release();
-        leases.delete(release);
-      };
-      leases.add(release);
-      return { resource: lease.resource, release };
-    },
     dispose: () => {
       if (disposed) return;
       disposed = true;
       for (const entry of owned.values()) entry.release();
       owned.clear();
-      for (const release of leases) release();
     },
   };
 };
