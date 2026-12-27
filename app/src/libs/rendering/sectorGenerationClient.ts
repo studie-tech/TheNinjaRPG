@@ -20,7 +20,7 @@ import {
 import { planVillageWallWindow } from "@/libs/sector-map/village-walls";
 
 /**
- * Sector generation for one travel scene, and the globe's climate field. In the browser it runs in a worker shared by every
+ * Generate travel sectors, battlefields and the globe climate in a worker shared by every
  * scene, so building the sectors a crossing brings into view leaves the main thread free to
  * keep presenting frames. Where no worker can run, including Bun's test runner, whose
  * TypeScript worker would load outside a suite's module mocks, it runs in process. Once the
@@ -226,12 +226,17 @@ export const createSectorWorkerTransport = (
   };
 };
 
-/** The worker every travel scene shares, started on first use; null where none can run. */
+/** Battlefields have no roads or neighbouring sectors to stitch into the mesh. */
+export const generateFieldTerrain = (grid: Parameters<typeof buildWorldTerrain>[0]) =>
+  createSectorGenerator().terrain(grid, new Set(), new Map());
+
+/** The standalone portal ships no Next.js worker chunk and uses the in-process generator. */
 const sharedTransport = () => {
   if (shared !== undefined) return shared;
   shared =
     typeof window === "undefined" ||
     typeof Worker === "undefined" ||
+    window.__SHURIKEN_SIEGE__ ||
     process.env.NODE_ENV === "test"
       ? null
       : createSectorWorkerTransport(

@@ -30,6 +30,7 @@ import type {
   CombatSceneSnapshot,
 } from "@/libs/rendering/scenes/combat";
 import { createCombatPlayback } from "@/libs/rendering/scenes/combatPlayback";
+import { generateFieldTerrain } from "@/libs/rendering/sectorGenerationClient";
 import { reportRendererFailure } from "@/libs/rendering/telemetry";
 import { createWorldCombatActors } from "@/libs/rendering/world3d/combatActors";
 import { createWorldCombatEffects } from "@/libs/rendering/world3d/combatEffects";
@@ -54,6 +55,7 @@ import {
 import { createWorldScene } from "@/libs/rendering/world3d/scene";
 import { instanceWorldScenery, sceneryRange } from "@/libs/rendering/world3d/scenery";
 import {
+  buildWorldTerrain,
   WORLD_HEX_RADIUS,
   worldGroundHeight,
   worldGroundPoint,
@@ -75,6 +77,29 @@ export const createWorldCombatScene = async (options: CombatSceneOptions) => {
     ? options.viewport.width * (options.viewport.magnify ?? 1)
     : undefined;
   const live = options.initialZoom === null;
+  const data = prepareWorldCombatTerrain(
+    initial.battle,
+    alea(options.seed ?? initial.battle.id),
+    options.lightLayout,
+    options.fillViewport,
+  );
+  const opening = live
+    ? formationAngle(
+        initial,
+        data.grid,
+        options.fillViewport ? options.mount : undefined,
+      )
+    : new Vector3(0, 40, 35);
+  // Keep small boards synchronous. On a viewport-sized field, place fighters
+  // while the worker builds the surrounding ground, before owning a WebGL context.
+  const place = () => prepareCombatScenery(data, opening);
+  const [buffers, { layout, positions }] = options.fillViewport
+    ? await Promise.all([
+        generateFieldTerrain(data.surface),
+        Promise.resolve().then(place),
+      ])
+    : ([buildWorldTerrain(data.surface), place()] as const);
+  options.signal.throwIfAborted();
   const game = createWorldScene({
     ...options,
     stencil: true,
@@ -91,13 +116,7 @@ export const createWorldCombatScene = async (options: CombatSceneOptions) => {
     game.dispose();
   };
   try {
-    const data = prepareWorldCombatTerrain(
-      initial.battle,
-      alea(options.seed ?? initial.battle.id),
-      options.lightLayout,
-      options.fillViewport,
-    );
-    const terrain = createWorldCombatTerrain(data);
+    const terrain = createWorldCombatTerrain(data, buffers);
     cleanup = () => {
       terrain.dispose();
       owner.abort();
@@ -147,14 +166,6 @@ export const createWorldCombatScene = async (options: CombatSceneOptions) => {
       if (snapshot.active && snapshot.sound && sound?.url)
         options.play(sound.url, snapshot.volume * gain);
     };
-    const opening = live
-      ? formationAngle(
-          initial,
-          data.grid,
-          options.fillViewport ? options.mount : undefined,
-        )
-      : new Vector3(0, 40, 35);
-    const { layout, positions } = prepareCombatScenery(data, opening);
     // Detached previews have no layout box. Keep magnification in logical pixels
     // so model detail accounts for the drawing buffer density only once.
     const captureSize =

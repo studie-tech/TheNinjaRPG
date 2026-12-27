@@ -11,6 +11,7 @@ import {
   Vector3,
 } from "three";
 import type { GLTF } from "three/addons/loaders/GLTFLoader.js";
+import { generateFieldTerrain } from "@/libs/rendering/sectorGenerationClient";
 import * as arena from "@/libs/rendering/world3d/arenaScenery";
 import * as motionCrowds from "@/libs/rendering/world3d/characterMotionCrowds";
 import { createWorldEffectParticles } from "@/libs/rendering/world3d/effectParticles";
@@ -387,22 +388,34 @@ it("keeps a fallen raider through its final pose before releasing the slot", asy
 });
 
 describe("native defence ground and equipment", () => {
-  it("releases scenery that resolves as the arena is cancelled", async () => {
+  it("does not start scenery when the run ends during terrain generation", async () => {
     const owner = new AbortController();
-    const dispose = vi.fn();
-    vi.spyOn(arena, "createArenaScenery").mockResolvedValueOnce({
-      container: new Group(),
-      dispose,
-      missingAssets: 0,
-      updateCulling: vi.fn(),
-    });
+    const load = vi.spyOn(arena, "createArenaScenery");
     const terrain = createWorldTowerDefenseTerrain("native", owner.signal);
     owner.abort();
     await expect(terrain).rejects.toBe(owner.signal.reason);
+    expect(load).not.toHaveBeenCalled();
+  });
+
+  it("releases scenery that resolves as the arena is cancelled", async () => {
+    const owner = new AbortController();
+    const dispose = vi.fn();
+    const reason = new Error("Run ended");
+    vi.spyOn(arena, "createArenaScenery").mockImplementationOnce(async () => {
+      owner.abort(reason);
+      return {
+        container: new Group(),
+        dispose,
+        missingAssets: 0,
+        updateCulling: vi.fn(),
+      };
+    });
+    const terrain = createWorldTowerDefenseTerrain("native", owner.signal);
+    await expect(terrain).rejects.toBe(reason);
     expect(dispose).toHaveBeenCalledTimes(1);
   });
 
-  it("keeps every playable ground point level and all simulation axes isotropic across seeds", () => {
+  it("keeps every playable ground point level and all simulation axes isotropic across seeds", async () => {
     for (const seed of ["one", "two", "three"]) {
       const field = prepareWorldTowerDefenseTerrain(seed),
         h = field.point(0, 0).y;
@@ -412,7 +425,8 @@ describe("native defence ground and equipment", () => {
           expect(field.point(x, y).x).toBeCloseTo(x * TOWER_DEFENSE_UNIT, 9);
           expect(field.point(x, y).z).toBeCloseTo(-y * TOWER_DEFENSE_UNIT, 9);
         }
-      expect(field.data.solid.positions.length).toBeGreaterThan(0);
+      const buffers = await generateFieldTerrain(field.grid);
+      expect(buffers.solid.positions.length).toBeGreaterThan(0);
     }
   });
 

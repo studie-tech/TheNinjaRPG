@@ -25,9 +25,9 @@ import {
   worldSceneryLayout,
 } from "@/libs/rendering/world3d/sceneryLayout";
 import {
-  buildWorldTerrain,
   WORLD_HEX_RADIUS,
   WORLD_WATER_DROP,
+  type WorldTerrainData,
   worldGroundCorners,
   worldGroundHeight,
   worldGroundPoint,
@@ -100,7 +100,6 @@ export const prepareWorldCombatTerrain = (
     // Flat-top columns are the tighter spacing. Reserve the ragged outer hexes
     // and a step of relief so the camera never frames the side of the mesh.
     cameraMargin: Math.max(0, border - 2) * 1.5 * WORLD_HEX_RADIUS,
-    terrain: buildWorldTerrain(surface),
     scenery: field.scenery,
   };
 };
@@ -177,8 +176,9 @@ export const prepareCombatScenery = (
 /** Own terrain picking and bounded highlight passes without copying or recolouring the terrain buffers. */
 export const createWorldCombatTerrain = (
   data: ReturnType<typeof prepareWorldCombatTerrain>,
+  buffers: WorldTerrainData,
 ) => {
-  const terrain = createWorldTerrainMesh(data.terrain);
+  const terrain = createWorldTerrainMesh(buffers);
   const cells = [...data.grid].map((tile) => ({ tile, color: 0x22302a }));
   const grid = new LineSegments(
     outlineGeometry(cells),
@@ -243,7 +243,7 @@ export const createWorldCombatTerrain = (
       if (disposed || previous === plan) return;
       previous = plan;
       const edges = outlineGeometry(plan.edges),
-        surface = highlightGeometry(data.terrain, plan.tints);
+        surface = highlightGeometry(data.grid, plan.tints);
       outlines.geometry.dispose();
       fills.geometry.dispose();
       outlines.geometry = edges;
@@ -301,14 +301,14 @@ const outlineGeometry = (
 
 /** A transparent top-face pass leaves the reusable solid/water geometry and cliff colours untouched. */
 const highlightGeometry = (
-  terrain: ReturnType<typeof buildWorldTerrain>,
+  grid: Grid<TerrainHex>,
   tints: ReturnType<typeof combatHighlightPlan>["tints"],
 ) => {
   const positions: number[] = [],
     colours: number[] = [];
   const color = new Color();
   // Fill the complete outlined footprint at combat height, including sloping banks.
-  for (const tile of terrain.tiles) {
+  for (const tile of grid) {
     const tint = tints.get(`${tile.col},${tile.row}`);
     if (!tint) continue;
     const points = worldGroundCorners(tile),

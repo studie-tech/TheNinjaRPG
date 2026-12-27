@@ -13,6 +13,7 @@ import type { GLTF } from "three/addons/loaders/GLTFLoader.js";
 import { CS_STAGES } from "@/libs/chakraStorm/content";
 import { createCsRun, stepCs } from "@/libs/chakraStorm/sim";
 import { chakraStormSun } from "@/libs/rendering/chakraStormPresentation";
+import { generateFieldTerrain } from "@/libs/rendering/sectorGenerationClient";
 import { createChakraStormActors } from "@/libs/rendering/world3d/chakraStormActors";
 import { createChakraStormEffects } from "@/libs/rendering/world3d/chakraStormEffects";
 import {
@@ -81,7 +82,7 @@ describe("native scouting ground and equipment", () => {
     expect(failedCover.dispose).toHaveBeenCalledTimes(1);
     expect(ready.dispose).toHaveBeenCalledTimes(1);
   });
-  it("retains each region's actual solid obstacles and isotropic simulation coordinates", () => {
+  it("retains each region's actual solid obstacles and isotropic simulation coordinates", async () => {
     for (const stage of CS_STAGES) {
       const state = createCsRun("native", { ...createCsRun("native").config, stage }),
         field = prepareChakraStormTerrain("native", stage);
@@ -100,8 +101,9 @@ describe("native scouting ground and equipment", () => {
           6,
         );
       }
-      expect(field.data.solid.positions.length).toBeGreaterThan(0);
-      expect(field.data.water.positions.length).toBeGreaterThan(0);
+      const buffers = await generateFieldTerrain(field.grid);
+      expect(buffers.solid.positions.length).toBeGreaterThan(0);
+      expect(buffers.water.positions.length).toBeGreaterThan(0);
     }
   });
 

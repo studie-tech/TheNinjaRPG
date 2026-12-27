@@ -10,6 +10,7 @@ import {
   prepareWorldCombatTerrain,
 } from "@/libs/rendering/world3d/combatTerrain";
 import {
+  buildWorldTerrain,
   sectorGroundPoint,
   WORLD_HEX_RADIUS,
   WORLD_WATER_DROP,
@@ -69,11 +70,9 @@ describe("physical combat terrain", () => {
     expect(
       prepareWorldCombatTerrain(battle(), alea("arena"), true, true).scenery,
     ).toHaveLength(0);
-    const outside = data.terrain.tiles.find(
-      (tile) => tile.col === -1 && tile.row === 2,
-    )!;
+    const outside = data.surface.getHex({ col: -1, row: 2 })!;
     const at = worldGroundPoint(outside, outside.width);
-    const terrain = createWorldCombatTerrain(data);
+    const terrain = createWorldCombatTerrain(data, buildWorldTerrain(data.surface));
     const boundary = terrain.container.getObjectByName("combat-boundary");
     expect(boundary).toBeInstanceOf(LineSegments);
     if (boundary instanceof LineSegments) {
@@ -120,9 +119,10 @@ describe("physical combat terrain", () => {
 
   it("picks every visible elevated hex without a separate flat hit plane", () => {
     const data = prepareWorldCombatTerrain(battle("ocean"), alea("arena"), false),
-      terrain = createWorldCombatTerrain(data);
+      buffers = buildWorldTerrain(data.surface),
+      terrain = createWorldCombatTerrain(data, buffers);
     terrain.container.position.set(13, 1.5, -8);
-    expect(data.terrain.water.positions.length).toBeGreaterThan(0);
+    expect(buffers.water.positions.length).toBeGreaterThan(0);
     for (const tile of data.grid) {
       const point = worldGroundPoint(tile, tile.width),
         ray = new Raycaster(
@@ -136,9 +136,10 @@ describe("physical combat terrain", () => {
 
   it("draws target colours on visible faces while retaining terrain colours and cliff geometry", () => {
     const data = prepareWorldCombatTerrain(battle("ocean"), alea("arena"), false),
-      terrain = createWorldCombatTerrain(data),
-      positions = data.terrain.solid.positions.slice(),
-      colours = data.terrain.solid.colours.slice();
+      buffers = buildWorldTerrain(data.surface),
+      terrain = createWorldCombatTerrain(data, buffers),
+      positions = buffers.solid.positions.slice(),
+      colours = buffers.solid.colours.slice();
     const tints = new Map(
       [...data.grid].map((tile) => [
         `${tile.col},${tile.row}`,
@@ -184,8 +185,8 @@ describe("physical combat terrain", () => {
       ).toBe(true);
       expect(tint.getW(index)).toBeCloseTo(0.8, 5);
     }
-    expect(data.terrain.solid.positions).toEqual(positions);
-    expect(data.terrain.solid.colours).toEqual(colours);
+    expect(buffers.solid.positions).toEqual(positions);
+    expect(buffers.solid.colours).toEqual(colours);
     const obsolete = vi.fn();
     fills.geometry.addEventListener("dispose", obsolete);
     terrain.highlight({ tints: new Map(), edges: [], valid: false });

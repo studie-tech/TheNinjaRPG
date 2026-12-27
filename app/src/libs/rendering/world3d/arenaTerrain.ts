@@ -9,6 +9,7 @@ import {
   getProceduralTerrain,
   proceduralDecoration,
 } from "@/libs/rendering/proceduralBiomes";
+import { generateFieldTerrain } from "@/libs/rendering/sectorGenerationClient";
 import type { WorldSpriteDescription } from "@/libs/rendering/sectorSprites";
 import { terrainFrost } from "@/libs/rendering/terrainData";
 import {
@@ -20,7 +21,6 @@ import { getVillageRoadLayout } from "@/libs/rendering/villageLandscape";
 import { createArenaScenery } from "@/libs/rendering/world3d/arenaScenery";
 import type { SectorDressing } from "@/libs/rendering/world3d/sectorDressing";
 import {
-  buildWorldTerrain,
   WORLD_HEX_RADIUS,
   worldGroundHeight,
   worldGroundPoint,
@@ -153,7 +153,6 @@ export const prepareWorldArenaTerrain = (
   return {
     grid,
     scenery,
-    data: buildWorldTerrain(grid),
     scale,
     offset: new Vector3(-nativeCentre.x * scale, 0, -nativeCentre.z * scale),
     terrainPoint,
@@ -192,20 +191,18 @@ export const arenaDressing = (
 export const createWorldArenaTerrain = async (
   prepare: () => Pick<
     ReturnType<typeof prepareWorldArenaTerrain>,
-    "grid" | "scenery" | "data" | "scale" | "offset" | "point"
+    "grid" | "scenery" | "scale" | "offset" | "point"
   > & { dressing?: SectorDressing },
   signal: AbortSignal,
   label: string,
 ) => {
   signal.throwIfAborted();
-  const plan = prepare(),
-    container = new Group(),
+  const plan = prepare();
+  const data = await generateFieldTerrain(plan.grid);
+  signal.throwIfAborted();
+  const container = new Group(),
     ground = new Group(),
-    terrain = createWorldTerrainMesh(
-      plan.data,
-      [],
-      plan.dressing ? plan.offset : undefined,
-    );
+    terrain = createWorldTerrainMesh(data, [], plan.dressing ? plan.offset : undefined);
   ground.scale.setScalar(plan.scale);
   ground.position.copy(plan.offset);
   ground.add(terrain.container);

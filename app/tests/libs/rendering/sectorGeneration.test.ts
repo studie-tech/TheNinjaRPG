@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from "bun:test";
 import alea from "alea";
+import type { ReturnedBattle } from "@/libs/combat/types";
 import {
   applySectorTiles,
   createSectorGeneration,
@@ -16,6 +17,7 @@ import {
 } from "@/libs/rendering/sectorGenerationClient";
 import { sectorSpriteDescriptions } from "@/libs/rendering/sectorSprites";
 import { getVillageRoadLayout } from "@/libs/rendering/villageLandscape";
+import { prepareWorldCombatTerrain } from "@/libs/rendering/world3d/combatTerrain";
 import { buildWorldRoadBuffers } from "@/libs/rendering/world3d/roadLayout";
 import published from "@/libs/rendering/world3d/scenery.json";
 import { worldSceneryLayout } from "@/libs/rendering/world3d/sceneryLayout";
@@ -25,6 +27,7 @@ import {
   buildWorldTerrain,
   worldTerrainBorder,
 } from "@/libs/rendering/world3d/terrain";
+import { prepareWorldTowerDefenseTerrain } from "@/libs/rendering/world3d/towerDefenseTerrain";
 import { prepareSectorGrid } from "@/libs/sector-map/sector-grid";
 import { createGenericStructure } from "@/libs/sector-map/structures";
 import { BUILTIN_TERRAINS_BY_KEY } from "@/libs/sector-map/terrains";
@@ -118,6 +121,27 @@ const workerFixture = (options: { fails?: boolean } = {}) => {
 };
 
 describe("sector generation", () => {
+  it("preserves battlefield geometry and tile identity across the worker boundary", async () => {
+    const { worker, posted } = workerFixture();
+    const generator = createSectorGenerator(
+      createSectorWorkerTransport(() => worker, vi.fn()),
+    );
+    const battle = {
+      id: "battle",
+      width: 12,
+      height: 10,
+      background: "snow",
+    } as ReturnedBattle;
+    const combat = prepareWorldCombatTerrain(battle, alea("arena"), false, true);
+    const arena = prepareWorldTowerDefenseTerrain("native");
+    for (const grid of [combat.surface, arena.grid]) {
+      const actual = await generator.terrain(grid, new Set(), new Map());
+      expect(actual).toEqual(buildWorldTerrain(grid));
+      expect(actual.tiles[0]).toBe(grid.toArray()[0]);
+    }
+    expect(posted.map((request) => request.type)).toEqual(["terrain", "terrain"]);
+  });
+
   it("transfers the same coast, border and foundation geometry while retaining picking identity", async () => {
     const { worker, posted } = workerFixture();
     const generator = createSectorGenerator(

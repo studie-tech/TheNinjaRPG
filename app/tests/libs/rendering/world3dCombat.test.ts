@@ -491,6 +491,15 @@ it("keeps native targeting aligned with the session controlling a puppeted actor
   }
 });
 
+it("does not open a canvas for a viewport battle cancelled during terrain generation", async () => {
+  const f = fixture();
+  const scene = createWorldCombatScene({ ...f.options, fillViewport: true });
+  f.controller.abort();
+  await expect(scene).rejects.toBe(f.controller.signal.reason);
+  expect(scenes.createWorldScene).not.toHaveBeenCalled();
+  expect(f.createActors).not.toHaveBeenCalled();
+});
+
 it("keeps initial arrivals quiet, presents physical terrain and releases its owners on disposal", async () => {
   const f = fixture();
   const field = await createWorldCombatScene(f.options);
