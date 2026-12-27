@@ -13,7 +13,9 @@ export const JOYSTICK_DEADZONE = 10;
 /** The drawn joystick's radius, in CSS pixels. */
 export const JOYSTICK_RADIUS = 46;
 
-const MOVE_KEYS = new Set([
+const STEERING_KEYS = new Set([
+  "q",
+  "e",
   "w",
   "a",
   "s",
@@ -33,7 +35,7 @@ export type ChakraStormStickView = { x: number; y: number; dx: number; dy: numbe
 
 /**
  * How the hero walks in a Chakra Storm run: held WASD or arrow keys, or a drag that acts as
- * a joystick wherever it starts on the field.
+ * a joystick wherever it starts on the field. Q/E and two-finger gestures turn the camera.
  *
  * A draft can interrupt the joystick before its pointer is released. End the drag
  * here so the hero cannot keep walking or block a new gesture after the pick.
@@ -41,8 +43,6 @@ export type ChakraStormStickView = { x: number; y: number; dx: number; dy: numbe
 export const useChakraStormSteering = (props: {
   /** Whether the run is being played, so keys steer and pause it. */
   playing: boolean;
-  /** Reserve two-finger gestures and Q/E for the orbit camera. */
-  orbit?: boolean;
   /** Whether the joystick layer is on screen. */
   steering: boolean;
   paused: boolean;
@@ -50,7 +50,7 @@ export const useChakraStormSteering = (props: {
   setMove: (direction: number) => void;
   setPaused: (paused: boolean) => void;
 }) => {
-  const { playing, steering, paused, setMove, setPaused, orbit } = props;
+  const { playing, steering, paused, setMove, setPaused } = props;
   const bearing = useRef(0);
   const input = useRef({ x: 0, y: 0 });
   // Rotate before rounding so a thumbstick can still reach all sixteen headings.
@@ -113,7 +113,7 @@ export const useChakraStormSteering = (props: {
       const target = event.target as HTMLElement | null;
       if (target && ["INPUT", "TEXTAREA", "SELECT"].includes(target.tagName)) return;
       const key = event.key.toLowerCase();
-      if (MOVE_KEYS.has(key) || (orbit && (key === "q" || key === "e"))) {
+      if (STEERING_KEYS.has(key)) {
         event.preventDefault();
         held.add(key);
         updateKeyMove();
@@ -147,21 +147,19 @@ export const useChakraStormSteering = (props: {
       window.removeEventListener("blur", onBlur);
       document.removeEventListener("visibilitychange", onVisibility);
     };
-  }, [paused, playing, releaseStick, setPaused, updateKeyMove, orbit]);
+  }, [paused, playing, releaseStick, setPaused, updateKeyMove]);
 
   const onPointerDown = (event: ReactPointerEvent<HTMLElement>) => {
     if (event.pointerType === "mouse" && event.button !== 0) return;
     // OrbitControls captures on the canvas. Keep capture there so it also
     // receives cancellation when the OS interrupts a multi-touch gesture.
     const element =
-      orbit && event.target instanceof HTMLCanvasElement
-        ? event.target
-        : event.currentTarget;
-    if (orbit && event.pointerType === "touch" && !event.isPrimary) {
+      event.target instanceof HTMLCanvasElement ? event.target : event.currentTarget;
+    if (event.pointerType === "touch" && !event.isPrimary) {
       releaseStick();
       return;
     }
-    // A second finger does not take over, but a drag whose release never arrived does.
+    // Replace a stale drag only once it has lost pointer capture.
     if (stick.current && element.hasPointerCapture?.(stick.current.id)) return;
     // A drag steers; it must not start selecting the page.
     event.preventDefault();

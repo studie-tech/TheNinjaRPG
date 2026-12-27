@@ -8,14 +8,12 @@ const NORTH = directionIndex(0, 1);
 /** The playfield's joystick layer, which leaves while a level-up draft is open. */
 const Field = (props: {
   steering: boolean;
-  orbit?: boolean;
   setMove: (direction: number) => void;
   setPaused?: (paused: boolean) => void;
 }) => {
   const { stickView, handlers } = useChakraStormSteering({
     playing: true,
     steering: props.steering,
-    orbit: props.orbit,
     paused: false,
     setMove: props.setMove,
     setPaused: props.setPaused ?? (() => {}),
@@ -24,6 +22,7 @@ const Field = (props: {
     <>
       {props.steering && (
         <div data-testid="field" {...handlers}>
+          <canvas data-testid="canvas" />
           {stickView && <span data-testid="stick" />}
         </div>
       )}
@@ -34,7 +33,7 @@ const Field = (props: {
 const pointer = (pointerId: number, clientX: number, clientY: number) => ({
   pointerId,
   pointerType: "touch",
-  isPrimary: pointerId === 1,
+  isPrimary: true,
   button: 0,
   clientX,
   clientY,
@@ -127,7 +126,6 @@ describe("Chakra Storm steering", () => {
         playing: true,
         steering: true,
         paused: false,
-        orbit: true,
         setMove,
         setPaused: vi.fn(),
       }),
@@ -139,32 +137,25 @@ describe("Chakra Storm steering", () => {
     fireEvent.keyUp(window, { key: "w" });
     fireEvent.keyDown(window, { key: "q" });
     expect(result.current.getTurn()).toBe(-1);
+    fireEvent.keyUp(window, { key: "q" });
+    fireEvent.keyDown(window, { key: "e" });
+    expect(result.current.getTurn()).toBe(1);
     fireEvent.blur(window);
     expect(result.current.getTurn()).toBe(0);
   });
 
   it("stops a walking gesture when two fingers take over the camera", () => {
-    const view = render(<Field steering orbit setMove={setMove} />);
-    const field = view.getByTestId("field");
-    mockCapture(field);
-    drag(field, 1, 60, 0);
+    const view = render(<Field steering setMove={setMove} />);
+    const canvas = view.getByTestId("canvas");
+    const captured = mockCapture(canvas);
+    drag(canvas, 1, 60, 0);
+    expect(captured.has(1)).toBe(true);
     expect(setMove).toHaveBeenLastCalledWith(EAST);
-    drag(field, 2, 0, -60);
+    fireEvent.pointerDown(canvas, { ...pointer(2, 100, 100), isPrimary: false });
     expect(view.queryByTestId("stick")).toBeNull();
     expect(setMove).toHaveBeenLastCalledWith(-1);
-    fireEvent.pointerMove(field, pointer(1, 185, 100));
+    fireEvent.pointerMove(canvas, pointer(1, 185, 100));
     expect(setMove).toHaveBeenLastCalledWith(-1);
-  });
-
-  it("keeps a live drag when a second finger touches the field", () => {
-    const view = render(<Field steering setMove={setMove} />);
-    const field = view.getByTestId("field");
-    mockCapture(field);
-    drag(field, 1, 60, 0);
-    drag(field, 2, 0, -60);
-    expect(setMove).toHaveBeenLastCalledWith(EAST);
-    fireEvent.pointerUp(field, pointer(2, 100, 40));
-    expect(setMove).toHaveBeenLastCalledWith(EAST);
   });
 
   it("lets a new drag replace one whose pointer capture is gone", () => {

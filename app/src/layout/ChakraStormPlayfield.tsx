@@ -59,7 +59,6 @@ export const ChakraStormPlayfield = (props: {
     alignMovement,
     getTurn,
   } = useChakraStormSteering({
-    orbit: true,
     playing: run.phase === "playing",
     steering,
     paused: run.paused,
