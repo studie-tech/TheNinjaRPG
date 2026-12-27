@@ -10,6 +10,7 @@ import {
 } from "lucide-react";
 import { useContext, useEffect, useRef, useState } from "react";
 import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
+import type { VillageStructure } from "@/drizzle/schema";
 import { useLocalStorage } from "@/hooks/localstorage";
 import { DISMISS_HEADER_ACTIONS } from "@/hooks/useHeaderActionsFocus";
 import { ActivityDockButton } from "@/layout/ActivityDockButton";
@@ -365,12 +366,13 @@ export function SectorMenu({
   const term = query.trim().toLowerCase();
   const buildingLink = useBuildingLink();
   const buildings = useContext(TravelNavigationContext)?.buildings;
-  const results: NavBarDropdownLink[] = term
+  const results: (NavBarDropdownLink & { structure?: VillageStructure })[] = term
     ? [
         ...links,
         ...(buildings ?? []).map((s) => ({
           name: s.name,
           href: s.route,
+          structure: s,
           icon: <Landmark />,
         })),
       ].filter((l) => l.name.toLowerCase().includes(term))
@@ -390,8 +392,8 @@ export function SectorMenu({
           {results.map((l) => (
             <Link
               className="hover:bg-muted flex items-center gap-2 rounded-md border p-2"
-              key={l.name + l.href}
-              {...buildingLink(l.href)}
+              key={l.structure?.id ?? l.name + l.href}
+              {...buildingLink(l.href, l.structure)}
               onClick={onSelect}
             >
               {l.icon}

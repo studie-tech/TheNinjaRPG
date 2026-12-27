@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "bun:test";
 import { act, cleanup, fireEvent, render, waitFor } from "@testing-library/react";
+import { RouterContext } from "next/dist/shared/lib/router-context.shared-runtime";
 import * as dynamic from "next/dynamic";
 import { createRef, useContext, useEffect, useState } from "react";
 import { createPortal } from "react-dom";
@@ -30,6 +31,7 @@ import {
   installBrowserGlobals,
   restoreBrowserGlobals,
 } from "../setup/browserGlobals";
+import { testRouter } from "../setup/router";
 import { mockUserContextValue } from "../setup/userContext";
 
 let starts = 0;
@@ -631,7 +633,11 @@ describe("responsive sector menus", () => {
       const travel = useContext(TravelNavigationContext);
       const setBuildings = travel?.setBuildings;
       useEffect(() => {
-        setBuildings?.([local, store]);
+        setBuildings?.([
+          local,
+          { ...local, id: "east-bank", name: "East bank", longitude: 8 },
+          store,
+        ]);
       }, [setBuildings]);
       const buildingLink = useBuildingLink();
       const bank = buildingLink("/bank", local);
@@ -651,7 +657,14 @@ describe("responsive sector menus", () => {
     }
     vi.spyOn(travelHost, "SectorTravelHost").mockImplementation(Services);
     const input = props();
-    const view = render(<SectorGameLayout {...input} location={undefined} />);
+    const router = testRouter("sector-menu");
+    const view = render(<SectorGameLayout {...input} location={undefined} />, {
+      wrapper: ({ children }) => (
+        <RouterContext.Provider value={router as never}>
+          {children}
+        </RouterContext.Provider>
+      ),
+    });
     expect(view.getByText("/bank")).toBeTruthy();
     fireEvent.click(view.getByRole("button", { name: "Bank visit" }));
     expect(push).not.toHaveBeenCalled();
@@ -664,7 +677,10 @@ describe("responsive sector menus", () => {
     expect(view.getByText("No results")).toBeTruthy();
     view.rerender(<SectorGameLayout {...input} rightSideBarOpen />);
     expect(view.getByRole("link", { name: "Local bank" })).toBeTruthy();
+    fireEvent.click(view.getByRole("link", { name: "East bank" }));
     view.rerender(<SectorGameLayout {...input} />);
+    expect(view.getByRole("status").textContent).toBe("east-bank");
+    push.mockClear();
     expect(view.getByText("/warehouse")).toBeTruthy();
     expect(view.getByText("Remote /bank")).toBeTruthy();
     fireEvent.click(view.getByRole("button", { name: "Bank visit" }));

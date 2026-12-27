@@ -242,7 +242,7 @@ export const HomeScene = ({
     // A non-passive listener keeps wheel zoom from scrolling the surrounding page.
     scene.addEventListener("wheel", wheel, { passive: false });
     return () => scene.removeEventListener("wheel", wheel);
-  }, [stage, walking]);
+  }, [stage, walking, homeType]);
   const [failedHomeType, setFailedHomeType] = useState<HomeType | null>(null);
   const [draft, setDraft] = useState<HomeDraft | null>(null);
   const [selectedId, setSelectedId] = useState<string | null>(null);

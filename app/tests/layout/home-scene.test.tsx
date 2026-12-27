@@ -2397,6 +2397,17 @@ describe("multi-room home scene", () => {
     ]);
   });
 
+  it("uses the current home tier for wheel zoom while decorating", () => {
+    const view = render(<HomeScene {...props} canDecorate />);
+    fireEvent.click(view.getByRole("button", { name: "Decorate" }));
+    view.rerender(<HomeScene {...props} homeType="PALACE" canDecorate />);
+    const scene = view.getByRole("group", { name: "Home scene" });
+    scene.getBoundingClientRect = () => new DOMRect(0, 0, 800, 600);
+    expect(view.getByLabelText("Camera zoom").textContent).toBe("100%");
+    fireEvent.wheel(scene, { deltaY: -1, clientX: 400, clientY: 300 });
+    expect(view.getByLabelText("Camera zoom").textContent).toBe("110%");
+  });
+
   it.each([
     [0, 600],
     [800, 0],
