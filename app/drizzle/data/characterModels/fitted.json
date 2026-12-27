@@ -3,7 +3,7 @@
     "source": "d373490008dd620c823ef239662c0e380d75de6edeab8b040c251bd809b710a3",
     "defaultColor": "brown",
     "artwork": [
-      "7abc597bbad50f723c7f6adcc51ee0e6e14caac3b06033f1409376ce9b944697"
+      "0f257a0b6f1ac2f9220a98f2e6fee5a2775275c680412bc1c7b324310560eb98"
     ],
     "manifest": {
       "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJt5DLt0UYJDfpFXWm3nrcPluEtIZqyLkaSV1j",
@@ -36,6 +36,10 @@
   },
   "head-hard": {
     "source": "c2c662e8d00255fe702c943a2f89187e373c884acb78372bb0814e9163e84121",
+    "defaultColor": "light",
+    "artwork": [
+      "5a1525f3617489d0cb828eddc58f6143a4e71ffb02923bcb8d47d611c501f67a"
+    ],
     "manifest": {
       "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJjE1nIg4XzPI8f1v96qBot0Q3wsUp2nxu7SMb",
       "sha256": "f10e62bd7ddf82ca1ec45eb6482bb186e9bf764280c61b67b1f8987e3c2e2b1d",
@@ -55,7 +59,7 @@
     "source": "a422da05a86b3ee15069d477d9f4a1573db87347a0a72e9d0a4827bce6c38719",
     "defaultColor": "gray",
     "artwork": [
-      "d6d99be142022d7237bddb6c38d81918bc73fa659fc4bf1fc21a031189ce1bb7"
+      "a6f9d6f24124a8702e3191c58033fab85c6a2056e190b459c58ef10f1ab45936"
     ],
     "manifest": {
       "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJR2Sx8x0udmODoNtpa0FMcwI4k2Eq7nJhyvjl",
@@ -67,6 +71,10 @@
   },
   "hair-short": {
     "source": "ef34296e02fca07cdedcac5f0740e1e94b06c10fcb18429d59a69c9c8050cfb8",
+    "defaultColor": "gray",
+    "artwork": [
+      "22bb37161eaec6c4ba24ace6dc7ecee592f6f62ad11885c285fefb8d7f115e47"
+    ],
     "manifest": {
       "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJ1neH8P6bo95WClq4K0wxZUmJcvThgdVenO3P",
       "sha256": "5641750fa136d35c46589f560eae084b8d7e6fefb302d64cc53b8c7d2c921403",
@@ -79,7 +87,7 @@
     "source": "7b42e0eb6c3881592c2c204f112f50cbf09beb1526cf6925f0d9ac17cae03101",
     "defaultColor": "gray",
     "artwork": [
-      "7a213d3a66aa025b8125a33cd9e874ae1be1ec4629787af567080c073fb42023"
+      "cf9d193e87d575bb9c4433e07a8adc56383f5d20ab713827a036fe3a96c03887"
     ],
     "manifest": {
       "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJgmEOrjcU9cpECTimBdjaqbNn7vQsxGR1wLk4",
@@ -91,6 +99,10 @@
   },
   "hair-ponytail": {
     "source": "ba4aed276fabc25ef01f13070fb80b6313787a0f40c0dcac6f384d8610dcb788",
+    "defaultColor": "gray",
+    "artwork": [
+      "64150d9507410e153b44bb2c46947c7d0c64482304cee180984d583edc0b633a"
+    ],
     "manifest": {
       "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJjTNXyT4XzPI8f1v96qBot0Q3wsUp2nxu7SMb",
       "sha256": "fe76224e832b031087ed116d0697eaf582b073214313de914137284af681948f",
@@ -108,6 +120,10 @@
   },
   "head-soft": {
     "source": "a79cfbe33a5bff33985231c6fc8c4e64aff2b3e5be1c4ef6f62247e4f30b4ca0",
+    "defaultColor": "light",
+    "artwork": [
+      "6001b50e33286b29f59aab3bec5a9dca24b7429fb08685fe5ca08e07eb6eca7c"
+    ],
     "manifest": {
       "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJ4QuGCjlYIif5CL8BKvMsOh2ZnmS7yHt0jTD3",
       "sha256": "eb8d0dee4c909c0ef6956afc2153bd25b639f9aff903241d3e1433585e9eea89",
@@ -127,8 +143,8 @@
     "source": "e4b114184c6d03f7cfa24813a6c660627a74fc40181971a8968934ddc9b5f120",
     "defaultColor": "gray",
     "artwork": [
-      "ae9c2cddd055bf5b84bae37603a82c5e28ffde21b046062b8ab5cc24ccac53ea",
-      "ea4901de9b369a4e56293ae78f95374ccb9339e4e34c3a0d3dd0c86500974839"
+      "e1e5265cb2392e0ed771dad22f8d1762d756a4ed255258445c290f677aa2f4a3",
+      "eb17a113634b21f0fe287b762f250e7ea6da82eeb69d19eb54b674352ebb480c"
     ],
     "manifest": {
       "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJ0DMWNJgrYldRWJcD6vE10SjNsXHeA9pVMfQi",
@@ -140,6 +156,10 @@
   },
   "body": {
     "source": "7dd1b08a26917f164b5d3b4434e007b833b43fe2c4f19969ecc0f039e0415718",
+    "defaultColor": "light",
+    "artwork": [
+      "1c7369cbd314ac48f204701ccac19a7b5c3dfce614bdb07625afa201cbd7fef0"
+    ],
     "manifest": {
       "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJjNM0R04XzPI8f1v96qBot0Q3wsUp2nxu7SMb",
       "sha256": "257fa2deaffd2b855c012f0bb5aa1096b52b4fa73ea509c9f06fe593a5397e83",
@@ -159,7 +179,7 @@
     "source": "268b9eb523fd6c3f613b5ef11d6671f15da090132bf8848adf84a4d5c21626c1",
     "defaultColor": "gray",
     "artwork": [
-      "691b573ab91b270b33bf87eafc75bbb50dd3aacd9853714e0a21a981624b722e"
+      "bd5895f11e844c24573ea134e4a14e33b7945ded500e732f0d5df468e2f604f0"
     ],
     "manifest": {
       "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJm44XvIHE4IMO5Goa7cgLxPJ0VC6lU8vbt1Ap",
@@ -201,7 +221,7 @@
     "source": "ae75bc26fa777812bbf527debf58ce12e4978731700c6329c8187b9e24521da1",
     "defaultColor": "gray",
     "artwork": [
-      "136dce97af2cd703e29f429240f9b9407cd7f3abf7ce8f3aafaad2e89cf9e3cf"
+      "1d189db4969ccf922f92109f3a68459598d88d270c9545d2290cdc45da51bbd1"
     ],
     "manifest": {
       "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJ8phDwWkkp45TvAnoIBa0rtCf1lbyXYjVKQ2q",
@@ -250,7 +270,7 @@
     "source": "e0e890f6650574d6850862f02567359b0d578fba58e92defd6a81548e27d61e6",
     "defaultColor": "gray",
     "artwork": [
-      "1951e7280fe1638a1220b2205f8d94849c4ee9f359363746a9b32f49479cb453"
+      "c7a2a8b999df9f0709096d2a80686f171903c3da3c208ebd86aa1dc51a82ff5a"
     ],
     "manifest": {
       "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJHIw4nqQvYURJhgs76VZtf9wxpMa13Cq0iOnr",
@@ -388,6 +408,10 @@
   },
   "ring": {
     "source": "856733578c71daa8d39324bb33a8b12bda6de840fc6e4953ab0a08ae40ae2770",
+    "defaultColor": "gray",
+    "artwork": [
+      "171475d80a53d59d5ac56b7872582d4411f27366beb4efbf33177595572502da"
+    ],
     "manifest": {
       "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJCmrI8Uy26OYrIJuNP1pvSyz29edFtKbngjRc",
       "sha256": "b85282c260e7d7c6fe67660374c0ccaeb7af5dae3228a01ac69b930386b0a549",
@@ -407,7 +431,7 @@
     "source": "f4c4708f19d0cf5da4f257e5c58a225b4c8e9b28672ca2f1f8bffe0b4b5bbdd6",
     "defaultColor": "gray",
     "artwork": [
-      "eca008be0f798f66bd1ad0a9675eb6194b6744badaa24404545c8abcad80a7f7"
+      "cdcf114ea6e6ace5fd2bbfd42cc82e71d828d8d27fb6f302fe98d8f94a9d8689"
     ],
     "manifest": {
       "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJutyz5WCyJLoOFkrcn4gxSwCfEQ9eMNXZlG8b",
@@ -419,6 +443,10 @@
   },
   "bracelet": {
     "source": "a87a03ef8dda36468a26eca66251bb44a817c4d2f5a8888021115082e610b553",
+    "defaultColor": "gray",
+    "artwork": [
+      "79be56858209d34a4ec2ee158f021642212819d2985521b229b4f43bb6ad3245"
+    ],
     "manifest": {
       "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJ2LQjJknMXlcRpYmJ5do0zKw4Qx6PVEtBa9b8",
       "sha256": "4d56b95c7f1bd63c3139eb21a1d446b85f66445115eb718e59d424e9b216c729",
@@ -445,7 +473,7 @@
     "source": "ce52076d181dac9e69b8d9b8d5086212cb66469467f861eeb64e9448dd5d5823",
     "defaultColor": "gray",
     "artwork": [
-      "e9d2872547dba248d3f7145b34b94a2a890f64fffd8c26a1f2251f94c2cbafb2"
+      "bb55e753ee748ce0cac756d8d78a1be837dd08b9d15b3e6e34fc4e63647342c9"
     ],
     "manifest": {
       "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJzulACsxemvaQu94EYJs8HpxVzofny6iPtbgC",
@@ -487,7 +515,7 @@
     "source": "c45de31440e23b3e6e322e5a8ca3ac48a6d1bec7e819e6d4af4468cbd3ff439f",
     "defaultColor": "gray",
     "artwork": [
-      "90b92e139ccec1ca175d9f09d4a2e5c39139198a145ade99ceb1ce6b3c07d79d"
+      "def9994af6d2af52963df3e809835c2ebcea4517c6b7149e7ef65498dba3d2c4"
     ],
     "manifest": {
       "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJbQKj6yAtYUndMi56GkX19q0A4PzyeIloBrEa",
@@ -550,7 +578,7 @@
     "source": "42375f67baddb230fedff09f75c8e3cab9c1df48b47cfe8ddd5c08c672f9cd74",
     "defaultColor": "gray",
     "artwork": [
-      "dfa34862bbf6dc4428eece1265c0c2ad6f78a418685b27ec5feedb05571d26d5"
+      "e953133a913a66ed8aa41120c94848e1ad3d32d69b451f28977287a1591f0010"
     ],
     "manifest": {
       "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJPrMbBupKeUGyX2kj6u45AOQiSa1zYH0mqZoc",
@@ -571,7 +599,7 @@
     "source": "37f267880aef3a17df93c15665020824fe043aade6db65be3fe196acb6c92d08",
     "defaultColor": "gray",
     "artwork": [
-      "8684188fa67e9508bbf0ea80755745bd67272c571c3b5b73123b219f4fbd3d7a"
+      "c0218c628914de947a35dacff1c439333286bfe58bf4e81b942276fb8affdee7"
     ],
     "manifest": {
       "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJ2IKL5bnMXlcRpYmJ5do0zKw4Qx6PVEtBa9b8",
@@ -585,7 +613,7 @@
     "source": "1803ae69875ebeda1b0cb39d3e4eea5f2afcf3da3feb7ed563c72cc471bdd31f",
     "defaultColor": "gray",
     "artwork": [
-      "b315b07e839f12b54e44e2322c707e152b5ed63fe62fa9a0ace4c22908fd07b7"
+      "d44bc316d09d7b151f25434d8cfaa9a88b3794b3e377c0d651d3e34489d41d6c"
     ],
     "manifest": {
       "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJhU5IAYAMfUBdnwAX5LTajlNc4mrgzi0RJtqp",
@@ -599,8 +627,8 @@
     "source": "c7cda97396f2dd76f26dd38c5fce5c79f5e04f0217cb055256e75c2cff1bb143",
     "defaultColor": "gray",
     "artwork": [
-      "281643fe0d57e826e9968fcc8c5054796a535a34c7f6202615333fad8f5b0dc3",
-      "dbfcfdc409e4d3f8896de0d21fd7ed8714701f999333ffa11d811e376212a283"
+      "e30f5451411e1e4f20d5dd1208bef1df04a804b6377f4d816a177181891fae80",
+      "76f8b2f30abe611d9ecdb1b747b99714ffb20fea770d998fc17a2a95d5541cb3"
     ],
     "manifest": {
       "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJlMt4ZdmrWYxAsuC7ofQn9pM45OD0ERqkdBXJ",
@@ -614,7 +642,7 @@
     "source": "1770c3d7918c87b0284477047a924b34f9fd4a01f12801f0145529e8836b80c7",
     "defaultColor": "gray",
     "artwork": [
-      "2984e84a6ef1fdec134e7543a4e04f31a131302b4de462bd63f0f65436f19e4f"
+      "0ee500d6f4fe24ee97ba6f33330f41572a94d95d4e10775c436f9016413540f0"
     ],
     "manifest": {
       "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJecVCWUyV3OvUJQExAi0bGoIZDF74LqSnHRdp",
@@ -628,7 +656,7 @@
     "source": "bde71c2ea2bba32394f110293927dfc5a9b6f5fe16dcab8e2aa6c1c7fa3cfd9f",
     "defaultColor": "gray",
     "artwork": [
-      "904ad201142ae7a73289c361a39d540e99764b3b222547cbf9d8f703cac3a60f"
+      "5728d5fa65b0f897c1bbf7d6c781c3da1b6d7a79a19969e99fd2cc13268b3b06"
     ],
     "manifest": {
       "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJunMOSOmCyJLoOFkrcn4gxSwCfEQ9eMNXZlG8",
@@ -642,7 +670,7 @@
     "source": "fc71432ef9f5ed9b19323da8f0f0a406d45036d29693dd0b981e00ab29db35af",
     "defaultColor": "gray",
     "artwork": [
-      "53c220180f4faae7f3e8939bb7e5e6f30c38caa516b0cfa6a5fe16cc68d44b96"
+      "023de02f29042acf02cb92ff0b1c41895bac1f91aa3f6e4f6cf3243a3d717a1e"
     ],
     "manifest": {
       "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJ8niwLNkkp45TvAnoIBa0rtCf1lbyXYjVKQ2q",
@@ -691,7 +719,7 @@
     "source": "1cc5d9d33c4c9633abf6734d168e0b77196d9edc8331b4a885b486ab78240739",
     "defaultColor": "gray",
     "artwork": [
-      "079f70564ca91a66939a4b3564f771175b6e5e4432d6668e215badb58042fb6f"
+      "45df190b74bf3ed877659ae194434b5140a3deb649daef6e9243137121f04247"
     ],
     "manifest": {
       "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJespm8uyV3OvUJQExAi0bGoIZDF74LqSnHRdp",
@@ -705,7 +733,7 @@
     "source": "fb79ad350f4442636dd445e87bbfa2229d3cbea3e1551e3adfe67aa04e3d64ad",
     "defaultColor": "gray",
     "artwork": [
-      "8ab674aca1ea6cd2aa2f66fd0b988a0e8cf9d7b076921a2a2e3dd2d653ad2e38"
+      "116183402a304eb1003d05fc0ed6511dd95231781ad459dfd8e48c59dc65d2ec"
     ],
     "manifest": {
       "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJnQL1gSQmojJ0EqeDCvBrNmZaXVdY97gSpOWi",
@@ -726,7 +754,7 @@
     "source": "aead4998acf990b3239862af544b78907e6e31dde91063b947d8986542bb0c69",
     "defaultColor": "gray",
     "artwork": [
-      "78837a28cd8c6efa8f88ec8e27b1c9efd2f3691b4f5a27a8a74d39010c15cfbf"
+      "b70602fcdcdadc2de795bfdd1e41eadfa8839ba2a10571a0a223bf290e87551c"
     ],
     "manifest": {
       "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJzuuFiJ4emvaQu94EYJs8HpxVzofny6iPtbgC",
@@ -754,7 +782,7 @@
     "source": "3673ba339e8865945c024f4c4e9a0f672988e9db5f562505cdb79ed81e1ceb8b",
     "defaultColor": "gray",
     "artwork": [
-      "ce78f9717150131a907f408d8b8bb76a6d04a5dc6b646ab4bee4e52d51793894"
+      "5758f567c69d8146f34d66d59b00100d82b3171035d996b40ace29fbe7aed0ef"
     ],
     "manifest": {
       "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJe4FRMQyV3OvUJQExAi0bGoIZDF74LqSnHRdp",
@@ -782,8 +810,8 @@
     "source": "a7990409910bc041478203a4e0c4e945b6f0709750095a15f0f78389b85e9da2",
     "defaultColor": "gray",
     "artwork": [
-      "dfbda1925a9c52db238fef3303cb1b91b6eea1dfff9c718947d404cc73254bc5",
-      "d4cbbb91c2e30a3613031f18ebe58fa12926cbbf46a681740ea6612ca7b54ef0"
+      "342713b0ff78ad39e193eed5fabdae9b2648ddf44c9644c746cf9b6010f10993",
+      "4d29a971392cd96a8ad22f963f06f57ce94d96f5962d800597941029190be756"
     ],
     "manifest": {
       "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJtxwNSNyUYJDfpFXWm3nrcPluEtIZqyLkaSV1",
@@ -797,7 +825,7 @@
     "source": "e6c73151119dc3c1fb194cf992018e8f1d69bd6ef4c98beedecad479d2a47455",
     "defaultColor": "wind",
     "artwork": [
-      "f9b8d82a609b67d1a293d1d8343cd6031cdc6b9da9d276e6de27f20d86eba040"
+      "dd1cc73ec0af54b33febdd198e62e5236755da07fa4cb1db32ef5746f976aa19"
     ],
     "manifest": {
       "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJHRpjJrQvYURJhgs76VZtf9wxpMa13Cq0iOnr",
@@ -811,8 +839,8 @@
     "source": "07f5b5fd8f6ba06b74c7712e7e49f7cc2c4c25f20e1c77d4712d3bec08e48b9a",
     "defaultColor": "black",
     "artwork": [
-      "48e2aa47a57912c691ce03b175fd14d9dd213c96fbb15723c7a459a8df93de87",
-      "60038d760863e61bfab5f40724447cb1fccae41737c82b20955937e7c6475be8"
+      "123d695048c09f40333f30d3ce43dc0f5e9c42670c103d4d18989a34ddf03b29",
+      "0fc6c857c23b660e3e5cb245300034f0c91de8581e78c9edcefbfbe665a1ba2c"
     ],
     "manifest": {
       "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJe3hWChyV3OvUJQExAi0bGoIZDF74LqSnHRdp",
@@ -826,7 +854,7 @@
     "source": "8e07ea241bd03d9d16393ee526a8f958d6ca5c300c1a9dcd25109be1e9e0f10e",
     "defaultColor": "gray",
     "artwork": [
-      "f9a4b93aaed3605948d6942f0b166fca6b35ccec075b75865376caffc17e6580"
+      "63fd9cfc2afd6a9c243c5d3636622be405718c2fb831234b7e88b9064d049a71"
     ],
     "manifest": {
       "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJ1EVAUK6bo95WClq4K0wxZUmJcvThgdVenO3P",
@@ -838,6 +866,10 @@
   },
   "hairstyle-8ce97878bc": {
     "source": "cc6650bfead0b3faf07494771f1e74376e591f8fbe0c16b9511aa3ee6fe1b970",
+    "defaultColor": "brown",
+    "artwork": [
+      "6dc26ee1a2febabc1755ab500b96fffe691d9f01a923327f3f3c5505dc8141ac"
+    ],
     "manifest": {
       "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJa1ieaqYYfKMcJ2B5EmWt6VsNgqxpG8OSXAQk",
       "sha256": "9e8f03ef4bcba9e9db21763c4770906e7e67d25408d714e35856d5a22bb78741",
@@ -857,7 +889,7 @@
     "source": "3999d00d832051ddd1a1c8d2c8748cb045a4b0fe92f54f745de4b2e7667fc293",
     "defaultColor": "gray",
     "artwork": [
-      "1793af616855224ce6dd01da2ef1f8294fe305329af864e0e74ee0fc850bbd0c"
+      "d915392f781935add54b5e528b7ecdd8c1351251b029edc87f4868b302ac09f9"
     ],
     "manifest": {
       "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJ6QTzyUDfT5pyNCaUruzhPtAJqb8Kj9mc1nlH",
@@ -871,7 +903,7 @@
     "source": "025a3d76054011627aae3a8340ab1a423b8cc8cee475857f190c6dcc44113d69",
     "defaultColor": "black",
     "artwork": [
-      "9afc05593b48a6145390e97c8383e526fc289de4a0558a25d925d981499e1da6"
+      "4c136ee99e090ae66d577546390d10dcde007363d9b855e75c334f6529a6048b"
     ],
     "manifest": {
       "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJ0WFYH8grYldRWJcD6vE10SjNsXHeA9pVMfQi",
@@ -885,7 +917,7 @@
     "source": "75ec656b8ad69c9b8e02da9b86552be7ce90d58c373b078c716e5063cdfc5286",
     "defaultColor": "red",
     "artwork": [
-      "ced810c1fd5576cabd3723e86ee1caa6f50560db483b43ff661a1d139a4fb718"
+      "51c8a5e0dbe9bda13cf891bd24b9a5ea7a1a07c06abdf634ca0f2604720df794"
     ],
     "manifest": {
       "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJD85k9IzEwoh0WXMnscL279N8ayVQUCbRzS3p",
@@ -899,7 +931,7 @@
     "source": "be37d79e9ab0d1c682a46a7122744b50681cbb5bf9a0c6a9b2a747c485b54253",
     "defaultColor": "gray",
     "artwork": [
-      "3e8585c5d546b2ddad68b387c61cde024f1ad96b0b163d429a45ae03bc1144b6"
+      "83b637dc4709e4c547410d739aa31cfdf17de26c4bd5646571a2ab2529ffd2be"
     ],
     "manifest": {
       "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJpfTq8rbKBAOsGCHyl3Sk0mZFrgWPUdjMJ75D",
@@ -913,7 +945,7 @@
     "source": "d36480c5cbaead79872d1061e6f3ca9b77fe68aa6f83fb508669ec42879cbbe0",
     "defaultColor": "black",
     "artwork": [
-      "2efdd580885e51091c53595f285bbca161f44de39b6b0d8b1084eaffdac9c108"
+      "0ccb44ae6fb04c0ed35ffa6e8c431c38bd627be660e6080b43f3e23df7d75035"
     ],
     "manifest": {
       "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJzp1ASCemvaQu94EYJs8HpxVzofny6iPtbgCZ",
@@ -925,6 +957,10 @@
   },
   "hair-low-knot": {
     "source": "456ad7b3259b537ab03d59b2c0fe904e061068060ebf5311969a80dcca8c4056",
+    "defaultColor": "black",
+    "artwork": [
+      "8987683588eafe5dd41748920490987f9ad553dc7ac4fa6738ccdc9df99645f0"
+    ],
     "manifest": {
       "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJP3LBiFpKeUGyX2kj6u45AOQiSa1zYH0mqZoc",
       "sha256": "5246dac933730362c3350da5e8b008df06a4ed2664969c3b9e1f22a555e5d74d",
@@ -937,7 +973,7 @@
     "source": "572be27c05f207a23d1bc9b00f2e3b4b2058f7e3b80f0c210f54c59c5c6253c9",
     "defaultColor": "wine",
     "artwork": [
-      "e80d6f257590737e1283fa6d101a5061ac46d5253cd9f9ce66134b1fd54fb0a8"
+      "7b097f024bcec20617c0629c5dbb002df7ae596e3f88c9320d8bb4992062236a"
     ],
     "manifest": {
       "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJTXPQzni5IU29dZYJPoOKSh5vmlqatMub3Eig",
@@ -951,7 +987,7 @@
     "source": "ed811a01e356a661aef2f1fa13aaff40a7448deee031cc1ebbb513276090a4fc",
     "defaultColor": "tide-ink",
     "artwork": [
-      "45ccc73e0c6da6ddc2d44fd053730d692161170cfcfb10e5a7f45d74ddaa06b6"
+      "04d840e3a67499f0f4cb1ef2267dbfc910b1a244f6ac2f15f3a8b5a2b75258d1"
     ],
     "manifest": {
       "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJuz5U1hCyJLoOFkrcn4gxSwCfEQ9eMNXZlG8b",
@@ -965,7 +1001,7 @@
     "source": "5cc26024f18b8c1fd5aa21090f293a201e918e25ae7bf7a840f9a92b7d96e4b8",
     "defaultColor": "gray",
     "artwork": [
-      "b46ee651eae41133178117b94f710942ce87ac1677986b0e99991db77cd454c2"
+      "22dfee64f8522bf1dbf1324a80b571aaecf27db3d7ae281b0b72e361b5eb8253"
     ],
     "manifest": {
       "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJuPvuT1CyJLoOFkrcn4gxSwCfEQ9eMNXZlG8b",
@@ -986,8 +1022,8 @@
     "source": "03dd6356b09a51735d6d211e1c1dac6f1bd591fc2b81e5af99c64df99c5bdf9e",
     "defaultColor": "gray",
     "artwork": [
-      "d4cc81dfd95499f9df056bc84595d737f6eba1fc258095f7eaa3c428141de9ec",
-      "dc00b581685ee82f34ca03030bd9f0f2317b2dbf8b3f0a24630446c9430e793e"
+      "0793a2afbccae335888e23a2a4c80069495bcc639533c2ca5c1189b6ecdb21c7",
+      "670f203f9a8c7ddb417c1180d427224755b389fbbdd2f1a3beb69b8e594a92f3"
     ],
     "manifest": {
       "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJHnr17HQvYURJhgs76VZtf9wxpMa13Cq0iOnr",
@@ -1001,8 +1037,8 @@
     "source": "3d1d4ec031df7268d839a19f44ffcfc00576941fd011fe67e4f99b7cd751e5b8",
     "defaultColor": "gray",
     "artwork": [
-      "889359f8ad72e18096c4b79bfcc946dd62901630c00e668971736da85ac9bc8d",
-      "ec76255191b607375acefeee6601579b499602fb073e55778a0ca1191cc37b0d"
+      "f62185cd7619e5f23546fc465adb5358b1ac488c3ec2ab379a2c65d22d0fc74d",
+      "d4e7605252ad4811ddfa91f0826dd98163ce0d203dc2cd4c7419001995883489"
     ],
     "manifest": {
       "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJmNF71rHE4IMO5Goa7cgLxPJ0VC6lU8vbt1Ap",
@@ -1023,7 +1059,7 @@
     "source": "e6b48b0a25ad954956f9b8c2b4f8e281b4321d4f6a0b5c63ec11bd314166c099",
     "defaultColor": "gray",
     "artwork": [
-      "17eae736ed2423ce22e2e180ec2e4cd1f43b4099cc91f3bc2571f6a8b8092179"
+      "d0de9084a4cee889508ac3b132034997afbfa345d8aed452b7f482abaa7328c4"
     ],
     "manifest": {
       "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJMFjZ3ptsO4cexqW2RDgkE3zZbNXSFGitmnar",
@@ -1072,8 +1108,8 @@
     "source": "5289aa29f200b54df2e4dce4ccae4c3d52274550d5d5e33c888e4814b3a2b793",
     "defaultColor": "gray",
     "artwork": [
-      "67a5c646c7a738645f80e5d3034491932ad27ac34de12dbcbaeab9cdf72e6a06",
-      "d0cefb5968cb525495f29ebf0a091677c4e86b7f17e66b07de8db01a0887a451"
+      "04b2eb52260e9ec27540061e92f1627bff87c015beff6d68800ee3a473b079c0",
+      "3c243578263a06c47ee145eddf20a1239bdf8d2d48f78e25ca11227d7a514caf"
     ],
     "manifest": {
       "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJ2HhQmDonMXlcRpYmJ5do0zKw4Qx6PVEtBa9b",
@@ -1094,8 +1130,8 @@
     "source": "7e1596899876225ced566ca188adcd716b8251d4e7d528c41243c0d6569733d0",
     "defaultColor": "gray",
     "artwork": [
-      "9190b53ed59a5dfe1f45b140edd3a8e49d12bdcd76348c9761bf53c9022c2b90",
-      "aee589da7374c34bdfa347031a40fe20d2e2339aa0385dadcd63cec820326212"
+      "139f4dc1b93a101b0b5312c76f2d403a36e1ae3f47d4991d0ca0c51aab4e6502",
+      "5715ef66280959d2c3565cbd59f0c8123e828b3b36c87229b76b9ee3e18c9e2d"
     ],
     "manifest": {
       "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJ4Zmc52lYIif5CL8BKvMsOh2ZnmS7yHt0jTD3",
@@ -1116,8 +1152,8 @@
     "source": "c7ab47d7144eb7c12e25ccf6fdc5efe8396086a067f048c26d6c472d748d108b",
     "defaultColor": "original",
     "artwork": [
-      "6fa11cc5dfb0dd7d4af40121f724b2cfb2c85dde280055bfaf2bf21cd2a0b206",
-      "f265aa983bab2ed7b365b3198e45cb15621f25e67f5a5f53bddcd003933c18af"
+      "dc2149110c1fb518cedcccd167d9fabffaa2537b29f20e65232adc98a8c904e4",
+      "3667799078570de77dc5b60da5538f51c30d81a430a694ae9c8720fd67730e22"
     ],
     "manifest": {
       "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJQlsvF8fjhzBPya1rwfCIqOTU0cV5xgsMeo3u",
@@ -1131,7 +1167,7 @@
     "source": "8b85df3c0ad19c8a43279d0d50625b3d7d4e46b53e8fdefa76d1831e79f1ce30",
     "defaultColor": "pink",
     "artwork": [
-      "6668e30d5195d820597d59a6567026f2b2a027c0f3204426e2aae67f919b1c14"
+      "76e08a0023d843edb3fb5d14033508509e4d2205c707755c573ddae5a7bb9df0"
     ],
     "manifest": {
       "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJ8pMtKXkkp45TvAnoIBa0rtCf1lbyXYjVKQ2q",
@@ -1145,8 +1181,8 @@
     "source": "80b918185573cbd7ee83cf637f306b5be68742b58dc089874201fa4648070946",
     "defaultColor": "pink",
     "artwork": [
-      "0e0fcdca0aec621ef46b22a04a46a3f307159d8a88874e984834a3a23eedf2d7",
-      "eada6a45c31c8af82b0eeff090cd2b5f788995448de84173f658fe03bc4f962e"
+      "ee19373a50cb9a9a59340b5918ece460b03204288d05cdbfddb9af26dec9eac4",
+      "5d0e8e2a4760caf5c31983dce63b718d10e73d484fedc88cba850c279860ef9f"
     ],
     "manifest": {
       "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJukhcJ6CyJLoOFkrcn4gxSwCfEQ9eMNXZlG8b",
@@ -1167,7 +1203,7 @@
     "source": "5c81252841d15eb3c5b2880177bdc1441775d4818487b98424335fb50228ee3c",
     "defaultColor": "pink",
     "artwork": [
-      "8f3db9ac65ea98d5e0d8843b80a10a4dc1e6e1633142682878c5d395df479782"
+      "443593ed0522196f182a00784270b46f771266b64032e97c674e3259ca0b27c6"
     ],
     "manifest": {
       "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJbZalpVnAtYUndMi56GkX19q0A4PzyeIloBrE",
@@ -1181,8 +1217,8 @@
     "source": "163cfeea732c524d0703be1715706712f06c9bd45c72ba3bfe953c714223d0fa",
     "defaultColor": "pink",
     "artwork": [
-      "996df57fe27de6b4261a5cbcc3027979f6ac091c645c1bd0a7921ab6908d99bb",
-      "f2b91583a51057d43d66cca589f2f0c9986578d72493936a591e8d434363ed93"
+      "b6761dfb7e0e11414c97a4789371dd49564e9d1bb0ddfdfb0378efdb377802c7",
+      "9e6355bd5639c86206761f2fe29d0342bcb53effb36ecaae9b11606557e1261a"
     ],
     "manifest": {
       "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJMwC1SwtsO4cexqW2RDgkE3zZbNXSFGitmnar",
@@ -1196,7 +1232,7 @@
     "source": "0eaa8f5024ac73af6a668721aaf439f808ca62c5f6c9e430c19e7cae1e32783c",
     "defaultColor": "pink",
     "artwork": [
-      "a04029a62e7880fb2e928515f666e841ba32de816d53e8abe0d82961554d0c01"
+      "318b46b7b45698e04efeb46ad7ab30a8c608237c8757f2e0837b0d660b4fa3dc"
     ],
     "manifest": {
       "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJEJ7y72FLfKL5D7TAFe29bymSaPCIQ846MdzG",
@@ -1210,8 +1246,8 @@
     "source": "c4b01edca49d7ecfcb5a2b8b698556faa264b5d346d09e6755fff5d559327dd5",
     "defaultColor": "gray",
     "artwork": [
-      "0406ea062abe2ce9beac30112c3eb761efcfe5749581351f6f18c5b84c03eadc",
-      "003599fa2d5680d708c1492e67e04e2aa7a7847c178ca58dbcda04921891b146"
+      "b843802b1cbdce75058a260c691676305ad5e2a6a1bb5fd2495287c97828d477",
+      "4e1ee071ad3308c9eec52a4603ea89886a9f1f1a8272fefd553a470178da3bc9"
     ],
     "manifest": {
       "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJIvvNS1TxfOewksxBoS1HQCihpL7c42Ky9uUF",
@@ -1232,8 +1268,8 @@
     "source": "e822db0895c6db222079313b226758d7b22a383b4225757b50075c232cf4495d",
     "defaultColor": "original",
     "artwork": [
-      "acd81d1f6d59c919af2b18e7d43ba99ad4d8ddaeee230a1fb90d3a144541a17f",
-      "e89fdaf2948d3c72618e270945471bd038667f10df3d597dc8aee1b1cd00ee17"
+      "ce8760b00b99191d9837c0d8bb870587d0e793c93bdeb0b83ed68cecc6e08749",
+      "658ddf422d469fa3d66e9cb306b751a584b8c0ade4e10c0dc83780b0e4a97f3e"
     ],
     "manifest": {
       "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJ0dRR51grYldRWJcD6vE10SjNsXHeA9pVMfQi",
@@ -1247,7 +1283,7 @@
     "source": "65a49e937fe588f563891aa9b95b62b89308925098a3f204cb3c7fe619fdc118",
     "defaultColor": "gray",
     "artwork": [
-      "aed197f5a77b5b5afb72df7bf58096fb83a94cfbb1bf2d6dad4684964d51fed7"
+      "ff1cc104d102b86ad79f565b99bad6d60165bbdb19febe9b50e08f82f762c4ba"
     ],
     "manifest": {
       "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJ8Hjj9Dkkp45TvAnoIBa0rtCf1lbyXYjVKQ2q",
@@ -1296,7 +1332,7 @@
     "source": "0a9660588f285b99246709a641a25c44e136447e338d986b82209980ecad6a0b",
     "defaultColor": "gray",
     "artwork": [
-      "8f4631f48dbc5fb6b0ce89c72002fd82bdf52f866be4c53e75fc741f6da164b9"
+      "c72c4449f44a13eb169a895a56440c6ae2c980c26e5f8045af9af99bcfc5ec51"
     ],
     "manifest": {
       "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJHbTRX2QvYURJhgs76VZtf9wxpMa13Cq0iOnr",
@@ -1310,8 +1346,8 @@
     "source": "a4a3d7a482af61e9b1141ec0d34bd25e4e8c505d6ab1ef9ae82bfb3557bb4123",
     "defaultColor": "gray",
     "artwork": [
-      "61e551f80775d398bd6d8152e1da891bdb546b31f41259c313b18283863e290a",
-      "b540eb09e42e7d25a59abf0db42b9c63c3378563cb0113980b9082f64f48105b"
+      "c2c5252c165a22eba2f2194a67cbe6a8d664b0b487b0d285428b62df15b55b17",
+      "b538e9274ffe66c115db73243eb7378ef8875df244cd60b16dce048ba0dcba0b"
     ],
     "manifest": {
       "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJTT9HbZ5IU29dZYJPoOKSh5vmlqatMub3EigH",
@@ -1325,7 +1361,7 @@
     "source": "dae7175aa3e8136f16ed71c25b18aec7fb109f1204d5d57c7e9e238df5040c67",
     "defaultColor": "gray",
     "artwork": [
-      "9b922442ee5c4e1cdd40a3eb3d64893509060a4e63b64728c80707c30afad279"
+      "a811d270a0e35f79fdd260f2d98de67cb40acb885b75cfcceaa619ccbb85e857"
     ],
     "manifest": {
       "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJp6xEJ4bKBAOsGCHyl3Sk0mZFrgWPUdjMJ75D",
@@ -1353,7 +1389,7 @@
     "source": "2706af2e602f1cf784fc0131463faaffb3f3729d2f7f945ac7af072ac4725f90",
     "defaultColor": "black",
     "artwork": [
-      "20b9eaab1d6e70cb9f509d2212ffb233a97361563b46c964e870718ce785da2a"
+      "a66347f802d6e7a3057ec1086e377e16a7be70e205769322a9e165ea8a475f43"
     ],
     "manifest": {
       "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJHvj1HNQvYURJhgs76VZtf9wxpMa13Cq0iOnr",
@@ -1367,7 +1403,7 @@
     "source": "43a1cfeedd881353c523c4e8a0263aa3b11fbf660ab8779d1b42faac598cc520",
     "defaultColor": "black",
     "artwork": [
-      "5b3ae47fac6a272b1a863ee59c60aa150785adb36b2a1bb8f6cbcf2218373eb0"
+      "f517b43e978ac3474a7d1545de1b729119db9e3a87227c0cb8bac311c1504c42"
     ],
     "manifest": {
       "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJZqWPigaYQrBIUTu69nkMxWmS4ah0O7LVCp8b",
@@ -1395,7 +1431,7 @@
     "source": "701fc60d1e421325249963fb3ccbfd453a4bdd3ed966bf06c0c0e5f6c9a79368",
     "defaultColor": "black",
     "artwork": [
-      "c7f44a8b4f62f95e42b1c3eba9060ac00508ac355ce3ac2b91674afb4628b6cb"
+      "0d632226e1c59b039980b60d63c34a33b4ceb3aea3b1095cc7c88dde71c9f483"
     ],
     "manifest": {
       "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJmaE68PHE4IMO5Goa7cgLxPJ0VC6lU8vbt1Ap",
@@ -1416,7 +1452,7 @@
     "source": "bb791b894edacc1f074b8e0e31a8c9158ceb9913e84ecb67992978bf34c71a10",
     "defaultColor": "blue",
     "artwork": [
-      "63ab9a2ec741184c41e5f4ff6356b86c21680dbf5ad5c7d005682b895c137773"
+      "9145d5b0adf58a6ea6d0ea1e8804c694fde24f81a9cca9ddf663174a59f539d0"
     ],
     "manifest": {
       "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJl6NjIkrWYxAsuC7ofQn9pM45OD0ERqkdBXJU",
@@ -1437,7 +1473,7 @@
     "source": "41948f4eca30a1cf673075fa72ea16810b1411af648efde3fbf7e41535c0761b",
     "defaultColor": "black",
     "artwork": [
-      "aa57a61634b19faa060997f80eb525d51a06a2b9edf9298bfc26a85d36c9fb6d"
+      "59ed618151d5a2efd5f2eda78c80462021e03e2808b68c3da0e7bc0514c9e2d1"
     ],
     "manifest": {
       "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJHsNOraQvYURJhgs76VZtf9wxpMa13Cq0iOnr",
@@ -1458,7 +1494,7 @@
     "source": "3f024437fb4b6c54f333ec72dfeea6d8e171fd2b4e14efcf24038411bb7e68d5",
     "defaultColor": "black",
     "artwork": [
-      "7cdf03aa1c6e70d0b7ebc54e75be1dc3a6a81f7603efa41591168d2ae8fdd29f"
+      "c4be3c3fc51205963984775c36ca38d2912e26d9d6f7035a07573d501b412627"
     ],
     "manifest": {
       "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJCZjz8926OYrIJuNP1pvSyz29edFtKbngjRcA",
@@ -1470,6 +1506,10 @@
   },
   "hair-bob": {
     "source": "23d5c07bbd87838a22a4757114fc5c7bb621e20949ae82425e5e10cd3da32961",
+    "defaultColor": "gray",
+    "artwork": [
+      "494e09eedbd5c509c21660b11dba27080ec4abe44d3d0cd0913282f45f9ee906"
+    ],
     "manifest": {
       "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJH58laxQvYURJhgs76VZtf9wxpMa13Cq0iOnr",
       "sha256": "82375b28cf90b453108ae5c598aceac857bd3b62f587548e47c405210e657f75",
@@ -1489,7 +1529,7 @@
     "source": "858137a581ba7e06bc27989a5f23039a4bb512f1bc106979e93604f703602c2a",
     "defaultColor": "field-ivory",
     "artwork": [
-      "45c17b73309f7acf1988b69690a4a4bc6e031876714adf0711a8d2e0357036a1"
+      "760b2753c799a2c5ae0aaa40ab23b314cb459188abf65f2bc1b2b63c344e14cc"
     ],
     "manifest": {
       "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJPDuuZfpKeUGyX2kj6u45AOQiSa1zYH0mqZoc",
@@ -1510,7 +1550,7 @@
     "source": "20a4133ce5f1ecbbcef3fcda422b8759c60e5eb74801954bf9c7dd0517ae500e",
     "defaultColor": "gray",
     "artwork": [
-      "50b2af57b1cac3906cd6411c587abbe5b864edd738e7aff4af462014befb7ce2"
+      "4d98706f6994a170d053cad1931bc8391e528793d14b379912eb7bec63804f1f"
     ],
     "manifest": {
       "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJyREpQbukVH2MI5Lo4ehEfAXvZdcmtWqPg7rp",
@@ -1524,7 +1564,7 @@
     "source": "1c68cde0793ffb272262b3f3eaa4d5627eeadc2fda9d7e24511780198dc44571",
     "defaultColor": "black",
     "artwork": [
-      "71fcfab22a68e920b3d9fbfecb822a1bc7b21dcdc2daee2ae4a586d4bdfcd4a9"
+      "a8ed80e0136b1ef5c22e6184ca60de682fe121fc821e9c5438b3bce6edcc2dcf"
     ],
     "manifest": {
       "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJaCqQ3pYYfKMcJ2B5EmWt6VsNgqxpG8OSXAQk",
@@ -1538,7 +1578,7 @@
     "source": "168c03529701216fa48c28e087f33ed079299db592307df3da080ea3621bc913",
     "defaultColor": "weathered-gray",
     "artwork": [
-      "1740bd2f310caca03992c40f4311dba8c78b52f7b2db90ac957da91ca889c17e"
+      "fcf21faf0b0dedf98bc18d5a7d41ccdbdbe86aeb97e9194212b2701cafc9cc85"
     ],
     "manifest": {
       "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJvGxPZWEmSnXwslYEpV1yOeNL8gMtqhjPdf36",
@@ -1550,6 +1590,10 @@
   },
   "hair-parted": {
     "source": "1eee454057634f368a0e8381e9fadff2063589b348404813c4d9537b227f9083",
+    "defaultColor": "gray",
+    "artwork": [
+      "b5aa17b30e22b93eb31ed41a2fbe27a3f0aae9583b938c68a54804bdff7dd6ec"
+    ],
     "manifest": {
       "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJnQvBFNcmojJ0EqeDCvBrNmZaXVdY97gSpOWi",
       "sha256": "60db08b1e192ac598664a1c7feee812faa7e8cd8b542766487aca24814a15cbc",
@@ -1569,7 +1613,7 @@
     "source": "090079246ac377f388e108cbd2fa3b651cbc1ceb2f4ba5d8897ab519c51b8c8d",
     "defaultColor": "gray",
     "artwork": [
-      "aae2f90f2c0bb7e91a283f654c2288be18c96320fe29bcf3f934f7199791a7d1"
+      "4dd0a77e49ac565e9580b408f659e8e9051cbbd6935441bbf2a0403e6144acc2"
     ],
     "manifest": {
       "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJPoGr40pKeUGyX2kj6u45AOQiSa1zYH0mqZoc",
@@ -1595,6 +1639,10 @@
   },
   "hair-wavy": {
     "source": "abb6685ef5b9e43df84cfa4d390dc8b5f8bde0d51cfee9ede5a3acd64207f345",
+    "defaultColor": "gray",
+    "artwork": [
+      "e07dea9a3fc20d120e4d10af4e210de120582f39abd17aefdc34dc69670a9282"
+    ],
     "manifest": {
       "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJGnbNI1RfoVrha0LP4mAS5KM7wtiZbUNXJxdC",
       "sha256": "f77fef9723a267dd1c4d4d8d337aa48abd08f73ea3370e11c45b33be13643ded",
@@ -1621,7 +1669,7 @@
     "source": "1cace9ca7ebefe818b43ac94a359e91ad475c19a6a8373f45c8ccdcca442c12f",
     "defaultColor": "court-purple",
     "artwork": [
-      "835c32b49942a4fbff342f64a4f5bae73809c08badbfc14bb56b29d1f5cbdb54"
+      "a3d6289b2ce153dead99687feeed4a527f734bb61ff63503580f71080fcca75a"
     ],
     "manifest": {
       "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJHUYC5xQvYURJhgs76VZtf9wxpMa13Cq0iOnr",
@@ -1642,7 +1690,7 @@
     "source": "cca8b162f066167cb0706fb861214f0c3d5c2fcd345deac047c3df78d3a74ad6",
     "defaultColor": "traveller-teal",
     "artwork": [
-      "ee0677abdbf110129ec81763f03a9435423e2ab45a3161eb88fafb35509c28de"
+      "5d545182b771e565bf40c022604c63e437b650b66e6ad8842260ee116fd0abeb"
     ],
     "manifest": {
       "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJuU3PQlCyJLoOFkrcn4gxSwCfEQ9eMNXZlG8b",
@@ -1663,7 +1711,7 @@
     "source": "9036bcc768a838025d0f55737c4d596f4b3072ce6653c473478701e54486e326",
     "defaultColor": "gray",
     "artwork": [
-      "ca0264042eb42d06fd723422edc9760da8d4b52dee4c4853163d734c0a013d6e"
+      "ad4989b7c66f2fdf2838ed2f966950458a7d02f8b7cba38b9825ec64ef829373"
     ],
     "manifest": {
       "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJjrUQfbH4XzPI8f1v96qBot0Q3wsUp2nxu7SM",
@@ -1684,7 +1732,7 @@
     "source": "5d3d1d208cb01e0f11f1587d8d80807d34bb98dceb723f04c8f42e933d612b8e",
     "defaultColor": "black",
     "artwork": [
-      "7d650393ad7606c47f61dbe74daad64a21b8c244bf72ab11245534753c66a050"
+      "7b35448f0eeca7d600799b3a197099ade04f7eda135f2663018239eaa1a7a758"
     ],
     "manifest": {
       "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJS5mlyl3jWrEB7TyZlmpoAxMK5Qi16kNPVJuH",
@@ -1698,7 +1746,7 @@
     "source": "0cc3e06f9e0b29af656c3f8dea0a21c4d173442a7564e3c5e7516da38f1e705d",
     "defaultColor": "gray",
     "artwork": [
-      "207981913da5c8ff685fefbca6de088d881fe52ed5bb68f1da85a2468c4962f9"
+      "a2211eb60d6b108fcd549bf2bfb3c43bf1ba6dbdcb58e12ea6c3776f80ba42bb"
     ],
     "manifest": {
       "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJH4MiRDdQvYURJhgs76VZtf9wxpMa13Cq0iOn",
@@ -1712,7 +1760,7 @@
     "source": "8d946f0b3b4ff440c7905a355911bc278af8f53dd3cadb98019130f2b2ff03c6",
     "defaultColor": "slate",
     "artwork": [
-      "af6cebc015b32a0756cef607972921bf2c1172dd72cfeb1ea80b3fe7e7202a6f"
+      "354fe2601f5dca3119a57fb497808df7e66efc62efc03aa1445a384719947b00"
     ],
     "manifest": {
       "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJy220oYtukVH2MI5Lo4ehEfAXvZdcmtWqPg7r",
@@ -1726,7 +1774,7 @@
     "source": "a43cadd8a1c9c56e2389000ee7286b4300b8d918d24e6d8ab7aef9e9a63ac4d5",
     "defaultColor": "black",
     "artwork": [
-      "39e2f110ab81c28ef3ce5ce8e47686728fee12d2c7b187a024d3256150c63779"
+      "57bf736311c4a92132a9997019d0793792ec6ffe8edd46dce49ce4007498cce8"
     ],
     "manifest": {
       "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJx8uBthWZsq9k0Von5rUfP6OgQ2TyptCKHS4u",
@@ -1738,6 +1786,10 @@
   },
   "beard-stubble": {
     "source": "4ed4c6e3c4ae620eb88cdeaf840663d12bfca4cb62757617f91c395426a1a43b",
+    "defaultColor": "gray",
+    "artwork": [
+      "15e922c5720ce97f10a543f6febfaa747b8f88caafdf16950536338ef5a4e348"
+    ],
     "manifest": {
       "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJ2H46oxxnMXlcRpYmJ5do0zKw4Qx6PVEtBa9b",
       "sha256": "79e21cefa6219bded00d7afb2f9b18b66a97e772d7c02724b10d751cbaa0fd9c",
@@ -1750,7 +1802,7 @@
     "source": "e4d7023486fd2c6e067fda468fad4c28f8ac967ad118172fbc8b941a194e481f",
     "defaultColor": "gray",
     "artwork": [
-      "74c04103dec13df6d9056bb4552e382d47520aa6407a42fc62233da0d9e71a29"
+      "499deac529fe9daa115a5b769f588277b85edc9240ba63530ee3873069eb9f97"
     ],
     "manifest": {
       "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJz7vhS5emvaQu94EYJs8HpxVzofny6iPtbgCZ",
@@ -1764,7 +1816,7 @@
     "source": "da87dd8dfa2fd72339a43687c07dff1b2a415b581f9facc42e384c112c5d775c",
     "defaultColor": "black",
     "artwork": [
-      "f2f3f5c814f21831bc8f343b8418f42e91e06ac4648ddec77aca4dcafd491279"
+      "5acd1db165a48c86d432bd3de80b151d092fc95b32aff61bc38d9766ee41613e"
     ],
     "manifest": {
       "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJyjiioiukVH2MI5Lo4ehEfAXvZdcmtWqPg7rp",
@@ -1797,6 +1849,10 @@
   },
   "hair-high-spikes": {
     "source": "9241b3cdbd293be0b7dca6e1336e2c9e8ffd975880564dfa766c36d89672e734",
+    "defaultColor": "brown",
+    "artwork": [
+      "d28378a192b136fd2ed53f3842cdfa47071e2f98c251ab15ce404a13362591d6"
+    ],
     "manifest": {
       "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJI6aDUMxfOewksxBoS1HQCihpL7c42Ky9uUFv",
       "sha256": "c9e0e4ef03033cd3773b15f9e32371e792a60e2ee7031091b39df120c5f7b869",
@@ -1809,7 +1865,7 @@
     "source": "32a59ae4ab30694c003ce6998ba044bfea26c0cdf823247e4b0acf0d0886cbd6",
     "defaultColor": "guard-blue",
     "artwork": [
-      "12006bb8281f84b15fe9cc06b0d319d0f864c68a9062f538bac4a75766ac551a"
+      "b715db8b239100dc44919d23e99ed4aa2e217f5313dd529db37f313af2e8c842"
     ],
     "manifest": {
       "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJXSPedCqIOpAoLKbZ4nW9Rsil2V67yuFwQhqv",
@@ -1837,7 +1893,7 @@
     "source": "de109a8dcaf0f2874e9e29d7f149130b15b14c96b9606a27a3db0847f0516022",
     "defaultColor": "gray",
     "artwork": [
-      "ab242abca660ede53737e8ebb9555d47864826b1b8f614365918c4811761336f"
+      "f4b8017e1d4a25067a0e3cd81a4c1f3c2933095cb195524fe73f9694a0d1e911"
     ],
     "manifest": {
       "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJunIsvbwCyJLoOFkrcn4gxSwCfEQ9eMNXZlG8",
@@ -1851,7 +1907,7 @@
     "source": "8bd1f2639010afd1b2a6fbf01ecbd92ad8d7f0a4558eebd378b28a92478be13d",
     "defaultColor": "gray",
     "artwork": [
-      "bf1a923a45197762afff8f5b9c7b3c8f1e29d63c040b9deaa9c970bf040693c5"
+      "8ad0377a1f1afb0f7a15ee4dcb84244b5bc1574c8a88261606bdf55043ce9c0b"
     ],
     "manifest": {
       "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJhUHPJiMfUBdnwAX5LTajlNc4mrgzi0RJtqpM",
@@ -1870,6 +1926,10 @@
   },
   "hairstyle-0f0698794a": {
     "source": "b6b4cae53016398ae3c14fd472088ee1a1a5640f9db2851837998e27aaa44f28",
+    "defaultColor": "brown",
+    "artwork": [
+      "905176ef03ea3f3792cb1b119335e7f72cb2671589ee498d8ffd171a4c01779c"
+    ],
     "manifest": {
       "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJy2URsw7ukVH2MI5Lo4ehEfAXvZdcmtWqPg7r",
       "sha256": "f474d76c856adad4354faf7033d3566eaca6988e60d62874656785fcfe47a01d",
@@ -1889,7 +1949,7 @@
     "source": "0f2acd0c5eb3376654f3cf866a32c23219dd53a70fe7802720747d75ca27fdfe",
     "defaultColor": "red",
     "artwork": [
-      "474ea8ce1cccbffb228078eba921373538aa5222df4f39eb7b4a85c176337820"
+      "1fef15b5fc8b7eda6122bd3c8de7f7701bc743ca9031b7937834056328b3dcbd"
     ],
     "manifest": {
       "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJmbnCYpHE4IMO5Goa7cgLxPJ0VC6lU8vbt1Ap",
@@ -1903,7 +1963,7 @@
     "source": "1a3e019008f5447512f34e253289962cf49ac6e00227408abbc1fa15b05f593c",
     "defaultColor": "white",
     "artwork": [
-      "d9976a6ec42777d5f079d5bb248273dfcb854ec48ddac61daaa2d79978416525"
+      "0ba36f399433d26de9fca2a7bcd457fbeea6f5b3b440cd63821604b8a437afc5"
     ],
     "manifest": {
       "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJO6p9PuVHevxIThUauQkGJEBY3D2cPqy8f5sp",
@@ -1938,7 +1998,7 @@
     "source": "e99033a36187c3b145ffa69eb0893acfc38f665a39f2c4b9400f83a119efac46",
     "defaultColor": "gray",
     "artwork": [
-      "23b1cf6ca9ed70435a0ea0716227152bf8a4bb9b87ab0d475a6a92e097f6e425"
+      "ecb6920f77dbc193f4c449dafb703278cb47ce4f8e5a84bd02195a0b776b6d8d"
     ],
     "manifest": {
       "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJbvwz4FAtYUndMi56GkX19q0A4PzyeIloBrEa",
@@ -1952,7 +2012,7 @@
     "source": "5ddf1cad578da6f98f6c86ac145c371d1eaf487a00965fa519d19bc5d8bbcbb0",
     "defaultColor": "blue",
     "artwork": [
-      "84532f843e287888a5edf91c9ecd70dc96980183d8a415e7c183d3f448cf2bc7"
+      "6023e9071008c3cd760533fec75c4e1d3f3a662521e90f050bc11ca06032892d"
     ],
     "manifest": {
       "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJCeQPhf26OYrIJuNP1pvSyz29edFtKbngjRcA",
@@ -1966,7 +2026,7 @@
     "source": "24c43a135c3ebf2b64cf8b1c6f7316852dee696c45d4f52436962cf4e249c3b3",
     "defaultColor": "pearl",
     "artwork": [
-      "64257bc3ec814d7844f72c40abbbdd080b54ba45d57920e7a13f5558045adbb3"
+      "f4f4144beb2977acf930284d3787e322cfdd398cc71b6b6ad35db4f02324dc24"
     ],
     "manifest": {
       "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJTmlJct5IU29dZYJPoOKSh5vmlqatMub3EigH",
@@ -1980,7 +2040,7 @@
     "source": "7dd56672bafbf2d75621c56bee92ecb5f9f5b8f857036f0c3aed8056257a7e71",
     "defaultColor": "plum",
     "artwork": [
-      "1378bf29749e07a324aa89d03066164410ce3790d8f72a998696c28a1dd90f9a"
+      "24482b1d5d860ca702ece4a86abe6c970a21a13f100931e42a04f0071446583c"
     ],
     "manifest": {
       "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJpPGHtnbKBAOsGCHyl3Sk0mZFrgWPUdjMJ75D",
@@ -1994,7 +2054,7 @@
     "source": "36f192bbc06ae93cbee2bfaa91cb764d7e2680ae70e502eaf3e7b7c6fbe6d68a",
     "defaultColor": "straw",
     "artwork": [
-      "c2f80ddad5c9838c2d9eeb59993f71815a468a0578268d7e206b92098b53f2af"
+      "828a73cf52ccaa5c89201db4b31ae60b2433d32c18c14d71439ea49b375c3dbd"
     ],
     "manifest": {
       "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJpVqyEKbKBAOsGCHyl3Sk0mZFrgWPUdjMJ75D",
@@ -2008,7 +2068,7 @@
     "source": "a54e43d110904a3505b7ad1a02c70b17c3df54ee5abd2771cf1e7937d945bafa",
     "defaultColor": "umber",
     "artwork": [
-      "053b1b06d79123fa9831e211711ca9599eb0906ef9baf2744c4dba039c2e221f"
+      "5a8feedb98d62392ff863d92c770ecced2da2a87142dbc88fa35defbdffe5691"
     ],
     "manifest": {
       "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJZGjWRyaYQrBIUTu69nkMxWmS4ah0O7LVCp8b",
@@ -2022,7 +2082,7 @@
     "source": "e9b2e9b6930b1bb78909cac8b8697ac56b42112eef0b74e6296f898db3cfed5b",
     "defaultColor": "black",
     "artwork": [
-      "d2f07d813a9c528b7bbb5763fd1dae622f039b8c528d9bc5532518bb155534c5"
+      "d3ec0a1a090f25eabf29a607a9f92baddf1e7a6d428f268747cfc3f8932c6da0"
     ],
     "manifest": {
       "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJycxWS1ukVH2MI5Lo4ehEfAXvZdcmtWqPg7rp",
@@ -2034,6 +2094,10 @@
   },
   "shadow-body": {
     "source": "172d1ec0833d35e55bfbd9565ac0b2cbd43bc52b30aea046a820e07ccf8ae5ad",
+    "defaultColor": "shadow",
+    "artwork": [
+      "2a404a7fd02bf36d5988c2808aecc8e1e99aaeee4ff80cf890f64d600846bc19"
+    ],
     "manifest": {
       "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJ6qLi2LDfT5pyNCaUruzhPtAJqb8Kj9mc1nlH",
       "sha256": "0857a660198a88810c6ddd32e1385eb0a86322a7a31431a03f842734c007b40b",
@@ -2044,6 +2108,10 @@
   },
   "skeletal-visage": {
     "source": "584f52be0bf21a4656b292eb27eafe4c869802c0a75898d01c2e928502713ee8",
+    "defaultColor": "bone-ivory",
+    "artwork": [
+      "0a81d20d8b0f141c48ac900b11efc78f0c2b9b1a87a05b5a2d048106bb1c9175"
+    ],
     "manifest": {
       "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJhD5pZvMfUBdnwAX5LTajlNc4mrgzi0RJtqpM",
       "sha256": "b64869b9a503522d40c5a417065b0ac6f0ecf9c6cecf6939ecac67dc315d30b8",
@@ -2054,6 +2122,10 @@
   },
   "glowing-eyes": {
     "source": "4572a3e9e7b6cdbc85fd15968b2ae7b0d48675efed911da4428d31ca296f2bce",
+    "defaultColor": "red",
+    "artwork": [
+      "16f19e3792f7bb46e21181b48e342c7e76a75aed08deeec237d47bbcd08cdee6"
+    ],
     "manifest": {
       "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJSuNneC3jWrEB7TyZlmpoAxMK5Qi16kNPVJuH",
       "sha256": "1c7743acb2382cf43987c872c2aba3566b774c993994769874f9e174db7a0a62",
@@ -2064,6 +2136,10 @@
   },
   "shadow-head": {
     "source": "ec0e25ecdf4f9ca27f459c5797c245735020ca6c0637ad6ae6e4df92096fcd07",
+    "defaultColor": "shadow",
+    "artwork": [
+      "9e61c731266a90d68b4989a96295dae789259ebaaea3b03651dd98df4c0a411a"
+    ],
     "manifest": {
       "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJttCreyUYJDfpFXWm3nrcPluEtIZqyLkaSV1j",
       "sha256": "6f26c23a757b07b2a24b4e873071368647ed4d191a26064b63709417a36676e0",
@@ -2074,6 +2150,10 @@
   },
   "hair-windswept": {
     "source": "922777cdd79eb2d1991a802a6441608d18eff386d46e055ce9213bdbd8ad5e78",
+    "defaultColor": "black",
+    "artwork": [
+      "39ae16c66f8e4f4095fc8be50b91bfea18d4ed7b7eadc7da8e9e618343d87ea6"
+    ],
     "manifest": {
       "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJ7dYMSI4XKPBOUWGyFuM4DlL1v5HNTZhkte0z",
       "sha256": "9e15e28cd50f5e3e477b12ff13c59b6614dc28a7ea9106042f67145320b1a7c6",
@@ -2093,7 +2173,7 @@
     "source": "ced514d02f20af8333402de22bf6ec77989c95291bfacf1ce998ae96cd83179b",
     "defaultColor": "blue",
     "artwork": [
-      "03d2edd853410f98bdf8b9ab885f0c024b92403f87fcc20ec3ff869a271f23d3"
+      "62c8a98c5f480895fb0623b6e12d2828f8935f5b5017b8457a27476c82e11b97"
     ],
     "manifest": {
       "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJTLHFhz5IU29dZYJPoOKSh5vmlqatMub3EigH",
@@ -2105,6 +2185,10 @@
   },
   "crystal-visage": {
     "source": "6ae3dadd1bec417cb4bf3f9d5d6cd09110a0192335801fdd79ae0dca0fa01153",
+    "defaultColor": "crystal-blue",
+    "artwork": [
+      "b07d2db65074d514e36eb5b82339bdf5dd08f29d30e4f2e364b9c2cb826c5864"
+    ],
     "manifest": {
       "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJ1mZ4AB6bo95WClq4K0wxZUmJcvThgdVenO3P",
       "sha256": "5bab89981ad176ccd43c0cb974235664bfa3b96a6a54fad9805a03591f647c7e",
@@ -2117,7 +2201,7 @@
     "source": "fbffc2564f12977865de1eaa660e4550915febce703671512b96d2d9be8c68f0",
     "defaultColor": "original",
     "artwork": [
-      "2fb721bbb72752ca23ce9db88dd1a5315593fba3310739d835aba694ec0dffcb"
+      "147fd743781508791158a6293bc8e35760f7ffecd99b6c28a118d0f9ae0dd3e7"
     ],
     "manifest": {
       "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJpykaPqbKBAOsGCHyl3Sk0mZFrgWPUdjMJ75D",
@@ -2131,7 +2215,7 @@
     "source": "dfe9b64346a044d2742781184377b1e7d2df577f92f011db043ad1ba0ab23afd",
     "defaultColor": "cinder",
     "artwork": [
-      "030dba43b3c3ba101a69466f301383fc6561b29d71ebae6eb340c9b0ff2cd1cd"
+      "cac9051c55d2f12902ea5112ae5f5ad94a91843cee66c6d2619c9688f40f4e5d"
     ],
     "manifest": {
       "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJhQh3wNMfUBdnwAX5LTajlNc4mrgzi0RJtqpM",
@@ -2145,7 +2229,7 @@
     "source": "8504ad3be4f8605e2827bc17049f3e8e68af17ca308fbb84f6c04560866c7e6f",
     "defaultColor": "gray",
     "artwork": [
-      "a2c194f14b7742eb86bcaee649ecbd8b1ba59e553ff5de0406f4b8d6f5e05bcb"
+      "73a7853eae62a105b7f3cfcb8f5ee86eab725d4b1cde5b4d9785613ed73a34a4"
     ],
     "manifest": {
       "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJ1zCEysb6bo95WClq4K0wxZUmJcvThgdVenO3",
@@ -2159,7 +2243,7 @@
     "source": "f5f2d2eea0142fe2e8dad08765bd71db855b664c4f86d1c9e5882122e0aefdba",
     "defaultColor": "guard-steel",
     "artwork": [
-      "898d5803967b51b4187084975c1a5693cf0fbbbef00206917c321d139a081799"
+      "8aca7cfe3fd9ba1ba5464071283252b43760b03739e349d208d30fada3bf4c40"
     ],
     "manifest": {
       "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJHLwHoCQvYURJhgs76VZtf9wxpMa13Cq0iOnr",
@@ -2173,7 +2257,7 @@
     "source": "1ca54c882dc2ae9235588254b2486582aa08349d3c947852aa27446e0019b36a",
     "defaultColor": "gray",
     "artwork": [
-      "17105a30afb24218cc76e6599846e292196d55fb8a6b8d900ede132d1610d67d"
+      "5aafd4875da519294ce2c18aaaaa4de151cb52fdf8b993ef046277b20fd2558a"
     ],
     "manifest": {
       "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJzBCxcjemvaQu94EYJs8HpxVzofny6iPtbgCZ",
@@ -2208,7 +2292,7 @@
     "source": "5393867a220548930e11b28ddcf40b1997c254a2488d5e4bb5ba2a989a46da59",
     "defaultColor": "guard-steel",
     "artwork": [
-      "9a70ae84a8c5b3a290d924cda0f8cc4ff1367d1ee5fee87ba608fba8bb785cc2"
+      "dce7611ea425077b423847288a36eaf3bbfa3235bb75347899a24322297c045e"
     ],
     "manifest": {
       "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJCmxUqjr26OYrIJuNP1pvSyz29edFtKbngjRc",
@@ -2222,7 +2306,7 @@
     "source": "3fb89838aae8eb4ca327161b3edf43c07f1a776942866e8bc8baf8009951dd75",
     "defaultColor": "gray",
     "artwork": [
-      "fd664a7d98c92036894e38da5386c6d6bd85b1f7cd76388d86f3225601b36895"
+      "ca6028886ae583be304111b46b8c66b7ac1b02129bdbe6dfaebe355e7d2c37e6"
     ],
     "manifest": {
       "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJqFbjlQdkOZgJQ8mGRcdx3SsWvPelyYFTt5Vn",
@@ -2236,7 +2320,7 @@
     "source": "050cdb61014da794e938d0616fecce47aa8950c84f457e1fb36fbebe4f693a57",
     "defaultColor": "guard-steel",
     "artwork": [
-      "5bbd02554260f1b65912353ea8837d36554c5cf72a93c2bd94ceeee25fcd4fa6"
+      "9c26526489a0b63ce8a24bd3d71cd97d86e3ae4ba5e6f795af60a592131c7402"
     ],
     "manifest": {
       "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJWZeNX9vszvj71yaSYC0MDOmbko5q9JAGuLHf",
@@ -2250,7 +2334,7 @@
     "source": "0417c6711ca95286facc5da6bf83b10d36e0b45173c927212c00f64fbc239eaa",
     "defaultColor": "gray",
     "artwork": [
-      "0e8404625ca7357d92719e8bc67651fe656986269dd11089a4e182527493c02c"
+      "3dae25d0a791dbecde1be31de0924e70f0a7e5806bcde86fdb568627ecf305d1"
     ],
     "manifest": {
       "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJ2AVl3nMXlcRpYmJ5do0zKw4Qx6PVEtBa9b8C",
@@ -2262,6 +2346,10 @@
   },
   "beard-full": {
     "source": "dc11981ea4d7d19d7c0193ce5a57f89793da6d1a8907157375c5d76c499e76ae",
+    "defaultColor": "gray",
+    "artwork": [
+      "410255d54234ff6e474b5ee59c2f54e769b71d8111e2a13e4660f1938e416472"
+    ],
     "manifest": {
       "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJnQrHGnTmojJ0EqeDCvBrNmZaXVdY97gSpOWi",
       "sha256": "31f26e35055387da967b1c1af1800196eb6ee1573e58b5965f6cb5ca5227cfa4",
@@ -2279,6 +2367,10 @@
   },
   "cask-visage": {
     "source": "5d39e52e3e27fc6e0dfa8ef26c328bf73ff111e676cb82c8587c4e16e4c5a6ac",
+    "defaultColor": "oak",
+    "artwork": [
+      "e3bab46a323824a7bfcd03bc03fa500dd7f4832c6765374329fc68f5b8193241"
+    ],
     "manifest": {
       "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJaeRREFYYfKMcJ2B5EmWt6VsNgqxpG8OSXAQk",
       "sha256": "d0d88830a4cb132bb4faab8f52e0fd863c07cb3ff7ffa4e0593037f46d84a495",
@@ -2291,7 +2383,7 @@
     "source": "515c0941388cb97057fda677c427595c0af6ff65967d5328bd43b29f01a5dcdf",
     "defaultColor": "oak",
     "artwork": [
-      "82c1450a8f72ddd6cf6a2338459c7b79e8695c3301132d6a307eead15691b596"
+      "e625b8b6e6099dc8598d05d5c7fc0420d0a04814d49d362c7c677fb7e7385af6"
     ],
     "manifest": {
       "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJMqn3eYtsO4cexqW2RDgkE3zZbNXSFGitmnar",
@@ -2303,6 +2395,10 @@
   },
   "linen-visage": {
     "source": "39d35d6156cb8b1838d214051f10b1aa6eec391f3fd4d729f832cd5a2a74cb15",
+    "defaultColor": "linen",
+    "artwork": [
+      "0a2ce4f7f08c7d5ebc64d87b5c5e920b86fde8a8f8ab2ef35a3bc2b84e017dbf"
+    ],
     "manifest": {
       "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJ6Mg9gLDfT5pyNCaUruzhPtAJqb8Kj9mc1nlH",
       "sha256": "122bf529b3553c04a32ad4486a1fce843844b623e9630b89ea012b052705341a",
@@ -2315,7 +2411,7 @@
     "source": "d6d3e489149d918242ab2430633b36804c9f1e232cd9e12b3000287b4d678796",
     "defaultColor": "linen",
     "artwork": [
-      "ea0e492d0cbf63a1442eea2439a2e4077f5fc7a526c5665e284e4635075f8e46"
+      "4aa55028259a0b8cc5ce26ae03f3b6ad16ac94675a22298d535a0c564842a503"
     ],
     "manifest": {
       "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJWlioLivszvj71yaSYC0MDOmbko5q9JAGuLHf",
@@ -2329,7 +2425,7 @@
     "source": "95ad13ea8fafa5a354028b923ba766a63add9acbc900ddb420b8b0553e767cf2",
     "defaultColor": "umber",
     "artwork": [
-      "612472d00849a35b5ec7701d7fc021c155df48fe0cbbd3610c2560c7cde6ca76"
+      "d13ef44e94aac2233020026668a90ebd723adf45b62717839b1b656d5c555202"
     ],
     "manifest": {
       "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJHzW1RpQvYURJhgs76VZtf9wxpMa13Cq0iOnr",
@@ -2343,7 +2439,7 @@
     "source": "170853cb4a1edd6e2d025500e6af11ac69f7dc68a904fda5b62d1443865eb41f",
     "defaultColor": "rose",
     "artwork": [
-      "757534d9ec44f6196376234815158baca0172c5f0cc7b8631a51c98d1eb58ec4"
+      "14a7b563b683018c41c383f61acb074732b04cf1a6e1920d8dd04e13c066b8c8"
     ],
     "manifest": {
       "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJIKIjbuxfOewksxBoS1HQCihpL7c42Ky9uUFv",
@@ -2355,6 +2451,10 @@
   },
   "hair-messy": {
     "source": "7afec6970a51173da2805b18d8cba38b5c59acfaf9bfea32f60ed0352756fc9b",
+    "defaultColor": "gray",
+    "artwork": [
+      "efdaa26bacdd5ed20de72c415b9e1107b20aa839cbd98b0f445f3edf38c8581e"
+    ],
     "manifest": {
       "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJPSAlr7pKeUGyX2kj6u45AOQiSa1zYH0mqZoc",
       "sha256": "388ecfe2c9f15ad19e3ab2e273cc098c2d68208c29b667cf51ef3c57d0c67d63",
@@ -2374,7 +2474,7 @@
     "source": "82c1b136e7c41fbb0c8be874086671b4b4e5982eac348b364120c823e35b4eb9",
     "defaultColor": "red",
     "artwork": [
-      "4fc111d84c9a766eab72d94d5af6c34b63edb20cf828f3af1b2824a2bc37b4b6"
+      "87b087fc22942336254a55923fab9d3486edc4f4760751100b8db16ca19918ca"
     ],
     "manifest": {
       "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJqpcRg6LdkOZgJQ8mGRcdx3SsWvPelyYFTt5V",
@@ -2388,7 +2488,7 @@
     "source": "80c298733d875ab037f0d7818d633530d2ac0a2e45e7eaa2fb770574fcb159fd",
     "defaultColor": "original",
     "artwork": [
-      "ad3669604052aca51dd54bfc948591e5da6c2b59b1666679de9dd63fc19bfd67"
+      "653a2fef75941b1542adc6011d5614b60ba91d17fe1fea212ba538608da7d068"
     ],
     "manifest": {
       "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJP0snQfpKeUGyX2kj6u45AOQiSa1zYH0mqZoc",
@@ -2402,7 +2502,7 @@
     "source": "2846e9028f401a24ac241d2fb081b654b0465a747e20508118df1b1788a7be97",
     "defaultColor": "slate",
     "artwork": [
-      "0eca6375a196f9532b89014850775fec4f1a0adaec064147457ed61dedb5607a"
+      "0466f6a5feae5b94ad080448a69a804e275742802e37244fd89d196012359fa5"
     ],
     "manifest": {
       "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJqpVfDOodkOZgJQ8mGRcdx3SsWvPelyYFTt5V",
@@ -2423,7 +2523,7 @@
     "source": "39c501a63a764a25d8712717b3deccccd0097f0585439b17ab8d45fbe24ac5c1",
     "defaultColor": "straw",
     "artwork": [
-      "7ccd6840cf74a7b64fce53d516a51a3659fcd31070a528f386d0289aa7b14dc9"
+      "c786dd0625801e6e00564f2a8bb7123d4fd736ceb8f2fc30fe1b8099e54b0949"
     ],
     "manifest": {
       "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJWkVU5Xvszvj71yaSYC0MDOmbko5q9JAGuLHf",
@@ -2437,7 +2537,7 @@
     "source": "b557329b413a2e9bc9800040e4be19088f8dfd224d615ab293a2a3984f070209",
     "defaultColor": "brown",
     "artwork": [
-      "70a308921b3e0d4e8554f79fd63d6c40608e8e735c730fe6580550170b1f5988"
+      "638a1a191082ba745a97370388d11b9669bacd2309095d32155d4f932fb2ac69"
     ],
     "manifest": {
       "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJnS2UQAmojJ0EqeDCvBrNmZaXVdY97gSpOWiA",
@@ -2458,7 +2558,7 @@
     "source": "b3e5e652dd9c1bd07b01521a1d42f0dbb2e4ee135855cf413ea806abf60fa03e",
     "defaultColor": "gray",
     "artwork": [
-      "38fed4b4a130808a299432f0f2bf991e3f4181470051f8a058019c4d1653022a"
+      "321bf1031fc36cfbefcaf3003c912f6fe21bb6a210933e8e0621d058a1bc858b"
     ],
     "manifest": {
       "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJlMLnXY4rWYxAsuC7ofQn9pM45OD0ERqkdBXJ",
@@ -2472,8 +2572,8 @@
     "source": "1b7748e9daeaabc804e12a59cc615e912b6ac060893646f11bb27330d65b3d60",
     "defaultColor": "gray",
     "artwork": [
-      "d97e8338cf416f07cebba40312841630143f4483d12b11b4a772cbf6828d1b56",
-      "417f5b40a4af76423f1d98f5945def89445b5f6cfda5936162e98c09cbaa2682"
+      "441763cca4225f4d16fd1ed3114e501de9ca9cb280c29b3dcb1e97132d4c61e9",
+      "d351409951de7b9bf176e1b90f82293c80e83a42bfdd804e65fdab67526087a3"
     ],
     "manifest": {
       "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJgx9zPpcU9cpECTimBdjaqbNn7vQsxGR1wLk4",
@@ -2501,7 +2601,7 @@
     "source": "31da44f509dd65ae2f52dfaa8c868bc773e931b67527c0b03305f04131cfca55",
     "defaultColor": "black",
     "artwork": [
-      "e26da3aca451fbcddaac8885160dc118d741ea42d727fb6a013086110979ee09"
+      "ad38e5bc656f23d4635ff29c230acc4678be2ada30923384134c04809a54aef0"
     ],
     "manifest": {
       "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJ4GR1QjlYIif5CL8BKvMsOh2ZnmS7yHt0jTD3",
@@ -2515,7 +2615,7 @@
     "source": "1c5a3c47129f901e3add117d143ef81366165130e497cf808cc50a1e2c0cb2f8",
     "defaultColor": "ice",
     "artwork": [
-      "c8b17d88666943a76a0cd69dbaf5239d34e23468fd66ce1ab43b3002e41f419f"
+      "8e4a6fd435fc735515ea1f9b531c1cf098507113e4294c9a55b636e7b45251f6"
     ],
     "manifest": {
       "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJ60XWnsDfT5pyNCaUruzhPtAJqb8Kj9mc1nlH",
@@ -2527,6 +2627,10 @@
   },
   "hair-flowing": {
     "source": "858b3c2ae602e02c60e72b195650308ee06dab7ac18745f754b791908558d4d3",
+    "defaultColor": "black",
+    "artwork": [
+      "3b4ed2d9bdf762056a5e78c1609a8990ea6cb2228686531f1f722d47e51b0daf"
+    ],
     "manifest": {
       "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJOKWchXVHevxIThUauQkGJEBY3D2cPqy8f5sp",
       "sha256": "6062eb745635a5c00b072665c7faa3be24c3151895867cf1557fb757f1811e8d",
@@ -2546,7 +2650,7 @@
     "source": "d72dfebd023ab6df7e4dfa4938a2dcaa23d660af43036864555127891170475b",
     "defaultColor": "white",
     "artwork": [
-      "c43bc2d30ef0a77489cf3ad683d5b562477ed4f104198f53be1d6f9d5387257e"
+      "0ee75d1b113bc86d8eae20704478a58d37fc1485358f51749c51c01c4b136cad"
     ],
     "manifest": {
       "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJmjEWTPdHE4IMO5Goa7cgLxPJ0VC6lU8vbt1A",
@@ -2560,7 +2664,7 @@
     "source": "7e673915df27514688589eecd5f9041428ac2f58215f312fe198351f24aaab81",
     "defaultColor": "gray",
     "artwork": [
-      "c4912f5c475a08e5b42537cf56471ad0980460ed3f5172665451020461a3e5a8"
+      "ed0e6772cb548aec0619e769e5fc5ca5e034ad438f61d548526fa96753c81509"
     ],
     "manifest": {
       "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJqpC3Z7dkOZgJQ8mGRcdx3SsWvPelyYFTt5Vn",
@@ -2574,7 +2678,7 @@
     "source": "f229e37a2a9691541c8976181289a054d3494e1990c1b2b23f81e8cef9afbe2e",
     "defaultColor": "gray",
     "artwork": [
-      "ae4fde7969e745caac788439551071a17df9815dd5eb294d8ac894039bc5d4ed"
+      "2c5b70c1ed627c4a76fe9375532dce51aa2820f9830f09861c3e03a9be790870"
     ],
     "manifest": {
       "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJapPVgwYYfKMcJ2B5EmWt6VsNgqxpG8OSXAQk",
@@ -2588,8 +2692,8 @@
     "source": "1bb81a6f6d5dc3e8cab1104fa1c26320645e61d75845eaabd2442a2967bfa42e",
     "defaultColor": "gold",
     "artwork": [
-      "f26ea72c0b51d39af2ff6307c02396b828a356938158b43d9b8640724e166326",
-      "895a5d4abe759288e2cfb8d4ae0ea8ee3301a955e0495823b334e04f35ca0049"
+      "e8196b7a24cf5312274093b200afa9c2375d8f20179ed13090b24e765b6023a7",
+      "7f17ef970b5b717b6f8431c1e4d793411779d4982bf28d0e4a51f02e53ecd4f2"
     ],
     "manifest": {
       "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJhm2zncMfUBdnwAX5LTajlNc4mrgzi0RJtqpM",
@@ -2603,7 +2707,7 @@
     "source": "d9a710e4ad9811b1ba3eeb4abd4258eadc91b74954763dad7043bf0975353214",
     "defaultColor": "tide-steel",
     "artwork": [
-      "47613670315107ffe1fde271f0197ebd15a154e3f813d98f9f1eb2184c6dd587"
+      "b6144b0664264fbbc77b52f822c0e9b4e4e113791b17f3340bed8ee0613f0645"
     ],
     "manifest": {
       "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJezinPdyV3OvUJQExAi0bGoIZDF74LqSnHRdp",
@@ -2615,6 +2719,10 @@
   },
   "hair-long": {
     "source": "43eb35ae2cec9ad4f7b1ee5622e05447e1e665ebebb86f034b58b841691d8de3",
+    "defaultColor": "gray",
+    "artwork": [
+      "17e1c5e45e14a8aec276b1ec4279d4668cae4893fc5f3c2242002f96945048e2"
+    ],
     "manifest": {
       "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJotJvl9Z9MPZpHJ7VliuEWDfATdxhv62SXnm4",
       "sha256": "de1ca0a2ca32c52a59d6171077008fd6d244063236c2d1519164b7287c87fb03",
@@ -2632,6 +2740,10 @@
   },
   "tactical-cuirass": {
     "source": "cf328497e6920830d63ff14194fb06111abe2031f5cfe067d02f7d68dd9f884a",
+    "defaultColor": "black",
+    "artwork": [
+      "3c94954849830974d6c626694c4a5260405141eb55f0682316e07a0fb5cc14fa"
+    ],
     "manifest": {
       "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJMAMnP2tsO4cexqW2RDgkE3zZbNXSFGitmnar",
       "sha256": "607a7824bf91815437e37bd760d0d7b279c5d0d3fb2d01b6e677a0509fc61062",
@@ -2642,6 +2754,10 @@
   },
   "hair-low-spikes": {
     "source": "c9b3717adc361508fb77c4121695d48807cece3493125129b2571cac57272602",
+    "defaultColor": "brown",
+    "artwork": [
+      "d6eca0470918fd2d8d22ffb217b614bcdba2ce7788d18e034b96b8f0dbc9ec81"
+    ],
     "manifest": {
       "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJFNOhKfG2iOewJtjGzvNcmEX3TBnoSfMDZPH4",
       "sha256": "6baa135c66047c5ad8a701017af8399d3908c968ba7b99aa5306c30edfdde1f9",
@@ -2652,6 +2768,10 @@
   },
   "rapier": {
     "source": "24b6aa2ba3afd2e055a0ace5269ddc6739f12edefa17620e93313260a1f6cd3e",
+    "defaultColor": "gray",
+    "artwork": [
+      "f4ec3c50c9ee4eb778fa8696f066e258b6013e4a5fb44489037bc236f3564520"
+    ],
     "manifest": {
       "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJFsVbXoG2iOewJtjGzvNcmEX3TBnoSfMDZPH4",
       "sha256": "24b6aa2ba3afd2e055a0ace5269ddc6739f12edefa17620e93313260a1f6cd3e",
@@ -2662,6 +2782,10 @@
   },
   "scimitar": {
     "source": "bce593d92d78aa291d1f81431d6190a88163d8fce3fc101c805f58b820929137",
+    "defaultColor": "gray",
+    "artwork": [
+      "23647f5d5a3b6ee4a44240c70d1466a65f0d0894533dd0a368a8e2e5272802a6"
+    ],
     "manifest": {
       "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJ7yfrJOXKPBOUWGyFuM4DlL1v5HNTZhkte0z6",
       "sha256": "bce593d92d78aa291d1f81431d6190a88163d8fce3fc101c805f58b820929137",
@@ -2672,6 +2796,10 @@
   },
   "saber": {
     "source": "9116f25ec052a7fc557a028d158ddc9b7c58a8dc0b025c2153297827c2a07396",
+    "defaultColor": "gray",
+    "artwork": [
+      "bac7764bdd0b95042f78fa31b8d901b408e5b798a3810a43e2ec61ce42f94614"
+    ],
     "manifest": {
       "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJy2rsgJxukVH2MI5Lo4ehEfAXvZdcmtWqPg7r",
       "sha256": "9116f25ec052a7fc557a028d158ddc9b7c58a8dc0b025c2153297827c2a07396",
@@ -2685,6 +2813,10 @@
   },
   "sword": {
     "source": "ecb0068146436c64a03997d029f3e282fd6db777c388c7f179aa9271e96cd989",
+    "defaultColor": "gray",
+    "artwork": [
+      "9d8e17d3811e56f77d65777cc6725f242fc6c3c222e81d6ba996d58e57a1120b"
+    ],
     "manifest": {
       "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJRk6sLe0udmODoNtpa0FMcwI4k2Eq7nJhyvjl",
       "sha256": "301f0327df25b84e25d9d5b56c563ca8fcfdb793512b8f538b338709c54f2c79",
@@ -2699,6 +2831,10 @@
   },
   "jewel-staff": {
     "source": "a2c5849e2fd21c47d6eb3181c2d09c06b4994d1ec0c08d718b55042f669f8431",
+    "defaultColor": "court-purple",
+    "artwork": [
+      "a5268fff028699ab4348436aedbb7849e7936c856421fecb3e5f3ead2e3537b6"
+    ],
     "manifest": {
       "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJOMXutMVHevxIThUauQkGJEBY3D2cPqy8f5sp",
       "sha256": "a2c5849e2fd21c47d6eb3181c2d09c06b4994d1ec0c08d718b55042f669f8431",
@@ -2709,6 +2845,10 @@
   },
   "sickle": {
     "source": "29db12e5b80511ca3d68a579556fd4f1ad79b486f65a02fc7ef90453fbc10757",
+    "defaultColor": "gray",
+    "artwork": [
+      "639066178f45f27cd1278a635f474f4ce86eb0af536bba68fb7912f5f5e5cbf4"
+    ],
     "manifest": {
       "format": "model",
       "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJ0vApcXgrYldRWJcD6vE10SjNsXHeA9pVMfQi",
@@ -2723,6 +2863,10 @@
   },
   "elemental-staff": {
     "source": "71b0ae7b5dd45cf2dd1c3db366051c8aead4869fe563ce7d97bde818d5df8287",
+    "defaultColor": "orange",
+    "artwork": [
+      "ec55c66f06c4153225a085351d9f8e4a8c0469a529d79f3149cb2b79caad6598"
+    ],
     "manifest": {
       "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJ71Em51XKPBOUWGyFuM4DlL1v5HNTZhkte0z6",
       "sha256": "71b0ae7b5dd45cf2dd1c3db366051c8aead4869fe563ce7d97bde818d5df8287",
@@ -2733,6 +2877,10 @@
   },
   "axe": {
     "source": "d2138f24bcedd20cee4e7b43b8d8c0aa7a01183c4f79a254506fdd2ac3b6a924",
+    "defaultColor": "gray",
+    "artwork": [
+      "c6f06b3ad71d8bbc193651dcbb3d40088ba2b0be0aa1fa073ce1bd711c6e1112"
+    ],
     "manifest": {
       "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJzQRdLKemvaQu94EYJs8HpxVzofny6iPtbgCZ",
       "sha256": "d2138f24bcedd20cee4e7b43b8d8c0aa7a01183c4f79a254506fdd2ac3b6a924",
@@ -2747,6 +2895,10 @@
   },
   "club": {
     "source": "153135b60f5c9fefc14a5e07794b55042beda1f5d2ca3c78650b2c44c182939d",
+    "defaultColor": "gray",
+    "artwork": [
+      "92417dae2a10461d2b023b2f1e18ad916f0d1bbe0b828f7cdecfad911c827bd9"
+    ],
     "manifest": {
       "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJHggRS7QvYURJhgs76VZtf9wxpMa13Cq0iOnr",
       "sha256": "153135b60f5c9fefc14a5e07794b55042beda1f5d2ca3c78650b2c44c182939d",
@@ -2760,6 +2912,10 @@
   },
   "fan": {
     "source": "3c64a22929b33db95e97e7e821eb514ca693bf3e127471ca045e9025036510a8",
+    "defaultColor": "gray",
+    "artwork": [
+      "cb0fd09b3ab16588a231719588d3aab252a7a8027cb9c6bdd7690b30ba58f29e"
+    ],
     "manifest": {
       "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJOGkkbxNVHevxIThUauQkGJEBY3D2cPqy8f5s",
       "sha256": "3c64a22929b33db95e97e7e821eb514ca693bf3e127471ca045e9025036510a8",
@@ -2773,6 +2929,10 @@
   },
   "flail": {
     "source": "cac8d603e757414d4366fbcbdc6cc56a029c74d5060c31d6b32374567deb0ffd",
+    "defaultColor": "gray",
+    "artwork": [
+      "b963c516ada05d8994d0cd41d92febc3f82a0e547f51135a785ea9b2e9b8a9cb"
+    ],
     "manifest": {
       "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJooGy9kZ9MPZpHJ7VliuEWDfATdxhv62SXnm4",
       "sha256": "cac8d603e757414d4366fbcbdc6cc56a029c74d5060c31d6b32374567deb0ffd",
@@ -2786,6 +2946,10 @@
   },
   "hammer": {
     "source": "399dfc294cf329f869c0366965f7e5ac9208436ca201916246d6552d19af12ed",
+    "defaultColor": "gray",
+    "artwork": [
+      "80a918ea777c3e4a13da3462606185d67bce7e21faaaa9b65d6ffb1adcdf734a"
+    ],
     "manifest": {
       "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJnQLOM6ImojJ0EqeDCvBrNmZaXVdY97gSpOWi",
       "sha256": "399dfc294cf329f869c0366965f7e5ac9208436ca201916246d6552d19af12ed",
@@ -2799,6 +2963,10 @@
   },
   "spear": {
     "source": "656468427e6b51d4eed98b3ad1b837caff2f85434c5432cd904da134e0a0e45e",
+    "defaultColor": "gray",
+    "artwork": [
+      "539046813081d305ab7e663a4614df835a881c9d726c5348fd8b2d517ba549b3"
+    ],
     "manifest": {
       "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJQDhgtOjhzBPya1rwfCIqOTU0cV5xgsMeo3u2",
       "sha256": "656468427e6b51d4eed98b3ad1b837caff2f85434c5432cd904da134e0a0e45e",
@@ -2812,6 +2980,10 @@
   },
   "staff": {
     "source": "b126f551247ebae6b4ce4acaacb5856a2bcdd81bd8db0c321e409beef97fa390",
+    "defaultColor": "gray",
+    "artwork": [
+      "42e1665fce72405d3213bc638fa4a6fadf3b3861e469bdccacd6b9ba731af30c"
+    ],
     "manifest": {
       "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJElVuqaLfKL5D7TAFe29bymSaPCIQ846MdzGg",
       "sha256": "b126f551247ebae6b4ce4acaacb5856a2bcdd81bd8db0c321e409beef97fa390",
@@ -2826,6 +2998,10 @@
   },
   "trident": {
     "source": "49801de19caa4010362a7b258a3e3d31f6f8d46f5254524e30ee8c2874f50dfe",
+    "defaultColor": "gray",
+    "artwork": [
+      "261c963843c2c0c85fac50ee7705aa76abcf774daa4968af373b54f6d975b73c"
+    ],
     "manifest": {
       "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJuJLhZNCyJLoOFkrcn4gxSwCfEQ9eMNXZlG8b",
       "sha256": "49801de19caa4010362a7b258a3e3d31f6f8d46f5254524e30ee8c2874f50dfe",
@@ -2839,6 +3015,10 @@
   },
   "weapon-a40f5c2bc7": {
     "source": "d09b14b936dc271804bbd86f0d02f6b755cdcceefbea5d8f790354ff10a4336c",
+    "defaultColor": "gray",
+    "artwork": [
+      "c70754768ca25517f7149bffee46bddd9851aa9303fa010df752f0f7597aedfc"
+    ],
     "manifest": {
       "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJoYRKceUZ9MPZpHJ7VliuEWDfATdxhv62SXnm",
       "sha256": "d09b14b936dc271804bbd86f0d02f6b755cdcceefbea5d8f790354ff10a4336c",
@@ -2852,6 +3032,10 @@
   },
   "whip": {
     "source": "bd5552fb43f87c18a5818ef60097539ed8e5de6bcb0f0227d6605b9e915dc66b",
+    "defaultColor": "gray",
+    "artwork": [
+      "c1594e3b79b0623dd8498454cd873fad75aae1ed449cd50fd25ec2a5c3309cf5"
+    ],
     "manifest": {
       "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJqpR20MedkOZgJQ8mGRcdx3SsWvPelyYFTt5V",
       "sha256": "4815d0649f52c14207dec2ffaaaf8380fe880439499ab24673a5c3ea98f6067d",
@@ -2866,6 +3050,10 @@
   },
   "weapon-c8b41947d7": {
     "source": "a966f916029cd905e983c40cb7a0795e3ae39454d4c5d607bb4785212f2c0dec",
+    "defaultColor": "gray",
+    "artwork": [
+      "e1f283de0d92e1be238e215510e5c3812ecbc28a4950f60ae7c7705e215f579d"
+    ],
     "manifest": {
       "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJVCNhOjF2veAXohUuE59nTQHRJIYjtiG18aF4",
       "sha256": "a966f916029cd905e983c40cb7a0795e3ae39454d4c5d607bb4785212f2c0dec",
@@ -2880,6 +3068,10 @@
   },
   "shield": {
     "source": "1bbc106c062ad16e876c7a1532cc959b7fcfa428d33001e64690fa2e3d765167",
+    "defaultColor": "gray",
+    "artwork": [
+      "6b2be0feb2c7167ae89d00f23dbbef27d333fe5ac43d805a8a6b9a5c31fce499"
+    ],
     "manifest": {
       "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJcVZ4FxSnxBpQqGNDcTHbLmYz8uXAl3oa54ti",
       "sha256": "1bbc106c062ad16e876c7a1532cc959b7fcfa428d33001e64690fa2e3d765167",
@@ -2893,6 +3085,10 @@
   },
   "weapon-f08fab6aa1": {
     "source": "b3ec23c751d823e5d2849d26acd4067ce3b0988ff46ec627be6bc0f307ea334e",
+    "defaultColor": "gray",
+    "artwork": [
+      "84c744bfd8b36f017550bb5442e36ad5b6c99cf4e24bc64e844e4c4cb638e4e7"
+    ],
     "manifest": {
       "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJup97LrCyJLoOFkrcn4gxSwCfEQ9eMNXZlG8b",
       "sha256": "b3ec23c751d823e5d2849d26acd4067ce3b0988ff46ec627be6bc0f307ea334e",
@@ -2906,6 +3102,10 @@
   },
   "frost-crescent-cleaver": {
     "source": "e99640859985547ebdf0ceb7ea4afad11a37476d0a113d684984a279aa65e87a",
+    "defaultColor": "ice",
+    "artwork": [
+      "025026461696d7028c1133f63390e68d05ff56c0a24bcf1c02186d207efb0621"
+    ],
     "manifest": {
       "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJ0Lh2LjgrYldRWJcD6vE10SjNsXHeA9pVMfQi",
       "sha256": "e99640859985547ebdf0ceb7ea4afad11a37476d0a113d684984a279aa65e87a",
@@ -2916,6 +3116,10 @@
   },
   "katana": {
     "source": "d5c75412ef2e2e0eabdb94f3d66ee99ba7d879ad1f09005057861de0dcbb6674",
+    "defaultColor": "gray",
+    "artwork": [
+      "c01f683d66a87a15d6854de64432b13971713645616b34ab9c73b7b774e584d3"
+    ],
     "manifest": {
       "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJHNH7wRQvYURJhgs76VZtf9wxpMa13Cq0iOnr",
       "sha256": "8e8e8c4f7d66af2a38efd8291fdf77c09bb0720aaab798eec3299e5a5d755f58",
@@ -2926,6 +3130,10 @@
   },
   "hachiwara": {
     "source": "6434d85e4f8e0bb22117a105cc55fadb46696374648669bb4c47b3c42d27d1c6",
+    "defaultColor": "silver",
+    "artwork": [
+      "c7d7fc6316e2baba78766bea740d3642ef037854c92642e5bcda530fd2b6c24a"
+    ],
     "manifest": {
       "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJmBSr9bHE4IMO5Goa7cgLxPJ0VC6lU8vbt1Ap",
       "sha256": "6434d85e4f8e0bb22117a105cc55fadb46696374648669bb4c47b3c42d27d1c6",
@@ -2939,6 +3147,10 @@
   },
   "dagger": {
     "source": "aea3586d735f66e0ad38000793d17485dc61a3bb5ae404cd84154b0b9c2f1d4f",
+    "defaultColor": "gray",
+    "artwork": [
+      "7bd7d7ca925c8c02b40168725cd884b7d899393d5de5515bed82cd83e2ad7154"
+    ],
     "manifest": {
       "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJuovDKJCyJLoOFkrcn4gxSwCfEQ9eMNXZlG8b",
       "sha256": "aea3586d735f66e0ad38000793d17485dc61a3bb5ae404cd84154b0b9c2f1d4f",
@@ -2954,6 +3166,10 @@
   },
   "draped-field-tabard": {
     "source": "d06bc47355de86ac086ac1cb571de79eb27756de51d32e6ee9f0a96d28d2ff62",
+    "defaultColor": "blue",
+    "artwork": [
+      "bce9d4ed1cf02c2e38f6d223637fa1e20d6dac91f0d11817c032a5660376ccbf"
+    ],
     "manifest": {
       "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJWyIia6vszvj71yaSYC0MDOmbko5q9JAGuLHf",
       "sha256": "7446b1be172f5a575f1ee266a804c9e0d54ca6b0224f3276c004c059fadf1ef8",
@@ -2964,6 +3180,10 @@
   },
   "padded-forearm-plates": {
     "source": "18f0b2fc03ee0b1089dc4f01686e3d0176da46520c8d6df13e3cae83ae437aef",
+    "defaultColor": "black",
+    "artwork": [
+      "dd9c31e77431df91bb349964b18c7a828ec953d4e03426eabbbbc6da9148b497"
+    ],
     "manifest": {
       "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJ8QaIyTkkp45TvAnoIBa0rtCf1lbyXYjVKQ2q",
       "sha256": "a651f0660acbc60855d58fb71ead7e98039e2f4a11ca3bc5ff681f6f361d0c45",
@@ -2974,6 +3194,10 @@
   },
   "hairstyle-fc1d81d2e1": {
     "source": "3ef824711ffdab599eb23bfc05f8344685d900d9ea388c06feb50e833cd78ae0",
+    "defaultColor": "brown",
+    "artwork": [
+      "6f57ffbda84976049dbbb91758cff07bf1883f700f2249415ca5bc24de9556f4"
+    ],
     "manifest": {
       "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJy4ARChukVH2MI5Lo4ehEfAXvZdcmtWqPg7rp",
       "sha256": "c3b29b8766b68e9d1b5ad5b1723241b8e4ac4ae90a93611a9006d74854ba1e07",
@@ -2993,7 +3217,7 @@
     "source": "d738097e0d4c109c70b8f0d170f5e04917f0cb7629d98c8727159c0a761cf6fe",
     "defaultColor": "water-blue",
     "artwork": [
-      "5f22b7f5df19626fac6ca713494ee77f3790eef188a98ddfe20c96c878ba31e9"
+      "87bed07b923503fb5d3f04a2a788c67d5976b1f218f8c3aee8ad282652f2853d"
     ],
     "manifest": {
       "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJndBl43mojJ0EqeDCvBrNmZaXVdY97gSpOWiA",
@@ -3007,7 +3231,7 @@
     "source": "78dd8f75a566b872ab11f352054242073507063c5f4b133986da83d978678836",
     "defaultColor": "black",
     "artwork": [
-      "a42b33fd4f25f4af83ab53926632786b878f7bb4437cb8518f2ab5ac2cd41e81"
+      "3be49738eecd88cf35552492a95b4e677c42e2c218992c76ed5e7b1ca385ca84"
     ],
     "manifest": {
       "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJwynekOT2j854CWbaITZyegfXimvd7s16cO0h",
@@ -3021,8 +3245,8 @@
     "source": "fc03192dcf77932cf8bfee68d4e8468d090d5cc212b4e15500ca2b73a88e3fc2",
     "defaultColor": "gray",
     "artwork": [
-      "e031f94f07e7b23e78d707cc4b7f0337d26be2511c96ec20ab29941405559fc8",
-      "9e3c0a6a92f2544eb16945a37f03edc7cc023b9bdec589da4ddca725b97fd297"
+      "b75fc48e468ade99582b1909b8267c3d6b9082fddc853522051bbba20991dd07",
+      "493a1ba81f4a2b6dadc7be1c443f2ec9658e5f5a0f4d0c5ede1aa5d4d6aaf7d6"
     ],
     "manifest": {
       "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJmVljo1HE4IMO5Goa7cgLxPJ0VC6lU8vbt1Ap",
@@ -3036,7 +3260,7 @@
     "source": "8e2df0bf569c08f5ffd8f18b7568d3a1234ec37dbed6a05359fe2d9e0c3a0030",
     "defaultColor": "black",
     "artwork": [
-      "26041bdc6d0e813b124c12c6ffd819c96bd77eddd8369b17dcdecb6eb37e6206"
+      "a4cc6a0ee1c361a3b8fc776b34298f63c24f9f7af0100c9e0917876bf338bc8c"
     ],
     "manifest": {
       "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJeLbumsyV3OvUJQExAi0bGoIZDF74LqSnHRdp",
@@ -3050,8 +3274,8 @@
     "source": "0b3c5b3dfe62c2052b3cbf5f891cc4b76db0747e1b4a8601d13c38e72e5ccf33",
     "defaultColor": "gray",
     "artwork": [
-      "c7668effd42d11731e5c5caa70b6b6cfc30ad81294cb92b8d7eec0ea8c28bbbc",
-      "dd72bd8b523aa35f4abeee61c6f7ebc1892a74fd8340949c8884799822c81598"
+      "25ad724381e4cda4287dd4cc7bc7f21c1cb875b36458bdfa25fdd66684cf8f4f",
+      "96be04377bbe494ea9630452228ac6a8052ee3116508611c21ff7d3663483621"
     ],
     "manifest": {
       "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJMuOKngtsO4cexqW2RDgkE3zZbNXSFGitmnar",
@@ -3072,7 +3296,7 @@
     "source": "07e0a5b9301cadd8ccf978d5c27eb6d6d30368fd779e00df243d344c15ce33f3",
     "defaultColor": "blue",
     "artwork": [
-      "dc66e96780abff16fb76abb7877ddebcc2e4dba87d2989a9de041cc5048987b5"
+      "606bd4461524acb6659c19518013bb294bec86a3b96615cd5a093d6951ad595e"
     ],
     "manifest": {
       "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJayMmFMYYfKMcJ2B5EmWt6VsNgqxpG8OSXAQk",
@@ -3084,6 +3308,10 @@
   },
   "hair-topknot": {
     "source": "1d361953e33840f890636dee6c2731003294bdabfb410ba7ae19797fafcbb7a7",
+    "defaultColor": "gray",
+    "artwork": [
+      "0b241694cea3d2f4ee6468ff8c3c3b0b659b8053bf63c995fba80b9a8da71155"
+    ],
     "manifest": {
       "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJ39k2kjf8pYHJX5rdkUTfOKtvu2eGIELmSWqB",
       "sha256": "359f8e55c4fac1c4ccc160386dd4736ab39a792f59867c576db91fd724378b47",
@@ -3103,8 +3331,8 @@
     "source": "5b742990751bd7b90112e772ba55e3f92a48706058afc833dc51846fc1ad8c59",
     "defaultColor": "black",
     "artwork": [
-      "15caff0fc6be9c7dade462f716ba8071ff87ff61a310d04ec02e5d3d7b5734a1",
-      "2973f92180b73e25a82b4074e2fa2586af34d5ccb588de597cb816c5ec9ecbfe"
+      "622ed5d5d09ee7b12e79a5c9c86c045f93dee29df9c0032fc748c3775da5cf51",
+      "f44495c74206a2169103ea3496a8ac9ceaa0342d04aa8aff5241b35f602e84c6"
     ],
     "manifest": {
       "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJrQjSW7huJPmdY8zI2ptZXAoEj1c6BMKvrQOx",
@@ -3123,6 +3351,10 @@
   },
   "hair-tied": {
     "source": "c1395ee0139bcfb8a4cc1e84493d307f9f244d0032eaa1001dd9bbf3c34b7058",
+    "defaultColor": "gray",
+    "artwork": [
+      "d7c9ecdd70a96775024c240a2dc04ed679eeb16afe86876ba2fded1d7ffba7bc"
+    ],
     "manifest": {
       "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJrtLFU6nhuJPmdY8zI2ptZXAoEj1c6BMKvrQO",
       "sha256": "149cc6f812c6adce6227b19ac63d4d3d9ce7eec24292a19560615179515a0e0a",
@@ -3142,7 +3374,7 @@
     "source": "437b8c2c9975dc4e04b5be81ede53778094abf6dd4ef0c5c695c10461d408582",
     "defaultColor": "orange",
     "artwork": [
-      "4682bc47723a10be5e4e51e95c9fa306b02e22bf72895ea3da5970777b025755"
+      "f29018cffbb860511ffdaa21d35329e120feeb9193c7df03ef34c97282b00785"
     ],
     "manifest": {
       "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJZO9xqkKaYQrBIUTu69nkMxWmS4ah0O7LVCp8",
@@ -3154,6 +3386,10 @@
   },
   "hairstyle-17b4801af2": {
     "source": "dc46bf2ec1e1cb3ca85591888be6e91291afb1f338b202bc40e7513d1099a9f1",
+    "defaultColor": "brown",
+    "artwork": [
+      "446a464000f0a3ddba11846f3d67f83dd530b74f0c7b32ca8a79bc8e4db8da79"
+    ],
     "manifest": {
       "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJryANoghuJPmdY8zI2ptZXAoEj1c6BMKvrQOx",
       "sha256": "625d03d8b006e5d361edb8a63fd49af30e75af28ddbe38d6d9b1f8ff1636b106",
@@ -3173,7 +3409,7 @@
     "source": "6f5ba8d97eb8465139e99a11621eb2968eb75004d40d8d1cdf43d0da23a51e8f",
     "defaultColor": "tide-blue",
     "artwork": [
-      "39304fd3a0f41ee145da821611da75a1d70b85a39b3efe0b16229628e91dfe35"
+      "b26d5a105e9b517491d6ab358ab795bea68c1fe11266f317951ae67ce37ef75a"
     ],
     "manifest": {
       "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJP4xooSpKeUGyX2kj6u45AOQiSa1zYH0mqZoc",
@@ -3187,7 +3423,7 @@
     "source": "8d2bb51b38280ee209854f3bc594434ae4bee32cfe95f2214d15d47175d24685",
     "defaultColor": "weathered-gray",
     "artwork": [
-      "8e34709ee740d0afc682872c02d8c4d5868bed6c7c5bd9896c8a6151d2609abd"
+      "324632c6d42e4b0e44beb1518d2ee6c1e2ce582ce959bd702fb9143b7d487507"
     ],
     "manifest": {
       "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJCgi77M26OYrIJuNP1pvSyz29edFtKbngjRcA",
@@ -3208,8 +3444,8 @@
     "source": "93534a71816f86f357be981e32b477243ef6e3517ac99f3d4f4cae885d8a784a",
     "defaultColor": "gray",
     "artwork": [
-      "937d4af9c1ed2a4930c3a4b5ec40a7b3a70b074e0b02323fc49647114d585020",
-      "02b385788ba0e7a38832109b3a241bd31f316e2a6d92214b454c247c62712f22"
+      "cabc7f542213a8ae43d9c098dfc33341b1dd8d1751129ef2185a2de089a23350",
+      "08a3e64f4df8fe5a1905acfd9f9383762fef2436eb6512c36814d98ccd7d095a"
     ],
     "manifest": {
       "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJQsS1UGjhzBPya1rwfCIqOTU0cV5xgsMeo3u2",
@@ -3223,7 +3459,7 @@
     "source": "5a493009fd81b9aa852f5b3d03af832a550028e3b686e2f84abae7d51b82fd18",
     "defaultColor": "black",
     "artwork": [
-      "35278ce8c980c70245ea4df17bd77c54f2ff9134b7b391727f5dcf5753b28edd"
+      "59b9c7e63b15fa6380befb8e939ff78e39d724f3564c1bbd66149aeb284423bc"
     ],
     "manifest": {
       "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJHVRk40QvYURJhgs76VZtf9wxpMa13Cq0iOnr",
@@ -3237,7 +3473,7 @@
     "source": "b774b87dc3b4ebf0c14d28cacb304ff354233fa912bc4b956898f31d6c3599df",
     "defaultColor": "gray",
     "artwork": [
-      "0e02065011a94e25676a9da87befcc6fb30e85eef223b5abc39d31826499440b"
+      "770852c6a39129980ee4e545a73122f13bea64afc0c8b873b5e85bc7ac0ad495"
     ],
     "manifest": {
       "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJz9gv85emvaQu94EYJs8HpxVzofny6iPtbgCZ",
@@ -3251,8 +3487,8 @@
     "source": "873d8d61c6d4742b62d4ab4022980927fc3ced2d6e5c62d3c45d508ae0b8f118",
     "defaultColor": "gray",
     "artwork": [
-      "b66b8c7a3da0b6925c73a531865daa0135def2fa6387b0a0dbb39758ff529034",
-      "e15fdcc411d9d329d16584c6b5d380303cc2bde0fbfbd2ecb7980aa7148e6f00"
+      "9ebd3053024950fdb185ec81a28e24b626155e4b8fa996d37d30d6c7e7b3044e",
+      "e96a129dd80209abd908d0d648bdc5b7320291a6d46911e3ab1aa2690b0177b6"
     ],
     "manifest": {
       "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJhU58q2aMfUBdnwAX5LTajlNc4mrgzi0RJtqp",
@@ -3266,7 +3502,7 @@
     "source": "422ea0d029d27accd655c20a3c25cd948b340bce7a453bea60dc9d84aa748b85",
     "defaultColor": "gray",
     "artwork": [
-      "dbfb5e2f64b5036d5d9b798f3a9372e175588ff15ddddb20bc6bbab4361a4da8"
+      "8b0e3a49947b706fbe5ce97814bf7f60b5cce8d7fec416cd9174528d10ede44c"
     ],
     "manifest": {
       "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJg63yfZcU9cpECTimBdjaqbNn7vQsxGR1wLk4",
@@ -3280,8 +3516,8 @@
     "source": "eb034e8a573ec64bdd6799c0174dd13a9f350999af30db22aaa698d43af0b089",
     "defaultColor": "gray",
     "artwork": [
-      "d116359283bb766897cb355b1783c01f6c327afb0462d238ff9ef970f4ff123a",
-      "f10a04b7bc75b81b7a1aced892bb39afd5e06cc82307ac8cd958ca0cf5fd5d70"
+      "39dec2ac39af6f883f2d40ffc42e4d418a0c30481e8547530b27b6708db7cefa",
+      "41c0e0ec54829940f0e0b9d2ffaf1d2ad5c52dbdf4ebf01b68d37d7b44af1ab6"
     ],
     "manifest": {
       "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJQrHUApjhzBPya1rwfCIqOTU0cV5xgsMeo3u2",
@@ -3295,7 +3531,7 @@
     "source": "dab117d45fb57550f2caff0df8ad3b2ed77413bc354f6f3059c5b6646a0fa895",
     "defaultColor": "gray",
     "artwork": [
-      "6ba2c29dba4352fd2c2c86f3eae0af0896ff2581451923972b0ad35535c2f720"
+      "bb2f02d8da6739eab62d447ff15e419add194849055f53bce4df8f09483e2cac"
     ],
     "manifest": {
       "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJI0UTTVxfOewksxBoS1HQCihpL7c42Ky9uUFv",
@@ -3309,7 +3545,7 @@
     "source": "f3abfb8bc4143f34a222ac8b06f6318ab6b406ac9ee711d188483dc73ff9dfaa",
     "defaultColor": "blue",
     "artwork": [
-      "bfa415814015fa9d13249c16325a8e6e70ab4e76a3bab4810a46de8a5a15ef85"
+      "b869a1ec8e13898f122d00b3536eb8bc854dffede33180f251ac7c7620a6dc69"
     ],
     "manifest": {
       "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJIBjN1DxfOewksxBoS1HQCihpL7c42Ky9uUFv",
@@ -3323,7 +3559,7 @@
     "source": "3dd2a47c6c1f8227daa8e162c20fe68b65ae3081a81deeac6fb9d6f9a671b5f3",
     "defaultColor": "black",
     "artwork": [
-      "7c4c8e89f853039ecd5315ec3aa16b4d4c79aacafe10e7cafd44d6dc78c21039"
+      "588408b3d18fa023b289e7e1d5babe49147aff49ab90d57189060b61738a7254"
     ],
     "manifest": {
       "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJAMszYkoZUC4muiGcQNzjfEndY5y1w20B8hTW",
@@ -3337,7 +3573,7 @@
     "source": "a25cc795c10dd760a76ffa89726e5421830aa69ca39ef61d9e75339e3282eb1c",
     "defaultColor": "gray",
     "artwork": [
-      "0291e35d96c2b8ca9bb08f916bdff3f502d298eb771319552939801161695680"
+      "eb0711759189341f0cbfbf08c0711631a1755028ca75d478ce97e2597fba62ee"
     ],
     "manifest": {
       "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJP97DcjpKeUGyX2kj6u45AOQiSa1zYH0mqZoc",
@@ -3351,7 +3587,7 @@
     "source": "04693b86fda1ad5ff5351f1a47fbe74df8204a23c6f5b06fc964ccab4853f1cf",
     "defaultColor": "gray",
     "artwork": [
-      "24e0945aee7d4e8f63cfd4616991e7012a9708edfc97ef7c8acb6966c681bd7c"
+      "7ba23741d2463e58bf683e6a4433010999bbefdea0b1a18642f63e9055d9707b"
     ],
     "manifest": {
       "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJzHv9L4emvaQu94EYJs8HpxVzofny6iPtbgCZ",
@@ -3372,7 +3608,7 @@
     "source": "b4076f480e75f1385d3a77b63bdf992be0b57c8b5bcfb918b207ffd3f4ba594c",
     "defaultColor": "serpent-iron",
     "artwork": [
-      "396bea0c03a92c70de11a8b05c81983ea6351c5ac53a3682427e454b47f67521"
+      "33caf3e049387f238491d5435ffb3170eb18ccb44f55000bec11118f62ca9944"
     ],
     "manifest": {
       "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJyW4gFUukVH2MI5Lo4ehEfAXvZdcmtWqPg7rp",
@@ -3386,7 +3622,7 @@
     "source": "1288e61487e564fe7f135b271a9998b857f82ad0d0c12e366accc1cb1e7be386",
     "defaultColor": "midnight",
     "artwork": [
-      "eecdc50057ce5dc2a7716cd50e0cd1ac2f0093e25df712cd2cd0322d42e1ff48"
+      "73fbb8d2741c726e22989d89467d39b4a7b850931027eb4df93323922cb41116"
     ],
     "manifest": {
       "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJEjKe5LfKL5D7TAFe29bymSaPCIQ846MdzGgV",
@@ -3400,7 +3636,7 @@
     "source": "40e1a7b2eb2ada3429895d79b5d2272e686d4d0129642c3b42f68adde19f4eeb",
     "defaultColor": "blue",
     "artwork": [
-      "b256f0c56175a5b9bab8bd50fb51b83e6f786fe0bc44c22c7865feb8618cb637"
+      "872ce30dc750afb314d9897799e755f6cc89314e68d5656d35ddea4a85e49f2c"
     ],
     "manifest": {
       "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJHNIRdRQvYURJhgs76VZtf9wxpMa13Cq0iOnr",
@@ -3414,8 +3650,8 @@
     "source": "020b59b0780cbf628cca8dfc62b98f3a228d3c8e460935771d84e9a18656e998",
     "defaultColor": "gray",
     "artwork": [
-      "6b5f878d55c003941b88c3c83b08ae35d1d4f1f40a8216df87258f9cf7a368e7",
-      "8d0a3efb20f0c201f32d176f6dd9a1a222f051329b04764b3b9a956efcaa4b81"
+      "3ef35d32dc47c25877a9592377cb895e7a48ca13cb4bd38d3dd1d2bbdc91a733",
+      "42c2bd8af6a09f3a8d27561a730d4dfbcd801f145e45e59132cbf772f682b18c"
     ],
     "manifest": {
       "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJok7X44Z9MPZpHJ7VliuEWDfATdxhv62SXnm4",
@@ -3427,6 +3663,10 @@
   },
   "leaf-spear": {
     "source": "01a23c5afbac8747e85f2367e0cd34a2d99a1971e7d3c2b80ae5f1146233ec54",
+    "defaultColor": "silver",
+    "artwork": [
+      "2bb3ea476e593f1edbb42fc5f3882975275d42796869c87e11e4a831a6f04d6e"
+    ],
     "manifest": {
       "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJDtXLx3zEwoh0WXMnscL279N8ayVQUCbRzS3p",
       "sha256": "01a23c5afbac8747e85f2367e0cd34a2d99a1971e7d3c2b80ae5f1146233ec54",
@@ -3437,6 +3677,10 @@
   },
   "notched-field-blade": {
     "source": "ca82e7ff065fb167fc1bc01654b71112c7fd4f5669db2da8c9c4d47ed995bd29",
+    "defaultColor": "gold",
+    "artwork": [
+      "721c1a3a0538c2961f5da3fec33dfdeee222233a0608e4543793452e1555a920"
+    ],
     "manifest": {
       "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJCmrplVq26OYrIJuNP1pvSyz29edFtKbngjRc",
       "sha256": "ca82e7ff065fb167fc1bc01654b71112c7fd4f5669db2da8c9c4d47ed995bd29",
@@ -3447,6 +3691,10 @@
   },
   "studded-war-club": {
     "source": "a7c40573627e78e265f2e20eb2066db87b9e57f1e1b8e64e2a5e298fe19e31e8",
+    "defaultColor": "black",
+    "artwork": [
+      "bf2ebb5687b9d71d7796fca962d38eb558328dd216d4f9719ae34e2d45d8a212"
+    ],
     "manifest": {
       "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJuJW6SSCyJLoOFkrcn4gxSwCfEQ9eMNXZlG8b",
       "sha256": "a7c40573627e78e265f2e20eb2066db87b9e57f1e1b8e64e2a5e298fe19e31e8",
@@ -3459,7 +3707,7 @@
     "source": "5a1d40025805c1f797b010ddfd80214aab5e8401f9fff54b353b23b5628e4d82",
     "defaultColor": "gray",
     "artwork": [
-      "afe89150842b20e6e1d988d369264d51479aa178b4b1c1dc63c8074bc311c310"
+      "d718d37a14f2d441c9cdf7ccf1985abddc7f6e7c59c4f5c008944a517f18ea5c"
     ],
     "manifest": {
       "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJP6ex76pKeUGyX2kj6u45AOQiSa1zYH0mqZoc",
@@ -3473,7 +3721,7 @@
     "source": "02759ac78ea7bd01393171a7607e9fc0162ac1e58365cd27e4c7b5803b26513b",
     "defaultColor": "gray",
     "artwork": [
-      "6554c72a2f00886e86c650cc653aaf2ef24fb0f96829bc5e9b8bc58a15f04475"
+      "9d3ab8cb3222ce99063a229df6a737a8b5891b40535022087076082fb85be37d"
     ],
     "manifest": {
       "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJnUrWXEmojJ0EqeDCvBrNmZaXVdY97gSpOWiA",
@@ -3487,7 +3735,7 @@
     "source": "1b682732706d4007cd3cd19d35ba288a07f2412bdf643e032320a41460ceec18",
     "defaultColor": "gray",
     "artwork": [
-      "fa4e1de13db3d2fe9781bdab3195bcc55ad86bdcec65790ddd7d4839b5088796"
+      "fda9cbaacbaa5dd60102b1562c9574141fb895480288913ccc685563d55f637e"
     ],
     "manifest": {
       "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJ1dOaDL6bo95WClq4K0wxZUmJcvThgdVenO3P",
@@ -3499,6 +3747,10 @@
   },
   "beard-long": {
     "source": "1767fba14938f75892ede2e31691d1bd7e774be77723a1742a0ca699f3204023",
+    "defaultColor": "gray",
+    "artwork": [
+      "0a594e13da25678d74811b1104df3ab1a13e21285d2b4b5af0b392078853221e"
+    ],
     "manifest": {
       "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJVzAkNTF2veAXohUuE59nTQHRJIYjtiG18aF4",
       "sha256": "52eb02a4d4188f4d3e0bf47112339c0606c8680fc2da11f518f8a749d656ad50",
@@ -3516,6 +3768,10 @@
   },
   "caged-crystal-staff": {
     "source": "2c2ea3c90f32071ef9793cdf490910c27a32ad9d5534e0fb3b43c6b9ae270db6",
+    "defaultColor": "gray",
+    "artwork": [
+      "30e644067c86ecfdcfb5d4b8b539171482c3475803728158436a879e944723f6"
+    ],
     "manifest": {
       "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJSkCl9Sc3jWrEB7TyZlmpoAxMK5Qi16kNPVJu",
       "sha256": "2c2ea3c90f32071ef9793cdf490910c27a32ad9d5534e0fb3b43c6b9ae270db6",
@@ -3526,6 +3782,10 @@
   },
   "wayfinder-compass-spike-kit": {
     "source": "d8866279d8faf4f166926148962a821e156e224cdd012d0df9a77b8585b221b3",
+    "defaultColor": "wayfinder-iron",
+    "artwork": [
+      "f53e9b8a6eb1e51e1b6e4a1511ca4111ba5cc077305ad2895a92881dca19a4fd"
+    ],
     "manifest": {
       "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJzuMV2KsemvaQu94EYJs8HpxVzofny6iPtbgC",
       "sha256": "d8866279d8faf4f166926148962a821e156e224cdd012d0df9a77b8585b221b3",
@@ -3536,6 +3796,10 @@
   },
   "oathkeeper-lantern-kit": {
     "source": "c6e5349bedeb0a930e8e9c384e8a7c6bd04bfac416c103fe991b4e0bcc51ff46",
+    "defaultColor": "tide-steel",
+    "artwork": [
+      "703530b161ac2c4cfbd69c89b5bafe9062838679abda8bc1f916443a7b956b3a"
+    ],
     "manifest": {
       "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJZODJbZaYQrBIUTu69nkMxWmS4ah0O7LVCp8b",
       "sha256": "c6e5349bedeb0a930e8e9c384e8a7c6bd04bfac416c103fe991b4e0bcc51ff46",
@@ -3546,6 +3810,10 @@
   },
   "foundry-crucible": {
     "source": "8e0b47771aa36024b9b68d4ac14c30794560a1efeb524fd0d9c9eff3d14c5508",
+    "defaultColor": "gray",
+    "artwork": [
+      "1a97b09809282b490207de3c6386943e75806dc9e45932670229c6b7c8328f00"
+    ],
     "manifest": {
       "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJWgZzZDvszvj71yaSYC0MDOmbko5q9JAGuLHf",
       "sha256": "8e0b47771aa36024b9b68d4ac14c30794560a1efeb524fd0d9c9eff3d14c5508",
@@ -3556,6 +3824,10 @@
   },
   "weapon-c3921731e5": {
     "source": "6a6d99ebca40e171f6fed7aa102a2e0d665f328a65c9824539878a0186f4f9c1",
+    "defaultColor": "gray",
+    "artwork": [
+      "d03a5038807ed26f0cf4c650672fc2eff1572ef0ac89f2a8fb520f96c4b0c169"
+    ],
     "manifest": {
       "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJe8H0sXyV3OvUJQExAi0bGoIZDF74LqSnHRdp",
       "sha256": "6a6d99ebca40e171f6fed7aa102a2e0d665f328a65c9824539878a0186f4f9c1",
@@ -3568,8 +3840,8 @@
     "source": "16f8e6221e5cd0d5a3f915cca22905fddac7a353d9d0640212141ac57536d054",
     "defaultColor": "gray",
     "artwork": [
-      "920d54b8718aa8f202bb8b001a6683eb61b254a6a3e1f22ee6492827d781e19c",
-      "4e5599aae0e12548ecd872ba08c12ae770bc9775d6eee4be2364fdbba02812de"
+      "d88769e737c1c4b6e445e84a11041c17295784a5c5bf13262c9f31fe5031a51d",
+      "682908bf30e24e58135076dbf84468d1a5991acc4d6e1b013730004e1025128e"
     ],
     "manifest": {
       "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJmFJdxJHE4IMO5Goa7cgLxPJ0VC6lU8vbt1Ap",
@@ -3581,6 +3853,10 @@
   },
   "pact-horns": {
     "source": "62d481fe166f81a976c719dc933d3ad904effaa5af5600360bf8bce380842da9",
+    "defaultColor": "black",
+    "artwork": [
+      "ff880b7046b2f2ea4e8ad32e081b273e6ec69ed98e66b274fdd00f0f1ff24827"
+    ],
     "manifest": {
       "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJ8anXY0kkp45TvAnoIBa0rtCf1lbyXYjVKQ2q",
       "sha256": "c619e6f4445fa6d9c447289697fdfa8593716adf65685250005c895a02cb12d5",
@@ -3598,6 +3874,10 @@
   },
   "votive-cuirass": {
     "source": "2aabe0f8fb66037d4560ff20ab8391f76f1b303ac8f04f09acae86808f66407f",
+    "defaultColor": "obsidian",
+    "artwork": [
+      "676409f3fa9c12c95ab2bdb0e25025124866f6d26fe95e691780458a05e91180"
+    ],
     "manifest": {
       "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJ5qFpj6b797jl4ubX8xrRqTZasyMp2WA5eLGU",
       "sha256": "7aaa4b1d3bc1e9cdfaa3a46dce06335629fa1fef9929d58ff127ba890b58811c",
@@ -3608,6 +3888,10 @@
   },
   "chapel-helm": {
     "source": "c857b24b5958ad78348ca0a6f152d8b129f83eaf5d016fe8ca8b1556d4f80ab2",
+    "defaultColor": "obsidian",
+    "artwork": [
+      "9ebceb92ce365177a87993b0194d9e45746dcb851e5b763200cf99a15e107d08"
+    ],
     "manifest": {
       "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJFAyTxoG2iOewJtjGzvNcmEX3TBnoSfMDZPH4",
       "sha256": "5a4fdf71475fff3f186f50abdc5cbd55cdcabcab45e50ceee6bcf5a504995c57",
@@ -3618,6 +3902,10 @@
   },
   "blossom-wheel": {
     "source": "db83a5c6f15ebdec6fc889a81f49c8e9010d0ae165e763c575119feb693401f3",
+    "defaultColor": "plum",
+    "artwork": [
+      "70db5426340b13fe89f0a663239fba1ccc563dd70a1224b810b50aa01ec0291b"
+    ],
     "manifest": {
       "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJPdGtyapKeUGyX2kj6u45AOQiSa1zYH0mqZoc",
       "sha256": "225c0f39fa46fcc4481ca95f95730c67c57d3f6fc7fe6753110295bcaaabe442",
@@ -3628,6 +3916,10 @@
   },
   "hair-braid": {
     "source": "e69a8104aead8e8c5ff9ea94ece7a97aef70f212db4d70d12bc48cea93b5b5b3",
+    "defaultColor": "gray",
+    "artwork": [
+      "4f9b51b3fa3626200835b45d89d4664e790f500a751a5fd12a687df32b299590"
+    ],
     "manifest": {
       "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJy49D1oukVH2MI5Lo4ehEfAXvZdcmtWqPg7rp",
       "sha256": "50c0acb7b9e6ee1a67d33a8d3a40416c567b272badf799a070605b11b5e86215",
@@ -3639,6 +3931,10 @@
   },
   "hair-pixie": {
     "source": "ab67bd7a0e92313ca560c844425a48b5697d21e8199a33d4930f538ed2ea2ba1",
+    "defaultColor": "gray",
+    "artwork": [
+      "84c5b0af789fb1a4753e51701e9c47de1e9a4b5baebdd9eb39f1ea8a0e005ee7"
+    ],
     "manifest": {
       "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJ6hfwzpDfT5pyNCaUruzhPtAJqb8Kj9mc1nlH",
       "sha256": "f4a5aa55913e0edbdba85bd3065b97f85c21019b7ed951f85ec023ea5b4e7ab8",
@@ -3650,6 +3946,10 @@
   },
   "hair-cowlick": {
     "source": "b03b7696f2b45836ed4d17b93ad888ca89c31a50f501b1d66694f2abe1b35e02",
+    "defaultColor": "gray",
+    "artwork": [
+      "00fb1d630e52904419669eeaf98609bf27a6db5ebbd42e7f5a8d7758015ba793"
+    ],
     "manifest": {
       "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJc7E56mSnxBpQqGNDcTHbLmYz8uXAl3oa54ti",
       "sha256": "f204a697fc37472196a0805834ceaba1fe60514320fa09ccb35aedafeac6a513",
@@ -3661,6 +3961,10 @@
   },
   "hairstyle-d9e536d1a4": {
     "source": "5db7f7388fbe3ba2f3cd5e94fcd22c62ec8a9f84f68599d98666d1c90b6a6007",
+    "defaultColor": "brown",
+    "artwork": [
+      "b3b83f261c086f39dd7b398313da4ed15ab190aa1ff90a5ce8b739d73c288f15"
+    ],
     "manifest": {
       "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJPaLzJpKeUGyX2kj6u45AOQiSa1zYH0mqZocJ",
       "sha256": "1721ad11871d7572c08bf826f36ac577aca35a17ef9a7602454a13ec1c92a9e7",
@@ -3672,6 +3976,10 @@
   },
   "hairstyle-7251f8a3b4": {
     "source": "917e486294157d5a2b949591594c41db22fe72cc1ae7fb6f60d9c811740233a5",
+    "defaultColor": "brown",
+    "artwork": [
+      "bb8b91a7050793cf7dc5e4e01d7d615bb0c73b1bf9b2ca58d3f8aaae7856d050"
+    ],
     "manifest": {
       "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJyaoh0eukVH2MI5Lo4ehEfAXvZdcmtWqPg7rp",
       "sha256": "310775a85fae34cdd338d1d27b29118514248a1664f6b6111fc2dea8abcdbfee",
@@ -3683,6 +3991,10 @@
   },
   "hairstyle-f2ef8f82b3": {
     "source": "bc59acaa9c43ebcfeca25241f32b84159fd66a7f2616f6f396d20066097b88bc",
+    "defaultColor": "brown",
+    "artwork": [
+      "0c60baec4f7820f51a0f66cb8646f12ef1e58c9b061ddb348a5ee58916d5c1f6"
+    ],
     "manifest": {
       "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJzuuSH4BemvaQu94EYJs8HpxVzofny6iPtbgC",
       "sha256": "430c670a5b046792f1bb796e9b7e8abf4e3861be4c0744c209a0543394d203e2",
@@ -3694,6 +4006,10 @@
   },
   "hairstyle-f445bebee2": {
     "source": "ab75a562853deae64ebfb11df73bb8dfbf4194853d4d00b34deadd67c96b57c4",
+    "defaultColor": "brown",
+    "artwork": [
+      "e5c910e6a59a6aefb163a1cab825488c4f77ca6dabeab0c05c8cbc42071f36d0"
+    ],
     "manifest": {
       "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJQF7guvjhzBPya1rwfCIqOTU0cV5xgsMeo3u2",
       "sha256": "9263eeb38e892d0a693874ac798e6b185a43a54c9b12564fd61e8bc7e00de973",
@@ -3705,6 +4021,10 @@
   },
   "hairstyle-cb8ad056d8": {
     "source": "e83f6223f8cc3201eaae2928b33fa0ad3f90049519360ade2adf5fced43d144f",
+    "defaultColor": "brown",
+    "artwork": [
+      "89d8a8fc0905d475df8aab465d7c05d712f216b424693f785e7e77169634321c"
+    ],
     "manifest": {
       "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJVRgbas3F2veAXohUuE59nTQHRJIYjtiG18aF",
       "sha256": "9843de2f03f66966da1c7107c687aa29556841d47c487577f1ac8f460477e0ea",
@@ -3716,6 +4036,10 @@
   },
   "hairstyle-94444cd664": {
     "source": "c9f3f270ba4386feaf5b6303ef470fd2a896e94db55fa779afe70823435bce64",
+    "defaultColor": "brown",
+    "artwork": [
+      "469770c5d211c2d06034f684502731e288829b71e933930d4f956443f26502e2"
+    ],
     "manifest": {
       "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJeoiF48yV3OvUJQExAi0bGoIZDF74LqSnHRdp",
       "sha256": "37246d2b95325180e5f18b6be29dd7fb1dcb7ecd7cd306cfe846591ffaa20269",
@@ -3727,6 +4051,10 @@
   },
   "hairstyle-21721c1e13": {
     "source": "bb5ab1057c31fd4ad5e0f1abd9c28a19f4131fb74a402277bf555d9b2c25014e",
+    "defaultColor": "brown",
+    "artwork": [
+      "16be6c35756c169c8d73e3fbf6e3a1cb7b83186927384654456cdd43b91700c1"
+    ],
     "manifest": {
       "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJVDxxYzF2veAXohUuE59nTQHRJIYjtiG18aF4",
       "sha256": "5331cf514cb159a74a80194ecb5ca20732314f27c777fca2484df966e858880c",
@@ -3738,6 +4066,10 @@
   },
   "hairstyle-5e22ec20ef": {
     "source": "4a00a3952ac977dd1cd9dbec44a11a4ba295679cd80a2b5a4445057fb0d71a8b",
+    "defaultColor": "brown",
+    "artwork": [
+      "748a0402cc5b8b52b50e985888f643343967de5077eee2689b22aea762a48d58"
+    ],
     "manifest": {
       "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJCgzxgh26OYrIJuNP1pvSyz29edFtKbngjRcA",
       "sha256": "4916b3c22d8744ccc14618691fb108ed30bc1bfdf700859476a3739638eef7f1",
@@ -3749,6 +4081,10 @@
   },
   "hairstyle-6e7b546d17": {
     "source": "caab3cc9d3c0a5137097dab05940a372ff1acf7f2d212b9285f25820fb8226aa",
+    "defaultColor": "brown",
+    "artwork": [
+      "ef0f63d9916e7d0ea82f6a679153023bf941557a2c98cd534fa337954d9c2436"
+    ],
     "manifest": {
       "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJmenqsiHE4IMO5Goa7cgLxPJ0VC6lU8vbt1Ap",
       "sha256": "6dbcbde16d0361a81a35f9e8ef07f60bdcfb5864a0541149f467ec3c9bd1531e",
@@ -3760,6 +4096,10 @@
   },
   "hairstyle-1cfcf00a94": {
     "source": "8548f6f0130954408cad2037cb48a84a85c4ba02a64706f59fd8af9973810c78",
+    "defaultColor": "brown",
+    "artwork": [
+      "9806c2eaac590ce14b7ecc901a654083c4139c728e8a1c519a08a9a87f2a460c"
+    ],
     "manifest": {
       "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJGHHmGMRfoVrha0LP4mAS5KM7wtiZbUNXJxdC",
       "sha256": "b2f7b37d41f2ddbc9c4239bedc78a395e29caf67087300563cda92d9310bc678",
@@ -3771,6 +4111,10 @@
   },
   "hairstyle-cad21f5771": {
     "source": "5b0e0962f7d1f93a7a9b93fc29ea9b902c9f6e31a22ef727957bc513b4e628bb",
+    "defaultColor": "brown",
+    "artwork": [
+      "3f3d23928f2617b0195027e75b533f10f67c76a8b3bcc210fffa8c971b9e1852"
+    ],
     "manifest": {
       "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJeFVzNqyV3OvUJQExAi0bGoIZDF74LqSnHRdp",
       "sha256": "d83572fb4d4a24152eb7c0e870b8e18484cafc1b7a2329065f729c88e28e4366",
@@ -3782,6 +4126,10 @@
   },
   "hairstyle-484f0b39fa": {
     "source": "ea9e9eeee6dc8c8d11c9716f66f3b84008ec02ad7bb1d3a48049b932f352cb96",
+    "defaultColor": "brown",
+    "artwork": [
+      "fdbbd9b3308d5473d3b4f65e5d20ec1cc7efd47d819043af7e6d695404cd111f"
+    ],
     "manifest": {
       "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJqz9szVdkOZgJQ8mGRcdx3SsWvPelyYFTt5Vn",
       "sha256": "b9fcacb753fc98a75dfecf5173495eb721d51ad27be0df3d492fe27abec98a1b",
@@ -3793,6 +4141,10 @@
   },
   "hairstyle-5f92d2db15": {
     "source": "3bbf43054cd1f2adb92a4e881aa6ec2bee4974b29883e71c0dc9f754843d2b06",
+    "defaultColor": "brown",
+    "artwork": [
+      "b94e89411cc4345c126a26a8c9b0e1a6f8fd4dc5679209cdc7edbb45c0aa1c88"
+    ],
     "manifest": {
       "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJlBkxgFrWYxAsuC7ofQn9pM45OD0ERqkdBXJU",
       "sha256": "5991f1dda740d29ac03a37796131a6502a223b835460a1d756e76902d0ecbe84",
@@ -3804,6 +4156,10 @@
   },
   "hairstyle-303aba658f": {
     "source": "d2e2a46572311a59bada48e6cd77f6e3e263fe93fd73dcbf610a6621ceea7fce",
+    "defaultColor": "brown",
+    "artwork": [
+      "8f57b1f900b594a8e8e18490e8c9f9fd105ffaf70da9ede7b43903578de077f4"
+    ],
     "manifest": {
       "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJMwUCmStsO4cexqW2RDgkE3zZbNXSFGitmnar",
       "sha256": "0464224beaecab99b04f2235599c61863e9db66e1582e4e5b66cebcea55f6f59",
@@ -3815,6 +4171,10 @@
   },
   "hairstyle-88aa5bb834": {
     "source": "c5ccb21ab3b37ce63fa5a54ef6d8fb1fdc88575c31a0e84a4c9522d7376ca236",
+    "defaultColor": "brown",
+    "artwork": [
+      "020dd13a8fe45683b8055435f76efd72cf805e482877d8c1c45ab9dac69ea807"
+    ],
     "manifest": {
       "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJUGVEYjILCIhwPniJ69VxpvAbTDWkOyGzS8rM",
       "sha256": "53a72a38afb183e80db01b4a85aef53d2ec5b9ddfdb2e33c4370a9c57fc7dcea",
@@ -3826,6 +4186,10 @@
   },
   "hairstyle-4b31ae03a3": {
     "source": "a69ea88c43d044a0180cac15120d5d5b4af469caeeb2714abea8c095f5ec0f95",
+    "defaultColor": "brown",
+    "artwork": [
+      "83d6b4255ad754aa24bb605aaa256822b3290d08a3c1c3445fab463a6ae2c057"
+    ],
     "manifest": {
       "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJh3VTG9MfUBdnwAX5LTajlNc4mrgzi0RJtqpM",
       "sha256": "4b2a21174bb21f37a092c43587a4db4e0fb16d11c799a85bf99443ac296ae8df",
@@ -3837,6 +4201,10 @@
   },
   "hairstyle-524853730a": {
     "source": "f6fa47ae84f19bdbe10ed9258e10bfe5a2d5a60c3fe8c76a5e1d6441b52edabd",
+    "defaultColor": "brown",
+    "artwork": [
+      "93a31e214f201e4f4574a04337970332fc0397a2e4f0d3cd124f63fcaee25e4e"
+    ],
     "manifest": {
       "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJ6VP7O1DfT5pyNCaUruzhPtAJqb8Kj9mc1nlH",
       "sha256": "21dacf521ef9d482fe72ea8792f02485d75a2f945448ca7dba64c4de16fd5c86",
@@ -3848,6 +4216,10 @@
   },
   "hairstyle-4368d38073": {
     "source": "5b68ac2ec9042655666fad81a6250f7219867195bc2697e18fd59b45b9848a33",
+    "defaultColor": "brown",
+    "artwork": [
+      "d3be36da9deb3b836f9ba71f5f1105f39db61a96d42c2671d417cdd587c0c874"
+    ],
     "manifest": {
       "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJhlj7BHMfUBdnwAX5LTajlNc4mrgzi0RJtqpM",
       "sha256": "627f53592bea83084da02a81dd5b6843c4fb9e94120d467536f4a13e4efe52fd",
@@ -3859,6 +4231,10 @@
   },
   "hairstyle-8364558bdd": {
     "source": "99e622cec089eeef20dda77885e1d85ace3d2a47cbe9b7e88b9e2581b9383d21",
+    "defaultColor": "brown",
+    "artwork": [
+      "2ab40aaae3f0aff9bc72a00ec4b977b8a7fba69987b3df6a4d6382fdea06144f"
+    ],
     "manifest": {
       "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJZOFBJRFaYQrBIUTu69nkMxWmS4ah0O7LVCp8",
       "sha256": "f3b15889c36def456bc1ef8510f21e819fde6d0310091a0f45ecbb2135144dbf",
@@ -3870,6 +4246,10 @@
   },
   "hairstyle-9ccd189326": {
     "source": "3c5e1a56e463bce0a814a5acc1efb4eb25ab5833ba2c26b87baf593d053ceeee",
+    "defaultColor": "brown",
+    "artwork": [
+      "0e22ff18a05c742473bf706dfeca6717e0e71c94b6f6eb83386bf687a5124a6f"
+    ],
     "manifest": {
       "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJA7XqFhoZUC4muiGcQNzjfEndY5y1w20B8hTW",
       "sha256": "dd2cf30abcb88b059f49bb68a92990d5b5060b5f482cf01ff6625ed3bfd394db",
@@ -3881,6 +4261,10 @@
   },
   "hairstyle-6e8a5a79f9": {
     "source": "03da430de84483b7d92ac8050fc1dc47cdf67ee5e47ea4ad261dc0ef6f93a84d",
+    "defaultColor": "brown",
+    "artwork": [
+      "086e6a19eecf6c867d1566256fba5f4ce823c7a74b28eb7204977420a3860ce4"
+    ],
     "manifest": {
       "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJzRWUl6emvaQu94EYJs8HpxVzofny6iPtbgCZ",
       "sha256": "c44bf382ce763fe396f7d1f9a31d6264ea9d77f96d2e41cb2a699a2daa59396d",
@@ -3892,6 +4276,10 @@
   },
   "hairstyle-1dc4737040": {
     "source": "61fad0823256d34fb8cdebf46201ab5db1750b2e227df6d4844f13bd0ebe8985",
+    "defaultColor": "brown",
+    "artwork": [
+      "0586c1c35c2ac58abac3daf109b1415195ea9a012d93284c7bbbf4e7dae124cd"
+    ],
     "manifest": {
       "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJPATEehpKeUGyX2kj6u45AOQiSa1zYH0mqZoc",
       "sha256": "d4ccd62ec6fb0d18e7b1b03dd113614af915a1f6be286f0af829589785592871",
@@ -3903,6 +4291,10 @@
   },
   "hairstyle-3309a15239": {
     "source": "c546a9784a53da9de4d376725a83041fa4fba62a8fac980933c09c261f2e0d91",
+    "defaultColor": "brown",
+    "artwork": [
+      "f57fe6a960cdcd29ed423600b1c5a05d9a00bc3d2f5af21bd9787793ad810616"
+    ],
     "manifest": {
       "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJ0S3XBGqgrYldRWJcD6vE10SjNsXHeA9pVMfQ",
       "sha256": "ef21b8210b9e09bd7e4330063f1a37bd76e98ad4c0bd79c1de41ec430d0d089c",
@@ -3914,6 +4306,10 @@
   },
   "hairstyle-ebae4419ab": {
     "source": "ac04a797ce8333769cbfe94695d2d4e3223450d27f81324d37f7ed13333aa5bf",
+    "defaultColor": "brown",
+    "artwork": [
+      "2acf072841f2dbf884c9eb3c9d80fbd9829a9ab745eef3ec34c36f90c6a46c9c"
+    ],
     "manifest": {
       "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJHKDPdTQvYURJhgs76VZtf9wxpMa13Cq0iOnr",
       "sha256": "51d2ab1ce9af79265191f18e88fc4f322b53a2bd8d34f6c3365d351c1c35d6a4",
@@ -3925,6 +4321,10 @@
   },
   "hairstyle-0f8b267b6b": {
     "source": "16e68dc613ab2e422e465c892763325011a83e6d65c3cacb47d6b0f529447918",
+    "defaultColor": "brown",
+    "artwork": [
+      "1cf714ffeaee52a639d957f83f19c9ee0796003cebb8487dcb962ba64a69b120"
+    ],
     "manifest": {
       "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJXUN2uBqIOpAoLKbZ4nW9Rsil2V67yuFwQhqv",
       "sha256": "14678b34160ec62fd8e24fbf5d44a554def038ab3cf3b9b044b0dc3f63dcc16d",
@@ -3936,6 +4336,10 @@
   },
   "hairstyle-500b97d6dc": {
     "source": "ac69ece2e77aacd7560946d02ae41101571c982e082f1f19cc470b87b8d47b52",
+    "defaultColor": "brown",
+    "artwork": [
+      "8d829e4f429c782684061839539927740acf99ac1c3d8d3ac8d6c439e8bb3a1b"
+    ],
     "manifest": {
       "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJ865TM5kkp45TvAnoIBa0rtCf1lbyXYjVKQ2q",
       "sha256": "04e84b2e5b44c0232b5f296a0331ac2909361779f1227d123931faf34cf2f9bd",
@@ -3947,6 +4351,10 @@
   },
   "hairstyle-9f13fc1228": {
     "source": "59728e3b957624baf41b145b2b05ffb700290dbfde32e398ed981c83ea4d4470",
+    "defaultColor": "brown",
+    "artwork": [
+      "492a7e093386328cf33544aff16404faf693c597d716051513f6388deb5d502f"
+    ],
     "manifest": {
       "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJTiakOc5IU29dZYJPoOKSh5vmlqatMub3EigH",
       "sha256": "8485d9ab875d2d9e293433ea6c101fd4161ed2423a1c50ff4ad57bf8bf57c6c0",
@@ -3958,6 +4366,10 @@
   },
   "hairstyle-d76aa40f87": {
     "source": "8e9fe7a72035b3082542cf3758075f9b332bc0274af316a914d6297c4e7c917c",
+    "defaultColor": "brown",
+    "artwork": [
+      "1bf69ba2d5e722299cf78bed94542d6738ee814573188a52c6f5fd59629812b5"
+    ],
     "manifest": {
       "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJ2RcHl1nMXlcRpYmJ5do0zKw4Qx6PVEtBa9b8",
       "sha256": "4437574d4440f84aaf20e9572cfe8ce49ef2076487c451d297c28b79d9e5a4e9",
@@ -3969,6 +4381,10 @@
   },
   "head-sharp": {
     "source": "17e9c903a97f458ab994ac7c16f6168f0a844654d7e47d4d7b897a4849ee1b88",
+    "defaultColor": "light",
+    "artwork": [
+      "59c1d814105ee6e73fd62e1b34f6479bceb771d44533fc967fd783d8bfd57333"
+    ],
     "manifest": {
       "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJzNNDKNemvaQu94EYJs8HpxVzofny6iPtbgCZ",
       "sha256": "e392531573ec5655467f025a600029c7cd20ea12aec29f8aa24235c04a0d6141",
@@ -3986,6 +4402,10 @@
   },
   "head-small": {
     "source": "0ff1ae83fcb3c893ff1304b4ce9fec39f9125caf1d1db0a0ddfc408cb4ad74aa",
+    "defaultColor": "light",
+    "artwork": [
+      "8e5a34acf0dcdc7d571ae1752b70160ea295cfeec43369f00b79870bb3fa8d86"
+    ],
     "manifest": {
       "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJ6VaVc1DfT5pyNCaUruzhPtAJqb8Kj9mc1nlH",
       "sha256": "95087342881bb7cdd62e2b38a107ed88102dd798d634ccb4c8fddacb89da6015",
@@ -4003,6 +4423,10 @@
   },
   "head-elderly": {
     "source": "cef36d3ef7ee93bc6d660777dae66425a786e49e85216c4c88e3f7597b7d1101",
+    "defaultColor": "light",
+    "artwork": [
+      "e17873c2e4c8c23ddaec2ddbb9701bb0e6c68a950e286d991039e2354ceafba9"
+    ],
     "manifest": {
       "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJnNCr3wmojJ0EqeDCvBrNmZaXVdY97gSpOWiA",
       "sha256": "0c07c5da3928132ceb7fe2876023b0debf6336feddf3d7e18cf3b4ce7561cb70",
@@ -4020,6 +4444,10 @@
   },
   "head-round": {
     "source": "e2532fa873be59cac6c404a49a2fe5136c189b8117b01230db96cde9ecdd8090",
+    "defaultColor": "light",
+    "artwork": [
+      "aabfdaf3196fdfe129958613f8b33a5bb9fbbe7f5033f112b49b8d1dfb4daf30"
+    ],
     "manifest": {
       "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJyGQlyOukVH2MI5Lo4ehEfAXvZdcmtWqPg7rp",
       "sha256": "47b588adfb5b9f529653e60162ae008015f3bfee32c7ba3891d87489103a8126",
@@ -4037,6 +4465,10 @@
   },
   "facial-hair-f471dfa0a1": {
     "source": "f39253abab1ab080788f935f292de157d5a01d1e0647ec1beece9765f7435aab",
+    "defaultColor": "brown",
+    "artwork": [
+      "fc8d99c1f4d66dbf5249bf7237602b519c2ec87f7609b1ae12698c8d11cef0a6"
+    ],
     "manifest": {
       "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJIVyqJJxfOewksxBoS1HQCihpL7c42Ky9uUFv",
       "sha256": "92de3e4b4231e484e51ac3d35943bd3ebe0e6cc2fe46792dcb634fa1ac9fee7a",
@@ -4047,6 +4479,10 @@
   },
   "facial-hair-1e7afc3ddf": {
     "source": "6b64c9f99ea0d4aed54c1b49b4ec9a3ff9522675caedeb949d74706aa3f1fcab",
+    "defaultColor": "brown",
+    "artwork": [
+      "4348de58133ddc5ce9188465ec35e85c5a5793c50c077a7b863de7b3b6d9b762"
+    ],
     "manifest": {
       "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJhQbvI4MfUBdnwAX5LTajlNc4mrgzi0RJtqpM",
       "sha256": "20d587f79dce55f87c31e6a4eda9f56d3e13ff3cf5f849f7062c27b2887559bc",
@@ -4057,6 +4493,10 @@
   },
   "facial-hair-cfcc85a95c": {
     "source": "722c1172a6adf333be06a0f00c8e5d6b212102bba8a100be011957c2a2479a20",
+    "defaultColor": "brown",
+    "artwork": [
+      "f110830f25a1b1a35df4cabdd89cee248f22fc0fb38699c182636cc15cafba98"
+    ],
     "manifest": {
       "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJYd7TZsOMAlNnPZ41ev6fCGcFK3hmjX9I8W7d",
       "sha256": "864ec833c2cd30efa0860413e4003a66f8a5eaf1b72c043a37b400380d5e0107",
@@ -4067,6 +4507,10 @@
   },
   "facial-hair-3a2b9cf917": {
     "source": "8675e69b971bc65f4a471e839b7754dec2368899be0e7b757bf71862d6915ab4",
+    "defaultColor": "brown",
+    "artwork": [
+      "e95068fc3a14f705691c57b31c2e9df9c1094459d5de14b659f14d580536240f"
+    ],
     "manifest": {
       "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJjCHoRr4XzPI8f1v96qBot0Q3wsUp2nxu7SMb",
       "sha256": "34721ab37142d8abf38341e817eab75793562d59cc670d690242c10100cf6936",
@@ -4077,6 +4521,10 @@
   },
   "facial-hair-324a8ee267": {
     "source": "f7ee2a81bf5a8c41fdf4c07fc77232a4519616b05df2a131c4cabe472cc94056",
+    "defaultColor": "brown",
+    "artwork": [
+      "0b1bbe932b71c1e860b8d42222c4edcef33617939a46f4c115989757ddf7d728"
+    ],
     "manifest": {
       "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJmpvRnqHE4IMO5Goa7cgLxPJ0VC6lU8vbt1Ap",
       "sha256": "d9822a1b1c829293e5fecd78618efb62ebee983b3d59ebb8471ca971812ac106",
@@ -4087,6 +4535,10 @@
   },
   "facial-hair-de1a02c754": {
     "source": "3d68a14db88d4520c43ba613653806e3cb0a7d9319a66f661dfefa7a7ebf35bd",
+    "defaultColor": "brown",
+    "artwork": [
+      "4624f6da0d8a6eeed92732863a62797e931ffa321cbf4fcd018254c2809e47f2"
+    ],
     "manifest": {
       "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJAaY3Z9ioZUC4muiGcQNzjfEndY5y1w20B8hT",
       "sha256": "ece8a452673a77a08cfe3abb79e7a6b00b685cd2f1514ab73fd9083f43ec7d7b",
@@ -4097,6 +4549,10 @@
   },
   "facial-hair-effe118bc7": {
     "source": "aa59302a802fff8f1dc0129a5972ef8a563096ba73825ed47172e2cfc2f27496",
+    "defaultColor": "brown",
+    "artwork": [
+      "0faaaced9279910f2cc863253d4ed50371a1789f64f4fa959a06f51674e36e58"
+    ],
     "manifest": {
       "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJIPAPHSxfOewksxBoS1HQCihpL7c42Ky9uUFv",
       "sha256": "afbb073cf2117229df4a158d19d18ebcc1d9a9dec2dbb4fd2d432bc19e86fb29",
@@ -4107,6 +4563,10 @@
   },
   "facial-hair-12125bb5a1": {
     "source": "e46c4f25a4b12a5ee3659ea9d447bcf218c8dd8ba74d6ac6e8d18899871b8682",
+    "defaultColor": "brown",
+    "artwork": [
+      "e83466270a469e49c2abeb3c2053dd4074430f2a6480a0665d229a51f559a2a6"
+    ],
     "manifest": {
       "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJyK4WzJukVH2MI5Lo4ehEfAXvZdcmtWqPg7rp",
       "sha256": "675be52a4cc603a703f895ebfb9d77787e1a59d79aecc39c36450e36da55c61b",
@@ -4117,6 +4577,10 @@
   },
   "facial-hair-6337a0cefb": {
     "source": "918b1dcf8d3a42573ae43f4d8d27fc7c2da7888ecb2627c53666a8322846bc60",
+    "defaultColor": "brown",
+    "artwork": [
+      "196cfc96398f2bba64d342a4795e7ce50a4fa4d16a635f4959da7a48ca2ff9ce"
+    ],
     "manifest": {
       "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJQPYR1bjhzBPya1rwfCIqOTU0cV5xgsMeo3u2",
       "sha256": "753419c86cca04bcd51b6c6a9582bd65cfe819c112e843abc9fb1e90bfd5e16b",
@@ -4127,6 +4591,10 @@
   },
   "facial-hair-3e688d45cf": {
     "source": "6ec1c3611b6957beb7fb6b2a11689a37943e4ef6fb28595a26fa365d1eafb41c",
+    "defaultColor": "brown",
+    "artwork": [
+      "fc5c4b4ca0202e48880662ee489f520c09e60b61999820b1f16ac38bf7458868"
+    ],
     "manifest": {
       "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJ7dPiP1JXKPBOUWGyFuM4DlL1v5HNTZhkte0z",
       "sha256": "e89de0f9f16fcd3932c45afac95f8ba1c5f56621306647757e8323fcabefe837",
@@ -4137,6 +4605,10 @@
   },
   "facial-hair-e09f21b2fd": {
     "source": "12a68ee447c0eff397003fbb74fc9d36ef343fa15290f51f808f68d18997ac67",
+    "defaultColor": "brown",
+    "artwork": [
+      "ff299fd57788fe906d2eb656b930630f827432a94bd95d9dd4f0c47fdf1572c0"
+    ],
     "manifest": {
       "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJOG6RL4LVHevxIThUauQkGJEBY3D2cPqy8f5s",
       "sha256": "fc9c4ee5d8320205b2d02a4cb42e2ab423a5d639b7f2c7cfa4515028c90726b4",
@@ -4147,6 +4619,10 @@
   },
   "facial-hair-4883a03413": {
     "source": "b1c8ce58146dec4ade7049f855cadae7ae54c004c07ae25fafa1f421822ba9d4",
+    "defaultColor": "brown",
+    "artwork": [
+      "a63d196af0ab675d760caa69adfbc337dafb0de1275699945e66762058c3fb40"
+    ],
     "manifest": {
       "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJMFqYcBtsO4cexqW2RDgkE3zZbNXSFGitmnar",
       "sha256": "4824d36d2155d3d0000ff8d1cc45aa7859a8ea7a836d03c64c742afcf7a867ef",
@@ -4157,6 +4633,10 @@
   },
   "facial-hair-9529f249a0": {
     "source": "fa34a8fd76c8ecf92ba0b6280ad871420675a453d6bb1b18f75e02df39de32fe",
+    "defaultColor": "brown",
+    "artwork": [
+      "ba1faf66a489f07e8033655463efdd8a1c1b75d6a16a52a02ff6b50680c431d8"
+    ],
     "manifest": {
       "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJHT4WqCQvYURJhgs76VZtf9wxpMa13Cq0iOnr",
       "sha256": "a24024042f7eb0ff39cf7886c3000b5c5367979353a877e09ebe25b5cfdd0d90",
@@ -4167,6 +4647,10 @@
   },
   "facial-hair-e5f850fd49": {
     "source": "24b8e5cbde91aa8c4c8a79d836780068eb804c923b829cd86af4228dc5460e80",
+    "defaultColor": "brown",
+    "artwork": [
+      "4d5abda53c231a954edd8fd1a33cb239a461f6780976bc6fbe810c721bfb3d5a"
+    ],
     "manifest": {
       "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJuHZmelCyJLoOFkrcn4gxSwCfEQ9eMNXZlG8b",
       "sha256": "58203dc5648625beb8bc8e9245b0f1668610d29927fdc13ebdb33298117158c5",
@@ -4177,6 +4661,10 @@
   },
   "facial-hair-69d0a7c875": {
     "source": "811171170a840ea1a11f72bc315ee869640b9fb08938412bf808833da7666427",
+    "defaultColor": "brown",
+    "artwork": [
+      "e71c9706bf0ee74f07226c803e1410b686e719a6951df7e9d7044a4ab62f1f69"
+    ],
     "manifest": {
       "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJtxTdJwPUYJDfpFXWm3nrcPluEtIZqyLkaSV1",
       "sha256": "de30cdc0f88017e0d1f5d3e793b68f8e8331570a12bb99ba37d084996a0a1c2e",
@@ -4187,6 +4675,10 @@
   },
   "facial-hair-3d34587e94": {
     "source": "f7fd93a84bdfa3c00b8d30865bb056607e04ea8619a2d5a3068a9e298c1d1bc7",
+    "defaultColor": "brown",
+    "artwork": [
+      "b76519082f823e465a9b777c455cb8fdffcf43f6c11cc380a50822c1ddae3255"
+    ],
     "manifest": {
       "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJ1kHIdi6bo95WClq4K0wxZUmJcvThgdVenO3P",
       "sha256": "561962f23947a8422d0736a2751c6a3130b2ea824283ef18626d85f7dbf8a757",
@@ -4197,6 +4689,10 @@
   },
   "facial-hair-b7a243f3c1": {
     "source": "6f5cac0d603e3731ed7f7cd95b9f546f123cae623b082c387de31bb4ad38ce5a",
+    "defaultColor": "brown",
+    "artwork": [
+      "cb88d1ff359fec18bcbcfdf825258ab7ccf44802474d23ca2ee88a7b2bc716a4"
+    ],
     "manifest": {
       "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJtxXJ7JlUYJDfpFXWm3nrcPluEtIZqyLkaSV1",
       "sha256": "4001e2e00917b42971ac5e00a5126a06e5ba047d352f766786378d4cb0559413",
@@ -4207,6 +4703,10 @@
   },
   "facial-hair-f7aaf985f3": {
     "source": "6a86fd0907e5db6099db428f92f6a450a2344b8792d881d59c99f4f5eea675b3",
+    "defaultColor": "brown",
+    "artwork": [
+      "402af416f8e5daa202d344ce3cc4037ef678eb06b1783a90afea3fb11d538552"
+    ],
     "manifest": {
       "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJ8pRQHLkkp45TvAnoIBa0rtCf1lbyXYjVKQ2q",
       "sha256": "76ac5b35762debd802c7981ce4f44d99031f4f6b1235e2f0ced5204f801ab845",
@@ -4217,6 +4717,10 @@
   },
   "facial-hair-e1d82fae84": {
     "source": "db315826d68a0bcb927f6a1760334fbeeaf0170e981b1c577f9b2a9543fd24f6",
+    "defaultColor": "brown",
+    "artwork": [
+      "f56f7c66b698f6bea6e4394084ad0617298ba59617257fce1add957c9d16b4f6"
+    ],
     "manifest": {
       "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJH09VJKQvYURJhgs76VZtf9wxpMa13Cq0iOnr",
       "sha256": "bca08beb1d3ab62b682b8f6ee460c0a0aed176a1e9cab6e6eada9aebe877e07e",
@@ -4227,6 +4731,10 @@
   },
   "facial-hair-119a0467b4": {
     "source": "74b04c12dc241a06a9e0ddebb5255403eb15cb298350d61fd40013a3bf414df7",
+    "defaultColor": "brown",
+    "artwork": [
+      "6df7c826b2c3b814ff4382f40a7c84d0068bdb58bc551d3d1ab1cc46ca8e7512"
+    ],
     "manifest": {
       "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJ4Wu6w4lYIif5CL8BKvMsOh2ZnmS7yHt0jTD3",
       "sha256": "064a7e1fbc3368a8c385e7f4ddc9220d976d2f4ba8abc01ea682bb123487e481",
@@ -4237,6 +4745,10 @@
   },
   "facial-hair-51ec86b55d": {
     "source": "bf49726286f14edb47583850d8d0098064bb64f84180dcfffec2633fd85e68e7",
+    "defaultColor": "brown",
+    "artwork": [
+      "f3e9d7d35bb0418f120ef403c0b98b899cb568393cdd1abb20ed51624d1c18c4"
+    ],
     "manifest": {
       "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJUisK7sILCIhwPniJ69VxpvAbTDWkOyGzS8rM",
       "sha256": "6802cf538f4397e073c871e1a94b9e4c019b2b98a9afa9ef9492ebffe7c859ab",
@@ -4247,6 +4759,10 @@
   },
   "facial-hair-ca2f2e3a4b": {
     "source": "57f3cb821073189e8b6814c1e3023b533e94cfcc1de8662acb9ac4ad05f5276d",
+    "defaultColor": "brown",
+    "artwork": [
+      "a37fb1f6c60aeb9ac2ccd804f7d2dfb1872ae2e6192451b87d0bc979a21dad35"
+    ],
     "manifest": {
       "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJXPPo6VbqIOpAoLKbZ4nW9Rsil2V67yuFwQhq",
       "sha256": "305d197f62efd77ffc46c3b0558e069667f803c6177536e6e56a7609e2e103b7",
@@ -4257,6 +4773,10 @@
   },
   "facial-hair-25b3179928": {
     "source": "f1fd8766c1d93d59c0907bd36a89154305bcdebbaec85a1cb5ff87d9a1e3fef2",
+    "defaultColor": "brown",
+    "artwork": [
+      "805d7b92cbc3335702e3564cd1c570aacda9a11b499b69ccf33a526751420576"
+    ],
     "manifest": {
       "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJnQhre4amojJ0EqeDCvBrNmZaXVdY97gSpOWi",
       "sha256": "7221430c2e5318c4ca2dd13f800f2daebc970e759773c2d178d155c771b38f38",
@@ -4267,6 +4787,10 @@
   },
   "facial-hair-8f664883e2": {
     "source": "9cb0adcf9c3a0300b1d76f1b289e56d0967ce861852079cb17986fe4c9e6458d",
+    "defaultColor": "brown",
+    "artwork": [
+      "7ad6469f7d441f86008143725e33d939d43c54c2c1887608fd72a718d7add788"
+    ],
     "manifest": {
       "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJtEqstNUYJDfpFXWm3nrcPluEtIZqyLkaSV1j",
       "sha256": "59ef82baa5a70af21d68111253d7723745f6cec6d8ff2c267c5eb0516c86c05c",
@@ -4277,6 +4801,10 @@
   },
   "facial-hair-219a8f1e4b": {
     "source": "532918ff935886845175bbfa05119460bea655305b05f109af28673164dd24cf",
+    "defaultColor": "brown",
+    "artwork": [
+      "9b64189d07a68cf244306c9d22e46c48ee3594329108162cc9a90f8b57357819"
+    ],
     "manifest": {
       "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJvvUX86EmSnXwslYEpV1yOeNL8gMtqhjPdf36",
       "sha256": "8664cd1af2e46467dcd2194d566cda42c9e9f74031b161ebb7efe7f1b6864d46",
@@ -4289,7 +4817,7 @@
     "source": "4c09cebdfbcfeb2e4fbf6062296c19af041dce78954d618514c2e12621416b3f",
     "defaultColor": "gray",
     "artwork": [
-      "71410baecde33901e792ab3b1872a7e47535499eb0c841ef48f3a08ea55525bf"
+      "4bec3847554794cebea2eb9f0d391a4c96c0bf6f9b14e9a346eb7397e0480185"
     ],
     "manifest": {
       "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJRc94fpT0udmODoNtpa0FMcwI4k2Eq7nJhyvj",
@@ -4303,7 +4831,7 @@
     "source": "ec7749b8f55101d060b437d39b1f9da6235d1ab891cb39e64313671735af98b5",
     "defaultColor": "gray",
     "artwork": [
-      "edf75bc556ddae16bdf8965894ef310b89b6a7bd57418ade8a8469fa07676411"
+      "a3e9986f66810a780eb32b50f4a328e639173d80c10ec7d77469a6328b5086c1"
     ],
     "manifest": {
       "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJnALyJAmojJ0EqeDCvBrNmZaXVdY97gSpOWiA",
@@ -4317,7 +4845,7 @@
     "source": "84137a1b0f730c8f9094fba092bcc71bd1c09366102402e64cceea21a56897c5",
     "defaultColor": "gray",
     "artwork": [
-      "0949175e546b5984e0061bde7d2d1be64fb6fdfcae547189a6b4a4ca0731a2ca"
+      "7f1caf81d036282ccd8328962d6e4be1541af3ffb99deeb962d4e49b610d3a5e"
     ],
     "manifest": {
       "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJmqwgdaHE4IMO5Goa7cgLxPJ0VC6lU8vbt1Ap",
@@ -4331,7 +4859,7 @@
     "source": "17f0f0e2b9fe7611dbe3a1a42daed4de7b6e2b2e2bbe29c6d8619979f57073a0",
     "defaultColor": "gray",
     "artwork": [
-      "b293eb86c9d5d224f5711d914dd1de3bde7a7aa0264669b60c09908ad7275dd0"
+      "17dde14c6bea89f3b108cc8684cda5260d09833b84c653fe03e653e81beed349"
     ],
     "manifest": {
       "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJ2Dt9b3nMXlcRpYmJ5do0zKw4Qx6PVEtBa9b8",
@@ -4345,7 +4873,7 @@
     "source": "cbdcae463c44a99fb8f6bf68a434cb3f5e8566753433146e1e56af1932d4a2b6",
     "defaultColor": "gray",
     "artwork": [
-      "ecca0ed68fe32da814277a7b03177ed3f49960f44cb1a0674529b889e26d3d9b"
+      "2b53f1108a342dfe4a16db2b228649120af3a8782cce62d4837ce61aeba3918f"
     ],
     "manifest": {
       "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJyFSr7EukVH2MI5Lo4ehEfAXvZdcmtWqPg7rp",
@@ -4359,7 +4887,7 @@
     "source": "c4f0a80486506e2f4d6df8e374d383c5181a5bf7a356d5e9e5eeb86b7918b60a",
     "defaultColor": "gray",
     "artwork": [
-      "c33541cfd22d06e63ba1c06a53d6e81dd3d036571fc17eb38803cde4fc8a332c"
+      "f70ef1de0493a575c526392eb2d1c99c52e0347cf29bae50c05571692ad5b7e6"
     ],
     "manifest": {
       "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJbPf7ijAtYUndMi56GkX19q0A4PzyeIloBrEa",
@@ -4373,7 +4901,7 @@
     "source": "f3de8007d3483e2a82d60616878badff1320b261bb834f282c957aa72d0b6150",
     "defaultColor": "gray",
     "artwork": [
-      "6e9227e385a3009b2d54b00ed086a21ab53ee5b374d06b7eba47242d0d69acff"
+      "dac0245979f8fa40d8f7bff33113ca651c1a69b2a31f927f3912521d6320fdd9"
     ],
     "manifest": {
       "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJVCPzmBF2veAXohUuE59nTQHRJIYjtiG18aF4",
@@ -4387,7 +4915,7 @@
     "source": "05b3f3511126d1bf178e5928bb172196cd471028a6856261299888a79833a8be",
     "defaultColor": "gray",
     "artwork": [
-      "0629fb7c8945c6bd4d57a7c9b26fc368732fc36e941c41cbc388e2a531cf653c"
+      "2a6f6f0e52651931219f9489865302a2ad9ab78ce72ae6b861f6ad959b27e494"
     ],
     "manifest": {
       "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJ5qVakK1797jl4ubX8xrRqTZasyMp2WA5eLGU",
@@ -4401,7 +4929,7 @@
     "source": "e8beb2fdaf5b2966716064d2de9f9de1a94bf7d1034321424d2ee1ddcc839a91",
     "defaultColor": "gray",
     "artwork": [
-      "9608f150911b040b7854446b1e3d7a778b51410400a80be07129c97472bcdc9a"
+      "fb5fed871a0431316cb5228e8963dd62712a605db17f5fa39ae520d3f12cf5f7"
     ],
     "manifest": {
       "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJ4hhfVn5lYIif5CL8BKvMsOh2ZnmS7yHt0jTD",
@@ -4415,7 +4943,7 @@
     "source": "c33bd255674460f813f230082e65bebaf9564cee42b5cb640afc78c73d7095f4",
     "defaultColor": "gray",
     "artwork": [
-      "32d08f00cad14d3f38107b47fe9d6e70144c0996c248dda2c8bef7792530905e"
+      "cd624d5de9bfe0a70c61af23b0bcb549990c63a884ffa1f3524f8aadb6aa8f81"
     ],
     "manifest": {
       "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJQyQvuQjhzBPya1rwfCIqOTU0cV5xgsMeo3u2",
@@ -4429,7 +4957,7 @@
     "source": "2b307cadef3e2d8d254d9a92c2e9e4298d8ecb1bc1c0b81b8a9cae83d50ec9e3",
     "defaultColor": "gray",
     "artwork": [
-      "7c94d277d48dec6fb83009d23fe9e55dd934c1d3b93ceb5bf1bb1825ff0d38c4"
+      "53f3b9777e1230fa6be486e1cae8a78118297a52ca8e18f30f65532130974974"
     ],
     "manifest": {
       "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJzAyhzMemvaQu94EYJs8HpxVzofny6iPtbgCZ",
@@ -4457,7 +4985,7 @@
     "source": "ced334cbbdf8fcfeda45e0718cc2a52d407984273012905ec15eb6581ed742e2",
     "defaultColor": "tide-blue",
     "artwork": [
-      "64286cb8b1d75586b4331e643f30c1edcd439a60067509659dd7f16f6504aee5"
+      "c7087001c5c95c4edf2467bd536e5b4c7c18b94570e72c11fadf97567f97dc19"
     ],
     "manifest": {
       "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJnPMIqimojJ0EqeDCvBrNmZaXVdY97gSpOWiA",
@@ -4471,7 +4999,7 @@
     "source": "994db94a3959e66e3fa92687fdf1e21c71bc7c5a594cd5cae7a508b8eda2a9c2",
     "defaultColor": "serpent-iron",
     "artwork": [
-      "3a1fdaca3b8bfb2f5647194122f35b7c871b9310da5076d1df73b8be9fb3a4fd"
+      "6a3ea08293ac1868d4dbfa7dc533d2bac379f7edcc13bc43982b921d51dd8113"
     ],
     "manifest": {
       "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJhpOXDWMfUBdnwAX5LTajlNc4mrgzi0RJtqpM",
@@ -4485,7 +5013,7 @@
     "source": "1f24de6e4eb8fb3ad30b3f64f9b439022306a62b31358262302eb6904f9ca1d1",
     "defaultColor": "serpent-steel",
     "artwork": [
-      "2a162d8cdc3d439cef8e7531b96f1d8fc83ba7a270b541318525f63ce5acd95b"
+      "5c666e3c49941c4e2314eef69679178e24e9c2b55ad1b370ef88f6f2202b9e70"
     ],
     "manifest": {
       "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJEz34FCLfKL5D7TAFe29bymSaPCIQ846MdzGg",
@@ -4499,7 +5027,7 @@
     "source": "3e6077beb9e4147cac183e339abcba18fc8188e1ab45e44f2282fa11dd4760f6",
     "defaultColor": "serpent-steel",
     "artwork": [
-      "a2d92f210580ae7d0850bd290cce531af531fa81701bbbb0dfbe6cd61744721a"
+      "a214628e772eebb92fdeaaf5f3ffed9cbb2b1fe8b4677dc08662a8a88d35191f"
     ],
     "manifest": {
       "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJbIDUErAtYUndMi56GkX19q0A4PzyeIloBrEa",
@@ -4513,7 +5041,7 @@
     "source": "d8880113ae62c5ca5d2f9f21b06933cb828edabf0d415ebf70b505d947918ef2",
     "defaultColor": "serpent-iron",
     "artwork": [
-      "b3c44cb7f7e1c646cbd38faebaee4ab3390bd3ef5cf8b97ce1d565af109b1c59"
+      "3fcacbd587e791315b4d5cfb17b29ee52c541642d90de0c56443017bdb94cbbb"
     ],
     "manifest": {
       "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJPs4AM2pKeUGyX2kj6u45AOQiSa1zYH0mqZoc",
@@ -4527,7 +5055,7 @@
     "source": "41204a8f2c92d90b385cdaac60fb11819f7b836df24ec1ebd2dc46e6b1d32a18",
     "defaultColor": "gray",
     "artwork": [
-      "3ba42b6f44d97ce8da1be6b67fcdb17ce81ceafc2c2181b0c796d5bf03dcc43e"
+      "9af62c54ab14cbf021d5885af02f4768e3062e33c2388dad79640e1170873279"
     ],
     "manifest": {
       "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJo5tRLtZ9MPZpHJ7VliuEWDfATdxhv62SXnm4",
@@ -4541,7 +5069,7 @@
     "source": "9a266841d36b803d85ccea637d2f645b818882b42c70a99231a065cbb644474c",
     "defaultColor": "rime",
     "artwork": [
-      "37d3f240549c90781e041a644be185d103876074d5f9941b8203205764abad54"
+      "8cb0fa645cc0f86235e830b4051448b9b082912d1d919f109509d3f077b443f1"
     ],
     "manifest": {
       "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJpM9UOkbKBAOsGCHyl3Sk0mZFrgWPUdjMJ75D",
@@ -4555,7 +5083,7 @@
     "source": "7dde6f08f3f769e5789ad2c4bc330334165b9ff33a685495469bcdb6754c7cf4",
     "defaultColor": "silver",
     "artwork": [
-      "f2a764e159dfe78561d62682a85482ec9185e5158363ba737d54ce9df6a4adb9"
+      "5a7d44b7e27d7e9157af040af7182633ae0b498b21182617998649565a33c262"
     ],
     "manifest": {
       "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJO95NUjVHevxIThUauQkGJEBY3D2cPqy8f5sp",
@@ -4569,7 +5097,7 @@
     "source": "4c387005256f05a6b85d70293a29b631abbfd81eba2ec87c5754306bd8c0d60a",
     "defaultColor": "brown",
     "artwork": [
-      "422692cbc29cd7987909ab7f1d4921e192642ad510135e84bea4725a63df148a"
+      "e8e688dfd7dc7fada4d1527f19dd3baea061fe6e074d6a9f8818ceb3a3ea265b"
     ],
     "manifest": {
       "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJHkBCKuQvYURJhgs76VZtf9wxpMa13Cq0iOnr",
@@ -4583,7 +5111,7 @@
     "source": "fbe8b75e592ffbd799b454aef46df5e9197259af9d347cef288534bd1b3e0410",
     "defaultColor": "gray",
     "artwork": [
-      "3422d30c97891803010a9b6ef1a4d51905704192a1f022b01bebce19be8ac390"
+      "10cdd5d2f37a920b3a7d26486cfc265d1c3caf55bfe26f94df3df72bc2236f4d"
     ],
     "manifest": {
       "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJ7dArpChXKPBOUWGyFuM4DlL1v5HNTZhkte0z",
@@ -4604,7 +5132,7 @@
     "source": "ef576f36cde35a6e8f1bda2c89adbb05549df78d3ab262c25d340c0296985644",
     "defaultColor": "brown",
     "artwork": [
-      "a2bbfb522128b4d27444e222ad5c45511c8f2f0e63cb7c6643cf96ac4f8d67d8"
+      "cae4b0e28a67cfc5904d0fb64bfbbb7ba63fc1480558a6727f088c8a35af8137"
     ],
     "manifest": {
       "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJ8BzqqLpkkp45TvAnoIBa0rtCf1lbyXYjVKQ2",
@@ -4616,6 +5144,10 @@
   },
   "cinder-sabre": {
     "source": "8418bf6d0d1f60315d9ab4ebaefbf98430f6372d3b2418895014ce596f850b17",
+    "defaultColor": "cinder-iron",
+    "artwork": [
+      "ccbbf037342c3f211032a55e4dba1ce0c6b1efa253c94e01e72576ede6721344"
+    ],
     "manifest": {
       "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJ7jsw6BXKPBOUWGyFuM4DlL1v5HNTZhkte0z6",
       "sha256": "8418bf6d0d1f60315d9ab4ebaefbf98430f6372d3b2418895014ce596f850b17",
@@ -4628,7 +5160,7 @@
     "source": "fdb41ec48436272629d917fcb8d8c0c4eaac03288ece19b334d6971732153be8",
     "defaultColor": "brown",
     "artwork": [
-      "73e694b3be809ff244f787cd7a20403d929aaa0d927247b359fb42147a8dc016"
+      "cc5896a1f0c19187a4491fd2a7f8678ee0ab08bfdc490975aa261f8e1300b440"
     ],
     "manifest": {
       "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJeCIoaEjyV3OvUJQExAi0bGoIZDF74LqSnHRd",
@@ -4642,7 +5174,7 @@
     "source": "d5bceef71da3ad7ce9ef98af8848263b6fe654639f18bda501994e01f2c57d06",
     "defaultColor": "silver",
     "artwork": [
-      "0871bccc2848c8efc5d94d0bd092dfdcb46ebcb7d5fc2c3260dd73bcd5cd9fd6"
+      "0fd85b5f12095b1d617ae9dc8a70a9321f657ce8fa815777d41e993e482d712d"
     ],
     "manifest": {
       "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJIvN1vFxfOewksxBoS1HQCihpL7c42Ky9uUFv",
@@ -4654,6 +5186,10 @@
   },
   "gem-rim-roundshield": {
     "source": "d0ad7e42537de58c743d7889d49011679d652ef5b132bd579d3a37a2921c4bca",
+    "defaultColor": "forged-iron",
+    "artwork": [
+      "f2b4968e9419d5b2e453e9383f88c5bb78d8c59c439b0b7fe36a74539fe3b491"
+    ],
     "manifest": {
       "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJOfD28HVHevxIThUauQkGJEBY3D2cPqy8f5sp",
       "sha256": "d0ad7e42537de58c743d7889d49011679d652ef5b132bd579d3a37a2921c4bca",
@@ -4666,7 +5202,7 @@
     "source": "2aa00dab9e41dea65c59fd2288b783f133c630ec3c3f2949d6ff1644ba6a947a",
     "defaultColor": "gray",
     "artwork": [
-      "e7fe6650174dcf879917b6f31bbb5bd7031d02b8b873f7da4401b90adf68d2e8"
+      "4228573d762b346185293d7963ad8e041d48da357be95929f43403676661c695"
     ],
     "manifest": {
       "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJGakJxORfoVrha0LP4mAS5KM7wtiZbUNXJxdC",
@@ -4680,7 +5216,7 @@
     "source": "7941cef1c081721de4a69dd79fe9d97c8f60693aab8a55711f0c2dc2f0ea016b",
     "defaultColor": "black",
     "artwork": [
-      "4b91e361cfc72c5c2243d4ce4e5f05e09457e00dc4789e22dc8df9d0fcafacdb"
+      "a9e77035596ee310b579c6b7afc938eb2cd30bea0906a402968a37cc1064ab90"
     ],
     "manifest": {
       "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJdihBFZP62PI3ciLaYzgVX8FopBADxSrGmvQl",
@@ -4694,7 +5230,7 @@
     "source": "50f668ec47816c203b422d5f5ac3f42428b710176c7825bbc6e24d7ba160292f",
     "defaultColor": "silver",
     "artwork": [
-      "2fc66c60a2c71cc31828000057dea67013678b601a3dc47b4dbf0927f064a48c"
+      "e9335166c7d50f865fe3fed4e2bf22f19e1ef11d24a65a52c64656c2a91b065c"
     ],
     "manifest": {
       "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJcuzNHiSnxBpQqGNDcTHbLmYz8uXAl3oa54ti",
@@ -4706,6 +5242,10 @@
   },
   "riveted-roundshield": {
     "source": "8cf8afbe4de27af90c90e550e6b58145b7de6e253bc5d8a833b7cf51743d8dbc",
+    "defaultColor": "forged-iron",
+    "artwork": [
+      "0c70bafd0c4990062da7335a74dd3136217f874ec149ec4e7cb3a6fe08f3a439"
+    ],
     "manifest": {
       "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJRckG3uC0udmODoNtpa0FMcwI4k2Eq7nJhyvj",
       "sha256": "8cf8afbe4de27af90c90e550e6b58145b7de6e253bc5d8a833b7cf51743d8dbc",
@@ -4716,6 +5256,10 @@
   },
   "paired-katana": {
     "source": "c59fccc77ef713bbc691332de1591ff608ef1788da0094b3b1ed4ce3c6a7fad6",
+    "defaultColor": "gray",
+    "artwork": [
+      "3730defae782d00c1311ed4b0a6152961b8b5f36a5223cd96c5307ef180b317b"
+    ],
     "manifest": {
       "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJSkBcRhm3jWrEB7TyZlmpoAxMK5Qi16kNPVJu",
       "sha256": "c59fccc77ef713bbc691332de1591ff608ef1788da0094b3b1ed4ce3c6a7fad6",
@@ -4726,6 +5270,10 @@
   },
   "sword-arming": {
     "source": "7d3cc05390c8e29c30a340e6710338044f7aa3a5d0d71c57d9fef00ab106e41d",
+    "defaultColor": "gray",
+    "artwork": [
+      "239ace32cff9bc6c798fe8814c7cdb1274cb2d38da65bf650bda772f73afcb8c"
+    ],
     "manifest": {
       "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJGgcmEUcRfoVrha0LP4mAS5KM7wtiZbUNXJxd",
       "sha256": "7d3cc05390c8e29c30a340e6710338044f7aa3a5d0d71c57d9fef00ab106e41d",
@@ -4739,6 +5287,10 @@
   },
   "tide-trident": {
     "source": "1b86f4a9ccf224a60fb151b5b17db40102c0094f31d180ebb3a1987cec670614",
+    "defaultColor": "tide-blue",
+    "artwork": [
+      "6685c7cdcc94bf4bb5936a6a617ffd3aa59845e4a5293124733c17450631ea7f"
+    ],
     "manifest": {
       "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJM8RGNPtsO4cexqW2RDgkE3zZbNXSFGitmnar",
       "sha256": "1b86f4a9ccf224a60fb151b5b17db40102c0094f31d180ebb3a1987cec670614",
@@ -4749,6 +5301,10 @@
   },
   "great-katana": {
     "source": "53a780544b400250ba2f7c860eee61222a417a0cc0e056d4a1906223b9a80460",
+    "defaultColor": "gray",
+    "artwork": [
+      "fc2138a00d1e5f624b85a3beb9448c1fc294e247a2b4e16ac615e11bc33ef79f"
+    ],
     "manifest": {
       "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJdkCffhP62PI3ciLaYzgVX8FopBADxSrGmvQl",
       "sha256": "53a780544b400250ba2f7c860eee61222a417a0cc0e056d4a1906223b9a80460",
@@ -4759,6 +5315,10 @@
   },
   "bow": {
     "source": "19938269b648437f0dd506d1c9585aea018c380652705d75be606d44c39cc7de",
+    "defaultColor": "gray",
+    "artwork": [
+      "c87e1fe032fb668d1b024e34e9c6d1e58b54f53ef44417f1c73934f3f61c605f"
+    ],
     "manifest": {
       "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJXPdkpQZqIOpAoLKbZ4nW9Rsil2V67yuFwQhq",
       "sha256": "19938269b648437f0dd506d1c9585aea018c380652705d75be606d44c39cc7de",
@@ -4773,6 +5333,10 @@
   },
   "crossbow": {
     "source": "50e7796ed7f032e48428e7d9543e7cfc5cdd1e9af18087e9cb188ecd2069909f",
+    "defaultColor": "gray",
+    "artwork": [
+      "99727e2d144449e44533599e0d4b078c5b2660ae887bc51cbed161a6594b79d0"
+    ],
     "manifest": {
       "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJtRSlFyUYJDfpFXWm3nrcPluEtIZqyLkaSV1j",
       "sha256": "50e7796ed7f032e48428e7d9543e7cfc5cdd1e9af18087e9cb188ecd2069909f",
@@ -4786,6 +5350,10 @@
   },
   "paired-daggers": {
     "source": "fcb8e373c63f7508a49b18698d2eda479442c56811c25c3bc10309b64e2e53ec",
+    "defaultColor": "gray",
+    "artwork": [
+      "539624c75a5fa7832f6d85313f76196c9b1b22ab99fb1920967b648be89eba9f"
+    ],
     "manifest": {
       "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJ5KhXxz797jl4ubX8xrRqTZasyMp2WA5eLGUP",
       "sha256": "fcb8e373c63f7508a49b18698d2eda479442c56811c25c3bc10309b64e2e53ec",
@@ -4799,6 +5367,10 @@
   },
   "shuriken": {
     "source": "30d44098da4f0eb24448cb773e113460886c370691a91406e898820b1137cede",
+    "defaultColor": "gray",
+    "artwork": [
+      "4c1b99490647ede7bbf7d0058f8bae2fd2c2e60551a1e9d8a8b7885af1070dcb"
+    ],
     "manifest": {
       "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJYkUYRGOMAlNnPZ41ev6fCGcFK3hmjX9I8W7d",
       "sha256": "30d44098da4f0eb24448cb773e113460886c370691a91406e898820b1137cede",
@@ -4813,6 +5385,10 @@
   },
   "bell-hammer": {
     "source": "636de37d913ef104dba309085ec9e15fb73dd16a339ec1a09f3ccd248248b2a1",
+    "defaultColor": "silver",
+    "artwork": [
+      "0573f1660cc41139863205930d9e83c8a84ccc4677b1df7eced66228431c55ae"
+    ],
     "manifest": {
       "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJtxJOZ5PUYJDfpFXWm3nrcPluEtIZqyLkaSV1",
       "sha256": "636de37d913ef104dba309085ec9e15fb73dd16a339ec1a09f3ccd248248b2a1",
@@ -4826,6 +5402,10 @@
   },
   "resonance-fork": {
     "source": "df0af545caa51c35f2a91738c682c7f7e4a72519f39f1f0aa245bcc281dedd2f",
+    "defaultColor": "silver",
+    "artwork": [
+      "4108bdd3a2875589fdceedb538c9e19a5ab1a1ba465d78321fe572addf49e603"
+    ],
     "manifest": {
       "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJvMePjuEmSnXwslYEpV1yOeNL8gMtqhjPdf36",
       "sha256": "df0af545caa51c35f2a91738c682c7f7e4a72519f39f1f0aa245bcc281dedd2f",
@@ -4839,6 +5419,10 @@
   },
   "scribe-kit": {
     "source": "1c76aacbe5a4f3228c6d386a62e1aa34c15a916fafeb48e1f07bcb3b2dd1acc7",
+    "defaultColor": "walnut",
+    "artwork": [
+      "0cbb9f1f2ec0f7cce8aea0411e09ccbb8f0bc25ad20b98944d58e4afd4ea5c99"
+    ],
     "manifest": {
       "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJCscfQY26OYrIJuNP1pvSyz29edFtKbngjRcA",
       "sha256": "1c76aacbe5a4f3228c6d386a62e1aa34c15a916fafeb48e1f07bcb3b2dd1acc7",
@@ -4852,6 +5436,10 @@
   },
   "watch-coif": {
     "source": "df491ec610cb886ddf377700995849982e719121c395df03030cb7a7d681367e",
+    "defaultColor": "blue",
+    "artwork": [
+      "565680eadda39ee9ffaee0aa6214cde7a09d99128fb711adfa6611ab3494acf7"
+    ],
     "manifest": {
       "url": "https://uploadthing.b-cdn.net/f/Hzww9EQvYURJzShmcjemvaQu94EYJs8HpxVzofny6iPtbgCZ",
       "sha256": "df491ec610cb886ddf377700995849982e719121c395df03030cb7a7d681367e",

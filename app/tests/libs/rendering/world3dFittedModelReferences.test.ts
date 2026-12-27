@@ -39,6 +39,7 @@ import { worldNpcAppearances } from "@/libs/rendering/world3d/npcAppearances";
 import { towerDefenseEnemyLooks } from "@/libs/rendering/world3d/towerDefenseActors";
 import { SB_REGIONS } from "@/libs/silentBlade/content";
 import { characterManifestReferenceValidator } from "@/validators/characterManifest";
+import type { SpriteAppearance } from "@/validators/characterSprites";
 import {
   faceShapeProfiles,
   facialHairStyleProfiles,
@@ -225,10 +226,20 @@ it("fits complete side-game uniforms and falls back when a garment is unavailabl
   );
 });
 
-it("keeps the artwork identity across presentation and default dye edits only", async () => {
+it("binds every fitted design to its artwork and published default dye", () => {
+  for (const { artwork, defaultColor } of Object.values(fitted)) {
+    expect(defaultColor).toBeTruthy();
+    expect(artwork.length).toBeGreaterThan(0);
+    for (const hash of artwork) expect(hash).toMatch(/^[a-f0-9]{64}$/);
+  }
+});
+
+it("keeps the artwork identity across presentation, dye name and default dye edits", async () => {
   const source = nativeCharacterModel();
+  source.metadata.materialLabels = { cloth: "Tunic" };
   const expected = await fittedArtworkFingerprint(source);
   const cosmetic = nativeCharacterModel();
+  cosmetic.metadata.materialLabels = { cloth: "Fabric" };
   cosmetic.metadata.defaultColor = "red";
   delete cosmetic.presentation;
   expect(await fittedArtworkFingerprint(cosmetic)).toBe(expected);
@@ -247,7 +258,9 @@ it("keeps the artwork identity across presentation and default dye edits only", 
   altered.variants.female.main[0]!.media.sha256 = "b".repeat(64);
   const coverage = nativeCharacterModel();
   coverage.metadata.replacesBodyParts = [];
-  for (const edit of [painted, altered, coverage])
+  const fur = nativeCharacterModel();
+  fur.metadata.materialLabels = { fur: "Coat" };
+  for (const edit of [painted, altered, coverage, fur])
     expect(await fittedArtworkFingerprint(edit)).not.toBe(expected);
 });
 
@@ -3743,6 +3756,26 @@ it.each(["Male", "Female"])(
   },
 );
 
+const expectChangedArtworkRejected = async (
+  look: SpriteAppearance,
+  profile: string,
+) => {
+  const revision = { ...lookup(profile)!, sha256: "d".repeat(64) };
+  const changed = (id: string) => (id === profile ? revision : lookup(id));
+  const model = nativeCharacterModel(profile);
+  model.metadata.defaultColor = fitted[profile as keyof typeof fitted].defaultColor;
+  const acquire = vi.spyOn(profiles, "acquireCharacterModelProfile").mockReturnValue({
+    resource: Promise.resolve(model),
+    release: vi.fn(),
+  });
+  try {
+    expect(await resolveFittedOutfit(look, changed)).toBeUndefined();
+    expect(acquire).toHaveBeenCalledWith(profile, revision);
+  } finally {
+    acquire.mockRestore();
+  }
+};
+
 it.each(["sword", "katana", "whip", "sickle"] as const)(
   "uses the fitted %s handle on either canonical hand only for the matching design",
   async (profile) => {
@@ -3756,11 +3789,7 @@ it.each(["sword", "katana", "whip", "sickle"] as const)(
       expect((await resolveFittedModelReferences(look, lookup))?.get(profile)).toEqual(
         characterManifestReferenceValidator.parse(fitted[profile].manifest),
       );
-      expect(
-        await resolveFittedModelReferences(look, (id) =>
-          id === profile ? lookup("shirt") : lookup(id),
-        ),
-      ).toBeUndefined();
+      await expectChangedArtworkRejected(look, profile);
     }
   },
 );
@@ -3784,8 +3813,7 @@ it.each(["Male", "Female"])(
       expect(
         (await resolveFittedModelReferences(look, lookup))?.get(profile)?.sha256,
       ).toBe(fit.manifest.sha256);
-      const changed = (id: string) => (id === profile ? lookup("shirt") : lookup(id));
-      expect(await resolveFittedModelReferences(look, changed)).toBeUndefined();
+      await expectChangedArtworkRejected(look, profile);
       for (const invalid of [
         { ...layer, mirror: true },
         { ...layer, slot: "WAIST" },
@@ -6221,11 +6249,7 @@ it.each(["Male", "Female"])(
             )
           )?.references,
         ).toEqual(fit?.references);
-        expect(
-          await resolveFittedOutfit(look, (id) =>
-            id === "saber" ? lookup("sword") : lookup(id),
-          ),
-        ).toBeUndefined();
+        await expectChangedArtworkRejected(look, "saber");
       }
     }
   },

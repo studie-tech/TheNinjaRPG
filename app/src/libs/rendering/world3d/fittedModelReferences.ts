@@ -723,8 +723,8 @@ const fittings = new Map(
     id,
     {
       source: entry.source,
-      artwork: "artwork" in entry ? entry.artwork : undefined,
-      defaultColor: "defaultColor" in entry ? entry.defaultColor : undefined,
+      artwork: entry.artwork,
+      defaultColor: entry.defaultColor,
       manifest: characterManifestReferenceValidator.parse(entry.manifest),
     },
   ]),
@@ -4813,10 +4813,9 @@ export const resolveFittedModelReferences = async (
     const source = reference(profile);
     if (!source) return;
     if (source.sha256 === fit.source) continue;
-    if (!fit.artwork || source.format !== "model") return;
-    const artwork = fit.artwork;
+    if (source.format !== "model") return;
     checks.push(() =>
-      checkPublishedDye(profile, source, color, artwork, fit.defaultColor),
+      checkPublishedDye(profile, source, color, fit.artwork, fit.defaultColor),
     );
   }
   if (!checks.length) return outfit;
@@ -4868,10 +4867,17 @@ export const fittedArtworkFingerprint = (model: CharacterModelProfile) => {
   if (cached) return cached;
   const {
     presentation: _presentation,
-    metadata: { defaultColor: _defaultColor, ...metadata },
+    metadata: { defaultColor: _defaultColor, materialLabels, ...metadata },
     ...profile
   } = model;
-  const bytes = new TextEncoder().encode(canonicalJson({ ...profile, metadata }));
+  // Label text is for the editor. The fur channel also enables special tints.
+  const bytes = new TextEncoder().encode(
+    canonicalJson({
+      ...profile,
+      metadata,
+      hasFur: materialLabels?.fur ? true : undefined,
+    }),
+  );
   const pending = crypto.subtle
     .digest("SHA-256", bytes)
     .then((hash) =>
