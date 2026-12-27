@@ -3028,7 +3028,7 @@ it("keeps a drawn blade through a fitted counter-jab and the next strike in a du
   }
 });
 
-it("keeps a throwing knife holstered when the paired katana open drawn", () => {
+it("keeps a throwing knife holstered when the fight starts with both katanas drawn", () => {
   const { guard, wield } = bladeDuel();
   const cut = wield("katana");
   const base = cut.spriteAppearance!;

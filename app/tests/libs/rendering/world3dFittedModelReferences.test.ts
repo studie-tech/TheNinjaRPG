@@ -1911,6 +1911,26 @@ it.each(["Male", "Female"] as const)(
   },
 );
 
+it.each(["plate", "kitsune-armor"])(
+  "clears both the mask and wide hat over %s beads in either order",
+  async (profile) => {
+    const starter = resolveSpriteAppearance({});
+    const top = { slot: "CHEST", profile, color: "gray" };
+    const beads = { slot: "ITEM_1", profile: "beads", color: "gray" };
+    const mask = { slot: "KEYSTONE", profile: "mask", color: "gray" };
+    const hat = { slot: "HEAD", profile: "wide-hat", color: "gray" };
+    for (const layers of [
+      [top, beads, mask, hat],
+      [top, beads, hat, mask],
+    ]) {
+      const look = withSpriteEquipment(starter, layers);
+      const worn = await resolveWornOutfit(look, lookup);
+      expect(worn?.appearance).toEqual(look);
+      expect(coveredBeadEnds(look.layers)).toBe(3);
+    }
+  },
+);
+
 it.each(["Male", "Female"])(
   "drapes the %s beads over one garment in either order",
   async (gender) => {

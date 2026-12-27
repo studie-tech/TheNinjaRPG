@@ -394,10 +394,13 @@ export const coveredBeadEnds = (layers: SpriteAppearance["layers"]) => {
     if (layers.some(({ profile }) => profile === "scarf")) return "scarf" as const;
     return;
   }
+  // A mask and hat can share the same strand. Both must clear its ends.
+  let covered: number | undefined;
   for (const { profile } of layers) {
     const count = beadEnds.get(layerKey("beads", collar.profile, profile));
-    if (count) return count;
+    if (count) covered = Math.max(covered ?? 0, count);
   }
+  return covered;
 };
 
 const drapeOver = new Map<string, string>();
